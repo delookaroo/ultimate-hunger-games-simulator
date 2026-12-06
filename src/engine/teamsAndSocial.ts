@@ -143,6 +143,9 @@ export function formInitialTeams(state: EngineState): void {
         state.tributes[mId].teamId = teamId;
       }
       recordTeamFormed(state, team, 'The Bloodbath');
+      if (state.tributes[team.leaderId]) {
+        updateTributePeaks(state, state.tributes[team.leaderId]);
+      }
     }
     // If no one joined, leader becomes solo automatically (already removed from unassigned)
   }
@@ -307,6 +310,9 @@ export function mergePartiesIntoTeam(
         joinReason
       );
     }
+    if (state.tributes[hostTeam.leaderId]) {
+      updateTributePeaks(state, state.tributes[hostTeam.leaderId]);
+    }
     return hostTeam;
   }
 
@@ -364,6 +370,9 @@ export function mergePartiesIntoTeam(
     );
   }
 
+  if (state.tributes[team.leaderId]) {
+    updateTributePeaks(state, state.tributes[team.leaderId]);
+  }
   return team;
 }
 

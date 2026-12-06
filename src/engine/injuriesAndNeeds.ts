@@ -18,7 +18,11 @@ import {
   rollChance,
   v,
 } from './weaponsAndText';
-import { recordFireStarted, updateTributePeaks } from './trophies';
+import {
+  computePopularityValue,
+  recordFireStarted,
+  updateTributePeaks,
+} from './trophies';
 
 let uidCounter = 1;
 export function nextId(prefix = 'id'): string {
@@ -54,6 +58,7 @@ export function electNewTeamLeader(
     }
     const chosen = pickRandom(raffle);
     team.leaderId = chosen.id;
+    updateTributePeaks(state, chosen);
     return chosen;
   }
 
@@ -62,6 +67,7 @@ export function electNewTeamLeader(
   const pool = minusOne.length > 0 ? minusOne : candidates;
   const chosen = pickRandom(pool);
   team.leaderId = chosen.id;
+  updateTributePeaks(state, chosen);
   return chosen;
 }
 
@@ -1332,11 +1338,8 @@ export function eatAndDrinkForTribute(
   }
 }
 
-export function calculatePopularity(_state: EngineState, t: TributeState): number {
-  const chaBonus = t.cha + 1; // -2 -> -1, -1 -> 0, 0 -> +1, ..., 4 -> +5
-  const killBonus = t.kills * 2;
-  const romanceBonus = t.loverId ? 5 : t.wasEverInRomance ? 2.5 : 0;
-  return chaBonus + killBonus + romanceBonus;
+export function calculatePopularity(state: EngineState, t: TributeState): number {
+  return computePopularityValue(state, t);
 }
 
 export function processNightDonations(
@@ -1366,6 +1369,7 @@ export function processNightDonations(
 
   const tp = getPronouns(t);
   let donatedText: string | null = null;
+  let itemCost = threshold;
 
   const currentWeaponTier =
     t.weaponId === 'fists'
@@ -1459,26 +1463,46 @@ export function processNightDonations(
     else t.trap = 'mines';
     donatedText = `hidden proximity mines`;
   } else if (currentWeaponTier === 2) {
-    const newWep = pickRandom(usableTierWeapons(3));
-    t.weaponId = newWep;
-    donatedText = formatWeaponWithArticle(newWep);
+    const tier3Cost = threshold * 1.5;
+    if (t.donationFund >= tier3Cost) {
+      const newWep = pickRandom(usableTierWeapons(3));
+      t.weaponId = newWep;
+      donatedText = formatWeaponWithArticle(newWep);
+      itemCost = tier3Cost;
+    }
   } else if (currentArmorTier === 2) {
-    t.armorId = 'chainmail';
-    donatedText = `a suit of chainmail armor`;
+    const tier3Cost = threshold * 1.5;
+    if (t.donationFund >= tier3Cost) {
+      t.armorId = 'chainmail';
+      donatedText = `a suit of chainmail armor`;
+      itemCost = tier3Cost;
+    }
   } else if (currentWeaponTier === 3) {
-    const newWep = pickRandom(usableTierWeapons(4));
-    t.weaponId = newWep;
-    donatedText = formatWeaponWithArticle(newWep);
+    const tier4Cost = threshold * 2;
+    if (t.donationFund >= tier4Cost) {
+      const newWep = pickRandom(usableTierWeapons(4));
+      t.weaponId = newWep;
+      donatedText = formatWeaponWithArticle(newWep);
+      itemCost = tier4Cost;
+    }
   } else if (currentArmorTier === 3) {
-    t.armorId = 'kevlar';
-    donatedText = `tactical kevlar armor`;
+    const tier4Cost = threshold * 2;
+    if (t.donationFund >= tier4Cost) {
+      t.armorId = 'kevlar';
+      donatedText = `tactical kevlar armor`;
+      itemCost = tier4Cost;
+    }
   } else if (currentWeaponTier === 4) {
-    t.weaponId = 'trident';
-    donatedText = `a gleaming trident`;
+    const tridentCost = threshold * 4;
+    if (t.donationFund >= tridentCost) {
+      t.weaponId = 'trident';
+      donatedText = `a gleaming trident`;
+      itemCost = tridentCost;
+    }
   }
 
   if (donatedText) {
-    t.donationFund -= threshold;
+    t.donationFund -= itemCost;
     updateTributePeaks(state, t);
     logs.push({
       id: nextId('log'),

@@ -163,11 +163,16 @@ function getCombatContributingInjuries(
   return contributing;
 }
 
-export function computePopularityValue(t: TributeState): number {
+export function computePopularityValue(state: EngineState, t: TributeState): number {
   const chaBonus = t.cha + 1;
   const killBonus = t.kills * 2;
   const romanceBonus = t.loverId ? 5 : t.wasEverInRomance ? 2.5 : 0;
-  return chaBonus + killBonus + romanceBonus;
+  const team = t.teamId ? state.teams[t.teamId] : undefined;
+  const leadershipBonus =
+    team && team.leaderId === t.id
+      ? team.memberIds.filter((id) => id !== t.id && state.tributes[id]?.alive).length
+      : 0;
+  return chaBonus + killBonus + romanceBonus + leadershipBonus;
 }
 
 export function updateTributePeaks(state: EngineState, t: TributeState): void {
@@ -188,7 +193,7 @@ export function updateTributePeaks(state: EngineState, t: TributeState): void {
     t.stats.lowestCombatInjuries = getCombatContributingInjuries(state, t);
   }
 
-  const pop = computePopularityValue(t);
+  const pop = computePopularityValue(state, t);
   if (pop > t.stats.highestPopularity) {
     t.stats.highestPopularity = pop;
   }

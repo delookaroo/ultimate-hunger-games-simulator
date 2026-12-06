@@ -64,7 +64,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
               Survival, Sponsors & Arena Finale
             </h3>
             <p>
-              Tributes navigate four regions (Cornucopia, Forest, Field, Lake), craft gear by Intelligence, hunt food and water, purify supplies by campfire, and earn Capitol sponsor parachutes once their popularity-driven fund hits 50. During the Final Event window (by default Night 16 to Night 20), a Final Event drives all survivors onto the Cornucopia, trapping everyone there until the finale concludes.
+              Tributes navigate four regions (Cornucopia, Forest, Field, Lake), craft gear by Intelligence, hunt food and water, purify supplies by campfire, and earn Capitol sponsor parachutes once their popularity-driven fund reaches the donation threshold (50 by default, scaling to 1.5× for Tier 3 gear, 2× for Tier 4 gear, and 4× for a Trident). During the Final Event window (by default Night 16 to Night 20), a Final Event drives all survivors onto the Cornucopia, trapping everyone there until the finale concludes.
             </p>
           </section>
         </div>
