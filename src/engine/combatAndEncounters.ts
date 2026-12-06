@@ -17,6 +17,7 @@ import {
   applyCriticalInjury,
   chooseWoundBodyPart,
   dissolveTeamIfSingle,
+  eatAndDrinkForTribute,
   electNewTeamLeader,
   endTeamRecord,
   getTeamMembers,
@@ -25,12 +26,13 @@ import {
   getWoundDuration,
   killTribute,
   nextId,
+  processHealingHalfDay,
   recordTeamFormed,
   recordTeamLeaderChange,
   recordTeamMembershipEvent,
   tryBandageWound,
 } from './injuriesAndNeeds';
-import { canFormAlliance, mergePartiesIntoTeam } from './teamsAndSocial';
+import { canFormAlliance, mergePartiesIntoTeam, recordBetrayal } from './teamsAndSocial';
 import {
   canUseWeapon,
   chooseBestArmorFromPool,
@@ -89,6 +91,400 @@ function getRunProbability(diffMembers: number, courage: TributeState['courage']
     return courage === 'brave' ? 0.75 : 1;
   }
   return 1;
+}
+
+function cloneEngineState(state: EngineState): EngineState {
+  return JSON.parse(JSON.stringify(state)) as EngineState;
+}
+
+export function isFinalTwoGoodPair(
+  state: EngineState,
+  partyA: TributeState[],
+  partyB: TributeState[]
+): boolean {
+  const livingIds = state.tributeOrder.filter((id) => state.tributes[id]?.alive);
+  if (livingIds.length !== 2) return false;
+  if (partyA.length !== 1 || partyB.length !== 1) return false;
+  const a = partyA[0];
+  const b = partyB[0];
+  if (!a.alive || !b.alive || a.id === b.id) return false;
+  return getEffectiveMorality(a) === 'good' && getEffectiveMorality(b) === 'good';
+}
+
+export function resolveNightlockDoubleSuicide(
+  state: EngineState,
+  tA: TributeState,
+  tB: TributeState,
+  logs: LogEntry[],
+  phaseLabel: string,
+  flavor: 'romance' | 'allies' = 'allies'
+): boolean {
+  if (tA.nightlockBerries > 0) tA.nightlockBerries -= 1;
+  if (tB.nightlockBerries > 0) tB.nightlockBerries -= 1;
+
+  if (rollChance(0.25)) {
+    logs.push({
+      id: nextId('log'),
+      category: 'hazard',
+      text:
+        flavor === 'romance'
+          ? `${tA.name} and ${tB.name} hold out poisonous nightlock berries and threaten double suicide rather than kill each other—but the Gamemakers fail to halt the Games in time! Both swallow the lethal berries together and die within seconds.`
+          : `Refusing to turn on each other, ${tA.name} and ${tB.name} raise poisonous nightlock berries in a double suicide threat—but the Gamemakers fail to stop the Games in time! Both swallow the berries together and perish.`,
+      involvedIds: [tA.id, tB.id],
+    });
+    killTribute(
+      state,
+      tA,
+      'died after swallowing nightlock berries in a double suicide pact',
+      phaseLabel,
+      logs,
+      undefined,
+      true
+    );
+    killTribute(
+      state,
+      tB,
+      'died after swallowing nightlock berries in a double suicide pact',
+      phaseLabel,
+      logs,
+      undefined,
+      true
+    );
+    state.gameOver = true;
+    state.victorIds = [];
+    state.victoryMessage = `The double suicide threat backfired—both ${tA.name} and ${tB.name} swallowed nightlock berries before the Games were stopped. There is no victor.`;
+    return true;
+  }
+
+  logs.push({
+    id: nextId('log'),
+    category: 'social',
+    text:
+      flavor === 'romance'
+        ? `${tA.name} and ${tB.name} hold out poisonous nightlock berries and threaten double suicide rather than kill each other. The Gamemakers frantically halt the Games and crown both as co-victors!`
+        : `Refusing to turn on each other, ${tA.name} and ${tB.name} threaten to swallow nightlock berries together so there will be no victor. Both are declared co-victors!`,
+    involvedIds: [tA.id, tB.id],
+  });
+  state.gameOver = true;
+  state.victorIds = [tA.id, tB.id];
+  state.victoryMessage = `${tA.name} (District ${tA.district}) and ${tB.name} (District ${tB.district}) are crowned joint Victors of the Hunger Games!`;
+  return true;
+}
+
+export function resolveStandoffByStarvation(
+  state: EngineState,
+  tA: TributeState,
+  tB: TributeState,
+  logs: LogEntry[],
+  phaseLabel: string
+): boolean {
+  logs.push({
+    id: nextId('log'),
+    category: 'social',
+    text: `${tA.name} and ${tB.name} refuse to fight each other and sit together at the Cornucopia, waiting for hunger and natural causes to decide the victor.`,
+    involvedIds: [tA.id, tB.id],
+  });
+
+  // Simulate nights sitting at Cornucopia (unlimited water at Cornucopia, only food runs out -> hunger)
+  let safety = 0;
+  let calledOffForDualDeath = false;
+  let backfiredDualDeath = false;
+  let staleRounds = 0;
+
+  while (
+    state.tributes[tA.id].alive &&
+    state.tributes[tB.id].alive &&
+    safety < 200
+  ) {
+    safety += 1;
+    const prevInjA = state.tributes[tA.id].criticalInjuries.length;
+    const prevInjB = state.tributes[tB.id].criticalInjuries.length;
+
+    const preview = cloneEngineState(state);
+    const pA = preview.tributes[tA.id];
+    const pB = preview.tributes[tB.id];
+    const stepLogs: LogEntry[] = [];
+    const standoffLabel = `${phaseLabel} (Standoff)`;
+
+    pA.treatedWater = 2;
+    pB.treatedWater = 2;
+    eatAndDrinkForTribute(preview, pA, stepLogs, standoffLabel);
+    eatAndDrinkForTribute(preview, pB, stepLogs, standoffLabel);
+    processHealingHalfDay(preview, stepLogs, standoffLabel);
+
+    if (!pA.alive && !pB.alive) {
+      if (rollChance(0.25)) {
+        Object.assign(state, preview);
+        logs.push(...stepLogs);
+        backfiredDualDeath = true;
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text: `As both ${pA.name} and ${pB.name} succumb on the same night, the Gamemakers fail to halt the Games in time—both perish, leaving no victor!`,
+          involvedIds: [tA.id, tB.id],
+        });
+        break;
+      }
+      calledOffForDualDeath = true;
+      logs.push({
+        id: nextId('log'),
+        category: 'social',
+        text: `On the brink of both ${pA.name} and ${pB.name} perishing on the same night, the Gamemakers frantically call off the Games and crown both survivors as co-victors!`,
+        involvedIds: [tA.id, tB.id],
+      });
+      break;
+    }
+
+    Object.assign(state, preview);
+    logs.push(...stepLogs);
+
+    const curAState = state.tributes[tA.id];
+    const curBState = state.tributes[tB.id];
+    const curInjA = curAState.criticalInjuries.length;
+    const curInjB = curBState.criticalInjuries.length;
+    if (
+      getTotalFood(curAState) <= 0 &&
+      getTotalFood(curBState) <= 0 &&
+      curInjA === prevInjA &&
+      curInjB === prevInjB
+    ) {
+      staleRounds += 1;
+    } else {
+      staleRounds = 0;
+    }
+
+    if (
+      curAState.alive &&
+      curBState.alive &&
+      (!state.config.starvationDeathEnabled || state.config.criticalInjuryLimit === null) &&
+      staleRounds >= 8
+    ) {
+      break;
+    }
+  }
+
+  const curA = state.tributes[tA.id];
+  const curB = state.tributes[tB.id];
+
+  if (calledOffForDualDeath) {
+    state.gameOver = true;
+    state.victorIds = [curA.id, curB.id];
+    state.victoryMessage = `${curA.name} (District ${curA.district}) and ${curB.name} (District ${curB.district}) are crowned joint Victors of the Hunger Games!`;
+    return true;
+  }
+
+  if (!backfiredDualDeath && curA.alive && curB.alive) {
+    logs.push({
+      id: nextId('log'),
+      category: 'combat',
+      text: `Seeing that neither ${curA.name} nor ${curB.name} will perish from waiting it out, the Gamemakers force them to fight to the death!`,
+      involvedIds: [curA.id, curB.id],
+    });
+    if (curA.teamId && state.teams[curA.teamId]) {
+      const tmId = curA.teamId;
+      delete state.teams[tmId];
+      endTeamRecord(state, tmId, phaseLabel, 'forced to fight in the finale');
+    }
+    curA.teamId = null;
+    curB.teamId = null;
+    while (curA.alive && curB.alive) {
+      resolveTeamVsTeamCombat(state, [curA], [curB], logs, phaseLabel);
+    }
+  }
+
+  const survivors = [curA, curB].filter((t) => t.alive);
+  state.gameOver = true;
+  state.victorIds = survivors.map((s) => s.id);
+  if (survivors.length === 1) {
+    state.victoryMessage = `${survivors[0].name} of District ${survivors[0].district} outlasts ${survivors[0].id === curA.id ? curB.name : curA.name} and becomes the Victor!`;
+  } else if (backfiredDualDeath) {
+    state.victoryMessage = `Both final tributes perished simultaneously before the Games could be halted. There is no victor.`;
+  } else {
+    state.victoryMessage = 'Both final tributes perished simultaneously. There is no victor.';
+  }
+  return true;
+}
+
+export function getFinalTwoEvilFakeTarget(
+  state: EngineState,
+  selfParty: TributeState[],
+  oppParty: TributeState[]
+): { evil: TributeState; target: TributeState } | null {
+  const livingIds = state.tributeOrder.filter((id) => state.tributes[id]?.alive);
+  if (livingIds.length !== 2) return null;
+  if (selfParty.length !== 1 || oppParty.length !== 1) return null;
+  const evil = selfParty[0];
+  const target = oppParty[0];
+  if (!evil.alive || !target.alive || evil.id === target.id) return null;
+  if (getEffectiveMorality(evil) !== 'evil' || evil.nightlockBerries <= 0) {
+    return null;
+  }
+  if (getEffectiveMorality(target) !== 'good') return null;
+  return { evil, target };
+}
+
+export function executeEvilFakeNightlockSuccess(
+  state: EngineState,
+  evil: TributeState,
+  victim: TributeState,
+  logs: LogEntry[],
+  phaseLabel: string,
+  relationship: 'romance' | 'allies' | 'rival'
+): void {
+  if (evil.nightlockBerries > 0) evil.nightlockBerries -= 1;
+
+  const text =
+    relationship === 'romance'
+      ? `${evil.name} persuades ${getPronouns(evil).poss} lover ${victim.name} to swallow poisonous nightlock berries together in a double-suicide pact—then drops ${getPronouns(evil).poss} own berries untouched as ${victim.name} collapses and dies!`
+      : relationship === 'allies'
+      ? `${evil.name} persuades ${getPronouns(evil).poss} ally ${victim.name} to swallow poisonous nightlock berries together in a double-suicide pact—then fakes eating ${getPronouns(evil).poss} own as ${victim.name} swallows the poison and dies!`
+      : `${evil.name} convinces ${victim.name} to lay down weapons and swallow poisonous nightlock berries together in a suicide pact—then withholds ${getPronouns(evil).poss} own berries while ${victim.name} eats the poison and dies!`;
+
+  logs.push({
+    id: nextId('log'),
+    category: 'combat',
+    text,
+    involvedIds: [evil.id, victim.id],
+  });
+
+  const summary =
+    relationship === 'romance'
+      ? `${evil.name} tricked ${getPronouns(evil).poss} lover ${victim.name} into swallowing nightlock berries in a fake double-suicide pact.`
+      : relationship === 'allies'
+      ? `${evil.name} tricked ${getPronouns(evil).poss} ally ${victim.name} into swallowing nightlock berries in a fake double-suicide pact.`
+      : `${evil.name} persuaded ${victim.name} into a fake nightlock double-suicide pact and withheld ${getPronouns(evil).poss} own berries.`;
+
+  recordBetrayal(state, {
+    phaseLabel,
+    betrayer: evil,
+    kind: 'fake_nightlock_suicide',
+    summary,
+    targets: [victim],
+  });
+
+  killTribute(
+    state,
+    victim,
+    `tricked into swallowing nightlock berries by ${evil.name} in a fake suicide pact`,
+    phaseLabel,
+    logs,
+    evil.id
+  );
+
+  state.gameOver = true;
+  state.victorIds = [evil.id];
+  state.victoryMessage = `${evil.name} of District ${evil.district} wins the Hunger Games by tricking ${victim.name} with nightlock berries!`;
+}
+
+export function tryEvilFakeNightlockFinalTwoPersuasion(
+  state: EngineState,
+  evil: TributeState,
+  victim: TributeState,
+  logs: LogEntry[],
+  phaseLabel: string,
+  relationship: 'romance' | 'allies' | 'rival'
+): boolean {
+  if (evil.nightlockBerries <= 0) return false;
+  if (getEffectiveMorality(evil) !== 'evil') return false;
+  const victimMorality = getEffectiveMorality(victim);
+  if (victimMorality === 'evil') return false;
+  if (relationship === 'rival' && victimMorality !== 'good') return false;
+
+  const spareProb = getSpareProbability(victimMorality, evil.cha, 1);
+  if (rollChance(spareProb)) {
+    executeEvilFakeNightlockSuccess(state, evil, victim, logs, phaseLabel, relationship);
+    return true;
+  }
+
+  logs.push({
+    id: nextId('log'),
+    category: 'combat',
+    text: `${evil.name} proposes a nightlock double-suicide pact to ${victim.name}, but ${victim.name} sees through the deception and attacks!`,
+    involvedIds: [evil.id, victim.id],
+  });
+  return false;
+}
+
+export function resolveNightlockOrStandoff(
+  state: EngineState,
+  tA: TributeState,
+  tB: TributeState,
+  logs: LogEntry[],
+  phaseLabel: string,
+  flavor: 'romance' | 'allies' = 'allies'
+): boolean {
+  const hasNightlock = tA.nightlockBerries > 0 || tB.nightlockBerries > 0;
+  if (hasNightlock) {
+    return resolveNightlockDoubleSuicide(state, tA, tB, logs, phaseLabel, flavor);
+  }
+  return resolveStandoffByStarvation(state, tA, tB, logs, phaseLabel);
+}
+
+export function tryFinalTwoSpottedEncounter(
+  state: EngineState,
+  tA: TributeState,
+  tB: TributeState,
+  logs: LogEntry[],
+  phaseLabel: string
+): boolean {
+  const pickNoRunAction = (t: TributeState): 'persuade' | 'fight' => {
+    const wantsAvoid = rollChance(getRunProbability(0, t.courage));
+    return wantsAvoid ? 'persuade' : 'fight';
+  };
+
+  if (isFinalTwoGoodPair(state, [tA], [tB])) {
+    const actA = pickNoRunAction(tA);
+    const actB = pickNoRunAction(tB);
+
+    if (actA !== 'persuade' && actB !== 'persuade') {
+      return false;
+    }
+
+    const pLeader = actA === 'persuade' ? tA : tB;
+    const tLeader = actA === 'persuade' ? tB : tA;
+
+    const spareProb = getSpareProbability(
+      getEffectiveMorality(tLeader),
+      pLeader.cha,
+      1
+    );
+    if (rollChance(spareProb)) {
+      logs.push({
+        id: nextId('log'),
+        category: 'social',
+        text: `${pLeader.name} appeals to ${tLeader.name}, persuading ${getPronouns(tLeader).obj} to lay down weapons and defy the Capitol together.`,
+        involvedIds: [pLeader.id, tLeader.id],
+      });
+      resolveNightlockOrStandoff(state, pLeader, tLeader, logs, phaseLabel, 'allies');
+      return true;
+    }
+
+    logs.push({
+      id: nextId('log'),
+      category: 'combat',
+      text: `${pLeader.name} tries to persuade ${tLeader.name} to stand down, but ${tLeader.name} refuses to yield and attacks!`,
+      involvedIds: [pLeader.id, tLeader.id],
+    });
+    return false;
+  }
+
+  const evilFake =
+    getFinalTwoEvilFakeTarget(state, [tA], [tB]) ??
+    getFinalTwoEvilFakeTarget(state, [tB], [tA]);
+  if (!evilFake) return false;
+
+  if (pickNoRunAction(evilFake.evil) !== 'persuade') {
+    return false;
+  }
+
+  return tryEvilFakeNightlockFinalTwoPersuasion(
+    state,
+    evilFake.evil,
+    evilFake.target,
+    logs,
+    phaseLabel,
+    'rival'
+  );
 }
 
 export function getPartyLeader(state: EngineState, party: TributeState[]): TributeState {
@@ -1274,15 +1670,24 @@ export function resolvePartyHuntAndEncounter(
     const leaderA = getPartyLeader(state, livingParty);
     const leaderB = getPartyLeader(state, foundParty);
 
-    if (canSneak) {
-      // Unspotted: run vs sneak attack (or persuade if cha > dex)
-      const diff = livingParty.length - foundParty.length;
-      const canNegotiate =
-        leaderA.cha > leaderA.dex &&
-        canFormAlliance(state, livingParty, foundParty);
-      const wantsRun = rollChance(getRunProbability(diff, leaderA.courage));
+    const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
+    const noRunAllowed = state.finalEventOccurred || livingCount <= 2;
+    const isFinalTwoGood = isFinalTwoGoodPair(state, livingParty, foundParty);
+    const evilFakeFromA = getFinalTwoEvilFakeTarget(state, livingParty, foundParty);
+    const canPersuade =
+      canFormAlliance(state, livingParty, foundParty) ||
+      isFinalTwoGood ||
+      Boolean(evilFakeFromA);
 
-      if (wantsRun && (!state.finalEventOccurred || canNegotiate)) {
+    if (canSneak) {
+      // Unspotted: run vs sneak attack (or persuade). After final event or in final 2, run is not an option.
+      const diff = livingParty.length - foundParty.length;
+      const canNegotiate = noRunAllowed
+        ? canPersuade
+        : leaderA.cha > leaderA.dex && canPersuade;
+      const wantsAvoid = rollChance(getRunProbability(diff, leaderA.courage));
+
+      if (wantsAvoid && (!noRunAllowed || canNegotiate)) {
         if (canNegotiate) {
           const spareProb = getSpareProbability(
             getEffectiveMorality(leaderB),
@@ -1290,6 +1695,34 @@ export function resolvePartyHuntAndEncounter(
             foundParty.length
           );
           if (rollChance(spareProb)) {
+            if (isFinalTwoGood) {
+              logs.push({
+                id: nextId('log'),
+                category: 'social',
+                text: `${leaderA.name} approaches ${leaderB.name} peacefully and persuades ${getPronouns(leaderB).obj} to refuse the final fight and stand together against the Capitol.`,
+                involvedIds: [leaderA.id, leaderB.id],
+              });
+              resolveNightlockOrStandoff(
+                state,
+                leaderA,
+                leaderB,
+                logs,
+                phaseLabel,
+                'allies'
+              );
+              return { skipRemainingDayHunting: true, ranIntoAnotherParty };
+            }
+            if (evilFakeFromA) {
+              executeEvilFakeNightlockSuccess(
+                state,
+                evilFakeFromA.evil,
+                evilFakeFromA.target,
+                logs,
+                phaseLabel,
+                'rival'
+              );
+              return { skipRemainingDayHunting: true, ranIntoAnotherParty };
+            }
             mergePartiesIntoTeam(
               state,
               foundParty,
@@ -1308,7 +1741,11 @@ export function resolvePartyHuntAndEncounter(
             logs.push({
               id: nextId('log'),
               category: 'combat',
-              text: `${leaderA.name} attempts to negotiate an alliance with ${leaderB.name}, but negotiations collapse into combat!`,
+              text: isFinalTwoGood
+                ? `${leaderA.name} tries to persuade ${leaderB.name} to refuse the final duel, but ${leaderB.name} steels ${getPronouns(leaderB).refl} and attacks!`
+                : evilFakeFromA
+                ? `${leaderA.name} proposes a nightlock double-suicide pact to ${leaderB.name}, but ${leaderB.name} sees through the deception and attacks!`
+                : `${leaderA.name} attempts to negotiate an alliance with ${leaderB.name}, but negotiations collapse into combat!`,
               involvedIds: [leaderA.id, leaderB.id],
             });
             resolveTeamVsTeamCombat(state, livingParty, foundParty, logs, phaseLabel);
@@ -1459,21 +1896,27 @@ export function resolvePartyHuntAndEncounter(
         }
       }
     } else {
-      // Spotted encounter: both sides choose run / fight / persuade
+      // Spotted encounter: choose run / fight / persuade (after final event or in final 2, only persuade / fight)
       const decideSpottedAction = (
         selfParty: TributeState[],
         oppParty: TributeState[],
         selfLeader: TributeState
       ): 'run' | 'fight' | 'persuade' => {
         const diff = selfParty.length - oppParty.length;
-        const wantsRun = rollChance(getRunProbability(diff, selfLeader.courage));
-        if (!wantsRun) return 'fight';
-        if (canFormAlliance(state, selfParty, oppParty)) {
+        const wantsAvoid = rollChance(getRunProbability(diff, selfLeader.courage));
+        if (!wantsAvoid) return 'fight';
+        const partyCanPersuade =
+          canFormAlliance(state, selfParty, oppParty) ||
+          isFinalTwoGoodPair(state, selfParty, oppParty) ||
+          Boolean(getFinalTwoEvilFakeTarget(state, selfParty, oppParty));
+        if (noRunAllowed) {
+          return partyCanPersuade ? 'persuade' : 'fight';
+        }
+        if (partyCanPersuade) {
           if (selfLeader.cha > selfLeader.dex) return 'persuade';
           if (selfLeader.cha === selfLeader.dex && rollChance(0.5)) return 'persuade';
         }
-        const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
-        return state.finalEventOccurred || livingCount <= 2 ? 'fight' : 'run';
+        return 'run';
       };
 
       const actionA = decideSpottedAction(livingParty, foundParty, leaderA);
@@ -1484,6 +1927,8 @@ export function resolvePartyHuntAndEncounter(
         const targetParty = actionA === 'persuade' ? foundParty : livingParty;
         const pLeader = actionA === 'persuade' ? leaderA : leaderB;
         const tLeader = actionA === 'persuade' ? leaderB : leaderA;
+        const finalTwoGood = isFinalTwoGoodPair(state, persuaderParty, targetParty);
+        const evilFake = getFinalTwoEvilFakeTarget(state, persuaderParty, targetParty);
 
         const spareProb = getSpareProbability(
           getEffectiveMorality(tLeader),
@@ -1491,6 +1936,34 @@ export function resolvePartyHuntAndEncounter(
           targetParty.length
         );
         if (rollChance(spareProb)) {
+          if (finalTwoGood) {
+            logs.push({
+              id: nextId('log'),
+              category: 'social',
+              text: `${pLeader.name} appeals to ${tLeader.name}, persuading ${getPronouns(tLeader).obj} to lay down weapons and defy the Capitol together.`,
+              involvedIds: [pLeader.id, tLeader.id],
+            });
+            resolveNightlockOrStandoff(
+              state,
+              pLeader,
+              tLeader,
+              logs,
+              phaseLabel,
+              'allies'
+            );
+            return { skipRemainingDayHunting: true, ranIntoAnotherParty };
+          }
+          if (evilFake) {
+            executeEvilFakeNightlockSuccess(
+              state,
+              evilFake.evil,
+              evilFake.target,
+              logs,
+              phaseLabel,
+              'rival'
+            );
+            return { skipRemainingDayHunting: true, ranIntoAnotherParty };
+          }
           mergePartiesIntoTeam(
             state,
             targetParty,
@@ -1519,7 +1992,11 @@ export function resolvePartyHuntAndEncounter(
           logs.push({
             id: nextId('log'),
             category: 'combat',
-            text: `${pLeader.name} tries to talk ${tLeader.name} into an alliance, but ${tLeader.name} rejects the offer and attacks!`,
+            text: finalTwoGood
+              ? `${pLeader.name} tries to persuade ${tLeader.name} to stand down, but ${tLeader.name} refuses to yield and attacks!`
+              : evilFake
+              ? `${pLeader.name} proposes a nightlock double-suicide pact to ${tLeader.name}, but ${tLeader.name} sees through the deception and attacks!`
+              : `${pLeader.name} tries to talk ${tLeader.name} into an alliance, but ${tLeader.name} rejects the offer and attacks!`,
             involvedIds: [pLeader.id, tLeader.id],
           });
           resolveTeamVsTeamCombat(state, livingParty, foundParty, logs, phaseLabel);
@@ -1697,7 +2174,7 @@ export function resolvePartyHuntAndEncounter(
 
   // Now resolve Random Encounter (except Jabber Jays already fired, and Tracker Jackers if used in ambush)
   const postCombatParty = party.filter((p) => p.alive);
-  if (postCombatParty.length === 0 || !preRoll.occurred) {
+  if (state.gameOver || postCombatParty.length === 0 || !preRoll.occurred) {
     return { skipRemainingDayHunting, ranIntoAnotherParty };
   }
 

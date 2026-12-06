@@ -10,7 +10,7 @@ import {
   RotateCcw,
   SlidersHorizontal,
 } from 'lucide-react';
-import cornucopiaHeroImg from '../assets/images/arena_cornucopia_hero_1796532381087.jpg';
+import homeTributeStagingImg from '../assets/images/home_tribute_staging_1796577873557.jpg';
 import {
   Courage,
   Morality,
@@ -221,8 +221,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
         <div className="relative h-64 sm:h-72 w-full">
           {!heroImgFailed ? (
             <img
-              src={cornucopiaHeroImg}
-              alt="The golden Cornucopia standing in the misty arena clearing"
+              src={homeTributeStagingImg}
+              alt="Underground Capitol tribute preparation atrium with glowing launch pods"
               referrerPolicy="no-referrer"
               onError={() => setHeroImgFailed(true)}
               className="w-full h-full object-cover object-center"

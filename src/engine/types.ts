@@ -358,7 +358,8 @@ export interface BetrayalRecord {
     | 'kill_all'
     | 'convince_kill'
     | 'mutiny'
-    | 'lover_finale_betrayal';
+    | 'lover_finale_betrayal'
+    | 'fake_nightlock_suicide';
   summary: string;
   targetIds: string[];
   targetNames: string[];
@@ -371,6 +372,7 @@ export interface SimulationPage {
   title: string;
   subtitle: string;
   dayNumber: number;
+  bannerLocation?: LocationId;
   entries: LogEntry[];
   fallenThisCycle?: DeathRecord[];
   rosterSnapshot: TributeSnapshot[];

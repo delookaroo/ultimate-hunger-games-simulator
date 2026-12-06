@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { ChevronLeft, Crown, RotateCcw } from 'lucide-react';
-import cornucopiaHeroImg from '../assets/images/arena_cornucopia_hero_1796532381087.jpg';
+import victorSingleImg from '../assets/images/victor_single_hero_1796577874386.jpg';
+import victorDuoImg from '../assets/images/victor_duo_hero_1796577875247.jpg';
+import victorNoneImg from '../assets/images/victor_none_hero_1796577875093.jpg';
 import { SimulationPage } from '../engine/types';
 
 interface ResultsPageProps {
@@ -35,6 +37,27 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       ? `Victor: ${victors.names[0]}`
       : 'No Victor Emerges';
 
+  const heroImage =
+    victors.ids.length === 1
+      ? victorSingleImg
+      : victors.ids.length === 2
+      ? victorDuoImg
+      : victorNoneImg;
+
+  const heroAlt =
+    victors.ids.length === 1
+      ? `Lone victor standing triumphant at dawn`
+      : victors.ids.length === 2
+      ? `Two co-victors standing together overlooking the arena at sunrise`
+      : `Desolate scorched arena clearing with no victor remaining`;
+
+  const heroObjectPos =
+    victors.ids.length === 1
+      ? 'object-[center_35%]'
+      : victors.ids.length === 2
+      ? 'object-[center_25%]'
+      : 'object-center';
+
   return (
     <div className="space-y-8">
       {/* Victor Announcement Hero */}
@@ -42,11 +65,12 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
         <div className="relative h-56 sm:h-64 w-full">
           {!heroFailed ? (
             <img
-              src={cornucopiaHeroImg}
-              alt="Cornucopia at the end of the Games"
+              key={heroImage}
+              src={heroImage}
+              alt={heroAlt}
               referrerPolicy="no-referrer"
               onError={() => setHeroFailed(true)}
-              className="w-full h-full object-cover object-center"
+              className={`w-full h-full object-cover ${heroObjectPos}`}
             />
           ) : (
             <div className="w-full h-full bg-gradient-to-br from-[#1B2430] to-[#0F1419]" />

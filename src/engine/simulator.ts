@@ -46,8 +46,11 @@ import {
   getPartyLeader,
   preRollRandomEncounter,
   resolveChaoticFight,
+  resolveNightlockOrStandoff,
   resolvePartyHuntAndEncounter,
   resolveTeamVsTeamCombat,
+  tryEvilFakeNightlockFinalTwoPersuasion,
+  tryFinalTwoSpottedEncounter,
 } from './combatAndEncounters';
 import {
   chooseBestArmorFromPool,
@@ -114,6 +117,26 @@ function buildTeamsSnapshot(state: EngineState): TeamSnapshot[] {
     });
   }
   return result;
+}
+
+const ALL_LOCATIONS: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
+
+function pickMostPopulatedLocation(state: EngineState): LocationId {
+  const counts: Record<LocationId, number> = {
+    cornucopia: 0,
+    forest: 0,
+    field: 0,
+    lake: 0,
+  };
+  for (const id of state.tributeOrder) {
+    const t = state.tributes[id];
+    if (t && t.alive) {
+      counts[t.location] += 1;
+    }
+  }
+  const maxCount = Math.max(...ALL_LOCATIONS.map((loc) => counts[loc]));
+  const tied = ALL_LOCATIONS.filter((loc) => counts[loc] === maxCount);
+  return pickRandom(tied);
 }
 
 function buildCurrentRomancesSnapshot(state: EngineState): RomanceRecord[] {
@@ -640,6 +663,8 @@ function checkSameTeamOrEndgame(
   logs: LogEntry[],
   phaseLabel: string
 ): boolean {
+  if (state.gameOver) return true;
+
   const living = state.tributeOrder
     .map((id) => state.tributes[id])
     .filter((t) => t.alive);
@@ -726,12 +751,55 @@ function resolveFinalTwoTributes(
   const inRomance = tA.loverId === tB.id && tB.loverId === tA.id;
   const effA = getEffectiveMorality(tA);
   const effB = getEffectiveMorality(tB);
-  const hasNightlock = tA.nightlockBerries > 0 || tB.nightlockBerries > 0;
   const killedEachOthersLover =
     tA.killedLoverOfIds.includes(tB.id) || tB.killedLoverOfIds.includes(tA.id);
 
+  const forceFinalTwoFightToDeath = (
+    reasonMsg: string | null,
+    endReason: string
+  ): boolean => {
+    if (reasonMsg) {
+      logs.push({
+        id: nextId('log'),
+        category: 'combat',
+        text: reasonMsg,
+        involvedIds: [tA.id, tB.id],
+      });
+    }
+    if (tA.teamId && state.teams[tA.teamId]) {
+      const tmId = tA.teamId;
+      delete state.teams[tmId];
+      endTeamRecord(state, tmId, phaseLabel, endReason);
+    }
+    tA.teamId = null;
+    tB.teamId = null;
+    while (tA.alive && tB.alive) {
+      resolveTeamVsTeamCombat(state, [tA], [tB], logs, phaseLabel);
+    }
+    const survivors = [tA, tB].filter((t) => t.alive);
+    state.gameOver = true;
+    state.victorIds = survivors.map((s) => s.id);
+    state.victoryMessage =
+      survivors.length === 1
+        ? `${survivors[0].name} of District ${survivors[0].district} is the Victor of the Hunger Games!`
+        : 'Both final tributes perished simultaneously. There is no victor.';
+    return true;
+  };
+
   if (inRomance) {
     if (effA === 'evil' && effB !== 'evil') {
+      if (tA.nightlockBerries > 0) {
+        const tricked = tryEvilFakeNightlockFinalTwoPersuasion(
+          state,
+          tA,
+          tB,
+          logs,
+          phaseLabel,
+          'romance'
+        );
+        if (tricked) return true;
+        return forceFinalTwoFightToDeath(null, 'turned on each other in the finale');
+      }
       const wep = WEAPONS[tA.weaponId] || WEAPONS.fists;
       const surpriseMsg =
         wep.style === 'ranged' || wep.style === 'unarmed'
@@ -765,6 +833,18 @@ function resolveFinalTwoTributes(
     }
 
     if (effB === 'evil' && effA !== 'evil') {
+      if (tB.nightlockBerries > 0) {
+        const tricked = tryEvilFakeNightlockFinalTwoPersuasion(
+          state,
+          tB,
+          tA,
+          logs,
+          phaseLabel,
+          'romance'
+        );
+        if (tricked) return true;
+        return forceFinalTwoFightToDeath(null, 'turned on each other in the finale');
+      }
       const wep = WEAPONS[tB.weaponId] || WEAPONS.fists;
       const surpriseMsg =
         wep.style === 'ranged' || wep.style === 'unarmed'
@@ -798,207 +878,46 @@ function resolveFinalTwoTributes(
     }
 
     if (effA === 'evil' && effB === 'evil') {
-      logs.push({
-        id: nextId('log'),
-        category: 'combat',
-        text: `Both ${tA.name} and ${tB.name} refuse to yield and turn their romance into a final duel to the death!`,
-        involvedIds: [tA.id, tB.id],
-      });
-      if (tA.teamId && state.teams[tA.teamId]) {
-        const tmId = tA.teamId;
-        delete state.teams[tmId];
-        endTeamRecord(state, tmId, phaseLabel, 'turned on each other in the finale');
-      }
-      tA.teamId = null;
-      tB.teamId = null;
-      while (tA.alive && tB.alive) {
-        resolveTeamVsTeamCombat(state, [tA], [tB], logs, phaseLabel);
-      }
-      const survivors = [tA, tB].filter((t) => t.alive);
-      state.gameOver = true;
-      state.victorIds = survivors.map((s) => s.id);
-      state.victoryMessage =
-        survivors.length === 1
-          ? `${survivors[0].name} of District ${survivors[0].district} wins the Hunger Games!`
-          : 'Both final tributes perished simultaneously. There is no victor.';
-      return true;
+      return forceFinalTwoFightToDeath(
+        `Both ${tA.name} and ${tB.name} refuse to yield and turn their romance into a final duel to the death!`,
+        'turned on each other in the finale'
+      );
     }
 
     // Both good or neutral in romance
-    if (hasNightlock) {
-      logs.push({
-        id: nextId('log'),
-        category: 'social',
-        text: `${tA.name} and ${tB.name} hold out poisonous nightlock berries and threaten double suicide rather than kill each other. The Gamemakers frantically halt the Games and crown both as co-victors!`,
-        involvedIds: [tA.id, tB.id],
-      });
-      state.gameOver = true;
-      state.victorIds = [tA.id, tB.id];
-      state.victoryMessage = `${tA.name} (District ${tA.district}) and ${tB.name} (District ${tB.district}) are crowned joint Victors of the Hunger Games!`;
-      return true;
-    } else {
-      return resolveStandoffByStarvation(state, tA, tB, logs, phaseLabel);
-    }
+    return resolveNightlockOrStandoff(state, tA, tB, logs, phaseLabel, 'romance');
   }
 
   // Not in romance, same team
   if (wereAllies && effA === 'good' && effB === 'good' && !killedEachOthersLover) {
-    if (hasNightlock) {
-      logs.push({
-        id: nextId('log'),
-        category: 'social',
-        text: `Refusing to turn on each other, ${tA.name} and ${tB.name} threaten to swallow nightlock berries together so there will be no victor. Both are declared co-victors!`,
-        involvedIds: [tA.id, tB.id],
-      });
-      state.gameOver = true;
-      state.victorIds = [tA.id, tB.id];
-      state.victoryMessage = `${tA.name} (District ${tA.district}) and ${tB.name} (District ${tB.district}) are crowned joint Victors of the Hunger Games!`;
-      return true;
-    } else {
-      return resolveStandoffByStarvation(state, tA, tB, logs, phaseLabel);
-    }
+    return resolveNightlockOrStandoff(state, tA, tB, logs, phaseLabel, 'allies');
   }
 
-  // Otherwise fight to the death
-  logs.push({
-    id: nextId('log'),
-    category: 'combat',
-    text: `Only ${tA.name} and ${tB.name} remain. The former allies turn on each other for the final fight!`,
-    involvedIds: [tA.id, tB.id],
-  });
-  if (tA.teamId && state.teams[tA.teamId]) {
-    const tmId = tA.teamId;
-    delete state.teams[tmId];
-    endTeamRecord(state, tmId, phaseLabel, 'turned on each other in the finale');
-  }
-  tA.teamId = null;
-  tB.teamId = null;
-  while (tA.alive && tB.alive) {
-    resolveTeamVsTeamCombat(state, [tA], [tB], logs, phaseLabel);
-  }
-  const survivors = [tA, tB].filter((t) => t.alive);
-  state.gameOver = true;
-  state.victorIds = survivors.map((s) => s.id);
-  state.victoryMessage =
-    survivors.length === 1
-      ? `${survivors[0].name} of District ${survivors[0].district} is the Victor of the Hunger Games!`
-      : 'Both final tributes perished simultaneously. There is no victor.';
-  return true;
-}
+  const evilAllyPair =
+    wereAllies && effA === 'evil' && effB !== 'evil' && tA.nightlockBerries > 0
+      ? { evil: tA, victim: tB }
+      : wereAllies && effB === 'evil' && effA !== 'evil' && tB.nightlockBerries > 0
+      ? { evil: tB, victim: tA }
+      : null;
 
-function resolveStandoffByStarvation(
-  state: EngineState,
-  tA: TributeState,
-  tB: TributeState,
-  logs: LogEntry[],
-  phaseLabel: string
-): boolean {
-  logs.push({
-    id: nextId('log'),
-    category: 'social',
-    text: `${tA.name} and ${tB.name} refuse to fight each other and sit together at the Cornucopia, waiting for hunger and natural causes to decide the victor.`,
-    involvedIds: [tA.id, tB.id],
-  });
-
-  // Simulate nights sitting at Cornucopia (unlimited water at Cornucopia, only food runs out -> hunger)
-  let safety = 0;
-  let calledOffForDualDeath = false;
-  let staleRounds = 0;
-
-  while (
-    state.tributes[tA.id].alive &&
-    state.tributes[tB.id].alive &&
-    safety < 200
-  ) {
-    safety += 1;
-    const prevInjA = state.tributes[tA.id].criticalInjuries.length;
-    const prevInjB = state.tributes[tB.id].criticalInjuries.length;
-
-    const preview = deepCloneState(state);
-    const pA = preview.tributes[tA.id];
-    const pB = preview.tributes[tB.id];
-    const stepLogs: LogEntry[] = [];
-    const standoffLabel = `${phaseLabel} (Standoff)`;
-
-    pA.treatedWater = 2;
-    pB.treatedWater = 2;
-    eatAndDrinkForTribute(preview, pA, stepLogs, standoffLabel);
-    eatAndDrinkForTribute(preview, pB, stepLogs, standoffLabel);
-    processHealingHalfDay(preview, stepLogs, standoffLabel);
-
-    if (!pA.alive && !pB.alive) {
-      calledOffForDualDeath = true;
-      logs.push({
-        id: nextId('log'),
-        category: 'social',
-        text: `On the brink of both ${pA.name} and ${pB.name} perishing on the same night, the Gamemakers frantically call off the Games and crown both survivors as co-victors!`,
-        involvedIds: [tA.id, tB.id],
-      });
-      break;
-    }
-
-    Object.assign(state, preview);
-    logs.push(...stepLogs);
-
-    const curAState = state.tributes[tA.id];
-    const curBState = state.tributes[tB.id];
-    const curInjA = curAState.criticalInjuries.length;
-    const curInjB = curBState.criticalInjuries.length;
-    if (getTotalFood(curAState) <= 0 && getTotalFood(curBState) <= 0 && curInjA === prevInjA && curInjB === prevInjB) {
-      staleRounds += 1;
-    } else {
-      staleRounds = 0;
-    }
-
-    // If neither can die from starvation/injuries (e.g., starvation death off or unlimited injury cap), break the stalemate
-    if (
-      curAState.alive &&
-      curBState.alive &&
-      (!state.config.starvationDeathEnabled || state.config.criticalInjuryLimit === null) &&
-      staleRounds >= 8
-    ) {
-      break;
-    }
+  if (evilAllyPair) {
+    const tricked = tryEvilFakeNightlockFinalTwoPersuasion(
+      state,
+      evilAllyPair.evil,
+      evilAllyPair.victim,
+      logs,
+      phaseLabel,
+      'allies'
+    );
+    if (tricked) return true;
+    return forceFinalTwoFightToDeath(null, 'turned on each other in the finale');
   }
 
-  const curA = state.tributes[tA.id];
-  const curB = state.tributes[tB.id];
-
-  if (calledOffForDualDeath) {
-    state.gameOver = true;
-    state.victorIds = [curA.id, curB.id];
-    state.victoryMessage = `${curA.name} (District ${curA.district}) and ${curB.name} (District ${curB.district}) are crowned joint Victors of the Hunger Games!`;
-    return true;
-  }
-
-  if (curA.alive && curB.alive) {
-    logs.push({
-      id: nextId('log'),
-      category: 'combat',
-      text: `Seeing that neither ${curA.name} nor ${curB.name} will perish from waiting it out, the Gamemakers force them to fight to the death!`,
-      involvedIds: [curA.id, curB.id],
-    });
-    if (curA.teamId && state.teams[curA.teamId]) {
-      const tmId = curA.teamId;
-      delete state.teams[tmId];
-      endTeamRecord(state, tmId, phaseLabel, 'forced to fight in the finale');
-    }
-    curA.teamId = null;
-    curB.teamId = null;
-    while (curA.alive && curB.alive) {
-      resolveTeamVsTeamCombat(state, [curA], [curB], logs, phaseLabel);
-    }
-  }
-
-  const survivors = [curA, curB].filter((t) => t.alive);
-  state.gameOver = true;
-  state.victorIds = survivors.map((s) => s.id);
-  if (survivors.length === 1) {
-    state.victoryMessage = `${survivors[0].name} of District ${survivors[0].district} outlasts ${survivors[0].id === curA.id ? curB.name : curA.name} and becomes the Victor!`;
-  } else {
-    state.victoryMessage = 'Both final tributes perished simultaneously. There is no victor.';
-  }
-  return true;
+  // Otherwise fight to the death (no starvation option for evil tributes or incompatible allies)
+  return forceFinalTwoFightToDeath(
+    `Only ${tA.name} and ${tB.name} remain. The former allies turn on each other for the final fight!`,
+    'turned on each other in the finale'
+  );
 }
 
 function runArenaDisasterOrRestock(
@@ -1521,13 +1440,25 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
       survivorsAtSummit.map((t) => t.teamId ?? `solo_${t.id}`)
     );
     if (distinctTeams.size > 1) {
-      logs.push({
-        id: nextId('log'),
-        category: 'combat',
-        text: `Atop the golden Cornucopia, the final ${survivorsAtSummit.length} tributes engage in the decisive battle!`,
-        involvedIds: survivorsAtSummit.map((t) => t.id),
-      });
-      resolveChaoticFight(state, survivorsAtSummit, [], logs, 'The Final Battle');
+      const agreedToStandDown =
+        survivorsAtSummit.length === 2 &&
+        tryFinalTwoSpottedEncounter(
+          state,
+          survivorsAtSummit[0],
+          survivorsAtSummit[1],
+          logs,
+          'The Final Battle'
+        );
+
+      if (!agreedToStandDown && !state.gameOver) {
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: `Atop the golden Cornucopia, the final ${survivorsAtSummit.length} tributes engage in the decisive battle!`,
+          involvedIds: survivorsAtSummit.map((t) => t.id),
+        });
+        resolveChaoticFight(state, survivorsAtSummit, [], logs, 'The Final Battle');
+      }
     }
   }
 
@@ -1994,6 +1925,7 @@ export function advanceSimulation(prevState: EngineState): {
     }
 
     const phaseLabel = `Day ${dayNum}`;
+    const startBannerLocation = pickMostPopulatedLocation(state);
     const logs: LogEntry[] = [];
 
     // Day 1 Bloodbath mines check
@@ -2085,6 +2017,8 @@ export function advanceSimulation(prevState: EngineState): {
         phaseLabel
       );
 
+      if (state.gameOver) break;
+
       const livingAfterEnc = livingAfterMove.filter((p) => p.alive);
       if (livingAfterEnc.length > 0 && !encResult.skipRemainingDayHunting) {
         handleDayFoodHunting(livingAfterEnc, craftedIds, logs);
@@ -2109,7 +2043,9 @@ export function advanceSimulation(prevState: EngineState): {
       }
     }
 
-    processHealingHalfDay(state, logs, phaseLabel);
+    if (!state.gameOver) {
+      processHealingHalfDay(state, logs, phaseLabel);
+    }
 
     if (checkSameTeamOrEndgame(state, logs, phaseLabel)) {
       state.pendingPhase =
@@ -2126,6 +2062,7 @@ export function advanceSimulation(prevState: EngineState): {
       title: `Day ${dayNum}`,
       subtitle: `Daylight activities across the arena`,
       dayNumber: dayNum,
+      bannerLocation: startBannerLocation,
       entries: logs,
       rosterSnapshot: buildRosterSnapshot(state),
       teamsSnapshot: buildTeamsSnapshot(state),
@@ -2166,6 +2103,7 @@ export function advanceSimulation(prevState: EngineState): {
   }
 
   const phaseLabel = `Night ${dayNum}`;
+  const startBannerLocation = pickMostPopulatedLocation(state);
   const logs: LogEntry[] = [];
 
   const isRaining = rollChance(state.config.rainChance / 100);
@@ -2219,6 +2157,8 @@ export function advanceSimulation(prevState: EngineState): {
       phaseLabel
     );
 
+    if (state.gameOver) break;
+
     // Sub-parties in case a chase split them
     const subGroups = new Map<string, TributeState[]>();
     for (const m of livingAfterMove) {
@@ -2271,11 +2211,16 @@ export function advanceSimulation(prevState: EngineState): {
     }
   }
 
-  processHealingHalfDay(state, logs, phaseLabel);
+  if (!state.gameOver) {
+    processHealingHalfDay(state, logs, phaseLabel);
+  }
   checkSameTeamOrEndgame(state, logs, phaseLabel);
 
-  // Night always transitions to Fallen Tributes page
-  state.pendingPhase = { type: 'fallen', dayNumber: dayNum };
+  // Night transitions to Fallen Tributes page (or directly to Results if game over with no deaths)
+  state.pendingPhase =
+    state.gameOver && state.deathsThisCycle.length === 0
+      ? { type: 'results' }
+      : { type: 'fallen', dayNumber: dayNum };
 
   const page: SimulationPage = {
     id: nextId('page'),
@@ -2283,6 +2228,7 @@ export function advanceSimulation(prevState: EngineState): {
     title: `Night ${dayNum}`,
     subtitle: `Campfires, sponsors, and nocturnal survival`,
     dayNumber: dayNum,
+    bannerLocation: startBannerLocation,
     entries: logs,
     rosterSnapshot: buildRosterSnapshot(state),
     teamsSnapshot: buildTeamsSnapshot(state),

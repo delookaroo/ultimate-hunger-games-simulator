@@ -12,12 +12,9 @@ import {
   Swords,
   Wind,
 } from 'lucide-react';
-import cornucopiaHeroImg from '../assets/images/arena_cornucopia_hero_1796532381087.jpg';
-import forestImg from '../assets/images/arena_forest_region_1796532380241.jpg';
-import fieldImg from '../assets/images/arena_field_region_1796532380924.jpg';
-import lakeImg from '../assets/images/arena_lake_region_1796532381320.jpg';
 import { LOCATION_NAMES, LogEntry, SimulationPage } from '../engine/types';
 import { formatNameList } from '../engine/weaponsAndText';
+import { PhaseBannerVisual } from './PhaseBannerVisual';
 
 interface SimulationViewProps {
   pages: SimulationPage[];
@@ -77,36 +74,16 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   onContinue,
   onSelectPage,
 }) => {
-  const [bannerFailed, setBannerFailed] = useState(false);
   const [standingsOpen, setStandingsOpen] = useState(false);
   const page = pages[currentIndex];
   const aliveCount = page.rosterSnapshot.filter((r) => r.alive).length;
-
-  let bannerImage = cornucopiaHeroImg;
-  if (page.title.includes('Fire Storm') || page.kind === 'day') {
-    bannerImage = forestImg;
-  } else if (page.title.includes('Dust Storm')) {
-    bannerImage = fieldImg;
-  } else if (page.title.includes('Acidic Fog') || page.kind === 'night') {
-    bannerImage = lakeImg;
-  }
 
   return (
     <div className="space-y-6">
       {/* Phase Header Banner */}
       <section className="relative rounded-xl overflow-hidden border border-[#2A3441] bg-[#181F26]">
         <div className="relative h-44 sm:h-52 w-full">
-          {!bannerFailed ? (
-            <img
-              src={bannerImage}
-              alt={page.title}
-              referrerPolicy="no-referrer"
-              onError={() => setBannerFailed(true)}
-              className="w-full h-full object-cover object-center"
-            />
-          ) : (
-            <div className="w-full h-full bg-gradient-to-br from-[#1B2430] to-[#0F1419]" />
-          )}
+          <PhaseBannerVisual page={page} />
           <div className="absolute inset-0 bg-gradient-to-t from-[#0F1419] via-[#0F1419]/70 to-[#0F1419]/25" />
 
           <div className="absolute inset-0 flex flex-col justify-end p-6">

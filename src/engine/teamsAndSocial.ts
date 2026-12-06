@@ -72,7 +72,7 @@ export function formInitialTeams(state: EngineState): void {
 
     // 1. District partner
     for (const candId of Array.from(unassigned)) {
-      if (memberIds.length >= teamCap) break;
+      if (memberIds.length >= teamCap || memberIds.length >= allTributes.length - 1) break;
       const cand = state.tributes[candId];
       if (cand.district === leader.district) {
         const baseChance =
@@ -88,7 +88,7 @@ export function formInitialTeams(state: EngineState): void {
     // 2. Same district group (1-3, 4-6, 7-9, 10-12)
     const leaderGroup = getDistrictGroup(leader.district);
     for (const candId of Array.from(unassigned)) {
-      if (memberIds.length >= teamCap) break;
+      if (memberIds.length >= teamCap || memberIds.length >= allTributes.length - 1) break;
       const cand = state.tributes[candId];
       if (getDistrictGroup(cand.district) === leaderGroup) {
         const chance = Math.min(1, (0.26 + cand.initialCha * 0.13) * teamMult);
@@ -101,7 +101,7 @@ export function formInitialTeams(state: EngineState): void {
 
     // 3. Any other tributes
     for (const candId of Array.from(unassigned)) {
-      if (memberIds.length >= teamCap) break;
+      if (memberIds.length >= teamCap || memberIds.length >= allTributes.length - 1) break;
       const cand = state.tributes[candId];
       const chance = Math.min(1, (0.13 + cand.initialCha * 0.065) * teamMult);
       if (rollChance(chance)) {
@@ -137,9 +137,21 @@ export function canFormAlliance(
   if (state.config.teamOddsMultiplier <= 0 || state.config.teamSizeCap <= 1) {
     return false;
   }
-  const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
-  if (livingCount <= 2) return false;
+  const livingIds = new Set(
+    state.tributeOrder.filter((id) => state.tributes[id]?.alive)
+  );
+  if (livingIds.size <= 2) return false;
   if (partyA.length + partyB.length > state.config.teamSizeCap) return false;
+
+  const combinedLivingIds = new Set<string>();
+  for (const a of partyA) {
+    if (a.alive) combinedLivingIds.add(a.id);
+  }
+  for (const b of partyB) {
+    if (b.alive) combinedLivingIds.add(b.id);
+  }
+  if (combinedLivingIds.size >= livingIds.size) return false;
+
   for (const a of partyA) {
     for (const b of partyB) {
       if (a.formerBetrayedIds.includes(b.id) || b.formerBetrayedIds.includes(a.id)) {
