@@ -1,0 +1,739 @@
+import {
+  ARMORS,
+  CriticalInjury,
+  EngineState,
+  LocationId,
+  TributeCareerStats,
+  TributeState,
+  TrophyAward,
+  TrophyWinner,
+  WEAPONS,
+} from './types';
+import { getCombatScore } from './weaponsAndText';
+
+export function createInitialCareerStats(
+  initialCombatScore: number,
+  initialPopularity: number
+): TributeCareerStats {
+  return {
+    locationChanges: 0,
+    highestCombatScore: initialCombatScore,
+    highestCombatWeapon: 'Fists',
+    highestCombatArmor: 'None',
+    lowestCombatScore: initialCombatScore,
+    lowestCombatWeapon: 'Fists',
+    lowestCombatArmor: 'None',
+    lowestCombatInjuries: [],
+    highestPopularity: initialPopularity,
+    totalDonationFunds: 0,
+    hazardsEncountered: 0,
+    combatFlees: 0,
+    sparedByNames: [],
+    foodConsumedLbs: 0,
+    waterConsumedGallons: 0,
+    maxHunger: 0,
+    maxThirst: 0,
+    receivedCriticalInjuries: [],
+    receivedWounds: [],
+    receivedIllnessesAndInfections: [],
+    receivedInsanityCount: 0,
+    firesStarted: 0,
+    lightningPhaseLabel: null,
+    affairs: [],
+  };
+}
+
+export function setTributeLocation(t: TributeState, dest: LocationId): void {
+  if (t.location !== dest) {
+    t.location = dest;
+    t.stats.locationChanges += 1;
+  }
+}
+
+export function recordHazardEncounter(t: TributeState): void {
+  t.stats.hazardsEncountered += 1;
+}
+
+export function recordCombatFlee(t: TributeState): void {
+  t.stats.combatFlees += 1;
+}
+
+export function recordSparedBy(victim: TributeState, sparerName: string): void {
+  victim.stats.sparedByNames.push(sparerName);
+}
+
+export function recordAffairStat(
+  cheater: TributeState,
+  withName: string,
+  cheatedOnName: string,
+  phaseLabel: string
+): void {
+  cheater.stats.affairs.push({
+    phaseLabel,
+    withName,
+    cheatedOnName,
+  });
+}
+
+export function recordFireStarted(t: TributeState): void {
+  t.stats.firesStarted += 1;
+}
+
+export function recordLightningStrike(t: TributeState, phaseLabel: string): void {
+  t.stats.lightningPhaseLabel = phaseLabel;
+}
+
+function getInjurySimpleLabel(inj: CriticalInjury): string {
+  switch (inj.kind) {
+    case 'wound': {
+      const part = inj.bodyPart === 'stomach' ? 'stomach' : inj.bodyPart;
+      if (inj.woundType === 'broken ribs') return 'broken ribs';
+      if (inj.woundType === 'broken bone') {
+        return part ? `broken ${part}` : 'broken bone';
+      }
+      if (inj.woundType === 'burn') {
+        const burnPart = inj.bodyPart === 'stomach' ? 'torso' : inj.bodyPart;
+        return burnPart ? `burn on ${burnPart}` : 'burn';
+      }
+      const wType = inj.woundType ?? 'wound';
+      return part ? `${wType} on ${part}` : wType;
+    }
+    case 'illness':
+      return inj.illnessSubtype ?? 'illness';
+    case 'infection':
+      return 'infection';
+    case 'starvation':
+      return 'starvation';
+    case 'dehydration':
+      return 'dehydration';
+    case 'insanity':
+      return 'insanity';
+  }
+}
+
+function getCombatContributingInjuries(
+  state: EngineState,
+  t: TributeState
+): string[] {
+  if (!state.config.criticalInjuryStatDecreases || t.criticalInjuries.length === 0) {
+    return [];
+  }
+  const w = WEAPONS[t.weaponId] || WEAPONS.fists;
+  let usesStr = false;
+  let usesDex = false;
+  if (t.combatStatPreference === 'strength') {
+    usesStr = true;
+  } else if (t.combatStatPreference === 'dex') {
+    usesDex = true;
+  } else if (w.statType === 'strength') {
+    usesStr = true;
+  } else if (w.statType === 'dex') {
+    usesDex = true;
+  } else {
+    usesStr = true;
+    usesDex = true;
+  }
+
+  const contributing: string[] = [];
+  for (const inj of t.criticalInjuries) {
+    let lowersStr = false;
+    let lowersDex = false;
+    if (inj.kind === 'illness') {
+      lowersDex = true;
+    } else if (inj.kind === 'infection') {
+      lowersStr = true;
+    } else if (inj.kind === 'starvation') {
+      lowersStr = true;
+    } else if (inj.kind === 'dehydration') {
+      lowersDex = true;
+    } else if (inj.kind === 'wound') {
+      if (inj.bodyPart === 'left arm' || inj.bodyPart === 'right arm') {
+        lowersStr = true;
+      } else if (inj.bodyPart === 'left leg' || inj.bodyPart === 'right leg') {
+        lowersDex = true;
+      } else {
+        lowersStr = true;
+        lowersDex = true;
+      }
+    }
+    if ((usesStr && lowersStr) || (usesDex && lowersDex)) {
+      contributing.push(getInjurySimpleLabel(inj));
+    }
+  }
+  return contributing;
+}
+
+export function computePopularityValue(t: TributeState): number {
+  const chaBonus = t.cha + 1;
+  const killBonus = t.kills * 2;
+  const romanceBonus = t.loverId ? 5 : t.wasEverInRomance ? 2.5 : 0;
+  return chaBonus + killBonus + romanceBonus;
+}
+
+export function updateTributePeaks(state: EngineState, t: TributeState): void {
+  const score = getCombatScore(t);
+  const weaponName = WEAPONS[t.weaponId]?.name ?? 'Fists';
+  const armorName = ARMORS[t.armorId]?.name ?? 'None';
+
+  if (score > t.stats.highestCombatScore) {
+    t.stats.highestCombatScore = score;
+    t.stats.highestCombatWeapon = weaponName;
+    t.stats.highestCombatArmor = armorName;
+  }
+
+  if (score < t.stats.lowestCombatScore) {
+    t.stats.lowestCombatScore = score;
+    t.stats.lowestCombatWeapon = weaponName;
+    t.stats.lowestCombatArmor = armorName;
+    t.stats.lowestCombatInjuries = getCombatContributingInjuries(state, t);
+  }
+
+  const pop = computePopularityValue(t);
+  if (pop > t.stats.highestPopularity) {
+    t.stats.highestPopularity = pop;
+  }
+}
+
+export function refreshAllTributePeaks(state: EngineState): void {
+  for (const id of state.tributeOrder) {
+    const t = state.tributes[id];
+    if (t && t.alive) {
+      updateTributePeaks(state, t);
+    }
+  }
+}
+
+function formatNum(n: number): string {
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
+}
+
+function summarizeNameCounts(names: string[]): string {
+  const counts = new Map<string, number>();
+  const order: string[] = [];
+  for (const name of names) {
+    if (!counts.has(name)) order.push(name);
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return order
+    .map((name) => {
+      const c = counts.get(name)!;
+      return c > 1 ? `${name} ×${c}` : name;
+    })
+    .join(', ');
+}
+
+function canonicalizeDeathCause(cause: string): string {
+  const norm = cause.trim().toLowerCase();
+  if (norm.startsWith('struck by lightning')) {
+    return 'struck by lightning';
+  }
+  return norm;
+}
+
+export function computeSimulationTrophies(state: EngineState): TrophyAward[] {
+  const tributes = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t): t is TributeState => Boolean(t));
+
+  const trophies: TrophyAward[] = [];
+
+  const addMaxTrophy = (params: {
+    id: string;
+    name: string;
+    subtitle: string;
+    getValue: (t: TributeState) => number;
+    minExclusive?: number;
+    allowZero?: boolean;
+    buildWinner: (t: TributeState, value: number) => TrophyWinner;
+  }) => {
+    if (tributes.length === 0) return;
+    let bestVal = -Infinity;
+    for (const t of tributes) {
+      const val = params.getValue(t);
+      if (val > bestVal) bestVal = val;
+    }
+    if (!params.allowZero && bestVal <= (params.minExclusive ?? 0)) return;
+    const tied = tributes.filter((t) => params.getValue(t) === bestVal);
+    if (tied.length === 0 || tied.length > 3) return;
+    trophies.push({
+      id: params.id,
+      name: params.name,
+      subtitle: params.subtitle,
+      winners: tied.map((t) => params.buildWinner(t, bestVal)),
+    });
+  };
+
+  // 1. Serial Killer
+  addMaxTrophy({
+    id: 'serial_killer',
+    name: 'Serial Killer',
+    subtitle: 'Most kills',
+    getValue: (t) => t.kills,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `${val} ${val === 1 ? 'kill' : 'kills'}`,
+      details: t.killedNames.length > 0 ? [`Killed: ${t.killedNames.join(', ')}`] : undefined,
+    }),
+  });
+
+  // 2. Pin Cushion
+  addMaxTrophy({
+    id: 'pin_cushion',
+    name: 'Pin Cushion',
+    subtitle: 'Most critical injuries received',
+    getValue: (t) => t.stats.receivedCriticalInjuries.length,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `${val} critical ${val === 1 ? 'injury' : 'injuries'}`,
+      details: t.stats.receivedCriticalInjuries,
+    }),
+  });
+
+  // 3. Nomad
+  addMaxTrophy({
+    id: 'nomad',
+    name: 'Nomad',
+    subtitle: 'Changed locations the most times',
+    getValue: (t) => t.stats.locationChanges,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `${val} location ${val === 1 ? 'change' : 'changes'}`,
+    }),
+  });
+
+  // 4. War Machine
+  addMaxTrophy({
+    id: 'war_machine',
+    name: 'War Machine',
+    subtitle: 'Highest combat score achieved',
+    getValue: (t) => t.stats.highestCombatScore,
+    allowZero: true,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `Combat score ${val}`,
+      details: [
+        `Weapon: ${t.stats.highestCombatWeapon} · Armor: ${t.stats.highestCombatArmor}`,
+      ],
+    }),
+  });
+
+  // 5. Wimp (minimum combat score)
+  if (tributes.length > 0) {
+    let minVal = Infinity;
+    for (const t of tributes) {
+      if (t.stats.lowestCombatScore < minVal) {
+        minVal = t.stats.lowestCombatScore;
+      }
+    }
+    const tied = tributes.filter((t) => t.stats.lowestCombatScore === minVal);
+    if (tied.length > 0 && tied.length <= 3) {
+      trophies.push({
+        id: 'wimp',
+        name: 'Wimp',
+        subtitle: 'Lowest combat score achieved',
+        winners: tied.map((t) => {
+          const weaponText =
+            t.stats.lowestCombatWeapon === 'Fists'
+              ? 'None (Fists)'
+              : t.stats.lowestCombatWeapon;
+          const details: string[] = [
+            `Weapon: ${weaponText} · Armor: ${t.stats.lowestCombatArmor}`,
+          ];
+          if (t.stats.lowestCombatInjuries.length > 0) {
+            details.push(
+              `Contributing injuries: ${t.stats.lowestCombatInjuries.join(', ')}`
+            );
+          }
+          return {
+            tributeId: t.id,
+            tributeName: t.name,
+            district: t.district,
+            headlineStat: `Combat score ${minVal}`,
+            details,
+          };
+        }),
+      });
+    }
+  }
+
+  // 6. Socialite (most different teams)
+  if (state.teamHistory.length > 0) {
+    const teamCounts = new Map<string, number>();
+    for (const t of tributes) {
+      const teamIds = new Set<string>();
+      for (const tm of state.teamHistory) {
+        if (
+          tm.initialMemberIds.includes(t.id) ||
+          tm.events.some((ev) => ev.kind === 'joined' && ev.tributeIds.includes(t.id))
+        ) {
+          teamIds.add(tm.id);
+        }
+      }
+      teamCounts.set(t.id, teamIds.size);
+    }
+    addMaxTrophy({
+      id: 'socialite',
+      name: 'Socialite',
+      subtitle: 'Most different teams joined',
+      getValue: (t) => teamCounts.get(t.id) ?? 0,
+      buildWinner: (t, val) => ({
+        tributeId: t.id,
+        tributeName: t.name,
+        district: t.district,
+        headlineStat: `${val} different ${val === 1 ? 'team' : 'teams'}`,
+      }),
+    });
+  }
+
+  // 7. The Great Betrayer
+  if (state.betrayalHistory.length > 0) {
+    const betrayalsByTribute = new Map<string, string[]>();
+    for (const b of state.betrayalHistory) {
+      const list = betrayalsByTribute.get(b.betrayerId) ?? [];
+      list.push(`${b.phaseLabel}: ${b.summary}`);
+      betrayalsByTribute.set(b.betrayerId, list);
+    }
+    addMaxTrophy({
+      id: 'the_great_betrayer',
+      name: 'The Great Betrayer',
+      subtitle: 'Committed the most betrayals',
+      getValue: (t) => betrayalsByTribute.get(t.id)?.length ?? 0,
+      buildWinner: (t, val) => ({
+        tributeId: t.id,
+        tributeName: t.name,
+        district: t.district,
+        headlineStat: `${val} ${val === 1 ? 'betrayal' : 'betrayals'}`,
+        details: betrayalsByTribute.get(t.id) ?? [],
+      }),
+    });
+  }
+
+  // 8. Horndog (most sex)
+  if (state.romanceHistory.length > 0) {
+    const sexTotal = new Map<string, number>();
+    const sexPartners = new Map<string, Map<string, number>>();
+    for (const rom of state.romanceHistory) {
+      if (rom.intimateCount <= 0) continue;
+      sexTotal.set(rom.tributeAId, (sexTotal.get(rom.tributeAId) ?? 0) + rom.intimateCount);
+      sexTotal.set(rom.tributeBId, (sexTotal.get(rom.tributeBId) ?? 0) + rom.intimateCount);
+
+      const mapA = sexPartners.get(rom.tributeAId) ?? new Map<string, number>();
+      mapA.set(rom.tributeBName, (mapA.get(rom.tributeBName) ?? 0) + rom.intimateCount);
+      sexPartners.set(rom.tributeAId, mapA);
+
+      const mapB = sexPartners.get(rom.tributeBId) ?? new Map<string, number>();
+      mapB.set(rom.tributeAName, (mapB.get(rom.tributeAName) ?? 0) + rom.intimateCount);
+      sexPartners.set(rom.tributeBId, mapB);
+    }
+    addMaxTrophy({
+      id: 'horndog',
+      name: 'Horndog',
+      subtitle: 'Had the most sex',
+      getValue: (t) => sexTotal.get(t.id) ?? 0,
+      buildWinner: (t, val) => {
+        const partnerMap = sexPartners.get(t.id);
+        const partnerList = partnerMap
+          ? Array.from(partnerMap.entries()).map(([name, c]) =>
+              c > 1 ? `${name} (${c}×)` : name
+            )
+          : [];
+        return {
+          tributeId: t.id,
+          tributeName: t.name,
+          district: t.district,
+          headlineStat: `${val} ${val === 1 ? 'time' : 'times'}`,
+          details: partnerList.length > 0 ? [`With: ${partnerList.join(', ')}`] : undefined,
+        };
+      },
+    });
+  }
+
+  // 9. Heartthrob (most different romantic partners)
+  if (state.romanceHistory.length > 0) {
+    const partnerSets = new Map<string, Map<string, string>>();
+    for (const rom of state.romanceHistory) {
+      const setA = partnerSets.get(rom.tributeAId) ?? new Map<string, string>();
+      setA.set(rom.tributeBId, rom.tributeBName);
+      partnerSets.set(rom.tributeAId, setA);
+
+      const setB = partnerSets.get(rom.tributeBId) ?? new Map<string, string>();
+      setB.set(rom.tributeAId, rom.tributeAName);
+      partnerSets.set(rom.tributeBId, setB);
+    }
+    addMaxTrophy({
+      id: 'heartthrob',
+      name: 'Heartthrob',
+      subtitle: 'Had the most romantic partners',
+      getValue: (t) => partnerSets.get(t.id)?.size ?? 0,
+      buildWinner: (t, val) => {
+        const names = Array.from(partnerSets.get(t.id)?.values() ?? []);
+        return {
+          tributeId: t.id,
+          tributeName: t.name,
+          district: t.district,
+          headlineStat: `${val} romantic ${val === 1 ? 'partner' : 'partners'}`,
+          details: names.length > 0 ? [`Partners: ${names.join(', ')}`] : undefined,
+        };
+      },
+    });
+  }
+
+  // 10. Cheater (most affairs)
+  addMaxTrophy({
+    id: 'cheater',
+    name: 'Cheater',
+    subtitle: 'Had the most affairs',
+    getValue: (t) => t.stats.affairs.length,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `${val} ${val === 1 ? 'affair' : 'affairs'}`,
+      details: t.stats.affairs.map(
+        (a) => `${a.phaseLabel}: with ${a.withName} (cheating on ${a.cheatedOnName})`
+      ),
+    }),
+  });
+
+  // 11. Fan Favorite
+  addMaxTrophy({
+    id: 'fan_favorite',
+    name: 'Fan Favorite',
+    subtitle: 'Highest popularity achieved',
+    getValue: (t) => t.stats.highestPopularity,
+    allowZero: true,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `Popularity ${formatNum(val)}`,
+    }),
+  });
+
+  // 12. Piggy Bank
+  addMaxTrophy({
+    id: 'piggy_bank',
+    name: 'Piggy Bank',
+    subtitle: 'Most donation funds received',
+    getValue: (t) => t.stats.totalDonationFunds,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `${formatNum(val)} total donation funds`,
+    }),
+  });
+
+  // 13. Cursed
+  addMaxTrophy({
+    id: 'cursed',
+    name: 'Cursed',
+    subtitle: 'Most hazards encountered',
+    getValue: (t) => t.stats.hazardsEncountered,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `${val} ${val === 1 ? 'hazard' : 'hazards'} encountered`,
+    }),
+  });
+
+  // 14. The French
+  addMaxTrophy({
+    id: 'the_french',
+    name: 'The French',
+    subtitle: 'Ran away from the most combat encounters',
+    getValue: (t) => t.stats.combatFlees,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `Ran from ${val} combat ${val === 1 ? 'encounter' : 'encounters'}`,
+    }),
+  });
+
+  // 15. Worm
+  addMaxTrophy({
+    id: 'worm',
+    name: 'Worm',
+    subtitle: 'Spared the most times',
+    getValue: (t) => t.stats.sparedByNames.length,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `Spared ${val} ${val === 1 ? 'time' : 'times'}`,
+      details: [`Convinced: ${summarizeNameCounts(t.stats.sparedByNames)}`],
+    }),
+  });
+
+  // 15. Pig
+  addMaxTrophy({
+    id: 'pig',
+    name: 'Pig',
+    subtitle: 'Consumed the most food',
+    getValue: (t) => t.stats.foodConsumedLbs,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `${formatNum(val)} ${val === 1 ? 'lb' : 'lbs'} of food eaten`,
+    }),
+  });
+
+  // 16. The Hunger Game
+  addMaxTrophy({
+    id: 'the_hunger_game',
+    name: 'The Hunger Game',
+    subtitle: 'Most hunger built up',
+    getValue: (t) => t.stats.maxHunger,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `Peak hunger: ${formatNum(val)}`,
+    }),
+  });
+
+  // 17. Fish
+  addMaxTrophy({
+    id: 'fish',
+    name: 'Fish',
+    subtitle: 'Consumed the most water',
+    getValue: (t) => t.stats.waterConsumedGallons,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `${formatNum(val)} ${val === 1 ? 'gallon' : 'gallons'} of water drunk`,
+    }),
+  });
+
+  // 18. Raisin
+  addMaxTrophy({
+    id: 'raisin',
+    name: 'Raisin',
+    subtitle: 'Most thirst built up',
+    getValue: (t) => t.stats.maxThirst,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `Peak thirst: ${formatNum(val)}`,
+    }),
+  });
+
+  // 19. The Black Knight
+  addMaxTrophy({
+    id: 'the_black_knight',
+    name: 'The Black Knight',
+    subtitle: 'Most wounds received',
+    getValue: (t) => t.stats.receivedWounds.length,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `${val} ${val === 1 ? 'wound' : 'wounds'} received`,
+      details: t.stats.receivedWounds.map(
+        (w) => `${w.label} (from ${w.inflictedBy})`
+      ),
+    }),
+  });
+
+  // 20. Wendell
+  addMaxTrophy({
+    id: 'wendell',
+    name: 'Wendell',
+    subtitle: 'Most illnesses and infections',
+    getValue: (t) => t.stats.receivedIllnessesAndInfections.length,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `${val} ${val === 1 ? 'illness/infection' : 'illnesses/infections'}`,
+      details: t.stats.receivedIllnessesAndInfections,
+    }),
+  });
+
+  // 21. Psycho
+  addMaxTrophy({
+    id: 'psycho',
+    name: 'Psycho',
+    subtitle: 'Most insanity critical injuries received',
+    getValue: (t) => t.stats.receivedInsanityCount,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `${val} insanity critical ${val === 1 ? 'injury' : 'injuries'}`,
+    }),
+  });
+
+  // 22. Arsonist
+  addMaxTrophy({
+    id: 'arsonist',
+    name: 'Arsonist',
+    subtitle: 'Most fires successfully started',
+    getValue: (t) => t.stats.firesStarted,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `${val} ${val === 1 ? 'fire' : 'fires'} started`,
+    }),
+  });
+
+  // 23. Lightning Rod (1 to 3 tributes struck by lightning)
+  const struckByLightning = tributes.filter((t) => t.stats.lightningPhaseLabel !== null);
+  if (struckByLightning.length >= 1 && struckByLightning.length <= 3) {
+    trophies.push({
+      id: 'lightning_rod',
+      name: 'Lightning Rod',
+      subtitle: 'Struck by lightning',
+      winners: struckByLightning.map((t) => ({
+        tributeId: t.id,
+        tributeName: t.name,
+        district: t.district,
+        headlineStat: `Struck by lightning (${t.stats.lightningPhaseLabel})`,
+      })),
+    });
+  }
+
+  // 24. Darwin Award (unique non-kill death; no limit on winners)
+  if (state.deathLog.length > 0) {
+    const causeCounts = new Map<string, number>();
+    for (const d of state.deathLog) {
+      const key = canonicalizeDeathCause(d.causeOfDeath);
+      causeCounts.set(key, (causeCounts.get(key) ?? 0) + 1);
+    }
+    const darwinDeaths = state.deathLog.filter((d) => {
+      if (d.killerId) return false;
+      const key = canonicalizeDeathCause(d.causeOfDeath);
+      return causeCounts.get(key) === 1;
+    });
+    if (darwinDeaths.length > 0) {
+      trophies.push({
+        id: 'darwin_award',
+        name: 'Darwin Award',
+        subtitle: 'Unique non-kill cause of death',
+        winners: darwinDeaths.map((d) => ({
+          tributeId: d.tributeId,
+          tributeName: d.name,
+          district: d.district,
+          headlineStat: d.causeOfDeath,
+          details: [`Died: ${d.phaseLabel}`],
+        })),
+      });
+    }
+  }
+
+  return trophies;
+}

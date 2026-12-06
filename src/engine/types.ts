@@ -60,6 +60,9 @@ export interface CriticalInjury {
   infectionDaysAfterHeal?: number;
   // Who caused this injury (for kill credit on bleed out / infection death)
   causedById?: string;
+  causedByName?: string;
+  // When the critical injury happened (e.g., 'Bloodbath', 'Day 2', 'Night 3')
+  phaseLabel?: string;
   // Which wound ID caused an infection (optional link)
   sourceWoundId?: string;
 }
@@ -120,8 +123,8 @@ export interface TributeState {
   treatedFood: number; // lbs (max total treated + untreated = 15)
   untreatedFood: number; // lbs
   untreatedGrooslingFood: number; // subset of untreatedFood that is raw groosling
-  treatedWater: number; // days (0.5 increments, max total = 2.0)
-  untreatedWater: number; // days
+  treatedWater: number; // gallons (0.5 increments, max total = 2.0)
+  untreatedWater: number; // gallons
   bandages: number; // rolls or medicinal plants
   antipsychotics: number; // bottles
   nightlockBerries: number; // count
@@ -144,6 +147,62 @@ export interface TributeState {
   cheatedWithId: string | null;
   killedLoverOfIds: string[];
   donationFund: number;
+
+  // Cumulative career stats for end-of-game trophies
+  stats: TributeCareerStats;
+}
+
+export interface TributeAffairStat {
+  phaseLabel: string;
+  withName: string;
+  cheatedOnName: string;
+}
+
+export interface TributeWoundStat {
+  label: string;
+  inflictedBy: string;
+}
+
+export interface TributeCareerStats {
+  locationChanges: number;
+  highestCombatScore: number;
+  highestCombatWeapon: string;
+  highestCombatArmor: string;
+  lowestCombatScore: number;
+  lowestCombatWeapon: string;
+  lowestCombatArmor: string;
+  lowestCombatInjuries: string[];
+  highestPopularity: number;
+  totalDonationFunds: number;
+  hazardsEncountered: number;
+  combatFlees: number;
+  sparedByNames: string[];
+  foodConsumedLbs: number;
+  waterConsumedGallons: number;
+  maxHunger: number;
+  maxThirst: number;
+  receivedCriticalInjuries: string[];
+  receivedWounds: TributeWoundStat[];
+  receivedIllnessesAndInfections: string[];
+  receivedInsanityCount: number;
+  firesStarted: number;
+  lightningPhaseLabel: string | null;
+  affairs: TributeAffairStat[];
+}
+
+export interface TrophyWinner {
+  tributeId: string;
+  tributeName: string;
+  district: number;
+  headlineStat: string;
+  details?: string[];
+}
+
+export interface TrophyAward {
+  id: string;
+  name: string;
+  subtitle: string;
+  winners: TrophyWinner[];
 }
 
 export interface TeamState {
@@ -163,12 +222,12 @@ export interface SimulationConfig {
   weaponSpawns: number; // 0..48 (default 8/16/24/32)
   armorSpawns: number; // 0..48 (default 4/8/12/16)
   teamSizeCap: number; // 1..48 (default 6)
-  romanceRateMultiplier: number; // 0, 0.5, 1..10 (default 1)
+  romanceRateMultiplier: number; // 0, 0.5, 1..10 (default 2)
   horninessChance: number; // 0..100 step 5 (default 25)
   cheatingEnabled: boolean; // default true
-  betrayalRateMultiplier: number; // 0, 0.5, 1..10 (default 1)
+  betrayalRateMultiplier: number; // 0, 0.5, 1..10 (default 3)
   teamOddsMultiplier: number; // 0, 0.5, 1..5 (default 1)
-  donationThreshold: number | null; // discrete options or null (off), default 80
+  donationThreshold: number | null; // discrete options or null (off), default 50
   criticalInjuryStatDecreases: boolean; // default true
   criticalInjuryLimit: number | null; // 1..10 or null (unlimited), default 3
   starvationDeathEnabled: boolean; // default true
@@ -214,12 +273,12 @@ export function getDefaultSimulationConfig(
     weaponSpawns: getDefaultWeaponSpawns(tributesPerDistrict),
     armorSpawns: getDefaultArmorSpawns(tributesPerDistrict),
     teamSizeCap: getDefaultTeamSizeCap(tributesPerDistrict),
-    romanceRateMultiplier: 1,
+    romanceRateMultiplier: 2,
     horninessChance: 25,
     cheatingEnabled: true,
-    betrayalRateMultiplier: 1,
+    betrayalRateMultiplier: 3,
     teamOddsMultiplier: 1,
-    donationThreshold: 80,
+    donationThreshold: 50,
     criticalInjuryStatDecreases: true,
     criticalInjuryLimit: 3,
     starvationDeathEnabled: true,
@@ -238,6 +297,8 @@ export interface DeathRecord {
   phaseLabel: string;
   order: number;
   criticalInjuries: string[];
+  killerId?: string | null;
+  killerName?: string | null;
 }
 
 export interface LogEntry {
@@ -268,6 +329,13 @@ export interface TributeSnapshot {
   id: string;
   name: string;
   district: number;
+  pronouns: Pronouns;
+  initialStr: number;
+  initialDex: number;
+  initialInt: number;
+  initialCha: number;
+  morality: Morality;
+  courage: Courage;
   alive: boolean;
   kills: number;
   killedNames: string[];
@@ -364,6 +432,7 @@ export interface BetrayalRecord {
   targetIds: string[];
   targetNames: string[];
   cheatingTargets: BetrayalCheatingTargetInfo[];
+  romanticPartnerTargetNames?: string[];
 }
 
 export interface SimulationPage {
@@ -388,6 +457,7 @@ export interface SimulationPage {
   allArenaEvents?: ArenaEventRecord[];
   allTeams?: TeamRecord[];
   allBetrayals?: BetrayalRecord[];
+  allTrophies?: TrophyAward[];
 }
 
 export type PendingPhase =

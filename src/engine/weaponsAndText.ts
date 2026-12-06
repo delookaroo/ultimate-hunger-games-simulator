@@ -100,6 +100,17 @@ export function pv(
   return party.length === 1 ? singular : plural;
 }
 
+const PLURAL_WEAPON_IDS = new Set(['daggers', 'throwing_axes', 'fists']);
+
+export function formatWeaponWithArticle(weaponId: string): string {
+  const wep = WEAPONS[weaponId];
+  const name = (wep?.name ?? weaponId.replace(/_/g, ' ')).toLowerCase();
+  if (PLURAL_WEAPON_IDS.has(weaponId)) {
+    return name;
+  }
+  return `a ${name}`;
+}
+
 export function canUseWeapon(t: TributeState, weaponId: string): boolean {
   const w = WEAPONS[weaponId];
   if (!w) return false;

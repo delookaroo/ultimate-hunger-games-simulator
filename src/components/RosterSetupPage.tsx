@@ -904,7 +904,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Romance / Seduction rate multiplier
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Scales seduction chance; 0x turns off romance (default 1x)
+                  Scales seduction chance; 0x turns off romance (default 2x)
                 </span>
                 <select
                   value={simConfig.romanceRateMultiplier}
@@ -950,7 +950,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Betrayal rate multiplier
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Scales nightly betrayal chance; 0x disables betrayal (default 1x)
+                  Scales nightly betrayal chance; 0x disables betrayal (default 3x)
                 </span>
                 <select
                   value={simConfig.betrayalRateMultiplier}
@@ -973,7 +973,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Donation threshold
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Sponsor funds needed for a parachute (default 80)
+                  Sponsor funds needed for a parachute (default 50)
                 </span>
                 <select
                   value={

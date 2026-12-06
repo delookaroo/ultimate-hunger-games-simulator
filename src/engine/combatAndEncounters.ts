@@ -5,7 +5,6 @@ import {
   LOCATION_LABELS,
   LocationId,
   LogEntry,
-  TeamState,
   TrapType,
   TributeState,
   WEAPONS,
@@ -27,7 +26,6 @@ import {
   killTribute,
   nextId,
   processHealingHalfDay,
-  recordTeamFormed,
   recordTeamLeaderChange,
   recordTeamMembershipEvent,
   tryBandageWound,
@@ -38,6 +36,7 @@ import {
   chooseBestArmorFromPool,
   chooseBestWeaponFromPool,
   formatTributeNames,
+  formatWeaponWithArticle,
   generateKillBlowMessage,
   generateWoundMessage,
   getChaseEscapeProbability,
@@ -56,6 +55,14 @@ import {
   shuffle,
   v,
 } from './weaponsAndText';
+import {
+  recordCombatFlee,
+  recordHazardEncounter,
+  recordSparedBy,
+  refreshAllTributePeaks,
+  setTributeLocation,
+  updateTributePeaks,
+} from './trophies';
 
 export interface PendingSpareDecision {
   loser: TributeState;
@@ -309,7 +316,7 @@ export function getFinalTwoEvilFakeTarget(
   state: EngineState,
   selfParty: TributeState[],
   oppParty: TributeState[]
-): { evil: TributeState; target: TributeState } | null {
+): { evil: TributeState; target: TributeState; isRomance: boolean } | null {
   const livingIds = state.tributeOrder.filter((id) => state.tributes[id]?.alive);
   if (livingIds.length !== 2) return null;
   if (selfParty.length !== 1 || oppParty.length !== 1) return null;
@@ -319,8 +326,14 @@ export function getFinalTwoEvilFakeTarget(
   if (getEffectiveMorality(evil) !== 'evil' || evil.nightlockBerries <= 0) {
     return null;
   }
-  if (getEffectiveMorality(target) !== 'good') return null;
-  return { evil, target };
+  const isRomance = evil.loverId === target.id && target.loverId === evil.id;
+  const targetMorality = getEffectiveMorality(target);
+  if (isRomance) {
+    if (targetMorality === 'evil') return null;
+    return { evil, target, isRomance: true };
+  }
+  if (targetMorality !== 'good') return null;
+  return { evil, target, isRomance: false };
 }
 
 export function executeEvilFakeNightlockSuccess(
@@ -368,7 +381,9 @@ export function executeEvilFakeNightlockSuccess(
     `tricked into swallowing nightlock berries by ${evil.name} in a fake suicide pact`,
     phaseLabel,
     logs,
-    evil.id
+    evil.id,
+    false,
+    relationship === 'rival' ? 'died' : 'betrayed'
   );
 
   state.gameOver = true;
@@ -390,7 +405,14 @@ export function tryEvilFakeNightlockFinalTwoPersuasion(
   if (victimMorality === 'evil') return false;
   if (relationship === 'rival' && victimMorality !== 'good') return false;
 
-  const spareProb = getSpareProbability(victimMorality, evil.cha, 1);
+  // Romantic partners do not require a persuasion check for a nightlock fakeout
+  if (relationship === 'romance') {
+    executeEvilFakeNightlockSuccess(state, evil, victim, logs, phaseLabel, 'romance');
+    return true;
+  }
+
+  const baseProb = getSpareProbability(victimMorality, evil.cha, 1);
+  const spareProb = relationship === 'rival' ? baseProb * 0.5 : baseProb;
   if (rollChance(spareProb)) {
     executeEvilFakeNightlockSuccess(state, evil, victim, logs, phaseLabel, relationship);
     return true;
@@ -473,7 +495,7 @@ export function tryFinalTwoSpottedEncounter(
     getFinalTwoEvilFakeTarget(state, [tB], [tA]);
   if (!evilFake) return false;
 
-  if (pickNoRunAction(evilFake.evil) !== 'persuade') {
+  if (!evilFake.isRomance && pickNoRunAction(evilFake.evil) !== 'persuade') {
     return false;
   }
 
@@ -483,7 +505,7 @@ export function tryFinalTwoSpottedEncounter(
     evilFake.target,
     logs,
     phaseLabel,
-    'rival'
+    evilFake.isRomance ? 'romance' : 'rival'
   );
 }
 
@@ -569,7 +591,7 @@ export function lootDefeatedLosers(
       logs.push({
         id: nextId('log'),
         category: 'supply',
-        text: `${w.name} claims a ${WEAPONS[w.weaponId].name.toLowerCase()} from the fallen.`,
+        text: `${w.name} claims ${formatWeaponWithArticle(w.weaponId)} from the fallen.`,
         involvedIds: [w.id],
       });
     }
@@ -689,7 +711,7 @@ export function resolvePendingSpares(
     if (!winnerHoldsField || !decider) {
       if (!state.finalEventOccurred && escapeLocations && escapeLocations.length > 0) {
         const dest = pickRandom(escapeLocations);
-        loser.location = dest;
+        setTributeLocation(loser, dest);
         logs.push({
           id: nextId('log'),
           category: 'combat',
@@ -718,6 +740,7 @@ export function resolvePendingSpares(
           );
 
     if (rollChance(spareProb)) {
+      recordSparedBy(loser, decider.name);
       const winnerGroup =
         decider.teamId && state.teams[decider.teamId]
           ? getTeamMembers(state, decider.teamId)
@@ -751,17 +774,37 @@ export function resolvePendingSpares(
             phaseLabel,
             'reduced to one member after ally defected'
           );
+          if (
+            state.teams[oldLoserTeamId] &&
+            !state.teams[oldLoserTeamId].memberIds.includes(
+              state.teams[oldLoserTeamId].leaderId
+            )
+          ) {
+            const oldTeam = state.teams[oldLoserTeamId];
+            const prevLeaderId = oldTeam.leaderId;
+            const newLeader = electNewTeamLeader(state, oldTeam);
+            if (newLeader && newLeader.id !== prevLeaderId) {
+              recordTeamLeaderChange(
+                state,
+                oldLoserTeamId,
+                state.tributes[prevLeaderId]?.name ?? 'Unknown',
+                newLeader.name,
+                phaseLabel,
+                'previous leader defected'
+              );
+            }
+          }
           loser.teamId = null;
         }
         mergePartiesIntoTeam(
           state,
           winnerGroup,
           loserGroup,
-          decider.id,
+          undefined,
           phaseLabel,
           'spared and recruited'
         );
-        loser.location = decider.location;
+        setTributeLocation(loser, decider.location);
         logs.push({
           id: nextId('log'),
           category: 'social',
@@ -774,7 +817,7 @@ export function resolvePendingSpares(
       } else {
         if (!state.finalEventOccurred && escapeLocations && escapeLocations.length > 0) {
           const dest = pickRandom(escapeLocations);
-          loser.location = dest;
+          setTributeLocation(loser, dest);
         }
         logs.push({
           id: nextId('log'),
@@ -1200,6 +1243,7 @@ export function resolveTeamVsTeamCombat(
   if (!options?.deferPostCombatBandage) {
     treatUnbandagedWoundsForSurvivors(state, [...partyA, ...partyB], logs);
   }
+  refreshAllTributePeaks(state);
 }
 
 export function resolveChaoticFight(
@@ -1366,7 +1410,7 @@ export function resolveChaoticFight(
         dest = pickRandom(options.escapeLocations);
         if (sw.teamId) teamEscapeMap.set(sw.teamId, dest);
       }
-      sw.location = dest;
+      setTributeLocation(sw, dest);
       if (sw.teamId && state.teams[sw.teamId]) {
         state.teams[sw.teamId].location = dest;
       }
@@ -1390,6 +1434,788 @@ export function resolveChaoticFight(
   }
 
   treatUnbandagedWoundsForSurvivors(state, [...fighters, ...swipers], logs);
+
+  return {
+    winningParty: finalWinners,
+    escapedSwipers,
+  };
+}
+
+function claimCornucopiaMidLoot(
+  state: EngineState,
+  unopposedGroup: TributeState[],
+  logs: LogEntry[]
+): void {
+  const living = unopposedGroup.filter((t) => t.alive);
+  if (living.length === 0) return;
+
+  const leader = getPartyLeader(state, living);
+  const ordered = [
+    leader,
+    ...shuffle(living.filter((t) => t.id !== leader.id)),
+  ];
+
+  for (const t of ordered) {
+    const wPick = chooseBestWeaponFromPool(t, state.cornucopiaWeapons, true);
+    if (wPick.chosenId !== t.weaponId) {
+      t.weaponId = wPick.chosenId;
+      state.cornucopiaWeapons = wPick.remainingPool;
+    }
+    const aPick = chooseBestArmorFromPool(t, state.cornucopiaArmors);
+    if (aPick.chosenId !== t.armorId) {
+      t.armorId = aPick.chosenId;
+      state.cornucopiaArmors = aPick.remainingPool;
+    }
+  }
+
+  logs.push({
+    id: nextId('log'),
+    category: 'supply',
+    text: `${formatTributeNames(ordered)} ${pv(ordered, 'has', 'have')} no opponent this round and ${pv(ordered, 'claims', 'claim')} the best available weapon and armor from the Cornucopia.`,
+    involvedIds: ordered.map((t) => t.id),
+  });
+}
+
+function resolveGroupEngagementRound(
+  state: EngineState,
+  sideA: TributeState[],
+  sideB: TributeState[],
+  logs: LogEntry[],
+  phaseLabel: string,
+  pendingSpares: PendingSpareDecision[],
+  deadLosers: TributeState[],
+  isWoundedDown: (t: TributeState) => boolean
+): void {
+  const aliveA = shuffle(sideA.filter((t) => t.alive && !isWoundedDown(t)));
+  const aliveB = shuffle(sideB.filter((t) => t.alive && !isWoundedDown(t)));
+  if (aliveA.length === 0 || aliveB.length === 0) return;
+
+  const pairsCount = Math.min(aliveA.length, aliveB.length);
+
+  if (aliveA.length === aliveB.length) {
+    for (let i = 0; i < pairsCount; i++) {
+      resolveOneOnOneExchange(
+        state,
+        aliveA[i],
+        aliveB[i],
+        logs,
+        phaseLabel,
+        pendingSpares,
+        deadLosers
+      );
+    }
+    return;
+  }
+
+  const larger = aliveA.length > aliveB.length ? aliveA : aliveB;
+  const smaller = aliveA.length > aliveB.length ? aliveB : aliveA;
+  const buckets: TributeState[][] = smaller.map((_, idx) => [larger[idx]]);
+
+  for (let j = pairsCount; j < larger.length; j++) {
+    const eligibleIndices: number[] = [];
+    for (let b = 0; b < buckets.length; b++) {
+      if (buckets[b].length < 6) eligibleIndices.push(b);
+    }
+    const targetIdx =
+      eligibleIndices.length > 0
+        ? pickRandom(eligibleIndices)
+        : randInt(0, buckets.length - 1);
+    buckets[targetIdx].push(larger[j]);
+  }
+
+  for (let i = 0; i < pairsCount; i++) {
+    const maj = buckets[i].filter((t) => t.alive && !isWoundedDown(t));
+    const def = smaller[i];
+    if (maj.length === 0 || !def.alive || isWoundedDown(def)) continue;
+    if (maj.length === 1) {
+      resolveOneOnOneExchange(
+        state,
+        maj[0],
+        def,
+        logs,
+        phaseLabel,
+        pendingSpares,
+        deadLosers
+      );
+    } else {
+      resolveOutnumberedExchange(
+        state,
+        maj,
+        def,
+        logs,
+        phaseLabel,
+        pendingSpares,
+        deadLosers
+      );
+    }
+  }
+}
+
+interface CornucopiaPoolGroup {
+  key: string;
+  role: 'fighter' | 'swiper';
+  free: TributeState[];
+}
+
+interface CornucopiaMatchedEngagement {
+  fighters: TributeState[];
+  enemies: TributeState[];
+  enemyRole: 'fighter' | 'swiper';
+}
+
+function matchCornucopiaPoolGroups(poolGroups: CornucopiaPoolGroup[]): {
+  engagements: CornucopiaMatchedEngagement[];
+  leftoverFighters: Map<string, TributeState[]>;
+  leftoverSwipers: TributeState[];
+} {
+  const engagements: CornucopiaMatchedEngagement[] = [];
+  const fighterGroups = shuffle(poolGroups.filter((g) => g.role === 'fighter'));
+
+  for (const g of fighterGroups) {
+    while (g.free.length > 0) {
+      const candidates = poolGroups.filter(
+        (other) => other.key !== g.key && other.free.length > 0
+      );
+      if (candidates.length === 0) break;
+
+      const target = pickRandom(candidates);
+      const commitSelf = Math.min(g.free.length, 6 * target.free.length);
+      const commitTarget = Math.min(target.free.length, 6 * g.free.length);
+
+      const sideSelf = g.free.splice(0, commitSelf);
+      const sideTarget = target.free.splice(0, commitTarget);
+
+      engagements.push({
+        fighters: sideSelf,
+        enemies: sideTarget,
+        enemyRole: target.role,
+      });
+    }
+  }
+
+  const leftoverFighters = new Map<string, TributeState[]>();
+  const leftoverSwipers: TributeState[] = [];
+
+  for (const g of poolGroups) {
+    if (g.free.length === 0) continue;
+    if (g.role === 'fighter') {
+      leftoverFighters.set(g.key, g.free);
+    } else {
+      leftoverSwipers.push(...g.free);
+    }
+  }
+
+  return { engagements, leftoverFighters, leftoverSwipers };
+}
+
+export function resolveCornucopiaFight(
+  state: EngineState,
+  fighters: TributeState[],
+  swipers: TributeState[],
+  logs: LogEntry[],
+  phaseLabel: string,
+  options: {
+    allowCornucopiaMidLoot?: boolean;
+    escapeLocations?: LocationId[];
+    teamEscapeMap?: Map<string, LocationId>;
+  } = {}
+): {
+  winningParty: TributeState[];
+  escapedSwipers: TributeState[];
+} {
+  const pendingSpares: PendingSpareDecision[] = [];
+  const deadLosers: TributeState[] = [];
+  const escapedSwipers: TributeState[] = [];
+  const escapedSwiperIds = new Set<string>();
+  const teamEscapeMap = options.teamEscapeMap ?? new Map<string, LocationId>();
+
+  const isWoundedDown = (t: TributeState) =>
+    pendingSpares.some((s) => s.loser.id === t.id);
+
+  const getGroupKey = (t: TributeState): string => t.teamId ?? `solo_${t.id}`;
+
+  const hasMultipleParties = (list: TributeState[]): boolean => {
+    const keys = new Set(list.map(getGroupKey));
+    return keys.size > 1;
+  };
+
+  const assignEscapeDestination = (sw: TributeState): LocationId => {
+    if (
+      state.finalEventOccurred ||
+      !options.escapeLocations ||
+      options.escapeLocations.length === 0
+    ) {
+      return sw.location;
+    }
+    let dest: LocationId;
+    if (sw.teamId && teamEscapeMap.has(sw.teamId)) {
+      dest = teamEscapeMap.get(sw.teamId)!;
+    } else {
+      dest = pickRandom(options.escapeLocations);
+      if (sw.teamId) teamEscapeMap.set(sw.teamId, dest);
+    }
+    setTributeLocation(sw, dest);
+    if (sw.teamId && state.teams[sw.teamId]) {
+      state.teams[sw.teamId].location = dest;
+    }
+    return dest;
+  };
+
+  const recordEscapedSwiper = (sw: TributeState): LocationId => {
+    const dest = assignEscapeDestination(sw);
+    if (!escapedSwiperIds.has(sw.id)) {
+      escapedSwiperIds.add(sw.id);
+      escapedSwipers.push(sw);
+    }
+    return dest;
+  };
+
+  const aliveFightersInit = fighters.filter((t) => t.alive);
+  const aliveSwipersInit = swipers.filter((t) => t.alive);
+  const satOutSwiperChaserIds = new Set<string>();
+
+  // Round 1 (Dex-tiered matching: fighters & swipers match within same dex; unpaired fighters carry down to next dex tier)
+  if (
+    aliveFightersInit.length > 0 &&
+    hasMultipleParties([...aliveFightersInit, ...aliveSwipersInit])
+  ) {
+    const dexLevels = Array.from(
+      new Set([...aliveFightersInit, ...aliveSwipersInit].map((t) => t.dex))
+    ).sort((a, b) => b - a);
+
+    let carryOverFighters = new Map<string, TributeState[]>();
+    const round1CombatEngagements: { sideA: TributeState[]; sideB: TributeState[] }[] =
+      [];
+
+    for (const dex of dexLevels) {
+      const fighterGroupsMap = new Map<string, TributeState[]>();
+      for (const [key, members] of carryOverFighters.entries()) {
+        fighterGroupsMap.set(key, [...members]);
+      }
+      carryOverFighters = new Map<string, TributeState[]>();
+
+      for (const f of aliveFightersInit) {
+        if (f.dex !== dex) continue;
+        const key = getGroupKey(f);
+        if (!fighterGroupsMap.has(key)) fighterGroupsMap.set(key, []);
+        fighterGroupsMap.get(key)!.push(f);
+      }
+
+      const swiperGroupsMap = new Map<string, TributeState[]>();
+      for (const sw of aliveSwipersInit) {
+        if (sw.dex !== dex) continue;
+        const key = getGroupKey(sw);
+        if (!swiperGroupsMap.has(key)) swiperGroupsMap.set(key, []);
+        swiperGroupsMap.get(key)!.push(sw);
+      }
+
+      const poolGroups: CornucopiaPoolGroup[] = [];
+      for (const [key, members] of fighterGroupsMap.entries()) {
+        poolGroups.push({ key, role: 'fighter', free: shuffle(members) });
+      }
+      for (const [key, members] of swiperGroupsMap.entries()) {
+        poolGroups.push({ key, role: 'swiper', free: shuffle(members) });
+      }
+
+      const { engagements, leftoverFighters, leftoverSwipers } =
+        matchCornucopiaPoolGroups(poolGroups);
+
+      for (const [key, members] of leftoverFighters.entries()) {
+        carryOverFighters.set(key, members);
+      }
+
+      // Swipers not targeted by any fighter at their dex tier slip away unchallenged
+      if (leftoverSwipers.length > 0) {
+        const byLoc = new Map<LocationId, TributeState[]>();
+        for (const sw of leftoverSwipers) {
+          const dest = recordEscapedSwiper(sw);
+          if (!byLoc.has(dest)) byLoc.set(dest, []);
+          byLoc.get(dest)!.push(sw);
+        }
+        for (const [dest, group] of byLoc.entries()) {
+          logs.push({
+            id: nextId('log'),
+            category: 'movement',
+            text: `${formatTributeNames(group)} ${pv(group, 'slips', 'slip')} away from the Cornucopia unchallenged into ${LOCATION_LABELS[dest]}.`,
+            involvedIds: group.map((sw) => sw.id),
+          });
+        }
+      }
+
+      for (const eng of engagements) {
+        if (eng.enemyRole === 'swiper') {
+          const escaped: TributeState[] = [];
+          const caught: TributeState[] = [];
+
+          for (const sw of eng.enemies) {
+            let gotAway = true;
+            for (const atk of eng.fighters) {
+              if (!rollChance(getChaseEscapeProbability(sw.dex, atk.dex))) {
+                gotAway = false;
+                break;
+              }
+            }
+            if (gotAway) escaped.push(sw);
+            else caught.push(sw);
+          }
+
+          for (const sw of escaped) {
+            recordEscapedSwiper(sw);
+          }
+
+          if (caught.length === 0) {
+            const destLabel =
+              escaped.length > 0 ? LOCATION_LABELS[escaped[0].location] : 'the arena';
+            logs.push({
+              id: nextId('log'),
+              category: 'movement',
+              text: `${formatTributeNames(escaped)} ${pv(escaped, 'outruns', 'outrun')} ${formatTributeNames(eng.fighters)} and ${pv(escaped, 'escapes', 'escape')} into ${destLabel}, leaving ${formatTributeNames(eng.fighters)} to sit out the first round of fighting.`,
+              involvedIds: [
+                ...escaped.map((sw) => sw.id),
+                ...eng.fighters.map((f) => f.id),
+              ],
+            });
+            // Chasing fighters sit out Round 1 (no carry-over, no mid-loot) and must pick 'fight' in Round 2
+            for (const f of eng.fighters) satOutSwiperChaserIds.add(f.id);
+          } else {
+            if (escaped.length > 0) {
+              logs.push({
+                id: nextId('log'),
+                category: 'combat',
+                text: `${formatTributeNames(escaped)} ${pv(escaped, 'outruns', 'outrun')} ${formatTributeNames(eng.fighters)} and ${pv(escaped, 'escapes', 'escape')}, while ${formatTributeNames(caught)} ${pv(caught, 'is', 'are')} intercepted by ${formatTributeNames(eng.fighters)}!`,
+                involvedIds: [
+                  ...eng.enemies.map((sw) => sw.id),
+                  ...eng.fighters.map((f) => f.id),
+                ],
+              });
+            }
+            const engagedFighters = eng.fighters.slice(
+              0,
+              Math.min(eng.fighters.length, 6 * caught.length)
+            );
+            for (let idx = engagedFighters.length; idx < eng.fighters.length; idx++) {
+              satOutSwiperChaserIds.add(eng.fighters[idx].id);
+            }
+            round1CombatEngagements.push({
+              sideA: engagedFighters,
+              sideB: caught,
+            });
+          }
+        } else {
+          round1CombatEngagements.push({
+            sideA: eng.fighters,
+            sideB: eng.enemies,
+          });
+        }
+      }
+    }
+
+    // Any fighters still without an opponent after all dex tiers pick Cornucopia loot this round
+    if (options.allowCornucopiaMidLoot) {
+      for (const unopposedGroup of carryOverFighters.values()) {
+        claimCornucopiaMidLoot(state, unopposedGroup, logs);
+      }
+    }
+
+    // Resolve all Round 1 combat engagements
+    for (const eng of round1CombatEngagements) {
+      resolveGroupEngagementRound(
+        state,
+        eng.sideA,
+        eng.sideB,
+        logs,
+        phaseLabel,
+        pendingSpares,
+        deadLosers,
+        isWoundedDown
+      );
+    }
+
+    // Any caught swipers who survived Round 1 unwounded break away now
+    for (const sw of aliveSwipersInit) {
+      if (sw.alive && !isWoundedDown(sw) && !escapedSwiperIds.has(sw.id)) {
+        const dest = recordEscapedSwiper(sw);
+        logs.push({
+          id: nextId('log'),
+          category: 'movement',
+          text: `${sw.name} breaks away after the first clash and flees into ${LOCATION_LABELS[dest]}.`,
+          involvedIds: [sw.id],
+        });
+      }
+    }
+  } else if (aliveFightersInit.length === 0 && aliveSwipersInit.length > 0) {
+    // Only swipers present: swipers never target swipers, so all slip away
+    for (const sw of aliveSwipersInit) {
+      const dest = recordEscapedSwiper(sw);
+      logs.push({
+        id: nextId('log'),
+        category: 'movement',
+        text: `${sw.name} slips away from the Cornucopia unchallenged into ${LOCATION_LABELS[dest]}.`,
+        involvedIds: [sw.id],
+      });
+    }
+  }
+
+  // Rounds 2+: full surviving teams face off as spotted encounters (run, persuade, or fight)
+  const fledFighterIds = new Set<string>();
+  const fledFighterTeamMap = new Map<string, LocationId>();
+
+  const fleeFightersFromCornucopia = (group: TributeState[]): LocationId => {
+    const locs =
+      options.escapeLocations && options.escapeLocations.length > 0
+        ? options.escapeLocations
+        : (['forest', 'field', 'lake'] as LocationId[]);
+    let lastDest: LocationId = locs[0];
+    for (const f of group) {
+      let dest: LocationId;
+      if (f.teamId && fledFighterTeamMap.has(f.teamId)) {
+        dest = fledFighterTeamMap.get(f.teamId)!;
+      } else {
+        dest = pickRandom(locs);
+        if (f.teamId) fledFighterTeamMap.set(f.teamId, dest);
+      }
+      setTributeLocation(f, dest);
+      recordCombatFlee(f);
+      fledFighterIds.add(f.id);
+      lastDest = dest;
+    }
+    return lastDest;
+  };
+
+  const getFullPartyForSide = (side: TributeState[]): TributeState[] => {
+    const tId = side[0]?.teamId;
+    if (tId && state.teams[tId]) {
+      const members = getTeamMembers(state, tId);
+      if (members.length > 0) return members;
+    }
+    return side.filter((t) => t.alive);
+  };
+
+  let roundParticipants = fighters.filter(
+    (t) => t.alive && !isWoundedDown(t) && !fledFighterIds.has(t.id)
+  );
+  let roundNum = 2;
+  while (!state.gameOver && hasMultipleParties(roundParticipants)) {
+    const groupsMap = new Map<string, TributeState[]>();
+    for (const f of roundParticipants) {
+      const key = getGroupKey(f);
+      if (!groupsMap.has(key)) groupsMap.set(key, []);
+      groupsMap.get(key)!.push(f);
+    }
+
+    const poolGroups: CornucopiaPoolGroup[] = Array.from(groupsMap.entries()).map(
+      ([key, members]) => ({
+        key,
+        role: 'fighter' as const,
+        free: shuffle(members),
+      })
+    );
+
+    const { engagements, leftoverFighters } = matchCornucopiaPoolGroups(poolGroups);
+
+    if (options.allowCornucopiaMidLoot) {
+      for (const unopposedGroup of leftoverFighters.values()) {
+        claimCornucopiaMidLoot(state, unopposedGroup, logs);
+      }
+    }
+
+    if (engagements.length === 0) break;
+
+    for (const eng of engagements) {
+      if (state.gameOver) break;
+      const sideA = eng.fighters.filter(
+        (t) => t.alive && !isWoundedDown(t) && !fledFighterIds.has(t.id)
+      );
+      const sideB = eng.enemies.filter(
+        (t) => t.alive && !isWoundedDown(t) && !fledFighterIds.has(t.id)
+      );
+      if (sideA.length === 0 || sideB.length === 0) continue;
+      if (getGroupKey(sideA[0]) === getGroupKey(sideB[0])) continue;
+
+      const fullA = getFullPartyForSide(sideA);
+      const fullB = getFullPartyForSide(sideB);
+      const leaderA = getPartyLeader(state, sideA);
+      const leaderB = getPartyLeader(state, sideB);
+
+      const livingCount = state.tributeOrder.filter(
+        (id) => state.tributes[id]?.alive
+      ).length;
+      const noRunAllowed =
+        state.finalEventOccurred ||
+        livingCount <= 2 ||
+        !options.escapeLocations ||
+        options.escapeLocations.length === 0;
+
+      const decideSpottedAction = (
+        selfSide: TributeState[],
+        oppSide: TributeState[],
+        selfFull: TributeState[],
+        oppFull: TributeState[],
+        selfLeader: TributeState
+      ): 'run' | 'fight' | 'persuade' => {
+        if (
+          roundNum === 2 &&
+          selfSide.some((t) => satOutSwiperChaserIds.has(t.id))
+        ) {
+          return 'fight';
+        }
+        const diff = selfSide.length - oppSide.length;
+        const wantsAvoid = rollChance(getRunProbability(diff, selfLeader.courage));
+        if (!wantsAvoid) return 'fight';
+        const partyCanPersuade =
+          canFormAlliance(state, selfFull, oppFull) ||
+          isFinalTwoGoodPair(state, selfFull, oppFull) ||
+          Boolean(getFinalTwoEvilFakeTarget(state, selfFull, oppFull));
+        if (noRunAllowed) {
+          return partyCanPersuade ? 'persuade' : 'fight';
+        }
+        if (partyCanPersuade) {
+          if (selfLeader.cha > selfLeader.dex) return 'persuade';
+          if (selfLeader.cha === selfLeader.dex && rollChance(0.5)) return 'persuade';
+        }
+        return 'run';
+      };
+
+      const actionA = decideSpottedAction(sideA, sideB, fullA, fullB, leaderA);
+      const actionB = decideSpottedAction(sideB, sideA, fullB, fullA, leaderB);
+
+      if (actionA === 'persuade' || actionB === 'persuade') {
+        const persuaderFull = actionA === 'persuade' ? fullA : fullB;
+        const targetFull = actionA === 'persuade' ? fullB : fullA;
+        const pLeader = actionA === 'persuade' ? leaderA : leaderB;
+        const tLeader = actionA === 'persuade' ? leaderB : leaderA;
+        const finalTwoGood = isFinalTwoGoodPair(state, persuaderFull, targetFull);
+        const evilFake = getFinalTwoEvilFakeTarget(state, persuaderFull, targetFull);
+
+        const baseSpareProb = getSpareProbability(
+          getEffectiveMorality(tLeader),
+          pLeader.cha,
+          targetFull.length
+        );
+        const spareProb = evilFake
+          ? evilFake.isRomance
+            ? 1
+            : baseSpareProb * 0.5
+          : baseSpareProb;
+
+        if (rollChance(spareProb)) {
+          if (finalTwoGood) {
+            logs.push({
+              id: nextId('log'),
+              category: 'social',
+              text: `${pLeader.name} appeals to ${tLeader.name} amid the Cornucopia clash, persuading ${getPronouns(tLeader).obj} to lay down weapons and defy the Capitol together.`,
+              involvedIds: [pLeader.id, tLeader.id],
+            });
+            resolveNightlockOrStandoff(
+              state,
+              pLeader,
+              tLeader,
+              logs,
+              phaseLabel,
+              'allies'
+            );
+            break;
+          }
+          if (evilFake) {
+            executeEvilFakeNightlockSuccess(
+              state,
+              evilFake.evil,
+              evilFake.target,
+              logs,
+              phaseLabel,
+              evilFake.isRomance ? 'romance' : 'rival'
+            );
+            break;
+          }
+          mergePartiesIntoTeam(
+            state,
+            targetFull,
+            persuaderFull,
+            undefined,
+            phaseLabel,
+            'joined via truce at the Cornucopia'
+          );
+          const truceText =
+            persuaderFull.length === 1 && targetFull.length === 1
+              ? `${pLeader.name} and ${tLeader.name} call a truce amid the Cornucopia chaos, forming a new team together.`
+              : persuaderFull.length > 1 && targetFull.length > 1
+              ? `${pLeader.name} and ${tLeader.name} call a truce amid the Cornucopia chaos, merging their teams into a single alliance.`
+              : (() => {
+                  const solo = persuaderFull.length === 1 ? pLeader : tLeader;
+                  const teamLead = persuaderFull.length === 1 ? tLeader : pLeader;
+                  return `${pLeader.name} and ${tLeader.name} call a truce at the Cornucopia, bringing ${solo.name} into ${teamLead.name}'s alliance.`;
+                })();
+          logs.push({
+            id: nextId('log'),
+            category: 'social',
+            text: truceText,
+            involvedIds: [...sideA.map((p) => p.id), ...sideB.map((p) => p.id)],
+          });
+        } else {
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: finalTwoGood
+              ? `${pLeader.name} tries to persuade ${tLeader.name} to stand down at the Cornucopia, but ${tLeader.name} refuses to yield and attacks!`
+              : evilFake
+              ? `${pLeader.name} proposes a nightlock double-suicide pact to ${tLeader.name}, but ${tLeader.name} sees through the deception and attacks!`
+              : `${pLeader.name} tries to talk ${tLeader.name} into an alliance amid the Cornucopia clash, but ${tLeader.name} rejects the offer and attacks!`,
+            involvedIds: [pLeader.id, tLeader.id],
+          });
+          resolveGroupEngagementRound(
+            state,
+            sideA,
+            sideB,
+            logs,
+            phaseLabel,
+            pendingSpares,
+            deadLosers,
+            isWoundedDown
+          );
+        }
+      } else if (actionA === 'run' && actionB === 'run') {
+        const destA = fleeFightersFromCornucopia(sideA);
+        const destB = fleeFightersFromCornucopia(sideB);
+        logs.push({
+          id: nextId('log'),
+          category: 'movement',
+          text: `${formatTributeNames(sideA)} and ${formatTributeNames(sideB)} both disengage from the Cornucopia—${formatTributeNames(sideA)} ${pv(sideA, 'retreats', 'retreat')} into ${LOCATION_LABELS[destA]} and ${formatTributeNames(sideB)} ${pv(sideB, 'flees', 'flee')} into ${LOCATION_LABELS[destB]}.`,
+          involvedIds: [...sideA.map((p) => p.id), ...sideB.map((p) => p.id)],
+        });
+      } else if (actionA === 'fight' && actionB === 'fight') {
+        resolveGroupEngagementRound(
+          state,
+          sideA,
+          sideB,
+          logs,
+          phaseLabel,
+          pendingSpares,
+          deadLosers,
+          isWoundedDown
+        );
+      } else {
+        // One runs, one chases
+        const runners = actionA === 'run' ? sideA : sideB;
+        const chasers = actionA === 'fight' ? sideA : sideB;
+        const escaped: TributeState[] = [];
+        const caught: TributeState[] = [];
+
+        for (const r of runners) {
+          let gotAway = true;
+          for (const c of chasers) {
+            if (!rollChance(getChaseEscapeProbability(r.dex, c.dex))) {
+              gotAway = false;
+              break;
+            }
+          }
+          if (gotAway) escaped.push(r);
+          else caught.push(r);
+        }
+
+        if (escaped.length > 0 && caught.length === 0) {
+          const dest = fleeFightersFromCornucopia(escaped);
+          logs.push({
+            id: nextId('log'),
+            category: 'movement',
+            text: `${formatTributeNames(escaped)} ${pv(escaped, 'outruns', 'outrun')} ${formatTributeNames(chasers)} and ${pv(escaped, 'flees', 'flee')} the Cornucopia into ${LOCATION_LABELS[dest]}.`,
+            involvedIds: [...escaped.map((r) => r.id), ...chasers.map((c) => c.id)],
+          });
+        } else if (escaped.length > 0 && caught.length > 0) {
+          const dest = fleeFightersFromCornucopia(escaped);
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `${formatTributeNames(escaped)} ${pv(escaped, 'outruns', 'outrun')} ${formatTributeNames(chasers)} and ${pv(escaped, 'flees', 'flee')} the Cornucopia into ${LOCATION_LABELS[dest]}, leaving ${formatTributeNames(caught)} behind to fight!`,
+            involvedIds: [...runners.map((r) => r.id), ...chasers.map((c) => c.id)],
+          });
+          const engagedChasers = chasers.slice(
+            0,
+            Math.min(chasers.length, 6 * caught.length)
+          );
+          resolveGroupEngagementRound(
+            state,
+            caught,
+            engagedChasers,
+            logs,
+            phaseLabel,
+            pendingSpares,
+            deadLosers,
+            isWoundedDown
+          );
+        } else {
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `${formatTributeNames(chasers)} ${pv(chasers, 'runs', 'run')} down ${formatTributeNames(caught)} at the Cornucopia, forcing a fight!`,
+            involvedIds: [...caught.map((c) => c.id), ...chasers.map((c) => c.id)],
+          });
+          resolveGroupEngagementRound(
+            state,
+            caught,
+            chasers,
+            logs,
+            phaseLabel,
+            pendingSpares,
+            deadLosers,
+            isWoundedDown
+          );
+        }
+      }
+    }
+
+    roundNum += 1;
+    roundParticipants = fighters.filter(
+      (t) => t.alive && !isWoundedDown(t) && !fledFighterIds.has(t.id)
+    );
+  }
+
+  const winningSet = new Set(roundParticipants.map((t) => t.id));
+  if (!state.gameOver) {
+    resolvePendingSpares(
+      state,
+      pendingSpares,
+      winningSet,
+      logs,
+      phaseLabel,
+      options.escapeLocations
+    );
+  }
+
+  const finalWinners = fighters.filter(
+    (t) => t.alive && !isWoundedDown(t) && !fledFighterIds.has(t.id)
+  );
+  if (!state.gameOver && finalWinners.length > 0 && deadLosers.length > 0) {
+    lootDefeatedLosers(state, finalWinners, deadLosers, logs);
+  }
+
+  // Keep team locations synchronized across any partially fled, truce-merged, or spared teams
+  const finalWinnerIds = new Set(finalWinners.map((w) => w.id));
+  for (const team of Object.values(state.teams)) {
+    const aliveMembers = team.memberIds
+      .map((id) => state.tributes[id])
+      .filter((t): t is TributeState => Boolean(t && t.alive));
+    if (aliveMembers.length === 0) continue;
+
+    if (aliveMembers.some((m) => finalWinnerIds.has(m.id))) {
+      team.location = 'cornucopia';
+      for (const m of aliveMembers) setTributeLocation(m, 'cornucopia');
+      continue;
+    }
+
+    const distinctLocs = new Set(aliveMembers.map((m) => m.location));
+    if (distinctLocs.size > 1 || fledFighterTeamMap.has(team.id) || teamEscapeMap.has(team.id)) {
+      const syncLoc: LocationId =
+        fledFighterTeamMap.get(team.id) ??
+        teamEscapeMap.get(team.id) ??
+        aliveMembers.find((m) => m.location !== 'cornucopia')?.location ??
+        aliveMembers[0].location;
+      team.location = syncLoc;
+      for (const m of aliveMembers) setTributeLocation(m, syncLoc);
+    }
+  }
+
+  treatUnbandagedWoundsForSurvivors(state, [...fighters, ...swipers], logs);
+  refreshAllTributePeaks(state);
 
   return {
     winningParty: finalWinners,
@@ -1422,8 +2248,10 @@ export function preRollRandomEncounter(
     return { occurred: false, isGood: false };
   }
 
-  const lowestCha = Math.min(...party.map((p) => p.cha));
-  const goodChance = Math.max(0, Math.min(0.8, 0.2 + lowestCha * 0.15));
+  const avgCha = Math.round(
+    party.reduce((sum, p) => sum + p.cha, 0) / party.length
+  );
+  const goodChance = Math.max(0, Math.min(0.8, 0.2 + avgCha * 0.15));
   const isGood = rollChance(goodChance);
 
   if (isGood) {
@@ -1475,6 +2303,10 @@ function triggerTrapOnParty(
 ): void {
   const livingVictims = victims.filter((v) => v.alive);
   if (livingVictims.length === 0) return;
+
+  for (const v of livingVictims) {
+    recordHazardEncounter(v);
+  }
 
   // Each victim rolls perception
   const noticed = livingVictims.some((v) => rollChance(getPerceptionProbability(v.int)));
@@ -1553,6 +2385,7 @@ function triggerTrapOnParty(
               aliveOwners.length
             );
       if (rollChance(spProb)) {
+        recordSparedBy(unlucky, decider.name);
         logs.push({
           id: nextId('log'),
           category: 'social',
@@ -1624,6 +2457,7 @@ export function resolvePartyHuntAndEncounter(
     });
     for (const p of party) {
       if (p.alive) {
+        recordHazardEncounter(p);
         addInsanityPoints(
           state,
           p,
@@ -1689,11 +2523,16 @@ export function resolvePartyHuntAndEncounter(
 
       if (wantsAvoid && (!noRunAllowed || canNegotiate)) {
         if (canNegotiate) {
-          const spareProb = getSpareProbability(
+          const baseSpareProb = getSpareProbability(
             getEffectiveMorality(leaderB),
             leaderA.cha,
             foundParty.length
           );
+          const spareProb = evilFakeFromA
+            ? evilFakeFromA.isRomance
+              ? 1
+              : baseSpareProb * 0.5
+            : baseSpareProb;
           if (rollChance(spareProb)) {
             if (isFinalTwoGood) {
               logs.push({
@@ -1719,7 +2558,7 @@ export function resolvePartyHuntAndEncounter(
                 evilFakeFromA.target,
                 logs,
                 phaseLabel,
-                'rival'
+                evilFakeFromA.isRomance ? 'romance' : 'rival'
               );
               return { skipRemainingDayHunting: true, ranIntoAnotherParty };
             }
@@ -1727,7 +2566,7 @@ export function resolvePartyHuntAndEncounter(
               state,
               foundParty,
               livingParty,
-              leaderB.id,
+              undefined,
               phaseLabel,
               'joined via peaceful alliance'
             );
@@ -1751,6 +2590,7 @@ export function resolvePartyHuntAndEncounter(
             resolveTeamVsTeamCombat(state, livingParty, foundParty, logs, phaseLabel);
           }
         } else {
+          for (const p of livingParty) recordCombatFlee(p);
           logs.push({
             id: nextId('log'),
             category: 'movement',
@@ -1779,8 +2619,10 @@ export function resolvePartyHuntAndEncounter(
           });
 
           // Target survival table for dropped hive
+          recordHazardEncounter(dropper);
           for (const target of foundParty) {
             if (!target.alive) continue;
+            recordHazardEncounter(target);
             const surviveChance =
               target.dex <= 0
                 ? 0
@@ -1930,11 +2772,16 @@ export function resolvePartyHuntAndEncounter(
         const finalTwoGood = isFinalTwoGoodPair(state, persuaderParty, targetParty);
         const evilFake = getFinalTwoEvilFakeTarget(state, persuaderParty, targetParty);
 
-        const spareProb = getSpareProbability(
+        const baseSpareProb = getSpareProbability(
           getEffectiveMorality(tLeader),
           pLeader.cha,
           targetParty.length
         );
+        const spareProb = evilFake
+          ? evilFake.isRomance
+            ? 1
+            : baseSpareProb * 0.5
+          : baseSpareProb;
         if (rollChance(spareProb)) {
           if (finalTwoGood) {
             logs.push({
@@ -1960,7 +2807,7 @@ export function resolvePartyHuntAndEncounter(
               evilFake.target,
               logs,
               phaseLabel,
-              'rival'
+              evilFake.isRomance ? 'romance' : 'rival'
             );
             return { skipRemainingDayHunting: true, ranIntoAnotherParty };
           }
@@ -1968,7 +2815,7 @@ export function resolvePartyHuntAndEncounter(
             state,
             targetParty,
             persuaderParty,
-            tLeader.id,
+            undefined,
             phaseLabel,
             'joined via truce'
           );
@@ -2002,6 +2849,7 @@ export function resolvePartyHuntAndEncounter(
           resolveTeamVsTeamCombat(state, livingParty, foundParty, logs, phaseLabel);
         }
       } else if (actionA === 'run' && actionB === 'run') {
+        for (const p of [...livingParty, ...foundParty]) recordCombatFlee(p);
         logs.push({
           id: nextId('log'),
           category: 'movement',
@@ -2035,6 +2883,8 @@ export function resolvePartyHuntAndEncounter(
           else caught.push(r);
         }
 
+        for (const r of escaped) recordCombatFlee(r);
+
         if (escaped.length > 0 && caught.length === 0) {
           logs.push({
             id: nextId('log'),
@@ -2049,116 +2899,34 @@ export function resolvePartyHuntAndEncounter(
             text: `${formatTributeNames(escaped)} ${pv(escaped, 'manages', 'manage')} to outrun ${formatTributeNames(fighters)}, leaving ${formatTributeNames(caught)} behind to fight!`,
             involvedIds: [...runners.map((r) => r.id), ...fighters.map((f) => f.id)],
           });
-          // Split runners if caught partially
-          const oldTeamId = runners[0].teamId;
-          if (escaped.length >= 2 && caught.length === 1 && oldTeamId && state.teams[oldTeamId]) {
-            const team = state.teams[oldTeamId];
-            team.memberIds = escaped.map((e) => e.id);
-            team.trap = null;
-            caught[0].teamId = null;
-            recordTeamMembershipEvent(
-              state,
-              oldTeamId,
-              'left',
-              caught,
-              phaseLabel,
-              'caught during pursuit'
-            );
-            if (!team.memberIds.includes(team.leaderId)) {
-              const prevLeaderId = team.leaderId;
-              const newLeader = electNewTeamLeader(state, team);
-              if (newLeader && newLeader.id !== prevLeaderId) {
-                recordTeamLeaderChange(
-                  state,
-                  oldTeamId,
-                  state.tributes[prevLeaderId]?.name ?? 'Unknown',
-                  newLeader.name,
-                  phaseLabel,
-                  'previous leader caught during pursuit'
-                );
-              }
-            }
-          } else if (escaped.length === 1 && caught.length >= 2 && oldTeamId && state.teams[oldTeamId]) {
-            const team = state.teams[oldTeamId];
-            team.memberIds = caught.map((c) => c.id);
-            team.trap = null;
-            escaped[0].teamId = null;
-            recordTeamMembershipEvent(
-              state,
-              oldTeamId,
-              'left',
-              escaped,
-              phaseLabel,
-              'escaped pursuit alone'
-            );
-            if (!team.memberIds.includes(team.leaderId)) {
-              const prevLeaderId = team.leaderId;
-              const newLeader = electNewTeamLeader(state, team);
-              if (newLeader && newLeader.id !== prevLeaderId) {
-                recordTeamLeaderChange(
-                  state,
-                  oldTeamId,
-                  state.tributes[prevLeaderId]?.name ?? 'Unknown',
-                  newLeader.name,
-                  phaseLabel,
-                  'previous leader escaped pursuit'
-                );
-              }
-            }
-          } else {
-            if (oldTeamId && state.teams[oldTeamId]) {
-              delete state.teams[oldTeamId];
-              endTeamRecord(
-                state,
-                oldTeamId,
-                phaseLabel,
-                'split apart while fleeing'
-              );
-            }
-            if (escaped.length >= 2) {
-              const escTeamId = nextId('team');
-              const escTeam: TeamState = {
-                id: escTeamId,
-                leaderId: escaped[0].id,
-                memberIds: escaped.map((e) => e.id),
-                location: escaped[0].location,
-                trap: null,
-              };
-              state.teams[escTeamId] = escTeam;
-              for (const e of escaped) e.teamId = escTeamId;
-              recordTeamFormed(
-                state,
-                escTeam,
-                phaseLabel,
-                'split off while escaping pursuit'
-              );
-            } else {
-              escaped[0].teamId = null;
-            }
 
-            if (caught.length >= 2) {
-              const caughtTeamId = nextId('team');
-              const caughtTeam: TeamState = {
-                id: caughtTeamId,
-                leaderId: caught[0].id,
-                memberIds: caught.map((c) => c.id),
-                location: caught[0].location,
-                trap: null,
-              };
-              state.teams[caughtTeamId] = caughtTeam;
-              for (const c of caught) c.teamId = caughtTeamId;
-              recordTeamFormed(
-                state,
-                caughtTeam,
-                phaseLabel,
-                'left behind during pursuit'
-              );
-            } else {
-              caught[0].teamId = null;
-            }
+          // Escaped teammates stay on the same team as caught teammates;
+          // resolveTeamVsTeamCombat only passes caught vs fighters so escaped members do not affect spare/join odds,
+          // and any caught member recruited by fighters is detached from oldTeamId automatically.
+          const oldTeamId = runners[0].teamId;
+          resolveTeamVsTeamCombat(state, caught, fighters, logs, phaseLabel);
+
+          if (oldTeamId && state.teams[oldTeamId]) {
+            dissolveTeamIfSingle(state, oldTeamId, phaseLabel);
           }
 
-          resolveTeamVsTeamCombat(state, caught, fighters, logs, phaseLabel);
+          const regroupedCaught = caught.filter(
+            (c) => c.alive && oldTeamId !== null && c.teamId === oldTeamId
+          );
+          const aliveEscaped = escaped.filter(
+            (e) => e.alive && oldTeamId !== null && e.teamId === oldTeamId
+          );
+          if (regroupedCaught.length > 0 && aliveEscaped.length > 0) {
+            logs.push({
+              id: nextId('log'),
+              category: 'movement',
+              text: `${formatTributeNames(regroupedCaught)} ${pv(regroupedCaught, 'survives', 'survive')} the encounter and ${pv(regroupedCaught, 'regroups', 'regroup')} with ${formatTributeNames(aliveEscaped)}.`,
+              involvedIds: [
+                ...regroupedCaught.map((c) => c.id),
+                ...aliveEscaped.map((e) => e.id),
+              ],
+            });
+          }
         } else {
           logs.push({
             id: nextId('log'),
@@ -2273,6 +3041,7 @@ export function resolvePartyHuntAndEncounter(
       );
       if (desperate.length > 0) {
         const tester = pickRandom(desperate);
+        recordHazardEncounter(tester);
         logs.push({
           id: nextId('log'),
           category: 'hazard',
@@ -2363,10 +3132,11 @@ export function resolvePartyHuntAndEncounter(
       const newWep = pickRandom(betterWeapons);
       const oldWepId = recipient.weaponId;
       recipient.weaponId = newWep.id;
+      updateTributePeaks(state, recipient);
       logs.push({
         id: nextId('log'),
         category: 'supply',
-        text: `${recipient.name} uncovers a ${newWep.name.toLowerCase()} hidden in the terrain.`,
+        text: `${recipient.name} uncovers ${formatWeaponWithArticle(newWep.id)} hidden in the terrain.`,
         involvedIds: [recipient.id],
       });
       if (oldWepId !== 'fists') {
@@ -2376,6 +3146,7 @@ export function resolvePartyHuntAndEncounter(
           const res = chooseBestWeaponFromPool(ally, pool, true);
           if (res.chosenId !== ally.weaponId) {
             ally.weaponId = res.chosenId;
+            updateTributePeaks(state, ally);
             pool = res.remainingPool;
           }
         }
@@ -2384,6 +3155,7 @@ export function resolvePartyHuntAndEncounter(
       const newArm = pickRandom(betterArmors);
       const oldArmId = recipient.armorId;
       recipient.armorId = newArm.id;
+      updateTributePeaks(state, recipient);
       logs.push({
         id: nextId('log'),
         category: 'supply',
@@ -2397,6 +3169,7 @@ export function resolvePartyHuntAndEncounter(
           const res = chooseBestArmorFromPool(ally, pool);
           if (res.chosenId !== ally.armorId) {
             ally.armorId = res.chosenId;
+            updateTributePeaks(state, ally);
             pool = res.remainingPool;
           }
         }
@@ -2492,6 +3265,7 @@ export function resolvePartyHuntAndEncounter(
               involvedIds: postCombatParty.map((p) => p.id),
             });
             for (const thief of [...postCombatParty]) {
+              recordHazardEncounter(thief);
               killTribute(
                 state,
                 thief,
@@ -2512,6 +3286,7 @@ export function resolvePartyHuntAndEncounter(
       involvedIds: postCombatParty.map((p) => p.id),
     });
     for (const p of [...postCombatParty]) {
+      if (p.alive) recordHazardEncounter(p);
       resolveTrackerJackerSelfCheck(state, p, logs, phaseLabel);
     }
   } else if (preRoll.kind === 'enemy_trap' && preRoll.targetEnemyParty) {

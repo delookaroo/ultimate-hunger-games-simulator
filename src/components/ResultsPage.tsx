@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronLeft, Crown, RotateCcw } from 'lucide-react';
+import { ChevronLeft, Crown, RotateCcw, Trophy } from 'lucide-react';
 import victorSingleImg from '../assets/images/victor_single_hero_1796577874386.jpg';
 import victorDuoImg from '../assets/images/victor_duo_hero_1796577875247.jpg';
 import victorNoneImg from '../assets/images/victor_none_hero_1796577875093.jpg';
@@ -29,6 +29,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   const arenaEvents = page.allArenaEvents ?? [];
   const teams = page.allTeams ?? [];
   const betrayals = page.allBetrayals ?? [];
+  const trophies = page.allTrophies ?? [];
 
   const victorHeadline =
     victors.ids.length === 2
@@ -105,6 +106,8 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
               <tr className="border-b border-[#2A3441] text-xs text-[#94A3B8]">
                 <th className="py-3 px-6 font-medium whitespace-nowrap">District</th>
                 <th className="py-3 px-4 font-medium whitespace-nowrap">Tribute</th>
+                <th className="py-3 px-4 font-medium whitespace-nowrap">Ability Scores</th>
+                <th className="py-3 px-4 font-medium whitespace-nowrap">Traits</th>
                 <th className="py-3 px-4 font-medium whitespace-nowrap">Outcome</th>
                 <th className="py-3 px-4 font-medium">Tributes Killed</th>
                 <th className="py-3 px-6 font-medium text-right whitespace-nowrap">Total Kills</th>
@@ -113,6 +116,8 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             <tbody className="divide-y divide-[#2A3441]">
               {page.rosterSnapshot.map((r) => {
                 const isVictor = victors.ids.includes(r.id);
+                const cap = (val: string) =>
+                  val.charAt(0).toUpperCase() + val.slice(1);
                 return (
                   <tr
                     key={r.id}
@@ -125,7 +130,16 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                     <td className="py-3 px-6 font-mono tabular-nums text-xs text-[#94A3B8] whitespace-nowrap">
                       District {r.district}
                     </td>
-                    <td className="py-3 px-4 font-semibold whitespace-nowrap">{r.name}</td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <div className="font-semibold">{r.name}</div>
+                      <div className="text-xs text-[#94A3B8]">{r.pronouns}</div>
+                    </td>
+                    <td className="py-3 px-4 font-mono tabular-nums text-xs text-[#CBD5E1] whitespace-nowrap">
+                      STR {r.initialStr} · DEX {r.initialDex} · INT {r.initialInt} · CHA {r.initialCha}
+                    </td>
+                    <td className="py-3 px-4 text-xs text-[#94A3B8] whitespace-nowrap">
+                      {cap(r.morality)} · {cap(r.courage)}
+                    </td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       {isVictor ? (
                         <span className="text-[#D4AF37] font-semibold">
@@ -155,6 +169,110 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             </tbody>
           </table>
         </div>
+      </section>
+
+      {/* Trophies */}
+      <section className="bg-[#181F26] border border-[#2A3441] rounded-xl p-6 space-y-5">
+        <div className="flex items-center justify-between pb-3 border-b border-[#2A3441]">
+          <div className="flex items-center gap-2.5">
+            <Trophy className="w-5 h-5 text-[#D4AF37]" />
+            <h2 className="text-lg font-bold text-[#F8FAFC]">Trophies</h2>
+          </div>
+          <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+            {trophies.length} {trophies.length === 1 ? 'Trophy' : 'Trophies'} Awarded
+          </span>
+        </div>
+
+        {trophies.length === 0 ? (
+          <p className="text-sm text-[#94A3B8]">
+            No trophies qualified for this simulation.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {trophies.map((trophy) => {
+              const isTie =
+                trophy.winners.length > 1 &&
+                trophy.id !== 'darwin_award' &&
+                trophy.id !== 'lightning_rod';
+              const spanFull = trophy.winners.length > 3;
+              return (
+                <div
+                  key={trophy.id}
+                  className={`bg-[#121820] border border-[#2A3441] rounded-lg p-4 space-y-3 ${
+                    spanFull ? 'md:col-span-2' : ''
+                  }`}
+                >
+                  <div className="flex items-baseline justify-between gap-2 pb-2 border-b border-[#2A3441]/80">
+                    <div>
+                      <h3 className="text-sm font-bold text-[#D4AF37]">
+                        {trophy.name}
+                      </h3>
+                      <p className="text-xs text-[#94A3B8]">{trophy.subtitle}</p>
+                    </div>
+                    {isTie && (
+                      <span className="text-[11px] font-mono tabular-nums text-[#94A3B8] shrink-0">
+                        {trophy.winners.length}-way tie
+                      </span>
+                    )}
+                    {trophy.id === 'darwin_award' && trophy.winners.length > 1 && (
+                      <span className="text-[11px] font-mono tabular-nums text-[#94A3B8] shrink-0">
+                        {trophy.winners.length} winners
+                      </span>
+                    )}
+                  </div>
+
+                  <div
+                    className={
+                      spanFull
+                        ? 'grid grid-cols-1 sm:grid-cols-2 gap-3'
+                        : 'divide-y divide-[#2A3441]/70'
+                    }
+                  >
+                    {trophy.winners.map((w) => (
+                      <div
+                        key={`${trophy.id}_${w.tributeId}`}
+                        className={
+                          spanFull
+                            ? 'bg-[#181F26]/70 border border-[#2A3441]/60 rounded-md p-3 space-y-1'
+                            : 'py-2 first:pt-0 last:pb-0 space-y-1'
+                        }
+                      >
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                          <div>
+                            <span className="text-sm font-semibold text-[#F8FAFC]">
+                              {w.tributeName}
+                            </span>
+                            <span className="text-xs text-[#94A3B8] ml-1.5">
+                              District {w.district}
+                            </span>
+                          </div>
+                          <span className="text-xs font-mono tabular-nums text-[#E6ECF2]">
+                            {w.headlineStat}
+                          </span>
+                        </div>
+                        {w.details && w.details.length > 0 && (
+                          <div className="text-xs text-[#94A3B8] space-y-0.5 leading-relaxed">
+                            {w.details.length === 1 ? (
+                              <p>{w.details[0]}</p>
+                            ) : (
+                              <ul className="list-disc pl-4 space-y-0.5">
+                                {w.details.map((line, idx) => (
+                                  <li key={`${trophy.id}_${w.tributeId}_d_${idx}`}>
+                                    {line}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* Chronological Death Log */}
@@ -191,13 +309,20 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                       </span>
                     </div>
                   </div>
-                  <div className="text-sm text-[#EF4444] sm:text-right">
-                    {d.causeOfDeath}
+                  <div className="sm:text-right">
+                    <div className="text-sm text-[#EF4444]">
+                      {d.causeOfDeath}
+                    </div>
+                    {d.killerName && (
+                      <div className="text-xs text-[#D4AF37] font-medium mt-0.5">
+                        Kill credit: {d.killerName}
+                      </div>
+                    )}
                   </div>
                 </div>
                 {d.criticalInjuries && d.criticalInjuries.length > 0 && (
                   <div className="pl-9 text-xs text-[#F59E0B]">
-                    Critical injuries at death: {d.criticalInjuries.join(', ')}
+                    Critical injuries at death: {d.criticalInjuries.join('; ')}
                   </div>
                 )}
               </div>
@@ -351,6 +476,16 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                     {b.summary}
                   </div>
                 </div>
+
+                {b.romanticPartnerTargetNames &&
+                  b.romanticPartnerTargetNames.length > 0 && (
+                    <div className="pl-9">
+                      <p className="text-xs text-[#F472B6] font-medium">
+                        Against current romantic partner:{' '}
+                        {b.romanticPartnerTargetNames.join(', ')}
+                      </p>
+                    </div>
+                  )}
 
                 {b.cheatingTargets.length > 0 && (
                   <div className="pl-9 space-y-0.5">
