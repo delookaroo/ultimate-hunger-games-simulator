@@ -17,7 +17,10 @@ import {
   Pronouns,
   SimulationConfig,
   TributeSetup,
+  TributesPerDistrict,
   getDefaultArmorSpawns,
+  getDefaultFinalEventWindowStart,
+  getDefaultTeamSizeCap,
   getDefaultWeaponSpawns,
 } from '../engine/types';
 import { generateBalancedStats } from './TributeModal';
@@ -33,7 +36,7 @@ export interface BulkApplyPayload {
 
 interface RosterSetupPageProps {
   tributes: TributeSetup[];
-  tributesPerDistrict: 1 | 2 | 3 | 4;
+  tributesPerDistrict: TributesPerDistrict;
   allowCustomStatTotals: boolean;
   onToggleCustomStatTotals: (allow: boolean) => void;
   editVariablesOpen: boolean;
@@ -41,7 +44,7 @@ interface RosterSetupPageProps {
   simConfig: SimulationConfig;
   onChangeSimConfig: (next: SimulationConfig) => void;
   onResetSimConfig: () => void;
-  onChangeTributesPerDistrict: (count: 1 | 2 | 3 | 4) => void;
+  onChangeTributesPerDistrict: (count: TributesPerDistrict) => void;
   onEditTribute: (tribute: TributeSetup) => void;
   onAutoFillRemaining: () => void;
   onRandomizeAll: () => void;
@@ -50,16 +53,18 @@ interface RosterSetupPageProps {
   onStartSimulation: () => void;
 }
 
-const DISTRICT_SIZE_OPTIONS: { count: 1 | 2 | 3 | 4; total: number }[] = [
+const DISTRICT_SIZE_OPTIONS: { count: TributesPerDistrict; total: number }[] = [
   { count: 1, total: 12 },
   { count: 2, total: 24 },
   { count: 3, total: 36 },
   { count: 4, total: 48 },
+  { count: 6, total: 72 },
+  { count: 8, total: 96 },
 ];
 
 const PERCENT_STEP_5 = Array.from({ length: 21 }, (_, i) => i * 5);
-const COUNT_0_TO_48 = Array.from({ length: 49 }, (_, i) => i);
-const COUNT_1_TO_48 = Array.from({ length: 48 }, (_, i) => i + 1);
+const COUNT_0_TO_96 = Array.from({ length: 97 }, (_, i) => i);
+const COUNT_1_TO_96 = Array.from({ length: 96 }, (_, i) => i + 1);
 const RATE_MULTIPLIERS_10 = [0, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const TEAM_ODDS_MULTIPLIERS = [0, 0.5, 1, 2, 3, 4, 5];
 const DONATION_THRESHOLD_VALUES = [
@@ -249,7 +254,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
               <div
                 role="group"
                 aria-label="Tributes per district"
-                className="inline-flex items-center p-1 bg-[#0F1419] border border-[#2A3441] rounded-lg"
+                className="inline-flex flex-wrap items-center p-1 bg-[#0F1419] border border-[#2A3441] rounded-lg"
               >
                 {DISTRICT_SIZE_OPTIONS.map((opt) => (
                   <button
@@ -814,7 +819,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   }
                   className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
                 >
-                  {COUNT_0_TO_48.map((n) => (
+                  {COUNT_0_TO_96.map((n) => (
                     <option key={n} value={n}>
                       {n}
                     </option>
@@ -837,7 +842,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   }
                   className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
                 >
-                  {COUNT_0_TO_48.map((n) => (
+                  {COUNT_0_TO_96.map((n) => (
                     <option key={n} value={n}>
                       {n}
                     </option>
@@ -851,7 +856,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Team size cap
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Max members per team; &gt;6 uses group-of-6 rules (default 6)
+                  Max members per team; &gt;6 uses group-of-6 rules (default {getDefaultTeamSizeCap(tributesPerDistrict)})
                 </span>
                 <select
                   value={simConfig.teamSizeCap}
@@ -860,7 +865,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   }
                   className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
                 >
-                  {COUNT_1_TO_48.map((n) => (
+                  {COUNT_1_TO_96.map((n) => (
                     <option key={n} value={n}>
                       {n}
                     </option>
@@ -1030,7 +1035,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Final event window
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Nights when the Cornucopia finale triggers (default Night 16 - Night 20)
+                  Nights when the Cornucopia finale triggers (default Night {getDefaultFinalEventWindowStart(tributesPerDistrict)} - Night {getDefaultFinalEventWindowStart(tributesPerDistrict) + 4})
                 </span>
                 <select
                   value={simConfig.finalEventWindowStart}

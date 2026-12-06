@@ -12,6 +12,7 @@ import {
   TributeSetup,
   TributeSnapshot,
   TributeState,
+  TributesPerDistrict,
   WEAPONS,
   getDefaultSimulationConfig,
 } from './types';
@@ -295,10 +296,13 @@ export function createInitialSimulation(
   engineState: EngineState;
   initialPage: SimulationPage;
 } {
-  const tributesPerDistrict = Math.max(
-    1,
-    Math.min(4, Math.round(setups.length / 12))
-  ) as 1 | 2 | 3 | 4;
+  const rawPerDistrict = Math.round(setups.length / 12);
+  const tributesPerDistrict: TributesPerDistrict =
+    rawPerDistrict >= 8
+      ? 8
+      : rawPerDistrict >= 6
+      ? 6
+      : (Math.max(1, Math.min(4, rawPerDistrict)) as 1 | 2 | 3 | 4);
   const resolvedConfig: SimulationConfig = {
     ...getDefaultSimulationConfig(tributesPerDistrict),
     ...configOverrides,

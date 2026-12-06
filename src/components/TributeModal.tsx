@@ -18,7 +18,13 @@ export const SAMPLE_FIRST_NAMES = [
   'Dorian', 'Cora', 'Maren', 'Alaric', 'Nia', 'Cassian', 'Orin', 'Talia',
   'Soren', 'Freya', 'Bram', 'Iris', 'Gideon', 'Zara', 'Declan', 'Nora',
   'Callum', 'Maeve', 'Silas', 'Wren', 'Elias', 'Vera', 'Julian', 'Astrid',
-  'Malik', 'Elena',
+  'Malik', 'Elena', 'Ronan', 'Clara', 'Theo', 'Hazel', 'Cyrus', 'Quinn',
+  'Evander', 'Naomi', 'Jasper', 'Anya', 'Dante', 'Lydia', 'Emmett', 'Mira',
+  'Felix', 'Tessa', 'Leander', 'Sylvie', 'Garrick', 'Simone', 'Arlo', 'Esme',
+  'Kael', 'Junia', 'Otis', 'Camille', 'Tobias', 'Margot', 'Nolan', 'Yara',
+  'Cedric', 'Bianca', 'Magnus', 'Phoebe', 'Lucian', 'Fiona', 'Stellan', 'Gemma',
+  'Mateo', 'Celine', 'Henrik', 'Rhea', 'Arthur', 'Valerie', 'Victor', 'Daphne',
+  'Jonah', 'Linnea',
 ];
 
 export function generateBalancedStats(allowCustomTotal = false): {

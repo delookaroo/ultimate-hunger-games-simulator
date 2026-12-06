@@ -174,19 +174,35 @@ export interface SimulationConfig {
   dehydrationDeathEnabled: boolean; // default true
   healingCriticalInjuriesEnabled: boolean; // default true
   nightlockForAll: boolean; // default false
-  finalEventWindowStart: number; // 1, 6, 11, ..., 46 (default 16 -> Night 16 - Night 20)
+  finalEventWindowStart: number; // 1, 6, 11, ..., 46 (default depends on roster size)
 }
 
-export function getDefaultWeaponSpawns(tributesPerDistrict: 1 | 2 | 3 | 4): number {
+export type TributesPerDistrict = 1 | 2 | 3 | 4 | 6 | 8;
+
+export function getDefaultWeaponSpawns(tributesPerDistrict: TributesPerDistrict): number {
   return tributesPerDistrict * 8;
 }
 
-export function getDefaultArmorSpawns(tributesPerDistrict: 1 | 2 | 3 | 4): number {
+export function getDefaultArmorSpawns(tributesPerDistrict: TributesPerDistrict): number {
   return tributesPerDistrict * 4;
 }
 
+export function getDefaultTeamSizeCap(tributesPerDistrict: TributesPerDistrict): number {
+  if (tributesPerDistrict === 6) return 9;
+  if (tributesPerDistrict === 8) return 12;
+  return 6;
+}
+
+export function getDefaultFinalEventWindowStart(
+  tributesPerDistrict: TributesPerDistrict
+): number {
+  if (tributesPerDistrict === 6) return 21;
+  if (tributesPerDistrict === 8) return 26;
+  return 16;
+}
+
 export function getDefaultSimulationConfig(
-  tributesPerDistrict: 1 | 2 | 3 | 4 = 2
+  tributesPerDistrict: TributesPerDistrict = 2
 ): SimulationConfig {
   return {
     eventChance: 10,
@@ -196,7 +212,7 @@ export function getDefaultSimulationConfig(
     thunderstormChance: 25,
     weaponSpawns: getDefaultWeaponSpawns(tributesPerDistrict),
     armorSpawns: getDefaultArmorSpawns(tributesPerDistrict),
-    teamSizeCap: 6,
+    teamSizeCap: getDefaultTeamSizeCap(tributesPerDistrict),
     romanceRateMultiplier: 1,
     horninessChance: 25,
     cheatingEnabled: true,
@@ -209,7 +225,7 @@ export function getDefaultSimulationConfig(
     dehydrationDeathEnabled: true,
     healingCriticalInjuriesEnabled: true,
     nightlockForAll: false,
-    finalEventWindowStart: 16,
+    finalEventWindowStart: getDefaultFinalEventWindowStart(tributesPerDistrict),
   };
 }
 

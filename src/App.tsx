@@ -21,17 +21,18 @@ import {
   SimulationConfig,
   SimulationPage,
   TributeSetup,
+  TributesPerDistrict,
   getDefaultArmorSpawns,
+  getDefaultFinalEventWindowStart,
   getDefaultSimulationConfig,
+  getDefaultTeamSizeCap,
   getDefaultWeaponSpawns,
 } from './engine/types';
-
-type TributesPerDistrict = 1 | 2 | 3 | 4;
 
 function createBlankRoster(): TributeSetup[] {
   const list: TributeSetup[] = [];
   for (let d = 1; d <= 12; d++) {
-    for (const slot of [1, 2, 3, 4] as const) {
+    for (const slot of [1, 2, 3, 4, 5, 6, 7, 8] as const) {
       list.push({
         id: `d${d}_s${slot}`,
         district: d,
@@ -77,6 +78,8 @@ export default function App() {
   const handleChangeTributesPerDistrict = (nextCount: TributesPerDistrict) => {
     const prevDefWeapons = getDefaultWeaponSpawns(tributesPerDistrict);
     const prevDefArmors = getDefaultArmorSpawns(tributesPerDistrict);
+    const prevDefTeamCap = getDefaultTeamSizeCap(tributesPerDistrict);
+    const prevDefFinalStart = getDefaultFinalEventWindowStart(tributesPerDistrict);
     setSimConfig((prev) => ({
       ...prev,
       weaponSpawns:
@@ -87,6 +90,14 @@ export default function App() {
         prev.armorSpawns === prevDefArmors
           ? getDefaultArmorSpawns(nextCount)
           : prev.armorSpawns,
+      teamSizeCap:
+        prev.teamSizeCap === prevDefTeamCap
+          ? getDefaultTeamSizeCap(nextCount)
+          : prev.teamSizeCap,
+      finalEventWindowStart:
+        prev.finalEventWindowStart === prevDefFinalStart
+          ? getDefaultFinalEventWindowStart(nextCount)
+          : prev.finalEventWindowStart,
     }));
     setTributesPerDistrict(nextCount);
   };
