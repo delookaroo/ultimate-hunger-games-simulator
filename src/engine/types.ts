@@ -194,10 +194,8 @@ export function getDefaultTeamSizeCap(tributesPerDistrict: TributesPerDistrict):
 }
 
 export function getDefaultFinalEventWindowStart(
-  tributesPerDistrict: TributesPerDistrict
+  _tributesPerDistrict: TributesPerDistrict
 ): number {
-  if (tributesPerDistrict === 6) return 21;
-  if (tributesPerDistrict === 8) return 26;
   return 16;
 }
 
