@@ -707,7 +707,9 @@ export function computeSimulationTrophies(state: EngineState): TrophyAward[] {
     });
   }
 
-  // 24. Darwin Award (unique non-kill death; no limit on winners)
+  // Compute Darwin Award first so it counts toward The Trophy Trophy,
+  // then insert The Trophy Trophy right before Darwin Award in display order.
+  let darwinAward: TrophyAward | null = null;
   if (state.deathLog.length > 0) {
     const causeCounts = new Map<string, number>();
     for (const d of state.deathLog) {
@@ -720,7 +722,7 @@ export function computeSimulationTrophies(state: EngineState): TrophyAward[] {
       return causeCounts.get(key) === 1;
     });
     if (darwinDeaths.length > 0) {
-      trophies.push({
+      darwinAward = {
         id: 'darwin_award',
         name: 'Darwin Award',
         subtitle: 'Unique non-kill cause of death',
@@ -731,8 +733,41 @@ export function computeSimulationTrophies(state: EngineState): TrophyAward[] {
           headlineStat: d.causeOfDeath,
           details: [`Died: ${d.phaseLabel}`],
         })),
-      });
+      };
     }
+  }
+
+  // The Trophy Trophy (most trophies won other than this one; 1-3 winners, omit if 0 or 4+ tied)
+  const allOtherTrophies = darwinAward ? [...trophies, darwinAward] : trophies;
+  if (allOtherTrophies.length > 0) {
+    const wonTrophiesByTribute = new Map<string, string[]>();
+    for (const award of allOtherTrophies) {
+      for (const w of award.winners) {
+        const list = wonTrophiesByTribute.get(w.tributeId) ?? [];
+        list.push(award.name);
+        wonTrophiesByTribute.set(w.tributeId, list);
+      }
+    }
+    addMaxTrophy({
+      id: 'the_trophy_trophy',
+      name: 'The Trophy Trophy',
+      subtitle: 'Won the most other trophies',
+      getValue: (t) => wonTrophiesByTribute.get(t.id)?.length ?? 0,
+      buildWinner: (t, val) => {
+        const names = wonTrophiesByTribute.get(t.id) ?? [];
+        return {
+          tributeId: t.id,
+          tributeName: t.name,
+          district: t.district,
+          headlineStat: `${val} ${val === 1 ? 'trophy' : 'trophies'}`,
+          details: names.length > 0 ? [`Trophies: ${names.join(', ')}`] : undefined,
+        };
+      },
+    });
+  }
+
+  if (darwinAward) {
+    trophies.push(darwinAward);
   }
 
   return trophies;

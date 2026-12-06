@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronLeft, Crown, RotateCcw, Trophy } from 'lucide-react';
+import { ChevronDown, ChevronLeft, Crown, RotateCcw, Trophy } from 'lucide-react';
 import victorSingleImg from '../assets/images/victor_single_hero_1796577874386.jpg';
 import victorDuoImg from '../assets/images/victor_duo_hero_1796577875247.jpg';
 import victorNoneImg from '../assets/images/victor_none_hero_1796577875093.jpg';
@@ -12,6 +12,65 @@ interface ResultsPageProps {
   onReturnToEditor: () => void;
 }
 
+type ResultsSectionKey =
+  | 'standings'
+  | 'trophies'
+  | 'deaths'
+  | 'teams'
+  | 'betrayals'
+  | 'romances'
+  | 'events';
+
+interface CollapsibleSectionProps {
+  title: React.ReactNode;
+  meta?: React.ReactNode;
+  isCollapsed: boolean;
+  onToggle: () => void;
+  noBodyPadding?: boolean;
+  children: React.ReactNode;
+}
+
+const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
+  title,
+  meta,
+  isCollapsed,
+  onToggle,
+  noBodyPadding = false,
+  children,
+}) => (
+  <section className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden">
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={!isCollapsed}
+      className={`w-full px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-[#1E2732]/60 transition-colors cursor-pointer ${
+        !isCollapsed ? 'border-b border-[#2A3441]' : ''
+      }`}
+    >
+      <div className="flex items-center gap-2.5 min-w-0">
+        <h2 className="text-lg font-bold text-[#F8FAFC] flex items-center gap-2.5">
+          {title}
+        </h2>
+      </div>
+      <div className="flex items-center gap-3 shrink-0">
+        {meta && (
+          <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+            {meta}
+          </span>
+        )}
+        <ChevronDown
+          className={`w-5 h-5 text-[#94A3B8] transition-transform duration-200 ${
+            isCollapsed ? '-rotate-90' : 'rotate-0'
+          }`}
+        />
+      </div>
+    </button>
+    {!isCollapsed && (
+      <div className={noBodyPadding ? '' : 'p-6'}>{children}</div>
+    )}
+  </section>
+);
+
 export const ResultsPage: React.FC<ResultsPageProps> = ({
   page,
   canGoBack,
@@ -19,6 +78,22 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   onReturnToEditor,
 }) => {
   const [heroFailed, setHeroFailed] = useState(false);
+  const [collapsedSections, setCollapsedSections] = useState<
+    Record<ResultsSectionKey, boolean>
+  >({
+    standings: false,
+    trophies: false,
+    deaths: false,
+    teams: false,
+    betrayals: false,
+    romances: false,
+    events: false,
+  });
+
+  const toggleSection = (key: ResultsSectionKey) => {
+    setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   const victors = page.victors ?? {
     ids: [],
     names: [],
@@ -94,12 +169,13 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       </section>
 
       {/* District 1-12 Kills Chart */}
-      <section className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#2A3441]">
-          <h2 className="text-lg font-bold text-[#F8FAFC]">
-            Final Standings by District
-          </h2>
-        </div>
+      <CollapsibleSection
+        title="Final Standings by District"
+        meta={`${page.rosterSnapshot.length} Tributes`}
+        isCollapsed={collapsedSections.standings}
+        onToggle={() => toggleSection('standings')}
+        noBodyPadding
+      >
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
@@ -169,20 +245,20 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             </tbody>
           </table>
         </div>
-      </section>
+      </CollapsibleSection>
 
       {/* Trophies */}
-      <section className="bg-[#181F26] border border-[#2A3441] rounded-xl p-6 space-y-5">
-        <div className="flex items-center justify-between pb-3 border-b border-[#2A3441]">
-          <div className="flex items-center gap-2.5">
+      <CollapsibleSection
+        title={
+          <>
             <Trophy className="w-5 h-5 text-[#D4AF37]" />
-            <h2 className="text-lg font-bold text-[#F8FAFC]">Trophies</h2>
-          </div>
-          <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
-            {trophies.length} {trophies.length === 1 ? 'Trophy' : 'Trophies'} Awarded
-          </span>
-        </div>
-
+            <span>Trophies</span>
+          </>
+        }
+        meta={`${trophies.length} ${trophies.length === 1 ? 'Trophy' : 'Trophies'} Awarded`}
+        isCollapsed={collapsedSections.trophies}
+        onToggle={() => toggleSection('trophies')}
+      >
         {trophies.length === 0 ? (
           <p className="text-sm text-[#94A3B8]">
             No trophies qualified for this simulation.
@@ -273,19 +349,15 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             })}
           </div>
         )}
-      </section>
+      </CollapsibleSection>
 
       {/* Chronological Death Log */}
-      <section className="bg-[#181F26] border border-[#2A3441] rounded-xl p-6 space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-[#2A3441]">
-          <h2 className="text-lg font-bold text-[#F8FAFC]">
-            Order of Deaths & Causes
-          </h2>
-          <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
-            {deaths.length} Fallen
-          </span>
-        </div>
-
+      <CollapsibleSection
+        title="Order of Deaths & Causes"
+        meta={`${deaths.length} Fallen`}
+        isCollapsed={collapsedSections.deaths}
+        onToggle={() => toggleSection('deaths')}
+      >
         {deaths.length === 0 ? (
           <p className="text-sm text-[#94A3B8]">No tributes died in this simulation.</p>
         ) : (
@@ -293,7 +365,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             {deaths.map((d) => (
               <div
                 key={d.tributeId}
-                className="py-3 space-y-1"
+                className="py-3 first:pt-0 last:pb-0 space-y-1"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-baseline gap-3">
@@ -329,19 +401,15 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             ))}
           </div>
         )}
-      </section>
+      </CollapsibleSection>
 
       {/* Teams & Alliances */}
-      <section className="bg-[#181F26] border border-[#2A3441] rounded-xl p-6 space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-[#2A3441]">
-          <h2 className="text-lg font-bold text-[#F8FAFC]">
-            Teams &amp; Alliances
-          </h2>
-          <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
-            {teams.length} {teams.length === 1 ? 'Team' : 'Teams'}
-          </span>
-        </div>
-
+      <CollapsibleSection
+        title="Teams & Alliances"
+        meta={`${teams.length} ${teams.length === 1 ? 'Team' : 'Teams'}`}
+        isCollapsed={collapsedSections.teams}
+        onToggle={() => toggleSection('teams')}
+      >
         {teams.length === 0 ? (
           <p className="text-sm text-[#94A3B8]">
             No teams formed during this simulation.
@@ -355,7 +423,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                     tm.endedReason ? ` (${tm.endedReason})` : ''
                   }`;
               return (
-                <div key={tm.id} className="py-3.5 space-y-2">
+                <div key={tm.id} className="py-3.5 first:pt-0 last:pb-0 space-y-2">
                   <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1.5">
                     <div>
                       <span className="text-sm font-semibold text-[#F8FAFC]">
@@ -438,18 +506,15 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             })}
           </div>
         )}
-      </section>
+      </CollapsibleSection>
 
       {/* Betrayals */}
-      <section className="bg-[#181F26] border border-[#2A3441] rounded-xl p-6 space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-[#2A3441]">
-          <h2 className="text-lg font-bold text-[#F8FAFC]">Betrayals</h2>
-          <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
-            {betrayals.length}{' '}
-            {betrayals.length === 1 ? 'Betrayal' : 'Betrayals'}
-          </span>
-        </div>
-
+      <CollapsibleSection
+        title="Betrayals"
+        meta={`${betrayals.length} ${betrayals.length === 1 ? 'Betrayal' : 'Betrayals'}`}
+        isCollapsed={collapsedSections.betrayals}
+        onToggle={() => toggleSection('betrayals')}
+      >
         {betrayals.length === 0 ? (
           <p className="text-sm text-[#94A3B8]">
             No betrayals occurred during this simulation.
@@ -457,7 +522,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
         ) : (
           <div className="divide-y divide-[#2A3441]">
             {betrayals.map((b, idx) => (
-              <div key={b.id} className="py-3 space-y-1.5">
+              <div key={b.id} className="py-3 first:pt-0 last:pb-0 space-y-1.5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-baseline gap-3">
                     <span className="text-xs font-mono tabular-nums text-[#94A3B8] w-6">
@@ -507,19 +572,15 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             ))}
           </div>
         )}
-      </section>
+      </CollapsibleSection>
 
       {/* Romances During the Games */}
-      <section className="bg-[#181F26] border border-[#2A3441] rounded-xl p-6 space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-[#2A3441]">
-          <h2 className="text-lg font-bold text-[#F8FAFC]">
-            Romances During the Games
-          </h2>
-          <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
-            {romances.length} {romances.length === 1 ? 'Romance' : 'Romances'}
-          </span>
-        </div>
-
+      <CollapsibleSection
+        title="Romances During the Games"
+        meta={`${romances.length} ${romances.length === 1 ? 'Romance' : 'Romances'}`}
+        isCollapsed={collapsedSections.romances}
+        onToggle={() => toggleSection('romances')}
+      >
         {romances.length === 0 ? (
           <p className="text-sm text-[#94A3B8]">
             No romances formed during this simulation.
@@ -535,7 +596,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
               return (
                 <div
                   key={rom.id}
-                  className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                 >
                   <div>
                     <span className="text-sm font-semibold text-[#F472B6]">
@@ -555,19 +616,15 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             })}
           </div>
         )}
-      </section>
+      </CollapsibleSection>
 
       {/* Arena Events Log */}
-      <section className="bg-[#181F26] border border-[#2A3441] rounded-xl p-6 space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-[#2A3441]">
-          <h2 className="text-lg font-bold text-[#F8FAFC]">
-            Arena Events
-          </h2>
-          <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
-            {arenaEvents.length} {arenaEvents.length === 1 ? 'Event' : 'Events'}
-          </span>
-        </div>
-
+      <CollapsibleSection
+        title="Arena Events"
+        meta={`${arenaEvents.length} ${arenaEvents.length === 1 ? 'Event' : 'Events'}`}
+        isCollapsed={collapsedSections.events}
+        onToggle={() => toggleSection('events')}
+      >
         {arenaEvents.length === 0 ? (
           <p className="text-sm text-[#94A3B8]">
             No arena events occurred during this simulation.
@@ -577,7 +634,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             {arenaEvents.map((evt, idx) => (
               <div
                 key={evt.id}
-                className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
               >
                 <div className="flex items-baseline gap-3">
                   <span className="text-xs font-mono tabular-nums text-[#94A3B8] w-6">
@@ -608,7 +665,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             ))}
           </div>
         )}
-      </section>
+      </CollapsibleSection>
 
       {/* Bottom Actions */}
       <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
