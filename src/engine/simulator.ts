@@ -80,6 +80,7 @@ function buildRosterSnapshot(state: EngineState): TributeSnapshot[] {
       district: t.district,
       alive: t.alive,
       kills: t.kills,
+      killedNames: [...(t.killedNames ?? [])],
       location: t.location,
       weaponName: WEAPONS[t.weaponId]?.name ?? 'Fists',
       armorName: ARMORS[t.armorId]?.name ?? 'None',
@@ -296,13 +297,10 @@ export function createInitialSimulation(
   engineState: EngineState;
   initialPage: SimulationPage;
 } {
-  const rawPerDistrict = Math.round(setups.length / 12);
-  const tributesPerDistrict: TributesPerDistrict =
-    rawPerDistrict >= 8
-      ? 8
-      : rawPerDistrict >= 6
-      ? 6
-      : (Math.max(1, Math.min(4, rawPerDistrict)) as 1 | 2 | 3 | 4);
+  const tributesPerDistrict = Math.max(
+    1,
+    Math.min(8, Math.round(setups.length / 12))
+  ) as TributesPerDistrict;
   const resolvedConfig: SimulationConfig = {
     ...getDefaultSimulationConfig(tributesPerDistrict),
     ...configOverrides,
@@ -341,6 +339,7 @@ export function createInitialSimulation(
       combatStatPreference,
       alive: true,
       kills: 0,
+      killedNames: [],
       deathOrder: null,
       causeOfDeath: null,
       deathPhaseLabel: null,

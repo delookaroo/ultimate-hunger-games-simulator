@@ -462,6 +462,7 @@ export function killTribute(
     const killer = state.tributes[killerId];
     if (killer) {
       killer.kills += 1;
+      killer.killedNames.push(victim.name);
       if (!skipKillerInsanity && killer.alive) {
         const eff = getEffectiveMorality(killer);
         const chance = eff === 'good' ? 0.75 : eff === 'neutral' ? 0.5 : 0.25;

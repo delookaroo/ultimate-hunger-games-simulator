@@ -79,10 +79,11 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-[#2A3441] text-xs text-[#94A3B8]">
-                <th className="py-3 px-6 font-medium">District</th>
-                <th className="py-3 px-4 font-medium">Tribute</th>
-                <th className="py-3 px-4 font-medium">Outcome</th>
-                <th className="py-3 px-6 font-medium text-right">Total Kills</th>
+                <th className="py-3 px-6 font-medium whitespace-nowrap">District</th>
+                <th className="py-3 px-4 font-medium whitespace-nowrap">Tribute</th>
+                <th className="py-3 px-4 font-medium whitespace-nowrap">Outcome</th>
+                <th className="py-3 px-4 font-medium">Tributes Killed</th>
+                <th className="py-3 px-6 font-medium text-right whitespace-nowrap">Total Kills</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#2A3441]">
@@ -97,11 +98,11 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                         : 'text-[#CBD5E1]'
                     }
                   >
-                    <td className="py-3 px-6 font-mono tabular-nums text-xs text-[#94A3B8]">
+                    <td className="py-3 px-6 font-mono tabular-nums text-xs text-[#94A3B8] whitespace-nowrap">
                       District {r.district}
                     </td>
-                    <td className="py-3 px-4 font-semibold">{r.name}</td>
-                    <td className="py-3 px-4">
+                    <td className="py-3 px-4 font-semibold whitespace-nowrap">{r.name}</td>
+                    <td className="py-3 px-4 whitespace-nowrap">
                       {isVictor ? (
                         <span className="text-[#D4AF37] font-semibold">
                           Victor
@@ -112,7 +113,16 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                         <span className="text-[#EF4444]">Fallen</span>
                       )}
                     </td>
-                    <td className="py-3 px-6 font-mono tabular-nums text-right font-semibold">
+                    <td className="py-3 px-4 text-xs text-[#94A3B8]">
+                      {r.killedNames && r.killedNames.length > 0 ? (
+                        <span className="text-[#E6ECF2]">
+                          {r.killedNames.join(', ')}
+                        </span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="py-3 px-6 font-mono tabular-nums text-right font-semibold whitespace-nowrap">
                       {r.kills}
                     </td>
                   </tr>

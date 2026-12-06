@@ -58,7 +58,9 @@ const DISTRICT_SIZE_OPTIONS: { count: TributesPerDistrict; total: number }[] = [
   { count: 2, total: 24 },
   { count: 3, total: 36 },
   { count: 4, total: 48 },
+  { count: 5, total: 60 },
   { count: 6, total: 72 },
+  { count: 7, total: 84 },
   { count: 8, total: 96 },
 ];
 

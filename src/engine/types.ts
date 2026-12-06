@@ -103,6 +103,7 @@ export interface TributeState {
 
   alive: boolean;
   kills: number;
+  killedNames: string[];
   deathOrder: number | null;
   causeOfDeath: string | null;
   deathPhaseLabel: string | null;
@@ -177,7 +178,7 @@ export interface SimulationConfig {
   finalEventWindowStart: number; // 1, 6, 11, ..., 46 (default depends on roster size)
 }
 
-export type TributesPerDistrict = 1 | 2 | 3 | 4 | 6 | 8;
+export type TributesPerDistrict = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export function getDefaultWeaponSpawns(tributesPerDistrict: TributesPerDistrict): number {
   return tributesPerDistrict * 8;
@@ -188,7 +189,9 @@ export function getDefaultArmorSpawns(tributesPerDistrict: TributesPerDistrict):
 }
 
 export function getDefaultTeamSizeCap(tributesPerDistrict: TributesPerDistrict): number {
+  if (tributesPerDistrict === 5) return 8;
   if (tributesPerDistrict === 6) return 9;
+  if (tributesPerDistrict === 7) return 11;
   if (tributesPerDistrict === 8) return 12;
   return 6;
 }
@@ -267,6 +270,7 @@ export interface TributeSnapshot {
   district: number;
   alive: boolean;
   kills: number;
+  killedNames: string[];
   location: LocationId;
   weaponName: string;
   armorName: string;
