@@ -1,0 +1,408 @@
+import React, { useEffect, useState } from 'react';
+import { Dices, Minus, Plus, X } from 'lucide-react';
+import { Courage, Morality, Pronouns, TributeSetup } from '../engine/types';
+
+interface TributeModalProps {
+  tribute: TributeSetup | null;
+  allowCustomStatTotals: boolean;
+  onToggleCustomStatTotals: (allow: boolean) => void;
+  onClose: () => void;
+  onSave: (updated: TributeSetup) => void;
+}
+
+export const SAMPLE_FIRST_NAMES = [
+  'Cato', 'Clove', 'Glimmer', 'Marvel', 'Thresh', 'Rue', 'Foxface', 'Peeta',
+  'Katniss', 'Finnick', 'Johanna', 'Beetee', 'Wiress', 'Mags', 'Cashmere',
+  'Gloss', 'Brutus', 'Enobaria', 'Annie', 'Chaff', 'Seeder', 'Cecelia',
+  'Blight', 'Woof', 'Kieran', 'Sable', 'Rowan', 'Vesper', 'Tarin', 'Lyra',
+  'Dorian', 'Cora', 'Maren', 'Alaric', 'Nia', 'Cassian', 'Orin', 'Talia',
+  'Soren', 'Freya', 'Bram', 'Iris', 'Gideon', 'Zara', 'Declan', 'Nora',
+  'Callum', 'Maeve', 'Silas', 'Wren', 'Elias', 'Vera', 'Julian', 'Astrid',
+  'Malik', 'Elena',
+];
+
+export function generateBalancedStats(allowCustomTotal = false): {
+  str: number;
+  dex: number;
+  int: number;
+  cha: number;
+} {
+  if (allowCustomTotal) {
+    return {
+      str: Math.floor(Math.random() * 5),
+      dex: Math.floor(Math.random() * 5),
+      int: Math.floor(Math.random() * 5),
+      cha: Math.floor(Math.random() * 5),
+    };
+  }
+  const vals = [0, 0, 0, 0];
+  let remaining = 8;
+  while (remaining > 0) {
+    const idx = Math.floor(Math.random() * 4);
+    if (vals[idx] < 4) {
+      vals[idx] += 1;
+      remaining -= 1;
+    }
+  }
+  return { str: vals[0], dex: vals[1], int: vals[2], cha: vals[3] };
+}
+
+export function createRandomTributeValues(
+  base: TributeSetup,
+  usedNames: Set<string>,
+  allowCustomTotal = false
+): TributeSetup {
+  const availableNames = SAMPLE_FIRST_NAMES.filter((n) => !usedNames.has(n));
+  const pool = availableNames.length > 0 ? availableNames : SAMPLE_FIRST_NAMES;
+  const chosenName =
+    pool[Math.floor(Math.random() * pool.length)] +
+    (availableNames.length === 0 ? ` D${base.district}` : '');
+  const stats = generateBalancedStats(allowCustomTotal);
+  const pronounsList: Pronouns[] = ['he/him', 'she/her', 'they/them'];
+  const moralityList: Morality[] = ['good', 'neutral', 'evil'];
+  const courageList: Courage[] = ['brave', 'neutral', 'cowardly'];
+
+  return {
+    ...base,
+    name: chosenName,
+    pronouns: pronounsList[Math.floor(Math.random() * pronounsList.length)],
+    ...stats,
+    morality: moralityList[Math.floor(Math.random() * moralityList.length)],
+    courage: courageList[Math.floor(Math.random() * courageList.length)],
+    isEdited: true,
+  };
+}
+
+export const TributeModal: React.FC<TributeModalProps> = ({
+  tribute,
+  allowCustomStatTotals,
+  onToggleCustomStatTotals,
+  onClose,
+  onSave,
+}) => {
+  const [name, setName] = useState('');
+  const [pronouns, setPronouns] = useState<Pronouns>('they/them');
+  const [str, setStr] = useState(2);
+  const [dex, setDex] = useState(2);
+  const [intStat, setIntStat] = useState(2);
+  const [cha, setCha] = useState(2);
+  const [morality, setMorality] = useState<Morality>('neutral');
+  const [courage, setCourage] = useState<Courage>('neutral');
+
+  useEffect(() => {
+    if (tribute) {
+      setName(tribute.name);
+      setPronouns(tribute.pronouns);
+      setStr(tribute.str);
+      setDex(tribute.dex);
+      setIntStat(tribute.int);
+      setCha(tribute.cha);
+      setMorality(tribute.morality);
+      setCourage(tribute.courage);
+    }
+  }, [tribute]);
+
+  if (!tribute) return null;
+
+  const totalStats = str + dex + intStat + cha;
+  const isStatValid = allowCustomStatTotals || totalStats === 8;
+  const isNameValid = name.trim().length > 0;
+  const canSave = isStatValid && isNameValid;
+
+  const handleRandomize = () => {
+    const r = createRandomTributeValues(tribute, new Set(), allowCustomStatTotals);
+    if (!name.trim()) setName(r.name);
+    setPronouns(r.pronouns);
+    setStr(r.str);
+    setDex(r.dex);
+    setIntStat(r.int);
+    setCha(r.cha);
+    setMorality(r.morality);
+    setCourage(r.courage);
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canSave) return;
+    onSave({
+      ...tribute,
+      name: name.trim(),
+      pronouns,
+      str,
+      dex,
+      int: intStat,
+      cha,
+      morality,
+      courage,
+      isEdited: true,
+    });
+  };
+
+  const statRows: {
+    key: string;
+    label: string;
+    hint: string;
+    value: number;
+    setter: (v: number) => void;
+  }[] = [
+    {
+      key: 'str',
+      label: 'Strength',
+      hint: 'Melee combat, healing speed, hunger & thirst endurance',
+      value: str,
+      setter: setStr,
+    },
+    {
+      key: 'dex',
+      label: 'Dexterity',
+      hint: 'Ranged/light combat, stealth, escapes, hazard dodging',
+      value: dex,
+      setter: setDex,
+    },
+    {
+      key: 'int',
+      label: 'Intelligence',
+      hint: 'Weapon crafting, traps, hunting, fire, sanity threshold',
+      value: intStat,
+      setter: setIntStat,
+    },
+    {
+      key: 'cha',
+      label: 'Charisma',
+      hint: 'Alliances, persuasion, sponsor popularity, random luck',
+      value: cha,
+      setter: setCha,
+    },
+  ];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="edit-tribute-heading"
+    >
+      <div className="w-full max-w-2xl bg-[#181F26] border border-[#2A3441] rounded-xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[#2A3441]">
+          <div>
+            <p className="text-xs text-[#94A3B8]">
+              District {tribute.district} · Tribute {tribute.slot}
+            </p>
+            <h2
+              id="edit-tribute-heading"
+              className="text-xl font-bold text-[#F8FAFC] mt-0.5"
+            >
+              Configure Tribute
+            </h2>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleRandomize}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Dices className="w-3.5 h-3.5 text-[#D4AF37]" />
+              Randomize
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close modal"
+              className="p-2 text-[#94A3B8] hover:text-[#F8FAFC] rounded-lg hover:bg-[#0F1419] transition-colors cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label
+                htmlFor="tribute-name"
+                className="block text-sm font-medium text-[#E6ECF2] mb-1.5"
+              >
+                Tribute Name
+              </label>
+              <input
+                id="tribute-name"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Enter full name"
+                maxLength={32}
+                autoFocus
+                className="w-full px-3.5 py-2.5 bg-[#0F1419] border border-[#2A3441] rounded-lg text-sm text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#D4AF37]"
+              />
+            </div>
+
+            <div>
+              <span className="block text-sm font-medium text-[#E6ECF2] mb-1.5">
+                Pronouns
+              </span>
+              <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#0F1419] border border-[#2A3441] rounded-lg">
+                {(['he/him', 'she/her', 'they/them'] as Pronouns[]).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPronouns(p)}
+                    className={`py-2 px-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                      pronouns === p
+                        ? 'bg-[#D4AF37] text-[#0F1419] font-semibold'
+                        : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-2 border-t border-[#2A3441]">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+              <div>
+                <h3 className="text-sm font-semibold text-[#F8FAFC]">
+                  Core Attributes
+                </h3>
+                <p className="text-xs text-[#94A3B8]">
+                  {allowCustomStatTotals
+                    ? 'Assign 0 to 4 per attribute (custom total enabled).'
+                    : 'Assign 0 to 4 per attribute. Total must equal 8.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-4">
+                <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={allowCustomStatTotals}
+                    onChange={(e) => onToggleCustomStatTotals(e.target.checked)}
+                    className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
+                  />
+                  <span>Custom stat total</span>
+                </label>
+                <div
+                  className={`text-sm font-mono tabular-nums font-semibold ${
+                    isStatValid ? 'text-[#10B981]' : 'text-[#F59E0B]'
+                  }`}
+                >
+                  {allowCustomStatTotals
+                    ? `Total: ${totalStats} / 16 max · Ready`
+                    : `Total: ${totalStats} / 8 ${
+                        isStatValid
+                          ? '· Ready'
+                          : `· ${8 - totalStats > 0 ? `${8 - totalStats} left` : `${totalStats - 8} over`}`
+                      }`}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {statRows.map((row) => (
+                <div
+                  key={row.key}
+                  className="flex items-center justify-between gap-4 py-2 px-3 bg-[#0F1419] border border-[#2A3441] rounded-lg"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-[#F8FAFC]">
+                      {row.label}
+                    </div>
+                    <div className="text-xs text-[#94A3B8] truncate">
+                      {row.hint}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => row.setter(Math.max(0, row.value - 1))}
+                      disabled={row.value <= 0}
+                      aria-label={`Decrease ${row.label}`}
+                      className="w-9 h-9 flex items-center justify-center rounded-md border border-[#2A3441] bg-[#181F26] text-[#E6ECF2] hover:border-[#D4AF37] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      <Minus className="w-4 h-4" />
+                    </button>
+                    <span className="w-7 text-center font-mono tabular-nums text-base font-semibold text-[#F8FAFC]">
+                      {row.value}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => row.setter(Math.min(4, row.value + 1))}
+                      disabled={row.value >= 4}
+                      aria-label={`Increase ${row.label}`}
+                      className="w-9 h-9 flex items-center justify-center rounded-md border border-[#2A3441] bg-[#181F26] text-[#E6ECF2] hover:border-[#D4AF37] disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#2A3441]">
+            <div>
+              <span className="block text-sm font-medium text-[#E6ECF2] mb-1.5">
+                Morality
+              </span>
+              <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#0F1419] border border-[#2A3441] rounded-lg">
+                {(['good', 'neutral', 'evil'] as Morality[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setMorality(m)}
+                    className={`py-2 px-2 text-xs font-medium capitalize rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                      morality === m
+                        ? 'bg-[#D4AF37] text-[#0F1419] font-semibold'
+                        : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <span className="block text-sm font-medium text-[#E6ECF2] mb-1.5">
+                Courage
+              </span>
+              <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#0F1419] border border-[#2A3441] rounded-lg">
+                {(['brave', 'neutral', 'cowardly'] as Courage[]).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setCourage(c)}
+                    className={`py-2 px-2 text-xs font-medium capitalize rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                      courage === c
+                        ? 'bg-[#D4AF37] text-[#0F1419] font-semibold'
+                        : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                    }`}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#2A3441]">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-sm font-medium text-[#94A3B8] hover:text-[#F8FAFC] border border-[#2A3441] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!canSave}
+              className="px-5 py-2 text-sm font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
+            >
+              Save Tribute
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,437 @@
+import React, { useState } from 'react';
+import { ChevronLeft, Crown, RotateCcw } from 'lucide-react';
+import cornucopiaHeroImg from '../assets/images/arena_cornucopia_hero_1796532381087.jpg';
+import { SimulationPage } from '../engine/types';
+
+interface ResultsPageProps {
+  page: SimulationPage;
+  canGoBack: boolean;
+  onPrevPage: () => void;
+  onReturnToEditor: () => void;
+}
+
+export const ResultsPage: React.FC<ResultsPageProps> = ({
+  page,
+  canGoBack,
+  onPrevPage,
+  onReturnToEditor,
+}) => {
+  const [heroFailed, setHeroFailed] = useState(false);
+  const victors = page.victors ?? {
+    ids: [],
+    names: [],
+    resolutionText: 'The Hunger Games have concluded.',
+  };
+  const deaths = page.allDeathsOrdered ?? [];
+  const romances = page.allRomances ?? [];
+  const arenaEvents = page.allArenaEvents ?? [];
+  const teams = page.allTeams ?? [];
+  const betrayals = page.allBetrayals ?? [];
+
+  const victorHeadline =
+    victors.ids.length === 2
+      ? `Co-Victors: ${victors.names.join(' & ')}`
+      : victors.ids.length === 1
+      ? `Victor: ${victors.names[0]}`
+      : 'No Victor Emerges';
+
+  return (
+    <div className="space-y-8">
+      {/* Victor Announcement Hero */}
+      <section className="relative rounded-xl overflow-hidden border border-[#D4AF37]/40 bg-[#181F26]">
+        <div className="relative h-56 sm:h-64 w-full">
+          {!heroFailed ? (
+            <img
+              src={cornucopiaHeroImg}
+              alt="Cornucopia at the end of the Games"
+              referrerPolicy="no-referrer"
+              onError={() => setHeroFailed(true)}
+              className="w-full h-full object-cover object-center"
+            />
+          ) : (
+            <div className="w-full h-full bg-gradient-to-br from-[#1B2430] to-[#0F1419]" />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0F1419] via-[#0F1419]/70 to-[#0F1419]/25" />
+
+          <div className="absolute inset-0 flex flex-col justify-end p-6 sm:p-8">
+            <div className="inline-flex items-center gap-2 text-xs font-medium text-[#D4AF37] mb-2">
+              <Crown className="w-4 h-4" />
+              <span>Final Results · Day {page.dayNumber}</span>
+            </div>
+            <h1 className="text-2xl sm:text-4xl font-bold text-[#F8FAFC]">
+              {victorHeadline}
+            </h1>
+            <p className="text-sm sm:text-base text-[#CBD5E1] mt-2 max-w-2xl">
+              {victors.resolutionText}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* District 1-12 Kills Chart */}
+      <section className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#2A3441]">
+          <h2 className="text-lg font-bold text-[#F8FAFC]">
+            Final Standings by District
+          </h2>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-[#2A3441] text-xs text-[#94A3B8]">
+                <th className="py-3 px-6 font-medium">District</th>
+                <th className="py-3 px-4 font-medium">Tribute</th>
+                <th className="py-3 px-4 font-medium">Outcome</th>
+                <th className="py-3 px-6 font-medium text-right">Total Kills</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#2A3441]">
+              {page.rosterSnapshot.map((r) => {
+                const isVictor = victors.ids.includes(r.id);
+                return (
+                  <tr
+                    key={r.id}
+                    className={
+                      isVictor
+                        ? 'bg-[#D4AF37]/10 text-[#F8FAFC]'
+                        : 'text-[#CBD5E1]'
+                    }
+                  >
+                    <td className="py-3 px-6 font-mono tabular-nums text-xs text-[#94A3B8]">
+                      District {r.district}
+                    </td>
+                    <td className="py-3 px-4 font-semibold">{r.name}</td>
+                    <td className="py-3 px-4">
+                      {isVictor ? (
+                        <span className="text-[#D4AF37] font-semibold">
+                          Victor
+                        </span>
+                      ) : r.alive ? (
+                        <span className="text-[#10B981]">Survived</span>
+                      ) : (
+                        <span className="text-[#EF4444]">Fallen</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-6 font-mono tabular-nums text-right font-semibold">
+                      {r.kills}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Chronological Death Log */}
+      <section className="bg-[#181F26] border border-[#2A3441] rounded-xl p-6 space-y-4">
+        <div className="flex items-center justify-between pb-3 border-b border-[#2A3441]">
+          <h2 className="text-lg font-bold text-[#F8FAFC]">
+            Order of Deaths & Causes
+          </h2>
+          <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+            {deaths.length} Fallen
+          </span>
+        </div>
+
+        {deaths.length === 0 ? (
+          <p className="text-sm text-[#94A3B8]">No tributes died in this simulation.</p>
+        ) : (
+          <div className="divide-y divide-[#2A3441]">
+            {deaths.map((d) => (
+              <div
+                key={d.tributeId}
+                className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+              >
+                <div className="flex items-baseline gap-3">
+                  <span className="text-xs font-mono tabular-nums text-[#94A3B8] w-6">
+                    #{d.order}
+                  </span>
+                  <div>
+                    <span className="text-sm font-semibold text-[#F8FAFC]">
+                      {d.name}
+                    </span>
+                    <span className="text-xs text-[#94A3B8] ml-2">
+                      District {d.district} · {d.phaseLabel}
+                    </span>
+                  </div>
+                </div>
+                <div className="text-sm text-[#EF4444] sm:text-right">
+                  {d.causeOfDeath}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Teams & Alliances */}
+      <section className="bg-[#181F26] border border-[#2A3441] rounded-xl p-6 space-y-4">
+        <div className="flex items-center justify-between pb-3 border-b border-[#2A3441]">
+          <h2 className="text-lg font-bold text-[#F8FAFC]">
+            Teams &amp; Alliances
+          </h2>
+          <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+            {teams.length} {teams.length === 1 ? 'Team' : 'Teams'}
+          </span>
+        </div>
+
+        {teams.length === 0 ? (
+          <p className="text-sm text-[#94A3B8]">
+            No teams formed during this simulation.
+          </p>
+        ) : (
+          <div className="divide-y divide-[#2A3441]">
+            {teams.map((tm) => {
+              const endText = tm.isActiveAtEnd
+                ? 'Active at end'
+                : `Ended ${tm.endedPhaseLabel ?? 'later'}${
+                    tm.endedReason ? ` (${tm.endedReason})` : ''
+                  }`;
+              return (
+                <div key={tm.id} className="py-3.5 space-y-2">
+                  <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1.5">
+                    <div>
+                      <span className="text-sm font-semibold text-[#F8FAFC]">
+                        Team #{tm.teamNumber}
+                      </span>
+                      <span className="text-xs text-[#94A3B8] ml-2">
+                        Led initially by {tm.initialLeaderName} · Initial members:{' '}
+                        {tm.initialMemberNames.join(', ')}
+                      </span>
+                    </div>
+                    <div className="text-xs font-mono tabular-nums text-[#CBD5E1] sm:text-right shrink-0">
+                      Formed {tm.formedPhaseLabel}
+                      {tm.formedNote ? ` (${tm.formedNote})` : ''} ·{' '}
+                      <span
+                        className={
+                          tm.isActiveAtEnd ? 'text-[#10B981]' : 'text-[#94A3B8]'
+                        }
+                      >
+                        {endText}
+                      </span>
+                    </div>
+                  </div>
+
+                  {tm.events.length > 0 && (
+                    <div className="border-l-2 border-[#2A3441] pl-3 space-y-1">
+                      {tm.events.map((ev) => (
+                        <div
+                          key={ev.id}
+                          className="text-xs text-[#CBD5E1] flex flex-wrap items-baseline gap-x-1.5"
+                        >
+                          <span className="font-mono tabular-nums text-[#94A3B8]">
+                            {ev.phaseLabel}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span
+                            className={
+                              ev.kind === 'joined'
+                                ? 'text-[#10B981] font-semibold'
+                                : 'text-[#F59E0B] font-semibold'
+                            }
+                          >
+                            {ev.kind === 'joined' ? 'Joined:' : 'Left:'}
+                          </span>
+                          <span className="text-[#F8FAFC] font-medium">
+                            {ev.tributeNames.join(', ')}
+                          </span>
+                          <span className="text-[#94A3B8]">({ev.reason})</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Betrayals */}
+      <section className="bg-[#181F26] border border-[#2A3441] rounded-xl p-6 space-y-4">
+        <div className="flex items-center justify-between pb-3 border-b border-[#2A3441]">
+          <h2 className="text-lg font-bold text-[#F8FAFC]">Betrayals</h2>
+          <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+            {betrayals.length}{' '}
+            {betrayals.length === 1 ? 'Betrayal' : 'Betrayals'}
+          </span>
+        </div>
+
+        {betrayals.length === 0 ? (
+          <p className="text-sm text-[#94A3B8]">
+            No betrayals occurred during this simulation.
+          </p>
+        ) : (
+          <div className="divide-y divide-[#2A3441]">
+            {betrayals.map((b, idx) => (
+              <div key={b.id} className="py-3 space-y-1.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-baseline gap-3">
+                    <span className="text-xs font-mono tabular-nums text-[#94A3B8] w-6">
+                      #{idx + 1}
+                    </span>
+                    <div>
+                      <span className="text-sm font-semibold text-[#F8FAFC]">
+                        {b.betrayerName}
+                      </span>
+                      <span className="text-xs text-[#94A3B8] ml-2">
+                        District {b.betrayerDistrict} · {b.phaseLabel}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-sm text-[#E6ECF2] sm:text-right">
+                    {b.summary}
+                  </div>
+                </div>
+
+                {b.cheatingTargets.length > 0 && (
+                  <div className="pl-9 space-y-0.5">
+                    {b.cheatingTargets.map((ct) => (
+                      <p
+                        key={`${b.id}_${ct.targetId}`}
+                        className="text-xs text-[#F472B6] font-medium"
+                      >
+                        {ct.relation === 'cheated_on_betrayer'
+                          ? `Retaliation: Targeted ${ct.targetName}, who had cheated on ${b.betrayerName}.`
+                          : `Retaliation: Targeted ${ct.targetName}, whom ${
+                              ct.cheaterName ?? `${b.betrayerName}'s former partner`
+                            } cheated with.`}
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Romances During the Games */}
+      <section className="bg-[#181F26] border border-[#2A3441] rounded-xl p-6 space-y-4">
+        <div className="flex items-center justify-between pb-3 border-b border-[#2A3441]">
+          <h2 className="text-lg font-bold text-[#F8FAFC]">
+            Romances During the Games
+          </h2>
+          <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+            {romances.length} {romances.length === 1 ? 'Romance' : 'Romances'}
+          </span>
+        </div>
+
+        {romances.length === 0 ? (
+          <p className="text-sm text-[#94A3B8]">
+            No romances formed during this simulation.
+          </p>
+        ) : (
+          <div className="divide-y divide-[#2A3441]">
+            {romances.map((rom) => {
+              const reasonLabel =
+                rom.endedReason === 'cheated' ? 'infidelity' : 'death';
+              const statusText = rom.isCurrent
+                ? `Started ${rom.startedPhaseLabel} · Together at end`
+                : `Started ${rom.startedPhaseLabel} · Ended ${rom.endedPhaseLabel ?? 'later'} (${reasonLabel})`;
+              return (
+                <div
+                  key={rom.id}
+                  className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                >
+                  <div>
+                    <span className="text-sm font-semibold text-[#F472B6]">
+                      {rom.tributeAName} &amp; {rom.tributeBName}
+                    </span>
+                    <span className="text-xs text-[#94A3B8] ml-2">
+                      District {rom.districtA} &amp; District {rom.districtB} · {statusText}
+                    </span>
+                  </div>
+                  {rom.intimateCount > 0 && (
+                    <div className="text-sm font-mono tabular-nums text-[#E6ECF2] sm:text-right">
+                      Had sex {rom.intimateCount} {rom.intimateCount === 1 ? 'time' : 'times'}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Arena Events Log */}
+      <section className="bg-[#181F26] border border-[#2A3441] rounded-xl p-6 space-y-4">
+        <div className="flex items-center justify-between pb-3 border-b border-[#2A3441]">
+          <h2 className="text-lg font-bold text-[#F8FAFC]">
+            Arena Events
+          </h2>
+          <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+            {arenaEvents.length} {arenaEvents.length === 1 ? 'Event' : 'Events'}
+          </span>
+        </div>
+
+        {arenaEvents.length === 0 ? (
+          <p className="text-sm text-[#94A3B8]">
+            No arena events occurred during this simulation.
+          </p>
+        ) : (
+          <div className="divide-y divide-[#2A3441]">
+            {arenaEvents.map((evt, idx) => (
+              <div
+                key={evt.id}
+                className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+              >
+                <div className="flex items-baseline gap-3">
+                  <span className="text-xs font-mono tabular-nums text-[#94A3B8] w-6">
+                    #{idx + 1}
+                  </span>
+                  <div>
+                    <span className="text-sm font-semibold text-[#F8FAFC]">
+                      {evt.isFinalEvent ? `Final Event — ${evt.name}` : evt.name}
+                    </span>
+                    <span className="text-xs text-[#94A3B8] ml-2">
+                      {evt.phaseLabel}
+                      {evt.locationLabel ? ` · ${evt.locationLabel}` : ''}
+                    </span>
+                  </div>
+                </div>
+                <div
+                  className={
+                    evt.deathsCount > 0
+                      ? 'text-sm text-[#EF4444] sm:text-right'
+                      : 'text-sm text-[#94A3B8] sm:text-right'
+                  }
+                >
+                  {evt.deathsCount > 0
+                    ? `${evt.deathsCount} ${evt.deathsCount === 1 ? 'death' : 'deaths'}`
+                    : 'No fatalities'}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Bottom Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-4 pt-2">
+        {canGoBack ? (
+          <button
+            type="button"
+            onClick={onPrevPage}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium text-[#E6ECF2] bg-[#181F26] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            Previous Page
+          </button>
+        ) : (
+          <div />
+        )}
+
+        <button
+          type="button"
+          onClick={onReturnToEditor}
+          className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] transition-colors whitespace-nowrap cursor-pointer"
+        >
+          <RotateCcw className="w-4 h-4" />
+          Back to Tribute Editor
+        </button>
+      </div>
+    </div>
+  );
+};

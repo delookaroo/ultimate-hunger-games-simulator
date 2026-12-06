@@ -1,0 +1,484 @@
+export type Pronouns = 'he/him' | 'she/her' | 'they/them';
+export type Morality = 'good' | 'neutral' | 'evil';
+export type Courage = 'brave' | 'neutral' | 'cowardly';
+
+export type LocationId = 'cornucopia' | 'forest' | 'field' | 'lake';
+
+export type WeaponStatType = 'strength' | 'dex' | 'either';
+export type DamageType = 'blunt' | 'puncture' | 'slash';
+export type WeaponStyle = 'unarmed' | 'melee' | 'thrown' | 'ranged';
+
+export interface WeaponDef {
+  id: string;
+  name: string;
+  tier: number;
+  statType: WeaponStatType;
+  damageType: DamageType;
+  style: WeaponStyle;
+  isCrafted?: boolean;
+}
+
+export interface ArmorDef {
+  id: string;
+  name: string;
+  tier: number;
+}
+
+export type TrapType = 'mines' | 'net' | 'rope';
+
+export type BodyPart =
+  | 'left arm'
+  | 'right arm'
+  | 'left leg'
+  | 'right leg'
+  | 'stomach';
+
+export type CriticalInjuryKind =
+  | 'wound'
+  | 'illness'
+  | 'infection'
+  | 'starvation'
+  | 'dehydration'
+  | 'insanity';
+
+export type IllnessSubtype = 'foodborne illness' | 'waterborne illness' | 'valley fever';
+
+export interface CriticalInjury {
+  id: string;
+  kind: CriticalInjuryKind;
+  // Wound details
+  bodyPart?: BodyPart;
+  woundType?: string; // e.g., 'cut', 'puncture', 'broken bone', 'burn'
+  isBlunt?: boolean;
+  isBandaged?: boolean;
+  halfDaysUnbandaged?: number;
+  // Illness details
+  illnessSubtype?: IllnessSubtype;
+  // Healing countdown (in full days; 0.5 per half-day, or 1.0 per half-day if bandaged)
+  daysRemaining?: number;
+  // Infection post-heal timer (starts after wound heals, or tracked on wound/infection)
+  infectionDaysAfterHeal?: number;
+  // Who caused this injury (for kill credit on bleed out / infection death)
+  causedById?: string;
+  // Which wound ID caused an infection (optional link)
+  sourceWoundId?: string;
+}
+
+export interface TributeSetup {
+  id: string;
+  district: number; // 1..12
+  slot: number; // 1..4
+  name: string;
+  pronouns: Pronouns;
+  str: number; // 0..4
+  dex: number; // 0..4
+  int: number; // 0..4
+  cha: number; // 0..4
+  morality: Morality;
+  courage: Courage;
+  isEdited: boolean;
+}
+
+export interface TributeState {
+  id: string;
+  district: number;
+  slot: number;
+  name: string;
+  pronouns: Pronouns;
+  morality: Morality;
+  courage: Courage;
+
+  initialStr: number;
+  initialDex: number;
+  initialInt: number;
+  initialCha: number;
+
+  str: number;
+  dex: number;
+  int: number;
+  cha: number;
+
+  // Permanent combat stat preference derived from initialStr vs initialDex
+  combatStatPreference: 'strength' | 'dex' | 'either';
+
+  alive: boolean;
+  kills: number;
+  deathOrder: number | null;
+  causeOfDeath: string | null;
+  deathPhaseLabel: string | null;
+  killedById: string | null;
+
+  location: LocationId;
+  teamId: string | null;
+  formerBetrayedIds: string[];
+
+  weaponId: string;
+  armorId: string;
+
+  // Supplies
+  treatedFood: number; // lbs (max total treated + untreated = 15)
+  untreatedFood: number; // lbs
+  untreatedGrooslingFood: number; // subset of untreatedFood that is raw groosling
+  treatedWater: number; // days (0.5 increments, max total = 2.0)
+  untreatedWater: number; // days
+  bandages: number; // rolls or medicinal plants
+  antipsychotics: number; // bottles
+  nightlockBerries: number; // count
+  trap: TrapType | null;
+
+  // Survival meters
+  hunger: number;
+  thirst: number;
+  hungerThreshold: number;
+  thirstThreshold: number;
+  insanityPoints: number;
+  insanityThreshold: number;
+
+  criticalInjuries: CriticalInjury[];
+
+  // Social & Sponsors
+  loverId: string | null;
+  wasEverInRomance: boolean;
+  cheatedOnById: string | null;
+  cheatedWithId: string | null;
+  killedLoverOfIds: string[];
+  donationFund: number;
+}
+
+export interface TeamState {
+  id: string;
+  leaderId: string;
+  memberIds: string[];
+  location: LocationId;
+  trap: TrapType | null;
+}
+
+export interface DeathRecord {
+  tributeId: string;
+  name: string;
+  district: number;
+  causeOfDeath: string;
+  phaseLabel: string;
+  order: number;
+}
+
+export interface LogEntry {
+  id: string;
+  category:
+    | 'combat'
+    | 'movement'
+    | 'supply'
+    | 'social'
+    | 'hazard'
+    | 'medical'
+    | 'sponsor'
+    | 'system';
+  text: string;
+  involvedIds?: string[];
+}
+
+export type PageKind =
+  | 'bloodbath'
+  | 'event'
+  | 'day'
+  | 'night'
+  | 'fallen'
+  | 'final_event'
+  | 'results';
+
+export interface TributeSnapshot {
+  id: string;
+  name: string;
+  district: number;
+  alive: boolean;
+  kills: number;
+  location: LocationId;
+  weaponName: string;
+  armorName: string;
+  injuryCount: number;
+  injuryLabels: string[];
+  teamLeaderName: string | null;
+  causeOfDeath: string | null;
+}
+
+export interface TeamSnapshot {
+  id: string;
+  leaderId: string;
+  leaderName: string;
+  memberNames: string[];
+  location: LocationId;
+}
+
+export interface RomanceRecord {
+  id: string;
+  tributeAId: string;
+  tributeAName: string;
+  districtA: number;
+  tributeBId: string;
+  tributeBName: string;
+  districtB: number;
+  startedPhaseLabel: string;
+  endedPhaseLabel: string | null;
+  isCurrent: boolean;
+  endedReason: 'cheated' | 'death' | null;
+  intimateCount: number;
+}
+
+export interface ArenaEventRecord {
+  id: string;
+  name: string;
+  phaseLabel: string;
+  locationLabel?: string;
+  isFinalEvent?: boolean;
+  deathsCount: number;
+}
+
+export interface TeamMembershipEvent {
+  id: string;
+  phaseLabel: string;
+  kind: 'joined' | 'left';
+  tributeIds: string[];
+  tributeNames: string[];
+  reason: string;
+}
+
+export interface TeamRecord {
+  id: string;
+  teamNumber: number;
+  initialLeaderName: string;
+  initialMemberIds: string[];
+  initialMemberNames: string[];
+  formedPhaseLabel: string;
+  formedNote?: string;
+  endedPhaseLabel: string | null;
+  endedReason: string | null;
+  isActiveAtEnd: boolean;
+  events: TeamMembershipEvent[];
+}
+
+export interface BetrayalCheatingTargetInfo {
+  targetId: string;
+  targetName: string;
+  relation: 'cheated_on_betrayer' | 'cheated_with_lover';
+  cheaterName?: string;
+}
+
+export interface BetrayalRecord {
+  id: string;
+  phaseLabel: string;
+  betrayerId: string;
+  betrayerName: string;
+  betrayerDistrict: number;
+  kind:
+    | 'nightlock_poison'
+    | 'nightlock_caught'
+    | 'sleep_murder'
+    | 'kill_and_run'
+    | 'kill_all'
+    | 'convince_kill'
+    | 'mutiny'
+    | 'lover_finale_betrayal';
+  summary: string;
+  targetIds: string[];
+  targetNames: string[];
+  cheatingTargets: BetrayalCheatingTargetInfo[];
+}
+
+export interface SimulationPage {
+  id: string;
+  kind: PageKind;
+  title: string;
+  subtitle: string;
+  dayNumber: number;
+  entries: LogEntry[];
+  fallenThisCycle?: DeathRecord[];
+  rosterSnapshot: TributeSnapshot[];
+  teamsSnapshot?: TeamSnapshot[];
+  romancesSnapshot?: RomanceRecord[];
+  victors?: {
+    ids: string[];
+    names: string[];
+    resolutionText: string;
+  };
+  allDeathsOrdered?: DeathRecord[];
+  allRomances?: RomanceRecord[];
+  allArenaEvents?: ArenaEventRecord[];
+  allTeams?: TeamRecord[];
+  allBetrayals?: BetrayalRecord[];
+}
+
+export type PendingPhase =
+  | { type: 'day'; dayNumber: number; skipRandomEvent?: boolean }
+  | { type: 'night'; dayNumber: number; skipRandomEvent?: boolean }
+  | { type: 'fallen'; dayNumber: number }
+  | { type: 'results' };
+
+export interface EngineState {
+  dayNumber: number;
+  pendingPhase: PendingPhase;
+  tributes: Record<string, TributeState>;
+  tributeOrder: string[]; // District 1 slot 1 .. District 12 slot 2
+  teams: Record<string, TeamState>;
+  cornucopiaWeapons: string[];
+  cornucopiaArmors: string[];
+  pendingMineHolderId: string | null;
+  deathLog: DeathRecord[];
+  deathsThisCycle: DeathRecord[];
+  romanceHistory: RomanceRecord[];
+  arenaEventHistory: ArenaEventRecord[];
+  teamHistory: TeamRecord[];
+  betrayalHistory: BetrayalRecord[];
+  finalEventOccurred: boolean;
+  gameOver: boolean;
+  victorIds: string[];
+  victoryMessage: string;
+}
+
+export const WEAPONS: Record<string, WeaponDef> = {
+  fists: {
+    id: 'fists',
+    name: 'Fists',
+    tier: 0,
+    statType: 'either',
+    damageType: 'blunt',
+    style: 'unarmed',
+  },
+  rock: {
+    id: 'rock',
+    name: 'Rock',
+    tier: 1,
+    statType: 'strength',
+    damageType: 'blunt',
+    style: 'melee',
+    isCrafted: true,
+  },
+  mace: {
+    id: 'mace',
+    name: 'Mace',
+    tier: 2,
+    statType: 'strength',
+    damageType: 'blunt',
+    style: 'melee',
+  },
+  throwing_axes: {
+    id: 'throwing_axes',
+    name: 'Throwing Axes',
+    tier: 2,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'thrown',
+  },
+  crafted_spear: {
+    id: 'crafted_spear',
+    name: 'Crafted Spear',
+    tier: 2,
+    statType: 'strength',
+    damageType: 'puncture',
+    style: 'melee',
+    isCrafted: true,
+  },
+  spear: {
+    id: 'spear',
+    name: 'Spear',
+    tier: 3,
+    statType: 'strength',
+    damageType: 'puncture',
+    style: 'melee',
+  },
+  longsword: {
+    id: 'longsword',
+    name: 'Longsword',
+    tier: 4,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'melee',
+  },
+  crafted_slingshot: {
+    id: 'crafted_slingshot',
+    name: 'Crafted Slingshot',
+    tier: 1,
+    statType: 'dex',
+    damageType: 'blunt',
+    style: 'ranged',
+    isCrafted: true,
+  },
+  daggers: {
+    id: 'daggers',
+    name: 'Daggers',
+    tier: 2,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'melee',
+  },
+  rapier: {
+    id: 'rapier',
+    name: 'Rapier',
+    tier: 2,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'melee',
+  },
+  crafted_bow: {
+    id: 'crafted_bow',
+    name: 'Crafted Bow',
+    tier: 2,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'ranged',
+    isCrafted: true,
+  },
+  bow: {
+    id: 'bow',
+    name: 'Bow',
+    tier: 3,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'ranged',
+  },
+  crossbow: {
+    id: 'crossbow',
+    name: 'Crossbow',
+    tier: 4,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'ranged',
+  },
+  shortsword: {
+    id: 'shortsword',
+    name: 'Shortsword',
+    tier: 3,
+    statType: 'either',
+    damageType: 'slash',
+    style: 'melee',
+  },
+  trident: {
+    id: 'trident',
+    name: 'Trident',
+    tier: 5,
+    statType: 'either',
+    damageType: 'puncture',
+    style: 'melee',
+  },
+};
+
+export const ARMORS: Record<string, ArmorDef> = {
+  none: { id: 'none', name: 'None', tier: 0 },
+  padded: { id: 'padded', name: 'Padded Clothes', tier: 1 },
+  leather: { id: 'leather', name: 'Leather Armor', tier: 2 },
+  chainmail: { id: 'chainmail', name: 'Chainmail Armor', tier: 3 },
+  kevlar: { id: 'kevlar', name: 'Kevlar Armor', tier: 4 },
+};
+
+export const LOCATION_LABELS: Record<LocationId, string> = {
+  cornucopia: 'the Cornucopia',
+  forest: 'the Forest',
+  field: 'the Field',
+  lake: 'the Lake',
+};
+
+export const LOCATION_NAMES: Record<LocationId, string> = {
+  cornucopia: 'Cornucopia',
+  forest: 'Forest',
+  field: 'Field',
+  lake: 'Lake',
+};

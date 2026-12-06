@@ -1,0 +1,6 @@
+{
+  "name": "Ultimate Hunger Games Simulator",
+  "description": "A deeply detailed tactical Hunger Games arena simulator featuring 24 customizable tributes, dynamic alliances, crafting, combat wounds, sanity, sponsors, and multi-day survival.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

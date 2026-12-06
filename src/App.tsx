@@ -1,0 +1,347 @@
+import { useState } from 'react';
+import { RulesModal } from './components/RulesModal';
+import {
+  RosterSetupPage,
+  type BulkApplyPayload,
+} from './components/RosterSetupPage';
+import { ResultsPage } from './components/ResultsPage';
+import { SimulationView } from './components/SimulationView';
+import {
+  SAMPLE_FIRST_NAMES,
+  TributeModal,
+  createRandomTributeValues,
+  generateBalancedStats,
+} from './components/TributeModal';
+import { advanceSimulation, createInitialSimulation } from './engine/simulator';
+import {
+  Courage,
+  EngineState,
+  Morality,
+  Pronouns,
+  SimulationPage,
+  TributeSetup,
+} from './engine/types';
+
+type TributesPerDistrict = 1 | 2 | 3 | 4;
+
+function createBlankRoster(): TributeSetup[] {
+  const list: TributeSetup[] = [];
+  for (let d = 1; d <= 12; d++) {
+    for (const slot of [1, 2, 3, 4] as const) {
+      list.push({
+        id: `d${d}_s${slot}`,
+        district: d,
+        slot,
+        name: '',
+        pronouns: 'they/them',
+        str: 2,
+        dex: 2,
+        int: 2,
+        cha: 2,
+        morality: 'neutral',
+        courage: 'neutral',
+        isEdited: false,
+      });
+    }
+  }
+  return list;
+}
+
+export default function App() {
+  const [tributesPerDistrict, setTributesPerDistrict] =
+    useState<TributesPerDistrict>(2);
+  const [allSlots, setAllSlots] = useState<TributeSetup[]>(() =>
+    createBlankRoster()
+  );
+  const [editingTribute, setEditingTribute] = useState<TributeSetup | null>(null);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [allowCustomStatTotals, setAllowCustomStatTotals] = useState(false);
+
+  // Simulation state & page history
+  const [mode, setMode] = useState<'setup' | 'simulating'>('setup');
+  const [engineState, setEngineState] = useState<EngineState | null>(null);
+  const [pages, setPages] = useState<SimulationPage[]>([]);
+  const [currentPageIndex, setCurrentPageIndex] = useState(0);
+
+  const roster = allSlots.filter((t) => t.slot <= tributesPerDistrict);
+  const allReady = roster.every((t) => t.isEdited);
+
+  const handleSaveTribute = (updated: TributeSetup) => {
+    setAllSlots((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+    setEditingTribute(null);
+  };
+
+  const handleAutoFillRemaining = () => {
+    setAllSlots((prev) => {
+      const usedNames = new Set(
+        prev
+          .filter((t) => t.slot <= tributesPerDistrict && t.isEdited && t.name)
+          .map((t) => t.name)
+      );
+      return prev.map((t) => {
+        if (t.slot > tributesPerDistrict || t.isEdited) return t;
+        const filled = createRandomTributeValues(
+          t,
+          usedNames,
+          allowCustomStatTotals
+        );
+        usedNames.add(filled.name);
+        return filled;
+      });
+    });
+  };
+
+  const handleRandomizeAll = () => {
+    setAllSlots((prev) => {
+      const usedNames = new Set<string>();
+      return prev.map((t) => {
+        if (t.slot > tributesPerDistrict) return t;
+        const filled = createRandomTributeValues(
+          t,
+          usedNames,
+          allowCustomStatTotals
+        );
+        usedNames.add(filled.name);
+        return filled;
+      });
+    });
+  };
+
+  const handleResetAll = () => {
+    setAllSlots(createBlankRoster());
+  };
+
+  const handleBulkApply = (payload: BulkApplyPayload) => {
+    setAllSlots((prev) => {
+      const usedNames = new Set(
+        prev
+          .filter((t) => t.slot <= tributesPerDistrict && t.isEdited && t.name.trim())
+          .map((t) => t.name.trim())
+      );
+
+      const pickUniqueName = (district: number) => {
+        const available = SAMPLE_FIRST_NAMES.filter((n) => !usedNames.has(n));
+        const pool = available.length > 0 ? available : SAMPLE_FIRST_NAMES;
+        const chosen =
+          pool[Math.floor(Math.random() * pool.length)] +
+          (available.length === 0 ? ` D${district}` : '');
+        usedNames.add(chosen);
+        return chosen;
+      };
+
+      const moralityList: Morality[] = ['good', 'neutral', 'evil'];
+      const courageList: Courage[] = ['brave', 'neutral', 'cowardly'];
+      const pronounsList: Pronouns[] = ['he/him', 'she/her', 'they/them'];
+
+      return prev.map((t) => {
+        if (t.slot > tributesPerDistrict) return t;
+
+        const nextStats = payload.randomizeStatsEach
+          ? generateBalancedStats(allowCustomStatTotals)
+          : payload.stats
+          ? { ...payload.stats }
+          : { str: t.str, dex: t.dex, int: t.int, cha: t.cha };
+
+        const nextMorality =
+          payload.morality === 'random'
+            ? moralityList[Math.floor(Math.random() * moralityList.length)]
+            : payload.morality ?? t.morality;
+
+        const nextCourage =
+          payload.courage === 'random'
+            ? courageList[Math.floor(Math.random() * courageList.length)]
+            : payload.courage ?? t.courage;
+
+        const nextPronouns =
+          payload.pronouns === 'random'
+            ? pronounsList[Math.floor(Math.random() * pronounsList.length)]
+            : payload.pronouns ?? t.pronouns;
+
+        let nextName = t.name;
+        let nextIsEdited = t.isEdited;
+        if (payload.autoNameUnnamed && !nextName.trim()) {
+          nextName = pickUniqueName(t.district);
+          nextIsEdited = true;
+        } else if (nextName.trim()) {
+          nextIsEdited = true;
+        }
+
+        return {
+          ...t,
+          ...nextStats,
+          morality: nextMorality,
+          courage: nextCourage,
+          pronouns: nextPronouns,
+          name: nextName,
+          isEdited: nextIsEdited,
+        };
+      });
+    });
+  };
+
+  const handleStartSimulation = () => {
+    if (!allReady) return;
+    const { engineState: initEngine, initialPage } = createInitialSimulation(roster);
+    setEngineState(initEngine);
+    setPages([initialPage]);
+    setCurrentPageIndex(0);
+    setMode('simulating');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleContinue = () => {
+    if (currentPageIndex < pages.length - 1) {
+      setCurrentPageIndex((idx) => idx + 1);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (!engineState) return;
+    const { engineState: nextEngine, page: nextPage } =
+      advanceSimulation(engineState);
+    setEngineState(nextEngine);
+    setPages((prev) => [...prev, nextPage]);
+    setCurrentPageIndex((idx) => idx + 1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handlePrevPage = () => {
+    if (currentPageIndex > 0) {
+      setCurrentPageIndex((idx) => idx - 1);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleSelectPage = (index: number) => {
+    if (index >= 0 && index < pages.length) {
+      setCurrentPageIndex(index);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleReturnToEditor = () => {
+    setMode('setup');
+    setEngineState(null);
+    setPages([]);
+    setCurrentPageIndex(0);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const activePage = pages[currentPageIndex];
+
+  return (
+    <div className="min-h-screen bg-[#0F1419] text-[#E6ECF2] flex flex-col">
+      {/* Three-Zone Top Bar */}
+      <header className="border-b border-[#2A3441] bg-[#0F1419]/95 sticky top-0 z-30 backdrop-blur-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-8">
+          {/* Zone 1: Brand Title */}
+          <span className="font-display text-base sm:text-lg font-bold tracking-tight text-[#F8FAFC] whitespace-nowrap shrink-0">
+            Ultimate Hunger Games Simulator
+          </span>
+
+          {/* Zone 2: Concise Single-Line Links */}
+          <nav
+            aria-label="Primary navigation"
+            className="hidden md:flex items-center gap-6 text-sm font-medium text-[#94A3B8]"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                if (mode === 'simulating') handleSelectPage(0);
+                else window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {mode === 'simulating' ? 'Bloodbath' : 'Arena Roster'}
+            </button>
+            {mode === 'simulating' && pages.length > 1 && (
+              <button
+                type="button"
+                onClick={() => handleSelectPage(pages.length - 1)}
+                className="hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Latest Phase
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setRulesOpen(true)}
+              className="hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Mechanics Guide
+            </button>
+          </nav>
+
+          {/* Zone 3: Single Primary Action */}
+          <div className="shrink-0">
+            {mode === 'setup' ? (
+              <button
+                type="button"
+                onClick={handleStartSimulation}
+                disabled={!allReady}
+                className="px-4 py-2 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Start Simulation
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleReturnToEditor}
+                className="px-4 py-2 text-xs font-semibold bg-[#181F26] text-[#E6ECF2] border border-[#2A3441] rounded-lg hover:border-[#D4AF37] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                New Roster
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-8">
+        {mode === 'setup' ? (
+          <RosterSetupPage
+            tributes={roster}
+            tributesPerDistrict={tributesPerDistrict}
+            allowCustomStatTotals={allowCustomStatTotals}
+            onToggleCustomStatTotals={setAllowCustomStatTotals}
+            onChangeTributesPerDistrict={setTributesPerDistrict}
+            onEditTribute={(t) => setEditingTribute(t)}
+            onAutoFillRemaining={handleAutoFillRemaining}
+            onRandomizeAll={handleRandomizeAll}
+            onResetAll={handleResetAll}
+            onBulkApply={handleBulkApply}
+            onStartSimulation={handleStartSimulation}
+          />
+        ) : activePage?.kind === 'results' ? (
+          <ResultsPage
+            page={activePage}
+            canGoBack={currentPageIndex > 0}
+            onPrevPage={handlePrevPage}
+            onReturnToEditor={handleReturnToEditor}
+          />
+        ) : activePage ? (
+          <SimulationView
+            pages={pages}
+            currentIndex={currentPageIndex}
+            onPrevPage={handlePrevPage}
+            onContinue={handleContinue}
+            onSelectPage={handleSelectPage}
+          />
+        ) : null}
+      </main>
+
+      <footer className="border-t border-[#2A3441] py-5 px-4 sm:px-8 text-center text-xs text-[#64748B]">
+        Ultimate Hunger Games Simulator · {mode === 'simulating' && activePage ? activePage.rosterSnapshot.length : roster.length}-Tribute Arena Survival Engine
+      </footer>
+
+      <TributeModal
+        tribute={editingTribute}
+        allowCustomStatTotals={allowCustomStatTotals}
+        onToggleCustomStatTotals={setAllowCustomStatTotals}
+        onClose={() => setEditingTribute(null)}
+        onSave={handleSaveTribute}
+      />
+
+      <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
+    </div>
+  );
+}

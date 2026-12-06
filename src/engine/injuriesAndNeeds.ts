@@ -1,0 +1,1238 @@
+import {
+  BodyPart,
+  CriticalInjury,
+  DeathRecord,
+  EngineState,
+  IllnessSubtype,
+  LogEntry,
+  TeamState,
+  TributeState,
+} from './types';
+import {
+  cap,
+  formatTributeNames,
+  getEffectiveMorality,
+  getPronouns,
+  pickRandom,
+  rollChance,
+  v,
+} from './weaponsAndText';
+
+let uidCounter = 1;
+export function nextId(prefix = 'id'): string {
+  uidCounter += 1;
+  return `${prefix}_${uidCounter}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function getTeamMembers(state: EngineState, teamId: string | null): TributeState[] {
+  if (!teamId) return [];
+  const team = state.teams[teamId];
+  if (!team) return [];
+  return team.memberIds
+    .map((id) => state.tributes[id])
+    .filter((t): t is TributeState => Boolean(t && t.alive));
+}
+
+export function electNewTeamLeader(
+  state: EngineState,
+  team: TeamState,
+  excludeIds: string[] = []
+): TributeState | null {
+  const candidates = team.memberIds
+    .map((id) => state.tributes[id])
+    .filter((t): t is TributeState => Boolean(t && t.alive && !excludeIds.includes(t.id)));
+  if (candidates.length === 0) return null;
+
+  const eligible = candidates.filter((t) => t.cha >= 0);
+  if (eligible.length > 0) {
+    const raffle: TributeState[] = [];
+    for (const c of eligible) {
+      const entries = c.cha + 1;
+      for (let i = 0; i < entries; i++) raffle.push(c);
+    }
+    const chosen = pickRandom(raffle);
+    team.leaderId = chosen.id;
+    return chosen;
+  }
+
+  // All candidates have -1 or -2 cha: prioritize -1 cha
+  const minusOne = candidates.filter((t) => t.cha === -1);
+  const pool = minusOne.length > 0 ? minusOne : candidates;
+  const chosen = pickRandom(pool);
+  team.leaderId = chosen.id;
+  return chosen;
+}
+
+export function recordTeamFormed(
+  state: EngineState,
+  team: TeamState,
+  phaseLabel: string,
+  formedNote?: string
+): void {
+  const leaderName = state.tributes[team.leaderId]?.name ?? 'Unknown';
+  const memberNames = team.memberIds.map(
+    (id) => state.tributes[id]?.name ?? 'Unknown'
+  );
+  state.teamHistory.push({
+    id: team.id,
+    teamNumber: state.teamHistory.length + 1,
+    initialLeaderName: leaderName,
+    initialMemberIds: [...team.memberIds],
+    initialMemberNames: memberNames,
+    formedPhaseLabel: phaseLabel,
+    formedNote,
+    endedPhaseLabel: null,
+    endedReason: null,
+    isActiveAtEnd: false,
+    events: [],
+  });
+}
+
+export function recordTeamMembershipEvent(
+  state: EngineState,
+  teamId: string | null | undefined,
+  kind: 'joined' | 'left',
+  tributes: TributeState[],
+  phaseLabel: string,
+  reason: string
+): void {
+  if (!teamId || tributes.length === 0) return;
+  const rec = state.teamHistory.find((r) => r.id === teamId);
+  if (!rec) return;
+  rec.events.push({
+    id: nextId('tevt'),
+    phaseLabel,
+    kind,
+    tributeIds: tributes.map((t) => t.id),
+    tributeNames: tributes.map((t) => t.name),
+    reason,
+  });
+}
+
+export function endTeamRecord(
+  state: EngineState,
+  teamId: string | null | undefined,
+  phaseLabel: string,
+  endedReason: string
+): void {
+  if (!teamId) return;
+  const rec = state.teamHistory.find((r) => r.id === teamId);
+  if (!rec || rec.endedPhaseLabel !== null) return;
+  rec.endedPhaseLabel = phaseLabel || 'Unknown';
+  rec.endedReason = endedReason;
+  rec.isActiveAtEnd = false;
+}
+
+export function dissolveTeamIfSingle(
+  state: EngineState,
+  teamId: string | null,
+  phaseLabel = '',
+  dissolveReason?: string
+): void {
+  if (!teamId) return;
+  const team = state.teams[teamId];
+  if (!team) return;
+  team.memberIds = team.memberIds.filter((id) => state.tributes[id]?.alive);
+  if (team.memberIds.length === 1) {
+    const sole = state.tributes[team.memberIds[0]];
+    if (sole) {
+      sole.teamId = null;
+      if (team.trap && !sole.trap) {
+        sole.trap = team.trap;
+      }
+    }
+    delete state.teams[teamId];
+    endTeamRecord(
+      state,
+      teamId,
+      phaseLabel,
+      dissolveReason ?? 'only one surviving member remained'
+    );
+  } else if (team.memberIds.length === 0) {
+    delete state.teams[teamId];
+    endTeamRecord(state, teamId, phaseLabel, dissolveReason ?? 'all members perished');
+  } else if (!team.memberIds.includes(team.leaderId)) {
+    electNewTeamLeader(state, team);
+  }
+}
+
+export function recalculateStats(t: TributeState): void {
+  let strPenalty = 0;
+  let dexPenalty = 0;
+  let intPenalty = 0;
+  let chaPenalty = 0;
+
+  for (const inj of t.criticalInjuries) {
+    if (inj.kind === 'illness') {
+      dexPenalty += 1;
+      chaPenalty += 1;
+    } else if (inj.kind === 'infection') {
+      strPenalty += 1;
+      intPenalty += 1;
+    } else if (inj.kind === 'wound') {
+      if (inj.bodyPart === 'left arm' || inj.bodyPart === 'right arm') {
+        strPenalty += 2;
+      } else if (inj.bodyPart === 'left leg' || inj.bodyPart === 'right leg') {
+        dexPenalty += 2;
+      } else {
+        dexPenalty += 1;
+        strPenalty += 1;
+      }
+    } else if (inj.kind === 'starvation') {
+      strPenalty += 1;
+      chaPenalty += 1;
+    } else if (inj.kind === 'dehydration') {
+      dexPenalty += 1;
+      intPenalty += 1;
+    } else if (inj.kind === 'insanity') {
+      intPenalty += 1;
+      chaPenalty += 1;
+    }
+  }
+
+  t.str = Math.max(-4, t.initialStr - strPenalty);
+  t.dex = Math.max(-4, t.initialDex - dexPenalty);
+  t.int = Math.max(-2, t.initialInt - intPenalty);
+  t.cha = Math.max(-2, t.initialCha - chaPenalty);
+}
+
+export function formatCriticalInjuryLabel(inj: CriticalInjury): string {
+  switch (inj.kind) {
+    case 'wound': {
+      const part = inj.bodyPart === 'stomach' ? 'stomach' : inj.bodyPart;
+      if (inj.woundType === 'broken ribs') return 'broken ribs';
+      if (inj.woundType === 'broken bone') {
+        return part ? `broken ${part}` : 'broken bone';
+      }
+      if (inj.woundType === 'burn') {
+        const burnPart = inj.bodyPart === 'stomach' ? 'torso' : inj.bodyPart;
+        return burnPart ? `burn on ${burnPart}` : 'burn';
+      }
+      const wType = inj.woundType ?? 'wound';
+      return part ? `${wType} on ${part}` : wType;
+    }
+    case 'illness':
+      return inj.illnessSubtype ?? 'illness';
+    case 'infection':
+      return 'infection';
+    case 'starvation':
+      return 'starvation';
+    case 'dehydration':
+      return 'dehydration';
+    case 'insanity':
+      return 'insanity';
+  }
+}
+
+export function chooseWoundBodyPart(t: TributeState): BodyPart {
+  const existingWounds = t.criticalInjuries.filter((c) => c.kind === 'wound');
+  const roll = Math.random();
+  if (roll < 1 / 3) {
+    const hasLeft = existingWounds.some((w) => w.bodyPart === 'left arm');
+    const hasRight = existingWounds.some((w) => w.bodyPart === 'right arm');
+    if (hasLeft && !hasRight) return 'right arm';
+    if (hasRight && !hasLeft) return 'left arm';
+    return Math.random() < 0.5 ? 'left arm' : 'right arm';
+  }
+  if (roll < 2 / 3) {
+    const hasLeft = existingWounds.some((w) => w.bodyPart === 'left leg');
+    const hasRight = existingWounds.some((w) => w.bodyPart === 'right leg');
+    if (hasLeft && !hasRight) return 'right leg';
+    if (hasRight && !hasLeft) return 'left leg';
+    return Math.random() < 0.5 ? 'left leg' : 'right leg';
+  }
+  return 'stomach';
+}
+
+export function getIllnessDuration(initialStr: number): number {
+  return 4 - initialStr * 0.5;
+}
+
+export function getWoundDuration(initialStr: number): number {
+  return 12 - initialStr * 1.5;
+}
+
+export function getInfectionDurationAfterHeal(initialStr: number): number {
+  return 4 - initialStr * 0.5;
+}
+
+export function getTotalFood(t: TributeState): number {
+  return t.treatedFood + t.untreatedFood;
+}
+
+export function getTotalWater(t: TributeState): number {
+  return t.treatedWater + t.untreatedWater;
+}
+
+export function addFoodToTribute(
+  t: TributeState,
+  amount: number,
+  treated: boolean,
+  isGroosling = false
+): number {
+  const room = Math.max(0, 15 - getTotalFood(t));
+  const added = Math.min(room, amount);
+  if (added <= 0) return 0;
+  if (treated) {
+    t.treatedFood += added;
+  } else {
+    t.untreatedFood += added;
+    if (isGroosling) {
+      t.untreatedGrooslingFood += added;
+    }
+  }
+  return added;
+}
+
+export function addWaterToTribute(
+  t: TributeState,
+  amount: number,
+  treated: boolean
+): number {
+  const room = Math.max(0, 2 - getTotalWater(t));
+  const added = Math.min(room, amount);
+  if (added <= 0) return 0;
+  if (treated) {
+    t.treatedWater += added;
+  } else {
+    t.untreatedWater += added;
+  }
+  return added;
+}
+
+export function killTribute(
+  state: EngineState,
+  victim: TributeState,
+  causeOfDeath: string,
+  phaseLabel: string,
+  logs: LogEntry[],
+  killerId?: string,
+  skipKillerInsanity = false
+): void {
+  if (!victim.alive) return;
+
+  const formattedCause = cap(causeOfDeath);
+  victim.alive = false;
+  const order = state.deathLog.length + 1;
+  victim.deathOrder = order;
+  victim.causeOfDeath = formattedCause;
+  victim.deathPhaseLabel = phaseLabel;
+  victim.killedById = killerId ?? null;
+
+  const record: DeathRecord = {
+    tributeId: victim.id,
+    name: victim.name,
+    district: victim.district,
+    causeOfDeath: formattedCause,
+    phaseLabel,
+    order,
+  };
+  state.deathLog.push(record);
+  state.deathsThisCycle.push(record);
+
+  const victimTeamId = victim.teamId;
+  const victimAllies = getTeamMembers(state, victimTeamId).filter((a) => a.id !== victim.id);
+  const victimLover = victim.loverId ? state.tributes[victim.loverId] : undefined;
+
+  // Handle team removal & leadership succession
+  if (victimTeamId && state.teams[victimTeamId]) {
+    const team = state.teams[victimTeamId];
+    team.memberIds = team.memberIds.filter((id) => id !== victim.id);
+    recordTeamMembershipEvent(
+      state,
+      victimTeamId,
+      'left',
+      [victim],
+      phaseLabel,
+      'died'
+    );
+    if (team.leaderId === victim.id && team.memberIds.length > 1) {
+      const newLeader = electNewTeamLeader(state, team);
+      if (newLeader) {
+        logs.push({
+          id: nextId('log'),
+          category: 'social',
+          text: `${newLeader.name} takes over as the leader of ${victim.name}'s former team.`,
+          involvedIds: [newLeader.id],
+        });
+      }
+    }
+    dissolveTeamIfSingle(state, victimTeamId, phaseLabel);
+  }
+  victim.teamId = null;
+
+  // Close any active romance record involving victim
+  for (const r of state.romanceHistory) {
+    if (r.isCurrent && (r.tributeAId === victim.id || r.tributeBId === victim.id)) {
+      r.isCurrent = false;
+      r.endedReason = 'death';
+      r.endedPhaseLabel = phaseLabel;
+    }
+  }
+
+  // Handle lover grief
+  if (victimLover && victimLover.alive) {
+    victimLover.loverId = null;
+    victimLover.wasEverInRomance = true;
+    if (killerId) {
+      const killer = state.tributes[killerId];
+      if (killer && !killer.killedLoverOfIds.includes(victimLover.id)) {
+        killer.killedLoverOfIds.push(victimLover.id);
+      }
+    }
+    addInsanityPoints(
+      state,
+      victimLover,
+      2,
+      `${victimLover.name} is devastated by the death of ${victim.name}`,
+      logs,
+      phaseLabel
+    );
+  }
+  victim.loverId = null;
+
+  // Allies of victim sanity check
+  for (const ally of victimAllies) {
+    if (!ally.alive || (victimLover && ally.id === victimLover.id)) continue;
+    const eff = getEffectiveMorality(ally);
+    const chance = eff === 'good' ? 0.75 : eff === 'neutral' ? 0.5 : 0.25;
+    if (rollChance(chance)) {
+      addInsanityPoints(
+        state,
+        ally,
+        1,
+        `${ally.name} is shaken by the loss of ally ${victim.name}`,
+        logs,
+        phaseLabel
+      );
+    }
+  }
+
+  // Killer credit & sanity
+  if (killerId) {
+    const killer = state.tributes[killerId];
+    if (killer) {
+      killer.kills += 1;
+      if (!skipKillerInsanity && killer.alive) {
+        const eff = getEffectiveMorality(killer);
+        const chance = eff === 'good' ? 0.75 : eff === 'neutral' ? 0.5 : 0.25;
+        if (rollChance(chance)) {
+          addInsanityPoints(
+            state,
+            killer,
+            1,
+            `${killer.name} struggles with the psychological weight of killing ${victim.name}`,
+            logs,
+            phaseLabel
+          );
+        }
+
+        const killerAllies = getTeamMembers(state, killer.teamId).filter(
+          (a) => a.id !== killer.id && a.alive
+        );
+        for (const kAlly of killerAllies) {
+          const aEff = getEffectiveMorality(kAlly);
+          const aChance = aEff === 'good' ? 0.375 : aEff === 'neutral' ? 0.25 : 0.125;
+          if (rollChance(aChance)) {
+            addInsanityPoints(
+              state,
+              kAlly,
+              1,
+              `${kAlly.name} is disturbed after watching ${killer.name} kill ${victim.name}`,
+              logs,
+              phaseLabel
+            );
+          }
+        }
+      }
+    }
+  }
+}
+
+export function addInsanityPoints(
+  state: EngineState,
+  t: TributeState,
+  delta: number,
+  reasonText: string,
+  logs: LogEntry[],
+  phaseLabel: string
+): void {
+  if (!t.alive || delta <= 0) return;
+  t.insanityPoints += delta;
+
+  const existingInsanityCount = t.criticalInjuries.filter((c) => c.kind === 'insanity').length;
+  const targetInsanityCount = Math.floor(t.insanityPoints / t.insanityThreshold);
+
+  if (targetInsanityCount <= existingInsanityCount) return;
+
+  const gainedLevels = targetInsanityCount - existingInsanityCount;
+  for (let i = 0; i < gainedLevels; i++) {
+    if (!t.alive) break;
+    if (t.antipsychotics > 0) {
+      t.antipsychotics -= 1;
+      t.insanityPoints = Math.max(0, t.insanityPoints - t.insanityThreshold);
+      const vp = getPronouns(t);
+      logs.push({
+        id: nextId('log'),
+        category: 'medical',
+        text: `${reasonText}, pushing ${t.name} to the brink—${vp.subj} immediately ${v(t, 'takes', 'take')} antipsychotic pills to stabilize ${vp.poss} sanity.`,
+        involvedIds: [t.id],
+      });
+    } else {
+      const currentTotal = t.criticalInjuries.length;
+      if (currentTotal + 1 >= 3) {
+        const deathReason = resolveThirdInjuryDeath(t, {
+          id: nextId('inj'),
+          kind: 'insanity',
+        });
+        logs.push({
+          id: nextId('log'),
+          category: 'medical',
+          text: `${reasonText}, overwhelming ${t.name}'s mind and body; ${t.name} ${deathReason.sentenceSuffix}.`,
+          involvedIds: [t.id],
+        });
+        killTribute(
+          state,
+          t,
+          deathReason.causeOfDeath,
+          phaseLabel,
+          logs,
+          deathReason.killerId,
+          true
+        );
+      } else {
+        t.criticalInjuries.push({
+          id: nextId('inj'),
+          kind: 'insanity',
+        });
+        recalculateStats(t);
+        const level = t.criticalInjuries.filter((c) => c.kind === 'insanity').length;
+        logs.push({
+          id: nextId('log'),
+          category: 'medical',
+          text: `${reasonText}. ${t.name} suffers a critical psychological break (Insanity Level ${level}).`,
+          involvedIds: [t.id],
+        });
+      }
+    }
+  }
+}
+
+function resolveThirdInjuryDeath(
+  t: TributeState,
+  incoming: CriticalInjury
+): {
+  causeOfDeath: string;
+  sentenceSuffix: string;
+  killerId?: string;
+  skipKillerInsanity: boolean;
+} {
+  // 1. Incoming wound as 3rd critical injury -> bleed out (or internal bleeding)
+  if (incoming.kind === 'wound') {
+    const cause = incoming.isBlunt ? 'died of internal bleeding' : 'bled out from wounds';
+    return {
+      causeOfDeath: incoming.causedById
+        ? `${cause} inflicted by ${incoming.causedById_name_placeholder ?? 'an opponent'}`
+        : cause,
+      sentenceSuffix: incoming.isBlunt
+        ? 'collapses from fatal internal bleeding'
+        : 'bleeds out fatally',
+      killerId: incoming.causedById,
+      skipKillerInsanity: false,
+    };
+  }
+
+  const all = [...t.criticalInjuries, incoming];
+
+  // 2. Has an infection at 3rd critical injury
+  const infection = all.find((c) => c.kind === 'infection');
+  if (infection) {
+    return {
+      causeOfDeath: 'died from an infected wound',
+      sentenceSuffix: 'succumbs to a severe wound infection',
+      killerId: infection.causedById,
+      skipKillerInsanity: true,
+    };
+  }
+
+  // 3. Has a wound at 3rd critical injury
+  const existingWound = all.find((c) => c.kind === 'wound');
+  if (existingWound) {
+    return {
+      causeOfDeath: existingWound.isBlunt
+        ? 'died of internal bleeding'
+        : 'bled out from untreated wounds',
+      sentenceSuffix: existingWound.isBlunt
+        ? 'succumbs to internal bleeding'
+        : 'bleeds out from lingering wounds',
+      killerId: existingWound.causedById,
+      skipKillerInsanity: true,
+    };
+  }
+
+  // 4. Has an illness
+  const illness = all.find((c) => c.kind === 'illness');
+  if (illness) {
+    return {
+      causeOfDeath: `died from ${illness.illnessSubtype ?? 'illness'}`,
+      sentenceSuffix: `succumbs to ${illness.illnessSubtype ?? 'illness'}`,
+      skipKillerInsanity: true,
+    };
+  }
+
+  // 5. Only insanity, hunger, dehydration -> stroke
+  return {
+    causeOfDeath: 'died of a fatal stroke brought on by extreme stress and deprivation',
+    sentenceSuffix: 'suffers a fatal stroke',
+    skipKillerInsanity: true,
+  };
+}
+
+export function tryBandageWound(
+  state: EngineState,
+  t: TributeState,
+  wound: CriticalInjury,
+  logs: LogEntry[]
+): boolean {
+  if (wound.isBandaged) return true;
+  if (t.bandages > 0) {
+    t.bandages -= 1;
+    wound.isBandaged = true;
+    logs.push({
+      id: nextId('log'),
+      category: 'medical',
+      text: `${t.name} wraps ${getPronouns(t).poss} ${wound.bodyPart === 'stomach' ? 'torso' : wound.bodyPart} wound with bandages.`,
+      involvedIds: [t.id],
+    });
+    return true;
+  }
+  const teammates = getTeamMembers(state, t.teamId).filter((m) => m.id !== t.id && m.bandages > 0);
+  if (teammates.length > 0) {
+    const helper = teammates[0];
+    helper.bandages -= 1;
+    wound.isBandaged = true;
+    logs.push({
+      id: nextId('log'),
+      category: 'medical',
+      text: `${helper.name} uses bandages to dress ${t.name}'s ${wound.bodyPart === 'stomach' ? 'torso' : wound.bodyPart} wound.`,
+      involvedIds: [helper.id, t.id],
+    });
+    return true;
+  }
+  return false;
+}
+
+export function applyCriticalInjury(
+  state: EngineState,
+  victim: TributeState,
+  injury: CriticalInjury,
+  logs: LogEntry[],
+  phaseLabel: string,
+  customInsanityReason?: string,
+  skipImmediateBandage = false
+): boolean {
+  if (!victim.alive) return false;
+
+  if (victim.criticalInjuries.length + 1 >= 3) {
+    const resolved = resolveThirdInjuryDeath(victim, injury);
+    let finalCause = resolved.causeOfDeath;
+    if (injury.kind === 'wound' && injury.causedById && state.tributes[injury.causedById]) {
+      const attackerName = state.tributes[injury.causedById].name;
+      finalCause = injury.isBlunt
+        ? `died of internal bleeding after a strike from ${attackerName}`
+        : `bled out from wounds inflicted by ${attackerName}`;
+    } else if (resolved.killerId && state.tributes[resolved.killerId] && resolved.causeOfDeath.includes('infected')) {
+      finalCause = `died from an infected wound inflicted by ${state.tributes[resolved.killerId].name}`;
+    } else if (resolved.killerId && state.tributes[resolved.killerId] && resolved.causeOfDeath.includes('bleed')) {
+      finalCause = `bled out from lingering wounds inflicted by ${state.tributes[resolved.killerId].name}`;
+    }
+
+    logs.push({
+      id: nextId('log'),
+      category: 'medical',
+      text: `Overwhelmed by a third critical injury, ${victim.name} ${resolved.sentenceSuffix}.`,
+      involvedIds: [victim.id],
+    });
+    killTribute(
+      state,
+      victim,
+      finalCause,
+      phaseLabel,
+      logs,
+      resolved.killerId,
+      resolved.skipKillerInsanity
+    );
+    return false;
+  }
+
+  victim.criticalInjuries.push(injury);
+  recalculateStats(victim);
+
+  if (injury.kind === 'wound' && !skipImmediateBandage) {
+    tryBandageWound(state, victim, injury, logs);
+  }
+
+  // 50% chance of +1 insanity for illness, infection, wound, starvation, dehydration
+  if (
+    injury.kind === 'illness' ||
+    injury.kind === 'infection' ||
+    injury.kind === 'wound' ||
+    injury.kind === 'starvation' ||
+    injury.kind === 'dehydration'
+  ) {
+    if (rollChance(0.5)) {
+      const defaultReason =
+        injury.kind === 'illness'
+          ? `${victim.name} grows delirious from ${injury.illnessSubtype ?? 'illness'}`
+          : injury.kind === 'infection'
+          ? `${victim.name} panics as ${getPronouns(victim).poss} wound turns septic`
+          : injury.kind === 'wound'
+          ? `The agony of ${victim.name}'s ${injury.woundType ?? 'injury'} rattles ${getPronouns(victim).poss} mind`
+          : injury.kind === 'starvation'
+          ? `Severe starvation begins to fracture ${victim.name}'s composure`
+          : `Severe dehydration clouds ${victim.name}'s mind`;
+      addInsanityPoints(
+        state,
+        victim,
+        1,
+        customInsanityReason ?? defaultReason,
+        logs,
+        phaseLabel
+      );
+    }
+  }
+
+  return victim.alive;
+}
+
+// Helper placeholder avoided in final strings
+declare module './types' {
+  interface CriticalInjury {
+    causedById_name_placeholder?: string;
+  }
+}
+
+export function processHealingHalfDay(
+  state: EngineState,
+  logs: LogEntry[],
+  phaseLabel: string
+): void {
+  const living = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => t.alive);
+
+  for (const t of living) {
+    if (!t.alive) continue;
+
+    // First try bandaging any unbandaged wounds if bandages are available
+    for (const inj of t.criticalInjuries) {
+      if (inj.kind === 'wound' && !inj.isBandaged) {
+        tryBandageWound(state, t, inj, logs);
+      }
+    }
+
+    const healedIds: string[] = [];
+    const newInfections: CriticalInjury[] = [];
+
+    for (const inj of t.criticalInjuries) {
+      if (inj.kind === 'wound') {
+        const healStep = inj.isBandaged ? 1.0 : 0.5;
+        const remaining = (inj.daysRemaining ?? getWoundDuration(t.initialStr)) - healStep;
+        if (remaining <= 0) {
+          // Wound heals on this half-day -> NO infection roll on the half-day it finishes healing
+          healedIds.push(inj.id);
+          logs.push({
+            id: nextId('log'),
+            category: 'medical',
+            text: `${t.name}'s ${inj.woundType ?? 'wound'} on ${getPronouns(t).poss} ${inj.bodyPart === 'stomach' ? 'torso' : inj.bodyPart} has fully healed.`,
+            involvedIds: [t.id],
+          });
+          // If this wound had an active infection waiting post-heal, the infection keeps ticking for post-heal duration
+        } else {
+          inj.daysRemaining = remaining;
+          if (!inj.isBandaged) {
+            const halfDays = inj.halfDaysUnbandaged ?? 0;
+            // First day/night = 0%, next = 1%, next = 2%...
+            const infectionChance = halfDays * 0.01;
+            const alreadyInfected = t.criticalInjuries.some(
+              (c) => c.kind === 'infection' && c.sourceWoundId === inj.id
+            );
+            if (!alreadyInfected && infectionChance > 0 && rollChance(infectionChance)) {
+              newInfections.push({
+                id: nextId('inj'),
+                kind: 'infection',
+                sourceWoundId: inj.id,
+                causedById: inj.causedById,
+                daysRemaining: getInfectionDurationAfterHeal(t.initialStr),
+              });
+            }
+            inj.halfDaysUnbandaged = halfDays + 1;
+          }
+        }
+      } else if (inj.kind === 'illness') {
+        const remaining = (inj.daysRemaining ?? getIllnessDuration(t.initialStr)) - 0.5;
+        if (remaining <= 0) {
+          healedIds.push(inj.id);
+          logs.push({
+            id: nextId('log'),
+            category: 'medical',
+            text: `${t.name} recovers from ${inj.illnessSubtype ?? 'illness'}.`,
+            involvedIds: [t.id],
+          });
+        } else {
+          inj.daysRemaining = remaining;
+        }
+      } else if (inj.kind === 'infection') {
+        // Infection only counts down AFTER the source wound has healed
+        const sourceStillOpen =
+          inj.sourceWoundId &&
+          t.criticalInjuries.some((c) => c.id === inj.sourceWoundId && !healedIds.includes(c.id));
+        if (!sourceStillOpen) {
+          const remaining =
+            (inj.daysRemaining ?? getInfectionDurationAfterHeal(t.initialStr)) - 0.5;
+          if (remaining <= 0) {
+            healedIds.push(inj.id);
+            logs.push({
+              id: nextId('log'),
+              category: 'medical',
+              text: `${t.name}'s wound infection finally clears up.`,
+              involvedIds: [t.id],
+            });
+          } else {
+            inj.daysRemaining = remaining;
+          }
+        }
+      }
+    }
+
+    if (healedIds.length > 0) {
+      t.criticalInjuries = t.criticalInjuries.filter((c) => !healedIds.includes(c.id));
+      recalculateStats(t);
+    }
+
+    for (const inf of newInfections) {
+      if (!t.alive) break;
+      logs.push({
+        id: nextId('log'),
+        category: 'medical',
+        text: `${t.name}'s unbandaged wound becomes dangerously infected.`,
+        involvedIds: [t.id],
+      });
+      applyCriticalInjury(state, t, inf, logs, phaseLabel);
+    }
+  }
+}
+
+export function treatFoodAndWaterForGroup(
+  members: TributeState[],
+  logs: LogEntry[]
+): void {
+  const living = members.filter((m) => m.alive);
+  if (living.length === 0) return;
+
+  const needsTreatment = living.some((m) => m.untreatedFood > 0 || m.untreatedWater > 0);
+  if (!needsTreatment) return;
+
+  const bestInt = Math.max(...living.map((m) => m.int));
+  const fireChance = bestInt <= -1 ? 0 : Math.min(1, 0.2 + bestInt * 0.2);
+
+  if (rollChance(fireChance)) {
+    for (const m of living) {
+      m.treatedFood += m.untreatedFood;
+      m.untreatedFood = 0;
+      m.untreatedGrooslingFood = 0;
+      m.treatedWater += m.untreatedWater;
+      m.untreatedWater = 0;
+    }
+    const actorText =
+      living.length === 1
+        ? `${living[0].name} builds a fire and purifies ${getPronouns(living[0]).poss} food and water.`
+        : `${formatTributeNames(living)} build a campfire and treat their food and water.`;
+    logs.push({
+      id: nextId('log'),
+      category: 'supply',
+      text: actorText,
+      involvedIds: living.map((m) => m.id),
+    });
+  } else {
+    const actorText =
+      living.length === 1
+        ? `${living[0].name} tries to start a fire to purify supplies, but fails.`
+        : `${formatTributeNames(living)} fail to get a fire going to treat their supplies.`;
+    logs.push({
+      id: nextId('log'),
+      category: 'supply',
+      text: actorText,
+      involvedIds: living.map((m) => m.id),
+    });
+  }
+}
+
+export function eatAndDrinkForTribute(
+  state: EngineState,
+  t: TributeState,
+  logs: LogEntry[],
+  phaseLabel: string
+): void {
+  if (!t.alive) return;
+  const tp = getPronouns(t);
+
+  // Eat up to 3 lbs: treated first, then untreated regular meat, then untreated groosling
+  let foodNeeded = 3;
+  const ateTreated = Math.min(foodNeeded, t.treatedFood);
+  t.treatedFood -= ateTreated;
+  foodNeeded -= ateTreated;
+
+  let ateRawRegular = 0;
+  let ateRawGroosling = 0;
+  if (foodNeeded > 0 && t.untreatedFood > 0) {
+    const rawRegularAvail = Math.max(0, t.untreatedFood - t.untreatedGrooslingFood);
+    ateRawRegular = Math.min(foodNeeded, rawRegularAvail);
+    t.untreatedFood -= ateRawRegular;
+    foodNeeded -= ateRawRegular;
+
+    if (foodNeeded > 0 && t.untreatedGrooslingFood > 0) {
+      ateRawGroosling = Math.min(foodNeeded, t.untreatedGrooslingFood);
+      t.untreatedGrooslingFood -= ateRawGroosling;
+      t.untreatedFood -= ateRawGroosling;
+      foodNeeded -= ateRawGroosling;
+    }
+  }
+
+  const totalEaten = 3 - foodNeeded;
+  if (totalEaten >= 3) {
+    t.hunger = Math.max(0, t.hunger - 1);
+  } else if (totalEaten === 2) {
+    t.hunger += 1;
+  } else if (totalEaten === 1) {
+    t.hunger += 2;
+  } else {
+    t.hunger += 3;
+  }
+
+  // Drink up to 1 day water (in 0.5 increments): treated first, then untreated
+  let waterNeeded = 1;
+  const drankTreated = Math.min(waterNeeded, t.treatedWater);
+  t.treatedWater -= drankTreated;
+  waterNeeded -= drankTreated;
+
+  let drankDirty = 0;
+  if (waterNeeded > 0 && t.untreatedWater > 0) {
+    drankDirty = Math.min(waterNeeded, t.untreatedWater);
+    t.untreatedWater -= drankDirty;
+    waterNeeded -= drankDirty;
+  }
+
+  const totalDrank = 1 - waterNeeded;
+  if (totalDrank >= 1) {
+    t.thirst = Math.max(0, t.thirst - 1);
+  } else if (totalDrank >= 0.5) {
+    t.thirst += 1;
+  } else {
+    t.thirst += 2;
+  }
+
+  // Check starvation death
+  if (t.hunger >= t.hungerThreshold) {
+    logs.push({
+      id: nextId('log'),
+      category: 'medical',
+      text: `${t.name} collapses from extreme starvation and does not get back up.`,
+      involvedIds: [t.id],
+    });
+    killTribute(state, t, 'starved to death', phaseLabel, logs);
+    return;
+  }
+
+  // Check dehydration death
+  if (t.thirst >= t.thirstThreshold) {
+    logs.push({
+      id: nextId('log'),
+      category: 'medical',
+      text: `${t.name} dies of severe dehydration in the night.`,
+      involvedIds: [t.id],
+    });
+    killTribute(state, t, 'died of dehydration', phaseLabel, logs);
+    return;
+  }
+
+  // Check > half threshold critical injuries
+  const hasStarvationInj = t.criticalInjuries.some((c) => c.kind === 'starvation');
+  if (t.hunger > t.hungerThreshold / 2 && !hasStarvationInj) {
+    logs.push({
+      id: nextId('log'),
+      category: 'medical',
+      text: `${t.name} is weakening rapidly from hunger, suffering a starvation critical injury.`,
+      involvedIds: [t.id],
+    });
+    applyCriticalInjury(
+      state,
+      t,
+      { id: nextId('inj'), kind: 'starvation' },
+      logs,
+      phaseLabel
+    );
+    if (!t.alive) return;
+  } else if (t.hunger <= t.hungerThreshold / 2 && hasStarvationInj) {
+    t.criticalInjuries = t.criticalInjuries.filter((c) => c.kind !== 'starvation');
+    recalculateStats(t);
+  }
+
+  const hasDehydrationInj = t.criticalInjuries.some((c) => c.kind === 'dehydration');
+  if (t.thirst > t.thirstThreshold / 2 && !hasDehydrationInj) {
+    logs.push({
+      id: nextId('log'),
+      category: 'medical',
+      text: `${t.name} is severely dehydrated, suffering a dehydration critical injury.`,
+      involvedIds: [t.id],
+    });
+    applyCriticalInjury(
+      state,
+      t,
+      { id: nextId('inj'), kind: 'dehydration' },
+      logs,
+      phaseLabel
+    );
+    if (!t.alive) return;
+  } else if (t.thirst <= t.thirstThreshold / 2 && hasDehydrationInj) {
+    t.criticalInjuries = t.criticalInjuries.filter((c) => c.kind !== 'dehydration');
+    recalculateStats(t);
+  }
+
+  // Untreated consumption illness rolls
+  if (ateRawGroosling > 0 && rollChance(0.3)) {
+    const subtype: IllnessSubtype = 'foodborne illness';
+    logs.push({
+      id: nextId('log'),
+      category: 'medical',
+      text: `${t.name} contracts a ${subtype} after eating raw groosling meat.`,
+      involvedIds: [t.id],
+    });
+    applyCriticalInjury(
+      state,
+      t,
+      {
+        id: nextId('inj'),
+        kind: 'illness',
+        illnessSubtype: subtype,
+        daysRemaining: getIllnessDuration(t.initialStr),
+      },
+      logs,
+      phaseLabel
+    );
+    if (!t.alive) return;
+  } else if (ateRawRegular > 0 && rollChance(0.05)) {
+    const subtype: IllnessSubtype = 'foodborne illness';
+    logs.push({
+      id: nextId('log'),
+      category: 'medical',
+      text: `${t.name} falls sick with a ${subtype} after eating untreated raw meat.`,
+      involvedIds: [t.id],
+    });
+    applyCriticalInjury(
+      state,
+      t,
+      {
+        id: nextId('inj'),
+        kind: 'illness',
+        illnessSubtype: subtype,
+        daysRemaining: getIllnessDuration(t.initialStr),
+      },
+      logs,
+      phaseLabel
+    );
+    if (!t.alive) return;
+  }
+
+  if (drankDirty > 0 && rollChance(0.1)) {
+    const subtype: IllnessSubtype = 'waterborne illness';
+    logs.push({
+      id: nextId('log'),
+      category: 'medical',
+      text: `${t.name} develops a ${subtype} from drinking untreated water.`,
+      involvedIds: [t.id],
+    });
+    applyCriticalInjury(
+      state,
+      t,
+      {
+        id: nextId('inj'),
+        kind: 'illness',
+        illnessSubtype: subtype,
+        daysRemaining: getIllnessDuration(t.initialStr),
+      },
+      logs,
+      phaseLabel
+    );
+    if (!t.alive) return;
+  }
+
+  if (totalEaten === 0 && totalDrank === 0) {
+    logs.push({
+      id: nextId('log'),
+      category: 'supply',
+      text: `${t.name} goes to sleep hungry and thirsty with no food or water left.`,
+      involvedIds: [t.id],
+    });
+  } else if (totalEaten < 3 || totalDrank < 1) {
+    logs.push({
+      id: nextId('log'),
+      category: 'supply',
+      text: `${t.name} rations what little supplies ${tp.subj} ${v(t, 'has', 'have')} (${totalEaten} lb food, ${totalDrank} day water).`,
+      involvedIds: [t.id],
+    });
+  }
+}
+
+export function calculatePopularity(state: EngineState, t: TributeState): number {
+  const chaBonus = t.cha + 1; // -2 -> -1, -1 -> 0, 0 -> +1, ..., 4 -> +5
+  const teamSize = t.teamId ? Math.max(1, getTeamMembers(state, t.teamId).length) : 1;
+  const teamBonus = Math.max(0, 6 - teamSize); // solo (1)->+5, 2->+4, ..., 6->0
+  const killBonus = t.kills * 2;
+  const romanceBonus = t.loverId ? 5 : t.wasEverInRomance ? 2.5 : 0;
+  return chaBonus + teamBonus + killBonus + romanceBonus;
+}
+
+export function processNightDonations(
+  state: EngineState,
+  t: TributeState,
+  logs: LogEntry[]
+): void {
+  if (!t.alive) return;
+
+  const pop = calculatePopularity(state, t);
+  t.donationFund += pop;
+
+  if (t.donationFund < 80) return;
+
+  const insanityInjuries = t.criticalInjuries.filter((c) => c.kind === 'insanity');
+  const unbandagedWound = t.criticalInjuries.find((c) => c.kind === 'wound' && !c.isBandaged);
+  const hasThirstInj = t.criticalInjuries.some((c) => c.kind === 'dehydration');
+  const hasHungerInj = t.criticalInjuries.some((c) => c.kind === 'starvation');
+
+  const tp = getPronouns(t);
+  let donatedText: string | null = null;
+
+  const currentWeaponTier =
+    t.weaponId === 'fists'
+      ? 0
+      : t.weaponId === 'rock' || t.weaponId === 'crafted_slingshot'
+      ? 1
+      : t.weaponId === 'trident'
+      ? 5
+      : ['longsword', 'crossbow'].includes(t.weaponId)
+      ? 4
+      : ['spear', 'bow', 'shortsword'].includes(t.weaponId)
+      ? 3
+      : 2;
+
+  const currentArmorTier =
+    t.armorId === 'kevlar'
+      ? 4
+      : t.armorId === 'chainmail'
+      ? 3
+      : t.armorId === 'leather'
+      ? 2
+      : t.armorId === 'padded'
+      ? 1
+      : 0;
+
+  const usableTierWeapons = (tier: number): string[] => {
+    if (tier === 2) {
+      if (t.combatStatPreference === 'strength') return ['mace', 'throwing_axes'];
+      if (t.combatStatPreference === 'dex') return ['daggers', 'rapier'];
+      return ['mace', 'throwing_axes', 'daggers', 'rapier'];
+    }
+    if (tier === 3) {
+      if (t.combatStatPreference === 'strength') return ['spear', 'shortsword'];
+      if (t.combatStatPreference === 'dex') return ['bow', 'shortsword'];
+      return ['spear', 'bow', 'shortsword'];
+    }
+    if (tier === 4) {
+      if (t.combatStatPreference === 'strength') return ['longsword'];
+      if (t.combatStatPreference === 'dex') return ['crossbow'];
+      return ['longsword', 'crossbow'];
+    }
+    return ['trident'];
+  };
+
+  const hasTeamTrap =
+    t.trap !== null || (t.teamId && state.teams[t.teamId]?.trap !== null);
+
+  if (insanityInjuries.length >= 2) {
+    // Priority 1: Level 2 insanity -> antipsychotic pills (taken immediately)
+    t.insanityPoints = Math.max(0, t.insanityPoints - t.insanityThreshold);
+    const idx = t.criticalInjuries.findIndex((c) => c.kind === 'insanity');
+    if (idx >= 0) t.criticalInjuries.splice(idx, 1);
+    recalculateStats(t);
+    donatedText = `a bottle of antipsychotic pills, which ${tp.subj} immediately ${v(t, 'takes', 'take')} to stabilize ${tp.poss} sanity`;
+  } else if (unbandagedWound) {
+    // Priority 2: Unbandaged wound -> bandages
+    unbandagedWound.isBandaged = true;
+    donatedText = `medical bandages, which ${tp.subj} ${v(t, 'wraps', 'wrap')} around ${tp.poss} wound`;
+  } else if (getTotalWater(t) <= 0 && hasThirstInj) {
+    // Priority 3: No water & thirst critical injury -> 2 days of water (1 drunk tonight)
+    // Since donations run before eatAndDrink or right after? Wait: check order!
+    // "Check for donations (night only)" -> "Eat and drink (night only)"!
+    // Giving 2 days clean water before eatAndDrink means they drink 1 day tonight and keep 1 day!
+    addWaterToTribute(t, 2, true);
+    donatedText = `two days' worth of purified water`;
+  } else if (getTotalFood(t) <= 0 && hasHungerInj) {
+    // Priority 4: No food & hunger critical injury -> 3 days of food (9 lbs)
+    addFoodToTribute(t, 9, true);
+    donatedText = `three days' worth of sealed Capitol rations (9 lbs)`;
+  } else if (insanityInjuries.length === 1) {
+    // Priority 5: Level 1 insanity -> antipsychotic pills
+    t.insanityPoints = Math.max(0, t.insanityPoints - t.insanityThreshold);
+    const idx = t.criticalInjuries.findIndex((c) => c.kind === 'insanity');
+    if (idx >= 0) t.criticalInjuries.splice(idx, 1);
+    recalculateStats(t);
+    donatedText = `antipsychotic pills, which ${tp.subj} immediately ${v(t, 'takes', 'take')}, clearing ${tp.poss} mind`;
+  } else if (currentWeaponTier <= 1) {
+    const newWep = pickRandom(usableTierWeapons(2));
+    t.weaponId = newWep;
+    donatedText = `a ${newWep.replace('_', ' ')}`;
+  } else if (currentArmorTier <= 1) {
+    t.armorId = 'leather';
+    donatedText = `a set of leather armor`;
+  } else if (!hasTeamTrap && t.int >= 4) {
+    if (t.teamId && state.teams[t.teamId]) state.teams[t.teamId].trap = 'rope';
+    else t.trap = 'rope';
+    donatedText = `coiled snare rope for setting traps`;
+  } else if (!hasTeamTrap && t.int === 3) {
+    if (t.teamId && state.teams[t.teamId]) state.teams[t.teamId].trap = 'net';
+    else t.trap = 'net';
+    donatedText = `a reinforced net trap`;
+  } else if (!hasTeamTrap && t.int === 2) {
+    if (t.teamId && state.teams[t.teamId]) state.teams[t.teamId].trap = 'mines';
+    else t.trap = 'mines';
+    donatedText = `hidden proximity mines`;
+  } else if (currentWeaponTier === 2) {
+    const newWep = pickRandom(usableTierWeapons(3));
+    t.weaponId = newWep;
+    donatedText = `a ${newWep.replace('_', ' ')}`;
+  } else if (currentArmorTier === 2) {
+    t.armorId = 'chainmail';
+    donatedText = `a suit of chainmail armor`;
+  } else if (currentWeaponTier === 3) {
+    const newWep = pickRandom(usableTierWeapons(4));
+    t.weaponId = newWep;
+    donatedText = `a ${newWep.replace('_', ' ')}`;
+  } else if (currentArmorTier === 3) {
+    t.armorId = 'kevlar';
+    donatedText = `tactical kevlar armor`;
+  } else if (currentWeaponTier === 4) {
+    t.weaponId = 'trident';
+    donatedText = `a gleaming trident`;
+  }
+
+  if (donatedText) {
+    t.donationFund -= 80;
+    logs.push({
+      id: nextId('log'),
+      category: 'sponsor',
+      text: `A silver sponsor parachute drifts down to ${t.name}, delivering ${donatedText}.`,
+      involvedIds: [t.id],
+    });
+  }
+}
