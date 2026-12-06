@@ -141,24 +141,31 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             {deaths.map((d) => (
               <div
                 key={d.tributeId}
-                className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                className="py-3 space-y-1"
               >
-                <div className="flex items-baseline gap-3">
-                  <span className="text-xs font-mono tabular-nums text-[#94A3B8] w-6">
-                    #{d.order}
-                  </span>
-                  <div>
-                    <span className="text-sm font-semibold text-[#F8FAFC]">
-                      {d.name}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-baseline gap-3">
+                    <span className="text-xs font-mono tabular-nums text-[#94A3B8] w-6">
+                      #{d.order}
                     </span>
-                    <span className="text-xs text-[#94A3B8] ml-2">
-                      District {d.district} · {d.phaseLabel}
-                    </span>
+                    <div>
+                      <span className="text-sm font-semibold text-[#F8FAFC]">
+                        {d.name}
+                      </span>
+                      <span className="text-xs text-[#94A3B8] ml-2">
+                        District {d.district} · {d.phaseLabel}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-sm text-[#EF4444] sm:text-right">
+                    {d.causeOfDeath}
                   </div>
                 </div>
-                <div className="text-sm text-[#EF4444] sm:text-right">
-                  {d.causeOfDeath}
-                </div>
+                {d.criticalInjuries && d.criticalInjuries.length > 0 && (
+                  <div className="pl-9 text-xs text-[#F59E0B]">
+                    Critical injuries at death: {d.criticalInjuries.join(', ')}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -215,30 +222,56 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
 
                   {tm.events.length > 0 && (
                     <div className="border-l-2 border-[#2A3441] pl-3 space-y-1">
-                      {tm.events.map((ev) => (
-                        <div
-                          key={ev.id}
-                          className="text-xs text-[#CBD5E1] flex flex-wrap items-baseline gap-x-1.5"
-                        >
-                          <span className="font-mono tabular-nums text-[#94A3B8]">
-                            {ev.phaseLabel}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span
-                            className={
-                              ev.kind === 'joined'
-                                ? 'text-[#10B981] font-semibold'
-                                : 'text-[#F59E0B] font-semibold'
-                            }
+                      {tm.events.map((ev) => {
+                        if (ev.kind === 'leadership') {
+                          const prevName =
+                            ev.previousLeaderName ?? ev.tributeNames[0] ?? 'Unknown';
+                          const nextName =
+                            ev.newLeaderName ?? ev.tributeNames[1] ?? 'Unknown';
+                          return (
+                            <div
+                              key={ev.id}
+                              className="text-xs text-[#CBD5E1] flex flex-wrap items-baseline gap-x-1.5"
+                            >
+                              <span className="font-mono tabular-nums text-[#94A3B8]">
+                                {ev.phaseLabel}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-[#D4AF37] font-semibold">
+                                Leadership change:
+                              </span>
+                              <span className="text-[#F8FAFC] font-medium">
+                                {prevName} → {nextName}
+                              </span>
+                              <span className="text-[#94A3B8]">({ev.reason})</span>
+                            </div>
+                          );
+                        }
+                        return (
+                          <div
+                            key={ev.id}
+                            className="text-xs text-[#CBD5E1] flex flex-wrap items-baseline gap-x-1.5"
                           >
-                            {ev.kind === 'joined' ? 'Joined:' : 'Left:'}
-                          </span>
-                          <span className="text-[#F8FAFC] font-medium">
-                            {ev.tributeNames.join(', ')}
-                          </span>
-                          <span className="text-[#94A3B8]">({ev.reason})</span>
-                        </div>
-                      ))}
+                            <span className="font-mono tabular-nums text-[#94A3B8]">
+                              {ev.phaseLabel}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span
+                              className={
+                                ev.kind === 'joined'
+                                  ? 'text-[#10B981] font-semibold'
+                                  : 'text-[#F59E0B] font-semibold'
+                              }
+                            >
+                              {ev.kind === 'joined' ? 'Joined:' : 'Left:'}
+                            </span>
+                            <span className="text-[#F8FAFC] font-medium">
+                              {ev.tributeNames.join(', ')}
+                            </span>
+                            <span className="text-[#94A3B8]">({ev.reason})</span>
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>

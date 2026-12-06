@@ -153,6 +153,66 @@ export interface TeamState {
   trap: TrapType | null;
 }
 
+export interface SimulationConfig {
+  eventChance: number; // 0..100 step 5 (default 10)
+  randomEncounterChance: number; // 0..100 step 5 (default 10)
+  tributeEncounterChance: number; // 0..100 step 5 (default 10)
+  rainChance: number; // 0..100 step 5 (default 10)
+  thunderstormChance: number; // 0..100 step 5 (default 25)
+  weaponSpawns: number; // 0..48 (default 8/16/24/32)
+  armorSpawns: number; // 0..48 (default 4/8/12/16)
+  teamSizeCap: number; // 1..48 (default 6)
+  romanceRateMultiplier: number; // 0, 0.5, 1..10 (default 1)
+  horninessChance: number; // 0..100 step 5 (default 25)
+  cheatingEnabled: boolean; // default true
+  betrayalRateMultiplier: number; // 0, 0.5, 1..10 (default 1)
+  teamOddsMultiplier: number; // 0, 0.5, 1..5 (default 1)
+  donationThreshold: number | null; // discrete options or null (off), default 80
+  criticalInjuryStatDecreases: boolean; // default true
+  criticalInjuryLimit: number | null; // 1..10 or null (unlimited), default 3
+  starvationDeathEnabled: boolean; // default true
+  dehydrationDeathEnabled: boolean; // default true
+  healingCriticalInjuriesEnabled: boolean; // default true
+  nightlockForAll: boolean; // default false
+  finalEventWindowStart: number; // 1, 6, 11, ..., 46 (default 16 -> Night 16 - Night 20)
+}
+
+export function getDefaultWeaponSpawns(tributesPerDistrict: 1 | 2 | 3 | 4): number {
+  return tributesPerDistrict * 8;
+}
+
+export function getDefaultArmorSpawns(tributesPerDistrict: 1 | 2 | 3 | 4): number {
+  return tributesPerDistrict * 4;
+}
+
+export function getDefaultSimulationConfig(
+  tributesPerDistrict: 1 | 2 | 3 | 4 = 2
+): SimulationConfig {
+  return {
+    eventChance: 10,
+    randomEncounterChance: 10,
+    tributeEncounterChance: 10,
+    rainChance: 10,
+    thunderstormChance: 25,
+    weaponSpawns: getDefaultWeaponSpawns(tributesPerDistrict),
+    armorSpawns: getDefaultArmorSpawns(tributesPerDistrict),
+    teamSizeCap: 6,
+    romanceRateMultiplier: 1,
+    horninessChance: 25,
+    cheatingEnabled: true,
+    betrayalRateMultiplier: 1,
+    teamOddsMultiplier: 1,
+    donationThreshold: 80,
+    criticalInjuryStatDecreases: true,
+    criticalInjuryLimit: 3,
+    starvationDeathEnabled: true,
+    dehydrationDeathEnabled: true,
+    healingCriticalInjuriesEnabled: true,
+    nightlockForAll: false,
+    finalEventWindowStart: 16,
+  };
+}
+
 export interface DeathRecord {
   tributeId: string;
   name: string;
@@ -160,6 +220,7 @@ export interface DeathRecord {
   causeOfDeath: string;
   phaseLabel: string;
   order: number;
+  criticalInjuries: string[];
 }
 
 export interface LogEntry {
@@ -236,10 +297,12 @@ export interface ArenaEventRecord {
 export interface TeamMembershipEvent {
   id: string;
   phaseLabel: string;
-  kind: 'joined' | 'left';
+  kind: 'joined' | 'left' | 'leadership';
   tributeIds: string[];
   tributeNames: string[];
   reason: string;
+  previousLeaderName?: string;
+  newLeaderName?: string;
 }
 
 export interface TeamRecord {
@@ -314,6 +377,7 @@ export type PendingPhase =
   | { type: 'results' };
 
 export interface EngineState {
+  config: SimulationConfig;
   dayNumber: number;
   pendingPhase: PendingPhase;
   tributes: Record<string, TributeState>;

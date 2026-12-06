@@ -14,6 +14,7 @@ import {
   killTribute,
   nextId,
   recordTeamFormed,
+  recordTeamLeaderChange,
   recordTeamMembershipEvent,
 } from './injuriesAndNeeds';
 import {
@@ -38,12 +39,16 @@ export function getDistrictGroup(district: number): number {
 }
 
 export function formInitialTeams(state: EngineState): void {
+  const teamMult = state.config.teamOddsMultiplier;
+  const teamCap = state.config.teamSizeCap;
+  if (teamMult <= 0 || teamCap <= 1) return;
+
   const allTributes = state.tributeOrder.map((id) => state.tributes[id]);
 
-  // Odds of being on a team based on charisma: 0->20%, 1->35%, 2->50%, 3->65%, 4->80%
+  // Odds of being on a team based on charisma: 0->20%, 1->35%, 2->50%, 3->65%, 4->80% (scaled by multiplier)
   const teamPoolIds: string[] = [];
   for (const t of allTributes) {
-    const chance = 0.2 + t.initialCha * 0.15;
+    const chance = Math.min(1, (0.2 + t.initialCha * 0.15) * teamMult);
     if (rollChance(chance)) {
       teamPoolIds.push(t.id);
     }
@@ -67,10 +72,12 @@ export function formInitialTeams(state: EngineState): void {
 
     // 1. District partner
     for (const candId of Array.from(unassigned)) {
-      if (memberIds.length >= 6) break;
+      if (memberIds.length >= teamCap) break;
       const cand = state.tributes[candId];
       if (cand.district === leader.district) {
-        const chance = cand.initialCha === 4 ? 1.0 : 0.39 + cand.initialCha * 0.195;
+        const baseChance =
+          cand.initialCha === 4 ? 1.0 : 0.39 + cand.initialCha * 0.195;
+        const chance = Math.min(1, baseChance * teamMult);
         if (rollChance(chance)) {
           memberIds.push(candId);
           unassigned.delete(candId);
@@ -81,10 +88,10 @@ export function formInitialTeams(state: EngineState): void {
     // 2. Same district group (1-3, 4-6, 7-9, 10-12)
     const leaderGroup = getDistrictGroup(leader.district);
     for (const candId of Array.from(unassigned)) {
-      if (memberIds.length >= 6) break;
+      if (memberIds.length >= teamCap) break;
       const cand = state.tributes[candId];
       if (getDistrictGroup(cand.district) === leaderGroup) {
-        const chance = 0.26 + cand.initialCha * 0.13;
+        const chance = Math.min(1, (0.26 + cand.initialCha * 0.13) * teamMult);
         if (rollChance(chance)) {
           memberIds.push(candId);
           unassigned.delete(candId);
@@ -94,9 +101,9 @@ export function formInitialTeams(state: EngineState): void {
 
     // 3. Any other tributes
     for (const candId of Array.from(unassigned)) {
-      if (memberIds.length >= 6) break;
+      if (memberIds.length >= teamCap) break;
       const cand = state.tributes[candId];
-      const chance = 0.13 + cand.initialCha * 0.065;
+      const chance = Math.min(1, (0.13 + cand.initialCha * 0.065) * teamMult);
       if (rollChance(chance)) {
         memberIds.push(candId);
         unassigned.delete(candId);
@@ -127,7 +134,12 @@ export function canFormAlliance(
   partyA: TributeState[],
   partyB: TributeState[]
 ): boolean {
-  if (partyA.length + partyB.length > 6) return false;
+  if (state.config.teamOddsMultiplier <= 0 || state.config.teamSizeCap <= 1) {
+    return false;
+  }
+  const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
+  if (livingCount <= 2) return false;
+  if (partyA.length + partyB.length > state.config.teamSizeCap) return false;
   for (const a of partyA) {
     for (const b of partyB) {
       if (a.formerBetrayedIds.includes(b.id) || b.formerBetrayedIds.includes(a.id)) {
@@ -192,7 +204,20 @@ export function mergePartiesIntoTeam(
       hostTeam.memberIds.push(j.id);
     }
     if (forcedLeaderId && hostTeam.memberIds.includes(forcedLeaderId)) {
+      const prevLeaderId = hostTeam.leaderId;
       hostTeam.leaderId = forcedLeaderId;
+      if (prevLeaderId !== forcedLeaderId) {
+        const prevName = state.tributes[prevLeaderId]?.name ?? 'Unknown';
+        const nextName = state.tributes[forcedLeaderId]?.name ?? 'Unknown';
+        recordTeamLeaderChange(
+          state,
+          hostTeamId,
+          prevName,
+          nextName,
+          phaseLabel,
+          'leadership transferred during alliance'
+        );
+      }
     }
     if (joiners.length > 0) {
       recordTeamMembershipEvent(
@@ -270,10 +295,14 @@ export function processNightRomanceForTeam(
   logs: LogEntry[],
   phaseLabel = `Night ${state.dayNumber}`
 ): void {
+  const romanceMult = state.config.romanceRateMultiplier;
+  if (romanceMult <= 0) return;
+
   const members = getTeamMembers(state, team.id);
   if (members.length < 2) return;
 
-  // Existing couples in this team have a 30% chance of intimacy
+  // Existing couples in this team roll intimacy using horninessChance
+  const intimacyChance = state.config.horninessChance / 100;
   const handledCoupleIds = new Set<string>();
   for (const m of members) {
     if (m.loverId && !handledCoupleIds.has(m.id)) {
@@ -281,7 +310,7 @@ export function processNightRomanceForTeam(
       if (partner) {
         handledCoupleIds.add(m.id);
         handledCoupleIds.add(partner.id);
-        if (rollChance(0.3)) {
+        if (rollChance(intimacyChance)) {
           const activeRom = state.romanceHistory.find(
             (r) =>
               r.isCurrent &&
@@ -302,9 +331,13 @@ export function processNightRomanceForTeam(
     }
   }
 
+  const cheatingEnabled = state.config.cheatingEnabled;
+
   // Seduction rolls for every member
   for (const seducer of members) {
     if (!seducer.alive || seducer.cha < 0) continue;
+    if (!cheatingEnabled && seducer.loverId) continue;
+
     const baseChance = (seducer.cha + 1) * 0.02; // 0->2%, 1->4%, 2->6%, 3->8%, 4->10%
     const eff = getEffectiveMorality(seducer);
 
@@ -314,10 +347,14 @@ export function processNightRomanceForTeam(
       if (eff === 'neutral') seduceChance = baseChance * 0.5;
     }
 
+    seduceChance = Math.min(1, seduceChance * romanceMult);
     if (!rollChance(seduceChance)) continue;
 
     const candidates = members.filter(
-      (c) => c.id !== seducer.id && c.id !== seducer.loverId
+      (c) =>
+        c.id !== seducer.id &&
+        c.id !== seducer.loverId &&
+        (cheatingEnabled || !c.loverId)
     );
     if (candidates.length === 0) continue;
 
@@ -506,6 +543,9 @@ export function processNightBetrayalForTeam(
   phaseLabel: string,
   onCombatTrigger: (partyA: TributeState[], partyB: TributeState[], isMutiny: boolean) => void
 ): void {
+  const betrayalMult = state.config.betrayalRateMultiplier;
+  if (betrayalMult <= 0) return;
+
   const members = getTeamMembers(state, team.id);
   if (members.length < 2) return;
 
@@ -518,7 +558,10 @@ export function processNightBetrayalForTeam(
     if (eff === 'good') continue; // Good never betrays unless last team standing (handled in endgame)
 
     const chancePerNight = eff === 'neutral' ? 0.005 : 0.01;
-    const betrayalChance = Math.max(0, (dayNumber - 1) * chancePerNight);
+    const betrayalChance = Math.min(
+      1,
+      Math.max(0, (dayNumber - 1) * chancePerNight) * betrayalMult
+    );
     if (!rollChance(betrayalChance)) continue;
 
     const currentMembers = getTeamMembers(state, team.id);
@@ -1051,6 +1094,16 @@ export function processNightBetrayalForTeam(
         }
         const newLeader = electNewTeamLeader(state, team, excluded);
         if (!newLeader) continue;
+        if (newLeader.id !== leader.id) {
+          recordTeamLeaderChange(
+            state,
+            team.id,
+            leader.name,
+            newLeader.name,
+            phaseLabel,
+            'previous leader deposed after failed plot'
+          );
+        }
 
         logs.push({
           id: nextId('log'),
@@ -1176,6 +1229,14 @@ export function processNightBetrayalForTeam(
       if (loyalists.length === 1 && mutineers.length === currentMembers.length - 1) {
         // Everyone else joined the mutiny -> old leader deposed!
         team.leaderId = actor.id;
+        recordTeamLeaderChange(
+          state,
+          team.id,
+          oldLeader.name,
+          actor.name,
+          phaseLabel,
+          'took leadership via mutiny'
+        );
         const spareProb = getSpareProbability(
           getEffectiveMorality(actor),
           oldLeader.cha,
@@ -1401,7 +1462,18 @@ function splitOffSubteam(
       reason
     );
     if (!loyalIds.includes(originalTeam.leaderId)) {
-      electNewTeamLeader(state, originalTeam);
+      const prevLeaderId = originalTeam.leaderId;
+      const newLeader = electNewTeamLeader(state, originalTeam);
+      if (newLeader && newLeader.id !== prevLeaderId) {
+        recordTeamLeaderChange(
+          state,
+          originalTeam.id,
+          state.tributes[prevLeaderId]?.name ?? 'Unknown',
+          newLeader.name,
+          phaseLabel,
+          `previous leader ${reason}`
+        );
+      }
     }
   } else {
     delete state.teams[originalTeam.id];

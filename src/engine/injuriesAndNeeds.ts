@@ -109,6 +109,29 @@ export function recordTeamMembershipEvent(
   });
 }
 
+export function recordTeamLeaderChange(
+  state: EngineState,
+  teamId: string | null | undefined,
+  previousLeaderName: string,
+  newLeaderName: string,
+  phaseLabel: string,
+  reason: string
+): void {
+  if (!teamId || previousLeaderName === newLeaderName) return;
+  const rec = state.teamHistory.find((r) => r.id === teamId);
+  if (!rec) return;
+  rec.events.push({
+    id: nextId('tevt'),
+    phaseLabel: phaseLabel || 'Unknown',
+    kind: 'leadership',
+    tributeIds: [],
+    tributeNames: [previousLeaderName, newLeaderName],
+    reason,
+    previousLeaderName,
+    newLeaderName,
+  });
+}
+
 export function endTeamRecord(
   state: EngineState,
   teamId: string | null | undefined,
@@ -152,11 +175,28 @@ export function dissolveTeamIfSingle(
     delete state.teams[teamId];
     endTeamRecord(state, teamId, phaseLabel, dissolveReason ?? 'all members perished');
   } else if (!team.memberIds.includes(team.leaderId)) {
-    electNewTeamLeader(state, team);
+    const prevLeaderId = team.leaderId;
+    const newLeader = electNewTeamLeader(state, team);
+    if (newLeader && newLeader.id !== prevLeaderId) {
+      const prevName = state.tributes[prevLeaderId]?.name ?? 'Unknown';
+      const reason =
+        state.tributes[prevLeaderId]?.alive === false
+          ? 'previous leader died'
+          : 'previous leader left the team';
+      recordTeamLeaderChange(state, teamId, prevName, newLeader.name, phaseLabel, reason);
+    }
   }
 }
 
-export function recalculateStats(t: TributeState): void {
+export function recalculateStats(state: EngineState, t: TributeState): void {
+  if (!state.config.criticalInjuryStatDecreases) {
+    t.str = t.initialStr;
+    t.dex = t.initialDex;
+    t.int = t.initialInt;
+    t.cha = t.initialCha;
+    return;
+  }
+
   let strPenalty = 0;
   let dexPenalty = 0;
   let intPenalty = 0;
@@ -326,6 +366,7 @@ export function killTribute(
     causeOfDeath: formattedCause,
     phaseLabel,
     order,
+    criticalInjuries: victim.criticalInjuries.map(formatCriticalInjuryLabel),
   };
   state.deathLog.push(record);
   state.deathsThisCycle.push(record);
@@ -349,6 +390,14 @@ export function killTribute(
     if (team.leaderId === victim.id && team.memberIds.length > 1) {
       const newLeader = electNewTeamLeader(state, team);
       if (newLeader) {
+        recordTeamLeaderChange(
+          state,
+          victimTeamId,
+          victim.name,
+          newLeader.name,
+          phaseLabel,
+          'previous leader died'
+        );
         logs.push({
           id: nextId('log'),
           category: 'social',
@@ -466,9 +515,10 @@ export function addInsanityPoints(
   if (targetInsanityCount <= existingInsanityCount) return;
 
   const gainedLevels = targetInsanityCount - existingInsanityCount;
+  const injLimit = state.config.criticalInjuryLimit;
   for (let i = 0; i < gainedLevels; i++) {
     if (!t.alive) break;
-    if (t.antipsychotics > 0) {
+    if (state.config.healingCriticalInjuriesEnabled && t.antipsychotics > 0) {
       t.antipsychotics -= 1;
       t.insanityPoints = Math.max(0, t.insanityPoints - t.insanityThreshold);
       const vp = getPronouns(t);
@@ -480,7 +530,7 @@ export function addInsanityPoints(
       });
     } else {
       const currentTotal = t.criticalInjuries.length;
-      if (currentTotal + 1 >= 3) {
+      if (injLimit !== null && currentTotal + 1 >= injLimit) {
         const deathReason = resolveThirdInjuryDeath(t, {
           id: nextId('inj'),
           kind: 'insanity',
@@ -505,7 +555,7 @@ export function addInsanityPoints(
           id: nextId('inj'),
           kind: 'insanity',
         });
-        recalculateStats(t);
+        recalculateStats(state, t);
         const level = t.criticalInjuries.filter((c) => c.kind === 'insanity').length;
         logs.push({
           id: nextId('log'),
@@ -633,7 +683,8 @@ export function applyCriticalInjury(
 ): boolean {
   if (!victim.alive) return false;
 
-  if (victim.criticalInjuries.length + 1 >= 3) {
+  const injLimit = state.config.criticalInjuryLimit;
+  if (injLimit !== null && victim.criticalInjuries.length + 1 >= injLimit) {
     const resolved = resolveThirdInjuryDeath(victim, injury);
     let finalCause = resolved.causeOfDeath;
     if (injury.kind === 'wound' && injury.causedById && state.tributes[injury.causedById]) {
@@ -647,10 +698,17 @@ export function applyCriticalInjury(
       finalCause = `bled out from lingering wounds inflicted by ${state.tributes[resolved.killerId].name}`;
     }
 
+    const limitLabel =
+      injLimit === 1
+        ? 'a fatal critical injury'
+        : injLimit === 3
+        ? 'a third critical injury'
+        : `critical injury #${injLimit}`;
+
     logs.push({
       id: nextId('log'),
       category: 'medical',
-      text: `Overwhelmed by a third critical injury, ${victim.name} ${resolved.sentenceSuffix}.`,
+      text: `Overwhelmed by ${limitLabel}, ${victim.name} ${resolved.sentenceSuffix}.`,
       involvedIds: [victim.id],
     });
     killTribute(
@@ -666,7 +724,7 @@ export function applyCriticalInjury(
   }
 
   victim.criticalInjuries.push(injury);
-  recalculateStats(victim);
+  recalculateStats(state, victim);
 
   if (injury.kind === 'wound' && !skipImmediateBandage) {
     tryBandageWound(state, victim, injury, logs);
@@ -733,43 +791,61 @@ export function processHealingHalfDay(
 
     const healedIds: string[] = [];
     const newInfections: CriticalInjury[] = [];
+    const healingEnabled = state.config.healingCriticalInjuriesEnabled;
 
     for (const inj of t.criticalInjuries) {
       if (inj.kind === 'wound') {
-        const healStep = inj.isBandaged ? 1.0 : 0.5;
-        const remaining = (inj.daysRemaining ?? getWoundDuration(t.initialStr)) - healStep;
-        if (remaining <= 0) {
-          // Wound heals on this half-day -> NO infection roll on the half-day it finishes healing
-          healedIds.push(inj.id);
-          logs.push({
-            id: nextId('log'),
-            category: 'medical',
-            text: `${t.name}'s ${inj.woundType ?? 'wound'} on ${getPronouns(t).poss} ${inj.bodyPart === 'stomach' ? 'torso' : inj.bodyPart} has fully healed.`,
-            involvedIds: [t.id],
-          });
-          // If this wound had an active infection waiting post-heal, the infection keeps ticking for post-heal duration
-        } else {
-          inj.daysRemaining = remaining;
-          if (!inj.isBandaged) {
-            const halfDays = inj.halfDaysUnbandaged ?? 0;
-            // First day/night = 0%, next = 1%, next = 2%...
-            const infectionChance = halfDays * 0.01;
-            const alreadyInfected = t.criticalInjuries.some(
-              (c) => c.kind === 'infection' && c.sourceWoundId === inj.id
-            );
-            if (!alreadyInfected && infectionChance > 0 && rollChance(infectionChance)) {
-              newInfections.push({
-                id: nextId('inj'),
-                kind: 'infection',
-                sourceWoundId: inj.id,
-                causedById: inj.causedById,
-                daysRemaining: getInfectionDurationAfterHeal(t.initialStr),
-              });
+        if (healingEnabled) {
+          const healStep = inj.isBandaged ? 1.0 : 0.5;
+          const remaining = (inj.daysRemaining ?? getWoundDuration(t.initialStr)) - healStep;
+          if (remaining <= 0) {
+            // Wound heals on this half-day -> NO infection roll on the half-day it finishes healing
+            healedIds.push(inj.id);
+            logs.push({
+              id: nextId('log'),
+              category: 'medical',
+              text: `${t.name}'s ${inj.woundType ?? 'wound'} on ${getPronouns(t).poss} ${inj.bodyPart === 'stomach' ? 'torso' : inj.bodyPart} has fully healed.`,
+              involvedIds: [t.id],
+            });
+          } else {
+            inj.daysRemaining = remaining;
+            if (!inj.isBandaged) {
+              const halfDays = inj.halfDaysUnbandaged ?? 0;
+              const infectionChance = halfDays * 0.01;
+              const alreadyInfected = t.criticalInjuries.some(
+                (c) => c.kind === 'infection' && c.sourceWoundId === inj.id
+              );
+              if (!alreadyInfected && infectionChance > 0 && rollChance(infectionChance)) {
+                newInfections.push({
+                  id: nextId('inj'),
+                  kind: 'infection',
+                  sourceWoundId: inj.id,
+                  causedById: inj.causedById,
+                  daysRemaining: getInfectionDurationAfterHeal(t.initialStr),
+                });
+              }
+              inj.halfDaysUnbandaged = halfDays + 1;
             }
-            inj.halfDaysUnbandaged = halfDays + 1;
           }
+        } else if (!inj.isBandaged) {
+          // Healing disabled: wounds never heal, but unbandaged wounds still risk infection
+          const halfDays = inj.halfDaysUnbandaged ?? 0;
+          const infectionChance = halfDays * 0.01;
+          const alreadyInfected = t.criticalInjuries.some(
+            (c) => c.kind === 'infection' && c.sourceWoundId === inj.id
+          );
+          if (!alreadyInfected && infectionChance > 0 && rollChance(infectionChance)) {
+            newInfections.push({
+              id: nextId('inj'),
+              kind: 'infection',
+              sourceWoundId: inj.id,
+              causedById: inj.causedById,
+              daysRemaining: getInfectionDurationAfterHeal(t.initialStr),
+            });
+          }
+          inj.halfDaysUnbandaged = halfDays + 1;
         }
-      } else if (inj.kind === 'illness') {
+      } else if (healingEnabled && inj.kind === 'illness') {
         const remaining = (inj.daysRemaining ?? getIllnessDuration(t.initialStr)) - 0.5;
         if (remaining <= 0) {
           healedIds.push(inj.id);
@@ -782,7 +858,7 @@ export function processHealingHalfDay(
         } else {
           inj.daysRemaining = remaining;
         }
-      } else if (inj.kind === 'infection') {
+      } else if (healingEnabled && inj.kind === 'infection') {
         // Infection only counts down AFTER the source wound has healed
         const sourceStillOpen =
           inj.sourceWoundId &&
@@ -807,7 +883,7 @@ export function processHealingHalfDay(
 
     if (healedIds.length > 0) {
       t.criticalInjuries = t.criticalInjuries.filter((c) => !healedIds.includes(c.id));
-      recalculateStats(t);
+      recalculateStats(state, t);
     }
 
     for (const inf of newInfections) {
@@ -933,7 +1009,7 @@ export function eatAndDrinkForTribute(
   }
 
   // Check starvation death
-  if (t.hunger >= t.hungerThreshold) {
+  if (state.config.starvationDeathEnabled && t.hunger >= t.hungerThreshold) {
     logs.push({
       id: nextId('log'),
       category: 'medical',
@@ -945,7 +1021,7 @@ export function eatAndDrinkForTribute(
   }
 
   // Check dehydration death
-  if (t.thirst >= t.thirstThreshold) {
+  if (state.config.dehydrationDeathEnabled && t.thirst >= t.thirstThreshold) {
     logs.push({
       id: nextId('log'),
       category: 'medical',
@@ -973,9 +1049,13 @@ export function eatAndDrinkForTribute(
       phaseLabel
     );
     if (!t.alive) return;
-  } else if (t.hunger <= t.hungerThreshold / 2 && hasStarvationInj) {
+  } else if (
+    state.config.healingCriticalInjuriesEnabled &&
+    t.hunger <= t.hungerThreshold / 2 &&
+    hasStarvationInj
+  ) {
     t.criticalInjuries = t.criticalInjuries.filter((c) => c.kind !== 'starvation');
-    recalculateStats(t);
+    recalculateStats(state, t);
   }
 
   const hasDehydrationInj = t.criticalInjuries.some((c) => c.kind === 'dehydration');
@@ -994,9 +1074,13 @@ export function eatAndDrinkForTribute(
       phaseLabel
     );
     if (!t.alive) return;
-  } else if (t.thirst <= t.thirstThreshold / 2 && hasDehydrationInj) {
+  } else if (
+    state.config.healingCriticalInjuriesEnabled &&
+    t.thirst <= t.thirstThreshold / 2 &&
+    hasDehydrationInj
+  ) {
     t.criticalInjuries = t.criticalInjuries.filter((c) => c.kind !== 'dehydration');
-    recalculateStats(t);
+    recalculateStats(state, t);
   }
 
   // Untreated consumption illness rolls
@@ -1100,11 +1184,15 @@ export function processNightDonations(
 ): void {
   if (!t.alive) return;
 
+  const threshold = state.config.donationThreshold;
+  if (threshold === null) return;
+
   const pop = calculatePopularity(state, t);
   t.donationFund += pop;
 
-  if (t.donationFund < 80) return;
+  if (t.donationFund < threshold) return;
 
+  const healingEnabled = state.config.healingCriticalInjuriesEnabled;
   const insanityInjuries = t.criticalInjuries.filter((c) => c.kind === 'insanity');
   const unbandagedWound = t.criticalInjuries.find((c) => c.kind === 'wound' && !c.isBandaged);
   const hasThirstInj = t.criticalInjuries.some((c) => c.kind === 'dehydration');
@@ -1159,12 +1247,12 @@ export function processNightDonations(
   const hasTeamTrap =
     t.trap !== null || (t.teamId && state.teams[t.teamId]?.trap !== null);
 
-  if (insanityInjuries.length >= 2) {
-    // Priority 1: Level 2 insanity -> antipsychotic pills (taken immediately)
+  if (healingEnabled && insanityInjuries.length >= 2) {
+    // Priority 1: Level 2+ insanity -> antipsychotic pills (taken immediately)
     t.insanityPoints = Math.max(0, t.insanityPoints - t.insanityThreshold);
     const idx = t.criticalInjuries.findIndex((c) => c.kind === 'insanity');
     if (idx >= 0) t.criticalInjuries.splice(idx, 1);
-    recalculateStats(t);
+    recalculateStats(state, t);
     donatedText = `a bottle of antipsychotic pills, which ${tp.subj} immediately ${v(t, 'takes', 'take')} to stabilize ${tp.poss} sanity`;
   } else if (unbandagedWound) {
     // Priority 2: Unbandaged wound -> bandages
@@ -1172,21 +1260,18 @@ export function processNightDonations(
     donatedText = `medical bandages, which ${tp.subj} ${v(t, 'wraps', 'wrap')} around ${tp.poss} wound`;
   } else if (getTotalWater(t) <= 0 && hasThirstInj) {
     // Priority 3: No water & thirst critical injury -> 2 days of water (1 drunk tonight)
-    // Since donations run before eatAndDrink or right after? Wait: check order!
-    // "Check for donations (night only)" -> "Eat and drink (night only)"!
-    // Giving 2 days clean water before eatAndDrink means they drink 1 day tonight and keep 1 day!
     addWaterToTribute(t, 2, true);
     donatedText = `two days' worth of purified water`;
   } else if (getTotalFood(t) <= 0 && hasHungerInj) {
     // Priority 4: No food & hunger critical injury -> 3 days of food (9 lbs)
     addFoodToTribute(t, 9, true);
     donatedText = `three days' worth of sealed Capitol rations (9 lbs)`;
-  } else if (insanityInjuries.length === 1) {
+  } else if (healingEnabled && insanityInjuries.length === 1) {
     // Priority 5: Level 1 insanity -> antipsychotic pills
     t.insanityPoints = Math.max(0, t.insanityPoints - t.insanityThreshold);
     const idx = t.criticalInjuries.findIndex((c) => c.kind === 'insanity');
     if (idx >= 0) t.criticalInjuries.splice(idx, 1);
-    recalculateStats(t);
+    recalculateStats(state, t);
     donatedText = `antipsychotic pills, which ${tp.subj} immediately ${v(t, 'takes', 'take')}, clearing ${tp.poss} mind`;
   } else if (currentWeaponTier <= 1) {
     const newWep = pickRandom(usableTierWeapons(2));
@@ -1227,7 +1312,7 @@ export function processNightDonations(
   }
 
   if (donatedText) {
-    t.donationFund -= 80;
+    t.donationFund -= threshold;
     logs.push({
       id: nextId('log'),
       category: 'sponsor',

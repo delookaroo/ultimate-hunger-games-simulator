@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Heart,
   Package,
   Shield,
@@ -76,6 +78,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   onSelectPage,
 }) => {
   const [bannerFailed, setBannerFailed] = useState(false);
+  const [standingsOpen, setStandingsOpen] = useState(false);
   const page = pages[currentIndex];
   const aliveCount = page.rosterSnapshot.filter((r) => r.alive).length;
 
@@ -301,124 +304,152 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
             )}
           </section>
 
-          {/* Compact Standings Snapshot */}
-          <aside className="bg-[#181F26] border border-[#2A3441] rounded-xl p-5 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-[#2A3441]">
-              <h2 className="text-base font-bold text-[#F8FAFC]">
-                Arena Standings
-              </h2>
-              <span className="text-xs font-mono tabular-nums text-[#D4AF37]">
-                {aliveCount} Alive
-              </span>
-            </div>
-
-            <div className="divide-y divide-[#2A3441] max-h-[600px] overflow-y-auto pr-1">
-              {page.rosterSnapshot.map((r) => (
-                <div
-                  key={r.id}
-                  className={`py-2.5 flex items-start justify-between gap-2 text-xs ${
-                    r.alive ? 'text-[#E6ECF2]' : 'text-[#64748B]'
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="font-semibold truncate">
-                      D{r.district} · {r.name}
-                    </div>
-                    <div className="text-[#94A3B8] mt-0.5 truncate">
-                      {r.alive
-                        ? `${LOCATION_NAMES[r.location]} · ${r.weaponName}${r.teamLeaderName ? ` · Team ${r.teamLeaderName}` : ''}`
-                        : `Deceased · ${r.causeOfDeath ?? 'Killed'}`}
-                    </div>
-                    {r.alive && r.injuryCount > 0 && (
-                      <div className="text-[#F59E0B] mt-0.5 leading-snug">
-                        {r.injuryCount} critical {r.injuryCount === 1 ? 'injury' : 'injuries'} ({r.injuryLabels.join(', ')})
-                      </div>
-                    )}
-                  </div>
-                  <div className="font-mono tabular-nums shrink-0 text-right">
-                    <div>{r.kills} K</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Current Teams in Play */}
-            <div className="pt-4 border-t border-[#2A3441] space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-[#F8FAFC]">
-                  Current Teams
-                </h3>
-                <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
-                  {(page.teamsSnapshot ?? []).length} Active
-                </span>
-              </div>
-
-              {(page.teamsSnapshot ?? []).length === 0 ? (
-                <p className="text-xs text-[#64748B]">
-                  No active teams in play.
+          {/* Compact Standings Snapshot (Hidden by default to prevent spoilers) */}
+          <aside className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setStandingsOpen((v) => !v)}
+              aria-expanded={standingsOpen}
+              className={`w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-[#1E2730] transition-colors cursor-pointer ${
+                standingsOpen ? 'border-b border-[#2A3441]' : ''
+              }`}
+            >
+              <div>
+                <h2 className="text-base font-bold text-[#F8FAFC]">
+                  Arena Standings
+                </h2>
+                <p className="text-xs text-[#94A3B8] mt-0.5">
+                  {standingsOpen
+                    ? 'Click to hide standings, teams & romances'
+                    : 'Hidden by default to avoid spoilers'}
                 </p>
-              ) : (
-                <div className="divide-y divide-[#2A3441]">
-                  {(page.teamsSnapshot ?? []).map((team) => {
-                    const formattedMembers = team.memberNames.map((name, i) =>
-                      i === 0 ? `${name} (Leader)` : name
-                    );
-                    return (
-                      <div
-                        key={team.id}
-                        className="py-2.5 first:pt-0 last:pb-0 text-xs space-y-1"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[#E6ECF2] truncate">
-                            Team {team.leaderName}
-                          </span>
-                          <span className="font-mono tabular-nums text-[#D4AF37] shrink-0">
-                            {team.memberNames.length} Members
-                          </span>
-                        </div>
-                        <div className="text-[#94A3B8] leading-snug">
-                          {LOCATION_NAMES[team.location]} ·{' '}
-                          {formatNameList(formattedMembers)}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-            {/* Current Romances in Play */}
-            <div className="pt-4 border-t border-[#2A3441] space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-[#F8FAFC]">
-                  Current Romances
-                </h3>
-                <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
-                  {(page.romancesSnapshot ?? []).length} Active
-                </span>
               </div>
+              <div className="flex items-center gap-2.5 shrink-0">
+                {standingsOpen && (
+                  <span className="text-xs font-mono tabular-nums text-[#D4AF37]">
+                    {aliveCount} Alive
+                  </span>
+                )}
+                {standingsOpen ? (
+                  <ChevronUp className="w-4 h-4 text-[#CBD5E1]" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-[#CBD5E1]" />
+                )}
+              </div>
+            </button>
 
-              {(page.romancesSnapshot ?? []).length === 0 ? (
-                <p className="text-xs text-[#64748B]">
-                  No active romances in play.
-                </p>
-              ) : (
-                <div className="divide-y divide-[#2A3441]">
-                  {(page.romancesSnapshot ?? []).map((rom) => (
+            {standingsOpen && (
+              <div className="p-5 space-y-4">
+                <div className="divide-y divide-[#2A3441] max-h-[600px] overflow-y-auto pr-1">
+                  {page.rosterSnapshot.map((r) => (
                     <div
-                      key={rom.id}
-                      className="py-2.5 first:pt-0 last:pb-0 text-xs space-y-0.5"
+                      key={r.id}
+                      className={`py-2.5 first:pt-0 flex items-start justify-between gap-2 text-xs ${
+                        r.alive ? 'text-[#E6ECF2]' : 'text-[#64748B]'
+                      }`}
                     >
-                      <div className="font-semibold text-[#F472B6] truncate">
-                        {rom.tributeAName} &amp; {rom.tributeBName}
+                      <div className="min-w-0">
+                        <div className="font-semibold truncate">
+                          D{r.district} · {r.name}
+                        </div>
+                        <div className="text-[#94A3B8] mt-0.5 truncate">
+                          {r.alive
+                            ? `${LOCATION_NAMES[r.location]} · ${r.weaponName}${r.teamLeaderName ? ` · Team ${r.teamLeaderName}` : ''}`
+                            : `Deceased · ${r.causeOfDeath ?? 'Killed'}`}
+                        </div>
+                        {r.alive && r.injuryCount > 0 && (
+                          <div className="text-[#F59E0B] mt-0.5 leading-snug">
+                            {r.injuryCount} critical {r.injuryCount === 1 ? 'injury' : 'injuries'} ({r.injuryLabels.join(', ')})
+                          </div>
+                        )}
                       </div>
-                      <div className="text-[#94A3B8]">
-                        District {rom.districtA} &amp; District {rom.districtB}
+                      <div className="font-mono tabular-nums shrink-0 text-right">
+                        <div>{r.kills} K</div>
                       </div>
                     </div>
                   ))}
                 </div>
-              )}
-            </div>
+
+                {/* Current Teams in Play */}
+                <div className="pt-4 border-t border-[#2A3441] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-[#F8FAFC]">
+                      Current Teams
+                    </h3>
+                    <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+                      {(page.teamsSnapshot ?? []).length} Active
+                    </span>
+                  </div>
+
+                  {(page.teamsSnapshot ?? []).length === 0 ? (
+                    <p className="text-xs text-[#64748B]">
+                      No active teams in play.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-[#2A3441]">
+                      {(page.teamsSnapshot ?? []).map((team) => {
+                        const formattedMembers = team.memberNames.map((name, i) =>
+                          i === 0 ? `${name} (Leader)` : name
+                        );
+                        return (
+                          <div
+                            key={team.id}
+                            className="py-2.5 first:pt-0 last:pb-0 text-xs space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-[#E6ECF2] truncate">
+                                Team {team.leaderName}
+                              </span>
+                              <span className="font-mono tabular-nums text-[#D4AF37] shrink-0">
+                                {team.memberNames.length} Members
+                              </span>
+                            </div>
+                            <div className="text-[#94A3B8] leading-snug">
+                              {LOCATION_NAMES[team.location]} ·{' '}
+                              {formatNameList(formattedMembers)}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Current Romances in Play */}
+                <div className="pt-4 border-t border-[#2A3441] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-[#F8FAFC]">
+                      Current Romances
+                    </h3>
+                    <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+                      {(page.romancesSnapshot ?? []).length} Active
+                    </span>
+                  </div>
+
+                  {(page.romancesSnapshot ?? []).length === 0 ? (
+                    <p className="text-xs text-[#64748B]">
+                      No active romances in play.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-[#2A3441]">
+                      {(page.romancesSnapshot ?? []).map((rom) => (
+                        <div
+                          key={rom.id}
+                          className="py-2.5 first:pt-0 last:pb-0 text-xs space-y-0.5"
+                        >
+                          <div className="font-semibold text-[#F472B6] truncate">
+                            {rom.tributeAName} &amp; {rom.tributeBName}
+                          </div>
+                          <div className="text-[#94A3B8]">
+                            District {rom.districtA} &amp; District {rom.districtB}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </aside>
         </div>
       )}

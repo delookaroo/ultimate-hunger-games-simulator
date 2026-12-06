@@ -26,6 +26,7 @@ import {
   killTribute,
   nextId,
   recordTeamFormed,
+  recordTeamLeaderChange,
   recordTeamMembershipEvent,
   tryBandageWound,
 } from './injuriesAndNeeds';
@@ -290,7 +291,7 @@ export function resolvePendingSpares(
     }
 
     if (!winnerHoldsField || !decider) {
-      if (escapeLocations && escapeLocations.length > 0) {
+      if (!state.finalEventOccurred && escapeLocations && escapeLocations.length > 0) {
         const dest = pickRandom(escapeLocations);
         loser.location = dest;
         logs.push({
@@ -303,18 +304,22 @@ export function resolvePendingSpares(
         logs.push({
           id: nextId('log'),
           category: 'combat',
-          text: `${loser.name} escapes wounded after ${getPronouns(loser).poss} opponent falls.`,
+          text: `${loser.name} survives wounded after ${getPronouns(loser).poss} opponent falls.`,
           involvedIds: [loser.id],
         });
       }
       continue;
     }
 
-    const spareProb = getSpareProbability(
-      getEffectiveMorality(decider),
-      loser.cha,
-      winnerTeamSize
-    );
+    const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
+    const spareProb =
+      livingCount <= 2
+        ? 0
+        : getSpareProbability(
+            getEffectiveMorality(decider),
+            loser.cha,
+            winnerTeamSize
+          );
 
     if (rollChance(spareProb)) {
       const winnerGroup =
@@ -322,7 +327,8 @@ export function resolvePendingSpares(
           ? getTeamMembers(state, decider.teamId)
           : [decider];
       const canAlly =
-        winnerGroup.length < 6 && canFormAlliance(state, winnerGroup, [loser]);
+        winnerGroup.length < state.config.teamSizeCap &&
+        canFormAlliance(state, winnerGroup, [loser]);
 
       if (canAlly && rollChance(0.5)) {
         const loserGroup =
@@ -370,14 +376,14 @@ export function resolvePendingSpares(
           involvedIds: [decider.id, loser.id],
         });
       } else {
-        if (escapeLocations && escapeLocations.length > 0) {
+        if (!state.finalEventOccurred && escapeLocations && escapeLocations.length > 0) {
           const dest = pickRandom(escapeLocations);
           loser.location = dest;
         }
         logs.push({
           id: nextId('log'),
           category: 'combat',
-          text: `${decider.name} chooses to spare ${loser.name}, letting ${getPronouns(loser).obj} limp away wounded.`,
+          text: `${decider.name} chooses to spare the wounded ${loser.name}.`,
           involvedIds: [decider.id, loser.id],
         });
       }
@@ -954,7 +960,7 @@ export function resolveChaoticFight(
   }
 
   // Assign escape locations to escaped swipers (keep teammates together if possible)
-  if (escapedSwipers.length > 0 && options.escapeLocations) {
+  if (!state.finalEventOccurred && escapedSwipers.length > 0 && options.escapeLocations) {
     const teamEscapeMap = new Map<string, LocationId>();
     for (const sw of escapedSwipers) {
       let dest: LocationId;
@@ -1016,7 +1022,9 @@ export function preRollRandomEncounter(
   party: TributeState[],
   otherPartiesInArea: TributeState[][]
 ): RandomEncounterPreRoll {
-  if (!rollChance(0.1)) return { occurred: false, isGood: false };
+  if (!rollChance(state.config.randomEncounterChance / 100)) {
+    return { occurred: false, isGood: false };
+  }
 
   const lowestCha = Math.min(...party.map((p) => p.cha));
   const goodChance = Math.max(0, Math.min(0.8, 0.2 + lowestCha * 0.15));
@@ -1139,11 +1147,15 @@ function triggerTrapOnParty(
     } else if (anyOwnerAlive) {
       const aliveOwners = owners.filter((o) => o.alive);
       const decider = getPartyLeader(state, aliveOwners);
-      const spProb = getSpareProbability(
-        getEffectiveMorality(decider),
-        unlucky.cha,
-        aliveOwners.length
-      );
+      const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
+      const spProb =
+        livingCount <= 2
+          ? 0
+          : getSpareProbability(
+              getEffectiveMorality(decider),
+              unlucky.cha,
+              aliveOwners.length
+            );
       if (rollChance(spProb)) {
         logs.push({
           id: nextId('log'),
@@ -1172,14 +1184,15 @@ function triggerTrapOnParty(
 
 export function pickEncounteredPartyInArea(
   location: LocationId,
-  otherPartiesInArea: TributeState[][]
+  otherPartiesInArea: TributeState[][],
+  tributeEncounterChance = 0.1
 ): TributeState[] | null {
   const aliveOtherParties = otherPartiesInArea
     .map((cand) => cand.filter((c) => c.alive))
     .filter((cand) => cand.length > 0);
   if (aliveOtherParties.length === 0) return null;
 
-  const findChance = location === 'cornucopia' ? 1.0 : 0.1;
+  const findChance = location === 'cornucopia' ? 1.0 : tributeEncounterChance;
   if (!rollChance(findChance)) return null;
 
   const allOtherTributes = aliveOtherParties.flat();
@@ -1235,7 +1248,8 @@ export function resolvePartyHuntAndEncounter(
   // Hunt for other tributes in the same area
   const foundParty = pickEncounteredPartyInArea(
     livingParty[0].location,
-    otherPartiesInArea
+    otherPartiesInArea,
+    state.config.tributeEncounterChance / 100
   );
 
   let trackerJackersUsedInAmbush = false;
@@ -1263,13 +1277,13 @@ export function resolvePartyHuntAndEncounter(
     if (canSneak) {
       // Unspotted: run vs sneak attack (or persuade if cha > dex)
       const diff = livingParty.length - foundParty.length;
+      const canNegotiate =
+        leaderA.cha > leaderA.dex &&
+        canFormAlliance(state, livingParty, foundParty);
       const wantsRun = rollChance(getRunProbability(diff, leaderA.courage));
 
-      if (wantsRun) {
-        if (
-          leaderA.cha > leaderA.dex &&
-          canFormAlliance(state, livingParty, foundParty)
-        ) {
+      if (wantsRun && (!state.finalEventOccurred || canNegotiate)) {
+        if (canNegotiate) {
           const spareProb = getSpareProbability(
             getEffectiveMorality(leaderB),
             leaderA.cha,
@@ -1458,7 +1472,8 @@ export function resolvePartyHuntAndEncounter(
           if (selfLeader.cha > selfLeader.dex) return 'persuade';
           if (selfLeader.cha === selfLeader.dex && rollChance(0.5)) return 'persuade';
         }
-        return 'run';
+        const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
+        return state.finalEventOccurred || livingCount <= 2 ? 'fight' : 'run';
       };
 
       const actionA = decideSpottedAction(livingParty, foundParty, leaderA);
@@ -1573,7 +1588,18 @@ export function resolvePartyHuntAndEncounter(
               'caught during pursuit'
             );
             if (!team.memberIds.includes(team.leaderId)) {
-              electNewTeamLeader(state, team);
+              const prevLeaderId = team.leaderId;
+              const newLeader = electNewTeamLeader(state, team);
+              if (newLeader && newLeader.id !== prevLeaderId) {
+                recordTeamLeaderChange(
+                  state,
+                  oldTeamId,
+                  state.tributes[prevLeaderId]?.name ?? 'Unknown',
+                  newLeader.name,
+                  phaseLabel,
+                  'previous leader caught during pursuit'
+                );
+              }
             }
           } else if (escaped.length === 1 && caught.length >= 2 && oldTeamId && state.teams[oldTeamId]) {
             const team = state.teams[oldTeamId];
@@ -1589,7 +1615,18 @@ export function resolvePartyHuntAndEncounter(
               'escaped pursuit alone'
             );
             if (!team.memberIds.includes(team.leaderId)) {
-              electNewTeamLeader(state, team);
+              const prevLeaderId = team.leaderId;
+              const newLeader = electNewTeamLeader(state, team);
+              if (newLeader && newLeader.id !== prevLeaderId) {
+                recordTeamLeaderChange(
+                  state,
+                  oldTeamId,
+                  state.tributes[prevLeaderId]?.name ?? 'Unknown',
+                  newLeader.name,
+                  phaseLabel,
+                  'previous leader escaped pursuit'
+                );
+              }
             }
           } else {
             if (oldTeamId && state.teams[oldTeamId]) {
@@ -1740,9 +1777,9 @@ export function resolvePartyHuntAndEncounter(
       }
     }
   } else if (preRoll.kind === 'poison_berries') {
-    const recognized = postCombatParty.some((p) =>
-      rollChance(getPerceptionProbability(p.int))
-    );
+    const recognized =
+      state.config.nightlockForAll ||
+      postCombatParty.some((p) => rollChance(getPerceptionProbability(p.int)));
     if (recognized) {
       postCombatParty[0].nightlockBerries += 1;
       logs.push({
@@ -1798,7 +1835,9 @@ export function resolvePartyHuntAndEncounter(
 
     const possibleItems: string[] = [];
     if (recipient.bandages === 0) possibleItems.push('bandages');
-    if (recipient.antipsychotics === 0) possibleItems.push('antipsychotics');
+    if (state.config.healingCriticalInjuriesEnabled && recipient.antipsychotics === 0) {
+      possibleItems.push('antipsychotics');
+    }
 
     const curWepTier = WEAPONS[recipient.weaponId]?.tier ?? 0;
     const betterWeapons = Object.values(WEAPONS).filter(
@@ -1821,10 +1860,11 @@ export function resolvePartyHuntAndEncounter(
       if (recipient.int >= 4) possibleItems.push('rope');
     }
 
+    const fallbackChoice = state.config.healingCriticalInjuriesEnabled
+      ? pickRandom(['bandages', 'antipsychotics'])
+      : 'bandages';
     const chosen =
-      possibleItems.length > 0
-        ? pickRandom(possibleItems)
-        : pickRandom(['bandages', 'antipsychotics']);
+      possibleItems.length > 0 ? pickRandom(possibleItems) : fallbackChoice;
 
     if (chosen === 'bandages') {
       recipient.bandages += 1;
@@ -1956,9 +1996,9 @@ export function resolvePartyHuntAndEncounter(
         });
 
         if (stolenBerries > 0) {
-          const recognized = postCombatParty.some((p) =>
-            rollChance(getPerceptionProbability(p.int))
-          );
+          const recognized =
+            state.config.nightlockForAll ||
+            postCombatParty.some((p) => rollChance(getPerceptionProbability(p.int)));
           if (recognized) {
             postCombatParty[0].nightlockBerries += stolenBerries;
             logs.push({

@@ -18,8 +18,12 @@ import {
   EngineState,
   Morality,
   Pronouns,
+  SimulationConfig,
   SimulationPage,
   TributeSetup,
+  getDefaultArmorSpawns,
+  getDefaultSimulationConfig,
+  getDefaultWeaponSpawns,
 } from './engine/types';
 
 type TributesPerDistrict = 1 | 2 | 3 | 4;
@@ -56,6 +60,10 @@ export default function App() {
   const [editingTribute, setEditingTribute] = useState<TributeSetup | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [allowCustomStatTotals, setAllowCustomStatTotals] = useState(false);
+  const [editVariablesOpen, setEditVariablesOpen] = useState(false);
+  const [simConfig, setSimConfig] = useState<SimulationConfig>(() =>
+    getDefaultSimulationConfig(2)
+  );
 
   // Simulation state & page history
   const [mode, setMode] = useState<'setup' | 'simulating'>('setup');
@@ -65,6 +73,27 @@ export default function App() {
 
   const roster = allSlots.filter((t) => t.slot <= tributesPerDistrict);
   const allReady = roster.every((t) => t.isEdited);
+
+  const handleChangeTributesPerDistrict = (nextCount: TributesPerDistrict) => {
+    const prevDefWeapons = getDefaultWeaponSpawns(tributesPerDistrict);
+    const prevDefArmors = getDefaultArmorSpawns(tributesPerDistrict);
+    setSimConfig((prev) => ({
+      ...prev,
+      weaponSpawns:
+        prev.weaponSpawns === prevDefWeapons
+          ? getDefaultWeaponSpawns(nextCount)
+          : prev.weaponSpawns,
+      armorSpawns:
+        prev.armorSpawns === prevDefArmors
+          ? getDefaultArmorSpawns(nextCount)
+          : prev.armorSpawns,
+    }));
+    setTributesPerDistrict(nextCount);
+  };
+
+  const handleResetSimConfig = () => {
+    setSimConfig(getDefaultSimulationConfig(tributesPerDistrict));
+  };
 
   const handleSaveTribute = (updated: TributeSetup) => {
     setAllSlots((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
@@ -181,7 +210,10 @@ export default function App() {
 
   const handleStartSimulation = () => {
     if (!allReady) return;
-    const { engineState: initEngine, initialPage } = createInitialSimulation(roster);
+    const { engineState: initEngine, initialPage } = createInitialSimulation(
+      roster,
+      simConfig
+    );
     setEngineState(initEngine);
     setPages([initialPage]);
     setCurrentPageIndex(0);
@@ -303,7 +335,12 @@ export default function App() {
             tributesPerDistrict={tributesPerDistrict}
             allowCustomStatTotals={allowCustomStatTotals}
             onToggleCustomStatTotals={setAllowCustomStatTotals}
-            onChangeTributesPerDistrict={setTributesPerDistrict}
+            editVariablesOpen={editVariablesOpen}
+            onToggleEditVariables={setEditVariablesOpen}
+            simConfig={simConfig}
+            onChangeSimConfig={setSimConfig}
+            onResetSimConfig={handleResetSimConfig}
+            onChangeTributesPerDistrict={handleChangeTributesPerDistrict}
             onEditTribute={(t) => setEditingTribute(t)}
             onAutoFillRemaining={handleAutoFillRemaining}
             onRandomizeAll={handleRandomizeAll}

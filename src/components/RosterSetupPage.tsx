@@ -11,7 +11,15 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import cornucopiaHeroImg from '../assets/images/arena_cornucopia_hero_1796532381087.jpg';
-import { Courage, Morality, Pronouns, TributeSetup } from '../engine/types';
+import {
+  Courage,
+  Morality,
+  Pronouns,
+  SimulationConfig,
+  TributeSetup,
+  getDefaultArmorSpawns,
+  getDefaultWeaponSpawns,
+} from '../engine/types';
 import { generateBalancedStats } from './TributeModal';
 
 export interface BulkApplyPayload {
@@ -28,6 +36,11 @@ interface RosterSetupPageProps {
   tributesPerDistrict: 1 | 2 | 3 | 4;
   allowCustomStatTotals: boolean;
   onToggleCustomStatTotals: (allow: boolean) => void;
+  editVariablesOpen: boolean;
+  onToggleEditVariables: (open: boolean) => void;
+  simConfig: SimulationConfig;
+  onChangeSimConfig: (next: SimulationConfig) => void;
+  onResetSimConfig: () => void;
   onChangeTributesPerDistrict: (count: 1 | 2 | 3 | 4) => void;
   onEditTribute: (tribute: TributeSetup) => void;
   onAutoFillRemaining: () => void;
@@ -44,11 +57,34 @@ const DISTRICT_SIZE_OPTIONS: { count: 1 | 2 | 3 | 4; total: number }[] = [
   { count: 4, total: 48 },
 ];
 
+const PERCENT_STEP_5 = Array.from({ length: 21 }, (_, i) => i * 5);
+const COUNT_0_TO_48 = Array.from({ length: 49 }, (_, i) => i);
+const COUNT_1_TO_48 = Array.from({ length: 48 }, (_, i) => i + 1);
+const RATE_MULTIPLIERS_10 = [0, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const TEAM_ODDS_MULTIPLIERS = [0, 0.5, 1, 2, 3, 4, 5];
+const DONATION_THRESHOLD_VALUES = [
+  1, 5, 10, 15, 20, 30, 40, 50, 60, 70, 80, 100, 120, 140, 160, 180, 200, 220,
+  240, 260, 280, 300, 320,
+];
+const CRITICAL_INJURY_LIMIT_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const FINAL_EVENT_WINDOW_STARTS = [1, 6, 11, 16, 21, 26, 31, 36, 41, 46];
+
+function formatMultiplierLabel(val: number, zeroLabel = '0x (Off)'): string {
+  if (val === 0) return zeroLabel;
+  if (val === 0.5) return '½x';
+  return `${val}x`;
+}
+
 export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   tributes,
   tributesPerDistrict,
   allowCustomStatTotals,
   onToggleCustomStatTotals,
+  editVariablesOpen,
+  onToggleEditVariables,
+  simConfig,
+  onChangeSimConfig,
+  onResetSimConfig,
   onChangeTributesPerDistrict,
   onEditTribute,
   onAutoFillRemaining,
@@ -57,6 +93,12 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   onBulkApply,
   onStartSimulation,
 }) => {
+  const updateConfig = <K extends keyof SimulationConfig>(
+    key: K,
+    value: SimulationConfig[K]
+  ) => {
+    onChangeSimConfig({ ...simConfig, [key]: value });
+  };
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkStr, setBulkStr] = useState(2);
@@ -235,6 +277,16 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
               />
               <span>Allow custom stat totals</span>
+            </label>
+
+            <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
+              <input
+                type="checkbox"
+                checked={editVariablesOpen}
+                onChange={(e) => onToggleEditVariables(e.target.checked)}
+                className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
+              />
+              <span>Edit game variables</span>
             </label>
 
             <div className="flex items-center gap-3 text-sm">
@@ -604,6 +656,526 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
           </div>
         )}
       </section>
+
+      {/* Game Variables Panel (shown when "Edit game variables" is checked) */}
+      {editVariablesOpen && (
+        <section
+          aria-label="Game Variables"
+          className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden"
+        >
+          <div className="px-6 py-4 border-b border-[#2A3441] flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <SlidersHorizontal className="w-4 h-4 text-[#D4AF37] shrink-0" />
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-[#F8FAFC]">
+                  Game Variables
+                </h2>
+                <p className="text-xs text-[#94A3B8]">
+                  Customize arena probabilities, Cornucopia loot counts, alliance rules, relationships, and survival mechanics.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onResetSimConfig}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:text-[#F8FAFC] hover:border-[#64748B] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Reset Variables to Defaults
+            </button>
+          </div>
+
+          <div className="p-6 space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+              {/* 1. Event chance */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Event chance
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Arena disaster or Cornucopia restock (default 10%)
+                </span>
+                <select
+                  value={simConfig.eventChance}
+                  onChange={(e) => updateConfig('eventChance', Number(e.target.value))}
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {PERCENT_STEP_5.map((pct) => (
+                    <option key={pct} value={pct}>
+                      {pct}%
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* 2. Random encounter chance */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Random encounter chance
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Springs, berries, tracker jackers, drops (default 10%)
+                </span>
+                <select
+                  value={simConfig.randomEncounterChance}
+                  onChange={(e) =>
+                    updateConfig('randomEncounterChance', Number(e.target.value))
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {PERCENT_STEP_5.map((pct) => (
+                    <option key={pct} value={pct}>
+                      {pct}%
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* 3. Tribute encounter chance */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Tribute encounter chance
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Chance to run into another party outside Cornucopia (default 10%)
+                </span>
+                <select
+                  value={simConfig.tributeEncounterChance}
+                  onChange={(e) =>
+                    updateConfig('tributeEncounterChance', Number(e.target.value))
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {PERCENT_STEP_5.map((pct) => (
+                    <option key={pct} value={pct}>
+                      {pct}%
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* 4. Odds of rain */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Odds of rain
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Rain probability each day and night (default 10%)
+                </span>
+                <select
+                  value={simConfig.rainChance}
+                  onChange={(e) => updateConfig('rainChance', Number(e.target.value))}
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {PERCENT_STEP_5.map((pct) => (
+                    <option key={pct} value={pct}>
+                      {pct}%
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* 5. Odds of rain storm being a thunderstorm */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Thunderstorm chance during rain
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Odds a rain storm is a thunderstorm (default 25%)
+                </span>
+                <select
+                  value={simConfig.thunderstormChance}
+                  onChange={(e) =>
+                    updateConfig('thunderstormChance', Number(e.target.value))
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {PERCENT_STEP_5.map((pct) => (
+                    <option key={pct} value={pct}>
+                      {pct}%
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* 6. Number of Weapon Spawns */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Number of weapon spawns
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Cornucopia &amp; restock weapons (default {getDefaultWeaponSpawns(tributesPerDistrict)})
+                </span>
+                <select
+                  value={simConfig.weaponSpawns}
+                  onChange={(e) =>
+                    updateConfig('weaponSpawns', Number(e.target.value))
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {COUNT_0_TO_48.map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* 7. Number of Armor Spawns */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Number of armor spawns
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Cornucopia &amp; restock armor (default {getDefaultArmorSpawns(tributesPerDistrict)})
+                </span>
+                <select
+                  value={simConfig.armorSpawns}
+                  onChange={(e) =>
+                    updateConfig('armorSpawns', Number(e.target.value))
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {COUNT_0_TO_48.map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* 8. Team size cap */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Team size cap
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Max members per team; &gt;6 uses group-of-6 rules (default 6)
+                </span>
+                <select
+                  value={simConfig.teamSizeCap}
+                  onChange={(e) =>
+                    updateConfig('teamSizeCap', Number(e.target.value))
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {COUNT_1_TO_48.map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* 9. Odds of being on a team multiplier */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Odds of being on a team multiplier
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Scales team formation &amp; recruitment; 0x disables teams (default 1x)
+                </span>
+                <select
+                  value={simConfig.teamOddsMultiplier}
+                  onChange={(e) =>
+                    updateConfig('teamOddsMultiplier', Number(e.target.value))
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {TEAM_ODDS_MULTIPLIERS.map((m) => (
+                    <option key={m} value={m}>
+                      {formatMultiplierLabel(m, '0x (Teams Off)')}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* 10. Romance/Seduction rate multiplier */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Romance / Seduction rate multiplier
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Scales seduction chance; 0x turns off romance (default 1x)
+                </span>
+                <select
+                  value={simConfig.romanceRateMultiplier}
+                  onChange={(e) =>
+                    updateConfig('romanceRateMultiplier', Number(e.target.value))
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {RATE_MULTIPLIERS_10.map((m) => (
+                    <option key={m} value={m}>
+                      {formatMultiplierLabel(m, '0x (Romance Off)')}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* 11. Horniness */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Horniness
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Nightly odds of sex for romantic couples (default 25%)
+                </span>
+                <select
+                  value={simConfig.horninessChance}
+                  onChange={(e) =>
+                    updateConfig('horninessChance', Number(e.target.value))
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {PERCENT_STEP_5.map((pct) => (
+                    <option key={pct} value={pct}>
+                      {pct}%
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* 12. Betrayal rate multiplier */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Betrayal rate multiplier
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Scales nightly betrayal chance; 0x disables betrayal (default 1x)
+                </span>
+                <select
+                  value={simConfig.betrayalRateMultiplier}
+                  onChange={(e) =>
+                    updateConfig('betrayalRateMultiplier', Number(e.target.value))
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {RATE_MULTIPLIERS_10.map((m) => (
+                    <option key={m} value={m}>
+                      {formatMultiplierLabel(m, '0x (Betrayal Off)')}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* 13. Donation threshold */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Donation threshold
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Sponsor funds needed for a parachute (default 80)
+                </span>
+                <select
+                  value={
+                    simConfig.donationThreshold === null
+                      ? 'off'
+                      : String(simConfig.donationThreshold)
+                  }
+                  onChange={(e) =>
+                    updateConfig(
+                      'donationThreshold',
+                      e.target.value === 'off' ? null : Number(e.target.value)
+                    )
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {DONATION_THRESHOLD_VALUES.map((val) => (
+                    <option key={val} value={String(val)}>
+                      {val}
+                    </option>
+                  ))}
+                  <option value="off">Off (No Donations)</option>
+                </select>
+              </label>
+
+              {/* 14. Critical injury limit */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Critical injury limit
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Fatal injury cap; higher caps allow extra wounds &amp; insanity (default 3)
+                </span>
+                <select
+                  value={
+                    simConfig.criticalInjuryLimit === null
+                      ? 'unlimited'
+                      : String(simConfig.criticalInjuryLimit)
+                  }
+                  onChange={(e) =>
+                    updateConfig(
+                      'criticalInjuryLimit',
+                      e.target.value === 'unlimited'
+                        ? null
+                        : Number(e.target.value)
+                    )
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {CRITICAL_INJURY_LIMIT_VALUES.map((val) => (
+                    <option key={val} value={String(val)}>
+                      {val}
+                    </option>
+                  ))}
+                  <option value="unlimited">Unlimited</option>
+                </select>
+              </label>
+
+              {/* 15. Final event window */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Final event window
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Nights when the Cornucopia finale triggers (default Night 16 - Night 20)
+                </span>
+                <select
+                  value={simConfig.finalEventWindowStart}
+                  onChange={(e) =>
+                    updateConfig('finalEventWindowStart', Number(e.target.value))
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {FINAL_EVENT_WINDOW_STARTS.map((start) => (
+                    <option key={start} value={start}>
+                      Night {start} - Night {start + 4}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {/* Boolean Rule Toggles (6 remaining variables = 21 total) */}
+            <div className="pt-4 border-t border-[#2A3441] grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {/* 15. Cheating */}
+              <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={simConfig.cheatingEnabled}
+                  onChange={(e) =>
+                    updateConfig('cheatingEnabled', e.target.checked)
+                  }
+                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-[#F8FAFC]">
+                    Cheating (affairs)
+                  </div>
+                  <div className="text-[11px] text-[#94A3B8]">
+                    Allow tributes already in a romance to have affairs (default: On)
+                  </div>
+                </div>
+              </label>
+
+              {/* 16. Critical Injury stat decreases */}
+              <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={simConfig.criticalInjuryStatDecreases}
+                  onChange={(e) =>
+                    updateConfig('criticalInjuryStatDecreases', e.target.checked)
+                  }
+                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-[#F8FAFC]">
+                    Critical injury stat decreases
+                  </div>
+                  <div className="text-[11px] text-[#94A3B8]">
+                    Apply stat penalties from wounds, illness, and deprivation (default: On)
+                  </div>
+                </div>
+              </label>
+
+              {/* 17. Death from starvation */}
+              <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={simConfig.starvationDeathEnabled}
+                  onChange={(e) =>
+                    updateConfig('starvationDeathEnabled', e.target.checked)
+                  }
+                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-[#F8FAFC]">
+                    Death from starvation
+                  </div>
+                  <div className="text-[11px] text-[#94A3B8]">
+                    If off, tributes take starvation injuries but cannot die from hunger (default: On)
+                  </div>
+                </div>
+              </label>
+
+              {/* 18. Death from dehydration */}
+              <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={simConfig.dehydrationDeathEnabled}
+                  onChange={(e) =>
+                    updateConfig('dehydrationDeathEnabled', e.target.checked)
+                  }
+                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-[#F8FAFC]">
+                    Death from dehydration
+                  </div>
+                  <div className="text-[11px] text-[#94A3B8]">
+                    If off, tributes take dehydration injuries but cannot die from thirst (default: On)
+                  </div>
+                </div>
+              </label>
+
+              {/* 19. Healing from critical injuries */}
+              <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={simConfig.healingCriticalInjuriesEnabled}
+                  onChange={(e) =>
+                    updateConfig(
+                      'healingCriticalInjuriesEnabled',
+                      e.target.checked
+                    )
+                  }
+                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-[#F8FAFC]">
+                    Healing from critical injuries
+                  </div>
+                  <div className="text-[11px] text-[#94A3B8]">
+                    If off, critical injuries never heal &amp; antipsychotics do not spawn; bandages prevent infections (default: On)
+                  </div>
+                </div>
+              </label>
+
+              {/* 20. Nightlock for all */}
+              <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={simConfig.nightlockForAll}
+                  onChange={(e) =>
+                    updateConfig('nightlockForAll', e.target.checked)
+                  }
+                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-[#F8FAFC]">
+                    Nightlock for all
+                  </div>
+                  <div className="text-[11px] text-[#94A3B8]">
+                    All tributes start with nightlock berries and always recognize them regardless of INT (default: Off)
+                  </div>
+                </div>
+              </label>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Districts Grid */}
       <section aria-label="District Tributes">

@@ -5,6 +5,7 @@ import {
   LocationId,
   LogEntry,
   RomanceRecord,
+  SimulationConfig,
   SimulationPage,
   TeamSnapshot,
   TeamState,
@@ -12,6 +13,7 @@ import {
   TributeSnapshot,
   TributeState,
   WEAPONS,
+  getDefaultSimulationConfig,
 } from './types';
 import {
   addFoodToTribute,
@@ -146,10 +148,10 @@ function rollCornucopiaArmor(): string {
 }
 
 function spawnCornucopiaLoot(state: EngineState): void {
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < state.config.weaponSpawns; i++) {
     state.cornucopiaWeapons.push(rollCornucopiaWeapon());
   }
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < state.config.armorSpawns; i++) {
     state.cornucopiaArmors.push(rollCornucopiaArmor());
   }
 }
@@ -268,27 +270,40 @@ function setPartyLocation(
   party: TributeState[],
   loc: LocationId
 ): void {
+  const targetLoc: LocationId = state.finalEventOccurred ? 'cornucopia' : loc;
   const teamIds = new Set<string>();
   for (const m of party) {
-    if (m.alive) m.location = loc;
+    if (m.alive) m.location = targetLoc;
     if (m.teamId) teamIds.add(m.teamId);
   }
   for (const teamId of teamIds) {
     const team = state.teams[teamId];
     if (team) {
-      team.location = loc;
+      team.location = targetLoc;
       for (const memberId of team.memberIds) {
         const mem = state.tributes[memberId];
-        if (mem && mem.alive) mem.location = loc;
+        if (mem && mem.alive) mem.location = targetLoc;
       }
     }
   }
 }
 
-export function createInitialSimulation(setups: TributeSetup[]): {
+export function createInitialSimulation(
+  setups: TributeSetup[],
+  configOverrides?: Partial<SimulationConfig>
+): {
   engineState: EngineState;
   initialPage: SimulationPage;
 } {
+  const tributesPerDistrict = Math.max(
+    1,
+    Math.min(4, Math.round(setups.length / 12))
+  ) as 1 | 2 | 3 | 4;
+  const resolvedConfig: SimulationConfig = {
+    ...getDefaultSimulationConfig(tributesPerDistrict),
+    ...configOverrides,
+  };
+
   const sortedSetups = [...setups].sort((a, b) =>
     a.district !== b.district ? a.district - b.district : a.slot - b.slot
   );
@@ -338,7 +353,7 @@ export function createInitialSimulation(setups: TributeSetup[]): {
       untreatedWater: 0,
       bandages: 0,
       antipsychotics: 0,
-      nightlockBerries: 0,
+      nightlockBerries: resolvedConfig.nightlockForAll ? 1 : 0,
       trap: null,
       hunger: 0,
       thirst: 0,
@@ -358,6 +373,7 @@ export function createInitialSimulation(setups: TributeSetup[]): {
   }
 
   const state: EngineState = {
+    config: resolvedConfig,
     dayNumber: 1,
     pendingPhase: { type: 'day', dayNumber: 1, skipRandomEvent: true },
     tributes,
@@ -549,6 +565,7 @@ export function createInitialSimulation(setups: TributeSetup[]): {
       ...shuffle(finalBloodbathWinners.filter((w) => w.id !== leader.id)),
     ];
 
+    const healingEnabled = state.config.healingCriticalInjuriesEnabled;
     for (const w of ordered) {
       const wRes = chooseBestWeaponFromPool(w, state.cornucopiaWeapons, true);
       w.weaponId = wRes.chosenId;
@@ -558,7 +575,9 @@ export function createInitialSimulation(setups: TributeSetup[]): {
       w.armorId = aRes.chosenId;
       state.cornucopiaArmors = aRes.remainingPool;
 
-      w.antipsychotics += 1;
+      if (healingEnabled) {
+        w.antipsychotics += 1;
+      }
       w.bandages += 2;
       addFoodToTribute(w, 15, true);
       w.treatedWater = 2;
@@ -571,7 +590,7 @@ export function createInitialSimulation(setups: TributeSetup[]): {
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `${formatTributeNames(ordered)} ${pv(ordered, 'claims', 'claim')} victory at the Cornucopia, stocking up on the best weapons and armor, 5 days of rations, bandages, antipsychotic pills, and mines (${mineHolder.name} takes the mines).`,
+      text: `${formatTributeNames(ordered)} ${pv(ordered, 'claims', 'claim')} victory at the Cornucopia, stocking up on the best weapons and armor, 5 days of rations, bandages, ${healingEnabled ? 'antipsychotic pills, ' : ''}and mines (${mineHolder.name} takes the mines).`,
       involvedIds: ordered.map((w) => w.id),
     });
 
@@ -789,7 +808,9 @@ function resolveFinalTwoTributes(
       }
       tA.teamId = null;
       tB.teamId = null;
-      resolveTeamVsTeamCombat(state, [tA], [tB], logs, phaseLabel);
+      while (tA.alive && tB.alive) {
+        resolveTeamVsTeamCombat(state, [tA], [tB], logs, phaseLabel);
+      }
       const survivors = [tA, tB].filter((t) => t.alive);
       state.gameOver = true;
       state.victorIds = survivors.map((s) => s.id);
@@ -849,7 +870,9 @@ function resolveFinalTwoTributes(
   }
   tA.teamId = null;
   tB.teamId = null;
-  resolveTeamVsTeamCombat(state, [tA], [tB], logs, phaseLabel);
+  while (tA.alive && tB.alive) {
+    resolveTeamVsTeamCombat(state, [tA], [tB], logs, phaseLabel);
+  }
   const survivors = [tA, tB].filter((t) => t.alive);
   state.gameOver = true;
   state.victorIds = survivors.map((s) => s.id);
@@ -877,13 +900,17 @@ function resolveStandoffByStarvation(
   // Simulate nights sitting at Cornucopia (unlimited water at Cornucopia, only food runs out -> hunger)
   let safety = 0;
   let calledOffForDualDeath = false;
+  let staleRounds = 0;
 
   while (
     state.tributes[tA.id].alive &&
     state.tributes[tB.id].alive &&
-    safety < 100
+    safety < 200
   ) {
     safety += 1;
+    const prevInjA = state.tributes[tA.id].criticalInjuries.length;
+    const prevInjB = state.tributes[tB.id].criticalInjuries.length;
+
     const preview = deepCloneState(state);
     const pA = preview.tributes[tA.id];
     const pB = preview.tributes[tB.id];
@@ -909,17 +936,64 @@ function resolveStandoffByStarvation(
 
     Object.assign(state, preview);
     logs.push(...stepLogs);
+
+    const curAState = state.tributes[tA.id];
+    const curBState = state.tributes[tB.id];
+    const curInjA = curAState.criticalInjuries.length;
+    const curInjB = curBState.criticalInjuries.length;
+    if (getTotalFood(curAState) <= 0 && getTotalFood(curBState) <= 0 && curInjA === prevInjA && curInjB === prevInjB) {
+      staleRounds += 1;
+    } else {
+      staleRounds = 0;
+    }
+
+    // If neither can die from starvation/injuries (e.g., starvation death off or unlimited injury cap), break the stalemate
+    if (
+      curAState.alive &&
+      curBState.alive &&
+      (!state.config.starvationDeathEnabled || state.config.criticalInjuryLimit === null) &&
+      staleRounds >= 8
+    ) {
+      break;
+    }
   }
 
   const curA = state.tributes[tA.id];
   const curB = state.tributes[tB.id];
+
+  if (calledOffForDualDeath) {
+    state.gameOver = true;
+    state.victorIds = [curA.id, curB.id];
+    state.victoryMessage = `${curA.name} (District ${curA.district}) and ${curB.name} (District ${curB.district}) are crowned joint Victors of the Hunger Games!`;
+    return true;
+  }
+
+  if (curA.alive && curB.alive) {
+    logs.push({
+      id: nextId('log'),
+      category: 'combat',
+      text: `Seeing that neither ${curA.name} nor ${curB.name} will perish from waiting it out, the Gamemakers force them to fight to the death!`,
+      involvedIds: [curA.id, curB.id],
+    });
+    if (curA.teamId && state.teams[curA.teamId]) {
+      const tmId = curA.teamId;
+      delete state.teams[tmId];
+      endTeamRecord(state, tmId, phaseLabel, 'forced to fight in the finale');
+    }
+    curA.teamId = null;
+    curB.teamId = null;
+    while (curA.alive && curB.alive) {
+      resolveTeamVsTeamCombat(state, [curA], [curB], logs, phaseLabel);
+    }
+  }
+
   const survivors = [curA, curB].filter((t) => t.alive);
   state.gameOver = true;
   state.victorIds = survivors.map((s) => s.id);
-  if (survivors.length === 2 || calledOffForDualDeath) {
-    state.victoryMessage = `${curA.name} (District ${curA.district}) and ${curB.name} (District ${curB.district}) are crowned joint Victors of the Hunger Games!`;
-  } else if (survivors.length === 1) {
+  if (survivors.length === 1) {
     state.victoryMessage = `${survivors[0].name} of District ${survivors[0].district} outlasts ${survivors[0].id === curA.id ? curB.name : curA.name} and becomes the Victor!`;
+  } else {
+    state.victoryMessage = 'Both final tributes perished simultaneously. There is no victor.';
   }
   return true;
 }
@@ -929,12 +1003,13 @@ function runArenaDisasterOrRestock(
   dayNumber: number,
   isNight: boolean
 ): SimulationPage | null {
-  const eventChance = isNight ? 0.1 : 0.05;
+  const eventChance = state.config.eventChance / 100;
   if (!rollChance(eventChance)) return null;
 
   const phaseLabel = `Arena Event (${isNight ? 'Night' : 'Day'} ${dayNumber})`;
   const deathsBefore = state.deathLog.length;
   const logs: LogEntry[] = [];
+  const healingEnabled = state.config.healingCriticalInjuriesEnabled;
 
   if (rollChance(0.25)) {
     // RESTOCK EVENT
@@ -942,16 +1017,19 @@ function runArenaDisasterOrRestock(
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `A massive Restock siren echoes across the arena! Fresh weapons, armor, rations, bandages, and antipsychotic pills appear at the Cornucopia.`,
+      text: `A massive Restock siren echoes across the arena! Fresh weapons, armor, rations, ${healingEnabled ? 'bandages, and antipsychotic pills' : 'and bandages'} appear at the Cornucopia.`,
     });
 
     const parties = getActiveParties(state);
     const alreadyAtCornucopia: TributeState[][] = [];
     const travelersSwiping: TributeState[] = [];
     const travelersFighting: TributeState[] = [];
+    const injuryCap = state.config.criticalInjuryLimit;
 
     for (const party of parties) {
-      const healthy = party.filter((m) => m.criticalInjuries.length < 2);
+      const healthy = party.filter((m) =>
+        injuryCap === null ? true : m.criticalInjuries.length < Math.max(1, injuryCap - 1)
+      );
       if (healthy.length === 0) {
         logs.push({
           id: nextId('log'),
@@ -980,7 +1058,7 @@ function runArenaDisasterOrRestock(
           h.armorId = aRes.chosenId;
           state.cornucopiaArmors = aRes.remainingPool;
           if (h.bandages === 0) h.bandages += 1;
-          if (h.antipsychotics === 0) h.antipsychotics += 1;
+          if (healingEnabled && h.antipsychotics === 0) h.antipsychotics += 1;
           addFoodToTribute(h, 15, true);
           h.treatedWater = 2;
         }
@@ -990,7 +1068,7 @@ function runArenaDisasterOrRestock(
           text: `Already camped at the Cornucopia, ${formatTributeNames(ordered)} immediately ${pv(ordered, 'stocks', 'stock')} up on the Restock supplies.`,
           involvedIds: ordered.map((h) => h.id),
         });
-        if (dec === 'run' || dec === 'swipe') {
+        if (!state.finalEventOccurred && (dec === 'run' || dec === 'swipe')) {
           const dest = pickRandom(['forest', 'field', 'lake'] as LocationId[]);
           setPartyLocation(state, party, dest);
           logs.push({
@@ -1004,7 +1082,9 @@ function runArenaDisasterOrRestock(
           logs.push({
             id: nextId('log'),
             category: 'combat',
-            text: `${formatTributeNames(ordered)} ${pv(ordered, 'stays', 'stay')} at the Cornucopia to fight any challengers!`,
+            text: state.finalEventOccurred
+              ? `${formatTributeNames(ordered)} ${pv(ordered, 'cannot', 'cannot')} leave the Cornucopia and ${pv(ordered, 'stays', 'stay')} to fight any challengers!`
+              : `${formatTributeNames(ordered)} ${pv(ordered, 'stays', 'stay')} at the Cornucopia to fight any challengers!`,
             involvedIds: ordered.map((h) => h.id),
           });
         }
@@ -1019,10 +1099,14 @@ function runArenaDisasterOrRestock(
         } else if (dec === 'swipe') {
           setPartyLocation(state, healthy, 'cornucopia');
           travelersSwiping.push(...healthy);
-          if (healthy.some((h) => h.bandages === 0 || h.antipsychotics === 0)) {
+          if (
+            healthy.some(
+              (h) => h.bandages === 0 || (healingEnabled && h.antipsychotics === 0)
+            )
+          ) {
             for (const h of healthy) {
               if (h.bandages === 0) h.bandages += 1;
-              if (h.antipsychotics === 0) h.antipsychotics += 1;
+              if (healingEnabled && h.antipsychotics === 0) h.antipsychotics += 1;
               if (h.weaponId === 'fists') {
                 const usable = state.cornucopiaWeapons.filter((w) => canUseWeapon(h, w));
                 if (usable.length > 0) {
@@ -1074,7 +1158,7 @@ function runArenaDisasterOrRestock(
     const engagedSwipers: TributeState[] = [];
 
     for (const sw of travelersSwiping) {
-      if (travelersFighting.length === 0 || sw.dex > maxFighterDex) {
+      if (!state.finalEventOccurred && (travelersFighting.length === 0 || sw.dex > maxFighterDex)) {
         const dest = pickRandom(outerRegions);
         sw.location = dest;
         if (sw.teamId && state.teams[sw.teamId]) state.teams[sw.teamId].location = dest;
@@ -1097,7 +1181,10 @@ function runArenaDisasterOrRestock(
         engagedSwipers,
         logs,
         phaseLabel,
-        { allowCornucopiaMidLoot: true, escapeLocations: outerRegions }
+        {
+          allowCornucopiaMidLoot: true,
+          escapeLocations: state.finalEventOccurred ? undefined : outerRegions,
+        }
       );
       winners = res.winningParty;
     }
@@ -1133,7 +1220,7 @@ function runArenaDisasterOrRestock(
         w.armorId = aRes.chosenId;
         state.cornucopiaArmors = aRes.remainingPool;
         if (w.bandages === 0) w.bandages += 1;
-        if (w.antipsychotics === 0) w.antipsychotics += 1;
+        if (healingEnabled && w.antipsychotics === 0) w.antipsychotics += 1;
         addFoodToTribute(w, 15, true);
         w.treatedWater = 2;
       }
@@ -1441,12 +1528,15 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
     }
   }
 
-  checkSameTeamOrEndgame(state, logs, 'The Final Battle');
+  const gameEnded = checkSameTeamOrEndgame(state, logs, 'The Final Battle');
 
   if (state.deathsThisCycle.length > 0) {
     state.pendingPhase = { type: 'fallen', dayNumber };
-  } else {
+  } else if (gameEnded || state.gameOver) {
     state.pendingPhase = { type: 'results' };
+  } else {
+    state.dayNumber = dayNumber + 1;
+    state.pendingPhase = { type: 'day', dayNumber: dayNumber + 1 };
   }
 
   state.arenaEventHistory.push({
@@ -1477,6 +1567,7 @@ function handlePartyMovement(
   logs: LogEntry[],
   phaseLabel: string
 ): boolean {
+  if (state.finalEventOccurred) return false;
   const living = party.filter((p) => p.alive);
   if (living.length === 0) return false;
 
@@ -1696,14 +1787,30 @@ function handleDayFoodHunting(
     }
   };
 
-  const subGroups: TributeState[][] =
-    hunters.length === 4
-      ? [hunters.slice(0, 2), hunters.slice(2, 4)]
-      : hunters.length === 5
-      ? [hunters.slice(0, 2), hunters.slice(2, 5)]
-      : hunters.length === 6
-      ? [hunters.slice(0, 3), hunters.slice(3, 6)]
-      : [hunters];
+  const subGroups: TributeState[][] = [];
+  if (hunters.length <= 3) {
+    subGroups.push(hunters);
+  } else {
+    let idx = 0;
+    while (idx < hunters.length) {
+      const rem = hunters.length - idx;
+      if (rem <= 3) {
+        subGroups.push(hunters.slice(idx));
+        break;
+      } else if (rem === 4) {
+        subGroups.push(hunters.slice(idx, idx + 2));
+        subGroups.push(hunters.slice(idx + 2, idx + 4));
+        break;
+      } else if (rem === 5) {
+        subGroups.push(hunters.slice(idx, idx + 2));
+        subGroups.push(hunters.slice(idx + 2, idx + 5));
+        break;
+      } else {
+        subGroups.push(hunters.slice(idx, idx + 3));
+        idx += 3;
+      }
+    }
+  }
 
   let caughtDeer = false;
   let totalRegMeat = 0;
@@ -1922,8 +2029,9 @@ export function advanceSimulation(prevState: EngineState): {
     }
 
     // Weather check
-    const isRaining = rollChance(0.1);
-    const isThunderstorm = isRaining && rollChance(0.25);
+    const isRaining = rollChance(state.config.rainChance / 100);
+    const isThunderstorm =
+      isRaining && rollChance(state.config.thunderstormChance / 100);
     if (isThunderstorm) {
       logs.push({
         id: nextId('log'),
@@ -2026,10 +2134,12 @@ export function advanceSimulation(prevState: EngineState): {
   // NIGHT PHASE
   const dayNum = state.pendingPhase.dayNumber;
 
-  // Check Final Event starting Night 16 (20% chance, guaranteed Night 20)
+  // Check Final Event starting in configured window (20% chance each night, guaranteed on final night of window)
+  const finalWindowStart = state.config.finalEventWindowStart ?? 16;
+  const finalWindowEnd = finalWindowStart + 4;
   if (
     !state.finalEventOccurred &&
-    ((dayNum >= 16 && rollChance(0.2)) || dayNum >= 20)
+    ((dayNum >= finalWindowStart && rollChance(0.2)) || dayNum >= finalWindowEnd)
   ) {
     const finalPage = runFinalEventAndBattle(state, dayNum);
     return { engineState: state, page: finalPage };
@@ -2055,8 +2165,9 @@ export function advanceSimulation(prevState: EngineState): {
   const phaseLabel = `Night ${dayNum}`;
   const logs: LogEntry[] = [];
 
-  const isRaining = rollChance(0.1);
-  const isThunderstorm = isRaining && rollChance(0.25);
+  const isRaining = rollChance(state.config.rainChance / 100);
+  const isThunderstorm =
+    isRaining && rollChance(state.config.thunderstormChance / 100);
   if (isThunderstorm) {
     logs.push({
       id: nextId('log'),
