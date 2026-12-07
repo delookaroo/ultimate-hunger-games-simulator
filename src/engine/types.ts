@@ -318,6 +318,12 @@ export interface LogEntry {
     | 'system';
   text: string;
   involvedIds?: string[];
+  isRoutineSustenance?: boolean;
+}
+
+export interface LocationLogSection {
+  location: LocationId;
+  entries: LogEntry[];
 }
 
 export type PageKind =
@@ -448,6 +454,9 @@ export interface SimulationPage {
   dayNumber: number;
   bannerLocation?: LocationId;
   entries: LogEntry[];
+  introEntries?: LogEntry[];
+  locationSections?: LocationLogSection[];
+  outroEntries?: LogEntry[];
   fallenThisCycle?: DeathRecord[];
   rosterSnapshot: TributeSnapshot[];
   teamsSnapshot?: TeamSnapshot[];

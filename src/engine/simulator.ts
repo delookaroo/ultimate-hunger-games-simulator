@@ -3,6 +3,7 @@ import {
   EngineState,
   LOCATION_LABELS,
   LocationId,
+  LocationLogSection,
   LogEntry,
   RomanceRecord,
   SimulationConfig,
@@ -1561,10 +1562,22 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
   };
 }
 
+const PHASE_LOCATION_ORDER: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
+
+function createLocationLogBuckets(): Record<LocationId, LogEntry[]> {
+  return {
+    cornucopia: [],
+    forest: [],
+    field: [],
+    lake: [],
+  };
+}
+
 function handlePartyMovement(
   state: EngineState,
   party: TributeState[],
-  logs: LogEntry[],
+  arrivalLogsByLoc: Record<LocationId, LogEntry[]>,
+  barrierLogsByLoc: Record<LocationId, LogEntry[]>,
   phaseLabel: string
 ): boolean {
   if (state.finalEventOccurred) return false;
@@ -1579,7 +1592,7 @@ function handlePartyMovement(
   for (const m of living) {
     if (m.int === 0 && rollChance(0.05)) {
       recordHazardEncounter(m);
-      logs.push({
+      barrierLogsByLoc[currentLoc].push({
         id: nextId('log'),
         category: 'hazard',
         text: `While trying to navigate to a new region, ${m.name} wanders blindly into the lethal arena perimeter barrier and is killed instantly.`,
@@ -1590,7 +1603,7 @@ function handlePartyMovement(
         m,
         'killed after walking into the arena perimeter barrier',
         phaseLabel,
-        logs
+        barrierLogsByLoc[currentLoc]
       );
       if (living.length > 1) {
         return false; // Team cancels changing locations
@@ -1617,10 +1630,19 @@ function handlePartyMovement(
   }
 
   setPartyLocation(state, living, dest);
-  logs.push({
+  const destLogs = arrivalLogsByLoc[dest];
+  const mNames = formatTributeNames(living);
+  const mPoss = living.length === 1 ? getPronouns(living[0]).poss : 'their';
+  destLogs.push({
     id: nextId('log'),
     category: 'movement',
-    text: `${formatTributeNames(living)} ${pv(living, 'travels', 'travel')} from ${LOCATION_LABELS[currentLoc]} to ${LOCATION_LABELS[dest]}.`,
+    text: pickRandom([
+      `${mNames} ${pv(living, 'arrives', 'arrive')} at ${LOCATION_LABELS[dest]} from ${LOCATION_LABELS[currentLoc]}.`,
+      `${mNames} ${pv(living, 'makes', 'make')} ${mPoss} way into ${LOCATION_LABELS[dest]} from ${LOCATION_LABELS[currentLoc]}.`,
+      `Leaving ${LOCATION_LABELS[currentLoc]} behind, ${mNames} ${pv(living, 'reaches', 'reach')} ${LOCATION_LABELS[dest]}.`,
+      `${mNames} ${pv(living, 'travels', 'travel')} from ${LOCATION_LABELS[currentLoc]} and ${pv(living, 'enters', 'enter')} ${LOCATION_LABELS[dest]}.`,
+      `Moving out of ${LOCATION_LABELS[currentLoc]}, ${mNames} ${pv(living, 'crosses', 'cross')} into ${LOCATION_LABELS[dest]}.`,
+    ]),
     involvedIds: living.map((m) => m.id),
   });
 
@@ -1636,7 +1658,7 @@ function handlePartyMovement(
       if (wRes.chosenId !== m.weaponId) {
         m.weaponId = wRes.chosenId;
         state.cornucopiaWeapons = wRes.remainingPool;
-        logs.push({
+        destLogs.push({
           id: nextId('log'),
           category: 'supply',
           text: `${m.name} picks up ${formatWeaponWithArticle(m.weaponId)} left at the Cornucopia.`,
@@ -1647,7 +1669,7 @@ function handlePartyMovement(
       if (aRes.chosenId !== m.armorId) {
         m.armorId = aRes.chosenId;
         state.cornucopiaArmors = aRes.remainingPool;
-        logs.push({
+        destLogs.push({
           id: nextId('log'),
           category: 'supply',
           text: `${m.name} equips ${ARMORS[m.armorId].name.toLowerCase()} found at the Cornucopia.`,
@@ -1655,11 +1677,12 @@ function handlePartyMovement(
         });
       }
     }
-    logs.push({
+    destLogs.push({
       id: nextId('log'),
       category: 'supply',
       text: `${formatTributeNames(ordered)} ${pv(ordered, 'refills', 'refill')} ${ordered.length === 1 ? `${getPronouns(ordered[0]).poss} water tumbler` : 'their water tumblers'} from the Cornucopia barrels.`,
       involvedIds: ordered.map((m) => m.id),
+      isRoutineSustenance: true,
     });
   }
 
@@ -1835,15 +1858,22 @@ function handleDayFoodHunting(
   }
 
   const allLiving = party.filter((p) => p.alive);
+  const hNames = formatTributeNames(hunters);
   if (caughtDeer) {
     for (const m of allLiving) {
       addFoodToTribute(m, 15, false, false);
     }
+    const targetRef = allLiving.length > 1 ? 'the entire team' : getPronouns(hunters[0]).refl;
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `${formatTributeNames(hunters)} ${pv(hunters, 'brings', 'bring')} down a deer, filling food capacity for ${allLiving.length > 1 ? 'the entire team' : getPronouns(hunters[0]).refl}.`,
+      text: pickRandom([
+        `${hNames} ${pv(hunters, 'brings', 'bring')} down a deer, filling food capacity for ${targetRef}.`,
+        `${hNames} ${pv(hunters, 'tracks', 'track')} and ${pv(hunters, 'kills', 'kill')} a large deer, packing away plenty of meat for ${targetRef}.`,
+        `A patient stalk pays off as ${hNames} ${pv(hunters, 'takes', 'take')} down a full deer, stocking up food for ${targetRef}.`,
+      ]),
       involvedIds: allLiving.map((m) => m.id),
+      isRoutineSustenance: true,
     });
   } else if (totalRegMeat + totalGrooslingMeat > 0) {
     const regShare = Math.round(totalRegMeat / allLiving.length);
@@ -1852,18 +1882,31 @@ function handleDayFoodHunting(
       if (regShare > 0) addFoodToTribute(m, regShare, false, false);
       if (groosShare > 0) addFoodToTribute(m, groosShare, false, true);
     }
+    const catchList = formatNameList(catchDescs);
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `${formatTributeNames(hunters)} ${pv(hunters, 'hunts', 'hunt')} successfully and ${pv(hunters, 'catches', 'catch')} ${formatNameList(catchDescs)}.`,
+      text: pickRandom([
+        `${hNames} ${pv(hunters, 'hunts', 'hunt')} successfully and ${pv(hunters, 'catches', 'catch')} ${catchList}.`,
+        `${hNames} ${pv(hunters, 'forages', 'forage')} and ${pv(hunters, 'hunts', 'hunt')} through the brush, bagging ${catchList}.`,
+        `${hNames} ${pv(hunters, 'returns', 'return')} from a successful hunt with ${catchList}.`,
+        `Tracking small game, ${hNames} ${pv(hunters, 'manages', 'manage')} to catch ${catchList}.`,
+      ]),
       involvedIds: hunters.map((h) => h.id),
+      isRoutineSustenance: true,
     });
   } else {
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `${formatTributeNames(hunters)} ${pv(hunters, 'searches', 'search')} for game, but ${pv(hunters, 'returns', 'return')} empty-handed.`,
+      text: pickRandom([
+        `${hNames} ${pv(hunters, 'searches', 'search')} for game, but ${pv(hunters, 'returns', 'return')} empty-handed.`,
+        `${hNames} ${pv(hunters, 'spends', 'spend')} hours stalking the brush without catching any food.`,
+        `Game is scarce today—${hNames} ${pv(hunters, 'comes', 'come')} back from hunting with nothing.`,
+        `${hNames} ${pv(hunters, 'tracks', 'track')} signs of wildlife for miles, only to come up empty-handed.`,
+      ]),
       involvedIds: hunters.map((h) => h.id),
+      isRoutineSustenance: true,
     });
   }
 }
@@ -1882,6 +1925,8 @@ function handleDayWaterHunting(
   const findChance =
     loc === 'lake' ? 1.0 : Math.min(0.95, 0.65 + bestInt * 0.075);
 
+  const lNames = formatTributeNames(living);
+  const waterSource = loc === 'lake' ? 'the lake' : 'a nearby stream';
   if (rollChance(findChance)) {
     for (const m of living) {
       addWaterToTribute(m, 2, false);
@@ -1889,15 +1934,25 @@ function handleDayWaterHunting(
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `${formatTributeNames(living)} ${pv(living, 'collects', 'collect')} fresh water from ${loc === 'lake' ? 'the lake' : 'a nearby stream'} (needs purifying before drinking safely).`,
+      text: pickRandom([
+        `${lNames} ${pv(living, 'collects', 'collect')} fresh water from ${waterSource} (needs purifying before drinking safely).`,
+        `${lNames} ${pv(living, 'fills', 'fill')} up on untreated water from ${waterSource} to boil later.`,
+        `${lNames} ${pv(living, 'scoops', 'scoop')} water out of ${waterSource}, though it will need purifying first.`,
+      ]),
       involvedIds: living.map((m) => m.id),
+      isRoutineSustenance: true,
     });
   } else {
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `${formatTributeNames(living)} ${pv(living, 'searches', 'search')} ${LOCATION_LABELS[loc]} for water, but ${pv(living, 'comes', 'come')} up dry.`,
+      text: pickRandom([
+        `${lNames} ${pv(living, 'searches', 'search')} ${LOCATION_LABELS[loc]} for water, but ${pv(living, 'comes', 'come')} up dry.`,
+        `${lNames} ${pv(living, 'scours', 'scour')} ${LOCATION_LABELS[loc]} for a water source without finding a drop.`,
+        `Despite searching ${LOCATION_LABELS[loc]}, ${lNames} ${pv(living, 'fails', 'fail')} to locate any water.`,
+      ]),
       involvedIds: living.map((m) => m.id),
+      isRoutineSustenance: true,
     });
   }
 }
@@ -2000,141 +2055,185 @@ export function advanceSimulation(prevState: EngineState): {
 
     const phaseLabel = `Day ${dayNum}`;
     const startBannerLocation = pickMostPopulatedLocation(state);
-    const logs: LogEntry[] = [];
-
-    // Day 1 Bloodbath mines check
-    if (dayNum === 1 && state.pendingMineHolderId) {
-      const holder = state.tributes[state.pendingMineHolderId];
-      state.pendingMineHolderId = null;
-      if (holder && holder.alive) {
-        if (holder.int <= 1) {
-          recordHazardEncounter(holder);
-          logs.push({
-            id: nextId('log'),
-            category: 'hazard',
-            text: `While attempting to arm the Cornucopia mines at dawn, ${holder.name} mishandles the detonator and blows ${getPronouns(holder).refl} up!`,
-            involvedIds: [holder.id],
-          });
-          killTribute(
-            state,
-            holder,
-            'blew up trying to set up mines',
-            phaseLabel,
-            logs
-          );
-        } else {
-          if (holder.teamId && state.teams[holder.teamId]) {
-            state.teams[holder.teamId].trap = 'mines';
-          } else {
-            holder.trap = 'mines';
-          }
-          logs.push({
-            id: nextId('log'),
-            category: 'supply',
-            text: `${holder.name} safely arms and conceals a perimeter of proximity mines around camp.`,
-            involvedIds: [holder.id],
-          });
-        }
-      }
-    }
+    const introLogs: LogEntry[] = [];
+    const outroLogs: LogEntry[] = [];
+    const locationSections: LocationLogSection[] = [];
 
     // Weather check
     const isRaining = rollChance(state.config.rainChance / 100);
     const isThunderstorm =
       isRaining && rollChance(state.config.thunderstormChance / 100);
     if (isThunderstorm) {
-      logs.push({
+      introLogs.push({
         id: nextId('log'),
         category: 'hazard',
-        text: `A violent thunderstorm rolls across the arena, lashing every region with rain and lightning.`,
+        text: pickRandom([
+          `A violent thunderstorm rolls across the arena, lashing every region with rain and lightning.`,
+          `Dark storm clouds swallow the sky as cracking lightning and sheets of rain pound the arena.`,
+          `A fierce daytime tempest tears through the arena, soaking the ground and lighting up the horizon.`,
+        ]),
       });
     } else if (isRaining) {
-      logs.push({
+      introLogs.push({
         id: nextId('log'),
         category: 'supply',
-        text: `Steady rain falls across the arena, allowing clever tributes to collect clean water.`,
+        text: pickRandom([
+          `Steady rain falls across the arena, allowing clever tributes to collect clean water.`,
+          `A cool downpour blankets the arena all day, giving observant tributes a chance to catch rainwater.`,
+          `Gray clouds open up into a gentle rain, letting resourceful tributes replenish some clean water.`,
+        ]),
       });
     }
 
-    // Randomized turn order of parties
-    const initialParties = shuffle(getActiveParties(state));
-    const actedTributeIds = new Set<string>();
-
-    for (const partySnapshot of initialParties) {
-      const party = partySnapshot.filter((p) => p.alive && !actedTributeIds.has(p.id));
-      if (party.length === 0) continue;
-      for (const m of party) actedTributeIds.add(m.id);
-
-      if (isRaining && party.some((m) => m.int >= 1)) {
-        for (const m of party) addWaterToTribute(m, 0.5, true);
-      }
-
-      const craftedIds = handleDayCrafting(party, logs);
-      if (craftedIds.size > 0) refreshAllTributePeaks(state);
-      handlePartyMovement(state, party, logs, phaseLabel);
-
-      const livingAfterMove = party.filter((p) => p.alive);
-      if (livingAfterMove.length === 0) continue;
-
-      const currentLoc = livingAfterMove[0].location;
-      const otherPartiesInArea = getActiveParties(state).filter(
-        (op) =>
-          op[0].location === currentLoc &&
-          !op.some((om) => livingAfterMove.some((lm) => lm.id === om.id))
-      );
-
-      const preRoll = preRollRandomEncounter(state, livingAfterMove, otherPartiesInArea);
-      const encResult = resolvePartyHuntAndEncounter(
+    // Beginning of Day: determine location changes for all parties first
+    const arrivalLogsByLoc = createLocationLogBuckets();
+    const barrierLogsByLoc = createLocationLogBuckets();
+    for (const movingParty of shuffle(getActiveParties(state))) {
+      if (state.gameOver) break;
+      handlePartyMovement(
         state,
-        livingAfterMove,
-        otherPartiesInArea,
-        preRoll,
-        logs,
+        movingParty,
+        arrivalLogsByLoc,
+        barrierLogsByLoc,
         phaseLabel
       );
+    }
 
-      if (state.gameOver) break;
+    const actedTributeIds = new Set<string>();
 
-      const livingAfterEnc = livingAfterMove.filter((p) => p.alive);
-      if (livingAfterEnc.length > 0 && !encResult.skipRemainingDayHunting) {
-        const huntGroups = new Map<string, TributeState[]>();
-        for (const m of livingAfterEnc) {
-          const key = m.teamId ?? `solo_${m.id}`;
-          if (!huntGroups.has(key)) huntGroups.set(key, []);
-          huntGroups.get(key)!.push(m);
-        }
-        for (const grp of huntGroups.values()) {
-          handleDayFoodHunting(grp, craftedIds, logs);
-          const nonCrafters = grp.filter((p) => !craftedIds.has(p.id));
-          if (nonCrafters.length > 0) {
-            handleDayWaterHunting(nonCrafters, logs);
-          }
-        }
-      }
+    // Process each location one at a time, with arrivals first in each section
+    for (const loc of PHASE_LOCATION_ORDER) {
+      const locLogs: LogEntry[] = [...arrivalLogsByLoc[loc], ...barrierLogsByLoc[loc]];
 
-      if (isThunderstorm) {
-        for (const m of livingAfterEnc) {
-          if (m.alive && rollChance(0.001)) {
-            recordHazardEncounter(m);
-            recordLightningStrike(m, phaseLabel);
-            logs.push({
+      // Day 1 Bloodbath mines check in the mine holder's current location
+      if (dayNum === 1 && state.pendingMineHolderId) {
+        const holder = state.tributes[state.pendingMineHolderId];
+        if (!holder || !holder.alive) {
+          state.pendingMineHolderId = null;
+        } else if (holder.location === loc) {
+          state.pendingMineHolderId = null;
+          if (holder.int <= 1) {
+            recordHazardEncounter(holder);
+            locLogs.push({
               id: nextId('log'),
               category: 'hazard',
-              text: `A sudden bolt of lightning arcs down from the storm and strikes ${m.name} dead!`,
-              involvedIds: [m.id],
+              text: `While attempting to arm the Cornucopia mines at dawn, ${holder.name} mishandles the detonator and blows ${getPronouns(holder).refl} up!`,
+              involvedIds: [holder.id],
             });
-            killTribute(state, m, 'struck by lightning during a thunderstorm', phaseLabel, logs);
+            killTribute(
+              state,
+              holder,
+              'blew up trying to set up mines',
+              phaseLabel,
+              locLogs
+            );
+          } else {
+            if (holder.teamId && state.teams[holder.teamId]) {
+              state.teams[holder.teamId].trap = 'mines';
+            } else {
+              holder.trap = 'mines';
+            }
+            locLogs.push({
+              id: nextId('log'),
+              category: 'supply',
+              text: `${holder.name} safely arms and conceals a perimeter of proximity mines around camp.`,
+              involvedIds: [holder.id],
+            });
           }
         }
       }
+
+      if (!state.gameOver) {
+        const partiesInLoc = shuffle(
+          getActiveParties(state).filter((p) => p[0].location === loc)
+        );
+
+        for (const partySnapshot of partiesInLoc) {
+          const party = partySnapshot.filter((p) => p.alive && !actedTributeIds.has(p.id));
+          if (party.length === 0) continue;
+          for (const m of party) actedTributeIds.add(m.id);
+
+          if (isRaining && party.some((m) => m.int >= 1)) {
+            for (const m of party) addWaterToTribute(m, 0.5, true);
+          }
+
+          const craftedIds = handleDayCrafting(party, locLogs);
+          if (craftedIds.size > 0) refreshAllTributePeaks(state);
+
+          const livingBeforeEnc = party.filter((p) => p.alive);
+          if (livingBeforeEnc.length === 0) continue;
+
+          const otherPartiesInArea = getActiveParties(state).filter(
+            (op) =>
+              op[0].location === loc &&
+              !op.some((om) => livingBeforeEnc.some((lm) => lm.id === om.id))
+          );
+
+          const preRoll = preRollRandomEncounter(state, livingBeforeEnc, otherPartiesInArea);
+          const encResult = resolvePartyHuntAndEncounter(
+            state,
+            livingBeforeEnc,
+            otherPartiesInArea,
+            preRoll,
+            locLogs,
+            phaseLabel
+          );
+
+          if (state.gameOver) break;
+
+          const livingAfterEnc = livingBeforeEnc.filter((p) => p.alive);
+          if (livingAfterEnc.length > 0 && !encResult.skipRemainingDayHunting) {
+            const huntGroups = new Map<string, TributeState[]>();
+            for (const m of livingAfterEnc) {
+              const key = m.teamId ?? `solo_${m.id}`;
+              if (!huntGroups.has(key)) huntGroups.set(key, []);
+              huntGroups.get(key)!.push(m);
+            }
+            for (const grp of huntGroups.values()) {
+              handleDayFoodHunting(grp, craftedIds, locLogs);
+              const nonCrafters = grp.filter((p) => !craftedIds.has(p.id));
+              if (nonCrafters.length > 0) {
+                handleDayWaterHunting(nonCrafters, locLogs);
+              }
+            }
+          }
+
+          if (isThunderstorm) {
+            for (const m of livingAfterEnc) {
+              if (m.alive && rollChance(0.001)) {
+                recordHazardEncounter(m);
+                recordLightningStrike(m, phaseLabel);
+                locLogs.push({
+                  id: nextId('log'),
+                  category: 'hazard',
+                  text: `A sudden bolt of lightning arcs down from the storm and strikes ${m.name} dead!`,
+                  involvedIds: [m.id],
+                });
+                killTribute(
+                  state,
+                  m,
+                  'struck by lightning during a thunderstorm',
+                  phaseLabel,
+                  locLogs
+                );
+              }
+            }
+          }
+        }
+
+        if (!state.gameOver) {
+          processHealingHalfDay(state, locLogs, phaseLabel, loc);
+        }
+      }
+
+      if (locLogs.length > 0) {
+        locationSections.push({ location: loc, entries: locLogs });
+      }
     }
 
-    if (!state.gameOver) {
-      processHealingHalfDay(state, logs, phaseLabel);
-    }
     refreshAllTributePeaks(state);
 
-    if (checkSameTeamOrEndgame(state, logs, phaseLabel)) {
+    if (checkSameTeamOrEndgame(state, outroLogs, phaseLabel)) {
       state.pendingPhase =
         state.deathsThisCycle.length > 0
           ? { type: 'fallen', dayNumber: dayNum }
@@ -2143,6 +2242,12 @@ export function advanceSimulation(prevState: EngineState): {
       state.pendingPhase = { type: 'night', dayNumber: dayNum };
     }
 
+    const entries = [
+      ...introLogs,
+      ...locationSections.flatMap((s) => s.entries),
+      ...outroLogs,
+    ];
+
     const page: SimulationPage = {
       id: nextId('page'),
       kind: 'day',
@@ -2150,7 +2255,10 @@ export function advanceSimulation(prevState: EngineState): {
       subtitle: `Daylight activities across the arena`,
       dayNumber: dayNum,
       bannerLocation: startBannerLocation,
-      entries: logs,
+      entries,
+      introEntries: introLogs,
+      locationSections,
+      outroEntries: outroLogs,
       rosterSnapshot: buildRosterSnapshot(state),
       teamsSnapshot: buildTeamsSnapshot(state),
       romancesSnapshot: buildCurrentRomancesSnapshot(state),
@@ -2191,136 +2299,192 @@ export function advanceSimulation(prevState: EngineState): {
 
   const phaseLabel = `Night ${dayNum}`;
   const startBannerLocation = pickMostPopulatedLocation(state);
-  const logs: LogEntry[] = [];
+  const introLogs: LogEntry[] = [];
+  const outroLogs: LogEntry[] = [];
+  const locationSections: LocationLogSection[] = [];
 
   const isRaining = rollChance(state.config.rainChance / 100);
   const isThunderstorm =
     isRaining && rollChance(state.config.thunderstormChance / 100);
   if (isThunderstorm) {
-    logs.push({
+    introLogs.push({
       id: nextId('log'),
       category: 'hazard',
-      text: `Thunder rumbles across the night sky as a fierce storm batters the arena.`,
+      text: pickRandom([
+        `Thunder rumbles across the night sky as a fierce storm batters the arena.`,
+        `Forks of lightning split the darkness while a raging thunderstorm drenches every corner of the arena.`,
+        `Howling winds and crashing thunder sweep through the arena under a pitch-black sky.`,
+      ]),
     });
   } else if (isRaining) {
-    logs.push({
+    introLogs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `A cool night rain washes over the arena.`,
+      text: pickRandom([
+        `A cool night rain washes over the arena.`,
+        `Soft rain patters across the arena through the dark hours.`,
+        `A steady midnight drizzle settles over the arena, dampening leaves and soil alike.`,
+      ]),
     });
   }
 
-  const initialParties = shuffle(getActiveParties(state));
-  const actedTributeIds = new Set<string>();
-
-  for (const partySnapshot of initialParties) {
-    const party = partySnapshot.filter((p) => p.alive && !actedTributeIds.has(p.id));
-    if (party.length === 0) continue;
-    for (const m of party) actedTributeIds.add(m.id);
-
-    if (isRaining && party.some((m) => m.int >= 1)) {
-      for (const m of party) addWaterToTribute(m, 0.5, true);
-    }
-
-    handlePartyMovement(state, party, logs, phaseLabel);
-
-    const livingAfterMove = party.filter((p) => p.alive);
-    if (livingAfterMove.length === 0) continue;
-
-    const currentLoc = livingAfterMove[0].location;
-    const otherPartiesInArea = getActiveParties(state).filter(
-      (op) =>
-        op[0].location === currentLoc &&
-        !op.some((om) => livingAfterMove.some((lm) => lm.id === om.id))
-    );
-
-    const preRoll = preRollRandomEncounter(state, livingAfterMove, otherPartiesInArea);
-    resolvePartyHuntAndEncounter(
+  // Beginning of Night: determine location changes for all parties first
+  const arrivalLogsByLoc = createLocationLogBuckets();
+  const barrierLogsByLoc = createLocationLogBuckets();
+  for (const movingParty of shuffle(getActiveParties(state))) {
+    if (state.gameOver) break;
+    handlePartyMovement(
       state,
-      livingAfterMove,
-      otherPartiesInArea,
-      preRoll,
-      logs,
+      movingParty,
+      arrivalLogsByLoc,
+      barrierLogsByLoc,
       phaseLabel
     );
+  }
 
-    if (state.gameOver) break;
+  const actedTributeIds = new Set<string>();
 
-    // Sub-parties in case a chase split them
-    const subGroups = new Map<string, TributeState[]>();
-    for (const m of livingAfterMove) {
-      if (!m.alive) continue;
-      const key = m.teamId ?? `solo_${m.id}`;
-      if (!subGroups.has(key)) subGroups.set(key, []);
-      subGroups.get(key)!.push(m);
-    }
+  // Process each location one at a time, with arrivals first in each section
+  for (const loc of PHASE_LOCATION_ORDER) {
+    const locLogs: LogEntry[] = [...arrivalLogsByLoc[loc], ...barrierLogsByLoc[loc]];
 
-    for (const grp of subGroups.values()) {
-      treatFoodAndWaterForGroup(grp, logs);
+    if (!state.gameOver) {
+      const partiesInLoc = shuffle(
+        getActiveParties(state).filter((p) => p[0].location === loc)
+      );
 
-      for (const m of grp) {
-        if (m.alive) processNightDonations(state, m, logs);
-      }
+      // Step 1: Rain water & campfires / food-water purification before nocturnal encounters
+      // so tributes who successfully lit a fire tonight are 2x as likely (and unlit 0.5x) to be encountered
+      const fireLitTributeIds = new Set<string>();
+      for (const party of partiesInLoc) {
+        const living = party.filter((p) => p.alive);
+        if (living.length === 0) continue;
 
-      for (const m of grp) {
-        if (m.alive) eatAndDrinkForTribute(state, m, logs, phaseLabel);
-      }
+        if (isRaining && living.some((m) => m.int >= 1)) {
+          for (const m of living) addWaterToTribute(m, 0.5, true);
+        }
 
-      if (isThunderstorm) {
-        for (const m of grp) {
-          if (m.alive && rollChance(0.001)) {
-            recordHazardEncounter(m);
-            recordLightningStrike(m, phaseLabel);
-            logs.push({
-              id: nextId('log'),
-              category: 'hazard',
-              text: `Lightning splits the night sky and strikes ${m.name} dead!`,
-              involvedIds: [m.id],
-            });
-            killTribute(
-              state,
-              m,
-              'struck by lightning during a night thunderstorm',
-              phaseLabel,
-              logs
-            );
+        const startedFire = treatFoodAndWaterForGroup(living, locLogs);
+        if (startedFire) {
+          for (const m of living) {
+            fireLitTributeIds.add(m.id);
           }
         }
       }
 
-      const teamId = grp.find((m) => m.alive)?.teamId;
-      if (teamId && state.teams[teamId]) {
-        const team = state.teams[teamId];
-        processNightRomanceForTeam(state, team, logs, phaseLabel);
-        processNightBetrayalForTeam(
-          state,
-          team,
-          dayNum,
-          logs,
-          phaseLabel,
-          (a, b) => {
-            resolveTeamVsTeamCombat(state, a, b, logs, phaseLabel);
-          },
-          (winners, losers) => {
-            lootDefeatedLosers(state, winners, losers, logs, phaseLabel);
-          }
+      // Step 2: Nocturnal encounters & random encounters in this location
+      for (const partySnapshot of partiesInLoc) {
+        const party = partySnapshot.filter((p) => p.alive && !actedTributeIds.has(p.id));
+        if (party.length === 0) continue;
+        for (const m of party) actedTributeIds.add(m.id);
+
+        const otherPartiesInArea = getActiveParties(state).filter(
+          (op) =>
+            op[0].location === loc &&
+            !op.some((om) => party.some((lm) => lm.id === om.id))
         );
-        dissolveTeamIfSingle(state, teamId, phaseLabel);
+
+        const preRoll = preRollRandomEncounter(state, party, otherPartiesInArea);
+        resolvePartyHuntAndEncounter(
+          state,
+          party,
+          otherPartiesInArea,
+          preRoll,
+          locLogs,
+          phaseLabel,
+          { isNight: true, fireLitTributeIds }
+        );
+
+        if (state.gameOver) break;
       }
+
+      // Step 3: Sponsor donations, eating & drinking, thunderstorm strikes, romance & betrayal
+      if (!state.gameOver) {
+        const postEncounterParties = shuffle(
+          getActiveParties(state).filter((p) => p[0].location === loc)
+        );
+        for (const grp of postEncounterParties) {
+          if (state.gameOver) break;
+          const aliveGrp = grp.filter((m) => m.alive);
+          if (aliveGrp.length === 0) continue;
+
+          for (const m of aliveGrp) {
+            if (m.alive) processNightDonations(state, m, locLogs);
+          }
+
+          for (const m of aliveGrp) {
+            if (m.alive) eatAndDrinkForTribute(state, m, locLogs, phaseLabel);
+          }
+
+          if (isThunderstorm) {
+            for (const m of aliveGrp) {
+              if (m.alive && rollChance(0.001)) {
+                recordHazardEncounter(m);
+                recordLightningStrike(m, phaseLabel);
+                locLogs.push({
+                  id: nextId('log'),
+                  category: 'hazard',
+                  text: `Lightning splits the night sky and strikes ${m.name} dead!`,
+                  involvedIds: [m.id],
+                });
+                killTribute(
+                  state,
+                  m,
+                  'struck by lightning during a night thunderstorm',
+                  phaseLabel,
+                  locLogs
+                );
+              }
+            }
+          }
+
+          const teamId = aliveGrp.find((m) => m.alive)?.teamId;
+          if (teamId && state.teams[teamId] && !state.gameOver) {
+            const team = state.teams[teamId];
+            processNightRomanceForTeam(state, team, locLogs, phaseLabel);
+            processNightBetrayalForTeam(
+              state,
+              team,
+              dayNum,
+              locLogs,
+              phaseLabel,
+              (a, b) => {
+                resolveTeamVsTeamCombat(state, a, b, locLogs, phaseLabel);
+              },
+              (winners, losers) => {
+                lootDefeatedLosers(state, winners, losers, locLogs, phaseLabel);
+              }
+            );
+            dissolveTeamIfSingle(state, teamId, phaseLabel);
+          }
+        }
+      }
+
+      // Step 4: Half-day healing for tributes in this location
+      if (!state.gameOver) {
+        processHealingHalfDay(state, locLogs, phaseLabel, loc);
+      }
+    }
+
+    if (locLogs.length > 0) {
+      locationSections.push({ location: loc, entries: locLogs });
     }
   }
 
-  if (!state.gameOver) {
-    processHealingHalfDay(state, logs, phaseLabel);
-  }
   refreshAllTributePeaks(state);
-  checkSameTeamOrEndgame(state, logs, phaseLabel);
+  checkSameTeamOrEndgame(state, outroLogs, phaseLabel);
 
   // Night transitions to Fallen Tributes page (or directly to Results if game over with no deaths)
   state.pendingPhase =
     state.gameOver && state.deathsThisCycle.length === 0
       ? { type: 'results' }
       : { type: 'fallen', dayNumber: dayNum };
+
+  const entries = [
+    ...introLogs,
+    ...locationSections.flatMap((s) => s.entries),
+    ...outroLogs,
+  ];
 
   const page: SimulationPage = {
     id: nextId('page'),
@@ -2329,7 +2493,10 @@ export function advanceSimulation(prevState: EngineState): {
     subtitle: `Campfires, sponsors, and nocturnal survival`,
     dayNumber: dayNum,
     bannerLocation: startBannerLocation,
-    entries: logs,
+    entries,
+    introEntries: introLogs,
+    locationSections,
+    outroEntries: outroLogs,
     rosterSnapshot: buildRosterSnapshot(state),
     teamsSnapshot: buildTeamsSnapshot(state),
     romancesSnapshot: buildCurrentRomancesSnapshot(state),

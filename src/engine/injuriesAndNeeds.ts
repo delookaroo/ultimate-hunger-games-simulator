@@ -4,6 +4,7 @@ import {
   DeathRecord,
   EngineState,
   IllnessSubtype,
+  LocationId,
   LogEntry,
   TeamState,
   TributeState,
@@ -979,11 +980,12 @@ export function applyCriticalInjury(
 export function processHealingHalfDay(
   state: EngineState,
   logs: LogEntry[],
-  phaseLabel: string
+  phaseLabel: string,
+  locationFilter?: LocationId
 ): void {
   const living = state.tributeOrder
     .map((id) => state.tributes[id])
-    .filter((t) => t.alive);
+    .filter((t) => t.alive && (!locationFilter || t.location === locationFilter));
 
   for (const t of living) {
     if (!t.alive) continue;
@@ -1007,10 +1009,16 @@ export function processHealingHalfDay(
           if (remaining <= 0) {
             // Wound heals on this half-day -> NO infection roll on the half-day it finishes healing
             healedIds.push(inj.id);
+            const woundDesc = inj.woundType ?? 'wound';
+            const partDesc = inj.bodyPart === 'stomach' ? 'torso' : inj.bodyPart;
             logs.push({
               id: nextId('log'),
               category: 'medical',
-              text: `${t.name}'s ${inj.woundType ?? 'wound'} on ${getPronouns(t).poss} ${inj.bodyPart === 'stomach' ? 'torso' : inj.bodyPart} has fully healed.`,
+              text: pickRandom([
+                `${t.name}'s ${woundDesc} on ${getPronouns(t).poss} ${partDesc} has fully healed.`,
+                `The ${woundDesc} on ${t.name}'s ${partDesc} finally closes up and heals cleanly.`,
+                `${t.name} regains full strength as the ${woundDesc} on ${getPronouns(t).poss} ${partDesc} finishes healing.`,
+              ]),
               involvedIds: [t.id],
             });
           } else {
@@ -1063,10 +1071,15 @@ export function processHealingHalfDay(
         const remaining = (inj.daysRemaining ?? getIllnessDuration(t.initialStr)) - 0.5;
         if (remaining <= 0) {
           healedIds.push(inj.id);
+          const illName = inj.illnessSubtype ?? 'illness';
           logs.push({
             id: nextId('log'),
             category: 'medical',
-            text: `${t.name} recovers from ${inj.illnessSubtype ?? 'illness'}.`,
+            text: pickRandom([
+              `${t.name} recovers from ${illName}.`,
+              `${t.name}'s fever breaks, and ${getPronouns(t).subj} finally ${v(t, 'shakes', 'shake')} off the ${illName}.`,
+              `After enduring the worst of it, ${t.name} bounces back from ${illName}.`,
+            ]),
             involvedIds: [t.id],
           });
         } else {
@@ -1085,7 +1098,11 @@ export function processHealingHalfDay(
             logs.push({
               id: nextId('log'),
               category: 'medical',
-              text: `${t.name}'s wound infection finally clears up.`,
+              text: pickRandom([
+                `${t.name}'s wound infection finally clears up.`,
+                `${t.name}'s body fights off the infection at last.`,
+                `The swelling subsides as ${t.name}'s infection completely clears.`,
+              ]),
               involvedIds: [t.id],
             });
           } else {
@@ -1105,7 +1122,11 @@ export function processHealingHalfDay(
       logs.push({
         id: nextId('log'),
         category: 'medical',
-        text: `${t.name}'s unbandaged wound becomes dangerously infected.`,
+        text: pickRandom([
+          `${t.name}'s unbandaged wound becomes dangerously infected.`,
+          `Left exposed to dirt and sweat, ${t.name}'s open wound turns feverish and infected.`,
+          `Red streaks spread around ${t.name}'s untreated wound as a dangerous infection sets in.`,
+        ]),
         involvedIds: [t.id],
       });
       applyCriticalInjury(state, t, inf, logs, phaseLabel);
@@ -1116,12 +1137,12 @@ export function processHealingHalfDay(
 export function treatFoodAndWaterForGroup(
   members: TributeState[],
   logs: LogEntry[]
-): void {
+): boolean {
   const living = members.filter((m) => m.alive);
-  if (living.length === 0) return;
+  if (living.length === 0) return false;
 
   const needsTreatment = living.some((m) => m.untreatedFood > 0 || m.untreatedWater > 0);
-  if (!needsTreatment) return;
+  if (!needsTreatment) return false;
 
   const bestInt = Math.max(...living.map((m) => m.int));
   const fireChance = bestInt <= -1 ? 0 : Math.min(1, 0.2 + bestInt * 0.2);
@@ -1138,25 +1159,61 @@ export function treatFoodAndWaterForGroup(
     }
     const actorText =
       living.length === 1
-        ? `${living[0].name} builds a fire and purifies ${getPronouns(living[0]).poss} food and water.`
-        : `${formatTributeNames(living)} build a campfire and treat their food and water.`;
+        ? (() => {
+            const p = getPronouns(living[0]);
+            return pickRandom([
+              `${living[0].name} builds a fire and purifies ${p.poss} food and water.`,
+              `${living[0].name} sparks a small campfire, cooking ${p.poss} rations and boiling water clean.`,
+              `Coaxing flames from dry kindling, ${living[0].name} safely treats ${p.poss} food and water.`,
+              `${living[0].name} gets a fire burning and spends time cooking meat and sterilizing water.`,
+            ]);
+          })()
+        : (() => {
+            const names = formatTributeNames(living);
+            return pickRandom([
+              `${names} build a campfire and treat their food and water.`,
+              `${names} get a fire crackling, cooking their catch and boiling water safe to drink.`,
+              `Huddled around a fresh blaze, ${names} purify their food and water supplies.`,
+              `${names} strike up a campfire and carefully prepare their rations for the night.`,
+            ]);
+          })();
     logs.push({
       id: nextId('log'),
       category: 'supply',
       text: actorText,
       involvedIds: living.map((m) => m.id),
+      isRoutineSustenance: true,
     });
+    return true;
   } else {
     const actorText =
       living.length === 1
-        ? `${living[0].name} tries to start a fire to purify supplies, but fails.`
-        : `${formatTributeNames(living)} fail to get a fire going to treat their supplies.`;
+        ? (() => {
+            const p = getPronouns(living[0]);
+            return pickRandom([
+              `${living[0].name} tries to start a fire to purify supplies, but fails.`,
+              `${living[0].name} struggles with damp kindling and cannot get a fire lit.`,
+              `No matter how hard ${living[0].name} tries, ${p.subj} cannot spark a fire to treat ${p.poss} supplies.`,
+              `${living[0].name} gives up on starting a campfire after the sparks refuse to catch.`,
+            ]);
+          })()
+        : (() => {
+            const names = formatTributeNames(living);
+            return pickRandom([
+              `${names} fail to get a fire going to treat their supplies.`,
+              `${names} try in vain to spark a campfire, leaving their food and water untreated.`,
+              `Damp wood foils ${names}, and they are forced to go without a fire tonight.`,
+              `${names} cannot coax a flame from their tinder and abandon the effort to light a fire.`,
+            ]);
+          })();
     logs.push({
       id: nextId('log'),
       category: 'supply',
       text: actorText,
       involvedIds: living.map((m) => m.id),
+      isRoutineSustenance: true,
     });
+    return false;
   }
 }
 
@@ -1237,7 +1294,11 @@ export function eatAndDrinkForTribute(
     logs.push({
       id: nextId('log'),
       category: 'medical',
-      text: `${t.name} collapses from extreme starvation and does not get back up.`,
+      text: pickRandom([
+        `${t.name} collapses from extreme starvation and does not get back up.`,
+        `Wasted away from days without food, ${t.name} finally succumbs to starvation.`,
+        `${t.name}'s body gives out from starvation during the night.`,
+      ]),
       involvedIds: [t.id],
     });
     killTribute(state, t, 'starved to death', phaseLabel, logs);
@@ -1249,7 +1310,11 @@ export function eatAndDrinkForTribute(
     logs.push({
       id: nextId('log'),
       category: 'medical',
-      text: `${t.name} dies of severe dehydration in the night.`,
+      text: pickRandom([
+        `${t.name} dies of severe dehydration in the night.`,
+        `Parched and delirious, ${t.name} collapses and dies from dehydration.`,
+        `Without water to keep going, ${t.name}'s body shuts down from extreme dehydration.`,
+      ]),
       involvedIds: [t.id],
     });
     killTribute(state, t, 'died of dehydration', phaseLabel, logs);
@@ -1262,7 +1327,11 @@ export function eatAndDrinkForTribute(
     logs.push({
       id: nextId('log'),
       category: 'medical',
-      text: `${t.name} is weakening rapidly from hunger, suffering a starvation critical injury.`,
+      text: pickRandom([
+        `${t.name} is weakening rapidly from hunger, suffering a starvation critical injury.`,
+        `Gnawing hunger drains ${t.name}'s strength, leaving ${tp.obj} with a starvation critical injury.`,
+        `Gaunt and trembling from lack of food, ${t.name} suffers a starvation critical injury.`,
+      ]),
       involvedIds: [t.id],
     });
     applyCriticalInjury(
@@ -1287,7 +1356,11 @@ export function eatAndDrinkForTribute(
     logs.push({
       id: nextId('log'),
       category: 'medical',
-      text: `${t.name} is severely dehydrated, suffering a dehydration critical injury.`,
+      text: pickRandom([
+        `${t.name} is severely dehydrated, suffering a dehydration critical injury.`,
+        `With cracked lips and dizzying exhaustion, ${t.name} suffers a dehydration critical injury.`,
+        `Severe thirst begins taking a harsh toll on ${t.name}, inflicting a dehydration critical injury.`,
+      ]),
       involvedIds: [t.id],
     });
     applyCriticalInjury(
@@ -1379,15 +1452,26 @@ export function eatAndDrinkForTribute(
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `${t.name} goes to sleep hungry and thirsty with no food or water left.`,
+      text: pickRandom([
+        `${t.name} goes to sleep hungry and thirsty with no food or water left.`,
+        `With completely empty packs, ${t.name} curls up for the night without food or water.`,
+        `${t.name} endures a miserable night with an empty stomach and a dry throat.`,
+      ]),
       involvedIds: [t.id],
+      isRoutineSustenance: true,
     });
   } else if (totalEaten < 3 || totalDrank < 1) {
+    const waterUnit = totalDrank === 1 ? 'gallon' : 'gallons';
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `${t.name} rations what little supplies ${tp.subj} ${v(t, 'has', 'have')} (${totalEaten} lb food, ${totalDrank} ${totalDrank === 1 ? 'gallon' : 'gallons'} of water).`,
+      text: pickRandom([
+        `${t.name} rations what little supplies ${tp.subj} ${v(t, 'has', 'have')} (${totalEaten} lb food, ${totalDrank} ${waterUnit} of water).`,
+        `Running low on provisions, ${t.name} scrapes by on ${totalEaten} lb food and ${totalDrank} ${waterUnit} of water.`,
+        `${t.name} carefully stretches ${tp.poss} dwindling rations (${totalEaten} lb food, ${totalDrank} ${waterUnit} of water).`,
+      ]),
       involvedIds: [t.id],
+      isRoutineSustenance: true,
     });
   }
 }

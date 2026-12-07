@@ -71,6 +71,7 @@ export default function App() {
   const [engineState, setEngineState] = useState<EngineState | null>(null);
   const [pages, setPages] = useState<SimulationPage[]>([]);
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
+  const [hideRoutineSustenance, setHideRoutineSustenance] = useState(false);
 
   const roster = allSlots.filter((t) => t.slot <= tributesPerDistrict);
   const allReady = roster.every((t) => t.isEdited);
@@ -370,6 +371,10 @@ export default function App() {
           <SimulationView
             pages={pages}
             currentIndex={currentPageIndex}
+            hideRoutineSustenance={hideRoutineSustenance}
+            onToggleHideRoutineSustenance={() =>
+              setHideRoutineSustenance((prev) => !prev)
+            }
             onPrevPage={handlePrevPage}
             onContinue={handleContinue}
             onSelectPage={handleSelectPage}

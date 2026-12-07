@@ -5,7 +5,10 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Eye,
+  EyeOff,
   Heart,
+  MapPin,
   Package,
   Shield,
   Skull,
@@ -21,6 +24,8 @@ const LOCATION_ORDER: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
 interface SimulationViewProps {
   pages: SimulationPage[];
   currentIndex: number;
+  hideRoutineSustenance: boolean;
+  onToggleHideRoutineSustenance: () => void;
   onPrevPage: () => void;
   onContinue: () => void;
   onSelectPage: (index: number) => void;
@@ -69,9 +74,29 @@ function CategoryIcon({ cat }: { cat: LogEntry['category'] }) {
   }
 }
 
+function LogEntryRow({ entry }: { entry: LogEntry }) {
+  return (
+    <div className="py-3.5 first:pt-1 last:pb-1 flex gap-3.5">
+      <div className="mt-0.5">
+        <CategoryIcon cat={entry.category} />
+      </div>
+      <div className="space-y-1 min-w-0">
+        <div className="text-xs text-[#94A3B8]">
+          {getCategoryLabel(entry.category)}
+        </div>
+        <p className="text-sm sm:text-[15px] text-[#E6ECF2] leading-relaxed">
+          {entry.text}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export const SimulationView: React.FC<SimulationViewProps> = ({
   pages,
   currentIndex,
+  hideRoutineSustenance,
+  onToggleHideRoutineSustenance,
   onPrevPage,
   onContinue,
   onSelectPage,
@@ -79,6 +104,30 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   const [standingsOpen, setStandingsOpen] = useState(false);
   const page = pages[currentIndex];
   const aliveCount = page.rosterSnapshot.filter((r) => r.alive).length;
+
+  const isEntryVisible = (entry: LogEntry) =>
+    !hideRoutineSustenance || !entry.isRoutineSustenance;
+
+  const hasLocationSections =
+    (page.kind === 'day' || page.kind === 'night') &&
+    Array.isArray(page.locationSections);
+
+  const visibleIntroEntries = (page.introEntries ?? []).filter(isEntryVisible);
+  const visibleLocationSections = (page.locationSections ?? [])
+    .map((sec) => ({
+      location: sec.location,
+      entries: sec.entries.filter(isEntryVisible),
+    }))
+    .filter((sec) => sec.entries.length > 0);
+  const visibleOutroEntries = (page.outroEntries ?? []).filter(isEntryVisible);
+  const visibleFlatEntries = page.entries.filter(isEntryVisible);
+
+  const visibleCount = hasLocationSections
+    ? visibleIntroEntries.length +
+      visibleLocationSections.reduce((sum, s) => sum + s.entries.length, 0) +
+      visibleOutroEntries.length
+    : visibleFlatEntries.length;
+  const hiddenCount = Math.max(0, page.entries.length - visibleCount);
 
   return (
     <div className="space-y-6">
@@ -249,35 +298,92 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
           {/* Chronicle Log */}
           <section className="lg:col-span-2 bg-[#181F26] border border-[#2A3441] rounded-xl p-6 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-[#2A3441]">
-              <h2 className="text-lg font-bold text-[#F8FAFC]">
-                Arena Chronicle
-              </h2>
-              <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
-                {page.entries.length} {page.entries.length === 1 ? 'event' : 'events'}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#2A3441]">
+              <div className="flex items-center gap-3">
+                <h2 className="text-lg font-bold text-[#F8FAFC]">
+                  Arena Chronicle
+                </h2>
+                <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+                  {visibleCount} {visibleCount === 1 ? 'event' : 'events'}
+                  {hiddenCount > 0 ? ` · ${hiddenCount} hidden` : ''}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={onToggleHideRoutineSustenance}
+                aria-pressed={hideRoutineSustenance}
+                title="Hide routine messages about hunting for food/water, purifying supplies, eating/drinking, and rationing"
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  hideRoutineSustenance
+                    ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
+                    : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
+                }`}
+              >
+                {hideRoutineSustenance ? (
+                  <EyeOff className="w-3.5 h-3.5" />
+                ) : (
+                  <Eye className="w-3.5 h-3.5" />
+                )}
+                {hideRoutineSustenance ? 'Food & Water Hidden' : 'Hide Food & Water'}
+              </button>
             </div>
 
             {page.entries.length === 0 ? (
               <p className="text-sm text-[#94A3B8] py-4">
                 The arena remains quiet throughout this phase.
               </p>
-            ) : (
-              <div className="divide-y divide-[#2A3441]">
-                {page.entries.map((entry) => (
-                  <div key={entry.id} className="py-3.5 first:pt-1 last:pb-1 flex gap-3.5">
-                    <div className="mt-0.5">
-                      <CategoryIcon cat={entry.category} />
-                    </div>
-                    <div className="space-y-1 min-w-0">
-                      <div className="text-xs text-[#94A3B8]">
-                        {getCategoryLabel(entry.category)}
+            ) : visibleCount === 0 ? (
+              <p className="text-sm text-[#94A3B8] py-4">
+                All {page.entries.length} events in this phase are routine food and water messages (hidden by your filter).
+              </p>
+            ) : hasLocationSections ? (
+              <div className="space-y-5">
+                {visibleIntroEntries.length > 0 && (
+                  <div className="divide-y divide-[#2A3441] pb-2 border-b border-[#2A3441]">
+                    {visibleIntroEntries.map((entry) => (
+                      <LogEntryRow key={entry.id} entry={entry} />
+                    ))}
+                  </div>
+                )}
+
+                {visibleLocationSections.map((section) => (
+                  <div
+                    key={section.location}
+                    className="rounded-lg border border-[#2A3441] bg-[#0F1419]/60 overflow-hidden"
+                  >
+                    <div className="px-4 py-2.5 bg-[#131920] border-b border-[#2A3441] flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <MapPin className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                        <h3 className="text-sm font-bold text-[#F8FAFC]">
+                          {LOCATION_NAMES[section.location]}
+                        </h3>
                       </div>
-                      <p className="text-sm sm:text-[15px] text-[#E6ECF2] leading-relaxed">
-                        {entry.text}
-                      </p>
+                      <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+                        {section.entries.length}{' '}
+                        {section.entries.length === 1 ? 'event' : 'events'}
+                      </span>
+                    </div>
+                    <div className="px-4 py-2 divide-y divide-[#2A3441]">
+                      {section.entries.map((entry) => (
+                        <LogEntryRow key={entry.id} entry={entry} />
+                      ))}
                     </div>
                   </div>
+                ))}
+
+                {visibleOutroEntries.length > 0 && (
+                  <div className="divide-y divide-[#2A3441] pt-2 border-t border-[#2A3441]">
+                    {visibleOutroEntries.map((entry) => (
+                      <LogEntryRow key={entry.id} entry={entry} />
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="divide-y divide-[#2A3441]">
+                {visibleFlatEntries.map((entry) => (
+                  <LogEntryRow key={entry.id} entry={entry} />
                 ))}
               </div>
             )}

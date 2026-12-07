@@ -407,10 +407,22 @@ export function processNightRomanceForTeam(
           if (activeRom) {
             activeRom.intimateCount += 1;
           }
+          const intimacyLines = [
+            `${m.name} and ${partner.name} share an intimate moment together away from the rest of the camp.`,
+            `${m.name} and ${partner.name} slip away from the firelight into the shadows for a passionate night together.`,
+            `${m.name} and ${partner.name} steal away from their sleeping teammates and make love quietly beneath the stars.`,
+            `${m.name} and ${partner.name} sneak past the edge of camp for a heated, breathless tryst in the dark.`,
+            `${m.name} and ${partner.name} find solace in each other's arms, spending a passionate night tangled together away from the others.`,
+            `${m.name} and ${partner.name} forget the Games for a little while, slipping out of sight to share a feverish midnight rendezvous.`,
+            `${m.name} and ${partner.name} wander off under cover of darkness for a tender, intimate night together.`,
+            `${m.name} and ${partner.name} trade hushed whispers and pull each other into the brush for a passionate secret encounter.`,
+            `${m.name} and ${partner.name} curl up together beyond the camp perimeter, giving in to desire beneath the night sky.`,
+            `${m.name} and ${partner.name} wait until the camp falls silent before sneaking off to spend the night wrapped in each other's arms.`,
+          ];
           logs.push({
             id: nextId('log'),
             category: 'social',
-            text: `${m.name} and ${partner.name} share an intimate moment together away from the rest of the camp.`,
+            text: pickRandom(intimacyLines),
             involvedIds: [m.id, partner.id],
           });
         }
@@ -534,13 +546,35 @@ export function processNightRomanceForTeam(
       ];
       let affairText: string;
       if (oldPartner && oldTargetPartner) {
-        affairText = `${seducer.name} and ${target.name} have an affair, but ${seducer.name}'s partner ${oldPartner.name} and ${target.name}'s partner ${oldTargetPartner.name} catch them in the act and break up with them.`;
+        affairText = pickRandom([
+          `${seducer.name} and ${target.name} have an affair, but ${seducer.name}'s partner ${oldPartner.name} and ${target.name}'s partner ${oldTargetPartner.name} catch them in the act and break up with them.`,
+          `${seducer.name} and ${target.name} sneak off for a forbidden midnight tryst—only for ${oldPartner.name} and ${oldTargetPartner.name} to walk right in on them and end both relationships on the spot.`,
+          `${seducer.name} and ${target.name} betray their partners in a secret fling, getting caught tangled together by a furious ${oldPartner.name} and ${oldTargetPartner.name}, who immediately dump them.`,
+          `${seducer.name} and ${target.name} slip away from camp to sleep together, but ${oldPartner.name} and ${oldTargetPartner.name} catch them red-handed and call off their romances.`,
+          `Sparks fly in secret between ${seducer.name} and ${target.name} until ${oldPartner.name} and ${oldTargetPartner.name} catch them in each other's arms and walk out on both of them.`,
+        ]);
       } else if (oldPartner) {
-        affairText = `${seducer.name} and ${target.name} have an affair, but ${seducer.name}'s partner ${oldPartner.name} catches them in the act and breaks up with ${seducer.name}.`;
+        affairText = pickRandom([
+          `${seducer.name} and ${target.name} have an affair, but ${seducer.name}'s partner ${oldPartner.name} catches them in the act and breaks up with ${seducer.name}.`,
+          `${seducer.name} cheats on ${oldPartner.name} with ${target.name} in the dark, only for ${oldPartner.name} to catch them together and end things immediately.`,
+          `${seducer.name} and ${target.name} sneak away for a passionate affair, but ${oldPartner.name} stumbles onto their secret tryst and leaves ${seducer.name} on the spot.`,
+          `${oldPartner.name} catches ${seducer.name} and ${target.name} tangled together outside camp and furiously breaks up with ${seducer.name}.`,
+          `${seducer.name} slips into ${target.name}'s arms behind ${oldPartner.name}'s back, gets caught red-handed by ${oldPartner.name}, and loses ${getPronouns(seducer).poss} old romance.`,
+        ]);
       } else if (oldTargetPartner) {
-        affairText = `${seducer.name} and ${target.name} have an affair, but ${target.name}'s partner ${oldTargetPartner.name} catches them in the act and breaks up with ${target.name}.`;
+        affairText = pickRandom([
+          `${seducer.name} and ${target.name} have an affair, but ${target.name}'s partner ${oldTargetPartner.name} catches them in the act and breaks up with ${target.name}.`,
+          `${target.name} cheats on ${oldTargetPartner.name} with ${seducer.name} after dark, only for ${oldTargetPartner.name} to walk in on them and end their romance.`,
+          `${seducer.name} seduces ${target.name} away from camp, but ${oldTargetPartner.name} catches them in a passionate embrace and dumps ${target.name} immediately.`,
+          `${oldTargetPartner.name} discovers ${target.name} and ${seducer.name} mid-affair in the shadows and breaks things off with ${target.name} on the spot.`,
+          `${target.name} sneaks off for a secret night with ${seducer.name}, gets caught red-handed by ${oldTargetPartner.name}, and watches ${getPronouns(target).poss} previous relationship shatter.`,
+        ]);
       } else {
-        affairText = `${seducer.name} and ${target.name} have an affair—and get caught in the act, ending the previous romance.`;
+        affairText = pickRandom([
+          `${seducer.name} and ${target.name} have an affair—and get caught in the act, ending the previous romance.`,
+          `${seducer.name} and ${target.name} sneak off for a secret fling that gets exposed in the dark, shattering the old relationship.`,
+          `${seducer.name} and ${target.name} get caught in a heated affair after nightfall, bringing the prior romance to a bitter end.`,
+        ]);
       }
       logs.push({
         id: nextId('log'),
@@ -549,10 +583,22 @@ export function processNightRomanceForTeam(
         involvedIds,
       });
     } else {
+      const romanceStartLines = [
+        `${seducer.name} and ${target.name} grow close under the night sky and begin a romance.`,
+        `${seducer.name} and ${target.name} share a quiet conversation by the dying embers that turns into a lingering kiss and a new romance.`,
+        `In the stillness of the night, ${seducer.name} and ${target.name} admit their feelings for each other and become lovers.`,
+        `${seducer.name} leans in for a stolen kiss beneath the stars, sparking a passionate romance with ${target.name}.`,
+        `Bonding over the constant danger of the arena, ${seducer.name} and ${target.name} fall for each other and start a romance.`,
+        `${seducer.name} and ${target.name} trade soft whispers late into the night before realizing their alliance has blossomed into romance.`,
+        `${seducer.name} and ${target.name} let their guard down after dark, finding unexpected comfort in each other's arms as a new couple.`,
+        `Huddled together against the night chill, ${seducer.name} and ${target.name} share a tender kiss and become romantically involved.`,
+        `${seducer.name} charms ${target.name} under the moonlight, and the two begin a heartfelt romance.`,
+        `Watching the stars above the arena, ${seducer.name} and ${target.name} intertwine fingers and fall into a whirlwind romance.`,
+      ];
       logs.push({
         id: nextId('log'),
         category: 'social',
-        text: `${seducer.name} and ${target.name} grow close under the night sky and begin a romance.`,
+        text: pickRandom(romanceStartLines),
         involvedIds: [seducer.id, target.id],
       });
     }
@@ -700,10 +746,16 @@ export function processNightBetrayalForTeam(
       // Check nightlock poisoning if actor has berries & other has >= 1 lb food
       if (actor.nightlockBerries > 0 && other.treatedFood + other.untreatedFood >= 1) {
         actor.nightlockBerries -= 1;
+        const duoPoisonLines = [
+          `${actor.name} secretly slips crushed nightlock berries into ${other.name}'s food. ${other.name} dies swiftly after taking a bite.`,
+          `${actor.name} mixes lethal nightlock juice into ${other.name}'s meal while ${getPronouns(other).subj} ${v(other, 'looks', 'look')} away; ${other.name} collapses dead moments after eating.`,
+          `Feigning loyalty, ${actor.name} hands ${other.name} rations laced with nightlock berries—${other.name} never takes a second bite.`,
+          `${actor.name} spikes ${other.name}'s evening rations with nightlock berries, watching coldly as ${other.name} falls lifeless seconds later.`,
+        ];
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `${actor.name} secretly slips crushed nightlock berries into ${other.name}'s food. ${other.name} dies swiftly after taking a bite.`,
+          text: pickRandom(duoPoisonLines),
           involvedIds: [actor.id, other.id],
         });
         recordBetrayal(state, {
@@ -724,10 +776,17 @@ export function processNightBetrayalForTeam(
           'betrayed'
         );
       } else {
+        const op = getPronouns(other);
+        const sleepMurderLines = [
+          `${actor.name} turns on ${other.name} in the dead of night, murdering ${op.obj} while ${op.subj} ${v(other, 'sleeps', 'sleep')}.`,
+          `Waiting until ${other.name} drifts off, ${actor.name} creeps over in the darkness and kills ${op.obj} in cold blood.`,
+          `${actor.name} breaks ${getPronouns(actor).poss} pact in the quiet hours before dawn, striking ${other.name} down in ${op.poss} sleep.`,
+          `Seizing the moment while ${other.name} rests unguarded, ${actor.name} betrays and kills ${op.obj} silently in the night.`,
+        ];
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `${actor.name} turns on ${other.name} in the dead of night, murdering ${getPronouns(other).obj} while ${getPronouns(other).subj} ${v(other, 'sleeps', 'sleep')}.`,
+          text: pickRandom(sleepMurderLines),
           involvedIds: [actor.id, other.id],
         });
         recordBetrayal(state, {
@@ -774,10 +833,19 @@ export function processNightBetrayalForTeam(
       }
 
       if (!caught) {
+        const spareNote = protectedPartner ? ` (sparing ${protectedPartner.name})` : '';
+        const deathNote =
+          targets.length === 1
+            ? `${targets[0].name} dies in moments.`
+            : `All ${targets.length} die in moments.`;
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `${actor.name} silently laces ${formatTributeNames(targets)}'s rations with nightlock berries${protectedPartner ? ` (sparing ${protectedPartner.name})` : ''}. ${targets.length === 1 ? `${targets[0].name} dies in moments.` : `All ${targets.length} die in moments.`}`,
+          text: pickRandom([
+            `${actor.name} silently laces ${formatTributeNames(targets)}'s rations with nightlock berries${spareNote}. ${deathNote}`,
+            `Under cover of darkness, ${actor.name} poisons ${formatTributeNames(targets)}'s food supply with crushed nightlock${spareNote}. ${deathNote}`,
+            `${actor.name} slips deadly nightlock into ${formatTributeNames(targets)}'s evening meal without a trace${spareNote}. ${deathNote}`,
+          ]),
           involvedIds: [actor.id, ...targets.map((t) => t.id)],
         });
         recordBetrayal(state, {
@@ -913,10 +981,16 @@ export function processNightBetrayalForTeam(
         .filter((m) => m.id !== actor.id && m.id !== protectedPartner?.id && m.id !== victim.id)
         .map((m) => m.id);
 
+      const partnerTail = protectedPartner ? ` alongside ${protectedPartner.name}` : '';
       logs.push({
         id: nextId('log'),
         category: 'social',
-        text: `${actor.name} ambushes and kills teammate ${victim.name} at night, then flees the alliance${protectedPartner ? ` alongside ${protectedPartner.name}` : ''}.`,
+        text: pickRandom([
+          `${actor.name} ambushes and kills teammate ${victim.name} at night, then flees the alliance${partnerTail}.`,
+          `${actor.name} strikes teammate ${victim.name} down in the dark and bolts from camp before the rest can react${partnerTail}.`,
+          `In a sudden act of treachery, ${actor.name} murders ${victim.name} under cover of night and abandons the team${partnerTail}.`,
+          `${actor.name} kills an unsuspecting ${victim.name} after dark and vanishes into the night${partnerTail}.`,
+        ]),
         involvedIds: [actor.id, victim.id, ...(protectedPartner ? [protectedPartner.id] : [])],
       });
 
@@ -1054,7 +1128,11 @@ export function processNightBetrayalForTeam(
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `${formatTributeNames(attackers)} silently ${pv(attackers, 'eliminates', 'eliminate')} the entire rest of the team (${formatNameList(killedNames)}) in the dark.`,
+          text: pickRandom([
+            `${formatTributeNames(attackers)} silently ${pv(attackers, 'eliminates', 'eliminate')} the entire rest of the team (${formatNameList(killedNames)}) in the dark.`,
+            `Moving from bedroll to bedroll without a sound, ${formatTributeNames(attackers)} ${pv(attackers, 'murders', 'murder')} ${formatNameList(killedNames)} in their sleep.`,
+            `In a chilling midnight massacre, ${formatTributeNames(attackers)} ${pv(attackers, 'wipes', 'wipe')} out the rest of the alliance (${formatNameList(killedNames)}) before anyone wakes.`,
+          ]),
           involvedIds: attackers.map((a) => a.id),
         });
         recordBetrayal(state, {
