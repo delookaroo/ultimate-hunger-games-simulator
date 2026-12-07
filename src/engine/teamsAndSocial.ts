@@ -676,7 +676,7 @@ export function processNightBetrayalForTeam(
       1,
       Math.max(0, (dayNumber - 1) * chancePerNight) * betrayalMult
     );
-    const betrayalChance = isRomanticDuo ? baseBetrayalChance * 0.5 : baseBetrayalChance;
+    const betrayalChance = isRomanticDuo ? baseBetrayalChance / 6 : baseBetrayalChance;
     if (!rollChance(betrayalChance)) continue;
 
     const currentMembers = getTeamMembers(state, team.id);
