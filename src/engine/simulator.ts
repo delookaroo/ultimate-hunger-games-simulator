@@ -22,25 +22,35 @@ import {
   addInsanityPoints,
   addWaterToTribute,
   applyCriticalInjury,
+  canCoatWeaponWithPoison,
   chooseWoundBodyPart,
   dissolveTeamIfSingle,
   eatAndDrinkForTribute,
   endTeamRecord,
   formatCriticalInjuryLabel,
+  getIllnessDuration,
   getTeamMembers,
   getTotalFood,
   getTotalWater,
   getWoundDuration,
   killTribute,
   nextId,
+  partyHasWaterFilter,
   processHealingHalfDay,
   processNightDonations,
+  purifyPartyWaterIfFiltered,
+  shareNightFoodAndWaterForTeam,
   treatFoodAndWaterForGroup,
 } from './injuriesAndNeeds';
 import {
+  buildBetrayalContextNote,
+  buildBetrayalTeamAftermath,
   formInitialTeams,
   processNightBetrayalForTeam,
+  processNightBreakupsForTributes,
+  processNightComfortingForTeam,
   processNightRomanceForTeam,
+  processPhaseInsanityEvents,
   recordBetrayal,
 } from './teamsAndSocial';
 import {
@@ -105,7 +115,9 @@ function buildRosterSnapshot(state: EngineState): TributeSnapshot[] {
       killedNames: [...(t.killedNames ?? [])],
       location: t.location,
       weaponName: WEAPONS[t.weaponId]?.name ?? 'Fists',
+      weaponPoisoned: t.weaponPoisoned,
       armorName: ARMORS[t.armorId]?.name ?? 'None',
+      hasWaterFilter: t.hasWaterFilter,
       injuryCount: t.criticalInjuries.length,
       injuryLabels: t.criticalInjuries.map(formatCriticalInjuryLabel),
       teamLeaderName: leaderName,
@@ -163,6 +175,7 @@ function buildCurrentRomancesSnapshot(state: EngineState): RomanceRecord[] {
     .filter(
       (r) =>
         r.isCurrent &&
+        !r.isSecretAffair &&
         state.tributes[r.tributeAId]?.alive &&
         state.tributes[r.tributeBId]?.alive
     )
@@ -387,7 +400,9 @@ export function createInitialSimulation(
       teamId: null,
       formerBetrayedIds: [],
       weaponId: 'fists',
+      weaponPoisoned: false,
       armorId: 'none',
+      hasWaterFilter: false,
       treatedFood: 0,
       untreatedFood: 0,
       untreatedGrooslingFood: 0,
@@ -410,8 +425,20 @@ export function createInitialSimulation(
       wasEverInRomance: false,
       cheatedOnById: null,
       cheatedWithId: null,
+      cheatedByAffairIds: [],
+      cheatedOnByHistoryIds: [],
+      cheatedWithHistory: [],
+      brokeUpWithIds: [],
+      dumpedByIds: [],
+      hatedTributes: [],
       killedLoverOfIds: [],
+      killedLoverDetails: [],
+      sparedByIds: [],
+      goodDeedsToward: {},
+      permanentGoodDeedsToward: {},
+      woundedByIds: [],
       affairPopularityBonus: 0,
+      vendettaPopularityBonus: 0,
       donationFund: 0,
       stats: createInitialCareerStats(Math.max(s.str, s.dex), s.cha + 1),
     };
@@ -431,9 +458,13 @@ export function createInitialSimulation(
     deathLog: [],
     deathsThisCycle: [],
     romanceHistory: [],
+    secretAffairs: [],
+    endedSecretAffairIntimacy: [],
     arenaEventHistory: [],
     teamHistory: [],
     betrayalHistory: [],
+    revengeHistory: [],
+    isHeatwaveDay: false,
     finalEventOccurred: false,
     gameOver: false,
     victorIds: [],
@@ -606,7 +637,10 @@ export function createInitialSimulation(
     const healingEnabled = state.config.healingCriticalInjuriesEnabled;
     for (const w of ordered) {
       const wRes = chooseBestWeaponFromPool(w, state.cornucopiaWeapons, true);
-      w.weaponId = wRes.chosenId;
+      if (wRes.chosenId !== w.weaponId) {
+        w.weaponId = wRes.chosenId;
+        w.weaponPoisoned = false;
+      }
       state.cornucopiaWeapons = wRes.remainingPool;
 
       const aRes = chooseBestArmorFromPool(w, state.cornucopiaArmors);
@@ -748,7 +782,9 @@ function checkSameTeamOrEndgame(
       const shuffled = shuffle(remaining);
       const a = shuffled[0];
       const b = shuffled[1];
-      resolveTeamVsTeamCombat(state, [a], [b], logs, phaseLabel);
+      resolveTeamVsTeamCombat(state, [a], [b], logs, phaseLabel, {
+        skipEatingUnrecognizedNightlock: true,
+      });
       remaining = remaining.filter((t) => t.alive);
     }
 
@@ -807,7 +843,9 @@ function resolveFinalTwoTributes(
     tA.teamId = null;
     tB.teamId = null;
     while (tA.alive && tB.alive) {
-      resolveTeamVsTeamCombat(state, [tA], [tB], logs, phaseLabel);
+      resolveTeamVsTeamCombat(state, [tA], [tB], logs, phaseLabel, {
+        skipEatingUnrecognizedNightlock: true,
+      });
     }
     const survivors = [tA, tB].filter((t) => t.alive);
     state.gameOver = true;
@@ -819,9 +857,19 @@ function resolveFinalTwoTributes(
     return true;
   };
 
+  const ensureEvilHasSharedBerries = (evil: TributeState, other: TributeState): boolean => {
+    if (evil.nightlockBerries > 0) return true;
+    if ((wereAllies || inRomance) && other.nightlockBerries > 0) {
+      other.nightlockBerries -= 1;
+      evil.nightlockBerries += 1;
+      return true;
+    }
+    return false;
+  };
+
   if (inRomance) {
     if (effA === 'evil' && effB !== 'evil') {
-      if (tA.nightlockBerries > 0) {
+      if (ensureEvilHasSharedBerries(tA, tB)) {
         const tricked = tryEvilFakeNightlockFinalTwoPersuasion(
           state,
           tA,
@@ -834,21 +882,27 @@ function resolveFinalTwoTributes(
         return forceFinalTwoFightToDeath(null, 'turned on each other in the finale');
       }
       const wep = WEAPONS[tA.weaponId] || WEAPONS.fists;
+      const finaleNoteA = buildBetrayalContextNote(state, tA, [tB], {
+        mentionPartnerInline: true,
+      });
       const surpriseMsg =
-        wep.style === 'ranged' || wep.style === 'unarmed'
-          ? `${tA.name} embraces ${tB.name} closely—then ruthlessly chokes ${getPronouns(tB).obj} out by surprise!`
-          : `${tA.name} draws ${tB.name} into an embrace, then stabs ${getPronouns(tB).obj} fatally with ${getPronouns(tA).poss} ${wep.name.toLowerCase()}!`;
+        (wep.style === 'ranged' || wep.style === 'unarmed'
+          ? `${tA.name} embraces ${getPronouns(tA).poss} romantic partner ${tB.name} closely—then ruthlessly chokes ${getPronouns(tB).obj} out by surprise!`
+          : `${tA.name} draws ${getPronouns(tA).poss} romantic partner ${tB.name} into an embrace, then stabs ${getPronouns(tB).obj} fatally with ${getPronouns(tA).poss} ${wep.name.toLowerCase()}!`) +
+        finaleNoteA;
       logs.push({
         id: nextId('log'),
         category: 'combat',
         text: surpriseMsg,
         involvedIds: [tA.id, tB.id],
       });
+      const hadSharedTeamA = Boolean(tA.teamId && tA.teamId === tB.teamId);
+      const betrayalIdxA = state.betrayalHistory.length;
       recordBetrayal(state, {
         phaseLabel,
         betrayer: tA,
         kind: 'lover_finale_betrayal',
-        summary: `${tA.name} betrayed and killed ${getPronouns(tB).poss} lover ${tB.name} in the finale.`,
+        summary: `${tA.name} betrayed and killed ${getPronouns(tA).poss} romantic partner ${tB.name} in the finale.`,
         targets: [tB],
       });
       killTribute(
@@ -861,14 +915,19 @@ function resolveFinalTwoTributes(
         false,
         'betrayed'
       );
+      if (state.betrayalHistory[betrayalIdxA]) {
+        state.betrayalHistory[betrayalIdxA].teamAftermath = hadSharedTeamA
+          ? buildBetrayalTeamAftermath(state, [tA.id, tB.id])
+          : `No team remained; ${tA.name} stood alone as the sole survivor.`;
+      }
       state.gameOver = true;
       state.victorIds = [tA.id];
-      state.victoryMessage = `${tA.name} of District ${tA.district} wins the Hunger Games by betraying ${tB.name}!`;
+      state.victoryMessage = `${tA.name} of District ${tA.district} wins the Hunger Games by betraying ${getPronouns(tA).poss} romantic partner ${tB.name}!`;
       return true;
     }
 
     if (effB === 'evil' && effA !== 'evil') {
-      if (tB.nightlockBerries > 0) {
+      if (ensureEvilHasSharedBerries(tB, tA)) {
         const tricked = tryEvilFakeNightlockFinalTwoPersuasion(
           state,
           tB,
@@ -881,21 +940,27 @@ function resolveFinalTwoTributes(
         return forceFinalTwoFightToDeath(null, 'turned on each other in the finale');
       }
       const wep = WEAPONS[tB.weaponId] || WEAPONS.fists;
+      const finaleNoteB = buildBetrayalContextNote(state, tB, [tA], {
+        mentionPartnerInline: true,
+      });
       const surpriseMsg =
-        wep.style === 'ranged' || wep.style === 'unarmed'
-          ? `${tB.name} embraces ${tA.name} closely—then ruthlessly chokes ${getPronouns(tA).obj} out by surprise!`
-          : `${tB.name} draws ${tA.name} into an embrace, then kills ${getPronouns(tA).obj} by surprise with ${getPronouns(tB).poss} ${wep.name.toLowerCase()}!`;
+        (wep.style === 'ranged' || wep.style === 'unarmed'
+          ? `${tB.name} embraces ${getPronouns(tB).poss} romantic partner ${tA.name} closely—then ruthlessly chokes ${getPronouns(tA).obj} out by surprise!`
+          : `${tB.name} draws ${getPronouns(tB).poss} romantic partner ${tA.name} into an embrace, then kills ${getPronouns(tA).obj} by surprise with ${getPronouns(tB).poss} ${wep.name.toLowerCase()}!`) +
+        finaleNoteB;
       logs.push({
         id: nextId('log'),
         category: 'combat',
         text: surpriseMsg,
         involvedIds: [tB.id, tA.id],
       });
+      const hadSharedTeamB = Boolean(tA.teamId && tA.teamId === tB.teamId);
+      const betrayalIdxB = state.betrayalHistory.length;
       recordBetrayal(state, {
         phaseLabel,
         betrayer: tB,
         kind: 'lover_finale_betrayal',
-        summary: `${tB.name} betrayed and killed ${getPronouns(tA).poss} lover ${tA.name} in the finale.`,
+        summary: `${tB.name} betrayed and killed ${getPronouns(tB).poss} romantic partner ${tA.name} in the finale.`,
         targets: [tA],
       });
       killTribute(
@@ -908,9 +973,14 @@ function resolveFinalTwoTributes(
         false,
         'betrayed'
       );
+      if (state.betrayalHistory[betrayalIdxB]) {
+        state.betrayalHistory[betrayalIdxB].teamAftermath = hadSharedTeamB
+          ? buildBetrayalTeamAftermath(state, [tA.id, tB.id])
+          : `No team remained; ${tB.name} stood alone as the sole survivor.`;
+      }
       state.gameOver = true;
       state.victorIds = [tB.id];
-      state.victoryMessage = `${tB.name} of District ${tB.district} wins the Hunger Games by betraying ${tA.name}!`;
+      state.victoryMessage = `${tB.name} of District ${tB.district} wins the Hunger Games by betraying ${getPronouns(tB).poss} romantic partner ${tA.name}!`;
       return true;
     }
 
@@ -930,14 +1000,16 @@ function resolveFinalTwoTributes(
     return resolveNightlockOrStandoff(state, tA, tB, logs, phaseLabel, 'allies');
   }
 
+  const hasSharedNightlock = tA.nightlockBerries > 0 || tB.nightlockBerries > 0;
   const evilAllyPair =
-    wereAllies && effA === 'evil' && effB !== 'evil' && tA.nightlockBerries > 0
+    wereAllies && effA === 'evil' && effB !== 'evil' && hasSharedNightlock
       ? { evil: tA, victim: tB }
-      : wereAllies && effB === 'evil' && effA !== 'evil' && tB.nightlockBerries > 0
+      : wereAllies && effB === 'evil' && effA !== 'evil' && hasSharedNightlock
       ? { evil: tB, victim: tA }
       : null;
 
   if (evilAllyPair) {
+    ensureEvilHasSharedBerries(evilAllyPair.evil, evilAllyPair.victim);
     const tricked = tryEvilFakeNightlockFinalTwoPersuasion(
       state,
       evilAllyPair.evil,
@@ -1012,7 +1084,10 @@ function runArenaDisasterOrRestock(
         ];
         for (const h of ordered) {
           const wRes = chooseBestWeaponFromPool(h, state.cornucopiaWeapons, true);
-          h.weaponId = wRes.chosenId;
+          if (wRes.chosenId !== h.weaponId) {
+            h.weaponId = wRes.chosenId;
+            h.weaponPoisoned = false;
+          }
           state.cornucopiaWeapons = wRes.remainingPool;
           const aRes = chooseBestArmorFromPool(h, state.cornucopiaArmors);
           h.armorId = aRes.chosenId;
@@ -1192,7 +1267,10 @@ function runArenaDisasterOrRestock(
       ];
       for (const w of ordered) {
         const wRes = chooseBestWeaponFromPool(w, state.cornucopiaWeapons, true);
-        w.weaponId = wRes.chosenId;
+        if (wRes.chosenId !== w.weaponId) {
+          w.weaponId = wRes.chosenId;
+          w.weaponPoisoned = false;
+        }
         state.cornucopiaWeapons = wRes.remainingPool;
         const aRes = chooseBestArmorFromPool(w, state.cornucopiaArmors);
         w.armorId = aRes.chosenId;
@@ -1657,6 +1735,7 @@ function handlePartyMovement(
       const wRes = chooseBestWeaponFromPool(m, state.cornucopiaWeapons, true);
       if (wRes.chosenId !== m.weaponId) {
         m.weaponId = wRes.chosenId;
+        m.weaponPoisoned = false;
         state.cornucopiaWeapons = wRes.remainingPool;
         destLogs.push({
           id: nextId('log'),
@@ -1706,6 +1785,7 @@ function handleDayCrafting(
         (t.combatStatPreference === 'either' && t.str >= t.dex && t.int < 2))
     ) {
       t.weaponId = 'rock';
+      t.weaponPoisoned = false;
       logs.push({
         id: nextId('log'),
         category: 'supply',
@@ -1722,6 +1802,7 @@ function handleDayCrafting(
       (t.combatStatPreference === 'dex' || t.combatStatPreference === 'either')
     ) {
       t.weaponId = 'crafted_bow';
+      t.weaponPoisoned = false;
       craftedIds.add(t.id);
       logs.push({
         id: nextId('log'),
@@ -1739,6 +1820,7 @@ function handleDayCrafting(
       (t.combatStatPreference === 'strength' || t.combatStatPreference === 'either')
     ) {
       t.weaponId = 'crafted_spear';
+      t.weaponPoisoned = false;
       craftedIds.add(t.id);
       logs.push({
         id: nextId('log'),
@@ -1756,6 +1838,7 @@ function handleDayCrafting(
       (t.combatStatPreference === 'dex' || t.combatStatPreference === 'either')
     ) {
       t.weaponId = 'crafted_slingshot';
+      t.weaponPoisoned = false;
       craftedIds.add(t.id);
       logs.push({
         id: nextId('log'),
@@ -1766,6 +1849,121 @@ function handleDayCrafting(
     }
   }
   return craftedIds;
+}
+
+function tryCoatPartyWeaponsWithPoison(
+  party: TributeState[],
+  logs: LogEntry[]
+): void {
+  const living = party.filter((m) => m.alive);
+  if (living.length === 0) return;
+
+  // Requires at least one living member with INT >= 3
+  const smartMembers = living.filter((m) => m.int >= 3);
+  if (smartMembers.length === 0) return;
+
+  const berryCarrier = living.find((m) => m.nightlockBerries > 0);
+  if (!berryCarrier) return;
+
+  const eligibleMembers = living.filter(
+    (m) => canCoatWeaponWithPoison(m.weaponId) && !m.weaponPoisoned
+  );
+  if (eligibleMembers.length === 0) return;
+
+  berryCarrier.nightlockBerries -= 1;
+  for (const m of eligibleMembers) {
+    m.weaponPoisoned = true;
+  }
+
+  const mastermind = [...smartMembers].sort((a, b) => b.int - a.int)[0];
+  const coatedSummary =
+    eligibleMembers.length === 1 && eligibleMembers[0].id === mastermind.id
+      ? `${getPronouns(mastermind).poss} ${(WEAPONS[mastermind.weaponId]?.name ?? 'weapon').toLowerCase()}`
+      : eligibleMembers.length === 1
+      ? `${eligibleMembers[0].name}'s ${(WEAPONS[eligibleMembers[0].weaponId]?.name ?? 'weapon').toLowerCase()}`
+      : `${formatTributeNames(eligibleMembers)}'s weapons`;
+
+  logs.push({
+    id: nextId('log'),
+    category: 'supply',
+    text: pickRandom([
+      `${mastermind.name} crushes nightlock berries into a deadly paste and coats ${coatedSummary} with poison.`,
+      `Using ${getPronouns(mastermind).poss} sharp wits, ${mastermind.name} extracts toxin from nightlock berries to poison ${coatedSummary}.`,
+      `${mastermind.name} carefully smears crushed nightlock venom along ${coatedSummary}.`,
+    ]),
+    involvedIds: Array.from(
+      new Set([mastermind.id, berryCarrier.id, ...eligibleMembers.map((m) => m.id)])
+    ),
+  });
+}
+
+function filterPartiesForPhase(
+  parties: TributeState[][],
+  excludedIds: Set<string>
+): TributeState[][] {
+  if (excludedIds.size === 0) return parties;
+  return parties
+    .map((p) => p.filter((m) => m.alive && !excludedIds.has(m.id)))
+    .filter((p) => p.length > 0);
+}
+
+/**
+ * Builds all targetable parties in a location for an acting party's encounter roll:
+ * - Active teams/solos exclude any temporarily wandered-off members still belonging to their origin team.
+ * - Each temporarily wandered-off tribute becomes their own solo encounter target `[w]`, so another
+ *   tribute or team rolling them encounters ONLY the solo wandering tribute and not their team.
+ * - Any party overlapping `actingParty` or sharing a `teamId` with `actingParty` is excluded so a team
+ *   never encounters its own wandered-off member as a hostile party.
+ */
+function buildOtherTargetablePartiesInLoc(
+  state: EngineState,
+  loc: LocationId,
+  actingParty: TributeState[],
+  wanderedOriginTeamById: Map<string, string | null>
+): TributeState[][] {
+  const actingIds = new Set(actingParty.map((m) => m.id));
+  const actingTeamIds = new Set(
+    actingParty.map((m) => m.teamId).filter((id): id is string => Boolean(id))
+  );
+
+  const isStillWandered = (m: TributeState): boolean =>
+    wanderedOriginTeamById.has(m.id) &&
+    m.teamId === wanderedOriginTeamById.get(m.id);
+
+  const result: TributeState[][] = [];
+  for (const p of getActiveParties(state)) {
+    const aliveInLoc = p.filter((m) => m.alive && m.location === loc);
+    if (aliveInLoc.length === 0) continue;
+
+    const staying: TributeState[] = [];
+    const wandered: TributeState[] = [];
+    for (const m of aliveInLoc) {
+      if (isStillWandered(m)) {
+        wandered.push(m);
+      } else {
+        staying.push(m);
+      }
+    }
+
+    if (
+      staying.length > 0 &&
+      !staying.some(
+        (m) => actingIds.has(m.id) || (m.teamId !== null && actingTeamIds.has(m.teamId))
+      )
+    ) {
+      result.push(staying);
+    }
+
+    for (const w of wandered) {
+      if (
+        !actingIds.has(w.id) &&
+        !(w.teamId !== null && actingTeamIds.has(w.teamId))
+      ) {
+        result.push([w]);
+      }
+    }
+  }
+  return result;
 }
 
 function handleDayFoodHunting(
@@ -1927,18 +2125,27 @@ function handleDayWaterHunting(
 
   const lNames = formatTributeNames(living);
   const waterSource = loc === 'lake' ? 'the lake' : 'a nearby stream';
+  const hasFilter = partyHasWaterFilter(living);
   if (rollChance(findChance)) {
     for (const m of living) {
-      addWaterToTribute(m, 2, false);
+      addWaterToTribute(m, 2, hasFilter);
+    }
+    if (hasFilter) {
+      purifyPartyWaterIfFiltered(living);
     }
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: pickRandom([
-        `${lNames} ${pv(living, 'collects', 'collect')} fresh water from ${waterSource} (needs purifying before drinking safely).`,
-        `${lNames} ${pv(living, 'fills', 'fill')} up on untreated water from ${waterSource} to boil later.`,
-        `${lNames} ${pv(living, 'scoops', 'scoop')} water out of ${waterSource}, though it will need purifying first.`,
-      ]),
+      text: hasFilter
+        ? pickRandom([
+            `${lNames} ${pv(living, 'collects', 'collect')} water from ${waterSource} and immediately ${pv(living, 'purifies', 'purify')} it with a water filter.`,
+            `${lNames} ${pv(living, 'draws', 'draw')} water from ${waterSource}, running it cleanly through a water filter.`,
+          ])
+        : pickRandom([
+            `${lNames} ${pv(living, 'collects', 'collect')} fresh water from ${waterSource} (needs purifying before drinking safely).`,
+            `${lNames} ${pv(living, 'fills', 'fill')} up on untreated water from ${waterSource} to boil later.`,
+            `${lNames} ${pv(living, 'scoops', 'scoop')} water out of ${waterSource}, though it will need purifying first.`,
+          ]),
       involvedIds: living.map((m) => m.id),
       isRoutineSustenance: true,
     });
@@ -1996,6 +2203,7 @@ export function advanceSimulation(prevState: EngineState): {
         ...b,
         cheatingTargets: b.cheatingTargets.map((ct) => ({ ...ct })),
       })),
+      allRevenges: (state.revengeHistory ?? []).map((r) => ({ ...r })),
       allTrophies: computeSimulationTrophies(state),
     };
     return { engineState: state, page };
@@ -2063,6 +2271,9 @@ export function advanceSimulation(prevState: EngineState): {
     const isRaining = rollChance(state.config.rainChance / 100);
     const isThunderstorm =
       isRaining && rollChance(state.config.thunderstormChance / 100);
+    const isHeatwave = !isRaining && rollChance(0.1);
+    state.isHeatwaveDay = isHeatwave;
+
     if (isThunderstorm) {
       introLogs.push({
         id: nextId('log'),
@@ -2081,6 +2292,16 @@ export function advanceSimulation(prevState: EngineState): {
           `Steady rain falls across the arena, allowing clever tributes to collect clean water.`,
           `A cool downpour blankets the arena all day, giving observant tributes a chance to catch rainwater.`,
           `Gray clouds open up into a gentle rain, letting resourceful tributes replenish some clean water.`,
+        ]),
+      });
+    } else if (isHeatwave) {
+      introLogs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        text: pickRandom([
+          `A blistering heatwave bakes the arena under a merciless sun—tributes will need twice as much water tonight to stave off severe dehydration.`,
+          `Scorching heat settles over every region of the arena, draining tributes' stamina and doubling their water needs for the night ahead.`,
+          `The Gamemakers crank up the temperature into a punishing heatwave, leaving the air shimmering and tributes desperate for extra water.`,
         ]),
       });
     }
@@ -2144,8 +2365,26 @@ export function advanceSimulation(prevState: EngineState): {
       }
 
       if (!state.gameOver) {
+        const tributesInLoc = state.tributeOrder
+          .map((id) => state.tributes[id])
+          .filter((t) => t.alive && t.location === loc);
+        const { mutteringIds, tempWanderedOffIds } = processPhaseInsanityEvents(
+          state,
+          tributesInLoc,
+          phaseLabel,
+          false,
+          locLogs
+        );
+        const wanderedOriginTeamById = new Map<string, string | null>();
+        for (const wId of tempWanderedOffIds) {
+          wanderedOriginTeamById.set(wId, state.tributes[wId]?.teamId ?? null);
+        }
+
         const partiesInLoc = shuffle(
-          getActiveParties(state).filter((p) => p[0].location === loc)
+          filterPartiesForPhase(
+            getActiveParties(state).filter((p) => p[0].location === loc),
+            tempWanderedOffIds
+          )
         );
 
         for (const partySnapshot of partiesInLoc) {
@@ -2160,13 +2399,16 @@ export function advanceSimulation(prevState: EngineState): {
           const craftedIds = handleDayCrafting(party, locLogs);
           if (craftedIds.size > 0) refreshAllTributePeaks(state);
 
+          tryCoatPartyWeaponsWithPoison(party, locLogs);
+
           const livingBeforeEnc = party.filter((p) => p.alive);
           if (livingBeforeEnc.length === 0) continue;
 
-          const otherPartiesInArea = getActiveParties(state).filter(
-            (op) =>
-              op[0].location === loc &&
-              !op.some((om) => livingBeforeEnc.some((lm) => lm.id === om.id))
+          const otherPartiesInArea = buildOtherTargetablePartiesInLoc(
+            state,
+            loc,
+            livingBeforeEnc,
+            wanderedOriginTeamById
           );
 
           const preRoll = preRollRandomEncounter(state, livingBeforeEnc, otherPartiesInArea);
@@ -2176,7 +2418,12 @@ export function advanceSimulation(prevState: EngineState): {
             otherPartiesInArea,
             preRoll,
             locLogs,
-            phaseLabel
+            phaseLabel,
+            {
+              isNight: false,
+              fireLitTributeIds: new Set<string>(),
+              mutteringTributeIds: mutteringIds,
+            }
           );
 
           if (state.gameOver) break;
@@ -2306,6 +2553,8 @@ export function advanceSimulation(prevState: EngineState): {
   const isRaining = rollChance(state.config.rainChance / 100);
   const isThunderstorm =
     isRaining && rollChance(state.config.thunderstormChance / 100);
+  const isFreezingNight = !isRaining && rollChance(0.1);
+
   if (isThunderstorm) {
     introLogs.push({
       id: nextId('log'),
@@ -2326,6 +2575,16 @@ export function advanceSimulation(prevState: EngineState): {
         `A steady midnight drizzle settles over the arena, dampening leaves and soil alike.`,
       ]),
     });
+  } else if (isFreezingNight) {
+    introLogs.push({
+      id: nextId('log'),
+      category: 'hazard',
+      text: pickRandom([
+        `Temperatures plummet into a bitterly freezing night—every tribute struggles to kindle a fire to ward off hypothermia.`,
+        `A razor-sharp frost creeps across the arena floor as the night turns dangerously cold, forcing tributes to attempt campfires for warmth.`,
+        `An icy chill grips the arena after dusk; anyone unable to get a fire burning risks falling victim to hypothermia.`,
+      ]),
+    });
   }
 
   // Beginning of Night: determine location changes for all parties first
@@ -2343,28 +2602,62 @@ export function advanceSimulation(prevState: EngineState): {
   }
 
   const actedTributeIds = new Set<string>();
+  const donationsProcessedTonight = new Set<string>();
+  const wasHeatwaveToday = state.isHeatwaveDay;
+
+  const runPendingDonationsForParty = (
+    partyToCheck: TributeState[]
+  ): { dropped: boolean; recipientNames: string[]; dropLogs: LogEntry[] } => {
+    const dropLogs: LogEntry[] = [];
+    const recipientNames: string[] = [];
+    for (const m of partyToCheck) {
+      if (!m.alive || donationsProcessedTonight.has(m.id)) continue;
+      donationsProcessedTonight.add(m.id);
+      if (processNightDonations(state, m, dropLogs)) {
+        recipientNames.push(m.name);
+      }
+    }
+    return { dropped: recipientNames.length > 0, recipientNames, dropLogs };
+  };
 
   // Process each location one at a time, with arrivals first in each section
   for (const loc of PHASE_LOCATION_ORDER) {
     const locLogs: LogEntry[] = [...arrivalLogsByLoc[loc], ...barrierLogsByLoc[loc]];
 
     if (!state.gameOver) {
-      const partiesInLoc = shuffle(
+      const tributesInLoc = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter((t) => t.alive && t.location === loc);
+      const { mutteringIds, tempWanderedOffIds } = processPhaseInsanityEvents(
+        state,
+        tributesInLoc,
+        phaseLabel,
+        true,
+        locLogs
+      );
+      const wanderedOriginTeamById = new Map<string, string | null>();
+      for (const wId of tempWanderedOffIds) {
+        wanderedOriginTeamById.set(wId, state.tributes[wId]?.teamId ?? null);
+      }
+
+      const allPartiesInLoc = shuffle(
         getActiveParties(state).filter((p) => p[0].location === loc)
       );
 
-      // Step 1: Rain water & campfires / food-water purification before nocturnal encounters
+      // Step 1: Rain water, poison coating, & campfires / food-water purification before nocturnal encounters
       // so tributes who successfully lit a fire tonight are 2x as likely (and unlit 0.5x) to be encountered
       const fireLitTributeIds = new Set<string>();
-      for (const party of partiesInLoc) {
-        const living = party.filter((p) => p.alive);
+      for (const party of allPartiesInLoc) {
+        const living = party.filter((p) => p.alive && !tempWanderedOffIds.has(p.id));
         if (living.length === 0) continue;
 
         if (isRaining && living.some((m) => m.int >= 1)) {
           for (const m of living) addWaterToTribute(m, 0.5, true);
         }
 
-        const startedFire = treatFoodAndWaterForGroup(living, locLogs);
+        tryCoatPartyWeaponsWithPoison(living, locLogs);
+
+        const startedFire = treatFoodAndWaterForGroup(living, locLogs, isFreezingNight);
         if (startedFire) {
           for (const m of living) {
             fireLitTributeIds.add(m.id);
@@ -2372,16 +2665,57 @@ export function advanceSimulation(prevState: EngineState): {
         }
       }
 
-      // Step 2: Nocturnal encounters & random encounters in this location
-      for (const partySnapshot of partiesInLoc) {
+      // Freezing night hypothermia check for anyone in this location without a fire
+      if (isFreezingNight && !state.gameOver) {
+        for (const party of allPartiesInLoc) {
+          for (const m of party) {
+            if (!m.alive || fireLitTributeIds.has(m.id)) continue;
+            const alreadyHypothermic = m.criticalInjuries.some(
+              (c) => c.kind === 'illness' && c.illnessSubtype === 'hypothermia'
+            );
+            if (!alreadyHypothermic && rollChance(0.25)) {
+              locLogs.push({
+                id: nextId('log'),
+                category: 'hazard',
+                text: pickRandom([
+                  `Shivering without a fire through the freezing night, ${m.name} develops severe hypothermia!`,
+                  `The bitter overnight frost overwhelms ${m.name} without a campfire, leaving ${getPronouns(m).obj} stricken with hypothermia.`,
+                  `Unable to stay warm in the subzero air, ${m.name} contracts hypothermia.`,
+                ]),
+                involvedIds: [m.id],
+              });
+              applyCriticalInjury(
+                state,
+                m,
+                {
+                  id: nextId('inj'),
+                  kind: 'illness',
+                  illnessSubtype: 'hypothermia',
+                  daysRemaining: getIllnessDuration(m.initialStr),
+                },
+                locLogs,
+                phaseLabel
+              );
+            }
+          }
+        }
+      }
+
+      // Step 2: Nocturnal encounters & random encounters in this location (with Parachute Contest hook)
+      const encounterPartiesInLoc = filterPartiesForPhase(
+        allPartiesInLoc,
+        tempWanderedOffIds
+      );
+      for (const partySnapshot of encounterPartiesInLoc) {
         const party = partySnapshot.filter((p) => p.alive && !actedTributeIds.has(p.id));
         if (party.length === 0) continue;
         for (const m of party) actedTributeIds.add(m.id);
 
-        const otherPartiesInArea = getActiveParties(state).filter(
-          (op) =>
-            op[0].location === loc &&
-            !op.some((om) => party.some((lm) => lm.id === om.id))
+        const otherPartiesInArea = buildOtherTargetablePartiesInLoc(
+          state,
+          loc,
+          party,
+          wanderedOriginTeamById
         );
 
         const preRoll = preRollRandomEncounter(state, party, otherPartiesInArea);
@@ -2392,28 +2726,73 @@ export function advanceSimulation(prevState: EngineState): {
           preRoll,
           locLogs,
           phaseLabel,
-          { isNight: true, fireLitTributeIds }
+          {
+            isNight: true,
+            fireLitTributeIds,
+            mutteringTributeIds: mutteringIds,
+            onEncounterStarted: (actorParty, foundParty, encLogs) => {
+              // Parachute Contest: if a tribute in this encounter receives a sponsor drop tonight,
+              // the encounter happens right as the descending silver parachute draws the other party in.
+              const foundRes = runPendingDonationsForParty(foundParty);
+              if (foundRes.dropped) {
+                encLogs.push(...foundRes.dropLogs);
+                encLogs.push({
+                  id: nextId('log'),
+                  category: 'combat',
+                  text: pickRandom([
+                    `Spotting the silver parachute drifting down to ${formatNameList(foundRes.recipientNames)}, ${formatTributeNames(actorParty)} ${pv(actorParty, 'closes', 'close')} in right as the delivery lands!`,
+                    `The telltale chime and descent of a sponsor parachute for ${formatNameList(foundRes.recipientNames)} gives away ${foundParty.length === 1 ? getPronouns(foundParty[0]).poss : 'their'} position, drawing ${formatTributeNames(actorParty)} straight to the drop!`,
+                  ]),
+                  involvedIds: [...actorParty.map((a) => a.id), ...foundParty.map((f) => f.id)],
+                });
+                return;
+              }
+              const actorRes = runPendingDonationsForParty(actorParty);
+              if (actorRes.dropped) {
+                encLogs.push(...actorRes.dropLogs);
+                encLogs.push({
+                  id: nextId('log'),
+                  category: 'combat',
+                  text: pickRandom([
+                    `Just as the silver parachute drops in for ${formatNameList(actorRes.recipientNames)}, ${formatTributeNames(foundParty)} ${pv(foundParty, 'spots', 'spot')} the delivery in the dark and ${pv(foundParty, 'moves', 'move')} in!`,
+                    `Catching sight of the sponsor parachute descending toward ${formatNameList(actorRes.recipientNames)}, ${formatTributeNames(foundParty)} ${pv(foundParty, 'converges', 'converge')} on ${actorParty.length === 1 ? getPronouns(actorParty[0]).obj : 'them'} right as the capsule touches down!`,
+                  ]),
+                  involvedIds: [...actorParty.map((a) => a.id), ...foundParty.map((f) => f.id)],
+                });
+              }
+            },
+          }
         );
 
         if (state.gameOver) break;
       }
 
-      // Step 3: Sponsor donations, eating & drinking, thunderstorm strikes, romance & betrayal
+      // Step 3: Remaining sponsor donations, eating & drinking, thunderstorm strikes, comforting, romance & betrayal
       if (!state.gameOver) {
         const postEncounterParties = shuffle(
           getActiveParties(state).filter((p) => p[0].location === loc)
         );
+        const justBrokeUpPairs = new Set<string>();
+        const checkedBreakupIds = new Set<string>();
+        const checkedAffairBreakupIds = new Set<string>();
         for (const grp of postEncounterParties) {
           if (state.gameOver) break;
           const aliveGrp = grp.filter((m) => m.alive);
           if (aliveGrp.length === 0) continue;
 
           for (const m of aliveGrp) {
-            if (m.alive) processNightDonations(state, m, locLogs);
+            if (m.alive && !donationsProcessedTonight.has(m.id)) {
+              donationsProcessedTonight.add(m.id);
+              processNightDonations(state, m, locLogs);
+            }
           }
+          purifyPartyWaterIfFiltered(aliveGrp);
+          shareNightFoodAndWaterForTeam(state, aliveGrp, locLogs, wasHeatwaveToday);
 
           for (const m of aliveGrp) {
-            if (m.alive) eatAndDrinkForTribute(state, m, locLogs, phaseLabel);
+            if (m.alive) {
+              eatAndDrinkForTribute(state, m, locLogs, phaseLabel, wasHeatwaveToday);
+            }
           }
 
           if (isThunderstorm) {
@@ -2438,24 +2817,55 @@ export function advanceSimulation(prevState: EngineState): {
             }
           }
 
+          if (!state.gameOver) {
+            processNightBreakupsForTributes(
+              state,
+              aliveGrp.filter((m) => m.alive),
+              locLogs,
+              phaseLabel,
+              justBrokeUpPairs,
+              checkedBreakupIds,
+              checkedAffairBreakupIds,
+              (partyA, partyB) => {
+                resolveTeamVsTeamCombat(state, partyA, partyB, locLogs, phaseLabel);
+              }
+            );
+          }
+
           const teamId = aliveGrp.find((m) => m.alive)?.teamId;
           if (teamId && state.teams[teamId] && !state.gameOver) {
             const team = state.teams[teamId];
-            processNightRomanceForTeam(state, team, locLogs, phaseLabel);
-            processNightBetrayalForTeam(
+            processNightComfortingForTeam(
+              state,
+              getTeamMembers(state, teamId),
+              locLogs
+            );
+            processNightRomanceForTeam(
               state,
               team,
-              dayNum,
               locLogs,
               phaseLabel,
-              (a, b) => {
-                resolveTeamVsTeamCombat(state, a, b, locLogs, phaseLabel);
+              (partyA, partyB) => {
+                resolveTeamVsTeamCombat(state, partyA, partyB, locLogs, phaseLabel);
               },
-              (winners, losers) => {
-                lootDefeatedLosers(state, winners, losers, locLogs, phaseLabel);
-              }
+              justBrokeUpPairs
             );
-            dissolveTeamIfSingle(state, teamId, phaseLabel);
+            if (state.teams[teamId] && !state.gameOver) {
+              processNightBetrayalForTeam(
+                state,
+                state.teams[teamId],
+                dayNum,
+                locLogs,
+                phaseLabel,
+                (a, b) => {
+                  resolveTeamVsTeamCombat(state, a, b, locLogs, phaseLabel);
+                },
+                (winners, losers) => {
+                  lootDefeatedLosers(state, winners, losers, locLogs, phaseLabel);
+                }
+              );
+              dissolveTeamIfSingle(state, teamId, phaseLabel);
+            }
           }
         }
       }
@@ -2471,6 +2881,7 @@ export function advanceSimulation(prevState: EngineState): {
     }
   }
 
+  state.isHeatwaveDay = false;
   refreshAllTributePeaks(state);
   checkSameTeamOrEndgame(state, outroLogs, phaseLabel);
 

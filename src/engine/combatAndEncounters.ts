@@ -1,5 +1,6 @@
 import {
   ARMORS,
+  Courage,
   CriticalInjury,
   EngineState,
   LOCATION_LABELS,
@@ -26,11 +27,23 @@ import {
   killTribute,
   nextId,
   processHealingHalfDay,
+  purifyPartyWaterIfFiltered,
+  recalculateStats,
   recordTeamLeaderChange,
   recordTeamMembershipEvent,
+  tryApplyPoisonFromWeaponWound,
   tryBandageWound,
 } from './injuriesAndNeeds';
-import { canFormAlliance, mergePartiesIntoTeam, recordBetrayal } from './teamsAndSocial';
+import {
+  buildBetrayalContextNote,
+  buildBetrayalTeamAftermath,
+  canFormAlliance,
+  findTeamWidowAgainst,
+  isInvolvedInAffairAgainst,
+  mergePartiesIntoTeam,
+  recordBetrayal,
+  recordLifeDebt,
+} from './teamsAndSocial';
 import {
   canUseWeapon,
   chooseBestArmorFromPool,
@@ -60,7 +73,6 @@ import {
 import {
   recordCombatFlee,
   recordHazardEncounter,
-  recordSparedBy,
   refreshAllTributePeaks,
   setTributeLocation,
   updateTributePeaks,
@@ -148,6 +160,9 @@ export function getEffectiveEncounterDecisionOdds(
   const fight = base.fight;
   const total = run + persuade + fight;
   if (total <= 0) {
+    if (allowPersuade && base.fight === 0) {
+      return { run: 0, persuade: 1, fight: 0 };
+    }
     return { run: 0, persuade: 0, fight: 1 };
   }
   return {
@@ -155,6 +170,140 @@ export function getEffectiveEncounterDecisionOdds(
     persuade: persuade / total,
     fight: fight / total,
   };
+}
+
+export function hasZeroEscapeChanceAgainst(
+  selfParty: TributeState[],
+  oppParty: TributeState[],
+  selfLeader: TributeState
+): boolean {
+  const livingOpp = oppParty.filter((o) => o.alive);
+  if (livingOpp.length === 0) return false;
+  const cannotEscapeAnyChaser = (r: TributeState): boolean =>
+    livingOpp.some((c) => getChaseEscapeProbability(r.dex, c.dex) <= 0);
+  if (cannotEscapeAnyChaser(selfLeader)) return true;
+  const livingSelf = selfParty.filter((m) => m.alive);
+  return livingSelf.length > 0 && livingSelf.every(cannotEscapeAnyChaser);
+}
+
+export function getEffectiveEncounterCourage(t: TributeState): Courage {
+  const insanityLevel = t.criticalInjuries.filter((c) => c.kind === 'insanity').length;
+  if (insanityLevel <= 0) return t.courage;
+  const randomChance = insanityLevel >= 2 ? 0.5 : 0.25;
+  if (rollChance(randomChance)) {
+    return pickRandom<Courage>(['cowardly', 'neutral', 'brave']);
+  }
+  return t.courage;
+}
+
+export function partyHasVendettaAgainst(
+  selfParty: TributeState[],
+  oppParty: TributeState[]
+): boolean {
+  return selfParty.some(
+    (m) =>
+      m.alive &&
+      oppParty.some((o) => o.alive && o.killedLoverOfIds.includes(m.id))
+  );
+}
+
+export function findLifeDebtBetweenParties(
+  debtorParty: TributeState[],
+  saviorParty: TributeState[]
+): { debtor: TributeState; savior: TributeState } | null {
+  for (const d of debtorParty) {
+    if (!d.alive) continue;
+    for (const s of saviorParty) {
+      if (!s.alive) continue;
+      if (d.sparedByIds.includes(s.id) && !s.killedLoverOfIds.includes(d.id)) {
+        return { debtor: d, savior: s };
+      }
+    }
+  }
+  return null;
+}
+
+export function trySelfSacrificeIntercept(
+  state: EngineState,
+  attacker: TributeState,
+  target: TributeState,
+  allyPool: TributeState[] | undefined,
+  logs: LogEntry[],
+  phaseLabel: string,
+  deadLosersCollector: TributeState[],
+  context: 'combat' | 'chase' = 'combat'
+): boolean {
+  if (!target.alive) return false;
+  const candidates = (
+    allyPool ??
+    (target.teamId ? getTeamMembers(state, target.teamId) : [])
+  ).filter(
+    (a) =>
+      a.alive &&
+      a.id !== target.id &&
+      a.id !== attacker.id &&
+      a.teamId !== null &&
+      a.teamId === target.teamId &&
+      !isInvolvedInAffairAgainst(a, target.id) &&
+      !a.hatedTributes.some((h) => h.targetId === target.id) &&
+      !target.killedLoverOfIds.includes(a.id)
+  );
+  if (candidates.length === 0) return false;
+
+  // Priority 1: living romantic partner on the same team (30% chance)
+  let hero: TributeState | null = null;
+  const partner = target.loverId
+    ? candidates.find((c) => c.id === target.loverId)
+    : undefined;
+  if (partner && rollChance(0.3)) {
+    hero = partner;
+  } else {
+    // Priority 2: brave "good" teammate (15% chance)
+    const braveGoodAllies = candidates.filter(
+      (c) =>
+        c.id !== partner?.id &&
+        c.courage === 'brave' &&
+        getEffectiveMorality(c) === 'good'
+    );
+    if (braveGoodAllies.length > 0 && rollChance(0.15)) {
+      hero = pickRandom(braveGoodAllies);
+    }
+  }
+
+  if (!hero) return false;
+
+  const hp = getPronouns(hero);
+  const tp = getPronouns(target);
+  const relationLabel =
+    hero.id === target.loverId ? `${hp.poss} lover ${target.name}` : target.name;
+  const sacrificeText =
+    context === 'chase'
+      ? pickRandom([
+          `As ${attacker.name} closes in to strike down ${target.name}, ${hero.name} throws ${hp.refl} into the path of the blow, sacrificing ${hp.refl} so ${relationLabel} can escape!`,
+          `${hero.name} shoves ${target.name} out of harm's way and absorbs ${attacker.name}'s lethal strike instead, giving ${hp.poss} life to save ${tp.obj}!`,
+        ])
+      : pickRandom([
+          `Seeing ${attacker.name}'s killing blow aimed straight at ${target.name}, ${hero.name} leaps in front of ${relationLabel} and takes the fatal strike instead!`,
+          `${hero.name} throws ${hp.refl} between ${attacker.name} and ${target.name}, sacrificing ${hp.refl} to save ${relationLabel}'s life!`,
+          `In a desperate act of devotion, ${hero.name} intercepts ${attacker.name}'s lethal attack meant for ${target.name} and falls dead in ${tp.poss} place!`,
+        ]);
+
+  logs.push({
+    id: nextId('log'),
+    category: 'combat',
+    text: sacrificeText,
+    involvedIds: [hero.id, target.id, attacker.id],
+  });
+  killTribute(
+    state,
+    hero,
+    `sacrificed ${hp.refl} to save ${target.name} from ${attacker.name}`,
+    phaseLabel,
+    logs,
+    attacker.id
+  );
+  deadLosersCollector.push(hero);
+  return true;
 }
 
 export function chooseEncounterDecision(
@@ -190,6 +339,14 @@ export function isFinalTwoGoodPair(
   const a = partyA[0];
   const b = partyB[0];
   if (!a.alive || !b.alive || a.id === b.id) return false;
+  if (
+    a.killedLoverOfIds.includes(b.id) ||
+    b.killedLoverOfIds.includes(a.id) ||
+    a.formerBetrayedIds.includes(b.id) ||
+    b.formerBetrayedIds.includes(a.id)
+  ) {
+    return false;
+  }
   return getEffectiveMorality(a) === 'good' && getEffectiveMorality(b) === 'good';
 }
 
@@ -421,12 +578,16 @@ export function executeEvilFakeNightlockSuccess(
 ): void {
   if (evil.nightlockBerries > 0) evil.nightlockBerries -= 1;
 
+  const fakeoutNote = buildBetrayalContextNote(state, evil, [victim], {
+    mentionPartnerInline: relationship === 'romance',
+  });
   const text =
-    relationship === 'romance'
-      ? `${evil.name} persuades ${getPronouns(evil).poss} lover ${victim.name} to swallow poisonous nightlock berries together in a double-suicide pact—then drops ${getPronouns(evil).poss} own berries untouched as ${victim.name} collapses and dies!`
+    (relationship === 'romance'
+      ? `${evil.name} persuades ${getPronouns(evil).poss} romantic partner ${victim.name} to swallow poisonous nightlock berries together in a double-suicide pact—then drops ${getPronouns(evil).poss} own berries untouched as ${victim.name} collapses and dies!`
       : relationship === 'allies'
       ? `${evil.name} persuades ${getPronouns(evil).poss} ally ${victim.name} to swallow poisonous nightlock berries together in a double-suicide pact—then fakes eating ${getPronouns(evil).poss} own as ${victim.name} swallows the poison and dies!`
-      : `${evil.name} convinces ${victim.name} to lay down weapons and swallow poisonous nightlock berries together in a suicide pact—then withholds ${getPronouns(evil).poss} own berries while ${victim.name} eats the poison and dies!`;
+      : `${evil.name} convinces ${victim.name} to lay down weapons and swallow poisonous nightlock berries together in a suicide pact—then withholds ${getPronouns(evil).poss} own berries while ${victim.name} eats the poison and dies!`) +
+    fakeoutNote;
 
   logs.push({
     id: nextId('log'),
@@ -442,6 +603,8 @@ export function executeEvilFakeNightlockSuccess(
       ? `${evil.name} tricked ${getPronouns(evil).poss} ally ${victim.name} into swallowing nightlock berries in a fake double-suicide pact.`
       : `${evil.name} persuaded ${victim.name} into a fake nightlock double-suicide pact and withheld ${getPronouns(evil).poss} own berries.`;
 
+  const hadSharedTeam = Boolean(evil.teamId && evil.teamId === victim.teamId);
+  const betrayalIdx = state.betrayalHistory.length;
   recordBetrayal(state, {
     phaseLabel,
     betrayer: evil,
@@ -460,6 +623,12 @@ export function executeEvilFakeNightlockSuccess(
     false,
     relationship === 'rival' ? 'died' : 'betrayed'
   );
+
+  if (state.betrayalHistory[betrayalIdx]) {
+    state.betrayalHistory[betrayalIdx].teamAftermath = hadSharedTeam
+      ? buildBetrayalTeamAftermath(state, [evil.id, victim.id])
+      : `No team involved; ${evil.name} stood alone as the sole survivor.`;
+  }
 
   state.gameOver = true;
   state.victorIds = [evil.id];
@@ -525,7 +694,12 @@ export function tryFinalTwoSpottedEncounter(
   phaseLabel: string
 ): boolean {
   const pickNoRunAction = (t: TributeState): 'persuade' | 'fight' => {
-    const decision = chooseEncounterDecision(0, t.courage, false, true);
+    const decision = chooseEncounterDecision(
+      0,
+      getEffectiveEncounterCourage(t),
+      false,
+      true
+    );
     return decision === 'persuade' ? 'persuade' : 'fight';
   };
 
@@ -590,13 +764,20 @@ export function getAlliancePersuasionProbability(
   targetParty: TributeState[],
   persuaderLeader: TributeState
 ): number {
+  if (!canFormAlliance(state, persuaderParty, targetParty)) {
+    return 0;
+  }
   const livingPersuaders = persuaderParty.filter((t) => t.alive).length;
   const livingTargets = targetParty.filter((t) => t.alive).length;
   if (livingPersuaders + livingTargets > state.config.teamSizeCap) {
     return 0;
   }
   const sizeAdvantage = livingPersuaders - livingTargets;
-  const effectiveCha = persuaderLeader.cha + sizeAdvantage;
+  // Life debt: if either party owes mercy to the other, alliance persuasion gains +3 CHA
+  const hasLifeDebt =
+    findLifeDebtBetweenParties(targetParty, persuaderParty) !== null ||
+    findLifeDebtBetweenParties(persuaderParty, targetParty) !== null;
+  const effectiveCha = persuaderLeader.cha + sizeAdvantage + (hasLifeDebt ? 3 : 0);
   return getPersuasionProbability(effectiveCha);
 }
 
@@ -620,7 +801,21 @@ export function resolveCaughtRunnersBackstab(
     const rp = getPronouns(runner);
 
     if (rollChance(0.5)) {
-      // 50% lethal hit in the back
+      // 50% lethal hit in the back (check teammate self-sacrifice first)
+      if (
+        trySelfSacrificeIntercept(
+          state,
+          attacker,
+          runner,
+          caught,
+          logs,
+          phaseLabel,
+          deadLosersCollector,
+          'chase'
+        )
+      ) {
+        continue;
+      }
       const wepArt = formatWeaponWithArticle(attacker.weaponId);
       const lethalText =
         attacker.weaponId === 'fists'
@@ -698,6 +893,9 @@ export function resolveCaughtRunnersBackstab(
         true
       );
       if (stillAlive) {
+        tryApplyPoisonFromWeaponWound(state, attacker, runner, logs, phaseLabel);
+      }
+      if (runner.alive) {
         pendingSpares.push({
           loser: runner,
           winner: attacker,
@@ -721,17 +919,30 @@ export function getPartyLeader(state: EngineState, party: TributeState[]): Tribu
   return party[0];
 }
 
+function isLoneSeparatedTeamMember(
+  state: EngineState,
+  party: TributeState[]
+): boolean {
+  if (party.length !== 1) return false;
+  const tId = party[0].teamId;
+  if (!tId || !state.teams[tId]) return false;
+  return getTeamMembers(state, tId).length > 1;
+}
+
 export function getPartyTrap(state: EngineState, party: TributeState[]): TrapType | null {
   if (party.length === 0) return null;
-  const tId = party[0].teamId;
-  if (tId && state.teams[tId]?.trap) return state.teams[tId].trap;
+  if (!isLoneSeparatedTeamMember(state, party)) {
+    const tId = party[0].teamId;
+    if (tId && state.teams[tId]?.trap) return state.teams[tId].trap;
+  }
   return party.find((p) => p.trap !== null)?.trap ?? null;
 }
 
 export function clearPartyTrap(state: EngineState, party: TributeState[]): void {
+  const loneSeparated = isLoneSeparatedTeamMember(state, party);
   for (const p of party) {
     p.trap = null;
-    if (p.teamId && state.teams[p.teamId]) {
+    if (!loneSeparated && p.teamId && state.teams[p.teamId]) {
       state.teams[p.teamId].trap = null;
     }
   }
@@ -789,7 +1000,8 @@ export function handleLootedNightlockBerries(
   berryCount: number,
   source: 'body' | 'camp',
   logs: LogEntry[],
-  phaseLabel: string
+  phaseLabel: string,
+  options?: { skipEatingUnrecognized?: boolean }
 ): void {
   if (berryCount <= 0) return;
   const livingLooters = looters.filter((t) => t.alive);
@@ -811,6 +1023,22 @@ export function handleLootedNightlockBerries(
       id: nextId('log'),
       category: 'supply',
       text: `Spotting deadly nightlock berries ${sourceText}, ${formatTributeNames(livingLooters)} ${pv(livingLooters, 'avoids', 'avoid')} eating them and ${pv(livingLooters, 'pockets', 'pocket')} them instead.`,
+      involvedIds: livingLooters.map((t) => t.id),
+    });
+    return;
+  }
+
+  // After the final battle (or when the last 2 tributes decide not to kill each other),
+  // tributes are not desperate for food knowing the Games are over and won't eat unrecognized berries.
+  if (options?.skipEatingUnrecognized) {
+    const leavePhrase =
+      livingLooters.length > 1
+        ? 'they leave them untouched'
+        : `${getPronouns(livingLooters[0]).subj} ${v(livingLooters[0], 'leaves', 'leave')} them untouched`;
+    logs.push({
+      id: nextId('log'),
+      category: 'supply',
+      text: `${formatTributeNames(livingLooters)} ${pv(livingLooters, 'finds', 'find')} unfamiliar berries among the fallen supplies, but knowing the Games are nearly over, ${leavePhrase} rather than risking eating them.`,
       involvedIds: livingLooters.map((t) => t.id),
     });
     return;
@@ -869,10 +1097,47 @@ export function lootDefeatedLosers(
   winners: TributeState[],
   losers: TributeState[],
   logs: LogEntry[],
-  phaseLabel: string
+  phaseLabel: string,
+  options?: { skipEatingUnrecognizedNightlock?: boolean }
 ): void {
   const livingWinners = winners.filter((w) => w.alive);
   if (livingWinners.length === 0 || losers.length === 0) return;
+
+  // When only 1 tribute remains alive in the entire arena, the Games are over—
+  // the lone victor won't bother looting downed enemies or allies.
+  const allLiving = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => t.alive);
+  if (allLiving.length <= 1) return;
+
+  const isPostFinalBattle =
+    state.finalEventOccurred || phaseLabel === 'The Final Battle';
+  const isFinalTwoNonLethalOrTrickPair = (() => {
+    if (allLiving.length !== 2) return false;
+    const [tA, tB] = allLiving;
+    const sameTeam = tA.teamId !== null && tA.teamId === tB.teamId;
+    const inRomance = tA.loverId === tB.id && tB.loverId === tA.id;
+    const effA = getEffectiveMorality(tA);
+    const effB = getEffectiveMorality(tB);
+    const killedEachOthersLover =
+      tA.killedLoverOfIds.includes(tB.id) || tB.killedLoverOfIds.includes(tA.id);
+    if (inRomance && !(effA === 'evil' && effB === 'evil')) return true;
+    if (sameTeam) {
+      if (effA === 'good' && effB === 'good' && !killedEachOthersLover) return true;
+      if (
+        (effA === 'evil' && effB !== 'evil') ||
+        (effB === 'evil' && effA !== 'evil')
+      ) {
+        return true;
+      }
+    }
+    return false;
+  })();
+
+  const skipEatingUnrecognized =
+    Boolean(options?.skipEatingUnrecognizedNightlock) ||
+    isPostFinalBattle ||
+    isFinalTwoNonLethalOrTrickPair;
 
   // Check nightlock berries first so if a solo looter dies (or 1 team member dies),
   // dead tributes don't claim the remaining looted weapons/supplies.
@@ -888,7 +1153,8 @@ export function lootDefeatedLosers(
       totalNightlock,
       'body',
       logs,
-      phaseLabel
+      phaseLabel,
+      { skipEatingUnrecognized }
     );
   }
 
@@ -900,6 +1166,7 @@ export function lootDefeatedLosers(
   const orderedWinners = [leader, ...rest];
 
   const weaponPool: string[] = [];
+  const poisonedWeaponCounts = new Map<string, number>();
   const armorPool: string[] = [];
   let totalTreatedFood = 0;
   let totalUntreatedFood = 0;
@@ -909,11 +1176,34 @@ export function lootDefeatedLosers(
   let totalBandages = 0;
   let totalMedicinalHerbs = 0;
   let totalPills = 0;
+  let totalWaterFilters = 0;
+
+  // Deduplicate losers by ID in case an ally and enemy list overlap
+  const uniqueLosers: TributeState[] = [];
+  const seenLoserIds = new Set<string>();
+  for (const l of losers) {
+    if (!seenLoserIds.has(l.id)) {
+      seenLoserIds.add(l.id);
+      uniqueLosers.push(l);
+    }
+  }
 
   // Loot everything EXCEPT traps (l.trap is intentionally never looted)
-  for (const l of losers) {
-    if (l.weaponId !== 'fists') weaponPool.push(l.weaponId);
+  for (const l of uniqueLosers) {
+    if (l.weaponId !== 'fists') {
+      weaponPool.push(l.weaponId);
+      if (l.weaponPoisoned) {
+        poisonedWeaponCounts.set(
+          l.weaponId,
+          (poisonedWeaponCounts.get(l.weaponId) ?? 0) + 1
+        );
+      }
+    }
     if (l.armorId !== 'none') armorPool.push(l.armorId);
+    if (l.hasWaterFilter) {
+      totalWaterFilters += 1;
+      l.hasWaterFilter = false;
+    }
     totalTreatedFood += l.treatedFood;
     totalUntreatedFood += l.untreatedFood;
     totalGroosling += l.untreatedGrooslingFood;
@@ -924,6 +1214,7 @@ export function lootDefeatedLosers(
     totalPills += l.antipsychotics;
 
     l.weaponId = 'fists';
+    l.weaponPoisoned = false;
     l.armorId = 'none';
     l.treatedFood = 0;
     l.untreatedFood = 0;
@@ -940,13 +1231,28 @@ export function lootDefeatedLosers(
   for (const w of orderedWinners) {
     const wChoice = chooseBestWeaponFromPool(w, curWeapons, true);
     if (wChoice.chosenId !== w.weaponId) {
+      const oldWepId = w.weaponId;
+      const oldWepPoisoned = w.weaponPoisoned;
       w.weaponId = wChoice.chosenId;
+      const availPoisoned = poisonedWeaponCounts.get(w.weaponId) ?? 0;
+      if (availPoisoned > 0) {
+        w.weaponPoisoned = true;
+        poisonedWeaponCounts.set(w.weaponId, availPoisoned - 1);
+      } else {
+        w.weaponPoisoned = false;
+      }
+      if (oldWepId !== 'fists' && oldWepPoisoned) {
+        poisonedWeaponCounts.set(
+          oldWepId,
+          (poisonedWeaponCounts.get(oldWepId) ?? 0) + 1
+        );
+      }
       curWeapons = wChoice.remainingPool;
       updateTributePeaks(state, w);
       logs.push({
         id: nextId('log'),
         category: 'supply',
-        text: `${w.name} claims ${formatWeaponWithArticle(w.weaponId)} from the fallen.`,
+        text: `${w.name} claims ${w.weaponPoisoned ? 'a poison-coated ' + WEAPONS[w.weaponId].name.toLowerCase() : formatWeaponWithArticle(w.weaponId)} from the fallen.`,
         involvedIds: [w.id],
       });
     }
@@ -958,9 +1264,19 @@ export function lootDefeatedLosers(
       logs.push({
         id: nextId('log'),
         category: 'supply',
-        text: `${w.name} equips ${ARMORS[w.armorId].name.toLowerCase()} from the defeated.`,
+        text: `${w.name} equips ${ARMORS[w.armorId].name.toLowerCase()} from the fallen.`,
         involvedIds: [w.id],
       });
+    }
+  }
+
+  let claimedWaterFilter = false;
+  for (let i = 0; i < totalWaterFilters; i++) {
+    const recipient = orderedWinners.find((w) => !w.hasWaterFilter);
+    if (recipient) {
+      recipient.hasWaterFilter = true;
+      claimedWaterFilter = true;
+      purifyPartyWaterIfFiltered(survivingWinners);
     }
   }
 
@@ -979,7 +1295,7 @@ export function lootDefeatedLosers(
     );
     if (herbsRecognized) {
       lootedHerbs = true;
-      for (const l of losers) l.medicinalHerbs = 0;
+      for (const l of uniqueLosers) l.medicinalHerbs = 0;
       for (let i = 0; i < totalMedicinalHerbs; i++) {
         pickRandom(survivingWinners).medicinalHerbs += 1;
       }
@@ -1003,11 +1319,13 @@ export function lootDefeatedLosers(
       totalTreatedWater,
       totalUntreatedWater
     );
+    purifyPartyWaterIfFiltered(survivingWinners);
   }
 
   const lootedSummary: string[] = [];
   if (totalFood > 0) lootedSummary.push('food');
   if (totalWater > 0) lootedSummary.push('water');
+  if (claimedWaterFilter) lootedSummary.push('a water filter');
   if (totalBandages > 0) lootedSummary.push('bandages');
   if (totalPills > 0) lootedSummary.push('antipsychotics');
   if (lootedSummary.length > 0 && !lootedHerbs) {
@@ -1051,8 +1369,10 @@ export function resolvePendingSpares(
   survivingWinningPartyIds: Set<string> | null, // null means check individual/team holding field
   logs: LogEntry[],
   phaseLabel: string,
-  escapeLocations?: LocationId[]
+  escapeLocations?: LocationId[],
+  options?: { skipEatingUnrecognizedNightlock?: boolean }
 ): void {
+  const executedForLooting: { decider: TributeState; loser: TributeState }[] = [];
   for (const item of pendingSpares) {
     const loser = item.loser;
     if (!loser.alive) continue;
@@ -1061,6 +1381,7 @@ export function resolvePendingSpares(
     let decider: TributeState | null = null;
     let winnerTeamSize = 1;
 
+    let winningSurvivors: TributeState[] = [];
     if (survivingWinningPartyIds !== null) {
       winnerHoldsField =
         survivingWinningPartyIds.has(item.winner.id) ||
@@ -1073,6 +1394,7 @@ export function resolvePendingSpares(
           .map((id) => state.tributes[id])
           .filter((t) => t?.alive);
         if (survivors.length > 0) {
+          winningSurvivors = survivors;
           decider = getPartyLeader(state, survivors);
           winnerTeamSize = survivors.length;
         } else {
@@ -1084,9 +1406,11 @@ export function resolvePendingSpares(
         winnerHoldsField = true;
         if (item.winner.teamId && state.teams[item.winner.teamId]) {
           const teamMembers = getTeamMembers(state, item.winner.teamId);
+          winningSurvivors = teamMembers;
           decider = getPartyLeader(state, teamMembers);
           winnerTeamSize = teamMembers.length;
         } else {
+          winningSurvivors = [item.winner];
           decider = item.winner;
           winnerTeamSize = 1;
         }
@@ -1094,6 +1418,7 @@ export function resolvePendingSpares(
         const teamMembers = getTeamMembers(state, item.winnerTeamIdAtFight);
         if (teamMembers.length > 0) {
           winnerHoldsField = true;
+          winningSurvivors = teamMembers;
           decider = getPartyLeader(state, teamMembers);
           winnerTeamSize = teamMembers.length;
         }
@@ -1121,10 +1446,40 @@ export function resolvePendingSpares(
       continue;
     }
 
+    // If the downed tribute previously killed the romantic partner of the tribute who downed them
+    // or ANY surviving member on the winning team (even if not leader or temporarily separated),
+    // guarantee they are NOT spared. If the widowed tribute is present, let them deliver the killing blow.
+    const avengingWidow =
+      item.winner.alive && loser.killedLoverOfIds.includes(item.winner.id)
+        ? item.winner
+        : winningSurvivors.find((s) => s.alive && loser.killedLoverOfIds.includes(s.id)) ??
+          null;
+    const teamWidow =
+      avengingWidow ?? findTeamWidowAgainst(state, winningSurvivors, [loser]);
+    if (avengingWidow) {
+      decider = avengingWidow;
+    }
+
+    // Life debt: if the decider (or any surviving member on the winning side) was previously
+    // spared by the downed tribute (and no team vendetta overrides), they GUARANTEE sparing them!
+    const lifeDebtRepayer =
+      teamWidow === null
+        ? decider.sparedByIds.includes(loser.id)
+          ? decider
+          : winningSurvivors.find((s) => s.alive && s.sparedByIds.includes(loser.id)) ??
+            null
+        : null;
+    if (lifeDebtRepayer) {
+      decider = lifeDebtRepayer;
+    }
+
     const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
+    const isLifeDebtRepayment = livingCount > 2 && lifeDebtRepayer !== null;
     const spareProb =
-      livingCount <= 2
+      livingCount <= 2 || teamWidow !== null
         ? 0
+        : isLifeDebtRepayment
+        ? 1
         : getSpareProbability(
             getEffectiveMorality(decider),
             loser.cha,
@@ -1132,16 +1487,16 @@ export function resolvePendingSpares(
           );
 
     if (rollChance(spareProb)) {
-      recordSparedBy(loser, decider.name);
+      recordLifeDebt(loser, decider);
       const winnerGroup =
         decider.teamId && state.teams[decider.teamId]
           ? getTeamMembers(state, decider.teamId)
           : [decider];
       const canAlly =
         winnerGroup.length < state.config.teamSizeCap &&
-        canFormAlliance(state, winnerGroup, [loser]);
+        canFormAlliance(state, winnerGroup, [loser], { detachSingleB: true });
 
-      if (canAlly && rollChance(0.5)) {
+      if (canAlly && rollChance(isLifeDebtRepayment ? 0.75 : 0.5)) {
         const loserGroup =
           loser.teamId && state.teams[loser.teamId]
             ? [loser] // only loser individually spared joins
@@ -1197,24 +1552,28 @@ export function resolvePendingSpares(
           'spared and recruited'
         );
         setTributeLocation(loser, decider.location);
+        const winnerTeamNames = formatTributeNames(winnerGroup);
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text:
-            winnerGroup.length === 1
-              ? pickRandom([
-                  `${decider.name} spares the wounded ${loser.name}, and the two agree to form a team.`,
-                  `${decider.name} lowers ${getPronouns(decider).poss} weapon to spare ${loser.name}, and they decide to band together.`,
-                  `Moved by ${loser.name}'s plea, ${decider.name} spares ${getPronouns(loser).obj} and offers an alliance.`,
-                  `${decider.name} helps the injured ${loser.name} back up, turning a bloody fight into a new partnership.`,
-                ])
-              : pickRandom([
-                  `${decider.name} spares the wounded ${loser.name}, and ${loser.name} agrees to join ${decider.name}'s team.`,
-                  `${decider.name} grants ${loser.name} mercy on the condition that ${getPronouns(loser).subj} ${v(loser, 'joins', 'join')} ${decider.name}'s alliance.`,
-                  `Instead of finishing ${loser.name} off, ${decider.name} pulls ${getPronouns(loser).obj} into ${decider.name}'s team.`,
-                  `${decider.name} spares ${loser.name}'s life, and the injured tribute pledges allegiance to ${decider.name}'s group.`,
-                ]),
-          involvedIds: [decider.id, loser.id],
+          text: isLifeDebtRepayment
+            ? winnerGroup.length === 1
+              ? `Remembering when ${loser.name} once spared ${getPronouns(decider).poss} life, ${decider.name} repays the life debt, spares ${loser.name}, and the two form a team.`
+              : `Remembering when ${loser.name} once spared ${getPronouns(decider).poss} life, ${decider.name} repays the life debt, spares ${loser.name}, and brings ${getPronouns(loser).obj} into ${decider.name}'s team (${winnerTeamNames}).`
+            : winnerGroup.length === 1
+            ? pickRandom([
+                `${decider.name} spares the wounded ${loser.name}, and the two agree to form a team.`,
+                `${decider.name} lowers ${getPronouns(decider).poss} weapon to spare ${loser.name}, and they decide to band together.`,
+                `Moved by ${loser.name}'s plea, ${decider.name} spares ${getPronouns(loser).obj} and offers an alliance.`,
+                `${decider.name} helps the injured ${loser.name} back up, turning a bloody fight into a new partnership.`,
+              ])
+            : pickRandom([
+                `${decider.name} spares the wounded ${loser.name}, and ${loser.name} agrees to join ${decider.name}'s team (${winnerTeamNames}).`,
+                `${decider.name} grants ${loser.name} mercy on the condition that ${getPronouns(loser).subj} ${v(loser, 'joins', 'join')} ${decider.name}'s alliance (${winnerTeamNames}).`,
+                `Instead of finishing ${loser.name} off, ${decider.name} pulls ${getPronouns(loser).obj} into ${decider.name}'s team (${winnerTeamNames}).`,
+                `${decider.name} spares ${loser.name}'s life, and the injured tribute pledges allegiance to ${decider.name}'s group (${winnerTeamNames}).`,
+              ]),
+          involvedIds: [...winnerGroup.map((w) => w.id), loser.id],
         });
       } else {
         if (!state.finalEventOccurred && escapeLocations && escapeLocations.length > 0) {
@@ -1224,12 +1583,17 @@ export function resolvePendingSpares(
         logs.push({
           id: nextId('log'),
           category: 'combat',
-          text: pickRandom([
-            `${decider.name} chooses to spare the wounded ${loser.name}.`,
-            `${decider.name} lowers ${getPronouns(decider).poss} weapon and lets the injured ${loser.name} limp away.`,
-            `Showing mercy, ${decider.name} spares ${loser.name} and tells ${getPronouns(loser).obj} to run.`,
-            `${decider.name} refuses to strike a downed opponent and lets ${loser.name} live.`,
-          ]),
+          text: isLifeDebtRepayment
+            ? pickRandom([
+                `Remembering the mercy ${loser.name} once showed ${getPronouns(decider).obj}, ${decider.name} repays ${getPronouns(decider).poss} life debt and spares the wounded ${loser.name}.`,
+                `${decider.name} lowers ${getPronouns(decider).poss} weapon to repay the life debt ${getPronouns(decider).subj} ${v(decider, 'owes', 'owe')} ${loser.name}, sparing ${getPronouns(loser).obj}.`,
+              ])
+            : pickRandom([
+                `${decider.name} chooses to spare the wounded ${loser.name}.`,
+                `${decider.name} lowers ${getPronouns(decider).poss} weapon and lets the injured ${loser.name} limp away.`,
+                `Showing mercy, ${decider.name} spares ${loser.name} and tells ${getPronouns(loser).obj} to run.`,
+                `${decider.name} refuses to strike a downed opponent and lets ${loser.name} live.`,
+              ]),
           involvedIds: [decider.id, loser.id],
         });
       }
@@ -1249,13 +1613,18 @@ export function resolvePendingSpares(
         involvedIds: [decider.id, loser.id],
       });
       killTribute(state, loser, blow.causeOfDeath, phaseLabel, logs, decider.id);
-      const looterParty = decider.teamId
-        ? getTeamMembers(state, decider.teamId)
-        : decider.alive
-        ? [decider]
-        : [];
-      lootDefeatedLosers(state, looterParty, [loser], logs, phaseLabel);
+      executedForLooting.push({ decider, loser });
     }
+  }
+
+  // Defer looting until all pending executions finish so a sole remaining survivor skips looting all of them.
+  for (const { decider, loser } of executedForLooting) {
+    const looterParty = decider.teamId
+      ? getTeamMembers(state, decider.teamId)
+      : decider.alive
+      ? [decider]
+      : [];
+    lootDefeatedLosers(state, looterParty, [loser], logs, phaseLabel, options);
   }
 }
 
@@ -1266,7 +1635,9 @@ export function resolveOneOnOneExchange(
   logs: LogEntry[],
   phaseLabel: string,
   pendingSpares: PendingSpareDecision[],
-  deadLosersCollector: TributeState[]
+  deadLosersCollector: TributeState[],
+  allyPoolA?: TributeState[],
+  allyPoolB?: TributeState[]
 ): { winner: TributeState; loser: TributeState; loserSurvivedWounded: boolean } {
   const scoreA = getCombatScore(tA);
   const scoreB = getCombatScore(tB);
@@ -1275,6 +1646,7 @@ export function resolveOneOnOneExchange(
 
   const winner = aWins ? tA : tB;
   const loser = aWins ? tB : tA;
+  const loserAllyPool = aWins ? allyPoolB : allyPoolA;
   const winnerDiff = aWins ? diff : -diff;
   const woundProb = getWoundProbability(winnerDiff);
 
@@ -1285,15 +1657,28 @@ export function resolveOneOnOneExchange(
   const winnerWounded = woundProb > 0 && rollChance(woundProb);
 
   if (!loserSurvivesWounded) {
-    const blow = generateKillBlowMessage(winner, loser, winnerWeapon);
-    logs.push({
-      id: nextId('log'),
-      category: 'combat',
-      text: blow.message,
-      involvedIds: [winner.id, loser.id],
-    });
-    killTribute(state, loser, blow.causeOfDeath, phaseLabel, logs, winner.id);
-    deadLosersCollector.push(loser);
+    if (
+      !trySelfSacrificeIntercept(
+        state,
+        winner,
+        loser,
+        loserAllyPool,
+        logs,
+        phaseLabel,
+        deadLosersCollector,
+        'combat'
+      )
+    ) {
+      const blow = generateKillBlowMessage(winner, loser, winnerWeapon);
+      logs.push({
+        id: nextId('log'),
+        category: 'combat',
+        text: blow.message,
+        involvedIds: [winner.id, loser.id],
+      });
+      killTribute(state, loser, blow.causeOfDeath, phaseLabel, logs, winner.id);
+      deadLosersCollector.push(loser);
+    }
   } else {
     const bodyPart = chooseWoundBodyPart(loser);
     const wInfo = generateWoundMessage(winner, loser, winnerWeapon, bodyPart);
@@ -1322,6 +1707,9 @@ export function resolveOneOnOneExchange(
     };
     const stillAlive = applyCriticalInjury(state, loser, inj, logs, phaseLabel, undefined, true);
     if (stillAlive) {
+      tryApplyPoisonFromWeaponWound(state, winner, loser, logs, phaseLabel);
+    }
+    if (loser.alive) {
       pendingSpares.push({
         loser,
         winner,
@@ -1359,7 +1747,21 @@ export function resolveOneOnOneExchange(
       daysRemaining: getWoundDuration(winner.initialStr),
       causedById: loser.id,
     };
-    applyCriticalInjury(state, winner, inj, logs, phaseLabel, undefined, true);
+    const winnerStillAlive = applyCriticalInjury(
+      state,
+      winner,
+      inj,
+      logs,
+      phaseLabel,
+      undefined,
+      true
+    );
+    if (winnerStillAlive) {
+      tryApplyPoisonFromWeaponWound(state, loser, winner, logs, phaseLabel);
+    }
+    if (!winner.alive) {
+      deadLosersCollector.push(winner);
+    }
   }
 
   return { winner, loser, loserSurvivedWounded: loserSurvivesWounded };
@@ -1419,33 +1821,47 @@ export function resolveOutnumberedExchange(
     const winnerWounded = woundProb > 0 && rollChance(woundProb);
 
     if (!loserSurvivesWounded) {
-      const blow = generateKillBlowMessage(winner, loser, winnerWeapon);
-      const majNames = formatTributeNames(remainingMajority);
-      const text =
-        curN > 1
-          ? attackerWins
-            ? pickRandom([
-                `${majNames} overpower ${defender.name} (${curN}v1). ${blow.message}`,
-                `${majNames} swarm ${defender.name} from all sides (${curN}v1). ${blow.message}`,
-                `Cornered ${curN}v1 by ${majNames}, ${defender.name} cannot hold them off. ${blow.message}`,
-              ])
-            : pickRandom([
-                `Outnumbered ${curN} to 1 by ${majNames}, ${blow.message}`,
-                `Despite being ganged up on ${curN}v1 by ${majNames}, ${blow.message}`,
-                `Fighting off ${majNames} against ${curN}-to-1 odds, ${blow.message}`,
-              ])
-          : blow.message;
-      logs.push({
-        id: nextId('log'),
-        category: 'combat',
-        text,
-        involvedIds:
+      const loserAllies = attackerWins ? undefined : remainingMajority;
+      if (
+        !trySelfSacrificeIntercept(
+          state,
+          winner,
+          loser,
+          loserAllies,
+          logs,
+          phaseLabel,
+          deadLosersCollector,
+          'combat'
+        )
+      ) {
+        const blow = generateKillBlowMessage(winner, loser, winnerWeapon);
+        const majNames = formatTributeNames(remainingMajority);
+        const text =
           curN > 1
-            ? [...remainingMajority.map((m) => m.id), defender.id]
-            : [winner.id, loser.id],
-      });
-      killTribute(state, loser, blow.causeOfDeath, phaseLabel, logs, winner.id);
-      deadLosersCollector.push(loser);
+            ? attackerWins
+              ? pickRandom([
+                  `${majNames} overpower ${defender.name} (${curN}v1). ${blow.message}`,
+                  `${majNames} swarm ${defender.name} from all sides (${curN}v1). ${blow.message}`,
+                  `Cornered ${curN}v1 by ${majNames}, ${defender.name} cannot hold them off. ${blow.message}`,
+                ])
+              : pickRandom([
+                  `Outnumbered ${curN} to 1 by ${majNames}, ${blow.message}`,
+                  `Despite being ganged up on ${curN}v1 by ${majNames}, ${blow.message}`,
+                  `Fighting off ${majNames} against ${curN}-to-1 odds, ${blow.message}`,
+                ])
+            : blow.message;
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text,
+          involvedIds:
+            curN > 1
+              ? [...remainingMajority.map((m) => m.id), defender.id]
+              : [winner.id, loser.id],
+        });
+        killTribute(state, loser, blow.causeOfDeath, phaseLabel, logs, winner.id);
+        deadLosersCollector.push(loser);
+      }
     } else {
       const bodyPart = chooseWoundBodyPart(loser);
       const wInfo = generateWoundMessage(winner, loser, winnerWeapon, bodyPart);
@@ -1485,6 +1901,9 @@ export function resolveOutnumberedExchange(
         true
       );
       if (stillAlive) {
+        tryApplyPoisonFromWeaponWound(state, winner, loser, logs, phaseLabel);
+      }
+      if (loser.alive) {
         // Defer spare/kill decision until all fighting concludes
         pendingSpares.push({
           loser,
@@ -1497,16 +1916,25 @@ export function resolveOutnumberedExchange(
       }
     }
 
-    if (winnerWounded && winner.alive) {
-      const bodyPart = chooseWoundBodyPart(winner);
-      const wInfo = generateWoundMessage(loser, winner, loserWeapon, bodyPart);
+    const aliveMajority = remainingMajority.filter((m) => m.alive);
+    const woundedTarget = attackerWins
+      ? aliveMajority.length > 0
+        ? pickRandom(aliveMajority)
+        : null
+      : winner.alive
+      ? winner
+      : null;
+
+    if (winnerWounded && woundedTarget) {
+      const bodyPart = chooseWoundBodyPart(woundedTarget);
+      const wInfo = generateWoundMessage(loser, woundedTarget, loserWeapon, bodyPart);
       logs.push({
         id: nextId('log'),
         category: 'combat',
         text: attackerWins
           ? `Before going down, ${wInfo.message}`
           : `Despite losing, ${wInfo.message}`,
-        involvedIds: [loser.id, winner.id],
+        involvedIds: [loser.id, woundedTarget.id],
       });
       const inj: CriticalInjury = {
         id: nextId('inj'),
@@ -1516,20 +1944,23 @@ export function resolveOutnumberedExchange(
         isBlunt: wInfo.isBlunt,
         isBandaged: false,
         halfDaysUnbandaged: 0,
-        daysRemaining: getWoundDuration(winner.initialStr),
+        daysRemaining: getWoundDuration(woundedTarget.initialStr),
         causedById: loser.id,
       };
-      const winnerStillAlive = applyCriticalInjury(
+      const targetStillAlive = applyCriticalInjury(
         state,
-        winner,
+        woundedTarget,
         inj,
         logs,
         phaseLabel,
         undefined,
         true
       );
-      if (!winnerStillAlive) {
-        deadLosersCollector.push(winner);
+      if (targetStillAlive) {
+        tryApplyPoisonFromWeaponWound(state, loser, woundedTarget, logs, phaseLabel);
+      }
+      if (!woundedTarget.alive) {
+        deadLosersCollector.push(woundedTarget);
       }
     }
 
@@ -1538,9 +1969,15 @@ export function resolveOutnumberedExchange(
       break;
     }
 
-    // Outnumbered defender defeated this opponent; remove them from the majority group
-    // so the next randomly selected opponent gets a smaller ally bonus (reflecting curN - 1)
-    remainingMajority.splice(attackerIdx, 1);
+    // Remove dead/downed attackers (including any ally who sacrificed themselves)
+    for (let k = remainingMajority.length - 1; k >= 0; k--) {
+      if (
+        !remainingMajority[k].alive ||
+        remainingMajority[k].id === attacker.id
+      ) {
+        remainingMajority.splice(k, 1);
+      }
+    }
   }
 }
 
@@ -1550,11 +1987,15 @@ export function resolveTeamVsTeamCombat(
   partyB: TributeState[],
   logs: LogEntry[],
   phaseLabel: string,
-  options?: { deferPostCombatBandage?: boolean }
+  options?: {
+    deferPostCombatBandage?: boolean;
+    skipEatingUnrecognizedNightlock?: boolean;
+  }
 ): void {
   const pendingSpares: PendingSpareDecision[] = [];
-  const deadFromA: TributeState[] = [];
-  const deadFromB: TributeState[] = [];
+  const aliveAtStartIds = new Set<string>(
+    [...partyA, ...partyB].filter((t) => t.alive).map((t) => t.id)
+  );
 
   const isWoundedDown = (t: TributeState) =>
     pendingSpares.some((s) => s.loser.id === t.id);
@@ -1572,8 +2013,6 @@ export function resolveTeamVsTeamCombat(
         const a = aShuffled[i];
         const b = bShuffled[i];
         if (!a.alive || !b.alive) continue;
-        const prevADead = a.alive;
-        const prevBDead = b.alive;
         resolveOneOnOneExchange(
           state,
           a,
@@ -1581,10 +2020,10 @@ export function resolveTeamVsTeamCombat(
           logs,
           phaseLabel,
           pendingSpares,
-          []
+          [],
+          activeA,
+          activeB
         );
-        if (prevADead && !a.alive) deadFromA.push(a);
-        if (prevBDead && !b.alive) deadFromB.push(b);
       }
     } else if (aShuffled.length > bShuffled.length) {
       const buckets: TributeState[][] = bShuffled.map((_, idx) => [aShuffled[idx]]);
@@ -1596,7 +2035,6 @@ export function resolveTeamVsTeamCombat(
         const sideA = buckets[i].filter((t) => t.alive);
         const defB = bShuffled[i];
         if (sideA.length === 0 || !defB.alive) continue;
-        const deadCol: TributeState[] = [];
         resolveOutnumberedExchange(
           state,
           sideA,
@@ -1604,12 +2042,8 @@ export function resolveTeamVsTeamCombat(
           logs,
           phaseLabel,
           pendingSpares,
-          deadCol
+          []
         );
-        for (const d of deadCol) {
-          if (partyA.some((p) => p.id === d.id)) deadFromA.push(d);
-          else deadFromB.push(d);
-        }
       }
     } else {
       const buckets: TributeState[][] = aShuffled.map((_, idx) => [bShuffled[idx]]);
@@ -1621,7 +2055,6 @@ export function resolveTeamVsTeamCombat(
         const sideB = buckets[i].filter((t) => t.alive);
         const defA = aShuffled[i];
         if (sideB.length === 0 || !defA.alive) continue;
-        const deadCol: TributeState[] = [];
         resolveOutnumberedExchange(
           state,
           sideB,
@@ -1629,12 +2062,8 @@ export function resolveTeamVsTeamCombat(
           logs,
           phaseLabel,
           pendingSpares,
-          deadCol
+          []
         );
-        for (const d of deadCol) {
-          if (partyA.some((p) => p.id === d.id)) deadFromA.push(d);
-          else deadFromB.push(d);
-        }
       }
     }
 
@@ -1644,24 +2073,33 @@ export function resolveTeamVsTeamCombat(
 
   // Resolve spares now that all fighting concluded
   const survivingSet = new Set<string>([...activeA.map((t) => t.id), ...activeB.map((t) => t.id)]);
-  resolvePendingSpares(state, pendingSpares, survivingSet, logs, phaseLabel);
+  const lootOpts = options?.skipEatingUnrecognizedNightlock
+    ? { skipEatingUnrecognizedNightlock: true }
+    : undefined;
+  resolvePendingSpares(state, pendingSpares, survivingSet, logs, phaseLabel, undefined, lootOpts);
 
-  // Loot defeated dead
-  if (activeA.length > 0 && activeB.length === 0 && deadFromB.length > 0) {
+  // Loot defeated enemies AND any fallen allies from the winning team!
+  const deadFromA = partyA.filter((t) => !t.alive && aliveAtStartIds.has(t.id));
+  const deadFromB = partyB.filter((t) => !t.alive && aliveAtStartIds.has(t.id));
+  const allDeadInBattle = [...deadFromA, ...deadFromB];
+
+  if (activeA.length > 0 && activeB.length === 0 && allDeadInBattle.length > 0) {
     lootDefeatedLosers(
       state,
       partyA.filter((t) => t.alive),
-      deadFromB,
+      allDeadInBattle,
       logs,
-      phaseLabel
+      phaseLabel,
+      lootOpts
     );
-  } else if (activeB.length > 0 && activeA.length === 0 && deadFromA.length > 0) {
+  } else if (activeB.length > 0 && activeA.length === 0 && allDeadInBattle.length > 0) {
     lootDefeatedLosers(
       state,
       partyB.filter((t) => t.alive),
-      deadFromA,
+      allDeadInBattle,
       logs,
-      phaseLabel
+      phaseLabel,
+      lootOpts
     );
   }
 
@@ -1689,6 +2127,11 @@ export function resolveChaoticFight(
   const pendingSpares: PendingSpareDecision[] = [];
   const deadLosers: TributeState[] = [];
   const escapedSwipers: TributeState[] = [];
+  const aliveAtStartIds = new Set<string>(
+    [...fighters, ...swipers].filter((t) => t.alive).map((t) => t.id)
+  );
+  const skipUnrecognizedBerries =
+    state.finalEventOccurred || phaseLabel === 'The Final Battle';
 
   const isWoundedDown = (t: TributeState) =>
     pendingSpares.some((s) => s.loser.id === t.id);
@@ -1735,12 +2178,14 @@ export function resolveChaoticFight(
       }
     }
 
-    // Remaining unpaired belong to a single team/group
+    // Remaining unpaired belong to a single team/group (capped at 6v1 in Final Battle / chaotic fights)
     const unpaired = remaining.filter((t) => !pairedIds.has(t.id));
     for (const extra of unpaired) {
       const gE = getGroupKey(extra);
       const allyFights = activeFights.filter(
-        (f) => f.groupA === gE || f.groupB === gE
+        (f) =>
+          (f.groupA === gE && f.sideA.length < 6 * f.sideB.length) ||
+          (f.groupB === gE && f.sideB.length < 6 * f.sideA.length)
       );
       if (allyFights.length > 0) {
         const chosenFight = pickRandom(allyFights);
@@ -1751,6 +2196,7 @@ export function resolveChaoticFight(
         const wPick = chooseBestWeaponFromPool(extra, state.cornucopiaWeapons, true);
         if (wPick.chosenId !== extra.weaponId) {
           extra.weaponId = wPick.chosenId;
+          extra.weaponPoisoned = false;
           state.cornucopiaWeapons = wPick.remainingPool;
         }
         const aPick = chooseBestArmorFromPool(extra, state.cornucopiaArmors);
@@ -1806,6 +2252,7 @@ export function resolveChaoticFight(
         // Multi vs multi inside chaotic bucket
         resolveTeamVsTeamCombat(state, sideA, sideB, logs, phaseLabel, {
           deferPostCombatBandage: true,
+          skipEatingUnrecognizedNightlock: skipUnrecognizedBerries,
         });
       }
     }
@@ -1843,19 +2290,34 @@ export function resolveChaoticFight(
   }
 
   const winningSet = new Set(roundParticipants.map((t) => t.id));
+  const chaoticLootOpts = skipUnrecognizedBerries
+    ? { skipEatingUnrecognizedNightlock: true }
+    : undefined;
   resolvePendingSpares(
     state,
     pendingSpares,
     winningSet,
     logs,
     phaseLabel,
-    options.escapeLocations
+    options.escapeLocations,
+    chaoticLootOpts
   );
 
   // Note: surviving team members that were spared into winner's team join winningParty
   const finalWinners = fighters.filter((t) => t.alive && !isWoundedDown(t));
-  if (finalWinners.length > 0 && deadLosers.length > 0) {
-    lootDefeatedLosers(state, finalWinners, deadLosers, logs, phaseLabel);
+  const allFallenInChaotic = [
+    ...deadLosers,
+    ...fighters.filter((t) => !t.alive && aliveAtStartIds.has(t.id)),
+  ];
+  if (finalWinners.length > 0 && allFallenInChaotic.length > 0) {
+    lootDefeatedLosers(
+      state,
+      finalWinners,
+      allFallenInChaotic,
+      logs,
+      phaseLabel,
+      chaoticLootOpts
+    );
   }
 
   treatUnbandagedWoundsForSurvivors(state, [...fighters, ...swipers], logs);
@@ -1884,6 +2346,7 @@ function claimCornucopiaMidLoot(
     const wPick = chooseBestWeaponFromPool(t, state.cornucopiaWeapons, true);
     if (wPick.chosenId !== t.weaponId) {
       t.weaponId = wPick.chosenId;
+      t.weaponPoisoned = false;
       state.cornucopiaWeapons = wPick.remainingPool;
     }
     const aPick = chooseBestArmorFromPool(t, state.cornucopiaArmors);
@@ -1941,10 +2404,8 @@ function resolveGroupEngagementRound(
     for (let b = 0; b < buckets.length; b++) {
       if (buckets[b].length < 6) eligibleIndices.push(b);
     }
-    const targetIdx =
-      eligibleIndices.length > 0
-        ? pickRandom(eligibleIndices)
-        : randInt(0, buckets.length - 1);
+    if (eligibleIndices.length === 0) break;
+    const targetIdx = pickRandom(eligibleIndices);
     buckets[targetIdx].push(larger[j]);
   }
 
@@ -2435,16 +2896,33 @@ export function resolveCornucopiaFight(
           return 'fight';
         }
         const diff = selfSide.length - oppSide.length;
+        const hasVendetta = partyHasVendettaAgainst(selfFull, oppFull);
+        const canRun =
+          !noRunAllowed &&
+          !hasVendetta &&
+          !hasZeroEscapeChanceAgainst(selfSide, oppSide, selfLeader);
         const partyCanPersuade =
           canFormAlliance(state, selfFull, oppFull) ||
           isFinalTwoGoodPair(state, selfFull, oppFull) ||
           Boolean(getFinalTwoEvilFakeTarget(state, selfFull, oppFull));
-        return chooseEncounterDecision(
+        let decision = chooseEncounterDecision(
           diff,
-          selfLeader.courage,
-          !noRunAllowed,
+          getEffectiveEncounterCourage(selfLeader),
+          canRun,
           partyCanPersuade
         );
+        if (
+          decision === 'fight' &&
+          !hasVendetta &&
+          findLifeDebtBetweenParties(selfFull, oppFull) !== null
+        ) {
+          if (partyCanPersuade && rollChance(0.65)) {
+            decision = 'persuade';
+          } else if (canRun && rollChance(0.5)) {
+            decision = 'run';
+          }
+        }
+        return decision;
       };
 
       const actionA = decideSpottedAction(sideA, sideB, fullA, fullB, leaderA);
@@ -2516,21 +2994,36 @@ export function resolveCornucopiaFight(
             phaseLabel,
             'joined via truce at the Cornucopia'
           );
+          const pMembers = formatTributeNames(persuaderFull);
+          const tMembers = formatTributeNames(targetFull);
           const truceText =
             persuaderFull.length === 1 && targetFull.length === 1
-              ? `${pLeader.name} and ${tLeader.name} call a truce amid the Cornucopia chaos, forming a new team together.`
+              ? pickRandom([
+                  `${pLeader.name} and ${tLeader.name} call a truce amid the Cornucopia chaos, forming a new team together.`,
+                  `Amid the frenzy at the Cornucopia, ${pLeader.name} convinces ${tLeader.name} to call a truce and team up.`,
+                  `Rather than fighting over Cornucopia supplies, ${pLeader.name} and ${tLeader.name} decide to band together.`,
+                ])
               : persuaderFull.length > 1 && targetFull.length > 1
-              ? `${pLeader.name} and ${tLeader.name} call a truce amid the Cornucopia chaos, merging their teams into a single alliance.`
+              ? pickRandom([
+                  `${pLeader.name}'s team (${pMembers}) and ${tLeader.name}'s team (${tMembers}) call a truce amid the Cornucopia chaos, merging into a single alliance.`,
+                  `Amid the Cornucopia chaos, ${pLeader.name}'s group (${pMembers}) and ${tLeader.name}'s group (${tMembers}) call a truce and merge their two teams.`,
+                  `${pLeader.name} and ${tLeader.name} broker a sudden Cornucopia truce, merging ${pMembers} with ${tMembers} into one alliance.`,
+                ])
               : (() => {
                   const solo = persuaderFull.length === 1 ? pLeader : tLeader;
                   const teamLead = persuaderFull.length === 1 ? tLeader : pLeader;
-                  return `${pLeader.name} and ${tLeader.name} call a truce at the Cornucopia, bringing ${solo.name} into ${teamLead.name}'s alliance.`;
+                  const teamMembers =
+                    persuaderFull.length === 1 ? tMembers : pMembers;
+                  return pickRandom([
+                    `${pLeader.name} and ${tLeader.name} call a truce at the Cornucopia, bringing ${solo.name} into ${teamLead.name}'s team (${teamMembers}).`,
+                    `Amid the Cornucopia chaos, ${solo.name} strikes a truce with ${teamLead.name}'s group (${teamMembers}) and joins their alliance.`,
+                  ]);
                 })();
           logs.push({
             id: nextId('log'),
             category: 'social',
             text: truceText,
-            involvedIds: [...sideA.map((p) => p.id), ...sideB.map((p) => p.id)],
+            involvedIds: [...persuaderFull.map((p) => p.id), ...targetFull.map((f) => f.id)],
           });
         } else {
           logs.push({
@@ -2862,22 +3355,36 @@ function triggerTrapOnParty(
       });
     } else if (anyOwnerAlive) {
       const aliveOwners = owners.filter((o) => o.alive);
-      const decider = getPartyLeader(state, aliveOwners);
+      const avengingOwner =
+        aliveOwners.find((o) => unlucky.killedLoverOfIds.includes(o.id)) ?? null;
+      const teamWidowOwner =
+        avengingOwner ?? findTeamWidowAgainst(state, aliveOwners, [unlucky]);
+      const lifeDebtOwner =
+        teamWidowOwner === null
+          ? aliveOwners.find((o) => o.sparedByIds.includes(unlucky.id)) ?? null
+          : null;
+      const decider =
+        avengingOwner ?? lifeDebtOwner ?? getPartyLeader(state, aliveOwners);
       const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
+      const isLifeDebtRepayment = livingCount > 2 && lifeDebtOwner !== null;
       const spProb =
-        livingCount <= 2
+        livingCount <= 2 || teamWidowOwner !== null
           ? 0
+          : isLifeDebtRepayment
+          ? 1
           : getSpareProbability(
               getEffectiveMorality(decider),
               unlucky.cha,
               aliveOwners.length
             );
       if (rollChance(spProb)) {
-        recordSparedBy(unlucky, decider.name);
+        recordLifeDebt(unlucky, decider);
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `${decider.name} cuts the trapped ${unlucky.name} down and spares ${getPronouns(unlucky).obj}.`,
+          text: isLifeDebtRepayment
+            ? `Remembering when ${unlucky.name} once spared ${getPronouns(decider).poss} life, ${decider.name} repays the life debt, cuts ${unlucky.name} free from the ${trap} trap, and spares ${getPronouns(unlucky).obj}.`
+            : `${decider.name} cuts the trapped ${unlucky.name} down and spares ${getPronouns(unlucky).obj}.`,
           involvedIds: [decider.id, unlucky.id],
         });
       } else {
@@ -2899,9 +3406,515 @@ function triggerTrapOnParty(
   }
 }
 
+function resolveChaseWithOptionalTrapLure(
+  state: EngineState,
+  runners: TributeState[],
+  fighters: TributeState[],
+  logs: LogEntry[],
+  phaseLabel: string
+): void {
+  const livingRunners = runners.filter((r) => r.alive);
+  const livingFighters = fighters.filter((f) => f.alive);
+  if (livingRunners.length === 0 || livingFighters.length === 0) return;
+
+  // Luring pursuers into a trap if runners possess one
+  const runnerTrap = getPartyTrap(state, livingRunners);
+  if (runnerTrap) {
+    const rNames = formatTributeNames(livingRunners);
+    const fNames = formatTributeNames(livingFighters);
+    const anyChaserNoticed = livingFighters.some((c) =>
+      rollChance(getPerceptionProbability(c.int))
+    );
+
+    if (anyChaserNoticed) {
+      logs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        text: `${rNames} ${pv(livingRunners, 'tries', 'try')} to lure ${fNames} into a concealed ${runnerTrap} trap while fleeing, but ${fNames} ${pv(livingFighters, 'spots', 'spot')} the trap in time and ${pv(livingFighters, 'avoids', 'avoid')} it!`,
+        involvedIds: [...livingRunners.map((r) => r.id), ...livingFighters.map((f) => f.id)],
+      });
+    } else {
+      clearPartyTrap(state, livingRunners);
+      const victim = pickRandom(livingFighters);
+      recordHazardEncounter(victim);
+      const runnerLeader = getPartyLeader(state, livingRunners);
+
+      if (runnerTrap === 'mines') {
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text: `Fleeing deliberately past ${livingRunners.length === 1 ? getPronouns(livingRunners[0]).poss : 'their'} hidden proximity mines, ${rNames} ${pv(livingRunners, 'lures', 'lure')} ${fNames} straight into the trap—${victim.name} steps on a mine and is blown apart!`,
+          involvedIds: [victim.id, ...livingRunners.map((r) => r.id)],
+        });
+        killTribute(
+          state,
+          victim,
+          `lured onto a proximity mine by ${runnerLeader.name}`,
+          phaseLabel,
+          logs,
+          runnerLeader.id
+        );
+        const remainingChasers = livingFighters.filter((f) => f.alive);
+        if (remainingChasers.length > 0) {
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `Seizing the chaos, ${rNames} ${pv(livingRunners, 'turns', 'turn')} to fight the remaining pursuers (${formatTributeNames(remainingChasers)})!`,
+            involvedIds: [
+              ...livingRunners.map((r) => r.id),
+              ...remainingChasers.map((f) => f.id),
+            ],
+          });
+          resolveTeamVsTeamCombat(state, livingRunners, remainingChasers, logs, phaseLabel);
+          const aliveRunners = livingRunners.filter((r) => r.alive);
+          if (aliveRunners.length > 0 && !remainingChasers.some((f) => f.alive)) {
+            lootDefeatedLosers(state, aliveRunners, [victim], logs, phaseLabel);
+          }
+        } else {
+          lootDefeatedLosers(
+            state,
+            livingRunners.filter((r) => r.alive),
+            [victim],
+            logs,
+            phaseLabel
+          );
+        }
+        return;
+      } else {
+        // Net or rope snare immobilizes ONE chaser, then combat begins immediately with remaining chasers
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text: `${rNames} ${pv(livingRunners, 'lures', 'lure')} the chasing ${fNames} straight into a hidden ${runnerTrap} trap—${victim.name} is snared and immobilized on the spot!`,
+          involvedIds: [victim.id, ...livingRunners.map((r) => r.id)],
+        });
+        const remainingChasers = livingFighters.filter(
+          (f) => f.alive && f.id !== victim.id
+        );
+        if (remainingChasers.length > 0) {
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `With ${victim.name} trapped, ${rNames} ${pv(livingRunners, 'whirls', 'whirl')} around to battle ${formatTributeNames(remainingChasers)}!`,
+            involvedIds: [
+              ...livingRunners.map((r) => r.id),
+              ...remainingChasers.map((f) => f.id),
+            ],
+          });
+          resolveTeamVsTeamCombat(state, livingRunners, remainingChasers, logs, phaseLabel);
+        }
+
+        const aliveRunners = livingRunners.filter((r) => r.alive);
+        const aliveRemainingChasers = remainingChasers.filter((f) => f.alive);
+
+        if (aliveRemainingChasers.length > 0 && aliveRunners.length === 0) {
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `${formatTributeNames(aliveRemainingChasers)} ${pv(aliveRemainingChasers, 'cuts', 'cut')} ${victim.name} free from the ${runnerTrap} trap.`,
+            involvedIds: [victim.id, ...aliveRemainingChasers.map((c) => c.id)],
+          });
+        } else if (aliveRunners.length > 0 && victim.alive) {
+          const avengingRunner =
+            aliveRunners.find((r) => victim.killedLoverOfIds.includes(r.id)) ?? null;
+          const teamWidowRunner =
+            avengingRunner ?? findTeamWidowAgainst(state, aliveRunners, [victim]);
+          const lifeDebtRunner =
+            teamWidowRunner === null
+              ? aliveRunners.find((r) => r.sparedByIds.includes(victim.id)) ?? null
+              : null;
+          const decider =
+            avengingRunner ?? lifeDebtRunner ?? getPartyLeader(state, aliveRunners);
+          const livingCount = state.tributeOrder.filter(
+            (id) => state.tributes[id]?.alive
+          ).length;
+          const isLifeDebtRepayment = livingCount > 2 && lifeDebtRunner !== null;
+          const spProb =
+            livingCount <= 2 || teamWidowRunner !== null
+              ? 0
+              : isLifeDebtRepayment
+              ? 1
+              : getSpareProbability(
+                  getEffectiveMorality(decider),
+                  victim.cha,
+                  aliveRunners.length
+                );
+          if (rollChance(spProb)) {
+            recordLifeDebt(victim, decider);
+            logs.push({
+              id: nextId('log'),
+              category: 'social',
+              text: isLifeDebtRepayment
+                ? `Remembering when ${victim.name} once spared ${getPronouns(decider).poss} life, ${decider.name} repays the life debt and releases the trapped ${victim.name}.`
+                : `${decider.name} cuts the trapped ${victim.name} loose and spares ${getPronouns(victim).obj}.`,
+              involvedIds: [decider.id, victim.id],
+            });
+          } else {
+            const blow = generateKillBlowMessage(
+              decider,
+              victim,
+              WEAPONS[decider.weaponId] || WEAPONS.fists
+            );
+            logs.push({
+              id: nextId('log'),
+              category: 'combat',
+              text: `${decider.name} turns back to the immobilized ${victim.name}. ${blow.message}`,
+              involvedIds: [decider.id, victim.id],
+            });
+            killTribute(state, victim, blow.causeOfDeath, phaseLabel, logs, decider.id);
+            lootDefeatedLosers(state, aliveRunners, [victim], logs, phaseLabel);
+          }
+        }
+        return;
+      }
+    }
+  }
+
+  // Normal DEX chase resolution
+  const escaped: TributeState[] = [];
+  const caught: TributeState[] = [];
+
+  for (const r of livingRunners) {
+    let gotAway = true;
+    for (const f of livingFighters) {
+      if (!rollChance(getChaseEscapeProbability(r.dex, f.dex))) {
+        gotAway = false;
+        break;
+      }
+    }
+    if (gotAway) escaped.push(r);
+    else caught.push(r);
+  }
+
+  for (const r of escaped) recordCombatFlee(r);
+
+  if (escaped.length > 0 && caught.length === 0) {
+    const rNames = formatTributeNames(livingRunners);
+    const fNames = formatTributeNames(livingFighters);
+    logs.push({
+      id: nextId('log'),
+      category: 'movement',
+      text: pickRandom([
+        `${rNames} ${pv(livingRunners, 'outruns', 'outrun')} ${fNames} and ${pv(livingRunners, 'escapes', 'escape')} unscathed.`,
+        `Chased by ${fNames}, ${rNames} ${pv(livingRunners, 'sprints', 'sprint')} clear and ${pv(livingRunners, 'vanishes', 'vanish')} into cover.`,
+        `${rNames} ${pv(livingRunners, 'breaks', 'break')} into a dead sprint, leaving ${fNames} behind in the dust.`,
+        `${fNames} ${pv(livingFighters, 'gives', 'give')} chase, but ${rNames} ${pv(livingRunners, 'proves', 'prove')} too fast to catch.`,
+      ]),
+      involvedIds: [...livingRunners.map((r) => r.id), ...livingFighters.map((f) => f.id)],
+    });
+  } else if (escaped.length > 0 && caught.length > 0) {
+    const eNames = formatTributeNames(escaped);
+    const cNames = formatTributeNames(caught);
+    const fNames = formatTributeNames(livingFighters);
+    logs.push({
+      id: nextId('log'),
+      category: 'combat',
+      text: pickRandom([
+        `${eNames} ${pv(escaped, 'manages', 'manage')} to outrun ${fNames}, while ${cNames} ${pv(caught, 'is', 'are')} caught from behind!`,
+        `${eNames} ${pv(escaped, 'breaks', 'break')} free of ${fNames}'s pursuit, but ${cNames} ${pv(caught, 'falls', 'fall')} behind and ${pv(caught, 'is', 'are')} overtaken!`,
+        `The team scatters as ${fNames} ${pv(livingFighters, 'charges', 'charge')}—${eNames} ${pv(escaped, 'gets', 'get')} away, leaving ${cNames} caught in the pursuit!`,
+      ]),
+      involvedIds: [...livingRunners.map((r) => r.id), ...livingFighters.map((f) => f.id)],
+    });
+
+    const oldTeamId = livingRunners[0].teamId;
+    const chaseSpares: PendingSpareDecision[] = [];
+    const deadCaught: TributeState[] = [];
+    resolveCaughtRunnersBackstab(
+      state,
+      livingFighters,
+      caught,
+      logs,
+      phaseLabel,
+      chaseSpares,
+      deadCaught
+    );
+    resolvePendingSpares(
+      state,
+      chaseSpares,
+      new Set(livingFighters.filter((f) => f.alive).map((f) => f.id)),
+      logs,
+      phaseLabel
+    );
+    if (deadCaught.length > 0 && livingFighters.some((f) => f.alive)) {
+      lootDefeatedLosers(
+        state,
+        livingFighters.filter((f) => f.alive),
+        deadCaught,
+        logs,
+        phaseLabel
+      );
+    }
+    treatUnbandagedWoundsForSurvivors(state, [...livingFighters, ...caught], logs);
+    refreshAllTributePeaks(state);
+
+    if (oldTeamId && state.teams[oldTeamId]) {
+      dissolveTeamIfSingle(state, oldTeamId, phaseLabel);
+    }
+
+    const regroupedCaught = caught.filter(
+      (c) => c.alive && oldTeamId !== null && c.teamId === oldTeamId
+    );
+    const aliveEscaped = escaped.filter(
+      (e) => e.alive && oldTeamId !== null && e.teamId === oldTeamId
+    );
+    if (regroupedCaught.length > 0 && aliveEscaped.length > 0) {
+      logs.push({
+        id: nextId('log'),
+        category: 'movement',
+        text: `${formatTributeNames(regroupedCaught)} ${pv(regroupedCaught, 'survives', 'survive')} the ambush and ${pv(regroupedCaught, 'regroups', 'regroup')} with ${formatTributeNames(aliveEscaped)}.`,
+        involvedIds: [
+          ...regroupedCaught.map((c) => c.id),
+          ...aliveEscaped.map((e) => e.id),
+        ],
+      });
+    }
+  } else {
+    const fNames = formatTributeNames(livingFighters);
+    const cNames = formatTributeNames(caught);
+    const caughtTry =
+      caught.length === 1
+        ? `${getPronouns(caught[0]).subj} ${v(caught[0], 'tries', 'try')}`
+        : 'they try';
+    logs.push({
+      id: nextId('log'),
+      category: 'combat',
+      text: pickRandom([
+        `${fNames} ${pv(livingFighters, 'runs', 'run')} down ${cNames} as ${caughtTry} to flee!`,
+        `${cNames} ${pv(caught, 'bolts', 'bolt')} in panic, but ${fNames} ${pv(livingFighters, 'closes', 'close')} the gap and ${pv(livingFighters, 'catches', 'catch')} up!`,
+        `${fNames} ${pv(livingFighters, 'hunts', 'hunt')} down ${cNames} before ${caught.length === 1 ? getPronouns(caught[0]).subj : 'they'} can escape!`,
+        `${cNames} ${pv(caught, 'turns', 'turn')} to run, only for ${fNames} to overtake ${caught.length === 1 ? getPronouns(caught[0]).obj : 'them'} from behind!`,
+      ]),
+      involvedIds: [...caught.map((c) => c.id), ...livingFighters.map((f) => f.id)],
+    });
+    const chaseSpares: PendingSpareDecision[] = [];
+    const deadCaught: TributeState[] = [];
+    resolveCaughtRunnersBackstab(
+      state,
+      livingFighters,
+      caught,
+      logs,
+      phaseLabel,
+      chaseSpares,
+      deadCaught
+    );
+    resolvePendingSpares(
+      state,
+      chaseSpares,
+      new Set(livingFighters.filter((f) => f.alive).map((f) => f.id)),
+      logs,
+      phaseLabel
+    );
+    if (deadCaught.length > 0 && livingFighters.some((f) => f.alive)) {
+      lootDefeatedLosers(
+        state,
+        livingFighters.filter((f) => f.alive),
+        deadCaught,
+        logs,
+        phaseLabel
+      );
+    }
+    treatUnbandagedWoundsForSurvivors(state, [...livingFighters, ...caught], logs);
+    refreshAllTributePeaks(state);
+  }
+}
+
+type CampTheftNeed = 'food' | 'water' | 'weapon' | 'bandages' | 'antipsychotics';
+
+function getDesperateCampTheftNeeds(
+  state: EngineState,
+  thief: TributeState
+): CampTheftNeed[] {
+  const needs: CampTheftNeed[] = [];
+  if (getTotalFood(thief) < 3) needs.push('food');
+  if (getTotalWater(thief) < 1) needs.push('water');
+  if ((WEAPONS[thief.weaponId]?.tier ?? 0) <= 1) needs.push('weapon');
+  if (
+    thief.criticalInjuries.some((c) => c.kind === 'wound' && !c.isBandaged) &&
+    thief.bandages + thief.medicinalHerbs === 0
+  ) {
+    needs.push('bandages');
+  }
+  if (
+    state.config.healingCriticalInjuriesEnabled &&
+    thief.criticalInjuries.some((c) => c.kind === 'insanity') &&
+    thief.antipsychotics === 0
+  ) {
+    needs.push('antipsychotics');
+  }
+  return needs;
+}
+
+function attemptSoloNightCampTheft(
+  state: EngineState,
+  thief: TributeState,
+  teamParty: TributeState[],
+  needed: CampTheftNeed[],
+  logs: LogEntry[],
+  phaseLabel: string
+): void {
+  const livingTeam = teamParty.filter((m) => m.alive);
+  if (!thief.alive || livingTeam.length < 2) return;
+
+  let caught = false;
+  for (const obs of livingTeam) {
+    if (!rollChance(getStealthProbability(thief.dex, obs.int))) {
+      caught = true;
+      break;
+    }
+  }
+
+  const tp = getPronouns(thief);
+  const teamLeader = getPartyLeader(state, livingTeam);
+
+  if (caught) {
+    logs.push({
+      id: nextId('log'),
+      category: 'combat',
+      text: pickRandom([
+        `Desperate for supplies, ${thief.name} creeps into ${teamLeader.name}'s camp under cover of night to steal—but gets caught and bolts as the team gives chase!`,
+        `${thief.name} tries to rob ${teamLeader.name}'s team in the dark, wakes the camp, and sprints away with ${formatTributeNames(livingTeam)} right on ${tp.poss} heels!`,
+      ]),
+      involvedIds: [thief.id, ...livingTeam.map((m) => m.id)],
+    });
+    resolveChaseWithOptionalTrapLure(state, [thief], livingTeam, logs, phaseLabel);
+    return;
+  }
+
+  // Stealth succeeded! Find which needed items the team actually has
+  const thiefWepTier = WEAPONS[thief.weaponId]?.tier ?? 0;
+  const availableNeeds = needed.filter((n) => {
+    if (n === 'food') return livingTeam.some((m) => getTotalFood(m) > 0);
+    if (n === 'water') return livingTeam.some((m) => getTotalWater(m) > 0);
+    if (n === 'weapon') {
+      return livingTeam.some(
+        (m) =>
+          (WEAPONS[m.weaponId]?.tier ?? 0) > thiefWepTier &&
+          canUseWeapon(thief, m.weaponId)
+      );
+    }
+    if (n === 'bandages') {
+      return livingTeam.some((m) => m.bandages > 0 || m.medicinalHerbs > 0);
+    }
+    return livingTeam.some((m) => m.antipsychotics > 0);
+  });
+
+  if (availableNeeds.length === 0) {
+    logs.push({
+      id: nextId('log'),
+      category: 'movement',
+      text: `Desperate for supplies, ${thief.name} sneaks into ${teamLeader.name}'s camp at night, finds nothing ${tp.subj} desperately ${v(thief, 'needs', 'need')}, and slips away unseen.`,
+      involvedIds: [thief.id, ...livingTeam.map((m) => m.id)],
+    });
+    return;
+  }
+
+  const chosenNeed = pickRandom(availableNeeds);
+  let stolenDesc = '';
+
+  if (chosenNeed === 'food') {
+    const victim = [...livingTeam].sort((a, b) => getTotalFood(b) - getTotalFood(a))[0];
+    let toTake = Math.min(3, getTotalFood(victim));
+    const takeTreated = Math.min(toTake, victim.treatedFood);
+    victim.treatedFood -= takeTreated;
+    addFoodToTribute(thief, takeTreated, true);
+    toTake -= takeTreated;
+    if (toTake > 0 && victim.untreatedFood > 0) {
+      const regAvail = Math.max(0, victim.untreatedFood - victim.untreatedGrooslingFood);
+      const takeReg = Math.min(toTake, regAvail);
+      victim.untreatedFood -= takeReg;
+      addFoodToTribute(thief, takeReg, false, false);
+      toTake -= takeReg;
+      if (toTake > 0 && victim.untreatedGrooslingFood > 0) {
+        const takeGroo = Math.min(toTake, victim.untreatedGrooslingFood);
+        victim.untreatedGrooslingFood -= takeGroo;
+        victim.untreatedFood -= takeGroo;
+        addFoodToTribute(thief, takeGroo, false, true);
+      }
+    }
+    stolenDesc = 'food rations';
+  } else if (chosenNeed === 'water') {
+    const victim = [...livingTeam].sort((a, b) => getTotalWater(b) - getTotalWater(a))[0];
+    let toTake = Math.min(1, getTotalWater(victim));
+    const takeTreated = Math.min(toTake, victim.treatedWater);
+    victim.treatedWater -= takeTreated;
+    addWaterToTribute(thief, takeTreated, true);
+    toTake -= takeTreated;
+    if (toTake > 0 && victim.untreatedWater > 0) {
+      const takeUntreated = Math.min(toTake, victim.untreatedWater);
+      victim.untreatedWater -= takeUntreated;
+      addWaterToTribute(thief, takeUntreated, false);
+    }
+    purifyPartyWaterIfFiltered([thief]);
+    stolenDesc = 'water';
+  } else if (chosenNeed === 'weapon') {
+    const candidates = livingTeam
+      .filter(
+        (m) =>
+          (WEAPONS[m.weaponId]?.tier ?? 0) > thiefWepTier &&
+          canUseWeapon(thief, m.weaponId)
+      )
+      .sort((a, b) => (WEAPONS[b.weaponId]?.tier ?? 0) - (WEAPONS[a.weaponId]?.tier ?? 0));
+    const victim = candidates[0];
+    const stolenWepId = victim.weaponId;
+    const wasPoisoned = victim.weaponPoisoned;
+    victim.weaponId = 'fists';
+    victim.weaponPoisoned = false;
+    thief.weaponId = stolenWepId;
+    thief.weaponPoisoned = wasPoisoned;
+    updateTributePeaks(state, victim);
+    updateTributePeaks(state, thief);
+    stolenDesc = `${victim.name}'s ${WEAPONS[stolenWepId].name.toLowerCase()}`;
+  } else if (chosenNeed === 'bandages') {
+    const victim = livingTeam.find((m) => m.bandages > 0) ?? livingTeam.find((m) => m.medicinalHerbs > 0)!;
+    if (victim.bandages > 0) {
+      victim.bandages -= 1;
+      thief.bandages += 1;
+      stolenDesc = 'bandages';
+    } else {
+      victim.medicinalHerbs -= 1;
+      thief.medicinalHerbs += 1;
+      stolenDesc = 'medicinal herbs';
+    }
+    const unbandaged = thief.criticalInjuries.find((c) => c.kind === 'wound' && !c.isBandaged);
+    if (unbandaged) {
+      tryBandageWound(state, thief, unbandaged, logs);
+    }
+  } else {
+    const victim = livingTeam.find((m) => m.antipsychotics > 0)!;
+    victim.antipsychotics -= 1;
+    const insanityIdx = thief.criticalInjuries.findIndex((c) => c.kind === 'insanity');
+    if (state.config.healingCriticalInjuriesEnabled && insanityIdx >= 0) {
+      thief.insanityPoints = Math.max(0, thief.insanityPoints - thief.insanityThreshold);
+      thief.criticalInjuries.splice(insanityIdx, 1);
+      recalculateStats(state, thief);
+      stolenDesc = 'antipsychotic pills (immediately taking them to steady their mind)';
+    } else {
+      thief.antipsychotics += 1;
+      stolenDesc = 'antipsychotic pills';
+    }
+  }
+
+  logs.push({
+    id: nextId('log'),
+    category: 'supply',
+    text: pickRandom([
+      `Desperate for supplies, ${thief.name} slips unseen into ${teamLeader.name}'s camp in the dead of night and steals ${stolenDesc} before vanishing into the dark.`,
+      `Under cover of darkness, ${thief.name} quietly robs ${teamLeader.name}'s sleeping team of ${stolenDesc} and escapes undetected.`,
+    ]),
+    involvedIds: [thief.id, ...livingTeam.map((m) => m.id)],
+  });
+}
+
 export interface NightFireEncounterOptions {
   isNight: boolean;
   fireLitTributeIds: Set<string>;
+  mutteringTributeIds?: Set<string>;
+  onEncounterStarted?: (
+    actorParty: TributeState[],
+    foundParty: TributeState[],
+    logs: LogEntry[]
+  ) => void;
 }
 
 export function pickEncounteredPartyInArea(
@@ -2918,12 +3931,25 @@ export function pickEncounteredPartyInArea(
   const allOtherTributes = aliveOtherParties.flat();
   if (allOtherTributes.length === 0) return null;
 
-  if (nightFireOptions?.isNight) {
-    // At night, tributes who started a fire are 2x as likely to be picked as normal,
-    // and tributes who did not start a fire are 0.5x as likely as normal (4x ratio).
-    const weights = allOtherTributes.map((t) =>
-      nightFireOptions.fireLitTributeIds.has(t.id) ? 2.0 : 0.5
-    );
+  const hasNightWeights = Boolean(nightFireOptions?.isNight);
+  const hasMutteringWeights = Boolean(
+    nightFireOptions?.mutteringTributeIds &&
+      nightFireOptions.mutteringTributeIds.size > 0
+  );
+
+  if (hasNightWeights || hasMutteringWeights) {
+    // At night: fire-lit tributes are 2x as likely, non-fire tributes 0.5x (4x ratio).
+    // Muttering loudly from insanity: 2x as likely on Day or Night (stacks with night fire weights).
+    const weights = allOtherTributes.map((t) => {
+      let w = 1.0;
+      if (hasNightWeights) {
+        w *= nightFireOptions!.fireLitTributeIds.has(t.id) ? 2.0 : 0.5;
+      }
+      if (nightFireOptions?.mutteringTributeIds?.has(t.id)) {
+        w *= 2.0;
+      }
+      return w;
+    });
     const totalWeight = weights.reduce((sum, w) => sum + w, 0);
     const avgWeight = totalWeight / allOtherTributes.length;
     const findChance =
@@ -3014,6 +4040,8 @@ export function resolvePartyHuntAndEncounter(
 
   if (foundParty) {
     ranIntoAnotherParty = true;
+    nightFireOptions?.onEncounterStarted?.(livingParty, foundParty, logs);
+
     // Stealth check to see if livingParty is spotted by foundParty
     let isSpotted = false;
     for (const sneaker of livingParty) {
@@ -3040,17 +4068,29 @@ export function resolvePartyHuntAndEncounter(
       canFormAlliance(state, livingParty, foundParty) ||
       isFinalTwoGood ||
       Boolean(evilFakeFromA);
+    const aHasVendetta = partyHasVendettaAgainst(livingParty, foundParty);
 
     if (canSneak) {
       // Unspotted: run vs persuade vs sneak attack ("fight" in the decision table).
-      // During the final battle / final 2, run is eliminated; persuasion is eliminated if not allowed.
+      // During the final battle / final 2, or when holding a vendetta, run is eliminated.
       const diff = livingParty.length - foundParty.length;
-      const sneakDecision = chooseEncounterDecision(
+      let sneakDecision = chooseEncounterDecision(
         diff,
-        leaderA.courage,
-        !noRunAllowed,
+        getEffectiveEncounterCourage(leaderA),
+        !noRunAllowed && !aHasVendetta,
         canPersuade
       );
+      if (
+        sneakDecision === 'fight' &&
+        !aHasVendetta &&
+        findLifeDebtBetweenParties(livingParty, foundParty) !== null
+      ) {
+        if (canPersuade && rollChance(0.65)) {
+          sneakDecision = 'persuade';
+        } else if (!noRunAllowed && rollChance(0.5)) {
+          sneakDecision = 'run';
+        }
+      }
 
       if (sneakDecision === 'persuade' || sneakDecision === 'run') {
         if (sneakDecision === 'persuade') {
@@ -3113,16 +4153,37 @@ export function resolvePartyHuntAndEncounter(
             );
             const targetObj =
               foundParty.length === 1 ? getPronouns(foundParty[0]).obj : 'them';
+            const livingNames = formatTributeNames(livingParty);
             const foundNames = formatTributeNames(foundParty);
+            const peacefulAllianceText =
+              livingParty.length > 1 && foundParty.length > 1
+                ? pickRandom([
+                    `${leaderA.name}'s team (${livingNames}) approaches ${leaderB.name}'s team (${foundNames}) peacefully, and the two teams agree to merge into one alliance.`,
+                    `${leaderA.name} steps into view with hands raised on behalf of ${livingNames} and persuades ${leaderB.name}'s group (${foundNames}) to merge their teams.`,
+                    `After a calm parley, ${leaderA.name}'s team (${livingNames}) and ${leaderB.name}'s team (${foundNames}) decide to combine forces into a single alliance.`,
+                  ])
+                : livingParty.length > 1 && foundParty.length === 1
+                ? pickRandom([
+                    `${leaderA.name} approaches ${foundNames} peacefully and persuades ${targetObj} to join ${leaderA.name}'s team (${livingNames}).`,
+                    `${leaderA.name} steps into view with hands raised and talks ${foundNames} into joining ${leaderA.name}'s group (${livingNames}).`,
+                    `${leaderA.name} calls out calmly to ${foundNames}, convincing ${targetObj} to team up with ${livingNames}.`,
+                  ])
+                : livingParty.length === 1 && foundParty.length > 1
+                ? pickRandom([
+                    `${leaderA.name} approaches ${leaderB.name}'s team (${foundNames}) peacefully and persuades them to form an alliance.`,
+                    `${leaderA.name} steps into view with hands raised and talks ${leaderB.name}'s group (${foundNames}) into joining forces.`,
+                    `${leaderA.name} initiates a cautious parley with ${leaderB.name}'s team (${foundNames}), and they agree to let ${getPronouns(leaderA).obj} join.`,
+                  ])
+                : pickRandom([
+                    `${leaderA.name} approaches ${foundNames} peacefully and persuades ${targetObj} to form an alliance.`,
+                    `${leaderA.name} steps into view with hands raised and talks ${foundNames} into joining forces.`,
+                    `${leaderA.name} calls out calmly to ${foundNames}, convincing ${targetObj} that they have a better shot at surviving together.`,
+                    `${leaderA.name} initiates a cautious parley with ${foundNames}, and they agree to team up.`,
+                  ]);
             logs.push({
               id: nextId('log'),
               category: 'social',
-              text: pickRandom([
-                `${leaderA.name} approaches ${foundNames} peacefully and persuades ${targetObj} to form an alliance.`,
-                `${leaderA.name} steps into view with hands raised and talks ${foundNames} into joining forces.`,
-                `${leaderA.name} calls out calmly to ${foundNames}, convincing ${targetObj} that they have a better shot at surviving together.`,
-                `${leaderA.name} initiates a cautious parley with ${foundNames}, and they agree to team up.`,
-              ]),
+              text: peacefulAllianceText,
               involvedIds: [...livingParty.map((p) => p.id), ...foundParty.map((f) => f.id)],
             });
           } else {
@@ -3143,6 +4204,26 @@ export function resolvePartyHuntAndEncounter(
             resolveTeamVsTeamCombat(state, livingParty, foundParty, logs, phaseLabel);
           }
         } else {
+          // Solo desperate tribute at night encountering a team attempts camp theft instead of running!
+          if (
+            nightFireOptions?.isNight &&
+            livingParty.length === 1 &&
+            foundParty.length >= 2
+          ) {
+            const neededSupplies = getDesperateCampTheftNeeds(state, livingParty[0]);
+            if (neededSupplies.length > 0) {
+              attemptSoloNightCampTheft(
+                state,
+                livingParty[0],
+                foundParty,
+                neededSupplies,
+                logs,
+                phaseLabel
+              );
+              return { skipRemainingDayHunting, ranIntoAnotherParty };
+            }
+          }
+
           for (const p of livingParty) recordCombatFlee(p);
           const partyNames = formatTributeNames(livingParty);
           const foundNames = formatTributeNames(foundParty);
@@ -3328,16 +4409,33 @@ export function resolvePartyHuntAndEncounter(
         selfLeader: TributeState
       ): 'run' | 'fight' | 'persuade' => {
         const diff = selfParty.length - oppParty.length;
+        const hasVendetta = partyHasVendettaAgainst(selfParty, oppParty);
+        const canRun =
+          !noRunAllowed &&
+          !hasVendetta &&
+          !hasZeroEscapeChanceAgainst(selfParty, oppParty, selfLeader);
         const partyCanPersuade =
           canFormAlliance(state, selfParty, oppParty) ||
           isFinalTwoGoodPair(state, selfParty, oppParty) ||
           Boolean(getFinalTwoEvilFakeTarget(state, selfParty, oppParty));
-        return chooseEncounterDecision(
+        let decision = chooseEncounterDecision(
           diff,
-          selfLeader.courage,
-          !noRunAllowed,
+          getEffectiveEncounterCourage(selfLeader),
+          canRun,
           partyCanPersuade
         );
+        if (
+          decision === 'fight' &&
+          !hasVendetta &&
+          findLifeDebtBetweenParties(selfParty, oppParty) !== null
+        ) {
+          if (partyCanPersuade && rollChance(0.65)) {
+            decision = 'persuade';
+          } else if (canRun && rollChance(0.5)) {
+            decision = 'run';
+          }
+        }
+        return decision;
       };
 
       const actionA = decideSpottedAction(livingParty, foundParty, leaderA);
@@ -3408,6 +4506,8 @@ export function resolvePartyHuntAndEncounter(
             phaseLabel,
             'joined via truce'
           );
+          const pMembers = formatTributeNames(persuaderParty);
+          const tMembers = formatTributeNames(targetParty);
           const truceText =
             persuaderParty.length === 1 && targetParty.length === 1
               ? pickRandom([
@@ -3418,17 +4518,20 @@ export function resolvePartyHuntAndEncounter(
                 ])
               : persuaderParty.length > 1 && targetParty.length > 1
               ? pickRandom([
-                  `${pLeader.name} and ${tLeader.name} call a truce when their teams cross paths, merging into a single alliance.`,
-                  `Facing each other across the clearing, ${pLeader.name} and ${tLeader.name} strike a deal to combine their teams.`,
-                  `${pLeader.name} brokers a hasty pact with ${tLeader.name}, uniting both groups into one larger alliance.`,
+                  `${pLeader.name}'s team (${pMembers}) and ${tLeader.name}'s team (${tMembers}) call a truce when they cross paths, merging into a single alliance.`,
+                  `Facing each other across the clearing, ${pLeader.name}'s team (${pMembers}) and ${tLeader.name}'s team (${tMembers}) strike a deal to merge.`,
+                  `${pLeader.name} brokers a hasty pact with ${tLeader.name}, uniting ${pMembers} and ${tMembers} into one larger alliance.`,
+                  `Rather than fighting, ${pLeader.name}'s group (${pMembers}) and ${tLeader.name}'s group (${tMembers}) decide to merge into a single team.`,
                 ])
               : (() => {
                   const solo = persuaderParty.length === 1 ? pLeader : tLeader;
                   const teamLead = persuaderParty.length === 1 ? tLeader : pLeader;
+                  const teamMembers =
+                    persuaderParty.length === 1 ? tMembers : pMembers;
                   return pickRandom([
-                    `${pLeader.name} and ${tLeader.name} call a truce when ${solo.name} crosses paths with ${teamLead.name}'s team, joining forces in a single alliance.`,
-                    `${solo.name} strikes a deal with ${teamLead.name}'s team instead of fighting, folding into their alliance.`,
-                    `After a wary exchange, ${teamLead.name}'s group welcomes ${solo.name} into their ranks.`,
+                    `${pLeader.name} and ${tLeader.name} call a truce when ${solo.name} crosses paths with ${teamLead.name}'s team (${teamMembers}), joining forces in a single alliance.`,
+                    `${solo.name} strikes a deal with ${teamLead.name}'s team (${teamMembers}) instead of fighting, folding into their alliance.`,
+                    `After a wary exchange, ${teamLead.name}'s group (${teamMembers}) welcomes ${solo.name} into their ranks.`,
                   ]);
                 })();
           logs.push({
@@ -3488,155 +4591,10 @@ export function resolvePartyHuntAndEncounter(
         });
         resolveTeamVsTeamCombat(state, livingParty, foundParty, logs, phaseLabel);
       } else {
-        // One runs, one chases!
+        // One runs, one chases (with trap lure if runners hold a trap)!
         const runners = actionA === 'run' ? livingParty : foundParty;
         const fighters = actionA === 'fight' ? livingParty : foundParty;
-        const escaped: TributeState[] = [];
-        const caught: TributeState[] = [];
-
-        for (const r of runners) {
-          let gotAway = true;
-          for (const f of fighters) {
-            if (!rollChance(getChaseEscapeProbability(r.dex, f.dex))) {
-              gotAway = false;
-              break;
-            }
-          }
-          if (gotAway) escaped.push(r);
-          else caught.push(r);
-        }
-
-        for (const r of escaped) recordCombatFlee(r);
-
-        if (escaped.length > 0 && caught.length === 0) {
-          const rNames = formatTributeNames(runners);
-          const fNames = formatTributeNames(fighters);
-          logs.push({
-            id: nextId('log'),
-            category: 'movement',
-            text: pickRandom([
-              `${rNames} ${pv(runners, 'outruns', 'outrun')} ${fNames} and ${pv(runners, 'escapes', 'escape')} unscathed.`,
-              `Chased by ${fNames}, ${rNames} ${pv(runners, 'sprints', 'sprint')} clear and ${pv(runners, 'vanishes', 'vanish')} into cover.`,
-              `${rNames} ${pv(runners, 'breaks', 'break')} into a dead sprint, leaving ${fNames} behind in the dust.`,
-              `${fNames} ${pv(fighters, 'gives', 'give')} chase, but ${rNames} ${pv(runners, 'proves', 'prove')} too fast to catch.`,
-            ]),
-            involvedIds: [...runners.map((r) => r.id), ...fighters.map((f) => f.id)],
-          });
-        } else if (escaped.length > 0 && caught.length > 0) {
-          const eNames = formatTributeNames(escaped);
-          const cNames = formatTributeNames(caught);
-          const fNames = formatTributeNames(fighters);
-          logs.push({
-            id: nextId('log'),
-            category: 'combat',
-            text: pickRandom([
-              `${eNames} ${pv(escaped, 'manages', 'manage')} to outrun ${fNames}, while ${cNames} ${pv(caught, 'is', 'are')} caught from behind!`,
-              `${eNames} ${pv(escaped, 'breaks', 'break')} free of ${fNames}'s pursuit, but ${cNames} ${pv(caught, 'falls', 'fall')} behind and ${pv(caught, 'is', 'are')} overtaken!`,
-              `The team scatters as ${fNames} ${pv(fighters, 'charges', 'charge')}—${eNames} ${pv(escaped, 'gets', 'get')} away, leaving ${cNames} caught in the pursuit!`,
-            ]),
-            involvedIds: [...runners.map((r) => r.id), ...fighters.map((f) => f.id)],
-          });
-
-          const oldTeamId = runners[0].teamId;
-          const chaseSpares: PendingSpareDecision[] = [];
-          const deadCaught: TributeState[] = [];
-          resolveCaughtRunnersBackstab(
-            state,
-            fighters,
-            caught,
-            logs,
-            phaseLabel,
-            chaseSpares,
-            deadCaught
-          );
-          resolvePendingSpares(
-            state,
-            chaseSpares,
-            new Set(fighters.filter((f) => f.alive).map((f) => f.id)),
-            logs,
-            phaseLabel
-          );
-          if (deadCaught.length > 0 && fighters.some((f) => f.alive)) {
-            lootDefeatedLosers(
-              state,
-              fighters.filter((f) => f.alive),
-              deadCaught,
-              logs,
-              phaseLabel
-            );
-          }
-          treatUnbandagedWoundsForSurvivors(state, [...fighters, ...caught], logs);
-          refreshAllTributePeaks(state);
-
-          if (oldTeamId && state.teams[oldTeamId]) {
-            dissolveTeamIfSingle(state, oldTeamId, phaseLabel);
-          }
-
-          const regroupedCaught = caught.filter(
-            (c) => c.alive && oldTeamId !== null && c.teamId === oldTeamId
-          );
-          const aliveEscaped = escaped.filter(
-            (e) => e.alive && oldTeamId !== null && e.teamId === oldTeamId
-          );
-          if (regroupedCaught.length > 0 && aliveEscaped.length > 0) {
-            logs.push({
-              id: nextId('log'),
-              category: 'movement',
-              text: `${formatTributeNames(regroupedCaught)} ${pv(regroupedCaught, 'survives', 'survive')} the ambush and ${pv(regroupedCaught, 'regroups', 'regroup')} with ${formatTributeNames(aliveEscaped)}.`,
-              involvedIds: [
-                ...regroupedCaught.map((c) => c.id),
-                ...aliveEscaped.map((e) => e.id),
-              ],
-            });
-          }
-        } else {
-          const fNames = formatTributeNames(fighters);
-          const cNames = formatTributeNames(caught);
-          const caughtTry =
-            caught.length === 1
-              ? `${getPronouns(caught[0]).subj} ${v(caught[0], 'tries', 'try')}`
-              : 'they try';
-          logs.push({
-            id: nextId('log'),
-            category: 'combat',
-            text: pickRandom([
-              `${fNames} ${pv(fighters, 'runs', 'run')} down ${cNames} as ${caughtTry} to flee!`,
-              `${cNames} ${pv(caught, 'bolts', 'bolt')} in panic, but ${fNames} ${pv(fighters, 'closes', 'close')} the gap and ${pv(fighters, 'catches', 'catch')} up!`,
-              `${fNames} ${pv(fighters, 'hunts', 'hunt')} down ${cNames} before ${caught.length === 1 ? getPronouns(caught[0]).subj : 'they'} can escape!`,
-              `${cNames} ${pv(caught, 'turns', 'turn')} to run, only for ${fNames} to overtake ${caught.length === 1 ? getPronouns(caught[0]).obj : 'them'} from behind!`,
-            ]),
-            involvedIds: [...caught.map((c) => c.id), ...fighters.map((f) => f.id)],
-          });
-          const chaseSpares: PendingSpareDecision[] = [];
-          const deadCaught: TributeState[] = [];
-          resolveCaughtRunnersBackstab(
-            state,
-            fighters,
-            caught,
-            logs,
-            phaseLabel,
-            chaseSpares,
-            deadCaught
-          );
-          resolvePendingSpares(
-            state,
-            chaseSpares,
-            new Set(fighters.filter((f) => f.alive).map((f) => f.id)),
-            logs,
-            phaseLabel
-          );
-          if (deadCaught.length > 0 && fighters.some((f) => f.alive)) {
-            lootDefeatedLosers(
-              state,
-              fighters.filter((f) => f.alive),
-              deadCaught,
-              logs,
-              phaseLabel
-            );
-          }
-          treatUnbandagedWoundsForSurvivors(state, [...fighters, ...caught], logs);
-          refreshAllTributePeaks(state);
-        }
+        resolveChaseWithOptionalTrapLure(state, runners, fighters, logs, phaseLabel);
       }
     }
   }
@@ -3883,7 +4841,9 @@ export function resolvePartyHuntAndEncounter(
     } else if (chosen === 'weapon') {
       const newWep = pickRandom(betterWeapons);
       const oldWepId = recipient.weaponId;
+      const oldWepPoisoned = recipient.weaponPoisoned;
       recipient.weaponId = newWep.id;
+      recipient.weaponPoisoned = false;
       updateTributePeaks(state, recipient);
       const wepArt = formatWeaponWithArticle(newWep.id);
       logs.push({
@@ -3898,11 +4858,14 @@ export function resolvePartyHuntAndEncounter(
       });
       if (oldWepId !== 'fists') {
         let pool = [oldWepId];
+        let passedPoisoned = oldWepPoisoned;
         for (const ally of postCombatParty) {
           if (ally.id === recipient.id) continue;
           const res = chooseBestWeaponFromPool(ally, pool, true);
           if (res.chosenId !== ally.weaponId) {
             ally.weaponId = res.chosenId;
+            ally.weaponPoisoned = passedPoisoned;
+            passedPoisoned = false;
             updateTributePeaks(state, ally);
             pool = res.remainingPool;
           }

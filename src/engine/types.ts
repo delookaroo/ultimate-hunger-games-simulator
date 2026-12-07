@@ -33,15 +33,22 @@ export type BodyPart =
   | 'right leg'
   | 'stomach';
 
+export type StatKey = 'str' | 'dex' | 'int' | 'cha';
+
 export type CriticalInjuryKind =
   | 'wound'
   | 'illness'
   | 'infection'
   | 'starvation'
   | 'dehydration'
-  | 'insanity';
+  | 'insanity'
+  | 'poison';
 
-export type IllnessSubtype = 'foodborne illness' | 'waterborne illness' | 'valley fever';
+export type IllnessSubtype =
+  | 'foodborne illness'
+  | 'waterborne illness'
+  | 'valley fever'
+  | 'hypothermia';
 
 export interface CriticalInjury {
   id: string;
@@ -65,6 +72,8 @@ export interface CriticalInjury {
   phaseLabel?: string;
   // Which wound ID caused an infection (optional link)
   sourceWoundId?: string;
+  // Two distinct randomly chosen stats reduced by -1 while poisoned
+  poisonStatPenalties?: [StatKey, StatKey];
 }
 
 export interface TributeSetup {
@@ -117,6 +126,7 @@ export interface TributeState {
   formerBetrayedIds: string[];
 
   weaponId: string;
+  weaponPoisoned: boolean;
   armorId: string;
 
   // Supplies
@@ -125,6 +135,7 @@ export interface TributeState {
   untreatedGrooslingFood: number; // subset of untreatedFood that is raw groosling
   treatedWater: number; // gallons (0.5 increments, max total = 2.0)
   untreatedWater: number; // gallons
+  hasWaterFilter: boolean;
   bandages: number; // regular medical bandage rolls
   medicinalHerbs: number; // medicinal plants usable as bandages (requires recognition to loot)
   antipsychotics: number; // bottles
@@ -147,12 +158,48 @@ export interface TributeState {
   wasEverInRomance: boolean;
   cheatedOnById: string | null;
   cheatedWithId: string | null;
+  cheatedByAffairIds: string[];
+  cheatedOnByHistoryIds: string[];
+  cheatedWithHistory: {
+    affairPartnerId: string;
+    exPartnerId: string;
+  }[];
+  brokeUpWithIds: string[];
+  dumpedByIds: string[];
+  hatedTributes: HateEntry[];
   killedLoverOfIds: string[];
+  killedLoverDetails: {
+    widowId: string;
+    partnerId: string;
+    partnerName: string;
+    partnerDistrict: number;
+    murderPhaseLabel: string;
+  }[];
+  sparedByIds: string[];
+  goodDeedsToward: Record<string, number>;
+  permanentGoodDeedsToward: Record<string, number>;
+  woundedByIds: string[];
   affairPopularityBonus: number;
+  vendettaPopularityBonus: number;
   donationFund: number;
 
   // Cumulative career stats for end-of-game trophies
   stats: TributeCareerStats;
+}
+
+export type HateReasonKind =
+  | 'unbelieved_accusation'
+  | 'tattled_on_affair'
+  | 'lied_about_affair'
+  | 'believed_cheating_ex'
+  | 'believed_affair_partner'
+  | 'attempted_cheating';
+
+export interface HateEntry {
+  targetId: string;
+  kind: HateReasonKind;
+  /** Gerund clause completing "hating X for <reason>" or "out of hatred for <reason>" */
+  reason: string;
 }
 
 export interface TributeAffairStat {
@@ -351,7 +398,9 @@ export interface TributeSnapshot {
   killedNames: string[];
   location: LocationId;
   weaponName: string;
+  weaponPoisoned?: boolean;
   armorName: string;
+  hasWaterFilter?: boolean;
   injuryCount: number;
   injuryLabels: string[];
   teamLeaderName: string | null;
@@ -366,6 +415,23 @@ export interface TeamSnapshot {
   location: LocationId;
 }
 
+export interface RomanceSpecialScenario {
+  kind:
+    | 'reunited_after_breakup'
+    | 'with_cheating_ex'
+    | 'with_affair_partner'
+    | 'despite_hatred';
+  label: string;
+  detail: string;
+}
+
+export interface RomanceDeathDetail {
+  tributeId: string;
+  tributeName: string;
+  causeOfDeath: string;
+  killerName?: string | null;
+}
+
 export interface RomanceRecord {
   id: string;
   tributeAId: string;
@@ -377,8 +443,15 @@ export interface RomanceRecord {
   startedPhaseLabel: string;
   endedPhaseLabel: string | null;
   isCurrent: boolean;
-  endedReason: 'cheated' | 'death' | null;
+  endedReason: 'cheated' | 'attempted_cheating' | 'false_affair' | 'death' | 'breakup' | null;
+  endedDetail?: string | null;
+  endedDeathDetails?: RomanceDeathDetail[];
+  startedAsSecretAffair?: boolean;
+  isSecretAffair?: boolean;
+  revealedPhaseLabel?: string | null;
+  revealedReason?: string | null;
   intimateCount: number;
+  specialScenarios?: RomanceSpecialScenario[];
 }
 
 export interface ArenaEventRecord {
@@ -419,7 +492,7 @@ export interface TeamRecord {
 export interface BetrayalCheatingTargetInfo {
   targetId: string;
   targetName: string;
-  relation: 'cheated_on_betrayer' | 'cheated_with_lover';
+  relation: 'cheated_on_betrayer' | 'cheated_with_lover' | 'involved_in_affair';
   cheaterName?: string;
 }
 
@@ -443,7 +516,25 @@ export interface BetrayalRecord {
   targetIds: string[];
   targetNames: string[];
   cheatingTargets: BetrayalCheatingTargetInfo[];
+  breakupTargets?: { targetId: string; targetName: string }[];
+  hatedTargets?: { targetId: string; targetName: string; reason: string }[];
   romanticPartnerTargetNames?: string[];
+  teamAftermath?: string;
+}
+
+export interface RevengeRecord {
+  id: string;
+  avengerId: string;
+  avengerName: string;
+  avengerDistrict: number;
+  partnerId: string;
+  partnerName: string;
+  partnerDistrict: number;
+  killerId: string;
+  killerName: string;
+  killerDistrict: number;
+  murderPhaseLabel: string;
+  revengePhaseLabel: string;
 }
 
 export interface SimulationPage {
@@ -471,6 +562,7 @@ export interface SimulationPage {
   allArenaEvents?: ArenaEventRecord[];
   allTeams?: TeamRecord[];
   allBetrayals?: BetrayalRecord[];
+  allRevenges?: RevengeRecord[];
   allTrophies?: TrophyAward[];
 }
 
@@ -479,6 +571,27 @@ export type PendingPhase =
   | { type: 'night'; dayNumber: number; skipRandomEvent?: boolean }
   | { type: 'fallen'; dayNumber: number }
   | { type: 'results' };
+
+export interface SecretAffairState {
+  id: string;
+  teamId: string;
+  partnerAId: string;
+  partnerBId: string;
+  startedPhaseLabel: string;
+  silencedWitnessIds: string[];
+  goPublicOnDay?: number;
+  goPublicTrigger?: string;
+  intimateCount?: number;
+  romanceRecordId?: string;
+}
+
+export interface SecretAffairIntimacyRecord {
+  tributeAId: string;
+  tributeAName: string;
+  tributeBId: string;
+  tributeBName: string;
+  count: number;
+}
 
 export interface EngineState {
   config: SimulationConfig;
@@ -496,6 +609,10 @@ export interface EngineState {
   arenaEventHistory: ArenaEventRecord[];
   teamHistory: TeamRecord[];
   betrayalHistory: BetrayalRecord[];
+  revengeHistory: RevengeRecord[];
+  secretAffairs: SecretAffairState[];
+  endedSecretAffairIntimacy?: SecretAffairIntimacyRecord[];
+  isHeatwaveDay: boolean;
   finalEventOccurred: boolean;
   gameOver: boolean;
   victorIds: string[];

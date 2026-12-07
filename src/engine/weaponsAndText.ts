@@ -274,9 +274,9 @@ export function getStealthProbability(sneakerDex: number, observerInt: number): 
 
 export function getChaseEscapeProbability(runnerDex: number, fighterDex: number): number {
   const diff = runnerDex - fighterDex;
-  if (diff >= 5) return 1;
+  if (diff >= 3) return 1;
   if (diff <= -5) return 0;
-  return (5 + diff) * 0.1;
+  return 0.625 + diff * 0.125;
 }
 
 export function generateKillBlowMessage(

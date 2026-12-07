@@ -108,6 +108,8 @@ function getInjurySimpleLabel(inj: CriticalInjury): string {
       return 'dehydration';
     case 'insanity':
       return 'insanity';
+    case 'poison':
+      return 'poison';
   }
 }
 
@@ -146,6 +148,9 @@ function getCombatContributingInjuries(
       lowersStr = true;
     } else if (inj.kind === 'dehydration') {
       lowersDex = true;
+    } else if (inj.kind === 'poison') {
+      if (inj.poisonStatPenalties?.includes('str')) lowersStr = true;
+      if (inj.poisonStatPenalties?.includes('dex')) lowersDex = true;
     } else if (inj.kind === 'wound') {
       if (inj.bodyPart === 'left arm' || inj.bodyPart === 'right arm') {
         lowersStr = true;
@@ -173,7 +178,8 @@ export function computePopularityValue(state: EngineState, t: TributeState): num
       ? team.memberIds.filter((id) => id !== t.id && state.tributes[id]?.alive).length
       : 0;
   const affairBonus = t.affairPopularityBonus ?? 0;
-  return chaBonus + killBonus + romanceBonus + leadershipBonus + affairBonus;
+  const vendettaBonus = t.vendettaPopularityBonus ?? 0;
+  return chaBonus + killBonus + romanceBonus + leadershipBonus + affairBonus + vendettaBonus;
 }
 
 export function updateTributePeaks(state: EngineState, t: TributeState): void {
@@ -423,43 +429,62 @@ export function computeSimulationTrophies(state: EngineState): TrophyAward[] {
   }
 
   // 8. Horndog (most sex)
-  if (state.romanceHistory.length > 0) {
+  {
     const sexTotal = new Map<string, number>();
     const sexPartners = new Map<string, Map<string, number>>();
+    const addIntimacy = (idA: string, nameA: string, idB: string, nameB: string, count: number) => {
+      if (count <= 0) return;
+      sexTotal.set(idA, (sexTotal.get(idA) ?? 0) + count);
+      sexTotal.set(idB, (sexTotal.get(idB) ?? 0) + count);
+
+      const mapA = sexPartners.get(idA) ?? new Map<string, number>();
+      mapA.set(nameB, (mapA.get(nameB) ?? 0) + count);
+      sexPartners.set(idA, mapA);
+
+      const mapB = sexPartners.get(idB) ?? new Map<string, number>();
+      mapB.set(nameA, (mapB.get(nameA) ?? 0) + count);
+      sexPartners.set(idB, mapB);
+    };
+
     for (const rom of state.romanceHistory) {
-      if (rom.intimateCount <= 0) continue;
-      sexTotal.set(rom.tributeAId, (sexTotal.get(rom.tributeAId) ?? 0) + rom.intimateCount);
-      sexTotal.set(rom.tributeBId, (sexTotal.get(rom.tributeBId) ?? 0) + rom.intimateCount);
-
-      const mapA = sexPartners.get(rom.tributeAId) ?? new Map<string, number>();
-      mapA.set(rom.tributeBName, (mapA.get(rom.tributeBName) ?? 0) + rom.intimateCount);
-      sexPartners.set(rom.tributeAId, mapA);
-
-      const mapB = sexPartners.get(rom.tributeBId) ?? new Map<string, number>();
-      mapB.set(rom.tributeAName, (mapB.get(rom.tributeAName) ?? 0) + rom.intimateCount);
-      sexPartners.set(rom.tributeBId, mapB);
+      addIntimacy(rom.tributeAId, rom.tributeAName, rom.tributeBId, rom.tributeBName, rom.intimateCount);
     }
-    addMaxTrophy({
-      id: 'horndog',
-      name: 'Horndog',
-      subtitle: 'Had the most sex',
-      getValue: (t) => sexTotal.get(t.id) ?? 0,
-      buildWinner: (t, val) => {
-        const partnerMap = sexPartners.get(t.id);
-        const partnerList = partnerMap
-          ? Array.from(partnerMap.entries()).map(([name, c]) =>
-              c > 1 ? `${name} (${c}×)` : name
-            )
-          : [];
-        return {
-          tributeId: t.id,
-          tributeName: t.name,
-          district: t.district,
-          headlineStat: `${val} ${val === 1 ? 'time' : 'times'}`,
-          details: partnerList.length > 0 ? [`With: ${partnerList.join(', ')}`] : undefined,
-        };
-      },
-    });
+    for (const sa of state.secretAffairs ?? []) {
+      if (sa.romanceRecordId) continue;
+      const count = sa.intimateCount ?? 0;
+      if (count <= 0) continue;
+      const a = state.tributes[sa.partnerAId];
+      const b = state.tributes[sa.partnerBId];
+      if (!a || !b) continue;
+      addIntimacy(a.id, a.name, b.id, b.name, count);
+    }
+    for (const ended of state.endedSecretAffairIntimacy ?? []) {
+      addIntimacy(ended.tributeAId, ended.tributeAName, ended.tributeBId, ended.tributeBName, ended.count);
+    }
+
+    if (sexTotal.size > 0) {
+      addMaxTrophy({
+        id: 'horndog',
+        name: 'Horndog',
+        subtitle: 'Had the most sex',
+        getValue: (t) => sexTotal.get(t.id) ?? 0,
+        buildWinner: (t, val) => {
+          const partnerMap = sexPartners.get(t.id);
+          const partnerList = partnerMap
+            ? Array.from(partnerMap.entries()).map(([name, c]) =>
+                c > 1 ? `${name} (${c}×)` : name
+              )
+            : [];
+          return {
+            tributeId: t.id,
+            tributeName: t.name,
+            district: t.district,
+            headlineStat: `${val} ${val === 1 ? 'time' : 'times'}`,
+            details: partnerList.length > 0 ? [`With: ${partnerList.join(', ')}`] : undefined,
+          };
+        },
+      });
+    }
   }
 
   // 9. Heartthrob (most different romantic partners)

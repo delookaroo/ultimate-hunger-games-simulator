@@ -20,6 +20,7 @@ type ResultsSectionKey =
   | 'teams'
   | 'betrayals'
   | 'romances'
+  | 'revenge'
   | 'events';
 
 interface CollapsibleSectionProps {
@@ -89,6 +90,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     teams: false,
     betrayals: false,
     romances: false,
+    revenge: false,
     events: false,
   });
 
@@ -106,6 +108,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   const arenaEvents = page.allArenaEvents ?? [];
   const teams = page.allTeams ?? [];
   const betrayals = page.allBetrayals ?? [];
+  const revenges = page.allRevenges ?? [];
   const trophies = page.allTrophies ?? [];
 
   const victorHeadline =
@@ -605,11 +608,49 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                       >
                         {ct.relation === 'cheated_on_betrayer'
                           ? `Retaliation: Targeted ${ct.targetName}, who had cheated on ${b.betrayerName}.`
-                          : `Retaliation: Targeted ${ct.targetName}, whom ${
+                          : ct.relation === 'cheated_with_lover'
+                          ? `Retaliation: Targeted ${ct.targetName}, whom ${
                               ct.cheaterName ?? `${b.betrayerName}'s former partner`
-                            } cheated with.`}
+                            } cheated with.`
+                          : `Retaliation: Targeted ${ct.targetName}, who was involved in cheating on ${b.betrayerName}.`}
                       </p>
                     ))}
+                  </div>
+                )}
+
+                {b.breakupTargets && b.breakupTargets.length > 0 && (
+                  <div className="pl-9 space-y-0.5">
+                    {b.breakupTargets.map((bt) => (
+                      <p
+                        key={`${b.id}_brk_${bt.targetId}`}
+                        className="text-xs text-[#F472B6] font-medium"
+                      >
+                        Retaliation: Targeted {bt.targetName}, who had previously broken up with{' '}
+                        {b.betrayerName}.
+                      </p>
+                    ))}
+                  </div>
+                )}
+
+                {b.hatedTargets && b.hatedTargets.length > 0 && (
+                  <div className="pl-9 space-y-0.5">
+                    {b.hatedTargets.map((ht) => (
+                      <p
+                        key={`${b.id}_hate_${ht.targetId}`}
+                        className="text-xs text-[#FB923C] font-medium"
+                      >
+                        Hatred: Targeted {ht.targetName} for {ht.reason}.
+                      </p>
+                    ))}
+                  </div>
+                )}
+
+                {b.teamAftermath && (
+                  <div className="pl-9">
+                    <p className="text-xs text-[#CBD5E1]">
+                      <span className="text-[#94A3B8] font-medium">Team aftermath:</span>{' '}
+                      {b.teamAftermath}
+                    </p>
                   </div>
                 )}
               </div>
@@ -632,32 +673,171 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
         ) : (
           <div className="divide-y divide-[#2A3441]">
             {romances.map((rom) => {
+              const bothDied =
+                rom.endedReason === 'death' && (rom.endedDeathDetails?.length ?? 0) >= 2;
               const reasonLabel =
-                rom.endedReason === 'cheated' ? 'infidelity' : 'death';
+                rom.endedReason === 'cheated'
+                  ? 'infidelity'
+                  : rom.endedReason === 'attempted_cheating'
+                  ? 'attempted infidelity'
+                  : rom.endedReason === 'false_affair'
+                  ? 'false affair accusation'
+                  : rom.endedReason === 'breakup'
+                  ? 'breakup'
+                  : bothDied
+                  ? 'both died'
+                  : 'death';
               const statusText = rom.isCurrent
-                ? `Started ${rom.startedPhaseLabel} · Together at end`
+                ? `Started ${rom.startedPhaseLabel} · ${
+                    rom.isSecretAffair ? 'Secret affair active at end' : 'Together at end'
+                  }`
                 : `Started ${rom.startedPhaseLabel} · Ended ${rom.endedPhaseLabel ?? 'later'} (${reasonLabel})`;
               return (
                 <div
                   key={rom.id}
-                  className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  className="py-3 first:pt-0 last:pb-0 space-y-1.5"
                 >
-                  <div>
-                    <span className="text-sm font-semibold text-[#F472B6]">
-                      {rom.tributeAName} &amp; {rom.tributeBName}
-                    </span>
-                    <span className="text-xs text-[#94A3B8] ml-2">
-                      District {rom.districtA} &amp; District {rom.districtB} · {statusText}
-                    </span>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <span className="text-sm font-semibold text-[#F472B6]">
+                        {rom.tributeAName} &amp; {rom.tributeBName}
+                      </span>
+                      <span className="text-xs text-[#94A3B8] ml-2">
+                        District {rom.districtA} &amp; District {rom.districtB} · {statusText}
+                      </span>
+                    </div>
+                    {rom.intimateCount > 0 && (
+                      <div className="text-sm font-mono tabular-nums text-[#E6ECF2] sm:text-right">
+                        Had sex {rom.intimateCount} {rom.intimateCount === 1 ? 'time' : 'times'}
+                      </div>
+                    )}
                   </div>
-                  {rom.intimateCount > 0 && (
-                    <div className="text-sm font-mono tabular-nums text-[#E6ECF2] sm:text-right">
-                      Had sex {rom.intimateCount} {rom.intimateCount === 1 ? 'time' : 'times'}
+
+                  {rom.startedAsSecretAffair && (
+                    <div className="text-xs text-[#FBBF24]">
+                      <span className="font-semibold">Started as a secret affair</span>
+                      {rom.revealedPhaseLabel ? (
+                        <span className="text-[#CBD5E1]">
+                          {' '}
+                          · Stopped being secret {rom.revealedPhaseLabel}
+                          {rom.revealedReason ? ` (${rom.revealedReason})` : ''}
+                        </span>
+                      ) : (
+                        <span className="text-[#94A3B8]">
+                          {' '}
+                          · Remained secret
+                          {rom.isCurrent ? ' through the end of the Games' : ''}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {!rom.isCurrent &&
+                    rom.endedReason === 'death' &&
+                    rom.endedDeathDetails &&
+                    rom.endedDeathDetails.length > 0 && (
+                      <div className="text-xs text-[#CBD5E1] space-y-0.5">
+                        {rom.endedDeathDetails.map((dd) => (
+                          <div key={`${rom.id}_death_${dd.tributeId}`}>
+                            <span className="text-[#EF4444] font-medium">
+                              {dd.tributeName} died:
+                            </span>{' '}
+                            <span>{dd.causeOfDeath}</span>
+                            {dd.killerName && (
+                              <span className="text-[#D4AF37] font-medium">
+                                {' '}
+                                (Killer: {dd.killerName})
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                  {!rom.isCurrent && rom.endedDetail && (
+                    <div className="text-xs text-[#CBD5E1]">
+                      <span className="text-[#94A3B8] font-medium">How it ended:</span>{' '}
+                      {rom.endedDetail}.
+                    </div>
+                  )}
+
+                  {rom.specialScenarios && rom.specialScenarios.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {rom.specialScenarios.map((sc, sIdx) => (
+                        <span
+                          key={`${rom.id}_sc_${sIdx}`}
+                          className="inline-flex items-center gap-1.5 px-2 py-0.5 text-xs border border-[#F472B6]/40 bg-[#F472B6]/10 text-[#F9A8D4]"
+                        >
+                          <span className="font-semibold text-[#F472B6]">
+                            {sc.label}:
+                          </span>
+                          <span>{sc.detail}</span>
+                        </span>
+                      ))}
                     </div>
                   )}
                 </div>
               );
             })}
+          </div>
+        )}
+      </CollapsibleSection>
+
+      {/* Revenge */}
+      <CollapsibleSection
+        title="Revenge"
+        meta={`${revenges.length} ${revenges.length === 1 ? 'Partner Avenged' : 'Partners Avenged'}`}
+        isCollapsed={collapsedSections.revenge}
+        onToggle={() => toggleSection('revenge')}
+      >
+        {revenges.length === 0 ? (
+          <p className="text-sm text-[#94A3B8]">
+            No murdered romantic partners were avenged during this simulation.
+          </p>
+        ) : (
+          <div className="divide-y divide-[#2A3441]">
+            {revenges.map((rev, idx) => (
+              <div key={rev.id} className="py-3.5 first:pt-0 last:pb-0 space-y-1.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-baseline gap-3">
+                    <span className="text-xs font-mono tabular-nums text-[#94A3B8] w-6">
+                      #{idx + 1}
+                    </span>
+                    <div>
+                      <span className="text-sm font-semibold text-[#F8FAFC]">
+                        {rev.avengerName}
+                      </span>
+                      <span className="text-xs text-[#94A3B8] ml-2">
+                        District {rev.avengerDistrict} · Avenged{' '}
+                        <span className="text-[#F472B6] font-medium">
+                          {rev.partnerName}
+                        </span>{' '}
+                        (District {rev.partnerDistrict})
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-xs font-mono tabular-nums text-[#EF4444] sm:text-right shrink-0">
+                    Killer slain: {rev.revengePhaseLabel}
+                  </div>
+                </div>
+                <div className="pl-9 text-xs text-[#CBD5E1] space-y-0.5 leading-relaxed">
+                  <div>
+                    <span className="text-[#94A3B8]">Partner murdered:</span>{' '}
+                    <span className="text-[#F8FAFC] font-medium">{rev.killerName}</span>{' '}
+                    (District {rev.killerDistrict}) killed{' '}
+                    <span className="text-[#F472B6] font-medium">{rev.partnerName}</span>{' '}
+                    during <span className="font-mono text-[#E6ECF2]">{rev.murderPhaseLabel}</span>.
+                  </div>
+                  <div>
+                    <span className="text-[#94A3B8]">Revenge carried out:</span>{' '}
+                    <span className="text-[#F8FAFC] font-medium">{rev.avengerName}</span>{' '}
+                    killed{' '}
+                    <span className="text-[#EF4444] font-medium">{rev.killerName}</span>{' '}
+                    during <span className="font-mono text-[#E6ECF2]">{rev.revengePhaseLabel}</span>.
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </CollapsibleSection>

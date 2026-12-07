@@ -102,8 +102,13 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   onSelectPage,
 }) => {
   const [standingsOpen, setStandingsOpen] = useState(false);
+  const [hideDeadTributes, setHideDeadTributes] = useState(false);
   const page = pages[currentIndex];
   const aliveCount = page.rosterSnapshot.filter((r) => r.alive).length;
+  const deadCount = page.rosterSnapshot.length - aliveCount;
+  const visibleStandings = hideDeadTributes
+    ? page.rosterSnapshot.filter((r) => r.alive)
+    : page.rosterSnapshot;
 
   const isEntryVisible = (entry: LogEntry) =>
     !hideRoutineSustenance || !entry.isRoutineSustenance;
@@ -283,7 +288,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       </td>
                       <td className="py-3 px-6 text-xs">
                         {r.alive
-                          ? `${LOCATION_NAMES[r.location]} · ${r.weaponName}${r.armorName !== 'None' ? ` · ${r.armorName}` : ''}${r.injuryCount > 0 ? ` · ${r.injuryCount} critical ${r.injuryCount === 1 ? 'injury' : 'injuries'}${r.injuryLabels.length > 0 ? ` (${r.injuryLabels.join(', ')})` : ''}` : ''}`
+                          ? `${LOCATION_NAMES[r.location]} · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}${r.armorName !== 'None' ? ` · ${r.armorName}` : ''}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.injuryCount > 0 ? ` · ${r.injuryCount} critical ${r.injuryCount === 1 ? 'injury' : 'injuries'}${r.injuryLabels.length > 0 ? ` (${r.injuryLabels.join(', ')})` : ''}` : ''}`
                           : r.causeOfDeath ?? 'Deceased'}
                       </td>
                     </tr>
@@ -425,35 +430,66 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
 
             {standingsOpen && (
               <div className="p-5 space-y-4">
-                <div className="divide-y divide-[#2A3441] max-h-[600px] overflow-y-auto pr-1">
-                  {page.rosterSnapshot.map((r) => (
-                    <div
-                      key={r.id}
-                      className={`py-2.5 first:pt-0 flex items-start justify-between gap-2 text-xs ${
-                        r.alive ? 'text-[#E6ECF2]' : 'text-[#64748B]'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="font-semibold truncate">
-                          D{r.district} · {r.name}
-                        </div>
-                        <div className="text-[#94A3B8] mt-0.5 truncate">
-                          {r.alive
-                            ? `${LOCATION_NAMES[r.location]} · ${r.weaponName}${r.teamLeaderName ? ` · Team ${r.teamLeaderName}` : ''}`
-                            : `Deceased · ${r.causeOfDeath ?? 'Killed'}`}
-                        </div>
-                        {r.alive && r.injuryCount > 0 && (
-                          <div className="text-[#F59E0B] mt-0.5 leading-snug">
-                            {r.injuryCount} critical {r.injuryCount === 1 ? 'injury' : 'injuries'} ({r.injuryLabels.join(', ')})
-                          </div>
-                        )}
-                      </div>
-                      <div className="font-mono tabular-nums shrink-0 text-right">
-                        <div>{r.kills} K</div>
-                      </div>
-                    </div>
-                  ))}
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#2A3441]">
+                  <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+                    {visibleStandings.length} shown
+                    {hideDeadTributes && deadCount > 0 ? ` · ${deadCount} hidden` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setHideDeadTributes((v) => !v)}
+                    aria-pressed={hideDeadTributes}
+                    title="Hide deceased tributes from Arena Standings"
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      hideDeadTributes
+                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
+                        : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
+                    }`}
+                  >
+                    {hideDeadTributes ? (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
+                    {hideDeadTributes ? 'Dead Tributes Hidden' : 'Hide Dead Tributes'}
+                  </button>
                 </div>
+
+                {visibleStandings.length === 0 ? (
+                  <p className="text-xs text-[#64748B] py-2">
+                    No living tributes remaining.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[#2A3441] max-h-[600px] overflow-y-auto pr-1">
+                    {visibleStandings.map((r) => (
+                      <div
+                        key={r.id}
+                        className={`py-2.5 first:pt-0 flex items-start justify-between gap-2 text-xs ${
+                          r.alive ? 'text-[#E6ECF2]' : 'text-[#64748B]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold truncate">
+                            D{r.district} · {r.name}
+                          </div>
+                          <div className="text-[#94A3B8] mt-0.5 truncate">
+                            {r.alive
+                              ? `${LOCATION_NAMES[r.location]} · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.teamLeaderName ? ` · Team ${r.teamLeaderName}` : ''}`
+                              : `Deceased · ${r.causeOfDeath ?? 'Killed'}`}
+                          </div>
+                          {r.alive && r.injuryCount > 0 && (
+                            <div className="text-[#F59E0B] mt-0.5 leading-snug">
+                              {r.injuryCount} critical {r.injuryCount === 1 ? 'injury' : 'injuries'} ({r.injuryLabels.join(', ')})
+                            </div>
+                          )}
+                        </div>
+                        <div className="font-mono tabular-nums shrink-0 text-right">
+                          <div>{r.kills} K</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {/* Current Teams in Play */}
                 <div className="pt-4 border-t border-[#2A3441] space-y-3">
