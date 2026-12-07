@@ -778,7 +778,31 @@ function resolveThirdInjuryDeath(
     };
   }
 
-  // 6. Only insanity, hunger, dehydration -> stroke
+  // 6. Only insanity, hunger (starvation), and/or thirst (dehydration):
+  // - All insanity (e.g., 3 insanity injuries) -> suicide
+  // - Majority insanity with hunger/thirst (e.g., 2 insanity + 1 hunger or thirst) -> 50% stroke, 50% suicide
+  // - Otherwise (e.g., 1 insanity + hunger + thirst) -> stroke
+  const insanityCount = all.filter((c) => c.kind === 'insanity').length;
+  const deprivationCount = all.filter(
+    (c) => c.kind === 'starvation' || c.kind === 'dehydration'
+  ).length;
+
+  if (insanityCount > 0 && deprivationCount === 0) {
+    return {
+      causeOfDeath: 'committed suicide after succumbing to insanity',
+      sentenceSuffix: 'succumbs to total madness and commits suicide',
+      skipKillerInsanity: true,
+    };
+  }
+
+  if (insanityCount > deprivationCount && deprivationCount > 0 && rollChance(0.5)) {
+    return {
+      causeOfDeath: 'committed suicide after succumbing to insanity',
+      sentenceSuffix: 'succumbs to madness and commits suicide',
+      skipKillerInsanity: true,
+    };
+  }
+
   return {
     causeOfDeath: 'died of a fatal stroke brought on by extreme stress and deprivation',
     sentenceSuffix: 'suffers a fatal stroke',
