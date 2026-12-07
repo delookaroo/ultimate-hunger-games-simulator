@@ -641,7 +641,8 @@ export function processNightBetrayalForTeam(
   dayNumber: number,
   logs: LogEntry[],
   phaseLabel: string,
-  onCombatTrigger: (partyA: TributeState[], partyB: TributeState[], isMutiny: boolean) => void
+  onCombatTrigger: (partyA: TributeState[], partyB: TributeState[], isMutiny: boolean) => void,
+  onLootBodies?: (winners: TributeState[], losers: TributeState[]) => void
 ): void {
   const betrayalMult = state.config.betrayalRateMultiplier;
   if (betrayalMult <= 0) return;
@@ -738,6 +739,9 @@ export function processNightBetrayalForTeam(
           'betrayed'
         );
       }
+      if (actor.alive && !other.alive) {
+        onLootBodies?.([actor], [other]);
+      }
       break;
     }
 
@@ -786,6 +790,11 @@ export function processNightBetrayalForTeam(
             'betrayed'
           );
         }
+        const poisonLooters = [
+          actor,
+          ...(protectedPartner && protectedPartner.alive ? [protectedPartner] : []),
+        ].filter((t) => t.alive);
+        onLootBodies?.(poisonLooters, targets);
         break;
       } else if (protectedPartner && protectedPartner.alive) {
         // Caught while having a loyal romantic partner -> turns into combat rather than execution
@@ -841,6 +850,7 @@ export function processNightBetrayalForTeam(
           false,
           'executed after betrayal plot'
         );
+        onLootBodies?.(getTeamMembers(state, team.id), [actor]);
         break;
       }
     }
@@ -945,8 +955,10 @@ export function processNightBetrayalForTeam(
         );
       }
 
+      let newDuoId: string | null = null;
       if (protectedPartner && protectedPartner.alive) {
         const duoId = nextId('team');
+        newDuoId = duoId;
         const duoTeam: TeamState = {
           id: duoId,
           leaderId: actor.id,
@@ -968,6 +980,13 @@ export function processNightBetrayalForTeam(
         actor.teamId = null;
         markBetrayalBlacklist([actor.id], remainingIds, state);
       }
+      onLootBodies?.(
+        fleeingMembers.filter((m) => m.alive),
+        [victim]
+      );
+      if (newDuoId) {
+        dissolveTeamIfSingle(state, newDuoId, phaseLabel);
+      }
       break;
     }
 
@@ -983,6 +1002,7 @@ export function processNightBetrayalForTeam(
       const initialTargets = [...victimsPool];
       let caught = false;
       const killedNames: string[] = [];
+      const allKilledVictims: TributeState[] = [];
 
       while (victimsPool.length > 0 && !caught) {
         // Each attacker kills a random remaining member
@@ -1006,6 +1026,7 @@ export function processNightBetrayalForTeam(
             false,
             'betrayed'
           );
+          allKilledVictims.push(vTarget);
         }
 
         // Remaining awake members roll stealth detection
@@ -1035,6 +1056,10 @@ export function processNightBetrayalForTeam(
           targets: initialTargets,
           currentLoverId: actorLoverIdBefore,
         });
+        onLootBodies?.(
+          attackers.filter((a) => a.alive),
+          allKilledVictims
+        );
       } else {
         logs.push({
           id: nextId('log'),
@@ -1059,6 +1084,16 @@ export function processNightBetrayalForTeam(
           'split apart during betrayal'
         );
         onCombatTrigger(attackers, victimsPool, true);
+        if (
+          allKilledVictims.length > 0 &&
+          attackers.some((a) => a.alive) &&
+          !victimsPool.some((v) => v.alive)
+        ) {
+          onLootBodies?.(
+            attackers.filter((a) => a.alive),
+            allKilledVictims
+          );
+        }
       }
       break;
     }
@@ -1175,6 +1210,7 @@ export function processNightBetrayalForTeam(
               'executed after betrayal plot'
             );
           }
+          onLootBodies?.(getTeamMembers(state, team.id), offenders);
         }
         break;
       }
@@ -1233,6 +1269,7 @@ export function processNightBetrayalForTeam(
           false,
           'betrayed'
         );
+        onLootBodies?.(getTeamMembers(state, team.id), [target]);
       } else {
         // Mutiny/rejection of leader! New leader chosen excluding previous leader & persuader
         const excluded = isLeader ? [leader.id] : [leader.id, actor.id];
@@ -1272,6 +1309,7 @@ export function processNightBetrayalForTeam(
 
         const plottedGroup = excluded.map((id) => state.tributes[id]).filter((t) => t?.alive);
         const sparedPlotters: TributeState[] = [];
+        const executedPlotters: TributeState[] = [];
 
         for (const p of plottedGroup) {
           const spProb = getSpareProbability(
@@ -1305,6 +1343,7 @@ export function processNightBetrayalForTeam(
               false,
               'executed after betrayal plot'
             );
+            executedPlotters.push(p);
           }
         }
 
@@ -1356,6 +1395,13 @@ export function processNightBetrayalForTeam(
         } else if (sparedPlotters.length === 1) {
           sparedPlotters[0].teamId = null;
           markBetrayalBlacklist([sparedPlotters[0].id], remainingLoyal, state);
+        }
+
+        if (executedPlotters.length > 0) {
+          const loyalTributes = remainingLoyal
+            .map((id) => state.tributes[id])
+            .filter((t): t is TributeState => Boolean(t && t.alive));
+          onLootBodies?.(loyalTributes, executedPlotters);
         }
       }
       break;
@@ -1451,6 +1497,10 @@ export function processNightBetrayalForTeam(
             actor.id,
             false,
             'betrayed'
+          );
+          onLootBodies?.(
+            mutineers.filter((m) => m.alive),
+            [oldLeader]
           );
         }
       } else if (
@@ -1549,6 +1599,10 @@ export function processNightBetrayalForTeam(
                 'executed after betrayal plot'
               );
             }
+            onLootBodies?.(
+              loyalists.filter((l) => l.alive),
+              mutineers
+            );
           }
         } else {
           // Some joined, some stayed

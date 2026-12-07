@@ -397,6 +397,7 @@ export function killTribute(
     causeOfDeath: formattedCause,
     phaseLabel,
     order,
+    location: victim.location,
     criticalInjuries: victim.criticalInjuries.map((inj) =>
       formatCriticalInjuryDetail(state, inj)
     ),
@@ -792,26 +793,55 @@ export function tryBandageWound(
   logs: LogEntry[]
 ): boolean {
   if (wound.isBandaged) return true;
+  const partName = wound.bodyPart === 'stomach' ? 'torso' : wound.bodyPart;
   if (t.bandages > 0) {
     t.bandages -= 1;
     wound.isBandaged = true;
     logs.push({
       id: nextId('log'),
       category: 'medical',
-      text: `${t.name} wraps ${getPronouns(t).poss} ${wound.bodyPart === 'stomach' ? 'torso' : wound.bodyPart} wound with bandages.`,
+      text: `${t.name} wraps ${getPronouns(t).poss} ${partName} wound with bandages.`,
       involvedIds: [t.id],
     });
     return true;
   }
-  const teammates = getTeamMembers(state, t.teamId).filter((m) => m.id !== t.id && m.bandages > 0);
-  if (teammates.length > 0) {
-    const helper = teammates[0];
+  if (t.medicinalHerbs > 0) {
+    t.medicinalHerbs -= 1;
+    wound.isBandaged = true;
+    logs.push({
+      id: nextId('log'),
+      category: 'medical',
+      text: `${t.name} applies medicinal herbs to dress ${getPronouns(t).poss} ${partName} wound.`,
+      involvedIds: [t.id],
+    });
+    return true;
+  }
+  const bandageTeammates = getTeamMembers(state, t.teamId).filter(
+    (m) => m.id !== t.id && m.bandages > 0
+  );
+  if (bandageTeammates.length > 0) {
+    const helper = bandageTeammates[0];
     helper.bandages -= 1;
     wound.isBandaged = true;
     logs.push({
       id: nextId('log'),
       category: 'medical',
-      text: `${helper.name} uses bandages to dress ${t.name}'s ${wound.bodyPart === 'stomach' ? 'torso' : wound.bodyPart} wound.`,
+      text: `${helper.name} uses bandages to dress ${t.name}'s ${partName} wound.`,
+      involvedIds: [helper.id, t.id],
+    });
+    return true;
+  }
+  const herbTeammates = getTeamMembers(state, t.teamId).filter(
+    (m) => m.id !== t.id && m.medicinalHerbs > 0
+  );
+  if (herbTeammates.length > 0) {
+    const helper = herbTeammates[0];
+    helper.medicinalHerbs -= 1;
+    wound.isBandaged = true;
+    logs.push({
+      id: nextId('log'),
+      category: 'medical',
+      text: `${helper.name} applies medicinal herbs to dress ${t.name}'s ${partName} wound.`,
       involvedIds: [helper.id, t.id],
     });
     return true;

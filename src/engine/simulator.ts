@@ -44,6 +44,7 @@ import {
 } from './teamsAndSocial';
 import {
   getPartyLeader,
+  lootDefeatedLosers,
   preRollRandomEncounter,
   resolveChaoticFight,
   resolveCornucopiaFight,
@@ -392,8 +393,10 @@ export function createInitialSimulation(
       treatedWater: 2,
       untreatedWater: 0,
       bandages: 0,
+      medicinalHerbs: 0,
       antipsychotics: 0,
       nightlockBerries: resolvedConfig.nightlockForAll ? 1 : 0,
+      knowsNightlock: resolvedConfig.nightlockForAll,
       trap: null,
       hunger: 0,
       thirst: 0,
@@ -618,7 +621,17 @@ export function createInitialSimulation(
     }
 
     const mineHolder = [...ordered].sort((a, b) => b.int - a.int)[0];
-    const skipsMines = mineHolder.int === 1 && rollChance(0.5);
+    const skipMinesChance =
+      mineHolder.int <= -2
+        ? 0.6
+        : mineHolder.int === -1
+        ? 0.7
+        : mineHolder.int === 0
+        ? 0.8
+        : mineHolder.int === 1
+        ? 0.9
+        : 0;
+    const skipsMines = skipMinesChance > 0 && rollChance(skipMinesChance);
     if (skipsMines) {
       state.pendingMineHolderId = null;
       logs.push({
@@ -966,6 +979,7 @@ function runArenaDisasterOrRestock(
 
     const parties = getActiveParties(state);
     const alreadyAtCornucopia: TributeState[][] = [];
+    const alreadyAtCornucopiaFighterIds = new Set<string>();
     const travelersSwiping: TributeState[] = [];
     const travelersFighting: TributeState[] = [];
     const injuryCap = state.config.criticalInjuryLimit;
@@ -1001,7 +1015,7 @@ function runArenaDisasterOrRestock(
           const aRes = chooseBestArmorFromPool(h, state.cornucopiaArmors);
           h.armorId = aRes.chosenId;
           state.cornucopiaArmors = aRes.remainingPool;
-          if (h.bandages === 0) h.bandages += 1;
+          if (h.bandages + h.medicinalHerbs === 0) h.bandages += 1;
           if (healingEnabled && h.antipsychotics === 0) h.antipsychotics += 1;
           addFoodToTribute(h, 15, true);
           h.treatedWater = 2;
@@ -1023,6 +1037,7 @@ function runArenaDisasterOrRestock(
           });
         } else {
           travelersFighting.push(...healthy);
+          for (const h of healthy) alreadyAtCornucopiaFighterIds.add(h.id);
           logs.push({
             id: nextId('log'),
             category: 'combat',
@@ -1045,11 +1060,13 @@ function runArenaDisasterOrRestock(
           travelersSwiping.push(...healthy);
           if (
             healthy.some(
-              (h) => h.bandages === 0 || (healingEnabled && h.antipsychotics === 0)
+              (h) =>
+                h.bandages + h.medicinalHerbs === 0 ||
+                (healingEnabled && h.antipsychotics === 0)
             )
           ) {
             for (const h of healthy) {
-              if (h.bandages === 0) h.bandages += 1;
+              if (h.bandages + h.medicinalHerbs === 0) h.bandages += 1;
               if (healingEnabled && h.antipsychotics === 0) h.antipsychotics += 1;
               if (h.weaponId === 'fists') {
                 const usable = state.cornucopiaWeapons.filter((w) => canUseWeapon(h, w));
@@ -1095,6 +1112,7 @@ function runArenaDisasterOrRestock(
     }
     refreshAllTributePeaks(state);
 
+    const hasStationedFighters = alreadyAtCornucopiaFighterIds.size > 0;
     const maxFighterDex =
       travelersFighting.length > 0
         ? Math.max(...travelersFighting.map((f) => f.dex))
@@ -1104,7 +1122,11 @@ function runArenaDisasterOrRestock(
     const restockEscapeTeamMap = new Map<string, LocationId>();
 
     for (const sw of travelersSwiping) {
-      if (!state.finalEventOccurred && (travelersFighting.length === 0 || sw.dex > maxFighterDex)) {
+      if (
+        !state.finalEventOccurred &&
+        !hasStationedFighters &&
+        (travelersFighting.length === 0 || sw.dex > maxFighterDex)
+      ) {
         let dest: LocationId;
         if (sw.teamId && restockEscapeTeamMap.has(sw.teamId)) {
           dest = restockEscapeTeamMap.get(sw.teamId)!;
@@ -1137,6 +1159,7 @@ function runArenaDisasterOrRestock(
           allowCornucopiaMidLoot: true,
           escapeLocations: state.finalEventOccurred ? undefined : outerRegions,
           teamEscapeMap: restockEscapeTeamMap,
+          alreadyPresentFighterIds: alreadyAtCornucopiaFighterIds,
         }
       );
       winners = res.winningParty;
@@ -1172,7 +1195,7 @@ function runArenaDisasterOrRestock(
         const aRes = chooseBestArmorFromPool(w, state.cornucopiaArmors);
         w.armorId = aRes.chosenId;
         state.cornucopiaArmors = aRes.remainingPool;
-        if (w.bandages === 0) w.bandages += 1;
+        if (w.bandages + w.medicinalHerbs === 0) w.bandages += 1;
         if (healingEnabled && w.antipsychotics === 0) w.antipsychotics += 1;
         addFoodToTribute(w, 15, true);
         w.treatedWater = 2;
@@ -1186,12 +1209,14 @@ function runArenaDisasterOrRestock(
     }
     refreshAllTributePeaks(state);
 
+    const restockDeaths = state.deathLog.slice(deathsBefore);
     state.arenaEventHistory.push({
       id: nextId('evt'),
       name: 'Cornucopia Restock',
       phaseLabel: `${isNight ? 'Night' : 'Day'} ${dayNumber}`,
       locationLabel: 'Cornucopia',
-      deathsCount: state.deathLog.length - deathsBefore,
+      deathsCount: restockDeaths.length,
+      deadTributeNames: restockDeaths.map((d) => d.name),
     });
 
     return {
@@ -1342,12 +1367,14 @@ function runArenaDisasterOrRestock(
     }
   }
 
+  const disasterDeaths = state.deathLog.slice(deathsBefore);
   state.arenaEventHistory.push({
     id: nextId('evt'),
     name: chosenEvent.eventName,
     phaseLabel: `${isNight ? 'Night' : 'Day'} ${dayNumber}`,
     locationLabel: LOCATION_LABELS[chosenEvent.loc],
-    deathsCount: state.deathLog.length - deathsBefore,
+    deathsCount: disasterDeaths.length,
+    deadTributeNames: disasterDeaths.map((d) => d.name),
   });
 
   return {
@@ -1509,13 +1536,15 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
     state.pendingPhase = { type: 'day', dayNumber: dayNumber + 1 };
   }
 
+  const finalDeaths = state.deathLog.slice(deathsBeforeFinal);
   state.arenaEventHistory.push({
     id: nextId('evt'),
     name: chosen.title,
     phaseLabel: `Night ${dayNumber}`,
     locationLabel: 'Entire Arena',
     isFinalEvent: true,
-    deathsCount: state.deathLog.length - deathsBeforeFinal,
+    deathsCount: finalDeaths.length,
+    deadTributeNames: finalDeaths.map((d) => d.name),
   });
 
   return {
@@ -1902,7 +1931,10 @@ export function advanceSimulation(prevState: EngineState): {
       },
       allDeathsOrdered: [...state.deathLog],
       allRomances: state.romanceHistory.map((r) => ({ ...r })),
-      allArenaEvents: state.arenaEventHistory.map((e) => ({ ...e })),
+      allArenaEvents: state.arenaEventHistory.map((e) => ({
+        ...e,
+        deadTributeNames: [...e.deadTributeNames],
+      })),
       allTeams: finalizedTeams,
       allBetrayals: state.betrayalHistory.map((b) => ({
         ...b,
@@ -2259,9 +2291,19 @@ export function advanceSimulation(prevState: EngineState): {
       if (teamId && state.teams[teamId]) {
         const team = state.teams[teamId];
         processNightRomanceForTeam(state, team, logs, phaseLabel);
-        processNightBetrayalForTeam(state, team, dayNum, logs, phaseLabel, (a, b) => {
-          resolveTeamVsTeamCombat(state, a, b, logs, phaseLabel);
-        });
+        processNightBetrayalForTeam(
+          state,
+          team,
+          dayNum,
+          logs,
+          phaseLabel,
+          (a, b) => {
+            resolveTeamVsTeamCombat(state, a, b, logs, phaseLabel);
+          },
+          (winners, losers) => {
+            lootDefeatedLosers(state, winners, losers, logs, phaseLabel);
+          }
+        );
         dissolveTeamIfSingle(state, teamId, phaseLabel);
       }
     }

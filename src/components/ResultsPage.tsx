@@ -3,7 +3,7 @@ import { ChevronDown, ChevronLeft, Crown, RotateCcw, Trophy } from 'lucide-react
 import victorSingleImg from '../assets/images/victor_single_hero_1796577874386.jpg';
 import victorDuoImg from '../assets/images/victor_duo_hero_1796577875247.jpg';
 import victorNoneImg from '../assets/images/victor_none_hero_1796577875093.jpg';
-import { SimulationPage } from '../engine/types';
+import { LOCATION_LABELS, LocationId, SimulationPage } from '../engine/types';
 
 interface ResultsPageProps {
   page: SimulationPage;
@@ -16,6 +16,7 @@ type ResultsSectionKey =
   | 'standings'
   | 'trophies'
   | 'deaths'
+  | 'deathsByLocation'
   | 'teams'
   | 'betrayals'
   | 'romances'
@@ -84,6 +85,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     standings: false,
     trophies: false,
     deaths: false,
+    deathsByLocation: false,
     teams: false,
     betrayals: false,
     romances: false,
@@ -403,6 +405,48 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
         )}
       </CollapsibleSection>
 
+      {/* Deaths by Location */}
+      <CollapsibleSection
+        title="Deaths by Location"
+        meta={`${deaths.length} Total`}
+        isCollapsed={collapsedSections.deathsByLocation}
+        onToggle={() => toggleSection('deathsByLocation')}
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {(['cornucopia', 'forest', 'field', 'lake'] as LocationId[]).map((loc) => {
+            const locDeaths = deaths.filter((d) => d.location === loc);
+            return (
+              <div
+                key={loc}
+                className="bg-[#121820] border border-[#2A3441] rounded-lg p-4 space-y-2"
+              >
+                <div className="flex items-baseline justify-between gap-2 pb-2 border-b border-[#2A3441]/80">
+                  <h3 className="text-sm font-bold text-[#F8FAFC]">
+                    {LOCATION_LABELS[loc].charAt(0).toUpperCase() +
+                      LOCATION_LABELS[loc].slice(1)}
+                  </h3>
+                  <span
+                    className={`text-xs font-mono tabular-nums shrink-0 ${
+                      locDeaths.length > 0 ? 'text-[#EF4444]' : 'text-[#94A3B8]'
+                    }`}
+                  >
+                    {locDeaths.length}{' '}
+                    {locDeaths.length === 1 ? 'death' : 'deaths'}
+                  </span>
+                </div>
+                {locDeaths.length === 0 ? (
+                  <p className="text-xs text-[#94A3B8]">No fatalities</p>
+                ) : (
+                  <p className="text-xs text-[#CBD5E1] leading-relaxed">
+                    {locDeaths.map((d) => d.name).join(', ')}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </CollapsibleSection>
+
       {/* Teams & Alliances */}
       <CollapsibleSection
         title="Teams & Alliances"
@@ -634,33 +678,40 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             {arenaEvents.map((evt, idx) => (
               <div
                 key={evt.id}
-                className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                className="py-3 first:pt-0 last:pb-0 space-y-1.5"
               >
-                <div className="flex items-baseline gap-3">
-                  <span className="text-xs font-mono tabular-nums text-[#94A3B8] w-6">
-                    #{idx + 1}
-                  </span>
-                  <div>
-                    <span className="text-sm font-semibold text-[#F8FAFC]">
-                      {evt.isFinalEvent ? `Final Event — ${evt.name}` : evt.name}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-baseline gap-3">
+                    <span className="text-xs font-mono tabular-nums text-[#94A3B8] w-6">
+                      #{idx + 1}
                     </span>
-                    <span className="text-xs text-[#94A3B8] ml-2">
-                      {evt.phaseLabel}
-                      {evt.locationLabel ? ` · ${evt.locationLabel}` : ''}
-                    </span>
+                    <div>
+                      <span className="text-sm font-semibold text-[#F8FAFC]">
+                        {evt.isFinalEvent ? `Final Event — ${evt.name}` : evt.name}
+                      </span>
+                      <span className="text-xs text-[#94A3B8] ml-2">
+                        {evt.phaseLabel}
+                        {evt.locationLabel ? ` · ${evt.locationLabel}` : ''}
+                      </span>
+                    </div>
+                  </div>
+                  <div
+                    className={
+                      evt.deathsCount > 0
+                        ? 'text-sm text-[#EF4444] sm:text-right'
+                        : 'text-sm text-[#94A3B8] sm:text-right'
+                    }
+                  >
+                    {evt.deathsCount > 0
+                      ? `${evt.deathsCount} ${evt.deathsCount === 1 ? 'death' : 'deaths'}`
+                      : 'No fatalities'}
                   </div>
                 </div>
-                <div
-                  className={
-                    evt.deathsCount > 0
-                      ? 'text-sm text-[#EF4444] sm:text-right'
-                      : 'text-sm text-[#94A3B8] sm:text-right'
-                  }
-                >
-                  {evt.deathsCount > 0
-                    ? `${evt.deathsCount} ${evt.deathsCount === 1 ? 'death' : 'deaths'}`
-                    : 'No fatalities'}
-                </div>
+                {evt.deadTributeNames && evt.deadTributeNames.length > 0 && (
+                  <div className="pl-9 text-xs text-[#CBD5E1]">
+                    Fallen: {evt.deadTributeNames.join(', ')}
+                  </div>
+                )}
               </div>
             ))}
           </div>

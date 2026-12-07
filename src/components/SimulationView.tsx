@@ -12,9 +12,11 @@ import {
   Swords,
   Wind,
 } from 'lucide-react';
-import { LOCATION_NAMES, LogEntry, SimulationPage } from '../engine/types';
+import { LOCATION_NAMES, LocationId, LogEntry, SimulationPage } from '../engine/types';
 import { formatNameList } from '../engine/weaponsAndText';
 import { PhaseBannerVisual } from './PhaseBannerVisual';
+
+const LOCATION_ORDER: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
 
 interface SimulationViewProps {
   pages: SimulationPage[];
@@ -297,7 +299,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                 </h2>
                 <p className="text-xs text-[#94A3B8] mt-0.5">
                   {standingsOpen
-                    ? 'Click to hide standings, teams & romances'
+                    ? 'Click to hide standings, teams, romances & locations'
                     : 'Hidden by default to avoid spoilers'}
                 </p>
               </div>
@@ -424,6 +426,49 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       ))}
                     </div>
                   )}
+                </div>
+
+                {/* Tribute Locations at End of Phase */}
+                <div className="pt-4 border-t border-[#2A3441] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-[#F8FAFC]">
+                      Locations
+                    </h3>
+                    <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+                      {aliveCount} Placed
+                    </span>
+                  </div>
+
+                  <div className="divide-y divide-[#2A3441]">
+                    {LOCATION_ORDER.map((loc) => {
+                      const here = page.rosterSnapshot.filter(
+                        (r) => r.alive && r.location === loc
+                      );
+                      return (
+                        <div
+                          key={loc}
+                          className="py-2.5 first:pt-0 last:pb-0 text-xs space-y-1"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-[#E6ECF2]">
+                              {LOCATION_NAMES[loc]}
+                            </span>
+                            <span className="font-mono tabular-nums text-[#D4AF37] shrink-0">
+                              {here.length}{' '}
+                              {here.length === 1 ? 'Tribute' : 'Tributes'}
+                            </span>
+                          </div>
+                          {here.length === 0 ? (
+                            <div className="text-[#64748B]">None</div>
+                          ) : (
+                            <div className="text-[#94A3B8] leading-snug">
+                              {here.map((r) => r.name).join(', ')}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             )}

@@ -125,9 +125,11 @@ export interface TributeState {
   untreatedGrooslingFood: number; // subset of untreatedFood that is raw groosling
   treatedWater: number; // gallons (0.5 increments, max total = 2.0)
   untreatedWater: number; // gallons
-  bandages: number; // rolls or medicinal plants
+  bandages: number; // regular medical bandage rolls
+  medicinalHerbs: number; // medicinal plants usable as bandages (requires recognition to loot)
   antipsychotics: number; // bottles
   nightlockBerries: number; // count
+  knowsNightlock: boolean; // remembers how to identify nightlock berries
   trap: TrapType | null;
 
   // Survival meters
@@ -296,6 +298,7 @@ export interface DeathRecord {
   causeOfDeath: string;
   phaseLabel: string;
   order: number;
+  location: LocationId;
   criticalInjuries: string[];
   killerId?: string | null;
   killerName?: string | null;
@@ -378,6 +381,7 @@ export interface ArenaEventRecord {
   locationLabel?: string;
   isFinalEvent?: boolean;
   deathsCount: number;
+  deadTributeNames: string[];
 }
 
 export interface TeamMembershipEvent {
