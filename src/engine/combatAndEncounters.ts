@@ -1190,14 +1190,14 @@ export function resolveOutnumberedExchange(
         curN > 1
           ? attackerWins
             ? `${formatTributeNames(remainingMajority)} overpower ${defender.name} (${curN}v1). ${blow.message}`
-            : `Outnumbered ${curN} to 1, ${blow.message}`
+            : `Outnumbered ${curN} to 1 by ${formatTributeNames(remainingMajority)}, ${blow.message}`
           : blow.message;
       logs.push({
         id: nextId('log'),
         category: 'combat',
         text,
         involvedIds:
-          curN > 1 && attackerWins
+          curN > 1
             ? [...remainingMajority.map((m) => m.id), defender.id]
             : [winner.id, loser.id],
       });
@@ -1210,14 +1210,14 @@ export function resolveOutnumberedExchange(
         curN > 1
           ? attackerWins
             ? `${formatTributeNames(remainingMajority)} corner ${defender.name} (${curN}v1). ${wInfo.message} ${defender.name} collapses wounded.`
-            : `Outnumbered ${curN} to 1, ${wInfo.message} ${loser.name} drops to the ground, incapacitated but still breathing.`
+            : `Outnumbered ${curN} to 1 by ${formatTributeNames(remainingMajority)}, ${wInfo.message} ${loser.name} drops to the ground, incapacitated but still breathing.`
           : `${wInfo.message} ${loser.name} drops to the ground, incapacitated but still breathing.`;
       logs.push({
         id: nextId('log'),
         category: 'combat',
         text,
         involvedIds:
-          curN > 1 && attackerWins
+          curN > 1
             ? [...remainingMajority.map((m) => m.id), defender.id]
             : [winner.id, loser.id],
       });

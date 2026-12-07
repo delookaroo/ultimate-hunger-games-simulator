@@ -410,6 +410,7 @@ export function createInitialSimulation(
       cheatedOnById: null,
       cheatedWithId: null,
       killedLoverOfIds: [],
+      affairPopularityBonus: 0,
       donationFund: 0,
       stats: createInitialCareerStats(Math.max(s.str, s.dex), s.cha + 1),
     };

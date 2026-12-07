@@ -466,6 +466,7 @@ export function processNightRomanceForTeam(
         oldPartner.loverId = null;
         oldPartner.cheatedOnById = seducer.id;
         oldPartner.cheatedWithId = target.id;
+        oldPartner.affairPopularityBonus += 1;
       }
       for (const r of state.romanceHistory) {
         if (r.isCurrent && (r.tributeAId === seducer.id || r.tributeBId === seducer.id)) {
@@ -484,6 +485,7 @@ export function processNightRomanceForTeam(
         oldTargetPartner.loverId = null;
         oldTargetPartner.cheatedOnById = target.id;
         oldTargetPartner.cheatedWithId = seducer.id;
+        oldTargetPartner.affairPopularityBonus += 1;
       }
       for (const r of state.romanceHistory) {
         if (r.isCurrent && (r.tributeAId === target.id || r.tributeBId === target.id)) {
@@ -494,12 +496,19 @@ export function processNightRomanceForTeam(
       }
     }
 
+    if (isAffair) {
+      seducer.affairPopularityBonus += 1;
+      target.affairPopularityBonus += 1;
+    }
+
     seducer.loverId = target.id;
     target.loverId = seducer.id;
     seducer.wasEverInRomance = true;
     target.wasEverInRomance = true;
     updateTributePeaks(state, seducer);
     updateTributePeaks(state, target);
+    if (oldPartner && oldPartner.alive) updateTributePeaks(state, oldPartner);
+    if (oldTargetPartner && oldTargetPartner.alive) updateTributePeaks(state, oldTargetPartner);
 
     state.romanceHistory.push({
       id: nextId('rom'),

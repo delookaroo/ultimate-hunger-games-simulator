@@ -148,6 +148,7 @@ export interface TributeState {
   cheatedOnById: string | null;
   cheatedWithId: string | null;
   killedLoverOfIds: string[];
+  affairPopularityBonus: number;
   donationFund: number;
 
   // Cumulative career stats for end-of-game trophies

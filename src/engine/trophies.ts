@@ -172,7 +172,8 @@ export function computePopularityValue(state: EngineState, t: TributeState): num
     team && team.leaderId === t.id
       ? team.memberIds.filter((id) => id !== t.id && state.tributes[id]?.alive).length
       : 0;
-  return chaBonus + killBonus + romanceBonus + leadershipBonus;
+  const affairBonus = t.affairPopularityBonus ?? 0;
+  return chaBonus + killBonus + romanceBonus + leadershipBonus + affairBonus;
 }
 
 export function updateTributePeaks(state: EngineState, t: TributeState): void {
