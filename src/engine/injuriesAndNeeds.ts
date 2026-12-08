@@ -19,6 +19,7 @@ import {
   formatTributeNames,
   formatWeaponWithArticle,
   getEffectiveMorality,
+  getPersuasionProbability,
   getPronouns,
   getStealthProbability,
   pickRandom,
@@ -27,9 +28,12 @@ import {
   v,
 } from './weaponsAndText';
 import {
+  awardSponsorSpotlight,
   computePopularityValue,
   recordFireStarted,
+  recordGoodDeedPerformed,
   recordHazardEncounter,
+  recordSuccessfulPersuasion,
   updateTributePeaks,
 } from './trophies';
 
@@ -687,6 +691,7 @@ export function killTribute(
     tributeId: victim.id,
     name: victim.name,
     district: victim.district,
+    avatarUrl: victim.avatarUrl,
     causeOfDeath: formattedCause,
     phaseLabel,
     order,
@@ -890,7 +895,7 @@ export function killTribute(
         }
       }
     }
-    if (killerId) {
+    if (killerId && killerId !== victimLover.id && teamDeathReason !== 'mercy_kill') {
       const killer = state.tributes[killerId];
       if (killer) {
         if (!killer.killedLoverOfIds.includes(victimLover.id)) {
@@ -985,6 +990,13 @@ export function killTribute(
           ]),
           involvedIds: [killer.id, victim.id],
         });
+        awardSponsorSpotlight(
+          state,
+          killer,
+          `${killer.name}'s dramatic act of vengeance against ${victim.name} for ${kp.poss} ${partnerPhrase} captivates the Capitol audience.`,
+          logs,
+          [victim.id]
+        );
       }
 
       // Good deed: killing someone who wounded a living teammate or romantic/affair partner
@@ -1170,6 +1182,8 @@ export function recordGoodDeed(
 ): void {
   if (!helper.alive || !recipient.alive || helper.id === recipient.id) return;
 
+  recordGoodDeedPerformed(helper);
+
   // Permanently reduces recipient's breakup odds toward helper by 0.5% per deed,
   // including deeds performed before a relationship/affair started.
   if (!helper.permanentGoodDeedsToward) helper.permanentGoodDeedsToward = {};
@@ -1200,6 +1214,7 @@ export function recordGoodDeed(
 }
 
 export function recordBadDeed(offender: TributeState, partner: TributeState): void {
+  if (!offender.alive || !partner.alive || offender.id === partner.id) return;
   if (!offender.badDeedsToward) offender.badDeedsToward = {};
   offender.badDeedsToward[partner.id] =
     (offender.badDeedsToward[partner.id] ?? 0) + 1;
@@ -1705,8 +1720,84 @@ function resolveAttackerName(
 function buildSuicideDeath(
   state: EngineState,
   t: TributeState
-): { causeOfDeath: string; fullLogSentence: string } {
+): {
+  causeOfDeath: string;
+  fullLogSentence: string;
+  returnLocation?: LocationId;
+  returnedToArenaEvent?: boolean;
+} {
   const tp = getPronouns(t);
+  const evtCtx = state.activeArenaEventSuicideContext;
+
+  if (evtCtx === 'fire_storm') {
+    return {
+      causeOfDeath: 'committed suicide by returning to the burning forest',
+      fullLogSentence: pickRandom([
+        `overwhelmed by madness after the fire storm, ${t.name} turns back into the burning forest and allows ${tp.refl} to be consumed by the flames.`,
+        `broken by the terror of the fire storm, ${t.name} deliberately walks back into the blazing forest and surrenders to the fire.`,
+      ]),
+      returnLocation: 'forest',
+      returnedToArenaEvent: true,
+    };
+  }
+  if (evtCtx === 'acidic_fog') {
+    return {
+      causeOfDeath: 'committed suicide by entering the acidic fog on purpose',
+      fullLogSentence: pickRandom([
+        `overwhelmed by madness after fleeing the lake, ${t.name} turns around and enters the corrosive acidic fog on purpose, letting it dissolve ${tp.obj}.`,
+        `unable to endure the madness any longer, ${t.name} deliberately walks back into the toxic acidic fog and allows ${tp.refl} to die.`,
+      ]),
+      returnLocation: 'lake',
+      returnedToArenaEvent: true,
+    };
+  }
+  if (evtCtx === 'dust_storm') {
+    return {
+      causeOfDeath: 'committed suicide by returning to the dust storm and suffocating',
+      fullLogSentence: pickRandom([
+        `overwhelmed by madness after escaping the field, ${t.name} returns to the blinding dust storm and allows ${tp.refl} to suffocate.`,
+        `shattered by the ordeal, ${t.name} deliberately walks back into the choking dust storm in the field and lets the dust suffocate ${tp.obj}.`,
+      ]),
+      returnLocation: 'field',
+      returnedToArenaEvent: true,
+    };
+  }
+  if (evtCtx === 'mutts') {
+    return {
+      causeOfDeath: 'committed suicide by walking into the pack of Capitol mutts',
+      fullLogSentence: `consumed by madness, ${t.name} climbs back down from the Cornucopia and walks straight into the pack of Capitol mutts, surrendering to their jaws.`,
+      returnedToArenaEvent: true,
+    };
+  }
+  if (evtCtx === 'dome') {
+    return {
+      causeOfDeath: 'committed suicide by walking into the shrinking arena dome',
+      fullLogSentence: `overwhelmed by madness, ${t.name} leaves the Cornucopia and walks deliberately into the shrinking arena forcefield dome, letting it disintegrate ${tp.obj}.`,
+      returnedToArenaEvent: true,
+    };
+  }
+  if (evtCtx === 'flood') {
+    return {
+      causeOfDeath: 'committed suicide by leaping into the flooded arena waters',
+      fullLogSentence: `shattered by madness, ${t.name} leaps off the Cornucopia into the swarming floodwaters and allows the carnivorous fish to drag ${tp.obj} under.`,
+      returnedToArenaEvent: true,
+    };
+  }
+  if (evtCtx === 'birds') {
+    return {
+      causeOfDeath: 'committed suicide by walking into the carnivorous bird swarm',
+      fullLogSentence: `broken by the chaos, ${t.name} steps out of the Cornucopia clearing into the darkening swarm of carnivorous birds and allows the flock to overwhelm ${tp.obj}.`,
+      returnedToArenaEvent: true,
+    };
+  }
+  if (evtCtx === 'blizzard') {
+    return {
+      causeOfDeath: 'committed suicide by walking out into the freezing blizzard',
+      fullLogSentence: `overwhelmed by madness, ${t.name} leaves the warmth of the Cornucopia, walks out into the lethal blizzard, and allows ${tp.refl} to freeze to death.`,
+      returnedToArenaEvent: true,
+    };
+  }
+
   const options: { causeOfDeath: string; fullLogSentence: string }[] = [];
 
   if (t.weaponId && t.weaponId !== 'fists') {
@@ -1775,6 +1866,8 @@ export function resolveLastInjuryDeath(
   fullLogSentence: string;
   killerId?: string;
   skipKillerInsanity: boolean;
+  returnLocation?: LocationId;
+  returnedToArenaEvent?: boolean;
 } {
   const tp = getPronouns(t);
 
@@ -1932,7 +2025,150 @@ export function resolveLastInjuryDeath(
     causeOfDeath: suicide.causeOfDeath,
     fullLogSentence: suicide.fullLogSentence,
     skipKillerInsanity: true,
+    returnLocation: suicide.returnLocation,
+    returnedToArenaEvent: suicide.returnedToArenaEvent,
   };
+}
+
+type TeamAssistedSuicideOutcome =
+  | { outcome: 'did_not_ask' }
+  | {
+      outcome: 'refused';
+      ally: TributeState;
+      isPartner: boolean;
+      refusalSentence: string;
+    }
+  | {
+      outcome: 'killed_by_ally';
+      ally: TributeState;
+      isPartner: boolean;
+      causeOfDeath: string;
+      fullLogSentence: string;
+      skipKillerInsanity: boolean;
+    };
+
+function tryTeamAssistedSuicide(
+  t: TributeState,
+  eligibleAllies: TributeState[]
+): TeamAssistedSuicideOutcome {
+  if (eligibleAllies.length === 0) return { outcome: 'did_not_ask' };
+  // 50% chance a suicidal tribute on a team asks an ally (or their romantic partner) to kill them
+  if (!rollChance(0.5)) return { outcome: 'did_not_ask' };
+
+  const tp = getPronouns(t);
+  const partnerInTeam = t.loverId
+    ? eligibleAllies.find((m) => m.id === t.loverId)
+    : undefined;
+  const askedAlly = partnerInTeam ?? pickRandom(eligibleAllies);
+  const isPartner = Boolean(partnerInTeam);
+  const ap = getPronouns(askedAlly);
+  const allyMorality = getEffectiveMorality(askedAlly);
+
+  // "Good" romantic partners always refuse to kill their partner
+  if (isPartner && allyMorality === 'good') {
+    return {
+      outcome: 'refused',
+      ally: askedAlly,
+      isPartner: true,
+      refusalSentence: `Broken by madness, ${t.name} begs ${tp.poss} partner ${askedAlly.name} to kill ${tp.obj}, but ${askedAlly.name} refuses to end ${ap.poss} partner's life.`,
+    };
+  }
+
+  // Persuasion check (based on CHA): halved for neutral romantic partners and non-partner good allies
+  const basePersuade = getPersuasionProbability(t.cha);
+  const checkChance =
+    (isPartner && allyMorality === 'neutral') || (!isPartner && allyMorality === 'good')
+      ? basePersuade * 0.5
+      : basePersuade;
+
+  if (!rollChance(checkChance)) {
+    const roleLabel = isPartner ? 'partner' : 'ally';
+    return {
+      outcome: 'refused',
+      ally: askedAlly,
+      isPartner,
+      refusalSentence: `Overwhelmed by madness, ${t.name} begs ${tp.poss} ${roleLabel} ${askedAlly.name} to kill ${tp.obj}, but fails to convince ${ap.obj}.`,
+    };
+  }
+
+  recordSuccessfulPersuasion(t, `Persuaded ${askedAlly.name} to grant a mercy killing`);
+
+  const wepSuffix =
+    askedAlly.weaponId && askedAlly.weaponId !== 'fists'
+      ? ` with ${formatWeaponWithArticle(askedAlly.weaponId)}`
+      : '';
+  const roleLabel = isPartner ? 'partner' : 'ally';
+  const killSentence = isPartner
+    ? allyMorality === 'evil'
+      ? `Overwhelmed by madness, ${t.name} begs ${tp.poss} partner ${askedAlly.name} to kill ${tp.obj}. Persuaded by ${t.name}'s plea, ${askedAlly.name} agrees and ends ${t.name}'s life${wepSuffix}.`
+      : `Overwhelmed by madness, ${t.name} begs ${tp.poss} partner ${askedAlly.name} to end ${tp.poss} suffering. Persuaded by ${t.name}'s plea, ${askedAlly.name} reluctantly grants ${tp.poss} request and kills ${tp.obj}${wepSuffix}.`
+    : `Overwhelmed by madness, ${t.name} begs ${tp.poss} ${roleLabel} ${askedAlly.name} to kill ${tp.obj}. Persuaded by ${t.name}'s plea, ${askedAlly.name} fulfills ${tp.poss} request and ends ${tp.poss} life${wepSuffix}.`;
+
+  return {
+    outcome: 'killed_by_ally',
+    ally: askedAlly,
+    isPartner,
+    causeOfDeath: `mercy-killed by ${askedAlly.name} at ${tp.poss} own request`,
+    fullLogSentence: killSentence,
+    // Partner already receives +2 grief insanity in killTribute; non-partner ally receives normal killer sanity roll
+    skipKillerInsanity: isPartner,
+  };
+}
+
+export function resolveSoleSurvivorCriticalInjury(
+  state: EngineState,
+  sole: TributeState,
+  logs: LogEntry[],
+  phaseLabel: string
+): boolean {
+  const injLimit = state.config.criticalInjuryLimit;
+  if (!sole.alive || injLimit === null) return sole.alive;
+  if (sole.criticalInjuries.length < injLimit) {
+    sole.pendingCriticalDeath = false;
+    sole.pendingCriticalDeathIsSuicide = false;
+    return true;
+  }
+
+  const lastInj = sole.criticalInjuries[sole.criticalInjuries.length - 1];
+  const sp = getPronouns(sole);
+  const wasSuicide = isInjuryDeathSuicide(lastInj);
+
+  // 90% chance Gamemakers intervene in time with emergency medical treatment
+  if (rollChance(0.9)) {
+    sole.pendingCriticalDeath = false;
+    sole.pendingCriticalDeathIsSuicide = false;
+    logs.push({
+      id: nextId('log'),
+      category: 'medical',
+      text: wasSuicide
+        ? `As the sole surviving tribute, ${sole.name} is on the brink of taking ${sp.poss} own life—but the Gamemakers immediately halt the Games, rush emergency hovercraft medics into the arena, and restrain and sedate ${sole.name} in time to save ${sp.obj}!`
+        : `As the sole surviving tribute, ${sole.name} is moments from dying of ${sp.poss} critical injuries—but the Gamemakers immediately halt the Games and rush ${sp.obj} into emergency medical treatment in time to save ${sp.poss} life!`,
+      involvedIds: [sole.id],
+    });
+    return true;
+  }
+
+  // 10% chance Gamemakers fail to stop the Games in time -> dies from last injury like normal
+  const resolved = resolveLastInjuryDeath(state, sole, lastInj);
+  if (resolved.returnLocation) {
+    sole.location = resolved.returnLocation;
+  }
+  logs.push({
+    id: nextId('log'),
+    category: 'medical',
+    text: `The Gamemakers scramble to halt the Games and reach the sole surviving tribute, ${sole.name}, with emergency medical treatment—but they do not arrive in time. ${cap(resolved.fullLogSentence)}`,
+    involvedIds: [sole.id],
+  });
+  killTribute(
+    state,
+    sole,
+    resolved.causeOfDeath,
+    phaseLabel,
+    logs,
+    resolved.killerId,
+    resolved.skipKillerInsanity
+  );
+  return false;
 }
 
 export function finalizePendingCriticalDeaths(
@@ -1940,20 +2176,79 @@ export function finalizePendingCriticalDeaths(
   logs: LogEntry[],
   phaseLabel: string,
   locationFilter?: LocationId,
-  onAlliesLoot?: (allies: TributeState[], fallen: TributeState[]) => void
+  onAlliesLoot?: (allies: TributeState[], fallen: TributeState[], targetLogs?: LogEntry[]) => void,
+  logsByLocation?: Partial<Record<LocationId, LogEntry[]>>
 ): void {
   const injLimit = state.config.criticalInjuryLimit;
   if (injLimit === null) return;
 
-  const candidates = state.tributeOrder
+  // Clear any stale pendingCriticalDeath flags where injuries dropped below limit (e.g. healed/cured)
+  const allLiving = state.tributeOrder
     .map((id) => state.tributes[id])
-    .filter(
-      (t) =>
-        t.alive &&
-        t.pendingCriticalDeath &&
-        (!locationFilter || t.location === locationFilter)
-    );
+    .filter((t) => t.alive);
+  for (const t of allLiving) {
+    if (t.pendingCriticalDeath && t.criticalInjuries.length < injLimit) {
+      t.pendingCriticalDeath = false;
+      t.pendingCriticalDeathIsSuicide = false;
+    }
+  }
 
+  const allPendingDoomed = allLiving.filter(
+    (t) => t.pendingCriticalDeath && t.criticalInjuries.length >= injLimit
+  );
+  const candidates = allPendingDoomed.filter(
+    (t) => !locationFilter || t.location === locationFilter
+  );
+  if (candidates.length === 0) return;
+
+  // Case 1: Only 1 living tribute remains and they have reached the critical injury limit
+  // -> 90% Gamemaker emergency intervention to save them, 10% die before Games are halted
+  if (allLiving.length === 1 && allPendingDoomed.length === 1) {
+    const sole = allLiving[0];
+    if (!locationFilter || sole.location === locationFilter) {
+      const targetLogs = logsByLocation?.[sole.location] ?? logs;
+      resolveSoleSurvivorCriticalInjury(state, sole, targetLogs, phaseLabel);
+    }
+    return;
+  }
+
+  // Case 2: More than 1 tribute remains, and ALL remaining tributes have uncured fatal critical injuries
+  // -> they all die simultaneously and there is no victor
+  if (allLiving.length > 1 && allPendingDoomed.length === allLiving.length) {
+    for (const t of candidates) {
+      if (!t.alive) continue;
+      if (t.criticalInjuries.length < injLimit) {
+        t.pendingCriticalDeath = false;
+        t.pendingCriticalDeathIsSuicide = false;
+        continue;
+      }
+      const origLoc = t.location;
+      const targetLogs = logsByLocation?.[origLoc] ?? logs;
+      const lastInj = t.criticalInjuries[t.criticalInjuries.length - 1];
+      const resolved = resolveLastInjuryDeath(state, t, lastInj);
+      if (resolved.returnLocation) {
+        t.location = resolved.returnLocation;
+      }
+      targetLogs.push({
+        id: nextId('log'),
+        category: 'medical',
+        text: cap(resolved.fullLogSentence),
+        involvedIds: [t.id],
+      });
+      killTribute(
+        state,
+        t,
+        resolved.causeOfDeath,
+        phaseLabel,
+        targetLogs,
+        resolved.killerId,
+        resolved.skipKillerInsanity
+      );
+    }
+    return;
+  }
+
+  // Case 3: Normal resolution (at least one living tribute is not fatally incapacitated)
   for (const t of candidates) {
     if (!t.alive) continue;
     // One last check: if their injuries dropped below limit (e.g. healed/cured), clear pending state
@@ -1963,13 +2258,74 @@ export function finalizePendingCriticalDeaths(
       continue;
     }
 
+    const origLoc = t.location;
+    const targetLogs = logsByLocation?.[origLoc] ?? logs;
     const lastInj = t.criticalInjuries[t.criticalInjuries.length - 1];
-    const resolved = resolveLastInjuryDeath(state, t, lastInj);
     const survivingAllies = getTeamMembers(state, t.teamId).filter(
       (m) => m.id !== t.id && m.alive && !isCriticallyIncapacitated(state, m)
     );
 
-    logs.push({
+    if (isInjuryDeathSuicide(lastInj) && survivingAllies.length > 0) {
+      const assisted = tryTeamAssistedSuicide(t, survivingAllies);
+      if (assisted.outcome === 'killed_by_ally') {
+        targetLogs.push({
+          id: nextId('log'),
+          category: 'medical',
+          text: assisted.fullLogSentence,
+          involvedIds: [t.id, assisted.ally.id],
+        });
+        killTribute(
+          state,
+          t,
+          assisted.causeOfDeath,
+          phaseLabel,
+          targetLogs,
+          assisted.ally.id,
+          assisted.skipKillerInsanity,
+          'mercy_kill'
+        );
+        const aliveAllies = survivingAllies.filter((a) => a.alive);
+        if (aliveAllies.length > 0 && onAlliesLoot) {
+          onAlliesLoot(aliveAllies, [t], targetLogs);
+        }
+        continue;
+      }
+
+      if (assisted.outcome === 'refused') {
+        const resolved = resolveLastInjuryDeath(state, t, lastInj);
+        if (resolved.returnLocation) {
+          t.location = resolved.returnLocation;
+        }
+        targetLogs.push({
+          id: nextId('log'),
+          category: 'medical',
+          text: `${assisted.refusalSentence} ${cap(resolved.fullLogSentence)}`,
+          involvedIds: [t.id, assisted.ally.id],
+        });
+        killTribute(
+          state,
+          t,
+          resolved.causeOfDeath,
+          phaseLabel,
+          targetLogs,
+          resolved.killerId,
+          resolved.skipKillerInsanity
+        );
+        const aliveAllies = survivingAllies.filter((a) => a.alive);
+        if (aliveAllies.length > 0 && onAlliesLoot && !resolved.returnedToArenaEvent) {
+          onAlliesLoot(aliveAllies, [t], targetLogs);
+        }
+        continue;
+      }
+    }
+
+    const resolved = resolveLastInjuryDeath(state, t, lastInj);
+
+    if (resolved.returnLocation) {
+      t.location = resolved.returnLocation;
+    }
+
+    targetLogs.push({
       id: nextId('log'),
       category: 'medical',
       text: cap(resolved.fullLogSentence),
@@ -1981,14 +2337,14 @@ export function finalizePendingCriticalDeaths(
       t,
       resolved.causeOfDeath,
       phaseLabel,
-      logs,
+      targetLogs,
       resolved.killerId,
       resolved.skipKillerInsanity
     );
 
     const aliveAllies = survivingAllies.filter((a) => a.alive);
-    if (aliveAllies.length > 0 && onAlliesLoot) {
-      onAlliesLoot(aliveAllies, [t]);
+    if (aliveAllies.length > 0 && onAlliesLoot && !resolved.returnedToArenaEvent) {
+      onAlliesLoot(aliveAllies, [t], targetLogs);
     }
   }
 }
@@ -2113,10 +2469,16 @@ export function applyCriticalInjury(
   if (injLimit !== null && victim.criticalInjuries.length >= injLimit) {
     victim.criticalInjuries.push(injury);
     const resolved = resolveLastInjuryDeath(state, victim, injury);
+    if (resolved.returnLocation) {
+      victim.location = resolved.returnLocation;
+    }
     logs.push({
       id: nextId('log'),
       category: 'medical',
-      text: `Already critically incapacitated, ${victim.name} cannot survive another blow—${resolved.fullLogSentence}`,
+      text:
+        injury.kind === 'insanity' && resolved.returnedToArenaEvent
+          ? cap(resolved.fullLogSentence)
+          : `Already critically incapacitated, ${victim.name} cannot survive another blow—${resolved.fullLogSentence}`,
       involvedIds: [victim.id],
     });
     killTribute(
@@ -2158,12 +2520,26 @@ export function applyCriticalInjury(
           : injLimit === 3
           ? 'a third critical injury'
           : `critical injury #${injLimit}`;
-      logs.push({
-        id: nextId('log'),
-        category: 'medical',
-        text: `Stricken with ${limitLabel}, ${victim.name} collapses, critically incapacitated and clinging to life.`,
-        involvedIds: [victim.id],
-      });
+      if (victim.pendingCriticalDeathIsSuicide) {
+        const vp = getPronouns(victim);
+        logs.push({
+          id: nextId('log'),
+          category: 'medical',
+          text: pickRandom([
+            `Overwhelmed by ${limitLabel}, ${victim.name} suffers a complete mental break, curling into a ball on the ground and shutting down completely, unable to fight any further.`,
+            `Pushed past ${vp.poss} breaking point by ${limitLabel}, ${victim.name} has a total mental breakdown, dropping to the dirt in a tight ball and refusing to participate in the fight any longer.`,
+            `Shattered by ${limitLabel}, ${victim.name} breaks down completely, curling up on the ground in despair and shutting out everything around ${vp.obj}.`,
+          ]),
+          involvedIds: [victim.id],
+        });
+      } else {
+        logs.push({
+          id: nextId('log'),
+          category: 'medical',
+          text: `Stricken with ${limitLabel}, ${victim.name} collapses, critically incapacitated and clinging to life.`,
+          involvedIds: [victim.id],
+        });
+      }
       return victim.alive;
     }
   }

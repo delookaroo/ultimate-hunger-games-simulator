@@ -1,0 +1,206 @@
+import React from 'react';
+import {
+  CloudFog,
+  CloudLightning,
+  CloudRain,
+  Flame,
+  MapPin,
+  Snowflake,
+  Sun,
+  Trees,
+  Waves,
+  Wheat,
+} from 'lucide-react';
+import {
+  LOCATION_NAMES,
+  LocationId,
+  PageWeatherState,
+  TeamSnapshot,
+  TributeSnapshot,
+} from '../engine/types';
+
+interface LiveArenaMapProps {
+  roster: TributeSnapshot[];
+  teams: TeamSnapshot[];
+  activeWeather?: PageWeatherState;
+  selectedRegion: LocationId | 'all';
+  onSelectRegion: (loc: LocationId | 'all') => void;
+}
+
+const REGION_META: {
+  id: LocationId;
+  label: string;
+  desc: string;
+  Icon: React.ComponentType<{ className?: string }>;
+  accent: string;
+}[] = [
+  {
+    id: 'cornucopia',
+    label: 'Cornucopia',
+    desc: 'Central clearing & supply hub',
+    Icon: MapPin,
+    accent: 'text-[#D4AF37]',
+  },
+  {
+    id: 'forest',
+    label: 'Forest',
+    desc: 'Dense timber & wild game',
+    Icon: Trees,
+    accent: 'text-[#10B981]',
+  },
+  {
+    id: 'field',
+    label: 'Field',
+    desc: 'Open grasslands & traps',
+    Icon: Wheat,
+    accent: 'text-[#F59E0B]',
+  },
+  {
+    id: 'lake',
+    label: 'Lake',
+    desc: 'Freshwater shore & reeds',
+    Icon: Waves,
+    accent: 'text-[#38BDF8]',
+  },
+];
+
+export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
+  roster,
+  teams,
+  activeWeather,
+  selectedRegion,
+  onSelectRegion,
+}) => {
+  const living = roster.filter((t) => t.alive);
+
+  const weatherLabels: { label: string; Icon: React.ComponentType<{ className?: string }>; color: string }[] = [];
+  if (activeWeather?.isThunderstorm) {
+    weatherLabels.push({ label: 'Thunderstorm', Icon: CloudLightning, color: 'text-[#F59E0B]' });
+  } else if (activeWeather?.isRaining) {
+    weatherLabels.push({ label: 'Rain', Icon: CloudRain, color: 'text-[#38BDF8]' });
+  }
+  if (activeWeather?.isHeatwave) {
+    weatherLabels.push({ label: 'Heatwave', Icon: Sun, color: 'text-[#FB923C]' });
+  }
+  if (activeWeather?.isFreezingNight) {
+    weatherLabels.push({ label: 'Freezing Night', Icon: Snowflake, color: 'text-[#7DD3FC]' });
+  }
+  if (activeWeather?.isFoggy) {
+    weatherLabels.push({ label: 'Dense Fog (½ Encounters)', Icon: CloudFog, color: 'text-[#CBD5E1]' });
+  }
+  if (activeWeather?.hazardName) {
+    weatherLabels.push({
+      label: activeWeather.hazardLocation
+        ? `${activeWeather.hazardName} (${LOCATION_NAMES[activeWeather.hazardLocation]})`
+        : activeWeather.hazardName,
+      Icon: Flame,
+      color: 'text-[#F87171]',
+    });
+  }
+
+  return (
+    <div className="bg-[#181F26] border border-[#2A3441] rounded-xl p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
+            Live Arena Map
+          </h3>
+          {selectedRegion !== 'all' && (
+            <button
+              type="button"
+              onClick={() => onSelectRegion('all')}
+              className="text-[11px] font-medium text-[#D4AF37] hover:underline cursor-pointer"
+            >
+              Show All Regions
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          {weatherLabels.length === 0 ? (
+            <span className="text-[#64748B]">Clear Skies</span>
+          ) : (
+            weatherLabels.map((w, idx) => (
+              <span
+                key={w.label}
+                className={`inline-flex items-center gap-1 font-medium ${w.color}`}
+              >
+                {idx > 0 && <span className="text-[#475569] mr-1">·</span>}
+                <w.Icon className="w-3.5 h-3.5 shrink-0" />
+                {w.label}
+              </span>
+            ))
+          )}
+        </div>
+      </div>
+
+      {/* 4-Region Tactical Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        {REGION_META.map((reg) => {
+          const inRegion = living.filter((t) => t.location === reg.id);
+          const teamsInRegion = teams.filter((tm) => tm.location === reg.id);
+          const solosInRegion = inRegion.filter((t) => !t.teamLeaderName);
+          const isHazard = activeWeather?.hazardLocation === reg.id;
+          const isSelected = selectedRegion === reg.id;
+
+          return (
+            <button
+              key={reg.id}
+              type="button"
+              onClick={() => onSelectRegion(isSelected ? 'all' : reg.id)}
+              className={`text-left p-3 rounded-lg border transition-colors cursor-pointer ${
+                isSelected
+                  ? 'bg-[#D4AF37]/10 border-[#D4AF37]'
+                  : isHazard
+                  ? 'bg-[#EF4444]/10 border-[#EF4444]/45 hover:border-[#EF4444]'
+                  : 'bg-[#0F1419] border-[#2A3441] hover:border-[#475569]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <reg.Icon className={`w-3.5 h-3.5 shrink-0 ${reg.accent}`} />
+                  <span className="text-xs font-bold text-[#F8FAFC] truncate">
+                    {reg.label}
+                  </span>
+                </div>
+                <span className="text-xs font-mono tabular-nums font-semibold text-[#D4AF37] shrink-0">
+                  {inRegion.length}
+                </span>
+              </div>
+
+              {isHazard && activeWeather?.hazardName && (
+                <div className="mt-1 text-[11px] font-semibold text-[#FCA5A5] truncate">
+                  Active: {activeWeather.hazardName}
+                </div>
+              )}
+
+              <div className="mt-1.5 text-[11px] text-[#94A3B8] font-mono tabular-nums">
+                {teamsInRegion.length > 0 && (
+                  <span>
+                    {teamsInRegion.length} {teamsInRegion.length === 1 ? 'team' : 'teams'}
+                  </span>
+                )}
+                {teamsInRegion.length > 0 && solosInRegion.length > 0 && (
+                  <span className="mx-1 text-[#475569]">·</span>
+                )}
+                {solosInRegion.length > 0 && (
+                  <span>
+                    {solosInRegion.length} {solosInRegion.length === 1 ? 'solo' : 'solos'}
+                  </span>
+                )}
+                {inRegion.length === 0 && <span className="text-[#475569]">Empty</span>}
+              </div>
+
+              {inRegion.length > 0 && (
+                <p className="mt-1.5 text-[11px] text-[#CBD5E1] line-clamp-2 leading-snug">
+                  {inRegion.slice(0, 6).map((t) => t.name).join(', ')}
+                  {inRegion.length > 6 ? ` +${inRegion.length - 6} more` : ''}
+                </p>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

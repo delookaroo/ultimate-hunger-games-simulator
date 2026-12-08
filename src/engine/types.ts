@@ -89,8 +89,8 @@ export interface CriticalInjury {
 
 export interface TributeSetup {
   id: string;
-  district: number; // 1..12
-  slot: number; // 1..4
+  district: number; // 1..13
+  slot: number; // 1..8
   name: string;
   pronouns: Pronouns;
   str: number; // 0..4
@@ -100,6 +100,16 @@ export interface TributeSetup {
   morality: Morality;
   courage: Courage;
   isEdited: boolean;
+  avatarUrl?: string;
+}
+
+export type PreGameRelationType = 'ally' | 'couple' | 'rival';
+
+export interface PreGameRelation {
+  id: string;
+  tributeAId: string;
+  tributeBId: string;
+  type: PreGameRelationType;
 }
 
 export interface TributeState {
@@ -110,6 +120,7 @@ export interface TributeState {
   pronouns: Pronouns;
   morality: Morality;
   courage: Courage;
+  avatarUrl?: string;
 
   initialStr: number;
   initialDex: number;
@@ -207,6 +218,7 @@ export interface TributeState {
   woundedByIds: string[];
   affairPopularityBonus: number;
   vendettaPopularityBonus: number;
+  spotlightPopularityBonus: number;
   donationFund: number;
 
   // Cumulative career stats for end-of-game trophies
@@ -219,7 +231,8 @@ export type HateReasonKind =
   | 'lied_about_affair'
   | 'believed_cheating_ex'
   | 'believed_affair_partner'
-  | 'attempted_cheating';
+  | 'attempted_cheating'
+  | 'pre_game_rival';
 
 export interface HateEntry {
   targetId: string;
@@ -267,6 +280,10 @@ export interface TributeCareerStats {
   firesStarted: number;
   lightningPhaseLabel: string | null;
   affairs: TributeAffairStat[];
+  successfulPersuasions: number;
+  successfulPersuasionDetails: string[];
+  breakupsInitiated: number;
+  goodDeedsPerformed: number;
 }
 
 export interface TrophyWinner {
@@ -309,7 +326,7 @@ export interface SimulationConfig {
   herpesEnabled: boolean; // default false
   betrayalRateMultiplier: number; // 0, 0.5, 1..10 (default 3)
   teamOddsMultiplier: number; // 0, 0.5, 1..5 (default 1)
-  donationThreshold: number | null; // discrete options or null (off), default 50
+  donationThreshold: number | null; // discrete options or null (off), default 60
   criticalInjuryStatDecreases: boolean; // default true
   criticalInjuryLimit: number | null; // 1..10 or null (unlimited), default 3
   starvationDeathEnabled: boolean; // default true
@@ -317,6 +334,8 @@ export interface SimulationConfig {
   healingCriticalInjuriesEnabled: boolean; // default true
   nightlockForAll: boolean; // default false
   finalEventWindowStart: number; // 1, 6, 11, ..., 46 (default depends on roster size)
+  preGameRelationshipsEnabled?: boolean; // default false
+  preGameRelations?: PreGameRelation[];
 }
 
 export type TributesPerDistrict = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -361,7 +380,7 @@ export function getDefaultSimulationConfig(
     herpesEnabled: false,
     betrayalRateMultiplier: 3,
     teamOddsMultiplier: 1,
-    donationThreshold: 50,
+    donationThreshold: 60,
     criticalInjuryStatDecreases: true,
     criticalInjuryLimit: 3,
     starvationDeathEnabled: true,
@@ -369,6 +388,8 @@ export function getDefaultSimulationConfig(
     healingCriticalInjuriesEnabled: true,
     nightlockForAll: false,
     finalEventWindowStart: getDefaultFinalEventWindowStart(tributesPerDistrict),
+    preGameRelationshipsEnabled: false,
+    preGameRelations: [],
   };
 }
 
@@ -376,6 +397,7 @@ export interface DeathRecord {
   tributeId: string;
   name: string;
   district: number;
+  avatarUrl?: string;
   causeOfDeath: string;
   phaseLabel: string;
   order: number;
@@ -415,15 +437,28 @@ export type PageKind =
   | 'final_event'
   | 'results';
 
+export interface TributeInjurySnapshot {
+  label: string;
+  kind: CriticalInjuryKind;
+  daysRemaining?: number;
+  isBandaged?: boolean;
+  causedByName?: string;
+}
+
 export interface TributeSnapshot {
   id: string;
   name: string;
   district: number;
   pronouns: Pronouns;
+  avatarUrl?: string;
   initialStr: number;
   initialDex: number;
   initialInt: number;
   initialCha: number;
+  str: number;
+  dex: number;
+  int: number;
+  cha: number;
   morality: Morality;
   courage: Courage;
   alive: boolean;
@@ -434,9 +469,36 @@ export interface TributeSnapshot {
   weaponPoisoned?: boolean;
   armorName: string;
   hasWaterFilter?: boolean;
+  treatedFood: number;
+  untreatedFood: number;
+  treatedWater: number;
+  untreatedWater: number;
+  bandages: number;
+  medicinalHerbs: number;
+  ointment: number;
+  antibiotics: number;
+  antipsychotics: number;
+  nightlockBerries: number;
+  knowsNightlock: boolean;
+  trap: TrapType | null;
+  hunger: number;
+  hungerThreshold: number;
+  thirst: number;
+  thirstThreshold: number;
+  insanityPoints: number;
+  insanityThreshold: number;
   injuryCount: number;
   injuryLabels: string[];
+  injuryDetails: TributeInjurySnapshot[];
   teamLeaderName: string | null;
+  loverName: string | null;
+  secretAffairNames: string[];
+  hatedEntries: { targetName: string; reason: string }[];
+  goodDeedsGiven: number;
+  badDeedsCommitted: number;
+  popularity: number;
+  donationFund: number;
+  spotlightPopularityBonus: number;
   causeOfDeath: string | null;
 }
 
@@ -578,6 +640,16 @@ export interface RevengeRecord {
   revengePhaseLabel: string;
 }
 
+export interface PageWeatherState {
+  isRaining?: boolean;
+  isThunderstorm?: boolean;
+  isHeatwave?: boolean;
+  isFreezingNight?: boolean;
+  isFoggy?: boolean;
+  hazardLocation?: LocationId;
+  hazardName?: string;
+}
+
 export interface SimulationPage {
   id: string;
   kind: PageKind;
@@ -585,6 +657,7 @@ export interface SimulationPage {
   subtitle: string;
   dayNumber: number;
   bannerLocation?: LocationId;
+  activeWeather?: PageWeatherState;
   entries: LogEntry[];
   introEntries?: LogEntry[];
   locationSections?: LocationLogSection[];
@@ -634,6 +707,16 @@ export interface SecretAffairIntimacyRecord {
   count: number;
 }
 
+export type ArenaEventSuicideContext =
+  | 'fire_storm'
+  | 'acidic_fog'
+  | 'dust_storm'
+  | 'mutts'
+  | 'dome'
+  | 'flood'
+  | 'birds'
+  | 'blizzard';
+
 export interface EngineState {
   config: SimulationConfig;
   dayNumber: number;
@@ -660,6 +743,8 @@ export interface EngineState {
   }[];
   isNightPhase?: boolean;
   isHeatwaveDay: boolean;
+  isFoggy: boolean;
+  activeArenaEventSuicideContext?: ArenaEventSuicideContext | null;
   finalEventOccurred: boolean;
   gameOver: boolean;
   victorIds: string[];

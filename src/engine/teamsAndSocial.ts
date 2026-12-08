@@ -40,7 +40,14 @@ import {
   rollChance,
   v,
 } from './weaponsAndText';
-import { recordAffairStat, recordSparedBy, updateTributePeaks } from './trophies';
+import {
+  awardSponsorSpotlight,
+  recordAffairStat,
+  recordBreakupInitiated,
+  recordSparedBy,
+  recordSuccessfulPersuasion,
+  updateTributePeaks,
+} from './trophies';
 
 export function recordLifeDebt(victim: TributeState, sparer: TributeState): void {
   recordSparedBy(victim, sparer.name);
@@ -77,6 +84,10 @@ export function addHate(
         : {}),
     });
   }
+}
+
+export function hasHate(hater: TributeState, targetId: string): boolean {
+  return hater.hatedTributes.some((h) => h.targetId === targetId);
 }
 
 export function exonerateAffairWhistleblowers(
@@ -422,6 +433,146 @@ export function getDistrictGroup(district: number): number {
   return 5;
 }
 
+export function applyPreGameRelationships(
+  state: EngineState,
+  logs: LogEntry[]
+): void {
+  if (!state.config.preGameRelationshipsEnabled) return;
+  const relations = state.config.preGameRelations ?? [];
+  if (relations.length === 0) return;
+
+  const teamCap = state.config.teamSizeCap;
+
+  // 1. Apply rivals first so allies/couples checks can respect hatreds
+  const rivalPairs: string[] = [];
+  for (const rel of relations) {
+    if (rel.type !== 'rival') continue;
+    const a = state.tributes[rel.tributeAId];
+    const b = state.tributes[rel.tributeBId];
+    if (!a || !b || a.id === b.id) continue;
+    addHate(a, b, 'pre_game_rival', 'a bitter pre-existing rivalry from before the Games');
+    addHate(b, a, 'pre_game_rival', 'a bitter pre-existing rivalry from before the Games');
+    rivalPairs.push(`${a.name} & ${b.name}`);
+  }
+  if (rivalPairs.length > 0) {
+    logs.push({
+      id: nextId('log'),
+      category: 'social',
+      text: `Pre-existing rivalries simmer before the gong sounds: ${formatNameList(rivalPairs)}.`,
+    });
+  }
+
+  const linkIntoTeam = (a: TributeState, b: TributeState, formedNote: string): void => {
+    if (teamCap <= 1) return;
+    const teamA = a.teamId ? state.teams[a.teamId] : null;
+    const teamB = b.teamId ? state.teams[b.teamId] : null;
+    if (teamA && teamB) {
+      if (teamA.id === teamB.id) return;
+      if (teamA.memberIds.length + teamB.memberIds.length > teamCap) return;
+      // Avoid merging if any members hate each other
+      for (const mA of teamA.memberIds) {
+        for (const mB of teamB.memberIds) {
+          if (hasHate(state.tributes[mA], mB) || hasHate(state.tributes[mB], mA)) return;
+        }
+      }
+      for (const mId of teamB.memberIds) {
+        teamA.memberIds.push(mId);
+        state.tributes[mId].teamId = teamA.id;
+      }
+      delete state.teams[teamB.id];
+      return;
+    }
+    if (teamA && !teamB) {
+      if (teamA.memberIds.length >= teamCap) return;
+      if (teamA.memberIds.some((mId) => hasHate(state.tributes[mId], b.id) || hasHate(b, mId))) return;
+      teamA.memberIds.push(b.id);
+      b.teamId = teamA.id;
+      return;
+    }
+    if (!teamA && teamB) {
+      if (teamB.memberIds.length >= teamCap) return;
+      if (teamB.memberIds.some((mId) => hasHate(state.tributes[mId], a.id) || hasHate(a, mId))) return;
+      teamB.memberIds.push(a.id);
+      a.teamId = teamB.id;
+      return;
+    }
+    const leaderId = a.initialCha >= b.initialCha ? a.id : b.id;
+    const teamId = nextId('team');
+    const team: TeamState = {
+      id: teamId,
+      leaderId,
+      memberIds: [a.id, b.id],
+      location: 'cornucopia',
+      trap: null,
+    };
+    state.teams[teamId] = team;
+    a.teamId = teamId;
+    b.teamId = teamId;
+    recordTeamFormed(state, team, 'Before the Games', formedNote);
+  };
+
+  // 2. Apply romantic couples
+  const couplePairs: string[] = [];
+  for (const rel of relations) {
+    if (rel.type !== 'couple') continue;
+    const a = state.tributes[rel.tributeAId];
+    const b = state.tributes[rel.tributeBId];
+    if (!a || !b || a.id === b.id) continue;
+    if (a.loverId || b.loverId) continue;
+    a.loverId = b.id;
+    b.loverId = a.id;
+    a.wasEverInRomance = true;
+    b.wasEverInRomance = true;
+    recordGoodDeed(a, b, state);
+    recordGoodDeed(b, a, state);
+    state.romanceHistory.push({
+      id: nextId('rom'),
+      tributeAId: a.id,
+      tributeAName: a.name,
+      districtA: a.district,
+      tributeBId: b.id,
+      tributeBName: b.name,
+      districtB: b.district,
+      startedPhaseLabel: 'Before the Games',
+      endedPhaseLabel: null,
+      isCurrent: true,
+      endedReason: null,
+      intimateCount: 0,
+    });
+    linkIntoTeam(a, b, 'Pre-game romantic couple');
+    updateTributePeaks(state, a);
+    updateTributePeaks(state, b);
+    couplePairs.push(`${a.name} & ${b.name}`);
+  }
+  if (couplePairs.length > 0) {
+    logs.push({
+      id: nextId('log'),
+      category: 'social',
+      text: `Entering the arena already in love: ${formatNameList(couplePairs)}.`,
+    });
+  }
+
+  // 3. Apply pre-game allies
+  const allyPairs: string[] = [];
+  for (const rel of relations) {
+    if (rel.type !== 'ally') continue;
+    const a = state.tributes[rel.tributeAId];
+    const b = state.tributes[rel.tributeBId];
+    if (!a || !b || a.id === b.id) continue;
+    recordGoodDeed(a, b, state);
+    recordGoodDeed(b, a, state);
+    linkIntoTeam(a, b, 'Pre-game alliance');
+    allyPairs.push(`${a.name} & ${b.name}`);
+  }
+  if (allyPairs.length > 0) {
+    logs.push({
+      id: nextId('log'),
+      category: 'social',
+      text: `Pre-game pacts bind loyal allies before the gong: ${formatNameList(allyPairs)}.`,
+    });
+  }
+}
+
 export function formInitialTeams(state: EngineState): void {
   const teamMult = state.config.teamOddsMultiplier;
   const teamCap = state.config.teamSizeCap;
@@ -444,6 +595,7 @@ export function formInitialTeams(state: EngineState): void {
   // Odds of being on a team based on charisma: 0->20%, 1->35%, 2->50%, 3->65%, 4->80% (scaled by multiplier)
   const teamPoolIds: string[] = [];
   for (const t of allTributes) {
+    if (t.teamId) continue; // Already placed in a pre-game team
     const chance = Math.min(1, (0.2 + t.initialCha * 0.15) * teamMult);
     if (rollChance(chance)) {
       teamPoolIds.push(t.id);
@@ -451,6 +603,12 @@ export function formInitialTeams(state: EngineState): void {
   }
 
   const unassigned = new Set<string>(teamPoolIds);
+  const conflictsWithMemberIds = (candId: string, memberIds: string[]): boolean => {
+    const cand = state.tributes[candId];
+    return memberIds.some(
+      (mId) => hasHate(state.tributes[mId], candId) || hasHate(cand, mId)
+    );
+  };
 
   while (unassigned.size >= 2) {
     // Leader raffle: cha + 1 entries
@@ -469,6 +627,7 @@ export function formInitialTeams(state: EngineState): void {
     // 1. District partner
     for (const candId of Array.from(unassigned)) {
       if (memberIds.length >= teamCap || memberIds.length >= allTributes.length - 1) break;
+      if (conflictsWithMemberIds(candId, memberIds)) continue;
       const cand = state.tributes[candId];
       if (cand.district === leader.district) {
         const baseChance =
@@ -485,6 +644,7 @@ export function formInitialTeams(state: EngineState): void {
     const leaderGroup = getDistrictGroup(leader.district);
     for (const candId of Array.from(unassigned)) {
       if (memberIds.length >= teamCap || memberIds.length >= allTributes.length - 1) break;
+      if (conflictsWithMemberIds(candId, memberIds)) continue;
       const cand = state.tributes[candId];
       if (getDistrictGroup(cand.district) === leaderGroup) {
         const chance = Math.min(
@@ -501,6 +661,7 @@ export function formInitialTeams(state: EngineState): void {
     // 3. Any other tributes
     for (const candId of Array.from(unassigned)) {
       if (memberIds.length >= teamCap || memberIds.length >= allTributes.length - 1) break;
+      if (conflictsWithMemberIds(candId, memberIds)) continue;
       const cand = state.tributes[candId];
       const chance = Math.min(
         1,
@@ -1307,8 +1468,26 @@ function exposeAndFinalizeAffair(
   clearGoodDeedsBetween(partnerA, partnerB);
   updateTributePeaks(state, partnerA);
   updateTributePeaks(state, partnerB);
-  if (oldPartnerA && oldPartnerA.alive) updateTributePeaks(state, oldPartnerA);
-  if (oldPartnerB && oldPartnerB.alive) updateTributePeaks(state, oldPartnerB);
+  if (oldPartnerA && oldPartnerA.alive) {
+    updateTributePeaks(state, oldPartnerA);
+    awardSponsorSpotlight(
+      state,
+      oldPartnerA,
+      `The Capitol audience pours out sympathy for ${oldPartnerA.name} after ${partnerA.name}'s shocking affair with ${partnerB.name} is exposed.`,
+      logs,
+      [partnerA.id, partnerB.id]
+    );
+  }
+  if (oldPartnerB && oldPartnerB.alive) {
+    updateTributePeaks(state, oldPartnerB);
+    awardSponsorSpotlight(
+      state,
+      oldPartnerB,
+      `The Capitol audience pours out sympathy for ${oldPartnerB.name} after ${partnerB.name}'s shocking affair with ${partnerA.name} is exposed.`,
+      logs,
+      [partnerA.id, partnerB.id]
+    );
+  }
 
   const cheatedPartnersForReveal = [oldPartnerA, oldPartnerB].filter(
     (p): p is TributeState => Boolean(p)
@@ -1641,12 +1820,26 @@ function resolveSecretAffairStealthCheck(
       }
 
       // Witness(es) must pass a persuasion check (using cha) to convince each cheated-on partner
-      const convincedA = livingOldA
-        ? exposedBy.some((w) => rollChance(getPersuasionProbability(w.cha)))
-        : false;
-      const convincedB = livingOldB
-        ? exposedBy.some((w) => rollChance(getPersuasionProbability(w.cha)))
-        : false;
+      const convincerA = livingOldA
+        ? exposedBy.find((w) => rollChance(getPersuasionProbability(w.cha)))
+        : undefined;
+      const convincedA = Boolean(convincerA);
+      if (convincerA && livingOldA) {
+        recordSuccessfulPersuasion(
+          convincerA,
+          `Exposed ${partnerA.name}'s affair to ${livingOldA.name}`
+        );
+      }
+      const convincerB = livingOldB
+        ? exposedBy.find((w) => rollChance(getPersuasionProbability(w.cha)))
+        : undefined;
+      const convincedB = Boolean(convincerB);
+      if (convincerB && livingOldB) {
+        recordSuccessfulPersuasion(
+          convincerB,
+          `Exposed ${partnerB.name}'s affair to ${livingOldB.name}`
+        );
+      }
 
       if (livingOldA && !convincedA) {
         for (const w of exposedBy) {
@@ -1840,6 +2033,9 @@ function resolveSecretAffairStealthCheck(
     }
 
     // All witnesses persuaded to stay silent!
+    const silencedNames = formatTributeNames(silencedNow);
+    recordSuccessfulPersuasion(partnerA, `Silenced ${silencedNames} about a secret affair`);
+    recordSuccessfulPersuasion(partnerB, `Silenced ${silencedNames} about a secret affair`);
     const secretStartCtx = !existingAffair
       ? getRomanceHistoryContext(state, partnerA, partnerB)
       : { scenarios: [], messageNote: '' };
@@ -2171,6 +2367,7 @@ export function processNightBreakupsForTributes(
 
     breaker.loverId = null;
     partner.loverId = null;
+    recordBreakupInitiated(breaker);
     if (!isMutual) {
       if (!breaker.brokeUpWithIds.includes(partner.id)) {
         breaker.brokeUpWithIds.push(partner.id);
@@ -2266,6 +2463,7 @@ export function processNightBreakupsForTributes(
     // Remove the secret affair so it no longer risks ending any known romance going forward
     archiveSecretAffairIntimacy(state, sa);
     state.secretAffairs = state.secretAffairs.filter((x) => x.id !== sa.id);
+    recordBreakupInitiated(breaker);
     if (!isMutual) {
       if (!breaker.brokeUpWithIds.includes(dumped.id)) {
         breaker.brokeUpWithIds.push(dumped.id);
@@ -2519,9 +2717,27 @@ export function getSeductionProbabilityForPair(
     return 0;
   }
 
-  // Each kind act (healing/antipsychotics/reassuring) done by seducer for target adds +1x (e.g. 2x -> 3x -> 4x)
+  // Each kind act (healing/antipsychotics/reassuring/turning back to help fight) done by seducer for target adds +1x (e.g. 2x -> 3x -> 4x),
+  // while each bad deed (hoarding supplies / running away instead of helping target fight) subtracts -1x (halving per additional bad deed below 1x).
   const goodDeeds = seducer.goodDeedsToward?.[target.id] ?? 0;
-  const effectiveMult = romanceMult + goodDeeds;
+  const badDeeds = seducer.badDeedsToward?.[target.id] ?? 0;
+  const netDeeds = goodDeeds - badDeeds;
+  let effectiveMult = romanceMult;
+  if (netDeeds > 0) {
+    effectiveMult = romanceMult + netDeeds;
+  } else if (netDeeds < 0) {
+    const deficit = -netDeeds;
+    if (romanceMult > 1) {
+      const stepsAboveOne = Math.min(deficit, romanceMult - 1);
+      effectiveMult = romanceMult - stepsAboveOne;
+      const remaining = deficit - stepsAboveOne;
+      if (remaining > 0) {
+        effectiveMult *= Math.pow(0.5, remaining);
+      }
+    } else {
+      effectiveMult = romanceMult * Math.pow(0.5, deficit);
+    }
+  }
 
   // If seducer was involved in cheating on target, or target hates seducer, halve the seduction rate toward target
   const cheaterOrHateMult =
@@ -2639,6 +2855,10 @@ export function processNightEvilAffairLiesForTeam(
     const lp = getPronouns(liar);
 
     if (convinced) {
+      recordSuccessfulPersuasion(
+        liar,
+        `Lied to ${victim.name} about ${accused.name} having an affair`
+      );
       // Couple breaks up because victim believed the lie
       victim.loverId = null;
       accused.loverId = null;
@@ -2966,6 +3186,10 @@ export function processNightRomanceForTeam(
 
         const op = getPronouns(oldPartner);
         if (rollChance(getPersuasionProbability(target.cha))) {
+          recordSuccessfulPersuasion(
+            target,
+            `Convinced ${oldPartner.name} of ${seducer.name}'s affair attempt`
+          );
           // Convinced! Relationship ends.
           seducer.loverId = null;
           oldPartner.loverId = null;
@@ -4464,10 +4688,14 @@ export function processNightBetrayalForTeam(
       const convincedVoters: TributeState[] = [];
       const opposedVoters: TributeState[] = [];
 
+      if (!isLeader) {
+        recordSuccessfulPersuasion(actor, `Convinced leader ${leader.name} to turn on ${target.name}`);
+      }
       for (const voter of voters) {
         if (rollChance(getPersuasionProbability(leader.cha))) {
           inFavorMembers.push(voter);
           convincedVoters.push(voter);
+          recordSuccessfulPersuasion(leader, `Persuaded ${voter.name} to vote against ${target.name}`);
         } else {
           againstMembers.push(voter);
           opposedVoters.push(voter);
@@ -5014,6 +5242,17 @@ export function processNightBetrayalForTeam(
         }
         if (newDeaths.length > 0) {
           state.betrayalHistory[i].deaths = newDeaths;
+          const bRec = state.betrayalHistory[i];
+          const bTribute = state.tributes[bRec.betrayerId];
+          if (bTribute && bTribute.alive) {
+            awardSponsorSpotlight(
+              state,
+              bTribute,
+              `The Capitol erupts over ${bTribute.name}'s ruthless betrayal!`,
+              logs,
+              bRec.targetIds
+            );
+          }
         }
       }
     }

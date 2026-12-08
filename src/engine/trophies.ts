@@ -3,6 +3,7 @@ import {
   CriticalInjury,
   EngineState,
   LocationId,
+  LogEntry,
   TributeCareerStats,
   TributeState,
   TrophyAward,
@@ -10,6 +11,8 @@ import {
   WEAPONS,
 } from './types';
 import { getCombatScore } from './weaponsAndText';
+
+let spotlightLogSeq = 0;
 
 export function createInitialCareerStats(
   initialCombatScore: number,
@@ -40,6 +43,10 @@ export function createInitialCareerStats(
     firesStarted: 0,
     lightningPhaseLabel: null,
     affairs: [],
+    successfulPersuasions: 0,
+    successfulPersuasionDetails: [],
+    breakupsInitiated: 0,
+    goodDeedsPerformed: 0,
   };
 }
 
@@ -81,6 +88,41 @@ export function recordFireStarted(t: TributeState): void {
 
 export function recordLightningStrike(t: TributeState, phaseLabel: string): void {
   t.stats.lightningPhaseLabel = phaseLabel;
+}
+
+export function recordSuccessfulPersuasion(t: TributeState, detail?: string): void {
+  t.stats.successfulPersuasions = (t.stats.successfulPersuasions ?? 0) + 1;
+  if (detail) {
+    if (!t.stats.successfulPersuasionDetails) t.stats.successfulPersuasionDetails = [];
+    t.stats.successfulPersuasionDetails.push(detail);
+  }
+}
+
+export function recordBreakupInitiated(t: TributeState): void {
+  t.stats.breakupsInitiated = (t.stats.breakupsInitiated ?? 0) + 1;
+}
+
+export function recordGoodDeedPerformed(t: TributeState): void {
+  t.stats.goodDeedsPerformed = (t.stats.goodDeedsPerformed ?? 0) + 1;
+}
+
+export function awardSponsorSpotlight(
+  state: EngineState,
+  tribute: TributeState,
+  momentText: string,
+  logs: LogEntry[],
+  extraInvolvedIds: string[] = []
+): void {
+  if (!tribute.alive) return;
+  tribute.spotlightPopularityBonus = (tribute.spotlightPopularityBonus ?? 0) + 3;
+  updateTributePeaks(state, tribute);
+  const involved = Array.from(new Set([tribute.id, ...extraInvolvedIds]));
+  logs.push({
+    id: `spot_log_${++spotlightLogSeq}`,
+    category: 'sponsor',
+    text: `Capitol Spotlight: ${momentText} (${tribute.name} gains +3 popularity with sponsors!)`,
+    involvedIds: involved,
+  });
 }
 
 function getInjurySimpleLabel(inj: CriticalInjury): string {
@@ -179,7 +221,16 @@ export function computePopularityValue(state: EngineState, t: TributeState): num
       : 0;
   const affairBonus = t.affairPopularityBonus ?? 0;
   const vendettaBonus = t.vendettaPopularityBonus ?? 0;
-  return chaBonus + killBonus + romanceBonus + leadershipBonus + affairBonus + vendettaBonus;
+  const spotlightBonus = t.spotlightPopularityBonus ?? 0;
+  return (
+    chaBonus +
+    killBonus +
+    romanceBonus +
+    leadershipBonus +
+    affairBonus +
+    vendettaBonus +
+    spotlightBonus
+  );
 }
 
 export function updateTributePeaks(state: EngineState, t: TributeState): void {
@@ -737,6 +788,60 @@ export function computeSimulationTrophies(state: EngineState): TrophyAward[] {
       })),
     });
   }
+
+  // 24. Silver Tongue
+  addMaxTrophy({
+    id: 'silver_tongue',
+    name: 'Silver Tongue',
+    subtitle: 'Most successful persuasions and lies',
+    getValue: (t) => t.stats.successfulPersuasions ?? 0,
+    buildWinner: (t, val) => {
+      const details = t.stats.successfulPersuasionDetails ?? [];
+      return {
+        tributeId: t.id,
+        tributeName: t.name,
+        district: t.district,
+        headlineStat: `${val} successful ${val === 1 ? 'persuasion' : 'persuasions'}`,
+        details: details.length > 0 ? details.slice(0, 6) : undefined,
+      };
+    },
+  });
+
+  // 25. Heartbreaker
+  addMaxTrophy({
+    id: 'heartbreaker',
+    name: 'Heartbreaker',
+    subtitle: 'Most breakups initiated and secret affairs',
+    getValue: (t) => (t.stats.breakupsInitiated ?? 0) + (t.stats.affairs?.length ?? 0),
+    buildWinner: (t, val) => {
+      const breakups = t.stats.breakupsInitiated ?? 0;
+      const affairs = t.stats.affairs?.length ?? 0;
+      const parts: string[] = [];
+      if (breakups > 0) parts.push(`${breakups} ${breakups === 1 ? 'breakup' : 'breakups'} initiated`);
+      if (affairs > 0) parts.push(`${affairs} ${affairs === 1 ? 'affair' : 'affairs'}`);
+      return {
+        tributeId: t.id,
+        tributeName: t.name,
+        district: t.district,
+        headlineStat: `${val} ${val === 1 ? 'broken heart' : 'broken hearts'}`,
+        details: parts.length > 0 ? [parts.join(' · ')] : undefined,
+      };
+    },
+  });
+
+  // 26. Guardian Angel
+  addMaxTrophy({
+    id: 'guardian_angel',
+    name: 'Guardian Angel',
+    subtitle: 'Most good deeds performed for allies',
+    getValue: (t) => t.stats.goodDeedsPerformed ?? 0,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `${val} good ${val === 1 ? 'deed' : 'deeds'}`,
+    }),
+  });
 
   // Compute Darwin Award first so it counts toward The Trophy Trophy,
   // then insert The Trophy Trophy right before Darwin Award in display order.

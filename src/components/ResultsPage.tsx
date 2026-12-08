@@ -1,20 +1,42 @@
-import React, { useState } from 'react';
-import { ChevronDown, ChevronLeft, Crown, RotateCcw, Trophy } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  BookOpen,
+  ChevronDown,
+  ChevronLeft,
+  Crown,
+  Download,
+  GitFork,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
+  Trophy,
+} from 'lucide-react';
 import victorSingleImg from '../assets/images/victor_single_hero_1796577874386.jpg';
 import victorDuoImg from '../assets/images/victor_duo_hero_1796577875247.jpg';
 import victorNoneImg from '../assets/images/victor_none_hero_1796577875093.jpg';
+import { downloadChronicleTxt } from '../engine/chronicleExport';
+import { SeasonStatsStore } from '../engine/seasonStats';
 import { LOCATION_LABELS, LocationId, SimulationPage } from '../engine/types';
+import { RelationshipKillGraph } from './RelationshipKillGraph';
+import { TributeAvatar } from './TributeAvatar';
+import { TributeTimelineModal } from './TributeTimelineModal';
 
 interface ResultsPageProps {
   page: SimulationPage;
+  pages: SimulationPage[];
   canGoBack: boolean;
   onPrevPage: () => void;
   onReturnToEditor: () => void;
+  onRunAgainSameRoster: () => void;
+  seasonStats: SeasonStatsStore;
+  onResetSeasonStats: () => void;
 }
 
 type ResultsSectionKey =
   | 'standings'
   | 'trophies'
+  | 'graph'
+  | 'season'
   | 'deaths'
   | 'deathsByLocation'
   | 'teams'
@@ -75,16 +97,23 @@ const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
 
 export const ResultsPage: React.FC<ResultsPageProps> = ({
   page,
+  pages,
   canGoBack,
   onPrevPage,
   onReturnToEditor,
+  onRunAgainSameRoster,
+  seasonStats,
+  onResetSeasonStats,
 }) => {
   const [heroFailed, setHeroFailed] = useState(false);
+  const [timelineTributeId, setTimelineTributeId] = useState<string | null>(null);
   const [collapsedSections, setCollapsedSections] = useState<
     Record<ResultsSectionKey, boolean>
   >({
     standings: false,
     trophies: false,
+    graph: false,
+    season: false,
     deaths: false,
     deathsByLocation: false,
     teams: false,
@@ -139,6 +168,42 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       ? 'object-[center_25%]'
       : 'object-center';
 
+  const victorSnapshots = useMemo(
+    () => page.rosterSnapshot.filter((r) => victors.ids.includes(r.id)),
+    [page.rosterSnapshot, victors.ids]
+  );
+
+  const deathByTributeId = useMemo(
+    () => new Map(deaths.map((d) => [d.tributeId, d])),
+    [deaths]
+  );
+
+  const selectedTimelineTribute = useMemo(
+    () =>
+      timelineTributeId
+        ? page.rosterSnapshot.find((r) => r.id === timelineTributeId) ?? null
+        : null,
+    [timelineTributeId, page.rosterSnapshot]
+  );
+
+  const selectedTimelinePlacement = useMemo(() => {
+    if (!selectedTimelineTribute) return null;
+    if (victors.ids.includes(selectedTimelineTribute.id)) return 1;
+    const d = deathByTributeId.get(selectedTimelineTribute.id);
+    if (!d) return null;
+    return Math.max(1, page.rosterSnapshot.length - d.order + 1);
+  }, [selectedTimelineTribute, victors.ids, deathByTributeId, page.rosterSnapshot.length]);
+
+  const seasonLeaderboard = useMemo(() => {
+    return Object.values(seasonStats.tributes).sort((a, b) => {
+      if (b.wins !== a.wins) return b.wins - a.wins;
+      if (b.totalKills !== a.totalKills) return b.totalKills - a.totalKills;
+      const avgA = a.placementSum / Math.max(1, a.gamesPlayed);
+      const avgB = b.placementSum / Math.max(1, b.gamesPlayed);
+      return avgA - avgB;
+    });
+  }, [seasonStats]);
+
   return (
     <div className="space-y-8">
       {/* Victor Announcement Hero */}
@@ -159,19 +224,69 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
           <div className="absolute inset-0 bg-gradient-to-t from-[#0F1419] via-[#0F1419]/70 to-[#0F1419]/25" />
 
           <div className="absolute inset-0 flex flex-col justify-end p-6 sm:p-8">
-            <div className="inline-flex items-center gap-2 text-xs font-medium text-[#D4AF37] mb-2">
-              <Crown className="w-4 h-4" />
-              <span>Final Results · Day {page.dayNumber}</span>
+            <div className="flex items-end gap-4">
+              {victorSnapshots.some((v) => v.avatarUrl) && (
+                <div className="flex items-center -space-x-2 shrink-0">
+                  {victorSnapshots.map((v) => (
+                    <TributeAvatar
+                      key={v.id}
+                      src={v.avatarUrl}
+                      name={v.name}
+                      size="xl"
+                      className="ring-2 ring-[#D4AF37]"
+                    />
+                  ))}
+                </div>
+              )}
+              <div className="min-w-0">
+                <div className="inline-flex items-center gap-2 text-xs font-medium text-[#D4AF37] mb-2">
+                  <Crown className="w-4 h-4" />
+                  <span>Final Results · Day {page.dayNumber}</span>
+                </div>
+                <h1 className="text-2xl sm:text-4xl font-bold text-[#F8FAFC]">
+                  {victorHeadline}
+                </h1>
+                <p className="text-sm sm:text-base text-[#CBD5E1] mt-2 max-w-2xl">
+                  {victors.resolutionText}
+                </p>
+              </div>
             </div>
-            <h1 className="text-2xl sm:text-4xl font-bold text-[#F8FAFC]">
-              {victorHeadline}
-            </h1>
-            <p className="text-sm sm:text-base text-[#CBD5E1] mt-2 max-w-2xl">
-              {victors.resolutionText}
-            </p>
           </div>
         </div>
       </section>
+
+      {/* Quick Post-Game Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#181F26] border border-[#2A3441] rounded-xl px-5 py-3.5">
+        <p className="text-xs text-[#94A3B8]">
+          Click any tribute in Final Standings or the Relationship Graph to read their full story recap.
+        </p>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onRunAgainSameRoster}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Run Again with Same Roster
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadChronicleTxt(pages)}
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5 text-[#D4AF37]" />
+            Download Full Chronicle (.txt)
+          </button>
+          <button
+            type="button"
+            onClick={onReturnToEditor}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 hover:text-[#F8FAFC] transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Edit Roster
+          </button>
+        </div>
+      </div>
 
       {/* District 1-12 Kills Chart */}
       <CollapsibleSection
@@ -212,8 +327,26 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                       District {r.district}
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
-                      <div className="font-semibold">{r.name}</div>
-                      <div className="text-xs text-[#94A3B8]">{r.pronouns}</div>
+                      <button
+                        type="button"
+                        onClick={() => setTimelineTributeId(r.id)}
+                        title={`View ${r.name}'s full story recap`}
+                        className="group flex items-center gap-2.5 text-left cursor-pointer"
+                      >
+                        <TributeAvatar
+                          src={r.avatarUrl}
+                          name={r.name}
+                          size="sm"
+                          grayscale={!r.alive && !isVictor}
+                        />
+                        <div>
+                          <div className="font-semibold flex items-center gap-1.5 group-hover:text-[#D4AF37] transition-colors">
+                            <span>{r.name}</span>
+                            <BookOpen className="w-3.5 h-3.5 text-[#64748B] group-hover:text-[#D4AF37] transition-colors" />
+                          </div>
+                          <div className="text-xs text-[#94A3B8]">{r.pronouns}</div>
+                        </div>
+                      </button>
                     </td>
                     <td className="py-3 px-4 font-mono tabular-nums text-xs text-[#CBD5E1] whitespace-nowrap">
                       STR {r.initialStr} · DEX {r.initialDex} · INT {r.initialInt} · CHA {r.initialCha}
@@ -355,6 +488,116 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
           </div>
         )}
       </CollapsibleSection>
+
+      {/* Visual Relationship & Kill Graph */}
+      <CollapsibleSection
+        title={
+          <>
+            <GitFork className="w-5 h-5 text-[#D4AF37]" />
+            <span>Relationship &amp; Kill Graph</span>
+          </>
+        }
+        meta={`${deaths.filter((d) => d.killerId).length} Kills · ${romances.length} Romances · ${betrayals.length} Betrayals`}
+        isCollapsed={collapsedSections.graph}
+        onToggle={() => toggleSection('graph')}
+      >
+        <RelationshipKillGraph
+          roster={page.rosterSnapshot}
+          deaths={deaths}
+          romances={romances}
+          betrayals={betrayals}
+          victorIds={victors.ids}
+          onSelectTribute={(id) => setTimelineTributeId(id)}
+        />
+      </CollapsibleSection>
+
+      {/* Multi-Game Season Leaderboard */}
+      {seasonStats.gamesPlayed > 0 && (
+        <CollapsibleSection
+          title={
+            <>
+              <Crown className="w-5 h-5 text-[#D4AF37]" />
+              <span>Multi-Game Season Leaderboard</span>
+            </>
+          }
+          meta={`${seasonStats.gamesPlayed} ${seasonStats.gamesPlayed === 1 ? 'Game' : 'Games'} Recorded`}
+          isCollapsed={collapsedSections.season}
+          onToggle={() => toggleSection('season')}
+          noBodyPadding
+        >
+          <div className="px-6 py-3 bg-[#121820]/70 border-b border-[#2A3441] flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-[#94A3B8]">
+              Cumulative stats across all games run in this browser (matched by tribute name).
+            </span>
+            <button
+              type="button"
+              onClick={onResetSeasonStats}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-[#FCA5A5] bg-[#EF4444]/10 border border-[#EF4444]/30 rounded-md hover:bg-[#EF4444]/20 transition-colors cursor-pointer"
+            >
+              <Trash2 className="w-3 h-3" />
+              Reset Season
+            </button>
+          </div>
+          <div className="overflow-x-auto max-h-[380px] overflow-y-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="sticky top-0 bg-[#181F26] z-10">
+                <tr className="border-b border-[#2A3441] text-[#94A3B8]">
+                  <th className="py-2.5 px-5 font-medium">#</th>
+                  <th className="py-2.5 px-4 font-medium">Tribute</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Games</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Wins</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Kills</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Romances</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Betrayals</th>
+                  <th className="py-2.5 px-5 font-medium text-right">Avg Place</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#2A3441]">
+                {seasonLeaderboard.slice(0, 40).map((entry, idx) => (
+                  <tr key={entry.key} className="text-[#CBD5E1]">
+                    <td className="py-2.5 px-5 font-mono tabular-nums text-[#64748B]">
+                      {idx + 1}
+                    </td>
+                    <td className="py-2.5 px-4 whitespace-nowrap">
+                      <div className="flex items-center gap-2">
+                        <TributeAvatar
+                          src={entry.avatarUrl}
+                          name={entry.name}
+                          size="xs"
+                        />
+                        <span className="font-semibold text-[#F8FAFC]">
+                          {entry.name}
+                        </span>
+                        <span className="text-[#64748B] font-mono tabular-nums">
+                          D{entry.lastDistrict}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3 font-mono tabular-nums text-right">
+                      {entry.gamesPlayed}
+                    </td>
+                    <td className="py-2.5 px-3 font-mono tabular-nums text-right font-semibold text-[#D4AF37]">
+                      {entry.wins}
+                    </td>
+                    <td className="py-2.5 px-3 font-mono tabular-nums text-right">
+                      {entry.totalKills}
+                    </td>
+                    <td className="py-2.5 px-3 font-mono tabular-nums text-right text-[#F472B6]">
+                      {entry.totalRomances}
+                    </td>
+                    <td className="py-2.5 px-3 font-mono tabular-nums text-right text-[#C084FC]">
+                      {entry.totalBetrayals}
+                    </td>
+                    <td className="py-2.5 px-5 font-mono tabular-nums text-right">
+                      #{(entry.placementSum / Math.max(1, entry.gamesPlayed)).toFixed(1)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CollapsibleSection>
+      )}
 
       {/* Chronological Death Log */}
       <CollapsibleSection
@@ -967,15 +1210,53 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
           <div />
         )}
 
-        <button
-          type="button"
-          onClick={onReturnToEditor}
-          className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] transition-colors whitespace-nowrap cursor-pointer"
-        >
-          <RotateCcw className="w-4 h-4" />
-          Back to Tribute Editor
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => downloadChronicleTxt(pages)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#E6ECF2] bg-[#181F26] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Download className="w-4 h-4 text-[#D4AF37]" />
+            Download Chronicle (.txt)
+          </button>
+
+          <button
+            type="button"
+            onClick={onRunAgainSameRoster}
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <RefreshCw className="w-4 h-4" />
+            Run Again with Same Roster
+          </button>
+
+          <button
+            type="button"
+            onClick={onReturnToEditor}
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#E6ECF2] bg-[#181F26] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <RotateCcw className="w-4 h-4" />
+            Back to Tribute Editor
+          </button>
+        </div>
       </div>
+
+      {/* Tribute Story Recap / Timeline Modal */}
+      <TributeTimelineModal
+        tribute={selectedTimelineTribute}
+        placement={selectedTimelinePlacement}
+        isVictor={
+          selectedTimelineTribute
+            ? victors.ids.includes(selectedTimelineTribute.id)
+            : false
+        }
+        deathRecord={
+          selectedTimelineTribute
+            ? deathByTributeId.get(selectedTimelineTribute.id)
+            : undefined
+        }
+        pages={pages}
+        onClose={() => setTimelineTributeId(null)}
+      />
     </div>
   );
 };

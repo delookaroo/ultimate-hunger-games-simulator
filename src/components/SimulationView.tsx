@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ChevronDown,
@@ -7,19 +7,47 @@ import {
   ChevronUp,
   Eye,
   EyeOff,
+  FastForward,
   Heart,
+  Info,
   MapPin,
   Package,
+  Search,
   Shield,
+  SkipForward,
   Skull,
+  Sparkles,
   Swords,
   Wind,
+  X,
 } from 'lucide-react';
-import { LOCATION_NAMES, LocationId, LogEntry, SimulationPage } from '../engine/types';
+import {
+  LOCATION_NAMES,
+  LocationId,
+  LogEntry,
+  SimulationPage,
+  TributeSnapshot,
+} from '../engine/types';
 import { formatNameList } from '../engine/weaponsAndText';
+import { LiveArenaMap } from './LiveArenaMap';
 import { PhaseBannerVisual } from './PhaseBannerVisual';
+import { TributeAvatar } from './TributeAvatar';
+import { TributeInspectorModal } from './TributeInspectorModal';
 
 const LOCATION_ORDER: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
+
+type CategoryFilter = 'all' | Exclude<LogEntry['category'], 'system'>;
+
+const CATEGORY_FILTERS: { id: CategoryFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'combat', label: 'Combat' },
+  { id: 'social', label: 'Social' },
+  { id: 'medical', label: 'Medical' },
+  { id: 'hazard', label: 'Hazard' },
+  { id: 'supply', label: 'Supplies' },
+  { id: 'movement', label: 'Movement' },
+  { id: 'sponsor', label: 'Sponsor' },
+];
 
 interface SimulationViewProps {
   pages: SimulationPage[];
@@ -28,6 +56,8 @@ interface SimulationViewProps {
   onToggleHideRoutineSustenance: () => void;
   onPrevPage: () => void;
   onContinue: () => void;
+  onSkipToNextMajor: () => void;
+  onSimulateToEnd: () => void;
   onSelectPage: (index: number) => void;
 }
 
@@ -68,21 +98,34 @@ function CategoryIcon({ cat }: { cat: LogEntry['category'] }) {
     case 'medical':
       return <Skull className={`${cls} text-[#FB7185]`} />;
     case 'sponsor':
-      return <Shield className={`${cls} text-[#38BDF8]`} />;
+      return <Sparkles className={`${cls} text-[#38BDF8]`} />;
     default:
       return <Shield className={`${cls} text-[#94A3B8]`} />;
   }
 }
 
-function LogEntryRow({ entry }: { entry: LogEntry }) {
+function LogEntryRow({
+  entry,
+  highlighted = false,
+}: {
+  entry: LogEntry;
+  highlighted?: boolean;
+}) {
   return (
-    <div className="py-3.5 first:pt-1 last:pb-1 flex gap-3.5">
+    <div
+      className={`py-3.5 first:pt-1 last:pb-1 flex gap-3.5 transition-colors ${
+        highlighted ? 'bg-[#D4AF37]/10 -mx-3 px-3 rounded-lg' : ''
+      }`}
+    >
       <div className="mt-0.5">
         <CategoryIcon cat={entry.category} />
       </div>
       <div className="space-y-1 min-w-0">
-        <div className="text-xs text-[#94A3B8]">
-          {getCategoryLabel(entry.category)}
+        <div className="text-xs text-[#94A3B8] flex items-center gap-2">
+          <span>{getCategoryLabel(entry.category)}</span>
+          {highlighted && (
+            <span className="text-[#D4AF37] font-semibold">· Spotlight</span>
+          )}
         </div>
         <p className="text-sm sm:text-[15px] text-[#E6ECF2] leading-relaxed">
           {entry.text}
@@ -99,10 +142,19 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   onToggleHideRoutineSustenance,
   onPrevPage,
   onContinue,
+  onSkipToNextMajor,
+  onSimulateToEnd,
   onSelectPage,
 }) => {
   const [standingsOpen, setStandingsOpen] = useState(false);
   const [hideDeadTributes, setHideDeadTributes] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [spotlightTributeId, setSpotlightTributeId] = useState<string>('');
+  const [spotlightMode, setSpotlightMode] = useState<'filter' | 'highlight'>('filter');
+  const [selectedRegion, setSelectedRegion] = useState<LocationId | 'all'>('all');
+  const [inspectedTributeId, setInspectedTributeId] = useState<string | null>(null);
+
   const page = pages[currentIndex];
   const aliveCount = page.rosterSnapshot.filter((r) => r.alive).length;
   const deadCount = page.rosterSnapshot.length - aliveCount;
@@ -110,8 +162,50 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     ? page.rosterSnapshot.filter((r) => r.alive)
     : page.rosterSnapshot;
 
-  const isEntryVisible = (entry: LogEntry) =>
-    !hideRoutineSustenance || !entry.isRoutineSustenance;
+  const rosterById = useMemo(
+    () => new Map(page.rosterSnapshot.map((r) => [r.id, r])),
+    [page.rosterSnapshot]
+  );
+
+  const spotlightTribute: TributeSnapshot | null = spotlightTributeId
+    ? rosterById.get(spotlightTributeId) ?? null
+    : null;
+  const inspectedTribute: TributeSnapshot | null = inspectedTributeId
+    ? rosterById.get(inspectedTributeId) ?? null
+    : null;
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const matchesSpotlight = (entry: LogEntry): boolean => {
+    if (!spotlightTribute) return false;
+    if (entry.involvedIds?.includes(spotlightTribute.id)) return true;
+    return entry.text.toLowerCase().includes(spotlightTribute.name.toLowerCase());
+  };
+
+  const isEntryVisible = (entry: LogEntry): boolean => {
+    if (hideRoutineSustenance && entry.isRoutineSustenance) return false;
+    if (categoryFilter !== 'all' && entry.category !== categoryFilter) return false;
+    if (normalizedQuery && !entry.text.toLowerCase().includes(normalizedQuery)) {
+      return false;
+    }
+    if (spotlightTribute && spotlightMode === 'filter' && !matchesSpotlight(entry)) {
+      return false;
+    }
+    return true;
+  };
+
+  const hasActiveFilters =
+    categoryFilter !== 'all' ||
+    normalizedQuery.length > 0 ||
+    Boolean(spotlightTribute) ||
+    selectedRegion !== 'all';
+
+  const clearAllFilters = () => {
+    setCategoryFilter('all');
+    setSearchQuery('');
+    setSpotlightTributeId('');
+    setSelectedRegion('all');
+  };
 
   const hasLocationSections =
     (page.kind === 'day' || page.kind === 'night') &&
@@ -119,6 +213,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
 
   const visibleIntroEntries = (page.introEntries ?? []).filter(isEntryVisible);
   const visibleLocationSections = (page.locationSections ?? [])
+    .filter((sec) => selectedRegion === 'all' || sec.location === selectedRegion)
     .map((sec) => ({
       location: sec.location,
       entries: sec.entries.filter(isEntryVisible),
@@ -143,7 +238,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
           <div className="absolute inset-0 bg-gradient-to-t from-[#0F1419] via-[#0F1419]/70 to-[#0F1419]/25" />
 
           <div className="absolute inset-0 flex flex-col justify-end p-6">
-            <div className="text-xs text-[#D4AF37] font-medium mb-1">
+            <div className="text-xs text-[#D4AF37] font-medium mb-1 font-mono tabular-nums">
               Page {currentIndex + 1} · {aliveCount} of {page.rosterSnapshot.length} Tributes Remaining
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold text-[#F8FAFC]">
@@ -155,7 +250,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
 
         {/* Timeline Controls */}
         <div className="px-6 py-3.5 bg-[#181F26] border-t border-[#2A3441] flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={onPrevPage}
@@ -163,7 +258,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
-              Previous Page
+              Previous
             </button>
 
             <select
@@ -180,16 +275,49 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
             </select>
           </div>
 
-          <button
-            type="button"
-            onClick={onContinue}
-            className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Continue
-            <ChevronRight className="w-4 h-4" />
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onSkipToNextMajor}
+              title="Advance automatically to the next phase with a death or arena event"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <SkipForward className="w-3.5 h-3.5 text-[#D4AF37]" />
+              Next Death / Event
+            </button>
+
+            <button
+              type="button"
+              onClick={onSimulateToEnd}
+              title="Simulate all remaining phases directly to Final Results"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <FastForward className="w-3.5 h-3.5 text-[#D4AF37]" />
+              Simulate to End
+            </button>
+
+            <button
+              type="button"
+              onClick={onContinue}
+              className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Continue
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </section>
+
+      {/* Live Arena Map Widget (shown on non-fallen pages) */}
+      {page.kind !== 'fallen' && (
+        <LiveArenaMap
+          roster={page.rosterSnapshot}
+          teams={page.teamsSnapshot ?? []}
+          activeWeather={page.activeWeather}
+          selectedRegion={selectedRegion}
+          onSelectRegion={setSelectedRegion}
+        />
+      )}
 
       {/* Fallen Page Special View */}
       {page.kind === 'fallen' ? (
@@ -213,13 +341,25 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     key={d.tributeId}
                     className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                   >
-                    <div>
-                      <span className="text-sm font-semibold text-[#F8FAFC]">
-                        {d.name}
-                      </span>
-                      <span className="text-xs text-[#94A3B8] ml-2">
-                        District {d.district} · {d.phaseLabel}
-                      </span>
+                    <div className="flex items-center gap-2.5">
+                      <TributeAvatar
+                        src={d.avatarUrl ?? rosterById.get(d.tributeId)?.avatarUrl}
+                        name={d.name}
+                        size="sm"
+                        grayscale
+                      />
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => setInspectedTributeId(d.tributeId)}
+                          className="text-sm font-semibold text-[#F8FAFC] hover:text-[#D4AF37] transition-colors cursor-pointer"
+                        >
+                          {d.name}
+                        </button>
+                        <span className="text-xs text-[#94A3B8] ml-2">
+                          District {d.district} · {d.phaseLabel}
+                        </span>
+                      </div>
                     </div>
                     <p className="text-sm text-[#EF4444]">
                       Cause of death: {d.causeOfDeath}
@@ -244,12 +384,13 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
             )}
           </section>
 
-          {/* District 1-12 Status & Kills Chart */}
+          {/* District Status & Kills Chart */}
           <section className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#2A3441]">
+            <div className="px-6 py-4 border-b border-[#2A3441] flex items-center justify-between gap-2">
               <h3 className="text-base font-bold text-[#F8FAFC]">
-                Tribute Status & Kill Standings
+                Tribute Status &amp; Kill Standings
               </h3>
+              <span className="text-xs text-[#94A3B8]">Click any tribute to inspect</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
@@ -266,12 +407,25 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                   {page.rosterSnapshot.map((r) => (
                     <tr
                       key={r.id}
-                      className={r.alive ? 'text-[#E6ECF2]' : 'text-[#64748B]'}
+                      onClick={() => setInspectedTributeId(r.id)}
+                      className={`cursor-pointer hover:bg-[#0F1419]/60 transition-colors ${
+                        r.alive ? 'text-[#E6ECF2]' : 'text-[#64748B]'
+                      }`}
                     >
                       <td className="py-3 px-6 font-mono tabular-nums text-xs">
                         District {r.district}
                       </td>
-                      <td className="py-3 px-4 font-semibold">{r.name}</td>
+                      <td className="py-3 px-4 font-semibold">
+                        <div className="flex items-center gap-2">
+                          <TributeAvatar
+                            src={r.avatarUrl}
+                            name={r.name}
+                            size="xs"
+                            grayscale={!r.alive}
+                          />
+                          <span className="hover:text-[#D4AF37]">{r.name}</span>
+                        </div>
+                      </td>
                       <td className="py-3 px-4">
                         <span
                           className={
@@ -334,20 +488,137 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
               </button>
             </div>
 
+            {/* Log Filter Bar: Search + Tribute Spotlight + Category Chips */}
+            <div className="space-y-3 pb-3 border-b border-[#2A3441]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {/* Search input */}
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search chronicle by name or keyword..."
+                    className="w-full pl-8 pr-8 py-1.5 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#D4AF37]"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="Clear search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Tribute Spotlight Selector */}
+                <div className="flex items-center gap-1.5">
+                  <select
+                    aria-label="Spotlight a tribute in the log"
+                    value={spotlightTributeId}
+                    onChange={(e) => setSpotlightTributeId(e.target.value)}
+                    className="flex-1 min-w-0 px-3 py-1.5 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#E6ECF2] focus:outline-none focus:border-[#D4AF37]"
+                  >
+                    <option value="">Tribute Spotlight: All Tributes</option>
+                    {page.rosterSnapshot.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        D{t.district} · {t.name} {t.alive ? '' : '(Deceased)'}
+                      </option>
+                    ))}
+                  </select>
+                  {spotlightTribute && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSpotlightMode((m) => (m === 'filter' ? 'highlight' : 'filter'))
+                        }
+                        className="px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-[#D4AF37]/50 bg-[#D4AF37]/10 text-[#F5D76E] whitespace-nowrap shrink-0 cursor-pointer"
+                        title="Toggle between filtering to only this tribute or highlighting their entries in context"
+                      >
+                        {spotlightMode === 'filter' ? 'Filter' : 'Highlight'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setInspectedTributeId(spotlightTribute.id)}
+                        className="p-1.5 rounded-lg border border-[#2A3441] bg-[#0F1419] text-[#CBD5E1] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 shrink-0 cursor-pointer"
+                        title={`Inspect ${spotlightTribute.name}`}
+                        aria-label={`Inspect ${spotlightTribute.name}`}
+                      >
+                        <Info className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Category Buttons */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {CATEGORY_FILTERS.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setCategoryFilter(cat.id)}
+                      aria-pressed={categoryFilter === cat.id}
+                      className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
+                        categoryFilter === cat.id
+                          ? 'bg-[#D4AF37] text-[#0F1419] border-[#D4AF37] font-semibold'
+                          : 'bg-[#0F1419] text-[#94A3B8] border-[#2A3441] hover:text-[#F8FAFC] hover:border-[#475569]'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={clearAllFilters}
+                    className="text-xs font-medium text-[#D4AF37] hover:underline whitespace-nowrap cursor-pointer"
+                  >
+                    Clear Filters
+                  </button>
+                )}
+              </div>
+            </div>
+
             {page.entries.length === 0 ? (
               <p className="text-sm text-[#94A3B8] py-4">
                 The arena remains quiet throughout this phase.
               </p>
             ) : visibleCount === 0 ? (
-              <p className="text-sm text-[#94A3B8] py-4">
-                All {page.entries.length} events in this phase are routine food and water messages (hidden by your filter).
-              </p>
+              <div className="py-6 text-center space-y-2">
+                <p className="text-sm text-[#94A3B8]">
+                  No log entries match your current filter settings.
+                </p>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={clearAllFilters}
+                    className="text-xs font-medium text-[#D4AF37] hover:underline cursor-pointer"
+                  >
+                    Reset all log filters
+                  </button>
+                )}
+              </div>
             ) : hasLocationSections ? (
               <div className="space-y-5">
                 {visibleIntroEntries.length > 0 && (
                   <div className="divide-y divide-[#2A3441] pb-2 border-b border-[#2A3441]">
                     {visibleIntroEntries.map((entry) => (
-                      <LogEntryRow key={entry.id} entry={entry} />
+                      <LogEntryRow
+                        key={entry.id}
+                        entry={entry}
+                        highlighted={
+                          Boolean(spotlightTribute) &&
+                          spotlightMode === 'highlight' &&
+                          matchesSpotlight(entry)
+                        }
+                      />
                     ))}
                   </div>
                 )}
@@ -371,7 +642,15 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     </div>
                     <div className="px-4 py-2 divide-y divide-[#2A3441]">
                       {section.entries.map((entry) => (
-                        <LogEntryRow key={entry.id} entry={entry} />
+                        <LogEntryRow
+                          key={entry.id}
+                          entry={entry}
+                          highlighted={
+                            Boolean(spotlightTribute) &&
+                            spotlightMode === 'highlight' &&
+                            matchesSpotlight(entry)
+                          }
+                        />
                       ))}
                     </div>
                   </div>
@@ -380,7 +659,15 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                 {visibleOutroEntries.length > 0 && (
                   <div className="divide-y divide-[#2A3441] pt-2 border-t border-[#2A3441]">
                     {visibleOutroEntries.map((entry) => (
-                      <LogEntryRow key={entry.id} entry={entry} />
+                      <LogEntryRow
+                        key={entry.id}
+                        entry={entry}
+                        highlighted={
+                          Boolean(spotlightTribute) &&
+                          spotlightMode === 'highlight' &&
+                          matchesSpotlight(entry)
+                        }
+                      />
                     ))}
                   </div>
                 )}
@@ -388,7 +675,15 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
             ) : (
               <div className="divide-y divide-[#2A3441]">
                 {visibleFlatEntries.map((entry) => (
-                  <LogEntryRow key={entry.id} entry={entry} />
+                  <LogEntryRow
+                    key={entry.id}
+                    entry={entry}
+                    highlighted={
+                      Boolean(spotlightTribute) &&
+                      spotlightMode === 'highlight' &&
+                      matchesSpotlight(entry)
+                    }
+                  />
                 ))}
               </div>
             )}
@@ -410,7 +705,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                 </h2>
                 <p className="text-xs text-[#94A3B8] mt-0.5">
                   {standingsOpen
-                    ? 'Click to hide standings, teams, romances & locations'
+                    ? 'Click any tribute to spotlight or inspect full dossier'
                     : 'Hidden by default to avoid spoilers'}
                 </p>
               </div>
@@ -451,7 +746,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     ) : (
                       <Eye className="w-3.5 h-3.5" />
                     )}
-                    {hideDeadTributes ? 'Dead Tributes Hidden' : 'Hide Dead Tributes'}
+                    {hideDeadTributes ? 'Dead Hidden' : 'Hide Dead'}
                   </button>
                 </div>
 
@@ -461,33 +756,67 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                   </p>
                 ) : (
                   <div className="divide-y divide-[#2A3441] max-h-[600px] overflow-y-auto pr-1">
-                    {visibleStandings.map((r) => (
-                      <div
-                        key={r.id}
-                        className={`py-2.5 first:pt-0 flex items-start justify-between gap-2 text-xs ${
-                          r.alive ? 'text-[#E6ECF2]' : 'text-[#64748B]'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="font-semibold truncate">
-                            D{r.district} · {r.name}
-                          </div>
-                          <div className="text-[#94A3B8] mt-0.5 truncate">
-                            {r.alive
-                              ? `${LOCATION_NAMES[r.location]} · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.teamLeaderName ? ` · Team ${r.teamLeaderName}` : ''}`
-                              : `Deceased · ${r.causeOfDeath ?? 'Killed'}`}
-                          </div>
-                          {r.alive && r.injuryCount > 0 && (
-                            <div className="text-[#F59E0B] mt-0.5 leading-snug">
-                              {r.injuryCount} critical {r.injuryCount === 1 ? 'injury' : 'injuries'} ({r.injuryLabels.join(', ')})
+                    {visibleStandings.map((r) => {
+                      const isSpotlit = spotlightTributeId === r.id;
+                      return (
+                        <div
+                          key={r.id}
+                          className={`py-2.5 first:pt-0 flex items-start justify-between gap-2 text-xs ${
+                            r.alive ? 'text-[#E6ECF2]' : 'text-[#64748B]'
+                          } ${isSpotlit ? 'bg-[#D4AF37]/10 -mx-2 px-2 rounded-md' : ''}`}
+                        >
+                          <div className="min-w-0 flex items-start gap-2 flex-1">
+                            <TributeAvatar
+                              src={r.avatarUrl}
+                              name={r.name}
+                              size="xs"
+                              grayscale={!r.alive}
+                              className="mt-0.5"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSpotlightTributeId((cur) => (cur === r.id ? '' : r.id))
+                                  }
+                                  className={`font-semibold truncate text-left hover:text-[#D4AF37] transition-colors cursor-pointer ${
+                                    isSpotlit ? 'text-[#D4AF37]' : ''
+                                  }`}
+                                  title="Click to spotlight in chronicle"
+                                >
+                                  D{r.district} · {r.name}
+                                </button>
+                              </div>
+                              <div className="text-[#94A3B8] mt-0.5 truncate">
+                                {r.alive
+                                  ? `${LOCATION_NAMES[r.location]} · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.teamLeaderName ? ` · Team ${r.teamLeaderName}` : ''}`
+                                  : `Deceased · ${r.causeOfDeath ?? 'Killed'}`}
+                              </div>
+                              {r.alive && r.injuryCount > 0 && (
+                                <div className="text-[#F59E0B] mt-0.5 leading-snug">
+                                  {r.injuryCount} critical {r.injuryCount === 1 ? 'injury' : 'injuries'} ({r.injuryLabels.join(', ')})
+                                </div>
+                              )}
                             </div>
-                          )}
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="font-mono tabular-nums text-right">
+                              {r.kills} K
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setInspectedTributeId(r.id)}
+                              title={`Inspect ${r.name}'s full dossier`}
+                              aria-label={`Inspect ${r.name}`}
+                              className="p-1 rounded border border-[#2A3441] bg-[#0F1419] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 cursor-pointer"
+                            >
+                              <Info className="w-3 h-3" />
+                            </button>
+                          </div>
                         </div>
-                        <div className="font-mono tabular-nums shrink-0 text-right">
-                          <div>{r.kills} K</div>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
 
@@ -558,8 +887,19 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                           key={rom.id}
                           className="py-2.5 first:pt-0 last:pb-0 text-xs space-y-0.5"
                         >
-                          <div className="font-semibold text-[#F472B6] truncate">
-                            {rom.tributeAName} &amp; {rom.tributeBName}
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`font-semibold truncate ${
+                                rom.isSecretAffair ? 'text-[#F59E0B]' : 'text-[#F472B6]'
+                              }`}
+                            >
+                              {rom.tributeAName} &amp; {rom.tributeBName}
+                            </span>
+                            {rom.isSecretAffair && (
+                              <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-[#F59E0B]">
+                                Secret Affair
+                              </span>
+                            )}
                           </div>
                           <div className="text-[#94A3B8]">
                             District {rom.districtA} &amp; District {rom.districtB}
@@ -639,6 +979,16 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
           <ChevronRight className="w-4 h-4" />
         </button>
       </div>
+
+      {/* Live Tribute Inspector Modal */}
+      <TributeInspectorModal
+        tribute={inspectedTribute}
+        onClose={() => setInspectedTributeId(null)}
+        onSpotlight={(tid) => {
+          setSpotlightTributeId(tid);
+          setSpotlightMode('filter');
+        }}
+      />
     </div>
   );
 };

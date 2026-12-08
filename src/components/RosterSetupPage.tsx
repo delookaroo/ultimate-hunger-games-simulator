@@ -4,18 +4,25 @@ import {
   ChevronUp,
   Dices,
   Download,
+  Heart,
   Minus,
   Pencil,
   Play,
   Plus,
   RotateCcw,
+  Shield,
   SlidersHorizontal,
+  Swords,
+  Trash2,
+  Trophy,
   Upload,
 } from 'lucide-react';
 import homeTributeStagingImg from '../assets/images/home_tribute_staging_1796577873557.jpg';
 import {
   Courage,
   Morality,
+  PreGameRelation,
+  PreGameRelationType,
   Pronouns,
   SimulationConfig,
   TributeSetup,
@@ -25,6 +32,8 @@ import {
   getDefaultTeamSizeCap,
   getDefaultWeaponSpawns,
 } from '../engine/types';
+import { SeasonStatsStore } from '../engine/seasonStats';
+import { TributeAvatar } from './TributeAvatar';
 import { generateBalancedStats } from './TributeModal';
 
 export interface BulkApplyPayload {
@@ -57,10 +66,13 @@ interface RosterSetupPageProps {
     importedTributes: TributeSetup[],
     nextPerDistrict: TributesPerDistrict,
     nextIncludeDistrict13: boolean,
-    hasCustomTotals: boolean
+    hasCustomTotals: boolean,
+    importedRelations?: PreGameRelation[]
   ) => void;
   onBulkApply: (payload: BulkApplyPayload) => void;
   onStartSimulation: () => void;
+  seasonStats: SeasonStatsStore;
+  onResetSeasonStats: () => void;
 }
 
 const DISTRICT_SIZE_OPTIONS: TributesPerDistrict[] = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -90,7 +102,8 @@ const VALID_COURAGES: Courage[] = ['brave', 'neutral', 'cowardly'];
 function serializeRosterToTxt(
   tributes: TributeSetup[],
   tributesPerDistrict: TributesPerDistrict,
-  includeDistrict13: boolean
+  includeDistrict13: boolean,
+  preGameRelations: PreGameRelation[] = []
 ): string {
   const lines: string[] = [
     '# Ultimate Hunger Games Simulator Roster',
@@ -108,6 +121,19 @@ function serializeRosterToTxt(
       `${t.district} | ${t.slot} | ${safeName} | ${t.pronouns} | ${t.morality} | ${t.courage} | ${t.str} | ${t.dex} | ${t.int} | ${t.cha}`
     );
   }
+  const portraits = sorted.filter((t) => t.avatarUrl && t.avatarUrl.trim().length > 0);
+  if (portraits.length > 0) {
+    lines.push('', '# Optional Portraits (TributeId | ImageURLOrData)');
+    for (const t of portraits) {
+      lines.push(`Portrait: ${t.id} | ${t.avatarUrl!.trim()}`);
+    }
+  }
+  if (preGameRelations.length > 0) {
+    lines.push('', '# Optional Pre-Game Relationships (TributeAId | TributeBId | ally|couple|rival)');
+    for (const r of preGameRelations) {
+      lines.push(`Relation: ${r.tributeAId} | ${r.tributeBId} | ${r.type}`);
+    }
+  }
   return lines.join('\n') + '\n';
 }
 
@@ -117,12 +143,15 @@ function parseRosterFromTxt(text: string): {
   includeDistrict13: boolean;
   hasCustomTotals: boolean;
   editedLoaded: number;
+  relations: PreGameRelation[];
   error?: string;
 } {
   const rawLines = text.replace(/\r\n?/g, '\n').split('\n');
   let headerPerDistrict: number | null = null;
   let headerIncludeD13: boolean | null = null;
   const byId = new Map<string, TributeSetup>();
+  const portraitsById = new Map<string, string>();
+  const relations: PreGameRelation[] = [];
   let maxDistrictSeen = 12;
   let maxSlotSeen = 1;
   let hasCustomTotals = false;
@@ -145,6 +174,25 @@ function parseRosterFromTxt(text: string): {
       continue;
     }
 
+    const portraitMatch = /^Portrait\s*:\s*([^|]+?)\s*\|\s*(.+)$/i.exec(line);
+    if (portraitMatch) {
+      const tid = portraitMatch[1].trim();
+      const url = portraitMatch[2].trim();
+      if (tid && url) portraitsById.set(tid, url);
+      continue;
+    }
+
+    const relMatch = /^Relation\s*:\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*(ally|couple|rival)$/i.exec(line);
+    if (relMatch) {
+      relations.push({
+        id: `rel_import_${relations.length + 1}`,
+        tributeAId: relMatch[1].trim(),
+        tributeBId: relMatch[2].trim(),
+        type: relMatch[3].toLowerCase() as PreGameRelationType,
+      });
+      continue;
+    }
+
     const parts = line.split('|').map((p) => p.trim());
     if (parts.length !== 10) {
       return {
@@ -153,6 +201,7 @@ function parseRosterFromTxt(text: string): {
         includeDistrict13: false,
         hasCustomTotals: false,
         editedLoaded: 0,
+        relations: [],
         error: `Invalid format on line ${i + 1}. Expected 10 pipe-separated fields (District | Slot | Name | Pronouns | Morality | Courage | STR | DEX | INT | CHA).`,
       };
     }
@@ -175,6 +224,7 @@ function parseRosterFromTxt(text: string): {
         includeDistrict13: false,
         hasCustomTotals: false,
         editedLoaded: 0,
+        relations: [],
         error: `Invalid district on line ${i + 1} (must be 1 to 13).`,
       };
     }
@@ -185,6 +235,7 @@ function parseRosterFromTxt(text: string): {
         includeDistrict13: false,
         hasCustomTotals: false,
         editedLoaded: 0,
+        relations: [],
         error: `Invalid slot on line ${i + 1} (must be 1 to 8).`,
       };
     }
@@ -195,6 +246,7 @@ function parseRosterFromTxt(text: string): {
         includeDistrict13: false,
         hasCustomTotals: false,
         editedLoaded: 0,
+        relations: [],
         error: `Invalid pronouns "${parts[3]}" on line ${i + 1}.`,
       };
     }
@@ -205,6 +257,7 @@ function parseRosterFromTxt(text: string): {
         includeDistrict13: false,
         hasCustomTotals: false,
         editedLoaded: 0,
+        relations: [],
         error: `Invalid morality "${parts[4]}" on line ${i + 1}.`,
       };
     }
@@ -215,6 +268,7 @@ function parseRosterFromTxt(text: string): {
         includeDistrict13: false,
         hasCustomTotals: false,
         editedLoaded: 0,
+        relations: [],
         error: `Invalid courage "${parts[5]}" on line ${i + 1}.`,
       };
     }
@@ -227,6 +281,7 @@ function parseRosterFromTxt(text: string): {
         includeDistrict13: false,
         hasCustomTotals: false,
         editedLoaded: 0,
+        relations: [],
         error: `Invalid stat values on line ${i + 1} (STR, DEX, INT, CHA must each be integers from 0 to 4).`,
       };
     }
@@ -255,6 +310,13 @@ function parseRosterFromTxt(text: string): {
     });
   }
 
+  for (const [tid, url] of portraitsById.entries()) {
+    const existing = byId.get(tid);
+    if (existing) {
+      existing.avatarUrl = url;
+    }
+  }
+
   if (byId.size === 0) {
     return {
       tributes: [],
@@ -262,6 +324,7 @@ function parseRosterFromTxt(text: string): {
       includeDistrict13: false,
       hasCustomTotals: false,
       editedLoaded: 0,
+      relations: [],
       error: 'No tribute entries were found in the uploaded text file.',
     };
   }
@@ -280,6 +343,7 @@ function parseRosterFromTxt(text: string): {
     includeDistrict13: finalIncludeD13,
     hasCustomTotals,
     editedLoaded,
+    relations,
   };
 }
 
@@ -303,6 +367,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   onImportRoster,
   onBulkApply,
   onStartSimulation,
+  seasonStats,
+  onResetSeasonStats,
 }) => {
   const updateConfig = <K extends keyof SimulationConfig>(
     key: K,
@@ -317,6 +383,10 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   } | null>(null);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [seasonOpen, setSeasonOpen] = useState(false);
+  const [relAId, setRelAId] = useState<string>('');
+  const [relBId, setRelBId] = useState<string>('');
+  const [relType, setRelType] = useState<PreGameRelationType>('ally');
   const [bulkStr, setBulkStr] = useState(2);
   const [bulkDex, setBulkDex] = useState(2);
   const [bulkInt, setBulkInt] = useState(2);
@@ -337,12 +407,40 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   const totalTributes = tributes.length;
   const editedCount = tributes.filter((t) => t.isEdited).length;
   const allReady = editedCount === totalTributes && totalTributes > 0;
+  const preGameEnabled = Boolean(simConfig.preGameRelationshipsEnabled);
+  const preGameRelations = simConfig.preGameRelations ?? [];
+  const tributeById = new Map(tributes.map((t) => [t.id, t]));
+
+  const handleAddPreGameRelation = () => {
+    if (!relAId || !relBId || relAId === relBId) return;
+    const duplicate = preGameRelations.some(
+      (r) =>
+        (r.tributeAId === relAId && r.tributeBId === relBId) ||
+        (r.tributeAId === relBId && r.tributeBId === relAId)
+    );
+    if (duplicate) return;
+    const next: PreGameRelation = {
+      id: `rel_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      tributeAId: relAId,
+      tributeBId: relBId,
+      type: relType,
+    };
+    updateConfig('preGameRelations', [...preGameRelations, next]);
+  };
+
+  const handleRemovePreGameRelation = (id: string) => {
+    updateConfig(
+      'preGameRelations',
+      preGameRelations.filter((r) => r.id !== id)
+    );
+  };
 
   const handleDownloadRoster = () => {
     const content = serializeRosterToTxt(
       tributes,
       tributesPerDistrict,
-      includeDistrict13
+      includeDistrict13,
+      preGameEnabled ? preGameRelations : []
     );
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -376,7 +474,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
         parsed.tributes,
         parsed.tributesPerDistrict,
         parsed.includeDistrict13,
-        parsed.hasCustomTotals
+        parsed.hasCustomTotals,
+        parsed.relations.length > 0 ? parsed.relations : undefined
       );
       const loadedDistricts = parsed.includeDistrict13 ? 13 : 12;
       const loadedTotal = loadedDistricts * parsed.tributesPerDistrict;
@@ -573,6 +672,18 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 <span>Edit game variables</span>
               </label>
 
+              <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={preGameEnabled}
+                  onChange={(e) =>
+                    updateConfig('preGameRelationshipsEnabled', e.target.checked)
+                  }
+                  className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
+                />
+                <span>Pre-game relationships &amp; rivalries</span>
+              </label>
+
               <div className="flex items-center gap-3 text-sm">
                 <span className="font-mono tabular-nums font-semibold text-[#F8FAFC]">
                   {editedCount} / {totalTributes} Tributes Ready
@@ -672,6 +783,258 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
           )}
         </div>
       </section>
+
+      {/* Multi-Game Season Stats Panel (shown when >= 1 game recorded) */}
+      {seasonStats.gamesPlayed > 0 && (
+        <section
+          aria-label="Multi-Game Season Stats"
+          className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden"
+        >
+          <div
+            className={`px-6 py-4 flex flex-wrap items-center justify-between gap-4 ${
+              seasonOpen ? 'border-b border-[#2A3441]' : ''
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Trophy className="w-4 h-4 text-[#D4AF37] shrink-0" />
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-[#F8FAFC]">
+                  Season Leaderboard
+                </h2>
+                <p className="text-xs text-[#94A3B8] font-mono tabular-nums">
+                  {seasonStats.gamesPlayed} {seasonStats.gamesPlayed === 1 ? 'game' : 'games'} recorded · {Object.keys(seasonStats.tributes).length} tracked tributes
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onResetSeasonStats}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:text-[#FCA5A5] hover:border-[#EF4444]/50 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Reset Season
+              </button>
+              <button
+                type="button"
+                onClick={() => setSeasonOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                {seasonOpen ? (
+                  <>
+                    <ChevronUp className="w-3.5 h-3.5" />
+                    Hide Standings
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="w-3.5 h-3.5" />
+                    View Standings
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {seasonOpen && (
+            <div className="p-5 overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#2A3441] text-[#94A3B8]">
+                    <th className="py-2 pr-3 font-semibold">Tribute</th>
+                    <th className="py-2 px-2 font-semibold text-right">Games</th>
+                    <th className="py-2 px-2 font-semibold text-right">Wins</th>
+                    <th className="py-2 px-2 font-semibold text-right">Kills</th>
+                    <th className="py-2 px-2 font-semibold text-right">Romances</th>
+                    <th className="py-2 px-2 font-semibold text-right">Betrayals</th>
+                    <th className="py-2 pl-2 font-semibold text-right">Avg Place</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#2A3441]/60">
+                  {Object.values(seasonStats.tributes)
+                    .sort((a, b) =>
+                      b.wins !== a.wins
+                        ? b.wins - a.wins
+                        : b.totalKills !== a.totalKills
+                        ? b.totalKills - a.totalKills
+                        : a.placementSum / a.gamesPlayed - b.placementSum / b.gamesPlayed
+                    )
+                    .slice(0, 15)
+                    .map((rec) => (
+                      <tr key={rec.key} className="hover:bg-[#0F1419]/60">
+                        <td className="py-2 pr-3">
+                          <div className="flex items-center gap-2">
+                            <TributeAvatar src={rec.avatarUrl} name={rec.name} size="xs" />
+                            <span className="font-semibold text-[#F8FAFC]">{rec.name}</span>
+                            <span className="text-[#64748B]">D{rec.lastDistrict}</span>
+                          </div>
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#CBD5E1]">
+                          {rec.gamesPlayed}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#D4AF37] font-semibold">
+                          {rec.wins}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#F8FAFC]">
+                          {rec.totalKills}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#F472B6]">
+                          {rec.totalRomances}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#FB923C]">
+                          {rec.totalBetrayals}
+                        </td>
+                        <td className="py-2 pl-2 text-right font-mono tabular-nums text-[#94A3B8]">
+                          #{(rec.placementSum / Math.max(1, rec.gamesPlayed)).toFixed(1)}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Pre-Game Relationships & Rivalries Panel (only shown when checked) */}
+      {preGameEnabled && (
+        <section
+          aria-label="Pre-Game Relationships and Rivalries"
+          className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden"
+        >
+          <div className="px-6 py-4 border-b border-[#2A3441] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <Heart className="w-4 h-4 text-[#D4AF37] shrink-0" />
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-[#F8FAFC]">
+                  Pre-Game Relationships &amp; Rivalries
+                </h2>
+                <p className="text-xs text-[#94A3B8]">
+                  Link tributes before the gong sounds as loyal allies, existing romantic couples, or bitter rivals.
+                </p>
+              </div>
+            </div>
+            {preGameRelations.length > 0 && (
+              <button
+                type="button"
+                onClick={() => updateConfig('preGameRelations', [])}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:text-[#FCA5A5] hover:border-[#EF4444]/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Clear All ({preGameRelations.length})
+              </button>
+            )}
+          </div>
+
+          <div className="p-6 space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-medium text-[#CBD5E1]">Tribute A</span>
+                <select
+                  value={relAId}
+                  onChange={(e) => setRelAId(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  <option value="">Select tribute...</option>
+                  {tributes.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      D{t.district} · {t.isEdited && t.name ? t.name : `Tribute ${t.slot}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-medium text-[#CBD5E1]">Relationship Type</span>
+                <select
+                  value={relType}
+                  onChange={(e) => setRelType(e.target.value as PreGameRelationType)}
+                  className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  <option value="ally">Loyal Allies (Start on same team + good deed)</option>
+                  <option value="couple">Romantic Couple (Start in love + same team)</option>
+                  <option value="rival">Bitter Rivals (Start hating each other)</option>
+                </select>
+              </label>
+
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-medium text-[#CBD5E1]">Tribute B</span>
+                <select
+                  value={relBId}
+                  onChange={(e) => setRelBId(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  <option value="">Select tribute...</option>
+                  {tributes
+                    .filter((t) => t.id !== relAId)
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        D{t.district} · {t.isEdited && t.name ? t.name : `Tribute ${t.slot}`}
+                      </option>
+                    ))}
+                </select>
+              </label>
+
+              <button
+                type="button"
+                onClick={handleAddPreGameRelation}
+                disabled={!relAId || !relBId || relAId === relBId}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Link
+              </button>
+            </div>
+
+            {preGameRelations.length === 0 ? (
+              <p className="text-xs text-[#64748B]">
+                No pre-game relationships added yet. Pick two tributes above to create an alliance, romance, or rivalry.
+              </p>
+            ) : (
+              <div className="divide-y divide-[#2A3441] border border-[#2A3441] rounded-lg bg-[#0F1419]">
+                {preGameRelations.map((rel) => {
+                  const tA = tributeById.get(rel.tributeAId);
+                  const tB = tributeById.get(rel.tributeBId);
+                  const labelA = tA
+                    ? `${tA.isEdited && tA.name ? tA.name : `Tribute ${tA.slot}`} (D${tA.district})`
+                    : rel.tributeAId;
+                  const labelB = tB
+                    ? `${tB.isEdited && tB.name ? tB.name : `Tribute ${tB.slot}`} (D${tB.district})`
+                    : rel.tributeBId;
+                  return (
+                    <div
+                      key={rel.id}
+                      className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {rel.type === 'couple' ? (
+                          <Heart className="w-3.5 h-3.5 text-[#F472B6] shrink-0" />
+                        ) : rel.type === 'ally' ? (
+                          <Shield className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                        ) : (
+                          <Swords className="w-3.5 h-3.5 text-[#F87171] shrink-0" />
+                        )}
+                        <span className="font-semibold text-[#F8FAFC] truncate">{labelA}</span>
+                        <span className="text-[#64748B]">↔</span>
+                        <span className="font-semibold text-[#F8FAFC] truncate">{labelB}</span>
+                        <span className="text-[#94A3B8] capitalize">
+                          · {rel.type === 'couple' ? 'Romantic Couple' : rel.type === 'ally' ? 'Loyal Allies' : 'Bitter Rivals'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemovePreGameRelation(rel.id)}
+                        aria-label="Remove relationship"
+                        className="p-1 text-[#94A3B8] hover:text-[#FCA5A5] cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Bulk Apply Panel */}
       <section
@@ -1023,7 +1386,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Event chance
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Arena disaster or Cornucopia restock (default 10%)
+                  Arena disaster or The Feast (default 10%)
                 </span>
                 <select
                   value={simConfig.eventChance}
@@ -1295,7 +1658,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Donation threshold
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Sponsor funds needed for a parachute (default 50)
+                  Sponsor funds needed for a parachute (default 60)
                 </span>
                 <select
                   value={
@@ -1549,14 +1912,21 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                     key={t.id}
                     className="py-3 first:pt-0 last:pb-0 flex items-start justify-between gap-3"
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-[#F8FAFC] truncate">
-                          {t.isEdited && t.name
-                            ? t.name
-                            : `Unassigned Tribute ${t.slot}`}
-                        </span>
-                      </div>
+                    <div className="min-w-0 flex-1 flex items-start gap-2.5">
+                      <TributeAvatar
+                        src={t.avatarUrl}
+                        name={t.isEdited && t.name ? t.name : `Tribute ${t.slot}`}
+                        size="sm"
+                        className="mt-0.5"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold text-[#F8FAFC] truncate">
+                            {t.isEdited && t.name
+                              ? t.name
+                              : `Unassigned Tribute ${t.slot}`}
+                          </span>
+                        </div>
 
                       {t.isEdited ? (
                         <>
@@ -1576,6 +1946,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                           Not yet configured
                         </p>
                       )}
+                      </div>
                     </div>
 
                     <button

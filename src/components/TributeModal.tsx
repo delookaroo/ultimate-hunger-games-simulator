@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
-import { Dices, Minus, Plus, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Dices, ImagePlus, Minus, Plus, Trash2, X } from 'lucide-react';
 import { Courage, Morality, Pronouns, TributeSetup } from '../engine/types';
+import { TributeAvatar } from './TributeAvatar';
 
 interface TributeModalProps {
   tribute: TributeSetup | null;
@@ -94,6 +95,10 @@ export const TributeModal: React.FC<TributeModalProps> = ({
   const [cha, setCha] = useState(2);
   const [morality, setMorality] = useState<Morality>('neutral');
   const [courage, setCourage] = useState<Courage>('neutral');
+  const [avatarUrl, setAvatarUrl] = useState<string>('');
+  const [avatarUrlInput, setAvatarUrlInput] = useState<string>('');
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const avatarFileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (tribute) {
@@ -105,10 +110,76 @@ export const TributeModal: React.FC<TributeModalProps> = ({
       setCha(tribute.cha);
       setMorality(tribute.morality);
       setCourage(tribute.courage);
+      const existingAvatar = tribute.avatarUrl ?? '';
+      setAvatarUrl(existingAvatar);
+      setAvatarUrlInput(existingAvatar.startsWith('data:') ? '' : existingAvatar);
+      setAvatarError(null);
     }
   }, [tribute]);
 
   if (!tribute) return null;
+
+  const handleAvatarFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setAvatarError('Please choose a valid image file (PNG, JPG, WEBP, GIF).');
+      return;
+    }
+    setAvatarError(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawDataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!rawDataUrl) return;
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 160;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height, 1));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, w, h);
+          const compressed = canvas.toDataURL('image/jpeg', 0.82);
+          setAvatarUrl(compressed);
+          setAvatarUrlInput('');
+        } else {
+          setAvatarUrl(rawDataUrl);
+          setAvatarUrlInput('');
+        }
+      };
+      img.onerror = () => {
+        setAvatarError('Could not load that image file.');
+      };
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleApplyAvatarUrl = () => {
+    const trimmed = avatarUrlInput.trim();
+    if (!trimmed) {
+      setAvatarUrl('');
+      setAvatarError(null);
+      return;
+    }
+    if (!/^https?:\/\//i.test(trimmed) && !trimmed.startsWith('data:image/')) {
+      setAvatarError('Image URL must start with http:// or https://.');
+      return;
+    }
+    setAvatarError(null);
+    setAvatarUrl(trimmed);
+  };
+
+  const handleRemoveAvatar = () => {
+    setAvatarUrl('');
+    setAvatarUrlInput('');
+    setAvatarError(null);
+  };
 
   const totalStats = str + dex + intStat + cha;
   const isStatValid = allowCustomStatTotals || totalStats === 8;
@@ -130,6 +201,7 @@ export const TributeModal: React.FC<TributeModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSave) return;
+    const trimmedAvatar = avatarUrl.trim();
     onSave({
       ...tribute,
       name: name.trim(),
@@ -140,6 +212,7 @@ export const TributeModal: React.FC<TributeModalProps> = ({
       cha,
       morality,
       courage,
+      avatarUrl: trimmedAvatar.length > 0 ? trimmedAvatar : undefined,
       isEdited: true,
     });
   };
@@ -387,6 +460,75 @@ export const TributeModal: React.FC<TributeModalProps> = ({
                     {c}
                   </button>
                 ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Optional Avatar Portrait */}
+          <div className="pt-4 border-t border-[#2A3441] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <span className="block text-sm font-medium text-[#E6ECF2]">
+                  Avatar Portrait (Optional)
+                </span>
+                <span className="block text-xs text-[#94A3B8]">
+                  None by default. Upload an image or paste an image URL, or remove anytime.
+                </span>
+              </div>
+              {avatarUrl && (
+                <button
+                  type="button"
+                  onClick={handleRemoveAvatar}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#FCA5A5] bg-[#0F1419] border border-[#EF4444]/40 rounded-lg hover:bg-[#EF4444]/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Remove Portrait
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              {avatarUrl && (
+                <TributeAvatar src={avatarUrl} name={name || 'Tribute'} size="lg" />
+              )}
+              <div className="flex-1 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={avatarFileRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleAvatarFileUpload}
+                    className="hidden"
+                    aria-label="Upload tribute avatar portrait"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => avatarFileRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <ImagePlus className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    {avatarUrl ? 'Replace Image File' : 'Upload Image File'}
+                  </button>
+                  <div className="flex-1 min-w-[200px] flex items-center gap-1.5">
+                    <input
+                      type="url"
+                      value={avatarUrlInput}
+                      onChange={(e) => setAvatarUrlInput(e.target.value)}
+                      placeholder="Or paste image URL (https://...)"
+                      className="flex-1 px-3 py-1.5 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#D4AF37]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleApplyAvatarUrl}
+                      className="px-2.5 py-1.5 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37] whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Set URL
+                    </button>
+                  </div>
+                </div>
+                {avatarError && (
+                  <p className="text-xs text-[#FCA5A5]">{avatarError}</p>
+                )}
               </div>
             </div>
           </div>

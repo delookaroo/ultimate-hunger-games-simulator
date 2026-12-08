@@ -1,0 +1,381 @@
+import React from 'react';
+import {
+  Activity,
+  Award,
+  Flame,
+  Heart,
+  Package,
+  Shield,
+  Skull,
+  Swords,
+  Users,
+  X,
+} from 'lucide-react';
+import { LOCATION_NAMES, TributeSnapshot } from '../engine/types';
+import { TributeAvatar } from './TributeAvatar';
+
+interface TributeInspectorModalProps {
+  tribute: TributeSnapshot | null;
+  onClose: () => void;
+  onSpotlight?: (tributeId: string) => void;
+}
+
+export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
+  tribute,
+  onClose,
+  onSpotlight,
+}) => {
+  if (!tribute) return null;
+
+  const totalFood = Math.round((tribute.treatedFood + tribute.untreatedFood) * 10) / 10;
+  const totalWater = Math.round((tribute.treatedWater + tribute.untreatedWater) * 10) / 10;
+
+  const statRows: { label: string; current: number; base: number }[] = [
+    { label: 'STR', current: tribute.str, base: tribute.initialStr },
+    { label: 'DEX', current: tribute.dex, base: tribute.initialDex },
+    { label: 'INT', current: tribute.int, base: tribute.initialInt },
+    { label: 'CHA', current: tribute.cha, base: tribute.initialCha },
+  ];
+
+  const medicalItems: { label: string; count: number }[] = [
+    { label: 'Bandages', count: tribute.bandages },
+    { label: 'Medicinal Herbs', count: tribute.medicinalHerbs },
+    { label: 'Ointment', count: tribute.ointment },
+    { label: 'Antibiotics', count: tribute.antibiotics },
+    { label: 'Antipsychotics', count: tribute.antipsychotics },
+  ].filter((item) => item.count > 0);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="tribute-inspector-title"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-2xl bg-[#181F26] border border-[#2A3441] rounded-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="px-6 py-4 border-b border-[#2A3441] flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <TributeAvatar
+              src={tribute.avatarUrl}
+              name={tribute.name}
+              size="lg"
+              grayscale={!tribute.alive}
+            />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2
+                  id="tribute-inspector-title"
+                  className="text-xl font-bold text-[#F8FAFC] truncate"
+                >
+                  {tribute.name}
+                </h2>
+                <span
+                  className={`text-xs font-semibold ${
+                    tribute.alive ? 'text-[#10B981]' : 'text-[#EF4444]'
+                  }`}
+                >
+                  {tribute.alive ? 'Alive' : 'Deceased'}
+                </span>
+              </div>
+              <p className="text-xs text-[#94A3B8] mt-0.5">
+                District {tribute.district} · {tribute.pronouns} ·{' '}
+                <span className="capitalize">{tribute.morality}</span> ·{' '}
+                <span className="capitalize">{tribute.courage}</span>
+                {tribute.alive ? ` · ${LOCATION_NAMES[tribute.location]}` : ''}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {onSpotlight && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSpotlight(tribute.id);
+                  onClose();
+                }}
+                className="px-3 py-1.5 text-xs font-medium text-[#D4AF37] bg-[#0F1419] border border-[#D4AF37]/40 rounded-lg hover:bg-[#D4AF37]/10 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Spotlight in Log
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close tribute inspector"
+              className="p-2 text-[#94A3B8] hover:text-[#F8FAFC] rounded-lg hover:bg-[#0F1419] transition-colors cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="p-6 overflow-y-auto space-y-5 text-sm">
+          {!tribute.alive && tribute.causeOfDeath && (
+            <div className="p-3.5 rounded-lg bg-[#EF4444]/10 border border-[#EF4444]/30 text-xs text-[#FECACA] flex items-start gap-2.5">
+              <Skull className="w-4 h-4 text-[#F87171] shrink-0 mt-0.5" />
+              <div>
+                <span className="font-semibold text-[#F8FAFC]">Cause of Death: </span>
+                {tribute.causeOfDeath}
+              </div>
+            </div>
+          )}
+
+          {/* Core Stats + Popularity */}
+          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
+            {statRows.map((s) => {
+              const penalized = s.current < s.base;
+              return (
+                <div
+                  key={s.label}
+                  className="p-3 rounded-lg bg-[#0F1419] border border-[#2A3441] text-center"
+                >
+                  <div className="text-[11px] text-[#94A3B8] font-medium">{s.label}</div>
+                  <div
+                    className={`mt-1 text-lg font-mono tabular-nums font-bold ${
+                      penalized ? 'text-[#F87171]' : 'text-[#F8FAFC]'
+                    }`}
+                  >
+                    {s.current}
+                    {penalized && (
+                      <span className="text-xs font-normal text-[#64748B] ml-1">
+                        /{s.base}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+            <div className="p-3 rounded-lg bg-[#0F1419] border border-[#2A3441] text-center">
+              <div className="text-[11px] text-[#94A3B8] font-medium">Popularity</div>
+              <div className="mt-1 text-lg font-mono tabular-nums font-bold text-[#D4AF37]">
+                {tribute.popularity}
+              </div>
+              {tribute.spotlightPopularityBonus > 0 && (
+                <div className="text-[10px] font-mono tabular-nums text-[#F59E0B]">
+                  +{tribute.spotlightPopularityBonus} spotlight
+                </div>
+              )}
+            </div>
+            <div className="p-3 rounded-lg bg-[#0F1419] border border-[#2A3441] text-center">
+              <div className="text-[11px] text-[#94A3B8] font-medium">Sponsor Fund</div>
+              <div className="mt-1 text-lg font-mono tabular-nums font-bold text-[#38BDF8]">
+                {tribute.donationFund}
+              </div>
+            </div>
+          </div>
+
+          {/* Equipment & Supplies */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="p-4 rounded-lg bg-[#0F1419] border border-[#2A3441] space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#F8FAFC]">
+                <Shield className="w-3.5 h-3.5 text-[#D4AF37]" />
+                Gear &amp; Loadout
+              </div>
+              <div className="space-y-1.5 text-xs">
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#94A3B8]">Weapon</span>
+                  <span className="text-[#F8FAFC] font-medium text-right">
+                    {tribute.weaponName}
+                    {tribute.weaponPoisoned ? ' (Poisoned)' : ''}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#94A3B8]">Armor</span>
+                  <span className="text-[#F8FAFC] font-medium text-right">
+                    {tribute.armorName}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#94A3B8]">Trap</span>
+                  <span className="text-[#F8FAFC] font-medium capitalize text-right">
+                    {tribute.trap ?? 'None'}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#94A3B8]">Water Filter</span>
+                  <span className="text-[#F8FAFC] font-medium text-right">
+                    {tribute.hasWaterFilter ? 'Yes' : 'No'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-lg bg-[#0F1419] border border-[#2A3441] space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#F8FAFC]">
+                <Package className="w-3.5 h-3.5 text-[#D4AF37]" />
+                Supplies &amp; Medical
+              </div>
+              <div className="space-y-1.5 text-xs font-mono tabular-nums">
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#94A3B8] font-sans">Food</span>
+                  <span className="text-[#F8FAFC]">
+                    {totalFood} lb ({tribute.treatedFood} treated · {tribute.untreatedFood} raw)
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#94A3B8] font-sans">Water</span>
+                  <span className="text-[#F8FAFC]">
+                    {totalWater} gal ({tribute.treatedWater} clean · {tribute.untreatedWater} raw)
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#94A3B8] font-sans">Medical</span>
+                  <span className="text-[#F8FAFC] font-sans text-right">
+                    {medicalItems.length > 0
+                      ? medicalItems.map((m) => `${m.label} ×${m.count}`).join(', ')
+                      : 'None'}
+                  </span>
+                </div>
+                {tribute.nightlockBerries > 0 && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#94A3B8] font-sans">Nightlock Berries</span>
+                    <span className="text-[#C084FC]">
+                      ×{tribute.nightlockBerries} ({tribute.knowsNightlock ? 'Recognized' : 'Unknown'})
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Survival Meters & Critical Injuries */}
+          <div className="p-4 rounded-lg bg-[#0F1419] border border-[#2A3441] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#F8FAFC]">
+                <Activity className="w-3.5 h-3.5 text-[#D4AF37]" />
+                Vital Signs &amp; Critical Injuries
+              </div>
+              <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+                Hunger {tribute.hunger}/{tribute.hungerThreshold} · Thirst {tribute.thirst}/{tribute.thirstThreshold} · Insanity {tribute.insanityPoints}/{tribute.insanityThreshold}
+              </span>
+            </div>
+
+            {tribute.injuryDetails.length === 0 ? (
+              <p className="text-xs text-[#10B981]">No active critical injuries.</p>
+            ) : (
+              <div className="divide-y divide-[#2A3441]">
+                {tribute.injuryDetails.map((inj, idx) => (
+                  <div
+                    key={`${inj.label}_${idx}`}
+                    className="py-2 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div>
+                      <span className="font-medium text-[#FCA5A5] capitalize">
+                        {inj.label}
+                      </span>
+                      {inj.isBandaged && (
+                        <span className="ml-2 text-[#10B981]">· Bandaged</span>
+                      )}
+                      {inj.causedByName && (
+                        <span className="ml-2 text-[#94A3B8]">
+                          · Inflicted by {inj.causedByName}
+                        </span>
+                      )}
+                    </div>
+                    {typeof inj.daysRemaining === 'number' && (
+                      <span className="font-mono tabular-nums text-[#CBD5E1]">
+                        {inj.daysRemaining}d remaining
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Social, Romances, Grudges & Kills */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="p-4 rounded-lg bg-[#0F1419] border border-[#2A3441] space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#F8FAFC]">
+                <Users className="w-3.5 h-3.5 text-[#D4AF37]" />
+                Social Standing &amp; Deeds
+              </div>
+              <div className="space-y-1.5 text-xs">
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#94A3B8]">Alliance</span>
+                  <span className="text-[#F8FAFC] text-right">
+                    {tribute.teamLeaderName ? `Team ${tribute.teamLeaderName}` : 'Solo'}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#94A3B8] inline-flex items-center gap-1">
+                    <Heart className="w-3 h-3 text-[#F472B6]" />
+                    Romance
+                  </span>
+                  <span className="text-[#F8FAFC] text-right">
+                    {tribute.loverName ?? 'None'}
+                  </span>
+                </div>
+                {tribute.secretAffairNames.length > 0 && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#94A3B8]">Secret Affairs</span>
+                    <span className="text-[#FBBF24] text-right">
+                      {tribute.secretAffairNames.join(', ')}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between gap-2">
+                  <span className="text-[#94A3B8] inline-flex items-center gap-1">
+                    <Award className="w-3 h-3 text-[#10B981]" />
+                    Deeds
+                  </span>
+                  <span className="font-mono tabular-nums text-[#F8FAFC]">
+                    {tribute.goodDeedsGiven} good · {tribute.badDeedsCommitted} bad
+                  </span>
+                </div>
+              </div>
+
+              {tribute.hatedEntries.length > 0 && (
+                <div className="pt-2 border-t border-[#2A3441] space-y-1">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#FCA5A5]">
+                    <Flame className="w-3 h-3" />
+                    Current Grudges ({tribute.hatedEntries.length})
+                  </div>
+                  {tribute.hatedEntries.map((h, i) => (
+                    <p key={i} className="text-[11px] text-[#CBD5E1]">
+                      <span className="font-semibold text-[#F8FAFC]">{h.targetName}:</span>{' '}
+                      {h.reason}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 rounded-lg bg-[#0F1419] border border-[#2A3441] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#F8FAFC]">
+                  <Swords className="w-3.5 h-3.5 text-[#EF4444]" />
+                  Confirmed Kills
+                </div>
+                <span className="text-xs font-mono tabular-nums font-bold text-[#F8FAFC]">
+                  {tribute.kills}
+                </span>
+              </div>
+              {tribute.killedNames.length === 0 ? (
+                <p className="text-xs text-[#64748B]">No kills recorded yet.</p>
+              ) : (
+                <ul className="space-y-1 text-xs text-[#CBD5E1]">
+                  {tribute.killedNames.map((victim, idx) => (
+                    <li key={`${victim}_${idx}`} className="flex items-center gap-2">
+                      <span className="font-mono tabular-nums text-[#64748B] w-4">
+                        {idx + 1}.
+                      </span>
+                      <span>{victim}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

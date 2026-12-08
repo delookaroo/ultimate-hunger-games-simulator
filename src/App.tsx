@@ -14,9 +14,16 @@ import {
 } from './components/TributeModal';
 import { advanceSimulation, createInitialSimulation } from './engine/simulator';
 import {
+  SeasonStatsStore,
+  clearSeasonStats,
+  loadSeasonStats,
+  recordCompletedGameToSeason,
+} from './engine/seasonStats';
+import {
   Courage,
   EngineState,
   Morality,
+  PreGameRelation,
   Pronouns,
   SimulationConfig,
   SimulationPage,
@@ -73,6 +80,10 @@ export default function App() {
   const [pages, setPages] = useState<SimulationPage[]>([]);
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const [hideRoutineSustenance, setHideRoutineSustenance] = useState(false);
+  const [gameSessionId, setGameSessionId] = useState<string>('');
+  const [seasonStats, setSeasonStats] = useState<SeasonStatsStore>(() =>
+    loadSeasonStats()
+  );
 
   const districtCount = includeDistrict13 ? 13 : 12;
   const roster = allSlots.filter(
@@ -168,7 +179,8 @@ export default function App() {
     importedTributes: TributeSetup[],
     nextPerDistrict: TributesPerDistrict,
     nextIncludeDistrict13: boolean,
-    hasCustomTotals: boolean
+    hasCustomTotals: boolean,
+    importedRelations?: PreGameRelation[]
   ) => {
     const byId = new Map(importedTributes.map((t) => [t.id, t]));
     setAllSlots(
@@ -181,6 +193,13 @@ export default function App() {
     if (hasCustomTotals) {
       setAllowCustomStatTotals(true);
     }
+    setSimConfig((prev) => ({
+      ...prev,
+      preGameRelationshipsEnabled: Boolean(
+        importedRelations && importedRelations.length > 0
+      ),
+      preGameRelations: importedRelations ?? [],
+    }));
   };
 
   const handleBulkApply = (payload: BulkApplyPayload) => {
@@ -257,18 +276,45 @@ export default function App() {
     });
   };
 
-  const handleStartSimulation = () => {
+  const recordIfResults = (page: SimulationPage, sessionId: string) => {
+    if (page.kind === 'results' && sessionId) {
+      setSeasonStats(recordCompletedGameToSeason(page, sessionId));
+    }
+  };
+
+  const launchFreshSimulation = () => {
     if (!allReady) return;
+    const nextSessionId = `game_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const { engineState: initEngine, initialPage } = createInitialSimulation(
       roster,
       simConfig
     );
+    setGameSessionId(nextSessionId);
     setEngineState(initEngine);
     setPages([initialPage]);
     setCurrentPageIndex(0);
     setMode('simulating');
+    recordIfResults(initialPage, nextSessionId);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const handleStartSimulation = () => {
+    launchFreshSimulation();
+  };
+
+  const handleRunAgainSameRoster = () => {
+    launchFreshSimulation();
+  };
+
+  const handleResetSeasonStats = () => {
+    setSeasonStats(clearSeasonStats());
+  };
+
+  const isMajorMilestonePage = (p: SimulationPage): boolean =>
+    p.kind === 'results' ||
+    p.kind === 'event' ||
+    p.kind === 'final_event' ||
+    (p.kind === 'fallen' && (p.fallenThisCycle?.length ?? 0) > 0);
 
   const handleContinue = () => {
     if (currentPageIndex < pages.length - 1) {
@@ -282,6 +328,73 @@ export default function App() {
     setEngineState(nextEngine);
     setPages((prev) => [...prev, nextPage]);
     setCurrentPageIndex((idx) => idx + 1);
+    recordIfResults(nextPage, gameSessionId);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSkipToNextMajor = () => {
+    // First check already-generated pages ahead
+    for (let i = currentPageIndex + 1; i < pages.length; i++) {
+      if (isMajorMilestonePage(pages[i])) {
+        setCurrentPageIndex(i);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+    }
+    if (!engineState) return;
+    if (pages[pages.length - 1]?.kind === 'results') {
+      setCurrentPageIndex(pages.length - 1);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    let curEngine = engineState;
+    const addedPages: SimulationPage[] = [];
+    for (let step = 0; step < 200; step++) {
+      const { engineState: nextEngine, page: nextPage } =
+        advanceSimulation(curEngine);
+      curEngine = nextEngine;
+      addedPages.push(nextPage);
+      if (isMajorMilestonePage(nextPage)) {
+        break;
+      }
+    }
+
+    if (addedPages.length === 0) return;
+    const lastPage = addedPages[addedPages.length - 1];
+    setEngineState(curEngine);
+    setPages((prev) => [...prev, ...addedPages]);
+    setCurrentPageIndex(pages.length + addedPages.length - 1);
+    recordIfResults(lastPage, gameSessionId);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSimulateToEnd = () => {
+    if (pages[pages.length - 1]?.kind === 'results') {
+      setCurrentPageIndex(pages.length - 1);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (!engineState) return;
+
+    let curEngine = engineState;
+    const addedPages: SimulationPage[] = [];
+    for (let step = 0; step < 400; step++) {
+      const { engineState: nextEngine, page: nextPage } =
+        advanceSimulation(curEngine);
+      curEngine = nextEngine;
+      addedPages.push(nextPage);
+      if (nextPage.kind === 'results') {
+        break;
+      }
+    }
+
+    if (addedPages.length === 0) return;
+    const lastPage = addedPages[addedPages.length - 1];
+    setEngineState(curEngine);
+    setPages((prev) => [...prev, ...addedPages]);
+    setCurrentPageIndex(pages.length + addedPages.length - 1);
+    recordIfResults(lastPage, gameSessionId);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -399,13 +512,19 @@ export default function App() {
             onImportRoster={handleImportRoster}
             onBulkApply={handleBulkApply}
             onStartSimulation={handleStartSimulation}
+            seasonStats={seasonStats}
+            onResetSeasonStats={handleResetSeasonStats}
           />
         ) : activePage?.kind === 'results' ? (
           <ResultsPage
             page={activePage}
+            pages={pages}
             canGoBack={currentPageIndex > 0}
             onPrevPage={handlePrevPage}
             onReturnToEditor={handleReturnToEditor}
+            onRunAgainSameRoster={handleRunAgainSameRoster}
+            seasonStats={seasonStats}
+            onResetSeasonStats={handleResetSeasonStats}
           />
         ) : activePage ? (
           <SimulationView
@@ -417,6 +536,8 @@ export default function App() {
             }
             onPrevPage={handlePrevPage}
             onContinue={handleContinue}
+            onSkipToNextMajor={handleSkipToNextMajor}
+            onSimulateToEnd={handleSimulateToEnd}
             onSelectPage={handleSelectPage}
           />
         ) : null}
