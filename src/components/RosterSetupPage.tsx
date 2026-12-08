@@ -1,14 +1,16 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
   Dices,
+  Download,
   Minus,
   Pencil,
   Play,
   Plus,
   RotateCcw,
   SlidersHorizontal,
+  Upload,
 } from 'lucide-react';
 import homeTributeStagingImg from '../assets/images/home_tribute_staging_1796577873557.jpg';
 import {
@@ -37,6 +39,8 @@ export interface BulkApplyPayload {
 interface RosterSetupPageProps {
   tributes: TributeSetup[];
   tributesPerDistrict: TributesPerDistrict;
+  includeDistrict13: boolean;
+  onToggleDistrict13: (include: boolean) => void;
   allowCustomStatTotals: boolean;
   onToggleCustomStatTotals: (allow: boolean) => void;
   editVariablesOpen: boolean;
@@ -49,24 +53,21 @@ interface RosterSetupPageProps {
   onAutoFillRemaining: () => void;
   onRandomizeAll: () => void;
   onResetAll: () => void;
+  onImportRoster: (
+    importedTributes: TributeSetup[],
+    nextPerDistrict: TributesPerDistrict,
+    nextIncludeDistrict13: boolean,
+    hasCustomTotals: boolean
+  ) => void;
   onBulkApply: (payload: BulkApplyPayload) => void;
   onStartSimulation: () => void;
 }
 
-const DISTRICT_SIZE_OPTIONS: { count: TributesPerDistrict; total: number }[] = [
-  { count: 1, total: 12 },
-  { count: 2, total: 24 },
-  { count: 3, total: 36 },
-  { count: 4, total: 48 },
-  { count: 5, total: 60 },
-  { count: 6, total: 72 },
-  { count: 7, total: 84 },
-  { count: 8, total: 96 },
-];
+const DISTRICT_SIZE_OPTIONS: TributesPerDistrict[] = [1, 2, 3, 4, 5, 6, 7, 8];
 
 const PERCENT_STEP_5 = Array.from({ length: 21 }, (_, i) => i * 5);
-const COUNT_0_TO_96 = Array.from({ length: 97 }, (_, i) => i);
-const COUNT_1_TO_96 = Array.from({ length: 96 }, (_, i) => i + 1);
+const COUNT_0_TO_104 = Array.from({ length: 105 }, (_, i) => i);
+const COUNT_1_TO_104 = Array.from({ length: 104 }, (_, i) => i + 1);
 const RATE_MULTIPLIERS_10 = [0, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const TEAM_ODDS_MULTIPLIERS = [0, 0.5, 1, 2, 3, 4, 5];
 const DONATION_THRESHOLD_VALUES = [
@@ -82,9 +83,211 @@ function formatMultiplierLabel(val: number, zeroLabel = '0x (Off)'): string {
   return `${val}x`;
 }
 
+const VALID_PRONOUNS: Pronouns[] = ['he/him', 'she/her', 'they/them'];
+const VALID_MORALITIES: Morality[] = ['good', 'neutral', 'evil'];
+const VALID_COURAGES: Courage[] = ['brave', 'neutral', 'cowardly'];
+
+function serializeRosterToTxt(
+  tributes: TributeSetup[],
+  tributesPerDistrict: TributesPerDistrict,
+  includeDistrict13: boolean
+): string {
+  const lines: string[] = [
+    '# Ultimate Hunger Games Simulator Roster',
+    '# Format: District | Slot | Name | Pronouns | Morality | Courage | STR | DEX | INT | CHA',
+    `TributesPerDistrict: ${tributesPerDistrict}`,
+    `IncludeDistrict13: ${includeDistrict13 ? 'true' : 'false'}`,
+    '',
+  ];
+  const sorted = [...tributes].sort((a, b) =>
+    a.district !== b.district ? a.district - b.district : a.slot - b.slot
+  );
+  for (const t of sorted) {
+    const safeName = (t.isEdited ? t.name : '').replace(/\|/g, '/').trim();
+    lines.push(
+      `${t.district} | ${t.slot} | ${safeName} | ${t.pronouns} | ${t.morality} | ${t.courage} | ${t.str} | ${t.dex} | ${t.int} | ${t.cha}`
+    );
+  }
+  return lines.join('\n') + '\n';
+}
+
+function parseRosterFromTxt(text: string): {
+  tributes: TributeSetup[];
+  tributesPerDistrict: TributesPerDistrict;
+  includeDistrict13: boolean;
+  hasCustomTotals: boolean;
+  editedLoaded: number;
+  error?: string;
+} {
+  const rawLines = text.replace(/\r\n?/g, '\n').split('\n');
+  let headerPerDistrict: number | null = null;
+  let headerIncludeD13: boolean | null = null;
+  const byId = new Map<string, TributeSetup>();
+  let maxDistrictSeen = 12;
+  let maxSlotSeen = 1;
+  let hasCustomTotals = false;
+
+  for (let i = 0; i < rawLines.length; i++) {
+    const line = rawLines[i].trim();
+    if (!line || line.startsWith('#')) continue;
+
+    const perMatch = /^TributesPerDistrict\s*:\s*(\d+)$/i.exec(line);
+    if (perMatch) {
+      const parsed = Number(perMatch[1]);
+      if (parsed >= 1 && parsed <= 8) headerPerDistrict = parsed;
+      continue;
+    }
+
+    const d13Match = /^IncludeDistrict13\s*:\s*(true|false|yes|no|1|0)$/i.exec(line);
+    if (d13Match) {
+      const val = d13Match[1].toLowerCase();
+      headerIncludeD13 = val === 'true' || val === 'yes' || val === '1';
+      continue;
+    }
+
+    const parts = line.split('|').map((p) => p.trim());
+    if (parts.length !== 10) {
+      return {
+        tributes: [],
+        tributesPerDistrict: 2,
+        includeDistrict13: false,
+        hasCustomTotals: false,
+        editedLoaded: 0,
+        error: `Invalid format on line ${i + 1}. Expected 10 pipe-separated fields (District | Slot | Name | Pronouns | Morality | Courage | STR | DEX | INT | CHA).`,
+      };
+    }
+
+    const district = Number(parts[0]);
+    const slot = Number(parts[1]);
+    const name = parts[2];
+    const pronounsRaw = parts[3].toLowerCase() as Pronouns;
+    const moralityRaw = parts[4].toLowerCase() as Morality;
+    const courageRaw = parts[5].toLowerCase() as Courage;
+    const str = Number(parts[6]);
+    const dex = Number(parts[7]);
+    const intStat = Number(parts[8]);
+    const cha = Number(parts[9]);
+
+    if (!Number.isInteger(district) || district < 1 || district > 13) {
+      return {
+        tributes: [],
+        tributesPerDistrict: 2,
+        includeDistrict13: false,
+        hasCustomTotals: false,
+        editedLoaded: 0,
+        error: `Invalid district on line ${i + 1} (must be 1 to 13).`,
+      };
+    }
+    if (!Number.isInteger(slot) || slot < 1 || slot > 8) {
+      return {
+        tributes: [],
+        tributesPerDistrict: 2,
+        includeDistrict13: false,
+        hasCustomTotals: false,
+        editedLoaded: 0,
+        error: `Invalid slot on line ${i + 1} (must be 1 to 8).`,
+      };
+    }
+    if (!VALID_PRONOUNS.includes(pronounsRaw)) {
+      return {
+        tributes: [],
+        tributesPerDistrict: 2,
+        includeDistrict13: false,
+        hasCustomTotals: false,
+        editedLoaded: 0,
+        error: `Invalid pronouns "${parts[3]}" on line ${i + 1}.`,
+      };
+    }
+    if (!VALID_MORALITIES.includes(moralityRaw)) {
+      return {
+        tributes: [],
+        tributesPerDistrict: 2,
+        includeDistrict13: false,
+        hasCustomTotals: false,
+        editedLoaded: 0,
+        error: `Invalid morality "${parts[4]}" on line ${i + 1}.`,
+      };
+    }
+    if (!VALID_COURAGES.includes(courageRaw)) {
+      return {
+        tributes: [],
+        tributesPerDistrict: 2,
+        includeDistrict13: false,
+        hasCustomTotals: false,
+        editedLoaded: 0,
+        error: `Invalid courage "${parts[5]}" on line ${i + 1}.`,
+      };
+    }
+    if (
+      ![str, dex, intStat, cha].every((n) => Number.isInteger(n) && n >= 0 && n <= 4)
+    ) {
+      return {
+        tributes: [],
+        tributesPerDistrict: 2,
+        includeDistrict13: false,
+        hasCustomTotals: false,
+        editedLoaded: 0,
+        error: `Invalid stat values on line ${i + 1} (STR, DEX, INT, CHA must each be integers from 0 to 4).`,
+      };
+    }
+
+    const isEdited = name.length > 0;
+    if (isEdited && str + dex + intStat + cha !== 8) {
+      hasCustomTotals = true;
+    }
+    if (district > maxDistrictSeen) maxDistrictSeen = district;
+    if (slot > maxSlotSeen) maxSlotSeen = slot;
+
+    const id = `d${district}_s${slot}`;
+    byId.set(id, {
+      id,
+      district,
+      slot: slot as TributeSetup['slot'],
+      name,
+      pronouns: pronounsRaw,
+      str,
+      dex,
+      int: intStat,
+      cha,
+      morality: moralityRaw,
+      courage: courageRaw,
+      isEdited,
+    });
+  }
+
+  if (byId.size === 0) {
+    return {
+      tributes: [],
+      tributesPerDistrict: 2,
+      includeDistrict13: false,
+      hasCustomTotals: false,
+      editedLoaded: 0,
+      error: 'No tribute entries were found in the uploaded text file.',
+    };
+  }
+
+  const tributes = Array.from(byId.values());
+  const finalPerDistrict = Math.min(
+    8,
+    Math.max(1, headerPerDistrict ?? maxSlotSeen, maxSlotSeen)
+  ) as TributesPerDistrict;
+  const finalIncludeD13 = (headerIncludeD13 ?? false) || maxDistrictSeen >= 13;
+  const editedLoaded = tributes.filter((t) => t.isEdited).length;
+
+  return {
+    tributes,
+    tributesPerDistrict: finalPerDistrict,
+    includeDistrict13: finalIncludeD13,
+    hasCustomTotals,
+    editedLoaded,
+  };
+}
+
 export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   tributes,
   tributesPerDistrict,
+  includeDistrict13,
+  onToggleDistrict13,
   allowCustomStatTotals,
   onToggleCustomStatTotals,
   editVariablesOpen,
@@ -97,6 +300,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   onAutoFillRemaining,
   onRandomizeAll,
   onResetAll,
+  onImportRoster,
   onBulkApply,
   onStartSimulation,
 }) => {
@@ -106,6 +310,11 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   ) => {
     onChangeSimConfig({ ...simConfig, [key]: value });
   };
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [rosterFileStatus, setRosterFileStatus] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkStr, setBulkStr] = useState(2);
@@ -124,9 +333,66 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   const [autoNameUnnamed, setAutoNameUnnamed] = useState(true);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
+  const districtCount = includeDistrict13 ? 13 : 12;
   const totalTributes = tributes.length;
   const editedCount = tributes.filter((t) => t.isEdited).length;
   const allReady = editedCount === totalTributes && totalTributes > 0;
+
+  const handleDownloadRoster = () => {
+    const content = serializeRosterToTxt(
+      tributes,
+      tributesPerDistrict,
+      includeDistrict13
+    );
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `hunger-games-roster-${districtCount}d-${totalTributes}t.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setRosterFileStatus({
+      type: 'success',
+      message: `Downloaded roster file (${editedCount}/${totalTributes} configured tributes across ${districtCount} districts).`,
+    });
+  };
+
+  const handleUploadRosterFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = typeof reader.result === 'string' ? reader.result : '';
+      const parsed = parseRosterFromTxt(content);
+      if (parsed.error) {
+        setRosterFileStatus({ type: 'error', message: parsed.error });
+        return;
+      }
+      onImportRoster(
+        parsed.tributes,
+        parsed.tributesPerDistrict,
+        parsed.includeDistrict13,
+        parsed.hasCustomTotals
+      );
+      const loadedDistricts = parsed.includeDistrict13 ? 13 : 12;
+      const loadedTotal = loadedDistricts * parsed.tributesPerDistrict;
+      setRosterFileStatus({
+        type: 'success',
+        message: `Loaded ${parsed.editedLoaded} configured tribute${parsed.editedLoaded === 1 ? '' : 's'} from "${file.name}" (${parsed.tributesPerDistrict} per district across ${loadedDistricts} districts, ${loadedTotal} slots).`,
+      });
+    };
+    reader.onerror = () => {
+      setRosterFileStatus({
+        type: 'error',
+        message: `Could not read "${file.name}". Please select a valid .txt roster file.`,
+      });
+    };
+    reader.readAsText(file);
+  };
 
   const bulkStatsTotal = bulkStr + bulkDex + bulkInt + bulkCha;
   const isBulkStatsValid = allowCustomStatTotals || bulkStatsTotal === 8;
@@ -193,7 +459,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
     );
   };
 
-  const districts = Array.from({ length: 12 }, (_, idx) => {
+  const districts = Array.from({ length: districtCount }, (_, idx) => {
     const dNum = idx + 1;
     return {
       district: dNum,
@@ -234,7 +500,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
 
           <div className="absolute inset-0 flex flex-col justify-end p-6 sm:p-8">
             <p className="text-xs font-medium text-[#D4AF37] mb-1.5">
-              {totalTributes} Tributes · 12 Districts · Full Tactical Survival Simulation
+              {totalTributes} Tributes · {districtCount} Districts · Full Tactical Survival Simulation
             </p>
             <h1 className="text-2xl sm:text-4xl font-bold text-[#F8FAFC] tracking-tight max-w-2xl">
               Prepare the Arena Roster
@@ -247,107 +513,163 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
         </div>
 
         {/* Workspace Toolbar */}
-        <div className="px-6 py-4 bg-[#181F26] border-t border-[#2A3441] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-medium text-[#94A3B8] whitespace-nowrap">
-                Per District
-              </span>
-              <div
-                role="group"
-                aria-label="Tributes per district"
-                className="inline-flex flex-wrap items-center p-1 bg-[#0F1419] border border-[#2A3441] rounded-lg"
-              >
-                {DISTRICT_SIZE_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.count}
-                    type="button"
-                    onClick={() => onChangeTributesPerDistrict(opt.count)}
-                    aria-pressed={tributesPerDistrict === opt.count}
-                    className={`px-2.5 py-1 text-xs font-mono tabular-nums rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                      tributesPerDistrict === opt.count
-                        ? 'bg-[#D4AF37] text-[#0F1419] font-semibold'
-                        : 'text-[#94A3B8] hover:text-[#F8FAFC]'
-                    }`}
-                  >
-                    {opt.count} ({opt.total})
-                  </button>
-                ))}
+        <div className="px-6 py-4 bg-[#181F26] border-t border-[#2A3441] flex flex-col gap-4">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-medium text-[#94A3B8] whitespace-nowrap">
+                  Per District
+                </span>
+                <div
+                  role="group"
+                  aria-label="Tributes per district"
+                  className="inline-flex flex-wrap items-center p-1 bg-[#0F1419] border border-[#2A3441] rounded-lg"
+                >
+                  {DISTRICT_SIZE_OPTIONS.map((count) => (
+                    <button
+                      key={count}
+                      type="button"
+                      onClick={() => onChangeTributesPerDistrict(count)}
+                      aria-pressed={tributesPerDistrict === count}
+                      className={`px-2.5 py-1 text-xs font-mono tabular-nums rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                        tributesPerDistrict === count
+                          ? 'bg-[#D4AF37] text-[#0F1419] font-semibold'
+                          : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                      }`}
+                    >
+                      {count} ({count * districtCount})
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={includeDistrict13}
+                  onChange={(e) => onToggleDistrict13(e.target.checked)}
+                  className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
+                />
+                <span>Include District 13</span>
+              </label>
+
+              <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={allowCustomStatTotals}
+                  onChange={(e) => onToggleCustomStatTotals(e.target.checked)}
+                  className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
+                />
+                <span>Allow custom stat totals</span>
+              </label>
+
+              <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={editVariablesOpen}
+                  onChange={(e) => onToggleEditVariables(e.target.checked)}
+                  className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
+                />
+                <span>Edit game variables</span>
+              </label>
+
+              <div className="flex items-center gap-3 text-sm">
+                <span className="font-mono tabular-nums font-semibold text-[#F8FAFC]">
+                  {editedCount} / {totalTributes} Tributes Ready
+                </span>
+                <span aria-hidden="true" className="text-[#475569]">
+                  ·
+                </span>
+                <span className="text-[#94A3B8]">
+                  {allReady
+                    ? 'All tributes configured'
+                    : `${totalTributes - editedCount} remaining to configure`}
+                </span>
               </div>
             </div>
 
-            <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
+            <div className="flex flex-wrap items-center gap-2.5">
               <input
-                type="checkbox"
-                checked={allowCustomStatTotals}
-                onChange={(e) => onToggleCustomStatTotals(e.target.checked)}
-                className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
+                ref={fileInputRef}
+                type="file"
+                accept=".txt,text/plain"
+                onChange={handleUploadRosterFile}
+                className="hidden"
+                aria-label="Upload saved roster text file"
               />
-              <span>Allow custom stat totals</span>
-            </label>
-
-            <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
-              <input
-                type="checkbox"
-                checked={editVariablesOpen}
-                onChange={(e) => onToggleEditVariables(e.target.checked)}
-                className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
-              />
-              <span>Edit game variables</span>
-            </label>
-
-            <div className="flex items-center gap-3 text-sm">
-              <span className="font-mono tabular-nums font-semibold text-[#F8FAFC]">
-                {editedCount} / {totalTributes} Tributes Ready
-              </span>
-              <span aria-hidden="true" className="text-[#475569]">
-                ·
-              </span>
-              <span className="text-[#94A3B8]">
-                {allReady
-                  ? 'All tributes configured'
-                  : `${totalTributes - editedCount} remaining to configure`}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            {!allReady && (
               <button
                 type="button"
-                onClick={onAutoFillRemaining}
+                onClick={handleDownloadRoster}
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-[#D4AF37]" />
+                Download Roster (.txt)
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5 text-[#D4AF37]" />
+                Upload Roster (.txt)
+              </button>
+              {!allReady && (
+                <button
+                  type="button"
+                  onClick={onAutoFillRemaining}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Dices className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  Auto-Fill Remaining
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onRandomizeAll}
                 className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Dices className="w-3.5 h-3.5 text-[#D4AF37]" />
-                Auto-Fill Remaining
+                Randomize All
               </button>
-            )}
-            <button
-              type="button"
-              onClick={onRandomizeAll}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Dices className="w-3.5 h-3.5 text-[#D4AF37]" />
-              Randomize All
-            </button>
-            <button
-              type="button"
-              onClick={onResetAll}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:text-[#F8FAFC] hover:border-[#64748B] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Reset All
-            </button>
-            <button
-              type="button"
-              onClick={onStartSimulation}
-              disabled={!allReady}
-              className="inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              Start Simulation
-            </button>
+              <button
+                type="button"
+                onClick={onResetAll}
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:text-[#F8FAFC] hover:border-[#64748B] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Reset All
+              </button>
+              <button
+                type="button"
+                onClick={onStartSimulation}
+                disabled={!allReady}
+                className="inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                Start Simulation
+              </button>
+            </div>
           </div>
+
+          {rosterFileStatus && (
+            <div
+              role="status"
+              className={`px-3.5 py-2 rounded-lg text-xs border flex items-center justify-between gap-3 ${
+                rosterFileStatus.type === 'success'
+                  ? 'bg-[#10B981]/10 border-[#10B981]/30 text-[#A7F3D0]'
+                  : 'bg-[#EF4444]/10 border-[#EF4444]/30 text-[#FECACA]'
+              }`}
+            >
+              <span>{rosterFileStatus.message}</span>
+              <button
+                type="button"
+                onClick={() => setRosterFileStatus(null)}
+                className="text-xs opacity-75 hover:opacity-100 cursor-pointer shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
@@ -821,7 +1143,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   }
                   className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
                 >
-                  {COUNT_0_TO_96.map((n) => (
+                  {COUNT_0_TO_104.map((n) => (
                     <option key={n} value={n}>
                       {n}
                     </option>
@@ -844,7 +1166,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   }
                   className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
                 >
-                  {COUNT_0_TO_96.map((n) => (
+                  {COUNT_0_TO_104.map((n) => (
                     <option key={n} value={n}>
                       {n}
                     </option>
@@ -867,7 +1189,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   }
                   className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
                 >
-                  {COUNT_1_TO_96.map((n) => (
+                  {COUNT_1_TO_104.map((n) => (
                     <option key={n} value={n}>
                       {n}
                     </option>
@@ -927,7 +1249,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Horniness
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Nightly odds of sex for romantic couples (default 25%)
+                  Nightly odds of sex for romantic couples (default 40%)
                 </span>
                 <select
                   value={simConfig.horninessChance}
@@ -1155,7 +1477,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                     Healing from critical injuries
                   </div>
                   <div className="text-[11px] text-[#94A3B8]">
-                    If off, critical injuries never heal &amp; antipsychotics do not spawn; bandages prevent infections (default: On)
+                    If off, critical injuries never heal and ointment, antibiotics, &amp; antipsychotics are disabled; bandages still prevent infections (default: On)
                   </div>
                 </div>
               </label>
@@ -1176,6 +1498,26 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   </div>
                   <div className="text-[11px] text-[#94A3B8]">
                     All tributes start with nightlock berries and always recognize them regardless of INT (default: Off)
+                  </div>
+                </div>
+              </label>
+
+              {/* 21. Herpes */}
+              <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={simConfig.herpesEnabled}
+                  onChange={(e) =>
+                    updateConfig('herpesEnabled', e.target.checked)
+                  }
+                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-[#F8FAFC]">
+                    Herpes
+                  </div>
+                  <div className="text-[11px] text-[#94A3B8]">
+                    Each tribute has a hidden 5% chance to start with herpes and can transmit it during sex (default: Off)
                   </div>
                 </div>
               </label>

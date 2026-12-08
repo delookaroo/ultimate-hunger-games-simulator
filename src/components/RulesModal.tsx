@@ -37,7 +37,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
               Tributes & Core Stats
             </h3>
             <p>
-              Each tribute (1 to 4 per district across 12 districts) starts with 8 stat points distributed across Strength, Dexterity, Intelligence, and Charisma (0 to 4 each). Initial Strength versus Dexterity permanently determines whether a tribute favors Strength weapons or Dexterity weapons. Critical injuries can temporarily lower Strength and Dexterity down to -4, and Intelligence and Charisma down to -2.
+              Each tribute (1 to 8 per district across 12 districts, or 13 with District 13 enabled) starts with 8 stat points distributed across Strength, Dexterity, Intelligence, and Charisma (0 to 4 each). Initial Strength versus Dexterity permanently determines whether a tribute favors Strength weapons or Dexterity weapons. Critical injuries can temporarily lower Strength and Dexterity down to -4, and Intelligence and Charisma down to -2.
             </p>
           </section>
 

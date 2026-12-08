@@ -653,6 +653,60 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                     </p>
                   </div>
                 )}
+
+                {b.splitFactions && b.splitFactions.length >= 2 && (
+                  <div className="pl-9 space-y-1">
+                    <p className="text-xs font-medium text-[#94A3B8]">
+                      Factions formed after the split:
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {b.splitFactions.map((faction, fIdx) => (
+                        <div
+                          key={`${b.id}_faction_${fIdx}`}
+                          className="text-xs bg-[#121820] border border-[#2A3441] rounded-md px-3 py-2"
+                        >
+                          <span className="font-semibold text-[#D4AF37]">
+                            {faction.label}:
+                          </span>{' '}
+                          <span className="text-[#E6ECF2]">
+                            {faction.memberNames.join(', ')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {b.deaths && b.deaths.length > 0 && (
+                  <div className="pl-9 space-y-0.5">
+                    <p className="text-xs font-medium text-[#EF4444]">
+                      Deaths from this betrayal ({b.deaths.length}):
+                    </p>
+                    <ul className="list-disc pl-4 space-y-0.5 text-xs text-[#CBD5E1]">
+                      {b.deaths.map((d, dIdx) => (
+                        <li key={`${b.id}_death_${d.tributeId ?? dIdx}`}>
+                          <span className="font-semibold text-[#F8FAFC]">
+                            {d.tributeName}
+                          </span>
+                          {typeof d.district === 'number' && (
+                            <span className="text-[#94A3B8]">
+                              {' '}
+                              (District {d.district})
+                            </span>
+                          )}
+                          {' — '}
+                          <span className="text-[#FCA5A5]">{d.causeOfDeath}</span>
+                          {d.killerName && (
+                            <span className="text-[#D4AF37]">
+                              {' '}
+                              (Killer: {d.killerName})
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
             ))}
           </div>

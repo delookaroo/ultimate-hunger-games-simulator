@@ -31,7 +31,7 @@ import {
 
 function createBlankRoster(): TributeSetup[] {
   const list: TributeSetup[] = [];
-  for (let d = 1; d <= 12; d++) {
+  for (let d = 1; d <= 13; d++) {
     for (const slot of [1, 2, 3, 4, 5, 6, 7, 8] as const) {
       list.push({
         id: `d${d}_s${slot}`,
@@ -55,6 +55,7 @@ function createBlankRoster(): TributeSetup[] {
 export default function App() {
   const [tributesPerDistrict, setTributesPerDistrict] =
     useState<TributesPerDistrict>(2);
+  const [includeDistrict13, setIncludeDistrict13] = useState(false);
   const [allSlots, setAllSlots] = useState<TributeSetup[]>(() =>
     createBlankRoster()
   );
@@ -73,7 +74,10 @@ export default function App() {
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const [hideRoutineSustenance, setHideRoutineSustenance] = useState(false);
 
-  const roster = allSlots.filter((t) => t.slot <= tributesPerDistrict);
+  const districtCount = includeDistrict13 ? 13 : 12;
+  const roster = allSlots.filter(
+    (t) => t.district <= districtCount && t.slot <= tributesPerDistrict
+  );
   const allReady = roster.every((t) => t.isEdited);
 
   const handleChangeTributesPerDistrict = (nextCount: TributesPerDistrict) => {
@@ -116,11 +120,19 @@ export default function App() {
     setAllSlots((prev) => {
       const usedNames = new Set(
         prev
-          .filter((t) => t.slot <= tributesPerDistrict && t.isEdited && t.name)
+          .filter(
+            (t) =>
+              t.district <= districtCount &&
+              t.slot <= tributesPerDistrict &&
+              t.isEdited &&
+              t.name
+          )
           .map((t) => t.name)
       );
       return prev.map((t) => {
-        if (t.slot > tributesPerDistrict || t.isEdited) return t;
+        if (t.district > districtCount || t.slot > tributesPerDistrict || t.isEdited) {
+          return t;
+        }
         const filled = createRandomTributeValues(
           t,
           usedNames,
@@ -136,7 +148,7 @@ export default function App() {
     setAllSlots((prev) => {
       const usedNames = new Set<string>();
       return prev.map((t) => {
-        if (t.slot > tributesPerDistrict) return t;
+        if (t.district > districtCount || t.slot > tributesPerDistrict) return t;
         const filled = createRandomTributeValues(
           t,
           usedNames,
@@ -152,11 +164,36 @@ export default function App() {
     setAllSlots(createBlankRoster());
   };
 
+  const handleImportRoster = (
+    importedTributes: TributeSetup[],
+    nextPerDistrict: TributesPerDistrict,
+    nextIncludeDistrict13: boolean,
+    hasCustomTotals: boolean
+  ) => {
+    const byId = new Map(importedTributes.map((t) => [t.id, t]));
+    setAllSlots(
+      createBlankRoster().map((blank) => byId.get(blank.id) ?? blank)
+    );
+    setIncludeDistrict13(nextIncludeDistrict13);
+    if (nextPerDistrict !== tributesPerDistrict) {
+      handleChangeTributesPerDistrict(nextPerDistrict);
+    }
+    if (hasCustomTotals) {
+      setAllowCustomStatTotals(true);
+    }
+  };
+
   const handleBulkApply = (payload: BulkApplyPayload) => {
     setAllSlots((prev) => {
       const usedNames = new Set(
         prev
-          .filter((t) => t.slot <= tributesPerDistrict && t.isEdited && t.name.trim())
+          .filter(
+            (t) =>
+              t.district <= districtCount &&
+              t.slot <= tributesPerDistrict &&
+              t.isEdited &&
+              t.name.trim()
+          )
           .map((t) => t.name.trim())
       );
 
@@ -175,7 +212,7 @@ export default function App() {
       const pronounsList: Pronouns[] = ['he/him', 'she/her', 'they/them'];
 
       return prev.map((t) => {
-        if (t.slot > tributesPerDistrict) return t;
+        if (t.district > districtCount || t.slot > tributesPerDistrict) return t;
 
         const nextStats = payload.randomizeStatsEach
           ? generateBalancedStats(allowCustomStatTotals)
@@ -345,6 +382,8 @@ export default function App() {
           <RosterSetupPage
             tributes={roster}
             tributesPerDistrict={tributesPerDistrict}
+            includeDistrict13={includeDistrict13}
+            onToggleDistrict13={setIncludeDistrict13}
             allowCustomStatTotals={allowCustomStatTotals}
             onToggleCustomStatTotals={setAllowCustomStatTotals}
             editVariablesOpen={editVariablesOpen}
@@ -357,6 +396,7 @@ export default function App() {
             onAutoFillRemaining={handleAutoFillRemaining}
             onRandomizeAll={handleRandomizeAll}
             onResetAll={handleResetAll}
+            onImportRoster={handleImportRoster}
             onBulkApply={handleBulkApply}
             onStartSimulation={handleStartSimulation}
           />

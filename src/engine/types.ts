@@ -74,6 +74,17 @@ export interface CriticalInjury {
   sourceWoundId?: string;
   // Two distinct randomly chosen stats reduced by -1 while poisoned
   poisonStatPenalties?: [StatKey, StatKey];
+  // If this insanity injury was triggered directly by receiving another critical injury (e.g. 2nd critical injury),
+  // store a snapshot of that triggering injury so 3rd-injury death reflects that injury instead of suicide.
+  triggeredByInjury?: {
+    kind: CriticalInjuryKind;
+    illnessSubtype?: IllnessSubtype;
+    woundType?: string;
+    bodyPart?: BodyPart;
+    isBlunt?: boolean;
+    causedById?: string;
+    causedByName?: string;
+  };
 }
 
 export interface TributeSetup {
@@ -138,10 +149,14 @@ export interface TributeState {
   hasWaterFilter: boolean;
   bandages: number; // regular medical bandage rolls
   medicinalHerbs: number; // medicinal plants usable as bandages (requires recognition to loot)
+  ointment: number; // tubes of poison-curing ointment (one-time use)
+  antibiotics: number; // antibiotic shots (one-time use, cures all illnesses & infections)
   antipsychotics: number; // bottles
   nightlockBerries: number; // count
   knowsNightlock: boolean; // remembers how to identify nightlock berries
   trap: TrapType | null;
+  trapDormant?: boolean;
+  pendingMineExplosion?: boolean;
 
   // Survival meters
   hunger: number;
@@ -152,8 +167,11 @@ export interface TributeState {
   insanityThreshold: number;
 
   criticalInjuries: CriticalInjury[];
+  pendingCriticalDeath?: boolean;
+  pendingCriticalDeathIsSuicide?: boolean;
 
   // Social & Sponsors
+  hasHerpes: boolean;
   loverId: string | null;
   wasEverInRomance: boolean;
   cheatedOnById: string | null;
@@ -175,9 +193,16 @@ export interface TributeState {
     partnerDistrict: number;
     murderPhaseLabel: string;
   }[];
+  killedAllyGrudges: {
+    killerId: string;
+    allyId: string;
+    allyName: string;
+    allyDidGoodDeed: boolean;
+  }[];
   sparedByIds: string[];
   goodDeedsToward: Record<string, number>;
   permanentGoodDeedsToward: Record<string, number>;
+  badDeedsToward: Record<string, number>;
   woundedByIds: string[];
   affairPopularityBonus: number;
   vendettaPopularityBonus: number;
@@ -200,6 +225,9 @@ export interface HateEntry {
   kind: HateReasonKind;
   /** Gerund clause completing "hating X for <reason>" or "out of hatred for <reason>" */
   reason: string;
+  /** For unbelieved_accusation: who the whistleblower accused of cheating (so later discovery exonerates them) */
+  accusedCheaterId?: string;
+  accusedAffairPartnerId?: string;
 }
 
 export interface TributeAffairStat {
@@ -261,6 +289,8 @@ export interface TeamState {
   memberIds: string[];
   location: LocationId;
   trap: TrapType | null;
+  trapOwnerId?: string | null;
+  trapDormant?: boolean;
 }
 
 export interface SimulationConfig {
@@ -273,8 +303,9 @@ export interface SimulationConfig {
   armorSpawns: number; // 0..48 (default 4/8/12/16)
   teamSizeCap: number; // 1..48 (default 6)
   romanceRateMultiplier: number; // 0, 0.5, 1..10 (default 2)
-  horninessChance: number; // 0..100 step 5 (default 25)
+  horninessChance: number; // 0..100 step 5 (default 40)
   cheatingEnabled: boolean; // default true
+  herpesEnabled: boolean; // default false
   betrayalRateMultiplier: number; // 0, 0.5, 1..10 (default 3)
   teamOddsMultiplier: number; // 0, 0.5, 1..5 (default 1)
   donationThreshold: number | null; // discrete options or null (off), default 50
@@ -324,8 +355,9 @@ export function getDefaultSimulationConfig(
     armorSpawns: getDefaultArmorSpawns(tributesPerDistrict),
     teamSizeCap: getDefaultTeamSizeCap(tributesPerDistrict),
     romanceRateMultiplier: 2,
-    horninessChance: 25,
+    horninessChance: 40,
     cheatingEnabled: true,
+    herpesEnabled: false,
     betrayalRateMultiplier: 3,
     teamOddsMultiplier: 1,
     donationThreshold: 50,
@@ -520,6 +552,14 @@ export interface BetrayalRecord {
   hatedTargets?: { targetId: string; targetName: string; reason: string }[];
   romanticPartnerTargetNames?: string[];
   teamAftermath?: string;
+  splitFactions?: { label: string; memberNames: string[] }[];
+  deaths?: {
+    tributeId: string;
+    tributeName: string;
+    district?: number;
+    causeOfDeath: string;
+    killerName?: string | null;
+  }[];
 }
 
 export interface RevengeRecord {
@@ -612,6 +652,12 @@ export interface EngineState {
   revengeHistory: RevengeRecord[];
   secretAffairs: SecretAffairState[];
   endedSecretAffairIntimacy?: SecretAffairIntimacyRecord[];
+  nightGoodDeedsThisPhase?: {
+    helperId: string;
+    recipientId: string;
+    deedLabel: string;
+  }[];
+  isNightPhase?: boolean;
   isHeatwaveDay: boolean;
   finalEventOccurred: boolean;
   gameOver: boolean;
