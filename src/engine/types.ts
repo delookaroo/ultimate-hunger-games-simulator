@@ -154,6 +154,7 @@ export interface TributeState {
   antipsychotics: number; // bottles
   nightlockBerries: number; // count
   knowsNightlock: boolean; // remembers how to identify nightlock berries
+  teammateIdsAtDeath?: string[]; // IDs of teammates on the same team at time of death
   trap: TrapType | null;
   trapDormant?: boolean;
   pendingMineExplosion?: boolean;

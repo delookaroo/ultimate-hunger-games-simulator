@@ -702,6 +702,11 @@ export function killTribute(
 
   const victimTeamId = victim.teamId;
   const victimAllies = getTeamMembers(state, victimTeamId).filter((a) => a.id !== victim.id);
+  if (victimTeamId && state.teams[victimTeamId]) {
+    victim.teammateIdsAtDeath = state.teams[victimTeamId].memberIds.filter(
+      (id) => id !== victim.id
+    );
+  }
   const victimLover = victim.loverId ? state.tributes[victim.loverId] : undefined;
 
   // Record killed-ally grudges for surviving teammates who were on victim's team at time of death

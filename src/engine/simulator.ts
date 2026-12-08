@@ -3142,7 +3142,9 @@ export function advanceSimulation(prevState: EngineState): {
               locLogs,
               phaseLabel,
               (partyA, partyB) => {
-                resolveTeamVsTeamCombat(state, partyA, partyB, locLogs, phaseLabel);
+                resolveTeamVsTeamCombat(state, partyA, partyB, locLogs, phaseLabel, {
+                  fromTeammates: true,
+                });
               },
               justBrokeUpPairs
             );
@@ -3154,10 +3156,14 @@ export function advanceSimulation(prevState: EngineState): {
                 locLogs,
                 phaseLabel,
                 (a, b) => {
-                  resolveTeamVsTeamCombat(state, a, b, locLogs, phaseLabel);
+                  resolveTeamVsTeamCombat(state, a, b, locLogs, phaseLabel, {
+                    fromTeammates: true,
+                  });
                 },
                 (winners, losers) => {
-                  lootDefeatedLosers(state, winners, losers, locLogs, phaseLabel);
+                  lootDefeatedLosers(state, winners, losers, locLogs, phaseLabel, {
+                    fromTeammates: true,
+                  });
                 }
               );
               dissolveTeamIfSingle(state, teamId, phaseLabel);

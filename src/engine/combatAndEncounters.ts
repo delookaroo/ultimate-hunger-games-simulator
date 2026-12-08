@@ -1089,7 +1089,11 @@ export function handleLootedNightlockBerries(
   source: 'body' | 'camp',
   logs: LogEntry[],
   phaseLabel: string,
-  options?: { skipEatingUnrecognized?: boolean }
+  options?: {
+    skipEatingUnrecognized?: boolean;
+    knownFromTeammate?: boolean;
+    teammateOwnerNames?: string[];
+  }
 ): void {
   if (berryCount <= 0) return;
   const livingLooters = looters.filter((t) => t.alive);
@@ -1097,6 +1101,7 @@ export function handleLootedNightlockBerries(
 
   const alreadyKnows =
     state.config.nightlockForAll ||
+    Boolean(options?.knownFromTeammate) ||
     livingLooters.some((t) => t.knowsNightlock || t.nightlockBerries > 0);
   const recognized =
     alreadyKnows ||
@@ -1107,10 +1112,16 @@ export function handleLootedNightlockBerries(
     livingLooters[0].nightlockBerries += berryCount;
     const sourceText =
       source === 'camp' ? 'among the stolen supplies' : 'among the fallen supplies';
+    const text =
+      options?.knownFromTeammate &&
+      options.teammateOwnerNames &&
+      options.teammateOwnerNames.length > 0
+        ? `Recognizing the deadly nightlock berries ${formatNameList(options.teammateOwnerNames)} had been carrying, ${formatTributeNames(livingLooters)} ${pv(livingLooters, 'avoids', 'avoid')} eating them and ${pv(livingLooters, 'pockets', 'pocket')} them instead.`
+        : `Spotting deadly nightlock berries ${sourceText}, ${formatTributeNames(livingLooters)} ${pv(livingLooters, 'avoids', 'avoid')} eating them and ${pv(livingLooters, 'pockets', 'pocket')} them instead.`;
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `Spotting deadly nightlock berries ${sourceText}, ${formatTributeNames(livingLooters)} ${pv(livingLooters, 'avoids', 'avoid')} eating them and ${pv(livingLooters, 'pockets', 'pocket')} them instead.`,
+      text,
       involvedIds: livingLooters.map((t) => t.id),
     });
     return;
@@ -1230,7 +1241,7 @@ export function lootDefeatedLosers(
   losers: TributeState[],
   logs: LogEntry[],
   phaseLabel: string,
-  options?: { skipEatingUnrecognizedNightlock?: boolean }
+  options?: { skipEatingUnrecognizedNightlock?: boolean; fromTeammates?: boolean }
 ): void {
   const livingWinners = winners.filter((w) => w.alive);
   if (livingWinners.length === 0 || losers.length === 0) return;
@@ -1272,16 +1283,47 @@ export function lootDefeatedLosers(
 
   // Check nightlock berries first so if a solo looter dies (or 1 team member dies),
   // dead tributes don't claim the remaining looted weapons/supplies.
-  let totalNightlock = 0;
+  // Tributes looting nightlock berries from a deceased or betrayed teammate always know what they are and won't eat them.
+  let teammateNightlock = 0;
+  const teammateBerryOwners: string[] = [];
+  let enemyNightlock = 0;
   for (const l of losers) {
-    totalNightlock += l.nightlockBerries;
+    if (l.nightlockBerries <= 0) continue;
+    const wasTeammateOfLooter =
+      Boolean(options?.fromTeammates) ||
+      (l.teamId !== null && livingWinners.some((w) => w.teamId === l.teamId)) ||
+      Boolean(
+        l.teammateIdsAtDeath &&
+          livingWinners.some((w) => l.teammateIdsAtDeath!.includes(w.id))
+      );
+    if (wasTeammateOfLooter) {
+      teammateNightlock += l.nightlockBerries;
+      teammateBerryOwners.push(l.name);
+    } else {
+      enemyNightlock += l.nightlockBerries;
+    }
     l.nightlockBerries = 0;
   }
-  if (totalNightlock > 0) {
+  if (teammateNightlock > 0) {
     handleLootedNightlockBerries(
       state,
       livingWinners,
-      totalNightlock,
+      teammateNightlock,
+      'body',
+      logs,
+      phaseLabel,
+      {
+        skipEatingUnrecognized,
+        knownFromTeammate: true,
+        teammateOwnerNames: teammateBerryOwners,
+      }
+    );
+  }
+  if (enemyNightlock > 0) {
+    handleLootedNightlockBerries(
+      state,
+      livingWinners,
+      enemyNightlock,
       'body',
       logs,
       phaseLabel,
@@ -1563,7 +1605,7 @@ export function resolvePendingSpares(
   logs: LogEntry[],
   phaseLabel: string,
   escapeLocations?: LocationId[],
-  options?: { skipEatingUnrecognizedNightlock?: boolean }
+  options?: { skipEatingUnrecognizedNightlock?: boolean; fromTeammates?: boolean }
 ): void {
   const executedForLooting: { decider: TributeState; loser: TributeState }[] = [];
   for (const item of pendingSpares) {
@@ -2204,6 +2246,7 @@ export function resolveTeamVsTeamCombat(
   options?: {
     deferPostCombatBandage?: boolean;
     skipEatingUnrecognizedNightlock?: boolean;
+    fromTeammates?: boolean;
   }
 ): void {
   const pendingSpares: PendingSpareDecision[] = [];
@@ -2313,9 +2356,13 @@ export function resolveTeamVsTeamCombat(
 
   // Resolve spares now that all fighting concluded
   const survivingSet = new Set<string>([...activeA.map((t) => t.id), ...activeB.map((t) => t.id)]);
-  const lootOpts = options?.skipEatingUnrecognizedNightlock
-    ? { skipEatingUnrecognizedNightlock: true }
-    : undefined;
+  const lootOpts =
+    options?.skipEatingUnrecognizedNightlock || options?.fromTeammates
+      ? {
+          skipEatingUnrecognizedNightlock: options.skipEatingUnrecognizedNightlock,
+          fromTeammates: options.fromTeammates,
+        }
+      : undefined;
   resolvePendingSpares(state, pendingSpares, survivingSet, logs, phaseLabel, undefined, lootOpts);
 
   // Loot defeated enemies AND any fallen allies from the winning team!
@@ -5591,10 +5638,14 @@ function resolveTrackerJackerSelfCheck(
 
 registerSupplyMutinyCombatHandlers(
   (state, partyA, partyB, logs, phaseLabel) => {
-    resolveTeamVsTeamCombat(state, partyA, partyB, logs, phaseLabel);
+    resolveTeamVsTeamCombat(state, partyA, partyB, logs, phaseLabel, {
+      fromTeammates: true,
+    });
   },
   (state, winners, losers, logs, phaseLabel) => {
-    lootDefeatedLosers(state, winners, losers, logs, phaseLabel);
+    lootDefeatedLosers(state, winners, losers, logs, phaseLabel, {
+      fromTeammates: true,
+    });
   }
 );
 
