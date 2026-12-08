@@ -64,6 +64,7 @@ import {
 } from './teamsAndSocial';
 import {
   getFinalTwoBadBloodReasons,
+  getFinalTwoRomanceBetrayalDetectChance,
   getPartyLeader,
   lootDefeatedLosers,
   preRollRandomEncounter,
@@ -904,12 +905,15 @@ function resolveFinalTwoTributes(
   }
 
   if (inRomance) {
-    if (effA === 'evil' && effB !== 'evil') {
-      if (ensureEvilHasSharedBerries(tA, tB)) {
+    const resolveEvilPartnerFinaleBetrayal = (
+      evil: TributeState,
+      victim: TributeState
+    ): boolean => {
+      if (ensureEvilHasSharedBerries(evil, victim)) {
         const tricked = tryEvilFakeNightlockFinalTwoPersuasion(
           state,
-          tA,
-          tB,
+          evil,
+          victim,
           logs,
           phaseLabel,
           'romance'
@@ -917,125 +921,81 @@ function resolveFinalTwoTributes(
         if (tricked) return true;
         return forceFinalTwoFightToDeath(null, 'turned on each other in the finale');
       }
-      const wep = WEAPONS[tA.weaponId] || WEAPONS.fists;
-      const finaleNoteA = buildBetrayalContextNote(state, tA, [tB], {
+
+      const detectChance = getFinalTwoRomanceBetrayalDetectChance(victim, evil);
+      if (rollChance(detectChance)) {
+        const vp = getPronouns(victim);
+        const ep = getPronouns(evil);
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: `${evil.name} moves in close to betray and kill ${ep.poss} romantic partner ${victim.name} for the crown, but ${victim.name} reads ${ep.poss} intentions in time—realizing ${evil.name} plans to kill ${vp.obj}, ${victim.name} breaks away and opts to fight!`,
+          involvedIds: [evil.id, victim.id],
+        });
+        return forceFinalTwoFightToDeath(null, 'turned on each other in the finale');
+      }
+
+      const wep = WEAPONS[evil.weaponId] || WEAPONS.fists;
+      const finaleNote = buildBetrayalContextNote(state, evil, [victim], {
         mentionPartnerInline: true,
       });
       const surpriseMsg =
         (wep.style === 'ranged' || wep.style === 'unarmed'
-          ? `${tA.name} embraces ${getPronouns(tA).poss} romantic partner ${tB.name} closely—then ruthlessly chokes ${getPronouns(tB).obj} out by surprise!`
-          : `${tA.name} draws ${getPronouns(tA).poss} romantic partner ${tB.name} into an embrace, then stabs ${getPronouns(tB).obj} fatally with ${getPronouns(tA).poss} ${wep.name.toLowerCase()}!`) +
-        finaleNoteA;
+          ? `${evil.name} embraces ${getPronouns(evil).poss} romantic partner ${victim.name} closely—then ruthlessly chokes ${getPronouns(victim).obj} out by surprise!`
+          : `${evil.name} draws ${getPronouns(evil).poss} romantic partner ${victim.name} into an embrace, then stabs ${getPronouns(victim).obj} fatally with ${getPronouns(evil).poss} ${wep.name.toLowerCase()}!`) +
+        finaleNote;
       logs.push({
         id: nextId('log'),
         category: 'combat',
         text: surpriseMsg,
-        involvedIds: [tA.id, tB.id],
+        involvedIds: [evil.id, victim.id],
       });
-      const hadSharedTeamA = Boolean(tA.teamId && tA.teamId === tB.teamId);
-      const betrayalIdxA = state.betrayalHistory.length;
+      const hadSharedTeam = Boolean(evil.teamId && evil.teamId === victim.teamId);
+      const betrayalIdx = state.betrayalHistory.length;
       recordBetrayal(state, {
         phaseLabel,
-        betrayer: tA,
+        betrayer: evil,
         kind: 'lover_finale_betrayal',
-        summary: `${tA.name} betrayed and killed ${getPronouns(tA).poss} romantic partner ${tB.name} in the finale.`,
-        targets: [tB],
+        summary: `${evil.name} betrayed and killed ${getPronouns(evil).poss} romantic partner ${victim.name} in the finale.`,
+        targets: [victim],
       });
       killTribute(
         state,
-        tB,
-        `betrayed and killed by ${getPronouns(tB).poss} lover ${tA.name}`,
+        victim,
+        `betrayed and killed by ${getPronouns(victim).poss} lover ${evil.name}`,
         phaseLabel,
         logs,
-        tA.id,
+        evil.id,
         false,
         'betrayed'
       );
-      if (state.betrayalHistory[betrayalIdxA]) {
-        state.betrayalHistory[betrayalIdxA].teamAftermath = hadSharedTeamA
-          ? buildBetrayalTeamAftermath(state, [tA.id, tB.id])
-          : `No team remained; ${tA.name} stood alone as the sole survivor.`;
-        state.betrayalHistory[betrayalIdxA].deaths = [
+      if (state.betrayalHistory[betrayalIdx]) {
+        state.betrayalHistory[betrayalIdx].teamAftermath = hadSharedTeam
+          ? buildBetrayalTeamAftermath(state, [evil.id, victim.id])
+          : `No team remained; ${evil.name} stood alone as the sole survivor.`;
+        state.betrayalHistory[betrayalIdx].deaths = [
           {
-            tributeId: tB.id,
-            tributeName: tB.name,
-            district: tB.district,
-            causeOfDeath: tB.causeOfDeath ?? `betrayed and killed by ${tA.name}`,
-            killerName: tA.name,
+            tributeId: victim.id,
+            tributeName: victim.name,
+            district: victim.district,
+            causeOfDeath:
+              victim.causeOfDeath ?? `betrayed and killed by ${evil.name}`,
+            killerName: evil.name,
           },
         ];
       }
       state.gameOver = true;
-      state.victorIds = [tA.id];
-      state.victoryMessage = `${tA.name} of District ${tA.district} wins the Hunger Games by betraying ${getPronouns(tA).poss} romantic partner ${tB.name}!`;
+      state.victorIds = [evil.id];
+      state.victoryMessage = `${evil.name} of District ${evil.district} wins the Hunger Games by betraying ${getPronouns(evil).poss} romantic partner ${victim.name}!`;
       return true;
+    };
+
+    if (effA === 'evil' && effB !== 'evil') {
+      return resolveEvilPartnerFinaleBetrayal(tA, tB);
     }
 
     if (effB === 'evil' && effA !== 'evil') {
-      if (ensureEvilHasSharedBerries(tB, tA)) {
-        const tricked = tryEvilFakeNightlockFinalTwoPersuasion(
-          state,
-          tB,
-          tA,
-          logs,
-          phaseLabel,
-          'romance'
-        );
-        if (tricked) return true;
-        return forceFinalTwoFightToDeath(null, 'turned on each other in the finale');
-      }
-      const wep = WEAPONS[tB.weaponId] || WEAPONS.fists;
-      const finaleNoteB = buildBetrayalContextNote(state, tB, [tA], {
-        mentionPartnerInline: true,
-      });
-      const surpriseMsg =
-        (wep.style === 'ranged' || wep.style === 'unarmed'
-          ? `${tB.name} embraces ${getPronouns(tB).poss} romantic partner ${tA.name} closely—then ruthlessly chokes ${getPronouns(tA).obj} out by surprise!`
-          : `${tB.name} draws ${getPronouns(tB).poss} romantic partner ${tA.name} into an embrace, then kills ${getPronouns(tA).obj} by surprise with ${getPronouns(tB).poss} ${wep.name.toLowerCase()}!`) +
-        finaleNoteB;
-      logs.push({
-        id: nextId('log'),
-        category: 'combat',
-        text: surpriseMsg,
-        involvedIds: [tB.id, tA.id],
-      });
-      const hadSharedTeamB = Boolean(tA.teamId && tA.teamId === tB.teamId);
-      const betrayalIdxB = state.betrayalHistory.length;
-      recordBetrayal(state, {
-        phaseLabel,
-        betrayer: tB,
-        kind: 'lover_finale_betrayal',
-        summary: `${tB.name} betrayed and killed ${getPronouns(tB).poss} romantic partner ${tA.name} in the finale.`,
-        targets: [tA],
-      });
-      killTribute(
-        state,
-        tA,
-        `betrayed and killed by ${getPronouns(tA).poss} lover ${tB.name}`,
-        phaseLabel,
-        logs,
-        tB.id,
-        false,
-        'betrayed'
-      );
-      if (state.betrayalHistory[betrayalIdxB]) {
-        state.betrayalHistory[betrayalIdxB].teamAftermath = hadSharedTeamB
-          ? buildBetrayalTeamAftermath(state, [tA.id, tB.id])
-          : `No team remained; ${tB.name} stood alone as the sole survivor.`;
-        state.betrayalHistory[betrayalIdxB].deaths = [
-          {
-            tributeId: tA.id,
-            tributeName: tA.name,
-            district: tA.district,
-            causeOfDeath: tA.causeOfDeath ?? `betrayed and killed by ${tB.name}`,
-            killerName: tB.name,
-          },
-        ];
-      }
-      state.gameOver = true;
-      state.victorIds = [tB.id];
-      state.victoryMessage = `${tB.name} of District ${tB.district} wins the Hunger Games by betraying ${getPronouns(tB).poss} romantic partner ${tA.name}!`;
-      return true;
+      return resolveEvilPartnerFinaleBetrayal(tB, tA);
     }
 
     if (effA === 'evil' && effB === 'evil') {

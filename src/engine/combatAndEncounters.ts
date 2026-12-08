@@ -689,6 +689,14 @@ export function executeEvilFakeNightlockSuccess(
   state.victoryMessage = `${evil.name} of District ${evil.district} wins the Hunger Games by tricking ${victim.name} with nightlock berries!`;
 }
 
+export function getFinalTwoRomanceBetrayalDetectChance(
+  victim: TributeState,
+  evil: TributeState
+): number {
+  const diff = Math.max(-6, Math.min(6, victim.int - evil.cha));
+  return Math.max(0, Math.min(0.6, Number((0.3 + diff * 0.05).toFixed(4))));
+}
+
 export function tryEvilFakeNightlockFinalTwoPersuasion(
   state: EngineState,
   evil: TributeState,
@@ -703,8 +711,18 @@ export function tryEvilFakeNightlockFinalTwoPersuasion(
   if (victimMorality === 'evil') return false;
   if (relationship === 'rival' && victimMorality !== 'good') return false;
 
-  // Romantic partners do not require a persuasion check for a nightlock fakeout
+  // Romantic partners roll INT vs evil partner's CHA to realize they are about to be betrayed
   if (relationship === 'romance') {
+    const detectChance = getFinalTwoRomanceBetrayalDetectChance(victim, evil);
+    if (rollChance(detectChance)) {
+      logs.push({
+        id: nextId('log'),
+        category: 'combat',
+        text: `${evil.name} proposes a nightlock double-suicide pact to ${getPronouns(evil).poss} romantic partner ${victim.name}, but ${victim.name} realizes ${evil.name} plans to betray and kill ${getPronouns(victim).obj} and opts to fight instead!`,
+        involvedIds: [evil.id, victim.id],
+      });
+      return false;
+    }
     executeEvilFakeNightlockSuccess(state, evil, victim, logs, phaseLabel, 'romance');
     return true;
   }
@@ -3171,7 +3189,7 @@ export function resolveCornucopiaFight(
 
         const persuadeProb = evilFake
           ? evilFake.isRomance
-            ? 1
+            ? 1 - getFinalTwoRomanceBetrayalDetectChance(evilFake.target, evilFake.evil)
             : getSpareProbability(
                 getEffectiveMorality(tLeader),
                 pLeader.cha,
@@ -3270,7 +3288,9 @@ export function resolveCornucopiaFight(
             text: finalTwoGood
               ? `${pLeader.name} tries to persuade ${tLeader.name} to stand down at the Cornucopia, but ${tLeader.name} refuses to yield and attacks!`
               : evilFake
-              ? `${pLeader.name} proposes a nightlock double-suicide pact to ${tLeader.name}, but ${tLeader.name} sees through the deception and attacks!`
+              ? evilFake.isRomance
+                ? `${pLeader.name} proposes a nightlock double-suicide pact to ${getPronouns(pLeader).poss} romantic partner ${tLeader.name}, but ${tLeader.name} realizes ${pLeader.name} plans to betray and kill ${getPronouns(tLeader).obj} and opts to fight!`
+                : `${pLeader.name} proposes a nightlock double-suicide pact to ${tLeader.name}, but ${tLeader.name} sees through the deception and attacks!`
               : `${pLeader.name} tries to talk ${tLeader.name} into an alliance amid the Cornucopia clash, but ${tLeader.name} rejects the offer${grudgeTail} and attacks!`,
             involvedIds: [pLeader.id, tLeader.id],
           });
@@ -4551,7 +4571,7 @@ export function resolvePartyHuntAndEncounter(
         if (sneakDecision === 'persuade') {
           const persuadeProb = evilFakeFromA
             ? evilFakeFromA.isRomance
-              ? 1
+              ? 1 - getFinalTwoRomanceBetrayalDetectChance(evilFakeFromA.target, evilFakeFromA.evil)
               : getSpareProbability(
                   getEffectiveMorality(leaderB),
                   leaderA.cha,
@@ -4653,7 +4673,9 @@ export function resolvePartyHuntAndEncounter(
               text: isFinalTwoGood
                 ? `${leaderA.name} tries to persuade ${leaderB.name} to refuse the final duel, but ${leaderB.name} steels ${getPronouns(leaderB).refl} and attacks!`
                 : evilFakeFromA
-                ? `${leaderA.name} proposes a nightlock double-suicide pact to ${leaderB.name}, but ${leaderB.name} sees through the deception and attacks!`
+                ? evilFakeFromA.isRomance
+                  ? `${leaderA.name} proposes a nightlock double-suicide pact to ${getPronouns(leaderA).poss} romantic partner ${leaderB.name}, but ${leaderB.name} realizes ${leaderA.name} plans to betray and kill ${getPronouns(leaderB).obj} and opts to fight!`
+                  : `${leaderA.name} proposes a nightlock double-suicide pact to ${leaderB.name}, but ${leaderB.name} sees through the deception and attacks!`
                 : grudgeTail
                 ? `${leaderA.name} tries to win ${leaderB.name} over with an offer of alliance, but ${leaderB.name} refuses${grudgeTail} and attacks!`
                 : pickRandom([
@@ -4918,7 +4940,7 @@ export function resolvePartyHuntAndEncounter(
 
         const persuadeProb = evilFake
           ? evilFake.isRomance
-            ? 1
+            ? 1 - getFinalTwoRomanceBetrayalDetectChance(evilFake.target, evilFake.evil)
             : getSpareProbability(
                 getEffectiveMorality(tLeader),
                 pLeader.cha,
@@ -5019,7 +5041,9 @@ export function resolvePartyHuntAndEncounter(
             text: finalTwoGood
               ? `${pLeader.name} tries to persuade ${tLeader.name} to stand down, but ${tLeader.name} refuses to yield and attacks!`
               : evilFake
-              ? `${pLeader.name} proposes a nightlock double-suicide pact to ${tLeader.name}, but ${tLeader.name} sees through the deception and attacks!`
+              ? evilFake.isRomance
+                ? `${pLeader.name} proposes a nightlock double-suicide pact to ${getPronouns(pLeader).poss} romantic partner ${tLeader.name}, but ${tLeader.name} realizes ${pLeader.name} plans to betray and kill ${getPronouns(tLeader).obj} and opts to fight!`
+                : `${pLeader.name} proposes a nightlock double-suicide pact to ${tLeader.name}, but ${tLeader.name} sees through the deception and attacks!`
               : grudgeTail
               ? `${pLeader.name} tries to talk ${tLeader.name} into an alliance, but ${tLeader.name} rejects the offer${grudgeTail} and attacks!`
               : pickRandom([
