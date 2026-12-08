@@ -1,5 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Dices, ImagePlus, Minus, Plus, Trash2, X } from 'lucide-react';
+import { Dices, Download, ImagePlus, Minus, Plus, Trash2, Trophy, Upload, X } from 'lucide-react';
+import {
+  SeasonStatsStore,
+  getSeasonRecordByName,
+} from '../engine/seasonStats';
+import {
+  ExportedTributeSeasonStats,
+  downloadSingleTributeFile,
+  parseSingleTributeFile,
+} from '../engine/tributeFile';
 import { Courage, Morality, Pronouns, TributeSetup } from '../engine/types';
 import { TributeAvatar } from './TributeAvatar';
 
@@ -7,8 +16,12 @@ interface TributeModalProps {
   tribute: TributeSetup | null;
   allowCustomStatTotals: boolean;
   onToggleCustomStatTotals: (allow: boolean) => void;
+  seasonStats: SeasonStatsStore;
   onClose: () => void;
-  onSave: (updated: TributeSetup) => void;
+  onSave: (
+    updated: TributeSetup,
+    importedSeasonStats?: ExportedTributeSeasonStats
+  ) => void;
 }
 
 export const SAMPLE_FIRST_NAMES = [
@@ -84,6 +97,7 @@ export const TributeModal: React.FC<TributeModalProps> = ({
   tribute,
   allowCustomStatTotals,
   onToggleCustomStatTotals,
+  seasonStats,
   onClose,
   onSave,
 }) => {
@@ -98,7 +112,16 @@ export const TributeModal: React.FC<TributeModalProps> = ({
   const [avatarUrl, setAvatarUrl] = useState<string>('');
   const [avatarUrlInput, setAvatarUrlInput] = useState<string>('');
   const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [tributeFileStatus, setTributeFileStatus] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const [importedSeasonStats, setImportedSeasonStats] =
+    useState<ExportedTributeSeasonStats | null>(null);
+  const [includeImportedSeasonStats, setIncludeImportedSeasonStats] =
+    useState(true);
   const avatarFileRef = useRef<HTMLInputElement | null>(null);
+  const tributeFileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (tribute) {
@@ -114,10 +137,92 @@ export const TributeModal: React.FC<TributeModalProps> = ({
       setAvatarUrl(existingAvatar);
       setAvatarUrlInput(existingAvatar.startsWith('data:') ? '' : existingAvatar);
       setAvatarError(null);
+      setTributeFileStatus(null);
+      setImportedSeasonStats(null);
+      setIncludeImportedSeasonStats(true);
     }
   }, [tribute]);
 
   if (!tribute) return null;
+
+  const existingSeasonRecord = getSeasonRecordByName(seasonStats, name);
+
+  const handleDownloadThisTribute = () => {
+    const trimmedName = name.trim() || `Tribute ${tribute.slot}`;
+    const trimmedAvatar = avatarUrl.trim();
+    downloadSingleTributeFile(
+      {
+        name: trimmedName,
+        pronouns,
+        str,
+        dex,
+        int: intStat,
+        cha,
+        morality,
+        courage,
+        avatarUrl: trimmedAvatar.length > 0 ? trimmedAvatar : undefined,
+        district: tribute.district,
+      },
+      existingSeasonRecord
+    );
+    setTributeFileStatus({
+      type: 'success',
+      message: existingSeasonRecord
+        ? `Downloaded ${trimmedName} with attributes${trimmedAvatar ? ', portrait,' : ''} and career season stats (${existingSeasonRecord.gamesPlayed} games).`
+        : `Downloaded ${trimmedName} with all attributes${trimmedAvatar ? ' and portrait' : ''}.`,
+    });
+  };
+
+  const handleUploadThisTribute = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseSingleTributeFile(text);
+      if (!parsed.ok) {
+        setTributeFileStatus({ type: 'error', message: parsed.error });
+        return;
+      }
+      const tb = parsed.data.tribute;
+      setName(tb.name);
+      setPronouns(tb.pronouns);
+      setStr(tb.str);
+      setDex(tb.dex);
+      setIntStat(tb.int);
+      setCha(tb.cha);
+      setMorality(tb.morality);
+      setCourage(tb.courage);
+      const loadedAvatar = tb.avatarUrl ?? '';
+      setAvatarUrl(loadedAvatar);
+      setAvatarUrlInput(loadedAvatar.startsWith('data:') ? '' : loadedAvatar);
+      setAvatarError(null);
+      if (tb.str + tb.dex + tb.int + tb.cha !== 8 && !allowCustomStatTotals) {
+        onToggleCustomStatTotals(true);
+      }
+      if (parsed.data.seasonStats && parsed.data.seasonStats.gamesPlayed > 0) {
+        setImportedSeasonStats(parsed.data.seasonStats);
+        setIncludeImportedSeasonStats(true);
+        setTributeFileStatus({
+          type: 'success',
+          message: `Loaded ${tb.name} with career stats (${parsed.data.seasonStats.gamesPlayed} games, ${parsed.data.seasonStats.wins} wins, ${parsed.data.seasonStats.totalKills} kills). Click Save Tribute to apply.`,
+        });
+      } else {
+        setImportedSeasonStats(null);
+        setTributeFileStatus({
+          type: 'success',
+          message: `Loaded ${tb.name} from file. Click Save Tribute to apply.`,
+        });
+      }
+    } catch {
+      setTributeFileStatus({
+        type: 'error',
+        message: 'Could not read that tribute file.',
+      });
+    }
+  };
 
   const handleAvatarFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -202,19 +307,24 @@ export const TributeModal: React.FC<TributeModalProps> = ({
     e.preventDefault();
     if (!canSave) return;
     const trimmedAvatar = avatarUrl.trim();
-    onSave({
-      ...tribute,
-      name: name.trim(),
-      pronouns,
-      str,
-      dex,
-      int: intStat,
-      cha,
-      morality,
-      courage,
-      avatarUrl: trimmedAvatar.length > 0 ? trimmedAvatar : undefined,
-      isEdited: true,
-    });
+    onSave(
+      {
+        ...tribute,
+        name: name.trim(),
+        pronouns,
+        str,
+        dex,
+        int: intStat,
+        cha,
+        morality,
+        courage,
+        avatarUrl: trimmedAvatar.length > 0 ? trimmedAvatar : undefined,
+        isEdited: true,
+      },
+      importedSeasonStats && includeImportedSeasonStats
+        ? importedSeasonStats
+        : undefined
+    );
   };
 
   const statRows: {
@@ -274,11 +384,37 @@ export const TributeModal: React.FC<TributeModalProps> = ({
               Configure Tribute
             </h2>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={tributeFileRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={handleUploadThisTribute}
+              className="hidden"
+              aria-label="Upload individual tribute file"
+            />
+            <button
+              type="button"
+              onClick={() => tributeFileRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5 text-[#D4AF37]" />
+              Upload
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadThisTribute}
+              disabled={!name.trim()}
+              title="Download this tribute with all attributes and season stats"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 text-[#D4AF37]" />
+              Download
+            </button>
             <button
               type="button"
               onClick={handleRandomize}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Dices className="w-3.5 h-3.5 text-[#D4AF37]" />
               Randomize
@@ -295,6 +431,46 @@ export const TributeModal: React.FC<TributeModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-6">
+          {tributeFileStatus && (
+            <div
+              role="status"
+              className={`px-3.5 py-2.5 rounded-lg text-xs border space-y-2 ${
+                tributeFileStatus.type === 'success'
+                  ? 'bg-[#10B981]/10 border-[#10B981]/30 text-[#A7F3D0]'
+                  : 'bg-[#EF4444]/10 border-[#EF4444]/30 text-[#FECACA]'
+              }`}
+            >
+              <div>{tributeFileStatus.message}</div>
+              {importedSeasonStats && (
+                <label className="inline-flex items-center gap-2 text-xs text-[#E6ECF2] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={includeImportedSeasonStats}
+                    onChange={(e) => setIncludeImportedSeasonStats(e.target.checked)}
+                    className="w-3.5 h-3.5 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
+                  />
+                  <span>
+                    Import career season stats into Season Leaderboard ({importedSeasonStats.gamesPlayed}G · {importedSeasonStats.wins}W · {importedSeasonStats.totalKills}K)
+                  </span>
+                </label>
+              )}
+            </div>
+          )}
+
+          {existingSeasonRecord && !importedSeasonStats && (
+            <div className="px-3.5 py-2 rounded-lg bg-[#0F1419] border border-[#2A3441] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-[#CBD5E1]">
+                <Trophy className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                <span className="font-semibold text-[#F8FAFC]">Season Career:</span>
+                <span className="font-mono tabular-nums">
+                  {existingSeasonRecord.gamesPlayed}G · {existingSeasonRecord.wins}W · {existingSeasonRecord.totalKills}K · Avg #{(existingSeasonRecord.placementSum / Math.max(1, existingSeasonRecord.gamesPlayed)).toFixed(1)}
+                </span>
+              </div>
+              <span className="text-[11px] text-[#94A3B8]">
+                Included on Download
+              </span>
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label

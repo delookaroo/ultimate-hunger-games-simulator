@@ -5,6 +5,7 @@ import {
   Dices,
   Download,
   Heart,
+  Lock,
   Minus,
   Pencil,
   Play,
@@ -15,7 +16,9 @@ import {
   Swords,
   Trash2,
   Trophy,
+  Unlock,
   Upload,
+  X,
 } from 'lucide-react';
 import homeTributeStagingImg from '../assets/images/home_tribute_staging_1796577873557.jpg';
 import {
@@ -32,7 +35,17 @@ import {
   getDefaultTeamSizeCap,
   getDefaultWeaponSpawns,
 } from '../engine/types';
-import { SeasonStatsStore } from '../engine/seasonStats';
+import {
+  SeasonStatsStore,
+  getSeasonRecordByName,
+} from '../engine/seasonStats';
+import {
+  ExportedTributeFile,
+  buildTributeExportSourceFromSeasonRecord,
+  buildTributeExportSourceFromSetup,
+  downloadSingleTributeFile,
+  parseSingleTributeFile,
+} from '../engine/tributeFile';
 import { TributeAvatar } from './TributeAvatar';
 import { generateBalancedStats } from './TributeModal';
 
@@ -73,6 +86,16 @@ interface RosterSetupPageProps {
   onStartSimulation: () => void;
   seasonStats: SeasonStatsStore;
   onResetSeasonStats: () => void;
+  onRemoveSeasonTribute: (key: string) => void;
+  lockedTributeIds: Set<string>;
+  onToggleLockTribute: (id: string) => void;
+  onUnlockAllTributes: () => void;
+  onRerollSingleTribute: (id: string) => void;
+  onUploadSingleTribute: (
+    slotId: string,
+    parsed: ExportedTributeFile,
+    includeSeasonStats?: boolean
+  ) => void;
 }
 
 const DISTRICT_SIZE_OPTIONS: TributesPerDistrict[] = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -369,6 +392,12 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   onStartSimulation,
   seasonStats,
   onResetSeasonStats,
+  onRemoveSeasonTribute,
+  lockedTributeIds,
+  onToggleLockTribute,
+  onUnlockAllTributes,
+  onRerollSingleTribute,
+  onUploadSingleTribute,
 }) => {
   const updateConfig = <K extends keyof SimulationConfig>(
     key: K,
@@ -377,6 +406,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
     onChangeSimConfig({ ...simConfig, [key]: value });
   };
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const singleTributeFileInputRef = useRef<HTMLInputElement | null>(null);
+  const singleTributeTargetSlotRef = useRef<string | null>(null);
   const [rosterFileStatus, setRosterFileStatus] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -384,6 +415,52 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [seasonOpen, setSeasonOpen] = useState(false);
+
+  const lockedActiveCount = tributes.filter((t) =>
+    lockedTributeIds.has(t.id)
+  ).length;
+
+  const handleTriggerSingleTributeUpload = (slotId: string) => {
+    singleTributeTargetSlotRef.current = slotId;
+    singleTributeFileInputRef.current?.click();
+  };
+
+  const handleSingleTributeFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    const targetSlotId = singleTributeTargetSlotRef.current;
+    singleTributeTargetSlotRef.current = null;
+    if (!file || !targetSlotId) return;
+
+    try {
+      const text = await file.text();
+      const parsed = parseSingleTributeFile(text);
+      if (!parsed.ok) {
+        setRosterFileStatus({ type: 'error', message: parsed.error });
+        return;
+      }
+      onUploadSingleTribute(targetSlotId, parsed.data, true);
+      const slot = tributes.find((t) => t.id === targetSlotId);
+      const slotLabel = slot
+        ? `District ${slot.district}, Tribute ${slot.slot}`
+        : targetSlotId;
+      const seasonNote =
+        parsed.data.seasonStats && parsed.data.seasonStats.gamesPlayed > 0
+          ? ` (restored career stats: ${parsed.data.seasonStats.gamesPlayed}G · ${parsed.data.seasonStats.wins}W · ${parsed.data.seasonStats.totalKills}K)`
+          : '';
+      setRosterFileStatus({
+        type: 'success',
+        message: `Uploaded ${parsed.data.tribute.name} into ${slotLabel}${seasonNote}.`,
+      });
+    } catch {
+      setRosterFileStatus({
+        type: 'error',
+        message: 'Could not read that tribute file.',
+      });
+    }
+  };
   const [relAId, setRelAId] = useState<string>('');
   const [relBId, setRelBId] = useState<string>('');
   const [relType, setRelType] = useState<PreGameRelationType>('ally');
@@ -684,7 +761,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 <span>Pre-game relationships &amp; rivalries</span>
               </label>
 
-              <div className="flex items-center gap-3 text-sm">
+              <div className="flex flex-wrap items-center gap-3 text-sm">
                 <span className="font-mono tabular-nums font-semibold text-[#F8FAFC]">
                   {editedCount} / {totalTributes} Tributes Ready
                 </span>
@@ -696,6 +773,26 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                     ? 'All tributes configured'
                     : `${totalTributes - editedCount} remaining to configure`}
                 </span>
+                {lockedActiveCount > 0 && (
+                  <>
+                    <span aria-hidden="true" className="text-[#475569]">
+                      ·
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#D4AF37]">
+                      <Lock className="w-3.5 h-3.5" />
+                      <span className="font-mono tabular-nums">
+                        {lockedActiveCount} Kept
+                      </span>
+                      <button
+                        type="button"
+                        onClick={onUnlockAllTributes}
+                        className="ml-1 underline text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
+                      >
+                        Unlock All
+                      </button>
+                    </span>
+                  </>
+                )}
               </div>
             </div>
 
@@ -707,6 +804,14 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 onChange={handleUploadRosterFile}
                 className="hidden"
                 aria-label="Upload saved roster text file"
+              />
+              <input
+                ref={singleTributeFileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleSingleTributeFileChange}
+                className="hidden"
+                aria-label="Upload saved single tribute file"
               />
               <button
                 type="button"
@@ -740,7 +845,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Dices className="w-3.5 h-3.5 text-[#D4AF37]" />
-                Randomize All
+                {lockedActiveCount > 0 ? 'Randomize Unlocked' : 'Randomize All'}
               </button>
               <button
                 type="button"
@@ -748,7 +853,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:text-[#F8FAFC] hover:border-[#64748B] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Reset All
+                {lockedActiveCount > 0 ? 'Reset Unlocked' : 'Reset All'}
               </button>
               <button
                 type="button"
@@ -836,7 +941,10 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
           </div>
 
           {seasonOpen && (
-            <div className="p-5 overflow-x-auto">
+            <div className="p-5 space-y-3 overflow-x-auto">
+              <p className="text-xs text-[#94A3B8]">
+                Lock any tributes below on their District cards to keep them across games while rerolling, editing, or uploading new challengers into other slots.
+              </p>
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-[#2A3441] text-[#94A3B8]">
@@ -846,7 +954,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                     <th className="py-2 px-2 font-semibold text-right">Kills</th>
                     <th className="py-2 px-2 font-semibold text-right">Romances</th>
                     <th className="py-2 px-2 font-semibold text-right">Betrayals</th>
-                    <th className="py-2 pl-2 font-semibold text-right">Avg Place</th>
+                    <th className="py-2 px-2 font-semibold text-right">Avg Place</th>
+                    <th className="py-2 pl-2 font-semibold text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#2A3441]/60">
@@ -858,7 +967,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                         ? b.totalKills - a.totalKills
                         : a.placementSum / a.gamesPlayed - b.placementSum / b.gamesPlayed
                     )
-                    .slice(0, 15)
+                    .slice(0, 25)
                     .map((rec) => (
                       <tr key={rec.key} className="hover:bg-[#0F1419]/60">
                         <td className="py-2 pr-3">
@@ -883,8 +992,33 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                         <td className="py-2 px-2 text-right font-mono tabular-nums text-[#FB923C]">
                           {rec.totalBetrayals}
                         </td>
-                        <td className="py-2 pl-2 text-right font-mono tabular-nums text-[#94A3B8]">
+                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#94A3B8]">
                           #{(rec.placementSum / Math.max(1, rec.gamesPlayed)).toFixed(1)}
+                        </td>
+                        <td className="py-2 pl-2 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                downloadSingleTributeFile(
+                                  buildTributeExportSourceFromSeasonRecord(rec),
+                                  rec
+                                )
+                              }
+                              title={`Download ${rec.name} with all stats`}
+                              className="p-1 text-[#94A3B8] hover:text-[#D4AF37] rounded transition-colors cursor-pointer"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onRemoveSeasonTribute(rec.key)}
+                              title={`Remove ${rec.name} from Season Leaderboard`}
+                              className="p-1 text-[#94A3B8] hover:text-[#FCA5A5] rounded transition-colors cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1053,7 +1187,11 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 Apply Stats &amp; Traits to All Tributes
               </h2>
               <p className="text-xs text-[#94A3B8]">
-                Set shared attribute scores, morality, courage, or pronouns across all {totalTributes} active tributes at once.
+                Set shared attribute scores, morality, courage, or pronouns across all{' '}
+                {lockedActiveCount > 0
+                  ? `${totalTributes - lockedActiveCount} unlocked`
+                  : totalTributes}{' '}
+                active tributes at once.
               </p>
             </div>
           </div>
@@ -1907,58 +2045,141 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
               </div>
 
               <div className="divide-y divide-[#2A3441]">
-                {slots.map((t) => (
-                  <div
-                    key={t.id}
-                    className="py-3 first:pt-0 last:pb-0 flex items-start justify-between gap-3"
-                  >
-                    <div className="min-w-0 flex-1 flex items-start gap-2.5">
-                      <TributeAvatar
-                        src={t.avatarUrl}
-                        name={t.isEdited && t.name ? t.name : `Tribute ${t.slot}`}
-                        size="sm"
-                        className="mt-0.5"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-semibold text-[#F8FAFC] truncate">
-                            {t.isEdited && t.name
-                              ? t.name
-                              : `Unassigned Tribute ${t.slot}`}
-                          </span>
+                {slots.map((t) => {
+                  const isLocked = lockedTributeIds.has(t.id);
+                  const seasonRec = t.isEdited
+                    ? getSeasonRecordByName(seasonStats, t.name)
+                    : undefined;
+                  return (
+                    <div
+                      key={t.id}
+                      className={`py-3 first:pt-0 last:pb-0 space-y-2 ${
+                        isLocked ? 'bg-[#D4AF37]/[0.04] -mx-2 px-2 rounded-lg' : ''
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="min-w-0 flex-1 flex items-start gap-2.5">
+                          <TributeAvatar
+                            src={t.avatarUrl}
+                            name={t.isEdited && t.name ? t.name : `Tribute ${t.slot}`}
+                            size="sm"
+                            className="mt-0.5"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-sm font-semibold text-[#F8FAFC] truncate">
+                                {t.isEdited && t.name
+                                  ? t.name
+                                  : `Unassigned Tribute ${t.slot}`}
+                              </span>
+                              {isLocked && (
+                                <span className="text-[10px] font-medium text-[#D4AF37] uppercase tracking-wider shrink-0">
+                                  Kept
+                                </span>
+                              )}
+                            </div>
+
+                            {t.isEdited ? (
+                              <>
+                                <div className="mt-1 text-xs text-[#94A3B8] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                                  <span>{t.pronouns}</span>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="capitalize">{t.morality}</span>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="capitalize">{t.courage}</span>
+                                </div>
+                                <div className="mt-1.5 text-xs font-mono tabular-nums text-[#CBD5E1]">
+                                  STR {t.str} · DEX {t.dex} · INT {t.int} · CHA {t.cha}
+                                </div>
+                                {seasonRec && (
+                                  <div className="mt-1 text-[11px] font-mono tabular-nums text-[#D4AF37]/90">
+                                    Season: {seasonRec.gamesPlayed}G · {seasonRec.wins}W · {seasonRec.totalKills}K
+                                  </div>
+                                )}
+                              </>
+                            ) : (
+                              <p className="mt-1 text-xs text-[#64748B]">
+                                Not yet configured
+                              </p>
+                            )}
+                          </div>
                         </div>
 
-                      {t.isEdited ? (
-                        <>
-                          <div className="mt-1 text-xs text-[#94A3B8] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                            <span>{t.pronouns}</span>
-                            <span aria-hidden="true">·</span>
-                            <span className="capitalize">{t.morality}</span>
-                            <span aria-hidden="true">·</span>
-                            <span className="capitalize">{t.courage}</span>
-                          </div>
-                          <div className="mt-1.5 text-xs font-mono tabular-nums text-[#CBD5E1]">
-                            STR {t.str} · DEX {t.dex} · INT {t.int} · CHA {t.cha}
-                          </div>
-                        </>
-                      ) : (
-                        <p className="mt-1 text-xs text-[#64748B]">
-                          Not yet configured
-                        </p>
-                      )}
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onToggleLockTribute(t.id)}
+                            aria-pressed={isLocked}
+                            title={
+                              isLocked
+                                ? 'Locked (kept when changing other tributes) — click to unlock'
+                                : 'Keep / Lock this tribute when randomizing or swapping others'
+                            }
+                            className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                              isLocked
+                                ? 'bg-[#D4AF37]/15 border-[#D4AF37]/60 text-[#D4AF37]'
+                                : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[#64748B]'
+                            }`}
+                          >
+                            {isLocked ? (
+                              <Lock className="w-3.5 h-3.5" />
+                            ) : (
+                              <Unlock className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => onRerollSingleTribute(t.id)}
+                            disabled={isLocked}
+                            title={
+                              isLocked
+                                ? 'Unlock this tribute to reroll'
+                                : 'Randomize only this tribute'
+                            }
+                            className="p-1.5 rounded-lg border border-[#2A3441] bg-[#0F1419] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                          >
+                            <Dices className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleTriggerSingleTributeUpload(t.id)}
+                            title="Upload a saved tribute (.json) into this slot"
+                            className="p-1.5 rounded-lg border border-[#2A3441] bg-[#0F1419] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                          </button>
+
+                          {t.isEdited && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                downloadSingleTributeFile(
+                                  buildTributeExportSourceFromSetup(t),
+                                  seasonRec
+                                )
+                              }
+                              title={`Download ${t.name} with all stats`}
+                              className="p-1.5 rounded-lg border border-[#2A3441] bg-[#0F1419] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => onEditTribute(t)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37] hover:text-[#D4AF37] transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            Edit
+                          </button>
+                        </div>
                       </div>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => onEditTribute(t)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37] hover:text-[#D4AF37] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <Pencil className="w-3 h-3" />
-                      Edit
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ))}

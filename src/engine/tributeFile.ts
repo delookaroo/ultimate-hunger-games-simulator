@@ -1,0 +1,266 @@
+import { SeasonTributeRecord } from './seasonStats';
+import { Courage, Morality, Pronouns, TributeSetup, TributeSnapshot } from './types';
+
+export interface ExportedTributeSeasonStats {
+  gamesPlayed: number;
+  wins: number;
+  totalKills: number;
+  totalRomances: number;
+  totalBetrayals: number;
+  placementSum: number;
+  bestPlacement: number;
+}
+
+export interface ExportedTributeFile {
+  format: 'uhg-tribute-v1';
+  exportedAt: string;
+  tribute: {
+    name: string;
+    pronouns: Pronouns;
+    str: number;
+    dex: number;
+    int: number;
+    cha: number;
+    morality: Morality;
+    courage: Courage;
+    avatarUrl?: string;
+    lastDistrict?: number;
+  };
+  seasonStats?: ExportedTributeSeasonStats;
+}
+
+export interface TributeExportSource {
+  name: string;
+  pronouns: Pronouns;
+  str: number;
+  dex: number;
+  int: number;
+  cha: number;
+  morality: Morality;
+  courage: Courage;
+  avatarUrl?: string;
+  district?: number;
+}
+
+export function buildTributeExportSourceFromSetup(t: TributeSetup): TributeExportSource {
+  return {
+    name: t.name.trim() || `Tribute ${t.slot}`,
+    pronouns: t.pronouns,
+    str: t.str,
+    dex: t.dex,
+    int: t.int,
+    cha: t.cha,
+    morality: t.morality,
+    courage: t.courage,
+    avatarUrl: t.avatarUrl,
+    district: t.district,
+  };
+}
+
+export function buildTributeExportSourceFromSnapshot(
+  s: TributeSnapshot
+): TributeExportSource {
+  return {
+    name: s.name,
+    pronouns: s.pronouns,
+    str: s.initialStr,
+    dex: s.initialDex,
+    int: s.initialInt,
+    cha: s.initialCha,
+    morality: s.morality,
+    courage: s.courage,
+    avatarUrl: s.avatarUrl,
+    district: s.district,
+  };
+}
+
+export function buildTributeExportSourceFromSeasonRecord(
+  rec: SeasonTributeRecord
+): TributeExportSource {
+  return {
+    name: rec.name,
+    pronouns: rec.pronouns ?? 'they/them',
+    str: typeof rec.str === 'number' ? rec.str : 2,
+    dex: typeof rec.dex === 'number' ? rec.dex : 2,
+    int: typeof rec.int === 'number' ? rec.int : 2,
+    cha: typeof rec.cha === 'number' ? rec.cha : 2,
+    morality: rec.morality ?? 'neutral',
+    courage: rec.courage ?? 'neutral',
+    avatarUrl: rec.avatarUrl,
+    district: rec.lastDistrict,
+  };
+}
+
+export function buildTributeFilePayload(
+  source: TributeExportSource,
+  seasonRecord?: SeasonTributeRecord
+): ExportedTributeFile {
+  const payload: ExportedTributeFile = {
+    format: 'uhg-tribute-v1',
+    exportedAt: new Date().toISOString(),
+    tribute: {
+      name: source.name.trim(),
+      pronouns: source.pronouns,
+      str: clampStat(source.str),
+      dex: clampStat(source.dex),
+      int: clampStat(source.int),
+      cha: clampStat(source.cha),
+      morality: source.morality,
+      courage: source.courage,
+      ...(source.avatarUrl ? { avatarUrl: source.avatarUrl } : {}),
+      ...(typeof source.district === 'number' ? { lastDistrict: source.district } : {}),
+    },
+  };
+
+  if (seasonRecord && seasonRecord.gamesPlayed > 0) {
+    payload.seasonStats = {
+      gamesPlayed: seasonRecord.gamesPlayed,
+      wins: seasonRecord.wins,
+      totalKills: seasonRecord.totalKills,
+      totalRomances: seasonRecord.totalRomances,
+      totalBetrayals: seasonRecord.totalBetrayals,
+      placementSum: seasonRecord.placementSum,
+      bestPlacement: seasonRecord.bestPlacement,
+    };
+  }
+
+  return payload;
+}
+
+export function downloadSingleTributeFile(
+  source: TributeExportSource,
+  seasonRecord?: SeasonTributeRecord
+): void {
+  const payload = buildTributeFilePayload(source, seasonRecord);
+  const slug =
+    payload.tribute.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'tribute';
+  const json = JSON.stringify(payload, null, 2);
+  const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${slug}-tribute.json`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+function clampStat(val: unknown): number {
+  const n = typeof val === 'number' ? Math.round(val) : Number(val);
+  if (!Number.isFinite(n)) return 2;
+  return Math.max(0, Math.min(4, n));
+}
+
+function normalizePronouns(val: unknown): Pronouns {
+  if (val === 'he/him' || val === 'she/her' || val === 'they/them') return val;
+  return 'they/them';
+}
+
+function normalizeMorality(val: unknown): Morality {
+  if (val === 'good' || val === 'neutral' || val === 'evil') return val;
+  return 'neutral';
+}
+
+function normalizeCourage(val: unknown): Courage {
+  if (val === 'brave' || val === 'neutral' || val === 'cowardly') return val;
+  return 'neutral';
+}
+
+function sanitizeAvatarUrl(val: unknown): string | undefined {
+  if (typeof val !== 'string') return undefined;
+  const trimmed = val.trim();
+  if (!trimmed) return undefined;
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('data:image/')) {
+    return trimmed;
+  }
+  return undefined;
+}
+
+function nonNegInt(val: unknown, fallback = 0): number {
+  const n = typeof val === 'number' ? Math.round(val) : Number(val);
+  if (!Number.isFinite(n) || n < 0) return fallback;
+  return n;
+}
+
+export function parseSingleTributeFile(
+  rawText: string
+): { ok: true; data: ExportedTributeFile } | { ok: false; error: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    return {
+      ok: false,
+      error: 'Invalid tribute file. Please upload a .json file downloaded from this simulator.',
+    };
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    return { ok: false, error: 'Tribute file is empty or malformed.' };
+  }
+
+  const root = parsed as Record<string, unknown>;
+  const tribRaw =
+    root.tribute && typeof root.tribute === 'object'
+      ? (root.tribute as Record<string, unknown>)
+      : root;
+
+  const rawName = typeof tribRaw.name === 'string' ? tribRaw.name.trim() : '';
+  if (!rawName) {
+    return { ok: false, error: 'Tribute file is missing a valid tribute name.' };
+  }
+
+  const avatarUrl = sanitizeAvatarUrl(tribRaw.avatarUrl);
+  const lastDistrict =
+    typeof tribRaw.lastDistrict === 'number' &&
+    Number.isFinite(tribRaw.lastDistrict) &&
+    tribRaw.lastDistrict >= 1 &&
+    tribRaw.lastDistrict <= 13
+      ? Math.round(tribRaw.lastDistrict)
+      : undefined;
+
+  const tribute: ExportedTributeFile['tribute'] = {
+    name: rawName.slice(0, 32),
+    pronouns: normalizePronouns(tribRaw.pronouns),
+    str: clampStat(tribRaw.str),
+    dex: clampStat(tribRaw.dex),
+    int: clampStat(tribRaw.int),
+    cha: clampStat(tribRaw.cha),
+    morality: normalizeMorality(tribRaw.morality),
+    courage: normalizeCourage(tribRaw.courage),
+    ...(avatarUrl ? { avatarUrl } : {}),
+    ...(lastDistrict ? { lastDistrict } : {}),
+  };
+
+  let seasonStats: ExportedTributeSeasonStats | undefined;
+  if (root.seasonStats && typeof root.seasonStats === 'object') {
+    const ss = root.seasonStats as Record<string, unknown>;
+    const gamesPlayed = nonNegInt(ss.gamesPlayed, 0);
+    if (gamesPlayed > 0) {
+      seasonStats = {
+        gamesPlayed,
+        wins: Math.min(gamesPlayed, nonNegInt(ss.wins, 0)),
+        totalKills: nonNegInt(ss.totalKills, 0),
+        totalRomances: nonNegInt(ss.totalRomances, 0),
+        totalBetrayals: nonNegInt(ss.totalBetrayals, 0),
+        placementSum: Math.max(gamesPlayed, nonNegInt(ss.placementSum, gamesPlayed)),
+        bestPlacement: Math.max(1, nonNegInt(ss.bestPlacement, 1)),
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    data: {
+      format: 'uhg-tribute-v1',
+      exportedAt:
+        typeof root.exportedAt === 'string' ? root.exportedAt : new Date().toISOString(),
+      tribute,
+      ...(seasonStats ? { seasonStats } : {}),
+    },
+  };
+}

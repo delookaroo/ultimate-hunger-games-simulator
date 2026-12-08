@@ -90,6 +90,22 @@ export function hasHate(hater: TributeState, targetId: string): boolean {
   return hater.hatedTributes.some((h) => h.targetId === targetId);
 }
 
+export function getHateReasons(hater: TributeState, targetId: string): string[] {
+  return hater.hatedTributes
+    .filter((h) => h.targetId === targetId)
+    .map((h) => h.reason.trim())
+    .filter((r) => r.length > 0);
+}
+
+export function formatHateReasonSuffix(
+  hater: TributeState,
+  targetId: string
+): string {
+  const reasons = getHateReasons(hater, targetId);
+  if (reasons.length === 0) return '';
+  return ` for ${reasons.join(' and ')}`;
+}
+
 export function exonerateAffairWhistleblowers(
   state: EngineState,
   cheatedOn: TributeState | undefined,
@@ -795,11 +811,90 @@ export function getKilledAllyGrudgeInfo(
   };
 }
 
-export function canFormAlliance(
+export interface HateConflictDetail {
+  hater: TributeState;
+  hated: TributeState;
+  reasonSuffix: string;
+}
+
+export function findTeamHaterAgainst(
+  state: EngineState,
+  winningParty: TributeState[],
+  target: TributeState
+): HateConflictDetail | null {
+  if (!target.alive) return null;
+  const expanded = getExpandedTeamParty(state, winningParty);
+  for (const m of expanded) {
+    if (m.alive && hasHate(m, target.id)) {
+      return {
+        hater: m,
+        hated: target,
+        reasonSuffix: formatHateReasonSuffix(m, target.id),
+      };
+    }
+  }
+  return null;
+}
+
+export function getAllianceHateConflict(
   state: EngineState,
   partyA: TributeState[],
   partyB: TributeState[],
   options?: { detachSingleB?: boolean }
+): {
+  aHatesB: HateConflictDetail | null;
+  bHatesA: HateConflictDetail | null;
+} {
+  const expandIfPartialMultiTeam = (party: TributeState[]): TributeState[] => {
+    const aliveParty = party.filter((p) => p.alive);
+    if (aliveParty.length >= 2) {
+      const tId = aliveParty[0].teamId;
+      if (tId && state.teams[tId] && aliveParty.every((p) => p.teamId === tId)) {
+        return getTeamMembers(state, tId);
+      }
+    }
+    return aliveParty;
+  };
+
+  const fullA = expandIfPartialMultiTeam(partyA);
+  const fullB = options?.detachSingleB
+    ? partyB.filter((p) => p.alive)
+    : expandIfPartialMultiTeam(partyB);
+
+  let aHatesB: HateConflictDetail | null = null;
+  let bHatesA: HateConflictDetail | null = null;
+
+  for (const a of fullA) {
+    for (const b of fullB) {
+      const notCurrentlyTeammates = a.teamId === null || a.teamId !== b.teamId;
+      if (!notCurrentlyTeammates) continue;
+      if (!aHatesB && hasHate(a, b.id)) {
+        aHatesB = {
+          hater: a,
+          hated: b,
+          reasonSuffix: formatHateReasonSuffix(a, b.id),
+        };
+      }
+      if (!bHatesA && hasHate(b, a.id)) {
+        bHatesA = {
+          hater: b,
+          hated: a,
+          reasonSuffix: formatHateReasonSuffix(b, a.id),
+        };
+      }
+      if (aHatesB && bHatesA) break;
+    }
+    if (aHatesB && bHatesA) break;
+  }
+
+  return { aHatesB, bHatesA };
+}
+
+export function canFormAlliance(
+  state: EngineState,
+  partyA: TributeState[],
+  partyB: TributeState[],
+  options?: { detachSingleB?: boolean; ignoreHate?: boolean }
 ): boolean {
   if (state.config.teamOddsMultiplier <= 0 || state.config.teamSizeCap <= 1) {
     return false;
@@ -838,11 +933,15 @@ export function canFormAlliance(
 
   for (const a of fullA) {
     for (const b of fullB) {
+      const notCurrentlyTeammates = a.teamId === null || a.teamId !== b.teamId;
       if (
         a.formerBetrayedIds.includes(b.id) ||
         b.formerBetrayedIds.includes(a.id) ||
         a.killedLoverOfIds.includes(b.id) ||
-        b.killedLoverOfIds.includes(a.id)
+        b.killedLoverOfIds.includes(a.id) ||
+        (!options?.ignoreHate &&
+          notCurrentlyTeammates &&
+          (hasHate(a, b.id) || hasHate(b, a.id)))
       ) {
         return false;
       }
@@ -869,6 +968,24 @@ export function canFormAlliance(
   }
 
   return true;
+}
+
+/**
+ * Allows an unaware party (that does not hate the target party) to still attempt an alliance offer
+ * even when the target party has a member who hates them—so the target party can explicitly refuse
+ * citing the hatred and reason before combat breaks out. (Actual joining remains 0% via canFormAlliance.)
+ */
+export function canAttemptAllianceOffer(
+  state: EngineState,
+  offeringParty: TributeState[],
+  targetParty: TributeState[]
+): boolean {
+  if (canFormAlliance(state, offeringParty, targetParty)) return true;
+  if (!canFormAlliance(state, offeringParty, targetParty, { ignoreHate: true })) {
+    return false;
+  }
+  const conflict = getAllianceHateConflict(state, offeringParty, targetParty);
+  return conflict.aHatesB === null && conflict.bHatesA !== null;
 }
 
 function pickLeaderBetweenTwo(a: TributeState, b: TributeState): TributeState {

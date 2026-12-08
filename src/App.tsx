@@ -18,7 +18,13 @@ import {
   clearSeasonStats,
   loadSeasonStats,
   recordCompletedGameToSeason,
+  removeSeasonTribute,
+  upsertTributeSeasonRecord,
 } from './engine/seasonStats';
+import {
+  ExportedTributeFile,
+  ExportedTributeSeasonStats,
+} from './engine/tributeFile';
 import {
   Courage,
   EngineState,
@@ -84,6 +90,9 @@ export default function App() {
   const [seasonStats, setSeasonStats] = useState<SeasonStatsStore>(() =>
     loadSeasonStats()
   );
+  const [lockedTributeIds, setLockedTributeIds] = useState<Set<string>>(
+    () => new Set()
+  );
 
   const districtCount = includeDistrict13 ? 13 : 12;
   const roster = allSlots.filter(
@@ -122,9 +131,119 @@ export default function App() {
     setSimConfig(getDefaultSimulationConfig(tributesPerDistrict));
   };
 
-  const handleSaveTribute = (updated: TributeSetup) => {
+  const handleToggleLockTribute = (id: string) => {
+    setLockedTributeIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleUnlockAllTributes = () => {
+    setLockedTributeIds(new Set());
+  };
+
+  const handleSaveTribute = (
+    updated: TributeSetup,
+    importedSeasonStats?: ExportedTributeSeasonStats
+  ) => {
     setAllSlots((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+    if (importedSeasonStats && importedSeasonStats.gamesPlayed > 0) {
+      setSeasonStats(
+        upsertTributeSeasonRecord({
+          key: updated.name.trim().toLowerCase(),
+          name: updated.name.trim(),
+          lastDistrict: updated.district,
+          avatarUrl: updated.avatarUrl,
+          pronouns: updated.pronouns,
+          str: updated.str,
+          dex: updated.dex,
+          int: updated.int,
+          cha: updated.cha,
+          morality: updated.morality,
+          courage: updated.courage,
+          ...importedSeasonStats,
+        })
+      );
+    }
     setEditingTribute(null);
+  };
+
+  const handleUploadSingleTributeToSlot = (
+    slotId: string,
+    parsed: ExportedTributeFile,
+    includeSeasonStats = true
+  ) => {
+    const targetSlot = allSlots.find((s) => s.id === slotId);
+    if (!targetSlot) return;
+    const tb = parsed.tribute;
+    const updated: TributeSetup = {
+      ...targetSlot,
+      name: tb.name,
+      pronouns: tb.pronouns,
+      str: tb.str,
+      dex: tb.dex,
+      int: tb.int,
+      cha: tb.cha,
+      morality: tb.morality,
+      courage: tb.courage,
+      avatarUrl: tb.avatarUrl,
+      isEdited: true,
+    };
+    if (tb.str + tb.dex + tb.int + tb.cha !== 8) {
+      setAllowCustomStatTotals(true);
+    }
+    setAllSlots((prev) => prev.map((t) => (t.id === slotId ? updated : t)));
+    if (
+      includeSeasonStats &&
+      parsed.seasonStats &&
+      parsed.seasonStats.gamesPlayed > 0
+    ) {
+      setSeasonStats(
+        upsertTributeSeasonRecord({
+          key: updated.name.trim().toLowerCase(),
+          name: updated.name.trim(),
+          lastDistrict: updated.district,
+          avatarUrl: updated.avatarUrl,
+          pronouns: updated.pronouns,
+          str: updated.str,
+          dex: updated.dex,
+          int: updated.int,
+          cha: updated.cha,
+          morality: updated.morality,
+          courage: updated.courage,
+          ...parsed.seasonStats,
+        })
+      );
+    }
+  };
+
+  const handleRerollSingleTribute = (slotId: string) => {
+    if (lockedTributeIds.has(slotId)) return;
+    setAllSlots((prev) => {
+      const usedNames = new Set(
+        prev
+          .filter(
+            (t) =>
+              t.id !== slotId &&
+              t.district <= districtCount &&
+              t.slot <= tributesPerDistrict &&
+              t.isEdited &&
+              t.name.trim()
+          )
+          .map((t) => t.name.trim())
+      );
+      return prev.map((t) => {
+        if (t.id !== slotId) return t;
+        const fresh = createRandomTributeValues(
+          { ...t, avatarUrl: undefined },
+          usedNames,
+          allowCustomStatTotals
+        );
+        return fresh;
+      });
+    });
   };
 
   const handleAutoFillRemaining = () => {
@@ -141,7 +260,12 @@ export default function App() {
           .map((t) => t.name)
       );
       return prev.map((t) => {
-        if (t.district > districtCount || t.slot > tributesPerDistrict || t.isEdited) {
+        if (
+          t.district > districtCount ||
+          t.slot > tributesPerDistrict ||
+          t.isEdited ||
+          lockedTributeIds.has(t.id)
+        ) {
           return t;
         }
         const filled = createRandomTributeValues(
@@ -158,10 +282,26 @@ export default function App() {
   const handleRandomizeAll = () => {
     setAllSlots((prev) => {
       const usedNames = new Set<string>();
+      for (const t of prev) {
+        if (
+          t.district <= districtCount &&
+          t.slot <= tributesPerDistrict &&
+          lockedTributeIds.has(t.id) &&
+          t.name.trim()
+        ) {
+          usedNames.add(t.name.trim());
+        }
+      }
       return prev.map((t) => {
-        if (t.district > districtCount || t.slot > tributesPerDistrict) return t;
+        if (
+          t.district > districtCount ||
+          t.slot > tributesPerDistrict ||
+          lockedTributeIds.has(t.id)
+        ) {
+          return t;
+        }
         const filled = createRandomTributeValues(
-          t,
+          { ...t, avatarUrl: undefined },
           usedNames,
           allowCustomStatTotals
         );
@@ -172,7 +312,25 @@ export default function App() {
   };
 
   const handleResetAll = () => {
-    setAllSlots(createBlankRoster());
+    const activeHasLocked = roster.some((t) => lockedTributeIds.has(t.id));
+    if (activeHasLocked) {
+      const blankById = new Map(createBlankRoster().map((b) => [b.id, b]));
+      setAllSlots((prev) =>
+        prev.map((t) => {
+          if (
+            t.district > districtCount ||
+            t.slot > tributesPerDistrict ||
+            lockedTributeIds.has(t.id)
+          ) {
+            return t;
+          }
+          return blankById.get(t.id) ?? t;
+        })
+      );
+    } else {
+      setAllSlots(createBlankRoster());
+      setLockedTributeIds(new Set());
+    }
   };
 
   const handleImportRoster = (
@@ -186,6 +344,7 @@ export default function App() {
     setAllSlots(
       createBlankRoster().map((blank) => byId.get(blank.id) ?? blank)
     );
+    setLockedTributeIds(new Set());
     setIncludeDistrict13(nextIncludeDistrict13);
     if (nextPerDistrict !== tributesPerDistrict) {
       handleChangeTributesPerDistrict(nextPerDistrict);
@@ -231,7 +390,13 @@ export default function App() {
       const pronounsList: Pronouns[] = ['he/him', 'she/her', 'they/them'];
 
       return prev.map((t) => {
-        if (t.district > districtCount || t.slot > tributesPerDistrict) return t;
+        if (
+          t.district > districtCount ||
+          t.slot > tributesPerDistrict ||
+          lockedTributeIds.has(t.id)
+        ) {
+          return t;
+        }
 
         const nextStats = payload.randomizeStatsEach
           ? generateBalancedStats(allowCustomStatTotals)
@@ -308,6 +473,21 @@ export default function App() {
 
   const handleResetSeasonStats = () => {
     setSeasonStats(clearSeasonStats());
+  };
+
+  const handleRemoveSeasonTribute = (key: string) => {
+    setSeasonStats(removeSeasonTribute(key));
+  };
+
+  const handleReturnToEditorWithLocks = (keepIds?: string[]) => {
+    if (keepIds && keepIds.length > 0) {
+      setLockedTributeIds(new Set(keepIds));
+    }
+    setMode('setup');
+    setEngineState(null);
+    setPages([]);
+    setCurrentPageIndex(0);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const isMajorMilestonePage = (p: SimulationPage): boolean =>
@@ -514,6 +694,12 @@ export default function App() {
             onStartSimulation={handleStartSimulation}
             seasonStats={seasonStats}
             onResetSeasonStats={handleResetSeasonStats}
+            onRemoveSeasonTribute={handleRemoveSeasonTribute}
+            lockedTributeIds={lockedTributeIds}
+            onToggleLockTribute={handleToggleLockTribute}
+            onUnlockAllTributes={handleUnlockAllTributes}
+            onRerollSingleTribute={handleRerollSingleTribute}
+            onUploadSingleTribute={handleUploadSingleTributeToSlot}
           />
         ) : activePage?.kind === 'results' ? (
           <ResultsPage
@@ -522,9 +708,11 @@ export default function App() {
             canGoBack={currentPageIndex > 0}
             onPrevPage={handlePrevPage}
             onReturnToEditor={handleReturnToEditor}
+            onSwapTributesForNextGame={handleReturnToEditorWithLocks}
             onRunAgainSameRoster={handleRunAgainSameRoster}
             seasonStats={seasonStats}
             onResetSeasonStats={handleResetSeasonStats}
+            onRemoveSeasonTribute={handleRemoveSeasonTribute}
           />
         ) : activePage ? (
           <SimulationView
@@ -551,6 +739,7 @@ export default function App() {
         tribute={editingTribute}
         allowCustomStatTotals={allowCustomStatTotals}
         onToggleCustomStatTotals={setAllowCustomStatTotals}
+        seasonStats={seasonStats}
         onClose={() => setEditingTribute(null)}
         onSave={handleSaveTribute}
       />

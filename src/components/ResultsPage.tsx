@@ -6,16 +6,27 @@ import {
   Crown,
   Download,
   GitFork,
+  Lock,
   RefreshCw,
   RotateCcw,
+  SlidersHorizontal,
   Trash2,
   Trophy,
+  X,
 } from 'lucide-react';
 import victorSingleImg from '../assets/images/victor_single_hero_1796577874386.jpg';
 import victorDuoImg from '../assets/images/victor_duo_hero_1796577875247.jpg';
 import victorNoneImg from '../assets/images/victor_none_hero_1796577875093.jpg';
 import { downloadChronicleTxt } from '../engine/chronicleExport';
-import { SeasonStatsStore } from '../engine/seasonStats';
+import {
+  SeasonStatsStore,
+  getSeasonRecordByName,
+} from '../engine/seasonStats';
+import {
+  buildTributeExportSourceFromSeasonRecord,
+  buildTributeExportSourceFromSnapshot,
+  downloadSingleTributeFile,
+} from '../engine/tributeFile';
 import { LOCATION_LABELS, LocationId, SimulationPage } from '../engine/types';
 import { RelationshipKillGraph } from './RelationshipKillGraph';
 import { TributeAvatar } from './TributeAvatar';
@@ -27,9 +38,11 @@ interface ResultsPageProps {
   canGoBack: boolean;
   onPrevPage: () => void;
   onReturnToEditor: () => void;
+  onSwapTributesForNextGame: (keepIds?: string[]) => void;
   onRunAgainSameRoster: () => void;
   seasonStats: SeasonStatsStore;
   onResetSeasonStats: () => void;
+  onRemoveSeasonTribute: (key: string) => void;
 }
 
 type ResultsSectionKey =
@@ -101,9 +114,11 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   canGoBack,
   onPrevPage,
   onReturnToEditor,
+  onSwapTributesForNextGame,
   onRunAgainSameRoster,
   seasonStats,
   onResetSeasonStats,
+  onRemoveSeasonTribute,
 }) => {
   const [heroFailed, setHeroFailed] = useState(false);
   const [timelineTributeId, setTimelineTributeId] = useState<string | null>(null);
@@ -258,7 +273,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       {/* Quick Post-Game Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-[#181F26] border border-[#2A3441] rounded-xl px-5 py-3.5">
         <p className="text-xs text-[#94A3B8]">
-          Click any tribute in Final Standings or the Relationship Graph to read their full story recap.
+          Click any tribute in Final Standings for their story recap, or swap specific tributes for your next season game.
         </p>
         <div className="flex flex-wrap items-center gap-2.5">
           <button
@@ -267,7 +282,27 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] transition-colors whitespace-nowrap cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            Run Again with Same Roster
+            Run Again (Same Roster)
+          </button>
+          {victors.ids.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onSwapTributesForNextGame(victors.ids)}
+              title="Lock the Victor(s) in the editor so you can randomize or replace everyone else"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#D4AF37]/40 rounded-lg hover:border-[#D4AF37] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Lock className="w-3.5 h-3.5 text-[#D4AF37]" />
+              Keep Victor{victors.ids.length > 1 ? 's' : ''} &amp; Swap Others
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onSwapTributesForNextGame()}
+            title="Return to the editor with your current roster & season stats intact to change some tributes"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[#D4AF37]" />
+            Swap Some Tributes
           </button>
           <button
             type="button"
@@ -275,15 +310,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-[#D4AF37]" />
-            Download Full Chronicle (.txt)
-          </button>
-          <button
-            type="button"
-            onClick={onReturnToEditor}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 hover:text-[#F8FAFC] transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Edit Roster
+            Download Chronicle (.txt)
           </button>
         </div>
       </div>
@@ -306,7 +333,8 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                 <th className="py-3 px-4 font-medium whitespace-nowrap">Traits</th>
                 <th className="py-3 px-4 font-medium whitespace-nowrap">Outcome</th>
                 <th className="py-3 px-4 font-medium">Tributes Killed</th>
-                <th className="py-3 px-6 font-medium text-right whitespace-nowrap">Total Kills</th>
+                <th className="py-3 px-4 font-medium text-right whitespace-nowrap">Total Kills</th>
+                <th className="py-3 px-5 font-medium text-right whitespace-nowrap">Save</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#2A3441]">
@@ -374,8 +402,23 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                         '—'
                       )}
                     </td>
-                    <td className="py-3 px-6 font-mono tabular-nums text-right font-semibold whitespace-nowrap">
+                    <td className="py-3 px-4 font-mono tabular-nums text-right font-semibold whitespace-nowrap">
                       {r.kills}
+                    </td>
+                    <td className="py-3 px-5 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadSingleTributeFile(
+                            buildTributeExportSourceFromSnapshot(r),
+                            getSeasonRecordByName(seasonStats, r.name)
+                          )
+                        }
+                        title={`Download ${r.name} with all attributes & season stats`}
+                        className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-md hover:border-[#D4AF37] hover:text-[#D4AF37] transition-colors cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </button>
                     </td>
                   </tr>
                 );
@@ -549,7 +592,8 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                   <th className="py-2.5 px-3 font-medium text-right">Kills</th>
                   <th className="py-2.5 px-3 font-medium text-right">Romances</th>
                   <th className="py-2.5 px-3 font-medium text-right">Betrayals</th>
-                  <th className="py-2.5 px-5 font-medium text-right">Avg Place</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Avg Place</th>
+                  <th className="py-2.5 px-5 font-medium text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#2A3441]">
@@ -588,8 +632,33 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                     <td className="py-2.5 px-3 font-mono tabular-nums text-right text-[#C084FC]">
                       {entry.totalBetrayals}
                     </td>
-                    <td className="py-2.5 px-5 font-mono tabular-nums text-right">
+                    <td className="py-2.5 px-3 font-mono tabular-nums text-right">
                       #{(entry.placementSum / Math.max(1, entry.gamesPlayed)).toFixed(1)}
+                    </td>
+                    <td className="py-2.5 px-5 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadSingleTributeFile(
+                              buildTributeExportSourceFromSeasonRecord(entry),
+                              entry
+                            )
+                          }
+                          title={`Download ${entry.name} with all attributes & season stats`}
+                          className="p-1 text-[#94A3B8] hover:text-[#D4AF37] rounded transition-colors cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRemoveSeasonTribute(entry.key)}
+                          title={`Remove ${entry.name} from Season Leaderboard`}
+                          className="p-1 text-[#94A3B8] hover:text-[#FCA5A5] rounded transition-colors cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -1227,6 +1296,15 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
           >
             <RefreshCw className="w-4 h-4" />
             Run Again with Same Roster
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSwapTributesForNextGame()}
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#E6ECF2] bg-[#181F26] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <SlidersHorizontal className="w-4 h-4 text-[#D4AF37]" />
+            Swap Some Tributes
           </button>
 
           <button

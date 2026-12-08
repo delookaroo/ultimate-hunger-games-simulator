@@ -43,9 +43,14 @@ import {
 import {
   buildBetrayalContextNote,
   buildBetrayalTeamAftermath,
+  canAttemptAllianceOffer,
   canFormAlliance,
+  findTeamHaterAgainst,
   findTeamWidowAgainst,
+  formatHateReasonSuffix,
+  getAllianceHateConflict,
   getKilledAllyGrudgeInfo,
+  hasHate,
   isInvolvedInAffairAgainst,
   mergePartiesIntoTeam,
   recordBetrayal,
@@ -1695,14 +1700,32 @@ export function resolvePendingSpares(
           null;
     const teamWidow =
       avengingWidow ?? findTeamWidowAgainst(state, winningSurvivors, [loser]);
+
+    // If the downed tribute is hated by the tribute who downed them or ANY surviving member
+    // on the winning team, guarantee they are NOT spared. If a hating teammate is present
+    // (and no avenging widow overrides), they step in to be the one who finishes them off.
+    const presentHater =
+      item.winner.alive && hasHate(item.winner, loser.id)
+        ? item.winner
+        : winningSurvivors.find((s) => s.alive && hasHate(s, loser.id)) ?? null;
+    const teamHaterInfo = presentHater
+      ? {
+          hater: presentHater,
+          hated: loser,
+          reasonSuffix: formatHateReasonSuffix(presentHater, loser.id),
+        }
+      : findTeamHaterAgainst(state, winningSurvivors, loser);
+
     if (avengingWidow) {
       decider = avengingWidow;
+    } else if (presentHater) {
+      decider = presentHater;
     }
 
     // Life debt: if the decider (or any surviving member on the winning side) was previously
-    // spared by the downed tribute (and no team vendetta overrides), they GUARANTEE sparing them!
+    // spared by the downed tribute (and no team vendetta or hatred overrides), they GUARANTEE sparing them!
     const lifeDebtRepayer =
-      teamWidow === null
+      teamWidow === null && teamHaterInfo === null
         ? decider.sparedByIds.includes(loser.id)
           ? decider
           : winningSurvivors.find((s) => s.alive && s.sparedByIds.includes(loser.id)) ??
@@ -1715,7 +1738,7 @@ export function resolvePendingSpares(
     const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
     const isLifeDebtRepayment = livingCount > 2 && lifeDebtRepayer !== null;
     const spareProb =
-      livingCount <= 2 || teamWidow !== null
+      livingCount <= 2 || teamWidow !== null || teamHaterInfo !== null
         ? 0
         : isLifeDebtRepayment
         ? 1
@@ -1830,6 +1853,20 @@ export function resolvePendingSpares(
           involvedIds: [...winnerGroup.map((w) => w.id), loser.id],
         });
       } else {
+        const spareHateConflict =
+          !canAlly &&
+          winnerGroup.length < state.config.teamSizeCap &&
+          canFormAlliance(state, winnerGroup, [loser], {
+            detachSingleB: true,
+            ignoreHate: true,
+          })
+            ? getAllianceHateConflict(state, winnerGroup, [loser], {
+                detachSingleB: true,
+              })
+            : null;
+        const spareHateRefusal =
+          spareHateConflict?.bHatesA ?? spareHateConflict?.aHatesB ?? null;
+
         if (!state.finalEventOccurred && escapeLocations && escapeLocations.length > 0) {
           const dest = pickRandom(escapeLocations);
           setTributeLocation(loser, dest);
@@ -1837,34 +1874,47 @@ export function resolvePendingSpares(
         logs.push({
           id: nextId('log'),
           category: 'combat',
-          text: isBeggingForDeath
-            ? isLifeDebtRepayment
-              ? `Though ${loser.name} begs for death, ${decider.name} remembers the mercy ${loser.name} once showed ${getPronouns(decider).obj}, refuses to kill ${getPronouns(loser).obj}, and spares ${loser.name}.`
-              : pickRandom([
-                  `Curled up in despair, ${loser.name} begs ${decider.name} for death—but ${decider.name} refuses to fulfill ${getPronouns(loser).poss} request and spares ${getPronouns(loser).obj}.`,
-                  `${loser.name} pleads with ${decider.name} to end ${getPronouns(loser).poss} life, yet ${decider.name} lowers ${getPronouns(decider).poss} weapon and spares ${getPronouns(loser).obj} anyway.`,
-                  `Broken beyond measure, ${loser.name} begs ${decider.name} to kill ${getPronouns(loser).obj}, but ${decider.name} chooses to spare ${loser.name} and walks away.`,
+          text:
+            spareHateRefusal && rollChance(isLifeDebtRepayment ? 0.75 : 0.5)
+              ? `${decider.name} spares the wounded ${loser.name} and offers to let ${getPronouns(loser).obj} join the team, but ${spareHateRefusal.hater.name} refuses because ${getPronouns(spareHateRefusal.hater).subj} ${v(spareHateRefusal.hater, 'hates', 'hate')} ${spareHateRefusal.hated.name}${spareHateRefusal.reasonSuffix}.`
+              : isBeggingForDeath
+              ? isLifeDebtRepayment
+                ? `Though ${loser.name} begs for death, ${decider.name} remembers the mercy ${loser.name} once showed ${getPronouns(decider).obj}, refuses to kill ${getPronouns(loser).obj}, and spares ${loser.name}.`
+                : pickRandom([
+                    `Curled up in despair, ${loser.name} begs ${decider.name} for death—but ${decider.name} refuses to fulfill ${getPronouns(loser).poss} request and spares ${getPronouns(loser).obj}.`,
+                    `${loser.name} pleads with ${decider.name} to end ${getPronouns(loser).poss} life, yet ${decider.name} lowers ${getPronouns(decider).poss} weapon and spares ${getPronouns(loser).obj} anyway.`,
+                    `Broken beyond measure, ${loser.name} begs ${decider.name} to kill ${getPronouns(loser).obj}, but ${decider.name} chooses to spare ${loser.name} and walks away.`,
+                  ])
+              : isLifeDebtRepayment
+              ? pickRandom([
+                  `Remembering the mercy ${loser.name} once showed ${getPronouns(decider).obj}, ${decider.name} repays ${getPronouns(decider).poss} life debt and spares the wounded ${loser.name}.`,
+                  `${decider.name} lowers ${getPronouns(decider).poss} weapon to repay the life debt ${getPronouns(decider).subj} ${v(decider, 'owes', 'owe')} ${loser.name}, sparing ${getPronouns(loser).obj}.`,
                 ])
-            : isLifeDebtRepayment
-            ? pickRandom([
-                `Remembering the mercy ${loser.name} once showed ${getPronouns(decider).obj}, ${decider.name} repays ${getPronouns(decider).poss} life debt and spares the wounded ${loser.name}.`,
-                `${decider.name} lowers ${getPronouns(decider).poss} weapon to repay the life debt ${getPronouns(decider).subj} ${v(decider, 'owes', 'owe')} ${loser.name}, sparing ${getPronouns(loser).obj}.`,
-              ])
-            : pickRandom([
-                `${decider.name} chooses to spare the wounded ${loser.name}.`,
-                `${decider.name} lowers ${getPronouns(decider).poss} weapon and lets the injured ${loser.name} limp away.`,
-                `Showing mercy, ${decider.name} spares ${loser.name} and tells ${getPronouns(loser).obj} to run.`,
-                `${decider.name} refuses to strike a downed opponent and lets ${loser.name} live.`,
-              ]),
-          involvedIds: [decider.id, loser.id],
+              : pickRandom([
+                  `${decider.name} chooses to spare the wounded ${loser.name}.`,
+                  `${decider.name} lowers ${getPronouns(decider).poss} weapon and lets the injured ${loser.name} limp away.`,
+                  `Showing mercy, ${decider.name} spares ${loser.name} and tells ${getPronouns(loser).obj} to run.`,
+                  `${decider.name} refuses to strike a downed opponent and lets ${loser.name} live.`,
+                ]),
+          involvedIds: Array.from(
+            new Set([
+              decider.id,
+              loser.id,
+              ...(spareHateRefusal
+                ? [spareHateRefusal.hater.id, spareHateRefusal.hated.id]
+                : []),
+            ])
+          ),
         });
       }
     } else {
       // Leader decides spare vs kill, but the teammate who downed the enemy executes them
-      // (unless an avenging widow is present, or the original downer is no longer on the team -> weighted random evil > neutral > good)
+      // (unless an avenging widow or a hating teammate is present, or the original downer is no longer on the team -> weighted random evil > neutral > good)
       const eligibleExecutioners = winningSurvivors.filter((s) => s.alive);
       const executioner = avengingWidow
         ? avengingWidow
+        : presentHater
+        ? presentHater
         : item.winner.alive && eligibleExecutioners.some((s) => s.id === item.winner.id)
         ? item.winner
         : eligibleExecutioners.length > 0
@@ -1873,33 +1923,62 @@ export function resolvePendingSpares(
 
       const wep = WEAPONS[executioner.weaponId] || WEAPONS.fists;
       const blow = generateKillBlowMessage(executioner, loser, wep);
-      const mercilessIntro = isBeggingForDeath
-        ? decider.id !== executioner.id
+      const executionerHateReason = hasHate(executioner, loser.id)
+        ? formatHateReasonSuffix(executioner, loser.id)
+        : null;
+      const teammateDownedForHater =
+        presentHater !== null &&
+        executioner.id === presentHater.id &&
+        item.winner.id !== executioner.id;
+
+      const mercilessIntro =
+        executionerHateReason !== null
+          ? isBeggingForDeath
+            ? teammateDownedForHater
+              ? `Curled on the ground in despair after ${item.winner.name} downs ${getPronouns(loser).obj}, ${loser.name} begs for death—and ${executioner.name}, who hates ${loser.name}${executionerHateReason}, steps forward to fulfill ${getPronouns(loser).poss} request ${getPronouns(executioner).refl}.`
+              : `Curled on the ground in despair, ${loser.name} begs for death, and ${executioner.name}—who hates ${loser.name}${executionerHateReason}—gladly fulfills ${getPronouns(loser).poss} request.`
+            : teammateDownedForHater
+            ? `After ${item.winner.name} downs ${loser.name}, ${executioner.name} steps forward and refuses to spare ${getPronouns(loser).obj}—hating ${loser.name}${executionerHateReason}, ${executioner.name} insists on finishing ${getPronouns(loser).obj} off ${getPronouns(executioner).refl}.`
+            : `${executioner.name} refuses to spare the wounded ${loser.name}, hating ${getPronouns(loser).obj}${executionerHateReason}, and moves in for the kill.`
+          : teamHaterInfo !== null && avengingWidow === null
+          ? isBeggingForDeath
+            ? `Curled on the ground, ${loser.name} begs for death; knowing ${teamHaterInfo.hater.name} hates ${loser.name}${teamHaterInfo.reasonSuffix}, ${decider.name} refuses to spare ${getPronouns(loser).obj}${decider.id !== executioner.id ? ` and signals ${executioner.name} to grant ${getPronouns(loser).poss} wish` : ' and grants ' + getPronouns(loser).poss + ' wish'}.`
+            : `Knowing ${teamHaterInfo.hater.name} hates ${loser.name}${teamHaterInfo.reasonSuffix}, ${decider.name} refuses to spare the wounded ${loser.name}${decider.id !== executioner.id ? `, signaling ${executioner.name} to finish the job` : ''}.`
+          : isBeggingForDeath
+          ? decider.id !== executioner.id
+            ? pickRandom([
+                `Curled on the ground, ${loser.name} begs ${decider.name} for death; ${decider.name} obliges, nodding to ${executioner.name} to fulfill ${getPronouns(loser).poss} request.`,
+                `${loser.name} pleads for someone to end ${getPronouns(loser).poss} life, and ${decider.name} signals ${executioner.name} to grant ${getPronouns(loser).poss} wish.`,
+              ])
+            : pickRandom([
+                `Curled on the ground in despair, ${loser.name} begs ${executioner.name} for death, and ${executioner.name} fulfills ${getPronouns(loser).poss} request.`,
+                `${loser.name} pleads with ${executioner.name} to end ${getPronouns(loser).poss} life, and ${executioner.name} obliges.`,
+                `Broken completely, ${loser.name} begs ${executioner.name} to kill ${getPronouns(loser).obj}; ${executioner.name} grants ${getPronouns(loser).poss} wish.`,
+              ])
+          : decider.id !== executioner.id
           ? pickRandom([
-              `Curled on the ground, ${loser.name} begs ${decider.name} for death; ${decider.name} obliges, nodding to ${executioner.name} to fulfill ${getPronouns(loser).poss} request.`,
-              `${loser.name} pleads for someone to end ${getPronouns(loser).poss} life, and ${decider.name} signals ${executioner.name} to grant ${getPronouns(loser).poss} wish.`,
+              `${decider.name} refuses to spare the wounded ${loser.name}, signaling ${executioner.name} to finish the job.`,
+              `${decider.name} shows no mercy and nods to ${executioner.name} to finish ${loser.name} off.`,
             ])
           : pickRandom([
-              `Curled on the ground in despair, ${loser.name} begs ${executioner.name} for death, and ${executioner.name} fulfills ${getPronouns(loser).poss} request.`,
-              `${loser.name} pleads with ${executioner.name} to end ${getPronouns(loser).poss} life, and ${executioner.name} obliges.`,
-              `Broken completely, ${loser.name} begs ${executioner.name} to kill ${getPronouns(loser).obj}; ${executioner.name} grants ${getPronouns(loser).poss} wish.`,
-            ])
-        : decider.id !== executioner.id
-        ? pickRandom([
-            `${decider.name} refuses to spare the wounded ${loser.name}, signaling ${executioner.name} to finish the job.`,
-            `${decider.name} shows no mercy and nods to ${executioner.name} to finish ${loser.name} off.`,
-          ])
-        : pickRandom([
-            `${executioner.name} shows no mercy to the wounded ${loser.name}.`,
-            `${executioner.name} ignores ${loser.name}'s pleas and moves in for the kill.`,
-            `Unmoved by ${loser.name}'s injuries, ${executioner.name} finishes ${getPronouns(loser).obj} off.`,
-            `${executioner.name} refuses to let the wounded ${loser.name} walk away alive.`,
-          ]);
+              `${executioner.name} shows no mercy to the wounded ${loser.name}.`,
+              `${executioner.name} ignores ${loser.name}'s pleas and moves in for the kill.`,
+              `Unmoved by ${loser.name}'s injuries, ${executioner.name} finishes ${getPronouns(loser).obj} off.`,
+              `${executioner.name} refuses to let the wounded ${loser.name} walk away alive.`,
+            ]);
       logs.push({
         id: nextId('log'),
         category: 'combat',
         text: `${mercilessIntro} ${blow.message}`,
-        involvedIds: Array.from(new Set([decider.id, executioner.id, loser.id])),
+        involvedIds: Array.from(
+          new Set([
+            decider.id,
+            executioner.id,
+            loser.id,
+            ...(teammateDownedForHater ? [item.winner.id] : []),
+            ...(teamHaterInfo ? [teamHaterInfo.hater.id] : []),
+          ])
+        ),
       });
       killTribute(state, loser, blow.causeOfDeath, phaseLabel, logs, executioner.id);
       executedForLooting.push({ decider: executioner, loser });
@@ -3261,7 +3340,7 @@ export function resolveCornucopiaFight(
           !hasVendetta &&
           !hasZeroEscapeChanceAgainst(selfSide, oppSide, selfLeader);
         const partyCanPersuade =
-          canFormAlliance(state, selfFull, oppFull) ||
+          canAttemptAllianceOffer(state, selfFull, oppFull) ||
           isFinalTwoGoodPair(state, selfFull, oppFull) ||
           Boolean(getFinalTwoEvilFakeTarget(state, selfFull, oppFull));
         const grudgeScale = getKilledAllyGrudgeInfo(state, selfFull, oppFull).halvedOdds
@@ -3395,6 +3474,8 @@ export function resolveCornucopiaFight(
             grudgeInfo.murderedAllyNames.length > 0
               ? ` because they murdered ${formatNameList(grudgeInfo.murderedAllyNames)}`
               : '';
+          const hateConflict = getAllianceHateConflict(state, persuaderFull, targetFull);
+          const hateRefusal = hateConflict.bHatesA ?? hateConflict.aHatesB;
           logs.push({
             id: nextId('log'),
             category: 'combat',
@@ -3404,8 +3485,18 @@ export function resolveCornucopiaFight(
               ? evilFake.isRomance
                 ? `${pLeader.name} proposes a nightlock double-suicide pact to ${getPronouns(pLeader).poss} romantic partner ${tLeader.name}, but ${tLeader.name} realizes ${pLeader.name} plans to betray and kill ${getPronouns(tLeader).obj} and opts to fight!`
                 : `${pLeader.name} proposes a nightlock double-suicide pact to ${tLeader.name}, but ${tLeader.name} sees through the deception and attacks!`
+              : hateRefusal
+              ? hateRefusal.hater.id === tLeader.id
+                ? `${pLeader.name} tries to talk ${tLeader.name} into an alliance amid the Cornucopia clash, but ${tLeader.name} refuses to let ${hateRefusal.hated.name} join the team because ${getPronouns(tLeader).subj} ${v(tLeader, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and attacks!`
+                : `${pLeader.name} tries to talk ${tLeader.name} into an alliance amid the Cornucopia clash, but ${hateRefusal.hater.name} refuses to let ${hateRefusal.hated.name} join the team because ${getPronouns(hateRefusal.hater).subj} ${v(hateRefusal.hater, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and combat breaks out!`
               : `${pLeader.name} tries to talk ${tLeader.name} into an alliance amid the Cornucopia clash, but ${tLeader.name} rejects the offer${grudgeTail} and attacks!`,
-            involvedIds: [pLeader.id, tLeader.id],
+            involvedIds: Array.from(
+              new Set([
+                pLeader.id,
+                tLeader.id,
+                ...(hateRefusal ? [hateRefusal.hater.id, hateRefusal.hated.id] : []),
+              ])
+            ),
           });
           resolveGroupEngagementRound(
             state,
@@ -4765,7 +4856,7 @@ export function resolvePartyHuntAndEncounter(
     const isFinalTwoGood = isFinalTwoGoodPair(state, livingParty, foundParty);
     const evilFakeFromA = getFinalTwoEvilFakeTarget(state, livingParty, foundParty);
     const canPersuade =
-      canFormAlliance(state, livingParty, foundParty) ||
+      canAttemptAllianceOffer(state, livingParty, foundParty) ||
       isFinalTwoGood ||
       Boolean(evilFakeFromA);
     const aHasVendetta = partyHasVendettaAgainst(livingParty, foundParty);
@@ -4897,6 +4988,8 @@ export function resolvePartyHuntAndEncounter(
               grudgeInfo.murderedAllyNames.length > 0
                 ? ` because they murdered ${formatNameList(grudgeInfo.murderedAllyNames)}`
                 : '';
+            const hateConflict = getAllianceHateConflict(state, livingParty, foundParty);
+            const hateRefusal = hateConflict.bHatesA ?? hateConflict.aHatesB;
             logs.push({
               id: nextId('log'),
               category: 'combat',
@@ -4906,6 +4999,10 @@ export function resolvePartyHuntAndEncounter(
                 ? evilFakeFromA.isRomance
                   ? `${leaderA.name} proposes a nightlock double-suicide pact to ${getPronouns(leaderA).poss} romantic partner ${leaderB.name}, but ${leaderB.name} realizes ${leaderA.name} plans to betray and kill ${getPronouns(leaderB).obj} and opts to fight!`
                   : `${leaderA.name} proposes a nightlock double-suicide pact to ${leaderB.name}, but ${leaderB.name} sees through the deception and attacks!`
+                : hateRefusal
+                ? hateRefusal.hater.id === leaderB.id
+                  ? `${leaderA.name} approaches ${leaderB.name} peacefully with an offer to team up, but ${leaderB.name} refuses to let ${hateRefusal.hated.name} join the team because ${getPronouns(leaderB).subj} ${v(leaderB, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and attacks!`
+                  : `${leaderA.name} approaches ${leaderB.name}'s group peacefully with an offer to team up, but ${hateRefusal.hater.name} refuses to let ${hateRefusal.hated.name} join the team because ${getPronouns(hateRefusal.hater).subj} ${v(hateRefusal.hater, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and they attack!`
                 : grudgeTail
                 ? `${leaderA.name} tries to win ${leaderB.name} over with an offer of alliance, but ${leaderB.name} refuses${grudgeTail} and attacks!`
                 : pickRandom([
@@ -4913,7 +5010,13 @@ export function resolvePartyHuntAndEncounter(
                     `${leaderA.name} approaches ${leaderB.name} hoping for a truce, only to be met with cold hostility and raised weapons!`,
                     `${leaderA.name} tries to win ${leaderB.name} over with an offer of alliance, but ${leaderB.name} refuses and strikes!`,
                   ]),
-              involvedIds: [leaderA.id, leaderB.id],
+              involvedIds: Array.from(
+                new Set([
+                  leaderA.id,
+                  leaderB.id,
+                  ...(hateRefusal ? [hateRefusal.hater.id, hateRefusal.hated.id] : []),
+                ])
+              ),
             });
             resolveTeamVsTeamCombat(state, livingParty, foundParty, logs, phaseLabel);
           }
@@ -5130,7 +5233,7 @@ export function resolvePartyHuntAndEncounter(
           !hasVendetta &&
           !hasZeroEscapeChanceAgainst(selfParty, oppParty, selfLeader);
         const partyCanPersuade =
-          canFormAlliance(state, selfParty, oppParty) ||
+          canAttemptAllianceOffer(state, selfParty, oppParty) ||
           isFinalTwoGoodPair(state, selfParty, oppParty) ||
           Boolean(getFinalTwoEvilFakeTarget(state, selfParty, oppParty));
         const grudgeScale = getKilledAllyGrudgeInfo(state, selfParty, oppParty).halvedOdds
@@ -5266,6 +5369,8 @@ export function resolvePartyHuntAndEncounter(
             grudgeInfo.murderedAllyNames.length > 0
               ? ` because they murdered ${formatNameList(grudgeInfo.murderedAllyNames)}`
               : '';
+          const hateConflict = getAllianceHateConflict(state, persuaderParty, targetParty);
+          const hateRefusal = hateConflict.bHatesA ?? hateConflict.aHatesB;
           logs.push({
             id: nextId('log'),
             category: 'combat',
@@ -5275,6 +5380,10 @@ export function resolvePartyHuntAndEncounter(
               ? evilFake.isRomance
                 ? `${pLeader.name} proposes a nightlock double-suicide pact to ${getPronouns(pLeader).poss} romantic partner ${tLeader.name}, but ${tLeader.name} realizes ${pLeader.name} plans to betray and kill ${getPronouns(tLeader).obj} and opts to fight!`
                 : `${pLeader.name} proposes a nightlock double-suicide pact to ${tLeader.name}, but ${tLeader.name} sees through the deception and attacks!`
+              : hateRefusal
+              ? hateRefusal.hater.id === tLeader.id
+                ? `${pLeader.name} tries to talk ${tLeader.name} into joining teams, but ${tLeader.name} refuses to let ${hateRefusal.hated.name} join because ${getPronouns(tLeader).subj} ${v(tLeader, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and attacks!`
+                : `${pLeader.name} tries to talk ${tLeader.name}'s group into joining teams, but ${hateRefusal.hater.name} refuses to let ${hateRefusal.hated.name} join because ${getPronouns(hateRefusal.hater).subj} ${v(hateRefusal.hater, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and combat erupts!`
               : grudgeTail
               ? `${pLeader.name} tries to talk ${tLeader.name} into an alliance, but ${tLeader.name} rejects the offer${grudgeTail} and attacks!`
               : pickRandom([
@@ -5283,7 +5392,13 @@ export function resolvePartyHuntAndEncounter(
                   `${pLeader.name}'s pitch for an alliance falls flat—${tLeader.name} refuses to trust ${getPronouns(pLeader).obj} and lunges in!`,
                   `Negotiations between ${pLeader.name} and ${tLeader.name} break down in seconds, erupting into a fight!`,
                 ]),
-            involvedIds: [pLeader.id, tLeader.id],
+            involvedIds: Array.from(
+              new Set([
+                pLeader.id,
+                tLeader.id,
+                ...(hateRefusal ? [hateRefusal.hater.id, hateRefusal.hated.id] : []),
+              ])
+            ),
           });
           resolveTeamVsTeamCombat(state, livingParty, foundParty, logs, phaseLabel);
         }

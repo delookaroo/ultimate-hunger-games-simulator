@@ -1105,14 +1105,6 @@ export function killTribute(
             relationClause = `had previously broken up with ${killer.name}`;
           }
 
-          if (hateEntries.length > 0) {
-            const hateSummary = hateEntries.map((h) => h.reason).join(' and ');
-            const hateClause = `was hated by ${killer.name} for ${hateSummary}`;
-            relationClause = relationClause
-              ? `${relationClause} and ${hateClause}`
-              : hateClause;
-          }
-
           // Attach directly to the preceding murder log entry for this victim if present
           const murderLog = [...logs]
             .reverse()
@@ -1126,15 +1118,37 @@ export function killTribute(
                 !entry.text.includes('avenges the murder of') &&
                 !entry.text.includes('gets ' + kp.poss + ' revenge on')
             );
-          if (murderLog && !murderLog.text.includes(relationClause)) {
-            murderLog.text = `${murderLog.text} ${victim.name} ${relationClause}.`;
-          } else if (!murderLog) {
-            logs.push({
-              id: nextId('log'),
-              category: 'combat',
-              text: `${killer.name} kills ${victim.name}, who ${relationClause}.`,
-              involvedIds: [killer.id, victim.id],
-            });
+          const murderLogAlreadyMentionsHatred =
+            Boolean(murderLog) &&
+            (murderLog!.text.includes(`hates ${victim.name}`) ||
+              murderLog!.text.includes(`hate ${victim.name}`) ||
+              murderLog!.text.includes(`hating ${victim.name}`) ||
+              murderLog!.text.includes(`hating ${getPronouns(victim).obj}`));
+
+          if (hateEntries.length > 0 && !murderLogAlreadyMentionsHatred) {
+            const nonEmptyReasons = hateEntries
+              .map((h) => h.reason.trim())
+              .filter((r) => r.length > 0);
+            const hateClause =
+              nonEmptyReasons.length > 0
+                ? `was hated by ${killer.name} for ${nonEmptyReasons.join(' and ')}`
+                : `was hated by ${killer.name}`;
+            relationClause = relationClause
+              ? `${relationClause} and ${hateClause}`
+              : hateClause;
+          }
+
+          if (relationClause) {
+            if (murderLog && !murderLog.text.includes(relationClause)) {
+              murderLog.text = `${murderLog.text} ${victim.name} ${relationClause}.`;
+            } else if (!murderLog) {
+              logs.push({
+                id: nextId('log'),
+                category: 'combat',
+                text: `${killer.name} kills ${victim.name}, who ${relationClause}.`,
+                involvedIds: [killer.id, victim.id],
+              });
+            }
           }
         }
       }

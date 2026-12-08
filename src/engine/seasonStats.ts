@@ -1,10 +1,17 @@
-import { SimulationPage } from './types';
+import { Courage, Morality, Pronouns, SimulationPage } from './types';
 
 export interface SeasonTributeRecord {
   key: string; // normalized lowercase name
   name: string;
   lastDistrict: number;
   avatarUrl?: string;
+  pronouns?: Pronouns;
+  str?: number;
+  dex?: number;
+  int?: number;
+  cha?: number;
+  morality?: Morality;
+  courage?: Courage;
   gamesPlayed: number;
   wins: number;
   totalKills: number;
@@ -52,6 +59,55 @@ export function clearSeasonStats(): SeasonStatsStore {
   const empty: SeasonStatsStore = { gamesPlayed: 0, recordedGameIds: [], tributes: {} };
   saveSeasonStats(empty);
   return empty;
+}
+
+export function getSeasonRecordByName(
+  store: SeasonStatsStore,
+  name: string
+): SeasonTributeRecord | undefined {
+  const key = name.trim().toLowerCase();
+  if (!key) return undefined;
+  return store.tributes[key];
+}
+
+export function removeSeasonTribute(key: string): SeasonStatsStore {
+  const store = loadSeasonStats();
+  if (store.tributes[key]) {
+    const nextTributes = { ...store.tributes };
+    delete nextTributes[key];
+    const nextStore: SeasonStatsStore = {
+      ...store,
+      tributes: nextTributes,
+      gamesPlayed:
+        Object.keys(nextTributes).length === 0 ? 0 : store.gamesPlayed,
+    };
+    saveSeasonStats(nextStore);
+    return nextStore;
+  }
+  return store;
+}
+
+export function upsertTributeSeasonRecord(
+  record: SeasonTributeRecord
+): SeasonStatsStore {
+  const store = loadSeasonStats();
+  const key = record.name.trim().toLowerCase();
+  if (!key) return store;
+
+  const nextTributes: Record<string, SeasonTributeRecord> = {
+    ...store.tributes,
+    [key]: {
+      ...record,
+      key,
+    },
+  };
+  const nextStore: SeasonStatsStore = {
+    ...store,
+    gamesPlayed: Math.max(store.gamesPlayed, record.gamesPlayed),
+    tributes: nextTributes,
+  };
+  saveSeasonStats(nextStore);
+  return nextStore;
 }
 
 export function recordCompletedGameToSeason(
@@ -102,7 +158,14 @@ export function recordCompletedGameToSeason(
     if (existing) {
       existing.name = t.name;
       existing.lastDistrict = t.district;
-      if (t.avatarUrl) existing.avatarUrl = t.avatarUrl;
+      existing.avatarUrl = t.avatarUrl;
+      existing.pronouns = t.pronouns;
+      existing.str = t.initialStr;
+      existing.dex = t.initialDex;
+      existing.int = t.initialInt;
+      existing.cha = t.initialCha;
+      existing.morality = t.morality;
+      existing.courage = t.courage;
       existing.gamesPlayed += 1;
       existing.wins += isWin ? 1 : 0;
       existing.totalKills += t.kills;
@@ -116,6 +179,13 @@ export function recordCompletedGameToSeason(
         name: t.name,
         lastDistrict: t.district,
         avatarUrl: t.avatarUrl,
+        pronouns: t.pronouns,
+        str: t.initialStr,
+        dex: t.initialDex,
+        int: t.initialInt,
+        cha: t.initialCha,
+        morality: t.morality,
+        courage: t.courage,
         gamesPlayed: 1,
         wins: isWin ? 1 : 0,
         totalKills: t.kills,
