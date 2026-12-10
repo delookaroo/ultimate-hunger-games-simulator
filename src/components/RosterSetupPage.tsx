@@ -1,5 +1,8 @@
 import React, { useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   ChevronDown,
   ChevronUp,
   Crown,
@@ -39,9 +42,14 @@ import {
   getDefaultWeaponSpawns,
 } from '../engine/types';
 import {
+  SEASON_SORT_COLUMNS,
+  SeasonSortKey,
   SeasonStatsStore,
   SeasonTributeRecord,
+  SortDirection,
+  getDefaultSeasonSortDirection,
   getSeasonRecordByName,
+  sortSeasonRecords,
 } from '../engine/seasonStats';
 import {
   ExportedTributeFile,
@@ -608,16 +616,25 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
     activeNameKeys.size;
   const allReady =
     editedCount === totalTributes && totalTributes > 0 && !hasDuplicateNames;
-  const visibleSeasonRecords = Object.values(seasonStats.tributes)
-    .filter((rec) => activeNameKeys.has(rec.key))
-    .sort((a, b) =>
-      b.wins !== a.wins
-        ? b.wins - a.wins
-        : b.totalKills !== a.totalKills
-        ? b.totalKills - a.totalKills
-        : a.placementSum / Math.max(1, a.gamesPlayed) -
-          b.placementSum / Math.max(1, b.gamesPlayed)
-    );
+  const [seasonSortKey, setSeasonSortKey] = useState<SeasonSortKey>('wins');
+  const [seasonSortDir, setSeasonSortDir] = useState<SortDirection>('desc');
+
+  const handleSeasonSort = (key: SeasonSortKey) => {
+    if (seasonSortKey === key) {
+      setSeasonSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSeasonSortKey(key);
+      setSeasonSortDir(getDefaultSeasonSortDirection(key));
+    }
+  };
+
+  const visibleSeasonRecords = sortSeasonRecords(
+    Object.values(seasonStats.tributes).filter((rec) =>
+      activeNameKeys.has(rec.key)
+    ),
+    seasonSortKey,
+    seasonSortDir
+  );
   const preGameEnabled = Boolean(simConfig.preGameRelationshipsEnabled);
   const preGameRelations = simConfig.preGameRelations ?? [];
   const customTeamsEnabled = Boolean(simConfig.customStartingTeamsEnabled);
@@ -1298,34 +1315,105 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
           </div>
 
           {seasonOpen && (
-            <div className="p-5 space-y-3 overflow-x-auto">
-              <p className="text-xs text-[#94A3B8]">
-                Lock any tributes below on their District cards to keep them across games while rerolling, editing, or uploading new challengers into other slots.
-              </p>
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-[#2A3441] text-[#94A3B8]">
-                    <th className="py-2 pr-3 font-semibold whitespace-nowrap">Tribute</th>
-                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Games</th>
-                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Wins</th>
-                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Kills</th>
-                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Romances</th>
-                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Sex</th>
-                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Affairs</th>
-                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Betrayals</th>
-                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Good</th>
-                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Bad</th>
-                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Funds</th>
-                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Trophies</th>
-                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Avg Place</th>
-                    <th className="py-2 pl-2 font-semibold text-right whitespace-nowrap">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#2A3441]/60">
-                  {visibleSeasonRecords
-                    .slice(0, 48)
-                    .map((rec) => (
+            <div className="p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-[#94A3B8]">
+                  Lock any tributes below on their District cards to keep them across games. Click any column header to sort standings.
+                </p>
+                <div className="inline-flex items-center gap-1.5 shrink-0">
+                  <label
+                    htmlFor="roster-season-sort"
+                    className="text-xs text-[#94A3B8] whitespace-nowrap"
+                  >
+                    Sort by:
+                  </label>
+                  <select
+                    id="roster-season-sort"
+                    value={seasonSortKey}
+                    onChange={(e) => {
+                      const nextKey = e.target.value as SeasonSortKey;
+                      setSeasonSortKey(nextKey);
+                      setSeasonSortDir(getDefaultSeasonSortDirection(nextKey));
+                    }}
+                    className="bg-[#0F1419] border border-[#2A3441] rounded-md px-2 py-1 text-xs text-[#E6ECF2] focus:outline-none focus:border-[#D4AF37]/60 cursor-pointer"
+                  >
+                    {SEASON_SORT_COLUMNS.map((col) => (
+                      <option key={col.key} value={col.key}>
+                        {col.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSeasonSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
+                    }
+                    title={`Toggle sort order (${seasonSortDir === 'asc' ? 'Ascending' : 'Descending'})`}
+                    className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-md hover:border-[#D4AF37]/60 hover:text-[#F8FAFC] transition-colors cursor-pointer"
+                  >
+                    {seasonSortDir === 'asc' ? (
+                      <ArrowUp className="w-3 h-3 text-[#D4AF37]" />
+                    ) : (
+                      <ArrowDown className="w-3 h-3 text-[#D4AF37]" />
+                    )}
+                    {seasonSortDir === 'asc' ? 'Asc' : 'Desc'}
+                  </button>
+                </div>
+              </div>
+              <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className="sticky top-0 bg-[#181F26] z-10">
+                    <tr className="border-b border-[#2A3441] text-[#94A3B8]">
+                      <th className="py-2 pr-3 font-semibold whitespace-nowrap">#</th>
+                      {SEASON_SORT_COLUMNS.map((col) => {
+                        const isActive = seasonSortKey === col.key;
+                        const ariaSort = isActive
+                          ? seasonSortDir === 'asc'
+                            ? 'ascending'
+                            : 'descending'
+                          : 'none';
+                        return (
+                          <th
+                            key={col.key}
+                            aria-sort={ariaSort}
+                            className={`py-2 ${col.key === 'name' ? 'pr-3' : 'px-2'} font-semibold whitespace-nowrap ${
+                              col.align === 'right' ? 'text-right' : 'text-left'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleSeasonSort(col.key)}
+                              className={`inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                                col.align === 'right' ? 'justify-end ml-auto' : ''
+                              } ${
+                                isActive
+                                  ? 'text-[#D4AF37] font-semibold'
+                                  : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                              }`}
+                            >
+                              <span>{col.label}</span>
+                              {isActive ? (
+                                seasonSortDir === 'asc' ? (
+                                  <ArrowUp className="w-3 h-3 shrink-0" />
+                                ) : (
+                                  <ArrowDown className="w-3 h-3 shrink-0" />
+                                )
+                              ) : (
+                                <ArrowUpDown className="w-3 h-3 shrink-0 opacity-40" />
+                              )}
+                            </button>
+                          </th>
+                        );
+                      })}
+                      <th className="py-2 pl-2 font-semibold text-right whitespace-nowrap">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#2A3441]/60">
+                    {visibleSeasonRecords.map((rec, idx) => (
                       <tr key={rec.key} className="hover:bg-[#0F1419]/60">
+                        <td className="py-2 pr-3 font-mono tabular-nums text-[#64748B]">
+                          {idx + 1}
+                        </td>
                         <td className="py-2 pr-3 whitespace-nowrap">
                           <div className="flex items-center gap-2">
                             <TributeAvatar src={rec.avatarUrl} name={rec.name} size="xs" />
@@ -1398,8 +1486,9 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                         </td>
                       </tr>
                     ))}
-                </tbody>
-              </table>
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </section>

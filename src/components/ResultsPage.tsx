@@ -1,5 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   BookOpen,
   ChevronDown,
   ChevronLeft,
@@ -19,8 +22,13 @@ import victorDuoImg from '../assets/images/victor_duo_hero_1796577875247.jpg';
 import victorNoneImg from '../assets/images/victor_none_hero_1796577875093.jpg';
 import { downloadChronicleTxt } from '../engine/chronicleExport';
 import {
+  SEASON_SORT_COLUMNS,
+  SeasonSortKey,
   SeasonStatsStore,
+  SortDirection,
+  getDefaultSeasonSortDirection,
   getSeasonRecordByName,
+  sortSeasonRecords,
 } from '../engine/seasonStats';
 import {
   buildTributeExportSourceFromSeasonRecord,
@@ -219,17 +227,24 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     [page.rosterSnapshot]
   );
 
+  const [seasonSortKey, setSeasonSortKey] = useState<SeasonSortKey>('wins');
+  const [seasonSortDir, setSeasonSortDir] = useState<SortDirection>('desc');
+
+  const handleSeasonSort = (key: SeasonSortKey) => {
+    if (seasonSortKey === key) {
+      setSeasonSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSeasonSortKey(key);
+      setSeasonSortDir(getDefaultSeasonSortDirection(key));
+    }
+  };
+
   const seasonLeaderboard = useMemo(() => {
-    return Object.values(seasonStats.tributes)
-      .filter((rec) => activeRosterNameKeys.has(rec.key))
-      .sort((a, b) => {
-        if (b.wins !== a.wins) return b.wins - a.wins;
-        if (b.totalKills !== a.totalKills) return b.totalKills - a.totalKills;
-        const avgA = a.placementSum / Math.max(1, a.gamesPlayed);
-        const avgB = b.placementSum / Math.max(1, b.gamesPlayed);
-        return avgA - avgB;
-      });
-  }, [seasonStats, activeRosterNameKeys]);
+    const activeRecords = Object.values(seasonStats.tributes).filter((rec) =>
+      activeRosterNameKeys.has(rec.key)
+    );
+    return sortSeasonRecords(activeRecords, seasonSortKey, seasonSortDir);
+  }, [seasonStats, activeRosterNameKeys, seasonSortKey, seasonSortDir]);
 
   return (
     <div className="space-y-8">
@@ -582,40 +597,108 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
         >
           <div className="px-6 py-3 bg-[#121820]/70 border-b border-[#2A3441] flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs text-[#94A3B8]">
-              Cumulative stats across all games run in this browser (matched by tribute name).
+              Cumulative stats across all games run in this browser (click any column header to sort).
             </span>
-            <button
-              type="button"
-              onClick={onResetSeasonStats}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-[#FCA5A5] bg-[#EF4444]/10 border border-[#EF4444]/30 rounded-md hover:bg-[#EF4444]/20 transition-colors cursor-pointer"
-            >
-              <Trash2 className="w-3 h-3" />
-              Reset Season
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-1.5">
+                <label
+                  htmlFor="results-season-sort"
+                  className="text-xs text-[#94A3B8] whitespace-nowrap"
+                >
+                  Sort by:
+                </label>
+                <select
+                  id="results-season-sort"
+                  value={seasonSortKey}
+                  onChange={(e) => {
+                    const nextKey = e.target.value as SeasonSortKey;
+                    setSeasonSortKey(nextKey);
+                    setSeasonSortDir(getDefaultSeasonSortDirection(nextKey));
+                  }}
+                  className="bg-[#0F1419] border border-[#2A3441] rounded-md px-2 py-1 text-xs text-[#E6ECF2] focus:outline-none focus:border-[#D4AF37]/60 cursor-pointer"
+                >
+                  {SEASON_SORT_COLUMNS.map((col) => (
+                    <option key={col.key} value={col.key}>
+                      {col.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSeasonSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
+                  }
+                  title={`Toggle sort order (${seasonSortDir === 'asc' ? 'Ascending' : 'Descending'})`}
+                  className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-md hover:border-[#D4AF37]/60 hover:text-[#F8FAFC] transition-colors cursor-pointer"
+                >
+                  {seasonSortDir === 'asc' ? (
+                    <ArrowUp className="w-3 h-3 text-[#D4AF37]" />
+                  ) : (
+                    <ArrowDown className="w-3 h-3 text-[#D4AF37]" />
+                  )}
+                  {seasonSortDir === 'asc' ? 'Asc' : 'Desc'}
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={onResetSeasonStats}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-[#FCA5A5] bg-[#EF4444]/10 border border-[#EF4444]/30 rounded-md hover:bg-[#EF4444]/20 transition-colors cursor-pointer"
+              >
+                <Trash2 className="w-3 h-3" />
+                Reset Season
+              </button>
+            </div>
           </div>
           <div className="overflow-x-auto max-h-[380px] overflow-y-auto">
             <table className="w-full text-left text-xs">
               <thead className="sticky top-0 bg-[#181F26] z-10">
                 <tr className="border-b border-[#2A3441] text-[#94A3B8]">
                   <th className="py-2.5 px-4 font-medium">#</th>
-                  <th className="py-2.5 px-3 font-medium">Tribute</th>
-                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Games</th>
-                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Wins</th>
-                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Kills</th>
-                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Romances</th>
-                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Sex</th>
-                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Affairs</th>
-                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Betrayals</th>
-                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Good</th>
-                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Bad</th>
-                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Funds</th>
-                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Trophies</th>
-                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Avg Place</th>
+                  {SEASON_SORT_COLUMNS.map((col) => {
+                    const isActive = seasonSortKey === col.key;
+                    const ariaSort = isActive
+                      ? seasonSortDir === 'asc'
+                        ? 'ascending'
+                        : 'descending'
+                      : 'none';
+                    return (
+                      <th
+                        key={col.key}
+                        aria-sort={ariaSort}
+                        className={`py-2.5 ${col.key === 'name' ? 'px-3' : 'px-2.5'} font-medium whitespace-nowrap ${
+                          col.align === 'right' ? 'text-right' : 'text-left'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSeasonSort(col.key)}
+                          className={`inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                            col.align === 'right' ? 'justify-end ml-auto' : ''
+                          } ${
+                            isActive
+                              ? 'text-[#D4AF37] font-semibold'
+                              : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                          }`}
+                        >
+                          <span>{col.label}</span>
+                          {isActive ? (
+                            seasonSortDir === 'asc' ? (
+                              <ArrowUp className="w-3 h-3 shrink-0" />
+                            ) : (
+                              <ArrowDown className="w-3 h-3 shrink-0" />
+                            )
+                          ) : (
+                            <ArrowUpDown className="w-3 h-3 shrink-0 opacity-40" />
+                          )}
+                        </button>
+                      </th>
+                    );
+                  })}
                   <th className="py-2.5 px-4 font-medium text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#2A3441]">
-                {seasonLeaderboard.slice(0, 40).map((entry, idx) => (
+                {seasonLeaderboard.map((entry, idx) => (
                   <tr key={entry.key} className="text-[#CBD5E1]">
                     <td className="py-2.5 px-4 font-mono tabular-nums text-[#64748B]">
                       {idx + 1}

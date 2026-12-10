@@ -33,6 +33,107 @@ export interface SeasonStatsStore {
   tributes: Record<string, SeasonTributeRecord>;
 }
 
+export type SeasonSortKey =
+  | 'name'
+  | 'gamesPlayed'
+  | 'wins'
+  | 'totalKills'
+  | 'totalRomances'
+  | 'totalSex'
+  | 'totalAffairs'
+  | 'totalBetrayals'
+  | 'totalGoodDeeds'
+  | 'totalBadDeeds'
+  | 'totalFundsReceived'
+  | 'totalTrophies'
+  | 'avgPlace';
+
+export type SortDirection = 'asc' | 'desc';
+
+export const SEASON_SORT_COLUMNS: {
+  key: SeasonSortKey;
+  label: string;
+  align: 'left' | 'right';
+}[] = [
+  { key: 'name', label: 'Tribute', align: 'left' },
+  { key: 'gamesPlayed', label: 'Games', align: 'right' },
+  { key: 'wins', label: 'Wins', align: 'right' },
+  { key: 'totalKills', label: 'Kills', align: 'right' },
+  { key: 'totalRomances', label: 'Romances', align: 'right' },
+  { key: 'totalSex', label: 'Sex', align: 'right' },
+  { key: 'totalAffairs', label: 'Affairs', align: 'right' },
+  { key: 'totalBetrayals', label: 'Betrayals', align: 'right' },
+  { key: 'totalGoodDeeds', label: 'Good', align: 'right' },
+  { key: 'totalBadDeeds', label: 'Bad', align: 'right' },
+  { key: 'totalFundsReceived', label: 'Funds', align: 'right' },
+  { key: 'totalTrophies', label: 'Trophies', align: 'right' },
+  { key: 'avgPlace', label: 'Avg Place', align: 'right' },
+];
+
+export function getDefaultSeasonSortDirection(key: SeasonSortKey): SortDirection {
+  return key === 'name' || key === 'avgPlace' ? 'asc' : 'desc';
+}
+
+export function sortSeasonRecords(
+  records: SeasonTributeRecord[],
+  sortKey: SeasonSortKey,
+  sortDir: SortDirection
+): SeasonTributeRecord[] {
+  const getAvgPlace = (rec: SeasonTributeRecord) =>
+    rec.placementSum / Math.max(1, rec.gamesPlayed);
+
+  const getNumericValue = (rec: SeasonTributeRecord, key: Exclude<SeasonSortKey, 'name'>): number => {
+    switch (key) {
+      case 'gamesPlayed':
+        return rec.gamesPlayed;
+      case 'wins':
+        return rec.wins;
+      case 'totalKills':
+        return rec.totalKills;
+      case 'totalRomances':
+        return rec.totalRomances;
+      case 'totalSex':
+        return rec.totalSex ?? 0;
+      case 'totalAffairs':
+        return rec.totalAffairs ?? 0;
+      case 'totalBetrayals':
+        return rec.totalBetrayals;
+      case 'totalGoodDeeds':
+        return rec.totalGoodDeeds ?? 0;
+      case 'totalBadDeeds':
+        return rec.totalBadDeeds ?? 0;
+      case 'totalFundsReceived':
+        return rec.totalFundsReceived ?? 0;
+      case 'totalTrophies':
+        return rec.totalTrophies ?? 0;
+      case 'avgPlace':
+        return getAvgPlace(rec);
+    }
+  };
+
+  const dirMul = sortDir === 'asc' ? 1 : -1;
+
+  return [...records].sort((a, b) => {
+    let primary = 0;
+    if (sortKey === 'name') {
+      primary = a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) * dirMul;
+    } else {
+      const diff = getNumericValue(a, sortKey) - getNumericValue(b, sortKey);
+      if (Math.abs(diff) > 1e-9) {
+        primary = diff * dirMul;
+      }
+    }
+    if (primary !== 0) return primary;
+
+    // Deterministic tie-breakers
+    if (b.wins !== a.wins) return b.wins - a.wins;
+    if (b.totalKills !== a.totalKills) return b.totalKills - a.totalKills;
+    const avgDiff = getAvgPlace(a) - getAvgPlace(b);
+    if (Math.abs(avgDiff) > 1e-9) return avgDiff;
+    return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+  });
+}
+
 const STORAGE_KEY = 'uhg_season_stats_v1';
 
 export function loadSeasonStats(): SeasonStatsStore {
