@@ -1116,7 +1116,9 @@ function checkSameTeamOrEndgame(
     for (const m of living) m.teamId = null;
 
     let remaining = [...living];
-    while (remaining.length >= 3) {
+    let sameTeamRounds = 0;
+    while (remaining.length >= 3 && sameTeamRounds < 40) {
+      sameTeamRounds += 1;
       const activeRemaining = remaining.filter((t) => !isCriticallyIncapacitated(state, t));
       const activeFactions = buildEndgameFactions(activeRemaining);
       if (activeFactions.length < 2) {
@@ -1132,9 +1134,13 @@ function checkSameTeamOrEndgame(
       const sideB = shuffledFactions[1];
       resolveTeamVsTeamCombat(state, sideA, sideB, logs, phaseLabel, {
         skipEatingUnrecognizedNightlock: true,
+        disableSpares: sameTeamRounds >= 10,
       });
       remaining = remaining.filter((t) => t.alive);
     }
+
+    finalizePendingCriticalDeaths(state, logs, phaseLabel);
+    remaining = remaining.filter((t) => t.alive);
 
     if (remaining.length === 0) {
       state.gameOver = true;
@@ -2326,61 +2332,15 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
       }
     }
 
-    const survivorsAtSummit = state.tributeOrder
-      .map((id) => state.tributes[id])
-      .filter((t) => t.alive);
-
-    if (survivorsAtSummit.length >= 2) {
-      const distinctTeams = new Set(
-        survivorsAtSummit.map((t) => t.teamId ?? `solo_${t.id}`)
-      );
-      if (distinctTeams.size > 1) {
-        if (
-          survivorsAtSummit.length === 2 &&
-          checkSameDistrictRuleForFinalTwo(
-            state,
-            survivorsAtSummit[0],
-            survivorsAtSummit[1],
-            logs
-          )
-        ) {
-          // Rule change honored — both win!
-        } else {
-          const agreedToStandDown =
-            survivorsAtSummit.length === 2 &&
-            tryFinalTwoSpottedEncounter(
-              state,
-              survivorsAtSummit[0],
-              survivorsAtSummit[1],
-              logs,
-              'The Final Battle'
-            );
-
-          if (!agreedToStandDown && !state.gameOver) {
-            logs.push({
-              id: nextId('log'),
-              category: 'combat',
-              text: `Atop the golden Cornucopia, the final ${survivorsAtSummit.length} tributes engage in the decisive battle!`,
-              involvedIds: survivorsAtSummit.map((t) => t.id),
-            });
-            resolveChaoticFight(state, survivorsAtSummit, [], logs, 'The Final Battle');
-          }
-        }
+    const tryFinalEventMercyKill = () => {
+      if (
+        !state.lastFallenIntoMuttsOrFish ||
+        (state.finalEventType !== 'mutts' &&
+          state.finalEventType !== 'lizard_mutts' &&
+          state.finalEventType !== 'flood')
+      ) {
+        return;
       }
-    }
-
-    finalizePendingCriticalDeaths(state, logs, 'The Final Battle', undefined, (allies, fallen) =>
-      lootDefeatedLosers(state, allies, fallen, logs, 'The Final Battle')
-    );
-
-    // Mercy Kill after Mutts, Lizard Mutts, or Flood Final Event combat concludes
-    if (
-      state.lastFallenIntoMuttsOrFish &&
-      (state.finalEventType === 'mutts' ||
-        state.finalEventType === 'lizard_mutts' ||
-        state.finalEventType === 'flood') &&
-      !state.gameOver
-    ) {
       const fallenInfo = state.lastFallenIntoMuttsOrFish;
       const fallenTribute = state.tributes[fallenInfo.tributeId];
       const livingSurvivors = state.tributeOrder
@@ -2430,7 +2390,127 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
         }
       }
       state.lastFallenIntoMuttsOrFish = null;
+    };
+
+    // Keep resolving encounters and same-team turn-ons during the Final Event until
+    // only 1, 2 (resolved), or 0 tributes remain and the showdown is decided.
+    let battleWave = 0;
+    let showdownSafety = 0;
+    let staleRounds = 0;
+
+    while (!state.gameOver && showdownSafety < 40) {
+      showdownSafety += 1;
+      const living = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter((t) => t.alive);
+
+      if (living.length <= 1) {
+        tryFinalEventMercyKill();
+        checkSameTeamOrEndgame(state, logs, 'The Final Battle');
+        break;
+      }
+
+      const distinctTeams = new Set(
+        living.map((t) => t.teamId ?? `solo_${t.id}`)
+      );
+
+      if (distinctTeams.size === 1) {
+        if (living.length === 2) {
+          tryFinalEventMercyKill();
+        }
+        checkSameTeamOrEndgame(state, logs, 'The Final Battle');
+        finalizePendingCriticalDeaths(
+          state,
+          logs,
+          'The Final Battle',
+          undefined,
+          (allies, fallen) =>
+            lootDefeatedLosers(state, allies, fallen, logs, 'The Final Battle')
+        );
+        if (state.gameOver) break;
+        continue;
+      }
+
+      const prevLivingCount = living.length;
+      const prevTeamCount = distinctTeams.size;
+
+      if (living.length === 2) {
+        const [tA, tB] = living;
+        if (checkSameDistrictRuleForFinalTwo(state, tA, tB, logs)) {
+          break;
+        }
+        if (tA.loverId === tB.id && tB.loverId === tA.id) {
+          resolveFinalTwoTributes(state, tA, tB, logs, 'The Final Battle', false);
+          break;
+        }
+        const logsBeforeFinalTwoCheck = logs.length;
+        const agreedToStandDown = tryFinalTwoSpottedEncounter(
+          state,
+          tA,
+          tB,
+          logs,
+          'The Final Battle'
+        );
+        if (agreedToStandDown || state.gameOver) {
+          break;
+        }
+        if (logs.length === logsBeforeFinalTwoCheck) {
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text:
+              battleWave === 0
+                ? `Atop the golden Cornucopia, the final 2 tributes (${tA.name} and ${tB.name}) engage in the decisive battle!`
+                : `Only ${tA.name} and ${tB.name} remain atop the Cornucopia—they square off for the decisive showdown!`,
+            involvedIds: [tA.id, tB.id],
+          });
+        }
+        battleWave += 1;
+        resolveChaoticFight(state, [tA, tB], [], logs, 'The Final Battle', {
+          disableSpares: staleRounds >= 5,
+        });
+      } else {
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text:
+            battleWave === 0
+              ? `Atop the golden Cornucopia, the final ${living.length} tributes engage in the decisive battle!`
+              : `With ${living.length} rivals still standing atop the Cornucopia, the surviving tributes clash again!`,
+          involvedIds: living.map((t) => t.id),
+        });
+        battleWave += 1;
+        resolveChaoticFight(state, living, [], logs, 'The Final Battle', {
+          disableSpares: staleRounds >= 5,
+        });
+      }
+
+      finalizePendingCriticalDeaths(
+        state,
+        logs,
+        'The Final Battle',
+        undefined,
+        (allies, fallen) =>
+          lootDefeatedLosers(state, allies, fallen, logs, 'The Final Battle')
+      );
+
+      const afterLiving = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter((t) => t.alive);
+      const afterTeams = new Set(
+        afterLiving.map((t) => t.teamId ?? `solo_${t.id}`)
+      );
+      if (
+        afterLiving.length === prevLivingCount &&
+        afterTeams.size === prevTeamCount
+      ) {
+        staleRounds += 1;
+      } else {
+        staleRounds = 0;
+      }
     }
+
+    tryFinalEventMercyKill();
   } finally {
     state.activeArenaEventSuicideContext = null;
   }

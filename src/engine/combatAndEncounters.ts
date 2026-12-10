@@ -826,27 +826,42 @@ export function tryFinalTwoSpottedEncounter(
   phaseLabel: string
 ): boolean {
   const revokedMultiplier = state.sameDistrictRuleRevoked ? 2 : 1;
-  const pickNoRunAction = (t: TributeState): 'persuade' | 'fight' => {
-    const decision = chooseEncounterDecision(
+  const hasLifeDebt =
+    findLifeDebtBetweenParties([tA], [tB]) !== null ||
+    findLifeDebtBetweenParties([tB], [tA]) !== null;
+  const pickNoRunAction = (t: TributeState, opp: TributeState): 'persuade' | 'fight' => {
+    let decision = chooseEncounterDecision(
       0,
       getEffectiveEncounterCourage(t),
       false,
       true,
       revokedMultiplier
     );
+    if (
+      decision === 'fight' &&
+      hasLifeDebt &&
+      !partyHasVendettaAgainst([t], [opp]) &&
+      rollChance(0.65)
+    ) {
+      decision = 'persuade';
+    }
     return decision === 'persuade' ? 'persuade' : 'fight';
   };
 
   if (isFinalTwoGoodPair(state, [tA], [tB])) {
-    const actA = pickNoRunAction(tA);
-    const actB = pickNoRunAction(tB);
+    const actA = pickNoRunAction(tA, tB);
+    const actB = pickNoRunAction(tB, tA);
 
     if (actA !== 'persuade' && actB !== 'persuade') {
       return false;
     }
 
-    const pLeader = actA === 'persuade' ? tA : tB;
-    const tLeader = actA === 'persuade' ? tB : tA;
+    const aLeads =
+      actA === 'persuade' && actB === 'persuade'
+        ? rollChance(0.5)
+        : actA === 'persuade';
+    const pLeader = aLeads ? tA : tB;
+    const tLeader = aLeads ? tB : tA;
 
     const spareProb = getSpareProbability(
       getEffectiveMorality(tLeader),
@@ -854,6 +869,7 @@ export function tryFinalTwoSpottedEncounter(
       1
     );
     if (rollChance(spareProb)) {
+      recordSuccessfulPersuasion(pLeader, `Persuaded ${tLeader.name} to defy the Capitol`);
       logs.push({
         id: nextId('log'),
         category: 'social',
@@ -878,7 +894,7 @@ export function tryFinalTwoSpottedEncounter(
     getFinalTwoEvilFakeTarget(state, [tB], [tA]);
   if (!evilFake) return false;
 
-  if (!evilFake.isRomance && pickNoRunAction(evilFake.evil) !== 'persuade') {
+  if (!evilFake.isRomance && pickNoRunAction(evilFake.evil, evilFake.target) !== 'persuade') {
     return false;
   }
 
@@ -2033,6 +2049,7 @@ export function resolvePendingSpares(
     unreturnedRunnerIds?: Set<string>;
     lootMode?: 'full' | 'camp_full_team' | 'hunting_party_weapons_only';
     campTeamId?: string | null;
+    disableSpares?: boolean;
   }
 ): void {
   const executedForLooting: { decider: TributeState; loser: TributeState }[] = [];
@@ -2172,7 +2189,7 @@ export function resolvePendingSpares(
     const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
     const isLifeDebtRepayment = livingCount > 2 && lifeDebtRepayer !== null;
     const spareProb =
-      livingCount <= 2 || teamWidow !== null || teamHaterInfo !== null
+      options?.disableSpares || livingCount <= 2 || teamWidow !== null || teamHaterInfo !== null
         ? 0
         : isLifeDebtRepayment
         ? 1
@@ -3732,6 +3749,7 @@ export function resolveTeamVsTeamCombat(
     interruptBeforeFinish?: boolean;
     extraInitialCountA?: number;
     extraInitialCountB?: number;
+    disableSpares?: boolean;
   }
 ): void {
   beginDeferredRespects(state);
@@ -4000,6 +4018,7 @@ export function resolveTeamVsTeamCombat(
       fromTeammates: options?.fromTeammates,
       lootMode: resolvedLootMode,
       campTeamId: options?.campTeamId,
+      disableSpares: options?.disableSpares,
     };
     resolvePendingSpares(state, pendingSpares, survivingSet, logs, phaseLabel, undefined, lootOpts);
 
@@ -4159,6 +4178,7 @@ export function resolveChaoticFight(
     allowCornucopiaMidLoot?: boolean;
     escapeLocations?: LocationId[];
     isFinalFreeForAllEligible?: boolean;
+    disableSpares?: boolean;
   } = {}
 ): {
   winningParty: TributeState[];
@@ -4375,9 +4395,13 @@ export function resolveChaoticFight(
   }
 
   const winningSet = new Set(roundParticipants.map((t) => t.id));
-  const chaoticLootOpts = skipUnrecognizedBerries
-    ? { skipEatingUnrecognizedNightlock: true }
-    : undefined;
+  const chaoticLootOpts =
+    skipUnrecognizedBerries || options.disableSpares
+      ? {
+          ...(skipUnrecognizedBerries ? { skipEatingUnrecognizedNightlock: true } : {}),
+          ...(options.disableSpares ? { disableSpares: true } : {}),
+        }
+      : undefined;
   resolvePendingSpares(
     state,
     pendingSpares,
