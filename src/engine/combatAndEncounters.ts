@@ -55,6 +55,7 @@ import {
   buildBetrayalTeamAftermath,
   canAttemptAllianceOffer,
   canFormAlliance,
+  finalizeBetrayalAllyKillBadDeeds,
   findTeamHaterAgainst,
   findTeamWidowAgainst,
   formatHateReasonSuffix,
@@ -101,6 +102,7 @@ import {
 import {
   awardCombinedSponsorSpotlight,
   awardSponsorSpotlight,
+  getKarmaLuckScore,
   recordCombatFlee,
   recordHazardEncounter,
   recordSuccessfulPersuasion,
@@ -336,6 +338,7 @@ export function trySelfSacrificeIntercept(
           `In a desperate act of devotion, ${hero.name} intercepts ${attacker.name}'s lethal attack meant for ${target.name} and falls dead in ${tp.poss} place!`,
         ]);
 
+  recordGoodDeed(hero, target, state, 'sacrificing themselves to save them');
   logs.push({
     id: nextId('log'),
     category: 'combat',
@@ -721,18 +724,22 @@ export function executeEvilFakeNightlockSuccess(
   );
 
   if (state.betrayalHistory[betrayalIdx]) {
+    const rawNewDeaths = state.deathLog.slice(deathsBefore);
     state.betrayalHistory[betrayalIdx].teamAftermath = hadSharedTeam
       ? buildBetrayalTeamAftermath(state, [evil.id, victim.id])
       : `No team involved; ${evil.name} stood alone as the sole survivor.`;
-    state.betrayalHistory[betrayalIdx].deaths = state.deathLog
-      .slice(deathsBefore)
-      .map((d) => ({
-        tributeId: d.tributeId,
-        tributeName: d.name,
-        district: d.district,
-        causeOfDeath: d.causeOfDeath,
-        killerName: d.killerName,
-      }));
+    state.betrayalHistory[betrayalIdx].deaths = rawNewDeaths.map((d) => ({
+      tributeId: d.tributeId,
+      tributeName: d.name,
+      district: d.district,
+      causeOfDeath: d.causeOfDeath,
+      killerName: d.killerName,
+    }));
+    finalizeBetrayalAllyKillBadDeeds(
+      state,
+      state.betrayalHistory[betrayalIdx],
+      rawNewDeaths
+    );
   }
 
   state.gameOver = true;
@@ -802,6 +809,8 @@ export function resolveNightlockOrStandoff(
   phaseLabel: string,
   flavor: 'romance' | 'allies' = 'allies'
 ): boolean {
+  recordGoodDeed(tA, tB, state, 'proposing a two-victor pact');
+  recordGoodDeed(tB, tA, state, 'proposing a two-victor pact');
   const hasNightlock = tA.nightlockBerries > 0 || tB.nightlockBerries > 0;
   if (hasNightlock) {
     return resolveNightlockDoubleSuicide(state, tA, tB, logs, phaseLabel, flavor);
@@ -2323,6 +2332,7 @@ export function resolvePendingSpares(
           leavingLivingAllies && !breakupSuffix
             ? ` ${loser.name}'s old teammates see it as a betrayal.`
             : '';
+        recordGoodDeed(decider, loser, state, 'sparing their life');
         logs.push({
           id: nextId('log'),
           category: 'social',
@@ -2385,6 +2395,7 @@ export function resolvePendingSpares(
           const dest = pickRandom(escapeLocations);
           setTributeLocation(loser, dest);
         }
+        recordGoodDeed(decider, loser, state, 'sparing their life');
         logs.push({
           id: nextId('log'),
           category: 'combat',
@@ -2502,6 +2513,15 @@ export function resolvePendingSpares(
           ])
         ),
       });
+      if (
+        !isBeggingForDeath &&
+        !avengingWidow &&
+        (loser.weaponId === 'fists' ||
+          isCriticallyIncapacitated(state, loser) ||
+          loser.criticalInjuries.length >= 2)
+      ) {
+        recordBadDeed(executioner, loser, `Executed helpless ${loser.name}`);
+      }
       killTribute(state, loser, blow.causeOfDeath, phaseLabel, logs, executioner.id);
       executedForLooting.push({ decider: executioner, loser });
     }
@@ -2558,7 +2578,9 @@ export function resolveOneOnOneExchange(
     : null;
 
   const isMuttsOrFloodFinal =
-    state.finalEventType === 'mutts' || state.finalEventType === 'flood';
+    state.finalEventType === 'mutts' ||
+    state.finalEventType === 'lizard_mutts' ||
+    state.finalEventType === 'flood';
   let loserActuallySurvivedWounded = loserSurvivesWounded;
 
   if (!loserSurvivesWounded) {
@@ -2611,7 +2633,9 @@ export function resolveOneOnOneExchange(
       loserActuallySurvivedWounded = false;
       const lp = getPronouns(loser);
       const hazardFallTail =
-        state.finalEventType === 'mutts'
+        state.finalEventType === 'lizard_mutts'
+          ? `Wounded and off balance, ${loser.name} slips off the edge of the Cornucopia and falls straight into the pack of lizard mutts below.`
+          : state.finalEventType === 'mutts'
           ? `Wounded and off balance, ${loser.name} slips off the edge of the Cornucopia and falls straight into the pack of mutts below.`
           : `Wounded and off balance, ${loser.name} slips off the edge of the Cornucopia into the rising water, where the hungry fish tear ${lp.obj} apart.`;
       const combinedText = counterWound
@@ -2627,7 +2651,9 @@ export function resolveOneOnOneExchange(
         involvedIds: [winner.id, loser.id],
       });
       const causeOfDeath =
-        state.finalEventType === 'mutts'
+        state.finalEventType === 'lizard_mutts'
+          ? `wounded by ${winner.name} and fell into the lizard mutts`
+          : state.finalEventType === 'mutts'
           ? `wounded by ${winner.name} and fell into the mutts`
           : `wounded by ${winner.name} and fell into the flooded water with the fish`;
       killTribute(state, loser, causeOfDeath, phaseLabel, logs, winner.id);
@@ -2749,7 +2775,16 @@ export function resolveOutnumberedExchange(
 
   const defenderWeapon = WEAPONS[defender.weaponId] || WEAPONS.fists;
   const isMuttsOrFloodFinal =
-    state.finalEventType === 'mutts' || state.finalEventType === 'flood';
+    state.finalEventType === 'mutts' ||
+    state.finalEventType === 'lizard_mutts' ||
+    state.finalEventType === 'flood';
+
+  const lowerLeadClause = (clause: string, participantNames: string[]): string => {
+    if (!clause) return clause;
+    if (participantNames.some((n) => n && clause.startsWith(n))) return clause;
+    if (/^I\b/.test(clause)) return clause;
+    return clause.charAt(0).toLowerCase() + clause.slice(1);
+  };
 
   while (remainingMajority.length > 0 && defender.alive) {
     const curN = remainingMajority.length;
@@ -2800,6 +2835,11 @@ export function resolveOutnumberedExchange(
       : null;
 
     const majNames = formatTributeNames(remainingMajority);
+    const participantNames = [
+      ...remainingMajority.map((m) => m.name),
+      defender.name,
+      ...(counterWound ? [counterWound.target.name] : []),
+    ];
     const involvedIds =
       curN > 1
         ? Array.from(
@@ -2840,6 +2880,7 @@ export function resolveOutnumberedExchange(
               `In the middle of the clash, ${counterWound.wInfo.message} Even so, ${blow.message}`,
             ])
           : blow.message;
+        const lowerCore = lowerLeadClause(coreText, participantNames);
         const text =
           curN > 1
             ? attackerWins
@@ -2849,9 +2890,9 @@ export function resolveOutnumberedExchange(
                   `Cornered ${curN}v1 by ${majNames}, ${defender.name} cannot hold them off. ${coreText}`,
                 ])
               : pickRandom([
-                  `Outnumbered ${curN} to 1 by ${majNames}, ${coreText}`,
-                  `Despite being ganged up on ${curN}v1 by ${majNames}, ${coreText}`,
-                  `Fighting off ${majNames} against ${curN}-to-1 odds, ${coreText}`,
+                  `Outnumbered ${curN} to 1 by ${majNames}, ${lowerCore}`,
+                  `Despite being ganged up on ${curN}v1 by ${majNames}, ${lowerCore}`,
+                  `Fighting off ${majNames} against ${curN}-to-1 odds, ${lowerCore}`,
                 ])
             : coreText;
         logs.push({
@@ -2878,17 +2919,20 @@ export function resolveOutnumberedExchange(
       if (fellOffFinalHazard) {
         const lp = getPronouns(loser);
         const hazardFallTail =
-          state.finalEventType === 'mutts'
+          state.finalEventType === 'lizard_mutts'
+            ? `Wounded and off balance, ${loser.name} slips off the Cornucopia and falls straight into the pack of lizard mutts below.`
+            : state.finalEventType === 'mutts'
             ? `Wounded and off balance, ${loser.name} slips off the Cornucopia and falls straight into the pack of mutts below.`
             : `Wounded and off balance, ${loser.name} slips off the Cornucopia into the rising water, where the hungry fish tear ${lp.obj} apart.`;
         const coreText = counterWound
           ? `Before falling, ${counterWound.wInfo.message} Right after, ${wInfo.message} ${hazardFallTail}`
           : `${wInfo.message} ${hazardFallTail}`;
+        const lowerCore = lowerLeadClause(coreText, participantNames);
         const text =
           curN > 1
             ? attackerWins
               ? `${majNames} corner ${defender.name} (${curN}v1). ${coreText}`
-              : `Outnumbered ${curN} to 1 by ${majNames}, ${coreText}`
+              : `Outnumbered ${curN} to 1 by ${majNames}, ${lowerCore}`
             : coreText;
         logs.push({
           id: nextId('log'),
@@ -2897,7 +2941,9 @@ export function resolveOutnumberedExchange(
           involvedIds,
         });
         const causeOfDeath =
-          state.finalEventType === 'mutts'
+          state.finalEventType === 'lizard_mutts'
+            ? `wounded by ${winner.name} and fell into the lizard mutts`
+            : state.finalEventType === 'mutts'
             ? `wounded by ${winner.name} and fell into the mutts`
             : `wounded by ${winner.name} and fell into the flooded water with the fish`;
         killTribute(state, loser, causeOfDeath, phaseLabel, logs, winner.id);
@@ -2911,11 +2957,12 @@ export function resolveOutnumberedExchange(
             ? `Before going down, ${counterWound.wInfo.message} Right after, ${wInfo.message} ${downedMsg}`
             : `${wInfo.message} ${downedMsg} As ${getPronouns(loser).subj} ${v(loser, 'goes', 'go')} down, ${counterWound.wInfo.message}`
           : `${wInfo.message} ${downedMsg}`;
+        const lowerCore = lowerLeadClause(coreText, participantNames);
         const text =
           curN > 1
             ? attackerWins
               ? `${majNames} corner ${defender.name} (${curN}v1). ${coreText}`
-              : `Outnumbered ${curN} to 1 by ${majNames}, ${coreText}`
+              : `Outnumbered ${curN} to 1 by ${majNames}, ${lowerCore}`
             : coreText;
         logs.push({
           id: nextId('log'),
@@ -3575,6 +3622,7 @@ function tryPreCombatDefection(
           defector,
           `Defected to ${getPartyLeader(state, biggerSide).name}'s team before combat`
         );
+        const biggerLeaderBefore = getPartyLeader(state, biggerSide);
         mergePartiesIntoTeam(
           state,
           biggerSide,
@@ -3584,6 +3632,7 @@ function tryPreCombatDefection(
           'defected before combat'
         );
         biggerSide.push(defector);
+        recordGoodDeed(biggerLeaderBefore, defector, state, 'accepting their defection');
         recordBetrayal(state, {
           phaseLabel,
           betrayer: defector,
@@ -3686,6 +3735,8 @@ export function resolveTeamVsTeamCombat(
   }
 ): void {
   beginDeferredRespects(state);
+  const defectionBetrayalStartIdx = state.betrayalHistory.length;
+  const defectionDeathStartIdx = state.deathLog.length;
   try {
   const pendingSpares: PendingSpareDecision[] = [];
   let sideAWork = [...partyA];
@@ -4042,14 +4093,14 @@ export function resolveTeamVsTeamCombat(
     }
   }
   // Romantic Couple Spotlight: +2 popularity for both partners when they fight on the same side and both survive,
-  // unless their side outnumbered the opponents by more than 1 (e.g., 3v2 is eligible, 4v2 is not).
+  // only when their side had equal or fewer numbers than their opponents.
   const spottedCoupleKeys = new Set<string>();
   const sidesWithCounts: { side: TributeState[]; ourCount: number; enemyCount: number }[] = [
     { side: sideAWork, ourCount: effectiveInitialA, enemyCount: effectiveInitialB },
     { side: sideBWork, ourCount: effectiveInitialB, enemyCount: effectiveInitialA },
   ];
   for (const { side, ourCount, enemyCount } of sidesWithCounts) {
-    if (ourCount - enemyCount > 1) continue;
+    if (ourCount > enemyCount) continue;
     const aliveSide = side.filter((t) => t.alive && aliveAtStartIds.has(t.id));
     for (const pA of aliveSide) {
       if (!pA.loverId) continue;
@@ -4071,6 +4122,29 @@ export function resolveTeamVsTeamCombat(
 
   refreshAllTributePeaks(state);
   } finally {
+    if (state.betrayalHistory.length > defectionBetrayalStartIdx) {
+      const defectionDeaths = state.deathLog.slice(defectionDeathStartIdx);
+      if (defectionDeaths.length > 0) {
+        for (let i = defectionBetrayalStartIdx; i < state.betrayalHistory.length; i++) {
+          const bRec = state.betrayalHistory[i];
+          if (bRec.kind !== 'combat_defection') continue;
+          const targetSet = new Set(bRec.targetIds);
+          const relevantDeaths = defectionDeaths.filter(
+            (d) => targetSet.has(d.tributeId) && d.killerId === bRec.betrayerId
+          );
+          if (relevantDeaths.length > 0) {
+            bRec.deaths = relevantDeaths.map((d) => ({
+              tributeId: d.tributeId,
+              tributeName: d.name,
+              district: d.district,
+              causeOfDeath: d.causeOfDeath,
+              killerName: d.killerName,
+            }));
+            finalizeBetrayalAllyKillBadDeeds(state, bRec, relevantDeaths);
+          }
+        }
+      }
+    }
     endDeferredRespectsAndFlush(state, logs);
   }
 }
@@ -5400,10 +5474,10 @@ export function preRollRandomEncounter(
     return { occurred: false, isGood: false };
   }
 
-  const avgCha = Math.round(
-    party.reduce((sum, p) => sum + p.cha, 0) / party.length
+  const avgKarmaLuck = Math.round(
+    party.reduce((sum, p) => sum + getKarmaLuckScore(p), 0) / party.length
   );
-  const goodChance = Math.max(0, Math.min(0.8, 0.2 + avgCha * 0.15));
+  const goodChance = Math.max(0, Math.min(0.8, 0.2 + avgKarmaLuck * 0.15));
   const isGood = rollChance(goodChance);
 
   if (isGood) {
@@ -5495,10 +5569,11 @@ function triggerTrapOnParty(
   phaseLabel: string,
   skipCombat = false,
   campCombatOpts?: { campDefenseSide?: 'A' | 'B'; campTeamId?: string | null },
-  approachLabel?: string
-): void {
+  approachLabel?: string,
+  skipCombatOnAvoid = false
+): boolean {
   const livingVictims = victims.filter((v) => v.alive);
-  if (livingVictims.length === 0) return;
+  if (livingVictims.length === 0) return false;
 
   for (const v of livingVictims) {
     recordHazardEncounter(v);
@@ -5520,7 +5595,7 @@ function triggerTrapOnParty(
         text: `${approachPrefix}${formatTributeNames(livingVictims)} ${pv(livingVictims, 'spots', 'spot')} a hidden ${trap} trap just in time and ${pv(livingVictims, 'steers', 'steer')} clear of it.`,
         involvedIds: livingVictims.map((v) => v.id),
       });
-      if (!skipCombat) {
+      if (!skipCombat && !skipCombatOnAvoid) {
         resolveTeamVsTeamCombat(
           state,
           livingVictims,
@@ -5530,7 +5605,7 @@ function triggerTrapOnParty(
           campCombatOpts
         );
       }
-      return;
+      return true;
     }
   }
 
@@ -5543,8 +5618,8 @@ function triggerTrapOnParty(
       id: nextId('log'),
       category: 'hazard',
       text: clumsySpottedVictim
-        ? `Even after the hidden mines are spotted, ${unlucky.name} carelessly steps onto a mine planted by ${trapOwner.name} and blows up!`
-        : `${unlucky.name} steps onto a buried mine planted by ${trapOwner.name} and is blown to pieces!`,
+        ? `${approachPrefix}even after the hidden mines are spotted, ${unlucky.name} carelessly steps onto a mine planted by ${trapOwner.name} and blows up!`
+        : `${approachPrefix}${unlucky.name} steps onto a buried mine planted by ${trapOwner.name} and is blown to pieces!`,
       involvedIds: [unlucky.id, trapOwner.id],
     });
     killTribute(
@@ -5574,8 +5649,8 @@ function triggerTrapOnParty(
       id: nextId('log'),
       category: 'hazard',
       text: clumsySpottedVictim
-        ? `Even after the ${trap} trap is spotted, ${unlucky.name} clumsily stumbles right into it anyway, alerting ${formatTributeNames(owners)}!`
-        : `${unlucky.name} triggers a hidden ${trap} trap and is caught helplessly, alerting ${formatTributeNames(owners)}!`,
+        ? `${approachPrefix}even after the ${trap} trap is spotted, ${unlucky.name} clumsily stumbles right into it anyway, alerting ${formatTributeNames(owners)}!`
+        : `${approachPrefix}${unlucky.name} triggers a hidden ${trap} trap and is caught helplessly, alerting ${formatTributeNames(owners)}!`,
       involvedIds: [unlucky.id, ...owners.map((o) => o.id)],
     });
 
@@ -5638,6 +5713,7 @@ function triggerTrapOnParty(
             );
       if (rollChance(spProb)) {
         recordLifeDebt(unlucky, decider);
+        recordGoodDeed(decider, unlucky, state, 'sparing their life');
         logs.push({
           id: nextId('log'),
           category: 'social',
@@ -5647,6 +5723,7 @@ function triggerTrapOnParty(
           involvedIds: [decider.id, unlucky.id],
         });
       } else {
+        recordBadDeed(decider, unlucky, `Executed trapped ${unlucky.name}`);
         const blow = generateKillBlowMessage(
           decider,
           unlucky,
@@ -5664,6 +5741,7 @@ function triggerTrapOnParty(
       }
     }
   }
+  return false;
 }
 
 export function resolveChaseWithOptionalTrapLure(
@@ -5999,7 +6077,7 @@ export function resolveChaseWithOptionalTrapLure(
   }
 
   for (const entry of caughtEntries) {
-    if (entry.runner.dex >= 3) {
+    if (entry.runner.dex >= 2) {
       const r = Math.random();
       if (r < 1 / 3) {
         standFightSkirmishes.push({
@@ -6047,9 +6125,17 @@ export function resolveChaseWithOptionalTrapLure(
       else if (roll < 10 / 12) outcome = 3;
       else if (roll < 11 / 12) outcome = 4;
       else outcome = 5;
-    } else {
+    } else if (runner.dex === 3) {
       // dex === 3: 1/6 each
       outcome = Math.min(5, Math.floor(roll * 6));
+    } else {
+      // dex === 2: cannot reach 'all' (0) or fall to death (3);
+      // 'thrown' (1) and 'melee' (2) are each half of dex 3's 1/6 (= 1/12 each);
+      // remaining 10/12 splits equally between broken-bone fall (4) and failed climb (5) (5/12 each).
+      if (roll < 1 / 12) outcome = 1;
+      else if (roll < 2 / 12) outcome = 2;
+      else if (roll < 7 / 12) outcome = 4;
+      else outcome = 5;
     }
 
     if (outcome === 3) {
@@ -6227,17 +6313,42 @@ export function resolveChaseWithOptionalTrapLure(
       }
     }
 
-    // Running away and not returning to help an ally fight is a bad deed (decreases romance odds & increases breakup odds)
-    const alliesLeftFighting = [...initialStandingAllies, ...returningAllies];
+    // Running away and not returning to help an ally fight or stranded in a tree standoff is a bad deed
+    const treeStrandedAllies = livingRunners.filter(
+      (r) => r.alive && Boolean(r.inTreeStandoffId)
+    );
+    const alliesLeftBehind = [
+      ...initialStandingAllies,
+      ...returningAllies,
+      ...treeStrandedAllies,
+    ];
     for (const esc of stayEscaped) {
-      for (const fightingAlly of alliesLeftFighting) {
-        if (esc.id !== fightingAlly.id) {
-          recordBadDeed(esc, fightingAlly);
-        }
+      const others = alliesLeftBehind.filter((a) => a.id !== esc.id);
+      if (others.length > 0) {
+        recordBadDeed(
+          esc,
+          others,
+          `Abandoned ${others.length === 1 ? 'ally' : 'allies'} (${formatTributeNames(others)}) during a chase`
+        );
       }
     }
   } else {
     stayEscaped.push(...escaped);
+    const treeStrandedAllies = livingRunners.filter(
+      (r) => r.alive && Boolean(r.inTreeStandoffId)
+    );
+    if (treeStrandedAllies.length > 0) {
+      for (const esc of stayEscaped) {
+        const others = treeStrandedAllies.filter((a) => a.id !== esc.id);
+        if (others.length > 0) {
+          recordBadDeed(
+            esc,
+            others,
+            `Left ${others.length === 1 ? 'ally' : 'allies'} (${formatTributeNames(others)}) stranded in a tree`
+          );
+        }
+      }
+    }
   }
 
   // Relocate stayEscaped if fleeing Cornucopia
@@ -6987,8 +7098,9 @@ export function resolvePendingTreeStandoffsPostCombat(
       continue;
     }
 
-    // No in-range weapon on full team: 50% leave, 50% stay and watch
-    if (rollChance(0.5)) {
+    // No in-range weapon on full team: guaranteed to camp if any watcher hates the climber, else 50/50
+    const anyWatcherHatesClimber = fullWatchers.some((w) => hasHate(w, climber.id));
+    if (!anyWatcherHatesClimber && rollChance(0.5)) {
       logs.push({
         id: nextId('log'),
         category: 'movement',
@@ -7109,6 +7221,12 @@ export function handleTreeWatchersInterrupted(
         undefined,
         phaseLabel,
         'joined after treetop parley'
+      );
+      recordGoodDeed(
+        getPartyLeader(state, aliveAttackers),
+        climber,
+        state,
+        'inviting them into the team'
       );
       logs.push({
         id: nextId('log'),
@@ -7314,6 +7432,7 @@ export interface RandomEncounterStepResult {
   skipFoodHunting: boolean;
   forcedMutualSpot: boolean;
   hasTrackerJackers: boolean;
+  avoidTargetIds?: string[];
   queuedCampEncounter?: {
     defenders: TributeState[];
     campTeamId: string | null;
@@ -7377,6 +7496,11 @@ function tryDetonateCampMines(
   const sp = getPronouns(saboteur);
 
   saboteur.hasConcussionHearingLoss = true;
+  recordBadDeed(
+    saboteur,
+    allOwners,
+    `Detonated camp mines to destroy ${ownerLabel}'s supplies`
+  );
   logs.push({
     id: nextId('log'),
     category: 'combat',
@@ -7494,10 +7618,12 @@ function resolveWildlifeCombat(
             ? `${aliveForMeat[0].name}'s pack is already full, so the ${animalMeatLbs} lbs of meat is left behind.`
             : `Their packs are already full, so the ${animalMeatLbs} lbs of meat is left behind.`;
       } else if (dist.discarded > 0) {
+        const distUnit = dist.distributed === 1 ? 'lb' : 'lbs';
+        const discUnit = dist.discarded === 1 ? 'lb' : 'lbs';
         meatSentence =
           aliveForMeat.length === 1
-            ? `${aliveForMeat[0].name} packs away ${dist.distributed} lbs of the ${animalMeatLbs} lbs of meat, discarding the remaining ${dist.discarded} lbs.`
-            : `They harvest ${dist.distributed} lbs of the ${animalMeatLbs} lbs of meat to fill their packs, leaving ${dist.discarded} lbs behind.`;
+            ? `${aliveForMeat[0].name} packs away ${dist.distributed} ${distUnit} of the ${animalMeatLbs} lbs of meat, discarding the remaining ${dist.discarded} ${discUnit}.`
+            : `They harvest ${dist.distributed} ${distUnit} of the ${animalMeatLbs} lbs of meat to fill their packs, leaving ${dist.discarded} ${discUnit} behind.`;
       } else if (dist.allFull) {
         meatSentence = `The ${animalMeatLbs} lbs of fresh meat fills ${aliveForMeat.length === 1 ? `${aliveForMeat[0].name}'s pack` : 'everyone’s packs'} to capacity.`;
       } else {
@@ -7611,11 +7737,12 @@ export function resolveRandomEncounterForParty(
   let skipFoodHunting = false;
   let forcedMutualSpot = false;
   let hasTrackerJackers = false;
+  let avoidTargetIds: string[] | undefined;
   let queuedCampEncounter: RandomEncounterStepResult['queuedCampEncounter'];
 
   const activeParty = party.filter((p) => p.alive);
   if (state.gameOver || activeParty.length === 0 || !preRoll.occurred) {
-    return { skipFoodHunting, forcedMutualSpot, hasTrackerJackers };
+    return { skipFoodHunting, forcedMutualSpot, hasTrackerJackers, avoidTargetIds };
   }
 
   if (preRoll.kind === 'jabber_jays') {
@@ -7819,9 +7946,11 @@ export function resolveRandomEncounterForParty(
       }
     }
   } else if (preRoll.kind === 'item_drop') {
-    const maxCha = Math.max(...activeParty.map((p) => p.cha));
-    const topChaCandidates = activeParty.filter((p) => p.cha === maxCha);
-    const recipient = pickRandom(topChaCandidates);
+    const maxKarmaLuck = Math.max(...activeParty.map((p) => getKarmaLuckScore(p)));
+    const topLuckCandidates = activeParty.filter(
+      (p) => getKarmaLuckScore(p) === maxKarmaLuck
+    );
+    const recipient = pickRandom(topLuckCandidates);
 
     const possibleItems: string[] = [];
     if (recipient.bandages + recipient.medicinalHerbs === 0) possibleItems.push('bandages');
@@ -8030,13 +8159,193 @@ export function resolveRandomEncounterForParty(
         allOwners,
       };
     } else if (allOwners.length > 0) {
-      if (campTrap) {
+      if (state.isNightPhase) {
+        // At night, the owners are asleep in their camp (not an "unguarded" daytime camp)
+        let trapTriggered = false;
+        if (campTrap) {
+          const avoidedTrap = triggerTrapOnParty(
+            state,
+            activeParty,
+            allOwners,
+            campTrap,
+            logs,
+            phaseLabel,
+            false,
+            { campDefenseSide: 'B', campTeamId },
+            'Sneaking toward the sleeping camp',
+            true
+          );
+          trapTriggered = !avoidedTrap;
+        }
+        const liveRaiders = activeParty.filter((m) => m.alive);
+        const liveSleepers = allOwners.filter((m) => m.alive);
+        if (!trapTriggered && liveRaiders.length > 0 && liveSleepers.length > 0) {
+          const rNames = formatTributeNames(liveRaiders);
+          const vNames = formatTributeNames(liveSleepers);
+          const vPoss = liveSleepers.length === 1 ? getPronouns(liveSleepers[0]).poss : 'their';
+          const sleepVerb =
+            liveSleepers.length === 1
+              ? `${getPronouns(liveSleepers[0]).subj} ${v(liveSleepers[0], 'sleeps', 'sleep')}`
+              : 'they sleep';
+
+          const anyRaiderHatesSleeper = liveRaiders.some((r) =>
+            liveSleepers.some((s) => hasHate(r, s.id))
+          );
+          const raiderLeader = getPartyLeader(state, liveRaiders);
+          const leaderMorality = getEffectiveMorality(raiderLeader);
+          const canSneakAttack =
+            liveSleepers.length === 1 || liveRaiders.length >= liveSleepers.length;
+          const sneakAttackChance = anyRaiderHatesSleeper
+            ? 1.0
+            : leaderMorality === 'evil'
+            ? 0.7
+            : leaderMorality === 'neutral'
+            ? 0.4
+            : 0.1;
+
+          const runSleepingStealthCheck = (): boolean => {
+            for (const atk of liveRaiders) {
+              for (const obs of liveSleepers) {
+                if (!rollChance(getEffectiveStealthProbability(atk, obs, 1.25))) {
+                  return false;
+                }
+              }
+            }
+            return true;
+          };
+
+          if (canSneakAttack && rollChance(sneakAttackChance)) {
+            if (runSleepingStealthCheck()) {
+              beginDeferredRespects(state);
+              try {
+                const ambushKills = Math.min(liveRaiders.length, liveSleepers.length);
+                const shuffledSleepers = shuffle(liveSleepers);
+                const killedSleepers = shuffledSleepers.slice(0, ambushKills);
+                const survivingSleepers = shuffledSleepers.slice(ambushKills);
+
+                for (let i = 0; i < killedSleepers.length; i++) {
+                  const atk = liveRaiders[i];
+                  const vic = killedSleepers[i];
+                  const vp = getPronouns(vic);
+                  const wep = WEAPONS[atk.weaponId] || WEAPONS.fists;
+                  const blow = generateKillBlowMessage(atk, vic, wep, {
+                    finalEventType: state.finalEventType,
+                  });
+                  logs.push({
+                    id: nextId('log'),
+                    category: 'combat',
+                    text: pickRandom([
+                      `Sneaking into ${vic.name}'s camp while ${vp.subj} ${v(vic, 'sleeps', 'sleep')}, ${blow.message}`,
+                      `Slipping silently into ${vic.name}'s darkened camp, ${blow.message}`,
+                    ]),
+                    involvedIds: [atk.id, vic.id],
+                  });
+                  killTribute(state, vic, blow.causeOfDeath, phaseLabel, logs, atk.id);
+                }
+
+                if (survivingSleepers.length > 0) {
+                  resolveTeamVsTeamCombat(state, liveRaiders, survivingSleepers, logs, phaseLabel, {
+                    campDefenseSide: 'B',
+                    campTeamId,
+                    extraInitialCountB: killedSleepers.length,
+                  });
+                }
+                const aliveAmbushers = liveRaiders.filter((p) => p.alive);
+                if (aliveAmbushers.length > 0 && !liveSleepers.some((s) => s.alive)) {
+                  lootDefeatedLosers(state, aliveAmbushers, killedSleepers, logs, phaseLabel);
+                }
+              } finally {
+                endDeferredRespectsAndFlush(state, logs);
+              }
+            } else {
+              logs.push({
+                id: nextId('log'),
+                category: 'combat',
+                text: `${rNames} ${pv(liveRaiders, 'creeps', 'creep')} into ${vNames}'s camp to launch a sneak attack in the dark, but ${vNames} ${pv(liveSleepers, 'wakes', 'wake')} up just in time!`,
+                involvedIds: [...liveRaiders.map((p) => p.id), ...liveSleepers.map((v) => v.id)],
+              });
+              resolveTeamVsTeamCombat(state, liveRaiders, liveSleepers, logs, phaseLabel, {
+                campDefenseSide: 'B',
+                campTeamId,
+              });
+            }
+            avoidTargetIds = liveSleepers.map((s) => s.id);
+          } else if (runSleepingStealthCheck()) {
+            // Silently steal food & water from the sleeping camp!
+            let stolenTreatedFood = 0;
+            let stolenUntreatedFood = 0;
+            let stolenGroosling = 0;
+            let stolenTreatedWater = 0;
+            let stolenUntreatedWater = 0;
+            let stolenBerries = 0;
+
+            for (const v of liveSleepers) {
+              stolenTreatedFood += v.treatedFood;
+              stolenUntreatedFood += v.untreatedFood;
+              stolenGroosling += v.untreatedGrooslingFood;
+              stolenTreatedWater += v.treatedWater;
+              stolenUntreatedWater += v.untreatedWater;
+              stolenBerries += v.nightlockBerries;
+
+              v.treatedFood = 0;
+              v.untreatedFood = 0;
+              v.untreatedGrooslingFood = 0;
+              v.treatedWater = 0;
+              v.untreatedWater = 0;
+              v.nightlockBerries = 0;
+            }
+
+            distributeFoodAndWater(
+              liveRaiders,
+              stolenTreatedFood,
+              stolenUntreatedFood,
+              stolenGroosling,
+              stolenTreatedWater,
+              stolenUntreatedWater
+            );
+
+            logs.push({
+              id: nextId('log'),
+              category: 'supply',
+              text: pickRandom([
+                `${rNames} ${pv(liveRaiders, 'sneaks', 'sneak')} into ${vNames}'s camp while ${sleepVerb} and quietly ${pv(liveRaiders, 'steals', 'steal')} all of ${vPoss} food and water.`,
+                `Moving silently through the dark, ${rNames} ${pv(liveRaiders, 'slips', 'slip')} into ${vNames}'s camp as ${sleepVerb} and ${pv(liveRaiders, 'makes', 'make')} off with ${vPoss} entire food and water stash.`,
+              ]),
+              involvedIds: [...liveRaiders.map((p) => p.id), ...liveSleepers.map((v) => v.id)],
+            });
+
+            if (stolenBerries > 0) {
+              handleLootedNightlockBerries(
+                state,
+                liveRaiders,
+                stolenBerries,
+                'camp',
+                logs,
+                phaseLabel
+              );
+            }
+            avoidTargetIds = liveSleepers.map((s) => s.id);
+          } else {
+            logs.push({
+              id: nextId('log'),
+              category: 'combat',
+              text: `${rNames} ${pv(liveRaiders, 'tries', 'try')} to sneak into ${vNames}'s camp in the dark to steal supplies, but ${vNames} ${pv(liveSleepers, 'wakes', 'wake')} up and catches ${liveRaiders.length === 1 ? getPronouns(liveRaiders[0]).obj : 'them'} red-handed!`,
+              involvedIds: [...liveRaiders.map((p) => p.id), ...liveSleepers.map((v) => v.id)],
+            });
+            resolveTeamVsTeamCombat(state, liveRaiders, liveSleepers, logs, phaseLabel, {
+              campDefenseSide: 'B',
+              campTeamId,
+            });
+            avoidTargetIds = liveSleepers.map((s) => s.id);
+          }
+        }
+      } else if (campTrap) {
         triggerTrapOnParty(state, activeParty, allOwners, campTrap, logs, phaseLabel, false, {
           campDefenseSide: 'B',
           campTeamId,
         });
       } else {
-        // Steal all food & water from unguarded camp!
+        // Steal all food & water from unguarded daytime camp!
         let stolenTreatedFood = 0;
         let stolenUntreatedFood = 0;
         let stolenGroosling = 0;
@@ -8283,7 +8592,7 @@ export function resolveRandomEncounterForParty(
         }
       }
       if (rescuedBy) {
-        recordGoodDeed(rescuedBy, victim);
+        recordGoodDeed(rescuedBy, victim, state, 'rescuing them from quicksand');
         logs.push({
           id: nextId('log'),
           category: 'hazard',
@@ -8317,7 +8626,13 @@ export function resolveRandomEncounterForParty(
     }
   }
 
-  return { skipFoodHunting, forcedMutualSpot, hasTrackerJackers, queuedCampEncounter };
+  return {
+    skipFoodHunting,
+    forcedMutualSpot,
+    hasTrackerJackers,
+    avoidTargetIds,
+    queuedCampEncounter,
+  };
 }
 
 export interface TributeEncounterStepOptions {
@@ -8683,6 +8998,11 @@ export function resolveTributeEncounterForParty(
                     `${leaderA.name} calls out calmly to ${foundNames}, convincing ${targetObj} that they have a better shot at surviving together.`,
                     `${leaderA.name} initiates a cautious parley with ${foundNames}, and they agree to team up.`,
                   ]);
+            if (foundParty.length === 1) {
+              recordGoodDeed(leaderA, foundParty[0], state, 'inviting them into the team');
+            } else if (livingParty.length === 1) {
+              recordGoodDeed(leaderB, livingParty[0], state, 'inviting them into the team');
+            }
             logs.push({
               id: nextId('log'),
               category: 'social',
@@ -8787,6 +9107,11 @@ export function resolveTributeEncounterForParty(
         }
 
         if (dropperStealthOk) {
+          recordBadDeed(
+            dropper,
+            foundParty,
+            `Dropped a tracker jacker nest onto ${formatTributeNames(foundParty)}`
+          );
           logs.push({
             id: nextId('log'),
             category: 'hazard',
@@ -8868,9 +9193,12 @@ export function resolveTributeEncounterForParty(
         }
       } else {
         // Normal sneak attack!
+        // Check target trap first: noticing and avoiding it does NOT fail the sneak attack
+        // (stealth checks run separately). Falling for the trap DOES blow cover and fail the sneak attack.
         const targetTrap = getPartyTrap(state, foundParty);
+        let trapTriggered = false;
         if (targetTrap) {
-          triggerTrapOnParty(
+          const avoidedTrap = triggerTrapOnParty(
             state,
             livingParty,
             foundParty,
@@ -8879,9 +9207,12 @@ export function resolveTributeEncounterForParty(
             phaseLabel,
             false,
             campCombatOpts,
-            'Moving in for a sneak attack'
+            'Moving in for a sneak attack',
+            true
           );
-        } else {
+          trapTriggered = !avoidedTrap;
+        }
+        if (!trapTriggered) {
           let sneakOk = true;
           for (const atk of livingParty) {
             for (const obs of foundParty) {

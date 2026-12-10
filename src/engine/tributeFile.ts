@@ -7,6 +7,12 @@ export interface ExportedTributeSeasonStats {
   totalKills: number;
   totalRomances: number;
   totalBetrayals: number;
+  totalGoodDeeds: number;
+  totalBadDeeds: number;
+  totalSex: number;
+  totalAffairs: number;
+  totalFundsReceived: number;
+  totalTrophies: number;
   placementSum: number;
   bestPlacement: number;
 }
@@ -119,6 +125,12 @@ export function buildTributeFilePayload(
       totalKills: seasonRecord.totalKills,
       totalRomances: seasonRecord.totalRomances,
       totalBetrayals: seasonRecord.totalBetrayals,
+      totalGoodDeeds: seasonRecord.totalGoodDeeds ?? 0,
+      totalBadDeeds: seasonRecord.totalBadDeeds ?? 0,
+      totalSex: seasonRecord.totalSex ?? 0,
+      totalAffairs: seasonRecord.totalAffairs ?? 0,
+      totalFundsReceived: seasonRecord.totalFundsReceived ?? 0,
+      totalTrophies: seasonRecord.totalTrophies ?? 0,
       placementSum: seasonRecord.placementSum,
       bestPlacement: seasonRecord.bestPlacement,
     };
@@ -186,6 +198,12 @@ function nonNegInt(val: unknown, fallback = 0): number {
   return n;
 }
 
+function nonNegDecimal(val: unknown, fallback = 0): number {
+  const n = typeof val === 'number' ? val : Number(val);
+  if (!Number.isFinite(n) || n < 0) return fallback;
+  return Math.round(n * 10) / 10;
+}
+
 export function parseSingleTributeFile(
   rawText: string
 ): { ok: true; data: ExportedTributeFile } | { ok: false; error: string } {
@@ -247,6 +265,12 @@ export function parseSingleTributeFile(
         totalKills: nonNegInt(ss.totalKills, 0),
         totalRomances: nonNegInt(ss.totalRomances, 0),
         totalBetrayals: nonNegInt(ss.totalBetrayals, 0),
+        totalGoodDeeds: nonNegInt(ss.totalGoodDeeds, 0),
+        totalBadDeeds: nonNegInt(ss.totalBadDeeds, 0),
+        totalSex: nonNegInt(ss.totalSex, 0),
+        totalAffairs: nonNegInt(ss.totalAffairs, 0),
+        totalFundsReceived: nonNegDecimal(ss.totalFundsReceived, 0),
+        totalTrophies: nonNegInt(ss.totalTrophies, 0),
         placementSum: Math.max(gamesPlayed, nonNegInt(ss.placementSum, gamesPlayed)),
         bestPlacement: Math.max(1, nonNegInt(ss.bestPlacement, 1)),
       };

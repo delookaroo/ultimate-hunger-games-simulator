@@ -47,6 +47,9 @@ export function createInitialCareerStats(
     successfulPersuasionDetails: [],
     breakupsInitiated: 0,
     goodDeedsPerformed: 0,
+    goodDeedDetails: [],
+    badDeedsCommitted: 0,
+    badDeedDetails: [],
   };
 }
 
@@ -83,6 +86,7 @@ export function recordAffairStat(
     withName,
     cheatedOnName,
   });
+  recordBadDeedCommitted(cheater, `Cheated on ${cheatedOnName} with ${withName}`);
 }
 
 export function recordFireStarted(t: TributeState): void {
@@ -105,8 +109,78 @@ export function recordBreakupInitiated(t: TributeState): void {
   t.stats.breakupsInitiated = (t.stats.breakupsInitiated ?? 0) + 1;
 }
 
-export function recordGoodDeedPerformed(t: TributeState): void {
+export function recordGoodDeedPerformed(t: TributeState, detail?: string): void {
   t.stats.goodDeedsPerformed = (t.stats.goodDeedsPerformed ?? 0) + 1;
+  if (detail) {
+    if (!t.stats.goodDeedDetails) t.stats.goodDeedDetails = [];
+    t.stats.goodDeedDetails.push(detail);
+  }
+}
+
+export function recordBadDeedCommitted(t: TributeState, detail?: string): number {
+  t.stats.badDeedsCommitted = (t.stats.badDeedsCommitted ?? 0) + 1;
+  if (!t.stats.badDeedDetails) t.stats.badDeedDetails = [];
+  if (detail) {
+    t.stats.badDeedDetails.push(detail);
+    return t.stats.badDeedDetails.length - 1;
+  }
+  return -1;
+}
+
+/**
+ * Computes a tribute's Karma-based luck score on the legacy CHA luck scale (-2 to 4).
+ * - Neutral karma (equal good and bad deeds) = 2 (equivalent to 2 CHA previously)
+ * - Every +2 net good deeds = +1 luck (up to 4)
+ * - Every -2 net bad deeds = -1 luck (down to -2)
+ */
+export function getKarmaLuckScore(t: TributeState): number {
+  const good = t.stats.goodDeedsPerformed ?? 0;
+  const bad = t.stats.badDeedsCommitted ?? 0;
+  const raw = 2 + Math.trunc((good - bad) / 2);
+  return Math.max(-2, Math.min(4, raw));
+}
+
+export function computeTributeSexCounts(state: EngineState): Map<string, number> {
+  const sexTotal = new Map<string, number>();
+  const addCount = (idA: string, idB: string, count: number) => {
+    if (count <= 0) return;
+    sexTotal.set(idA, (sexTotal.get(idA) ?? 0) + count);
+    sexTotal.set(idB, (sexTotal.get(idB) ?? 0) + count);
+  };
+  for (const rom of state.romanceHistory) {
+    addCount(rom.tributeAId, rom.tributeBId, rom.intimateCount);
+  }
+  for (const sa of state.secretAffairs ?? []) {
+    if (sa.romanceRecordId) continue;
+    const count = sa.intimateCount ?? 0;
+    if (count <= 0) continue;
+    addCount(sa.partnerAId, sa.partnerBId, count);
+  }
+  for (const ended of state.endedSecretAffairIntimacy ?? []) {
+    addCount(ended.tributeAId, ended.tributeBId, ended.count);
+  }
+  return sexTotal;
+}
+
+function summarizeDeedDetails(details?: string[]): string[] | undefined {
+  if (!details || details.length === 0) return undefined;
+  const counts = new Map<string, number>();
+  const order: string[] = [];
+  for (const raw of details) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    if (!counts.has(trimmed)) {
+      order.push(trimmed);
+      counts.set(trimmed, 1);
+    } else {
+      counts.set(trimmed, (counts.get(trimmed) ?? 0) + 1);
+    }
+  }
+  if (order.length === 0) return undefined;
+  return order.map((item) => {
+    const c = counts.get(item) ?? 1;
+    return c > 1 ? `${item} (×${c})` : item;
+  });
 }
 
 export function awardSponsorSpotlight(
@@ -880,17 +954,33 @@ export function computeSimulationTrophies(state: EngineState): TrophyAward[] {
     },
   });
 
-  // 26. Guardian Angel
+  // 26. Saint (most good deeds)
   addMaxTrophy({
-    id: 'guardian_angel',
-    name: 'Guardian Angel',
-    subtitle: 'Most good deeds performed for allies',
+    id: 'saint',
+    name: 'Saint',
+    subtitle: 'Most good deeds performed',
     getValue: (t) => t.stats.goodDeedsPerformed ?? 0,
     buildWinner: (t, val) => ({
       tributeId: t.id,
       tributeName: t.name,
       district: t.district,
       headlineStat: `${val} good ${val === 1 ? 'deed' : 'deeds'}`,
+      details: summarizeDeedDetails(t.stats.goodDeedDetails),
+    }),
+  });
+
+  // 27. Sinner (most bad deeds)
+  addMaxTrophy({
+    id: 'sinner',
+    name: 'Sinner',
+    subtitle: 'Most bad deeds committed',
+    getValue: (t) => t.stats.badDeedsCommitted ?? 0,
+    buildWinner: (t, val) => ({
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      headlineStat: `${val} bad ${val === 1 ? 'deed' : 'deeds'}`,
+      details: summarizeDeedDetails(t.stats.badDeedDetails),
     }),
   });
 

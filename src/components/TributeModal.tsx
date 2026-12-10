@@ -385,7 +385,7 @@ export const TributeModal: React.FC<TributeModalProps> = ({
     {
       key: 'cha',
       label: 'Charisma',
-      hint: 'Alliances, persuasion, sponsor popularity, random luck',
+      hint: 'Alliances, persuasion, romance, sponsor popularity',
       value: cha,
       setter: setCha,
     },
@@ -490,7 +490,7 @@ export const TributeModal: React.FC<TributeModalProps> = ({
                 <Trophy className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
                 <span className="font-semibold text-[#F8FAFC]">Season Career:</span>
                 <span className="font-mono tabular-nums">
-                  {existingSeasonRecord.gamesPlayed}G · {existingSeasonRecord.wins}W · {existingSeasonRecord.totalKills}K · Avg #{(existingSeasonRecord.placementSum / Math.max(1, existingSeasonRecord.gamesPlayed)).toFixed(1)}
+                  {existingSeasonRecord.gamesPlayed}G · {existingSeasonRecord.wins}W · {existingSeasonRecord.totalKills}K · {existingSeasonRecord.totalTrophies ?? 0}T · +{existingSeasonRecord.totalGoodDeeds ?? 0}/-{existingSeasonRecord.totalBadDeeds ?? 0} · Avg #{(existingSeasonRecord.placementSum / Math.max(1, existingSeasonRecord.gamesPlayed)).toFixed(1)}
                 </span>
               </div>
               <span className="text-[11px] text-[#94A3B8]">

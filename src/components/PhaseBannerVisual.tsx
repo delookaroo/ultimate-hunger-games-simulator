@@ -8,7 +8,11 @@ import fieldNightImg from '../assets/images/field_night_1796578092195.jpg';
 import lakeImg from '../assets/images/arena_lake_region_1796532381320.jpg';
 import lakeNightImg from '../assets/images/lake_night_1796578093319.jpg';
 import fireStormImg from '../assets/images/event_fire_storm_1796577874821.jpg';
+import monkeyMuttsImg from '../assets/images/event_monkey_mutts_1796908424566.jpg';
+import tidalWaveImg from '../assets/images/event_tidal_wave_1796908422668.jpg';
+import tornadoImg from '../assets/images/event_tornado_1796908422658.jpg';
 import muttsUnleashedImg from '../assets/images/final_mutts_unleashed_1796577875629.jpg';
+import lizardMuttsImg from '../assets/images/final_lizard_mutts_1796908424188.jpg';
 import { SimulationPage } from '../engine/types';
 
 interface PhaseBannerVisualProps {
@@ -25,9 +29,13 @@ type BannerKind =
   | 'lake_day'
   | 'lake_night'
   | 'fire_storm'
+  | 'monkey_mutts'
   | 'acidic_fog'
+  | 'tidal_wave'
   | 'dust_storm'
+  | 'tornado'
   | 'mutts'
+  | 'lizard_mutts'
   | 'dome'
   | 'flood'
   | 'birds'
@@ -55,11 +63,15 @@ function resolveBannerKind(page: SimulationPage): BannerKind {
   if (page.kind === 'event') {
     if (page.title.includes('Cornucopia Restock')) return 'cornucopia_day';
     if (page.title.includes('Fire Storm')) return 'fire_storm';
+    if (page.title.includes('Monkey Mutt')) return 'monkey_mutts';
     if (page.title.includes('Acidic Fog')) return 'acidic_fog';
+    if (page.title.includes('Tidal Wave')) return 'tidal_wave';
     if (page.title.includes('Dust Storm')) return 'dust_storm';
+    if (page.title.includes('Tornado')) return 'tornado';
   }
 
   if (page.kind === 'final_event') {
+    if (page.title.includes('Lizard Mutts')) return 'lizard_mutts';
     if (page.title.includes('Mutts Unleashed')) return 'mutts';
     if (page.title.includes('Shrinking Barrier Dome')) return 'dome';
     if (page.title.includes('Flooded Arena')) return 'flood';
@@ -560,8 +572,16 @@ export const PhaseBannerVisual: React.FC<PhaseBannerVisualProps> = ({ page }) =>
       return <PhotoBanner src={lakeNightImg} alt={page.title} />;
     case 'fire_storm':
       return <PhotoBanner src={fireStormImg} alt={page.title} />;
+    case 'monkey_mutts':
+      return <PhotoBanner src={monkeyMuttsImg} alt={page.title} />;
+    case 'tidal_wave':
+      return <PhotoBanner src={tidalWaveImg} alt={page.title} />;
+    case 'tornado':
+      return <PhotoBanner src={tornadoImg} alt={page.title} />;
     case 'mutts':
       return <PhotoBanner src={muttsUnleashedImg} alt={page.title} />;
+    case 'lizard_mutts':
+      return <PhotoBanner src={lizardMuttsImg} alt={page.title} />;
     case 'acidic_fog':
       return <AcidicFogVisual />;
     case 'dust_storm':

@@ -179,11 +179,11 @@ function serializeRosterToTxt(
     if (matchedStats.length > 0) {
       lines.push(
         '',
-        '# Optional Season Stats (Name | GamesPlayed | Wins | TotalKills | TotalRomances | TotalBetrayals | PlacementSum | BestPlacement)'
+        '# Optional Season Stats (Name | GamesPlayed | Wins | TotalKills | TotalRomances | TotalBetrayals | PlacementSum | BestPlacement | GoodDeeds | BadDeeds | Sex | Affairs | FundsReceived | Trophies)'
       );
       for (const { safeName, rec } of matchedStats) {
         lines.push(
-          `SeasonStats: ${safeName} | ${rec.gamesPlayed} | ${rec.wins} | ${rec.totalKills} | ${rec.totalRomances} | ${rec.totalBetrayals} | ${rec.placementSum} | ${rec.bestPlacement}`
+          `SeasonStats: ${safeName} | ${rec.gamesPlayed} | ${rec.wins} | ${rec.totalKills} | ${rec.totalRomances} | ${rec.totalBetrayals} | ${rec.placementSum} | ${rec.bestPlacement} | ${rec.totalGoodDeeds ?? 0} | ${rec.totalBadDeeds ?? 0} | ${rec.totalSex ?? 0} | ${rec.totalAffairs ?? 0} | ${rec.totalFundsReceived ?? 0} | ${rec.totalTrophies ?? 0}`
         );
       }
     }
@@ -252,7 +252,7 @@ function parseRosterFromTxt(text: string): {
     const statsMatch = /^SeasonStats\s*:\s*(.+)$/i.exec(line);
     if (statsMatch) {
       const sp = statsMatch[1].split('|').map((s) => s.trim());
-      if (sp.length === 8) {
+      if (sp.length === 8 || sp.length === 14) {
         const sName = sp[0].toLowerCase();
         const gamesPlayed = Math.max(0, Math.round(Number(sp[1])));
         if (sName && Number.isFinite(gamesPlayed) && gamesPlayed > 0) {
@@ -262,12 +262,26 @@ function parseRosterFromTxt(text: string): {
           const totalBetrayals = Math.max(0, Math.round(Number(sp[5]) || 0));
           const placementSum = Math.max(gamesPlayed, Math.round(Number(sp[6]) || gamesPlayed));
           const bestPlacement = Math.max(1, Math.round(Number(sp[7]) || 1));
+          const totalGoodDeeds = sp.length === 14 ? Math.max(0, Math.round(Number(sp[8]) || 0)) : 0;
+          const totalBadDeeds = sp.length === 14 ? Math.max(0, Math.round(Number(sp[9]) || 0)) : 0;
+          const totalSex = sp.length === 14 ? Math.max(0, Math.round(Number(sp[10]) || 0)) : 0;
+          const totalAffairs = sp.length === 14 ? Math.max(0, Math.round(Number(sp[11]) || 0)) : 0;
+          const rawFunds = sp.length === 14 ? Number(sp[12]) : 0;
+          const totalFundsReceived =
+            Number.isFinite(rawFunds) && rawFunds > 0 ? Math.round(rawFunds * 10) / 10 : 0;
+          const totalTrophies = sp.length === 14 ? Math.max(0, Math.round(Number(sp[13]) || 0)) : 0;
           seasonStatsByLowerName.set(sName, {
             gamesPlayed,
             wins,
             totalKills,
             totalRomances,
             totalBetrayals,
+            totalGoodDeeds,
+            totalBadDeeds,
+            totalSex,
+            totalAffairs,
+            totalFundsReceived,
+            totalTrophies,
             placementSum,
             bestPlacement,
           });
@@ -1291,14 +1305,20 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-[#2A3441] text-[#94A3B8]">
-                    <th className="py-2 pr-3 font-semibold">Tribute</th>
-                    <th className="py-2 px-2 font-semibold text-right">Games</th>
-                    <th className="py-2 px-2 font-semibold text-right">Wins</th>
-                    <th className="py-2 px-2 font-semibold text-right">Kills</th>
-                    <th className="py-2 px-2 font-semibold text-right">Romances</th>
-                    <th className="py-2 px-2 font-semibold text-right">Betrayals</th>
-                    <th className="py-2 px-2 font-semibold text-right">Avg Place</th>
-                    <th className="py-2 pl-2 font-semibold text-right">Actions</th>
+                    <th className="py-2 pr-3 font-semibold whitespace-nowrap">Tribute</th>
+                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Games</th>
+                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Wins</th>
+                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Kills</th>
+                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Romances</th>
+                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Sex</th>
+                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Affairs</th>
+                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Betrayals</th>
+                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Good</th>
+                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Bad</th>
+                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Funds</th>
+                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Trophies</th>
+                    <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Avg Place</th>
+                    <th className="py-2 pl-2 font-semibold text-right whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#2A3441]/60">
@@ -1306,7 +1326,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                     .slice(0, 48)
                     .map((rec) => (
                       <tr key={rec.key} className="hover:bg-[#0F1419]/60">
-                        <td className="py-2 pr-3">
+                        <td className="py-2 pr-3 whitespace-nowrap">
                           <div className="flex items-center gap-2">
                             <TributeAvatar src={rec.avatarUrl} name={rec.name} size="xs" />
                             <span className="font-semibold text-[#F8FAFC]">{rec.name}</span>
@@ -1325,8 +1345,28 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                         <td className="py-2 px-2 text-right font-mono tabular-nums text-[#F472B6]">
                           {rec.totalRomances}
                         </td>
+                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#F9A8D4]">
+                          {rec.totalSex ?? 0}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#FB7185]">
+                          {rec.totalAffairs ?? 0}
+                        </td>
                         <td className="py-2 px-2 text-right font-mono tabular-nums text-[#FB923C]">
                           {rec.totalBetrayals}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#34D399]">
+                          {rec.totalGoodDeeds ?? 0}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#F87171]">
+                          {rec.totalBadDeeds ?? 0}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#FBBF24]">
+                          {Number.isInteger(rec.totalFundsReceived ?? 0)
+                            ? rec.totalFundsReceived ?? 0
+                            : (rec.totalFundsReceived ?? 0).toFixed(1)}
+                        </td>
+                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#D4AF37]">
+                          {rec.totalTrophies ?? 0}
                         </td>
                         <td className="py-2 px-2 text-right font-mono tabular-nums text-[#94A3B8]">
                           #{(rec.placementSum / Math.max(1, rec.gamesPlayed)).toFixed(1)}

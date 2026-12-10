@@ -348,6 +348,9 @@ export interface TributeCareerStats {
   successfulPersuasionDetails: string[];
   breakupsInitiated: number;
   goodDeedsPerformed: number;
+  goodDeedDetails: string[];
+  badDeedsCommitted: number;
+  badDeedDetails: string[];
 }
 
 export interface TrophyWinner {
@@ -566,6 +569,9 @@ export interface TributeSnapshot {
   badDeedsCommitted: number;
   popularity: number;
   donationFund: number;
+  totalDonationFunds: number;
+  affairsCount: number;
+  sexCount: number;
   spotlightPopularityBonus: number;
   causeOfDeath: string | null;
 }
@@ -785,9 +791,13 @@ export interface SecretAffairIntimacyRecord {
 
 export type ArenaEventSuicideContext =
   | 'fire_storm'
+  | 'monkey_mutts'
   | 'acidic_fog'
+  | 'tidal_wave'
   | 'dust_storm'
+  | 'tornado'
   | 'mutts'
+  | 'lizard_mutts'
   | 'dome'
   | 'flood'
   | 'birds'
@@ -823,7 +833,7 @@ export interface EngineState {
   isThunderstormPhase?: boolean;
   activeArenaEventSuicideContext?: ArenaEventSuicideContext | null;
   finalEventOccurred: boolean;
-  finalEventType?: 'mutts' | 'dome' | 'flood' | 'birds' | 'blizzard' | null;
+  finalEventType?: 'mutts' | 'lizard_mutts' | 'dome' | 'flood' | 'birds' | 'blizzard' | null;
   finalEventDisplayName?: string | null;
   twoSameDistrictVictorsRuleActive?: boolean;
   sameDistrictRuleRevoked?: boolean;
@@ -831,7 +841,7 @@ export interface EngineState {
   lastFallenIntoMuttsOrFish?: {
     tributeId: string;
     tributeName: string;
-    kind: 'mutts' | 'flood';
+    kind: 'mutts' | 'lizard_mutts' | 'flood';
   } | null;
   respectsDeferralDepth?: number;
   pendingRespects?: PendingRespectsEntry[];

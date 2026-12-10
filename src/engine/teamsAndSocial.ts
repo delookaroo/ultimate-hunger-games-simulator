@@ -25,6 +25,7 @@ import {
   killTribute,
   nextId,
   recalculateStats,
+  recordBadDeed,
   recordGoodDeed,
   recordTeamFormed,
   recordTeamLeaderChange,
@@ -49,6 +50,7 @@ import {
 import {
   awardSponsorSpotlight,
   recordAffairStat,
+  recordBadDeedCommitted,
   recordBreakupInitiated,
   recordSparedBy,
   recordSuccessfulPersuasion,
@@ -614,8 +616,8 @@ export function applyPreGameRelationships(
     b.loverId = a.id;
     a.wasEverInRomance = true;
     b.wasEverInRomance = true;
-    recordGoodDeed(a, b, state);
-    recordGoodDeed(b, a, state);
+    recordGoodDeed(a, b, state, `Entered the arena as ${b.name}'s loyal partner`);
+    recordGoodDeed(b, a, state, `Entered the arena as ${a.name}'s loyal partner`);
     state.romanceHistory.push({
       id: nextId('rom'),
       tributeAId: a.id,
@@ -652,8 +654,8 @@ export function applyPreGameRelationships(
     const a = state.tributes[rel.tributeAId];
     const b = state.tributes[rel.tributeBId];
     if (!a || !b || a.id === b.id) continue;
-    recordGoodDeed(a, b, state);
-    recordGoodDeed(b, a, state);
+    recordGoodDeed(a, b, state, `Entered the arena allied with ${b.name}`);
+    recordGoodDeed(b, a, state, `Entered the arena allied with ${a.name}`);
     if (!customTeamsMode) {
       linkIntoTeam(a, b, 'Pre-game alliance');
     }
@@ -1725,6 +1727,20 @@ function exposeAndFinalizeAffair(
   const cheatedPartnersForReveal = [oldPartnerA, oldPartnerB].filter(
     (p): p is TributeState => Boolean(p)
   );
+  if (exposedByWitnesses.length > 0 && cheatedPartnersForReveal.length > 0) {
+    for (const w of exposedByWitnesses) {
+      for (const cp of cheatedPartnersForReveal) {
+        recordGoodDeed(w, cp, state, 'exposing a secret affair');
+      }
+    }
+  }
+  // If an uncommitted partner knowingly entered an affair with someone in a relationship, record bad deed too
+  if (!oldPartnerA && oldPartnerB && oldPartnerB.alive) {
+    recordBadDeed(partnerA, oldPartnerB, `Had a secret affair with ${partnerB.name} behind ${oldPartnerB.name}'s back`);
+  }
+  if (!oldPartnerB && oldPartnerA && oldPartnerA.alive) {
+    recordBadDeed(partnerB, oldPartnerA, `Had a secret affair with ${partnerA.name} behind ${oldPartnerA.name}'s back`);
+  }
   const revealedReason =
     exposedByWitnesses.length > 0
       ? `discovered and exposed by ${formatTributeNames(exposedByWitnesses)}`
@@ -2190,6 +2206,17 @@ function resolveSecretAffairStealthCheck(
         const unconvincedPartner = convincedA ? livingOldB! : livingOldA!;
         const exposedCheater = convincedA ? partnerA : partnerB;
         const otherAffairPartner = convincedA ? partnerB : partnerA;
+        for (const w of exposedBy) {
+          recordGoodDeed(w, convincedPartner, state, 'exposing a secret affair');
+        }
+        if (startedNewAffairHere) {
+          if (!livingOldA && livingOldB) {
+            recordBadDeed(partnerA, livingOldB, `Had a secret affair with ${partnerB.name} behind ${livingOldB.name}'s back`);
+          }
+          if (!livingOldB && livingOldA) {
+            recordBadDeed(partnerB, livingOldA, `Had a secret affair with ${partnerA.name} behind ${livingOldA.name}'s back`);
+          }
+        }
 
         convincedPartner.loverId = null;
         exposedCheater.loverId = null;
@@ -2393,9 +2420,15 @@ function resolveSecretAffairStealthCheck(
     const secretStartCtx = getRomanceHistoryContext(state, partnerA, partnerB);
     if (oldPartnerA) {
       recordAffairStat(partnerA, partnerB.name, oldPartnerA.name, phaseLabel);
+      if (!oldPartnerB) {
+        recordBadDeed(partnerB, oldPartnerA, `Had a secret affair with ${partnerA.name} behind ${oldPartnerA.name}'s back`);
+      }
     }
     if (oldPartnerB) {
       recordAffairStat(partnerB, partnerA.name, oldPartnerB.name, phaseLabel);
+      if (!oldPartnerA) {
+        recordBadDeed(partnerA, oldPartnerB, `Had a secret affair with ${partnerB.name} behind ${oldPartnerB.name}'s back`);
+      }
     }
     clearGoodDeedsBetween(partnerA, partnerB);
     const newAffair = createSecretAffairRecord(
@@ -2766,19 +2799,31 @@ export function processNightBreakupsForTributes(
     );
 
     const pp = getPronouns(partner);
+    const onSameTeam = Boolean(breaker.teamId && breaker.teamId === partner.teamId);
     logs.push({
       id: nextId('log'),
       category: 'social',
       text: isMutual
+        ? onSameTeam
+          ? pickRandom([
+              `${breaker.name} and ${partner.name} talk quietly under the stars and mutually agree to break up, parting ways with no hard feelings.`,
+              `Recognizing the strain of the Games, ${breaker.name} and ${partner.name} mutually decide to end their romance without any lingering resentment.`,
+            ])
+          : pickRandom([
+              `Separated in the arena, ${breaker.name} and ${partner.name} drift apart and mutually let their romance end with no hard feelings.`,
+              `With distance and the strain of the Games between them, ${breaker.name} and ${partner.name} quietly move on from their romance without lingering resentment.`,
+            ])
+        : onSameTeam
         ? pickRandom([
-            `${breaker.name} and ${partner.name} talk quietly under the stars and mutually agree to break up, parting ways with no hard feelings.`,
-            `Recognizing the strain of the Games, ${breaker.name} and ${partner.name} mutually decide to end their romance without any lingering resentment.`,
-          ])
-        : pickRandom([
             `${breaker.name} decides to break up with ${partner.name}, bringing their romance to an end.`,
             `Under the weight of the Games, ${breaker.name} breaks up with ${partner.name} and ends their relationship.`,
             `${breaker.name} tells ${partner.name} it's over, breaking up with ${pp.obj} in the quiet of the night.`,
             `Growing distant after nightfall, ${breaker.name} calls off ${getPronouns(breaker).poss} romance and breaks up with ${partner.name}.`,
+          ])
+        : pickRandom([
+            `Separated from ${partner.name}, ${breaker.name} decides to move on and end their romance.`,
+            `Alone in the dark, ${breaker.name} resolves that ${getPronouns(breaker).poss} romance with ${partner.name} is over.`,
+            `Growing distant while apart from ${partner.name}, ${breaker.name} lets go of their relationship.`,
           ]),
       involvedIds: [breaker.id, partner.id],
     });
@@ -3905,6 +3950,150 @@ export interface MutinySplitEncounter {
   teamBId: string;
 }
 
+const betrayalBaseBadDeedIndex = new WeakMap<BetrayalRecord, number>();
+const betrayalKillDeedsFinalized = new WeakSet<BetrayalRecord>();
+
+function formatBetrayalBaseBadDeed(
+  kind: BetrayalRecord['kind'],
+  targets: TributeState[]
+): string {
+  const names = targets.length > 0 ? formatTributeNames(targets) : 'allies';
+  switch (kind) {
+    case 'nightlock_poison':
+      return `Poisoned ${names} with nightlock berries`;
+    case 'nightlock_caught':
+      return `Attempted to poison ${names} with nightlock berries`;
+    case 'sleep_murder':
+      return `Attempted to murder ally ${names} in their sleep`;
+    case 'kill_and_run':
+      return `Attempted to murder ally ${names} and flee`;
+    case 'kill_all':
+      return `Attempted to massacre allies (${names}) in their sleep`;
+    case 'convince_kill':
+      return `Tried to frame ally ${names} for execution`;
+    case 'convince_kick':
+      return `Turned the team against ally ${names}`;
+    case 'mutiny':
+      return `Led a mutiny against ${names}`;
+    case 'camp_supply_theft':
+      return `Stole camp supplies from ${names}`;
+    case 'combat_defection':
+      return `Defected mid-battle against allies (${names})`;
+    case 'lover_finale_betrayal':
+      return `Betrayed romantic partner ${names} in the finale`;
+    case 'fake_nightlock_suicide':
+      return `Tricked ${names} in a fake nightlock suicide pact`;
+    default:
+      return `Betrayed ${names}`;
+  }
+}
+
+function formatBetrayalAllyKillDetail(
+  kind: BetrayalRecord['kind'],
+  victimName: string
+): string {
+  switch (kind) {
+    case 'nightlock_poison':
+      return `Poisoned ally ${victimName} with nightlock berries`;
+    case 'sleep_murder':
+    case 'kill_and_run':
+    case 'kill_all':
+      return `Betrayed and murdered ally ${victimName}`;
+    case 'convince_kill':
+      return `Framed ally ${victimName} to be executed by the team`;
+    case 'mutiny':
+      return `Killed ally ${victimName} in a mutiny`;
+    case 'combat_defection':
+      return `Betrayed and killed former ally ${victimName} after defecting`;
+    case 'lover_finale_betrayal':
+      return `Betrayed and killed romantic partner ${victimName} in the finale`;
+    case 'fake_nightlock_suicide':
+      return `Tricked ${victimName} into a fatal fake nightlock suicide pact`;
+    default:
+      return `Killed ally ${victimName} in a betrayal`;
+  }
+}
+
+export function finalizeBetrayalAllyKillBadDeeds(
+  state: EngineState,
+  betrayalRec: BetrayalRecord,
+  deathRecords: { tributeId: string; name: string; killerId?: string | null }[]
+): void {
+  if (betrayalKillDeedsFinalized.has(betrayalRec)) return;
+  betrayalKillDeedsFinalized.add(betrayalRec);
+
+  const isAntiHoardingMutiny =
+    betrayalRec.kind === 'mutiny' && /hoarding|hoarded/i.test(betrayalRec.summary);
+  if (betrayalRec.kind === 'run_away' || isAntiHoardingMutiny) return;
+  if (deathRecords.length === 0) return;
+
+  const betrayer = state.tributes[betrayalRec.betrayerId];
+  if (!betrayer) return;
+
+  const targetIdSet = new Set(betrayalRec.targetIds);
+  const seenVictimIds = new Set<string>();
+  const betrayerAllyKills: { tributeId: string; name: string }[] = [];
+  const accompliceAllyKills: { accompliceId: string; name: string }[] = [];
+
+  for (const d of deathRecords) {
+    if (!d.tributeId || d.tributeId === betrayalRec.betrayerId) continue;
+    if (!targetIdSet.has(d.tributeId)) continue;
+    if (seenVictimIds.has(d.tributeId)) continue;
+    seenVictimIds.add(d.tributeId);
+
+    if (
+      betrayalRec.kind === 'convince_kill' ||
+      !d.killerId ||
+      d.killerId === betrayalRec.betrayerId ||
+      (betrayalRec.kind === 'mutiny' && !targetIdSet.has(d.killerId))
+    ) {
+      betrayerAllyKills.push({ tributeId: d.tributeId, name: d.name });
+    } else if (!targetIdSet.has(d.killerId)) {
+      accompliceAllyKills.push({ accompliceId: d.killerId, name: d.name });
+    }
+  }
+
+  if (betrayerAllyKills.length > 0) {
+    const baseIdx = betrayalBaseBadDeedIndex.get(betrayalRec);
+    const firstDetail = formatBetrayalAllyKillDetail(
+      betrayalRec.kind,
+      betrayerAllyKills[0].name
+    );
+    if (
+      baseIdx !== undefined &&
+      baseIdx >= 0 &&
+      betrayer.stats.badDeedDetails &&
+      baseIdx < betrayer.stats.badDeedDetails.length
+    ) {
+      // Replace the single placeholder betrayal bad deed with the first killed ally's entry
+      betrayer.stats.badDeedDetails[baseIdx] = firstDetail;
+      for (let i = 1; i < betrayerAllyKills.length; i++) {
+        recordBadDeedCommitted(
+          betrayer,
+          formatBetrayalAllyKillDetail(betrayalRec.kind, betrayerAllyKills[i].name)
+        );
+      }
+    } else {
+      for (const k of betrayerAllyKills) {
+        recordBadDeedCommitted(
+          betrayer,
+          formatBetrayalAllyKillDetail(betrayalRec.kind, k.name)
+        );
+      }
+    }
+  }
+
+  for (const acc of accompliceAllyKills) {
+    const accomplice = state.tributes[acc.accompliceId];
+    if (accomplice) {
+      recordBadDeedCommitted(
+        accomplice,
+        formatBetrayalAllyKillDetail(betrayalRec.kind, acc.name)
+      );
+    }
+  }
+}
+
 export function recordBetrayal(
   state: EngineState,
   params: {
@@ -3978,7 +4167,18 @@ export function recordBetrayal(
     }
   }
 
-  state.betrayalHistory.push({
+  const isAntiHoardingMutiny =
+    kind === 'mutiny' && /hoarding|hoarded/i.test(summary);
+  let baseDeedIdx = -1;
+  if (kind !== 'run_away' && !isAntiHoardingMutiny) {
+    baseDeedIdx = recordBadDeed(
+      betrayer,
+      targets,
+      formatBetrayalBaseBadDeed(kind, targets)
+    );
+  }
+
+  const record: BetrayalRecord = {
     id: nextId('betrayal'),
     phaseLabel,
     betrayerId: betrayer.id,
@@ -3993,7 +4193,11 @@ export function recordBetrayal(
     hatedTargets: hatedTargets.length > 0 ? hatedTargets : undefined,
     romanticPartnerTargetNames:
       romanticPartnerTargetNames.length > 0 ? romanticPartnerTargetNames : undefined,
-  });
+  };
+  if (baseDeedIdx >= 0) {
+    betrayalBaseBadDeedIndex.set(record, baseDeedIdx);
+  }
+  state.betrayalHistory.push(record);
 }
 
 export function buildBetrayalTeamAftermath(
@@ -4987,6 +5191,11 @@ function resolveSleepMurderWakeUpAndTrial(
         aliveAttackers[0],
         'Convinced teammates to blame a sleep-ambush victim'
       );
+      recordBadDeed(
+        aliveAttackers[0],
+        victim,
+        `Blamed sleep-ambush victim ${victim.name} to the team`
+      );
       clearEventHatredForBelieved(aliveAttackers);
       logs.push({
         id: nextId('log'),
@@ -5035,6 +5244,13 @@ function resolveSleepMurderWakeUpAndTrial(
       survivors[0],
       'Convinced teammates of self-defense after a deadly midnight clash'
     );
+    if (!survivorIsVictim) {
+      recordBadDeed(
+        survivors[0],
+        aliveBystanders,
+        'Deceived teammates after ambushing a sleeping ally'
+      );
+    }
     clearEventHatredForBelieved(survivors);
     const sNames = formatTributeNames(survivors);
     const sSubj = survivors.length > 1 ? 'they' : getPronouns(survivors[0]).subj;
@@ -5137,6 +5353,9 @@ export function processNightBetrayalForTeam(
         markBetrayalBlacklist([actor.id], [other.id], state, {
           reasonBToA: 'running away from the team',
         });
+        if (other.criticalInjuries.length > 0) {
+          recordBadDeed(actor, other, `Abandoned wounded ally ${other.name} in the night`);
+        }
         logs.push({
           id: nextId('log'),
           category: 'social',
@@ -5535,6 +5754,16 @@ export function processNightBetrayalForTeam(
         text: `${actor.name} sneaks out of camp in the night${partnerTail} and leaves the team, ${leaderReason}. Only ${leader.name} holds a grudge over the departure.`,
         involvedIds: [...leavingIds, leader.id],
       });
+      const woundedLeftBehind = currentMembers.filter(
+        (m) => !leavingIds.includes(m.id) && m.alive && m.criticalInjuries.length > 0
+      );
+      if (woundedLeftBehind.length > 0) {
+        recordBadDeed(
+          actor,
+          woundedLeftBehind,
+          `Abandoned wounded ${woundedLeftBehind.length === 1 ? 'ally' : 'allies'} (${formatTributeNames(woundedLeftBehind)})`
+        );
+      }
       recordBetrayal(state, {
         phaseLabel,
         betrayer: actor,
@@ -6996,7 +7225,8 @@ export function processNightBetrayalForTeam(
   } finally {
     if (state.betrayalHistory.length > betrayalCountBefore) {
       const aftermath = buildBetrayalTeamAftermath(state, initialMemberIds);
-      const newDeaths = state.deathLog.slice(deathLogCountBefore).map((d) => ({
+      const rawNewDeaths = state.deathLog.slice(deathLogCountBefore);
+      const newDeaths = rawNewDeaths.map((d) => ({
         tributeId: d.tributeId,
         tributeName: d.name,
         district: d.district,
@@ -7013,6 +7243,7 @@ export function processNightBetrayalForTeam(
         if (newDeaths.length > 0) {
           state.betrayalHistory[i].deaths = newDeaths;
           const bRec = state.betrayalHistory[i];
+          finalizeBetrayalAllyKillBadDeeds(state, bRec, rawNewDeaths);
           const bTribute = state.tributes[bRec.betrayerId];
           if (bTribute && bTribute.alive) {
             awardSponsorSpotlight(
@@ -7468,7 +7699,8 @@ function runSupplyRefusalMutiny(
   } finally {
     if (state.betrayalHistory.length > betrayalCountBefore) {
       const aftermath = buildBetrayalTeamAftermath(state, initialMemberIds);
-      const newDeaths = state.deathLog.slice(deathLogCountBefore).map((d) => ({
+      const rawNewDeaths = state.deathLog.slice(deathLogCountBefore);
+      const newDeaths = rawNewDeaths.map((d) => ({
         tributeId: d.tributeId,
         tributeName: d.name,
         district: d.district,
@@ -7484,6 +7716,7 @@ function runSupplyRefusalMutiny(
         }
         if (newDeaths.length > 0) {
           state.betrayalHistory[i].deaths = newDeaths;
+          finalizeBetrayalAllyKillBadDeeds(state, state.betrayalHistory[i], rawNewDeaths);
         }
       }
     }
@@ -7729,6 +7962,8 @@ export function attemptDayCampSupplyTheftBetrayal(
         text: `${cNames} ${pv(otherCampers, 'catches', 'catch')} ${tNames} trying to steal the camp's supplies and leave the team! ${tNames} ${pv(thieves, 'drops', 'drop')} the stolen gear and ${pv(thieves, 'runs', 'run')} as ${cNames} ${pv(otherCampers, 'gives', 'give')} chase!`,
         involvedIds: [...thiefIds, ...otherCampers.map((c) => c.id)],
       });
+      const theftBetrayalIdx = state.betrayalHistory.length;
+      const theftDeathsBefore = state.deathLog.length;
       recordBetrayal(state, {
         phaseLabel,
         betrayer: actor,
@@ -7763,6 +7998,21 @@ export function attemptDayCampSupplyTheftBetrayal(
         if (caughtThieves.length > 0) {
           onCombatTrigger(caughtThieves, otherCampers);
         }
+      }
+      const theftRawDeaths = state.deathLog.slice(theftDeathsBefore);
+      if (theftRawDeaths.length > 0 && state.betrayalHistory[theftBetrayalIdx]) {
+        state.betrayalHistory[theftBetrayalIdx].deaths = theftRawDeaths.map((d) => ({
+          tributeId: d.tributeId,
+          tributeName: d.name,
+          district: d.district,
+          causeOfDeath: d.causeOfDeath,
+          killerName: d.killerName,
+        }));
+        finalizeBetrayalAllyKillBadDeeds(
+          state,
+          state.betrayalHistory[theftBetrayalIdx],
+          theftRawDeaths
+        );
       }
       return { betrayed: true, thiefIds };
     }

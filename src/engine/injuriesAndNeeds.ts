@@ -32,6 +32,7 @@ import {
   awardCombinedSponsorSpotlight,
   awardSponsorSpotlight,
   computePopularityValue,
+  recordBadDeedCommitted,
   recordFireStarted,
   recordGoodDeedPerformed,
   recordHazardEncounter,
@@ -177,6 +178,10 @@ function resolvePayingRespectsForEntry(
     ]);
   }
 
+  for (const h of honoringMourners) {
+    const role = h.isLover ? 'partner' : 'ally';
+    recordGoodDeedPerformed(h.tribute, `Honored fallen ${role} ${victim.name}`);
+  }
   logs.push({
     id: nextId('log'),
     category: 'social',
@@ -1026,6 +1031,7 @@ export function killTribute(
 
   if (
     state.finalEventType === 'mutts' ||
+    state.finalEventType === 'lizard_mutts' ||
     state.finalEventType === 'flood'
   ) {
     const lowerCause = formattedCause.toLowerCase();
@@ -1625,6 +1631,41 @@ export function killTribute(
   }
 }
 
+function formatGoodDeedDetail(deedLabel: string | undefined, recipientName: string): string {
+  if (!deedLabel) return `Helped ${recipientName}`;
+  const raw = deedLabel.trim();
+  const lower = raw.toLowerCase();
+  if (lower === 'sparing their life') return `Spared ${recipientName}'s life`;
+  if (lower === 'sacrificing themselves to save them') return `Sacrificed self to save ${recipientName}`;
+  if (lower === 'proposing a two-victor pact') return `Proposed a two-victor pact with ${recipientName}`;
+  if (lower === 'accepting their defection') return `Accepted ${recipientName}'s defection`;
+  if (lower === 'turning back to help them fight') return `Turned back to help ${recipientName} fight`;
+  if (lower === 'inviting them into the team') return `Invited ${recipientName} into the team`;
+  if (lower === 'staying back at camp with them') return `Stayed back at camp with ${recipientName}`;
+  if (lower === 'keeping them safely back at camp during the feast') {
+    return `Kept ${recipientName} safely back at camp during the Feast`;
+  }
+  if (lower === 'exposing a secret affair') return `Exposed a secret affair to ${recipientName}`;
+  if (lower === 'comforting them through the night') return `Comforted ${recipientName} through the night`;
+  if (lower === 'rescuing them from quicksand') return `Rescued ${recipientName} from quicksand`;
+  if (lower.startsWith('giving them ')) {
+    return `Gave ${recipientName} ${raw.slice('giving them '.length)}`;
+  }
+  if (lower.startsWith('sharing ')) {
+    return `Shared ${raw.slice('sharing '.length)} with ${recipientName}`;
+  }
+  if (lower.startsWith('bandaging ')) {
+    const rest = raw.slice('bandaging '.length).replace(/^(his|her|their)\s+/i, '');
+    return `Bandaged ${recipientName}'s ${rest}`;
+  }
+  if (lower.startsWith('killing ')) {
+    const m = /^killing\s+([^,]+),\s*who had wounded/i.exec(raw);
+    if (m) return `Avenged ${recipientName} by killing ${m[1]}`;
+  }
+  const capitalized = raw.charAt(0).toUpperCase() + raw.slice(1);
+  return raw.includes(recipientName) ? capitalized : `${capitalized} (${recipientName})`;
+}
+
 export function recordGoodDeed(
   helper: TributeState,
   recipient: TributeState,
@@ -1633,7 +1674,7 @@ export function recordGoodDeed(
 ): void {
   if (!helper.alive || !recipient.alive || helper.id === recipient.id) return;
 
-  recordGoodDeedPerformed(helper);
+  recordGoodDeedPerformed(helper, formatGoodDeedDetail(deedLabel, recipient.name));
 
   // Permanently reduces recipient's breakup odds toward helper by 0.5% per deed,
   // including deeds performed before a relationship/affair started.
@@ -1664,11 +1705,31 @@ export function recordGoodDeed(
     (helper.goodDeedsToward[recipient.id] ?? 0) + 1;
 }
 
-export function recordBadDeed(offender: TributeState, partner: TributeState): void {
-  if (!offender.alive || !partner.alive || offender.id === partner.id) return;
+export function recordBadDeed(
+  offender: TributeState,
+  target?: TributeState | TributeState[] | null,
+  detail?: string
+): number {
+  if (!offender.alive) return -1;
+  const targets = !target ? [] : Array.isArray(target) ? target : [target];
+  const fallbackDetail =
+    detail ??
+    (targets.length > 0
+      ? `Wronged ${formatTributeNames(targets)}`
+      : 'Committed a ruthless act');
+  const detailIdx = recordBadDeedCommitted(offender, fallbackDetail);
+  if (targets.length === 0) return detailIdx;
   if (!offender.badDeedsToward) offender.badDeedsToward = {};
-  offender.badDeedsToward[partner.id] =
-    (offender.badDeedsToward[partner.id] ?? 0) + 1;
+  const seen = new Set<string>();
+  for (const partner of targets) {
+    if (!partner || !partner.alive || partner.id === offender.id || seen.has(partner.id)) {
+      continue;
+    }
+    seen.add(partner.id);
+    offender.badDeedsToward[partner.id] =
+      (offender.badDeedsToward[partner.id] ?? 0) + 1;
+  }
+  return detailIdx;
 }
 
 interface SupplyRequestResult {
@@ -1744,7 +1805,7 @@ function requestSupplyFromTeammates(
     const np = getPronouns(needy);
 
     if (inRomance) {
-      recordBadDeed(evil, needy);
+      recordBadDeed(evil, needy, `Hoarded ${itemLabel} from partner ${needy.name}`);
       return {
         helper: evil,
         wasVoluntary: false,
@@ -1755,10 +1816,11 @@ function requestSupplyFromTeammates(
 
     const evilIsLeader = Boolean(leader && leader.id === evil.id);
     if (!evilIsLeader && leader && leader.alive) {
+      recordBadDeed(evil, needy, `Hoarded ${itemLabel} from ${needy.name}`);
       return {
         helper: evil,
         wasVoluntary: false,
-        wasBadDeed: false,
+        wasBadDeed: true,
         handoverNote:
           needy.id === leader.id
             ? `${leader.name} catches ${evil.name} hiding ${itemLabel} and forces ${evil.name} to hand it over.`
@@ -1767,11 +1829,12 @@ function requestSupplyFromTeammates(
     }
 
     if (evilIsLeader && team) {
+      recordBadDeed(evil, needy, `Hoarded ${itemLabel} from ${needy.name}`);
       if (rollChance(0.5)) {
         return {
           helper: evil,
           wasVoluntary: false,
-          wasBadDeed: false,
+          wasBadDeed: true,
           handoverNote: `${needy.name} spots team leader ${evil.name} hoarding ${itemLabel} and asks for it; ${evil.name} begrudgingly hands it over.`,
         };
       }
@@ -1886,7 +1949,7 @@ export function tryTreatInsanityWithAntipsychotics(
       text: req.handoverNote
         ? `${req.handoverNote} ${t.name} takes the pills to steady ${vp.poss} sanity.`
         : preventingBreakReason
-        ? `${preventingBreakReason}, pushing ${targetObj} to the brink—${req.helper.name} quickly gives ${vp.obj} ${getPronouns(req.helper).poss} spare antipsychotic pills to stabilize ${vp.poss} sanity.`
+        ? `${preventingBreakReason}, pushing ${targetObj} to the brink—${req.helper.name} quickly gives ${t.name} ${getPronouns(req.helper).poss} spare antipsychotic pills to stabilize ${vp.poss} sanity.`
         : `${req.helper.name} gives ${getPronouns(req.helper).poss} spare antipsychotic pills to ${t.name}, calming ${vp.obj} and clearing a level of insanity.`,
       involvedIds: [req.helper.id, t.id],
     });
@@ -2255,10 +2318,26 @@ function buildSuicideDeath(
       returnedToArenaEvent: true,
     };
   }
+  if (evtCtx === 'monkey_mutts') {
+    return {
+      causeOfDeath: 'committed suicide by walking back into the monkey mutt pack',
+      fullLogSentence: `${reason}, ${t.name} walks back into the forest and lets the monkey mutts tear ${tp.obj} apart.`,
+      returnLocation: 'forest',
+      returnedToArenaEvent: true,
+    };
+  }
   if (evtCtx === 'acidic_fog') {
     return {
       causeOfDeath: 'committed suicide by walking into the acidic fog on purpose',
       fullLogSentence: `${reason}, ${t.name} turns back and walks into the acidic fog on purpose, letting it kill ${tp.obj}.`,
+      returnLocation: 'lake',
+      returnedToArenaEvent: true,
+    };
+  }
+  if (evtCtx === 'tidal_wave') {
+    return {
+      causeOfDeath: 'committed suicide by walking into the tidal wave',
+      fullLogSentence: `${reason}, ${t.name} turns back toward the Lake and lets the crashing tidal wave sweep ${tp.obj} away.`,
       returnLocation: 'lake',
       returnedToArenaEvent: true,
     };
@@ -2271,10 +2350,25 @@ function buildSuicideDeath(
       returnedToArenaEvent: true,
     };
   }
+  if (evtCtx === 'tornado') {
+    return {
+      causeOfDeath: 'committed suicide by walking into the tornado',
+      fullLogSentence: `${reason}, ${t.name} walks straight back into the Field and lets the tornado tear ${tp.obj} away.`,
+      returnLocation: 'field',
+      returnedToArenaEvent: true,
+    };
+  }
   if (evtCtx === 'mutts') {
     return {
       causeOfDeath: 'committed suicide by walking into the pack of mutts',
       fullLogSentence: `${reason}, ${t.name} climbs down from the Cornucopia and walks straight into the pack of mutts.`,
+      returnedToArenaEvent: true,
+    };
+  }
+  if (evtCtx === 'lizard_mutts') {
+    return {
+      causeOfDeath: 'committed suicide by walking into the pack of lizard mutts',
+      fullLogSentence: `${reason}, ${t.name} climbs down from the Cornucopia and walks straight into the hissing pack of lizard mutts.`,
       returnedToArenaEvent: true,
     };
   }
@@ -2599,6 +2693,7 @@ function tryTeamAssistedSuicide(
   }
 
   recordSuccessfulPersuasion(t, `Persuaded ${askedAlly.name} to grant a mercy killing`);
+  recordGoodDeedPerformed(askedAlly, `Granted ${t.name}'s mercy-kill request`);
 
   const wepSuffix =
     askedAlly.weaponId && askedAlly.weaponId !== 'fists'
@@ -3428,6 +3523,9 @@ export function treatFoodAndWaterForGroup(
               `${names} strike up a campfire and carefully prepare their rations for the night.`,
             ]);
           })();
+    if (living.length > 1) {
+      recordGoodDeedPerformed(starter, 'Built a campfire for the team');
+    }
     logs.push({
       id: nextId('log'),
       category: 'supply',
@@ -4234,6 +4332,18 @@ export function eatAndDrinkForTribute(
               `Though ${tp.subj} ${v(t, 'has', 'have')} plenty of water, ${t.name} goes to sleep hungry on ${totalEaten} ${foodUnit} of food.`,
               `${t.name} washes down ${tp.poss} meager rations (${totalEaten} ${foodUnit} of food) with enough water to get through the night.`,
             ])
+        : totalEaten === 0
+        ? pickRandom([
+            `${t.name} goes to sleep with no food, scraping by on only ${totalDrank} ${waterUnit} of water.`,
+            `Running low on provisions, ${t.name} has no food left and rations ${totalDrank} ${waterUnit} of water.`,
+            `${t.name} carefully stretches ${tp.poss} dwindling water (${totalDrank} ${waterUnit}) with nothing to eat.`,
+          ])
+        : totalDrank === 0
+        ? pickRandom([
+            `${t.name} goes to sleep parched with no water, scraping by on only ${totalEaten} ${foodUnit} of food.`,
+            `Running low on provisions, ${t.name} has no water left and rations ${totalEaten} ${foodUnit} of food.`,
+            `${t.name} carefully stretches ${tp.poss} dwindling food (${totalEaten} ${foodUnit}) with nothing to drink.`,
+          ])
         : pickRandom([
             `${t.name} rations what little supplies ${tp.subj} ${v(t, 'has', 'have')} (${totalEaten} ${foodUnit} of food, ${totalDrank} ${waterUnit} of water).`,
             `Running low on provisions, ${t.name} scrapes by on ${totalEaten} ${foodUnit} of food and ${totalDrank} ${waterUnit} of water.`,

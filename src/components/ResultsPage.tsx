@@ -597,24 +597,30 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             <table className="w-full text-left text-xs">
               <thead className="sticky top-0 bg-[#181F26] z-10">
                 <tr className="border-b border-[#2A3441] text-[#94A3B8]">
-                  <th className="py-2.5 px-5 font-medium">#</th>
-                  <th className="py-2.5 px-4 font-medium">Tribute</th>
-                  <th className="py-2.5 px-3 font-medium text-right">Games</th>
-                  <th className="py-2.5 px-3 font-medium text-right">Wins</th>
-                  <th className="py-2.5 px-3 font-medium text-right">Kills</th>
-                  <th className="py-2.5 px-3 font-medium text-right">Romances</th>
-                  <th className="py-2.5 px-3 font-medium text-right">Betrayals</th>
-                  <th className="py-2.5 px-3 font-medium text-right">Avg Place</th>
-                  <th className="py-2.5 px-5 font-medium text-right">Actions</th>
+                  <th className="py-2.5 px-4 font-medium">#</th>
+                  <th className="py-2.5 px-3 font-medium">Tribute</th>
+                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Games</th>
+                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Wins</th>
+                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Kills</th>
+                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Romances</th>
+                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Sex</th>
+                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Affairs</th>
+                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Betrayals</th>
+                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Good</th>
+                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Bad</th>
+                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Funds</th>
+                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Trophies</th>
+                  <th className="py-2.5 px-2.5 font-medium text-right whitespace-nowrap">Avg Place</th>
+                  <th className="py-2.5 px-4 font-medium text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#2A3441]">
                 {seasonLeaderboard.slice(0, 40).map((entry, idx) => (
                   <tr key={entry.key} className="text-[#CBD5E1]">
-                    <td className="py-2.5 px-5 font-mono tabular-nums text-[#64748B]">
+                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#64748B]">
                       {idx + 1}
                     </td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">
+                    <td className="py-2.5 px-3 whitespace-nowrap">
                       <div className="flex items-center gap-2">
                         <TributeAvatar
                           src={entry.avatarUrl}
@@ -629,25 +635,45 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                         </span>
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums text-right">
+                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right">
                       {entry.gamesPlayed}
                     </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums text-right font-semibold text-[#D4AF37]">
+                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right font-semibold text-[#D4AF37]">
                       {entry.wins}
                     </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums text-right">
+                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right">
                       {entry.totalKills}
                     </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums text-right text-[#F472B6]">
+                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#F472B6]">
                       {entry.totalRomances}
                     </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums text-right text-[#C084FC]">
+                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#F9A8D4]">
+                      {entry.totalSex ?? 0}
+                    </td>
+                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#FB7185]">
+                      {entry.totalAffairs ?? 0}
+                    </td>
+                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#C084FC]">
                       {entry.totalBetrayals}
                     </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums text-right">
+                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#34D399]">
+                      {entry.totalGoodDeeds ?? 0}
+                    </td>
+                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#F87171]">
+                      {entry.totalBadDeeds ?? 0}
+                    </td>
+                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#FBBF24]">
+                      {Number.isInteger(entry.totalFundsReceived ?? 0)
+                        ? entry.totalFundsReceived ?? 0
+                        : (entry.totalFundsReceived ?? 0).toFixed(1)}
+                    </td>
+                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#D4AF37]">
+                      {entry.totalTrophies ?? 0}
+                    </td>
+                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right">
                       #{(entry.placementSum / Math.max(1, entry.gamesPlayed)).toFixed(1)}
                     </td>
-                    <td className="py-2.5 px-5 text-right whitespace-nowrap">
+                    <td className="py-2.5 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
                         <button
                           type="button"

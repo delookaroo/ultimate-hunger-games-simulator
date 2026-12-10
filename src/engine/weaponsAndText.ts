@@ -308,7 +308,9 @@ export function generateKillBlowMessage(
   attacker: TributeState,
   victim: TributeState,
   weapon: WeaponDef,
-  options?: { finalEventType?: 'mutts' | 'dome' | 'flood' | 'birds' | 'blizzard' | null }
+  options?: {
+    finalEventType?: 'mutts' | 'lizard_mutts' | 'dome' | 'flood' | 'birds' | 'blizzard' | null;
+  }
 ): { message: string; causeOfDeath: string } {
   const a = attacker.name;
   const vName = victim.name;
@@ -320,7 +322,7 @@ export function generateKillBlowMessage(
       ? `${ap.poss} bare hands`
       : `${ap.poss} ${wepName}`;
 
-  // 75% chance for Mutts or Rising Water final event fall-off kill variations
+  // 75% chance for Mutts, Lizard Mutts, or Rising Water final event fall-off kill variations
   if (options?.finalEventType === 'mutts' && rollChance(0.75)) {
     const muttKills: [string, string][] = [
       [
@@ -341,6 +343,29 @@ export function generateKillBlowMessage(
       ],
     ];
     const picked = pickRandom(muttKills);
+    return { message: picked[0], causeOfDeath: picked[1] };
+  }
+
+  if (options?.finalEventType === 'lizard_mutts' && rollChance(0.75)) {
+    const lizardMuttKills: [string, string][] = [
+      [
+        `${a} hits ${vName} hard with ${wepPhrase}, knocking ${vp.obj} off the Cornucopia and straight into the hissing pack of lizard mutts below.`,
+        `knocked into the lizard mutts by ${a}`,
+      ],
+      [
+        `${a} drives ${vName} back to the edge of the Cornucopia with ${wepPhrase} and shoves ${vp.obj} down into the lunging lizard mutts.`,
+        `knocked into the lizard mutts by ${a}`,
+      ],
+      [
+        `${a} lands a heavy strike on ${vName} with ${wepPhrase}, sending ${vp.obj} tumbling off the Cornucopia into the lizard mutts waiting below.`,
+        `knocked into the lizard mutts by ${a}`,
+      ],
+      [
+        `${a} breaks ${vName}'s balance with ${wepPhrase}, and ${vName} falls off the Cornucopia right into the pack of lizard mutts.`,
+        `knocked into the lizard mutts by ${a}`,
+      ],
+    ];
+    const picked = pickRandom(lizardMuttKills);
     return { message: picked[0], causeOfDeath: picked[1] };
   }
 

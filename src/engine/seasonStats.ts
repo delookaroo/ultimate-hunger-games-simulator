@@ -17,6 +17,12 @@ export interface SeasonTributeRecord {
   totalKills: number;
   totalRomances: number;
   totalBetrayals: number;
+  totalGoodDeeds: number;
+  totalBadDeeds: number;
+  totalSex: number;
+  totalAffairs: number;
+  totalFundsReceived: number;
+  totalTrophies: number;
   placementSum: number;
   bestPlacement: number;
 }
@@ -37,10 +43,23 @@ export function loadSeasonStats(): SeasonStatsStore {
     if (!parsed || typeof parsed.gamesPlayed !== 'number' || !parsed.tributes) {
       return { gamesPlayed: 0, recordedGameIds: [], tributes: {} };
     }
+    const normalizedTributes: Record<string, SeasonTributeRecord> = {};
+    for (const [k, rec] of Object.entries(parsed.tributes)) {
+      if (!rec) continue;
+      normalizedTributes[k] = {
+        ...rec,
+        totalGoodDeeds: rec.totalGoodDeeds ?? 0,
+        totalBadDeeds: rec.totalBadDeeds ?? 0,
+        totalSex: rec.totalSex ?? 0,
+        totalAffairs: rec.totalAffairs ?? 0,
+        totalFundsReceived: rec.totalFundsReceived ?? 0,
+        totalTrophies: rec.totalTrophies ?? 0,
+      };
+    }
     return {
       gamesPlayed: parsed.gamesPlayed,
       recordedGameIds: Array.isArray(parsed.recordedGameIds) ? parsed.recordedGameIds : [],
-      tributes: parsed.tributes,
+      tributes: normalizedTributes,
     };
   } catch {
     return { gamesPlayed: 0, recordedGameIds: [], tributes: {} };
@@ -111,6 +130,12 @@ export function upsertBatchTributeSeasonRecords(
       ...record,
       key,
       name: record.name.trim(),
+      totalGoodDeeds: record.totalGoodDeeds ?? 0,
+      totalBadDeeds: record.totalBadDeeds ?? 0,
+      totalSex: record.totalSex ?? 0,
+      totalAffairs: record.totalAffairs ?? 0,
+      totalFundsReceived: record.totalFundsReceived ?? 0,
+      totalTrophies: record.totalTrophies ?? 0,
     };
     if (record.gamesPlayed > maxGames) {
       maxGames = record.gamesPlayed;
@@ -156,6 +181,13 @@ export function recordCompletedGameToSeason(
     betrayalCountById.set(b.betrayerId, (betrayalCountById.get(b.betrayerId) ?? 0) + 1);
   }
 
+  const trophyCountById = new Map<string, number>();
+  for (const award of resultsPage.allTrophies ?? []) {
+    for (const w of award.winners ?? []) {
+      trophyCountById.set(w.tributeId, (trophyCountById.get(w.tributeId) ?? 0) + 1);
+    }
+  }
+
   store.gamesPlayed += 1;
   store.recordedGameIds = [...store.recordedGameIds.slice(-99), gameSessionId];
 
@@ -169,6 +201,12 @@ export function recordCompletedGameToSeason(
       : deathOrder !== undefined
       ? Math.max(1, totalTributes - deathOrder + 1)
       : totalTributes;
+    const gameGoodDeeds = t.goodDeedsGiven ?? 0;
+    const gameBadDeeds = t.badDeedsCommitted ?? 0;
+    const gameSex = t.sexCount ?? 0;
+    const gameAffairs = t.affairsCount ?? 0;
+    const gameFunds = Math.round((t.totalDonationFunds ?? 0) * 10) / 10;
+    const gameTrophies = trophyCountById.get(t.id) ?? 0;
 
     const existing = store.tributes[key];
     if (existing) {
@@ -187,6 +225,13 @@ export function recordCompletedGameToSeason(
       existing.totalKills += t.kills;
       existing.totalRomances += romanceCountById.get(t.id) ?? 0;
       existing.totalBetrayals += betrayalCountById.get(t.id) ?? 0;
+      existing.totalGoodDeeds = (existing.totalGoodDeeds ?? 0) + gameGoodDeeds;
+      existing.totalBadDeeds = (existing.totalBadDeeds ?? 0) + gameBadDeeds;
+      existing.totalSex = (existing.totalSex ?? 0) + gameSex;
+      existing.totalAffairs = (existing.totalAffairs ?? 0) + gameAffairs;
+      existing.totalFundsReceived =
+        Math.round(((existing.totalFundsReceived ?? 0) + gameFunds) * 10) / 10;
+      existing.totalTrophies = (existing.totalTrophies ?? 0) + gameTrophies;
       existing.placementSum += placement;
       existing.bestPlacement = Math.min(existing.bestPlacement, placement);
     } else {
@@ -207,6 +252,12 @@ export function recordCompletedGameToSeason(
         totalKills: t.kills,
         totalRomances: romanceCountById.get(t.id) ?? 0,
         totalBetrayals: betrayalCountById.get(t.id) ?? 0,
+        totalGoodDeeds: gameGoodDeeds,
+        totalBadDeeds: gameBadDeeds,
+        totalSex: gameSex,
+        totalAffairs: gameAffairs,
+        totalFundsReceived: gameFunds,
+        totalTrophies: gameTrophies,
         placementSum: placement,
         bestPlacement: placement,
       };

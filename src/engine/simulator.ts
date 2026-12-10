@@ -62,6 +62,7 @@ import {
   attemptDayCampSupplyTheftBetrayal,
   buildBetrayalContextNote,
   buildBetrayalTeamAftermath,
+  finalizeBetrayalAllyKillBadDeeds,
   formInitialTeams,
   processNightBetrayalForTeam,
   processNightBreakupsForTributes,
@@ -96,7 +97,10 @@ import {
   awardSponsorSpotlight,
   computePopularityValue,
   computeSimulationTrophies,
+  computeTributeSexCounts,
   createInitialCareerStats,
+  getKarmaLuckScore,
+  recordGoodDeedPerformed,
   recordHazardEncounter,
   recordLightningStrike,
   refreshAllTributePeaks,
@@ -123,6 +127,7 @@ function deepCloneState(state: EngineState): EngineState {
 }
 
 function buildRosterSnapshot(state: EngineState): TributeSnapshot[] {
+  const sexCounts = computeTributeSexCounts(state);
   return state.tributeOrder.map((id) => {
     const t = state.tributes[id];
     const team = t.teamId ? state.teams[t.teamId] : null;
@@ -141,10 +146,7 @@ function buildRosterSnapshot(state: EngineState): TributeSnapshot[] {
       targetName: state.tributes[h.targetId]?.name ?? 'Unknown',
       reason: h.reason,
     }));
-    const badDeedsCommitted = Object.values(t.badDeedsToward ?? {}).reduce(
-      (sum, v) => sum + v,
-      0
-    );
+    const badDeedsCommitted = t.stats.badDeedsCommitted ?? 0;
     return {
       id: t.id,
       name: t.name,
@@ -204,6 +206,9 @@ function buildRosterSnapshot(state: EngineState): TributeSnapshot[] {
       badDeedsCommitted,
       popularity: computePopularityValue(state, t),
       donationFund: Math.round(t.donationFund * 10) / 10,
+      totalDonationFunds: Math.round((t.stats.totalDonationFunds ?? 0) * 10) / 10,
+      affairsCount: t.stats.affairs?.length ?? 0,
+      sexCount: sexCounts.get(t.id) ?? 0,
       spotlightPopularityBonus: t.spotlightPopularityBonus ?? 0,
       causeOfDeath: t.causeOfDeath,
     };
@@ -1408,6 +1413,13 @@ function resolveFinalTwoTributes(
             killerName: evil.name,
           },
         ];
+        finalizeBetrayalAllyKillBadDeeds(state, state.betrayalHistory[betrayalIdx], [
+          {
+            tributeId: victim.id,
+            name: victim.name,
+            killerId: evil.id,
+          },
+        ]);
       }
       state.gameOver = true;
       state.victorIds = [evil.id];
@@ -1614,6 +1626,12 @@ function runArenaDisasterOrRestock(
           const wp = getPronouns(woundedPartner);
           if (healthyPartner.int >= 2 && healthyPartner.hasSleepingSyrup) {
             healthyPartner.hasSleepingSyrup = false;
+            recordGoodDeed(
+              healthyPartner,
+              woundedPartner,
+              state,
+              'keeping them safely back at camp during the Feast'
+            );
             logs.push({
               id: nextId('log'),
               category: 'social',
@@ -1871,45 +1889,94 @@ function runArenaDisasterOrRestock(
     };
   }
 
-  // DISASTER EVENT (Fire Storm in Forest, Acidic Fog in Lake, Dust Storm in Field)
-  const regionMap: { loc: LocationId; eventName: string; verbDeath: string }[] = [
-    { loc: 'forest', eventName: 'Fire Storm', verbDeath: 'burned to death in a fire storm' },
-    { loc: 'lake', eventName: 'Acidic Fog', verbDeath: 'dissolved in corrosive acidic fog' },
-    { loc: 'field', eventName: 'Dust Storm', verbDeath: 'suffocated in a choking dust storm' },
-  ];
+  // DISASTER EVENT (2 options per outer region: Forest = Fire Storm / Monkey Mutt Attack,
+  // Lake = Acidic Fog / Tidal Wave, Field = Dust Storm / Tornado)
+  type AreaEventDef = {
+    id: 'fire_storm' | 'monkey_mutts' | 'acidic_fog' | 'tidal_wave' | 'dust_storm' | 'tornado';
+    loc: LocationId;
+    eventName: string;
+    verbDeath: string;
+    introText: string;
+  };
+  const regionEvents: Record<'forest' | 'lake' | 'field', AreaEventDef[]> = {
+    forest: [
+      {
+        id: 'fire_storm',
+        loc: 'forest',
+        eventName: 'Fire Storm',
+        verbDeath: 'burned to death in a fire storm',
+        introText: `Gamemakers unleash a sudden Fire Storm across ${LOCATION_LABELS.forest}!`,
+      },
+      {
+        id: 'monkey_mutts',
+        loc: 'forest',
+        eventName: 'Monkey Mutt Attack',
+        verbDeath: 'torn apart by monkey mutts',
+        introText: `Gamemakers unleash a vicious Monkey Mutt Attack across ${LOCATION_LABELS.forest}!`,
+      },
+    ],
+    lake: [
+      {
+        id: 'acidic_fog',
+        loc: 'lake',
+        eventName: 'Acidic Fog',
+        verbDeath: 'dissolved in corrosive acidic fog',
+        introText: `Gamemakers unleash a sudden Acidic Fog across ${LOCATION_LABELS.lake}!`,
+      },
+      {
+        id: 'tidal_wave',
+        loc: 'lake',
+        eventName: 'Tidal Wave',
+        verbDeath: 'swept under and drowned by a tidal wave',
+        introText: `Gamemakers trigger a massive Tidal Wave crashing across ${LOCATION_LABELS.lake}!`,
+      },
+    ],
+    field: [
+      {
+        id: 'dust_storm',
+        loc: 'field',
+        eventName: 'Dust Storm',
+        verbDeath: 'suffocated in a choking dust storm',
+        introText: `Gamemakers unleash a sudden Dust Storm across ${LOCATION_LABELS.field}!`,
+      },
+      {
+        id: 'tornado',
+        loc: 'field',
+        eventName: 'Tornado',
+        verbDeath: 'swept away and killed by a tornado',
+        introText: `Gamemakers unleash a monstrous Tornado tearing across ${LOCATION_LABELS.field}!`,
+      },
+    ],
+  };
 
-  const raffle: (typeof regionMap)[number][] = [];
-  for (const reg of regionMap) {
+  const regionRaffle: ('forest' | 'lake' | 'field')[] = [];
+  for (const loc of ['forest', 'lake', 'field'] as const) {
     const inRegion = state.tributeOrder
       .map((id) => state.tributes[id])
-      .filter((t) => t.alive && t.location === reg.loc);
+      .filter((t) => t.alive && t.location === loc);
     if (inRegion.length === 0) continue;
-    const avgCha = Math.round(
-      inRegion.reduce((sum, t) => sum + t.cha, 0) / inRegion.length
+    const avgKarmaLuck = Math.round(
+      inRegion.reduce((sum, t) => sum + getKarmaLuckScore(t), 0) / inRegion.length
     );
-    const entries = Math.max(1, 5 - avgCha); // -2->7, -1->6, 0->5, ..., 4->1
-    for (let i = 0; i < entries; i++) raffle.push(reg);
+    const entries = Math.max(1, 5 - avgKarmaLuck); // -2->7, -1->6, 0->5, ..., 4->1
+    for (let i = 0; i < entries; i++) regionRaffle.push(loc);
   }
 
-  if (raffle.length === 0) return null;
+  if (regionRaffle.length === 0) return null;
 
-  const chosenEvent = pickRandom(raffle);
+  const chosenLoc = pickRandom(regionRaffle);
+  const chosenEvent = pickRandom(regionEvents[chosenLoc]);
   const victims = state.tributeOrder
     .map((id) => state.tributes[id])
     .filter((t) => t.alive && t.location === chosenEvent.loc);
 
-  state.activeArenaEventSuicideContext =
-    chosenEvent.loc === 'forest'
-      ? 'fire_storm'
-      : chosenEvent.loc === 'lake'
-      ? 'acidic_fog'
-      : 'dust_storm';
+  state.activeArenaEventSuicideContext = chosenEvent.id;
 
   try {
     logs.push({
       id: nextId('log'),
       category: 'hazard',
-      text: `Gamemakers unleash a sudden ${chosenEvent.eventName} across ${LOCATION_LABELS[chosenEvent.loc]}!`,
+      text: chosenEvent.introText,
       involvedIds: victims.map((v) => v.id),
     });
 
@@ -1923,30 +1990,77 @@ function runArenaDisasterOrRestock(
       recordHazardEncounter(vic);
       const d = Math.max(-4, Math.min(4, vic.dex));
       let deathChance = 0.3 - d * 0.05; // -4->50%, ..., 4->10%
-      let injuryChance = d < 0 ? 1 - deathChance : 0.6 - d * 0.1; // -4..0 -> rest, 1->50%, 2->40%, 3->30%, 4->20%
+      let secondChance = d < 0 ? 1 - deathChance : 0.6 - d * 0.1; // -4..0 -> rest, 1->50%, 2->40%, 3->30%, 4->20%
       const trappedInTree = chosenEvent.loc === 'forest' && Boolean(vic.inTreeStandoffId);
       if (trappedInTree) {
         // Being stuck in a tree during a Forest Arena Event halves the odds of escaping alive and uninjured
-        const unharmed = Math.max(0, 1 - deathChance - injuryChance);
+        const unharmed = Math.max(0, 1 - deathChance - secondChance);
         const lostUnharmed = unharmed * 0.5;
         deathChance += lostUnharmed * 0.5;
-        injuryChance += lostUnharmed * 0.5;
+        secondChance += lostUnharmed * 0.5;
         if (vic.inTreeStandoffId) {
           clearTreeStandoff(state, vic.inTreeStandoffId);
         }
       }
       const r = Math.random();
+      const vp = getPronouns(vic);
 
       if (r < deathChance) {
+        const failDetail =
+          chosenEvent.id === 'fire_storm'
+            ? `${vic.name} fails to outrun the fire storm and is consumed by the flames.`
+            : chosenEvent.id === 'monkey_mutts'
+            ? `${vic.name} fails to outrun the snarling monkey mutts and is torn apart in the forest.`
+            : chosenEvent.id === 'acidic_fog'
+            ? `${vic.name} fails to outrun the acidic fog and is dissolved by the toxic fog.`
+            : chosenEvent.id === 'tidal_wave'
+            ? `${vic.name} fails to outrun the towering tidal wave and is swept under and drowned.`
+            : chosenEvent.id === 'dust_storm'
+            ? `${vic.name} fails to outrun the dust storm and suffocates in the blinding storm.`
+            : `${vic.name} fails to outrun the howling tornado and is violently swept into the funnel to ${vp.poss} death.`;
         logs.push({
           id: nextId('log'),
           category: 'hazard',
-          text: `${vic.name} fails to outrun the ${chosenEvent.eventName.toLowerCase()} and ${chosenEvent.loc === 'forest' ? 'is consumed by the flames' : chosenEvent.loc === 'lake' ? 'is dissolved by the toxic fog' : 'suffocates in the blinding storm'}.`,
+          text: failDetail,
           involvedIds: [vic.id],
         });
         killTribute(state, vic, chosenEvent.verbDeath, phaseLabel, logs);
-      } else if (r < deathChance + injuryChance) {
-        if (chosenEvent.loc === 'field') {
+      } else if (r < deathChance + secondChance) {
+        if (chosenEvent.id === 'tidal_wave' || chosenEvent.id === 'tornado') {
+          // STR check in place of injury: -2 or lower -> 0%, -1 -> 12.5%, 0 -> 25%, 1 -> 37.5%, 2 -> 50%, 3 -> 62.5%, 4 -> 75%
+          const clampedStr = Math.max(-2, Math.min(4, vic.str));
+          const strPassChance = (clampedStr + 2) * 0.125;
+          if (rollChance(strPassChance)) {
+            logs.push({
+              id: nextId('log'),
+              category: 'hazard',
+              text:
+                chosenEvent.id === 'tidal_wave'
+                  ? `${vic.name} is hit by the tail end of the tidal wave, but fights the surge without being pulled under and scrambles out of ${LOCATION_LABELS.lake} unharmed.`
+                  : `Caught at the edge of the vortex, ${vic.name} braces hard, resists the pull of the tornado, and escapes ${LOCATION_LABELS.field} unharmed.`,
+              involvedIds: [vic.id],
+            });
+          } else {
+            logs.push({
+              id: nextId('log'),
+              category: 'hazard',
+              text:
+                chosenEvent.id === 'tidal_wave'
+                  ? `${vic.name} is slammed by the surging tidal wave and cannot resist the undertow, getting pulled under and drowned.`
+                  : `Caught by the tornado's suction, ${vic.name} cannot resist the pull of the winds and is hurled to ${vp.poss} death.`,
+              involvedIds: [vic.id],
+            });
+            killTribute(
+              state,
+              vic,
+              chosenEvent.id === 'tidal_wave'
+                ? 'pulled under and drowned by a tidal wave'
+                : 'pulled into a tornado and killed',
+              phaseLabel,
+              logs
+            );
+          }
+        } else if (chosenEvent.id === 'dust_storm') {
           logs.push({
             id: nextId('log'),
             category: 'hazard',
@@ -1965,12 +2079,36 @@ function runArenaDisasterOrRestock(
             logs,
             phaseLabel
           );
+        } else if (chosenEvent.id === 'monkey_mutts') {
+          const part = chooseWoundBodyPart(vic);
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `${vic.name} fights past the monkey mutts and escapes ${LOCATION_LABELS.forest}, but suffers a vicious bite and claw wound across ${vp.poss} ${part === 'stomach' ? 'torso' : part}.`,
+            involvedIds: [vic.id],
+          });
+          applyCriticalInjury(
+            state,
+            vic,
+            {
+              id: nextId('inj'),
+              kind: 'wound',
+              bodyPart: part,
+              woundType: 'gash',
+              isBlunt: false,
+              isBandaged: false,
+              halfDaysUnbandaged: 0,
+              daysRemaining: getWoundDuration(vic.initialStr),
+            },
+            logs,
+            phaseLabel
+          );
         } else {
           const part = chooseWoundBodyPart(vic);
           logs.push({
             id: nextId('log'),
             category: 'hazard',
-            text: `${vic.name} escapes ${LOCATION_LABELS[chosenEvent.loc]} with severe ${chosenEvent.loc === 'forest' ? 'fire' : 'chemical'} burns across ${getPronouns(vic).poss} ${part === 'stomach' ? 'torso' : part}.`,
+            text: `${vic.name} escapes ${LOCATION_LABELS[chosenEvent.loc]} with severe ${chosenEvent.loc === 'forest' ? 'fire' : 'chemical'} burns across ${vp.poss} ${part === 'stomach' ? 'torso' : part}.`,
             involvedIds: [vic.id],
           });
           applyCriticalInjury(
@@ -1994,7 +2132,14 @@ function runArenaDisasterOrRestock(
         logs.push({
           id: nextId('log'),
           category: 'hazard',
-          text: `${vic.name} sprints out of ${LOCATION_LABELS[chosenEvent.loc]} completely unharmed.`,
+          text:
+            chosenEvent.id === 'monkey_mutts'
+              ? `${vic.name} outruns the surging monkey mutts and escapes ${LOCATION_LABELS.forest} completely unharmed.`
+              : chosenEvent.id === 'tidal_wave'
+              ? `${vic.name} outruns the crashing tidal wave and sprints clear of ${LOCATION_LABELS.lake} completely unharmed.`
+              : chosenEvent.id === 'tornado'
+              ? `${vic.name} outruns the howling tornado and sprints out of ${LOCATION_LABELS.field} completely unharmed.`
+              : `${vic.name} sprints out of ${LOCATION_LABELS[chosenEvent.loc]} completely unharmed.`,
           involvedIds: [vic.id],
         });
       }
@@ -2078,6 +2223,14 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
       intro: 'Packs of vicious Capitol muttations storm out of the treeline, forcing every surviving tribute onto the Cornucopia!',
       failText: 'is mauled to death by the mutts',
       cause: 'mauled to death by Capitol mutts',
+      useStr: false,
+    },
+    {
+      id: 'lizard_mutts',
+      title: 'Lizard Mutts',
+      intro: 'A hissing pack of pale, razor-clawed lizard mutts surges out of the shadows, forcing every surviving tribute onto the Cornucopia!',
+      failText: 'is torn apart by the lizard mutts',
+      cause: 'torn apart by Capitol lizard mutts',
       useStr: false,
     },
     {
@@ -2220,10 +2373,12 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
       lootDefeatedLosers(state, allies, fallen, logs, 'The Final Battle')
     );
 
-    // Mercy Kill after Mutts or Flood Final Event combat concludes
+    // Mercy Kill after Mutts, Lizard Mutts, or Flood Final Event combat concludes
     if (
       state.lastFallenIntoMuttsOrFish &&
-      (state.finalEventType === 'mutts' || state.finalEventType === 'flood') &&
+      (state.finalEventType === 'mutts' ||
+        state.finalEventType === 'lizard_mutts' ||
+        state.finalEventType === 'flood') &&
       !state.gameOver
     ) {
       const fallenInfo = state.lastFallenIntoMuttsOrFish;
@@ -2251,10 +2406,13 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
         }
         if (mercyKiller) {
           const hazardText =
-            fallenInfo.kind === 'mutts'
+            fallenInfo.kind === 'lizard_mutts'
+              ? 'the pack of lizard mutts'
+              : fallenInfo.kind === 'mutts'
               ? 'the pack of mutts'
               : 'the swarm of carnivorous fish';
           const fp = getPronouns(fallenTribute);
+          recordGoodDeedPerformed(mercyKiller, `Mercy-killed ${fallenInfo.tributeName}`);
           logs.push({
             id: nextId('log'),
             category: 'combat',
@@ -2568,11 +2726,20 @@ function tryCoatPartyWeaponsWithPoison(
   }
 
   const mastermind = [...smartMembers].sort((a, b) => b.int - a.int)[0];
+  const mp = getPronouns(mastermind);
+  const mastermindIncluded = eligibleMembers.some((m) => m.id === mastermind.id);
+  const othersEligible = eligibleMembers.filter((m) => m.id !== mastermind.id);
   const coatedSummary =
-    eligibleMembers.length === 1 && eligibleMembers[0].id === mastermind.id
-      ? `${getPronouns(mastermind).poss} ${(WEAPONS[mastermind.weaponId]?.name ?? 'weapon').toLowerCase()}`
+    eligibleMembers.length === 1 && mastermindIncluded
+      ? `${mp.poss} ${(WEAPONS[mastermind.weaponId]?.name ?? 'weapon').toLowerCase()}`
       : eligibleMembers.length === 1
       ? `${eligibleMembers[0].name}'s ${(WEAPONS[eligibleMembers[0].weaponId]?.name ?? 'weapon').toLowerCase()}`
+      : mastermindIncluded
+      ? othersEligible.length === 1
+        ? `${mp.poss} own and ${othersEligible[0].name}'s weapons`
+        : othersEligible.length === living.length - 1
+        ? `${mp.poss} own and ${mp.poss} teammates' weapons`
+        : `${mp.poss} own weapon along with those of ${formatTributeNames(othersEligible)}`
       : `${formatTributeNames(eligibleMembers)}'s weapons`;
 
   logs.push({
@@ -2907,37 +3074,52 @@ function buildCampTargetsInLoc(
   return targets;
 }
 
+function getLightningStrikeChance(karmaLuck: number): number {
+  const clamped = Math.max(-2, Math.min(4, karmaLuck));
+  // -2 -> 0.3%, -1 -> 0.25%, 0 -> 0.2%, 1 -> 0.15%, 2 -> 0.1%, 3 -> 0.05%, 4 -> 0%
+  return (4 - clamped) * 0.0005;
+}
+
 function handleDayFoodHunting(
+  state: EngineState,
   party: TributeState[],
   craftedIds: Set<string>,
+  skipFoodHuntingIds: Set<string>,
   logs: LogEntry[],
   isFoggy = false
 ): void {
-  const allLiving = party.filter((p) => p.alive);
+  const allLiving = party.filter(
+    (p) => p.alive && !p.inTreeStandoffId && !p.watchingTreeStandoffId
+  );
   if (allLiving.length === 0) return;
 
-  // Choose not to hunt if the team or hunting group is already at full food carry capacity
+  // Choose not to hunt if the team is already at full food carry capacity
   if (isPartyAtFoodCapacity(allLiving)) return;
 
-  const hunters = allLiving.filter((p) => !craftedIds.has(p.id));
+  const ableMembers = allLiving.filter((p) => !isCriticallyIncapacitated(state, p));
+  if (ableMembers.length === 0) return;
+
+  const allHaveTwoCrit = ableMembers.every((p) => p.criticalInjuries.length >= 2);
+  const hunters = ableMembers.filter(
+    (p) =>
+      !craftedIds.has(p.id) &&
+      !p.craftedWeaponToday &&
+      !skipFoodHuntingIds.has(p.id) &&
+      (allHaveTwoCrit || p.criticalInjuries.length < 2)
+  );
   if (hunters.length === 0) return;
 
-  const runSubHunt = (
-    group: TributeState[]
+  const runIndividualHunt = (
+    hunter: TributeState
   ): { meatLbs: number; deer: number; rabbits: number; grooslings: number } => {
-    const bestInt = Math.max(...group.map((g) => g.int));
-    const baseChance = Math.max(0, 0.16 + bestInt * 0.08);
+    const baseChance = Math.max(0, 0.16 + hunter.int * 0.08);
+    const w = WEAPONS[hunter.weaponId] || WEAPONS.fists;
+    const hasTier2Plus = w.tier >= 2;
     let weaponBonus = 0;
-    let hasTier2Plus = false;
-
-    for (const g of group) {
-      const w = WEAPONS[g.weaponId] || WEAPONS.fists;
-      if (w.tier >= 2) {
-        hasTier2Plus = true;
-        if (w.style === 'ranged') weaponBonus = Math.max(weaponBonus, 0.32);
-        else if (w.style === 'thrown') weaponBonus = Math.max(weaponBonus, 0.24);
-        else if (w.style === 'melee') weaponBonus = Math.max(weaponBonus, 0.16);
-      }
+    if (hasTier2Plus) {
+      if (w.style === 'ranged') weaponBonus = 0.32;
+      else if (w.style === 'thrown') weaponBonus = 0.24;
+      else if (w.style === 'melee') weaponBonus = 0.16;
     }
 
     let huntChance = Math.min(1, baseChance + weaponBonus);
@@ -2962,48 +3144,15 @@ function handleDayFoodHunting(
     }
   };
 
-  const subGroups: TributeState[][] = [];
-  if (hunters.length <= 3) {
-    subGroups.push(hunters);
-  } else if (hunters.length === 4) {
-    subGroups.push(hunters.slice(0, 2), hunters.slice(2, 4));
-  } else if (hunters.length === 5) {
-    subGroups.push(hunters.slice(0, 2), hunters.slice(2, 5));
-  } else if (hunters.length === 6) {
-    subGroups.push(hunters.slice(0, 3), hunters.slice(3, 6));
-  } else {
-    // Teams larger than 6 split into groups of 3, with 1 or 2 leftovers added randomly to distinct groups of 3
-    const shuffledHunters = shuffle(hunters);
-    const numGroups = Math.floor(shuffledHunters.length / 3);
-    for (let i = 0; i < numGroups; i++) {
-      subGroups.push(shuffledHunters.slice(i * 3, i * 3 + 3));
-    }
-    const leftovers = shuffledHunters.slice(numGroups * 3);
-    if (leftovers.length > 0) {
-      const targetIndices = shuffle(
-        Array.from({ length: numGroups }, (_, idx) => idx)
-      );
-      for (let i = 0; i < leftovers.length; i++) {
-        subGroups[targetIndices[i]].push(leftovers[i]);
-      }
-    }
-  }
-
-  const remainingPartyRoom = allLiving.reduce(
-    (sum, m) => sum + getRemainingFoodCapacity(m),
-    0
-  );
   let totalDeer = 0;
   let totalRegMeat = 0;
   let totalGrooslingMeat = 0;
   let totalRabbits = 0;
   let totalGrooslings = 0;
 
-  for (const sg of subGroups) {
-    if (totalRegMeat + totalGrooslingMeat >= remainingPartyRoom) {
-      break;
-    }
-    const res = runSubHunt(sg);
+  // Roll individually for every eligible tribute on the team and sum their total caught lbs
+  for (const h of hunters) {
+    const res = runIndividualHunt(h);
     if (res.meatLbs > 0) {
       totalDeer += res.deer;
       totalRabbits += res.rabbits;
@@ -3031,9 +3180,9 @@ function handleDayFoodHunting(
   const atCornucopia = hunters[0].location === 'cornucopia';
   const hNames = formatTributeNames(hunters);
   if (totalRegMeat + totalGrooslingMeat > 0) {
-    // Prioritize regular meat (deer/rabbit) over groosling meat when filling carry capacity
-    const regDist = distributeMeatLbsToParty(allLiving, totalRegMeat, false);
-    const groosDist = distributeMeatLbsToParty(allLiving, totalGrooslingMeat, true);
+    // Distribute total caught lbs evenly in whole pounds across ALL living members of the team
+    const regDist = distributeMeatLbsToParty(allLiving, Math.round(totalRegMeat), false);
+    const groosDist = distributeMeatLbsToParty(allLiving, Math.round(totalGrooslingMeat), true);
     const totalDiscarded = regDist.discarded + groosDist.discarded;
     const allFullNow = isPartyAtFoodCapacity(allLiving);
 
@@ -3054,9 +3203,10 @@ function handleDayFoodHunting(
       catchDescs.push(`${countWord(totalGrooslings)} grooslings (${totalGrooslings * 5} lbs)`);
     }
     const catchList = formatNameList(catchDescs);
+    const discUnit = totalDiscarded === 1 ? 'lb' : 'lbs';
     const excessNote =
       totalDiscarded > 0
-        ? `, filling ${allLiving.length > 1 ? 'their packs' : `${getPronouns(allLiving[0]).poss} pack`} and leaving ${totalDiscarded} lbs of excess meat behind`
+        ? `, filling ${allLiving.length > 1 ? 'their packs' : `${getPronouns(allLiving[0]).poss} pack`} and leaving ${totalDiscarded} ${discUnit} of excess meat behind`
         : allFullNow && totalDeer > 0
         ? `, filling food capacity for ${allLiving.length > 1 ? 'the group' : getPronouns(allLiving[0]).refl}`
         : '';
@@ -3094,7 +3244,7 @@ function handleDayFoodHunting(
               `${hNames} ${pv(hunters, 'returns', 'return')} from a successful hunt with ${catchList}${excessNote}.`,
               `Tracking game, ${hNames} ${pv(hunters, 'manages', 'manage')} to catch ${catchList}${excessNote}.`,
             ]),
-        involvedIds: hunters.map((h) => h.id),
+        involvedIds: allLiving.map((m) => m.id),
         isRoutineSustenance: true,
       });
     }
@@ -3125,50 +3275,60 @@ function handleDayWaterHunting(
   party: TributeState[],
   logs: LogEntry[]
 ): void {
-  const living = party.filter((p) => p.alive && !isCriticallyIncapacitated(state, p));
-  if (living.length === 0) return;
+  const allLiving = party.filter(
+    (p) => p.alive && !p.inTreeStandoffId && !p.watchingTreeStandoffId
+  );
+  const searchers = allLiving.filter((p) => !isCriticallyIncapacitated(state, p));
+  if (searchers.length === 0) return;
 
-  const loc = living[0].location;
+  const loc = searchers[0].location;
   if (loc === 'cornucopia') {
     if (!state.finalEventOccurred) return; // Unlimited clean water before final event
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `${formatTributeNames(living)} ${pv(living, 'searches', 'search')} the Cornucopia for water, but the supply barrels have been drained for the finale.`,
-      involvedIds: living.map((m) => m.id),
+      text: `${formatTributeNames(searchers)} ${pv(searchers, 'searches', 'search')} the Cornucopia for water, but the supply barrels have been drained for the finale.`,
+      involvedIds: searchers.map((m) => m.id),
       isRoutineSustenance: true,
     });
     return;
   }
 
-  const bestInt = Math.max(...living.map((m) => m.int));
-  const findChance =
-    loc === 'lake' ? 1.0 : Math.min(0.95, 0.65 + bestInt * 0.075);
+  // Every eligible tribute on the team rolls to find water; if at least 1 succeeds, the whole team gets water
+  let foundWater = false;
+  for (const m of searchers) {
+    const chance =
+      loc === 'lake' ? 1.0 : Math.min(0.95, Math.max(0.05, 0.65 + m.int * 0.075));
+    if (rollChance(chance)) {
+      foundWater = true;
+      break;
+    }
+  }
 
-  const lNames = formatTributeNames(living);
+  const lNames = formatTributeNames(allLiving);
   const waterSource = loc === 'lake' ? 'the lake' : 'a nearby stream';
-  const hasFilter = partyHasWaterFilter(living);
-  if (rollChance(findChance)) {
-    for (const m of living) {
+  const hasFilter = partyHasWaterFilter(allLiving);
+  if (foundWater) {
+    for (const m of allLiving) {
       addWaterToTribute(m, 2, hasFilter);
     }
     if (hasFilter) {
-      purifyPartyWaterIfFiltered(living);
+      purifyPartyWaterIfFiltered(allLiving);
     }
     logs.push({
       id: nextId('log'),
       category: 'supply',
       text: hasFilter
         ? pickRandom([
-            `${lNames} ${pv(living, 'collects', 'collect')} water from ${waterSource} and immediately ${pv(living, 'purifies', 'purify')} it with a water filter.`,
-            `${lNames} ${pv(living, 'draws', 'draw')} water from ${waterSource}, running it cleanly through a water filter.`,
+            `${lNames} ${pv(allLiving, 'collects', 'collect')} water from ${waterSource} and immediately ${pv(allLiving, 'purifies', 'purify')} it with a water filter.`,
+            `${lNames} ${pv(allLiving, 'draws', 'draw')} water from ${waterSource}, running it cleanly through a water filter.`,
           ])
         : pickRandom([
-            `${lNames} ${pv(living, 'collects', 'collect')} fresh water from ${waterSource} (needs purifying before drinking safely).`,
-            `${lNames} ${pv(living, 'fills', 'fill')} up on untreated water from ${waterSource} to boil later.`,
-            `${lNames} ${pv(living, 'scoops', 'scoop')} water out of ${waterSource}, though it will need purifying first.`,
+            `${lNames} ${pv(allLiving, 'collects', 'collect')} fresh water from ${waterSource} (needs purifying before drinking safely).`,
+            `${lNames} ${pv(allLiving, 'fills', 'fill')} up on untreated water from ${waterSource} to boil later.`,
+            `${lNames} ${pv(allLiving, 'scoops', 'scoop')} water out of ${waterSource}, though it will need purifying first.`,
           ]),
-      involvedIds: living.map((m) => m.id),
+      involvedIds: allLiving.map((m) => m.id),
       isRoutineSustenance: true,
     });
   } else {
@@ -3176,11 +3336,11 @@ function handleDayWaterHunting(
       id: nextId('log'),
       category: 'supply',
       text: pickRandom([
-        `${lNames} ${pv(living, 'searches', 'search')} ${LOCATION_LABELS[loc]} for water, but ${pv(living, 'comes', 'come')} up dry.`,
-        `${lNames} ${pv(living, 'scours', 'scour')} ${LOCATION_LABELS[loc]} for a water source without finding a drop.`,
-        `Despite searching ${LOCATION_LABELS[loc]}, ${lNames} ${pv(living, 'fails', 'fail')} to locate any water.`,
+        `${lNames} ${pv(allLiving, 'searches', 'search')} ${LOCATION_LABELS[loc]} for water, but ${pv(allLiving, 'comes', 'come')} up dry.`,
+        `${lNames} ${pv(allLiving, 'scours', 'scour')} ${LOCATION_LABELS[loc]} for a water source without finding a drop.`,
+        `Despite searching ${LOCATION_LABELS[loc]}, ${lNames} ${pv(allLiving, 'fails', 'fail')} to locate any water.`,
       ]),
-      involvedIds: living.map((m) => m.id),
+      involvedIds: allLiving.map((m) => m.id),
       isRoutineSustenance: true,
     });
   }
@@ -3352,12 +3512,12 @@ export function advanceSimulation(prevState: EngineState): {
       });
     }
 
-    // Check for "Two Victors from the Same District" Gamemaker rule change at start of Day
+    // Check for "Two Victors from the Same District" Gamemaker rule change at start of Day (25% or fewer starting tributes left)
     if (!state.twoSameDistrictVictorsRuleActive) {
       const livingDayStart = state.tributeOrder
         .map((id) => state.tributes[id])
         .filter((t) => t.alive);
-      if (livingDayStart.length <= 10) {
+      if (livingDayStart.length <= state.tributeOrder.length * 0.25) {
         const hasRomanticTeammates = livingDayStart.some((t) => {
           if (!t.loverId || !t.teamId) return false;
           const lover = state.tributes[t.loverId];
@@ -3641,22 +3801,39 @@ export function advanceSimulation(prevState: EngineState): {
           }
         }
 
-        // STEP 3 (Lockstep): Heatwave drinking, plus food & water hunting (hunting skipped in post-Final-Event showdown)
+        // STEP 3 (Lockstep): Heatwave drinking, plus per-team food & water hunting (hunting skipped in post-Final-Event showdown)
         if (!state.gameOver) {
-          for (const entry of shuffle([...huntingEntries])) {
+          const skipFoodHuntingIds = new Set<string>();
+          for (const entry of huntingEntries) {
+            if (entry.randResult?.skipFoodHunting) {
+              for (const m of entry.members) skipFoodHuntingIds.add(m.id);
+            }
+          }
+
+          const fullPartiesForGathering = shuffle(
+            filterPartiesForPhase(
+              getActiveParties(state).filter((p) => p[0].location === loc),
+              tempWanderedOffIds
+            )
+          );
+
+          for (const fullParty of fullPartiesForGathering) {
             if (state.gameOver) break;
-            const aliveForHunt = entry.members.filter(
+            const aliveInLoc = fullParty.filter(
               (m) =>
                 m.alive &&
                 m.location === loc &&
-                !isCriticallyIncapacitated(state, m) &&
-                !m.craftedWeaponToday
+                !m.inTreeStandoffId &&
+                !m.watchingTreeStandoffId
             );
-            if (aliveForHunt.length === 0) continue;
+            if (aliveInLoc.length === 0) continue;
 
             if (isHeatwave) {
-              const needDrink = aliveForHunt.filter(
-                (m) => m.alive && !heatwaveDrankIds.has(m.id)
+              const needDrink = aliveInLoc.filter(
+                (m) =>
+                  m.alive &&
+                  !isCriticallyIncapacitated(state, m) &&
+                  !heatwaveDrankIds.has(m.id)
               );
               if (needDrink.length > 0) {
                 processHeatwaveDayDrinking(state, needDrink, locLogs, phaseLabel);
@@ -3666,15 +3843,18 @@ export function advanceSimulation(prevState: EngineState): {
 
             if (isPostFinalShowdown) continue;
 
-            const stillAliveForHunt = aliveForHunt.filter(
-              (m) => m.alive && !isCriticallyIncapacitated(state, m)
-            );
-            if (stillAliveForHunt.length === 0) continue;
+            const stillAliveInLoc = aliveInLoc.filter((m) => m.alive && m.location === loc);
+            if (stillAliveInLoc.length === 0) continue;
 
-            if (!entry.randResult?.skipFoodHunting) {
-              handleDayFoodHunting(stillAliveForHunt, craftedIdsAll, locLogs, isFoggy);
-            }
-            handleDayWaterHunting(state, stillAliveForHunt, locLogs);
+            handleDayFoodHunting(
+              state,
+              stillAliveInLoc,
+              craftedIdsAll,
+              skipFoodHuntingIds,
+              locLogs,
+              isFoggy
+            );
+            handleDayWaterHunting(state, stillAliveInLoc, locLogs);
           }
         }
 
@@ -3724,7 +3904,7 @@ export function advanceSimulation(prevState: EngineState): {
             .map((id) => state.tributes[id])
             .filter((t) => t.alive && t.location === loc);
           for (const m of stormTributes) {
-            if (m.alive && rollChance(0.005)) {
+            if (m.alive && rollChance(getLightningStrikeChance(getKarmaLuckScore(m)))) {
               recordHazardEncounter(m);
               recordLightningStrike(m, phaseLabel);
               locLogs.push({
@@ -4211,12 +4391,23 @@ export function advanceSimulation(prevState: EngineState): {
         if (party.length === 0) continue;
         for (const m of party) actedTributeIds.add(m.id);
 
+        const randRes = nightRandResults.get(idx);
+        const avoidIds = new Set<string>(randRes?.avoidTargetIds ?? []);
+        // Also avoid crossing paths with a raider who already slipped away from this party's camp tonight
+        for (const [otherIdx, otherRand] of nightRandResults.entries()) {
+          if (otherIdx === idx || !otherRand.avoidTargetIds) continue;
+          if (party.some((m) => otherRand.avoidTargetIds!.includes(m.id))) {
+            for (const om of encounterPartiesInLoc[otherIdx] ?? []) {
+              avoidIds.add(om.id);
+            }
+          }
+        }
         const otherPartiesInArea = buildOtherTargetablePartiesInLoc(
           state,
           loc,
           party,
           wanderedOriginTeamById
-        );
+        ).filter((cand) => !cand.some((m) => avoidIds.has(m.id)));
 
         let pendingContests: {
           packages: DonationPackage[];
@@ -4226,7 +4417,6 @@ export function advanceSimulation(prevState: EngineState): {
           sparedBefore: Map<string, number>;
         }[] = [];
 
-        const randRes = nightRandResults.get(idx);
         resolveTributeEncounterForParty(
           state,
           party,
@@ -4400,7 +4590,7 @@ export function advanceSimulation(prevState: EngineState): {
 
           if (isThunderstorm) {
             for (const m of aliveGrp) {
-              if (m.alive && rollChance(0.005)) {
+              if (m.alive && rollChance(getLightningStrikeChance(getKarmaLuckScore(m)))) {
                 recordHazardEncounter(m);
                 recordLightningStrike(m, phaseLabel);
                 locLogs.push({
