@@ -115,6 +115,16 @@ export interface PreGameRelation {
 export interface CustomStartingTeam {
   id: string;
   memberIds: string[];
+  leaderId?: string;
+}
+
+export interface PendingRespectsEntry {
+  victimId: string;
+  victimName: string;
+  victimLocation: LocationId;
+  killerId: string | null;
+  loverId: string | null;
+  allyIds: string[];
 }
 
 export interface TreeStandoffState {
@@ -264,6 +274,10 @@ export interface TributeState {
   isCamouflaged?: boolean;
   inTreeStandoffId?: string | null;
   watchingTreeStandoffId?: string | null;
+  pendingPartnerInjuryBreakup?: {
+    partnerId: string;
+    reason: string;
+  } | null;
 
   // Cumulative career stats for end-of-game trophies
   stats: TributeCareerStats;
@@ -758,6 +772,7 @@ export interface SecretAffairState {
   goPublicTrigger?: string;
   intimateCount?: number;
   romanceRecordId?: string;
+  cheaterSpotlightAwardedIds?: string[];
 }
 
 export interface SecretAffairIntimacyRecord {
@@ -818,6 +833,8 @@ export interface EngineState {
     tributeName: string;
     kind: 'mutts' | 'flood';
   } | null;
+  respectsDeferralDepth?: number;
+  pendingRespects?: PendingRespectsEntry[];
   gameOver: boolean;
   victorIds: string[];
   victoryMessage: string;

@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
+  Crown,
   Dices,
   Download,
   Heart,
@@ -690,7 +691,10 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
         const merged = Array.from(new Set([...ct.memberIds, ...groupIds]));
         return { ...ct, memberIds: merged };
       }
-      return { ...ct, memberIds: ct.memberIds.filter((id) => !groupSet.has(id)) };
+      const remaining = ct.memberIds.filter((id) => !groupSet.has(id));
+      const nextLeaderId =
+        ct.leaderId && remaining.includes(ct.leaderId) ? ct.leaderId : undefined;
+      return { ...ct, memberIds: remaining, leaderId: nextLeaderId };
     });
     updateConfig('customStartingTeams', next);
     setCustomTeamPickByTeamId((prev) => ({ ...prev, [teamId]: '' }));
@@ -699,9 +703,20 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   const handleRemoveMemberFromCustomTeam = (teamId: string, tributeId: string) => {
     const groupIds = getLinkedPartnerGroup(tributeId);
     const groupSet = new Set(groupIds);
+    const next = customTeams.map((ct) => {
+      if (ct.id !== teamId) return ct;
+      const remaining = ct.memberIds.filter((id) => !groupSet.has(id));
+      const nextLeaderId =
+        ct.leaderId && remaining.includes(ct.leaderId) ? ct.leaderId : undefined;
+      return { ...ct, memberIds: remaining, leaderId: nextLeaderId };
+    });
+    updateConfig('customStartingTeams', next);
+  };
+
+  const handleSetCustomTeamLeader = (teamId: string, leaderId: string) => {
     const next = customTeams.map((ct) =>
       ct.id === teamId
-        ? { ...ct, memberIds: ct.memberIds.filter((id) => !groupSet.has(id)) }
+        ? { ...ct, leaderId: leaderId || undefined }
         : ct
     );
     updateConfig('customStartingTeams', next);
@@ -726,11 +741,15 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
           memberIds: [...group],
         });
       } else {
-        nextTeams = nextTeams.map((ct, idx) =>
-          idx === targetIdx
-            ? { ...ct, memberIds: Array.from(new Set([...ct.memberIds, ...group])) }
-            : { ...ct, memberIds: ct.memberIds.filter((id) => !groupSet.has(id)) }
-        );
+        nextTeams = nextTeams.map((ct, idx) => {
+          if (idx === targetIdx) {
+            return { ...ct, memberIds: Array.from(new Set([...ct.memberIds, ...group])) };
+          }
+          const remaining = ct.memberIds.filter((id) => !groupSet.has(id));
+          const nextLeaderId =
+            ct.leaderId && remaining.includes(ct.leaderId) ? ct.leaderId : undefined;
+          return { ...ct, memberIds: remaining, leaderId: nextLeaderId };
+        });
       }
     }
     updateConfig('customStartingTeams', nextTeams);
@@ -1624,33 +1643,88 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                         </button>
                       </div>
 
+                      {activeMembers.length >= 2 && (
+                        <div className="flex items-center gap-2">
+                          <label className="text-[11px] font-semibold text-[#94A3B8] shrink-0 flex items-center gap-1">
+                            <Crown className="w-3 h-3 text-[#D4AF37]" />
+                            Leader
+                          </label>
+                          <select
+                            value={
+                              ct.leaderId && activeMembers.some((m) => m.id === ct.leaderId)
+                                ? ct.leaderId
+                                : ''
+                            }
+                            onChange={(e) => handleSetCustomTeamLeader(ct.id, e.target.value)}
+                            className="flex-1 min-w-0 px-2.5 py-1 text-xs bg-[#181F26] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                          >
+                            <option value="">Auto (CHA-weighted)</option>
+                            {activeMembers.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                D{m.district} · {m.isEdited && m.name ? m.name : `Tribute ${m.slot}`}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
                       {activeMembers.length === 0 ? (
                         <p className="text-[11px] text-[#64748B]">
                           No members assigned yet.
                         </p>
                       ) : (
                         <div className="flex flex-wrap gap-1.5">
-                          {activeMembers.map((m) => (
-                            <span
-                              key={m.id}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#181F26] border border-[#2A3441] text-xs text-[#E6ECF2]"
-                            >
-                              <span className="font-mono text-[10px] text-[#94A3B8]">
-                                D{m.district}
-                              </span>
-                              <span>
-                                {m.isEdited && m.name ? m.name : `Tribute ${m.slot}`}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveMemberFromCustomTeam(ct.id, m.id)}
-                                aria-label={`Remove ${m.name || `Tribute ${m.slot}`} from Team ${idx + 1}`}
-                                className="text-[#94A3B8] hover:text-[#FCA5A5] cursor-pointer"
+                          {activeMembers.map((m) => {
+                            const isSelectedLeader = ct.leaderId === m.id;
+                            return (
+                              <span
+                                key={m.id}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs ${
+                                  isSelectedLeader
+                                    ? 'bg-[#D4AF37]/15 border border-[#D4AF37]/60 text-[#FDE68A]'
+                                    : 'bg-[#181F26] border border-[#2A3441] text-[#E6ECF2]'
+                                }`}
                               >
-                                <X className="w-3 h-3" />
-                              </button>
-                            </span>
-                          ))}
+                                {activeMembers.length >= 2 && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleSetCustomTeamLeader(
+                                        ct.id,
+                                        isSelectedLeader ? '' : m.id
+                                      )
+                                    }
+                                    title={
+                                      isSelectedLeader
+                                        ? 'Team leader (click to reset to auto)'
+                                        : 'Set as team leader'
+                                    }
+                                    className={`cursor-pointer ${
+                                      isSelectedLeader
+                                        ? 'text-[#D4AF37]'
+                                        : 'text-[#64748B] hover:text-[#D4AF37]'
+                                    }`}
+                                  >
+                                    <Crown className="w-3 h-3" />
+                                  </button>
+                                )}
+                                <span className="font-mono text-[10px] text-[#94A3B8]">
+                                  D{m.district}
+                                </span>
+                                <span>
+                                  {m.isEdited && m.name ? m.name : `Tribute ${m.slot}`}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveMemberFromCustomTeam(ct.id, m.id)}
+                                  aria-label={`Remove ${m.name || `Tribute ${m.slot}`} from Team ${idx + 1}`}
+                                  className="text-[#94A3B8] hover:text-[#FCA5A5] cursor-pointer"
+                                >
+                                  <X className="w-3 h-3" />
+                                </button>
+                              </span>
+                            );
+                          })}
                         </div>
                       )}
                     </div>

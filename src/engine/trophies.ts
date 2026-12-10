@@ -132,6 +132,50 @@ export function awardSponsorSpotlight(
   });
 }
 
+export function awardCombinedSponsorSpotlight(
+  state: EngineState,
+  tributes: TributeState[],
+  momentText: string,
+  logs: LogEntry[],
+  extraInvolvedIds: string[] = [],
+  popularityBonus = 3
+): void {
+  const uniqueAlive: TributeState[] = [];
+  const seen = new Set<string>();
+  for (const t of tributes) {
+    if (t && t.alive && !seen.has(t.id)) {
+      seen.add(t.id);
+      uniqueAlive.push(t);
+    }
+  }
+  if (uniqueAlive.length === 0) return;
+  if (uniqueAlive.length === 1) {
+    awardSponsorSpotlight(state, uniqueAlive[0], momentText, logs, extraInvolvedIds, popularityBonus);
+    return;
+  }
+  const popGain = Math.max(1, Math.round(popularityBonus));
+  for (const t of uniqueAlive) {
+    t.spotlightPopularityBonus = (t.spotlightPopularityBonus ?? 0) + popGain;
+    t.donationFund = (t.donationFund ?? 0) + 3;
+    t.stats.totalDonationFunds = (t.stats.totalDonationFunds ?? 0) + 3;
+    updateTributePeaks(state, t);
+  }
+  const names = uniqueAlive.map((t) => t.name);
+  const formattedNames =
+    names.length === 2
+      ? `${names[0]} and ${names[1]}`
+      : `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
+  const involved = Array.from(
+    new Set([...uniqueAlive.map((t) => t.id), ...extraInvolvedIds])
+  );
+  logs.push({
+    id: `spot_log_${++spotlightLogSeq}`,
+    category: 'sponsor',
+    text: `Capitol Spotlight: ${momentText} (${formattedNames} each gain +${popGain} popularity and +3 sponsor fund!)`,
+    involvedIds: involved,
+  });
+}
+
 function getInjurySimpleLabel(inj: CriticalInjury): string {
   switch (inj.kind) {
     case 'wound': {

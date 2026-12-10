@@ -28,17 +28,20 @@ import {
   chooseWoundBodyPart,
   deliverDonationPackage,
   dissolveTeamIfSingle,
+  distributeMeatLbsToParty,
   eatAndDrinkForTribute,
   endTeamRecord,
   finalizePendingCriticalDeaths,
   flushDeferredRegroupPsych,
   formatCriticalInjuryLabel,
   getIllnessDuration,
+  getRemainingFoodCapacity,
   getTeamMembers,
   getTotalFood,
   getTotalWater,
   getWoundDuration,
   isCriticallyIncapacitated,
+  isPartyAtFoodCapacity,
   killTribute,
   nextId,
   partyHasWaterFilter,
@@ -78,6 +81,7 @@ import {
   lootDefeatedLosers,
   preRollRandomEncounter,
   resolveChaoticFight,
+  resolveChaseWithOptionalTrapLure,
   resolveCornucopiaFight,
   resolveNightEndTreeStandoffs,
   resolveNightlockOrStandoff,
@@ -454,7 +458,7 @@ export function createInitialSimulation(
   const tributes: Record<string, TributeState> = {};
   const tributeOrder: string[] = [];
 
-  const hungerThresholds = [36, 41, 45, 50, 54];
+  const hungerThresholds = [30, 34, 38, 41, 45];
   const thirstThresholds = [4, 4, 5, 5, 6];
 
   for (const s of sortedSetups) {
@@ -510,7 +514,7 @@ export function createInitialSimulation(
       pendingMineExplosion: false,
       hunger: 0,
       thirst: 0,
-      hungerThreshold: hungerThresholds[s.str] ?? 36,
+      hungerThreshold: hungerThresholds[Math.max(0, Math.min(4, s.str))] ?? 30,
       thirstThreshold: thirstThresholds[s.str] ?? 4,
       insanityPoints: 0,
       insanityThreshold: 2 + s.int,
@@ -845,7 +849,6 @@ export function createInitialSimulation(
 
   // Check if engaged swipers still fight if there are fighters
   const deathsBeforeBloodbathClash = state.deathLog.length;
-  let hadBloodbathFighting = false;
   let bloodbathWinners: TributeState[] = [];
   if (fightersAll.length > 0 || engagedSwipers.length > 0) {
     const result = resolveCornucopiaFight(
@@ -862,13 +865,13 @@ export function createInitialSimulation(
       }
     );
     bloodbathWinners = result.winningParty;
-    hadBloodbathFighting = result.hadFighting;
   }
 
-  // Experience Bloodbath insanity check (50% for everyone who swiped or fought) — only if fighting or deaths occurred
-  const hadBloodbathDeathsOrFighting =
-    hadBloodbathFighting || state.deathLog.length > deathsBeforeBloodbathClash;
-  if (hadBloodbathDeathsOrFighting) {
+  // Experience Bloodbath insanity check (50% for everyone who swiped or fought) — only if at least 5 kills occurred
+  const bloodbathKills = state.deathLog
+    .slice(deathsBeforeBloodbathClash)
+    .filter((d) => Boolean(d.killerId)).length;
+  if (bloodbathKills >= 5) {
     const bloodbathParticipants = [...swipersAll, ...fightersAll].filter((t) => t.alive);
     for (const p of bloodbathParticipants) {
       if (rollChance(0.5)) {
@@ -1166,7 +1169,7 @@ function checkSameTeamOrEndgame(
 
 function syncSleepingSyrupAndCamouflage(
   state: EngineState,
-  logs?: LogEntry[]
+  logsOrByLoc?: LogEntry[] | Record<LocationId, LogEntry[]>
 ): void {
   for (const id of state.tributeOrder) {
     const t = state.tributes[id];
@@ -1181,9 +1184,14 @@ function syncSleepingSyrupAndCamouflage(
       t.int >= 3;
     if (shouldCamouflage && !t.isCamouflaged) {
       t.isCamouflaged = true;
-      if (logs) {
+      const targetLogs = Array.isArray(logsOrByLoc)
+        ? logsOrByLoc
+        : logsOrByLoc
+        ? logsOrByLoc[t.location]
+        : undefined;
+      if (targetLogs) {
         const p = getPronouns(t);
-        logs.push({
+        targetLogs.push({
           id: nextId('log'),
           category: 'movement',
           text:
@@ -1751,9 +1759,10 @@ function runArenaDisasterOrRestock(
       hadFeastFighting = res.hadFighting;
     }
 
-    const hadFeastDeathsOrFighting =
-      hadFeastFighting || state.deathLog.length > deathsBeforeFeastClash;
-    if (hadFeastDeathsOrFighting) {
+    const feastKills = state.deathLog
+      .slice(deathsBeforeFeastClash)
+      .filter((d) => Boolean(d.killerId)).length;
+    if (feastKills >= 5) {
       const activeParticipants = [...travelersSwiping, ...travelersFighting].filter(
         (t) => t.alive
       );
@@ -2344,9 +2353,9 @@ function handlePartyMovement(
   const leaveChance = currentLoc === 'cornucopia' ? 0.5 : 0.2;
   if (!rollChance(leaveChance)) return false;
 
-  // Check int === 0 barrier death before moving
+  // Check int <= 0 barrier death before moving (1% chance)
   for (const m of living) {
-    if (m.int === 0 && rollChance(0.05)) {
+    if (m.int <= 0 && rollChance(0.01)) {
       recordHazardEncounter(m);
       barrierLogsByLoc[currentLoc].push({
         id: nextId('log'),
@@ -2901,14 +2910,21 @@ function buildCampTargetsInLoc(
 function handleDayFoodHunting(
   party: TributeState[],
   craftedIds: Set<string>,
-  logs: LogEntry[]
+  logs: LogEntry[],
+  isFoggy = false
 ): void {
-  const hunters = party.filter((p) => p.alive && !craftedIds.has(p.id));
+  const allLiving = party.filter((p) => p.alive);
+  if (allLiving.length === 0) return;
+
+  // Choose not to hunt if the team or hunting group is already at full food carry capacity
+  if (isPartyAtFoodCapacity(allLiving)) return;
+
+  const hunters = allLiving.filter((p) => !craftedIds.has(p.id));
   if (hunters.length === 0) return;
 
   const runSubHunt = (
     group: TributeState[]
-  ): { meatLbs: number; isDeer: boolean; rabbits: number; grooslings: number } => {
+  ): { meatLbs: number; deer: number; rabbits: number; grooslings: number } => {
     const bestInt = Math.max(...group.map((g) => g.int));
     const baseChance = Math.max(0, 0.16 + bestInt * 0.08);
     let weaponBonus = 0;
@@ -2924,20 +2940,25 @@ function handleDayFoodHunting(
       }
     }
 
-    if (!rollChance(Math.min(1, baseChance + weaponBonus))) {
-      return { meatLbs: 0, isDeer: false, rabbits: 0, grooslings: 0 };
+    let huntChance = Math.min(1, baseChance + weaponBonus);
+    if (isFoggy) {
+      huntChance *= 0.5;
+    }
+
+    if (!rollChance(huntChance)) {
+      return { meatLbs: 0, deer: 0, rabbits: 0, grooslings: 0 };
     }
 
     const r = Math.random();
     if (hasTier2Plus) {
-      if (r < 0.45) return { meatLbs: 4, isDeer: false, rabbits: 1, grooslings: 0 };
-      if (r < 0.75) return { meatLbs: 5, isDeer: false, rabbits: 0, grooslings: 1 };
-      if (r < 0.95) return { meatLbs: 8, isDeer: false, rabbits: 2, grooslings: 0 };
-      return { meatLbs: 15, isDeer: true, rabbits: 0, grooslings: 0 };
+      if (r < 0.45) return { meatLbs: 4, deer: 0, rabbits: 1, grooslings: 0 };
+      if (r < 0.75) return { meatLbs: 5, deer: 0, rabbits: 0, grooslings: 1 };
+      if (r < 0.95) return { meatLbs: 8, deer: 0, rabbits: 2, grooslings: 0 };
+      return { meatLbs: 60, deer: 1, rabbits: 0, grooslings: 0 };
     } else {
-      if (r < 0.5) return { meatLbs: 4, isDeer: false, rabbits: 1, grooslings: 0 };
-      if (r < 0.8) return { meatLbs: 5, isDeer: false, rabbits: 0, grooslings: 1 };
-      return { meatLbs: 8, isDeer: false, rabbits: 2, grooslings: 0 };
+      if (r < 0.5) return { meatLbs: 4, deer: 0, rabbits: 1, grooslings: 0 };
+      if (r < 0.8) return { meatLbs: 5, deer: 0, rabbits: 0, grooslings: 1 };
+      return { meatLbs: 8, deer: 0, rabbits: 2, grooslings: 0 };
     }
   };
 
@@ -2968,19 +2989,23 @@ function handleDayFoodHunting(
     }
   }
 
-  let caughtDeer = false;
+  const remainingPartyRoom = allLiving.reduce(
+    (sum, m) => sum + getRemainingFoodCapacity(m),
+    0
+  );
+  let totalDeer = 0;
   let totalRegMeat = 0;
   let totalGrooslingMeat = 0;
   let totalRabbits = 0;
   let totalGrooslings = 0;
 
   for (const sg of subGroups) {
-    const res = runSubHunt(sg);
-    if (res.isDeer) {
-      caughtDeer = true;
+    if (totalRegMeat + totalGrooslingMeat >= remainingPartyRoom) {
       break;
     }
+    const res = runSubHunt(sg);
     if (res.meatLbs > 0) {
+      totalDeer += res.deer;
       totalRabbits += res.rabbits;
       totalGrooslings += res.grooslings;
       if (res.grooslings > 0) totalGrooslingMeat += res.meatLbs;
@@ -3004,37 +3029,20 @@ function handleDayFoodHunting(
   };
 
   const atCornucopia = hunters[0].location === 'cornucopia';
-  const allLiving = party.filter((p) => p.alive);
   const hNames = formatTributeNames(hunters);
-  if (caughtDeer) {
-    for (const m of allLiving) {
-      addFoodToTribute(m, 15, false, false);
-    }
-    const targetRef = allLiving.length > 1 ? 'the entire team' : getPronouns(hunters[0]).refl;
-    logs.push({
-      id: nextId('log'),
-      category: 'supply',
-      text: atCornucopia
-        ? pickRandom([
-            `${hNames} ${pv(hunters, 'spots', 'spot')} a stray deer near the treeline edging the Cornucopia and ${pv(hunters, 'brings', 'bring')} it down, filling food capacity for ${targetRef}.`,
-            `${hNames} ${pv(hunters, 'takes', 'take')} down a deer wandering along the Cornucopia's grassy outskirts, stocking up food for ${targetRef}.`,
-          ])
-        : pickRandom([
-            `${hNames} ${pv(hunters, 'brings', 'bring')} down a deer, filling food capacity for ${targetRef}.`,
-            `${hNames} ${pv(hunters, 'tracks', 'track')} and ${pv(hunters, 'kills', 'kill')} a large deer, packing away plenty of meat for ${targetRef}.`,
-            `A patient stalk pays off as ${hNames} ${pv(hunters, 'takes', 'take')} down a full deer, stocking up food for ${targetRef}.`,
-          ]),
-      involvedIds: allLiving.map((m) => m.id),
-      isRoutineSustenance: true,
-    });
-  } else if (totalRegMeat + totalGrooslingMeat > 0) {
-    const regShare = Math.round(totalRegMeat / allLiving.length);
-    const groosShare = Math.round(totalGrooslingMeat / allLiving.length);
-    for (const m of allLiving) {
-      if (regShare > 0) addFoodToTribute(m, regShare, false, false);
-      if (groosShare > 0) addFoodToTribute(m, groosShare, false, true);
-    }
+  if (totalRegMeat + totalGrooslingMeat > 0) {
+    // Prioritize regular meat (deer/rabbit) over groosling meat when filling carry capacity
+    const regDist = distributeMeatLbsToParty(allLiving, totalRegMeat, false);
+    const groosDist = distributeMeatLbsToParty(allLiving, totalGrooslingMeat, true);
+    const totalDiscarded = regDist.discarded + groosDist.discarded;
+    const allFullNow = isPartyAtFoodCapacity(allLiving);
+
     const catchDescs: string[] = [];
+    if (totalDeer === 1) {
+      catchDescs.push('a deer (60 lbs)');
+    } else if (totalDeer > 1) {
+      catchDescs.push(`${countWord(totalDeer)} deer (${totalDeer * 60} lbs)`);
+    }
     if (totalRabbits === 1) {
       catchDescs.push('a wild rabbit (4 lbs)');
     } else if (totalRabbits > 1) {
@@ -3046,24 +3054,50 @@ function handleDayFoodHunting(
       catchDescs.push(`${countWord(totalGrooslings)} grooslings (${totalGrooslings * 5} lbs)`);
     }
     const catchList = formatNameList(catchDescs);
-    logs.push({
-      id: nextId('log'),
-      category: 'supply',
-      text: atCornucopia
-        ? pickRandom([
-            `${hNames} ${pv(hunters, 'ventures', 'venture')} to the treeline edge around the Cornucopia and ${pv(hunters, 'catches', 'catch')} ${catchList}.`,
-            `${hNames} ${pv(hunters, 'forages', 'forage')} along the grassy outskirts of the Cornucopia, bagging ${catchList}.`,
-            `${hNames} ${pv(hunters, 'flushes', 'flush')} small game along the Cornucopia's perimeter and ${pv(hunters, 'returns', 'return')} with ${catchList}.`,
-          ])
-        : pickRandom([
-            `${hNames} ${pv(hunters, 'hunts', 'hunt')} successfully and ${pv(hunters, 'catches', 'catch')} ${catchList}.`,
-            `${hNames} ${pv(hunters, 'forages', 'forage')} and ${pv(hunters, 'hunts', 'hunt')} through the brush, bagging ${catchList}.`,
-            `${hNames} ${pv(hunters, 'returns', 'return')} from a successful hunt with ${catchList}.`,
-            `Tracking small game, ${hNames} ${pv(hunters, 'manages', 'manage')} to catch ${catchList}.`,
-          ]),
-      involvedIds: hunters.map((h) => h.id),
-      isRoutineSustenance: true,
-    });
+    const excessNote =
+      totalDiscarded > 0
+        ? `, filling ${allLiving.length > 1 ? 'their packs' : `${getPronouns(allLiving[0]).poss} pack`} and leaving ${totalDiscarded} lbs of excess meat behind`
+        : allFullNow && totalDeer > 0
+        ? `, filling food capacity for ${allLiving.length > 1 ? 'the group' : getPronouns(allLiving[0]).refl}`
+        : '';
+
+    if (totalDeer > 0 && totalRabbits === 0 && totalGrooslings === 0) {
+      logs.push({
+        id: nextId('log'),
+        category: 'supply',
+        text: atCornucopia
+          ? pickRandom([
+              `${hNames} ${pv(hunters, 'spots', 'spot')} ${totalDeer === 1 ? 'a stray deer' : `${countWord(totalDeer)} stray deer`} near the treeline edging the Cornucopia and ${pv(hunters, 'brings', 'bring')} ${totalDeer === 1 ? 'it' : 'them'} down for ${totalDeer * 60} lbs of meat${excessNote}.`,
+              `${hNames} ${pv(hunters, 'takes', 'take')} down ${catchList} wandering along the Cornucopia's grassy outskirts${excessNote}.`,
+            ])
+          : pickRandom([
+              `${hNames} ${pv(hunters, 'brings', 'bring')} down ${catchList}${excessNote}.`,
+              `${hNames} ${pv(hunters, 'tracks', 'track')} and ${pv(hunters, 'kills', 'kill')} ${catchList}${excessNote}.`,
+              `A patient stalk pays off as ${hNames} ${pv(hunters, 'takes', 'take')} down ${catchList}${excessNote}.`,
+            ]),
+        involvedIds: allLiving.map((m) => m.id),
+        isRoutineSustenance: true,
+      });
+    } else {
+      logs.push({
+        id: nextId('log'),
+        category: 'supply',
+        text: atCornucopia
+          ? pickRandom([
+              `${hNames} ${pv(hunters, 'ventures', 'venture')} to the treeline edge around the Cornucopia and ${pv(hunters, 'catches', 'catch')} ${catchList}${excessNote}.`,
+              `${hNames} ${pv(hunters, 'forages', 'forage')} along the grassy outskirts of the Cornucopia, bagging ${catchList}${excessNote}.`,
+              `${hNames} ${pv(hunters, 'flushes', 'flush')} game along the Cornucopia's perimeter and ${pv(hunters, 'returns', 'return')} with ${catchList}${excessNote}.`,
+            ])
+          : pickRandom([
+              `${hNames} ${pv(hunters, 'hunts', 'hunt')} successfully and ${pv(hunters, 'catches', 'catch')} ${catchList}${excessNote}.`,
+              `${hNames} ${pv(hunters, 'forages', 'forage')} and ${pv(hunters, 'hunts', 'hunt')} through the brush, bagging ${catchList}${excessNote}.`,
+              `${hNames} ${pv(hunters, 'returns', 'return')} from a successful hunt with ${catchList}${excessNote}.`,
+              `Tracking game, ${hNames} ${pv(hunters, 'manages', 'manage')} to catch ${catchList}${excessNote}.`,
+            ]),
+        involvedIds: hunters.map((h) => h.id),
+        isRoutineSustenance: true,
+      });
+    }
   } else {
     logs.push({
       id: nextId('log'),
@@ -3311,9 +3345,9 @@ export function advanceSimulation(prevState: EngineState): {
         id: nextId('log'),
         category: 'hazard',
         text: pickRandom([
-          `A dense, ghostly fog blankets the arena, reducing visibility and cutting tribute encounter odds in half.`,
-          `Thick mist rolls across every region of the arena, cloaking tributes from sight and halving the odds of running into one another.`,
-          `Heavy fog settles over the arena floor—visibility drops sharply, making tributes half as likely to cross paths.`,
+          `A dense, ghostly fog blankets the arena, reducing visibility and cutting tribute encounter and hunting odds in half.`,
+          `Thick mist rolls across every region of the arena, cloaking tributes and wildlife alike and halving encounter and hunting odds.`,
+          `Heavy fog settles over the arena floor—visibility drops sharply, making tributes half as likely to cross paths or catch game.`,
         ]),
       });
     }
@@ -3340,8 +3374,6 @@ export function advanceSimulation(prevState: EngineState): {
       }
     }
 
-    syncSleepingSyrupAndCamouflage(state, introLogs);
-
     // Beginning of Day: determine location changes for all parties first
     const arrivalLogsByLoc = createLocationLogBuckets();
     const barrierLogsByLoc = createLocationLogBuckets();
@@ -3356,6 +3388,9 @@ export function advanceSimulation(prevState: EngineState): {
       );
     }
 
+    const camoLogsByLoc = createLocationLogBuckets();
+    syncSleepingSyrupAndCamouflage(state, camoLogsByLoc);
+
     const actedTributeIds = new Set<string>();
     const heatwaveDrankIds = new Set<string>();
 
@@ -3363,7 +3398,7 @@ export function advanceSimulation(prevState: EngineState): {
     // Process each location one at a time, with arrivals first in each section
     for (const loc of PHASE_LOCATION_ORDER) {
       const locLogs = dayLocLogsByLoc[loc];
-      locLogs.push(...arrivalLogsByLoc[loc], ...barrierLogsByLoc[loc]);
+      locLogs.push(...arrivalLogsByLoc[loc], ...barrierLogsByLoc[loc], ...camoLogsByLoc[loc]);
 
       // Day 1 Bloodbath mines check in the mine holder's current location
       if (dayNum === 1 && state.pendingMineHolderId) {
@@ -3499,6 +3534,9 @@ export function advanceSimulation(prevState: EngineState): {
                 resolveTeamVsTeamCombat(state, partyA, partyB, locLogs, phaseLabel, {
                   fromTeammates: true,
                 });
+              },
+              (thieves, chasers) => {
+                resolveChaseWithOptionalTrapLure(state, thieves, chasers, locLogs, phaseLabel);
               }
             );
             if (theftRes.betrayed) {
@@ -3634,7 +3672,7 @@ export function advanceSimulation(prevState: EngineState): {
             if (stillAliveForHunt.length === 0) continue;
 
             if (!entry.randResult?.skipFoodHunting) {
-              handleDayFoodHunting(stillAliveForHunt, craftedIdsAll, locLogs);
+              handleDayFoodHunting(stillAliveForHunt, craftedIdsAll, locLogs, isFoggy);
             }
             handleDayWaterHunting(state, stillAliveForHunt, locLogs);
           }
@@ -3910,8 +3948,6 @@ export function advanceSimulation(prevState: EngineState): {
       ]),
     });
   }
-  syncSleepingSyrupAndCamouflage(state, introLogs);
-
   // Beginning of Night: determine location changes for all parties first
   const arrivalLogsByLoc = createLocationLogBuckets();
   const barrierLogsByLoc = createLocationLogBuckets();
@@ -3925,6 +3961,9 @@ export function advanceSimulation(prevState: EngineState): {
       phaseLabel
     );
   }
+
+  const camoLogsByLoc = createLocationLogBuckets();
+  syncSleepingSyrupAndCamouflage(state, camoLogsByLoc);
 
   const actedTributeIds = new Set<string>();
   const donationsProcessedTonight = new Set<string>();
@@ -3950,7 +3989,7 @@ export function advanceSimulation(prevState: EngineState): {
   // Process each location one at a time, with arrivals first in each section
   for (const loc of PHASE_LOCATION_ORDER) {
     const locLogs = nightLocLogsByLoc[loc];
-    locLogs.push(...arrivalLogsByLoc[loc], ...barrierLogsByLoc[loc]);
+    locLogs.push(...arrivalLogsByLoc[loc], ...barrierLogsByLoc[loc], ...camoLogsByLoc[loc]);
 
     // Resolve any pending inherited-mine explosions scheduled for this location
     if (!state.gameOver) {
@@ -4423,9 +4462,10 @@ export function advanceSimulation(prevState: EngineState): {
                 dayNum,
                 locLogs,
                 phaseLabel,
-                (a, b) => {
+                (a, b, _isMutiny, opts) => {
                   resolveTeamVsTeamCombat(state, a, b, locLogs, phaseLabel, {
                     fromTeammates: true,
+                    interruptBeforeFinish: opts?.interruptBeforeFinish,
                   });
                 },
                 (winners, losers) => {

@@ -7,6 +7,7 @@ import {
   IllnessSubtype,
   LocationId,
   LogEntry,
+  PendingRespectsEntry,
   StatKey,
   TeamState,
   TrapType,
@@ -28,6 +29,7 @@ import {
   v,
 } from './weaponsAndText';
 import {
+  awardCombinedSponsorSpotlight,
   awardSponsorSpotlight,
   computePopularityValue,
   recordFireStarted,
@@ -36,6 +38,194 @@ import {
   recordSuccessfulPersuasion,
   updateTributePeaks,
 } from './trophies';
+
+export function getAccidentalInjuryHateChance(t: TributeState): number {
+  const eff = getEffectiveMorality(t);
+  if (eff === 'good') return 1 / 3;
+  if (eff === 'neutral') return 2 / 3;
+  return 1;
+}
+
+const deferredExcludedMournerIds = new WeakMap<EngineState, Set<string>>();
+
+export function beginDeferredRespects(state: EngineState): void {
+  state.respectsDeferralDepth = (state.respectsDeferralDepth ?? 0) + 1;
+  if (!state.pendingRespects) state.pendingRespects = [];
+  if (!deferredExcludedMournerIds.has(state)) {
+    deferredExcludedMournerIds.set(state, new Set<string>());
+  }
+}
+
+export function markFledFromEncounterRespects(
+  state: EngineState,
+  tributes: TributeState[]
+): void {
+  if ((state.respectsDeferralDepth ?? 0) <= 0) return;
+  let set = deferredExcludedMournerIds.get(state);
+  if (!set) {
+    set = new Set<string>();
+    deferredExcludedMournerIds.set(state, set);
+  }
+  for (const t of tributes) {
+    set.add(t.id);
+  }
+}
+
+function resolvePayingRespectsForEntry(
+  state: EngineState,
+  entry: PendingRespectsEntry,
+  logs: LogEntry[],
+  excludedSet?: Set<string>
+): void {
+  const victim = state.tributes[entry.victimId];
+  if (!victim) return;
+
+  const honoringMourners: { tribute: TributeState; isLover: boolean }[] = [];
+  const seenIds = new Set<string>();
+
+  const tryAddMourner = (id: string, isLover: boolean) => {
+    if (seenIds.has(id)) return;
+    seenIds.add(id);
+    if (excludedSet?.has(id)) return;
+    const m = state.tributes[id];
+    if (!m || !m.alive) return;
+    if (m.location !== entry.victimLocation) return;
+    if (entry.killerId === m.id) return;
+    if (m.hatedTributes?.some((h) => h.targetId === entry.victimId)) return;
+
+    const eff = getEffectiveMorality(m);
+    const honorChance = isLover
+      ? eff === 'good'
+        ? 1.0
+        : eff === 'neutral'
+        ? 0.5
+        : 0
+      : eff === 'good'
+      ? 0.5
+      : eff === 'neutral'
+      ? 0.25
+      : 0;
+    if (honorChance > 0 && rollChance(honorChance)) {
+      honoringMourners.push({ tribute: m, isLover });
+    }
+  };
+
+  if (entry.loverId) {
+    tryAddMourner(entry.loverId, true);
+  }
+  for (const allyId of entry.allyIds) {
+    tryAddMourner(allyId, false);
+  }
+
+  if (honoringMourners.length === 0) return;
+
+  const mourners = honoringMourners.map((h) => h.tribute);
+  const calmedMourners: TributeState[] = [];
+  for (const m of mourners) {
+    if (rollChance(0.5)) {
+      if (m.insanityPoints > 0) {
+        m.insanityPoints = Math.max(0, m.insanityPoints - 1);
+      }
+      calmedMourners.push(m);
+    }
+  }
+
+  const vp = getPronouns(victim);
+  const mNames = formatTributeNames(mourners);
+  const hasLover = honoringMourners.some((h) => h.isLover);
+  const calmNote =
+    calmedMourners.length === 0
+      ? ''
+      : mourners.length === 1
+      ? ` The quiet farewell steadies ${getPronouns(mourners[0]).poss} nerves.`
+      : calmedMourners.length === mourners.length
+      ? ' The quiet farewell steadies their nerves.'
+      : ` The quiet farewell helps steady ${formatTributeNames(calmedMourners)}.`;
+
+  let honorMsg: string;
+  if (mourners.length === 1) {
+    const m = mourners[0];
+    const mp = getPronouns(m);
+    if (hasLover) {
+      honorMsg = pickRandom([
+        `${m.name} kneels beside ${victim.name}, gently closes ${vp.poss} eyes, and covers ${vp.obj} in woven wildflowers.${calmNote}`,
+        `Fighting back tears, ${m.name} gathers smooth stones and builds a quiet rock cairn over ${victim.name} to give ${vp.obj} a proper burial.${calmNote}`,
+        `${m.name} sings softly beside ${victim.name} and places a wreath of blossoms over ${vp.poss} chest before moving on.${calmNote}`,
+        `${m.name} drapes ${mp.poss} jacket gently over ${victim.name}, stacks stones around ${vp.obj} in a makeshift grave, and whispers a final goodbye.${calmNote}`,
+        `Unable to leave ${victim.name} in the open, ${m.name} covers ${vp.obj} with branches and wildflowers and carves a small memorial mark into the ground nearby.${calmNote}`,
+      ]);
+    } else {
+      honorMsg = pickRandom([
+        `${m.name} pauses beside ${victim.name}, gathering wildflowers and arranging them gently around ${vp.poss} body.${calmNote}`,
+        `${m.name} gathers heavy stones and piles them into a respectful rock burial cairn over ${victim.name}.${calmNote}`,
+        `${m.name} closes ${victim.name}'s eyes, lays leaves and pine boughs over ${vp.obj}, and offers a quiet goodbye.${calmNote}`,
+        `Refusing to leave ${victim.name} unhonored, ${m.name} stacks a small ring of stones beside ${vp.obj} and offers a silent salute.${calmNote}`,
+        `${m.name} kneels by fallen ally ${victim.name}, lays ${vp.poss} hands across ${vp.poss} chest, and marks the spot with a small wooden cross before moving on.${calmNote}`,
+      ]);
+    }
+  } else {
+    const loverEntry = honoringMourners.find((h) => h.isLover);
+    const relationPrefix = loverEntry
+      ? `Together beside fallen ${victim.name}, `
+      : `Pausing together beside fallen ally ${victim.name}, `;
+    honorMsg = pickRandom([
+      `${mNames} kneel beside ${victim.name}, close ${vp.poss} eyes, and cover ${vp.obj} in woven wildflowers.${calmNote}`,
+      `${mNames} gather stones together and build a quiet rock burial cairn over ${victim.name} before moving on.${calmNote}`,
+      `${relationPrefix}${mNames} lay leaves, branches, and blossoms around ${vp.poss} body and share a silent farewell.${calmNote}`,
+      `Refusing to leave ${victim.name} unhonored, ${mNames} pile stones into a makeshift grave and offer a solemn salute together.${calmNote}`,
+      `${mNames} place wildflowers over ${victim.name}'s chest and stand together in quiet remembrance before pressing on.${calmNote}`,
+    ]);
+  }
+
+  logs.push({
+    id: nextId('log'),
+    category: 'social',
+    text: honorMsg,
+    involvedIds: [...mourners.map((m) => m.id), victim.id],
+  });
+
+  if (mourners.length === 1) {
+    const m = mourners[0];
+    const mp = getPronouns(m);
+    const spotlightText = hasLover
+      ? `${m.name}'s tender tribute to ${mp.poss} fallen partner ${victim.name} moves viewers across the Capitol.`
+      : `${m.name}'s heartfelt tribute to fallen ally ${victim.name} resonates deeply with Capitol viewers.`;
+    awardSponsorSpotlight(state, m, spotlightText, logs, [victim.id], 1);
+  } else {
+    const spotlightText = hasLover
+      ? `${mNames}'s shared tribute to fallen ${victim.name} moves viewers across the Capitol.`
+      : `${mNames}'s shared farewell to fallen ally ${victim.name} resonates deeply with Capitol viewers.`;
+    awardCombinedSponsorSpotlight(state, mourners, spotlightText, logs, [victim.id], 1);
+  }
+}
+
+export function endDeferredRespectsAndFlush(
+  state: EngineState,
+  logs: LogEntry[],
+  excludedMournerIds?: Iterable<string>
+): void {
+  let excludedSet = deferredExcludedMournerIds.get(state);
+  if (excludedMournerIds) {
+    if (!excludedSet) {
+      excludedSet = new Set<string>();
+      deferredExcludedMournerIds.set(state, excludedSet);
+    }
+    for (const id of excludedMournerIds) {
+      excludedSet.add(id);
+    }
+  }
+  state.respectsDeferralDepth = Math.max(0, (state.respectsDeferralDepth ?? 1) - 1);
+  if (state.respectsDeferralDepth > 0) return;
+
+  const queue = state.pendingRespects ?? [];
+  state.pendingRespects = [];
+  const finalExcluded = excludedSet ? new Set(excludedSet) : undefined;
+  deferredExcludedMournerIds.delete(state);
+
+  for (const entry of queue) {
+    resolvePayingRespectsForEntry(state, entry, logs, finalExcluded);
+  }
+}
 
 export type SupplyMutinyRunner = (
   state: EngineState,
@@ -691,13 +881,24 @@ export function getTotalWater(t: TributeState): number {
   return t.treatedWater + t.untreatedWater;
 }
 
+export const MAX_FOOD_CAPACITY = 15;
+
+export function getRemainingFoodCapacity(t: TributeState): number {
+  return Math.max(0, MAX_FOOD_CAPACITY - getTotalFood(t));
+}
+
+export function isPartyAtFoodCapacity(members: TributeState[]): boolean {
+  const living = members.filter((m) => m.alive);
+  return living.length > 0 && living.every((m) => getRemainingFoodCapacity(m) <= 0);
+}
+
 export function addFoodToTribute(
   t: TributeState,
   amount: number,
   treated: boolean,
   isGroosling = false
 ): number {
-  const room = Math.max(0, 15 - getTotalFood(t));
+  const room = Math.max(0, MAX_FOOD_CAPACITY - getTotalFood(t));
   const added = Math.min(room, amount);
   if (added <= 0) return 0;
   if (treated) {
@@ -709,6 +910,60 @@ export function addFoodToTribute(
     }
   }
   return added;
+}
+
+export function distributeMeatLbsToParty(
+  members: TributeState[],
+  totalLbs: number,
+  isGroosling = false
+): { distributed: number; discarded: number; allFull: boolean } {
+  const living = members.filter((m) => m.alive);
+  let remaining = Math.max(0, Math.round(totalLbs));
+  if (living.length === 0 || remaining <= 0) {
+    return {
+      distributed: 0,
+      discarded: remaining,
+      allFull: isPartyAtFoodCapacity(living),
+    };
+  }
+
+  let distributed = 0;
+  while (remaining > 0) {
+    const needers = living.filter((m) => getRemainingFoodCapacity(m) > 0);
+    if (needers.length === 0) break;
+
+    if (remaining >= needers.length) {
+      const share = Math.floor(remaining / needers.length);
+      let addedThisPass = 0;
+      for (const m of needers) {
+        const added = addFoodToTribute(m, share, false, isGroosling);
+        addedThisPass += added;
+        remaining -= added;
+        distributed += added;
+      }
+      if (addedThisPass === 0) break;
+    } else {
+      // Distribute remaining < needers.length 1 lb at a time to those with the most room
+      const ordered = [...needers].sort(
+        (a, b) => getRemainingFoodCapacity(b) - getRemainingFoodCapacity(a)
+      );
+      let addedThisPass = 0;
+      for (const m of ordered) {
+        if (remaining <= 0) break;
+        const added = addFoodToTribute(m, 1, false, isGroosling);
+        addedThisPass += added;
+        remaining -= added;
+        distributed += added;
+      }
+      if (addedThisPass === 0) break;
+    }
+  }
+
+  return {
+    distributed,
+    discarded: remaining,
+    allFull: isPartyAtFoodCapacity(living),
+  };
 }
 
 export function addWaterToTribute(
@@ -972,6 +1227,8 @@ export function killTribute(
   );
 
   // Handle lover grief
+  let eligibleRespectLoverId: string | null = null;
+  const eligibleRespectAllyIds: string[] = [];
   if (victimLover && victimLover.alive) {
     victimLover.loverId = null;
     victimLover.wasEverInRomance = true;
@@ -1047,42 +1304,12 @@ export function killTribute(
         logs,
         phaseLabel
       );
-      // Honoring a Fallen Partner (Rue's flowers): Good 100%, Neutral 50%, Evil 0%
       if (
         victimLover.alive &&
         killerId !== victimLover.id &&
         !victimLover.hatedTributes.some((h) => h.targetId === victim.id)
       ) {
-        const effLover = getEffectiveMorality(victimLover);
-        const honorChance = effLover === 'good' ? 1.0 : effLover === 'neutral' ? 0.5 : 0;
-        if (honorChance > 0 && rollChance(honorChance)) {
-          const lp = getPronouns(victimLover);
-          const vp = getPronouns(victim);
-          const calmed = rollChance(0.5);
-          if (calmed && victimLover.insanityPoints > 0) {
-            victimLover.insanityPoints = Math.max(0, victimLover.insanityPoints - 1);
-          }
-          const calmNote = calmed ? ` The quiet farewell steadies ${lp.poss} nerves.` : '';
-          const honorMsg = pickRandom([
-            `${victimLover.name} kneels beside ${victim.name}, gently closes ${vp.poss} eyes, and covers ${vp.obj} in woven wildflowers.${calmNote}`,
-            `Fighting back tears, ${victimLover.name} gathers blossoms and lays them carefully around ${victim.name}'s body to honor ${vp.obj}.${calmNote}`,
-            `${victimLover.name} sings softly beside ${victim.name} and places a wreath of wildflowers over ${vp.poss} chest before moving on.${calmNote}`,
-          ]);
-          logs.push({
-            id: nextId('log'),
-            category: 'social',
-            text: honorMsg,
-            involvedIds: [victimLover.id, victim.id],
-          });
-          awardSponsorSpotlight(
-            state,
-            victimLover,
-            `${victimLover.name}'s tender tribute to ${lp.poss} fallen partner ${victim.name} moves viewers across the Capitol.`,
-            logs,
-            [victim.id],
-            1
-          );
-        }
+        eligibleRespectLoverId = victimLover.id;
       }
     }
   }
@@ -1121,41 +1348,30 @@ export function killTribute(
         phaseLabel
       );
     }
-    // Honoring a Fallen Ally (Rue's flowers): Good 50%, Neutral 25%, Evil 0%
     if (
       ally.alive &&
       killerId !== ally.id &&
       !ally.hatedTributes.some((h) => h.targetId === victim.id)
     ) {
-      const honorChance = eff === 'good' ? 0.5 : eff === 'neutral' ? 0.25 : 0;
-      if (honorChance > 0 && rollChance(honorChance)) {
-        const ap = getPronouns(ally);
-        const vp = getPronouns(victim);
-        const calmed = rollChance(0.5);
-        if (calmed && ally.insanityPoints > 0) {
-          ally.insanityPoints = Math.max(0, ally.insanityPoints - 1);
-        }
-        const calmNote = calmed ? ` The quiet moment eases ${ap.poss} mind.` : '';
-        const honorMsg = pickRandom([
-          `${ally.name} pauses beside ${victim.name}, gathering wildflowers and arranging them gently around ${vp.poss} body.${calmNote}`,
-          `${ally.name} closes ${victim.name}'s eyes and lays a handful of blossoms and leaves over ${vp.obj} in a quiet goodbye.${calmNote}`,
-          `Refusing to leave ${victim.name} unhonored, ${ally.name} weaves flowers around ${vp.poss} body and offers a silent salute.${calmNote}`,
-        ]);
-        logs.push({
-          id: nextId('log'),
-          category: 'social',
-          text: honorMsg,
-          involvedIds: [ally.id, victim.id],
-        });
-        awardSponsorSpotlight(
-          state,
-          ally,
-          `${ally.name}'s heartfelt tribute to fallen ally ${victim.name} resonates deeply with Capitol viewers.`,
-          logs,
-          [victim.id],
-          1
-        );
-      }
+      eligibleRespectAllyIds.push(ally.id);
+    }
+  }
+
+  // Paying respects: defer until combat concludes if currently in combat, otherwise resolve immediately
+  if (eligibleRespectLoverId || eligibleRespectAllyIds.length > 0) {
+    const respectsEntry: PendingRespectsEntry = {
+      victimId: victim.id,
+      victimName: victim.name,
+      victimLocation: victim.location,
+      killerId: killerId ?? null,
+      loverId: eligibleRespectLoverId,
+      allyIds: eligibleRespectAllyIds,
+    };
+    if ((state.respectsDeferralDepth ?? 0) > 0) {
+      if (!state.pendingRespects) state.pendingRespects = [];
+      state.pendingRespects.push(respectsEntry);
+    } else {
+      resolvePayingRespectsForEntry(state, respectsEntry, logs);
     }
   }
 
@@ -1543,7 +1759,10 @@ function requestSupplyFromTeammates(
         helper: evil,
         wasVoluntary: false,
         wasBadDeed: false,
-        handoverNote: `${needy.name} catches ${evil.name} hiding ${itemLabel} and alerts ${leader.name}, who forces ${evil.name} to hand it over.`,
+        handoverNote:
+          needy.id === leader.id
+            ? `${leader.name} catches ${evil.name} hiding ${itemLabel} and forces ${evil.name} to hand it over.`
+            : `${needy.name} catches ${evil.name} hiding ${itemLabel} and alerts ${leader.name}, who forces ${evil.name} to hand it over.`,
       };
     }
 
