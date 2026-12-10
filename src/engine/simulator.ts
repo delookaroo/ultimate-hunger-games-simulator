@@ -31,6 +31,7 @@ import {
   eatAndDrinkForTribute,
   endTeamRecord,
   finalizePendingCriticalDeaths,
+  flushDeferredRegroupPsych,
   formatCriticalInjuryLabel,
   getIllnessDuration,
   getTeamMembers,
@@ -46,6 +47,7 @@ import {
   processHeatwaveDayDrinking,
   processNightDonations,
   purifyPartyWaterIfFiltered,
+  recordGoodDeed,
   resolvePendingMineExplosionsForLoc,
   resolveSoleSurvivorCriticalInjury,
   shareNightFoodAndWaterForTeam,
@@ -54,6 +56,7 @@ import {
 } from './injuriesAndNeeds';
 import {
   applyPreGameRelationships,
+  attemptDayCampSupplyTheftBetrayal,
   buildBetrayalContextNote,
   buildBetrayalTeamAftermath,
   formInitialTeams,
@@ -65,6 +68,10 @@ import {
   recordBetrayal,
 } from './teamsAndSocial';
 import {
+  RandomEncounterCampTarget,
+  RandomEncounterStepResult,
+  clearTreeStandoff,
+  electTemporaryLeader,
   getFinalTwoBadBloodReasons,
   getFinalTwoRomanceBetrayalDetectChance,
   getPartyLeader,
@@ -72,13 +79,17 @@ import {
   preRollRandomEncounter,
   resolveChaoticFight,
   resolveCornucopiaFight,
+  resolveNightEndTreeStandoffs,
   resolveNightlockOrStandoff,
-  resolvePartyHuntAndEncounter,
+  resolvePendingTreeStandoffsPostCombat,
+  resolveRandomEncounterForParty,
   resolveTeamVsTeamCombat,
+  resolveTributeEncounterForParty,
   tryEvilFakeNightlockFinalTwoPersuasion,
   tryFinalTwoSpottedEncounter,
 } from './combatAndEncounters';
 import {
+  awardSponsorSpotlight,
   computePopularityValue,
   computeSimulationTrophies,
   createInitialCareerStats,
@@ -506,7 +517,7 @@ export function createInitialSimulation(
       criticalInjuries: [],
       pendingCriticalDeath: false,
       pendingCriticalDeathIsSuicide: false,
-      hasHerpes: resolvedConfig.herpesEnabled ? rollChance(0.05) : false,
+      hasHerpes: resolvedConfig.herpesEnabled ? rollChance(0.1) : false,
       loverId: null,
       wasEverInRomance: false,
       cheatedOnById: null,
@@ -529,6 +540,11 @@ export function createInitialSimulation(
       vendettaPopularityBonus: 0,
       spotlightPopularityBonus: 0,
       donationFund: 0,
+      hasConcussionHearingLoss: false,
+      hasSleepingSyrup: false,
+      isCamouflaged: false,
+      inTreeStandoffId: null,
+      watchingTreeStandoffId: null,
       stats: createInitialCareerStats(Math.max(s.str, s.dex), s.cha + 1),
     };
     tributeOrder.push(s.id);
@@ -557,7 +573,14 @@ export function createInitialSimulation(
     isNightPhase: false,
     isHeatwaveDay: false,
     isFoggy: false,
+    isThunderstormPhase: false,
     finalEventOccurred: false,
+    finalEventType: null,
+    finalEventDisplayName: null,
+    twoSameDistrictVictorsRuleActive: false,
+    sameDistrictRuleRevoked: false,
+    treeStandoffs: [],
+    lastFallenIntoMuttsOrFish: null,
     gameOver: false,
     victorIds: [],
     victoryMessage: '',
@@ -584,6 +607,102 @@ export function createInitialSimulation(
         involvedIds: tm.memberIds,
       });
     }
+  }
+
+  // Launch platforms rise & countdown begins (each tribute has 0.5% chance to step off early before 3, 2, or 1)
+  logs.push({
+    id: nextId('log'),
+    category: 'system',
+    text: `One by one, the tributes are raised up through the launch tubes onto their metal platforms surrounding the golden Cornucopia.`,
+  });
+  logs.push({
+    id: nextId('log'),
+    category: 'system',
+    text: `The sixty-second countdown begins across the arena.`,
+  });
+
+  const earlyPodiumByStep: Record<3 | 2 | 1, TributeState[]> = { 3: [], 2: [], 1: [] };
+  for (const id of state.tributeOrder) {
+    const t = state.tributes[id];
+    if (t && t.alive && rollChance(0.005)) {
+      const step = pickRandom<3 | 2 | 1>([3, 2, 1]);
+      earlyPodiumByStep[step].push(t);
+    }
+  }
+
+  const triggerPodiumMineDeath = (t: TributeState): void => {
+    if (!t.alive) return;
+    const tp = getPronouns(t);
+    const messages: string[] = [];
+    if (t.int <= 0) {
+      messages.push(
+        `Completely forgetting about the countdown, ${t.name} casually steps right off ${tp.poss} platform—setting off the hidden landmine and blowing ${tp.refl} up instantly!`,
+        `${t.name} forgets to wait for the gong and walks straight off ${tp.poss} launch plate, triggering the landmine beneath ${tp.obj}!`
+      );
+    }
+    if (t.dex <= 0) {
+      messages.push(
+        `${t.name} drops ${tp.poss} district token and lunges clumsily off ${tp.poss} platform to catch it, setting off the podium landmine in a fatal blast!`,
+        `Losing ${tp.poss} balance on the metal plate, ${t.name} stumbles right off the platform and sets off the landmine!`
+      );
+    }
+    if (t.courage === 'cowardly') {
+      messages.push(
+        `Overwhelmed by terror as the countdown ticks down, ${t.name} faints dead away and tumbles off ${tp.poss} platform onto the landmine!`,
+        `Shaking uncontrollably on the platform, ${t.name} loses ${tp.poss} balance in a panic and falls off onto the podium landmine!`
+      );
+    }
+    if (t.courage === 'brave') {
+      messages.push(
+        `Too eager and jumpy to wait for the gong, ${t.name} leaps off ${tp.poss} platform too early and triggers the landmine beneath ${tp.obj}!`,
+        `Impatient for the fight to begin, ${t.name} springs forward a split second too soon and sets off ${tp.poss} podium landmine!`
+      );
+    }
+    if (messages.length === 0) {
+      messages.push(
+        `Misjudging the countdown, ${t.name} steps off ${tp.poss} platform too early and sets off a lethal podium landmine!`,
+        `Startled by a sudden sound from the arena, ${t.name} shifts a foot off ${tp.poss} platform and detonates the landmine!`
+      );
+    }
+    recordHazardEncounter(t);
+    logs.push({
+      id: nextId('log'),
+      category: 'hazard',
+      text: pickRandom(messages),
+      involvedIds: [t.id],
+    });
+    killTribute(state, t, 'stepped off the launch podium early and set off a landmine', phaseLabel, logs);
+  };
+
+  for (const count of [3, 2, 1] as const) {
+    for (const earlyT of earlyPodiumByStep[count]) {
+      triggerPodiumMineDeath(earlyT);
+    }
+    logs.push({
+      id: nextId('log'),
+      category: 'system',
+      text: `${count}...`,
+    });
+  }
+  logs.push({
+    id: nextId('log'),
+    category: 'system',
+    text: `The gong sounds—the Hunger Games have begun!`,
+  });
+
+  if (checkSameTeamOrEndgame(state, logs, phaseLabel)) {
+    const initialPage: SimulationPage = {
+      id: nextId('page'),
+      kind: 'bloodbath',
+      title: 'The Bloodbath — Day 1',
+      subtitle: 'Tributes launch off their pedestals around the Cornucopia.',
+      dayNumber: 1,
+      entries: logs,
+      rosterSnapshot: buildRosterSnapshot(state),
+      teamsSnapshot: buildTeamsSnapshot(state),
+      romancesSnapshot: buildCurrentRomancesSnapshot(state),
+    };
+    return { engineState: state, initialPage };
   }
 
   const parties = getActiveParties(state);
@@ -627,22 +746,61 @@ export function createInitialSimulation(
     });
   }
 
-  // Weapon grab by highest dex among swipers & fighters (random tiebreak)
-  const grabbers = shuffle([...swipersAll, ...fightersAll]).sort(
-    (a, b) => b.dex - a.dex
-  );
-  for (const g of grabbers) {
-    const usable = state.cornucopiaWeapons.filter((wId) => canUseWeapon(g, wId));
-    if (usable.length > 0) {
-      const picked = pickRandom(usable);
-      const idx = state.cornucopiaWeapons.indexOf(picked);
-      if (idx >= 0) state.cornucopiaWeapons.splice(idx, 1);
-      g.weaponId = picked;
+  // Swipers grab weapons & supplies in DEX order (25% fail to grab a weapon; independent 25% chance to grab bandages or antipsychotics).
+  // Fighters grab weapons during Round 1 of the Cornucopia fight based on DEX comparisons.
+  const healingEnabledBloodbath = state.config.healingCriticalInjuriesEnabled;
+  const orderedSwipers = shuffle([...swipersAll]).sort((a, b) => b.dex - a.dex);
+  for (const sw of orderedSwipers) {
+    let grabbedWeaponText = '';
+    if (rollChance(0.75)) {
+      const usable = state.cornucopiaWeapons.filter((wId) => canUseWeapon(sw, wId));
+      if (usable.length > 0) {
+        const picked = pickRandom(usable);
+        const idx = state.cornucopiaWeapons.indexOf(picked);
+        if (idx >= 0) state.cornucopiaWeapons.splice(idx, 1);
+        sw.weaponId = picked;
+        grabbedWeaponText = formatWeaponWithArticle(picked);
+      }
+    }
+
+    let grabbedMedText = '';
+    if (rollChance(0.25)) {
+      if (healingEnabledBloodbath && rollChance(0.5)) {
+        sw.antipsychotics += 1;
+        grabbedMedText = 'antipsychotic pills';
+      } else {
+        sw.bandages += 1;
+        grabbedMedText = 'bandages';
+      }
+    }
+
+    if (grabbedWeaponText && grabbedMedText) {
       logs.push({
         id: nextId('log'),
         category: 'supply',
-        text: `${g.name} snatches ${formatWeaponWithArticle(picked)} from the Cornucopia cache.`,
-        involvedIds: [g.id],
+        text: `${sw.name} snatches ${grabbedWeaponText} and ${grabbedMedText} from the Cornucopia.`,
+        involvedIds: [sw.id],
+      });
+    } else if (grabbedWeaponText) {
+      logs.push({
+        id: nextId('log'),
+        category: 'supply',
+        text: `${sw.name} snatches ${grabbedWeaponText} from the Cornucopia cache.`,
+        involvedIds: [sw.id],
+      });
+    } else if (grabbedMedText) {
+      logs.push({
+        id: nextId('log'),
+        category: 'supply',
+        text: `${sw.name} fails to grab a weapon in the scramble, but manages to swipe ${grabbedMedText} from the Cornucopia.`,
+        involvedIds: [sw.id],
+      });
+    } else {
+      logs.push({
+        id: nextId('log'),
+        category: 'movement',
+        text: `${sw.name} darts into the Cornucopia, but fails to grab a weapon in the chaos.`,
+        involvedIds: [sw.id],
       });
     }
   }
@@ -686,6 +844,8 @@ export function createInitialSimulation(
   }
 
   // Check if engaged swipers still fight if there are fighters
+  const deathsBeforeBloodbathClash = state.deathLog.length;
+  let hadBloodbathFighting = false;
   let bloodbathWinners: TributeState[] = [];
   if (fightersAll.length > 0 || engagedSwipers.length > 0) {
     const result = resolveCornucopiaFight(
@@ -698,28 +858,50 @@ export function createInitialSimulation(
         allowCornucopiaMidLoot: true,
         escapeLocations: outerRegions,
         teamEscapeMap: swiperEscapeTeamMap,
+        isBloodbath: true,
       }
     );
     bloodbathWinners = result.winningParty;
+    hadBloodbathFighting = result.hadFighting;
   }
 
-  // Experience Bloodbath insanity check (50% for everyone who swiped or fought)
-  const bloodbathParticipants = [...swipersAll, ...fightersAll].filter((t) => t.alive);
-  for (const p of bloodbathParticipants) {
-    if (rollChance(0.5)) {
-      addInsanityPoints(
-        state,
-        p,
-        1,
-        `The carnage of the Bloodbath shakes ${p.name}`,
-        logs,
-        phaseLabel
-      );
+  // Experience Bloodbath insanity check (50% for everyone who swiped or fought) — only if fighting or deaths occurred
+  const hadBloodbathDeathsOrFighting =
+    hadBloodbathFighting || state.deathLog.length > deathsBeforeBloodbathClash;
+  if (hadBloodbathDeathsOrFighting) {
+    const bloodbathParticipants = [...swipersAll, ...fightersAll].filter((t) => t.alive);
+    for (const p of bloodbathParticipants) {
+      if (rollChance(0.5)) {
+        addInsanityPoints(
+          state,
+          p,
+          1,
+          `The carnage of the Bloodbath shakes ${p.name}`,
+          logs,
+          phaseLabel
+        );
+      }
     }
   }
 
-  // Winner stocks up on everything at the Cornucopia
-  const finalBloodbathWinners = bloodbathWinners.filter((w) => w.alive);
+  // Winner stocks up on everything at the Cornucopia (including wounded teammates whose team secured the Cornucopia)
+  const finalBloodbathWinners: TributeState[] = [];
+  const seenBbWinnerIds = new Set<string>();
+  for (const w of bloodbathWinners) {
+    if (!w.alive) continue;
+    if (!seenBbWinnerIds.has(w.id)) {
+      seenBbWinnerIds.add(w.id);
+      finalBloodbathWinners.push(w);
+    }
+    if (w.teamId && state.teams[w.teamId]) {
+      for (const tm of getTeamMembers(state, w.teamId)) {
+        if (tm.alive && tm.location === 'cornucopia' && !seenBbWinnerIds.has(tm.id)) {
+          seenBbWinnerIds.add(tm.id);
+          finalBloodbathWinners.push(tm);
+        }
+      }
+    }
+  }
   if (finalBloodbathWinners.length > 0) {
     const leader = getPartyLeader(state, finalBloodbathWinners);
     const ordered = [
@@ -805,6 +987,7 @@ export function createInitialSimulation(
   finalizePendingCriticalDeaths(state, logs, phaseLabel, undefined, (allies, fallen) =>
     lootDefeatedLosers(state, allies, fallen, logs, phaseLabel)
   );
+  syncSleepingSyrupAndCamouflage(state, logs);
   refreshAllTributePeaks(state);
   checkSameTeamOrEndgame(state, logs, phaseLabel);
 
@@ -863,6 +1046,12 @@ function checkSameTeamOrEndgame(
     return true;
   }
 
+  if (living.length === 2) {
+    if (checkSameDistrictRuleForFinalTwo(state, living[0], living[1], logs)) {
+      return true;
+    }
+  }
+
   // Check if all living tributes are on the SAME team
   const firstTeamId = living[0].teamId;
   const allSameTeam =
@@ -870,16 +1059,44 @@ function checkSameTeamOrEndgame(
 
   if (!allSameTeam) return false;
 
-  // If 3 or more on the same team: free-for-all until 2, 1, or 0 remain
+  // If 3 or more on the same team: turn on one another until 2, 1, or 0 remain
+  // Romantic couples stick together against non-partner allies first!
   if (living.length >= 3) {
+    const buildEndgameFactions = (pool: TributeState[]): TributeState[][] => {
+      const used = new Set<string>();
+      const factions: TributeState[][] = [];
+      for (const t of pool) {
+        if (!t.alive || used.has(t.id)) continue;
+        if (t.loverId) {
+          const partner = pool.find(
+            (o) => o.alive && o.id === t.loverId && o.loverId === t.id && !used.has(o.id)
+          );
+          if (partner) {
+            used.add(t.id);
+            used.add(partner.id);
+            factions.push([t, partner]);
+            continue;
+          }
+        }
+        used.add(t.id);
+        factions.push([t]);
+      }
+      return factions;
+    };
+
+    const initialFactions = buildEndgameFactions(living);
+    const hasCouples = initialFactions.some((f) => f.length === 2);
+
     logs.push({
       id: nextId('log'),
       category: 'combat',
-      text: `With no enemies left in the arena, the final ${living.length} allies (${formatTributeNames(living)}) turn on one another in a desperate free-for-all!`,
+      text: hasCouples
+        ? `With no enemies left in the arena, the final ${living.length} allies (${formatTributeNames(living)}) turn on one another—with romantic partners sticking together against the rest!`
+        : `With no enemies left in the arena, the final ${living.length} allies (${formatTributeNames(living)}) turn on one another in a desperate free-for-all!`,
       involvedIds: living.map((l) => l.id),
     });
 
-    // Break team so each fights for themselves until <= 2 left
+    // Break the old shared team so factions can fight cleanly
     const oldTeamId = firstTeamId;
     delete state.teams[oldTeamId];
     endTeamRecord(
@@ -893,7 +1110,8 @@ function checkSameTeamOrEndgame(
     let remaining = [...living];
     while (remaining.length >= 3) {
       const activeRemaining = remaining.filter((t) => !isCriticallyIncapacitated(state, t));
-      if (activeRemaining.length < 2) {
+      const activeFactions = buildEndgameFactions(activeRemaining);
+      if (activeFactions.length < 2) {
         finalizePendingCriticalDeaths(state, logs, phaseLabel);
         remaining = remaining.filter((t) => t.alive);
         if (remaining.length >= 3 && remaining.every((t) => isCriticallyIncapacitated(state, t))) {
@@ -901,10 +1119,10 @@ function checkSameTeamOrEndgame(
         }
         continue;
       }
-      const shuffled = shuffle(activeRemaining);
-      const a = shuffled[0];
-      const b = shuffled[1];
-      resolveTeamVsTeamCombat(state, [a], [b], logs, phaseLabel, {
+      const shuffledFactions = shuffle(activeFactions);
+      const sideA = shuffledFactions[0];
+      const sideB = shuffledFactions[1];
+      resolveTeamVsTeamCombat(state, sideA, sideB, logs, phaseLabel, {
         skipEatingUnrecognizedNightlock: true,
       });
       remaining = remaining.filter((t) => t.alive);
@@ -946,6 +1164,77 @@ function checkSameTeamOrEndgame(
   return resolveFinalTwoTributes(state, living[0], living[1], logs, phaseLabel, true);
 }
 
+function syncSleepingSyrupAndCamouflage(
+  state: EngineState,
+  logs?: LogEntry[]
+): void {
+  for (const id of state.tributeOrder) {
+    const t = state.tributes[id];
+    if (!t || !t.alive) continue;
+    if (t.bandages > 0 && !t.hasSleepingSyrup) {
+      t.hasSleepingSyrup = true;
+    }
+    const shouldCamouflage =
+      !state.finalEventOccurred &&
+      t.teamId === null &&
+      t.criticalInjuries.length >= 1 &&
+      t.int >= 3;
+    if (shouldCamouflage && !t.isCamouflaged) {
+      t.isCamouflaged = true;
+      if (logs) {
+        const p = getPronouns(t);
+        logs.push({
+          id: nextId('log'),
+          category: 'movement',
+          text:
+            t.location === 'cornucopia'
+              ? `Badly wounded and alone, ${t.name} conceals ${p.refl} among overturned crates and the shadow of the golden Cornucopia.`
+              : `Badly wounded and alone, ${t.name} uses mud, leaves, and bark to camouflage ${p.refl} from passing tributes.`,
+          involvedIds: [t.id],
+        });
+      }
+    } else if (!shouldCamouflage && t.isCamouflaged) {
+      t.isCamouflaged = false;
+    }
+  }
+}
+
+function checkSameDistrictRuleForFinalTwo(
+  state: EngineState,
+  tA: TributeState,
+  tB: TributeState,
+  logs: LogEntry[]
+): boolean {
+  if (state.gameOver) return true;
+  if (
+    !state.twoSameDistrictVictorsRuleActive ||
+    state.sameDistrictRuleRevoked ||
+    tA.district !== tB.district
+  ) {
+    return false;
+  }
+  if (rollChance(0.5)) {
+    logs.push({
+      id: nextId('log'),
+      category: 'social',
+      text: `Trumpets ring out across the arena! The Gamemakers honor their rule change, crowning ${tA.name} and ${tB.name} of District ${tA.district} as joint Victors of the Hunger Games!`,
+      involvedIds: [tA.id, tB.id],
+    });
+    state.gameOver = true;
+    state.victorIds = [tA.id, tB.id];
+    state.victoryMessage = `${tA.name} and ${tB.name} of District ${tA.district} win the Hunger Games together under the Gamemakers' two-victor rule!`;
+    return true;
+  }
+  state.sameDistrictRuleRevoked = true;
+  logs.push({
+    id: nextId('log'),
+    category: 'hazard',
+    text: `A cold announcement echoes across the arena: the Gamemakers have revoked the two-victor rule! Only one tribute can win—${tA.name} and ${tB.name} of District ${tA.district} are ordered to finish the Games.`,
+    involvedIds: [tA.id, tB.id],
+  });
+  return false;
+}
+
 function resolveFinalTwoTributes(
   state: EngineState,
   tA: TributeState,
@@ -954,6 +1243,9 @@ function resolveFinalTwoTributes(
   phaseLabel: string,
   wereAllies: boolean
 ): boolean {
+  if (checkSameDistrictRuleForFinalTwo(state, tA, tB, logs)) {
+    return true;
+  }
   const inRomance = tA.loverId === tB.id && tB.loverId === tA.id;
   const effA = getEffectiveMorality(tA);
   const effB = getEffectiveMorality(tB);
@@ -1139,6 +1431,19 @@ function resolveFinalTwoTributes(
     return resolveNightlockOrStandoff(state, tA, tB, logs, phaseLabel, 'allies');
   }
 
+  // If the same-district two-victor rule was revoked, non-evil same-district allies are also willing to defy the Capitol
+  if (
+    wereAllies &&
+    state.sameDistrictRuleRevoked &&
+    tA.district === tB.district &&
+    effA !== 'evil' &&
+    effB !== 'evil' &&
+    !killedEachOthersLover &&
+    rollChance(0.5)
+  ) {
+    return resolveNightlockOrStandoff(state, tA, tB, logs, phaseLabel, 'allies');
+  }
+
   const hasSharedNightlock = tA.nightlockBerries > 0 || tB.nightlockBerries > 0;
   const evilAllyPair =
     wereAllies && effA === 'evil' && effB !== 'evil' && hasSharedNightlock
@@ -1183,12 +1488,14 @@ function runArenaDisasterOrRestock(
 
   if (rollChance(0.25)) {
     // THE FEAST (Cornucopia Restock)
+    resetPhaseTransientFlags(state);
     state.isFoggy = false;
+    state.isThunderstormPhase = false;
     spawnCornucopiaLoot(state);
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `A massive Feast announcement echoes across the arena! Fresh weapons, armor, rations, ${healingEnabled ? 'bandages, and antipsychotic pills' : 'and bandages'} appear at the Cornucopia.`,
+      text: `A massive Feast announcement echoes across the arena! Fresh weapons, armor, rations, ${healingEnabled ? 'bandages, ointment, antibiotics, and antipsychotic pills' : 'and bandages'} appear at the Cornucopia.`,
     });
 
     const parties = getActiveParties(state);
@@ -1225,7 +1532,11 @@ function runArenaDisasterOrRestock(
           h.armorId = aRes.chosenId;
           state.cornucopiaArmors = aRes.remainingPool;
           if (h.bandages + h.medicinalHerbs === 0) h.bandages += 1;
-          if (healingEnabled && h.antipsychotics === 0) h.antipsychotics += 1;
+          if (healingEnabled) {
+            if (h.antipsychotics === 0) h.antipsychotics += 1;
+            if (h.ointment === 0) h.ointment += 1;
+            if (h.antibiotics === 0) h.antibiotics += 1;
+          }
           addFoodToTribute(h, 15, true);
           if (!state.finalEventOccurred) {
             h.treatedWater = 2;
@@ -1262,6 +1573,7 @@ function runArenaDisasterOrRestock(
         continue;
       }
 
+      syncSleepingSyrupAndCamouflage(state);
       const healthy = ableMembers.filter((m) =>
         injuryCap === null ? true : m.criticalInjuries.length < Math.max(1, injuryCap - 1)
       );
@@ -1278,6 +1590,41 @@ function runArenaDisasterOrRestock(
       const leader = getPartyLeader(state, healthy);
       const dec = getRestockDecision(healthy.length, leader.courage);
 
+      if (dec !== 'run') {
+        // Check for a romantic partner on the same team with 2 critical injuries who insists on coming to the Feast
+        const goingIds = new Set(healthy.map((h) => h.id));
+        const insistentPartners = ableMembers.filter(
+          (m) =>
+            !goingIds.has(m.id) &&
+            m.criticalInjuries.length === 2 &&
+            m.loverId !== null &&
+            goingIds.has(m.loverId)
+        );
+        for (const woundedPartner of insistentPartners) {
+          const healthyPartner = healthy.find((h) => h.id === woundedPartner.loverId);
+          if (!healthyPartner) continue;
+          const wp = getPronouns(woundedPartner);
+          if (healthyPartner.int >= 2 && healthyPartner.hasSleepingSyrup) {
+            healthyPartner.hasSleepingSyrup = false;
+            logs.push({
+              id: nextId('log'),
+              category: 'social',
+              text: `${woundedPartner.name} insists on coming to the Feast despite having two critical injuries, so ${healthyPartner.name} slips sleeping syrup into ${woundedPartner.name}'s food to keep ${wp.obj} safely asleep back at camp.`,
+              involvedIds: [healthyPartner.id, woundedPartner.id],
+            });
+          } else {
+            healthy.push(woundedPartner);
+            goingIds.add(woundedPartner.id);
+            logs.push({
+              id: nextId('log'),
+              category: 'social',
+              text: `Despite having two critical injuries, ${woundedPartner.name} refuses to let ${wp.poss} romantic partner ${healthyPartner.name} go alone and insists on coming to the Feast.`,
+              involvedIds: [woundedPartner.id, healthyPartner.id],
+            });
+          }
+        }
+      }
+
       {
         if (dec === 'run') {
           logs.push({
@@ -1293,12 +1640,17 @@ function runArenaDisasterOrRestock(
             healthy.some(
               (h) =>
                 h.bandages + h.medicinalHerbs === 0 ||
-                (healingEnabled && h.antipsychotics === 0)
+                (healingEnabled &&
+                  (h.antipsychotics === 0 || h.ointment === 0 || h.antibiotics === 0))
             )
           ) {
             for (const h of healthy) {
               if (h.bandages + h.medicinalHerbs === 0) h.bandages += 1;
-              if (healingEnabled && h.antipsychotics === 0) h.antipsychotics += 1;
+              if (healingEnabled) {
+                if (h.antipsychotics === 0) h.antipsychotics += 1;
+                if (h.ointment === 0) h.ointment += 1;
+                if (h.antibiotics === 0) h.antibiotics += 1;
+              }
               if (h.weaponId === 'fists') {
                 const usable = state.cornucopiaWeapons.filter((w) => canUseWeapon(h, w));
                 if (usable.length > 0) {
@@ -1378,6 +1730,8 @@ function runArenaDisasterOrRestock(
       }
     }
 
+    const deathsBeforeFeastClash = state.deathLog.length;
+    let hadFeastFighting = false;
     let winners: TributeState[] = [];
     if (travelersFighting.length > 0 || engagedSwipers.length > 0) {
       const res = resolveCornucopiaFight(
@@ -1394,21 +1748,26 @@ function runArenaDisasterOrRestock(
         }
       );
       winners = res.winningParty;
+      hadFeastFighting = res.hadFighting;
     }
 
-    const activeParticipants = [...travelersSwiping, ...travelersFighting].filter(
-      (t) => t.alive
-    );
-    for (const p of activeParticipants) {
-      if (rollChance(0.5)) {
-        addInsanityPoints(
-          state,
-          p,
-          1,
-          `The chaos of the Feast rattles ${p.name}`,
-          logs,
-          phaseLabel
-        );
+    const hadFeastDeathsOrFighting =
+      hadFeastFighting || state.deathLog.length > deathsBeforeFeastClash;
+    if (hadFeastDeathsOrFighting) {
+      const activeParticipants = [...travelersSwiping, ...travelersFighting].filter(
+        (t) => t.alive
+      );
+      for (const p of activeParticipants) {
+        if (rollChance(0.5)) {
+          addInsanityPoints(
+            state,
+            p,
+            1,
+            `The chaos of the Feast rattles ${p.name}`,
+            logs,
+            phaseLabel
+          );
+        }
       }
     }
 
@@ -1451,7 +1810,11 @@ function runArenaDisasterOrRestock(
         w.armorId = aRes.chosenId;
         state.cornucopiaArmors = aRes.remainingPool;
         if (w.bandages + w.medicinalHerbs === 0) w.bandages += 1;
-        if (healingEnabled && w.antipsychotics === 0) w.antipsychotics += 1;
+        if (healingEnabled) {
+          if (w.antipsychotics === 0) w.antipsychotics += 1;
+          if (w.ointment === 0) w.ointment += 1;
+          if (w.antibiotics === 0) w.antibiotics += 1;
+        }
         addFoodToTribute(w, 15, true);
         if (!state.finalEventOccurred) {
           w.treatedWater = 2;
@@ -1460,7 +1823,9 @@ function runArenaDisasterOrRestock(
       logs.push({
         id: nextId('log'),
         category: 'supply',
-        text: `${formatTributeNames(ordered)} ${pv(ordered, 'wins', 'win')} the Feast clash and ${pv(ordered, 'claims', 'claim')} the remaining Cornucopia gear and rations.`,
+        text: hadFeastFighting
+          ? `${formatTributeNames(ordered)} ${pv(ordered, 'wins', 'win')} the Feast clash and ${pv(ordered, 'claims', 'claim')} the remaining Cornucopia gear and rations.`
+          : `${formatTributeNames(ordered)} ${pv(ordered, 'goes', 'go')} unchallenged at the Feast and ${pv(ordered, 'claims', 'claim')} the remaining Cornucopia gear and rations.`,
         involvedIds: ordered.map((w) => w.id),
       });
       tryTreatAllCriticalInjuriesImmediate(state, ordered, logs, phaseLabel);
@@ -1548,8 +1913,19 @@ function runArenaDisasterOrRestock(
     for (const vic of victims) {
       recordHazardEncounter(vic);
       const d = Math.max(-4, Math.min(4, vic.dex));
-      const deathChance = 0.3 - d * 0.05; // -4->50%, ..., 4->10%
-      const injuryChance = d < 0 ? 1 - deathChance : 0.6 - d * 0.1; // -4..0 -> rest, 1->50%, 2->40%, 3->30%, 4->20%
+      let deathChance = 0.3 - d * 0.05; // -4->50%, ..., 4->10%
+      let injuryChance = d < 0 ? 1 - deathChance : 0.6 - d * 0.1; // -4..0 -> rest, 1->50%, 2->40%, 3->30%, 4->20%
+      const trappedInTree = chosenEvent.loc === 'forest' && Boolean(vic.inTreeStandoffId);
+      if (trappedInTree) {
+        // Being stuck in a tree during a Forest Arena Event halves the odds of escaping alive and uninjured
+        const unharmed = Math.max(0, 1 - deathChance - injuryChance);
+        const lostUnharmed = unharmed * 0.5;
+        deathChance += lostUnharmed * 0.5;
+        injuryChance += lostUnharmed * 0.5;
+        if (vic.inTreeStandoffId) {
+          clearTreeStandoff(state, vic.inTreeStandoffId);
+        }
+      }
       const r = Math.random();
 
       if (r < deathChance) {
@@ -1674,7 +2050,14 @@ function runArenaDisasterOrRestock(
 }
 
 function runFinalEventAndBattle(state: EngineState, dayNumber: number): SimulationPage {
+  resetPhaseTransientFlags(state);
   state.finalEventOccurred = true;
+  for (const id of state.tributeOrder) {
+    const t = state.tributes[id];
+    if (t) t.isCamouflaged = false;
+  }
+  state.isFoggy = false;
+  state.isThunderstormPhase = false;
   const phaseLabel = `Final Event (Night ${dayNumber})`;
   const deathsBeforeFinal = state.deathLog.length;
   const logs: LogEntry[] = [];
@@ -1723,6 +2106,8 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
   ] as const;
 
   const chosen = pickRandom([...finalTypes]);
+  state.finalEventType = chosen.id;
+  state.finalEventDisplayName = chosen.title;
   state.activeArenaEventSuicideContext = chosen.id;
   try {
     logs.push({
@@ -1788,24 +2173,36 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
         survivorsAtSummit.map((t) => t.teamId ?? `solo_${t.id}`)
       );
       if (distinctTeams.size > 1) {
-        const agreedToStandDown =
+        if (
           survivorsAtSummit.length === 2 &&
-          tryFinalTwoSpottedEncounter(
+          checkSameDistrictRuleForFinalTwo(
             state,
             survivorsAtSummit[0],
             survivorsAtSummit[1],
-            logs,
-            'The Final Battle'
-          );
+            logs
+          )
+        ) {
+          // Rule change honored — both win!
+        } else {
+          const agreedToStandDown =
+            survivorsAtSummit.length === 2 &&
+            tryFinalTwoSpottedEncounter(
+              state,
+              survivorsAtSummit[0],
+              survivorsAtSummit[1],
+              logs,
+              'The Final Battle'
+            );
 
-        if (!agreedToStandDown && !state.gameOver) {
-          logs.push({
-            id: nextId('log'),
-            category: 'combat',
-            text: `Atop the golden Cornucopia, the final ${survivorsAtSummit.length} tributes engage in the decisive battle!`,
-            involvedIds: survivorsAtSummit.map((t) => t.id),
-          });
-          resolveChaoticFight(state, survivorsAtSummit, [], logs, 'The Final Battle');
+          if (!agreedToStandDown && !state.gameOver) {
+            logs.push({
+              id: nextId('log'),
+              category: 'combat',
+              text: `Atop the golden Cornucopia, the final ${survivorsAtSummit.length} tributes engage in the decisive battle!`,
+              involvedIds: survivorsAtSummit.map((t) => t.id),
+            });
+            resolveChaoticFight(state, survivorsAtSummit, [], logs, 'The Final Battle');
+          }
         }
       }
     }
@@ -1813,6 +2210,60 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
     finalizePendingCriticalDeaths(state, logs, 'The Final Battle', undefined, (allies, fallen) =>
       lootDefeatedLosers(state, allies, fallen, logs, 'The Final Battle')
     );
+
+    // Mercy Kill after Mutts or Flood Final Event combat concludes
+    if (
+      state.lastFallenIntoMuttsOrFish &&
+      (state.finalEventType === 'mutts' || state.finalEventType === 'flood') &&
+      !state.gameOver
+    ) {
+      const fallenInfo = state.lastFallenIntoMuttsOrFish;
+      const fallenTribute = state.tributes[fallenInfo.tributeId];
+      const livingSurvivors = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter((t) => t.alive);
+      if (livingSurvivors.length > 0 && fallenTribute) {
+        const goodSurvivors = livingSurvivors.filter(
+          (t) => getEffectiveMorality(t) === 'good'
+        );
+        const neutralSurvivors = livingSurvivors.filter(
+          (t) => getEffectiveMorality(t) === 'neutral'
+        );
+        let mercyKiller: TributeState | null = null;
+        if (goodSurvivors.length > 0) {
+          mercyKiller = pickRandom(goodSurvivors);
+        } else if (neutralSurvivors.length > 0) {
+          for (const ns of shuffle(neutralSurvivors)) {
+            if (rollChance(0.5)) {
+              mercyKiller = ns;
+              break;
+            }
+          }
+        }
+        if (mercyKiller) {
+          const hazardText =
+            fallenInfo.kind === 'mutts'
+              ? 'the pack of mutts'
+              : 'the swarm of carnivorous fish';
+          const fp = getPronouns(fallenTribute);
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `Hearing ${fallenInfo.tributeName} still crying out in agony among ${hazardText} below the Cornucopia, ${mercyKiller.name} puts ${fallenInfo.tributeName} out of ${fp.poss} misery with a swift mercy kill.`,
+            involvedIds: [mercyKiller.id, fallenInfo.tributeId],
+          });
+          awardSponsorSpotlight(
+            state,
+            mercyKiller,
+            `${mercyKiller.name} shows compassion by granting ${fallenInfo.tributeName} a swift mercy kill.`,
+            logs,
+            [fallenInfo.tributeId],
+            1
+          );
+        }
+      }
+      state.lastFallenIntoMuttsOrFish = null;
+    }
   } finally {
     state.activeArenaEventSuicideContext = null;
   }
@@ -1844,6 +2295,11 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
     title: `Final Event — ${chosen.title}`,
     subtitle: `Night ${dayNumber} Finale at the Cornucopia`,
     dayNumber,
+    activeWeather: {
+      isFinalEvent: true,
+      hazardName: chosen.title,
+      hazardLocations: ['forest', 'field', 'lake'],
+    },
     entries: logs,
     rosterSnapshot: buildRosterSnapshot(state),
     teamsSnapshot: buildTeamsSnapshot(state),
@@ -1872,8 +2328,17 @@ function handlePartyMovement(
   if (state.finalEventOccurred) return false;
   const living = party.filter((p) => p.alive);
   if (living.length === 0) return false;
-  // Parties with a critically incapacitated dying member stay put until end of phase
-  if (living.some((p) => isCriticallyIncapacitated(state, p))) return false;
+  // Parties with a critically incapacitated dying member or locked in a tree standoff stay put
+  if (
+    living.some(
+      (p) =>
+        isCriticallyIncapacitated(state, p) ||
+        Boolean(p.inTreeStandoffId) ||
+        Boolean(p.watchingTreeStandoffId)
+    )
+  ) {
+    return false;
+  }
 
   const currentLoc = living[0].location;
   const leaveChance = currentLoc === 'cornucopia' ? 0.5 : 0.2;
@@ -2017,6 +2482,7 @@ function handleDayCrafting(
     ) {
       t.weaponId = 'crafted_bow';
       t.weaponPoisoned = false;
+      t.craftedWeaponToday = true;
       craftedIds.add(t.id);
       logs.push({
         id: nextId('log'),
@@ -2035,6 +2501,7 @@ function handleDayCrafting(
     ) {
       t.weaponId = 'crafted_spear';
       t.weaponPoisoned = false;
+      t.craftedWeaponToday = true;
       craftedIds.add(t.id);
       logs.push({
         id: nextId('log'),
@@ -2053,6 +2520,7 @@ function handleDayCrafting(
     ) {
       t.weaponId = 'crafted_slingshot';
       t.weaponPoisoned = false;
+      t.craftedWeaponToday = true;
       craftedIds.add(t.id);
       logs.push({
         id: nextId('log'),
@@ -2147,7 +2615,9 @@ function buildOtherTargetablePartiesInLoc(
 
   const result: TributeState[][] = [];
   for (const p of getActiveParties(state)) {
-    const aliveInLoc = p.filter((m) => m.alive && m.location === loc);
+    const aliveInLoc = p.filter(
+      (m) => m.alive && m.location === loc && !m.inTreeStandoffId
+    );
     if (aliveInLoc.length === 0) continue;
 
     const staying: TributeState[] = [];
@@ -2166,7 +2636,20 @@ function buildOtherTargetablePartiesInLoc(
         (m) => actingIds.has(m.id) || (m.teamId !== null && actingTeamIds.has(m.teamId))
       )
     ) {
-      result.push(staying);
+      const hasSubgroups = staying.some((m) => Boolean(m.currentSubgroupId));
+      if (hasSubgroups) {
+        const bySub = new Map<string, TributeState[]>();
+        for (const m of staying) {
+          const key = m.currentSubgroupId ?? '__main__';
+          if (!bySub.has(key)) bySub.set(key, []);
+          bySub.get(key)!.push(m);
+        }
+        for (const grp of bySub.values()) {
+          if (grp.length > 0) result.push(grp);
+        }
+      } else {
+        result.push(staying);
+      }
     }
 
     for (const w of wandered) {
@@ -2181,6 +2664,240 @@ function buildOtherTargetablePartiesInLoc(
   return result;
 }
 
+function resetPhaseTransientFlags(state: EngineState): void {
+  for (const id of state.tributeOrder) {
+    const t = state.tributes[id];
+    if (!t) continue;
+    t.leftCornucopiaThisPhase = false;
+    t.craftedWeaponToday = false;
+    t.mutteredThisPhase = false;
+    t.wanderedOffThisPhase = false;
+    t.separatedFromTeam = false;
+    t.currentSubgroupId = undefined;
+    t.temporaryLeaderId = undefined;
+  }
+}
+
+function getMinCampGuardsForTeamSize(teamSize: number): number {
+  if (teamSize >= 48) return 6;
+  if (teamSize >= 35) return 5;
+  if (teamSize >= 24) return 4;
+  if (teamSize >= 16) return 3;
+  if (teamSize >= 10) return 2;
+  if (teamSize >= 4) return 1;
+  return 0;
+}
+
+interface DayPartySplitResult {
+  teamId: string | null;
+  campMembers: TributeState[];
+  huntingGroups: TributeState[][];
+}
+
+function splitPartyIntoCampAndHuntingGroups(
+  state: EngineState,
+  party: TributeState[],
+  locLogs: LogEntry[]
+): DayPartySplitResult {
+  const living = party.filter((m) => m.alive && !isCriticallyIncapacitated(state, m));
+  if (living.length === 0) {
+    return { teamId: null, campMembers: [], huntingGroups: [] };
+  }
+
+  const teamId = living[0].teamId && state.teams[living[0].teamId] ? living[0].teamId : null;
+  if (!teamId || living.length === 1) {
+    const solo = living[0];
+    if (solo.craftedWeaponToday) {
+      solo.currentSubgroupId = `solo_${solo.id}_camp`;
+      solo.separatedFromTeam = false;
+      return { teamId: null, campMembers: [solo], huntingGroups: [] };
+    }
+    solo.currentSubgroupId = undefined;
+    solo.separatedFromTeam = false;
+    return { teamId: null, campMembers: [], huntingGroups: [[solo]] };
+  }
+
+  const team = state.teams[teamId];
+  const campIds = new Set<string>();
+  const allHaveTwoInjuries = living.every((m) => m.criticalInjuries.length >= 2);
+
+  // 1. Mandatory campers: weapon crafters & tributes with 2 critical injuries (unless everyone has 2)
+  for (const m of living) {
+    if (m.craftedWeaponToday) {
+      campIds.add(m.id);
+    } else if (!allHaveTwoInjuries && m.criticalInjuries.length >= 2) {
+      campIds.add(m.id);
+    }
+  }
+
+  // 2. Minimum camp guards based on team size (random non-leaders; leader only stays if crafting or 2 injuries)
+  const minGuards = getMinCampGuardsForTeamSize(living.length);
+  if (campIds.size < minGuards) {
+    const nonLeaderCandidates = shuffle(
+      living.filter((m) => m.id !== team.leaderId && !campIds.has(m.id))
+    );
+    for (const cand of nonLeaderCandidates) {
+      if (campIds.size >= minGuards) break;
+      if (living.length - campIds.size <= 1) break;
+      campIds.add(cand.id);
+    }
+  }
+
+  // 3. Romantic partner of someone staying at camp: 50% chance to stay too (0% if evil, counts as good deed, never leaves 0 hunters)
+  const initialCamperIds = Array.from(campIds);
+  for (const cId of initialCamperIds) {
+    if (living.length - campIds.size <= 1) break;
+    const camper = state.tributes[cId];
+    if (!camper || !camper.loverId) continue;
+    const partner = living.find((m) => m.id === camper.loverId && !campIds.has(m.id));
+    if (!partner) continue;
+    if (getEffectiveMorality(partner) === 'evil') continue;
+    if (rollChance(0.5)) {
+      campIds.add(partner.id);
+      recordGoodDeed(partner, camper, state, 'staying back at camp with them');
+    }
+  }
+
+  const campMembers = living.filter((m) => campIds.has(m.id));
+  const hunters = living.filter((m) => !campIds.has(m.id));
+
+  // 4. Split large hunting forces into subgroups (keeping romantic partners together)
+  const huntingGroups: TributeState[][] = [];
+  if (hunters.length > 0) {
+    const minGroupSize =
+      hunters.length >= 24 ? 6 : hunters.length >= 15 ? 5 : hunters.length >= 8 ? 4 : hunters.length;
+    if (hunters.length < 8) {
+      huntingGroups.push(hunters);
+    } else {
+      const numGroups = Math.max(2, Math.floor(hunters.length / minGroupSize));
+      const buckets: TributeState[][] = Array.from({ length: numGroups }, () => []);
+
+      // Group romantic pairs together as indivisible units
+      const pairedIds = new Set<string>();
+      const units: TributeState[][] = [];
+      for (const h of hunters) {
+        if (pairedIds.has(h.id)) continue;
+        const partner = h.loverId
+          ? hunters.find((other) => other.id === h.loverId && !pairedIds.has(other.id))
+          : undefined;
+        if (partner) {
+          pairedIds.add(h.id);
+          pairedIds.add(partner.id);
+          units.push([h, partner]);
+        } else {
+          pairedIds.add(h.id);
+          units.push([h]);
+        }
+      }
+
+      // Place pairs first, then singles into the smallest bucket so remainder spreads evenly
+      const pairUnits = shuffle(units.filter((u) => u.length === 2));
+      const singleUnits = shuffle(units.filter((u) => u.length === 1));
+      for (const unit of [...pairUnits, ...singleUnits]) {
+        buckets.sort((a, b) => a.length - b.length);
+        buckets[0].push(...unit);
+      }
+
+      for (const b of buckets) {
+        if (b.length > 0) huntingGroups.push(b);
+      }
+    }
+  }
+
+  const totalSubgroups = (campMembers.length > 0 ? 1 : 0) + huntingGroups.length;
+  const isSplit = totalSubgroups >= 2;
+
+  if (campMembers.length > 0) {
+    const campSubId = `${teamId}_camp`;
+    const campLeader =
+      campMembers.find((m) => m.id === team.leaderId) ?? electTemporaryLeader(campMembers);
+    for (const m of campMembers) {
+      m.currentSubgroupId = campSubId;
+      m.separatedFromTeam = isSplit;
+      m.temporaryLeaderId = campLeader.id;
+    }
+  }
+
+  for (let i = 0; i < huntingGroups.length; i++) {
+    const grp = huntingGroups[i];
+    const huntSubId = `${teamId}_hunt_${i}`;
+    const huntLeader =
+      grp.find((m) => m.id === team.leaderId) ?? electTemporaryLeader(grp);
+    for (const m of grp) {
+      m.currentSubgroupId = huntSubId;
+      m.separatedFromTeam = isSplit;
+      m.temporaryLeaderId = huntLeader.id;
+    }
+  }
+
+  if (isSplit) {
+    const leaderName = state.tributes[team.leaderId]?.name ?? living[0].name;
+    const parts: string[] = [];
+    if (campMembers.length > 0) {
+      parts.push(`${formatTributeNames(campMembers)} ${pv(campMembers, 'stays', 'stay')} to guard camp`);
+    }
+    if (huntingGroups.length === 1) {
+      parts.push(`${formatTributeNames(huntingGroups[0])} ${pv(huntingGroups[0], 'heads', 'head')} out to hunt`);
+    } else if (huntingGroups.length > 1) {
+      const huntDesc = huntingGroups
+        .map((g) => `(${formatTributeNames(g)})`)
+        .join(' and ');
+      parts.push(`the rest split into ${huntingGroups.length} hunting groups: ${huntDesc}`);
+    }
+    locLogs.push({
+      id: nextId('log'),
+      category: 'movement',
+      text: `${leaderName}'s team divides up for the day: ${parts.join(', while ')}.`,
+      involvedIds: living.map((m) => m.id),
+    });
+  }
+
+  return { teamId, campMembers, huntingGroups };
+}
+
+function buildCampTargetsInLoc(
+  state: EngineState,
+  loc: LocationId,
+  actingParty: TributeState[],
+  campDefendersByOwnerKey: Map<string, TributeState[]>
+): RandomEncounterCampTarget[] {
+  const actingIds = new Set(actingParty.map((m) => m.id));
+  const actingTeamIds = new Set(
+    actingParty.map((m) => m.teamId).filter((id): id is string => Boolean(id))
+  );
+  const targets: RandomEncounterCampTarget[] = [];
+  const seenOwnerKeys = new Set<string>();
+
+  for (const p of getActiveParties(state)) {
+    const aliveInLoc = p.filter((m) => m.alive && m.location === loc);
+    if (aliveInLoc.length === 0) continue;
+    const teamId = aliveInLoc[0].teamId && state.teams[aliveInLoc[0].teamId] ? aliveInLoc[0].teamId : null;
+    const ownerKey = teamId ?? `solo_${aliveInLoc[0].id}`;
+    if (seenOwnerKeys.has(ownerKey)) continue;
+    seenOwnerKeys.add(ownerKey);
+
+    if (
+      aliveInLoc.some(
+        (m) => actingIds.has(m.id) || (m.teamId !== null && actingTeamIds.has(m.teamId))
+      )
+    ) {
+      continue;
+    }
+
+    const defenders = (campDefendersByOwnerKey.get(ownerKey) ?? []).filter(
+      (d) => d.alive && d.location === loc
+    );
+    targets.push({
+      campTeamId: teamId,
+      allOwners: aliveInLoc,
+      defenders,
+      isOccupied: defenders.length > 0,
+    });
+  }
+
+  return targets;
+}
+
 function handleDayFoodHunting(
   party: TributeState[],
   craftedIds: Set<string>,
@@ -2191,7 +2908,7 @@ function handleDayFoodHunting(
 
   const runSubHunt = (
     group: TributeState[]
-  ): { meatLbs: number; isDeer: boolean; isGroosling: boolean; desc: string } => {
+  ): { meatLbs: number; isDeer: boolean; rabbits: number; grooslings: number } => {
     const bestInt = Math.max(...group.map((g) => g.int));
     const baseChance = Math.max(0, 0.16 + bestInt * 0.08);
     let weaponBonus = 0;
@@ -2208,19 +2925,19 @@ function handleDayFoodHunting(
     }
 
     if (!rollChance(Math.min(1, baseChance + weaponBonus))) {
-      return { meatLbs: 0, isDeer: false, isGroosling: false, desc: '' };
+      return { meatLbs: 0, isDeer: false, rabbits: 0, grooslings: 0 };
     }
 
     const r = Math.random();
     if (hasTier2Plus) {
-      if (r < 0.45) return { meatLbs: 4, isDeer: false, isGroosling: false, desc: 'a wild rabbit (4 lbs)' };
-      if (r < 0.75) return { meatLbs: 5, isDeer: false, isGroosling: true, desc: 'a groosling (5 lbs)' };
-      if (r < 0.95) return { meatLbs: 8, isDeer: false, isGroosling: false, desc: 'two rabbits (8 lbs)' };
-      return { meatLbs: 15, isDeer: true, isGroosling: false, desc: 'a full deer' };
+      if (r < 0.45) return { meatLbs: 4, isDeer: false, rabbits: 1, grooslings: 0 };
+      if (r < 0.75) return { meatLbs: 5, isDeer: false, rabbits: 0, grooslings: 1 };
+      if (r < 0.95) return { meatLbs: 8, isDeer: false, rabbits: 2, grooslings: 0 };
+      return { meatLbs: 15, isDeer: true, rabbits: 0, grooslings: 0 };
     } else {
-      if (r < 0.5) return { meatLbs: 4, isDeer: false, isGroosling: false, desc: 'a wild rabbit (4 lbs)' };
-      if (r < 0.8) return { meatLbs: 5, isDeer: false, isGroosling: true, desc: 'a groosling (5 lbs)' };
-      return { meatLbs: 8, isDeer: false, isGroosling: false, desc: 'two rabbits (8 lbs)' };
+      if (r < 0.5) return { meatLbs: 4, isDeer: false, rabbits: 1, grooslings: 0 };
+      if (r < 0.8) return { meatLbs: 5, isDeer: false, rabbits: 0, grooslings: 1 };
+      return { meatLbs: 8, isDeer: false, rabbits: 2, grooslings: 0 };
     }
   };
 
@@ -2254,22 +2971,39 @@ function handleDayFoodHunting(
   let caughtDeer = false;
   let totalRegMeat = 0;
   let totalGrooslingMeat = 0;
-  const catchDescs: string[] = [];
+  let totalRabbits = 0;
+  let totalGrooslings = 0;
 
   for (const sg of subGroups) {
     const res = runSubHunt(sg);
     if (res.isDeer) {
       caughtDeer = true;
-      catchDescs.push(res.desc);
       break;
     }
     if (res.meatLbs > 0) {
-      catchDescs.push(res.desc);
-      if (res.isGroosling) totalGrooslingMeat += res.meatLbs;
+      totalRabbits += res.rabbits;
+      totalGrooslings += res.grooslings;
+      if (res.grooslings > 0) totalGrooslingMeat += res.meatLbs;
       else totalRegMeat += res.meatLbs;
     }
   }
 
+  const countWord = (n: number): string => {
+    const words: Record<number, string> = {
+      2: 'two',
+      3: 'three',
+      4: 'four',
+      5: 'five',
+      6: 'six',
+      7: 'seven',
+      8: 'eight',
+      9: 'nine',
+      10: 'ten',
+    };
+    return words[n] ?? String(n);
+  };
+
+  const atCornucopia = hunters[0].location === 'cornucopia';
   const allLiving = party.filter((p) => p.alive);
   const hNames = formatTributeNames(hunters);
   if (caughtDeer) {
@@ -2280,11 +3014,16 @@ function handleDayFoodHunting(
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: pickRandom([
-        `${hNames} ${pv(hunters, 'brings', 'bring')} down a deer, filling food capacity for ${targetRef}.`,
-        `${hNames} ${pv(hunters, 'tracks', 'track')} and ${pv(hunters, 'kills', 'kill')} a large deer, packing away plenty of meat for ${targetRef}.`,
-        `A patient stalk pays off as ${hNames} ${pv(hunters, 'takes', 'take')} down a full deer, stocking up food for ${targetRef}.`,
-      ]),
+      text: atCornucopia
+        ? pickRandom([
+            `${hNames} ${pv(hunters, 'spots', 'spot')} a stray deer near the treeline edging the Cornucopia and ${pv(hunters, 'brings', 'bring')} it down, filling food capacity for ${targetRef}.`,
+            `${hNames} ${pv(hunters, 'takes', 'take')} down a deer wandering along the Cornucopia's grassy outskirts, stocking up food for ${targetRef}.`,
+          ])
+        : pickRandom([
+            `${hNames} ${pv(hunters, 'brings', 'bring')} down a deer, filling food capacity for ${targetRef}.`,
+            `${hNames} ${pv(hunters, 'tracks', 'track')} and ${pv(hunters, 'kills', 'kill')} a large deer, packing away plenty of meat for ${targetRef}.`,
+            `A patient stalk pays off as ${hNames} ${pv(hunters, 'takes', 'take')} down a full deer, stocking up food for ${targetRef}.`,
+          ]),
       involvedIds: allLiving.map((m) => m.id),
       isRoutineSustenance: true,
     });
@@ -2295,16 +3034,33 @@ function handleDayFoodHunting(
       if (regShare > 0) addFoodToTribute(m, regShare, false, false);
       if (groosShare > 0) addFoodToTribute(m, groosShare, false, true);
     }
+    const catchDescs: string[] = [];
+    if (totalRabbits === 1) {
+      catchDescs.push('a wild rabbit (4 lbs)');
+    } else if (totalRabbits > 1) {
+      catchDescs.push(`${countWord(totalRabbits)} rabbits (${totalRabbits * 4} lbs)`);
+    }
+    if (totalGrooslings === 1) {
+      catchDescs.push('a groosling (5 lbs)');
+    } else if (totalGrooslings > 1) {
+      catchDescs.push(`${countWord(totalGrooslings)} grooslings (${totalGrooslings * 5} lbs)`);
+    }
     const catchList = formatNameList(catchDescs);
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: pickRandom([
-        `${hNames} ${pv(hunters, 'hunts', 'hunt')} successfully and ${pv(hunters, 'catches', 'catch')} ${catchList}.`,
-        `${hNames} ${pv(hunters, 'forages', 'forage')} and ${pv(hunters, 'hunts', 'hunt')} through the brush, bagging ${catchList}.`,
-        `${hNames} ${pv(hunters, 'returns', 'return')} from a successful hunt with ${catchList}.`,
-        `Tracking small game, ${hNames} ${pv(hunters, 'manages', 'manage')} to catch ${catchList}.`,
-      ]),
+      text: atCornucopia
+        ? pickRandom([
+            `${hNames} ${pv(hunters, 'ventures', 'venture')} to the treeline edge around the Cornucopia and ${pv(hunters, 'catches', 'catch')} ${catchList}.`,
+            `${hNames} ${pv(hunters, 'forages', 'forage')} along the grassy outskirts of the Cornucopia, bagging ${catchList}.`,
+            `${hNames} ${pv(hunters, 'flushes', 'flush')} small game along the Cornucopia's perimeter and ${pv(hunters, 'returns', 'return')} with ${catchList}.`,
+          ])
+        : pickRandom([
+            `${hNames} ${pv(hunters, 'hunts', 'hunt')} successfully and ${pv(hunters, 'catches', 'catch')} ${catchList}.`,
+            `${hNames} ${pv(hunters, 'forages', 'forage')} and ${pv(hunters, 'hunts', 'hunt')} through the brush, bagging ${catchList}.`,
+            `${hNames} ${pv(hunters, 'returns', 'return')} from a successful hunt with ${catchList}.`,
+            `Tracking small game, ${hNames} ${pv(hunters, 'manages', 'manage')} to catch ${catchList}.`,
+          ]),
       involvedIds: hunters.map((h) => h.id),
       isRoutineSustenance: true,
     });
@@ -2312,12 +3068,18 @@ function handleDayFoodHunting(
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: pickRandom([
-        `${hNames} ${pv(hunters, 'searches', 'search')} for game, but ${pv(hunters, 'returns', 'return')} empty-handed.`,
-        `${hNames} ${pv(hunters, 'spends', 'spend')} hours stalking the brush without catching any food.`,
-        `Game is scarce today—${hNames} ${pv(hunters, 'comes', 'come')} back from hunting with nothing.`,
-        `${hNames} ${pv(hunters, 'tracks', 'track')} signs of wildlife for miles, only to come up empty-handed.`,
-      ]),
+      text: atCornucopia
+        ? pickRandom([
+            `${hNames} ${pv(hunters, 'searches', 'search')} the grassy outskirts of the Cornucopia for food, but ${pv(hunters, 'returns', 'return')} empty-handed.`,
+            `${hNames} ${pv(hunters, 'combs', 'comb')} the treeline edge around the Cornucopia without catching any game.`,
+            `Little game ventures near the Cornucopia today—${hNames} ${pv(hunters, 'comes', 'come')} back empty-handed.`,
+          ])
+        : pickRandom([
+            `${hNames} ${pv(hunters, 'searches', 'search')} for game, but ${pv(hunters, 'returns', 'return')} empty-handed.`,
+            `${hNames} ${pv(hunters, 'spends', 'spend')} hours stalking the brush without catching any food.`,
+            `Game is scarce today—${hNames} ${pv(hunters, 'comes', 'come')} back from hunting with nothing.`,
+            `${hNames} ${pv(hunters, 'tracks', 'track')} signs of wildlife for miles, only to come up empty-handed.`,
+          ]),
       involvedIds: hunters.map((h) => h.id),
       isRoutineSustenance: true,
     });
@@ -2472,8 +3234,8 @@ export function advanceSimulation(prevState: EngineState): {
   if (state.pendingPhase.type === 'day') {
     const dayNum = state.pendingPhase.dayNumber;
 
-    // Check 5% Arena Event before regular Day (skip Day 1 since Bloodbath just happened)
-    if (!state.pendingPhase.skipRandomEvent && dayNum >= 2) {
+    // Check 5% Arena Event before regular Day (skip Day 1 since Bloodbath just happened, and skip post-Final-Event showdown)
+    if (!state.pendingPhase.skipRandomEvent && !state.finalEventOccurred && dayNum >= 2) {
       const eventPage = runArenaDisasterOrRestock(state, dayNum, false);
       if (eventPage) {
         if (checkSameTeamOrEndgame(state, eventPage.entries, eventPage.title)) {
@@ -2493,6 +3255,7 @@ export function advanceSimulation(prevState: EngineState): {
     }
 
     const phaseLabel = `Day ${dayNum}`;
+    resetPhaseTransientFlags(state);
     state.isNightPhase = false;
     state.nightGoodDeedsThisPhase = [];
     const startBannerLocation = pickMostPopulatedLocation(state);
@@ -2508,6 +3271,7 @@ export function advanceSimulation(prevState: EngineState): {
     const isFoggy = rollChance(0.05);
     state.isHeatwaveDay = isHeatwave;
     state.isFoggy = isFoggy;
+    state.isThunderstormPhase = isThunderstorm;
 
     if (isThunderstorm) {
       introLogs.push({
@@ -2533,11 +3297,13 @@ export function advanceSimulation(prevState: EngineState): {
       introLogs.push({
         id: nextId('log'),
         category: 'hazard',
-        text: pickRandom([
-          `A blistering heatwave bakes the arena under a merciless sun—tributes must drink an extra gallon of water during the day before searching for food or water.`,
-          `Scorching heat settles over every region of the arena, draining tributes' stamina and forcing them to drink an extra gallon of water during the day.`,
-          `The Gamemakers crank up the temperature into a punishing heatwave, forcing tributes to consume extra water during the day to stave off severe dehydration.`,
-        ]),
+        text: state.finalEventOccurred
+          ? `A blistering heatwave bakes the Cornucopia under a merciless sun—tributes must drink an extra gallon of water during the day.`
+          : pickRandom([
+              `A blistering heatwave bakes the arena under a merciless sun—tributes must drink an extra gallon of water during the day before searching for food or water.`,
+              `Scorching heat settles over every region of the arena, draining tributes' stamina and forcing them to drink an extra gallon of water during the day.`,
+              `The Gamemakers crank up the temperature into a punishing heatwave, forcing tributes to consume extra water during the day to stave off severe dehydration.`,
+            ]),
       });
     }
     if (isFoggy) {
@@ -2551,6 +3317,30 @@ export function advanceSimulation(prevState: EngineState): {
         ]),
       });
     }
+
+    // Check for "Two Victors from the Same District" Gamemaker rule change at start of Day
+    if (!state.twoSameDistrictVictorsRuleActive) {
+      const livingDayStart = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter((t) => t.alive);
+      if (livingDayStart.length <= 10) {
+        const hasRomanticTeammates = livingDayStart.some((t) => {
+          if (!t.loverId || !t.teamId) return false;
+          const lover = state.tributes[t.loverId];
+          return Boolean(lover && lover.alive && lover.teamId === t.teamId);
+        });
+        if (hasRomanticTeammates && rollChance(0.1)) {
+          state.twoSameDistrictVictorsRuleActive = true;
+          introLogs.push({
+            id: nextId('log'),
+            category: 'social',
+            text: `A stunning announcement echoes across the arena: the Gamemakers have changed the rules! Two tributes from the same district may now win the Hunger Games together.`,
+          });
+        }
+      }
+    }
+
+    syncSleepingSyrupAndCamouflage(state, introLogs);
 
     // Beginning of Day: determine location changes for all parties first
     const arrivalLogsByLoc = createLocationLogBuckets();
@@ -2645,152 +3435,297 @@ export function advanceSimulation(prevState: EngineState): {
           )
         );
 
-        for (const partySnapshot of partiesInLoc) {
-          // Dynamically include any tribute who joined this team earlier in this same Day phase
-          const seedTeamId = partySnapshot.find((p) => p.alive && p.teamId)?.teamId ?? null;
-          const refreshedSource =
-            seedTeamId && state.teams[seedTeamId]
-              ? getTeamMembers(state, seedTeamId).filter(
-                  (m) => m.location === loc && !tempWanderedOffIds.has(m.id)
-                )
-              : partySnapshot;
-          const party = refreshedSource.filter(
+        // STEP 1 (Lockstep): Rain water, weapon crafting, poison coating, camp/hunting splits, & day camp supply theft
+        const isPostFinalShowdown = state.finalEventOccurred;
+        const craftedIdsAll = new Set<string>();
+        const campDefendersByOwnerKey = new Map<string, TributeState[]>();
+        interface ActiveHuntingEntry {
+          id: string;
+          members: TributeState[];
+          randResult?: RandomEncounterStepResult;
+        }
+        const huntingEntries: ActiveHuntingEntry[] = [];
+
+        for (const party of partiesInLoc) {
+          const aliveParty = party.filter(
             (p) =>
               p.alive &&
               !isCriticallyIncapacitated(state, p) &&
-              !actedTributeIds.has(p.id)
+              !p.inTreeStandoffId &&
+              !p.watchingTreeStandoffId
           );
-          if (party.length === 0) continue;
-          for (const m of party) actedTributeIds.add(m.id);
+          if (aliveParty.length === 0) continue;
 
-          if (isRaining && party.some((m) => m.int >= 1)) {
-            for (const m of party) addWaterToTribute(m, 0.5, true);
+          if (isRaining && aliveParty.some((m) => m.int >= 1)) {
+            for (const m of aliveParty) addWaterToTribute(m, 0.5, true);
           }
 
-          const craftedIds = handleDayCrafting(state, party, locLogs);
+          if (isPostFinalShowdown) {
+            tryCoatPartyWeaponsWithPoison(state, aliveParty, locLogs);
+            huntingEntries.push({
+              id: nextId('hunt'),
+              members: aliveParty,
+            });
+            continue;
+          }
+
+          const craftedIds = handleDayCrafting(state, aliveParty, locLogs);
+          for (const cid of craftedIds) craftedIdsAll.add(cid);
           if (craftedIds.size > 0) refreshAllTributePeaks(state);
 
-          tryCoatPartyWeaponsWithPoison(state, party, locLogs);
+          tryCoatPartyWeaponsWithPoison(state, aliveParty, locLogs);
 
-          const livingBeforeEnc = party.filter(
-            (p) => p.alive && !isCriticallyIncapacitated(state, p)
-          );
-          if (livingBeforeEnc.length === 0) continue;
+          const split = splitPartyIntoCampAndHuntingGroups(state, aliveParty, locLogs);
 
-          const teamIdBeforeByTribute = new Map<string, string | null>(
-            livingBeforeEnc.map((m) => [m.id, m.teamId])
-          );
-
-          const otherPartiesInArea = buildOtherTargetablePartiesInLoc(
-            state,
-            loc,
-            livingBeforeEnc,
-            wanderedOriginTeamById
-          );
-
-          const preRoll = preRollRandomEncounter(state, livingBeforeEnc, otherPartiesInArea);
-          const encResult = resolvePartyHuntAndEncounter(
-            state,
-            livingBeforeEnc,
-            otherPartiesInArea,
-            preRoll,
-            locLogs,
-            phaseLabel,
-            {
-              isNight: false,
-              fireLitTributeIds: new Set<string>(),
-              mutteringTributeIds: mutteringIds,
-            }
-          );
-
-          if (state.gameOver) break;
-
-          const livingAfterEnc = livingBeforeEnc.filter(
-            (p) => p.alive && !isCriticallyIncapacitated(state, p)
-          );
-          if (livingAfterEnc.length > 0 && !encResult.skipRemainingDayHunting) {
-            // Group remaining day activities by CURRENT team (supporting mid-phase team joins!)
-            const huntGroups = new Map<string, TributeState[]>();
-            for (const m of livingAfterEnc) {
-              const prevTeamId = teamIdBeforeByTribute.get(m.id) ?? null;
-              const joinedNewTeam = Boolean(
-                m.teamId && m.teamId !== prevTeamId && state.teams[m.teamId]
+          // Check Day Camp Supply Theft betrayal if a team left campers behind while hunters are out
+          let finalCampMembers = split.campMembers;
+          const allHuntersFlat = split.huntingGroups.flat();
+          if (
+            split.teamId &&
+            state.teams[split.teamId] &&
+            finalCampMembers.length > 0 &&
+            allHuntersFlat.length > 0 &&
+            !state.gameOver
+          ) {
+            const theftRes = attemptDayCampSupplyTheftBetrayal(
+              state,
+              state.teams[split.teamId],
+              finalCampMembers,
+              allHuntersFlat,
+              dayNum,
+              locLogs,
+              phaseLabel,
+              (partyA, partyB) => {
+                resolveTeamVsTeamCombat(state, partyA, partyB, locLogs, phaseLabel, {
+                  fromTeammates: true,
+                });
+              }
+            );
+            if (theftRes.betrayed) {
+              const thiefSet = new Set(theftRes.thiefIds);
+              finalCampMembers = finalCampMembers.filter(
+                (m) => m.alive && !thiefSet.has(m.id)
               );
-              if (joinedNewTeam && m.teamId) {
-                const fullNewTeam = getTeamMembers(state, m.teamId).filter(
-                  (tm) =>
-                    tm.alive &&
-                    tm.location === loc &&
-                    !isCriticallyIncapacitated(state, tm) &&
-                    !tempWanderedOffIds.has(tm.id)
+              // Surviving thieves who stayed in this location become their own hunting group
+              const aliveThievesInLoc = theftRes.thiefIds
+                .map((id) => state.tributes[id])
+                .filter(
+                  (t): t is TributeState =>
+                    Boolean(t && t.alive && t.location === loc && !isCriticallyIncapacitated(state, t))
                 );
-                const newTeamHasNotActedYet = fullNewTeam.some(
-                  (tm) => tm.id !== m.id && !actedTributeIds.has(tm.id)
-                );
-                if (newTeamHasNotActedYet) {
-                  // Defer to the new team's turn later in this phase so they act together
-                  actedTributeIds.delete(m.id);
-                  continue;
-                }
-                // New team already took its turn: run remaining day activities WITH the full new team
-                const key = m.teamId;
-                if (!huntGroups.has(key)) {
-                  huntGroups.set(key, fullNewTeam);
-                }
-                continue;
-              }
-              const key = m.teamId ?? `solo_${m.id}`;
-              if (!huntGroups.has(key)) huntGroups.set(key, []);
-              if (!huntGroups.get(key)!.some((x) => x.id === m.id)) {
-                huntGroups.get(key)!.push(m);
-              }
-            }
-            for (const grp of huntGroups.values()) {
-              if (isHeatwave) {
-                const needDrink = grp.filter(
-                  (m) => m.alive && !heatwaveDrankIds.has(m.id)
-                );
-                if (needDrink.length > 0) {
-                  processHeatwaveDayDrinking(state, needDrink, locLogs, phaseLabel);
-                  for (const m of needDrink) heatwaveDrankIds.add(m.id);
-                }
-              }
-              const aliveForHunt = grp.filter(
-                (m) => m.alive && !isCriticallyIncapacitated(state, m)
-              );
-              if (aliveForHunt.length === 0) continue;
-              handleDayFoodHunting(aliveForHunt, craftedIds, locLogs);
-              const nonCrafters = aliveForHunt.filter((p) => !craftedIds.has(p.id));
-              if (nonCrafters.length > 0) {
-                handleDayWaterHunting(state, nonCrafters, locLogs);
+              if (aliveThievesInLoc.length > 0) {
+                huntingEntries.push({
+                  id: nextId('hunt'),
+                  members: aliveThievesInLoc,
+                });
               }
             }
           }
 
-          if (isThunderstorm) {
-            for (const m of livingAfterEnc) {
-              if (m.alive && rollChance(0.001)) {
-                recordHazardEncounter(m);
-                recordLightningStrike(m, phaseLabel);
-                locLogs.push({
-                  id: nextId('log'),
-                  category: 'hazard',
-                  text: `A sudden bolt of lightning arcs down from the storm and strikes ${m.name} dead!`,
-                  involvedIds: [m.id],
-                });
-                killTribute(
-                  state,
-                  m,
-                  'struck by lightning during a thunderstorm',
-                  phaseLabel,
-                  locLogs
-                );
-              }
+          const ownerKey = split.teamId ?? `solo_${aliveParty[0].id}`;
+          if (finalCampMembers.length > 0) {
+            campDefendersByOwnerKey.set(ownerKey, finalCampMembers);
+          }
+          for (const hg of split.huntingGroups) {
+            const aliveHg = hg.filter(
+              (m) => m.alive && m.location === loc && !isCriticallyIncapacitated(state, m)
+            );
+            if (aliveHg.length > 0) {
+              huntingEntries.push({
+                id: nextId('hunt'),
+                members: aliveHg,
+              });
             }
           }
         }
 
-        // Ensure any remaining living non-incapacitated tributes in this location who skipped hunting still drink during a heatwave
+        // Helper to build targetable roaming parties (other hunting subgroups + wandered-off solos; NOT camp groups)
+        const buildOtherHuntingPartiesFor = (actingEntry: ActiveHuntingEntry): TributeState[][] => {
+          const actingAlive = actingEntry.members.filter((m) => m.alive && m.location === loc);
+          const actingIds = new Set(actingAlive.map((m) => m.id));
+          const actingTeamIds = new Set(
+            actingAlive.map((m) => m.teamId).filter((id): id is string => Boolean(id))
+          );
+          const others: TributeState[][] = [];
+          for (const otherEntry of huntingEntries) {
+            if (otherEntry.id === actingEntry.id) continue;
+            const otherAlive = otherEntry.members.filter(
+              (m) =>
+                m.alive &&
+                m.location === loc &&
+                !actingIds.has(m.id) &&
+                !(m.teamId !== null && actingTeamIds.has(m.teamId))
+            );
+            if (otherAlive.length > 0) others.push(otherAlive);
+          }
+          // Add temporarily wandered-off tributes as solo encounter targets
+          for (const [wId, origTeamId] of wanderedOriginTeamById.entries()) {
+            const w = state.tributes[wId];
+            if (!w || !w.alive || w.location !== loc) continue;
+            if (w.teamId !== origTeamId) continue;
+            if (actingIds.has(w.id)) continue;
+            if (w.teamId !== null && actingTeamIds.has(w.teamId)) continue;
+            others.push([w]);
+          }
+          return others;
+        };
+
+        // STEP 2 (Lockstep): All hunting groups & solos take turns rolling random encounters (skipped in post-Final-Event showdown)
+        if (!isPostFinalShowdown) {
+          const shuffledRandomOrder = shuffle([...huntingEntries]);
+          for (const entry of shuffledRandomOrder) {
+            if (state.gameOver) break;
+            const aliveParty = entry.members.filter(
+              (p) => p.alive && p.location === loc && !isCriticallyIncapacitated(state, p)
+            );
+            if (aliveParty.length === 0) continue;
+
+            const otherHunting = buildOtherHuntingPartiesFor(entry);
+            const campTargets = buildCampTargetsInLoc(
+              state,
+              loc,
+              aliveParty,
+              campDefendersByOwnerKey
+            );
+            const preRoll = preRollRandomEncounter(
+              state,
+              aliveParty,
+              otherHunting,
+              campTargets
+            );
+            entry.randResult = resolveRandomEncounterForParty(
+              state,
+              aliveParty,
+              preRoll,
+              locLogs,
+              phaseLabel
+            );
+          }
+        }
+
+        // STEP 3 (Lockstep): Heatwave drinking, plus food & water hunting (hunting skipped in post-Final-Event showdown)
+        if (!state.gameOver) {
+          for (const entry of shuffle([...huntingEntries])) {
+            if (state.gameOver) break;
+            const aliveForHunt = entry.members.filter(
+              (m) =>
+                m.alive &&
+                m.location === loc &&
+                !isCriticallyIncapacitated(state, m) &&
+                !m.craftedWeaponToday
+            );
+            if (aliveForHunt.length === 0) continue;
+
+            if (isHeatwave) {
+              const needDrink = aliveForHunt.filter(
+                (m) => m.alive && !heatwaveDrankIds.has(m.id)
+              );
+              if (needDrink.length > 0) {
+                processHeatwaveDayDrinking(state, needDrink, locLogs, phaseLabel);
+                for (const m of needDrink) heatwaveDrankIds.add(m.id);
+              }
+            }
+
+            if (isPostFinalShowdown) continue;
+
+            const stillAliveForHunt = aliveForHunt.filter(
+              (m) => m.alive && !isCriticallyIncapacitated(state, m)
+            );
+            if (stillAliveForHunt.length === 0) continue;
+
+            if (!entry.randResult?.skipFoodHunting) {
+              handleDayFoodHunting(stillAliveForHunt, craftedIdsAll, locLogs);
+            }
+            handleDayWaterHunting(state, stillAliveForHunt, locLogs);
+          }
+        }
+
+        // STEP 4 (Lockstep): All hunting groups & solos hunt for tributes (including queued occupied-camp encounters)
+        if (!state.gameOver) {
+          for (const entry of shuffle([...huntingEntries])) {
+            if (state.gameOver) break;
+            const aliveParty = entry.members.filter(
+              (p) =>
+                p.alive &&
+                p.location === loc &&
+                !isCriticallyIncapacitated(state, p) &&
+                !actedTributeIds.has(p.id)
+            );
+            if (aliveParty.length === 0) continue;
+            for (const m of aliveParty) actedTributeIds.add(m.id);
+
+            const otherHunting = buildOtherHuntingPartiesFor(entry);
+            resolveTributeEncounterForParty(
+              state,
+              aliveParty,
+              otherHunting,
+              locLogs,
+              phaseLabel,
+              {
+                forcedMutualSpot: entry.randResult?.forcedMutualSpot,
+                hasTrackerJackers: entry.randResult?.hasTrackerJackers,
+                forcedCampEncounter: entry.randResult?.queuedCampEncounter,
+                nightFireOptions: {
+                  isNight: false,
+                  fireLitTributeIds: new Set<string>(),
+                  mutteringTributeIds: mutteringIds,
+                },
+              }
+            );
+          }
+        }
+
+        // Resolve any Forest tree-climbing standoffs after location combat finishes
+        if (!state.gameOver) {
+          resolvePendingTreeStandoffsPostCombat(state, loc, locLogs, phaseLabel);
+        }
+
+        // Thunderstorm lightning check across everyone still in this location
+        if (isThunderstorm && !state.gameOver) {
+          const stormTributes = state.tributeOrder
+            .map((id) => state.tributes[id])
+            .filter((t) => t.alive && t.location === loc);
+          for (const m of stormTributes) {
+            if (m.alive && rollChance(0.005)) {
+              recordHazardEncounter(m);
+              recordLightningStrike(m, phaseLabel);
+              locLogs.push({
+                id: nextId('log'),
+                category: 'hazard',
+                text: `A sudden bolt of lightning arcs down from the storm and strikes ${m.name} dead!`,
+                involvedIds: [m.id],
+              });
+              killTribute(
+                state,
+                m,
+                'struck by lightning during a thunderstorm',
+                phaseLabel,
+                locLogs
+              );
+            }
+          }
+        }
+
+        // STEP 5 (Regroup): Reunite split teams & wandered-off members, flush deferred psych damage, & treat urgent wounds
+        if (!state.gameOver) {
+          const regroupingInLoc = state.tributeOrder
+            .map((id) => state.tributes[id])
+            .filter((t) => t.alive && t.location === loc);
+          for (const t of regroupingInLoc) {
+            t.separatedFromTeam = false;
+            t.currentSubgroupId = undefined;
+            t.temporaryLeaderId = undefined;
+          }
+          flushDeferredRegroupPsych(state, regroupingInLoc, locLogs, phaseLabel);
+          const regroupedParties = getActiveParties(state).filter(
+            (p) => p[0].location === loc
+          );
+          for (const grp of regroupedParties) {
+            tryTreatAllCriticalInjuriesImmediate(state, grp, locLogs, phaseLabel);
+          }
+        }
+
+        // Ensure any remaining living non-incapacitated tributes in this location (e.g. campers) still drink during a heatwave
         if (isHeatwave && !state.gameOver) {
           const remainingForHeatwave = getActiveParties(state)
             .filter((p) => p[0].location === loc)
@@ -2854,7 +3789,9 @@ export function advanceSimulation(prevState: EngineState): {
       id: nextId('page'),
       kind: 'day',
       title: `Day ${dayNum}`,
-      subtitle: `Daylight activities across the arena`,
+      subtitle: state.finalEventOccurred
+        ? `Final showdown at the Cornucopia`
+        : `Daylight activities across the arena`,
       dayNumber: dayNum,
       bannerLocation: startBannerLocation,
       activeWeather: {
@@ -2862,6 +3799,13 @@ export function advanceSimulation(prevState: EngineState): {
         isThunderstorm,
         isHeatwave,
         isFoggy,
+        ...(state.finalEventOccurred
+          ? {
+              isFinalEvent: true,
+              hazardName: state.finalEventDisplayName ?? 'Final Event',
+              hazardLocations: ['forest', 'field', 'lake'] as LocationId[],
+            }
+          : {}),
       },
       entries,
       introEntries: introLogs,
@@ -2872,6 +3816,7 @@ export function advanceSimulation(prevState: EngineState): {
       romancesSnapshot: buildCurrentRomancesSnapshot(state),
     };
     state.isFoggy = false;
+    state.isThunderstormPhase = false;
     return { engineState: state, page };
   }
 
@@ -2889,8 +3834,8 @@ export function advanceSimulation(prevState: EngineState): {
     return { engineState: state, page: finalPage };
   }
 
-  // Check 10% Arena Event before regular Night
-  if (!state.pendingPhase.skipRandomEvent) {
+  // Check 10% Arena Event before regular Night (skipped in post-Final-Event showdown)
+  if (!state.pendingPhase.skipRandomEvent && !state.finalEventOccurred) {
     const eventPage = runArenaDisasterOrRestock(state, dayNum, true);
     if (eventPage) {
       if (checkSameTeamOrEndgame(state, eventPage.entries, eventPage.title)) {
@@ -2907,6 +3852,7 @@ export function advanceSimulation(prevState: EngineState): {
   }
 
   const phaseLabel = `Night ${dayNum}`;
+  resetPhaseTransientFlags(state);
   state.isNightPhase = true;
   state.nightGoodDeedsThisPhase = [];
   const startBannerLocation = pickMostPopulatedLocation(state);
@@ -2920,6 +3866,7 @@ export function advanceSimulation(prevState: EngineState): {
   const isFreezingNight = !isRaining && rollChance(0.1);
   const isFoggy = rollChance(0.05);
   state.isFoggy = isFoggy;
+  state.isThunderstormPhase = isThunderstorm;
 
   if (isThunderstorm) {
     introLogs.push({
@@ -2963,6 +3910,7 @@ export function advanceSimulation(prevState: EngineState): {
       ]),
     });
   }
+  syncSleepingSyrupAndCamouflage(state, introLogs);
 
   // Beginning of Night: determine location changes for all parties first
   const arrivalLogsByLoc = createLocationLogBuckets();
@@ -3055,7 +4003,12 @@ export function advanceSimulation(prevState: EngineState): {
 
         tryCoatPartyWeaponsWithPoison(state, living, locLogs);
 
-        const startedFire = treatFoodAndWaterForGroup(living, locLogs, isFreezingNight);
+        const startedFire = treatFoodAndWaterForGroup(
+          living,
+          locLogs,
+          isFreezingNight,
+          isRaining
+        );
         if (startedFire) {
           for (const m of living) {
             fireLitTributeIds.add(m.id);
@@ -3101,23 +4054,119 @@ export function advanceSimulation(prevState: EngineState): {
         }
       }
 
-      // Step 2: Nocturnal encounters & random encounters in this location (with Parachute Contest loot transfer)
-      const encounterPartiesInLoc = filterPartiesForPhase(
+      // Step 2 (Lockstep): All nocturnal random encounters first, then all nocturnal tribute encounters (with Parachute Contest loot transfer)
+      // Large teams (8+) split into hunting subgroups so random and nocturnal encounters use hunting groups
+      const rawEncounterPartiesInLoc = filterPartiesForPhase(
         allPartiesInLoc,
         tempWanderedOffIds
       );
-      for (const partySnapshot of encounterPartiesInLoc) {
+      const encounterPartiesInLoc: TributeState[][] = [];
+      for (const rawParty of rawEncounterPartiesInLoc) {
+        const active = rawParty.filter(
+          (p) =>
+            p.alive &&
+            p.location === loc &&
+            !isCriticallyIncapacitated(state, p) &&
+            !p.inTreeStandoffId &&
+            !p.watchingTreeStandoffId
+        );
+        const partyTeamId = active[0]?.teamId ?? null;
+        if (!state.finalEventOccurred && partyTeamId && state.teams[partyTeamId] && active.length >= 8) {
+          const team = state.teams[partyTeamId];
+          const minGroupSize =
+            active.length >= 24 ? 6 : active.length >= 15 ? 5 : 4;
+          const numGroups = Math.max(2, Math.floor(active.length / minGroupSize));
+          const buckets: TributeState[][] = Array.from({ length: numGroups }, () => []);
+          const pairedIds = new Set<string>();
+          const units: TributeState[][] = [];
+          for (const m of active) {
+            if (pairedIds.has(m.id)) continue;
+            const partner = m.loverId
+              ? active.find((o) => o.id === m.loverId && !pairedIds.has(o.id))
+              : undefined;
+            if (partner) {
+              pairedIds.add(m.id);
+              pairedIds.add(partner.id);
+              units.push([m, partner]);
+            } else {
+              pairedIds.add(m.id);
+              units.push([m]);
+            }
+          }
+          const pairUnits = shuffle(units.filter((u) => u.length === 2));
+          const singleUnits = shuffle(units.filter((u) => u.length === 1));
+          for (const unit of [...pairUnits, ...singleUnits]) {
+            buckets.sort((a, b) => a.length - b.length);
+            buckets[0].push(...unit);
+          }
+          for (let gIdx = 0; gIdx < buckets.length; gIdx++) {
+            const grp = buckets[gIdx];
+            if (grp.length === 0) continue;
+            const subId = `${partyTeamId}_night_${gIdx}`;
+            const subLeader =
+              grp.find((m) => m.id === team.leaderId) ?? electTemporaryLeader(grp);
+            for (const m of grp) {
+              m.currentSubgroupId = subId;
+              m.separatedFromTeam = true;
+              m.temporaryLeaderId = subLeader.id;
+            }
+            encounterPartiesInLoc.push(grp);
+          }
+        } else if (active.length > 0) {
+          encounterPartiesInLoc.push(active);
+        }
+      }
+
+      const nightRandResults = new Map<number, RandomEncounterStepResult>();
+      if (!state.finalEventOccurred) {
+        for (let idx = 0; idx < encounterPartiesInLoc.length; idx++) {
+          if (state.gameOver) break;
+          const partySnapshot = encounterPartiesInLoc[idx];
+          const party = partySnapshot.filter(
+            (p) =>
+              p.alive &&
+              p.location === loc &&
+              !isCriticallyIncapacitated(state, p) &&
+              !p.inTreeStandoffId &&
+              !p.watchingTreeStandoffId
+          );
+          if (party.length === 0) continue;
+          const otherPartiesInArea = buildOtherTargetablePartiesInLoc(
+            state,
+            loc,
+            party,
+            wanderedOriginTeamById
+          );
+          const preRoll = preRollRandomEncounter(state, party, otherPartiesInArea);
+          nightRandResults.set(
+            idx,
+            resolveRandomEncounterForParty(state, party, preRoll, locLogs, phaseLabel)
+          );
+        }
+      }
+
+      for (let idx = 0; idx < encounterPartiesInLoc.length; idx++) {
+        if (state.gameOver) break;
+        const partySnapshot = encounterPartiesInLoc[idx];
         const seedTeamId = partySnapshot.find((p) => p.alive && p.teamId)?.teamId ?? null;
+        const seedSubgroupId =
+          partySnapshot.find((p) => p.alive && p.currentSubgroupId)?.currentSubgroupId ?? null;
         const refreshedSource =
           seedTeamId && state.teams[seedTeamId]
             ? getTeamMembers(state, seedTeamId).filter(
-                (m) => m.location === loc && !tempWanderedOffIds.has(m.id)
+                (m) =>
+                  m.location === loc &&
+                  !tempWanderedOffIds.has(m.id) &&
+                  (!seedSubgroupId || m.currentSubgroupId === seedSubgroupId)
               )
             : partySnapshot;
         const party = refreshedSource.filter(
           (p) =>
             p.alive &&
+            p.location === loc &&
             !isCriticallyIncapacitated(state, p) &&
+            !p.inTreeStandoffId &&
+            !p.watchingTreeStandoffId &&
             !actedTributeIds.has(p.id)
         );
         if (party.length === 0) continue;
@@ -3138,127 +4187,148 @@ export function advanceSimulation(prevState: EngineState): {
           sparedBefore: Map<string, number>;
         }[] = [];
 
-        const preRoll = preRollRandomEncounter(state, party, otherPartiesInArea);
-        resolvePartyHuntAndEncounter(
+        const randRes = nightRandResults.get(idx);
+        resolveTributeEncounterForParty(
           state,
           party,
           otherPartiesInArea,
-          preRoll,
           locLogs,
           phaseLabel,
           {
-            isNight: true,
-            fireLitTributeIds,
-            mutteringTributeIds: mutteringIds,
-            onEncounterStarted: (actorParty, foundParty, encLogs) => {
-              const snapshotCounts = (grpA: TributeState[], grpB: TributeState[]) => {
-                const fledBefore = new Map<string, number>();
-                const sparedBefore = new Map<string, number>();
-                for (const t of [...grpA, ...grpB]) {
-                  fledBefore.set(t.id, t.stats.combatFlees);
-                  sparedBefore.set(t.id, t.sparedByIds.length);
-                }
-                return { fledBefore, sparedBefore };
-              };
-
-              const foundPlan = planPendingDonationsForParty(foundParty);
-              if (foundPlan.packages.length > 0) {
-                const { fledBefore, sparedBefore } = snapshotCounts(foundParty, actorParty);
-                pendingContests.push({
-                  packages: foundPlan.packages,
-                  recipientIds: foundParty.map((f) => f.id),
-                  rivalIds: actorParty.map((a) => a.id),
-                  fledBefore,
-                  sparedBefore,
-                });
-                encLogs.push({
-                  id: nextId('log'),
-                  category: 'combat',
-                  text: pickRandom([
-                    `Spotting a silver sponsor parachute drifting down to ${formatNameList(foundPlan.recipientNames)}, ${formatTributeNames(actorParty)} ${pv(actorParty, 'closes', 'close')} in right as the delivery lands!`,
-                    `The telltale chime and descent of a sponsor parachute for ${formatNameList(foundPlan.recipientNames)} gives away ${foundParty.length === 1 ? getPronouns(foundParty[0]).poss : 'their'} position, drawing ${formatTributeNames(actorParty)} straight to the drop!`,
-                  ]),
-                  involvedIds: [...actorParty.map((a) => a.id), ...foundParty.map((f) => f.id)],
-                });
-                return;
-              }
-              const actorPlan = planPendingDonationsForParty(actorParty);
-              if (actorPlan.packages.length > 0) {
-                const { fledBefore, sparedBefore } = snapshotCounts(actorParty, foundParty);
-                pendingContests.push({
-                  packages: actorPlan.packages,
-                  recipientIds: actorParty.map((a) => a.id),
-                  rivalIds: foundParty.map((f) => f.id),
-                  fledBefore,
-                  sparedBefore,
-                });
-                encLogs.push({
-                  id: nextId('log'),
-                  category: 'combat',
-                  text: pickRandom([
-                    `Just as a silver sponsor parachute drops in for ${formatNameList(actorPlan.recipientNames)}, ${formatTributeNames(foundParty)} ${pv(foundParty, 'spots', 'spot')} the delivery in the dark and ${pv(foundParty, 'moves', 'move')} in!`,
-                    `Catching sight of a sponsor parachute descending toward ${formatNameList(actorPlan.recipientNames)}, ${formatTributeNames(foundParty)} ${pv(foundParty, 'converges', 'converge')} on ${actorParty.length === 1 ? getPronouns(actorParty[0]).obj : 'them'} right as the capsule touches down!`,
-                  ]),
-                  involvedIds: [...actorParty.map((a) => a.id), ...foundParty.map((f) => f.id)],
-                });
-              }
-            },
-            onEncounterFinished: (_actorParty, _foundParty, encLogs) => {
-              for (const contest of pendingContests) {
-                const recipients = contest.recipientIds
-                  .map((id) => state.tributes[id])
-                  .filter((t): t is TributeState => Boolean(t));
-                const rivals = contest.rivalIds
-                  .map((id) => state.tributes[id])
-                  .filter((t): t is TributeState => Boolean(t));
-
-                const allied = recipients.some(
-                  (r) =>
-                    r.alive &&
-                    rivals.some((o) => o.alive && o.teamId && o.teamId === r.teamId)
-                );
-                const rivalHolders = rivals.filter(
-                  (o) =>
-                    o.alive &&
-                    o.stats.combatFlees === (contest.fledBefore.get(o.id) ?? 0) &&
-                    o.sparedByIds.length === (contest.sparedBefore.get(o.id) ?? 0)
-                );
-                const recipientsDefeatedOrFled = recipients.every(
-                  (r) =>
-                    !r.alive ||
-                    r.stats.combatFlees > (contest.fledBefore.get(r.id) ?? 0) ||
-                    r.sparedByIds.length > (contest.sparedBefore.get(r.id) ?? 0)
-                );
-
-                if (!allied && rivalHolders.length > 0 && recipientsDefeatedOrFled) {
-                  for (const pkg of contest.packages) {
-                    deliverDonationPackage(state, pkg, rivalHolders, encLogs, phaseLabel, true);
+            forcedMutualSpot: randRes?.forcedMutualSpot,
+            hasTrackerJackers: randRes?.hasTrackerJackers,
+            forcedCampEncounter: randRes?.queuedCampEncounter,
+            nightFireOptions: {
+              isNight: true,
+              fireLitTributeIds,
+              mutteringTributeIds: mutteringIds,
+              onEncounterStarted: (actorParty, foundParty, encLogs) => {
+                const snapshotCounts = (grpA: TributeState[], grpB: TributeState[]) => {
+                  const fledBefore = new Map<string, number>();
+                  const sparedBefore = new Map<string, number>();
+                  for (const t of [...grpA, ...grpB]) {
+                    fledBefore.set(t.id, t.stats.combatFlees);
+                    sparedBefore.set(t.id, t.sparedByIds.length);
                   }
-                } else {
-                  const aliveRecipients = recipients.filter((r) => r.alive);
-                  const fallbackWinners =
-                    aliveRecipients.length > 0
-                      ? aliveRecipients
-                      : rivals.filter((o) => o.alive);
-                  const stolen = aliveRecipients.length === 0;
-                  for (const pkg of contest.packages) {
-                    deliverDonationPackage(
-                      state,
-                      pkg,
-                      fallbackWinners,
-                      encLogs,
-                      phaseLabel,
-                      stolen
-                    );
+                  return { fledBefore, sparedBefore };
+                };
+
+                const foundPlan = planPendingDonationsForParty(foundParty);
+                if (foundPlan.packages.length > 0) {
+                  const { fledBefore, sparedBefore } = snapshotCounts(foundParty, actorParty);
+                  pendingContests.push({
+                    packages: foundPlan.packages,
+                    recipientIds: foundParty.map((f) => f.id),
+                    rivalIds: actorParty.map((a) => a.id),
+                    fledBefore,
+                    sparedBefore,
+                  });
+                  encLogs.push({
+                    id: nextId('log'),
+                    category: 'combat',
+                    text: pickRandom([
+                      `Spotting a silver sponsor parachute drifting down to ${formatNameList(foundPlan.recipientNames)}, ${formatTributeNames(actorParty)} ${pv(actorParty, 'closes', 'close')} in right as the delivery lands!`,
+                      `The telltale chime and descent of a sponsor parachute for ${formatNameList(foundPlan.recipientNames)} gives away ${foundParty.length === 1 ? getPronouns(foundParty[0]).poss : 'their'} position, drawing ${formatTributeNames(actorParty)} straight to the drop!`,
+                    ]),
+                    involvedIds: [...actorParty.map((a) => a.id), ...foundParty.map((f) => f.id)],
+                  });
+                  return;
+                }
+                const actorPlan = planPendingDonationsForParty(actorParty);
+                if (actorPlan.packages.length > 0) {
+                  const { fledBefore, sparedBefore } = snapshotCounts(actorParty, foundParty);
+                  pendingContests.push({
+                    packages: actorPlan.packages,
+                    recipientIds: actorParty.map((a) => a.id),
+                    rivalIds: foundParty.map((f) => f.id),
+                    fledBefore,
+                    sparedBefore,
+                  });
+                  encLogs.push({
+                    id: nextId('log'),
+                    category: 'combat',
+                    text: pickRandom([
+                      `Just as a silver sponsor parachute drops in for ${formatNameList(actorPlan.recipientNames)}, ${formatTributeNames(foundParty)} ${pv(foundParty, 'spots', 'spot')} the delivery in the dark and ${pv(foundParty, 'moves', 'move')} in!`,
+                      `Catching sight of a sponsor parachute descending toward ${formatNameList(actorPlan.recipientNames)}, ${formatTributeNames(foundParty)} ${pv(foundParty, 'converges', 'converge')} on ${actorParty.length === 1 ? getPronouns(actorParty[0]).obj : 'them'} right as the capsule touches down!`,
+                    ]),
+                    involvedIds: [...actorParty.map((a) => a.id), ...foundParty.map((f) => f.id)],
+                  });
+                }
+              },
+              onEncounterFinished: (_actorParty, _foundParty, encLogs) => {
+                for (const contest of pendingContests) {
+                  const recipients = contest.recipientIds
+                    .map((id) => state.tributes[id])
+                    .filter((t): t is TributeState => Boolean(t));
+                  const rivals = contest.rivalIds
+                    .map((id) => state.tributes[id])
+                    .filter((t): t is TributeState => Boolean(t));
+
+                  const allied = recipients.some(
+                    (r) =>
+                      r.alive &&
+                      rivals.some((o) => o.alive && o.teamId && o.teamId === r.teamId)
+                  );
+                  const rivalHolders = rivals.filter(
+                    (o) =>
+                      o.alive &&
+                      o.stats.combatFlees === (contest.fledBefore.get(o.id) ?? 0) &&
+                      o.sparedByIds.length === (contest.sparedBefore.get(o.id) ?? 0)
+                  );
+                  const recipientsDefeatedOrFled = recipients.every(
+                    (r) =>
+                      !r.alive ||
+                      r.stats.combatFlees > (contest.fledBefore.get(r.id) ?? 0) ||
+                      r.sparedByIds.length > (contest.sparedBefore.get(r.id) ?? 0)
+                  );
+
+                  if (!allied && rivalHolders.length > 0 && recipientsDefeatedOrFled) {
+                    for (const pkg of contest.packages) {
+                      deliverDonationPackage(state, pkg, rivalHolders, encLogs, phaseLabel, true);
+                    }
+                  } else {
+                    const aliveRecipients = recipients.filter((r) => r.alive);
+                    const fallbackWinners =
+                      aliveRecipients.length > 0
+                        ? aliveRecipients
+                        : rivals.filter((o) => o.alive);
+                    const stolen = aliveRecipients.length === 0;
+                    for (const pkg of contest.packages) {
+                      deliverDonationPackage(
+                        state,
+                        pkg,
+                        fallbackWinners,
+                        encLogs,
+                        phaseLabel,
+                        stolen
+                      );
+                    }
                   }
                 }
-              }
-              pendingContests = [];
+                pendingContests = [];
+              },
             },
           }
         );
 
         if (state.gameOver) break;
+      }
+
+      if (!state.gameOver) {
+        resolvePendingTreeStandoffsPostCombat(state, loc, locLogs, phaseLabel);
+      }
+
+      // Regroup temporarily wandered-off tributes & flush deferred psych damage before camp night activities
+      if (!state.gameOver) {
+        const regroupingNightInLoc = state.tributeOrder
+          .map((id) => state.tributes[id])
+          .filter((t) => t.alive && t.location === loc);
+        for (const t of regroupingNightInLoc) {
+          t.separatedFromTeam = false;
+          t.currentSubgroupId = undefined;
+          t.temporaryLeaderId = undefined;
+        }
+        flushDeferredRegroupPsych(state, regroupingNightInLoc, locLogs, phaseLabel);
       }
 
       // Step 3: Remaining sponsor donations, eating & drinking, thunderstorm strikes, comforting, romance & betrayal
@@ -3291,7 +4361,7 @@ export function advanceSimulation(prevState: EngineState): {
 
           if (isThunderstorm) {
             for (const m of aliveGrp) {
-              if (m.alive && rollChance(0.001)) {
+              if (m.alive && rollChance(0.005)) {
                 recordHazardEncounter(m);
                 recordLightningStrike(m, phaseLabel);
                 locLogs.push({
@@ -3374,6 +4444,11 @@ export function advanceSimulation(prevState: EngineState): {
       if (!state.gameOver) {
         processHealingHalfDay(state, locLogs, phaseLabel, loc);
       }
+
+      // Step 5 (End of Night): Resolve Forest tree standoffs under cover of darkness
+      if (!state.gameOver) {
+        resolveNightEndTreeStandoffs(state, loc, locLogs, phaseLabel);
+      }
     }
   }
 
@@ -3416,7 +4491,9 @@ export function advanceSimulation(prevState: EngineState): {
     id: nextId('page'),
     kind: 'night',
     title: `Night ${dayNum}`,
-    subtitle: `Campfires, sponsors, and nocturnal survival`,
+    subtitle: state.finalEventOccurred
+      ? `Nocturnal showdown at the Cornucopia`
+      : `Campfires, sponsors, and nocturnal survival`,
     dayNumber: dayNum,
     bannerLocation: startBannerLocation,
     activeWeather: {
@@ -3424,6 +4501,13 @@ export function advanceSimulation(prevState: EngineState): {
       isThunderstorm,
       isFreezingNight,
       isFoggy,
+      ...(state.finalEventOccurred
+        ? {
+            isFinalEvent: true,
+            hazardName: state.finalEventDisplayName ?? 'Final Event',
+            hazardLocations: ['forest', 'field', 'lake'] as LocationId[],
+          }
+        : {}),
     },
     entries,
     introEntries: introLogs,
@@ -3434,5 +4518,6 @@ export function advanceSimulation(prevState: EngineState): {
     romancesSnapshot: buildCurrentRomancesSnapshot(state),
   };
   state.isFoggy = false;
+  state.isThunderstormPhase = false;
   return { engineState: state, page };
 }

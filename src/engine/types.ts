@@ -112,6 +112,23 @@ export interface PreGameRelation {
   type: PreGameRelationType;
 }
 
+export interface CustomStartingTeam {
+  id: string;
+  memberIds: string[];
+}
+
+export interface TreeStandoffState {
+  id: string;
+  climberId: string;
+  height: 'melee' | 'thrown' | 'all';
+  watcherIds: string[];
+  watcherTeamId: string | null;
+  location: LocationId;
+  startedPhase: 'day' | 'night';
+  startedDayNumber: number;
+  status: 'pending_regroup' | 'watching';
+}
+
 export interface TributeState {
   id: string;
   district: number;
@@ -186,6 +203,7 @@ export interface TributeState {
   hasHerpes: boolean;
   loverId: string | null;
   wasEverInRomance: boolean;
+  hadLoverDie?: boolean;
   cheatedOnById: string | null;
   cheatedWithId: string | null;
   cheatedByAffairIds: string[];
@@ -221,18 +239,50 @@ export interface TributeState {
   spotlightPopularityBonus: number;
   donationFund: number;
 
+  // Per-phase transient flags for camp guarding, separation, insanity, & dome restriction
+  leftCornucopiaThisPhase?: boolean;
+  craftedWeaponToday?: boolean;
+  mutteredThisPhase?: boolean;
+  wanderedOffThisPhase?: boolean;
+  separatedFromTeam?: boolean;
+  currentSubgroupId?: string | null;
+  temporaryLeaderId?: string | null;
+  pendingPsychDeaths?: {
+    allyId: string;
+    allyName: string;
+    allyDidGoodDeed: boolean;
+    wasLover: boolean;
+    killerId: string | null;
+  }[];
+  pendingWitnessedKills?: {
+    killerId: string;
+    killerName: string;
+    victimName: string;
+  }[];
+  hasConcussionHearingLoss?: boolean;
+  hasSleepingSyrup?: boolean;
+  isCamouflaged?: boolean;
+  inTreeStandoffId?: string | null;
+  watchingTreeStandoffId?: string | null;
+
   // Cumulative career stats for end-of-game trophies
   stats: TributeCareerStats;
 }
 
 export type HateReasonKind =
+  | 'killed_lover'
+  | 'pre_game_rival'
+  | 'betrayed_team'
+  | 'partner_abandoned_team'
+  | 'killed_ally'
   | 'unbelieved_accusation'
   | 'tattled_on_affair'
   | 'lied_about_affair'
   | 'believed_cheating_ex'
   | 'believed_affair_partner'
   | 'attempted_cheating'
-  | 'pre_game_rival';
+  | 'friendly_fire_wound'
+  | 'friendly_fire_kill';
 
 export interface HateEntry {
   targetId: string;
@@ -336,6 +386,8 @@ export interface SimulationConfig {
   finalEventWindowStart: number; // 1, 6, 11, ..., 46 (default depends on roster size)
   preGameRelationshipsEnabled?: boolean; // default false
   preGameRelations?: PreGameRelation[];
+  customStartingTeamsEnabled?: boolean; // default false
+  customStartingTeams?: CustomStartingTeam[];
 }
 
 export type TributesPerDistrict = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -390,6 +442,8 @@ export function getDefaultSimulationConfig(
     finalEventWindowStart: getDefaultFinalEventWindowStart(tributesPerDistrict),
     preGameRelationshipsEnabled: false,
     preGameRelations: [],
+    customStartingTeamsEnabled: false,
+    customStartingTeams: [],
   };
 }
 
@@ -604,7 +658,12 @@ export interface BetrayalRecord {
     | 'kill_and_run'
     | 'kill_all'
     | 'convince_kill'
+    | 'convince_kick'
     | 'mutiny'
+    | 'run_away'
+    | 'camp_supply_theft'
+    | 'combat_defection'
+    | 'spared_defection'
     | 'lover_finale_betrayal'
     | 'fake_nightlock_suicide';
   summary: string;
@@ -647,7 +706,9 @@ export interface PageWeatherState {
   isFreezingNight?: boolean;
   isFoggy?: boolean;
   hazardLocation?: LocationId;
+  hazardLocations?: LocationId[];
   hazardName?: string;
+  isFinalEvent?: boolean;
 }
 
 export interface SimulationPage {
@@ -744,8 +805,19 @@ export interface EngineState {
   isNightPhase?: boolean;
   isHeatwaveDay: boolean;
   isFoggy: boolean;
+  isThunderstormPhase?: boolean;
   activeArenaEventSuicideContext?: ArenaEventSuicideContext | null;
   finalEventOccurred: boolean;
+  finalEventType?: 'mutts' | 'dome' | 'flood' | 'birds' | 'blizzard' | null;
+  finalEventDisplayName?: string | null;
+  twoSameDistrictVictorsRuleActive?: boolean;
+  sameDistrictRuleRevoked?: boolean;
+  treeStandoffs?: TreeStandoffState[];
+  lastFallenIntoMuttsOrFish?: {
+    tributeId: string;
+    tributeName: string;
+    kind: 'mutts' | 'flood';
+  } | null;
   gameOver: boolean;
   victorIds: string[];
   victoryMessage: string;

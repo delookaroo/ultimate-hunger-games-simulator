@@ -272,6 +272,31 @@ export function getStealthProbability(sneakerDex: number, observerInt: number): 
   return (5 + diff) * 0.1;
 }
 
+export function getEffectiveStealthProbability(
+  sneaker: TributeState,
+  observer: TributeState,
+  multiplier = 1
+): number {
+  const base = getStealthProbability(sneaker.dex, observer.int);
+  let prob = Math.max(0, Math.min(1, base * multiplier));
+  if (observer.hasConcussionHearingLoss) {
+    // Concussion & partial hearing loss makes observer half as likely to succeed against stealth checks
+    prob = 1 - (1 - prob) * 0.5;
+  }
+  return prob;
+}
+
+export function getAnimalOrPerceptionCheckProbability(stat: number): number {
+  // -2: 0%, -1: 12.5%, 0: 25%, 1: 37.5%, 2: 50%, 3: 62.5%, 4: 75%
+  return Math.max(0, Math.min(0.75, (stat + 2) * 0.125));
+}
+
+export function getQuicksandStrengthCheckProbability(str: number): number {
+  // -2: 0%, -1: 5%, 0: 20%, 1: 35%, 2: 50%, 3: 65%, 4: 80%
+  if (str <= -2) return 0;
+  return Math.max(0, Math.min(0.8, 0.2 + str * 0.15));
+}
+
 export function getChaseEscapeProbability(runnerDex: number, fighterDex: number): number {
   const diff = runnerDex - fighterDex;
   if (diff >= 3) return 1;
@@ -282,363 +307,569 @@ export function getChaseEscapeProbability(runnerDex: number, fighterDex: number)
 export function generateKillBlowMessage(
   attacker: TributeState,
   victim: TributeState,
-  weapon: WeaponDef
+  weapon: WeaponDef,
+  options?: { finalEventType?: 'mutts' | 'dome' | 'flood' | 'birds' | 'blizzard' | null }
 ): { message: string; causeOfDeath: string } {
   const a = attacker.name;
   const vName = victim.name;
   const ap = getPronouns(attacker);
   const vp = getPronouns(victim);
+  const wepName = weapon.name.toLowerCase();
+  const wepPhrase =
+    weapon.id === 'fists'
+      ? `${ap.poss} bare hands`
+      : `${ap.poss} ${wepName}`;
 
-  const templates: Record<string, [string, string][]> = {
+  // 75% chance for Mutts or Rising Water final event fall-off kill variations
+  if (options?.finalEventType === 'mutts' && rollChance(0.75)) {
+    const muttKills: [string, string][] = [
+      [
+        `${a} hits ${vName} hard with ${wepPhrase}, knocking ${vp.obj} off the Cornucopia and straight into the pack of mutts below.`,
+        `knocked into the mutts by ${a}`,
+      ],
+      [
+        `${a} drives ${vName} back to the edge of the Cornucopia with ${wepPhrase} and shoves ${vp.obj} down into the snapping mutts.`,
+        `knocked into the mutts by ${a}`,
+      ],
+      [
+        `${a} lands a heavy strike on ${vName} with ${wepPhrase}, sending ${vp.obj} tumbling off the Cornucopia into the mutts waiting below.`,
+        `knocked into the mutts by ${a}`,
+      ],
+      [
+        `${a} breaks ${vName}'s balance with ${wepPhrase}, and ${vName} falls off the Cornucopia right into the pack of mutts.`,
+        `knocked into the mutts by ${a}`,
+      ],
+    ];
+    const picked = pickRandom(muttKills);
+    return { message: picked[0], causeOfDeath: picked[1] };
+  }
+
+  if (options?.finalEventType === 'flood' && rollChance(0.75)) {
+    const floodKills: [string, string][] = [
+      [
+        `${a} hits ${vName} hard with ${wepPhrase}, knocking ${vp.obj} off the Cornucopia into the rising water where the fish tear ${vp.obj} apart.`,
+        `knocked into the flooded water and eaten by fish after fighting ${a}`,
+      ],
+      [
+        `${a} forces ${vName} off the edge of the Cornucopia with ${wepPhrase}; ${vName} splashes into the floodwater and the hungry fish quickly drag ${vp.obj} under.`,
+        `knocked into the flooded water and eaten by fish after fighting ${a}`,
+      ],
+      [
+        `${a} strikes ${vName} with ${wepPhrase} and sends ${vp.obj} tumbling into the flooded arena, where a swarm of fish quickly eats ${vp.obj} alive.`,
+        `knocked into the flooded water and eaten by fish after fighting ${a}`,
+      ],
+      [
+        `${a} knocks ${vName} off ${vp.poss} feet with ${wepPhrase}, sending ${vp.obj} sliding off the Cornucopia into the water and straight to the fish.`,
+        `knocked into the flooded water and eaten by fish after fighting ${a}`,
+      ],
+    ];
+    const picked = pickRandom(floodKills);
+    return { message: picked[0], causeOfDeath: picked[1] };
+  }
+
+  const effMorality = getEffectiveMorality(attacker);
+
+  // Rare (~12%) unusually cruel and gruesome kills for evil tributes
+  if (effMorality === 'evil' && rollChance(0.12)) {
+    const gruesomeByWeapon: Record<string, [string, string][]> = {
+      fists: [
+        [
+          `${a} beats ${vName} to the dirt and keeps stomping and punching ${vp.poss} face long after ${vp.subj} ${v(victim, 'stops', 'stop')} moving, smiling the whole time.`,
+          `brutally beaten to death by ${a}`,
+        ],
+        [
+          `${a} breaks both of ${vName}'s arms first so ${vp.subj} can't fight back, then slowly chokes the life out of ${vp.obj} while watching ${vp.poss} face.`,
+          `tortured and strangled by ${a}`,
+        ],
+      ],
+      rock: [
+        [
+          `${a} pins ${vName} down and smashes ${vp.poss} hands and knees with a heavy rock before slowly crushing ${vp.poss} skull.`,
+          `brutally crushed to death by ${a} with a rock`,
+        ],
+      ],
+      mace: [
+        [
+          `${a} shatters ${vName}'s legs with ${ap.poss} spiked mace just to watch ${vp.obj} crawl, then grins and brings it down over and over until nothing is left of ${vp.poss} head.`,
+          `brutally beaten apart by ${a}'s mace`,
+        ],
+      ],
+      daggers: [
+        [
+          `${a} pins ${vName} down and makes dozens of slow, deep cuts across ${vp.poss} body with ${ap.poss} daggers, laughing as ${vName} slowly bleeds out.`,
+          `tortured and stabbed to death by ${a}'s daggers`,
+        ],
+      ],
+      longsword: [
+        [
+          `${a} hacks off ${vName}'s hands with ${ap.poss} longsword and watches ${vp.obj} scream in the dirt before finally slicing ${vp.poss} head off.`,
+          `mutilated and beheaded by ${a}'s longsword`,
+        ],
+      ],
+      shortsword: [
+        [
+          `${a} cuts both of ${vName}'s legs out from under ${vp.obj} with ${ap.poss} shortsword, then carves slowly into ${vp.poss} chest until ${vName} stops breathing.`,
+          `brutally cut apart by ${a}'s shortsword`,
+        ],
+      ],
+      spear: [
+        [
+          `${a} pins ${vName} to the dirt through the stomach with ${ap.poss} spear and twists the blade slowly, making ${vp.obj} suffer until the end.`,
+          `brutally impaled by ${a}'s spear`,
+        ],
+      ],
+      crafted_spear: [
+        [
+          `${a} drives ${ap.poss} jagged crafted spear into ${vName}'s gut and twists it over and over, enjoying every second as ${vName} bleeds out.`,
+          `brutally impaled by ${a}'s crafted spear`,
+        ],
+      ],
+      trident: [
+        [
+          `${a} slams ${ap.poss} trident through ${vName}'s legs to pin ${vp.obj} down, then slowly rips it free and drives all three prongs straight through ${vp.poss} face.`,
+          `brutally killed by ${a}'s trident`,
+        ],
+      ],
+      bow: [
+        [
+          `${a} shoots ${vName} in both knees with ${ap.poss} bow so ${vp.subj} can only crawl, then calmly puts one last arrow through ${vp.poss} throat.`,
+          `crippled and shot dead by ${a}'s bow`,
+        ],
+      ],
+      crossbow: [
+        [
+          `${a} puts a crossbow bolt through ${vName}'s leg to stop ${vp.obj} from running, walks right up laughing, and fires another bolt straight into ${vp.poss} face.`,
+          `executed up close by ${a}'s crossbow`,
+        ],
+      ],
+    };
+    const cruelPool = gruesomeByWeapon[weapon.id] ?? [
+      [
+        `${a} takes ${ap.poss} time torturing ${vName} with ${wepPhrase}, making ${vp.obj} suffer badly before finally ending ${vp.poss} life.`,
+        `brutally killed by ${a} with ${wepPhrase}`,
+      ],
+    ];
+    const picked = pickRandom(cruelPool);
+    return { message: picked[0], causeOfDeath: picked[1] };
+  }
+
+  // Good-morality specific cleaner / less cruel kill variations (where morality makes a difference)
+  const goodTemplates: Partial<Record<string, [string, string][]>> = {
     fists: [
       [
-        `${a} overwhelms ${vName} in close quarters and delivers a devastating strike to ${vp.poss} head, killing ${vp.obj} instantly.`,
-        `killed by ${a} with a lethal blow to the head`,
+        `${a} lands one hard, desperate hit to ${vName}'s head in close combat, ending the fight quickly.`,
+        `killed by ${a} with a hard blow to the head`,
       ],
       [
-        `${a} traps ${vName} in a ruthless chokehold and crushes ${vp.poss} windpipe, ending ${vp.poss} life.`,
-        `strangled to death by ${a}`,
+        `${a} holds ${vName} in a tight headlock until ${vName} goes limp, ending it as fast as ${ap.subj} can.`,
+        `choked to death by ${a}`,
       ],
       [
-        `${a} slams a brutal series of punches into ${vName}'s chest, collapsing ${vp.poss} lungs and killing ${vp.obj}.`,
-        `beaten to death by ${a}`,
-      ],
-      [
-        `${a} tackles ${vName} to the dirt, locks ${ap.poss} hands around ${vp.poss} neck, and violently snaps ${vp.poss} spine.`,
-        `neck snapped by ${a}`,
-      ],
-      [
-        `${a} hurls ${vName} headfirst into a jagged boulder with bone-shattering force, killing ${vp.obj} on impact.`,
-        `slammed headfirst into a rock by ${a}`,
-      ],
-      [
-        `${a} pins ${vName} face-down in the mud and suffocates ${vp.obj} until ${vp.subj} ${v(victim, 'stops', 'stop')} struggling.`,
-        `suffocated to death by ${a}`,
-      ],
-      [
-        `${a} beats ${vName} relentlessly to the ground, rupturing ${vp.poss} internal organs with a vicious flurry of kicks and punches.`,
-        `beaten to death by ${a}`,
+        `${a} slams ${vName} back into a rock during the struggle, killing ${vp.obj} on impact.`,
+        `slammed into a rock by ${a}`,
       ],
     ],
     rock: [
       [
-        `${a} bashes ${vName} across the skull with a heavy rock, killing ${vp.obj} on impact.`,
-        `killed by ${a} with a rock strike to the head`,
+        `${a} swings a heavy rock once into ${vName}'s head in desperation, killing ${vp.obj} right away.`,
+        `killed by ${a} with a rock to the head`,
       ],
       [
-        `${a} brings a jagged rock down violently onto ${vName}'s neck, snapping it instantly.`,
-        `killed by ${a} with a rock blow to the neck`,
-      ],
-      [
-        `${a} pins ${vName} down and caves in ${vp.poss} chest with a heavy rock.`,
-        `crushed in the chest by ${a} with a rock`,
-      ],
-      [
-        `${a} hurls a hefty stone from close range, shattering ${vName}'s jaw and knocking ${vp.obj} lifeless to the ground.`,
-        `bludgeoned to death by ${a} with a rock`,
-      ],
-      [
-        `${a} knocks ${vName} off ${vp.poss} feet and drives a sharp-edged boulder down into ${vp.poss} spine.`,
-        `spine crushed by ${a} with a rock`,
-      ],
-      [
-        `${a} slams a jagged stone repeatedly into ${vName}'s ribs and gut until ${vp.subj} ${v(victim, 'succumbs', 'succumb')} to internal bleeding.`,
-        `beaten to death by ${a} with a rock`,
-      ],
-      [
-        `${a} crushes ${vName}'s temple with a desperate swing of a heavy rock, ending the struggle in a heartbeat.`,
+        `${a} knocks ${vName} down with a single hard blow from a heavy stone, ending the fight quickly.`,
         `killed by ${a} with a heavy rock`,
       ],
     ],
     mace: [
       [
-        `${a} swings ${ap.poss} spiked mace directly into ${vName}'s head, shattering ${vp.poss} skull.`,
+        `${a} lands a single clean hit to ${vName}'s head with ${ap.poss} mace, ending ${vp.poss} life right away.`,
+        `killed by ${a}'s mace`,
+      ],
+      [
+        `${a} drives ${ap.poss} mace once into ${vName}'s chest, dropping ${vp.obj} quickly.`,
+        `killed by ${a}'s mace`,
+      ],
+    ],
+    longsword: [
+      [
+        `${a} ends the fight with one quick swing of ${ap.poss} longsword across ${vName}'s chest.`,
+        `killed by ${a}'s longsword`,
+      ],
+      [
+        `${a} thrusts ${ap.poss} longsword straight through ${vName}'s heart, ending it quickly.`,
+        `stabbed through the heart by ${a}'s longsword`,
+      ],
+    ],
+    shortsword: [
+      [
+        `${a} drives ${ap.poss} shortsword straight through ${vName}'s chest in one quick thrust, ending it fast.`,
+        `stabbed through the chest by ${a}'s shortsword`,
+      ],
+      [
+        `${a} makes one clean slash across ${vName}'s neck with ${ap.poss} shortsword, ending the fight right away.`,
+        `killed by ${a}'s shortsword`,
+      ],
+    ],
+    daggers: [
+      [
+        `${a} closes in and slips a dagger straight into ${vName}'s heart, ending it quickly.`,
+        `stabbed in the heart by ${a}'s daggers`,
+      ],
+      [
+        `${a} makes one fast, clean cut across ${vName}'s throat with a dagger so ${vp.subj} ${v(victim, "doesn't", "don't")} suffer.`,
+        `killed by ${a}'s daggers`,
+      ],
+    ],
+    spear: [
+      [
+        `${a} drives ${ap.poss} spear straight through ${vName}'s heart in one fast thrust.`,
+        `stabbed through the chest by ${a}'s spear`,
+      ],
+      [
+        `${a} pierces ${vName}'s neck with a quick spear thrust, ending the fight right away.`,
+        `stabbed in the neck by ${a}'s spear`,
+      ],
+    ],
+    crafted_spear: [
+      [
+        `${a} thrusts ${ap.poss} crafted spear once into ${vName}'s chest, ending the fight quickly.`,
+        `stabbed through the chest by ${a}'s crafted spear`,
+      ],
+      [
+        `${a} lunges forward and drives ${ap.poss} crafted spear into ${vName}'s throat, killing ${vp.obj} right away.`,
+        `stabbed in the neck by ${a}'s crafted spear`,
+      ],
+    ],
+  };
+
+  // Evil-morality extra brutal variations (mixed in for evil killers)
+  const evilExtraTemplates: Partial<Record<string, [string, string][]>> = {
+    fists: [
+      [
+        `${a} beats ${vName} down without mercy, kicking and punching ${vp.poss} ribs and head until ${vName} stops breathing.`,
+        `beaten to death by ${a}`,
+      ],
+      [
+        `${a} pins ${vName} face-down in the dirt and presses ${vp.poss} face into the mud until ${vp.subj} ${v(victim, 'stops', 'stop')} fighting back.`,
+        `suffocated to death by ${a}`,
+      ],
+    ],
+    rock: [
+      [
+        `${a} smashes a jagged rock into ${vName}'s chest and ribs over and over until ${vName} dies.`,
+        `beaten to death by ${a} with a rock`,
+      ],
+    ],
+    mace: [
+      [
+        `${a} knocks ${vName} down and smashes ${ap.poss} spiked mace into ${vp.poss} chest and shoulders over and over until ${vName} stops moving.`,
+        `crushed to death by ${a}'s mace`,
+      ],
+    ],
+    longsword: [
+      [
+        `${a} swings ${ap.poss} longsword in a brutal slice across ${vName}'s stomach, leaving ${vp.obj} to die in the dirt.`,
+        `cut open by ${a}'s longsword`,
+      ],
+    ],
+    shortsword: [
+      [
+        `${a} plunges ${ap.poss} shortsword deep into ${vName}'s stomach and twists the blade hard before pulling it free.`,
+        `stabbed in the stomach by ${a}'s shortsword`,
+      ],
+    ],
+    daggers: [
+      [
+        `${a} gets inside ${vName}'s guard and stabs ${vp.poss} stomach over and over in a vicious flurry of dagger strikes.`,
+        `stabbed to death by ${a}'s daggers`,
+      ],
+    ],
+    spear: [
+      [
+        `${a} slashes open ${vName}'s leg to drop ${vp.obj}, then stands over ${vp.obj} and drives ${ap.poss} spear straight down through ${vp.poss} chest.`,
+        `killed by ${a}'s spear`,
+      ],
+    ],
+  };
+
+  // Shared neutral-to-all templates (simple language)
+  const templates: Record<string, [string, string][]> = {
+    fists: [
+      [
+        `${a} gets the upper hand up close and lands a deadly strike to ${vName}'s head, killing ${vp.obj} right away.`,
+        `killed by ${a} with a blow to the head`,
+      ],
+      [
+        `${a} locks ${vName} in a chokehold and crushes ${vp.poss} windpipe, ending ${vp.poss} life.`,
+        `choked to death by ${a}`,
+      ],
+      [
+        `${a} slams a series of hard punches into ${vName}'s chest, collapsing ${vp.poss} lungs and killing ${vp.obj}.`,
+        `beaten to death by ${a}`,
+      ],
+      [
+        `${a} tackles ${vName} to the dirt, grabs ${vp.poss} neck, and snaps it.`,
+        `neck snapped by ${a}`,
+      ],
+      [
+        `${a} slams ${vName} headfirst into a jagged rock, killing ${vp.obj} on impact.`,
+        `slammed headfirst into a rock by ${a}`,
+      ],
+    ],
+    rock: [
+      [
+        `${a} hits ${vName} across the head with a heavy rock, killing ${vp.obj} on impact.`,
+        `killed by ${a} with a rock to the head`,
+      ],
+      [
+        `${a} brings a heavy rock down hard onto ${vName}'s neck, snapping it right away.`,
+        `killed by ${a} with a rock to the neck`,
+      ],
+      [
+        `${a} pins ${vName} down and crushes ${vp.poss} chest with a heavy rock.`,
+        `chest crushed by ${a} with a rock`,
+      ],
+      [
+        `${a} throws a heavy stone from close range, hitting ${vName} in the head and dropping ${vp.obj} dead.`,
+        `killed by ${a} with a thrown rock`,
+      ],
+      [
+        `${a} knocks ${vName} down and brings a heavy stone down onto ${vp.poss} back, breaking ${vp.poss} spine.`,
+        `spine crushed by ${a} with a rock`,
+      ],
+    ],
+    mace: [
+      [
+        `${a} swings ${ap.poss} spiked mace straight into ${vName}'s head, crushing ${vp.poss} skull.`,
         `skull crushed by ${a}'s mace`,
       ],
       [
-        `${a} crushes the side of ${vName}'s neck with a devastating mace swing, killing ${vp.obj} instantly.`,
-        `killed by ${a}'s mace strike to the neck`,
+        `${a} hits the side of ${vName}'s neck with a heavy mace swing, killing ${vp.obj} right away.`,
+        `killed by ${a}'s mace to the neck`,
       ],
       [
-        `${a} drives ${ap.poss} mace squarely into ${vName}'s chest, caving in ${vp.poss} ribcage.`,
+        `${a} slams ${ap.poss} mace straight into ${vName}'s chest, crushing ${vp.poss} ribs.`,
         `chest crushed by ${a}'s mace`,
       ],
       [
-        `${a} hooks the spiked head of ${ap.poss} mace into ${vName}'s lower back, shattering ${vp.poss} spine in a brutal blow.`,
-        `spine shattered by ${a}'s mace`,
+        `${a} swings the spiked head of ${ap.poss} mace into ${vName}'s lower back, breaking ${vp.poss} spine.`,
+        `spine broken by ${a}'s mace`,
       ],
       [
-        `${a} sweeps ${vName}'s legs out from under ${vp.obj} and brings ${ap.poss} mace crashing down across ${vp.poss} abdomen, fatally rupturing ${vp.poss} organs.`,
-        `bludgeoned fatally in the gut by ${a}'s mace`,
-      ],
-      [
-        `${a} delivers a thunderous overhead blow with ${ap.poss} mace, pulverizing ${vName}'s shoulder and collar before finishing ${vp.obj} on the ground.`,
-        `crushed to death by ${a}'s mace`,
-      ],
-      [
-        `${a} whips ${ap.poss} spiked mace across ${vName}'s flank, tearing deep wounds and snapping ribs until ${vName} collapses dead.`,
-        `beaten to death by ${a}'s mace`,
+        `${a} sweeps ${vName}'s legs out and slams ${ap.poss} mace down into ${vp.poss} stomach, killing ${vp.obj}.`,
+        `killed by ${a}'s mace`,
       ],
     ],
     throwing_axes: [
       [
-        `${a} hurls a throwing axe across the clearing, burying the blade deep into ${vName}'s skull.`,
-        `killed by ${a} with a thrown axe to the head`,
+        `${a} throws an axe across the clearing, burying the blade deep into ${vName}'s head.`,
+        `killed by ${a} with a throwing axe to the head`,
       ],
       [
-        `${a} whips a throwing axe through the air, cleaving straight into ${vName}'s neck and killing ${vp.obj}.`,
-        `killed by ${a} with a thrown axe to the neck`,
+        `${a} whips a throwing axe through the air, slicing straight into ${vName}'s neck and killing ${vp.obj}.`,
+        `killed by ${a} with a throwing axe to the neck`,
       ],
       [
-        `${a} launches a throwing axe squarely into ${vName}'s chest, piercing ${vp.poss} heart.`,
-        `killed by ${a} with a thrown axe to the chest`,
+        `${a} hurls a throwing axe straight into ${vName}'s chest, piercing ${vp.poss} heart.`,
+        `killed by ${a} with a throwing axe to the chest`,
       ],
       [
-        `${a} sends a spinning throwing axe slicing deep into ${vName}'s gut; ${vName} collapses and bleeds out in moments.`,
-        `killed by ${a} with a thrown axe to the stomach`,
+        `${a} sends a spinning throwing axe deep into ${vName}'s stomach; ${vName} falls and dies quickly.`,
+        `killed by ${a} with a throwing axe to the stomach`,
       ],
       [
-        `${a} plants a throwing axe squarely between ${vName}'s shoulder blades, severing ${vp.poss} spine as ${vp.subj} ${v(victim, 'staggers', 'stagger')} forward.`,
-        `struck in the back by ${a}'s throwing axe`,
+        `${a} plants a throwing axe right between ${vName}'s shoulder blades, dropping ${vp.obj} dead.`,
+        `hit in the back by ${a}'s throwing axe`,
       ],
       [
-        `${a} hacks into ${vName}'s thigh in close quarters with a throwing axe, severing ${vp.poss} femoral artery before delivering the killing blow.`,
-        `hacked down by ${a}'s throwing axes`,
-      ],
-      [
-        `${a} lets fly two throwing axes in rapid succession—the first drops ${vName} to ${vp.poss} knees, and the second ends ${vp.poss} life.`,
-        `killed by a barrage of ${a}'s throwing axes`,
+        `${a} throws two axes in a row—the first drops ${vName} to ${vp.poss} knees, and the second kills ${vp.obj}.`,
+        `killed by ${a}'s throwing axes`,
       ],
     ],
     crafted_spear: [
       [
         `${a} lunges forward and drives ${ap.poss} crafted spear straight through ${vName}'s head.`,
-        `impaled through the head by ${a}'s crafted spear`,
+        `stabbed through the head by ${a}'s crafted spear`,
       ],
       [
-        `${a} thrusts ${ap.poss} crafted spear upward into ${vName}'s throat, killing ${vp.obj} in seconds.`,
+        `${a} thrusts ${ap.poss} crafted spear into ${vName}'s throat, killing ${vp.obj} in seconds.`,
         `stabbed in the neck by ${a}'s crafted spear`,
       ],
       [
-        `${a} plunges ${ap.poss} crafted spear deep into ${vName}'s chest, fatally piercing ${vp.poss} heart.`,
-        `impaled through the chest by ${a}'s crafted spear`,
+        `${a} drives ${ap.poss} crafted spear deep into ${vName}'s chest, piercing ${vp.poss} heart.`,
+        `stabbed through the chest by ${a}'s crafted spear`,
       ],
       [
-        `${a} rams the fire-hardened tip of ${ap.poss} crafted spear deep into ${vName}'s stomach, leaving ${vp.obj} to bleed out in the dirt.`,
-        `gutted by ${a}'s crafted spear`,
+        `${a} rams ${ap.poss} crafted spear deep into ${vName}'s stomach, leaving ${vp.obj} to bleed out in the dirt.`,
+        `stabbed in the stomach by ${a}'s crafted spear`,
       ],
       [
-        `${a} hurls ${ap.poss} crafted spear like a javelin, pinning ${vName} through the back against the ground.`,
-        `impaled through the back by ${a}'s crafted spear`,
+        `${a} throws ${ap.poss} crafted spear straight through ${vName}'s back, pinning ${vp.obj} to the ground.`,
+        `stabbed through the back by ${a}'s crafted spear`,
       ],
       [
-        `${a} skewers ${vName} through the side beneath the ribs with ${ap.poss} crafted spear, puncturing ${vp.poss} lungs.`,
-        `impaled through the side by ${a}'s crafted spear`,
-      ],
-      [
-        `${a} trips ${vName} with the shaft of ${ap.poss} crafted spear and drives the sharpened point fatally into ${vp.poss} torso.`,
-        `run through by ${a}'s crafted spear`,
+        `${a} trips ${vName} with the shaft of ${ap.poss} crafted spear and drives the sharp tip into ${vp.poss} chest.`,
+        `killed by ${a}'s crafted spear`,
       ],
     ],
     spear: [
       [
-        `${a} drives the iron tip of ${ap.poss} spear clean through ${vName}'s head.`,
-        `impaled through the head by ${a}'s spear`,
+        `${a} drives the iron tip of ${ap.poss} spear straight through ${vName}'s head.`,
+        `stabbed through the head by ${a}'s spear`,
       ],
       [
-        `${a} pierces ${vName}'s neck with a lightning-fast spear thrust, dropping ${vp.obj} instantly.`,
+        `${a} pierces ${vName}'s neck with a fast spear thrust, dropping ${vp.obj} right away.`,
         `stabbed in the neck by ${a}'s spear`,
       ],
       [
-        `${a} skewers ${vName} through the chest with ${ap.poss} spear, leaving ${vp.obj} lifeless on the ground.`,
-        `impaled through the chest by ${a}'s spear`,
+        `${a} runs ${ap.poss} spear straight through ${vName}'s chest, leaving ${vp.obj} dead on the ground.`,
+        `stabbed through the chest by ${a}'s spear`,
       ],
       [
-        `${a} hurls ${ap.poss} spear across the arena, impaling ${vName} cleanly through the abdomen and dropping ${vp.obj} on the spot.`,
-        `impaled through the gut by ${a}'s spear`,
+        `${a} throws ${ap.poss} spear across the clearing, impaling ${vName} straight through the stomach.`,
+        `stabbed through the stomach by ${a}'s spear`,
       ],
       [
-        `${a} drives ${ap.poss} spear downward through ${vName}'s collarbone and deep into ${vp.poss} lungs.`,
-        `impaled by ${a}'s spear`,
-      ],
-      [
-        `${a} catches ${vName} mid-turn and runs ${ap.poss} spear straight through ${vp.poss} spine.`,
-        `impaled through the back by ${a}'s spear`,
-      ],
-      [
-        `${a} slices open ${vName}'s femoral artery with a sweeping spear thrust before finishing ${vp.obj} with a downward plunge.`,
-        `killed by ${a}'s spear`,
+        `${a} catches ${vName} turning away and drives ${ap.poss} spear straight through ${vp.poss} back.`,
+        `stabbed through the back by ${a}'s spear`,
       ],
     ],
     longsword: [
       [
-        `${a} cleaves downward with ${ap.poss} longsword, splitting ${vName}'s head in a single stroke.`,
-        `killed by ${a}'s longsword strike to the head`,
+        `${a} brings ${ap.poss} longsword straight down, splitting ${vName}'s head in one swing.`,
+        `killed by ${a}'s longsword to the head`,
       ],
       [
-        `${a} sweeps ${ap.poss} longsword across ${vName}'s neck, decapitating ${vp.obj} cleanly.`,
-        `decapitated by ${a}'s longsword`,
+        `${a} sweeps ${ap.poss} longsword across ${vName}'s neck, cutting ${vp.poss} head clean off.`,
+        `beheaded by ${a}'s longsword`,
       ],
       [
-        `${a} slashes diagonally across ${vName}'s chest with ${ap.poss} longsword, cutting ${vp.obj} down fatally.`,
-        `slain by ${a}'s longsword across the chest`,
+        `${a} slashes across ${vName}'s chest with ${ap.poss} longsword, cutting ${vp.obj} down.`,
+        `killed by ${a}'s longsword`,
       ],
       [
-        `${a} swings ${ap.poss} longsword in a brutal horizontal arc, disemboweling ${vName} where ${vp.subj} ${v(victim, 'stands', 'stand')}.`,
-        `disemboweled by ${a}'s longsword`,
-      ],
-      [
-        `${a} drives the full length of ${ap.poss} longsword straight through ${vName}'s midsection and out ${vp.poss} back.`,
+        `${a} drives the full blade of ${ap.poss} longsword straight through ${vName}'s stomach and out ${vp.poss} back.`,
         `run through by ${a}'s longsword`,
       ],
       [
-        `${a} hacks through ${vName}'s guard with ${ap.poss} longsword, severing ${vp.poss} sword arm and cutting ${vp.obj} down before ${vp.subj} can recover.`,
-        `cut down by ${a}'s longsword`,
-      ],
-      [
-        `${a} steps past ${vName}'s strike and cleaves deeply into ${vp.poss} spine with a two-handed blow of ${ap.poss} longsword.`,
-        `slain from behind by ${a}'s longsword`,
+        `${a} steps past ${vName}'s guard and cuts deep into ${vp.poss} back with a heavy swing of ${ap.poss} longsword.`,
+        `killed from behind by ${a}'s longsword`,
       ],
     ],
     crafted_slingshot: [
       [
-        `${a} snaps a jagged stone from ${ap.poss} crafted slingshot straight into ${vName}'s temple, killing ${vp.obj} instantly.`,
-        `killed by a stone from ${a}'s crafted slingshot to the head`,
+        `${a} fires a sharp stone from ${ap.poss} crafted slingshot straight into ${vName}'s head, killing ${vp.obj} right away.`,
+        `killed by ${a}'s crafted slingshot to the head`,
       ],
       [
-        `${a} fires a high-velocity stone from ${ap.poss} crafted slingshot into ${vName}'s throat, crushing ${vp.poss} larynx.`,
+        `${a} shoots a heavy stone from ${ap.poss} crafted slingshot into ${vName}'s throat, crushing ${vp.poss} windpipe.`,
         `killed by ${a}'s crafted slingshot to the neck`,
       ],
       [
-        `${a} launches a heavy iron pellet from ${ap.poss} crafted slingshot into ${vName}'s chest at lethal range, stopping ${vp.poss} heart.`,
+        `${a} fires a heavy stone from ${ap.poss} crafted slingshot into ${vName}'s chest at close range, stopping ${vp.poss} heart.`,
         `killed by ${a}'s crafted slingshot to the chest`,
       ],
       [
-        `${a} whips a razor-edged flint from ${ap.poss} crafted slingshot straight into ${vName}'s eye, dropping ${vp.obj} dead on the spot.`,
+        `${a} snaps a sharp stone from ${ap.poss} crafted slingshot straight into ${vName}'s eye, dropping ${vp.obj} dead.`,
         `killed by ${a}'s crafted slingshot`,
       ],
       [
-        `${a} cracks a dense river stone from ${ap.poss} crafted slingshot into the base of ${vName}'s skull, severing ${vp.poss} brainstem.`,
-        `struck in the back of the head by ${a}'s crafted slingshot`,
-      ],
-      [
-        `${a} peppers ${vName} with a relentless volley of slingshot stones, shattering ${vp.poss} ribs and dropping ${vp.obj} before a final fatal shot to the skull.`,
-        `pelted to death by ${a}'s crafted slingshot`,
+        `${a} hits the back of ${vName}'s head with a heavy stone from ${ap.poss} crafted slingshot, killing ${vp.obj} on the spot.`,
+        `hit in the back of the head by ${a}'s crafted slingshot`,
       ],
     ],
     daggers: [
       [
-        `${a} closes the gap and drives a dagger through ${vName}'s eye socket into ${vp.poss} brain.`,
+        `${a} closes in and drives a dagger through ${vName}'s eye into ${vp.poss} brain.`,
         `stabbed in the head by ${a}'s daggers`,
       ],
       [
-        `${a} slips behind ${vName} and slices ${vp.poss} throat open with twin daggers.`,
+        `${a} slips behind ${vName} and slices ${vp.poss} throat open with ${ap.poss} daggers.`,
         `throat slit by ${a}'s daggers`,
       ],
       [
-        `${a} plunges both daggers deep into ${vName}'s chest, puncturing ${vp.poss} heart.`,
+        `${a} plunges both daggers deep into ${vName}'s chest, piercing ${vp.poss} heart.`,
         `stabbed in the chest by ${a}'s daggers`,
       ],
       [
-        `${a} ducks inside ${vName}'s reach and shreds ${vp.poss} abdomen with a blinding flurry of dagger thrusts.`,
-        `stabbed fatally in the gut by ${a}'s daggers`,
+        `${a} slices deep across the inside of ${vName}'s leg with a dagger; ${vName} bleeds out in seconds.`,
+        `bled out from ${a}'s daggers`,
       ],
       [
-        `${a} slices across the inside of ${vName}'s thigh with a dagger, severing ${vp.poss} femoral artery as ${vName} bleeds out within seconds.`,
-        `bled out after being slashed by ${a}'s daggers`,
-      ],
-      [
-        `${a} twists past ${vName}'s defense and sinks both daggers deep into ${vp.poss} kidneys and spine.`,
+        `${a} twists past ${vName}'s defense and sinks both daggers deep into ${vp.poss} back.`,
         `stabbed in the back by ${a}'s daggers`,
       ],
       [
-        `${a} hurls a dagger cleanly into ${vName}'s chest to stagger ${vp.obj}, then closes in to finish ${vp.obj} with the second blade.`,
-        `slain by ${a}'s twin daggers`,
+        `${a} throws a dagger into ${vName}'s chest to stagger ${vp.obj}, then closes in to finish ${vp.obj} with the second blade.`,
+        `killed by ${a}'s daggers`,
       ],
     ],
     rapier: [
       [
-        `${a} executes a lethal lunge, piercing ${vName}'s skull with the needle-sharp point of ${ap.poss} rapier.`,
-        `run through the head by ${a}'s rapier`,
+        `${a} lunges forward and drives the sharp tip of ${ap.poss} rapier through ${vName}'s head.`,
+        `stabbed through the head by ${a}'s rapier`,
       ],
       [
-        `${a} darts forward and impales ${vName}'s neck with ${ap.poss} rapier, severing ${vp.poss} carotid artery.`,
-        `impaled through the neck by ${a}'s rapier`,
+        `${a} darts forward and stabs ${vName}'s neck with ${ap.poss} rapier, killing ${vp.obj} right away.`,
+        `stabbed through the neck by ${a}'s rapier`,
       ],
       [
         `${a} thrusts ${ap.poss} rapier cleanly through ${vName}'s chest, piercing ${vp.poss} heart.`,
-        `run through the chest by ${a}'s rapier`,
+        `stabbed through the chest by ${a}'s rapier`,
       ],
       [
-        `${a} parries ${vName} effortlessly and slides ${ap.poss} rapier deep through ${vp.poss} stomach and spine.`,
-        `skewered through the gut by ${a}'s rapier`,
+        `${a} pushes past ${vName}'s guard and drives ${ap.poss} rapier straight through ${vp.poss} stomach.`,
+        `stabbed through the stomach by ${a}'s rapier`,
       ],
       [
-        `${a} flicks ${ap.poss} rapier upward beneath ${vName}'s chin, ending the duel in a single ruthless stroke.`,
-        `run through by ${a}'s rapier`,
-      ],
-      [
-        `${a} punctures both of ${vName}'s lungs with a rapid pair of rapier thrusts, leaving ${vp.obj} gasping ${vp.poss} last breath.`,
-        `stabbed fatally by ${a}'s rapier`,
-      ],
-      [
-        `${a} darts past ${vName}'s side and slips ${ap.poss} rapier straight through the gap between ${vp.poss} ribs from behind.`,
-        `impaled from behind by ${a}'s rapier`,
+        `${a} darts behind ${vName} and slips ${ap.poss} rapier straight between ${vp.poss} ribs.`,
+        `stabbed from behind by ${a}'s rapier`,
       ],
     ],
     crafted_bow: [
       [
-        `${a} looses a makeshift arrow from ${ap.poss} crafted bow straight into ${vName}'s skull.`,
+        `${a} shoots an arrow from ${ap.poss} crafted bow straight into ${vName}'s head.`,
         `shot in the head by ${a}'s crafted bow`,
       ],
       [
-        `${a} fires an arrow from ${ap.poss} crafted bow that buries itself deep in ${vName}'s throat.`,
+        `${a} fires an arrow from ${ap.poss} crafted bow deep into ${vName}'s throat.`,
         `shot in the neck by ${a}'s crafted bow`,
       ],
       [
-        `${a} draws ${ap.poss} crafted bow and sends an arrow straight into ${vName}'s chest, killing ${vp.obj}.`,
+        `${a} draws ${ap.poss} crafted bow and puts an arrow straight into ${vName}'s chest, killing ${vp.obj}.`,
         `shot in the chest by ${a}'s crafted bow`,
       ],
       [
-        `${a} puts a ragged arrow from ${ap.poss} crafted bow deep into ${vName}'s gut, followed quickly by a fatal second shot.`,
+        `${a} puts an arrow from ${ap.poss} crafted bow deep into ${vName}'s stomach, then finishes ${vp.obj} with a second shot.`,
         `shot dead by ${a}'s crafted bow`,
       ],
       [
-        `${a} catches ${vName} in the back with an arrow from ${ap.poss} crafted bow, piercing ${vp.poss} spine and dropping ${vp.obj} lifeless.`,
+        `${a} hits ${vName} in the back with an arrow from ${ap.poss} crafted bow, piercing ${vp.poss} spine and dropping ${vp.obj} dead.`,
         `shot in the back by ${a}'s crafted bow`,
-      ],
-      [
-        `${a} fires a point-blank arrow from ${ap.poss} crafted bow straight through ${vName}'s ribs into ${vp.poss} lungs.`,
-        `shot through the lungs by ${a}'s crafted bow`,
       ],
     ],
     bow: [
       [
-        `${a} releases a precision arrow from ${ap.poss} bow, striking ${vName} dead center in the forehead.`,
+        `${a} shoots an arrow from ${ap.poss} bow straight into ${vName}'s forehead.`,
         `shot in the head by ${a}'s bow`,
       ],
       [
-        `${a} sends a feathered arrow whistling from ${ap.poss} bow through ${vName}'s neck.`,
+        `${a} fires an arrow from ${ap.poss} bow clean through ${vName}'s neck.`,
         `shot in the neck by ${a}'s bow`,
       ],
       [
-        `${a} puts an arrow from ${ap.poss} bow squarely through ${vName}'s heart.`,
+        `${a} puts an arrow from ${ap.poss} bow straight through ${vName}'s heart.`,
         `shot in the chest by ${a}'s bow`,
       ],
       [
-        `${a} fires an arrow from ${ap.poss} bow straight through ${vName}'s back, punching through ${vp.poss} lungs and dropping ${vp.obj} instantly.`,
+        `${a} shoots an arrow from ${ap.poss} bow straight through ${vName}'s back, dropping ${vp.obj} right away.`,
         `shot in the back by ${a}'s bow`,
       ],
       [
-        `${a} looses two arrows from ${ap.poss} bow in seamless succession—one pierces ${vName}'s thigh to drop ${vp.obj}, and the next finishes ${vp.obj} cleanly.`,
-        `gunned down by ${a}'s bow`,
+        `${a} fires two arrows from ${ap.poss} bow—the first hits ${vName}'s leg to drop ${vp.obj}, and the next finishes ${vp.obj}.`,
+        `shot dead by ${a}'s bow`,
       ],
       [
-        `${a} sinks a barbed arrow from ${ap.poss} bow deep into ${vName}'s abdomen, severing a major artery as ${vName} collapses dead.`,
-        `shot fatally in the gut by ${a}'s bow`,
-      ],
-      [
-        `${a} threads an arrow from ${ap.poss} bow directly through ${vName}'s eye from across the clearing.`,
+        `${a} puts an arrow from ${ap.poss} bow straight through ${vName}'s eye from across the clearing.`,
         `shot through the eye by ${a}'s bow`,
       ],
     ],
@@ -648,99 +879,87 @@ export function generateKillBlowMessage(
         `shot in the head by ${a}'s crossbow`,
       ],
       [
-        `${a} fires a crossbow bolt at lethal speed into ${vName}'s neck, killing ${vp.obj} instantly.`,
+        `${a} fires a crossbow bolt into ${vName}'s neck, killing ${vp.obj} right away.`,
         `shot in the neck by ${a}'s crossbow`,
       ],
       [
-        `${a} slams a heavy crossbow bolt directly into ${vName}'s chest, punching straight through ${vp.poss} heart.`,
+        `${a} fires a heavy crossbow bolt straight into ${vName}'s chest, piercing ${vp.poss} heart.`,
         `shot in the chest by ${a}'s crossbow`,
       ],
       [
-        `${a} sends a steel crossbow bolt tearing straight through ${vName}'s stomach and out ${vp.poss} spine.`,
-        `shot through the gut by ${a}'s crossbow`,
+        `${a} shoots a steel crossbow bolt straight through ${vName}'s stomach and out ${vp.poss} back.`,
+        `shot through the stomach by ${a}'s crossbow`,
       ],
       [
-        `${a} fires ${ap.poss} crossbow from close range, pinning ${vName} dead against a tree trunk with a bolt through the torso.`,
-        `pinned and killed by ${a}'s crossbow`,
-      ],
-      [
-        `${a} snaps off a crossbow bolt into ${vName}'s back, shattering ${vp.poss} spine before ${vp.subj} can even turn around.`,
+        `${a} fires a crossbow bolt into ${vName}'s back, snapping ${vp.poss} spine before ${vp.subj} can turn around.`,
         `shot in the back by ${a}'s crossbow`,
-      ],
-      [
-        `${a} puts a crossbow bolt straight through ${vName}'s upper thigh and femoral artery; ${vName} bleeds out before ${vp.subj} can crawl away.`,
-        `bled out from ${a}'s crossbow bolt`,
       ],
     ],
     shortsword: [
       [
-        `${a} brings ${ap.poss} shortsword down viciously across ${vName}'s skull, ending the fight instantly.`,
-        `killed by ${a}'s shortsword blow to the head`,
+        `${a} brings ${ap.poss} shortsword down hard across ${vName}'s head, ending the fight right away.`,
+        `killed by ${a}'s shortsword to the head`,
       ],
       [
-        `${a} slices ${vName}'s neck open with a sweeping strike of ${ap.poss} shortsword.`,
+        `${a} slices ${vName}'s neck open with a fast swing of ${ap.poss} shortsword.`,
         `neck slashed by ${a}'s shortsword`,
       ],
       [
-        `${a} drives ${ap.poss} shortsword through ${vName}'s chest in a lethal close-range thrust.`,
-        `impaled through the chest by ${a}'s shortsword`,
+        `${a} drives ${ap.poss} shortsword straight through ${vName}'s chest up close.`,
+        `stabbed through the chest by ${a}'s shortsword`,
       ],
       [
-        `${a} plunges ${ap.poss} shortsword to the hilt in ${vName}'s stomach and twists, dropping ${vp.obj} fatally.`,
-        `gutted by ${a}'s shortsword`,
+        `${a} slips inside ${vName}'s reach and cuts a deep gash across ${vp.poss} side and ribs with ${ap.poss} shortsword.`,
+        `killed by ${a}'s shortsword`,
       ],
       [
-        `${a} slashes across ${vName}'s hamstrings to bring ${vp.obj} down, then drives ${ap.poss} shortsword cleanly through ${vp.poss} back.`,
-        `cut down by ${a}'s shortsword`,
-      ],
-      [
-        `${a} slips inside ${vName}'s reach and carves a lethal gash across ${vp.poss} flank and ribs with ${ap.poss} shortsword.`,
-        `slain by ${a}'s shortsword`,
-      ],
-      [
-        `${a} thrusts ${ap.poss} shortsword upward beneath ${vName}'s ribcage, piercing ${vp.poss} heart from below.`,
-        `stabbed fatally by ${a}'s shortsword`,
+        `${a} thrusts ${ap.poss} shortsword up beneath ${vName}'s ribs, piercing ${vp.poss} heart.`,
+        `stabbed by ${a}'s shortsword`,
       ],
     ],
     trident: [
       [
         `${a} thrusts ${ap.poss} trident forward, driving all three prongs through ${vName}'s head.`,
-        `impaled through the head by ${a}'s trident`,
+        `stabbed through the head by ${a}'s trident`,
       ],
       [
-        `${a} pins ${vName}'s throat against the ground with ${ap.poss} trident, piercing ${vp.poss} neck fatally.`,
-        `impaled through the neck by ${a}'s trident`,
+        `${a} pins ${vName}'s throat to the ground with ${ap.poss} trident, killing ${vp.obj}.`,
+        `stabbed through the neck by ${a}'s trident`,
       ],
       [
-        `${a} plunges ${ap.poss} trident straight through ${vName}'s chest, killing ${vp.obj} instantly.`,
-        `impaled through the chest by ${a}'s trident`,
+        `${a} plunges ${ap.poss} trident straight through ${vName}'s chest, killing ${vp.obj} right away.`,
+        `stabbed through the chest by ${a}'s trident`,
       ],
       [
-        `${a} hurls ${ap.poss} trident with terrifying accuracy, skewering ${vName} through the abdomen and knocking ${vp.obj} dead into the dirt.`,
-        `skewered through the gut by ${a}'s trident`,
+        `${a} throws ${ap.poss} trident straight through ${vName}'s stomach, dropping ${vp.obj} dead into the dirt.`,
+        `stabbed through the stomach by ${a}'s trident`,
       ],
       [
-        `${a} hooks ${vName}'s leg with the prongs of ${ap.poss} trident, yanks ${vp.obj} off balance, and impales ${vp.obj} through the back.`,
-        `impaled through the back by ${a}'s trident`,
-      ],
-      [
-        `${a} drives ${ap.poss} trident cleanly through ${vName}'s side, tearing through ${vp.poss} lungs and ribs.`,
-        `impaled by ${a}'s trident`,
-      ],
-      [
-        `${a} lifts ${vName} right off the ground on the prongs of ${ap.poss} trident before casting ${vp.obj} aside lifeless.`,
-        `skewered to death by ${a}'s trident`,
+        `${a} hooks ${vName}'s leg with ${ap.poss} trident, pulls ${vp.obj} down, and stabs ${vp.obj} through the back.`,
+        `stabbed through the back by ${a}'s trident`,
       ],
     ],
   };
 
-  const list = templates[weapon.id];
-  const entry = list
-    ? pickRandom(list)
-    : ([
-        `${a} kills ${vName} with ${ap.poss} ${weapon.name.toLowerCase()}.`,
-        `killed by ${a}'s ${weapon.name.toLowerCase()}`,
-      ] as [string, string]);
+  let pool: [string, string][] = templates[weapon.id] ? [...templates[weapon.id]] : [];
+  if (effMorality === 'good' && goodTemplates[weapon.id]) {
+    // Prefer cleaner good-morality variations 60% of the time when available
+    if (rollChance(0.6)) {
+      pool = goodTemplates[weapon.id]!;
+    } else {
+      pool = [...pool, ...goodTemplates[weapon.id]!];
+    }
+  } else if (effMorality === 'evil' && evilExtraTemplates[weapon.id]) {
+    pool = [...pool, ...evilExtraTemplates[weapon.id]!, ...evilExtraTemplates[weapon.id]!];
+  }
+
+  const entry =
+    pool.length > 0
+      ? pickRandom(pool)
+      : ([
+          `${a} kills ${vName} with ${wepPhrase}.`,
+          `killed by ${a}'s ${wepName}`,
+        ] as [string, string]);
 
   return { message: entry[0], causeOfDeath: entry[1] };
 }

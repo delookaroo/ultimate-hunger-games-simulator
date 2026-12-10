@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  ChevronDown,
+  ChevronUp,
   CloudFog,
   CloudLightning,
   CloudRain,
@@ -71,28 +73,58 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
   selectedRegion,
   onSelectRegion,
 }) => {
+  // Hidden by default to avoid spoilers; users can expand via the dropdown arrow
+  const [expanded, setExpanded] = useState(false);
+
   const living = roster.filter((t) => t.alive);
 
-  const weatherLabels: { label: string; Icon: React.ComponentType<{ className?: string }>; color: string }[] = [];
+  const weatherLabels: {
+    label: string;
+    Icon: React.ComponentType<{ className?: string }>;
+    color: string;
+  }[] = [];
   if (activeWeather?.isThunderstorm) {
-    weatherLabels.push({ label: 'Thunderstorm', Icon: CloudLightning, color: 'text-[#F59E0B]' });
+    weatherLabels.push({
+      label: 'Thunderstorm',
+      Icon: CloudLightning,
+      color: 'text-[#F59E0B]',
+    });
   } else if (activeWeather?.isRaining) {
-    weatherLabels.push({ label: 'Rain', Icon: CloudRain, color: 'text-[#38BDF8]' });
+    weatherLabels.push({
+      label: 'Rain',
+      Icon: CloudRain,
+      color: 'text-[#38BDF8]',
+    });
   }
   if (activeWeather?.isHeatwave) {
-    weatherLabels.push({ label: 'Heatwave', Icon: Sun, color: 'text-[#FB923C]' });
+    weatherLabels.push({
+      label: 'Heatwave',
+      Icon: Sun,
+      color: 'text-[#FB923C]',
+    });
   }
   if (activeWeather?.isFreezingNight) {
-    weatherLabels.push({ label: 'Freezing Night', Icon: Snowflake, color: 'text-[#7DD3FC]' });
+    weatherLabels.push({
+      label: 'Freezing Night',
+      Icon: Snowflake,
+      color: 'text-[#7DD3FC]',
+    });
   }
   if (activeWeather?.isFoggy) {
-    weatherLabels.push({ label: 'Dense Fog (½ Encounters)', Icon: CloudFog, color: 'text-[#CBD5E1]' });
+    weatherLabels.push({
+      label: 'Dense Fog (½ Encounters)',
+      Icon: CloudFog,
+      color: 'text-[#CBD5E1]',
+    });
   }
   if (activeWeather?.hazardName) {
+    const labelText = activeWeather.isFinalEvent
+      ? `Final Event: ${activeWeather.hazardName}`
+      : activeWeather.hazardLocation
+      ? `Event: ${activeWeather.hazardName} (${LOCATION_NAMES[activeWeather.hazardLocation]})`
+      : `Event: ${activeWeather.hazardName}`;
     weatherLabels.push({
-      label: activeWeather.hazardLocation
-        ? `${activeWeather.hazardName} (${LOCATION_NAMES[activeWeather.hazardLocation]})`
-        : activeWeather.hazardName,
+      label: labelText,
       Icon: Flame,
       color: 'text-[#F87171]',
     });
@@ -102,10 +134,25 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
     <div className="bg-[#181F26] border border-[#2A3441] rounded-xl p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
-            Live Arena Map
-          </h3>
-          {selectedRegion !== 'all' && (
+          <button
+            type="button"
+            onClick={() => setExpanded((prev) => !prev)}
+            aria-expanded={expanded}
+            className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#94A3B8] hover:text-[#F8FAFC] transition-colors cursor-pointer"
+          >
+            {expanded ? (
+              <ChevronUp className="w-4 h-4 text-[#D4AF37]" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-[#D4AF37]" />
+            )}
+            <span>Live Arena Map</span>
+          </button>
+          {!expanded && (
+            <span className="text-[11px] text-[#64748B]">
+              (Hidden to avoid spoilers)
+            </span>
+          )}
+          {expanded && selectedRegion !== 'all' && (
             <button
               type="button"
               onClick={() => onSelectRegion('all')}
@@ -134,73 +181,87 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
         </div>
       </div>
 
-      {/* 4-Region Tactical Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-        {REGION_META.map((reg) => {
-          const inRegion = living.filter((t) => t.location === reg.id);
-          const teamsInRegion = teams.filter((tm) => tm.location === reg.id);
-          const solosInRegion = inRegion.filter((t) => !t.teamLeaderName);
-          const isHazard = activeWeather?.hazardLocation === reg.id;
-          const isSelected = selectedRegion === reg.id;
+      {/* 4-Region Tactical Grid (collapsed by default) */}
+      {expanded && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {REGION_META.map((reg) => {
+            const inRegion = living.filter((t) => t.location === reg.id);
+            const teamsInRegion = teams.filter((tm) => tm.location === reg.id);
+            const solosInRegion = inRegion.filter((t) => !t.teamLeaderName);
+            const isFinalOuterHazard =
+              Boolean(activeWeather?.isFinalEvent) && reg.id !== 'cornucopia';
+            const isHazard =
+              isFinalOuterHazard ||
+              activeWeather?.hazardLocation === reg.id ||
+              Boolean(activeWeather?.hazardLocations?.includes(reg.id));
+            const isSelected = selectedRegion === reg.id;
 
-          return (
-            <button
-              key={reg.id}
-              type="button"
-              onClick={() => onSelectRegion(isSelected ? 'all' : reg.id)}
-              className={`text-left p-3 rounded-lg border transition-colors cursor-pointer ${
-                isSelected
-                  ? 'bg-[#D4AF37]/10 border-[#D4AF37]'
-                  : isHazard
-                  ? 'bg-[#EF4444]/10 border-[#EF4444]/45 hover:border-[#EF4444]'
-                  : 'bg-[#0F1419] border-[#2A3441] hover:border-[#475569]'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <reg.Icon className={`w-3.5 h-3.5 shrink-0 ${reg.accent}`} />
-                  <span className="text-xs font-bold text-[#F8FAFC] truncate">
-                    {reg.label}
+            return (
+              <button
+                key={reg.id}
+                type="button"
+                onClick={() => onSelectRegion(isSelected ? 'all' : reg.id)}
+                className={`text-left p-3 rounded-lg border transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'bg-[#D4AF37]/10 border-[#D4AF37]'
+                    : isHazard
+                    ? 'bg-[#EF4444]/10 border-[#EF4444]/45 hover:border-[#EF4444]'
+                    : 'bg-[#0F1419] border-[#2A3441] hover:border-[#475569]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <reg.Icon className={`w-3.5 h-3.5 shrink-0 ${reg.accent}`} />
+                    <span className="text-xs font-bold text-[#F8FAFC] truncate">
+                      {reg.label}
+                    </span>
+                  </div>
+                  <span className="text-xs font-mono tabular-nums font-semibold text-[#D4AF37] shrink-0">
+                    {inRegion.length}
                   </span>
                 </div>
-                <span className="text-xs font-mono tabular-nums font-semibold text-[#D4AF37] shrink-0">
-                  {inRegion.length}
-                </span>
-              </div>
 
-              {isHazard && activeWeather?.hazardName && (
-                <div className="mt-1 text-[11px] font-semibold text-[#FCA5A5] truncate">
-                  Active: {activeWeather.hazardName}
+                {isHazard && activeWeather?.hazardName && (
+                  <div className="mt-1 text-[11px] font-semibold text-[#FCA5A5] truncate">
+                    Active: {activeWeather.hazardName}
+                  </div>
+                )}
+
+                <div className="mt-1.5 text-[11px] text-[#94A3B8] font-mono tabular-nums">
+                  {teamsInRegion.length > 0 && (
+                    <span>
+                      {teamsInRegion.length}{' '}
+                      {teamsInRegion.length === 1 ? 'team' : 'teams'}
+                    </span>
+                  )}
+                  {teamsInRegion.length > 0 && solosInRegion.length > 0 && (
+                    <span className="mx-1 text-[#475569]">·</span>
+                  )}
+                  {solosInRegion.length > 0 && (
+                    <span>
+                      {solosInRegion.length}{' '}
+                      {solosInRegion.length === 1 ? 'solo' : 'solos'}
+                    </span>
+                  )}
+                  {inRegion.length === 0 && (
+                    <span className="text-[#475569]">Empty</span>
+                  )}
                 </div>
-              )}
 
-              <div className="mt-1.5 text-[11px] text-[#94A3B8] font-mono tabular-nums">
-                {teamsInRegion.length > 0 && (
-                  <span>
-                    {teamsInRegion.length} {teamsInRegion.length === 1 ? 'team' : 'teams'}
-                  </span>
+                {inRegion.length > 0 && (
+                  <p className="mt-1.5 text-[11px] text-[#CBD5E1] line-clamp-2 leading-snug">
+                    {inRegion
+                      .slice(0, 6)
+                      .map((t) => t.name)
+                      .join(', ')}
+                    {inRegion.length > 6 ? ` +${inRegion.length - 6} more` : ''}
+                  </p>
                 )}
-                {teamsInRegion.length > 0 && solosInRegion.length > 0 && (
-                  <span className="mx-1 text-[#475569]">·</span>
-                )}
-                {solosInRegion.length > 0 && (
-                  <span>
-                    {solosInRegion.length} {solosInRegion.length === 1 ? 'solo' : 'solos'}
-                  </span>
-                )}
-                {inRegion.length === 0 && <span className="text-[#475569]">Empty</span>}
-              </div>
-
-              {inRegion.length > 0 && (
-                <p className="mt-1.5 text-[11px] text-[#CBD5E1] line-clamp-2 leading-snug">
-                  {inRegion.slice(0, 6).map((t) => t.name).join(', ')}
-                  {inRegion.length > 6 ? ` +${inRegion.length - 6} more` : ''}
-                </p>
-              )}
-            </button>
-          );
-        })}
-      </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

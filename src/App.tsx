@@ -15,10 +15,12 @@ import {
 import { advanceSimulation, createInitialSimulation } from './engine/simulator';
 import {
   SeasonStatsStore,
+  SeasonTributeRecord,
   clearSeasonStats,
   loadSeasonStats,
   recordCompletedGameToSeason,
   removeSeasonTribute,
+  upsertBatchTributeSeasonRecords,
   upsertTributeSeasonRecord,
 } from './engine/seasonStats';
 import {
@@ -98,7 +100,29 @@ export default function App() {
   const roster = allSlots.filter(
     (t) => t.district <= districtCount && t.slot <= tributesPerDistrict
   );
-  const allReady = roster.every((t) => t.isEdited);
+  const editedRosterNames = roster
+    .filter((t) => t.isEdited && t.name.trim().length > 0)
+    .map((t) => t.name.trim().toLowerCase());
+  const hasDuplicateNames =
+    new Set(editedRosterNames).size !== editedRosterNames.length;
+  const hasCustomTeamConflicts = (() => {
+    if (!simConfig.customStartingTeamsEnabled || !simConfig.preGameRelationshipsEnabled) {
+      return false;
+    }
+    const activeIds = new Set(roster.map((t) => t.id));
+    const teams = simConfig.customStartingTeams ?? [];
+    const teamOf = (id: string) => teams.find((ct) => ct.memberIds.includes(id))?.id ?? null;
+    for (const rel of simConfig.preGameRelations ?? []) {
+      if (rel.type !== 'ally' && rel.type !== 'couple') continue;
+      if (!activeIds.has(rel.tributeAId) || !activeIds.has(rel.tributeBId)) continue;
+      const tA = teamOf(rel.tributeAId);
+      const tB = teamOf(rel.tributeBId);
+      if (!tA || !tB || tA !== tB) return true;
+    }
+    return false;
+  })();
+  const allReady =
+    roster.every((t) => t.isEdited) && !hasDuplicateNames && !hasCustomTeamConflicts;
 
   const handleChangeTributesPerDistrict = (nextCount: TributesPerDistrict) => {
     const prevDefWeapons = getDefaultWeaponSpawns(tributesPerDistrict);
@@ -338,7 +362,8 @@ export default function App() {
     nextPerDistrict: TributesPerDistrict,
     nextIncludeDistrict13: boolean,
     hasCustomTotals: boolean,
-    importedRelations?: PreGameRelation[]
+    importedRelations?: PreGameRelation[],
+    importedSeasonRecords?: SeasonTributeRecord[]
   ) => {
     const byId = new Map(importedTributes.map((t) => [t.id, t]));
     setAllSlots(
@@ -352,6 +377,9 @@ export default function App() {
     if (hasCustomTotals) {
       setAllowCustomStatTotals(true);
     }
+    if (importedSeasonRecords && importedSeasonRecords.length > 0) {
+      setSeasonStats(upsertBatchTributeSeasonRecords(importedSeasonRecords));
+    }
     setSimConfig((prev) => ({
       ...prev,
       preGameRelationshipsEnabled: Boolean(
@@ -363,7 +391,7 @@ export default function App() {
 
   const handleBulkApply = (payload: BulkApplyPayload) => {
     setAllSlots((prev) => {
-      const usedNames = new Set(
+      const usedNamesLower = new Set(
         prev
           .filter(
             (t) =>
@@ -372,16 +400,29 @@ export default function App() {
               t.isEdited &&
               t.name.trim()
           )
-          .map((t) => t.name.trim())
+          .map((t) => t.name.trim().toLowerCase())
       );
 
       const pickUniqueName = (district: number) => {
-        const available = SAMPLE_FIRST_NAMES.filter((n) => !usedNames.has(n));
-        const pool = available.length > 0 ? available : SAMPLE_FIRST_NAMES;
-        const chosen =
-          pool[Math.floor(Math.random() * pool.length)] +
-          (available.length === 0 ? ` D${district}` : '');
-        usedNames.add(chosen);
+        const available = SAMPLE_FIRST_NAMES.filter(
+          (n) => !usedNamesLower.has(n.toLowerCase())
+        );
+        let chosen: string;
+        if (available.length > 0) {
+          chosen = available[Math.floor(Math.random() * available.length)];
+        } else {
+          const base =
+            SAMPLE_FIRST_NAMES[
+              Math.floor(Math.random() * SAMPLE_FIRST_NAMES.length)
+            ];
+          chosen = `${base} D${district}`;
+          let suffix = 2;
+          while (usedNamesLower.has(chosen.toLowerCase())) {
+            chosen = `${base} D${district}-${suffix}`;
+            suffix += 1;
+          }
+        }
+        usedNamesLower.add(chosen.toLowerCase());
         return chosen;
       };
 
@@ -737,6 +778,9 @@ export default function App() {
 
       <TributeModal
         tribute={editingTribute}
+        existingNames={roster
+          .filter((t) => t.id !== editingTribute?.id && t.isEdited && t.name.trim())
+          .map((t) => t.name.trim())}
         allowCustomStatTotals={allowCustomStatTotals}
         onToggleCustomStatTotals={setAllowCustomStatTotals}
         seasonStats={seasonStats}

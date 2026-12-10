@@ -11,8 +11,11 @@ import {
   SecretAffairState,
   TeamState,
   TributeState,
+  WEAPONS,
 } from './types';
 import {
+  addFoodToTribute,
+  addWaterToTribute,
   dissolveTeamIfSingle,
   electNewTeamLeader,
   endTeamRecord,
@@ -30,11 +33,13 @@ import {
 import {
   formatNameList,
   formatTributeNames,
+  generateKillBlowMessage,
+  getChaseEscapeProbability,
   getEffectiveMorality,
+  getEffectiveStealthProbability,
   getPersuasionProbability,
   getPronouns,
   getSpareProbability,
-  getStealthProbability,
   pickRandom,
   pv,
   rollChance,
@@ -90,11 +95,71 @@ export function hasHate(hater: TributeState, targetId: string): boolean {
   return hater.hatedTributes.some((h) => h.targetId === targetId);
 }
 
+/**
+ * Returns hatred priority tier of `hater` toward `target`:
+ * 4 = killed romantic partner (highest)
+ * 3 = pre-game rivalry
+ * 2 = betrayal (betrayed team / partner abandoned team / cheating betrayal)
+ * 1 = any other source of hatred (killed ally, tattling, lying, etc.)
+ * 0 = no hatred
+ */
+export function getHatePriority(hater: TributeState, target: TributeState): number {
+  let best = 0;
+  if (target.killedLoverOfIds?.includes(hater.id)) {
+    return 4;
+  }
+  for (const h of hater.hatedTributes) {
+    if (h.targetId !== target.id) continue;
+    let p = 1;
+    if (h.kind === 'killed_lover') {
+      p = 4;
+    } else if (h.kind === 'pre_game_rival') {
+      p = 3;
+    } else if (
+      h.kind === 'betrayed_team' ||
+      h.kind === 'partner_abandoned_team' ||
+      h.kind === 'believed_cheating_ex' ||
+      h.kind === 'believed_affair_partner' ||
+      h.kind === 'attempted_cheating'
+    ) {
+      p = 2;
+    }
+    if (p > best) best = p;
+  }
+  if (best === 0 && hater.formerBetrayedIds?.includes(target.id)) {
+    best = 2;
+  }
+  return best;
+}
+
+export function pickPriorityHater(
+  candidates: TributeState[],
+  target: TributeState
+): TributeState | null {
+  let maxPriority = 0;
+  const topHaters: TributeState[] = [];
+  for (const c of candidates) {
+    if (!c.alive || c.id === target.id) continue;
+    const p = getHatePriority(c, target);
+    if (p <= 0) continue;
+    if (p > maxPriority) {
+      maxPriority = p;
+      topHaters.length = 0;
+      topHaters.push(c);
+    } else if (p === maxPriority) {
+      topHaters.push(c);
+    }
+  }
+  if (topHaters.length === 0) return null;
+  return pickRandom(topHaters);
+}
+
 export function getHateReasons(hater: TributeState, targetId: string): string[] {
-  return hater.hatedTributes
-    .filter((h) => h.targetId === targetId)
-    .map((h) => h.reason.trim())
-    .filter((r) => r.length > 0);
+  const matching = hater.hatedTributes.filter((h) => h.targetId === targetId);
+  const reasons = Array.from(
+    new Set(matching.map((h) => h.reason.trim()).filter((r) => r.length > 0))
+  );
+  return reasons;
 }
 
 export function formatHateReasonSuffix(
@@ -527,6 +592,8 @@ export function applyPreGameRelationships(
     recordTeamFormed(state, team, 'Before the Games', formedNote);
   };
 
+  const customTeamsMode = Boolean(state.config.customStartingTeamsEnabled);
+
   // 2. Apply romantic couples
   const couplePairs: string[] = [];
   for (const rel of relations) {
@@ -555,7 +622,9 @@ export function applyPreGameRelationships(
       endedReason: null,
       intimateCount: 0,
     });
-    linkIntoTeam(a, b, 'Pre-game romantic couple');
+    if (!customTeamsMode) {
+      linkIntoTeam(a, b, 'Pre-game romantic couple');
+    }
     updateTributePeaks(state, a);
     updateTributePeaks(state, b);
     couplePairs.push(`${a.name} & ${b.name}`);
@@ -577,7 +646,9 @@ export function applyPreGameRelationships(
     if (!a || !b || a.id === b.id) continue;
     recordGoodDeed(a, b, state);
     recordGoodDeed(b, a, state);
-    linkIntoTeam(a, b, 'Pre-game alliance');
+    if (!customTeamsMode) {
+      linkIntoTeam(a, b, 'Pre-game alliance');
+    }
     allyPairs.push(`${a.name} & ${b.name}`);
   }
   if (allyPairs.length > 0) {
@@ -590,6 +661,40 @@ export function applyPreGameRelationships(
 }
 
 export function formInitialTeams(state: EngineState): void {
+  // Custom Starting Teams mode: use exact user-defined teams and disable random team creation
+  if (state.config.customStartingTeamsEnabled) {
+    const customTeams = state.config.customStartingTeams ?? [];
+    const assigned = new Set<string>();
+    for (const ct of customTeams) {
+      const validIds = Array.from(new Set(ct.memberIds)).filter(
+        (id) => Boolean(state.tributes[id]) && !assigned.has(id)
+      );
+      if (validIds.length < 2) continue;
+      // Elect leader via CHA-weighted raffle (cha + 1 entries)
+      const raffle: string[] = [];
+      for (const id of validIds) {
+        const entries = Math.max(1, state.tributes[id].initialCha + 1);
+        for (let i = 0; i < entries; i++) raffle.push(id);
+      }
+      const leaderId = pickRandom(raffle);
+      const teamId = nextId('team');
+      const team: TeamState = {
+        id: teamId,
+        leaderId,
+        memberIds: validIds,
+        location: 'cornucopia',
+        trap: null,
+      };
+      state.teams[teamId] = team;
+      for (const mId of validIds) {
+        state.tributes[mId].teamId = teamId;
+        assigned.add(mId);
+      }
+      recordTeamFormed(state, team, 'Before the Games', 'Custom starting team');
+    }
+    return;
+  }
+
   const teamMult = state.config.teamOddsMultiplier;
   const teamCap = state.config.teamSizeCap;
   if (teamMult <= 0 || teamCap <= 1) return;
@@ -824,16 +929,13 @@ export function findTeamHaterAgainst(
 ): HateConflictDetail | null {
   if (!target.alive) return null;
   const expanded = getExpandedTeamParty(state, winningParty);
-  for (const m of expanded) {
-    if (m.alive && hasHate(m, target.id)) {
-      return {
-        hater: m,
-        hated: target,
-        reasonSuffix: formatHateReasonSuffix(m, target.id),
-      };
-    }
-  }
-  return null;
+  const chosen = pickPriorityHater(expanded, target);
+  if (!chosen) return null;
+  return {
+    hater: chosen,
+    hated: target,
+    reasonSuffix: formatHateReasonSuffix(chosen, target.id),
+  };
 }
 
 export function getAllianceHateConflict(
@@ -862,29 +964,33 @@ export function getAllianceHateConflict(
     : expandIfPartialMultiTeam(partyB);
 
   let aHatesB: HateConflictDetail | null = null;
+  let bestAPrio = 0;
   let bHatesA: HateConflictDetail | null = null;
+  let bestBPrio = 0;
 
   for (const a of fullA) {
     for (const b of fullB) {
       const notCurrentlyTeammates = a.teamId === null || a.teamId !== b.teamId;
       if (!notCurrentlyTeammates) continue;
-      if (!aHatesB && hasHate(a, b.id)) {
+      const pAB = getHatePriority(a, b);
+      if (pAB > bestAPrio) {
+        bestAPrio = pAB;
         aHatesB = {
           hater: a,
           hated: b,
           reasonSuffix: formatHateReasonSuffix(a, b.id),
         };
       }
-      if (!bHatesA && hasHate(b, a.id)) {
+      const pBA = getHatePriority(b, a);
+      if (pBA > bestBPrio) {
+        bestBPrio = pBA;
         bHatesA = {
           hater: b,
           hated: a,
           reasonSuffix: formatHateReasonSuffix(b, a.id),
         };
       }
-      if (aHatesB && bHatesA) break;
     }
-    if (aHatesB && bHatesA) break;
   }
 
   return { aHatesB, bHatesA };
@@ -894,7 +1000,11 @@ export function canFormAlliance(
   state: EngineState,
   partyA: TributeState[],
   partyB: TributeState[],
-  options?: { detachSingleB?: boolean; ignoreHate?: boolean }
+  options?: {
+    detachSingleB?: boolean;
+    ignoreHate?: boolean;
+    allowFinalTwoSpareAlly?: boolean;
+  }
 ): boolean {
   if (state.config.teamOddsMultiplier <= 0 || state.config.teamSizeCap <= 1) {
     return false;
@@ -902,23 +1012,29 @@ export function canFormAlliance(
   const livingIds = new Set(
     state.tributeOrder.filter((id) => state.tributes[id]?.alive)
   );
-  if (livingIds.size <= 2) return false;
+  const allowFinalTwoSpare = Boolean(
+    options?.allowFinalTwoSpareAlly && livingIds.size === 2
+  );
+  if (livingIds.size <= 2 && !allowFinalTwoSpare) return false;
 
-  // If a party of 2+ belongs to an existing team that has a temporarily wandered-off member,
-  // include the full living team when checking cap/blacklist so merging won't violate teamSizeCap.
-  const expandIfPartialMultiTeam = (party: TributeState[]): TributeState[] => {
+  // Expand any tribute belonging to an existing team (including 1-person camp/hunting subgroups)
+  // so merging won't violate teamSizeCap or accidentally put all 3+ living tributes on one team.
+  const expandFullTeamIfMember = (
+    party: TributeState[],
+    detachSingle: boolean
+  ): TributeState[] => {
     const aliveParty = party.filter((p) => p.alive);
-    if (aliveParty.length >= 2) {
-      const tId = aliveParty[0].teamId;
-      if (tId && state.teams[tId] && aliveParty.every((p) => p.teamId === tId)) {
-        return getTeamMembers(state, tId);
-      }
+    if (aliveParty.length === 0) return aliveParty;
+    if (detachSingle && aliveParty.length === 1) return aliveParty;
+    const tId = aliveParty[0].teamId;
+    if (tId && state.teams[tId] && aliveParty.every((p) => p.teamId === tId)) {
+      return getTeamMembers(state, tId);
     }
     return aliveParty;
   };
 
-  const fullA = expandIfPartialMultiTeam(partyA);
-  const fullB = expandIfPartialMultiTeam(partyB);
+  const fullA = expandFullTeamIfMember(partyA, false);
+  const fullB = expandFullTeamIfMember(partyB, Boolean(options?.detachSingleB));
 
   if (fullA.length + fullB.length > state.config.teamSizeCap) return false;
 
@@ -929,7 +1045,7 @@ export function canFormAlliance(
   for (const b of fullB) {
     if (b.alive) combinedLivingIds.add(b.id);
   }
-  if (combinedLivingIds.size >= livingIds.size) return false;
+  if (!allowFinalTwoSpare && combinedLivingIds.size >= livingIds.size) return false;
 
   for (const a of fullA) {
     for (const b of fullB) {
@@ -1854,8 +1970,8 @@ function resolveSecretAffairStealthCheck(
   const caughtByWitnesses: TributeState[] = [];
 
   for (const obs of observers) {
-    const aStealth = rollChance(getStealthProbability(partnerA.dex, obs.int));
-    const bStealth = rollChance(getStealthProbability(partnerB.dex, obs.int));
+    const aStealth = rollChance(getEffectiveStealthProbability(partnerA, obs));
+    const bStealth = rollChance(getEffectiveStealthProbability(partnerB, obs));
     if (!aStealth || !bStealth) {
       if (obs.id === oldPartnerA?.id || obs.id === oldPartnerB?.id) {
         caughtByPartners.push(obs);
@@ -3566,13 +3682,18 @@ export function processPhaseInsanityEvents(
 ): PhaseInsanityEventsResult {
   const mutteringIds = new Set<string>();
   const tempWanderedOffIds = new Set<string>();
+  const weatherInsanityMult =
+    state.isFoggy || state.isThunderstormPhase ? 2 : 1;
 
   for (const t of tributesInArea) {
     if (!t.alive || isCriticallyIncapacitated(state, t)) continue;
     const insanityLevel = t.criticalInjuries.filter((c) => c.kind === 'insanity').length;
     if (insanityLevel <= 0) continue;
 
-    const eventChance = insanityLevel >= 2 ? 0.2 : 0.1;
+    const eventChance = Math.min(
+      1,
+      (insanityLevel >= 2 ? 0.2 : 0.1) * weatherInsanityMult
+    );
     const tp = getPronouns(t);
 
     // 1. Wandering off in paranoia (only when on a team)
@@ -3609,6 +3730,9 @@ export function processPhaseInsanityEvents(
       } else {
         // 75% temporary: wanders away from camp for this phase (can still be encountered solo by other parties)
         tempWanderedOffIds.add(t.id);
+        t.wanderedOffThisPhase = true;
+        t.separatedFromTeam = true;
+        t.currentSubgroupId = `wandered_${t.id}`;
         logs.push({
           id: nextId('log'),
           category: 'social',
@@ -3624,13 +3748,14 @@ export function processPhaseInsanityEvents(
     // 2. Muttering loudly (makes them 2x as likely to be encountered this phase)
     if (!tempWanderedOffIds.has(t.id) && rollChance(eventChance)) {
       mutteringIds.add(t.id);
+      t.mutteredThisPhase = true;
       logs.push({
         id: nextId('log'),
-        category: 'social',
+        category: 'medical',
         text: pickRandom([
-          `${t.name} mutters and rambles loudly to ${tp.refl}, making ${tp.obj} much easier for other tributes to spot.`,
-          `Lost in frantic whispers and loud muttering, ${t.name} draws unwanted attention to ${tp.poss} position.`,
-          `${t.name} argues aloud with imaginary voices, giving away ${tp.poss} presence nearby.`,
+          `${t.name} mutters and rambles loudly to ${tp.refl}.`,
+          `${t.name} talks to ${tp.refl} in frantic whispers and loud muttering.`,
+          `${t.name} argues out loud with voices only ${tp.subj} can hear.`,
         ]),
         involvedIds: [t.id],
       });
@@ -3800,13 +3925,32 @@ export function buildBetrayalTeamAftermath(
   return `Team dissolved; surviving members went solo: ${soloNames}.`;
 }
 
-function markBetrayalBlacklist(aIds: string[], bIds: string[], state: EngineState): void {
+export function markBetrayalBlacklist(
+  aIds: string[],
+  bIds: string[],
+  state: EngineState,
+  options?: {
+    mutualHate?: boolean;
+    reasonBToA?: string;
+    reasonAToB?: string;
+    skipHate?: boolean;
+  }
+): void {
+  const reasonBToA = options?.reasonBToA ?? 'betraying their team';
+  const reasonAToB = options?.reasonAToB ?? 'turning on them';
   for (const aId of aIds) {
     const a = state.tributes[aId];
     if (!a) continue;
     for (const bId of bIds) {
-      if (aId !== bId && !a.formerBetrayedIds.includes(bId)) {
+      if (aId === bId) continue;
+      if (!a.formerBetrayedIds.includes(bId)) {
         a.formerBetrayedIds.push(bId);
+      }
+      if (!options?.skipHate && options?.mutualHate) {
+        const b = state.tributes[bId];
+        if (b) {
+          addHate(a, b, 'betrayed_team', reasonAToB);
+        }
       }
     }
   }
@@ -3814,8 +3958,15 @@ function markBetrayalBlacklist(aIds: string[], bIds: string[], state: EngineStat
     const b = state.tributes[bId];
     if (!b) continue;
     for (const aId of aIds) {
-      if (aId !== bId && !b.formerBetrayedIds.includes(aId)) {
+      if (aId === bId) continue;
+      if (!b.formerBetrayedIds.includes(aId)) {
         b.formerBetrayedIds.push(aId);
+      }
+      if (!options?.skipHate) {
+        const a = state.tributes[aId];
+        if (a) {
+          addHate(b, a, 'betrayed_team', reasonBToA);
+        }
       }
     }
   }
@@ -3998,28 +4149,123 @@ export function buildBetrayalContextNote(
   return '';
 }
 
+interface BetrayalPermissionProfile {
+  eff: 'good' | 'neutral' | 'evil';
+  hatesAllTeammates: boolean;
+  isOnTeamWithCheater: boolean;
+  goodHasEvilLeader: boolean;
+  goodHatesLeader: boolean;
+  goodHatesNonLeader: boolean;
+  fullBetrayalAllowed: boolean;
+  hatredScale: number;
+}
+
+function getBetrayalProfile(
+  actor: TributeState,
+  teamMembers: TributeState[],
+  leaderId?: string
+): BetrayalPermissionProfile {
+  const eff = getEffectiveMorality(actor);
+  const others = teamMembers.filter((m) => m.alive && m.id !== actor.id);
+  const hatedOthers = others.filter((m) => doesHate(actor, m.id));
+  const hatesAllTeammates =
+    others.length > 0 && hatedOthers.length === others.length;
+  const isOnTeamWithCheater = others.some((m) =>
+    hasAffairGrudgeAgainst(actor, m.id)
+  );
+  const leader = leaderId
+    ? teamMembers.find((m) => m.alive && m.id === leaderId) ?? null
+    : null;
+  const isLeader = leader ? leader.id === actor.id : false;
+  const goodHasEvilLeader =
+    eff === 'good' &&
+    !isLeader &&
+    leader !== null &&
+    getEffectiveMorality(leader) === 'evil' &&
+    actor.loverId !== leader.id;
+  const goodHatesLeader =
+    eff === 'good' && !isLeader && leader !== null && doesHate(actor, leader.id);
+  const goodHatesNonLeader =
+    eff === 'good' && hatedOthers.some((m) => m.id !== leaderId);
+  const fullBetrayalAllowed =
+    eff !== 'good' || hatesAllTeammates || isOnTeamWithCheater;
+  const hatredScale =
+    1 + (others.length > 0 ? hatedOthers.length / others.length : 0);
+
+  return {
+    eff,
+    hatesAllTeammates,
+    isOnTeamWithCheater,
+    goodHasEvilLeader,
+    goodHatesLeader,
+    goodHatesNonLeader,
+    fullBetrayalAllowed,
+    hatredScale,
+  };
+}
+
+function shouldTeammateJoinMutiny(
+  member: TributeState,
+  mutinyLeader: TributeState,
+  currentLeader: TributeState
+): boolean {
+  const hatesLeader = doesHate(member, currentLeader.id);
+  const hatesMutineer = doesHate(member, mutinyLeader.id);
+  if (hatesLeader && !hatesMutineer) return true;
+  if (hatesMutineer && !hatesLeader) return false;
+
+  let prob = getPersuasionProbability(mutinyLeader.cha);
+
+  // Romantic partner of the current leader
+  if (
+    member.loverId === currentLeader.id &&
+    !hasAffairGrudgeAgainst(member, currentLeader.id)
+  ) {
+    const eff = getEffectiveMorality(member);
+    if (eff === 'good') return false;
+    if (eff === 'neutral') prob *= 0.5;
+  }
+
+  // Leader's good deeds toward this member make them less likely to mutiny
+  const leaderGoodDeeds = Math.max(
+    currentLeader.goodDeedsToward?.[member.id] ?? 0,
+    currentLeader.permanentGoodDeedsToward?.[member.id] ?? 0
+  );
+  if (leaderGoodDeeds > 0) {
+    prob *= Math.pow(0.75, Math.min(5, leaderGoodDeeds));
+  }
+
+  return rollChance(Math.max(0, Math.min(1, prob)));
+}
+
 export function getNightBetrayalChance(
   actor: TributeState,
   teamMembers: TributeState[],
   dayNumber: number,
-  betrayalMult: number
+  betrayalMult: number,
+  leaderId?: string
 ): number {
   if (betrayalMult <= 0) return 0;
-  const eff = getEffectiveMorality(actor);
-  const isOnTeamWithCheater = teamMembers.some(
-    (m) => m.alive && m.id !== actor.id && hasAffairGrudgeAgainst(actor, m.id)
-  );
+  const profile = getBetrayalProfile(actor, teamMembers, leaderId);
 
-  // Good tributes never betray unless they are on a team with someone involved in (or believed to be in) an affair against them,
-  // in which case they use the normal neutral betrayal odds.
-  if (eff === 'good' && !isOnTeamWithCheater) return 0;
+  if (
+    profile.eff === 'good' &&
+    !profile.fullBetrayalAllowed &&
+    !profile.goodHasEvilLeader &&
+    !profile.goodHatesLeader &&
+    !profile.goodHatesNonLeader
+  ) {
+    return 0;
+  }
 
   const chancePerNight =
-    eff === 'good' ? 0.005 : eff === 'neutral' ? 0.005 : 0.01;
-  const baseRaw = Math.max(0, (dayNumber - 1) * chancePerNight) * betrayalMult;
-  // Non-good tributes who were cheated on (or believe they were) have double betrayal odds while on a team with that tribute.
+    profile.eff === 'good' ? 0.005 : profile.eff === 'neutral' ? 0.005 : 0.01;
+  const baseRaw =
+    Math.max(0, (dayNumber - 1) * chancePerNight) *
+    betrayalMult *
+    profile.hatredScale;
   const adjustedBase =
-    isOnTeamWithCheater && eff !== 'good' ? baseRaw * 2 : baseRaw;
+    profile.isOnTeamWithCheater && profile.eff !== 'good' ? baseRaw * 2 : baseRaw;
   const isRomanticDuo =
     teamMembers.length === 2 &&
     actor.loverId !== null &&
@@ -4080,12 +4326,14 @@ export function processNightBetrayalForTeam(
         actor,
         members,
         dayNumber,
-        betrayalMult
+        betrayalMult,
+        team.leaderId
       );
       if (betrayalChance <= 0 || !rollChance(betrayalChance)) continue;
 
     const currentMembers = getTeamMembers(state, team.id);
     if (currentMembers.length < 2) break;
+    const profile = getBetrayalProfile(actor, currentMembers, team.leaderId);
 
     const partner =
       actor.loverId && currentMembers.some((m) => m.id === actor.loverId)
@@ -4103,6 +4351,45 @@ export function processNightBetrayalForTeam(
       const other = currentMembers.find((m) => m.id !== actor.id)!;
       const ap = getPronouns(actor);
       const isPartner = Boolean(actor.loverId && actor.loverId === other.id);
+
+      // Good tribute with an evil leader (who isn't hating them or cheated on): slip away and leave the team
+      if (
+        !profile.fullBetrayalAllowed &&
+        (profile.goodHasEvilLeader || profile.goodHatesLeader) &&
+        (!doesHate(actor, other.id) || rollChance(0.5))
+      ) {
+        delete state.teams[team.id];
+        endTeamRecord(state, team.id, phaseLabel, `${actor.name} ran away from the team`);
+        actor.teamId = null;
+        other.teamId = null;
+        markBetrayalBlacklist([actor.id], [other.id], state, {
+          reasonBToA: 'running away from the team',
+        });
+        logs.push({
+          id: nextId('log'),
+          category: 'social',
+          text: `${actor.name} quietly slips away from ${other.name} in the night and leaves the team. ${other.name} holds a grudge over being abandoned.`,
+          involvedIds: [actor.id, other.id],
+        });
+        recordBetrayal(state, {
+          phaseLabel,
+          betrayer: actor,
+          kind: 'run_away',
+          summary: `${actor.name} ran away from ${other.name}'s team in the night.`,
+          targets: [other],
+        });
+        const fleeDest = relocateFleeingFromCornucopia(state, [actor]);
+        if (fleeDest) {
+          logs.push({
+            id: nextId('log'),
+            category: 'social',
+            text: `${actor.name} leaves the Cornucopia for ${fleeDest}.`,
+            involvedIds: [actor.id],
+          });
+        }
+        break;
+      }
+
       const otherRef = formatBetrayalTargetRef(actor, other, actor.loverId);
       const otherSummaryLabel = formatBetrayalTargetRef(
         actor,
@@ -4190,11 +4477,11 @@ export function processNightBetrayalForTeam(
       break;
     }
 
-    // Nightlock poisoning check for teams > 2
+    // Nightlock poisoning check for teams > 2 (only when full betrayal is permitted)
     const everyoneHasFood = currentMembers.every(
       (m) => m.treatedFood + m.untreatedFood >= 1
     );
-    if (actor.nightlockBerries > 0 && everyoneHasFood) {
+    if (profile.fullBetrayalAllowed && actor.nightlockBerries > 0 && everyoneHasFood) {
       actor.nightlockBerries -= 1;
       const targets = currentMembers.filter(
         (m) => m.id !== actor.id && m.id !== protectedPartner?.id
@@ -4203,7 +4490,7 @@ export function processNightBetrayalForTeam(
 
       let caught = false;
       for (const observer of targets) {
-        if (!rollChance(getStealthProbability(actor.dex, observer.int))) {
+        if (!rollChance(getEffectiveStealthProbability(actor, observer))) {
           caught = true;
           break;
         }
@@ -4319,29 +4606,70 @@ export function processNightBetrayalForTeam(
 
     // Choose betrayal action
     const isLeader = team.leaderId === actor.id;
-    type BetrayAction = 'convince_kill' | 'kill_and_run' | 'kill_all' | 'mutiny';
-    const hasConvinceKillTarget = currentMembers.some(
+    type BetrayAction =
+      | 'convince_kill'
+      | 'convince_kick'
+      | 'kill_and_run'
+      | 'kill_all'
+      | 'mutiny'
+      | 'run_away';
+    const hasConvinceTarget = currentMembers.some(
       (m) =>
         m.id !== actor.id &&
         m.id !== protectedPartner?.id &&
         (isLeader || m.id !== team.leaderId)
     );
-    const weights: { action: BetrayAction; weight: number }[] = [
-      { action: 'kill_and_run', weight: 1 },
-    ];
-    if (hasConvinceKillTarget) {
-      weights.push({ action: 'convince_kill', weight: 1 });
+    const hatedKillablePool = currentMembers.filter(
+      (m) =>
+        m.id !== actor.id &&
+        m.id !== protectedPartner?.id &&
+        doesHate(actor, m.id)
+    );
+    const hatedKickablePool = currentMembers.filter(
+      (m) =>
+        m.id !== actor.id &&
+        m.id !== protectedPartner?.id &&
+        m.id !== team.leaderId &&
+        doesHate(actor, m.id)
+    );
+    const canMutiny =
+      !isLeader && (!protectedPartner || team.leaderId !== protectedPartner.id);
+
+    const weights: { action: BetrayAction; weight: number }[] = [];
+    if (!profile.fullBetrayalAllowed) {
+      // Good tribute with restricted betrayal options
+      if (profile.goodHasEvilLeader || profile.goodHatesLeader) {
+        if (canMutiny) weights.push({ action: 'mutiny', weight: 1 });
+        weights.push({ action: 'run_away', weight: 1 });
+        if (hatedKillablePool.length > 0) {
+          weights.push({ action: 'kill_and_run', weight: 1 });
+        }
+      }
+      if (profile.goodHatesNonLeader && hatedKickablePool.length > 0) {
+        weights.push({ action: 'convince_kick', weight: 1 });
+      }
+    } else {
+      weights.push({ action: 'kill_and_run', weight: 1 });
+      if (hasConvinceTarget) {
+        if (profile.eff === 'neutral') {
+          weights.push({ action: 'convince_kick', weight: 0.5 });
+          weights.push({ action: 'convince_kill', weight: 0.5 });
+        } else {
+          weights.push({ action: 'convince_kill', weight: 1 });
+        }
+      }
+      if (actor.courage !== 'cowardly') {
+        weights.push({
+          action: 'kill_all',
+          weight: actor.courage === 'neutral' ? 0.5 : 1,
+        });
+      }
+      if (canMutiny) {
+        weights.push({ action: 'mutiny', weight: 1 });
+      }
     }
-    if (actor.courage !== 'cowardly') {
-      weights.push({
-        action: 'kill_all',
-        weight: actor.courage === 'neutral' ? 0.5 : 1,
-      });
-    }
-    // Never mutiny against a current romantic partner unless they were previously part of infidelity
-    if (!isLeader && (!protectedPartner || team.leaderId !== protectedPartner.id)) {
-      weights.push({ action: 'mutiny', weight: 1 });
-    }
+
+    if (weights.length === 0) continue;
 
     const totalWeight = weights.reduce((s, w) => s + w.weight, 0);
     let r = Math.random() * totalWeight;
@@ -4366,10 +4694,111 @@ export function processNightBetrayalForTeam(
       return pickRandom(pool);
     };
 
+    if (chosenAction === 'run_away') {
+      const leader = state.tributes[team.leaderId] ?? currentMembers[0];
+      const partnerJoins =
+        protectedPartner &&
+        protectedPartner.alive &&
+        protectedPartner.id !== leader.id
+          ? protectedPartner
+          : null;
+      const leaving = partnerJoins ? [actor, partnerJoins] : [actor];
+      const leavingIds = leaving.map((m) => m.id);
+      const remainingIds = currentMembers
+        .filter((m) => !leavingIds.includes(m.id))
+        .map((m) => m.id);
+
+      const partnerTail = partnerJoins ? ` with ${partnerJoins.name}` : '';
+      const leaderReason = doesHate(actor, leader.id)
+        ? `because ${getPronouns(actor).subj} ${v(actor, 'hates', 'hate')} ${leader.name}`
+        : `refusing to keep following an evil leader like ${leader.name}`;
+      logs.push({
+        id: nextId('log'),
+        category: 'social',
+        text: `${actor.name} sneaks out of camp in the night${partnerTail} and leaves the team, ${leaderReason}. Only ${leader.name} holds a grudge over the departure.`,
+        involvedIds: [...leavingIds, leader.id],
+      });
+      recordBetrayal(state, {
+        phaseLabel,
+        betrayer: actor,
+        kind: 'run_away',
+        summary: `${actor.name} ran away from ${leader.name}'s team in the night${partnerTail}.`,
+        targets: [leader],
+      });
+
+      if (state.teams[team.id]) {
+        state.teams[team.id].memberIds = remainingIds;
+        recordTeamMembershipEvent(
+          state,
+          team.id,
+          'left',
+          leaving,
+          phaseLabel,
+          'ran away from the team'
+        );
+        dissolveTeamIfSingle(
+          state,
+          team.id,
+          phaseLabel,
+          'reduced to one member after teammates ran away'
+        );
+      }
+
+      if (leaving.length >= 2) {
+        const duoId = nextId('team');
+        const duoTeam: TeamState = {
+          id: duoId,
+          leaderId: actor.id,
+          memberIds: leavingIds,
+          location: actor.location,
+          trap: null,
+        };
+        state.teams[duoId] = duoTeam;
+        for (const m of leaving) m.teamId = duoId;
+        recordTeamFormed(
+          state,
+          duoTeam,
+          phaseLabel,
+          'ran away together from their old team'
+        );
+      } else {
+        actor.teamId = null;
+      }
+
+      // Only the leader holds a grudge
+      markBetrayalBlacklist(leavingIds, [leader.id], state, {
+        reasonBToA: 'abandoning the team',
+      });
+      const fleeDest = relocateFleeingFromCornucopia(state, leaving);
+      if (fleeDest) {
+        logs.push({
+          id: nextId('log'),
+          category: 'social',
+          text: `${formatTributeNames(leaving)} ${pv(leaving, 'leaves', 'leave')} the Cornucopia for ${fleeDest}.`,
+          involvedIds: leavingIds,
+        });
+      }
+      if (remainingIds.length > 0) {
+        recordedSplitFactions = [
+          { label: 'Ran Away', memberNames: leaving.map((m) => m.name) },
+          {
+            label: 'Remaining Team',
+            memberNames: remainingIds
+              .map((id) => state.tributes[id]?.name)
+              .filter((n): n is string => Boolean(n)),
+          },
+        ];
+      }
+      break;
+    }
+
     if (chosenAction === 'kill_and_run') {
-      const pool = currentMembers.filter(
+      const basePool = currentMembers.filter(
         (m) => m.id !== actor.id && m.id !== protectedPartner?.id
       );
+      const pool = !profile.fullBetrayalAllowed
+        ? basePool.filter((m) => doesHate(actor, m.id))
+        : basePool;
       if (pool.length === 0) continue;
       const victim = pickTarget(pool);
 
@@ -4517,37 +4946,22 @@ export function processNightBetrayalForTeam(
       const initialTargets = [...victimsPool];
       let caught = false;
       const killedNames: string[] = [];
-      const allKilledVictims: TributeState[] = [];
+      const allRoundKills: { atk: TributeState; vTarget: TributeState }[] = [];
 
       while (victimsPool.length > 0 && !caught) {
-        // Each attacker kills a random remaining member
-        const roundKills: { atk: TributeState; vTarget: TributeState }[] = [];
+        // Each attacker picks a random remaining member to kill
         for (const atk of attackers) {
           if (victimsPool.length === 0) break;
           const idx = Math.floor(Math.random() * victimsPool.length);
           const vTarget = victimsPool.splice(idx, 1)[0];
-          roundKills.push({ atk, vTarget });
+          allRoundKills.push({ atk, vTarget });
           killedNames.push(vTarget.name);
-        }
-
-        for (const { atk, vTarget } of roundKills) {
-          killTribute(
-            state,
-            vTarget,
-            `murdered in ${getPronouns(vTarget).poss} sleep by ${atk.name}`,
-            phaseLabel,
-            logs,
-            atk.id,
-            false,
-            'betrayed'
-          );
-          allKilledVictims.push(vTarget);
         }
 
         // Remaining awake members roll stealth detection
         for (const observer of victimsPool) {
           for (const atk of attackers) {
-            if (!rollChance(getStealthProbability(atk.dex, observer.int))) {
+            if (!rollChance(getEffectiveStealthProbability(atk, observer))) {
               caught = true;
               break;
             }
@@ -4556,6 +4970,7 @@ export function processNightBetrayalForTeam(
         }
       }
 
+      const allKilledVictims = allRoundKills.map((rk) => rk.vTarget);
       const killAllContextNote = buildBetrayalContextNote(
         state,
         actor,
@@ -4564,6 +4979,7 @@ export function processNightBetrayalForTeam(
       );
 
       if (!caught) {
+        // Log death message FIRST so leadership changes and psych damage always appear AFTER!
         logs.push({
           id: nextId('log'),
           category: 'social',
@@ -4583,11 +4999,24 @@ export function processNightBetrayalForTeam(
           targets: initialTargets,
           currentLoverId: actorLoverIdBefore,
         });
+        for (const { atk, vTarget } of allRoundKills) {
+          killTribute(
+            state,
+            vTarget,
+            `murdered in ${getPronouns(vTarget).poss} sleep by ${atk.name}`,
+            phaseLabel,
+            logs,
+            atk.id,
+            false,
+            'betrayed'
+          );
+        }
         onLootBodies?.(
           attackers.filter((a) => a.alive),
           allKilledVictims
         );
       } else {
+        // Log death / alert message FIRST so leadership changes and psych damage appear AFTER!
         logs.push({
           id: nextId('log'),
           category: 'social',
@@ -4602,19 +5031,35 @@ export function processNightBetrayalForTeam(
           targets: initialTargets,
           currentLoverId: actorLoverIdBefore,
         });
-        recordedSplitFactions = [
-          { label: 'Betrayer(s)', memberNames: attackers.map((a) => a.name) },
-          { label: 'Surviving Teammates', memberNames: victimsPool.map((v) => v.name) },
-        ];
-        splitOffSubteam(
-          state,
-          team,
-          attackers,
-          victimsPool,
-          phaseLabel,
-          'split apart during betrayal'
-        );
-        onCombatTrigger(attackers, victimsPool, true);
+        for (const { atk, vTarget } of allRoundKills) {
+          killTribute(
+            state,
+            vTarget,
+            `murdered in ${getPronouns(vTarget).poss} sleep by ${atk.name}`,
+            phaseLabel,
+            logs,
+            atk.id,
+            false,
+            'betrayed'
+          );
+        }
+        const aliveSurvivors = victimsPool.filter((v) => v.alive);
+        const aliveAttackers = attackers.filter((a) => a.alive);
+        if (aliveSurvivors.length > 0 && aliveAttackers.length > 0) {
+          recordedSplitFactions = [
+            { label: 'Betrayer(s)', memberNames: aliveAttackers.map((a) => a.name) },
+            { label: 'Surviving Teammates', memberNames: aliveSurvivors.map((v) => v.name) },
+          ];
+          splitOffSubteam(
+            state,
+            team,
+            aliveAttackers,
+            aliveSurvivors,
+            phaseLabel,
+            'split apart during betrayal'
+          );
+          onCombatTrigger(aliveAttackers, aliveSurvivors, true);
+        }
         if (
           allKilledVictims.length > 0 &&
           attackers.some((a) => a.alive) &&
@@ -4625,6 +5070,152 @@ export function processNightBetrayalForTeam(
             allKilledVictims
           );
         }
+      }
+      break;
+    }
+
+    if (chosenAction === 'convince_kick') {
+      const leader = state.tributes[team.leaderId] ?? currentMembers[0];
+      const baseVictims = currentMembers.filter(
+        (m) =>
+          m.id !== actor.id &&
+          m.id !== protectedPartner?.id &&
+          (isLeader || m.id !== leader.id)
+      );
+      const possibleVictims = !profile.fullBetrayalAllowed
+        ? baseVictims.filter((m) => doesHate(actor, m.id))
+        : baseVictims;
+      if (possibleVictims.length === 0) continue;
+      const target = pickTarget(possibleVictims);
+      const targetRef = formatBetrayalTargetRef(actor, target, actor.loverId);
+      const convinceContextNote = buildBetrayalContextNote(state, actor, [target], {
+        mentionPartnerInline: true,
+      });
+
+      let leaderOnBoard =
+        isLeader || (protectedPartner && protectedPartner.id === leader.id);
+      if (!leaderOnBoard) {
+        leaderOnBoard =
+          doesHate(leader, target.id) || rollChance(getPersuasionProbability(actor.cha));
+      }
+
+      if (!leaderOnBoard) {
+        logs.push({
+          id: nextId('log'),
+          category: 'social',
+          text: `${actor.name} tries to talk ${leader.name} into kicking ${targetRef} off the team, but ${leader.name} refuses.${convinceContextNote}`,
+          involvedIds: [actor.id, leader.id, target.id],
+        });
+        break;
+      }
+
+      const voters = currentMembers.filter(
+        (m) =>
+          m.id !== leader.id &&
+          m.id !== target.id &&
+          m.id !== actor.id &&
+          m.id !== protectedPartner?.id
+      );
+
+      const inFavorMembers: TributeState[] = [leader];
+      if (!isLeader) inFavorMembers.push(actor);
+      if (
+        protectedPartner &&
+        protectedPartner.id !== leader.id &&
+        protectedPartner.id !== actor.id
+      ) {
+        inFavorMembers.push(protectedPartner);
+      }
+      const againstMembers: TributeState[] = [target];
+      const convincedVoters: TributeState[] = [];
+      const opposedVoters: TributeState[] = [];
+
+      if (!isLeader) {
+        recordSuccessfulPersuasion(actor, `Convinced leader ${leader.name} to vote on kicking ${target.name}`);
+      }
+      for (const voter of voters) {
+        if (doesHate(voter, target.id) || rollChance(getPersuasionProbability(leader.cha))) {
+          inFavorMembers.push(voter);
+          convincedVoters.push(voter);
+          recordSuccessfulPersuasion(leader, `Persuaded ${voter.name} to vote to kick ${target.name}`);
+        } else {
+          againstMembers.push(voter);
+          opposedVoters.push(voter);
+        }
+      }
+
+      const inFavor = inFavorMembers.length;
+      const against = againstMembers.length;
+      const voteBreakdown = `Voted to kick (${inFavor}): ${formatTributeNames(inFavorMembers)}; voted to keep (${against}): ${formatTributeNames(againstMembers)}.`;
+      const plotIntro = isLeader
+        ? `Leader ${leader.name} calls a vote to kick ${targetRef} off the team`
+        : `${actor.name} convinces leader ${leader.name} to hold a vote to kick ${targetRef} off the team`;
+
+      if (inFavor >= against) {
+        logs.push({
+          id: nextId('log'),
+          category: 'social',
+          text: `${plotIntro}. The vote passes (${inFavor} to ${against}; ${voteBreakdown}), and ${target.name} is kicked off the team.${convinceContextNote}`,
+          involvedIds: Array.from(new Set([actor.id, leader.id, target.id])),
+        });
+        recordBetrayal(state, {
+          phaseLabel,
+          betrayer: actor,
+          kind: 'convince_kick',
+          summary: `${actor.name} got the team (${inFavor}–${against}) to kick ${target.name} off the alliance. ${voteBreakdown}`,
+          targets: [target],
+        });
+        const remainingIds = currentMembers
+          .filter((m) => m.id !== target.id)
+          .map((m) => m.id);
+        if (state.teams[team.id]) {
+          state.teams[team.id].memberIds = remainingIds;
+          recordTeamMembershipEvent(
+            state,
+            team.id,
+            'left',
+            [target],
+            phaseLabel,
+            'kicked off the team by vote'
+          );
+          dissolveTeamIfSingle(
+            state,
+            team.id,
+            phaseLabel,
+            'reduced to one member after kicking out a teammate'
+          );
+        }
+        target.teamId = null;
+        markBetrayalBlacklist([target.id], remainingIds, state, {
+          mutualHate: true,
+          reasonBToA: 'being voted off the team',
+          reasonAToB: 'kicking them off the team',
+        });
+        const kickDest = relocateFleeingFromCornucopia(state, [target]);
+        if (kickDest) {
+          logs.push({
+            id: nextId('log'),
+            category: 'social',
+            text: `${target.name} leaves the Cornucopia for ${kickDest}.`,
+            involvedIds: [target.id],
+          });
+        }
+        recordedSplitFactions = [
+          { label: 'Kicked Out', memberNames: [target.name] },
+          {
+            label: 'Remaining Team',
+            memberNames: remainingIds
+              .map((id) => state.tributes[id]?.name)
+              .filter((n): n is string => Boolean(n)),
+          },
+        ];
+      } else {
+        logs.push({
+          id: nextId('log'),
+          category: 'social',
+          text: `${plotIntro}, but the vote fails (${inFavor} to ${against}; ${voteBreakdown}), so ${target.name} stays on the team.${convinceContextNote}`,
+          involvedIds: Array.from(new Set([actor.id, leader.id, target.id])),
+        });
       }
       break;
     }
@@ -5049,7 +5640,7 @@ export function processNightBetrayalForTeam(
 
       for (const m of currentMembers) {
         if (m.id === actor.id || m.id === oldLeader.id || m.id === protectedPartner?.id) continue;
-        if (rollChance(getPersuasionProbability(actor.cha))) {
+        if (shouldTeammateJoinMutiny(m, actor, oldLeader)) {
           mutineers.push(m);
         } else {
           loyalists.push(m);
@@ -5505,7 +6096,7 @@ function runSupplyRefusalMutiny(
       ) {
         continue;
       }
-      if (rollChance(getPersuasionProbability(instigator.cha))) {
+      if (shouldTeammateJoinMutiny(m, instigator, evilLeader)) {
         mutineers.push(m);
       } else {
         loyalists.push(m);
@@ -5780,4 +6371,317 @@ function runSupplyRefusalMutiny(
 }
 
 registerSupplyMutinyRunner(runSupplyRefusalMutiny);
+
+/**
+ * Day-phase Camp Supply Theft betrayal:
+ * A non-good (or fully hating / cheated) tribute staying at camp while at least one teammate is out hunting
+ * may try to steal all of the team's food, water, and medical supplies and flee the team.
+ */
+export function attemptDayCampSupplyTheftBetrayal(
+  state: EngineState,
+  team: TeamState,
+  campMembers: TributeState[],
+  huntingMembers: TributeState[],
+  dayNumber: number,
+  logs: LogEntry[],
+  phaseLabel: string,
+  onCombatTrigger: (partyA: TributeState[], partyB: TributeState[]) => void
+): { betrayed: boolean; thiefIds: string[] } {
+  const betrayalMult = state.config.betrayalRateMultiplier;
+  if (betrayalMult <= 0) return { betrayed: false, thiefIds: [] };
+  const aliveCamp = campMembers.filter(
+    (m) => m.alive && !isCriticallyIncapacitated(state, m)
+  );
+  const aliveHunters = huntingMembers.filter((m) => m.alive);
+  if (aliveCamp.length === 0 || aliveHunters.length === 0) {
+    return { betrayed: false, thiefIds: [] };
+  }
+
+  const allTeamMembers = getTeamMembers(state, team.id);
+  if (allTeamMembers.length < 2) return { betrayed: false, thiefIds: [] };
+
+  for (const actor of [...aliveCamp].sort(() => Math.random() - 0.5)) {
+    const profile = getBetrayalProfile(actor, allTeamMembers, team.leaderId);
+    if (!profile.fullBetrayalAllowed) continue;
+
+    // Don't abandon a loyal romantic partner who is out hunting
+    const hasLoyalPartnerHunting =
+      actor.loverId !== null &&
+      !hasAffairGrudgeAgainst(actor, actor.loverId) &&
+      aliveHunters.some((h) => h.id === actor.loverId);
+    if (hasLoyalPartnerHunting) continue;
+
+    const chance = getNightBetrayalChance(
+      actor,
+      allTeamMembers,
+      dayNumber,
+      betrayalMult,
+      team.leaderId
+    );
+    if (chance <= 0 || !rollChance(chance)) continue;
+
+    const partnerAtCamp =
+      actor.loverId &&
+      !hasAffairGrudgeAgainst(actor, actor.loverId) &&
+      aliveCamp.some((c) => c.id === actor.loverId)
+        ? state.tributes[actor.loverId]
+        : null;
+    const thieves = partnerAtCamp ? [actor, partnerAtCamp] : [actor];
+    const thiefIds = thieves.map((t) => t.id);
+    const otherCampers = aliveCamp.filter((c) => !thiefIds.includes(c.id));
+    const remainingTeam = allTeamMembers.filter((m) => !thiefIds.includes(m.id));
+    const remainingIds = remainingTeam.map((m) => m.id);
+
+    // Roll stealth against every other tribute currently at camp
+    let caught = false;
+    for (const thief of thieves) {
+      for (const obs of otherCampers) {
+        if (!rollChance(getEffectiveStealthProbability(thief, obs))) {
+          caught = true;
+          break;
+        }
+      }
+      if (caught) break;
+    }
+
+    // End romance if any thief leaves behind a partner
+    for (const thief of thieves) {
+      if (thief.loverId && !thiefIds.includes(thief.loverId)) {
+        const ex = state.tributes[thief.loverId];
+        if (ex) {
+          ex.loverId = null;
+          addHate(ex, thief, 'betrayed_team', 'stealing camp supplies and abandoning them');
+        }
+        thief.loverId = null;
+      }
+    }
+
+    // Remove thieves from original team
+    if (state.teams[team.id]) {
+      state.teams[team.id].memberIds = remainingIds;
+      recordTeamMembershipEvent(
+        state,
+        team.id,
+        'left',
+        thieves,
+        phaseLabel,
+        'tried to steal camp supplies and betray the team'
+      );
+      if (remainingIds.length >= 2 && !remainingIds.includes(state.teams[team.id].leaderId)) {
+        const oldLeaderName = state.tributes[state.teams[team.id].leaderId]?.name ?? 'Unknown';
+        const newLead = electNewTeamLeader(state, state.teams[team.id]);
+        if (newLead) {
+          recordTeamLeaderChange(
+            state,
+            team.id,
+            oldLeaderName,
+            newLead.name,
+            phaseLabel,
+            'previous leader betrayed the team'
+          );
+        }
+      }
+      dissolveTeamIfSingle(
+        state,
+        team.id,
+        phaseLabel,
+        'reduced to one member after camp supply theft'
+      );
+    }
+
+    if (thieves.length >= 2) {
+      const thiefTeamId = nextId('team');
+      const thiefTeam: TeamState = {
+        id: thiefTeamId,
+        leaderId: thieves[0].id,
+        memberIds: thiefIds,
+        location: thieves[0].location,
+        trap: null,
+      };
+      state.teams[thiefTeamId] = thiefTeam;
+      for (const t of thieves) {
+        t.teamId = thiefTeamId;
+        t.currentSubgroupId = undefined;
+        t.separatedFromTeam = false;
+      }
+      recordTeamFormed(state, thiefTeam, phaseLabel, 'fled together after stealing camp supplies');
+    } else {
+      thieves[0].teamId = null;
+      thieves[0].currentSubgroupId = undefined;
+      thieves[0].separatedFromTeam = false;
+    }
+
+    markBetrayalBlacklist(thiefIds, remainingIds, state, {
+      reasonBToA: 'stealing their camp supplies and abandoning the team',
+    });
+
+    if (!caught) {
+      // Steal ALL food, water, medical supplies, and nightlock from the rest of the team!
+      let tFood = 0;
+      let uFood = 0;
+      let gFood = 0;
+      let tWater = 0;
+      let uWater = 0;
+      let bandages = 0;
+      let herbs = 0;
+      let ointment = 0;
+      let antibiotics = 0;
+      let antipsychotics = 0;
+      let nightlock = 0;
+
+      for (const m of remainingTeam) {
+        tFood += m.treatedFood;
+        uFood += m.untreatedFood;
+        gFood += m.untreatedGrooslingFood;
+        tWater += m.treatedWater;
+        uWater += m.untreatedWater;
+        bandages += m.bandages;
+        herbs += m.medicinalHerbs;
+        ointment += m.ointment;
+        antibiotics += m.antibiotics;
+        antipsychotics += m.antipsychotics;
+        nightlock += m.nightlockBerries;
+
+        m.treatedFood = 0;
+        m.untreatedFood = 0;
+        m.untreatedGrooslingFood = 0;
+        m.treatedWater = 0;
+        m.untreatedWater = 0;
+        m.bandages = 0;
+        m.medicinalHerbs = 0;
+        m.ointment = 0;
+        m.antibiotics = 0;
+        m.antipsychotics = 0;
+        m.nightlockBerries = 0;
+      }
+
+      const shareFoodT = Math.floor(tFood / thieves.length);
+      const shareFoodU = Math.floor((uFood - gFood) / thieves.length);
+      const shareFoodG = Math.floor(gFood / thieves.length);
+      const shareWaterT = tWater / thieves.length;
+      const shareWaterU = uWater / thieves.length;
+      for (const t of thieves) {
+        if (shareFoodT > 0) addFoodToTribute(t, shareFoodT, true);
+        if (shareFoodU > 0) addFoodToTribute(t, shareFoodU, false, false);
+        if (shareFoodG > 0) addFoodToTribute(t, shareFoodG, false, true);
+        if (shareWaterT > 0) addWaterToTribute(t, shareWaterT, true);
+        if (shareWaterU > 0) addWaterToTribute(t, shareWaterU, false);
+      }
+      thieves[0].bandages += bandages;
+      thieves[0].medicinalHerbs += herbs;
+      thieves[0].ointment += ointment;
+      thieves[0].antibiotics += antibiotics;
+      thieves[0].antipsychotics += antipsychotics;
+      thieves[0].nightlockBerries += nightlock;
+
+      const tNames = formatTributeNames(thieves);
+      logs.push({
+        id: nextId('log'),
+        category: 'social',
+        text: `While ${formatTributeNames(aliveHunters)} ${pv(aliveHunters, 'is', 'are')} out hunting, ${tNames} ${pv(thieves, 'steals', 'steal')} all of the team's food, water, and medical supplies from camp and ${pv(thieves, 'runs', 'run')} off!`,
+        involvedIds: [...thiefIds, ...remainingIds],
+      });
+      recordBetrayal(state, {
+        phaseLabel,
+        betrayer: actor,
+        kind: 'camp_supply_theft',
+        summary: `${tNames} stole all of the team's camp supplies while allies were out hunting and abandoned the team.`,
+        targets: remainingTeam,
+      });
+      const dest = relocateFleeingFromCornucopia(state, thieves);
+      if (dest) {
+        logs.push({
+          id: nextId('log'),
+          category: 'social',
+          text: `${tNames} ${pv(thieves, 'flees', 'flee')} the Cornucopia into ${dest}.`,
+          involvedIds: thiefIds,
+        });
+      }
+      return { betrayed: true, thiefIds };
+    } else {
+      // Caught by other allies at camp! Chased with DEX check; if caught: 50% backstab, 50% stand and fight
+      const tNames = formatTributeNames(thieves);
+      const cNames = formatTributeNames(otherCampers);
+      logs.push({
+        id: nextId('log'),
+        category: 'combat',
+        text: `${cNames} ${pv(otherCampers, 'catches', 'catch')} ${tNames} trying to steal the camp's supplies and leave the team! ${tNames} ${pv(thieves, 'drops', 'drop')} the stolen gear and ${pv(thieves, 'runs', 'run')} as ${cNames} ${pv(otherCampers, 'gives', 'give')} chase!`,
+        involvedIds: [...thiefIds, ...otherCampers.map((c) => c.id)],
+      });
+      recordBetrayal(state, {
+        phaseLabel,
+        betrayer: actor,
+        kind: 'camp_supply_theft',
+        summary: `${tNames} tried to steal the team's camp supplies, got caught by ${cNames}, and fled.`,
+        targets: remainingTeam,
+      });
+
+      const maxChaserDex = Math.max(...otherCampers.map((c) => c.dex));
+      const escapedThieves: TributeState[] = [];
+      const caughtThieves: TributeState[] = [];
+      for (const thief of thieves) {
+        if (rollChance(getChaseEscapeProbability(thief.dex, maxChaserDex))) {
+          escapedThieves.push(thief);
+        } else {
+          caughtThieves.push(thief);
+        }
+      }
+
+      if (escapedThieves.length > 0) {
+        const dest = relocateFleeingFromCornucopia(state, escapedThieves);
+        logs.push({
+          id: nextId('log'),
+          category: 'movement',
+          text: `${formatTributeNames(escapedThieves)} ${pv(escapedThieves, 'outruns', 'outrun')} ${cNames} and ${pv(escapedThieves, 'gets', 'get')} away${dest ? ` into ${dest}` : ''}.`,
+          involvedIds: escapedThieves.map((e) => e.id),
+        });
+      }
+
+      if (caughtThieves.length > 0) {
+        if (rollChance(0.5)) {
+          // 50% backstab! Caught thief strikes a chaser by surprise, then fights any remaining chasers
+          const backstabber = caughtThieves[0];
+          const victim = pickRandom(otherCampers);
+          const wep = WEAPONS[backstabber.weaponId] || WEAPONS.fists;
+          const blow = generateKillBlowMessage(backstabber, victim, wep, {
+            finalEventType: state.finalEventType,
+          });
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `Cornered by ${cNames}, ${backstabber.name} whips around for a sudden backstab—${blow.message}`,
+            involvedIds: [backstabber.id, victim.id],
+          });
+          killTribute(
+            state,
+            victim,
+            blow.causeOfDeath,
+            phaseLabel,
+            logs,
+            backstabber.id,
+            false,
+            'betrayed'
+          );
+          const remainingChasers = otherCampers.filter((c) => c.alive);
+          const aliveCaught = caughtThieves.filter((t) => t.alive);
+          if (remainingChasers.length > 0 && aliveCaught.length > 0) {
+            onCombatTrigger(aliveCaught, remainingChasers);
+          }
+        } else {
+          // 50% stand and fight!
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `${cNames} ${pv(otherCampers, 'catches', 'catch')} up to ${formatTributeNames(caughtThieves)}, who ${pv(caughtThieves, 'turns', 'turn')} to stand and fight!`,
+            involvedIds: [...caughtThieves.map((t) => t.id), ...otherCampers.map((c) => c.id)],
+          });
+          onCombatTrigger(caughtThieves, otherCampers);
+        }
+      }
+      return { betrayed: true, thiefIds };
+    }
+  }
+
+  return { betrayed: false, thiefIds: [] };
+}
 

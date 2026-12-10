@@ -90,20 +90,36 @@ export function removeSeasonTribute(key: string): SeasonStatsStore {
 export function upsertTributeSeasonRecord(
   record: SeasonTributeRecord
 ): SeasonStatsStore {
+  return upsertBatchTributeSeasonRecords([record]);
+}
+
+export function upsertBatchTributeSeasonRecords(
+  records: SeasonTributeRecord[]
+): SeasonStatsStore {
   const store = loadSeasonStats();
-  const key = record.name.trim().toLowerCase();
-  if (!key) return store;
+  if (records.length === 0) return store;
 
   const nextTributes: Record<string, SeasonTributeRecord> = {
     ...store.tributes,
-    [key]: {
+  };
+  let maxGames = store.gamesPlayed;
+
+  for (const record of records) {
+    const key = record.name.trim().toLowerCase();
+    if (!key || record.gamesPlayed <= 0) continue;
+    nextTributes[key] = {
       ...record,
       key,
-    },
-  };
+      name: record.name.trim(),
+    };
+    if (record.gamesPlayed > maxGames) {
+      maxGames = record.gamesPlayed;
+    }
+  }
+
   const nextStore: SeasonStatsStore = {
     ...store,
-    gamesPlayed: Math.max(store.gamesPlayed, record.gamesPlayed),
+    gamesPlayed: maxGames,
     tributes: nextTributes,
   };
   saveSeasonStats(nextStore);

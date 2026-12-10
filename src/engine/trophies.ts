@@ -52,6 +52,9 @@ export function createInitialCareerStats(
 
 export function setTributeLocation(t: TributeState, dest: LocationId): void {
   if (t.location !== dest) {
+    if (t.location === 'cornucopia') {
+      t.leftCornucopiaThisPhase = true;
+    }
     t.location = dest;
     t.stats.locationChanges += 1;
   }
@@ -111,16 +114,20 @@ export function awardSponsorSpotlight(
   tribute: TributeState,
   momentText: string,
   logs: LogEntry[],
-  extraInvolvedIds: string[] = []
+  extraInvolvedIds: string[] = [],
+  popularityBonus = 3
 ): void {
   if (!tribute.alive) return;
-  tribute.spotlightPopularityBonus = (tribute.spotlightPopularityBonus ?? 0) + 3;
+  const popGain = Math.max(1, Math.round(popularityBonus));
+  tribute.spotlightPopularityBonus = (tribute.spotlightPopularityBonus ?? 0) + popGain;
+  tribute.donationFund = (tribute.donationFund ?? 0) + 3;
+  tribute.stats.totalDonationFunds = (tribute.stats.totalDonationFunds ?? 0) + 3;
   updateTributePeaks(state, tribute);
   const involved = Array.from(new Set([tribute.id, ...extraInvolvedIds]));
   logs.push({
     id: `spot_log_${++spotlightLogSeq}`,
     category: 'sponsor',
-    text: `Capitol Spotlight: ${momentText} (${tribute.name} gains +3 popularity with sponsors!)`,
+    text: `Capitol Spotlight: ${momentText} (${tribute.name} gains +${popGain} popularity and +3 sponsor fund!)`,
     involvedIds: involved,
   });
 }

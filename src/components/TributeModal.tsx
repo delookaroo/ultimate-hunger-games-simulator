@@ -14,6 +14,7 @@ import { TributeAvatar } from './TributeAvatar';
 
 interface TributeModalProps {
   tribute: TributeSetup | null;
+  existingNames: string[];
   allowCustomStatTotals: boolean;
   onToggleCustomStatTotals: (allow: boolean) => void;
   seasonStats: SeasonStatsStore;
@@ -72,11 +73,28 @@ export function createRandomTributeValues(
   usedNames: Set<string>,
   allowCustomTotal = false
 ): TributeSetup {
-  const availableNames = SAMPLE_FIRST_NAMES.filter((n) => !usedNames.has(n));
-  const pool = availableNames.length > 0 ? availableNames : SAMPLE_FIRST_NAMES;
-  const chosenName =
-    pool[Math.floor(Math.random() * pool.length)] +
-    (availableNames.length === 0 ? ` D${base.district}` : '');
+  const usedLower = new Set(
+    Array.from(usedNames).map((n) => n.trim().toLowerCase())
+  );
+  const availableNames = SAMPLE_FIRST_NAMES.filter(
+    (n) => !usedLower.has(n.toLowerCase())
+  );
+  let chosenName: string;
+  if (availableNames.length > 0) {
+    chosenName =
+      availableNames[Math.floor(Math.random() * availableNames.length)];
+  } else {
+    const baseName =
+      SAMPLE_FIRST_NAMES[
+        Math.floor(Math.random() * SAMPLE_FIRST_NAMES.length)
+      ];
+    chosenName = `${baseName} D${base.district}`;
+    let suffix = 2;
+    while (usedLower.has(chosenName.toLowerCase())) {
+      chosenName = `${baseName} D${base.district}-${suffix}`;
+      suffix += 1;
+    }
+  }
   const stats = generateBalancedStats(allowCustomTotal);
   const pronounsList: Pronouns[] = ['he/him', 'she/her', 'they/them'];
   const moralityList: Morality[] = ['good', 'neutral', 'evil'];
@@ -95,6 +113,7 @@ export function createRandomTributeValues(
 
 export const TributeModal: React.FC<TributeModalProps> = ({
   tribute,
+  existingNames,
   allowCustomStatTotals,
   onToggleCustomStatTotals,
   seasonStats,
@@ -288,12 +307,20 @@ export const TributeModal: React.FC<TributeModalProps> = ({
 
   const totalStats = str + dex + intStat + cha;
   const isStatValid = allowCustomStatTotals || totalStats === 8;
-  const isNameValid = name.trim().length > 0;
-  const canSave = isStatValid && isNameValid;
+  const trimmedNameLower = name.trim().toLowerCase();
+  const isNameValid = trimmedNameLower.length > 0;
+  const isDuplicateName =
+    isNameValid &&
+    existingNames.some((n) => n.trim().toLowerCase() === trimmedNameLower);
+  const canSave = isStatValid && isNameValid && !isDuplicateName;
 
   const handleRandomize = () => {
-    const r = createRandomTributeValues(tribute, new Set(), allowCustomStatTotals);
-    if (!name.trim()) setName(r.name);
+    const r = createRandomTributeValues(
+      tribute,
+      new Set(existingNames),
+      allowCustomStatTotals
+    );
+    if (!name.trim() || isDuplicateName) setName(r.name);
     setPronouns(r.pronouns);
     setStr(r.str);
     setDex(r.dex);
@@ -487,8 +514,17 @@ export const TributeModal: React.FC<TributeModalProps> = ({
                 placeholder="Enter full name"
                 maxLength={32}
                 autoFocus
-                className="w-full px-3.5 py-2.5 bg-[#0F1419] border border-[#2A3441] rounded-lg text-sm text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#D4AF37]"
+                className={`w-full px-3.5 py-2.5 bg-[#0F1419] border rounded-lg text-sm text-[#F8FAFC] placeholder-[#64748B] focus:outline-none ${
+                  isDuplicateName
+                    ? 'border-[#EF4444] focus:border-[#EF4444]'
+                    : 'border-[#2A3441] focus:border-[#D4AF37]'
+                }`}
               />
+              {isDuplicateName && (
+                <p className="mt-1 text-xs text-[#FCA5A5]">
+                  Another tribute in this roster already uses this name (names must be unique regardless of capitalization).
+                </p>
+              )}
             </div>
 
             <div>

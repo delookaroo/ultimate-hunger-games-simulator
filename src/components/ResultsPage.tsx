@@ -209,15 +209,27 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     return Math.max(1, page.rosterSnapshot.length - d.order + 1);
   }, [selectedTimelineTribute, victors.ids, deathByTributeId, page.rosterSnapshot.length]);
 
+  const activeRosterNameKeys = useMemo(
+    () =>
+      new Set(
+        page.rosterSnapshot
+          .map((r) => r.name.trim().toLowerCase())
+          .filter((k) => k.length > 0)
+      ),
+    [page.rosterSnapshot]
+  );
+
   const seasonLeaderboard = useMemo(() => {
-    return Object.values(seasonStats.tributes).sort((a, b) => {
-      if (b.wins !== a.wins) return b.wins - a.wins;
-      if (b.totalKills !== a.totalKills) return b.totalKills - a.totalKills;
-      const avgA = a.placementSum / Math.max(1, a.gamesPlayed);
-      const avgB = b.placementSum / Math.max(1, b.gamesPlayed);
-      return avgA - avgB;
-    });
-  }, [seasonStats]);
+    return Object.values(seasonStats.tributes)
+      .filter((rec) => activeRosterNameKeys.has(rec.key))
+      .sort((a, b) => {
+        if (b.wins !== a.wins) return b.wins - a.wins;
+        if (b.totalKills !== a.totalKills) return b.totalKills - a.totalKills;
+        const avgA = a.placementSum / Math.max(1, a.gamesPlayed);
+        const avgB = b.placementSum / Math.max(1, b.gamesPlayed);
+        return avgA - avgB;
+      });
+  }, [seasonStats, activeRosterNameKeys]);
 
   return (
     <div className="space-y-8">
@@ -555,7 +567,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       </CollapsibleSection>
 
       {/* Multi-Game Season Leaderboard */}
-      {seasonStats.gamesPlayed > 0 && (
+      {seasonStats.gamesPlayed > 0 && seasonLeaderboard.length > 0 && (
         <CollapsibleSection
           title={
             <>

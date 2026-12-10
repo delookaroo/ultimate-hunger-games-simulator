@@ -19,9 +19,9 @@ import {
   formatTributeNames,
   formatWeaponWithArticle,
   getEffectiveMorality,
+  getEffectiveStealthProbability,
   getPersuasionProbability,
   getPronouns,
-  getStealthProbability,
   pickRandom,
   pv,
   rollChance,
@@ -273,6 +273,70 @@ export function getTeamMembers(state: EngineState, teamId: string | null): Tribu
   return team.memberIds
     .map((id) => state.tributes[id])
     .filter((t): t is TributeState => Boolean(t && t.alive));
+}
+
+export function areTeammatesTogether(a: TributeState, b: TributeState): boolean {
+  if (!a.alive || !b.alive) return false;
+  if (a.id === b.id) return true;
+  if (!a.teamId || a.teamId !== b.teamId) return false;
+  if (!a.separatedFromTeam && !b.separatedFromTeam) return true;
+  if (a.currentSubgroupId && b.currentSubgroupId) {
+    return a.currentSubgroupId === b.currentSubgroupId;
+  }
+  return false;
+}
+
+export function isAntibioticTreatableInjury(c: CriticalInjury): boolean {
+  if (c.kind === 'infection') return true;
+  if (c.kind === 'illness') {
+    return c.illnessSubtype !== 'hypothermia';
+  }
+  return false;
+}
+
+export function flushDeferredRegroupPsych(
+  state: EngineState,
+  tributes: TributeState[],
+  logs: LogEntry[],
+  phaseLabel: string
+): void {
+  for (const t of tributes) {
+    if (!t.alive) continue;
+    t.separatedFromTeam = false;
+    t.currentSubgroupId = null;
+  }
+  for (const t of tributes) {
+    if (!t.alive) continue;
+    const pending = t.pendingPsychDeaths;
+    if (!pending || pending.length === 0) continue;
+    t.pendingPsychDeaths = [];
+    for (const ev of pending) {
+      if (!t.alive) break;
+      if (ev.wasLover) {
+        addInsanityPoints(
+          state,
+          t,
+          2,
+          `When the team regroups and ${ev.allyName} never returns, ${t.name} realizes ${getPronouns(t).poss} partner is dead and is devastated`,
+          logs,
+          phaseLabel
+        );
+      } else {
+        const eff = getEffectiveMorality(t);
+        const chance = eff === 'good' ? 0.75 : eff === 'neutral' ? 0.5 : 0.25;
+        if (rollChance(chance)) {
+          addInsanityPoints(
+            state,
+            t,
+            1,
+            `When the team regroups and realizes ally ${ev.allyName} never made it back, ${t.name} is deeply shaken`,
+            logs,
+            phaseLabel
+          );
+        }
+      }
+    }
+  }
 }
 
 export function electNewTeamLeader(
@@ -705,6 +769,24 @@ export function killTribute(
   state.deathLog.push(record);
   state.deathsThisCycle.push(record);
 
+  if (
+    state.finalEventType === 'mutts' ||
+    state.finalEventType === 'flood'
+  ) {
+    const lowerCause = formattedCause.toLowerCase();
+    if (
+      lowerCause.includes('mutts') ||
+      lowerCause.includes('fish') ||
+      lowerCause.includes('flooded water')
+    ) {
+      state.lastFallenIntoMuttsOrFish = {
+        tributeId: victim.id,
+        tributeName: victim.name,
+        kind: state.finalEventType,
+      };
+    }
+  }
+
   const victimTeamId = victim.teamId;
   const victimAllies = getTeamMembers(state, victimTeamId).filter((a) => a.id !== victim.id);
   if (victimTeamId && state.teams[victimTeamId]) {
@@ -733,6 +815,19 @@ export function killTribute(
           allyId: victim.id,
           allyName: victim.name,
           allyDidGoodDeed,
+        });
+      }
+      if (!ally.hatedTributes) ally.hatedTributes = [];
+      const allyReason = `killing ${getPronouns(ally).poss} ally ${victim.name}`;
+      if (
+        !ally.hatedTributes.some(
+          (h) => h.targetId === killerId && h.kind === 'killed_ally' && h.reason === allyReason
+        )
+      ) {
+        ally.hatedTributes.push({
+          targetId: killerId,
+          kind: 'killed_ally',
+          reason: allyReason,
         });
       }
     }
@@ -880,6 +975,7 @@ export function killTribute(
   if (victimLover && victimLover.alive) {
     victimLover.loverId = null;
     victimLover.wasEverInRomance = true;
+    victimLover.hadLoverDie = true;
     // If the surviving lover had any secret affair that is now free of official partners, note why it can come forward
     for (const sa of state.secretAffairs) {
       if (sa.partnerAId === victimLover.id || sa.partnerBId === victimLover.id) {
@@ -908,22 +1004,111 @@ export function killTribute(
           partnerDistrict: victim.district,
           murderPhaseLabel: phaseLabel,
         });
+        if (!victimLover.hatedTributes) victimLover.hatedTributes = [];
+        const loverReason = `killing ${getPronouns(victimLover).poss} romantic partner ${victim.name}`;
+        if (
+          !victimLover.hatedTributes.some(
+            (h) =>
+              h.targetId === killer.id &&
+              h.kind === 'killed_lover' &&
+              h.reason === loverReason
+          )
+        ) {
+          victimLover.hatedTributes.push({
+            targetId: killer.id,
+            kind: 'killed_lover',
+            reason: loverReason,
+          });
+        }
       }
     }
-    addInsanityPoints(
-      state,
-      victimLover,
-      2,
-      `${victimLover.name} is devastated by the death of ${victim.name}`,
-      logs,
-      phaseLabel
-    );
+    const loverWasSeparated =
+      Boolean(victimLover.separatedFromTeam || victim.separatedFromTeam) &&
+      !(
+        victimLover.currentSubgroupId &&
+        victim.currentSubgroupId &&
+        victimLover.currentSubgroupId === victim.currentSubgroupId
+      );
+    if (loverWasSeparated) {
+      if (!victimLover.pendingPsychDeaths) victimLover.pendingPsychDeaths = [];
+      victimLover.pendingPsychDeaths.push({
+        allyId: victim.id,
+        allyName: victim.name,
+        allyDidGoodDeed: true,
+        wasLover: true,
+        killerId: killerId ?? null,
+      });
+    } else {
+      addInsanityPoints(
+        state,
+        victimLover,
+        2,
+        `${victimLover.name} is devastated by the death of ${victim.name}`,
+        logs,
+        phaseLabel
+      );
+      // Honoring a Fallen Partner (Rue's flowers): Good 100%, Neutral 50%, Evil 0%
+      if (
+        victimLover.alive &&
+        killerId !== victimLover.id &&
+        !victimLover.hatedTributes.some((h) => h.targetId === victim.id)
+      ) {
+        const effLover = getEffectiveMorality(victimLover);
+        const honorChance = effLover === 'good' ? 1.0 : effLover === 'neutral' ? 0.5 : 0;
+        if (honorChance > 0 && rollChance(honorChance)) {
+          const lp = getPronouns(victimLover);
+          const vp = getPronouns(victim);
+          const calmed = rollChance(0.5);
+          if (calmed && victimLover.insanityPoints > 0) {
+            victimLover.insanityPoints = Math.max(0, victimLover.insanityPoints - 1);
+          }
+          const calmNote = calmed ? ` The quiet farewell steadies ${lp.poss} nerves.` : '';
+          const honorMsg = pickRandom([
+            `${victimLover.name} kneels beside ${victim.name}, gently closes ${vp.poss} eyes, and covers ${vp.obj} in woven wildflowers.${calmNote}`,
+            `Fighting back tears, ${victimLover.name} gathers blossoms and lays them carefully around ${victim.name}'s body to honor ${vp.obj}.${calmNote}`,
+            `${victimLover.name} sings softly beside ${victim.name} and places a wreath of wildflowers over ${vp.poss} chest before moving on.${calmNote}`,
+          ]);
+          logs.push({
+            id: nextId('log'),
+            category: 'social',
+            text: honorMsg,
+            involvedIds: [victimLover.id, victim.id],
+          });
+          awardSponsorSpotlight(
+            state,
+            victimLover,
+            `${victimLover.name}'s tender tribute to ${lp.poss} fallen partner ${victim.name} moves viewers across the Capitol.`,
+            logs,
+            [victim.id],
+            1
+          );
+        }
+      }
+    }
   }
   victim.loverId = null;
 
-  // Allies of victim sanity check
+  // Allies of victim sanity check (deferred if ally is currently separated in another subgroup)
   for (const ally of victimAllies) {
     if (!ally.alive || (victimLover && ally.id === victimLover.id)) continue;
+    const allyWasSeparated =
+      Boolean(ally.separatedFromTeam || victim.separatedFromTeam) &&
+      !(
+        ally.currentSubgroupId &&
+        victim.currentSubgroupId &&
+        ally.currentSubgroupId === victim.currentSubgroupId
+      );
+    if (allyWasSeparated) {
+      if (!ally.pendingPsychDeaths) ally.pendingPsychDeaths = [];
+      ally.pendingPsychDeaths.push({
+        allyId: victim.id,
+        allyName: victim.name,
+        allyDidGoodDeed: (victim.permanentGoodDeedsToward?.[ally.id] ?? 0) > 0,
+        wasLover: false,
+        killerId: killerId ?? null,
+      });
+      continue;
+    }
     const eff = getEffectiveMorality(ally);
     const chance = eff === 'good' ? 0.75 : eff === 'neutral' ? 0.5 : 0.25;
     if (rollChance(chance)) {
@@ -935,6 +1120,42 @@ export function killTribute(
         logs,
         phaseLabel
       );
+    }
+    // Honoring a Fallen Ally (Rue's flowers): Good 50%, Neutral 25%, Evil 0%
+    if (
+      ally.alive &&
+      killerId !== ally.id &&
+      !ally.hatedTributes.some((h) => h.targetId === victim.id)
+    ) {
+      const honorChance = eff === 'good' ? 0.5 : eff === 'neutral' ? 0.25 : 0;
+      if (honorChance > 0 && rollChance(honorChance)) {
+        const ap = getPronouns(ally);
+        const vp = getPronouns(victim);
+        const calmed = rollChance(0.5);
+        if (calmed && ally.insanityPoints > 0) {
+          ally.insanityPoints = Math.max(0, ally.insanityPoints - 1);
+        }
+        const calmNote = calmed ? ` The quiet moment eases ${ap.poss} mind.` : '';
+        const honorMsg = pickRandom([
+          `${ally.name} pauses beside ${victim.name}, gathering wildflowers and arranging them gently around ${vp.poss} body.${calmNote}`,
+          `${ally.name} closes ${victim.name}'s eyes and lays a handful of blossoms and leaves over ${vp.obj} in a quiet goodbye.${calmNote}`,
+          `Refusing to leave ${victim.name} unhonored, ${ally.name} weaves flowers around ${vp.poss} body and offers a silent salute.${calmNote}`,
+        ]);
+        logs.push({
+          id: nextId('log'),
+          category: 'social',
+          text: honorMsg,
+          involvedIds: [ally.id, victim.id],
+        });
+        awardSponsorSpotlight(
+          state,
+          ally,
+          `${ally.name}'s heartfelt tribute to fallen ally ${victim.name} resonates deeply with Capitol viewers.`,
+          logs,
+          [victim.id],
+          1
+        );
+      }
     }
   }
 
@@ -1167,7 +1388,7 @@ export function killTribute(
         }
 
         const killerAllies = getTeamMembers(state, killer.teamId).filter(
-          (a) => a.id !== killer.id && a.alive
+          (a) => a.id !== killer.id && a.alive && areTeammatesTogether(killer, a)
         );
         for (const kAlly of killerAllies) {
           const aEff = getEffectiveMorality(kAlly);
@@ -1250,7 +1471,11 @@ function requestSupplyFromTeammates(
   phaseLabel?: string
 ): SupplyRequestResult | null {
   const living = candidates.filter(
-    (m) => m.alive && m.id !== needy.id && !isCriticallyIncapacitated(state, m)
+    (m) =>
+      m.alive &&
+      m.id !== needy.id &&
+      !isCriticallyIncapacitated(state, m) &&
+      areTeammatesTogether(needy, m)
   );
   if (living.length === 0) return null;
 
@@ -1293,7 +1518,7 @@ function requestSupplyFromTeammates(
   for (const evil of evilAllies) {
     if (!evil.alive || !needy.alive) continue;
     // Stealth check by evil ally to conceal having the item from needy
-    if (rollChance(getStealthProbability(evil.dex, needy.int))) {
+    if (rollChance(getEffectiveStealthProbability(evil, needy))) {
       continue;
     }
 
@@ -1403,11 +1628,12 @@ export function tryTreatInsanityWithAntipsychotics(
   if (t.antipsychotics > 0) {
     t.antipsychotics -= 1;
     applyPillEffect();
+    const targetObj = preventingBreakReason?.includes(t.name) ? vp.obj : t.name;
     logs.push({
       id: nextId('log'),
       category: 'medical',
       text: preventingBreakReason
-        ? `${preventingBreakReason}, pushing ${t.name} to the brink—${vp.subj} immediately ${v(t, 'takes', 'take')} antipsychotic pills to stabilize ${vp.poss} sanity.`
+        ? `${preventingBreakReason}, pushing ${targetObj} to the brink—${vp.subj} immediately ${v(t, 'takes', 'take')} antipsychotic pills to stabilize ${vp.poss} sanity.`
         : `${t.name} takes antipsychotic pills, steadying ${vp.poss} mind and clearing a level of insanity.`,
       involvedIds: [t.id],
     });
@@ -1434,13 +1660,14 @@ export function tryTreatInsanityWithAntipsychotics(
     if (req.wasVoluntary) {
       recordGoodDeed(req.helper, t, state, 'giving them antipsychotic pills');
     }
+    const targetObj = preventingBreakReason?.includes(t.name) ? vp.obj : t.name;
     logs.push({
       id: nextId('log'),
       category: 'medical',
       text: req.handoverNote
         ? `${req.handoverNote} ${t.name} takes the pills to steady ${vp.poss} sanity.`
         : preventingBreakReason
-        ? `${preventingBreakReason}, pushing ${t.name} to the brink—${req.helper.name} quickly gives ${t.name} ${getPronouns(req.helper).poss} spare antipsychotic pills to stabilize ${vp.poss} sanity.`
+        ? `${preventingBreakReason}, pushing ${targetObj} to the brink—${req.helper.name} quickly gives ${vp.obj} ${getPronouns(req.helper).poss} spare antipsychotic pills to stabilize ${vp.poss} sanity.`
         : `${req.helper.name} gives ${getPronouns(req.helper).poss} spare antipsychotic pills to ${t.name}, calming ${vp.obj} and clearing a level of insanity.`,
       involvedIds: [req.helper.id, t.id],
     });
@@ -1522,9 +1749,7 @@ export function tryTreatIllnessOrInfectionWithAntibiotics(
   phaseLabel?: string
 ): boolean {
   if (!t.alive || !state.config.healingCriticalInjuriesEnabled) return false;
-  const targetInjs = t.criticalInjuries.filter(
-    (c) => c.kind === 'illness' || c.kind === 'infection'
-  );
+  const targetInjs = t.criticalInjuries.filter(isAntibioticTreatableInjury);
   if (targetInjs.length === 0) return false;
   const vp = getPronouns(t);
 
@@ -1536,9 +1761,7 @@ export function tryTreatIllnessOrInfectionWithAntibiotics(
       : `${vp.poss} illness`;
 
   const applyAntibiotics = (): void => {
-    t.criticalInjuries = t.criticalInjuries.filter(
-      (c) => c.kind !== 'illness' && c.kind !== 'infection'
-    );
+    t.criticalInjuries = t.criticalInjuries.filter((c) => !isAntibioticTreatableInjury(c));
     recalculateStats(state, t);
     syncPendingCriticalDeath(state, t);
     syncTrapOnStatChange(state, t, logs, phaseLabel);
@@ -1560,7 +1783,7 @@ export function tryTreatIllnessOrInfectionWithAntibiotics(
     (m) =>
       m.id !== t.id &&
       m.antibiotics > 0 &&
-      !m.criticalInjuries.some((c) => c.kind === 'illness' || c.kind === 'infection')
+      !m.criticalInjuries.some(isAntibioticTreatableInjury)
   );
   const req = requestSupplyFromTeammates(
     state,
@@ -1615,10 +1838,10 @@ export function tryTreatAllCriticalInjuriesImmediate(
       if (!tryTreatPoisonWithOintment(state, t, logs, phaseLabel)) break;
     }
 
-    // 3. Antibiotics for illness / infection
+    // 3. Antibiotics for illness / infection (not hypothermia)
     if (
       t.alive &&
-      t.criticalInjuries.some((c) => c.kind === 'illness' || c.kind === 'infection')
+      t.criticalInjuries.some(isAntibioticTreatableInjury)
     ) {
       tryTreatIllnessOrInfectionWithAntibiotics(state, t, logs, phaseLabel);
     }
@@ -1667,6 +1890,9 @@ export function addInsanityPoints(
       formatCriticalInjuryDetail(state, newInsanity)
     );
 
+    const tp = getPronouns(t);
+    const capWord = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+    const reasonMentionsName = reasonText.includes(t.name);
     const currentTotal = t.criticalInjuries.length;
     if (injLimit !== null && currentTotal >= injLimit) {
       // 4th critical injury (already at limit): INSTANT death!
@@ -1675,7 +1901,7 @@ export function addInsanityPoints(
       logs.push({
         id: nextId('log'),
         category: 'medical',
-        text: `${reasonText}, pushing ${t.name} past the breaking point—${deathReason.fullLogSentence}`,
+        text: `${reasonText}, pushing ${reasonMentionsName ? tp.obj : t.name} past the breaking point—${deathReason.fullLogSentence}`,
         involvedIds: [t.id],
       });
       killTribute(
@@ -1705,8 +1931,8 @@ export function addInsanityPoints(
           id: nextId('log'),
           category: 'medical',
           text: triggeredByInjury
-            ? `${reasonText}. ${t.name}'s mind fractures (Insanity Level ${level}), compounding ${getPronouns(t).poss} grave injuries—${getPronouns(t).subj} ${v(t, 'is', 'are')} now critically incapacitated and clinging to life.`
-            : `${reasonText}. ${t.name} suffers a devastating psychological break (Insanity Level ${level}), leaving ${getPronouns(t).obj} completely broken and on the brink of ending ${getPronouns(t).poss} own life.`,
+            ? `${reasonText}. ${reasonMentionsName ? capWord(tp.poss) : `${t.name}'s`} mind fractures (Insanity Level ${level}), compounding ${tp.poss} grave injuries—${tp.subj} ${v(t, 'is', 'are')} now critically incapacitated and clinging to life.`
+            : `${reasonText}. ${reasonMentionsName ? capWord(tp.subj) : t.name} ${reasonMentionsName ? v(t, 'suffers', 'suffer') : 'suffers'} a devastating psychological break (Insanity Level ${level}), leaving ${tp.obj} completely broken and on the brink of ending ${tp.poss} own life.`,
           involvedIds: [t.id],
         });
         return;
@@ -1715,7 +1941,7 @@ export function addInsanityPoints(
       logs.push({
         id: nextId('log'),
         category: 'medical',
-        text: `${reasonText}. ${t.name} suffers a critical psychological break (Insanity Level ${level}).`,
+        text: `${reasonText}. ${reasonMentionsName ? capWord(tp.subj) : t.name} ${reasonMentionsName ? v(t, 'suffers', 'suffer') : 'suffers'} a critical psychological break (Insanity Level ${level}).`,
         involvedIds: [t.id],
       });
       syncTrapOnStatChange(state, t, logs, phaseLabel);
@@ -1731,6 +1957,64 @@ function resolveAttackerName(
   return inj.causedByName ?? (inj.causedById ? state.tributes[inj.causedById]?.name : undefined);
 }
 
+function pickSuicideReasonIntro(t: TributeState): string {
+  const tp = getPronouns(t);
+  const insanityCount = t.criticalInjuries.filter((c) => c.kind === 'insanity').length;
+  if (insanityCount >= 3) {
+    return pickRandom([
+      `having completely lost ${tp.poss} mind`,
+      `driven totally mad`,
+      `unable to think straight anymore from madness`,
+    ]);
+  }
+
+  const reasons: string[] = [];
+  if (t.hadLoverDie) {
+    reasons.push(
+      `heartbroken and depressed after losing ${tp.poss} partner`,
+      `unable to go on after ${tp.poss} partner died`
+    );
+  }
+  const hasPainfulInjury = t.criticalInjuries.some(
+    (c) =>
+      c.kind === 'wound' ||
+      c.kind === 'illness' ||
+      c.kind === 'infection' ||
+      c.kind === 'poison'
+  );
+  if (hasPainfulInjury) {
+    reasons.push(
+      `trying to end the misery from ${tp.poss} injuries`,
+      `unable to bear the pain any longer`
+    );
+  }
+  const hasHungerOrThirst = t.criticalInjuries.some(
+    (c) => c.kind === 'starvation' || c.kind === 'dehydration'
+  );
+  if (hasHungerOrThirst) {
+    reasons.push(
+      `too weak and miserable from hunger and thirst to keep going`
+    );
+  }
+  if (t.courage === 'cowardly') {
+    reasons.push(
+      `unable to take the fear and stress of the Games any longer`,
+      `broken by the terror and pressure of the arena`
+    );
+  }
+  if (t.kills > 0 && t.morality === 'good') {
+    reasons.push(`crushed by guilt over the people ${tp.subj} had to kill`);
+  }
+  if (reasons.length === 0) {
+    reasons.push(
+      `feeling trapped with no hope of making it out alive`,
+      `worn down and ready to give up on surviving the arena`,
+      `unable to take another day in the Games`
+    );
+  }
+  return pickRandom(reasons);
+}
+
 function buildSuicideDeath(
   state: EngineState,
   t: TributeState
@@ -1742,72 +2026,64 @@ function buildSuicideDeath(
 } {
   const tp = getPronouns(t);
   const evtCtx = state.activeArenaEventSuicideContext;
+  const reason = pickSuicideReasonIntro(t);
 
   if (evtCtx === 'fire_storm') {
     return {
-      causeOfDeath: 'committed suicide by returning to the burning forest',
-      fullLogSentence: pickRandom([
-        `overwhelmed by madness after the fire storm, ${t.name} turns back into the burning forest and allows ${tp.refl} to be consumed by the flames.`,
-        `broken by the terror of the fire storm, ${t.name} deliberately walks back into the blazing forest and surrenders to the fire.`,
-      ]),
+      causeOfDeath: 'committed suicide by walking back into the burning forest',
+      fullLogSentence: `${reason}, ${t.name} walks back into the burning forest and lets the fire kill ${tp.obj}.`,
       returnLocation: 'forest',
       returnedToArenaEvent: true,
     };
   }
   if (evtCtx === 'acidic_fog') {
     return {
-      causeOfDeath: 'committed suicide by entering the acidic fog on purpose',
-      fullLogSentence: pickRandom([
-        `overwhelmed by madness after fleeing the lake, ${t.name} turns around and enters the corrosive acidic fog on purpose, letting it dissolve ${tp.obj}.`,
-        `unable to endure the madness any longer, ${t.name} deliberately walks back into the toxic acidic fog and allows ${tp.refl} to die.`,
-      ]),
+      causeOfDeath: 'committed suicide by walking into the acidic fog on purpose',
+      fullLogSentence: `${reason}, ${t.name} turns back and walks into the acidic fog on purpose, letting it kill ${tp.obj}.`,
       returnLocation: 'lake',
       returnedToArenaEvent: true,
     };
   }
   if (evtCtx === 'dust_storm') {
     return {
-      causeOfDeath: 'committed suicide by returning to the dust storm and suffocating',
-      fullLogSentence: pickRandom([
-        `overwhelmed by madness after escaping the field, ${t.name} returns to the blinding dust storm and allows ${tp.refl} to suffocate.`,
-        `shattered by the ordeal, ${t.name} deliberately walks back into the choking dust storm in the field and lets the dust suffocate ${tp.obj}.`,
-      ]),
+      causeOfDeath: 'committed suicide by walking back into the dust storm',
+      fullLogSentence: `${reason}, ${t.name} walks back into the heavy dust storm in the field and lets the dust choke ${tp.obj} to death.`,
       returnLocation: 'field',
       returnedToArenaEvent: true,
     };
   }
   if (evtCtx === 'mutts') {
     return {
-      causeOfDeath: 'committed suicide by walking into the pack of Capitol mutts',
-      fullLogSentence: `consumed by madness, ${t.name} climbs back down from the Cornucopia and walks straight into the pack of Capitol mutts, surrendering to their jaws.`,
+      causeOfDeath: 'committed suicide by walking into the pack of mutts',
+      fullLogSentence: `${reason}, ${t.name} climbs down from the Cornucopia and walks straight into the pack of mutts.`,
       returnedToArenaEvent: true,
     };
   }
   if (evtCtx === 'dome') {
     return {
       causeOfDeath: 'committed suicide by walking into the shrinking arena dome',
-      fullLogSentence: `overwhelmed by madness, ${t.name} leaves the Cornucopia and walks deliberately into the shrinking arena forcefield dome, letting it disintegrate ${tp.obj}.`,
+      fullLogSentence: `${reason}, ${t.name} leaves the Cornucopia and walks straight into the shrinking arena dome, dying on impact.`,
       returnedToArenaEvent: true,
     };
   }
   if (evtCtx === 'flood') {
     return {
-      causeOfDeath: 'committed suicide by leaping into the flooded arena waters',
-      fullLogSentence: `shattered by madness, ${t.name} leaps off the Cornucopia into the swarming floodwaters and allows the carnivorous fish to drag ${tp.obj} under.`,
+      causeOfDeath: 'committed suicide by jumping into the flooded arena water',
+      fullLogSentence: `${reason}, ${t.name} jumps off the Cornucopia into the flooded water and lets the hungry fish drag ${tp.obj} under.`,
       returnedToArenaEvent: true,
     };
   }
   if (evtCtx === 'birds') {
     return {
-      causeOfDeath: 'committed suicide by walking into the carnivorous bird swarm',
-      fullLogSentence: `broken by the chaos, ${t.name} steps out of the Cornucopia clearing into the darkening swarm of carnivorous birds and allows the flock to overwhelm ${tp.obj}.`,
+      causeOfDeath: 'committed suicide by walking into the bird swarm',
+      fullLogSentence: `${reason}, ${t.name} steps out into the swarm of flesh-eating birds and lets them tear ${tp.obj} apart.`,
       returnedToArenaEvent: true,
     };
   }
   if (evtCtx === 'blizzard') {
     return {
       causeOfDeath: 'committed suicide by walking out into the freezing blizzard',
-      fullLogSentence: `overwhelmed by madness, ${t.name} leaves the warmth of the Cornucopia, walks out into the lethal blizzard, and allows ${tp.refl} to freeze to death.`,
+      fullLogSentence: `${reason}, ${t.name} walks out into the freezing blizzard and lets ${tp.refl} freeze to death.`,
       returnedToArenaEvent: true,
     };
   }
@@ -1819,13 +2095,13 @@ function buildSuicideDeath(
     const wepName = wep ? wep.name.toLowerCase() : 'weapon';
     options.push({
       causeOfDeath: `committed suicide with ${tp.poss} ${wepName}`,
-      fullLogSentence: `overwhelmed by madness, ${t.name} turns ${tp.poss} ${wepName} on ${tp.refl} and ends ${tp.poss} own life.`,
+      fullLogSentence: `${reason}, ${t.name} turns ${tp.poss} ${wepName} on ${tp.refl} and ends ${tp.poss} own life.`,
     });
   }
   if (t.nightlockBerries > 0) {
     options.push({
-      causeOfDeath: 'committed suicide by intentionally eating nightlock berries',
-      fullLogSentence: `unable to bear the madness any longer, ${t.name} intentionally swallows a handful of lethal nightlock berries.`,
+      causeOfDeath: 'committed suicide by eating nightlock berries on purpose',
+      fullLogSentence: `${reason}, ${t.name} swallows a handful of deadly nightlock berries on purpose.`,
     });
   }
   const teamHasMines =
@@ -1833,39 +2109,37 @@ function buildSuicideDeath(
     Boolean(t.teamId && state.teams[t.teamId]?.trap === 'mines');
   if (teamHasMines) {
     options.push({
-      causeOfDeath: 'committed suicide by intentionally setting off a proximity mine',
-      fullLogSentence: `driven past the edge of sanity, ${t.name} intentionally triggers a proximity mine, ending ${tp.poss} own life in a thunderous blast.`,
+      causeOfDeath: 'committed suicide by setting off a mine on purpose',
+      fullLogSentence: `${reason}, ${t.name} steps onto a mine on purpose and ends ${tp.poss} own life in the blast.`,
     });
   }
   if (t.location === 'forest') {
     options.push({
       causeOfDeath: 'committed suicide by hanging in the forest',
-      fullLogSentence: `shattered by insanity, ${t.name} fashions a noose from vines in the forest and hangs ${tp.refl}.`,
+      fullLogSentence: `${reason}, ${t.name} makes a rope from forest vines and hangs ${tp.refl}.`,
     });
   }
   if (t.location === 'lake') {
     options.push({
       causeOfDeath: 'committed suicide by drowning in the lake',
-      fullLogSentence: `lost to total despair, ${t.name} ties a heavy stone to ${tp.refl} and wades into the depths of the lake.`,
+      fullLogSentence: `${reason}, ${t.name} ties a heavy rock to ${tp.refl} and walks deep into the lake to drown.`,
     });
   }
-  if (t.location !== 'cornucopia') {
+  // Walking into the perimeter dome is NOT an option if in the Cornucopia or just left the Cornucopia this phase
+  // (only allowed at the Cornucopia during the shrinking dome final event, handled above).
+  if (t.location !== 'cornucopia' && !t.leftCornucopiaThisPhase) {
     options.push({
-      causeOfDeath: 'committed suicide by walking into the perimeter forcefield',
-      fullLogSentence: `broken beyond repair, ${t.name} walks deliberately into the arena's electrified perimeter dome and dies instantly.`,
+      causeOfDeath: 'committed suicide by walking into the perimeter dome',
+      fullLogSentence: `${reason}, ${t.name} walks straight into the arena's outer dome wall and dies on the spot.`,
     });
   }
   options.push({
     causeOfDeath: 'committed suicide by jumping off a cliff',
-    fullLogSentence: `completely consumed by madness, ${t.name} climbs a jagged ridge and leaps off the cliff to ${tp.poss} death.`,
+    fullLogSentence: `${reason}, ${t.name} climbs a steep cliff and jumps to ${tp.poss} death.`,
   });
   options.push({
-    causeOfDeath: 'committed suicide by slitting wrists with a jagged stone',
-    fullLogSentence: `succumbing to total madness, ${t.name} takes a sharp shard of flint and ends ${tp.poss} own life.`,
-  });
-  options.push({
-    causeOfDeath: 'committed suicide by swallowing poisonous arena sap',
-    fullLogSentence: `unable to endure the Voices any longer, ${t.name} intentionally drinks toxic sap from a bitter plant and dies.`,
+    causeOfDeath: 'committed suicide with a sharp rock',
+    fullLogSentence: `${reason}, ${t.name} uses a sharp rock to end ${tp.poss} own life.`,
   });
 
   return pickRandom(options);
@@ -2431,6 +2705,16 @@ export function tryBandageWound(
         : `${req.helper.name} applies ${getPronouns(req.helper).poss} spare medicinal herbs to dress ${t.name}'s ${partName} wound.`,
       involvedIds: [req.helper.id, t.id],
     });
+    if (req.helper.loverId === t.id && t.loverId === req.helper.id && req.helper.alive) {
+      awardSponsorSpotlight(
+        state,
+        req.helper,
+        `${req.helper.name} tenderly treats ${getPronouns(req.helper).poss} romantic partner ${t.name}'s ${partName} wound.`,
+        logs,
+        [t.id],
+        1
+      );
+    }
     return true;
   }
   return false;
@@ -2841,7 +3125,8 @@ export function processHealingHalfDay(
 export function treatFoodAndWaterForGroup(
   members: TributeState[],
   logs: LogEntry[],
-  forceAttempt = false
+  forceAttempt = false,
+  isRainingNight = false
 ): boolean {
   const living = members.filter((m) => m.alive);
   if (living.length === 0) return false;
@@ -2866,10 +3151,14 @@ export function treatFoodAndWaterForGroup(
   const needsTreatment = living.some((m) => m.untreatedFood > 0 || m.untreatedWater > 0);
   if (!needsTreatment && !forceAttempt) return false;
 
-  // Every living member rolls to start a fire using their own INT; any success starts the fire
+  // Every living member rolls to start a fire using their own INT; any success starts the fire.
+  // Rain at night cuts fire-starting odds in half.
   const succeededMembers: TributeState[] = [];
   for (const m of living) {
-    const memberFireChance = m.int <= -1 ? 0 : Math.min(1, 0.2 + m.int * 0.2);
+    let memberFireChance = m.int <= -1 ? 0 : Math.min(1, 0.2 + m.int * 0.2);
+    if (isRainingNight) {
+      memberFireChance *= 0.5;
+    }
     if (rollChance(memberFireChance)) {
       succeededMembers.push(m);
     }
@@ -2939,6 +3228,12 @@ export function treatFoodAndWaterForGroup(
                 `With numb fingers, ${living[0].name} cannot get a fire lit to ward off the freeze.`,
               ]);
             }
+            if (isRainingNight) {
+              return pickRandom([
+                `Soaked by the night rain, ${living[0].name} tries to start a fire to treat ${p.poss} supplies, but the wet wood won't catch.`,
+                `${living[0].name} struggles in the rain and fails to get a campfire started.`,
+              ]);
+            }
             return pickRandom([
               `${living[0].name} tries to start a fire to purify supplies, but fails.`,
               `${living[0].name} struggles with damp kindling and cannot get a fire lit.`,
@@ -2952,6 +3247,12 @@ export function treatFoodAndWaterForGroup(
               return pickRandom([
                 `${names} try in turn to start a fire against the bitter cold, but none succeed.`,
                 `Despite everyone's efforts, ${names} fail to light a fire on the freezing night.`,
+              ]);
+            }
+            if (isRainingNight) {
+              return pickRandom([
+                `With the night rain soaking everything, ${names} fail to get a fire going to treat their supplies.`,
+                `${names} struggle against the rain and cannot light a campfire tonight.`,
               ]);
             }
             return pickRandom([
@@ -3411,7 +3712,7 @@ export function processHeatwaveDayDrinking(
       syncTrapOnStatChange(state, t, logs, phaseLabel);
     }
 
-    if (drankDirty > 0 && rollChance(0.1)) {
+    if (drankDirty > 0 && rollChance(0.1 * Math.min(1, drankDirty))) {
       const subtype: IllnessSubtype = 'waterborne illness';
       logs.push({
         id: nextId('log'),
@@ -3607,8 +3908,8 @@ export function eatAndDrinkForTribute(
     syncTrapOnStatChange(state, t, logs, phaseLabel);
   }
 
-  // Untreated consumption illness rolls
-  if (ateRawGroosling > 0 && rollChance(0.3)) {
+  // Untreated consumption illness rolls (proportional to lbs of raw meat or gallons of untreated water consumed)
+  if (ateRawGroosling > 0 && rollChance(0.3 * Math.min(1, ateRawGroosling / 3))) {
     const subtype: IllnessSubtype = 'foodborne illness';
     logs.push({
       id: nextId('log'),
@@ -3629,7 +3930,8 @@ export function eatAndDrinkForTribute(
       phaseLabel
     );
     if (!t.alive) return;
-  } else if (ateRawRegular > 0 && rollChance(0.05)) {
+  }
+  if (ateRawRegular > 0 && rollChance(0.05 * Math.min(1, ateRawRegular / 3))) {
     const subtype: IllnessSubtype = 'foodborne illness';
     logs.push({
       id: nextId('log'),
@@ -3652,7 +3954,7 @@ export function eatAndDrinkForTribute(
     if (!t.alive) return;
   }
 
-  if (drankDirty > 0 && rollChance(0.1)) {
+  if (drankDirty > 0 && rollChance(0.1 * Math.min(1, drankDirty))) {
     const subtype: IllnessSubtype = 'waterborne illness';
     logs.push({
       id: nextId('log'),
@@ -3688,15 +3990,40 @@ export function eatAndDrinkForTribute(
       isRoutineSustenance: true,
     });
   } else if (totalEaten < 3 || totalDrank < requiredWater) {
+    const foodUnit = totalEaten === 1 ? 'lb' : 'lbs';
     const waterUnit = totalDrank === 1 ? 'gallon' : 'gallons';
+    const rationText =
+      totalEaten >= 3 && totalDrank < requiredWater
+        ? totalDrank === 0
+          ? pickRandom([
+              `${t.name} has enough food for the night, but goes to sleep parched with no water left.`,
+              `Though ${tp.subj} ${v(t, 'has', 'have')} enough to eat, ${t.name} has no water left to drink.`,
+            ])
+          : pickRandom([
+              `${t.name} has enough food for the night, but goes thirsty with only ${totalDrank} ${waterUnit} of water.`,
+              `Though ${tp.subj} ${v(t, 'has', 'have')} enough to eat, ${t.name} runs short on water (${totalDrank} ${waterUnit}).`,
+              `${t.name} finishes ${tp.poss} meal still parched, scraping by on ${totalDrank} ${waterUnit} of water.`,
+            ])
+        : totalDrank >= requiredWater && totalEaten < 3
+        ? totalEaten === 0
+          ? pickRandom([
+              `${t.name} has enough water for the night, but goes to sleep hungry with no food left.`,
+              `Though ${tp.subj} ${v(t, 'has', 'have')} plenty of water, ${t.name} has no food left to eat.`,
+            ])
+          : pickRandom([
+              `${t.name} has enough water for the night, but goes hungry on ${totalEaten} ${foodUnit} of food.`,
+              `Though ${tp.subj} ${v(t, 'has', 'have')} plenty of water, ${t.name} goes to sleep hungry on ${totalEaten} ${foodUnit} of food.`,
+              `${t.name} washes down ${tp.poss} meager rations (${totalEaten} ${foodUnit} of food) with enough water to get through the night.`,
+            ])
+        : pickRandom([
+            `${t.name} rations what little supplies ${tp.subj} ${v(t, 'has', 'have')} (${totalEaten} ${foodUnit} of food, ${totalDrank} ${waterUnit} of water).`,
+            `Running low on provisions, ${t.name} scrapes by on ${totalEaten} ${foodUnit} of food and ${totalDrank} ${waterUnit} of water.`,
+            `${t.name} carefully stretches ${tp.poss} dwindling rations (${totalEaten} ${foodUnit} of food, ${totalDrank} ${waterUnit} of water).`,
+          ]);
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: pickRandom([
-        `${t.name} rations what little supplies ${tp.subj} ${v(t, 'has', 'have')} (${totalEaten} lb food, ${totalDrank} ${waterUnit} of water).`,
-        `Running low on provisions, ${t.name} scrapes by on ${totalEaten} lb food and ${totalDrank} ${waterUnit} of water.`,
-        `${t.name} carefully stretches ${tp.poss} dwindling rations (${totalEaten} lb food, ${totalDrank} ${waterUnit} of water).`,
-      ]),
+      text: rationText,
       involvedIds: [t.id],
       isRoutineSustenance: true,
     });
@@ -3797,7 +4124,7 @@ export function planNightDonation(
     m.criticalInjuries.filter((c) => c.kind === 'insanity').length === 1;
   const needsAntibiotics = (m: TributeState) =>
     healingEnabled &&
-    m.criticalInjuries.some((c) => c.kind === 'illness' || c.kind === 'infection');
+    m.criticalInjuries.some(isAntibioticTreatableInjury);
 
   const makePkg = (
     itemKind: DonationPackage['itemKind'],
@@ -3860,10 +4187,7 @@ export function planNightDonation(
       !allyMildInsanity
         ? findBestAllyForNeed(
             needsAntibiotics,
-            (m) =>
-              m.criticalInjuries.filter(
-                (c) => c.kind === 'illness' || c.kind === 'infection'
-              ).length
+            (m) => m.criticalInjuries.filter(isAntibioticTreatableInjury).length
           )
         : null;
 
@@ -4090,7 +4414,7 @@ export function deliverDonationPackage(
     } else if (pkg.itemKind === 'ointment') {
       receiver = pickBest((m) => m.criticalInjuries.some((c) => c.kind === 'poison'));
     } else if (pkg.itemKind === 'antibiotics') {
-      receiver = pickBest((m) => m.criticalInjuries.some((c) => c.kind === 'illness' || c.kind === 'infection'));
+      receiver = pickBest((m) => m.criticalInjuries.some(isAntibioticTreatableInjury));
     } else if (pkg.itemKind === 'water') {
       receiver = [...aliveParty].sort((a, b) => getTotalWater(a) - getTotalWater(b))[0];
     } else if (pkg.itemKind === 'food') {

@@ -18,11 +18,13 @@ import {
   Trophy,
   Unlock,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import homeTributeStagingImg from '../assets/images/home_tribute_staging_1796577873557.jpg';
 import {
   Courage,
+  CustomStartingTeam,
   Morality,
   PreGameRelation,
   PreGameRelationType,
@@ -37,10 +39,12 @@ import {
 } from '../engine/types';
 import {
   SeasonStatsStore,
+  SeasonTributeRecord,
   getSeasonRecordByName,
 } from '../engine/seasonStats';
 import {
   ExportedTributeFile,
+  ExportedTributeSeasonStats,
   buildTributeExportSourceFromSeasonRecord,
   buildTributeExportSourceFromSetup,
   downloadSingleTributeFile,
@@ -80,7 +84,8 @@ interface RosterSetupPageProps {
     nextPerDistrict: TributesPerDistrict,
     nextIncludeDistrict13: boolean,
     hasCustomTotals: boolean,
-    importedRelations?: PreGameRelation[]
+    importedRelations?: PreGameRelation[],
+    importedSeasonRecords?: SeasonTributeRecord[]
   ) => void;
   onBulkApply: (payload: BulkApplyPayload) => void;
   onStartSimulation: () => void;
@@ -126,7 +131,8 @@ function serializeRosterToTxt(
   tributes: TributeSetup[],
   tributesPerDistrict: TributesPerDistrict,
   includeDistrict13: boolean,
-  preGameRelations: PreGameRelation[] = []
+  preGameRelations: PreGameRelation[] = [],
+  seasonStats?: SeasonStatsStore
 ): string {
   const lines: string[] = [
     '# Ultimate Hunger Games Simulator Roster',
@@ -157,6 +163,30 @@ function serializeRosterToTxt(
       lines.push(`Relation: ${r.tributeAId} | ${r.tributeBId} | ${r.type}`);
     }
   }
+  if (seasonStats) {
+    const matchedStats: { safeName: string; rec: SeasonTributeRecord }[] = [];
+    for (const t of sorted) {
+      if (!t.isEdited || !t.name.trim()) continue;
+      const rec = getSeasonRecordByName(seasonStats, t.name);
+      if (rec && rec.gamesPlayed > 0) {
+        matchedStats.push({
+          safeName: t.name.replace(/\|/g, '/').trim(),
+          rec,
+        });
+      }
+    }
+    if (matchedStats.length > 0) {
+      lines.push(
+        '',
+        '# Optional Season Stats (Name | GamesPlayed | Wins | TotalKills | TotalRomances | TotalBetrayals | PlacementSum | BestPlacement)'
+      );
+      for (const { safeName, rec } of matchedStats) {
+        lines.push(
+          `SeasonStats: ${safeName} | ${rec.gamesPlayed} | ${rec.wins} | ${rec.totalKills} | ${rec.totalRomances} | ${rec.totalBetrayals} | ${rec.placementSum} | ${rec.bestPlacement}`
+        );
+      }
+    }
+  }
   return lines.join('\n') + '\n';
 }
 
@@ -167,6 +197,7 @@ function parseRosterFromTxt(text: string): {
   hasCustomTotals: boolean;
   editedLoaded: number;
   relations: PreGameRelation[];
+  seasonStatsByLowerName: Map<string, ExportedTributeSeasonStats>;
   error?: string;
 } {
   const rawLines = text.replace(/\r\n?/g, '\n').split('\n');
@@ -175,6 +206,7 @@ function parseRosterFromTxt(text: string): {
   const byId = new Map<string, TributeSetup>();
   const portraitsById = new Map<string, string>();
   const relations: PreGameRelation[] = [];
+  const seasonStatsByLowerName = new Map<string, ExportedTributeSeasonStats>();
   let maxDistrictSeen = 12;
   let maxSlotSeen = 1;
   let hasCustomTotals = false;
@@ -216,6 +248,33 @@ function parseRosterFromTxt(text: string): {
       continue;
     }
 
+    const statsMatch = /^SeasonStats\s*:\s*(.+)$/i.exec(line);
+    if (statsMatch) {
+      const sp = statsMatch[1].split('|').map((s) => s.trim());
+      if (sp.length === 8) {
+        const sName = sp[0].toLowerCase();
+        const gamesPlayed = Math.max(0, Math.round(Number(sp[1])));
+        if (sName && Number.isFinite(gamesPlayed) && gamesPlayed > 0) {
+          const wins = Math.min(gamesPlayed, Math.max(0, Math.round(Number(sp[2]) || 0)));
+          const totalKills = Math.max(0, Math.round(Number(sp[3]) || 0));
+          const totalRomances = Math.max(0, Math.round(Number(sp[4]) || 0));
+          const totalBetrayals = Math.max(0, Math.round(Number(sp[5]) || 0));
+          const placementSum = Math.max(gamesPlayed, Math.round(Number(sp[6]) || gamesPlayed));
+          const bestPlacement = Math.max(1, Math.round(Number(sp[7]) || 1));
+          seasonStatsByLowerName.set(sName, {
+            gamesPlayed,
+            wins,
+            totalKills,
+            totalRomances,
+            totalBetrayals,
+            placementSum,
+            bestPlacement,
+          });
+        }
+      }
+      continue;
+    }
+
     const parts = line.split('|').map((p) => p.trim());
     if (parts.length !== 10) {
       return {
@@ -225,6 +284,7 @@ function parseRosterFromTxt(text: string): {
         hasCustomTotals: false,
         editedLoaded: 0,
         relations: [],
+        seasonStatsByLowerName,
         error: `Invalid format on line ${i + 1}. Expected 10 pipe-separated fields (District | Slot | Name | Pronouns | Morality | Courage | STR | DEX | INT | CHA).`,
       };
     }
@@ -248,6 +308,7 @@ function parseRosterFromTxt(text: string): {
         hasCustomTotals: false,
         editedLoaded: 0,
         relations: [],
+        seasonStatsByLowerName,
         error: `Invalid district on line ${i + 1} (must be 1 to 13).`,
       };
     }
@@ -259,6 +320,7 @@ function parseRosterFromTxt(text: string): {
         hasCustomTotals: false,
         editedLoaded: 0,
         relations: [],
+        seasonStatsByLowerName,
         error: `Invalid slot on line ${i + 1} (must be 1 to 8).`,
       };
     }
@@ -270,6 +332,7 @@ function parseRosterFromTxt(text: string): {
         hasCustomTotals: false,
         editedLoaded: 0,
         relations: [],
+        seasonStatsByLowerName,
         error: `Invalid pronouns "${parts[3]}" on line ${i + 1}.`,
       };
     }
@@ -281,6 +344,7 @@ function parseRosterFromTxt(text: string): {
         hasCustomTotals: false,
         editedLoaded: 0,
         relations: [],
+        seasonStatsByLowerName,
         error: `Invalid morality "${parts[4]}" on line ${i + 1}.`,
       };
     }
@@ -292,6 +356,7 @@ function parseRosterFromTxt(text: string): {
         hasCustomTotals: false,
         editedLoaded: 0,
         relations: [],
+        seasonStatsByLowerName,
         error: `Invalid courage "${parts[5]}" on line ${i + 1}.`,
       };
     }
@@ -305,6 +370,7 @@ function parseRosterFromTxt(text: string): {
         hasCustomTotals: false,
         editedLoaded: 0,
         relations: [],
+        seasonStatsByLowerName,
         error: `Invalid stat values on line ${i + 1} (STR, DEX, INT, CHA must each be integers from 0 to 4).`,
       };
     }
@@ -348,11 +414,30 @@ function parseRosterFromTxt(text: string): {
       hasCustomTotals: false,
       editedLoaded: 0,
       relations: [],
+      seasonStatsByLowerName,
       error: 'No tribute entries were found in the uploaded text file.',
     };
   }
 
   const tributes = Array.from(byId.values());
+  const seenNames = new Set<string>();
+  for (const t of tributes) {
+    const lower = t.name.trim().toLowerCase();
+    if (!lower) continue;
+    if (seenNames.has(lower)) {
+      return {
+        tributes: [],
+        tributesPerDistrict: 2,
+        includeDistrict13: false,
+        hasCustomTotals: false,
+        editedLoaded: 0,
+        relations: [],
+        seasonStatsByLowerName,
+        error: `Duplicate tribute name "${t.name}" found in roster file. Tribute names must be unique regardless of capitalization.`,
+      };
+    }
+    seenNames.add(lower);
+  }
   const finalPerDistrict = Math.min(
     8,
     Math.max(1, headerPerDistrict ?? maxSlotSeen, maxSlotSeen)
@@ -367,6 +452,7 @@ function parseRosterFromTxt(text: string): {
     hasCustomTotals,
     editedLoaded,
     relations,
+    seasonStatsByLowerName,
   };
 }
 
@@ -441,6 +527,20 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
         setRosterFileStatus({ type: 'error', message: parsed.error });
         return;
       }
+      const uploadedNameLower = parsed.data.tribute.name.trim().toLowerCase();
+      const duplicateOther = tributes.find(
+        (t) =>
+          t.id !== targetSlotId &&
+          t.isEdited &&
+          t.name.trim().toLowerCase() === uploadedNameLower
+      );
+      if (duplicateOther) {
+        setRosterFileStatus({
+          type: 'error',
+          message: `Cannot upload "${parsed.data.tribute.name}" because District ${duplicateOther.district}, Tribute ${duplicateOther.slot} already uses that name (names must be unique regardless of capitalization).`,
+        });
+        return;
+      }
       onUploadSingleTribute(targetSlotId, parsed.data, true);
       const slot = tributes.find((t) => t.id === targetSlotId);
       const slotLabel = slot
@@ -483,10 +583,158 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   const districtCount = includeDistrict13 ? 13 : 12;
   const totalTributes = tributes.length;
   const editedCount = tributes.filter((t) => t.isEdited).length;
-  const allReady = editedCount === totalTributes && totalTributes > 0;
+  const activeNameKeys = new Set(
+    tributes
+      .filter((t) => t.isEdited && t.name.trim().length > 0)
+      .map((t) => t.name.trim().toLowerCase())
+  );
+  const hasDuplicateNames =
+    tributes.filter((t) => t.isEdited && t.name.trim().length > 0).length !==
+    activeNameKeys.size;
+  const allReady =
+    editedCount === totalTributes && totalTributes > 0 && !hasDuplicateNames;
+  const visibleSeasonRecords = Object.values(seasonStats.tributes)
+    .filter((rec) => activeNameKeys.has(rec.key))
+    .sort((a, b) =>
+      b.wins !== a.wins
+        ? b.wins - a.wins
+        : b.totalKills !== a.totalKills
+        ? b.totalKills - a.totalKills
+        : a.placementSum / Math.max(1, a.gamesPlayed) -
+          b.placementSum / Math.max(1, b.gamesPlayed)
+    );
   const preGameEnabled = Boolean(simConfig.preGameRelationshipsEnabled);
   const preGameRelations = simConfig.preGameRelations ?? [];
+  const customTeamsEnabled = Boolean(simConfig.customStartingTeamsEnabled);
+  const customTeams = simConfig.customStartingTeams ?? [];
+  const [customTeamPickByTeamId, setCustomTeamPickByTeamId] = useState<
+    Record<string, string>
+  >({});
   const tributeById = new Map(tributes.map((t) => [t.id, t]));
+  const activeTributeIds = new Set(tributes.map((t) => t.id));
+
+  // Build connected groups of pre-game allies & couples (must start on the same team)
+  const requiredTeamRelations = preGameEnabled
+    ? preGameRelations.filter(
+        (r) =>
+          (r.type === 'ally' || r.type === 'couple') &&
+          activeTributeIds.has(r.tributeAId) &&
+          activeTributeIds.has(r.tributeBId)
+      )
+    : [];
+
+  const getLinkedPartnerGroup = (seedId: string): string[] => {
+    const visited = new Set<string>([seedId]);
+    const queue = [seedId];
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      for (const r of requiredTeamRelations) {
+        if (r.tributeAId === cur && !visited.has(r.tributeBId)) {
+          visited.add(r.tributeBId);
+          queue.push(r.tributeBId);
+        } else if (r.tributeBId === cur && !visited.has(r.tributeAId)) {
+          visited.add(r.tributeAId);
+          queue.push(r.tributeAId);
+        }
+      }
+    }
+    return Array.from(visited);
+  };
+
+  const getCustomTeamIdFor = (tributeId: string): string | null => {
+    for (const ct of customTeams) {
+      if (ct.memberIds.includes(tributeId)) return ct.id;
+    }
+    return null;
+  };
+
+  const customTeamConflicts: string[] = [];
+  if (customTeamsEnabled && requiredTeamRelations.length > 0) {
+    for (const r of requiredTeamRelations) {
+      const teamA = getCustomTeamIdFor(r.tributeAId);
+      const teamB = getCustomTeamIdFor(r.tributeBId);
+      if (!teamA || !teamB || teamA !== teamB) {
+        const tA = tributeById.get(r.tributeAId);
+        const tB = tributeById.get(r.tributeBId);
+        const nameA = tA ? (tA.isEdited && tA.name ? tA.name : `D${tA.district} T${tA.slot}`) : r.tributeAId;
+        const nameB = tB ? (tB.isEdited && tB.name ? tB.name : `D${tB.district} T${tB.slot}`) : r.tributeBId;
+        const kindLabel = r.type === 'couple' ? 'romantic couple' : 'pre-game allies';
+        customTeamConflicts.push(`${nameA} & ${nameB} (${kindLabel}) must be on the same custom team.`);
+      }
+    }
+  }
+  const hasCustomTeamConflicts = customTeamConflicts.length > 0;
+  const effectiveAllReady = allReady && !hasCustomTeamConflicts;
+
+  const handleAddCustomTeam = () => {
+    const nextTeam: CustomStartingTeam = {
+      id: `cteam_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      memberIds: [],
+    };
+    updateConfig('customStartingTeams', [...customTeams, nextTeam]);
+  };
+
+  const handleRemoveCustomTeam = (teamId: string) => {
+    updateConfig(
+      'customStartingTeams',
+      customTeams.filter((t) => t.id !== teamId)
+    );
+  };
+
+  const handleAddMemberToCustomTeam = (teamId: string, tributeId: string) => {
+    if (!tributeId) return;
+    const groupIds = getLinkedPartnerGroup(tributeId);
+    const groupSet = new Set(groupIds);
+    const next = customTeams.map((ct) => {
+      if (ct.id === teamId) {
+        const merged = Array.from(new Set([...ct.memberIds, ...groupIds]));
+        return { ...ct, memberIds: merged };
+      }
+      return { ...ct, memberIds: ct.memberIds.filter((id) => !groupSet.has(id)) };
+    });
+    updateConfig('customStartingTeams', next);
+    setCustomTeamPickByTeamId((prev) => ({ ...prev, [teamId]: '' }));
+  };
+
+  const handleRemoveMemberFromCustomTeam = (teamId: string, tributeId: string) => {
+    const groupIds = getLinkedPartnerGroup(tributeId);
+    const groupSet = new Set(groupIds);
+    const next = customTeams.map((ct) =>
+      ct.id === teamId
+        ? { ...ct, memberIds: ct.memberIds.filter((id) => !groupSet.has(id)) }
+        : ct
+    );
+    updateConfig('customStartingTeams', next);
+  };
+
+  const handleSyncPreGameToCustomTeams = () => {
+    if (requiredTeamRelations.length === 0) return;
+    let nextTeams = customTeams.map((ct) => ({ ...ct, memberIds: [...ct.memberIds] }));
+    const processed = new Set<string>();
+    for (const r of requiredTeamRelations) {
+      if (processed.has(r.tributeAId)) continue;
+      const group = getLinkedPartnerGroup(r.tributeAId);
+      for (const id of group) processed.add(id);
+      const groupSet = new Set(group);
+      // Find first existing team containing any member of the group
+      let targetIdx = nextTeams.findIndex((ct) =>
+        ct.memberIds.some((id) => groupSet.has(id))
+      );
+      if (targetIdx === -1) {
+        nextTeams.push({
+          id: `cteam_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          memberIds: [...group],
+        });
+      } else {
+        nextTeams = nextTeams.map((ct, idx) =>
+          idx === targetIdx
+            ? { ...ct, memberIds: Array.from(new Set([...ct.memberIds, ...group])) }
+            : { ...ct, memberIds: ct.memberIds.filter((id) => !groupSet.has(id)) }
+        );
+      }
+    }
+    updateConfig('customStartingTeams', nextTeams);
+  };
 
   const handleAddPreGameRelation = () => {
     if (!relAId || !relBId || relAId === relBId) return;
@@ -502,7 +750,42 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
       tributeBId: relBId,
       type: relType,
     };
-    updateConfig('preGameRelations', [...preGameRelations, next]);
+    const nextRelations = [...preGameRelations, next];
+    if (customTeamsEnabled && (relType === 'ally' || relType === 'couple')) {
+      // Automatically keep newly linked allies/couples together on a custom team
+      const teamA = customTeams.find((ct) => ct.memberIds.includes(relAId));
+      const teamB = customTeams.find((ct) => ct.memberIds.includes(relBId));
+      let nextTeams = customTeams.map((ct) => ({ ...ct, memberIds: [...ct.memberIds] }));
+      if (teamA && !teamB) {
+        nextTeams = nextTeams.map((ct) =>
+          ct.id === teamA.id ? { ...ct, memberIds: [...ct.memberIds, relBId] } : ct
+        );
+      } else if (!teamA && teamB) {
+        nextTeams = nextTeams.map((ct) =>
+          ct.id === teamB.id ? { ...ct, memberIds: [...ct.memberIds, relAId] } : ct
+        );
+      } else if (teamA && teamB && teamA.id !== teamB.id) {
+        nextTeams = nextTeams
+          .filter((ct) => ct.id !== teamB.id)
+          .map((ct) =>
+            ct.id === teamA.id
+              ? { ...ct, memberIds: Array.from(new Set([...ct.memberIds, ...teamB.memberIds])) }
+              : ct
+          );
+      } else if (!teamA && !teamB) {
+        nextTeams.push({
+          id: `cteam_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          memberIds: [relAId, relBId],
+        });
+      }
+      onChangeSimConfig({
+        ...simConfig,
+        preGameRelations: nextRelations,
+        customStartingTeams: nextTeams,
+      });
+      return;
+    }
+    updateConfig('preGameRelations', nextRelations);
   };
 
   const handleRemovePreGameRelation = (id: string) => {
@@ -517,7 +800,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
       tributes,
       tributesPerDistrict,
       includeDistrict13,
-      preGameEnabled ? preGameRelations : []
+      preGameEnabled ? preGameRelations : [],
+      seasonStats
     );
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -528,9 +812,10 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+    const statsIncludedCount = visibleSeasonRecords.length;
     setRosterFileStatus({
       type: 'success',
-      message: `Downloaded roster file (${editedCount}/${totalTributes} configured tributes across ${districtCount} districts).`,
+      message: `Downloaded roster file (${editedCount}/${totalTributes} configured tributes across ${districtCount} districts${statsIncludedCount > 0 ? `, including season stats for ${statsIncludedCount}` : ''}).`,
     });
   };
 
@@ -547,18 +832,45 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
         setRosterFileStatus({ type: 'error', message: parsed.error });
         return;
       }
+      const importedSeasonRecords: SeasonTributeRecord[] = [];
+      for (const t of parsed.tributes) {
+        if (!t.isEdited || !t.name.trim()) continue;
+        const key = t.name.trim().toLowerCase();
+        const ss = parsed.seasonStatsByLowerName.get(key);
+        if (ss && ss.gamesPlayed > 0) {
+          importedSeasonRecords.push({
+            key,
+            name: t.name.trim(),
+            lastDistrict: t.district,
+            avatarUrl: t.avatarUrl,
+            pronouns: t.pronouns,
+            str: t.str,
+            dex: t.dex,
+            int: t.int,
+            cha: t.cha,
+            morality: t.morality,
+            courage: t.courage,
+            ...ss,
+          });
+        }
+      }
       onImportRoster(
         parsed.tributes,
         parsed.tributesPerDistrict,
         parsed.includeDistrict13,
         parsed.hasCustomTotals,
-        parsed.relations.length > 0 ? parsed.relations : undefined
+        parsed.relations.length > 0 ? parsed.relations : undefined,
+        importedSeasonRecords.length > 0 ? importedSeasonRecords : undefined
       );
       const loadedDistricts = parsed.includeDistrict13 ? 13 : 12;
       const loadedTotal = loadedDistricts * parsed.tributesPerDistrict;
+      const seasonSummary =
+        importedSeasonRecords.length > 0
+          ? ` with season stats for ${importedSeasonRecords.length} tribute${importedSeasonRecords.length === 1 ? '' : 's'}`
+          : '';
       setRosterFileStatus({
         type: 'success',
-        message: `Loaded ${parsed.editedLoaded} configured tribute${parsed.editedLoaded === 1 ? '' : 's'} from "${file.name}" (${parsed.tributesPerDistrict} per district across ${loadedDistricts} districts, ${loadedTotal} slots).`,
+        message: `Loaded ${parsed.editedLoaded} configured tribute${parsed.editedLoaded === 1 ? '' : 's'} from "${file.name}"${seasonSummary} (${parsed.tributesPerDistrict} per district across ${loadedDistricts} districts, ${loadedTotal} slots).`,
       });
     };
     reader.onerror = () => {
@@ -761,6 +1073,18 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 <span>Pre-game relationships &amp; rivalries</span>
               </label>
 
+              <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={customTeamsEnabled}
+                  onChange={(e) =>
+                    updateConfig('customStartingTeamsEnabled', e.target.checked)
+                  }
+                  className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
+                />
+                <span>Custom starting teams</span>
+              </label>
+
               <div className="flex flex-wrap items-center gap-3 text-sm">
                 <span className="font-mono tabular-nums font-semibold text-[#F8FAFC]">
                   {editedCount} / {totalTributes} Tributes Ready
@@ -858,7 +1182,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
               <button
                 type="button"
                 onClick={onStartSimulation}
-                disabled={!allReady}
+                disabled={!effectiveAllReady}
                 className="inline-flex items-center gap-2 px-5 py-2 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
@@ -889,8 +1213,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
         </div>
       </section>
 
-      {/* Multi-Game Season Stats Panel (shown when >= 1 game recorded) */}
-      {seasonStats.gamesPlayed > 0 && (
+      {/* Multi-Game Season Stats Panel (only show stats for tributes whose names are currently in use) */}
+      {seasonStats.gamesPlayed > 0 && visibleSeasonRecords.length > 0 && (
         <section
           aria-label="Multi-Game Season Stats"
           className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden"
@@ -907,7 +1231,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Season Leaderboard
                 </h2>
                 <p className="text-xs text-[#94A3B8] font-mono tabular-nums">
-                  {seasonStats.gamesPlayed} {seasonStats.gamesPlayed === 1 ? 'game' : 'games'} recorded · {Object.keys(seasonStats.tributes).length} tracked tributes
+                  {seasonStats.gamesPlayed} {seasonStats.gamesPlayed === 1 ? 'game' : 'games'} recorded · {visibleSeasonRecords.length} active {visibleSeasonRecords.length === 1 ? 'tribute' : 'tributes'} tracked
                 </p>
               </div>
             </div>
@@ -959,15 +1283,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#2A3441]/60">
-                  {Object.values(seasonStats.tributes)
-                    .sort((a, b) =>
-                      b.wins !== a.wins
-                        ? b.wins - a.wins
-                        : b.totalKills !== a.totalKills
-                        ? b.totalKills - a.totalKills
-                        : a.placementSum / a.gamesPlayed - b.placementSum / b.gamesPlayed
-                    )
-                    .slice(0, 25)
+                  {visibleSeasonRecords
+                    .slice(0, 48)
                     .map((rec) => (
                       <tr key={rec.key} className="hover:bg-[#0F1419]/60">
                         <td className="py-2 pr-3">
@@ -1161,6 +1478,181 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Custom Starting Teams Panel (disables random team creation when checked) */}
+      {customTeamsEnabled && (
+        <section
+          aria-label="Custom Starting Teams"
+          className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden"
+        >
+          <div className="px-6 py-4 border-b border-[#2A3441] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <Users className="w-4 h-4 text-[#D4AF37] shrink-0" />
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-[#F8FAFC]">
+                  Custom Starting Teams
+                </h2>
+                <p className="text-xs text-[#94A3B8]">
+                  Random pre-game team formation is disabled. Any tribute not placed on a team of 2+ starts solo. Pre-game allies and romantic couples must share a team; rivals may still be placed on the same team.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {hasCustomTeamConflicts && (
+                <button
+                  type="button"
+                  onClick={handleSyncPreGameToCustomTeams}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/40 rounded-lg hover:bg-[#D4AF37]/25 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  Sync Couples &amp; Allies
+                </button>
+              )}
+              {customTeams.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => updateConfig('customStartingTeams', [])}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:text-[#FCA5A5] hover:border-[#EF4444]/50 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  Clear Teams
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleAddCustomTeam}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Team
+              </button>
+            </div>
+          </div>
+
+          <div className="p-6 space-y-4">
+            {hasCustomTeamConflicts && (
+              <div
+                role="alert"
+                className="p-3.5 rounded-lg bg-[#EF4444]/10 border border-[#EF4444]/35 text-xs text-[#FECACA] space-y-1"
+              >
+                <div className="font-semibold text-[#FCA5A5]">
+                  Custom teams conflict with your pre-game relationships:
+                </div>
+                <ul className="list-disc pl-4 space-y-0.5">
+                  {customTeamConflicts.map((msg, idx) => (
+                    <li key={idx}>{msg}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {customTeams.length === 0 ? (
+              <p className="text-xs text-[#64748B]">
+                No custom teams yet. Every tribute will start solo unless you add a team above.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {customTeams.map((ct, idx) => {
+                  const activeMembers = ct.memberIds
+                    .map((id) => tributeById.get(id))
+                    .filter((t): t is TributeSetup => Boolean(t));
+                  const assignedElsewhere = new Set(
+                    customTeams.flatMap((other) => other.memberIds)
+                  );
+                  const availableToAdd = tributes.filter(
+                    (t) => !ct.memberIds.includes(t.id)
+                  );
+                  const pickVal = customTeamPickByTeamId[ct.id] ?? '';
+
+                  return (
+                    <div
+                      key={ct.id}
+                      className="p-4 rounded-lg bg-[#0F1419] border border-[#2A3441] space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-bold text-[#F8FAFC]">
+                            Team {idx + 1}
+                          </span>
+                          <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+                            ({activeMembers.length}{' '}
+                            {activeMembers.length === 1 ? 'member — needs 2+' : 'members'})
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCustomTeam(ct.id)}
+                          aria-label={`Delete Team ${idx + 1}`}
+                          className="p-1 text-[#94A3B8] hover:text-[#FCA5A5] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={pickVal}
+                          onChange={(e) =>
+                            setCustomTeamPickByTeamId((prev) => ({
+                              ...prev,
+                              [ct.id]: e.target.value,
+                            }))
+                          }
+                          className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-[#181F26] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                        >
+                          <option value="">Add tribute to Team {idx + 1}...</option>
+                          {availableToAdd.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              D{t.district} · {t.isEdited && t.name ? t.name : `Tribute ${t.slot}`}
+                              {assignedElsewhere.has(t.id) ? ' (moves from other team)' : ''}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => handleAddMemberToCustomTeam(ct.id, pickVal)}
+                          disabled={!pickVal}
+                          className="px-3 py-1.5 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0"
+                        >
+                          Add
+                        </button>
+                      </div>
+
+                      {activeMembers.length === 0 ? (
+                        <p className="text-[11px] text-[#64748B]">
+                          No members assigned yet.
+                        </p>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {activeMembers.map((m) => (
+                            <span
+                              key={m.id}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#181F26] border border-[#2A3441] text-xs text-[#E6ECF2]"
+                            >
+                              <span className="font-mono text-[10px] text-[#94A3B8]">
+                                D{m.district}
+                              </span>
+                              <span>
+                                {m.isEdited && m.name ? m.name : `Tribute ${m.slot}`}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveMemberFromCustomTeam(ct.id, m.id)}
+                                aria-label={`Remove ${m.name || `Tribute ${m.slot}`} from Team ${idx + 1}`}
+                                className="text-[#94A3B8] hover:text-[#FCA5A5] cursor-pointer"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -2018,7 +2510,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                     Herpes
                   </div>
                   <div className="text-[11px] text-[#94A3B8]">
-                    Each tribute has a hidden 5% chance to start with herpes and can transmit it during sex (default: Off)
+                    Each tribute has a hidden 10% chance to start with herpes and can transmit it during sex (default: Off)
                   </div>
                 </div>
               </label>
