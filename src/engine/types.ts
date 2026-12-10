@@ -125,6 +125,7 @@ export interface PendingRespectsEntry {
   killerId: string | null;
   loverId: string | null;
   allyIds: string[];
+  excludedMournerIds?: string[];
 }
 
 export interface TreeStandoffState {

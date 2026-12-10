@@ -47,14 +47,25 @@ export function getAccidentalInjuryHateChance(t: TributeState): number {
   return 1;
 }
 
-const deferredExcludedMournerIds = new WeakMap<EngineState, Set<string>>();
+interface DeferredRespectsFrame {
+  startIndex: number;
+  excluded: Set<string>;
+}
+
+const deferredRespectsFrames = new WeakMap<EngineState, DeferredRespectsFrame[]>();
 
 export function beginDeferredRespects(state: EngineState): void {
   state.respectsDeferralDepth = (state.respectsDeferralDepth ?? 0) + 1;
   if (!state.pendingRespects) state.pendingRespects = [];
-  if (!deferredExcludedMournerIds.has(state)) {
-    deferredExcludedMournerIds.set(state, new Set<string>());
+  let stack = deferredRespectsFrames.get(state);
+  if (!stack) {
+    stack = [];
+    deferredRespectsFrames.set(state, stack);
   }
+  stack.push({
+    startIndex: state.pendingRespects.length,
+    excluded: new Set<string>(),
+  });
 }
 
 export function markFledFromEncounterRespects(
@@ -62,13 +73,11 @@ export function markFledFromEncounterRespects(
   tributes: TributeState[]
 ): void {
   if ((state.respectsDeferralDepth ?? 0) <= 0) return;
-  let set = deferredExcludedMournerIds.get(state);
-  if (!set) {
-    set = new Set<string>();
-    deferredExcludedMournerIds.set(state, set);
-  }
+  const stack = deferredRespectsFrames.get(state);
+  if (!stack || stack.length === 0) return;
+  const top = stack[stack.length - 1];
   for (const t of tributes) {
-    set.add(t.id);
+    top.excluded.add(t.id);
   }
 }
 
@@ -207,28 +216,41 @@ function resolvePayingRespectsForEntry(
 export function endDeferredRespectsAndFlush(
   state: EngineState,
   logs: LogEntry[],
-  excludedMournerIds?: Iterable<string>
+  excludedMournerIds?: Iterable<string>,
+  logsByLocation?: Partial<Record<LocationId, LogEntry[]>>
 ): void {
-  let excludedSet = deferredExcludedMournerIds.get(state);
+  const stack = deferredRespectsFrames.get(state);
+  const frame = stack && stack.length > 0 ? stack.pop() : undefined;
+  const frameExcluded = new Set<string>(frame?.excluded ?? []);
   if (excludedMournerIds) {
-    if (!excludedSet) {
-      excludedSet = new Set<string>();
-      deferredExcludedMournerIds.set(state, excludedSet);
-    }
     for (const id of excludedMournerIds) {
-      excludedSet.add(id);
+      frameExcluded.add(id);
     }
   }
+  if (frameExcluded.size > 0 && state.pendingRespects) {
+    const startIdx = frame?.startIndex ?? 0;
+    for (let i = startIdx; i < state.pendingRespects.length; i++) {
+      const entry = state.pendingRespects[i];
+      const merged = new Set<string>(entry.excludedMournerIds ?? []);
+      for (const id of frameExcluded) merged.add(id);
+      entry.excludedMournerIds = Array.from(merged);
+    }
+  }
+
   state.respectsDeferralDepth = Math.max(0, (state.respectsDeferralDepth ?? 1) - 1);
   if (state.respectsDeferralDepth > 0) return;
 
   const queue = state.pendingRespects ?? [];
   state.pendingRespects = [];
-  const finalExcluded = excludedSet ? new Set(excludedSet) : undefined;
-  deferredExcludedMournerIds.delete(state);
+  deferredRespectsFrames.delete(state);
 
   for (const entry of queue) {
-    resolvePayingRespectsForEntry(state, entry, logs, finalExcluded);
+    const targetLogs = logsByLocation?.[entry.victimLocation] ?? logs;
+    const entryExcluded =
+      entry.excludedMournerIds && entry.excludedMournerIds.length > 0
+        ? new Set(entry.excludedMournerIds)
+        : undefined;
+    resolvePayingRespectsForEntry(state, entry, targetLogs, entryExcluded);
   }
 }
 

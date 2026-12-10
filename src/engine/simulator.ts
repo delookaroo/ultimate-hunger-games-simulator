@@ -24,12 +24,14 @@ import {
   addWaterToTribute,
   applyCriticalInjury,
   assignTrapToOwner,
+  beginDeferredRespects,
   canCoatWeaponWithPoison,
   chooseWoundBodyPart,
   deliverDonationPackage,
   dissolveTeamIfSingle,
   distributeMeatLbsToParty,
   eatAndDrinkForTribute,
+  endDeferredRespectsAndFlush,
   endTeamRecord,
   finalizePendingCriticalDeaths,
   flushDeferredRegroupPsych,
@@ -683,6 +685,8 @@ export function createInitialSimulation(
     killTribute(state, t, 'stepped off the launch podium early and set off a landmine', phaseLabel, logs);
   };
 
+  beginDeferredRespects(state);
+
   for (const count of [3, 2, 1] as const) {
     for (const earlyT of earlyPodiumByStep[count]) {
       triggerPodiumMineDeath(earlyT);
@@ -700,6 +704,7 @@ export function createInitialSimulation(
   });
 
   if (checkSameTeamOrEndgame(state, logs, phaseLabel)) {
+    endDeferredRespectsAndFlush(state, logs);
     const initialPage: SimulationPage = {
       id: nextId('page'),
       kind: 'bloodbath',
@@ -970,34 +975,41 @@ export function createInitialSimulation(
     }
 
     tryTreatAllCriticalInjuriesImmediate(state, ordered, logs, phaseLabel);
-
-    // 50% chance of staying at Cornucopia or leaving
-    if (rollChance(0.5)) {
-      const dest = pickRandom(outerRegions);
-      setPartyLocation(state, ordered, dest);
-      logs.push({
-        id: nextId('log'),
-        category: 'movement',
-        text: `${formatTributeNames(ordered)} ${pv(ordered, 'packs', 'pack')} ${ordered.length === 1 ? getPronouns(ordered[0]).poss : 'their'} spoils and ${pv(ordered, 'heads', 'head')} into ${LOCATION_LABELS[dest]}.`,
-        involvedIds: ordered.map((w) => w.id),
-      });
-    } else {
-      setPartyLocation(state, ordered, 'cornucopia');
-      logs.push({
-        id: nextId('log'),
-        category: 'movement',
-        text: `${formatTributeNames(ordered)} ${pv(ordered, 'decides', 'decide')} to hold the Cornucopia as ${ordered.length === 1 ? getPronouns(ordered[0]).poss : 'their'} base.`,
-        involvedIds: ordered.map((w) => w.id),
-      });
-    }
   }
 
   finalizePendingCriticalDeaths(state, logs, phaseLabel, undefined, (allies, fallen) =>
     lootDefeatedLosers(state, allies, fallen, logs, phaseLabel)
   );
+  checkSameTeamOrEndgame(state, logs, phaseLabel);
+  endDeferredRespectsAndFlush(state, logs);
+
+  if (!state.gameOver) {
+    const livingWinners = finalBloodbathWinners.filter((w) => w.alive);
+    if (livingWinners.length > 0) {
+      // 50% chance of staying at Cornucopia or leaving
+      if (rollChance(0.5)) {
+        const dest = pickRandom(outerRegions);
+        setPartyLocation(state, livingWinners, dest);
+        logs.push({
+          id: nextId('log'),
+          category: 'movement',
+          text: `${formatTributeNames(livingWinners)} ${pv(livingWinners, 'packs', 'pack')} ${livingWinners.length === 1 ? getPronouns(livingWinners[0]).poss : 'their'} spoils and ${pv(livingWinners, 'heads', 'head')} into ${LOCATION_LABELS[dest]}.`,
+          involvedIds: livingWinners.map((w) => w.id),
+        });
+      } else {
+        setPartyLocation(state, livingWinners, 'cornucopia');
+        logs.push({
+          id: nextId('log'),
+          category: 'movement',
+          text: `${formatTributeNames(livingWinners)} ${pv(livingWinners, 'decides', 'decide')} to hold the Cornucopia as ${livingWinners.length === 1 ? getPronouns(livingWinners[0]).poss : 'their'} base.`,
+          involvedIds: livingWinners.map((w) => w.id),
+        });
+      }
+    }
+  }
+
   syncSleepingSyrupAndCamouflage(state, logs);
   refreshAllTributePeaks(state);
-  checkSameTeamOrEndgame(state, logs, phaseLabel);
 
   const initialPage: SimulationPage = {
     id: nextId('page'),
@@ -1020,6 +1032,8 @@ function checkSameTeamOrEndgame(
   phaseLabel: string
 ): boolean {
   if (state.gameOver) return true;
+  beginDeferredRespects(state);
+  try {
 
   const living = state.tributeOrder
     .map((id) => state.tributes[id])
@@ -1176,6 +1190,9 @@ function checkSameTeamOrEndgame(
 
   // Exactly 2 living tributes on the same team
   return resolveFinalTwoTributes(state, living[0], living[1], logs, phaseLabel, true);
+  } finally {
+    endDeferredRespectsAndFlush(state, logs);
+  }
 }
 
 function syncSleepingSyrupAndCamouflage(
@@ -2277,6 +2294,8 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
   state.finalEventType = chosen.id;
   state.finalEventDisplayName = chosen.title;
   state.activeArenaEventSuicideContext = chosen.id;
+  beginDeferredRespects(state);
+  let gameEnded = false;
   try {
     logs.push({
       id: nextId('log'),
@@ -2511,10 +2530,11 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
     }
 
     tryFinalEventMercyKill();
+    gameEnded = checkSameTeamOrEndgame(state, logs, 'The Final Battle');
   } finally {
     state.activeArenaEventSuicideContext = null;
+    endDeferredRespectsAndFlush(state, logs);
   }
-  const gameEnded = checkSameTeamOrEndgame(state, logs, 'The Final Battle');
 
   if (state.deathsThisCycle.length > 0) {
     state.pendingPhase = { type: 'fallen', dayNumber };
@@ -3510,20 +3530,31 @@ export function advanceSimulation(prevState: EngineState): {
 
     // Check 5% Arena Event before regular Day (skip Day 1 since Bloodbath just happened, and skip post-Final-Event showdown)
     if (!state.pendingPhase.skipRandomEvent && !state.finalEventOccurred && dayNum >= 2) {
-      const eventPage = runArenaDisasterOrRestock(state, dayNum, false);
-      if (eventPage) {
-        if (checkSameTeamOrEndgame(state, eventPage.entries, eventPage.title)) {
-          state.pendingPhase =
-            state.deathsThisCycle.length > 0
-              ? { type: 'fallen', dayNumber: dayNum }
-              : { type: 'results' };
-        } else {
-          state.pendingPhase = {
-            type: 'day',
-            dayNumber: dayNum,
-            skipRandomEvent: true,
-          };
+      beginDeferredRespects(state);
+      let eventPage: SimulationPage | null = null;
+      try {
+        eventPage = runArenaDisasterOrRestock(state, dayNum, false);
+        if (eventPage) {
+          if (checkSameTeamOrEndgame(state, eventPage.entries, eventPage.title)) {
+            state.pendingPhase =
+              state.deathsThisCycle.length > 0
+                ? { type: 'fallen', dayNumber: dayNum }
+                : { type: 'results' };
+          } else {
+            state.pendingPhase = {
+              type: 'day',
+              dayNumber: dayNum,
+              skipRandomEvent: true,
+            };
+          }
         }
+      } finally {
+        endDeferredRespectsAndFlush(state, eventPage?.entries ?? []);
+      }
+      if (eventPage) {
+        eventPage.rosterSnapshot = buildRosterSnapshot(state);
+        eventPage.teamsSnapshot = buildTeamsSnapshot(state);
+        eventPage.romancesSnapshot = buildCurrentRomancesSnapshot(state);
         return { engineState: state, page: eventPage };
       }
     }
@@ -3536,6 +3567,7 @@ export function advanceSimulation(prevState: EngineState): {
     const introLogs: LogEntry[] = [];
     const outroLogs: LogEntry[] = [];
     const locationSections: LocationLogSection[] = [];
+    beginDeferredRespects(state);
 
     // Weather check (fog has a 5% chance and can stack with rain, thunderstorms, and heatwaves)
     const isRaining = rollChance(state.config.rainChance / 100);
@@ -4060,6 +4092,14 @@ export function advanceSimulation(prevState: EngineState): {
       );
     }
 
+    const dayEnded = checkSameTeamOrEndgame(state, outroLogs, phaseLabel);
+    endDeferredRespectsAndFlush(
+      state,
+      outroLogs,
+      undefined,
+      outroLogs.length > 0 ? undefined : dayLocLogsByLoc
+    );
+
     for (const loc of PHASE_LOCATION_ORDER) {
       if (dayLocLogsByLoc[loc].length > 0) {
         locationSections.push({ location: loc, entries: dayLocLogsByLoc[loc] });
@@ -4068,7 +4108,7 @@ export function advanceSimulation(prevState: EngineState): {
 
     refreshAllTributePeaks(state);
 
-    if (checkSameTeamOrEndgame(state, outroLogs, phaseLabel)) {
+    if (dayEnded) {
       state.pendingPhase =
         state.deathsThisCycle.length > 0
           ? { type: 'fallen', dayNumber: dayNum }
@@ -4134,17 +4174,28 @@ export function advanceSimulation(prevState: EngineState): {
 
   // Check 10% Arena Event before regular Night (skipped in post-Final-Event showdown)
   if (!state.pendingPhase.skipRandomEvent && !state.finalEventOccurred) {
-    const eventPage = runArenaDisasterOrRestock(state, dayNum, true);
-    if (eventPage) {
-      if (checkSameTeamOrEndgame(state, eventPage.entries, eventPage.title)) {
-        state.pendingPhase = { type: 'fallen', dayNumber: dayNum };
-      } else {
-        state.pendingPhase = {
-          type: 'night',
-          dayNumber: dayNum,
-          skipRandomEvent: true,
-        };
+    beginDeferredRespects(state);
+    let eventPage: SimulationPage | null = null;
+    try {
+      eventPage = runArenaDisasterOrRestock(state, dayNum, true);
+      if (eventPage) {
+        if (checkSameTeamOrEndgame(state, eventPage.entries, eventPage.title)) {
+          state.pendingPhase = { type: 'fallen', dayNumber: dayNum };
+        } else {
+          state.pendingPhase = {
+            type: 'night',
+            dayNumber: dayNum,
+            skipRandomEvent: true,
+          };
+        }
       }
+    } finally {
+      endDeferredRespectsAndFlush(state, eventPage?.entries ?? []);
+    }
+    if (eventPage) {
+      eventPage.rosterSnapshot = buildRosterSnapshot(state);
+      eventPage.teamsSnapshot = buildTeamsSnapshot(state);
+      eventPage.romancesSnapshot = buildCurrentRomancesSnapshot(state);
       return { engineState: state, page: eventPage };
     }
   }
@@ -4157,6 +4208,7 @@ export function advanceSimulation(prevState: EngineState): {
   const introLogs: LogEntry[] = [];
   const outroLogs: LogEntry[] = [];
   const locationSections: LocationLogSection[] = [];
+  beginDeferredRespects(state);
 
   const isRaining = rollChance(state.config.rainChance / 100);
   const isThunderstorm =
@@ -4775,6 +4827,14 @@ export function advanceSimulation(prevState: EngineState): {
     );
   }
 
+  checkSameTeamOrEndgame(state, outroLogs, phaseLabel);
+  endDeferredRespectsAndFlush(
+    state,
+    outroLogs,
+    undefined,
+    outroLogs.length > 0 ? undefined : nightLocLogsByLoc
+  );
+
   for (const loc of PHASE_LOCATION_ORDER) {
     if (nightLocLogsByLoc[loc].length > 0) {
       locationSections.push({ location: loc, entries: nightLocLogsByLoc[loc] });
@@ -4783,7 +4843,6 @@ export function advanceSimulation(prevState: EngineState): {
 
   state.isHeatwaveDay = false;
   refreshAllTributePeaks(state);
-  checkSameTeamOrEndgame(state, outroLogs, phaseLabel);
 
   // Night transitions to Fallen Tributes page (or directly to Results if game over with no deaths)
   state.pendingPhase =
