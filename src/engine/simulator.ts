@@ -3653,12 +3653,22 @@ export function advanceSimulation(prevState: EngineState): {
         .map((id) => state.tributes[id])
         .filter((t) => t.alive);
       if (livingDayStart.length <= state.tributeOrder.length * 0.25) {
+        const hasSameDistrictRomance = livingDayStart.some((t) => {
+          if (!t.loverId) return false;
+          const lover = state.tributes[t.loverId];
+          return Boolean(lover && lover.alive && lover.district === t.district);
+        });
         const hasRomanticTeammates = livingDayStart.some((t) => {
           if (!t.loverId || !t.teamId) return false;
           const lover = state.tributes[t.loverId];
           return Boolean(lover && lover.alive && lover.teamId === t.teamId);
         });
-        if (hasRomanticTeammates && rollChance(0.1)) {
+        const announcementChance = hasSameDistrictRomance
+          ? 0.5
+          : hasRomanticTeammates
+            ? 0.1
+            : 0;
+        if (announcementChance > 0 && rollChance(announcementChance)) {
           state.twoSameDistrictVictorsRuleActive = true;
           introLogs.push({
             id: nextId('log'),

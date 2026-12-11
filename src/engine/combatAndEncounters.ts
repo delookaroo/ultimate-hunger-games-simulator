@@ -2090,8 +2090,11 @@ export function resolvePendingSpares(
         winnerHoldsField = true;
         if (item.winner.teamId && state.teams[item.winner.teamId]) {
           const teamMembers = getTeamMembers(state, item.winner.teamId);
-          winningSurvivors = teamMembers;
-          decider = getPartyLeader(state, teamMembers);
+          const presentMembers = teamMembers.filter(
+            (m) => m.alive && m.location === item.winner.location
+          );
+          winningSurvivors = presentMembers.length > 0 ? presentMembers : [item.winner];
+          decider = getPartyLeader(state, winningSurvivors);
           winnerTeamSize = teamMembers.length;
         } else {
           winningSurvivors = [item.winner];
@@ -2100,10 +2103,13 @@ export function resolvePendingSpares(
         }
       } else if (item.winnerTeamIdAtFight && state.teams[item.winnerTeamIdAtFight]) {
         const teamMembers = getTeamMembers(state, item.winnerTeamIdAtFight);
-        if (teamMembers.length > 0) {
+        const presentMembers = teamMembers.filter(
+          (m) => m.alive && m.location === loser.location
+        );
+        if (presentMembers.length > 0) {
           winnerHoldsField = true;
-          winningSurvivors = teamMembers;
-          decider = getPartyLeader(state, teamMembers);
+          winningSurvivors = presentMembers;
+          decider = getPartyLeader(state, presentMembers);
           winnerTeamSize = teamMembers.length;
         }
       }
@@ -2473,13 +2479,28 @@ export function resolvePendingSpares(
       const blow = generateKillBlowMessage(executioner, loser, wep, {
         finalEventType: state.finalEventType,
       });
-      const executionerHateReason = hasHate(executioner, loser.id)
-        ? formatHateReasonSuffix(executioner, loser.id)
+      const executionerHatesLoser =
+        avengingWidow?.id === executioner.id ||
+        presentHater?.id === executioner.id ||
+        hasHate(executioner, loser.id) ||
+        loser.killedLoverOfIds.includes(executioner.id);
+      const executionerHateReason = executionerHatesLoser
+        ? hasHate(executioner, loser.id)
+          ? formatHateReasonSuffix(executioner, loser.id)
+          : loser.killedLoverOfIds.includes(executioner.id)
+          ? ` for killing ${getPronouns(executioner).poss} lover`
+          : ''
         : null;
       const teammateDownedForHater =
-        presentHater !== null &&
-        executioner.id === presentHater.id &&
-        item.winner.id !== executioner.id;
+        executionerHatesLoser && item.winner.id !== executioner.id;
+      const absentAllyHater =
+        !executionerHatesLoser &&
+        teamHaterInfo !== null &&
+        avengingWidow === null &&
+        teamHaterInfo.hater.id !== decider.id &&
+        teamHaterInfo.hater.id !== executioner.id
+          ? teamHaterInfo
+          : null;
 
       const mercilessIntro =
         executionerHateReason !== null
@@ -2490,10 +2511,10 @@ export function resolvePendingSpares(
             : teammateDownedForHater
             ? `After ${item.winner.name} downs ${loser.name}, ${executioner.name} steps forward and refuses to spare ${getPronouns(loser).obj}—hating ${loser.name}${executionerHateReason}, ${executioner.name} insists on finishing ${getPronouns(loser).obj} off ${getPronouns(executioner).refl}.`
             : `${executioner.name} refuses to spare the wounded ${loser.name}, hating ${getPronouns(loser).obj}${executionerHateReason}, and moves in for the kill.`
-          : teamHaterInfo !== null && avengingWidow === null
+          : absentAllyHater !== null
           ? isBeggingForDeath
-            ? `Curled on the ground, ${loser.name} begs for death; knowing ${teamHaterInfo.hater.name} hates ${loser.name}${teamHaterInfo.reasonSuffix}, ${decider.name} refuses to spare ${getPronouns(loser).obj}${decider.id !== executioner.id ? ` and signals ${executioner.name} to grant ${getPronouns(loser).poss} wish` : ' and grants ' + getPronouns(loser).poss + ' wish'}.`
-            : `Knowing ${teamHaterInfo.hater.name} hates ${loser.name}${teamHaterInfo.reasonSuffix}, ${decider.name} refuses to spare the wounded ${loser.name}${decider.id !== executioner.id ? `, signaling ${executioner.name} to finish the job` : ''}.`
+            ? `Curled on the ground, ${loser.name} begs for death; knowing ${absentAllyHater.hater.name} hates ${loser.name}${absentAllyHater.reasonSuffix}, ${decider.name} refuses to spare ${getPronouns(loser).obj}${decider.id !== executioner.id ? ` and signals ${executioner.name} to grant ${getPronouns(loser).poss} wish` : ' and grants ' + getPronouns(loser).poss + ' wish'}.`
+            : `Knowing ${absentAllyHater.hater.name} hates ${loser.name}${absentAllyHater.reasonSuffix}, ${decider.name} refuses to spare the wounded ${loser.name}${decider.id !== executioner.id ? `, signaling ${executioner.name} to finish the job` : ''}.`
           : isBeggingForDeath
           ? decider.id !== executioner.id
             ? pickRandom([
@@ -2526,7 +2547,7 @@ export function resolvePendingSpares(
             executioner.id,
             loser.id,
             ...(teammateDownedForHater ? [item.winner.id] : []),
-            ...(teamHaterInfo ? [teamHaterInfo.hater.id] : []),
+            ...(absentAllyHater ? [absentAllyHater.hater.id] : []),
           ])
         ),
       });
@@ -3063,6 +3084,12 @@ export function resolveOutnumberedExchange(
         if (rollChance(0.75)) {
           // 75% accidental wound: Good 1/3, Neutral 2/3, Evil 100% hate odds;
           // if romantic partner, no immediate hate — 25% night breakup check instead.
+          const victimLoverId = allyVictim.loverId;
+          const livingTeammates = (
+            allyVictim.teamId && state.teams[allyVictim.teamId]
+              ? getTeamMembers(state, allyVictim.teamId)
+              : remainingMajority
+          ).filter((tm) => tm.alive && tm.id !== m.id && tm.id !== allyVictim.id);
           const bp = chooseWoundBodyPart(allyVictim);
           const partName = bp === 'stomach' ? 'torso' : bp;
           logs.push({
@@ -3103,25 +3130,36 @@ export function resolveOutnumberedExchange(
                 `accidentally wounding ${vp.obj} in battle`
               );
             }
-          }
-          if (allyVictim.loverId && allyVictim.loverId !== m.id) {
-            const lover = state.tributes[allyVictim.loverId];
-            if (lover && lover.alive && rollChance(getAccidentalInjuryHateChance(lover))) {
-              addHate(
-                lover,
-                m,
-                'friendly_fire_wound',
-                `accidentally wounding ${getPronouns(lover).poss} romantic partner ${allyVictim.name} in battle`
-              );
+            if (allyVictim.loverId && allyVictim.loverId !== m.id) {
+              const lover = state.tributes[allyVictim.loverId];
+              if (lover && lover.alive && rollChance(getAccidentalInjuryHateChance(lover))) {
+                addHate(
+                  lover,
+                  m,
+                  'friendly_fire_wound',
+                  `accidentally wounding ${getPronouns(lover).poss} romantic partner ${allyVictim.name} in battle`
+                );
+              }
             }
-          }
-          if (!allyVictim.alive) {
+          } else {
             const vIdx = remainingMajority.findIndex((x) => x.id === allyVictim.id);
             if (vIdx >= 0) remainingMajority.splice(vIdx, 1);
             deadLosersCollector.push(allyVictim);
+            for (const tm of livingTeammates) {
+              if (!tm.alive || tm.id === victimLoverId) continue;
+              if (rollChance(getAccidentalInjuryHateChance(tm))) {
+                addHate(
+                  tm,
+                  m,
+                  'friendly_fire_kill',
+                  `accidentally killing teammate ${allyVictim.name} in battle`
+                );
+              }
+            }
           }
         } else {
-          // 25% kill: all teammates hate attacker
+          // 25% kill: surviving teammates roll to hate attacker based on morality (Good 1/3, Neutral 2/3, Evil 100%)
+          const victimLoverId = allyVictim.loverId;
           const livingTeammates = (
             allyVictim.teamId && state.teams[allyVictim.teamId]
               ? getTeamMembers(state, allyVictim.teamId)
@@ -3146,7 +3184,8 @@ export function resolveOutnumberedExchange(
           );
           deadLosersCollector.push(allyVictim);
           for (const tm of livingTeammates) {
-            if (tm.alive) {
+            if (!tm.alive || tm.id === victimLoverId) continue;
+            if (rollChance(getAccidentalInjuryHateChance(tm))) {
               addHate(
                 tm,
                 m,
@@ -5874,18 +5913,30 @@ export function resolveChaseWithOptionalTrapLure(
             aliveRunners.find((r) => victim.killedLoverOfIds.includes(r.id)) ?? null;
           const teamWidowRunner =
             avengingRunner ?? findTeamWidowAgainst(state, aliveRunners, [victim]);
+          const haterRunner =
+            avengingRunner === null ? pickPriorityHater(aliveRunners, victim) : null;
+          const teamHaterRunner = haterRunner
+            ? {
+                hater: haterRunner,
+                hated: victim,
+                reasonSuffix: formatHateReasonSuffix(haterRunner, victim.id),
+              }
+            : findTeamHaterAgainst(state, aliveRunners, victim);
           const lifeDebtRunner =
-            teamWidowRunner === null
+            teamWidowRunner === null && teamHaterRunner === null
               ? aliveRunners.find((r) => r.sparedByIds.includes(victim.id)) ?? null
               : null;
           const decider =
-            avengingRunner ?? lifeDebtRunner ?? getPartyLeader(state, aliveRunners);
+            avengingRunner ??
+            haterRunner ??
+            lifeDebtRunner ??
+            getPartyLeader(state, aliveRunners);
           const livingCount = state.tributeOrder.filter(
             (id) => state.tributes[id]?.alive
           ).length;
           const isLifeDebtRepayment = livingCount > 2 && lifeDebtRunner !== null;
           const spProb =
-            livingCount <= 2 || teamWidowRunner !== null
+            livingCount <= 2 || teamWidowRunner !== null || teamHaterRunner !== null
               ? 0
               : isLifeDebtRepayment
               ? 1

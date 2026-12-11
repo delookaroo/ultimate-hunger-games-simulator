@@ -81,7 +81,12 @@ export function addHate(
 ): void {
   if (hater.id === target.id) return;
   const existing = hater.hatedTributes.find(
-    (h) => h.targetId === target.id && h.kind === kind
+    (h) =>
+      h.targetId === target.id &&
+      h.kind === kind &&
+      (!extra?.accusedCheaterId ||
+        (h.accusedCheaterId === extra.accusedCheaterId &&
+          h.accusedAffairPartnerId === extra.accusedAffairPartnerId))
   );
   if (existing) {
     existing.reason = reason;
@@ -137,9 +142,6 @@ export function getHatePriority(hater: TributeState, target: TributeState): numb
     }
     if (p > best) best = p;
   }
-  if (best === 0 && hater.formerBetrayedIds?.includes(target.id)) {
-    best = 2;
-  }
   return best;
 }
 
@@ -182,6 +184,18 @@ export function formatHateReasonSuffix(
   return ` for ${reasons.join(' and ')}`;
 }
 
+export function distrustsForUnbelievedAffair(
+  listener: TributeState,
+  speakerId: string
+): boolean {
+  return listener.hatedTributes.some(
+    (h) =>
+      h.targetId === speakerId &&
+      (h.kind === 'unbelieved_accusation' ||
+        (h.kind === 'lied_about_affair' && Boolean(h.accusedCheaterId)))
+  );
+}
+
 export function exonerateAffairWhistleblowers(
   state: EngineState,
   cheatedOn: TributeState | undefined,
@@ -192,9 +206,13 @@ export function exonerateAffairWhistleblowers(
   if (!cheatedOn || !cheatedOn.alive) return;
   const matching = cheatedOn.hatedTributes.filter(
     (h) =>
-      h.kind === 'unbelieved_accusation' &&
+      (h.kind === 'unbelieved_accusation' ||
+        (h.kind === 'lied_about_affair' && Boolean(h.accusedCheaterId))) &&
       (h.accusedCheaterId === cheater.id ||
-        (!h.accusedCheaterId && h.reason.includes(cheater.name)))
+        (!h.accusedCheaterId && h.reason.includes(cheater.name))) &&
+      (!h.accusedAffairPartnerId ||
+        !affairPartner ||
+        h.accusedAffairPartnerId === affairPartner.id)
   );
   if (matching.length === 0) return;
 
@@ -2001,6 +2019,11 @@ function resolveSecretAffairStealthCheck(
               : `With no need to hide any longer, ${partnerA.name} and ${partnerB.name} bring their secret romance out into the open.${promoCtx.messageNote}`,
           involvedIds: [partnerA.id, partnerB.id],
         });
+        for (const m of members) {
+          if (m.id === partnerA.id || m.id === partnerB.id) continue;
+          exonerateAffairWhistleblowers(state, m, partnerA, partnerB, logs);
+          exonerateAffairWhistleblowers(state, m, partnerB, partnerA, logs);
+        }
       }
     }
     return;
@@ -2046,11 +2069,16 @@ function resolveSecretAffairStealthCheck(
 
   // Case 2: Caught ONLY by non-partner teammate(s) -> persuasion check to silence each witness
   if (caughtByWitnesses.length > 0) {
-    const bestCha = Math.max(partnerA.cha, partnerB.cha);
     const silencedNow: TributeState[] = [];
     const exposedBy: TributeState[] = [];
     for (const witness of caughtByWitnesses) {
-      if (rollChance(getPersuasionProbability(bestCha))) {
+      const trustedPersuaders = [partnerA, partnerB].filter(
+        (p) => !distrustsForUnbelievedAffair(witness, p.id)
+      );
+      if (
+        trustedPersuaders.length > 0 &&
+        rollChance(getPersuasionProbability(Math.max(...trustedPersuaders.map((p) => p.cha))))
+      ) {
         silencedNow.push(witness);
       } else {
         exposedBy.push(witness);
@@ -2099,7 +2127,11 @@ function resolveSecretAffairStealthCheck(
 
       // Witness(es) must pass a persuasion check (using cha) to convince each cheated-on partner
       const convincerA = livingOldA
-        ? exposedBy.find((w) => rollChance(getPersuasionProbability(w.cha)))
+        ? exposedBy.find(
+            (w) =>
+              !distrustsForUnbelievedAffair(livingOldA, w.id) &&
+              rollChance(getPersuasionProbability(w.cha))
+          )
         : undefined;
       const convincedA = Boolean(convincerA);
       if (convincerA && livingOldA) {
@@ -2109,7 +2141,11 @@ function resolveSecretAffairStealthCheck(
         );
       }
       const convincerB = livingOldB
-        ? exposedBy.find((w) => rollChance(getPersuasionProbability(w.cha)))
+        ? exposedBy.find(
+            (w) =>
+              !distrustsForUnbelievedAffair(livingOldB, w.id) &&
+              rollChance(getPersuasionProbability(w.cha))
+          )
         : undefined;
       const convincedB = Boolean(convincerB);
       if (convincerB && livingOldB) {
@@ -3263,7 +3299,9 @@ export function processNightEvilAffairLiesForTeam(
         : allClaimCandidates
     );
 
-    const convinced = rollChance(getPersuasionProbability(liar.cha));
+    const convinced =
+      !distrustsForUnbelievedAffair(victim, liar.id) &&
+      rollChance(getPersuasionProbability(liar.cha));
     const claimedSelf = claimedPartner.id === liar.id;
     const vp = getPronouns(victim);
     const ap = getPronouns(accused);
@@ -3370,7 +3408,8 @@ export function processNightEvilAffairLiesForTeam(
         victim,
         liar,
         'lied_about_affair',
-        `lying to ${vp.obj} about ${accused.name} having an affair`
+        `lying to ${vp.obj} about ${accused.name} having an affair`,
+        { accusedCheaterId: accused.id, accusedAffairPartnerId: claimedPartner.id }
       );
       addHate(
         accused,
@@ -3600,7 +3639,10 @@ export function processNightRomanceForTeam(
         );
 
         const op = getPronouns(oldPartner);
-        if (rollChance(getPersuasionProbability(target.cha))) {
+        if (
+          !distrustsForUnbelievedAffair(oldPartner, target.id) &&
+          rollChance(getPersuasionProbability(target.cha))
+        ) {
           recordSuccessfulPersuasion(
             target,
             `Convinced ${oldPartner.name} of ${seducer.name}'s affair attempt`
@@ -4552,6 +4594,7 @@ function shouldTeammateJoinMutiny(
 ): boolean {
   const hatesLeader = doesHate(member, currentLeader.id);
   const hatesMutineer = doesHate(member, mutinyLeader.id);
+  if (distrustsForUnbelievedAffair(member, mutinyLeader.id)) return false;
   if (hatesLeader && !hatesMutineer) return true;
   if (hatesMutineer && !hatesLeader) return false;
 
@@ -5176,19 +5219,30 @@ function resolveSleepMurderWakeUpAndTrial(
       ],
     });
 
-    const attackerCha = Math.max(...aliveAttackers.map((a) => a.cha));
     let victimConvinced = 0;
     let attackerConvinced = 0;
 
     for (const ally of aliveBystanders) {
-      if (victimPartnerBeforeFight && ally.id === victimPartnerBeforeFight.id) {
+      if (
+        victimPartnerBeforeFight &&
+        ally.id === victimPartnerBeforeFight.id &&
+        !distrustsForUnbelievedAffair(ally, victim.id)
+      ) {
         // Romantic partner of the victim is guaranteed to believe them
         victimConvinced += 1;
       } else {
-        const victimProb = Math.min(1, getPersuasionProbability(victim.cha) * 2);
-        const attackerProb = getPersuasionProbability(attackerCha) * 0.5;
-        if (rollChance(victimProb)) victimConvinced += 1;
-        if (rollChance(attackerProb)) attackerConvinced += 1;
+        const victimProb = distrustsForUnbelievedAffair(ally, victim.id)
+          ? 0
+          : Math.min(1, getPersuasionProbability(victim.cha) * 2);
+        const trustedAttackers = aliveAttackers.filter(
+          (a) => !distrustsForUnbelievedAffair(ally, a.id)
+        );
+        const attackerProb =
+          trustedAttackers.length > 0
+            ? getPersuasionProbability(Math.max(...trustedAttackers.map((a) => a.cha))) * 0.5
+            : 0;
+        if (victimProb > 0 && rollChance(victimProb)) victimConvinced += 1;
+        if (attackerProb > 0 && rollChance(attackerProb)) attackerConvinced += 1;
       }
     }
 
@@ -5228,7 +5282,6 @@ function resolveSleepMurderWakeUpAndTrial(
   // CASE B: One side is completely dead after the fight -> only surviving side persuades allies
   const survivorIsVictim = aliveVictims.length > 0;
   const survivors = survivorIsVictim ? aliveVictims : aliveAttackers;
-  const survivorCha = Math.max(...survivors.map((s) => s.cha));
 
   logs.push({
     id: nextId('log'),
@@ -5244,12 +5297,22 @@ function resolveSleepMurderWakeUpAndTrial(
   let convinced = 0;
   let notConvinced = 0;
   for (const ally of aliveBystanders) {
-    if (survivorIsVictim && victimPartnerBeforeFight && ally.id === victimPartnerBeforeFight.id) {
+    const trustedSurvivors = survivors.filter(
+      (s) => !distrustsForUnbelievedAffair(ally, s.id)
+    );
+    if (trustedSurvivors.length === 0) {
+      notConvinced += 1;
+    } else if (
+      survivorIsVictim &&
+      victimPartnerBeforeFight &&
+      ally.id === victimPartnerBeforeFight.id
+    ) {
       convinced += 1;
     } else {
+      const trustedCha = Math.max(...trustedSurvivors.map((s) => s.cha));
       const prob = survivorIsVictim
-        ? Math.min(1, getPersuasionProbability(survivorCha) * 2)
-        : getPersuasionProbability(survivorCha);
+        ? Math.min(1, getPersuasionProbability(trustedCha) * 2)
+        : getPersuasionProbability(trustedCha);
       if (rollChance(prob)) convinced += 1;
       else notConvinced += 1;
     }
@@ -6217,7 +6280,9 @@ export function processNightBetrayalForTeam(
         isLeader || (protectedPartner && protectedPartner.id === leader.id);
       if (!leaderOnBoard) {
         leaderOnBoard =
-          doesHate(leader, target.id) || rollChance(getPersuasionProbability(actor.cha));
+          doesHate(leader, target.id) ||
+          (!distrustsForUnbelievedAffair(leader, actor.id) &&
+            rollChance(getPersuasionProbability(actor.cha)));
       }
 
       if (!leaderOnBoard) {
@@ -6255,7 +6320,11 @@ export function processNightBetrayalForTeam(
         recordSuccessfulPersuasion(actor, `Convinced leader ${leader.name} to vote on kicking ${target.name}`);
       }
       for (const voter of voters) {
-        if (doesHate(voter, target.id) || rollChance(getPersuasionProbability(leader.cha))) {
+        if (
+          doesHate(voter, target.id) ||
+          (!distrustsForUnbelievedAffair(voter, leader.id) &&
+            rollChance(getPersuasionProbability(leader.cha)))
+        ) {
           inFavorMembers.push(voter);
           convincedVoters.push(voter);
           recordSuccessfulPersuasion(leader, `Persuaded ${voter.name} to vote to kick ${target.name}`);
@@ -6366,7 +6435,9 @@ export function processNightBetrayalForTeam(
         isLeader || (protectedPartner && protectedPartner.id === leader.id);
       if (!leaderOnBoard) {
         leaderOnBoard =
-          doesHate(leader, target.id) || rollChance(getPersuasionProbability(actor.cha));
+          doesHate(leader, target.id) ||
+          (!distrustsForUnbelievedAffair(leader, actor.id) &&
+            rollChance(getPersuasionProbability(actor.cha)));
       }
 
       if (!leaderOnBoard) {
@@ -6551,7 +6622,11 @@ export function processNightBetrayalForTeam(
         recordSuccessfulPersuasion(actor, `Convinced leader ${leader.name} to turn on ${target.name}`);
       }
       for (const voter of voters) {
-        if (doesHate(voter, target.id) || rollChance(getPersuasionProbability(leader.cha))) {
+        if (
+          doesHate(voter, target.id) ||
+          (!distrustsForUnbelievedAffair(voter, leader.id) &&
+            rollChance(getPersuasionProbability(leader.cha)))
+        ) {
           inFavorMembers.push(voter);
           convincedVoters.push(voter);
           recordSuccessfulPersuasion(leader, `Persuaded ${voter.name} to vote against ${target.name}`);

@@ -527,6 +527,11 @@ export function flushDeferredRegroupPsych(
     const pending = t.pendingPsychDeaths;
     if (!pending || pending.length === 0) continue;
     t.pendingPsychDeaths = [];
+    const hasLivingAlliesRegrouping =
+      Boolean(t.teamId && state.teams[t.teamId]) &&
+      getTeamMembers(state, t.teamId).some(
+        (m) => m.alive && m.id !== t.id && m.location === t.location
+      );
     for (const ev of pending) {
       if (!t.alive) break;
       if (ev.wasLover) {
@@ -534,7 +539,9 @@ export function flushDeferredRegroupPsych(
           state,
           t,
           2,
-          `When the team regroups and ${ev.allyName} never returns, ${t.name} realizes ${getPronouns(t).poss} partner is dead and is devastated`,
+          hasLivingAlliesRegrouping
+            ? `When the team regroups and ${ev.allyName} never returns, ${t.name} realizes ${getPronouns(t).poss} partner is dead and is devastated`
+            : `After waiting in vain for ${ev.allyName} to return, ${t.name} realizes ${getPronouns(t).poss} partner is dead and is devastated`,
           logs,
           phaseLabel
         );
@@ -546,7 +553,9 @@ export function flushDeferredRegroupPsych(
             state,
             t,
             1,
-            `When the team regroups and realizes ally ${ev.allyName} never made it back, ${t.name} is deeply shaken`,
+            hasLivingAlliesRegrouping
+              ? `When the team regroups and realizes ally ${ev.allyName} never made it back, ${t.name} is deeply shaken`
+              : `After waiting in vain and realizing ally ${ev.allyName} never made it back, ${t.name} is deeply shaken`,
             logs,
             phaseLabel
           );
