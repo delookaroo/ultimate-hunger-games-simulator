@@ -48,6 +48,7 @@ import {
   v,
 } from './weaponsAndText';
 import {
+  awardCombinedSponsorSpotlight,
   awardSponsorSpotlight,
   recordAffairStat,
   recordBadDeedCommitted,
@@ -1855,26 +1856,15 @@ function exposeAndFinalizeAffair(
       [partnerA.id, partnerB.id]
     );
   }
-  if (oldPartnerA && partnerA.alive) {
-    awardCheatingCapitolSpotlight(
-      state,
-      partnerA,
-      partnerB,
-      oldPartnerA,
-      logs,
-      matchingAffair
-    );
-  }
-  if (oldPartnerB && partnerB.alive) {
-    awardCheatingCapitolSpotlight(
-      state,
-      partnerB,
-      partnerA,
-      oldPartnerB,
-      logs,
-      matchingAffair
-    );
-  }
+  awardCheatingCapitolSpotlight(
+    state,
+    partnerA,
+    partnerB,
+    oldPartnerA,
+    oldPartnerB,
+    logs,
+    matchingAffair
+  );
 
   handleHerpesTransmission(state, partnerA, partnerB, logs);
   if (oldPartnerA) {
@@ -2277,12 +2267,15 @@ function resolveSecretAffairStealthCheck(
           ],
         });
         if (startedNewAffairHere) {
-          if (livingOldA) {
-            awardCheatingCapitolSpotlight(state, partnerA, partnerB, livingOldA, logs, affairRec);
-          }
-          if (livingOldB) {
-            awardCheatingCapitolSpotlight(state, partnerB, partnerA, livingOldB, logs, affairRec);
-          }
+          awardCheatingCapitolSpotlight(
+            state,
+            partnerA,
+            partnerB,
+            livingOldA,
+            livingOldB,
+            logs,
+            affairRec
+          );
         }
         exonerateAffairWhistleblowers(
           state,
@@ -2329,12 +2322,15 @@ function resolveSecretAffairStealthCheck(
         ],
       });
       if (startedNewAffairHere) {
-        if (livingOldA) {
-          awardCheatingCapitolSpotlight(state, partnerA, partnerB, livingOldA, logs, affairRec);
-        }
-        if (livingOldB) {
-          awardCheatingCapitolSpotlight(state, partnerB, partnerA, livingOldB, logs, affairRec);
-        }
+        awardCheatingCapitolSpotlight(
+          state,
+          partnerA,
+          partnerB,
+          livingOldA,
+          livingOldB,
+          logs,
+          affairRec
+        );
       }
       maybeRollSecretAffairIntimacy(
         state,
@@ -2390,12 +2386,15 @@ function resolveSecretAffairStealthCheck(
       involvedIds: [partnerA.id, partnerB.id, ...silencedNow.map((w) => w.id)],
     });
     if (startedNewAffairSilent) {
-      if (oldPartnerA) {
-        awardCheatingCapitolSpotlight(state, partnerA, partnerB, oldPartnerA, logs, affairRec);
-      }
-      if (oldPartnerB) {
-        awardCheatingCapitolSpotlight(state, partnerB, partnerA, oldPartnerB, logs, affairRec);
-      }
+      awardCheatingCapitolSpotlight(
+        state,
+        partnerA,
+        partnerB,
+        oldPartnerA,
+        oldPartnerB,
+        logs,
+        affairRec
+      );
     }
     const cheatedNamesSilent = formatTributeNames(
       [oldPartnerA, oldPartnerB].filter((p): p is TributeState => Boolean(p))
@@ -2457,12 +2456,15 @@ function resolveSecretAffairStealthCheck(
       text: secretStartText + secretStartCtx.messageNote,
       involvedIds: [partnerA.id, partnerB.id],
     });
-    if (oldPartnerA) {
-      awardCheatingCapitolSpotlight(state, partnerA, partnerB, oldPartnerA, logs, newAffair);
-    }
-    if (oldPartnerB) {
-      awardCheatingCapitolSpotlight(state, partnerB, partnerA, oldPartnerB, logs, newAffair);
-    }
+    awardCheatingCapitolSpotlight(
+      state,
+      partnerA,
+      partnerB,
+      oldPartnerA,
+      oldPartnerB,
+      logs,
+      newAffair
+    );
     maybeRollSecretAffairIntimacy(
       state,
       newAffair,
@@ -4634,31 +4636,47 @@ function relocateFleeingFromCornucopia(
 
 function awardCheatingCapitolSpotlight(
   state: EngineState,
-  cheater: TributeState,
-  affairPartner: TributeState,
-  cheatedOnPartner: TributeState,
+  partnerA: TributeState,
+  partnerB: TributeState,
+  oldPartnerA: TributeState | null | undefined,
+  oldPartnerB: TributeState | null | undefined,
   logs: LogEntry[],
   affairRec?: SecretAffairState
 ): void {
-  if (!cheater.alive) return;
+  if (!oldPartnerA && !oldPartnerB) return;
+  const recipients = [partnerA, partnerB].filter((t) => t.alive);
+  if (recipients.length === 0) return;
   if (affairRec) {
     if (!affairRec.cheaterSpotlightAwardedIds) {
       affairRec.cheaterSpotlightAwardedIds = [];
     }
-    if (affairRec.cheaterSpotlightAwardedIds.includes(cheater.id)) return;
-    affairRec.cheaterSpotlightAwardedIds.push(cheater.id);
+    if (
+      affairRec.cheaterSpotlightAwardedIds.includes(partnerA.id) ||
+      affairRec.cheaterSpotlightAwardedIds.includes(partnerB.id)
+    ) {
+      return;
+    }
+    affairRec.cheaterSpotlightAwardedIds.push(partnerA.id, partnerB.id);
   }
-  awardSponsorSpotlight(
-    state,
-    cheater,
-    pickRandom([
-      `Capitol viewers devour the juicy romantic drama as ${cheater.name} cheats on ${cheatedOnPartner.name} with ${affairPartner.name}!`,
-      `Ratings surge in the Capitol over the scandalous love-triangle drama sparked by ${cheater.name} cheating on ${cheatedOnPartner.name} with ${affairPartner.name}!`,
-      `The Capitol audience cannot look away from the betrayal drama as ${cheater.name} sneaks behind ${cheatedOnPartner.name}'s back with ${affairPartner.name}!`,
-    ]),
-    logs,
-    [affairPartner.id, cheatedOnPartner.id]
-  );
+  const momentText =
+    oldPartnerA && oldPartnerB
+      ? pickRandom([
+          `Capitol viewers devour the juicy romantic drama as ${partnerA.name} and ${partnerB.name} cheat on ${oldPartnerA.name} and ${oldPartnerB.name} with each other!`,
+          `Ratings surge in the Capitol over the scandalous affair as ${partnerA.name} and ${partnerB.name} sneak behind ${oldPartnerA.name} and ${oldPartnerB.name}'s backs!`,
+          `The Capitol audience cannot look away from the betrayal drama as ${partnerA.name} and ${partnerB.name} carry on an affair behind ${oldPartnerA.name} and ${oldPartnerB.name}'s backs!`,
+        ])
+      : (() => {
+          const cheater = oldPartnerA ? partnerA : partnerB;
+          const affairPartner = oldPartnerA ? partnerB : partnerA;
+          const cheatedOnPartner = (oldPartnerA ?? oldPartnerB)!;
+          return pickRandom([
+            `Capitol viewers devour the juicy romantic drama as ${cheater.name} cheats on ${cheatedOnPartner.name} with ${affairPartner.name}!`,
+            `Ratings surge in the Capitol over the scandalous love-triangle drama sparked by ${cheater.name} cheating on ${cheatedOnPartner.name} with ${affairPartner.name}!`,
+            `The Capitol audience cannot look away from the betrayal drama as ${cheater.name} sneaks behind ${cheatedOnPartner.name}'s back with ${affairPartner.name}!`,
+          ]);
+        })();
+  const extraIds = [oldPartnerA?.id, oldPartnerB?.id].filter((id): id is string => Boolean(id));
+  awardCombinedSponsorSpotlight(state, recipients, momentText, logs, extraIds, 2);
 }
 
 function resolveSleepMurderWakeUpAndTrial(
