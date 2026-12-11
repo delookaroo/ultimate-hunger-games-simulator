@@ -126,6 +126,7 @@ export interface PendingRespectsEntry {
   loverId: string | null;
   allyIds: string[];
   excludedMournerIds?: string[];
+  bodyInaccessible?: boolean;
 }
 
 export interface TreeStandoffState {
@@ -170,6 +171,7 @@ export interface TributeState {
   causeOfDeath: string | null;
   deathPhaseLabel: string | null;
   killedById: string | null;
+  bodyInaccessible?: boolean;
 
   location: LocationId;
   teamId: string | null;

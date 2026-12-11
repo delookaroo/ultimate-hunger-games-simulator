@@ -29,6 +29,7 @@ import {
   finalizePendingCriticalDeaths,
   flushDeferredRegroupPsych,
   getAccidentalInjuryHateChance,
+  getProtectedSameDistrictPartner,
   getTeamMembers,
   getTotalFood,
   getTotalWater,
@@ -1629,7 +1630,7 @@ export function lootDefeatedLosers(
     isFinalTwoNonLethalOrTrickPair;
 
   // Deduplicate losers by ID
-  const uniqueLosers: TributeState[] = [];
+  let uniqueLosers: TributeState[] = [];
   const seenLoserIds = new Set<string>();
   for (const l of losers) {
     if (!seenLoserIds.has(l.id)) {
@@ -1741,6 +1742,10 @@ export function lootDefeatedLosers(
     l.antibiotics = 0;
     l.antipsychotics = 0;
   }
+
+  // Bodies destroyed or unreachable (e.g. cliff, ravine, acidic fog, flames, barrier dome, quicksand, mutts/fish) cannot be looted
+  uniqueLosers = uniqueLosers.filter((l) => !l.bodyInaccessible);
+  if (uniqueLosers.length === 0) return;
 
   // Check nightlock berries first so if a solo looter dies (or 1 team member dies),
   // dead tributes don't claim the remaining looted weapons/supplies.
@@ -2246,8 +2251,19 @@ export function resolvePendingSpares(
           ? oldTeamOtherLiving.find((m) => m.id === loser.loverId) ?? null
           : null;
 
+      const oldTeamMembersForRule =
+        oldTeamIdBeforeJoin && state.teams[oldTeamIdBeforeJoin]
+          ? getTeamMembers(state, oldTeamIdBeforeJoin)
+          : [];
+      const wouldBetraySameDistrictCoVictor = Boolean(
+        leavingLivingAllies &&
+          getProtectedSameDistrictPartner(state, loser, oldTeamMembersForRule)
+      );
+
       let joinChance = isLifeDebtRepayment ? 0.75 : 0.5;
-      if (leavingLivingAllies) {
+      if (wouldBetraySameDistrictCoVictor) {
+        joinChance = 0;
+      } else if (leavingLivingAllies) {
         const loserEff = getEffectiveMorality(loser);
         if (loserEff === 'good') {
           joinChance = abandonedPartner ? 0 : joinChance * 0.5;
@@ -3546,9 +3562,13 @@ function tryPreCombatDefection(
   if (!oldTeamId || !state.teams[oldTeamId]) return null;
   const oldTeam = state.teams[oldTeamId];
 
+  const oldTeamMembers = getTeamMembers(state, oldTeamId);
   const wouldBeDefectors: TributeState[] = [];
   for (const m of outnumberedSide) {
     if (m.id === oldTeam.leaderId) continue; // Team leaders never defect
+    if (getProtectedSameDistrictPartner(state, m, oldTeamMembers) !== null) {
+      continue; // Won't defect and betray a same-district co-victor teammate
+    }
     const eff = getEffectiveMorality(m);
     if (eff === 'good') continue; // Good tributes never defect
     const chance = getDefectionAttemptChance(diff, eff);

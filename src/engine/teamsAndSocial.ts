@@ -20,8 +20,10 @@ import {
   electNewTeamLeader,
   endTeamRecord,
   getAccidentalInjuryHateChance,
+  getProtectedSameDistrictPartner,
   getTeamMembers,
   isCriticallyIncapacitated,
+  isSameDistrictCoVictorProtected,
   killTribute,
   nextId,
   recalculateStats,
@@ -4587,10 +4589,18 @@ function getBetrayalProfile(
 }
 
 function shouldTeammateJoinMutiny(
+  state: EngineState,
   member: TributeState,
   mutinyLeader: TributeState,
-  currentLeader: TributeState
+  currentLeader: TributeState,
+  teamMembers: TributeState[]
 ): boolean {
+  if (isSameDistrictCoVictorProtected(state, member, currentLeader, teamMembers)) {
+    return false;
+  }
+  if (isSameDistrictCoVictorProtected(state, member, mutinyLeader, teamMembers)) {
+    return true;
+  }
   const hatesLeader = doesHate(member, currentLeader.id);
   const hatesMutineer = doesHate(member, mutinyLeader.id);
   if (distrustsForUnbelievedAffair(member, mutinyLeader.id)) return false;
@@ -4626,9 +4636,17 @@ export function getNightBetrayalChance(
   teamMembers: TributeState[],
   dayNumber: number,
   betrayalMult: number,
-  leaderId?: string
+  leaderId?: string,
+  state?: EngineState
 ): number {
   if (betrayalMult <= 0) return 0;
+  if (
+    state &&
+    teamMembers.length === 2 &&
+    getProtectedSameDistrictPartner(state, actor, teamMembers) !== null
+  ) {
+    return 0;
+  }
   const profile = getBetrayalProfile(actor, teamMembers, leaderId);
 
   if (
@@ -5400,7 +5418,8 @@ export function processNightBetrayalForTeam(
         members,
         dayNumber,
         betrayalMult,
-        team.leaderId
+        team.leaderId,
+        state
       );
       if (betrayalChance <= 0 || !rollChance(betrayalChance)) continue;
 
@@ -5418,10 +5437,21 @@ export function processNightBetrayalForTeam(
       partner && hasAffairGrudgeAgainst(actor, partner.id)
     );
     const protectedPartner = partner && !partnerWasInfidelity ? partner : null;
+    const protectedDistrictAlly = getProtectedSameDistrictPartner(
+      state,
+      actor,
+      currentMembers
+    );
+    const isProtectedFromActor = (id: string) =>
+      id === protectedPartner?.id || id === protectedDistrictAlly?.id;
+    const hasNonPartnerDistrictAlly = Boolean(
+      protectedDistrictAlly && protectedDistrictAlly.id !== protectedPartner?.id
+    );
 
     // Group of 2 betrayal
     if (currentMembers.length === 2) {
       const other = currentMembers.find((m) => m.id !== actor.id)!;
+      if (other.id === protectedDistrictAlly?.id) continue;
       const ap = getPronouns(actor);
       const isPartner = Boolean(actor.loverId && actor.loverId === other.id);
 
@@ -5572,10 +5602,15 @@ export function processNightBetrayalForTeam(
     const everyoneHasFood = currentMembers.every(
       (m) => m.treatedFood + m.untreatedFood >= 1
     );
-    if (profile.fullBetrayalAllowed && actor.nightlockBerries > 0 && everyoneHasFood) {
+    if (
+      profile.fullBetrayalAllowed &&
+      !hasNonPartnerDistrictAlly &&
+      actor.nightlockBerries > 0 &&
+      everyoneHasFood
+    ) {
       actor.nightlockBerries -= 1;
       const targets = currentMembers.filter(
-        (m) => m.id !== actor.id && m.id !== protectedPartner?.id
+        (m) => m.id !== actor.id && !isProtectedFromActor(m.id)
       );
       if (targets.length === 0) continue;
 
@@ -5739,32 +5774,41 @@ export function processNightBetrayalForTeam(
     const hasConvinceTarget = currentMembers.some(
       (m) =>
         m.id !== actor.id &&
-        m.id !== protectedPartner?.id &&
+        !isProtectedFromActor(m.id) &&
         (isLeader || m.id !== team.leaderId)
     );
     const hatedKillablePool = currentMembers.filter(
       (m) =>
         m.id !== actor.id &&
-        m.id !== protectedPartner?.id &&
+        !isProtectedFromActor(m.id) &&
         doesHate(actor, m.id)
     );
     const hatedKickablePool = currentMembers.filter(
       (m) =>
         m.id !== actor.id &&
-        m.id !== protectedPartner?.id &&
+        !isProtectedFromActor(m.id) &&
         m.id !== team.leaderId &&
         doesHate(actor, m.id)
     );
     const canMutiny =
-      !isLeader && (!protectedPartner || team.leaderId !== protectedPartner.id);
+      !isLeader && !isProtectedFromActor(team.leaderId);
+    const canLeaveTeamWithoutAbandoningDistrictPartner = !hasNonPartnerDistrictAlly;
 
     const weights: { action: BetrayAction; weight: number }[] = [];
     if (!profile.fullBetrayalAllowed) {
       // Good tribute with restricted betrayal options
       if (profile.goodHasEvilLeader || profile.goodHatesLeader) {
         if (canMutiny) weights.push({ action: 'mutiny', weight: 1 });
-        weights.push({ action: 'run_away', weight: 1 });
-        if (hatedKillablePool.length > 0) {
+        if (
+          canLeaveTeamWithoutAbandoningDistrictPartner &&
+          team.leaderId !== protectedDistrictAlly?.id
+        ) {
+          weights.push({ action: 'run_away', weight: 1 });
+        }
+        if (
+          canLeaveTeamWithoutAbandoningDistrictPartner &&
+          hatedKillablePool.length > 0
+        ) {
           weights.push({ action: 'kill_and_run', weight: 1 });
         }
       }
@@ -5772,7 +5816,12 @@ export function processNightBetrayalForTeam(
         weights.push({ action: 'convince_kick', weight: 1 });
       }
     } else {
-      weights.push({ action: 'kill_and_run', weight: 1 });
+      if (
+        canLeaveTeamWithoutAbandoningDistrictPartner &&
+        currentMembers.some((m) => m.id !== actor.id && !isProtectedFromActor(m.id))
+      ) {
+        weights.push({ action: 'kill_and_run', weight: 1 });
+      }
       if (hasConvinceTarget) {
         if (profile.eff === 'neutral') {
           weights.push({ action: 'convince_kick', weight: 0.5 });
@@ -5781,7 +5830,11 @@ export function processNightBetrayalForTeam(
           weights.push({ action: 'convince_kill', weight: 1 });
         }
       }
-      if (actor.courage !== 'cowardly') {
+      if (
+        actor.courage !== 'cowardly' &&
+        !hasNonPartnerDistrictAlly &&
+        currentMembers.some((m) => m.id !== actor.id && !isProtectedFromActor(m.id))
+      ) {
         weights.push({
           action: 'kill_all',
           weight: actor.courage === 'neutral' ? 0.5 : 1,
@@ -5927,7 +5980,7 @@ export function processNightBetrayalForTeam(
 
     if (chosenAction === 'kill_and_run') {
       const basePool = currentMembers.filter(
-        (m) => m.id !== actor.id && m.id !== protectedPartner?.id
+        (m) => m.id !== actor.id && !isProtectedFromActor(m.id)
       );
       const pool = !profile.fullBetrayalAllowed
         ? basePool.filter((m) => doesHate(actor, m.id))
@@ -6090,7 +6143,7 @@ export function processNightBetrayalForTeam(
       const attackers =
         protectedPartner && protectedPartner.alive ? [actor, protectedPartner] : [actor];
       const victimsPool = currentMembers.filter(
-        (m) => m.id !== actor.id && m.id !== protectedPartner?.id
+        (m) => m.id !== actor.id && !isProtectedFromActor(m.id)
       );
       if (victimsPool.length === 0) continue;
 
@@ -6270,7 +6323,7 @@ export function processNightBetrayalForTeam(
       const baseVictims = currentMembers.filter(
         (m) =>
           m.id !== actor.id &&
-          m.id !== protectedPartner?.id &&
+          !isProtectedFromActor(m.id) &&
           (isLeader || m.id !== leader.id)
       );
       const possibleVictims = !profile.fullBetrayalAllowed
@@ -6283,9 +6336,16 @@ export function processNightBetrayalForTeam(
         mentionPartnerInline: true,
       });
 
+      const leaderProtectedWithTarget = isSameDistrictCoVictorProtected(
+        state,
+        leader,
+        target,
+        currentMembers
+      );
       let leaderOnBoard =
-        isLeader || (protectedPartner && protectedPartner.id === leader.id);
-      if (!leaderOnBoard) {
+        !leaderProtectedWithTarget &&
+        (isLeader || (protectedPartner && protectedPartner.id === leader.id));
+      if (!leaderOnBoard && !leaderProtectedWithTarget) {
         leaderOnBoard =
           doesHate(leader, target.id) ||
           (!distrustsForUnbelievedAffair(leader, actor.id) &&
@@ -6328,9 +6388,10 @@ export function processNightBetrayalForTeam(
       }
       for (const voter of voters) {
         if (
-          doesHate(voter, target.id) ||
-          (!distrustsForUnbelievedAffair(voter, leader.id) &&
-            rollChance(getPersuasionProbability(leader.cha)))
+          !isSameDistrictCoVictorProtected(state, voter, target, currentMembers) &&
+          (doesHate(voter, target.id) ||
+            (!distrustsForUnbelievedAffair(voter, leader.id) &&
+              rollChance(getPersuasionProbability(leader.cha))))
         ) {
           inFavorMembers.push(voter);
           convincedVoters.push(voter);
@@ -6422,7 +6483,7 @@ export function processNightBetrayalForTeam(
       const possibleVictims = currentMembers.filter(
         (m) =>
           m.id !== actor.id &&
-          m.id !== protectedPartner?.id &&
+          !isProtectedFromActor(m.id) &&
           (isLeader || m.id !== leader.id)
       );
       if (possibleVictims.length === 0) continue;
@@ -6438,9 +6499,16 @@ export function processNightBetrayalForTeam(
         mentionPartnerInline: true,
       });
 
+      const leaderProtectedWithTarget = isSameDistrictCoVictorProtected(
+        state,
+        leader,
+        target,
+        currentMembers
+      );
       let leaderOnBoard =
-        isLeader || (protectedPartner && protectedPartner.id === leader.id);
-      if (!leaderOnBoard) {
+        !leaderProtectedWithTarget &&
+        (isLeader || (protectedPartner && protectedPartner.id === leader.id));
+      if (!leaderOnBoard && !leaderProtectedWithTarget) {
         leaderOnBoard =
           doesHate(leader, target.id) ||
           (!distrustsForUnbelievedAffair(leader, actor.id) &&
@@ -6630,9 +6698,10 @@ export function processNightBetrayalForTeam(
       }
       for (const voter of voters) {
         if (
-          doesHate(voter, target.id) ||
-          (!distrustsForUnbelievedAffair(voter, leader.id) &&
-            rollChance(getPersuasionProbability(leader.cha)))
+          !isSameDistrictCoVictorProtected(state, voter, target, currentMembers) &&
+          (doesHate(voter, target.id) ||
+            (!distrustsForUnbelievedAffair(voter, leader.id) &&
+              rollChance(getPersuasionProbability(leader.cha))))
         ) {
           inFavorMembers.push(voter);
           convincedVoters.push(voter);
@@ -6973,7 +7042,7 @@ export function processNightBetrayalForTeam(
 
       for (const m of currentMembers) {
         if (m.id === actor.id || m.id === oldLeader.id || m.id === protectedPartner?.id) continue;
-        if (shouldTeammateJoinMutiny(m, actor, oldLeader)) {
+        if (shouldTeammateJoinMutiny(state, m, actor, oldLeader, currentMembers)) {
           mutineers.push(m);
         } else {
           loyalists.push(m);
@@ -7475,6 +7544,7 @@ function runSupplyRefusalMutiny(
   const currentMembers = getTeamMembers(state, team.id);
   if (currentMembers.length < 2) return;
   if (!instigator.alive || !evilLeader.alive || instigator.id === evilLeader.id) return;
+  if (isSameDistrictCoVictorProtected(state, instigator, evilLeader, currentMembers)) return;
 
   const initialMemberIds = currentMembers.map((m) => m.id);
   const betrayalCountBefore = state.betrayalHistory.length;
@@ -7503,7 +7573,7 @@ function runSupplyRefusalMutiny(
       ) {
         continue;
       }
-      if (shouldTeammateJoinMutiny(m, instigator, evilLeader)) {
+      if (shouldTeammateJoinMutiny(state, m, instigator, evilLeader, currentMembers)) {
         mutineers.push(m);
       } else {
         loyalists.push(m);
@@ -7883,25 +7953,37 @@ export function attemptDayCampSupplyTheftBetrayal(
       aliveHunters.some((h) => h.id === actor.loverId);
     if (hasLoyalPartnerHunting) continue;
 
-    const chance = getNightBetrayalChance(
-      actor,
-      allTeamMembers,
-      dayNumber,
-      betrayalMult,
-      team.leaderId
-    );
-    if (chance <= 0 || !rollChance(chance)) continue;
-
     const partnerAtCamp =
       actor.loverId &&
       !hasAffairGrudgeAgainst(actor, actor.loverId) &&
       aliveCamp.some((c) => c.id === actor.loverId)
         ? state.tributes[actor.loverId]
         : null;
+    const protectedDistrictAlly = getProtectedSameDistrictPartner(
+      state,
+      actor,
+      allTeamMembers
+    );
     const thieves = partnerAtCamp ? [actor, partnerAtCamp] : [actor];
     const thiefIds = thieves.map((t) => t.id);
-    const otherCampers = aliveCamp.filter((c) => !thiefIds.includes(c.id));
+    // Don't steal camp supplies and betray a same-district co-victor teammate
+    if (protectedDistrictAlly && !thiefIds.includes(protectedDistrictAlly.id)) {
+      continue;
+    }
     const remainingTeam = allTeamMembers.filter((m) => !thiefIds.includes(m.id));
+    if (remainingTeam.length === 0) continue;
+
+    const chance = getNightBetrayalChance(
+      actor,
+      allTeamMembers,
+      dayNumber,
+      betrayalMult,
+      team.leaderId,
+      state
+    );
+    if (chance <= 0 || !rollChance(chance)) continue;
+
+    const otherCampers = aliveCamp.filter((c) => !thiefIds.includes(c.id));
     const remainingIds = remainingTeam.map((m) => m.id);
 
     // Roll stealth against every other tribute currently at camp

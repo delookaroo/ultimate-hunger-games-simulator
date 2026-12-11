@@ -81,55 +81,54 @@ export function markFledFromEncounterRespects(
   }
 }
 
-function resolvePayingRespectsForEntry(
+export function isBodyInaccessibleFromCause(causeOfDeath: string): boolean {
+  const lower = causeOfDeath.toLowerCase();
+  return (
+    lower.includes('cliff') ||
+    lower.includes('ravine') ||
+    lower.includes('acidic fog') ||
+    lower.includes('dissolved') ||
+    lower.includes('fire storm') ||
+    lower.includes('burning forest') ||
+    lower.includes('burned to death') ||
+    lower.includes('engulfed in flames') ||
+    lower.includes('disintegrated') ||
+    lower.includes('shrinking arena dome') ||
+    lower.includes('perimeter dome') ||
+    lower.includes('dome barrier') ||
+    lower.includes('perimeter barrier') ||
+    lower.includes('quicksand') ||
+    lower.includes('tidal wave') ||
+    lower.includes('tornado') ||
+    lower.includes('drowning in the lake') ||
+    lower.includes('capitol mutts') ||
+    lower.includes('lizard mutts') ||
+    lower.includes('fell into the mutts') ||
+    lower.includes('pack of mutts') ||
+    lower.includes('monkey mutt') ||
+    lower.includes('carnivorous fish') ||
+    lower.includes('flooded arena') ||
+    lower.includes('flooded water') ||
+    lower.includes('carnivorous birds') ||
+    lower.includes('bird swarm') ||
+    lower.includes('final blizzard') ||
+    lower.includes('freezing blizzard') ||
+    lower.includes('dust storm') ||
+    lower.includes('launch podium') ||
+    lower.includes('mauled to death by a bear while trying to flee')
+  );
+}
+
+function emitPayingRespectsGroup(
   state: EngineState,
-  entry: PendingRespectsEntry,
-  logs: LogEntry[],
-  excludedSet?: Set<string>
+  victim: TributeState,
+  group: { tribute: TributeState; isLover: boolean }[],
+  hasBodyAccess: boolean,
+  logs: LogEntry[]
 ): void {
-  const victim = state.tributes[entry.victimId];
-  if (!victim) return;
+  if (group.length === 0) return;
 
-  const honoringMourners: { tribute: TributeState; isLover: boolean }[] = [];
-  const seenIds = new Set<string>();
-
-  const tryAddMourner = (id: string, isLover: boolean) => {
-    if (seenIds.has(id)) return;
-    seenIds.add(id);
-    if (excludedSet?.has(id)) return;
-    const m = state.tributes[id];
-    if (!m || !m.alive) return;
-    if (m.location !== entry.victimLocation) return;
-    if (entry.killerId === m.id) return;
-    if (m.hatedTributes?.some((h) => h.targetId === entry.victimId)) return;
-
-    const eff = getEffectiveMorality(m);
-    const honorChance = isLover
-      ? eff === 'good'
-        ? 1.0
-        : eff === 'neutral'
-        ? 0.5
-        : 0
-      : eff === 'good'
-      ? 0.5
-      : eff === 'neutral'
-      ? 0.25
-      : 0;
-    if (honorChance > 0 && rollChance(honorChance)) {
-      honoringMourners.push({ tribute: m, isLover });
-    }
-  };
-
-  if (entry.loverId) {
-    tryAddMourner(entry.loverId, true);
-  }
-  for (const allyId of entry.allyIds) {
-    tryAddMourner(allyId, false);
-  }
-
-  if (honoringMourners.length === 0) return;
-
-  const mourners = honoringMourners.map((h) => h.tribute);
+  const mourners = group.map((h) => h.tribute);
   const calmedMourners: TributeState[] = [];
   for (const m of mourners) {
     if (rollChance(0.5)) {
@@ -142,7 +141,7 @@ function resolvePayingRespectsForEntry(
 
   const vp = getPronouns(victim);
   const mNames = formatTributeNames(mourners);
-  const hasLover = honoringMourners.some((h) => h.isLover);
+  const hasLover = group.some((h) => h.isLover);
   const calmNote =
     calmedMourners.length === 0
       ? ''
@@ -153,41 +152,73 @@ function resolvePayingRespectsForEntry(
       : ` The quiet farewell helps steady ${formatTributeNames(calmedMourners)}.`;
 
   let honorMsg: string;
-  if (mourners.length === 1) {
-    const m = mourners[0];
-    const mp = getPronouns(m);
-    if (hasLover) {
-      honorMsg = pickRandom([
-        `${m.name} kneels beside ${victim.name}, gently closes ${vp.poss} eyes, and covers ${vp.obj} in woven wildflowers.${calmNote}`,
-        `Fighting back tears, ${m.name} gathers smooth stones and builds a quiet rock cairn over ${victim.name} to give ${vp.obj} a proper burial.${calmNote}`,
-        `${m.name} sings softly beside ${victim.name} and places a wreath of blossoms over ${vp.poss} chest before moving on.${calmNote}`,
-        `${m.name} drapes ${mp.poss} jacket gently over ${victim.name}, stacks stones around ${vp.obj} in a makeshift grave, and whispers a final goodbye.${calmNote}`,
-        `Unable to leave ${victim.name} in the open, ${m.name} covers ${vp.obj} with branches and wildflowers and carves a small memorial mark into the ground nearby.${calmNote}`,
-      ]);
+  if (hasBodyAccess) {
+    if (mourners.length === 1) {
+      const m = mourners[0];
+      const mp = getPronouns(m);
+      if (hasLover) {
+        honorMsg = pickRandom([
+          `${m.name} kneels beside ${victim.name}, gently closes ${vp.poss} eyes, and covers ${vp.obj} in woven wildflowers.${calmNote}`,
+          `Fighting back tears, ${m.name} gathers smooth stones and builds a quiet rock cairn over ${victim.name} to give ${vp.obj} a proper burial.${calmNote}`,
+          `${m.name} sings softly beside ${victim.name} and places a wreath of blossoms over ${vp.poss} chest before moving on.${calmNote}`,
+          `${m.name} drapes ${mp.poss} jacket gently over ${victim.name}, stacks stones around ${vp.obj} in a makeshift grave, and whispers a final goodbye.${calmNote}`,
+          `Unable to leave ${victim.name} in the open, ${m.name} covers ${vp.obj} with branches and wildflowers and carves a small memorial mark into the ground nearby.${calmNote}`,
+        ]);
+      } else {
+        honorMsg = pickRandom([
+          `${m.name} pauses beside ${victim.name}, gathering wildflowers and arranging them gently around ${vp.poss} body.${calmNote}`,
+          `${m.name} gathers heavy stones and piles them into a respectful rock burial cairn over ${victim.name}.${calmNote}`,
+          `${m.name} closes ${victim.name}'s eyes, lays leaves and pine boughs over ${vp.obj}, and offers a quiet goodbye.${calmNote}`,
+          `Refusing to leave ${victim.name} unhonored, ${m.name} stacks a small ring of stones beside ${vp.obj} and offers a silent salute.${calmNote}`,
+          `${m.name} kneels by fallen ally ${victim.name}, lays ${vp.poss} hands across ${vp.poss} chest, and marks the spot with a small wooden cross before moving on.${calmNote}`,
+        ]);
+      }
     } else {
+      const loverEntry = group.find((h) => h.isLover);
+      const relationPrefix = loverEntry
+        ? `Together beside fallen ${victim.name}, `
+        : `Pausing together beside fallen ally ${victim.name}, `;
       honorMsg = pickRandom([
-        `${m.name} pauses beside ${victim.name}, gathering wildflowers and arranging them gently around ${vp.poss} body.${calmNote}`,
-        `${m.name} gathers heavy stones and piles them into a respectful rock burial cairn over ${victim.name}.${calmNote}`,
-        `${m.name} closes ${victim.name}'s eyes, lays leaves and pine boughs over ${vp.obj}, and offers a quiet goodbye.${calmNote}`,
-        `Refusing to leave ${victim.name} unhonored, ${m.name} stacks a small ring of stones beside ${vp.obj} and offers a silent salute.${calmNote}`,
-        `${m.name} kneels by fallen ally ${victim.name}, lays ${vp.poss} hands across ${vp.poss} chest, and marks the spot with a small wooden cross before moving on.${calmNote}`,
+        `${mNames} kneel beside ${victim.name}, close ${vp.poss} eyes, and cover ${vp.obj} in woven wildflowers.${calmNote}`,
+        `${mNames} gather stones together and build a quiet rock burial cairn over ${victim.name} before moving on.${calmNote}`,
+        `${relationPrefix}${mNames} lay leaves, branches, and blossoms around ${vp.poss} body and share a silent farewell.${calmNote}`,
+        `Refusing to leave ${victim.name} unhonored, ${mNames} pile stones into a makeshift grave and offer a solemn salute together.${calmNote}`,
+        `${mNames} place wildflowers over ${victim.name}'s chest and stand together in quiet remembrance before pressing on.${calmNote}`,
       ]);
     }
   } else {
-    const loverEntry = honoringMourners.find((h) => h.isLover);
-    const relationPrefix = loverEntry
-      ? `Together beside fallen ${victim.name}, `
-      : `Pausing together beside fallen ally ${victim.name}, `;
-    honorMsg = pickRandom([
-      `${mNames} kneel beside ${victim.name}, close ${vp.poss} eyes, and cover ${vp.obj} in woven wildflowers.${calmNote}`,
-      `${mNames} gather stones together and build a quiet rock burial cairn over ${victim.name} before moving on.${calmNote}`,
-      `${relationPrefix}${mNames} lay leaves, branches, and blossoms around ${vp.poss} body and share a silent farewell.${calmNote}`,
-      `Refusing to leave ${victim.name} unhonored, ${mNames} pile stones into a makeshift grave and offer a solemn salute together.${calmNote}`,
-      `${mNames} place wildflowers over ${victim.name}'s chest and stand together in quiet remembrance before pressing on.${calmNote}`,
-    ]);
+    if (mourners.length === 1) {
+      const m = mourners[0];
+      const mp = getPronouns(m);
+      if (hasLover) {
+        honorMsg = pickRandom([
+          `Without ${victim.name}'s body to bury, ${m.name} carves ${victim.name}'s name into a nearby tree and whispers a tearful farewell.${calmNote}`,
+          `Fighting back tears, ${m.name} gathers wildflowers and releases them to the wind in memory of ${mp.poss} fallen partner ${victim.name}.${calmNote}`,
+          `Unable to reach ${victim.name}'s body, ${m.name} stacks a small memorial cairn of smooth stones and sings softly in ${vp.poss} honor.${calmNote}`,
+          `${m.name} pauses in grief, lays a circle of leaves and blossoms on the ground as a quiet memorial for ${victim.name}, and raises a trembling three-fingered salute to the sky.${calmNote}`,
+          `With no grave to mark for ${victim.name}, ${m.name} scratches a small memorial symbol into the dirt and speaks a final goodbye to ${mp.poss} lost love.${calmNote}`,
+        ]);
+      } else {
+        honorMsg = pickRandom([
+          `Without ${victim.name}'s body to bury, ${m.name} stacks a small memorial cairn of stones in ${vp.poss} honor and offers a quiet salute.${calmNote}`,
+          `Unable to reach fallen ally ${victim.name}'s body, ${m.name} gathers wildflowers and scatters them on the breeze in silent tribute.${calmNote}`,
+          `${m.name} carves ${victim.name}'s name into a nearby stone and bows ${mp.poss} head in a brief moment of remembrance before moving on.${calmNote}`,
+          `Refusing to let fallen ally ${victim.name} go unhonored, ${m.name} arranges a small ring of leaves and blossoms as a makeshift memorial and whispers a farewell.${calmNote}`,
+          `${m.name} pauses to look up at the sky, raises a quiet salute in memory of fallen ally ${victim.name}, and marks a small cross into the earth before pressing on.${calmNote}`,
+        ]);
+      }
+    } else {
+      honorMsg = pickRandom([
+        `Without ${victim.name}'s body to bury, ${mNames} stack a small memorial cairn of stones together in ${vp.poss} honor before moving on.${calmNote}`,
+        `Unable to reach ${victim.name}'s body, ${mNames} gather wildflowers and scatter them on the wind in a quiet shared tribute.${calmNote}`,
+        `${mNames} carve ${victim.name}'s name into a nearby tree, lay blossoms beneath it, and share a silent farewell.${calmNote}`,
+        `Refusing to let ${victim.name} go unhonored, ${mNames} build a small ring of stones as a memorial and raise a solemn salute together.${calmNote}`,
+        `With no grave to mark for ${victim.name}, ${mNames} pause together in quiet remembrance and speak a final goodbye before pressing on.${calmNote}`,
+      ]);
+    }
   }
 
-  for (const h of honoringMourners) {
+  for (const h of group) {
     const role = h.isLover ? 'partner' : 'ally';
     recordGoodDeedPerformed(h.tribute, `Honored fallen ${role} ${victim.name}`);
   }
@@ -210,6 +241,77 @@ function resolvePayingRespectsForEntry(
       ? `${mNames}'s shared tribute to fallen ${victim.name} moves viewers across the Capitol.`
       : `${mNames}'s shared farewell to fallen ally ${victim.name} resonates deeply with Capitol viewers.`;
     awardCombinedSponsorSpotlight(state, mourners, spotlightText, logs, [victim.id], 1);
+  }
+}
+
+function resolvePayingRespectsForEntry(
+  state: EngineState,
+  entry: PendingRespectsEntry,
+  logs: LogEntry[],
+  excludedSet?: Set<string>,
+  logsByLocation?: Partial<Record<LocationId, LogEntry[]>>,
+  honoredPairs?: Set<string>
+): void {
+  const victim = state.tributes[entry.victimId];
+  if (!victim) return;
+
+  const bodyMourners: { tribute: TributeState; isLover: boolean }[] = [];
+  const noBodyMournersByLoc = new Map<LocationId, { tribute: TributeState; isLover: boolean }[]>();
+  const seenIds = new Set<string>();
+
+  const tryAddMourner = (id: string, isLover: boolean) => {
+    if (seenIds.has(id)) return;
+    seenIds.add(id);
+    const pairKey = `${id}:${entry.victimId}`;
+    if (honoredPairs?.has(pairKey)) return;
+    const m = state.tributes[id];
+    if (!m || !m.alive) return;
+    if (entry.killerId === m.id) return;
+    if (m.hatedTributes?.some((h) => h.targetId === entry.victimId)) return;
+
+    const eff = getEffectiveMorality(m);
+    const honorChance = isLover
+      ? eff === 'good'
+        ? 1.0
+        : eff === 'neutral'
+        ? 0.5
+        : 0
+      : eff === 'good'
+      ? 0.5
+      : eff === 'neutral'
+      ? 0.25
+      : 0;
+    if (honorChance > 0 && rollChance(honorChance)) {
+      honoredPairs?.add(pairKey);
+      const hasBodyAccess =
+        !victim.bodyInaccessible &&
+        !entry.bodyInaccessible &&
+        !excludedSet?.has(id) &&
+        m.location === entry.victimLocation;
+      if (hasBodyAccess) {
+        bodyMourners.push({ tribute: m, isLover });
+      } else {
+        const list = noBodyMournersByLoc.get(m.location) ?? [];
+        list.push({ tribute: m, isLover });
+        noBodyMournersByLoc.set(m.location, list);
+      }
+    }
+  };
+
+  if (entry.loverId) {
+    tryAddMourner(entry.loverId, true);
+  }
+  for (const allyId of entry.allyIds) {
+    tryAddMourner(allyId, false);
+  }
+
+  if (bodyMourners.length > 0) {
+    const bodyLogs = logsByLocation?.[entry.victimLocation] ?? logs;
+    emitPayingRespectsGroup(state, victim, bodyMourners, true, bodyLogs);
+  }
+  for (const [loc, group] of noBodyMournersByLoc.entries()) {
+    const locLogs = logsByLocation?.[loc] ?? logs;
+    emitPayingRespectsGroup(state, victim, group, false, locLogs);
   }
 }
 
@@ -266,13 +368,21 @@ export function endDeferredRespectsAndFlush(
   state.pendingRespects = [];
   deferredRespectsFrames.delete(state);
 
+  const honoredPairs = new Set<string>();
   for (const entry of queue) {
     const targetLogs = logsByLocation?.[entry.victimLocation] ?? logs;
     const entryExcluded =
       entry.excludedMournerIds && entry.excludedMournerIds.length > 0
         ? new Set(entry.excludedMournerIds)
         : undefined;
-    resolvePayingRespectsForEntry(state, entry, targetLogs, entryExcluded);
+    resolvePayingRespectsForEntry(
+      state,
+      entry,
+      targetLogs,
+      entryExcluded,
+      logsByLocation,
+      honoredPairs
+    );
   }
 }
 
@@ -300,6 +410,115 @@ export function isCriticallyIncapacitated(
   const lim = state.config.criticalInjuryLimit;
   if (lim === null) return false;
   return Boolean(t.pendingCriticalDeath && t.criticalInjuries.length >= lim);
+}
+
+/**
+ * When the two-victors-from-the-same-district rule is active (and not revoked),
+ * if a team has exactly 2 living tributes from the same district, those two
+ * tributes will not betray each other. (If > 2 tributes from their district are
+ * on the team, they can still betray each other.)
+ */
+export function getProtectedSameDistrictPartner(
+  state: EngineState,
+  actor: TributeState,
+  teamMembers: TributeState[]
+): TributeState | null {
+  if (!state.twoSameDistrictVictorsRuleActive || state.sameDistrictRuleRevoked) {
+    return null;
+  }
+  const sameDistrictLiving = teamMembers.filter(
+    (m) => m.alive && m.district === actor.district
+  );
+  if (sameDistrictLiving.length !== 2) return null;
+  return sameDistrictLiving.find((m) => m.id !== actor.id) ?? null;
+}
+
+export function isSameDistrictCoVictorProtected(
+  state: EngineState,
+  actor: TributeState,
+  target: TributeState,
+  teamMembers: TributeState[]
+): boolean {
+  const partner = getProtectedSameDistrictPartner(state, actor, teamMembers);
+  return Boolean(partner && partner.id === target.id);
+}
+
+function buildKilledPartnerOrAllyInsanityReason(
+  killer: TributeState,
+  victim: TributeState,
+  wasLover: boolean,
+  causeOfDeath: string,
+  teamDeathReason: string
+): string {
+  const kp = getPronouns(killer);
+  const vp = getPronouns(victim);
+  const lowerCause = causeOfDeath.toLowerCase();
+  const isAccidental = lowerCause.includes('accidentally');
+  const isMercyRequest = lowerCause.includes('own request');
+  const isBetrayal =
+    teamDeathReason === 'betrayed' ||
+    lowerCause.includes('betrayed') ||
+    lowerCause.includes('murdered in') ||
+    lowerCause.includes('poisoned with nightlock') ||
+    lowerCause.includes('fake suicide pact');
+
+  if (wasLover) {
+    if (isAccidental) {
+      return pickRandom([
+        `Horrified by having accidentally killed ${kp.poss} own romantic partner ${victim.name}, ${killer.name} is consumed by unbearable guilt`,
+        `The realization that ${kp.poss} own stray blow killed ${kp.poss} lover ${victim.name} shatters ${killer.name}'s mind`,
+        `${killer.name} breaks down in anguish over accidentally killing ${kp.poss} romantic partner ${victim.name}`,
+      ]);
+    }
+    if (isMercyRequest) {
+      return pickRandom([
+        `Having ended ${kp.poss} own romantic partner ${victim.name}'s life at ${vp.poss} request tears ${killer.name} apart inside`,
+        `The weight of mercy-killing ${kp.poss} lover ${victim.name} overwhelms ${killer.name} with crushing grief`,
+        `${killer.name} is haunted by the blood of ${kp.poss} own romantic partner ${victim.name} on ${kp.poss} hands, even though ${victim.name} begged for it`,
+      ]);
+    }
+    if (isBetrayal) {
+      return pickRandom([
+        `The cold reality of betraying and killing ${kp.poss} own romantic partner ${victim.name} begins to eat away at ${killer.name}'s sanity`,
+        `Even after turning on ${kp.poss} lover ${victim.name}, ${killer.name} cannot shake the haunting guilt of killing ${vp.obj}`,
+        `Having betrayed and slain ${kp.poss} romantic partner ${victim.name} fractures something deep inside ${killer.name}`,
+      ]);
+    }
+    return pickRandom([
+      `Having killed ${kp.poss} own romantic partner ${victim.name} shatters ${killer.name} with overwhelming guilt and grief`,
+      `${killer.name} is consumed by torment after taking the life of ${kp.poss} lover ${victim.name}`,
+      `The blood of ${kp.poss} own romantic partner ${victim.name} on ${kp.poss} hands drives ${killer.name} over the edge`,
+      `Unable to bear the reality of killing the person ${kp.subj} loved, ${killer.name} fractures under the weight of ${victim.name}'s death`,
+    ]);
+  }
+
+  if (isAccidental) {
+    return pickRandom([
+      `Horrified by having accidentally killed ${kp.poss} own ally ${victim.name}, ${killer.name} is overwhelmed with crushing guilt`,
+      `The shock of accidentally slaying teammate ${victim.name} in the heat of battle rattles ${killer.name}'s mind`,
+      `${killer.name} is consumed by remorse after ${kp.poss} own blow accidentally killed ally ${victim.name}`,
+    ]);
+  }
+  if (isMercyRequest) {
+    return pickRandom([
+      `The grim weight of mercy-killing ${kp.poss} own ally ${victim.name} at ${vp.poss} request weighs heavily on ${killer.name}`,
+      `Even though ${victim.name} asked for it, ending ${kp.poss} ally's life haunts ${killer.name}`,
+      `${killer.name} struggles to cope after granting fallen ally ${victim.name}'s final wish for death`,
+    ]);
+  }
+  if (isBetrayal) {
+    return pickRandom([
+      `The guilt of betraying and killing ${kp.poss} own ally ${victim.name} begins to unravel ${killer.name}'s sanity`,
+      `Having stabbed teammate ${victim.name} in the back leaves ${killer.name} haunted by paranoia and remorse`,
+      `The blood of betrayed ally ${victim.name} weighs darkly on ${killer.name}'s conscience`,
+    ]);
+  }
+  return pickRandom([
+    `Having killed ${kp.poss} own ally ${victim.name} weighs heavily on ${killer.name}'s conscience`,
+    `The guilt of taking teammate ${victim.name}'s life begins to fracture ${killer.name}'s mind`,
+    `${killer.name} is deeply haunted by the blood of ${kp.poss} own ally ${victim.name} on ${kp.poss} hands`,
+    `Being forced to kill ${kp.poss} own teammate ${victim.name} pushes ${killer.name}'s psyche toward the edge`,
+  ]);
 }
 
 export function getTrapIntRequirement(trap: TrapType): number {
@@ -544,6 +763,16 @@ export function flushDeferredRegroupPsych(
     t.separatedFromTeam = false;
     t.currentSubgroupId = null;
   }
+  const regroupRespectsByVictim = new Map<
+    string,
+    {
+      victimName: string;
+      killerId: string | null;
+      location: LocationId;
+      loverId: string | null;
+      allyIds: string[];
+    }
+  >();
   for (const t of tributes) {
     if (!t.alive) continue;
     const pending = t.pendingPsychDeaths;
@@ -583,6 +812,46 @@ export function flushDeferredRegroupPsych(
           );
         }
       }
+      if (
+        t.alive &&
+        ev.killerId !== t.id &&
+        !t.hatedTributes.some((h) => h.targetId === ev.allyId)
+      ) {
+        let bucket = regroupRespectsByVictim.get(ev.allyId);
+        if (!bucket) {
+          bucket = {
+            victimName: ev.allyName,
+            killerId: ev.killerId,
+            location: t.location,
+            loverId: null,
+            allyIds: [],
+          };
+          regroupRespectsByVictim.set(ev.allyId, bucket);
+        }
+        if (ev.wasLover) {
+          bucket.loverId = t.id;
+        } else if (!bucket.allyIds.includes(t.id)) {
+          bucket.allyIds.push(t.id);
+        }
+      }
+    }
+  }
+
+  for (const [victimId, bucket] of regroupRespectsByVictim.entries()) {
+    const respectsEntry: PendingRespectsEntry = {
+      victimId,
+      victimName: bucket.victimName,
+      victimLocation: bucket.location,
+      killerId: bucket.killerId,
+      loverId: bucket.loverId,
+      allyIds: bucket.allyIds,
+      bodyInaccessible: true,
+    };
+    if ((state.respectsDeferralDepth ?? 0) > 0) {
+      if (!state.pendingRespects) state.pendingRespects = [];
+      state.pendingRespects.push(respectsEntry);
+    } else {
+      resolvePayingRespectsForEntry(state, respectsEntry, logs);
     }
   }
 }
@@ -1062,6 +1331,7 @@ export function killTribute(
   victim.causeOfDeath = formattedCause;
   victim.deathPhaseLabel = phaseLabel;
   victim.killedById = killerId ?? null;
+  victim.bodyInaccessible = isBodyInaccessibleFromCause(causeOfDeath);
 
   const killerName = killerId ? (state.tributes[killerId]?.name ?? null) : null;
   const record: DeathRecord = {
@@ -1359,7 +1629,15 @@ export function killTribute(
         state,
         victimLover,
         2,
-        `${victimLover.name} is devastated by the death of ${victim.name}`,
+        killerId === victimLover.id
+          ? buildKilledPartnerOrAllyInsanityReason(
+              victimLover,
+              victim,
+              true,
+              causeOfDeath,
+              teamDeathReason
+            )
+          : `${victimLover.name} is devastated by the death of ${victim.name}`,
         logs,
         phaseLabel
       );
@@ -1402,7 +1680,15 @@ export function killTribute(
         state,
         ally,
         1,
-        `${ally.name} is shaken by the loss of ally ${victim.name}`,
+        killerId === ally.id
+          ? buildKilledPartnerOrAllyInsanityReason(
+              ally,
+              victim,
+              false,
+              causeOfDeath,
+              teamDeathReason
+            )
+          : `${ally.name} is shaken by the loss of ally ${victim.name}`,
         logs,
         phaseLabel
       );
@@ -1425,6 +1711,7 @@ export function killTribute(
       killerId: killerId ?? null,
       loverId: eligibleRespectLoverId,
       allyIds: eligibleRespectAllyIds,
+      bodyInaccessible: victim.bodyInaccessible,
     };
     if ((state.respectsDeferralDepth ?? 0) > 0) {
       if (!state.pendingRespects) state.pendingRespects = [];
@@ -1652,11 +1939,24 @@ export function killTribute(
         const eff = getEffectiveMorality(killer);
         const chance = eff === 'good' ? 0.75 : eff === 'neutral' ? 0.5 : 0.25;
         if (rollChance(chance)) {
+          const killerWasLover = Boolean(victimLover && killer.id === victimLover.id);
+          const killerWasAlly =
+            !killerWasLover && victimAllies.some((a) => a.id === killer.id);
+          const killerInsanityReason =
+            killerWasLover || killerWasAlly
+              ? buildKilledPartnerOrAllyInsanityReason(
+                  killer,
+                  victim,
+                  killerWasLover,
+                  causeOfDeath,
+                  teamDeathReason
+                )
+              : `${killer.name} struggles with the psychological weight of killing ${victim.name}`;
           addInsanityPoints(
             state,
             killer,
             1,
-            `${killer.name} struggles with the psychological weight of killing ${victim.name}`,
+            killerInsanityReason,
             logs,
             phaseLabel
           );
