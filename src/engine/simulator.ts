@@ -620,7 +620,7 @@ export function createInitialSimulation(
     }
   }
 
-  // Launch platforms rise & countdown begins (each tribute has 0.5% chance to step off early before 3, 2, or 1)
+  // Launch platforms rise & countdown begins (each tribute has 0.5% chance to step off early before or after "1...")
   logs.push({
     id: nextId('log'),
     category: 'system',
@@ -632,12 +632,16 @@ export function createInitialSimulation(
     text: `The sixty-second countdown begins across the arena.`,
   });
 
-  const earlyPodiumByStep: Record<3 | 2 | 1, TributeState[]> = { 3: [], 2: [], 1: [] };
+  const earlyPodiumBeforeOne: TributeState[] = [];
+  const earlyPodiumAfterOne: TributeState[] = [];
   for (const id of state.tributeOrder) {
     const t = state.tributes[id];
     if (t && t.alive && rollChance(0.005)) {
-      const step = pickRandom<3 | 2 | 1>([3, 2, 1]);
-      earlyPodiumByStep[step].push(t);
+      if (rollChance(0.5)) {
+        earlyPodiumBeforeOne.push(t);
+      } else {
+        earlyPodiumAfterOne.push(t);
+      }
     }
   }
 
@@ -688,14 +692,21 @@ export function createInitialSimulation(
   beginDeferredRespects(state);
 
   for (const count of [3, 2, 1] as const) {
-    for (const earlyT of earlyPodiumByStep[count]) {
-      triggerPodiumMineDeath(earlyT);
+    if (count === 1) {
+      for (const earlyT of earlyPodiumBeforeOne) {
+        triggerPodiumMineDeath(earlyT);
+      }
     }
     logs.push({
       id: nextId('log'),
       category: 'system',
       text: `${count}...`,
     });
+    if (count === 1) {
+      for (const earlyT of earlyPodiumAfterOne) {
+        triggerPodiumMineDeath(earlyT);
+      }
+    }
   }
   logs.push({
     id: nextId('log'),

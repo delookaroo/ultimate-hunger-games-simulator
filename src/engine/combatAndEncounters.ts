@@ -2796,12 +2796,12 @@ export function resolveOutnumberedExchange(
     state.finalEventType === 'lizard_mutts' ||
     state.finalEventType === 'flood';
 
-  const lowerLeadClause = (clause: string, participantNames: string[]): string => {
-    if (!clause) return clause;
-    if (participantNames.some((n) => n && clause.startsWith(n))) return clause;
-    if (/^I\b/.test(clause)) return clause;
-    return clause.charAt(0).toLowerCase() + clause.slice(1);
-  };
+  const buildOutnumberedDefenderIntro = (curN: number, majNames: string): string =>
+    pickRandom([
+      `${defender.name} is outnumbered ${curN} to 1 by ${majNames}.`,
+      `${defender.name} is ganged up on ${curN} to 1 by ${majNames}.`,
+      `${defender.name} faces ${curN}-to-1 odds against ${majNames}.`,
+    ]);
 
   while (remainingMajority.length > 0 && defender.alive) {
     const curN = remainingMajority.length;
@@ -2852,11 +2852,6 @@ export function resolveOutnumberedExchange(
       : null;
 
     const majNames = formatTributeNames(remainingMajority);
-    const participantNames = [
-      ...remainingMajority.map((m) => m.name),
-      defender.name,
-      ...(counterWound ? [counterWound.target.name] : []),
-    ];
     const involvedIds =
       curN > 1
         ? Array.from(
@@ -2897,7 +2892,6 @@ export function resolveOutnumberedExchange(
               `In the middle of the clash, ${counterWound.wInfo.message} Even so, ${blow.message}`,
             ])
           : blow.message;
-        const lowerCore = lowerLeadClause(coreText, participantNames);
         const text =
           curN > 1
             ? attackerWins
@@ -2906,11 +2900,7 @@ export function resolveOutnumberedExchange(
                   `${majNames} swarm ${defender.name} from all sides (${curN}v1). ${coreText}`,
                   `Cornered ${curN}v1 by ${majNames}, ${defender.name} cannot hold them off. ${coreText}`,
                 ])
-              : pickRandom([
-                  `Outnumbered ${curN} to 1 by ${majNames}, ${lowerCore}`,
-                  `Despite being ganged up on ${curN}v1 by ${majNames}, ${lowerCore}`,
-                  `Fighting off ${majNames} against ${curN}-to-1 odds, ${lowerCore}`,
-                ])
+              : `${buildOutnumberedDefenderIntro(curN, majNames)} ${coreText}`
             : coreText;
         logs.push({
           id: nextId('log'),
@@ -2944,12 +2934,11 @@ export function resolveOutnumberedExchange(
         const coreText = counterWound
           ? `Before falling, ${counterWound.wInfo.message} Right after, ${wInfo.message} ${hazardFallTail}`
           : `${wInfo.message} ${hazardFallTail}`;
-        const lowerCore = lowerLeadClause(coreText, participantNames);
         const text =
           curN > 1
             ? attackerWins
               ? `${majNames} corner ${defender.name} (${curN}v1). ${coreText}`
-              : `Outnumbered ${curN} to 1 by ${majNames}, ${lowerCore}`
+              : `${buildOutnumberedDefenderIntro(curN, majNames)} ${coreText}`
             : coreText;
         logs.push({
           id: nextId('log'),
@@ -2974,12 +2963,11 @@ export function resolveOutnumberedExchange(
             ? `Before going down, ${counterWound.wInfo.message} Right after, ${wInfo.message} ${downedMsg}`
             : `${wInfo.message} ${downedMsg} As ${getPronouns(loser).subj} ${v(loser, 'goes', 'go')} down, ${counterWound.wInfo.message}`
           : `${wInfo.message} ${downedMsg}`;
-        const lowerCore = lowerLeadClause(coreText, participantNames);
         const text =
           curN > 1
             ? attackerWins
               ? `${majNames} corner ${defender.name} (${curN}v1). ${coreText}`
-              : `Outnumbered ${curN} to 1 by ${majNames}, ${lowerCore}`
+              : `${buildOutnumberedDefenderIntro(curN, majNames)} ${coreText}`
             : coreText;
         logs.push({
           id: nextId('log'),
