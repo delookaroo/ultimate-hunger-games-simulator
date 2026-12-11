@@ -96,6 +96,7 @@ import {
   tryFinalTwoSpottedEncounter,
 } from './combatAndEncounters';
 import {
+  awardCombinedSponsorSpotlight,
   awardSponsorSpotlight,
   computePopularityValue,
   computeSimulationTrophies,
@@ -871,6 +872,7 @@ export function createInitialSimulation(
   // Check if engaged swipers still fight if there are fighters
   const deathsBeforeBloodbathClash = state.deathLog.length;
   let bloodbathWinners: TributeState[] = [];
+  let hadBloodbathFighting = false;
   if (fightersAll.length > 0 || engagedSwipers.length > 0) {
     const result = resolveCornucopiaFight(
       state,
@@ -886,6 +888,7 @@ export function createInitialSimulation(
       }
     );
     bloodbathWinners = result.winningParty;
+    hadBloodbathFighting = result.hadFighting;
   }
 
   // Experience Bloodbath insanity check (50% for everyone who swiped or fought) — only if at least 5 kills occurred
@@ -983,6 +986,15 @@ export function createInitialSimulation(
         text: `${formatTributeNames(ordered)} ${pv(ordered, 'claims', 'claim')} victory at the Cornucopia, stocking up on the best weapons and armor, 5 days of rations, bandages, ${healingEnabled ? 'antipsychotic pills, ' : ''}and mines (${mineHolder.name} takes the mines).`,
         involvedIds: ordered.map((w) => w.id),
       });
+    }
+
+    if (hadBloodbathFighting) {
+      const winnerNames = formatTributeNames(ordered);
+      const spotlightMoment =
+        ordered.length === 1
+          ? `${winnerNames} dominates the Bloodbath clash and seizes the Cornucopia spoils, captivating Capitol sponsors.`
+          : `${winnerNames} dominate the Bloodbath clash and seize the Cornucopia spoils, captivating Capitol sponsors.`;
+      awardCombinedSponsorSpotlight(state, ordered, spotlightMoment, logs, [], 3);
     }
 
     tryTreatAllCriticalInjuriesImmediate(state, ordered, logs, phaseLabel);
