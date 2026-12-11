@@ -4696,6 +4696,7 @@ export function resolveCornucopiaFight(
     escapeLocations?: LocationId[];
     teamEscapeMap?: Map<string, LocationId>;
     alreadyPresentFighterIds?: Set<string>;
+    stayedBehindIds?: Set<string>;
     isBloodbath?: boolean;
   } = {}
 ): {
@@ -5471,11 +5472,13 @@ export function resolveCornucopiaFight(
   }
 
   // Keep team locations synchronized across any partially fled, truce-merged, or spared teams
+  // (excluding injured teammates who stayed back at camp during a partial-team Feast trip)
+  const stayedBehindIds = options.stayedBehindIds;
   const finalWinnerIds = new Set(finalWinners.map((w) => w.id));
   for (const team of Object.values(state.teams)) {
     const aliveMembers = team.memberIds
       .map((id) => state.tributes[id])
-      .filter((t): t is TributeState => Boolean(t && t.alive));
+      .filter((t): t is TributeState => Boolean(t && t.alive && !stayedBehindIds?.has(t.id)));
     if (aliveMembers.length === 0) continue;
 
     if (aliveMembers.some((m) => finalWinnerIds.has(m.id))) {

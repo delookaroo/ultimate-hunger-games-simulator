@@ -3217,7 +3217,11 @@ export function finalizePendingCriticalDeaths(
     const targetLogs = logsByLocation?.[origLoc] ?? logs;
     const lastInj = t.criticalInjuries[t.criticalInjuries.length - 1];
     const survivingAllies = getTeamMembers(state, t.teamId).filter(
-      (m) => m.id !== t.id && m.alive && !isCriticallyIncapacitated(state, m)
+      (m) =>
+        m.id !== t.id &&
+        m.alive &&
+        !isCriticallyIncapacitated(state, m) &&
+        areTeammatesTogether(t, m)
     );
 
     if (isInjuryDeathSuicide(lastInj) && survivingAllies.length > 0) {

@@ -23,6 +23,7 @@ import {
   addInsanityPoints,
   addWaterToTribute,
   applyCriticalInjury,
+  areTeammatesTogether,
   assignTrapToOwner,
   beginDeferredRespects,
   canCoatWeaponWithPoison,
@@ -525,7 +526,7 @@ export function createInitialSimulation(
       hungerThreshold: hungerThresholds[Math.max(0, Math.min(4, s.str))] ?? 30,
       thirstThreshold: thirstThresholds[s.str] ?? 4,
       insanityPoints: 0,
-      insanityThreshold: 2 + s.int,
+      insanityThreshold: 4 + s.int,
       criticalInjuries: [],
       pendingCriticalDeath: false,
       pendingCriticalDeathIsSuicide: false,
@@ -772,9 +773,8 @@ export function createInitialSimulation(
     });
   }
 
-  // Swipers grab weapons & supplies in DEX order (25% fail to grab a weapon; independent 25% chance to grab bandages or antipsychotics).
+  // Swipers grab weapons & supplies in DEX order (25% fail to grab a weapon; independent 25% chance to grab bandages).
   // Fighters grab weapons during Round 1 of the Cornucopia fight based on DEX comparisons.
-  const healingEnabledBloodbath = state.config.healingCriticalInjuriesEnabled;
   const orderedSwipers = shuffle([...swipersAll]).sort((a, b) => b.dex - a.dex);
   for (const sw of orderedSwipers) {
     let grabbedWeaponText = '';
@@ -791,13 +791,8 @@ export function createInitialSimulation(
 
     let grabbedMedText = '';
     if (rollChance(0.25)) {
-      if (healingEnabledBloodbath && rollChance(0.5)) {
-        sw.antipsychotics += 1;
-        grabbedMedText = 'antipsychotic pills';
-      } else {
-        sw.bandages += 1;
-        grabbedMedText = 'bandages';
-      }
+      sw.bandages += 1;
+      grabbedMedText = 'bandages';
     }
 
     if (grabbedWeaponText && grabbedMedText) {
@@ -936,7 +931,6 @@ export function createInitialSimulation(
       ...shuffle(finalBloodbathWinners.filter((w) => w.id !== leader.id)),
     ];
 
-    const healingEnabled = state.config.healingCriticalInjuriesEnabled;
     for (const w of ordered) {
       const wRes = chooseBestWeaponFromPool(w, state.cornucopiaWeapons, true);
       if (wRes.chosenId !== w.weaponId) {
@@ -949,9 +943,6 @@ export function createInitialSimulation(
       w.armorId = aRes.chosenId;
       state.cornucopiaArmors = aRes.remainingPool;
 
-      if (healingEnabled) {
-        w.antipsychotics += 1;
-      }
       w.bandages += 2;
       addFoodToTribute(w, 15, true);
       w.treatedWater = 2;
@@ -975,7 +966,7 @@ export function createInitialSimulation(
       logs.push({
         id: nextId('log'),
         category: 'supply',
-        text: `${formatTributeNames(ordered)} ${pv(ordered, 'claims', 'claim')} victory at the Cornucopia, stocking up on the best weapons and armor, 5 days of rations, bandages${healingEnabled ? ', and antipsychotic pills' : ''} (${mineHolder.name} thinks better of it and leaves the mines behind).`,
+        text: `${formatTributeNames(ordered)} ${pv(ordered, 'claims', 'claim')} victory at the Cornucopia, stocking up on the best weapons and armor, 5 days of rations, and bandages (${mineHolder.name} thinks better of it and leaves the mines behind).`,
         involvedIds: ordered.map((w) => w.id),
       });
     } else {
@@ -983,7 +974,7 @@ export function createInitialSimulation(
       logs.push({
         id: nextId('log'),
         category: 'supply',
-        text: `${formatTributeNames(ordered)} ${pv(ordered, 'claims', 'claim')} victory at the Cornucopia, stocking up on the best weapons and armor, 5 days of rations, bandages, ${healingEnabled ? 'antipsychotic pills, ' : ''}and mines (${mineHolder.name} takes the mines).`,
+        text: `${formatTributeNames(ordered)} ${pv(ordered, 'claims', 'claim')} victory at the Cornucopia, stocking up on the best weapons and armor, 5 days of rations, bandages, and mines (${mineHolder.name} takes the mines).`,
         involvedIds: ordered.map((w) => w.id),
       });
     }
@@ -1569,7 +1560,44 @@ function runArenaDisasterOrRestock(
     const alreadyAtCornucopiaFighterIds = new Set<string>();
     const travelersSwiping: TributeState[] = [];
     const travelersFighting: TributeState[] = [];
+    const feastStayedBehindIds = new Set<string>();
+    const feastPartialTeamInfo = new Map<
+      string,
+      { origLoc: LocationId; stayedIds: string[] }
+    >();
     const injuryCap = state.config.criticalInjuryLimit;
+
+    const moveFeastGoingGroup = (
+      fullParty: TributeState[],
+      goingGroup: TributeState[]
+    ): void => {
+      const goingIdSet = new Set(goingGroup.map((g) => g.id));
+      const stayedBehind = fullParty.filter((m) => m.alive && !goingIdSet.has(m.id));
+      const teamId = goingGroup[0]?.teamId ?? null;
+      if (stayedBehind.length === 0 || !teamId || !state.teams[teamId]) {
+        setPartyLocation(state, goingGroup, 'cornucopia');
+        return;
+      }
+      const origLoc = stayedBehind[0].location;
+      feastPartialTeamInfo.set(teamId, {
+        origLoc,
+        stayedIds: stayedBehind.map((s) => s.id),
+      });
+      const goSubId = `feast_go_${teamId}`;
+      const staySubId = `feast_stay_${teamId}`;
+      for (const m of goingGroup) {
+        if (!m.alive) continue;
+        setTributeLocation(m, 'cornucopia');
+        m.separatedFromTeam = true;
+        m.currentSubgroupId = goSubId;
+      }
+      for (const s of stayedBehind) {
+        if (!s.alive) continue;
+        s.separatedFromTeam = true;
+        s.currentSubgroupId = staySubId;
+        feastStayedBehindIds.add(s.id);
+      }
+    };
 
     for (const party of parties) {
       const ableMembers = party.filter(
@@ -1728,7 +1756,7 @@ function runArenaDisasterOrRestock(
             involvedIds: going.map((h) => h.id),
           });
         } else if (dec === 'swipe') {
-          setPartyLocation(state, going, 'cornucopia');
+          moveFeastGoingGroup(party, going);
           travelersSwiping.push(...going);
           if (
             isDesperateSwipe ||
@@ -1768,7 +1796,7 @@ function runArenaDisasterOrRestock(
             involvedIds: going.map((h) => h.id),
           });
         } else {
-          setPartyLocation(state, going, 'cornucopia');
+          moveFeastGoingGroup(party, going);
           for (const h of going) {
             if (h.weaponId === 'fists') {
               const usable = state.cornucopiaWeapons.filter((w) => canUseWeapon(h, w));
@@ -1845,6 +1873,7 @@ function runArenaDisasterOrRestock(
           escapeLocations: state.finalEventOccurred ? undefined : outerRegions,
           teamEscapeMap: restockEscapeTeamMap,
           alreadyPresentFighterIds: alreadyAtCornucopiaFighterIds,
+          stayedBehindIds: feastStayedBehindIds,
         }
       );
       winners = res.winningParty;
@@ -1891,6 +1920,8 @@ function runArenaDisasterOrRestock(
           if (
             tm.alive &&
             tm.location === 'cornucopia' &&
+            !feastStayedBehindIds.has(tm.id) &&
+            areTeammatesTogether(w, tm) &&
             !isCriticallyIncapacitated(state, tm) &&
             !seenWinnerIds.has(tm.id)
           ) {
@@ -1940,6 +1971,79 @@ function runArenaDisasterOrRestock(
     finalizePendingCriticalDeaths(state, logs, phaseLabel, undefined, (allies, fallen) =>
       lootDefeatedLosers(state, allies, fallen, logs, phaseLabel)
     );
+
+    // Regroup any teams whose critically injured teammates stayed back at camp during the Feast
+    if (feastPartialTeamInfo.size > 0 && !state.gameOver) {
+      let hadFeastRegroup = false;
+      for (const [teamId, info] of feastPartialTeamInfo.entries()) {
+        const { origLoc, stayedIds } = info;
+        const team = state.teams[teamId];
+        const currentMembers = team
+          ? getTeamMembers(state, teamId)
+          : stayedIds
+              .map((id) => state.tributes[id])
+              .filter((t): t is TributeState => Boolean(t && t.alive));
+        if (currentMembers.length === 0) continue;
+        const waitingAtCamp = currentMembers.filter((m) => feastStayedBehindIds.has(m.id));
+        const returningMembers = currentMembers.filter((m) => !feastStayedBehindIds.has(m.id));
+
+        if (waitingAtCamp.length > 0 && returningMembers.length > 0) {
+          const regroupLoc: LocationId = state.finalEventOccurred ? 'cornucopia' : origLoc;
+          if (team) team.location = regroupLoc;
+          for (const m of currentMembers) {
+            setTributeLocation(m, regroupLoc);
+            m.separatedFromTeam = false;
+            m.currentSubgroupId = undefined;
+          }
+          logs.push({
+            id: nextId('log'),
+            category: 'movement',
+            text: state.finalEventOccurred
+              ? `${formatTributeNames(waitingAtCamp)} ${pv(waitingAtCamp, 'rejoins', 'rejoin')} ${formatTributeNames(returningMembers)} at the Cornucopia.`
+              : `After the Feast, ${formatTributeNames(returningMembers)} ${pv(returningMembers, 'returns', 'return')} to ${LOCATION_LABELS[regroupLoc]} to regroup with ${formatTributeNames(waitingAtCamp)}.`,
+            involvedIds: currentMembers.map((m) => m.id),
+          });
+          flushDeferredRegroupPsych(state, currentMembers, logs, phaseLabel);
+          tryTreatAllCriticalInjuriesImmediate(state, currentMembers, logs, phaseLabel);
+          hadFeastRegroup = true;
+        } else if (waitingAtCamp.length > 0) {
+          const regroupLoc: LocationId = state.finalEventOccurred ? 'cornucopia' : origLoc;
+          if (team) team.location = regroupLoc;
+          for (const m of waitingAtCamp) {
+            setTributeLocation(m, regroupLoc);
+            m.separatedFromTeam = false;
+            m.currentSubgroupId = undefined;
+          }
+          flushDeferredRegroupPsych(state, waitingAtCamp, logs, phaseLabel);
+          tryTreatAllCriticalInjuriesImmediate(state, waitingAtCamp, logs, phaseLabel);
+          hadFeastRegroup = true;
+        } else {
+          for (const m of returningMembers) {
+            m.separatedFromTeam = false;
+            m.currentSubgroupId = undefined;
+          }
+        }
+      }
+      // Clear any lingering Feast subgroup flags (e.g. if a Feast participant joined another team mid-clash)
+      for (const id of state.tributeOrder) {
+        const t = state.tributes[id];
+        if (
+          t &&
+          t.alive &&
+          t.currentSubgroupId &&
+          (t.currentSubgroupId.startsWith('feast_go_') ||
+            t.currentSubgroupId.startsWith('feast_stay_'))
+        ) {
+          t.separatedFromTeam = false;
+          t.currentSubgroupId = undefined;
+        }
+      }
+      if (hadFeastRegroup && !state.gameOver) {
+        finalizePendingCriticalDeaths(state, logs, phaseLabel, undefined, (allies, fallen) =>
+          lootDefeatedLosers(state, allies, fallen, logs, phaseLabel)
+        );
+      }
+    }
     refreshAllTributePeaks(state);
 
     const restockDeaths = state.deathLog.slice(deathsBefore);
