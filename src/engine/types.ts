@@ -846,6 +846,12 @@ export interface EngineState {
   } | null;
   respectsDeferralDepth?: number;
   pendingRespects?: PendingRespectsEntry[];
+  pendingLoverSacrificeSpotlights?: {
+    survivorId: string;
+    heroId: string;
+    heroName: string;
+    location: LocationId;
+  }[];
   gameOver: boolean;
   victorIds: string[];
   victoryMessage: string;

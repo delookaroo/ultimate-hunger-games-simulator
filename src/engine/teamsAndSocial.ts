@@ -1666,7 +1666,6 @@ function exposeAndFinalizeAffair(
     if (!oldPartnerA.cheatedByAffairIds.includes(partnerB.id)) {
       oldPartnerA.cheatedByAffairIds.push(partnerB.id);
     }
-    oldPartnerA.affairPopularityBonus += 1;
     for (const r of state.romanceHistory) {
       if (
         r.isCurrent &&
@@ -1708,7 +1707,6 @@ function exposeAndFinalizeAffair(
     if (!oldPartnerB.cheatedByAffairIds.includes(partnerA.id)) {
       oldPartnerB.cheatedByAffairIds.push(partnerA.id);
     }
-    oldPartnerB.affairPopularityBonus += 1;
     for (const r of state.romanceHistory) {
       if (
         r.isCurrent &&
@@ -1725,9 +1723,6 @@ function exposeAndFinalizeAffair(
   }
 
   const affairRomanceCtx = getRomanceHistoryContext(state, partnerA, partnerB);
-
-  partnerA.affairPopularityBonus += 1;
-  partnerB.affairPopularityBonus += 1;
 
   partnerA.loverId = partnerB.id;
   partnerB.loverId = partnerA.id;
@@ -2269,9 +2264,6 @@ function resolveSecretAffairStealthCheck(
         if (!convincedPartner.cheatedByAffairIds.includes(otherAffairPartner.id)) {
           convincedPartner.cheatedByAffairIds.push(otherAffairPartner.id);
         }
-        convincedPartner.affairPopularityBonus += 1;
-        exposedCheater.affairPopularityBonus += 1;
-        otherAffairPartner.affairPopularityBonus += 1;
         updateTributePeaks(state, convincedPartner);
         updateTributePeaks(state, exposedCheater);
         updateTributePeaks(state, otherAffairPartner);
@@ -3029,7 +3021,6 @@ export function processNightBreakupsForTributes(
       if (!livingOldBreaker.cheatedByAffairIds.includes(dumped.id)) {
         livingOldBreaker.cheatedByAffairIds.push(dumped.id);
       }
-      livingOldBreaker.affairPopularityBonus += 1;
       for (const r of state.romanceHistory) {
         if (
           r.isCurrent &&
@@ -3069,7 +3060,6 @@ export function processNightBreakupsForTributes(
       if (!livingOldDumped.cheatedByAffairIds.includes(breaker.id)) {
         livingOldDumped.cheatedByAffairIds.push(breaker.id);
       }
-      livingOldDumped.affairPopularityBonus += 1;
       for (const r of state.romanceHistory) {
         if (
           r.isCurrent &&
@@ -3085,8 +3075,6 @@ export function processNightBreakupsForTributes(
       }
     }
 
-    breaker.affairPopularityBonus += 1;
-    dumped.affairPopularityBonus += 1;
     updateTributePeaks(state, breaker);
     updateTributePeaks(state, dumped);
     if (livingOldBreaker) updateTributePeaks(state, livingOldBreaker);
@@ -4314,13 +4302,19 @@ export function markBetrayalBlacklist(
   state: EngineState,
   options?: {
     mutualHate?: boolean;
-    reasonBToA?: string;
-    reasonAToB?: string;
+    reasonBToA?: string | ((hater: TributeState) => string);
+    reasonAToB?: string | ((hater: TributeState) => string);
     skipHate?: boolean;
   }
 ): void {
-  const reasonBToA = options?.reasonBToA ?? 'betraying their team';
-  const reasonAToB = options?.reasonAToB ?? 'turning on them';
+  const resolveReason = (
+    spec: string | ((hater: TributeState) => string) | undefined,
+    fallback: string,
+    hater: TributeState
+  ): string => {
+    if (typeof spec === 'function') return spec(hater);
+    return spec ?? fallback;
+  };
   for (const aId of aIds) {
     const a = state.tributes[aId];
     if (!a) continue;
@@ -4332,7 +4326,7 @@ export function markBetrayalBlacklist(
       if (!options?.skipHate && options?.mutualHate) {
         const b = state.tributes[bId];
         if (b) {
-          addHate(a, b, 'betrayed_team', reasonAToB);
+          addHate(a, b, 'betrayed_team', resolveReason(options?.reasonAToB, 'turning on them', a));
         }
       }
     }
@@ -4348,7 +4342,12 @@ export function markBetrayalBlacklist(
       if (!options?.skipHate) {
         const a = state.tributes[aId];
         if (a) {
-          addHate(b, a, 'betrayed_team', reasonBToA);
+          addHate(
+            b,
+            a,
+            'betrayed_team',
+            resolveReason(options?.reasonBToA, 'betraying their team', b)
+          );
         }
       }
     }
@@ -4719,7 +4718,7 @@ function awardCheatingCapitolSpotlight(
           ]);
         })();
   const extraIds = [oldPartnerA?.id, oldPartnerB?.id].filter((id): id is string => Boolean(id));
-  awardCombinedSponsorSpotlight(state, recipients, momentText, logs, extraIds, 2);
+  awardCombinedSponsorSpotlight(state, recipients, momentText, logs, extraIds, 3);
 }
 
 function resolveSleepMurderWakeUpAndTrial(
@@ -4816,7 +4815,8 @@ function resolveSleepMurderWakeUpAndTrial(
     markBetrayalBlacklist(
       attackerSide.map((a) => a.id),
       [victim.id],
-      state
+      state,
+      { reasonBToA: (b) => `trying to kill ${getPronouns(b).obj}` }
     );
     onCombatTrigger(attackerSide, victimSide, true);
     return [
@@ -4837,6 +4837,10 @@ function resolveSleepMurderWakeUpAndTrial(
   for (const f of [...attackerSide, ...victimSide]) {
     preLoverKillIdsByFighter.set(f.id, f.killedLoverOfIds?.length ?? 0);
     preLoverKillDetailsByFighter.set(f.id, f.killedLoverDetails?.length ?? 0);
+  }
+
+  for (const atk of attackerSide) {
+    addHate(victim, atk, 'betrayed_team', `trying to kill ${vp.obj}`);
   }
 
   // Interrupt combat before spares/executions or looting so allies rush in first
@@ -5081,18 +5085,18 @@ function resolveSleepMurderWakeUpAndTrial(
           text: `${decidingLeader.name} refuses to spare ${uNames} and orders ${uObj} executed—but with too few teammates to restrain ${uObj}, ${formatTributeNames(condemnedFighters)} ${pv(condemnedFighters, 'fights', 'fight')} back!`,
           involvedIds: [decidingLeader.id, ...condemnedFighters.map((u) => u.id)],
         });
-        for (const m of executioners) {
-          for (const u of unbelievedSide) {
-            addHate(m, u, 'betrayed_team', 'being blamed for a midnight attack on a teammate');
-          }
-        }
         splitOffSubteam(
           state,
           team,
           condemnedFighters,
           executioners,
           phaseLabel,
-          'fought back against execution after midnight dispute'
+          'fought back against execution after midnight dispute',
+          {
+            reasonBToA: 'being blamed for a midnight attack on a teammate',
+            mutualHate: true,
+            reasonAToB: (a) => `trying to kill ${getPronouns(a).obj}`,
+          }
         );
         onCombatTrigger(condemnedFighters, executioners, true);
         return [
@@ -5657,7 +5661,8 @@ export function processNightBetrayalForTeam(
           rebels,
           loyalists,
           phaseLabel,
-          'split off after poisoning attempt'
+          'split off after poisoning attempt',
+          { reasonBToA: (b) => `trying to kill ${getPronouns(b).obj}` }
         );
         onCombatTrigger(rebels, loyalists, true);
         break;
@@ -5687,7 +5692,8 @@ export function processNightBetrayalForTeam(
             [actor],
             loyalists,
             phaseLabel,
-            'fought back after poisoning attempt'
+            'fought back after poisoning attempt',
+            { reasonBToA: (b) => `trying to kill ${getPronouns(b).obj}` }
           );
           onCombatTrigger([actor], loyalists, true);
           break;
@@ -6240,7 +6246,8 @@ export function processNightBetrayalForTeam(
             aliveAttackers,
             aliveSurvivors,
             phaseLabel,
-            'split apart during betrayal'
+            'split apart during betrayal',
+            { reasonBToA: (b) => `trying to kill ${getPronouns(b).obj}` }
           );
           onCombatTrigger(aliveAttackers, aliveSurvivors, true);
         }
@@ -6680,7 +6687,11 @@ export function processNightBetrayalForTeam(
             [target],
             remainingTeamMembers,
             phaseLabel,
-            'fought back against execution vote'
+            'fought back against execution vote',
+            {
+              mutualHate: true,
+              reasonAToB: (a) => `trying to kill ${getPronouns(a).obj}`,
+            }
           );
           onCombatTrigger([target], remainingTeamMembers, true);
           break;
@@ -7071,7 +7082,11 @@ export function processNightBetrayalForTeam(
               [oldLeader],
               mutineers,
               phaseLabel,
-              'fought back during mutiny'
+              'fought back during mutiny',
+              {
+                mutualHate: true,
+                reasonAToB: (a) => `trying to kill ${getPronouns(a).obj}`,
+              }
             );
             onCombatTrigger(mutineers, [oldLeader], true);
             break;
@@ -7359,11 +7374,17 @@ function splitOffSubteam(
   rebels: TributeState[],
   loyalists: TributeState[],
   phaseLabel = 'Unknown',
-  reason = 'split apart'
+  reason = 'split apart',
+  blacklistOptions?: {
+    mutualHate?: boolean;
+    reasonBToA?: string | ((hater: TributeState) => string);
+    reasonAToB?: string | ((hater: TributeState) => string);
+    skipHate?: boolean;
+  }
 ): void {
   const rebelIds = rebels.map((r) => r.id);
   const loyalIds = loyalists.map((l) => l.id);
-  markBetrayalBlacklist(rebelIds, loyalIds, state);
+  markBetrayalBlacklist(rebelIds, loyalIds, state, blacklistOptions);
 
   if (loyalists.length >= 2) {
     originalTeam.memberIds = loyalIds;
@@ -7579,7 +7600,11 @@ function runSupplyRefusalMutiny(
             [evilLeader],
             mutineers,
             phaseLabel,
-            'fought back during supply mutiny'
+            'fought back during supply mutiny',
+            {
+              mutualHate: true,
+              reasonAToB: (a) => `trying to kill ${getPronouns(a).obj}`,
+            }
           );
           supplyMutinyCombatCallback?.(state, mutineers, [evilLeader], logs, phaseLabel);
           return;

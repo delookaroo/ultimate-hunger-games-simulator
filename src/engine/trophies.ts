@@ -344,7 +344,6 @@ export function computePopularityValue(state: EngineState, t: TributeState): num
     team && team.leaderId === t.id
       ? team.memberIds.filter((id) => id !== t.id && state.tributes[id]?.alive).length
       : 0;
-  const affairBonus = t.affairPopularityBonus ?? 0;
   const vendettaBonus = t.vendettaPopularityBonus ?? 0;
   const spotlightBonus = t.spotlightPopularityBonus ?? 0;
   return (
@@ -352,7 +351,6 @@ export function computePopularityValue(state: EngineState, t: TributeState): num
     killBonus +
     romanceBonus +
     leadershipBonus +
-    affairBonus +
     vendettaBonus +
     spotlightBonus
   );

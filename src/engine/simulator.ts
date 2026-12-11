@@ -1615,7 +1615,13 @@ function runArenaDisasterOrRestock(
           involvedIds: ordered.map((h) => h.id),
         });
         tryTreatAllCriticalInjuriesImmediate(state, ordered, logs, phaseLabel);
-        if (!state.finalEventOccurred && (dec === 'run' || dec === 'swipe')) {
+        const allStillCriticallyWounded =
+          injuryCap !== null &&
+          ordered.every((m) => m.criticalInjuries.length >= Math.max(1, injuryCap - 1));
+        if (
+          !state.finalEventOccurred &&
+          (allStillCriticallyWounded || dec === 'run' || dec === 'swipe')
+        ) {
           const dest = pickRandom(['forest', 'field', 'lake'] as LocationId[]);
           setPartyLocation(state, party, dest);
           logs.push({
@@ -1643,56 +1649,72 @@ function runArenaDisasterOrRestock(
       const healthy = ableMembers.filter((m) =>
         injuryCap === null ? true : m.criticalInjuries.length < Math.max(1, injuryCap - 1)
       );
+      let isDesperateSwipe = false;
+      let going: TributeState[] = healthy;
+      let dec: 'run' | 'swipe' | 'fight';
+
       if (healthy.length === 0) {
-        logs.push({
-          id: nextId('log'),
-          category: 'movement',
-          text: `${formatTributeNames(party)} ${pv(party, 'is', 'are')} too critically injured to risk going to the Feast.`,
-          involvedIds: party.map((p) => p.id),
-        });
-        continue;
-      }
+        // A solo tribute or full team where everyone is at the critical-injury threshold (e.g. 2 critical injuries)
+        // has a chance to go to the Feast out of desperation, strictly to swipe (never with the goal to fight).
+        const leader = getPartyLeader(state, ableMembers);
+        const desperationSwipeChance =
+          (leader.courage === 'brave' ? 0.5 : leader.courage === 'neutral' ? 0.35 : 0.2) +
+          (ableMembers.length >= 2 ? 0.1 : 0);
+        if (rollChance(desperationSwipeChance)) {
+          isDesperateSwipe = true;
+          going = [...ableMembers];
+          dec = 'swipe';
+        } else {
+          logs.push({
+            id: nextId('log'),
+            category: 'movement',
+            text: `${formatTributeNames(party)} ${pv(party, 'is', 'are')} too critically injured to risk going to the Feast.`,
+            involvedIds: party.map((p) => p.id),
+          });
+          continue;
+        }
+      } else {
+        const leader = getPartyLeader(state, healthy);
+        dec = getRestockDecision(healthy.length, leader.courage);
 
-      const leader = getPartyLeader(state, healthy);
-      const dec = getRestockDecision(healthy.length, leader.courage);
-
-      if (dec !== 'run') {
-        // Check for a romantic partner on the same team with 2 critical injuries who insists on coming to the Feast
-        const goingIds = new Set(healthy.map((h) => h.id));
-        const insistentPartners = ableMembers.filter(
-          (m) =>
-            !goingIds.has(m.id) &&
-            m.criticalInjuries.length === 2 &&
-            m.loverId !== null &&
-            goingIds.has(m.loverId)
-        );
-        for (const woundedPartner of insistentPartners) {
-          const healthyPartner = healthy.find((h) => h.id === woundedPartner.loverId);
-          if (!healthyPartner) continue;
-          const wp = getPronouns(woundedPartner);
-          if (healthyPartner.int >= 2 && healthyPartner.hasSleepingSyrup) {
-            healthyPartner.hasSleepingSyrup = false;
-            recordGoodDeed(
-              healthyPartner,
-              woundedPartner,
-              state,
-              'keeping them safely back at camp during the Feast'
-            );
-            logs.push({
-              id: nextId('log'),
-              category: 'social',
-              text: `${woundedPartner.name} insists on coming to the Feast despite having two critical injuries, so ${healthyPartner.name} slips sleeping syrup into ${woundedPartner.name}'s food to keep ${wp.obj} safely asleep back at camp.`,
-              involvedIds: [healthyPartner.id, woundedPartner.id],
-            });
-          } else {
-            healthy.push(woundedPartner);
-            goingIds.add(woundedPartner.id);
-            logs.push({
-              id: nextId('log'),
-              category: 'social',
-              text: `Despite having two critical injuries, ${woundedPartner.name} refuses to let ${wp.poss} romantic partner ${healthyPartner.name} go alone and insists on coming to the Feast.`,
-              involvedIds: [woundedPartner.id, healthyPartner.id],
-            });
+        if (dec !== 'run') {
+          // Check for a romantic partner on the same team with 2 critical injuries who insists on coming to the Feast
+          const goingIds = new Set(going.map((h) => h.id));
+          const insistentPartners = ableMembers.filter(
+            (m) =>
+              !goingIds.has(m.id) &&
+              m.criticalInjuries.length === 2 &&
+              m.loverId !== null &&
+              goingIds.has(m.loverId)
+          );
+          for (const woundedPartner of insistentPartners) {
+            const healthyPartner = going.find((h) => h.id === woundedPartner.loverId);
+            if (!healthyPartner) continue;
+            const wp = getPronouns(woundedPartner);
+            if (healthyPartner.int >= 2 && healthyPartner.hasSleepingSyrup) {
+              healthyPartner.hasSleepingSyrup = false;
+              recordGoodDeed(
+                healthyPartner,
+                woundedPartner,
+                state,
+                'keeping them safely back at camp during the Feast'
+              );
+              logs.push({
+                id: nextId('log'),
+                category: 'social',
+                text: `${woundedPartner.name} insists on coming to the Feast despite having two critical injuries, so ${healthyPartner.name} slips sleeping syrup into ${woundedPartner.name}'s food to keep ${wp.obj} safely asleep back at camp.`,
+                involvedIds: [healthyPartner.id, woundedPartner.id],
+              });
+            } else {
+              going.push(woundedPartner);
+              goingIds.add(woundedPartner.id);
+              logs.push({
+                id: nextId('log'),
+                category: 'social',
+                text: `Despite having two critical injuries, ${woundedPartner.name} refuses to let ${wp.poss} romantic partner ${healthyPartner.name} go alone and insists on coming to the Feast.`,
+                involvedIds: [woundedPartner.id, healthyPartner.id],
+              });
+            }
           }
         }
       }
@@ -1702,21 +1724,22 @@ function runArenaDisasterOrRestock(
           logs.push({
             id: nextId('log'),
             category: 'movement',
-            text: `${formatTributeNames(healthy)} ${pv(healthy, 'ignores', 'ignore')} the Feast and ${pv(healthy, 'stays', 'stay')} hidden.`,
-            involvedIds: healthy.map((h) => h.id),
+            text: `${formatTributeNames(going)} ${pv(going, 'ignores', 'ignore')} the Feast and ${pv(going, 'stays', 'stay')} hidden.`,
+            involvedIds: going.map((h) => h.id),
           });
         } else if (dec === 'swipe') {
-          setPartyLocation(state, healthy, 'cornucopia');
-          travelersSwiping.push(...healthy);
+          setPartyLocation(state, going, 'cornucopia');
+          travelersSwiping.push(...going);
           if (
-            healthy.some(
+            isDesperateSwipe ||
+            going.some(
               (h) =>
                 h.bandages + h.medicinalHerbs === 0 ||
                 (healingEnabled &&
                   (h.antipsychotics === 0 || h.ointment === 0 || h.antibiotics === 0))
             )
           ) {
-            for (const h of healthy) {
+            for (const h of going) {
               if (h.bandages + h.medicinalHerbs === 0) h.bandages += 1;
               if (healingEnabled) {
                 if (h.antipsychotics === 0) h.antipsychotics += 1;
@@ -1739,12 +1762,14 @@ function runArenaDisasterOrRestock(
           logs.push({
             id: nextId('log'),
             category: 'supply',
-            text: `${formatTributeNames(healthy)} ${pv(healthy, 'rushes', 'rush')} the Cornucopia to swipe food, water, medicine, and spare gear.`,
-            involvedIds: healthy.map((h) => h.id),
+            text: isDesperateSwipe
+              ? `Out of desperation despite ${going.length === 1 ? getPronouns(going[0]).poss : 'their'} critical injuries, ${formatTributeNames(going)} ${pv(going, 'rushes', 'rush')} the Cornucopia to swipe food, water, medicine, and spare gear.`
+              : `${formatTributeNames(going)} ${pv(going, 'rushes', 'rush')} the Cornucopia to swipe food, water, medicine, and spare gear.`,
+            involvedIds: going.map((h) => h.id),
           });
         } else {
-          setPartyLocation(state, healthy, 'cornucopia');
-          for (const h of healthy) {
+          setPartyLocation(state, going, 'cornucopia');
+          for (const h of going) {
             if (h.weaponId === 'fists') {
               const usable = state.cornucopiaWeapons.filter((w) => canUseWeapon(h, w));
               if (usable.length > 0) {
@@ -1755,12 +1780,12 @@ function runArenaDisasterOrRestock(
               }
             }
           }
-          travelersFighting.push(...healthy);
+          travelersFighting.push(...going);
           logs.push({
             id: nextId('log'),
             category: 'combat',
-            text: `${formatTributeNames(healthy)} ${pv(healthy, 'marches', 'march')} on the Cornucopia to contest the Feast!`,
-            involvedIds: healthy.map((h) => h.id),
+            text: `${formatTributeNames(going)} ${pv(going, 'marches', 'march')} on the Cornucopia to contest the Feast!`,
+            involvedIds: going.map((h) => h.id),
           });
         }
       }
@@ -1774,6 +1799,7 @@ function runArenaDisasterOrRestock(
         : -99;
     const outerRegions: LocationId[] = ['forest', 'field', 'lake'];
     const engagedSwipers: TributeState[] = [];
+    const escapedImmediately: TributeState[] = [];
     const restockEscapeTeamMap = new Map<string, LocationId>();
 
     for (const sw of travelersSwiping) {
@@ -1791,6 +1817,7 @@ function runArenaDisasterOrRestock(
         }
         setTributeLocation(sw, dest);
         if (sw.teamId && state.teams[sw.teamId]) state.teams[sw.teamId].location = dest;
+        escapedImmediately.push(sw);
         logs.push({
           id: nextId('log'),
           category: 'movement',
@@ -1805,6 +1832,7 @@ function runArenaDisasterOrRestock(
     const deathsBeforeFeastClash = state.deathLog.length;
     let hadFeastFighting = false;
     let winners: TributeState[] = [];
+    let escapedAfterClash: TributeState[] = [];
     if (travelersFighting.length > 0 || engagedSwipers.length > 0) {
       const res = resolveCornucopiaFight(
         state,
@@ -1821,6 +1849,12 @@ function runArenaDisasterOrRestock(
       );
       winners = res.winningParty;
       hadFeastFighting = res.hadFighting;
+      escapedAfterClash = res.escapedSwipers;
+    }
+
+    const allEscapedSwipers = [...escapedImmediately, ...escapedAfterClash].filter((t) => t.alive);
+    if (allEscapedSwipers.length > 0) {
+      tryTreatAllCriticalInjuriesImmediate(state, allEscapedSwipers, logs, phaseLabel);
     }
 
     const feastKills = state.deathLog

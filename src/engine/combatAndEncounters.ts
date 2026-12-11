@@ -324,8 +324,9 @@ export function trySelfSacrificeIntercept(
 
   const hp = getPronouns(hero);
   const tp = getPronouns(target);
+  const isLoverSacrifice = hero.id === target.loverId;
   const relationLabel =
-    hero.id === target.loverId ? `${hp.poss} lover ${target.name}` : target.name;
+    isLoverSacrifice ? `${hp.poss} lover ${target.name}` : target.name;
   const sacrificeText =
     context === 'chase'
       ? pickRandom([
@@ -337,6 +338,18 @@ export function trySelfSacrificeIntercept(
           `${hero.name} throws ${hp.refl} between ${attacker.name} and ${target.name}, sacrificing ${hp.refl} to save ${relationLabel}'s life!`,
           `In a desperate act of devotion, ${hero.name} intercepts ${attacker.name}'s lethal attack meant for ${target.name} and falls dead in ${tp.poss} place!`,
         ]);
+
+  if (isLoverSacrifice) {
+    if (!state.pendingLoverSacrificeSpotlights) {
+      state.pendingLoverSacrificeSpotlights = [];
+    }
+    state.pendingLoverSacrificeSpotlights.push({
+      survivorId: target.id,
+      heroId: hero.id,
+      heroName: hero.name,
+      location: target.location,
+    });
+  }
 
   recordGoodDeed(hero, target, state, 'sacrificing themselves to save them');
   logs.push({
@@ -4111,31 +4124,25 @@ export function resolveTeamVsTeamCombat(
 
   if (activeA.length > 0 && activeB.length === 0 && effectiveInitialA > 0 && effectiveInitialA < effectiveInitialB) {
     const outnumberedBonus = Math.max(2, effectiveInitialB - effectiveInitialA + 1);
-    for (const hero of activeA) {
-      if (hero.alive) {
-        awardSponsorSpotlight(
-          state,
-          hero,
-          `${hero.name} beats outnumbered odds (${effectiveInitialA} vs ${effectiveInitialB}) and wins the fight!`,
-          logs,
-          [],
-          outnumberedBonus
-        );
-      }
+    const livingHeroes = activeA.filter((h) => h.alive);
+    if (livingHeroes.length > 0) {
+      const heroNames = formatTributeNames(livingHeroes);
+      const momentText =
+        livingHeroes.length === 1
+          ? `${heroNames} beats outnumbered odds (${effectiveInitialA} vs ${effectiveInitialB}) and wins the fight!`
+          : `${heroNames} beat outnumbered odds (${effectiveInitialA} vs ${effectiveInitialB}) together and win the fight!`;
+      awardCombinedSponsorSpotlight(state, livingHeroes, momentText, logs, [], outnumberedBonus);
     }
   } else if (activeB.length > 0 && activeA.length === 0 && effectiveInitialB > 0 && effectiveInitialB < effectiveInitialA) {
     const outnumberedBonus = Math.max(2, effectiveInitialA - effectiveInitialB + 1);
-    for (const hero of activeB) {
-      if (hero.alive) {
-        awardSponsorSpotlight(
-          state,
-          hero,
-          `${hero.name} beats outnumbered odds (${effectiveInitialB} vs ${effectiveInitialA}) and wins the fight!`,
-          logs,
-          [],
-          outnumberedBonus
-        );
-      }
+    const livingHeroes = activeB.filter((h) => h.alive);
+    if (livingHeroes.length > 0) {
+      const heroNames = formatTributeNames(livingHeroes);
+      const momentText =
+        livingHeroes.length === 1
+          ? `${heroNames} beats outnumbered odds (${effectiveInitialB} vs ${effectiveInitialA}) and wins the fight!`
+          : `${heroNames} beat outnumbered odds (${effectiveInitialB} vs ${effectiveInitialA}) together and win the fight!`;
+      awardCombinedSponsorSpotlight(state, livingHeroes, momentText, logs, [], outnumberedBonus);
     }
   }
   // Romantic Couple Spotlight: +2 popularity for both partners when they fight on the same side and both survive,

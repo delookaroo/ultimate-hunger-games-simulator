@@ -240,6 +240,28 @@ export function endDeferredRespectsAndFlush(
   state.respectsDeferralDepth = Math.max(0, (state.respectsDeferralDepth ?? 1) - 1);
   if (state.respectsDeferralDepth > 0) return;
 
+  const sacrificeSpotlights = state.pendingLoverSacrificeSpotlights ?? [];
+  state.pendingLoverSacrificeSpotlights = [];
+  const seenSacrificeKeys = new Set<string>();
+  for (const s of sacrificeSpotlights) {
+    const key = `${s.survivorId}:${s.heroId}`;
+    if (seenSacrificeKeys.has(key)) continue;
+    seenSacrificeKeys.add(key);
+    const survivor = state.tributes[s.survivorId];
+    if (!survivor || !survivor.alive) continue;
+    const hero = state.tributes[s.heroId];
+    const sp = getPronouns(survivor);
+    const hp = hero ? getPronouns(hero) : { poss: 'their' };
+    const targetLogs =
+      logsByLocation?.[survivor.location] ?? logsByLocation?.[s.location] ?? logs;
+    const momentText = pickRandom([
+      `Capitol viewers are deeply moved as ${survivor.name} survives after ${sp.poss} lover ${s.heroName} sacrificed everything to save ${sp.obj}!`,
+      `The Capitol rallies behind the grieving ${survivor.name} after ${s.heroName}'s heartbreaking self-sacrifice to keep ${sp.obj} alive!`,
+      `After ${s.heroName} gave ${hp.poss} life to save ${survivor.name}, ${survivor.name}'s survival captivates viewers across the Capitol!`,
+    ]);
+    awardSponsorSpotlight(state, survivor, momentText, targetLogs, [s.heroId], 3);
+  }
+
   const queue = state.pendingRespects ?? [];
   state.pendingRespects = [];
   deferredRespectsFrames.delete(state);
