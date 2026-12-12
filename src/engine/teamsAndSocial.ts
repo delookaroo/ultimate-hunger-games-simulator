@@ -33,6 +33,7 @@ import {
   recordTeamLeaderChange,
   recordTeamMembershipEvent,
   registerSupplyMutinyRunner,
+  stealFoodAndWaterFromCamp,
 } from './injuriesAndNeeds';
 import {
   formatNameList,
@@ -8071,11 +8072,8 @@ export function attemptDayCampSupplyTheftBetrayal(
 
     if (!caught) {
       // Steal ALL food, water, medical supplies, and nightlock from the rest of the team!
-      let tFood = 0;
-      let uFood = 0;
-      let gFood = 0;
-      let tWater = 0;
-      let uWater = 0;
+      const foodWaterRes = stealFoodAndWaterFromCamp(thieves, remainingTeam);
+
       let bandages = 0;
       let herbs = 0;
       let ointment = 0;
@@ -8084,11 +8082,6 @@ export function attemptDayCampSupplyTheftBetrayal(
       let nightlock = 0;
 
       for (const m of remainingTeam) {
-        tFood += m.treatedFood;
-        uFood += m.untreatedFood;
-        gFood += m.untreatedGrooslingFood;
-        tWater += m.treatedWater;
-        uWater += m.untreatedWater;
         bandages += m.bandages;
         herbs += m.medicinalHerbs;
         ointment += m.ointment;
@@ -8096,11 +8089,6 @@ export function attemptDayCampSupplyTheftBetrayal(
         antipsychotics += m.antipsychotics;
         nightlock += m.nightlockBerries;
 
-        m.treatedFood = 0;
-        m.untreatedFood = 0;
-        m.untreatedGrooslingFood = 0;
-        m.treatedWater = 0;
-        m.untreatedWater = 0;
         m.bandages = 0;
         m.medicinalHerbs = 0;
         m.ointment = 0;
@@ -8109,18 +8097,6 @@ export function attemptDayCampSupplyTheftBetrayal(
         m.nightlockBerries = 0;
       }
 
-      const shareFoodT = Math.floor(tFood / thieves.length);
-      const shareFoodU = Math.floor((uFood - gFood) / thieves.length);
-      const shareFoodG = Math.floor(gFood / thieves.length);
-      const shareWaterT = tWater / thieves.length;
-      const shareWaterU = uWater / thieves.length;
-      for (const t of thieves) {
-        if (shareFoodT > 0) addFoodToTribute(t, shareFoodT, true);
-        if (shareFoodU > 0) addFoodToTribute(t, shareFoodU, false, false);
-        if (shareFoodG > 0) addFoodToTribute(t, shareFoodG, false, true);
-        if (shareWaterT > 0) addWaterToTribute(t, shareWaterT, true);
-        if (shareWaterU > 0) addWaterToTribute(t, shareWaterU, false);
-      }
       thieves[0].bandages += bandages;
       thieves[0].medicinalHerbs += herbs;
       thieves[0].ointment += ointment;
@@ -8129,17 +8105,22 @@ export function attemptDayCampSupplyTheftBetrayal(
       thieves[0].nightlockBerries += nightlock;
 
       const tNames = formatTributeNames(thieves);
+      const tSubj = thieves.length === 1 ? getPronouns(thieves[0]).subj : 'they';
       logs.push({
         id: nextId('log'),
         category: 'social',
-        text: `While ${formatTributeNames(aliveHunters)} ${pv(aliveHunters, 'is', 'are')} out hunting, ${tNames} ${pv(thieves, 'steals', 'steal')} all of the team's food, water, and medical supplies from camp and ${pv(thieves, 'runs', 'run')} off!`,
+        text: foodWaterRes.tookAllFoodAndWater
+          ? `While ${formatTributeNames(aliveHunters)} ${pv(aliveHunters, 'is', 'are')} out hunting, ${tNames} ${pv(thieves, 'steals', 'steal')} all of the team's food, water, and medical supplies from camp and ${pv(thieves, 'runs', 'run')} off!`
+          : `While ${formatTributeNames(aliveHunters)} ${pv(aliveHunters, 'is', 'are')} out hunting, ${tNames} ${pv(thieves, 'steals', 'steal')} as much of the team's food and water as ${tSubj} can carry along with the camp's medical supplies and ${pv(thieves, 'runs', 'run')} off!`,
         involvedIds: [...thiefIds, ...remainingIds],
       });
       recordBetrayal(state, {
         phaseLabel,
         betrayer: actor,
         kind: 'camp_supply_theft',
-        summary: `${tNames} stole all of the team's camp supplies while allies were out hunting and abandoned the team.`,
+        summary: foodWaterRes.tookAllFoodAndWater
+          ? `${tNames} stole all of the team's camp supplies while allies were out hunting and abandoned the team.`
+          : `${tNames} stole as much of the team's camp supplies as ${tSubj} could carry while allies were out hunting and abandoned the team.`,
         targets: remainingTeam,
       });
       const dest = relocateFleeingFromCornucopia(state, thieves);

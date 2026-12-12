@@ -47,6 +47,7 @@ import {
   recordGoodDeed,
   recordTeamLeaderChange,
   recordTeamMembershipEvent,
+  stealFoodAndWaterFromCamp,
   tryApplyPoisonFromWeaponWound,
   tryBandageWound,
   tryTreatAllCriticalInjuriesImmediate,
@@ -1431,11 +1432,9 @@ export function lootFullTeamCampSupplies(
   const leader = getPartyLeader(state, livingRaiders);
   const healingEnabled = state.config.healingCriticalInjuriesEnabled;
 
-  let totalTreatedFood = 0;
-  let totalUntreatedFood = 0;
-  let totalGroosling = 0;
-  let totalTreatedWater = 0;
-  let totalUntreatedWater = 0;
+  const hadCampFoodOrWater = campOwners.some(
+    (o) => getTotalFood(o) > 0 || getTotalWater(o) > 0
+  );
   let totalBandages = 0;
   let totalMedicinalHerbs = 0;
   let totalOintment = 0;
@@ -1445,11 +1444,6 @@ export function lootFullTeamCampSupplies(
   let totalWaterFilters = 0;
 
   for (const o of campOwners) {
-    totalTreatedFood += o.treatedFood;
-    totalUntreatedFood += o.untreatedFood;
-    totalGroosling += o.untreatedGrooslingFood;
-    totalTreatedWater += o.treatedWater;
-    totalUntreatedWater += o.untreatedWater;
     totalBandages += o.bandages;
     totalMedicinalHerbs += o.medicinalHerbs;
     totalOintment += o.ointment ?? 0;
@@ -1461,11 +1455,6 @@ export function lootFullTeamCampSupplies(
       o.hasWaterFilter = false;
     }
 
-    o.treatedFood = 0;
-    o.untreatedFood = 0;
-    o.untreatedGrooslingFood = 0;
-    o.treatedWater = 0;
-    o.untreatedWater = 0;
     o.bandages = 0;
     o.medicinalHerbs = 0;
     o.ointment = 0;
@@ -1474,12 +1463,8 @@ export function lootFullTeamCampSupplies(
     o.nightlockBerries = 0;
   }
 
-  const lootedSomething =
-    totalTreatedFood +
-      totalUntreatedFood +
-      totalTreatedWater +
-      totalUntreatedWater +
-      totalBandages +
+  const lootedNonFoodWater =
+    totalBandages +
       totalMedicinalHerbs +
       totalOintment +
       totalAntibiotics +
@@ -1487,7 +1472,7 @@ export function lootFullTeamCampSupplies(
       totalBerries +
       totalWaterFilters >
     0;
-  if (!lootedSomething) return;
+  if (!hadCampFoodOrWater && !lootedNonFoodWater) return;
 
   if (totalBerries > 0) {
     handleLootedNightlockBerries(
@@ -1511,15 +1496,14 @@ export function lootFullTeamCampSupplies(
     }
   }
 
-  distributeFoodAndWater(
-    survivingRaiders,
-    totalTreatedFood,
-    totalUntreatedFood,
-    totalGroosling,
-    totalTreatedWater,
-    totalUntreatedWater
-  );
-  purifyPartyWaterIfFiltered(survivingRaiders);
+  const foodWaterRes = stealFoodAndWaterFromCamp(survivingRaiders, campOwners);
+  if (
+    foodWaterRes.stolenFood === 0 &&
+    foodWaterRes.stolenWater === 0 &&
+    !lootedNonFoodWater
+  ) {
+    return;
+  }
   distributeMedicalLootItem(
     survivingRaiders,
     leader,
@@ -1581,10 +1565,15 @@ export function lootFullTeamCampSupplies(
   }
 
   const rNames = formatTributeNames(survivingRaiders);
+  const rSubj =
+    survivingRaiders.length === 1 ? getPronouns(survivingRaiders[0]).subj : 'they';
+  const lootText = foodWaterRes.tookAllFoodAndWater
+    ? `${rNames} ${pv(survivingRaiders, 'ransacks', 'ransack')} the enemy camp and ${pv(survivingRaiders, 'takes', 'take')} the team's entire stash of food, water, and medical supplies.`
+    : `${rNames} ${pv(survivingRaiders, 'ransacks', 'ransack')} the enemy camp and ${pv(survivingRaiders, 'takes', 'take')} as much food and water as ${rSubj} can carry along with any medical supplies.`;
   logs.push({
     id: nextId('log'),
     category: 'supply',
-    text: `${rNames} ${pv(survivingRaiders, 'ransacks', 'ransack')} the enemy camp and ${pv(survivingRaiders, 'takes', 'take')} the team's entire stash of food, water, and medical supplies.`,
+    text: lootText,
     involvedIds: survivingRaiders.map((r) => r.id),
   });
   tryTreatAllCriticalInjuriesImmediate(state, survivingRaiders, logs, phaseLabel);
@@ -7154,39 +7143,16 @@ function attemptSoloCampSkimming(
   let stolenDesc = '';
 
   if (chosenNeed === 'food') {
-    const victim = [...fullCampOwners].sort((a, b) => getTotalFood(b) - getTotalFood(a))[0];
-    let toTake = Math.min(1, getTotalFood(victim));
-    const takeTreated = Math.min(toTake, victim.treatedFood);
-    victim.treatedFood -= takeTreated;
-    addFoodToTribute(thief, takeTreated, true);
-    toTake -= takeTreated;
-    if (toTake > 0 && victim.untreatedFood > 0) {
-      const regAvail = Math.max(0, victim.untreatedFood - victim.untreatedGrooslingFood);
-      const takeReg = Math.min(toTake, regAvail);
-      victim.untreatedFood -= takeReg;
-      addFoodToTribute(thief, takeReg, false, false);
-      toTake -= takeReg;
-      if (toTake > 0 && victim.untreatedGrooslingFood > 0) {
-        const takeGroo = Math.min(toTake, victim.untreatedGrooslingFood);
-        victim.untreatedGrooslingFood -= takeGroo;
-        victim.untreatedFood -= takeGroo;
-        addFoodToTribute(thief, takeGroo, false, true);
-      }
-    }
+    stealFoodAndWaterFromCamp([thief], fullCampOwners, {
+      maxFoodPerThief: 1,
+      maxWaterPerThief: 0,
+    });
     stolenDesc = '1 lb of food';
   } else if (chosenNeed === 'water') {
-    const victim = [...fullCampOwners].sort((a, b) => getTotalWater(b) - getTotalWater(a))[0];
-    let toTake = Math.min(0.5, getTotalWater(victim));
-    const takeTreated = Math.min(toTake, victim.treatedWater);
-    victim.treatedWater -= takeTreated;
-    addWaterToTribute(thief, takeTreated, true);
-    toTake -= takeTreated;
-    if (toTake > 0 && victim.untreatedWater > 0) {
-      const takeUntreated = Math.min(toTake, victim.untreatedWater);
-      victim.untreatedWater -= takeUntreated;
-      addWaterToTribute(thief, takeUntreated, false);
-    }
-    purifyPartyWaterIfFiltered([thief]);
+    stealFoodAndWaterFromCamp([thief], fullCampOwners, {
+      maxFoodPerThief: 0,
+      maxWaterPerThief: 0.5,
+    });
     stolenDesc = '0.5 gallons of water';
   } else if (chosenNeed === 'bandages') {
     const victim =
@@ -8568,46 +8534,36 @@ export function resolveRandomEncounterForParty(
             }
             avoidTargetIds = liveSleepers.map((s) => s.id);
           } else if (runSleepingStealthCheck()) {
-            // Silently steal food & water from the sleeping camp!
-            let stolenTreatedFood = 0;
-            let stolenUntreatedFood = 0;
-            let stolenGroosling = 0;
-            let stolenTreatedWater = 0;
-            let stolenUntreatedWater = 0;
+            // Silently steal food & water from the sleeping camp up to carry capacity
+            // (replacing any untreated food/water carried with treated supplies from the camp)
             let stolenBerries = 0;
-
             for (const v of liveSleepers) {
-              stolenTreatedFood += v.treatedFood;
-              stolenUntreatedFood += v.untreatedFood;
-              stolenGroosling += v.untreatedGrooslingFood;
-              stolenTreatedWater += v.treatedWater;
-              stolenUntreatedWater += v.untreatedWater;
               stolenBerries += v.nightlockBerries;
-
-              v.treatedFood = 0;
-              v.untreatedFood = 0;
-              v.untreatedGrooslingFood = 0;
-              v.treatedWater = 0;
-              v.untreatedWater = 0;
               v.nightlockBerries = 0;
             }
 
-            distributeFoodAndWater(
-              liveRaiders,
-              stolenTreatedFood,
-              stolenUntreatedFood,
-              stolenGroosling,
-              stolenTreatedWater,
-              stolenUntreatedWater
-            );
+            const theftRes = stealFoodAndWaterFromCamp(liveRaiders, liveSleepers);
+            const rSubj =
+              liveRaiders.length === 1 ? getPronouns(liveRaiders[0]).subj : 'they';
+            const sleepTheftText =
+              theftRes.stolenFood === 0 && theftRes.stolenWater === 0
+                ? theftRes.hadCampFoodOrWater
+                  ? `${rNames} ${pv(liveRaiders, 'sneaks', 'sneak')} into ${vNames}'s camp while ${sleepVerb}, but already ${pv(liveRaiders, 'carries', 'carry')} as much treated food and water as ${rSubj} can hold and ${pv(liveRaiders, 'slips', 'slip')} away quietly.`
+                  : `${rNames} ${pv(liveRaiders, 'sneaks', 'sneak')} into ${vNames}'s camp while ${sleepVerb}, finds no food or water to steal, and ${pv(liveRaiders, 'slips', 'slip')} away quietly.`
+                : theftRes.tookAllFoodAndWater
+                ? pickRandom([
+                    `${rNames} ${pv(liveRaiders, 'sneaks', 'sneak')} into ${vNames}'s camp while ${sleepVerb} and quietly ${pv(liveRaiders, 'steals', 'steal')} all of ${vPoss} food and water.`,
+                    `Moving silently through the dark, ${rNames} ${pv(liveRaiders, 'slips', 'slip')} into ${vNames}'s camp as ${sleepVerb} and ${pv(liveRaiders, 'makes', 'make')} off with ${vPoss} entire food and water stash.`,
+                  ])
+                : pickRandom([
+                    `${rNames} ${pv(liveRaiders, 'sneaks', 'sneak')} into ${vNames}'s camp while ${sleepVerb} and quietly ${pv(liveRaiders, 'steals', 'steal')} as much of ${vPoss} food and water as ${rSubj} can carry.`,
+                    `Moving silently through the dark, ${rNames} ${pv(liveRaiders, 'slips', 'slip')} into ${vNames}'s camp as ${sleepVerb} and ${pv(liveRaiders, 'makes', 'make')} off with as much of ${vPoss} food and water stash as ${rSubj} can hold.`,
+                  ]);
 
             logs.push({
               id: nextId('log'),
               category: 'supply',
-              text: pickRandom([
-                `${rNames} ${pv(liveRaiders, 'sneaks', 'sneak')} into ${vNames}'s camp while ${sleepVerb} and quietly ${pv(liveRaiders, 'steals', 'steal')} all of ${vPoss} food and water.`,
-                `Moving silently through the dark, ${rNames} ${pv(liveRaiders, 'slips', 'slip')} into ${vNames}'s camp as ${sleepVerb} and ${pv(liveRaiders, 'makes', 'make')} off with ${vPoss} entire food and water stash.`,
-              ]),
+              text: sleepTheftText,
               involvedIds: [...liveRaiders.map((p) => p.id), ...liveSleepers.map((v) => v.id)],
             });
 
@@ -8642,50 +8598,41 @@ export function resolveRandomEncounterForParty(
           campTeamId,
         });
       } else {
-        // Steal all food & water from unguarded daytime camp!
-        let stolenTreatedFood = 0;
-        let stolenUntreatedFood = 0;
-        let stolenGroosling = 0;
-        let stolenTreatedWater = 0;
-        let stolenUntreatedWater = 0;
+        // Steal food & water from unguarded daytime camp up to carry capacity
+        // (replacing any untreated food/water carried with treated supplies from the camp)
         let stolenBerries = 0;
-
         for (const v of allOwners) {
-          stolenTreatedFood += v.treatedFood;
-          stolenUntreatedFood += v.untreatedFood;
-          stolenGroosling += v.untreatedGrooslingFood;
-          stolenTreatedWater += v.treatedWater;
-          stolenUntreatedWater += v.untreatedWater;
           stolenBerries += v.nightlockBerries;
-
-          v.treatedFood = 0;
-          v.untreatedFood = 0;
-          v.untreatedGrooslingFood = 0;
-          v.treatedWater = 0;
-          v.untreatedWater = 0;
           v.nightlockBerries = 0;
         }
 
-        distributeFoodAndWater(
-          activeParty,
-          stolenTreatedFood,
-          stolenUntreatedFood,
-          stolenGroosling,
-          stolenTreatedWater,
-          stolenUntreatedWater
-        );
+        const theftRes = stealFoodAndWaterFromCamp(activeParty, allOwners);
 
         const rNames = formatTributeNames(activeParty);
+        const rSubj =
+          activeParty.length === 1 ? getPronouns(activeParty[0]).subj : 'they';
         const vNames = formatTributeNames(allOwners);
         const vPoss = allOwners.length === 1 ? getPronouns(allOwners[0]).poss : 'their';
+        const raidText =
+          theftRes.stolenFood === 0 && theftRes.stolenWater === 0
+            ? theftRes.hadCampFoodOrWater
+              ? `${rNames} ${pv(activeParty, 'finds', 'find')} ${vNames}'s unguarded camp, but already ${pv(activeParty, 'carries', 'carry')} as much treated food and water as ${rSubj} can hold and ${pv(activeParty, 'moves', 'move')} on.`
+              : `${rNames} ${pv(activeParty, 'finds', 'find')} ${vNames}'s unguarded camp, searches it, and ${pv(activeParty, 'leaves', 'leave')} empty-handed with no food or water to steal.`
+            : theftRes.tookAllFoodAndWater
+            ? pickRandom([
+                `${rNames} ${pv(activeParty, 'raids', 'raid')} ${vNames}'s unguarded camp and ${pv(activeParty, 'steals', 'steal')} all of ${vPoss} food and water.`,
+                `Finding ${vNames}'s camp deserted, ${rNames} ${pv(activeParty, 'ransacks', 'ransack')} it and ${pv(activeParty, 'makes', 'make')} off with all of ${vPoss} food and water.`,
+                `${rNames} ${pv(activeParty, 'creeps', 'creep')} into ${vNames}'s unattended camp and ${pv(activeParty, 'cleans', 'clean')} out ${vPoss} entire food and water stash.`,
+              ])
+            : pickRandom([
+                `${rNames} ${pv(activeParty, 'raids', 'raid')} ${vNames}'s unguarded camp and ${pv(activeParty, 'steals', 'steal')} as much of ${vPoss} food and water as ${rSubj} can carry.`,
+                `Finding ${vNames}'s camp deserted, ${rNames} ${pv(activeParty, 'ransacks', 'ransack')} it and ${pv(activeParty, 'makes', 'make')} off with as much of ${vPoss} food and water as ${rSubj} can carry.`,
+                `${rNames} ${pv(activeParty, 'creeps', 'creep')} into ${vNames}'s unattended camp and ${pv(activeParty, 'takes', 'take')} as much of ${vPoss} food and water stash as ${rSubj} can hold.`,
+              ]);
         logs.push({
           id: nextId('log'),
           category: 'supply',
-          text: pickRandom([
-            `${rNames} ${pv(activeParty, 'raids', 'raid')} ${vNames}'s unguarded camp and ${pv(activeParty, 'steals', 'steal')} all of ${vPoss} food and water.`,
-            `Finding ${vNames}'s camp deserted, ${rNames} ${pv(activeParty, 'ransacks', 'ransack')} it and ${pv(activeParty, 'makes', 'make')} off with all of ${vPoss} food and water.`,
-            `${rNames} ${pv(activeParty, 'creeps', 'creep')} into ${vNames}'s unattended camp and ${pv(activeParty, 'cleans', 'clean')} out ${vPoss} entire food and water stash.`,
-          ]),
+          text: raidText,
           involvedIds: [...activeParty.map((p) => p.id), ...allOwners.map((v) => v.id)],
         });
 

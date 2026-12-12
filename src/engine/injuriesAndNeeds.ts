@@ -1309,6 +1309,243 @@ export function addWaterToTribute(
   return added;
 }
 
+export interface CampFoodWaterTheftResult {
+  stolenFood: number;
+  stolenWater: number;
+  replacedUntreatedFood: number;
+  replacedUntreatedWater: number;
+  hadCampFoodOrWater: boolean;
+  tookAllFoodAndWater: boolean;
+}
+
+/**
+ * Steals food and water from camp owners into thieves, strictly respecting each
+ * thief's carry capacity (15 lbs food, 2 gal water). Treated food/water is taken
+ * first and will replace any untreated food/water the thief is currently carrying;
+ * discarded untreated supplies are dropped and NEVER added to the victim camp.
+ */
+export function stealFoodAndWaterFromCamp(
+  thieves: TributeState[],
+  victims: TributeState[],
+  options?: {
+    maxFoodPerThief?: number;
+    maxWaterPerThief?: number;
+  }
+): CampFoodWaterTheftResult {
+  const livingThieves = thieves.filter((t) => t.alive);
+  const campHolders = victims.filter((v): v is TributeState => Boolean(v));
+
+  const hadCampFoodOrWater = campHolders.some(
+    (v) => getTotalFood(v) > 0 || getTotalWater(v) > 0
+  );
+  if (livingThieves.length === 0 || campHolders.length === 0 || !hadCampFoodOrWater) {
+    return {
+      stolenFood: 0,
+      stolenWater: 0,
+      replacedUntreatedFood: 0,
+      replacedUntreatedWater: 0,
+      hadCampFoodOrWater,
+      tookAllFoodAndWater: !hadCampFoodOrWater,
+    };
+  }
+
+  const MAX_WATER_HALF_UNITS = 4; // 2.0 gallons in 0.5-gal increments
+  const toHalfUnits = (gal: number) => Math.max(0, Math.round(gal * 2));
+
+  const maxFoodCap = options?.maxFoodPerThief;
+  const maxWaterHalfCap =
+    options?.maxWaterPerThief !== undefined
+      ? toHalfUnits(options.maxWaterPerThief)
+      : undefined;
+
+  const takenFoodByThief = new Map<string, number>();
+  const takenWaterHalfByThief = new Map<string, number>();
+  for (const t of livingThieves) {
+    takenFoodByThief.set(t.id, 0);
+    takenWaterHalfByThief.set(t.id, 0);
+  }
+
+  let stolenFood = 0;
+  let replacedUntreatedFood = 0;
+  let stolenWaterHalfUnits = 0;
+  let replacedUntreatedWaterHalfUnits = 0;
+
+  const canTakeMoreFood = (t: TributeState): boolean =>
+    maxFoodCap === undefined || (takenFoodByThief.get(t.id) ?? 0) < maxFoodCap;
+  const canTakeMoreWater = (t: TributeState): boolean =>
+    maxWaterHalfCap === undefined ||
+    (takenWaterHalfByThief.get(t.id) ?? 0) < maxWaterHalfCap;
+
+  // 1. Steal TREATED FOOD (fills empty capacity first, then replaces thief's untreated food)
+  while (true) {
+    const donor = campHolders
+      .filter((v) => Math.floor(v.treatedFood) > 0)
+      .sort((a, b) => b.treatedFood - a.treatedFood)[0];
+    if (!donor) break;
+
+    const candidates = livingThieves.filter(
+      (t) => canTakeMoreFood(t) && Math.floor(t.treatedFood) < MAX_FOOD_CAPACITY
+    );
+    if (candidates.length === 0) break;
+
+    // Prioritize empty carry capacity first, then replacing untreated food
+    candidates.sort((a, b) => {
+      const roomDiff = getRemainingFoodCapacity(b) - getRemainingFoodCapacity(a);
+      if (roomDiff !== 0) return roomDiff;
+      return b.untreatedFood - a.untreatedFood;
+    });
+    const thief = candidates[0];
+
+    donor.treatedFood = Math.max(0, donor.treatedFood - 1);
+    if (getRemainingFoodCapacity(thief) > 0) {
+      thief.treatedFood += 1;
+    } else if (thief.untreatedFood > 0) {
+      // Replace 1 lb of thief's untreated food (discarded; NOT added to victim camp)
+      if (thief.untreatedGrooslingFood > 0) {
+        thief.untreatedGrooslingFood = Math.max(0, thief.untreatedGrooslingFood - 1);
+      }
+      thief.untreatedFood = Math.max(0, thief.untreatedFood - 1);
+      thief.treatedFood += 1;
+      replacedUntreatedFood += 1;
+    } else {
+      // Defensive restore if capacity was somehow already full of treated food
+      donor.treatedFood += 1;
+      break;
+    }
+
+    stolenFood += 1;
+    takenFoodByThief.set(thief.id, (takenFoodByThief.get(thief.id) ?? 0) + 1);
+  }
+
+  // 2. Steal UNTREATED REGULAR FOOD (strictly up to remaining empty food capacity)
+  while (true) {
+    const donor = campHolders
+      .filter((v) => Math.floor(Math.max(0, v.untreatedFood - v.untreatedGrooslingFood)) > 0)
+      .sort(
+        (a, b) =>
+          Math.max(0, b.untreatedFood - b.untreatedGrooslingFood) -
+          Math.max(0, a.untreatedFood - a.untreatedGrooslingFood)
+      )[0];
+    if (!donor) break;
+
+    const candidates = livingThieves.filter(
+      (t) => canTakeMoreFood(t) && getRemainingFoodCapacity(t) > 0
+    );
+    if (candidates.length === 0) break;
+
+    candidates.sort((a, b) => getRemainingFoodCapacity(b) - getRemainingFoodCapacity(a));
+    const thief = candidates[0];
+
+    donor.untreatedFood = Math.max(0, donor.untreatedFood - 1);
+    donor.untreatedGrooslingFood = Math.min(donor.untreatedGrooslingFood, donor.untreatedFood);
+    addFoodToTribute(thief, 1, false, false);
+    stolenFood += 1;
+    takenFoodByThief.set(thief.id, (takenFoodByThief.get(thief.id) ?? 0) + 1);
+  }
+
+  // 3. Steal UNTREATED GROOSLING FOOD (strictly up to remaining empty food capacity)
+  while (true) {
+    const donor = campHolders
+      .filter((v) => Math.floor(Math.min(v.untreatedGrooslingFood, v.untreatedFood)) > 0)
+      .sort(
+        (a, b) =>
+          Math.min(b.untreatedGrooslingFood, b.untreatedFood) -
+          Math.min(a.untreatedGrooslingFood, a.untreatedFood)
+      )[0];
+    if (!donor) break;
+
+    const candidates = livingThieves.filter(
+      (t) => canTakeMoreFood(t) && getRemainingFoodCapacity(t) > 0
+    );
+    if (candidates.length === 0) break;
+
+    candidates.sort((a, b) => getRemainingFoodCapacity(b) - getRemainingFoodCapacity(a));
+    const thief = candidates[0];
+
+    donor.untreatedGrooslingFood = Math.max(0, donor.untreatedGrooslingFood - 1);
+    donor.untreatedFood = Math.max(0, donor.untreatedFood - 1);
+    addFoodToTribute(thief, 1, false, true);
+    stolenFood += 1;
+    takenFoodByThief.set(thief.id, (takenFoodByThief.get(thief.id) ?? 0) + 1);
+  }
+
+  // 4. Steal TREATED WATER (fills empty capacity first, then replaces thief's untreated water)
+  while (true) {
+    const donor = campHolders
+      .filter((v) => toHalfUnits(v.treatedWater) > 0)
+      .sort((a, b) => b.treatedWater - a.treatedWater)[0];
+    if (!donor) break;
+
+    const candidates = livingThieves.filter(
+      (t) => canTakeMoreWater(t) && toHalfUnits(t.treatedWater) < MAX_WATER_HALF_UNITS
+    );
+    if (candidates.length === 0) break;
+
+    candidates.sort((a, b) => {
+      const roomA = Math.max(0, MAX_WATER_HALF_UNITS - toHalfUnits(getTotalWater(a)));
+      const roomB = Math.max(0, MAX_WATER_HALF_UNITS - toHalfUnits(getTotalWater(b)));
+      if (roomB !== roomA) return roomB - roomA;
+      return toHalfUnits(b.untreatedWater) - toHalfUnits(a.untreatedWater);
+    });
+    const thief = candidates[0];
+
+    donor.treatedWater = Math.max(0, (toHalfUnits(donor.treatedWater) - 1) * 0.5);
+    if (toHalfUnits(getTotalWater(thief)) < MAX_WATER_HALF_UNITS) {
+      thief.treatedWater = Math.min(2, (toHalfUnits(thief.treatedWater) + 1) * 0.5);
+    } else if (toHalfUnits(thief.untreatedWater) > 0) {
+      // Replace 0.5 gal of thief's untreated water (discarded; NOT added to victim camp)
+      thief.untreatedWater = Math.max(0, (toHalfUnits(thief.untreatedWater) - 1) * 0.5);
+      thief.treatedWater = Math.min(2, (toHalfUnits(thief.treatedWater) + 1) * 0.5);
+      replacedUntreatedWaterHalfUnits += 1;
+    } else {
+      donor.treatedWater = Math.min(2, (toHalfUnits(donor.treatedWater) + 1) * 0.5);
+      break;
+    }
+
+    stolenWaterHalfUnits += 1;
+    takenWaterHalfByThief.set(thief.id, (takenWaterHalfByThief.get(thief.id) ?? 0) + 1);
+  }
+
+  // 5. Steal UNTREATED WATER (strictly up to remaining empty water capacity)
+  while (true) {
+    const donor = campHolders
+      .filter((v) => toHalfUnits(v.untreatedWater) > 0)
+      .sort((a, b) => b.untreatedWater - a.untreatedWater)[0];
+    if (!donor) break;
+
+    const candidates = livingThieves.filter(
+      (t) => canTakeMoreWater(t) && toHalfUnits(getTotalWater(t)) < MAX_WATER_HALF_UNITS
+    );
+    if (candidates.length === 0) break;
+
+    candidates.sort((a, b) => {
+      const roomA = Math.max(0, MAX_WATER_HALF_UNITS - toHalfUnits(getTotalWater(a)));
+      const roomB = Math.max(0, MAX_WATER_HALF_UNITS - toHalfUnits(getTotalWater(b)));
+      return roomB - roomA;
+    });
+    const thief = candidates[0];
+
+    donor.untreatedWater = Math.max(0, (toHalfUnits(donor.untreatedWater) - 1) * 0.5);
+    thief.untreatedWater = Math.min(2, (toHalfUnits(thief.untreatedWater) + 1) * 0.5);
+    stolenWaterHalfUnits += 1;
+    takenWaterHalfByThief.set(thief.id, (takenWaterHalfByThief.get(thief.id) ?? 0) + 1);
+  }
+
+  purifyPartyWaterIfFiltered(livingThieves);
+
+  const remainingCampFood = campHolders.reduce((sum, v) => sum + getTotalFood(v), 0);
+  const remainingCampWater = campHolders.reduce((sum, v) => sum + getTotalWater(v), 0);
+
+  return {
+    stolenFood,
+    stolenWater: stolenWaterHalfUnits * 0.5,
+    replacedUntreatedFood,
+    replacedUntreatedWater: replacedUntreatedWaterHalfUnits * 0.5,
+    hadCampFoodOrWater,
+    tookAllFoodAndWater: remainingCampFood <= 0 && remainingCampWater <= 0,
+  };
+}
+
 export function killTribute(
   state: EngineState,
   victim: TributeState,
