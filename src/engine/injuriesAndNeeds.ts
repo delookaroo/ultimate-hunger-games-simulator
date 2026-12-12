@@ -16,6 +16,7 @@ import {
 } from './types';
 import {
   cap,
+  formatHateReasonsList,
   formatNameList,
   formatTributeNames,
   formatWeaponWithArticle,
@@ -1333,7 +1334,10 @@ export function stealFoodAndWaterFromCamp(
   }
 ): CampFoodWaterTheftResult {
   const livingThieves = thieves.filter((t) => t.alive);
-  const campHolders = victims.filter((v): v is TributeState => Boolean(v));
+  const thiefIds = new Set(livingThieves.map((t) => t.id));
+  const campHolders = victims.filter(
+    (v): v is TributeState => Boolean(v) && !thiefIds.has(v.id)
+  );
 
   const hadCampFoodOrWater = campHolders.some(
     (v) => getTotalFood(v) > 0 || getTotalWater(v) > 0
@@ -1376,8 +1380,10 @@ export function stealFoodAndWaterFromCamp(
     maxWaterHalfCap === undefined ||
     (takenWaterHalfByThief.get(t.id) ?? 0) < maxWaterHalfCap;
 
+  const MAX_STEAL_STEPS = 5000;
+
   // 1. Steal TREATED FOOD (fills empty capacity first, then replaces thief's untreated food)
-  while (true) {
+  for (let iter = 0; iter < MAX_STEAL_STEPS; iter++) {
     const donor = campHolders
       .filter((v) => Math.floor(v.treatedFood) > 0)
       .sort((a, b) => b.treatedFood - a.treatedFood)[0];
@@ -1418,7 +1424,7 @@ export function stealFoodAndWaterFromCamp(
   }
 
   // 2. Steal UNTREATED REGULAR FOOD (strictly up to remaining empty food capacity)
-  while (true) {
+  for (let iter = 0; iter < MAX_STEAL_STEPS; iter++) {
     const donor = campHolders
       .filter((v) => Math.floor(Math.max(0, v.untreatedFood - v.untreatedGrooslingFood)) > 0)
       .sort(
@@ -1444,7 +1450,7 @@ export function stealFoodAndWaterFromCamp(
   }
 
   // 3. Steal UNTREATED GROOSLING FOOD (strictly up to remaining empty food capacity)
-  while (true) {
+  for (let iter = 0; iter < MAX_STEAL_STEPS; iter++) {
     const donor = campHolders
       .filter((v) => Math.floor(Math.min(v.untreatedGrooslingFood, v.untreatedFood)) > 0)
       .sort(
@@ -1470,7 +1476,7 @@ export function stealFoodAndWaterFromCamp(
   }
 
   // 4. Steal TREATED WATER (fills empty capacity first, then replaces thief's untreated water)
-  while (true) {
+  for (let iter = 0; iter < MAX_STEAL_STEPS; iter++) {
     const donor = campHolders
       .filter((v) => toHalfUnits(v.treatedWater) > 0)
       .sort((a, b) => b.treatedWater - a.treatedWater)[0];
@@ -1507,7 +1513,7 @@ export function stealFoodAndWaterFromCamp(
   }
 
   // 5. Steal UNTREATED WATER (strictly up to remaining empty water capacity)
-  while (true) {
+  for (let iter = 0; iter < MAX_STEAL_STEPS; iter++) {
     const donor = campHolders
       .filter((v) => toHalfUnits(v.untreatedWater) > 0)
       .sort((a, b) => b.untreatedWater - a.untreatedWater)[0];
@@ -1647,18 +1653,20 @@ export function killTribute(
           allyDidGoodDeed,
         });
       }
-      if (!ally.hatedTributes) ally.hatedTributes = [];
-      const allyReason = `killing ${getPronouns(ally).poss} ally ${victim.name}`;
-      if (
-        !ally.hatedTributes.some(
-          (h) => h.targetId === killerId && h.kind === 'killed_ally' && h.reason === allyReason
-        )
-      ) {
-        ally.hatedTributes.push({
-          targetId: killerId,
-          kind: 'killed_ally',
-          reason: allyReason,
-        });
+      if (!victimLoverIdSet.has(ally.id)) {
+        if (!ally.hatedTributes) ally.hatedTributes = [];
+        const allyReason = `killing ${getPronouns(ally).poss} ally ${victim.name}`;
+        if (
+          !ally.hatedTributes.some(
+            (h) => h.targetId === killerId && h.kind === 'killed_ally' && h.reason === allyReason
+          )
+        ) {
+          ally.hatedTributes.push({
+            targetId: killerId,
+            kind: 'killed_ally',
+            reason: allyReason,
+          });
+        }
       }
     }
   }
@@ -2206,12 +2214,10 @@ export function killTribute(
               murderLog!.text.includes(`hating ${getPronouns(victim).obj}`));
 
           if (hateEntries.length > 0 && !murderLogAlreadyMentionsHatred) {
-            const nonEmptyReasons = hateEntries
-              .map((h) => h.reason.trim())
-              .filter((r) => r.length > 0);
+            const formattedReasons = formatHateReasonsList(hateEntries);
             const hateClause =
-              nonEmptyReasons.length > 0
-                ? `was hated by ${killer.name} for ${nonEmptyReasons.join(' and ')}`
+              formattedReasons.length > 0
+                ? `was hated by ${killer.name} for ${formattedReasons}`
                 : `was hated by ${killer.name}`;
             relationClause = relationClause
               ? `${relationClause} and ${hateClause}`
@@ -4177,9 +4183,6 @@ export function treatFoodAndWaterForGroup(
               `${names} strike up a campfire and carefully prepare their rations for the night.`,
             ]);
           })();
-    if (living.length > 1) {
-      recordGoodDeedPerformed(starter, 'Built a campfire for the team');
-    }
     logs.push({
       id: nextId('log'),
       category: 'supply',

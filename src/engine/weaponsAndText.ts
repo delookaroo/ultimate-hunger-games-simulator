@@ -1,6 +1,7 @@
 import {
   ARMORS,
   BodyPart,
+  HateEntry,
   Morality,
   TributeState,
   WEAPONS,
@@ -82,6 +83,44 @@ export function formatNameList(names: string[]): string {
 
 export function formatTributeNames(tributes: Pick<TributeState, 'name'>[]): string {
   return formatNameList(tributes.map((t) => t.name));
+}
+
+export function deduplicateHateReasons(
+  entries: Pick<HateEntry, 'kind' | 'reason'>[]
+): string[] {
+  const killedLoverNames = new Set<string>();
+  const loverRe = /^killing (?:his|her|their) romantic partner (.+)$/i;
+  const allyRe = /^killing (?:his|her|their) ally (.+)$/i;
+
+  for (const h of entries) {
+    const trimmed = h.reason.trim();
+    const m = trimmed.match(loverRe);
+    if (m && m[1]) {
+      killedLoverNames.add(m[1].trim().toLowerCase());
+    }
+  }
+
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const h of entries) {
+    const trimmed = h.reason.trim();
+    if (!trimmed) continue;
+    const allyMatch = trimmed.match(allyRe);
+    if (allyMatch && allyMatch[1] && killedLoverNames.has(allyMatch[1].trim().toLowerCase())) {
+      continue;
+    }
+    if (!seen.has(trimmed)) {
+      seen.add(trimmed);
+      result.push(trimmed);
+    }
+  }
+  return result;
+}
+
+export function formatHateReasonsList(
+  entries: Pick<HateEntry, 'kind' | 'reason'>[]
+): string {
+  return formatNameList(deduplicateHateReasons(entries));
 }
 
 export function v(

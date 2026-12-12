@@ -67,6 +67,7 @@ import {
   buildBetrayalTeamAftermath,
   finalizeBetrayalAllyKillBadDeeds,
   formInitialTeams,
+  isInRomanceWith,
   processNightBetrayalForTeam,
   processNightBreakupsForTributes,
   processNightComfortingForTeam,
@@ -114,6 +115,7 @@ import {
   chooseBestArmorFromPool,
   chooseBestWeaponFromPool,
   canUseWeapon,
+  deduplicateHateReasons,
   formatNameList,
   formatTributeNames,
   formatWeaponWithArticle,
@@ -155,10 +157,19 @@ function buildRosterSnapshot(state: EngineState): TributeSnapshot[] {
         return state.tributes[otherId]?.name ?? null;
       })
       .filter((n): n is string => Boolean(n));
-    const hatedEntries = (t.hatedTributes ?? []).map((h) => ({
-      targetName: state.tributes[h.targetId]?.name ?? 'Unknown',
-      reason: h.reason,
-    }));
+    const hatedByTarget = new Map<string, typeof t.hatedTributes>();
+    for (const h of t.hatedTributes ?? []) {
+      const arr = hatedByTarget.get(h.targetId) ?? [];
+      arr.push(h);
+      hatedByTarget.set(h.targetId, arr);
+    }
+    const hatedEntries: { targetName: string; reason: string }[] = [];
+    for (const [targetId, entries] of hatedByTarget.entries()) {
+      const targetName = state.tributes[targetId]?.name ?? 'Unknown';
+      for (const reason of deduplicateHateReasons(entries)) {
+        hatedEntries.push({ targetName, reason });
+      }
+    }
     const badDeedsCommitted = t.stats.badDeedsCommitted ?? 0;
     return {
       id: t.id,
@@ -1120,66 +1131,91 @@ function checkSameTeamOrEndgame(
     }
   }
 
-  // Check if all living tributes are on the SAME team
+  // Check if all living tributes are on the SAME team OR all in the same romantic relationship
   const firstTeamId = living[0].teamId;
   const allSameTeam =
     firstTeamId !== null && living.every((t) => t.teamId === firstTeamId);
+  const areAllInSameRomance = (pool: TributeState[]): boolean =>
+    pool.length >= 2 &&
+    pool.every((a) => pool.every((b) => a.id === b.id || isInRomanceWith(a, b)));
+  const allLivingInSameRomance = areAllInSameRomance(living);
 
-  if (!allSameTeam) return false;
+  if (!allSameTeam && !allLivingInSameRomance) return false;
 
-  // If 3 or more on the same team: turn on one another until 2, 1, or 0 remain
-  // Romantic couples stick together against non-partner allies first!
+  // If 3 or more on the same team (or all in the same romance): turn on one another until 2, 1, or 0 remain
+  // Romantic partners stick together against non-partner allies first; if ALL remaining tributes are in
+  // a romance together, they turn on each other until only 2 remain, then follow 2-tribute romance logic.
   if (living.length >= 3) {
     const buildEndgameFactions = (pool: TributeState[]): TributeState[][] => {
+      if (pool.length >= 3 && areAllInSameRomance(pool)) {
+        return pool.map((t) => [t]);
+      }
       const used = new Set<string>();
       const factions: TributeState[][] = [];
       for (const t of pool) {
         if (!t.alive || used.has(t.id)) continue;
-        if (t.loverId) {
-          const partner = pool.find(
-            (o) => o.alive && o.id === t.loverId && o.loverId === t.id && !used.has(o.id)
-          );
-          if (partner) {
-            used.add(t.id);
-            used.add(partner.id);
-            factions.push([t, partner]);
-            continue;
+        const group: TributeState[] = [t];
+        used.add(t.id);
+        for (const o of pool) {
+          if (!o.alive || used.has(o.id)) continue;
+          if (group.some((m) => isInRomanceWith(m, o))) {
+            used.add(o.id);
+            group.push(o);
           }
         }
-        used.add(t.id);
-        factions.push([t]);
+        factions.push(group);
       }
       return factions;
     };
 
     const initialFactions = buildEndgameFactions(living);
-    const hasCouples = initialFactions.some((f) => f.length === 2);
+    const hasCouples = !allLivingInSameRomance && initialFactions.some((f) => f.length >= 2);
+    let loggedAllRomanceTurnOnEachOther = allLivingInSameRomance;
 
     logs.push({
       id: nextId('log'),
       category: 'combat',
-      text: hasCouples
+      text: allLivingInSameRomance
+        ? `With no one left in the arena outside their relationship, the final ${living.length} romantic partners (${formatTributeNames(living)}) realize not all of them can survive and turn on one another!`
+        : hasCouples
         ? `With no enemies left in the arena, the final ${living.length} allies (${formatTributeNames(living)}) turn on one another—with romantic partners sticking together against the rest!`
         : `With no enemies left in the arena, the final ${living.length} allies (${formatTributeNames(living)}) turn on one another in a desperate free-for-all!`,
       involvedIds: living.map((l) => l.id),
     });
 
     // Break the old shared team so factions can fight cleanly
-    const oldTeamId = firstTeamId;
-    delete state.teams[oldTeamId];
-    endTeamRecord(
-      state,
-      oldTeamId,
-      phaseLabel,
-      'turned on each other in the finale'
-    );
+    if (allSameTeam && firstTeamId && state.teams[firstTeamId]) {
+      const oldTeamId = firstTeamId;
+      delete state.teams[oldTeamId];
+      endTeamRecord(
+        state,
+        oldTeamId,
+        phaseLabel,
+        'turned on each other in the finale'
+      );
+    }
     for (const m of living) m.teamId = null;
 
     let remaining = [...living];
     let sameTeamRounds = 0;
+    let turnedOnOwnRomanceInFinale = allLivingInSameRomance;
     while (remaining.length >= 3 && sameTeamRounds < 40) {
       sameTeamRounds += 1;
       const activeRemaining = remaining.filter((t) => !isCriticallyIncapacitated(state, t));
+      if (
+        !loggedAllRomanceTurnOnEachOther &&
+        activeRemaining.length >= 3 &&
+        areAllInSameRomance(activeRemaining)
+      ) {
+        loggedAllRomanceTurnOnEachOther = true;
+        turnedOnOwnRomanceInFinale = true;
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: `With only their relationship left standing, the remaining ${activeRemaining.length} romantic partners (${formatTributeNames(activeRemaining)}) reluctantly turn on one another!`,
+          involvedIds: activeRemaining.map((m) => m.id),
+        });
+      }
       const activeFactions = buildEndgameFactions(activeRemaining);
       if (activeFactions.length < 2) {
         finalizePendingCriticalDeaths(state, logs, phaseLabel);
@@ -1230,11 +1266,14 @@ function checkSameTeamOrEndgame(
       return true;
     }
 
-    // Re-evaluate the final 2 survivors
-    return resolveFinalTwoTributes(state, remaining[0], remaining[1], logs, phaseLabel, true);
+    // Re-evaluate the final 2 survivors (if they came from an all-romance finale, apply 2-tribute romance logic)
+    return resolveFinalTwoTributes(state, remaining[0], remaining[1], logs, phaseLabel, true, {
+      useRomanceFinalTwoAfterForcedTurn:
+        turnedOnOwnRomanceInFinale && isInRomanceWith(remaining[0], remaining[1]),
+    });
   }
 
-  // Exactly 2 living tributes on the same team
+  // Exactly 2 living tributes on the same team (or in the same romance)
   return resolveFinalTwoTributes(state, living[0], living[1], logs, phaseLabel, true);
   } finally {
     endDeferredRespectsAndFlush(state, logs);
@@ -1323,12 +1362,13 @@ function resolveFinalTwoTributes(
   tB: TributeState,
   logs: LogEntry[],
   phaseLabel: string,
-  wereAllies: boolean
+  wereAllies: boolean,
+  options?: { useRomanceFinalTwoAfterForcedTurn?: boolean }
 ): boolean {
   if (checkSameDistrictRuleForFinalTwo(state, tA, tB, logs)) {
     return true;
   }
-  const inRomance = tA.loverId === tB.id && tB.loverId === tA.id;
+  const inRomance = isInRomanceWith(tA, tB);
   const effA = getEffectiveMorality(tA);
   const effB = getEffectiveMorality(tB);
   const killedEachOthersLover =
@@ -1353,7 +1393,9 @@ function resolveFinalTwoTributes(
     }
     tA.teamId = null;
     tB.teamId = null;
-    while (tA.alive && tB.alive) {
+    let finalFightSafety = 0;
+    while (tA.alive && tB.alive && finalFightSafety < 30) {
+      finalFightSafety += 1;
       if (isCriticallyIncapacitated(state, tA) && isCriticallyIncapacitated(state, tB)) {
         finalizePendingCriticalDeaths(state, logs, phaseLabel);
         break;
@@ -1395,7 +1437,10 @@ function resolveFinalTwoTributes(
   };
 
   // If the final two have any bad blood between them, they always fight to the death
-  const badBloodReasons = getFinalTwoBadBloodReasons(state, tA, tB);
+  // (unless they just survived a forced all-romance finale turn-on-each-other and are still lovers)
+  const badBloodReasons = options?.useRomanceFinalTwoAfterForcedTurn
+    ? []
+    : getFinalTwoBadBloodReasons(state, tA, tB);
   if (badBloodReasons.length > 0) {
     return forceFinalTwoFightToDeath(
       `Only ${tA.name} and ${tB.name} remain—and with bad blood between them (${badBloodReasons.join('; ')}), neither will back down. They collide in a final fight to the death!`,
@@ -2628,8 +2673,13 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
       const distinctTeams = new Set(
         living.map((t) => t.teamId ?? `solo_${t.id}`)
       );
+      const allInSameRomance =
+        living.length >= 2 &&
+        living.every((a) =>
+          living.every((b) => a.id === b.id || isInRomanceWith(a, b))
+        );
 
-      if (distinctTeams.size === 1) {
+      if (distinctTeams.size === 1 || allInSameRomance) {
         if (living.length === 2) {
           tryFinalEventMercyKill();
         }
@@ -2654,7 +2704,7 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
         if (checkSameDistrictRuleForFinalTwo(state, tA, tB, logs)) {
           break;
         }
-        if (tA.loverId === tB.id && tB.loverId === tA.id) {
+        if (isInRomanceWith(tA, tB)) {
           resolveFinalTwoTributes(state, tA, tB, logs, 'The Final Battle', false);
           break;
         }

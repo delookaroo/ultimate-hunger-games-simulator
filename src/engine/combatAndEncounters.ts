@@ -646,7 +646,13 @@ export function resolveStandoffByStarvation(
     }
     curA.teamId = null;
     curB.teamId = null;
-    while (curA.alive && curB.alive) {
+    let finalCombatSafety = 0;
+    while (curA.alive && curB.alive && finalCombatSafety < 30) {
+      finalCombatSafety += 1;
+      if (isCriticallyIncapacitated(state, curA) && isCriticallyIncapacitated(state, curB)) {
+        finalizePendingCriticalDeaths(state, logs, phaseLabel);
+        break;
+      }
       resolveTeamVsTeamCombat(state, [curA], [curB], logs, phaseLabel);
     }
   }
@@ -1439,12 +1445,15 @@ export function lootFullTeamCampSupplies(
 ): void {
   const livingRaiders = raiders.filter((r) => r.alive);
   if (livingRaiders.length === 0) return;
+  const raiderIds = new Set(livingRaiders.map((r) => r.id));
 
   const targetMap = new Map<string, TributeState>();
-  for (const d of campDefenders) targetMap.set(d.id, d);
+  for (const d of campDefenders) {
+    if (!raiderIds.has(d.id)) targetMap.set(d.id, d);
+  }
   if (campTeamId && state.teams[campTeamId]) {
     for (const m of getTeamMembers(state, campTeamId)) {
-      targetMap.set(m.id, m);
+      if (!raiderIds.has(m.id)) targetMap.set(m.id, m);
     }
   }
   const campOwners = Array.from(targetMap.values());
@@ -2873,11 +2882,14 @@ export function resolveOutnumberedExchange(
       `${defender.name} faces ${curN}-to-1 odds against ${majNames}.`,
     ]);
 
+  let outnumberedSafety = 0;
   while (
     remainingMajority.length > 0 &&
     defender.alive &&
-    !isCriticallyIncapacitated(state, defender)
+    !isCriticallyIncapacitated(state, defender) &&
+    outnumberedSafety < 60
   ) {
+    outnumberedSafety += 1;
     const curN = remainingMajority.length;
     const majoritySnapshot = [...remainingMajority];
     const activeCurN = remainingMajority.length;
@@ -4055,7 +4067,9 @@ export function resolveTeamVsTeamCombat(
     return matchups;
   };
 
-  while (activeA.length > 0 && activeB.length > 0) {
+  let teamCombatSafety = 0;
+  while (activeA.length > 0 && activeB.length > 0 && teamCombatSafety < 60) {
+    teamCombatSafety += 1;
     const matchups = buildTeamRoundMatchups(activeA, activeB);
 
     for (const m of matchups) {
@@ -4322,10 +4336,12 @@ export function resolveChaoticFight(
     state.finalEventOccurred || phaseLabel === 'The Final Battle';
 
   const isWoundedDown = (t: TributeState) =>
-    pendingSpares.some((s) => s.loser.id === t.id);
+    pendingSpares.some((s) => s.loser.id === t.id) || isCriticallyIncapacitated(state, t);
 
   // Round 1 includes fighters + swipers
-  let roundParticipants = shuffle([...fighters, ...swipers]).filter((t) => t.alive);
+  let roundParticipants = shuffle([...fighters, ...swipers]).filter(
+    (t) => t.alive && !isCriticallyIncapacitated(state, t)
+  );
   let roundNum = 1;
 
   const getGroupKey = (t: TributeState): string => t.teamId ?? `solo_${t.id}`;
@@ -4335,7 +4351,7 @@ export function resolveChaoticFight(
     return keys.size > 1;
   };
 
-  while (hasMultipleParties(roundParticipants)) {
+  while (hasMultipleParties(roundParticipants) && roundNum <= 60) {
     const remaining = shuffle(roundParticipants);
     const pairedIds = new Set<string>();
     const activeFights: {
@@ -4521,6 +4537,25 @@ export function resolveChaoticFight(
   }
 
   const winningSet = new Set(roundParticipants.map((t) => t.id));
+  if (roundParticipants.length > 0) {
+    const winnerGroupKeys = new Set(roundParticipants.map(getGroupKey));
+    const victorDecider = getPartyLeader(state, roundParticipants);
+    for (const f of [...fighters, ...swipers]) {
+      if (
+        f.alive &&
+        isCriticallyIncapacitated(state, f) &&
+        !winnerGroupKeys.has(getGroupKey(f)) &&
+        !pendingSpares.some((ps) => ps.loser.id === f.id)
+      ) {
+        pendingSpares.push({
+          loser: f,
+          winner: victorDecider,
+          winnerTeamIdAtFight: victorDecider.teamId,
+          weaponId: victorDecider.weaponId,
+        });
+      }
+    }
+  }
   const chaoticLootOpts =
     skipUnrecognizedBerries || options.disableSpares
       ? {
@@ -4787,7 +4822,7 @@ export function resolveCornucopiaFight(
   try {
 
   const isWoundedDown = (t: TributeState) =>
-    pendingSpares.some((s) => s.loser.id === t.id);
+    pendingSpares.some((s) => s.loser.id === t.id) || isCriticallyIncapacitated(state, t);
 
   const getGroupKey = (t: TributeState): string => t.teamId ?? `solo_${t.id}`;
 
@@ -5179,7 +5214,7 @@ export function resolveCornucopiaFight(
     (t) => t.alive && !isWoundedDown(t) && !fledFighterIds.has(t.id)
   );
   let roundNum = 2;
-  while (!state.gameOver && hasMultipleParties(roundParticipants)) {
+  while (!state.gameOver && hasMultipleParties(roundParticipants) && roundNum <= 60) {
     const groupsMap = new Map<string, TributeState[]>();
     for (const f of roundParticipants) {
       const key = getGroupKey(f);
@@ -5623,6 +5658,27 @@ export function resolveCornucopiaFight(
   }
 
   const winningSet = new Set(roundParticipants.map((t) => t.id));
+  if (!state.gameOver && roundParticipants.length > 0) {
+    const winnerGroupKeys = new Set(roundParticipants.map(getGroupKey));
+    const victorDecider = getPartyLeader(state, roundParticipants);
+    for (const f of [...fighters, ...swipers]) {
+      if (
+        f.alive &&
+        !fledFighterIds.has(f.id) &&
+        !escapedSwiperIds.has(f.id) &&
+        isCriticallyIncapacitated(state, f) &&
+        !winnerGroupKeys.has(getGroupKey(f)) &&
+        !pendingSpares.some((ps) => ps.loser.id === f.id)
+      ) {
+        pendingSpares.push({
+          loser: f,
+          winner: victorDecider,
+          winnerTeamIdAtFight: victorDecider.teamId,
+          weaponId: victorDecider.weaponId,
+        });
+      }
+    }
+  }
   if (!state.gameOver) {
     resolvePendingSpares(
       state,
@@ -6858,7 +6914,9 @@ export function resolveChaseWithOptionalTrapLure(
         });
         let curR = aliveSaved;
         let curC = relevantPursuers;
-        while (curR.length > 0 && curC.length > 0) {
+        let sacCombatSafety = 0;
+        while (curR.length > 0 && curC.length > 0 && sacCombatSafety < 60) {
+          sacCombatSafety += 1;
           resolveGroupEngagementRound(
             state,
             curR,
@@ -6892,7 +6950,9 @@ export function resolveChaseWithOptionalTrapLure(
 
     let curR = aliveR;
     let curC = aliveC;
-    while (curR.length > 0 && curC.length > 0) {
+    let standFightSafety = 0;
+    while (curR.length > 0 && curC.length > 0 && standFightSafety < 60) {
+      standFightSafety += 1;
       resolveGroupEngagementRound(
         state,
         curR,
@@ -6966,7 +7026,9 @@ export function resolveChaseWithOptionalTrapLure(
         text: fightText,
         involvedIds: [...activeFightingRunners.map((r) => r.id), ...activeChasers.map((c) => c.id)],
       });
-      while (activeFightingRunners.length > 0 && activeChasers.length > 0) {
+      let pressSafety = 0;
+      while (activeFightingRunners.length > 0 && activeChasers.length > 0 && pressSafety < 60) {
+        pressSafety += 1;
         resolveGroupEngagementRound(
           state,
           activeFightingRunners,

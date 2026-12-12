@@ -36,6 +36,8 @@ import {
   stealFoodAndWaterFromCamp,
 } from './injuriesAndNeeds';
 import {
+  deduplicateHateReasons,
+  formatHateReasonsList,
   formatNameList,
   formatTributeNames,
   generateKillBlowMessage,
@@ -416,10 +418,7 @@ export function pickPriorityHater(
 
 export function getHateReasons(hater: TributeState, targetId: string): string[] {
   const matching = hater.hatedTributes.filter((h) => h.targetId === targetId);
-  const reasons = Array.from(
-    new Set(matching.map((h) => h.reason.trim()).filter((r) => r.length > 0))
-  );
-  return reasons;
+  return deduplicateHateReasons(matching);
 }
 
 export function formatHateReasonSuffix(
@@ -428,7 +427,7 @@ export function formatHateReasonSuffix(
 ): string {
   const reasons = getHateReasons(hater, targetId);
   if (reasons.length === 0) return '';
-  return ` for ${reasons.join(' and ')}`;
+  return ` for ${formatNameList(reasons)}`;
 }
 
 export function distrustsForUnbelievedAffair(
@@ -3436,7 +3435,7 @@ export function getRomanceHistoryContext(
   const aHatesB = getHateEntriesFor(a, b.id);
   const bHatesA = getHateEntriesFor(b, a.id);
   if (aHatesB.length > 0) {
-    const joined = aHatesB.map((h) => h.reason).join(' and ');
+    const joined = formatHateReasonsList(aHatesB);
     scenarios.push({
       kind: 'despite_hatred',
       label: 'Enemies to Lovers',
@@ -3445,7 +3444,7 @@ export function getRomanceHistoryContext(
     phrases.push(`despite ${a.name} previously hating ${b.name} for ${joined}`);
   }
   if (bHatesA.length > 0) {
-    const joined = bHatesA.map((h) => h.reason).join(' and ');
+    const joined = formatHateReasonsList(bHatesA);
     scenarios.push({
       kind: 'despite_hatred',
       label: 'Enemies to Lovers',
@@ -4003,10 +4002,15 @@ export function getTeamOrgyProbability(
   livingMembers: TributeState[]
 ): number {
   if (livingMembers.length <= 2) return 0;
-  // No one on the team can hate anyone else on the team
+  // No orgy if all living members of the team are already in the same relationship together
+  const allInSameRomance = livingMembers.every((a) =>
+    livingMembers.every((b) => a.id === b.id || isInRomanceWith(a, b))
+  );
+  if (allInSameRomance) return 0;
+  // Orgies are blocked if any teammate hates another teammate outside of a shared romantic relationship
   for (const a of livingMembers) {
     for (const b of livingMembers) {
-      if (a.id !== b.id && doesHate(a, b.id)) return 0;
+      if (a.id !== b.id && doesHate(a, b.id) && !isInRomanceWith(a, b)) return 0;
     }
   }
   const avgCha =
@@ -5260,7 +5264,7 @@ export function recordBetrayal(
       hatedTargets.push({
         targetId: t.id,
         targetName: t.name,
-        reason: hateEntries.map((h) => h.reason).join(' and '),
+        reason: formatHateReasonsList(hateEntries),
       });
     }
     if (
@@ -5563,9 +5567,7 @@ export function buildBetrayalContextNote(
 
   const hatedTargets = uniqueTargets.filter((t) => doesHate(actor, t.id));
   const hateClauseParts = hatedTargets.map((ht) => {
-    const reasons = getHateEntriesFor(actor, ht.id)
-      .map((h) => h.reason)
-      .join(' and ');
+    const reasons = formatHateReasonsList(getHateEntriesFor(actor, ht.id));
     return `${ht.name} out of hatred for ${reasons}`;
   });
 
@@ -5616,9 +5618,7 @@ export function buildBetrayalContextNote(
       hatedTargets.length === 1 &&
       hatedTargets[0].id === romanticTarget.id
     ) {
-      const reasons = getHateEntriesFor(actor, romanticTarget.id)
-        .map((h) => h.reason)
-        .join(' and ');
+      const reasons = formatHateReasonsList(getHateEntriesFor(actor, romanticTarget.id));
       return ` ${actor.name} even turned on ${ap.poss} romantic partner ${romanticTarget.name} out of hatred for ${reasons}.`;
     }
     return ` ${actor.name} even turned on ${ap.poss} romantic partner ${romanticTarget.name}, and ${motiveClause}.`;
