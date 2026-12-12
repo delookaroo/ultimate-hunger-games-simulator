@@ -142,13 +142,23 @@ export function getKarmaLuckScore(t: TributeState): number {
 
 export function computeTributeSexCounts(state: EngineState): Map<string, number> {
   const sexTotal = new Map<string, number>();
+  const addSingle = (id: string, count: number) => {
+    if (count <= 0) return;
+    sexTotal.set(id, (sexTotal.get(id) ?? 0) + count);
+  };
   const addCount = (idA: string, idB: string, count: number) => {
     if (count <= 0) return;
-    sexTotal.set(idA, (sexTotal.get(idA) ?? 0) + count);
-    sexTotal.set(idB, (sexTotal.get(idB) ?? 0) + count);
+    addSingle(idA, count);
+    addSingle(idB, count);
   };
   for (const rom of state.romanceHistory) {
-    addCount(rom.tributeAId, rom.tributeBId, rom.intimateCount);
+    if (rom.memberIntimateCounts && Object.keys(rom.memberIntimateCounts).length > 0) {
+      for (const [mId, count] of Object.entries(rom.memberIntimateCounts)) {
+        addSingle(mId, count);
+      }
+    } else {
+      addCount(rom.tributeAId, rom.tributeBId, rom.intimateCount);
+    }
   }
   for (const sa of state.secretAffairs ?? []) {
     if (sa.romanceRecordId) continue;
@@ -158,6 +168,11 @@ export function computeTributeSexCounts(state: EngineState): Map<string, number>
   }
   for (const ended of state.endedSecretAffairIntimacy ?? []) {
     addCount(ended.tributeAId, ended.tributeBId, ended.count);
+  }
+  for (const t of Object.values(state.tributes)) {
+    if (t.stats.orgyCount && t.stats.orgyCount > 0) {
+      addSingle(t.id, t.stats.orgyCount);
+    }
   }
   return sexTotal;
 }
@@ -621,7 +636,29 @@ export function computeSimulationTrophies(state: EngineState): TrophyAward[] {
     };
 
     for (const rom of state.romanceHistory) {
-      addIntimacy(rom.tributeAId, rom.tributeAName, rom.tributeBId, rom.tributeBName, rom.intimateCount);
+      if (rom.memberIntimateCounts && Object.keys(rom.memberIntimateCounts).length > 0) {
+        const allIds =
+          rom.allMemberIds && rom.allMemberIds.length >= 2
+            ? rom.allMemberIds
+            : [rom.tributeAId, rom.tributeBId];
+        const allNames =
+          rom.allMemberNames && rom.allMemberNames.length === allIds.length
+            ? rom.allMemberNames
+            : allIds.map((id) => state.tributes[id]?.name ?? id);
+        for (let i = 0; i < allIds.length; i++) {
+          const id = allIds[i];
+          const c = rom.memberIntimateCounts[id] ?? 0;
+          if (c <= 0) continue;
+          sexTotal.set(id, (sexTotal.get(id) ?? 0) + c);
+          const others = allNames.filter((_, idx) => idx !== i);
+          const partnerLabel = others.length > 1 ? others.join(' & ') : others[0] ?? 'Partner';
+          const map = sexPartners.get(id) ?? new Map<string, number>();
+          map.set(partnerLabel, (map.get(partnerLabel) ?? 0) + c);
+          sexPartners.set(id, map);
+        }
+      } else {
+        addIntimacy(rom.tributeAId, rom.tributeAName, rom.tributeBId, rom.tributeBName, rom.intimateCount);
+      }
     }
     for (const sa of state.secretAffairs ?? []) {
       if (sa.romanceRecordId) continue;
@@ -634,6 +671,15 @@ export function computeSimulationTrophies(state: EngineState): TrophyAward[] {
     }
     for (const ended of state.endedSecretAffairIntimacy ?? []) {
       addIntimacy(ended.tributeAId, ended.tributeAName, ended.tributeBId, ended.tributeBName, ended.count);
+    }
+    for (const t of tributes) {
+      const orgies = t.stats.orgyCount ?? 0;
+      if (orgies > 0) {
+        sexTotal.set(t.id, (sexTotal.get(t.id) ?? 0) + orgies);
+        const map = sexPartners.get(t.id) ?? new Map<string, number>();
+        map.set('Team Orgy', (map.get('Team Orgy') ?? 0) + orgies);
+        sexPartners.set(t.id, map);
+      }
     }
 
     if (sexTotal.size > 0) {
@@ -665,13 +711,22 @@ export function computeSimulationTrophies(state: EngineState): TrophyAward[] {
   if (state.romanceHistory.length > 0) {
     const partnerSets = new Map<string, Map<string, string>>();
     for (const rom of state.romanceHistory) {
-      const setA = partnerSets.get(rom.tributeAId) ?? new Map<string, string>();
-      setA.set(rom.tributeBId, rom.tributeBName);
-      partnerSets.set(rom.tributeAId, setA);
-
-      const setB = partnerSets.get(rom.tributeBId) ?? new Map<string, string>();
-      setB.set(rom.tributeAId, rom.tributeAName);
-      partnerSets.set(rom.tributeBId, setB);
+      const ids =
+        rom.allMemberIds && rom.allMemberIds.length >= 2
+          ? rom.allMemberIds
+          : [rom.tributeAId, rom.tributeBId];
+      const names =
+        rom.allMemberNames && rom.allMemberNames.length === ids.length
+          ? rom.allMemberNames
+          : [rom.tributeAName, rom.tributeBName];
+      for (let i = 0; i < ids.length; i++) {
+        for (let j = 0; j < ids.length; j++) {
+          if (i === j) continue;
+          const setI = partnerSets.get(ids[i]) ?? new Map<string, string>();
+          setI.set(ids[j], names[j]);
+          partnerSets.set(ids[i], setI);
+        }
+      }
     }
     addMaxTrophy({
       id: 'heartthrob',

@@ -112,9 +112,30 @@ export function buildFullChronicleTxt(pages: SimulationPage[]): string {
         const status = r.isCurrent
           ? 'Active at end'
           : `Ended (${r.endedPhaseLabel ?? '?'}): ${r.endedDetail ?? r.endedReason ?? 'Ended'}`;
+        const membersLabel =
+          r.allMemberNames && r.allMemberNames.length > 2
+            ? r.allMemberNames
+                .map((n, idx) => `${n} (D${r.allMemberDistricts?.[idx] ?? '?'})`)
+                .join(' & ')
+            : `${r.tributeAName} (D${r.districtA}) & ${r.tributeBName} (D${r.districtB})`;
         lines.push(
-          `  • ${r.tributeAName} (D${r.districtA}) & ${r.tributeBName} (D${r.districtB})${tag} — Started ${r.startedPhaseLabel}; ${status}`
+          `  • ${membersLabel}${tag} — Started ${r.startedPhaseLabel}; ${status}`
         );
+        if (r.membershipEvents && r.membershipEvents.length > 0) {
+          for (const ev of r.membershipEvents) {
+            const action =
+              ev.kind === 'joined'
+                ? 'joined'
+                : ev.kind === 'kicked_out'
+                ? 'kicked out'
+                : ev.kind === 'died'
+                ? 'died'
+                : 'left';
+            lines.push(
+              `      - [${ev.phaseLabel}] ${ev.tributeName} (D${ev.district}) ${action}${ev.detail ? ` (${ev.detail})` : ''}`
+            );
+          }
+        }
       }
       lines.push('');
     }

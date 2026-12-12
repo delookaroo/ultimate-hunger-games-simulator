@@ -53,15 +53,29 @@ export const RelationshipKillGraph: React.FC<RelationshipKillGraphProps> = ({
       }
     }
     for (const r of romances) {
-      if (rosterById.has(r.tributeAId) && rosterById.has(r.tributeBId)) {
-        const isAffair = Boolean(r.isSecretAffair || r.startedAsSecretAffair);
-        list.push({
-          id: `r_${r.id}`,
-          from: r.tributeAId,
-          to: r.tributeBId,
-          kind: isAffair ? 'affair' : 'romance',
-          label: `${r.tributeAName} & ${r.tributeBName} (${isAffair ? 'Secret Affair' : 'Romance'}, ${r.startedPhaseLabel})`,
-        });
+      const isAffair = Boolean(r.isSecretAffair || r.startedAsSecretAffair);
+      const memberIds =
+        r.allMemberIds && r.allMemberIds.length >= 2
+          ? r.allMemberIds
+          : [r.tributeAId, r.tributeBId];
+      const memberNames =
+        r.allMemberNames && r.allMemberNames.length === memberIds.length
+          ? r.allMemberNames
+          : memberIds.map((id) => rosterById.get(id)?.name ?? id);
+      for (let i = 0; i < memberIds.length; i++) {
+        for (let j = i + 1; j < memberIds.length; j++) {
+          const idA = memberIds[i];
+          const idB = memberIds[j];
+          if (rosterById.has(idA) && rosterById.has(idB)) {
+            list.push({
+              id: `r_${r.id}_${i}_${j}`,
+              from: idA,
+              to: idB,
+              kind: isAffair ? 'affair' : 'romance',
+              label: `${memberNames[i]} & ${memberNames[j]} (${isAffair ? 'Secret Affair' : 'Romance'}, ${r.startedPhaseLabel})`,
+            });
+          }
+        }
       }
     }
     for (const b of betrayals) {

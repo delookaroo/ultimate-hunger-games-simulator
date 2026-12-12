@@ -882,30 +882,46 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     </p>
                   ) : (
                     <div className="divide-y divide-[#2A3441]">
-                      {(page.romancesSnapshot ?? []).map((rom) => (
-                        <div
-                          key={rom.id}
-                          className="py-2.5 first:pt-0 last:pb-0 text-xs space-y-0.5"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className={`font-semibold truncate ${
-                                rom.isSecretAffair ? 'text-[#F59E0B]' : 'text-[#F472B6]'
-                              }`}
-                            >
-                              {rom.tributeAName} &amp; {rom.tributeBName}
-                            </span>
-                            {rom.isSecretAffair && (
-                              <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-[#F59E0B]">
-                                Secret Affair
+                      {(page.romancesSnapshot ?? []).map((rom) => {
+                        const names =
+                          rom.allMemberNames && rom.allMemberNames.length >= 2
+                            ? rom.allMemberNames
+                            : [rom.tributeAName, rom.tributeBName];
+                        const districts =
+                          rom.allMemberDistricts && rom.allMemberDistricts.length >= 2
+                            ? rom.allMemberDistricts
+                            : [rom.districtA, rom.districtB];
+                        const displayNames =
+                          names.length <= 2
+                            ? `${names[0]} & ${names[1]}`
+                            : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+                        const displayDistricts =
+                          districts.length <= 2
+                            ? `District ${districts[0]} & District ${districts[1]}`
+                            : `Districts ${districts.join(', ')}`;
+                        return (
+                          <div
+                            key={rom.id}
+                            className="py-2.5 first:pt-0 last:pb-0 text-xs space-y-0.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={`font-semibold truncate ${
+                                  rom.isSecretAffair ? 'text-[#F59E0B]' : 'text-[#F472B6]'
+                                }`}
+                              >
+                                {displayNames}
                               </span>
-                            )}
+                              {rom.isSecretAffair && (
+                                <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-[#F59E0B]">
+                                  Secret Affair
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[#94A3B8]">{displayDistricts}</div>
                           </div>
-                          <div className="text-[#94A3B8]">
-                            District {rom.districtA} &amp; District {rom.districtB}
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>

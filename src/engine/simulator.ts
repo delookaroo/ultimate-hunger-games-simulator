@@ -137,8 +137,17 @@ function buildRosterSnapshot(state: EngineState): TributeSnapshot[] {
     const team = t.teamId ? state.teams[t.teamId] : null;
     const leaderName =
       team && state.tributes[team.leaderId] ? state.tributes[team.leaderId].name : null;
+    const partnerIds =
+      t.loverIds && t.loverIds.length > 0
+        ? t.loverIds
+        : t.loverId
+        ? [t.loverId]
+        : [];
+    const partnerNames = partnerIds
+      .map((pid) => state.tributes[pid]?.name)
+      .filter((n): n is string => Boolean(n));
     const loverName =
-      t.loverId && state.tributes[t.loverId] ? state.tributes[t.loverId].name : null;
+      partnerNames.length > 0 ? formatNameList(partnerNames) : null;
     const secretAffairNames = state.secretAffairs
       .filter((sa) => sa.partnerAId === t.id || sa.partnerBId === t.id)
       .map((sa) => {
@@ -267,7 +276,12 @@ function buildCurrentRomancesSnapshot(state: EngineState): RomanceRecord[] {
   return state.romanceHistory
     .filter((r) => {
       if (!r.isCurrent) return false;
-      if (!state.tributes[r.tributeAId]?.alive || !state.tributes[r.tributeBId]?.alive) {
+      const memberIds =
+        r.memberIds && r.memberIds.length > 0
+          ? r.memberIds
+          : [r.tributeAId, r.tributeBId];
+      const livingMembers = memberIds.filter((id) => state.tributes[id]?.alive);
+      if (livingMembers.length < 2) {
         return false;
       }
       if (r.isSecretAffair) {
@@ -547,6 +561,7 @@ export function createInitialSimulation(
       pendingCriticalDeathIsSuicide: false,
       hasHerpes: resolvedConfig.herpesEnabled ? rollChance(0.1) : false,
       loverId: null,
+      loverIds: [],
       wasEverInRomance: false,
       cheatedOnById: null,
       cheatedWithId: null,
@@ -557,6 +572,7 @@ export function createInitialSimulation(
       dumpedByIds: [],
       hatedTributes: [],
       killedLoverOfIds: [],
+      forgivenLoverKillerBetrayalIds: [],
       killedLoverDetails: [],
       killedAllyGrudges: [],
       sparedByIds: [],
@@ -591,6 +607,7 @@ export function createInitialSimulation(
     deathLog: [],
     deathsThisCycle: [],
     romanceHistory: [],
+    orgyCount: 0,
     secretAffairs: [],
     endedSecretAffairIntimacy: [],
     arenaEventHistory: [],

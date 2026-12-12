@@ -68,7 +68,9 @@ import {
   getAllianceHateConflict,
   getHatePriority,
   getKilledAllyGrudgeInfo,
+  getTeamHateSpareMultiplier,
   hasHate,
+  isInRomanceWith,
   isInvolvedInAffairAgainst,
   markBetrayalBlacklist,
   mergePartiesIntoTeam,
@@ -76,6 +78,7 @@ import {
   recordBetrayal,
   recordLifeDebt,
   registerSupplyMutinyCombatHandlers,
+  removeTributeFromActiveRomance,
 } from './teamsAndSocial';
 import {
   canUseWeapon,
@@ -2229,10 +2232,11 @@ export function resolvePendingSpares(
       decider = lifeDebtRepayer;
     }
 
+    const hateSpare = getTeamHateSpareMultiplier(state, winningSurvivors, [loser]);
     const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
     const isLifeDebtRepayment = livingCount > 2 && lifeDebtRepayer !== null;
     const spareProb =
-      options?.disableSpares || livingCount <= 2 || teamWidow !== null || teamHaterInfo !== null
+      options?.disableSpares || livingCount <= 2
         ? 0
         : isLifeDebtRepayment
         ? 1
@@ -2240,7 +2244,7 @@ export function resolvePendingSpares(
             getEffectiveMorality(decider),
             loser.cha,
             winnerTeamSize
-          );
+          ) * hateSpare.multiplier;
 
     const isBeggingForDeath = Boolean(
       loser.pendingCriticalDeath && loser.pendingCriticalDeathIsSuicide
@@ -2265,10 +2269,10 @@ export function resolvePendingSpares(
           ? getTeamMembers(state, oldTeamIdBeforeJoin).filter((m) => m.id !== loser.id)
           : [];
       const leavingLivingAllies = oldTeamOtherLiving.length > 0;
-      const abandonedPartner =
-        leavingLivingAllies && loser.loverId
-          ? oldTeamOtherLiving.find((m) => m.id === loser.loverId) ?? null
-          : null;
+      const abandonedPartners = leavingLivingAllies
+        ? oldTeamOtherLiving.filter((m) => isInRomanceWith(loser, m))
+        : [];
+      const abandonedPartner = abandonedPartners[0] ?? null;
 
       const oldTeamMembersForRule =
         oldTeamIdBeforeJoin && state.teams[oldTeamIdBeforeJoin]
@@ -2285,8 +2289,8 @@ export function resolvePendingSpares(
       } else if (leavingLivingAllies) {
         const loserEff = getEffectiveMorality(loser);
         if (loserEff === 'good') {
-          joinChance = abandonedPartner ? 0 : joinChance * 0.5;
-        } else if (loserEff === 'neutral' && abandonedPartner) {
+          joinChance = abandonedPartners.length > 0 ? 0 : joinChance * 0.5;
+        } else if (loserEff === 'neutral' && abandonedPartners.length > 0) {
           joinChance *= 0.5;
         }
       }
@@ -2334,28 +2338,25 @@ export function resolvePendingSpares(
             }
           }
 
-          if (abandonedPartner && abandonedPartner.alive) {
-            loser.loverId = null;
-            abandonedPartner.loverId = null;
-            for (const r of state.romanceHistory) {
-              if (
-                r.isCurrent &&
-                ((r.tributeAId === loser.id && r.tributeBId === abandonedPartner.id) ||
-                  (r.tributeAId === abandonedPartner.id && r.tributeBId === loser.id))
-              ) {
-                r.isCurrent = false;
-                r.endedReason = 'breakup';
-                r.endedPhaseLabel = phaseLabel;
-                r.endedDetail = `${loser.name} left the team to join enemies after being spared`;
-              }
-            }
-            addHate(
-              abandonedPartner,
+          if (abandonedPartners.length > 0) {
+            removeTributeFromActiveRomance(
+              state,
               loser,
-              'partner_abandoned_team',
-              'abandoning the team to join enemies after being spared'
+              phaseLabel,
+              'left',
+              `${loser.name} left the team to join enemies after being spared`,
+              'breakup'
             );
-            breakupSuffix = ` This betrayal ends ${loser.name} and ${abandonedPartner.name}'s relationship, leaving ${abandonedPartner.name} hating ${loser.name}.`;
+            for (const ap of abandonedPartners) {
+              addHate(
+                ap,
+                loser,
+                'partner_abandoned_team',
+                'abandoning the team to join enemies after being spared'
+              );
+            }
+            const apNames = formatTributeNames(abandonedPartners);
+            breakupSuffix = ` This betrayal ends ${loser.name}'s relationship with ${apNames}, leaving ${apNames} hating ${loser.name}.`;
           }
 
           dissolveTeamIfSingle(
@@ -3651,38 +3652,33 @@ function tryPreCombatDefection(
       );
     }
 
-    // End romantic relationship if partner remained loyal on the old team
+    // End romantic relationship if partner(s) remained loyal on the old team
     let breakupNote = '';
-    if (defector.loverId && loyalTeammates.some((l) => l.id === defector.loverId)) {
-      const partner = state.tributes[defector.loverId];
-      if (partner && partner.alive) {
-        defector.loverId = null;
-        partner.loverId = null;
-        for (const r of state.romanceHistory) {
-          if (
-            r.isCurrent &&
-            ((r.tributeAId === defector.id && r.tributeBId === partner.id) ||
-              (r.tributeAId === partner.id && r.tributeBId === defector.id))
-          ) {
-            r.isCurrent = false;
-            r.endedReason = 'breakup';
-            r.endedPhaseLabel = phaseLabel;
-            r.endedDetail = `${defector.name} tried to defect to the enemy before combat`;
-          }
-        }
+    const loyalPartners = loyalTeammates.filter((l) => l.alive && isInRomanceWith(defector, l));
+    if (loyalPartners.length > 0) {
+      removeTributeFromActiveRomance(
+        state,
+        defector,
+        phaseLabel,
+        'left',
+        `${defector.name} tried to defect to the enemy before combat`,
+        'breakup'
+      );
+      for (const partner of loyalPartners) {
         addHate(
           partner,
           defector,
           'partner_abandoned_team',
           'trying to defect to the enemy during a fight'
         );
-        breakupNote = ` ${partner.name} breaks up with ${defector.name} on the spot and hates ${getPronouns(defector).obj} for the betrayal.`;
       }
+      const partnerNames = formatTributeNames(loyalPartners);
+      breakupNote = ` ${partnerNames} ${pv(loyalPartners, 'breaks', 'break')} up with ${defector.name} on the spot and ${pv(loyalPartners, 'hates', 'hate')} ${getPronouns(defector).obj} for the betrayal.`;
     }
 
     // Assess hatred / murdered-lover status on enemy team:
-    // Impossible if defector killed the romantic partner of the party leader and/or temporary leader;
-    // 1/4 odds if defector killed another teammate's romantic partner; 1/2 odds if hated for any other reason.
+    // Impossible ONLY if a temporary leader is deciding and defector killed the absent regular team leader's romantic partner;
+    // 1/4 odds if defector killed any teammate's or present leader's romantic partner; 1/2 odds if hated for any other reason.
     const biggerLeaderBefore = getPartyLeader(state, biggerSide);
     const defectHateStatus = assessPersuasionHateStatus(
       state,
@@ -3701,31 +3697,23 @@ function tryPreCombatDefection(
       enemyTeamCount + 1 <= state.config.teamSizeCap &&
       enemyTeamCount + 1 < livingCount;
 
-    if (defectHateStatus.killedLeaderLover) {
-      const widowedLeader =
-        defectHateStatus.hatersInTarget.find(
-          (h) =>
-            h.highestCategory === 'killed_lover' &&
-            (h.hater.id === defectHateStatus.targetPresentLeader.id ||
-              h.hater.id === defectHateStatus.targetTeamLeader.id)
-        )?.hater ??
-        enemyHater ??
-        biggerLeaderBefore;
-      const reasonSuffix = formatHateReasonSuffix(widowedLeader, defector.id);
+    if (defectHateStatus.blockedByAbsentLeaderLoverMurder) {
+      const regularLeader = defectHateStatus.targetTeamLeader;
+      const reasonSuffix = formatHateReasonSuffix(regularLeader, defector.id);
       failedDefectors.push(defector);
       recordBetrayal(state, {
         phaseLabel,
         betrayer: defector,
         kind: 'combat_defection',
-        summary: `${defector.name} tried to defect to ${biggerLeaderBefore.name}'s side before combat, but ${widowedLeader.name} rejected ${getPronouns(defector).obj} out of hatred.`,
+        summary: `${defector.name} tried to defect to ${biggerLeaderBefore.name}'s side before combat, but ${biggerLeaderBefore.name} refused to forgive ${defector.name} on ${regularLeader.name}'s behalf.`,
         targets: loyalTeammates,
       });
       logs.push({
         id: nextId('log'),
         category: 'social',
-        text: `Outnumbered, ${defector.name} tries to betray ${getPronouns(defector).poss} team and switch sides to ${formatTributeNames(biggerSide)}, but ${widowedLeader.name} refuses because ${getPronouns(widowedLeader).subj} ${v(widowedLeader, 'hates', 'hate')} ${defector.name}${reasonSuffix}!${breakupNote}`,
+        text: `Outnumbered, ${defector.name} tries to betray ${getPronouns(defector).poss} team and switch sides to ${formatTributeNames(biggerSide)}, but temporary leader ${biggerLeaderBefore.name} refuses—${getPronouns(biggerLeaderBefore).subj} cannot forgive ${defector.name} on team leader ${regularLeader.name}'s behalf${reasonSuffix}!${breakupNote}`,
         involvedIds: Array.from(
-          new Set([defector.id, widowedLeader.id, ...loyalTeammates.map((m) => m.id)])
+          new Set([defector.id, biggerLeaderBefore.id, regularLeader.id, ...loyalTeammates.map((m) => m.id)])
         ),
       });
     } else if (!capAllows) {
@@ -5964,8 +5952,9 @@ function triggerTrapOnParty(
         decider.teamId && state.teams[decider.teamId]
           ? getTeamMembers(state, decider.teamId).length
           : aliveOwners.length;
+      const ownerHateSpare = getTeamHateSpareMultiplier(state, aliveOwners, [unlucky]);
       const spProb =
-        livingCount <= 2 || teamWidowOwner !== null || teamHaterOwner !== null
+        livingCount <= 2
           ? 0
           : isLifeDebtRepayment
           ? 1
@@ -5973,7 +5962,7 @@ function triggerTrapOnParty(
               getEffectiveMorality(decider),
               unlucky.cha,
               ownerFullSize
-            );
+            ) * ownerHateSpare.multiplier;
       if (rollChance(spProb)) {
         recordLifeDebt(unlucky, decider);
         recordGoodDeed(decider, unlucky, state, 'sparing their life');
@@ -6147,8 +6136,9 @@ export function resolveChaseWithOptionalTrapLure(
             (id) => state.tributes[id]?.alive
           ).length;
           const isLifeDebtRepayment = livingCount > 2 && lifeDebtRunner !== null;
+          const runnerHateSpare = getTeamHateSpareMultiplier(state, aliveRunners, [victim]);
           const spProb =
-            livingCount <= 2 || teamWidowRunner !== null || teamHaterRunner !== null
+            livingCount <= 2
               ? 0
               : isLifeDebtRepayment
               ? 1
@@ -6156,7 +6146,7 @@ export function resolveChaseWithOptionalTrapLure(
                   getEffectiveMorality(decider),
                   victim.cha,
                   aliveRunners.length
-                );
+                ) * runnerHateSpare.multiplier;
           if (rollChance(spProb)) {
             recordLifeDebt(victim, decider);
             logs.push({

@@ -1179,6 +1179,24 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                     rom.isSecretAffair ? 'Secret affair active at end' : 'Together at end'
                   }`
                 : `Started ${rom.startedPhaseLabel} · Ended ${rom.endedPhaseLabel ?? 'later'} (${reasonLabel})`;
+              const allNames =
+                rom.allMemberNames && rom.allMemberNames.length >= 2
+                  ? rom.allMemberNames
+                  : [rom.tributeAName, rom.tributeBName];
+              const allDistricts =
+                rom.allMemberDistricts && rom.allMemberDistricts.length >= 2
+                  ? rom.allMemberDistricts
+                  : [rom.districtA, rom.districtB];
+              const memberDisplay =
+                allNames.length <= 2
+                  ? `${allNames[0]} & ${allNames[1]}`
+                  : `${allNames.slice(0, -1).join(', ')} & ${allNames[allNames.length - 1]}`;
+              const districtDisplay =
+                allDistricts.length <= 2
+                  ? `District ${allDistricts[0]} & District ${allDistricts[1]}`
+                  : `Districts ${allDistricts.join(', ')}`;
+              const isMultiPerson =
+                (rom.maxMemberCount ?? allNames.length) > 2 || allNames.length > 2;
               return (
                 <div
                   key={rom.id}
@@ -1187,10 +1205,15 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                       <span className="text-sm font-semibold text-[#F472B6]">
-                        {rom.tributeAName} &amp; {rom.tributeBName}
+                        {memberDisplay}
                       </span>
+                      {isMultiPerson && (
+                        <span className="ml-2 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide border border-[#F472B6]/40 bg-[#F472B6]/10 text-[#F9A8D4]">
+                          {allNames.length}-Person Relationship
+                        </span>
+                      )}
                       <span className="text-xs text-[#94A3B8] ml-2">
-                        District {rom.districtA} &amp; District {rom.districtB} · {statusText}
+                        {districtDisplay} · {statusText}
                       </span>
                     </div>
                     {rom.intimateCount > 0 && (
@@ -1216,6 +1239,38 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                           {rom.isCurrent ? ' through the end of the Games' : ''}
                         </span>
                       )}
+                    </div>
+                  )}
+
+                  {rom.membershipEvents && rom.membershipEvents.length > 0 && (
+                    <div className="text-xs text-[#CBD5E1] space-y-0.5 pl-2 border-l border-[#F472B6]/35">
+                      {rom.membershipEvents.map((ev, evIdx) => {
+                        const actionLabel =
+                          ev.kind === 'joined'
+                            ? 'joined the relationship'
+                            : ev.kind === 'kicked_out'
+                            ? 'was kicked out of the relationship'
+                            : ev.kind === 'died'
+                            ? 'died'
+                            : 'left the relationship';
+                        const actionColor =
+                          ev.kind === 'joined'
+                            ? 'text-[#34D399]'
+                            : ev.kind === 'died'
+                            ? 'text-[#EF4444]'
+                            : 'text-[#FBBF24]';
+                        return (
+                          <div key={`${rom.id}_mem_${evIdx}`}>
+                            <span className="text-[#94A3B8]">{ev.phaseLabel}:</span>{' '}
+                            <span className={`font-medium ${actionColor}`}>
+                              {ev.tributeName} (D{ev.district}) {actionLabel}
+                            </span>
+                            {ev.detail ? (
+                              <span className="text-[#94A3B8]"> — {ev.detail}</span>
+                            ) : null}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
 

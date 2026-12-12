@@ -215,6 +215,7 @@ export interface TributeState {
   // Social & Sponsors
   hasHerpes: boolean;
   loverId: string | null;
+  loverIds: string[];
   wasEverInRomance: boolean;
   hadLoverDie?: boolean;
   cheatedOnById: string | null;
@@ -229,6 +230,7 @@ export interface TributeState {
   dumpedByIds: string[];
   hatedTributes: HateEntry[];
   killedLoverOfIds: string[];
+  forgivenLoverKillerBetrayalIds: string[];
   killedLoverDetails: {
     widowId: string;
     partnerId: string;
@@ -356,6 +358,7 @@ export interface TributeCareerStats {
   goodDeedDetails: string[];
   badDeedsCommitted: number;
   badDeedDetails: string[];
+  orgyCount?: number;
 }
 
 export interface TrophyWinner {
@@ -381,6 +384,7 @@ export interface TeamState {
   trap: TrapType | null;
   trapOwnerId?: string | null;
   trapDormant?: boolean;
+  orgyOccurred?: boolean;
 }
 
 export interface SimulationConfig {
@@ -594,7 +598,8 @@ export interface RomanceSpecialScenario {
     | 'reunited_after_breakup'
     | 'with_cheating_ex'
     | 'with_affair_partner'
-    | 'despite_hatred';
+    | 'despite_hatred'
+    | 'with_lover_killer';
   label: string;
   detail: string;
 }
@@ -606,6 +611,15 @@ export interface RomanceDeathDetail {
   killerName?: string | null;
 }
 
+export interface RomanceMembershipEvent {
+  phaseLabel: string;
+  kind: 'joined' | 'left' | 'kicked_out' | 'died';
+  tributeId: string;
+  tributeName: string;
+  district?: number;
+  detail?: string;
+}
+
 export interface RomanceRecord {
   id: string;
   tributeAId: string;
@@ -614,6 +628,14 @@ export interface RomanceRecord {
   tributeBId: string;
   tributeBName: string;
   districtB: number;
+  memberIds?: string[];
+  allMemberIds?: string[];
+  allMemberNames?: string[];
+  allMemberDistricts?: number[];
+  maxMemberCount?: number;
+  memberIntimateCounts?: Record<string, number>;
+  involvesLoverKiller?: boolean;
+  membershipEvents?: RomanceMembershipEvent[];
   startedPhaseLabel: string;
   endedPhaseLabel: string | null;
   isCurrent: boolean;
@@ -821,6 +843,7 @@ export interface EngineState {
   deathLog: DeathRecord[];
   deathsThisCycle: DeathRecord[];
   romanceHistory: RomanceRecord[];
+  orgyCount?: number;
   arenaEventHistory: ArenaEventRecord[];
   teamHistory: TeamRecord[];
   betrayalHistory: BetrayalRecord[];

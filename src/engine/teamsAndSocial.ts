@@ -75,6 +75,250 @@ export function recordLifeDebt(victim: TributeState, sparer: TributeState): void
   }
 }
 
+export function getPartnerIds(t: TributeState): string[] {
+  if (t.loverIds && t.loverIds.length > 0) return t.loverIds;
+  return t.loverId ? [t.loverId] : [];
+}
+
+export function syncLoverId(t: TributeState): void {
+  if (!t.loverIds) {
+    t.loverIds = t.loverId ? [t.loverId] : [];
+  }
+  const unique: string[] = [];
+  for (const id of t.loverIds) {
+    if (id && id !== t.id && !unique.includes(id)) {
+      unique.push(id);
+    }
+  }
+  t.loverIds = unique;
+  t.loverId = unique[0] ?? null;
+}
+
+export function getLivingPartners(state: EngineState, t: TributeState): TributeState[] {
+  return getPartnerIds(t)
+    .map((id) => state.tributes[id])
+    .filter((p): p is TributeState => Boolean(p && p.alive));
+}
+
+export function hasLivingPartner(state: EngineState, t: TributeState): boolean {
+  return getLivingPartners(state, t).length > 0;
+}
+
+export function isInRomanceWith(a: TributeState, b: TributeState): boolean {
+  return getPartnerIds(a).includes(b.id) && getPartnerIds(b).includes(a.id);
+}
+
+export function addRomanticLink(a: TributeState, b: TributeState): void {
+  if (a.id === b.id) return;
+  if (!a.loverIds) a.loverIds = a.loverId ? [a.loverId] : [];
+  if (!b.loverIds) b.loverIds = b.loverId ? [b.loverId] : [];
+  if (!a.loverIds.includes(b.id)) a.loverIds.push(b.id);
+  if (!b.loverIds.includes(a.id)) b.loverIds.push(a.id);
+  syncLoverId(a);
+  syncLoverId(b);
+  a.wasEverInRomance = true;
+  b.wasEverInRomance = true;
+}
+
+export function removeRomanticLink(a: TributeState, b: TributeState): void {
+  if (!a.loverIds) a.loverIds = a.loverId ? [a.loverId] : [];
+  if (!b.loverIds) b.loverIds = b.loverId ? [b.loverId] : [];
+  a.loverIds = a.loverIds.filter((id) => id !== b.id);
+  b.loverIds = b.loverIds.filter((id) => id !== a.id);
+  syncLoverId(a);
+  syncLoverId(b);
+}
+
+export function getRomanceMemberIds(r: RomanceRecord): string[] {
+  if (r.memberIds && r.memberIds.length > 0) return r.memberIds;
+  return [r.tributeAId, r.tributeBId];
+}
+
+export function findActiveRomanceForTribute(
+  state: EngineState,
+  tributeId: string
+): RomanceRecord | undefined {
+  return state.romanceHistory.find((r) => {
+    if (!r.isCurrent || r.isSecretAffair) return false;
+    return getRomanceMemberIds(r).includes(tributeId);
+  });
+}
+
+export function incrementRomanceIntimacy(
+  rom: RomanceRecord | undefined,
+  participants: TributeState[]
+): void {
+  if (!rom) return;
+  if (!rom.memberIntimateCounts) {
+    rom.memberIntimateCounts = {};
+    const existingIds = getRomanceMemberIds(rom);
+    for (const id of existingIds) {
+      rom.memberIntimateCounts[id] = rom.intimateCount;
+    }
+  }
+  rom.intimateCount += 1;
+  for (const p of participants) {
+    rom.memberIntimateCounts[p.id] = (rom.memberIntimateCounts[p.id] ?? 0) + 1;
+  }
+}
+
+export function createOfficialRomanceRecord(
+  a: TributeState,
+  b: TributeState,
+  startedPhaseLabel: string,
+  initialIntimateCount: number,
+  extra?: Partial<RomanceRecord>
+): RomanceRecord {
+  const memberIntimateCounts: Record<string, number> = {
+    [a.id]: initialIntimateCount,
+    [b.id]: initialIntimateCount,
+  };
+  return {
+    id: nextId('rom'),
+    tributeAId: a.id,
+    tributeAName: a.name,
+    districtA: a.district,
+    tributeBId: b.id,
+    tributeBName: b.name,
+    districtB: b.district,
+    memberIds: [a.id, b.id],
+    allMemberIds: [a.id, b.id],
+    allMemberNames: [a.name, b.name],
+    allMemberDistricts: [a.district, b.district],
+    maxMemberCount: 2,
+    memberIntimateCounts,
+    startedPhaseLabel,
+    endedPhaseLabel: null,
+    isCurrent: true,
+    endedReason: null,
+    intimateCount: initialIntimateCount,
+    ...extra,
+  };
+}
+
+export function removeTributeFromActiveRomance(
+  state: EngineState,
+  leaver: TributeState,
+  phaseLabel: string,
+  kind: 'left' | 'kicked_out',
+  detail: string,
+  endedReason: RomanceRecord['endedReason']
+): { remainingPartners: TributeState[]; romanceContinued: boolean } {
+  const partners = getLivingPartners(state, leaver);
+  for (const pid of [...getPartnerIds(leaver)]) {
+    const p = state.tributes[pid];
+    if (p) {
+      removeRomanticLink(leaver, p);
+    }
+  }
+  leaver.loverIds = [];
+  leaver.loverId = null;
+
+  const rom = findActiveRomanceForTribute(state, leaver.id);
+  if (!rom) {
+    return { remainingPartners: partners, romanceContinued: partners.length >= 2 };
+  }
+
+  const prevIds = getRomanceMemberIds(rom);
+  const remainingLivingIds = prevIds.filter(
+    (id) => id !== leaver.id && state.tributes[id]?.alive
+  );
+  if (remainingLivingIds.length >= 2) {
+    rom.memberIds = remainingLivingIds;
+    if (!rom.membershipEvents) rom.membershipEvents = [];
+    rom.membershipEvents.push({
+      phaseLabel,
+      kind,
+      tributeId: leaver.id,
+      tributeName: leaver.name,
+      district: leaver.district,
+      detail,
+    });
+    return {
+      remainingPartners: remainingLivingIds
+        .map((id) => state.tributes[id])
+        .filter((t): t is TributeState => Boolean(t && t.alive)),
+      romanceContinued: true,
+    };
+  }
+
+  // Fewer than 2 living members remain -> end the romance cleanly
+  for (const rid of remainingLivingIds) {
+    const rem = state.tributes[rid];
+    if (rem) {
+      rem.loverIds = rem.loverIds.filter((id) => !prevIds.includes(id));
+      syncLoverId(rem);
+    }
+  }
+  if ((rom.maxMemberCount ?? 2) > 2) {
+    rom.memberIds = remainingLivingIds;
+    if (!rom.membershipEvents) rom.membershipEvents = [];
+    rom.membershipEvents.push({
+      phaseLabel,
+      kind,
+      tributeId: leaver.id,
+      tributeName: leaver.name,
+      district: leaver.district,
+      detail,
+    });
+  }
+  rom.isCurrent = false;
+  rom.endedReason = endedReason;
+  rom.endedPhaseLabel = phaseLabel;
+  rom.endedDetail = detail;
+  return {
+    remainingPartners: remainingLivingIds
+      .map((id) => state.tributes[id])
+      .filter((t): t is TributeState => Boolean(t && t.alive)),
+    romanceContinued: false,
+  };
+}
+
+export function awardLoverKillerRomanceSpotlightIfApplicable(
+  state: EngineState,
+  a: TributeState,
+  b: TributeState,
+  logs: LogEntry[],
+  rom?: RomanceRecord
+): boolean {
+  const aKilledBLover = didKillRomanticPartnerOf(a, b);
+  const bKilledALover = didKillRomanticPartnerOf(b, a);
+  if (!aKilledBLover && !bKilledALover) return false;
+
+  if (rom) {
+    const detail =
+      aKilledBLover && bKilledALover
+        ? `${a.name} and ${b.name} had each previously killed the other's romantic partner`
+        : aKilledBLover
+        ? `${a.name} had previously killed ${b.name}'s romantic partner`
+        : `${b.name} had previously killed ${a.name}'s romantic partner`;
+    if (!rom.specialScenarios) rom.specialScenarios = [];
+    if (
+      rom.specialScenarios.some(
+        (sc) => sc.kind === 'with_lover_killer' && sc.detail === detail
+      )
+    ) {
+      return false;
+    }
+    rom.involvesLoverKiller = true;
+    rom.specialScenarios.push({
+      kind: 'with_lover_killer',
+      label: "Lover's Killer",
+      detail,
+    });
+  }
+
+  const momentText =
+    aKilledBLover && bKilledALover
+      ? `The Capitol audience is stunned into frenzy as ${a.name} and ${b.name} fall into a shocking romance despite each having killed the other's previous romantic partner!`
+      : aKilledBLover
+      ? `The Capitol audience erupts in stunned fascination as ${b.name} enters a romance with ${a.name}—the very tribute who previously killed ${getPronouns(b).poss} romantic partner!`
+      : `The Capitol audience erupts in stunned fascination as ${a.name} enters a romance with ${b.name}—the very tribute who previously killed ${getPronouns(a).poss} romantic partner!`;
+
+  awardCombinedSponsorSpotlight(state, [a, b], momentText, logs, [], 3);
+  return true;
+}
+
 export function addHate(
   hater: TributeState,
   target: TributeState,
@@ -317,10 +561,11 @@ function createSecretAffairRecord(
   partnerA: TributeState,
   partnerB: TributeState,
   phaseLabel: string,
-  scenarios?: RomanceSpecialScenario[]
+  scenarios?: RomanceSpecialScenario[],
+  logs?: LogEntry[]
 ): SecretAffairState {
   const romId = nextId('rom');
-  state.romanceHistory.push({
+  const romRec: RomanceRecord = {
     id: romId,
     tributeAId: partnerA.id,
     tributeAName: partnerA.name,
@@ -328,6 +573,11 @@ function createSecretAffairRecord(
     tributeBId: partnerB.id,
     tributeBName: partnerB.name,
     districtB: partnerB.district,
+    memberIds: [partnerA.id, partnerB.id],
+    allMemberIds: [partnerA.id, partnerB.id],
+    allMemberNames: [partnerA.name, partnerB.name],
+    allMemberDistricts: [partnerA.district, partnerB.district],
+    maxMemberCount: 2,
     startedPhaseLabel: phaseLabel,
     endedPhaseLabel: null,
     isCurrent: true,
@@ -337,8 +587,13 @@ function createSecretAffairRecord(
     revealedPhaseLabel: null,
     revealedReason: null,
     intimateCount: 0,
+    memberIntimateCounts: { [partnerA.id]: 0, [partnerB.id]: 0 },
     specialScenarios: scenarios && scenarios.length > 0 ? scenarios : undefined,
-  });
+  };
+  state.romanceHistory.push(romRec);
+  if (logs) {
+    awardLoverKillerRomanceSpotlightIfApplicable(state, partnerA, partnerB, logs, romRec);
+  }
   const affairRec: SecretAffairState = {
     id: nextId('affair'),
     teamId: team.id,
@@ -364,13 +619,9 @@ function scheduleGoPublicForFreedAffairs(
       const pA = state.tributes[sa.partnerAId];
       const pB = state.tributes[sa.partnerBId];
       if (!pA || !pB) continue;
-      const otherA =
-        pA.loverId && pA.loverId !== pB.id ? state.tributes[pA.loverId] : undefined;
-      const otherB =
-        pB.loverId && pB.loverId !== pA.id ? state.tributes[pB.loverId] : undefined;
-      const stillHasOtherLover = Boolean(
-        (otherA && otherA.alive) || (otherB && otherB.alive)
-      );
+      const stillHasOtherLover =
+        getLivingPartners(state, pA).some((p) => p.id !== pB.id) ||
+        getLivingPartners(state, pB).some((p) => p.id !== pA.id);
       if (!stillHasOtherLover) {
         sa.goPublicOnDay = state.dayNumber + 1;
         if (triggerReason) {
@@ -634,26 +885,12 @@ export function applyPreGameRelationships(
     const b = state.tributes[rel.tributeBId];
     if (!a || !b || a.id === b.id) continue;
     if (a.loverId || b.loverId) continue;
-    a.loverId = b.id;
-    b.loverId = a.id;
-    a.wasEverInRomance = true;
-    b.wasEverInRomance = true;
+    addRomanticLink(a, b);
     recordGoodDeed(a, b, state, `Entered the arena as ${b.name}'s loyal partner`);
     recordGoodDeed(b, a, state, `Entered the arena as ${a.name}'s loyal partner`);
-    state.romanceHistory.push({
-      id: nextId('rom'),
-      tributeAId: a.id,
-      tributeAName: a.name,
-      districtA: a.district,
-      tributeBId: b.id,
-      tributeBName: b.name,
-      districtB: b.district,
-      startedPhaseLabel: 'Before the Games',
-      endedPhaseLabel: null,
-      isCurrent: true,
-      endedReason: null,
-      intimateCount: 0,
-    });
+    state.romanceHistory.push(
+      createOfficialRomanceRecord(a, b, 'Before the Games', 0)
+    );
     if (!customTeamsMode) {
       linkIntoTeam(a, b, 'Pre-game romantic couple');
     }
@@ -1048,10 +1285,16 @@ export function didKillRomanticPartnerOf(
 
 export function getLoverKillersOnTeam(
   actor: TributeState,
-  members: TributeState[]
+  members: TributeState[],
+  options?: { includeForgiven?: boolean }
 ): TributeState[] {
   return members.filter(
-    (m) => m.alive && m.id !== actor.id && didKillRomanticPartnerOf(m, actor)
+    (m) =>
+      m.alive &&
+      m.id !== actor.id &&
+      didKillRomanticPartnerOf(m, actor) &&
+      (options?.includeForgiven ||
+        !(actor.forgivenLoverKillerBetrayalIds ?? []).includes(m.id))
   );
 }
 
@@ -1071,6 +1314,7 @@ export interface PersuasionHateStatus {
   targetPresentLeader: TributeState;
   targetTemporaryLeader: TributeState | null;
   killedLeaderLover: boolean;
+  blockedByAbsentLeaderLoverMurder: boolean;
   killedAnyMemberLover: boolean;
   hatersInTarget: TargetTeamHaterEntry[];
   uniqueHatedInPersuader: TributeState[];
@@ -1084,6 +1328,67 @@ export interface HatedJoinLeaderConsequence {
   hatedTempLeader: boolean;
   primaryHated: TributeState;
   highestCategory: HatedCategory;
+  persuadedHoldOffKillers?: TributeState[];
+  leaderForgaveImmediateBetrayal?: boolean;
+}
+
+export function getTeamHateSpareMultiplier(
+  state: EngineState,
+  sparingSide: TributeState[],
+  targets: TributeState[]
+): {
+  multiplier: number;
+  highestCategory: HatedCategory | null;
+  hater: TributeState | null;
+  hated: TributeState | null;
+} {
+  const expandedSparers = getExpandedTeamParty(state, sparingSide);
+  let multiplier = 1;
+  let highestRank = 0; // 3 = killed_lover (1/8), 2 = killed_ally (1/4), 1 = other (1/2)
+  let topHater: TributeState | null = null;
+  let topHated: TributeState | null = null;
+
+  for (const s of expandedSparers) {
+    if (!s.alive) continue;
+    for (const target of targets) {
+      if (!target.alive || target.id === s.id) continue;
+      const killedLover = didKillRomanticPartnerOf(target, s);
+      const killedAlly =
+        !killedLover &&
+        s.hatedTributes.some(
+          (h) =>
+            h.targetId === target.id &&
+            (h.kind === 'killed_ally' || h.kind === 'friendly_fire_kill')
+        );
+      const anyHate = killedLover || killedAlly || doesHate(s, target.id);
+      if (!anyHate) continue;
+
+      const rank = killedLover ? 3 : killedAlly ? 2 : 1;
+      const mult = killedLover ? 0.125 : killedAlly ? 0.25 : 0.5;
+      if (mult < multiplier) {
+        multiplier = mult;
+      }
+      if (rank > highestRank) {
+        highestRank = rank;
+        topHater = s;
+        topHated = target;
+      }
+    }
+  }
+
+  return {
+    multiplier,
+    highestCategory:
+      highestRank === 3
+        ? 'killed_lover'
+        : highestRank === 2
+        ? 'killed_ally'
+        : highestRank === 1
+        ? 'other'
+        : null,
+    hater: topHater,
+    hated: topHated,
+  };
 }
 
 export function assessPersuasionHateStatus(
@@ -1138,6 +1443,7 @@ export function assessPersuasionHateStatus(
   if (targetTemporaryLeader) leaderIds.add(targetTemporaryLeader.id);
 
   let killedLeaderLover = false;
+  let blockedByAbsentLeaderLoverMurder = false;
   let killedAnyMemberLover = false;
   const hatersInTarget: TargetTeamHaterEntry[] = [];
   const hatedMap = new Map<string, TributeState>();
@@ -1176,6 +1482,10 @@ export function assessPersuasionHateStatus(
         if (leaderIds.has(hater.id)) {
           killedLeaderLover = true;
         }
+        // A temporary leader cannot forgive the killer of the regular team leader's romantic partner
+        if (targetTemporaryLeader !== null && hater.id === targetTeamLeader.id) {
+          blockedByAbsentLeaderLoverMurder = true;
+        }
       }
     }
 
@@ -1203,7 +1513,7 @@ export function assessPersuasionHateStatus(
     if (persuaderHasLoverVendetta) break;
   }
 
-  const persuasionMultiplier = killedLeaderLover
+  const persuasionMultiplier = blockedByAbsentLeaderLoverMurder
     ? 0
     : killedAnyMemberLover
     ? 0.25
@@ -1218,6 +1528,7 @@ export function assessPersuasionHateStatus(
     targetPresentLeader,
     targetTemporaryLeader,
     killedLeaderLover,
+    blockedByAbsentLeaderLoverMurder,
     killedAnyMemberLover,
     hatersInTarget,
     uniqueHatedInPersuader: Array.from(hatedMap.values()),
@@ -1236,11 +1547,57 @@ export function applyHatedJoinLeaderConsequences(
     hateStatus.targetTemporaryLeader ?? hateStatus.targetTeamLeader;
 
   for (const entry of hateStatus.hatersInTarget) {
-    const { hater, primaryHated, highestCategory } = entry;
+    const { hater, primaryHated, highestCategory, hatedList } = entry;
     if (!hater.alive) continue;
-    // The leader who personally agreed to let the hated tribute join doesn't hate themselves
-    // (or the absent team leader) for their own decision.
-    if (hater.id === decisionLeader.id) continue;
+
+    const loverKillersForHater =
+      highestCategory === 'killed_lover'
+        ? hatedList.filter((p) => p.alive && didKillRomanticPartnerOf(p, hater))
+        : [];
+
+    // If the leader (or temporary leader) personally allowed the killer of their own romantic partner to join,
+    // they still hate them for it, but are NOT guaranteed to betray them that night.
+    if (hater.id === decisionLeader.id) {
+      if (loverKillersForHater.length > 0) {
+        if (!hater.forgivenLoverKillerBetrayalIds) {
+          hater.forgivenLoverKillerBetrayalIds = [];
+        }
+        for (const killer of loverKillersForHater) {
+          if (!hater.forgivenLoverKillerBetrayalIds.includes(killer.id)) {
+            hater.forgivenLoverKillerBetrayalIds.push(killer.id);
+          }
+        }
+        results.push({
+          hater,
+          hatedTeamLeader: false,
+          hatedTempLeader: false,
+          primaryHated,
+          highestCategory,
+          leaderForgaveImmediateBetrayal: true,
+        });
+      }
+      continue;
+    }
+
+    // For a non-decision-leader member whose romantic partner was killed by a joiner:
+    // Each lover-killer makes a regular persuasion check at 1/4 odds on that member to avoid guaranteed night betrayal.
+    const persuadedHoldOffKillers: TributeState[] = [];
+    for (const killer of loverKillersForHater) {
+      const holdOffOdds = getPersuasionProbability(killer.cha) * 0.25;
+      if (rollChance(holdOffOdds)) {
+        if (!hater.forgivenLoverKillerBetrayalIds) {
+          hater.forgivenLoverKillerBetrayalIds = [];
+        }
+        if (!hater.forgivenLoverKillerBetrayalIds.includes(killer.id)) {
+          hater.forgivenLoverKillerBetrayalIds.push(killer.id);
+        }
+        recordSuccessfulPersuasion(
+          killer,
+          `Persuaded ${hater.name} to hold off on immediate betrayal after killing their partner`
+        );
+        persuadedHoldOffKillers.push(killer);
+      }
+    }
 
     const hateChance =
       highestCategory === 'killed_lover'
@@ -1249,43 +1606,45 @@ export function applyHatedJoinLeaderConsequences(
         ? 0.5
         : 0.25;
 
-    if (!rollChance(hateChance)) continue;
-
-    const hp = getPronouns(hater);
-    const php = getPronouns(primaryHated);
-    const reason =
-      highestCategory === 'killed_lover'
-        ? `letting ${hp.poss} romantic partner's killer ${primaryHated.name} join the team`
-        : highestCategory === 'killed_ally'
-        ? `letting ${primaryHated.name} join the team after ${php.subj} killed ${hp.poss} former ally`
-        : `letting ${primaryHated.name} join the team despite ${hp.poss} hatred of ${php.obj}`;
-
     let hatedTeamLeader = false;
     let hatedTempLeader = false;
 
-    if (
-      hateStatus.targetTeamLeader.alive &&
-      hateStatus.targetTeamLeader.id !== hater.id
-    ) {
-      addHate(hater, hateStatus.targetTeamLeader, 'allowed_hated_teammate', reason);
-      hatedTeamLeader = true;
-    }
-    if (
-      hateStatus.targetTemporaryLeader &&
-      hateStatus.targetTemporaryLeader.alive &&
-      hateStatus.targetTemporaryLeader.id !== hater.id
-    ) {
-      addHate(hater, hateStatus.targetTemporaryLeader, 'allowed_hated_teammate', reason);
-      hatedTempLeader = true;
+    if (rollChance(hateChance)) {
+      const hp = getPronouns(hater);
+      const php = getPronouns(primaryHated);
+      const reason =
+        highestCategory === 'killed_lover'
+          ? `letting ${hp.poss} romantic partner's killer ${primaryHated.name} join the team`
+          : highestCategory === 'killed_ally'
+          ? `letting ${primaryHated.name} join the team after ${php.subj} killed ${hp.poss} former ally`
+          : `letting ${primaryHated.name} join the team despite ${hp.poss} hatred of ${php.obj}`;
+
+      if (
+        hateStatus.targetTeamLeader.alive &&
+        hateStatus.targetTeamLeader.id !== hater.id
+      ) {
+        addHate(hater, hateStatus.targetTeamLeader, 'allowed_hated_teammate', reason);
+        hatedTeamLeader = true;
+      }
+      if (
+        hateStatus.targetTemporaryLeader &&
+        hateStatus.targetTemporaryLeader.alive &&
+        hateStatus.targetTemporaryLeader.id !== hater.id
+      ) {
+        addHate(hater, hateStatus.targetTemporaryLeader, 'allowed_hated_teammate', reason);
+        hatedTempLeader = true;
+      }
     }
 
-    if (hatedTeamLeader || hatedTempLeader) {
+    if (hatedTeamLeader || hatedTempLeader || persuadedHoldOffKillers.length > 0) {
       results.push({
         hater,
         hatedTeamLeader,
         hatedTempLeader,
         primaryHated,
         highestCategory,
+        persuadedHoldOffKillers:
+          persuadedHoldOffKillers.length > 0 ? persuadedHoldOffKillers : undefined,
       });
     }
   }
@@ -1385,6 +1744,16 @@ export function buildHatedJoinSuccessText(
     falloutParts.push(
       `Outraged by the decision, ${formatTributeNames(hatedOnlyTempLeader)} now ${pv(hatedOnlyTempLeader, 'hates', 'hate')} temporary leader ${tempLeader.name} for letting ${hatedNames} join.`
     );
+  }
+
+  for (const c of consequences) {
+    if (c.persuadedHoldOffKillers && c.persuadedHoldOffKillers.length > 0) {
+      const kNames = formatTributeNames(c.persuadedHoldOffKillers);
+      const hp = getPronouns(c.hater);
+      falloutParts.push(
+        `Even so, ${kNames} ${pv(c.persuadedHoldOffKillers, 'persuades', 'persuade')} ${c.hater.name} to hold off on immediate vengeance tonight—though ${c.hater.name} still hates ${c.persuadedHoldOffKillers.length > 1 ? 'them' : getPronouns(c.persuadedHoldOffKillers[0]).obj} for killing ${hp.poss} romantic partner.`
+      );
+    }
   }
 
   return falloutParts.length > 0 ? `${baseText} ${falloutParts.join(' ')}` : baseText;
@@ -2019,106 +2388,111 @@ function exposeAndFinalizeAffair(
       ? `exposed by ${formatTributeNames(exposedByWitnesses)}`
       : null;
 
-  if (oldPartnerA) {
-    if (!alreadyRecordedStat) {
-      recordAffairStat(partnerA, partnerB.name, oldPartnerA.name, phaseLabel);
-    }
-    oldPartnerA.loverId = null;
-    oldPartnerA.cheatedOnById = partnerA.id;
-    oldPartnerA.cheatedWithId = partnerB.id;
-    if (!oldPartnerA.cheatedOnByHistoryIds.includes(partnerA.id)) {
-      oldPartnerA.cheatedOnByHistoryIds.push(partnerA.id);
-    }
-    if (
-      !oldPartnerA.cheatedWithHistory.some(
-        (h) => h.affairPartnerId === partnerB.id && h.exPartnerId === partnerA.id
-      )
-    ) {
-      oldPartnerA.cheatedWithHistory.push({
-        affairPartnerId: partnerB.id,
-        exPartnerId: partnerA.id,
-      });
-    }
-    if (!oldPartnerA.cheatedByAffairIds.includes(partnerA.id)) {
-      oldPartnerA.cheatedByAffairIds.push(partnerA.id);
-    }
-    if (!oldPartnerA.cheatedByAffairIds.includes(partnerB.id)) {
-      oldPartnerA.cheatedByAffairIds.push(partnerB.id);
-    }
-    for (const r of state.romanceHistory) {
-      if (
-        r.isCurrent &&
-        !r.isSecretAffair &&
-        ((r.tributeAId === partnerA.id && r.tributeBId === oldPartnerA.id) ||
-          (r.tributeAId === oldPartnerA.id && r.tributeBId === partnerA.id))
-      ) {
-        r.isCurrent = false;
-        r.endedReason = 'cheated';
-        r.endedPhaseLabel = phaseLabel;
-        r.endedDetail = `${partnerA.name} cheated on ${oldPartnerA.name} with ${partnerB.name} (${exposureByText ?? `caught by ${oldPartnerA.name}`})`;
-      }
-    }
+  const oldPartnersA = getLivingPartners(state, partnerA).filter(
+    (p) => p.id !== partnerB.id
+  );
+  if (oldPartnerA && oldPartnerA.alive && !oldPartnersA.some((p) => p.id === oldPartnerA.id)) {
+    oldPartnersA.push(oldPartnerA);
+  }
+  const oldPartnersB = getLivingPartners(state, partnerB).filter(
+    (p) => p.id !== partnerA.id
+  );
+  if (oldPartnerB && oldPartnerB.alive && !oldPartnersB.some((p) => p.id === oldPartnerB.id)) {
+    oldPartnersB.push(oldPartnerB);
   }
 
-  if (oldPartnerB) {
+  let kickedOutOfMultiA = false;
+  if (oldPartnersA.length > 0) {
+    const oldNamesA = formatTributeNames(oldPartnersA);
     if (!alreadyRecordedStat) {
-      recordAffairStat(partnerB, partnerA.name, oldPartnerB.name, phaseLabel);
+      recordAffairStat(partnerA, partnerB.name, oldNamesA, phaseLabel);
     }
-    oldPartnerB.loverId = null;
-    oldPartnerB.cheatedOnById = partnerB.id;
-    oldPartnerB.cheatedWithId = partnerA.id;
-    if (!oldPartnerB.cheatedOnByHistoryIds.includes(partnerB.id)) {
-      oldPartnerB.cheatedOnByHistoryIds.push(partnerB.id);
-    }
-    if (
-      !oldPartnerB.cheatedWithHistory.some(
-        (h) => h.affairPartnerId === partnerA.id && h.exPartnerId === partnerB.id
-      )
-    ) {
-      oldPartnerB.cheatedWithHistory.push({
-        affairPartnerId: partnerA.id,
-        exPartnerId: partnerB.id,
-      });
-    }
-    if (!oldPartnerB.cheatedByAffairIds.includes(partnerB.id)) {
-      oldPartnerB.cheatedByAffairIds.push(partnerB.id);
-    }
-    if (!oldPartnerB.cheatedByAffairIds.includes(partnerA.id)) {
-      oldPartnerB.cheatedByAffairIds.push(partnerA.id);
-    }
-    for (const r of state.romanceHistory) {
+    for (const op of oldPartnersA) {
+      op.cheatedOnById = partnerA.id;
+      op.cheatedWithId = partnerB.id;
+      if (!op.cheatedOnByHistoryIds.includes(partnerA.id)) {
+        op.cheatedOnByHistoryIds.push(partnerA.id);
+      }
       if (
-        r.isCurrent &&
-        !r.isSecretAffair &&
-        ((r.tributeAId === partnerB.id && r.tributeBId === oldPartnerB.id) ||
-          (r.tributeAId === oldPartnerB.id && r.tributeBId === partnerB.id))
+        !op.cheatedWithHistory.some(
+          (h) => h.affairPartnerId === partnerB.id && h.exPartnerId === partnerA.id
+        )
       ) {
-        r.isCurrent = false;
-        r.endedReason = 'cheated';
-        r.endedPhaseLabel = phaseLabel;
-        r.endedDetail = `${partnerB.name} cheated on ${oldPartnerB.name} with ${partnerA.name} (${exposureByText ?? `caught by ${oldPartnerB.name}`})`;
+        op.cheatedWithHistory.push({
+          affairPartnerId: partnerB.id,
+          exPartnerId: partnerA.id,
+        });
+      }
+      if (!op.cheatedByAffairIds.includes(partnerA.id)) {
+        op.cheatedByAffairIds.push(partnerA.id);
+      }
+      if (!op.cheatedByAffairIds.includes(partnerB.id)) {
+        op.cheatedByAffairIds.push(partnerB.id);
       }
     }
+    const resA = removeTributeFromActiveRomance(
+      state,
+      partnerA,
+      phaseLabel,
+      'kicked_out',
+      `${partnerA.name} cheated on ${oldNamesA} with ${partnerB.name} (${exposureByText ?? `caught by ${oldNamesA}`})`,
+      'cheated'
+    );
+    kickedOutOfMultiA = resA.romanceContinued;
+  }
+
+  let kickedOutOfMultiB = false;
+  if (oldPartnersB.length > 0) {
+    const oldNamesB = formatTributeNames(oldPartnersB);
+    if (!alreadyRecordedStat) {
+      recordAffairStat(partnerB, partnerA.name, oldNamesB, phaseLabel);
+    }
+    for (const op of oldPartnersB) {
+      op.cheatedOnById = partnerB.id;
+      op.cheatedWithId = partnerA.id;
+      if (!op.cheatedOnByHistoryIds.includes(partnerB.id)) {
+        op.cheatedOnByHistoryIds.push(partnerB.id);
+      }
+      if (
+        !op.cheatedWithHistory.some(
+          (h) => h.affairPartnerId === partnerA.id && h.exPartnerId === partnerB.id
+        )
+      ) {
+        op.cheatedWithHistory.push({
+          affairPartnerId: partnerA.id,
+          exPartnerId: partnerB.id,
+        });
+      }
+      if (!op.cheatedByAffairIds.includes(partnerB.id)) {
+        op.cheatedByAffairIds.push(partnerB.id);
+      }
+      if (!op.cheatedByAffairIds.includes(partnerA.id)) {
+        op.cheatedByAffairIds.push(partnerA.id);
+      }
+    }
+    const resB = removeTributeFromActiveRomance(
+      state,
+      partnerB,
+      phaseLabel,
+      'kicked_out',
+      `${partnerB.name} cheated on ${oldNamesB} with ${partnerA.name} (${exposureByText ?? `caught by ${oldNamesB}`})`,
+      'cheated'
+    );
+    kickedOutOfMultiB = resB.romanceContinued;
   }
 
   const affairRomanceCtx = getRomanceHistoryContext(state, partnerA, partnerB);
 
-  partnerA.loverId = partnerB.id;
-  partnerB.loverId = partnerA.id;
-  partnerA.wasEverInRomance = true;
-  partnerB.wasEverInRomance = true;
+  addRomanticLink(partnerA, partnerB);
   clearGoodDeedsBetween(partnerA, partnerB);
   updateTributePeaks(state, partnerA);
   updateTributePeaks(state, partnerB);
-  if (oldPartnerA && oldPartnerA.alive) {
-    updateTributePeaks(state, oldPartnerA);
-  }
-  if (oldPartnerB && oldPartnerB.alive) {
-    updateTributePeaks(state, oldPartnerB);
+  for (const op of [...oldPartnersA, ...oldPartnersB]) {
+    if (op.alive) updateTributePeaks(state, op);
   }
 
-  const cheatedPartnersForReveal = [oldPartnerA, oldPartnerB].filter(
-    (p): p is TributeState => Boolean(p)
+  const cheatedPartnersForReveal = [...oldPartnersA, ...oldPartnersB].filter(
+    (p, idx, arr) => p.alive && arr.findIndex((x) => x.id === p.id) === idx
   );
   if (exposedByWitnesses.length > 0 && cheatedPartnersForReveal.length > 0) {
     for (const w of exposedByWitnesses) {
@@ -2128,11 +2502,19 @@ function exposeAndFinalizeAffair(
     }
   }
   // If an uncommitted partner knowingly entered an affair with someone in a relationship, record bad deed too
-  if (!oldPartnerA && oldPartnerB && oldPartnerB.alive) {
-    recordBadDeed(partnerA, oldPartnerB, `Had a secret affair with ${partnerB.name} behind ${oldPartnerB.name}'s back`);
+  if (oldPartnersA.length === 0) {
+    for (const opB of oldPartnersB) {
+      if (opB.alive) {
+        recordBadDeed(partnerA, opB, `Had a secret affair with ${partnerB.name} behind ${opB.name}'s back`);
+      }
+    }
   }
-  if (!oldPartnerB && oldPartnerA && oldPartnerA.alive) {
-    recordBadDeed(partnerB, oldPartnerA, `Had a secret affair with ${partnerA.name} behind ${oldPartnerA.name}'s back`);
+  if (oldPartnersB.length === 0) {
+    for (const opA of oldPartnersA) {
+      if (opA.alive) {
+        recordBadDeed(partnerB, opA, `Had a secret affair with ${partnerA.name} behind ${opA.name}'s back`);
+      }
+    }
   }
   const revealedReason =
     exposedByWitnesses.length > 0
@@ -2141,16 +2523,27 @@ function exposeAndFinalizeAffair(
       ? `discovered by ${formatTributeNames(cheatedPartnersForReveal)}`
       : 'discovered';
 
+  let finalizedRom: RomanceRecord;
   const existingLinkedRom = findRomanceRecordForSecretAffair(state, matchingAffair);
   if (existingLinkedRom) {
     existingLinkedRom.isSecretAffair = false;
     existingLinkedRom.startedAsSecretAffair = true;
     existingLinkedRom.revealedPhaseLabel = phaseLabel;
     existingLinkedRom.revealedReason = revealedReason;
-    existingLinkedRom.intimateCount = Math.max(
+    const nextCount = Math.max(
       existingLinkedRom.intimateCount + 1,
       priorIntimateCount + 1
     );
+    existingLinkedRom.intimateCount = nextCount;
+    existingLinkedRom.memberIds = [partnerA.id, partnerB.id];
+    existingLinkedRom.allMemberIds = [partnerA.id, partnerB.id];
+    existingLinkedRom.allMemberNames = [partnerA.name, partnerB.name];
+    existingLinkedRom.allMemberDistricts = [partnerA.district, partnerB.district];
+    existingLinkedRom.maxMemberCount = Math.max(existingLinkedRom.maxMemberCount ?? 2, 2);
+    existingLinkedRom.memberIntimateCounts = {
+      [partnerA.id]: nextCount,
+      [partnerB.id]: nextCount,
+    };
     if (affairRomanceCtx.scenarios.length > 0) {
       const merged = [...(existingLinkedRom.specialScenarios ?? [])];
       for (const sc of affairRomanceCtx.scenarios) {
@@ -2160,65 +2553,62 @@ function exposeAndFinalizeAffair(
       }
       existingLinkedRom.specialScenarios = merged;
     }
+    finalizedRom = existingLinkedRom;
   } else {
-    state.romanceHistory.push({
-      id: nextId('rom'),
-      tributeAId: partnerA.id,
-      tributeAName: partnerA.name,
-      districtA: partnerA.district,
-      tributeBId: partnerB.id,
-      tributeBName: partnerB.name,
-      districtB: partnerB.district,
-      startedPhaseLabel: matchingAffair?.startedPhaseLabel ?? phaseLabel,
-      endedPhaseLabel: null,
-      isCurrent: true,
-      endedReason: null,
-      startedAsSecretAffair: true,
-      isSecretAffair: false,
-      revealedPhaseLabel: phaseLabel,
-      revealedReason,
-      intimateCount: priorIntimateCount + 1,
-      specialScenarios:
-        affairRomanceCtx.scenarios.length > 0 ? affairRomanceCtx.scenarios : undefined,
-    });
+    finalizedRom = createOfficialRomanceRecord(
+      partnerA,
+      partnerB,
+      matchingAffair?.startedPhaseLabel ?? phaseLabel,
+      priorIntimateCount + 1,
+      {
+        startedAsSecretAffair: true,
+        isSecretAffair: false,
+        revealedPhaseLabel: phaseLabel,
+        revealedReason,
+        specialScenarios:
+          affairRomanceCtx.scenarios.length > 0 ? affairRomanceCtx.scenarios : undefined,
+      }
+    );
+    state.romanceHistory.push(finalizedRom);
   }
 
-  const involvedIds = [
-    partnerA.id,
-    partnerB.id,
-    ...(oldPartnerA ? [oldPartnerA.id] : []),
-    ...(oldPartnerB ? [oldPartnerB.id] : []),
-    ...exposedByWitnesses.map((w) => w.id),
-  ];
+  const involvedIds = Array.from(
+    new Set([
+      partnerA.id,
+      partnerB.id,
+      ...cheatedPartnersForReveal.map((p) => p.id),
+      ...exposedByWitnesses.map((w) => w.id),
+    ])
+  );
 
+  const oldNamesA = formatTributeNames(oldPartnersA);
+  const oldNamesB = formatTributeNames(oldPartnersB);
   let affairText: string;
   if (exposedByWitnesses.length > 0) {
     const witnessNames = formatTributeNames(exposedByWitnesses);
-    const cheatedNames = formatTributeNames(
-      [oldPartnerA, oldPartnerB].filter((p): p is TributeState => Boolean(p))
-    );
+    const cheatedNames = formatTributeNames(cheatedPartnersForReveal);
     affairText = pickRandom([
-      `${witnessNames} ${pv(exposedByWitnesses, 'catches', 'catch')} ${partnerA.name} and ${partnerB.name} in a secret affair! Failing to talk ${exposedByWitnesses.length > 1 ? 'them' : getPronouns(exposedByWitnesses[0]).obj} into silence, ${witnessNames} ${pv(exposedByWitnesses, 'exposes', 'expose')} the betrayal to ${cheatedNames}, shattering the old romance.`,
-      `${partnerA.name} and ${partnerB.name} are caught sneaking around by ${witnessNames}, who ${pv(exposedByWitnesses, 'refuses', 'refuse')} to stay quiet and immediately ${pv(exposedByWitnesses, 'tells', 'tell')} ${cheatedNames}—ending the prior relationship on the spot.`,
+      `${witnessNames} ${pv(exposedByWitnesses, 'catches', 'catch')} ${partnerA.name} and ${partnerB.name} in a secret affair! Failing to talk ${exposedByWitnesses.length > 1 ? 'them' : getPronouns(exposedByWitnesses[0]).obj} into silence, ${witnessNames} ${pv(exposedByWitnesses, 'exposes', 'expose')} the betrayal to ${cheatedNames}${kickedOutOfMultiA || kickedOutOfMultiB ? `, getting the unfaithful tribute kicked out of their relationship while the remaining partners stay together` : `, shattering the old romance`}.`,
+      `${partnerA.name} and ${partnerB.name} are caught sneaking around by ${witnessNames}, who ${pv(exposedByWitnesses, 'refuses', 'refuse')} to stay quiet and immediately ${pv(exposedByWitnesses, 'tells', 'tell')} ${cheatedNames}—${kickedOutOfMultiA || kickedOutOfMultiB ? `getting them kicked out of the relationship on the spot` : `ending the prior relationship on the spot`}.`,
     ]);
-  } else if (oldPartnerA && oldPartnerB) {
-    affairText = pickRandom([
-      `${partnerA.name} and ${partnerB.name} have an affair, but ${partnerA.name}'s partner ${oldPartnerA.name} and ${partnerB.name}'s partner ${oldPartnerB.name} catch them in the act and break up with them.`,
-      `${partnerA.name} and ${partnerB.name} sneak off for a forbidden midnight tryst—only for ${oldPartnerA.name} and ${oldPartnerB.name} to walk right in on them and end both relationships on the spot.`,
-      `${partnerA.name} and ${partnerB.name} betray their partners in a secret fling, getting caught tangled together by a furious ${oldPartnerA.name} and ${oldPartnerB.name}, who immediately dump them.`,
-    ]);
-  } else if (oldPartnerA) {
-    affairText = pickRandom([
-      `${partnerA.name} and ${partnerB.name} have an affair, but ${partnerA.name}'s partner ${oldPartnerA.name} catches them in the act and breaks up with ${partnerA.name}.`,
-      `${partnerA.name} cheats on ${oldPartnerA.name} with ${partnerB.name} in the dark, only for ${oldPartnerA.name} to catch them together and end things immediately.`,
-      `${oldPartnerA.name} catches ${partnerA.name} and ${partnerB.name} tangled together outside camp and furiously breaks up with ${partnerA.name}.`,
-    ]);
-  } else if (oldPartnerB) {
-    affairText = pickRandom([
-      `${partnerA.name} and ${partnerB.name} have an affair, but ${partnerB.name}'s partner ${oldPartnerB.name} catches them in the act and breaks up with ${partnerB.name}.`,
-      `${partnerB.name} cheats on ${oldPartnerB.name} with ${partnerA.name} after dark, only for ${oldPartnerB.name} to walk in on them and end their romance.`,
-      `${oldPartnerB.name} discovers ${partnerB.name} and ${partnerA.name} mid-affair in the shadows and breaks things off with ${partnerB.name} on the spot.`,
-    ]);
+  } else if (oldPartnersA.length > 0 && oldPartnersB.length > 0) {
+    affairText = `${partnerA.name} and ${partnerB.name} have an affair, but ${oldNamesA} and ${oldNamesB} catch them in the act and ${kickedOutOfMultiA || kickedOutOfMultiB ? 'kick them out of their relationships' : 'break up with them'}.`;
+  } else if (oldPartnersA.length > 0) {
+    affairText = kickedOutOfMultiA
+      ? `${partnerA.name} cheats on ${oldNamesA} with ${partnerB.name}, gets caught in the act, and is kicked out of the relationship—leaving ${oldNamesA} together without ${getPronouns(partnerA).obj}.`
+      : pickRandom([
+          `${partnerA.name} and ${partnerB.name} have an affair, but ${partnerA.name}'s partner ${oldNamesA} catches them in the act and breaks up with ${partnerA.name}.`,
+          `${partnerA.name} cheats on ${oldNamesA} with ${partnerB.name} in the dark, only for ${oldNamesA} to catch them together and end things immediately.`,
+          `${oldNamesA} catches ${partnerA.name} and ${partnerB.name} tangled together outside camp and furiously breaks up with ${partnerA.name}.`,
+        ]);
+  } else if (oldPartnersB.length > 0) {
+    affairText = kickedOutOfMultiB
+      ? `${partnerB.name} cheats on ${oldNamesB} with ${partnerA.name}, gets caught in the act, and is kicked out of the relationship—leaving ${oldNamesB} together without ${getPronouns(partnerB).obj}.`
+      : pickRandom([
+          `${partnerA.name} and ${partnerB.name} have an affair, but ${partnerB.name}'s partner ${oldNamesB} catches them in the act and breaks up with ${partnerB.name}.`,
+          `${partnerB.name} cheats on ${oldNamesB} with ${partnerA.name} after dark, only for ${oldNamesB} to walk in on them and end their romance.`,
+          `${oldNamesB} discovers ${partnerB.name} and ${partnerA.name} mid-affair in the shadows and breaks things off with ${partnerB.name} on the spot.`,
+        ]);
   } else {
     affairText = `${partnerA.name} and ${partnerB.name} are caught in a heated affair after nightfall, bringing the prior romance to a bitter end.`;
   }
@@ -2230,53 +2620,56 @@ function exposeAndFinalizeAffair(
     involvedIds,
   });
 
-  if (oldPartnerA && oldPartnerA.alive) {
-    awardSponsorSpotlight(
-      state,
-      oldPartnerA,
-      `The Capitol audience pours out sympathy for ${oldPartnerA.name} after ${partnerA.name}'s shocking affair with ${partnerB.name} is exposed.`,
-      logs,
-      [partnerA.id, partnerB.id]
-    );
+  awardLoverKillerRomanceSpotlightIfApplicable(state, partnerA, partnerB, logs, finalizedRom);
+
+  for (const opA of oldPartnersA) {
+    if (opA.alive) {
+      awardSponsorSpotlight(
+        state,
+        opA,
+        `The Capitol audience pours out sympathy for ${opA.name} after ${partnerA.name}'s shocking affair with ${partnerB.name} is exposed.`,
+        logs,
+        [partnerA.id, partnerB.id]
+      );
+    }
   }
-  if (oldPartnerB && oldPartnerB.alive) {
-    awardSponsorSpotlight(
-      state,
-      oldPartnerB,
-      `The Capitol audience pours out sympathy for ${oldPartnerB.name} after ${partnerB.name}'s shocking affair with ${partnerA.name} is exposed.`,
-      logs,
-      [partnerA.id, partnerB.id]
-    );
+  for (const opB of oldPartnersB) {
+    if (opB.alive) {
+      awardSponsorSpotlight(
+        state,
+        opB,
+        `The Capitol audience pours out sympathy for ${opB.name} after ${partnerB.name}'s shocking affair with ${partnerA.name} is exposed.`,
+        logs,
+        [partnerA.id, partnerB.id]
+      );
+    }
   }
   awardCheatingCapitolSpotlight(
     state,
     partnerA,
     partnerB,
-    oldPartnerA,
-    oldPartnerB,
+    oldPartnersA[0],
+    oldPartnersB[0],
     logs,
     matchingAffair
   );
 
   handleHerpesTransmission(state, partnerA, partnerB, logs);
-  if (oldPartnerA) {
-    exonerateAffairWhistleblowers(state, oldPartnerA, partnerA, partnerB, logs);
+  for (const opA of oldPartnersA) {
+    exonerateAffairWhistleblowers(state, opA, partnerA, partnerB, logs);
   }
-  if (oldPartnerB) {
-    exonerateAffairWhistleblowers(state, oldPartnerB, partnerB, partnerA, logs);
+  for (const opB of oldPartnersB) {
+    exonerateAffairWhistleblowers(state, opB, partnerB, partnerA, logs);
   }
 
   // If either cheater had other stacked secret affairs, each has a 50% chance to break up (no grudge)
   handleStackedSecretAffairsOnUncover(state, partnerA, partnerB, logs, undefined, phaseLabel);
 
-  const cheatedPartners = [oldPartnerA, oldPartnerB].filter(
-    (p): p is TributeState => Boolean(p && p.alive)
-  );
   triggerAffairCombatIfRolled(
     state,
     team,
     [partnerA, partnerB],
-    cheatedPartners,
+    cheatedPartnersForReveal,
     logs,
     phaseLabel,
     onAffairCombat
@@ -2295,19 +2688,21 @@ function resolveSecretAffairStealthCheck(
   hadSexTonightWith?: Map<string, string[]>
 ): void {
   const members = getTeamMembers(state, team.id);
-  const oldPartnerA =
-    partnerA.loverId && partnerA.loverId !== partnerB.id
-      ? state.tributes[partnerA.loverId]
-      : undefined;
-  const oldPartnerB =
-    partnerB.loverId && partnerB.loverId !== partnerA.id
-      ? state.tributes[partnerB.loverId]
-      : undefined;
+  const oldPartnersA = getLivingPartners(state, partnerA).filter(
+    (p) => p.id !== partnerB.id
+  );
+  const oldPartnersB = getLivingPartners(state, partnerB).filter(
+    (p) => p.id !== partnerA.id
+  );
+  const oldPartnerA = oldPartnersA[0];
+  const oldPartnerB = oldPartnersB[0];
+  const oldPartnerIdSet = new Set([
+    ...oldPartnersA.map((p) => p.id),
+    ...oldPartnersB.map((p) => p.id),
+  ]);
 
   // If neither partner actually has another living lover anymore, promote to open romance
-  const hasLivingOldPartner = Boolean(
-    (oldPartnerA && oldPartnerA.alive) || (oldPartnerB && oldPartnerB.alive)
-  );
+  const hasLivingOldPartner = oldPartnersA.length > 0 || oldPartnersB.length > 0;
   if (!hasLivingOldPartner) {
     if (existingAffair) {
       // If an official partner breakup happened tonight, wait until the next night to come forward
@@ -2318,12 +2713,9 @@ function resolveSecretAffairStealthCheck(
         return;
       }
       state.secretAffairs = state.secretAffairs.filter((sa) => sa.id !== existingAffair.id);
-      if (!partnerA.loverId && !partnerB.loverId) {
+      if (!hasLivingPartner(state, partnerA) && !hasLivingPartner(state, partnerB)) {
         const promoCtx = getRomanceHistoryContext(state, partnerA, partnerB);
-        partnerA.loverId = partnerB.id;
-        partnerB.loverId = partnerA.id;
-        partnerA.wasEverInRomance = true;
-        partnerB.wasEverInRomance = true;
+        addRomanticLink(partnerA, partnerB);
         clearGoodDeedsBetween(partnerA, partnerB);
         // Any other stacked secret affairs involving partnerA or partnerB are no longer free to go public
         for (const otherSa of state.secretAffairs) {
@@ -2343,16 +2735,27 @@ function resolveSecretAffairStealthCheck(
           ? 'came forward after a breakup'
           : 'came forward after prior relationship ended';
         const existingLinkedRom = findRomanceRecordForSecretAffair(state, existingAffair);
+        let promotedRom: RomanceRecord;
         if (existingLinkedRom) {
           existingLinkedRom.isSecretAffair = false;
           existingLinkedRom.startedAsSecretAffair = true;
           existingLinkedRom.revealedPhaseLabel = phaseLabel;
           existingLinkedRom.revealedReason = cameForwardReason;
-          existingLinkedRom.intimateCount = Math.max(
+          const nextCount = Math.max(
             1,
             existingLinkedRom.intimateCount,
             existingAffair.intimateCount ?? 0
           );
+          existingLinkedRom.intimateCount = nextCount;
+          existingLinkedRom.memberIds = [partnerA.id, partnerB.id];
+          existingLinkedRom.allMemberIds = [partnerA.id, partnerB.id];
+          existingLinkedRom.allMemberNames = [partnerA.name, partnerB.name];
+          existingLinkedRom.allMemberDistricts = [partnerA.district, partnerB.district];
+          existingLinkedRom.maxMemberCount = Math.max(existingLinkedRom.maxMemberCount ?? 2, 2);
+          existingLinkedRom.memberIntimateCounts = {
+            [partnerA.id]: nextCount,
+            [partnerB.id]: nextCount,
+          };
           if (promoCtx.scenarios.length > 0) {
             const merged = [...(existingLinkedRom.specialScenarios ?? [])];
             for (const sc of promoCtx.scenarios) {
@@ -2362,27 +2765,23 @@ function resolveSecretAffairStealthCheck(
             }
             existingLinkedRom.specialScenarios = merged;
           }
+          promotedRom = existingLinkedRom;
         } else {
-          state.romanceHistory.push({
-            id: nextId('rom'),
-            tributeAId: partnerA.id,
-            tributeAName: partnerA.name,
-            districtA: partnerA.district,
-            tributeBId: partnerB.id,
-            tributeBName: partnerB.name,
-            districtB: partnerB.district,
-            startedPhaseLabel: existingAffair.startedPhaseLabel ?? phaseLabel,
-            endedPhaseLabel: null,
-            isCurrent: true,
-            endedReason: null,
-            startedAsSecretAffair: true,
-            isSecretAffair: false,
-            revealedPhaseLabel: phaseLabel,
-            revealedReason: cameForwardReason,
-            intimateCount: Math.max(1, existingAffair.intimateCount ?? 0),
-            specialScenarios:
-              promoCtx.scenarios.length > 0 ? promoCtx.scenarios : undefined,
-          });
+          promotedRom = createOfficialRomanceRecord(
+            partnerA,
+            partnerB,
+            existingAffair.startedPhaseLabel ?? phaseLabel,
+            Math.max(1, existingAffair.intimateCount ?? 0),
+            {
+              startedAsSecretAffair: true,
+              isSecretAffair: false,
+              revealedPhaseLabel: phaseLabel,
+              revealedReason: cameForwardReason,
+              specialScenarios:
+                promoCtx.scenarios.length > 0 ? promoCtx.scenarios : undefined,
+            }
+          );
+          state.romanceHistory.push(promotedRom);
         }
         logs.push({
           id: nextId('log'),
@@ -2393,6 +2792,7 @@ function resolveSecretAffairStealthCheck(
               : `With no need to hide any longer, ${partnerA.name} and ${partnerB.name} bring their secret romance out into the open.${promoCtx.messageNote}`,
           involvedIds: [partnerA.id, partnerB.id],
         });
+        awardLoverKillerRomanceSpotlightIfApplicable(state, partnerA, partnerB, logs, promotedRom);
         for (const m of members) {
           if (m.id === partnerA.id || m.id === partnerB.id) continue;
           exonerateAffairWhistleblowers(state, m, partnerA, partnerB, logs);
@@ -2415,7 +2815,7 @@ function resolveSecretAffairStealthCheck(
     const aStealth = rollChance(getEffectiveStealthProbability(partnerA, obs));
     const bStealth = rollChance(getEffectiveStealthProbability(partnerB, obs));
     if (!aStealth || !bStealth) {
-      if (obs.id === oldPartnerA?.id || obs.id === oldPartnerB?.id) {
+      if (oldPartnerIdSet.has(obs.id)) {
         caughtByPartners.push(obs);
       } else {
         caughtByWitnesses.push(obs);
@@ -2591,7 +2991,8 @@ function resolveSecretAffairStealthCheck(
           partnerA,
           partnerB,
           phaseLabel,
-          secretStartCtx.scenarios
+          secretStartCtx.scenarios,
+          logs
         );
       }
       for (const w of silencedNow) {
@@ -2618,48 +3019,49 @@ function resolveSecretAffairStealthCheck(
           }
         }
 
-        convincedPartner.loverId = null;
-        exposedCheater.loverId = null;
-        convincedPartner.cheatedOnById = exposedCheater.id;
-        convincedPartner.cheatedWithId = otherAffairPartner.id;
-        if (!convincedPartner.cheatedOnByHistoryIds.includes(exposedCheater.id)) {
-          convincedPartner.cheatedOnByHistoryIds.push(exposedCheater.id);
+        const witnessNames = formatTributeNames(exposedBy);
+        const betrayedGroup = getLivingPartners(state, exposedCheater).filter(
+          (p) => p.id !== otherAffairPartner.id
+        );
+        if (!betrayedGroup.some((p) => p.id === convincedPartner.id)) {
+          betrayedGroup.push(convincedPartner);
         }
-        if (
-          !convincedPartner.cheatedWithHistory.some(
-            (h) =>
-              h.affairPartnerId === otherAffairPartner.id &&
-              h.exPartnerId === exposedCheater.id
-          )
-        ) {
-          convincedPartner.cheatedWithHistory.push({
-            affairPartnerId: otherAffairPartner.id,
-            exPartnerId: exposedCheater.id,
-          });
+        for (const bp of betrayedGroup) {
+          bp.cheatedOnById = exposedCheater.id;
+          bp.cheatedWithId = otherAffairPartner.id;
+          if (!bp.cheatedOnByHistoryIds.includes(exposedCheater.id)) {
+            bp.cheatedOnByHistoryIds.push(exposedCheater.id);
+          }
+          if (
+            !bp.cheatedWithHistory.some(
+              (h) =>
+                h.affairPartnerId === otherAffairPartner.id &&
+                h.exPartnerId === exposedCheater.id
+            )
+          ) {
+            bp.cheatedWithHistory.push({
+              affairPartnerId: otherAffairPartner.id,
+              exPartnerId: exposedCheater.id,
+            });
+          }
+          if (!bp.cheatedByAffairIds.includes(exposedCheater.id)) {
+            bp.cheatedByAffairIds.push(exposedCheater.id);
+          }
+          if (!bp.cheatedByAffairIds.includes(otherAffairPartner.id)) {
+            bp.cheatedByAffairIds.push(otherAffairPartner.id);
+          }
+          updateTributePeaks(state, bp);
         }
-        if (!convincedPartner.cheatedByAffairIds.includes(exposedCheater.id)) {
-          convincedPartner.cheatedByAffairIds.push(exposedCheater.id);
-        }
-        if (!convincedPartner.cheatedByAffairIds.includes(otherAffairPartner.id)) {
-          convincedPartner.cheatedByAffairIds.push(otherAffairPartner.id);
-        }
-        updateTributePeaks(state, convincedPartner);
+        removeTributeFromActiveRomance(
+          state,
+          exposedCheater,
+          phaseLabel,
+          'kicked_out',
+          `${exposedCheater.name} cheated on ${formatTributeNames(betrayedGroup)} with ${otherAffairPartner.name} (exposed by ${witnessNames})`,
+          'cheated'
+        );
         updateTributePeaks(state, exposedCheater);
         updateTributePeaks(state, otherAffairPartner);
-        const witnessNames = formatTributeNames(exposedBy);
-        for (const r of state.romanceHistory) {
-          if (
-            r.isCurrent &&
-            !r.isSecretAffair &&
-            ((r.tributeAId === exposedCheater.id && r.tributeBId === convincedPartner.id) ||
-              (r.tributeAId === convincedPartner.id && r.tributeBId === exposedCheater.id))
-          ) {
-            r.isCurrent = false;
-            r.endedReason = 'cheated';
-            r.endedPhaseLabel = phaseLabel;
-            r.endedDetail = `${exposedCheater.name} cheated on ${convincedPartner.name} with ${otherAffairPartner.name} (exposed by ${witnessNames})`;
-          }
-        }
 
         logs.push({
           id: nextId('log'),
@@ -2774,7 +3176,8 @@ function resolveSecretAffairStealthCheck(
         partnerA,
         partnerB,
         phaseLabel,
-        secretStartCtx.scenarios
+        secretStartCtx.scenarios,
+        logs
       );
     }
     for (const w of silencedNow) {
@@ -2843,7 +3246,8 @@ function resolveSecretAffairStealthCheck(
       partnerA,
       partnerB,
       phaseLabel,
-      secretStartCtx.scenarios
+      secretStartCtx.scenarios,
+      logs
     );
     const nightDeed = findNightGoodDeedBetween(state, partnerA, partnerB);
     const secretStartText = nightDeed
@@ -3097,13 +3501,10 @@ export function processNightBreakupsForTributes(
   const shuffled = [...candidates].sort(() => Math.random() - 0.5);
   for (const breaker of shuffled) {
     checkedIds?.add(breaker.id);
-    if (!breaker.alive || !breaker.loverId) {
-      breaker.pendingPartnerInjuryBreakup = null;
-      continue;
-    }
-    const partner = state.tributes[breaker.loverId];
-    if (!partner || !partner.alive) {
+    const partners = getLivingPartners(state, breaker);
+    if (!breaker.alive || partners.length === 0) {
       breaker.loverId = null;
+      breaker.loverIds = [];
       breaker.pendingPartnerInjuryBreakup = null;
       continue;
     }
@@ -3114,48 +3515,52 @@ export function processNightBreakupsForTributes(
     if (breaker.pendingPartnerInjuryBreakup) {
       const pendingInj = breaker.pendingPartnerInjuryBreakup;
       breaker.pendingPartnerInjuryBreakup = null;
-      if (pendingInj.partnerId === partner.id && rollChance(0.25)) {
-        breaker.loverId = null;
-        partner.loverId = null;
+      const injPartner = partners.find((p) => p.id === pendingInj.partnerId);
+      if (injPartner && rollChance(0.25)) {
         recordBreakupInitiated(breaker);
-        if (!breaker.brokeUpWithIds.includes(partner.id)) {
-          breaker.brokeUpWithIds.push(partner.id);
-        }
-        if (!partner.dumpedByIds.includes(breaker.id)) {
-          partner.dumpedByIds.push(breaker.id);
-        }
-        justBrokeUpPairs?.add(pairKey(breaker.id, partner.id));
-        for (const r of state.romanceHistory) {
-          if (
-            r.isCurrent &&
-            !r.isSecretAffair &&
-            ((r.tributeAId === breaker.id && r.tributeBId === partner.id) ||
-              (r.tributeAId === partner.id && r.tributeBId === breaker.id))
-          ) {
-            r.isCurrent = false;
-            r.endedReason = 'breakup';
-            r.endedPhaseLabel = phaseLabel;
-            r.endedDetail = `${breaker.name} broke up with ${partner.name} after being accidentally injured in battle`;
+        for (const p of partners) {
+          if (!breaker.brokeUpWithIds.includes(p.id)) {
+            breaker.brokeUpWithIds.push(p.id);
           }
+          if (!p.dumpedByIds.includes(breaker.id)) {
+            p.dumpedByIds.push(breaker.id);
+          }
+          justBrokeUpPairs?.add(pairKey(breaker.id, p.id));
         }
+        const partnerNames = formatTributeNames(partners);
+        const res = removeTributeFromActiveRomance(
+          state,
+          breaker,
+          phaseLabel,
+          'left',
+          partners.length > 1
+            ? `${breaker.name} left the relationship with ${partnerNames} after ${injPartner.name} accidentally injured ${getPronouns(breaker).obj} in battle`
+            : `${breaker.name} broke up with ${injPartner.name} after being accidentally injured in battle`,
+          'breakup'
+        );
         scheduleGoPublicForFreedAffairs(
           state,
-          [breaker.id, partner.id],
-          `after ${breaker.name} broke up with ${partner.name}`
+          res.romanceContinued ? [breaker.id] : [breaker.id, ...partners.map((p) => p.id)],
+          `after ${breaker.name} broke up with ${partnerNames}`
         );
         const bp = getPronouns(breaker);
-        const pp = getPronouns(partner);
+        const pp = getPronouns(injPartner);
         const hatesAfterBreakup = rollChance(getAccidentalInjuryHateChance(breaker));
         if (hatesAfterBreakup) {
-          addHate(breaker, partner, 'friendly_fire_wound', pendingInj.reason);
+          addHate(breaker, injPartner, 'friendly_fire_wound', pendingInj.reason);
         }
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: hatesAfterBreakup
-            ? `Unable to forgive ${partner.name} for accidentally injuring ${bp.obj} in battle, ${breaker.name} breaks up with ${pp.obj}—and bitterness turns into hatred.`
-            : `Shaken after ${partner.name} accidentally injured ${bp.obj} in battle, ${breaker.name} decides to break up with ${pp.obj} tonight.`,
-          involvedIds: [breaker.id, partner.id],
+          text:
+            partners.length > 1
+              ? hatesAfterBreakup
+                ? `Unable to forgive ${injPartner.name} for accidentally injuring ${bp.obj} in battle, ${breaker.name} breaks up with ${partnerNames} and leaves the relationship—and bitterness toward ${injPartner.name} turns into hatred.`
+                : `Shaken after ${injPartner.name} accidentally injured ${bp.obj} in battle, ${breaker.name} decides to break up with ${partnerNames} and leave the relationship tonight.`
+              : hatesAfterBreakup
+              ? `Unable to forgive ${injPartner.name} for accidentally injuring ${bp.obj} in battle, ${breaker.name} breaks up with ${pp.obj}—and bitterness turns into hatred.`
+              : `Shaken after ${injPartner.name} accidentally injured ${bp.obj} in battle, ${breaker.name} decides to break up with ${pp.obj} tonight.`,
+          involvedIds: [breaker.id, ...partners.map((p) => p.id)],
         });
         continue;
       }
@@ -3163,79 +3568,110 @@ export function processNightBreakupsForTributes(
 
     // Each tribute in a relationship has a 2.5% base chance each night to decide to break up,
     // permanently reduced by 0.5% for every good deed and increased by 0.5% for every bad deed.
-    if (!rollChance(getBreakupProbability(breaker, partner))) continue;
+    const avgBreakupProb =
+      partners.reduce((sum, p) => sum + getBreakupProbability(breaker, p), 0) /
+      partners.length;
+    if (!rollChance(avgBreakupProb)) continue;
 
-    const isMutual =
-      getEffectiveMorality(partner) !== 'evil' && rollChance(0.25);
-
-    breaker.loverId = null;
-    partner.loverId = null;
     recordBreakupInitiated(breaker);
-    if (!isMutual) {
-      if (!breaker.brokeUpWithIds.includes(partner.id)) {
-        breaker.brokeUpWithIds.push(partner.id);
+    const mutualPartners: TributeState[] = [];
+    const hurtPartners: TributeState[] = [];
+    // Roll separately for each other person in the romance whether it is mutual or leaves hard feelings
+    for (const p of partners) {
+      const isMutualWithP = getEffectiveMorality(p) !== 'evil' && rollChance(0.25);
+      if (isMutualWithP) {
+        mutualPartners.push(p);
+      } else {
+        hurtPartners.push(p);
+        if (!breaker.brokeUpWithIds.includes(p.id)) {
+          breaker.brokeUpWithIds.push(p.id);
+        }
+        if (!p.dumpedByIds.includes(breaker.id)) {
+          p.dumpedByIds.push(breaker.id);
+        }
       }
-      if (!partner.dumpedByIds.includes(breaker.id)) {
-        partner.dumpedByIds.push(breaker.id);
-      }
-    }
-    justBrokeUpPairs?.add(pairKey(breaker.id, partner.id));
-
-    for (const r of state.romanceHistory) {
-      if (
-        r.isCurrent &&
-        !r.isSecretAffair &&
-        ((r.tributeAId === breaker.id && r.tributeBId === partner.id) ||
-          (r.tributeAId === partner.id && r.tributeBId === breaker.id))
-      ) {
-        r.isCurrent = false;
-        r.endedReason = 'breakup';
-        r.endedPhaseLabel = phaseLabel;
-        r.endedDetail = isMutual
-          ? `${breaker.name} and ${partner.name} mutually broke up`
-          : `${breaker.name} broke up with ${partner.name}`;
-      }
+      justBrokeUpPairs?.add(pairKey(breaker.id, p.id));
     }
 
-    // If either tribute had a secret affair that now has no remaining official partner,
+    const partnerNames = formatTributeNames(partners);
+    const allMutual = hurtPartners.length === 0;
+    let detailText: string;
+    if (partners.length === 1) {
+      detailText = allMutual
+        ? `${breaker.name} and ${partners[0].name} mutually broke up`
+        : `${breaker.name} broke up with ${partners[0].name}`;
+    } else if (allMutual) {
+      detailText = `${breaker.name} left the relationship mutually with ${partnerNames}`;
+    } else if (mutualPartners.length === 0) {
+      detailText = `${breaker.name} broke up with ${partnerNames} and left the relationship`;
+    } else {
+      detailText = `${breaker.name} left the relationship (mutual with ${formatTributeNames(mutualPartners)}, but leaving hard feelings with ${formatTributeNames(hurtPartners)})`;
+    }
+
+    const res = removeTributeFromActiveRomance(
+      state,
+      breaker,
+      phaseLabel,
+      'left',
+      detailText,
+      'breakup'
+    );
+
+    // If any newly single tribute had a secret affair that now has no remaining official partner,
     // schedule that secret affair to come forward on the NEXT night.
     scheduleGoPublicForFreedAffairs(
       state,
-      [breaker.id, partner.id],
-      isMutual
-        ? `after ${breaker.name} and ${partner.name} mutually broke up`
-        : `after ${breaker.name} broke up with ${partner.name}`
+      res.romanceContinued ? [breaker.id] : [breaker.id, ...partners.map((p) => p.id)],
+      detailText.startsWith(breaker.name) ? `after ${detailText}` : `after ${breaker.name} broke up with ${partnerNames}`
     );
 
-    const pp = getPronouns(partner);
-    const onSameTeam = Boolean(breaker.teamId && breaker.teamId === partner.teamId);
-    logs.push({
-      id: nextId('log'),
-      category: 'social',
-      text: isMutual
-        ? onSameTeam
+    if (partners.length === 1) {
+      const partner = partners[0];
+      const pp = getPronouns(partner);
+      const onSameTeam = Boolean(breaker.teamId && breaker.teamId === partner.teamId);
+      logs.push({
+        id: nextId('log'),
+        category: 'social',
+        text: allMutual
+          ? onSameTeam
+            ? pickRandom([
+                `${breaker.name} and ${partner.name} talk quietly under the stars and mutually agree to break up, parting ways with no hard feelings.`,
+                `Recognizing the strain of the Games, ${breaker.name} and ${partner.name} mutually decide to end their romance without any lingering resentment.`,
+              ])
+            : pickRandom([
+                `Separated in the arena, ${breaker.name} and ${partner.name} drift apart and mutually let their romance end with no hard feelings.`,
+                `With distance and the strain of the Games between them, ${breaker.name} and ${partner.name} quietly move on from their romance without lingering resentment.`,
+              ])
+          : onSameTeam
           ? pickRandom([
-              `${breaker.name} and ${partner.name} talk quietly under the stars and mutually agree to break up, parting ways with no hard feelings.`,
-              `Recognizing the strain of the Games, ${breaker.name} and ${partner.name} mutually decide to end their romance without any lingering resentment.`,
+              `${breaker.name} decides to break up with ${partner.name}, bringing their romance to an end.`,
+              `Under the weight of the Games, ${breaker.name} breaks up with ${partner.name} and ends their relationship.`,
+              `${breaker.name} tells ${partner.name} it's over, breaking up with ${pp.obj} in the quiet of the night.`,
+              `Growing distant after nightfall, ${breaker.name} calls off ${getPronouns(breaker).poss} romance and breaks up with ${partner.name}.`,
             ])
           : pickRandom([
-              `Separated in the arena, ${breaker.name} and ${partner.name} drift apart and mutually let their romance end with no hard feelings.`,
-              `With distance and the strain of the Games between them, ${breaker.name} and ${partner.name} quietly move on from their romance without lingering resentment.`,
-            ])
-        : onSameTeam
-        ? pickRandom([
-            `${breaker.name} decides to break up with ${partner.name}, bringing their romance to an end.`,
-            `Under the weight of the Games, ${breaker.name} breaks up with ${partner.name} and ends their relationship.`,
-            `${breaker.name} tells ${partner.name} it's over, breaking up with ${pp.obj} in the quiet of the night.`,
-            `Growing distant after nightfall, ${breaker.name} calls off ${getPronouns(breaker).poss} romance and breaks up with ${partner.name}.`,
-          ])
-        : pickRandom([
-            `Separated from ${partner.name}, ${breaker.name} decides to move on and end their romance.`,
-            `Alone in the dark, ${breaker.name} resolves that ${getPronouns(breaker).poss} romance with ${partner.name} is over.`,
-            `Growing distant while apart from ${partner.name}, ${breaker.name} lets go of their relationship.`,
-          ]),
-      involvedIds: [breaker.id, partner.id],
-    });
+              `Separated from ${partner.name}, ${breaker.name} decides to move on and end their romance.`,
+              `Alone in the dark, ${breaker.name} resolves that ${getPronouns(breaker).poss} romance with ${partner.name} is over.`,
+              `Growing distant while apart from ${partner.name}, ${breaker.name} lets go of their relationship.`,
+            ]),
+        involvedIds: [breaker.id, partner.id],
+      });
+    } else {
+      let multiBreakupText: string;
+      if (allMutual) {
+        multiBreakupText = `${breaker.name} talks quietly with ${partnerNames} and steps away from their relationship—everyone agrees it is mutual with no hard feelings, while ${partnerNames} remain together.`;
+      } else if (mutualPartners.length === 0) {
+        multiBreakupText = `${breaker.name} breaks up with ${partnerNames} and leaves their relationship—leaving ${partnerNames} hurt, though ${partnerNames} remain together.`;
+      } else {
+        multiBreakupText = `${breaker.name} breaks up with ${partnerNames} and leaves their relationship; ${formatTributeNames(mutualPartners)} ${pv(mutualPartners, 'accepts', 'accept')} the split mutually with no hard feelings, while ${formatTributeNames(hurtPartners)} ${pv(hurtPartners, 'is', 'are')} left resentful, and ${partnerNames} remain together.`;
+      }
+      logs.push({
+        id: nextId('log'),
+        category: 'social',
+        text: multiBreakupText,
+        involvedIds: [breaker.id, ...partners.map((p) => p.id)],
+      });
+    }
   }
 
   // Secret affairs are separate relationships and can also break up each night.
@@ -3289,18 +3725,12 @@ export function processNightBreakupsForTributes(
     }
     justBrokeUpPairs?.add(pairKey(breaker.id, dumped.id));
 
-    const oldPartnerBreaker =
-      breaker.loverId && breaker.loverId !== dumped.id
-        ? state.tributes[breaker.loverId]
-        : undefined;
-    const oldPartnerDumped =
-      dumped.loverId && dumped.loverId !== breaker.id
-        ? state.tributes[dumped.loverId]
-        : undefined;
-    const livingOldBreaker =
-      oldPartnerBreaker && oldPartnerBreaker.alive ? oldPartnerBreaker : undefined;
-    const livingOldDumped =
-      oldPartnerDumped && oldPartnerDumped.alive ? oldPartnerDumped : undefined;
+    const livingOldBreakers = getLivingPartners(state, breaker).filter(
+      (p) => p.id !== dumped.id
+    );
+    const livingOldDumpeds = getLivingPartners(state, dumped).filter(
+      (p) => p.id !== breaker.id
+    );
 
     const linkedSecretRom = findRomanceRecordForSecretAffair(state, sa);
 
@@ -3320,7 +3750,7 @@ export function processNightBreakupsForTributes(
       continue;
     }
 
-    if (!livingOldBreaker && !livingOldDumped) {
+    if (livingOldBreakers.length === 0 && livingOldDumpeds.length === 0) {
       if (linkedSecretRom && linkedSecretRom.isCurrent) {
         linkedSecretRom.isCurrent = false;
         linkedSecretRom.endedReason = 'breakup';
@@ -3341,8 +3771,8 @@ export function processNightBreakupsForTributes(
     const dumpedMorality = getEffectiveMorality(dumped);
     const revealProb =
       dumpedMorality === 'evil' ? 1 : dumpedMorality === 'neutral' ? 0.5 : 0;
-    const cheatedPartners = [livingOldBreaker, livingOldDumped].filter(
-      (p): p is TributeState => Boolean(p)
+    const cheatedPartners = [...livingOldBreakers, ...livingOldDumpeds].filter(
+      (p, idx, arr) => arr.findIndex((x) => x.id === p.id) === idx
     );
     const cheatedNames = formatTributeNames(cheatedPartners);
 
@@ -3375,96 +3805,87 @@ export function processNightBreakupsForTributes(
       linkedSecretRom.endedDetail = `${breaker.name} broke up with ${dumped.name} (${dumped.name} then exposed the affair to ${cheatedNames})`;
     }
 
-    // Dumped affair partner reveals the affair! Known romance(s) end, and breaker/dumped do NOT become a couple.
-    if (livingOldBreaker) {
-      livingOldBreaker.loverId = null;
-      breaker.loverId = null;
-      livingOldBreaker.cheatedOnById = breaker.id;
-      livingOldBreaker.cheatedWithId = dumped.id;
-      if (!livingOldBreaker.cheatedOnByHistoryIds.includes(breaker.id)) {
-        livingOldBreaker.cheatedOnByHistoryIds.push(breaker.id);
-      }
-      if (
-        !livingOldBreaker.cheatedWithHistory.some(
-          (h) => h.affairPartnerId === dumped.id && h.exPartnerId === breaker.id
-        )
-      ) {
-        livingOldBreaker.cheatedWithHistory.push({
-          affairPartnerId: dumped.id,
-          exPartnerId: breaker.id,
-        });
-      }
-      if (!livingOldBreaker.cheatedByAffairIds.includes(breaker.id)) {
-        livingOldBreaker.cheatedByAffairIds.push(breaker.id);
-      }
-      if (!livingOldBreaker.cheatedByAffairIds.includes(dumped.id)) {
-        livingOldBreaker.cheatedByAffairIds.push(dumped.id);
-      }
-      for (const r of state.romanceHistory) {
+    // Dumped affair partner reveals the affair! Known romance(s) end (or kick out cheater if 3+), and breaker/dumped do NOT become a couple.
+    if (livingOldBreakers.length > 0) {
+      for (const op of livingOldBreakers) {
+        op.cheatedOnById = breaker.id;
+        op.cheatedWithId = dumped.id;
+        if (!op.cheatedOnByHistoryIds.includes(breaker.id)) {
+          op.cheatedOnByHistoryIds.push(breaker.id);
+        }
         if (
-          r.isCurrent &&
-          !r.isSecretAffair &&
-          ((r.tributeAId === breaker.id && r.tributeBId === livingOldBreaker.id) ||
-            (r.tributeAId === livingOldBreaker.id && r.tributeBId === breaker.id))
+          !op.cheatedWithHistory.some(
+            (h) => h.affairPartnerId === dumped.id && h.exPartnerId === breaker.id
+          )
         ) {
-          r.isCurrent = false;
-          r.endedReason = 'cheated';
-          r.endedPhaseLabel = phaseLabel;
-          r.endedDetail = `${breaker.name} cheated on ${livingOldBreaker.name} with ${dumped.name} (revealed by ${dumped.name} after ${breaker.name} broke off the affair)`;
+          op.cheatedWithHistory.push({
+            affairPartnerId: dumped.id,
+            exPartnerId: breaker.id,
+          });
+        }
+        if (!op.cheatedByAffairIds.includes(breaker.id)) {
+          op.cheatedByAffairIds.push(breaker.id);
+        }
+        if (!op.cheatedByAffairIds.includes(dumped.id)) {
+          op.cheatedByAffairIds.push(dumped.id);
         }
       }
+      removeTributeFromActiveRomance(
+        state,
+        breaker,
+        phaseLabel,
+        'kicked_out',
+        `${breaker.name} cheated on ${formatTributeNames(livingOldBreakers)} with ${dumped.name} (revealed by ${dumped.name} after ${breaker.name} broke off the affair)`,
+        'cheated'
+      );
     }
 
-    if (livingOldDumped) {
-      livingOldDumped.loverId = null;
-      dumped.loverId = null;
-      livingOldDumped.cheatedOnById = dumped.id;
-      livingOldDumped.cheatedWithId = breaker.id;
-      if (!livingOldDumped.cheatedOnByHistoryIds.includes(dumped.id)) {
-        livingOldDumped.cheatedOnByHistoryIds.push(dumped.id);
-      }
-      if (
-        !livingOldDumped.cheatedWithHistory.some(
-          (h) => h.affairPartnerId === breaker.id && h.exPartnerId === dumped.id
-        )
-      ) {
-        livingOldDumped.cheatedWithHistory.push({
-          affairPartnerId: breaker.id,
-          exPartnerId: dumped.id,
-        });
-      }
-      if (!livingOldDumped.cheatedByAffairIds.includes(dumped.id)) {
-        livingOldDumped.cheatedByAffairIds.push(dumped.id);
-      }
-      if (!livingOldDumped.cheatedByAffairIds.includes(breaker.id)) {
-        livingOldDumped.cheatedByAffairIds.push(breaker.id);
-      }
-      for (const r of state.romanceHistory) {
+    if (livingOldDumpeds.length > 0) {
+      for (const op of livingOldDumpeds) {
+        op.cheatedOnById = dumped.id;
+        op.cheatedWithId = breaker.id;
+        if (!op.cheatedOnByHistoryIds.includes(dumped.id)) {
+          op.cheatedOnByHistoryIds.push(dumped.id);
+        }
         if (
-          r.isCurrent &&
-          !r.isSecretAffair &&
-          ((r.tributeAId === dumped.id && r.tributeBId === livingOldDumped.id) ||
-            (r.tributeAId === livingOldDumped.id && r.tributeBId === dumped.id))
+          !op.cheatedWithHistory.some(
+            (h) => h.affairPartnerId === breaker.id && h.exPartnerId === dumped.id
+          )
         ) {
-          r.isCurrent = false;
-          r.endedReason = 'cheated';
-          r.endedPhaseLabel = phaseLabel;
-          r.endedDetail = `${dumped.name} cheated on ${livingOldDumped.name} with ${breaker.name} (revealed by ${dumped.name} after ${breaker.name} broke off the affair)`;
+          op.cheatedWithHistory.push({
+            affairPartnerId: breaker.id,
+            exPartnerId: dumped.id,
+          });
+        }
+        if (!op.cheatedByAffairIds.includes(dumped.id)) {
+          op.cheatedByAffairIds.push(dumped.id);
+        }
+        if (!op.cheatedByAffairIds.includes(breaker.id)) {
+          op.cheatedByAffairIds.push(breaker.id);
         }
       }
+      removeTributeFromActiveRomance(
+        state,
+        dumped,
+        phaseLabel,
+        'kicked_out',
+        `${dumped.name} cheated on ${formatTributeNames(livingOldDumpeds)} with ${breaker.name} (revealed by ${dumped.name} after ${breaker.name} broke off the affair)`,
+        'cheated'
+      );
     }
 
     updateTributePeaks(state, breaker);
     updateTributePeaks(state, dumped);
-    if (livingOldBreaker) updateTributePeaks(state, livingOldBreaker);
-    if (livingOldDumped) updateTributePeaks(state, livingOldDumped);
+    for (const op of cheatedPartners) updateTributePeaks(state, op);
 
+    const oldBreakerNames = formatTributeNames(livingOldBreakers);
+    const oldDumpedNames = formatTributeNames(livingOldDumpeds);
     const revealText =
-      livingOldBreaker && livingOldDumped
-        ? `${breaker.name} breaks off ${getPronouns(breaker).poss} secret affair with ${dumped.name}, but a spiteful ${dumped.name} reveals the affair to everyone—shattering both ${breaker.name}'s romance with ${livingOldBreaker.name} and ${dumped.name}'s romance with ${livingOldDumped.name}!`
-        : livingOldBreaker
-        ? `${breaker.name} breaks off ${getPronouns(breaker).poss} secret affair with ${dumped.name}, but ${dumped.name} retaliates by revealing the affair to ${livingOldBreaker.name}, ending ${breaker.name} and ${livingOldBreaker.name}'s relationship!`
-        : `${breaker.name} breaks off ${getPronouns(breaker).poss} secret affair with ${dumped.name}, and ${dumped.name} reveals the affair to ${livingOldDumped!.name}, ending their relationship!`;
+      livingOldBreakers.length > 0 && livingOldDumpeds.length > 0
+        ? `${breaker.name} breaks off ${getPronouns(breaker).poss} secret affair with ${dumped.name}, but a spiteful ${dumped.name} reveals the affair to everyone—shattering ${breaker.name}'s relationship with ${oldBreakerNames} and ${dumped.name}'s relationship with ${oldDumpedNames}!`
+        : livingOldBreakers.length > 0
+        ? `${breaker.name} breaks off ${getPronouns(breaker).poss} secret affair with ${dumped.name}, but ${dumped.name} retaliates by revealing the affair to ${oldBreakerNames}, ${livingOldBreakers.length > 1 ? `getting ${breaker.name} kicked out of the relationship` : `ending ${breaker.name} and ${oldBreakerNames}'s relationship`}!`
+        : `${breaker.name} breaks off ${getPronouns(breaker).poss} secret affair with ${dumped.name}, and ${dumped.name} reveals the affair to ${oldDumpedNames}, ${livingOldDumpeds.length > 1 ? `getting ${dumped.name} kicked out of the relationship` : 'ending their relationship'}!`;
 
     logs.push({
       id: nextId('log'),
@@ -3477,11 +3898,11 @@ export function processNightBreakupsForTributes(
       ],
     });
 
-    if (livingOldBreaker) {
-      exonerateAffairWhistleblowers(state, livingOldBreaker, breaker, dumped, logs);
+    for (const op of livingOldBreakers) {
+      exonerateAffairWhistleblowers(state, op, breaker, dumped, logs);
     }
-    if (livingOldDumped) {
-      exonerateAffairWhistleblowers(state, livingOldDumped, dumped, breaker, logs);
+    for (const op of livingOldDumpeds) {
+      exonerateAffairWhistleblowers(state, op, dumped, breaker, logs);
     }
 
     // If either participant had other stacked secret affairs, each has a 50% chance to break up (no grudge)
@@ -3516,7 +3937,8 @@ export function processNightBreakupsForTributes(
 export function getSeductionProbabilityForPair(
   state: EngineState,
   seducer: TributeState,
-  target: TributeState
+  target: TributeState,
+  options?: { ignoreMoralityAndMonogamy?: boolean }
 ): number {
   const romanceMult = state.config.romanceRateMultiplier;
   if (romanceMult <= 0 || seducer.cha < 0) return 0;
@@ -3525,14 +3947,16 @@ export function getSeductionProbabilityForPair(
   const eff = getEffectiveMorality(seducer);
 
   let seduceBase = baseChance;
-  if (seducer.loverId && state.tributes[seducer.loverId]?.alive) {
-    if (eff === 'good') return 0;
-    if (eff === 'neutral') seduceBase = baseChance * 0.5;
-  }
+  if (!options?.ignoreMoralityAndMonogamy) {
+    if (hasLivingPartner(state, seducer)) {
+      if (eff === 'good') return 0;
+      if (eff === 'neutral') seduceBase = baseChance * 0.5;
+    }
 
-  // Someone with "good" morality refuses to take part in an affair (won't try to seduce someone in a relationship)
-  if (eff === 'good' && target.loverId && state.tributes[target.loverId]?.alive) {
-    return 0;
+    // Someone with "good" morality refuses to take part in an affair (won't try to seduce someone in a relationship)
+    if (eff === 'good' && hasLivingPartner(state, target)) {
+      return 0;
+    }
   }
 
   // Each kind act (healing/antipsychotics/reassuring/turning back to help fight) done by seducer for target adds +1x (e.g. 2x -> 3x -> 4x),
@@ -3572,6 +3996,30 @@ export function getSeductionProbabilityForPair(
   const breakupMult = hasBreakupHistory ? 0.5 : 1;
 
   return Math.min(1, seduceBase * effectiveMult * cheaterOrHateMult * breakupMult);
+}
+
+export function getTeamOrgyProbability(
+  team: TeamState,
+  livingMembers: TributeState[]
+): number {
+  if (livingMembers.length <= 2) return 0;
+  // No one on the team can hate anyone else on the team
+  for (const a of livingMembers) {
+    for (const b of livingMembers) {
+      if (a.id !== b.id && doesHate(a, b.id)) return 0;
+    }
+  }
+  const avgCha =
+    livingMembers.reduce((sum, m) => sum + m.cha, 0) / livingMembers.length;
+  const roundedCha = Math.round(avgCha);
+  let baseProb = 0;
+  if (roundedCha <= 0) baseProb = 0;
+  else if (roundedCha === 1) baseProb = 0.0025;
+  else if (roundedCha === 2) baseProb = 0.005;
+  else if (roundedCha === 3) baseProb = 0.0075;
+  else baseProb = 0.01;
+  if (baseProb <= 0) return 0;
+  return Math.min(1, team.orgyOccurred ? baseProb * 10 : baseProb);
 }
 
 function findNightGoodDeedBetween(
@@ -3679,26 +4127,23 @@ export function processNightEvilAffairLiesForTeam(
         liar,
         `Lied to ${victim.name} about ${accused.name} having an affair`
       );
-      // Couple breaks up because victim believed the lie
-      victim.loverId = null;
-      accused.loverId = null;
+      // Couple breaks up (or accused is kicked out of a multi-person romance) because victim believed the lie
+      const accusedPartners = getLivingPartners(state, accused);
+      const falseAffairDetail = `${liar.name} lied to ${victim.name}, falsely claiming ${accused.name} was having an affair with ${claimedPartner.name}`;
+      const falseRes = removeTributeFromActiveRomance(
+        state,
+        accused,
+        phaseLabel,
+        'kicked_out',
+        falseAffairDetail,
+        'false_affair'
+      );
       justBrokeUpPairs?.add(pairKey(victim.id, accused.id));
-      for (const r of state.romanceHistory) {
-        if (
-          r.isCurrent &&
-          !r.isSecretAffair &&
-          ((r.tributeAId === victim.id && r.tributeBId === accused.id) ||
-            (r.tributeAId === accused.id && r.tributeBId === victim.id))
-        ) {
-          r.isCurrent = false;
-          r.endedReason = 'false_affair';
-          r.endedPhaseLabel = phaseLabel;
-          r.endedDetail = `${liar.name} lied to ${victim.name}, falsely claiming ${accused.name} was having an affair with ${claimedPartner.name}`;
-        }
-      }
       scheduleGoPublicForFreedAffairs(
         state,
-        [victim.id, accused.id],
+        falseRes.romanceContinued
+          ? [accused.id]
+          : [accused.id, ...accusedPartners.map((p) => p.id)],
         `after a false affair accusation ended ${victim.name} and ${accused.name}'s romance`
       );
 
@@ -3828,56 +4273,144 @@ export function processNightRomanceForTeam(
   onAffairCombat?: (partyA: TributeState[], partyB: TributeState[]) => void,
   justBrokeUpPairs?: Set<string>
 ): void {
-  const romanceMult = state.config.romanceRateMultiplier;
-  if (romanceMult <= 0) return;
-
   const members = getTeamMembers(state, team.id);
   if (members.length < 2) return;
 
-  // 1. Existing official couples in this team roll intimacy using horninessChance
-  const intimacyChance = state.config.horninessChance / 100;
-  const handledCoupleIds = new Set<string>();
   const hadSexTonightWith = new Map<string, string[]>();
+
+  // 0. Team Orgy check: > 2 members and no one on the team hates anyone else on the team.
+  // Odds depend on team average CHA (rounded to nearest integer), and are 10x once an orgy has occurred on this team.
+  const orgyProb = getTeamOrgyProbability(team, members);
+  if (orgyProb > 0 && rollChance(orgyProb)) {
+    const isRepeatOrgy = Boolean(team.orgyOccurred);
+    team.orgyOccurred = true;
+    state.orgyCount = (state.orgyCount ?? 0) + 1;
+    for (const m of members) {
+      m.stats.orgyCount = (m.stats.orgyCount ?? 0) + 1;
+    }
+    for (let i = 0; i < members.length; i++) {
+      for (let j = i + 1; j < members.length; j++) {
+        recordNightSex(hadSexTonightWith, members[i], members[j]);
+      }
+    }
+    const orgyNames = formatTributeNames(members);
+    logs.push({
+      id: nextId('log'),
+      category: 'social',
+      text: isRepeatOrgy
+        ? pickRandom([
+            `Returning to familiar passions in the dark, ${orgyNames} give in to desire together in another heated team orgy at camp.`,
+            `With all inhibitions long gone, ${orgyNames} share another wild, breathless orgy beneath the night sky.`,
+          ])
+        : pickRandom([
+            `As the tension of the arena melts into uninhibited chemistry, ${orgyNames} give in to passion together in a wild team orgy at camp.`,
+            `Forgetting the Games for a night, ${orgyNames} tangle together beneath the stars in an unforgettable team orgy.`,
+          ]),
+      involvedIds: members.map((m) => m.id),
+    });
+    for (let i = 0; i < members.length; i++) {
+      for (let j = i + 1; j < members.length; j++) {
+        handleHerpesTransmission(state, members[i], members[j], logs);
+      }
+    }
+  }
+
+  const romanceMult = state.config.romanceRateMultiplier;
+  if (romanceMult <= 0) return;
+
+  // 1. Existing official romances (2+ people) in this team roll intimacy using horninessChance
+  const intimacyChance = state.config.horninessChance / 100;
+  const handledRomanceIds = new Set<string>();
+  const handledMemberIds = new Set<string>();
+  const teamMemberIdSet = new Set(members.map((m) => m.id));
+
   for (const m of members) {
-    if (isCriticallyIncapacitated(state, m)) continue;
-    if (m.loverId && !handledCoupleIds.has(m.id)) {
-      const partner = members.find(
-        (p) => p.id === m.loverId && !isCriticallyIncapacitated(state, p)
-      );
-      if (partner) {
-        handledCoupleIds.add(m.id);
-        handledCoupleIds.add(partner.id);
-        if (rollChance(intimacyChance)) {
-          const activeRom = state.romanceHistory.find(
-            (r) =>
-              r.isCurrent &&
-              !r.isSecretAffair &&
-              ((r.tributeAId === m.id && r.tributeBId === partner.id) ||
-                (r.tributeAId === partner.id && r.tributeBId === m.id))
-          );
-          if (activeRom) {
-            activeRom.intimateCount += 1;
-          }
-          recordNightSex(hadSexTonightWith, m, partner);
-          const intimacyLines = [
-            `${m.name} and ${partner.name} share an intimate moment together away from the rest of the camp.`,
-            `${m.name} and ${partner.name} slip away from the firelight into the shadows for a passionate night together.`,
-            `${m.name} and ${partner.name} steal away from their sleeping teammates and make love quietly beneath the stars.`,
-            `${m.name} and ${partner.name} sneak past the edge of camp for a heated, breathless tryst in the dark.`,
-            `${m.name} and ${partner.name} find solace in each other's arms, spending a passionate night tangled together away from the others.`,
-            `${m.name} and ${partner.name} forget the Games for a little while, slipping out of sight to share a feverish midnight rendezvous.`,
-            `${m.name} and ${partner.name} wander off under cover of darkness for a tender, intimate night together.`,
-            `${m.name} and ${partner.name} trade hushed whispers and pull each other into the brush for a passionate secret encounter.`,
-            `${m.name} and ${partner.name} curl up together beyond the camp perimeter, giving in to desire beneath the night sky.`,
-            `${m.name} and ${partner.name} wait until the camp falls silent before sneaking off to spend the night wrapped in each other's arms.`,
-          ];
-          logs.push({
-            id: nextId('log'),
-            category: 'social',
-            text: pickRandom(intimacyLines),
-            involvedIds: [m.id, partner.id],
-          });
-          handleHerpesTransmission(state, m, partner, logs);
+    if (isCriticallyIncapacitated(state, m) || handledMemberIds.has(m.id)) continue;
+    const partnersInTeam = getLivingPartners(state, m).filter(
+      (p) => teamMemberIdSet.has(p.id) && !isCriticallyIncapacitated(state, p)
+    );
+    if (partnersInTeam.length === 0) continue;
+
+    const activeRom = findActiveRomanceForTribute(state, m.id);
+    if (activeRom && handledRomanceIds.has(activeRom.id)) continue;
+    if (activeRom) handledRomanceIds.add(activeRom.id);
+
+    const groupMembers: TributeState[] = activeRom
+      ? getRomanceMemberIds(activeRom)
+          .map((id) => state.tributes[id])
+          .filter(
+            (t): t is TributeState =>
+              Boolean(
+                t &&
+                  t.alive &&
+                  teamMemberIdSet.has(t.id) &&
+                  !isCriticallyIncapacitated(state, t)
+              )
+          )
+      : [m, ...partnersInTeam];
+
+    if (groupMembers.length < 2) continue;
+    for (const gm of groupMembers) handledMemberIds.add(gm.id);
+
+    if (rollChance(intimacyChance)) {
+      incrementRomanceIntimacy(activeRom, groupMembers);
+      for (let i = 0; i < groupMembers.length; i++) {
+        for (let j = i + 1; j < groupMembers.length; j++) {
+          recordNightSex(hadSexTonightWith, groupMembers[i], groupMembers[j]);
+        }
+      }
+      const groupIdSet = new Set(groupMembers.map((gm) => gm.id));
+      const entireTeamInRomance = members.every((tm) => groupIdSet.has(tm.id));
+      const names = formatTributeNames(groupMembers);
+
+      let intimacyLines: string[];
+      if (entireTeamInRomance) {
+        intimacyLines =
+          groupMembers.length > 2
+            ? [
+                `${names} spend a passionate, uninhibited night making love together by the firelight.`,
+                `${names} tangle together beneath the stars, sharing an intimate night as a group.`,
+                `${names} forget the Games for a little while, giving in to desire together in the warmth of camp.`,
+                `${names} curl up together under the night sky, sharing a feverish, intimate night.`,
+              ]
+            : [
+                `${names} share a passionate, intimate night together by the firelight.`,
+                `${names} give in to desire and make love beneath the stars.`,
+                `${names} find solace in each other's arms, spending a passionate night tangled together at camp.`,
+                `${names} forget the Games for a little while, sharing a tender, feverish night together.`,
+                `${names} curl up together under the night sky, wrapped in each other's arms until dawn.`,
+              ];
+      } else {
+        intimacyLines =
+          groupMembers.length > 2
+            ? [
+                `${names} slip away from the rest of the camp to spend a passionate night together.`,
+                `${names} steal away from their sleeping teammates and share an intimate night together beneath the stars.`,
+                `${names} sneak past the edge of camp for a heated midnight rendezvous together.`,
+                `${names} wander off under cover of darkness to spend a passionate, intimate night tangled together.`,
+              ]
+            : [
+                `${names} share an intimate moment together away from the rest of the camp.`,
+                `${names} slip away from the firelight into the shadows for a passionate night together.`,
+                `${names} steal away from their sleeping teammates and make love quietly beneath the stars.`,
+                `${names} sneak past the edge of camp for a heated, breathless tryst in the dark.`,
+                `${names} find solace in each other's arms, spending a passionate night tangled together away from the others.`,
+                `${names} forget the Games for a little while, slipping out of sight to share a feverish midnight rendezvous.`,
+                `${names} wander off under cover of darkness for a tender, intimate night together.`,
+                `${names} trade hushed whispers and pull each other into the brush for a passionate secret encounter.`,
+                `${names} curl up together beyond the camp perimeter, giving in to desire beneath the night sky.`,
+                `${names} wait until the camp falls silent before sneaking off to spend the night wrapped in each other's arms.`,
+              ];
+      }
+      logs.push({
+        id: nextId('log'),
+        category: 'social',
+        text: pickRandom(intimacyLines),
+        involvedIds: groupMembers.map((gm) => gm.id),
+      });
+      for (let i = 0; i < groupMembers.length; i++) {
+        for (let j = i + 1; j < groupMembers.length; j++) {
+          handleHerpesTransmission(state, groupMembers[i], groupMembers[j], logs);
         }
       }
     }
@@ -3924,18 +4457,207 @@ export function processNightRomanceForTeam(
 
   if (!state.teams[team.id]) return;
 
-  const cheatingEnabled = state.config.cheatingEnabled;
-  const currentMembers = getTeamMembers(state, team.id);
-  if (currentMembers.length < 2) return;
-
-  // 3. Seduction rolls for every member
-  const rejectedAdvancePairs = new Set<string>();
   const isWaitingToGoPublic = (id: string): boolean =>
     state.secretAffairs.some(
       (sa) =>
         sa.goPublicOnDay !== undefined &&
         (sa.partnerAId === id || sa.partnerBId === id)
     );
+
+  // 2.75 Teammates outside an existing official relationship run a regular seduction check
+  // on EVERY member of that relationship (regardless of morality of everyone involved).
+  // Passing all checks adds them into the relationship (creating 3+ person romances).
+  {
+    const liveMembersForJoin = getTeamMembers(state, team.id);
+    const liveMemberIdsForJoin = new Set(liveMembersForJoin.map((m) => m.id));
+    const activeTeamRomances = state.romanceHistory.filter((r) => {
+      if (!r.isCurrent || r.isSecretAffair) return false;
+      const rIds = getRomanceMemberIds(r);
+      const livingInRom = rIds
+        .map((id) => state.tributes[id])
+        .filter((t): t is TributeState => Boolean(t && t.alive));
+      return (
+        livingInRom.length >= 2 &&
+        livingInRom.every(
+          (t) =>
+            liveMemberIdsForJoin.has(t.id) && !isCriticallyIncapacitated(state, t)
+        )
+      );
+    });
+
+    for (const rom of activeTeamRomances) {
+      if (!state.teams[team.id]) break;
+      const currentLive = getTeamMembers(state, team.id);
+      const outsideCandidates = currentLive.filter((c) => {
+        if (!c.alive || c.teamId !== team.id || c.cha < 0) return false;
+        if (isCriticallyIncapacitated(state, c)) return false;
+        if (isWaitingToGoPublic(c.id)) return false;
+        if (hasLivingPartner(state, c)) return false;
+        const romIds = getRomanceMemberIds(rom);
+        if (romIds.includes(c.id)) return false;
+        if (romIds.some((rid) => justBrokeUpPairs?.has(pairKey(c.id, rid)))) {
+          return false;
+        }
+        return true;
+      });
+
+      for (const candidate of outsideCandidates) {
+        if (!candidate.alive || hasLivingPartner(state, candidate)) continue;
+        const existingMembers = getRomanceMemberIds(rom)
+          .map((id) => state.tributes[id])
+          .filter(
+            (t): t is TributeState =>
+              Boolean(
+                t &&
+                  t.alive &&
+                  t.teamId === team.id &&
+                  !isCriticallyIncapacitated(state, t)
+              )
+          );
+        if (existingMembers.length < 2) break;
+
+        let passedAll = true;
+        for (const existingMember of existingMembers) {
+          const prob = getSeductionProbabilityForPair(
+            state,
+            candidate,
+            existingMember,
+            { ignoreMoralityAndMonogamy: true }
+          );
+          if (prob <= 0 || !rollChance(prob)) {
+            passedAll = false;
+            break;
+          }
+        }
+        if (!passedAll) continue;
+
+        // Candidate successfully seduced every member of the relationship and joins it!
+        const existingNames = formatTributeNames(existingMembers);
+        const combinedScenarios: RomanceSpecialScenario[] = [];
+        const combinedNotes: string[] = [];
+        for (const existingMember of existingMembers) {
+          const ctx = getRomanceHistoryContext(state, candidate, existingMember);
+          for (const sc of ctx.scenarios) {
+            if (
+              !combinedScenarios.some(
+                (s) => s.kind === sc.kind && s.detail === sc.detail
+              )
+            ) {
+              combinedScenarios.push(sc);
+            }
+          }
+          if (ctx.messageNote) {
+            combinedNotes.push(ctx.messageNote.trim());
+          }
+          addRomanticLink(candidate, existingMember);
+          clearGoodDeedsBetween(candidate, existingMember);
+          updateTributePeaks(state, existingMember);
+        }
+        updateTributePeaks(state, candidate);
+
+        const updatedMemberIds = [...getRomanceMemberIds(rom)];
+        if (!updatedMemberIds.includes(candidate.id)) {
+          updatedMemberIds.push(candidate.id);
+        }
+        rom.memberIds = updatedMemberIds;
+        if (!rom.allMemberIds) {
+          rom.allMemberIds = [rom.tributeAId, rom.tributeBId];
+          rom.allMemberNames = [rom.tributeAName, rom.tributeBName];
+          rom.allMemberDistricts = [rom.districtA, rom.districtB];
+        }
+        if (!rom.allMemberIds.includes(candidate.id)) {
+          rom.allMemberIds.push(candidate.id);
+          rom.allMemberNames?.push(candidate.name);
+          rom.allMemberDistricts?.push(candidate.district);
+        }
+        rom.maxMemberCount = Math.max(
+          rom.maxMemberCount ?? 2,
+          updatedMemberIds.length
+        );
+        if (!rom.memberIntimateCounts) {
+          rom.memberIntimateCounts = {};
+          for (const em of existingMembers) {
+            rom.memberIntimateCounts[em.id] = rom.intimateCount;
+          }
+        }
+        if (rom.memberIntimateCounts[candidate.id] === undefined) {
+          rom.memberIntimateCounts[candidate.id] = 0;
+        }
+        if (!rom.membershipEvents) rom.membershipEvents = [];
+        rom.membershipEvents.push({
+          phaseLabel,
+          kind: 'joined',
+          tributeId: candidate.id,
+          tributeName: candidate.name,
+          district: candidate.district,
+          detail: `joined ${existingNames}'s relationship`,
+        });
+        if (combinedScenarios.length > 0) {
+          const merged = [...(rom.specialScenarios ?? [])];
+          for (const sc of combinedScenarios) {
+            if (!merged.some((m) => m.kind === sc.kind && m.detail === sc.detail)) {
+              merged.push(sc);
+            }
+          }
+          rom.specialScenarios = merged;
+        }
+
+        const updatedGroup = [...existingMembers, candidate];
+        const hadSameNightSex = intimacyChance > 0 && rollChance(intimacyChance);
+        if (hadSameNightSex) {
+          incrementRomanceIntimacy(rom, updatedGroup);
+          for (let i = 0; i < updatedGroup.length; i++) {
+            for (let j = i + 1; j < updatedGroup.length; j++) {
+              recordNightSex(hadSexTonightWith, updatedGroup[i], updatedGroup[j]);
+            }
+          }
+        }
+        const liveNow = getTeamMembers(state, team.id);
+        const updatedIdSet = new Set(updatedGroup.map((t) => t.id));
+        const entireTeamInRomanceNow = liveNow.every((tm) => updatedIdSet.has(tm.id));
+
+        const sexNote = hadSameNightSex
+          ? entireTeamInRomanceNow
+            ? ` Drawn together immediately, ${formatTributeNames(updatedGroup)} spend a passionate night together right away.`
+            : ` Drawn together immediately, ${formatTributeNames(updatedGroup)} slip away from the rest of camp to spend a passionate night together right away.`
+          : '';
+        const historyNote =
+          combinedNotes.length > 0 ? ` ${combinedNotes.join(' ')}` : '';
+        logs.push({
+          id: nextId('log'),
+          category: 'social',
+          text: `${candidate.name} charms both ${existingNames} under the night sky and joins their relationship, turning it into a ${updatedGroup.length}-person romance!${sexNote}${historyNote}`,
+          involvedIds: updatedGroup.map((t) => t.id),
+        });
+
+        for (const existingMember of existingMembers) {
+          awardLoverKillerRomanceSpotlightIfApplicable(
+            state,
+            candidate,
+            existingMember,
+            logs,
+            rom
+          );
+        }
+        if (hadSameNightSex) {
+          for (let i = 0; i < updatedGroup.length; i++) {
+            for (let j = i + 1; j < updatedGroup.length; j++) {
+              handleHerpesTransmission(state, updatedGroup[i], updatedGroup[j], logs);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (!state.teams[team.id]) return;
+
+  const cheatingEnabled = state.config.cheatingEnabled;
+  const currentMembers = getTeamMembers(state, team.id);
+  if (currentMembers.length < 2) return;
+
+  // 3. Seduction rolls for every member
+  const rejectedAdvancePairs = new Set<string>();
 
   for (const seducer of currentMembers) {
     if (!state.teams[team.id]) break;
@@ -3948,22 +4670,20 @@ export function processNightRomanceForTeam(
       continue;
     }
     if (isWaitingToGoPublic(seducer.id)) continue;
-    if (!cheatingEnabled && seducer.loverId) continue;
+    const seducerHasLivingLover = hasLivingPartner(state, seducer);
+    if (!cheatingEnabled && seducerHasLivingLover) continue;
 
     const eff = getEffectiveMorality(seducer);
-    const seducerHasLivingLover = Boolean(
-      seducer.loverId && state.tributes[seducer.loverId]?.alive
-    );
     if (seducerHasLivingLover && eff === 'good') continue;
 
     const liveMembers = getTeamMembers(state, team.id);
     const candidates = liveMembers.filter((c) => {
-      if (c.id === seducer.id || c.id === seducer.loverId) return false;
+      if (c.id === seducer.id || isInRomanceWith(seducer, c)) return false;
       if (isCriticallyIncapacitated(state, c)) return false;
       if (isWaitingToGoPublic(c.id)) return false;
       if (justBrokeUpPairs?.has(pairKey(seducer.id, c.id))) return false;
       if (rejectedAdvancePairs.has(pairKey(seducer.id, c.id))) return false;
-      const cHasLivingLover = Boolean(c.loverId && state.tributes[c.loverId]?.alive);
+      const cHasLivingLover = hasLivingPartner(state, c);
       if (!cheatingEnabled && cHasLivingLover) return false;
       // Good tributes refuse to take part in an affair and won't try to seduce someone in a relationship
       if (eff === 'good' && cHasLivingLover) return false;
@@ -3982,27 +4702,27 @@ export function processNightRomanceForTeam(
     if (seduceChance <= 0 || !rollChance(seduceChance)) continue;
 
     const targetEff = getEffectiveMorality(target);
-    const seducerWasInRomance = Boolean(
-      seducer.loverId && state.tributes[seducer.loverId]?.alive
-    );
-    const targetWasInRomance = Boolean(
-      target.loverId && state.tributes[target.loverId]?.alive
-    );
+    const seducerWasInRomance = hasLivingPartner(state, seducer);
+    const targetWasInRomance = hasLivingPartner(state, target);
 
     // Someone with "good" morality refuses to take part in an affair.
-    // If someone in a relationship tries to seduce them, they have a 50% chance to tell the seducer's partner
+    // If someone in a relationship tries to seduce them, they have a 50% chance to tell the seducer's partner(s)
     // and must pass a persuasion check (cha) to convince them.
     if (seducerWasInRomance && targetEff === 'good') {
       rejectedAdvancePairs.add(pairKey(seducer.id, target.id));
-      const oldPartner = state.tributes[seducer.loverId!];
+      const oldPartnersInTeam = getLivingPartners(state, seducer).filter(
+        (p) => p.teamId === team.id
+      );
+      const oldPartner = oldPartnersInTeam[0];
       const sp = getPronouns(seducer);
-      if (oldPartner && oldPartner.alive && oldPartner.teamId === team.id && rollChance(0.5)) {
+      if (oldPartner && rollChance(0.5)) {
+        const toldNames = formatTributeNames(oldPartnersInTeam);
         // Seducer hates target for tattling whether target convinces oldPartner or not
         addHate(
           seducer,
           target,
           'tattled_on_affair',
-          `tattling to ${oldPartner.name} about ${sp.poss} attempt to start an affair`
+          `tattling to ${toldNames} about ${sp.poss} attempt to start an affair`
         );
 
         const op = getPronouns(oldPartner);
@@ -4012,74 +4732,77 @@ export function processNightRomanceForTeam(
         ) {
           recordSuccessfulPersuasion(
             target,
-            `Convinced ${oldPartner.name} of ${seducer.name}'s affair attempt`
+            `Convinced ${toldNames} of ${seducer.name}'s affair attempt`
           );
-          // Convinced! Relationship ends.
-          seducer.loverId = null;
-          oldPartner.loverId = null;
-          justBrokeUpPairs?.add(pairKey(seducer.id, oldPartner.id));
-          for (const r of state.romanceHistory) {
-            if (
-              r.isCurrent &&
-              !r.isSecretAffair &&
-              ((r.tributeAId === seducer.id && r.tributeBId === oldPartner.id) ||
-                (r.tributeAId === oldPartner.id && r.tributeBId === seducer.id))
-            ) {
-              r.isCurrent = false;
-              r.endedReason = 'attempted_cheating';
-              r.endedPhaseLabel = phaseLabel;
-              r.endedDetail = `${seducer.name} tried to cheat on ${oldPartner.name} with ${target.name}, who told ${oldPartner.name}`;
-            }
+          const attemptRes = removeTributeFromActiveRomance(
+            state,
+            seducer,
+            phaseLabel,
+            'kicked_out',
+            `${seducer.name} tried to cheat on ${toldNames} with ${target.name}, who told ${toldNames}`,
+            'attempted_cheating'
+          );
+          for (const p of oldPartnersInTeam) {
+            justBrokeUpPairs?.add(pairKey(seducer.id, p.id));
+            addHate(
+              p,
+              seducer,
+              'attempted_cheating',
+              `trying to cheat on ${getPronouns(p).obj} with ${target.name}`
+            );
           }
           scheduleGoPublicForFreedAffairs(
             state,
-            [seducer.id, oldPartner.id],
-            `after attempted infidelity ended ${seducer.name} and ${oldPartner.name}'s romance`
-          );
-          addHate(
-            oldPartner,
-            seducer,
-            'attempted_cheating',
-            `trying to cheat on ${op.obj} with ${target.name}`
+            attemptRes.romanceContinued
+              ? [seducer.id]
+              : [seducer.id, ...oldPartnersInTeam.map((p) => p.id)],
+            `after attempted infidelity ended ${seducer.name} and ${toldNames}'s romance`
           );
           logs.push({
             id: nextId('log'),
             category: 'social',
-            text: `${seducer.name} tries to seduce ${target.name} behind ${oldPartner.name}'s back, but ${target.name} refuses to take part in an affair and tells ${oldPartner.name}. ${target.name} convinces ${oldPartner.name} it happened, ending ${seducer.name} and ${oldPartner.name}'s relationship—while ${seducer.name} now hates ${target.name} for tattling!`,
-            involvedIds: [seducer.id, target.id, oldPartner.id],
+            text: attemptRes.romanceContinued
+              ? `${seducer.name} tries to seduce ${target.name} behind ${toldNames}'s back, but ${target.name} refuses to take part in an affair and tells ${toldNames}. ${target.name} convinces them it happened, getting ${seducer.name} kicked out of the relationship while ${toldNames} stay together—and ${seducer.name} now hates ${target.name} for tattling!`
+              : `${seducer.name} tries to seduce ${target.name} behind ${oldPartner.name}'s back, but ${target.name} refuses to take part in an affair and tells ${oldPartner.name}. ${target.name} convinces ${oldPartner.name} it happened, ending ${seducer.name} and ${oldPartner.name}'s relationship—while ${seducer.name} now hates ${target.name} for tattling!`,
+            involvedIds: [seducer.id, target.id, ...oldPartnersInTeam.map((p) => p.id)],
           });
-          exonerateAffairWhistleblowers(state, oldPartner, seducer, target, logs);
+          for (const p of oldPartnersInTeam) {
+            exonerateAffairWhistleblowers(state, p, seducer, target, logs);
+          }
           triggerAffairCombatIfRolled(
             state,
             team,
             [seducer],
-            [oldPartner],
+            oldPartnersInTeam,
             logs,
             phaseLabel,
             onAffairCombat,
             { conflictLabel: 'over the attempted affair' }
           );
         } else {
-          // Not convinced! Relationship stays intact; oldPartner now hates target
-          addHate(
-            oldPartner,
-            target,
-            'unbelieved_accusation',
-            `accusing ${seducer.name} of trying to cheat on ${op.obj}`,
-            { accusedCheaterId: seducer.id, accusedAffairPartnerId: target.id }
-          );
+          // Not convinced! Relationship stays intact; oldPartner(s) now hate target
+          for (const p of oldPartnersInTeam) {
+            addHate(
+              p,
+              target,
+              'unbelieved_accusation',
+              `accusing ${seducer.name} of trying to cheat on ${getPronouns(p).obj}`,
+              { accusedCheaterId: seducer.id, accusedAffairPartnerId: target.id }
+            );
+          }
           logs.push({
             id: nextId('log'),
             category: 'social',
-            text: `${seducer.name} tries to seduce ${target.name} behind ${oldPartner.name}'s back. ${target.name} refuses and tells ${oldPartner.name}, but fails to convince ${op.obj}—leaving ${oldPartner.name} hating ${target.name} for the accusation while ${seducer.name} hates ${target.name} for tattling.`,
-            involvedIds: [seducer.id, target.id, oldPartner.id],
+            text: `${seducer.name} tries to seduce ${target.name} behind ${toldNames}'s back. ${target.name} refuses and tells ${toldNames}, but fails to convince ${oldPartnersInTeam.length > 1 ? 'them' : op.obj}—leaving ${toldNames} hating ${target.name} for the accusation while ${seducer.name} hates ${target.name} for tattling.`,
+            involvedIds: [seducer.id, target.id, ...oldPartnersInTeam.map((p) => p.id)],
           });
         }
       } else {
+        const allOldPartners = getLivingPartners(state, seducer);
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `${seducer.name} tries to seduce ${target.name}${oldPartner && oldPartner.alive ? ` behind ${oldPartner.name}'s back` : ''}, but ${target.name} refuses to take part in an affair.`,
+          text: `${seducer.name} tries to seduce ${target.name}${allOldPartners.length > 0 ? ` behind ${formatTributeNames(allOldPartners)}'s back` : ''}, but ${target.name} refuses to take part in an affair.`,
           involvedIds: [seducer.id, target.id],
         });
       }
@@ -4109,30 +4832,22 @@ export function processNightRomanceForTeam(
       const romanceCtx = getRomanceHistoryContext(state, seducer, target);
       const nightDeed = findNightGoodDeedBetween(state, seducer, target);
       const hadSameNightSex = intimacyChance > 0 && rollChance(intimacyChance);
-      seducer.loverId = target.id;
-      target.loverId = seducer.id;
-      seducer.wasEverInRomance = true;
-      target.wasEverInRomance = true;
+      addRomanticLink(seducer, target);
       clearGoodDeedsBetween(seducer, target);
       updateTributePeaks(state, seducer);
       updateTributePeaks(state, target);
 
-      state.romanceHistory.push({
-        id: nextId('rom'),
-        tributeAId: seducer.id,
-        tributeAName: seducer.name,
-        districtA: seducer.district,
-        tributeBId: target.id,
-        tributeBName: target.name,
-        districtB: target.district,
-        startedPhaseLabel: phaseLabel,
-        endedPhaseLabel: null,
-        isCurrent: true,
-        endedReason: null,
-        intimateCount: hadSameNightSex ? 1 : 0,
-        specialScenarios:
-          romanceCtx.scenarios.length > 0 ? romanceCtx.scenarios : undefined,
-      });
+      const newRom = createOfficialRomanceRecord(
+        seducer,
+        target,
+        phaseLabel,
+        hadSameNightSex ? 1 : 0,
+        {
+          specialScenarios:
+            romanceCtx.scenarios.length > 0 ? romanceCtx.scenarios : undefined,
+        }
+      );
+      state.romanceHistory.push(newRom);
 
       if (hadSameNightSex) {
         recordNightSex(hadSexTonightWith, seducer, target);
@@ -4151,6 +4866,7 @@ export function processNightRomanceForTeam(
         `Watching the stars above the arena, ${seducer.name} and ${target.name} intertwine fingers and fall into a whirlwind romance.`,
       ];
 
+      const onlyTwoOnTeam = liveMembers.length === 2;
       let romanceText: string;
       if (nightDeed) {
         const deedActor = state.tributes[nightDeed.actorId];
@@ -4158,10 +4874,14 @@ export function processNightRomanceForTeam(
         const actorName = deedActor?.name ?? seducer.name;
         const targetName = deedTarget?.name ?? target.name;
         romanceText = hadSameNightSex
-          ? `After ${actorName} helped ${targetName} by ${nightDeed.deedLabel} earlier tonight, the tenderness between ${seducer.name} and ${target.name} quickly blossoms into romance—and they slip away from the camp to spend a passionate night together right away.`
+          ? onlyTwoOnTeam
+            ? `After ${actorName} helped ${targetName} by ${nightDeed.deedLabel} earlier tonight, the tenderness between ${seducer.name} and ${target.name} quickly blossoms into romance—and they share a passionate night together right away.`
+            : `After ${actorName} helped ${targetName} by ${nightDeed.deedLabel} earlier tonight, the tenderness between ${seducer.name} and ${target.name} quickly blossoms into romance—and they slip away from the camp to spend a passionate night together right away.`
           : `After ${actorName} helped ${targetName} by ${nightDeed.deedLabel} earlier tonight, ${seducer.name} and ${target.name} grow close under the night sky and begin a romance.`;
       } else if (hadSameNightSex) {
-        romanceText = `${pickRandom(romanceStartLines)} Drawn together at once, they slip away from the firelight to share a passionate night together right away.`;
+        romanceText = onlyTwoOnTeam
+          ? `${pickRandom(romanceStartLines)} Drawn together at once, they share a passionate night together right away.`
+          : `${pickRandom(romanceStartLines)} Drawn together at once, they slip away from the firelight to share a passionate night together right away.`;
       } else {
         romanceText = pickRandom(romanceStartLines);
       }
@@ -4172,6 +4892,7 @@ export function processNightRomanceForTeam(
         text: romanceText + romanceCtx.messageNote,
         involvedIds: [seducer.id, target.id],
       });
+      awardLoverKillerRomanceSpotlightIfApplicable(state, seducer, target, logs, newRom);
       if (hadSameNightSex) {
         handleHerpesTransmission(state, seducer, target, logs);
       }
@@ -4196,7 +4917,7 @@ export function processNightComfortingForTeam(
     );
     if (teammates.length === 0) continue;
 
-    const partner = t.loverId ? teammates.find((m) => m.id === t.loverId) : undefined;
+    const partner = teammates.find((m) => isInRomanceWith(t, m));
     const goodAllies = teammates.filter((m) => getEffectiveMorality(m) === 'good');
     const neutralAllies = teammates.filter((m) => getEffectiveMorality(m) === 'neutral');
 
@@ -5011,7 +5732,7 @@ function shouldTeammateJoinMutiny(
 }
 
 function isActiveRomanticPartner(a: TributeState, b: TributeState): boolean {
-  return a.loverId === b.id && b.loverId === a.id;
+  return isInRomanceWith(a, b);
 }
 
 export function getRomanticPartnerVoteLeaveChance(partner: TributeState): number {
@@ -5353,20 +6074,19 @@ function resolveSleepMurderWakeUpAndTrial(
       decidingLeader = remainingTeamSide[0];
     }
 
-    // Evaluate spare vs execute BEFORE adding new betrayal hatred (still respecting pre-existing vendettas/hatred)
-    const hasPreExistingHatred = unbelievedSide.some(
-      (u) =>
-        findTeamWidowAgainst(state, remainingTeamSide, [u]) !== null ||
-        remainingTeamSide.some((m) => doesHate(m, u.id))
+    // Evaluate spare vs execute BEFORE adding new betrayal hatred (still respecting pre-existing vendettas/hatred: 1/8 lover, 1/4 ally, 1/2 other)
+    const hateSpare = getTeamHateSpareMultiplier(
+      state,
+      remainingTeamSide,
+      unbelievedSide
     );
     const maxUnbelievedCha = Math.max(...unbelievedSide.map((u) => u.cha));
-    const spareProb = hasPreExistingHatred
-      ? 0
-      : getSpareProbability(
-          getEffectiveMorality(decidingLeader),
-          maxUnbelievedCha,
-          remainingTeamSide.length
-        );
+    const spareProb =
+      getSpareProbability(
+        getEffectiveMorality(decidingLeader),
+        maxUnbelievedCha,
+        remainingTeamSide.length
+      ) * hateSpare.multiplier;
     const leaderSpares = rollChance(spareProb);
 
     const uNames = formatTributeNames(unbelievedSide);
@@ -7056,26 +7776,19 @@ export function processNightBetrayalForTeam(
           }
           target.teamId = null;
           if (targetPartner) {
-            target.loverId = null;
-            targetPartner.loverId = null;
+            removeTributeFromActiveRomance(
+              state,
+              target,
+              phaseLabel,
+              'left',
+              `${targetPartner.name} stayed on the team after ${target.name} was voted off`,
+              'breakup'
+            );
             if (!target.brokeUpWithIds.includes(targetPartner.id)) {
               target.brokeUpWithIds.push(targetPartner.id);
             }
             if (!targetPartner.dumpedByIds.includes(target.id)) {
               targetPartner.dumpedByIds.push(target.id);
-            }
-            for (const r of state.romanceHistory) {
-              if (
-                r.isCurrent &&
-                !r.isSecretAffair &&
-                ((r.tributeAId === target.id && r.tributeBId === targetPartner.id) ||
-                  (r.tributeAId === targetPartner.id && r.tributeBId === target.id))
-              ) {
-                r.isCurrent = false;
-                r.endedReason = 'breakup';
-                r.endedPhaseLabel = phaseLabel;
-                r.endedDetail = `${targetPartner.name} stayed on the team after ${target.name} was voted off`;
-              }
             }
             scheduleGoPublicForFreedAffairs(
               state,
@@ -7180,15 +7893,13 @@ export function processNightBetrayalForTeam(
         const loyalMembers = currentMembers.filter(
           (m) => !offenders.some((o) => o.id === m.id)
         );
-        const hasTeamVendetta =
-          findTeamWidowAgainst(state, loyalMembers, offenders) !== null;
-        const spareProb = hasTeamVendetta
-          ? 0
-          : getSpareProbability(
-              getEffectiveMorality(leader),
-              actor.cha,
-              currentMembers.length
-            );
+        const hateSpare = getTeamHateSpareMultiplier(state, loyalMembers, offenders);
+        const spareProb =
+          getSpareProbability(
+            getEffectiveMorality(leader),
+            actor.cha,
+            currentMembers.length
+          ) * hateSpare.multiplier;
         if (rollChance(spareProb)) {
           for (const o of offenders) recordLifeDebt(o, leader);
           logs.push({
@@ -7703,15 +8414,17 @@ export function processNightBetrayalForTeam(
           (m) => m.alive && !excluded.includes(m.id)
         );
         for (const p of plottedGroup) {
-          const hasTeamVendetta =
-            findTeamWidowAgainst(state, remainingLoyalMembers, [p]) !== null;
-          const spProb = hasTeamVendetta
-            ? 0
-            : getSpareProbability(
-                getEffectiveMorality(newLeader),
-                p.cha,
-                currentMembers.length - plottedGroup.length
-              );
+          const hateSpare = getTeamHateSpareMultiplier(
+            state,
+            remainingLoyalMembers,
+            [p]
+          );
+          const spProb =
+            getSpareProbability(
+              getEffectiveMorality(newLeader),
+              p.cha,
+              currentMembers.length - plottedGroup.length
+            ) * hateSpare.multiplier;
           if (rollChance(spProb)) {
             recordLifeDebt(p, newLeader);
             sparedPlotters.push(p);
@@ -7923,15 +8636,13 @@ export function processNightBetrayalForTeam(
           phaseLabel,
           'took leadership via mutiny'
         );
-        const hasTeamVendetta =
-          findTeamWidowAgainst(state, mutineers, [oldLeader]) !== null;
-        const spareProb = hasTeamVendetta
-          ? 0
-          : getSpareProbability(
-              getEffectiveMorality(actor),
-              oldLeader.cha,
-              mutineers.length
-            );
+        const hateSpare = getTeamHateSpareMultiplier(state, mutineers, [oldLeader]);
+        const spareProb =
+          getSpareProbability(
+            getEffectiveMorality(actor),
+            oldLeader.cha,
+            mutineers.length
+          ) * hateSpare.multiplier;
         const partnerBackingNote =
           protectedPartner && protectedPartner.alive
             ? ` (backed by ${protectedPartner.name})`
@@ -8065,15 +8776,13 @@ export function processNightBetrayalForTeam(
           (m) => m.id === actor.id || m.id === protectedPartner?.id
         );
         if (noOtherJoined) {
-          const hasTeamVendetta =
-            findTeamWidowAgainst(state, loyalists, mutineers) !== null;
-          const spareProb = hasTeamVendetta
-            ? 0
-            : getSpareProbability(
-                getEffectiveMorality(oldLeader),
-                actor.cha,
-                loyalists.length
-              );
+          const hateSpare = getTeamHateSpareMultiplier(state, loyalists, mutineers);
+          const spareProb =
+            getSpareProbability(
+              getEffectiveMorality(oldLeader),
+              actor.cha,
+              loyalists.length
+            ) * hateSpare.multiplier;
           if (rollChance(spareProb)) {
             for (const m of mutineers) recordLifeDebt(m, oldLeader);
             logs.push({
@@ -8454,15 +9163,13 @@ function runSupplyRefusalMutiny(
         phaseLabel,
         `took leadership via mutiny after ${evilLeader.name} hoarded ${itemLabel}`
       );
-      const hasTeamVendetta =
-        findTeamWidowAgainst(state, mutineers, [evilLeader]) !== null;
-      const spareProb = hasTeamVendetta
-        ? 0
-        : getSpareProbability(
-            getEffectiveMorality(instigator),
-            evilLeader.cha,
-            mutineers.length
-          );
+      const hateSpare = getTeamHateSpareMultiplier(state, mutineers, [evilLeader]);
+      const spareProb =
+        getSpareProbability(
+          getEffectiveMorality(instigator),
+          evilLeader.cha,
+          mutineers.length
+        ) * hateSpare.multiplier;
       if (rollChance(spareProb)) {
         recordLifeDebt(evilLeader, instigator);
         logs.push({
@@ -8578,15 +9285,13 @@ function runSupplyRefusalMutiny(
       loyalists.length >= 2
     ) {
       // Failed to recruit anyone else -> leader spares/casts out or executes
-      const hasTeamVendetta =
-        findTeamWidowAgainst(state, loyalists, mutineers) !== null;
-      const spareProb = hasTeamVendetta
-        ? 0
-        : getSpareProbability(
-            getEffectiveMorality(evilLeader),
-            instigator.cha,
-            loyalists.length
-          );
+      const hateSpare = getTeamHateSpareMultiplier(state, loyalists, mutineers);
+      const spareProb =
+        getSpareProbability(
+          getEffectiveMorality(evilLeader),
+          instigator.cha,
+          loyalists.length
+        ) * hateSpare.multiplier;
       if (rollChance(spareProb)) {
         for (const m of mutineers) recordLifeDebt(m, evilLeader);
         logs.push({
@@ -8861,15 +9566,23 @@ export function attemptDayCampSupplyTheftBetrayal(
       if (caught) break;
     }
 
-    // End romance if any thief leaves behind a partner
+    // End romance (or remove thief from multi-person romance) if any thief leaves behind a partner
     for (const thief of thieves) {
-      if (thief.loverId && !thiefIds.includes(thief.loverId)) {
-        const ex = state.tributes[thief.loverId];
-        if (ex) {
-          ex.loverId = null;
+      const abandonedPartners = getLivingPartners(state, thief).filter(
+        (p) => !thiefIds.includes(p.id)
+      );
+      if (abandonedPartners.length > 0) {
+        removeTributeFromActiveRomance(
+          state,
+          thief,
+          phaseLabel,
+          'left',
+          `${thief.name} stole camp supplies and abandoned ${formatTributeNames(abandonedPartners)}`,
+          'breakup'
+        );
+        for (const ex of abandonedPartners) {
           addHate(ex, thief, 'betrayed_team', 'stealing camp supplies and abandoning them');
         }
-        thief.loverId = null;
       }
     }
 

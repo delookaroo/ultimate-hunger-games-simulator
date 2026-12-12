@@ -1615,7 +1615,16 @@ export function killTribute(
       (id) => id !== victim.id
     );
   }
-  const victimLover = victim.loverId ? state.tributes[victim.loverId] : undefined;
+  const victimLoverIds =
+    victim.loverIds && victim.loverIds.length > 0
+      ? [...victim.loverIds]
+      : victim.loverId
+      ? [victim.loverId]
+      : [];
+  const victimLovers = victimLoverIds
+    .map((id) => state.tributes[id])
+    .filter((t): t is TributeState => Boolean(t && t.alive));
+  const victimLoverIdSet = new Set(victimLovers.map((l) => l.id));
 
   // Record killed-ally grudges for surviving teammates who were on victim's team at time of death
   // (excluding betrayals/executions by own team or if the ally hated victim)
@@ -1770,13 +1779,48 @@ export function killTribute(
     killerName,
   };
   for (const r of state.romanceHistory) {
-    const involvesVictim = r.tributeAId === victim.id || r.tributeBId === victim.id;
+    const memberIds =
+      r.memberIds && r.memberIds.length > 0
+        ? r.memberIds
+        : [r.tributeAId, r.tributeBId];
+    const involvesVictim =
+      memberIds.includes(victim.id) ||
+      r.tributeAId === victim.id ||
+      r.tributeBId === victim.id;
     if (!involvesVictim) continue;
     if (r.isCurrent) {
-      r.isCurrent = false;
-      r.endedReason = 'death';
-      r.endedPhaseLabel = phaseLabel;
-      r.endedDeathDetails = [deathDetailEntry];
+      const remainingLivingIds = memberIds.filter(
+        (id) => id !== victim.id && state.tributes[id]?.alive
+      );
+      if (!r.isSecretAffair && remainingLivingIds.length >= 2) {
+        r.memberIds = remainingLivingIds;
+        if (!r.membershipEvents) r.membershipEvents = [];
+        r.membershipEvents.push({
+          phaseLabel,
+          kind: 'died',
+          tributeId: victim.id,
+          tributeName: victim.name,
+          district: victim.district,
+          detail: killerName ? `${formattedCause} (killed by ${killerName})` : formattedCause,
+        });
+      } else {
+        if ((r.maxMemberCount ?? 2) > 2) {
+          r.memberIds = remainingLivingIds;
+          if (!r.membershipEvents) r.membershipEvents = [];
+          r.membershipEvents.push({
+            phaseLabel,
+            kind: 'died',
+            tributeId: victim.id,
+            tributeName: victim.name,
+            district: victim.district,
+            detail: killerName ? `${formattedCause} (killed by ${killerName})` : formattedCause,
+          });
+        }
+        r.isCurrent = false;
+        r.endedReason = 'death';
+        r.endedPhaseLabel = phaseLabel;
+        r.endedDeathDetails = [deathDetailEntry];
+      }
     } else if (
       r.endedReason === 'death' &&
       r.endedPhaseLabel === phaseLabel &&
@@ -1792,25 +1836,36 @@ export function killTribute(
     (sa) => sa.partnerAId !== victim.id && sa.partnerBId !== victim.id
   );
 
-  // Handle lover grief
+  // Handle lover grief for all romantic partners
   let eligibleRespectLoverId: string | null = null;
   const eligibleRespectAllyIds: string[] = [];
-  if (victimLover && victimLover.alive) {
-    victimLover.loverId = null;
+  for (const victimLover of victimLovers) {
+    if (!victimLover.alive) continue;
+    if (!victimLover.loverIds) {
+      victimLover.loverIds = victimLover.loverId ? [victimLover.loverId] : [];
+    }
+    victimLover.loverIds = victimLover.loverIds.filter((id) => id !== victim.id);
+    victimLover.loverId = victimLover.loverIds[0] ?? null;
     victimLover.wasEverInRomance = true;
     victimLover.hadLoverDie = true;
-    // If the surviving lover had any secret affair that is now free of official partners, note why it can come forward
-    for (const sa of state.secretAffairs) {
-      if (sa.partnerAId === victimLover.id || sa.partnerBId === victimLover.id) {
-        const otherId = sa.partnerAId === victimLover.id ? sa.partnerBId : sa.partnerAId;
-        const otherTribute = state.tributes[otherId];
-        const otherHasLivingLover = Boolean(
-          otherTribute?.loverId &&
-            otherTribute.loverId !== victimLover.id &&
-            state.tributes[otherTribute.loverId]?.alive
-        );
-        if (!otherHasLivingLover) {
-          sa.goPublicTrigger = `after ${victim.name}'s death`;
+    // If the surviving lover now has no living official partner, note why any secret affair can come forward
+    if (victimLover.loverIds.every((id) => !state.tributes[id]?.alive)) {
+      for (const sa of state.secretAffairs) {
+        if (sa.partnerAId === victimLover.id || sa.partnerBId === victimLover.id) {
+          const otherId = sa.partnerAId === victimLover.id ? sa.partnerBId : sa.partnerAId;
+          const otherTribute = state.tributes[otherId];
+          const otherPartnerIds =
+            otherTribute?.loverIds && otherTribute.loverIds.length > 0
+              ? otherTribute.loverIds
+              : otherTribute?.loverId
+              ? [otherTribute.loverId]
+              : [];
+          const otherHasLivingLover = otherPartnerIds.some(
+            (pid) => pid !== victimLover.id && state.tributes[pid]?.alive
+          );
+          if (!otherHasLivingLover) {
+            sa.goPublicTrigger = `after ${victim.name}'s death`;
+          }
         }
       }
     }
@@ -1883,15 +1938,20 @@ export function killTribute(
         killerId !== victimLover.id &&
         !victimLover.hatedTributes.some((h) => h.targetId === victim.id)
       ) {
-        eligibleRespectLoverId = victimLover.id;
+        if (!eligibleRespectLoverId) {
+          eligibleRespectLoverId = victimLover.id;
+        } else {
+          eligibleRespectAllyIds.push(victimLover.id);
+        }
       }
     }
   }
   victim.loverId = null;
+  victim.loverIds = [];
 
   // Allies of victim sanity check (deferred if ally is currently separated in another subgroup)
   for (const ally of victimAllies) {
-    if (!ally.alive || (victimLover && ally.id === victimLover.id)) continue;
+    if (!ally.alive || victimLoverIdSet.has(ally.id)) continue;
     const allyWasSeparated =
       Boolean(ally.separatedFromTeam || victim.separatedFromTeam) &&
       !(
@@ -2176,7 +2236,7 @@ export function killTribute(
         const eff = getEffectiveMorality(killer);
         const chance = eff === 'good' ? 0.75 : eff === 'neutral' ? 0.5 : 0.25;
         if (rollChance(chance)) {
-          const killerWasLover = Boolean(victimLover && killer.id === victimLover.id);
+          const killerWasLover = victimLovers.some((l) => l.id === killer.id);
           const killerWasAlly =
             !killerWasLover && victimAllies.some((a) => a.id === killer.id);
           const killerInsanityReason =
