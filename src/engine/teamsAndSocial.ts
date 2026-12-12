@@ -1034,6 +1034,362 @@ export function getAllianceHateConflict(
   return { aHatesB, bHatesA };
 }
 
+export function didKillRomanticPartnerOf(
+  killer: TributeState,
+  victimPartner: TributeState
+): boolean {
+  return (
+    killer.killedLoverOfIds.includes(victimPartner.id) ||
+    victimPartner.hatedTributes.some(
+      (h) => h.targetId === killer.id && h.kind === 'killed_lover'
+    )
+  );
+}
+
+export function getLoverKillersOnTeam(
+  actor: TributeState,
+  members: TributeState[]
+): TributeState[] {
+  return members.filter(
+    (m) => m.alive && m.id !== actor.id && didKillRomanticPartnerOf(m, actor)
+  );
+}
+
+export type HatedCategory = 'killed_lover' | 'killed_ally' | 'other';
+
+export interface TargetTeamHaterEntry {
+  hater: TributeState;
+  hatedList: TributeState[];
+  highestCategory: HatedCategory;
+  primaryHated: TributeState;
+}
+
+export interface PersuasionHateStatus {
+  fullPersuader: TributeState[];
+  fullTarget: TributeState[];
+  targetTeamLeader: TributeState;
+  targetPresentLeader: TributeState;
+  targetTemporaryLeader: TributeState | null;
+  killedLeaderLover: boolean;
+  killedAnyMemberLover: boolean;
+  hatersInTarget: TargetTeamHaterEntry[];
+  uniqueHatedInPersuader: TributeState[];
+  persuasionMultiplier: number;
+  persuaderHasLoverVendetta: boolean;
+}
+
+export interface HatedJoinLeaderConsequence {
+  hater: TributeState;
+  hatedTeamLeader: boolean;
+  hatedTempLeader: boolean;
+  primaryHated: TributeState;
+  highestCategory: HatedCategory;
+}
+
+export function assessPersuasionHateStatus(
+  state: EngineState,
+  persuaderParty: TributeState[],
+  targetParty: TributeState[],
+  targetPresentLeader: TributeState,
+  options?: {
+    detachSinglePersuader?: boolean;
+    extraTargetMembers?: TributeState[];
+  }
+): PersuasionHateStatus {
+  const expandTeam = (party: TributeState[], detachSingle: boolean): TributeState[] => {
+    const alive = party.filter((p) => p.alive);
+    if (alive.length === 0) return alive;
+    if (detachSingle && alive.length === 1) return alive;
+    const tId = alive[0].teamId;
+    if (tId && state.teams[tId] && alive.every((p) => p.teamId === tId)) {
+      return getTeamMembers(state, tId);
+    }
+    return alive;
+  };
+
+  const fullPersuader = expandTeam(
+    persuaderParty,
+    Boolean(options?.detachSinglePersuader)
+  );
+  const baseFullTarget = expandTeam(targetParty, false);
+  const fullTarget = [...baseFullTarget];
+  if (options?.extraTargetMembers) {
+    for (const extra of options.extraTargetMembers) {
+      if (extra.alive && !fullTarget.some((m) => m.id === extra.id)) {
+        fullTarget.push(extra);
+      }
+    }
+  }
+
+  const targetTeamId =
+    targetParty.find((p) => p.alive && p.teamId && state.teams[p.teamId])?.teamId ?? null;
+  const teamLeaderFromState =
+    targetTeamId && state.teams[targetTeamId]
+      ? state.tributes[state.teams[targetTeamId].leaderId]
+      : null;
+  const targetTeamLeader =
+    teamLeaderFromState && teamLeaderFromState.alive
+      ? teamLeaderFromState
+      : targetPresentLeader;
+  const targetTemporaryLeader =
+    targetPresentLeader.id !== targetTeamLeader.id ? targetPresentLeader : null;
+
+  const leaderIds = new Set<string>([targetTeamLeader.id]);
+  if (targetTemporaryLeader) leaderIds.add(targetTemporaryLeader.id);
+
+  let killedLeaderLover = false;
+  let killedAnyMemberLover = false;
+  const hatersInTarget: TargetTeamHaterEntry[] = [];
+  const hatedMap = new Map<string, TributeState>();
+
+  for (const hater of fullTarget) {
+    if (!hater.alive) continue;
+    const hatedList: TributeState[] = [];
+    let highestRank = 0; // 3 = killed_lover, 2 = killed_ally, 1 = other
+    let primaryHated: TributeState | null = null;
+
+    for (const p of fullPersuader) {
+      if (!p.alive || p.id === hater.id) continue;
+      const notCurrentlyTeammates = hater.teamId === null || hater.teamId !== p.teamId;
+      if (!notCurrentlyTeammates) continue;
+
+      const killedLover = didKillRomanticPartnerOf(p, hater);
+      const killedAlly = hater.hatedTributes.some(
+        (h) =>
+          h.targetId === p.id &&
+          (h.kind === 'killed_ally' || h.kind === 'friendly_fire_kill')
+      );
+      const anyHate = killedLover || hasHate(hater, p.id);
+
+      if (!anyHate) continue;
+
+      hatedList.push(p);
+      hatedMap.set(p.id, p);
+
+      const rank = killedLover ? 3 : killedAlly ? 2 : 1;
+      if (rank > highestRank) {
+        highestRank = rank;
+        primaryHated = p;
+      }
+      if (killedLover) {
+        killedAnyMemberLover = true;
+        if (leaderIds.has(hater.id)) {
+          killedLeaderLover = true;
+        }
+      }
+    }
+
+    if (hatedList.length > 0 && primaryHated) {
+      hatersInTarget.push({
+        hater,
+        hatedList,
+        highestCategory:
+          highestRank === 3 ? 'killed_lover' : highestRank === 2 ? 'killed_ally' : 'other',
+        primaryHated,
+      });
+    }
+  }
+
+  let persuaderHasLoverVendetta = false;
+  for (const p of fullPersuader) {
+    if (!p.alive) continue;
+    for (const t of fullTarget) {
+      if (!t.alive || t.id === p.id) continue;
+      if (didKillRomanticPartnerOf(t, p)) {
+        persuaderHasLoverVendetta = true;
+        break;
+      }
+    }
+    if (persuaderHasLoverVendetta) break;
+  }
+
+  const persuasionMultiplier = killedLeaderLover
+    ? 0
+    : killedAnyMemberLover
+    ? 0.25
+    : hatersInTarget.length > 0
+    ? 0.5
+    : 1;
+
+  return {
+    fullPersuader,
+    fullTarget,
+    targetTeamLeader,
+    targetPresentLeader,
+    targetTemporaryLeader,
+    killedLeaderLover,
+    killedAnyMemberLover,
+    hatersInTarget,
+    uniqueHatedInPersuader: Array.from(hatedMap.values()),
+    persuasionMultiplier,
+    persuaderHasLoverVendetta,
+  };
+}
+
+export function applyHatedJoinLeaderConsequences(
+  hateStatus: PersuasionHateStatus
+): HatedJoinLeaderConsequence[] {
+  const results: HatedJoinLeaderConsequence[] = [];
+  if (hateStatus.hatersInTarget.length === 0) return results;
+
+  const decisionLeader =
+    hateStatus.targetTemporaryLeader ?? hateStatus.targetTeamLeader;
+
+  for (const entry of hateStatus.hatersInTarget) {
+    const { hater, primaryHated, highestCategory } = entry;
+    if (!hater.alive) continue;
+    // The leader who personally agreed to let the hated tribute join doesn't hate themselves
+    // (or the absent team leader) for their own decision.
+    if (hater.id === decisionLeader.id) continue;
+
+    const hateChance =
+      highestCategory === 'killed_lover'
+        ? 1
+        : highestCategory === 'killed_ally'
+        ? 0.5
+        : 0.25;
+
+    if (!rollChance(hateChance)) continue;
+
+    const hp = getPronouns(hater);
+    const php = getPronouns(primaryHated);
+    const reason =
+      highestCategory === 'killed_lover'
+        ? `letting ${hp.poss} romantic partner's killer ${primaryHated.name} join the team`
+        : highestCategory === 'killed_ally'
+        ? `letting ${primaryHated.name} join the team after ${php.subj} killed ${hp.poss} former ally`
+        : `letting ${primaryHated.name} join the team despite ${hp.poss} hatred of ${php.obj}`;
+
+    let hatedTeamLeader = false;
+    let hatedTempLeader = false;
+
+    if (
+      hateStatus.targetTeamLeader.alive &&
+      hateStatus.targetTeamLeader.id !== hater.id
+    ) {
+      addHate(hater, hateStatus.targetTeamLeader, 'allowed_hated_teammate', reason);
+      hatedTeamLeader = true;
+    }
+    if (
+      hateStatus.targetTemporaryLeader &&
+      hateStatus.targetTemporaryLeader.alive &&
+      hateStatus.targetTemporaryLeader.id !== hater.id
+    ) {
+      addHate(hater, hateStatus.targetTemporaryLeader, 'allowed_hated_teammate', reason);
+      hatedTempLeader = true;
+    }
+
+    if (hatedTeamLeader || hatedTempLeader) {
+      results.push({
+        hater,
+        hatedTeamLeader,
+        hatedTempLeader,
+        primaryHated,
+        highestCategory,
+      });
+    }
+  }
+
+  return results;
+}
+
+export function buildHatedJoinSuccessText(
+  persuaderParty: TributeState[],
+  targetParty: TributeState[],
+  pLeader: TributeState,
+  hateStatus: PersuasionHateStatus,
+  consequences: HatedJoinLeaderConsequence[],
+  context: 'peaceful' | 'truce' | 'cornucopia' | 'treetop' | 'defection'
+): string {
+  const presentLeader = hateStatus.targetPresentLeader;
+  const teamLeader = hateStatus.targetTeamLeader;
+  const tempLeader = hateStatus.targetTemporaryLeader;
+  const isTemp = tempLeader !== null;
+  const isTargetTeam = hateStatus.fullTarget.length > 1;
+  const fullTargetNames = formatTributeNames(hateStatus.fullTarget);
+  const pNames = formatTributeNames(persuaderParty);
+  const hatedNames =
+    hateStatus.uniqueHatedInPersuader.length > 0
+      ? formatTributeNames(hateStatus.uniqueHatedInPersuader)
+      : pNames;
+
+  const leaderLabel = isTemp
+    ? `the hunting party's temporary leader ${presentLeader.name}`
+    : isTargetTeam
+    ? `team leader ${presentLeader.name}`
+    : presentLeader.name;
+
+  const presentLeaderHates = hateStatus.hatersInTarget.some(
+    (h) => h.hater.id === presentLeader.id
+  );
+  const otherHaters = hateStatus.hatersInTarget
+    .filter((h) => h.hater.id !== presentLeader.id)
+    .map((h) => h.hater);
+
+  const singlePersuader = persuaderParty.length === 1;
+  const pp = getPronouns(pLeader);
+  const plp = getPronouns(presentLeader);
+
+  let despiteClause: string;
+  if (presentLeaderHates && otherHaters.length === 0) {
+    despiteClause = isTargetTeam
+      ? `despite ${presentLeader.name} ${plp.refl} hating ${singlePersuader ? pp.obj : hatedNames}`
+      : `despite ${presentLeader.name} hating ${singlePersuader ? pp.obj : hatedNames}`;
+  } else if (presentLeaderHates && otherHaters.length > 0) {
+    despiteClause = `despite ${singlePersuader ? 'being' : `${hatedNames} being`} hated by ${formatTributeNames(otherHaters)} and even ${presentLeader.name} ${plp.refl}`;
+  } else {
+    despiteClause = `despite ${singlePersuader ? 'being' : `${hatedNames} being`} hated by ${formatTributeNames(otherHaters)}`;
+  }
+
+  let baseText: string;
+  if (context === 'treetop') {
+    baseText = `${formatTributeNames(targetParty)} ${pv(targetParty, 'spots', 'spot')} ${pLeader.name} up in the tree—${pLeader.name} calls down and persuades ${leaderLabel} to let ${pp.obj} join the team ${despiteClause}, climbing down to join them!`;
+  } else if (context === 'defection') {
+    baseText = `Seeing ${pp.poss} side outnumbered, ${pLeader.name} betrays ${pp.poss} teammates and persuades ${leaderLabel} to let ${pp.obj} switch sides and join the team ${despiteClause}!`;
+  } else if (context === 'cornucopia') {
+    baseText = singlePersuader
+      ? `Amid the Cornucopia chaos, ${pLeader.name} persuades ${leaderLabel} to call a truce and let ${pp.obj} join ${isTargetTeam ? `${teamLeader.name}'s team (${fullTargetNames})` : 'forces'} ${despiteClause}.`
+      : `Amid the Cornucopia chaos, ${pLeader.name} persuades ${leaderLabel} to call a truce and merge ${pNames} with ${isTargetTeam ? `${teamLeader.name}'s team (${fullTargetNames})` : presentLeader.name} ${despiteClause}.`;
+  } else if (context === 'peaceful') {
+    baseText = singlePersuader
+      ? `${pLeader.name} approaches peacefully and persuades ${leaderLabel} to let ${pp.obj} join ${isTargetTeam ? `${teamLeader.name}'s team (${fullTargetNames})` : 'forces'} ${despiteClause}.`
+      : `${pLeader.name} steps into view on behalf of ${pNames} and persuades ${leaderLabel} to merge with ${isTargetTeam ? `${teamLeader.name}'s team (${fullTargetNames})` : presentLeader.name} ${despiteClause}.`;
+  } else {
+    baseText = singlePersuader
+      ? `${pLeader.name} persuades ${leaderLabel} to call a truce and let ${pp.obj} join ${isTargetTeam ? `${teamLeader.name}'s team (${fullTargetNames})` : 'forces'} ${despiteClause}.`
+      : `${pLeader.name} persuades ${leaderLabel} to call a truce and merge ${pNames} with ${isTargetTeam ? `${teamLeader.name}'s team (${fullTargetNames})` : presentLeader.name} ${despiteClause}.`;
+  }
+
+  const hatedBoth = consequences
+    .filter((c) => c.hatedTeamLeader && c.hatedTempLeader)
+    .map((c) => c.hater);
+  const hatedOnlyTeamLeader = consequences
+    .filter((c) => c.hatedTeamLeader && !c.hatedTempLeader)
+    .map((c) => c.hater);
+  const hatedOnlyTempLeader = consequences
+    .filter((c) => !c.hatedTeamLeader && c.hatedTempLeader)
+    .map((c) => c.hater);
+
+  const falloutParts: string[] = [];
+  if (hatedBoth.length > 0 && tempLeader) {
+    falloutParts.push(
+      `Outraged by the decision, ${formatTributeNames(hatedBoth)} now ${pv(hatedBoth, 'hates', 'hate')} both ${teamLeader.name} and temporary leader ${tempLeader.name} for letting ${hatedNames} join.`
+    );
+  }
+  if (hatedOnlyTeamLeader.length > 0) {
+    falloutParts.push(
+      `Outraged by the decision, ${formatTributeNames(hatedOnlyTeamLeader)} now ${pv(hatedOnlyTeamLeader, 'hates', 'hate')} ${teamLeader.name} for letting ${hatedNames} join.`
+    );
+  }
+  if (hatedOnlyTempLeader.length > 0 && tempLeader) {
+    falloutParts.push(
+      `Outraged by the decision, ${formatTributeNames(hatedOnlyTempLeader)} now ${pv(hatedOnlyTempLeader, 'hates', 'hate')} temporary leader ${tempLeader.name} for letting ${hatedNames} join.`
+    );
+  }
+
+  return falloutParts.length > 0 ? `${baseText} ${falloutParts.join(' ')}` : baseText;
+}
+
 export function canFormAlliance(
   state: EngineState,
   partyA: TributeState[],
@@ -1041,6 +1397,7 @@ export function canFormAlliance(
   options?: {
     detachSingleB?: boolean;
     ignoreHate?: boolean;
+    allowHatedPersuasion?: boolean;
     allowFinalTwoSpareAlly?: boolean;
   }
 ): boolean {
@@ -1085,6 +1442,10 @@ export function canFormAlliance(
   }
   if (!allowFinalTwoSpare && combinedLivingIds.size >= livingIds.size) return false;
 
+  if (options?.allowHatedPersuasion) {
+    return true;
+  }
+
   for (const a of fullA) {
     for (const b of fullB) {
       const notCurrentlyTeammates = a.teamId === null || a.teamId !== b.teamId;
@@ -1125,21 +1486,36 @@ export function canFormAlliance(
 }
 
 /**
- * Allows an unaware party (that does not hate the target party) to still attempt an alliance offer
- * even when the target party has a member who hates them—so the target party can explicitly refuse
- * citing the hatred and reason before combat breaks out. (Actual joining remains 0% via canFormAlliance.)
+ * Allows a party without a romantic-partner vendetta against the target party to attempt
+ * persuading the target party to team up even when members of the target team hate them
+ * (persuasion odds are then scaled to 1/2 for hate, 1/4 for a non-leader's murdered lover,
+ * or 0% if they killed the party leader's and/or temporary leader's romantic partner).
  */
 export function canAttemptAllianceOffer(
   state: EngineState,
   offeringParty: TributeState[],
   targetParty: TributeState[]
 ): boolean {
-  if (canFormAlliance(state, offeringParty, targetParty)) return true;
-  if (!canFormAlliance(state, offeringParty, targetParty, { ignoreHate: true })) {
+  if (!canFormAlliance(state, offeringParty, targetParty, { allowHatedPersuasion: true })) {
     return false;
   }
+  const expandedOffering = getExpandedTeamParty(state, offeringParty);
+  const expandedTarget = getExpandedTeamParty(state, targetParty);
+
+  // Never offer to ally with someone who killed a romantic partner of anyone in offeringParty
+  for (const o of expandedOffering) {
+    for (const t of expandedTarget) {
+      if (didKillRomanticPartnerOf(t, o)) {
+        return false;
+      }
+    }
+  }
+
   const conflict = getAllianceHateConflict(state, offeringParty, targetParty);
-  return conflict.aHatesB === null && conflict.bHatesA !== null;
+  if (conflict.aHatesB === null) return true;
+  // If offeringParty has non-lover mutual hate (e.g. pre-game rival), only allow offering
+  // when they are not strictly larger than targetParty (seeking to join/merge rather than recruit a hated solo).
+  return expandedOffering.length <= expandedTarget.length;
 }
 
 function pickLeaderBetweenTwo(a: TributeState, b: TributeState): TributeState {
@@ -4542,6 +4918,7 @@ interface BetrayalPermissionProfile {
   goodHatesLeader: boolean;
   goodHatesNonLeader: boolean;
   fullBetrayalAllowed: boolean;
+  hatedRatio: number;
   hatredScale: number;
 }
 
@@ -4574,8 +4951,8 @@ function getBetrayalProfile(
     eff === 'good' && hatedOthers.some((m) => m.id !== leaderId);
   const fullBetrayalAllowed =
     eff !== 'good' || hatesAllTeammates || isOnTeamWithCheater;
-  const hatredScale =
-    1 + (others.length > 0 ? hatedOthers.length / others.length : 0);
+  const hatedRatio = others.length > 0 ? hatedOthers.length / others.length : 0;
+  const hatredScale = 1 + hatedRatio;
 
   return {
     eff,
@@ -4585,6 +4962,7 @@ function getBetrayalProfile(
     goodHatesLeader,
     goodHatesNonLeader,
     fullBetrayalAllowed,
+    hatedRatio,
     hatredScale,
   };
 }
@@ -4632,6 +5010,17 @@ function shouldTeammateJoinMutiny(
   return rollChance(Math.max(0, Math.min(1, prob)));
 }
 
+function isActiveRomanticPartner(a: TributeState, b: TributeState): boolean {
+  return a.loverId === b.id && b.loverId === a.id;
+}
+
+export function getRomanticPartnerVoteLeaveChance(partner: TributeState): number {
+  const eff = getEffectiveMorality(partner);
+  if (eff === 'good') return 1;
+  if (eff === 'neutral') return 2 / 3;
+  return 1 / 3;
+}
+
 export function getNightBetrayalChance(
   actor: TributeState,
   teamMembers: TributeState[],
@@ -4641,6 +5030,10 @@ export function getNightBetrayalChance(
   state?: EngineState
 ): number {
   if (betrayalMult <= 0) return 0;
+  // Guaranteed night betrayal if on a team with someone who killed their romantic partner
+  if (getLoverKillersOnTeam(actor, teamMembers).length > 0) {
+    return 1;
+  }
   if (
     state &&
     teamMembers.length === 2 &&
@@ -4660,12 +5053,23 @@ export function getNightBetrayalChance(
     return 0;
   }
 
-  const chancePerNight =
-    profile.eff === 'good' ? 0.005 : profile.eff === 'neutral' ? 0.005 : 0.01;
-  const baseRaw =
-    Math.max(0, (dayNumber - 1) * chancePerNight) *
-    betrayalMult *
-    profile.hatredScale;
+  const neutralNormalBase = Math.max(0, (dayNumber - 1) * 0.005) * betrayalMult;
+  let baseRaw: number;
+  if (profile.eff === 'good') {
+    // When a Good tribute hates allies, scale betrayal odds by the fraction of hated allies
+    // relative to a Neutral tribute's normal betrayal odds (e.g., 50% hated => 0.5x neutral,
+    // 10% hated => 0.1x neutral). Keep neutral normal odds when motivated by an evil leader or cheater.
+    baseRaw =
+      profile.goodHasEvilLeader || profile.isOnTeamWithCheater
+        ? neutralNormalBase
+        : neutralNormalBase * profile.hatedRatio;
+  } else {
+    const chancePerNight = profile.eff === 'neutral' ? 0.005 : 0.01;
+    baseRaw =
+      Math.max(0, (dayNumber - 1) * chancePerNight) *
+      betrayalMult *
+      profile.hatredScale;
+  }
   const adjustedBase =
     profile.isOnTeamWithCheater && profile.eff !== 'good' ? baseRaw * 2 : baseRaw;
   const isRomanticDuo =
@@ -5406,26 +5810,59 @@ export function processNightBetrayalForTeam(
   let recordedSplitFactions: { label: string; memberNames: string[] }[] | undefined;
 
   try {
-    // Only one betrayal attempt per team per night to keep narrative coherent
-    const shuffledMembers = [...members].sort(() => Math.random() - 0.5);
+    // Prioritize members sharing a team with someone who killed their romantic partner so their
+    // guaranteed betrayal always runs first; otherwise only one betrayal attempt per team per night.
+    const vendettaMembers = members
+      .filter((m) => getLoverKillersOnTeam(m, members).length > 0)
+      .sort(() => Math.random() - 0.5);
+    const nonVendettaMembers = members
+      .filter((m) => getLoverKillersOnTeam(m, members).length === 0)
+      .sort(() => Math.random() - 0.5);
+    const orderedMembers = [...vendettaMembers, ...nonVendettaMembers];
 
-    for (const actor of shuffledMembers) {
+    const hasRemainingWidowVendetta = (afterIndex: number): boolean => {
+      if (!state.teams[team.id]) return false;
+      const aliveNow = getTeamMembers(state, team.id);
+      if (aliveNow.length < 2) return false;
+      for (let idx = afterIndex + 1; idx < orderedMembers.length; idx++) {
+        const candidate = orderedMembers[idx];
+        if (
+          candidate.alive &&
+          !isCriticallyIncapacitated(state, candidate) &&
+          candidate.teamId === team.id &&
+          getLoverKillersOnTeam(candidate, aliveNow).length > 0
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    for (let actorIdx = 0; actorIdx < orderedMembers.length; actorIdx++) {
+      const actor = orderedMembers[actorIdx];
       if (!actor.alive || isCriticallyIncapacitated(state, actor) || actor.teamId !== team.id) {
         continue;
       }
 
-      const betrayalChance = getNightBetrayalChance(
-        actor,
-        members,
-        dayNumber,
-        betrayalMult,
-        team.leaderId,
-        state
-      );
+      const currentMembers = getTeamMembers(state, team.id);
+      if (currentMembers.length < 2) break;
+
+      const loverKillersOnTeam = getLoverKillersOnTeam(actor, currentMembers);
+      const hasLoverKillerOnTeam = loverKillersOnTeam.length > 0;
+      const loverKillerIds = new Set(loverKillersOnTeam.map((m) => m.id));
+
+      const betrayalChance = hasLoverKillerOnTeam
+        ? 1
+        : getNightBetrayalChance(
+            actor,
+            currentMembers,
+            dayNumber,
+            betrayalMult,
+            team.leaderId,
+            state
+          );
       if (betrayalChance <= 0 || !rollChance(betrayalChance)) continue;
 
-    const currentMembers = getTeamMembers(state, team.id);
-    if (currentMembers.length < 2) break;
     const profile = getBetrayalProfile(actor, currentMembers, team.leaderId);
 
     const partner =
@@ -5444,20 +5881,24 @@ export function processNightBetrayalForTeam(
       currentMembers
     );
     const isProtectedFromActor = (id: string) =>
-      id === protectedPartner?.id || id === protectedDistrictAlly?.id;
+      !loverKillerIds.has(id) &&
+      (id === protectedPartner?.id || id === protectedDistrictAlly?.id);
     const hasNonPartnerDistrictAlly = Boolean(
-      protectedDistrictAlly && protectedDistrictAlly.id !== protectedPartner?.id
+      protectedDistrictAlly &&
+        protectedDistrictAlly.id !== protectedPartner?.id &&
+        !loverKillerIds.has(protectedDistrictAlly.id)
     );
 
     // Group of 2 betrayal
     if (currentMembers.length === 2) {
       const other = currentMembers.find((m) => m.id !== actor.id)!;
-      if (other.id === protectedDistrictAlly?.id) continue;
+      if (isProtectedFromActor(other.id)) continue;
       const ap = getPronouns(actor);
       const isPartner = Boolean(actor.loverId && actor.loverId === other.id);
 
       // Good tribute with an evil leader (who isn't hating them or cheated on): slip away and leave the team
       if (
+        !hasLoverKillerOnTeam &&
         !profile.fullBetrayalAllowed &&
         (profile.goodHasEvilLeader || profile.goodHatesLeader) &&
         (!doesHate(actor, other.id) || rollChance(0.5))
@@ -5759,7 +6200,8 @@ export function processNightBetrayalForTeam(
           'executed after betrayal plot'
         );
         onLootBodies?.(getTeamMembers(state, team.id), [actor]);
-        break;
+        if (!hasRemainingWidowVendetta(actorIdx)) break;
+        continue;
       }
     }
 
@@ -5796,7 +6238,34 @@ export function processNightBetrayalForTeam(
     const canLeaveTeamWithoutAbandoningDistrictPartner = !hasNonPartnerDistrictAlly;
 
     const weights: { action: BetrayAction; weight: number }[] = [];
-    if (!profile.fullBetrayalAllowed) {
+    if (hasLoverKillerOnTeam) {
+      // Guaranteed betrayal MUST include the person who killed actor's romantic partner as a target;
+      // any vote to remove them is always a vote to execute (never kick) regardless of morality.
+      const hasLoverKillerConvinceTarget = loverKillersOnTeam.some(
+        (m) => isLeader || m.id !== team.leaderId
+      );
+      const leaderIsLoverKiller = loverKillerIds.has(team.leaderId);
+      if (canLeaveTeamWithoutAbandoningDistrictPartner) {
+        weights.push({ action: 'kill_and_run', weight: 1 });
+      }
+      if (hasLoverKillerConvinceTarget) {
+        weights.push({ action: 'convince_kill', weight: 1 });
+      }
+      if (
+        profile.fullBetrayalAllowed &&
+        actor.courage !== 'cowardly' &&
+        !hasNonPartnerDistrictAlly &&
+        currentMembers.some((m) => m.id !== actor.id && !isProtectedFromActor(m.id))
+      ) {
+        weights.push({
+          action: 'kill_all',
+          weight: actor.courage === 'neutral' ? 0.5 : 1,
+        });
+      }
+      if (canMutiny && leaderIsLoverKiller) {
+        weights.push({ action: 'mutiny', weight: 1 });
+      }
+    } else if (!profile.fullBetrayalAllowed) {
       // Good tribute with restricted betrayal options
       if (profile.goodHasEvilLeader || profile.goodHatesLeader) {
         if (canMutiny) weights.push({ action: 'mutiny', weight: 1 });
@@ -5859,8 +6328,12 @@ export function processNightBetrayalForTeam(
       }
     }
 
-    // Helper for choosing target (cheaters, exes who broke up with actor, & hated tributes prioritized)
+    // Helper for choosing target (lover's killer mandatory if present; otherwise cheaters, exes, & hated tributes prioritized)
     const pickTarget = (pool: TributeState[]): TributeState => {
+      if (hasLoverKillerOnTeam) {
+        const loverKillerPool = pool.filter((m) => loverKillerIds.has(m.id));
+        if (loverKillerPool.length > 0) return pickRandom(loverKillerPool);
+      }
       const priorityTargets = pool.filter(
         (m) =>
           isInvolvedInAffairAgainst(actor, m.id) ||
@@ -5983,7 +6456,9 @@ export function processNightBetrayalForTeam(
       const basePool = currentMembers.filter(
         (m) => m.id !== actor.id && !isProtectedFromActor(m.id)
       );
-      const pool = !profile.fullBetrayalAllowed
+      const pool = hasLoverKillerOnTeam
+        ? basePool.filter((m) => loverKillerIds.has(m.id))
+        : !profile.fullBetrayalAllowed
         ? basePool.filter((m) => doesHate(actor, m.id))
         : basePool;
       if (pool.length === 0) continue;
@@ -6137,7 +6612,8 @@ export function processNightBetrayalForTeam(
       if (newDuoId) {
         dissolveTeamIfSingle(state, newDuoId, phaseLabel);
       }
-      break;
+      if (!hasRemainingWidowVendetta(actorIdx)) break;
+      continue;
     }
 
     if (chosenAction === 'kill_all') {
@@ -6156,10 +6632,19 @@ export function processNightBetrayalForTeam(
       const allRoundKills: { atk: TributeState; vTarget: TributeState }[] = [];
 
       while (victimsPool.length > 0 && !caught && !wokeUpFirstTarget) {
-        // Each attacker picks a random remaining member to kill
+        // Each attacker picks a remaining member to kill (prioritizing lover's killer first for actor)
         for (const atk of attackers) {
           if (victimsPool.length === 0) break;
-          const idx = Math.floor(Math.random() * victimsPool.length);
+          let idx = Math.floor(Math.random() * victimsPool.length);
+          if (atk.id === actor.id && hasLoverKillerOnTeam) {
+            const lkIndices: number[] = [];
+            for (let vi = 0; vi < victimsPool.length; vi++) {
+              if (loverKillerIds.has(victimsPool[vi].id)) lkIndices.push(vi);
+            }
+            if (lkIndices.length > 0) {
+              idx = pickRandom(lkIndices);
+            }
+          }
           const vTarget = victimsPool.splice(idx, 1)[0];
           // 20% chance the sleeping ally wakes up and fights back!
           if (rollChance(0.2)) {
@@ -6337,12 +6822,9 @@ export function processNightBetrayalForTeam(
         mentionPartnerInline: true,
       });
 
-      const leaderProtectedWithTarget = isSameDistrictCoVictorProtected(
-        state,
-        leader,
-        target,
-        currentMembers
-      );
+      const leaderProtectedWithTarget =
+        (!isLeader && isActiveRomanticPartner(leader, target)) ||
+        isSameDistrictCoVictorProtected(state, leader, target, currentMembers);
       let leaderOnBoard =
         !leaderProtectedWithTarget &&
         (isLeader || (protectedPartner && protectedPartner.id === leader.id));
@@ -6388,6 +6870,11 @@ export function processNightBetrayalForTeam(
         recordSuccessfulPersuasion(actor, `Convinced leader ${leader.name} to vote on kicking ${target.name}`);
       }
       for (const voter of voters) {
+        if (isActiveRomanticPartner(voter, target)) {
+          againstMembers.push(voter);
+          opposedVoters.push(voter);
+          continue;
+        }
         if (
           !isSameDistrictCoVictorProtected(state, voter, target, currentMembers) &&
           (doesHate(voter, target.id) ||
@@ -6405,6 +6892,10 @@ export function processNightBetrayalForTeam(
 
       const inFavor = inFavorMembers.length;
       const against = againstMembers.length;
+      const isTieVote = inFavor === against;
+      const tieVoteNote = isTieVote
+        ? `—because leader ${leader.name} does not recognize ${target.name}'s vote as counting`
+        : '';
       const voteBreakdown = `Voted to kick (${inFavor}): ${formatTributeNames(inFavorMembers)}; voted to keep (${against}): ${formatTributeNames(againstMembers)}.`;
       const plotIntro = isLeader
         ? `Leader ${leader.name} calls a vote to kick ${targetRef} off the team`
@@ -6414,60 +6905,229 @@ export function processNightBetrayalForTeam(
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `${plotIntro}. The vote passes (${inFavor} to ${against}; ${voteBreakdown}), and ${target.name} is kicked off the team.${convinceContextNote}`,
+          text: `${plotIntro}. The vote passes (${inFavor} to ${against}${tieVoteNote}; ${voteBreakdown}), and ${target.name} is kicked off the team.${convinceContextNote}`,
           involvedIds: Array.from(new Set([actor.id, leader.id, target.id])),
         });
         recordBetrayal(state, {
           phaseLabel,
           betrayer: actor,
           kind: 'convince_kick',
-          summary: `${actor.name} got the team (${inFavor}–${against}) to kick ${target.name} off the alliance. ${voteBreakdown}`,
+          summary: `${actor.name} got the team (${inFavor}–${against}${isTieVote ? `, passing the tie as leader ${leader.name} did not recognize ${target.name}'s vote` : ''}) to kick ${target.name} off the alliance. ${voteBreakdown}`,
           targets: [target],
         });
-        const remainingIds = currentMembers
-          .filter((m) => m.id !== target.id)
-          .map((m) => m.id);
-        if (state.teams[team.id]) {
-          state.teams[team.id].memberIds = remainingIds;
-          recordTeamMembershipEvent(
+        const targetPartner =
+          target.loverId
+            ? currentMembers.find(
+                (m) => m.alive && m.id !== target.id && isActiveRomanticPartner(m, target)
+              ) ?? null
+            : null;
+        const partnerLeavesWithTarget = Boolean(
+          targetPartner && rollChance(getRomanticPartnerVoteLeaveChance(targetPartner))
+        );
+
+        if (targetPartner && partnerLeavesWithTarget) {
+          const remainingIds = currentMembers
+            .filter((m) => m.id !== target.id && m.id !== targetPartner.id)
+            .map((m) => m.id);
+          if (state.teams[team.id]) {
+            recordTeamMembershipEvent(
+              state,
+              team.id,
+              'left',
+              [target],
+              phaseLabel,
+              'kicked off the team by vote'
+            );
+            recordTeamMembershipEvent(
+              state,
+              team.id,
+              'left',
+              [targetPartner],
+              phaseLabel,
+              `left the team with romantic partner ${target.name}`
+            );
+            state.teams[team.id].memberIds = remainingIds;
+            if (state.teams[team.id].leaderId === targetPartner.id && remainingIds.length >= 2) {
+              const newTeamLeader = electNewTeamLeader(state, state.teams[team.id], [targetPartner.id]);
+              if (newTeamLeader && newTeamLeader.id !== targetPartner.id) {
+                recordTeamLeaderChange(
+                  state,
+                  team.id,
+                  targetPartner.name,
+                  newTeamLeader.name,
+                  phaseLabel,
+                  'previous leader left with kicked romantic partner'
+                );
+              }
+            }
+            if (remainingIds.length === 0) {
+              delete state.teams[team.id];
+              endTeamRecord(state, team.id, phaseLabel, 'all remaining members departed');
+            } else {
+              dissolveTeamIfSingle(
+                state,
+                team.id,
+                phaseLabel,
+                'reduced to one member after kicking out a teammate and losing their partner'
+              );
+            }
+          }
+          const duoId = nextId('team');
+          const duoLeaderId =
+            target.initialCha >= targetPartner.initialCha ? target.id : targetPartner.id;
+          const duoTeam: TeamState = {
+            id: duoId,
+            leaderId: duoLeaderId,
+            memberIds: [target.id, targetPartner.id],
+            location: target.location,
+            trap: null,
+          };
+          state.teams[duoId] = duoTeam;
+          target.teamId = duoId;
+          targetPartner.teamId = duoId;
+          recordTeamFormed(
             state,
-            team.id,
-            'left',
-            [target],
+            duoTeam,
             phaseLabel,
-            'kicked off the team by vote'
+            `left together after ${target.name} was voted off the team`
           );
-          dissolveTeamIfSingle(
-            state,
-            team.id,
-            phaseLabel,
-            'reduced to one member after kicking out a teammate'
-          );
-        }
-        target.teamId = null;
-        markBetrayalBlacklist([target.id], remainingIds, state, {
-          mutualHate: true,
-          reasonBToA: 'being voted off the team',
-          reasonAToB: 'kicking them off the team',
-        });
-        const kickDest = relocateFleeingFromCornucopia(state, [target]);
-        if (kickDest) {
+          markBetrayalBlacklist([target.id], remainingIds, state, {
+            mutualHate: true,
+            reasonBToA: 'being voted off the team',
+            reasonAToB: 'kicking them off the team',
+          });
+          markBetrayalBlacklist([targetPartner.id], remainingIds, state, { skipHate: true });
+          const tp = getPronouns(targetPartner);
+          for (const remId of remainingIds) {
+            const rem = state.tributes[remId];
+            if (rem && rem.alive) {
+              addHate(
+                targetPartner,
+                rem,
+                'betrayed_team',
+                `voting ${tp.poss} romantic partner ${target.name} off the team`
+              );
+            }
+          }
           logs.push({
             id: nextId('log'),
             category: 'social',
-            text: `${target.name} leaves the Cornucopia for ${kickDest}.`,
-            involvedIds: [target.id],
+            text: `${targetPartner.name} refuses to stay without ${tp.poss} romantic partner and leaves the team with ${target.name}, hating everyone still on the team.`,
+            involvedIds: [targetPartner.id, target.id, ...remainingIds],
           });
+          const kickDest = relocateFleeingFromCornucopia(state, [target, targetPartner]);
+          if (kickDest) {
+            logs.push({
+              id: nextId('log'),
+              category: 'social',
+              text: `${formatTributeNames([target, targetPartner])} leave the Cornucopia for ${kickDest}.`,
+              involvedIds: [target.id, targetPartner.id],
+            });
+          }
+          recordedSplitFactions = [
+            { label: 'Kicked Out & Partner', memberNames: [target.name, targetPartner.name] },
+            {
+              label: 'Remaining Team',
+              memberNames: remainingIds
+                .map((id) => state.tributes[id]?.name)
+                .filter((n): n is string => Boolean(n)),
+            },
+          ];
+        } else {
+          const remainingIds = currentMembers
+            .filter((m) => m.id !== target.id)
+            .map((m) => m.id);
+          if (state.teams[team.id]) {
+            state.teams[team.id].memberIds = remainingIds;
+            recordTeamMembershipEvent(
+              state,
+              team.id,
+              'left',
+              [target],
+              phaseLabel,
+              'kicked off the team by vote'
+            );
+            dissolveTeamIfSingle(
+              state,
+              team.id,
+              phaseLabel,
+              'reduced to one member after kicking out a teammate'
+            );
+          }
+          target.teamId = null;
+          if (targetPartner) {
+            target.loverId = null;
+            targetPartner.loverId = null;
+            if (!target.brokeUpWithIds.includes(targetPartner.id)) {
+              target.brokeUpWithIds.push(targetPartner.id);
+            }
+            if (!targetPartner.dumpedByIds.includes(target.id)) {
+              targetPartner.dumpedByIds.push(target.id);
+            }
+            for (const r of state.romanceHistory) {
+              if (
+                r.isCurrent &&
+                !r.isSecretAffair &&
+                ((r.tributeAId === target.id && r.tributeBId === targetPartner.id) ||
+                  (r.tributeAId === targetPartner.id && r.tributeBId === target.id))
+              ) {
+                r.isCurrent = false;
+                r.endedReason = 'breakup';
+                r.endedPhaseLabel = phaseLabel;
+                r.endedDetail = `${targetPartner.name} stayed on the team after ${target.name} was voted off`;
+              }
+            }
+            scheduleGoPublicForFreedAffairs(
+              state,
+              [target.id, targetPartner.id],
+              `after ${target.name} and ${targetPartner.name} broke up when ${target.name} was voted off the team`
+            );
+            const nonPartnerRemainingIds = remainingIds.filter((id) => id !== targetPartner.id);
+            markBetrayalBlacklist([target.id], nonPartnerRemainingIds, state, {
+              mutualHate: true,
+              reasonBToA: 'being voted off the team',
+              reasonAToB: 'kicking them off the team',
+            });
+            markBetrayalBlacklist([target.id], [targetPartner.id], state, { skipHate: true });
+            const tPr = getPronouns(target);
+            addHate(
+              target,
+              targetPartner,
+              'partner_abandoned_team',
+              `refusing to leave the team with ${tPr.obj} after ${tPr.subj} ${v(target, 'was', 'were')} voted off`
+            );
+            logs.push({
+              id: nextId('log'),
+              category: 'social',
+              text: `${targetPartner.name} chooses to stay with the team instead of leaving with ${target.name}; their relationship is over, and ${target.name} now hates ${targetPartner.name} for staying behind.`,
+              involvedIds: [targetPartner.id, target.id],
+            });
+          } else {
+            markBetrayalBlacklist([target.id], remainingIds, state, {
+              mutualHate: true,
+              reasonBToA: 'being voted off the team',
+              reasonAToB: 'kicking them off the team',
+            });
+          }
+          const kickDest = relocateFleeingFromCornucopia(state, [target]);
+          if (kickDest) {
+            logs.push({
+              id: nextId('log'),
+              category: 'social',
+              text: `${target.name} leaves the Cornucopia for ${kickDest}.`,
+              involvedIds: [target.id],
+            });
+          }
+          recordedSplitFactions = [
+            { label: 'Kicked Out', memberNames: [target.name] },
+            {
+              label: 'Remaining Team',
+              memberNames: remainingIds
+                .map((id) => state.tributes[id]?.name)
+                .filter((n): n is string => Boolean(n)),
+            },
+          ];
         }
-        recordedSplitFactions = [
-          { label: 'Kicked Out', memberNames: [target.name] },
-          {
-            label: 'Remaining Team',
-            memberNames: remainingIds
-              .map((id) => state.tributes[id]?.name)
-              .filter((n): n is string => Boolean(n)),
-          },
-        ];
       } else {
         logs.push({
           id: nextId('log'),
@@ -6500,12 +7160,9 @@ export function processNightBetrayalForTeam(
         mentionPartnerInline: true,
       });
 
-      const leaderProtectedWithTarget = isSameDistrictCoVictorProtected(
-        state,
-        leader,
-        target,
-        currentMembers
-      );
+      const leaderProtectedWithTarget =
+        (!isLeader && isActiveRomanticPartner(leader, target)) ||
+        isSameDistrictCoVictorProtected(state, leader, target, currentMembers);
       let leaderOnBoard =
         !leaderProtectedWithTarget &&
         (isLeader || (protectedPartner && protectedPartner.id === leader.id));
@@ -6669,7 +7326,8 @@ export function processNightBetrayalForTeam(
           }
           onLootBodies?.(getTeamMembers(state, team.id), offenders);
         }
-        break;
+        if (!hasRemainingWidowVendetta(actorIdx)) break;
+        continue;
       }
 
       // Leader IS on board: leader polls remaining members
@@ -6698,6 +7356,11 @@ export function processNightBetrayalForTeam(
         recordSuccessfulPersuasion(actor, `Convinced leader ${leader.name} to turn on ${target.name}`);
       }
       for (const voter of voters) {
+        if (isActiveRomanticPartner(voter, target)) {
+          againstMembers.push(voter);
+          opposedVoters.push(voter);
+          continue;
+        }
         if (
           !isSameDistrictCoVictorProtected(state, voter, target, currentMembers) &&
           (doesHate(voter, target.id) ||
@@ -6715,6 +7378,13 @@ export function processNightBetrayalForTeam(
 
       const inFavor = inFavorMembers.length;
       const against = againstMembers.length;
+      const isTieVote = inFavor === against;
+      const tieVoteNote = isTieVote
+        ? `—because leader ${leader.name} does not recognize ${target.name}'s vote as counting`
+        : '';
+      const tieSummaryNote = isTieVote
+        ? `, passing the tie as leader ${leader.name} did not recognize ${target.name}'s vote`
+        : '';
       const voteBreakdown = `Voted in favor (${inFavor}): ${formatTributeNames(inFavorMembers)}; voted against (${against}): ${formatTributeNames(againstMembers)}.`;
       const plotIntro = isLeader
         ? `Leader ${leader.name} initiates a plot to turn on ${targetRef}`
@@ -6729,9 +7399,95 @@ export function processNightBetrayalForTeam(
           : '';
 
       if (inFavor >= against) {
+        const targetPartner =
+          target.loverId
+            ? currentMembers.find(
+                (m) => m.alive && m.id !== target.id && isActiveRomanticPartner(m, target)
+              ) ?? null
+            : null;
+        const partnerLeavesOverExecution = Boolean(
+          targetPartner && rollChance(getRomanticPartnerVoteLeaveChance(targetPartner))
+        );
         const remainingTeamMembers = currentMembers.filter((m) => m.id !== target.id);
+        const otherRemainingMembers = targetPartner
+          ? remainingTeamMembers.filter((m) => m.id !== targetPartner.id)
+          : remainingTeamMembers;
+
+        // If a romantic partner would leave over the execution and fewer than 5 other teammates remain,
+        // the team cannot restrain both tributes—so both the target and their partner fight back together!
+        if (
+          targetPartner &&
+          partnerLeavesOverExecution &&
+          !canRestrainForExecution(otherRemainingMembers.length, 2)
+        ) {
+          const tp = getPronouns(targetPartner);
+          const tPr = getPronouns(target);
+          const duoFightText = `${plotIntro}.${voterSummary} With the vote passing (${inFavor} to ${against}${tieVoteNote}; ${voteBreakdown}), they move to execute ${target.name}—but ${targetPartner.name} refuses to stand by and defends ${tp.poss} romantic partner! With too few teammates left to restrain them both, ${target.name} and ${targetPartner.name} fight back against ${formatTributeNames(otherRemainingMembers)}!${convinceContextNote}`;
+          logs.push({
+            id: nextId('log'),
+            category: 'social',
+            text: duoFightText,
+            involvedIds: Array.from(
+              new Set(
+                isLeader
+                  ? [leader.id, target.id, targetPartner.id]
+                  : [actor.id, leader.id, target.id, targetPartner.id]
+              )
+            ),
+          });
+          recordBetrayal(state, {
+            phaseLabel,
+            betrayer: actor,
+            kind: 'convince_kill',
+            summary: isLeader
+              ? `${actor.name} rallied the team (${inFavor}–${against}${tieSummaryNote}) to execute ${targetSummaryLabel}, but ${targetPartner.name} joined ${target.name} in fighting back. ${voteBreakdown}`
+              : `${actor.name} convinced leader ${leader.name} and the team (${inFavor}–${against}${tieSummaryNote}) to execute ${targetRef}, but ${targetPartner.name} joined ${target.name} in fighting back. ${voteBreakdown}`,
+            targets: [target],
+          });
+          recordedSplitFactions = [
+            { label: 'Targeted Couple', memberNames: [target.name, targetPartner.name] },
+            {
+              label: 'Remaining Team',
+              memberNames: otherRemainingMembers.map((m) => m.name),
+            },
+          ];
+          splitOffSubteam(
+            state,
+            team,
+            [target, targetPartner],
+            otherRemainingMembers,
+            phaseLabel,
+            'fought back together against execution vote',
+            { skipHate: true }
+          );
+          for (const m of otherRemainingMembers) {
+            addHate(target, m, 'betrayed_team', `trying to kill ${tPr.obj}`);
+            addHate(
+              targetPartner,
+              m,
+              'betrayed_team',
+              `trying to execute ${tp.poss} romantic partner ${target.name}`
+            );
+            addHate(
+              m,
+              target,
+              'resisted_execution',
+              `defending ${tPr.refl} after being sentenced to death`
+            );
+            addHate(
+              m,
+              targetPartner,
+              'resisted_execution',
+              `defending ${tp.poss} partner ${target.name} after ${tPr.subj} ${v(target, 'was', 'were')} sentenced to death`
+            );
+          }
+          onCombatTrigger([target, targetPartner], otherRemainingMembers, true);
+          break;
+        }
+
         if (!canRestrainForExecution(remainingTeamMembers.length, 1)) {
-          const fightText = `${plotIntro}.${voterSummary} With the vote passing (${inFavor} to ${against}; ${voteBreakdown}), they move to execute ${target.name}—but with too few teammates to restrain ${getPronouns(target).obj}, ${target.name} fights back!${convinceContextNote}`;
+          const tPr = getPronouns(target);
+          const fightText = `${plotIntro}.${voterSummary} With the vote passing (${inFavor} to ${against}${tieVoteNote}; ${voteBreakdown}), they move to execute ${target.name}—but with too few teammates to restrain ${tPr.obj}, ${target.name} fights back!${convinceContextNote}`;
           logs.push({
             id: nextId('log'),
             category: 'social',
@@ -6743,8 +7499,8 @@ export function processNightBetrayalForTeam(
             betrayer: actor,
             kind: 'convince_kill',
             summary: isLeader
-              ? `${actor.name} rallied the team (${inFavor}–${against}) to turn on ${targetSummaryLabel}, sparking a fight. ${voteBreakdown}`
-              : `${actor.name} convinced leader ${leader.name} and the team (${inFavor}–${against}) to turn on ${targetRef}, sparking a fight. ${voteBreakdown}`,
+              ? `${actor.name} rallied the team (${inFavor}–${against}${tieSummaryNote}) to turn on ${targetSummaryLabel}, sparking a fight. ${voteBreakdown}`
+              : `${actor.name} convinced leader ${leader.name} and the team (${inFavor}–${against}${tieSummaryNote}) to turn on ${targetRef}, sparking a fight. ${voteBreakdown}`,
             targets: [target],
           });
           recordedSplitFactions = [
@@ -6758,15 +7514,21 @@ export function processNightBetrayalForTeam(
             remainingTeamMembers,
             phaseLabel,
             'fought back against execution vote',
-            {
-              mutualHate: true,
-              reasonAToB: (a) => `trying to kill ${getPronouns(a).obj}`,
-            }
+            { skipHate: true }
           );
+          for (const m of remainingTeamMembers) {
+            addHate(target, m, 'betrayed_team', `trying to kill ${tPr.obj}`);
+            addHate(
+              m,
+              target,
+              'resisted_execution',
+              `defending ${tPr.refl} after being sentenced to death`
+            );
+          }
           onCombatTrigger([target], remainingTeamMembers, true);
           break;
         }
-        const convinceExecText = `${plotIntro}.${voterSummary} With the vote passing (${inFavor} to ${against}; ${voteBreakdown}), they execute ${target.name}.${convinceContextNote}`;
+        const convinceExecText = `${plotIntro}.${voterSummary} With the vote passing (${inFavor} to ${against}${tieVoteNote}; ${voteBreakdown}), they execute ${target.name}.${convinceContextNote}`;
         logs.push({
           id: nextId('log'),
           category: 'social',
@@ -6778,8 +7540,8 @@ export function processNightBetrayalForTeam(
           betrayer: actor,
           kind: 'convince_kill',
           summary: isLeader
-            ? `${actor.name} rallied the team (${inFavor}–${against}) to execute ${targetSummaryLabel}. ${voteBreakdown}`
-            : `${actor.name} convinced leader ${leader.name} and the team (${inFavor}–${against}) to execute ${targetRef}. ${voteBreakdown}`,
+            ? `${actor.name} rallied the team (${inFavor}–${against}${tieSummaryNote}) to execute ${targetSummaryLabel}. ${voteBreakdown}`
+            : `${actor.name} convinced leader ${leader.name} and the team (${inFavor}–${against}${tieSummaryNote}) to execute ${targetRef}. ${voteBreakdown}`,
           targets: [target],
         });
         killTribute(
@@ -6792,7 +7554,106 @@ export function processNightBetrayalForTeam(
           false,
           'betrayed'
         );
-        onLootBodies?.(getTeamMembers(state, team.id), [target]);
+        if (targetPartner && targetPartner.alive) {
+          const aliveOtherRemaining = otherRemainingMembers.filter((m) => m.alive);
+          const otherRemainingIds = aliveOtherRemaining.map((m) => m.id);
+          const tp = getPronouns(targetPartner);
+          for (const m of aliveOtherRemaining) {
+            addHate(
+              targetPartner,
+              m,
+              'killed_lover',
+              `killing ${tp.poss} romantic partner ${target.name}`
+            );
+            if (!m.killedLoverOfIds.includes(targetPartner.id)) {
+              m.killedLoverOfIds.push(targetPartner.id);
+            }
+          }
+          const partnerLeavesAlone = partnerLeavesOverExecution;
+          if (partnerLeavesAlone) {
+            if (state.teams[team.id]) {
+              recordTeamMembershipEvent(
+                state,
+                team.id,
+                'left',
+                [targetPartner],
+                phaseLabel,
+                `left the team after ${target.name} was executed`
+              );
+              state.teams[team.id].memberIds = otherRemainingIds;
+              if (
+                state.teams[team.id].leaderId === targetPartner.id &&
+                otherRemainingIds.length >= 2
+              ) {
+                const newTeamLeader = electNewTeamLeader(state, state.teams[team.id], [
+                  targetPartner.id,
+                ]);
+                if (newTeamLeader && newTeamLeader.id !== targetPartner.id) {
+                  recordTeamLeaderChange(
+                    state,
+                    team.id,
+                    targetPartner.name,
+                    newTeamLeader.name,
+                    phaseLabel,
+                    'previous leader left after their romantic partner was executed'
+                  );
+                }
+              }
+              if (otherRemainingIds.length === 0) {
+                delete state.teams[team.id];
+                endTeamRecord(state, team.id, phaseLabel, 'all remaining members departed');
+              } else {
+                dissolveTeamIfSingle(
+                  state,
+                  team.id,
+                  phaseLabel,
+                  'reduced to one member after a grieving partner left'
+                );
+              }
+            }
+            targetPartner.teamId = null;
+            markBetrayalBlacklist([targetPartner.id], otherRemainingIds, state, {
+              skipHate: true,
+            });
+            logs.push({
+              id: nextId('log'),
+              category: 'social',
+              text: `Devastated by ${target.name}'s execution, ${targetPartner.name} leaves the team alone, hating everyone else on the team for killing ${tp.poss} romantic partner.`,
+              involvedIds: [targetPartner.id, target.id, ...otherRemainingIds],
+            });
+            const leaveDest = relocateFleeingFromCornucopia(state, [targetPartner]);
+            if (leaveDest) {
+              logs.push({
+                id: nextId('log'),
+                category: 'social',
+                text: `${targetPartner.name} leaves the Cornucopia for ${leaveDest}.`,
+                involvedIds: [targetPartner.id],
+              });
+            }
+            if (otherRemainingIds.length > 0) {
+              recordedSplitFactions = [
+                { label: 'Left Alone', memberNames: [targetPartner.name] },
+                {
+                  label: 'Remaining Team',
+                  memberNames: otherRemainingIds
+                    .map((id) => state.tributes[id]?.name)
+                    .filter((n): n is string => Boolean(n)),
+                },
+              ];
+            }
+          } else {
+            logs.push({
+              id: nextId('log'),
+              category: 'social',
+              text: `${targetPartner.name} stays on the team for now after ${target.name}'s execution, but hates everyone else on the team for killing ${tp.poss} romantic partner.`,
+              involvedIds: [targetPartner.id, target.id, ...otherRemainingIds],
+            });
+          }
+        }
+        onLootBodies?.(
+          getTeamMembers(state, team.id).filter((m) => m.id !== targetPartner?.id),
+          [target]
+        );
       } else {
         // Mutiny/rejection of leader! New leader chosen excluding previous leader & persuader
         const excluded = isLeader ? [leader.id] : [leader.id, actor.id];
@@ -7023,7 +7884,8 @@ export function processNightBetrayalForTeam(
           onLootBodies?.(loyalTributes, executedPlotters);
         }
       }
-      break;
+      if (!hasRemainingWidowVendetta(actorIdx)) break;
+      continue;
     }
 
     if (chosenAction === 'mutiny') {
@@ -7397,7 +8259,7 @@ export function processNightBetrayalForTeam(
         );
         onCombatTrigger(mutineers, loyalists, true);
       }
-      break;
+      if (!hasRemainingWidowVendetta(actorIdx)) break;
     }
   }
   } finally {

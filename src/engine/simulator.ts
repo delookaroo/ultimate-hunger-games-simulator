@@ -305,11 +305,26 @@ function rollCornucopiaArmor(): string {
   return 'kevlar';
 }
 
-function spawnCornucopiaLoot(state: EngineState): void {
-  for (let i = 0; i < state.config.weaponSpawns; i++) {
+export function getRestockLootCounts(remainingTributeCount: number): {
+  weapons: number;
+  armors: number;
+} {
+  return {
+    weapons: Math.round((2 / 3) * remainingTributeCount),
+    armors: Math.round((1 / 3) * remainingTributeCount),
+  };
+}
+
+function spawnCornucopiaLoot(
+  state: EngineState,
+  overrides?: { weapons?: number; armors?: number }
+): void {
+  const weaponCount = overrides?.weapons ?? state.config.weaponSpawns;
+  const armorCount = overrides?.armors ?? state.config.armorSpawns;
+  for (let i = 0; i < weaponCount; i++) {
     state.cornucopiaWeapons.push(rollCornucopiaWeapon());
   }
-  for (let i = 0; i < state.config.armorSpawns; i++) {
+  for (let i = 0; i < armorCount; i++) {
     state.cornucopiaArmors.push(rollCornucopiaArmor());
   }
 }
@@ -1548,7 +1563,10 @@ function runArenaDisasterOrRestock(
     resetPhaseTransientFlags(state);
     state.isFoggy = false;
     state.isThunderstormPhase = false;
-    spawnCornucopiaLoot(state);
+    const remainingTributeCount = state.tributeOrder.filter(
+      (id) => state.tributes[id]?.alive
+    ).length;
+    spawnCornucopiaLoot(state, getRestockLootCounts(remainingTributeCount));
     logs.push({
       id: nextId('log'),
       category: 'supply',

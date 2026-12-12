@@ -54,8 +54,11 @@ import {
 } from './injuriesAndNeeds';
 import {
   addHate,
+  applyHatedJoinLeaderConsequences,
+  assessPersuasionHateStatus,
   buildBetrayalContextNote,
   buildBetrayalTeamAftermath,
+  buildHatedJoinSuccessText,
   canAttemptAllianceOffer,
   canFormAlliance,
   finalizeBetrayalAllyKillBadDeeds,
@@ -929,9 +932,10 @@ export function getAlliancePersuasionProbability(
   state: EngineState,
   persuaderParty: TributeState[],
   targetParty: TributeState[],
-  persuaderLeader: TributeState
+  persuaderLeader: TributeState,
+  targetPresentLeader?: TributeState
 ): number {
-  if (!canFormAlliance(state, persuaderParty, targetParty)) {
+  if (!canFormAlliance(state, persuaderParty, targetParty, { allowHatedPersuasion: true })) {
     return 0;
   }
   const getFullTeamSize = (party: TributeState[]): number => {
@@ -953,10 +957,18 @@ export function getAlliancePersuasionProbability(
   if (livingPersuaders + livingTargets > state.config.teamSizeCap) {
     return 0;
   }
-  const grudgeInfo = getKilledAllyGrudgeInfo(state, persuaderParty, targetParty);
-  if (grudgeInfo.blockedByGoodDeed) {
+  const resolvedTargetLeader =
+    targetPresentLeader ?? getPartyLeader(state, targetParty);
+  const hateStatus = assessPersuasionHateStatus(
+    state,
+    persuaderParty,
+    targetParty,
+    resolvedTargetLeader
+  );
+  if (hateStatus.persuaderHasLoverVendetta || hateStatus.persuasionMultiplier <= 0) {
     return 0;
   }
+  const grudgeInfo = getKilledAllyGrudgeInfo(state, persuaderParty, targetParty);
   const sizeAdvantage = livingPersuaders - livingTargets;
   // Life debt: if either party owes mercy to the other, alliance persuasion gains +3 CHA
   const hasLifeDebt =
@@ -964,7 +976,13 @@ export function getAlliancePersuasionProbability(
     findLifeDebtBetweenParties(persuaderParty, targetParty) !== null;
   const effectiveCha = persuaderLeader.cha + sizeAdvantage + (hasLifeDebt ? 3 : 0);
   const baseProb = getPersuasionProbability(effectiveCha);
-  return grudgeInfo.halvedOdds ? baseProb * 0.5 : baseProb;
+  const finalMultiplier =
+    hateStatus.persuasionMultiplier < 1
+      ? hateStatus.persuasionMultiplier
+      : grudgeInfo.halvedOdds
+      ? 0.5
+      : 1;
+  return baseProb * finalMultiplier;
 }
 
 export interface ChaseSacrificeSave {
@@ -3662,7 +3680,20 @@ function tryPreCombatDefection(
       }
     }
 
-    // Check if anyone on enemy team hates defector (auto-reject!)
+    // Assess hatred / murdered-lover status on enemy team:
+    // Impossible if defector killed the romantic partner of the party leader and/or temporary leader;
+    // 1/4 odds if defector killed another teammate's romantic partner; 1/2 odds if hated for any other reason.
+    const biggerLeaderBefore = getPartyLeader(state, biggerSide);
+    const defectHateStatus = assessPersuasionHateStatus(
+      state,
+      [defector],
+      biggerSide,
+      biggerLeaderBefore,
+      {
+        detachSinglePersuader: true,
+        extraTargetMembers: acceptedDefectors,
+      }
+    );
     const enemyHater = pickPriorityHater([...biggerFullTeam, ...acceptedDefectors], defector);
     const enemyTeamCount = biggerFullTeam.length + acceptedDefectors.length;
     const capAllows =
@@ -3670,21 +3701,32 @@ function tryPreCombatDefection(
       enemyTeamCount + 1 <= state.config.teamSizeCap &&
       enemyTeamCount + 1 < livingCount;
 
-    if (enemyHater) {
-      const reasonSuffix = formatHateReasonSuffix(enemyHater, defector.id);
+    if (defectHateStatus.killedLeaderLover) {
+      const widowedLeader =
+        defectHateStatus.hatersInTarget.find(
+          (h) =>
+            h.highestCategory === 'killed_lover' &&
+            (h.hater.id === defectHateStatus.targetPresentLeader.id ||
+              h.hater.id === defectHateStatus.targetTeamLeader.id)
+        )?.hater ??
+        enemyHater ??
+        biggerLeaderBefore;
+      const reasonSuffix = formatHateReasonSuffix(widowedLeader, defector.id);
       failedDefectors.push(defector);
       recordBetrayal(state, {
         phaseLabel,
         betrayer: defector,
         kind: 'combat_defection',
-        summary: `${defector.name} tried to defect to ${getPartyLeader(state, biggerSide).name}'s side before combat, but ${enemyHater.name} rejected ${getPronouns(defector).obj} out of hatred.`,
+        summary: `${defector.name} tried to defect to ${biggerLeaderBefore.name}'s side before combat, but ${widowedLeader.name} rejected ${getPronouns(defector).obj} out of hatred.`,
         targets: loyalTeammates,
       });
       logs.push({
         id: nextId('log'),
         category: 'social',
-        text: `Outnumbered, ${defector.name} tries to betray ${getPronouns(defector).poss} team and switch sides to ${formatTributeNames(biggerSide)}, but ${enemyHater.name} refuses because ${getPronouns(enemyHater).subj} ${v(enemyHater, 'hates', 'hate')} ${defector.name}${reasonSuffix}!${breakupNote}`,
-        involvedIds: [defector.id, enemyHater.id, ...loyalTeammates.map((m) => m.id)],
+        text: `Outnumbered, ${defector.name} tries to betray ${getPronouns(defector).poss} team and switch sides to ${formatTributeNames(biggerSide)}, but ${widowedLeader.name} refuses because ${getPronouns(widowedLeader).subj} ${v(widowedLeader, 'hates', 'hate')} ${defector.name}${reasonSuffix}!${breakupNote}`,
+        involvedIds: Array.from(
+          new Set([defector.id, widowedLeader.id, ...loyalTeammates.map((m) => m.id)])
+        ),
       });
     } else if (!capAllows) {
       failedDefectors.push(defector);
@@ -3692,7 +3734,7 @@ function tryPreCombatDefection(
         phaseLabel,
         betrayer: defector,
         kind: 'combat_defection',
-        summary: `${defector.name} tried to defect to ${getPartyLeader(state, biggerSide).name}'s side before combat, but was turned away.`,
+        summary: `${defector.name} tried to defect to ${biggerLeaderBefore.name}'s side before combat, but was turned away.`,
         targets: loyalTeammates,
       });
       logs.push({
@@ -3702,15 +3744,17 @@ function tryPreCombatDefection(
         involvedIds: [defector.id, ...biggerSide.map((m) => m.id)],
       });
     } else {
-      // Persuasion check at 2x normal odds!
-      const persuadeOdds = Math.min(1, getPersuasionProbability(defector.cha) * 2);
+      // Persuasion check at 2x normal odds, scaled by hatred multiplier (1, 0.5, or 0.25)
+      const persuadeOdds =
+        Math.min(1, getPersuasionProbability(defector.cha) * 2) *
+        defectHateStatus.persuasionMultiplier;
       if (rollChance(persuadeOdds)) {
         acceptedDefectors.push(defector);
         recordSuccessfulPersuasion(
           defector,
-          `Defected to ${getPartyLeader(state, biggerSide).name}'s team before combat`
+          `Defected to ${biggerLeaderBefore.name}'s team before combat`
         );
-        const biggerLeaderBefore = getPartyLeader(state, biggerSide);
+        const biggerSideBeforeJoin = [...biggerSide];
         mergePartiesIntoTeam(
           state,
           biggerSide,
@@ -3720,6 +3764,7 @@ function tryPreCombatDefection(
           'defected before combat'
         );
         biggerSide.push(defector);
+        const leaderConsequences = applyHatedJoinLeaderConsequences(defectHateStatus);
         recordGoodDeed(biggerLeaderBefore, defector, state, 'accepting their defection');
         recordBetrayal(state, {
           phaseLabel,
@@ -3728,26 +3773,54 @@ function tryPreCombatDefection(
           summary: `${defector.name} betrayed ${getPronouns(defector).poss} outnumbered team and switched sides to join ${getPartyLeader(state, biggerSide).name}'s group before combat.`,
           targets: loyalTeammates,
         });
+        const defectSuccessText =
+          defectHateStatus.hatersInTarget.length > 0
+            ? buildHatedJoinSuccessText(
+                [defector],
+                biggerSideBeforeJoin,
+                defector,
+                defectHateStatus,
+                leaderConsequences,
+                'defection'
+              )
+            : `Seeing ${getPronouns(defector).poss} side outnumbered, ${defector.name} betrays ${getPronouns(defector).poss} teammates and talks ${formatTributeNames(biggerFullTeam)} into letting ${getPronouns(defector).obj} switch sides!`;
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `Seeing ${getPronouns(defector).poss} side outnumbered, ${defector.name} betrays ${getPronouns(defector).poss} teammates and talks ${formatTributeNames(biggerFullTeam)} into letting ${getPronouns(defector).obj} switch sides!${breakupNote}`,
-          involvedIds: [defector.id, ...biggerFullTeam.map((m) => m.id)],
+          text: `${defectSuccessText}${breakupNote}`,
+          involvedIds: Array.from(
+            new Set([
+              defector.id,
+              ...biggerFullTeam.map((m) => m.id),
+              ...defectHateStatus.hatersInTarget.map((h) => h.hater.id),
+            ])
+          ),
         });
       } else {
         failedDefectors.push(defector);
+        const reasonSuffix = enemyHater ? formatHateReasonSuffix(enemyHater, defector.id) : '';
         recordBetrayal(state, {
           phaseLabel,
           betrayer: defector,
           kind: 'combat_defection',
-          summary: `${defector.name} tried to defect to ${getPartyLeader(state, biggerSide).name}'s side before combat, but failed to convince them.`,
+          summary: enemyHater
+            ? `${defector.name} tried to defect to ${biggerLeaderBefore.name}'s side before combat, but ${enemyHater.name} rejected ${getPronouns(defector).obj} out of hatred.`
+            : `${defector.name} tried to defect to ${biggerLeaderBefore.name}'s side before combat, but failed to convince them.`,
           targets: loyalTeammates,
         });
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `Seeing ${getPronouns(defector).poss} side outnumbered, ${defector.name} tries to betray ${getPronouns(defector).poss} teammates and join ${formatTributeNames(biggerFullTeam)}, but they don't trust ${getPronouns(defector).obj} and turn ${getPronouns(defector).obj} away!${breakupNote}`,
-          involvedIds: [defector.id, ...biggerFullTeam.map((m) => m.id)],
+          text: enemyHater
+            ? `Outnumbered, ${defector.name} tries to betray ${getPronouns(defector).poss} team and switch sides to ${formatTributeNames(biggerSide)}, but ${enemyHater.name} refuses because ${getPronouns(enemyHater).subj} ${v(enemyHater, 'hates', 'hate')} ${defector.name}${reasonSuffix}!${breakupNote}`
+            : `Seeing ${getPronouns(defector).poss} side outnumbered, ${defector.name} tries to betray ${getPronouns(defector).poss} teammates and join ${formatTributeNames(biggerFullTeam)}, but they don't trust ${getPronouns(defector).obj} and turn ${getPronouns(defector).obj} away!${breakupNote}`,
+          involvedIds: Array.from(
+            new Set([
+              defector.id,
+              ...biggerFullTeam.map((m) => m.id),
+              ...(enemyHater ? [enemyHater.id] : []),
+            ])
+          ),
         });
       }
     }
@@ -5226,6 +5299,12 @@ export function resolveCornucopiaFight(
         const tLeader = actionA === 'persuade' ? leaderB : leaderA;
         const finalTwoGood = isFinalTwoGoodPair(state, persuaderFull, targetFull);
         const evilFake = getFinalTwoEvilFakeTarget(state, persuaderFull, targetFull);
+        const cornucopiaHateStatus = assessPersuasionHateStatus(
+          state,
+          persuaderFull,
+          targetFull,
+          tLeader
+        );
 
         const persuadeProb = evilFake
           ? evilFake.isRomance
@@ -5245,7 +5324,8 @@ export function resolveCornucopiaFight(
               state,
               persuaderFull,
               targetFull,
-              pLeader
+              pLeader,
+              tLeader
             );
 
         if (rollChance(persuadeProb)) {
@@ -5286,10 +5366,21 @@ export function resolveCornucopiaFight(
             phaseLabel,
             'joined via truce at the Cornucopia'
           );
+          const cornucopiaConsequences =
+            applyHatedJoinLeaderConsequences(cornucopiaHateStatus);
           const pMembers = formatTributeNames(persuaderFull);
           const tMembers = formatTributeNames(targetFull);
           const truceText =
-            persuaderFull.length === 1 && targetFull.length === 1
+            cornucopiaHateStatus.hatersInTarget.length > 0
+              ? buildHatedJoinSuccessText(
+                  persuaderFull,
+                  targetFull,
+                  pLeader,
+                  cornucopiaHateStatus,
+                  cornucopiaConsequences,
+                  'cornucopia'
+                )
+              : persuaderFull.length === 1 && targetFull.length === 1
               ? pickRandom([
                   `${pLeader.name} and ${tLeader.name} call a truce amid the Cornucopia chaos, forming a new team together.`,
                   `Amid the frenzy at the Cornucopia, ${pLeader.name} convinces ${tLeader.name} to call a truce and team up.`,
@@ -5315,7 +5406,13 @@ export function resolveCornucopiaFight(
             id: nextId('log'),
             category: 'social',
             text: truceText,
-            involvedIds: [...persuaderFull.map((p) => p.id), ...targetFull.map((f) => f.id)],
+            involvedIds: Array.from(
+              new Set([
+                ...persuaderFull.map((p) => p.id),
+                ...targetFull.map((f) => f.id),
+                ...cornucopiaHateStatus.hatersInTarget.map((h) => h.hater.id),
+              ])
+            ),
           });
         } else {
           const grudgeInfo = getKilledAllyGrudgeInfo(state, persuaderFull, targetFull);
@@ -6277,7 +6374,10 @@ export function resolveChaseWithOptionalTrapLure(
     }
   }
 
-  // Resolve tree-climbing attempts before ally return-to-help checks!
+  // Resolve tree-climbing attempts before ally return-to-help checks,
+  // buffering their logs so they always appear AFTER the catch-up message!
+  const treeClimbLogs: LogEntry[] = [];
+  const treeEscaped: TributeState[] = [];
   const treeFallBrokenSpares: PendingSpareDecision[] = [];
   const treeFallDeaths: TributeState[] = [...deadFromFleeHazard];
   for (const tEntry of treeClimbEntries) {
@@ -6318,18 +6418,24 @@ export function resolveChaseWithOptionalTrapLure(
 
     if (outcome === 3) {
       recordHazardEncounter(runner);
-      logs.push({
+      treeClimbLogs.push({
         id: nextId('log'),
         category: 'hazard',
         text: `Trying to escape ${chNames}, ${runner.name} scrambles high into a nearby tree, loses ${rp.poss} grip on a slick branch, and plummets to ${rp.poss} death!`,
         involvedIds: [runner.id, ...chasers.map((c) => c.id)],
       });
-      killTribute(state, runner, 'fell to death climbing a tree during a chase', phaseLabel, logs);
+      killTribute(
+        state,
+        runner,
+        'fell to death climbing a tree during a chase',
+        phaseLabel,
+        treeClimbLogs
+      );
       treeFallDeaths.push(runner);
     } else if (outcome === 4) {
       recordHazardEncounter(runner);
       const bp = chooseWoundBodyPart(runner);
-      logs.push({
+      treeClimbLogs.push({
         id: nextId('log'),
         category: 'hazard',
         text: `Trying to escape ${chNames}, ${runner.name} climbs partway up a tree, slips, and crashes to the ground with a broken ${bp}!`,
@@ -6348,7 +6454,7 @@ export function resolveChaseWithOptionalTrapLure(
           halfDaysUnbandaged: 0,
           daysRemaining: getWoundDuration(runner.initialStr),
         },
-        logs,
+        treeClimbLogs,
         phaseLabel
       );
       if (runner.alive) {
@@ -6363,7 +6469,7 @@ export function resolveChaseWithOptionalTrapLure(
         treeFallDeaths.push(runner);
       }
     } else if (outcome === 5) {
-      logs.push({
+      treeClimbLogs.push({
         id: nextId('log'),
         category: 'combat',
         text: `${runner.name} tries to scramble up a tree to escape ${chNames}, but loses footing at the trunk and leaves ${rp.poss} back exposed!`,
@@ -6391,21 +6497,21 @@ export function resolveChaseWithOptionalTrapLure(
       }
 
       if (unspotted) {
-        logs.push({
+        treeClimbLogs.push({
           id: nextId('log'),
           category: 'movement',
           text: `${runner.name} scrambles ${heightDesc} and stays hidden in the foliage as ${chNames} ${pv(chasers, 'rushes', 'rush')} past below!`,
           involvedIds: [runner.id, ...chasers.map((c) => c.id)],
         });
         recordCombatFlee(runner);
-        escaped.push(runner);
+        treeEscaped.push(runner);
       } else {
         const shooters = chasers.filter((c) => canWeaponReachTreeHeight(c.weaponId, height));
         if (shooters.length > 0) {
           const shooter = pickPriorityHater(shooters, runner) ?? pickRandom(shooters);
           const wep = WEAPONS[shooter.weaponId] || WEAPONS.fists;
           const sp = getPronouns(shooter);
-          logs.push({
+          treeClimbLogs.push({
             id: nextId('log'),
             category: 'combat',
             text: `${runner.name} climbs ${heightDesc}, but ${chNames} ${pv(chasers, 'spots', 'spot')} ${rp.obj}! ${shooter.name} takes aim with ${sp.poss} ${wep.name.toLowerCase()}, striking ${runner.name} and sending ${rp.obj} crashing down to ${rp.poss} death!`,
@@ -6416,19 +6522,19 @@ export function resolveChaseWithOptionalTrapLure(
             runner,
             `struck down from a tree by ${shooter.name} with ${formatWeaponWithArticle(wep.id)}`,
             phaseLabel,
-            logs,
+            treeClimbLogs,
             shooter.id
           );
           treeFallDeaths.push(runner);
         } else if (standFightSkirmishes.length > 0) {
-          logs.push({
+          treeClimbLogs.push({
             id: nextId('log'),
             category: 'movement',
             text: `${runner.name} climbs ${heightDesc}; ${chNames} ${pv(chasers, 'spots', 'spot')} ${rp.obj} but cannot reach ${rp.obj} and breaks off to deal with the fight below.`,
             involvedIds: [runner.id, ...chasers.map((c) => c.id)],
           });
           recordCombatFlee(runner);
-          escaped.push(runner);
+          treeEscaped.push(runner);
         } else {
           // No allies stood to fight & chasers can't reach: defer standoff resolution until after location encounters/combat finish
           const standoffId = nextId('tree');
@@ -6446,7 +6552,7 @@ export function resolveChaseWithOptionalTrapLure(
           if (!state.treeStandoffs) state.treeStandoffs = [];
           state.treeStandoffs.push(standoff);
           runner.inTreeStandoffId = standoffId;
-          logs.push({
+          treeClimbLogs.push({
             id: nextId('log'),
             category: 'movement',
             text: `${runner.name} scrambles ${heightDesc}; ${chNames} ${pv(chasers, 'spots', 'spot')} ${rp.obj} perched among the branches, out of reach of their weapons!`,
@@ -6548,7 +6654,7 @@ export function resolveChaseWithOptionalTrapLure(
       ]),
       involvedIds: [...livingRunners.map((r) => r.id), ...livingFighters.map((f) => f.id)],
     });
-  } else if (returningAllies.length === 0) {
+  } else if (returningAllies.length === 0 || treeClimbLogs.length > 0) {
     const caughtTry =
       caughtRunners.length === 1
         ? `${getPronouns(caughtRunners[0]).subj} ${v(caughtRunners[0], 'tries', 'try')}`
@@ -6563,6 +6669,11 @@ export function resolveChaseWithOptionalTrapLure(
       ]),
       involvedIds: [...caughtRunners.map((c) => c.id), ...livingFighters.map((f) => f.id)],
     });
+  }
+
+  // Emit buffered tree-climbing attempt logs AFTER the catch-up message
+  if (treeClimbLogs.length > 0) {
+    logs.push(...treeClimbLogs);
   }
 
   // Assign returning allies to skirmishes:
@@ -6603,7 +6714,7 @@ export function resolveChaseWithOptionalTrapLure(
     }
   }
 
-  // Identify any chasers who chased a runner that got away and did not return to fight.
+  // Identify any chasers who chased a runner that got away on foot and did not return to fight.
   // They were separated from their team during the chase and do not participate in the fight.
   const separatedChasers: TributeState[] = [];
   const chasedStayEscaped: TributeState[] = [];
@@ -6617,6 +6728,14 @@ export function resolveChaseWithOptionalTrapLure(
         }
       }
     }
+  }
+  if (treeEscaped.length > 0) {
+    for (const te of treeEscaped) {
+      chaseExcludedRespectIds.add(te.id);
+    }
+    markFledFromEncounterRespects(state, treeEscaped);
+    relocateIfFleeingCornucopia(treeEscaped);
+    stayEscaped.push(...treeEscaped);
   }
   const separatedChaserIds = new Set(separatedChasers.map((c) => c.id));
   const participatingChasers = livingFighters.filter((f) => !separatedChaserIds.has(f.id));
@@ -7465,9 +7584,24 @@ export function handleTreeWatchersInterrupted(
 
     // Spotted by the new party! Chance to persuade them to let climber join their team
     const canOffer = canAttemptAllianceOffer(state, [climber], aliveAttackers);
+    const attackerLeader = getPartyLeader(state, aliveAttackers);
+    const treeHateStatus = assessPersuasionHateStatus(
+      state,
+      [climber],
+      aliveAttackers,
+      attackerLeader
+    );
     if (
       canOffer &&
-      rollChance(getAlliancePersuasionProbability(state, [climber], aliveAttackers, climber))
+      rollChance(
+        getAlliancePersuasionProbability(
+          state,
+          [climber],
+          aliveAttackers,
+          climber,
+          attackerLeader
+        )
+      )
     ) {
       recordSuccessfulPersuasion(
         climber,
@@ -7485,17 +7619,35 @@ export function handleTreeWatchersInterrupted(
         phaseLabel,
         'joined after treetop parley'
       );
+      const treeConsequences = applyHatedJoinLeaderConsequences(treeHateStatus);
       recordGoodDeed(
-        getPartyLeader(state, aliveAttackers),
+        attackerLeader,
         climber,
         state,
         'inviting them into the team'
       );
+      const treeJoinText =
+        treeHateStatus.hatersInTarget.length > 0
+          ? buildHatedJoinSuccessText(
+              [climber],
+              aliveAttackers,
+              climber,
+              treeHateStatus,
+              treeConsequences,
+              'treetop'
+            )
+          : `${formatTributeNames(aliveAttackers)} ${pv(aliveAttackers, 'spots', 'spot')} ${climber.name} up in the tree—${climber.name} calls down and persuades them to form an alliance, climbing down to join their team!`;
       logs.push({
         id: nextId('log'),
         category: 'social',
-        text: `${formatTributeNames(aliveAttackers)} ${pv(aliveAttackers, 'spots', 'spot')} ${climber.name} up in the tree—${climber.name} calls down and persuades them to form an alliance, climbing down to join their team!`,
-        involvedIds: [climber.id, ...aliveAttackers.map((a) => a.id)],
+        text: treeJoinText,
+        involvedIds: Array.from(
+          new Set([
+            climber.id,
+            ...aliveAttackers.map((a) => a.id),
+            ...treeHateStatus.hatersInTarget.map((h) => h.hater.id),
+          ])
+        ),
       });
       clearTreeStandoff(state, sId);
       continue;
@@ -9133,6 +9285,12 @@ export function resolveTributeEncounterForParty(
 
       if (sneakDecision === 'persuade' || sneakDecision === 'run') {
         if (sneakDecision === 'persuade') {
+          const sneakHateStatus = assessPersuasionHateStatus(
+            state,
+            livingParty,
+            foundParty,
+            leaderB
+          );
           const persuadeProb = evilFakeFromA
             ? evilFakeFromA.isRomance
               ? 1 - getFinalTwoRomanceBetrayalDetectChance(evilFakeFromA.target, evilFakeFromA.evil)
@@ -9151,7 +9309,8 @@ export function resolveTributeEncounterForParty(
                 state,
                 livingParty,
                 foundParty,
-                leaderA
+                leaderA,
+                leaderB
               );
           if (rollChance(persuadeProb)) {
             recordSuccessfulPersuasion(leaderA, `Persuaded ${leaderB.name} into an alliance`);
@@ -9213,12 +9372,22 @@ export function resolveTributeEncounterForParty(
                 'joined via peaceful alliance'
               );
             }
+            const sneakConsequences = applyHatedJoinLeaderConsequences(sneakHateStatus);
             const targetObj =
               foundParty.length === 1 ? getPronouns(foundParty[0]).obj : 'them';
             const livingNames = formatTributeNames(livingParty);
             const foundNames = formatTributeNames(foundParty);
             const peacefulAllianceText =
-              livingParty.length > 1 && foundParty.length > 1
+              sneakHateStatus.hatersInTarget.length > 0
+                ? buildHatedJoinSuccessText(
+                    livingParty,
+                    foundParty,
+                    leaderA,
+                    sneakHateStatus,
+                    sneakConsequences,
+                    'peaceful'
+                  )
+                : livingParty.length > 1 && foundParty.length > 1
                 ? pickRandom([
                     `${leaderA.name}'s group (${livingNames}) approaches ${leaderB.name}'s group (${foundNames}) peacefully, and the two sides agree to merge into one alliance.`,
                     `${leaderA.name} steps into view with hands raised on behalf of ${livingNames} and persuades ${leaderB.name}'s group (${foundNames}) to merge their teams.`,
@@ -9251,7 +9420,13 @@ export function resolveTributeEncounterForParty(
               id: nextId('log'),
               category: 'social',
               text: peacefulAllianceText,
-              involvedIds: [...livingParty.map((p) => p.id), ...foundParty.map((f) => f.id)],
+              involvedIds: Array.from(
+                new Set([
+                  ...livingParty.map((p) => p.id),
+                  ...foundParty.map((f) => f.id),
+                  ...sneakHateStatus.hatersInTarget.map((h) => h.hater.id),
+                ])
+              ),
             });
           } else {
             const grudgeInfo = getKilledAllyGrudgeInfo(state, livingParty, foundParty);
@@ -9604,6 +9779,12 @@ export function resolveTributeEncounterForParty(
         const tLeader = actionA === 'persuade' ? leaderB : leaderA;
         const finalTwoGood = isFinalTwoGoodPair(state, persuaderParty, targetParty);
         const evilFake = getFinalTwoEvilFakeTarget(state, persuaderParty, targetParty);
+        const mutualHateStatus = assessPersuasionHateStatus(
+          state,
+          persuaderParty,
+          targetParty,
+          tLeader
+        );
 
         const persuadeProb = evilFake
           ? evilFake.isRomance
@@ -9623,7 +9804,8 @@ export function resolveTributeEncounterForParty(
               state,
               persuaderParty,
               targetParty,
-              pLeader
+              pLeader,
+              tLeader
             );
         if (rollChance(persuadeProb)) {
           recordSuccessfulPersuasion(pLeader, `Persuaded ${tLeader.name} into an alliance`);
@@ -9684,10 +9866,20 @@ export function resolveTributeEncounterForParty(
               'joined via truce'
             );
           }
+          const mutualConsequences = applyHatedJoinLeaderConsequences(mutualHateStatus);
           const pMembers = formatTributeNames(persuaderParty);
           const tMembers = formatTributeNames(targetParty);
           const truceText =
-            persuaderParty.length === 1 && targetParty.length === 1
+            mutualHateStatus.hatersInTarget.length > 0
+              ? buildHatedJoinSuccessText(
+                  persuaderParty,
+                  targetParty,
+                  pLeader,
+                  mutualHateStatus,
+                  mutualConsequences,
+                  'truce'
+                )
+              : persuaderParty.length === 1 && targetParty.length === 1
               ? pickRandom([
                   `${pLeader.name} and ${tLeader.name} call a truce, forming a new team together.`,
                   `After a tense standoff, ${pLeader.name} convinces ${tLeader.name} to lower ${getPronouns(tLeader).poss} weapon and team up.`,
@@ -9716,7 +9908,13 @@ export function resolveTributeEncounterForParty(
             id: nextId('log'),
             category: 'social',
             text: truceText,
-            involvedIds: [...livingParty.map((p) => p.id), ...foundParty.map((f) => f.id)],
+            involvedIds: Array.from(
+              new Set([
+                ...livingParty.map((p) => p.id),
+                ...foundParty.map((f) => f.id),
+                ...mutualHateStatus.hatersInTarget.map((h) => h.hater.id),
+              ])
+            ),
           });
         } else {
           const grudgeInfo = getKilledAllyGrudgeInfo(state, persuaderParty, targetParty);

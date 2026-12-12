@@ -2330,7 +2330,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Number of weapon spawns
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Cornucopia &amp; restock weapons (default {getDefaultWeaponSpawns(tributesPerDistrict)})
+                  Initial Cornucopia weapons (default {getDefaultWeaponSpawns(tributesPerDistrict)})
                 </span>
                 <select
                   value={simConfig.weaponSpawns}
@@ -2353,7 +2353,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Number of armor spawns
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Cornucopia &amp; restock armor (default {getDefaultArmorSpawns(tributesPerDistrict)})
+                  Initial Cornucopia armor (default {getDefaultArmorSpawns(tributesPerDistrict)})
                 </span>
                 <select
                   value={simConfig.armorSpawns}

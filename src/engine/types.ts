@@ -299,7 +299,9 @@ export type HateReasonKind =
   | 'believed_affair_partner'
   | 'attempted_cheating'
   | 'friendly_fire_wound'
-  | 'friendly_fire_kill';
+  | 'friendly_fire_kill'
+  | 'allowed_hated_teammate'
+  | 'resisted_execution';
 
 export interface HateEntry {
   targetId: string;
