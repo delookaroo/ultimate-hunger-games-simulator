@@ -268,8 +268,8 @@ export function trySelfSacrificeIntercept(
   phaseLabel: string,
   deadLosersCollector: TributeState[],
   context: 'combat' | 'chase' = 'combat'
-): boolean {
-  if (!target.alive) return false;
+): TributeState | null {
+  if (!target.alive) return null;
   const candidates = (
     allyPool ??
     (target.teamId ? getTeamMembers(state, target.teamId) : [])
@@ -286,7 +286,7 @@ export function trySelfSacrificeIntercept(
       !a.hatedTributes.some((h) => h.targetId === target.id) &&
       !target.killedLoverOfIds.includes(a.id)
   );
-  if (candidates.length === 0) return false;
+  if (candidates.length === 0) return null;
 
   // Priority 1: living romantic partner on the same team (Good: 30%, Neutral: 15%, Evil: 0%)
   let hero: TributeState | null = null;
@@ -323,7 +323,7 @@ export function trySelfSacrificeIntercept(
     }
   }
 
-  if (!hero) return false;
+  if (!hero) return null;
 
   const hp = getPronouns(hero);
   const tp = getPronouns(target);
@@ -370,7 +370,7 @@ export function trySelfSacrificeIntercept(
     attacker.id
   );
   deadLosersCollector.push(hero);
-  return true;
+  return hero;
 }
 
 export function chooseEncounterDecision(
@@ -966,6 +966,12 @@ export function getAlliancePersuasionProbability(
   return grudgeInfo.halvedOdds ? baseProb * 0.5 : baseProb;
 }
 
+export interface ChaseSacrificeSave {
+  runner: TributeState;
+  hero: TributeState;
+  attacker: TributeState;
+}
+
 export function resolveCaughtRunnersBackstab(
   state: EngineState,
   chasers: TributeState[],
@@ -975,8 +981,8 @@ export function resolveCaughtRunnersBackstab(
   pendingSpares: PendingSpareDecision[],
   deadLosersCollector: TributeState[],
   allyPool?: TributeState[]
-): TributeState[] {
-  const savedBySacrifice: TributeState[] = [];
+): ChaseSacrificeSave[] {
+  const savedBySacrifice: ChaseSacrificeSave[] = [];
   const aliveChasers = shuffle(chasers.filter((c) => c.alive));
   if (aliveChasers.length === 0) return savedBySacrifice;
   const isBloodbath = phaseLabel === 'The Bloodbath';
@@ -991,19 +997,18 @@ export function resolveCaughtRunnersBackstab(
 
     if (rollChance(0.5)) {
       // 50% lethal hit in the back (check teammate self-sacrifice first)
-      if (
-        trySelfSacrificeIntercept(
-          state,
-          attacker,
-          runner,
-          sacrificePool,
-          logs,
-          phaseLabel,
-          deadLosersCollector,
-          'chase'
-        )
-      ) {
-        savedBySacrifice.push(runner);
+      const hero = trySelfSacrificeIntercept(
+        state,
+        attacker,
+        runner,
+        sacrificePool,
+        logs,
+        phaseLabel,
+        deadLosersCollector,
+        'chase'
+      );
+      if (hero) {
+        savedBySacrifice.push({ runner, hero, attacker });
         continue;
       }
       const wepArt = formatWeaponWithArticle(attacker.weaponId);
@@ -5413,13 +5418,26 @@ export function resolveCornucopiaFight(
         }
 
         const handleMidFightSacrificeFollowUp = (
-          savedRunners: TributeState[],
-          pursuers: TributeState[]
+          savedEntries: ChaseSacrificeSave[]
         ): void => {
-          const aliveSaved = savedRunners.filter(
-            (r) => r.alive && !isWoundedDown(r) && !isCriticallyIncapacitated(state, r)
+          const validEntries = savedEntries.filter(
+            (e) =>
+              e.runner.alive &&
+              !isWoundedDown(e.runner) &&
+              !isCriticallyIncapacitated(state, e.runner)
           );
-          const alivePursuers = pursuers.filter(
+          if (validEntries.length === 0) return;
+
+          const aliveSaved = Array.from(new Set(validEntries.map((e) => e.runner)));
+          const alivePursuers = Array.from(
+            new Set(
+              validEntries.flatMap((e) => [
+                ...(chasersByRunner.get(e.runner.id) ?? []),
+                ...(chasersByRunner.get(e.hero.id) ?? []),
+                e.attacker,
+              ])
+            )
+          ).filter(
             (c) => c.alive && !isWoundedDown(c) && !isCriticallyIncapacitated(state, c)
           );
           if (aliveSaved.length === 0 || alivePursuers.length === 0) return;
@@ -5485,10 +5503,12 @@ export function resolveCornucopiaFight(
             text: `${formatTributeNames(escaped)} ${pv(escaped, 'outruns', 'outrun')} ${formatTributeNames(chasers)} and ${pv(escaped, 'flees', 'flee')} the Cornucopia into ${LOCATION_LABELS[dest]}, while ${formatTributeNames(caught)} ${pv(caught, 'is', 'are')} caught from behind!`,
             involvedIds: [...runners.map((r) => r.id), ...chasers.map((c) => c.id)],
           });
-          const engagedChasers = chasers.slice(
-            0,
-            Math.min(chasers.length, 6 * caught.length)
+          const caughtChasers = Array.from(
+            new Set(caught.flatMap((r) => chasersByRunner.get(r.id) ?? []))
           );
+          const engagedChasers = (
+            caughtChasers.length > 0 ? caughtChasers : chasers
+          ).slice(0, Math.min(chasers.length, 6 * caught.length));
           hadCornucopiaFighting = true;
           const savedBySacrifice = resolveCaughtRunnersBackstab(
             state,
@@ -5499,7 +5519,7 @@ export function resolveCornucopiaFight(
             pendingSpares,
             deadLosers
           );
-          handleMidFightSacrificeFollowUp(savedBySacrifice, engagedChasers);
+          handleMidFightSacrificeFollowUp(savedBySacrifice);
         } else {
           logs.push({
             id: nextId('log'),
@@ -5517,7 +5537,7 @@ export function resolveCornucopiaFight(
             pendingSpares,
             deadLosers
           );
-          handleMidFightSacrificeFollowUp(savedBySacrifice, chasers);
+          handleMidFightSacrificeFollowUp(savedBySacrifice);
         }
       }
     }
@@ -6661,7 +6681,9 @@ export function resolveChaseWithOptionalTrapLure(
   }
 
   // 1. Resolve backstabs for caught runners who did NOT turn to fight
+  const sacrificeSavedEntries: ChaseSacrificeSave[] = [];
   const sacrificeSavedRunnerIds = new Set<string>();
+  const sacrificeEscapedIds = new Set<string>();
   const backstabAllyPool = backstabEntries.map((e) => e.runner);
   for (const entry of backstabEntries) {
     const saved = resolveCaughtRunnersBackstab(
@@ -6674,7 +6696,88 @@ export function resolveChaseWithOptionalTrapLure(
       deadLosers,
       backstabAllyPool
     );
-    for (const r of saved) sacrificeSavedRunnerIds.add(r.id);
+    for (const s of saved) {
+      sacrificeSavedEntries.push(s);
+      sacrificeSavedRunnerIds.add(s.runner.id);
+    }
+  }
+
+  // 1b. Any runner saved by an ally's sacrifice immediately decides whether to keep running
+  // (guaranteed escape) or fight all chasers that were chasing either them or their sacrificed ally
+  const validSacrificeEntries = sacrificeSavedEntries.filter(
+    (e) => e.runner.alive && !isWoundedDown(e.runner)
+  );
+  if (validSacrificeEntries.length > 0) {
+    const aliveSaved = Array.from(new Set(validSacrificeEntries.map((e) => e.runner)));
+    const relevantPursuers = Array.from(
+      new Set(
+        validSacrificeEntries.flatMap((e) => [
+          ...(chasersByRunner.get(e.runner.id) ?? []),
+          ...(chasersByRunner.get(e.hero.id) ?? []),
+          e.attacker,
+        ])
+      )
+    ).filter((c) => c.alive && !isWoundedDown(c));
+
+    if (aliveSaved.length > 0 && relevantPursuers.length > 0) {
+      const livingCountNow = state.tributeOrder.filter(
+        (id) => state.tributes[id]?.alive
+      ).length;
+      const noRunAllowedNow = state.finalEventOccurred || livingCountNow <= 2;
+      const savedLeader = getPartyLeader(state, aliveSaved);
+      const followUpDec = chooseEncounterDecision(
+        aliveSaved.length - relevantPursuers.length,
+        getEffectiveEncounterCourage(savedLeader),
+        !noRunAllowedNow,
+        false
+      );
+      if (followUpDec === 'run') {
+        for (const r of aliveSaved) {
+          recordCombatFlee(r);
+          sacrificeEscapedIds.add(r.id);
+        }
+        markFledFromEncounterRespects(state, aliveSaved);
+        const fleeDest = relocateIfFleeingCornucopia(aliveSaved);
+        const fleeDestSuffix = fleeDest ? ` into ${LOCATION_LABELS[fleeDest]}` : '';
+        logs.push({
+          id: nextId('log'),
+          category: 'movement',
+          text: `Using the opening bought by the sacrifice, ${formatTributeNames(aliveSaved)} ${pv(aliveSaved, 'keeps', 'keep')} running and ${pv(aliveSaved, 'escapes', 'escape')}${fleeDestSuffix} before ${formatTributeNames(relevantPursuers)} can close in.`,
+          involvedIds: [
+            ...aliveSaved.map((r) => r.id),
+            ...relevantPursuers.map((c) => c.id),
+          ],
+        });
+      } else {
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: `Refusing to let the sacrifice be in vain, ${formatTributeNames(aliveSaved)} ${pv(aliveSaved, 'turns', 'turn')} to fight ${formatTributeNames(relevantPursuers)}!`,
+          involvedIds: [
+            ...aliveSaved.map((r) => r.id),
+            ...relevantPursuers.map((c) => c.id),
+          ],
+        });
+        let curR = aliveSaved;
+        let curC = relevantPursuers;
+        while (curR.length > 0 && curC.length > 0) {
+          resolveGroupEngagementRound(
+            state,
+            curR,
+            curC,
+            logs,
+            phaseLabel,
+            chaseSpares,
+            deadLosers,
+            isWoundedDown
+          );
+          curR = aliveSaved.filter((r) => r.alive && !isWoundedDown(r));
+          curC = relevantPursuers.filter((c) => c.alive && !isWoundedDown(c));
+        }
+        // They fought and defeated their own & their ally's pursuers
+        for (const r of aliveSaved) sacrificeSavedRunnerIds.delete(r.id);
+      }
+    }
   }
 
   // 2. Resolve each stand-and-fight skirmish (do NOT execute spares yet if other chasers remain!)
@@ -6707,11 +6810,13 @@ export function resolveChaseWithOptionalTrapLure(
     }
   }
 
-  // 3. Check if any fighting runners won their skirmish (or survived via sacrifice) while OTHER chasers are still alive!
+  // 3. Check if any fighting runners won their skirmish while OTHER chasers are still alive!
   const allFightingRunners = Array.from(
     new Set([
       ...standFightSkirmishes.flatMap((s) => s.runners),
-      ...backstabEntries.map((b) => b.runner),
+      ...backstabEntries
+        .map((b) => b.runner)
+        .filter((r) => !sacrificeEscapedIds.has(r.id)),
     ])
   );
   let activeFightingRunners = allFightingRunners.filter((r) => r.alive && !isWoundedDown(r));
@@ -6813,7 +6918,10 @@ export function resolveChaseWithOptionalTrapLure(
   }
 
   const holdingIds = new Set(fieldHolders.map((h) => h.id));
-  const unreturnedRunnerIds = new Set(stayEscaped.map((e) => e.id));
+  const unreturnedRunnerIds = new Set([
+    ...stayEscaped.map((e) => e.id),
+    ...sacrificeEscapedIds,
+  ]);
   const fightersWonCamp =
     chaseOpts?.campDefendersSide === 'runners' &&
     fieldHolders.length > 0 &&
