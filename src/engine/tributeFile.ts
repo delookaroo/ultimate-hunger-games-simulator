@@ -8,6 +8,12 @@ import {
   TributeSnapshot,
 } from './types';
 import { sanitizeBadgeList, unlockSeasonHistorianAchievement } from './badgesAndAchievements';
+import {
+  ExportedTributeHallOfFame,
+  HallOfFameTributeVictory,
+  buildExportedHallOfFameForTribute,
+  loadHallOfFame,
+} from './hallOfFame';
 
 export interface ExportedTributeSeasonStats {
   gamesPlayed: number;
@@ -32,6 +38,12 @@ export interface ExportedTributeSeasonStats {
   bestPeakPopularity?: number;
   bestPeakCombatScore?: number;
   maxSimultaneousHaters?: number;
+  bestSingleGameDaysSurvived?: number;
+  bestSingleGameGoodDeeds?: number;
+  bestSingleGameBadDeeds?: number;
+  bestSingleGameBetrayals?: number;
+  bestSingleGamePolyculeSize?: number;
+  bestSingleGameFunds?: number;
   badges?: TributeBadgeId[];
 }
 
@@ -51,6 +63,7 @@ export interface ExportedTributeFile {
     lastDistrict?: number;
   };
   seasonStats?: ExportedTributeSeasonStats;
+  hallOfFame?: ExportedTributeHallOfFame;
 }
 
 export interface TributeExportSource {
@@ -160,8 +173,25 @@ export function buildTributeFilePayload(
       bestPeakPopularity: seasonRecord.bestPeakPopularity ?? 0,
       bestPeakCombatScore: seasonRecord.bestPeakCombatScore ?? 0,
       maxSimultaneousHaters: seasonRecord.maxSimultaneousHaters ?? 0,
+      bestSingleGameDaysSurvived: seasonRecord.bestSingleGameDaysSurvived ?? 0,
+      bestSingleGameGoodDeeds: seasonRecord.bestSingleGameGoodDeeds ?? 0,
+      bestSingleGameBadDeeds: seasonRecord.bestSingleGameBadDeeds ?? 0,
+      bestSingleGameBetrayals: seasonRecord.bestSingleGameBetrayals ?? 0,
+      bestSingleGamePolyculeSize: seasonRecord.bestSingleGamePolyculeSize ?? 0,
+      bestSingleGameFunds: seasonRecord.bestSingleGameFunds ?? 0,
       badges: sanitizeBadgeList(seasonRecord.badges),
     };
+  }
+
+  if (typeof window !== 'undefined') {
+    const hofExport = buildExportedHallOfFameForTribute(
+      loadHallOfFame(),
+      source.name,
+      seasonRecord
+    );
+    if (hofExport) {
+      payload.hallOfFame = hofExport;
+    }
   }
 
   return payload;
@@ -313,9 +343,56 @@ export function parseSingleTributeFile(
         bestPeakPopularity: nonNegDecimal(ss.bestPeakPopularity, 0),
         bestPeakCombatScore: nonNegInt(ss.bestPeakCombatScore, 0),
         maxSimultaneousHaters: nonNegInt(ss.maxSimultaneousHaters, 0),
+        bestSingleGameDaysSurvived: nonNegInt(ss.bestSingleGameDaysSurvived, 0),
+        bestSingleGameGoodDeeds: nonNegInt(ss.bestSingleGameGoodDeeds, 0),
+        bestSingleGameBadDeeds: nonNegInt(ss.bestSingleGameBadDeeds, 0),
+        bestSingleGameBetrayals: nonNegInt(ss.bestSingleGameBetrayals, 0),
+        bestSingleGamePolyculeSize: nonNegInt(ss.bestSingleGamePolyculeSize, 0),
+        bestSingleGameFunds: nonNegDecimal(ss.bestSingleGameFunds, 0),
         badges: sanitizeBadgeList(ss.badges),
       };
     }
+  }
+
+  let hallOfFame: ExportedTributeHallOfFame | undefined;
+  if (root.hallOfFame && typeof root.hallOfFame === 'object') {
+    const hf = root.hallOfFame as Record<string, unknown>;
+    const rawVictories = Array.isArray(hf.victoryHistory) ? hf.victoryHistory : [];
+    const victoryHistory: HallOfFameTributeVictory[] = rawVictories
+      .filter((v): v is Record<string, unknown> => Boolean(v && typeof v === 'object'))
+      .map((v) => ({
+        gameNumber: Math.max(1, nonNegInt(v.gameNumber, 1)),
+        completedAt:
+          typeof v.completedAt === 'string' ? v.completedAt : new Date().toISOString(),
+        district: Math.max(1, Math.min(13, nonNegInt(v.district, 1))),
+        kills: nonNegInt(v.kills, 0),
+        daysLasted: Math.max(1, nonNegInt(v.daysLasted, 1)),
+        ...(Array.isArray(v.coVictors) && v.coVictors.length > 0
+          ? {
+              coVictors: v.coVictors
+                .filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+                .map((c) => c.trim()),
+            }
+          : {}),
+      }));
+    hallOfFame = {
+      inducted: Boolean(hf.inducted),
+      ...(typeof hf.inductedAt === 'string' ? { inductedAt: hf.inductedAt } : {}),
+      ...(Array.isArray(hf.inductionReasons)
+        ? {
+            inductionReasons: hf.inductionReasons.filter(
+              (r): r is string => typeof r === 'string' && r.trim().length > 0
+            ),
+          }
+        : {}),
+      bestSingleGameDaysSurvived: nonNegInt(hf.bestSingleGameDaysSurvived, 0),
+      bestSingleGameGoodDeeds: nonNegInt(hf.bestSingleGameGoodDeeds, 0),
+      bestSingleGameBadDeeds: nonNegInt(hf.bestSingleGameBadDeeds, 0),
+      bestSingleGameBetrayals: nonNegInt(hf.bestSingleGameBetrayals, 0),
+      bestSingleGamePolyculeSize: nonNegInt(hf.bestSingleGamePolyculeSize, 0),
+      bestSingleGameFunds: nonNegDecimal(hf.bestSingleGameFunds, 0),
+      ...(victoryHistory.length > 0 ? { victoryHistory } : {}),
+    };
   }
 
   return {
@@ -326,6 +403,7 @@ export function parseSingleTributeFile(
         typeof root.exportedAt === 'string' ? root.exportedAt : new Date().toISOString(),
       tribute,
       ...(seasonStats ? { seasonStats } : {}),
+      ...(hallOfFame ? { hallOfFame } : {}),
     },
   };
 }

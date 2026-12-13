@@ -269,9 +269,11 @@ function getInjurySimpleLabel(inj: CriticalInjury): string {
   switch (inj.kind) {
     case 'wound': {
       const part = inj.bodyPart === 'stomach' ? 'stomach' : inj.bodyPart;
-      if (inj.woundType === 'broken ribs') return 'broken ribs';
-      if (inj.woundType === 'broken bone') {
-        return part ? `broken ${part}` : 'broken bone';
+      if (inj.woundType === 'fractured ribs' || inj.woundType === 'broken ribs') {
+        return 'fractured ribs';
+      }
+      if (inj.woundType === 'fractured bone' || inj.woundType === 'broken bone') {
+        return part ? `fractured ${part}` : 'fractured bone';
       }
       if (inj.woundType === 'burn') {
         const burnPart = inj.bodyPart === 'stomach' ? 'torso' : inj.bodyPart;

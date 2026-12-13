@@ -494,8 +494,18 @@ export interface UserAchievementDefinition {
   id: string;
   name: string;
   description: string;
+  lockedDescription?: string;
+  secret?: boolean;
   category: AchievementCategory;
   linkedBadgeId?: TributeBadgeId;
+}
+
+export function getAchievementDisplayDescription(
+  def: UserAchievementDefinition,
+  isUnlocked: boolean
+): string {
+  if (isUnlocked) return def.description;
+  return def.lockedDescription ?? def.description;
 }
 
 export const ALL_FINAL_EVENT_TYPES = [
@@ -709,6 +719,13 @@ const CORE_ACHIEVEMENTS: UserAchievementDefinition[] = [
     description: 'Have a camp thief caught stealing and killed.',
     category: 'combat_chaos',
   },
+  {
+    id: 'cockroach',
+    name: 'Cockroach',
+    description:
+      'Have a tribute defect from their team and join the opposing team during an encounter or at the start of combat.',
+    category: 'combat_chaos',
+  },
 
   // Arena Events & Simulator Milestones
   {
@@ -764,6 +781,14 @@ const CORE_ACHIEVEMENTS: UserAchievementDefinition[] = [
     id: 'surviving_the_apocalypse',
     name: 'Surviving the Apocalypse',
     description: 'Witness every type of Final Event across your games (mutts, lizard mutts, dome, flood, birds, blizzard).',
+    category: 'arena_milestones',
+  },
+  {
+    id: 'the_first_man',
+    name: 'The First Man',
+    description: 'Name a tribute "Adam".',
+    lockedDescription: 'The conditions for unlocking this achievement are a secret.',
+    secret: true,
     category: 'arena_milestones',
   },
 ];
@@ -904,6 +929,24 @@ export function unlockSeasonHistorianAchievement(): {
   return { store, newlyUnlocked };
 }
 
+export function checkAndUnlockNamingAchievements(names: string[]): {
+  store: UserAchievementsStore;
+  newlyUnlocked: string[];
+} {
+  const hasAdam = names.some((n) => n.trim().toLowerCase() === 'adam');
+  const store = loadUserAchievements();
+  if (!hasAdam || store.unlocked['the_first_man']) {
+    return { store, newlyUnlocked: [] };
+  }
+  const nowIso = new Date().toISOString();
+  const newlyUnlocked: string[] = [];
+  store.unlocked['the_first_man'] = nowIso;
+  newlyUnlocked.push('the_first_man');
+  finalizeMetaAchievement(store, nowIso, newlyUnlocked);
+  saveUserAchievements(store);
+  return { store, newlyUnlocked };
+}
+
 export function syncBadgeAchievementsFromSeason(
   seasonStore: SeasonStatsStore
 ): { store: UserAchievementsStore; newlyUnlocked: string[] } {
@@ -1015,8 +1058,12 @@ export function recordCompletedGameAchievements(
   if (flags.nightlockEatingDeath) unlock('must_have_been_something_i_ate');
   if (flags.mercyInTheMadness) unlock('mercy_in_the_madness');
   if (flags.caughtRedHanded) unlock('caught_red_handed');
+  if (flags.cockroach) unlock('cockroach');
   if (flags.smiteMe) unlock('smite_me');
   if (flags.herpesTransmitted) unlock('seriously');
+  if (snapshot.some((t) => t.name.trim().toLowerCase() === 'adam')) {
+    unlock('the_first_man');
+  }
 
   // Final Events seen
   if (resultsPage.finalEventType && !store.seenFinalEvents.includes(resultsPage.finalEventType)) {

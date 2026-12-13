@@ -481,6 +481,7 @@ export interface GameAchievementFlags {
   smiteMe?: boolean;
   herpesTransmitted?: boolean;
   loverKillerApologyAccepted?: boolean;
+  cockroach?: boolean;
 }
 
 export interface TrophyWinner {
@@ -524,6 +525,7 @@ export interface SimulationConfig {
   herpesEnabled: boolean; // default false
   betrayalRateMultiplier: number; // 0, 0.5, 1..10 (default 3)
   teamOddsMultiplier: number; // 0, 0.5, 1..5 (default 1)
+  persuasionRateMultiplier: number; // 0.25, 0.5, 1..10 (default 1)
   donationThreshold: number | null; // discrete options or null (off), default 60
   criticalInjuryStatDecreases: boolean; // default true
   criticalInjuryLimit: number | null; // 1..10 or null (unlimited), default 3
@@ -580,6 +582,7 @@ export function getDefaultSimulationConfig(
     herpesEnabled: false,
     betrayalRateMultiplier: 3,
     teamOddsMultiplier: 1,
+    persuasionRateMultiplier: 1,
     donationThreshold: 60,
     criticalInjuryStatDecreases: true,
     criticalInjuryLimit: 3,
@@ -926,7 +929,9 @@ export interface SecretAffairState {
   teamId: string;
   partnerAId: string;
   partnerBId: string;
+  memberIds?: string[];
   startedPhaseLabel: string;
+  startedDay?: number;
   silencedWitnessIds: string[];
   goPublicOnDay?: number;
   goPublicTrigger?: string;

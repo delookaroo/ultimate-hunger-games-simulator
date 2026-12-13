@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AchievementsModal } from './components/AchievementsModal';
+import { HallOfFameModal } from './components/HallOfFameModal';
 import { RulesModal } from './components/RulesModal';
 import {
   RosterSetupPage,
@@ -31,11 +32,20 @@ import {
 import {
   USER_ACHIEVEMENT_DEFINITIONS,
   UserAchievementsStore,
+  checkAndUnlockNamingAchievements,
   loadUserAchievements,
   recordCompletedGameAchievements,
   resetUserAchievements,
   syncBadgeAchievementsFromSeason,
 } from './engine/badgesAndAchievements';
+import {
+  ExportedTributeHallOfFame,
+  HallOfFameStore,
+  clearHallOfFame,
+  loadHallOfFame,
+  mergeImportedTributesIntoHallOfFame,
+  recordCompletedGameToHallOfFame,
+} from './engine/hallOfFame';
 import {
   Courage,
   EngineState,
@@ -86,6 +96,7 @@ export default function App() {
   const [editingTribute, setEditingTribute] = useState<TributeSetup | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [achievementsOpen, setAchievementsOpen] = useState(false);
+  const [hallOfFameOpen, setHallOfFameOpen] = useState(false);
   const [allowCustomStatTotals, setAllowCustomStatTotals] = useState(false);
   const [editVariablesOpen, setEditVariablesOpen] = useState(false);
   const [simConfig, setSimConfig] = useState<SimulationConfig>(() =>
@@ -105,6 +116,10 @@ export default function App() {
   const [achievementsStore, setAchievementsStore] = useState<UserAchievementsStore>(() =>
     loadUserAchievements()
   );
+  const [hallOfFameStore, setHallOfFameStore] = useState<HallOfFameStore>(() =>
+    loadHallOfFame()
+  );
+  const [lastGameUnlockedAchievementIds, setLastGameUnlockedAchievementIds] = useState<string[]>([]);
   const [lockedTributeIds, setLockedTributeIds] = useState<Set<string>>(
     () => new Set()
   );
@@ -187,25 +202,36 @@ export default function App() {
 
   const handleSaveTribute = (
     updated: TributeSetup,
-    importedSeasonStats?: ExportedTributeSeasonStats
+    importedSeasonStats?: ExportedTributeSeasonStats,
+    importedHallOfFame?: ExportedTributeHallOfFame
   ) => {
     setAllSlots((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+    const namingAch = checkAndUnlockNamingAchievements([updated.name]);
+    if (namingAch.newlyUnlocked.length > 0) {
+      setAchievementsStore(namingAch.store);
+    }
     if (importedSeasonStats && importedSeasonStats.gamesPlayed > 0) {
-      setSeasonStats(
-        upsertTributeSeasonRecord({
-          key: updated.name.trim().toLowerCase(),
-          name: updated.name.trim(),
-          lastDistrict: updated.district,
-          avatarUrl: updated.avatarUrl,
-          pronouns: updated.pronouns,
-          str: updated.str,
-          dex: updated.dex,
-          int: updated.int,
-          cha: updated.cha,
-          morality: updated.morality,
-          courage: updated.courage,
-          ...importedSeasonStats,
-        })
+      const seasonRec: SeasonTributeRecord = {
+        key: updated.name.trim().toLowerCase(),
+        name: updated.name.trim(),
+        lastDistrict: updated.district,
+        avatarUrl: updated.avatarUrl,
+        pronouns: updated.pronouns,
+        str: updated.str,
+        dex: updated.dex,
+        int: updated.int,
+        cha: updated.cha,
+        morality: updated.morality,
+        courage: updated.courage,
+        ...importedSeasonStats,
+      };
+      const nextSeason = upsertTributeSeasonRecord(seasonRec);
+      setSeasonStats(nextSeason);
+      setAchievementsStore(syncBadgeAchievementsFromSeason(nextSeason).store);
+      setHallOfFameStore(
+        mergeImportedTributesIntoHallOfFame([
+          { seasonRecord: seasonRec, hallOfFame: importedHallOfFame },
+        ])
       );
     }
     setEditingTribute(null);
@@ -236,27 +262,37 @@ export default function App() {
       setAllowCustomStatTotals(true);
     }
     setAllSlots((prev) => prev.map((t) => (t.id === slotId ? updated : t)));
+    const namingAch = checkAndUnlockNamingAchievements([updated.name]);
+    if (namingAch.newlyUnlocked.length > 0) {
+      setAchievementsStore(namingAch.store);
+    }
     if (
       includeSeasonStats &&
       parsed.seasonStats &&
       parsed.seasonStats.gamesPlayed > 0
     ) {
-      const nextSeason = upsertTributeSeasonRecord({
+      const seasonRec: SeasonTributeRecord = {
         key: updated.name.trim().toLowerCase(),
         name: updated.name.trim(),
-          lastDistrict: updated.district,
-          avatarUrl: updated.avatarUrl,
-          pronouns: updated.pronouns,
-          str: updated.str,
-          dex: updated.dex,
-          int: updated.int,
-          cha: updated.cha,
-          morality: updated.morality,
-          courage: updated.courage,
-          ...parsed.seasonStats,
-        });
+        lastDistrict: updated.district,
+        avatarUrl: updated.avatarUrl,
+        pronouns: updated.pronouns,
+        str: updated.str,
+        dex: updated.dex,
+        int: updated.int,
+        cha: updated.cha,
+        morality: updated.morality,
+        courage: updated.courage,
+        ...parsed.seasonStats,
+      };
+      const nextSeason = upsertTributeSeasonRecord(seasonRec);
       setSeasonStats(nextSeason);
       setAchievementsStore(syncBadgeAchievementsFromSeason(nextSeason).store);
+      setHallOfFameStore(
+        mergeImportedTributesIntoHallOfFame([
+          { seasonRecord: seasonRec, hallOfFame: parsed.hallOfFame },
+        ])
+      );
     }
   };
 
@@ -380,7 +416,8 @@ export default function App() {
     nextIncludeDistrict13: boolean,
     hasCustomTotals: boolean,
     importedRelations?: PreGameRelation[],
-    importedSeasonRecords?: SeasonTributeRecord[]
+    importedSeasonRecords?: SeasonTributeRecord[],
+    importedHallOfFameByLowerName?: Record<string, ExportedTributeHallOfFame>
   ) => {
     const byId = new Map(importedTributes.map((t) => [t.id, t]));
     setAllSlots(
@@ -394,10 +431,22 @@ export default function App() {
     if (hasCustomTotals) {
       setAllowCustomStatTotals(true);
     }
+    const namingAch = checkAndUnlockNamingAchievements(importedTributes.map((t) => t.name));
+    if (namingAch.newlyUnlocked.length > 0) {
+      setAchievementsStore(namingAch.store);
+    }
     if (importedSeasonRecords && importedSeasonRecords.length > 0) {
       const nextSeason = upsertBatchTributeSeasonRecords(importedSeasonRecords);
       setSeasonStats(nextSeason);
       setAchievementsStore(syncBadgeAchievementsFromSeason(nextSeason).store);
+      setHallOfFameStore(
+        mergeImportedTributesIntoHallOfFame(
+          importedSeasonRecords.map((rec) => ({
+            seasonRecord: rec,
+            hallOfFame: importedHallOfFameByLowerName?.[rec.key],
+          }))
+        )
+      );
     }
     setSimConfig((prev) => ({
       ...prev,
@@ -505,13 +554,22 @@ export default function App() {
     if (page.kind === 'results' && sessionId) {
       const nextSeason = recordCompletedGameToSeason(page, sessionId);
       setSeasonStats(nextSeason);
-      setAchievementsStore(recordCompletedGameAchievements(page, sessionId, nextSeason).store);
+      const nextHof = recordCompletedGameToHallOfFame(page, sessionId, nextSeason);
+      setHallOfFameStore(nextHof);
+      const achResult = recordCompletedGameAchievements(page, sessionId, nextSeason);
+      setAchievementsStore(achResult.store);
+      setLastGameUnlockedAchievementIds(achResult.newlyUnlocked);
     }
   };
 
   const launchFreshSimulation = () => {
     if (!allReady) return;
+    const namingAch = checkAndUnlockNamingAchievements(roster.map((t) => t.name));
+    if (namingAch.newlyUnlocked.length > 0) {
+      setAchievementsStore(namingAch.store);
+    }
     const nextSessionId = `game_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    setLastGameUnlockedAchievementIds([]);
     const { engineState: initEngine, initialPage } = createInitialSimulation(
       roster,
       simConfig
@@ -707,6 +765,18 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={() => setHallOfFameOpen(true)}
+              className="hover:text-[#D4AF37] transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <span>Hall of Fame</span>
+              {hallOfFameStore.gamesRecorded > 0 && (
+                <span className="text-xs font-mono tabular-nums text-[#D4AF37]/80">
+                  {hallOfFameStore.gamesRecorded}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
               onClick={() => setAchievementsOpen(true)}
               className="hover:text-[#D4AF37] transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5"
             >
@@ -787,6 +857,7 @@ export default function App() {
             onResetSeasonStats={handleResetSeasonStats}
             onRemoveSeasonTribute={handleRemoveSeasonTribute}
             onAchievementsUpdated={refreshAchievements}
+            unlockedAchievementIdsThisGame={lastGameUnlockedAchievementIds}
           />
         ) : activePage ? (
           <SimulationView
@@ -828,6 +899,14 @@ export default function App() {
         onClose={() => setAchievementsOpen(false)}
         store={achievementsStore}
         onResetAchievements={() => setAchievementsStore(resetUserAchievements())}
+      />
+
+      <HallOfFameModal
+        open={hallOfFameOpen}
+        onClose={() => setHallOfFameOpen(false)}
+        store={hallOfFameStore}
+        onResetHallOfFame={() => setHallOfFameStore(clearHallOfFame())}
+        onAchievementsUpdated={refreshAchievements}
       />
     </div>
   );

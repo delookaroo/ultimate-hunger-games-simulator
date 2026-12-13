@@ -282,16 +282,19 @@ export function getSpareProbability(
   return 0.1 + (c + 2) * 0.15; // -2->10%, -1->25%, ..., 4->100%
 }
 
-export function getPersuasionProbability(cha: number): number {
-  if (cha <= -2) return 0;
-  if (cha === -1) return 0.05;
-  if (cha === 0) return 0.2;
-  if (cha === 1) return 0.35;
-  if (cha === 2) return 0.5;
-  if (cha === 3) return 0.65;
-  if (cha === 4) return 0.8;
-  if (cha === 5) return 0.95;
-  return 1;
+export function getPersuasionProbability(cha: number, multiplier = 1): number {
+  let base: number;
+  if (cha <= -2) base = 0;
+  else if (cha === -1) base = 0.05;
+  else if (cha === 0) base = 0.2;
+  else if (cha === 1) base = 0.35;
+  else if (cha === 2) base = 0.5;
+  else if (cha === 3) base = 0.65;
+  else if (cha === 4) base = 0.8;
+  else if (cha === 5) base = 0.95;
+  else base = 1;
+  const mult = typeof multiplier === 'number' && !Number.isNaN(multiplier) ? multiplier : 1;
+  return Math.max(0, Math.min(1, base * mult));
 }
 
 export function getPerceptionProbability(intScore: number): number {
@@ -1056,8 +1059,8 @@ export function generateWoundMessage(
   const woundType =
     weapon.damageType === 'blunt'
       ? bodyPart === 'stomach'
-        ? 'broken ribs'
-        : 'broken bone'
+        ? 'fractured ribs'
+        : 'fractured bone'
       : weapon.damageType === 'slash'
       ? 'deep cut'
       : 'puncture wound';
@@ -1074,53 +1077,53 @@ export function generateWoundMessage(
   const templates: Record<string, Record<'arm' | 'leg' | 'stomach', string[]>> = {
     fists: {
       arm: [
-        `${a} wrenches and breaks ${vName}'s ${partLabel} during a brutal grapple.`,
-        `${a} twists ${vName}'s ${partLabel} backward until the bone snaps with an audible crack.`,
+        `${a} wrenches and fractures ${vName}'s ${partLabel} during a brutal grapple.`,
+        `${a} twists ${vName}'s ${partLabel} backward until the bone fractures with an audible crack.`,
         `${a} slams ${vName}'s ${partLabel} hard against a tree trunk, fracturing it.`,
       ],
       leg: [
-        `${a} stomps hard onto ${vName}'s ${partLabel}, snapping the bone.`,
-        `${a} delivers a crushing kick into ${vName}'s ${partLabel}, buckling and breaking it.`,
+        `${a} stomps hard onto ${vName}'s ${partLabel}, fracturing the bone.`,
+        `${a} delivers a crushing kick into ${vName}'s ${partLabel}, buckling and fracturing it.`,
         `${a} twists ${vName}'s ${partLabel} violently during a takedown, fracturing the bone.`,
       ],
       stomach: [
-        `${a} delivers crushing punches to ${vName}'s torso, breaking ${vp.poss} ribs.`,
-        `${a} drives a knee brutally into ${vName}'s midsection, cracking several of ${vp.poss} ribs.`,
-        `${a} slams ${vName} rib-first onto hard ground, snapping ${vp.poss} ribs.`,
+        `${a} delivers crushing punches to ${vName}'s torso, fracturing ${vp.poss} ribs.`,
+        `${a} drives a knee brutally into ${vName}'s midsection, fracturing several of ${vp.poss} ribs.`,
+        `${a} slams ${vName} rib-first onto hard ground, fracturing ${vp.poss} ribs.`,
       ],
     },
     rock: {
       arm: [
         `${a} smashes a heavy rock onto ${vName}'s ${partLabel}, fracturing the bone.`,
-        `${a} swings a jagged stone into ${vName}'s ${partLabel}, breaking it cleanly.`,
-        `${a} batters ${vName}'s raised ${partLabel} with a heavy rock, snapping the bone.`,
+        `${a} swings a jagged stone into ${vName}'s ${partLabel}, fracturing it cleanly.`,
+        `${a} batters ${vName}'s raised ${partLabel} with a heavy rock, fracturing the bone.`,
       ],
       leg: [
-        `${a} crushes ${vName}'s ${partLabel} with a heavy rock, breaking it.`,
+        `${a} strikes ${vName}'s ${partLabel} with a heavy rock, fracturing it.`,
         `${a} hurls a hefty stone into ${vName}'s ${partLabel}, fracturing the bone and staggering ${vp.obj}.`,
-        `${a} brings a boulder down onto ${vName}'s ${partLabel}, snapping it.`,
+        `${a} brings a boulder down onto ${vName}'s ${partLabel}, fracturing it.`,
       ],
       stomach: [
-        `${a} slams a rock violently into ${vName}'s side, cracking ${vp.poss} ribs.`,
-        `${a} clubs ${vName} across the torso with a heavy stone, breaking ${vp.poss} ribs.`,
+        `${a} slams a rock violently into ${vName}'s side, fracturing ${vp.poss} ribs.`,
+        `${a} clubs ${vName} across the torso with a heavy stone, fracturing ${vp.poss} ribs.`,
         `${a} drives a heavy rock straight into ${vName}'s ribcage, fracturing several ribs.`,
       ],
     },
     mace: {
       arm: [
-        `${a} clips ${vName}'s ${partLabel} with ${ap.poss} mace, shattering the bone.`,
-        `${a} swings ${ap.poss} spiked mace into ${vName}'s ${partLabel}, breaking it under the impact.`,
-        `${a} crushes ${vName}'s ${partLabel} with a heavy blow from ${ap.poss} mace.`,
+        `${a} clips ${vName}'s ${partLabel} with ${ap.poss} mace, fracturing the bone.`,
+        `${a} swings ${ap.poss} spiked mace into ${vName}'s ${partLabel}, fracturing it under the impact.`,
+        `${a} strikes ${vName}'s ${partLabel} with a heavy blow from ${ap.poss} mace, fracturing the bone.`,
       ],
       leg: [
-        `${a} sweeps ${ap.poss} mace into ${vName}'s ${partLabel}, breaking it cleanly.`,
+        `${a} sweeps ${ap.poss} mace into ${vName}'s ${partLabel}, fracturing it cleanly.`,
         `${a} smashes ${ap.poss} mace against ${vName}'s ${partLabel}, fracturing the bone.`,
-        `${a} batters ${vName}'s ${partLabel} with a low swing of ${ap.poss} mace, shattering it.`,
+        `${a} batters ${vName}'s ${partLabel} with a low swing of ${ap.poss} mace, fracturing it.`,
       ],
       stomach: [
-        `${a} strikes ${vName} across the torso with ${ap.poss} mace, breaking several ribs.`,
-        `${a} rams ${ap.poss} mace into ${vName}'s flank, caving in ${vp.poss} ribs.`,
-        `${a} lands a punishing swing of ${ap.poss} mace against ${vName}'s midsection, cracking ${vp.poss} ribs.`,
+        `${a} strikes ${vName} across the torso with ${ap.poss} mace, fracturing several ribs.`,
+        `${a} rams ${ap.poss} mace into ${vName}'s flank, fracturing ${vp.poss} ribs.`,
+        `${a} lands a punishing swing of ${ap.poss} mace against ${vName}'s midsection, fracturing ${vp.poss} ribs.`,
       ],
     },
     // Note: Thrown weapons are used as melee weapons in the context of a wound
@@ -1195,18 +1198,18 @@ export function generateWoundMessage(
     crafted_slingshot: {
       arm: [
         `${a} snaps a stone from ${ap.poss} crafted slingshot into ${vName}'s ${partLabel}, fracturing the bone.`,
-        `${a} whips a dense pellet from ${ap.poss} crafted slingshot into ${vName}'s ${partLabel}, breaking it.`,
-        `${a} cracks a jagged rock from ${ap.poss} crafted slingshot squarely onto ${vName}'s ${partLabel}, snapping the bone.`,
+        `${a} whips a dense pellet from ${ap.poss} crafted slingshot into ${vName}'s ${partLabel}, fracturing it.`,
+        `${a} cracks a jagged rock from ${ap.poss} crafted slingshot squarely onto ${vName}'s ${partLabel}, fracturing the bone.`,
       ],
       leg: [
-        `${a} strikes ${vName}'s ${partLabel} with a slingshot stone, breaking the bone.`,
+        `${a} strikes ${vName}'s ${partLabel} with a slingshot stone, fracturing the bone.`,
         `${a} fires a heavy stone from ${ap.poss} crafted slingshot into ${vName}'s ${partLabel}, fracturing it.`,
-        `${a} lands a stinging slingshot shot right onto ${vName}'s ${partLabel}, snapping the bone.`,
+        `${a} lands a stinging slingshot shot right onto ${vName}'s ${partLabel}, fracturing the bone.`,
       ],
       stomach: [
-        `${a} launches a heavy stone from ${ap.poss} crafted slingshot into ${vName}'s torso, cracking ${vp.poss} ribs.`,
+        `${a} launches a heavy stone from ${ap.poss} crafted slingshot into ${vName}'s torso, fracturing ${vp.poss} ribs.`,
         `${a} drives a slingshot stone straight into ${vName}'s side, fracturing ${vp.poss} ribs.`,
-        `${a} pelts ${vName}'s midsection with a high-velocity slingshot stone, breaking several ribs.`,
+        `${a} pelts ${vName}'s midsection with a high-velocity slingshot stone, fracturing several ribs.`,
       ],
     },
     daggers: {

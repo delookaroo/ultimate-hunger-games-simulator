@@ -8,6 +8,7 @@ import {
   USER_ACHIEVEMENT_DEFINITIONS,
   UserAchievementDefinition,
   UserAchievementsStore,
+  getAchievementDisplayDescription,
 } from '../engine/badgesAndAchievements';
 
 interface AchievementsModalProps {
@@ -92,7 +93,8 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
       if (statusFilter === 'unlocked' && !isUnlocked) return false;
       if (statusFilter === 'locked' && isUnlocked) return false;
       if (q) {
-        const hay = `${def.name} ${def.description}`.toLowerCase();
+        const visibleDesc = getAchievementDisplayDescription(def, isUnlocked);
+        const hay = `${def.name} ${visibleDesc}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -242,10 +244,14 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
                       </div>
                       <p
                         className={`text-xs leading-relaxed ${
-                          isUnlocked ? 'text-[#CBD5E1]' : 'text-[#64748B]'
+                          isUnlocked
+                            ? 'text-[#CBD5E1]'
+                            : def.secret
+                            ? 'text-[#64748B] italic'
+                            : 'text-[#64748B]'
                         }`}
                       >
-                        {def.description}
+                        {getAchievementDisplayDescription(def, isUnlocked)}
                       </p>
                       {isUnlocked && unlockRec ? (
                         <div className="text-[11px] font-mono tabular-nums text-[#D4AF37]/80 flex items-center gap-1.5 pt-0.5">

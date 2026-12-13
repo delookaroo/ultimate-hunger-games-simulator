@@ -39,6 +39,12 @@ export interface SeasonTributeRecord {
   bestPeakPopularity?: number;
   bestPeakCombatScore?: number;
   maxSimultaneousHaters?: number;
+  bestSingleGameDaysSurvived?: number;
+  bestSingleGameGoodDeeds?: number;
+  bestSingleGameBadDeeds?: number;
+  bestSingleGameBetrayals?: number;
+  bestSingleGamePolyculeSize?: number;
+  bestSingleGameFunds?: number;
   badges?: TributeBadgeId[];
 }
 
@@ -173,6 +179,12 @@ function normalizeSeasonRecord(rec: SeasonTributeRecord): SeasonTributeRecord {
     bestPeakPopularity: rec.bestPeakPopularity ?? 0,
     bestPeakCombatScore: rec.bestPeakCombatScore ?? 0,
     maxSimultaneousHaters: rec.maxSimultaneousHaters ?? 0,
+    bestSingleGameDaysSurvived: rec.bestSingleGameDaysSurvived ?? 0,
+    bestSingleGameGoodDeeds: rec.bestSingleGameGoodDeeds ?? 0,
+    bestSingleGameBadDeeds: rec.bestSingleGameBadDeeds ?? 0,
+    bestSingleGameBetrayals: rec.bestSingleGameBetrayals ?? 0,
+    bestSingleGamePolyculeSize: rec.bestSingleGamePolyculeSize ?? 0,
+    bestSingleGameFunds: rec.bestSingleGameFunds ?? 0,
     badges: sanitizeBadgeList(rec.badges),
   };
   applyCareerBadgesToRecord(normalized);
@@ -296,18 +308,29 @@ export function recordCompletedGameToSeason(
 
   const victorIds = new Set(resultsPage.victors?.ids ?? []);
   const deathOrderById = new Map<string, number>();
+  const deathPhaseById = new Map<string, string>();
   for (const d of resultsPage.allDeathsOrdered ?? []) {
     deathOrderById.set(d.tributeId, d.order);
+    deathPhaseById.set(d.tributeId, d.phaseLabel);
   }
+  const daysLasted = Math.max(1, resultsPage.dayNumber || 1);
+  const parseDeathDay = (phaseLabel: string | undefined): number => {
+    if (!phaseLabel) return daysLasted;
+    if (/bloodbath/i.test(phaseLabel)) return 1;
+    const m = /(?:Day|Night)\s+(\d+)/i.exec(phaseLabel);
+    return m ? Math.max(1, Number(m[1]) || 1) : daysLasted;
+  };
 
   const romanceCountById = new Map<string, number>();
+  const polyculeSizeById = new Map<string, number>();
   for (const r of resultsPage.allRomances ?? []) {
-    const participants =
-      r.memberIds && r.memberIds.length > 0
-        ? Array.from(new Set(r.memberIds))
-        : Array.from(new Set([r.tributeAId, r.tributeBId]));
+    const participants = Array.from(
+      new Set([r.tributeAId, r.tributeBId, ...(r.allMemberIds ?? []), ...(r.memberIds ?? [])])
+    );
+    const polySize = Math.max(r.maxMemberCount ?? 2, participants.length);
     for (const pid of participants) {
       romanceCountById.set(pid, (romanceCountById.get(pid) ?? 0) + 1);
+      polyculeSizeById.set(pid, Math.max(polyculeSizeById.get(pid) ?? 0, polySize));
     }
   }
 
@@ -347,6 +370,9 @@ export function recordCompletedGameToSeason(
     const gameFunds = Math.round((t.totalDonationFunds ?? 0) * 10) / 10;
     const gameTrophies = trophyCountById.get(t.id) ?? 0;
     const gameRomances = romanceCountById.get(t.id) ?? 0;
+    const gameBetrayals = betrayalCountById.get(t.id) ?? 0;
+    const gamePolycule = polyculeSizeById.get(t.id) ?? 0;
+    const gameDaysSurvived = isWin ? daysLasted : parseDeathDay(deathPhaseById.get(t.id));
     const gbs = t.gameBadgeStats;
     const gamePeakPop = Math.round((gbs?.highestPopularity ?? t.popularity ?? 0) * 10) / 10;
     const gamePeakCombat = gbs?.highestCombatScore ?? 0;
@@ -419,6 +445,30 @@ export function recordCompletedGameToSeason(
         existing.maxSimultaneousHaters ?? 0,
         gameMaxHaters
       );
+      existing.bestSingleGameDaysSurvived = Math.max(
+        existing.bestSingleGameDaysSurvived ?? 0,
+        gameDaysSurvived
+      );
+      existing.bestSingleGameGoodDeeds = Math.max(
+        existing.bestSingleGameGoodDeeds ?? 0,
+        gameGoodDeeds
+      );
+      existing.bestSingleGameBadDeeds = Math.max(
+        existing.bestSingleGameBadDeeds ?? 0,
+        gameBadDeeds
+      );
+      existing.bestSingleGameBetrayals = Math.max(
+        existing.bestSingleGameBetrayals ?? 0,
+        gameBetrayals
+      );
+      existing.bestSingleGamePolyculeSize = Math.max(
+        existing.bestSingleGamePolyculeSize ?? 0,
+        gamePolycule
+      );
+      existing.bestSingleGameFunds = Math.max(
+        existing.bestSingleGameFunds ?? 0,
+        gameFunds
+      );
       const mergedBadges = new Set<TributeBadgeId>([
         ...(existing.badges ?? []),
         ...singleGameBadges,
@@ -465,6 +515,12 @@ export function recordCompletedGameToSeason(
         bestPeakPopularity: gamePeakPop,
         bestPeakCombatScore: gamePeakCombat,
         maxSimultaneousHaters: gameMaxHaters,
+        bestSingleGameDaysSurvived: gameDaysSurvived,
+        bestSingleGameGoodDeeds: gameGoodDeeds,
+        bestSingleGameBadDeeds: gameBadDeeds,
+        bestSingleGameBetrayals: gameBetrayals,
+        bestSingleGamePolyculeSize: gamePolycule,
+        bestSingleGameFunds: gameFunds,
         badges: [...singleGameBadges],
       };
       applyCareerBadgesToRecord(created);

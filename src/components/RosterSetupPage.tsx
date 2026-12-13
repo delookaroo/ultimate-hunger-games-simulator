@@ -67,6 +67,11 @@ import {
   sanitizeBadgeList,
   unlockSeasonHistorianAchievement,
 } from '../engine/badgesAndAchievements';
+import {
+  ExportedTributeHallOfFame,
+  buildExportedHallOfFameForTribute,
+  loadHallOfFame,
+} from '../engine/hallOfFame';
 
 export interface BulkApplyPayload {
   stats?: { str: number; dex: number; int: number; cha: number };
@@ -100,7 +105,8 @@ interface RosterSetupPageProps {
     nextIncludeDistrict13: boolean,
     hasCustomTotals: boolean,
     importedRelations?: PreGameRelation[],
-    importedSeasonRecords?: SeasonTributeRecord[]
+    importedSeasonRecords?: SeasonTributeRecord[],
+    importedHallOfFameByLowerName?: Record<string, ExportedTributeHallOfFame>
   ) => void;
   onBulkApply: (payload: BulkApplyPayload) => void;
   onStartSimulation: () => void;
@@ -125,6 +131,7 @@ const PERCENT_STEP_5 = Array.from({ length: 21 }, (_, i) => i * 5);
 const COUNT_0_TO_104 = Array.from({ length: 105 }, (_, i) => i);
 const COUNT_1_TO_104 = Array.from({ length: 104 }, (_, i) => i + 1);
 const RATE_MULTIPLIERS_10 = [0, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const PERSUASION_RATE_MULTIPLIERS = [0.25, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const TEAM_ODDS_MULTIPLIERS = [0, 0.5, 1, 2, 3, 4, 5];
 const DONATION_THRESHOLD_VALUES = [
   1, 5, 10, 15, 20, 30, 40, 50, 60, 70, 80, 100, 120, 140, 160, 180, 200, 220,
@@ -135,6 +142,7 @@ const FINAL_EVENT_WINDOW_STARTS = [1, 6, 11, 16, 21, 26, 31, 36, 41, 46];
 
 function formatMultiplierLabel(val: number, zeroLabel = '0x (Off)'): string {
   if (val === 0) return zeroLabel;
+  if (val === 0.25) return '¼x';
   if (val === 0.5) return '½x';
   return `${val}x`;
 }
@@ -194,11 +202,11 @@ function serializeRosterToTxt(
     if (matchedStats.length > 0) {
       lines.push(
         '',
-        '# Optional Season Stats (Name | GamesPlayed | Wins | TotalKills | TotalRomances | TotalBetrayals | PlacementSum | BestPlacement | GoodDeeds | BadDeeds | Sex | Affairs | FundsReceived | Trophies | CurrentWinStreak | BestWinStreak | BestSingleGameKills | BestSingleGameRomances | BestSingleGameSex | BestSingleGameTrophies | BestPeakPopularity | BestPeakCombatScore | MaxSimultaneousHaters)'
+        '# Optional Season Stats (Name | GamesPlayed | Wins | TotalKills | TotalRomances | TotalBetrayals | PlacementSum | BestPlacement | GoodDeeds | BadDeeds | Sex | Affairs | FundsReceived | Trophies | CurrentWinStreak | BestWinStreak | BestSingleGameKills | BestSingleGameRomances | BestSingleGameSex | BestSingleGameTrophies | BestPeakPopularity | BestPeakCombatScore | MaxSimultaneousHaters | BestDaysSurvived | BestGoodDeeds | BestBadDeeds | BestBetrayals | BestPolyculeSize | BestSingleGameFunds)'
       );
       for (const { safeName, rec } of matchedStats) {
         lines.push(
-          `SeasonStats: ${safeName} | ${rec.gamesPlayed} | ${rec.wins} | ${rec.totalKills} | ${rec.totalRomances} | ${rec.totalBetrayals} | ${rec.placementSum} | ${rec.bestPlacement} | ${rec.totalGoodDeeds ?? 0} | ${rec.totalBadDeeds ?? 0} | ${rec.totalSex ?? 0} | ${rec.totalAffairs ?? 0} | ${rec.totalFundsReceived ?? 0} | ${rec.totalTrophies ?? 0} | ${rec.currentWinStreak ?? 0} | ${rec.bestWinStreak ?? 0} | ${rec.bestSingleGameKills ?? 0} | ${rec.bestSingleGameRomances ?? 0} | ${rec.bestSingleGameSex ?? 0} | ${rec.bestSingleGameTrophies ?? 0} | ${rec.bestPeakPopularity ?? 0} | ${rec.bestPeakCombatScore ?? 0} | ${rec.maxSimultaneousHaters ?? 0}`
+          `SeasonStats: ${safeName} | ${rec.gamesPlayed} | ${rec.wins} | ${rec.totalKills} | ${rec.totalRomances} | ${rec.totalBetrayals} | ${rec.placementSum} | ${rec.bestPlacement} | ${rec.totalGoodDeeds ?? 0} | ${rec.totalBadDeeds ?? 0} | ${rec.totalSex ?? 0} | ${rec.totalAffairs ?? 0} | ${rec.totalFundsReceived ?? 0} | ${rec.totalTrophies ?? 0} | ${rec.currentWinStreak ?? 0} | ${rec.bestWinStreak ?? 0} | ${rec.bestSingleGameKills ?? 0} | ${rec.bestSingleGameRomances ?? 0} | ${rec.bestSingleGameSex ?? 0} | ${rec.bestSingleGameTrophies ?? 0} | ${rec.bestPeakPopularity ?? 0} | ${rec.bestPeakCombatScore ?? 0} | ${rec.maxSimultaneousHaters ?? 0} | ${rec.bestSingleGameDaysSurvived ?? 0} | ${rec.bestSingleGameGoodDeeds ?? 0} | ${rec.bestSingleGameBadDeeds ?? 0} | ${rec.bestSingleGameBetrayals ?? 0} | ${rec.bestSingleGamePolyculeSize ?? 0} | ${rec.bestSingleGameFunds ?? 0}`
         );
       }
       const badgeLines = matchedStats
@@ -215,6 +223,28 @@ function serializeRosterToTxt(
       }
     }
   }
+  if (typeof window !== 'undefined') {
+    const hofStore = loadHallOfFame();
+    const hofLines: string[] = [];
+    for (const t of sorted) {
+      if (!t.isEdited || !t.name.trim()) continue;
+      const seasonRec = seasonStats ? getSeasonRecordByName(seasonStats, t.name) : undefined;
+      const hofData = buildExportedHallOfFameForTribute(hofStore, t.name, seasonRec);
+      if (
+        hofData &&
+        (hofData.inducted ||
+          (hofData.victoryHistory && hofData.victoryHistory.length > 0) ||
+          (hofData.bestSingleGameDaysSurvived ?? 0) > 0)
+      ) {
+        const safeName = t.name.replace(/\|/g, '/').trim();
+        hofLines.push(`HallOfFame: ${safeName} | ${JSON.stringify(hofData)}`);
+      }
+    }
+    if (hofLines.length > 0) {
+      lines.push('', '# Optional Hall of Fame Data (Name | JSON)');
+      lines.push(...hofLines);
+    }
+  }
   return lines.join('\n') + '\n';
 }
 
@@ -226,6 +256,7 @@ function parseRosterFromTxt(text: string): {
   editedLoaded: number;
   relations: PreGameRelation[];
   seasonStatsByLowerName: Map<string, ExportedTributeSeasonStats>;
+  hallOfFameByLowerName: Map<string, ExportedTributeHallOfFame>;
   error?: string;
 } {
   const rawLines = text.replace(/\r\n?/g, '\n').split('\n');
@@ -235,6 +266,7 @@ function parseRosterFromTxt(text: string): {
   const portraitsById = new Map<string, string>();
   const relations: PreGameRelation[] = [];
   const seasonStatsByLowerName = new Map<string, ExportedTributeSeasonStats>();
+  const hallOfFameByLowerName = new Map<string, ExportedTributeHallOfFame>();
   let maxDistrictSeen = 12;
   let maxSlotSeen = 1;
   let hasCustomTotals = false;
@@ -312,6 +344,17 @@ function parseRosterFromTxt(text: string): {
             Number.isFinite(rawPeakPop) && rawPeakPop > 0 ? Math.round(rawPeakPop * 10) / 10 : 0;
           const bestPeakCombatScore = has23 ? Math.max(0, Math.round(Number(sp[21]) || 0)) : 0;
           const maxSimultaneousHaters = has23 ? Math.max(0, Math.round(Number(sp[22]) || 0)) : 0;
+          const has29 = sp.length >= 29;
+          const bestSingleGameDaysSurvived = has29 ? Math.max(0, Math.round(Number(sp[23]) || 0)) : 0;
+          const bestSingleGameGoodDeeds = has29 ? Math.max(0, Math.round(Number(sp[24]) || 0)) : 0;
+          const bestSingleGameBadDeeds = has29 ? Math.max(0, Math.round(Number(sp[25]) || 0)) : 0;
+          const bestSingleGameBetrayals = has29 ? Math.max(0, Math.round(Number(sp[26]) || 0)) : 0;
+          const bestSingleGamePolyculeSize = has29 ? Math.max(0, Math.round(Number(sp[27]) || 0)) : 0;
+          const rawBestFunds = has29 ? Number(sp[28]) : 0;
+          const bestSingleGameFunds =
+            Number.isFinite(rawBestFunds) && rawBestFunds > 0
+              ? Math.round(rawBestFunds * 10) / 10
+              : 0;
           const prevBadges = seasonStatsByLowerName.get(sName)?.badges;
           seasonStatsByLowerName.set(sName, {
             gamesPlayed,
@@ -336,6 +379,12 @@ function parseRosterFromTxt(text: string): {
             bestPeakPopularity,
             bestPeakCombatScore,
             maxSimultaneousHaters,
+            bestSingleGameDaysSurvived,
+            bestSingleGameGoodDeeds,
+            bestSingleGameBadDeeds,
+            bestSingleGameBetrayals,
+            bestSingleGamePolyculeSize,
+            bestSingleGameFunds,
             ...(prevBadges ? { badges: prevBadges } : {}),
           });
         }
@@ -362,6 +411,20 @@ function parseRosterFromTxt(text: string): {
       continue;
     }
 
+    const hofMatch = /^HallOfFame\s*:\s*([^|]+?)\s*\|\s*(.+)$/i.exec(line);
+    if (hofMatch) {
+      const hName = hofMatch[1].trim().toLowerCase();
+      try {
+        const parsedHof = JSON.parse(hofMatch[2].trim()) as ExportedTributeHallOfFame;
+        if (hName && parsedHof && typeof parsedHof === 'object') {
+          hallOfFameByLowerName.set(hName, parsedHof);
+        }
+      } catch {
+        // Ignore malformed HallOfFame line gracefully
+      }
+      continue;
+    }
+
     const parts = line.split('|').map((p) => p.trim());
     if (parts.length !== 10) {
       return {
@@ -372,6 +435,7 @@ function parseRosterFromTxt(text: string): {
         editedLoaded: 0,
         relations: [],
         seasonStatsByLowerName,
+        hallOfFameByLowerName,
         error: `Invalid format on line ${i + 1}. Expected 10 pipe-separated fields (District | Slot | Name | Pronouns | Morality | Courage | STR | DEX | INT | CHA).`,
       };
     }
@@ -396,6 +460,7 @@ function parseRosterFromTxt(text: string): {
         editedLoaded: 0,
         relations: [],
         seasonStatsByLowerName,
+        hallOfFameByLowerName,
         error: `Invalid district on line ${i + 1} (must be 1 to 13).`,
       };
     }
@@ -408,6 +473,7 @@ function parseRosterFromTxt(text: string): {
         editedLoaded: 0,
         relations: [],
         seasonStatsByLowerName,
+        hallOfFameByLowerName,
         error: `Invalid slot on line ${i + 1} (must be 1 to 8).`,
       };
     }
@@ -420,6 +486,7 @@ function parseRosterFromTxt(text: string): {
         editedLoaded: 0,
         relations: [],
         seasonStatsByLowerName,
+        hallOfFameByLowerName,
         error: `Invalid pronouns "${parts[3]}" on line ${i + 1}.`,
       };
     }
@@ -432,6 +499,7 @@ function parseRosterFromTxt(text: string): {
         editedLoaded: 0,
         relations: [],
         seasonStatsByLowerName,
+        hallOfFameByLowerName,
         error: `Invalid morality "${parts[4]}" on line ${i + 1}.`,
       };
     }
@@ -444,6 +512,7 @@ function parseRosterFromTxt(text: string): {
         editedLoaded: 0,
         relations: [],
         seasonStatsByLowerName,
+        hallOfFameByLowerName,
         error: `Invalid courage "${parts[5]}" on line ${i + 1}.`,
       };
     }
@@ -458,6 +527,7 @@ function parseRosterFromTxt(text: string): {
         editedLoaded: 0,
         relations: [],
         seasonStatsByLowerName,
+        hallOfFameByLowerName,
         error: `Invalid stat values on line ${i + 1} (STR, DEX, INT, CHA must each be integers from 0 to 4).`,
       };
     }
@@ -502,6 +572,7 @@ function parseRosterFromTxt(text: string): {
       editedLoaded: 0,
       relations: [],
       seasonStatsByLowerName,
+      hallOfFameByLowerName,
       error: 'No tribute entries were found in the uploaded text file.',
     };
   }
@@ -520,6 +591,7 @@ function parseRosterFromTxt(text: string): {
         editedLoaded: 0,
         relations: [],
         seasonStatsByLowerName,
+        hallOfFameByLowerName,
         error: `Duplicate tribute name "${t.name}" found in roster file. Tribute names must be unique regardless of capitalization.`,
       };
     }
@@ -540,6 +612,7 @@ function parseRosterFromTxt(text: string): {
     editedLoaded,
     relations,
     seasonStatsByLowerName,
+    hallOfFameByLowerName,
   };
 }
 
@@ -973,13 +1046,18 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
           });
         }
       }
+      const importedHofObj: Record<string, ExportedTributeHallOfFame> = {};
+      for (const [k, v] of parsed.hallOfFameByLowerName.entries()) {
+        importedHofObj[k] = v;
+      }
       onImportRoster(
         parsed.tributes,
         parsed.tributesPerDistrict,
         parsed.includeDistrict13,
         parsed.hasCustomTotals,
         parsed.relations.length > 0 ? parsed.relations : undefined,
-        importedSeasonRecords.length > 0 ? importedSeasonRecords : undefined
+        importedSeasonRecords.length > 0 ? importedSeasonRecords : undefined,
+        Object.keys(importedHofObj).length > 0 ? importedHofObj : undefined
       );
       const loadedDistricts = parsed.includeDistrict13 ? 13 : 12;
       const loadedTotal = loadedDistricts * parsed.tributesPerDistrict;
@@ -2708,6 +2786,29 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   ))}
                 </select>
               </label>
+
+              {/* 16. Persuasion rate multiplier */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Persuasion rate multiplier
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Scales all persuasion check odds (default 1x)
+                </span>
+                <select
+                  value={simConfig.persuasionRateMultiplier ?? 1}
+                  onChange={(e) =>
+                    updateConfig('persuasionRateMultiplier', Number(e.target.value))
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {PERSUASION_RATE_MULTIPLIERS.map((m) => (
+                    <option key={m} value={m}>
+                      {formatMultiplierLabel(m)}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
 
             {/* Boolean Rule Toggles (6 remaining variables = 21 total) */}
@@ -2850,7 +2951,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                     Herpes
                   </div>
                   <div className="text-[11px] text-[#94A3B8]">
-                    Each tribute has a hidden 10% chance to start with herpes and can transmit it during sex (default: Off)
+                    Each tribute has a hidden 16% chance to start with herpes and can transmit it during sex (default: Off)
                   </div>
                 </div>
               </label>

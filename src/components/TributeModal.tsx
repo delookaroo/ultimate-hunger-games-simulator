@@ -10,6 +10,7 @@ import {
   parseSingleTributeFile,
 } from '../engine/tributeFile';
 import { Courage, Morality, Pronouns, TributeSetup } from '../engine/types';
+import { ExportedTributeHallOfFame } from '../engine/hallOfFame';
 import { TributeAvatar } from './TributeAvatar';
 
 interface TributeModalProps {
@@ -21,7 +22,8 @@ interface TributeModalProps {
   onClose: () => void;
   onSave: (
     updated: TributeSetup,
-    importedSeasonStats?: ExportedTributeSeasonStats
+    importedSeasonStats?: ExportedTributeSeasonStats,
+    importedHallOfFame?: ExportedTributeHallOfFame
   ) => void;
 }
 
@@ -137,6 +139,8 @@ export const TributeModal: React.FC<TributeModalProps> = ({
   } | null>(null);
   const [importedSeasonStats, setImportedSeasonStats] =
     useState<ExportedTributeSeasonStats | null>(null);
+  const [importedHallOfFame, setImportedHallOfFame] =
+    useState<ExportedTributeHallOfFame | null>(null);
   const [includeImportedSeasonStats, setIncludeImportedSeasonStats] =
     useState(true);
   const avatarFileRef = useRef<HTMLInputElement | null>(null);
@@ -158,6 +162,7 @@ export const TributeModal: React.FC<TributeModalProps> = ({
       setAvatarError(null);
       setTributeFileStatus(null);
       setImportedSeasonStats(null);
+      setImportedHallOfFame(null);
       setIncludeImportedSeasonStats(true);
     }
   }, [tribute]);
@@ -223,6 +228,7 @@ export const TributeModal: React.FC<TributeModalProps> = ({
       }
       if (parsed.data.seasonStats && parsed.data.seasonStats.gamesPlayed > 0) {
         setImportedSeasonStats(parsed.data.seasonStats);
+        setImportedHallOfFame(parsed.data.hallOfFame ?? null);
         setIncludeImportedSeasonStats(true);
         setTributeFileStatus({
           type: 'success',
@@ -230,6 +236,7 @@ export const TributeModal: React.FC<TributeModalProps> = ({
         });
       } else {
         setImportedSeasonStats(null);
+        setImportedHallOfFame(parsed.data.hallOfFame ?? null);
         setTributeFileStatus({
           type: 'success',
           message: `Loaded ${tb.name} from file. Click Save Tribute to apply.`,
@@ -350,6 +357,9 @@ export const TributeModal: React.FC<TributeModalProps> = ({
       },
       importedSeasonStats && includeImportedSeasonStats
         ? importedSeasonStats
+        : undefined,
+      importedHallOfFame && includeImportedSeasonStats
+        ? importedHallOfFame
         : undefined
     );
   };

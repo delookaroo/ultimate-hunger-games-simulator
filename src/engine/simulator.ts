@@ -81,6 +81,7 @@ import {
   RandomEncounterCampTarget,
   RandomEncounterStepResult,
   clearTreeStandoff,
+  consolidateFallenLootLogs,
   electTemporaryLeader,
   getFinalTwoBadBloodReasons,
   getFinalTwoRomanceBetrayalDetectChance,
@@ -152,13 +153,22 @@ function buildRosterSnapshot(state: EngineState): TributeSnapshot[] {
       .filter((n): n is string => Boolean(n));
     const loverName =
       partnerNames.length > 0 ? formatNameList(partnerNames) : null;
-    const secretAffairNames = state.secretAffairs
-      .filter((sa) => sa.partnerAId === t.id || sa.partnerBId === t.id)
-      .map((sa) => {
-        const otherId = sa.partnerAId === t.id ? sa.partnerBId : sa.partnerAId;
-        return state.tributes[otherId]?.name ?? null;
-      })
-      .filter((n): n is string => Boolean(n));
+    const secretAffairNames = Array.from(
+      new Set(
+        state.secretAffairs
+          .flatMap((sa) => {
+            const mIds =
+              sa.memberIds && sa.memberIds.length > 0
+                ? sa.memberIds
+                : [sa.partnerAId, sa.partnerBId];
+            if (!mIds.includes(t.id)) return [];
+            return mIds
+              .filter((oid) => oid !== t.id)
+              .map((oid) => state.tributes[oid]?.name ?? null);
+          })
+          .filter((n): n is string => Boolean(n))
+      )
+    );
     const hatedByTarget = new Map<string, typeof t.hatedTributes>();
     for (const h of t.hatedTributes ?? []) {
       const arr = hatedByTarget.get(h.targetId) ?? [];
@@ -184,9 +194,13 @@ function buildRosterSnapshot(state: EngineState): TributeSnapshot[] {
         r.tributeBId === t.id ||
         Boolean(r.memberIds?.includes(t.id))
     ).length;
-    const hasActiveSecretAffair = state.secretAffairs.some(
-      (sa) => sa.partnerAId === t.id || sa.partnerBId === t.id
-    );
+    const hasActiveSecretAffair = state.secretAffairs.some((sa) => {
+      const mIds =
+        sa.memberIds && sa.memberIds.length > 0
+          ? sa.memberIds
+          : [sa.partnerAId, sa.partnerBId];
+      return mIds.includes(t.id);
+    });
     const hasUncaughtHistoricalAffair = state.romanceHistory.some(
       (r) =>
         r.startedAsSecretAffair &&
@@ -635,7 +649,7 @@ export function createInitialSimulation(
       criticalInjuries: [],
       pendingCriticalDeath: false,
       pendingCriticalDeathIsSuicide: false,
-      hasHerpes: resolvedConfig.herpesEnabled ? rollChance(0.1) : false,
+      hasHerpes: resolvedConfig.herpesEnabled ? rollChance(0.16) : false,
       loverId: null,
       loverIds: [],
       wasEverInRomance: false,
@@ -850,6 +864,7 @@ export function createInitialSimulation(
   const runners: TributeState[][] = [];
   const swipersAll: TributeState[] = [];
   const fightersAll: TributeState[] = [];
+  const fighterParties: TributeState[][] = [];
 
   for (const party of parties) {
     const leader = getPartyLeader(state, party);
@@ -858,38 +873,68 @@ export function createInitialSimulation(
       runners.push(party);
     } else if (dec === 'swipe') {
       swipersAll.push(...party);
-      logs.push({
-        id: nextId('log'),
-        category: 'movement',
-        text: `${formatTributeNames(party)} ${pv(party, 'dashes', 'dash')} toward the Cornucopia to swipe a weapon and flee.`,
-        involvedIds: party.map((p) => p.id),
-      });
     } else {
       fightersAll.push(...party);
-      logs.push({
-        id: nextId('log'),
-        category: 'combat',
-        text: `${formatTributeNames(party)} ${pv(party, 'charges', 'charge')} straight into the Cornucopia to fight for control!`,
-        involvedIds: party.map((p) => p.id),
-      });
+      fighterParties.push(party);
     }
   }
 
-  const outerRegions: LocationId[] = ['forest', 'field', 'lake'];
-  for (const rParty of runners) {
-    const dest = pickRandom(outerRegions);
-    setPartyLocation(state, rParty, dest);
+  if (swipersAll.length > 0) {
     logs.push({
       id: nextId('log'),
       category: 'movement',
-      text: `${formatTributeNames(rParty)} ${pv(rParty, 'retreats', 'retreat')} immediately from the Cornucopia into ${LOCATION_LABELS[dest]}.`,
-      involvedIds: rParty.map((p) => p.id),
+      text: `${formatTributeNames(swipersAll)} ${pv(swipersAll, 'dashes', 'dash')} toward the Cornucopia to swipe a weapon and flee.`,
+      involvedIds: swipersAll.map((p) => p.id),
     });
+  }
+
+  for (const fParty of fighterParties) {
+    logs.push({
+      id: nextId('log'),
+      category: 'combat',
+      text: `${formatTributeNames(fParty)} ${pv(fParty, 'charges', 'charge')} straight into the Cornucopia to fight for control!`,
+      involvedIds: fParty.map((p) => p.id),
+    });
+  }
+
+  const outerRegions: LocationId[] = ['forest', 'field', 'lake'];
+  const runnersByDest: Record<LocationId, TributeState[]> = {
+    cornucopia: [],
+    forest: [],
+    field: [],
+    lake: [],
+  };
+  for (const rParty of runners) {
+    const dest = pickRandom(outerRegions);
+    setPartyLocation(state, rParty, dest);
+    runnersByDest[dest].push(...rParty);
+  }
+  for (const dest of outerRegions) {
+    const group = runnersByDest[dest];
+    if (group.length > 0) {
+      logs.push({
+        id: nextId('log'),
+        category: 'movement',
+        text: `${formatTributeNames(group)} ${pv(group, 'retreats', 'retreat')} immediately from the Cornucopia into ${LOCATION_LABELS[dest]}.`,
+        involvedIds: group.map((p) => p.id),
+      });
+    }
   }
 
   // Swipers grab weapons & supplies in DEX order (25% fail to grab a weapon; independent 25% chance to grab bandages).
   // Fighters grab weapons during Round 1 of the Cornucopia fight based on DEX comparisons.
   const orderedSwipers = shuffle([...swipersAll]).sort((a, b) => b.dex - a.dex);
+  const grabGroups = new Map<
+    string,
+    {
+      weaponText: string;
+      hasMed: boolean;
+      tributes: TributeState[];
+    }
+  >();
+  const medOnlySwipers: TributeState[] = [];
+  const emptyHandedSwipers: TributeState[] = [];
+
   for (const sw of orderedSwipers) {
     let grabbedWeaponText = '';
     if (rollChance(0.75)) {
@@ -903,41 +948,58 @@ export function createInitialSimulation(
       }
     }
 
-    let grabbedMedText = '';
-    if (rollChance(0.25)) {
+    const grabbedMed = rollChance(0.25);
+    if (grabbedMed) {
       sw.bandages += 1;
-      grabbedMedText = 'bandages';
     }
 
-    if (grabbedWeaponText && grabbedMedText) {
-      logs.push({
-        id: nextId('log'),
-        category: 'supply',
-        text: `${sw.name} snatches ${grabbedWeaponText} and ${grabbedMedText} from the Cornucopia.`,
-        involvedIds: [sw.id],
-      });
-    } else if (grabbedWeaponText) {
-      logs.push({
-        id: nextId('log'),
-        category: 'supply',
-        text: `${sw.name} snatches ${grabbedWeaponText} from the Cornucopia cache.`,
-        involvedIds: [sw.id],
-      });
-    } else if (grabbedMedText) {
-      logs.push({
-        id: nextId('log'),
-        category: 'supply',
-        text: `${sw.name} fails to grab a weapon in the scramble, but manages to swipe ${grabbedMedText} from the Cornucopia.`,
-        involvedIds: [sw.id],
-      });
+    if (grabbedWeaponText) {
+      const key = `${grabbedWeaponText}|${grabbedMed ? 'med' : 'nomed'}`;
+      const existing = grabGroups.get(key);
+      if (existing) {
+        existing.tributes.push(sw);
+      } else {
+        grabGroups.set(key, {
+          weaponText: grabbedWeaponText,
+          hasMed: grabbedMed,
+          tributes: [sw],
+        });
+      }
+    } else if (grabbedMed) {
+      medOnlySwipers.push(sw);
     } else {
-      logs.push({
-        id: nextId('log'),
-        category: 'movement',
-        text: `${sw.name} darts into the Cornucopia, but fails to grab a weapon in the chaos.`,
-        involvedIds: [sw.id],
-      });
+      emptyHandedSwipers.push(sw);
     }
+  }
+
+  for (const grp of grabGroups.values()) {
+    const names = formatTributeNames(grp.tributes);
+    const eachStr = grp.tributes.length > 1 ? 'each ' : '';
+    const verb = pv(grp.tributes, 'snatches', 'snatch');
+    logs.push({
+      id: nextId('log'),
+      category: 'supply',
+      text: grp.hasMed
+        ? `${names} ${eachStr}${verb} ${grp.weaponText} and bandages from the Cornucopia.`
+        : `${names} ${eachStr}${verb} ${grp.weaponText} from the Cornucopia cache.`,
+      involvedIds: grp.tributes.map((t) => t.id),
+    });
+  }
+  if (medOnlySwipers.length > 0) {
+    logs.push({
+      id: nextId('log'),
+      category: 'supply',
+      text: `${formatTributeNames(medOnlySwipers)} ${pv(medOnlySwipers, 'fails', 'fail')} to grab a weapon in the scramble, but ${pv(medOnlySwipers, 'manages', 'manage')} to swipe bandages from the Cornucopia.`,
+      involvedIds: medOnlySwipers.map((t) => t.id),
+    });
+  }
+  if (emptyHandedSwipers.length > 0) {
+    logs.push({
+      id: nextId('log'),
+      category: 'movement',
+      text: `${formatTributeNames(emptyHandedSwipers)} ${pv(emptyHandedSwipers, 'darts', 'dart')} into the Cornucopia, but ${pv(emptyHandedSwipers, 'fails', 'fail')} to grab a weapon in the chaos.`,
+      involvedIds: emptyHandedSwipers.map((t) => t.id),
+    });
   }
   refreshAllTributePeaks(state);
 
@@ -958,6 +1020,12 @@ export function createInitialSimulation(
 
   // Group immediate escaping swipers by team so teammates stay in same region
   const swiperEscapeTeamMap = new Map<string, LocationId>();
+  const escapedByDest: Record<LocationId, TributeState[]> = {
+    cornucopia: [],
+    forest: [],
+    field: [],
+    lake: [],
+  };
   for (const sw of immediateEscapingSwipers) {
     let dest: LocationId;
     if (sw.teamId && swiperEscapeTeamMap.has(sw.teamId)) {
@@ -970,12 +1038,18 @@ export function createInitialSimulation(
     if (sw.teamId && state.teams[sw.teamId]) {
       state.teams[sw.teamId].location = dest;
     }
-    logs.push({
-      id: nextId('log'),
-      category: 'movement',
-      text: `With superior speed, ${sw.name} escapes the Cornucopia into ${LOCATION_LABELS[dest]} before fighting erupts.`,
-      involvedIds: [sw.id],
-    });
+    escapedByDest[dest].push(sw);
+  }
+  for (const dest of outerRegions) {
+    const group = escapedByDest[dest];
+    if (group.length > 0) {
+      logs.push({
+        id: nextId('log'),
+        category: 'movement',
+        text: `With superior speed, ${formatTributeNames(group)} ${pv(group, 'escapes', 'escape')} the Cornucopia into ${LOCATION_LABELS[dest]} before fighting erupts.`,
+        involvedIds: group.map((t) => t.id),
+      });
+    }
   }
 
   // Check if engaged swipers still fight if there are fighters
@@ -1109,6 +1183,7 @@ export function createInitialSimulation(
   finalizePendingCriticalDeaths(state, logs, phaseLabel, undefined, (allies, fallen) =>
     lootDefeatedLosers(state, allies, fallen, logs, phaseLabel)
   );
+  consolidateFallenLootLogs(logs);
   state.inBloodbathPhase = false;
   state.achievementFlags.bloodbathDeaths = state.deathLog.length;
   checkSameTeamOrEndgame(state, logs, phaseLabel);
@@ -1722,6 +1797,9 @@ function runArenaDisasterOrRestock(
     const alreadyAtCornucopiaFighterIds = new Set<string>();
     const travelersSwiping: TributeState[] = [];
     const travelersFighting: TributeState[] = [];
+    const feastIgnorers: TributeState[] = [];
+    const feastNormalSwipers: TributeState[] = [];
+    const feastDesperateSwipers: TributeState[] = [];
     const feastStayedBehindIds = new Set<string>();
     const feastPartialTeamInfo = new Map<
       string,
@@ -1911,12 +1989,7 @@ function runArenaDisasterOrRestock(
 
       {
         if (dec === 'run') {
-          logs.push({
-            id: nextId('log'),
-            category: 'movement',
-            text: `${formatTributeNames(going)} ${pv(going, 'ignores', 'ignore')} the Feast and ${pv(going, 'stays', 'stay')} hidden.`,
-            involvedIds: going.map((h) => h.id),
-          });
+          feastIgnorers.push(...going);
         } else if (dec === 'swipe') {
           moveFeastGoingGroup(party, going);
           travelersSwiping.push(...going);
@@ -1949,14 +2022,11 @@ function runArenaDisasterOrRestock(
               addWaterToTribute(h, 1, true);
             }
           }
-          logs.push({
-            id: nextId('log'),
-            category: 'supply',
-            text: isDesperateSwipe
-              ? `Out of desperation despite ${going.length === 1 ? getPronouns(going[0]).poss : 'their'} critical injuries, ${formatTributeNames(going)} ${pv(going, 'rushes', 'rush')} the Cornucopia to swipe food, water, medicine, and spare gear.`
-              : `${formatTributeNames(going)} ${pv(going, 'rushes', 'rush')} the Cornucopia to swipe food, water, medicine, and spare gear.`,
-            involvedIds: going.map((h) => h.id),
-          });
+          if (isDesperateSwipe) {
+            feastDesperateSwipers.push(...going);
+          } else {
+            feastNormalSwipers.push(...going);
+          }
         } else {
           moveFeastGoingGroup(party, going);
           for (const h of going) {
@@ -1980,6 +2050,30 @@ function runArenaDisasterOrRestock(
         }
       }
     }
+    if (feastIgnorers.length > 0) {
+      logs.push({
+        id: nextId('log'),
+        category: 'movement',
+        text: `${formatTributeNames(feastIgnorers)} ${pv(feastIgnorers, 'ignores', 'ignore')} the Feast and ${pv(feastIgnorers, 'stays', 'stay')} hidden.`,
+        involvedIds: feastIgnorers.map((h) => h.id),
+      });
+    }
+    if (feastNormalSwipers.length > 0) {
+      logs.push({
+        id: nextId('log'),
+        category: 'supply',
+        text: `${formatTributeNames(feastNormalSwipers)} ${pv(feastNormalSwipers, 'rushes', 'rush')} the Cornucopia to swipe food, water, medicine, and spare gear.`,
+        involvedIds: feastNormalSwipers.map((h) => h.id),
+      });
+    }
+    if (feastDesperateSwipers.length > 0) {
+      logs.push({
+        id: nextId('log'),
+        category: 'supply',
+        text: `Out of desperation despite ${feastDesperateSwipers.length === 1 ? getPronouns(feastDesperateSwipers[0]).poss : 'their'} critical injuries, ${formatTributeNames(feastDesperateSwipers)} ${pv(feastDesperateSwipers, 'rushes', 'rush')} the Cornucopia to swipe food, water, medicine, and spare gear.`,
+        involvedIds: feastDesperateSwipers.map((h) => h.id),
+      });
+    }
     refreshAllTributePeaks(state);
 
     const hasStationedFighters = alreadyAtCornucopiaFighterIds.size > 0;
@@ -1991,6 +2085,12 @@ function runArenaDisasterOrRestock(
     const engagedSwipers: TributeState[] = [];
     const escapedImmediately: TributeState[] = [];
     const restockEscapeTeamMap = new Map<string, LocationId>();
+    const feastEscapedByDest: Record<LocationId, TributeState[]> = {
+      cornucopia: [],
+      forest: [],
+      field: [],
+      lake: [],
+    };
 
     for (const sw of travelersSwiping) {
       if (
@@ -2008,14 +2108,20 @@ function runArenaDisasterOrRestock(
         setTributeLocation(sw, dest);
         if (sw.teamId && state.teams[sw.teamId]) state.teams[sw.teamId].location = dest;
         escapedImmediately.push(sw);
+        feastEscapedByDest[dest].push(sw);
+      } else {
+        engagedSwipers.push(sw);
+      }
+    }
+    for (const dest of outerRegions) {
+      const group = feastEscapedByDest[dest];
+      if (group.length > 0) {
         logs.push({
           id: nextId('log'),
           category: 'movement',
-          text: `${sw.name} escapes the Feast swiftly into ${LOCATION_LABELS[dest]} without being intercepted.`,
-          involvedIds: [sw.id],
+          text: `${formatTributeNames(group)} ${pv(group, 'escapes', 'escape')} the Feast swiftly into ${LOCATION_LABELS[dest]} without being intercepted.`,
+          involvedIds: group.map((t) => t.id),
         });
-      } else {
-        engagedSwipers.push(sw);
       }
     }
 
@@ -2206,6 +2312,7 @@ function runArenaDisasterOrRestock(
         );
       }
     }
+    consolidateFallenLootLogs(logs);
     refreshAllTributePeaks(state);
 
     const restockDeaths = state.deathLog.slice(deathsBefore);

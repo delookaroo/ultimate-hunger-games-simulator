@@ -37,7 +37,10 @@ import {
   downloadSingleTributeFile,
 } from '../engine/tributeFile';
 import { LOCATION_LABELS, LocationId, SimulationPage, TributeBadgeId } from '../engine/types';
-import { TRIBUTE_BADGE_MAP } from '../engine/badgesAndAchievements';
+import {
+  TRIBUTE_BADGE_MAP,
+  USER_ACHIEVEMENT_DEFINITIONS,
+} from '../engine/badgesAndAchievements';
 import { RelationshipKillGraph } from './RelationshipKillGraph';
 import { TributeAvatar } from './TributeAvatar';
 import { TributeTimelineModal } from './TributeTimelineModal';
@@ -54,12 +57,14 @@ interface ResultsPageProps {
   onResetSeasonStats: () => void;
   onRemoveSeasonTribute: (key: string) => void;
   onAchievementsUpdated?: () => void;
+  unlockedAchievementIdsThisGame?: string[];
 }
 
 type ResultsSectionKey =
   | 'standings'
   | 'trophies'
   | 'badges'
+  | 'achievements'
   | 'graph'
   | 'season'
   | 'deaths'
@@ -132,6 +137,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   onResetSeasonStats,
   onRemoveSeasonTribute,
   onAchievementsUpdated,
+  unlockedAchievementIdsThisGame = [],
 }) => {
   const [heroFailed, setHeroFailed] = useState(false);
   const [timelineTributeId, setTimelineTributeId] = useState<string | null>(null);
@@ -142,6 +148,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     standings: false,
     trophies: false,
     badges: false,
+    achievements: false,
     graph: false,
     season: false,
     deaths: false,
@@ -636,6 +643,51 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                 </div>
               </div>
             ))}
+          </div>
+        )}
+      </CollapsibleSection>
+
+      {/* Achievements Unlocked This Game */}
+      <CollapsibleSection
+        title={
+          <>
+            <Trophy className="w-5 h-5 text-[#D4AF37]" />
+            <span>Achievements Unlocked</span>
+          </>
+        }
+        meta={`${unlockedAchievementIdsThisGame.length} ${unlockedAchievementIdsThisGame.length === 1 ? 'Achievement' : 'Achievements'} Unlocked`}
+        isCollapsed={collapsedSections.achievements}
+        onToggle={() => toggleSection('achievements')}
+      >
+        {unlockedAchievementIdsThisGame.length === 0 ? (
+          <p className="text-sm text-[#94A3B8]">
+            No new achievements were unlocked during this game.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {unlockedAchievementIdsThisGame.map((achId) => {
+              const def = USER_ACHIEVEMENT_DEFINITIONS.find((a) => a.id === achId);
+              return (
+                <div
+                  key={achId}
+                  className="bg-[#0F1419] border border-[#D4AF37]/40 rounded-lg p-3.5 space-y-1.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-sm font-bold text-[#D4AF37] leading-snug">
+                      {def?.name ?? achId}
+                    </h3>
+                    {def?.category && (
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-[#94A3B8] shrink-0">
+                        {def.category}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[#CBD5E1] leading-snug">
+                    {def?.description ?? ''}
+                  </p>
+                </div>
+              );
+            })}
           </div>
         )}
       </CollapsibleSection>

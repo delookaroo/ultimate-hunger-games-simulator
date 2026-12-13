@@ -1075,9 +1075,11 @@ export function formatCriticalInjuryLabel(inj: CriticalInjury): string {
   switch (inj.kind) {
     case 'wound': {
       const part = inj.bodyPart === 'stomach' ? 'stomach' : inj.bodyPart;
-      if (inj.woundType === 'broken ribs') return 'broken ribs';
-      if (inj.woundType === 'broken bone') {
-        return part ? `broken ${part}` : 'broken bone';
+      if (inj.woundType === 'fractured ribs' || inj.woundType === 'broken ribs') {
+        return 'fractured ribs';
+      }
+      if (inj.woundType === 'fractured bone' || inj.woundType === 'broken bone') {
+        return part ? `fractured ${part}` : 'fractured bone';
       }
       if (inj.woundType === 'burn') {
         const burnPart = inj.bodyPart === 'stomach' ? 'torso' : inj.bodyPart;
@@ -3330,6 +3332,7 @@ type TeamAssistedSuicideOutcome =
     };
 
 function tryTeamAssistedSuicide(
+  state: EngineState,
   t: TributeState,
   eligibleAllies: TributeState[]
 ): TeamAssistedSuicideOutcome {
@@ -3357,7 +3360,10 @@ function tryTeamAssistedSuicide(
   }
 
   // Persuasion check (based on CHA): halved for neutral romantic partners and non-partner good allies
-  const basePersuade = getPersuasionProbability(t.cha);
+  const basePersuade = getPersuasionProbability(
+    t.cha,
+    state.config.persuasionRateMultiplier
+  );
   const checkChance =
     (isPartner && allyMorality === 'neutral') || (!isPartner && allyMorality === 'good')
       ? basePersuade * 0.5
@@ -3553,7 +3559,7 @@ export function finalizePendingCriticalDeaths(
     );
 
     if (isInjuryDeathSuicide(lastInj) && survivingAllies.length > 0) {
-      const assisted = tryTeamAssistedSuicide(t, survivingAllies);
+      const assisted = tryTeamAssistedSuicide(state, t, survivingAllies);
       if (assisted.outcome === 'killed_by_ally') {
         targetLogs.push({
           id: nextId('log'),
