@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  Award,
   ChevronDown,
   ChevronUp,
   Crown,
@@ -61,6 +62,11 @@ import {
 } from '../engine/tributeFile';
 import { TributeAvatar } from './TributeAvatar';
 import { generateBalancedStats } from './TributeModal';
+import {
+  TRIBUTE_BADGE_MAP,
+  sanitizeBadgeList,
+  unlockSeasonHistorianAchievement,
+} from '../engine/badgesAndAchievements';
 
 export interface BulkApplyPayload {
   stats?: { str: number; dex: number; int: number; cha: number };
@@ -110,6 +116,7 @@ interface RosterSetupPageProps {
     parsed: ExportedTributeFile,
     includeSeasonStats?: boolean
   ) => void;
+  onAchievementsUpdated?: () => void;
 }
 
 const DISTRICT_SIZE_OPTIONS: TributesPerDistrict[] = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -187,12 +194,24 @@ function serializeRosterToTxt(
     if (matchedStats.length > 0) {
       lines.push(
         '',
-        '# Optional Season Stats (Name | GamesPlayed | Wins | TotalKills | TotalRomances | TotalBetrayals | PlacementSum | BestPlacement | GoodDeeds | BadDeeds | Sex | Affairs | FundsReceived | Trophies)'
+        '# Optional Season Stats (Name | GamesPlayed | Wins | TotalKills | TotalRomances | TotalBetrayals | PlacementSum | BestPlacement | GoodDeeds | BadDeeds | Sex | Affairs | FundsReceived | Trophies | CurrentWinStreak | BestWinStreak | BestSingleGameKills | BestSingleGameRomances | BestSingleGameSex | BestSingleGameTrophies | BestPeakPopularity | BestPeakCombatScore | MaxSimultaneousHaters)'
       );
       for (const { safeName, rec } of matchedStats) {
         lines.push(
-          `SeasonStats: ${safeName} | ${rec.gamesPlayed} | ${rec.wins} | ${rec.totalKills} | ${rec.totalRomances} | ${rec.totalBetrayals} | ${rec.placementSum} | ${rec.bestPlacement} | ${rec.totalGoodDeeds ?? 0} | ${rec.totalBadDeeds ?? 0} | ${rec.totalSex ?? 0} | ${rec.totalAffairs ?? 0} | ${rec.totalFundsReceived ?? 0} | ${rec.totalTrophies ?? 0}`
+          `SeasonStats: ${safeName} | ${rec.gamesPlayed} | ${rec.wins} | ${rec.totalKills} | ${rec.totalRomances} | ${rec.totalBetrayals} | ${rec.placementSum} | ${rec.bestPlacement} | ${rec.totalGoodDeeds ?? 0} | ${rec.totalBadDeeds ?? 0} | ${rec.totalSex ?? 0} | ${rec.totalAffairs ?? 0} | ${rec.totalFundsReceived ?? 0} | ${rec.totalTrophies ?? 0} | ${rec.currentWinStreak ?? 0} | ${rec.bestWinStreak ?? 0} | ${rec.bestSingleGameKills ?? 0} | ${rec.bestSingleGameRomances ?? 0} | ${rec.bestSingleGameSex ?? 0} | ${rec.bestSingleGameTrophies ?? 0} | ${rec.bestPeakPopularity ?? 0} | ${rec.bestPeakCombatScore ?? 0} | ${rec.maxSimultaneousHaters ?? 0}`
         );
+      }
+      const badgeLines = matchedStats
+        .map(({ safeName, rec }) => {
+          const validBadges = sanitizeBadgeList(rec.badges);
+          return validBadges.length > 0
+            ? `SeasonBadges: ${safeName} | ${validBadges.join(',')}`
+            : null;
+        })
+        .filter((l): l is string => Boolean(l));
+      if (badgeLines.length > 0) {
+        lines.push('', '# Optional Tribute Badges (Name | badge_id_1,badge_id_2,...)');
+        lines.push(...badgeLines);
       }
     }
   }
@@ -260,7 +279,7 @@ function parseRosterFromTxt(text: string): {
     const statsMatch = /^SeasonStats\s*:\s*(.+)$/i.exec(line);
     if (statsMatch) {
       const sp = statsMatch[1].split('|').map((s) => s.trim());
-      if (sp.length === 8 || sp.length === 14) {
+      if (sp.length === 8 || sp.length === 14 || sp.length >= 23) {
         const sName = sp[0].toLowerCase();
         const gamesPlayed = Math.max(0, Math.round(Number(sp[1])));
         if (sName && Number.isFinite(gamesPlayed) && gamesPlayed > 0) {
@@ -270,14 +289,30 @@ function parseRosterFromTxt(text: string): {
           const totalBetrayals = Math.max(0, Math.round(Number(sp[5]) || 0));
           const placementSum = Math.max(gamesPlayed, Math.round(Number(sp[6]) || gamesPlayed));
           const bestPlacement = Math.max(1, Math.round(Number(sp[7]) || 1));
-          const totalGoodDeeds = sp.length === 14 ? Math.max(0, Math.round(Number(sp[8]) || 0)) : 0;
-          const totalBadDeeds = sp.length === 14 ? Math.max(0, Math.round(Number(sp[9]) || 0)) : 0;
-          const totalSex = sp.length === 14 ? Math.max(0, Math.round(Number(sp[10]) || 0)) : 0;
-          const totalAffairs = sp.length === 14 ? Math.max(0, Math.round(Number(sp[11]) || 0)) : 0;
-          const rawFunds = sp.length === 14 ? Number(sp[12]) : 0;
+          const has14 = sp.length >= 14;
+          const has23 = sp.length >= 23;
+          const totalGoodDeeds = has14 ? Math.max(0, Math.round(Number(sp[8]) || 0)) : 0;
+          const totalBadDeeds = has14 ? Math.max(0, Math.round(Number(sp[9]) || 0)) : 0;
+          const totalSex = has14 ? Math.max(0, Math.round(Number(sp[10]) || 0)) : 0;
+          const totalAffairs = has14 ? Math.max(0, Math.round(Number(sp[11]) || 0)) : 0;
+          const rawFunds = has14 ? Number(sp[12]) : 0;
           const totalFundsReceived =
             Number.isFinite(rawFunds) && rawFunds > 0 ? Math.round(rawFunds * 10) / 10 : 0;
-          const totalTrophies = sp.length === 14 ? Math.max(0, Math.round(Number(sp[13]) || 0)) : 0;
+          const totalTrophies = has14 ? Math.max(0, Math.round(Number(sp[13]) || 0)) : 0;
+          const currentWinStreak = has23 ? Math.max(0, Math.round(Number(sp[14]) || 0)) : 0;
+          const bestWinStreak = has23
+            ? Math.max(currentWinStreak, Math.round(Number(sp[15]) || 0))
+            : 0;
+          const bestSingleGameKills = has23 ? Math.max(0, Math.round(Number(sp[16]) || 0)) : 0;
+          const bestSingleGameRomances = has23 ? Math.max(0, Math.round(Number(sp[17]) || 0)) : 0;
+          const bestSingleGameSex = has23 ? Math.max(0, Math.round(Number(sp[18]) || 0)) : 0;
+          const bestSingleGameTrophies = has23 ? Math.max(0, Math.round(Number(sp[19]) || 0)) : 0;
+          const rawPeakPop = has23 ? Number(sp[20]) : 0;
+          const bestPeakPopularity =
+            Number.isFinite(rawPeakPop) && rawPeakPop > 0 ? Math.round(rawPeakPop * 10) / 10 : 0;
+          const bestPeakCombatScore = has23 ? Math.max(0, Math.round(Number(sp[21]) || 0)) : 0;
+          const maxSimultaneousHaters = has23 ? Math.max(0, Math.round(Number(sp[22]) || 0)) : 0;
+          const prevBadges = seasonStatsByLowerName.get(sName)?.badges;
           seasonStatsByLowerName.set(sName, {
             gamesPlayed,
             wins,
@@ -292,7 +327,36 @@ function parseRosterFromTxt(text: string): {
             totalTrophies,
             placementSum,
             bestPlacement,
+            currentWinStreak,
+            bestWinStreak,
+            bestSingleGameKills,
+            bestSingleGameRomances,
+            bestSingleGameSex,
+            bestSingleGameTrophies,
+            bestPeakPopularity,
+            bestPeakCombatScore,
+            maxSimultaneousHaters,
+            ...(prevBadges ? { badges: prevBadges } : {}),
           });
+        }
+      }
+      continue;
+    }
+
+    const badgesMatch = /^SeasonBadges\s*:\s*([^|]+?)\s*\|\s*(.*)$/i.exec(line);
+    if (badgesMatch) {
+      const bName = badgesMatch[1].trim().toLowerCase();
+      const rawIds = badgesMatch[2]
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const validBadges = sanitizeBadgeList(rawIds);
+      if (bName && validBadges.length > 0) {
+        const existingStats = seasonStatsByLowerName.get(bName);
+        if (existingStats) {
+          existingStats.badges = Array.from(
+            new Set([...(existingStats.badges ?? []), ...validBadges])
+          );
         }
       }
       continue;
@@ -507,6 +571,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   onUnlockAllTributes,
   onRerollSingleTribute,
   onUploadSingleTribute,
+  onAchievementsUpdated,
 }) => {
   const updateConfig = <K extends keyof SimulationConfig>(
     key: K,
@@ -524,6 +589,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [seasonOpen, setSeasonOpen] = useState(false);
+  const [expandedSeasonKey, setExpandedSeasonKey] = useState<string | null>(null);
 
   const lockedActiveCount = tributes.filter((t) =>
     lockedTributeIds.has(t.id)
@@ -569,9 +635,10 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
       const slotLabel = slot
         ? `District ${slot.district}, Tribute ${slot.slot}`
         : targetSlotId;
+      const restoredBadgeCount = parsed.data.seasonStats?.badges?.length ?? 0;
       const seasonNote =
         parsed.data.seasonStats && parsed.data.seasonStats.gamesPlayed > 0
-          ? ` (restored career stats: ${parsed.data.seasonStats.gamesPlayed}G · ${parsed.data.seasonStats.wins}W · ${parsed.data.seasonStats.totalKills}K)`
+          ? ` (restored career stats: ${parsed.data.seasonStats.gamesPlayed}G · ${parsed.data.seasonStats.wins}W · ${parsed.data.seasonStats.totalKills}K${restoredBadgeCount > 0 ? ` · ${restoredBadgeCount} ${restoredBadgeCount === 1 ? 'badge' : 'badges'}` : ''})`
           : '';
       setRosterFileStatus({
         type: 'success',
@@ -862,10 +929,12 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+    unlockSeasonHistorianAchievement();
+    onAchievementsUpdated?.();
     const statsIncludedCount = visibleSeasonRecords.length;
     setRosterFileStatus({
       type: 'success',
-      message: `Downloaded roster file (${editedCount}/${totalTributes} configured tributes across ${districtCount} districts${statsIncludedCount > 0 ? `, including season stats for ${statsIncludedCount}` : ''}).`,
+      message: `Downloaded roster file (${editedCount}/${totalTributes} configured tributes across ${districtCount} districts${statsIncludedCount > 0 ? `, including season stats & badges for ${statsIncludedCount}` : ''}).`,
     });
   };
 
@@ -1409,83 +1478,151 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#2A3441]/60">
-                    {visibleSeasonRecords.map((rec, idx) => (
-                      <tr key={rec.key} className="hover:bg-[#0F1419]/60">
-                        <td className="py-2 pr-3 font-mono tabular-nums text-[#64748B]">
-                          {idx + 1}
-                        </td>
-                        <td className="py-2 pr-3 whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <TributeAvatar src={rec.avatarUrl} name={rec.name} size="xs" />
-                            <span className="font-semibold text-[#F8FAFC]">{rec.name}</span>
-                            <span className="text-[#64748B]">D{rec.lastDistrict}</span>
-                          </div>
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#CBD5E1]">
-                          {rec.gamesPlayed}
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#D4AF37] font-semibold">
-                          {rec.wins}
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#F8FAFC]">
-                          {rec.totalKills}
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#F472B6]">
-                          {rec.totalRomances}
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#F9A8D4]">
-                          {rec.totalSex ?? 0}
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#FB7185]">
-                          {rec.totalAffairs ?? 0}
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#FB923C]">
-                          {rec.totalBetrayals}
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#34D399]">
-                          {rec.totalGoodDeeds ?? 0}
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#F87171]">
-                          {rec.totalBadDeeds ?? 0}
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#FBBF24]">
-                          {Number.isInteger(rec.totalFundsReceived ?? 0)
-                            ? rec.totalFundsReceived ?? 0
-                            : (rec.totalFundsReceived ?? 0).toFixed(1)}
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#D4AF37]">
-                          {rec.totalTrophies ?? 0}
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono tabular-nums text-[#94A3B8]">
-                          #{(rec.placementSum / Math.max(1, rec.gamesPlayed)).toFixed(1)}
-                        </td>
-                        <td className="py-2 pl-2 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                downloadSingleTributeFile(
-                                  buildTributeExportSourceFromSeasonRecord(rec),
-                                  rec
-                                )
-                              }
-                              title={`Download ${rec.name} with all stats`}
-                              className="p-1 text-[#94A3B8] hover:text-[#D4AF37] rounded transition-colors cursor-pointer"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onRemoveSeasonTribute(rec.key)}
-                              title={`Remove ${rec.name} from Season Leaderboard`}
-                              className="p-1 text-[#94A3B8] hover:text-[#FCA5A5] rounded transition-colors cursor-pointer"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                    {visibleSeasonRecords.map((rec, idx) => {
+                      const badgeList = rec.badges ?? [];
+                      const isExpanded = expandedSeasonKey === rec.key;
+                      return (
+                        <React.Fragment key={rec.key}>
+                          <tr className="hover:bg-[#0F1419]/60">
+                            <td className="py-2 pr-3 font-mono tabular-nums text-[#64748B]">
+                              {idx + 1}
+                            </td>
+                            <td className="py-2 pr-3 whitespace-nowrap">
+                              <div className="flex items-center gap-2">
+                                <TributeAvatar src={rec.avatarUrl} name={rec.name} size="xs" />
+                                <span className="font-semibold text-[#F8FAFC]">{rec.name}</span>
+                                <span className="text-[#64748B]">D{rec.lastDistrict}</span>
+                              </div>
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono tabular-nums text-[#CBD5E1]">
+                              {rec.gamesPlayed}
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono tabular-nums text-[#D4AF37] font-semibold">
+                              {rec.wins}
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono tabular-nums text-[#F8FAFC]">
+                              {rec.totalKills}
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono tabular-nums text-[#F472B6]">
+                              {rec.totalRomances}
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono tabular-nums text-[#F9A8D4]">
+                              {rec.totalSex ?? 0}
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono tabular-nums text-[#FB7185]">
+                              {rec.totalAffairs ?? 0}
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono tabular-nums text-[#FB923C]">
+                              {rec.totalBetrayals}
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono tabular-nums text-[#34D399]">
+                              {rec.totalGoodDeeds ?? 0}
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono tabular-nums text-[#F87171]">
+                              {rec.totalBadDeeds ?? 0}
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono tabular-nums text-[#FBBF24]">
+                              {Number.isInteger(rec.totalFundsReceived ?? 0)
+                                ? rec.totalFundsReceived ?? 0
+                                : (rec.totalFundsReceived ?? 0).toFixed(1)}
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono tabular-nums text-[#D4AF37]">
+                              {rec.totalTrophies ?? 0}
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono tabular-nums">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedSeasonKey(isExpanded ? null : rec.key)
+                                }
+                                title={`Inspect ${rec.name}'s badges & career peaks`}
+                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded transition-colors cursor-pointer ${
+                                  badgeList.length > 0
+                                    ? 'text-[#D4AF37] hover:bg-[#D4AF37]/15 font-semibold'
+                                    : 'text-[#64748B] hover:text-[#CBD5E1]'
+                                }`}
+                              >
+                                <Award className="w-3 h-3 shrink-0" />
+                                <span>{badgeList.length}</span>
+                              </button>
+                            </td>
+                            <td className="py-2 px-2 text-right font-mono tabular-nums text-[#94A3B8]">
+                              #{(rec.placementSum / Math.max(1, rec.gamesPlayed)).toFixed(1)}
+                            </td>
+                            <td className="py-2 pl-2 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    downloadSingleTributeFile(
+                                      buildTributeExportSourceFromSeasonRecord(rec),
+                                      rec
+                                    );
+                                    onAchievementsUpdated?.();
+                                  }}
+                                  title={`Download ${rec.name} with all stats & badges`}
+                                  className="p-1 text-[#94A3B8] hover:text-[#D4AF37] rounded transition-colors cursor-pointer"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onRemoveSeasonTribute(rec.key)}
+                                  title={`Remove ${rec.name} from Season Leaderboard`}
+                                  className="p-1 text-[#94A3B8] hover:text-[#FCA5A5] rounded transition-colors cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                          {isExpanded && (
+                            <tr className="bg-[#0F1419]/80">
+                              <td
+                                colSpan={SEASON_SORT_COLUMNS.length + 2}
+                                className="px-4 py-3"
+                              >
+                                <div className="space-y-2.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
+                                    <span className="font-semibold text-[#E6ECF2]">
+                                      {rec.name} — Tribute Badges ({badgeList.length}/46)
+                                    </span>
+                                    <span className="font-mono tabular-nums">
+                                      Win Streak: {rec.currentWinStreak ?? 0} (Best {rec.bestWinStreak ?? 0}) · Best Kills: {rec.bestSingleGameKills ?? 0} · Peak Combat: {rec.bestPeakCombatScore ?? 0} · Peak Pop: {rec.bestPeakPopularity ?? 0} · Max Haters: {rec.maxSimultaneousHaters ?? 0}
+                                    </span>
+                                  </div>
+                                  {badgeList.length === 0 ? (
+                                    <p className="text-xs text-[#64748B]">
+                                      No badges earned yet.
+                                    </p>
+                                  ) : (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                                      {badgeList.map((bid) => {
+                                        const def = TRIBUTE_BADGE_MAP[bid];
+                                        if (!def) return null;
+                                        return (
+                                          <div
+                                            key={bid}
+                                            className="px-2.5 py-1.5 rounded-lg bg-[#181F26] border border-[#2A3441]"
+                                          >
+                                            <div className="text-xs font-semibold text-[#D4AF37]">
+                                              {def.name}
+                                            </div>
+                                            <div className="text-[11px] text-[#94A3B8] leading-snug">
+                                              {def.description}
+                                            </div>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -2849,13 +2986,14 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                           {t.isEdited && (
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
                                 downloadSingleTributeFile(
                                   buildTributeExportSourceFromSetup(t),
                                   seasonRec
-                                )
-                              }
-                              title={`Download ${t.name} with all stats`}
+                                );
+                                onAchievementsUpdated?.();
+                              }}
+                              title={`Download ${t.name} with all stats & badges`}
                               className="p-1.5 rounded-lg border border-[#2A3441] bg-[#0F1419] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
                             >
                               <Download className="w-3.5 h-3.5" />

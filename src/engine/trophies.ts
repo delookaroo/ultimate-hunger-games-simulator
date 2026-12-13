@@ -393,13 +393,35 @@ export function updateTributePeaks(state: EngineState, t: TributeState): void {
   if (pop > t.stats.highestPopularity) {
     t.stats.highestPopularity = pop;
   }
+
+  if (t.weaponId === 'trident') {
+    t.stats.acquiredTrident = true;
+  }
 }
 
 export function refreshAllTributePeaks(state: EngineState): void {
+  const livingTributes: TributeState[] = [];
   for (const id of state.tributeOrder) {
     const t = state.tributes[id];
     if (t && t.alive) {
+      livingTributes.push(t);
       updateTributePeaks(state, t);
+    }
+  }
+  for (const target of livingTributes) {
+    let haterCount = 0;
+    for (const other of livingTributes) {
+      if (other.id === target.id) continue;
+      const hatesTarget =
+        other.hatedTributes.some((h) => h.targetId === target.id) ||
+        (Boolean(target.killedLoverOfIds?.includes(other.id)) &&
+          !other.forgivenLoverKillerIds?.includes(target.id));
+      if (hatesTarget) {
+        haterCount += 1;
+      }
+    }
+    if (haterCount > (target.stats.maxSimultaneousHaters ?? 0)) {
+      target.stats.maxSimultaneousHaters = haterCount;
     }
   }
 }

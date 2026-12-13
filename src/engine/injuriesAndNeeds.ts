@@ -1595,6 +1595,17 @@ export function killTribute(
   state.deathLog.push(record);
   state.deathsThisCycle.push(record);
 
+  const lowerDeathCause = formattedCause.toLowerCase();
+  if (
+    lowerDeathCause.includes('eating poisonous nightlock') ||
+    lowerDeathCause.includes('eating nightlock berries')
+  ) {
+    state.achievementFlags.nightlockEatingDeath = true;
+  }
+  if (lowerDeathCause.includes('struck by lightning')) {
+    state.achievementFlags.smiteMe = true;
+  }
+
   if (
     state.finalEventType === 'mutts' ||
     state.finalEventType === 'lizard_mutts' ||
@@ -2032,6 +2043,12 @@ export function killTribute(
     if (killer) {
       killer.kills += 1;
       killer.killedNames.push(victim.name);
+      if (state.inBloodbathPhase) {
+        killer.stats.bloodbathKills = (killer.stats.bloodbathKills ?? 0) + 1;
+      }
+      if (lowerDeathCause.includes('poisoned with nightlock')) {
+        killer.stats.poisonedWithNightlock = true;
+      }
       updateTributePeaks(state, killer);
 
       // Check if killer just got revenge on the killer of their previous romantic partner(s)
@@ -2040,6 +2057,7 @@ export function killTribute(
       );
       const avengedPartners = avengedEntries.map((d) => d.partnerName);
       if (avengedEntries.length > 0 || victim.killedLoverOfIds.includes(killer.id)) {
+        killer.stats.avengedLover = true;
         killer.vendettaPopularityBonus = (killer.vendettaPopularityBonus ?? 0) + 5;
         updateTributePeaks(state, killer);
         if (!state.revengeHistory) state.revengeHistory = [];
@@ -2551,6 +2569,13 @@ export function tryTreatInsanityWithAntipsychotics(
   const vp = getPronouns(t);
 
   const applyPillEffect = (): void => {
+    const currentInsanityInjuries = t.criticalInjuries.filter((c) => c.kind === 'insanity').length;
+    if (
+      currentInsanityInjuries >= 3 ||
+      (Boolean(preventingBreakReason) && currentInsanityInjuries >= 2)
+    ) {
+      t.stats.recoveredFrom3Insanity = true;
+    }
     t.insanityPoints = Math.max(0, t.insanityPoints - t.insanityThreshold);
     if (!preventingBreakReason) {
       const idx = t.criticalInjuries.findIndex((c) => c.kind === 'insanity');
@@ -3894,6 +3919,7 @@ export function tryApplyPoisonFromWeaponWound(
   if (!victim.alive || !attacker.weaponPoisoned) return false;
   if (!rollChance(0.25)) return false;
 
+  attacker.stats.poisonedWithNightlock = true;
   const penalties = rollPoisonStatPenalties();
   const vp = getPronouns(victim);
   logs.push({

@@ -68,6 +68,7 @@ import {
   finalizeBetrayalAllyKillBadDeeds,
   formInitialTeams,
   isInRomanceWith,
+  processNightApologiesForTeam,
   processNightBetrayalForTeam,
   processNightBreakupsForTributes,
   processNightComfortingForTeam,
@@ -75,6 +76,7 @@ import {
   processPhaseInsanityEvents,
   recordBetrayal,
 } from './teamsAndSocial';
+import { evaluateSingleGameBadgesForTribute } from './badgesAndAchievements';
 import {
   RandomEncounterCampTarget,
   RandomEncounterStepResult,
@@ -171,6 +173,38 @@ function buildRosterSnapshot(state: EngineState): TributeSnapshot[] {
       }
     }
     const badDeedsCommitted = t.stats.badDeedsCommitted ?? 0;
+    const totalTributes = state.tributeOrder.length;
+    const livingNow = state.tributeOrder.filter((tid) => state.tributes[tid]?.alive).length;
+    const reachedTop3 =
+      (t.alive && livingNow <= 3) ||
+      (t.deathOrder !== null && totalTributes - t.deathOrder < 3);
+    const romancesInGame = state.romanceHistory.filter(
+      (r) =>
+        r.tributeAId === t.id ||
+        r.tributeBId === t.id ||
+        Boolean(r.memberIds?.includes(t.id))
+    ).length;
+    const hasActiveSecretAffair = state.secretAffairs.some(
+      (sa) => sa.partnerAId === t.id || sa.partnerBId === t.id
+    );
+    const hasUncaughtHistoricalAffair = state.romanceHistory.some(
+      (r) =>
+        r.startedAsSecretAffair &&
+        (r.tributeAId === t.id ||
+          r.tributeBId === t.id ||
+          Boolean(r.memberIds?.includes(t.id))) &&
+        r.endedReason !== 'cheated' &&
+        !(r.revealedReason && /caught|exposed|discovered/i.test(r.revealedReason))
+    );
+    const hadAnySecretAffair =
+      hasActiveSecretAffair ||
+      hasUncaughtHistoricalAffair ||
+      (t.stats.affairs?.length ?? 0) > 0;
+    const uncaughtAffair =
+      hasActiveSecretAffair ||
+      hasUncaughtHistoricalAffair ||
+      (hadAnySecretAffair && !t.stats.caughtInAffair);
+
     return {
       id: t.id,
       name: t.name,
@@ -235,6 +269,37 @@ function buildRosterSnapshot(state: EngineState): TributeSnapshot[] {
       sexCount: sexCounts.get(t.id) ?? 0,
       spotlightPopularityBonus: t.spotlightPopularityBonus ?? 0,
       causeOfDeath: t.causeOfDeath,
+      gameBadgeStats: {
+        criticalInjuriesReceived: t.stats.receivedCriticalInjuries?.length ?? 0,
+        timesSpared: t.stats.sparedByNames?.length ?? 0,
+        highestPopularity: t.stats.highestPopularity ?? 0,
+        highestCombatScore: t.stats.highestCombatScore ?? 0,
+        struckByLightning:
+          !t.alive &&
+          (Boolean(t.stats.lightningPhaseLabel) ||
+            Boolean(t.causeOfDeath?.toLowerCase().includes('struck by lightning'))),
+        orgyCount: t.stats.orgyCount ?? 0,
+        bloodbathKills: t.stats.bloodbathKills ?? 0,
+        wonBloodbathFullLoot: Boolean(t.stats.wonBloodbathFullLoot),
+        foughtBeforeFinale: Boolean(t.stats.foughtBeforeFinale),
+        wonOutnumbered1v3Plus: Boolean(t.stats.wonOutnumbered1v3Plus),
+        tributesTrapped: t.stats.tributesTrapped ?? 0,
+        poisonedWithNightlock: Boolean(t.stats.poisonedWithNightlock),
+        joinedHatedTeam: Boolean(t.stats.joinedHatedTeam),
+        fullMutinyTakeover: Boolean(t.stats.fullMutinyTakeover),
+        selfSacrificed: Boolean(t.stats.selfSacrificed),
+        starCrossedFinale: Boolean(t.stats.starCrossedFinale),
+        inPolycule3Plus: Boolean(t.stats.inPolycule3Plus),
+        inLoverKillerRomance: Boolean(t.stats.inLoverKillerRomance),
+        caughtInAffair: Boolean(t.stats.caughtInAffair),
+        uncaughtAffair,
+        maxSimultaneousHaters: t.stats.maxSimultaneousHaters ?? 0,
+        mercyKilledInFinalEvent: Boolean(t.stats.mercyKilledInFinalEvent),
+        killedBear: Boolean(t.stats.killedBear),
+        recoveredFrom3Insanity: Boolean(t.stats.recoveredFrom3Insanity),
+        acquiredTrident: Boolean(t.stats.acquiredTrident || t.weaponId === 'trident'),
+        avengedLover: Boolean(t.stats.avengedLover),
+      },
     };
   });
 }
@@ -640,6 +705,12 @@ export function createInitialSimulation(
     gameOver: false,
     victorIds: [],
     victoryMessage: '',
+    achievementFlags: {
+      startingTributeCount: tributeOrder.length,
+      bloodbathDeaths: 0,
+    },
+    inBloodbathPhase: true,
+    inFinalePhase: false,
   };
 
   // Run Bloodbath (Day 1)
@@ -975,6 +1046,7 @@ export function createInitialSimulation(
     ];
 
     for (const w of ordered) {
+      w.stats.wonBloodbathFullLoot = true;
       const wRes = chooseBestWeaponFromPool(w, state.cornucopiaWeapons, true);
       if (wRes.chosenId !== w.weaponId) {
         w.weaponId = wRes.chosenId;
@@ -1037,6 +1109,8 @@ export function createInitialSimulation(
   finalizePendingCriticalDeaths(state, logs, phaseLabel, undefined, (allies, fallen) =>
     lootDefeatedLosers(state, allies, fallen, logs, phaseLabel)
   );
+  state.inBloodbathPhase = false;
+  state.achievementFlags.bloodbathDeaths = state.deathLog.length;
   checkSameTeamOrEndgame(state, logs, phaseLabel);
   endDeferredRespectsAndFlush(state, logs);
 
@@ -1141,6 +1215,10 @@ function checkSameTeamOrEndgame(
   const allLivingInSameRomance = areAllInSameRomance(living);
 
   if (!allSameTeam && !allLivingInSameRomance) return false;
+  state.inFinalePhase = true;
+  if (allLivingInSameRomance && living.length >= 3) {
+    state.achievementFlags.tragicPolycule = true;
+  }
 
   // If 3 or more on the same team (or all in the same romance): turn on one another until 2, 1, or 0 remain
   // Romantic partners stick together against non-partner allies first; if ALL remaining tributes are in
@@ -1209,6 +1287,7 @@ function checkSameTeamOrEndgame(
       ) {
         loggedAllRomanceTurnOnEachOther = true;
         turnedOnOwnRomanceInFinale = true;
+        state.achievementFlags.tragicPolycule = true;
         logs.push({
           id: nextId('log'),
           category: 'combat',
@@ -1335,6 +1414,9 @@ function checkSameDistrictRuleForFinalTwo(
     return false;
   }
   if (rollChance(0.5)) {
+    tA.stats.starCrossedFinale = true;
+    tB.stats.starCrossedFinale = true;
+    state.achievementFlags.starCrossedVictors = true;
     logs.push({
       id: nextId('log'),
       category: 'social',
@@ -2470,6 +2552,7 @@ function runArenaDisasterOrRestock(
 function runFinalEventAndBattle(state: EngineState, dayNumber: number): SimulationPage {
   resetPhaseTransientFlags(state);
   state.finalEventOccurred = true;
+  state.inFinalePhase = true;
   for (const id of state.tributeOrder) {
     const t = state.tributes[id];
     if (t) t.isCamouflaged = false;
@@ -2632,6 +2715,8 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
               ? 'the pack of mutts'
               : 'the swarm of carnivorous fish';
           const fp = getPronouns(fallenTribute);
+          mercyKiller.stats.mercyKilledInFinalEvent = true;
+          state.achievementFlags.mercyInTheMadness = true;
           recordGoodDeedPerformed(mercyKiller, `Mercy-killed ${fallenInfo.tributeName}`);
           logs.push({
             id: nextId('log'),
@@ -3705,6 +3790,48 @@ export function advanceSimulation(prevState: EngineState): {
       isActiveAtEnd: t.endedPhaseLabel === null && Boolean(state.teams[t.id]),
       events: t.events.map((ev) => ({ ...ev })),
     }));
+    const allTrophies = computeSimulationTrophies(state);
+    const rosterSnapshot = buildRosterSnapshot(state);
+    const totalTributesCount = rosterSnapshot.length;
+    const deathOrderMap = new Map<string, number>();
+    for (const d of state.deathLog) {
+      deathOrderMap.set(d.tributeId, d.order);
+    }
+    const romanceCountMap = new Map<string, number>();
+    for (const r of state.romanceHistory) {
+      const mIds = r.memberIds && r.memberIds.length > 0 ? r.memberIds : [r.tributeAId, r.tributeBId];
+      for (const id of new Set(mIds)) {
+        romanceCountMap.set(id, (romanceCountMap.get(id) ?? 0) + 1);
+      }
+    }
+    const trophyCountMap = new Map<string, number>();
+    const darwinWinnerIds = new Set<string>();
+    for (const award of allTrophies) {
+      for (const w of award.winners ?? []) {
+        trophyCountMap.set(w.tributeId, (trophyCountMap.get(w.tributeId) ?? 0) + 1);
+        if (award.id === 'darwin_award') {
+          darwinWinnerIds.add(w.tributeId);
+        }
+      }
+    }
+    for (const snap of rosterSnapshot) {
+      const isWin = state.victorIds.includes(snap.id);
+      const deathOrder = deathOrderMap.get(snap.id);
+      const placement = isWin
+        ? 1
+        : deathOrder !== undefined
+        ? Math.max(1, totalTributesCount - deathOrder + 1)
+        : totalTributesCount;
+      snap.earnedBadgesThisGame = evaluateSingleGameBadgesForTribute({
+        snapshot: snap,
+        isWin,
+        placement,
+        gameRomances: romanceCountMap.get(snap.id) ?? 0,
+        gameSex: snap.sexCount ?? 0,
+        gameTrophies: trophyCountMap.get(snap.id) ?? 0,
+        wonDarwinAward: darwinWinnerIds.has(snap.id),
+      });
+    }
     const page: SimulationPage = {
       id: nextId('page'),
       kind: 'results',
@@ -3712,7 +3839,7 @@ export function advanceSimulation(prevState: EngineState): {
       subtitle: state.victoryMessage,
       dayNumber: state.dayNumber,
       entries: [],
-      rosterSnapshot: buildRosterSnapshot(state),
+      rosterSnapshot,
       teamsSnapshot: buildTeamsSnapshot(state),
       romancesSnapshot: buildCurrentRomancesSnapshot(state),
       victors: {
@@ -3737,7 +3864,10 @@ export function advanceSimulation(prevState: EngineState): {
         deaths: b.deaths?.map((d) => ({ ...d })),
       })),
       allRevenges: (state.revengeHistory ?? []).map((r) => ({ ...r })),
-      allTrophies: computeSimulationTrophies(state),
+      allTrophies,
+      finalEventType: state.finalEventType,
+      orgyCount: state.orgyCount ?? 0,
+      gameAchievementFlags: { ...state.achievementFlags },
     };
     return { engineState: state, page };
   }
@@ -5021,6 +5151,7 @@ export function advanceSimulation(prevState: EngineState): {
               getTeamMembers(state, teamId),
               locLogs
             );
+            processNightApologiesForTeam(state, team, locLogs, phaseLabel);
             processNightRomanceForTeam(
               state,
               team,

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AchievementsModal } from './components/AchievementsModal';
 import { RulesModal } from './components/RulesModal';
 import {
   RosterSetupPage,
@@ -27,6 +28,14 @@ import {
   ExportedTributeFile,
   ExportedTributeSeasonStats,
 } from './engine/tributeFile';
+import {
+  USER_ACHIEVEMENT_DEFINITIONS,
+  UserAchievementsStore,
+  loadUserAchievements,
+  recordCompletedGameAchievements,
+  resetUserAchievements,
+  syncBadgeAchievementsFromSeason,
+} from './engine/badgesAndAchievements';
 import {
   Courage,
   EngineState,
@@ -76,6 +85,7 @@ export default function App() {
   );
   const [editingTribute, setEditingTribute] = useState<TributeSetup | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [allowCustomStatTotals, setAllowCustomStatTotals] = useState(false);
   const [editVariablesOpen, setEditVariablesOpen] = useState(false);
   const [simConfig, setSimConfig] = useState<SimulationConfig>(() =>
@@ -92,9 +102,16 @@ export default function App() {
   const [seasonStats, setSeasonStats] = useState<SeasonStatsStore>(() =>
     loadSeasonStats()
   );
+  const [achievementsStore, setAchievementsStore] = useState<UserAchievementsStore>(() =>
+    loadUserAchievements()
+  );
   const [lockedTributeIds, setLockedTributeIds] = useState<Set<string>>(
     () => new Set()
   );
+
+  const refreshAchievements = () => {
+    setAchievementsStore(loadUserAchievements());
+  };
 
   const districtCount = includeDistrict13 ? 13 : 12;
   const roster = allSlots.filter(
@@ -224,10 +241,9 @@ export default function App() {
       parsed.seasonStats &&
       parsed.seasonStats.gamesPlayed > 0
     ) {
-      setSeasonStats(
-        upsertTributeSeasonRecord({
-          key: updated.name.trim().toLowerCase(),
-          name: updated.name.trim(),
+      const nextSeason = upsertTributeSeasonRecord({
+        key: updated.name.trim().toLowerCase(),
+        name: updated.name.trim(),
           lastDistrict: updated.district,
           avatarUrl: updated.avatarUrl,
           pronouns: updated.pronouns,
@@ -238,8 +254,9 @@ export default function App() {
           morality: updated.morality,
           courage: updated.courage,
           ...parsed.seasonStats,
-        })
-      );
+        });
+      setSeasonStats(nextSeason);
+      setAchievementsStore(syncBadgeAchievementsFromSeason(nextSeason).store);
     }
   };
 
@@ -378,7 +395,9 @@ export default function App() {
       setAllowCustomStatTotals(true);
     }
     if (importedSeasonRecords && importedSeasonRecords.length > 0) {
-      setSeasonStats(upsertBatchTributeSeasonRecords(importedSeasonRecords));
+      const nextSeason = upsertBatchTributeSeasonRecords(importedSeasonRecords);
+      setSeasonStats(nextSeason);
+      setAchievementsStore(syncBadgeAchievementsFromSeason(nextSeason).store);
     }
     setSimConfig((prev) => ({
       ...prev,
@@ -484,7 +503,9 @@ export default function App() {
 
   const recordIfResults = (page: SimulationPage, sessionId: string) => {
     if (page.kind === 'results' && sessionId) {
-      setSeasonStats(recordCompletedGameToSeason(page, sessionId));
+      const nextSeason = recordCompletedGameToSeason(page, sessionId);
+      setSeasonStats(nextSeason);
+      setAchievementsStore(recordCompletedGameAchievements(page, sessionId, nextSeason).store);
     }
   };
 
@@ -684,6 +705,16 @@ export default function App() {
             >
               Mechanics Guide
             </button>
+            <button
+              type="button"
+              onClick={() => setAchievementsOpen(true)}
+              className="hover:text-[#D4AF37] transition-colors whitespace-nowrap shrink-0 cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <span>Achievements</span>
+              <span className="text-xs font-mono tabular-nums text-[#D4AF37]/80">
+                {Object.keys(achievementsStore.unlocked).length}/{USER_ACHIEVEMENT_DEFINITIONS.length}
+              </span>
+            </button>
           </nav>
 
           {/* Zone 3: Single Primary Action */}
@@ -741,6 +772,7 @@ export default function App() {
             onUnlockAllTributes={handleUnlockAllTributes}
             onRerollSingleTribute={handleRerollSingleTribute}
             onUploadSingleTribute={handleUploadSingleTributeToSlot}
+            onAchievementsUpdated={refreshAchievements}
           />
         ) : activePage?.kind === 'results' ? (
           <ResultsPage
@@ -754,6 +786,7 @@ export default function App() {
             seasonStats={seasonStats}
             onResetSeasonStats={handleResetSeasonStats}
             onRemoveSeasonTribute={handleRemoveSeasonTribute}
+            onAchievementsUpdated={refreshAchievements}
           />
         ) : activePage ? (
           <SimulationView
@@ -789,6 +822,13 @@ export default function App() {
       />
 
       <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
+
+      <AchievementsModal
+        open={achievementsOpen}
+        onClose={() => setAchievementsOpen(false)}
+        store={achievementsStore}
+        onResetAchievements={() => setAchievementsStore(resetUserAchievements())}
+      />
     </div>
   );
 }

@@ -350,7 +350,7 @@ export function generateKillBlowMessage(
   options?: {
     finalEventType?: 'mutts' | 'lizard_mutts' | 'dome' | 'flood' | 'birds' | 'blizzard' | null;
   }
-): { message: string; causeOfDeath: string } {
+): { message: string; causeOfDeath: string; isGruesomeEvil?: boolean } {
   const a = attacker.name;
   const vName = victim.name;
   const ap = getPronouns(attacker);
@@ -514,7 +514,7 @@ export function generateKillBlowMessage(
       ],
     ];
     const picked = pickRandom(cruelPool);
-    return { message: picked[0], causeOfDeath: picked[1] };
+    return { message: picked[0], causeOfDeath: picked[1], isGruesomeEvil: true };
   }
 
   // Good-morality specific cleaner / less cruel kill variations (where morality makes a difference)
@@ -1005,27 +1005,40 @@ export function generateKillBlowMessage(
     ],
   };
 
-  let pool: [string, string][] = templates[weapon.id] ? [...templates[weapon.id]] : [];
+  type TaggedKillEntry = { message: string; causeOfDeath: string; isGruesomeEvil?: boolean };
+  const toTagged = (
+    list: [string, string][],
+    isGruesomeEvil = false
+  ): TaggedKillEntry[] =>
+    list.map(([message, causeOfDeath]) => ({
+      message,
+      causeOfDeath,
+      ...(isGruesomeEvil ? { isGruesomeEvil: true } : {}),
+    }));
+
+  let pool: TaggedKillEntry[] = templates[weapon.id] ? toTagged(templates[weapon.id]) : [];
   if (effMorality === 'good' && goodTemplates[weapon.id]) {
     // Prefer cleaner good-morality variations 60% of the time when available
+    const goodPool = toTagged(goodTemplates[weapon.id]!);
     if (rollChance(0.6)) {
-      pool = goodTemplates[weapon.id]!;
+      pool = goodPool;
     } else {
-      pool = [...pool, ...goodTemplates[weapon.id]!];
+      pool = [...pool, ...goodPool];
     }
   } else if (effMorality === 'evil' && evilExtraTemplates[weapon.id]) {
-    pool = [...pool, ...evilExtraTemplates[weapon.id]!, ...evilExtraTemplates[weapon.id]!];
+    const evilPool = toTagged(evilExtraTemplates[weapon.id]!, true);
+    pool = [...pool, ...evilPool, ...evilPool];
   }
 
-  const entry =
+  const entry: TaggedKillEntry =
     pool.length > 0
       ? pickRandom(pool)
-      : ([
-          `${a} kills ${vName} with ${wepPhrase}.`,
-          `killed by ${a}'s ${wepName}`,
-        ] as [string, string]);
+      : {
+          message: `${a} kills ${vName} with ${wepPhrase}.`,
+          causeOfDeath: `killed by ${a}'s ${wepName}`,
+        };
 
-  return { message: entry[0], causeOfDeath: entry[1] };
+  return entry;
 }
 
 export function generateWoundMessage(

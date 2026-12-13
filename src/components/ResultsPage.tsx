@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  Award,
   BookOpen,
   ChevronDown,
   ChevronLeft,
@@ -35,7 +36,8 @@ import {
   buildTributeExportSourceFromSnapshot,
   downloadSingleTributeFile,
 } from '../engine/tributeFile';
-import { LOCATION_LABELS, LocationId, SimulationPage } from '../engine/types';
+import { LOCATION_LABELS, LocationId, SimulationPage, TributeBadgeId } from '../engine/types';
+import { TRIBUTE_BADGE_MAP } from '../engine/badgesAndAchievements';
 import { RelationshipKillGraph } from './RelationshipKillGraph';
 import { TributeAvatar } from './TributeAvatar';
 import { TributeTimelineModal } from './TributeTimelineModal';
@@ -51,11 +53,13 @@ interface ResultsPageProps {
   seasonStats: SeasonStatsStore;
   onResetSeasonStats: () => void;
   onRemoveSeasonTribute: (key: string) => void;
+  onAchievementsUpdated?: () => void;
 }
 
 type ResultsSectionKey =
   | 'standings'
   | 'trophies'
+  | 'badges'
   | 'graph'
   | 'season'
   | 'deaths'
@@ -127,14 +131,17 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   seasonStats,
   onResetSeasonStats,
   onRemoveSeasonTribute,
+  onAchievementsUpdated,
 }) => {
   const [heroFailed, setHeroFailed] = useState(false);
   const [timelineTributeId, setTimelineTributeId] = useState<string | null>(null);
+  const [expandedSeasonKey, setExpandedSeasonKey] = useState<string | null>(null);
   const [collapsedSections, setCollapsedSections] = useState<
     Record<ResultsSectionKey, boolean>
   >({
     standings: false,
     trophies: false,
+    badges: false,
     graph: false,
     season: false,
     deaths: false,
@@ -145,6 +152,27 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     revenge: false,
     events: false,
   });
+
+  const earnedBadgesByBadge = useMemo(() => {
+    const map = new Map<
+      TributeBadgeId,
+      { tributeId: string; name: string; district: number }[]
+    >();
+    for (const snap of page.rosterSnapshot ?? []) {
+      for (const bid of snap.earnedBadgesThisGame ?? []) {
+        const list = map.get(bid) ?? [];
+        if (!list.some((x) => x.tributeId === snap.id)) {
+          list.push({ tributeId: snap.id, name: snap.name, district: snap.district });
+        }
+        map.set(bid, list);
+      }
+    }
+    return Array.from(map.entries()).map(([badgeId, earners]) => ({
+      badgeId,
+      def: TRIBUTE_BADGE_MAP[badgeId],
+      earners,
+    }));
+  }, [page.rosterSnapshot]);
 
   const toggleSection = (key: ResultsSectionKey) => {
     setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -435,13 +463,14 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                     <td className="py-3 px-5 text-right whitespace-nowrap">
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
                           downloadSingleTributeFile(
                             buildTributeExportSourceFromSnapshot(r),
                             getSeasonRecordByName(seasonStats, r.name)
-                          )
-                        }
-                        title={`Download ${r.name} with all attributes & season stats`}
+                          );
+                          onAchievementsUpdated?.();
+                        }}
+                        title={`Download ${r.name} with all attributes, season stats & badges`}
                         className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-md hover:border-[#D4AF37] hover:text-[#D4AF37] transition-colors cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" />
@@ -555,6 +584,58 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                 </div>
               );
             })}
+          </div>
+        )}
+      </CollapsibleSection>
+
+      {/* Tribute Badges Earned This Game */}
+      <CollapsibleSection
+        title={
+          <>
+            <Award className="w-5 h-5 text-[#D4AF37]" />
+            <span>Tribute Badges Earned</span>
+          </>
+        }
+        meta={`${earnedBadgesByBadge.length} ${earnedBadgesByBadge.length === 1 ? 'Badge' : 'Badges'} Earned`}
+        isCollapsed={collapsedSections.badges}
+        onToggle={() => toggleSection('badges')}
+      >
+        {earnedBadgesByBadge.length === 0 ? (
+          <p className="text-sm text-[#94A3B8]">
+            No tribute badges were earned during this game.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {earnedBadgesByBadge.map(({ badgeId, def, earners }) => (
+              <div
+                key={badgeId}
+                className="bg-[#0F1419] border border-[#2A3441] rounded-lg p-3.5 space-y-2"
+              >
+                <div>
+                  <h3 className="text-sm font-bold text-[#D4AF37] leading-snug">
+                    {def?.name ?? badgeId}
+                  </h3>
+                  <p className="text-xs text-[#94A3B8] leading-snug mt-0.5">
+                    {def?.description ?? ''}
+                  </p>
+                </div>
+                <div className="pt-1.5 border-t border-[#2A3441]/70 text-xs text-[#E6ECF2] leading-relaxed">
+                  {earners.map((e, idx) => (
+                    <React.Fragment key={e.tributeId}>
+                      {idx > 0 && <span className="text-[#64748B]"> · </span>}
+                      <button
+                        type="button"
+                        onClick={() => setTimelineTributeId(e.tributeId)}
+                        className="font-semibold hover:text-[#D4AF37] transition-colors cursor-pointer"
+                      >
+                        {e.name}
+                      </button>
+                      <span className="text-[#64748B] ml-1">D{e.district}</span>
+                    </React.Fragment>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </CollapsibleSection>
@@ -698,91 +779,159 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#2A3441]">
-                {seasonLeaderboard.map((entry, idx) => (
-                  <tr key={entry.key} className="text-[#CBD5E1]">
-                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#64748B]">
-                      {idx + 1}
-                    </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        <TributeAvatar
-                          src={entry.avatarUrl}
-                          name={entry.name}
-                          size="xs"
-                        />
-                        <span className="font-semibold text-[#F8FAFC]">
-                          {entry.name}
-                        </span>
-                        <span className="text-[#64748B] font-mono tabular-nums">
-                          D{entry.lastDistrict}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right">
-                      {entry.gamesPlayed}
-                    </td>
-                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right font-semibold text-[#D4AF37]">
-                      {entry.wins}
-                    </td>
-                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right">
-                      {entry.totalKills}
-                    </td>
-                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#F472B6]">
-                      {entry.totalRomances}
-                    </td>
-                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#F9A8D4]">
-                      {entry.totalSex ?? 0}
-                    </td>
-                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#FB7185]">
-                      {entry.totalAffairs ?? 0}
-                    </td>
-                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#C084FC]">
-                      {entry.totalBetrayals}
-                    </td>
-                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#34D399]">
-                      {entry.totalGoodDeeds ?? 0}
-                    </td>
-                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#F87171]">
-                      {entry.totalBadDeeds ?? 0}
-                    </td>
-                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#FBBF24]">
-                      {Number.isInteger(entry.totalFundsReceived ?? 0)
-                        ? entry.totalFundsReceived ?? 0
-                        : (entry.totalFundsReceived ?? 0).toFixed(1)}
-                    </td>
-                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#D4AF37]">
-                      {entry.totalTrophies ?? 0}
-                    </td>
-                    <td className="py-2.5 px-2.5 font-mono tabular-nums text-right">
-                      #{(entry.placementSum / Math.max(1, entry.gamesPlayed)).toFixed(1)}
-                    </td>
-                    <td className="py-2.5 px-4 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            downloadSingleTributeFile(
-                              buildTributeExportSourceFromSeasonRecord(entry),
-                              entry
-                            )
-                          }
-                          title={`Download ${entry.name} with all attributes & season stats`}
-                          className="p-1 text-[#94A3B8] hover:text-[#D4AF37] rounded transition-colors cursor-pointer"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onRemoveSeasonTribute(entry.key)}
-                          title={`Remove ${entry.name} from Season Leaderboard`}
-                          className="p-1 text-[#94A3B8] hover:text-[#FCA5A5] rounded transition-colors cursor-pointer"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {seasonLeaderboard.map((entry, idx) => {
+                  const badgeList = entry.badges ?? [];
+                  const isExpanded = expandedSeasonKey === entry.key;
+                  return (
+                    <React.Fragment key={entry.key}>
+                      <tr className="text-[#CBD5E1]">
+                        <td className="py-2.5 px-4 font-mono tabular-nums text-[#64748B]">
+                          {idx + 1}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <div className="flex items-center gap-2">
+                            <TributeAvatar
+                              src={entry.avatarUrl}
+                              name={entry.name}
+                              size="xs"
+                            />
+                            <span className="font-semibold text-[#F8FAFC]">
+                              {entry.name}
+                            </span>
+                            <span className="text-[#64748B] font-mono tabular-nums">
+                              D{entry.lastDistrict}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-2.5 font-mono tabular-nums text-right">
+                          {entry.gamesPlayed}
+                        </td>
+                        <td className="py-2.5 px-2.5 font-mono tabular-nums text-right font-semibold text-[#D4AF37]">
+                          {entry.wins}
+                        </td>
+                        <td className="py-2.5 px-2.5 font-mono tabular-nums text-right">
+                          {entry.totalKills}
+                        </td>
+                        <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#F472B6]">
+                          {entry.totalRomances}
+                        </td>
+                        <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#F9A8D4]">
+                          {entry.totalSex ?? 0}
+                        </td>
+                        <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#FB7185]">
+                          {entry.totalAffairs ?? 0}
+                        </td>
+                        <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#C084FC]">
+                          {entry.totalBetrayals}
+                        </td>
+                        <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#34D399]">
+                          {entry.totalGoodDeeds ?? 0}
+                        </td>
+                        <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#F87171]">
+                          {entry.totalBadDeeds ?? 0}
+                        </td>
+                        <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#FBBF24]">
+                          {Number.isInteger(entry.totalFundsReceived ?? 0)
+                            ? entry.totalFundsReceived ?? 0
+                            : (entry.totalFundsReceived ?? 0).toFixed(1)}
+                        </td>
+                        <td className="py-2.5 px-2.5 font-mono tabular-nums text-right text-[#D4AF37]">
+                          {entry.totalTrophies ?? 0}
+                        </td>
+                        <td className="py-2.5 px-2.5 font-mono tabular-nums text-right">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedSeasonKey(isExpanded ? null : entry.key)
+                            }
+                            title={`Inspect ${entry.name}'s badges & career peaks`}
+                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded transition-colors cursor-pointer ${
+                              badgeList.length > 0
+                                ? 'text-[#D4AF37] hover:bg-[#D4AF37]/15 font-semibold'
+                                : 'text-[#64748B] hover:text-[#CBD5E1]'
+                            }`}
+                          >
+                            <Award className="w-3 h-3 shrink-0" />
+                            <span>{badgeList.length}</span>
+                          </button>
+                        </td>
+                        <td className="py-2.5 px-2.5 font-mono tabular-nums text-right">
+                          #{(entry.placementSum / Math.max(1, entry.gamesPlayed)).toFixed(1)}
+                        </td>
+                        <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                downloadSingleTributeFile(
+                                  buildTributeExportSourceFromSeasonRecord(entry),
+                                  entry
+                                );
+                                onAchievementsUpdated?.();
+                              }}
+                              title={`Download ${entry.name} with all attributes, season stats & badges`}
+                              className="p-1 text-[#94A3B8] hover:text-[#D4AF37] rounded transition-colors cursor-pointer"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onRemoveSeasonTribute(entry.key)}
+                              title={`Remove ${entry.name} from Season Leaderboard`}
+                              className="p-1 text-[#94A3B8] hover:text-[#FCA5A5] rounded transition-colors cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr className="bg-[#0F1419]/80">
+                          <td
+                            colSpan={SEASON_SORT_COLUMNS.length + 2}
+                            className="px-5 py-3.5"
+                          >
+                            <div className="space-y-2.5">
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#94A3B8]">
+                                <span className="font-semibold text-[#E6ECF2]">
+                                  {entry.name} — Career Badges ({badgeList.length}/46)
+                                </span>
+                                <span className="font-mono tabular-nums text-[11px]">
+                                  Win Streak: {entry.currentWinStreak ?? 0} (Best {entry.bestWinStreak ?? 0}) · Best Kills: {entry.bestSingleGameKills ?? 0} · Peak Combat: {entry.bestPeakCombatScore ?? 0} · Peak Pop: {entry.bestPeakPopularity ?? 0} · Max Haters: {entry.maxSimultaneousHaters ?? 0}
+                                </span>
+                              </div>
+                              {badgeList.length === 0 ? (
+                                <p className="text-xs text-[#64748B]">
+                                  No badges earned yet.
+                                </p>
+                              ) : (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                                  {badgeList.map((bid) => {
+                                    const def = TRIBUTE_BADGE_MAP[bid];
+                                    if (!def) return null;
+                                    return (
+                                      <div
+                                        key={bid}
+                                        className="px-2.5 py-1.5 rounded-lg bg-[#181F26] border border-[#2A3441]"
+                                      >
+                                        <div className="text-xs font-semibold text-[#D4AF37]">
+                                          {def.name}
+                                        </div>
+                                        <div className="text-[11px] text-[#94A3B8] leading-snug">
+                                          {def.description}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -1,4 +1,9 @@
-import { Courage, Morality, Pronouns, SimulationPage } from './types';
+import { Courage, Morality, Pronouns, SimulationPage, TributeBadgeId } from './types';
+import {
+  applyCareerBadgesToRecord,
+  evaluateSingleGameBadgesForTribute,
+  sanitizeBadgeList,
+} from './badgesAndAchievements';
 
 export interface SeasonTributeRecord {
   key: string; // normalized lowercase name
@@ -25,6 +30,16 @@ export interface SeasonTributeRecord {
   totalTrophies: number;
   placementSum: number;
   bestPlacement: number;
+  currentWinStreak?: number;
+  bestWinStreak?: number;
+  bestSingleGameKills?: number;
+  bestSingleGameRomances?: number;
+  bestSingleGameSex?: number;
+  bestSingleGameTrophies?: number;
+  bestPeakPopularity?: number;
+  bestPeakCombatScore?: number;
+  maxSimultaneousHaters?: number;
+  badges?: TributeBadgeId[];
 }
 
 export interface SeasonStatsStore {
@@ -46,6 +61,7 @@ export type SeasonSortKey =
   | 'totalBadDeeds'
   | 'totalFundsReceived'
   | 'totalTrophies'
+  | 'badges'
   | 'avgPlace';
 
 export type SortDirection = 'asc' | 'desc';
@@ -67,6 +83,7 @@ export const SEASON_SORT_COLUMNS: {
   { key: 'totalBadDeeds', label: 'Bad', align: 'right' },
   { key: 'totalFundsReceived', label: 'Funds', align: 'right' },
   { key: 'totalTrophies', label: 'Trophies', align: 'right' },
+  { key: 'badges', label: 'Badges', align: 'right' },
   { key: 'avgPlace', label: 'Avg Place', align: 'right' },
 ];
 
@@ -106,6 +123,8 @@ export function sortSeasonRecords(
         return rec.totalFundsReceived ?? 0;
       case 'totalTrophies':
         return rec.totalTrophies ?? 0;
+      case 'badges':
+        return rec.badges?.length ?? 0;
       case 'avgPlace':
         return getAvgPlace(rec);
     }
@@ -136,6 +155,30 @@ export function sortSeasonRecords(
 
 const STORAGE_KEY = 'uhg_season_stats_v1';
 
+function normalizeSeasonRecord(rec: SeasonTributeRecord): SeasonTributeRecord {
+  const normalized: SeasonTributeRecord = {
+    ...rec,
+    totalGoodDeeds: rec.totalGoodDeeds ?? 0,
+    totalBadDeeds: rec.totalBadDeeds ?? 0,
+    totalSex: rec.totalSex ?? 0,
+    totalAffairs: rec.totalAffairs ?? 0,
+    totalFundsReceived: rec.totalFundsReceived ?? 0,
+    totalTrophies: rec.totalTrophies ?? 0,
+    currentWinStreak: rec.currentWinStreak ?? 0,
+    bestWinStreak: Math.max(rec.bestWinStreak ?? 0, rec.currentWinStreak ?? 0),
+    bestSingleGameKills: rec.bestSingleGameKills ?? 0,
+    bestSingleGameRomances: rec.bestSingleGameRomances ?? 0,
+    bestSingleGameSex: rec.bestSingleGameSex ?? 0,
+    bestSingleGameTrophies: rec.bestSingleGameTrophies ?? 0,
+    bestPeakPopularity: rec.bestPeakPopularity ?? 0,
+    bestPeakCombatScore: rec.bestPeakCombatScore ?? 0,
+    maxSimultaneousHaters: rec.maxSimultaneousHaters ?? 0,
+    badges: sanitizeBadgeList(rec.badges),
+  };
+  applyCareerBadgesToRecord(normalized);
+  return normalized;
+}
+
 export function loadSeasonStats(): SeasonStatsStore {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -147,15 +190,7 @@ export function loadSeasonStats(): SeasonStatsStore {
     const normalizedTributes: Record<string, SeasonTributeRecord> = {};
     for (const [k, rec] of Object.entries(parsed.tributes)) {
       if (!rec) continue;
-      normalizedTributes[k] = {
-        ...rec,
-        totalGoodDeeds: rec.totalGoodDeeds ?? 0,
-        totalBadDeeds: rec.totalBadDeeds ?? 0,
-        totalSex: rec.totalSex ?? 0,
-        totalAffairs: rec.totalAffairs ?? 0,
-        totalFundsReceived: rec.totalFundsReceived ?? 0,
-        totalTrophies: rec.totalTrophies ?? 0,
-      };
+      normalizedTributes[k] = normalizeSeasonRecord(rec);
     }
     return {
       gamesPlayed: parsed.gamesPlayed,
@@ -227,17 +262,11 @@ export function upsertBatchTributeSeasonRecords(
   for (const record of records) {
     const key = record.name.trim().toLowerCase();
     if (!key || record.gamesPlayed <= 0) continue;
-    nextTributes[key] = {
+    nextTributes[key] = normalizeSeasonRecord({
       ...record,
       key,
       name: record.name.trim(),
-      totalGoodDeeds: record.totalGoodDeeds ?? 0,
-      totalBadDeeds: record.totalBadDeeds ?? 0,
-      totalSex: record.totalSex ?? 0,
-      totalAffairs: record.totalAffairs ?? 0,
-      totalFundsReceived: record.totalFundsReceived ?? 0,
-      totalTrophies: record.totalTrophies ?? 0,
-    };
+    });
     if (record.gamesPlayed > maxGames) {
       maxGames = record.gamesPlayed;
     }
@@ -273,8 +302,13 @@ export function recordCompletedGameToSeason(
 
   const romanceCountById = new Map<string, number>();
   for (const r of resultsPage.allRomances ?? []) {
-    romanceCountById.set(r.tributeAId, (romanceCountById.get(r.tributeAId) ?? 0) + 1);
-    romanceCountById.set(r.tributeBId, (romanceCountById.get(r.tributeBId) ?? 0) + 1);
+    const participants =
+      r.memberIds && r.memberIds.length > 0
+        ? Array.from(new Set(r.memberIds))
+        : Array.from(new Set([r.tributeAId, r.tributeBId]));
+    for (const pid of participants) {
+      romanceCountById.set(pid, (romanceCountById.get(pid) ?? 0) + 1);
+    }
   }
 
   const betrayalCountById = new Map<string, number>();
@@ -283,9 +317,13 @@ export function recordCompletedGameToSeason(
   }
 
   const trophyCountById = new Map<string, number>();
+  const darwinWinnerIds = new Set<string>();
   for (const award of resultsPage.allTrophies ?? []) {
     for (const w of award.winners ?? []) {
       trophyCountById.set(w.tributeId, (trophyCountById.get(w.tributeId) ?? 0) + 1);
+      if (award.id === 'darwin_award') {
+        darwinWinnerIds.add(w.tributeId);
+      }
     }
   }
 
@@ -308,8 +346,27 @@ export function recordCompletedGameToSeason(
     const gameAffairs = t.affairsCount ?? 0;
     const gameFunds = Math.round((t.totalDonationFunds ?? 0) * 10) / 10;
     const gameTrophies = trophyCountById.get(t.id) ?? 0;
+    const gameRomances = romanceCountById.get(t.id) ?? 0;
+    const gbs = t.gameBadgeStats;
+    const gamePeakPop = Math.round((gbs?.highestPopularity ?? t.popularity ?? 0) * 10) / 10;
+    const gamePeakCombat = gbs?.highestCombatScore ?? 0;
+    const gameMaxHaters = gbs?.maxSimultaneousHaters ?? 0;
+    const singleGameBadges =
+      t.earnedBadgesThisGame && t.earnedBadgesThisGame.length > 0
+        ? t.earnedBadgesThisGame
+        : evaluateSingleGameBadgesForTribute({
+            snapshot: t,
+            isWin,
+            placement,
+            gameRomances,
+            gameSex,
+            gameTrophies,
+            wonDarwinAward: darwinWinnerIds.has(t.id),
+          });
 
     const existing = store.tributes[key];
+    const prevBadges = new Set<TributeBadgeId>(existing?.badges ?? []);
+
     if (existing) {
       existing.name = t.name;
       existing.lastDistrict = t.district;
@@ -323,8 +380,13 @@ export function recordCompletedGameToSeason(
       existing.courage = t.courage;
       existing.gamesPlayed += 1;
       existing.wins += isWin ? 1 : 0;
+      existing.currentWinStreak = isWin ? (existing.currentWinStreak ?? 0) + 1 : 0;
+      existing.bestWinStreak = Math.max(
+        existing.bestWinStreak ?? 0,
+        existing.currentWinStreak
+      );
       existing.totalKills += t.kills;
-      existing.totalRomances += romanceCountById.get(t.id) ?? 0;
+      existing.totalRomances += gameRomances;
       existing.totalBetrayals += betrayalCountById.get(t.id) ?? 0;
       existing.totalGoodDeeds = (existing.totalGoodDeeds ?? 0) + gameGoodDeeds;
       existing.totalBadDeeds = (existing.totalBadDeeds ?? 0) + gameBadDeeds;
@@ -335,8 +397,41 @@ export function recordCompletedGameToSeason(
       existing.totalTrophies = (existing.totalTrophies ?? 0) + gameTrophies;
       existing.placementSum += placement;
       existing.bestPlacement = Math.min(existing.bestPlacement, placement);
+      existing.bestSingleGameKills = Math.max(existing.bestSingleGameKills ?? 0, t.kills);
+      existing.bestSingleGameRomances = Math.max(
+        existing.bestSingleGameRomances ?? 0,
+        gameRomances
+      );
+      existing.bestSingleGameSex = Math.max(existing.bestSingleGameSex ?? 0, gameSex);
+      existing.bestSingleGameTrophies = Math.max(
+        existing.bestSingleGameTrophies ?? 0,
+        gameTrophies
+      );
+      existing.bestPeakPopularity = Math.max(
+        existing.bestPeakPopularity ?? 0,
+        gamePeakPop
+      );
+      existing.bestPeakCombatScore = Math.max(
+        existing.bestPeakCombatScore ?? 0,
+        gamePeakCombat
+      );
+      existing.maxSimultaneousHaters = Math.max(
+        existing.maxSimultaneousHaters ?? 0,
+        gameMaxHaters
+      );
+      const mergedBadges = new Set<TributeBadgeId>([
+        ...(existing.badges ?? []),
+        ...singleGameBadges,
+      ]);
+      existing.badges = Array.from(mergedBadges);
+      applyCareerBadgesToRecord(existing);
+
+      const newlyUnlockedCareer = (existing.badges ?? []).filter((b) => !prevBadges.has(b));
+      t.earnedBadgesThisGame = Array.from(
+        new Set<TributeBadgeId>([...singleGameBadges, ...newlyUnlockedCareer])
+      );
     } else {
-      store.tributes[key] = {
+      const created: SeasonTributeRecord = {
         key,
         name: t.name,
         lastDistrict: t.district,
@@ -350,8 +445,10 @@ export function recordCompletedGameToSeason(
         courage: t.courage,
         gamesPlayed: 1,
         wins: isWin ? 1 : 0,
+        currentWinStreak: isWin ? 1 : 0,
+        bestWinStreak: isWin ? 1 : 0,
         totalKills: t.kills,
-        totalRomances: romanceCountById.get(t.id) ?? 0,
+        totalRomances: gameRomances,
         totalBetrayals: betrayalCountById.get(t.id) ?? 0,
         totalGoodDeeds: gameGoodDeeds,
         totalBadDeeds: gameBadDeeds,
@@ -361,10 +458,24 @@ export function recordCompletedGameToSeason(
         totalTrophies: gameTrophies,
         placementSum: placement,
         bestPlacement: placement,
+        bestSingleGameKills: t.kills,
+        bestSingleGameRomances: gameRomances,
+        bestSingleGameSex: gameSex,
+        bestSingleGameTrophies: gameTrophies,
+        bestPeakPopularity: gamePeakPop,
+        bestPeakCombatScore: gamePeakCombat,
+        maxSimultaneousHaters: gameMaxHaters,
+        badges: [...singleGameBadges],
       };
+      applyCareerBadgesToRecord(created);
+      store.tributes[key] = created;
+      t.earnedBadgesThisGame = Array.from(
+        new Set<TributeBadgeId>([...singleGameBadges, ...(created.badges ?? [])])
+      );
     }
   }
 
   saveSeasonStats(store);
   return store;
 }
+

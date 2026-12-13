@@ -231,6 +231,7 @@ export interface TributeState {
   hatedTributes: HateEntry[];
   killedLoverOfIds: string[];
   forgivenLoverKillerBetrayalIds: string[];
+  forgivenLoverKillerIds?: string[];
   killedLoverDetails: {
     widowId: string;
     partnerId: string;
@@ -359,6 +360,127 @@ export interface TributeCareerStats {
   badDeedsCommitted: number;
   badDeedDetails: string[];
   orgyCount?: number;
+  bloodbathKills?: number;
+  wonBloodbathFullLoot?: boolean;
+  foughtBeforeFinale?: boolean;
+  wonOutnumbered1v3Plus?: boolean;
+  tributesTrapped?: number;
+  poisonedWithNightlock?: boolean;
+  joinedHatedTeam?: boolean;
+  fullMutinyTakeover?: boolean;
+  selfSacrificed?: boolean;
+  starCrossedFinale?: boolean;
+  inPolycule3Plus?: boolean;
+  inLoverKillerRomance?: boolean;
+  caughtInAffair?: boolean;
+  uncaughtAffair?: boolean;
+  maxSimultaneousHaters?: number;
+  mercyKilledInFinalEvent?: boolean;
+  killedBear?: boolean;
+  recoveredFrom3Insanity?: boolean;
+  acquiredTrident?: boolean;
+  avengedLover?: boolean;
+}
+
+export type TributeBadgeId =
+  | 'pacifist_victor'
+  | 'bloodbath_champion'
+  | 'unscathed_victor'
+  | 'against_all_odds'
+  | 'underdog'
+  | 'back_to_back_victor'
+  | 'nine_lives'
+  | 'ghost_in_the_woods'
+  | 'apex_predator'
+  | 'reaper'
+  | 'even_fight'
+  | 'master_trapper'
+  | 'this_tastes_funny'
+  | 'silver_tongued_devil'
+  | 'mastermind'
+  | 'the_ultimate_price'
+  | 'star_crossed'
+  | 'polycule_pioneer'
+  | 'forbidden_love'
+  | 'life_of_the_party'
+  | 'homewrecker'
+  | 'super_secret_sex_scandal'
+  | 'public_enemy_1'
+  | 'capitol_darling'
+  | 'mercy'
+  | 'lightning_rod'
+  | 'beast_slayer'
+  | 'back_from_the_brink'
+  | 'one_man_army'
+  | 'king_of_the_sea'
+  | 'cupid'
+  | 'super_seducer'
+  | 'professional_sex_haver'
+  | 'genghis_khan'
+  | 'scandalous'
+  | 'trophy_collector'
+  | 'backstabber'
+  | 'the_top_1_percent'
+  | 'another_one'
+  | 'veteran'
+  | 'patron_saint'
+  | 'antichrist'
+  | 'the_trophy_badge'
+  | 'dumb_ways_to_die'
+  | 'vengeance'
+  | 'the_badge_badge';
+
+export interface TributeGameBadgeStats {
+  criticalInjuriesReceived: number;
+  timesSpared: number;
+  highestPopularity: number;
+  highestCombatScore: number;
+  struckByLightning: boolean;
+  orgyCount: number;
+  bloodbathKills: number;
+  wonBloodbathFullLoot: boolean;
+  foughtBeforeFinale: boolean;
+  wonOutnumbered1v3Plus: boolean;
+  tributesTrapped: number;
+  poisonedWithNightlock: boolean;
+  joinedHatedTeam: boolean;
+  fullMutinyTakeover: boolean;
+  selfSacrificed: boolean;
+  starCrossedFinale: boolean;
+  inPolycule3Plus: boolean;
+  inLoverKillerRomance: boolean;
+  caughtInAffair: boolean;
+  uncaughtAffair: boolean;
+  maxSimultaneousHaters: number;
+  mercyKilledInFinalEvent: boolean;
+  killedBear: boolean;
+  recoveredFrom3Insanity: boolean;
+  acquiredTrident: boolean;
+  avengedLover: boolean;
+}
+
+export interface GameAchievementFlags {
+  noVictor?: boolean;
+  starCrossedVictors?: boolean;
+  doubleTragedy?: boolean;
+  tragicPolycule?: boolean;
+  theStandoff?: boolean;
+  bloodbathDeaths?: number;
+  startingTributeCount?: number;
+  repeatOrgyOccurred?: boolean;
+  forgiveAndForget?: boolean;
+  courtroomDrama?: boolean;
+  anythingForLove?: boolean;
+  redWedding?: boolean;
+  ultimateSacrifice?: boolean;
+  friendlyFireKill?: boolean;
+  davidVsGoliath?: boolean;
+  nightlockEatingDeath?: boolean;
+  mercyInTheMadness?: boolean;
+  caughtRedHanded?: boolean;
+  smiteMe?: boolean;
+  herpesTransmitted?: boolean;
+  loverKillerApologyAccepted?: boolean;
 }
 
 export interface TrophyWinner {
@@ -583,6 +705,8 @@ export interface TributeSnapshot {
   sexCount: number;
   spotlightPopularityBonus: number;
   causeOfDeath: string | null;
+  gameBadgeStats?: TributeGameBadgeStats;
+  earnedBadgesThisGame?: TributeBadgeId[];
 }
 
 export interface TeamSnapshot {
@@ -786,6 +910,9 @@ export interface SimulationPage {
   allBetrayals?: BetrayalRecord[];
   allRevenges?: RevengeRecord[];
   allTrophies?: TrophyAward[];
+  finalEventType?: 'mutts' | 'lizard_mutts' | 'dome' | 'flood' | 'birds' | 'blizzard' | null;
+  orgyCount?: number;
+  gameAchievementFlags?: GameAchievementFlags;
 }
 
 export type PendingPhase =
@@ -873,6 +1000,9 @@ export interface EngineState {
   } | null;
   respectsDeferralDepth?: number;
   pendingRespects?: PendingRespectsEntry[];
+  achievementFlags: GameAchievementFlags;
+  inBloodbathPhase?: boolean;
+  inFinalePhase?: boolean;
   pendingLoverSacrificeSpotlights?: {
     survivorId: string;
     heroId: string;

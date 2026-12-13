@@ -1,5 +1,13 @@
 import { SeasonTributeRecord } from './seasonStats';
-import { Courage, Morality, Pronouns, TributeSetup, TributeSnapshot } from './types';
+import {
+  Courage,
+  Morality,
+  Pronouns,
+  TributeBadgeId,
+  TributeSetup,
+  TributeSnapshot,
+} from './types';
+import { sanitizeBadgeList, unlockSeasonHistorianAchievement } from './badgesAndAchievements';
 
 export interface ExportedTributeSeasonStats {
   gamesPlayed: number;
@@ -15,6 +23,16 @@ export interface ExportedTributeSeasonStats {
   totalTrophies: number;
   placementSum: number;
   bestPlacement: number;
+  currentWinStreak?: number;
+  bestWinStreak?: number;
+  bestSingleGameKills?: number;
+  bestSingleGameRomances?: number;
+  bestSingleGameSex?: number;
+  bestSingleGameTrophies?: number;
+  bestPeakPopularity?: number;
+  bestPeakCombatScore?: number;
+  maxSimultaneousHaters?: number;
+  badges?: TributeBadgeId[];
 }
 
 export interface ExportedTributeFile {
@@ -133,6 +151,16 @@ export function buildTributeFilePayload(
       totalTrophies: seasonRecord.totalTrophies ?? 0,
       placementSum: seasonRecord.placementSum,
       bestPlacement: seasonRecord.bestPlacement,
+      currentWinStreak: seasonRecord.currentWinStreak ?? 0,
+      bestWinStreak: seasonRecord.bestWinStreak ?? 0,
+      bestSingleGameKills: seasonRecord.bestSingleGameKills ?? 0,
+      bestSingleGameRomances: seasonRecord.bestSingleGameRomances ?? 0,
+      bestSingleGameSex: seasonRecord.bestSingleGameSex ?? 0,
+      bestSingleGameTrophies: seasonRecord.bestSingleGameTrophies ?? 0,
+      bestPeakPopularity: seasonRecord.bestPeakPopularity ?? 0,
+      bestPeakCombatScore: seasonRecord.bestPeakCombatScore ?? 0,
+      maxSimultaneousHaters: seasonRecord.maxSimultaneousHaters ?? 0,
+      badges: sanitizeBadgeList(seasonRecord.badges),
     };
   }
 
@@ -159,6 +187,7 @@ export function downloadSingleTributeFile(
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+  unlockSeasonHistorianAchievement();
 }
 
 function clampStat(val: unknown): number {
@@ -259,6 +288,8 @@ export function parseSingleTributeFile(
     const ss = root.seasonStats as Record<string, unknown>;
     const gamesPlayed = nonNegInt(ss.gamesPlayed, 0);
     if (gamesPlayed > 0) {
+      const currentWinStreak = nonNegInt(ss.currentWinStreak, 0);
+      const bestWinStreak = Math.max(currentWinStreak, nonNegInt(ss.bestWinStreak, 0));
       seasonStats = {
         gamesPlayed,
         wins: Math.min(gamesPlayed, nonNegInt(ss.wins, 0)),
@@ -273,6 +304,16 @@ export function parseSingleTributeFile(
         totalTrophies: nonNegInt(ss.totalTrophies, 0),
         placementSum: Math.max(gamesPlayed, nonNegInt(ss.placementSum, gamesPlayed)),
         bestPlacement: Math.max(1, nonNegInt(ss.bestPlacement, 1)),
+        currentWinStreak,
+        bestWinStreak,
+        bestSingleGameKills: nonNegInt(ss.bestSingleGameKills, 0),
+        bestSingleGameRomances: nonNegInt(ss.bestSingleGameRomances, 0),
+        bestSingleGameSex: nonNegInt(ss.bestSingleGameSex, 0),
+        bestSingleGameTrophies: nonNegInt(ss.bestSingleGameTrophies, 0),
+        bestPeakPopularity: nonNegDecimal(ss.bestPeakPopularity, 0),
+        bestPeakCombatScore: nonNegInt(ss.bestPeakCombatScore, 0),
+        maxSimultaneousHaters: nonNegInt(ss.maxSimultaneousHaters, 0),
+        badges: sanitizeBadgeList(ss.badges),
       };
     }
   }
