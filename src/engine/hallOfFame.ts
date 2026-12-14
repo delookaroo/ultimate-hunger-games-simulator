@@ -5,8 +5,13 @@ import {
   Pronouns,
   SimulationPage,
   TributeBadgeId,
+  TributeSetup,
 } from './types';
 import { sanitizeBadgeList } from './badgesAndAchievements';
+
+export const MAX_PAST_VICTORS = 50;
+export const MAX_SAVED_GAMES = 25;
+export const MAX_SAVED_TRIBUTES = 100;
 
 export type HallOfFameRecordId =
   | 'most_kills_single_game'
@@ -151,6 +156,21 @@ export interface HallOfFameSingleGameRecord {
   detail?: string;
 }
 
+export interface HallOfFameRecordSetNote {
+  recordId: HallOfFameRecordId;
+  title: string;
+  value: number;
+  unit: string;
+  holderName: string;
+  holderDistrict?: number;
+  detail?: string;
+}
+
+export interface HallOfFameAchievementNote {
+  id: string;
+  name: string;
+}
+
 export interface HallOfFameVictorEntry {
   gameNumber: number;
   gameSessionId: string;
@@ -166,6 +186,40 @@ export interface HallOfFameVictorEntry {
     avatarUrl?: string;
   }[];
   isNoVictor: boolean;
+  recordsSet?: HallOfFameRecordSetNote[];
+  achievementsUnlocked?: HallOfFameAchievementNote[];
+  startingRoster?: TributeSetup[];
+  resultsSnapshot?: SimulationPage;
+}
+
+export interface HallOfFameSavedGameEntry extends HallOfFameVictorEntry {
+  savedAt: string;
+}
+
+export interface HallOfFameSavedTributeEntry {
+  key: string;
+  name: string;
+  savedAt: string;
+  setup: TributeSetup;
+}
+
+export interface HallOfFameLifetimeStats {
+  totalGames: number;
+  singleVictorGames: number;
+  twoVictorGames: number;
+  noVictorGames: number;
+  tributeNameUsage: Record<string, { name: string; count: number }>;
+  totalDeaths: number;
+  totalKills: number;
+  totalRomances: number;
+  totalSex: number;
+  totalAffairs: number;
+  totalBetrayals: number;
+  totalGoodDeeds: number;
+  totalBadDeeds: number;
+  totalFunds: number;
+  totalTrophies: number;
+  totalBadgeAwards: number;
 }
 
 export interface HallOfFameTributeVictory {
@@ -239,20 +293,47 @@ export interface HallOfFameStore {
   gamesRecorded: number;
   recordedGameIds: string[];
   pastVictors: HallOfFameVictorEntry[];
+  savedGames: HallOfFameSavedGameEntry[];
+  savedTributes: HallOfFameSavedTributeEntry[];
   records: Partial<Record<HallOfFameRecordId, HallOfFameSingleGameRecord>>;
   /** Permanent tribute archive (stores victory histories + inducted legends even after Season Stats reset). */
   tributes: Record<string, HallOfFameLegendRecord>;
+  lifetimeStats: HallOfFameLifetimeStats;
 }
 
 const HALL_OF_FAME_STORAGE_KEY = 'uhg_hall_of_fame_v1';
+
+export function createEmptyLifetimeStats(): HallOfFameLifetimeStats {
+  return {
+    totalGames: 0,
+    singleVictorGames: 0,
+    twoVictorGames: 0,
+    noVictorGames: 0,
+    tributeNameUsage: {},
+    totalDeaths: 0,
+    totalKills: 0,
+    totalRomances: 0,
+    totalSex: 0,
+    totalAffairs: 0,
+    totalBetrayals: 0,
+    totalGoodDeeds: 0,
+    totalBadDeeds: 0,
+    totalFunds: 0,
+    totalTrophies: 0,
+    totalBadgeAwards: 0,
+  };
+}
 
 export function createEmptyHallOfFameStore(): HallOfFameStore {
   return {
     gamesRecorded: 0,
     recordedGameIds: [],
     pastVictors: [],
+    savedGames: [],
+    savedTributes: [],
     records: {},
     tributes: {},
+    lifetimeStats: createEmptyLifetimeStats(),
   };
 }
 
@@ -268,6 +349,83 @@ export function computeInductionReasons(rec: {
   if (rec.totalKills >= 50) reasons.push(`${rec.totalKills} Career Kills`);
   if ((rec.badges?.length ?? 0) >= 10) reasons.push(`${rec.badges.length} Tribute Badges`);
   return reasons;
+}
+
+function sanitizeAvatarForStorage(url?: string): string | undefined {
+  if (!url) return undefined;
+  // Keep remote/relative URLs and small data URIs; strip oversized inline data URLs from bulk game snapshots
+  if (url.startsWith('data:') && url.length > 24000) {
+    return undefined;
+  }
+  return url;
+}
+
+function compactRosterForStorage(roster?: TributeSetup[]): TributeSetup[] | undefined {
+  if (!roster || roster.length === 0) return undefined;
+  return roster.map((t) => ({
+    ...t,
+    avatarUrl: sanitizeAvatarForStorage(t.avatarUrl),
+  }));
+}
+
+function compactResultsPageForStorage(page: SimulationPage): SimulationPage {
+  return {
+    ...page,
+    entries: [],
+    introEntries: undefined,
+    locationSections: undefined,
+    outroEntries: undefined,
+    rosterSnapshot: (page.rosterSnapshot ?? []).map((t) => ({
+      ...t,
+      avatarUrl: sanitizeAvatarForStorage(t.avatarUrl),
+    })),
+  };
+}
+
+function normalizeLifetimeStats(
+  parsed: Partial<HallOfFameLifetimeStats> | undefined,
+  fallbackPastVictors: HallOfFameVictorEntry[],
+  fallbackGamesRecorded: number
+): HallOfFameLifetimeStats {
+  const base = createEmptyLifetimeStats();
+  if (!parsed || typeof parsed !== 'object') {
+    base.totalGames = Math.max(fallbackGamesRecorded, fallbackPastVictors.length);
+    for (const pv of fallbackPastVictors) {
+      if (pv.isNoVictor || pv.victors.length === 0) base.noVictorGames += 1;
+      else if (pv.victors.length >= 2) base.twoVictorGames += 1;
+      else base.singleVictorGames += 1;
+    }
+    return base;
+  }
+
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
+  const usage: Record<string, { name: string; count: number }> = {};
+  if (parsed.tributeNameUsage && typeof parsed.tributeNameUsage === 'object') {
+    for (const [k, val] of Object.entries(parsed.tributeNameUsage)) {
+      if (val && typeof val === 'object' && typeof val.name === 'string' && num(val.count) > 0) {
+        usage[k] = { name: val.name, count: num(val.count) };
+      }
+    }
+  }
+
+  return {
+    totalGames: Math.max(num(parsed.totalGames), fallbackGamesRecorded),
+    singleVictorGames: num(parsed.singleVictorGames),
+    twoVictorGames: num(parsed.twoVictorGames),
+    noVictorGames: num(parsed.noVictorGames),
+    tributeNameUsage: usage,
+    totalDeaths: num(parsed.totalDeaths),
+    totalKills: num(parsed.totalKills),
+    totalRomances: num(parsed.totalRomances),
+    totalSex: num(parsed.totalSex),
+    totalAffairs: num(parsed.totalAffairs),
+    totalBetrayals: num(parsed.totalBetrayals),
+    totalGoodDeeds: num(parsed.totalGoodDeeds),
+    totalBadDeeds: num(parsed.totalBadDeeds),
+    totalFunds: Math.round(num(parsed.totalFunds) * 10) / 10,
+    totalTrophies: num(parsed.totalTrophies),
+    totalBadgeAwards: num(parsed.totalBadgeAwards),
+  };
 }
 
 export function loadHallOfFame(): HallOfFameStore {
@@ -300,18 +458,32 @@ export function loadHallOfFame(): HallOfFameStore {
         };
       }
     }
+    const gamesRecorded =
+      typeof parsed.gamesRecorded === 'number' && parsed.gamesRecorded >= 0
+        ? parsed.gamesRecorded
+        : 0;
+    const pastVictors = Array.isArray(parsed.pastVictors)
+      ? parsed.pastVictors.slice(0, MAX_PAST_VICTORS)
+      : [];
+    const savedGames = Array.isArray(parsed.savedGames)
+      ? parsed.savedGames.slice(0, MAX_SAVED_GAMES)
+      : [];
+    const savedTributes = Array.isArray(parsed.savedTributes)
+      ? parsed.savedTributes.slice(0, MAX_SAVED_TRIBUTES)
+      : [];
+
     return {
-      gamesRecorded:
-        typeof parsed.gamesRecorded === 'number' && parsed.gamesRecorded >= 0
-          ? parsed.gamesRecorded
-          : 0,
+      gamesRecorded,
       recordedGameIds: Array.isArray(parsed.recordedGameIds)
         ? [...parsed.recordedGameIds]
         : [],
-      pastVictors: Array.isArray(parsed.pastVictors) ? [...parsed.pastVictors] : [],
+      pastVictors,
+      savedGames,
+      savedTributes,
       records:
         parsed.records && typeof parsed.records === 'object' ? { ...parsed.records } : {},
       tributes,
+      lifetimeStats: normalizeLifetimeStats(parsed.lifetimeStats, pastVictors, gamesRecorded),
     };
   } catch {
     return createEmptyHallOfFameStore();
@@ -321,8 +493,36 @@ export function loadHallOfFame(): HallOfFameStore {
 export function saveHallOfFame(store: HallOfFameStore): void {
   try {
     window.localStorage.setItem(HALL_OF_FAME_STORAGE_KEY, JSON.stringify(store));
+    return;
   } catch {
-    // Ignore storage quota errors gracefully
+    // Storage quota exceeded — progressively trim bulky snapshots from oldest unsaved pastVictors
+  }
+
+  try {
+    const trimmed: HallOfFameStore = {
+      ...store,
+      pastVictors: store.pastVictors.map((pv, idx) =>
+        idx >= 15 ? { ...pv, resultsSnapshot: undefined } : pv
+      ),
+    };
+    window.localStorage.setItem(HALL_OF_FAME_STORAGE_KEY, JSON.stringify(trimmed));
+    return;
+  } catch {
+    // Still too large; strip all pastVictors resultsSnapshots and older startingRosters
+  }
+
+  try {
+    const trimmedMore: HallOfFameStore = {
+      ...store,
+      pastVictors: store.pastVictors.map((pv, idx) => ({
+        ...pv,
+        resultsSnapshot: undefined,
+        startingRoster: idx >= 10 ? undefined : pv.startingRoster,
+      })),
+    };
+    window.localStorage.setItem(HALL_OF_FAME_STORAGE_KEY, JSON.stringify(trimmedMore));
+  } catch {
+    // Ignore unrecoverable storage quota errors gracefully
   }
 }
 
@@ -339,6 +539,26 @@ export function getHallOfFameRecordByName(
   const key = name.trim().toLowerCase();
   if (!key) return undefined;
   return store.tributes[key];
+}
+
+export function getHeldRecordsForTribute(
+  store: HallOfFameStore,
+  tributeName: string
+): { def: HallOfFameRecordDefinition; record: HallOfFameSingleGameRecord }[] {
+  const targetKey = tributeName.trim().toLowerCase();
+  if (!targetKey) return [];
+  const results: { def: HallOfFameRecordDefinition; record: HallOfFameSingleGameRecord }[] = [];
+  for (const def of HALL_OF_FAME_RECORD_DEFINITIONS) {
+    const rec = store.records[def.id];
+    if (!rec) continue;
+    const holderLower = rec.holderName.trim().toLowerCase();
+    // Direct match or listed in multi-holder string (e.g. "A & B" or "A, B, C")
+    const parts = holderLower.split(/\s*(?:&|,)\s*/);
+    if (holderLower === targetKey || parts.includes(targetKey)) {
+      results.push({ def, record: rec });
+    }
+  }
+  return results;
 }
 
 export function buildExportedHallOfFameForTribute(
@@ -402,29 +622,47 @@ function tryUpdateRecord(
   gameNumber: number,
   achievedAt: string,
   holderDistrict?: number,
-  detail?: string
-): void {
-  if (!Number.isFinite(value) || value <= 0) return;
+  detail?: string,
+  newlySetMap?: Map<HallOfFameRecordId, HallOfFameRecordSetNote>
+): boolean {
+  if (!Number.isFinite(value) || value <= 0) return false;
   const def = HALL_OF_FAME_RECORD_DEFINITIONS.find((d) => d.id === id);
-  if (!def) return;
+  if (!def) return false;
+  const roundedVal = Math.round(value * 10) / 10;
   const existing = store.records[id];
   const beats =
     !existing ||
-    (def.direction === 'max' ? value > existing.value : value < existing.value);
+    (def.direction === 'max' ? roundedVal > existing.value : roundedVal < existing.value);
   if (beats) {
     store.records[id] = {
       id,
-      value: Math.round(value * 10) / 10,
+      value: roundedVal,
       holderName,
       ...(typeof holderDistrict === 'number' ? { holderDistrict } : {}),
       gameNumber,
       achievedAt,
       ...(detail ? { detail } : {}),
     };
+    if (newlySetMap) {
+      newlySetMap.set(id, {
+        recordId: id,
+        title: def.title,
+        value: roundedVal,
+        unit: def.unit,
+        holderName,
+        ...(typeof holderDistrict === 'number' ? { holderDistrict } : {}),
+        ...(detail ? { detail } : {}),
+      });
+    }
+    return true;
   }
+  return false;
 }
 
-export function extractDayFromPhaseLabel(phaseLabel: string | null | undefined, fallbackDay: number): number {
+export function extractDayFromPhaseLabel(
+  phaseLabel: string | null | undefined,
+  fallbackDay: number
+): number {
   if (!phaseLabel) return Math.max(1, fallbackDay);
   if (/bloodbath/i.test(phaseLabel)) return 1;
   const m = /(?:Day|Night)\s+(\d+)/i.exec(phaseLabel);
@@ -435,20 +673,37 @@ export function extractDayFromPhaseLabel(phaseLabel: string | null | undefined, 
 export function recordCompletedGameToHallOfFame(
   resultsPage: SimulationPage,
   gameSessionId: string,
-  seasonStore: SeasonStatsStore
-): HallOfFameStore {
+  seasonStore: SeasonStatsStore,
+  options?: {
+    startingRoster?: TributeSetup[];
+    newlyUnlockedAchievements?: HallOfFameAchievementNote[];
+  }
+): {
+  store: HallOfFameStore;
+  newlySetRecords: HallOfFameRecordSetNote[];
+  gameNumber: number;
+} {
   const store = loadHallOfFame();
   if (store.recordedGameIds.includes(gameSessionId)) {
-    return store;
+    const existingEntry = store.pastVictors.find((pv) => pv.gameSessionId === gameSessionId);
+    return {
+      store,
+      newlySetRecords: existingEntry?.recordsSet ?? [],
+      gameNumber: existingEntry?.gameNumber ?? store.gamesRecorded,
+    };
   }
 
   const snapshot = resultsPage.rosterSnapshot ?? [];
-  if (snapshot.length === 0) return store;
+  if (snapshot.length === 0) {
+    return { store, newlySetRecords: [], gameNumber: store.gamesRecorded };
+  }
 
   const nowIso = new Date().toISOString();
   store.gamesRecorded += 1;
   const gameNumber = store.gamesRecorded;
   store.recordedGameIds = [...store.recordedGameIds.slice(-199), gameSessionId];
+
+  const newlySetMap = new Map<HallOfFameRecordId, HallOfFameRecordSetNote>();
 
   const daysLasted = Math.max(1, resultsPage.dayNumber || 1);
   const victorIds = new Set(resultsPage.victors?.ids ?? []);
@@ -458,25 +713,15 @@ export function recordCompletedGameToHallOfFame(
       name: t.name,
       district: t.district,
       kills: t.kills,
-      ...(t.avatarUrl ? { avatarUrl: t.avatarUrl } : {}),
+      ...(t.avatarUrl ? { avatarUrl: sanitizeAvatarForStorage(t.avatarUrl) } : {}),
     }));
 
-  const pastVictorEntry: HallOfFameVictorEntry = {
-    gameNumber,
-    gameSessionId,
-    completedAt: nowIso,
-    startingTributeCount: snapshot.length,
-    daysLasted,
-    finalEventType: resultsPage.finalEventType ?? null,
-    resolutionText:
-      resultsPage.victors?.resolutionText ||
-      (victorsList.length === 0
-        ? 'No tribute survived the arena.'
-        : `${victorsList.map((v) => v.name).join(' and ')} won the Games.`),
-    victors: victorsList,
-    isNoVictor: victorsList.length === 0,
-  };
-  store.pastVictors = [pastVictorEntry, ...store.pastVictors.slice(0, 199)];
+  // Update lifetime user statistics
+  const ls = store.lifetimeStats;
+  ls.totalGames += 1;
+  if (victorsList.length === 0) ls.noVictorGames += 1;
+  else if (victorsList.length >= 2) ls.twoVictorGames += 1;
+  else ls.singleVictorGames += 1;
 
   // Game-level records
   const gameSummaryHolder =
@@ -491,7 +736,8 @@ export function recordCompletedGameToHallOfFame(
     gameNumber,
     nowIso,
     victorsList.length === 1 ? victorsList[0].district : undefined,
-    `${snapshot.length}-tribute game`
+    `${snapshot.length}-tribute game`,
+    newlySetMap
   );
   tryUpdateRecord(
     store,
@@ -501,7 +747,8 @@ export function recordCompletedGameToHallOfFame(
     gameNumber,
     nowIso,
     victorsList.length === 1 ? victorsList[0].district : undefined,
-    `${snapshot.length}-tribute game`
+    `${snapshot.length}-tribute game`,
+    newlySetMap
   );
 
   const bbDeaths =
@@ -516,14 +763,17 @@ export function recordCompletedGameToHallOfFame(
       gameNumber,
       nowIso,
       undefined,
-      `${bbDeaths} of ${snapshot.length} tributes fell in the Bloodbath`
+      `${bbDeaths} of ${snapshot.length} tributes fell in the Bloodbath`,
+      newlySetMap
     );
   }
 
   // Romance & polycule records
   const polyculeMaxByTributeId = new Map<string, number>();
   const romanceCountById = new Map<string, number>();
-  for (const r of resultsPage.allRomances ?? []) {
+  const allRomances = resultsPage.allRomances ?? [];
+  ls.totalRomances += allRomances.length;
+  for (const r of allRomances) {
     const memberIds = Array.from(
       new Set([r.tributeAId, r.tributeBId, ...(r.allMemberIds ?? []), ...(r.memberIds ?? [])])
     );
@@ -545,14 +795,17 @@ export function recordCompletedGameToHallOfFame(
         gameNumber,
         nowIso,
         undefined,
-        `Formed in ${r.startedPhaseLabel}`
+        `Formed in ${r.startedPhaseLabel}`,
+        newlySetMap
       );
     }
   }
 
   // Betrayal records
   const betrayalCountById = new Map<string, number>();
-  for (const b of resultsPage.allBetrayals ?? []) {
+  const allBetrayals = resultsPage.allBetrayals ?? [];
+  ls.totalBetrayals += allBetrayals.length;
+  for (const b of allBetrayals) {
     betrayalCountById.set(b.betrayerId, (betrayalCountById.get(b.betrayerId) ?? 0) + 1);
     const deathCount = b.deaths?.length ?? 0;
     if (deathCount > 0) {
@@ -564,7 +817,8 @@ export function recordCompletedGameToHallOfFame(
         gameNumber,
         nowIso,
         b.betrayerDistrict,
-        `${b.phaseLabel}: ${b.summary}`
+        `${b.phaseLabel}: ${b.summary}`,
+        newlySetMap
       );
     }
   }
@@ -574,6 +828,7 @@ export function recordCompletedGameToHallOfFame(
   for (const award of resultsPage.allTrophies ?? []) {
     for (const w of award.winners ?? []) {
       trophyCountById.set(w.tributeId, (trophyCountById.get(w.tributeId) ?? 0) + 1);
+      ls.totalTrophies += 1;
     }
   }
 
@@ -582,11 +837,22 @@ export function recordCompletedGameToHallOfFame(
     deathPhaseById.set(d.tributeId, d.phaseLabel);
   }
 
-  // Tribute-level records & Legend archival
+  // Tribute-level records, lifetime counters & Legend archival
   for (const t of snapshot) {
     const key = t.name.trim().toLowerCase();
     if (!key) continue;
+
+    // Track tribute name usage across all games
+    const prevUsage = ls.tributeNameUsage[key];
+    ls.tributeNameUsage[key] = {
+      name: t.name.trim(),
+      count: (prevUsage?.count ?? 0) + 1,
+    };
+
     const isWin = victorIds.has(t.id);
+    if (!t.alive) ls.totalDeaths += 1;
+    ls.totalKills += t.kills ?? 0;
+
     const gbs = t.gameBadgeStats;
     const gamePeakPop = Math.round((gbs?.highestPopularity ?? t.popularity ?? 0) * 10) / 10;
     const gamePeakCombat = gbs?.highestCombatScore ?? 0;
@@ -599,11 +865,31 @@ export function recordCompletedGameToHallOfFame(
     const gameGoodDeeds = t.goodDeedsGiven ?? 0;
     const gameBadDeeds = t.badDeedsCommitted ?? 0;
     const gameSex = t.sexCount ?? 0;
+    const gameAffairs = t.affairsCount ?? 0;
+    const gameBadgeCount = (t.earnedBadgesThisGame ?? []).length;
+
+    ls.totalSex += gameSex;
+    ls.totalAffairs += gameAffairs;
+    ls.totalGoodDeeds += gameGoodDeeds;
+    ls.totalBadDeeds += gameBadDeeds;
+    ls.totalFunds = Math.round((ls.totalFunds + gameFunds) * 10) / 10;
+    ls.totalBadgeAwards += gameBadgeCount;
+
     const daysSurvived = isWin
       ? daysLasted
       : extractDayFromPhaseLabel(deathPhaseById.get(t.id), daysLasted);
 
-    tryUpdateRecord(store, 'most_kills_single_game', t.kills, t.name, gameNumber, nowIso, t.district);
+    tryUpdateRecord(
+      store,
+      'most_kills_single_game',
+      t.kills,
+      t.name,
+      gameNumber,
+      nowIso,
+      t.district,
+      undefined,
+      newlySetMap
+    );
     tryUpdateRecord(
       store,
       'most_good_deeds_single_game',
@@ -611,7 +897,9 @@ export function recordCompletedGameToHallOfFame(
       t.name,
       gameNumber,
       nowIso,
-      t.district
+      t.district,
+      undefined,
+      newlySetMap
     );
     tryUpdateRecord(
       store,
@@ -620,7 +908,9 @@ export function recordCompletedGameToHallOfFame(
       t.name,
       gameNumber,
       nowIso,
-      t.district
+      t.district,
+      undefined,
+      newlySetMap
     );
     tryUpdateRecord(
       store,
@@ -629,7 +919,9 @@ export function recordCompletedGameToHallOfFame(
       t.name,
       gameNumber,
       nowIso,
-      t.district
+      t.district,
+      undefined,
+      newlySetMap
     );
     tryUpdateRecord(
       store,
@@ -638,7 +930,9 @@ export function recordCompletedGameToHallOfFame(
       t.name,
       gameNumber,
       nowIso,
-      t.district
+      t.district,
+      undefined,
+      newlySetMap
     );
     tryUpdateRecord(
       store,
@@ -647,7 +941,9 @@ export function recordCompletedGameToHallOfFame(
       t.name,
       gameNumber,
       nowIso,
-      t.district
+      t.district,
+      undefined,
+      newlySetMap
     );
     tryUpdateRecord(
       store,
@@ -656,7 +952,9 @@ export function recordCompletedGameToHallOfFame(
       t.name,
       gameNumber,
       nowIso,
-      t.district
+      t.district,
+      undefined,
+      newlySetMap
     );
     tryUpdateRecord(
       store,
@@ -665,7 +963,9 @@ export function recordCompletedGameToHallOfFame(
       t.name,
       gameNumber,
       nowIso,
-      t.district
+      t.district,
+      undefined,
+      newlySetMap
     );
     tryUpdateRecord(
       store,
@@ -674,7 +974,9 @@ export function recordCompletedGameToHallOfFame(
       t.name,
       gameNumber,
       nowIso,
-      t.district
+      t.district,
+      undefined,
+      newlySetMap
     );
     tryUpdateRecord(
       store,
@@ -683,7 +985,9 @@ export function recordCompletedGameToHallOfFame(
       t.name,
       gameNumber,
       nowIso,
-      t.district
+      t.district,
+      undefined,
+      newlySetMap
     );
 
     const seasonRec = seasonStore.tributes[key];
@@ -740,7 +1044,7 @@ export function recordCompletedGameToHallOfFame(
         key,
         name: t.name,
         lastDistrict: t.district,
-        avatarUrl: t.avatarUrl ?? existing?.avatarUrl,
+        avatarUrl: sanitizeAvatarForStorage(t.avatarUrl) ?? existing?.avatarUrl,
         pronouns: t.pronouns,
         str: t.initialStr,
         dex: t.initialDex,
@@ -758,7 +1062,7 @@ export function recordCompletedGameToHallOfFame(
         ),
         totalSex: Math.max((existing?.totalSex ?? 0) + gameSex, seasonRec?.totalSex ?? 0),
         totalAffairs: Math.max(
-          (existing?.totalAffairs ?? 0) + (t.affairsCount ?? 0),
+          (existing?.totalAffairs ?? 0) + gameAffairs,
           seasonRec?.totalAffairs ?? 0
         ),
         totalBetrayals: Math.max(
@@ -860,6 +1164,170 @@ export function recordCompletedGameToHallOfFame(
     }
   }
 
+  const newlySetRecords = Array.from(newlySetMap.values());
+  const achievementsUnlocked = (options?.newlyUnlockedAchievements ?? []).map((a) => ({
+    id: a.id,
+    name: a.name,
+  }));
+
+  const pastVictorEntry: HallOfFameVictorEntry = {
+    gameNumber,
+    gameSessionId,
+    completedAt: nowIso,
+    startingTributeCount: snapshot.length,
+    daysLasted,
+    finalEventType: resultsPage.finalEventType ?? null,
+    resolutionText:
+      resultsPage.victors?.resolutionText ||
+      (victorsList.length === 0
+        ? 'No tribute survived the arena.'
+        : `${victorsList.map((v) => v.name).join(' and ')} won the Games.`),
+    victors: victorsList,
+    isNoVictor: victorsList.length === 0,
+    ...(newlySetRecords.length > 0 ? { recordsSet: newlySetRecords } : {}),
+    ...(achievementsUnlocked.length > 0 ? { achievementsUnlocked } : {}),
+    ...(options?.startingRoster
+      ? { startingRoster: compactRosterForStorage(options.startingRoster) }
+      : {}),
+    resultsSnapshot: compactResultsPageForStorage(resultsPage),
+  };
+  store.pastVictors = [pastVictorEntry, ...store.pastVictors.slice(0, MAX_PAST_VICTORS - 1)];
+
+  saveHallOfFame(store);
+  return { store, newlySetRecords, gameNumber };
+}
+
+export function saveGameToHallOfFame(
+  entry: HallOfFameVictorEntry
+): { store: HallOfFameStore; saved: boolean; error?: string } {
+  const store = loadHallOfFame();
+  const alreadyIdx = store.savedGames.findIndex(
+    (g) => g.gameSessionId === entry.gameSessionId
+  );
+  if (alreadyIdx >= 0) {
+    // Refresh saved entry metadata if needed
+    const updated: HallOfFameSavedGameEntry = {
+      ...store.savedGames[alreadyIdx],
+      ...entry,
+      savedAt: store.savedGames[alreadyIdx].savedAt,
+    };
+    store.savedGames = [
+      ...store.savedGames.slice(0, alreadyIdx),
+      updated,
+      ...store.savedGames.slice(alreadyIdx + 1),
+    ];
+    saveHallOfFame(store);
+    return { store, saved: true };
+  }
+
+  if (store.savedGames.length >= MAX_SAVED_GAMES) {
+    return {
+      store,
+      saved: false,
+      error: `Saved Games limit reached (${MAX_SAVED_GAMES}). Remove an older saved game first.`,
+    };
+  }
+
+  const savedEntry: HallOfFameSavedGameEntry = {
+    ...entry,
+    savedAt: new Date().toISOString(),
+  };
+  store.savedGames = [savedEntry, ...store.savedGames];
+  saveHallOfFame(store);
+  return { store, saved: true };
+}
+
+export function removeSavedGameFromHallOfFame(gameSessionId: string): HallOfFameStore {
+  const store = loadHallOfFame();
+  store.savedGames = store.savedGames.filter((g) => g.gameSessionId !== gameSessionId);
+  saveHallOfFame(store);
+  return store;
+}
+
+export function saveTributeToHallOfFame(
+  setup: TributeSetup
+): { store: HallOfFameStore; saved: boolean; updated: boolean; error?: string } {
+  const store = loadHallOfFame();
+  const cleanName = setup.name.trim();
+  const key = cleanName.toLowerCase();
+  if (!key) {
+    return { store, saved: false, updated: false, error: 'Tribute must have a name.' };
+  }
+
+  const existingIdx = store.savedTributes.findIndex((t) => t.key === key);
+  const nowIso = new Date().toISOString();
+  const storedSetup: TributeSetup = {
+    ...setup,
+    name: cleanName,
+    avatarUrl: sanitizeAvatarForStorage(setup.avatarUrl),
+  };
+
+  if (existingIdx >= 0) {
+    const updatedEntry: HallOfFameSavedTributeEntry = {
+      key,
+      name: cleanName,
+      savedAt: nowIso,
+      setup: storedSetup,
+    };
+    store.savedTributes = [
+      updatedEntry,
+      ...store.savedTributes.filter((_, idx) => idx !== existingIdx),
+    ];
+    saveHallOfFame(store);
+    return { store, saved: true, updated: true };
+  }
+
+  if (store.savedTributes.length >= MAX_SAVED_TRIBUTES) {
+    return {
+      store,
+      saved: false,
+      updated: false,
+      error: `Saved Tributes limit reached (${MAX_SAVED_TRIBUTES}). Remove a saved tribute first.`,
+    };
+  }
+
+  const newEntry: HallOfFameSavedTributeEntry = {
+    key,
+    name: cleanName,
+    savedAt: nowIso,
+    setup: storedSetup,
+  };
+  store.savedTributes = [newEntry, ...store.savedTributes];
+  saveHallOfFame(store);
+  return { store, saved: true, updated: false };
+}
+
+export function updateSavedTributeInHallOfFame(
+  oldKey: string,
+  updatedSetup: TributeSetup
+): HallOfFameStore {
+  const store = loadHallOfFame();
+  const cleanName = updatedSetup.name.trim() || 'Unnamed Tribute';
+  const newKey = cleanName.toLowerCase();
+  const nowIso = new Date().toISOString();
+  const storedSetup: TributeSetup = {
+    ...updatedSetup,
+    name: cleanName,
+    avatarUrl: sanitizeAvatarForStorage(updatedSetup.avatarUrl),
+  };
+
+  const withoutOld = store.savedTributes.filter(
+    (t) => t.key !== oldKey && t.key !== newKey
+  );
+  const updatedEntry: HallOfFameSavedTributeEntry = {
+    key: newKey,
+    name: cleanName,
+    savedAt: nowIso,
+    setup: storedSetup,
+  };
+  store.savedTributes = [updatedEntry, ...withoutOld].slice(0, MAX_SAVED_TRIBUTES);
+  saveHallOfFame(store);
+  return store;
+}
+
+export function removeSavedTributeFromHallOfFame(key: string): HallOfFameStore {
+  const store = loadHallOfFame();
+  store.savedTributes = store.savedTributes.filter((t) => t.key !== key);
   saveHallOfFame(store);
   return store;
 }
@@ -951,10 +1419,7 @@ export function mergeImportedTributesIntoHallOfFame(
       existing?.bestSingleGameRomances ?? 0,
       sr.bestSingleGameRomances ?? 0
     );
-    const bestSex = Math.max(
-      existing?.bestSingleGameSex ?? 0,
-      sr.bestSingleGameSex ?? 0
-    );
+    const bestSex = Math.max(existing?.bestSingleGameSex ?? 0, sr.bestSingleGameSex ?? 0);
     const bestTrophies = Math.max(
       existing?.bestSingleGameTrophies ?? 0,
       sr.bestSingleGameTrophies ?? 0
@@ -974,18 +1439,117 @@ export function mergeImportedTributesIntoHallOfFame(
 
     // Sync imported personal bests into All-Time Records if they beat current records
     const refGameNum = Math.max(store.gamesRecorded, 1);
-    tryUpdateRecord(store, 'most_kills_single_game', bestKills, sr.name, refGameNum, nowIso, sr.lastDistrict, 'Restored from tribute file');
-    tryUpdateRecord(store, 'most_good_deeds_single_game', bestGood, sr.name, refGameNum, nowIso, sr.lastDistrict, 'Restored from tribute file');
-    tryUpdateRecord(store, 'most_bad_deeds_single_game', bestBad, sr.name, refGameNum, nowIso, sr.lastDistrict, 'Restored from tribute file');
-    tryUpdateRecord(store, 'most_trophies_single_game', bestTrophies, sr.name, refGameNum, nowIso, sr.lastDistrict, 'Restored from tribute file');
-    tryUpdateRecord(store, 'highest_popularity', bestPop, sr.name, refGameNum, nowIso, sr.lastDistrict, 'Restored from tribute file');
-    tryUpdateRecord(store, 'highest_combat_score', bestCombat, sr.name, refGameNum, nowIso, sr.lastDistrict, 'Restored from tribute file');
-    tryUpdateRecord(store, 'most_funds_single_game', bestFunds, sr.name, refGameNum, nowIso, sr.lastDistrict, 'Restored from tribute file');
-    tryUpdateRecord(store, 'most_romances_single_game', bestRomances, sr.name, refGameNum, nowIso, sr.lastDistrict, 'Restored from tribute file');
-    tryUpdateRecord(store, 'most_sex_single_game', bestSex, sr.name, refGameNum, nowIso, sr.lastDistrict, 'Restored from tribute file');
-    tryUpdateRecord(store, 'most_haters_at_once', maxHaters, sr.name, refGameNum, nowIso, sr.lastDistrict, 'Restored from tribute file');
+    tryUpdateRecord(
+      store,
+      'most_kills_single_game',
+      bestKills,
+      sr.name,
+      refGameNum,
+      nowIso,
+      sr.lastDistrict,
+      'Restored from tribute file'
+    );
+    tryUpdateRecord(
+      store,
+      'most_good_deeds_single_game',
+      bestGood,
+      sr.name,
+      refGameNum,
+      nowIso,
+      sr.lastDistrict,
+      'Restored from tribute file'
+    );
+    tryUpdateRecord(
+      store,
+      'most_bad_deeds_single_game',
+      bestBad,
+      sr.name,
+      refGameNum,
+      nowIso,
+      sr.lastDistrict,
+      'Restored from tribute file'
+    );
+    tryUpdateRecord(
+      store,
+      'most_trophies_single_game',
+      bestTrophies,
+      sr.name,
+      refGameNum,
+      nowIso,
+      sr.lastDistrict,
+      'Restored from tribute file'
+    );
+    tryUpdateRecord(
+      store,
+      'highest_popularity',
+      bestPop,
+      sr.name,
+      refGameNum,
+      nowIso,
+      sr.lastDistrict,
+      'Restored from tribute file'
+    );
+    tryUpdateRecord(
+      store,
+      'highest_combat_score',
+      bestCombat,
+      sr.name,
+      refGameNum,
+      nowIso,
+      sr.lastDistrict,
+      'Restored from tribute file'
+    );
+    tryUpdateRecord(
+      store,
+      'most_funds_single_game',
+      bestFunds,
+      sr.name,
+      refGameNum,
+      nowIso,
+      sr.lastDistrict,
+      'Restored from tribute file'
+    );
+    tryUpdateRecord(
+      store,
+      'most_romances_single_game',
+      bestRomances,
+      sr.name,
+      refGameNum,
+      nowIso,
+      sr.lastDistrict,
+      'Restored from tribute file'
+    );
+    tryUpdateRecord(
+      store,
+      'most_sex_single_game',
+      bestSex,
+      sr.name,
+      refGameNum,
+      nowIso,
+      sr.lastDistrict,
+      'Restored from tribute file'
+    );
+    tryUpdateRecord(
+      store,
+      'most_haters_at_once',
+      maxHaters,
+      sr.name,
+      refGameNum,
+      nowIso,
+      sr.lastDistrict,
+      'Restored from tribute file'
+    );
     if (bestPolycule >= 3) {
-      tryUpdateRecord(store, 'largest_polycule', bestPolycule, sr.name, refGameNum, nowIso, sr.lastDistrict, 'Restored from tribute file');
+      tryUpdateRecord(
+        store,
+        'largest_polycule',
+        bestPolycule,
+        sr.name,
+        refGameNum,
+        nowIso,
+        sr.lastDistrict,
+        'Restored from tribute file'
+      );
     }
 
     if (isInducted || mergedVictories.length > 0 || existing) {
@@ -993,7 +1557,7 @@ export function mergeImportedTributesIntoHallOfFame(
         key,
         name: sr.name,
         lastDistrict: sr.lastDistrict,
-        avatarUrl: sr.avatarUrl ?? existing?.avatarUrl,
+        avatarUrl: sanitizeAvatarForStorage(sr.avatarUrl) ?? existing?.avatarUrl,
         pronouns: sr.pronouns ?? existing?.pronouns,
         str: sr.str ?? existing?.str,
         dex: sr.dex ?? existing?.dex,

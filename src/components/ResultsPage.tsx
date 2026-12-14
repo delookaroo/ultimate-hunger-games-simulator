@@ -4,11 +4,14 @@ import {
   ArrowUp,
   ArrowUpDown,
   Award,
+  Bookmark,
+  BookmarkCheck,
   BookOpen,
   ChevronDown,
   ChevronLeft,
   Crown,
   Download,
+  Eye,
   GitFork,
   Lock,
   RefreshCw,
@@ -16,6 +19,7 @@ import {
   SlidersHorizontal,
   Trash2,
   Trophy,
+  Upload,
   X,
 } from 'lucide-react';
 import victorSingleImg from '../assets/images/victor_single_hero_1796577874386.jpg';
@@ -40,9 +44,15 @@ import { LOCATION_LABELS, LocationId, SimulationPage, TributeBadgeId } from '../
 import {
   TRIBUTE_BADGE_MAP,
   USER_ACHIEVEMENT_DEFINITIONS,
+  hasAllTributeBadges,
 } from '../engine/badgesAndAchievements';
+import {
+  HallOfFameRecordSetNote,
+  HallOfFameStore,
+} from '../engine/hallOfFame';
 import { RelationshipKillGraph } from './RelationshipKillGraph';
 import { TributeAvatar } from './TributeAvatar';
+import { TributeMasteryIcons } from './TributeMasteryIcons';
 import { TributeTimelineModal } from './TributeTimelineModal';
 
 interface ResultsPageProps {
@@ -58,6 +68,17 @@ interface ResultsPageProps {
   onRemoveSeasonTribute: (key: string) => void;
   onAchievementsUpdated?: () => void;
   unlockedAchievementIdsThisGame?: string[];
+  newlySetRecords?: HallOfFameRecordSetNote[];
+  onSaveGameToHallOfFame?: () => void;
+  isGameSavedToHallOfFame?: boolean;
+  saveGameError?: string | null;
+  hallOfFameStore?: HallOfFameStore;
+  onViewTributeCareerStats?: (tributeName: string) => void;
+  archiveMode?: {
+    gameNumber: number;
+    onBack: () => void;
+    onLoadRoster?: () => void;
+  };
 }
 
 type ResultsSectionKey =
@@ -65,6 +86,7 @@ type ResultsSectionKey =
   | 'trophies'
   | 'badges'
   | 'achievements'
+  | 'records'
   | 'graph'
   | 'season'
   | 'deaths'
@@ -138,6 +160,13 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   onRemoveSeasonTribute,
   onAchievementsUpdated,
   unlockedAchievementIdsThisGame = [],
+  newlySetRecords = [],
+  onSaveGameToHallOfFame,
+  isGameSavedToHallOfFame = false,
+  saveGameError = null,
+  hallOfFameStore,
+  onViewTributeCareerStats,
+  archiveMode,
 }) => {
   const [heroFailed, setHeroFailed] = useState(false);
   const [timelineTributeId, setTimelineTributeId] = useState<string | null>(null);
@@ -149,6 +178,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     trophies: false,
     badges: false,
     achievements: false,
+    records: false,
     graph: false,
     season: false,
     deaths: false,
@@ -283,6 +313,35 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
 
   return (
     <div className="space-y-8">
+      {archiveMode && (
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-[#181F26] border border-[#D4AF37]/50 rounded-xl px-5 py-3">
+          <div className="flex items-center gap-2.5 text-sm font-semibold text-[#F8FAFC]">
+            <Crown className="w-4 h-4 text-[#D4AF37]" />
+            <span>Archived Results · Game #{archiveMode.gameNumber}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {archiveMode.onLoadRoster && (
+              <button
+                type="button"
+                onClick={archiveMode.onLoadRoster}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[#0F1419] text-[#E6ECF2] border border-[#2A3441] hover:border-[#D4AF37] hover:text-[#D4AF37] rounded-lg transition-colors cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Load This Roster
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={archiveMode.onBack}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] transition-colors cursor-pointer"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              Back to Hall of Fame
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Victor Announcement Hero */}
       <section className="relative rounded-xl overflow-hidden border border-[#D4AF37]/40 bg-[#181F26]">
         <div className="relative h-56 sm:h-64 w-full">
@@ -334,46 +393,83 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
 
       {/* Quick Post-Game Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-[#181F26] border border-[#2A3441] rounded-xl px-5 py-3.5">
-        <p className="text-xs text-[#94A3B8]">
-          Click any tribute in Final Standings for their story recap, or swap specific tributes for your next season game.
-        </p>
+        <div className="space-y-0.5">
+          <p className="text-xs text-[#94A3B8]">
+            {archiveMode
+              ? 'Viewing archived results from the Hall of Fame.'
+              : 'Click any tribute in Final Standings for their story recap, or swap specific tributes for your next season game.'}
+          </p>
+          {saveGameError && (
+            <p className="text-xs text-[#FCA5A5]">{saveGameError}</p>
+          )}
+        </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onRunAgainSameRoster}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            Run Again (Same Roster)
-          </button>
-          {victors.ids.length > 0 && (
+          {!archiveMode && (
+            <>
+              <button
+                type="button"
+                onClick={onRunAgainSameRoster}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Run Again (Same Roster)
+              </button>
+              {victors.ids.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onSwapTributesForNextGame(victors.ids)}
+                  title="Lock the Victor(s) in the editor so you can randomize or replace everyone else"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#D4AF37]/40 rounded-lg hover:border-[#D4AF37] transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Lock className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  Keep Victor{victors.ids.length > 1 ? 's' : ''} &amp; Swap Others
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onSwapTributesForNextGame()}
+                title="Return to the editor with your current roster & season stats intact to change some tributes"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 text-[#D4AF37]" />
+                Swap Some Tributes
+              </button>
+            </>
+          )}
+          {onSaveGameToHallOfFame && (
             <button
               type="button"
-              onClick={() => onSwapTributesForNextGame(victors.ids)}
-              title="Lock the Victor(s) in the editor so you can randomize or replace everyone else"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#D4AF37]/40 rounded-lg hover:border-[#D4AF37] transition-colors whitespace-nowrap cursor-pointer"
+              onClick={onSaveGameToHallOfFame}
+              disabled={isGameSavedToHallOfFame}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                isGameSavedToHallOfFame
+                  ? 'bg-[#D4AF37]/15 border-[#D4AF37]/60 text-[#D4AF37] cursor-default'
+                  : 'text-[#E6ECF2] bg-[#0F1419] border-[#2A3441] hover:border-[#D4AF37] hover:text-[#D4AF37] cursor-pointer'
+              }`}
             >
-              <Lock className="w-3.5 h-3.5 text-[#D4AF37]" />
-              Keep Victor{victors.ids.length > 1 ? 's' : ''} &amp; Swap Others
+              {isGameSavedToHallOfFame ? (
+                <>
+                  <BookmarkCheck className="w-3.5 h-3.5" />
+                  Saved in Hall of Fame
+                </>
+              ) : (
+                <>
+                  <Bookmark className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  Save Game to Hall of Fame
+                </>
+              )}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => onSwapTributesForNextGame()}
-            title="Return to the editor with your current roster & season stats intact to change some tributes"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-[#D4AF37]" />
-            Swap Some Tributes
-          </button>
-          <button
-            type="button"
-            onClick={() => downloadChronicleTxt(pages)}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5 text-[#D4AF37]" />
-            Download Chronicle (.txt)
-          </button>
+          {!archiveMode && (
+            <button
+              type="button"
+              onClick={() => downloadChronicleTxt(pages)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 text-[#D4AF37]" />
+              Download Chronicle (.txt)
+            </button>
+          )}
         </div>
       </div>
 
@@ -692,6 +788,57 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
         )}
       </CollapsibleSection>
 
+      {/* All-Time Records Set This Game */}
+      <CollapsibleSection
+        title={
+          <>
+            <Crown className="w-5 h-5 text-[#D4AF37]" />
+            <span>All-Time Records</span>
+          </>
+        }
+        meta={`${newlySetRecords.length} ${newlySetRecords.length === 1 ? 'Record' : 'Records'} Set`}
+        isCollapsed={collapsedSections.records}
+        onToggle={() => toggleSection('records')}
+      >
+        {newlySetRecords.length === 0 ? (
+          <p className="text-sm text-[#94A3B8]">
+            No new Hall of Fame All-Time Records were set during this game.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {newlySetRecords.map((rec) => (
+              <div
+                key={rec.recordId}
+                className="bg-[#0F1419] border border-[#D4AF37]/50 rounded-lg p-3.5 flex items-start justify-between gap-3"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <h3 className="text-sm font-bold text-[#D4AF37] leading-snug">
+                    {rec.title}
+                  </h3>
+                  <div className="text-xs font-medium text-[#F8FAFC]">
+                    {rec.holderName}
+                    {typeof rec.holderDistrict === 'number'
+                      ? ` (District ${rec.holderDistrict})`
+                      : ''}
+                  </div>
+                  {rec.detail && (
+                    <p className="text-[11px] text-[#94A3B8] leading-snug">{rec.detail}</p>
+                  )}
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="text-lg font-bold font-mono tabular-nums text-[#FDE68A] leading-none">
+                    {rec.value}
+                  </div>
+                  <div className="text-[10px] uppercase tracking-wider text-[#64748B] mt-1">
+                    {rec.unit}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </CollapsibleSection>
+
       {/* Visual Relationship & Kill Graph */}
       <CollapsibleSection
         title={
@@ -850,6 +997,16 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                             <span className="font-semibold text-[#F8FAFC]">
                               {entry.name}
                             </span>
+                            <TributeMasteryIcons
+                              isInductedLegend={Boolean(
+                                hallOfFameStore?.tributes[entry.key]?.inducted
+                              )}
+                              hasAllBadges={hasAllTributeBadges([
+                                ...(entry.badges ?? []),
+                                ...(hallOfFameStore?.tributes[entry.key]?.badges ?? []),
+                              ])}
+                              size="xs"
+                            />
                             <span className="text-[#64748B] font-mono tabular-nums">
                               D{entry.lastDistrict}
                             </span>
@@ -912,6 +1069,16 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                         </td>
                         <td className="py-2.5 px-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1">
+                            {onViewTributeCareerStats && (
+                              <button
+                                type="button"
+                                onClick={() => onViewTributeCareerStats(entry.name)}
+                                title={`View ${entry.name}'s full career stats & badges`}
+                                className="p-1 text-[#94A3B8] hover:text-[#D4AF37] rounded transition-colors cursor-pointer"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => {

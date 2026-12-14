@@ -139,6 +139,7 @@ export interface TreeStandoffState {
   startedPhase: 'day' | 'night';
   startedDayNumber: number;
   status: 'pending_regroup' | 'watching';
+  abandonedByPartnerIds?: string[];
 }
 
 export interface TributeState {
@@ -526,6 +527,8 @@ export interface SimulationConfig {
   betrayalRateMultiplier: number; // 0, 0.5, 1..10 (default 3)
   teamOddsMultiplier: number; // 0, 0.5, 1..5 (default 1)
   persuasionRateMultiplier: number; // 0.25, 0.5, 1..10 (default 1)
+  hatePersuasionPenaltiesEnabled?: boolean; // default true
+  hateBetrayalBonusEnabled?: boolean; // default true
   donationThreshold: number | null; // discrete options or null (off), default 60
   criticalInjuryStatDecreases: boolean; // default true
   criticalInjuryLimit: number | null; // 1..10 or null (unlimited), default 3
@@ -583,6 +586,8 @@ export function getDefaultSimulationConfig(
     betrayalRateMultiplier: 3,
     teamOddsMultiplier: 1,
     persuasionRateMultiplier: 1,
+    hatePersuasionPenaltiesEnabled: true,
+    hateBetrayalBonusEnabled: true,
     donationThreshold: 60,
     criticalInjuryStatDecreases: true,
     criticalInjuryLimit: 3,

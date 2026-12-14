@@ -4,11 +4,15 @@ import {
   ArrowUp,
   ArrowUpDown,
   Award,
+  Bookmark,
+  BookmarkCheck,
   ChevronDown,
   ChevronUp,
   Crown,
   Dices,
   Download,
+  Eye,
+  FolderOpen,
   Heart,
   Lock,
   Minus,
@@ -16,6 +20,7 @@ import {
   Play,
   Plus,
   RotateCcw,
+  Search,
   Shield,
   SlidersHorizontal,
   Swords,
@@ -61,14 +66,18 @@ import {
   parseSingleTributeFile,
 } from '../engine/tributeFile';
 import { TributeAvatar } from './TributeAvatar';
+import { TributeMasteryIcons } from './TributeMasteryIcons';
 import { generateBalancedStats } from './TributeModal';
 import {
   TRIBUTE_BADGE_MAP,
+  hasAllTributeBadges,
   sanitizeBadgeList,
   unlockSeasonHistorianAchievement,
 } from '../engine/badgesAndAchievements';
 import {
   ExportedTributeHallOfFame,
+  HallOfFameSavedTributeEntry,
+  HallOfFameStore,
   buildExportedHallOfFameForTribute,
   loadHallOfFame,
 } from '../engine/hallOfFame';
@@ -123,6 +132,15 @@ interface RosterSetupPageProps {
     includeSeasonStats?: boolean
   ) => void;
   onAchievementsUpdated?: () => void;
+  hallOfFameStore: HallOfFameStore;
+  onSaveTributeToHallOfFame: (
+    tribute: TributeSetup
+  ) => { saved: boolean; updated: boolean; error?: string };
+  onLoadSavedTributeIntoSlot: (
+    slotId: string,
+    saved: HallOfFameSavedTributeEntry
+  ) => void;
+  onViewTributeCareerStats: (tributeName: string) => void;
 }
 
 const DISTRICT_SIZE_OPTIONS: TributesPerDistrict[] = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -645,6 +663,10 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   onRerollSingleTribute,
   onUploadSingleTribute,
   onAchievementsUpdated,
+  hallOfFameStore,
+  onSaveTributeToHallOfFame,
+  onLoadSavedTributeIntoSlot,
+  onViewTributeCareerStats,
 }) => {
   const updateConfig = <K extends keyof SimulationConfig>(
     key: K,
@@ -663,6 +685,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   const [bulkOpen, setBulkOpen] = useState(false);
   const [seasonOpen, setSeasonOpen] = useState(false);
   const [expandedSeasonKey, setExpandedSeasonKey] = useState<string | null>(null);
+  const [loadSavedSlotId, setLoadSavedSlotId] = useState<string | null>(null);
+  const [loadSavedQuery, setLoadSavedQuery] = useState('');
 
   const lockedActiveCount = tributes.filter((t) =>
     lockedTributeIds.has(t.id)
@@ -1569,6 +1593,16 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                               <div className="flex items-center gap-2">
                                 <TributeAvatar src={rec.avatarUrl} name={rec.name} size="xs" />
                                 <span className="font-semibold text-[#F8FAFC]">{rec.name}</span>
+                                <TributeMasteryIcons
+                                  isInductedLegend={Boolean(
+                                    hallOfFameStore.tributes[rec.key]?.inducted
+                                  )}
+                                  hasAllBadges={hasAllTributeBadges([
+                                    ...(rec.badges ?? []),
+                                    ...(hallOfFameStore.tributes[rec.key]?.badges ?? []),
+                                  ])}
+                                  size="xs"
+                                />
                                 <span className="text-[#64748B]">D{rec.lastDistrict}</span>
                               </div>
                             </td>
@@ -1629,6 +1663,14 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                             </td>
                             <td className="py-2 pl-2 text-right whitespace-nowrap">
                               <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => onViewTributeCareerStats(rec.name)}
+                                  title={`View ${rec.name}'s full career stats & badges`}
+                                  className="p-1 text-[#94A3B8] hover:text-[#D4AF37] rounded transition-colors cursor-pointer"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                </button>
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -2700,6 +2742,29 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 </select>
               </label>
 
+              {/* 13. Persuasion rate multiplier */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Persuasion rate multiplier
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Scales all persuasion check odds (default 1x)
+                </span>
+                <select
+                  value={simConfig.persuasionRateMultiplier ?? 1}
+                  onChange={(e) =>
+                    updateConfig('persuasionRateMultiplier', Number(e.target.value))
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {PERSUASION_RATE_MULTIPLIERS.map((m) => (
+                    <option key={m} value={m}>
+                      {formatMultiplierLabel(m)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
               {/* 13. Donation threshold */}
               <label className="block space-y-1.5">
                 <span className="block text-xs font-semibold text-[#F8FAFC]">
@@ -2787,28 +2852,6 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 </select>
               </label>
 
-              {/* 16. Persuasion rate multiplier */}
-              <label className="block space-y-1.5">
-                <span className="block text-xs font-semibold text-[#F8FAFC]">
-                  Persuasion rate multiplier
-                </span>
-                <span className="block text-[11px] text-[#94A3B8]">
-                  Scales all persuasion check odds (default 1x)
-                </span>
-                <select
-                  value={simConfig.persuasionRateMultiplier ?? 1}
-                  onChange={(e) =>
-                    updateConfig('persuasionRateMultiplier', Number(e.target.value))
-                  }
-                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
-                >
-                  {PERSUASION_RATE_MULTIPLIERS.map((m) => (
-                    <option key={m} value={m}>
-                      {formatMultiplierLabel(m)}
-                    </option>
-                  ))}
-                </select>
-              </label>
             </div>
 
             {/* Boolean Rule Toggles (6 remaining variables = 21 total) */}
@@ -2936,7 +2979,50 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 </div>
               </label>
 
-              {/* 21. Herpes */}
+              {/* 21. Hatred persuasion & seduction penalties */}
+              <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={simConfig.hatePersuasionPenaltiesEnabled ?? true}
+                  onChange={(e) =>
+                    updateConfig(
+                      'hatePersuasionPenaltiesEnabled',
+                      e.target.checked
+                    )
+                  }
+                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-[#F8FAFC]">
+                    Hatred persuasion &amp; seduction penalties
+                  </div>
+                  <div className="text-[11px] text-[#94A3B8]">
+                    Reduce persuasion and seduction odds for hatred, killing a former ally, or killing a former romantic partner (default: On)
+                  </div>
+                </div>
+              </label>
+
+              {/* 22. Hatred betrayal bonus */}
+              <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={simConfig.hateBetrayalBonusEnabled ?? true}
+                  onChange={(e) =>
+                    updateConfig('hateBetrayalBonusEnabled', e.target.checked)
+                  }
+                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-[#F8FAFC]">
+                    Hatred betrayal bonus
+                  </div>
+                  <div className="text-[11px] text-[#94A3B8]">
+                    Increase betrayal odds for hatred, killing a former ally, or killing a former romantic partner (default: On)
+                  </div>
+                </div>
+              </label>
+
+              {/* 23. Herpes (always last) */}
               <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -2980,9 +3066,20 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
               <div className="divide-y divide-[#2A3441]">
                 {slots.map((t) => {
                   const isLocked = lockedTributeIds.has(t.id);
+                  const nameKey = t.isEdited ? t.name.trim().toLowerCase() : '';
                   const seasonRec = t.isEdited
                     ? getSeasonRecordByName(seasonStats, t.name)
                     : undefined;
+                  const hofRec = nameKey ? hallOfFameStore.tributes[nameKey] : undefined;
+                  const isInductedLegend = Boolean(hofRec?.inducted);
+                  const hasAllBadges = hasAllTributeBadges([
+                    ...(seasonRec?.badges ?? []),
+                    ...(hofRec?.badges ?? []),
+                  ]);
+                  const isSavedInHof =
+                    Boolean(nameKey) &&
+                    hallOfFameStore.savedTributes.some((s) => s.key === nameKey);
+
                   return (
                     <div
                       key={t.id}
@@ -3005,6 +3102,13 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                                   ? t.name
                                   : `Unassigned Tribute ${t.slot}`}
                               </span>
+                              {t.isEdited && (
+                                <TributeMasteryIcons
+                                  isInductedLegend={isInductedLegend}
+                                  hasAllBadges={hasAllBadges}
+                                  size="xs"
+                                />
+                              )}
                               {isLocked && (
                                 <span className="text-[10px] font-medium text-[#D4AF37] uppercase tracking-wider shrink-0">
                                   Kept
@@ -3038,7 +3142,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex flex-wrap items-center justify-end gap-1 shrink-0 max-w-[190px]">
                           <button
                             type="button"
                             onClick={() => onToggleLockTribute(t.id)}
@@ -3077,6 +3181,18 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
 
                           <button
                             type="button"
+                            onClick={() => {
+                              setLoadSavedQuery('');
+                              setLoadSavedSlotId(t.id);
+                            }}
+                            title="Load a Saved Tribute from the Hall of Fame into this slot"
+                            className="p-1.5 rounded-lg border border-[#2A3441] bg-[#0F1419] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
+                          >
+                            <FolderOpen className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
+                            type="button"
                             onClick={() => handleTriggerSingleTributeUpload(t.id)}
                             title="Upload a saved tribute (.json) into this slot"
                             className="p-1.5 rounded-lg border border-[#2A3441] bg-[#0F1419] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
@@ -3085,20 +3201,57 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                           </button>
 
                           {t.isEdited && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                downloadSingleTributeFile(
-                                  buildTributeExportSourceFromSetup(t),
-                                  seasonRec
-                                );
-                                onAchievementsUpdated?.();
-                              }}
-                              title={`Download ${t.name} with all stats & badges`}
-                              className="p-1.5 rounded-lg border border-[#2A3441] bg-[#0F1419] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const res = onSaveTributeToHallOfFame(t);
+                                  if (res.saved) {
+                                    setRosterFileStatus({
+                                      type: 'success',
+                                      message: res.updated
+                                        ? `Updated "${t.name}" in Hall of Fame Saved Tributes.`
+                                        : `Saved "${t.name}" to Hall of Fame Saved Tributes.`,
+                                    });
+                                  } else if (res.error) {
+                                    setRosterFileStatus({
+                                      type: 'error',
+                                      message: res.error,
+                                    });
+                                  }
+                                }}
+                                title={
+                                  isSavedInHof
+                                    ? `Update ${t.name}'s saved stats & traits in the Hall of Fame`
+                                    : `Save ${t.name} to Hall of Fame Saved Tributes`
+                                }
+                                className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                                  isSavedInHof
+                                    ? 'bg-[#D4AF37]/15 border-[#D4AF37]/60 text-[#D4AF37]'
+                                    : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60'
+                                }`}
+                              >
+                                {isSavedInHof ? (
+                                  <BookmarkCheck className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Bookmark className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  downloadSingleTributeFile(
+                                    buildTributeExportSourceFromSetup(t),
+                                    seasonRec
+                                  );
+                                  onAchievementsUpdated?.();
+                                }}
+                                title={`Download ${t.name} with all stats & badges`}
+                                className="p-1.5 rounded-lg border border-[#2A3441] bg-[#0F1419] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                              </button>
+                            </>
                           )}
 
                           <button
@@ -3119,6 +3272,131 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
           ))}
         </div>
       </section>
+
+      {/* Load Saved Tribute Picker Modal */}
+      {loadSavedSlotId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="bg-[#181F26] border border-[#2A3441] rounded-xl w-full max-w-2xl max-h-[82vh] flex flex-col shadow-2xl">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-[#2A3441] gap-3">
+              <div>
+                <h3 className="text-base font-bold text-[#F8FAFC]">
+                  Load Saved Tribute
+                </h3>
+                <p className="text-xs text-[#94A3B8]">
+                  Choose a tribute from your Hall of Fame Saved Tributes to load into this slot.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLoadSavedSlotId(null)}
+                className="text-[#94A3B8] hover:text-[#F8FAFC] p-1.5 rounded-lg hover:bg-[#2A3441]/50 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="px-5 py-3 border-b border-[#2A3441] bg-[#131920]">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={loadSavedQuery}
+                  onChange={(e) => setLoadSavedQuery(e.target.value)}
+                  placeholder="Search saved tributes..."
+                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none focus:border-[#D4AF37]"
+                />
+              </div>
+            </div>
+
+            <div className="overflow-y-auto px-5 py-4 flex-1 space-y-2">
+              {hallOfFameStore.savedTributes.length === 0 ? (
+                <div className="text-center py-10 text-xs text-[#94A3B8]">
+                  No tributes saved to the Hall of Fame yet. Use the bookmark icon on any configured tribute card to save one.
+                </div>
+              ) : (
+                hallOfFameStore.savedTributes
+                  .filter((st) =>
+                    !loadSavedQuery.trim()
+                      ? true
+                      : st.name
+                          .toLowerCase()
+                          .includes(loadSavedQuery.trim().toLowerCase())
+                  )
+                  .map((st) => {
+                    const dup = tributes.find(
+                      (other) =>
+                        other.id !== loadSavedSlotId &&
+                        other.isEdited &&
+                        other.name.trim().toLowerCase() === st.key
+                    );
+                    const hofRec = hallOfFameStore.tributes[st.key];
+                    const seasonRec = getSeasonRecordByName(seasonStats, st.name);
+                    const hasAll = hasAllTributeBadges([
+                      ...(hofRec?.badges ?? []),
+                      ...(seasonRec?.badges ?? []),
+                    ]);
+                    return (
+                      <div
+                        key={st.key}
+                        className="flex items-center justify-between gap-3 rounded-lg border border-[#2A3441] bg-[#131920] px-3.5 py-2.5"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <TributeAvatar
+                            src={st.setup.avatarUrl}
+                            name={st.name}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-sm font-semibold text-[#F8FAFC] truncate">
+                                {st.name}
+                              </span>
+                              <TributeMasteryIcons
+                                isInductedLegend={Boolean(hofRec?.inducted)}
+                                hasAllBadges={hasAll}
+                                size="xs"
+                              />
+                              <span className="text-[11px] text-[#64748B]">
+                                {st.setup.pronouns}
+                              </span>
+                            </div>
+                            <div className="text-[11px] font-mono tabular-nums text-[#94A3B8]">
+                              STR {st.setup.str} · DEX {st.setup.dex} · INT {st.setup.int} · CHA{' '}
+                              {st.setup.cha} ·{' '}
+                              <span className="capitalize">
+                                {st.setup.morality}/{st.setup.courage}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={Boolean(dup)}
+                          onClick={() => {
+                            onLoadSavedTributeIntoSlot(loadSavedSlotId, st);
+                            setRosterFileStatus({
+                              type: 'success',
+                              message: `Loaded saved tribute "${st.name}" into slot.`,
+                            });
+                            setLoadSavedSlotId(null);
+                          }}
+                          title={
+                            dup
+                              ? `Already in roster (District ${dup.district})`
+                              : `Load ${st.name} into this slot`
+                          }
+                          className="px-3 py-1.5 text-xs font-semibold rounded-md bg-[#D4AF37] text-[#0F1419] hover:bg-[#E2C04F] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0"
+                        >
+                          {dup ? `In D${dup.district}` : 'Load'}
+                        </button>
+                      </div>
+                    );
+                  })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

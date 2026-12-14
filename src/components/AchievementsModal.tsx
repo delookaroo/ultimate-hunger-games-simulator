@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Award, CheckCircle2, Lock, RotateCcw, Search, Trophy, X } from 'lucide-react';
+import { Award, CheckCircle2, Crown, Lock, RotateCcw, Search, Sparkles, Trophy, X } from 'lucide-react';
 import {
   ALL_FINAL_EVENT_TYPES,
   ALL_TROPHY_IDS,
@@ -118,9 +118,21 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
           <div className="flex items-center gap-3 min-w-0">
             <Award className="w-5 h-5 text-[#D4AF37] shrink-0" />
             <div className="min-w-0">
-              <h2 className="text-lg font-bold text-[#F8FAFC] leading-tight">
-                Achievements
-              </h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-bold text-[#F8FAFC] leading-tight">
+                  Achievements
+                </h2>
+                {totalCount > 0 && unlockedCount === totalCount && (
+                  <span
+                    title="All Achievements Unlocked!"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#D4AF37]/20 border border-[#D4AF37]/70 text-[#FDE68A] text-[11px] font-semibold"
+                  >
+                    <Crown className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <Sparkles className="w-3 h-3 text-[#FDE68A]" />
+                    <span>100% Master</span>
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-[#94A3B8] font-mono tabular-nums mt-0.5">
                 {unlockedCount} / {totalCount} Unlocked ({pct}%) · {store.gamesCompleted}{' '}
                 {store.gamesCompleted === 1 ? 'Game' : 'Games'} · {store.seenFinalEvents.length}/
@@ -258,6 +270,9 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
                           <Trophy className="w-3 h-3 shrink-0" />
                           <span>
                             Unlocked {new Date(unlockRec).toLocaleDateString()}
+                            {store.unlockedGameNumbers?.[def.id]
+                              ? ` · Game #${store.unlockedGameNumbers[def.id]}`
+                              : ''}
                           </span>
                         </div>
                       ) : hint ? (

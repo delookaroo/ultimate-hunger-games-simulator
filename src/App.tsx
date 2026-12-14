@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AchievementsModal } from './components/AchievementsModal';
 import { HallOfFameModal } from './components/HallOfFameModal';
 import { RulesModal } from './components/RulesModal';
+import { TributeCareerStatsModal } from './components/TributeCareerStatsModal';
 import {
   RosterSetupPage,
   type BulkApplyPayload,
@@ -19,6 +20,7 @@ import {
   SeasonStatsStore,
   SeasonTributeRecord,
   clearSeasonStats,
+  getSeasonRecordByName,
   loadSeasonStats,
   recordCompletedGameToSeason,
   removeSeasonTribute,
@@ -28,6 +30,8 @@ import {
 import {
   ExportedTributeFile,
   ExportedTributeSeasonStats,
+  buildTributeExportSourceFromSeasonRecord,
+  downloadSingleTributeFile,
 } from './engine/tributeFile';
 import {
   USER_ACHIEVEMENT_DEFINITIONS,
@@ -40,11 +44,20 @@ import {
 } from './engine/badgesAndAchievements';
 import {
   ExportedTributeHallOfFame,
+  HallOfFameRecordSetNote,
+  HallOfFameSavedTributeEntry,
   HallOfFameStore,
+  HallOfFameVictorEntry,
   clearHallOfFame,
+  getHeldRecordsForTribute,
   loadHallOfFame,
   mergeImportedTributesIntoHallOfFame,
   recordCompletedGameToHallOfFame,
+  removeSavedGameFromHallOfFame,
+  removeSavedTributeFromHallOfFame,
+  saveGameToHallOfFame,
+  saveTributeToHallOfFame,
+  updateSavedTributeInHallOfFame,
 } from './engine/hallOfFame';
 import {
   Courage,
@@ -120,6 +133,11 @@ export default function App() {
     loadHallOfFame()
   );
   const [lastGameUnlockedAchievementIds, setLastGameUnlockedAchievementIds] = useState<string[]>([]);
+  const [lastGameNewlySetRecords, setLastGameNewlySetRecords] = useState<HallOfFameRecordSetNote[]>([]);
+  const [lastStartingRoster, setLastStartingRoster] = useState<TributeSetup[]>([]);
+  const [saveGameError, setSaveGameError] = useState<string | null>(null);
+  const [archivedResultsView, setArchivedResultsView] = useState<HallOfFameVictorEntry | null>(null);
+  const [careerStatsTributeName, setCareerStatsTributeName] = useState<string | null>(null);
   const [lockedTributeIds, setLockedTributeIds] = useState<Set<string>>(
     () => new Set()
   );
@@ -550,15 +568,38 @@ export default function App() {
     });
   };
 
-  const recordIfResults = (page: SimulationPage, sessionId: string) => {
+  const recordIfResults = (
+    page: SimulationPage,
+    sessionId: string,
+    startingRosterOverride?: TributeSetup[]
+  ) => {
     if (page.kind === 'results' && sessionId) {
       const nextSeason = recordCompletedGameToSeason(page, sessionId);
       setSeasonStats(nextSeason);
-      const nextHof = recordCompletedGameToHallOfFame(page, sessionId, nextSeason);
-      setHallOfFameStore(nextHof);
-      const achResult = recordCompletedGameAchievements(page, sessionId, nextSeason);
+      const currentHof = loadHallOfFame();
+      const nextGameNumber = currentHof.recordedGameIds.includes(sessionId)
+        ? currentHof.pastVictors.find((pv) => pv.gameSessionId === sessionId)?.gameNumber ??
+          currentHof.gamesRecorded
+        : currentHof.gamesRecorded + 1;
+      const achResult = recordCompletedGameAchievements(
+        page,
+        sessionId,
+        nextSeason,
+        nextGameNumber
+      );
       setAchievementsStore(achResult.store);
       setLastGameUnlockedAchievementIds(achResult.newlyUnlocked);
+      const unlockedAchNotes = achResult.newlyUnlocked.map((id) => {
+        const def = USER_ACHIEVEMENT_DEFINITIONS.find((a) => a.id === id);
+        return { id, name: def?.name ?? id };
+      });
+      const hofResult = recordCompletedGameToHallOfFame(page, sessionId, nextSeason, {
+        startingRoster: startingRosterOverride ?? lastStartingRoster,
+        newlyUnlockedAchievements: unlockedAchNotes,
+      });
+      setHallOfFameStore(hofResult.store);
+      setLastGameNewlySetRecords(hofResult.newlySetRecords);
+      setSaveGameError(null);
     }
   };
 
@@ -568,10 +609,15 @@ export default function App() {
     if (namingAch.newlyUnlocked.length > 0) {
       setAchievementsStore(namingAch.store);
     }
+    const rosterCopy = roster.map((t) => ({ ...t }));
+    setLastStartingRoster(rosterCopy);
     const nextSessionId = `game_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     setLastGameUnlockedAchievementIds([]);
+    setLastGameNewlySetRecords([]);
+    setSaveGameError(null);
+    setArchivedResultsView(null);
     const { engineState: initEngine, initialPage } = createInitialSimulation(
-      roster,
+      rosterCopy,
       simConfig
     );
     setGameSessionId(nextSessionId);
@@ -579,7 +625,94 @@ export default function App() {
     setPages([initialPage]);
     setCurrentPageIndex(0);
     setMode('simulating');
-    recordIfResults(initialPage, nextSessionId);
+    recordIfResults(initialPage, nextSessionId, rosterCopy);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSaveGameToHallOfFame = (entry: HallOfFameVictorEntry) => {
+    const res = saveGameToHallOfFame(entry);
+    setHallOfFameStore(res.store);
+    if (!res.saved && res.error) {
+      setSaveGameError(res.error);
+    } else {
+      setSaveGameError(null);
+    }
+    return { saved: res.saved, error: res.error };
+  };
+
+  const handleRemoveSavedGame = (targetSessionId: string) => {
+    setHallOfFameStore(removeSavedGameFromHallOfFame(targetSessionId));
+  };
+
+  const handleSaveTributeToHallOfFame = (tribute: TributeSetup) => {
+    const res = saveTributeToHallOfFame(tribute);
+    setHallOfFameStore(res.store);
+    return { saved: res.saved, updated: res.updated, error: res.error };
+  };
+
+  const handleUpdateSavedTribute = (oldKey: string, updated: TributeSetup) => {
+    setHallOfFameStore(updateSavedTributeInHallOfFame(oldKey, updated));
+  };
+
+  const handleRemoveSavedTribute = (key: string) => {
+    setHallOfFameStore(removeSavedTributeFromHallOfFame(key));
+  };
+
+  const handleLoadSavedTributeIntoSlot = (
+    slotId: string,
+    saved: HallOfFameSavedTributeEntry
+  ) => {
+    const targetSlot = allSlots.find((s) => s.id === slotId);
+    if (!targetSlot) return;
+    const st = saved.setup;
+    const updated: TributeSetup = {
+      ...targetSlot,
+      name: st.name,
+      pronouns: st.pronouns,
+      str: st.str,
+      dex: st.dex,
+      int: st.int,
+      cha: st.cha,
+      morality: st.morality,
+      courage: st.courage,
+      avatarUrl: st.avatarUrl,
+      isEdited: true,
+    };
+    if (st.str + st.dex + st.int + st.cha !== 8) {
+      setAllowCustomStatTotals(true);
+    }
+    setAllSlots((prev) => prev.map((t) => (t.id === slotId ? updated : t)));
+    const namingAch = checkAndUnlockNamingAchievements([updated.name]);
+    if (namingAch.newlyUnlocked.length > 0) {
+      setAchievementsStore(namingAch.store);
+    }
+  };
+
+  const handleLoadRosterFromHallOfFame = (savedRoster: TributeSetup[]) => {
+    if (!savedRoster || savedRoster.length === 0) return;
+    const maxDistrict = Math.max(...savedRoster.map((t) => t.district));
+    const maxSlot = Math.max(...savedRoster.map((t) => t.slot));
+    const nextPerDistrict = Math.min(8, Math.max(1, maxSlot)) as TributesPerDistrict;
+    const nextIncludeD13 = maxDistrict >= 13;
+    const hasCustomTotals = savedRoster.some(
+      (t) => t.str + t.dex + t.int + t.cha !== 8
+    );
+    const byId = new Map(savedRoster.map((t) => [t.id, { ...t, isEdited: true }]));
+    setAllSlots(createBlankRoster().map((blank) => byId.get(blank.id) ?? blank));
+    setLockedTributeIds(new Set());
+    setIncludeDistrict13(nextIncludeD13);
+    if (nextPerDistrict !== tributesPerDistrict) {
+      handleChangeTributesPerDistrict(nextPerDistrict);
+    }
+    if (hasCustomTotals) {
+      setAllowCustomStatTotals(true);
+    }
+    setArchivedResultsView(null);
+    setHallOfFameOpen(false);
+    setMode('setup');
+    setEngineState(null);
+    setPages([]);
+    setCurrentPageIndex(0);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -813,7 +946,52 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-8">
-        {mode === 'setup' ? (
+        {archivedResultsView?.resultsSnapshot ? (
+          <ResultsPage
+            page={archivedResultsView.resultsSnapshot}
+            pages={[archivedResultsView.resultsSnapshot]}
+            canGoBack={false}
+            onPrevPage={() => {}}
+            onReturnToEditor={() => {
+              setArchivedResultsView(null);
+              handleReturnToEditor();
+            }}
+            onSwapTributesForNextGame={() => {}}
+            onRunAgainSameRoster={() => {}}
+            seasonStats={seasonStats}
+            onResetSeasonStats={handleResetSeasonStats}
+            onRemoveSeasonTribute={handleRemoveSeasonTribute}
+            onAchievementsUpdated={refreshAchievements}
+            unlockedAchievementIdsThisGame={(
+              archivedResultsView.achievementsUnlocked ?? []
+            ).map((a) => a.id)}
+            newlySetRecords={archivedResultsView.recordsSet ?? []}
+            onSaveGameToHallOfFame={() =>
+              handleSaveGameToHallOfFame(archivedResultsView)
+            }
+            isGameSavedToHallOfFame={hallOfFameStore.savedGames.some(
+              (g) => g.gameSessionId === archivedResultsView.gameSessionId
+            )}
+            saveGameError={saveGameError}
+            hallOfFameStore={hallOfFameStore}
+            onViewTributeCareerStats={(name) => setCareerStatsTributeName(name)}
+            archiveMode={{
+              gameNumber: archivedResultsView.gameNumber,
+              onBack: () => {
+                setArchivedResultsView(null);
+                setHallOfFameOpen(true);
+              },
+              onLoadRoster:
+                archivedResultsView.startingRoster &&
+                archivedResultsView.startingRoster.length > 0
+                  ? () =>
+                      handleLoadRosterFromHallOfFame(
+                        archivedResultsView.startingRoster!
+                      )
+                  : undefined,
+            }}
+          />
+        ) : mode === 'setup' ? (
           <RosterSetupPage
             tributes={roster}
             tributesPerDistrict={tributesPerDistrict}
@@ -843,22 +1021,46 @@ export default function App() {
             onRerollSingleTribute={handleRerollSingleTribute}
             onUploadSingleTribute={handleUploadSingleTributeToSlot}
             onAchievementsUpdated={refreshAchievements}
+            hallOfFameStore={hallOfFameStore}
+            onSaveTributeToHallOfFame={handleSaveTributeToHallOfFame}
+            onLoadSavedTributeIntoSlot={handleLoadSavedTributeIntoSlot}
+            onViewTributeCareerStats={(name) => setCareerStatsTributeName(name)}
           />
         ) : activePage?.kind === 'results' ? (
-          <ResultsPage
-            page={activePage}
-            pages={pages}
-            canGoBack={currentPageIndex > 0}
-            onPrevPage={handlePrevPage}
-            onReturnToEditor={handleReturnToEditor}
-            onSwapTributesForNextGame={handleReturnToEditorWithLocks}
-            onRunAgainSameRoster={handleRunAgainSameRoster}
-            seasonStats={seasonStats}
-            onResetSeasonStats={handleResetSeasonStats}
-            onRemoveSeasonTribute={handleRemoveSeasonTribute}
-            onAchievementsUpdated={refreshAchievements}
-            unlockedAchievementIdsThisGame={lastGameUnlockedAchievementIds}
-          />
+          (() => {
+            const currentGameEntry = hallOfFameStore.pastVictors.find(
+              (pv) => pv.gameSessionId === gameSessionId
+            );
+            const isCurrentSaved = hallOfFameStore.savedGames.some(
+              (g) => g.gameSessionId === gameSessionId
+            );
+            return (
+              <ResultsPage
+                page={activePage}
+                pages={pages}
+                canGoBack={currentPageIndex > 0}
+                onPrevPage={handlePrevPage}
+                onReturnToEditor={handleReturnToEditor}
+                onSwapTributesForNextGame={handleReturnToEditorWithLocks}
+                onRunAgainSameRoster={handleRunAgainSameRoster}
+                seasonStats={seasonStats}
+                onResetSeasonStats={handleResetSeasonStats}
+                onRemoveSeasonTribute={handleRemoveSeasonTribute}
+                onAchievementsUpdated={refreshAchievements}
+                unlockedAchievementIdsThisGame={lastGameUnlockedAchievementIds}
+                newlySetRecords={lastGameNewlySetRecords}
+                onSaveGameToHallOfFame={
+                  currentGameEntry
+                    ? () => handleSaveGameToHallOfFame(currentGameEntry)
+                    : undefined
+                }
+                isGameSavedToHallOfFame={isCurrentSaved}
+                saveGameError={saveGameError}
+                hallOfFameStore={hallOfFameStore}
+                onViewTributeCareerStats={(name) => setCareerStatsTributeName(name)}
+              />
+            );
+          })()
         ) : activePage ? (
           <SimulationView
             pages={pages}
@@ -905,9 +1107,74 @@ export default function App() {
         open={hallOfFameOpen}
         onClose={() => setHallOfFameOpen(false)}
         store={hallOfFameStore}
+        seasonStore={seasonStats}
+        achievementsStore={achievementsStore}
         onResetHallOfFame={() => setHallOfFameStore(clearHallOfFame())}
         onAchievementsUpdated={refreshAchievements}
+        onViewGameResults={(entry) => {
+          if (!entry.resultsSnapshot) return;
+          setHallOfFameOpen(false);
+          setSaveGameError(null);
+          setArchivedResultsView(entry);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onLoadRosterFromGame={handleLoadRosterFromHallOfFame}
+        onSaveGame={handleSaveGameToHallOfFame}
+        onRemoveSavedGame={handleRemoveSavedGame}
+        onViewTributeCareerStats={(name) => setCareerStatsTributeName(name)}
+        onUpdateSavedTribute={handleUpdateSavedTribute}
+        onRemoveSavedTribute={handleRemoveSavedTribute}
       />
+
+      {careerStatsTributeName && (
+        (() => {
+          const key = careerStatsTributeName.trim().toLowerCase();
+          const seasonRec = getSeasonRecordByName(seasonStats, careerStatsTributeName);
+          const hofRec = hallOfFameStore.tributes[key];
+          const savedEntry = hallOfFameStore.savedTributes.find((s) => s.key === key);
+          const activeSlot = roster.find(
+            (t) => t.isEdited && t.name.trim().toLowerCase() === key
+          );
+          const heldRecords = getHeldRecordsForTribute(
+            hallOfFameStore,
+            careerStatsTributeName
+          );
+          return (
+            <TributeCareerStatsModal
+              open={true}
+              onClose={() => setCareerStatsTributeName(null)}
+              tributeName={
+                savedEntry?.name ??
+                seasonRec?.name ??
+                hofRec?.name ??
+                activeSlot?.name ??
+                careerStatsTributeName
+              }
+              avatarUrl={
+                activeSlot?.avatarUrl ??
+                savedEntry?.setup.avatarUrl ??
+                seasonRec?.avatarUrl ??
+                hofRec?.avatarUrl
+              }
+              seasonRecord={seasonRec}
+              hofRecord={hofRec}
+              savedSetup={savedEntry?.setup ?? activeSlot}
+              heldRecords={heldRecords}
+              onDownloadTribute={
+                seasonRec
+                  ? () => {
+                      downloadSingleTributeFile(
+                        buildTributeExportSourceFromSeasonRecord(seasonRec),
+                        seasonRec
+                      );
+                      refreshAchievements();
+                    }
+                  : undefined
+              }
+            />
+          );
+        })()
+      )}
     </div>
   );
 }

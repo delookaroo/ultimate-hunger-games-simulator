@@ -68,6 +68,8 @@ import {
   getAllianceHateConflict,
   getHatePriority,
   getKilledAllyGrudgeInfo,
+  getLivingPartners,
+  getPersuadeAttemptHateMultiplier,
   getTeamHateSpareMultiplier,
   hasHate,
   isInRomanceWith,
@@ -1157,14 +1159,14 @@ export function getAlliancePersuasionProbability(
   persuaderParty: TributeState[],
   targetParty: TributeState[],
   persuaderLeader: TributeState,
-  targetPresentLeader?: TributeState
+  targetPresentLeader?: TributeState,
+  options?: { usePresentPersuaderSizeOnly?: boolean }
 ): number {
-  if (!canFormAlliance(state, persuaderParty, targetParty, { allowHatedPersuasion: true })) {
-    return 0;
-  }
-  const getFullTeamSize = (party: TributeState[]): number => {
+  const presentOnly = Boolean(options?.usePresentPersuaderSizeOnly);
+  const getFullTeamSize = (party: TributeState[], presentOnlyFlag: boolean): number => {
     const alive = party.filter((t) => t.alive);
     if (alive.length === 0) return 0;
+    if (presentOnlyFlag) return alive.length;
     const tId = alive[0].teamId;
     if (
       tId &&
@@ -1176,9 +1178,16 @@ export function getAlliancePersuasionProbability(
     }
     return alive.length;
   };
-  const livingPersuaders = getFullTeamSize(persuaderParty);
-  const livingTargets = getFullTeamSize(targetParty);
-  if (livingPersuaders + livingTargets > state.config.teamSizeCap) {
+  const livingPersuaders = getFullTeamSize(persuaderParty, presentOnly);
+  const livingTargets = getFullTeamSize(targetParty, false);
+  const totalLiving = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
+  if (
+    livingPersuaders === 0 ||
+    livingTargets === 0 ||
+    totalLiving <= 2 ||
+    livingPersuaders + livingTargets > state.config.teamSizeCap ||
+    livingPersuaders + livingTargets >= totalLiving
+  ) {
     return 0;
   }
   const resolvedTargetLeader =
@@ -1187,9 +1196,10 @@ export function getAlliancePersuasionProbability(
     state,
     persuaderParty,
     targetParty,
-    resolvedTargetLeader
+    resolvedTargetLeader,
+    presentOnly ? { detachSinglePersuader: persuaderParty.length === 1 } : undefined
   );
-  if (hateStatus.persuaderHasLoverVendetta || hateStatus.persuasionMultiplier <= 0) {
+  if (hateStatus.persuasionMultiplier <= 0) {
     return 0;
   }
   const grudgeInfo = getKilledAllyGrudgeInfo(state, persuaderParty, targetParty);
@@ -1216,6 +1226,172 @@ export function getAlliancePersuasionProbability(
       ? 0.5
       : 1;
   return Math.min(1, baseProb * finalMultiplier * itemOfferMult);
+}
+
+/**
+ * When teammates flee and abandon standing/tree-stranded romantic partner(s), the left-behind
+ * partner(s) hold a grudge against the abandoning partner(s). Returns IDs of abandoning partners.
+ */
+function applyAbandonedPartnerGrudges(
+  standingOrStranded: TributeState[],
+  stayEscaped: TributeState[]
+): Set<string> {
+  const abandonedByPartnerIds = new Set<string>();
+  for (const s of standingOrStranded) {
+    if (!s.alive) continue;
+    for (const esc of stayEscaped) {
+      if (!esc.alive || esc.id === s.id) continue;
+      if (isInRomanceWith(s, esc)) {
+        addHate(
+          s,
+          esc,
+          'partner_abandoned_team',
+          'running away and abandoning them during a chase'
+        );
+        abandonedByPartnerIds.add(esc.id);
+      }
+    }
+  }
+  return abandonedByPartnerIds;
+}
+
+/**
+ * Detaches only the specified subset of tributes (e.g. stand-and-fight survivors or a tree climber)
+ * from their former team and merges them into targetParty.
+ * - Former non-romantic teammates do NOT hold a grudge.
+ * - Separated romantic relationships end; separated romantic partners hold a grudge UNLESS they
+ *   were in abandonedByPartnerIds (meaning they abandoned the joiner by running away).
+ */
+function detachSubsetAndJoinTeam(
+  state: EngineState,
+  joiners: TributeState[],
+  targetParty: TributeState[],
+  phaseLabel: string,
+  joinReason: string,
+  abandonedByPartnerIds: Set<string>
+): {
+  separatedPartnerNames: string[];
+  grudgePartnerNames: string[];
+} {
+  const aliveJoiners = joiners.filter((j) => j.alive);
+  const aliveTargets = targetParty.filter((t) => t.alive);
+  if (aliveJoiners.length === 0 || aliveTargets.length === 0) {
+    return { separatedPartnerNames: [], grudgePartnerNames: [] };
+  }
+  const joinerIds = new Set(aliveJoiners.map((j) => j.id));
+  const targetTeamId = aliveTargets.find((t) => t.teamId && state.teams[t.teamId])?.teamId ?? null;
+  const targetFull =
+    targetTeamId && state.teams[targetTeamId]
+      ? getTeamMembers(state, targetTeamId)
+      : aliveTargets;
+  const targetIds = new Set(targetFull.map((t) => t.id));
+
+  const affectedOldTeamIds = new Set<string>();
+  const separatedPartnerNames: string[] = [];
+  const grudgePartnerNames: string[] = [];
+
+  for (const j of aliveJoiners) {
+    if (j.teamId && state.teams[j.teamId] && j.teamId !== targetTeamId) {
+      const oldTid = j.teamId;
+      affectedOldTeamIds.add(oldTid);
+      state.teams[oldTid].memberIds = state.teams[oldTid].memberIds.filter(
+        (id) => id !== j.id
+      );
+      recordTeamMembershipEvent(
+        state,
+        oldTid,
+        'left',
+        [j],
+        phaseLabel,
+        joinReason
+      );
+      j.teamId = null;
+      j.separatedFromTeam = false;
+      j.currentSubgroupId = null;
+      j.temporaryLeaderId = null;
+    }
+
+    // Check if joining separates any living romantic partner(s)
+    const livingPartners = getLivingPartners(state, j);
+    const separatedPartners = livingPartners.filter(
+      (p) => !joinerIds.has(p.id) && !targetIds.has(p.id)
+    );
+    if (separatedPartners.length > 0) {
+      removeTributeFromActiveRomance(
+        state,
+        j,
+        phaseLabel,
+        'left',
+        `${j.name} joined another team after being separated`,
+        'breakup'
+      );
+      for (const sp of separatedPartners) {
+        if (!separatedPartnerNames.includes(sp.name)) {
+          separatedPartnerNames.push(sp.name);
+        }
+        if (!abandonedByPartnerIds.has(sp.id)) {
+          addHate(
+            sp,
+            j,
+            'partner_abandoned_team',
+            'joining another team and leaving them behind'
+          );
+          if (!grudgePartnerNames.includes(sp.name)) {
+            grudgePartnerNames.push(sp.name);
+          }
+        }
+      }
+    }
+  }
+
+  for (const oldTid of affectedOldTeamIds) {
+    if (state.teams[oldTid]) {
+      const rem = getTeamMembers(state, oldTid);
+      if (rem.length <= 1) {
+        dissolveTeamIfSingle(state, oldTid, phaseLabel);
+      } else if (!rem.some((m) => m.id === state.teams[oldTid].leaderId)) {
+        const nextLeader = getPartyLeader(state, rem);
+        state.teams[oldTid].leaderId = nextLeader.id;
+      }
+    }
+  }
+
+  mergePartiesIntoTeam(state, targetFull, aliveJoiners, undefined, phaseLabel, joinReason);
+  return { separatedPartnerNames, grudgePartnerNames };
+}
+
+/**
+ * Awards an outnumbered encounter victory spotlight (and 1v3+ badge/achievement flags) when the
+ * initially outnumbered side ultimately wins (via combat, driving enemies off, or letting them flee).
+ */
+function awardOutnumberedWinSpotlight(
+  state: EngineState,
+  winners: TributeState[],
+  winnerInitialCount: number,
+  loserInitialCount: number,
+  logs: LogEntry[],
+  outcomeVerbSingular: string,
+  outcomeVerbPlural: string
+): void {
+  const livingHeroes = winners.filter((h) => h.alive);
+  if (
+    livingHeroes.length === 0 ||
+    winnerInitialCount <= 0 ||
+    winnerInitialCount >= loserInitialCount
+  ) {
+    return;
+  }
+  if (winnerInitialCount === 1 && loserInitialCount >= 3) {
+    livingHeroes[0].stats.wonOutnumbered1v3Plus = true;
+    state.achievementFlags.davidVsGoliath = true;
+  }
+  const outnumberedBonus = Math.max(2, loserInitialCount - winnerInitialCount + 1);
+  const heroNames = formatTributeNames(livingHeroes);
+  const momentText =
+    livingHeroes.length === 1
+      ? `${heroNames} beats outnumbered odds (${winnerInitialCount} vs ${loserInitialCount}) and ${outcomeVerbSingular}!`
+      : `${heroNames} beat outnumbered odds (${winnerInitialCount} vs ${loserInitialCount}) together and ${outcomeVerbPlural}!`;
+  awardCombinedSponsorSpotlight(state, livingHeroes, momentText, logs, [], outnumberedBonus);
 }
 
 export interface ChaseSacrificeSave {
@@ -4247,10 +4423,12 @@ function tryPreCombatDefection(
         involvedIds: [defector.id, ...biggerSide.map((m) => m.id)],
       });
     } else {
-      // Normal alliance joining persuasion check, scaled by hatred multiplier (1, 0.5, or 0.25)
+      // Persuasion check at 1.5x normal odds, scaled by hatred multiplier (1, 0.5, or 0.25)
       const persuadeOdds =
-        getPersuasionProbability(defector.cha, state.config.persuasionRateMultiplier) *
-        defectHateStatus.persuasionMultiplier;
+        Math.min(
+          1,
+          getPersuasionProbability(defector.cha, state.config.persuasionRateMultiplier) * 1.5
+        ) * defectHateStatus.persuasionMultiplier;
       if (rollChance(persuadeOdds)) {
         acceptedDefectors.push(defector);
         state.achievementFlags.cockroach = true;
@@ -4407,6 +4585,8 @@ export function resolveTeamVsTeamCombat(
     interruptBeforeFinish?: boolean;
     extraInitialCountA?: number;
     extraInitialCountB?: number;
+    initialEncounterCounts?: { a: number; b: number };
+    disableMidFightReeval?: boolean;
     disableSpares?: boolean;
   }
 ): void {
@@ -4581,6 +4761,24 @@ export function resolveTeamVsTeamCombat(
     return matchups;
   };
 
+  const effectiveInitialA =
+    options?.initialEncounterCounts?.a ??
+    initialCountA + (options?.extraInitialCountA ?? 0);
+  const effectiveInitialB =
+    options?.initialEncounterCounts?.b ??
+    initialCountB + (options?.extraInitialCountB ?? 0);
+
+  let endedByMerge = false;
+  let endedByBothRun = false;
+  let endedByMidFightChase = false;
+  let endedByLetGo = false;
+
+  const canReevalMidFight =
+    !options?.fromTeammates &&
+    !options?.interruptBeforeFinish &&
+    !options?.disableMidFightReeval &&
+    !state.finalEventOccurred;
+
   let teamCombatSafety = 0;
   while (activeA.length > 0 && activeB.length > 0 && teamCombatSafety < 60) {
     teamCombatSafety += 1;
@@ -4627,6 +4825,237 @@ export function resolveTeamVsTeamCombat(
 
     activeA = sideAWork.filter((t) => t.alive && !isWoundedDown(t));
     activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
+
+    // After each round of fighting, both sides re-evaluate between run, persuade, and fight!
+    // Because a round of fighting just occurred, both run and persuade are freshly available.
+    const livingNow = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
+    if (
+      canReevalMidFight &&
+      activeA.length > 0 &&
+      activeB.length > 0 &&
+      livingNow > 2
+    ) {
+      const leadA = getPartyLeader(state, activeA);
+      const leadB = getPartyLeader(state, activeB);
+      const pickMidRoundAction = (
+        selfSide: TributeState[],
+        oppSide: TributeState[],
+        selfLead: TributeState,
+        allowRunFlag: boolean,
+        allowPersuadeFlag: boolean
+      ): 'run' | 'fight' | 'persuade' => {
+        const diff = selfSide.length - oppSide.length;
+        const hasVendetta = partyHasVendettaAgainst(selfSide, oppSide);
+        const canRun =
+          allowRunFlag &&
+          !hasVendetta &&
+          !hasZeroEscapeChanceAgainst(selfSide, oppSide, selfLead);
+        const canPersuade =
+          allowPersuadeFlag && canAttemptAllianceOffer(state, selfSide, oppSide);
+        const hateAttemptMult = getPersuadeAttemptHateMultiplier(
+          state,
+          selfSide,
+          oppSide
+        );
+        return chooseEncounterDecision(
+          diff,
+          getEffectiveEncounterCourage(selfLead),
+          canRun,
+          canPersuade,
+          hateAttemptMult
+        );
+      };
+
+      const actA = pickMidRoundAction(activeA, activeB, leadA, true, true);
+      const actB = pickMidRoundAction(activeB, activeA, leadB, true, true);
+
+      const performMidFightMerge = (
+        persuaderSide: TributeState[],
+        targetSide: TributeState[],
+        pLead: TributeState,
+        tLead: TributeState,
+        mutualAgreement: boolean
+      ) => {
+        const fullP =
+          persuaderSide[0]?.teamId && state.teams[persuaderSide[0].teamId]
+            ? getTeamMembers(state, persuaderSide[0].teamId)
+            : persuaderSide;
+        const fullT =
+          targetSide[0]?.teamId && state.teams[targetSide[0].teamId]
+            ? getTeamMembers(state, targetSide[0].teamId)
+            : targetSide;
+        if (fullP.length > fullT.length) {
+          mergePartiesIntoTeam(
+            state,
+            fullP,
+            fullT,
+            undefined,
+            phaseLabel,
+            'called a mid-fight truce'
+          );
+        } else {
+          mergePartiesIntoTeam(
+            state,
+            fullT,
+            fullP,
+            undefined,
+            phaseLabel,
+            'called a mid-fight truce'
+          );
+        }
+        recordGoodDeed(tLead, pLead, state, 'accepting their alliance offer');
+        if (mutualAgreement) {
+          recordGoodDeed(pLead, tLead, state, 'accepting their alliance offer');
+        }
+        logs.push({
+          id: nextId('log'),
+          category: 'social',
+          text: mutualAgreement
+            ? `Pausing between clashes, both ${formatTributeNames(persuaderSide)} and ${formatTributeNames(targetSide)} decide to call a truce and merge into a single alliance without further bloodshed.`
+            : `Between exchanges, ${pLead.name} talks ${tLead.name} into calling off the fight and joining forces!`,
+          involvedIds: [
+            ...persuaderSide.map((p) => p.id),
+            ...targetSide.map((t) => t.id),
+          ],
+        });
+        // No downed fighters are finished off by their new teammates
+        pendingSpares.length = 0;
+        endedByMerge = true;
+      };
+
+      const triggerMidFightChase = (
+        runnerSide: TributeState[],
+        fighterSide: TributeState[]
+      ) => {
+        const rInit = runnerSide === activeA ? effectiveInitialA : effectiveInitialB;
+        const fInit = fighterSide === activeA ? effectiveInitialA : effectiveInitialB;
+        resolveChaseWithOptionalTrapLure(
+          state,
+          runnerSide,
+          fighterSide,
+          logs,
+          phaseLabel,
+          {
+            initialCounts: { runners: rInit, fighters: fInit },
+          }
+        );
+        endedByMidFightChase = true;
+      };
+
+      const relocatePartyOffCornucopia = (group: TributeState[]): LocationId | null => {
+        const aliveGrp = group.filter((m) => m.alive);
+        if (state.finalEventOccurred || aliveGrp.length === 0) return null;
+        if (aliveGrp[0].location !== 'cornucopia') return null;
+        const dest = pickRandom<LocationId>(['forest', 'field', 'lake']);
+        for (const m of aliveGrp) setTributeLocation(m, dest);
+        const tId = aliveGrp[0].teamId;
+        if (tId && state.teams[tId]) {
+          const teamAlive = getTeamMembers(state, tId);
+          if (teamAlive.every((m) => m.location !== 'cornucopia')) {
+            state.teams[tId].location = dest;
+          }
+        }
+        return dest;
+      };
+
+      if (actA === 'persuade' && actB === 'persuade') {
+        performMidFightMerge(activeA, activeB, leadA, leadB, true);
+        break;
+      } else if (actA === 'run' && actB === 'run') {
+        for (const t of [...activeA, ...activeB]) recordCombatFlee(t);
+        const destA = relocatePartyOffCornucopia(activeA);
+        const destB = relocatePartyOffCornucopia(activeB);
+        logs.push({
+          id: nextId('log'),
+          category: 'movement',
+          text:
+            destA && destB
+              ? `After the brutal exchange, both sides break off—${formatTributeNames(activeA)} ${pv(activeA, 'retreats', 'retreat')} into ${LOCATION_LABELS[destA]} while ${formatTributeNames(activeB)} ${pv(activeB, 'flees', 'flee')} into ${LOCATION_LABELS[destB]}.`
+              : `After the fierce exchange, both ${formatTributeNames(activeA)} and ${formatTributeNames(activeB)} break off and retreat in opposite directions.`,
+          involvedIds: [...activeA.map((p) => p.id), ...activeB.map((t) => t.id)],
+        });
+        endedByBothRun = true;
+        break;
+      } else if (actA === 'persuade' || actB === 'persuade') {
+        const pSide = actA === 'persuade' ? activeA : activeB;
+        const tSide = actA === 'persuade' ? activeB : activeA;
+        const pLead = actA === 'persuade' ? leadA : leadB;
+        const tLead = actA === 'persuade' ? leadB : leadA;
+        const tAct = actA === 'persuade' ? actB : actA;
+        const pProb = getAlliancePersuasionProbability(
+          state,
+          pSide,
+          tSide,
+          pLead,
+          tLead
+        );
+        if (rollChance(pProb)) {
+          recordSuccessfulPersuasion(pLead, `Negotiated a mid-fight truce with ${tLead.name}`);
+          performMidFightMerge(pSide, tSide, pLead, tLead, false);
+          break;
+        } else {
+          recordBadDeed(tLead, pLead, `Rejected ${pLead.name}'s alliance offer`);
+          if (tAct === 'run') {
+            logs.push({
+              id: nextId('log'),
+              category: 'social',
+              text: `${pLead.name} calls out for a truce mid-fight, but ${tLead.name} rejects the offer and ${formatTributeNames(tSide)} ${pv(tSide, 'turns', 'turn')} to flee!`,
+              involvedIds: [...pSide.map((p) => p.id), ...tSide.map((t) => t.id)],
+            });
+            const pFollow = pickMidRoundAction(pSide, tSide, pLead, true, false);
+            if (pFollow === 'run') {
+              // Let them go (good deed for team leader)
+              for (const t of tSide) recordCombatFlee(t);
+              const dest = relocatePartyOffCornucopia(tSide);
+              const destSuffix = dest ? ` into ${LOCATION_LABELS[dest]}` : '';
+              recordGoodDeed(pLead, tLead, state, 'letting them run away');
+              logs.push({
+                id: nextId('log'),
+                category: 'movement',
+                text: `${pLead.name} chooses not to pursue, letting ${formatTributeNames(tSide)} escape${destSuffix}.`,
+                involvedIds: [...pSide.map((p) => p.id), ...tSide.map((t) => t.id)],
+              });
+              const pInit = pSide === activeA ? effectiveInitialA : effectiveInitialB;
+              const tInit = tSide === activeA ? effectiveInitialA : effectiveInitialB;
+              awardOutnumberedWinSpotlight(
+                state,
+                pSide,
+                pInit,
+                tInit,
+                logs,
+                'forces them to retreat',
+                'force them to retreat'
+              );
+              endedByLetGo = true;
+              break;
+            } else {
+              triggerMidFightChase(tSide, pSide);
+              break;
+            }
+          } else {
+            // Target picked fight; persuader now chooses between run and fight (cannot persuade twice in a row)
+            logs.push({
+              id: nextId('log'),
+              category: 'combat',
+              text: `${pLead.name} tries to call a truce between rounds, but ${tLead.name} refuses!`,
+              involvedIds: [pLead.id, tLead.id],
+            });
+            const pFollow = pickMidRoundAction(pSide, tSide, pLead, true, false);
+            if (pFollow === 'run') {
+              triggerMidFightChase(pSide, tSide);
+              break;
+            }
+            // Otherwise persuader chooses fight -> continue to next round
+          }
+        }
+      } else if (actA !== actB) {
+        // One runs, one fights -> chase!
+        const rSide = actA === 'run' ? activeA : activeB;
+        const fSide = actA === 'fight' ? activeA : activeB;
+        triggerMidFightChase(rSide, fSide);
+        break;
+      }
+    }
   }
 
   // If the defeated side has any critically incapacitated members (at 3 critical injuries)
@@ -4739,30 +5168,28 @@ export function resolveTeamVsTeamCombat(
   if (!options?.deferPostCombatBandage) {
     treatUnbandagedWoundsForSurvivors(state, [...sideAWork, ...sideBWork], logs, phaseLabel);
   }
-  const effectiveInitialA = initialCountA + (options?.extraInitialCountA ?? 0);
-  const effectiveInitialB = initialCountB + (options?.extraInitialCountB ?? 0);
 
-  if (activeA.length > 0 && activeB.length === 0 && effectiveInitialA > 0 && effectiveInitialA < effectiveInitialB) {
-    const outnumberedBonus = Math.max(2, effectiveInitialB - effectiveInitialA + 1);
-    const livingHeroes = activeA.filter((h) => h.alive);
-    if (livingHeroes.length > 0) {
-      const heroNames = formatTributeNames(livingHeroes);
-      const momentText =
-        livingHeroes.length === 1
-          ? `${heroNames} beats outnumbered odds (${effectiveInitialA} vs ${effectiveInitialB}) and wins the fight!`
-          : `${heroNames} beat outnumbered odds (${effectiveInitialA} vs ${effectiveInitialB}) together and win the fight!`;
-      awardCombinedSponsorSpotlight(state, livingHeroes, momentText, logs, [], outnumberedBonus);
-    }
-  } else if (activeB.length > 0 && activeA.length === 0 && effectiveInitialB > 0 && effectiveInitialB < effectiveInitialA) {
-    const outnumberedBonus = Math.max(2, effectiveInitialA - effectiveInitialB + 1);
-    const livingHeroes = activeB.filter((h) => h.alive);
-    if (livingHeroes.length > 0) {
-      const heroNames = formatTributeNames(livingHeroes);
-      const momentText =
-        livingHeroes.length === 1
-          ? `${heroNames} beats outnumbered odds (${effectiveInitialB} vs ${effectiveInitialA}) and wins the fight!`
-          : `${heroNames} beat outnumbered odds (${effectiveInitialB} vs ${effectiveInitialA}) together and win the fight!`;
-      awardCombinedSponsorSpotlight(state, livingHeroes, momentText, logs, [], outnumberedBonus);
+  if (!endedByMerge && !endedByBothRun && !endedByLetGo && !endedByMidFightChase) {
+    if (activeA.length > 0 && activeB.length === 0 && effectiveInitialA > 0 && effectiveInitialA < effectiveInitialB) {
+      awardOutnumberedWinSpotlight(
+        state,
+        activeA,
+        effectiveInitialA,
+        effectiveInitialB,
+        logs,
+        'wins the fight',
+        'win the fight'
+      );
+    } else if (activeB.length > 0 && activeA.length === 0 && effectiveInitialB > 0 && effectiveInitialB < effectiveInitialA) {
+      awardOutnumberedWinSpotlight(
+        state,
+        activeB,
+        effectiveInitialB,
+        effectiveInitialA,
+        logs,
+        'wins the fight',
+        'win the fight'
+      );
     }
   }
   // Romantic Couple Spotlight: +2 popularity for both partners when they fight on the same side and both survive,
@@ -5561,6 +5988,7 @@ export function resolveCornucopiaFight(
                 }
               }
               const alliesLeftBehind = [...initialStandingSwipers, ...returningAllies];
+              applyAbandonedPartnerGrudges(alliesLeftBehind, stayEscaped);
               for (const esc of stayEscaped) {
                 const others = alliesLeftBehind.filter((a) => a.id !== esc.id);
                 if (others.length > 0) {
@@ -5939,9 +6367,11 @@ export function resolveCornucopiaFight(
           canAttemptAllianceOffer(state, selfFull, oppFull) ||
           isFinalTwoGoodPair(state, selfFull, oppFull) ||
           Boolean(getFinalTwoEvilFakeTarget(state, selfFull, oppFull));
-        const grudgeScale = getKilledAllyGrudgeInfo(state, selfFull, oppFull).halvedOdds
-          ? 0.5
-          : 1;
+        const grudgeScale = getPersuadeAttemptHateMultiplier(
+          state,
+          selfFull,
+          oppFull
+        );
         let decision = chooseEncounterDecision(
           diff,
           getEffectiveEncounterCourage(selfLeader),
@@ -5967,10 +6397,14 @@ export function resolveCornucopiaFight(
       const actionB = decideSpottedAction(sideB, sideA, fullB, fullA, leaderB);
 
       if (actionA === 'persuade' || actionB === 'persuade') {
+        const bothPickedPersuade = actionA === 'persuade' && actionB === 'persuade';
+        const persuaderSide = actionA === 'persuade' ? sideA : sideB;
+        const targetSide = actionA === 'persuade' ? sideB : sideA;
         const persuaderFull = actionA === 'persuade' ? fullA : fullB;
         const targetFull = actionA === 'persuade' ? fullB : fullA;
         const pLeader = actionA === 'persuade' ? leaderA : leaderB;
         const tLeader = actionA === 'persuade' ? leaderB : leaderA;
+        const targetAction = actionA === 'persuade' ? actionB : actionA;
         const finalTwoGood = isFinalTwoGoodPair(state, persuaderFull, targetFull);
         const evilFake = getFinalTwoEvilFakeTarget(state, persuaderFull, targetFull);
         const cornucopiaHateStatus = assessPersuasionHateStatus(
@@ -5980,7 +6414,9 @@ export function resolveCornucopiaFight(
           tLeader
         );
 
-        const persuadeProb = evilFake
+        const persuadeProb = bothPickedPersuade && !evilFake
+          ? 1
+          : evilFake
           ? evilFake.isRomance
             ? 1 - getFinalTwoRomanceBetrayalDetectChance(evilFake.target, evilFake.evil)
             : getSpareProbability(
@@ -6003,10 +6439,10 @@ export function resolveCornucopiaFight(
             );
 
         const cornucopiaItemOffer =
-          !evilFake && !finalTwoGood
+          !evilFake && !finalTwoGood && !bothPickedPersuade
             ? findOfferableCriticalItemForAlliance(state, persuaderFull, targetFull)
             : null;
-        if (rollChance(persuadeProb)) {
+        if (bothPickedPersuade && !evilFake || rollChance(persuadeProb)) {
           recordSuccessfulPersuasion(pLeader, `Persuaded ${tLeader.name} at the Cornucopia`);
           if (finalTwoGood) {
             recordGoodDeed(tLeader, pLeader, state, 'accepting their alliance offer');
@@ -6138,17 +6574,68 @@ export function resolveCornucopiaFight(
               ])
             ),
           });
-          hadCornucopiaFighting = true;
-          resolveGroupEngagementRound(
-            state,
-            sideA,
-            sideB,
-            logs,
-            phaseLabel,
-            pendingSpares,
-            deadLosers,
-            isWoundedDown
-          );
+          if (targetAction === 'run') {
+            const pFollowRunOrChase = chooseEncounterDecision(
+              persuaderSide.length - targetSide.length,
+              getEffectiveEncounterCourage(pLeader),
+              !noRunAllowed,
+              false
+            );
+            if (pFollowRunOrChase === 'run') {
+              const destT = fleeFightersFromCornucopia(targetSide);
+              recordGoodDeed(pLeader, tLeader, state, 'letting them run away');
+              logs.push({
+                id: nextId('log'),
+                category: 'movement',
+                text: `${pLeader.name} lets ${formatTributeNames(targetSide)} go, and ${formatTributeNames(targetSide)} ${pv(targetSide, 'flees', 'flee')} the Cornucopia into ${LOCATION_LABELS[destT]}.`,
+                involvedIds: [...persuaderSide.map((p) => p.id), ...targetSide.map((t) => t.id)],
+              });
+            } else {
+              hadCornucopiaFighting = true;
+              resolveGroupEngagementRound(
+                state,
+                sideA,
+                sideB,
+                logs,
+                phaseLabel,
+                pendingSpares,
+                deadLosers,
+                isWoundedDown
+              );
+            }
+          } else {
+            const pCanRunNow =
+              !noRunAllowed &&
+              !partyHasVendettaAgainst(persuaderFull, targetFull) &&
+              !hasZeroEscapeChanceAgainst(persuaderSide, targetSide, pLeader);
+            const pFollow = chooseEncounterDecision(
+              persuaderSide.length - targetSide.length,
+              getEffectiveEncounterCourage(pLeader),
+              pCanRunNow,
+              false
+            );
+            if (pFollow === 'run') {
+              const destP = fleeFightersFromCornucopia(persuaderSide);
+              logs.push({
+                id: nextId('log'),
+                category: 'movement',
+                text: `With the truce rejected, ${formatTributeNames(persuaderSide)} ${pv(persuaderSide, 'breaks', 'break')} away from the Cornucopia into ${LOCATION_LABELS[destP]}!`,
+                involvedIds: [...persuaderSide.map((p) => p.id), ...targetSide.map((t) => t.id)],
+              });
+            } else {
+              hadCornucopiaFighting = true;
+              resolveGroupEngagementRound(
+                state,
+                sideA,
+                sideB,
+                logs,
+                phaseLabel,
+                pendingSpares,
+                deadLosers,
+                isWoundedDown
+              );
+            }
+          }
         }
       } else if (actionA === 'run' && actionB === 'run') {
         const destA = fleeFightersFromCornucopia(sideA);
@@ -6307,6 +6794,7 @@ export function resolveCornucopiaFight(
               }
             }
             const alliesLeftBehind = [...initialStandingRunners, ...returningAllies];
+            applyAbandonedPartnerGrudges(alliesLeftBehind, stayEscaped);
             for (const esc of stayEscaped) {
               const others = alliesLeftBehind.filter((a) => a.id !== esc.id);
               if (others.length > 0) {
@@ -6831,7 +7319,11 @@ export function resolveChaseWithOptionalTrapLure(
   fighters: TributeState[],
   logs: LogEntry[],
   phaseLabel: string,
-  chaseOpts?: { campDefendersSide?: 'runners' | 'fighters'; campTeamId?: string | null }
+  chaseOpts?: {
+    campDefendersSide?: 'runners' | 'fighters';
+    campTeamId?: string | null;
+    initialCounts?: { runners: number; fighters: number };
+  }
 ): void {
   const livingRunners = runners.filter((r) => r.alive);
   const livingFighters = fighters.filter((f) => f.alive);
@@ -7147,6 +7639,20 @@ export function resolveChaseWithOptionalTrapLure(
         phaseLabel
       );
     }
+    if (
+      chaseOpts?.initialCounts &&
+      chaseOpts.initialCounts.fighters < chaseOpts.initialCounts.runners
+    ) {
+      awardOutnumberedWinSpotlight(
+        state,
+        livingFighters,
+        chaseOpts.initialCounts.fighters,
+        chaseOpts.initialCounts.runners,
+        logs,
+        'drives them off',
+        'drive them off'
+      );
+    }
     return;
   }
 
@@ -7445,6 +7951,30 @@ export function resolveChaseWithOptionalTrapLure(
     }
   }
 
+  // Record romantic partner abandonment grudges for standing or tree-stranded partners left behind
+  const allTreeStrandedNow = livingRunners.filter(
+    (r) => r.alive && Boolean(r.inTreeStandoffId)
+  );
+  const abandonedByPartnerIds = applyAbandonedPartnerGrudges(
+    [...initialStandingAllies, ...returningAllies, ...allTreeStrandedNow],
+    stayEscaped
+  );
+  if (allTreeStrandedNow.length > 0 && stayEscaped.length > 0 && state.treeStandoffs) {
+    for (const stranded of allTreeStrandedNow) {
+      const st = state.treeStandoffs.find((s) => s.id === stranded.inTreeStandoffId);
+      if (st) {
+        const abandoningThisClimber = stayEscaped
+          .filter((esc) => esc.alive && isInRomanceWith(stranded, esc))
+          .map((esc) => esc.id);
+        if (abandoningThisClimber.length > 0) {
+          st.abandonedByPartnerIds = Array.from(
+            new Set([...(st.abandonedByPartnerIds ?? []), ...abandoningThisClimber])
+          );
+        }
+      }
+    }
+  }
+
   // Relocate stayEscaped if fleeing Cornucopia
   for (const esc of stayEscaped) {
     chaseExcludedRespectIds.add(esc.id);
@@ -7700,7 +8230,98 @@ export function resolveChaseWithOptionalTrapLure(
     }
   }
 
-  // 2. Resolve each stand-and-fight skirmish (do NOT execute spares yet if other chasers remain!)
+  // 2. Before stand-and-fight skirmishes start, tributes who stood their ground (plus returning allies)
+  // choose between fighting and persuading the chasers (using ONLY their present group size; cannot run again).
+  let standPersuadeJoined = false;
+  const standAndReturnGroup = Array.from(
+    new Set([...initialStandingAllies, ...returningAllies])
+  ).filter((r) => r.alive && !isWoundedDown(r));
+  const aliveChasersForStand = participatingChasers.filter(
+    (c) => c.alive && !isWoundedDown(c)
+  );
+  const livingNowChase = state.tributeOrder.filter(
+    (id) => state.tributes[id]?.alive
+  ).length;
+  if (
+    standAndReturnGroup.length > 0 &&
+    aliveChasersForStand.length > 0 &&
+    !state.finalEventOccurred &&
+    livingNowChase > 2 &&
+    canAttemptAllianceOffer(state, standAndReturnGroup, aliveChasersForStand, {
+      detachSingleOffering: true,
+    })
+  ) {
+    const standLeader = getPartyLeader(state, standAndReturnGroup);
+    const chaserLeader = getPartyLeader(state, aliveChasersForStand);
+    const standHateMult = getPersuadeAttemptHateMultiplier(
+      state,
+      standAndReturnGroup,
+      aliveChasersForStand,
+      { detachSingleOffering: true }
+    );
+    const standDecision = chooseEncounterDecision(
+      standAndReturnGroup.length - aliveChasersForStand.length,
+      getEffectiveEncounterCourage(standLeader),
+      false,
+      true,
+      standHateMult
+    );
+    if (standDecision === 'persuade') {
+      const standPersuadeProb = getAlliancePersuasionProbability(
+        state,
+        standAndReturnGroup,
+        aliveChasersForStand,
+        standLeader,
+        chaserLeader,
+        { usePresentPersuaderSizeOnly: true }
+      );
+      if (rollChance(standPersuadeProb)) {
+        standPersuadeJoined = true;
+        recordSuccessfulPersuasion(
+          standLeader,
+          `Persuaded ${chaserLeader.name}'s group to let ${standAndReturnGroup.length === 1 ? 'them' : 'their group'} join after being caught`
+        );
+        recordGoodDeed(chaserLeader, standLeader, state, 'accepting their alliance offer');
+        const joinResult = detachSubsetAndJoinTeam(
+          state,
+          standAndReturnGroup,
+          aliveChasersForStand,
+          phaseLabel,
+          'joined after being cornered in a chase',
+          abandonedByPartnerIds
+        );
+        const sepNote =
+          joinResult.separatedPartnerNames.length > 0
+            ? joinResult.grudgePartnerNames.length > 0
+              ? ` This ends ${standAndReturnGroup.length === 1 ? getPronouns(standAndReturnGroup[0]).poss : 'their'} romance with ${formatNameList(joinResult.separatedPartnerNames)}, and ${formatNameList(joinResult.grudgePartnerNames)} holds a grudge over being left behind.`
+              : ` This ends ${standAndReturnGroup.length === 1 ? getPronouns(standAndReturnGroup[0]).poss : 'their'} romance with ${formatNameList(joinResult.separatedPartnerNames)}.`
+            : '';
+        logs.push({
+          id: nextId('log'),
+          category: 'social',
+          text: `Cornered by ${formatTributeNames(aliveChasersForStand)}, ${formatTributeNames(standAndReturnGroup)} ${pv(standAndReturnGroup, 'talks', 'talk')} ${chaserLeader.name} into a truce and ${pv(standAndReturnGroup, 'joins', 'join')} their team instead of fighting!${sepNote}`,
+          involvedIds: [
+            ...standAndReturnGroup.map((r) => r.id),
+            ...aliveChasersForStand.map((c) => c.id),
+          ],
+        });
+      } else {
+        recordBadDeed(chaserLeader, standLeader, `Rejected ${standLeader.name}'s alliance offer`);
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: `Cornered, ${formatTributeNames(standAndReturnGroup)} ${pv(standAndReturnGroup, 'tries', 'try')} to talk ${chaserLeader.name} into letting ${standAndReturnGroup.length === 1 ? getPronouns(standAndReturnGroup[0]).obj : 'them'} join, but ${chaserLeader.name} refuses—forcing a fight!`,
+          involvedIds: [
+            ...standAndReturnGroup.map((r) => r.id),
+            ...aliveChasersForStand.map((c) => c.id),
+          ],
+        });
+      }
+    }
+  }
+
+  // 2b. Resolve each stand-and-fight skirmish (do NOT execute spares yet if other chasers remain!)
+  if (!standPersuadeJoined) {
   for (const sk of standFightSkirmishes) {
     const aliveR = sk.runners.filter((r) => r.alive && !isWoundedDown(r));
     const aliveC = sk.chasers.filter((c) => c.alive && !isWoundedDown(c));
@@ -7731,6 +8352,7 @@ export function resolveChaseWithOptionalTrapLure(
       curC = sk.chasers.filter((c) => c.alive && !isWoundedDown(c));
     }
   }
+  }
 
   // 3. Check if any fighting runners won their skirmish while OTHER chasers are still alive!
   const allFightingRunners = Array.from(
@@ -7741,7 +8363,9 @@ export function resolveChaseWithOptionalTrapLure(
         .filter((r) => !sacrificeEscapedIds.has(r.id)),
     ])
   );
-  let activeFightingRunners = allFightingRunners.filter((r) => r.alive && !isWoundedDown(r));
+  let activeFightingRunners = standPersuadeJoined
+    ? []
+    : allFightingRunners.filter((r) => r.alive && !isWoundedDown(r));
   let activeChasers = participatingChasers.filter((f) => f.alive && !isWoundedDown(f));
   let runnersChoseToFleeAfterSkirmish = false;
 
@@ -7891,6 +8515,44 @@ export function resolveChaseWithOptionalTrapLure(
     logs,
     phaseLabel
   );
+
+  // Outnumbered victory spotlight continuity after chase / stand-and-fight (never if teams joined or outnumbered side fled)
+  if (!standPersuadeJoined) {
+    const initFighters = chaseOpts?.initialCounts?.fighters ?? livingFighters.length;
+    const initRunners = chaseOpts?.initialCounts?.runners ?? livingRunners.length;
+    if (runnersChoseToFleeAfterSkirmish && activeChasers.length > 0) {
+      awardOutnumberedWinSpotlight(
+        state,
+        activeChasers,
+        initFighters,
+        initRunners,
+        logs,
+        'drives them off',
+        'drive them off'
+      );
+    } else if (activeChasers.length > 0 && activeFightingRunners.length === 0) {
+      awardOutnumberedWinSpotlight(
+        state,
+        activeChasers,
+        initFighters,
+        initRunners,
+        logs,
+        'wins the fight',
+        'win the fight'
+      );
+    } else if (activeFightingRunners.length > 0 && activeChasers.length === 0) {
+      awardOutnumberedWinSpotlight(
+        state,
+        activeFightingRunners,
+        initRunners,
+        initFighters,
+        logs,
+        'wins the fight',
+        'win the fight'
+      );
+    }
+  }
+
   refreshAllTributePeaks(state);
 
   if (oldTeamId && state.teams[oldTeamId]) {
@@ -8338,6 +9000,79 @@ export function resolvePendingTreeStandoffsPostCombat(
         text: `${formatTributeNames(stayingWatchers)} ${pv(stayingWatchers, 'sets', 'set')} up camp directly beneath ${climber.name}'s tree, trapping ${getPronouns(climber).obj} in the branches.`,
         involvedIds: [climber.id, ...stayingWatchers.map((w) => w.id)],
       });
+
+      // Trapped in the tree, the climber can try to persuade the camping team to let just them join
+      const livingTreeCount = state.tributeOrder.filter(
+        (id) => state.tributes[id]?.alive
+      ).length;
+      if (
+        !state.finalEventOccurred &&
+        livingTreeCount > 2 &&
+        canAttemptAllianceOffer(state, [climber], stayingWatchers, {
+          detachSingleOffering: true,
+        })
+      ) {
+        const watcherLeader = getPartyLeader(state, stayingWatchers);
+        const treeHateMult = getPersuadeAttemptHateMultiplier(
+          state,
+          [climber],
+          stayingWatchers,
+          { detachSingleOffering: true }
+        );
+        const normalTreeOdds = getEffectiveEncounterDecisionOdds(
+          1 - stayingWatchers.length,
+          getEffectiveEncounterCourage(climber),
+          true,
+          true,
+          treeHateMult
+        );
+        if (rollChance(normalTreeOdds.persuade)) {
+          const treePersuadeProb = getAlliancePersuasionProbability(
+            state,
+            [climber],
+            stayingWatchers,
+            climber,
+            watcherLeader,
+            { usePresentPersuaderSizeOnly: true }
+          );
+          if (rollChance(treePersuadeProb)) {
+            clearTreeStandoff(state, standoff.id);
+            recordSuccessfulPersuasion(
+              climber,
+              `Talked ${watcherLeader.name}'s group into letting ${getPronouns(climber).obj} down from the tree to join them`
+            );
+            recordGoodDeed(watcherLeader, climber, state, 'accepting their alliance offer');
+            const joinRes = detachSubsetAndJoinTeam(
+              state,
+              [climber],
+              stayingWatchers,
+              phaseLabel,
+              'joined after being trapped in a tree',
+              new Set(standoff.abandonedByPartnerIds ?? [])
+            );
+            const sepNote =
+              joinRes.separatedPartnerNames.length > 0
+                ? joinRes.grudgePartnerNames.length > 0
+                  ? ` This ends ${getPronouns(climber).poss} romance with ${formatNameList(joinRes.separatedPartnerNames)}, and ${formatNameList(joinRes.grudgePartnerNames)} holds a grudge over it.`
+                  : ` This ends ${getPronouns(climber).poss} romance with ${formatNameList(joinRes.separatedPartnerNames)}.`
+                : '';
+            logs.push({
+              id: nextId('log'),
+              category: 'social',
+              text: `Calling down from the branches, ${climber.name} convinces ${watcherLeader.name}'s group to call a truce—${climber.name} climbs safely out of the tree and joins their team!${sepNote}`,
+              involvedIds: [climber.id, ...stayingWatchers.map((w) => w.id)],
+            });
+          } else {
+            recordBadDeed(watcherLeader, climber, `Rejected ${climber.name}'s alliance offer`);
+            logs.push({
+              id: nextId('log'),
+              category: 'social',
+              text: `From up in the tree, ${climber.name} tries to persuade ${watcherLeader.name}'s group to let ${getPronouns(climber).obj} join them, but ${watcherLeader.name} refuses and keeps watching the branches.`,
+              involvedIds: [climber.id, watcherLeader.id],
+            });
+          }
+        }
+      }
     }
   }
 }
@@ -10718,28 +11453,86 @@ export function resolveTributeEncounterForParty(
         }
       };
 
+      // Track initial encounter combat counts so outnumbered spotlights persist across chases/persuasions
+      const encounterInitA = livingParty.filter(
+        (t) => t.alive && !isCriticallyIncapacitated(state, t)
+      ).length;
+      const encounterInitB = foundParty.filter(
+        (t) => t.alive && !isCriticallyIncapacitated(state, t)
+      ).length;
+
+      const startMutualCombatWithCounts = () => {
+        const aliveFailed = preEncounterFailedDefectors.filter((d) => d.alive);
+        if (aliveFailed.length > 0) {
+          startMutualCombat();
+        } else {
+          resolveTeamVsTeamCombat(
+            state,
+            livingParty,
+            foundParty,
+            logs,
+            phaseLabel,
+            {
+              ...mutualCombatOpts,
+              initialEncounterCounts: { a: encounterInitA, b: encounterInitB },
+            }
+          );
+        }
+      };
+
+      const startMutualChase = (runners: TributeState[], fighters: TributeState[]) => {
+        const campDefendersSide = isCampEncounter
+          ? runners === foundParty
+            ? ('runners' as const)
+            : ('fighters' as const)
+          : undefined;
+        const rInit = runners === livingParty ? encounterInitA : encounterInitB;
+        const fInit = fighters === livingParty ? encounterInitA : encounterInitB;
+        emitFailedDefectorsSlipAway(
+          'Taking advantage of the commotion after being rejected by both sides'
+        );
+        resolveChaseWithOptionalTrapLure(
+          state,
+          runners,
+          fighters,
+          logs,
+          phaseLabel,
+          {
+            ...(isCampEncounter ? { campDefendersSide, campTeamId } : {}),
+            initialCounts: { runners: rInit, fighters: fInit },
+          }
+        );
+        attachPreDefectionDeaths();
+        if (runners.some((r) => Boolean(r.watchingTreeStandoffId))) {
+          handleTreeWatchersInterrupted(state, runners, fighters, logs, phaseLabel);
+        }
+      };
+
       // Mutual spotted encounter: choose run / fight / persuade
       const decideSpottedAction = (
         selfParty: TributeState[],
         oppParty: TributeState[],
-        selfLeader: TributeState
+        selfLeader: TributeState,
+        opts?: { allowRun?: boolean; allowPersuade?: boolean }
       ): 'run' | 'fight' | 'persuade' => {
         const diff = selfParty.length - oppParty.length;
         const hasVendetta = partyHasVendettaAgainst(selfParty, oppParty);
         const canRun =
+          (opts?.allowRun ?? true) &&
           !noRunAllowed &&
           !hasVendetta &&
           !hasZeroEscapeChanceAgainst(selfParty, oppParty, selfLeader);
         const partyCanPersuade =
-          canAttemptAllianceOffer(state, selfParty, oppParty) ||
-          isFinalTwoGoodPair(state, selfParty, oppParty) ||
-          Boolean(getFinalTwoEvilFakeTarget(state, selfParty, oppParty));
+          (opts?.allowPersuade ?? true) &&
+          (canAttemptAllianceOffer(state, selfParty, oppParty) ||
+            isFinalTwoGoodPair(state, selfParty, oppParty) ||
+            Boolean(getFinalTwoEvilFakeTarget(state, selfParty, oppParty)));
         const isFinalTwoRevokedBoost =
           Boolean(state.sameDistrictRuleRevoked) &&
           (isFinalTwoGoodPair(state, selfParty, oppParty) ||
             Boolean(getFinalTwoEvilFakeTarget(state, selfParty, oppParty)));
         const grudgeScale =
-          (getKilledAllyGrudgeInfo(state, selfParty, oppParty).halvedOdds ? 0.5 : 1) *
+          getPersuadeAttemptHateMultiplier(state, selfParty, oppParty) *
           (isFinalTwoRevokedBoost ? 2 : 1);
         let decision = chooseEncounterDecision(
           diff,
@@ -10766,10 +11559,12 @@ export function resolveTributeEncounterForParty(
       const actionB = decideSpottedAction(foundParty, livingParty, encLeaderB);
 
       if (actionA === 'persuade' || actionB === 'persuade') {
+        const bothPickedPersuade = actionA === 'persuade' && actionB === 'persuade';
         const persuaderParty = actionA === 'persuade' ? livingParty : foundParty;
         const targetParty = actionA === 'persuade' ? foundParty : livingParty;
         const pLeader = actionA === 'persuade' ? encLeaderA : encLeaderB;
         const tLeader = actionA === 'persuade' ? encLeaderB : encLeaderA;
+        const targetAction = actionA === 'persuade' ? actionB : actionA;
         const finalTwoGood = isFinalTwoGoodPair(state, persuaderParty, targetParty);
         const evilFake = getFinalTwoEvilFakeTarget(state, persuaderParty, targetParty);
         const mutualHateStatus = assessPersuasionHateStatus(
@@ -10779,39 +11574,47 @@ export function resolveTributeEncounterForParty(
           tLeader
         );
 
-        const persuadeProb = evilFake
-          ? evilFake.isRomance
-            ? 1 - getFinalTwoRomanceBetrayalDetectChance(evilFake.target, evilFake.evil)
-            : getSpareProbability(
+        const persuadeProb =
+          bothPickedPersuade && !evilFake
+            ? 1
+            : evilFake
+            ? evilFake.isRomance
+              ? 1 - getFinalTwoRomanceBetrayalDetectChance(evilFake.target, evilFake.evil)
+              : getSpareProbability(
+                  getEffectiveMorality(tLeader),
+                  pLeader.cha,
+                  getFullTeamSizeForParty(state, targetParty)
+                ) * 0.5
+            : finalTwoGood
+            ? getSpareProbability(
                 getEffectiveMorality(tLeader),
                 pLeader.cha,
                 getFullTeamSizeForParty(state, targetParty)
-              ) * 0.5
-          : finalTwoGood
-          ? getSpareProbability(
-              getEffectiveMorality(tLeader),
-              pLeader.cha,
-              getFullTeamSizeForParty(state, targetParty)
-            )
-          : getAlliancePersuasionProbability(
-              state,
-              persuaderParty,
-              targetParty,
-              pLeader,
-              tLeader
-            );
+              )
+            : getAlliancePersuasionProbability(
+                state,
+                persuaderParty,
+                targetParty,
+                pLeader,
+                tLeader
+              );
         const encounterItemOffer =
-          !evilFake && !finalTwoGood
+          !evilFake && !finalTwoGood && !bothPickedPersuade
             ? findOfferableCriticalItemForAlliance(state, persuaderParty, targetParty)
             : null;
-        if (rollChance(persuadeProb)) {
+        if ((bothPickedPersuade && !evilFake) || rollChance(persuadeProb)) {
           recordSuccessfulPersuasion(pLeader, `Persuaded ${tLeader.name} into an alliance`);
           if (finalTwoGood) {
             recordGoodDeed(tLeader, pLeader, state, 'accepting their alliance offer');
+            if (bothPickedPersuade) {
+              recordGoodDeed(pLeader, tLeader, state, 'accepting their alliance offer');
+            }
             logs.push({
               id: nextId('log'),
               category: 'social',
-              text: `${pLeader.name} appeals to ${tLeader.name}, persuading ${getPronouns(tLeader).obj} to lay down weapons and defy the Capitol together.`,
+              text: bothPickedPersuade
+                ? `${pLeader.name} and ${tLeader.name} both lower their weapons and agree to defy the Capitol together.`
+                : `${pLeader.name} appeals to ${tLeader.name}, persuading ${getPronouns(tLeader).obj} to lay down weapons and defy the Capitol together.`,
               involvedIds: [pLeader.id, tLeader.id],
             });
             resolveNightlockOrStandoff(
@@ -10836,6 +11639,9 @@ export function resolveTributeEncounterForParty(
             return { ranIntoAnotherParty };
           }
           recordGoodDeed(tLeader, pLeader, state, 'accepting their alliance offer');
+          if (bothPickedPersuade) {
+            recordGoodDeed(pLeader, tLeader, state, 'accepting their alliance offer');
+          }
           const fullSizeP = getFullTeamSizeForParty(state, persuaderParty);
           const fullSizeT = getFullTeamSizeForParty(state, targetParty);
           const fullPersuader =
@@ -10877,7 +11683,7 @@ export function resolveTributeEncounterForParty(
           const pMembers = formatTributeNames(persuaderParty);
           const tMembers = formatTributeNames(targetParty);
           const truceText =
-            mutualHateStatus.hatersInTarget.length > 0
+            !bothPickedPersuade && mutualHateStatus.hatersInTarget.length > 0
               ? buildHatedJoinSuccessText(
                   persuaderParty,
                   targetParty,
@@ -10886,6 +11692,10 @@ export function resolveTributeEncounterForParty(
                   mutualConsequences,
                   'truce'
                 )
+              : bothPickedPersuade
+              ? persuaderParty.length === 1 && targetParty.length === 1
+                ? `${pLeader.name} and ${tLeader.name} both propose an alliance and immediately join forces.`
+                : `${pLeader.name}'s group (${pMembers}) and ${tLeader.name}'s group (${tMembers}) both seek a truce and immediately merge into one alliance.`
               : persuaderParty.length === 1 && targetParty.length === 1
               ? pickRandom([
                   `${pLeader.name} and ${tLeader.name} call a truce, forming a new team together.`,
@@ -10938,39 +11748,105 @@ export function resolveTributeEncounterForParty(
           const offerRejectNote = encounterItemOffer
             ? ` (even when ${encounterItemOffer.donor.name} offers ${encounterItemOffer.itemLabel} for ${encounterItemOffer.recipient.name})`
             : '';
-          logs.push({
-            id: nextId('log'),
-            category: 'combat',
-            text: finalTwoGood
-              ? `${pLeader.name} tries to persuade ${tLeader.name} to stand down, but ${tLeader.name} refuses to yield and attacks!`
-              : evilFake
-              ? evilFake.isRomance
-                ? `${pLeader.name} proposes a nightlock double-suicide pact to ${getPronouns(pLeader).poss} romantic partner ${tLeader.name}, but ${tLeader.name} realizes ${pLeader.name} plans to betray and kill ${getPronouns(tLeader).obj} and opts to fight!`
-                : `${pLeader.name} proposes a nightlock double-suicide pact to ${tLeader.name}, but ${tLeader.name} sees through the deception and attacks!`
-              : hateRefusal
-              ? hateRefusal.hater.id === tLeader.id
-                ? `${pLeader.name} tries to talk ${tLeader.name} into joining teams${offerRejectNote}, but ${tLeader.name} refuses to let ${hateRefusal.hated.name} join because ${getPronouns(tLeader).subj} ${v(tLeader, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and attacks!`
-                : `${pLeader.name} tries to talk ${tLeader.name}'s group into joining teams${offerRejectNote}, but ${hateRefusal.hater.name} refuses to let ${hateRefusal.hated.name} join because ${getPronouns(hateRefusal.hater).subj} ${v(hateRefusal.hater, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and combat erupts!`
-              : grudgeTail
-              ? `${pLeader.name} tries to talk ${tLeader.name} into an alliance${offerRejectNote}, but ${tLeader.name} rejects the offer${grudgeTail} and attacks!`
-              : offerRejectNote
-              ? `${pLeader.name} tries to talk ${tLeader.name} into an alliance${offerRejectNote}, but ${tLeader.name} rejects the offer and attacks!`
-              : pickRandom([
-                  `${pLeader.name} tries to talk ${tLeader.name} into an alliance, but ${tLeader.name} rejects the offer and attacks!`,
-                  `${pLeader.name} calls out for a truce, only for ${tLeader.name} to answer with an immediate attack!`,
-                  `${pLeader.name}'s pitch for an alliance falls flat—${tLeader.name} refuses to trust ${getPronouns(pLeader).obj} and lunges in!`,
-                  `Negotiations between ${pLeader.name} and ${tLeader.name} break down in seconds, erupting into a fight!`,
-                ]),
-            involvedIds: Array.from(
-              new Set([
-                pLeader.id,
-                tLeader.id,
-                ...(hateRefusal ? [hateRefusal.hater.id, hateRefusal.hated.id] : []),
-              ])
-            ),
-          });
-          startMutualCombat();
-          attachPreDefectionDeaths();
+
+          if (targetAction === 'run') {
+            // Target wanted to run and rejected the persuasion -> target runs; persuader chooses chase vs let go!
+            logs.push({
+              id: nextId('log'),
+              category: 'social',
+              text: hateRefusal
+                ? `${pLeader.name} tries to talk ${tLeader.name} into joining teams${offerRejectNote}, but ${hateRefusal.hater.name} rejects the offer out of hatred${hateRefusal.reasonSuffix}, and ${formatTributeNames(targetParty)} ${pv(targetParty, 'turns', 'turn')} to flee!`
+                : `${pLeader.name} tries to talk ${tLeader.name} into an alliance${offerRejectNote}, but ${tLeader.name} rejects the offer${grudgeTail} and ${formatTributeNames(targetParty)} ${pv(targetParty, 'turns', 'turn')} to run!`,
+              involvedIds: Array.from(
+                new Set([
+                  ...persuaderParty.map((p) => p.id),
+                  ...targetParty.map((t) => t.id),
+                  ...(hateRefusal ? [hateRefusal.hater.id, hateRefusal.hated.id] : []),
+                ])
+              ),
+            });
+            const chaseOrLetGo = chooseEncounterDecision(
+              persuaderParty.length - targetParty.length,
+              getEffectiveEncounterCourage(pLeader),
+              true,
+              false
+            );
+            if (chaseOrLetGo === 'run') {
+              // Let them go! (Good deed for the persuader's team leader)
+              for (const t of targetParty) recordCombatFlee(t);
+              const destT = relocatePartyOffCornucopia(targetParty);
+              const destSuffix = destT ? ` into ${LOCATION_LABELS[destT]}` : '';
+              recordGoodDeed(pLeader, tLeader, state, 'letting them run away');
+              logs.push({
+                id: nextId('log'),
+                category: 'movement',
+                text: `${pLeader.name} chooses not to chase, letting ${formatTributeNames(targetParty)} run away${destSuffix}.`,
+                involvedIds: [...persuaderParty.map((p) => p.id), ...targetParty.map((t) => t.id)],
+              });
+              const pInit = persuaderParty === livingParty ? encounterInitA : encounterInitB;
+              const tInit = targetParty === livingParty ? encounterInitA : encounterInitB;
+              awardOutnumberedWinSpotlight(
+                state,
+                persuaderParty,
+                pInit,
+                tInit,
+                logs,
+                'forces them to retreat',
+                'force them to retreat'
+              );
+              emitFailedDefectorsSlipAway('Rejected by both sides');
+            } else {
+              startMutualChase(targetParty, persuaderParty);
+            }
+          } else {
+            // Target picked fight; persuasion failed -> persuader chooses between run and fight (cannot persuade again!)
+            const pFollow = decideSpottedAction(
+              persuaderParty,
+              targetParty,
+              pLeader,
+              { allowRun: true, allowPersuade: false }
+            );
+            const willRun = pFollow === 'run';
+            logs.push({
+              id: nextId('log'),
+              category: 'combat',
+              text: finalTwoGood
+                ? `${pLeader.name} tries to persuade ${tLeader.name} to stand down, but ${tLeader.name} refuses to yield${willRun ? '!' : ' and attacks!'}`
+                : evilFake
+                ? evilFake.isRomance
+                  ? `${pLeader.name} proposes a nightlock double-suicide pact to ${getPronouns(pLeader).poss} romantic partner ${tLeader.name}, but ${tLeader.name} realizes ${pLeader.name} plans to betray and kill ${getPronouns(tLeader).obj} and opts to fight!`
+                  : `${pLeader.name} proposes a nightlock double-suicide pact to ${tLeader.name}, but ${tLeader.name} sees through the deception and attacks!`
+                : hateRefusal
+                ? hateRefusal.hater.id === tLeader.id
+                  ? `${pLeader.name} tries to talk ${tLeader.name} into joining teams${offerRejectNote}, but ${tLeader.name} refuses to let ${hateRefusal.hated.name} join because ${getPronouns(tLeader).subj} ${v(tLeader, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}${willRun ? '!' : ', and attacks!'}`
+                  : `${pLeader.name} tries to talk ${tLeader.name}'s group into joining teams${offerRejectNote}, but ${hateRefusal.hater.name} refuses to let ${hateRefusal.hated.name} join because ${getPronouns(hateRefusal.hater).subj} ${v(hateRefusal.hater, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}${willRun ? '!' : ', and combat erupts!'}`
+                : grudgeTail
+                ? `${pLeader.name} tries to talk ${tLeader.name} into an alliance${offerRejectNote}, but ${tLeader.name} rejects the offer${grudgeTail}${willRun ? '!' : ' and attacks!'}`
+                : offerRejectNote
+                ? `${pLeader.name} tries to talk ${tLeader.name} into an alliance${offerRejectNote}, but ${tLeader.name} rejects the offer${willRun ? '!' : ' and attacks!'}`
+                : willRun
+                ? `${pLeader.name} tries to talk ${tLeader.name} into an alliance, but ${tLeader.name} rejects the offer—so ${formatTributeNames(persuaderParty)} ${pv(persuaderParty, 'turns', 'turn')} to flee!`
+                : pickRandom([
+                    `${pLeader.name} tries to talk ${tLeader.name} into an alliance, but ${tLeader.name} rejects the offer and attacks!`,
+                    `${pLeader.name} calls out for a truce, only for ${tLeader.name} to answer with an immediate attack!`,
+                    `${pLeader.name}'s pitch for an alliance falls flat—${tLeader.name} refuses to trust ${getPronouns(pLeader).obj} and lunges in!`,
+                    `Negotiations between ${pLeader.name} and ${tLeader.name} break down in seconds, erupting into a fight!`,
+                  ]),
+              involvedIds: Array.from(
+                new Set([
+                  pLeader.id,
+                  tLeader.id,
+                  ...(hateRefusal ? [hateRefusal.hater.id, hateRefusal.hated.id] : []),
+                ])
+              ),
+            });
+            if (willRun) {
+              startMutualChase(persuaderParty, targetParty);
+            } else {
+              startMutualCombatWithCounts();
+              attachPreDefectionDeaths();
+            }
+          }
         }
       } else if (actionA === 'run' && actionB === 'run') {
         for (const p of [...livingParty, ...foundParty]) recordCombatFlee(p);
@@ -11016,31 +11892,12 @@ export function resolveTributeEncounterForParty(
           ]),
           involvedIds: [...livingParty.map((p) => p.id), ...foundParty.map((f) => f.id)],
         });
-        startMutualCombat();
+        startMutualCombatWithCounts();
         attachPreDefectionDeaths();
       } else {
         const runners = actionA === 'run' ? livingParty : foundParty;
         const fighters = actionA === 'fight' ? livingParty : foundParty;
-        const campDefendersSide = isCampEncounter
-          ? runners === foundParty
-            ? ('runners' as const)
-            : ('fighters' as const)
-          : undefined;
-        emitFailedDefectorsSlipAway(
-          'Taking advantage of the commotion after being rejected by both sides'
-        );
-        resolveChaseWithOptionalTrapLure(
-          state,
-          runners,
-          fighters,
-          logs,
-          phaseLabel,
-          isCampEncounter ? { campDefendersSide, campTeamId } : undefined
-        );
-        attachPreDefectionDeaths();
-        if (runners.some((r) => Boolean(r.watchingTreeStandoffId))) {
-          handleTreeWatchersInterrupted(state, runners, fighters, logs, phaseLabel);
-        }
+        startMutualChase(runners, fighters);
       }
     }
 

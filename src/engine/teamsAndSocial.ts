@@ -1199,6 +1199,13 @@ export function getKilledAllyGrudgeInfo(
   halvedOdds: boolean;
   murderedAllyNames: string[];
 } {
+  if (state.config.hatePersuasionPenaltiesEnabled === false) {
+    return {
+      blockedByGoodDeed: false,
+      halvedOdds: false,
+      murderedAllyNames: [],
+    };
+  }
   const expandedA = getExpandedTeamParty(state, partyA);
   const expandedB = options?.detachSingleB
     ? partyB.filter((t) => t.alive)
@@ -1566,7 +1573,11 @@ export function assessPersuasionHateStatus(
     if (persuaderHasLoverVendetta) break;
   }
 
-  const persuasionMultiplier = blockedByAbsentLeaderLoverMurder
+  const hatePenaltyEnabled = state.config.hatePersuasionPenaltiesEnabled !== false;
+  const effectiveBlocked = hatePenaltyEnabled ? blockedByAbsentLeaderLoverMurder : false;
+  const persuasionMultiplier = !hatePenaltyEnabled
+    ? 1
+    : effectiveBlocked
     ? 0
     : killedAnyMemberLover
     ? 0.25
@@ -1581,12 +1592,12 @@ export function assessPersuasionHateStatus(
     targetPresentLeader,
     targetTemporaryLeader,
     killedLeaderLover,
-    blockedByAbsentLeaderLoverMurder,
+    blockedByAbsentLeaderLoverMurder: effectiveBlocked,
     killedAnyMemberLover,
     hatersInTarget,
     uniqueHatedInPersuader: Array.from(hatedMap.values()),
     persuasionMultiplier,
-    persuaderHasLoverVendetta,
+    persuaderHasLoverVendetta: hatePenaltyEnabled ? persuaderHasLoverVendetta : false,
   };
 }
 
@@ -1931,28 +1942,86 @@ export function canFormAlliance(
 export function canAttemptAllianceOffer(
   state: EngineState,
   offeringParty: TributeState[],
-  targetParty: TributeState[]
+  targetParty: TributeState[],
+  options?: { detachSingleOffering?: boolean }
 ): boolean {
-  if (!canFormAlliance(state, offeringParty, targetParty, { allowHatedPersuasion: true })) {
+  const expandedOffering = options?.detachSingleOffering
+    ? offeringParty.filter((t) => t.alive)
+    : getExpandedTeamParty(state, offeringParty);
+  const expandedTarget = getExpandedTeamParty(state, targetParty);
+  if (expandedOffering.length === 0 || expandedTarget.length === 0) return false;
+  if (expandedOffering.length + expandedTarget.length > state.config.teamSizeCap) {
     return false;
   }
-  const expandedOffering = getExpandedTeamParty(state, offeringParty);
-  const expandedTarget = getExpandedTeamParty(state, targetParty);
+  const livingIds = new Set(
+    state.tributeOrder.filter((id) => state.tributes[id]?.alive)
+  );
+  if (livingIds.size <= 2) return false;
+  const combinedIds = new Set<string>();
+  for (const m of expandedOffering) combinedIds.add(m.id);
+  for (const m of expandedTarget) combinedIds.add(m.id);
+  if (combinedIds.size >= livingIds.size) return false;
 
-  // Never offer to ally with someone who killed a romantic partner of anyone in offeringParty
-  for (const o of expandedOffering) {
-    for (const t of expandedTarget) {
-      if (didKillRomanticPartnerOf(t, o)) {
-        return false;
-      }
-    }
+  if (state.config.hatePersuasionPenaltiesEnabled === false) {
+    return true;
   }
 
-  const conflict = getAllianceHateConflict(state, offeringParty, targetParty);
+  // Tributes can still attempt to persuade even if someone on the target team killed their
+  // former ally (1/2 attempt odds) or former romantic partner (1/4 attempt odds).
+  const conflict = getAllianceHateConflict(state, expandedOffering, expandedTarget);
   if (conflict.aHatesB === null) return true;
-  // If offeringParty has non-lover mutual hate (e.g. pre-game rival), only allow offering
-  // when they are not strictly larger than targetParty (seeking to join/merge rather than recruit a hated solo).
+  if (
+    getPersuadeAttemptHateMultiplier(state, expandedOffering, expandedTarget, options) < 1
+  ) {
+    return true;
+  }
   return expandedOffering.length <= expandedTarget.length;
+}
+
+/**
+ * Multiplier on a party's odds of choosing the Persuade option when they hate someone on the
+ * target team for killing a former romantic partner (0.25x) or killing a former ally (0.5x).
+ * Respects hatePersuasionPenaltiesEnabled config flag.
+ */
+export function getPersuadeAttemptHateMultiplier(
+  state: EngineState,
+  offeringParty: TributeState[],
+  targetParty: TributeState[],
+  options?: { detachSingleOffering?: boolean }
+): number {
+  if (state.config.hatePersuasionPenaltiesEnabled === false) return 1;
+  const expandedOffering = options?.detachSingleOffering
+    ? offeringParty.filter((t) => t.alive)
+    : getExpandedTeamParty(state, offeringParty);
+  const expandedTarget = getExpandedTeamParty(state, targetParty);
+
+  let hasKilledLover = false;
+  let hasKilledAlly = false;
+  for (const o of expandedOffering) {
+    if (!o.alive) continue;
+    for (const t of expandedTarget) {
+      if (!t.alive || o.id === t.id) continue;
+      if (didKillRomanticPartnerOf(t, o)) {
+        hasKilledLover = true;
+        break;
+      }
+      const hatesForAlly =
+        o.hatedTributes.some(
+          (h) =>
+            h.targetId === t.id &&
+            (h.kind === 'killed_ally' || h.kind === 'friendly_fire_kill')
+        ) ||
+        (o.killedAllyGrudges ?? []).some((g) => g.killerId === t.id);
+      if (hatesForAlly) {
+        hasKilledAlly = true;
+      }
+    }
+    if (hasKilledLover) break;
+  }
+
+  if (hasKilledLover) return 0.25;
+  if (hasKilledAlly) return 0.5;
+  return 1;
 }
 
 function pickLeaderBetweenTwo(a: TributeState, b: TributeState): TributeState {
@@ -4576,8 +4645,10 @@ export function getSeductionProbabilityForPair(
   }
 
   // If seducer was involved in cheating on target, or target hates seducer, halve the seduction rate toward target
+  const hatePenaltiesOn = state.config.hatePersuasionPenaltiesEnabled !== false;
   const cheaterOrHateMult =
-    isInvolvedInAffairAgainst(target, seducer.id) || doesHate(target, seducer.id)
+    hatePenaltiesOn &&
+    (isInvolvedInAffairAgainst(target, seducer.id) || doesHate(target, seducer.id))
       ? 0.5
       : 1;
 
@@ -6269,13 +6340,19 @@ interface BetrayalPermissionProfile {
 function getBetrayalProfile(
   actor: TributeState,
   teamMembers: TributeState[],
-  leaderId?: string
+  leaderId?: string,
+  state?: EngineState
 ): BetrayalPermissionProfile {
   const eff = getEffectiveMorality(actor);
+  const hateBetrayalBonusOn = state?.config.hateBetrayalBonusEnabled !== false;
   const others = teamMembers.filter((m) => m.alive && m.id !== actor.id);
-  const hatedOthers = others.filter((m) => doesHate(actor, m.id));
+  const hatedOthers = hateBetrayalBonusOn
+    ? others.filter((m) => doesHate(actor, m.id))
+    : [];
   const hatesAllTeammates =
-    others.length > 0 && hatedOthers.length === others.length;
+    hateBetrayalBonusOn &&
+    others.length > 0 &&
+    hatedOthers.length === others.length;
   const isOnTeamWithCheater = others.some((m) =>
     hasAffairGrudgeAgainst(actor, m.id)
   );
@@ -6290,13 +6367,20 @@ function getBetrayalProfile(
     getEffectiveMorality(leader) === 'evil' &&
     !isInRomanceWith(actor, leader);
   const goodHatesLeader =
-    eff === 'good' && !isLeader && leader !== null && doesHate(actor, leader.id);
+    hateBetrayalBonusOn &&
+    eff === 'good' &&
+    !isLeader &&
+    leader !== null &&
+    doesHate(actor, leader.id);
   const goodHatesNonLeader =
-    eff === 'good' && hatedOthers.some((m) => m.id !== leaderId);
+    hateBetrayalBonusOn &&
+    eff === 'good' &&
+    hatedOthers.some((m) => m.id !== leaderId);
   const fullBetrayalAllowed =
     eff !== 'good' || hatesAllTeammates || isOnTeamWithCheater;
-  const hatedRatio = others.length > 0 ? hatedOthers.length / others.length : 0;
-  const hatredScale = 1 + hatedRatio;
+  const hatedRatio =
+    hateBetrayalBonusOn && others.length > 0 ? hatedOthers.length / others.length : 0;
+  const hatredScale = hateBetrayalBonusOn ? 1 + hatedRatio : 1;
 
   return {
     eff,
@@ -6332,11 +6416,12 @@ function shouldTeammateJoinMutiny(
   ) {
     return true;
   }
+  const hateBetrayalBonusOn = state.config.hateBetrayalBonusEnabled !== false;
   const hatesLeader = doesHate(member, currentLeader.id);
   const hatesMutineer = doesHate(member, mutinyLeader.id);
   if (distrustsForUnbelievedAffair(member, mutinyLeader.id)) return false;
-  if (hatesLeader && !hatesMutineer) return true;
-  if (hatesMutineer && !hatesLeader) return false;
+  if (hateBetrayalBonusOn && hatesLeader && !hatesMutineer) return true;
+  if (hateBetrayalBonusOn && hatesMutineer && !hatesLeader) return false;
 
   let prob = getPersuasionProbability(
     mutinyLeader.cha,
@@ -6578,8 +6663,9 @@ export function getNightBetrayalChance(
   state?: EngineState
 ): number {
   if (betrayalMult <= 0) return 0;
+  const hateBetrayalBonusOn = state?.config.hateBetrayalBonusEnabled !== false;
   // Guaranteed night betrayal if on a team with someone who killed their romantic partner
-  if (getLoverKillersOnTeam(actor, teamMembers).length > 0) {
+  if (hateBetrayalBonusOn && getLoverKillersOnTeam(actor, teamMembers).length > 0) {
     return 1;
   }
   if (
@@ -6589,7 +6675,7 @@ export function getNightBetrayalChance(
   ) {
     return 0;
   }
-  const profile = getBetrayalProfile(actor, teamMembers, leaderId);
+  const profile = getBetrayalProfile(actor, teamMembers, leaderId, state);
 
   if (
     profile.eff === 'good' &&
@@ -7396,17 +7482,23 @@ export function processNightBetrayalForTeam(
   let recordedSplitFactions: { label: string; memberNames: string[] }[] | undefined;
 
   try {
+    const hateBetrayalBonusOn = state.config.hateBetrayalBonusEnabled !== false;
     // Prioritize members sharing a team with someone who killed their romantic partner so their
     // guaranteed betrayal always runs first; otherwise only one betrayal attempt per team per night.
-    const vendettaMembers = members
-      .filter((m) => getLoverKillersOnTeam(m, members).length > 0)
-      .sort(() => Math.random() - 0.5);
-    const nonVendettaMembers = members
-      .filter((m) => getLoverKillersOnTeam(m, members).length === 0)
-      .sort(() => Math.random() - 0.5);
+    const vendettaMembers = hateBetrayalBonusOn
+      ? members
+          .filter((m) => getLoverKillersOnTeam(m, members).length > 0)
+          .sort(() => Math.random() - 0.5)
+      : [];
+    const nonVendettaMembers = hateBetrayalBonusOn
+      ? members
+          .filter((m) => getLoverKillersOnTeam(m, members).length === 0)
+          .sort(() => Math.random() - 0.5)
+      : [...members].sort(() => Math.random() - 0.5);
     const orderedMembers = [...vendettaMembers, ...nonVendettaMembers];
 
     const hasRemainingWidowVendetta = (afterIndex: number): boolean => {
+      if (!hateBetrayalBonusOn) return false;
       if (!state.teams[team.id]) return false;
       const aliveNow = getTeamMembers(state, team.id);
       if (aliveNow.length < 2) return false;
@@ -7434,7 +7526,7 @@ export function processNightBetrayalForTeam(
       if (currentMembers.length < 2) break;
 
       const loverKillersOnTeam = getLoverKillersOnTeam(actor, currentMembers);
-      const hasLoverKillerOnTeam = loverKillersOnTeam.length > 0;
+      const hasLoverKillerOnTeam = hateBetrayalBonusOn && loverKillersOnTeam.length > 0;
       const loverKillerIds = new Set(loverKillersOnTeam.map((m) => m.id));
 
       const betrayalChance = hasLoverKillerOnTeam
@@ -7449,7 +7541,7 @@ export function processNightBetrayalForTeam(
           );
       if (betrayalChance <= 0 || !rollChance(betrayalChance)) continue;
 
-    const profile = getBetrayalProfile(actor, currentMembers, team.leaderId);
+    const profile = getBetrayalProfile(actor, currentMembers, team.leaderId, state);
 
     const actorPartnersOnTeam = getLivingPartners(state, actor).filter((p) =>
       currentMembers.some((m) => m.id === p.id)

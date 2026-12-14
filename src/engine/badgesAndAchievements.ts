@@ -558,6 +558,7 @@ const BADGES_COVERED_BY_NAMED_ACHIEVEMENTS = new Set<TributeBadgeId>([
   'forbidden_love', // Enemies to Lovers
   'life_of_the_party', // Uninhibited Camp
   'mercy', // Mercy in the Madness
+  'beast_slayer', // Top of the Food Chain
   'lightning_rod', // Smite Me
   'the_trophy_badge', // The Trophy Badge Achievement
   'the_badge_badge', // The Badge Achievement
@@ -726,6 +727,13 @@ const CORE_ACHIEVEMENTS: UserAchievementDefinition[] = [
       'Have a tribute defect from their team and join the opposing team during an encounter or at the start of combat.',
     category: 'combat_chaos',
   },
+  {
+    id: 'badge_beast_slayer',
+    name: 'Top of the Food Chain',
+    description: 'Have tributes successfully kill a bear.',
+    category: 'combat_chaos',
+    linkedBadgeId: 'beast_slayer',
+  },
 
   // Arena Events & Simulator Milestones
   {
@@ -843,8 +851,18 @@ export const ALL_NON_META_ACHIEVEMENT_IDS: string[] = USER_ACHIEVEMENT_DEFINITIO
   (a) => a.id !== 'the_achievement_achievement'
 ).map((a) => a.id);
 
+export function hasAllTributeBadges(badges: TributeBadgeId[] | undefined): boolean {
+  if (!badges || badges.length === 0) return false;
+  const owned = new Set(badges);
+  if (owned.has('the_badge_badge')) return true;
+  return TRIBUTE_BADGE_DEFINITIONS.every(
+    (b) => b.id === 'the_badge_badge' || owned.has(b.id)
+  );
+}
+
 export interface UserAchievementsStore {
   unlocked: Record<string, string>; // achievementId -> ISO timestamp
+  unlockedGameNumbers?: Record<string, number>; // achievementId -> game number when unlocked
   gamesCompleted: number;
   recordedGameIds: string[];
   seenFinalEvents: string[];
@@ -856,6 +874,7 @@ const ACHIEVEMENTS_STORAGE_KEY = 'uhg_user_achievements_v1';
 export function createEmptyAchievementsStore(): UserAchievementsStore {
   return {
     unlocked: {},
+    unlockedGameNumbers: {},
     gamesCompleted: 0,
     recordedGameIds: [],
     seenFinalEvents: [],
@@ -869,9 +888,18 @@ export function loadUserAchievements(): UserAchievementsStore {
     if (!raw) return createEmptyAchievementsStore();
     const parsed = JSON.parse(raw) as Partial<UserAchievementsStore>;
     if (!parsed || typeof parsed !== 'object') return createEmptyAchievementsStore();
+    const unlockedGameNumbers: Record<string, number> = {};
+    if (parsed.unlockedGameNumbers && typeof parsed.unlockedGameNumbers === 'object') {
+      for (const [k, v] of Object.entries(parsed.unlockedGameNumbers)) {
+        if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+          unlockedGameNumbers[k] = v;
+        }
+      }
+    }
     return {
       unlocked:
         parsed.unlocked && typeof parsed.unlocked === 'object' ? { ...parsed.unlocked } : {},
+      unlockedGameNumbers,
       gamesCompleted:
         typeof parsed.gamesCompleted === 'number' && parsed.gamesCompleted >= 0
           ? parsed.gamesCompleted
@@ -902,13 +930,18 @@ export function resetUserAchievements(): UserAchievementsStore {
 function finalizeMetaAchievement(
   store: UserAchievementsStore,
   nowIso: string,
-  newlyUnlocked: string[]
+  newlyUnlocked: string[],
+  gameNumber?: number
 ): void {
   if (
     !store.unlocked['the_achievement_achievement'] &&
     ALL_NON_META_ACHIEVEMENT_IDS.every((id) => Boolean(store.unlocked[id]))
   ) {
     store.unlocked['the_achievement_achievement'] = nowIso;
+    if (typeof gameNumber === 'number' && gameNumber > 0) {
+      store.unlockedGameNumbers = store.unlockedGameNumbers ?? {};
+      store.unlockedGameNumbers['the_achievement_achievement'] = gameNumber;
+    }
     newlyUnlocked.push('the_achievement_achievement');
   }
 }
@@ -982,7 +1015,8 @@ export function syncBadgeAchievementsFromSeason(
 export function recordCompletedGameAchievements(
   resultsPage: SimulationPage,
   gameSessionId: string,
-  seasonStore: SeasonStatsStore
+  seasonStore: SeasonStatsStore,
+  gameNumber?: number
 ): { store: UserAchievementsStore; newlyUnlocked: string[] } {
   const store = loadUserAchievements();
   if (store.recordedGameIds.includes(gameSessionId)) {
@@ -991,14 +1025,19 @@ export function recordCompletedGameAchievements(
 
   const nowIso = new Date().toISOString();
   const newlyUnlocked: string[] = [];
+  store.gamesCompleted += 1;
+  const resolvedGameNumber =
+    typeof gameNumber === 'number' && gameNumber > 0 ? gameNumber : store.gamesCompleted;
+  store.unlockedGameNumbers = store.unlockedGameNumbers ?? {};
+
   const unlock = (id: string) => {
     if (!store.unlocked[id]) {
       store.unlocked[id] = nowIso;
+      store.unlockedGameNumbers![id] = resolvedGameNumber;
       newlyUnlocked.push(id);
     }
   };
 
-  store.gamesCompleted += 1;
   store.recordedGameIds = [...store.recordedGameIds.slice(-199), gameSessionId];
 
   // Game count tiers
@@ -1064,6 +1103,9 @@ export function recordCompletedGameAchievements(
   if (snapshot.some((t) => t.name.trim().toLowerCase() === 'adam')) {
     unlock('the_first_man');
   }
+  if (snapshot.some((t) => Boolean(t.gameBadgeStats?.killedBear))) {
+    unlock('badge_beast_slayer');
+  }
 
   // Final Events seen
   if (resultsPage.finalEventType && !store.seenFinalEvents.includes(resultsPage.finalEventType)) {
@@ -1104,7 +1146,7 @@ export function recordCompletedGameAchievements(
     }
   }
 
-  finalizeMetaAchievement(store, nowIso, newlyUnlocked);
+  finalizeMetaAchievement(store, nowIso, newlyUnlocked, resolvedGameNumber);
   saveUserAchievements(store);
   return { store, newlyUnlocked };
 }
