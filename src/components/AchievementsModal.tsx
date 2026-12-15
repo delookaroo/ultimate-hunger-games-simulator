@@ -8,6 +8,7 @@ import {
   USER_ACHIEVEMENT_DEFINITIONS,
   UserAchievementDefinition,
   UserAchievementsStore,
+  getAchievementCategories,
   getAchievementDisplayDescription,
 } from '../engine/badgesAndAchievements';
 
@@ -88,7 +89,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return USER_ACHIEVEMENT_DEFINITIONS.filter((def) => {
-      if (category !== 'all' && def.category !== category) return false;
+      if (category !== 'all' && !getAchievementCategories(def).includes(category)) return false;
       const isUnlocked = Boolean(store.unlocked[def.id]);
       if (statusFilter === 'unlocked' && !isUnlocked) return false;
       if (statusFilter === 'locked' && isUnlocked) return false;
@@ -250,8 +251,10 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
                         >
                           {def.name}
                         </span>
-                        <span className="text-[10px] uppercase tracking-wider text-[#64748B] shrink-0">
-                          {CATEGORY_LABELS[def.category]}
+                        <span className="text-[10px] uppercase tracking-wider text-[#64748B] shrink-0 text-right">
+                          {getAchievementCategories(def)
+                            .map((c) => CATEGORY_LABELS[c])
+                            .join(' · ')}
                         </span>
                       </div>
                       <p

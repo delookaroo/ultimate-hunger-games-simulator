@@ -558,7 +558,23 @@ export interface UserAchievementDefinition {
   lockedDescription?: string;
   secret?: boolean;
   category: AchievementCategory;
+  categories?: AchievementCategory[];
   linkedBadgeId?: TributeBadgeId;
+}
+
+export function getAchievementCategories(
+  def: UserAchievementDefinition
+): AchievementCategory[] {
+  const cats: AchievementCategory[] = [def.category];
+  if (def.categories) {
+    for (const c of def.categories) {
+      if (!cats.includes(c)) cats.push(c);
+    }
+  }
+  if (def.linkedBadgeId && !cats.includes('tribute_badges')) {
+    cats.push('tribute_badges');
+  }
+  return cats;
 }
 
 export function getAchievementDisplayDescription(
@@ -872,7 +888,8 @@ const CORE_ACHIEVEMENTS: UserAchievementDefinition[] = [
   {
     id: 'dire_slayer',
     name: 'Dire Slayer',
-    description: 'Have a tribute or team slay a Blood Moon Dire Wolf.',
+    description:
+      'Have a tribute or team slay a Blood Moon apex predator (Dire Wolf, Dire Jackal, or Shadow Panther).',
     category: 'combat_chaos',
   },
   {
@@ -923,6 +940,103 @@ const CORE_ACHIEVEMENTS: UserAchievementDefinition[] = [
     linkedBadgeId: 'biome_specialist',
   },
   {
+    id: 'hot_together',
+    name: 'Hot Together',
+    description:
+      'Have a romantic couple who fell in love during Pre-Game Training win the Games together under the Two-Victor Rule.',
+    category: 'endings',
+  },
+  {
+    id: 'blood_moon_betrayal',
+    name: 'The Blood Moon Made Me Do It',
+    description:
+      'Witness an ally or romantic partner betray and kill their teammate during a Blood Moon.',
+    category: 'romance_drama',
+  },
+  {
+    id: 'side_piece',
+    name: 'A Side Piece for the Side Piece',
+    description:
+      'Have a single tribute juggle 3 or more overlapping romances and secret affairs at once in one game.',
+    category: 'romance_drama',
+  },
+  {
+    id: 'et_tu_brute',
+    name: 'Et Tu, Brute?',
+    description: 'Witness a team overthrow and kill its own leader in a mutiny.',
+    category: 'romance_drama',
+  },
+  {
+    id: 'against_the_elements',
+    name: 'Against the Elements',
+    description: 'Have a tribute survive 3 or more Arena Events in a single game.',
+    category: 'arena_milestones',
+  },
+  {
+    id: 'cold_blooded_survivor',
+    name: 'Cold-Blooded Survivor',
+    description:
+      'Have at least 1 tribute survive a Frozen Tundra night that is both a Freezing Night and a Hailstorm.',
+    category: 'arena_milestones',
+  },
+  {
+    id: 'long_haul',
+    name: 'Long Haul',
+    description: 'Complete a game lasting 20 or more days.',
+    category: 'endings',
+  },
+  {
+    id: 'quickie',
+    name: 'Quickie',
+    description: 'Complete a game that ends before Day 2.',
+    category: 'endings',
+  },
+  {
+    id: 'karmas_wrath',
+    name: "Karma's Wrath",
+    description:
+      'Have a tribute with deeply negative Karma die to a random hazard, trap, or storm strike.',
+    category: 'combat_chaos',
+  },
+  {
+    id: 'the_mockingjay',
+    name: 'The Mockingjay',
+    description:
+      'Have a past champion survive a Gamemaker-triggered Arena Event or Gamemaker-queued hostile encounter and win the game.',
+    category: 'endings',
+  },
+  {
+    id: 'desert_phantom',
+    name: 'Desert Phantom',
+    description: 'Complete a game in the Scorched Desert biome.',
+    category: 'arena_milestones',
+  },
+  {
+    id: 'frostborn',
+    name: 'Frostborn',
+    description: 'Complete a game in the Frozen Tundra biome.',
+    category: 'arena_milestones',
+  },
+  {
+    id: 'jungle_stalker',
+    name: 'Jungle Stalker',
+    description: 'Complete a game in the Tropical Jungle biome.',
+    category: 'arena_milestones',
+  },
+  {
+    id: 'urban_ghost',
+    name: 'Urban Ghost',
+    description: 'Complete a game in the Ruined Metropolis biome.',
+    category: 'arena_milestones',
+  },
+  {
+    id: 'natural_selection',
+    name: 'Natural Selection',
+    description:
+      'Witness a tribute walk straight into the arena perimeter barrier while changing locations or fleeing.',
+    category: 'combat_chaos',
+  },
+  {
     id: 'the_first_man',
     name: 'The First Man',
     description: 'Name a tribute "Adam".',
@@ -932,6 +1046,45 @@ const CORE_ACHIEVEMENTS: UserAchievementDefinition[] = [
   },
 ];
 
+const BADGE_SECONDARY_CATEGORIES: Partial<Record<TributeBadgeId, AchievementCategory[]>> = {
+  pacifist_victor: ['endings'],
+  unscathed_victor: ['endings'],
+  against_all_odds: ['endings'],
+  underdog: ['endings'],
+  star_crossed: ['endings', 'romance_drama'],
+  bloodbath_champion: ['combat_chaos'],
+  apex_predator: ['combat_chaos'],
+  reaper: ['combat_chaos'],
+  master_trapper: ['combat_chaos'],
+  this_tastes_funny: ['combat_chaos'],
+  vengeance: ['combat_chaos', 'romance_drama'],
+  one_man_army: ['combat_chaos'],
+  king_of_the_sea: ['combat_chaos'],
+  nine_lives: ['combat_chaos'],
+  dumb_ways_to_die: ['combat_chaos'],
+  silver_tongued_devil: ['romance_drama'],
+  mastermind: ['romance_drama'],
+  homewrecker: ['romance_drama'],
+  super_secret_sex_scandal: ['romance_drama'],
+  public_enemy_1: ['romance_drama'],
+  cupid: ['romance_drama'],
+  professional_sex_haver: ['romance_drama'],
+  super_seducer: ['romance_drama'],
+  genghis_khan: ['romance_drama'],
+  scandalous: ['romance_drama'],
+  backstabber: ['romance_drama'],
+  back_to_back_victor: ['arena_milestones'],
+  ghost_in_the_woods: ['arena_milestones'],
+  capitol_darling: ['arena_milestones'],
+  back_from_the_brink: ['arena_milestones'],
+  trophy_collector: ['arena_milestones'],
+  the_top_1_percent: ['arena_milestones'],
+  another_one: ['arena_milestones'],
+  veteran: ['arena_milestones'],
+  patron_saint: ['arena_milestones'],
+  antichrist: ['arena_milestones'],
+};
+
 // Auto-generate matching achievements for every tribute badge not already covered above
 const BADGE_MIRROR_ACHIEVEMENTS: UserAchievementDefinition[] = TRIBUTE_BADGE_DEFINITIONS.filter(
   (b) => !BADGES_COVERED_BY_NAMED_ACHIEVEMENTS.has(b.id)
@@ -940,6 +1093,7 @@ const BADGE_MIRROR_ACHIEVEMENTS: UserAchievementDefinition[] = TRIBUTE_BADGE_DEF
   name: b.name,
   description: `Have a tribute earn the "${b.name}" badge: ${b.description}`,
   category: 'tribute_badges' as const,
+  categories: BADGE_SECONDARY_CATEGORIES[b.id],
   linkedBadgeId: b.id,
 }));
 
@@ -1261,12 +1415,28 @@ export function recordCompletedGameAchievements(
   if (flags.puppetMaster) {
     unlock('puppet_master');
   }
+  if (flags.hotTogether) unlock('hot_together');
+  if (flags.bloodMoonBetrayal) unlock('blood_moon_betrayal');
+  if (flags.sidePiece) unlock('side_piece');
+  if (flags.etTuBrute) unlock('et_tu_brute');
+  if (flags.againstTheElements) unlock('against_the_elements');
+  if (flags.coldBloodedSurvivor) unlock('cold_blooded_survivor');
+  if (flags.longHaul || (resultsPage.dayNumber ?? 0) >= 20) unlock('long_haul');
+  if (flags.quickie || (resultsPage.dayNumber ?? 99) < 2) unlock('quickie');
+  if (flags.karmasWrath) unlock('karmas_wrath');
+  if (flags.theMockingjay) unlock('the_mockingjay');
+  if (flags.naturalSelection) unlock('natural_selection');
 
-  // Track completed biomes for Around the World
-  const completedBiomeId: ArenaThemeId = resultsPage.arenaThemeId ?? 'classic';
+  // Track completed biomes for Around the World & individual biome achievements
+  const completedBiomeId: ArenaThemeId =
+    flags.completedBiomeId ?? resultsPage.arenaThemeId ?? 'classic';
   const biomeSet = new Set<ArenaThemeId>(store.completedBiomes ?? []);
   biomeSet.add(completedBiomeId);
   store.completedBiomes = Array.from(biomeSet);
+  if (completedBiomeId === 'desert') unlock('desert_phantom');
+  if (completedBiomeId === 'tundra') unlock('frostborn');
+  if (completedBiomeId === 'jungle') unlock('jungle_stalker');
+  if (completedBiomeId === 'ruins') unlock('urban_ghost');
   if (ALL_ARENA_BIOMES.every((b) => biomeSet.has(b))) {
     unlock('around_the_world');
   }

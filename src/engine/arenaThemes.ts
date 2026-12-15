@@ -96,6 +96,7 @@ export interface BiomeSnakeDef {
   name: string;
   encounterIntro: string;
   deathCause: string;
+  ambushStyle?: 'venom' | 'sting' | 'bleed' | 'disease';
 }
 
 export interface BiomeFighterWildlifeDef {
@@ -104,6 +105,7 @@ export interface BiomeFighterWildlifeDef {
   deathCause: string;
   meatLbs: number;
   combatScore?: number;
+  specialTrait?: 'constrict' | 'pounce' | 'frost_bite';
 }
 
 export interface ArenaThemeDef {
@@ -152,6 +154,17 @@ export interface ArenaThemeDef {
     snake: BiomeSnakeDef;
     boar: BiomeFighterWildlifeDef;
     bear: BiomeFighterWildlifeDef;
+    bloodMoonApex: {
+      name: string;
+      plural: string;
+      bloodCrazedLabel: string;
+      leapIntro: string;
+      deathCause: string;
+      fleeDeathCause: string;
+      woundVerb: string;
+      meatLbs: number;
+      combatScore: number;
+    };
     snakes?: BiomeSnakeDef[];
     boars?: BiomeFighterWildlifeDef[];
     bears?: BiomeFighterWildlifeDef[];
@@ -164,6 +177,13 @@ export interface ArenaThemeDef {
     poisonBerriesName: string;
     edibleForageName: string;
     suspiciousForageName: string;
+    gamemakerLabels?: {
+      snake?: string;
+      quicksand?: string;
+      trackerJackers?: string;
+      jabberJays?: string;
+      poisonBerries?: string;
+    };
     memorialOfferings: {
       scatter: string;
       cover: string;
@@ -333,6 +353,17 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
           combatScore: 12,
         },
       ],
+      bloodMoonApex: {
+        name: 'dire wolf',
+        plural: 'dire wolves',
+        bloodCrazedLabel: 'blood-crazed dire wolf',
+        leapIntro: 'a snarling dire wolf leaps from the shadows',
+        deathCause: 'torn apart by a dire wolf',
+        fleeDeathCause: 'torn apart by a dire wolf while trying to flee',
+        woundVerb: 'sinks its fangs into',
+        meatLbs: 65,
+        combatScore: 8,
+      },
     },
     hazards: {
       quicksandName: 'quicksand',
@@ -592,9 +623,10 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
     },
     hostileWildlife: {
       snake: {
-        name: 'sidewinder viper',
-        encounterIntro: 'a horned sidewinder viper buried in the warm sand',
-        deathCause: 'bitten by a sidewinder viper',
+        name: 'giant emperor scorpion',
+        encounterIntro: 'a giant emperor scorpion darting from beneath a sandstone ledge',
+        deathCause: 'stung to death by a giant emperor scorpion',
+        ambushStyle: 'sting',
       },
       boar: {
         name: 'desert javelina',
@@ -609,22 +641,26 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
         deathCause: 'mauled to death by a canyon cougar',
         meatLbs: 110,
         combatScore: 14,
+        specialTrait: 'pounce',
       },
       snakes: [
         {
           name: 'sidewinder viper',
           encounterIntro: 'a horned sidewinder viper buried in the warm sand',
           deathCause: 'bitten by a sidewinder viper',
+          ambushStyle: 'venom',
         },
         {
           name: 'giant emperor scorpion',
           encounterIntro: 'a giant emperor scorpion darting from beneath a sandstone ledge',
           deathCause: 'stung to death by a giant emperor scorpion',
+          ambushStyle: 'sting',
         },
         {
-          name: 'Mojave rattlesnake',
-          encounterIntro: 'a coiled Mojave rattlesnake rattling behind a red boulder',
-          deathCause: 'bitten by a Mojave rattlesnake',
+          name: 'venomous Gila monster',
+          encounterIntro: 'a thick-scaled venomous Gila monster lunging from beneath a creosote bush',
+          deathCause: 'bitten by a venomous Gila monster',
+          ambushStyle: 'venom',
         },
       ],
       boars: [
@@ -657,6 +693,7 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
           deathCause: 'mauled to death by a canyon cougar',
           meatLbs: 105,
           combatScore: 14,
+          specialTrait: 'pounce',
         },
         {
           name: 'giant rock monitor lizard',
@@ -671,17 +708,36 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
           deathCause: 'mauled to death by a dune-stalker lion',
           meatLbs: 120,
           combatScore: 15,
+          specialTrait: 'pounce',
         },
       ],
+      bloodMoonApex: {
+        name: 'dire jackal',
+        plural: 'dire jackals',
+        bloodCrazedLabel: 'blood-crazed dire jackal',
+        leapIntro: 'a snarling dire jackal lunges from the crimson dune shadows',
+        deathCause: 'torn apart by a dire jackal',
+        fleeDeathCause: 'torn apart by a dire jackal while trying to flee',
+        woundVerb: 'sinks its jagged fangs into',
+        meatLbs: 65,
+        combatScore: 8,
+      },
     },
     hazards: {
-      quicksandName: 'desert sinkhole',
-      quicksandDeathCause: 'swallowed by a desert sinkhole',
-      trackerJackersName: 'desert hornet mutts',
-      jabberJaysName: 'mirage echo-birds',
-      poisonBerriesName: 'toxic cactus fruit',
+      quicksandName: 'unstable canyon shale slide',
+      quicksandDeathCause: 'crushed beneath a collapsing canyon shale slide',
+      trackerJackersName: 'blinding alkali dust devil',
+      jabberJaysName: 'blistering heat mirage',
+      poisonBerriesName: 'alkali-tainted cactus seeds',
       edibleForageName: 'ripe prickly-pear cactus fruit',
       suspiciousForageName: 'pale, bitter desert fruit',
+      gamemakerLabels: {
+        snake: 'Desert Ambush Predator (Scorpion / Sidewinder / Gila)',
+        quicksand: 'Unstable Canyon Shale Slide (Rockfall Hazard)',
+        trackerJackers: 'Blinding Alkali Dust Devil (Sand Vortex)',
+        jabberJays: 'Blistering Heat Mirage (Heat Delirium)',
+        poisonBerries: 'Caustic Alkali Brine Seep (Toxic Water Trap)',
+      },
       memorialOfferings: {
         scatter: 'dried desert sage and red sand',
         cover: 'desert sagebrush and smooth sandstone pebbles',
@@ -929,9 +985,10 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
     },
     hostileWildlife: {
       snake: {
-        name: 'frost viper',
-        encounterIntro: 'a pale, cold-blooded frost viper coiled beneath an icy log',
-        deathCause: 'bitten by a venomous frost viper',
+        name: 'snowy gyrfalcon',
+        encounterIntro: 'a razor-taloned snowy gyrfalcon diving silently from a frostpine branch',
+        deathCause: 'ripped open by a diving snowy gyrfalcon',
+        ambushStyle: 'bleed',
       },
       boar: {
         name: 'frost-tusk boar',
@@ -946,22 +1003,26 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
         deathCause: 'mauled to death by a polar bear',
         meatLbs: 130,
         combatScore: 16,
+        specialTrait: 'frost_bite',
       },
       snakes: [
         {
-          name: 'frost viper',
-          encounterIntro: 'a pale, cold-blooded frost viper coiled beneath an icy log',
-          deathCause: 'bitten by a venomous frost viper',
+          name: 'snowy gyrfalcon',
+          encounterIntro: 'a razor-taloned snowy gyrfalcon diving silently from a frostpine branch',
+          deathCause: 'ripped open by a diving snowy gyrfalcon',
+          ambushStyle: 'bleed',
         },
         {
-          name: 'ice-scaled pit adder',
-          encounterIntro: 'an ice-scaled pit adder curled beside a frozen boulder',
-          deathCause: 'bitten by an ice-scaled pit adder',
+          name: 'rabid arctic fox',
+          encounterIntro: 'a snarling, rabid arctic fox lunging out of a snowdrift',
+          deathCause: 'mauled to death by a rabid arctic fox',
+          ambushStyle: 'disease',
         },
         {
-          name: 'venomous glacier centipede',
-          encounterIntro: 'a venomous glacier centipede skittering out from beneath the snow crust',
-          deathCause: 'stung by a venomous glacier centipede',
+          name: 'frost-burrowing wolverine',
+          encounterIntro: 'a ferocious wolverine bursting straight out of a frozen snowbank',
+          deathCause: 'savaged to death by an ambushing wolverine',
+          ambushStyle: 'bleed',
         },
       ],
       boars: [
@@ -973,18 +1034,18 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
           combatScore: 3,
         },
         {
-          name: 'rabid wolverine',
-          encounterVerb: 'slashes',
-          deathCause: 'savaged to death by a rabid wolverine',
-          meatLbs: 55,
-          combatScore: 4,
-        },
-        {
           name: 'lone arctic wolf',
           encounterVerb: 'mauls',
           deathCause: 'torn apart by a lone arctic wolf',
           meatLbs: 70,
           combatScore: 4,
+        },
+        {
+          name: 'charging musk ox',
+          encounterVerb: 'tramples',
+          deathCause: 'trampled to death by a charging musk ox',
+          meatLbs: 110,
+          combatScore: 5,
         },
       ],
       bears: [
@@ -994,6 +1055,7 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
           deathCause: 'mauled to death by a polar bear',
           meatLbs: 135,
           combatScore: 16,
+          specialTrait: 'frost_bite',
         },
         {
           name: 'charging bull moose',
@@ -1008,17 +1070,36 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
           deathCause: 'mauled to death by a giant snow leopard',
           meatLbs: 105,
           combatScore: 13,
+          specialTrait: 'pounce',
         },
       ],
+      bloodMoonApex: {
+        name: 'dire wolf',
+        plural: 'dire wolves',
+        bloodCrazedLabel: 'blood-crazed dire wolf',
+        leapIntro: 'a snarling dire wolf bounds out of the snowbound shadows',
+        deathCause: 'torn apart by a dire wolf',
+        fleeDeathCause: 'torn apart by a dire wolf while trying to flee',
+        woundVerb: 'sinks its fangs into',
+        meatLbs: 65,
+        combatScore: 8,
+      },
     },
     hazards: {
-      quicksandName: 'hidden glacial crevasse',
-      quicksandDeathCause: 'fell into a hidden glacial crevasse',
-      trackerJackersName: 'frost-bite wasp mutts',
-      jabberJaysName: 'howling snow-jays',
-      poisonBerriesName: 'frostlock berries',
+      quicksandName: 'thin glacial ice shelf',
+      quicksandDeathCause: 'plunged beneath a shattering glacial ice shelf',
+      trackerJackersName: 'shattering icicle ambush',
+      jabberJaysName: 'subzero whiteout delirium',
+      poisonBerriesName: 'toxic winter aconite berries',
       edibleForageName: 'edible tundra cloudberries',
       suspiciousForageName: 'frost-rimmed, suspicious berries',
+      gamemakerLabels: {
+        snake: 'Arctic Ambush Predator (Gyrfalcon / Rabid Fox / Wolverine)',
+        quicksand: 'Thin Glacial Ice Collapse (Freezing Plunge)',
+        trackerJackers: 'Shattering Icicle Ambush (Falling Ice Shards)',
+        jabberJays: 'Subzero Whiteout Delirium (Frost Panic)',
+        poisonBerries: 'Toxic Winter Aconite Patch (Wolfsbane Forage)',
+      },
       memorialOfferings: {
         scatter: 'evergreen needles and powdery snow',
         cover: 'snow-dusted pine boughs and frost-covered stones',
@@ -1325,6 +1406,7 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
           deathCause: 'constricted to death by a giant green anaconda',
           meatLbs: 90,
           combatScore: 5,
+          specialTrait: 'constrict',
         },
         {
           name: 'ferocious jungle ocelot',
@@ -1332,6 +1414,7 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
           deathCause: 'mauled to death by a ferocious jungle ocelot',
           meatLbs: 65,
           combatScore: 4,
+          specialTrait: 'pounce',
         },
       ],
       bears: [
@@ -1341,6 +1424,7 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
           deathCause: 'mauled to death by a black jaguar',
           meatLbs: 115,
           combatScore: 14,
+          specialTrait: 'pounce',
         },
         {
           name: 'massive saltwater crocodile',
@@ -1362,17 +1446,36 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
           deathCause: 'torn apart by a giant harpy eagle-mutt',
           meatLbs: 80,
           combatScore: 12,
+          specialTrait: 'pounce',
         },
       ],
+      bloodMoonApex: {
+        name: 'shadow panther',
+        plural: 'shadow panthers',
+        bloodCrazedLabel: 'blood-crazed shadow panther',
+        leapIntro: 'a snarling shadow panther drops from the dark canopy',
+        deathCause: 'torn apart by a shadow panther',
+        fleeDeathCause: 'torn apart by a shadow panther while trying to flee',
+        woundVerb: 'rakes its crimson claws across',
+        meatLbs: 65,
+        combatScore: 8,
+      },
     },
     hazards: {
-      quicksandName: 'sunken bog',
-      quicksandDeathCause: 'dragged under by a sunken bog',
+      quicksandName: 'blood-leech mire',
+      quicksandDeathCause: 'dragged beneath a blood-leech mire',
       trackerJackersName: 'tracker jackers',
-      jabberJaysName: 'jungle jabber jays',
+      jabberJaysName: 'hallucinogenic canopy spore cloud',
       poisonBerriesName: 'deadly belladonna berries',
       edibleForageName: 'ripe jungle fruit and wild figs',
       suspiciousForageName: 'brightly spotted, suspicious jungle fruit',
+      gamemakerLabels: {
+        snake: 'Jungle Venomous Ambush (Pit Viper / Cobra / Bushmaster)',
+        quicksand: 'Blood-Leech Mire (Parasitic Bog)',
+        trackerJackers: 'Tracker Jackers (Venomous Hive)',
+        jabberJays: 'Hallucinogenic Spore Cloud (Toxic Canopy Mist)',
+        poisonBerries: 'Poison-Dart Frog Hollow & Belladonna (Venomous Forage)',
+      },
       memorialOfferings: {
         scatter: 'vibrant tropical orchids and petals',
         cover: 'broad palm fronds and hibiscus blossoms',
@@ -1620,9 +1723,10 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
     },
     hostileWildlife: {
       snake: {
-        name: 'mutant gutter viper',
-        encounterIntro: 'a mutant gutter viper coiled inside a rusted drainpipe',
-        deathCause: 'bitten by a mutant gutter viper',
+        name: 'plague rat swarm',
+        encounterIntro: 'a chittering plague rat swarm pouring out of a storm grate',
+        deathCause: 'overrun and killed by a plague rat swarm',
+        ambushStyle: 'disease',
       },
       boar: {
         name: 'feral junkyard hound',
@@ -1640,19 +1744,22 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       },
       snakes: [
         {
-          name: 'mutant gutter viper',
-          encounterIntro: 'a mutant gutter viper coiled inside a rusted drainpipe',
-          deathCause: 'bitten by a mutant gutter viper',
+          name: 'plague rat swarm',
+          encounterIntro: 'a chittering plague rat swarm pouring out of a storm grate',
+          deathCause: 'overrun and killed by a plague rat swarm',
+          ambushStyle: 'disease',
         },
         {
-          name: 'venomous subway copperhead',
-          encounterIntro: 'a venomous subway copperhead coiled along cracked concrete tiles',
-          deathCause: 'bitten by a venomous subway copperhead',
+          name: 'rabid alley hound',
+          encounterIntro: 'a rabid alley hound lunging out of a collapsed stairwell',
+          deathCause: 'mauled to death by a rabid alley hound',
+          ambushStyle: 'bleed',
         },
         {
-          name: 'rusted-pipe adder',
-          encounterIntro: 'a rusted-pipe adder darting from a collapsed ventilation duct',
-          deathCause: 'bitten by a rusted-pipe adder',
+          name: 'toxic drain viper',
+          encounterIntro: 'a mutant drain viper coiled inside a rusted cistern pipe',
+          deathCause: 'bitten by a toxic drain viper',
+          ambushStyle: 'venom',
         },
       ],
       boars: [
@@ -1701,15 +1808,33 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
           combatScore: 15,
         },
       ],
+      bloodMoonApex: {
+        name: 'dire wolf',
+        plural: 'dire wolves',
+        bloodCrazedLabel: 'blood-crazed dire wolf',
+        leapIntro: 'a snarling dire wolf vaults out of the ruined shadows',
+        deathCause: 'torn apart by a dire wolf',
+        fleeDeathCause: 'torn apart by a dire wolf while trying to flee',
+        woundVerb: 'sinks its fangs into',
+        meatLbs: 65,
+        combatScore: 8,
+      },
     },
     hazards: {
-      quicksandName: 'collapsing floor sinkhole',
-      quicksandDeathCause: 'plunged into a collapsing basement sinkhole',
-      trackerJackersName: 'security micro-drones',
-      jabberJaysName: 'static broadcast jays',
-      poisonBerriesName: 'chemically tainted berries',
+      quicksandName: 'electrified floor collapse',
+      quicksandDeathCause: 'plunged into an electrified basement collapse',
+      trackerJackersName: 'automated Capitol sentry turret',
+      jabberJaysName: 'corrupted Capitol siren broadcast',
+      poisonBerriesName: 'chemically tainted ration tabs',
       edibleForageName: 'wild rooftop figs and courtyard vines',
-      suspiciousForageName: 'discolored, chemical-stained berries',
+      suspiciousForageName: 'corroded, chemical-stained ration tins',
+      gamemakerLabels: {
+        snake: 'Urban Alley Ambush (Plague Rats / Rabid Hound / Drain Viper)',
+        quicksand: 'Electrified Floor Collapse (Structural Hazard)',
+        trackerJackers: 'Automated Sentry Turret (Capitol Defense)',
+        jabberJays: 'Corrupted Siren Broadcast (Acoustic Alarm)',
+        poisonBerries: 'Leaking Chemical Ration Crate (Tainted Salvage)',
+      },
       memorialOfferings: {
         scatter: 'wild ivy and cracked marble shards',
         cover: 'tattered cloth and stacked masonry stones',
@@ -1908,3 +2033,92 @@ export function getThemeLocationNarrative(
 ): string {
   return getArenaTheme(themeId).locationNarrativeLabels[location];
 }
+
+const BIOME_WEAPON_OVERRIDES: Record<ArenaThemeId, Partial<Record<string, string>>> = {
+  classic: {},
+  desert: {
+    mace: 'war_club',
+    sickle: 'crescent_sickle',
+    shortsword: 'scimitar',
+    longsword: 'khopesh',
+    rapier: 'jambiya',
+  },
+  tundra: {
+    mace: 'ice_pick',
+    battleaxe: 'frost_battleaxe',
+    trident: 'bone_harpoon',
+    rapier: 'frost_stiletto',
+  },
+  jungle: {
+    mace: 'obsidian_club',
+    shortsword: 'machete',
+    longsword: 'heavy_machete',
+    throwing_axes: 'chakram',
+  },
+  ruins: {
+    mace: 'rebar_club',
+    sickle: 'crowbar',
+    shortsword: 'scrap_blade',
+    battleaxe: 'fire_axe',
+    rapier: 'rebar_shiv',
+  },
+};
+
+const BIOME_ARMOR_OVERRIDES: Record<ArenaThemeId, Partial<Record<string, string>>> = {
+  classic: {},
+  desert: {
+    padded: 'sun_wraps',
+    leather: 'sand_hide',
+    chainmail: 'desert_lamellar',
+  },
+  tundra: {
+    padded: 'thermal_parka',
+    leather: 'pelt_armor',
+    chainmail: 'fur_brigandine',
+  },
+  jungle: {
+    padded: 'woven_bark',
+    leather: 'caiman_hide',
+    chainmail: 'chitin_scale',
+  },
+  ruins: {
+    padded: 'utility_jacket',
+    leather: 'riot_pads',
+    chainmail: 'tactical_rig',
+    kevlar: 'ballistic_kevlar',
+  },
+};
+
+export function resolveBiomeWeaponId(
+  baseWeaponId: string,
+  themeId?: ArenaThemeId
+): string {
+  const biome = themeId ?? 'classic';
+  return BIOME_WEAPON_OVERRIDES[biome]?.[baseWeaponId] ?? baseWeaponId;
+}
+
+export function resolveBiomeArmorId(
+  baseArmorId: string,
+  themeId?: ArenaThemeId
+): string {
+  const biome = themeId ?? 'classic';
+  return BIOME_ARMOR_OVERRIDES[biome]?.[baseArmorId] ?? baseArmorId;
+}
+
+export function getBiomeArmorIdForTier(
+  tier: number,
+  themeId?: ArenaThemeId
+): string {
+  const base =
+    tier >= 4
+      ? 'kevlar'
+      : tier === 3
+      ? 'chainmail'
+      : tier === 2
+      ? 'leather'
+      : tier === 1
+      ? 'padded'
+      : 'none';
+  return resolveBiomeArmorId(base, themeId);
+}
+

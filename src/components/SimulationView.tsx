@@ -567,10 +567,18 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                             {(snap?.pastWins ?? 0) > 0 && (
                               <span
                                 className="inline-flex items-center gap-0.5 text-[10px] font-mono text-[#F5D76E] shrink-0"
-                                title={`Returning Champion (${snap?.pastWins} prior win${snap?.pastWins === 1 ? '' : 's'})`}
+                                title={`Past Victor (${snap?.pastWins} prior win${snap?.pastWins === 1 ? '' : 's'})`}
                               >
                                 <Crown className="w-3 h-3 text-[#D4AF37]" />
                                 {snap?.pastWins}x
+                              </span>
+                            )}
+                            {(snap?.victorQuellWins ?? 0) > 0 && (
+                              <span
+                                className="inline-flex items-center gap-0.5 text-[10px] font-mono text-[#FDBA74] shrink-0"
+                                title={`Victor Quell Champion (${snap?.victorQuellWins} Quell win${snap?.victorQuellWins === 1 ? '' : 's'})`}
+                              >
+                                <Flame className="w-3 h-3 text-[#FB923C]" />
                               </span>
                             )}
                           </div>
@@ -722,10 +730,18 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                           {(r.pastWins ?? 0) > 0 && (
                             <span
                               className="inline-flex items-center gap-0.5 text-[10px] font-mono text-[#F5D76E]"
-                              title={`Returning Champion (${r.pastWins} prior win${r.pastWins === 1 ? '' : 's'})`}
+                              title={`Past Victor (${r.pastWins} prior win${r.pastWins === 1 ? '' : 's'})`}
                             >
                               <Crown className="w-3 h-3 text-[#D4AF37]" />
                               {r.pastWins}x
+                            </span>
+                          )}
+                          {(r.victorQuellWins ?? 0) > 0 && (
+                            <span
+                              className="inline-flex items-center gap-0.5 text-[10px] font-mono text-[#FDBA74]"
+                              title={`Victor Quell Champion (${r.victorQuellWins} Quell win${r.victorQuellWins === 1 ? '' : 's'})`}
+                            >
+                              <Flame className="w-3 h-3 text-[#FB923C]" />
                             </span>
                           )}
                         </div>
@@ -1111,10 +1127,26 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                                 {(r.pastWins ?? 0) > 0 && (
                                   <span
                                     className="inline-flex items-center gap-0.5 text-[10px] font-mono text-[#F5D76E] shrink-0"
-                                    title={`Returning Champion (${r.pastWins} prior win${r.pastWins === 1 ? '' : 's'})`}
+                                    title={`Past Victor (${r.pastWins} prior win${r.pastWins === 1 ? '' : 's'})`}
                                   >
                                     <Crown className="w-3 h-3 text-[#D4AF37]" />
                                     {r.pastWins}x
+                                  </span>
+                                )}
+                                {(r.victorQuellWins ?? 0) > 0 && (
+                                  <span
+                                    className="inline-flex items-center gap-0.5 text-[10px] font-mono text-[#FDBA74] shrink-0"
+                                    title={`Victor Quell Champion (${r.victorQuellWins} Quell win${r.victorQuellWins === 1 ? '' : 's'})`}
+                                  >
+                                    <Flame className="w-3 h-3 text-[#FB923C]" />
+                                  </span>
+                                )}
+                                {r.alive && r.hasCapitolBounty && (
+                                  <span
+                                    className="px-1.5 py-0.5 rounded bg-[#EF4444]/20 border border-[#EF4444]/60 text-[9px] font-mono font-bold uppercase tracking-wider text-[#FCA5A5] shrink-0"
+                                    title={`Capitol Bounty Active: ${r.capitolBountyReason ?? 'Priority Target'} (2x betrayal risk, +5 pop to killer)`}
+                                  >
+                                    Bounty
                                   </span>
                                 )}
                               </div>

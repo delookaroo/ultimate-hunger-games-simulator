@@ -11,7 +11,12 @@ import {
   TributeState,
   WEAPONS,
 } from './types';
-import { getArenaTheme, getThemeLocationNarrative } from './arenaThemes';
+import {
+  getArenaTheme,
+  getThemeLocationNarrative,
+  resolveBiomeArmorId,
+  resolveBiomeWeaponId,
+} from './arenaThemes';
 
 function locText(state: EngineState, loc: LocationId): string {
   return getThemeLocationNarrative(state.config.arenaThemeId, loc);
@@ -41,6 +46,7 @@ import {
   getTotalFood,
   getTotalWater,
   getWoundDuration,
+  inflictBlowdartPoisonInjury,
   isAntibioticTreatableInjury,
   isCriticallyIncapacitated,
   killTribute,
@@ -748,7 +754,8 @@ export function tryEvilFakeNightlockFinalTwoPersuasion(
   }
 
   const baseProb = getSpareProbability(victimMorality, evil.cha, 1, isSuperEvil(victim));
-  const spareProb = relationship === 'rival' ? baseProb * 0.5 : baseProb;
+  const bountySpareMult = evil.hasCapitolBounty ? 0.45 : 1;
+  const spareProb = (relationship === 'rival' ? baseProb * 0.5 : baseProb) * bountySpareMult;
   if (rollChance(spareProb)) {
     executeEvilFakeNightlockSuccess(state, evil, victim, logs, phaseLabel, relationship);
     return true;
@@ -825,12 +832,13 @@ export function tryFinalTwoSpottedEncounter(
     const pLeader = aLeads ? tA : tB;
     const tLeader = aLeads ? tB : tA;
 
-    const spareProb = getSpareProbability(
-      getEffectiveMorality(tLeader),
-      pLeader.cha,
-      1,
-      isSuperEvil(tLeader)
-    );
+    const spareProb =
+      getSpareProbability(
+        getEffectiveMorality(tLeader),
+        pLeader.cha,
+        1,
+        isSuperEvil(tLeader)
+      ) * (pLeader.hasCapitolBounty ? 0.45 : 1);
     if (rollChance(spareProb)) {
       recordSuccessfulPersuasion(pLeader, `Persuaded ${tLeader.name} to defy the Capitol`);
       logs.push({
@@ -1140,7 +1148,12 @@ export function getAlliancePersuasionProbability(
       ? 0.5
       : 1;
   const superEvilMult = isSuperEvil(resolvedTargetLeader) ? 0.5 : 1;
-  return Math.min(1, baseProb * finalMultiplier * itemOfferMult * superEvilMult);
+  const bountyPersuadeMult =
+    persuaderParty.some((p) => p.alive && p.hasCapitolBounty) ||
+    targetParty.some((p) => p.alive && p.hasCapitolBounty)
+      ? 0.5
+      : 1;
+  return Math.min(1, baseProb * finalMultiplier * itemOfferMult * superEvilMult * bountyPersuadeMult);
 }
 
 /**
@@ -1418,28 +1431,40 @@ export function resolveCaughtRunnersBackstab(
         text: `${hitIntro} ${wInfo.message} ${downedTail}`,
         involvedIds: [attacker.id, runner.id],
       });
-      const inj: CriticalInjury = {
-        id: nextId('inj'),
-        kind: 'wound',
-        bodyPart,
-        woundType: wInfo.woundType,
-        isBlunt: wInfo.isBlunt,
-        isBandaged: false,
-        halfDaysUnbandaged: 0,
-        daysRemaining: getWoundDuration(runner.initialStr),
-        causedById: attacker.id,
-      };
-      const stillAlive = applyCriticalInjury(
-        state,
-        runner,
-        inj,
-        logs,
-        phaseLabel,
-        undefined,
-        true
-      );
-      if (stillAlive) {
-        tryApplyPoisonFromWeaponWound(state, attacker, runner, logs, phaseLabel);
+      let stillAlive: boolean;
+      if (attackerWeapon.inflictsPoisonOnly) {
+        stillAlive = inflictBlowdartPoisonInjury(
+          state,
+          attacker,
+          runner,
+          logs,
+          phaseLabel,
+          true
+        );
+      } else {
+        const inj: CriticalInjury = {
+          id: nextId('inj'),
+          kind: 'wound',
+          bodyPart,
+          woundType: wInfo.woundType,
+          isBlunt: wInfo.isBlunt,
+          isBandaged: false,
+          halfDaysUnbandaged: 0,
+          daysRemaining: getWoundDuration(runner.initialStr),
+          causedById: attacker.id,
+        };
+        stillAlive = applyCriticalInjury(
+          state,
+          runner,
+          inj,
+          logs,
+          phaseLabel,
+          undefined,
+          true
+        );
+        if (stillAlive) {
+          tryApplyPoisonFromWeaponWound(state, attacker, runner, logs, phaseLabel);
+        }
       }
       if (runner.alive) {
         pendingSpares.push({
@@ -2832,7 +2857,9 @@ export function resolvePendingSpares(
             loser.cha,
             winnerTeamSize,
             isSuperEvil(decider)
-          ) * hateSpare.multiplier;
+          ) *
+          hateSpare.multiplier *
+          (loser.hasCapitolBounty ? 0.4 : 1);
 
     const isBeggingForDeath = Boolean(
       loser.pendingCriticalDeath && loser.pendingCriticalDeathIsSuicide
@@ -3384,20 +3411,24 @@ export function resolveOneOnOneExchange(
         text: combinedText,
         involvedIds: [winner.id, loser.id],
       });
-      const inj: CriticalInjury = {
-        id: nextId('inj'),
-        kind: 'wound',
-        bodyPart,
-        woundType: wInfo.woundType,
-        isBlunt: wInfo.isBlunt,
-        isBandaged: false,
-        halfDaysUnbandaged: 0,
-        daysRemaining: getWoundDuration(loser.initialStr),
-        causedById: winner.id,
-      };
-      const stillAlive = applyCriticalInjury(state, loser, inj, logs, phaseLabel, undefined, true);
-      if (stillAlive) {
-        tryApplyPoisonFromWeaponWound(state, winner, loser, logs, phaseLabel);
+      if (winnerWeapon.inflictsPoisonOnly) {
+        inflictBlowdartPoisonInjury(state, winner, loser, logs, phaseLabel, true);
+      } else {
+        const inj: CriticalInjury = {
+          id: nextId('inj'),
+          kind: 'wound',
+          bodyPart,
+          woundType: wInfo.woundType,
+          isBlunt: wInfo.isBlunt,
+          isBandaged: false,
+          halfDaysUnbandaged: 0,
+          daysRemaining: getWoundDuration(loser.initialStr),
+          causedById: winner.id,
+        };
+        const stillAlive = applyCriticalInjury(state, loser, inj, logs, phaseLabel, undefined, true);
+        if (stillAlive) {
+          tryApplyPoisonFromWeaponWound(state, winner, loser, logs, phaseLabel);
+        }
       }
       if (loser.alive) {
         pendingSpares.push({
@@ -3417,28 +3448,32 @@ export function resolveOneOnOneExchange(
   }
 
   if (counterWound) {
-    const inj: CriticalInjury = {
-      id: nextId('inj'),
-      kind: 'wound',
-      bodyPart: counterWound.bodyPart,
-      woundType: counterWound.wInfo.woundType,
-      isBlunt: counterWound.wInfo.isBlunt,
-      isBandaged: false,
-      halfDaysUnbandaged: 0,
-      daysRemaining: getWoundDuration(winner.initialStr),
-      causedById: loser.id,
-    };
-    const winnerStillAlive = applyCriticalInjury(
-      state,
-      winner,
-      inj,
-      logs,
-      phaseLabel,
-      undefined,
-      true
-    );
-    if (winnerStillAlive) {
-      tryApplyPoisonFromWeaponWound(state, loser, winner, logs, phaseLabel);
+    if (loserWeapon.inflictsPoisonOnly) {
+      inflictBlowdartPoisonInjury(state, loser, winner, logs, phaseLabel, true);
+    } else {
+      const inj: CriticalInjury = {
+        id: nextId('inj'),
+        kind: 'wound',
+        bodyPart: counterWound.bodyPart,
+        woundType: counterWound.wInfo.woundType,
+        isBlunt: counterWound.wInfo.isBlunt,
+        isBandaged: false,
+        halfDaysUnbandaged: 0,
+        daysRemaining: getWoundDuration(winner.initialStr),
+        causedById: loser.id,
+      };
+      const winnerStillAlive = applyCriticalInjury(
+        state,
+        winner,
+        inj,
+        logs,
+        phaseLabel,
+        undefined,
+        true
+      );
+      if (winnerStillAlive) {
+        tryApplyPoisonFromWeaponWound(state, loser, winner, logs, phaseLabel);
+      }
     }
     if (!winner.alive) {
       deadLosersCollector.push(winner);
@@ -3677,28 +3712,32 @@ export function resolveOutnumberedExchange(
           text,
           involvedIds,
         });
-        const inj: CriticalInjury = {
-          id: nextId('inj'),
-          kind: 'wound',
-          bodyPart,
-          woundType: wInfo.woundType,
-          isBlunt: wInfo.isBlunt,
-          isBandaged: false,
-          halfDaysUnbandaged: 0,
-          daysRemaining: getWoundDuration(loser.initialStr),
-          causedById: winner.id,
-        };
-        const stillAlive = applyCriticalInjury(
-          state,
-          loser,
-          inj,
-          logs,
-          phaseLabel,
-          undefined,
-          true
-        );
-        if (stillAlive) {
-          tryApplyPoisonFromWeaponWound(state, winner, loser, logs, phaseLabel);
+        if (winnerWeapon.inflictsPoisonOnly) {
+          inflictBlowdartPoisonInjury(state, winner, loser, logs, phaseLabel, true);
+        } else {
+          const inj: CriticalInjury = {
+            id: nextId('inj'),
+            kind: 'wound',
+            bodyPart,
+            woundType: wInfo.woundType,
+            isBlunt: wInfo.isBlunt,
+            isBandaged: false,
+            halfDaysUnbandaged: 0,
+            daysRemaining: getWoundDuration(loser.initialStr),
+            causedById: winner.id,
+          };
+          const stillAlive = applyCriticalInjury(
+            state,
+            loser,
+            inj,
+            logs,
+            phaseLabel,
+            undefined,
+            true
+          );
+          if (stillAlive) {
+            tryApplyPoisonFromWeaponWound(state, winner, loser, logs, phaseLabel);
+          }
         }
         if (loser.alive) {
           pendingSpares.push({
@@ -3718,28 +3757,39 @@ export function resolveOutnumberedExchange(
     }
 
     if (counterWound && counterWound.target.alive) {
-      const inj: CriticalInjury = {
-        id: nextId('inj'),
-        kind: 'wound',
-        bodyPart: counterWound.bodyPart,
-        woundType: counterWound.wInfo.woundType,
-        isBlunt: counterWound.wInfo.isBlunt,
-        isBandaged: false,
-        halfDaysUnbandaged: 0,
-        daysRemaining: getWoundDuration(counterWound.target.initialStr),
-        causedById: loser.id,
-      };
-      const targetStillAlive = applyCriticalInjury(
-        state,
-        counterWound.target,
-        inj,
-        logs,
-        phaseLabel,
-        undefined,
-        true
-      );
-      if (targetStillAlive) {
-        tryApplyPoisonFromWeaponWound(state, loser, counterWound.target, logs, phaseLabel);
+      if (loserWeapon.inflictsPoisonOnly) {
+        inflictBlowdartPoisonInjury(
+          state,
+          loser,
+          counterWound.target,
+          logs,
+          phaseLabel,
+          true
+        );
+      } else {
+        const inj: CriticalInjury = {
+          id: nextId('inj'),
+          kind: 'wound',
+          bodyPart: counterWound.bodyPart,
+          woundType: counterWound.wInfo.woundType,
+          isBlunt: counterWound.wInfo.isBlunt,
+          isBandaged: false,
+          halfDaysUnbandaged: 0,
+          daysRemaining: getWoundDuration(counterWound.target.initialStr),
+          causedById: loser.id,
+        };
+        const targetStillAlive = applyCriticalInjury(
+          state,
+          counterWound.target,
+          inj,
+          logs,
+          phaseLabel,
+          undefined,
+          true
+        );
+        if (targetStillAlive) {
+          tryApplyPoisonFromWeaponWound(state, loser, counterWound.target, logs, phaseLabel);
+        }
       }
       if (!counterWound.target.alive) {
         deadLosersCollector.push(counterWound.target);
@@ -6976,6 +7026,7 @@ export interface RandomEncounterPreRoll {
     | 'quicksand';
   targetEnemyParty?: TributeState[];
   targetCamp?: RandomEncounterCampTarget;
+  gamemakerForced?: boolean;
 }
 
 export function preRollRandomEncounter(
@@ -6984,6 +7035,108 @@ export function preRollRandomEncounter(
   otherPartiesInArea: TributeState[][],
   campTargetsInArea?: RandomEncounterCampTarget[]
 ): RandomEncounterPreRoll {
+  // Check for Gamemaker-queued random encounters targeting any living member of this party
+  const queuedList = state.gamemakerOverrides?.queuedEncounters;
+  if (queuedList && queuedList.length > 0) {
+    const partyIds = new Set(party.filter((m) => m.alive).map((m) => m.id));
+    const matchIdx = queuedList.findIndex((q) => partyIds.has(q.tributeId));
+    if (matchIdx !== -1) {
+      const queued = queuedList.splice(matchIdx, 1)[0];
+      const kind = queued.kind;
+      const isGood =
+        kind === 'spring_water' ||
+        kind === 'medicinal_plants' ||
+        kind === 'edible_berries' ||
+        kind === 'item_drop' ||
+        kind === 'enemy_camp';
+
+      if (kind === 'enemy_camp') {
+        const campCandidatesFromTargets = (campTargetsInArea ?? []).filter((ct) =>
+          ct.allOwners.some((m) => m.alive && (getTotalFood(m) >= 1 || getTotalWater(m) >= 0.5))
+        );
+        if (campCandidatesFromTargets.length > 0) {
+          const pickedCamp = pickRandom(campCandidatesFromTargets);
+          return {
+            occurred: true,
+            isGood: true,
+            kind,
+            targetEnemyParty: pickedCamp.allOwners,
+            targetCamp: pickedCamp,
+            gamemakerForced: true,
+          };
+        }
+        const campCandidatesFallback = otherPartiesInArea.filter((op) =>
+          op.some((m) => m.alive && (getTotalFood(m) >= 1 || getTotalWater(m) >= 0.5))
+        );
+        if (campCandidatesFallback.length > 0) {
+          return {
+            occurred: true,
+            isGood: true,
+            kind,
+            targetEnemyParty: pickRandom(campCandidatesFallback),
+            gamemakerForced: true,
+          };
+        }
+        // Fallback: any other living tribute carrying supplies
+        const anyOther = state.tributeOrder
+          .map((id) => state.tributes[id])
+          .filter(
+            (t) =>
+              t &&
+              t.alive &&
+              !partyIds.has(t.id) &&
+              (getTotalFood(t) >= 1 || getTotalWater(t) >= 0.5)
+          );
+        if (anyOther.length > 0) {
+          return {
+            occurred: true,
+            isGood: true,
+            kind,
+            targetEnemyParty: [pickRandom(anyOther)],
+            gamemakerForced: true,
+          };
+        }
+        return {
+          occurred: true,
+          isGood: true,
+          kind: 'item_drop',
+          gamemakerForced: true,
+        };
+      }
+
+      if (kind === 'enemy_trap') {
+        const trapCandidates = otherPartiesInArea.filter(
+          (op) => getPartyTrap(state, op) !== null
+        );
+        const campTrapCandidates = (campTargetsInArea ?? [])
+          .map((ct) => (ct.defenders.length > 0 ? ct.defenders : ct.allOwners))
+          .filter((op) => {
+            const alive = op.filter((m) => m.alive);
+            if (alive.length === 0) return false;
+            const tId = alive[0].teamId;
+            if (tId && state.teams[tId]?.trap) return true;
+            return alive.some((m) => m.trap !== null);
+          });
+        const combined =
+          trapCandidates.length > 0 ? trapCandidates : campTrapCandidates;
+        return {
+          occurred: true,
+          isGood: false,
+          kind,
+          targetEnemyParty: combined.length > 0 ? pickRandom(combined) : undefined,
+          gamemakerForced: true,
+        };
+      }
+
+      return {
+        occurred: true,
+        isGood,
+        kind,
+        gamemakerForced: true,
+      };
+    }
+  }
+
   const theme = getArenaTheme(state.config.arenaThemeId);
   const randomEncounterProb = Math.min(
     1,
@@ -7569,6 +7722,9 @@ export function resolveChaseWithOptionalTrapLure(
           text: `Running blindly in panic, ${r.name} fails to notice ${haz.label} and ${haz.verb} ${rp.poss} death!`,
           involvedIds: [r.id],
         });
+        if (haz.deathCause.includes('dome')) {
+          state.achievementFlags.naturalSelection = true;
+        }
         killTribute(state, r, haz.deathCause, phaseLabel, logs);
         deadFromFleeHazard.push(r);
         continue;
@@ -7667,19 +7823,23 @@ export function resolveChaseWithOptionalTrapLure(
     });
   }
 
+  const isClimbRichBiome =
+    state.config.arenaThemeId === 'jungle' || state.config.arenaThemeId === 'ruins';
   for (const entry of caughtEntries) {
     if (entry.runner.dex >= 2) {
       const r = Math.random();
-      if (r < 1 / 3) {
+      if (r < 0.26) {
         standFightSkirmishes.push({
           runners: [entry.runner],
           chasers: [...entry.chasers],
         });
-      } else if (r < 2 / 3) {
+      } else if (r < 0.52) {
         backstabEntries.push(entry);
       } else {
         treeClimbEntries.push(entry);
       }
+    } else if (isClimbRichBiome && entry.runner.dex === 1 && rollChance(0.22)) {
+      treeClimbEntries.push(entry);
     } else if (rollChance(0.5)) {
       standFightSkirmishes.push({
         runners: [entry.runner],
@@ -9608,6 +9768,7 @@ function resolveWildlifeCombat(
     encounterVerb: string;
     deathCause: string;
     meatLbs: number;
+    specialTrait?: 'constrict' | 'pounce' | 'frost_bite';
   }
 ): boolean {
   const remaining = activeParty.filter((m) => m.alive);
@@ -9620,10 +9781,12 @@ function resolveWildlifeCombat(
       : animalKind === 'bear'
       ? theme.hostileWildlife.bear
       : undefined);
+  const bloodMoonApex = theme.hostileWildlife.bloodMoonApex;
   const animalLabel =
     animalKind === 'dire_wolf'
-      ? 'blood-crazed dire wolf'
+      ? bloodMoonApex.bloodCrazedLabel
       : resolvedDef?.name ?? theme.hostileWildlife.bear.name;
+  const specialTrait = animalKind === 'dire_wolf' ? undefined : resolvedDef?.specialTrait;
   let animalAlive = true;
 
   beginDeferredRespects(state);
@@ -9665,7 +9828,7 @@ function resolveWildlifeCombat(
           : `${partyNames} team up against the ${animalLabel}, and ${fighter.name} lands the killing blow!`;
       const animalMeatLbs =
         animalKind === 'dire_wolf'
-          ? 65
+          ? bloodMoonApex.meatLbs
           : resolvedDef?.meatLbs ?? (animalKind === 'boar' ? 80 : 120);
       const aliveForMeat = activeParty.filter((m) => m.alive);
       const dist = distributeMeatLbsToParty(aliveForMeat, animalMeatLbs, false);
@@ -9700,10 +9863,13 @@ function resolveWildlifeCombat(
       if (woundProb > 0 && rollChance(woundProb)) {
         const scratchVictim = pickRandom(remaining);
         const bp = chooseWoundBodyPart(scratchVictim);
+        const isConstrict = specialTrait === 'constrict';
         logs.push({
           id: nextId('log'),
           category: 'wildlife',
-          text: `During the struggle, the ${animalLabel} gashes ${scratchVictim.name}'s ${bp} before dying.`,
+          text: isConstrict
+            ? `Before dying, the ${animalLabel} whips its massive coils around ${scratchVictim.name}, fracturing ${getPronouns(scratchVictim).poss} ${bp}!`
+            : `During the struggle, the ${animalLabel} gashes ${scratchVictim.name}'s ${bp} before dying.`,
           involvedIds: [scratchVictim.id],
         });
         applyCriticalInjury(
@@ -9713,8 +9879,8 @@ function resolveWildlifeCombat(
             id: nextId('inj'),
             kind: 'wound',
             bodyPart: bp,
-            woundType: 'cut',
-            isBlunt: false,
+            woundType: isConstrict ? 'broken bone' : 'cut',
+            isBlunt: isConstrict,
             isBandaged: false,
             halfDaysUnbandaged: 0,
             daysRemaining: getWoundDuration(scratchVictim.initialStr),
@@ -9731,15 +9897,19 @@ function resolveWildlifeCombat(
       if (survivesWounded) {
         const bp = chooseWoundBodyPart(fighter);
         const fp = getPronouns(fighter);
+        const isConstrict = specialTrait === 'constrict';
         logs.push({
           id: nextId('log'),
           category: 'wildlife',
-          text:
-            animalKind === 'boar'
-              ? `The ${animalLabel} ${resolvedDef?.encounterVerb ?? theme.hostileWildlife.boar.encounterVerb} ${fighter.name} in the ${bp} before ${fp.subj} can scramble away!`
-              : animalKind === 'dire_wolf'
-              ? `The ${animalLabel} sinks its fangs into ${fighter.name}'s ${bp}, knocking ${fp.obj} out of the fight!`
-              : `The ${animalLabel} ${resolvedDef?.encounterVerb ?? theme.hostileWildlife.bear.encounterVerb} ${fighter.name} across the ${bp}, knocking ${fp.obj} out of the fight!`,
+          text: isConstrict
+            ? `The ${animalLabel} wraps crushing coils around ${fighter.name}, fracturing ${fp.poss} ${bp} before ${fp.subj} wrenches free!`
+            : specialTrait === 'pounce'
+            ? `Leaping with blinding speed, the ${animalLabel} rakes ${fighter.name} across the ${bp}, knocking ${fp.obj} out of the fight!`
+            : animalKind === 'boar'
+            ? `The ${animalLabel} ${resolvedDef?.encounterVerb ?? theme.hostileWildlife.boar.encounterVerb} ${fighter.name} in the ${bp} before ${fp.subj} can scramble away!`
+            : animalKind === 'dire_wolf'
+            ? `The ${animalLabel} ${bloodMoonApex.woundVerb} ${fighter.name}'s ${bp}, knocking ${fp.obj} out of the fight!`
+            : `The ${animalLabel} ${resolvedDef?.encounterVerb ?? theme.hostileWildlife.bear.encounterVerb} ${fighter.name} across the ${bp}, knocking ${fp.obj} out of the fight!`,
           involvedIds: [fighter.id],
         });
         applyCriticalInjury(
@@ -9749,8 +9919,8 @@ function resolveWildlifeCombat(
             id: nextId('inj'),
             kind: 'wound',
             bodyPart: bp,
-            woundType: 'cut',
-            isBlunt: false,
+            woundType: isConstrict ? 'broken bone' : 'cut',
+            isBlunt: isConstrict,
             isBandaged: false,
             halfDaysUnbandaged: 0,
             daysRemaining: getWoundDuration(fighter.initialStr),
@@ -9774,7 +9944,7 @@ function resolveWildlifeCombat(
           state,
           fighter,
           animalKind === 'dire_wolf'
-            ? 'torn apart by a dire wolf'
+            ? bloodMoonApex.deathCause
             : resolvedDef?.deathCause ??
               (animalKind === 'boar'
                 ? theme.hostileWildlife.boar.deathCause
@@ -9811,33 +9981,441 @@ export function resolveRandomEncounterForParty(
   }
 
   const theme = getArenaTheme(state.config.arenaThemeId);
+  const biomeId = theme.id;
   if (preRoll.kind === 'jabber_jays') {
-    forcedMutualSpot = true;
-    const jayName = theme.hazards.jabberJaysName;
-    logs.push({
-      id: nextId('log'),
-      category: 'hazard',
-      text: `A flock of ${jayName} circles ${formatTributeNames(activeParty)}, mimicking the agonizing screams of loved ones.`,
-      involvedIds: activeParty.map((p) => p.id),
-    });
-    for (const p of activeParty) {
-      if (p.alive) {
+    const pNames = formatTributeNames(activeParty);
+    if (biomeId === 'desert') {
+      // Wholly new Desert Hazard: Blistering Heat Mirage
+      forcedMutualSpot = true;
+      logs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        text: `Shimmering heat distortion ripples across the desert horizon, conjuring a blinding heat mirage of turquoise water ahead of ${pNames}!`,
+        involvedIds: activeParty.map((p) => p.id),
+      });
+      for (const p of activeParty) {
+        if (!p.alive) continue;
         recordHazardEncounter(p);
-        addInsanityPoints(
-          state,
-          p,
-          1,
-          `${p.name} is tormented by the ${jayName}' mimicry`,
-          logs,
-          phaseLabel
-        );
+        if (rollChance(getAnimalOrPerceptionCheckProbability(p.int))) {
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `${p.name} sees through the shimmering desert mirage and keeps ${getPronouns(p).poss} bearings.`,
+            involvedIds: [p.id],
+          });
+        } else {
+          let lostWater = false;
+          if (p.untreatedWater >= 0.5) {
+            p.untreatedWater = Math.max(0, p.untreatedWater - 0.5);
+            lostWater = true;
+          } else if (p.treatedWater >= 0.5) {
+            p.treatedWater = Math.max(0, p.treatedWater - 0.5);
+            lostWater = true;
+          }
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: lostWater
+              ? `${p.name} chases the phantom oasis across the scorching flats, wasting half a gallon of water and reeling from heat delirium!`
+              : `${p.name} stumbles miles off course chasing the phantom oasis across the scorching flats, reeling from heat delirium!`,
+            involvedIds: [p.id],
+          });
+          addInsanityPoints(
+            state,
+            p,
+            1,
+            `${p.name} hallucinates wildly in a blistering desert heat mirage`,
+            logs,
+            phaseLabel
+          );
+        }
+      }
+    } else if (biomeId === 'tundra') {
+      // Wholly new Tundra Hazard: Subzero Whiteout Delirium
+      logs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        text: `A sudden subzero whiteout squall swallows ${pNames}, erasing every landmark in screaming wind and blinding snow!`,
+        involvedIds: activeParty.map((p) => p.id),
+      });
+      for (const p of activeParty) {
+        if (!p.alive) continue;
+        recordHazardEncounter(p);
+        const insulated =
+          p.armorId === 'thermal_parka' ||
+          p.armorId === 'pelt_armor' ||
+          p.armorId === 'fur_brigandine';
+        if (rollChance(getAnimalOrPerceptionCheckProbability(p.int))) {
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `${p.name} crouches behind a snowbank and anchors ${getPronouns(p).poss} bearings until the whiteout clears.`,
+            involvedIds: [p.id],
+          });
+        } else {
+          addInsanityPoints(
+            state,
+            p,
+            1,
+            `${p.name} suffers sensory-deprivation panic in a subzero tundra whiteout`,
+            logs,
+            phaseLabel
+          );
+          if (p.alive && !insulated && rollChance(0.4)) {
+            logs.push({
+              id: nextId('log'),
+              category: 'hazard',
+              text: `Disoriented in the freezing whiteout, ${p.name} loses feeling in ${getPronouns(p).poss} extremities and develops hypothermia!`,
+              involvedIds: [p.id],
+            });
+            applyCriticalInjury(
+              state,
+              p,
+              {
+                id: nextId('inj'),
+                kind: 'illness',
+                illnessSubtype: 'hypothermia',
+                daysRemaining: 2,
+              },
+              logs,
+              phaseLabel
+            );
+          } else if (p.alive && (p.treatedFood >= 2 || p.untreatedFood >= 2)) {
+            if (p.untreatedFood >= 2) p.untreatedFood -= 2;
+            else p.treatedFood -= 2;
+            logs.push({
+              id: nextId('log'),
+              category: 'hazard',
+              text: `Stumbling blindly through the snowdrifts, ${p.name} drops 2 lbs of rations in the whiteout!`,
+              involvedIds: [p.id],
+            });
+          }
+        }
+      }
+    } else if (biomeId === 'jungle') {
+      // Wholly new Jungle Hazard: Hallucinogenic Canopy Spore Cloud
+      forcedMutualSpot = true;
+      logs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        text: `Swollen crimson canopy fungi rupture overhead, engulfing ${pNames} in a sweet, glowing hallucinogenic spore cloud!`,
+        involvedIds: activeParty.map((p) => p.id),
+      });
+      for (const p of activeParty) {
+        if (!p.alive) continue;
+        recordHazardEncounter(p);
+        if (rollChance(getAnimalOrPerceptionCheckProbability(p.int))) {
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `${p.name} clamps a hand over ${getPronouns(p).poss} mouth and sprints upwind out of the glowing spore cloud.`,
+            involvedIds: [p.id],
+          });
+        } else {
+          addInsanityPoints(
+            state,
+            p,
+            1,
+            `${p.name} inhales hallucinogenic jungle spores`,
+            logs,
+            phaseLabel
+          );
+          if (p.alive && rollChance(0.35)) {
+            const poisonStats = shuffle<StatKey>(['str', 'dex', 'int', 'cha']).slice(0, 2) as [
+              StatKey,
+              StatKey,
+            ];
+            logs.push({
+              id: nextId('log'),
+              category: 'hazard',
+              text: `The psychoactive jungle spores flood ${p.name}'s lungs with neurotoxin, poisoning ${getPronouns(p).obj}!`,
+              involvedIds: [p.id],
+            });
+            applyCriticalInjury(
+              state,
+              p,
+              {
+                id: nextId('inj'),
+                kind: 'poison',
+                daysRemaining: Math.max(1, 3 - p.initialStr * 0.5),
+                poisonStatPenalties: poisonStats,
+              },
+              logs,
+              phaseLabel
+            );
+          }
+        }
+      }
+    } else if (biomeId === 'ruins') {
+      // Wholly new Ruins Hazard: Corrupted Capitol Siren Broadcast
+      forcedMutualSpot = true;
+      logs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        text: `Shattered Capitol street loudspeakers suddenly shriek to life above ${pNames}, blasting ear-splitting peacekeeping sirens and distorted static across the block!`,
+        involvedIds: activeParty.map((p) => p.id),
+      });
+      for (const p of activeParty) {
+        if (!p.alive) continue;
+        recordHazardEncounter(p);
+        if (p.isCamouflaged) {
+          p.isCamouflaged = false;
+        }
+        if (rollChance(getAnimalOrPerceptionCheckProbability(p.int))) {
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `${p.name} tears out a sparking speaker relay and ducks into a side alley before the noise compromises ${getPronouns(p).poss} nerves.`,
+            involvedIds: [p.id],
+          });
+        } else {
+          addInsanityPoints(
+            state,
+            p,
+            1,
+            `${p.name} is rattled by the deafening corrupted Capitol siren broadcast`,
+            logs,
+            phaseLabel
+          );
+        }
+      }
+    } else {
+      // Classic Temperate Arena: iconic Jabber Jays (untouched)
+      forcedMutualSpot = true;
+      const jayName = theme.hazards.jabberJaysName;
+      logs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        text: `A flock of ${jayName} circles ${pNames}, mimicking the agonizing screams of loved ones.`,
+        involvedIds: activeParty.map((p) => p.id),
+      });
+      for (const p of activeParty) {
+        if (p.alive) {
+          recordHazardEncounter(p);
+          addInsanityPoints(
+            state,
+            p,
+            1,
+            `${p.name} is tormented by the ${jayName}' mimicry`,
+            logs,
+            phaseLabel
+          );
+        }
+      }
+    }
+    if (preRoll.gamemakerForced && !preRoll.isGood) {
+      for (const m of activeParty) {
+        if (m.alive) m.survivedGamemakerThreat = true;
       }
     }
     return { skipFoodHunting, forcedMutualSpot, hasTrackerJackers };
   }
 
   if (preRoll.kind === 'tracker_jackers') {
-    hasTrackerJackers = true;
+    if (biomeId === 'classic' || biomeId === 'jungle') {
+      // Classic & Jungle retain authentic Tracker Jacker hive-drop & nest mechanics
+      hasTrackerJackers = true;
+      return { skipFoodHunting, forcedMutualSpot, hasTrackerJackers };
+    }
+
+    const pNames = formatTributeNames(activeParty);
+    if (biomeId === 'desert') {
+      // Wholly new Desert Hazard: Blinding Alkali Dust Devil
+      forcedMutualSpot = true;
+      logs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        text: `A shrieking alkali dust devil spins violently out of nowhere, engulfing ${pNames} in razor-sharp desert grit!`,
+        involvedIds: activeParty.map((p) => p.id),
+      });
+      for (const p of [...activeParty]) {
+        if (!p.alive) continue;
+        recordHazardEncounter(p);
+        if (p.isCamouflaged) p.isCamouflaged = false;
+        const d = Math.max(-4, Math.min(4, p.dex));
+        const deathChance = Math.max(0, (3 - d) * 0.035);
+        const cleanChance = d <= -2 ? 0.05 : 0.28 + d * 0.12;
+        const r = Math.random();
+        if (r < deathChance) {
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `Hurled blindly by the roaring dust devil, ${p.name} slams skull-first into jagged canyon rock and dies!`,
+            involvedIds: [p.id],
+          });
+          killTribute(state, p, 'killed in a blinding alkali dust devil', phaseLabel, logs);
+        } else if (r < deathChance + cleanChance) {
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `${p.name} dives behind a sandstone boulder and shields ${getPronouns(p).poss} eyes until the dust devil passes unharmed.`,
+            involvedIds: [p.id],
+          });
+        } else if (getTotalWater(p) >= 0.5 && rollChance(0.5)) {
+          const drain = Math.min(1, getTotalWater(p));
+          const takeUntreated = Math.min(drain, p.untreatedWater);
+          p.untreatedWater = Math.max(0, p.untreatedWater - takeUntreated);
+          const rem = drain - takeUntreated;
+          if (rem > 0) p.treatedWater = Math.max(0, p.treatedWater - rem);
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `Battered by the scouring alkali vortex, ${p.name} escapes alive—but ${getPronouns(p).poss} canteen cracks open, spilling ${drain} gal of water into the sand!`,
+            involvedIds: [p.id],
+          });
+        } else {
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `${p.name} fights clear of the blinding dust devil, choking on caustic alkali dust and contracting valley fever!`,
+            involvedIds: [p.id],
+          });
+          applyCriticalInjury(
+            state,
+            p,
+            {
+              id: nextId('inj'),
+              kind: 'illness',
+              illnessSubtype: 'valley fever',
+              daysRemaining: 2,
+            },
+            logs,
+            phaseLabel
+          );
+        }
+      }
+    } else if (biomeId === 'tundra') {
+      // Wholly new Tundra Hazard: Shattering Icicle Ambush
+      logs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        text: `A sharp thermal crack echoes overhead as a volley of razor-tipped glacial icicles shears loose straight above ${pNames}!`,
+        involvedIds: activeParty.map((p) => p.id),
+      });
+      for (const p of [...activeParty]) {
+        if (!p.alive) continue;
+        recordHazardEncounter(p);
+        const d = Math.max(-4, Math.min(4, p.dex));
+        const deathChance = Math.max(0, (3 - d) * 0.035);
+        const cleanChance = d <= -2 ? 0.05 : 0.28 + d * 0.12;
+        const r = Math.random();
+        if (r < deathChance) {
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `${p.name} cannot dive clear in time and is fatally impaled by a falling glacial ice spire!`,
+            involvedIds: [p.id],
+          });
+          killTribute(state, p, 'impaled by a shattering glacial icicle', phaseLabel, logs);
+        } else if (r < deathChance + cleanChance) {
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `${p.name} rolls sideways through the snow just as spears of jagged ice shatter harmlessly behind ${getPronouns(p).obj}.`,
+            involvedIds: [p.id],
+          });
+        } else {
+          if (p.isCamouflaged) p.isCamouflaged = false;
+          const bp = chooseWoundBodyPart(p);
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `Falling shards of glacial ice slice into ${p.name}'s ${bp}, leaving a bleeding puncture wound!`,
+            involvedIds: [p.id],
+          });
+          applyCriticalInjury(
+            state,
+            p,
+            {
+              id: nextId('inj'),
+              kind: 'wound',
+              bodyPart: bp,
+              woundType: 'puncture',
+              isBlunt: false,
+              isBandaged: false,
+              halfDaysUnbandaged: 0,
+              daysRemaining: getWoundDuration(p.initialStr),
+            },
+            logs,
+            phaseLabel
+          );
+        }
+      }
+    } else if (biomeId === 'ruins') {
+      // Wholly new Ruins Hazard: Automated Capitol Sentry Turret
+      forcedMutualSpot = true;
+      logs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        text: `A concealed Capitol sentry turret whirs awake from a shattered alley bunker, locking its laser sight onto ${pNames}!`,
+        involvedIds: activeParty.map((p) => p.id),
+      });
+      for (const p of [...activeParty]) {
+        if (!p.alive) continue;
+        recordHazardEncounter(p);
+        if (p.isCamouflaged) p.isCamouflaged = false;
+        const bestStat = Math.max(-4, Math.min(4, Math.max(p.dex, p.int)));
+        const deathChance = Math.max(0, (3 - bestStat) * 0.04);
+        const cleanChance = bestStat <= -2 ? 0.05 : 0.3 + bestStat * 0.12;
+        const r = Math.random();
+        if (r < deathChance) {
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `Caught in the open street, ${p.name} is shredded by a burst of flechette fire from the automated Capitol sentry turret!`,
+            involvedIds: [p.id],
+          });
+          killTribute(state, p, 'gunned down by an automated Capitol sentry turret', phaseLabel, logs);
+        } else if (r < deathChance + cleanChance) {
+          if (p.int >= 3 && rollChance(0.35)) {
+            p.bandages += 1;
+            logs.push({
+              id: nextId('log'),
+              category: 'hazard',
+              text: `${p.name} blinds the sentry turret's optic sensor with concrete dust, slips past its firing arc, and salvages a field bandage from its housing!`,
+              involvedIds: [p.id],
+            });
+          } else {
+            logs.push({
+              id: nextId('log'),
+              category: 'hazard',
+              text: `${p.name} vaults behind a reinforced concrete pillar until the sentry turret cycles down untouched.`,
+              involvedIds: [p.id],
+            });
+          }
+        } else {
+          const bp = chooseWoundBodyPart(p);
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `Sprinting for concrete cover, ${p.name} is clipped in the ${bp} by shrapnel from the sentry turret!`,
+            involvedIds: [p.id],
+          });
+          applyCriticalInjury(
+            state,
+            p,
+            {
+              id: nextId('inj'),
+              kind: 'wound',
+              bodyPart: bp,
+              woundType: 'puncture',
+              isBlunt: false,
+              isBandaged: false,
+              halfDaysUnbandaged: 0,
+              daysRemaining: getWoundDuration(p.initialStr),
+            },
+            logs,
+            phaseLabel
+          );
+        }
+      }
+    }
+
+    if (preRoll.gamemakerForced && !preRoll.isGood) {
+      for (const m of activeParty) {
+        if (m.alive) m.survivedGamemakerThreat = true;
+      }
+    }
     return { skipFoodHunting, forcedMutualSpot, hasTrackerJackers };
   }
 
@@ -9982,7 +10560,166 @@ export function resolveRandomEncounterForParty(
           rollChance(getPerceptionProbability(p.int))
       );
     const pNames = formatTributeNames(activeParty);
-    if (recognized) {
+    if (biomeId === 'desert') {
+      // Desert Unique Hazard: Caustic Alkali Brine Seep (tempts thirsty tributes!)
+      if (recognized) {
+        for (const p of activeParty) p.knowsNightlock = true;
+        activeParty[0].nightlockBerries += 1;
+        logs.push({
+          id: nextId('log'),
+          category: 'supply',
+          text: `${pNames} ${pv(activeParty, 'spots', 'spot')} a glistening turquoise alkali brine seep, ${pv(activeParty, 'recognizes', 'recognize')} the lethal caustic crust, and carefully ${pv(activeParty, 'collects', 'collect')} a vial of toxin.`,
+          involvedIds: activeParty.map((p) => p.id),
+        });
+      } else {
+        const desperate = activeParty.filter(
+          (p) =>
+            p.criticalInjuries.some((c) => c.kind === 'dehydration' || c.kind === 'starvation') ||
+            getTotalWater(p) <= 0.5
+        );
+        if (desperate.length > 0) {
+          const tester = pickRandom(desperate);
+          recordHazardEncounter(tester);
+          if (rollChance(0.5)) {
+            logs.push({
+              id: nextId('log'),
+              category: 'hazard',
+              text: `Parched and desperate, ${tester.name} gulps from a shimmering alkali brine seep—the caustic mineral poison kills ${tester.name} within moments!`,
+              involvedIds: [tester.id],
+            });
+            killTribute(state, tester, 'poisoned by a caustic alkali brine seep', phaseLabel, logs);
+          } else {
+            const poisonStats = shuffle<StatKey>(['str', 'dex', 'int', 'cha']).slice(0, 2) as [
+              StatKey,
+              StatKey,
+            ];
+            logs.push({
+              id: nextId('log'),
+              category: 'hazard',
+              text: `Desperate for water, ${tester.name} drinks from a caustic alkali brine seep and collapses retching with severe mineral poisoning!`,
+              involvedIds: [tester.id],
+            });
+            applyCriticalInjury(
+              state,
+              tester,
+              {
+                id: nextId('inj'),
+                kind: 'poison',
+                daysRemaining: Math.max(1, 4 - tester.initialStr * 0.5),
+                poisonStatPenalties: poisonStats,
+              },
+              logs,
+              phaseLabel
+            );
+          }
+          const remaining = activeParty.filter((p) => p.alive);
+          if (remaining.length > 0) {
+            for (const r of remaining) r.knowsNightlock = true;
+            remaining[0].nightlockBerries += 1;
+          }
+        } else {
+          logs.push({
+            id: nextId('log'),
+            category: 'supply',
+            text: `${pNames} ${pv(activeParty, 'eyes', 'eye')} a chalky-rimmed desert seep warily and ${pv(activeParty, 'leaves', 'leave')} the strange mineral water untouched.`,
+            involvedIds: activeParty.map((p) => p.id),
+          });
+        }
+      }
+    } else if (biomeId === 'jungle') {
+      // Jungle Unique Hazard: Poison-Dart Frog Hollow & Belladonna
+      if (recognized) {
+        for (const p of activeParty) p.knowsNightlock = true;
+        activeParty[0].nightlockBerries += 1;
+        const coater = activeParty.find((p) => p.weaponId !== 'fists' && !p.weaponPoisoned);
+        if (coater) {
+          coater.weaponPoisoned = true;
+          const wepName = WEAPONS[coater.weaponId]?.name.toLowerCase() ?? 'weapon';
+          logs.push({
+            id: nextId('log'),
+            category: 'supply',
+            text: `${pNames} ${pv(activeParty, 'discovers', 'discover')} a hollow teeming with bright poison-dart frogs and ${berryName}; ${coater.name} carefully coats ${getPronouns(coater).poss} ${wepName} in venom and pockets an extra dose!`,
+            involvedIds: activeParty.map((p) => p.id),
+          });
+        } else {
+          logs.push({
+            id: nextId('log'),
+            category: 'supply',
+            text: `${pNames} ${pv(activeParty, 'spots', 'spot')} a hollow of neon poison-dart frogs and ${berryName}, carefully harvesting a lethal dose of toxin.`,
+            involvedIds: activeParty.map((p) => p.id),
+          });
+        }
+      } else {
+        const desperate = activeParty.filter(
+          (p) =>
+            p.criticalInjuries.some((c) => c.kind === 'starvation') &&
+            getTotalFood(p) <= 0
+        );
+        if (desperate.length > 0) {
+          const tester = pickRandom(desperate);
+          recordHazardEncounter(tester);
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `Starving, ${tester.name} reaches into a mossy hollow for strange fruit and is fatally poisoned by ${berryName} and dart-frog toxins!`,
+            involvedIds: [tester.id],
+          });
+          killTribute(state, tester, `poisoned by jungle ${berryName}`, phaseLabel, logs);
+        } else {
+          logs.push({
+            id: nextId('log'),
+            category: 'supply',
+            text: `${pNames} ${pv(activeParty, 'notices', 'notice')} brightly spotted frogs and ${suspiciousForage} in a hollow and wisely ${pv(activeParty, 'backs', 'back')} away.`,
+            involvedIds: activeParty.map((p) => p.id),
+          });
+        }
+      }
+    } else if (biomeId === 'ruins') {
+      // Ruins Unique Hazard: Leaking Chemical Ration Crate
+      if (recognized) {
+        for (const p of activeParty) p.knowsNightlock = true;
+        activeParty[0].nightlockBerries += 1;
+        const salvagedFood = addFoodToTribute(activeParty[0], 3, true);
+        logs.push({
+          id: nextId('log'),
+          category: 'supply',
+          text:
+            salvagedFood > 0
+              ? `${pNames} ${pv(activeParty, 'pries', 'pry')} open a leaking Capitol ration crate, ${pv(activeParty, 'separates', 'separate')} the corroded ${berryName} for poison, and ${pv(activeParty, 'salvages', 'salvage')} ${salvagedFood} lbs of untainted canned food!`
+              : `${pNames} ${pv(activeParty, 'spots', 'spot')} a leaking chemical ration crate and safely ${pv(activeParty, 'collects', 'collect')} a vial of toxic ${berryName}.`,
+          involvedIds: activeParty.map((p) => p.id),
+        });
+      } else {
+        const desperate = activeParty.filter(
+          (p) =>
+            p.criticalInjuries.some((c) => c.kind === 'starvation') &&
+            getTotalFood(p) <= 0
+        );
+        if (desperate.length > 0) {
+          const tester = pickRandom(desperate);
+          recordHazardEncounter(tester);
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `Desperate from starvation, ${tester.name} eats from a corroded Capitol crate—the ${berryName} are soaked in industrial solvent, killing ${tester.name} within moments!`,
+            involvedIds: [tester.id],
+          });
+          killTribute(state, tester, `poisoned by ${berryName}`, phaseLabel, logs);
+          const remaining = activeParty.filter((p) => p.alive);
+          if (remaining.length > 0) {
+            for (const r of remaining) r.knowsNightlock = true;
+            remaining[0].nightlockBerries += 1;
+          }
+        } else {
+          logs.push({
+            id: nextId('log'),
+            category: 'supply',
+            text: `${pNames} ${pv(activeParty, 'inspects', 'inspect')} a stash of ${suspiciousForage} leaking green fluid and ${pv(activeParty, 'leaves', 'leave')} it untouched.`,
+            involvedIds: activeParty.map((p) => p.id),
+          });
+        }
+      }
+    } else if (recognized) {
       for (const p of activeParty) p.knowsNightlock = true;
       activeParty[0].nightlockBerries += 1;
       logs.push({
@@ -10056,18 +10793,45 @@ export function resolveRandomEncounterForParty(
       if (recipient.antibiotics === 0) possibleItems.push('antibiotics');
     }
 
-    const curWepTier = WEAPONS[recipient.weaponId]?.tier ?? 0;
-    const betterWeapons = Object.values(WEAPONS).filter(
-      (w) =>
-        w.id !== 'trident' &&
-        w.tier >= 2 &&
-        w.tier > curWepTier &&
-        canUseWeapon(recipient, w.id)
+    const biomeId = state.config.arenaThemeId ?? 'classic';
+    const biomeWeaponIds = Array.from(
+      new Set(
+        [
+          rollChance(1 / 3) ? 'sickle' : 'mace',
+          'throwing_axes',
+          'spear',
+          rollChance(0.5) ? 'battleaxe' : 'longsword',
+          rollChance(1 / 3) ? 'javelin' : 'daggers',
+          'rapier',
+          'bow',
+          'crossbow',
+          'shortsword',
+        ].map((id) => resolveBiomeWeaponId(id, biomeId))
+      )
     );
+    const curWepTier = WEAPONS[recipient.weaponId]?.tier ?? 0;
+    const betterWeapons = biomeWeaponIds
+      .map((id) => WEAPONS[id])
+      .filter(
+        (w): w is NonNullable<typeof w> =>
+          Boolean(w) &&
+          w.tier >= 2 &&
+          w.tier > curWepTier &&
+          canUseWeapon(recipient, w.id)
+      );
     if (curWepTier < 4 && betterWeapons.length > 0) possibleItems.push('weapon');
 
+    const biomeArmorIds = Array.from(
+      new Set(
+        ['padded', 'leather', 'chainmail', 'kevlar'].map((id) =>
+          resolveBiomeArmorId(id, biomeId)
+        )
+      )
+    );
     const curArmTier = ARMORS[recipient.armorId]?.tier ?? 0;
-    const betterArmors = Object.values(ARMORS).filter((a) => a.tier > curArmTier);
+    const betterArmors = biomeArmorIds
+      .map((id) => ARMORS[id])
+      .filter((a): a is NonNullable<typeof a> => Boolean(a) && a.tier > curArmTier);
     if (curArmTier < 4 && betterArmors.length > 0) possibleItems.push('armor');
 
     const curTeamTrap =
@@ -10523,6 +11287,7 @@ export function resolveRandomEncounterForParty(
         ? theme.hostileWildlife.snakes
         : [theme.hostileWildlife.snake];
     const snakeDef = pickRandom(snakePool);
+    const ambushStyle = snakeDef.ambushStyle ?? 'venom';
     for (const m of activeParty) recordHazardEncounter(m);
     const failedMembers = state.isBloodMoon
       ? [...activeParty]
@@ -10533,7 +11298,7 @@ export function resolveRandomEncounterForParty(
       logs.push({
         id: nextId('log'),
         category: 'wildlife',
-        text: `${formatTributeNames(activeParty)} ${pv(activeParty, 'spots', 'spot')} ${snakeDef.encounterIntro} and ${pv(activeParty, 'steps', 'step')} safely around it.`,
+        text: `${formatTributeNames(activeParty)} ${pv(activeParty, 'spots', 'spot')} ${snakeDef.encounterIntro} and ${pv(activeParty, 'gives', 'give')} it a wide berth.`,
         involvedIds: activeParty.map((m) => m.id),
       });
     } else {
@@ -10543,32 +11308,111 @@ export function resolveRandomEncounterForParty(
         logs.push({
           id: nextId('log'),
           category: 'wildlife',
-          text: `${victim.name} nearly steps on a ${snakeDef.name}, but leaps back just in time to dodge its strike!`,
+          text:
+            ambushStyle === 'bleed'
+              ? `A ${snakeDef.name} lunges out of cover at ${victim.name}, but ${victim.name} ducks sideways and evades its ambush!`
+              : ambushStyle === 'disease'
+              ? `A ${snakeDef.name} bursts toward ${victim.name}, but ${victim.name} vaults onto high cover and escapes untouched!`
+              : `${victim.name} nearly steps on a ${snakeDef.name}, but leaps back just in time to dodge its strike!`,
           involvedIds: [victim.id],
         });
+      } else if (ambushStyle === 'bleed') {
+        if (rollChance(0.35)) {
+          logs.push({
+            id: nextId('log'),
+            category: 'wildlife',
+            text: state.isBloodMoon
+              ? `Frenzied under the Blood Moon, a ${snakeDef.name} ambushes ${victim.name} from the dark and tears open ${vp.poss} throat!`
+              : `A ${snakeDef.name} ambushes ${victim.name} without warning and deals a fatal tearing strike!`,
+            involvedIds: [victim.id],
+          });
+          killTribute(state, victim, snakeDef.deathCause, phaseLabel, logs);
+        } else {
+          const bp = chooseWoundBodyPart(victim);
+          logs.push({
+            id: nextId('log'),
+            category: 'wildlife',
+            text: state.isBloodMoon
+              ? `Frenzied under the Blood Moon, a ${snakeDef.name} slashes ${victim.name}'s ${bp} in a vicious ambush before vanishing!`
+              : `A ${snakeDef.name} ambushes ${victim.name}, ripping a deep bleeding gash across ${vp.poss} ${bp} before ${victim.name} drives it off!`,
+            involvedIds: [victim.id],
+          });
+          applyCriticalInjury(
+            state,
+            victim,
+            {
+              id: nextId('inj'),
+              kind: 'wound',
+              bodyPart: bp,
+              woundType: 'cut',
+              isBlunt: false,
+              isBandaged: false,
+              halfDaysUnbandaged: 0,
+              daysRemaining: getWoundDuration(victim.initialStr),
+            },
+            logs,
+            phaseLabel
+          );
+        }
+      } else if (ambushStyle === 'disease') {
+        if (rollChance(0.3)) {
+          logs.push({
+            id: nextId('log'),
+            category: 'wildlife',
+            text: state.isBloodMoon
+              ? `Driven berserk under the Blood Moon, a ${snakeDef.name} overwhelms ${victim.name} in the dark and kills ${vp.obj}!`
+              : `A ${snakeDef.name} ambushes and overwhelms ${victim.name} before ${vp.subj} can break free!`,
+            involvedIds: [victim.id],
+          });
+          killTribute(state, victim, snakeDef.deathCause, phaseLabel, logs);
+        } else {
+          logs.push({
+            id: nextId('log'),
+            category: 'wildlife',
+            text: state.isBloodMoon
+              ? `Frenzied under the Blood Moon, a ${snakeDef.name} bites ${victim.name} repeatedly, transmitting a virulent infection!`
+              : `A ${snakeDef.name} lunges at ${victim.name}, leaving filthy bite wounds that rapidly flare with infection!`,
+            involvedIds: [victim.id],
+          });
+          applyCriticalInjury(
+            state,
+            victim,
+            {
+              id: nextId('inj'),
+              kind: 'infection',
+              daysRemaining: 2,
+            },
+            logs,
+            phaseLabel
+          );
+        }
       } else if (rollChance(0.5)) {
         logs.push({
           id: nextId('log'),
           category: 'wildlife',
-          text: state.isBloodMoon
-            ? `Frenzied under the Blood Moon, a ${snakeDef.name} lunges aggressively from the dark and strikes ${victim.name}, killing ${vp.obj} within moments!`
-            : `A deadly ${snakeDef.name} lunges from cover and strikes ${victim.name}, killing ${vp.obj} within moments!`,
+          text:
+            ambushStyle === 'sting'
+              ? state.isBloodMoon
+                ? `Frenzied under the Blood Moon, a ${snakeDef.name} whips its venomous stinger into ${victim.name}, killing ${vp.obj} within moments!`
+                : `A ${snakeDef.name} darts from cover and drives its lethal stinger into ${victim.name}, killing ${vp.obj} within moments!`
+              : state.isBloodMoon
+              ? `Frenzied under the Blood Moon, a ${snakeDef.name} lunges aggressively from the dark and strikes ${victim.name}, killing ${vp.obj} within moments!`
+              : `A deadly ${snakeDef.name} lunges from cover and strikes ${victim.name}, killing ${vp.obj} within moments!`,
           involvedIds: [victim.id],
         });
-        killTribute(
-          state,
-          victim,
-          snakeDef.deathCause,
-          phaseLabel,
-          logs
-        );
+        killTribute(state, victim, snakeDef.deathCause, phaseLabel, logs);
       } else {
         logs.push({
           id: nextId('log'),
           category: 'wildlife',
-          text: state.isBloodMoon
-            ? `Frenzied under the Blood Moon, a ${snakeDef.name} strikes ${victim.name} without warning, injecting burning venom into ${vp.poss} bloodstream!`
-            : `A ${snakeDef.name} strikes ${victim.name}, injecting burning venom into ${vp.poss} bloodstream!`,
+          text:
+            ambushStyle === 'sting'
+              ? state.isBloodMoon
+                ? `Frenzied under the Blood Moon, a ${snakeDef.name} stings ${victim.name} without warning, pumping searing venom into ${vp.poss} bloodstream!`
+                : `A ${snakeDef.name} whips its tail and stings ${victim.name}, pumping searing venom into ${vp.poss} bloodstream!`
+              : state.isBloodMoon
+              ? `Frenzied under the Blood Moon, a ${snakeDef.name} strikes ${victim.name} without warning, injecting burning venom into ${vp.poss} bloodstream!`
+              : `A ${snakeDef.name} strikes ${victim.name}, injecting burning venom into ${vp.poss} bloodstream!`,
           involvedIds: [victim.id],
         });
         const poisonStats = shuffle<StatKey>(['str', 'dex', 'int', 'cha']).slice(0, 2) as [
@@ -10712,26 +11556,84 @@ export function resolveRandomEncounterForParty(
         if (m.alive) m.stats.junglePredatorsSurvived = (m.stats.junglePredatorsSurvived ?? 0) + 1;
       }
     }
+  } else if (preRoll.kind === 'enemy_trap' && !preRoll.targetEnemyParty && preRoll.gamemakerForced) {
+    // Gamemaker-planted hidden arena trap when no rival party in the sector has a trap laid
+    const victim = pickRandom(activeParty);
+    const vp = getPronouns(victim);
+    recordHazardEncounter(victim);
+    if (rollChance(getPerceptionProbability(victim.int))) {
+      logs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        text: `${victim.name} spots a concealed Capitol snare wire buried along the trail and steps safely over it.`,
+        involvedIds: [victim.id],
+      });
+    } else if (rollChance(0.55 + victim.dex * 0.08)) {
+      const bp = chooseWoundBodyPart(victim);
+      logs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        text: `A concealed Capitol snare snaps shut around ${victim.name}, gashing ${vp.poss} ${bp} before ${vp.subj} ${v(victim, 'wrenches', 'wrench')} free!`,
+        involvedIds: [victim.id],
+      });
+      applyCriticalInjury(
+        state,
+        victim,
+        {
+          id: nextId('inj'),
+          kind: 'wound',
+          bodyPart: bp,
+          woundType: 'cut',
+          isBlunt: false,
+          isBandaged: false,
+          halfDaysUnbandaged: 0,
+          daysRemaining: getWoundDuration(victim.initialStr),
+        },
+        logs,
+        phaseLabel
+      );
+    } else {
+      logs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        text: `A concealed Capitol landmine planted along the path detonates beneath ${victim.name}, killing ${vp.obj} instantly!`,
+        involvedIds: [victim.id],
+      });
+      killTribute(
+        state,
+        victim,
+        'killed by a concealed Capitol arena trap',
+        phaseLabel,
+        logs
+      );
+    }
   } else if (preRoll.kind === 'dire_wolf') {
     for (const m of activeParty) recordHazardEncounter(m);
-    // Dire wolves only stalk the Blood Moon and are always fully aggressive (0% avoidance check)
+    const apex = theme.hostileWildlife.bloodMoonApex;
+    // Blood Moon apex beasts (Dire Wolf / Dire Jackal / Shadow Panther) are always fully aggressive (0% avoidance check)
     const failedMembers = [...activeParty];
     const leader = getPartyLeader(state, activeParty);
-    // Tributes treat a dire wolf like a party of 3 when deciding whether to run or fight
+    // Tributes treat the Blood Moon apex predator like a party of 3 when deciding whether to run or fight
     const decision = chooseEncounterDecision(
       activeParty.length - 3,
       getEffectiveEncounterCourage(leader),
       true,
       false
     );
+    const introPrefix = state.isBloodMoon
+      ? 'Under the crimson glow of the Blood Moon'
+      : 'Released from a hidden Gamemaker pen';
+    const chargePrefix = state.isBloodMoon
+      ? 'Under the Blood Moon'
+      : 'Bursting from a concealed Gamemaker chute';
     if (decision === 'fight') {
       logs.push({
         id: nextId('log'),
         category: 'wildlife',
-        text: `Under the crimson glow of the Blood Moon, a snarling dire wolf leaps from the shadows at ${formatTributeNames(activeParty)}, who ${pv(activeParty, 'stands', 'stand')} ${activeParty.length === 1 ? getPronouns(activeParty[0]).poss : 'their'} ground to fight!`,
+        text: `${introPrefix}, ${apex.leapIntro} at ${formatTributeNames(activeParty)}, who ${pv(activeParty, 'stands', 'stand')} ${activeParty.length === 1 ? getPronouns(activeParty[0]).poss : 'their'} ground to fight!`,
         involvedIds: activeParty.map((m) => m.id),
       });
-      resolveWildlifeCombat(state, activeParty, 'dire_wolf', 8, logs, phaseLabel);
+      resolveWildlifeCombat(state, activeParty, 'dire_wolf', apex.combatScore, logs, phaseLabel);
     } else {
       const minDex = Math.min(...failedMembers.map((m) => m.dex));
       const slowest = pickRandom(failedMembers.filter((m) => m.dex === minDex));
@@ -10742,14 +11644,14 @@ export function resolveRandomEncounterForParty(
         category: 'wildlife',
         text:
           others.length > 0
-            ? `Under the Blood Moon, a blood-crazed dire wolf charges ${formatTributeNames(activeParty)} and ${pv(activeParty, 'they scatter', 'they bolt')} in terror! ${slowest.name} falls behind and is torn apart while ${formatTributeNames(others)} ${pv(others, 'escapes', 'escape')}.`
-            : `Under the Blood Moon, a blood-crazed dire wolf charges ${slowest.name}! ${slowest.name} tries to sprint away, but the beast runs ${sp.obj} down and tears ${sp.obj} apart!`,
+            ? `${chargePrefix}, a ${apex.bloodCrazedLabel} charges ${formatTributeNames(activeParty)} and ${pv(activeParty, 'they scatter', 'they bolt')} in terror! ${slowest.name} falls behind and is torn apart while ${formatTributeNames(others)} ${pv(others, 'escapes', 'escape')}.`
+            : `${chargePrefix}, a ${apex.bloodCrazedLabel} charges ${slowest.name}! ${slowest.name} tries to sprint away, but the beast runs ${sp.obj} down and tears ${sp.obj} apart!`,
         involvedIds: activeParty.map((m) => m.id),
       });
       killTribute(
         state,
         slowest,
-        'torn apart by a dire wolf while trying to flee',
+        apex.fleeDeathCause,
         phaseLabel,
         logs
       );
@@ -10765,62 +11667,341 @@ export function resolveRandomEncounterForParty(
     const victim = pickRandom(activeParty);
     const vp = getPronouns(victim);
     recordHazardEncounter(victim);
-    if (rollChance(getAnimalOrPerceptionCheckProbability(victim.int))) {
-      logs.push({
-        id: nextId('log'),
-        category: 'hazard',
-        text: `${victim.name} notices a hidden ${sinkName} just in time and pulls ${vp.poss} foot back onto solid ground.`,
-        involvedIds: [victim.id],
-      });
-    } else if (rollChance(getQuicksandStrengthCheckProbability(victim.str))) {
-      logs.push({
-        id: nextId('log'),
-        category: 'hazard',
-        text: `${victim.name} plunges into a ${sinkName}, but muscles ${vp.refl} free before it can drag ${vp.obj} under!`,
-        involvedIds: [victim.id],
-      });
-    } else {
-      const potentialRescuers = shuffle(
-        activeParty.filter((m) => m.id !== victim.id && m.alive && !hasHate(m, victim.id))
-      );
-      let rescuedBy: TributeState | null = null;
-      for (const ally of potentialRescuers) {
-        if (rollChance(getQuicksandStrengthCheckProbability(ally.str))) {
-          rescuedBy = ally;
-          break;
-        }
-      }
-      if (rescuedBy) {
-        recordGoodDeed(rescuedBy, victim, state, 'rescuing them from quicksand');
+    if (biomeId === 'desert') {
+      // Desert Unique Terrain Hazard: Unstable Canyon Shale Slide
+      if (rollChance(getAnimalOrPerceptionCheckProbability(victim.int))) {
         logs.push({
           id: nextId('log'),
           category: 'hazard',
-          text: `${victim.name} gets trapped in a ${sinkName} and cannot break free, until ${rescuedBy.name} grabs ${vp.poss} arms and hauls ${vp.obj} to safety!`,
-          involvedIds: [victim.id, rescuedBy.id],
+          text: `${victim.name} spots hairline fractures in the canyon ledge just in time and sidesteps an ${sinkName}.`,
+          involvedIds: [victim.id],
         });
-      } else {
-        const hatersPresent = activeParty.filter(
-          (m) => m.id !== victim.id && m.alive && hasHate(m, victim.id)
-        );
-        const failText =
-          activeParty.length === 1
-            ? `${victim.name} falls into a ${sinkName} and cannot pull ${vp.refl} out, vanishing beneath the surface!`
-            : potentialRescuers.length === 0 && hatersPresent.length > 0
-            ? `${victim.name} plunges into a ${sinkName}, and ${formatTributeNames(hatersPresent)} ${pv(hatersPresent, 'refuses', 'refuse')} to help out of hatred as ${victim.name} disappears!`
-            : `${victim.name} plunges into a ${sinkName}; ${formatTributeNames(potentialRescuers)} ${pv(potentialRescuers, 'strains', 'strain')} to haul ${vp.obj} free, but ${victim.name} slips under and dies!`;
+      } else if (rollChance(getAnimalOrPerceptionCheckProbability(victim.dex))) {
         logs.push({
           id: nextId('log'),
           category: 'hazard',
-          text: failText,
-          involvedIds: activeParty.map((m) => m.id),
+          text: `Loose canyon shale gives way beneath ${victim.name}, but ${vp.subj} leaps back onto solid sandstone untouched!`,
+          involvedIds: [victim.id],
         });
-        killTribute(
+      } else if (rollChance(0.55)) {
+        const bp = chooseWoundBodyPart(victim);
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text: `An ${sinkName} collapses beneath ${victim.name}! ${victim.name} scrambles free of the tumbling boulders with a broken bone in ${vp.poss} ${bp}.`,
+          involvedIds: [victim.id],
+        });
+        applyCriticalInjury(
           state,
           victim,
-          sinkCause,
-          phaseLabel,
-          logs
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            bodyPart: bp,
+            woundType: 'broken bone',
+            isBlunt: true,
+            isBandaged: false,
+            halfDaysUnbandaged: 0,
+            daysRemaining: getWoundDuration(victim.initialStr),
+          },
+          logs,
+          phaseLabel
         );
+      } else {
+        const potentialRescuers = shuffle(
+          activeParty.filter((m) => m.id !== victim.id && m.alive && !hasHate(m, victim.id))
+        );
+        const rescuedBy =
+          potentialRescuers.find((ally) =>
+            rollChance(getQuicksandStrengthCheckProbability(ally.str))
+          ) ?? null;
+        if (rescuedBy) {
+          recordGoodDeed(rescuedBy, victim, state, 'pulling them clear of a canyon rockslide');
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `An ${sinkName} pins ${victim.name} under sliding sandstone, until ${rescuedBy.name} heaves the slabs aside and drags ${vp.obj} to safety!`,
+            involvedIds: [victim.id, rescuedBy.id],
+          });
+        } else {
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `An ${sinkName} roars down the gorge, burying and crushing ${victim.name} beneath tons of fractured sandstone!`,
+            involvedIds: activeParty.map((m) => m.id),
+          });
+          killTribute(state, victim, sinkCause, phaseLabel, logs);
+        }
+      }
+    } else if (biomeId === 'tundra') {
+      // Tundra Unique Terrain Hazard: Thin Glacial Ice Collapse
+      const insulated =
+        victim.armorId === 'thermal_parka' ||
+        victim.armorId === 'pelt_armor' ||
+        victim.armorId === 'fur_brigandine';
+      if (rollChance(getAnimalOrPerceptionCheckProbability(victim.int))) {
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text: `${victim.name} recognizes translucent blue ice over freezing meltwater and steers safely around the ${sinkName}.`,
+          involvedIds: [victim.id],
+        });
+      } else if (rollChance(getQuicksandStrengthCheckProbability(victim.str))) {
+        const getsHypothermia = rollChance(insulated ? 0.25 : 0.5);
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text: getsHypothermia
+            ? `The ${sinkName} cracks beneath ${victim.name}, plunging ${vp.obj} into freezing water! ${victim.name} hauls ${vp.refl} back onto solid ice shivering with hypothermia.`
+            : `The ${sinkName} cracks beneath ${victim.name}, but ${vp.subj} slams ${vp.poss} elbows onto the ice rim and hauls ${vp.refl} out quickly!`,
+          involvedIds: [victim.id],
+        });
+        if (getsHypothermia) {
+          applyCriticalInjury(
+            state,
+            victim,
+            {
+              id: nextId('inj'),
+              kind: 'illness',
+              illnessSubtype: 'hypothermia',
+              daysRemaining: 2,
+            },
+            logs,
+            phaseLabel
+          );
+        }
+      } else {
+        const potentialRescuers = shuffle(
+          activeParty.filter((m) => m.id !== victim.id && m.alive && !hasHate(m, victim.id))
+        );
+        const rescuedBy =
+          potentialRescuers.find((ally) =>
+            rollChance(getQuicksandStrengthCheckProbability(ally.str))
+          ) ?? null;
+        if (rescuedBy) {
+          recordGoodDeed(rescuedBy, victim, state, 'hauling them out of freezing glacial water');
+          const getsHypothermia = rollChance(insulated ? 0.25 : 0.5);
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `${victim.name} crashes through a ${sinkName} into black glacial water, until ${rescuedBy.name} lies flat on the ice and hauls ${vp.obj} out${getsHypothermia ? '—soaked and shivering with hypothermia!' : ' to safety!'}`,
+            involvedIds: [victim.id, rescuedBy.id],
+          });
+          if (getsHypothermia) {
+            applyCriticalInjury(
+              state,
+              victim,
+              {
+                id: nextId('inj'),
+                kind: 'illness',
+                illnessSubtype: 'hypothermia',
+                daysRemaining: 2,
+              },
+              logs,
+              phaseLabel
+            );
+          }
+        } else {
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `The ${sinkName} shatters underfoot and ${victim.name} plunges into the freezing black water below, vanishing beneath the ice!`,
+            involvedIds: activeParty.map((m) => m.id),
+          });
+          killTribute(state, victim, sinkCause, phaseLabel, logs);
+        }
+      }
+    } else if (biomeId === 'jungle') {
+      // Jungle Unique Terrain Hazard: Blood-Leech Mire
+      if (rollChance(getAnimalOrPerceptionCheckProbability(victim.int))) {
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text: `${victim.name} notices bubbling black silt teeming with parasites and circles around a ${sinkName}.`,
+          involvedIds: [victim.id],
+        });
+      } else if (rollChance(getQuicksandStrengthCheckProbability(victim.str))) {
+        const getsInfection = rollChance(0.45);
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text: getsInfection
+            ? `${victim.name} sinks knee-deep into a ${sinkName} and wrenches free, tearing away dozens of giant leeches—but the filthy bites turn infected!`
+            : `${victim.name} steps into a ${sinkName}, grabs an overhanging vine, and hauls ${vp.refl} clear before the leeches latch on!`,
+          involvedIds: [victim.id],
+        });
+        if (getsInfection) {
+          applyCriticalInjury(
+            state,
+            victim,
+            {
+              id: nextId('inj'),
+              kind: 'infection',
+              daysRemaining: 2,
+            },
+            logs,
+            phaseLabel
+          );
+        }
+      } else {
+        const potentialRescuers = shuffle(
+          activeParty.filter((m) => m.id !== victim.id && m.alive && !hasHate(m, victim.id))
+        );
+        const rescuedBy =
+          potentialRescuers.find((ally) =>
+            rollChance(getQuicksandStrengthCheckProbability(ally.str))
+          ) ?? null;
+        if (rescuedBy) {
+          recordGoodDeed(rescuedBy, victim, state, 'pulling them out of a blood-leech mire');
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `${victim.name} gets dragged waist-deep into a ${sinkName}, until ${rescuedBy.name} locks onto ${vp.poss} wrists and hauls ${vp.obj} back onto solid roots!`,
+            involvedIds: [victim.id, rescuedBy.id],
+          });
+        } else {
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `${victim.name} sinks hopelessly into a ${sinkName} and is dragged beneath the churning black mud!`,
+            involvedIds: activeParty.map((m) => m.id),
+          });
+          killTribute(state, victim, sinkCause, phaseLabel, logs);
+        }
+      }
+    } else if (biomeId === 'ruins') {
+      // Ruins Unique Terrain Hazard: Electrified Floor Collapse
+      if (rollChance(getAnimalOrPerceptionCheckProbability(victim.int))) {
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text: `${victim.name} spots cracked concrete humming with live wires below and skirts safely around an ${sinkName}.`,
+          involvedIds: [victim.id],
+        });
+      } else if (rollChance(getAnimalOrPerceptionCheckProbability(victim.dex))) {
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text: `The concrete slab groans and drops out beneath ${victim.name}, but ${vp.subj} vaults onto a steel I-beam just ahead of the sparking drop!`,
+          involvedIds: [victim.id],
+        });
+      } else if (rollChance(0.5)) {
+        const bp = chooseWoundBodyPart(victim);
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text: `A rotten concrete floor gives way beneath ${victim.name}! ${victim.name} catches a ledge and climbs clear, but a severed high-voltage cable sears an electrical burn across ${vp.poss} ${bp}!`,
+          involvedIds: [victim.id],
+        });
+        applyCriticalInjury(
+          state,
+          victim,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            bodyPart: bp,
+            woundType: 'burn',
+            isBlunt: false,
+            isBandaged: false,
+            halfDaysUnbandaged: 0,
+            daysRemaining: getWoundDuration(victim.initialStr),
+          },
+          logs,
+          phaseLabel
+        );
+      } else {
+        const potentialRescuers = shuffle(
+          activeParty.filter((m) => m.id !== victim.id && m.alive && !hasHate(m, victim.id))
+        );
+        const rescuedBy =
+          potentialRescuers.find((ally) =>
+            rollChance(getQuicksandStrengthCheckProbability(ally.str))
+          ) ?? null;
+        if (rescuedBy) {
+          recordGoodDeed(rescuedBy, victim, state, 'hauling them away from an electrified pit');
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `The concrete floor buckles beneath ${victim.name}, dangling ${vp.obj} above sparking basement conduits until ${rescuedBy.name} hauls ${vp.obj} back up to safety!`,
+            involvedIds: [victim.id, rescuedBy.id],
+          });
+        } else {
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `The decayed floor collapses completely, dropping ${victim.name} into a flooded sub-basement tangled with live high-voltage conduits!`,
+            involvedIds: activeParty.map((m) => m.id),
+          });
+          killTribute(state, victim, sinkCause, phaseLabel, logs);
+        }
+      }
+    } else {
+      // Classic Temperate Arena: iconic Quicksand (untouched)
+      if (rollChance(getAnimalOrPerceptionCheckProbability(victim.int))) {
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text: `${victim.name} notices a hidden ${sinkName} just in time and pulls ${vp.poss} foot back onto solid ground.`,
+          involvedIds: [victim.id],
+        });
+      } else if (rollChance(getQuicksandStrengthCheckProbability(victim.str))) {
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text: `${victim.name} plunges into a ${sinkName}, but muscles ${vp.refl} free before it can drag ${vp.obj} under!`,
+          involvedIds: [victim.id],
+        });
+      } else {
+        const potentialRescuers = shuffle(
+          activeParty.filter((m) => m.id !== victim.id && m.alive && !hasHate(m, victim.id))
+        );
+        let rescuedBy: TributeState | null = null;
+        for (const ally of potentialRescuers) {
+          if (rollChance(getQuicksandStrengthCheckProbability(ally.str))) {
+            rescuedBy = ally;
+            break;
+          }
+        }
+        if (rescuedBy) {
+          recordGoodDeed(rescuedBy, victim, state, 'rescuing them from quicksand');
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `${victim.name} gets trapped in a ${sinkName} and cannot break free, until ${rescuedBy.name} grabs ${vp.poss} arms and hauls ${vp.obj} to safety!`,
+            involvedIds: [victim.id, rescuedBy.id],
+          });
+        } else {
+          const hatersPresent = activeParty.filter(
+            (m) => m.id !== victim.id && m.alive && hasHate(m, victim.id)
+          );
+          const failText =
+            activeParty.length === 1
+              ? `${victim.name} falls into a ${sinkName} and cannot pull ${vp.refl} out, vanishing beneath the surface!`
+              : potentialRescuers.length === 0 && hatersPresent.length > 0
+              ? `${victim.name} plunges into a ${sinkName}, and ${formatTributeNames(hatersPresent)} ${pv(hatersPresent, 'refuses', 'refuse')} to help out of hatred as ${victim.name} disappears!`
+              : `${victim.name} plunges into a ${sinkName}; ${formatTributeNames(potentialRescuers)} ${pv(potentialRescuers, 'strains', 'strain')} to haul ${vp.obj} free, but ${victim.name} slips under and dies!`;
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: failText,
+            involvedIds: activeParty.map((m) => m.id),
+          });
+          killTribute(
+            state,
+            victim,
+            sinkCause,
+            phaseLabel,
+            logs
+          );
+        }
+      }
+    }
+  }
+
+  if (preRoll.gamemakerForced && !preRoll.isGood) {
+    for (const m of activeParty) {
+      if (m.alive) {
+        m.survivedGamemakerThreat = true;
       }
     }
   }
@@ -11297,7 +12478,7 @@ export function resolveTributeEncounterForParty(
             !camoUnnoticed &&
             livingParty.length === 1 &&
             !livingParty[0].teamId &&
-            ((nightFireOptions?.isNight && foundParty.length >= 2) ||
+            ((nightFireOptions?.isNight && foundParty.length >= 1) ||
               (!nightFireOptions?.isNight && isCampEncounter && foundParty.length >= 1))
           ) {
             const isNightSkim = Boolean(nightFireOptions?.isNight);

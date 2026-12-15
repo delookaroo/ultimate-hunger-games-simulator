@@ -14,7 +14,11 @@ import {
   TributeState,
   WEAPONS,
 } from './types';
-import { getArenaTheme } from './arenaThemes';
+import {
+  getArenaTheme,
+  resolveBiomeArmorId,
+  resolveBiomeWeaponId,
+} from './arenaThemes';
 import {
   cap,
   formatHateReasonsList,
@@ -1679,6 +1683,62 @@ export function killTribute(
     state.achievementFlags.smiteMe = true;
   }
 
+  // Karma's Wrath achievement: tribute with deeply negative karma killed by a random hazard, trap, or storm strike
+  const victimKarma =
+    (victim.stats.goodDeedsPerformed ?? 0) - (victim.stats.badDeedsCommitted ?? 0);
+  if (victimKarma <= -4) {
+    const isHazardOrTrapCause =
+      lowerDeathCause.includes('lightning') ||
+      lowerDeathCause.includes('hailstone') ||
+      lowerDeathCause.includes('trap') ||
+      lowerDeathCause.includes('mine') ||
+      lowerDeathCause.includes('quicksand') ||
+      lowerDeathCause.includes('barrier') ||
+      lowerDeathCause.includes('cliff') ||
+      lowerDeathCause.includes('fell') ||
+      lowerDeathCause.includes('tracker jacker') ||
+      lowerDeathCause.includes('venom') ||
+      lowerDeathCause.includes('bitten by') ||
+      lowerDeathCause.includes('storm') ||
+      lowerDeathCause.includes('fire') ||
+      lowerDeathCause.includes('lava') ||
+      lowerDeathCause.includes('avalanche') ||
+      lowerDeathCause.includes('acid') ||
+      lowerDeathCause.includes('geyser') ||
+      lowerDeathCause.includes('blizzard') ||
+      lowerDeathCause.includes('flood') ||
+      lowerDeathCause.includes('collapse') ||
+      lowerDeathCause.includes('electroc') ||
+      (!killerId &&
+        !lowerDeathCause.includes('starved') &&
+        !lowerDeathCause.includes('dehydration') &&
+        !lowerDeathCause.includes('suicide') &&
+        !lowerDeathCause.includes('infection') &&
+        !lowerDeathCause.includes('illness') &&
+        !lowerDeathCause.includes('hypothermia') &&
+        !lowerDeathCause.includes('bleed') &&
+        !lowerDeathCause.includes('blood loss'));
+    if (isHazardOrTrapCause) {
+      state.achievementFlags.karmasWrath = true;
+    }
+  }
+
+  // Capitol Bounty payout when a bountied tribute is eliminated by another tribute
+  if (victim.hasCapitolBounty) {
+    victim.hasCapitolBounty = false;
+    victim.capitolBountyReason = null;
+    const bountyKiller = killerId && killerId !== victim.id ? state.tributes[killerId] : null;
+    if (bountyKiller && bountyKiller.alive) {
+      bountyKiller.spotlightPopularityBonus = (bountyKiller.spotlightPopularityBonus ?? 0) + 5;
+      logs.push({
+        id: nextId('log'),
+        category: 'gamemaker',
+        text: `Capitol Bounty Claimed! ${bountyKiller.name} collects the Capitol's bounty on ${victim.name}, earning a massive wave of sponsor favor (+5 popularity)!`,
+        involvedIds: [bountyKiller.id, victim.id],
+      });
+    }
+  }
+
   if (
     state.finalEventType === 'mutts' ||
     state.finalEventType === 'lizard_mutts' ||
@@ -3096,11 +3156,10 @@ function buildSuicideDeath(
       ].find((ev) => ev.id === evtCtx)
     : undefined;
   if (areaEventDef) {
-    const locLabel = theme.locationNarrativeLabels[areaEventDef.loc];
     const evtLower = areaEventDef.eventName.toLowerCase();
     return {
       causeOfDeath: `committed suicide by walking back into the ${evtLower}`,
-      fullLogSentence: `${reason}, ${t.name} turns back into ${locLabel} and lets the ${evtLower} kill ${tp.obj}.`,
+      fullLogSentence: `${reason}, ${t.name} walks straight back into the ${evtLower} and lets it claim ${tp.poss} life.`,
       returnLocation: areaEventDef.loc,
       returnedToArenaEvent: true,
     };
@@ -3993,6 +4052,47 @@ export function tryApplyPoisonFromWeaponWound(
   );
 }
 
+export function inflictBlowdartPoisonInjury(
+  state: EngineState,
+  attacker: TributeState,
+  victim: TributeState,
+  logs: LogEntry[],
+  phaseLabel: string,
+  suppressDeathLog = false
+): boolean {
+  if (!victim.alive) return false;
+  attacker.stats.poisonedWithNightlock = true;
+  const penalties = rollPoisonStatPenalties();
+  const vp = getPronouns(victim);
+  logs.push({
+    id: nextId('log'),
+    category: 'medical',
+    text: pickRandom([
+      `The nightlock-laced dart from ${attacker.name}'s blowdart gun floods ${victim.name}'s veins with poison (-1 ${STAT_DISPLAY_NAMES[penalties[0]]}, -1 ${STAT_DISPLAY_NAMES[penalties[1]]}).`,
+      `${victim.name} reels as nightlock toxin from ${attacker.name}'s blowdart takes hold (-1 ${STAT_DISPLAY_NAMES[penalties[0]]}, -1 ${STAT_DISPLAY_NAMES[penalties[1]]}).`,
+      `Instead of a bleeding wound, ${attacker.name}'s blowdart leaves ${victim.name} critically poisoned (-1 ${STAT_DISPLAY_NAMES[penalties[0]]}, -1 ${STAT_DISPLAY_NAMES[penalties[1]]}), weakening ${vp.obj} fast.`,
+    ]),
+    involvedIds: [attacker.id, victim.id],
+  });
+
+  return applyCriticalInjury(
+    state,
+    victim,
+    {
+      id: nextId('inj'),
+      kind: 'poison',
+      causedById: attacker.id,
+      causedByName: attacker.name,
+      daysRemaining: getPoisonDuration(victim.initialStr),
+      poisonStatPenalties: penalties,
+    },
+    logs,
+    phaseLabel,
+    undefined,
+    suppressDeathLog
+  );
+}
+
 export function processHealingHalfDay(
   state: EngineState,
   logs: LogEntry[],
@@ -4170,7 +4270,8 @@ export function treatFoodAndWaterForGroup(
   members: TributeState[],
   logs: LogEntry[],
   forceAttempt = false,
-  isRainingNight = false
+  isRainingNight = false,
+  isSnowingNight = false
 ): boolean {
   const living = members.filter((m) => m.alive);
   if (living.length === 0) return false;
@@ -4196,7 +4297,7 @@ export function treatFoodAndWaterForGroup(
   if (!needsTreatment && !forceAttempt) return false;
 
   // Every living member rolls to start a fire using their own INT; any success starts the fire.
-  // Rain at night cuts fire-starting odds in half.
+  // Rain/snow at night cuts fire-starting odds in half.
   const succeededMembers: TributeState[] = [];
   for (const m of living) {
     let memberFireChance = m.int <= -1 ? 0 : Math.min(1, 0.2 + m.int * 0.2);
@@ -4273,10 +4374,15 @@ export function treatFoodAndWaterForGroup(
               ]);
             }
             if (isRainingNight) {
-              return pickRandom([
-                `Soaked by the night rain, ${living[0].name} tries to start a fire to treat ${p.poss} supplies, but the wet wood won't catch.`,
-                `${living[0].name} struggles in the rain and fails to get a campfire started.`,
-              ]);
+              return isSnowingNight
+                ? pickRandom([
+                    `With heavy night snow dampening the kindling, ${living[0].name} tries to start a fire to treat ${p.poss} supplies, but it won't catch.`,
+                    `${living[0].name} struggles against the falling snow and fails to get a campfire started.`,
+                  ])
+                : pickRandom([
+                    `Soaked by the night rain, ${living[0].name} tries to start a fire to treat ${p.poss} supplies, but the wet wood won't catch.`,
+                    `${living[0].name} struggles in the rain and fails to get a campfire started.`,
+                  ]);
             }
             return pickRandom([
               `${living[0].name} tries to start a fire to purify supplies, but fails.`,
@@ -4294,10 +4400,15 @@ export function treatFoodAndWaterForGroup(
               ]);
             }
             if (isRainingNight) {
-              return pickRandom([
-                `With the night rain soaking everything, ${names} fail to get a fire going to treat their supplies.`,
-                `${names} struggle against the rain and cannot light a campfire tonight.`,
-              ]);
+              return isSnowingNight
+                ? pickRandom([
+                    `With drifting night snow smothering their tinder, ${names} fail to get a fire going to treat their supplies.`,
+                    `${names} struggle against the falling snow and cannot light a campfire tonight.`,
+                  ])
+                : pickRandom([
+                    `With the night rain soaking everything, ${names} fail to get a fire going to treat their supplies.`,
+                    `${names} struggle against the rain and cannot light a campfire tonight.`,
+                  ]);
             }
             return pickRandom([
               `${names} fail to get a fire going to treat their supplies.`,
@@ -5296,47 +5407,47 @@ export function planNightDonation(
 
   // 3. GEAR / UTILITY / SPARE MEDS / HIGH-TIER GEAR
   if (!pkg) {
-    const currentWeaponTier =
-      t.weaponId === 'fists'
-        ? 0
-        : t.weaponId === 'rock' || t.weaponId === 'crafted_slingshot'
-        ? 1
-        : t.weaponId === 'trident'
-        ? 5
-        : ['longsword', 'crossbow'].includes(t.weaponId)
-        ? 4
-        : ['spear', 'bow', 'shortsword'].includes(t.weaponId)
-        ? 3
-        : 2;
+    const biomeId = state.config.arenaThemeId ?? 'classic';
+    const currentWeaponTier = WEAPONS[t.weaponId]?.tier ?? 0;
+    const currentArmorTier = ARMORS[t.armorId]?.tier ?? 0;
 
-    const currentArmorTier =
-      t.armorId === 'kevlar'
-        ? 4
-        : t.armorId === 'chainmail'
-        ? 3
-        : t.armorId === 'leather'
-        ? 2
-        : t.armorId === 'padded'
-        ? 1
-        : 0;
+    const pickBiomeMaceOrSickle = () =>
+      resolveBiomeWeaponId(rollChance(1 / 3) ? 'sickle' : 'mace', biomeId);
+    const pickBiomeLongswordOrAxe = () =>
+      resolveBiomeWeaponId(rollChance(0.5) ? 'battleaxe' : 'longsword', biomeId);
+    const pickBiomeDaggersOrJavelin = () =>
+      resolveBiomeWeaponId(rollChance(1 / 3) ? 'javelin' : 'daggers', biomeId);
 
     const usableTierWeapons = (tier: number): string[] => {
       if (tier === 2) {
-        if (t.combatStatPreference === 'strength') return ['mace', 'throwing_axes'];
-        if (t.combatStatPreference === 'dex') return ['daggers', 'rapier'];
-        return ['mace', 'throwing_axes', 'daggers', 'rapier'];
+        const strTier2 = [
+          pickBiomeMaceOrSickle(),
+          resolveBiomeWeaponId('throwing_axes', biomeId),
+        ];
+        const dexTier2 = [
+          pickBiomeDaggersOrJavelin(),
+          resolveBiomeWeaponId('rapier', biomeId),
+        ];
+        if (t.combatStatPreference === 'strength') return strTier2;
+        if (t.combatStatPreference === 'dex') return dexTier2;
+        return [...strTier2, ...dexTier2];
       }
       if (tier === 3) {
-        if (t.combatStatPreference === 'strength') return ['spear', 'shortsword'];
-        if (t.combatStatPreference === 'dex') return ['bow', 'shortsword'];
-        return ['spear', 'bow', 'shortsword'];
+        const spearWep = resolveBiomeWeaponId('spear', biomeId);
+        const bowWep = resolveBiomeWeaponId('bow', biomeId);
+        const shortWep = resolveBiomeWeaponId('shortsword', biomeId);
+        if (t.combatStatPreference === 'strength') return [spearWep, shortWep];
+        if (t.combatStatPreference === 'dex') return [bowWep, shortWep];
+        return [spearWep, bowWep, shortWep];
       }
       if (tier === 4) {
-        if (t.combatStatPreference === 'strength') return ['longsword'];
-        if (t.combatStatPreference === 'dex') return ['crossbow'];
-        return ['longsword', 'crossbow'];
+        const heavyStrWep = pickBiomeLongswordOrAxe();
+        const xbowWep = resolveBiomeWeaponId('crossbow', biomeId);
+        if (t.combatStatPreference === 'strength') return [heavyStrWep];
+        if (t.combatStatPreference === 'dex') return [xbowWep];
+        return [heavyStrWep, xbowWep];
       }
-      return ['trident'];
+      return [resolveBiomeWeaponId('trident', biomeId)];
     };
 
     const hasTeamTrap =
@@ -5347,7 +5458,13 @@ export function planNightDonation(
       return findBestAllyForNeed(pred);
     };
 
-    const sponsorPriority = getArenaTheme(state.config.arenaThemeId).terrain.sponsorPriority;
+    const sponsorPriority = getArenaTheme(biomeId).terrain.sponsorPriority;
+    const t2ArmorId = resolveBiomeArmorId('leather', biomeId);
+    const t3ArmorId = resolveBiomeArmorId('chainmail', biomeId);
+    const t4ArmorId = resolveBiomeArmorId('kevlar', biomeId);
+    const t2ArmorLabel = `a set of ${(ARMORS[t2ArmorId]?.name ?? 'leather armor').toLowerCase()}`;
+    const t3ArmorLabel = `a suit of ${(ARMORS[t3ArmorId]?.name ?? 'chainmail armor').toLowerCase()}`;
+    const t4ArmorLabel = `${(ARMORS[t4ArmorId]?.name ?? 'kevlar armor').toLowerCase()}`;
 
     // Missing spare medical supplies (biome-weighted before Tier 3 weapons/armor)
     const missingSpareMeds: ('bandages' | 'ointment' | 'antibiotics' | 'antipsychotics')[] = [];
@@ -5376,12 +5493,12 @@ export function planNightDonation(
       currentArmorTier <= 1 &&
       currentWeaponTier >= 1
     ) {
-      pkg = makePkg('armor', 'a set of reinforced leather armor', { armorId: 'leather' });
+      pkg = makePkg('armor', t2ArmorLabel, { armorId: t2ArmorId });
     } else if (currentWeaponTier <= 1) {
       const newWep = pickRandom(usableTierWeapons(2));
       pkg = makePkg('weapon', formatWeaponWithArticle(newWep), { weaponId: newWep });
     } else if (currentArmorTier <= 1) {
-      pkg = makePkg('armor', 'a set of leather armor', { armorId: 'leather' });
+      pkg = makePkg('armor', t2ArmorLabel, { armorId: t2ArmorId });
     } else if (!partyHasWaterFilter(party)) {
       pkg = makePkg('water_filter', 'a portable water filter');
     } else if (!hasTeamTrap && findTrapUser((m) => m.int >= 4)) {
@@ -5433,8 +5550,8 @@ export function planNightDonation(
     } else if (currentArmorTier === 2) {
       const tier3Cost = threshold * 1.5;
       if (t.donationFund >= tier3Cost) {
-        pkg = makePkg('armor', 'a suit of chainmail armor', {
-          armorId: 'chainmail',
+        pkg = makePkg('armor', t3ArmorLabel, {
+          armorId: t3ArmorId,
           itemCost: tier3Cost,
         });
       }
@@ -5450,16 +5567,17 @@ export function planNightDonation(
     } else if (currentArmorTier === 3) {
       const tier4Cost = threshold * 2;
       if (t.donationFund >= tier4Cost) {
-        pkg = makePkg('armor', 'tactical kevlar armor', {
-          armorId: 'kevlar',
+        pkg = makePkg('armor', t4ArmorLabel, {
+          armorId: t4ArmorId,
           itemCost: tier4Cost,
         });
       }
     } else if (currentWeaponTier === 4) {
       const tridentCost = threshold * 4;
       if (t.donationFund >= tridentCost) {
-        pkg = makePkg('weapon', 'a gleaming trident', {
-          weaponId: 'trident',
+        const apexWep = resolveBiomeWeaponId('trident', biomeId);
+        pkg = makePkg('weapon', formatWeaponWithArticle(apexWep), {
+          weaponId: apexWep,
           itemCost: tridentCost,
         });
       }
@@ -5487,6 +5605,54 @@ export function deliverDonationPackage(
 
   const origT = state.tributes[pkg.originalRecipientId];
   const healingEnabled = state.config.healingCriticalInjuriesEnabled;
+
+  // Non-combat rivalry action: nearby bitter rival attempts to intercept & snatch the sponsor parachute!
+  if (!wasStolen && origT && origT.alive) {
+    const partyIdSet = new Set(aliveParty.map((m) => m.id));
+    const nearbyRivals = state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter(
+        (other) =>
+          other &&
+          other.alive &&
+          !partyIdSet.has(other.id) &&
+          other.location === origT.location &&
+          !isCriticallyIncapacitated(state, other) &&
+          (other.hatedTributes.some((h) => h.targetId === origT.id) ||
+            origT.hatedTributes.some((h) => h.targetId === other.id))
+      );
+    if (nearbyRivals.length > 0 && rollChance(0.16)) {
+      const rival = pickRandom(nearbyRivals);
+      const stealChance = Math.min(
+        0.65,
+        Math.max(0.2, getEffectiveStealthProbability(rival, origT) + 0.15)
+      );
+      if (rollChance(stealChance)) {
+        logs.push({
+          id: nextId('log'),
+          category: 'sponsor',
+          text: `Spotting the silver parachute drifting down for ${origT.name}, bitter rival ${rival.name} darts out of cover, snatches ${pkg.shortLabel} mid-landing, and vanishes before ${origT.name} can reach it!`,
+          involvedIds: [rival.id, origT.id],
+        });
+        recordBadDeedCommitted(rival, `Stole ${origT.name}'s sponsor parachute`);
+        if (
+          !origT.hatedTributes.some(
+            (h) => h.targetId === rival.id && h.reason === 'stealing a sponsor gift'
+          )
+        ) {
+          origT.hatedTributes.push({
+            targetId: rival.id,
+            reason: 'stealing a sponsor gift',
+            kind: 'pre_game_rival',
+          });
+        }
+        deliverDonationPackage(state, pkg, [rival], logs, phaseLabel, true);
+        // Subtle popularity bump for bold rival heist
+        rival.spotlightPopularityBonus = (rival.spotlightPopularityBonus ?? 0) + 1;
+        return;
+      }
+    }
+  }
 
   // Pick receiver on the winning party
   let receiver: TributeState;

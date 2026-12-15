@@ -633,7 +633,11 @@ export const PhaseBannerVisual: React.FC<PhaseBannerVisualProps> = ({ page }) =>
           }}
         />
       )}
-      <WeatherOverlay activeWeather={page.activeWeather} variant="banner" />
+      <WeatherOverlay
+        activeWeather={page.activeWeather}
+        arenaThemeId={page.arenaThemeId}
+        variant="banner"
+      />
     </div>
   );
 };

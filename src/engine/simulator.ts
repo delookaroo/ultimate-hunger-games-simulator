@@ -4,7 +4,9 @@ import {
   EngineState,
   GamemakerForcedEvent,
   GamemakerForcedFinalEvent,
+  GamemakerForcedWeather,
   GamemakerOverrides,
+  GamemakerQueuedEncounterKind,
   LocationId,
   LocationLogSection,
   LogEntry,
@@ -24,7 +26,10 @@ import {
   ARENA_THEMES,
   BiomeAreaEventDef,
   getArenaTheme,
+  getBiomeArmorIdForTier,
   getThemeLocationNarrative,
+  resolveBiomeArmorId,
+  resolveBiomeWeaponId,
 } from './arenaThemes';
 import {
   overrideTributeTrainingScore,
@@ -306,8 +311,11 @@ function buildRosterSnapshot(state: EngineState): TributeSnapshot[] {
       trainingScore: t.trainingScore,
       trainingInterviewHighlight: t.trainingInterviewHighlight,
       pastWins: t.pastWins,
+      victorQuellWins: t.victorQuellWins,
       hasFurCloak: t.hasFurCloak,
       hasWaterCatchTarp: t.hasWaterCatchTarp,
+      hasCapitolBounty: Boolean(t.hasCapitolBounty),
+      capitolBountyReason: t.capitolBountyReason ?? null,
       bloodMoonKills: t.stats.bloodMoonKills ?? 0,
       killedDireWolf: Boolean(t.stats.killedDireWolf),
       championsEliminated: t.stats.championsEliminated ?? 0,
@@ -420,26 +428,33 @@ function buildCurrentRomancesSnapshot(state: EngineState): RomanceRecord[] {
     .map((r) => ({ ...r }));
 }
 
-function rollCornucopiaWeapon(): string {
+function rollCornucopiaWeapon(biomeId?: ArenaThemeId): string {
   const r = Math.random() * 100;
-  if (r < 20) return 'mace';
-  if (r < 30) return 'throwing_axes';
-  if (r < 40) return 'spear';
-  if (r < 45) return 'longsword';
-  if (r < 69) return 'daggers';
-  if (r < 74) return 'rapier';
-  if (r < 84) return 'bow';
-  if (r < 89) return 'crossbow';
-  if (r < 99) return 'shortsword';
-  return 'trident';
+  let base: string;
+  if (r < 13.3333) base = 'mace';
+  else if (r < 20) base = 'sickle';
+  else if (r < 30) base = 'throwing_axes';
+  else if (r < 40) base = 'spear';
+  else if (r < 42.5) base = 'longsword';
+  else if (r < 45) base = 'battleaxe';
+  else if (r < 61) base = 'daggers';
+  else if (r < 69) base = 'javelin';
+  else if (r < 74) base = 'rapier';
+  else if (r < 84) base = 'bow';
+  else if (r < 89) base = 'crossbow';
+  else if (r < 99) base = 'shortsword';
+  else base = 'trident';
+  return resolveBiomeWeaponId(base, biomeId);
 }
 
-function rollCornucopiaArmor(): string {
+function rollCornucopiaArmor(biomeId?: ArenaThemeId): string {
   const r = Math.random() * 100;
-  if (r < 50) return 'padded';
-  if (r < 80) return 'leather';
-  if (r < 95) return 'chainmail';
-  return 'kevlar';
+  let base: string;
+  if (r < 50) base = 'padded';
+  else if (r < 80) base = 'leather';
+  else if (r < 95) base = 'chainmail';
+  else base = 'kevlar';
+  return resolveBiomeArmorId(base, biomeId);
 }
 
 export function getRestockLootCounts(remainingTributeCount: number): {
@@ -458,11 +473,12 @@ function spawnCornucopiaLoot(
 ): void {
   const weaponCount = overrides?.weapons ?? state.config.weaponSpawns;
   const armorCount = overrides?.armors ?? state.config.armorSpawns;
+  const biomeId = state.config.arenaThemeId ?? 'classic';
   for (let i = 0; i < weaponCount; i++) {
-    state.cornucopiaWeapons.push(rollCornucopiaWeapon());
+    state.cornucopiaWeapons.push(rollCornucopiaWeapon(biomeId));
   }
   for (let i = 0; i < armorCount; i++) {
-    state.cornucopiaArmors.push(rollCornucopiaArmor());
+    state.cornucopiaArmors.push(rollCornucopiaArmor(biomeId));
   }
 }
 
@@ -723,6 +739,7 @@ export function createInitialSimulation(
       inTreeStandoffId: null,
       watchingTreeStandoffId: null,
       pastWins: s.pastWins ?? 0,
+      victorQuellWins: s.victorQuellWins ?? 0,
       pastWinningBiomes: s.pastWinningBiomes ? [...s.pastWinningBiomes] : undefined,
       hasFurCloak: false,
       hasWaterCatchTarp: false,
@@ -2908,14 +2925,12 @@ function runArenaDisasterOrRestock(
             phaseLabel
           );
         } else if (eff === 'smog_corrode' && vic.armorId !== 'none' && rollChance(0.35 * twistMult)) {
-          const downgrade: Record<string, string> = {
-            kevlar: 'chainmail',
-            chainmail: 'leather',
-            leather: 'padded',
-            padded: 'none',
-          };
+          const curTier = ARMORS[vic.armorId]?.tier ?? 0;
           const prevName = ARMORS[vic.armorId]?.name ?? 'armor';
-          vic.armorId = downgrade[vic.armorId] ?? 'none';
+          vic.armorId =
+            curTier <= 1
+              ? 'none'
+              : getBiomeArmorIdForTier(curTier - 1, state.config.arenaThemeId);
           logs.push({
             id: nextId('log'),
             category: 'arena',
@@ -2926,12 +2941,12 @@ function runArenaDisasterOrRestock(
           clearTrapInSector(
             `An electrical surge from the ${chosenEvent.eventName.toLowerCase()} fries ${vic.name}'s trap in ${chosenLocNarrative}!`
           );
-          if ((vic.armorId === 'chainmail' || vic.armorId === 'kevlar') && rollChance(0.35 * twistMult)) {
+          if ((ARMORS[vic.armorId]?.tier ?? 0) >= 3 && rollChance(0.35 * twistMult)) {
             const bp = chooseWoundBodyPart(vic);
             logs.push({
               id: nextId('log'),
               category: 'arena',
-              text: `High-voltage arcs ground straight through ${vic.name}'s conductive armor, searing ${vp.poss} ${bp}!`,
+              text: `High-voltage arcs ground straight through ${vic.name}'s heavy armor, searing ${vp.poss} ${bp}!`,
               involvedIds: [vic.id],
             });
             applyCriticalInjury(
@@ -3004,6 +3019,17 @@ function runArenaDisasterOrRestock(
     finalizePendingCriticalDeaths(state, logs, phaseLabel, undefined, (allies, fallen) =>
       lootDefeatedLosers(state, allies, fallen, logs, phaseLabel)
     );
+    for (const vic of victims) {
+      if (vic.alive) {
+        vic.arenaEventsSurvivedCount = (vic.arenaEventsSurvivedCount ?? 0) + 1;
+        if (vic.arenaEventsSurvivedCount >= 3) {
+          state.achievementFlags.againstTheElements = true;
+        }
+        if (forcedEvent) {
+          vic.survivedGamemakerThreat = true;
+        }
+      }
+    }
   } finally {
     state.activeArenaEventSuicideContext = null;
   }
@@ -3310,6 +3336,18 @@ function runFinalEventAndBattle(
 
     tryFinalEventMercyKill();
     gameEnded = checkSameTeamOrEndgame(state, logs, 'The Final Battle');
+    for (const id of state.tributeOrder) {
+      const t = state.tributes[id];
+      if (t && t.alive) {
+        t.arenaEventsSurvivedCount = (t.arenaEventsSurvivedCount ?? 0) + 1;
+        if (t.arenaEventsSurvivedCount >= 3) {
+          state.achievementFlags.againstTheElements = true;
+        }
+        if (forcedFinalEvent) {
+          t.survivedGamemakerThreat = true;
+        }
+      }
+    }
   } finally {
     state.activeArenaEventSuicideContext = null;
     endDeferredRespectsAndFlush(state, logs);
@@ -3396,6 +3434,7 @@ function handlePartyMovement(
   for (const m of living) {
     if (m.int <= 0 && rollChance(0.01)) {
       recordHazardEncounter(m);
+      state.achievementFlags.naturalSelection = true;
       barrierLogsByLoc[currentLoc].push({
         id: nextId('log'),
         category: 'hazard',
@@ -3560,6 +3599,30 @@ function handleDayCrafting(
       continue;
     }
 
+    // Crafted Blowdart Gun (Int >= 2, dex-preferred or either, has nightlock berries, upgrading from slingshot or crafting from fists)
+    if (
+      t.int >= 2 &&
+      t.nightlockBerries > 0 &&
+      (t.weaponId === 'crafted_slingshot' || t.weaponId === 'fists') &&
+      (t.combatStatPreference === 'dex' || t.combatStatPreference === 'either')
+    ) {
+      const upgradedFromSlingshot = t.weaponId === 'crafted_slingshot';
+      t.weaponId = 'crafted_blowdart';
+      t.weaponPoisoned = false;
+      t.nightlockBerries = Math.max(0, t.nightlockBerries - 1);
+      t.craftedWeaponToday = true;
+      craftedIds.add(t.id);
+      logs.push({
+        id: nextId('log'),
+        category: 'supply',
+        text: upgradedFromSlingshot
+          ? `${t.name} sets aside ${getPronouns(t).poss} slingshot and spends the day fashioning a blowdart gun tipped with crushed nightlock berries.`
+          : `${t.name} spends the day hollowing reeds and fletching darts dipped in nightlock toxin to craft a blowdart gun.`,
+        involvedIds: [t.id],
+      });
+      continue;
+    }
+
     // Crafted slingshot (Int >= 2, dex-preferred or either, fists)
     if (
       t.int >= 2 &&
@@ -3584,14 +3647,10 @@ function handleDayCrafting(
     const twistMult = twistIntensity === 'off' ? 0 : twistIntensity === 'intense' ? 1.5 : 1;
     const biomeId = state.config.arenaThemeId ?? 'classic';
     if (twistMult > 0 && t.int >= 2) {
-      if (biomeId === 'ruins' && t.armorId !== 'chainmail' && t.armorId !== 'kevlar' && rollChance(0.28 * twistMult)) {
-        const upgradeMap: Record<string, string> = {
-          none: 'padded',
-          padded: 'leather',
-          leather: 'chainmail',
-        };
-        const nextArmor = upgradeMap[t.armorId];
-        if (nextArmor) {
+      const curArmorTier = ARMORS[t.armorId]?.tier ?? 0;
+      if (biomeId === 'ruins' && curArmorTier < 3 && rollChance(0.28 * twistMult)) {
+        const nextArmor = getBiomeArmorIdForTier(curArmorTier + 1, 'ruins');
+        if (nextArmor && nextArmor !== t.armorId) {
           t.armorId = nextArmor;
           craftedIds.add(t.id);
           logs.push({
@@ -3617,7 +3676,7 @@ function handleDayCrafting(
           involvedIds: [t.id],
         });
         continue;
-      } else if (biomeId === 'desert' && !t.hasWaterCatchTarp && rollChance(0.32 * twistMult)) {
+      } else if (biomeId === 'desert' && !t.hasWaterCatchTarp && rollChance(0.18 * twistMult)) {
         t.hasWaterCatchTarp = true;
         craftedIds.add(t.id);
         logs.push({
@@ -4143,7 +4202,8 @@ function handleDayFoodHunting(
   craftedIds: Set<string>,
   skipFoodHuntingIds: Set<string>,
   logs: LogEntry[],
-  isFoggy = false
+  isFoggy = false,
+  isTundraSnow = false
 ): void {
   const allLiving = party.filter(
     (p) => p.alive && !p.inTreeStandoffId && !p.watchingTreeStandoffId
@@ -4183,6 +4243,9 @@ function handleDayFoodHunting(
     let huntChance = Math.min(1, (baseChance + weaponBonus) * huntTheme.scarcity.foodHuntMultiplier);
     if (isFoggy) {
       huntChance *= 0.5;
+    }
+    if (isTundraSnow) {
+      huntChance *= 0.85;
     }
 
     if (!rollChance(huntChance)) {
@@ -4276,7 +4339,13 @@ function handleDayFoodHunting(
     const discUnit = totalDiscarded === 1 ? 'lb' : 'lbs';
     const excessNote =
       totalDiscarded > 0
-        ? `, filling ${allLiving.length > 1 ? 'their packs' : `${getPronouns(allLiving[0]).poss} pack`} and leaving ${totalDiscarded} ${discUnit} of excess meat behind`
+        ? `, filling ${
+            allLiving.length === 1
+              ? `${getPronouns(allLiving[0]).poss} pack`
+              : hunters.length === 1
+              ? "the team's packs"
+              : 'their packs'
+          } and leaving ${totalDiscarded} ${discUnit} of excess meat behind`
         : allFullNow && totalDeer > 0
         ? `, filling food capacity for ${allLiving.length > 1 ? 'the group' : getPronouns(allLiving[0]).refl}`
         : '';
@@ -4461,6 +4530,32 @@ export function advanceSimulation(prevState: EngineState): {
 
   if (state.pendingPhase.type === 'results') {
     refreshAllTributePeaks(state);
+    state.achievementFlags.completedBiomeId = state.config.arenaThemeId ?? 'classic';
+    if (state.dayNumber >= 20) {
+      state.achievementFlags.longHaul = true;
+    }
+    if (state.dayNumber < 2) {
+      state.achievementFlags.quickie = true;
+    }
+    if (state.victorIds.length >= 2 && state.twoSameDistrictVictorsRuleActive) {
+      const vSet = new Set(state.victorIds);
+      const hasTrainingVictorCouple = state.romanceHistory.some((r) => {
+        if (!r.formedInTraining) return false;
+        const mIds = r.memberIds && r.memberIds.length > 0 ? r.memberIds : [r.tributeAId, r.tributeBId];
+        return mIds.filter((id) => vSet.has(id)).length >= 2;
+      });
+      if (hasTrainingVictorCouple) {
+        state.achievementFlags.hotTogether = true;
+      }
+    }
+    if (
+      state.victorIds.some((vid) => {
+        const vt = state.tributes[vid];
+        return Boolean(vt && (vt.pastWins ?? 0) > 0 && vt.survivedGamemakerThreat);
+      })
+    ) {
+      state.achievementFlags.theMockingjay = true;
+    }
     const finalizedTeams = state.teamHistory.map((t) => ({
       ...t,
       isActiveAtEnd: t.endedPhaseLabel === null && Boolean(state.teams[t.id]),
@@ -4665,23 +4760,38 @@ export function advanceSimulation(prevState: EngineState): {
         ? 0
         : Math.min(1, weatherEventBase * 0.5 * theme.weatherMultipliers.fog);
 
-    const forcedDayWeather = state.gamemakerOverrides?.forceWeather ?? null;
+    const forcedDayWeathers: GamemakerForcedWeather[] =
+      state.gamemakerOverrides?.forceWeathers && state.gamemakerOverrides.forceWeathers.length > 0
+        ? [...state.gamemakerOverrides.forceWeathers]
+        : state.gamemakerOverrides?.forceWeather
+        ? [state.gamemakerOverrides.forceWeather]
+        : [];
+    const applicableDayWeathers = forcedDayWeathers.filter(
+      (w) => w !== 'blood_moon' && w !== 'freezing'
+    );
     let isRaining = rollChance(rainProb);
     let isThunderstorm =
       isRaining && rollChance(state.config.thunderstormChance / 100);
     let isHeatwave = !isRaining && rollChance(heatwaveProb);
     let isFoggy = rollChance(fogProb);
 
-    if (
-      forcedDayWeather &&
-      forcedDayWeather !== 'blood_moon' &&
-      forcedDayWeather !== 'freezing'
-    ) {
-      isRaining = forcedDayWeather === 'rain' || forcedDayWeather === 'thunderstorm';
-      isThunderstorm = forcedDayWeather === 'thunderstorm';
-      isHeatwave = forcedDayWeather === 'heatwave';
-      isFoggy = forcedDayWeather === 'fog';
-      if (state.gamemakerOverrides) state.gamemakerOverrides.forceWeather = null;
+    if (applicableDayWeathers.length > 0) {
+      const hasClear = applicableDayWeathers.includes('clear');
+      isRaining =
+        !hasClear &&
+        (applicableDayWeathers.includes('rain') || applicableDayWeathers.includes('thunderstorm'));
+      isThunderstorm = !hasClear && applicableDayWeathers.includes('thunderstorm');
+      isHeatwave = !hasClear && applicableDayWeathers.includes('heatwave');
+      isFoggy = !hasClear && applicableDayWeathers.includes('fog');
+      if (state.gamemakerOverrides) {
+        state.gamemakerOverrides.forceWeather = null;
+        // Preserve any night-only weather selections (freezing / blood_moon) for tonight!
+        const remainingNightOnly = forcedDayWeathers.filter(
+          (w) => w === 'blood_moon' || w === 'freezing'
+        );
+        state.gamemakerOverrides.forceWeathers =
+          remainingNightOnly.length > 0 ? remainingNightOnly : [];
+      }
     }
 
     state.isHeatwaveDay = isHeatwave;
@@ -4690,27 +4800,52 @@ export function advanceSimulation(prevState: EngineState): {
     state.isBloodMoon = false;
     setBloodMoonActive(false);
 
+    // Subtle daytime weather gameplay modifiers (Rain stealth bonus; Tundra Snowfall stealth + hunting penalty)
+    const isTundraDaySnow = theme.id === 'tundra' && isRaining;
+    let dayStealthAdjust = theme.terrain.stealthBonus;
+    if (isTundraDaySnow) {
+      dayStealthAdjust += 0.08;
+    } else if (isRaining) {
+      dayStealthAdjust += 0.05;
+    }
+    setActiveArenaStealthBonus(dayStealthAdjust);
+
     if (isThunderstorm) {
       introLogs.push({
         id: nextId('log'),
         category: 'weather',
-        text: pickRandom([
-          `A violent thunderstorm rolls across the arena, lashing every region with rain and lightning.`,
-          `Dark storm clouds swallow the sky as cracking lightning and sheets of rain pound the arena.`,
-          `A fierce daytime tempest tears through the arena, soaking the ground and lighting up the horizon.`,
-        ]),
+        text:
+          theme.id === 'tundra'
+            ? pickRandom([
+                `A violent hailstorm rolls across the frozen arena, lashing every region with driving ice stones.`,
+                `Dark winter clouds swallow the tundra sky as jagged hailstones hammer every sector of the arena.`,
+                `A fierce daytime hailstorm tears across the tundra, battering exposed tributes with punishing ice.`,
+              ])
+            : pickRandom([
+                `A violent thunderstorm rolls across the arena, lashing every region with rain and lightning.`,
+                `Dark storm clouds swallow the sky as cracking lightning and sheets of rain pound the arena.`,
+                `A fierce daytime tempest tears through the arena, soaking the ground and lighting up the horizon.`,
+              ]),
       });
     } else if (isRaining) {
       introLogs.push({
         id: nextId('log'),
         category: 'weather',
-        text: pickRandom([
-          `Steady rain falls across the arena, allowing clever tributes to collect clean water.`,
-          `A cool downpour blankets the arena all day, giving observant tributes a chance to catch rainwater.`,
-          `Gray clouds open up into a gentle rain, letting resourceful tributes replenish some clean water.`,
-        ]),
+        text:
+          theme.id === 'tundra'
+            ? pickRandom([
+                `Steady snow falls across the frozen arena, allowing clever tributes to melt clean drinking water.`,
+                `A crisp snowfall blankets the tundra all day, giving observant tributes a chance to gather and melt fresh snow.`,
+                `Heavy winter clouds open up into steady snow, letting resourceful tributes replenish some clean water.`,
+              ])
+            : pickRandom([
+                `Steady rain falls across the arena, allowing clever tributes to collect clean water.`,
+                `A cool downpour blankets the arena all day, giving observant tributes a chance to catch rainwater.`,
+                `Gray clouds open up into a gentle rain, letting resourceful tributes replenish some clean water.`,
+              ]),
       });
-    } else if (isHeatwave) {
+    }
+    if (isHeatwave) {
       introLogs.push({
         id: nextId('log'),
         category: 'weather',
@@ -4742,6 +4877,95 @@ export function advanceSimulation(prevState: EngineState): {
         if (t && t.alive && t.hasWaterCatchTarp) {
           addWaterToTribute(t, 0.5, true);
         }
+      }
+    }
+
+    // Capitol Bounty & Tracker Drone Sweep (Gamemaker-triggered or rare mid-game Capitol twists)
+    if (!state.finalEventOccurred && dayNum >= 2) {
+      const livingForTwists = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter((t) => t.alive);
+      const queuedBountyId = state.gamemakerOverrides?.queueBountyTributeId ?? null;
+      const hasExistingBounty = livingForTwists.some((t) => t.hasCapitolBounty);
+      if (queuedBountyId && state.tributes[queuedBountyId]?.alive) {
+        const bt = state.tributes[queuedBountyId];
+        const reason =
+          state.gamemakerOverrides?.queueBountyReason?.trim() || 'Capitol Gamemaker Mark';
+        bt.hasCapitolBounty = true;
+        bt.capitolBountyReason = reason;
+        if (state.gamemakerOverrides) {
+          state.gamemakerOverrides.queueBountyTributeId = null;
+          state.gamemakerOverrides.queueBountyReason = null;
+        }
+        introLogs.push({
+          id: nextId('log'),
+          category: 'gamemaker',
+          text: `Capitol Bounty Declared! Hovercraft loudspeakers broadcast a bounty on ${bt.name} (${reason})—anyone who eliminates ${getPronouns(bt).obj} will receive a massive surge in sponsor favor!`,
+          involvedIds: [bt.id],
+        });
+      } else if (!hasExistingBounty && livingForTwists.length >= 4 && rollChance(0.04)) {
+        const maxKills = Math.max(...livingForTwists.map((t) => t.kills));
+        const killLeaders =
+          maxKills >= 2 ? livingForTwists.filter((t) => t.kills === maxKills) : [];
+        const unpopularPool = livingForTwists.filter((t) => {
+          const pop = computePopularityValue(state, t);
+          const karma =
+            (t.stats.goodDeedsPerformed ?? 0) - (t.stats.badDeedsCommitted ?? 0);
+          return pop <= 1 || karma <= -2;
+        });
+        let target: TributeState | null = null;
+        let reason = 'Arena Threat';
+        if (killLeaders.length > 0 && (unpopularPool.length === 0 || rollChance(0.5))) {
+          target = pickRandom(killLeaders);
+          reason = `Arena Kill Leader (${target.kills} kills)`;
+        } else if (unpopularPool.length > 0) {
+          target = pickRandom(unpopularPool);
+          reason = 'Despised Capitol Outcast';
+        }
+        if (target) {
+          target.hasCapitolBounty = true;
+          target.capitolBountyReason = reason;
+          introLogs.push({
+            id: nextId('log'),
+            category: 'gamemaker',
+            text: `Capitol Bounty Declared! Looking to stir the arena, the Gamemakers place a public bounty on ${target.name} (${reason})—eliminating ${getPronouns(target).obj} promises huge sponsor rewards, and allies eye ${getPronouns(target).obj} nervously!`,
+            involvedIds: [target.id],
+          });
+        }
+      }
+
+      const queuedSweep = Boolean(state.gamemakerOverrides?.queueTrackerSweep);
+      const anyCamouflaged = livingForTwists.some((t) => t.isCamouflaged);
+      if (queuedSweep || ((anyCamouflaged || livingForTwists.length >= 6) && rollChance(0.035))) {
+        if (queuedSweep && state.gamemakerOverrides) {
+          state.gamemakerOverrides.queueTrackerSweep = false;
+        }
+        const sweptLocs: LocationId[] = queuedSweep
+          ? ['cornucopia', 'forest', 'field', 'lake']
+          : [pickRandom(['forest', 'field', 'lake'] as LocationId[])];
+        const exposedNames: string[] = [];
+        for (const t of livingForTwists) {
+          if (sweptLocs.includes(t.location) && t.isCamouflaged) {
+            t.isCamouflaged = false;
+            exposedNames.push(t.name);
+          }
+        }
+        dayStealthAdjust -= 0.12;
+        setActiveArenaStealthBonus(dayStealthAdjust);
+        const scopeLabel = queuedSweep
+          ? 'the entire arena'
+          : locText(state, sweptLocs[0]);
+        introLogs.push({
+          id: nextId('log'),
+          category: 'gamemaker',
+          text:
+            exposedNames.length > 0
+              ? `Capitol Tracker Sweep! Thermal recon drones roar over ${scopeLabel}, stripping camouflage from ${formatNameList(exposedNames)} and driving tributes into the open!`
+              : `Capitol Tracker Sweep! Low-flying recon drones sweep ${scopeLabel} with blinding spotlights and sonic pings, flushing tributes from cover and spiking encounter odds today!`,
+          involvedIds: livingForTwists
+            .filter((t) => sweptLocs.includes(t.location))
+            .map((t) => t.id),
+        });
       }
     }
 
@@ -5155,6 +5379,73 @@ export function advanceSimulation(prevState: EngineState): {
               reorganizeChangedTeamsForDay(changedTeams);
             }
           }
+
+          // Also resolve any remaining Gamemaker-queued encounters targeting daytime camp guards or crafters in this location!
+          if (!state.gameOver && (state.gamemakerOverrides?.queuedEncounters?.length ?? 0) > 0) {
+            const remainingQueued = [...(state.gamemakerOverrides?.queuedEncounters ?? [])];
+            for (const q of remainingQueued) {
+              if (state.gameOver) break;
+              const qt = state.tributes[q.tributeId];
+              if (!qt || !qt.alive || qt.location !== loc || isCriticallyIncapacitated(state, qt)) {
+                continue;
+              }
+              // Check if still present in queue (wasn't already consumed by a hunting entry above)
+              if (!(state.gamemakerOverrides?.queuedEncounters ?? []).some((e) => e.id === q.id)) {
+                continue;
+              }
+              const ownerKey = qt.teamId ?? `solo_${qt.id}`;
+              const defenders = (campDefendersByOwnerKey.get(ownerKey) ?? [qt]).filter(
+                (m) => m.alive && m.location === loc && !isCriticallyIncapacitated(state, m)
+              );
+              const targetParty = defenders.length > 0 ? defenders : [qt];
+              const otherTargets = buildOtherTargetablePartiesInLoc(
+                state,
+                loc,
+                targetParty,
+                wanderedOriginTeamById
+              );
+              const preRoll = preRollRandomEncounter(state, targetParty, otherTargets);
+              resolveRandomEncounterForParty(state, targetParty, preRoll, locLogs, phaseLabel);
+            }
+          }
+
+          // Non-combat rivalry action: a cunning rival sneaks in and sabotages a hated rival's camp trap
+          if (!state.gameOver) {
+            const trappedOwners = state.tributeOrder
+              .map((id) => state.tributes[id])
+              .filter(
+                (t) =>
+                  t.alive &&
+                  t.location === loc &&
+                  t.trap !== null &&
+                  t.trap !== 'mines'
+              );
+            for (const owner of trappedOwners) {
+              const rivalSaboteurs = state.tributeOrder
+                .map((id) => state.tributes[id])
+                .filter(
+                  (r) =>
+                    r.alive &&
+                    r.location === loc &&
+                    r.id !== owner.id &&
+                    !(r.teamId && r.teamId === owner.teamId) &&
+                    !isCriticallyIncapacitated(state, r) &&
+                    r.int >= 2 &&
+                    r.hatedTributes.some((h) => h.targetId === owner.id)
+                );
+              if (rivalSaboteurs.length > 0 && rollChance(0.14)) {
+                const saboteur = pickRandom(rivalSaboteurs);
+                const oldTrap = owner.trap;
+                owner.trap = null;
+                locLogs.push({
+                  id: nextId('log'),
+                  category: 'social',
+                  text: `Spotting ${owner.name}'s concealed ${oldTrap} trap in ${locText(state, loc)}, bitter rival ${saboteur.name} quietly jams the trigger and ruins the snare without being seen.`,
+                  involvedIds: [saboteur.id, owner.id],
+                });
+              }
+            }
+          }
         }
 
         // STEP 3 (Lockstep): Heatwave drinking, plus per-team food & water hunting (hunting skipped in post-Final-Event showdown)
@@ -5211,7 +5502,8 @@ export function advanceSimulation(prevState: EngineState): {
               craftedIdsAll,
               skipFoodHuntingIds,
               locLogs,
-              isFoggy
+              isFoggy,
+              isTundraDaySnow
             );
             handleDayWaterHunting(state, stillAliveInLoc, locLogs);
           }
@@ -5308,7 +5600,7 @@ export function advanceSimulation(prevState: EngineState): {
         if (state.gameOver) break;
         const locLogs = dayLocLogsByLoc[loc];
 
-        // Thunderstorm lightning check across everyone still in this location
+        // Thunderstorm lightning (or Tundra hailstorm strike) check across everyone still in this location
         if (isThunderstorm && !state.gameOver) {
           const stormTributes = state.tributeOrder
             .map((id) => state.tributes[id])
@@ -5316,20 +5608,36 @@ export function advanceSimulation(prevState: EngineState): {
           for (const m of stormTributes) {
             if (m.alive && rollChance(getLightningStrikeChance(getKarmaLuckScore(m)))) {
               recordHazardEncounter(m);
-              recordLightningStrike(m, phaseLabel);
-              locLogs.push({
-                id: nextId('log'),
-                category: 'weather',
-                text: `A sudden bolt of lightning arcs down from the storm and strikes ${m.name} dead!`,
-                involvedIds: [m.id],
-              });
-              killTribute(
-                state,
-                m,
-                'struck by lightning during a thunderstorm',
-                phaseLabel,
-                locLogs
-              );
+              if (theme.id === 'tundra') {
+                locLogs.push({
+                  id: nextId('log'),
+                  category: 'weather',
+                  text: `A massive, jagged hailstone rockets down from the hailstorm and strikes ${m.name} dead!`,
+                  involvedIds: [m.id],
+                });
+                killTribute(
+                  state,
+                  m,
+                  'struck dead by giant hailstones during a hailstorm',
+                  phaseLabel,
+                  locLogs
+                );
+              } else {
+                recordLightningStrike(m, phaseLabel);
+                locLogs.push({
+                  id: nextId('log'),
+                  category: 'weather',
+                  text: `A sudden bolt of lightning arcs down from the storm and strikes ${m.name} dead!`,
+                  involvedIds: [m.id],
+                });
+                killTribute(
+                  state,
+                  m,
+                  'struck by lightning during a thunderstorm',
+                  phaseLabel,
+                  locLogs
+                );
+              }
             }
           }
         }
@@ -5373,6 +5681,44 @@ export function advanceSimulation(prevState: EngineState): {
         }
 
         if (!state.gameOver) {
+          // Daytime Tundra snowfall chill check for weakened, uncloaked tributes
+          if (isTundraDaySnow) {
+            const snowExposed = state.tributeOrder
+              .map((id) => state.tributes[id])
+              .filter(
+                (t) =>
+                  t.alive &&
+                  t.location === loc &&
+                  !t.hasFurCloak &&
+                  (ARMORS[t.armorId]?.tier ?? 0) < 2 &&
+                  t.criticalInjuries.length >= 1 &&
+                  !t.criticalInjuries.some(
+                    (c) => c.kind === 'illness' && c.illnessSubtype === 'hypothermia'
+                  )
+              );
+            for (const m of snowExposed) {
+              if (rollChance(0.1)) {
+                locLogs.push({
+                  id: nextId('log'),
+                  category: 'weather',
+                  text: `Already weakened and lacking insulated gear, ${m.name} succumbs to the biting daytime snowfall and develops hypothermia.`,
+                  involvedIds: [m.id],
+                });
+                applyCriticalInjury(
+                  state,
+                  m,
+                  {
+                    id: nextId('inj'),
+                    kind: 'illness',
+                    illnessSubtype: 'hypothermia',
+                    daysRemaining: getIllnessDuration(m.initialStr),
+                  },
+                  locLogs,
+                  phaseLabel
+                );
+              }
+            }
+          }
           processHealingHalfDay(state, locLogs, phaseLabel, loc);
         }
       }
@@ -5400,6 +5746,7 @@ export function advanceSimulation(prevState: EngineState): {
 
     for (const loc of PHASE_LOCATION_ORDER) {
       if (dayLocLogsByLoc[loc].length > 0) {
+        consolidateFallenLootLogs(dayLocLogsByLoc[loc]);
         locationSections.push({ location: loc, entries: dayLocLogsByLoc[loc] });
       }
     }
@@ -5460,17 +5807,31 @@ export function advanceSimulation(prevState: EngineState): {
   // NIGHT PHASE
   const dayNum = state.pendingPhase.dayNumber;
 
-  // Check Final Event starting in configured window (or forced via Gamemaker Mode)
+  // Check Final Event starting in configured window OR remaining-tribute threshold (or forced via Gamemaker Mode)
   const finalWindowStart = state.config.finalEventWindowStart ?? 16;
   const finalWindowEnd = finalWindowStart + 4;
+  const finalTriggerMode = state.config.finalEventTriggerMode ?? 'day';
+  const livingCountForFinal = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
+  const tributeThresholdMap: Record<string, number> = {
+    tributes_6: 6,
+    tributes_5: 5,
+    tributes_4: 4,
+    tributes_3: 3,
+  };
+  const tributeCountTriggered =
+    finalTriggerMode !== 'day' &&
+    dayNum >= 2 &&
+    livingCountForFinal > 1 &&
+    livingCountForFinal <= (tributeThresholdMap[finalTriggerMode] ?? 4);
+  const dayWindowTriggered =
+    finalTriggerMode === 'day' &&
+    ((dayNum >= finalWindowStart && rollChance(0.2)) || dayNum >= finalWindowEnd);
   const forcedNightFinal = !state.finalEventOccurred
     ? state.gamemakerOverrides?.forceFinalEvent ?? null
     : null;
   if (
     !state.finalEventOccurred &&
-    (forcedNightFinal ||
-      (dayNum >= finalWindowStart && rollChance(0.2)) ||
-      dayNum >= finalWindowEnd)
+    (forcedNightFinal || tributeCountTriggered || dayWindowTriggered)
   ) {
     if (forcedNightFinal && state.gamemakerOverrides) {
       state.gamemakerOverrides.forceFinalEvent = null;
@@ -5539,21 +5900,38 @@ export function advanceSimulation(prevState: EngineState): {
       : Math.min(1, nightWeatherEventBase * 0.5 * nightTheme.weatherMultipliers.fog);
   const bloodMoonProb = Math.max(0, Math.min(1, (state.config.bloodMoonChance ?? 1) / 100));
 
-  const forcedNightWeather = state.gamemakerOverrides?.forceWeather ?? null;
+  const forcedNightWeathers: GamemakerForcedWeather[] =
+    state.gamemakerOverrides?.forceWeathers && state.gamemakerOverrides.forceWeathers.length > 0
+      ? [...state.gamemakerOverrides.forceWeathers]
+      : state.gamemakerOverrides?.forceWeather
+      ? [state.gamemakerOverrides.forceWeather]
+      : [];
+  const applicableNightWeathers = forcedNightWeathers.filter((w) => w !== 'heatwave');
   let isRaining = rollChance(nightRainProb);
   let isThunderstorm =
     isRaining && rollChance(state.config.thunderstormChance / 100);
-  let isFreezingNight = !isRaining && rollChance(nightFreezingProb);
+  // In Tundra, a Freezing Night can naturally overlap with snowfall/hailstorm!
+  let isFreezingNight =
+    (nightTheme.id === 'tundra' || !isRaining) && rollChance(nightFreezingProb);
   let isFoggy = rollChance(nightFogProb);
   let isBloodMoon = rollChance(bloodMoonProb);
 
-  if (forcedNightWeather && forcedNightWeather !== 'heatwave') {
-    isRaining = forcedNightWeather === 'rain' || forcedNightWeather === 'thunderstorm';
-    isThunderstorm = forcedNightWeather === 'thunderstorm';
-    isFreezingNight = forcedNightWeather === 'freezing';
-    isFoggy = forcedNightWeather === 'fog';
-    isBloodMoon = forcedNightWeather === 'blood_moon';
-    if (state.gamemakerOverrides) state.gamemakerOverrides.forceWeather = null;
+  if (applicableNightWeathers.length > 0) {
+    const hasClear = applicableNightWeathers.includes('clear');
+    isRaining =
+      !hasClear &&
+      (applicableNightWeathers.includes('rain') ||
+        applicableNightWeathers.includes('thunderstorm'));
+    isThunderstorm = !hasClear && applicableNightWeathers.includes('thunderstorm');
+    isFreezingNight = !hasClear && applicableNightWeathers.includes('freezing');
+    isFoggy = !hasClear && applicableNightWeathers.includes('fog');
+    isBloodMoon = !hasClear && applicableNightWeathers.includes('blood_moon');
+    if (state.gamemakerOverrides) {
+      state.gamemakerOverrides.forceWeather = null;
+      const remainingDayOnly = forcedNightWeathers.filter((w) => w === 'heatwave');
+      state.gamemakerOverrides.forceWeathers =
+        remainingDayOnly.length > 0 ? remainingDayOnly : [];
+    }
   }
 
   state.isFoggy = isFoggy;
@@ -5564,12 +5942,13 @@ export function advanceSimulation(prevState: EngineState): {
   if (isBloodMoon) {
     state.achievementFlags.bloodMoonOccurred = true;
     state.bloodMoonCount = (state.bloodMoonCount ?? 0) + 1;
+    const apexPlural = nightTheme.hostileWildlife.bloodMoonApex.plural;
     introLogs.push({
       id: nextId('log'),
       category: 'weather',
       text: pickRandom([
-        `A crimson Blood Moon rises over the arena! Madness doubles, wildlife turns feral and relentless (with dire wolves prowling the dark), passions and betrayals surge, and every tribute's morality darkens under its eerie light.`,
-        `The moon bleeds crimson above the arena—a rare Blood Moon! Encounters and insanity double, all random encounters turn perilous with dire wolves on the hunt, passions and betrayals flare, and dark impulses overtake every tribute.`,
+        `A crimson Blood Moon rises over the arena! Madness doubles, wildlife turns feral and relentless (with ${apexPlural} prowling the dark), passions and betrayals surge, and every tribute's morality darkens under its eerie light.`,
+        `The moon bleeds crimson above the arena—a rare Blood Moon! Encounters and insanity double, all random encounters turn perilous with ${apexPlural} on the hunt, passions and betrayals flare, and dark impulses overtake every tribute.`,
       ]),
     });
   }
@@ -5578,23 +5957,38 @@ export function advanceSimulation(prevState: EngineState): {
     introLogs.push({
       id: nextId('log'),
       category: 'weather',
-      text: pickRandom([
-        `Thunder rumbles across the night sky as a fierce storm batters the arena.`,
-        `Forks of lightning split the darkness while a raging thunderstorm drenches every corner of the arena.`,
-        `Howling winds and crashing thunder sweep through the arena under a pitch-black sky.`,
-      ]),
+      text:
+        nightTheme.id === 'tundra'
+          ? pickRandom([
+              `Pelting hail hammers across the dark tundra as a fierce winter squall batters the arena.`,
+              `Sharp hailstones rain down through the blackness while a raging hailstorm lashes every corner of the frozen arena.`,
+              `Howling arctic gusts and punishing hail sweep across the tundra under a pitch-black sky.`,
+            ])
+          : pickRandom([
+              `Thunder rumbles across the night sky as a fierce storm batters the arena.`,
+              `Forks of lightning split the darkness while a raging thunderstorm drenches every corner of the arena.`,
+              `Howling winds and crashing thunder sweep through the arena under a pitch-black sky.`,
+            ]),
     });
   } else if (isRaining) {
     introLogs.push({
       id: nextId('log'),
       category: 'weather',
-      text: pickRandom([
-        `A cool night rain washes over the arena.`,
-        `Soft rain patters across the arena through the dark hours.`,
-        `A steady midnight drizzle settles over the arena, dampening leaves and soil alike.`,
-      ]),
+      text:
+        nightTheme.id === 'tundra'
+          ? pickRandom([
+              `A quiet night snowfall drifts over the frozen arena.`,
+              `Soft snow blankets the tundra through the dark hours, dampening kindling and trails alike.`,
+              `A steady midnight flurry settles across the frozen arena, making campfires harder to kindle.`,
+            ])
+          : pickRandom([
+              `A cool night rain washes over the arena.`,
+              `Soft rain patters across the arena through the dark hours.`,
+              `A steady midnight drizzle settles over the arena, dampening leaves and soil alike.`,
+            ]),
     });
-  } else if (isFreezingNight) {
+  }
+  if (isFreezingNight) {
     introLogs.push({
       id: nextId('log'),
       category: 'weather',
@@ -5735,7 +6129,8 @@ export function advanceSimulation(prevState: EngineState): {
           living,
           locLogs,
           isFreezingNight,
-          isRaining
+          isRaining,
+          isRaining && nightTheme.id === 'tundra'
         );
         if (startedFire) {
           for (const m of living) {
@@ -6118,20 +6513,36 @@ export function advanceSimulation(prevState: EngineState): {
             for (const m of aliveGrp) {
               if (m.alive && rollChance(getLightningStrikeChance(getKarmaLuckScore(m)))) {
                 recordHazardEncounter(m);
-                recordLightningStrike(m, phaseLabel);
-                locLogs.push({
-                  id: nextId('log'),
-                  category: 'weather',
-                  text: `Lightning splits the night sky and strikes ${m.name} dead!`,
-                  involvedIds: [m.id],
-                });
-                killTribute(
-                  state,
-                  m,
-                  'struck by lightning during a night thunderstorm',
-                  phaseLabel,
-                  locLogs
-                );
+                if (nightTheme.id === 'tundra') {
+                  locLogs.push({
+                    id: nextId('log'),
+                    category: 'weather',
+                    text: `A massive hailstone plunges through the night squall and strikes ${m.name} dead!`,
+                    involvedIds: [m.id],
+                  });
+                  killTribute(
+                    state,
+                    m,
+                    'struck dead by giant hailstones during a night hailstorm',
+                    phaseLabel,
+                    locLogs
+                  );
+                } else {
+                  recordLightningStrike(m, phaseLabel);
+                  locLogs.push({
+                    id: nextId('log'),
+                    category: 'weather',
+                    text: `Lightning splits the night sky and strikes ${m.name} dead!`,
+                    involvedIds: [m.id],
+                  });
+                  killTribute(
+                    state,
+                    m,
+                    'struck by lightning during a night thunderstorm',
+                    phaseLabel,
+                    locLogs
+                  );
+                }
               }
             }
           }
@@ -6259,8 +6670,19 @@ export function advanceSimulation(prevState: EngineState): {
     outroLogs.length > 0 ? undefined : nightLocLogsByLoc
   );
 
+  // Cold-Blooded Survivor achievement: at least 1 tribute survives a night that is both a Freezing Night and a Hailstorm (Tundra)
+  if (
+    isFreezingNight &&
+    isThunderstorm &&
+    nightTheme.id === 'tundra' &&
+    state.tributeOrder.some((id) => state.tributes[id]?.alive)
+  ) {
+    state.achievementFlags.coldBloodedSurvivor = true;
+  }
+
   for (const loc of PHASE_LOCATION_ORDER) {
     if (nightLocLogsByLoc[loc].length > 0) {
+      consolidateFallenLootLogs(nightLocLogsByLoc[loc]);
       locationSections.push({ location: loc, entries: nightLocLogsByLoc[loc] });
     }
   }
@@ -6326,12 +6748,22 @@ export function advanceSimulation(prevState: EngineState): {
 export type GamemakerAction =
   | { type: 'queue_overrides'; overrides: Partial<GamemakerOverrides> }
   | {
+      type: 'queue_encounter';
+      tributeId: string;
+      kind: GamemakerQueuedEncounterKind;
+      label?: string;
+    }
+  | { type: 'remove_queued_encounter'; encounterId: string }
+  | {
       type: 'sponsor_gift';
       tributeId: string;
       gift: 'food_water' | 'medicine' | 'weapon' | 'armor' | 'antipsychotics' | 'nightlock';
     }
   | { type: 'spotlight'; tributeId: string }
-  | { type: 'heal_injury'; tributeId: string };
+  | { type: 'heal_injury'; tributeId: string }
+  | { type: 'place_bounty'; tributeId: string; reason?: string }
+  | { type: 'clear_bounty'; tributeId: string }
+  | { type: 'trigger_tracker_sweep' };
 
 export function applyGamemakerAction(
   prevState: EngineState,
@@ -6365,9 +6797,23 @@ export function applyGamemakerAction(
       ...state.gamemakerOverrides,
       ...action.overrides,
     };
-    if (action.overrides.forceWeather) {
+    const weatherList =
+      action.overrides.forceWeathers && action.overrides.forceWeathers.length > 0
+        ? action.overrides.forceWeathers
+        : action.overrides.forceWeather
+        ? [action.overrides.forceWeather]
+        : [];
+    if (weatherList.length > 0) {
       state.gamemakerActionsUsed.weather = true;
-      state.gamemakerActionsUsed.log.push(`${phaseTag}: Forced weather (${action.overrides.forceWeather})`);
+      const formatW = (w: GamemakerForcedWeather) =>
+        state.config.arenaThemeId === 'tundra' && w === 'rain'
+          ? 'snow'
+          : state.config.arenaThemeId === 'tundra' && w === 'thunderstorm'
+          ? 'hailstorm'
+          : w;
+      state.gamemakerActionsUsed.log.push(
+        `${phaseTag}: Forced weather (${weatherList.map(formatW).join(' + ')})`
+      );
     }
     if (action.overrides.forceArenaEvent || action.overrides.forceFinalEvent) {
       state.gamemakerActionsUsed.arenaEvent = true;
@@ -6395,6 +6841,56 @@ export function applyGamemakerAction(
     };
   }
 
+  if (action.type === 'trigger_tracker_sweep') {
+    const nextVal = !state.gamemakerOverrides.queueTrackerSweep;
+    state.gamemakerOverrides.queueTrackerSweep = nextVal;
+    if (nextVal) {
+      state.gamemakerActionsUsed.log.push(`${phaseTag}: Queued Capitol Tracker Drone Sweep`);
+    }
+    return {
+      engineState: state,
+      rosterSnapshot: buildRosterSnapshot(state),
+    };
+  }
+
+  if (action.type === 'remove_queued_encounter') {
+    const existing = state.gamemakerOverrides.queuedEncounters ?? [];
+    state.gamemakerOverrides.queuedEncounters = existing.filter(
+      (q) => q.id !== action.encounterId
+    );
+    return {
+      engineState: state,
+      rosterSnapshot: buildRosterSnapshot(state),
+    };
+  }
+
+  if (action.type === 'queue_encounter') {
+    const targetTribute = state.tributes[action.tributeId];
+    if (!targetTribute || !targetTribute.alive) {
+      return {
+        engineState: state,
+        rosterSnapshot: buildRosterSnapshot(state),
+      };
+    }
+    const existing = state.gamemakerOverrides.queuedEncounters ?? [];
+    // Replace any prior queued encounter for the same tribute so queue stays crisp and predictable
+    const filtered = existing.filter((q) => q.tributeId !== targetTribute.id);
+    filtered.push({
+      id: nextId('gm_enc'),
+      tributeId: targetTribute.id,
+      tributeName: targetTribute.name,
+      kind: action.kind,
+    });
+    state.gamemakerOverrides.queuedEncounters = filtered;
+    state.gamemakerActionsUsed.log.push(
+      `${phaseTag}: Queued encounter (${action.label ?? action.kind}) → ${targetTribute.name}`
+    );
+    return {
+      engineState: state,
+      rosterSnapshot: buildRosterSnapshot(state),
+    };
+  }
+
   const target = state.tributes[action.tributeId];
   if (!target || !target.alive) {
     return {
@@ -6405,9 +6901,31 @@ export function applyGamemakerAction(
 
   let logEntry: LogEntry | undefined;
 
-  if (action.type === 'sponsor_gift') {
+  if (action.type === 'place_bounty') {
+    const reason = action.reason?.trim() || 'Capitol Priority Target';
+    target.hasCapitolBounty = true;
+    target.capitolBountyReason = reason;
+    state.gamemakerActionsUsed.log.push(`${phaseTag}: Placed Capitol Bounty → ${target.name} (${reason})`);
+    logEntry = {
+      id: nextId('log'),
+      category: 'gamemaker',
+      text: `Capitol Bounty Declared! The Gamemakers place a live bounty on ${target.name} (${reason})—betrayal odds double, allies recoil, and whoever kills ${getPronouns(target).obj} wins massive sponsor favor (+5 popularity)!`,
+      involvedIds: [target.id],
+    };
+  } else if (action.type === 'clear_bounty') {
+    target.hasCapitolBounty = false;
+    target.capitolBountyReason = null;
+    state.gamemakerActionsUsed.log.push(`${phaseTag}: Lifted Capitol Bounty → ${target.name}`);
+    logEntry = {
+      id: nextId('log'),
+      category: 'gamemaker',
+      text: `Capitol Decree: The Gamemakers rescind the active bounty on ${target.name}.`,
+      involvedIds: [target.id],
+    };
+  } else if (action.type === 'sponsor_gift') {
     state.gamemakerActionsUsed.supplyDrop = true;
     state.gamemakerActionsUsed.log.push(`${phaseTag}: Supply Drop (${action.gift}) → ${target.name}`);
+    const biomeId = state.config.arenaThemeId ?? 'classic';
     if (action.gift === 'food_water') {
       addFoodToTribute(target, 6, true);
       addWaterToTribute(target, 1.5, true);
@@ -6445,12 +6963,15 @@ export function applyGamemakerAction(
         involvedIds: [target.id],
       };
     } else if (action.gift === 'weapon') {
-      const preferred =
+      const basePreferred =
         target.combatStatPreference === 'strength'
-          ? 'longsword'
+          ? rollChance(0.5)
+            ? 'battleaxe'
+            : 'longsword'
           : target.combatStatPreference === 'dex'
           ? 'crossbow'
           : 'shortsword';
+      const preferred = resolveBiomeWeaponId(basePreferred, biomeId);
       target.weaponId = preferred;
       logEntry = {
         id: nextId('log'),
@@ -6459,11 +6980,12 @@ export function applyGamemakerAction(
         involvedIds: [target.id],
       };
     } else if (action.gift === 'armor') {
-      target.armorId = 'chainmail';
+      const dropArmorId = resolveBiomeArmorId('chainmail', biomeId);
+      target.armorId = dropArmorId;
       logEntry = {
         id: nextId('log'),
         category: 'gamemaker',
-        text: `Gamemaker Drop: A silver parachute delivers Chainmail Armor to ${target.name}!`,
+        text: `Gamemaker Drop: A silver parachute delivers ${ARMORS[dropArmorId]?.name ?? 'Heavy Armor'} to ${target.name}!`,
         involvedIds: [target.id],
       };
     }

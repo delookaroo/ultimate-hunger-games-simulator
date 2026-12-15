@@ -24,6 +24,7 @@ import {
   getPronouns,
   pickRandom,
   rollChance,
+  shuffle,
   v,
 } from './weaponsAndText';
 import { refreshAllTributePeaks, updateTributePeaks } from './trophies';
@@ -1078,7 +1079,33 @@ export function runPreGameTrainingPhase(
       });
     }
 
-    if (interviewSpotlightCount === 0 && living.length > 0) {
+    // Non-combat rivalry action: tributes with pre-game rivals may publicly smear them on stage
+    let rivalSmearsLogged = 0;
+    for (const t of shuffle([...living])) {
+      if (rivalSmearsLogged >= 2) break;
+      const rivalEntry = t.hatedTributes.find((h) => h.kind === 'pre_game_rival');
+      if (!rivalEntry) continue;
+      const rival = state.tributes[rivalEntry.targetId];
+      if (!rival || !rival.alive) continue;
+      const smearChance = t.morality === 'evil' ? 0.3 : t.morality === 'neutral' ? 0.18 : 0.08;
+      if (rollChance(smearChance)) {
+        rivalSmearsLogged += 1;
+        const drop = t.cha >= 3 ? 2 : 1;
+        grantTrainingSpotlight(rival, -drop);
+        interviewDeltas[rival.id] = (interviewDeltas[rival.id] ?? 0) - drop;
+        logs.push({
+          id: nextId('log'),
+          category: 'social',
+          text: pickRandom([
+            `Capitol Interview Smear: On stage with Caesar, ${t.name} (D${t.district}) mockingly exposes ${rival.name}'s (D${rival.district}) training-floor blunders to roaring audience laughter (-${drop} popularity for ${rival.name})!`,
+            `Capitol Interview Smear: ${t.name} (D${t.district}) hijacks ${getPronouns(t).poss} interview to brand rival ${rival.name} (D${rival.district}) a fraud, souring Capitol sponsors against ${getPronouns(rival).obj} (-${drop} popularity for ${rival.name})!`,
+          ]),
+          involvedIds: [t.id, rival.id],
+        });
+      }
+    }
+
+    if (interviewSpotlightCount === 0 && rivalSmearsLogged === 0 && living.length > 0) {
       logs.push({
         id: nextId('log'),
         category: 'social',

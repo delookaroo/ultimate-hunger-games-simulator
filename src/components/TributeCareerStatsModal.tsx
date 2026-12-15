@@ -187,6 +187,13 @@ export const TributeCareerStatsModal: React.FC<TributeCareerStatsModalProps> = (
                   {tributeName}
                 </h2>
                 <TributeMasteryIcons
+                  isPastVictor={wins > 0}
+                  pastWins={wins}
+                  isVictorQuellWinner={
+                    (seasonRecord?.victorQuellWins ?? 0) > 0 ||
+                    earnedBadgeSet.has('all_star_victor')
+                  }
+                  victorQuellWins={seasonRecord?.victorQuellWins ?? 0}
                   isInductedLegend={isInducted}
                   hasAllBadges={allBadgesEarned}
                   size="md"

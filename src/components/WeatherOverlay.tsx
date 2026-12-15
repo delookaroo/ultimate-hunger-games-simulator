@@ -1,8 +1,9 @@
 import React from 'react';
-import { PageWeatherState } from '../engine/types';
+import { ArenaThemeId, PageWeatherState } from '../engine/types';
 
 interface WeatherOverlayProps {
   activeWeather?: PageWeatherState;
+  arenaThemeId?: ArenaThemeId;
   variant?: 'banner' | 'map';
 }
 
@@ -26,12 +27,19 @@ const RAIN_STREAKS = Array.from({ length: 42 }, (_, idx) => {
   };
 });
 
-const SNOW_FLAKES = Array.from({ length: 24 }, (_, idx) => ({
+const SNOW_FLAKES = Array.from({ length: 30 }, (_, idx) => ({
   left: `${((idx * 13 + 4) % 96) + 2}%`,
   delay: `-${((idx * 0.43) % 4.8).toFixed(2)}s`,
   dur: `${(3.4 + (idx % 5) * 0.45).toFixed(2)}s`,
   blizzDur: `${(1.7 + (idx % 4) * 0.25).toFixed(2)}s`,
   size: 2.5 + (idx % 4),
+}));
+
+const HAIL_STONES = Array.from({ length: 36 }, (_, idx) => ({
+  left: `${((idx * 17 + 3) % 96) + 2}%`,
+  delay: `-${((idx * 0.17) % 1.2).toFixed(2)}s`,
+  dur: `${(0.55 + (idx % 4) * 0.1).toFixed(2)}s`,
+  size: 3 + (idx % 3) * 1.5,
 }));
 
 const EMBERS = Array.from({ length: 16 }, (_, idx) => ({
@@ -88,6 +96,7 @@ const SCORPION_EYE_PAIRS = [
 
 export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
   activeWeather,
+  arenaThemeId = 'classic',
   variant = 'banner',
 }) => {
   if (!activeWeather) return null;
@@ -182,15 +191,26 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
     isCryoMistHazard ||
     hTag.includes('frost');
 
-  const isRain = Boolean(activeWeather.isRaining || activeWeather.isThunderstorm || hTag.includes('monsoon'));
-  const isStorm = Boolean(activeWeather.isThunderstorm || hTag.includes('monsoon'));
+  const isTundra = arenaThemeId === 'tundra';
+  const isTundraHail = Boolean(isTundra && activeWeather.isThunderstorm);
+  const isTundraSnow = Boolean(isTundra && activeWeather.isRaining && !activeWeather.isThunderstorm);
+
+  const isRain = Boolean(
+    (!isTundra && (activeWeather.isRaining || activeWeather.isThunderstorm)) || hTag.includes('monsoon')
+  );
+  const isStorm = Boolean(
+    (!isTundra && activeWeather.isThunderstorm) || hTag.includes('monsoon')
+  );
   const isFog = Boolean(activeWeather.isFoggy);
   const isHeat = Boolean(activeWeather.isHeatwave || isSolarFlare);
-  const isCold = Boolean(activeWeather.isFreezingNight || isBlizzard || isCrevasseHazard);
+  const isCold = Boolean(
+    activeWeather.isFreezingNight || isBlizzard || isCrevasseHazard || isTundraSnow
+  );
   const isBloodMoon = Boolean(activeWeather.isBloodMoon);
 
   if (
     !isRain &&
+    !isTundraHail &&
     !isFog &&
     !isHeat &&
     !isCold &&
@@ -659,7 +679,36 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
         </>
       )}
 
-      {/* Freezing Night / Blizzard / Cryo-Mist falling snow squalls */}
+      {/* Tundra Hailstorm driving ice pellets */}
+      {isTundraHail && (
+        <div className="absolute inset-0">
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(15,23,42,0.34) 0%, rgba(125,211,252,0.14) 55%, rgba(15,23,42,0.32) 100%)',
+            }}
+          />
+          {(variant === 'map' ? HAIL_STONES.slice(0, 20) : HAIL_STONES).map((stone, i) => (
+            <span
+              key={`hail-${i}`}
+              className="weather-rain-streak absolute top-0 rounded-full bg-sky-100/95 shadow-[0_0_5px_rgba(224,242,254,0.9)]"
+              style={
+                {
+                  left: stone.left,
+                  width: `${stone.size}px`,
+                  height: `${stone.size + 2}px`,
+                  '--delay': stone.delay,
+                  '--dur': stone.dur,
+                  '--op': 0.9,
+                } as React.CSSProperties
+              }
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Freezing Night / Tundra Snowfall / Blizzard / Cryo-Mist falling snow */}
       {isCold && (
         <div className="absolute inset-0">
           <div

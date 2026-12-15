@@ -139,7 +139,7 @@ export function pv(
   return party.length === 1 ? singular : plural;
 }
 
-const PLURAL_WEAPON_IDS = new Set(['daggers', 'throwing_axes', 'fists']);
+const PLURAL_WEAPON_IDS = new Set(['daggers', 'throwing_axes', 'chakram', 'fists']);
 
 export function formatWeaponWithArticle(weaponId: string): string {
   const wep = WEAPONS[weaponId];
@@ -1142,6 +1142,74 @@ export function generateKillBlowMessage(
         `stabbed through the back by ${a}'s trident`,
       ],
     ],
+    sickle: [
+      [
+        `${a} hooks ${vName}'s collar with ${ap.poss} sickle and draws the curved blade across ${vp.poss} throat.`,
+        `throat slit by ${a}'s sickle`,
+      ],
+      [
+        `${a} swings ${ap.poss} sickle in a tight arc, ripping deeply across ${vName}'s chest and dropping ${vp.obj} dead.`,
+        `slashed to death by ${a}'s sickle`,
+      ],
+      [
+        `${a} catches ${vName} off balance and buries the curved tip of ${ap.poss} sickle into ${vp.poss} neck.`,
+        `killed by ${a}'s sickle`,
+      ],
+      [
+        `${a} tears across ${vName}'s stomach with ${ap.poss} sickle in close quarters, ending the fight decisively.`,
+        `disemboweled by ${a}'s sickle`,
+      ],
+    ],
+    battleaxe: [
+      [
+        `${a} brings ${ap.poss} heavy battleaxe down in a thunderous cleave, splitting ${vName}'s collarbone and killing ${vp.obj} instantly.`,
+        `cleaved down by ${a}'s battleaxe`,
+      ],
+      [
+        `${a} swings ${ap.poss} battleaxe in a brutal horizontal arc that takes ${vName} clean off ${vp.poss} feet and ends ${vp.poss} life.`,
+        `beheaded by ${a}'s battleaxe`,
+      ],
+      [
+        `${a} overpowers ${vName}'s guard and drives the broad blade of ${ap.poss} battleaxe deep into ${vp.poss} chest.`,
+        `hacked down by ${a}'s battleaxe`,
+      ],
+      [
+        `${a} delivers a bone-splitting overhead chop with ${ap.poss} battleaxe, killing ${vName} on the spot.`,
+        `cut down by ${a}'s battleaxe`,
+      ],
+    ],
+    crafted_blowdart: [
+      [
+        `${a} raises ${ap.poss} blowdart gun and sends a nightlock-laced dart straight into ${vName}'s throat; ${vName} gasps, collapses, and dies within seconds.`,
+        `killed by a poisoned dart from ${a}'s blowdart gun`,
+      ],
+      [
+        `${a} fires a silent dart from ${ap.poss} blowdart gun into ${vName}'s neck—the nightlock toxin stops ${vp.poss} heart almost immediately.`,
+        `poisoned to death by ${a}'s blowdart gun`,
+      ],
+      [
+        `With a sharp exhale, ${a} shoots a nightlock dart straight through ${vName}'s eye from ${ap.poss} blowdart gun, dropping ${vp.obj} dead.`,
+        `shot dead by ${a}'s blowdart gun`,
+      ],
+    ],
+    javelin: [
+      [
+        `${a} launches ${ap.poss} javelin in a blistering arc, impaling ${vName} straight through the chest and pinning ${vp.obj} dead to the ground.`,
+        `impaled by ${a}'s thrown javelin`,
+      ],
+      [
+        `From twenty paces away, ${a} hurls ${ap.poss} javelin straight into ${vName}'s throat, killing ${vp.obj} on impact.`,
+        `pierced through the throat by ${a}'s javelin`,
+      ],
+      [
+        `${a} plants ${ap.poss} feet and drives ${ap.poss} javelin clean through ${vName}'s heart with a lethal throw.`,
+        `skewered by ${a}'s javelin`,
+      ],
+      [
+        `${a} catches ${vName} mid-stride with a whistling throw of ${ap.poss} javelin, puncturing ${vp.poss} torso and dropping ${vp.obj} lifeless.`,
+        `killed by ${a}'s javelin`,
+      ],
+    ],
   };
 
   type TaggedKillEntry = { message: string; causeOfDeath: string; isGruesomeEvil?: boolean };
@@ -1169,13 +1237,76 @@ export function generateKillBlowMessage(
     pool = [...pool, ...evilPool, ...evilPool];
   }
 
-  const entry: TaggedKillEntry =
-    pool.length > 0
-      ? pickRandom(pool)
-      : {
-          message: `${a} kills ${vName} with ${wepPhrase}.`,
-          causeOfDeath: `killed by ${a}'s ${wepName}`,
-        };
+  // Vivid fallback templates for biome-specific weapons based on damage type & style
+  if (pool.length === 0) {
+    if (weapon.style === 'thrown') {
+      pool = toTagged([
+        [
+          `${a} whips ${wepPhrase} through the air, catching ${vName} cleanly in the chest and dropping ${vp.obj} dead.`,
+          `struck down by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} hurls ${wepPhrase} with lethal precision, slicing straight across ${vName}'s throat.`,
+          `killed by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} closes in and finishes ${vName} with a savage close-range strike of ${wepPhrase}.`,
+          `slain by ${a}'s ${wepName}`,
+        ],
+      ]);
+    } else if (weapon.damageType === 'slash') {
+      pool = toTagged([
+        [
+          `${a} swings ${wepPhrase} in a fierce arc, carving across ${vName}'s throat and ending the fight.`,
+          `slashed to death by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} breaks through ${vName}'s defense and cleaves deeply into ${vp.poss} chest with ${wepPhrase}.`,
+          `cut down by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} hacks ${vName} down with a lethal sweep of ${wepPhrase}, killing ${vp.obj} on the spot.`,
+          `killed by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} opens a fatal gash across ${vName}'s torso with ${wepPhrase}, dropping ${vp.obj} motionless.`,
+          `slain by ${a}'s ${wepName}`,
+        ],
+      ]);
+    } else if (weapon.damageType === 'puncture') {
+      pool = toTagged([
+        [
+          `${a} drives ${wepPhrase} straight through ${vName}'s chest, killing ${vp.obj} instantly.`,
+          `impaled by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} lunges forward and plunges ${wepPhrase} into ${vName}'s throat, ending ${vp.poss} life.`,
+          `stabbed to death by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} catches ${vName} off guard and buries ${wepPhrase} deep in ${vp.poss} side, dropping ${vp.obj} dead.`,
+          `killed by ${a}'s ${wepName}`,
+        ],
+      ]);
+    } else {
+      pool = toTagged([
+        [
+          `${a} brings ${wepPhrase} down onto ${vName}'s skull with crushing force, killing ${vp.obj} immediately.`,
+          `bludgeoned to death by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} smashes ${wepPhrase} into ${vName}'s chest, caving in ${vp.poss} ribs and ending the fight.`,
+          `crushed by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} knocks ${vName} to the ground and delivers a fatal strike with ${wepPhrase}.`,
+          `killed by ${a}'s ${wepName}`,
+        ],
+      ]);
+    }
+  }
+
+  const entry: TaggedKillEntry = pickRandom(pool);
 
   return entry;
 }
@@ -1467,12 +1598,92 @@ export function generateWoundMessage(
         `${a} punctures ${vName}'s midsection with a glancing lunge of ${ap.poss} trident.`,
       ],
     },
+    sickle: {
+      arm: [
+        `${a} hooks ${ap.poss} sickle across ${vName}'s ${partLabel}, tearing open a deep curved slash.`,
+        `${a} rakes the crescent blade of ${ap.poss} sickle down ${vName}'s ${partLabel}.`,
+        `${a} slices deeply into ${vName}'s ${partLabel} with a quick flick of ${ap.poss} sickle.`,
+      ],
+      leg: [
+        `${a} sweeps ${ap.poss} sickle low across ${vName}'s ${partLabel}, opening a bleeding gash.`,
+        `${a} hooks ${vName}'s ${partLabel} with ${ap.poss} sickle and rips a deep cut along the muscle.`,
+        `${a} slashes ${vName}'s ${partLabel} with ${ap.poss} sickle, forcing ${vp.obj} to stagger.`,
+      ],
+      stomach: [
+        `${a} draws the curved blade of ${ap.poss} sickle across ${vName}'s stomach, leaving a deep cut.`,
+        `${a} rakes ${ap.poss} sickle across ${vName}'s abdomen, opening a nasty gash.`,
+        `${a} slashes across ${vName}'s midsection with ${ap.poss} sickle.`,
+      ],
+    },
+    battleaxe: {
+      arm: [
+        `${a} hacks into ${vName}'s ${partLabel} with ${ap.poss} battleaxe, tearing a deep gash.`,
+        `${a} catches ${vName}'s ${partLabel} with a brutal chop of ${ap.poss} battleaxe.`,
+        `${a} slices deeply through ${vName}'s ${partLabel} with a heavy swing of ${ap.poss} battleaxe.`,
+      ],
+      leg: [
+        `${a} cleaves a deep cut into ${vName}'s ${partLabel} with a low sweep of ${ap.poss} battleaxe.`,
+        `${a} hacks across ${vName}'s ${partLabel} with ${ap.poss} battleaxe, buckling ${vp.poss} stance.`,
+        `${a} gouges a wide bleeding wound across ${vName}'s ${partLabel} with ${ap.poss} battleaxe.`,
+      ],
+      stomach: [
+        `${a} drags the broad edge of ${ap.poss} battleaxe across ${vName}'s stomach, leaving a ragged gash.`,
+        `${a} lands a vicious glancing cleave across ${vName}'s abdomen with ${ap.poss} battleaxe.`,
+        `${a} opens a deep bleeding slash across ${vName}'s belly with ${ap.poss} battleaxe.`,
+      ],
+    },
+    crafted_blowdart: {
+      arm: [
+        `${a} blows a nightlock-tipped dart into ${vName}'s ${partLabel} from ${ap.poss} blowdart gun.`,
+        `${a} tags ${vName}'s ${partLabel} with a venomous dart from ${ap.poss} blowdart gun.`,
+      ],
+      leg: [
+        `${a} fires a nightlock-laced dart into ${vName}'s ${partLabel} from ${ap.poss} blowdart gun.`,
+        `${a} catches ${vName}'s ${partLabel} with a silent poisoned dart from ${ap.poss} blowdart gun.`,
+      ],
+      stomach: [
+        `${a} sends a nightlock dart from ${ap.poss} blowdart gun sinking into ${vName}'s torso.`,
+        `${a} lands a venomous dart from ${ap.poss} blowdart gun in ${vName}'s side.`,
+      ],
+    },
+    javelin: {
+      arm: [
+        `${a} hurls ${ap.poss} javelin into ${vName}'s ${partLabel}, leaving a deep puncture wound.`,
+        `${a} catches ${vName}'s ${partLabel} with a glancing throw of ${ap.poss} javelin, piercing clean through muscle.`,
+        `${a} drives the pointed tip of ${ap.poss} javelin into ${vName}'s ${partLabel}.`,
+      ],
+      leg: [
+        `${a} launches ${ap.poss} javelin low, puncturing ${vName}'s ${partLabel} and making ${vp.obj} stumble.`,
+        `${a} pierces ${vName}'s ${partLabel} with a razor-accurate javelin throw.`,
+        `${a} sinks the barbed head of ${ap.poss} javelin into ${vName}'s ${partLabel}.`,
+      ],
+      stomach: [
+        `${a} hurls ${ap.poss} javelin into ${vName}'s side, tearing a nasty puncture wound across ${vp.poss} abdomen.`,
+        `${a} catches ${vName} across the midsection with a fast javelin throw, puncturing ${vp.poss} stomach.`,
+        `${a} drives ${ap.poss} javelin deep into ${vName}'s flank before ${vp.subj} can twist aside.`,
+      ],
+    },
   };
 
   const options = templates[weapon.id]?.[zone];
-  const message = options
-    ? pickRandom(options)
-    : `${a} inflicts a ${woundType} on ${vName}'s ${partLabel} with ${ap.poss} ${weapon.name.toLowerCase()}.`;
+  const wepLower = weapon.name.toLowerCase();
+  const fallbackPool =
+    weapon.damageType === 'blunt'
+      ? [
+          `${a} smashes ${ap.poss} ${wepLower} into ${vName}'s ${partLabel}, leaving a ${woundType}.`,
+          `${a} lands a heavy strike against ${vName}'s ${partLabel} with ${ap.poss} ${wepLower}, fracturing it.`,
+        ]
+      : weapon.damageType === 'slash'
+      ? [
+          `${a} slashes a ${woundType} across ${vName}'s ${partLabel} with ${ap.poss} ${wepLower}.`,
+          `${a} carves deeply into ${vName}'s ${partLabel} with a fierce sweep of ${ap.poss} ${wepLower}.`,
+        ]
+      : [
+          `${a} drives ${ap.poss} ${wepLower} into ${vName}'s ${partLabel}, leaving a ${woundType}.`,
+          `${a} punctures ${vName}'s ${partLabel} with a sharp thrust of ${ap.poss} ${wepLower}.`,
+        ];
+
+  const message = options ? pickRandom(options) : pickRandom(fallbackPool);
 
   return { message, woundType, isBlunt };
 }

@@ -117,6 +117,18 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
 
         {/* Body */}
         <div className="p-6 overflow-y-auto space-y-5 text-sm">
+          {tribute.alive && tribute.hasCapitolBounty && (
+            <div className="p-3.5 rounded-lg bg-[#EF4444]/15 border border-[#EF4444]/50 text-xs text-[#FECACA] flex items-start gap-2.5">
+              <Skull className="w-4 h-4 text-[#F87171] shrink-0 mt-0.5" />
+              <div>
+                <span className="font-semibold text-[#FCA5A5]">Capitol Bounty Active: </span>
+                {tribute.capitolBountyReason ?? 'Priority Target'} — 2× teammate betrayal risk,
+                halved alliance persuasion odds, reduced sparing odds, and +5 popularity to whoever
+                eliminates this tribute.
+              </div>
+            </div>
+          )}
+
           {!tribute.alive && tribute.causeOfDeath && (
             <div className="p-3.5 rounded-lg bg-[#EF4444]/10 border border-[#EF4444]/30 text-xs text-[#FECACA] flex items-start gap-2.5">
               <Skull className="w-4 h-4 text-[#F87171] shrink-0 mt-0.5" />

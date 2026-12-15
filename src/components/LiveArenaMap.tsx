@@ -169,15 +169,15 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
   }
   if (activeWeather?.isThunderstorm) {
     weatherLabels.push({
-      label: 'Thunderstorm',
-      Icon: CloudLightning,
-      color: 'text-[#F59E0B]',
+      label: theme.id === 'tundra' ? 'Hailstorm' : 'Thunderstorm',
+      Icon: theme.id === 'tundra' ? Snowflake : CloudLightning,
+      color: theme.id === 'tundra' ? 'text-[#BAE6FD]' : 'text-[#F59E0B]',
     });
   } else if (activeWeather?.isRaining) {
     weatherLabels.push({
-      label: 'Rain',
-      Icon: CloudRain,
-      color: 'text-[#38BDF8]',
+      label: theme.id === 'tundra' ? 'Snowfall' : 'Rain',
+      Icon: theme.id === 'tundra' ? Snowflake : CloudRain,
+      color: theme.id === 'tundra' ? 'text-[#E0F2FE]' : 'text-[#38BDF8]',
     });
   }
   if (activeWeather?.isHeatwave) {
@@ -231,7 +231,11 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
           }}
         />
       )}
-      <WeatherOverlay activeWeather={activeWeather} variant="map" />
+      <WeatherOverlay
+        activeWeather={activeWeather}
+        arenaThemeId={arenaThemeId}
+        variant="map"
+      />
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <button

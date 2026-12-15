@@ -1787,6 +1787,16 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                                 <TributeAvatar src={rec.avatarUrl} name={rec.name} size="xs" />
                                 <span className="font-semibold text-[#F8FAFC]">{rec.name}</span>
                                 <TributeMasteryIcons
+                                  isPastVictor={rec.wins > 0 || (hallOfFameStore.tributes[rec.key]?.wins ?? 0) > 0}
+                                  pastWins={Math.max(rec.wins, hallOfFameStore.tributes[rec.key]?.wins ?? 0)}
+                                  isVictorQuellWinner={
+                                    (rec.victorQuellWins ?? 0) > 0 ||
+                                    (hallOfFameStore.lifetimeStats.victorQuellChampions?.[rec.key]?.wins ?? 0) > 0
+                                  }
+                                  victorQuellWins={Math.max(
+                                    rec.victorQuellWins ?? 0,
+                                    hallOfFameStore.lifetimeStats.victorQuellChampions?.[rec.key]?.wins ?? 0
+                                  )}
                                   isInductedLegend={Boolean(
                                     hallOfFameStore.tributes[rec.key]?.inducted
                                   )}
@@ -2329,13 +2339,15 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
             <SlidersHorizontal className="w-4 h-4 text-[#D4AF37] shrink-0" />
             <div className="min-w-0">
               <h2 className="text-base font-bold text-[#F8FAFC]">
-                Apply Stats &amp; Traits to All Tributes
+                {lockedActiveCount > 0
+                  ? 'Apply Stats & Traits to Unlocked Tributes'
+                  : 'Apply Stats & Traits to All Tributes'}
               </h2>
               <p className="text-xs text-[#94A3B8]">
-                Set shared attribute scores, morality, courage, or pronouns across all{' '}
+                Set shared attribute scores, morality, courage, or pronouns across{' '}
                 {lockedActiveCount > 0
                   ? `${totalTributes - lockedActiveCount} unlocked`
-                  : totalTributes}{' '}
+                  : `all ${totalTributes}`}{' '}
                 active tributes at once.
               </p>
             </div>
@@ -2456,10 +2468,12 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   <button
                     type="button"
                     onClick={handleApplyStatsOnly}
-                    disabled={!isBulkStatsValid}
+                    disabled={!isBulkStatsValid || totalTributes - lockedActiveCount === 0}
                     className="px-3.5 py-2 text-xs font-semibold text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37] hover:text-[#D4AF37] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    Apply Stats to All
+                    {lockedActiveCount > 0
+                      ? `Apply Stats to Unlocked (${totalTributes - lockedActiveCount})`
+                      : 'Apply Stats to All'}
                   </button>
                   <button
                     type="button"
@@ -2605,10 +2619,12 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   <button
                     type="button"
                     onClick={handleApplyTraitsOnly}
-                    disabled={!hasTraitSelection}
+                    disabled={!hasTraitSelection || totalTributes - lockedActiveCount === 0}
                     className="px-3.5 py-2 text-xs font-semibold text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37] hover:text-[#D4AF37] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    Apply Traits to All
+                    {lockedActiveCount > 0
+                      ? `Apply Traits to Unlocked (${totalTributes - lockedActiveCount})`
+                      : 'Apply Traits to All'}
                   </button>
                 </div>
               </div>
@@ -2622,10 +2638,12 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
               <button
                 type="button"
                 onClick={handleApplyAll}
-                disabled={!isBulkStatsValid}
+                disabled={!isBulkStatsValid || totalTributes - lockedActiveCount === 0}
                 className="px-5 py-2 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Apply Stats &amp; Traits to All ({totalTributes})
+                {lockedActiveCount > 0
+                  ? `Apply Stats & Traits to Unlocked Tributes (${totalTributes - lockedActiveCount})`
+                  : `Apply Stats & Traits to All (${totalTributes})`}
               </button>
             </div>
           </div>
@@ -3074,20 +3092,49 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Final event window
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Nights when the Cornucopia finale triggers (default Night {getDefaultFinalEventWindowStart(tributesPerDistrict)} - Night {getDefaultFinalEventWindowStart(tributesPerDistrict) + 4})
+                  Trigger the Cornucopia finale by night window or remaining tribute count (default Night {getDefaultFinalEventWindowStart(tributesPerDistrict)} - Night {getDefaultFinalEventWindowStart(tributesPerDistrict) + 4})
                 </span>
                 <select
-                  value={simConfig.finalEventWindowStart}
-                  onChange={(e) =>
-                    updateConfig('finalEventWindowStart', Number(e.target.value))
+                  value={
+                    simConfig.finalEventTriggerMode && simConfig.finalEventTriggerMode !== 'day'
+                      ? simConfig.finalEventTriggerMode
+                      : `day:${simConfig.finalEventWindowStart}`
                   }
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val.startsWith('tributes_')) {
+                      onChangeSimConfig({
+                        ...simConfig,
+                        finalEventTriggerMode: val as
+                          | 'tributes_6'
+                          | 'tributes_5'
+                          | 'tributes_4'
+                          | 'tributes_3',
+                      });
+                    } else {
+                      const startNum = Number(val.replace('day:', ''));
+                      onChangeSimConfig({
+                        ...simConfig,
+                        finalEventTriggerMode: 'day',
+                        finalEventWindowStart: Number.isFinite(startNum) ? startNum : 16,
+                      });
+                    }
+                  }}
                   className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
                 >
-                  {FINAL_EVENT_WINDOW_STARTS.map((start) => (
-                    <option key={start} value={start}>
-                      Night {start} - Night {start + 4}
-                    </option>
-                  ))}
+                  <optgroup label="By Night Window">
+                    {FINAL_EVENT_WINDOW_STARTS.map((start) => (
+                      <option key={start} value={`day:${start}`}>
+                        Night {start} - Night {start + 4}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="By Remaining Tributes (Night 2+)">
+                    <option value="tributes_6">When ≤ 6 Tributes Remain</option>
+                    <option value="tributes_5">When ≤ 5 Tributes Remain</option>
+                    <option value="tributes_4">When ≤ 4 Tributes Remain</option>
+                    <option value="tributes_3">When ≤ 3 Tributes Remain</option>
+                  </optgroup>
                 </select>
               </label>
 
@@ -3472,22 +3519,32 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                                   ? t.name
                                   : `Unassigned Tribute ${t.slot}`}
                               </span>
-                              {t.isEdited && (
-                                <TributeMasteryIcons
-                                  isInductedLegend={isInductedLegend}
-                                  hasAllBadges={hasAllBadges}
-                                  size="xs"
-                                />
-                              )}
-                              {t.isEdited && ((t.pastWins ?? 0) > 0 || (seasonRec?.wins ?? 0) > 0) && (
-                                <span
-                                  className="inline-flex items-center gap-0.5 text-[10px] font-mono font-semibold text-[#F5D76E] shrink-0"
-                                  title={`Returning Champion (${Math.max(t.pastWins ?? 0, seasonRec?.wins ?? 0)} prior win${Math.max(t.pastWins ?? 0, seasonRec?.wins ?? 0) === 1 ? '' : 's'})`}
-                                >
-                                  <Crown className="w-3 h-3 text-[#D4AF37]" />
-                                  {Math.max(t.pastWins ?? 0, seasonRec?.wins ?? 0)}x
-                                </span>
-                              )}
+                              {t.isEdited && (() => {
+                                const pastWinsCount = Math.max(
+                                  t.pastWins ?? 0,
+                                  seasonRec?.wins ?? 0,
+                                  hofRec?.wins ?? 0
+                                );
+                                const vqWinsCount = Math.max(
+                                  t.victorQuellWins ?? 0,
+                                  seasonRec?.victorQuellWins ?? 0,
+                                  nameKey
+                                    ? hallOfFameStore.lifetimeStats.victorQuellChampions?.[nameKey]?.wins ?? 0
+                                    : 0
+                                );
+                                return (
+                                  <TributeMasteryIcons
+                                    isPastVictor={pastWinsCount > 0}
+                                    pastWins={pastWinsCount}
+                                    isVictorQuellWinner={vqWinsCount > 0}
+                                    victorQuellWins={vqWinsCount}
+                                    isInductedLegend={isInductedLegend}
+                                    hasAllBadges={hasAllBadges}
+                                    showWinCount
+                                    size="xs"
+                                  />
+                                );
+                              })()}
                               {isLocked && (
                                 <span className="text-[10px] font-medium text-[#D4AF37] uppercase tracking-wider shrink-0">
                                   Kept
@@ -3731,6 +3788,22 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                                 {st.name}
                               </span>
                               <TributeMasteryIcons
+                                isPastVictor={
+                                  (hofRec?.wins ?? 0) > 0 ||
+                                  (seasonStats.tributes[st.key]?.wins ?? 0) > 0
+                                }
+                                pastWins={Math.max(
+                                  hofRec?.wins ?? 0,
+                                  seasonStats.tributes[st.key]?.wins ?? 0
+                                )}
+                                isVictorQuellWinner={
+                                  (seasonStats.tributes[st.key]?.victorQuellWins ?? 0) > 0 ||
+                                  (hallOfFameStore.lifetimeStats.victorQuellChampions?.[st.key]?.wins ?? 0) > 0
+                                }
+                                victorQuellWins={Math.max(
+                                  seasonStats.tributes[st.key]?.victorQuellWins ?? 0,
+                                  hallOfFameStore.lifetimeStats.victorQuellChampions?.[st.key]?.wins ?? 0
+                                )}
                                 isInductedLegend={Boolean(hofRec?.inducted)}
                                 hasAllBadges={hasAll}
                                 size="xs"

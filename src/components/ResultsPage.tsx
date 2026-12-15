@@ -1017,6 +1017,22 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                               {entry.name}
                             </span>
                             <TributeMasteryIcons
+                              isPastVictor={
+                                entry.wins > 0 ||
+                                (hallOfFameStore?.tributes[entry.key]?.wins ?? 0) > 0
+                              }
+                              pastWins={Math.max(
+                                entry.wins,
+                                hallOfFameStore?.tributes[entry.key]?.wins ?? 0
+                              )}
+                              isVictorQuellWinner={
+                                (entry.victorQuellWins ?? 0) > 0 ||
+                                (hallOfFameStore?.lifetimeStats.victorQuellChampions?.[entry.key]?.wins ?? 0) > 0
+                              }
+                              victorQuellWins={Math.max(
+                                entry.victorQuellWins ?? 0,
+                                hallOfFameStore?.lifetimeStats.victorQuellChampions?.[entry.key]?.wins ?? 0
+                              )}
                               isInductedLegend={Boolean(
                                 hallOfFameStore?.tributes[entry.key]?.inducted
                               )}

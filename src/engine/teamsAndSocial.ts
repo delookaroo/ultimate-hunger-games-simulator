@@ -672,6 +672,32 @@ function createSecretAffairRecord(
     romanceRecordId: romId,
   };
   state.secretAffairs.push(affairRec);
+  for (const participant of [partnerA, partnerB]) {
+    const partnerIdSet = new Set<string>();
+    for (const pid of getPartnerIds(participant)) {
+      if (pid !== participant.id && state.tributes[pid]?.alive) {
+        partnerIdSet.add(pid);
+      }
+    }
+    let activeAffairCount = 0;
+    for (const sa of state.secretAffairs) {
+      const mIds = getSecretAffairMemberIds(sa);
+      if (!mIds.includes(participant.id)) continue;
+      activeAffairCount += 1;
+      for (const oid of mIds) {
+        if (oid !== participant.id && state.tributes[oid]?.alive) {
+          partnerIdSet.add(oid);
+        }
+      }
+    }
+    participant.maxConcurrentRomances = Math.max(
+      participant.maxConcurrentRomances ?? 0,
+      partnerIdSet.size
+    );
+    if (activeAffairCount >= 1 && partnerIdSet.size >= 3) {
+      state.achievementFlags.sidePiece = true;
+    }
+  }
   return affairRec;
 }
 
@@ -2027,11 +2053,18 @@ export function getPersuadeAttemptHateMultiplier(
   targetParty: TributeState[],
   options?: { detachSingleOffering?: boolean }
 ): number {
-  if (state.config.hatePersuasionPenaltiesEnabled === false) return 1;
   const expandedOffering = options?.detachSingleOffering
     ? offeringParty.filter((t) => t.alive)
     : getExpandedTeamParty(state, offeringParty);
   const expandedTarget = getExpandedTeamParty(state, targetParty);
+
+  const bountyMult =
+    expandedOffering.some((t) => t.alive && t.hasCapitolBounty) ||
+    expandedTarget.some((t) => t.alive && t.hasCapitolBounty)
+      ? 0.5
+      : 1;
+
+  if (state.config.hatePersuasionPenaltiesEnabled === false) return bountyMult;
 
   let hasKilledLover = false;
   let hasKilledAlly = false;
@@ -2057,9 +2090,9 @@ export function getPersuadeAttemptHateMultiplier(
     if (hasKilledLover) break;
   }
 
-  if (hasKilledLover) return 0.25;
-  if (hasKilledAlly) return 0.5;
-  return 1;
+  if (hasKilledLover) return 0.25 * bountyMult;
+  if (hasKilledAlly) return 0.5 * bountyMult;
+  return bountyMult;
 }
 
 function pickLeaderBetweenTwo(a: TributeState, b: TributeState): TributeState {
@@ -5960,15 +5993,25 @@ export function finalizeBetrayalAllyKillBadDeeds(
   if (betrayalKillDeedsFinalized.has(betrayalRec)) return;
   betrayalKillDeedsFinalized.add(betrayalRec);
 
+  if (deathRecords.length === 0) return;
+
+  const targetIdSet = new Set(betrayalRec.targetIds);
+  const killedTargetInBetrayal = deathRecords.some(
+    (d) => Boolean(d.tributeId) && d.tributeId !== betrayalRec.betrayerId && targetIdSet.has(d.tributeId)
+  );
+  if (betrayalRec.kind === 'mutiny' && killedTargetInBetrayal) {
+    state.achievementFlags.etTuBrute = true;
+  }
+  if (state.isBloodMoon && betrayalRec.kind !== 'run_away' && killedTargetInBetrayal) {
+    state.achievementFlags.bloodMoonBetrayal = true;
+  }
+
   const isAntiHoardingMutiny =
     betrayalRec.kind === 'mutiny' && /hoarding|hoarded/i.test(betrayalRec.summary);
   if (betrayalRec.kind === 'run_away' || isAntiHoardingMutiny) return;
-  if (deathRecords.length === 0) return;
 
   const betrayer = state.tributes[betrayalRec.betrayerId];
   if (!betrayer) return;
-
-  const targetIdSet = new Set(betrayalRec.targetIds);
   const seenVictimIds = new Set<string>();
   const betrayerAllyKills: { tributeId: string; name: string }[] = [];
   const accompliceAllyKills: { accompliceId: string; name: string }[] = [];
@@ -7633,7 +7676,12 @@ export function processNightBetrayalForTeam(
       const hasLoverKillerOnTeam = hateBetrayalBonusOn && loverKillersOnTeam.length > 0;
       const loverKillerIds = new Set(loverKillersOnTeam.map((m) => m.id));
 
-      const actorBetrayalMult = isSuperEvil(actor) ? betrayalMult * 1.5 : betrayalMult;
+      const hasBountiedTeammate = currentMembers.some(
+        (m) => m.id !== actor.id && m.alive && m.hasCapitolBounty
+      );
+      const actorBetrayalMult =
+        (isSuperEvil(actor) ? betrayalMult * 1.5 : betrayalMult) *
+        (hasBountiedTeammate ? 2 : 1);
       const betrayalChance = hasLoverKillerOnTeam
         ? 1
         : getNightBetrayalChance(
@@ -8078,13 +8126,15 @@ export function processNightBetrayalForTeam(
           weight: actor.courage === 'neutral' ? 0.5 : 1,
         });
       }
+      const mutinyWeight = teamLeaderObj?.hasCapitolBounty ? 3.2 : 2.2;
       if (canMutiny && leaderIsLoverKiller) {
-        weights.push({ action: 'mutiny', weight: 1 });
+        weights.push({ action: 'mutiny', weight: mutinyWeight });
       }
     } else if (!profile.fullBetrayalAllowed) {
       // Good tribute with restricted betrayal options
+      const mutinyWeight = teamLeaderObj?.hasCapitolBounty ? 3.2 : 2.2;
       if (profile.goodHasEvilLeader || profile.goodHatesLeader) {
-        if (canMutiny) weights.push({ action: 'mutiny', weight: 1 });
+        if (canMutiny) weights.push({ action: 'mutiny', weight: mutinyWeight });
         if (
           canLeaveTeamWithoutAbandoningDistrictPartner &&
           team.leaderId !== protectedDistrictAlly?.id
@@ -8127,7 +8177,10 @@ export function processNightBetrayalForTeam(
         });
       }
       if (canMutiny) {
-        weights.push({ action: 'mutiny', weight: 1 });
+        weights.push({
+          action: 'mutiny',
+          weight: teamLeaderObj?.hasCapitolBounty ? 3.2 : 2.2,
+        });
       }
     }
 

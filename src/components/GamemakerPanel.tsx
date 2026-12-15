@@ -1,12 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import {
   CloudLightning,
+  Crosshair,
   Crown,
   Flame,
   Heart,
   Package,
+  Radar,
   Radio,
   Sparkles,
+  Target,
   X,
 } from 'lucide-react';
 import {
@@ -15,6 +18,7 @@ import {
   GamemakerForcedFinalEvent,
   GamemakerForcedWeather,
   GamemakerOverrides,
+  GamemakerQueuedEncounterKind,
   TributeSnapshot,
 } from '../engine/types';
 import { getArenaTheme } from '../engine/arenaThemes';
@@ -35,8 +39,7 @@ interface GamemakerPanelProps {
   onAction: (action: GamemakerAction) => void;
 }
 
-const WEATHER_OPTIONS: { value: GamemakerForcedWeather | ''; label: string; note?: string }[] = [
-  { value: '', label: 'Automatic (Natural Roll)' },
+const WEATHER_OPTIONS: { value: GamemakerForcedWeather; label: string; note?: string }[] = [
   { value: 'clear', label: 'Clear Skies' },
   { value: 'rain', label: 'Steady Rain' },
   { value: 'thunderstorm', label: 'Thunderstorm' },
@@ -53,7 +56,7 @@ const GIFT_OPTIONS: {
   { id: 'food_water', label: 'Rations & Water' },
   { id: 'medicine', label: 'Medical Kit' },
   { id: 'weapon', label: 'Elite Weapon' },
-  { id: 'armor', label: 'Chainmail Armor' },
+  { id: 'armor', label: 'Heavy Armor (Tier 3)' },
   { id: 'antipsychotics', label: 'Antipsychotics' },
   { id: 'nightlock', label: 'Nightlock Berries' },
 ];
@@ -78,8 +81,99 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
   >('food_water');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [scoreOverrideVal, setScoreOverrideVal] = useState<number>(12);
+  const [encounterTributeId, setEncounterTributeId] = useState<string>(living[0]?.id ?? '');
+  const [selectedEncounterKind, setSelectedEncounterKind] =
+    useState<GamemakerQueuedEncounterKind>('dire_wolf');
+  const [bountyReason, setBountyReason] = useState<string>('Capitol Priority Target');
 
   const theme = useMemo(() => getArenaTheme(arenaThemeId), [arenaThemeId]);
+
+  const weatherOptions = useMemo(() => {
+    return WEATHER_OPTIONS.map((opt) => {
+      if (theme.id === 'tundra' && opt.value === 'rain') {
+        return { ...opt, label: 'Steady Snow' };
+      }
+      if (theme.id === 'tundra' && opt.value === 'thunderstorm') {
+        return { ...opt, label: 'Hailstorm' };
+      }
+      return opt;
+    });
+  }, [theme.id]);
+
+  const encounterOptions = useMemo<{
+    hostile: { value: GamemakerQueuedEncounterKind; label: string }[];
+    beneficial: { value: GamemakerQueuedEncounterKind; label: string }[];
+  }>(() => {
+    const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+    return {
+      hostile: [
+        {
+          value: 'dire_wolf',
+          label: `${cap(theme.hostileWildlife.bloodMoonApex.name)} (Blood Moon Apex)`,
+        },
+        {
+          value: 'bear',
+          label: `${cap(theme.hostileWildlife.bear.name)} (Large Predator)`,
+        },
+        {
+          value: 'boar',
+          label: `${cap(theme.hostileWildlife.boar.name)} (Aggressive Beast)`,
+        },
+        {
+          value: 'snake',
+          label:
+            theme.hazards.gamemakerLabels?.snake ??
+            `${cap(theme.hostileWildlife.snake.name)} (Venomous Ambush)`,
+        },
+        {
+          value: 'quicksand',
+          label:
+            theme.hazards.gamemakerLabels?.quicksand ??
+            `${cap(theme.hazards.quicksandName)} (Terrain Hazard)`,
+        },
+        {
+          value: 'tracker_jackers',
+          label:
+            theme.hazards.gamemakerLabels?.trackerJackers ??
+            `${cap(theme.hazards.trackerJackersName)} (Swarm)`,
+        },
+        {
+          value: 'jabber_jays',
+          label:
+            theme.hazards.gamemakerLabels?.jabberJays ??
+            `${cap(theme.hazards.jabberJaysName)} (Torment)`,
+        },
+        {
+          value: 'poison_berries',
+          label:
+            theme.hazards.gamemakerLabels?.poisonBerries ??
+            `${cap(theme.hazards.poisonBerriesName)} (Toxic Forage)`,
+        },
+        {
+          value: 'enemy_trap',
+          label: 'Hidden Trap Ambush',
+        },
+      ],
+      beneficial: [
+        { value: 'item_drop', label: 'Hidden Supply / Gear Cache' },
+        { value: 'spring_water', label: 'Fresh Water Spring' },
+        { value: 'medicinal_plants', label: 'Medicinal Herbs Patch' },
+        {
+          value: 'edible_berries',
+          label: `${cap(theme.hazards.edibleForageName)} (Edible Forage)`,
+        },
+        { value: 'enemy_camp', label: 'Discover Rival Camp' },
+      ],
+    };
+  }, [theme]);
+
+  const allEncounterLabels = useMemo(() => {
+    const map = new Map<GamemakerQueuedEncounterKind, string>();
+    for (const item of [...encounterOptions.hostile, ...encounterOptions.beneficial]) {
+      map.set(item.value, item.label);
+    }
+    return map;
+  }, [encounterOptions]);
 
   const eventOptions = useMemo<{ value: GamemakerForcedEvent | ''; label: string }[]>(() => {
     const biomeEvents = [
@@ -114,6 +208,12 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
     ? selectedTributeId
     : living[0]?.id ?? '';
   const activeTribute = living.find((t) => t.id === activeTributeId);
+
+  const activeEncounterTributeId = living.some((t) => t.id === encounterTributeId)
+    ? encounterTributeId
+    : living[0]?.id ?? '';
+  const activeEncounterTribute = living.find((t) => t.id === activeEncounterTributeId);
+  const queuedEncounters = overrides.queuedEncounters ?? [];
 
   const flashStatus = (msg: string) => {
     setStatusMessage(msg);
@@ -238,60 +338,146 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
               <span>Next-Phase Controls</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-[#CBD5E1]">
-                  Force Next Weather
-                </span>
-                <select
-                  value={overrides.forceWeather ?? ''}
-                  onChange={(e) => {
-                    const val = (e.target.value || null) as GamemakerForcedWeather | null;
-                    soundEngine.play('gamemaker');
-                    onAction({ type: 'queue_overrides', overrides: { forceWeather: val } });
-                    flashStatus(
-                      val
-                        ? `Queued weather override: ${WEATHER_OPTIONS.find((o) => o.value === val)?.label}`
-                        : 'Weather returned to natural rolls.'
+            <div className="space-y-3">
+              {/* Multi-Weather Overlap Selector */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#CBD5E1]">
+                    Force Next Weather (Stack Multiple Overlapping Events)
+                  </span>
+                  {((overrides.forceWeathers && overrides.forceWeathers.length > 0) ||
+                    overrides.forceWeather) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.play('gamemaker');
+                        onAction({
+                          type: 'queue_overrides',
+                          overrides: { forceWeather: null, forceWeathers: [] },
+                        });
+                        flashStatus('Weather returned to automatic natural rolls.');
+                      }}
+                      className="text-[11px] text-[#94A3B8] hover:text-[#F8FAFC] underline cursor-pointer"
+                    >
+                      Reset to Automatic
+                    </button>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {weatherOptions.map((opt) => {
+                    const activeList: GamemakerForcedWeather[] =
+                      overrides.forceWeathers && overrides.forceWeathers.length > 0
+                        ? overrides.forceWeathers
+                        : overrides.forceWeather
+                        ? [overrides.forceWeather]
+                        : [];
+                    const isSelected = activeList.includes(opt.value);
+                    const toggleWeather = () => {
+                      soundEngine.play('gamemaker');
+                      let nextList: GamemakerForcedWeather[];
+                      if (opt.value === 'clear') {
+                        nextList = isSelected ? [] : ['clear'];
+                      } else if (isSelected) {
+                        nextList = activeList.filter((w) => w !== opt.value);
+                      } else {
+                        nextList = [...activeList.filter((w) => w !== 'clear'), opt.value];
+                      }
+                      onAction({
+                        type: 'queue_overrides',
+                        overrides: {
+                          forceWeather: nextList.length === 1 ? nextList[0] : null,
+                          forceWeathers: nextList,
+                        },
+                      });
+                      if (nextList.length === 0) {
+                        flashStatus('Weather returned to automatic natural rolls.');
+                      } else {
+                        const names = nextList
+                          .map((w) => weatherOptions.find((o) => o.value === w)?.label ?? w)
+                          .join(' + ');
+                        flashStatus(`Queued overlapping weather: ${names}`);
+                      }
+                    };
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={toggleWeather}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                          isSelected
+                            ? opt.value === 'blood_moon'
+                              ? 'bg-[#EF4444]/20 border-[#EF4444]/70 text-[#FCA5A5]'
+                              : 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#FDE68A]'
+                            : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#475569]'
+                        }`}
+                      >
+                        {opt.label}
+                        {opt.note ? (
+                          <span className="ml-1 text-[10px] opacity-70">({opt.note})</span>
+                        ) : null}
+                      </button>
                     );
-                  }}
-                  className="w-full px-3 py-2 rounded-lg bg-[#0F1419] border border-[#2A3441] text-xs text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
-                >
-                  {WEATHER_OPTIONS.map((opt) => (
-                    <option key={opt.value || 'auto'} value={opt.value}>
-                      {opt.label}
-                      {opt.note ? ` (${opt.note})` : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  })}
+                </div>
+                <p className="text-[11px] text-[#64748B]">
+                  Select multiple weather types to overlap them (e.g., Freezing Night +{' '}
+                  {theme.id === 'tundra' ? 'Hailstorm' : 'Thunderstorm'}, or Fog + Blood Moon).
+                </p>
+              </div>
 
-              <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-[#CBD5E1]">
-                  Trigger Arena Event
-                </span>
-                <select
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-medium text-[#CBD5E1]">
+                    Trigger Arena Event
+                  </span>
+                  <select
+                    disabled={finalEventOccurred}
+                    value={overrides.forceArenaEvent ?? ''}
+                    onChange={(e) => {
+                      const val = (e.target.value || null) as GamemakerForcedEvent | null;
+                      soundEngine.play('gamemaker');
+                      onAction({ type: 'queue_overrides', overrides: { forceArenaEvent: val } });
+                      flashStatus(
+                        val
+                          ? `Queued Arena Event: ${eventOptions.find((o) => o.value === val)?.label}`
+                          : 'Cleared queued Arena Event.'
+                      );
+                    }}
+                    className="w-full px-3 py-2 rounded-lg bg-[#0F1419] border border-[#2A3441] text-xs text-[#F8FAFC] disabled:opacity-45 focus:outline-none focus:border-[#D4AF37]"
+                  >
+                    {eventOptions.map((opt) => (
+                      <option key={opt.value || 'none'} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <button
+                  type="button"
                   disabled={finalEventOccurred}
-                  value={overrides.forceArenaEvent ?? ''}
-                  onChange={(e) => {
-                    const val = (e.target.value || null) as GamemakerForcedEvent | null;
+                  onClick={() => {
                     soundEngine.play('gamemaker');
-                    onAction({ type: 'queue_overrides', overrides: { forceArenaEvent: val } });
+                    const willQueue = !overrides.queueTrackerSweep;
+                    onAction({ type: 'trigger_tracker_sweep' });
                     flashStatus(
-                      val
-                        ? `Queued Arena Event: ${eventOptions.find((o) => o.value === val)?.label}`
-                        : 'Cleared queued Arena Event.'
+                      willQueue
+                        ? 'Queued Capitol Tracker Drone Sweep for next Day (strips camouflage & spikes encounters).'
+                        : 'Cancelled queued Tracker Drone Sweep.'
                     );
                   }}
-                  className="w-full px-3 py-2 rounded-lg bg-[#0F1419] border border-[#2A3441] text-xs text-[#F8FAFC] disabled:opacity-45 focus:outline-none focus:border-[#D4AF37]"
+                  className={`inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer disabled:opacity-45 ${
+                    overrides.queueTrackerSweep
+                      ? 'bg-[#38BDF8]/20 border-[#38BDF8] text-[#BAE6FD]'
+                      : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#38BDF8]/60 hover:text-[#E0F2FE]'
+                  }`}
                 >
-                  {eventOptions.map((opt) => (
-                    <option key={opt.value || 'none'} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  <Radar className="w-4 h-4" />
+                  {overrides.queueTrackerSweep
+                    ? 'Tracker Drone Sweep Armed'
+                    : 'Queue Tracker Drone Sweep'}
+                </button>
+              </div>
             </div>
 
             {!finalEventOccurred && (
@@ -379,6 +565,127 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
                 </select>
               )}
             </label>
+          </div>
+
+          <hr className="border-[#2A3441]" />
+
+          {/* Section 1B: Queue Targeted Random Encounters */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#D4AF37]">
+                <Target className="w-4 h-4" />
+                <span>Queue Targeted Random Encounters</span>
+              </div>
+              <span className="text-[11px] text-[#94A3B8]">
+                Triggers on next Day or Night phase
+              </span>
+            </div>
+
+            {living.length === 0 ? (
+              <p className="text-xs text-[#64748B]">No living tributes remain in the arena.</p>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-medium text-[#CBD5E1]">Target Tribute</span>
+                    <select
+                      value={activeEncounterTributeId}
+                      onChange={(e) => setEncounterTributeId(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg bg-[#0F1419] border border-[#2A3441] text-xs text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                    >
+                      {living.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} (D{t.district})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-medium text-[#CBD5E1]">Random Encounter</span>
+                    <select
+                      value={selectedEncounterKind}
+                      onChange={(e) =>
+                        setSelectedEncounterKind(e.target.value as GamemakerQueuedEncounterKind)
+                      }
+                      className="w-full px-3 py-2 rounded-lg bg-[#0F1419] border border-[#2A3441] text-xs text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                    >
+                      <optgroup label="Hostile / Perilous Encounters">
+                        {encounterOptions.hostile.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Beneficial / Supply Encounters">
+                        {encounterOptions.beneficial.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-[#94A3B8]">
+                    Affects the tribute’s active party during their next phase roll.
+                  </span>
+                  <button
+                    type="button"
+                    disabled={!activeEncounterTribute}
+                    onClick={() => {
+                      if (!activeEncounterTribute) return;
+                      const label =
+                        allEncounterLabels.get(selectedEncounterKind) ?? selectedEncounterKind;
+                      soundEngine.play('gamemaker');
+                      onAction({
+                        type: 'queue_encounter',
+                        tributeId: activeEncounterTribute.id,
+                        kind: selectedEncounterKind,
+                        label,
+                      });
+                      flashStatus(`Queued ${label} for ${activeEncounterTribute.name}.`);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#D4AF37] text-[#0F1419] font-semibold text-xs hover:bg-[#E5C158] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Target className="w-3.5 h-3.5" />
+                    Queue Encounter
+                  </button>
+                </div>
+
+                {queuedEncounters.length > 0 && (
+                  <div className="rounded-lg bg-[#0F1419] border border-[#2A3441] divide-y divide-[#2A3441]/70">
+                    {queuedEncounters.map((q) => (
+                      <div
+                        key={q.id}
+                        className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0 truncate">
+                          <span className="font-semibold text-[#F8FAFC]">{q.tributeName}</span>
+                          <span className="text-[#64748B] mx-1.5">→</span>
+                          <span className="text-[#FDE68A]">
+                            {allEncounterLabels.get(q.kind) ?? q.kind}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onAction({ type: 'remove_queued_encounter', encounterId: q.id });
+                            flashStatus(`Removed queued encounter for ${q.tributeName}.`);
+                          }}
+                          className="p-1 rounded text-[#94A3B8] hover:text-[#F87171] hover:bg-[#1E2631] transition-colors cursor-pointer shrink-0"
+                          aria-label={`Remove queued encounter for ${q.tributeName}`}
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
           </div>
 
           <hr className="border-[#2A3441]" />
@@ -494,6 +801,58 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
                       ? 'Heal Critical Injury'
                       : 'Restore Vitality'}
                   </button>
+                </div>
+
+                {/* Capitol Bounty Control */}
+                <div className="pt-2 mt-2 border-t border-[#2A3441]/70 flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Crosshair className="w-4 h-4 text-[#F87171] shrink-0" />
+                    <select
+                      value={bountyReason}
+                      onChange={(e) => setBountyReason(e.target.value)}
+                      aria-label="Capitol Bounty Reason"
+                      className="px-2.5 py-1.5 rounded-lg bg-[#0F1419] border border-[#2A3441] text-xs text-[#F8FAFC] focus:outline-none focus:border-[#EF4444]"
+                    >
+                      <option value="Capitol Priority Target">Priority Target</option>
+                      <option value="Arena Kill Leader">Kill Leader</option>
+                      <option value="Despised Capitol Outcast">Despised Outcast</option>
+                      <option value="Defiance Against the Capitol">Capitol Defiance</option>
+                    </select>
+                  </div>
+                  {activeTribute?.hasCapitolBounty ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.play('gamemaker');
+                        onAction({ type: 'clear_bounty', tributeId: activeTribute.id });
+                        flashStatus(`Lifted Capitol Bounty on ${activeTribute.name}.`);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1E2631] border border-[#EF4444]/60 text-[#FCA5A5] font-semibold text-xs hover:bg-[#EF4444]/20 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Lift Active Bounty
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!activeTribute}
+                      onClick={() => {
+                        if (!activeTribute) return;
+                        soundEngine.play('gamemaker');
+                        onAction({
+                          type: 'place_bounty',
+                          tributeId: activeTribute.id,
+                          reason: bountyReason,
+                        });
+                        flashStatus(
+                          `Placed live Capitol Bounty on ${activeTribute.name} (${bountyReason})!`
+                        );
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EF4444]/20 border border-[#EF4444]/60 text-[#FCA5A5] font-semibold text-xs hover:bg-[#EF4444]/30 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <Crosshair className="w-3.5 h-3.5" />
+                      Place Capitol Bounty
+                    </button>
+                  )}
                 </div>
               </>
             )}

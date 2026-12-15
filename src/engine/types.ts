@@ -31,11 +31,39 @@ export type GamemakerForcedFinalEvent =
   | 'birds'
   | 'blizzard';
 
+export type GamemakerQueuedEncounterKind =
+  | 'spring_water'
+  | 'medicinal_plants'
+  | 'edible_berries'
+  | 'item_drop'
+  | 'enemy_camp'
+  | 'tracker_jackers'
+  | 'jabber_jays'
+  | 'poison_berries'
+  | 'enemy_trap'
+  | 'snake'
+  | 'boar'
+  | 'bear'
+  | 'dire_wolf'
+  | 'quicksand';
+
+export interface GamemakerQueuedEncounter {
+  id: string;
+  tributeId: string;
+  tributeName: string;
+  kind: GamemakerQueuedEncounterKind;
+}
+
 export interface GamemakerOverrides {
   forceWeather?: GamemakerForcedWeather | null;
+  forceWeathers?: GamemakerForcedWeather[];
   forceArenaEvent?: GamemakerForcedEvent | null;
   forceFinalEvent?: GamemakerForcedFinalEvent | null;
   queueTwoVictorRule?: 'honored' | 'revoked' | null;
+  queuedEncounters?: GamemakerQueuedEncounter[];
+  queueBountyTributeId?: string | null;
+  queueBountyReason?: string | null;
+  queueTrackerSweep?: boolean;
 }
 
 export interface TrainingScoreEntry {
@@ -62,6 +90,7 @@ export interface WeaponDef {
   damageType: DamageType;
   style: WeaponStyle;
   isCrafted?: boolean;
+  inflictsPoisonOnly?: boolean;
 }
 
 export interface ArmorDef {
@@ -148,6 +177,7 @@ export interface TributeSetup {
   isEdited: boolean;
   avatarUrl?: string;
   pastWins?: number;
+  victorQuellWins?: number;
   pastWinningBiomes?: ArenaThemeId[];
 }
 
@@ -252,6 +282,7 @@ export interface TributeState {
   trapDormant?: boolean;
   pendingMineExplosion?: boolean;
   pastWins?: number;
+  victorQuellWins?: number;
   pastWinningBiomes?: ArenaThemeId[];
   trainingInterviewHighlight?: string;
 
@@ -310,6 +341,11 @@ export interface TributeState {
   spotlightPopularityBonus: number;
   donationFund: number;
   trainingScore?: number;
+  hasCapitolBounty?: boolean;
+  capitolBountyReason?: string | null;
+  arenaEventsSurvivedCount?: number;
+  survivedGamemakerThreat?: boolean;
+  maxConcurrentRomances?: number;
 
   // Per-phase transient flags for camp guarding, separation, insanity, & dome restriction
   leftCornucopiaThisPhase?: boolean;
@@ -556,6 +592,18 @@ export interface GameAchievementFlags {
   bloodMoonButcher?: boolean;
   puppetMaster?: boolean;
   isFullVictorQuell?: boolean;
+  hotTogether?: boolean;
+  bloodMoonBetrayal?: boolean;
+  sidePiece?: boolean;
+  etTuBrute?: boolean;
+  againstTheElements?: boolean;
+  coldBloodedSurvivor?: boolean;
+  longHaul?: boolean;
+  quickie?: boolean;
+  karmasWrath?: boolean;
+  theMockingjay?: boolean;
+  naturalSelection?: boolean;
+  completedBiomeId?: ArenaThemeId;
 }
 
 export interface TrophyWinner {
@@ -622,6 +670,7 @@ export interface SimulationConfig {
   healingCriticalInjuriesEnabled: boolean; // default true
   nightlockForAll: boolean; // default false
   finalEventWindowStart: number; // 1, 6, 11, ..., 46 (default depends on roster size)
+  finalEventTriggerMode?: 'day' | 'tributes_6' | 'tributes_5' | 'tributes_4' | 'tributes_3';
   preGameRelationshipsEnabled?: boolean; // default false
   preGameRelations?: PreGameRelation[];
   customStartingTeamsEnabled?: boolean; // default false
@@ -693,6 +742,7 @@ export function getDefaultSimulationConfig(
     healingCriticalInjuriesEnabled: true,
     nightlockForAll: false,
     finalEventWindowStart: getDefaultFinalEventWindowStart(tributesPerDistrict),
+    finalEventTriggerMode: 'day',
     preGameRelationshipsEnabled: false,
     preGameRelations: [],
     customStartingTeamsEnabled: false,
@@ -819,11 +869,14 @@ export interface TributeSnapshot {
   trainingScore?: number;
   trainingInterviewHighlight?: string;
   pastWins?: number;
+  victorQuellWins?: number;
   hasFurCloak?: boolean;
   hasWaterCatchTarp?: boolean;
   bloodMoonKills?: number;
   killedDireWolf?: boolean;
   championsEliminated?: number;
+  hasCapitolBounty?: boolean;
+  capitolBountyReason?: string | null;
   causeOfDeath: string | null;
   gameBadgeStats?: TributeGameBadgeStats;
   earnedBadgesThisGame?: TributeBadgeId[];
@@ -1190,6 +1243,14 @@ export const WEAPONS: Record<string, WeaponDef> = {
     damageType: 'blunt',
     style: 'melee',
   },
+  sickle: {
+    id: 'sickle',
+    name: 'Sickle',
+    tier: 2,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'melee',
+  },
   throwing_axes: {
     id: 'throwing_axes',
     name: 'Throwing Axes',
@@ -1223,6 +1284,14 @@ export const WEAPONS: Record<string, WeaponDef> = {
     damageType: 'slash',
     style: 'melee',
   },
+  battleaxe: {
+    id: 'battleaxe',
+    name: 'Battleaxe',
+    tier: 4,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'melee',
+  },
   crafted_slingshot: {
     id: 'crafted_slingshot',
     name: 'Crafted Slingshot',
@@ -1232,6 +1301,16 @@ export const WEAPONS: Record<string, WeaponDef> = {
     style: 'ranged',
     isCrafted: true,
   },
+  crafted_blowdart: {
+    id: 'crafted_blowdart',
+    name: 'Blowdart Gun',
+    tier: 1,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'ranged',
+    isCrafted: true,
+    inflictsPoisonOnly: true,
+  },
   daggers: {
     id: 'daggers',
     name: 'Daggers',
@@ -1239,6 +1318,14 @@ export const WEAPONS: Record<string, WeaponDef> = {
     statType: 'dex',
     damageType: 'puncture',
     style: 'melee',
+  },
+  javelin: {
+    id: 'javelin',
+    name: 'Javelin',
+    tier: 2,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'thrown',
   },
   rapier: {
     id: 'rapier',
@@ -1289,6 +1376,154 @@ export const WEAPONS: Record<string, WeaponDef> = {
     damageType: 'puncture',
     style: 'melee',
   },
+  // Scorched Desert biome weapons
+  war_club: {
+    id: 'war_club',
+    name: 'Spiked War Club',
+    tier: 2,
+    statType: 'strength',
+    damageType: 'blunt',
+    style: 'melee',
+  },
+  crescent_sickle: {
+    id: 'crescent_sickle',
+    name: 'Crescent Sickle',
+    tier: 2,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'melee',
+  },
+  scimitar: {
+    id: 'scimitar',
+    name: 'Desert Scimitar',
+    tier: 3,
+    statType: 'either',
+    damageType: 'slash',
+    style: 'melee',
+  },
+  khopesh: {
+    id: 'khopesh',
+    name: 'Gilded Khopesh',
+    tier: 4,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'melee',
+  },
+  jambiya: {
+    id: 'jambiya',
+    name: 'Curved Jambiya',
+    tier: 2,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'melee',
+  },
+  // Frozen Tundra biome weapons
+  ice_pick: {
+    id: 'ice_pick',
+    name: 'Climbing Ice Pick',
+    tier: 2,
+    statType: 'strength',
+    damageType: 'puncture',
+    style: 'melee',
+  },
+  frost_battleaxe: {
+    id: 'frost_battleaxe',
+    name: 'Bearded Battleaxe',
+    tier: 4,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'melee',
+  },
+  bone_harpoon: {
+    id: 'bone_harpoon',
+    name: 'Barbed Whalebone Harpoon',
+    tier: 5,
+    statType: 'either',
+    damageType: 'puncture',
+    style: 'melee',
+  },
+  frost_stiletto: {
+    id: 'frost_stiletto',
+    name: 'Ice Stiletto',
+    tier: 2,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'melee',
+  },
+  // Tropical Jungle biome weapons
+  obsidian_club: {
+    id: 'obsidian_club',
+    name: 'Obsidian Macuahuitl',
+    tier: 2,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'melee',
+  },
+  machete: {
+    id: 'machete',
+    name: 'Jungle Machete',
+    tier: 3,
+    statType: 'either',
+    damageType: 'slash',
+    style: 'melee',
+  },
+  heavy_machete: {
+    id: 'heavy_machete',
+    name: 'Great Cleaver Machete',
+    tier: 4,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'melee',
+  },
+  chakram: {
+    id: 'chakram',
+    name: 'Throwing Chakrams',
+    tier: 2,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'thrown',
+  },
+  // Ruined Metropolis biome weapons
+  rebar_club: {
+    id: 'rebar_club',
+    name: 'Spiked Rebar Club',
+    tier: 2,
+    statType: 'strength',
+    damageType: 'blunt',
+    style: 'melee',
+  },
+  crowbar: {
+    id: 'crowbar',
+    name: 'Sharpened Crowbar',
+    tier: 2,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'melee',
+  },
+  scrap_blade: {
+    id: 'scrap_blade',
+    name: 'Sharpened Street Blade',
+    tier: 3,
+    statType: 'either',
+    damageType: 'slash',
+    style: 'melee',
+  },
+  fire_axe: {
+    id: 'fire_axe',
+    name: 'Heavy Fire Axe',
+    tier: 4,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'melee',
+  },
+  rebar_shiv: {
+    id: 'rebar_shiv',
+    name: 'Tempered Steel Shiv',
+    tier: 2,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'melee',
+  },
 };
 
 export const ARMORS: Record<string, ArmorDef> = {
@@ -1297,6 +1532,23 @@ export const ARMORS: Record<string, ArmorDef> = {
   leather: { id: 'leather', name: 'Leather Armor', tier: 2 },
   chainmail: { id: 'chainmail', name: 'Chainmail Armor', tier: 3 },
   kevlar: { id: 'kevlar', name: 'Kevlar Armor', tier: 4 },
+  // Scorched Desert biome armors
+  sun_wraps: { id: 'sun_wraps', name: 'Desert Sun-Wraps', tier: 1 },
+  sand_hide: { id: 'sand_hide', name: 'Sun-Hardened Hide', tier: 2 },
+  desert_lamellar: { id: 'desert_lamellar', name: 'Bronze Lamellar Armor', tier: 3 },
+  // Frozen Tundra biome armors
+  thermal_parka: { id: 'thermal_parka', name: 'Padded Thermal Parka', tier: 1 },
+  pelt_armor: { id: 'pelt_armor', name: 'Reinforced Pelt Armor', tier: 2 },
+  fur_brigandine: { id: 'fur_brigandine', name: 'Fur-Lined Brigandine', tier: 3 },
+  // Tropical Jungle biome armors
+  woven_bark: { id: 'woven_bark', name: 'Woven Bark Padding', tier: 1 },
+  caiman_hide: { id: 'caiman_hide', name: 'Caiman-Hide Armor', tier: 2 },
+  chitin_scale: { id: 'chitin_scale', name: 'Chitin Scale Mail', tier: 3 },
+  // Ruined Metropolis biome armors
+  utility_jacket: { id: 'utility_jacket', name: 'Padded Utility Jacket', tier: 1 },
+  riot_pads: { id: 'riot_pads', name: 'Scavenged Riot Pads', tier: 2 },
+  tactical_rig: { id: 'tactical_rig', name: 'Tactical Steel-Plate Rig', tier: 3 },
+  ballistic_kevlar: { id: 'ballistic_kevlar', name: 'Peacekeeper Ballistic Kevlar', tier: 4 },
 };
 
 export const LOCATION_LABELS: Record<LocationId, string> = {

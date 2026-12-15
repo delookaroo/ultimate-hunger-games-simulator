@@ -16,6 +16,7 @@ import {
   Save,
   Skull,
   Sparkles,
+  Star,
   Trash2,
   Trophy,
   Upload,
@@ -181,7 +182,21 @@ export const HallOfFameModal: React.FC<HallOfFameModalProps> = ({
     const hof = store.tributes[key];
     const season = seasonStore.tributes[key];
     const mergedBadges = [...(hof?.badges ?? []), ...(season?.badges ?? [])];
+    const pastVictorCount = store.pastVictors.reduce(
+      (acc, g) =>
+        acc + (g.victors.some((v) => v.name.trim().toLowerCase() === key) ? 1 : 0),
+      0
+    );
+    const pastWins = Math.max(hof?.wins ?? 0, season?.wins ?? 0, pastVictorCount);
+    const victorQuellWins = Math.max(
+      season?.victorQuellWins ?? 0,
+      store.lifetimeStats.victorQuellChampions?.[key]?.wins ?? 0
+    );
     return {
+      isPastVictor: pastWins > 0,
+      pastWins,
+      isVictorQuellWinner: victorQuellWins > 0,
+      victorQuellWins,
       isInductedLegend: Boolean(hof?.inducted),
       hasAllBadges: hasAllTributeBadges(mergedBadges),
     };
@@ -560,7 +575,7 @@ export const HallOfFameModal: React.FC<HallOfFameModalProps> = ({
                 {
                   key: 'legends',
                   label: `Inducted Legends (${inductedLegends.length})`,
-                  icon: Sparkles,
+                  icon: Star,
                 },
                 {
                   key: 'saved_tributes',
@@ -778,8 +793,8 @@ export const HallOfFameModal: React.FC<HallOfFameModalProps> = ({
                                   {leg.name}
                                 </h3>
                                 <TributeMasteryIcons
+                                  {...mastery}
                                   isInductedLegend
-                                  hasAllBadges={mastery.hasAllBadges}
                                   size="sm"
                                 />
                                 <span className="text-xs font-mono text-[#94A3B8]">

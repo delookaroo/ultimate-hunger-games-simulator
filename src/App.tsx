@@ -332,7 +332,14 @@ export default function App() {
     setAllSlots((prev) => {
       const usedNames = new Set(
         prev
-          .filter((t) => t.id !== slotId && t.name.trim().length > 0)
+          .filter(
+            (t) =>
+              t.id !== slotId &&
+              t.district <= districtCount &&
+              t.slot <= tributesPerDistrict &&
+              t.isEdited &&
+              t.name.trim().length > 0
+          )
           .map((t) => t.name.trim().toLowerCase())
       );
       return prev.map((t) => {
@@ -370,7 +377,13 @@ export default function App() {
     setAllSlots((prev) => {
       const usedNames = new Set(
         prev
-          .filter((t) => t.name.trim().length > 0)
+          .filter(
+            (t) =>
+              t.district <= districtCount &&
+              t.slot <= tributesPerDistrict &&
+              t.isEdited &&
+              t.name.trim().length > 0
+          )
           .map((t) => t.name.trim().toLowerCase())
       );
       return prev.map((t) => {
@@ -638,6 +651,12 @@ export default function App() {
       const sRec = seasonStats.tributes[key];
       const hofWins = pastWinsByKey.get(key) ?? 0;
       const totalPastWins = Math.max(t.pastWins ?? 0, sRec?.wins ?? 0, hofWins);
+      const hofVqWins = hallOfFameStore.lifetimeStats.victorQuellChampions?.[key]?.wins ?? 0;
+      const totalVqWins = Math.max(
+        t.victorQuellWins ?? 0,
+        sRec?.victorQuellWins ?? 0,
+        hofVqWins
+      );
       const biomeSet = new Set<import('./engine/types').ArenaThemeId>([
         ...(t.pastWinningBiomes ?? []),
         ...(sRec?.winningBiomes ?? []),
@@ -646,6 +665,7 @@ export default function App() {
       return {
         ...t,
         pastWins: totalPastWins > 0 ? totalPastWins : undefined,
+        victorQuellWins: totalVqWins > 0 ? totalVqWins : undefined,
         pastWinningBiomes: biomeSet.size > 0 ? Array.from(biomeSet) : undefined,
       };
     });
@@ -785,6 +805,10 @@ export default function App() {
         hofGamesWon.length,
         1
       );
+      const victorQuellWins = Math.max(
+        seasonRec?.victorQuellWins ?? 0,
+        hallOfFameStore.lifetimeStats.victorQuellChampions?.[key]?.wins ?? 0
+      );
       const pastWinningBiomes = Array.from(
         new Set<import('./engine/types').ArenaThemeId>([
           ...(seasonRec?.winningBiomes ?? []),
@@ -813,6 +837,7 @@ export default function App() {
           seasonRec?.avatarUrl ??
           hofRec?.avatarUrl,
         pastWins,
+        victorQuellWins: victorQuellWins > 0 ? victorQuellWins : undefined,
         pastWinningBiomes,
       });
     };
@@ -1383,8 +1408,13 @@ export default function App() {
 
       <TributeModal
         tribute={editingTribute}
-        existingNames={allSlots
-          .filter((t) => t.id !== editingTribute?.id && t.name.trim().length > 0)
+        existingNames={roster
+          .filter(
+            (t) =>
+              t.id !== editingTribute?.id &&
+              t.isEdited &&
+              t.name.trim().length > 0
+          )
           .map((t) => t.name.trim())}
         allowCustomStatTotals={allowCustomStatTotals}
         onToggleCustomStatTotals={setAllowCustomStatTotals}
