@@ -70,6 +70,22 @@ const FEAST_MOTES = Array.from({ length: 14 }, (_, idx) => ({
   size: 3 + (idx % 3),
 }));
 
+const STEAM_PLUMES = Array.from({ length: 9 }, (_, idx) => ({
+  left: `${8 + idx * 10}%`,
+  delay: `-${((idx * 0.48) % 3.6).toFixed(2)}s`,
+  dur: `${(2.8 + (idx % 3) * 0.55).toFixed(2)}s`,
+  w: 44 + (idx % 4) * 18,
+  h: 92 + (idx % 3) * 28,
+}));
+
+const SCORPION_EYE_PAIRS = [
+  { left: '14%', top: '68%', delay: '-0.3s', dur: '2.6s' },
+  { left: '29%', top: '76%', delay: '-1.1s', dur: '3.1s' },
+  { left: '47%', top: '72%', delay: '-0.7s', dur: '2.4s' },
+  { left: '66%', top: '78%', delay: '-1.6s', dur: '2.9s' },
+  { left: '82%', top: '66%', delay: '-0.9s', dur: '2.7s' },
+];
+
 export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
   activeWeather,
   variant = 'banner',
@@ -82,29 +98,49 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
 
   const isFeast =
     hTag.includes('feast') || hTag.includes('restock') || hTag.includes('cornucopia_restock');
+  const isSolarFlare = hTag.includes('solar');
+  const isGeyserHazard = hTag.includes('geyser');
+  const isScorpionHazard = hTag.includes('scorpion');
+  const isIceCrackHazard =
+    hTag.includes('ice_shelf') || hTag.includes('ice shelf') || hTag.includes('ice_crack');
+  const isCryoMistHazard = hTag.includes('cryo');
+  const isChemicalSmog =
+    hTag.includes('chlorine') || hTag.includes('chemical') || hTag.includes('smog');
+
+  const isVinesHazard =
+    hTag.includes('vine') || hTag.includes('strangler') || hTag.includes('overgrowth');
+  const isArcStormHazard =
+    hTag.includes('arc_storm') || hTag.includes('arc storm') || hTag.includes('power_grid') || hTag.includes('power grid');
+  const isCrevasseHazard =
+    hTag.includes('crevasse') || hTag.includes('chasm') || hTag.includes('fissure');
+  const isSinkholeHazard =
+    hTag.includes('sinkhole') || hTag.includes('quicksand') || hTag.includes('sand_pit');
+  const isDemolitionHazard =
+    hTag.includes('demolition') || hTag.includes('detonation') || hTag.includes('blast');
+
   const isFireHazard =
     hTag.includes('fire') ||
-    hTag.includes('solar') ||
+    isSolarFlare ||
+    isDemolitionHazard ||
     hTag.includes('wildfire') ||
     hTag.includes('inferno') ||
     hTag.includes('burn');
   const isAcidOrSpore =
     hTag.includes('acid') ||
     hTag.includes('spore') ||
+    hTag.includes('miasma') ||
     hTag.includes('toxic') ||
-    hTag.includes('chlorine') ||
     hTag.includes('venom') ||
-    hTag.includes('chemical');
+    isChemicalSmog;
   const isWaterHazard =
     hTag.includes('tidal') ||
     hTag.includes('flood') ||
     hTag.includes('monsoon') ||
-    hTag.includes('geyser') ||
-    hTag.includes('ice_shelf') ||
-    hTag.includes('ice shelf') ||
+    isGeyserHazard ||
+    isIceCrackHazard ||
     hTag.includes('river');
   const isDustHazard =
-    hTag.includes('dust') || hTag.includes('sandstorm') || hTag.includes('haboob');
+    hTag.includes('dust') || hTag.includes('sandstorm') || hTag.includes('haboob') || isSinkholeHazard;
   const isTornadoHazard =
     hTag.includes('tornado') || hTag.includes('cyclone') || hTag.includes('vortex') || hTag.includes('whirlwind');
   const isAvalancheOrCollapse =
@@ -113,22 +149,24 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
     hTag.includes('rubble') ||
     hTag.includes('landslide') ||
     hTag.includes('rockslide') ||
-    hTag.includes('shrapnel');
-  const isSwarmHazard =
-    hTag.includes('bird') ||
-    hTag.includes('vulture') ||
-    hTag.includes('swarm') ||
-    hTag.includes('scorpion') ||
-    hTag.includes('hornet') ||
-    hTag.includes('locust') ||
-    hTag.includes('bat');
+    hTag.includes('shrapnel') ||
+    isDemolitionHazard;
+  const isFlyingSwarmHazard =
+    !isScorpionHazard &&
+    (hTag.includes('bird') ||
+      hTag.includes('vulture') ||
+      hTag.includes('swarm') ||
+      hTag.includes('hornet') ||
+      hTag.includes('locust') ||
+      hTag.includes('bat'));
   const isDomeOrEmp =
     hTag.includes('dome') ||
     hTag.includes('barrier') ||
     hTag.includes('emp') ||
     hTag.includes('laser') ||
     hTag.includes('grid') ||
-    hTag.includes('drone');
+    hTag.includes('drone') ||
+    isArcStormHazard;
   const isPredatorMutts =
     hTag.includes('mutt') ||
     hTag.includes('hound') ||
@@ -141,14 +179,14 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
   const isBlizzard =
     hTag.includes('blizzard') ||
     hTag.includes('whiteout') ||
-    hTag.includes('cryo') ||
+    isCryoMistHazard ||
     hTag.includes('frost');
 
   const isRain = Boolean(activeWeather.isRaining || activeWeather.isThunderstorm || hTag.includes('monsoon'));
   const isStorm = Boolean(activeWeather.isThunderstorm || hTag.includes('monsoon'));
   const isFog = Boolean(activeWeather.isFoggy);
-  const isHeat = Boolean(activeWeather.isHeatwave || hTag.includes('solar'));
-  const isCold = Boolean(activeWeather.isFreezingNight || isBlizzard);
+  const isHeat = Boolean(activeWeather.isHeatwave || isSolarFlare);
+  const isCold = Boolean(activeWeather.isFreezingNight || isBlizzard || isCrevasseHazard);
   const isBloodMoon = Boolean(activeWeather.isBloodMoon);
 
   if (
@@ -164,9 +202,15 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
     !isDustHazard &&
     !isTornadoHazard &&
     !isAvalancheOrCollapse &&
-    !isSwarmHazard &&
+    !isFlyingSwarmHazard &&
+    !isScorpionHazard &&
     !isDomeOrEmp &&
-    !isPredatorMutts
+    !isPredatorMutts &&
+    !isVinesHazard &&
+    !isArcStormHazard &&
+    !isCrevasseHazard &&
+    !isSinkholeHazard &&
+    !isDemolitionHazard
   ) {
     return null;
   }
@@ -207,15 +251,27 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
         </>
       )}
 
-      {/* Heatwave / Solar Flare golden thermal shimmer */}
+      {/* Heatwave / Solar Flare golden thermal shimmer & radiant solar shafts */}
       {isHeat && (
-        <div
-          className="weather-heat-glow absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(251,146,60,0.26) 0%, rgba(245,158,11,0.1) 52%, rgba(234,88,12,0.3) 100%)',
-          }}
-        />
+        <>
+          <div
+            className="weather-heat-glow absolute inset-0"
+            style={{
+              background: isSolarFlare
+                ? 'linear-gradient(180deg, rgba(254,240,138,0.34) 0%, rgba(251,146,60,0.22) 52%, rgba(234,88,12,0.36) 100%)'
+                : 'linear-gradient(180deg, rgba(251,146,60,0.26) 0%, rgba(245,158,11,0.1) 52%, rgba(234,88,12,0.3) 100%)',
+            }}
+          />
+          {isSolarFlare && (
+            <div
+              className="weather-solar-beam absolute -inset-x-16 inset-y-0"
+              style={{
+                background:
+                  'repeating-linear-gradient(108deg, transparent 0px, transparent 58px, rgba(254,240,138,0.26) 72px, rgba(251,191,36,0.12) 96px, transparent 118px)',
+              }}
+            />
+          )}
+        </>
       )}
 
       {/* Feast golden spotlight motes */}
@@ -246,14 +302,18 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
         </div>
       )}
 
-      {/* Fog, Acidic Fog, Toxic Spores, or Cryo-Mist drifting clouds */}
-      {(isFog || isAcidOrSpore) && (
+      {/* Fog, Acidic Fog, Toxic Spores, Chemical Smog, or Cryo-Mist drifting clouds */}
+      {(isFog || isAcidOrSpore || isCryoMistHazard) && (
         <>
           <div
             className="weather-fog-band absolute -inset-x-14 bottom-0 h-3/4"
             style={{
-              background: isAcidOrSpore
-                ? 'radial-gradient(ellipse at 50% 80%, rgba(132,204,22,0.38), rgba(22,101,52,0.2) 60%, transparent 100%)'
+              background: isChemicalSmog
+                ? 'radial-gradient(ellipse at 50% 80%, rgba(163,230,53,0.44), rgba(101,163,13,0.26) 56%, transparent 100%)'
+                : isAcidOrSpore
+                ? 'radial-gradient(ellipse at 50% 80%, rgba(132,204,22,0.38), rgba(22,101,52,0.22) 60%, transparent 100%)'
+                : isCryoMistHazard
+                ? 'radial-gradient(ellipse at 50% 82%, rgba(56,189,248,0.42), rgba(186,230,253,0.24) 58%, transparent 100%)'
                 : 'radial-gradient(ellipse at 50% 80%, rgba(226,232,240,0.36), rgba(148,163,184,0.18) 62%, transparent 100%)',
             }}
           />
@@ -261,8 +321,12 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
             className="weather-fog-band absolute -inset-x-14 top-0 h-2/3"
             style={{
               animationDelay: '-6s',
-              background: isAcidOrSpore
+              background: isChemicalSmog
+                ? 'radial-gradient(ellipse at 35% 30%, rgba(190,242,100,0.28), transparent 70%)'
+                : isAcidOrSpore
                 ? 'radial-gradient(ellipse at 35% 30%, rgba(163,230,53,0.25), transparent 70%)'
+                : isCryoMistHazard
+                ? 'radial-gradient(ellipse at 65% 30%, rgba(125,211,252,0.3), transparent 70%)'
                 : 'radial-gradient(ellipse at 65% 30%, rgba(203,213,225,0.24), transparent 70%)',
             }}
           />
@@ -270,7 +334,11 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
             SPORES.map((sp, i) => (
               <span
                 key={`sp-${i}`}
-                className="weather-spore absolute bottom-0 rounded-full bg-lime-300/75 shadow-[0_0_8px_rgba(132,204,22,0.85)]"
+                className={`weather-spore absolute bottom-0 rounded-full ${
+                  isChemicalSmog
+                    ? 'bg-yellow-300/75 shadow-[0_0_8px_rgba(190,242,100,0.9)]'
+                    : 'bg-lime-300/80 shadow-[0_0_9px_rgba(132,204,22,0.9)]'
+                }`}
                 style={
                   {
                     left: sp.left,
@@ -327,25 +395,84 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
         </>
       )}
 
-      {/* Tidal Wave / Flood / Monsoon / Boiling Geyser sweeping surge */}
+      {/* Tidal Wave / Flood / Monsoon / Boiling Geyser / Shattering Ice Shelf */}
       {isWaterHazard && (
         <>
           <div
             className="weather-wave-surge absolute -inset-x-12 bottom-0 h-3/5"
             style={{
-              background: hTag.includes('geyser')
-                ? 'radial-gradient(ellipse at 50% 90%, rgba(224,242,254,0.42), rgba(56,189,248,0.24) 55%, transparent 82%)'
+              background: isGeyserHazard
+                ? 'radial-gradient(ellipse at 50% 90%, rgba(224,242,254,0.44), rgba(56,189,248,0.26) 55%, transparent 82%)'
+                : isIceCrackHazard
+                ? 'linear-gradient(0deg, rgba(8,47,73,0.52) 0%, rgba(56,189,248,0.22) 52%, transparent 100%)'
                 : 'linear-gradient(0deg, rgba(14,116,144,0.48) 0%, rgba(56,189,248,0.24) 48%, transparent 100%)',
             }}
           />
-          <div
-            className="weather-wave-surge absolute -inset-x-12 bottom-0 h-2/5"
-            style={{
-              animationDelay: '-2.1s',
-              background:
-                'linear-gradient(0deg, rgba(125,211,252,0.28) 0%, transparent 90%)',
-            }}
-          />
+          {isGeyserHazard ? (
+            STEAM_PLUMES.map((plume, i) => (
+              <span
+                key={`steam-${i}`}
+                className="weather-steam-plume absolute bottom-0 rounded-full"
+                style={
+                  {
+                    left: plume.left,
+                    width: `${plume.w}px`,
+                    height: `${plume.h}px`,
+                    background:
+                      'radial-gradient(ellipse at 50% 60%, rgba(240,249,255,0.62), rgba(186,230,253,0.28) 55%, transparent 80%)',
+                    '--delay': plume.delay,
+                    '--dur': plume.dur,
+                  } as React.CSSProperties
+                }
+              />
+            ))
+          ) : isIceCrackHazard ? (
+            <svg
+              viewBox="0 0 600 220"
+              preserveAspectRatio="none"
+              className="weather-ice-crack absolute inset-0 w-full h-full"
+            >
+              <polyline
+                points="110,220 148,166 132,140 190,94 176,68 228,28"
+                fill="none"
+                stroke="#7DD3FC"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <polyline
+                points="148,166 205,152 246,174"
+                fill="none"
+                stroke="#BAE6FD"
+                strokeWidth="1.3"
+                strokeLinecap="round"
+              />
+              <polyline
+                points="468,220 434,158 456,126 392,82 408,46"
+                fill="none"
+                stroke="#38BDF8"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <polyline
+                points="434,158 378,144 344,166"
+                fill="none"
+                stroke="#E0F2FE"
+                strokeWidth="1.2"
+                strokeLinecap="round"
+              />
+            </svg>
+          ) : (
+            <div
+              className="weather-wave-surge absolute -inset-x-12 bottom-0 h-2/5"
+              style={{
+                animationDelay: '-2.1s',
+                background:
+                  'linear-gradient(0deg, rgba(125,211,252,0.28) 0%, transparent 90%)',
+              }}
+            />
+          )}
         </>
       )}
 
@@ -405,8 +532,38 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
         />
       )}
 
+      {/* Desert Scorpion Mutt Swarm amber eye glints + desert shadow haze */}
+      {isScorpionHazard && (
+        <div className="absolute inset-0">
+          <div
+            className="weather-dust-band absolute -inset-x-20 inset-y-0"
+            style={{
+              background:
+                'linear-gradient(100deg, transparent 10%, rgba(180,83,9,0.28) 50%, transparent 90%)',
+            }}
+          />
+          {SCORPION_EYE_PAIRS.map((pair, i) => (
+            <span
+              key={`scorp-eyes-${i}`}
+              className="weather-eye-glint absolute inline-flex items-center gap-1"
+              style={
+                {
+                  left: pair.left,
+                  top: pair.top,
+                  '--delay': pair.delay,
+                  '--dur': pair.dur,
+                } as React.CSSProperties
+              }
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-300 shadow-[0_0_8px_rgba(251,191,36,0.95)]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-300 shadow-[0_0_8px_rgba(251,191,36,0.95)]" />
+            </span>
+          ))}
+        </div>
+      )}
+
       {/* Bird / Vulture / Insect Swarm darting wing silhouettes */}
-      {isSwarmHazard && (
+      {isFlyingSwarmHazard && (
         <div className="absolute inset-0">
           {SWARM_WINGS.map((w, i) => (
             <svg
@@ -557,6 +714,88 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
             />
           ))}
         </div>
+      )}
+      {/* Jungle Strangler Vines swaying emerald tendrils */}
+      {isVinesHazard && (
+        <div className="absolute inset-0">
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(circle at 50% 50%, transparent 45%, rgba(6,78,59,0.42) 100%)',
+            }}
+          />
+          <svg
+            viewBox="0 0 600 220"
+            preserveAspectRatio="none"
+            className="weather-vine-sway absolute inset-0 w-full h-full"
+          >
+            <path d="M40,0 Q62,72 34,148 T58,220" fill="none" stroke="#10B981" strokeWidth="4" strokeOpacity="0.52" />
+            <path d="M135,0 Q112,86 146,162 T124,220" fill="none" stroke="#059669" strokeWidth="3" strokeOpacity="0.45" />
+            <path d="M472,0 Q495,78 462,150 T488,220" fill="none" stroke="#10B981" strokeWidth="3.5" strokeOpacity="0.48" />
+            <path d="M558,0 Q536,68 564,144 T540,220" fill="none" stroke="#34D399" strokeWidth="3" strokeOpacity="0.42" />
+          </svg>
+        </div>
+      )}
+
+      {/* Ruins Arc Storm electric blue-white discharge arcs */}
+      {isArcStormHazard && (
+        <div className="absolute inset-0">
+          <svg
+            viewBox="0 0 600 220"
+            preserveAspectRatio="none"
+            className="weather-arc-flash absolute inset-0 w-full h-full"
+            style={{ '--dur': '3.4s', '--delay': '-0.6s' } as React.CSSProperties}
+          >
+            <polyline
+              points="92,0 116,52 94,76 138,142 118,162 152,220"
+              fill="none"
+              stroke="#38BDF8"
+              strokeWidth="2.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <polyline
+              points="492,0 468,62 490,82 452,152 476,220"
+              fill="none"
+              stroke="#7DD3FC"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </div>
+      )}
+
+      {/* Tundra Glacial Crevasse or Desert Sinkhole subterranean chasm pulse */}
+      {(isCrevasseHazard || isSinkholeHazard) && (
+        <div className="absolute inset-0">
+          <div
+            className="weather-chasm-pulse absolute inset-x-0 bottom-0 h-1/2"
+            style={{
+              background: isCrevasseHazard
+                ? 'linear-gradient(0deg, rgba(12,74,110,0.58) 0%, rgba(56,189,248,0.18) 55%, transparent 100%)'
+                : 'radial-gradient(ellipse at 50% 95%, rgba(69,26,3,0.68) 0%, rgba(180,83,9,0.28) 55%, transparent 82%)',
+            }}
+          />
+          {isCrevasseHazard && (
+            <svg viewBox="0 0 600 220" preserveAspectRatio="none" className="weather-ice-crack absolute inset-0 w-full h-full">
+              <polyline points="260,220 286,158 272,120 318,74 304,36" fill="none" stroke="#7DD3FC" strokeWidth="2.4" />
+              <polyline points="286,158 342,138 378,162" fill="none" stroke="#BAE6FD" strokeWidth="1.5" />
+            </svg>
+          )}
+        </div>
+      )}
+
+      {/* Ruins Controlled Demolition shockwave flash */}
+      {isDemolitionHazard && (
+        <div
+          className="weather-blast-flash absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 72%, rgba(251,146,60,0.42), rgba(234,88,12,0.18) 46%, transparent 76%)',
+          }}
+        />
       )}
     </div>
   );

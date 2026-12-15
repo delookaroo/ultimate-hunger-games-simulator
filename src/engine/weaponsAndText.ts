@@ -231,6 +231,7 @@ export function chooseBestArmorFromPool(
 }
 
 let bloodMoonActive = false;
+let activeArenaStealthBonus = 0;
 
 export function setBloodMoonActive(active: boolean): void {
   bloodMoonActive = active;
@@ -238,6 +239,10 @@ export function setBloodMoonActive(active: boolean): void {
 
 export function isBloodMoonActive(): boolean {
   return bloodMoonActive;
+}
+
+export function setActiveArenaStealthBonus(bonus: number): void {
+  activeArenaStealthBonus = bonus;
 }
 
 export function getBaseEffectiveMorality(t: TributeState): Morality {
@@ -342,7 +347,7 @@ export function getEffectiveStealthProbability(
   observer: TributeState,
   multiplier = 1
 ): number {
-  const base = getStealthProbability(sneaker.dex, observer.int);
+  const base = Math.max(0, Math.min(1, getStealthProbability(sneaker.dex, observer.int) + activeArenaStealthBonus));
   let prob = Math.max(0, Math.min(1, base * multiplier));
   if (observer.hasConcussionHearingLoss) {
     // Concussion & partial hearing loss makes observer half as likely to succeed against stealth checks

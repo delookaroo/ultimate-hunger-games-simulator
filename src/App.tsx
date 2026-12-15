@@ -20,6 +20,7 @@ import {
   GamemakerAction,
   advanceSimulation,
   applyGamemakerAction,
+  applyGamemakerTrainingScoreOverride,
   createInitialSimulation,
 } from './engine/simulator';
 import { soundEngine } from './engine/soundEffects';
@@ -331,15 +332,8 @@ export default function App() {
     setAllSlots((prev) => {
       const usedNames = new Set(
         prev
-          .filter(
-            (t) =>
-              t.id !== slotId &&
-              t.district <= districtCount &&
-              t.slot <= tributesPerDistrict &&
-              t.isEdited &&
-              t.name.trim()
-          )
-          .map((t) => t.name.trim())
+          .filter((t) => t.id !== slotId && t.name.trim().length > 0)
+          .map((t) => t.name.trim().toLowerCase())
       );
       return prev.map((t) => {
         if (t.id !== slotId) return t;
@@ -353,18 +347,31 @@ export default function App() {
     });
   };
 
+  const handleLockAllTributes = () => {
+    setLockedTributeIds(new Set(roster.map((t) => t.id)));
+  };
+
+  const handleClearTribute = (slotId: string) => {
+    const blankSlot = createBlankRoster().find((b) => b.id === slotId);
+    if (!blankSlot) return;
+    setAllSlots((prev) =>
+      prev.map((t) => (t.id === slotId ? { ...blankSlot } : t))
+    );
+    setLockedTributeIds((prev) => {
+      if (!prev.has(slotId)) return prev;
+      const next = new Set(prev);
+      next.delete(slotId);
+      return next;
+    });
+    setEditingTribute(null);
+  };
+
   const handleAutoFillRemaining = () => {
     setAllSlots((prev) => {
       const usedNames = new Set(
         prev
-          .filter(
-            (t) =>
-              t.district <= districtCount &&
-              t.slot <= tributesPerDistrict &&
-              t.isEdited &&
-              t.name
-          )
-          .map((t) => t.name)
+          .filter((t) => t.name.trim().length > 0)
+          .map((t) => t.name.trim().toLowerCase())
       );
       return prev.map((t) => {
         if (
@@ -380,7 +387,7 @@ export default function App() {
           usedNames,
           allowCustomStatTotals
         );
-        usedNames.add(filled.name);
+        usedNames.add(filled.name.trim().toLowerCase());
         return filled;
       });
     });
@@ -390,13 +397,13 @@ export default function App() {
     setAllSlots((prev) => {
       const usedNames = new Set<string>();
       for (const t of prev) {
+        const isInactiveSlot =
+          t.district > districtCount || t.slot > tributesPerDistrict;
         if (
-          t.district <= districtCount &&
-          t.slot <= tributesPerDistrict &&
-          lockedTributeIds.has(t.id) &&
-          t.name.trim()
+          (lockedTributeIds.has(t.id) || isInactiveSlot) &&
+          t.name.trim().length > 0
         ) {
-          usedNames.add(t.name.trim());
+          usedNames.add(t.name.trim().toLowerCase());
         }
       }
       return prev.map((t) => {
@@ -412,7 +419,7 @@ export default function App() {
           usedNames,
           allowCustomStatTotals
         );
-        usedNames.add(filled.name);
+        usedNames.add(filled.name.trim().toLowerCase());
         return filled;
       });
     });
@@ -491,13 +498,7 @@ export default function App() {
     setAllSlots((prev) => {
       const usedNamesLower = new Set(
         prev
-          .filter(
-            (t) =>
-              t.district <= districtCount &&
-              t.slot <= tributesPerDistrict &&
-              t.isEdited &&
-              t.name.trim()
-          )
+          .filter((t) => t.name.trim().length > 0)
           .map((t) => t.name.trim().toLowerCase())
       );
 
@@ -621,7 +622,33 @@ export default function App() {
     if (namingAch.newlyUnlocked.length > 0) {
       setAchievementsStore(namingAch.store);
     }
-    const rosterCopy = roster.map((t) => ({ ...t }));
+    const pastWinsByKey = new Map<string, number>();
+    const pastBiomesByKey = new Map<string, Set<import('./engine/types').ArenaThemeId>>();
+    for (const pv of hallOfFameStore.pastVictors) {
+      const biome = pv.arenaThemeId ?? 'classic';
+      for (const v of pv.victors) {
+        const k = v.name.trim().toLowerCase();
+        pastWinsByKey.set(k, (pastWinsByKey.get(k) ?? 0) + 1);
+        if (!pastBiomesByKey.has(k)) pastBiomesByKey.set(k, new Set());
+        pastBiomesByKey.get(k)!.add(biome);
+      }
+    }
+    const rosterCopy = roster.map((t) => {
+      const key = t.name.trim().toLowerCase();
+      const sRec = seasonStats.tributes[key];
+      const hofWins = pastWinsByKey.get(key) ?? 0;
+      const totalPastWins = Math.max(t.pastWins ?? 0, sRec?.wins ?? 0, hofWins);
+      const biomeSet = new Set<import('./engine/types').ArenaThemeId>([
+        ...(t.pastWinningBiomes ?? []),
+        ...(sRec?.winningBiomes ?? []),
+        ...(pastBiomesByKey.get(key) ?? []),
+      ]);
+      return {
+        ...t,
+        pastWins: totalPastWins > 0 ? totalPastWins : undefined,
+        pastWinningBiomes: biomeSet.size > 0 ? Array.from(biomeSet) : undefined,
+      };
+    });
     setLastStartingRoster(rosterCopy);
     const nextSessionId = `game_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     setLastGameUnlockedAchievementIds([]);
@@ -750,6 +777,20 @@ export default function App() {
       const savedSetup = savedByKey.get(key);
       const seasonRec = seasonStats.tributes[key];
       const hofRec = hallOfFameStore.tributes[key];
+      const hofGamesWon = hallOfFameStore.pastVictors.filter((g) =>
+        g.victors.some((v) => v.name.trim().toLowerCase() === key)
+      );
+      const pastWins = Math.max(
+        seasonRec?.wins ?? 0,
+        hofGamesWon.length,
+        1
+      );
+      const pastWinningBiomes = Array.from(
+        new Set<import('./engine/types').ArenaThemeId>([
+          ...(seasonRec?.winningBiomes ?? []),
+          ...hofGamesWon.map((g) => g.arenaThemeId ?? 'classic'),
+        ])
+      );
 
       list.push({
         name: clean,
@@ -771,6 +812,8 @@ export default function App() {
           savedSetup?.avatarUrl ??
           seasonRec?.avatarUrl ??
           hofRec?.avatarUrl,
+        pastWins,
+        pastWinningBiomes,
       });
     };
 
@@ -896,6 +939,17 @@ export default function App() {
         };
       });
     });
+  };
+
+  const handleOverrideTrainingScore = (tributeId: string, newScore: number) => {
+    if (!engineState || pages.length === 0) return;
+    const targetIdx = Math.min(currentPageIndex, pages.length - 1);
+    const targetPage = pages[targetIdx];
+    if (!targetPage || targetPage.kind !== 'training') return;
+    const { engineState: nextEngine, page: updatedPage } =
+      applyGamemakerTrainingScoreOverride(engineState, targetPage, tributeId, newScore);
+    setEngineState(nextEngine);
+    setPages((prev) => prev.map((p, idx) => (idx === targetIdx ? updatedPage : p)));
   };
 
   const handleStartSimulation = () => {
@@ -1250,6 +1304,7 @@ export default function App() {
             onRemoveSeasonTribute={handleRemoveSeasonTribute}
             lockedTributeIds={lockedTributeIds}
             onToggleLockTribute={handleToggleLockTribute}
+            onLockAllTributes={handleLockAllTributes}
             onUnlockAllTributes={handleUnlockAllTributes}
             onRerollSingleTribute={handleRerollSingleTribute}
             onUploadSingleTribute={handleUploadSingleTributeToSlot}
@@ -1312,6 +1367,7 @@ export default function App() {
             twoVictorRuleActive={Boolean(engineState?.twoSameDistrictVictorsRuleActive)}
             gamemakerTwoVictorOutcome={engineState?.gamemakerTwoVictorOutcome ?? null}
             onGamemakerAction={handleGamemakerAction}
+            onOverrideTrainingScore={handleOverrideTrainingScore}
             onPrevPage={handlePrevPage}
             onContinue={handleContinue}
             onSkipToNextMajor={handleSkipToNextMajor}
@@ -1327,13 +1383,14 @@ export default function App() {
 
       <TributeModal
         tribute={editingTribute}
-        existingNames={roster
-          .filter((t) => t.id !== editingTribute?.id && t.isEdited && t.name.trim())
+        existingNames={allSlots
+          .filter((t) => t.id !== editingTribute?.id && t.name.trim().length > 0)
           .map((t) => t.name.trim())}
         allowCustomStatTotals={allowCustomStatTotals}
         onToggleCustomStatTotals={setAllowCustomStatTotals}
         seasonStats={seasonStats}
         onClose={() => setEditingTribute(null)}
+        onClear={handleClearTribute}
         onSave={handleSaveTribute}
       />
 

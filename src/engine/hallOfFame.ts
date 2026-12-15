@@ -29,7 +29,9 @@ export type HallOfFameRecordId =
   | 'most_funds_single_game'
   | 'most_romances_single_game'
   | 'most_sex_single_game'
-  | 'most_haters_at_once';
+  | 'most_haters_at_once'
+  | 'most_blood_moon_kills'
+  | 'most_champions_eliminated';
 
 export interface HallOfFameRecordDefinition {
   id: HallOfFameRecordId;
@@ -145,6 +147,20 @@ export const HALL_OF_FAME_RECORD_DEFINITIONS: HallOfFameRecordDefinition[] = [
     direction: 'max',
     description: 'Most tributes hating one tribute at the same time.',
   },
+  {
+    id: 'most_blood_moon_kills',
+    title: 'Blood Moon Kill Record',
+    unit: 'kills',
+    direction: 'max',
+    description: 'Most kills by a single tribute during Blood Moons in one game.',
+  },
+  {
+    id: 'most_champions_eliminated',
+    title: 'Champion Slayer Record',
+    unit: 'victors',
+    direction: 'max',
+    description: 'Most past champions eliminated by a single tribute in one game.',
+  },
 ];
 
 export interface HallOfFameSingleGameRecord {
@@ -193,6 +209,13 @@ export interface HallOfFameVictorEntry {
   achievementsUnlocked?: HallOfFameAchievementNote[];
   startingRoster?: TributeSetup[];
   resultsSnapshot?: SimulationPage;
+  bloodMoonCount?: number;
+  bloodMoonTotalKills?: number;
+  direWolvesSlain?: number;
+  isFullVictorQuell?: boolean;
+  gamemakerActionsLog?: string[];
+  perfectTwelveNames?: string[];
+  zeroScoreNames?: string[];
 }
 
 export interface HallOfFameSavedGameEntry extends HallOfFameVictorEntry {
@@ -204,6 +227,12 @@ export interface HallOfFameSavedTributeEntry {
   name: string;
   savedAt: string;
   setup: TributeSetup;
+}
+
+export interface HallOfFameBiomeStat {
+  games: number;
+  totalDays: number;
+  bloodMoons: number;
 }
 
 export interface HallOfFameLifetimeStats {
@@ -223,6 +252,20 @@ export interface HallOfFameLifetimeStats {
   totalFunds: number;
   totalTrophies: number;
   totalBadgeAwards: number;
+  biomeBreakdown?: Record<ArenaThemeId, HallOfFameBiomeStat>;
+  totalBloodMoons?: number;
+  totalBloodMoonKills?: number;
+  totalDireWolvesSlain?: number;
+  totalPerfectTwelves?: number;
+  totalZeroScores?: number;
+  trainingScoreSum?: number;
+  trainingScoreCount?: number;
+  highestScoringVictor?: { name: string; score: number; gameNumber: number };
+  lowestScoringVictor?: { name: string; score: number; gameNumber: number };
+  totalVictorQuells?: number;
+  victorQuellChampions?: Record<string, { name: string; wins: number }>;
+  totalGamemakerGames?: number;
+  totalGamemakerActions?: number;
 }
 
 export interface HallOfFameTributeVictory {
@@ -306,6 +349,16 @@ export interface HallOfFameStore {
 
 const HALL_OF_FAME_STORAGE_KEY = 'uhg_hall_of_fame_v1';
 
+export function createEmptyBiomeBreakdown(): Record<ArenaThemeId, HallOfFameBiomeStat> {
+  return {
+    classic: { games: 0, totalDays: 0, bloodMoons: 0 },
+    desert: { games: 0, totalDays: 0, bloodMoons: 0 },
+    tundra: { games: 0, totalDays: 0, bloodMoons: 0 },
+    jungle: { games: 0, totalDays: 0, bloodMoons: 0 },
+    ruins: { games: 0, totalDays: 0, bloodMoons: 0 },
+  };
+}
+
 export function createEmptyLifetimeStats(): HallOfFameLifetimeStats {
   return {
     totalGames: 0,
@@ -324,6 +377,18 @@ export function createEmptyLifetimeStats(): HallOfFameLifetimeStats {
     totalFunds: 0,
     totalTrophies: 0,
     totalBadgeAwards: 0,
+    biomeBreakdown: createEmptyBiomeBreakdown(),
+    totalBloodMoons: 0,
+    totalBloodMoonKills: 0,
+    totalDireWolvesSlain: 0,
+    totalPerfectTwelves: 0,
+    totalZeroScores: 0,
+    trainingScoreSum: 0,
+    trainingScoreCount: 0,
+    totalVictorQuells: 0,
+    victorQuellChampions: {},
+    totalGamemakerGames: 0,
+    totalGamemakerActions: 0,
   };
 }
 
@@ -411,6 +476,28 @@ function normalizeLifetimeStats(
     }
   }
 
+  const biomeBreakdown = createEmptyBiomeBreakdown();
+  if (parsed.biomeBreakdown && typeof parsed.biomeBreakdown === 'object') {
+    for (const biome of ['classic', 'desert', 'tundra', 'jungle', 'ruins'] as ArenaThemeId[]) {
+      const b = parsed.biomeBreakdown[biome];
+      if (b && typeof b === 'object') {
+        biomeBreakdown[biome] = {
+          games: num(b.games),
+          totalDays: num(b.totalDays),
+          bloodMoons: num(b.bloodMoons),
+        };
+      }
+    }
+  }
+  const vqChamps: Record<string, { name: string; wins: number }> = {};
+  if (parsed.victorQuellChampions && typeof parsed.victorQuellChampions === 'object') {
+    for (const [k, val] of Object.entries(parsed.victorQuellChampions)) {
+      if (val && typeof val === 'object' && typeof val.name === 'string' && num(val.wins) > 0) {
+        vqChamps[k] = { name: val.name, wins: num(val.wins) };
+      }
+    }
+  }
+
   return {
     totalGames: Math.max(num(parsed.totalGames), fallbackGamesRecorded),
     singleVictorGames: num(parsed.singleVictorGames),
@@ -428,6 +515,20 @@ function normalizeLifetimeStats(
     totalFunds: Math.round(num(parsed.totalFunds) * 10) / 10,
     totalTrophies: num(parsed.totalTrophies),
     totalBadgeAwards: num(parsed.totalBadgeAwards),
+    biomeBreakdown,
+    totalBloodMoons: num(parsed.totalBloodMoons),
+    totalBloodMoonKills: num(parsed.totalBloodMoonKills),
+    totalDireWolvesSlain: num(parsed.totalDireWolvesSlain),
+    totalPerfectTwelves: num(parsed.totalPerfectTwelves),
+    totalZeroScores: num(parsed.totalZeroScores),
+    trainingScoreSum: num(parsed.trainingScoreSum),
+    trainingScoreCount: num(parsed.trainingScoreCount),
+    highestScoringVictor: parsed.highestScoringVictor,
+    lowestScoringVictor: parsed.lowestScoringVictor,
+    totalVictorQuells: num(parsed.totalVictorQuells),
+    victorQuellChampions: vqChamps,
+    totalGamemakerGames: num(parsed.totalGamemakerGames),
+    totalGamemakerActions: num(parsed.totalGamemakerActions),
   };
 }
 
@@ -726,6 +827,41 @@ export function recordCompletedGameToHallOfFame(
   else if (victorsList.length >= 2) ls.twoVictorGames += 1;
   else ls.singleVictorGames += 1;
 
+  // Biome, Blood Moon, Victor Quell, and Gamemaker lifetime tracking
+  const gameBiome: ArenaThemeId = resultsPage.arenaThemeId ?? 'classic';
+  if (!ls.biomeBreakdown) ls.biomeBreakdown = createEmptyBiomeBreakdown();
+  if (!ls.biomeBreakdown[gameBiome]) {
+    ls.biomeBreakdown[gameBiome] = { games: 0, totalDays: 0, bloodMoons: 0 };
+  }
+  const bmCount = resultsPage.bloodMoonCount ?? (resultsPage.gameAchievementFlags?.bloodMoonOccurred ? 1 : 0);
+  const bmKills = resultsPage.bloodMoonTotalKills ?? 0;
+  const dwSlain = resultsPage.direWolvesSlain ?? 0;
+  ls.biomeBreakdown[gameBiome].games += 1;
+  ls.biomeBreakdown[gameBiome].totalDays += daysLasted;
+  ls.biomeBreakdown[gameBiome].bloodMoons += bmCount;
+  ls.totalBloodMoons = (ls.totalBloodMoons ?? 0) + bmCount;
+  ls.totalBloodMoonKills = (ls.totalBloodMoonKills ?? 0) + bmKills;
+  ls.totalDireWolvesSlain = (ls.totalDireWolvesSlain ?? 0) + dwSlain;
+  if (resultsPage.isFullVictorQuell) {
+    ls.totalVictorQuells = (ls.totalVictorQuells ?? 0) + 1;
+    if (!ls.victorQuellChampions) ls.victorQuellChampions = {};
+    for (const v of victorsList) {
+      const vk = v.name.trim().toLowerCase();
+      if (!vk) continue;
+      ls.victorQuellChampions[vk] = {
+        name: v.name,
+        wins: (ls.victorQuellChampions[vk]?.wins ?? 0) + 1,
+      };
+    }
+  }
+  const gmLog = resultsPage.gamemakerActionsLog ?? [];
+  if (gmLog.length > 0) {
+    ls.totalGamemakerGames = (ls.totalGamemakerGames ?? 0) + 1;
+    ls.totalGamemakerActions = (ls.totalGamemakerActions ?? 0) + gmLog.length;
+  }
+  const perfectTwelveNames: string[] = [];
+  const zeroScoreNames: string[] = [];
+
   // Game-level records
   const gameSummaryHolder =
     victorsList.length > 0
@@ -992,6 +1128,55 @@ export function recordCompletedGameToHallOfFame(
       undefined,
       newlySetMap
     );
+    const tBmKills = t.bloodMoonKills ?? gbs?.bloodMoonKills ?? 0;
+    if (tBmKills > 0) {
+      tryUpdateRecord(
+        store,
+        'most_blood_moon_kills',
+        tBmKills,
+        t.name,
+        gameNumber,
+        nowIso,
+        t.district,
+        undefined,
+        newlySetMap
+      );
+    }
+    const tChampsElim = t.championsEliminated ?? 0;
+    if (tChampsElim > 0) {
+      tryUpdateRecord(
+        store,
+        'most_champions_eliminated',
+        tChampsElim,
+        t.name,
+        gameNumber,
+        nowIso,
+        t.district,
+        undefined,
+        newlySetMap
+      );
+    }
+    const tTrainScore = t.trainingScore ?? gbs?.trainingScore;
+    if (typeof tTrainScore === 'number') {
+      ls.trainingScoreSum = (ls.trainingScoreSum ?? 0) + tTrainScore;
+      ls.trainingScoreCount = (ls.trainingScoreCount ?? 0) + 1;
+      if (tTrainScore === 12) {
+        ls.totalPerfectTwelves = (ls.totalPerfectTwelves ?? 0) + 1;
+        perfectTwelveNames.push(t.name);
+      }
+      if (tTrainScore === 0) {
+        ls.totalZeroScores = (ls.totalZeroScores ?? 0) + 1;
+        zeroScoreNames.push(t.name);
+      }
+      if (isWin) {
+        if (!ls.highestScoringVictor || tTrainScore > ls.highestScoringVictor.score) {
+          ls.highestScoringVictor = { name: t.name, score: tTrainScore, gameNumber };
+        }
+        if (!ls.lowestScoringVictor || tTrainScore < ls.lowestScoringVictor.score) {
+          ls.lowestScoringVictor = { name: t.name, score: tTrainScore, gameNumber };
+        }
+      }
+    }
 
     const seasonRec = seasonStore.tributes[key];
     const existing = store.tributes[key];
@@ -1197,6 +1382,13 @@ export function recordCompletedGameToHallOfFame(
       ? { startingRoster: compactRosterForStorage(options.startingRoster) }
       : {}),
     resultsSnapshot: compactResultsPageForStorage(resultsPage),
+    ...(bmCount > 0 ? { bloodMoonCount: bmCount } : {}),
+    ...(bmKills > 0 ? { bloodMoonTotalKills: bmKills } : {}),
+    ...(dwSlain > 0 ? { direWolvesSlain: dwSlain } : {}),
+    ...(resultsPage.isFullVictorQuell ? { isFullVictorQuell: true } : {}),
+    ...(gmLog.length > 0 ? { gamemakerActionsLog: [...gmLog] } : {}),
+    ...(perfectTwelveNames.length > 0 ? { perfectTwelveNames } : {}),
+    ...(zeroScoreNames.length > 0 ? { zeroScoreNames } : {}),
   };
   store.pastVictors = [pastVictorEntry, ...store.pastVictors.slice(0, MAX_PAST_VICTORS - 1)];
 

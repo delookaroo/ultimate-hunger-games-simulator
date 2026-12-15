@@ -1,9 +1,18 @@
 import { SeasonStatsStore, SeasonTributeRecord } from './seasonStats';
 import {
+  ArenaThemeId,
   SimulationPage,
   TributeBadgeId,
   TributeSnapshot,
 } from './types';
+
+export const ALL_ARENA_BIOMES: ArenaThemeId[] = [
+  'classic',
+  'desert',
+  'tundra',
+  'jungle',
+  'ruins',
+];
 
 export type BadgeCategory =
   | 'victory'
@@ -349,11 +358,48 @@ export const TRIBUTE_BADGE_DEFINITIONS: TributeBadgeDefinition[] = [
     scope: 'career',
   },
 
+  // New Feature Badges
+  {
+    id: 'perfect_twelve',
+    name: 'Perfect Twelve',
+    description: 'Earn a perfect 12/12 evaluation score in Pre-Game Training.',
+    category: 'survival',
+    scope: 'single_game',
+  },
+  {
+    id: 'zero_to_hero',
+    name: 'From Zero to Hero',
+    description: 'Earn a 0/12 evaluation score in Pre-Game Training and still win the Hunger Games.',
+    category: 'victory',
+    scope: 'single_game',
+  },
+  {
+    id: 'all_star_victor',
+    name: 'All-Star Victor',
+    description: 'Win a Victor Quell populated entirely with past champions.',
+    category: 'victory',
+    scope: 'single_game',
+  },
+  {
+    id: 'jungle_apex',
+    name: 'Jungle Apex',
+    description: 'Survive 3 or more predator encounters in a single Tropical Jungle game.',
+    category: 'survival',
+    scope: 'single_game',
+  },
+  {
+    id: 'biome_specialist',
+    name: 'Biome Specialist',
+    description: 'Win games across 3 or more different arena biomes over your career.',
+    category: 'career',
+    scope: 'career',
+  },
+
   // Meta Badge
   {
     id: 'the_badge_badge',
     name: 'The Badge Badge',
-    description: 'Earn all 45 other tribute badges.',
+    description: 'Earn all 50 other tribute badges.',
     category: 'meta',
     scope: 'meta',
   },
@@ -397,9 +443,18 @@ export function evaluateSingleGameBadgesForTribute(params: {
   gameSex: number;
   gameTrophies: number;
   wonDarwinAward: boolean;
+  isFullVictorQuell?: boolean;
 }): TributeBadgeId[] {
-  const { snapshot: t, isWin, placement, gameRomances, gameSex, gameTrophies, wonDarwinAward } =
-    params;
+  const {
+    snapshot: t,
+    isWin,
+    placement,
+    gameRomances,
+    gameSex,
+    gameTrophies,
+    wonDarwinAward,
+    isFullVictorQuell,
+  } = params;
   const s = t.gameBadgeStats;
   const earned: TributeBadgeId[] = [];
   const add = (id: TributeBadgeId) => {
@@ -439,6 +494,11 @@ export function evaluateSingleGameBadgesForTribute(params: {
   if (gameTrophies >= 10) add('the_trophy_badge');
   if (wonDarwinAward) add('dumb_ways_to_die');
   if (s?.avengedLover) add('vengeance');
+  const tScore = s?.trainingScore ?? t.trainingScore;
+  if (tScore === 12) add('perfect_twelve');
+  if (isWin && tScore === 0) add('zero_to_hero');
+  if (isWin && isFullVictorQuell) add('all_star_victor');
+  if (s && (s.junglePredatorsSurvived ?? 0) >= 3) add('jungle_apex');
 
   return earned;
 }
@@ -467,8 +527,9 @@ export function applyCareerBadgesToRecord(rec: SeasonTributeRecord): TributeBadg
   if ((rec.bestPeakPopularity ?? 0) >= 30) set.add('capitol_darling');
   if ((rec.bestPeakCombatScore ?? 0) >= 12) set.add('one_man_army');
   if ((rec.maxSimultaneousHaters ?? 0) >= 5) set.add('public_enemy_1');
+  if ((rec.winningBiomes?.length ?? 0) >= 3) set.add('biome_specialist');
 
-  // The Badge Badge: earned when all 45 other badges are owned
+  // The Badge Badge: earned when all 50 other badges are owned
   if (ALL_NON_META_BADGE_IDS.every((id) => set.has(id))) {
     set.add('the_badge_badge');
   }
@@ -560,6 +621,11 @@ const BADGES_COVERED_BY_NAMED_ACHIEVEMENTS = new Set<TributeBadgeId>([
   'mercy', // Mercy in the Madness
   'beast_slayer', // Top of the Food Chain
   'lightning_rod', // Smite Me
+  'perfect_twelve', // Perfect Twelve
+  'zero_to_hero', // From Zero to Hero
+  'all_star_victor', // Catching Fire
+  'jungle_apex', // Jungle Apex
+  'biome_specialist', // Biome Specialist
   'the_trophy_badge', // The Trophy Badge Achievement
   'the_badge_badge', // The Badge Achievement
 ]);
@@ -792,6 +858,71 @@ const CORE_ACHIEVEMENTS: UserAchievementDefinition[] = [
     category: 'arena_milestones',
   },
   {
+    id: 'around_the_world',
+    name: 'Around the World',
+    description: 'Complete a game in all 5 arena biomes (Classic, Desert, Tundra, Jungle, and Ruins).',
+    category: 'arena_milestones',
+  },
+  {
+    id: 'red_dawn',
+    name: 'Red Dawn',
+    description: 'Witness a Blood Moon occur during a game.',
+    category: 'arena_milestones',
+  },
+  {
+    id: 'dire_slayer',
+    name: 'Dire Slayer',
+    description: 'Have a tribute or team slay a Blood Moon Dire Wolf.',
+    category: 'combat_chaos',
+  },
+  {
+    id: 'blood_moon_butcher',
+    name: 'Blood Moon Butcher',
+    description: 'Have a single tribute kill 3 or more tributes during a Blood Moon in one game.',
+    category: 'combat_chaos',
+  },
+  {
+    id: 'perfect_twelve',
+    name: 'Perfect Twelve',
+    description: 'Have a tribute earn the "Perfect Twelve" badge (12/12 in Pre-Game Training).',
+    category: 'arena_milestones',
+    linkedBadgeId: 'perfect_twelve',
+  },
+  {
+    id: 'zero_to_hero',
+    name: 'From Zero to Hero',
+    description: 'Have a tribute earn the "From Zero to Hero" badge (0/12 in Pre-Game Training and win the Games).',
+    category: 'endings',
+    linkedBadgeId: 'zero_to_hero',
+  },
+  {
+    id: 'catching_fire',
+    name: 'Catching Fire',
+    description: 'Have a tribute win a Victor Quell populated entirely with past champions.',
+    category: 'endings',
+    linkedBadgeId: 'all_star_victor',
+  },
+  {
+    id: 'puppet_master',
+    name: 'Puppet Master',
+    description: 'Trigger Weather Control, an Arena Event, a Supply Drop, and the Two-Victor Decree in a single Gamemaker Mode game.',
+    category: 'arena_milestones',
+  },
+  {
+    id: 'jungle_apex',
+    name: 'Jungle Apex',
+    description: 'Have a tribute earn the "Jungle Apex" badge (survive 3+ predator encounters in one Tropical Jungle game).',
+    category: 'combat_chaos',
+    linkedBadgeId: 'jungle_apex',
+  },
+  {
+    id: 'biome_specialist',
+    name: 'Biome Specialist',
+    description: 'Have a tribute earn the "Biome Specialist" badge (win across 3+ different arena biomes).',
+    category: 'arena_milestones',
+    linkedBadgeId: 'biome_specialist',
+  },
+  {
     id: 'the_first_man',
     name: 'The First Man',
     description: 'Name a tribute "Adam".',
@@ -867,6 +998,7 @@ export interface UserAchievementsStore {
   recordedGameIds: string[];
   seenFinalEvents: string[];
   seenTrophyIds: string[];
+  completedBiomes?: ArenaThemeId[];
 }
 
 const ACHIEVEMENTS_STORAGE_KEY = 'uhg_user_achievements_v1';
@@ -879,6 +1011,7 @@ export function createEmptyAchievementsStore(): UserAchievementsStore {
     recordedGameIds: [],
     seenFinalEvents: [],
     seenTrophyIds: [],
+    completedBiomes: [],
   };
 }
 
@@ -907,6 +1040,9 @@ export function loadUserAchievements(): UserAchievementsStore {
       recordedGameIds: Array.isArray(parsed.recordedGameIds) ? [...parsed.recordedGameIds] : [],
       seenFinalEvents: Array.isArray(parsed.seenFinalEvents) ? [...parsed.seenFinalEvents] : [],
       seenTrophyIds: Array.isArray(parsed.seenTrophyIds) ? [...parsed.seenTrophyIds] : [],
+      completedBiomes: Array.isArray(parsed.completedBiomes)
+        ? Array.from(new Set(parsed.completedBiomes))
+        : [],
     };
   } catch {
     return createEmptyAchievementsStore();
@@ -1105,6 +1241,34 @@ export function recordCompletedGameAchievements(
   }
   if (snapshot.some((t) => Boolean(t.gameBadgeStats?.killedBear))) {
     unlock('badge_beast_slayer');
+  }
+  if (flags.bloodMoonOccurred || (resultsPage.bloodMoonCount ?? 0) > 0) {
+    unlock('red_dawn');
+  }
+  if (
+    flags.direWolfSlain ||
+    (resultsPage.direWolvesSlain ?? 0) > 0 ||
+    snapshot.some((t) => Boolean(t.killedDireWolf || t.gameBadgeStats?.killedDireWolf))
+  ) {
+    unlock('dire_slayer');
+  }
+  if (
+    flags.bloodMoonButcher ||
+    snapshot.some((t) => (t.bloodMoonKills ?? t.gameBadgeStats?.bloodMoonKills ?? 0) >= 3)
+  ) {
+    unlock('blood_moon_butcher');
+  }
+  if (flags.puppetMaster) {
+    unlock('puppet_master');
+  }
+
+  // Track completed biomes for Around the World
+  const completedBiomeId: ArenaThemeId = resultsPage.arenaThemeId ?? 'classic';
+  const biomeSet = new Set<ArenaThemeId>(store.completedBiomes ?? []);
+  biomeSet.add(completedBiomeId);
+  store.completedBiomes = Array.from(biomeSet);
+  if (ALL_ARENA_BIOMES.every((b) => biomeSet.has(b))) {
+    unlock('around_the_world');
   }
 
   // Final Events seen

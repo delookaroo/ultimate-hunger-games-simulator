@@ -14,6 +14,7 @@ import {
   TributeState,
   WEAPONS,
 } from './types';
+import { getArenaTheme } from './arenaThemes';
 import {
   cap,
   formatHateReasonsList,
@@ -152,6 +153,17 @@ function emitPayingRespectsGroup(
       ? ' The quiet farewell steadies their nerves.'
       : ` The quiet farewell helps steady ${formatTributeNames(calmedMourners)}.`;
 
+  const theme = getArenaTheme(state.config.arenaThemeId);
+  const mem = theme.hazards.memorialOfferings;
+  const carveTarget =
+    theme.id === 'desert'
+      ? 'a sandstone slab'
+      : theme.id === 'ruins'
+      ? 'a cracked marble pillar'
+      : theme.id === 'tundra'
+      ? 'a frost-scarred pine'
+      : 'a nearby tree';
+
   let honorMsg: string;
   if (hasBodyAccess) {
     if (mourners.length === 1) {
@@ -159,19 +171,19 @@ function emitPayingRespectsGroup(
       const mp = getPronouns(m);
       if (hasLover) {
         honorMsg = pickRandom([
-          `${m.name} kneels beside ${victim.name}, gently closes ${vp.poss} eyes, and covers ${vp.obj} in woven wildflowers.${calmNote}`,
+          `${m.name} kneels beside ${victim.name}, gently closes ${vp.poss} eyes, and covers ${vp.obj} with ${mem.cover}.${calmNote}`,
           `Fighting back tears, ${m.name} gathers smooth stones and builds a quiet rock cairn over ${victim.name} to give ${vp.obj} a proper burial.${calmNote}`,
-          `${m.name} sings softly beside ${victim.name} and places a wreath of blossoms over ${vp.poss} chest before moving on.${calmNote}`,
+          `${m.name} sings softly beside ${victim.name} and places ${mem.wreath} over ${vp.poss} chest before moving on.${calmNote}`,
           `${m.name} drapes ${mp.poss} jacket gently over ${victim.name}, stacks stones around ${vp.obj} in a makeshift grave, and whispers a final goodbye.${calmNote}`,
-          `Unable to leave ${victim.name} in the open, ${m.name} covers ${vp.obj} with branches and wildflowers and carves a small memorial mark into the ground nearby.${calmNote}`,
+          `Unable to leave ${victim.name} in the open, ${m.name} covers ${vp.obj} with ${mem.cover} and carves a small memorial mark into the ground nearby.${calmNote}`,
         ]);
       } else {
         honorMsg = pickRandom([
-          `${m.name} pauses beside ${victim.name}, gathering wildflowers and arranging them gently around ${vp.poss} body.${calmNote}`,
+          `${m.name} pauses beside ${victim.name}, gathering ${mem.scatter} and arranging it gently around ${vp.poss} body.${calmNote}`,
           `${m.name} gathers heavy stones and piles them into a respectful rock burial cairn over ${victim.name}.${calmNote}`,
-          `${m.name} closes ${victim.name}'s eyes, lays leaves and pine boughs over ${vp.obj}, and offers a quiet goodbye.${calmNote}`,
+          `${m.name} closes ${victim.name}'s eyes, lays ${mem.cover} over ${vp.obj}, and offers a quiet goodbye.${calmNote}`,
           `Refusing to leave ${victim.name} unhonored, ${m.name} stacks a small ring of stones beside ${vp.obj} and offers a silent salute.${calmNote}`,
-          `${m.name} kneels by fallen ally ${victim.name}, lays ${vp.poss} hands across ${vp.poss} chest, and marks the spot with a small wooden cross before moving on.${calmNote}`,
+          `${m.name} kneels by fallen ally ${victim.name}, lays ${vp.poss} hands across ${vp.poss} chest, and marks the spot with a small memorial cairn before moving on.${calmNote}`,
         ]);
       }
     } else {
@@ -180,11 +192,11 @@ function emitPayingRespectsGroup(
         ? `Together beside fallen ${victim.name}, `
         : `Pausing together beside fallen ally ${victim.name}, `;
       honorMsg = pickRandom([
-        `${mNames} kneel beside ${victim.name}, close ${vp.poss} eyes, and cover ${vp.obj} in woven wildflowers.${calmNote}`,
+        `${mNames} kneel beside ${victim.name}, close ${vp.poss} eyes, and cover ${vp.obj} with ${mem.cover}.${calmNote}`,
         `${mNames} gather stones together and build a quiet rock burial cairn over ${victim.name} before moving on.${calmNote}`,
-        `${relationPrefix}${mNames} lay leaves, branches, and blossoms around ${vp.poss} body and share a silent farewell.${calmNote}`,
+        `${relationPrefix}${mNames} lay ${mem.cover} around ${vp.poss} body and share a silent farewell.${calmNote}`,
         `Refusing to leave ${victim.name} unhonored, ${mNames} pile stones into a makeshift grave and offer a solemn salute together.${calmNote}`,
-        `${mNames} place wildflowers over ${victim.name}'s chest and stand together in quiet remembrance before pressing on.${calmNote}`,
+        `${mNames} place ${mem.wreath} over ${victim.name}'s chest and stand together in quiet remembrance before pressing on.${calmNote}`,
       ]);
     }
   } else {
@@ -193,26 +205,26 @@ function emitPayingRespectsGroup(
       const mp = getPronouns(m);
       if (hasLover) {
         honorMsg = pickRandom([
-          `Without ${victim.name}'s body to bury, ${m.name} carves ${victim.name}'s name into a nearby tree and whispers a tearful farewell.${calmNote}`,
-          `Fighting back tears, ${m.name} gathers wildflowers and releases them to the wind in memory of ${mp.poss} fallen partner ${victim.name}.${calmNote}`,
+          `Without ${victim.name}'s body to bury, ${m.name} carves ${victim.name}'s name into ${carveTarget} and whispers a tearful farewell.${calmNote}`,
+          `Fighting back tears, ${m.name} gathers ${mem.scatter} and releases it to the wind in memory of ${mp.poss} fallen partner ${victim.name}.${calmNote}`,
           `Unable to reach ${victim.name}'s body, ${m.name} stacks a small memorial cairn of smooth stones and sings softly in ${vp.poss} honor.${calmNote}`,
-          `${m.name} pauses in grief, lays a circle of leaves and blossoms on the ground as a quiet memorial for ${victim.name}, and raises a trembling three-fingered salute to the sky.${calmNote}`,
-          `With no grave to mark for ${victim.name}, ${m.name} scratches a small memorial symbol into the dirt and speaks a final goodbye to ${mp.poss} lost love.${calmNote}`,
+          `${m.name} pauses in grief, lays ${mem.wreath} on the ground as a quiet memorial for ${victim.name}, and raises a trembling three-fingered salute to the sky.${calmNote}`,
+          `With no grave to mark for ${victim.name}, ${m.name} scratches a small memorial symbol into the ground and speaks a final goodbye to ${mp.poss} lost love.${calmNote}`,
         ]);
       } else {
         honorMsg = pickRandom([
           `Without ${victim.name}'s body to bury, ${m.name} stacks a small memorial cairn of stones in ${vp.poss} honor and offers a quiet salute.${calmNote}`,
-          `Unable to reach fallen ally ${victim.name}'s body, ${m.name} gathers wildflowers and scatters them on the breeze in silent tribute.${calmNote}`,
+          `Unable to reach fallen ally ${victim.name}'s body, ${m.name} gathers ${mem.scatter} and scatters it on the breeze in silent tribute.${calmNote}`,
           `${m.name} carves ${victim.name}'s name into a nearby stone and bows ${mp.poss} head in a brief moment of remembrance before moving on.${calmNote}`,
-          `Refusing to let fallen ally ${victim.name} go unhonored, ${m.name} arranges a small ring of leaves and blossoms as a makeshift memorial and whispers a farewell.${calmNote}`,
-          `${m.name} pauses to look up at the sky, raises a quiet salute in memory of fallen ally ${victim.name}, and marks a small cross into the earth before pressing on.${calmNote}`,
+          `Refusing to let fallen ally ${victim.name} go unhonored, ${m.name} arranges ${mem.wreath} as a makeshift memorial and whispers a farewell.${calmNote}`,
+          `${m.name} pauses to look up at the sky, raises a quiet salute in memory of fallen ally ${victim.name}, and marks a small memorial symbol into the ground before pressing on.${calmNote}`,
         ]);
       }
     } else {
       honorMsg = pickRandom([
         `Without ${victim.name}'s body to bury, ${mNames} stack a small memorial cairn of stones together in ${vp.poss} honor before moving on.${calmNote}`,
-        `Unable to reach ${victim.name}'s body, ${mNames} gather wildflowers and scatter them on the wind in a quiet shared tribute.${calmNote}`,
-        `${mNames} carve ${victim.name}'s name into a nearby tree, lay blossoms beneath it, and share a silent farewell.${calmNote}`,
+        `Unable to reach ${victim.name}'s body, ${mNames} gather ${mem.scatter} and scatter it on the wind in a quiet shared tribute.${calmNote}`,
+        `${mNames} carve ${victim.name}'s name into ${carveTarget}, lay ${mem.wreath} beneath it, and share a silent farewell.${calmNote}`,
         `Refusing to let ${victim.name} go unhonored, ${mNames} build a small ring of stones as a memorial and raise a solemn salute together.${calmNote}`,
         `With no grave to mark for ${victim.name}, ${mNames} pause together in quiet remembrance and speak a final goodbye before pressing on.${calmNote}`,
       ]);
@@ -2119,6 +2131,16 @@ export function killTribute(
       if (state.inBloodbathPhase) {
         killer.stats.bloodbathKills = (killer.stats.bloodbathKills ?? 0) + 1;
       }
+      if (state.isBloodMoon) {
+        killer.stats.bloodMoonKills = (killer.stats.bloodMoonKills ?? 0) + 1;
+        state.bloodMoonTotalKills = (state.bloodMoonTotalKills ?? 0) + 1;
+        if (killer.stats.bloodMoonKills >= 3) {
+          state.achievementFlags.bloodMoonButcher = true;
+        }
+      }
+      if ((victim.pastWins ?? 0) > 0) {
+        killer.stats.championsEliminated = (killer.stats.championsEliminated ?? 0) + 1;
+      }
       if (lowerDeathCause.includes('poisoned with nightlock')) {
         killer.stats.poisonedWithNightlock = true;
       }
@@ -3062,96 +3084,36 @@ function buildSuicideDeath(
   returnedToArenaEvent?: boolean;
 } {
   const tp = getPronouns(t);
+  const theme = getArenaTheme(state.config.arenaThemeId);
   const evtCtx = state.activeArenaEventSuicideContext;
   const reason = pickSuicideReasonIntro(t);
 
-  if (evtCtx === 'fire_storm') {
+  const areaEventDef = evtCtx
+    ? [
+        ...theme.arenaEvents.forest,
+        ...theme.arenaEvents.lake,
+        ...theme.arenaEvents.field,
+      ].find((ev) => ev.id === evtCtx)
+    : undefined;
+  if (areaEventDef) {
+    const locLabel = theme.locationNarrativeLabels[areaEventDef.loc];
+    const evtLower = areaEventDef.eventName.toLowerCase();
     return {
-      causeOfDeath: 'committed suicide by walking back into the burning forest',
-      fullLogSentence: `${reason}, ${t.name} walks back into the burning forest and lets the fire kill ${tp.obj}.`,
-      returnLocation: 'forest',
+      causeOfDeath: `committed suicide by walking back into the ${evtLower}`,
+      fullLogSentence: `${reason}, ${t.name} turns back into ${locLabel} and lets the ${evtLower} kill ${tp.obj}.`,
+      returnLocation: areaEventDef.loc,
       returnedToArenaEvent: true,
     };
   }
-  if (evtCtx === 'monkey_mutts') {
+  const finalEventDef = evtCtx
+    ? theme.finalEvents.find((ev) => ev.id === evtCtx)
+    : undefined;
+  if (finalEventDef) {
+    const cornLabel = theme.locationNarrativeLabels.cornucopia;
+    const fTitleLower = finalEventDef.title.toLowerCase();
     return {
-      causeOfDeath: 'committed suicide by walking back into the monkey mutt pack',
-      fullLogSentence: `${reason}, ${t.name} walks back into the forest and lets the monkey mutts tear ${tp.obj} apart.`,
-      returnLocation: 'forest',
-      returnedToArenaEvent: true,
-    };
-  }
-  if (evtCtx === 'acidic_fog') {
-    return {
-      causeOfDeath: 'committed suicide by walking into the acidic fog on purpose',
-      fullLogSentence: `${reason}, ${t.name} turns back and walks into the acidic fog on purpose, letting it kill ${tp.obj}.`,
-      returnLocation: 'lake',
-      returnedToArenaEvent: true,
-    };
-  }
-  if (evtCtx === 'tidal_wave') {
-    return {
-      causeOfDeath: 'committed suicide by walking into the tidal wave',
-      fullLogSentence: `${reason}, ${t.name} turns back toward the Lake and lets the crashing tidal wave sweep ${tp.obj} away.`,
-      returnLocation: 'lake',
-      returnedToArenaEvent: true,
-    };
-  }
-  if (evtCtx === 'dust_storm') {
-    return {
-      causeOfDeath: 'committed suicide by walking back into the dust storm',
-      fullLogSentence: `${reason}, ${t.name} walks back into the heavy dust storm in the field and lets the dust choke ${tp.obj} to death.`,
-      returnLocation: 'field',
-      returnedToArenaEvent: true,
-    };
-  }
-  if (evtCtx === 'tornado') {
-    return {
-      causeOfDeath: 'committed suicide by walking into the tornado',
-      fullLogSentence: `${reason}, ${t.name} walks straight back into the Field and lets the tornado tear ${tp.obj} away.`,
-      returnLocation: 'field',
-      returnedToArenaEvent: true,
-    };
-  }
-  if (evtCtx === 'mutts') {
-    return {
-      causeOfDeath: 'committed suicide by walking into the pack of mutts',
-      fullLogSentence: `${reason}, ${t.name} climbs down from the Cornucopia and walks straight into the pack of mutts.`,
-      returnedToArenaEvent: true,
-    };
-  }
-  if (evtCtx === 'lizard_mutts') {
-    return {
-      causeOfDeath: 'committed suicide by walking into the pack of lizard mutts',
-      fullLogSentence: `${reason}, ${t.name} climbs down from the Cornucopia and walks straight into the hissing pack of lizard mutts.`,
-      returnedToArenaEvent: true,
-    };
-  }
-  if (evtCtx === 'dome') {
-    return {
-      causeOfDeath: 'committed suicide by walking into the shrinking arena dome',
-      fullLogSentence: `${reason}, ${t.name} leaves the Cornucopia and walks straight into the shrinking arena dome, dying on impact.`,
-      returnedToArenaEvent: true,
-    };
-  }
-  if (evtCtx === 'flood') {
-    return {
-      causeOfDeath: 'committed suicide by jumping into the flooded arena water',
-      fullLogSentence: `${reason}, ${t.name} jumps off the Cornucopia into the flooded water and lets the hungry fish drag ${tp.obj} under.`,
-      returnedToArenaEvent: true,
-    };
-  }
-  if (evtCtx === 'birds') {
-    return {
-      causeOfDeath: 'committed suicide by walking into the bird swarm',
-      fullLogSentence: `${reason}, ${t.name} steps out into the swarm of flesh-eating birds and lets them tear ${tp.obj} apart.`,
-      returnedToArenaEvent: true,
-    };
-  }
-  if (evtCtx === 'blizzard') {
-    return {
-      causeOfDeath: 'committed suicide by walking out into the freezing blizzard',
-      fullLogSentence: `${reason}, ${t.name} walks out into the freezing blizzard and lets ${tp.refl} freeze to death.`,
+      causeOfDeath: `committed suicide by walking out into the ${fTitleLower}`,
+      fullLogSentence: `${reason}, ${t.name} leaves ${cornLabel} and walks straight into the ${fTitleLower}, ending ${tp.poss} own life.`,
       returnedToArenaEvent: true,
     };
   }
@@ -3167,9 +3129,10 @@ function buildSuicideDeath(
     });
   }
   if (t.nightlockBerries > 0) {
+    const poisonName = theme.hazards.poisonBerriesName;
     options.push({
-      causeOfDeath: 'committed suicide by eating nightlock berries on purpose',
-      fullLogSentence: `${reason}, ${t.name} swallows a handful of deadly nightlock berries on purpose.`,
+      causeOfDeath: `committed suicide by eating ${poisonName} on purpose`,
+      fullLogSentence: `${reason}, ${t.name} swallows a handful of deadly ${poisonName} on purpose.`,
     });
   }
   const teamHasMines =
@@ -3181,16 +3144,18 @@ function buildSuicideDeath(
       fullLogSentence: `${reason}, ${t.name} steps onto a mine on purpose and ends ${tp.poss} own life in the blast.`,
     });
   }
-  if (t.location === 'forest') {
+  if (t.location === 'forest' && (theme.id === 'classic' || theme.id === 'jungle' || theme.id === 'tundra')) {
+    const locLabel = theme.locationNarrativeLabels.forest;
     options.push({
-      causeOfDeath: 'committed suicide by hanging in the forest',
-      fullLogSentence: `${reason}, ${t.name} makes a rope from forest vines and hangs ${tp.refl}.`,
+      causeOfDeath: `committed suicide by hanging in ${locLabel}`,
+      fullLogSentence: `${reason}, ${t.name} fashions a rope in ${locLabel} and hangs ${tp.refl}.`,
     });
   }
   if (t.location === 'lake') {
+    const lakeLabel = theme.locationNarrativeLabels.lake;
     options.push({
-      causeOfDeath: 'committed suicide by drowning in the lake',
-      fullLogSentence: `${reason}, ${t.name} ties a heavy rock to ${tp.refl} and walks deep into the lake to drown.`,
+      causeOfDeath: `committed suicide by drowning in ${lakeLabel}`,
+      fullLogSentence: `${reason}, ${t.name} ties a heavy rock to ${tp.refl} and wades deep into ${lakeLabel} to drown.`,
     });
   }
   // Walking into the perimeter dome is NOT an option if in the Cornucopia or just left the Cornucopia this phase
@@ -5382,7 +5347,9 @@ export function planNightDonation(
       return findBestAllyForNeed(pred);
     };
 
-    // Missing spare medical supplies (equal chance before Tier 3 weapons/armor)
+    const sponsorPriority = getArenaTheme(state.config.arenaThemeId).terrain.sponsorPriority;
+
+    // Missing spare medical supplies (biome-weighted before Tier 3 weapons/armor)
     const missingSpareMeds: ('bandages' | 'ointment' | 'antibiotics' | 'antipsychotics')[] = [];
     if (t.bandages <= 0) missingSpareMeds.push('bandages');
     if (healingEnabled) {
@@ -5391,7 +5358,26 @@ export function planNightDonation(
       if (t.antipsychotics <= 0) missingSpareMeds.push('antipsychotics');
     }
 
-    if (currentWeaponTier <= 1) {
+    if (
+      sponsorPriority === 'water' &&
+      !partyHasWaterFilter(party) &&
+      getTotalWater(t) < 1
+    ) {
+      pkg = makePkg('water_filter', 'a portable desert water filter');
+    } else if (
+      sponsorPriority === 'warmth' &&
+      healingEnabled &&
+      t.antibiotics <= 0 &&
+      getTotalFood(t) < 3
+    ) {
+      pkg = makePkg('food', "three days' worth of high-calorie arctic rations (9 lbs)");
+    } else if (
+      sponsorPriority === 'armor_med' &&
+      currentArmorTier <= 1 &&
+      currentWeaponTier >= 1
+    ) {
+      pkg = makePkg('armor', 'a set of reinforced leather armor', { armorId: 'leather' });
+    } else if (currentWeaponTier <= 1) {
       const newWep = pickRandom(usableTierWeapons(2));
       pkg = makePkg('weapon', formatWeaponWithArticle(newWep), { weaponId: newWep });
     } else if (currentArmorTier <= 1) {
@@ -5420,7 +5406,14 @@ export function planNightDonation(
         intendedAllyId: trapUser.id !== t.id ? trapUser.id : null,
       });
     } else if (missingSpareMeds.length > 0) {
-      const chosenMed = pickRandom(missingSpareMeds);
+      const chosenMed =
+        sponsorPriority === 'antidote' && missingSpareMeds.includes('ointment')
+          ? 'ointment'
+          : sponsorPriority === 'warmth' && missingSpareMeds.includes('antibiotics')
+          ? 'antibiotics'
+          : sponsorPriority === 'armor_med' && missingSpareMeds.includes('bandages')
+          ? 'bandages'
+          : pickRandom(missingSpareMeds);
       const medLabels: Record<typeof chosenMed, string> = {
         bandages: 'spare medical bandages',
         ointment: 'a tube of medicinal ointment',

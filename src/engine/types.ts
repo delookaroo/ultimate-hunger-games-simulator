@@ -4,6 +4,9 @@ export type Courage = 'brave' | 'neutral' | 'cowardly';
 
 export type LocationId = 'cornucopia' | 'forest' | 'field' | 'lake';
 export type ArenaThemeId = 'classic' | 'desert' | 'tundra' | 'jungle' | 'ruins';
+export type ArenaThemeSelection = ArenaThemeId | 'random';
+export type TrainingScoreVariance = 'tight' | 'standard' | 'wild';
+export type BiomeTwistIntensity = 'off' | 'standard' | 'intense';
 export type GamemakerForcedWeather =
   | 'clear'
   | 'rain'
@@ -144,6 +147,8 @@ export interface TributeSetup {
   courage: Courage;
   isEdited: boolean;
   avatarUrl?: string;
+  pastWins?: number;
+  pastWinningBiomes?: ArenaThemeId[];
 }
 
 export type PreGameRelationType = 'ally' | 'couple' | 'rival';
@@ -153,6 +158,7 @@ export interface PreGameRelation {
   tributeAId: string;
   tributeBId: string;
   type: PreGameRelationType;
+  origin?: 'setup' | 'training' | 'victor_quell';
 }
 
 export interface CustomStartingTeam {
@@ -232,6 +238,8 @@ export interface TributeState {
   treatedWater: number; // gallons (0.5 increments, max total = 2.0)
   untreatedWater: number; // gallons
   hasWaterFilter: boolean;
+  hasFurCloak?: boolean; // Tundra biome crafting: halves hypothermia odds
+  hasWaterCatchTarp?: boolean; // Desert biome crafting: passive water condensation on dry days
   bandages: number; // regular medical bandage rolls
   medicinalHerbs: number; // medicinal plants usable as bandages (requires recognition to loot)
   ointment: number; // tubes of poison-curing ointment (one-time use)
@@ -243,6 +251,9 @@ export interface TributeState {
   trap: TrapType | null;
   trapDormant?: boolean;
   pendingMineExplosion?: boolean;
+  pastWins?: number;
+  pastWinningBiomes?: ArenaThemeId[];
+  trainingInterviewHighlight?: string;
 
   // Survival meters
   hunger: number;
@@ -422,6 +433,10 @@ export interface TributeCareerStats {
   maxSimultaneousHaters?: number;
   mercyKilledInFinalEvent?: boolean;
   killedBear?: boolean;
+  killedDireWolf?: boolean;
+  bloodMoonKills?: number;
+  junglePredatorsSurvived?: number;
+  championsEliminated?: number;
   recoveredFrom3Insanity?: boolean;
   acquiredTrident?: boolean;
   avengedLover?: boolean;
@@ -473,6 +488,11 @@ export type TributeBadgeId =
   | 'the_trophy_badge'
   | 'dumb_ways_to_die'
   | 'vengeance'
+  | 'perfect_twelve'
+  | 'zero_to_hero'
+  | 'all_star_victor'
+  | 'jungle_apex'
+  | 'biome_specialist'
   | 'the_badge_badge';
 
 export interface TributeGameBadgeStats {
@@ -499,6 +519,10 @@ export interface TributeGameBadgeStats {
   maxSimultaneousHaters: number;
   mercyKilledInFinalEvent: boolean;
   killedBear: boolean;
+  killedDireWolf?: boolean;
+  bloodMoonKills?: number;
+  junglePredatorsSurvived?: number;
+  trainingScore?: number;
   recoveredFrom3Insanity: boolean;
   acquiredTrident: boolean;
   avengedLover: boolean;
@@ -527,6 +551,11 @@ export interface GameAchievementFlags {
   herpesTransmitted?: boolean;
   loverKillerApologyAccepted?: boolean;
   cockroach?: boolean;
+  bloodMoonOccurred?: boolean;
+  direWolfSlain?: boolean;
+  bloodMoonButcher?: boolean;
+  puppetMaster?: boolean;
+  isFullVictorQuell?: boolean;
 }
 
 export interface TrophyWinner {
@@ -563,7 +592,14 @@ export interface SimulationConfig {
   thunderstormChance: number; // 0..100 step 5 (default 25)
   weatherEventChance?: number; // 0..100 step 5 (default 10; fog, heatwave, freezing night)
   bloodMoonChance?: number; // 0..100 (default 1; night only)
-  arenaThemeId?: ArenaThemeId; // default 'classic'
+  arenaThemeId?: ArenaThemeId; // resolved biome ('classic' | 'desert' | 'tundra' | 'jungle' | 'ruins')
+  arenaThemeSelection?: ArenaThemeSelection; // setup selection (may be 'random')
+  predatorMultiplier?: number; // 0, 0.5, 1, 1.5, 2, 3, 5 (default 1)
+  trainingScoreVariance?: TrainingScoreVariance; // 'tight' | 'standard' | 'wild' (default 'standard')
+  trainingRelationshipsEnabled?: boolean; // default true
+  trainingInterviewsEnabled?: boolean; // default true
+  biomeTwistIntensity?: BiomeTwistIntensity; // 'off' | 'standard' | 'intense' (default 'standard')
+  victorQuellAutoRivalries?: boolean; // default true
   gamemakerModeEnabled?: boolean; // default false
   preGameTrainingEnabled?: boolean; // default false
   weaponSpawns: number; // 0..48 (default 8/16/24/32)
@@ -628,6 +664,13 @@ export function getDefaultSimulationConfig(
     weatherEventChance: 10,
     bloodMoonChance: 1,
     arenaThemeId: 'classic',
+    arenaThemeSelection: 'classic',
+    predatorMultiplier: 1,
+    trainingScoreVariance: 'standard',
+    trainingRelationshipsEnabled: true,
+    trainingInterviewsEnabled: true,
+    biomeTwistIntensity: 'standard',
+    victorQuellAutoRivalries: true,
     gamemakerModeEnabled: false,
     preGameTrainingEnabled: false,
     weaponSpawns: getDefaultWeaponSpawns(tributesPerDistrict),
@@ -679,6 +722,12 @@ export interface LogEntry {
     | 'supply'
     | 'social'
     | 'hazard'
+    | 'arena'
+    | 'wildlife'
+    | 'weather'
+    | 'romance'
+    | 'betrayal'
+    | 'gamemaker'
     | 'medical'
     | 'sponsor'
     | 'system';
@@ -768,6 +817,13 @@ export interface TributeSnapshot {
   sexCount: number;
   spotlightPopularityBonus: number;
   trainingScore?: number;
+  trainingInterviewHighlight?: string;
+  pastWins?: number;
+  hasFurCloak?: boolean;
+  hasWaterCatchTarp?: boolean;
+  bloodMoonKills?: number;
+  killedDireWolf?: boolean;
+  championsEliminated?: number;
   causeOfDeath: string | null;
   gameBadgeStats?: TributeGameBadgeStats;
   earnedBadgesThisGame?: TributeBadgeId[];
@@ -835,6 +891,7 @@ export interface RomanceRecord {
   revealedPhaseLabel?: string | null;
   revealedReason?: string | null;
   intimateCount: number;
+  formedInTraining?: boolean;
   specialScenarios?: RomanceSpecialScenario[];
 }
 
@@ -910,6 +967,7 @@ export interface BetrayalRecord {
   romanticPartnerTargetNames?: string[];
   teamAftermath?: string;
   splitFactions?: { label: string; memberNames: string[] }[];
+  duringBloodMoon?: boolean;
   deaths?: {
     tributeId: string;
     tributeName: string;
@@ -982,6 +1040,11 @@ export interface SimulationPage {
   finalEventDisplayName?: string | null;
   orgyCount?: number;
   gameAchievementFlags?: GameAchievementFlags;
+  gamemakerActionsLog?: string[];
+  bloodMoonCount?: number;
+  bloodMoonTotalKills?: number;
+  direWolvesSlain?: number;
+  isFullVictorQuell?: boolean;
 }
 
 export type PendingPhase =
@@ -1060,6 +1123,17 @@ export interface EngineState {
   isThunderstormPhase?: boolean;
   isBloodMoon?: boolean;
   gamemakerOverrides?: GamemakerOverrides;
+  gamemakerActionsUsed?: {
+    weather: boolean;
+    arenaEvent: boolean;
+    supplyDrop: boolean;
+    twoVictorRule: boolean;
+    log: string[];
+  };
+  bloodMoonCount?: number;
+  bloodMoonTotalKills?: number;
+  direWolvesSlain?: number;
+  isFullVictorQuell?: boolean;
   activeArenaEventSuicideContext?: ArenaEventSuicideContext | null;
   finalEventOccurred: boolean;
   finalEventType?: 'mutts' | 'lizard_mutts' | 'dome' | 'flood' | 'birds' | 'blizzard' | null;

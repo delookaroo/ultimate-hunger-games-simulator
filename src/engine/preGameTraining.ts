@@ -4,6 +4,7 @@ import {
   SimulationPage,
   TeamState,
   TrainingScoreEntry,
+  TrainingScoreVariance,
   TributeState,
 } from './types';
 import { getArenaTheme } from './arenaThemes';
@@ -384,30 +385,45 @@ function pickBestStat(t: TributeState): 'str' | 'dex' | 'int' | 'cha' {
   return pickRandom(entries.filter((e) => e.val === maxVal)).key;
 }
 
-function rollJudgeEvaluationScore(t: TributeState): number {
+function rollJudgeEvaluationScore(
+  t: TributeState,
+  variance: TrainingScoreVariance = 'standard'
+): number {
   const topCombat = Math.max(t.initialStr, t.initialDex);
   const avgStats = (t.initialStr + t.initialDex + t.initialInt + t.initialCha) / 4;
-  // Base center around 5.3 for average (2,2,2,2) tributes; range roughly 2.7..8.8 before roll
+  // Base center around 6.0 for balanced (2,2,2,2) tributes; range roughly 3.0..9.2 before noise
   const statCenter =
-    2.6 +
-    avgStats * 1.1 +
+    2.9 +
+    avgStats * 1.15 +
     topCombat * 0.4 +
-    (t.courage === 'brave' ? 0.45 : t.courage === 'cowardly' ? -0.55 : 0);
+    (t.courage === 'brave' ? 0.45 : t.courage === 'cowardly' ? -0.55 : 0) +
+    ((t.pastWins ?? 0) > 0 ? 0.55 : 0);
 
-  // Sum of 3 centered uniforms (triangular/bell-like noise in [-4.5, +4.5])
-  // Makes 0/12 and 12/12 genuinely rare while keeping middle scores rich and varied
+  // Wider spread so 11-12/12 and 0-1/12 are rare but genuinely attainable (~1.8-2.5% each on balanced tributes)
+  const spreadMult = variance === 'tight' ? 0.72 : variance === 'wild' ? 1.38 : 1.0;
   const noise =
-    (Math.random() - 0.5) * 3.2 +
-    (Math.random() - 0.5) * 3.2 +
-    (Math.random() - 0.5) * 2.8;
+    ((Math.random() - 0.5) * 4.9 + (Math.random() - 0.5) * 4.5) * spreadMult;
 
   let raw = statCenter + noise;
 
-  // Rare iconic stunt spike (especially brave/high-stat) or catastrophic meltdown (especially cowardly/low-stat)
-  if (raw >= 10.6 && rollChance(t.courage === 'brave' ? 0.28 : 0.16)) {
+  // Tail breakthrough (iconic stunt -> 11 or 12) or dramatic meltdown (0 or 1), tuned by variance
+  const breakthroughChance =
+    (variance === 'tight' ? 0.006 : variance === 'wild' ? 0.042 : 0.02) +
+    (t.courage === 'brave' ? 0.008 : 0) +
+    (avgStats >= 3 ? 0.012 : 0);
+  const meltdownChance =
+    (variance === 'tight' ? 0.006 : variance === 'wild' ? 0.042 : 0.02) +
+    (t.courage === 'cowardly' ? 0.008 : 0) +
+    (avgStats <= 1 ? 0.012 : 0);
+
+  if (raw >= 10.2 && rollChance(t.courage === 'brave' ? 0.38 : 0.26)) {
     raw = 12;
-  } else if (raw <= 1.4 && rollChance(t.courage === 'cowardly' ? 0.26 : 0.14)) {
+  } else if (raw <= 1.8 && rollChance(t.courage === 'cowardly' ? 0.36 : 0.25)) {
     raw = 0;
+  } else if (rollChance(breakthroughChance)) {
+    raw = rollChance(0.58) ? 12 : 11;
+  } else if (rollChance(meltdownChance)) {
+    raw = rollChance(0.58) ? 0 : 1;
   }
 
   return Math.max(0, Math.min(12, Math.round(raw)));
@@ -420,6 +436,14 @@ function buildShowcasePerformance(t: TributeState, score: number): {
   const p = getPronouns(t);
   const profile = getDistrictProfile(t.district);
   const bestStat = pickBestStat(t);
+
+  const scorePopDelta = getTrainingScorePopularityBonus(score);
+  const popTag =
+    scorePopDelta > 0
+      ? ` (+${scorePopDelta} popularity)`
+      : scorePopDelta < 0
+      ? ` (${scorePopDelta} popularity)`
+      : '';
 
   // 12/12 — Legendary, book/movie-worthy iconic stunt (super rare)
   if (score === 12) {
@@ -435,7 +459,7 @@ function buildShowcasePerformance(t: TributeState, score: number): {
     const act = pickRandom(legendaryActs);
     return {
       cardSummary: `12/12 — Legendary display: ${act}.`,
-      chronicleLog: `Unprecedented 12/12! ${t.name} (D${t.district}) ${act}, rocketing straight to the top of Capitol odds!`,
+      chronicleLog: `Unprecedented 12/12! ${t.name} (D${t.district}) ${act}, rocketing straight to the top of Capitol odds${popTag}!`,
     };
   }
 
@@ -462,7 +486,7 @@ function buildShowcasePerformance(t: TributeState, score: number): {
     const act = pickRandom([...profile.greatActs, ...statElite[bestStat]]);
     return {
       cardSummary: `Elite showcase: ${act}.`,
-      chronicleLog: `${t.name} (D${t.district}) dazzles the Gamemakers for a ${score}/12—${act}.`,
+      chronicleLog: `${t.name} (D${t.district}) dazzles the Gamemakers for a ${score}/12—${act}${popTag}.`,
     };
   }
 
@@ -477,7 +501,7 @@ function buildShowcasePerformance(t: TributeState, score: number): {
     const act = pickRandom([...profile.goodActs, ...statGood[bestStat]]);
     return {
       cardSummary: `Strong evaluation: ${act}.`,
-      chronicleLog: `${t.name} (D${t.district}) earns a strong ${score}/12 after ${p.subj} ${act}.`,
+      chronicleLog: `${t.name} (D${t.district}) earns a strong ${score}/12 after ${p.subj} ${act}${popTag}.`,
     };
   }
 
@@ -568,7 +592,15 @@ function buildInterviewSpotlight(t: TributeState): {
   const p = getPronouns(t);
 
   if (isPositive) {
+    const isPastChamp = (t.pastWins ?? 0) > 0;
     const answerByTrait = (() => {
+      if (isPastChamp && rollChance(0.55)) {
+        return pickRandom([
+          `reminds the roaring Capitol crowd what a ${t.pastWins}-time victor looks like, flashing cold champion poise`,
+          `raises ${p.poss} chin to the cheering balcony and vows to claim yet another crown in this Quarter Quell`,
+          `draws deafening applause by calmly warning the newcomers that surviving one arena is nothing like surviving ${p.obj}`,
+        ]);
+      }
       if (t.morality === 'good' && t.courage === 'brave') {
         return pickRandom([
           `vows to fight with honor and bring pride back to District ${t.district}, drawing thunderous applause`,
@@ -724,17 +756,34 @@ export function runPreGameTrainingPhase(
       const a = state.tributes[rel.tributeAId];
       const b = state.tributes[rel.tributeBId];
       if (!a || !b || a.id === b.id || !a.alive || !b.alive) continue;
-      addHate(a, b, 'pre_game_rival', 'a bitter rivalry ignited in the Training Center');
-      addHate(b, a, 'pre_game_rival', 'a bitter rivalry ignited in the Training Center');
+      const isQuellFeud = rel.origin === 'victor_quell';
+      addHate(
+        a,
+        b,
+        'pre_game_rival',
+        isQuellFeud
+          ? 'a fierce champions’ rivalry carried into the Victor Quell'
+          : 'a bitter rivalry ignited in the Training Center'
+      );
+      addHate(
+        b,
+        a,
+        'pre_game_rival',
+        isQuellFeud
+          ? 'a fierce champions’ rivalry carried into the Victor Quell'
+          : 'a bitter rivalry ignited in the Training Center'
+      );
       grantTrainingSpotlight(a, 1);
       grantTrainingSpotlight(b, 1);
       logs.push({
         id: nextId('log'),
-        category: 'sponsor',
-        text: pickRandom([
-          `Training Center Rivalry Spotlight: Sparks fly at the sparring mats as ${a.name} (D${a.district}) and ${b.name} (D${b.district}) clash furiously, locking in a bitter rivalry that has Capitol cameras zooming in (+1 popularity each)!`,
-          `Training Center Rivalry Spotlight: ${a.name} (D${a.district}) and ${b.name} (D${b.district}) nearly come to blows over a weapons rack before Peacekeepers step in—audiences love the bad blood (+1 popularity each)!`,
-        ]),
+        category: 'social',
+        text: isQuellFeud
+          ? `Victor Quell Rivalry Spotlight: Past champions ${a.name} (D${a.district}) and ${b.name} (D${b.district}) lock glares across the Training Center floor, renewing a legendary feud for Capitol cameras (+1 popularity each)!`
+          : pickRandom([
+              `Training Center Rivalry Spotlight: Sparks fly at the sparring mats as ${a.name} (D${a.district}) and ${b.name} (D${b.district}) clash furiously, locking in a bitter rivalry that has Capitol cameras zooming in (+1 popularity each)!`,
+              `Training Center Rivalry Spotlight: ${a.name} (D${a.district}) and ${b.name} (D${b.district}) nearly come to blows over a weapons rack before Peacekeepers step in—audiences love the bad blood (+1 popularity each)!`,
+            ]),
         involvedIds: [a.id, b.id],
       });
     }
@@ -749,9 +798,9 @@ export function runPreGameTrainingPhase(
       addRomanticLink(a, b);
       recordGoodDeed(a, b, state, `Entered the arena as ${b.name}'s loyal partner`);
       recordGoodDeed(b, a, state, `Entered the arena as ${a.name}'s loyal partner`);
-      state.romanceHistory.push(
-        createOfficialRomanceRecord(a, b, 'Pre-Game Training', 0)
-      );
+      const rec = createOfficialRomanceRecord(a, b, 'Pre-Game Training', 0);
+      rec.formedInTraining = true;
+      state.romanceHistory.push(rec);
       if (!customTeamsMode) {
         linkTrainingTeam(state, a, b, 'Pre-game romantic couple');
       }
@@ -759,7 +808,7 @@ export function runPreGameTrainingPhase(
       grantTrainingSpotlight(b, 1);
       logs.push({
         id: nextId('log'),
-        category: 'sponsor',
+        category: 'romance',
         text: pickRandom([
           `Training Center Romance Spotlight: Cameras catch ${a.name} (D${a.district}) and ${b.name} (D${b.district}) sharing a stolen, tender moment on the rooftop garden—setting Capitol hearts ablaze (+1 popularity each)!`,
           `Training Center Romance Spotlight: Inseparable throughout training, ${a.name} (D${a.district}) and ${b.name} (D${b.district}) enter the arena as star-crossed lovers, thrilling Capitol viewers (+1 popularity each)!`,
@@ -783,7 +832,7 @@ export function runPreGameTrainingPhase(
       grantTrainingSpotlight(b, 1);
       logs.push({
         id: nextId('log'),
-        category: 'sponsor',
+        category: 'social',
         text: pickRandom([
           `Training Center Alliance Spotlight: ${a.name} (D${a.district}) and ${b.name} (D${b.district}) train shoulder to shoulder and seal a loyal alliance before the gong (+1 popularity each)!`,
           `Training Center Alliance Spotlight: Whispering quietly beside the knot-tying station, ${a.name} (D${a.district}) and ${b.name} (D${b.district}) forge a sworn pact that catches sponsors' eyes (+1 popularity each)!`,
@@ -791,7 +840,7 @@ export function runPreGameTrainingPhase(
         involvedIds: [a.id, b.id],
       });
     }
-  } else {
+  } else if (state.config.trainingRelationshipsEnabled !== false) {
     // Random training-center relationships!
     const pairedKeys = new Set<string>();
     const inRomanceIds = new Set<string>();
@@ -819,15 +868,15 @@ export function runPreGameTrainingPhase(
             addRomanticLink(t, partner);
             recordGoodDeed(t, partner, state, `Fell in love with ${partner.name} during Pre-Game Training`);
             recordGoodDeed(partner, t, state, `Fell in love with ${t.name} during Pre-Game Training`);
-            state.romanceHistory.push(
-              createOfficialRomanceRecord(t, partner, 'Pre-Game Training', 0)
-            );
+            const rec = createOfficialRomanceRecord(t, partner, 'Pre-Game Training', 0);
+            rec.formedInTraining = true;
+            state.romanceHistory.push(rec);
             linkTrainingTeam(state, t, partner, 'Training Center romance');
             grantTrainingSpotlight(t, 1);
             grantTrainingSpotlight(partner, 1);
             logs.push({
               id: nextId('log'),
-              category: 'sponsor',
+              category: 'romance',
               text: pickRandom([
                 `Training Center Romance Spotlight: After sneaking up to the Tribute Center rooftop together, ${t.name} (D${t.district}) and ${partner.name} (D${partner.district}) fall deeply in love—driving Capitol romantics wild (+1 popularity each)!`,
                 `Training Center Romance Spotlight: Quiet sparring breaks turn into whispered confessions as ${t.name} (D${t.district}) and ${partner.name} (D${partner.district}) spark a whirlwind pre-game romance (+1 popularity each)!`,
@@ -858,7 +907,7 @@ export function runPreGameTrainingPhase(
           grantTrainingSpotlight(ally, 1);
           logs.push({
             id: nextId('log'),
-            category: 'sponsor',
+            category: 'social',
             text: pickRandom([
               `Training Center Alliance Spotlight: Trading survival tips at the edible-plants station, ${t.name} (D${t.district}) and ${ally.name} (D${ally.district}) forge a loyal alliance ahead of the Bloodbath (+1 popularity each)!`,
               `Training Center Alliance Spotlight: ${t.name} (D${t.district}) backs up ${ally.name} (D${ally.district}) during a tense sparring drill, cementing a staunch pre-game pact (+1 popularity each)!`,
@@ -897,7 +946,7 @@ export function runPreGameTrainingPhase(
           grantTrainingSpotlight(rival, 1);
           logs.push({
             id: nextId('log'),
-            category: 'sponsor',
+            category: 'social',
             text: pickRandom([
               `Training Center Rivalry Spotlight: Tempers boil over at the weapon racks as ${t.name} (D${t.district}) and ${rival.name} (D${rival.district}) trade vicious threats, igniting a fierce rivalry (+1 popularity each)!`,
               `Training Center Rivalry Spotlight: ${t.name} (D${t.district}) sabotages ${rival.name}'s (D${rival.district}) practice setup and gets shoved into the mats—Peacekeepers break them up as sponsors eagerly take note (+1 popularity each)!`,
@@ -913,6 +962,7 @@ export function runPreGameTrainingPhase(
   // ---------------------------------------------------------------------------
   // 2. PRIVATE GAMEMAKER EVALUATIONS (0/12 to 12/12)
   // ---------------------------------------------------------------------------
+  const variance = state.config.trainingScoreVariance ?? 'standard';
   const evaluationResults: {
     tribute: TributeState;
     score: number;
@@ -922,7 +972,7 @@ export function runPreGameTrainingPhase(
   }[] = [];
 
   for (const t of living) {
-    const score = rollJudgeEvaluationScore(t);
+    const score = rollJudgeEvaluationScore(t, variance);
     t.trainingScore = score;
     const scorePopDelta = getTrainingScorePopularityBonus(score);
     const startingFundBonus =
@@ -966,7 +1016,7 @@ export function runPreGameTrainingPhase(
   if (topScorers.length > 0) {
     logs.push({
       id: nextId('log'),
-      category: 'sponsor',
+      category: 'gamemaker',
       text:
         topScorers.length === 1
           ? `Gamemaker Evaluation Leader: ${topScorers[0].tribute.name} (District ${topScorers[0].tribute.district}) claims the highest training score at ${topScore}/12 (${topScorers[0].scorePopDelta >= 0 ? '+' : ''}${topScorers[0].scorePopDelta} popularity)!`
@@ -975,14 +1025,14 @@ export function runPreGameTrainingPhase(
     });
   }
 
-  // Log all 10-12 elite performances and all 0-1 disasters, plus up to 3 notable middle performances
+  // Log all 10-12 elite performances and all 0-1 disasters, plus up to 4 notable middle performances
   const loggedEvalIds = new Set<string>();
   for (const ev of sortedEvals) {
     if (ev.score >= 10 || ev.score <= 1) {
       loggedEvalIds.add(ev.tribute.id);
       logs.push({
         id: nextId('log'),
-        category: ev.score >= 10 ? 'sponsor' : 'social',
+        category: 'gamemaker',
         text: ev.chronicleLog,
         involvedIds: [ev.tribute.id],
       });
@@ -995,7 +1045,7 @@ export function runPreGameTrainingPhase(
     loggedEvalIds.add(ev.tribute.id);
     logs.push({
       id: nextId('log'),
-      category: ev.score >= 7 ? 'sponsor' : 'social',
+      category: 'gamemaker',
       text: ev.chronicleLog,
       involvedIds: [ev.tribute.id],
     });
@@ -1007,31 +1057,34 @@ export function runPreGameTrainingPhase(
   const interviewDeltas: Record<string, number> = {};
   let interviewSpotlightCount = 0;
 
-  for (const t of living) {
-    const spotlight = buildInterviewSpotlight(t);
-    if (!spotlight) continue;
-    interviewSpotlightCount += 1;
-    interviewDeltas[t.id] = spotlight.delta;
-    grantTrainingSpotlight(t, spotlight.delta);
-    if (spotlight.delta > 0) {
-      const bonusFunds = spotlight.delta * 4;
-      t.donationFund += bonusFunds;
-      t.stats.totalDonationFunds = (t.stats.totalDonationFunds ?? 0) + bonusFunds;
+  if (state.config.trainingInterviewsEnabled !== false) {
+    for (const t of living) {
+      const spotlight = buildInterviewSpotlight(t);
+      if (!spotlight) continue;
+      interviewSpotlightCount += 1;
+      interviewDeltas[t.id] = spotlight.delta;
+      t.trainingInterviewHighlight = spotlight.logText;
+      grantTrainingSpotlight(t, spotlight.delta);
+      if (spotlight.delta > 0) {
+        const bonusFunds = spotlight.delta * 4;
+        t.donationFund += bonusFunds;
+        t.stats.totalDonationFunds = (t.stats.totalDonationFunds ?? 0) + bonusFunds;
+      }
+      logs.push({
+        id: nextId('log'),
+        category: spotlight.delta > 0 ? 'sponsor' : 'social',
+        text: spotlight.logText,
+        involvedIds: [t.id],
+      });
     }
-    logs.push({
-      id: nextId('log'),
-      category: spotlight.delta > 0 ? 'sponsor' : 'social',
-      text: spotlight.logText,
-      involvedIds: [t.id],
-    });
-  }
 
-  if (interviewSpotlightCount === 0 && living.length > 0) {
-    logs.push({
-      id: nextId('log'),
-      category: 'social',
-      text: `During the live Capitol interviews, none of the tributes manage to steal the evening's spotlight from the Gamemaker scores.`,
-    });
+    if (interviewSpotlightCount === 0 && living.length > 0) {
+      logs.push({
+        id: nextId('log'),
+        category: 'social',
+        text: `During the live Capitol interviews, none of the tributes manage to steal the evening's spotlight from the Gamemaker scores.`,
+      });
+    }
   }
 
   // Build final Training Scoreboard entries where message directly reflects the judge showcase & score
@@ -1044,7 +1097,7 @@ export function runPreGameTrainingPhase(
       score: ev.score,
       interviewHighlight: ev.cardSummary,
       showcasePerformance: ev.cardSummary,
-      popularityDelta: phasePopDelta[t.id] ?? ev.scorePopDelta,
+      popularityDelta: ev.scorePopDelta,
       interviewSpotlightDelta: interviewDeltas[t.id] ?? 0,
       avatarUrl: t.avatarUrl,
     });
@@ -1066,5 +1119,74 @@ export function runPreGameTrainingPhase(
     rosterSnapshot: snapshots.buildRosterSnapshot(state),
     teamsSnapshot: snapshots.buildTeamsSnapshot(state),
     romancesSnapshot: snapshots.buildCurrentRomancesSnapshot(state),
+  };
+}
+
+/**
+ * Gamemaker Mode: Override a tribute's Pre-Game Training Score live on the Training page.
+ * Adjusts popularity bonus, donation fund delta, Training Scoreboard card, and adds a Gamemaker log entry.
+ */
+export function overrideTributeTrainingScore(
+  state: EngineState,
+  page: SimulationPage,
+  tributeId: string,
+  newScoreRaw: number,
+  buildRosterSnapshot: (s: EngineState) => SimulationPage['rosterSnapshot']
+): SimulationPage {
+  const tribute = state.tributes[tributeId];
+  if (!tribute) return page;
+  const newScore = Math.max(0, Math.min(12, Math.round(newScoreRaw)));
+  const oldScore = tribute.trainingScore ?? 6;
+  if (newScore === oldScore) return page;
+
+  const oldPop = getTrainingScorePopularityBonus(oldScore);
+  const newPop = getTrainingScorePopularityBonus(newScore);
+  const popDelta = newPop - oldPop;
+
+  const getFund = (s: number) =>
+    s >= 12 ? 24 : s >= 10 ? 16 : s >= 7 ? 10 : s >= 4 ? 5 : s >= 2 ? 2 : 0;
+  const fundDelta = getFund(newScore) - getFund(oldScore);
+
+  tribute.trainingScore = newScore;
+  tribute.spotlightPopularityBonus += popDelta;
+  tribute.donationFund = Math.max(0, tribute.donationFund + fundDelta);
+  if (fundDelta > 0) {
+    tribute.stats.totalDonationFunds = (tribute.stats.totalDonationFunds ?? 0) + fundDelta;
+  }
+  updateTributePeaks(state, tribute);
+
+  const perf = buildShowcasePerformance(tribute, newScore);
+  const gmLog: LogEntry = {
+    id: nextId('log'),
+    category: 'gamemaker',
+    text: `Gamemaker Revision: The Head Gamemaker overrides ${tribute.name}'s (D${tribute.district}) private evaluation score from ${oldScore}/12 to ${newScore}/12 (${newPop >= 0 ? '+' : ''}${newPop} popularity).`,
+    involvedIds: [tribute.id],
+  };
+
+  if (state.gamemakerActionsUsed) {
+    state.gamemakerActionsUsed.log.push(
+      `Pre-Game: Revised ${tribute.name}'s training score (${oldScore}/12 → ${newScore}/12)`
+    );
+  }
+
+  const nextScores = (page.trainingScores ?? [])
+    .map((entry) =>
+      entry.tributeId === tribute.id
+        ? {
+            ...entry,
+            score: newScore,
+            popularityDelta: newPop,
+            interviewHighlight: perf.cardSummary,
+            showcasePerformance: perf.cardSummary,
+          }
+        : entry
+    )
+    .sort((a, b) => b.score - a.score || a.district - b.district);
+
+  return {
+    ...page,
+    entries: [...page.entries, gmLog],
+    trainingScores: nextScores,
+    rosterSnapshot: buildRosterSnapshot(state),
   };
 }

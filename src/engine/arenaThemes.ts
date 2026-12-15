@@ -40,7 +40,11 @@ export interface BiomeAreaEventDef {
     | 'collapse'
     | 'swarm'
     | 'blizzard'
-    | 'spores';
+    | 'spores'
+    | 'vines'
+    | 'arc_storm'
+    | 'crevasse'
+    | 'sinkhole';
   verbDeath: string;
   failDetail: (victimName: string, poss: string) => string;
   introText: string;
@@ -50,6 +54,25 @@ export interface BiomeAreaEventDef {
   strPassText?: (victimName: string, locLabel: string) => string;
   strFailText?: (victimName: string, poss: string) => string;
   strFailCause?: string;
+  secondaryEffect?:
+    | 'dehydration'
+    | 'sand_bury'
+    | 'alkali_scald'
+    | 'scorpion_venom'
+    | 'sinkhole_pull'
+    | 'avalanche_crush'
+    | 'hypothermia_chill'
+    | 'ice_plunge'
+    | 'blizzard_douse'
+    | 'crevasse_split'
+    | 'spore_poison'
+    | 'monsoon_wash'
+    | 'fever_miasma'
+    | 'vine_snare'
+    | 'ruins_salvage'
+    | 'smog_corrode'
+    | 'arc_shock'
+    | 'cave_in';
 }
 
 export interface BiomeFinalEventDef {
@@ -62,6 +85,27 @@ export interface BiomeFinalEventDef {
   useStr: boolean;
 }
 
+export interface BiomeGameSpecies {
+  singular: string;
+  plural: string;
+  article: string;
+  lbs: 60 | 4 | 5;
+}
+
+export interface BiomeSnakeDef {
+  name: string;
+  encounterIntro: string;
+  deathCause: string;
+}
+
+export interface BiomeFighterWildlifeDef {
+  name: string;
+  encounterVerb: string;
+  deathCause: string;
+  meatLbs: number;
+  combatScore?: number;
+}
+
 export interface ArenaThemeDef {
   id: ArenaThemeId;
   name: string;
@@ -71,9 +115,19 @@ export interface ArenaThemeDef {
   locationNarrativeLabels: Record<LocationId, string>;
   locationDescriptions: Record<LocationId, string>;
   locationIcons: Record<LocationId, BiomeLocationIconId>;
+  locationBannerKeys: Record<LocationId, string>;
+  terrain: {
+    climbFeatureNoun: string; // e.g., 'tall tree', 'sandstone ledge', 'banyan canopy', 'rusted fire escape'
+    climbActionVerb: string; // e.g., 'climbs high into a tall tree'
+    stealthBonus: number; // additive camouflage/escape bonus (-0.08..+0.10)
+    sponsorPriority: 'balanced' | 'water' | 'warmth' | 'antidote' | 'armor_med';
+    craftingNote: string;
+  };
   accentHex: string;
   dayOverlayTint: string;
   nightOverlayTint: string;
+  randomEncounterMultiplier: number;
+  predatorEncounterWeightMultiplier: number;
   weatherMultipliers: {
     rain: number;
     heatwave: number;
@@ -87,28 +141,20 @@ export interface ArenaThemeDef {
     otherWaterSource: string;
   };
   huntingGame: {
-    large: { singular: string; plural: string; article: string; lbs: 60 };
-    small: { singular: string; plural: string; article: string; lbs: 4 };
-    bird: { singular: string; plural: string; article: string; lbs: 5 };
+    large: BiomeGameSpecies;
+    small: BiomeGameSpecies;
+    bird: BiomeGameSpecies;
+    largeVariants?: BiomeGameSpecies[];
+    smallVariants?: BiomeGameSpecies[];
+    birdVariants?: BiomeGameSpecies[];
   };
   hostileWildlife: {
-    snake: {
-      name: string;
-      encounterIntro: string;
-      deathCause: string;
-    };
-    boar: {
-      name: string;
-      encounterVerb: string;
-      deathCause: string;
-      meatLbs: 80;
-    };
-    bear: {
-      name: string;
-      encounterVerb: string;
-      deathCause: string;
-      meatLbs: 120;
-    };
+    snake: BiomeSnakeDef;
+    boar: BiomeFighterWildlifeDef;
+    bear: BiomeFighterWildlifeDef;
+    snakes?: BiomeSnakeDef[];
+    boars?: BiomeFighterWildlifeDef[];
+    bears?: BiomeFighterWildlifeDef[];
   };
   hazards: {
     quicksandName: string;
@@ -116,6 +162,13 @@ export interface ArenaThemeDef {
     trackerJackersName: string;
     jabberJaysName: string;
     poisonBerriesName: string;
+    edibleForageName: string;
+    suspiciousForageName: string;
+    memorialOfferings: {
+      scatter: string;
+      cover: string;
+      wreath: string;
+    };
   };
   arenaEvents: Record<'forest' | 'lake' | 'field', BiomeAreaEventDef[]>;
   finalEvents: BiomeFinalEventDef[];
@@ -152,9 +205,24 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       field: 'wheat',
       lake: 'waves',
     },
+    locationBannerKeys: {
+      cornucopia: 'cornucopia',
+      forest: 'forest',
+      field: 'field',
+      lake: 'lake',
+    },
+    terrain: {
+      climbFeatureNoun: 'tall tree',
+      climbActionVerb: 'climbs high into a tall tree',
+      stealthBonus: 0,
+      sponsorPriority: 'balanced',
+      craftingNote: 'Standard woodland weapons & snares',
+    },
     accentHex: '#D4A843',
     dayOverlayTint: 'rgba(0,0,0,0)',
     nightOverlayTint: 'rgba(0,0,0,0)',
+    randomEncounterMultiplier: 1.0,
+    predatorEncounterWeightMultiplier: 1.0,
     weatherMultipliers: { rain: 1, heatwave: 1, freezing: 1, fog: 1 },
     scarcity: {
       foodHuntMultiplier: 1.0,
@@ -166,6 +234,21 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       large: { singular: 'deer', plural: 'deer', article: 'a', lbs: 60 },
       small: { singular: 'wild rabbit', plural: 'rabbits', article: 'a', lbs: 4 },
       bird: { singular: 'groosling', plural: 'grooslings', article: 'a', lbs: 5 },
+      largeVariants: [
+        { singular: 'white-tailed deer', plural: 'white-tailed deer', article: 'a', lbs: 60 },
+        { singular: 'forest stag', plural: 'forest stags', article: 'a', lbs: 60 },
+        { singular: 'wild elk', plural: 'wild elk', article: 'a', lbs: 60 },
+      ],
+      smallVariants: [
+        { singular: 'wild rabbit', plural: 'wild rabbits', article: 'a', lbs: 4 },
+        { singular: 'forest squirrel', plural: 'forest squirrels', article: 'a', lbs: 4 },
+        { singular: 'meadow hare', plural: 'meadow hares', article: 'a', lbs: 4 },
+      ],
+      birdVariants: [
+        { singular: 'groosling', plural: 'grooslings', article: 'a', lbs: 5 },
+        { singular: 'wild turkey', plural: 'wild turkeys', article: 'a', lbs: 5 },
+        { singular: 'ring-necked pheasant', plural: 'ring-necked pheasants', article: 'a', lbs: 5 },
+      ],
     },
     hostileWildlife: {
       snake: {
@@ -178,13 +261,78 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
         encounterVerb: 'gores',
         deathCause: 'gored to death by a wild boar',
         meatLbs: 80,
+        combatScore: 3,
       },
       bear: {
         name: 'massive bear',
         encounterVerb: 'swipes',
         deathCause: 'mauled to death by a bear',
         meatLbs: 120,
+        combatScore: 15,
       },
+      snakes: [
+        {
+          name: 'timber rattlesnake',
+          encounterIntro: 'a timber rattlesnake coiled beneath the roots',
+          deathCause: 'bitten by a timber rattlesnake',
+        },
+        {
+          name: 'copperhead viper',
+          encounterIntro: 'a copperhead viper hidden in the leaf litter',
+          deathCause: 'bitten by a copperhead viper',
+        },
+        {
+          name: 'venomous water moccasin',
+          encounterIntro: 'a venomous water moccasin lunging from the reeds',
+          deathCause: 'bitten by a venomous water moccasin',
+        },
+      ],
+      boars: [
+        {
+          name: 'wild boar',
+          encounterVerb: 'gores',
+          deathCause: 'gored to death by a wild boar',
+          meatLbs: 80,
+          combatScore: 3,
+        },
+        {
+          name: 'starving timber wolf',
+          encounterVerb: 'mauls',
+          deathCause: 'torn apart by a starving timber wolf',
+          meatLbs: 65,
+          combatScore: 4,
+        },
+        {
+          name: 'rabid mountain badger',
+          encounterVerb: 'slashes',
+          deathCause: 'savaged to death by a rabid mountain badger',
+          meatLbs: 45,
+          combatScore: 3,
+        },
+      ],
+      bears: [
+        {
+          name: 'massive grizzly bear',
+          encounterVerb: 'swipes',
+          deathCause: 'mauled to death by a grizzly bear',
+          meatLbs: 120,
+          combatScore: 15,
+        },
+        {
+          name: 'stalking mountain lion',
+          encounterVerb: 'mauls',
+          deathCause: 'mauled to death by a mountain lion',
+          meatLbs: 95,
+          combatScore: 13,
+        },
+        {
+          name: 'charging bull elk',
+          encounterVerb: 'gores',
+          deathCause: 'trampled and gored by a charging bull elk',
+          meatLbs: 130,
+          combatScore: 12,
+        },
+      ],
     },
     hazards: {
       quicksandName: 'quicksand',
@@ -192,6 +340,13 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       trackerJackersName: 'tracker jackers',
       jabberJaysName: 'jabber jays',
       poisonBerriesName: 'nightlock berries',
+      edibleForageName: 'safe wild berries',
+      suspiciousForageName: 'suspicious, dark berries',
+      memorialOfferings: {
+        scatter: 'wildflowers',
+        cover: 'leaves and pine boughs',
+        wreath: 'a wreath of wildflowers',
+      },
     },
     arenaEvents: {
       forest: [
@@ -390,9 +545,24 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       field: 'sun',
       lake: 'droplets',
     },
+    locationBannerKeys: {
+      cornucopia: 'theme_desert',
+      forest: 'desert_canyon',
+      field: 'desert_dunes',
+      lake: 'desert_oasis',
+    },
+    terrain: {
+      climbFeatureNoun: 'high sandstone ledge',
+      climbActionVerb: 'scales a sheer sandstone canyon ledge',
+      stealthBonus: -0.08,
+      sponsorPriority: 'water',
+      craftingNote: 'Solar water-catch tarps condense drinking water on dry days',
+    },
     accentHex: '#E07A38',
     dayOverlayTint: 'rgba(180, 92, 24, 0.18)',
     nightOverlayTint: 'rgba(68, 28, 16, 0.24)',
+    randomEncounterMultiplier: 1.0,
+    predatorEncounterWeightMultiplier: 1.15,
     weatherMultipliers: { rain: 0.35, heatwave: 2.2, freezing: 1.3, fog: 0.4 },
     scarcity: {
       foodHuntMultiplier: 0.78,
@@ -404,6 +574,21 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       large: { singular: 'desert oryx', plural: 'desert oryx', article: 'a', lbs: 60 },
       small: { singular: 'jackrabbit', plural: 'jackrabbits', article: 'a', lbs: 4 },
       bird: { singular: 'roadrunner', plural: 'roadrunners', article: 'a', lbs: 5 },
+      largeVariants: [
+        { singular: 'desert oryx', plural: 'desert oryx', article: 'a', lbs: 60 },
+        { singular: 'bighorn sheep', plural: 'bighorn sheep', article: 'a', lbs: 60 },
+        { singular: 'pronghorn antelope', plural: 'pronghorn antelope', article: 'a', lbs: 60 },
+      ],
+      smallVariants: [
+        { singular: 'jackrabbit', plural: 'jackrabbits', article: 'a', lbs: 4 },
+        { singular: 'desert tortoise', plural: 'desert tortoises', article: 'a', lbs: 4 },
+        { singular: 'canyon chuckwalla', plural: 'canyon chuckwallas', article: 'a', lbs: 4 },
+      ],
+      birdVariants: [
+        { singular: 'roadrunner', plural: 'roadrunners', article: 'a', lbs: 5 },
+        { singular: 'desert quail', plural: 'desert quail', article: 'a', lbs: 5 },
+        { singular: 'canyon dove', plural: 'canyon doves', article: 'a', lbs: 5 },
+      ],
     },
     hostileWildlife: {
       snake: {
@@ -416,20 +601,92 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
         encounterVerb: 'gores',
         deathCause: 'gored to death by a desert javelina',
         meatLbs: 80,
+        combatScore: 3,
       },
       bear: {
         name: 'canyon cougar',
         encounterVerb: 'mauls',
         deathCause: 'mauled to death by a canyon cougar',
-        meatLbs: 120,
+        meatLbs: 110,
+        combatScore: 14,
       },
+      snakes: [
+        {
+          name: 'sidewinder viper',
+          encounterIntro: 'a horned sidewinder viper buried in the warm sand',
+          deathCause: 'bitten by a sidewinder viper',
+        },
+        {
+          name: 'giant emperor scorpion',
+          encounterIntro: 'a giant emperor scorpion darting from beneath a sandstone ledge',
+          deathCause: 'stung to death by a giant emperor scorpion',
+        },
+        {
+          name: 'Mojave rattlesnake',
+          encounterIntro: 'a coiled Mojave rattlesnake rattling behind a red boulder',
+          deathCause: 'bitten by a Mojave rattlesnake',
+        },
+      ],
+      boars: [
+        {
+          name: 'desert javelina',
+          encounterVerb: 'gores',
+          deathCause: 'gored to death by a desert javelina',
+          meatLbs: 75,
+          combatScore: 3,
+        },
+        {
+          name: 'snarling canyon coyote',
+          encounterVerb: 'mauls',
+          deathCause: 'torn apart by a snarling canyon coyote',
+          meatLbs: 55,
+          combatScore: 3,
+        },
+        {
+          name: 'feral desert hyena-mutt',
+          encounterVerb: 'clamps down on',
+          deathCause: 'mauled to death by a feral desert hyena-mutt',
+          meatLbs: 70,
+          combatScore: 4,
+        },
+      ],
+      bears: [
+        {
+          name: 'canyon cougar',
+          encounterVerb: 'mauls',
+          deathCause: 'mauled to death by a canyon cougar',
+          meatLbs: 105,
+          combatScore: 14,
+        },
+        {
+          name: 'giant rock monitor lizard',
+          encounterVerb: 'slashes',
+          deathCause: 'torn apart by a giant rock monitor lizard',
+          meatLbs: 110,
+          combatScore: 13,
+        },
+        {
+          name: 'dune-stalker lion',
+          encounterVerb: 'mauls',
+          deathCause: 'mauled to death by a dune-stalker lion',
+          meatLbs: 120,
+          combatScore: 15,
+        },
+      ],
     },
     hazards: {
       quicksandName: 'desert sinkhole',
       quicksandDeathCause: 'swallowed by a desert sinkhole',
       trackerJackersName: 'desert hornet mutts',
       jabberJaysName: 'mirage echo-birds',
-      poisonBerriesName: 'toxic cactus berries',
+      poisonBerriesName: 'toxic cactus fruit',
+      edibleForageName: 'ripe prickly-pear cactus fruit',
+      suspiciousForageName: 'pale, bitter desert fruit',
+      memorialOfferings: {
+        scatter: 'dried desert sage and red sand',
+        cover: 'desert sagebrush and smooth sandstone pebbles',
+        wreath: 'a bundle of wild desert sage',
+      },
     },
     arenaEvents: {
       forest: [
@@ -437,11 +694,11 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
           id: 'fire_storm',
           loc: 'forest',
           eventName: 'Solar Flare Inferno',
-          bannerKey: 'fire_storm',
+          bannerKey: 'desert_solar_flare',
           effectKind: 'fire',
-          verbDeath: 'incinerated in a canyon solar flare',
+          verbDeath: 'incinerated in a canyon solar flare inferno',
           introText:
-            'Gamemakers focus a blinding Solar Flare Inferno down the walls of Red Rock Canyon!',
+            'Gamemakers align orbital reflectors over Red Rock Canyon, focusing a blinding Solar Flare Inferno down the sandstone walls!',
           failDetail: (n) =>
             `${n} cannot escape the superheated sandstone gorge and is scorched alive.`,
           injuryKind: 'burn',
@@ -449,6 +706,7 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
             `${n} scrambles out of ${loc} with blistering solar burns across ${p} ${part}.`,
           escapeText: (n, loc) =>
             `${n} dives through a shaded cleft and escapes ${loc} completely unharmed.`,
+          secondaryEffect: 'dehydration',
         },
         {
           id: 'monkey_mutts',
@@ -456,135 +714,140 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
           eventName: 'Scorpion Mutt Swarm',
           bannerKey: 'desert_scorpions',
           effectKind: 'swarm',
-          verbDeath: 'stung to death by giant scorpion mutts',
+          verbDeath: 'stung to death by giant armored scorpion mutts',
           introText:
-            'Gamemakers release a chittering Scorpion Mutt Swarm pouring from the crevices of Red Rock Canyon!',
+            'Gamemakers open subterranean vents in Red Rock Canyon, releasing a chittering Scorpion Mutt Swarm!',
           failDetail: (n) =>
             `${n} is overrun by armored scorpion mutts and stung fatally among the boulders.`,
           injuryKind: 'claw_gash',
           injuryText: (n, p, part, loc) =>
-            `${n} hacks through the scorpion mutts and flees ${loc}, suffering a jagged pincer gash across ${p} ${part}.`,
+            `${n} hacks through the scorpion mutts and flees ${loc}, suffering a venomous pincer slash across ${p} ${part}.`,
           escapeText: (n, loc) =>
-            `${n} vaults across the canyon boulders and outruns the scorpion mutts out of ${loc} unharmed.`,
+            `${n} vaults across the canyon ledges and outruns the scorpion mutts out of ${loc} unharmed.`,
+          secondaryEffect: 'scorpion_venom',
         },
       ],
       lake: [
         {
           id: 'acidic_fog',
           loc: 'lake',
-          eventName: 'Toxic Alkali Mist',
-          bannerKey: 'acidic_fog',
+          eventName: 'Boiling Alkali Geysers',
+          bannerKey: 'desert_geyser',
           effectKind: 'acid_fog',
-          verbDeath: 'dissolved by corrosive alkali mist',
+          verbDeath: 'scalded and dissolved by boiling alkali geysers',
           introText:
-            'Gamemakers trigger volcanic vents beneath Mirage Oasis, sending a scorching Toxic Alkali Mist billowing over the shore!',
+            'Gamemakers superheat the mineral vents beneath Mirage Oasis, sending Boiling Alkali Geysers and caustic steam erupting over the shore!',
           failDetail: (n) =>
-            `${n} is engulfed by the caustic alkali vapor and collapses along the oasis shore.`,
+            `${n} is engulfed by the scalding alkali blast and collapses along the oasis shore.`,
           injuryKind: 'burn',
           injuryText: (n, p, part, loc) =>
-            `${n} flees ${loc} with raw alkali chemical burns across ${p} ${part}.`,
+            `${n} flees ${loc} with raw alkali steam burns across ${p} ${part}.`,
           escapeText: (n, loc) =>
-            `${n} bolts upwind from the caustic vapor and escapes ${loc} unharmed.`,
+            `${n} bolts upwind from the scalding geysers and escapes ${loc} unharmed.`,
+          secondaryEffect: 'alkali_scald',
         },
         {
           id: 'tidal_wave',
           loc: 'lake',
-          eventName: 'Boiling Geyser Flash Flood',
-          bannerKey: 'desert_geyser',
-          effectKind: 'tidal',
-          verbDeath: 'swept away and scalded in a boiling geyser flood',
+          eventName: 'Sinking Dune Sinkhole',
+          bannerKey: 'desert_sinkhole',
+          effectKind: 'sinkhole',
+          verbDeath: 'swallowed alive by a collapsing desert sinkhole',
           introText:
-            'Gamemakers rupture pressurized vents at Mirage Oasis, unleashing a Boiling Geyser Flash Flood across the basin!',
+            'Gamemakers collapse the aquifers beneath Mirage Oasis, opening a massive Sinking Dune Sinkhole swallowing the basin!',
           failDetail: (n) =>
-            `${n} is overtaken by the scalding surge from the oasis and swept under.`,
+            `${n} loses footing on the crumbling sand rim and is dragged beneath the collapsing sinkhole.`,
           injuryKind: 'str_check',
           strPassText: (n, loc) =>
-            `${n} catches a palm trunk against the scalding current, hauls clear of the flood, and escapes ${loc} unharmed.`,
+            `${n} grips an exposed palm root against the collapsing sand funnel, hauls clear, and escapes ${loc} unharmed.`,
           strFailText: (n) =>
-            `${n} loses footing in the boiling flash flood and is dragged beneath the churning surge.`,
-          strFailCause: 'drowned in a boiling oasis flash flood',
+            `${n} cannot resist the relentless pull of the sinking sand funnel and is buried alive.`,
+          strFailCause: 'swallowed alive by a desert sinkhole',
           escapeText: (n, loc) =>
-            `${n} sprints up the dunes ahead of the scalding wave and escapes ${loc} unharmed.`,
+            `${n} sprints up the solid rock rim ahead of the collapsing sinkhole and escapes ${loc} unharmed.`,
+          secondaryEffect: 'sinkhole_pull',
         },
       ],
       field: [
         {
           id: 'dust_storm',
           loc: 'field',
-          eventName: 'Blinding Sandstorm',
+          eventName: 'Obsidian Sandstorm',
           bannerKey: 'desert_sandstorm',
           effectKind: 'dust',
-          verbDeath: 'buried and suffocated in a blinding sandstorm',
+          verbDeath: 'flayed and buried in a blinding obsidian sandstorm',
           introText:
-            'Gamemakers unleash a roaring Blinding Sandstorm across the Alkali Flats, turning the sky into a wall of terracotta grit!',
+            'Gamemakers unleash a roaring Obsidian Sandstorm across the Alkali Flats, burying camps and erasing the horizon in a wall of scorching grit!',
           failDetail: (n) =>
-            `${n} loses all sense of direction in the howling sandstorm and suffocates beneath the drifting dunes.`,
+            `${n} loses all sense of direction in the howling haboob and suffocates beneath the drifting dunes.`,
           injuryKind: 'valley_fever',
           escapeText: (n, loc) =>
-            `${n} wraps cloth over their face and sprints clear of ${loc} completely unharmed.`,
+            `${n} wraps cloth tightly over their face and sprints clear of ${loc} completely unharmed.`,
+          secondaryEffect: 'sand_bury',
         },
         {
           id: 'tornado',
           loc: 'field',
-          eventName: 'Fire Dust Devil',
-          bannerKey: 'tornado',
-          effectKind: 'tornado',
-          verbDeath: 'hurled to death by a scorching fire dust devil',
+          eventName: 'Sinking Dune Sinkhole',
+          bannerKey: 'desert_sinkhole',
+          effectKind: 'sinkhole',
+          verbDeath: 'dragged beneath the dunes by a collapsing sinkhole vortex',
           introText:
-            'Gamemakers spin a blazing Fire Dust Devil howling across the Alkali Flats!',
+            'Gamemakers liquefy the salt crust across the Alkali Flats, tearing open a cavernous Sinking Dune Sinkhole!',
           failDetail: (n, p) =>
-            `${n} cannot outrun the roaring desert vortex and is lifted into the funnel to ${p} death.`,
+            `${n} cannot outrun the crumbling sand funnel and is dragged under to ${p} death.`,
           injuryKind: 'str_check',
           strPassText: (n, loc) =>
-            `Pinned at the edge of the desert vortex, ${n} anchors against a sandstone outcrop and escapes ${loc} unharmed.`,
+            `Bracing against a buried sandstone shelf, ${n} resists the shifting sand pull and escapes ${loc} unharmed.`,
           strFailText: (n, p) =>
-            `Torn off the salt crust by the vortex, ${n} is slammed across the flats to ${p} death.`,
-          strFailCause: 'hurled to death by a fire dust devil',
+            `Pulled off the cracking salt crust, ${n} vanishes beneath the churning sand to ${p} death.`,
+          strFailCause: 'buried alive in a desert sinkhole vortex',
           escapeText: (n, loc) =>
-            `${n} outruns the spiraling dust devil and escapes ${loc} completely unharmed.`,
+            `${n} leaps clear of the collapsing dunes and escapes ${loc} completely unharmed.`,
+          secondaryEffect: 'sinkhole_pull',
         },
       ],
     },
     finalEvents: [
       {
-        id: 'mutts',
-        title: 'Sand-Stalker Mutts',
-        bannerKey: 'mutts',
+        id: 'flood',
+        title: 'Sinking Dune Vortex',
+        bannerKey: 'desert_sinkhole',
         intro:
-          'Armored sand-stalker mutts burst from the desert dunes, herding every surviving tribute toward the Sun-Bleached Cornucopia!',
-        failText: 'is dragged beneath the sand and mauled by sand-stalker mutts',
-        cause: 'mauled to death by sand-stalker mutts',
-        useStr: false,
-      },
-      {
-        id: 'lizard_mutts',
-        title: 'Desert Lizard Mutts',
-        bannerKey: 'lizard_mutts',
-        intro:
-          'Venomous, sun-scaled lizard mutts pour out of the canyon walls, driving all survivors onto the Sun-Bleached Cornucopia!',
-        failText: 'is torn apart by desert lizard mutts',
-        cause: 'torn apart by desert lizard mutts',
-        useStr: false,
+          'The outer desert liquefies into a catastrophic Sinking Dune Vortex, swallowing the dunes and forcing every survivor onto the rocky plinth of the Sun-Bleached Cornucopia!',
+        failText: 'is dragged beneath the swirling dunes and buried alive',
+        cause: 'swallowed by the final sinking dune vortex',
+        useStr: true,
       },
       {
         id: 'dome',
-        title: 'Shrinking Solar Dome',
-        bannerKey: 'dome',
+        title: 'Solar Mirror Convergence',
+        bannerKey: 'desert_solar_flare',
         intro:
-          'A searing gold forcefield collapses inward across the desert basin, forcing all remaining tributes onto the Sun-Bleached Cornucopia!',
-        failText: 'is caught by the shrinking solar dome and incinerated',
-        cause: 'incinerated by the shrinking solar dome',
+          'Blinding orbital mirrors converge inward across the desert basin, scorching everything beyond the shaded Sun-Bleached Cornucopia!',
+        failText: 'is caught in the converging solar beam and incinerated',
+        cause: 'incinerated by the solar mirror convergence',
         useStr: false,
       },
       {
-        id: 'birds',
-        title: 'Carnivorous Vulture Swarm',
-        bannerKey: 'birds',
+        id: 'mutts',
+        title: 'Armored Scorpion Mutt Horde',
+        bannerKey: 'desert_scorpions',
         intro:
-          'A shrieking storm of iron-beaked vulture mutts darkens the desert sun, sparing only the Sun-Bleached Cornucopia!',
-        failText: 'is torn apart by the carnivorous vulture swarm',
-        cause: 'devoured by a carnivorous vulture swarm',
+          'Hundreds of towering Armored Scorpion Mutts erupt from the sands, herding every surviving tribute onto the Sun-Bleached Cornucopia!',
+        failText: 'is overwhelmed and stung to death by armored scorpion mutts',
+        cause: 'stung to death by armored scorpion mutts',
         useStr: false,
+      },
+      {
+        id: 'blizzard',
+        title: 'Cataclysmic Haboob Wall',
+        bannerKey: 'desert_sandstorm',
+        intro:
+          'A sky-high wall of razor-grit sandstorm closes in from every direction, sparing only the calm eye around the Sun-Bleached Cornucopia!',
+        failText: 'collapses in the suffocating sand wall and is buried alive',
+        cause: 'suffocated in the final cataclysmic sandstorm',
+        useStr: true,
       },
     ],
   },
@@ -619,10 +882,25 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       field: 'snowflake',
       lake: 'ice',
     },
+    locationBannerKeys: {
+      cornucopia: 'theme_tundra',
+      forest: 'tundra_taiga',
+      field: 'tundra_glacier',
+      lake: 'tundra_ice_crack',
+    },
+    terrain: {
+      climbFeatureNoun: 'tall snow-laden pine',
+      climbActionVerb: 'climbs high into a snow-laden pine',
+      stealthBonus: 0.02,
+      sponsorPriority: 'warmth',
+      craftingNote: 'Insulated fur cloaks crafted from hunted pelts halve hypothermia risk',
+    },
     accentHex: '#6CB8E6',
     dayOverlayTint: 'rgba(56, 126, 186, 0.16)',
     nightOverlayTint: 'rgba(14, 46, 88, 0.28)',
-    weatherMultipliers: { rain: 0.7, heatwave: 0.15, freezing: 2.4, fog: 1.4 },
+    randomEncounterMultiplier: 1.0,
+    predatorEncounterWeightMultiplier: 1.15,
+    weatherMultipliers: { rain: 0.7, heatwave: 0, freezing: 2.4, fog: 1.4 },
     scarcity: {
       foodHuntMultiplier: 0.82,
       waterSearchMultiplier: 0.85,
@@ -633,6 +911,21 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       large: { singular: 'caribou', plural: 'caribou', article: 'a', lbs: 60 },
       small: { singular: 'snowshoe hare', plural: 'snowshoe hares', article: 'a', lbs: 4 },
       bird: { singular: 'ptarmigan', plural: 'ptarmigans', article: 'a', lbs: 5 },
+      largeVariants: [
+        { singular: 'caribou', plural: 'caribou', article: 'a', lbs: 60 },
+        { singular: 'tundra reindeer', plural: 'tundra reindeer', article: 'a', lbs: 60 },
+        { singular: 'arctic musk deer', plural: 'arctic musk deer', article: 'an', lbs: 60 },
+      ],
+      smallVariants: [
+        { singular: 'snowshoe hare', plural: 'snowshoe hares', article: 'a', lbs: 4 },
+        { singular: 'arctic fox', plural: 'arctic foxes', article: 'an', lbs: 4 },
+        { singular: 'tundra lemming pack', plural: 'tundra lemming packs', article: 'a', lbs: 4 },
+      ],
+      birdVariants: [
+        { singular: 'ptarmigan', plural: 'ptarmigans', article: 'a', lbs: 5 },
+        { singular: 'snow goose', plural: 'snow geese', article: 'a', lbs: 5 },
+        { singular: 'arctic grouse', plural: 'arctic grouse', article: 'an', lbs: 5 },
+      ],
     },
     hostileWildlife: {
       snake: {
@@ -645,13 +938,78 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
         encounterVerb: 'gores',
         deathCause: 'gored to death by a frost-tusk boar',
         meatLbs: 80,
+        combatScore: 3,
       },
       bear: {
         name: 'polar bear',
         encounterVerb: 'mauls',
         deathCause: 'mauled to death by a polar bear',
-        meatLbs: 120,
+        meatLbs: 130,
+        combatScore: 16,
       },
+      snakes: [
+        {
+          name: 'frost viper',
+          encounterIntro: 'a pale, cold-blooded frost viper coiled beneath an icy log',
+          deathCause: 'bitten by a venomous frost viper',
+        },
+        {
+          name: 'ice-scaled pit adder',
+          encounterIntro: 'an ice-scaled pit adder curled beside a frozen boulder',
+          deathCause: 'bitten by an ice-scaled pit adder',
+        },
+        {
+          name: 'venomous glacier centipede',
+          encounterIntro: 'a venomous glacier centipede skittering out from beneath the snow crust',
+          deathCause: 'stung by a venomous glacier centipede',
+        },
+      ],
+      boars: [
+        {
+          name: 'frost-tusk boar',
+          encounterVerb: 'gores',
+          deathCause: 'gored to death by a frost-tusk boar',
+          meatLbs: 85,
+          combatScore: 3,
+        },
+        {
+          name: 'rabid wolverine',
+          encounterVerb: 'slashes',
+          deathCause: 'savaged to death by a rabid wolverine',
+          meatLbs: 55,
+          combatScore: 4,
+        },
+        {
+          name: 'lone arctic wolf',
+          encounterVerb: 'mauls',
+          deathCause: 'torn apart by a lone arctic wolf',
+          meatLbs: 70,
+          combatScore: 4,
+        },
+      ],
+      bears: [
+        {
+          name: 'polar bear',
+          encounterVerb: 'mauls',
+          deathCause: 'mauled to death by a polar bear',
+          meatLbs: 135,
+          combatScore: 16,
+        },
+        {
+          name: 'charging bull moose',
+          encounterVerb: 'tramples',
+          deathCause: 'trampled to death by a charging bull moose',
+          meatLbs: 140,
+          combatScore: 14,
+        },
+        {
+          name: 'giant snow leopard',
+          encounterVerb: 'mauls',
+          deathCause: 'mauled to death by a giant snow leopard',
+          meatLbs: 105,
+          combatScore: 13,
+        },
+      ],
     },
     hazards: {
       quicksandName: 'hidden glacial crevasse',
@@ -659,6 +1017,13 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       trackerJackersName: 'frost-bite wasp mutts',
       jabberJaysName: 'howling snow-jays',
       poisonBerriesName: 'frostlock berries',
+      edibleForageName: 'edible tundra cloudberries',
+      suspiciousForageName: 'frost-rimmed, suspicious berries',
+      memorialOfferings: {
+        scatter: 'evergreen needles and powdery snow',
+        cover: 'snow-dusted pine boughs and frost-covered stones',
+        wreath: 'a woven ring of evergreen sprigs',
+      },
     },
     arenaEvents: {
       forest: [
@@ -678,23 +1043,25 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
             `${n} digs clear of the avalanche edge and escapes ${loc}, but suffers a crushing broken bone in ${p} ${part}.`,
           escapeText: (n, loc) =>
             `${n} races laterally along the ridge and escapes ${loc} ahead of the avalanche unharmed.`,
+          secondaryEffect: 'avalanche_crush',
         },
         {
           id: 'monkey_mutts',
           loc: 'forest',
-          eventName: 'Frost-Ape Mutt Attack',
-          bannerKey: 'monkey_mutts',
-          effectKind: 'mutts',
-          verbDeath: 'torn apart by white-furred frost-ape mutts',
+          eventName: 'Permafrost Crevasse Quake',
+          bannerKey: 'tundra_crevasse',
+          effectKind: 'crevasse',
+          verbDeath: 'plunged into a bottomless permafrost crevasse',
           introText:
-            'Gamemakers unleash a savage pack of white-furred Frost-Ape Mutts crashing down from the snowy pines of Frostpine Woods!',
+            'Gamemakers trigger deep seismic rifts beneath Frostpine Woods, splitting the snowfields wide open in a Permafrost Crevasse Quake!',
           failDetail: (n) =>
-            `${n} slips in the deep drifts and is torn apart by the howling frost-ape mutts.`,
-          injuryKind: 'claw_gash',
+            `${n} slips on the splitting snow crust and tumbles down a jagged glacial crevasse.`,
+          injuryKind: 'blunt',
           injuryText: (n, p, part, loc) =>
-            `${n} fights off the frost-ape mutts and flees ${loc}, suffering a ragged claw wound across ${p} ${part}.`,
+            `${n} scrambles back over a crumbling snow-bridge out of ${loc}, suffering a fractured ${part}.`,
           escapeText: (n, loc) =>
-            `${n} weaves through the frozen trunks and escapes ${loc} unharmed.`,
+            `${n} leaps across the widening fissure and escapes ${loc} completely unharmed.`,
+          secondaryEffect: 'crevasse_split',
         },
       ],
       lake: [
@@ -706,12 +1073,13 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
           effectKind: 'blizzard',
           verbDeath: 'frozen solid in a subzero cryo-mist',
           introText:
-            'Gamemakers flood the Frozen Lake with a flash-freezing Subzero Cryo-Mist that frosts everything it touches!',
+            'Gamemakers flood the Frozen Lake with a flash-freezing Subzero Cryo-Mist that rimes skin and steel in seconds!',
           failDetail: (n) =>
             `${n} is swallowed by the flash-freezing mist and collapses frozen solid on the ice.`,
           injuryKind: 'hypothermia',
           escapeText: (n, loc) =>
             `${n} sprints clear of the advancing frost bank and escapes ${loc} unharmed.`,
+          secondaryEffect: 'hypothermia_chill',
         },
         {
           id: 'tidal_wave',
@@ -721,54 +1089,57 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
           effectKind: 'tidal',
           verbDeath: 'plunged beneath the shattering ice shelf and drowned',
           introText:
-            'Gamemakers fracture the Frozen Lake with seismic charges, unleashing a Shattering Ice Shelf and freezing surge!',
+            'Gamemakers fracture the Frozen Lake with under-ice charges, unleashing a Shattering Ice Shelf and freezing surge!',
           failDetail: (n) =>
             `${n} plunges through the buckling ice sheet into the black glacial water below.`,
           injuryKind: 'str_check',
           strPassText: (n, loc) =>
-            `${n} hauls onto a drifting floe, fights the freezing current, and scrambles off ${loc} unharmed.`,
+            `${n} hauls onto a drifting ice floe, fights the freezing current, and scrambles off ${loc} alive.`,
           strFailText: (n) =>
             `${n} loses grip on the slick ice edge and is pulled beneath the freezing surge.`,
           strFailCause: 'pulled beneath the shattered ice shelf and drowned',
           escapeText: (n, loc) =>
             `${n} leaps across the cracking ice plates and reaches shore off ${loc} unharmed.`,
+          secondaryEffect: 'ice_plunge',
         },
       ],
       field: [
         {
           id: 'dust_storm',
           loc: 'field',
-          eventName: 'Whiteout Gale',
-          bannerKey: 'blizzard',
+          eventName: 'Whiteout Polar Blizzard',
+          bannerKey: 'tundra_blizzard',
           effectKind: 'blizzard',
-          verbDeath: 'lost and frozen to death in a blinding whiteout gale',
+          verbDeath: 'lost and frozen to death in a whiteout polar blizzard',
           introText:
-            'Gamemakers blast a screaming Whiteout Gale across the Glacial Tundra, erasing visibility in seconds!',
+            'Gamemakers blast a screaming Whiteout Polar Blizzard across the Glacial Tundra, snuffing campfires and erasing visibility!',
           failDetail: (n) =>
             `${n} is blinded by the razor snow squall and collapses frozen on the tundra.`,
           injuryKind: 'hypothermia',
           escapeText: (n, loc) =>
             `${n} pushes through the stinging wind and escapes ${loc} completely unharmed.`,
+          secondaryEffect: 'blizzard_douse',
         },
         {
           id: 'tornado',
           loc: 'field',
-          eventName: 'Ice-Shard Cyclone',
-          bannerKey: 'tornado',
-          effectKind: 'tornado',
-          verbDeath: 'shredded and hurled to death by an ice-shard cyclone',
+          eventName: 'Permafrost Crevasse Quake',
+          bannerKey: 'tundra_crevasse',
+          effectKind: 'crevasse',
+          verbDeath: 'swallowed by a widening glacial crevasse',
           introText:
-            'Gamemakers spin up a razor-filled Ice-Shard Cyclone tearing across the Glacial Tundra!',
+            'Gamemakers fracture the ice sheets across the Glacial Tundra, ripping open a labyrinth of bottomless crevasses!',
           failDetail: (n, p) =>
-            `${n} is caught in the freezing vortex and hurled onto the jagged ice to ${p} death.`,
+            `${n} loses footing on the tilting glacier slab and plunges to ${p} death.`,
           injuryKind: 'str_check',
           strPassText: (n, loc) =>
-            `Bracing behind a glacial ridge, ${n} resists the cyclone's pull and escapes ${loc} unharmed.`,
+            `Driving hands into the frozen ridge, ${n} hauls clear of the widening crevasse and escapes ${loc} unharmed.`,
           strFailText: (n, p) =>
-            `Lifted off the ice sheet by the vortex, ${n} cannot hold on and is dashed to ${p} death.`,
-          strFailCause: 'hurled to death by an ice-shard cyclone',
+            `Sliding uncontrollably across the glassy ice, ${n} drops into the abyss to ${p} death.`,
+          strFailCause: 'plunged into a glacial crevasse',
           escapeText: (n, loc) =>
-            `${n} outruns the howling ice cyclone and sprints out of ${loc} unharmed.`,
+            `${n} sprints along stable ice and escapes ${loc} completely unharmed.`,
+          secondaryEffect: 'crevasse_split',
         },
       ],
     },
@@ -776,41 +1147,41 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       {
         id: 'blizzard',
         title: 'Cataclysmic Arctic Whiteout',
-        bannerKey: 'blizzard',
+        bannerKey: 'tundra_blizzard',
         intro:
-          'A catastrophic subzero whiteout locks the entire tundra in killing frost while heated vents warm only the Frost-Rimed Cornucopia!',
+          'A catastrophic subzero whiteout locks the entire tundra in killing frost while geothermal vents warm only the Frost-Rimed Cornucopia!',
         failText: 'collapses in the whiteout and freezes to death',
         cause: 'froze to death in the final Arctic whiteout',
         useStr: true,
       },
       {
-        id: 'mutts',
-        title: 'Frost-Wolf Mutts',
-        bannerKey: 'mutts',
+        id: 'flood',
+        title: 'Glacial Crevasse Convergence',
+        bannerKey: 'tundra_crevasse',
         intro:
-          'A pack of snow-white Frost-Wolf Mutts charges out of the pines, driving every remaining tribute onto the Frost-Rimed Cornucopia!',
-        failText: 'is dragged down and mauled by frost-wolf mutts',
-        cause: 'mauled to death by frost-wolf mutts',
-        useStr: false,
+          'The outer glaciers fracture into bottomless crevasses collapsing inward from all sides, leaving only the bedrock around the Frost-Rimed Cornucopia!',
+        failText: 'is swallowed by the collapsing glacial crevasse',
+        cause: 'fell into the final glacial crevasse convergence',
+        useStr: true,
       },
       {
         id: 'dome',
-        title: 'Shrinking Barrier Dome',
-        bannerKey: 'dome',
+        title: 'Subzero Cryo-Barrier Collapse',
+        bannerKey: 'tundra_cryo_mist',
         intro:
-          'The crystalline arena forcefield collapses inward across the frozen basin, herding all survivors onto the Frost-Rimed Cornucopia!',
-        failText: 'is caught by the shrinking dome and disintegrated',
-        cause: 'disintegrated by the shrinking arena dome',
+          'A wall of absolute-zero cryo-mist closes in across the frozen basin, herding every survivor onto the heated Frost-Rimed Cornucopia!',
+        failText: 'is overtaken by the cryo-barrier and flash-frozen solid',
+        cause: 'flash-frozen by the collapsing cryo-barrier',
         useStr: false,
       },
       {
-        id: 'birds',
-        title: 'Carnivorous Snow-Owl Swarm',
-        bannerKey: 'birds',
+        id: 'mutts',
+        title: 'Avalanche Ridge Collapse',
+        bannerKey: 'tundra_avalanche',
         intro:
-          'A silent, razor-taloned swarm of giant Snow-Owl Mutts descends from the clouds, avoiding only the Frost-Rimed Cornucopia!',
-        failText: 'is torn apart by the carnivorous snow-owl swarm',
-        cause: 'devoured by a carnivorous snow-owl swarm',
+          'Thunderous avalanches roar down every outer peak simultaneously, burying the perimeter and driving survivors onto the Frost-Rimed Cornucopia!',
+        failText: 'is buried alive by the converging glacial avalanches',
+        cause: 'buried alive in the final avalanche convergence',
         useStr: false,
       },
     ],
@@ -846,10 +1217,25 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       field: 'marsh',
       lake: 'waves',
     },
+    locationBannerKeys: {
+      cornucopia: 'theme_jungle',
+      forest: 'jungle_canopy',
+      field: 'jungle_marsh',
+      lake: 'jungle_river',
+    },
+    terrain: {
+      climbFeatureNoun: 'towering banyan tree',
+      climbActionVerb: 'scrambles high into a towering banyan tree',
+      stealthBonus: 0.1,
+      sponsorPriority: 'antidote',
+      craftingNote: 'Dart-frog venom can coat blades and arrowheads for poisonous strikes',
+    },
     accentHex: '#3EB87A',
     dayOverlayTint: 'rgba(18, 102, 56, 0.16)',
     nightOverlayTint: 'rgba(8, 48, 30, 0.26)',
-    weatherMultipliers: { rain: 1.95, heatwave: 1.4, freezing: 0.1, fog: 1.8 },
+    randomEncounterMultiplier: 1.75,
+    predatorEncounterWeightMultiplier: 2.25,
+    weatherMultipliers: { rain: 1.95, heatwave: 1.4, freezing: 0, fog: 1.8 },
     scarcity: {
       foodHuntMultiplier: 1.2,
       waterSearchMultiplier: 1.25,
@@ -860,6 +1246,21 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       large: { singular: 'tapir', plural: 'tapirs', article: 'a', lbs: 60 },
       small: { singular: 'jungle agouti', plural: 'jungle agoutis', article: 'a', lbs: 4 },
       bird: { singular: 'tropical fowl', plural: 'tropical fowl', article: 'a', lbs: 5 },
+      largeVariants: [
+        { singular: 'tapir', plural: 'tapirs', article: 'a', lbs: 60 },
+        { singular: 'giant capybara', plural: 'giant capybaras', article: 'a', lbs: 60 },
+        { singular: 'rainforest brocket deer', plural: 'rainforest brocket deer', article: 'a', lbs: 60 },
+      ],
+      smallVariants: [
+        { singular: 'jungle agouti', plural: 'jungle agoutis', article: 'a', lbs: 4 },
+        { singular: 'green tree iguana', plural: 'green tree iguanas', article: 'a', lbs: 4 },
+        { singular: 'coatimundi', plural: 'coatimundis', article: 'a', lbs: 4 },
+      ],
+      birdVariants: [
+        { singular: 'tropical fowl', plural: 'tropical fowl', article: 'a', lbs: 5 },
+        { singular: 'scarlet macaw', plural: 'scarlet macaws', article: 'a', lbs: 5 },
+        { singular: 'jungle curassow', plural: 'jungle curassows', article: 'a', lbs: 5 },
+      ],
     },
     hostileWildlife: {
       snake: {
@@ -872,13 +1273,97 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
         encounterVerb: 'gores',
         deathCause: 'gored to death by a razor-tusk peccary',
         meatLbs: 80,
+        combatScore: 3,
       },
       bear: {
         name: 'black jaguar',
         encounterVerb: 'mauls',
         deathCause: 'mauled to death by a black jaguar',
-        meatLbs: 120,
+        meatLbs: 115,
+        combatScore: 14,
       },
+      snakes: [
+        {
+          name: 'emerald pit viper',
+          encounterIntro: 'an emerald pit viper coiled in the low vines',
+          deathCause: 'bitten by an emerald pit viper',
+        },
+        {
+          name: 'golden bushmaster viper',
+          encounterIntro: 'a golden bushmaster viper lunging from a mossy hollow',
+          deathCause: 'bitten by a golden bushmaster viper',
+        },
+        {
+          name: 'venomous coral cobra',
+          encounterIntro: 'a venomous coral cobra rearing up through the fern fronds',
+          deathCause: 'bitten by a venomous coral cobra',
+        },
+        {
+          name: 'jungle fer-de-lance',
+          encounterIntro: 'a camouflaged fer-de-lance coiled along the muddy root path',
+          deathCause: 'bitten by a jungle fer-de-lance',
+        },
+      ],
+      boars: [
+        {
+          name: 'razor-tusk peccary',
+          encounterVerb: 'gores',
+          deathCause: 'gored to death by a razor-tusk peccary',
+          meatLbs: 80,
+          combatScore: 3,
+        },
+        {
+          name: 'snapping black caiman',
+          encounterVerb: 'clamps down on',
+          deathCause: 'dragged under and killed by a black caiman',
+          meatLbs: 85,
+          combatScore: 4,
+        },
+        {
+          name: 'giant green anaconda',
+          encounterVerb: 'crushes',
+          deathCause: 'constricted to death by a giant green anaconda',
+          meatLbs: 90,
+          combatScore: 5,
+        },
+        {
+          name: 'ferocious jungle ocelot',
+          encounterVerb: 'slashes',
+          deathCause: 'mauled to death by a ferocious jungle ocelot',
+          meatLbs: 65,
+          combatScore: 4,
+        },
+      ],
+      bears: [
+        {
+          name: 'black jaguar',
+          encounterVerb: 'mauls',
+          deathCause: 'mauled to death by a black jaguar',
+          meatLbs: 115,
+          combatScore: 14,
+        },
+        {
+          name: 'massive saltwater crocodile',
+          encounterVerb: 'clamps down on',
+          deathCause: 'torn apart by a massive saltwater crocodile',
+          meatLbs: 130,
+          combatScore: 16,
+        },
+        {
+          name: 'enraged silverback mutt-ape',
+          encounterVerb: 'slams',
+          deathCause: 'beaten to death by an enraged silverback mutt-ape',
+          meatLbs: 125,
+          combatScore: 15,
+        },
+        {
+          name: 'giant harpy eagle-mutt',
+          encounterVerb: 'rakes',
+          deathCause: 'torn apart by a giant harpy eagle-mutt',
+          meatLbs: 80,
+          combatScore: 12,
+        },
+      ],
     },
     hazards: {
       quicksandName: 'sunken bog',
@@ -886,170 +1371,173 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       trackerJackersName: 'tracker jackers',
       jabberJaysName: 'jungle jabber jays',
       poisonBerriesName: 'deadly belladonna berries',
+      edibleForageName: 'ripe jungle fruit and wild figs',
+      suspiciousForageName: 'brightly spotted, suspicious jungle fruit',
+      memorialOfferings: {
+        scatter: 'vibrant tropical orchids and petals',
+        cover: 'broad palm fronds and hibiscus blossoms',
+        wreath: 'a woven garland of tropical blossoms',
+      },
     },
     arenaEvents: {
       forest: [
         {
           id: 'monkey_mutts',
           loc: 'forest',
-          eventName: 'Monkey Mutt Attack',
-          bannerKey: 'monkey_mutts',
-          effectKind: 'mutts',
-          verbDeath: 'torn apart by monkey mutts in the canopy',
+          eventName: 'Carnivorous Vine Tangling',
+          bannerKey: 'jungle_vines',
+          effectKind: 'vines',
+          verbDeath: 'strangled and lacerated by carnivorous jungle vines',
           introText:
-            'Gamemakers unleash a screeching wave of orange-furred Monkey Mutts swinging down through the Emerald Canopy!',
+            'Gamemakers electrify the canopy flora across the Emerald Canopy, sending razor-thorned Carnivorous Vines lashing down at every living tribute!',
           failDetail: (n) =>
-            `${n} is surrounded in the undergrowth and torn apart by the snarling monkey mutts.`,
+            `${n} is ensnared by writhing thorn-vines and dragged up into the suffocating canopy.`,
           injuryKind: 'claw_gash',
           injuryText: (n, p, part, loc) =>
-            `${n} slashes past the monkey mutts and escapes ${loc}, but suffers a deep bite and claw wound across ${p} ${part}.`,
+            `${n} hacks free of the thrashing carnivorous vines and flees ${loc}, suffering deep thorny lacerations across ${p} ${part}.`,
           escapeText: (n, loc) =>
-            `${n} bolts beneath the hanging roots and escapes ${loc} completely unharmed.`,
+            `${n} weaves beneath the snapping tendrils and escapes ${loc} completely unharmed.`,
+          secondaryEffect: 'vine_snare',
         },
         {
           id: 'fire_storm',
           loc: 'forest',
-          eventName: 'Toxic Spore Cloud',
+          eventName: 'Bioluminescent Spore Bloom',
           bannerKey: 'jungle_spores',
           effectKind: 'spores',
-          verbDeath: 'blistered and suffocated by a toxic spore cloud',
+          verbDeath: 'poisoned and suffocated by a bioluminescent spore bloom',
           introText:
-            'Gamemakers burst giant canopy pods across the Emerald Canopy, blanketing the jungle floor in a burning Toxic Spore Cloud!',
+            'Gamemakers rupture glowing canopy pods across the Emerald Canopy, blanketing the rainforest in a hallucinogenic Bioluminescent Spore Bloom!',
           failDetail: (n) =>
-            `${n} inhales the blistering jungle spores and collapses in the emerald haze.`,
+            `${n} inhales the blistering emerald spores and collapses convulsing in the glowing haze.`,
           injuryKind: 'burn',
           injuryText: (n, p, part, loc) =>
-            `${n} breaks clear of ${loc} with weeping toxic spore burns across ${p} ${part}.`,
+            `${n} breaks clear of ${loc} with weeping spore blisters across ${p} ${part}.`,
           escapeText: (n, loc) =>
             `${n} holds their breath and sprints out of ${loc} completely unharmed.`,
+          secondaryEffect: 'spore_poison',
         },
       ],
       lake: [
         {
           id: 'tidal_wave',
           loc: 'lake',
-          eventName: 'Monsoon Flash Flood',
+          eventName: 'Flash Monsoon Surge',
           bannerKey: 'jungle_monsoon',
           effectKind: 'tidal',
-          verbDeath: 'swept under and drowned in a monsoon flash flood',
+          verbDeath: 'swept under and drowned in a flash monsoon surge',
           introText:
-            'Gamemakers open the upper spillways, sending a violent Monsoon Flash Flood surging across Lagoon Basin!',
+            'Gamemakers open the upper rainforest spillways, sending a violent Flash Monsoon Surge roaring across Lagoon Basin!',
           failDetail: (n) =>
             `${n} is overwhelmed by the churning monsoon rapids and dragged under.`,
           injuryKind: 'str_check',
           strPassText: (n, loc) =>
-            `${n} grabs an overhanging banyan limb, resists the raging floodwaters, and scrambles out of ${loc} unharmed.`,
+            `${n} grabs an overhanging banyan limb, resists the raging floodwaters, and scrambles out of ${loc} alive.`,
           strFailText: (n) =>
             `${n} is slammed by a floating log in the monsoon surge and pulled under to drown.`,
-          strFailCause: 'pulled under and drowned in a monsoon flash flood',
+          strFailCause: 'pulled under and drowned in a flash monsoon surge',
           escapeText: (n, loc) =>
             `${n} outruns the rising floodwaters and reaches high ground beyond ${loc} unharmed.`,
+          secondaryEffect: 'monsoon_wash',
         },
         {
           id: 'acidic_fog',
           loc: 'lake',
-          eventName: 'Acidic Swamp Fog',
-          bannerKey: 'acidic_fog',
-          effectKind: 'acid_fog',
-          verbDeath: 'dissolved by corrosive acidic swamp fog',
+          eventName: 'Canopy Wildfire Ring',
+          bannerKey: 'jungle_wildfire',
+          effectKind: 'fire',
+          verbDeath: 'consumed by a raging jungle canopy wildfire',
           introText:
-            'Gamemakers pump a sizzling green Acidic Swamp Fog crawling out of Lagoon Basin!',
+            'Gamemakers ignite resin-soaked palms ringing Lagoon Basin, unleashing a blistering Canopy Wildfire Ring!',
           failDetail: (n) =>
-            `${n} is overtaken by the corrosive green fog and dissolved along the shoreline.`,
+            `${n} is trapped along the smoking shoreline and consumed by the wall of tropical flame.`,
           injuryKind: 'burn',
           injuryText: (n, p, part, loc) =>
-            `${n} escapes ${loc} with severe chemical blisters across ${p} ${part}.`,
+            `${n} escapes ${loc} with severe flash burns across ${p} ${part}.`,
           escapeText: (n, loc) =>
-            `${n} outruns the creeping acid fog and sprints clear of ${loc} unharmed.`,
+            `${n} dives through a wet ravine and sprints clear of ${loc} unharmed.`,
+          secondaryEffect: 'dehydration',
         },
       ],
       field: [
         {
           id: 'dust_storm',
           loc: 'field',
-          eventName: 'Fever Miasma',
+          eventName: 'Blood-Rain Fever Miasma',
           bannerKey: 'jungle_spores',
           effectKind: 'spores',
           verbDeath: 'choked to death by a virulent jungle fever miasma',
           introText:
-            'Gamemakers release a stifling golden Fever Miasma rolling across the Sunken Marsh!',
+            'Gamemakers release a stifling, hallucinogenic Blood-Rain Fever Miasma rolling across the Sunken Marsh!',
           failDetail: (n) =>
             `${n} is overwhelmed by the suffocating marsh miasma and never rises again.`,
           injuryKind: 'valley_fever',
           escapeText: (n, loc) =>
             `${n} sprints across the stepping roots and escapes ${loc} completely unharmed.`,
+          secondaryEffect: 'fever_miasma',
         },
         {
           id: 'tornado',
           loc: 'field',
-          eventName: 'Tropical Cyclone',
-          bannerKey: 'jungle_monsoon',
-          effectKind: 'tornado',
-          verbDeath: 'hurled to death by a tropical cyclone',
+          eventName: 'Razor-Vine Bog Surge',
+          bannerKey: 'jungle_vines',
+          effectKind: 'vines',
+          verbDeath: 'dragged under the marsh by razor-thorned strangler vines',
           introText:
-            'Gamemakers unleash a howling Tropical Cyclone ripping uprooted palms across the Sunken Marsh!',
+            'Gamemakers trigger a writhing Razor-Vine Bog Surge erupting from the black mud of the Sunken Marsh!',
           failDetail: (n, p) =>
-            `${n} cannot outrun the shrieking cyclone funnel and is hurled to ${p} death.`,
+            `${n} cannot break free of the constricting marsh vines and is dragged under to ${p} death.`,
           injuryKind: 'str_check',
           strPassText: (n, loc) =>
-            `Clinging to tangled mangrove roots, ${n} resists the cyclone's fury and escapes ${loc} unharmed.`,
+            `Ripping loose from the thorny tendrils with sheer strength, ${n} escapes ${loc} alive.`,
           strFailText: (n, p) =>
-            `Torn loose from the marsh banks by the wind, ${n} is flung through the air to ${p} death.`,
-          strFailCause: 'hurled to death by a tropical cyclone',
+            `Entangled in the razor-thorned marsh vines, ${n} is pulled beneath the mire to ${p} death.`,
+          strFailCause: 'dragged under by razor-thorned marsh vines',
           escapeText: (n, loc) =>
-            `${n} races out of the cyclone's path and escapes ${loc} completely unharmed.`,
+            `${n} leaps clear of the erupting vine patch and escapes ${loc} completely unharmed.`,
+          secondaryEffect: 'vine_snare',
         },
       ],
     },
     finalEvents: [
       {
+        id: 'dome',
+        title: 'Canopy Wildfire Ring',
+        bannerKey: 'jungle_wildfire',
+        intro:
+          'A roaring ring of incandescent jungle wildfire closes inward from every edge of the rainforest, driving every survivor onto the Overgrown Cornucopia!',
+        failText: 'is engulfed by the converging canopy wildfire',
+        cause: 'consumed by the final canopy wildfire ring',
+        useStr: false,
+      },
+      {
         id: 'flood',
-        title: 'Flooded Lagoon (Piranha Surge)',
-        bannerKey: 'flood',
+        title: 'Raging Monsoon Deluge',
+        bannerKey: 'jungle_monsoon',
         intro:
           'Torrential monsoon floodwaters swallow the jungle lowlands, teeming with razor-toothed piranhas as tributes scramble atop the Overgrown Cornucopia!',
         failText: 'is dragged under and devoured by swarming piranhas',
-        cause: 'devoured by piranhas in the flooded jungle',
+        cause: 'devoured by piranhas in the final monsoon deluge',
         useStr: false,
       },
       {
         id: 'lizard_mutts',
-        title: 'Venomous Lizard Mutts',
-        bannerKey: 'lizard_mutts',
+        title: 'Strangler Vine Overgrowth',
+        bannerKey: 'jungle_vines',
         intro:
-          'Packs of iridescent, venomous Lizard Mutts slither from the jungle canopy, driving every survivor onto the Overgrown Cornucopia!',
-        failText: 'is torn apart by venomous lizard mutts',
-        cause: 'torn apart by venomous lizard mutts',
-        useStr: false,
-      },
-      {
-        id: 'birds',
-        title: 'Carnivorous Jungle Bird Swarm',
-        bannerKey: 'birds',
-        intro:
-          'A deafening swarm of scarlet flesh-eating jungle birds descends on the treeline, sparing only the Overgrown Cornucopia!',
-        failText: 'is torn apart by the carnivorous jungle birds',
-        cause: 'devoured by carnivorous jungle birds',
-        useStr: false,
+          'Gamemakers accelerate bio-engineered Strangler Vines across the jungle perimeter, crushing everything outside the Overgrown Cornucopia!',
+        failText: 'is ensnared and crushed by the closing strangler vines',
+        cause: 'crushed by the final strangler vine overgrowth',
+        useStr: true,
       },
       {
         id: 'mutts',
-        title: 'Apex Jaguar Mutts',
-        bannerKey: 'mutts',
+        title: 'Toxic Spore Overgrowth',
+        bannerKey: 'jungle_spores',
         intro:
-          'Bio-engineered Apex Jaguar Mutts prowl out of the shadows, herding all surviving tributes onto the Overgrown Cornucopia!',
-        failText: 'is mauled to death by apex jaguar mutts',
-        cause: 'mauled to death by apex jaguar mutts',
-        useStr: false,
-      },
-      {
-        id: 'dome',
-        title: 'Shrinking Barrier Dome',
-        bannerKey: 'dome',
-        intro:
-          'The arena forcefield slices inward through the emerald canopy at lethal speed, driving every tribute onto the Overgrown Cornucopia!',
-        failText: 'is caught by the shrinking dome and disintegrated',
-        cause: 'disintegrated by the shrinking arena dome',
+          'A suffocating wall of bioluminescent lethal spores rolls inward from the outer rainforest, leaving clean air only atop the Overgrown Cornucopia!',
+        failText: 'collapses in the glowing toxic spore wall and suffocates',
+        cause: 'suffocated by the final toxic spore overgrowth',
         useStr: false,
       },
     ],
@@ -1085,9 +1573,24 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       field: 'rubble',
       lake: 'waves',
     },
+    locationBannerKeys: {
+      cornucopia: 'theme_ruins',
+      forest: 'ruins_towers',
+      field: 'ruins_collapse',
+      lake: 'ruins_reservoir',
+    },
+    terrain: {
+      climbFeatureNoun: 'rusted fire escape',
+      climbActionVerb: 'clambers up a rusted skyscraper fire escape',
+      stealthBonus: 0.06,
+      sponsorPriority: 'armor_med',
+      craftingNote: 'Salvaged rebar & kevlar scraps allow improvised armor upgrades',
+    },
     accentHex: '#A79986',
     dayOverlayTint: 'rgba(38, 42, 50, 0.22)',
     nightOverlayTint: 'rgba(14, 18, 26, 0.30)',
+    randomEncounterMultiplier: 1.15,
+    predatorEncounterWeightMultiplier: 1.1,
     weatherMultipliers: { rain: 1.3, heatwave: 0.85, freezing: 1.2, fog: 1.6 },
     scarcity: {
       foodHuntMultiplier: 0.72,
@@ -1099,6 +1602,21 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       large: { singular: 'feral hog', plural: 'feral hogs', article: 'a', lbs: 60 },
       small: { singular: 'sewer rat pack', plural: 'sewer rat packs', article: 'a', lbs: 4 },
       bird: { singular: 'urban pigeon flock', plural: 'urban pigeon flocks', article: 'an', lbs: 5 },
+      largeVariants: [
+        { singular: 'feral hog', plural: 'feral hogs', article: 'a', lbs: 60 },
+        { singular: 'stray urban goat', plural: 'stray urban goats', article: 'a', lbs: 60 },
+        { singular: 'ruins wild boar', plural: 'ruins wild boars', article: 'a', lbs: 60 },
+      ],
+      smallVariants: [
+        { singular: 'sewer rat pack', plural: 'sewer rat packs', article: 'a', lbs: 4 },
+        { singular: 'stray alley rabbit', plural: 'stray alley rabbits', article: 'a', lbs: 4 },
+        { singular: 'feral street hare', plural: 'feral street hares', article: 'a', lbs: 4 },
+      ],
+      birdVariants: [
+        { singular: 'urban pigeon flock', plural: 'urban pigeon flocks', article: 'an', lbs: 5 },
+        { singular: 'rooftop crow flock', plural: 'rooftop crow flocks', article: 'a', lbs: 5 },
+        { singular: 'concrete gull flock', plural: 'concrete gull flocks', article: 'a', lbs: 5 },
+      ],
     },
     hostileWildlife: {
       snake: {
@@ -1110,14 +1628,79 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
         name: 'feral junkyard hound',
         encounterVerb: 'mauls',
         deathCause: 'mauled to death by a feral junkyard hound',
-        meatLbs: 80,
+        meatLbs: 65,
+        combatScore: 3,
       },
       bear: {
         name: 'armored sewer gator',
         encounterVerb: 'clamps down on',
         deathCause: 'dragged down and killed by an armored sewer gator',
         meatLbs: 120,
+        combatScore: 15,
       },
+      snakes: [
+        {
+          name: 'mutant gutter viper',
+          encounterIntro: 'a mutant gutter viper coiled inside a rusted drainpipe',
+          deathCause: 'bitten by a mutant gutter viper',
+        },
+        {
+          name: 'venomous subway copperhead',
+          encounterIntro: 'a venomous subway copperhead coiled along cracked concrete tiles',
+          deathCause: 'bitten by a venomous subway copperhead',
+        },
+        {
+          name: 'rusted-pipe adder',
+          encounterIntro: 'a rusted-pipe adder darting from a collapsed ventilation duct',
+          deathCause: 'bitten by a rusted-pipe adder',
+        },
+      ],
+      boars: [
+        {
+          name: 'feral junkyard hound',
+          encounterVerb: 'mauls',
+          deathCause: 'mauled to death by a feral junkyard hound',
+          meatLbs: 65,
+          combatScore: 3,
+        },
+        {
+          name: 'rabid tunnel boar',
+          encounterVerb: 'gores',
+          deathCause: 'gored to death by a rabid tunnel boar',
+          meatLbs: 80,
+          combatScore: 4,
+        },
+        {
+          name: 'razor-clawed alley mutt',
+          encounterVerb: 'slashes',
+          deathCause: 'torn apart by a razor-clawed alley mutt',
+          meatLbs: 60,
+          combatScore: 4,
+        },
+      ],
+      bears: [
+        {
+          name: 'armored sewer gator',
+          encounterVerb: 'clamps down on',
+          deathCause: 'dragged down and killed by an armored sewer gator',
+          meatLbs: 120,
+          combatScore: 15,
+        },
+        {
+          name: 'feral mastiff alpha',
+          encounterVerb: 'mauls',
+          deathCause: 'mauled to death by a feral mastiff alpha',
+          meatLbs: 100,
+          combatScore: 13,
+        },
+        {
+          name: 'mutated ruins grizzly',
+          encounterVerb: 'swipes',
+          deathCause: 'mauled to death by a mutated ruins grizzly',
+          meatLbs: 125,
+          combatScore: 15,
+        },
+      ],
     },
     hazards: {
       quicksandName: 'collapsing floor sinkhole',
@@ -1125,6 +1708,13 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       trackerJackersName: 'security micro-drones',
       jabberJaysName: 'static broadcast jays',
       poisonBerriesName: 'chemically tainted berries',
+      edibleForageName: 'wild rooftop figs and courtyard vines',
+      suspiciousForageName: 'discolored, chemical-stained berries',
+      memorialOfferings: {
+        scatter: 'wild ivy and cracked marble shards',
+        cover: 'tattered cloth and stacked masonry stones',
+        wreath: 'a ring of wild ivy vines',
+      },
     },
     arenaEvents: {
       forest: [
@@ -1132,11 +1722,11 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
           id: 'fire_storm',
           loc: 'forest',
           eventName: 'Gas Main Firestorm',
-          bannerKey: 'fire_storm',
+          bannerKey: 'ruins_demolition',
           effectKind: 'fire',
           verbDeath: 'consumed in a ruptured gas main firestorm',
           introText:
-            'Gamemakers ignite underground pipelines across the Collapsed District, unleashing a roaring Gas Main Firestorm!',
+            'Gamemakers ignite underground pipelines across the Collapsed District, unleashing an explosive Gas Main Firestorm!',
           failDetail: (n) =>
             `${n} is trapped between burning facades and consumed by the gas firestorm.`,
           injuryKind: 'burn',
@@ -1144,16 +1734,17 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
             `${n} dives clear of ${loc} with severe flash burns across ${p} ${part}.`,
           escapeText: (n, loc) =>
             `${n} sprints through a concrete underpass and escapes ${loc} completely unharmed.`,
+          secondaryEffect: 'ruins_salvage',
         },
         {
           id: 'monkey_mutts',
           loc: 'forest',
-          eventName: 'Structural Collapse',
+          eventName: 'Skyscraper Structural Collapse',
           bannerKey: 'ruins_collapse',
           effectKind: 'collapse',
-          verbDeath: 'crushed beneath a massive structural collapse',
+          verbDeath: 'crushed beneath a skyscraper structural collapse',
           introText:
-            'Gamemakers trigger demolition charges across the Collapsed District, bringing towering concrete viaducts crashing down in a Structural Collapse!',
+            'Gamemakers detonate support columns across the Collapsed District, bringing towering concrete viaducts crashing down in a Structural Collapse!',
           failDetail: (n) =>
             `${n} cannot outrun the falling concrete slabs and is crushed beneath the rubble.`,
           injuryKind: 'blunt',
@@ -1161,6 +1752,7 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
             `${n} scrambles free of the falling masonry in ${loc}, suffering a fractured bone in ${p} ${part}.`,
           escapeText: (n, loc) =>
             `${n} weaves through falling debris and sprints clear of ${loc} completely unharmed.`,
+          secondaryEffect: 'ruins_salvage',
         },
       ],
       lake: [
@@ -1168,11 +1760,11 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
           id: 'acidic_fog',
           loc: 'lake',
           eventName: 'Toxic Chemical Smog',
-          bannerKey: 'acidic_fog',
+          bannerKey: 'ruins_chlorine',
           effectKind: 'acid_fog',
-          verbDeath: 'dissolved in toxic industrial chemical smog',
+          verbDeath: 'dissolved in corrosive toxic chemical smog',
           introText:
-            'Gamemakers rupture sealed drums beneath the Flooded Reservoir, releasing a blistering cloud of Toxic Chemical Smog!',
+            'Gamemakers rupture sealed drums beneath the Flooded Reservoir, releasing a blistering cloud of Toxic Chemical Smog that eats through armor and flesh!',
           failDetail: (n) =>
             `${n} is overtaken by the yellow-green chemical smog and collapses along the concrete banks.`,
           injuryKind: 'burn',
@@ -1180,125 +1772,108 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
             `${n} escapes ${loc} with searing chemical burns across ${p} ${part}.`,
           escapeText: (n, loc) =>
             `${n} climbs clear of the sunken basin and escapes ${loc} unharmed.`,
+          secondaryEffect: 'smog_corrode',
         },
         {
           id: 'tidal_wave',
           loc: 'lake',
-          eventName: 'Dam Burst Surge',
-          bannerKey: 'tidal_wave',
-          effectKind: 'tidal',
-          verbDeath: 'swept under and drowned by a dam burst surge',
+          eventName: 'Live Power Grid Arc-Storm',
+          bannerKey: 'ruins_arc_storm',
+          effectKind: 'arc_storm',
+          verbDeath: 'electrocuted by a live power-grid arc-storm',
           introText:
-            'Gamemakers blow the retaining wall at the Flooded Reservoir, unleashing a thunderous Dam Burst Surge!',
+            'Gamemakers energize severed high-voltage conduits submerged in the Flooded Reservoir, unleashing a crackling Live Power Grid Arc-Storm!',
           failDetail: (n) =>
-            `${n} is swept off the concrete embankment by the roaring surge and drowned.`,
-          injuryKind: 'str_check',
-          strPassText: (n, loc) =>
-            `${n} grabs a steel girder against the torrent, resists the undertow, and climbs out of ${loc} unharmed.`,
-          strFailText: (n) =>
-            `${n} is slammed into submerged rubble by the dam burst and pulled under to drown.`,
-          strFailCause: 'pulled under and drowned by a dam burst surge',
+            `${n} is struck by a blinding blue lightning arc leaping off the flooded concrete and electrocuted.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} is clipped by a stray high-voltage arc fleeing ${loc}, suffering severe electrical burns across ${p} ${part}.`,
           escapeText: (n, loc) =>
-            `${n} sprints up the concrete stairwell ahead of the wave and escapes ${loc} unharmed.`,
+            `${n} vaults onto dry rubber-lined debris and sprints clear of ${loc} unharmed.`,
+          secondaryEffect: 'arc_shock',
         },
       ],
       field: [
         {
           id: 'dust_storm',
           loc: 'field',
-          eventName: 'Ash & Shrapnel Storm',
+          eventName: 'Subway Tunnel Cave-In',
           bannerKey: 'ruins_collapse',
-          effectKind: 'dust',
-          verbDeath: 'suffocated in a choking ash and shrapnel storm',
+          effectKind: 'collapse',
+          verbDeath: 'buried beneath a collapsing subway tunnel cave-in',
           introText:
-            'Gamemakers whip up a blinding Ash & Shrapnel Storm roaring across the Rubble Wastes!',
+            'Gamemakers collapse the hollow transit tunnels beneath the Rubble Wastes, dropping whole city blocks into a choking Subway Tunnel Cave-In!',
           failDetail: (n) =>
-            `${n} is swallowed by the choking gray ash cloud and suffocates amid the wreckage.`,
-          injuryKind: 'valley_fever',
+            `${n} falls with the buckling expressway and is buried beneath tons of rebar and dust.`,
+          injuryKind: 'blunt',
+          injuryText: (n, p, part, loc) =>
+            `${n} scrambles clear of the collapsing concrete in ${loc}, suffering a painful fracture in ${p} ${part}.`,
           escapeText: (n, loc) =>
-            `${n} ducks behind ruined concrete dividers and escapes ${loc} completely unharmed.`,
+            `${n} leaps onto a solid bridge pier and escapes ${loc} completely unharmed.`,
+          secondaryEffect: 'cave_in',
         },
         {
           id: 'tornado',
           loc: 'field',
-          eventName: 'Urban Wind Tunnel',
-          bannerKey: 'tornado',
-          effectKind: 'tornado',
-          verbDeath: 'hurled into concrete ruins by a violent urban wind tunnel',
+          eventName: 'Rogue Power-Grid Surge',
+          bannerKey: 'ruins_arc_storm',
+          effectKind: 'arc_storm',
+          verbDeath: 'incinerated by a rogue high-voltage power-grid surge',
           introText:
-            'Gamemakers unleash a monstrous Urban Wind Tunnel funneling swirling steel and debris across the Rubble Wastes!',
+            'Gamemakers overload the ruined street transformers across the Rubble Wastes, sending lethal arcs of plasma whipping down the avenues!',
           failDetail: (n, p) =>
-            `${n} cannot resist the shrieking vortex between the towers and is hurled to ${p} death.`,
+            `${n} is caught in the crossfire of exploding transformers and electrocuted to ${p} death.`,
           injuryKind: 'str_check',
           strPassText: (n, loc) =>
-            `Gripping a bolted streetlight, ${n} withstands the howling wind tunnel and escapes ${loc} unharmed.`,
+            `Hurling aside a fallen conduit, ${n} vaults clear of the sparking grid and escapes ${loc} unharmed.`,
           strFailText: (n, p) =>
-            `Torn off the cracked asphalt by the vortex, ${n} is slammed against a concrete pillar to ${p} death.`,
-          strFailCause: 'hurled to death by an urban wind tunnel',
+            `Pinned beneath energized steel girders, ${n} is electrocuted to ${p} death.`,
+          strFailCause: 'electrocuted in a rogue power-grid surge',
           escapeText: (n, loc) =>
-            `${n} dives through a subway entrance and escapes ${loc} completely unharmed.`,
+            `${n} dives through a dry concrete culvert and escapes ${loc} completely unharmed.`,
+          secondaryEffect: 'arc_shock',
         },
       ],
     },
     finalEvents: [
       {
-        id: 'mutts',
-        title: 'Cyber-Hound Mutts',
-        bannerKey: 'mutts',
+        id: 'blizzard',
+        title: 'Demolition Countdown',
+        bannerKey: 'ruins_demolition',
         intro:
-          'Packs of armored Cyber-Hound Mutts pour out of the subway tunnels, driving every surviving tribute onto the Capitol Plaza Cornucopia!',
-        failText: 'is torn apart by cyber-hound mutts',
-        cause: 'mauled to death by cyber-hound mutts',
-        useStr: false,
-      },
-      {
-        id: 'lizard_mutts',
-        title: 'Sewer Lizard Mutts',
-        bannerKey: 'lizard_mutts',
-        intro:
-          'Pale, razor-clawed Sewer Lizard Mutts erupt from the storm drains, herding every survivor onto the Capitol Plaza Cornucopia!',
-        failText: 'is torn apart by sewer lizard mutts',
-        cause: 'torn apart by sewer lizard mutts',
-        useStr: false,
+          'Sequential demolition charges detonate inward ring by ring across the ruined skyline, collapsing every district outside the Capitol Plaza Cornucopia!',
+        failText: 'is engulfed by the rolling demolition blast and buried in rubble',
+        cause: 'killed in the final urban demolition countdown',
+        useStr: true,
       },
       {
         id: 'dome',
-        title: 'EMP Shrinking Barrier Dome',
-        bannerKey: 'dome',
+        title: 'Rogue Power-Grid / EMP Barrier',
+        bannerKey: 'ruins_arc_storm',
         intro:
-          'A crackling blue EMP forcefield collapses inward through the ruined skyscrapers, forcing all tributes onto the Capitol Plaza Cornucopia!',
-        failText: 'is caught by the shrinking EMP dome and disintegrated',
-        cause: 'disintegrated by the shrinking EMP dome',
+          'A crackling electric EMP barrier collapses inward through the ruined skyscrapers, shorting out gear and forcing all tributes onto the Capitol Plaza Cornucopia!',
+        failText: 'is caught by the shrinking EMP power-grid barrier and electrocuted',
+        cause: 'electrocuted by the rogue power-grid barrier',
+        useStr: false,
+      },
+      {
+        id: 'mutts',
+        title: 'Corrosive Chlorine Lockdown',
+        bannerKey: 'ruins_chlorine',
+        intro:
+          'Pressurized chlorine tanks rupture around the outer avenues, filling every street with lethal yellow-green gas except the Capitol Plaza Cornucopia!',
+        failText: 'is overtaken by the corrosive chlorine cloud and dissolved',
+        cause: 'dissolved by the final chlorine lockdown',
         useStr: false,
       },
       {
         id: 'flood',
-        title: 'Flooded Metropolis',
-        bannerKey: 'flood',
+        title: 'Metropolis Structural Collapse',
+        bannerKey: 'ruins_collapse',
         intro:
-          'Dark reservoir floodwaters engulf the ruined streets, teeming with mutated carnivorous fish as survivors scramble onto the Capitol Plaza Cornucopia!',
-        failText: 'is dragged under and devoured by mutated carnivorous fish',
-        cause: 'devoured by mutated fish in the flooded metropolis',
-        useStr: false,
-      },
-      {
-        id: 'birds',
-        title: 'Carnivorous Crow-Mutt Swarm',
-        bannerKey: 'birds',
-        intro:
-          'A blackened cloud of razor-beaked Crow Mutts blankets the skyline, sparing only the Capitol Plaza Cornucopia!',
-        failText: 'is torn apart by the carnivorous crow-mutt swarm',
-        cause: 'devoured by a carnivorous crow-mutt swarm',
-        useStr: false,
-      },
-      {
-        id: 'blizzard',
-        title: 'Sudden Urban Whiteout',
-        bannerKey: 'blizzard',
-        intro:
-          'A brutal flash blizzard buries the ruined avenues in freezing sleet while thermal coils warm only the Capitol Plaza Cornucopia!',
-        failText: 'collapses in the frozen streets and freezes to death',
-        cause: 'froze to death in the final urban blizzard',
+          'The surrounding skyscrapers topple inward in a thunderous cascade of concrete and steel, leaving only the open Capitol Plaza Cornucopia standing!',
+        failText: 'is crushed beneath a collapsing skyscraper facade',
+        cause: 'crushed in the final metropolis collapse',
         useStr: true,
       },
     ],

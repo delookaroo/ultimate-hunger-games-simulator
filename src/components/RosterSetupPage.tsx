@@ -128,6 +128,7 @@ interface RosterSetupPageProps {
   onRemoveSeasonTribute: (key: string) => void;
   lockedTributeIds: Set<string>;
   onToggleLockTribute: (id: string) => void;
+  onLockAllTributes: () => void;
   onUnlockAllTributes: () => void;
   onRerollSingleTribute: (id: string) => void;
   onUploadSingleTribute: (
@@ -156,6 +157,7 @@ const BLOOD_MOON_CHANCE_OPTIONS = [0, 1, 2, 5, 10, 15, 20, 25, 30, 40, 50, 75, 1
 const COUNT_0_TO_104 = Array.from({ length: 105 }, (_, i) => i);
 const COUNT_1_TO_104 = Array.from({ length: 104 }, (_, i) => i + 1);
 const RATE_MULTIPLIERS_10 = [0, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const PREDATOR_MULTIPLIERS = [0, 0.5, 1, 1.5, 2, 3, 5];
 const PERSUASION_RATE_MULTIPLIERS = [0.25, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const TEAM_ODDS_MULTIPLIERS = [0, 0.5, 1, 2, 3, 4, 5];
 const DONATION_THRESHOLD_VALUES = [
@@ -666,6 +668,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   onRemoveSeasonTribute,
   lockedTributeIds,
   onToggleLockTribute,
+  onLockAllTributes,
   onUnlockAllTributes,
   onRerollSingleTribute,
   onUploadSingleTribute,
@@ -1477,6 +1480,27 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 <Dices className="w-3.5 h-3.5 text-[#D4AF37]" />
                 {lockedActiveCount > 0 ? 'Randomize Unlocked' : 'Randomize All'}
               </button>
+              {lockedActiveCount < totalTributes ? (
+                <button
+                  type="button"
+                  onClick={onLockAllTributes}
+                  title="Lock every active tribute slot so randomize, auto-fill, and reset leave them untouched"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Lock className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  Lock All
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onUnlockAllTributes}
+                  title="Unlock all tribute slots"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#F5D76E] bg-[#D4AF37]/10 border border-[#D4AF37]/50 rounded-lg hover:bg-[#D4AF37]/20 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Unlock className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  Unlock All
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onResetAll}
@@ -1505,17 +1529,25 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 <span>Arena Setting &amp; Biome</span>
               </div>
               <span className="text-[11px] text-[#94A3B8]">
-                Customizes arena backdrops, zone names, and natural weather tendencies
+                Customizes arena backdrops, unique events, terrain mechanics, crafting, and wildlife
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
               {ARENA_THEME_LIST.map((theme) => {
-                const active = (simConfig.arenaThemeId ?? 'classic') === theme.id;
+                const isRandomSelected = simConfig.arenaThemeSelection === 'random';
+                const active =
+                  !isRandomSelected && (simConfig.arenaThemeId ?? 'classic') === theme.id;
                 return (
                   <button
                     key={theme.id}
                     type="button"
-                    onClick={() => updateConfig('arenaThemeId', theme.id)}
+                    onClick={() =>
+                      onChangeSimConfig({
+                        ...simConfig,
+                        arenaThemeSelection: theme.id,
+                        arenaThemeId: theme.id,
+                      })
+                    }
                     aria-pressed={active}
                     className={`text-left px-3 py-2 rounded-lg border transition-colors cursor-pointer ${
                       active
@@ -1540,6 +1572,36 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   </button>
                 );
               })}
+
+              {/* Random Biome Selector */}
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeSimConfig({
+                    ...simConfig,
+                    arenaThemeSelection: 'random',
+                  })
+                }
+                aria-pressed={simConfig.arenaThemeSelection === 'random'}
+                className={`text-left px-3 py-2 rounded-lg border transition-colors cursor-pointer ${
+                  simConfig.arenaThemeSelection === 'random'
+                    ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F8FAFC]'
+                    : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/50'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-xs font-semibold truncate inline-flex items-center gap-1">
+                    <Dices className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                    Random Biome
+                  </span>
+                  {simConfig.arenaThemeSelection === 'random' && (
+                    <span className="w-2 h-2 rounded-full shrink-0 bg-[#D4AF37]" />
+                  )}
+                </div>
+                <p className="text-[11px] text-[#94A3B8] truncate mt-0.5">
+                  Surprise arena rolled at launch
+                </p>
+              </button>
             </div>
           </div>
 
@@ -3029,6 +3091,77 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 </select>
               </label>
 
+              {/* 15b. Predator & wildlife multiplier */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Predator &amp; wildlife multiplier
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Scales dangerous animal encounters; 0x disables wildlife predators (default 1x)
+                </span>
+                <select
+                  value={simConfig.predatorMultiplier ?? 1}
+                  onChange={(e) =>
+                    updateConfig('predatorMultiplier', Number(e.target.value))
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {PREDATOR_MULTIPLIERS.map((m) => (
+                    <option key={m} value={m}>
+                      {formatMultiplierLabel(m, '0x (No Predators)')}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* 15c. Biome twist intensity */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Biome twist intensity
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Controls biome-specific secondary hazard effects &amp; crafting twists (default Standard)
+                </span>
+                <select
+                  value={simConfig.biomeTwistIntensity ?? 'standard'}
+                  onChange={(e) =>
+                    updateConfig(
+                      'biomeTwistIntensity',
+                      e.target.value as 'off' | 'standard' | 'intense'
+                    )
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  <option value="off">Off (Hazard Damage Only)</option>
+                  <option value="standard">Standard (Balanced Biome Twists)</option>
+                  <option value="intense">Intense (Amplified Biome Twists)</option>
+                </select>
+              </label>
+
+              {/* 15d. Training score variance */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Training score variance
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Spread of 0–12 Gamemaker scores during Pre-Game Training (default Standard)
+                </span>
+                <select
+                  value={simConfig.trainingScoreVariance ?? 'standard'}
+                  onChange={(e) =>
+                    updateConfig(
+                      'trainingScoreVariance',
+                      e.target.value as 'tight' | 'standard' | 'wild'
+                    )
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  <option value="tight">Tight (Predictable, Rare Extremes)</option>
+                  <option value="standard">Standard (Balanced 0–12 Bell Curve)</option>
+                  <option value="wild">Wild (Frequent 12/12 &amp; 0/12 Upsets)</option>
+                </select>
+              </label>
+
             </div>
 
             {/* Boolean Rule Toggles (6 remaining variables = 21 total) */}
@@ -3199,6 +3332,66 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 </div>
               </label>
 
+              {/* 22b. Training Center relationships */}
+              <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={simConfig.trainingRelationshipsEnabled ?? true}
+                  onChange={(e) =>
+                    updateConfig('trainingRelationshipsEnabled', e.target.checked)
+                  }
+                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-[#F8FAFC]">
+                    Training relationships
+                  </div>
+                  <div className="text-[11px] text-[#94A3B8]">
+                    Allow random alliances, rivalries, and romances to spark during Pre-Game Training (default: On)
+                  </div>
+                </div>
+              </label>
+
+              {/* 22c. Capitol interviews */}
+              <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={simConfig.trainingInterviewsEnabled ?? true}
+                  onChange={(e) =>
+                    updateConfig('trainingInterviewsEnabled', e.target.checked)
+                  }
+                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-[#F8FAFC]">
+                    Capitol interviews
+                  </div>
+                  <div className="text-[11px] text-[#94A3B8]">
+                    Run on-stage interview spotlights and popularity swings during Pre-Game Training (default: On)
+                  </div>
+                </div>
+              </label>
+
+              {/* 22d. Victor Quell auto-rivalries */}
+              <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={simConfig.victorQuellAutoRivalries ?? true}
+                  onChange={(e) =>
+                    updateConfig('victorQuellAutoRivalries', e.target.checked)
+                  }
+                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-[#F8FAFC]">
+                    Victor Quell auto-rivalries
+                  </div>
+                  <div className="text-[11px] text-[#94A3B8]">
+                    Automatically spark cross-district feuds among returning past champions (default: On)
+                  </div>
+                </div>
+              </label>
+
               {/* 23. Herpes (always last) */}
               <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
                 <input
@@ -3285,6 +3478,15 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                                   hasAllBadges={hasAllBadges}
                                   size="xs"
                                 />
+                              )}
+                              {t.isEdited && ((t.pastWins ?? 0) > 0 || (seasonRec?.wins ?? 0) > 0) && (
+                                <span
+                                  className="inline-flex items-center gap-0.5 text-[10px] font-mono font-semibold text-[#F5D76E] shrink-0"
+                                  title={`Returning Champion (${Math.max(t.pastWins ?? 0, seasonRec?.wins ?? 0)} prior win${Math.max(t.pastWins ?? 0, seasonRec?.wins ?? 0) === 1 ? '' : 's'})`}
+                                >
+                                  <Crown className="w-3 h-3 text-[#D4AF37]" />
+                                  {Math.max(t.pastWins ?? 0, seasonRec?.wins ?? 0)}x
+                                </span>
                               )}
                               {isLocked && (
                                 <span className="text-[10px] font-medium text-[#D4AF37] uppercase tracking-wider shrink-0">

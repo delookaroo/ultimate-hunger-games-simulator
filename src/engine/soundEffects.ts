@@ -1,4 +1,4 @@
-// Synthesized Web Audio API sound effects + faint biome/weather ambient loop engine
+// Synthesized Web Audio API sound effects + subtle biome/nature & distinct event ambient engine
 // Zero external audio dependencies; persists mute, ambient, and volume settings in localStorage.
 
 import { ArenaThemeId, PageKind, PageWeatherState } from './types';
@@ -27,7 +27,8 @@ const SOUND_VOLUME_KEY = 'uhg_sound_volume_v1';
 interface AmbientNodes {
   masterGain: GainNode;
   sources: (AudioScheduledSourceNode | OscillatorNode)[];
-  intervalId: number | null;
+  intervalIds: number[];
+  levelMultiplier: number;
 }
 
 class ArenaSoundEngine {
@@ -110,7 +111,7 @@ class ArenaSoundEngine {
     }
     if (this.ambientNodes && this.ctx) {
       this.ambientNodes.masterGain.gain.setTargetAtTime(
-        this.volume * 0.14,
+        this.volume * this.ambientNodes.levelMultiplier,
         this.ctx.currentTime,
         0.15
       );
@@ -135,56 +136,76 @@ class ArenaSoundEngine {
   private createNoiseBuffer(
     ctx: AudioContext,
     durationSec: number,
-    pinkish = false
+    color: 'white' | 'pink' | 'brown' = 'pink'
   ): AudioBuffer {
     const sampleRate = ctx.sampleRate;
     const length = Math.max(1, Math.floor(sampleRate * durationSec));
     const buffer = ctx.createBuffer(1, length, sampleRate);
     const data = buffer.getChannelData(0);
-    if (!pinkish) {
+
+    if (color === 'white') {
       for (let i = 0; i < length; i++) {
         data[i] = Math.random() * 2 - 1;
       }
-      return buffer;
+    } else if (color === 'brown') {
+      // Deep, warm, natural Brownian noise (wind rush, distant thunder, ocean/river flow, fire roar)
+      let lastOut = 0;
+      for (let i = 0; i < length; i++) {
+        const white = Math.random() * 2 - 1;
+        lastOut = (lastOut + 0.02 * white) / 1.02;
+        data[i] = lastOut * 3.1;
+      }
+    } else {
+      // Soft Paul Kellet pink noise for organic foliage rustle, rain, sand, and natural air
+      let b0 = 0,
+        b1 = 0,
+        b2 = 0,
+        b3 = 0,
+        b4 = 0,
+        b5 = 0,
+        b6 = 0;
+      for (let i = 0; i < length; i++) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.99886 * b0 + white * 0.0555179;
+        b1 = 0.99332 * b1 + white * 0.0750759;
+        b2 = 0.969 * b2 + white * 0.153852;
+        b3 = 0.8665 * b3 + white * 0.3104856;
+        b4 = 0.55 * b4 + white * 0.5329522;
+        b5 = -0.7616 * b5 - white * 0.016898;
+        data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+        b6 = white * 0.115926;
+      }
     }
-    // Soft Paul Kellet pink noise approximation for gentle organic wind/rain/water
-    let b0 = 0,
-      b1 = 0,
-      b2 = 0,
-      b3 = 0,
-      b4 = 0,
-      b5 = 0,
-      b6 = 0;
-    for (let i = 0; i < length; i++) {
-      const white = Math.random() * 2 - 1;
-      b0 = 0.99886 * b0 + white * 0.0555179;
-      b1 = 0.99332 * b1 + white * 0.0750759;
-      b2 = 0.969 * b2 + white * 0.153852;
-      b3 = 0.8665 * b3 + white * 0.3104856;
-      b4 = 0.55 * b4 + white * 0.5329522;
-      b5 = -0.7616 * b5 - white * 0.016898;
-      data[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
-      b6 = white * 0.115926;
+
+    // Apply tiny edge crossfade so looped noise buffers never click at loop seam
+    const fadeSamples = Math.min(Math.floor(sampleRate * 0.06), Math.floor(length / 8));
+    for (let i = 0; i < fadeSamples; i++) {
+      const t = i / fadeSamples;
+      data[i] *= t;
+      data[length - 1 - i] *= t;
     }
+
     return buffer;
   }
 
-  // ==================== FAINT AMBIENT LOOPS ====================
+  // ==================== AMBIENT NATURE & EVENT SOUNDSCAPES ====================
 
   public stopAmbient(): void {
     const nodes = this.ambientNodes;
     this.ambientNodes = null;
     this.lastAmbientKey = null;
     if (!nodes) return;
-    if (nodes.intervalId !== null && typeof window !== 'undefined') {
-      window.clearInterval(nodes.intervalId);
+    if (typeof window !== 'undefined') {
+      for (const id of nodes.intervalIds) {
+        window.clearInterval(id);
+      }
     }
     if (this.ctx) {
       const now = this.ctx.currentTime;
       try {
         nodes.masterGain.gain.cancelScheduledValues(now);
         nodes.masterGain.gain.setValueAtTime(nodes.masterGain.gain.value, now);
-        nodes.masterGain.gain.linearRampToValueAtTime(0.0001, now + 0.35);
+        nodes.masterGain.gain.linearRampToValueAtTime(0.0001, now + 0.4);
       } catch {
         // ignore
       }
@@ -201,7 +222,7 @@ class ArenaSoundEngine {
         } catch {
           // ignore
         }
-      }, 420);
+      }, 460);
     } else {
       for (const s of nodes.sources) {
         try {
@@ -247,45 +268,82 @@ class ArenaSoundEngine {
     this.stopAmbient();
     this.lastAmbientKey = key;
 
+    const isNight = ambient.pageKind === 'night';
+    const isFallen = ambient.pageKind === 'fallen';
+    const isEventPage =
+      ambient.pageKind === 'event' || ambient.pageKind === 'final_event';
+    const hazardLower = `${w?.hazardEventId ?? ''} ${w?.hazardName ?? ''}`.toLowerCase();
+    const hasMajorHazard = isEventPage || Boolean(w?.hazardEventId || w?.hazardName);
+    const hasWeather = Boolean(
+      w?.isThunderstorm || w?.isRaining || w?.isFoggy || w?.isHeatwave || w?.isFreezingNight
+    );
+
+    // Dynamic volume tiers: subtle natural whisper on calm days/nights, fuller presence during storms/events
+    const levelMultiplier = isFallen
+      ? 0.048
+      : hasMajorHazard
+      ? 0.175
+      : w?.isBloodMoon
+      ? 0.135
+      : hasWeather
+      ? 0.088
+      : 0.045;
+
     const now = ctx.currentTime + 0.02;
     const masterGain = ctx.createGain();
-    const targetLevel = this.volume * 0.14; // Deliberately faint atmospheric bed
+    const targetLevel = this.volume * levelMultiplier;
     masterGain.gain.setValueAtTime(0.0001, now);
-    masterGain.gain.linearRampToValueAtTime(targetLevel, now + 0.65);
+    masterGain.gain.linearRampToValueAtTime(targetLevel, now + 0.8);
     masterGain.connect(ctx.destination);
 
     const sources: (AudioScheduledSourceNode | OscillatorNode)[] = [];
-    let intervalId: number | null = null;
+    const intervalIds: number[] = [];
 
-    const addFilteredNoise = (
-      freq: number,
-      q: number,
-      filterType: BiquadFilterType,
-      gainVal: number,
-      lfoRate = 0.12,
-      lfoDepth = 0
-    ) => {
+    // Smooth, organic noise layer with optional slow filter breathing & amplitude swell
+    const addOrganicNoise = (opts: {
+      color?: 'white' | 'pink' | 'brown';
+      filterType: BiquadFilterType;
+      freq: number;
+      q?: number;
+      gain: number;
+      freqLfoRate?: number;
+      freqLfoDepth?: number;
+      ampLfoRate?: number;
+      ampLfoDepth?: number;
+      duration?: number;
+    }) => {
       const src = ctx.createBufferSource();
-      src.buffer = this.createNoiseBuffer(ctx, 4.0, true);
+      src.buffer = this.createNoiseBuffer(ctx, opts.duration ?? 6.5, opts.color ?? 'pink');
       src.loop = true;
 
       const filter = ctx.createBiquadFilter();
-      filter.type = filterType;
-      filter.frequency.setValueAtTime(freq, now);
-      filter.Q.setValueAtTime(q, now);
+      filter.type = opts.filterType;
+      filter.frequency.setValueAtTime(opts.freq, now);
+      filter.Q.setValueAtTime(opts.q ?? 0.85, now);
 
       const g = ctx.createGain();
-      g.gain.setValueAtTime(gainVal, now);
+      g.gain.setValueAtTime(opts.gain, now);
 
-      if (lfoDepth > 0) {
+      if (opts.freqLfoDepth && opts.freqLfoDepth > 0) {
         const lfo = ctx.createOscillator();
         const lfoGain = ctx.createGain();
         lfo.type = 'sine';
-        lfo.frequency.setValueAtTime(lfoRate, now);
-        lfoGain.gain.setValueAtTime(lfoDepth, now);
+        lfo.frequency.setValueAtTime(opts.freqLfoRate ?? 0.09, now);
+        lfoGain.gain.setValueAtTime(opts.freqLfoDepth, now);
         lfo.connect(lfoGain).connect(filter.frequency);
         lfo.start(now);
         sources.push(lfo);
+      }
+
+      if (opts.ampLfoDepth && opts.ampLfoDepth > 0) {
+        const ampLfo = ctx.createOscillator();
+        const ampGain = ctx.createGain();
+        ampLfo.type = 'sine';
+        ampLfo.frequency.setValueAtTime(opts.ampLfoRate ?? 0.07, now);
+        ampGain.gain.setValueAtTime(opts.ampLfoDepth, now);
+        ampLfo.connect(ampGain).connect(g.gain);
+        ampLfo.start(now);
+        sources.push(ampLfo);
       }
 
       src.connect(filter).connect(g).connect(masterGain);
@@ -293,182 +351,784 @@ class ArenaSoundEngine {
       sources.push(src);
     };
 
-    const addSoftDrone = (
+    // Very soft low-frequency atmospheric pad (strictly lowpass filtered, never harsh or beepy)
+    const addDeepAtmosphere = (
       freq: number,
       gainVal: number,
-      type: OscillatorType = 'sine',
-      filterFreq = 400
+      cutoff = 190,
+      breathRate = 0.08
     ) => {
       const osc = ctx.createOscillator();
       const filter = ctx.createBiquadFilter();
       const g = ctx.createGain();
-      osc.type = type;
+      osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, now);
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(filterFreq, now);
+      filter.frequency.setValueAtTime(cutoff, now);
       g.gain.setValueAtTime(gainVal, now);
+
+      if (breathRate > 0) {
+        const lfo = ctx.createOscillator();
+        const lfoG = ctx.createGain();
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(breathRate, now);
+        lfoG.gain.setValueAtTime(gainVal * 0.32, now);
+        lfo.connect(lfoG).connect(g.gain);
+        lfo.start(now);
+        sources.push(lfo);
+      }
+
       osc.connect(filter).connect(g).connect(masterGain);
       osc.start(now);
       sources.push(osc);
     };
 
-    const isNight = ambient.pageKind === 'night';
-    const isFallen = ambient.pageKind === 'fallen';
-    const hazardLower = `${w?.hazardEventId ?? ''} ${w?.hazardName ?? ''}`.toLowerCase();
+    const addInterval = (fn: () => void, ms: number) => {
+      if (typeof window === 'undefined') return;
+      const id = window.setInterval(() => {
+        if (!this.ctx || !this.ambientNodes) return;
+        fn();
+      }, ms);
+      intervalIds.push(id);
+    };
+
+    // Smooth, organic swelling noise event (wind gust, distant thunder roll, wave crash, boulder rumble, rustle)
+    const playNaturalSwell = (opts: {
+      color?: 'white' | 'pink' | 'brown';
+      filterType: BiquadFilterType;
+      startFreq: number;
+      endFreq?: number;
+      q?: number;
+      attackSec: number;
+      decaySec: number;
+      peakGain: number;
+    }) => {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime + 0.02;
+      const totalDur = opts.attackSec + opts.decaySec;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.createNoiseBuffer(this.ctx, Math.max(0.25, totalDur + 0.15), opts.color ?? 'brown');
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = opts.filterType;
+      filter.frequency.setValueAtTime(opts.startFreq, t);
+      if (opts.endFreq && opts.endFreq !== opts.startFreq) {
+        filter.frequency.exponentialRampToValueAtTime(Math.max(30, opts.endFreq), t + totalDur);
+      }
+      filter.Q.setValueAtTime(opts.q ?? 0.9, t);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(opts.peakGain, t + opts.attackSec);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + totalDur);
+
+      src.connect(filter).connect(g).connect(masterGain);
+      src.start(t);
+      src.stop(t + totalDur + 0.08);
+    };
+
+    // Soft organic crackle / ember / raindrop texture (heavily shaped, never a raw click)
+    const playSoftEmberCrackle = (peakGain: number, centerFreq = 2100) => {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime + 0.01;
+      const dur = 0.035 + Math.random() * 0.045;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.createNoiseBuffer(this.ctx, 0.14, 'pink');
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(centerFreq + (Math.random() - 0.5) * 900, t);
+      bp.Q.setValueAtTime(1.6, t);
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(3400, t);
+
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(peakGain, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+      src.connect(bp).connect(lp).connect(g).connect(masterGain);
+      src.start(t);
+      src.stop(t + dur + 0.03);
+    };
 
     if (isFallen) {
-      // Somber hushed memorial air
-      addSoftDrone(110, 0.14, 'sine', 260);
-      addSoftDrone(164.81, 0.08, 'sine', 300);
-      addFilteredNoise(240, 0.7, 'lowpass', 0.2);
-    } else {
-      // 1. Unique Biome Base Layer (Day vs Night)
-      if (theme === 'desert') {
-        // Arid canyon wind sweep
-        addFilteredNoise(isNight ? 260 : 410, 2.2, 'bandpass', 0.45, 0.11, 140);
-        addSoftDrone(isNight ? 98 : 130.8, 0.06, 'sine', 240);
-      } else if (theme === 'tundra') {
-        // High whistling glacial wind + icy crystalline shimmer
-        addFilteredNoise(isNight ? 620 : 780, 3.0, 'bandpass', 0.42, 0.18, 220);
-        addSoftDrone(isNight ? 220 : 293.66, 0.04, 'triangle', 520);
-      } else if (theme === 'jungle') {
-        // Thick humid canopy wash + living jungle pulse
-        addFilteredNoise(isNight ? 520 : 720, 0.7, 'lowpass', 0.4, 0.15, 110);
-        if (typeof window !== 'undefined') {
-          intervalId = window.setInterval(() => {
-            if (!this.ctx || !this.ambientNodes) return;
-            const t = this.ctx.currentTime + 0.02;
-            const osc = this.ctx.createOscillator();
-            const g = this.ctx.createGain();
-            osc.type = 'sine';
-            if (isNight) {
-              // Soft tropical cricket/frog pulse
-              const base = 1650 + Math.random() * 450;
-              osc.frequency.setValueAtTime(base, t);
-              osc.frequency.exponentialRampToValueAtTime(base * 0.86, t + 0.12);
-              g.gain.setValueAtTime(0.0001, t);
-              g.gain.linearRampToValueAtTime(0.05, t + 0.02);
-              g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
-            } else {
-              // Distant rainforest bird call
-              const base = 920 + Math.random() * 520;
-              osc.frequency.setValueAtTime(base, t);
-              osc.frequency.exponentialRampToValueAtTime(base * 1.28, t + 0.09);
-              osc.frequency.exponentialRampToValueAtTime(base * 0.95, t + 0.22);
-              g.gain.setValueAtTime(0.0001, t);
-              g.gain.linearRampToValueAtTime(0.045, t + 0.04);
-              g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
-            }
-            osc.connect(g).connect(masterGain);
-            osc.start(t);
-            osc.stop(t + 0.28);
-          }, isNight ? 1800 : 3200);
-        }
-      } else if (theme === 'ruins') {
-        // Hollow echoing wind through concrete towers
-        addFilteredNoise(isNight ? 210 : 310, 3.4, 'bandpass', 0.42, 0.09, 95);
-        addSoftDrone(82.41, 0.08, 'triangle', 190);
-        addSoftDrone(164.81, 0.04, 'sine', 280);
-      } else {
-        // Classic Temperate Arena: warm pine breeze (Day) / quiet crickets & night air (Night)
-        addFilteredNoise(isNight ? 280 : 440, 1.1, 'bandpass', 0.36, 0.1, 80);
-        if (typeof window !== 'undefined') {
-          intervalId = window.setInterval(() => {
-            if (!this.ctx || !this.ambientNodes) return;
-            const t = this.ctx.currentTime + 0.02;
-            const osc = this.ctx.createOscillator();
-            const g = this.ctx.createGain();
-            osc.type = 'sine';
-            if (isNight) {
-              const base = 2400 + Math.random() * 250;
-              osc.frequency.setValueAtTime(base, t);
-              g.gain.setValueAtTime(0.0001, t);
-              g.gain.linearRampToValueAtTime(0.035, t + 0.015);
-              g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
-            } else {
-              const base = 1150 + Math.random() * 450;
-              osc.frequency.setValueAtTime(base, t);
-              osc.frequency.exponentialRampToValueAtTime(base * 1.16, t + 0.11);
-              g.gain.setValueAtTime(0.0001, t);
-              g.gain.linearRampToValueAtTime(0.035, t + 0.025);
-              g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
-            }
-            osc.connect(g).connect(masterGain);
-            osc.start(t);
-            osc.stop(t + 0.18);
-          }, isNight ? 2200 : 3800);
-        }
-      }
-
-      // 2. Weather & Event Ambient Overlays
-      if (w?.isThunderstorm) {
-        addFilteredNoise(1500, 0.6, 'bandpass', 0.55, 0.25, 220); // Heavy rain wash
-        addFilteredNoise(95, 1.0, 'lowpass', 0.45, 0.14, 30); // Distant storm rumble
-      } else if (w?.isRaining) {
-        addFilteredNoise(1350, 0.65, 'bandpass', 0.42, 0.16, 120); // Steady rain patter
-      }
-
-      if (w?.isBloodMoon) {
-        addSoftDrone(73.42, 0.16, 'sawtooth', 190); // D2 ominous crimson hum
-        addSoftDrone(110.0, 0.1, 'sine', 240);
-      }
-
-      if (w?.isHeatwave) {
-        addSoftDrone(146.83, 0.07, 'sine', 260);
-      }
-
-      if (w?.isFreezingNight || hazardLower.includes('blizzard') || hazardLower.includes('whiteout') || hazardLower.includes('cryo')) {
-        addFilteredNoise(880, 3.8, 'bandpass', 0.48, 0.26, 300);
-      }
-
-      if (
+      // Quiet, hushed evening air + warm somber sub-pad
+      addOrganicNoise({
+        color: 'brown',
+        filterType: 'lowpass',
+        freq: 220,
+        gain: 0.28,
+        freqLfoRate: 0.06,
+        freqLfoDepth: 45,
+      });
+      addDeepAtmosphere(98.0, 0.1, 180, 0.05);
+      addDeepAtmosphere(146.83, 0.055, 220, 0.04);
+    } else if (hasMajorHazard) {
+      // ==================== VARIED ORGANIC EVENT SOUNDSCAPES ====================
+      if (hazardLower.includes('feast') || hazardLower.includes('restock')) {
+        // Still, tense arena wind before the horn + warm subtle hall resonance
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: 290,
+          gain: 0.34,
+          freqLfoRate: 0.08,
+          freqLfoDepth: 70,
+        });
+        addDeepAtmosphere(110.0, 0.09, 210, 0.09);
+        addDeepAtmosphere(164.81, 0.05, 260, 0.06);
+      } else if (
         hazardLower.includes('fire') ||
+        hazardLower.includes('wildfire') ||
         hazardLower.includes('solar') ||
-        hazardLower.includes('inferno')
+        hazardLower.includes('inferno') ||
+        hazardLower.includes('gas main') ||
+        hazardLower.includes('mirror')
       ) {
-        addFilteredNoise(220, 0.9, 'lowpass', 0.55, 0.35, 80);
-      }
-
-      if (
+        // Deep roaring convection blaze + natural irregular campfire/wildfire crackle
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: 240,
+          gain: 0.72,
+          freqLfoRate: 0.24,
+          freqLfoDepth: 110,
+          ampLfoRate: 0.31,
+          ampLfoDepth: 0.16,
+        });
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: 620,
+          q: 0.9,
+          gain: 0.3,
+          freqLfoRate: 0.18,
+          freqLfoDepth: 180,
+        });
+        addInterval(() => {
+          if (Math.random() < 0.78) {
+            playSoftEmberCrackle(0.16 + Math.random() * 0.14, 1850);
+          }
+          if (Math.random() < 0.32) {
+            // Sudden rushing flame flare
+            playNaturalSwell({
+              color: 'brown',
+              filterType: 'bandpass',
+              startFreq: 180,
+              endFreq: 420,
+              q: 0.8,
+              attackSec: 0.28,
+              decaySec: 0.75,
+              peakGain: 0.28,
+            });
+          }
+        }, 420);
+      } else if (
+        hazardLower.includes('avalanche') ||
+        hazardLower.includes('collapse') ||
+        hazardLower.includes('demolition') ||
+        hazardLower.includes('cave') ||
+        hazardLower.includes('sinkhole') ||
+        hazardLower.includes('vortex')
+      ) {
+        // Rolling sub-earth avalanche / sliding sand & rock / structural collapse
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: 160,
+          gain: 0.8,
+          freqLfoRate: 0.19,
+          freqLfoDepth: 65,
+          ampLfoRate: 0.22,
+          ampLfoDepth: 0.18,
+        });
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: 440,
+          q: 0.75,
+          gain: 0.28,
+          freqLfoRate: 0.14,
+          freqLfoDepth: 130,
+        });
+        addInterval(() => {
+          if (Math.random() < 0.65) {
+            playNaturalSwell({
+              color: 'brown',
+              filterType: 'lowpass',
+              startFreq: 210 + Math.random() * 110,
+              endFreq: 70,
+              q: 0.7,
+              attackSec: 0.14,
+              decaySec: 0.95,
+              peakGain: 0.38,
+            });
+          }
+        }, 1250);
+      } else if (
+        hazardLower.includes('crevasse') ||
+        hazardLower.includes('ice shelf') ||
+        hazardLower.includes('ice_crack')
+      ) {
+        // Deep hollow glacial pressure groan + crisp wind over frozen ridges
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: 175,
+          gain: 0.52,
+          freqLfoRate: 0.11,
+          freqLfoDepth: 60,
+        });
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: 690,
+          q: 2.2,
+          gain: 0.3,
+          freqLfoRate: 0.15,
+          freqLfoDepth: 180,
+        });
+        addInterval(() => {
+          if (Math.random() < 0.55) {
+            // Deep rolling ice fracture rumble (filtered noise, no synth screech)
+            playNaturalSwell({
+              color: 'pink',
+              filterType: 'bandpass',
+              startFreq: 980,
+              endFreq: 220,
+              q: 1.5,
+              attackSec: 0.06,
+              decaySec: 0.85,
+              peakGain: 0.3,
+            });
+          }
+        }, 1600);
+      } else if (hazardLower.includes('geyser') || hazardLower.includes('alkali')) {
+        // Pressurized rushing steam vent + deep boiling geothermal cauldron
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: 1450,
+          q: 0.85,
+          gain: 0.44,
+          freqLfoRate: 0.22,
+          freqLfoDepth: 340,
+          ampLfoRate: 0.28,
+          ampLfoDepth: 0.14,
+        });
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: 220,
+          gain: 0.58,
+          freqLfoRate: 0.15,
+          freqLfoDepth: 75,
+        });
+        addInterval(() => {
+          if (Math.random() < 0.55) {
+            playNaturalSwell({
+              color: 'pink',
+              filterType: 'bandpass',
+              startFreq: 1800,
+              endFreq: 900,
+              q: 1.0,
+              attackSec: 0.22,
+              decaySec: 0.9,
+              peakGain: 0.26,
+            });
+          }
+        }, 1500);
+      } else if (
         hazardLower.includes('tidal') ||
         hazardLower.includes('flood') ||
         hazardLower.includes('monsoon') ||
-        hazardLower.includes('geyser') ||
-        hazardLower.includes('dam') ||
-        hazardLower.includes('ice shelf')
+        hazardLower.includes('deluge') ||
+        hazardLower.includes('dam')
       ) {
-        addFilteredNoise(480, 0.8, 'bandpass', 0.52, 0.22, 160);
-      }
-
-      if (
+        // Heavy crashing deluge & surging water swells
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: 380,
+          gain: 0.68,
+          freqLfoRate: 0.14,
+          freqLfoDepth: 150,
+          ampLfoRate: 0.16,
+          ampLfoDepth: 0.2,
+        });
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: 1150,
+          q: 0.65,
+          gain: 0.34,
+          freqLfoRate: 0.12,
+          freqLfoDepth: 280,
+        });
+        addInterval(() => {
+          if (Math.random() < 0.6) {
+            playNaturalSwell({
+              color: 'brown',
+              filterType: 'bandpass',
+              startFreq: 520,
+              endFreq: 180,
+              q: 0.7,
+              attackSec: 0.55,
+              decaySec: 1.4,
+              peakGain: 0.34,
+            });
+          }
+        }, 2400);
+      } else if (
+        hazardLower.includes('arc') ||
+        hazardLower.includes('grid') ||
+        hazardLower.includes('emp') ||
+        hazardLower.includes('dome') ||
+        hazardLower.includes('security')
+      ) {
+        // Low resonant power-line hum + soft organic static crackles (filtered, realistic)
+        addDeepAtmosphere(60.0, 0.18, 150, 0.18);
+        addDeepAtmosphere(120.0, 0.08, 240, 0.35);
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'bandpass',
+          freq: 340,
+          q: 1.6,
+          gain: 0.28,
+          freqLfoRate: 0.2,
+          freqLfoDepth: 90,
+        });
+        addInterval(() => {
+          if (Math.random() < 0.52) {
+            playSoftEmberCrackle(0.2, 2600);
+          }
+        }, 620);
+      } else if (
+        hazardLower.includes('blizzard') ||
+        hazardLower.includes('whiteout') ||
+        hazardLower.includes('cryo')
+      ) {
+        // Howling arctic gale across snowdrifts (dual breathing bandpass wind layers)
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: 280,
+          gain: 0.55,
+          freqLfoRate: 0.14,
+          freqLfoDepth: 90,
+        });
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: 720,
+          q: 2.6,
+          gain: 0.48,
+          freqLfoRate: 0.21,
+          freqLfoDepth: 260,
+          ampLfoRate: 0.19,
+          ampLfoDepth: 0.16,
+        });
+      } else if (
+        hazardLower.includes('sandstorm') ||
+        hazardLower.includes('haboob') ||
+        hazardLower.includes('dust') ||
+        hazardLower.includes('ash') ||
+        hazardLower.includes('shrapnel') ||
         hazardLower.includes('tornado') ||
         hazardLower.includes('cyclone') ||
-        hazardLower.includes('wind') ||
-        hazardLower.includes('dust') ||
-        hazardLower.includes('sandstorm') ||
-        hazardLower.includes('avalanche') ||
-        hazardLower.includes('collapse')
+        hazardLower.includes('wind')
       ) {
-        addFilteredNoise(360, 2.6, 'bandpass', 0.58, 0.3, 180);
-      }
-
-      if (hazardLower.includes('dome') || hazardLower.includes('emp')) {
-        addSoftDrone(120, 0.14, 'sawtooth', 320);
-        addSoftDrone(240, 0.06, 'sine', 480);
-      }
-
-      if (
+        // Scouring desert/ruins gale + swirling low vortex rush
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: 240,
+          gain: 0.64,
+          freqLfoRate: 0.25,
+          freqLfoDepth: 110,
+        });
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: 920,
+          q: 1.15,
+          gain: 0.42,
+          freqLfoRate: 0.18,
+          freqLfoDepth: 320,
+        });
+      } else if (
+        hazardLower.includes('spore') ||
+        hazardLower.includes('miasma') ||
+        hazardLower.includes('acid') ||
+        hazardLower.includes('chemical') ||
+        hazardLower.includes('chlorine') ||
+        hazardLower.includes('smog')
+      ) {
+        // Heavy, damp chemical hiss + ominous low pressurized vapor draft
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: 1350,
+          q: 1.2,
+          gain: 0.3,
+          freqLfoRate: 0.12,
+          freqLfoDepth: 240,
+        });
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: 210,
+          gain: 0.46,
+          freqLfoRate: 0.09,
+          freqLfoDepth: 55,
+        });
+        addDeepAtmosphere(82.41, 0.1, 165, 0.14);
+      } else if (
+        hazardLower.includes('vine') ||
+        hazardLower.includes('stampede') ||
         hazardLower.includes('mutt') ||
+        hazardLower.includes('hound') ||
+        hazardLower.includes('scorpion') ||
         hazardLower.includes('swarm') ||
         hazardLower.includes('bird') ||
-        hazardLower.includes('scorpion')
+        hazardLower.includes('vulture') ||
+        hazardLower.includes('owl') ||
+        hazardLower.includes('drone')
       ) {
-        addFilteredNoise(640, 1.5, 'bandpass', 0.35, 0.55, 220);
-        addSoftDrone(65.41, 0.14, 'triangle', 180);
+        // Rustling dense undergrowth / rushing wings / tense stalking rumble
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: 195,
+          gain: 0.56,
+          freqLfoRate: 0.26,
+          freqLfoDepth: 70,
+        });
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: 780,
+          q: 1.1,
+          gain: 0.34,
+          freqLfoRate: 0.38,
+          freqLfoDepth: 220,
+          ampLfoRate: 0.35,
+          ampLfoDepth: 0.14,
+        });
+        addInterval(() => {
+          if (Math.random() < 0.65) {
+            // Sudden rushing brush/wing sweep
+            playNaturalSwell({
+              color: 'pink',
+              filterType: 'bandpass',
+              startFreq: 640 + Math.random() * 420,
+              endFreq: 320,
+              q: 1.2,
+              attackSec: 0.12,
+              decaySec: 0.42,
+              peakGain: 0.26,
+            });
+          }
+        }, 1150);
+      } else {
+        // Fallback atmospheric hazard wind
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: 260,
+          gain: 0.52,
+          freqLfoRate: 0.16,
+          freqLfoDepth: 95,
+        });
+        addDeepAtmosphere(87.31, 0.09, 175, 0.14);
+      }
+    } else {
+      // ==================== ULTRA-NATURAL SUBTLE BIOME NATURE BEDS ====================
+      // Strictly filtered organic wind, foliage rustle, canyon air, glacial gusts, rainforest water, and ruins drafts.
+      // Zero synthetic oscillator chirps, zero sharp click-clack pulses.
+      if (theme === 'desert') {
+        // Dry open canyon air + occasional sweeping warm sand gust
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: isNight ? 185 : 260,
+          gain: 0.46,
+          freqLfoRate: 0.06,
+          freqLfoDepth: 55,
+        });
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: isNight ? 420 : 620,
+          q: 1.6,
+          gain: 0.18,
+          freqLfoRate: 0.08,
+          freqLfoDepth: 140,
+        });
+        addInterval(() => {
+          if (Math.random() < 0.48) {
+            playNaturalSwell({
+              color: 'pink',
+              filterType: 'bandpass',
+              startFreq: 520,
+              endFreq: 980,
+              q: 1.4,
+              attackSec: 0.9,
+              decaySec: 1.8,
+              peakGain: 0.16,
+            });
+          }
+        }, 5400);
+      } else if (theme === 'tundra') {
+        // Crisp subzero wind sliding across snowfields & pine needles
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: isNight ? 210 : 280,
+          gain: 0.42,
+          freqLfoRate: 0.09,
+          freqLfoDepth: 75,
+        });
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: isNight ? 540 : 680,
+          q: 2.3,
+          gain: 0.22,
+          freqLfoRate: 0.11,
+          freqLfoDepth: 190,
+          ampLfoRate: 0.08,
+          ampLfoDepth: 0.08,
+        });
+        addInterval(() => {
+          if (Math.random() < 0.45) {
+            playNaturalSwell({
+              color: 'pink',
+              filterType: 'bandpass',
+              startFreq: 480,
+              endFreq: 860,
+              q: 2.5,
+              attackSec: 1.1,
+              decaySec: 2.1,
+              peakGain: 0.18,
+            });
+          }
+        }, 5800);
+      } else if (theme === 'jungle') {
+        // Humid rainforest breeze + distant rushing river canopy texture
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: isNight ? 240 : 340,
+          gain: 0.42,
+          freqLfoRate: 0.08,
+          freqLfoDepth: 65,
+        });
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: isNight ? 880 : 1080,
+          q: 0.7,
+          gain: 0.24,
+          freqLfoRate: 0.11,
+          freqLfoDepth: 190,
+        });
+        addInterval(() => {
+          if (Math.random() < 0.55) {
+            // Soft broad palm-frond rustle in warm rain-forest air
+            playNaturalSwell({
+              color: 'pink',
+              filterType: 'bandpass',
+              startFreq: 760,
+              endFreq: 1220,
+              q: 0.9,
+              attackSec: 0.55,
+              decaySec: 1.25,
+              peakGain: 0.15,
+            });
+          }
+        }, 4200);
+      } else if (theme === 'ruins') {
+        // Hollow draft drifting through broken concrete towers & flooded alleys
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: isNight ? 165 : 225,
+          gain: 0.48,
+          freqLfoRate: 0.06,
+          freqLfoDepth: 48,
+        });
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: isNight ? 280 : 360,
+          q: 2.8,
+          gain: 0.2,
+          freqLfoRate: 0.07,
+          freqLfoDepth: 95,
+        });
+        addInterval(() => {
+          if (Math.random() < 0.44) {
+            playNaturalSwell({
+              color: 'brown',
+              filterType: 'bandpass',
+              startFreq: 260,
+              endFreq: 420,
+              q: 2.2,
+              attackSec: 1.0,
+              decaySec: 1.9,
+              peakGain: 0.17,
+            });
+          }
+        }, 5600);
+      } else {
+        // Classic Temperate Arena: gentle woodland breeze through pines + soft meadow air
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: isNight ? 200 : 285,
+          gain: 0.42,
+          freqLfoRate: 0.07,
+          freqLfoDepth: 55,
+        });
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: isNight ? 580 : 820,
+          q: 0.95,
+          gain: 0.2,
+          freqLfoRate: 0.09,
+          freqLfoDepth: 160,
+        });
+        addInterval(() => {
+          if (Math.random() < 0.5) {
+            // Soft pine-needle & birch-leaf breeze swell
+            playNaturalSwell({
+              color: 'pink',
+              filterType: 'bandpass',
+              startFreq: 680,
+              endFreq: 1040,
+              q: 1.0,
+              attackSec: 0.75,
+              decaySec: 1.65,
+              peakGain: 0.14,
+            });
+          }
+        }, 4900);
+      }
+
+      // Subtle Natural Weather Layers (organic rain, rolling distant thunder, freezing wind)
+      if (w?.isThunderstorm) {
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: 1280,
+          q: 0.55,
+          gain: 0.48,
+          freqLfoRate: 0.16,
+          freqLfoDepth: 220,
+        });
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: 120,
+          gain: 0.44,
+          freqLfoRate: 0.1,
+          freqLfoDepth: 35,
+        });
+        addInterval(() => {
+          if (Math.random() < 0.42) {
+            // Natural rolling distant thunder (lowpass Brownian noise swell)
+            playNaturalSwell({
+              color: 'brown',
+              filterType: 'lowpass',
+              startFreq: 135,
+              endFreq: 55,
+              q: 0.7,
+              attackSec: 0.35,
+              decaySec: 2.1,
+              peakGain: 0.42,
+            });
+          }
+        }, 6200);
+      } else if (w?.isRaining) {
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: 1350,
+          q: 0.6,
+          gain: 0.38,
+          freqLfoRate: 0.12,
+          freqLfoDepth: 130,
+        });
+      }
+
+      if (w?.isFoggy) {
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: 150,
+          gain: 0.32,
+          freqLfoRate: 0.05,
+          freqLfoDepth: 30,
+        });
+      }
+
+      if (w?.isHeatwave) {
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: 460,
+          q: 1.2,
+          gain: 0.24,
+          freqLfoRate: 0.08,
+          freqLfoDepth: 85,
+        });
+      }
+
+      if (w?.isFreezingNight) {
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: 780,
+          q: 2.8,
+          gain: 0.36,
+          freqLfoRate: 0.17,
+          freqLfoDepth: 240,
+        });
+      }
+
+      if (w?.isBloodMoon) {
+        // Ominous low crimson night wind + deep distant sub-rumble (zero synthetic beep-howl)
+        addDeepAtmosphere(65.41, 0.18, 145, 0.14);
+        addDeepAtmosphere(98.0, 0.09, 195, 0.09);
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'bandpass',
+          freq: 290,
+          q: 1.9,
+          gain: 0.38,
+          freqLfoRate: 0.14,
+          freqLfoDepth: 110,
+        });
+        addInterval(() => {
+          if (Math.random() < 0.5) {
+            playNaturalSwell({
+              color: 'brown',
+              filterType: 'bandpass',
+              startFreq: 240,
+              endFreq: 420,
+              q: 2.4,
+              attackSec: 0.9,
+              decaySec: 1.9,
+              peakGain: 0.26,
+            });
+          }
+        }, 5400);
       }
     }
 
-    this.ambientNodes = { masterGain, sources, intervalId };
+    this.ambientNodes = { masterGain, sources, intervalIds, levelMultiplier };
   }
 
   // ==================== ONE-SHOT SOUND CUES ====================

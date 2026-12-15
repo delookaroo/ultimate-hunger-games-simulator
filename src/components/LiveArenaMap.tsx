@@ -75,6 +75,72 @@ const REGION_ORDER: { id: LocationId; accent: string }[] = [
   { id: 'lake', accent: 'text-[#38BDF8]' },
 ];
 
+const BIOME_MAP_PALETTE: Record<
+  ArenaThemeId,
+  {
+    shellTint: string;
+    cardBg: string;
+    cardBorder: string;
+    regionAccents: Record<LocationId, string>;
+  }
+> = {
+  classic: {
+    shellTint: 'bg-[#181F26]',
+    cardBg: 'bg-[#0F1419]/90',
+    cardBorder: 'border-[#2A3441] hover:border-[#475569]',
+    regionAccents: {
+      cornucopia: 'text-[#D4AF37]',
+      forest: 'text-[#10B981]',
+      field: 'text-[#F59E0B]',
+      lake: 'text-[#38BDF8]',
+    },
+  },
+  desert: {
+    shellTint: 'bg-[#1E1712]',
+    cardBg: 'bg-[#17110C]/90',
+    cardBorder: 'border-[#5C3A21]/60 hover:border-[#D97706]/80',
+    regionAccents: {
+      cornucopia: 'text-[#F59E0B]',
+      forest: 'text-[#EA580C]',
+      field: 'text-[#FBBF24]',
+      lake: 'text-[#2DD4BF]',
+    },
+  },
+  tundra: {
+    shellTint: 'bg-[#121C26]',
+    cardBg: 'bg-[#0C141D]/90',
+    cardBorder: 'border-[#264663]/70 hover:border-[#7DD3FC]/75',
+    regionAccents: {
+      cornucopia: 'text-[#E0F2FE]',
+      forest: 'text-[#38BDF8]',
+      field: 'text-[#93C5FD]',
+      lake: 'text-[#67E8F9]',
+    },
+  },
+  jungle: {
+    shellTint: 'bg-[#111E19]',
+    cardBg: 'bg-[#0B1511]/90',
+    cardBorder: 'border-[#1E4635]/75 hover:border-[#34D399]/75',
+    regionAccents: {
+      cornucopia: 'text-[#A3E635]',
+      forest: 'text-[#10B981]',
+      field: 'text-[#4ADE80]',
+      lake: 'text-[#2DD4BF]',
+    },
+  },
+  ruins: {
+    shellTint: 'bg-[#191B20]',
+    cardBg: 'bg-[#111318]/90',
+    cardBorder: 'border-[#3F4552]/70 hover:border-[#F59E0B]/70',
+    regionAccents: {
+      cornucopia: 'text-[#F59E0B]',
+      forest: 'text-[#94A3B8]',
+      field: 'text-[#CBD5E1]',
+      lake: 'text-[#60A5FA]',
+    },
+  },
+};
+
 export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
   roster,
   teams,
@@ -148,12 +214,23 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
     });
   }
 
+  const palette = BIOME_MAP_PALETTE[theme.id] ?? BIOME_MAP_PALETTE.classic;
+
   return (
     <div
-      className={`relative overflow-hidden bg-[#181F26] border rounded-xl p-4 space-y-3 ${
-        activeWeather?.isBloodMoon ? 'border-[#EF4444]/55' : 'border-[#2A3441]'
+      className={`relative overflow-hidden ${palette.shellTint} border rounded-xl p-4 space-y-3 ${
+        activeWeather?.isBloodMoon ? 'border-[#EF4444]/65' : 'border-[#2A3441]'
       }`}
     >
+      {activeWeather?.isBloodMoon && (
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 80% 20%, rgba(220,38,38,0.22), rgba(127,29,29,0.12) 60%, transparent 100%)',
+          }}
+        />
+      )}
       <WeatherOverlay activeWeather={activeWeather} variant="map" />
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -206,7 +283,33 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
 
       {/* 4-Region Tactical Grid (collapsed by default) */}
       {expanded && (
-        <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="relative z-10 space-y-2.5">
+          {theme.id !== 'classic' && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#94A3B8]">
+              <span className="font-semibold text-[#CBD5E1]">{theme.name}</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                Escape Terrain: <span className="text-[#CBD5E1] capitalize">{theme.terrain.climbFeatureNoun}</span>
+              </span>
+              {theme.terrain.stealthBonus !== 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Stealth:{' '}
+                    <span className={theme.terrain.stealthBonus > 0 ? 'text-[#34D399]' : 'text-[#FCA5A5]'}>
+                      {theme.terrain.stealthBonus > 0 ? '+' : ''}
+                      {Math.round(theme.terrain.stealthBonus * 100)}%
+                    </span>
+                  </span>
+                </>
+              )}
+              <span aria-hidden="true">·</span>
+              <span>
+                Sponsor Priority: <span className="text-[#D4AF37] capitalize">{theme.terrain.sponsorPriority}</span>
+              </span>
+            </div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           {REGION_ORDER.map((reg) => {
             const inRegion = living.filter((t) => t.location === reg.id);
             const teamsInRegion = teams.filter((tm) => tm.location === reg.id);
@@ -221,6 +324,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
             const regionLabel = theme.locationLabels[reg.id];
             const regionDesc = theme.locationDescriptions[reg.id];
             const Icon = BIOME_ICON_MAP[theme.locationIcons[reg.id]] ?? MapPin;
+            const accentCls = palette.regionAccents[reg.id] ?? reg.accent;
 
             return (
               <button
@@ -231,13 +335,13 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                   isSelected
                     ? 'bg-[#D4AF37]/10 border-[#D4AF37]'
                     : isHazard
-                    ? 'bg-[#EF4444]/10 border-[#EF4444]/45 hover:border-[#EF4444]'
-                    : 'bg-[#0F1419]/90 border-[#2A3441] hover:border-[#475569]'
+                    ? 'bg-[#EF4444]/12 border-[#EF4444]/55 hover:border-[#EF4444]'
+                    : `${palette.cardBg} ${palette.cardBorder}`
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <Icon className={`w-3.5 h-3.5 shrink-0 ${reg.accent}`} />
+                    <Icon className={`w-3.5 h-3.5 shrink-0 ${accentCls}`} />
                     <span className="text-xs font-bold text-[#F8FAFC] truncate">
                       {regionLabel}
                     </span>
@@ -290,6 +394,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
               </button>
             );
           })}
+          </div>
         </div>
       )}
     </div>

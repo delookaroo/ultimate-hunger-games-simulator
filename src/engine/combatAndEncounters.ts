@@ -1637,6 +1637,10 @@ export function handleLootedNightlockBerries(
     alreadyKnows ||
     livingLooters.some((t) => rollChance(getPerceptionProbability(t.int)));
 
+  const lootTheme = getArenaTheme(state.config.arenaThemeId);
+  const poisonName = lootTheme.hazards.poisonBerriesName;
+  const suspiciousName = lootTheme.hazards.suspiciousForageName;
+
   if (recognized) {
     for (const l of livingLooters) l.knowsNightlock = true;
     livingLooters[0].nightlockBerries += berryCount;
@@ -1646,8 +1650,8 @@ export function handleLootedNightlockBerries(
       options?.knownFromTeammate &&
       options.teammateOwnerNames &&
       options.teammateOwnerNames.length > 0
-        ? `Recognizing the deadly nightlock berries ${formatNameList(options.teammateOwnerNames)} had been carrying, ${formatTributeNames(livingLooters)} ${pv(livingLooters, 'avoids', 'avoid')} eating them and ${pv(livingLooters, 'pockets', 'pocket')} them instead.`
-        : `Spotting deadly nightlock berries ${sourceText}, ${formatTributeNames(livingLooters)} ${pv(livingLooters, 'avoids', 'avoid')} eating them and ${pv(livingLooters, 'pockets', 'pocket')} them instead.`;
+        ? `Recognizing the deadly ${poisonName} ${formatNameList(options.teammateOwnerNames)} had been carrying, ${formatTributeNames(livingLooters)} ${pv(livingLooters, 'avoids', 'avoid')} eating them and ${pv(livingLooters, 'pockets', 'pocket')} them instead.`
+        : `Spotting deadly ${poisonName} ${sourceText}, ${formatTributeNames(livingLooters)} ${pv(livingLooters, 'avoids', 'avoid')} eating them and ${pv(livingLooters, 'pockets', 'pocket')} them instead.`;
     logs.push({
       id: nextId('log'),
       category: 'supply',
@@ -1667,7 +1671,7 @@ export function handleLootedNightlockBerries(
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `${formatTributeNames(livingLooters)} ${pv(livingLooters, 'finds', 'find')} unfamiliar berries among the fallen supplies, but knowing the Games are nearly over, ${leavePhrase} rather than risking eating them.`,
+      text: `${formatTributeNames(livingLooters)} ${pv(livingLooters, 'finds', 'find')} unfamiliar ${suspiciousName} among the fallen supplies, but knowing the Games are nearly over, ${leavePhrase} rather than risking eating them.`,
       involvedIds: livingLooters.map((t) => t.id),
     });
     return;
@@ -1690,8 +1694,8 @@ export function handleLootedNightlockBerries(
       category: 'hazard',
       text:
         source === 'camp'
-          ? `Assuming the berries stolen from the camp are safe to eat, ${victim.name} eats the nightlock berries and dies instantly!`
-          : `Failing to recognize the berries looted from the fallen, ${victim.name} eats the nightlock berries and dies instantly!`,
+          ? `Assuming the ${suspiciousName} stolen from the camp are safe to eat, ${victim.name} eats the ${poisonName} and dies instantly!`
+          : `Failing to recognize the ${suspiciousName} looted from the fallen, ${victim.name} eats the ${poisonName} and dies instantly!`,
       involvedIds: [victim.id],
     });
   } else {
@@ -1700,8 +1704,8 @@ export function handleLootedNightlockBerries(
       category: 'hazard',
       text:
         source === 'camp'
-          ? `None of ${formatTributeNames(livingLooters)} recognizes the berries stolen from the camp. ${victim.name} eats one first—it is lethal nightlock, killing ${victim.name} instantly!`
-          : `None of ${formatTributeNames(livingLooters)} recognizes the berries looted from the fallen. ${victim.name} eats one first—it is lethal nightlock, killing ${victim.name} instantly!`,
+          ? `None of ${formatTributeNames(livingLooters)} recognizes the ${suspiciousName} stolen from the camp. ${victim.name} tastes some first—it is lethal ${poisonName}, killing ${victim.name} instantly!`
+          : `None of ${formatTributeNames(livingLooters)} recognizes the ${suspiciousName} looted from the fallen. ${victim.name} tastes some first—it is lethal ${poisonName}, killing ${victim.name} instantly!`,
       involvedIds: livingLooters.map((t) => t.id),
     });
   }
@@ -1715,7 +1719,7 @@ export function handleLootedNightlockBerries(
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `Now knowing what the deadly nightlock berries are after ${victim.name}'s death, ${formatTributeNames(remaining)} ${pv(remaining, 'keeps', 'keep')} the remaining berries.`,
+      text: `Now knowing how deadly the ${poisonName} are after ${victim.name}'s death, ${formatTributeNames(remaining)} ${pv(remaining, 'keeps', 'keep')} the remaining poison.`,
       involvedIds: remaining.map((r) => r.id),
     });
   }
@@ -6980,9 +6984,12 @@ export function preRollRandomEncounter(
   otherPartiesInArea: TributeState[][],
   campTargetsInArea?: RandomEncounterCampTarget[]
 ): RandomEncounterPreRoll {
+  const theme = getArenaTheme(state.config.arenaThemeId);
   const randomEncounterProb = Math.min(
     1,
-    (state.config.randomEncounterChance / 100) * (state.isBloodMoon ? 4 : 1)
+    (state.config.randomEncounterChance / 100) *
+      theme.randomEncounterMultiplier *
+      (state.isBloodMoon ? 4 : 1)
   );
   if (!rollChance(randomEncounterProb)) {
     return { occurred: false, isGood: false };
@@ -7047,43 +7054,53 @@ export function preRollRandomEncounter(
       trapCandidates.length > 0 ? trapCandidates : campTrapCandidates;
     const specialBadRoll = Math.random();
     let kind: RandomEncounterPreRoll['kind'];
+    const userPredMult = state.config.predatorMultiplier ?? 1;
     if (state.isBloodMoon) {
-      // Blood Moon: every standard bad encounter (snake, boar, bear, quicksand, tracker_jackers,
-      // jabber_jays, poison_berries, and enemy_trap when present) has equal weight (1),
-      // while Dire Wolves are 4x as likely (weight 4) as any single other bad encounter!
-      const bloodMoonPool: RandomEncounterPreRoll['kind'][] = [
-        'snake',
-        'boar',
-        'bear',
-        'quicksand',
-        'tracker_jackers',
-        'jabber_jays',
-        'poison_berries',
-        'dire_wolf',
-        'dire_wolf',
-        'dire_wolf',
-        'dire_wolf',
-      ];
+      // Blood Moon: every standard bad encounter has equal weight (1),
+      // while Dire Wolves are 4x as likely as any single other bad encounter (unless predators are disabled).
+      const bloodMoonPool: RandomEncounterPreRoll['kind'][] =
+        userPredMult <= 0
+          ? ['quicksand', 'tracker_jackers', 'jabber_jays', 'poison_berries']
+          : [
+              'snake',
+              'boar',
+              'bear',
+              'quicksand',
+              'tracker_jackers',
+              'jabber_jays',
+              'poison_berries',
+              'dire_wolf',
+              'dire_wolf',
+              'dire_wolf',
+              'dire_wolf',
+            ];
       if (combinedTrapCandidates.length > 0) {
         bloodMoonPool.push('enemy_trap');
       }
       kind = pickRandom(bloodMoonPool);
-    } else if (specialBadRoll < 0.05) {
-      kind = 'snake';
-    } else if (specialBadRoll < 0.1) {
-      kind = 'boar';
-    } else if (specialBadRoll < 0.15) {
-      kind = 'bear';
-    } else if (specialBadRoll < 0.16) {
-      kind = 'quicksand';
     } else {
-      const options: RandomEncounterPreRoll['kind'][] = [
-        'tracker_jackers',
-        'jabber_jays',
-        'poison_berries',
-      ];
-      if (combinedTrapCandidates.length > 0) options.push('enemy_trap');
-      kind = pickRandom(options);
+      const predMult = theme.predatorEncounterWeightMultiplier * userPredMult;
+      const snakeCutoff = predMult <= 0 ? 0 : Math.min(0.28, 0.05 * predMult);
+      const boarCutoff = predMult <= 0 ? 0 : Math.min(0.56, snakeCutoff + 0.05 * predMult);
+      const bearCutoff = predMult <= 0 ? 0 : Math.min(0.84, boarCutoff + 0.05 * predMult);
+      const quicksandCutoff = Math.min(0.88, bearCutoff + 0.015);
+      if (specialBadRoll < snakeCutoff) {
+        kind = 'snake';
+      } else if (specialBadRoll < boarCutoff) {
+        kind = 'boar';
+      } else if (specialBadRoll < bearCutoff) {
+        kind = 'bear';
+      } else if (specialBadRoll < quicksandCutoff) {
+        kind = 'quicksand';
+      } else {
+        const options: RandomEncounterPreRoll['kind'][] = [
+          'tracker_jackers',
+          'jabber_jays',
+          'poison_berries',
+        ];
+        if (combinedTrapCandidates.length > 0) options.push('enemy_trap');
+        kind = pickRandom(options);
+      }
     }
     return {
       occurred: true,
@@ -7715,18 +7732,27 @@ export function resolveChaseWithOptionalTrapLure(
       else outcome = 5;
     }
 
+    const climbTheme = getArenaTheme(state.config.arenaThemeId);
+    const isClassicClimb = climbTheme.id === 'classic';
+    const climbFeature = climbTheme.terrain.climbFeatureNoun;
+    const climbVerb = climbTheme.terrain.climbActionVerb;
+
     if (outcome === 3) {
       recordHazardEncounter(runner);
       treeClimbLogs.push({
         id: nextId('log'),
         category: 'hazard',
-        text: `Trying to escape ${chNames}, ${runner.name} scrambles high into a nearby tree, loses ${rp.poss} grip on a slick branch, and plummets to ${rp.poss} death!`,
+        text: isClassicClimb
+          ? `Trying to escape ${chNames}, ${runner.name} scrambles high into a nearby tree, loses ${rp.poss} grip on a slick branch, and plummets to ${rp.poss} death!`
+          : `Trying to escape ${chNames}, ${runner.name} ${climbVerb} a ${climbFeature}, loses ${rp.poss} grip, and plummets to ${rp.poss} death!`,
         involvedIds: [runner.id, ...chasers.map((c) => c.id)],
       });
       killTribute(
         state,
         runner,
-        'fell to death climbing a tree during a chase',
+        isClassicClimb
+          ? 'fell to death climbing a tree during a chase'
+          : `fell to death climbing a ${climbFeature} during a chase`,
         phaseLabel,
         treeClimbLogs
       );
@@ -7737,7 +7763,9 @@ export function resolveChaseWithOptionalTrapLure(
       treeClimbLogs.push({
         id: nextId('log'),
         category: 'hazard',
-        text: `Trying to escape ${chNames}, ${runner.name} climbs partway up a tree, slips, and crashes to the ground with a fractured ${bp}!`,
+        text: isClassicClimb
+          ? `Trying to escape ${chNames}, ${runner.name} climbs partway up a tree, slips, and crashes to the ground with a fractured ${bp}!`
+          : `Trying to escape ${chNames}, ${runner.name} climbs partway up a ${climbFeature}, slips, and crashes to the ground with a fractured ${bp}!`,
         involvedIds: [runner.id, ...chasers.map((c) => c.id)],
       });
       applyCriticalInjury(
@@ -7772,21 +7800,28 @@ export function resolveChaseWithOptionalTrapLure(
       treeClimbLogs.push({
         id: nextId('log'),
         category: 'combat',
-        text: `${runner.name} tries to scramble up a tree to escape ${chNames}, but loses footing at the trunk and is left wide open!`,
+        text: isClassicClimb
+          ? `${runner.name} tries to scramble up a tree to escape ${chNames}, but loses footing at the trunk and is left wide open!`
+          : `${runner.name} tries to scale a ${climbFeature} to escape ${chNames}, but loses footing and is left wide open!`,
         involvedIds: [runner.id, ...chasers.map((c) => c.id)],
       });
       backstabEntries.push(tEntry);
     } else {
-      // Climbed into the branches (0='all', 1='thrown', 2='melee')
+      // Climbed to elevated vantage (0='all', 1='thrown', 2='melee')
       const height: 'all' | 'thrown' | 'melee' =
         outcome === 0 ? 'all' : outcome === 1 ? 'thrown' : 'melee';
       const heightMult = height === 'all' ? 2.0 : height === 'thrown' ? 1.0 : 0.5;
-      const heightDesc =
-        height === 'all'
+      const heightDesc = isClassicClimb
+        ? height === 'all'
           ? 'high into the canopy beyond the reach of any weapon'
           : height === 'thrown'
           ? 'high up out of melee and thrown weapon range'
-          : 'up into the lower branches out of melee range';
+          : 'up into the lower branches out of melee range'
+        : height === 'all'
+        ? `high atop a ${climbFeature} beyond the reach of any weapon`
+        : height === 'thrown'
+        ? `high onto a ${climbFeature} out of melee and thrown weapon range`
+        : `onto a lower perch of a ${climbFeature} out of melee range`;
 
       let unspotted = true;
       for (const ch of chasers) {
@@ -7800,7 +7835,9 @@ export function resolveChaseWithOptionalTrapLure(
         treeClimbLogs.push({
           id: nextId('log'),
           category: 'movement',
-          text: `${runner.name} scrambles ${heightDesc} and stays hidden in the foliage as ${chNames} ${pv(chasers, 'rushes', 'rush')} past below!`,
+          text: isClassicClimb
+            ? `${runner.name} scrambles ${heightDesc} and stays hidden in the foliage as ${chNames} ${pv(chasers, 'rushes', 'rush')} past below!`
+            : `${runner.name} scrambles ${heightDesc} and stays out of sight as ${chNames} ${pv(chasers, 'rushes', 'rush')} past below!`,
           involvedIds: [runner.id, ...chasers.map((c) => c.id)],
         });
         recordCombatFlee(runner);
@@ -7820,7 +7857,9 @@ export function resolveChaseWithOptionalTrapLure(
           killTribute(
             state,
             runner,
-            `struck down from a tree by ${shooter.name} with ${formatWeaponWithArticle(wep.id)}`,
+            isClassicClimb
+              ? `struck down from a tree by ${shooter.name} with ${formatWeaponWithArticle(wep.id)}`
+              : `struck down from a ${climbFeature} by ${shooter.name} with ${formatWeaponWithArticle(wep.id)}`,
             phaseLabel,
             treeClimbLogs,
             shooter.id
@@ -9563,17 +9602,28 @@ function resolveWildlifeCombat(
   animalKind: 'boar' | 'bear' | 'dire_wolf',
   animalScore: number,
   logs: LogEntry[],
-  phaseLabel: string
+  phaseLabel: string,
+  wildlifeDef?: {
+    name: string;
+    encounterVerb: string;
+    deathCause: string;
+    meatLbs: number;
+  }
 ): boolean {
   const remaining = activeParty.filter((m) => m.alive);
   if (remaining.length === 0) return false;
   const theme = getArenaTheme(state.config.arenaThemeId);
+  const resolvedDef =
+    wildlifeDef ??
+    (animalKind === 'boar'
+      ? theme.hostileWildlife.boar
+      : animalKind === 'bear'
+      ? theme.hostileWildlife.bear
+      : undefined);
   const animalLabel =
-    animalKind === 'boar'
-      ? theme.hostileWildlife.boar.name
-      : animalKind === 'dire_wolf'
+    animalKind === 'dire_wolf'
       ? 'blood-crazed dire wolf'
-      : theme.hostileWildlife.bear.name;
+      : resolvedDef?.name ?? theme.hostileWildlife.bear.name;
   let animalAlive = true;
 
   beginDeferredRespects(state);
@@ -9597,13 +9647,26 @@ function resolveWildlifeCombat(
       if (animalKind === 'bear') {
         fighter.stats.killedBear = true;
       }
+      if (animalKind === 'dire_wolf') {
+        // Every living member on the team that slays a Dire Wolf gets credit!
+        for (const m of activeParty) {
+          if (m.alive) {
+            m.stats.killedDireWolf = true;
+          }
+        }
+        state.achievementFlags.direWolfSlain = true;
+        state.direWolvesSlain = (state.direWolvesSlain ?? 0) + 1;
+      }
       const partyNames = formatTributeNames(remaining);
       const wep = WEAPONS[fighter.weaponId] || WEAPONS.fists;
       const killLine =
         remaining.length === 1
           ? `${fighter.name} fights off the ${animalLabel} and brings it down with ${fighter.weaponId === 'fists' ? `${getPronouns(fighter).poss} bare hands` : formatWeaponWithArticle(wep.id)}!`
           : `${partyNames} team up against the ${animalLabel}, and ${fighter.name} lands the killing blow!`;
-      const animalMeatLbs = animalKind === 'boar' ? 80 : animalKind === 'dire_wolf' ? 65 : 120;
+      const animalMeatLbs =
+        animalKind === 'dire_wolf'
+          ? 65
+          : resolvedDef?.meatLbs ?? (animalKind === 'boar' ? 80 : 120);
       const aliveForMeat = activeParty.filter((m) => m.alive);
       const dist = distributeMeatLbsToParty(aliveForMeat, animalMeatLbs, false);
       let meatSentence: string;
@@ -9629,7 +9692,7 @@ function resolveWildlifeCombat(
       }
       logs.push({
         id: nextId('log'),
-        category: 'combat',
+        category: 'wildlife',
         text: `${killLine} ${meatSentence}`,
         involvedIds: remaining.map((m) => m.id),
       });
@@ -9639,7 +9702,7 @@ function resolveWildlifeCombat(
         const bp = chooseWoundBodyPart(scratchVictim);
         logs.push({
           id: nextId('log'),
-          category: 'hazard',
+          category: 'wildlife',
           text: `During the struggle, the ${animalLabel} gashes ${scratchVictim.name}'s ${bp} before dying.`,
           involvedIds: [scratchVictim.id],
         });
@@ -9670,13 +9733,13 @@ function resolveWildlifeCombat(
         const fp = getPronouns(fighter);
         logs.push({
           id: nextId('log'),
-          category: 'hazard',
+          category: 'wildlife',
           text:
             animalKind === 'boar'
-              ? `The ${animalLabel} ${theme.hostileWildlife.boar.encounterVerb} ${fighter.name} in the ${bp} before ${fp.subj} can scramble away!`
+              ? `The ${animalLabel} ${resolvedDef?.encounterVerb ?? theme.hostileWildlife.boar.encounterVerb} ${fighter.name} in the ${bp} before ${fp.subj} can scramble away!`
               : animalKind === 'dire_wolf'
               ? `The ${animalLabel} sinks its fangs into ${fighter.name}'s ${bp}, knocking ${fp.obj} out of the fight!`
-              : `The ${animalLabel} ${theme.hostileWildlife.bear.encounterVerb} ${fighter.name} across the ${bp}, knocking ${fp.obj} out of the fight!`,
+              : `The ${animalLabel} ${resolvedDef?.encounterVerb ?? theme.hostileWildlife.bear.encounterVerb} ${fighter.name} across the ${bp}, knocking ${fp.obj} out of the fight!`,
           involvedIds: [fighter.id],
         });
         applyCriticalInjury(
@@ -9698,23 +9761,24 @@ function resolveWildlifeCombat(
       } else {
         logs.push({
           id: nextId('log'),
-          category: 'hazard',
+          category: 'wildlife',
           text:
             animalKind === 'boar'
               ? `The ${animalLabel} charges and kills ${fighter.name}!`
               : animalKind === 'dire_wolf'
               ? `The ${animalLabel} lunges at ${fighter.name}'s throat and tears ${getPronouns(fighter).obj} apart!`
-              : `The ${animalLabel} overpowers ${fighter.name} and mauls ${getPronouns(fighter).obj} to death!`,
+              : `The ${animalLabel} overpowers ${fighter.name} and kills ${getPronouns(fighter).obj}!`,
           involvedIds: [fighter.id],
         });
         killTribute(
           state,
           fighter,
-          animalKind === 'boar'
-            ? theme.hostileWildlife.boar.deathCause
-            : animalKind === 'dire_wolf'
+          animalKind === 'dire_wolf'
             ? 'torn apart by a dire wolf'
-            : theme.hostileWildlife.bear.deathCause,
+            : resolvedDef?.deathCause ??
+              (animalKind === 'boar'
+                ? theme.hostileWildlife.boar.deathCause
+                : theme.hostileWildlife.bear.deathCause),
           phaseLabel,
           logs
         );
@@ -9863,6 +9927,8 @@ export function resolveRandomEncounterForParty(
       }
     };
     const pNames = formatTributeNames(activeParty);
+    const edibleForage = theme.hazards.edibleForageName;
+    const suspiciousForage = theme.hazards.suspiciousForageName;
 
     if (recognized) {
       collectEdible(activeParty);
@@ -9870,9 +9936,9 @@ export function resolveRandomEncounterForParty(
         id: nextId('log'),
         category: 'supply',
         text: pickRandom([
-          `${pNames} ${pv(activeParty, 'recognizes', 'recognize')} a bush of safe wild berries and ${pv(activeParty, 'harvests', 'harvest')} 6 lbs of food.`,
-          `${pNames} ${pv(activeParty, 'spots', 'spot')} a thicket heavy with edible berries and ${pv(activeParty, 'gathers', 'gather')} 6 lbs of rations.`,
-          `Identifying a patch of harmless wild berries, ${pNames} ${pv(activeParty, 'strips', 'strip')} the branches clean for 6 lbs of food.`,
+          `${pNames} ${pv(activeParty, 'recognizes', 'recognize')} a patch of ${edibleForage} and ${pv(activeParty, 'harvests', 'harvest')} 6 lbs of food.`,
+          `${pNames} ${pv(activeParty, 'spots', 'spot')} a cluster heavy with ${edibleForage} and ${pv(activeParty, 'gathers', 'gather')} 6 lbs of rations.`,
+          `Identifying a patch of ${edibleForage}, ${pNames} ${pv(activeParty, 'gathers', 'gather')} 6 lbs of food.`,
         ]),
         involvedIds: activeParty.map((p) => p.id),
       });
@@ -9888,7 +9954,7 @@ export function resolveRandomEncounterForParty(
         logs.push({
           id: nextId('log'),
           category: 'supply',
-          text: `Starving, ${tester.name} risks eating unidentified berries—they turn out to be safe, and ${activeParty.length > 1 ? 'the team harvests' : `${getPronouns(tester).subj} ${v(tester, 'harvests', 'harvest')}`} 6 lbs of food.`,
+          text: `Starving, ${tester.name} risks eating unidentified wild forage—it turns out to be ${edibleForage}, and ${activeParty.length > 1 ? 'the team harvests' : `${getPronouns(tester).subj} ${v(tester, 'harvests', 'harvest')}`} 6 lbs of food.`,
           involvedIds: activeParty.map((p) => p.id),
         });
       } else {
@@ -9896,9 +9962,9 @@ export function resolveRandomEncounterForParty(
           id: nextId('log'),
           category: 'supply',
           text: pickRandom([
-            `${pNames} ${pv(activeParty, 'finds', 'find')} unfamiliar wild berries and ${pv(activeParty, 'decides', 'decide')} not to risk eating them.`,
-            `${pNames} ${pv(activeParty, 'eyes', 'eye')} a bush of strange berries warily before leaving them behind.`,
-            `Unsure whether the berries are poisonous, ${pNames} ${pv(activeParty, 'passes', 'pass')} by the thicket untouched.`,
+            `${pNames} ${pv(activeParty, 'finds', 'find')} unfamiliar wild forage and ${pv(activeParty, 'decides', 'decide')} not to risk eating it.`,
+            `${pNames} ${pv(activeParty, 'eyes', 'eye')} ${suspiciousForage} warily before leaving it behind.`,
+            `Unsure whether the wild forage is poisonous, ${pNames} ${pv(activeParty, 'passes', 'pass')} by untouched.`,
           ]),
           involvedIds: activeParty.map((p) => p.id),
         });
@@ -9906,6 +9972,7 @@ export function resolveRandomEncounterForParty(
     }
   } else if (preRoll.kind === 'poison_berries') {
     const berryName = theme.hazards.poisonBerriesName;
+    const suspiciousForage = theme.hazards.suspiciousForageName;
     const recognized =
       state.config.nightlockForAll ||
       activeParty.some(
@@ -9967,7 +10034,7 @@ export function resolveRandomEncounterForParty(
           category: 'supply',
           text: pickRandom([
             `${pNames} ${pv(activeParty, 'stumbles', 'stumble')} across unfamiliar wild forage and ${pv(activeParty, 'leaves', 'leave')} it untouched.`,
-            `${pNames} ${pv(activeParty, 'notices', 'notice')} suspicious, dark berries nearby and wisely ${pv(activeParty, 'walks', 'walk')} away.`,
+            `${pNames} ${pv(activeParty, 'notices', 'notice')} ${suspiciousForage} nearby and wisely ${pv(activeParty, 'walks', 'walk')} away.`,
             `Not willing to gamble on mystery plants, ${pNames} ${pv(activeParty, 'leaves', 'leave')} the patch alone.`,
           ]),
           involvedIds: activeParty.map((p) => p.id),
@@ -10451,7 +10518,11 @@ export function resolveRandomEncounterForParty(
       });
     }
   } else if (preRoll.kind === 'snake') {
-    const snakeDef = theme.hostileWildlife.snake;
+    const snakePool =
+      theme.hostileWildlife.snakes && theme.hostileWildlife.snakes.length > 0
+        ? theme.hostileWildlife.snakes
+        : [theme.hostileWildlife.snake];
+    const snakeDef = pickRandom(snakePool);
     for (const m of activeParty) recordHazardEncounter(m);
     const failedMembers = state.isBloodMoon
       ? [...activeParty]
@@ -10461,8 +10532,8 @@ export function resolveRandomEncounterForParty(
     if (failedMembers.length === 0) {
       logs.push({
         id: nextId('log'),
-        category: 'hazard',
-        text: `${formatTributeNames(activeParty)} ${pv(activeParty, 'spots', 'spot')} a coiled ${snakeDef.name} ahead and ${pv(activeParty, 'steps', 'step')} safely around it.`,
+        category: 'wildlife',
+        text: `${formatTributeNames(activeParty)} ${pv(activeParty, 'spots', 'spot')} ${snakeDef.encounterIntro} and ${pv(activeParty, 'steps', 'step')} safely around it.`,
         involvedIds: activeParty.map((m) => m.id),
       });
     } else {
@@ -10471,14 +10542,14 @@ export function resolveRandomEncounterForParty(
       if (!state.isBloodMoon && rollChance(getAnimalOrPerceptionCheckProbability(victim.dex))) {
         logs.push({
           id: nextId('log'),
-          category: 'hazard',
+          category: 'wildlife',
           text: `${victim.name} nearly steps on a ${snakeDef.name}, but leaps back just in time to dodge its strike!`,
           involvedIds: [victim.id],
         });
       } else if (rollChance(0.5)) {
         logs.push({
           id: nextId('log'),
-          category: 'hazard',
+          category: 'wildlife',
           text: state.isBloodMoon
             ? `Frenzied under the Blood Moon, a ${snakeDef.name} lunges aggressively from the dark and strikes ${victim.name}, killing ${vp.obj} within moments!`
             : `A deadly ${snakeDef.name} lunges from cover and strikes ${victim.name}, killing ${vp.obj} within moments!`,
@@ -10494,7 +10565,7 @@ export function resolveRandomEncounterForParty(
       } else {
         logs.push({
           id: nextId('log'),
-          category: 'hazard',
+          category: 'wildlife',
           text: state.isBloodMoon
             ? `Frenzied under the Blood Moon, a ${snakeDef.name} strikes ${victim.name} without warning, injecting burning venom into ${vp.poss} bloodstream!`
             : `A ${snakeDef.name} strikes ${victim.name}, injecting burning venom into ${vp.poss} bloodstream!`,
@@ -10518,8 +10589,17 @@ export function resolveRandomEncounterForParty(
         );
       }
     }
+    if (state.config.arenaThemeId === 'jungle') {
+      for (const m of activeParty) {
+        if (m.alive) m.stats.junglePredatorsSurvived = (m.stats.junglePredatorsSurvived ?? 0) + 1;
+      }
+    }
   } else if (preRoll.kind === 'boar') {
-    const boarDef = theme.hostileWildlife.boar;
+    const boarPool =
+      theme.hostileWildlife.boars && theme.hostileWildlife.boars.length > 0
+        ? theme.hostileWildlife.boars
+        : [theme.hostileWildlife.boar];
+    const boarDef = pickRandom(boarPool);
     for (const m of activeParty) recordHazardEncounter(m);
     const isSoloCoward =
       activeParty.length === 1 && activeParty[0].courage === 'cowardly';
@@ -10531,23 +10611,40 @@ export function resolveRandomEncounterForParty(
       const c = activeParty[0];
       logs.push({
         id: nextId('log'),
-        category: 'hazard',
+        category: 'wildlife',
         text: `${c.name} hears a ${boarDef.name} prowling nearby and quietly slips away before it notices ${getPronouns(c).obj}.`,
         involvedIds: [c.id],
       });
     } else {
       logs.push({
         id: nextId('log'),
-        category: 'combat',
+        category: 'wildlife',
         text: state.isBloodMoon
           ? `Driven rabid by the Blood Moon, a ${boarDef.name} charges straight at ${formatTributeNames(activeParty)} with no chance to slip away!`
           : `${formatTributeNames(activeParty)} ${pv(activeParty, 'crosses', 'cross')} paths with an aggressive ${boarDef.name} and ${pv(activeParty, 'moves', 'move')} in to take it down!`,
         involvedIds: activeParty.map((m) => m.id),
       });
-      resolveWildlifeCombat(state, activeParty, 'boar', 3, logs, phaseLabel);
+      resolveWildlifeCombat(
+        state,
+        activeParty,
+        'boar',
+        boarDef.combatScore ?? 3,
+        logs,
+        phaseLabel,
+        boarDef
+      );
+    }
+    if (state.config.arenaThemeId === 'jungle') {
+      for (const m of activeParty) {
+        if (m.alive) m.stats.junglePredatorsSurvived = (m.stats.junglePredatorsSurvived ?? 0) + 1;
+      }
     }
   } else if (preRoll.kind === 'bear') {
-    const bearDef = theme.hostileWildlife.bear;
+    const bearPool =
+      theme.hostileWildlife.bears && theme.hostileWildlife.bears.length > 0
+        ? theme.hostileWildlife.bears
+        : [theme.hostileWildlife.bear];
+    const bearDef = pickRandom(bearPool);
     for (const m of activeParty) recordHazardEncounter(m);
     const failedMembers = state.isBloodMoon
       ? [...activeParty]
@@ -10557,7 +10654,7 @@ export function resolveRandomEncounterForParty(
     if (failedMembers.length === 0) {
       logs.push({
         id: nextId('log'),
-        category: 'hazard',
+        category: 'wildlife',
         text: `${formatTributeNames(activeParty)} ${pv(activeParty, 'spots', 'spot')} a ${bearDef.name} prowling nearby and ${pv(activeParty, 'backs', 'back')} away quietly.`,
         involvedIds: activeParty.map((m) => m.id),
       });
@@ -10572,13 +10669,21 @@ export function resolveRandomEncounterForParty(
       if (decision === 'fight') {
         logs.push({
           id: nextId('log'),
-          category: 'combat',
+          category: 'wildlife',
           text: state.isBloodMoon
             ? `A ${bearDef.name} crazed by the Blood Moon bursts from the shadows straight at ${formatTributeNames(activeParty)}, forcing ${pv(activeParty, 'them', 'them')} to stand and fight!`
             : `${formatTributeNames(activeParty)} ${pv(activeParty, 'stumbles', 'stumble')} right into a ${bearDef.name} and ${pv(activeParty, 'decides', 'decide')} to stand and fight it!`,
           involvedIds: activeParty.map((m) => m.id),
         });
-        resolveWildlifeCombat(state, activeParty, 'bear', 15, logs, phaseLabel);
+        resolveWildlifeCombat(
+          state,
+          activeParty,
+          'bear',
+          bearDef.combatScore ?? 15,
+          logs,
+          phaseLabel,
+          bearDef
+        );
       } else {
         const minDex = Math.min(...failedMembers.map((m) => m.dex));
         const slowest = pickRandom(failedMembers.filter((m) => m.dex === minDex));
@@ -10586,7 +10691,7 @@ export function resolveRandomEncounterForParty(
         const others = activeParty.filter((m) => m.id !== slowest.id);
         logs.push({
           id: nextId('log'),
-          category: 'hazard',
+          category: 'wildlife',
           text:
             others.length > 0
               ? `${formatTributeNames(activeParty)} ${pv(activeParty, 'stumbles', 'stumble')} into a ${bearDef.name} and ${pv(activeParty, 'bolts', 'bolt')} in terror! ${slowest.name} falls behind and is killed while ${formatTributeNames(others)} ${pv(others, 'escapes', 'escape')}.`
@@ -10600,6 +10705,11 @@ export function resolveRandomEncounterForParty(
           phaseLabel,
           logs
         );
+      }
+    }
+    if (state.config.arenaThemeId === 'jungle') {
+      for (const m of activeParty) {
+        if (m.alive) m.stats.junglePredatorsSurvived = (m.stats.junglePredatorsSurvived ?? 0) + 1;
       }
     }
   } else if (preRoll.kind === 'dire_wolf') {
@@ -10617,7 +10727,7 @@ export function resolveRandomEncounterForParty(
     if (decision === 'fight') {
       logs.push({
         id: nextId('log'),
-        category: 'combat',
+        category: 'wildlife',
         text: `Under the crimson glow of the Blood Moon, a snarling dire wolf leaps from the shadows at ${formatTributeNames(activeParty)}, who ${pv(activeParty, 'stands', 'stand')} ${activeParty.length === 1 ? getPronouns(activeParty[0]).poss : 'their'} ground to fight!`,
         involvedIds: activeParty.map((m) => m.id),
       });
@@ -10629,7 +10739,7 @@ export function resolveRandomEncounterForParty(
       const others = activeParty.filter((m) => m.id !== slowest.id);
       logs.push({
         id: nextId('log'),
-        category: 'hazard',
+        category: 'wildlife',
         text:
           others.length > 0
             ? `Under the Blood Moon, a blood-crazed dire wolf charges ${formatTributeNames(activeParty)} and ${pv(activeParty, 'they scatter', 'they bolt')} in terror! ${slowest.name} falls behind and is torn apart while ${formatTributeNames(others)} ${pv(others, 'escapes', 'escape')}.`
@@ -10643,6 +10753,11 @@ export function resolveRandomEncounterForParty(
         phaseLabel,
         logs
       );
+    }
+    if (state.config.arenaThemeId === 'jungle') {
+      for (const m of activeParty) {
+        if (m.alive) m.stats.junglePredatorsSurvived = (m.stats.junglePredatorsSurvived ?? 0) + 1;
+      }
     }
   } else if (preRoll.kind === 'quicksand') {
     const sinkName = theme.hazards.quicksandName;

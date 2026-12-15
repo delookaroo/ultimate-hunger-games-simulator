@@ -9,7 +9,9 @@ import {
   Eye,
   Flame,
   History,
+  Moon,
   Pencil,
+  Radio,
   RotateCcw,
   Save,
   Skull,
@@ -45,7 +47,7 @@ import {
   getSeasonRecordByName,
 } from '../engine/seasonStats';
 import { Courage, Morality, Pronouns, TributeSetup } from '../engine/types';
-import { getArenaTheme } from '../engine/arenaThemes';
+import { ARENA_THEME_LIST, getArenaTheme } from '../engine/arenaThemes';
 import { TributeAvatar } from './TributeAvatar';
 import { TributeMasteryIcons } from './TributeMasteryIcons';
 
@@ -340,6 +342,20 @@ export const HallOfFameModal: React.FC<HallOfFameModalProps> = ({
               </span>
               <span>·</span>
               <span className="text-[#93C5FD]">{arenaTheme.name}</span>
+              {entry.isFullVictorQuell && (
+                <>
+                  <span>·</span>
+                  <span className="text-[#FDE68A] font-semibold">All-Star Victor Quell</span>
+                </>
+              )}
+              {(entry.bloodMoonCount ?? 0) > 0 && (
+                <>
+                  <span>·</span>
+                  <span className="text-[#FCA5A5]">
+                    {entry.bloodMoonCount} Blood Moon{entry.bloodMoonCount === 1 ? '' : 's'}
+                  </span>
+                </>
+              )}
               {finalEventLabel && (
                 <>
                   <span>·</span>
@@ -440,9 +456,11 @@ export const HallOfFameModal: React.FC<HallOfFameModalProps> = ({
           </div>
         </div>
 
-        {/* Notes for Records Set & Achievements Unlocked */}
-        {(recordsSet.length > 0 || achievementsUnlocked.length > 0) && (
-          <div className="pt-2 border-t border-[#2A3441]/70 space-y-1 text-[11px]">
+        {/* Notes for Records Set, Achievements Unlocked & Gamemaker Interference */}
+        {(recordsSet.length > 0 ||
+          achievementsUnlocked.length > 0 ||
+          (entry.gamemakerActionsLog && entry.gamemakerActionsLog.length > 0)) && (
+          <div className="pt-2 border-t border-[#2A3441]/70 space-y-1.5 text-[11px]">
             {recordsSet.length > 0 && (
               <div className="flex items-start gap-1.5 text-[#FDE68A]">
                 <Trophy className="w-3.5 h-3.5 text-[#D4AF37] shrink-0 mt-0.5" />
@@ -460,6 +478,20 @@ export const HallOfFameModal: React.FC<HallOfFameModalProps> = ({
                 <span>
                   <strong className="text-[#34D399]">Achievements Unlocked: </strong>
                   {achievementsUnlocked.map((a) => a.name).join(' · ')}
+                </span>
+              </div>
+            )}
+            {entry.gamemakerActionsLog && entry.gamemakerActionsLog.length > 0 && (
+              <div className="flex items-start gap-1.5 text-[#FDE68A]/90">
+                <Radio className="w-3.5 h-3.5 text-[#F59E0B] shrink-0 mt-0.5" />
+                <span>
+                  <strong className="text-[#F59E0B]">
+                    Gamemaker Interference ({entry.gamemakerActionsLog.length}):{' '}
+                  </strong>
+                  {entry.gamemakerActionsLog.slice(0, 4).join(' · ')}
+                  {entry.gamemakerActionsLog.length > 4
+                    ? ` · +${entry.gamemakerActionsLog.length - 4} more`
+                    : ''}
                 </span>
               </div>
             )}
@@ -1170,6 +1202,145 @@ export const HallOfFameModal: React.FC<HallOfFameModalProps> = ({
                     )}
                   </div>
                 ))}
+              </div>
+
+              {/* Biome Breakdown */}
+              <div className="space-y-2.5 pt-2 border-t border-[#2A3441]">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#D4AF37]">
+                  Arena Biome Breakdown
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                  {ARENA_THEME_LIST.map((theme) => {
+                    const bStat = ls.biomeBreakdown?.[theme.id];
+                    const games = bStat?.games ?? 0;
+                    const avgDays =
+                      games > 0 ? Math.round(((bStat?.totalDays ?? 0) / games) * 10) / 10 : 0;
+                    const bMoons = bStat?.bloodMoons ?? 0;
+                    return (
+                      <div
+                        key={theme.id}
+                        className="rounded-lg border border-[#2A3441] bg-[#131920] px-3.5 py-3 space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-xs font-semibold text-[#F8FAFC] truncate">
+                            {theme.name}
+                          </span>
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: theme.accentHex }}
+                          />
+                        </div>
+                        <div className="text-lg font-bold font-mono tabular-nums text-[#D4AF37]">
+                          {games} <span className="text-[11px] font-normal text-[#94A3B8]">{games === 1 ? 'game' : 'games'}</span>
+                        </div>
+                        <div className="text-[11px] font-mono tabular-nums text-[#94A3B8]">
+                          Avg {avgDays}d · {bMoons} BM
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Blood Moon, Training, Victor Quell & Gamemaker Records */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-[#2A3441]">
+                {/* Blood Moon Records */}
+                <div className="rounded-lg border border-[#EF4444]/35 bg-[#131920] p-4 space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#FCA5A5]">
+                    <Moon className="w-3.5 h-3.5 text-[#EF4444]" />
+                    <span>Blood Moon Chronicles</span>
+                  </div>
+                  <div className="space-y-1 text-xs font-mono tabular-nums text-[#CBD5E1]">
+                    <div className="flex justify-between">
+                      <span className="text-[#94A3B8]">Blood Moons Triggered</span>
+                      <span className="font-semibold text-[#FCA5A5]">{ls.totalBloodMoons ?? 0}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#94A3B8]">Blood Moon Kills</span>
+                      <span className="font-semibold text-[#F8FAFC]">{ls.totalBloodMoonKills ?? 0}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#94A3B8]">Dire Wolves Slain</span>
+                      <span className="font-semibold text-[#F8FAFC]">{ls.totalDireWolvesSlain ?? 0}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Pre-Game Training & Interview Records */}
+                <div className="rounded-lg border border-[#D4AF37]/30 bg-[#131920] p-4 space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#FDE68A]">
+                    <Award className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>Training &amp; Interviews</span>
+                  </div>
+                  <div className="space-y-1 text-xs font-mono tabular-nums text-[#CBD5E1]">
+                    <div className="flex justify-between">
+                      <span className="text-[#94A3B8]">Perfect 12/12 Scores</span>
+                      <span className="font-semibold text-[#D4AF37]">{ls.totalPerfectTwelves ?? 0}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#94A3B8]">0/12 Disasters</span>
+                      <span className="font-semibold text-[#FCA5A5]">{ls.totalZeroScores ?? 0}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#94A3B8]">Avg Training Score</span>
+                      <span className="font-semibold text-[#F8FAFC]">
+                        {(ls.trainingScoreCount ?? 0) > 0
+                          ? `${(Math.round(((ls.trainingScoreSum ?? 0) / (ls.trainingScoreCount ?? 1)) * 10) / 10).toFixed(1)}/12`
+                          : '—'}
+                      </span>
+                    </div>
+                    {ls.highestScoringVictor && (
+                      <div className="text-[11px] text-[#94A3B8] pt-0.5 truncate">
+                        Top Victor Score:{' '}
+                        <span className="text-[#F8FAFC]">
+                          {ls.highestScoringVictor.name} ({ls.highestScoringVictor.score}/12)
+                        </span>
+                      </div>
+                    )}
+                    {ls.lowestScoringVictor && (
+                      <div className="text-[11px] text-[#94A3B8] truncate">
+                        Lowest Victor Score:{' '}
+                        <span className="text-[#F8FAFC]">
+                          {ls.lowestScoringVictor.name} ({ls.lowestScoringVictor.score}/12)
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Victor Quell & Gamemaker Records */}
+                <div className="rounded-lg border border-[#F59E0B]/30 bg-[#131920] p-4 space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#FDE68A]">
+                    <Radio className="w-3.5 h-3.5 text-[#F59E0B]" />
+                    <span>Victor Quell &amp; Gamemaker</span>
+                  </div>
+                  <div className="space-y-1 text-xs font-mono tabular-nums text-[#CBD5E1]">
+                    <div className="flex justify-between">
+                      <span className="text-[#94A3B8]">All-Star Victor Quells</span>
+                      <span className="font-semibold text-[#D4AF37]">{ls.totalVictorQuells ?? 0}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#94A3B8]">Gamemaker Games</span>
+                      <span className="font-semibold text-[#F8FAFC]">{ls.totalGamemakerGames ?? 0}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#94A3B8]">Total Interventions</span>
+                      <span className="font-semibold text-[#F8FAFC]">{ls.totalGamemakerActions ?? 0}</span>
+                    </div>
+                    {ls.victorQuellChampions && Object.keys(ls.victorQuellChampions).length > 0 && (
+                      <div className="text-[11px] text-[#94A3B8] pt-0.5 truncate">
+                        Quell Champs:{' '}
+                        <span className="text-[#FDE68A]">
+                          {Object.values(ls.victorQuellChampions)
+                            .sort((a, b) => b.wins - a.wins)
+                            .slice(0, 2)
+                            .map((c) => `${c.name} (${c.wins}W)`)
+                            .join(', ')}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           )}

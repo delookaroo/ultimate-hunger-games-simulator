@@ -19,7 +19,8 @@ interface GraphEdge {
   id: string;
   from: string;
   to: string;
-  kind: 'kill' | 'romance' | 'affair' | 'betrayal';
+  kind: 'kill' | 'romance' | 'affair' | 'betrayal' | 'blood_moon_betrayal';
+  formedInTraining?: boolean;
   label: string;
 }
 
@@ -67,12 +68,14 @@ export const RelationshipKillGraph: React.FC<RelationshipKillGraphProps> = ({
           const idA = memberIds[i];
           const idB = memberIds[j];
           if (rosterById.has(idA) && rosterById.has(idB)) {
+            const trainingTag = r.formedInTraining ? ' · Training Center' : '';
             list.push({
               id: `r_${r.id}_${i}_${j}`,
               from: idA,
               to: idB,
               kind: isAffair ? 'affair' : 'romance',
-              label: `${memberNames[i]} & ${memberNames[j]} (${isAffair ? 'Secret Affair' : 'Romance'}, ${r.startedPhaseLabel})`,
+              formedInTraining: Boolean(r.formedInTraining),
+              label: `${memberNames[i]} & ${memberNames[j]} (${isAffair ? 'Secret Affair' : 'Romance'}, ${r.startedPhaseLabel}${trainingTag})`,
             });
           }
         }
@@ -80,14 +83,15 @@ export const RelationshipKillGraph: React.FC<RelationshipKillGraphProps> = ({
     }
     for (const b of betrayals) {
       if (!rosterById.has(b.betrayerId)) continue;
+      const isBm = Boolean(b.duringBloodMoon);
       for (const tid of b.targetIds) {
         if (rosterById.has(tid) && tid !== b.betrayerId) {
           list.push({
             id: `b_${b.id}_${tid}`,
             from: b.betrayerId,
             to: tid,
-            kind: 'betrayal',
-            label: `${b.betrayerName} betrayed ${rosterById.get(tid)?.name ?? tid} (${b.phaseLabel})`,
+            kind: isBm ? 'blood_moon_betrayal' : 'betrayal',
+            label: `${b.betrayerName} betrayed ${rosterById.get(tid)?.name ?? tid} (${b.phaseLabel}${isBm ? ' · Blood Moon' : ''})`,
           });
         }
       }
@@ -99,7 +103,7 @@ export const RelationshipKillGraph: React.FC<RelationshipKillGraphProps> = ({
     return allEdges.filter((e) => {
       if (e.kind === 'kill' && !showKills) return false;
       if ((e.kind === 'romance' || e.kind === 'affair') && !showRomances) return false;
-      if (e.kind === 'betrayal' && !showBetrayals) return false;
+      if ((e.kind === 'betrayal' || e.kind === 'blood_moon_betrayal') && !showBetrayals) return false;
       if (focusedId && e.from !== focusedId && e.to !== focusedId) return false;
       return true;
     });
@@ -179,7 +183,7 @@ export const RelationshipKillGraph: React.FC<RelationshipKillGraphProps> = ({
                 : 'bg-[#0F1419] border-[#2A3441] text-[#64748B]'
             }`}
           >
-            Betrayals ({allEdges.filter((e) => e.kind === 'betrayal').length})
+            Betrayals ({allEdges.filter((e) => e.kind === 'betrayal' || e.kind === 'blood_moon_betrayal').length})
           </button>
         </div>
 
@@ -246,6 +250,17 @@ export const RelationshipKillGraph: React.FC<RelationshipKillGraphProps> = ({
                 >
                   <path d="M 0 1 L 10 5 L 0 9 z" fill="#A855F7" />
                 </marker>
+                <marker
+                  id="arrow-bm-betrayal"
+                  viewBox="0 0 10 10"
+                  refX="14"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#F43F5E" />
+                </marker>
               </defs>
 
               {/* Edges */}
@@ -267,7 +282,11 @@ export const RelationshipKillGraph: React.FC<RelationshipKillGraphProps> = ({
                     : edge.kind === 'affair'
                     ? '#F59E0B'
                     : edge.kind === 'romance'
-                    ? '#F472B6'
+                    ? edge.formedInTraining
+                      ? '#FDE047'
+                      : '#F472B6'
+                    : edge.kind === 'blood_moon_betrayal'
+                    ? '#F43F5E'
                     : '#A855F7';
 
                 return (
@@ -276,10 +295,10 @@ export const RelationshipKillGraph: React.FC<RelationshipKillGraphProps> = ({
                     d={`M ${p1.x} ${p1.y} Q ${ctrlX} ${ctrlY} ${p2.x} ${p2.y}`}
                     fill="none"
                     stroke={stroke}
-                    strokeWidth={focusedId ? 2.2 : 1.5}
-                    strokeOpacity={focusedId ? 0.85 : 0.55}
+                    strokeWidth={focusedId ? 2.2 : edge.kind === 'blood_moon_betrayal' ? 1.9 : 1.5}
+                    strokeOpacity={focusedId ? 0.88 : 0.6}
                     strokeDasharray={
-                      edge.kind === 'betrayal'
+                      edge.kind === 'betrayal' || edge.kind === 'blood_moon_betrayal'
                         ? '5,4'
                         : edge.kind === 'affair'
                         ? '3,3'
@@ -288,6 +307,8 @@ export const RelationshipKillGraph: React.FC<RelationshipKillGraphProps> = ({
                     markerEnd={
                       edge.kind === 'kill'
                         ? 'url(#arrow-kill)'
+                        : edge.kind === 'blood_moon_betrayal'
+                        ? 'url(#arrow-bm-betrayal)'
                         : edge.kind === 'betrayal'
                         ? 'url(#arrow-betrayal)'
                         : undefined
@@ -366,12 +387,20 @@ export const RelationshipKillGraph: React.FC<RelationshipKillGraphProps> = ({
                   <span>Pink Line: Romance</span>
                 </div>
                 <div className="flex items-center gap-2">
+                  <span className="w-5 h-0.5 bg-[#FDE047] inline-block" />
+                  <span>Gold Line: Training Center Romance</span>
+                </div>
+                <div className="flex items-center gap-2">
                   <span className="w-5 h-0.5 border-t-2 border-dotted border-[#F59E0B] inline-block" />
                   <span>Amber Dotted: Secret Affair</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="w-5 h-0.5 border-t-2 border-dashed border-[#A855F7] inline-block" />
                   <span>Purple Dashed: Betrayal</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="w-5 h-0.5 border-t-2 border-dashed border-[#F43F5E] inline-block" />
+                  <span>Crimson Dashed: Blood Moon Betrayal</span>
                 </div>
               </div>
             </div>
@@ -404,11 +433,27 @@ export const RelationshipKillGraph: React.FC<RelationshipKillGraphProps> = ({
                           : e.kind === 'affair'
                           ? 'text-[#FBBF24]'
                           : e.kind === 'romance'
-                          ? 'text-[#F472B6]'
+                          ? e.formedInTraining
+                            ? 'text-[#FDE047]'
+                            : 'text-[#F472B6]'
+                          : e.kind === 'blood_moon_betrayal'
+                          ? 'text-[#FB7185]'
                           : 'text-[#C084FC]'
                       }`}
                     >
-                      [{e.kind === 'kill' ? 'Kill' : e.kind === 'affair' ? 'Affair' : e.kind === 'romance' ? 'Love' : 'Betrayal'}]
+                      [
+                      {e.kind === 'kill'
+                        ? 'Kill'
+                        : e.kind === 'affair'
+                        ? 'Affair'
+                        : e.kind === 'romance'
+                        ? e.formedInTraining
+                          ? 'Training Love'
+                          : 'Love'
+                        : e.kind === 'blood_moon_betrayal'
+                        ? 'Blood Moon Betrayal'
+                        : 'Betrayal'}
+                      ]
                     </span>
                     {e.label}
                   </div>

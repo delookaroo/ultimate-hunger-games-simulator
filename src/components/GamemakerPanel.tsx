@@ -30,6 +30,8 @@ interface GamemakerPanelProps {
   arenaThemeId?: ArenaThemeId;
   twoVictorRuleActive?: boolean;
   gamemakerTwoVictorOutcome?: 'honored' | 'revoked' | null;
+  isTrainingPhase?: boolean;
+  onOverrideTrainingScore?: (tributeId: string, newScore: number) => void;
   onAction: (action: GamemakerAction) => void;
 }
 
@@ -65,6 +67,8 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
   arenaThemeId = 'classic',
   twoVictorRuleActive = false,
   gamemakerTwoVictorOutcome = null,
+  isTrainingPhase = false,
+  onOverrideTrainingScore,
   onAction,
 }) => {
   const living = roster.filter((t) => t.alive);
@@ -73,6 +77,7 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
     'food_water' | 'medicine' | 'weapon' | 'armor' | 'antipsychotics' | 'nightlock'
   >('food_water');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [scoreOverrideVal, setScoreOverrideVal] = useState<number>(12);
 
   const theme = useMemo(() => getArenaTheme(arenaThemeId), [arenaThemeId]);
 
@@ -152,6 +157,77 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
           {statusMessage && (
             <div className="px-3.5 py-2 rounded-lg bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-xs font-medium text-[#FDE68A]">
               {statusMessage}
+            </div>
+          )}
+
+          {/* Pre-Game Training Live Score Override */}
+          {isTrainingPhase && onOverrideTrainingScore && living.length > 0 && (
+            <div className="p-3.5 rounded-xl bg-[#0F1419] border border-[#D4AF37]/40 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#D4AF37]">
+                  <Sparkles className="w-4 h-4" />
+                  <span>Live Gamemaker Score Override</span>
+                </div>
+                <span className="text-[11px] text-[#94A3B8]">
+                  Edit any tribute’s 0–12 evaluation score
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+                <label className="sm:col-span-2 block space-y-1">
+                  <span className="text-[11px] font-medium text-[#CBD5E1]">Tribute</span>
+                  <select
+                    value={activeTributeId}
+                    onChange={(e) => {
+                      setSelectedTributeId(e.target.value);
+                      const chosen = living.find((t) => t.id === e.target.value);
+                      if (chosen?.trainingScore !== undefined) {
+                        setScoreOverrideVal(chosen.trainingScore);
+                      }
+                    }}
+                    className="w-full px-3 py-2 rounded-lg bg-[#141A22] border border-[#2A3441] text-xs text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                  >
+                    {living.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} (D{t.district}) — Current: {t.trainingScore ?? '—'}/12
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-medium text-[#CBD5E1]">New Score (0–12)</span>
+                  <select
+                    value={scoreOverrideVal}
+                    onChange={(e) => setScoreOverrideVal(Number(e.target.value))}
+                    className="w-full px-3 py-2 rounded-lg bg-[#141A22] border border-[#2A3441] text-xs text-[#F8FAFC] tabular-nums focus:outline-none focus:border-[#D4AF37]"
+                  >
+                    {Array.from({ length: 13 }, (_, s) => 12 - s).map((score) => (
+                      <option key={score} value={score}>
+                        {score}/12 {score === 12 ? '(Perfect 12)' : score === 0 ? '(Disaster 0)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-[#94A3B8]">
+                  Updates scoreboard popularity & starting sponsor funds immediately.
+                </span>
+                <button
+                  type="button"
+                  disabled={!activeTribute}
+                  onClick={() => {
+                    if (!activeTribute) return;
+                    soundEngine.play('gamemaker');
+                    onOverrideTrainingScore(activeTribute.id, scoreOverrideVal);
+                    flashStatus(
+                      `Overrode ${activeTribute.name}'s evaluation score to ${scoreOverrideVal}/12.`
+                    );
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#D4AF37] text-[#0F1419] font-semibold text-xs hover:bg-[#E5C158] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Apply Score
+                </button>
+              </div>
             </div>
           )}
 

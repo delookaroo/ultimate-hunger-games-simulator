@@ -6,13 +6,17 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  CloudLightning,
+  Crown,
   Eye,
   EyeOff,
   FastForward,
+  Flame,
   Heart,
   Info,
   MapPin,
   Package,
+  PawPrint,
   Radio,
   Search,
   Shield,
@@ -20,6 +24,8 @@ import {
   Skull,
   Sparkles,
   Swords,
+  UserX,
+  Users,
   Wind,
   X,
   Zap,
@@ -47,32 +53,58 @@ type CategoryFilter = 'all' | Exclude<LogEntry['category'], 'system'>;
 
 const CATEGORY_FILTERS: { id: CategoryFilter; label: string }[] = [
   { id: 'all', label: 'All' },
+  { id: 'arena', label: 'Arena Event' },
   { id: 'combat', label: 'Combat' },
-  { id: 'social', label: 'Social' },
+  { id: 'wildlife', label: 'Wildlife' },
+  { id: 'weather', label: 'Weather' },
+  { id: 'romance', label: 'Romance' },
+  { id: 'betrayal', label: 'Betrayal' },
+  { id: 'gamemaker', label: 'Gamemaker' },
+  { id: 'social', label: 'Alliance' },
   { id: 'medical', label: 'Medical' },
   { id: 'hazard', label: 'Hazard' },
   { id: 'supply', label: 'Supplies' },
-  { id: 'movement', label: 'Movement' },
   { id: 'sponsor', label: 'Sponsor' },
+  { id: 'movement', label: 'Movement' },
 ];
 
 const KEY_MOMENT_KEYWORDS =
-  /\b(kill|killed|kills|slain|slays|dead|died|dies|death|perish|perished|fatally|bleed|bled|maul|mauled|torn|gored|detonat|landmine|poison|poisoned|betray|betrayed|betrayal|defect|defected|mutiny|ambush|ambushed|romance|romantic|kiss|kissed|seduc|affair|cheat|cheated|broke up|breakup|orgy|critical injur|severe wound|insanity|snapped|spotlight|parachute|blood moon|dire wolf|gamemaker|rule change|two-victor|feast|final event|countdown|gong|training score|interview|formed a team|alliance|joined team|merged|abandoned|spared|revenge|vengeance|fire storm|monkey mutt|acidic fog|tidal wave|dust storm|tornado|blizzard|wolf mutt|lizard mutt|barrier dome|flood|carnivorous bird|suicide|herpes|victor)\b/i;
+  /\b(kill|killed|kills|slain|slays|dead|died|dies|death|perish|perished|fatally|bleed|bled|maul|mauled|torn|gored|detonat|landmine|poison|poisoned|betray|betrayed|betrayal|defect|defected|mutiny|ambush|ambushed|romance|romantic|kiss|kissed|seduc|affair|cheat|cheated|broke up|breakup|orgy|critical injur|severe wound|insanity|snapped|spotlight|parachute|blood moon|dire wolf|gamemaker|rule change|two-victor|feast|final event|countdown|gong|training score|interview|formed a team|alliance|joined team|merged|abandoned|spared|revenge|vengeance|fire storm|monkey mutt|acidic fog|tidal wave|dust storm|tornado|blizzard|wolf mutt|lizard mutt|barrier dome|flood|carnivorous bird|suicide|herpes|victor|solar flare|sinkhole|crevasse|strangler|arc storm|demolition|avalanche|monsoon|sandstorm|geyser|scorpion|chlorine|cryo|lightning|hypothermia)\b/i;
 
 function isKeyMomentEntry(entry: LogEntry): boolean {
   if (entry.isRoutineSustenance) return false;
-  if (entry.category === 'combat' || entry.category === 'sponsor') return true;
+  if (
+    entry.category === 'combat' ||
+    entry.category === 'sponsor' ||
+    entry.category === 'arena' ||
+    entry.category === 'betrayal' ||
+    entry.category === 'gamemaker'
+  ) {
+    return true;
+  }
+  if (entry.category === 'wildlife') {
+    // Routine hunting has isRoutineSustenance=true (filtered above); dangerous predators & dire wolves stay visible
+    return true;
+  }
+  if (entry.category === 'romance') {
+    return true;
+  }
   const text = entry.text;
+  if (entry.category === 'weather') {
+    return !/\b(clear skies|calm night|passes quietly|skies remain clear|dry breeze)\b/i.test(
+      text
+    );
+  }
   if (entry.category === 'movement') {
     return KEY_MOMENT_KEYWORDS.test(text);
   }
   if (entry.category === 'supply') {
-    return /\b(parachute|gamemaker|landmine|nightlock|feast|stolen|stole|sabotage|looted)\b/i.test(
+    return /\b(parachute|gamemaker|landmine|nightlock|feast|stolen|stole|sabotage|looted|venom|reinforced|cloak|tarp)\b/i.test(
       text
     );
   }
   if (entry.category === 'medical') {
-    return /\b(died|dies|perish|succumb|critical|infection|herpes|snapped|insanity|suicide|poison|gamemaker|amputat|broken|blind|bleed)\b/i.test(
+    return /\b(died|dies|perish|succumb|critical|infection|herpes|snapped|insanity|suicide|poison|gamemaker|amputat|broken|blind|bleed|hypothermia)\b/i.test(
       text
     );
   }
@@ -98,6 +130,7 @@ interface SimulationViewProps {
   twoVictorRuleActive?: boolean;
   gamemakerTwoVictorOutcome?: 'honored' | 'revoked' | null;
   onGamemakerAction?: (action: GamemakerAction) => void;
+  onOverrideTrainingScore?: (tributeId: string, newScore: number) => void;
   onPrevPage: () => void;
   onContinue: () => void;
   onSkipToNextMajor: () => void;
@@ -107,8 +140,20 @@ interface SimulationViewProps {
 
 function getCategoryLabel(cat: LogEntry['category']): string {
   switch (cat) {
+    case 'arena':
+      return 'Arena Event';
     case 'combat':
       return 'Combat';
+    case 'wildlife':
+      return 'Wildlife';
+    case 'weather':
+      return 'Weather';
+    case 'romance':
+      return 'Romance';
+    case 'betrayal':
+      return 'Betrayal';
+    case 'gamemaker':
+      return 'Gamemaker';
     case 'movement':
       return 'Movement';
     case 'supply':
@@ -122,21 +167,33 @@ function getCategoryLabel(cat: LogEntry['category']): string {
     case 'sponsor':
       return 'Sponsor';
     default:
-      return 'Arena';
+      return 'System';
   }
 }
 
 function CategoryIcon({ cat }: { cat: LogEntry['category'] }) {
   const cls = 'w-4 h-4 shrink-0';
   switch (cat) {
+    case 'arena':
+      return <Flame className={`${cls} text-[#F97316]`} />;
     case 'combat':
       return <Swords className={`${cls} text-[#EF4444]`} />;
+    case 'wildlife':
+      return <PawPrint className={`${cls} text-[#A3E635]`} />;
+    case 'weather':
+      return <CloudLightning className={`${cls} text-[#60A5FA]`} />;
+    case 'romance':
+      return <Heart className={`${cls} text-[#F472B6]`} />;
+    case 'betrayal':
+      return <UserX className={`${cls} text-[#FB7185]`} />;
+    case 'gamemaker':
+      return <Radio className={`${cls} text-[#F59E0B]`} />;
     case 'movement':
       return <Wind className={`${cls} text-[#94A3B8]`} />;
     case 'supply':
       return <Package className={`${cls} text-[#D4AF37]`} />;
     case 'social':
-      return <Heart className={`${cls} text-[#F472B6]`} />;
+      return <Users className={`${cls} text-[#34D399]`} />;
     case 'hazard':
       return <AlertTriangle className={`${cls} text-[#F59E0B]`} />;
     case 'medical':
@@ -192,6 +249,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   twoVictorRuleActive = false,
   gamemakerTwoVictorOutcome = null,
   onGamemakerAction,
+  onOverrideTrainingScore,
   onPrevPage,
   onContinue,
   onSkipToNextMajor,
@@ -364,8 +422,15 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
           <div className="absolute inset-0 bg-gradient-to-t from-[#0F1419] via-[#0F1419]/70 to-[#0F1419]/25" />
 
           <div className="absolute inset-0 flex flex-col justify-end p-6">
-            <div className="text-xs text-[#D4AF37] font-medium mb-1 font-mono tabular-nums">
-              Page {currentIndex + 1} · {aliveCount} of {page.rosterSnapshot.length} Tributes Remaining
+            <div className="text-xs text-[#D4AF37] font-medium mb-1 font-mono tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span>Page {currentIndex + 1} · {aliveCount} of {page.rosterSnapshot.length} Tributes Remaining</span>
+              {page.isFullVictorQuell && (
+                <span className="inline-flex items-center gap-1 text-[#FDE68A] font-sans font-semibold">
+                  <span aria-hidden="true">·</span>
+                  <Crown className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  All-Star Victor Quell
+                </span>
+              )}
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold text-[#F8FAFC]">
               {page.title}
@@ -497,8 +562,17 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                           size="xs"
                         />
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[#F8FAFC] truncate">
-                            {entry.name}
+                          <div className="text-xs font-semibold text-[#F8FAFC] truncate flex items-center gap-1.5">
+                            <span className="truncate">{entry.name}</span>
+                            {(snap?.pastWins ?? 0) > 0 && (
+                              <span
+                                className="inline-flex items-center gap-0.5 text-[10px] font-mono text-[#F5D76E] shrink-0"
+                                title={`Returning Champion (${snap?.pastWins} prior win${snap?.pastWins === 1 ? '' : 's'})`}
+                              >
+                                <Crown className="w-3 h-3 text-[#D4AF37]" />
+                                {snap?.pastWins}x
+                              </span>
+                            )}
                           </div>
                           <div className="text-[11px] text-[#94A3B8] font-mono tabular-nums">
                             District {entry.district}
@@ -645,6 +719,15 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                             grayscale={!r.alive}
                           />
                           <span className="hover:text-[#D4AF37]">{r.name}</span>
+                          {(r.pastWins ?? 0) > 0 && (
+                            <span
+                              className="inline-flex items-center gap-0.5 text-[10px] font-mono text-[#F5D76E]"
+                              title={`Returning Champion (${r.pastWins} prior win${r.pastWins === 1 ? '' : 's'})`}
+                            >
+                              <Crown className="w-3 h-3 text-[#D4AF37]" />
+                              {r.pastWins}x
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="py-3 px-4">
@@ -1025,6 +1108,15 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                                 >
                                   D{r.district} · {r.name}
                                 </button>
+                                {(r.pastWins ?? 0) > 0 && (
+                                  <span
+                                    className="inline-flex items-center gap-0.5 text-[10px] font-mono text-[#F5D76E] shrink-0"
+                                    title={`Returning Champion (${r.pastWins} prior win${r.pastWins === 1 ? '' : 's'})`}
+                                  >
+                                    <Crown className="w-3 h-3 text-[#D4AF37]" />
+                                    {r.pastWins}x
+                                  </span>
+                                )}
                               </div>
                               <div className="text-[#94A3B8] mt-0.5 truncate">
                                 {r.alive
@@ -1255,6 +1347,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
           arenaThemeId={page.arenaThemeId}
           twoVictorRuleActive={twoVictorRuleActive}
           gamemakerTwoVictorOutcome={gamemakerTwoVictorOutcome}
+          isTrainingPhase={page.kind === 'training'}
+          onOverrideTrainingScore={onOverrideTrainingScore}
           onAction={onGamemakerAction}
         />
       )}

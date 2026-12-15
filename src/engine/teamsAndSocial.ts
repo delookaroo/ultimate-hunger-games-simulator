@@ -13,6 +13,7 @@ import {
   TributeState,
   WEAPONS,
 } from './types';
+import { getThemeLocationNarrative } from './arenaThemes';
 import {
   addFoodToTribute,
   addWaterToTribute,
@@ -6130,6 +6131,7 @@ export function recordBetrayal(
     hatedTargets: hatedTargets.length > 0 ? hatedTargets : undefined,
     romanticPartnerTargetNames:
       romanticPartnerTargetNames.length > 0 ? romanticPartnerTargetNames : undefined,
+    duringBloodMoon: Boolean(state.isBloodMoon),
   };
   if (baseDeedIdx >= 0) {
     betrayalBaseBadDeedIndex.set(record, baseDeedIdx);
@@ -6823,7 +6825,7 @@ function relocateFleeingFromCornucopia(
       state.teams[t.teamId].location = dest;
     }
   }
-  return dest === 'forest' ? 'the forest' : dest === 'field' ? 'the field' : 'the lake';
+  return getThemeLocationNarrative(state.config.arenaThemeId, dest);
 }
 
 function awardCheatingCapitolSpotlight(

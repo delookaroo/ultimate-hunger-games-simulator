@@ -151,6 +151,32 @@
   100% { transform: translate3d(14px, -20%, 0) scale(1.1); opacity: 0; }
 }
 
+@keyframes arena-steam-rise {
+  0% { transform: translate3d(0, 105%, 0) scaleX(0.72) scaleY(0.85); opacity: 0; }
+  22% { opacity: 0.62; }
+  75% { opacity: 0.42; }
+  100% { transform: translate3d(18px, -32%, 0) scaleX(1.38) scaleY(1.25); opacity: 0; }
+}
+
+@keyframes arena-ice-crack {
+  0%, 72%, 100% { opacity: 0.14; transform: scale(1); }
+  76% { opacity: 0.92; transform: scale(1.015); }
+  82% { opacity: 0.48; transform: scale(1); }
+  88% { opacity: 0.85; transform: scale(1.01); }
+  94% { opacity: 0.22; transform: scale(1); }
+}
+
+@keyframes arena-solar-beam {
+  0%, 100% { transform: translate3d(-6%, 0, 0) skewX(-18deg); opacity: 0.22; }
+  50% { transform: translate3d(6%, 0, 0) skewX(-14deg); opacity: 0.56; }
+}
+
+@keyframes arena-eye-glint {
+  0%, 100% { opacity: 0.25; transform: scale(0.85); }
+  45% { opacity: 1; transform: scale(1.2); }
+  65% { opacity: 0.4; transform: scale(0.95); }
+}
+
 .weather-rain-streak {
   animation: arena-rain-streak var(--dur, 0.72s) linear infinite;
   animation-delay: var(--delay, 0s);
@@ -242,3 +268,72 @@
   animation-delay: var(--delay, 0s);
   will-change: transform, opacity;
 }
+
+.weather-steam-plume {
+  animation: arena-steam-rise var(--dur, 3.6s) ease-out infinite;
+  animation-delay: var(--delay, 0s);
+  will-change: transform, opacity;
+}
+
+.weather-ice-crack {
+  animation: arena-ice-crack 4.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.weather-solar-beam {
+  animation: arena-solar-beam 4.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.weather-eye-glint {
+  animation: arena-eye-glint var(--dur, 2.8s) ease-in-out infinite;
+  animation-delay: var(--delay, 0s);
+  will-change: transform, opacity;
+}
+
+@keyframes arena-vine-sway {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-3deg); opacity: 0.72; }
+  50% { transform: translate3d(6px, 4px, 0) rotate(3deg); opacity: 0.92; }
+}
+
+@keyframes arena-arc-flash {
+  0%, 78%, 100% { opacity: 0; transform: scale(1); }
+  81% { opacity: 0.92; transform: scale(1.01); }
+  84% { opacity: 0.2; transform: scale(1); }
+  87% { opacity: 0.85; transform: scale(1.015); }
+  92% { opacity: 0; }
+}
+
+@keyframes arena-chasm-pulse {
+  0%, 100% { transform: scaleY(0.96); opacity: 0.34; }
+  50% { transform: scaleY(1.05); opacity: 0.72; }
+}
+
+@keyframes arena-blast-flash {
+  0%, 70%, 100% { opacity: 0.14; transform: scale(0.96); }
+  78% { opacity: 0.62; transform: scale(1.06); }
+  88% { opacity: 0.25; transform: scale(1.02); }
+}
+
+.weather-vine-sway {
+  animation: arena-vine-sway var(--dur, 4.4s) ease-in-out infinite;
+  animation-delay: var(--delay, 0s);
+  will-change: transform, opacity;
+}
+
+.weather-arc-flash {
+  animation: arena-arc-flash var(--dur, 3.8s) ease-in-out infinite;
+  animation-delay: var(--delay, 0s);
+  will-change: transform, opacity;
+}
+
+.weather-chasm-pulse {
+  animation: arena-chasm-pulse 3.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.weather-blast-flash {
+  animation: arena-blast-flash 4.0s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+

@@ -1,4 +1,4 @@
-import { Courage, Morality, Pronouns, SimulationPage, TributeBadgeId } from './types';
+import { ArenaThemeId, Courage, Morality, Pronouns, SimulationPage, TributeBadgeId } from './types';
 import {
   applyCareerBadgesToRecord,
   evaluateSingleGameBadgesForTribute,
@@ -45,6 +45,14 @@ export interface SeasonTributeRecord {
   bestSingleGameBetrayals?: number;
   bestSingleGamePolyculeSize?: number;
   bestSingleGameFunds?: number;
+  winningBiomes?: ArenaThemeId[];
+  direWolvesSlain?: number;
+  bloodMoonKills?: number;
+  perfectTwelves?: number;
+  zeroScores?: number;
+  trainingScoreSum?: number;
+  trainingScoreGames?: number;
+  victorQuellWins?: number;
   badges?: TributeBadgeId[];
 }
 
@@ -185,6 +193,14 @@ function normalizeSeasonRecord(rec: SeasonTributeRecord): SeasonTributeRecord {
     bestSingleGameBetrayals: rec.bestSingleGameBetrayals ?? 0,
     bestSingleGamePolyculeSize: rec.bestSingleGamePolyculeSize ?? 0,
     bestSingleGameFunds: rec.bestSingleGameFunds ?? 0,
+    winningBiomes: Array.isArray(rec.winningBiomes) ? Array.from(new Set(rec.winningBiomes)) : [],
+    direWolvesSlain: rec.direWolvesSlain ?? 0,
+    bloodMoonKills: rec.bloodMoonKills ?? 0,
+    perfectTwelves: rec.perfectTwelves ?? 0,
+    zeroScores: rec.zeroScores ?? 0,
+    trainingScoreSum: rec.trainingScoreSum ?? 0,
+    trainingScoreGames: rec.trainingScoreGames ?? 0,
+    victorQuellWins: rec.victorQuellWins ?? 0,
     badges: sanitizeBadgeList(rec.badges),
   };
   applyCareerBadgesToRecord(normalized);
@@ -388,7 +404,13 @@ export function recordCompletedGameToSeason(
             gameSex,
             gameTrophies,
             wonDarwinAward: darwinWinnerIds.has(t.id),
+            isFullVictorQuell: Boolean(resultsPage.isFullVictorQuell),
           });
+    const gameBiome: ArenaThemeId = resultsPage.arenaThemeId ?? 'classic';
+    const gameTrainingScore = t.trainingScore ?? gbs?.trainingScore;
+    const gameBloodMoonKills = t.bloodMoonKills ?? gbs?.bloodMoonKills ?? 0;
+    const gameKilledDireWolf = Boolean(t.killedDireWolf || gbs?.killedDireWolf);
+    const isVictorQuellWin = isWin && Boolean(resultsPage.isFullVictorQuell);
 
     const existing = store.tributes[key];
     const prevBadges = new Set<TributeBadgeId>(existing?.badges ?? []);
@@ -469,6 +491,26 @@ export function recordCompletedGameToSeason(
         existing.bestSingleGameFunds ?? 0,
         gameFunds
       );
+      if (isWin) {
+        const prevBiomes = new Set<ArenaThemeId>(existing.winningBiomes ?? []);
+        prevBiomes.add(gameBiome);
+        existing.winningBiomes = Array.from(prevBiomes);
+      }
+      if (gameKilledDireWolf) {
+        existing.direWolvesSlain = (existing.direWolvesSlain ?? 0) + 1;
+      }
+      if (gameBloodMoonKills > 0) {
+        existing.bloodMoonKills = (existing.bloodMoonKills ?? 0) + gameBloodMoonKills;
+      }
+      if (typeof gameTrainingScore === 'number') {
+        existing.trainingScoreSum = (existing.trainingScoreSum ?? 0) + gameTrainingScore;
+        existing.trainingScoreGames = (existing.trainingScoreGames ?? 0) + 1;
+        if (gameTrainingScore === 12) existing.perfectTwelves = (existing.perfectTwelves ?? 0) + 1;
+        if (gameTrainingScore === 0) existing.zeroScores = (existing.zeroScores ?? 0) + 1;
+      }
+      if (isVictorQuellWin) {
+        existing.victorQuellWins = (existing.victorQuellWins ?? 0) + 1;
+      }
       const mergedBadges = new Set<TributeBadgeId>([
         ...(existing.badges ?? []),
         ...singleGameBadges,
@@ -521,6 +563,14 @@ export function recordCompletedGameToSeason(
         bestSingleGameBetrayals: gameBetrayals,
         bestSingleGamePolyculeSize: gamePolycule,
         bestSingleGameFunds: gameFunds,
+        winningBiomes: isWin ? [gameBiome] : [],
+        direWolvesSlain: gameKilledDireWolf ? 1 : 0,
+        bloodMoonKills: gameBloodMoonKills,
+        perfectTwelves: gameTrainingScore === 12 ? 1 : 0,
+        zeroScores: gameTrainingScore === 0 ? 1 : 0,
+        trainingScoreSum: typeof gameTrainingScore === 'number' ? gameTrainingScore : 0,
+        trainingScoreGames: typeof gameTrainingScore === 'number' ? 1 : 0,
+        victorQuellWins: isVictorQuellWin ? 1 : 0,
         badges: [...singleGameBadges],
       };
       applyCareerBadgesToRecord(created);

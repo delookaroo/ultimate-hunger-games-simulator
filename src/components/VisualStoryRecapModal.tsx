@@ -5,7 +5,9 @@ import {
   Download,
   Flame,
   Heart,
+  Moon,
   Newspaper,
+  Radio,
   Skull,
   Swords,
   X,
@@ -90,6 +92,14 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
     const totalDeaths = page.allDeathsOrdered?.length ?? roster.filter((t) => !t.alive).length;
     const theme = getArenaTheme(page.arenaThemeId);
 
+    const bloodMoonCount = page.bloodMoonCount ?? 0;
+    const bloodMoonKills = page.bloodMoonTotalKills ?? 0;
+    const direWolvesSlain = page.direWolvesSlain ?? 0;
+    const direSlayers = roster.filter((t) => t.killedDireWolf);
+    const gamemakerLog = page.gamemakerActionsLog ?? [];
+    const victorInterviewQuote =
+      victors.find((v) => v.trainingInterviewHighlight)?.trainingInterviewHighlight ?? null;
+
     const headline =
       victors.length === 0
         ? 'ARENA CLAIMS ALL — NO VICTOR CROWNED'
@@ -108,6 +118,12 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
       totalDeaths,
       theme,
       headline,
+      bloodMoonCount,
+      bloodMoonKills,
+      direWolvesSlain,
+      direSlayers,
+      gamemakerLog,
+      victorInterviewQuote,
     };
   }, [page]);
 
@@ -144,11 +160,16 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
 
     ctx.fillStyle = '#94A3B8';
     ctx.font = '18px system-ui, sans-serif';
-    ctx.fillText(
-      `${story.theme.name}  ·  ${page.dayNumber} Days  ·  ${page.rosterSnapshot.length} Tributes  ·  ${story.totalDeaths} Fallen`,
-      600,
-      195
-    );
+    const metaParts = [
+      story.theme.name,
+      `${page.dayNumber} Days`,
+      `${page.rosterSnapshot.length} Tributes`,
+      `${story.totalDeaths} Fallen`,
+    ];
+    if (page.isFullVictorQuell) metaParts.push('All-Star Victor Quell');
+    if (story.bloodMoonCount > 0) metaParts.push(`${story.bloodMoonCount} Blood Moon${story.bloodMoonCount === 1 ? '' : 's'}`);
+    if (story.gamemakerLog.length > 0) metaParts.push(`${story.gamemakerLog.length} Gamemaker Actions`);
+    ctx.fillText(metaParts.join('  ·  '), 600, 195);
 
     // Horizontal rules
     ctx.strokeStyle = '#D4AF37';
@@ -323,6 +344,7 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
           <div className="text-center border-y border-[#D4AF37]/40 py-5 space-y-2">
             <p className="text-[11px] font-mono uppercase tracking-[0.25em] text-[#D4AF37]">
               Official Panem Broadcast Edition · {story.theme.name}
+              {page.isFullVictorQuell ? ' · All-Star Victor Quell' : ''}
             </p>
             <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-wider text-[#F8FAFC]">
               THE CAPITOL GAZETTE
@@ -337,6 +359,14 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
               <span>{(page.allBetrayals ?? []).length} Betrayals</span>
               <span>·</span>
               <span>{(page.allRomances ?? []).length} Romances</span>
+              {story.bloodMoonCount > 0 && (
+                <>
+                  <span>·</span>
+                  <span className="text-[#FCA5A5]">
+                    {story.bloodMoonCount} Blood Moon{story.bloodMoonCount === 1 ? '' : 's'}
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
@@ -344,7 +374,9 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
           <div className="bg-[#181F26] border border-[#D4AF37]/35 rounded-xl p-6 text-center space-y-3">
             <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#D4AF37]">
               <Crown className="w-4 h-4" />
-              <span>Front Page Exclusive</span>
+              <span>
+                {page.isFullVictorQuell ? 'All-Star Victor Quell Exclusive' : 'Front Page Exclusive'}
+              </span>
             </div>
             <h3 className="font-display text-2xl sm:text-3xl font-bold text-[#FDE68A] leading-tight">
               {story.headline}
@@ -374,12 +406,17 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
                       <div className="text-xs font-mono tabular-nums text-[#94A3B8]">
                         {v.kills} {v.kills === 1 ? 'kill' : 'kills'} · {v.weaponName} · Pop{' '}
                         {v.popularity}
-                        {v.trainingScore !== undefined ? ` · Score ${v.trainingScore}` : ''}
+                        {v.trainingScore !== undefined ? ` · Score ${v.trainingScore}/12` : ''}
                       </div>
                     </div>
                   </div>
                 ))}
               </div>
+            )}
+            {story.victorInterviewQuote && (
+              <p className="text-xs italic text-[#FDE68A]/90 max-w-2xl mx-auto pt-1">
+                &ldquo;{story.victorInterviewQuote}&rdquo;
+              </p>
             )}
           </div>
 
@@ -496,6 +533,56 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
               )}
             </div>
           </div>
+
+          {/* Blood Moon & Gamemaker Chronicle Notes (when applicable) */}
+          {(story.bloodMoonCount > 0 || story.gamemakerLog.length > 0) && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {story.bloodMoonCount > 0 && (
+                <div className="bg-[#181F26] border border-[#EF4444]/40 rounded-xl p-5 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#FCA5A5]">
+                    <Moon className="w-4 h-4 text-[#EF4444]" />
+                    <span>Blood Moon Chronicles</span>
+                  </div>
+                  <div className="font-display text-lg font-bold text-[#F8FAFC]">
+                    {story.bloodMoonCount} Blood Moon{story.bloodMoonCount === 1 ? '' : 's'} ·{' '}
+                    <span className="text-sm font-mono text-[#FCA5A5]">
+                      {story.bloodMoonKills} {story.bloodMoonKills === 1 ? 'Kill' : 'Kills'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#94A3B8] leading-relaxed">
+                    {story.direWolvesSlain > 0
+                      ? `${story.direWolvesSlain} Dire ${story.direWolvesSlain === 1 ? 'Wolf was' : 'Wolves were'} felled under the crimson sky${
+                          story.direSlayers.length > 0
+                            ? ` by ${story.direSlayers.map((s) => s.name).join(', ')}`
+                            : ''
+                        }.`
+                      : 'Predators ran rabid under the red moon, pushing morality and sanity to the brink.'}
+                  </p>
+                </div>
+              )}
+
+              {story.gamemakerLog.length > 0 && (
+                <div className="bg-[#181F26] border border-[#F59E0B]/40 rounded-xl p-5 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#FDE68A]">
+                    <Radio className="w-4 h-4 text-[#F59E0B]" />
+                    <span>Gamemaker Interference ({story.gamemakerLog.length})</span>
+                  </div>
+                  <ul className="space-y-1 text-xs text-[#CBD5E1]">
+                    {story.gamemakerLog.slice(0, 5).map((item, i) => (
+                      <li key={i} className="truncate">
+                        · {item}
+                      </li>
+                    ))}
+                    {story.gamemakerLog.length > 5 && (
+                      <li className="text-[#94A3B8]">
+                        +{story.gamemakerLog.length - 5} more Capitol interventions
+                      </li>
+                    )}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Capitol Awards Digest */}
           {story.topTrophies.length > 0 && (

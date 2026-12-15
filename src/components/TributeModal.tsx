@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Dices, Download, ImagePlus, Minus, Plus, Trash2, Trophy, Upload, X } from 'lucide-react';
+import { Dices, Download, ImagePlus, Minus, Plus, RotateCcw, Trash2, Trophy, Upload, X } from 'lucide-react';
 import {
   SeasonStatsStore,
   getSeasonRecordByName,
@@ -20,6 +20,7 @@ interface TributeModalProps {
   onToggleCustomStatTotals: (allow: boolean) => void;
   seasonStats: SeasonStatsStore;
   onClose: () => void;
+  onClear?: (id: string) => void;
   onSave: (
     updated: TributeSetup,
     importedSeasonStats?: ExportedTributeSeasonStats,
@@ -41,8 +42,14 @@ export const SAMPLE_FIRST_NAMES = [
   'Kael', 'Junia', 'Otis', 'Camille', 'Tobias', 'Margot', 'Nolan', 'Yara',
   'Cedric', 'Bianca', 'Magnus', 'Phoebe', 'Lucian', 'Fiona', 'Stellan', 'Gemma',
   'Mateo', 'Celine', 'Henrik', 'Rhea', 'Arthur', 'Valerie', 'Victor', 'Daphne',
-  'Jonah', 'Linnea',
-];
+  'Jonah', 'Linnea', 'Bastian', 'Amara', 'Corbin', 'Elowen', 'Torin', 'Kaia',
+  'Vance', 'Selene', 'Gavin', 'Isolde', 'Milo', 'Nadia', 'Rafe', 'Cleo',
+  'Lachlan', 'Thalia', 'Darius', 'Sienna', 'griffin', 'Briar', 'Alden', 'Liora',
+  'Ewan', 'Mabel', 'Kellan', 'Seraphina', 'Jude', 'Ophelia', 'Caleb', 'Noemi',
+  'Sander', 'Aurelia', 'Rory', 'Elara', 'Benoit', 'Kestrel', 'Dax', 'Zinnia',
+  'Titus', 'Petra', 'Idris', 'Mireille', 'Koda', 'Soraya', 'Lukas', 'Paloma',
+  'Alistair', 'Sabine',
+].map((n) => n.charAt(0).toUpperCase() + n.slice(1));
 
 export function generateBalancedStats(allowCustomTotal = false): {
   str: number;
@@ -120,6 +127,7 @@ export const TributeModal: React.FC<TributeModalProps> = ({
   onToggleCustomStatTotals,
   seasonStats,
   onClose,
+  onClear,
   onSave,
 }) => {
   const [name, setName] = useState('');
@@ -755,21 +763,36 @@ export const TributeModal: React.FC<TributeModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#2A3441]">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-[#94A3B8] hover:text-[#F8FAFC] border border-[#2A3441] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={!canSave}
-              className="px-5 py-2 text-sm font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
-            >
-              Save Tribute
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#2A3441]">
+            <div>
+              {onClear && (
+                <button
+                  type="button"
+                  onClick={() => onClear(tribute.id)}
+                  title="Clear tribute name, portrait, and reset attributes back to defaults"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#FCA5A5] bg-[#0F1419] border border-[#EF4444]/40 rounded-lg hover:bg-[#EF4444]/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Clear Tribute
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 text-sm font-medium text-[#94A3B8] hover:text-[#F8FAFC] border border-[#2A3441] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!canSave}
+                className="px-5 py-2 text-sm font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Save Tribute
+              </button>
+            </div>
           </div>
         </form>
       </div>
