@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { Volume2, VolumeX } from 'lucide-react';
 import { AchievementsModal } from './components/AchievementsModal';
 import { HallOfFameModal } from './components/HallOfFameModal';
 import { RulesModal } from './components/RulesModal';
@@ -15,7 +16,13 @@ import {
   createRandomTributeValues,
   generateBalancedStats,
 } from './components/TributeModal';
-import { advanceSimulation, createInitialSimulation } from './engine/simulator';
+import {
+  GamemakerAction,
+  advanceSimulation,
+  applyGamemakerAction,
+  createInitialSimulation,
+} from './engine/simulator';
+import { soundEngine } from './engine/soundEffects';
 import {
   SeasonStatsStore,
   SeasonTributeRecord,
@@ -122,6 +129,8 @@ export default function App() {
   const [pages, setPages] = useState<SimulationPage[]>([]);
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const [hideRoutineSustenance, setHideRoutineSustenance] = useState(false);
+  const [keyMomentsOnly, setKeyMomentsOnly] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(() => soundEngine.isEnabled());
   const [gameSessionId, setGameSessionId] = useState<string>('');
   const [seasonStats, setSeasonStats] = useState<SeasonStatsStore>(() =>
     loadSeasonStats()
@@ -716,6 +725,176 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const pastVictorCandidates = useMemo<
+    Omit<TributeSetup, 'id' | 'district' | 'slot' | 'isEdited'>[]
+  >(() => {
+    const seen = new Set<string>();
+    const list: Omit<TributeSetup, 'id' | 'district' | 'slot' | 'isEdited'>[] = [];
+    const savedByKey = new Map(
+      hallOfFameStore.savedTributes.map((s) => [s.key, s.setup])
+    );
+
+    const addCandidate = (
+      name: string,
+      setup?: Partial<TributeSetup> | null
+    ) => {
+      const clean = name.trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+
+      const savedSetup = savedByKey.get(key);
+      const seasonRec = seasonStats.tributes[key];
+      const hofRec = hallOfFameStore.tributes[key];
+
+      list.push({
+        name: clean,
+        pronouns:
+          setup?.pronouns ??
+          savedSetup?.pronouns ??
+          seasonRec?.pronouns ??
+          'they/them',
+        str: setup?.str ?? savedSetup?.str ?? seasonRec?.str ?? 2,
+        dex: setup?.dex ?? savedSetup?.dex ?? seasonRec?.dex ?? 2,
+        int: setup?.int ?? savedSetup?.int ?? seasonRec?.int ?? 2,
+        cha: setup?.cha ?? savedSetup?.cha ?? seasonRec?.cha ?? 2,
+        morality:
+          setup?.morality ?? savedSetup?.morality ?? seasonRec?.morality ?? 'neutral',
+        courage:
+          setup?.courage ?? savedSetup?.courage ?? seasonRec?.courage ?? 'neutral',
+        avatarUrl:
+          setup?.avatarUrl ??
+          savedSetup?.avatarUrl ??
+          seasonRec?.avatarUrl ??
+          hofRec?.avatarUrl,
+      });
+    };
+
+    // 1. Walk Past Victors from newest to oldest, preferring each victor's actual starting roster setup
+    for (const game of hallOfFameStore.pastVictors) {
+      const rosterByLower = new Map(
+        (game.startingRoster ?? []).map((t) => [t.name.trim().toLowerCase(), t])
+      );
+      for (const victor of game.victors) {
+        const match = rosterByLower.get(victor.name.trim().toLowerCase());
+        addCandidate(victor.name, match ?? { avatarUrl: victor.avatarUrl });
+      }
+    }
+
+    // 2. Include any additional winners recorded in Season Stats
+    const seasonWinners = Object.values(seasonStats.tributes)
+      .filter((r) => r.wins > 0)
+      .sort((a, b) => b.wins - a.wins || b.totalKills - a.totalKills);
+    for (const rec of seasonWinners) {
+      addCandidate(rec.name, rec);
+    }
+
+    return list;
+  }, [hallOfFameStore, seasonStats]);
+
+  const handlePopulateVictorQuell = (): {
+    loadedCount: number;
+    totalSlots: number;
+  } => {
+    const activeUnlockedSlots = allSlots.filter(
+      (t) =>
+        t.district <= districtCount &&
+        t.slot <= tributesPerDistrict &&
+        !lockedTributeIds.has(t.id)
+    );
+    if (pastVictorCandidates.length === 0 || activeUnlockedSlots.length === 0) {
+      return { loadedCount: 0, totalSlots: activeUnlockedSlots.length };
+    }
+
+    const lockedNamesLower = new Set(
+      allSlots
+        .filter(
+          (t) =>
+            t.district <= districtCount &&
+            t.slot <= tributesPerDistrict &&
+            lockedTributeIds.has(t.id) &&
+            t.name.trim()
+        )
+        .map((t) => t.name.trim().toLowerCase())
+    );
+
+    const availableVictors = pastVictorCandidates.filter(
+      (v) => !lockedNamesLower.has(v.name.trim().toLowerCase())
+    );
+    const toPlace = availableVictors.slice(0, activeUnlockedSlots.length);
+    if (toPlace.length === 0) {
+      return { loadedCount: 0, totalSlots: activeUnlockedSlots.length };
+    }
+
+    const needsCustomTotals = toPlace.some(
+      (v) => v.str + v.dex + v.int + v.cha !== 8
+    );
+    if (needsCustomTotals) {
+      setAllowCustomStatTotals(true);
+    }
+
+    const assignmentBySlotId = new Map<
+      string,
+      Omit<TributeSetup, 'id' | 'district' | 'slot' | 'isEdited'>
+    >();
+    toPlace.forEach((victor, idx) => {
+      assignmentBySlotId.set(activeUnlockedSlots[idx].id, victor);
+    });
+
+    setAllSlots((prev) =>
+      prev.map((slot) => {
+        const assigned = assignmentBySlotId.get(slot.id);
+        if (!assigned) return slot;
+        return {
+          ...slot,
+          ...assigned,
+          isEdited: true,
+        };
+      })
+    );
+    setArchivedResultsView(null);
+    setHallOfFameOpen(false);
+    setMode('setup');
+    setEngineState(null);
+    setPages([]);
+    setCurrentPageIndex(0);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    return {
+      loadedCount: toPlace.length,
+      totalSlots: activeUnlockedSlots.length,
+    };
+  };
+
+  const handleGamemakerAction = (action: GamemakerAction) => {
+    if (!engineState) return;
+    const {
+      engineState: nextEngine,
+      logEntry,
+      rosterSnapshot,
+    } = applyGamemakerAction(engineState, action);
+    setEngineState(nextEngine);
+    setPages((prev) => {
+      if (prev.length === 0) return prev;
+      const targetIdx = Math.min(currentPageIndex, prev.length - 1);
+      return prev.map((p, idx) => {
+        if (idx !== targetIdx) return p;
+        const nextEntries = logEntry ? [...p.entries, logEntry] : p.entries;
+        const nextOutro =
+          logEntry && Array.isArray(p.locationSections)
+            ? [...(p.outroEntries ?? []), logEntry]
+            : p.outroEntries;
+        return {
+          ...p,
+          entries: nextEntries,
+          outroEntries: nextOutro,
+          rosterSnapshot,
+        };
+      });
+    });
+  };
+
   const handleStartSimulation = () => {
     launchFreshSimulation();
   };
@@ -747,6 +926,7 @@ export default function App() {
     p.kind === 'results' ||
     p.kind === 'event' ||
     p.kind === 'final_event' ||
+    Boolean(p.activeWeather?.isBloodMoon) ||
     (p.kind === 'fallen' && (p.fallenThisCycle?.length ?? 0) > 0);
 
   const handleContinue = () => {
@@ -920,8 +1100,26 @@ export default function App() {
             </button>
           </nav>
 
-          {/* Zone 3: Single Primary Action */}
-          <div className="shrink-0">
+          {/* Zone 3: Sound Toggle & Primary Action */}
+          <div className="shrink-0 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !soundEnabled;
+                soundEngine.setEnabled(next);
+                setSoundEnabled(next);
+                if (next) soundEngine.play('tick');
+              }}
+              aria-label={soundEnabled ? 'Mute sound effects' : 'Unmute sound effects'}
+              title={soundEnabled ? 'Sound effects enabled (click to mute)' : 'Sound effects muted (click to enable)'}
+              className="p-2 text-[#94A3B8] hover:text-[#D4AF37] bg-[#181F26] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
+            >
+              {soundEnabled ? (
+                <Volume2 className="w-4 h-4 text-[#D4AF37]" />
+              ) : (
+                <VolumeX className="w-4 h-4" />
+              )}
+            </button>
             {mode === 'setup' ? (
               <button
                 type="button"
@@ -1025,6 +1223,8 @@ export default function App() {
             onSaveTributeToHallOfFame={handleSaveTributeToHallOfFame}
             onLoadSavedTributeIntoSlot={handleLoadSavedTributeIntoSlot}
             onViewTributeCareerStats={(name) => setCareerStatsTributeName(name)}
+            onPopulateVictorQuell={handlePopulateVictorQuell}
+            pastVictorPoolCount={pastVictorCandidates.length}
           />
         ) : activePage?.kind === 'results' ? (
           (() => {
@@ -1069,6 +1269,12 @@ export default function App() {
             onToggleHideRoutineSustenance={() =>
               setHideRoutineSustenance((prev) => !prev)
             }
+            keyMomentsOnly={keyMomentsOnly}
+            onToggleKeyMomentsOnly={() => setKeyMomentsOnly((prev) => !prev)}
+            gamemakerModeEnabled={Boolean(simConfig.gamemakerModeEnabled)}
+            gamemakerOverrides={engineState?.gamemakerOverrides}
+            finalEventOccurred={Boolean(engineState?.finalEventOccurred)}
+            onGamemakerAction={handleGamemakerAction}
             onPrevPage={handlePrevPage}
             onContinue={handleContinue}
             onSkipToNextMajor={handleSkipToNextMajor}
@@ -1124,6 +1330,13 @@ export default function App() {
         onViewTributeCareerStats={(name) => setCareerStatsTributeName(name)}
         onUpdateSavedTribute={handleUpdateSavedTribute}
         onRemoveSavedTribute={handleRemoveSavedTribute}
+        onPopulateVictorQuell={
+          pastVictorCandidates.length > 0
+            ? () => {
+                handlePopulateVictorQuell();
+              }
+            : undefined
+        }
       />
 
       {careerStatsTributeName && (

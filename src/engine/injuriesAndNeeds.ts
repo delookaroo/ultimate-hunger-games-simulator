@@ -709,6 +709,7 @@ export function resolvePendingMineExplosionsForLoc(
       text: `Trying to operate the proximity mines ${getPronouns(holder).subj} took over without the skill to handle them, ${holder.name} triggers a mine and blows ${getPronouns(holder).refl} up!`,
       involvedIds: [holder.id],
     });
+    destroyHalfItemsFromMineBlast(holder);
     killTribute(
       state,
       holder,
@@ -716,6 +717,63 @@ export function resolvePendingMineExplosionsForLoc(
       phaseLabel,
       logs
     );
+  }
+}
+
+export function destroyHalfItemsFromMineBlast(t: TributeState): void {
+  const surviveHalf = (count: number): number => {
+    let remaining = 0;
+    for (let i = 0; i < count; i++) {
+      if (!rollChance(0.5)) remaining += 1;
+    }
+    return remaining;
+  };
+
+  if (t.weaponId !== 'fists' && rollChance(0.5)) {
+    t.weaponId = 'fists';
+    t.weaponPoisoned = false;
+  }
+  if (t.armorId !== 'none' && rollChance(0.5)) {
+    t.armorId = 'none';
+  }
+  if (t.hasWaterFilter && rollChance(0.5)) {
+    t.hasWaterFilter = false;
+  }
+  if (t.hasSleepingSyrup && rollChance(0.5)) {
+    t.hasSleepingSyrup = false;
+  }
+  if (t.trap && rollChance(0.5)) {
+    t.trap = null;
+    t.trapDormant = false;
+  }
+  if (t.bandages > 0) t.bandages = surviveHalf(t.bandages);
+  if (t.medicinalHerbs > 0) t.medicinalHerbs = surviveHalf(t.medicinalHerbs);
+  if (t.ointment > 0) t.ointment = surviveHalf(t.ointment);
+  if (t.antibiotics > 0) t.antibiotics = surviveHalf(t.antibiotics);
+  if (t.antipsychotics > 0) t.antipsychotics = surviveHalf(t.antipsychotics);
+  if (t.nightlockBerries > 0) t.nightlockBerries = surviveHalf(t.nightlockBerries);
+
+  if (t.treatedFood > 0) {
+    const whole = Math.floor(t.treatedFood);
+    const frac = t.treatedFood - whole;
+    t.treatedFood = surviveHalf(whole) + (frac > 0 && !rollChance(0.5) ? frac : 0);
+  }
+  if (t.untreatedFood > 0) {
+    const grooslingWhole = Math.min(Math.floor(t.untreatedFood), Math.floor(t.untreatedGrooslingFood));
+    const otherWhole = Math.max(0, Math.floor(t.untreatedFood) - grooslingWhole);
+    const frac = t.untreatedFood - Math.floor(t.untreatedFood);
+    const keptGroosling = surviveHalf(grooslingWhole);
+    const keptOther = surviveHalf(otherWhole);
+    t.untreatedGrooslingFood = keptGroosling;
+    t.untreatedFood = keptGroosling + keptOther + (frac > 0 && !rollChance(0.5) ? frac : 0);
+  }
+  if (t.treatedWater > 0) {
+    const halfGals = Math.round(t.treatedWater / 0.5);
+    t.treatedWater = surviveHalf(halfGals) * 0.5;
+  }
+  if (t.untreatedWater > 0) {
+    const halfGals = Math.round(t.untreatedWater / 0.5);
+    t.untreatedWater = surviveHalf(halfGals) * 0.5;
   }
 }
 
@@ -1562,7 +1620,8 @@ export function killTribute(
   logs: LogEntry[],
   killerId?: string,
   skipKillerInsanity = false,
-  teamDeathReason = 'died'
+  teamDeathReason = 'died',
+  excludeLeaderIds?: string[]
 ): void {
   if (!victim.alive) return;
 
@@ -1760,24 +1819,36 @@ export function killTribute(
     }
 
     if (team.leaderId === victim.id && team.memberIds.length > 1) {
-      const newLeader = electNewTeamLeader(state, team);
-      if (newLeader) {
-        recordTeamLeaderChange(
-          state,
-          victimTeamId,
-          victim.name,
-          newLeader.name,
-          phaseLabel,
-          teamDeathReason === 'betrayed'
-            ? 'previous leader was betrayed'
-            : 'previous leader died'
-        );
-        logs.push({
-          id: nextId('log'),
-          category: 'social',
-          text: `${newLeader.name} takes over as the leader of ${victim.name}'s former team.`,
-          involvedIds: [newLeader.id],
-        });
+      const leaderExcludeIds = Array.from(
+        new Set([
+          ...(excludeLeaderIds ?? []),
+          ...(teamDeathReason === 'betrayed' && killerId ? [killerId] : []),
+        ])
+      );
+      const eligibleSuccessors = team.memberIds.filter((id) => {
+        const m = state.tributes[id];
+        return Boolean(m && m.alive && !leaderExcludeIds.includes(id));
+      });
+      if (eligibleSuccessors.length >= (leaderExcludeIds.length > 0 ? 2 : 1)) {
+        const newLeader = electNewTeamLeader(state, team, leaderExcludeIds);
+        if (newLeader) {
+          recordTeamLeaderChange(
+            state,
+            victimTeamId,
+            victim.name,
+            newLeader.name,
+            phaseLabel,
+            teamDeathReason === 'betrayed'
+              ? 'previous leader was betrayed'
+              : 'previous leader died'
+          );
+          logs.push({
+            id: nextId('log'),
+            category: 'social',
+            text: `${newLeader.name} takes over as the leader of ${victim.name}'s former team.`,
+            involvedIds: [newLeader.id],
+          });
+        }
       }
     }
     dissolveTeamIfSingle(
@@ -2829,7 +2900,8 @@ export function addInsanityPoints(
   skipImmediateTreatment = false
 ): void {
   if (!t.alive || delta <= 0) return;
-  t.insanityPoints += delta;
+  const effectiveDelta = state.isBloodMoon ? delta * 2 : delta;
+  t.insanityPoints += effectiveDelta;
 
   const existingInsanityCount = t.criticalInjuries.filter((c) => c.kind === 'insanity').length;
   const targetInsanityCount = Math.floor(t.insanityPoints / t.insanityThreshold);
@@ -3304,6 +3376,7 @@ export function resolveLastInjuryDeath(
       t.trap = null;
       t.trapDormant = false;
     }
+    destroyHalfItemsFromMineBlast(t);
   }
   return {
     causeOfDeath: suicide.causeOfDeath,
@@ -4753,6 +4826,18 @@ export function eatAndDrinkForTribute(
   if (!t.alive) return;
   // Tributes on the brink of suicide at 3 critical injuries don't bother eating or drinking
   if (t.pendingCriticalDeath && t.pendingCriticalDeathIsSuicide) return;
+  // Critically incapacitated tributes cannot voluntarily forage/ration unless they have a starvation/dehydration injury that food/water can save them from
+  if (isCriticallyIncapacitated(state, t)) {
+    const canBeSavedByFoodOrWater = t.criticalInjuries.some(
+      (c) => c.kind === 'starvation' || c.kind === 'dehydration'
+    );
+    const hasAnySupplies =
+      t.treatedFood > 0 ||
+      t.untreatedFood > 0 ||
+      t.treatedWater > 0 ||
+      t.untreatedWater > 0;
+    if (!canBeSavedByFoodOrWater || !hasAnySupplies) return;
+  }
   const tp = getPronouns(t);
 
   // Eat up to 3 lbs: treated first, then untreated regular meat, then untreated groosling
@@ -4981,6 +5066,10 @@ export function eatAndDrinkForTribute(
       phaseLabel
     );
     if (!t.alive) return;
+  }
+
+  if (isCriticallyIncapacitated(state, t)) {
+    return;
   }
 
   if (totalEaten === 0 && totalDrank === 0) {

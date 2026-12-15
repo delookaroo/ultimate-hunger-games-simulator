@@ -13,7 +13,14 @@ import tidalWaveImg from '../assets/images/event_tidal_wave_1796908422668.jpg';
 import tornadoImg from '../assets/images/event_tornado_1796908422658.jpg';
 import muttsUnleashedImg from '../assets/images/final_mutts_unleashed_1796577875629.jpg';
 import lizardMuttsImg from '../assets/images/final_lizard_mutts_1796908424188.jpg';
+import desertArenaImg from '../assets/images/theme_desert_arena_1797306362159.jpg';
+import tundraArenaImg from '../assets/images/theme_tundra_arena_1797306361496.jpg';
+import jungleArenaImg from '../assets/images/theme_jungle_arena_1797306362264.jpg';
+import ruinsArenaImg from '../assets/images/theme_ruins_arena_1797306364266.jpg';
+import bloodMoonImg from '../assets/images/weather_blood_moon_1797306364412.jpg';
+import { getArenaTheme } from '../engine/arenaThemes';
 import { SimulationPage } from '../engine/types';
+import { WeatherOverlay } from './WeatherOverlay';
 
 interface PhaseBannerVisualProps {
   page: SimulationPage;
@@ -40,28 +47,23 @@ type BannerKind =
   | 'flood'
   | 'birds'
   | 'blizzard'
-  | 'fallen';
+  | 'fallen'
+  | 'blood_moon'
+  | 'training'
+  | 'theme_desert'
+  | 'theme_tundra'
+  | 'theme_jungle'
+  | 'theme_ruins';
 
 function resolveBannerKind(page: SimulationPage): BannerKind {
-  if (page.kind === 'bloodbath') return 'cornucopia_day';
-  if (page.kind === 'day') {
-    const loc = page.bannerLocation ?? 'forest';
-    if (loc === 'cornucopia') return 'cornucopia_day';
-    if (loc === 'field') return 'field_day';
-    if (loc === 'lake') return 'lake_day';
-    return 'forest_day';
-  }
-  if (page.kind === 'night') {
-    const loc = page.bannerLocation ?? 'lake';
-    if (loc === 'cornucopia') return 'cornucopia_night';
-    if (loc === 'forest') return 'forest_night';
-    if (loc === 'field') return 'field_night';
-    return 'lake_night';
-  }
+  if (page.kind === 'training') return 'training';
+  if (page.activeWeather?.isBloodMoon && page.kind === 'night') return 'blood_moon';
   if (page.kind === 'fallen') return 'fallen';
 
   if (page.kind === 'event') {
-    if (page.title.includes('Cornucopia Restock')) return 'cornucopia_day';
+    if (page.title.includes('Cornucopia Restock') || page.title.includes('The Feast')) {
+      return 'cornucopia_day';
+    }
     if (page.title.includes('Fire Storm')) return 'fire_storm';
     if (page.title.includes('Monkey Mutt')) return 'monkey_mutts';
     if (page.title.includes('Acidic Fog')) return 'acidic_fog';
@@ -77,6 +79,29 @@ function resolveBannerKind(page: SimulationPage): BannerKind {
     if (page.title.includes('Flooded Arena')) return 'flood';
     if (page.title.includes('Carnivorous Bird Swarm')) return 'birds';
     if (page.title.includes('Sudden Blizzard')) return 'blizzard';
+  }
+
+  // Non-classic Arena Theme custom backdrop for Bloodbath / Day / Night
+  const themeId = page.arenaThemeId ?? 'classic';
+  if (themeId === 'desert') return 'theme_desert';
+  if (themeId === 'tundra') return 'theme_tundra';
+  if (themeId === 'jungle') return 'theme_jungle';
+  if (themeId === 'ruins') return 'theme_ruins';
+
+  if (page.kind === 'bloodbath') return 'cornucopia_day';
+  if (page.kind === 'day') {
+    const loc = page.bannerLocation ?? 'forest';
+    if (loc === 'cornucopia') return 'cornucopia_day';
+    if (loc === 'field') return 'field_day';
+    if (loc === 'lake') return 'lake_day';
+    return 'forest_day';
+  }
+  if (page.kind === 'night') {
+    const loc = page.bannerLocation ?? 'lake';
+    if (loc === 'cornucopia') return 'cornucopia_night';
+    if (loc === 'forest') return 'forest_night';
+    if (loc === 'field') return 'field_night';
+    return 'lake_night';
   }
 
   return 'cornucopia_day';
@@ -550,51 +575,131 @@ const FallenMemorialVisual: React.FC = () => (
   </svg>
 );
 
+const TrainingHallVisual: React.FC = () => (
+  <svg
+    viewBox="0 0 1200 400"
+    preserveAspectRatio="xMidYMid slice"
+    className="w-full h-full"
+    aria-hidden="true"
+  >
+    <defs>
+      <linearGradient id="trainBg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#0D1219" />
+        <stop offset="50%" stopColor="#1B1E2A" />
+        <stop offset="100%" stopColor="#0E141E" />
+      </linearGradient>
+      <radialGradient id="stageSpotlight" cx="50%" cy="22%" r="60%">
+        <stop offset="0%" stopColor="#D4AF37" stopOpacity="0.45" />
+        <stop offset="55%" stopColor="#D4AF37" stopOpacity="0.12" />
+        <stop offset="100%" stopColor="#0D1219" stopOpacity="0" />
+      </radialGradient>
+    </defs>
+    <rect width="1200" height="400" fill="url(#trainBg)" />
+    <rect width="1200" height="400" fill="url(#stageSpotlight)" />
+    <polygon points="360,400 480,0 560,0 440,400" fill="#D4AF37" opacity="0.08" />
+    <polygon points="760,400 640,0 720,0 840,400" fill="#D4AF37" opacity="0.08" />
+    <ellipse cx="600" cy="365" rx="420" ry="42" fill="#D4AF37" opacity="0.14" />
+    <line x1="0" y1="340" x2="1200" y2="340" stroke="#D4AF37" strokeOpacity="0.25" strokeWidth="1.5" />
+  </svg>
+);
+
 export const PhaseBannerVisual: React.FC<PhaseBannerVisualProps> = ({ page }) => {
   const kind = resolveBannerKind(page);
+  const theme = getArenaTheme(page.arenaThemeId);
+  const isNight = page.kind === 'night';
 
-  switch (kind) {
-    case 'cornucopia_day':
-      return <PhotoBanner src={cornucopiaHeroImg} alt={page.title} />;
-    case 'cornucopia_night':
-      return <PhotoBanner src={cornucopiaNightImg} alt={page.title} />;
-    case 'forest_day':
-      return <PhotoBanner src={forestImg} alt={page.title} />;
-    case 'forest_night':
-      return <PhotoBanner src={forestNightImg} alt={page.title} />;
-    case 'field_day':
-      return <PhotoBanner src={fieldImg} alt={page.title} />;
-    case 'field_night':
-      return <PhotoBanner src={fieldNightImg} alt={page.title} />;
-    case 'lake_day':
-      return <PhotoBanner src={lakeImg} alt={page.title} />;
-    case 'lake_night':
-      return <PhotoBanner src={lakeNightImg} alt={page.title} />;
-    case 'fire_storm':
-      return <PhotoBanner src={fireStormImg} alt={page.title} />;
-    case 'monkey_mutts':
-      return <PhotoBanner src={monkeyMuttsImg} alt={page.title} />;
-    case 'tidal_wave':
-      return <PhotoBanner src={tidalWaveImg} alt={page.title} />;
-    case 'tornado':
-      return <PhotoBanner src={tornadoImg} alt={page.title} />;
-    case 'mutts':
-      return <PhotoBanner src={muttsUnleashedImg} alt={page.title} />;
-    case 'lizard_mutts':
-      return <PhotoBanner src={lizardMuttsImg} alt={page.title} />;
-    case 'acidic_fog':
-      return <AcidicFogVisual />;
-    case 'dust_storm':
-      return <DustStormVisual />;
-    case 'dome':
-      return <ShrinkingDomeVisual />;
-    case 'flood':
-      return <FloodedArenaVisual />;
-    case 'birds':
-      return <BirdSwarmVisual />;
-    case 'blizzard':
-      return <BlizzardVisual />;
-    case 'fallen':
-      return <FallenMemorialVisual />;
-  }
+  const renderBackdrop = () => {
+    switch (kind) {
+      case 'blood_moon':
+        return <PhotoBanner src={bloodMoonImg} alt={page.title} />;
+      case 'training':
+        return <TrainingHallVisual />;
+      case 'theme_desert':
+        return (
+          <div className="relative w-full h-full">
+            <PhotoBanner src={desertArenaImg} alt={page.title} />
+            {isNight && <div className="absolute inset-0 bg-[#0B1220]/55" />}
+          </div>
+        );
+      case 'theme_tundra':
+        return (
+          <div className="relative w-full h-full">
+            <PhotoBanner src={tundraArenaImg} alt={page.title} />
+            {isNight && <div className="absolute inset-0 bg-[#071324]/50" />}
+          </div>
+        );
+      case 'theme_jungle':
+        return (
+          <div className="relative w-full h-full">
+            <PhotoBanner src={jungleArenaImg} alt={page.title} />
+            {isNight && <div className="absolute inset-0 bg-[#071512]/55" />}
+          </div>
+        );
+      case 'theme_ruins':
+        return (
+          <div className="relative w-full h-full">
+            <PhotoBanner src={ruinsArenaImg} alt={page.title} />
+            {isNight && <div className="absolute inset-0 bg-[#0C1118]/55" />}
+          </div>
+        );
+      case 'cornucopia_day':
+        return <PhotoBanner src={cornucopiaHeroImg} alt={page.title} />;
+      case 'cornucopia_night':
+        return <PhotoBanner src={cornucopiaNightImg} alt={page.title} />;
+      case 'forest_day':
+        return <PhotoBanner src={forestImg} alt={page.title} />;
+      case 'forest_night':
+        return <PhotoBanner src={forestNightImg} alt={page.title} />;
+      case 'field_day':
+        return <PhotoBanner src={fieldImg} alt={page.title} />;
+      case 'field_night':
+        return <PhotoBanner src={fieldNightImg} alt={page.title} />;
+      case 'lake_day':
+        return <PhotoBanner src={lakeImg} alt={page.title} />;
+      case 'lake_night':
+        return <PhotoBanner src={lakeNightImg} alt={page.title} />;
+      case 'fire_storm':
+        return <PhotoBanner src={fireStormImg} alt={page.title} />;
+      case 'monkey_mutts':
+        return <PhotoBanner src={monkeyMuttsImg} alt={page.title} />;
+      case 'tidal_wave':
+        return <PhotoBanner src={tidalWaveImg} alt={page.title} />;
+      case 'tornado':
+        return <PhotoBanner src={tornadoImg} alt={page.title} />;
+      case 'mutts':
+        return <PhotoBanner src={muttsUnleashedImg} alt={page.title} />;
+      case 'lizard_mutts':
+        return <PhotoBanner src={lizardMuttsImg} alt={page.title} />;
+      case 'acidic_fog':
+        return <AcidicFogVisual />;
+      case 'dust_storm':
+        return <DustStormVisual />;
+      case 'dome':
+        return <ShrinkingDomeVisual />;
+      case 'flood':
+        return <FloodedArenaVisual />;
+      case 'birds':
+        return <BirdSwarmVisual />;
+      case 'blizzard':
+        return <BlizzardVisual />;
+      case 'fallen':
+        return <FallenMemorialVisual />;
+    }
+  };
+
+  return (
+    <div className="relative w-full h-full overflow-hidden">
+      {renderBackdrop()}
+      {page.arenaThemeId && page.arenaThemeId !== 'classic' && !page.activeWeather?.isBloodMoon && (
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            backgroundColor:
+              page.kind === 'night' ? theme.nightOverlayTint : theme.dayOverlayTint,
+          }}
+        />
+      )}
+      <WeatherOverlay activeWeather={page.activeWeather} variant="banner" />
+    </div>
+  );
 };

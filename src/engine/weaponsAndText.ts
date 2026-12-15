@@ -230,7 +230,17 @@ export function chooseBestArmorFromPool(
   return { chosenId, remainingPool: nextPool };
 }
 
-export function getEffectiveMorality(t: TributeState): Morality {
+let bloodMoonActive = false;
+
+export function setBloodMoonActive(active: boolean): void {
+  bloodMoonActive = active;
+}
+
+export function isBloodMoonActive(): boolean {
+  return bloodMoonActive;
+}
+
+export function getBaseEffectiveMorality(t: TributeState): Morality {
   const insanityLevel = t.criticalInjuries.filter((c) => c.kind === 'insanity').length;
   if (insanityLevel >= 2) return 'evil';
   if (insanityLevel === 1) {
@@ -238,6 +248,17 @@ export function getEffectiveMorality(t: TributeState): Morality {
     return 'evil';
   }
   return t.morality;
+}
+
+export function getEffectiveMorality(t: TributeState): Morality {
+  const base = getBaseEffectiveMorality(t);
+  if (!bloodMoonActive) return base;
+  if (base === 'good') return 'neutral';
+  return 'evil';
+}
+
+export function isSuperEvil(t: TributeState): boolean {
+  return bloodMoonActive && getBaseEffectiveMorality(t) === 'evil';
 }
 
 export function getWinProbability(diff: number): number {
@@ -256,8 +277,10 @@ export function getWoundProbability(winnerDiff: number): number {
 export function getSpareProbability(
   leaderMorality: Morality,
   loserCha: number,
-  winnerTeamSize: number
+  winnerTeamSize: number,
+  superEvil = false
 ): number {
+  if (superEvil) return 0;
   let effectiveMorality: Morality | 'guaranteed_kill' = leaderMorality;
   if (winnerTeamSize >= 5) {
     if (leaderMorality === 'good') effectiveMorality = 'evil';
@@ -344,6 +367,114 @@ export function getChaseEscapeProbability(runnerDex: number, fighterDex: number)
   if (diff >= 3) return 1;
   if (diff <= -5) return 0;
   return 0.625 + diff * 0.125;
+}
+
+export interface EncounterDecisionOdds {
+  run: number;
+  persuade: number;
+  fight: number;
+}
+
+export type EncounterDecision = 'run' | 'persuade' | 'fight';
+
+export function getEncounterDecisionOdds(
+  diffMembers: number,
+  courage: TributeState['courage']
+): EncounterDecisionOdds {
+  if (diffMembers >= 5) {
+    return { run: 0, persuade: 0, fight: 1 };
+  }
+  if (diffMembers === 4) {
+    if (courage === 'cowardly') return { run: 0, persuade: 0.25, fight: 0.75 };
+    return { run: 0, persuade: 0.05, fight: 0.95 };
+  }
+  if (diffMembers === 3) {
+    if (courage === 'cowardly') return { run: 0.1, persuade: 0.45, fight: 0.45 };
+    return { run: 0, persuade: 0.1, fight: 0.9 };
+  }
+  if (diffMembers === 2) {
+    if (courage === 'cowardly') return { run: 0.3, persuade: 0.4, fight: 0.3 };
+    return { run: 0, persuade: 0.2, fight: 0.8 };
+  }
+  if (diffMembers === 1) {
+    if (courage === 'cowardly') return { run: 0.5, persuade: 0.35, fight: 0.15 };
+    if (courage === 'neutral') return { run: 0.15, persuade: 0.25, fight: 0.6 };
+    return { run: 0, persuade: 0.3, fight: 0.7 };
+  }
+  if (diffMembers === 0) {
+    if (courage === 'cowardly') return { run: 0.7, persuade: 0.3, fight: 0 };
+    if (courage === 'neutral') return { run: 0.3, persuade: 0.3, fight: 0.4 };
+    return { run: 0, persuade: 0.4, fight: 0.6 };
+  }
+  if (diffMembers === -1) {
+    if (courage === 'cowardly') return { run: 0.8, persuade: 0.2, fight: 0 };
+    if (courage === 'neutral') return { run: 0.4, persuade: 0.3, fight: 0.3 };
+    return { run: 0.1, persuade: 0.4, fight: 0.5 };
+  }
+  if (diffMembers === -2) {
+    if (courage === 'cowardly') return { run: 0.9, persuade: 0.1, fight: 0 };
+    if (courage === 'neutral') return { run: 0.55, persuade: 0.25, fight: 0.2 };
+    return { run: 0.3, persuade: 0.3, fight: 0.4 };
+  }
+  if (diffMembers === -3) {
+    if (courage === 'cowardly') return { run: 1, persuade: 0, fight: 0 };
+    if (courage === 'neutral') return { run: 0.7, persuade: 0.2, fight: 0.1 };
+    return { run: 0.5, persuade: 0.2, fight: 0.3 };
+  }
+  if (diffMembers === -4) {
+    if (courage === 'cowardly') return { run: 1, persuade: 0, fight: 0 };
+    if (courage === 'neutral') return { run: 0.8, persuade: 0.15, fight: 0.05 };
+    return { run: 0.7, persuade: 0.1, fight: 0.2 };
+  }
+  // diffMembers <= -5
+  if (courage === 'cowardly') return { run: 1, persuade: 0, fight: 0 };
+  if (courage === 'neutral') return { run: 0.95, persuade: 0, fight: 0.05 };
+  return { run: 0.9, persuade: 0, fight: 0.1 };
+}
+
+export function getEffectiveEncounterDecisionOdds(
+  diffMembers: number,
+  courage: TributeState['courage'],
+  allowRun: boolean,
+  allowPersuade: boolean,
+  persuadeScale = 1
+): EncounterDecisionOdds {
+  const base = getEncounterDecisionOdds(diffMembers, courage);
+  const run = allowRun ? base.run : 0;
+  const persuade = allowPersuade ? base.persuade * persuadeScale : 0;
+  const fight = base.fight;
+  const total = run + persuade + fight;
+  if (total <= 0) {
+    if (allowPersuade && base.fight === 0) {
+      return { run: 0, persuade: 1, fight: 0 };
+    }
+    return { run: 0, persuade: 0, fight: 1 };
+  }
+  return {
+    run: run / total,
+    persuade: persuade / total,
+    fight: fight / total,
+  };
+}
+
+export function chooseEncounterDecision(
+  diffMembers: number,
+  courage: TributeState['courage'],
+  allowRun: boolean,
+  allowPersuade: boolean,
+  persuadeScale = 1
+): EncounterDecision {
+  const odds = getEffectiveEncounterDecisionOdds(
+    diffMembers,
+    courage,
+    allowRun,
+    allowPersuade,
+    persuadeScale
+  );
+  const r = Math.random();
+  if (r < odds.run) return 'run';
+  if (r < odds.run + odds.persuade) return 'persuade';
+  return 'fight';
 }
 
 export function generateKillBlowMessage(

@@ -32,3 +32,97 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Compositor-only weather & arena event animations */
+@keyframes arena-rain-fall {
+  0% { transform: translate3d(0, -18%, 0); }
+  100% { transform: translate3d(-14px, 118%, 0); }
+}
+
+@keyframes arena-lightning-flash {
+  0%, 88%, 100% { opacity: 0; }
+  90% { opacity: 0.42; }
+  92% { opacity: 0.08; }
+  94% { opacity: 0.52; }
+  97% { opacity: 0; }
+}
+
+@keyframes arena-fog-drift {
+  0% { transform: translate3d(-6%, 0, 0); opacity: 0.35; }
+  50% { transform: translate3d(6%, 0, 0); opacity: 0.58; }
+  100% { transform: translate3d(-6%, 0, 0); opacity: 0.35; }
+}
+
+@keyframes arena-heat-shimmer {
+  0%, 100% { transform: translate3d(0, 0, 0) scaleY(1); opacity: 0.28; }
+  50% { transform: translate3d(0, -5px, 0) scaleY(1.04); opacity: 0.5; }
+}
+
+@keyframes arena-snow-fall {
+  0% { transform: translate3d(0, -12%, 0); opacity: 0; }
+  15% { opacity: 0.85; }
+  85% { opacity: 0.75; }
+  100% { transform: translate3d(26px, 112%, 0); opacity: 0; }
+}
+
+@keyframes arena-ember-rise {
+  0% { transform: translate3d(0, 108%, 0) scale(0.9); opacity: 0; }
+  20% { opacity: 0.9; }
+  80% { opacity: 0.7; }
+  100% { transform: translate3d(24px, -18%, 0) scale(0.5); opacity: 0; }
+}
+
+@keyframes arena-dust-sweep {
+  0% { transform: translate3d(-18%, 0, 0); opacity: 0.15; }
+  50% { opacity: 0.48; }
+  100% { transform: translate3d(18%, 0, 0); opacity: 0.15; }
+}
+
+@keyframes arena-blood-moon-pulse {
+  0%, 100% { opacity: 0.38; transform: scale(1); }
+  50% { opacity: 0.64; transform: scale(1.03); }
+}
+
+.weather-rain-drop {
+  animation: arena-rain-fall var(--dur, 0.85s) linear infinite;
+  animation-delay: var(--delay, 0s);
+  will-change: transform;
+}
+
+.weather-lightning {
+  animation: arena-lightning-flash 6.5s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.weather-fog-band {
+  animation: arena-fog-drift 13s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.weather-heat-glow {
+  animation: arena-heat-shimmer 4.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.weather-snow-flake {
+  animation: arena-snow-fall var(--dur, 4.5s) linear infinite;
+  animation-delay: var(--delay, 0s);
+  will-change: transform, opacity;
+}
+
+.weather-ember {
+  animation: arena-ember-rise var(--dur, 3.2s) ease-out infinite;
+  animation-delay: var(--delay, 0s);
+  will-change: transform, opacity;
+}
+
+.weather-dust-band {
+  animation: arena-dust-sweep 5.5s linear infinite;
+  will-change: transform, opacity;
+}
+
+.weather-blood-moon-aura {
+  animation: arena-blood-moon-pulse 5.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+

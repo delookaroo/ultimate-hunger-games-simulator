@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Award,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -12,6 +13,7 @@ import {
   Info,
   MapPin,
   Package,
+  Radio,
   Search,
   Shield,
   SkipForward,
@@ -20,15 +22,20 @@ import {
   Swords,
   Wind,
   X,
+  Zap,
 } from 'lucide-react';
 import {
-  LOCATION_NAMES,
+  GamemakerOverrides,
   LocationId,
   LogEntry,
   SimulationPage,
   TributeSnapshot,
 } from '../engine/types';
+import { GamemakerAction } from '../engine/simulator';
+import { getThemeLocationLabel } from '../engine/arenaThemes';
+import { soundEngine } from '../engine/soundEffects';
 import { formatNameList } from '../engine/weaponsAndText';
+import { GamemakerPanel } from './GamemakerPanel';
 import { LiveArenaMap } from './LiveArenaMap';
 import { PhaseBannerVisual } from './PhaseBannerVisual';
 import { TributeAvatar } from './TributeAvatar';
@@ -49,11 +56,46 @@ const CATEGORY_FILTERS: { id: CategoryFilter; label: string }[] = [
   { id: 'sponsor', label: 'Sponsor' },
 ];
 
+const KEY_MOMENT_KEYWORDS =
+  /\b(kill|killed|kills|slain|slays|dead|died|dies|death|perish|perished|fatally|bleed|bled|maul|mauled|torn|gored|detonat|landmine|poison|poisoned|betray|betrayed|betrayal|defect|defected|mutiny|ambush|ambushed|romance|romantic|kiss|kissed|seduc|affair|cheat|cheated|broke up|breakup|orgy|critical injur|severe wound|insanity|snapped|spotlight|parachute|blood moon|dire wolf|gamemaker|rule change|two-victor|feast|final event|countdown|gong|training score|interview|formed a team|alliance|joined team|merged|abandoned|spared|revenge|vengeance|fire storm|monkey mutt|acidic fog|tidal wave|dust storm|tornado|blizzard|wolf mutt|lizard mutt|barrier dome|flood|carnivorous bird|suicide|herpes|victor)\b/i;
+
+function isKeyMomentEntry(entry: LogEntry): boolean {
+  if (entry.isRoutineSustenance) return false;
+  if (entry.category === 'combat' || entry.category === 'sponsor') return true;
+  const text = entry.text;
+  if (entry.category === 'movement') {
+    return KEY_MOMENT_KEYWORDS.test(text);
+  }
+  if (entry.category === 'supply') {
+    return /\b(parachute|gamemaker|landmine|nightlock|feast|stolen|stole|sabotage|looted)\b/i.test(
+      text
+    );
+  }
+  if (entry.category === 'medical') {
+    return /\b(died|dies|perish|succumb|critical|infection|herpes|snapped|insanity|suicide|poison|gamemaker|amputat|broken|blind|bleed)\b/i.test(
+      text
+    );
+  }
+  if (entry.category === 'hazard') {
+    return !/\b(light rain|clear skies|calm night)\b/i.test(text);
+  }
+  if (entry.category === 'social') {
+    return KEY_MOMENT_KEYWORDS.test(text);
+  }
+  return KEY_MOMENT_KEYWORDS.test(text);
+}
+
 interface SimulationViewProps {
   pages: SimulationPage[];
   currentIndex: number;
   hideRoutineSustenance: boolean;
   onToggleHideRoutineSustenance: () => void;
+  keyMomentsOnly: boolean;
+  onToggleKeyMomentsOnly: () => void;
+  gamemakerModeEnabled?: boolean;
+  gamemakerOverrides?: GamemakerOverrides;
+  finalEventOccurred?: boolean;
+  onGamemakerAction?: (action: GamemakerAction) => void;
   onPrevPage: () => void;
   onContinue: () => void;
   onSkipToNextMajor: () => void;
@@ -140,6 +182,12 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   currentIndex,
   hideRoutineSustenance,
   onToggleHideRoutineSustenance,
+  keyMomentsOnly,
+  onToggleKeyMomentsOnly,
+  gamemakerModeEnabled = false,
+  gamemakerOverrides,
+  finalEventOccurred = false,
+  onGamemakerAction,
   onPrevPage,
   onContinue,
   onSkipToNextMajor,
@@ -154,6 +202,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   const [spotlightMode, setSpotlightMode] = useState<'filter' | 'highlight'>('filter');
   const [selectedRegion, setSelectedRegion] = useState<LocationId | 'all'>('all');
   const [inspectedTributeId, setInspectedTributeId] = useState<string | null>(null);
+  const [gamemakerPanelOpen, setGamemakerPanelOpen] = useState(false);
+  const lastPlayedPageIdRef = useRef<string | null>(null);
 
   const page = pages[currentIndex];
   const aliveCount = page.rosterSnapshot.filter((r) => r.alive).length;
@@ -161,6 +211,57 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   const visibleStandings = hideDeadTributes
     ? page.rosterSnapshot.filter((r) => r.alive)
     : page.rosterSnapshot;
+
+  // Contextual Sound Effects on phase transition
+  useEffect(() => {
+    if (!page || lastPlayedPageIdRef.current === page.id) return;
+    lastPlayedPageIdRef.current = page.id;
+
+    if (page.activeWeather?.isBloodMoon) {
+      soundEngine.play('blood_moon');
+      return;
+    }
+    if (page.kind === 'fallen') {
+      const count = page.fallenThisCycle?.length ?? 0;
+      if (count > 0) {
+        soundEngine.play('cannon', Math.min(count, 5));
+      } else {
+        soundEngine.play('tick');
+      }
+      return;
+    }
+    if (page.kind === 'bloodbath') {
+      soundEngine.play('horn');
+      return;
+    }
+    if (page.kind === 'event' || page.kind === 'final_event') {
+      if (page.title.toLowerCase().includes('feast')) {
+        soundEngine.play('horn');
+      } else {
+        soundEngine.play('event_alarm');
+      }
+      return;
+    }
+    if (page.kind === 'training') {
+      soundEngine.play('spotlight');
+      return;
+    }
+    const hasSpotlightOrParachute = page.entries.some(
+      (e) =>
+        e.category === 'sponsor' ||
+        e.text.toLowerCase().includes('capitol spotlight')
+    );
+    if (hasSpotlightOrParachute) {
+      soundEngine.play('spotlight');
+    } else {
+      soundEngine.play('tick');
+    }
+  }, [page]);
+
+  const queuedOverrideCount =
+    (gamemakerOverrides?.forceWeather ? 1 : 0) +
+    (gamemakerOverrides?.forceArenaEvent ? 1 : 0) +
+    (gamemakerOverrides?.forceFinalEvent ? 1 : 0);
 
   const rosterById = useMemo(
     () => new Map(page.rosterSnapshot.map((r) => [r.id, r])),
@@ -183,6 +284,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   };
 
   const isEntryVisible = (entry: LogEntry): boolean => {
+    if (keyMomentsOnly && !isKeyMomentEntry(entry)) return false;
     if (hideRoutineSustenance && entry.isRoutineSustenance) return false;
     if (categoryFilter !== 'all' && entry.category !== categoryFilter) return false;
     if (normalizedQuery && !entry.text.toLowerCase().includes(normalizedQuery)) {
@@ -276,10 +378,27 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {gamemakerModeEnabled && onGamemakerAction && (
+              <button
+                type="button"
+                onClick={() => setGamemakerPanelOpen(true)}
+                title="Open Head Gamemaker Console to control weather, events, and drops"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#FDE68A] bg-[#F59E0B]/15 border border-[#F59E0B]/60 rounded-lg hover:bg-[#F59E0B]/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Radio className="w-3.5 h-3.5 text-[#F59E0B]" />
+                <span>Gamemaker</span>
+                {queuedOverrideCount > 0 && (
+                  <span className="font-mono tabular-nums text-[11px] text-[#F59E0B]">
+                    ({queuedOverrideCount})
+                  </span>
+                )}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onSkipToNextMajor}
-              title="Advance automatically to the next phase with a death or arena event"
+              title="Advance automatically to the next phase with a death, Blood Moon, or arena event"
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <SkipForward className="w-3.5 h-3.5 text-[#D4AF37]" />
@@ -308,16 +427,84 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
         </div>
       </section>
 
-      {/* Live Arena Map Widget (shown on non-fallen pages) */}
-      {page.kind !== 'fallen' && (
+      {/* Live Arena Map Widget (shown on active arena pages) */}
+      {page.kind !== 'fallen' && page.kind !== 'training' && (
         <LiveArenaMap
           roster={page.rosterSnapshot}
           teams={page.teamsSnapshot ?? []}
           activeWeather={page.activeWeather}
+          arenaThemeId={page.arenaThemeId}
           selectedRegion={selectedRegion}
           onSelectRegion={setSelectedRegion}
         />
       )}
+
+      {/* Pre-Game Training & Capitol Interviews Scoreboard */}
+      {page.kind === 'training' &&
+        page.trainingScores &&
+        page.trainingScores.length > 0 && (
+          <section className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#2A3441] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Award className="w-4 h-4 text-[#D4AF37]" />
+                <h2 className="text-base font-bold text-[#F8FAFC]">
+                  Official Gamemaker Training Scores
+                </h2>
+              </div>
+              <span className="text-xs text-[#94A3B8]">
+                High scores and standout interviews grant starting Capitol sponsor popularity
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-5">
+              {page.trainingScores.map((entry) => {
+                const snap = rosterById.get(entry.tributeId);
+                return (
+                  <button
+                    key={entry.tributeId}
+                    type="button"
+                    onClick={() => setInspectedTributeId(entry.tributeId)}
+                    className="text-left p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] hover:border-[#D4AF37]/60 transition-colors cursor-pointer space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <TributeAvatar
+                          src={snap?.avatarUrl}
+                          name={entry.name}
+                          size="xs"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-[#F8FAFC] truncate">
+                            {entry.name}
+                          </div>
+                          <div className="text-[11px] text-[#94A3B8] font-mono tabular-nums">
+                            District {entry.district}
+                            {entry.popularityDelta > 0
+                              ? ` · +${entry.popularityDelta} Pop`
+                              : ''}
+                          </div>
+                        </div>
+                      </div>
+                      <div
+                        className={`px-2.5 py-1 rounded-md font-mono tabular-nums text-sm font-bold border ${
+                          entry.score >= 10
+                            ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
+                            : entry.score >= 7
+                            ? 'bg-[#38BDF8]/10 border-[#38BDF8]/40 text-[#7DD3FC]'
+                            : 'bg-[#181F26] border-[#2A3441] text-[#CBD5E1]'
+                        }`}
+                      >
+                        {entry.score}/12
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-[#CBD5E1] leading-snug">
+                      {entry.interviewHighlight}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
       {/* Fallen Page Special View */}
       {page.kind === 'fallen' ? (
@@ -442,7 +629,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       </td>
                       <td className="py-3 px-6 text-xs">
                         {r.alive
-                          ? `${LOCATION_NAMES[r.location]} · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}${r.armorName !== 'None' ? ` · ${r.armorName}` : ''}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.injuryCount > 0 ? ` · ${r.injuryCount} critical ${r.injuryCount === 1 ? 'injury' : 'injuries'}${r.injuryLabels.length > 0 ? ` (${r.injuryLabels.join(', ')})` : ''}` : ''}`
+                          ? `${getThemeLocationLabel(page.arenaThemeId, r.location)} · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}${r.armorName !== 'None' ? ` · ${r.armorName}` : ''}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.injuryCount > 0 ? ` · ${r.injuryCount} critical ${r.injuryCount === 1 ? 'injury' : 'injuries'}${r.injuryLabels.length > 0 ? ` (${r.injuryLabels.join(', ')})` : ''}` : ''}`
                           : r.causeOfDeath ?? 'Deceased'}
                       </td>
                     </tr>
@@ -468,24 +655,41 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                 </span>
               </div>
 
-              <button
-                type="button"
-                onClick={onToggleHideRoutineSustenance}
-                aria-pressed={hideRoutineSustenance}
-                title="Hide routine messages about hunting for food/water, purifying supplies, eating/drinking, and rationing"
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  hideRoutineSustenance
-                    ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
-                    : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
-                }`}
-              >
-                {hideRoutineSustenance ? (
-                  <EyeOff className="w-3.5 h-3.5" />
-                ) : (
-                  <Eye className="w-3.5 h-3.5" />
-                )}
-                {hideRoutineSustenance ? 'Food & Water Hidden' : 'Hide Food & Water'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onToggleHideRoutineSustenance}
+                  aria-pressed={hideRoutineSustenance}
+                  title="Hide routine messages about hunting for food/water, purifying supplies, eating/drinking, and rationing"
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    hideRoutineSustenance
+                      ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
+                      : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
+                  }`}
+                >
+                  {hideRoutineSustenance ? (
+                    <EyeOff className="w-3.5 h-3.5" />
+                  ) : (
+                    <Eye className="w-3.5 h-3.5" />
+                  )}
+                  {hideRoutineSustenance ? 'Food & Water Hidden' : 'Hide Food & Water'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onToggleKeyMomentsOnly}
+                  aria-pressed={keyMomentsOnly}
+                  title="Show only deaths, combat, betrayals, romances, spotlights, arena events, and Blood Moons"
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    keyMomentsOnly
+                      ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
+                      : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
+                  }`}
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  {keyMomentsOnly ? 'Key Moments Active' : 'Key Moments Only'}
+                </button>
+              </div>
             </div>
 
             {/* Log Filter Bar: Search + Tribute Spotlight + Category Chips */}
@@ -632,7 +836,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       <div className="flex items-center gap-2">
                         <MapPin className="w-4 h-4 text-[#D4AF37] shrink-0" />
                         <h3 className="text-sm font-bold text-[#F8FAFC]">
-                          {LOCATION_NAMES[section.location]}
+                          {getThemeLocationLabel(page.arenaThemeId, section.location)}
                         </h3>
                       </div>
                       <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
@@ -790,7 +994,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                               </div>
                               <div className="text-[#94A3B8] mt-0.5 truncate">
                                 {r.alive
-                                  ? `${LOCATION_NAMES[r.location]} · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.teamLeaderName ? ` · Team ${r.teamLeaderName}` : ''}`
+                                  ? `${getThemeLocationLabel(page.arenaThemeId, r.location)} · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.teamLeaderName ? ` · Team ${r.teamLeaderName}` : ''}`
                                   : `Deceased · ${r.causeOfDeath ?? 'Killed'}`}
                               </div>
                               {r.alive && r.injuryCount > 0 && (
@@ -855,7 +1059,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                               </span>
                             </div>
                             <div className="text-[#94A3B8] leading-snug">
-                              {LOCATION_NAMES[team.location]} ·{' '}
+                              {getThemeLocationLabel(page.arenaThemeId, team.location)} ·{' '}
                               {formatNameList(formattedMembers)}
                             </div>
                           </div>
@@ -949,7 +1153,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold text-[#E6ECF2]">
-                              {LOCATION_NAMES[loc]}
+                              {getThemeLocationLabel(page.arenaThemeId, loc)}
                             </span>
                             <span className="font-mono tabular-nums text-[#D4AF37] shrink-0">
                               {here.length}{' '}
@@ -1005,6 +1209,18 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
           setSpotlightMode('filter');
         }}
       />
+
+      {/* Head Gamemaker Console */}
+      {gamemakerModeEnabled && onGamemakerAction && (
+        <GamemakerPanel
+          open={gamemakerPanelOpen}
+          onClose={() => setGamemakerPanelOpen(false)}
+          roster={page.rosterSnapshot}
+          overrides={gamemakerOverrides ?? {}}
+          finalEventOccurred={finalEventOccurred}
+          onAction={onGamemakerAction}
+        />
+      )}
     </div>
   );
 };

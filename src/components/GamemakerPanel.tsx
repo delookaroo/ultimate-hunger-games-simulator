@@ -1,0 +1,355 @@
+import React, { useState } from 'react';
+import {
+  CloudLightning,
+  Flame,
+  Heart,
+  Package,
+  Radio,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import {
+  GamemakerForcedEvent,
+  GamemakerForcedFinalEvent,
+  GamemakerForcedWeather,
+  GamemakerOverrides,
+  TributeSnapshot,
+} from '../engine/types';
+import { GamemakerAction } from '../engine/simulator';
+import { soundEngine } from '../engine/soundEffects';
+
+interface GamemakerPanelProps {
+  open: boolean;
+  onClose: () => void;
+  roster: TributeSnapshot[];
+  overrides: GamemakerOverrides;
+  finalEventOccurred: boolean;
+  onAction: (action: GamemakerAction) => void;
+}
+
+const WEATHER_OPTIONS: { value: GamemakerForcedWeather | ''; label: string; note?: string }[] = [
+  { value: '', label: 'Automatic (Natural Roll)' },
+  { value: 'clear', label: 'Clear Skies' },
+  { value: 'rain', label: 'Steady Rain' },
+  { value: 'thunderstorm', label: 'Thunderstorm' },
+  { value: 'fog', label: 'Dense Fog' },
+  { value: 'heatwave', label: 'Heatwave', note: 'Day' },
+  { value: 'freezing', label: 'Freezing Night', note: 'Night' },
+  { value: 'blood_moon', label: 'Blood Moon', note: 'Night' },
+];
+
+const EVENT_OPTIONS: { value: GamemakerForcedEvent | ''; label: string }[] = [
+  { value: '', label: 'None Queued' },
+  { value: 'feast', label: 'The Feast (Cornucopia Restock)' },
+  { value: 'fire_storm', label: 'Fire Storm (Forest)' },
+  { value: 'monkey_mutts', label: 'Monkey Mutt Attack (Forest)' },
+  { value: 'acidic_fog', label: 'Acidic Fog (Lake)' },
+  { value: 'tidal_wave', label: 'Tidal Wave (Lake)' },
+  { value: 'dust_storm', label: 'Dust Storm (Field)' },
+  { value: 'tornado', label: 'Tornado (Field)' },
+];
+
+const FINAL_EVENT_OPTIONS: { value: GamemakerForcedFinalEvent | ''; label: string }[] = [
+  { value: '', label: 'None Queued' },
+  { value: 'mutts', label: 'Mutts Unleashed' },
+  { value: 'lizard_mutts', label: 'Lizard Mutts' },
+  { value: 'dome', label: 'Shrinking Barrier Dome' },
+  { value: 'flood', label: 'Flooded Arena' },
+  { value: 'birds', label: 'Carnivorous Bird Swarm' },
+  { value: 'blizzard', label: 'Sudden Blizzard' },
+];
+
+const GIFT_OPTIONS: {
+  id: 'food_water' | 'medicine' | 'weapon' | 'armor' | 'antipsychotics' | 'nightlock';
+  label: string;
+}[] = [
+  { id: 'food_water', label: 'Rations & Water' },
+  { id: 'medicine', label: 'Medical Kit' },
+  { id: 'weapon', label: 'Elite Weapon' },
+  { id: 'armor', label: 'Chainmail Armor' },
+  { id: 'antipsychotics', label: 'Antipsychotics' },
+  { id: 'nightlock', label: 'Nightlock Berries' },
+];
+
+export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
+  open,
+  onClose,
+  roster,
+  overrides,
+  finalEventOccurred,
+  onAction,
+}) => {
+  const living = roster.filter((t) => t.alive);
+  const [selectedTributeId, setSelectedTributeId] = useState<string>(living[0]?.id ?? '');
+  const [selectedGift, setSelectedGift] = useState<
+    'food_water' | 'medicine' | 'weapon' | 'armor' | 'antipsychotics' | 'nightlock'
+  >('food_water');
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  if (!open) return null;
+
+  const activeTributeId = living.some((t) => t.id === selectedTributeId)
+    ? selectedTributeId
+    : living[0]?.id ?? '';
+  const activeTribute = living.find((t) => t.id === activeTributeId);
+
+  const flashStatus = (msg: string) => {
+    setStatusMessage(msg);
+    window.setTimeout(() => {
+      setStatusMessage((curr) => (curr === msg ? null : curr));
+    }, 2800);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-2xl max-h-[88vh] overflow-y-auto bg-[#141A22] border border-[#D4AF37]/40 rounded-2xl shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-4 bg-[#141A22]/95 border-b border-[#2A3441]">
+          <div className="flex items-center gap-2.5">
+            <Radio className="w-5 h-5 text-[#D4AF37]" />
+            <div>
+              <h2 className="font-display text-lg font-bold text-[#F8FAFC] tracking-wide">
+                Head Gamemaker Console
+              </h2>
+              <p className="text-xs text-[#94A3B8]">
+                Queue weather or disasters for the next phase, or intervene live in the arena.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1E2631] cursor-pointer"
+            aria-label="Close Gamemaker Console"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-5">
+          {statusMessage && (
+            <div className="px-3.5 py-2 rounded-lg bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-xs font-medium text-[#FDE68A]">
+              {statusMessage}
+            </div>
+          )}
+
+          {/* Section 1: Next-Phase Atmospheric & Event Overrides */}
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#D4AF37]">
+              <CloudLightning className="w-4 h-4" />
+              <span>Next-Phase Controls</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="block space-y-1.5">
+                <span className="text-xs font-medium text-[#CBD5E1]">
+                  Force Next Weather
+                </span>
+                <select
+                  value={overrides.forceWeather ?? ''}
+                  onChange={(e) => {
+                    const val = (e.target.value || null) as GamemakerForcedWeather | null;
+                    soundEngine.play('gamemaker');
+                    onAction({ type: 'queue_overrides', overrides: { forceWeather: val } });
+                    flashStatus(
+                      val
+                        ? `Queued weather override: ${WEATHER_OPTIONS.find((o) => o.value === val)?.label}`
+                        : 'Weather returned to natural rolls.'
+                    );
+                  }}
+                  className="w-full px-3 py-2 rounded-lg bg-[#0F1419] border border-[#2A3441] text-xs text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {WEATHER_OPTIONS.map((opt) => (
+                    <option key={opt.value || 'auto'} value={opt.value}>
+                      {opt.label}
+                      {opt.note ? ` (${opt.note})` : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block space-y-1.5">
+                <span className="text-xs font-medium text-[#CBD5E1]">
+                  Trigger Arena Event
+                </span>
+                <select
+                  disabled={finalEventOccurred}
+                  value={overrides.forceArenaEvent ?? ''}
+                  onChange={(e) => {
+                    const val = (e.target.value || null) as GamemakerForcedEvent | null;
+                    soundEngine.play('gamemaker');
+                    onAction({ type: 'queue_overrides', overrides: { forceArenaEvent: val } });
+                    flashStatus(
+                      val
+                        ? `Queued Arena Event: ${EVENT_OPTIONS.find((o) => o.value === val)?.label}`
+                        : 'Cleared queued Arena Event.'
+                    );
+                  }}
+                  className="w-full px-3 py-2 rounded-lg bg-[#0F1419] border border-[#2A3441] text-xs text-[#F8FAFC] disabled:opacity-45 focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {EVENT_OPTIONS.map((opt) => (
+                    <option key={opt.value || 'none'} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {!finalEventOccurred && (
+              <label className="block space-y-1.5">
+                <span className="text-xs font-medium text-[#CBD5E1] flex items-center gap-1.5">
+                  <Flame className="w-3.5 h-3.5 text-[#F87171]" />
+                  Trigger Final Event Early (Drives All Survivors to the Cornucopia)
+                </span>
+                <select
+                  value={overrides.forceFinalEvent ?? ''}
+                  onChange={(e) => {
+                    const val = (e.target.value || null) as GamemakerForcedFinalEvent | null;
+                    soundEngine.play('gamemaker');
+                    onAction({ type: 'queue_overrides', overrides: { forceFinalEvent: val } });
+                    flashStatus(
+                      val
+                        ? `Final Event armed: ${FINAL_EVENT_OPTIONS.find((o) => o.value === val)?.label}`
+                        : 'Cleared queued Final Event.'
+                    );
+                  }}
+                  className="w-full px-3 py-2 rounded-lg bg-[#0F1419] border border-[#2A3441] text-xs text-[#F8FAFC] focus:outline-none focus:border-[#EF4444]"
+                >
+                  {FINAL_EVENT_OPTIONS.map((opt) => (
+                    <option key={opt.value || 'none'} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+
+          <hr className="border-[#2A3441]" />
+
+          {/* Section 2: Instant Tribute Interventions */}
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#D4AF37]">
+              <Package className="w-4 h-4" />
+              <span>Instant Tribute Intervention</span>
+            </div>
+
+            {living.length === 0 ? (
+              <p className="text-xs text-[#64748B]">No living tributes remain in the arena.</p>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-medium text-[#CBD5E1]">Target Tribute</span>
+                    <select
+                      value={activeTributeId}
+                      onChange={(e) => setSelectedTributeId(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg bg-[#0F1419] border border-[#2A3441] text-xs text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                    >
+                      {living.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} (D{t.district}) — {t.kills} kills
+                          {t.injuryCount > 0 ? ` · ${t.injuryCount} inj` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block space-y-1.5">
+                    <span className="text-xs font-medium text-[#CBD5E1]">Sponsor Parachute</span>
+                    <select
+                      value={selectedGift}
+                      onChange={(e) =>
+                        setSelectedGift(
+                          e.target.value as
+                            | 'food_water'
+                            | 'medicine'
+                            | 'weapon'
+                            | 'armor'
+                            | 'antipsychotics'
+                            | 'nightlock'
+                        )
+                      }
+                      className="w-full px-3 py-2 rounded-lg bg-[#0F1419] border border-[#2A3441] text-xs text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                    >
+                      {GIFT_OPTIONS.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={!activeTribute}
+                    onClick={() => {
+                      if (!activeTribute) return;
+                      soundEngine.play('parachute');
+                      onAction({
+                        type: 'sponsor_gift',
+                        tributeId: activeTribute.id,
+                        gift: selectedGift,
+                      });
+                      flashStatus(
+                        `Dropped ${GIFT_OPTIONS.find((g) => g.id === selectedGift)?.label} to ${activeTribute.name}.`
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#D4AF37] text-[#0F1419] font-semibold text-xs hover:bg-[#E5C158] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Package className="w-3.5 h-3.5" />
+                    Drop Parachute
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!activeTribute}
+                    onClick={() => {
+                      if (!activeTribute) return;
+                      soundEngine.play('spotlight');
+                      onAction({ type: 'spotlight', tributeId: activeTribute.id });
+                      flashStatus(`Granted Capitol Spotlight (+3 popularity) to ${activeTribute.name}.`);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#1E2631] border border-[#D4AF37]/40 text-[#FDE68A] font-medium text-xs hover:bg-[#273140] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Capitol Spotlight (+3 Pop)
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!activeTribute}
+                    onClick={() => {
+                      if (!activeTribute) return;
+                      soundEngine.play('parachute');
+                      onAction({ type: 'heal_injury', tributeId: activeTribute.id });
+                      flashStatus(
+                        activeTribute.injuryCount > 0
+                          ? `Medical drone healed an injury on ${activeTribute.name}.`
+                          : `Capitol tonic restored ${activeTribute.name}'s vitality.`
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#1E2631] border border-[#10B981]/40 text-[#6EE7B7] font-medium text-xs hover:bg-[#273140] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Heart className="w-3.5 h-3.5" />
+                    {activeTribute && activeTribute.injuryCount > 0
+                      ? 'Heal Critical Injury'
+                      : 'Restore Vitality'}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

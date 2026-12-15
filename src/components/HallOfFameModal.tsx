@@ -61,6 +61,7 @@ interface HallOfFameModalProps {
   onViewTributeCareerStats: (tributeName: string) => void;
   onUpdateSavedTribute: (oldKey: string, updated: TributeSetup) => void;
   onRemoveSavedTribute: (key: string) => void;
+  onPopulateVictorQuell?: () => void;
 }
 
 type HallOfFameTab =
@@ -105,6 +106,7 @@ export const HallOfFameModal: React.FC<HallOfFameModalProps> = ({
   onViewTributeCareerStats,
   onUpdateSavedTribute,
   onRemoveSavedTribute,
+  onPopulateVictorQuell,
 }) => {
   const [activeTab, setActiveTab] = useState<HallOfFameTab>('victors');
   const [confirmReset, setConfirmReset] = useState(false);
@@ -557,6 +559,26 @@ export const HallOfFameModal: React.FC<HallOfFameModalProps> = ({
                 </div>
               ) : (
                 <div className="space-y-3">
+                  {onPopulateVictorQuell && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-lg bg-[#0F1419] border border-[#D4AF37]/30">
+                      <div className="space-y-0.5">
+                        <div className="text-xs font-semibold text-[#F8FAFC]">
+                          Host a Victor Quell
+                        </div>
+                        <p className="text-[11px] text-[#94A3B8]">
+                          Fill your active roster with past champions for an all-victors showdown.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onPopulateVictorQuell}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Crown className="w-3.5 h-3.5" />
+                        Populate Victor Quell
+                      </button>
+                    </div>
+                  )}
                   {store.pastVictors.map((entry) => renderGameCard(entry, 'past'))}
                 </div>
               )}

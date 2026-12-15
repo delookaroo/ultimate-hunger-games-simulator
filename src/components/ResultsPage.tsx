@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -14,6 +14,7 @@ import {
   Eye,
   GitFork,
   Lock,
+  Newspaper,
   RefreshCw,
   RotateCcw,
   SlidersHorizontal,
@@ -50,10 +51,12 @@ import {
   HallOfFameRecordSetNote,
   HallOfFameStore,
 } from '../engine/hallOfFame';
+import { soundEngine } from '../engine/soundEffects';
 import { RelationshipKillGraph } from './RelationshipKillGraph';
 import { TributeAvatar } from './TributeAvatar';
 import { TributeMasteryIcons } from './TributeMasteryIcons';
 import { TributeTimelineModal } from './TributeTimelineModal';
+import { VisualStoryRecapModal } from './VisualStoryRecapModal';
 
 interface ResultsPageProps {
   page: SimulationPage;
@@ -170,7 +173,15 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
 }) => {
   const [heroFailed, setHeroFailed] = useState(false);
   const [timelineTributeId, setTimelineTributeId] = useState<string | null>(null);
+  const [recapOpen, setRecapOpen] = useState(false);
   const [expandedSeasonKey, setExpandedSeasonKey] = useState<string | null>(null);
+  const playedVictoryCueRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (archiveMode || playedVictoryCueRef.current === page.id) return;
+    playedVictoryCueRef.current = page.id;
+    soundEngine.play('victory');
+  }, [archiveMode, page.id]);
   const [collapsedSections, setCollapsedSections] = useState<
     Record<ResultsSectionKey, boolean>
   >({
@@ -460,6 +471,14 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
               )}
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setRecapOpen(true)}
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#F5D76E] bg-[#D4AF37]/15 border border-[#D4AF37]/60 rounded-lg hover:bg-[#D4AF37]/25 hover:border-[#D4AF37] transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Newspaper className="w-3.5 h-3.5 text-[#D4AF37]" />
+            Visual Story Recap
+          </button>
           {!archiveMode && (
             <button
               type="button"
@@ -1878,6 +1897,13 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
         }
         pages={pages}
         onClose={() => setTimelineTributeId(null)}
+      />
+
+      {/* Visual Story Recap Broadsheet Modal */}
+      <VisualStoryRecapModal
+        open={recapOpen}
+        onClose={() => setRecapOpen(false)}
+        page={page}
       />
     </div>
   );

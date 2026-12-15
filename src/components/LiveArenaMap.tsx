@@ -7,6 +7,7 @@ import {
   CloudRain,
   Flame,
   MapPin,
+  Moon,
   Snowflake,
   Sun,
   Trees,
@@ -14,17 +15,20 @@ import {
   Wheat,
 } from 'lucide-react';
 import {
-  LOCATION_NAMES,
+  ArenaThemeId,
   LocationId,
   PageWeatherState,
   TeamSnapshot,
   TributeSnapshot,
 } from '../engine/types';
+import { getThemeLocationLabel } from '../engine/arenaThemes';
+import { WeatherOverlay } from './WeatherOverlay';
 
 interface LiveArenaMapProps {
   roster: TributeSnapshot[];
   teams: TeamSnapshot[];
   activeWeather?: PageWeatherState;
+  arenaThemeId?: ArenaThemeId;
   selectedRegion: LocationId | 'all';
   onSelectRegion: (loc: LocationId | 'all') => void;
 }
@@ -70,6 +74,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
   roster,
   teams,
   activeWeather,
+  arenaThemeId,
   selectedRegion,
   onSelectRegion,
 }) => {
@@ -83,6 +88,13 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
     Icon: React.ComponentType<{ className?: string }>;
     color: string;
   }[] = [];
+  if (activeWeather?.isBloodMoon) {
+    weatherLabels.push({
+      label: 'Blood Moon',
+      Icon: Moon,
+      color: 'text-[#F87171]',
+    });
+  }
   if (activeWeather?.isThunderstorm) {
     weatherLabels.push({
       label: 'Thunderstorm',
@@ -121,7 +133,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
     const labelText = activeWeather.isFinalEvent
       ? `Final Event: ${activeWeather.hazardName}`
       : activeWeather.hazardLocation
-      ? `Event: ${activeWeather.hazardName} (${LOCATION_NAMES[activeWeather.hazardLocation]})`
+      ? `Event: ${activeWeather.hazardName} (${getThemeLocationLabel(arenaThemeId, activeWeather.hazardLocation)})`
       : `Event: ${activeWeather.hazardName}`;
     weatherLabels.push({
       label: labelText,
@@ -131,8 +143,13 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
   }
 
   return (
-    <div className="bg-[#181F26] border border-[#2A3441] rounded-xl p-4 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div
+      className={`relative overflow-hidden bg-[#181F26] border rounded-xl p-4 space-y-3 ${
+        activeWeather?.isBloodMoon ? 'border-[#EF4444]/55' : 'border-[#2A3441]'
+      }`}
+    >
+      <WeatherOverlay activeWeather={activeWeather} variant="map" />
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -183,7 +200,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
 
       {/* 4-Region Tactical Grid (collapsed by default) */}
       {expanded && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           {REGION_META.map((reg) => {
             const inRegion = living.filter((t) => t.location === reg.id);
             const teamsInRegion = teams.filter((tm) => tm.location === reg.id);
@@ -195,6 +212,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
               activeWeather?.hazardLocation === reg.id ||
               Boolean(activeWeather?.hazardLocations?.includes(reg.id));
             const isSelected = selectedRegion === reg.id;
+            const regionLabel = getThemeLocationLabel(arenaThemeId, reg.id);
 
             return (
               <button
@@ -206,14 +224,14 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                     ? 'bg-[#D4AF37]/10 border-[#D4AF37]'
                     : isHazard
                     ? 'bg-[#EF4444]/10 border-[#EF4444]/45 hover:border-[#EF4444]'
-                    : 'bg-[#0F1419] border-[#2A3441] hover:border-[#475569]'
+                    : 'bg-[#0F1419]/90 border-[#2A3441] hover:border-[#475569]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <reg.Icon className={`w-3.5 h-3.5 shrink-0 ${reg.accent}`} />
                     <span className="text-xs font-bold text-[#F8FAFC] truncate">
-                      {reg.label}
+                      {regionLabel}
                     </span>
                   </div>
                   <span className="text-xs font-mono tabular-nums font-semibold text-[#D4AF37] shrink-0">

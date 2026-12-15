@@ -3,6 +3,46 @@ export type Morality = 'good' | 'neutral' | 'evil';
 export type Courage = 'brave' | 'neutral' | 'cowardly';
 
 export type LocationId = 'cornucopia' | 'forest' | 'field' | 'lake';
+export type ArenaThemeId = 'classic' | 'desert' | 'tundra' | 'jungle' | 'ruins';
+export type GamemakerForcedWeather =
+  | 'clear'
+  | 'rain'
+  | 'thunderstorm'
+  | 'fog'
+  | 'heatwave'
+  | 'freezing'
+  | 'blood_moon';
+export type GamemakerForcedEvent =
+  | 'feast'
+  | 'fire_storm'
+  | 'monkey_mutts'
+  | 'acidic_fog'
+  | 'tidal_wave'
+  | 'dust_storm'
+  | 'tornado';
+export type GamemakerForcedFinalEvent =
+  | 'mutts'
+  | 'lizard_mutts'
+  | 'dome'
+  | 'flood'
+  | 'birds'
+  | 'blizzard';
+
+export interface GamemakerOverrides {
+  forceWeather?: GamemakerForcedWeather | null;
+  forceArenaEvent?: GamemakerForcedEvent | null;
+  forceFinalEvent?: GamemakerForcedFinalEvent | null;
+}
+
+export interface TrainingScoreEntry {
+  tributeId: string;
+  name: string;
+  district: number;
+  score: number;
+  interviewHighlight: string;
+  popularityDelta: number;
+  avatarUrl?: string;
+}
 
 export type WeaponStatType = 'strength' | 'dex' | 'either';
 export type DamageType = 'blunt' | 'puncture' | 'slash';
@@ -255,6 +295,7 @@ export interface TributeState {
   vendettaPopularityBonus: number;
   spotlightPopularityBonus: number;
   donationFund: number;
+  trainingScore?: number;
 
   // Per-phase transient flags for camp guarding, separation, insanity, & dome restriction
   leftCornucopiaThisPhase?: boolean;
@@ -517,6 +558,11 @@ export interface SimulationConfig {
   tributeEncounterChance: number; // 0..100 step 5 (default 10)
   rainChance: number; // 0..100 step 5 (default 10)
   thunderstormChance: number; // 0..100 step 5 (default 25)
+  weatherEventChance?: number; // 0..100 step 5 (default 10; fog, heatwave, freezing night)
+  bloodMoonChance?: number; // 0..100 (default 1; night only)
+  arenaThemeId?: ArenaThemeId; // default 'classic'
+  gamemakerModeEnabled?: boolean; // default false
+  preGameTrainingEnabled?: boolean; // default false
   weaponSpawns: number; // 0..48 (default 8/16/24/32)
   armorSpawns: number; // 0..48 (default 4/8/12/16)
   teamSizeCap: number; // 1..48 (default 6)
@@ -576,6 +622,11 @@ export function getDefaultSimulationConfig(
     tributeEncounterChance: 10,
     rainChance: 10,
     thunderstormChance: 25,
+    weatherEventChance: 10,
+    bloodMoonChance: 1,
+    arenaThemeId: 'classic',
+    gamemakerModeEnabled: false,
+    preGameTrainingEnabled: false,
     weaponSpawns: getDefaultWeaponSpawns(tributesPerDistrict),
     armorSpawns: getDefaultArmorSpawns(tributesPerDistrict),
     teamSizeCap: getDefaultTeamSizeCap(tributesPerDistrict),
@@ -639,6 +690,7 @@ export interface LocationLogSection {
 }
 
 export type PageKind =
+  | 'training'
   | 'bloodbath'
   | 'event'
   | 'day'
@@ -712,6 +764,7 @@ export interface TributeSnapshot {
   affairsCount: number;
   sexCount: number;
   spotlightPopularityBonus: number;
+  trainingScore?: number;
   causeOfDeath: string | null;
   gameBadgeStats?: TributeGameBadgeStats;
   earnedBadgesThisGame?: TributeBadgeId[];
@@ -884,6 +937,7 @@ export interface PageWeatherState {
   isHeatwave?: boolean;
   isFreezingNight?: boolean;
   isFoggy?: boolean;
+  isBloodMoon?: boolean;
   hazardLocation?: LocationId;
   hazardLocations?: LocationId[];
   hazardName?: string;
@@ -896,6 +950,7 @@ export interface SimulationPage {
   title: string;
   subtitle: string;
   dayNumber: number;
+  arenaThemeId?: ArenaThemeId;
   bannerLocation?: LocationId;
   activeWeather?: PageWeatherState;
   entries: LogEntry[];
@@ -903,6 +958,7 @@ export interface SimulationPage {
   locationSections?: LocationLogSection[];
   outroEntries?: LogEntry[];
   fallenThisCycle?: DeathRecord[];
+  trainingScores?: TrainingScoreEntry[];
   rosterSnapshot: TributeSnapshot[];
   teamsSnapshot?: TeamSnapshot[];
   romancesSnapshot?: RomanceRecord[];
@@ -924,6 +980,7 @@ export interface SimulationPage {
 }
 
 export type PendingPhase =
+  | { type: 'bloodbath'; dayNumber: 1 }
   | { type: 'day'; dayNumber: number; skipRandomEvent?: boolean }
   | { type: 'night'; dayNumber: number; skipRandomEvent?: boolean }
   | { type: 'fallen'; dayNumber: number }
@@ -996,6 +1053,8 @@ export interface EngineState {
   isHeatwaveDay: boolean;
   isFoggy: boolean;
   isThunderstormPhase?: boolean;
+  isBloodMoon?: boolean;
+  gamemakerOverrides?: GamemakerOverrides;
   activeArenaEventSuicideContext?: ArenaEventSuicideContext | null;
   finalEventOccurred: boolean;
   finalEventType?: 'mutts' | 'lizard_mutts' | 'dome' | 'flood' | 'birds' | 'blizzard' | null;

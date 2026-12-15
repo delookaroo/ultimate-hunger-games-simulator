@@ -1,6 +1,9 @@
 import {
   ARMORS,
   EngineState,
+  GamemakerForcedEvent,
+  GamemakerForcedFinalEvent,
+  GamemakerOverrides,
   LOCATION_LABELS,
   LocationId,
   LocationLogSection,
@@ -10,6 +13,7 @@ import {
   SimulationPage,
   TeamSnapshot,
   TeamState,
+  TrainingScoreEntry,
   TributeSetup,
   TributeSnapshot,
   TributeState,
@@ -17,6 +21,7 @@ import {
   WEAPONS,
   getDefaultSimulationConfig,
 } from './types';
+import { getArenaTheme } from './arenaThemes';
 import {
   DonationPackage,
   addFoodToTribute,
@@ -29,6 +34,7 @@ import {
   canCoatWeaponWithPoison,
   chooseWoundBodyPart,
   deliverDonationPackage,
+  destroyHalfItemsFromMineBlast,
   dissolveTeamIfSingle,
   distributeMeatLbsToParty,
   eatAndDrinkForTribute,
@@ -127,6 +133,7 @@ import {
   pickRandom,
   pv,
   rollChance,
+  setBloodMoonActive,
   shuffle,
   v,
 } from './weaponsAndText';
@@ -282,6 +289,7 @@ function buildRosterSnapshot(state: EngineState): TributeSnapshot[] {
       affairsCount: t.stats.affairs?.length ?? 0,
       sexCount: sexCounts.get(t.id) ?? 0,
       spotlightPopularityBonus: t.spotlightPopularityBonus ?? 0,
+      trainingScore: t.trainingScore,
       causeOfDeath: t.causeOfDeath,
       gameBadgeStats: {
         criticalInjuriesReceived: t.stats.receivedCriticalInjuries?.length ?? 0,
@@ -709,6 +717,8 @@ export function createInitialSimulation(
     isHeatwaveDay: false,
     isFoggy: false,
     isThunderstormPhase: false,
+    isBloodMoon: false,
+    gamemakerOverrides: {},
     finalEventOccurred: false,
     finalEventType: null,
     finalEventDisplayName: null,
@@ -723,9 +733,171 @@ export function createInitialSimulation(
       startingTributeCount: tributeOrder.length,
       bloodbathDeaths: 0,
     },
-    inBloodbathPhase: true,
+    inBloodbathPhase: !resolvedConfig.preGameTrainingEnabled,
     inFinalePhase: false,
   };
+
+  if (resolvedConfig.preGameTrainingEnabled) {
+    const trainingPage = runPreGameTrainingPhase(state);
+    return { engineState: state, initialPage: trainingPage };
+  }
+
+  const bloodbathPage = runBloodbathPhase(state);
+  return { engineState: state, initialPage: bloodbathPage };
+}
+
+function runPreGameTrainingPhase(state: EngineState): SimulationPage {
+  const logs: LogEntry[] = [];
+  const trainingScores: TrainingScoreEntry[] = [];
+  const theme = getArenaTheme(state.config.arenaThemeId);
+
+  logs.push({
+    id: nextId('log'),
+    category: 'system',
+    text: `Before entering ${theme.name}, the tributes complete private Gamemaker evaluations and live Capitol interviews with Caesar Flickerman.`,
+  });
+
+  const interviewLinesHigh = [
+    'electrifies the Capitol audience with effortless poise and razor-sharp wit',
+    'wins over the crowd with a fearless declaration of victory',
+    'charms every sponsor in the auditorium with magnetic confidence',
+    'leaves the Capitol audience roaring with a stunning, heartfelt plea',
+  ];
+  const interviewLinesMid = [
+    'delivers a poised, memorable interview that catches several sponsors’ attention',
+    'shows quiet grit on stage, earning polite applause from the Capitol crowd',
+    'holds steady under the bright studio lights with a composed performance',
+  ];
+  const interviewLinesLow = [
+    'stumbles nervously through the interview, drawing restless murmurs from the crowd',
+    'brushes off the host with icy hostility, sparking divided whispers among sponsors',
+    'freezes beneath the spotlights, struggling to win over Capitol donors',
+  ];
+
+  for (const id of state.tributeOrder) {
+    const t = state.tributes[id];
+    if (!t || !t.alive) continue;
+    const rawAbility =
+      3.5 +
+      (t.initialStr + t.initialDex + t.initialInt) * 0.65 +
+      (t.courage === 'brave' ? 0.6 : t.courage === 'cowardly' ? -0.4 : 0) +
+      (Math.random() * 2.4 - 1.2);
+    const score = Math.max(1, Math.min(12, Math.round(rawAbility)));
+    t.trainingScore = score;
+
+    let popularityDelta = 0;
+    let startingFundBonus = 0;
+    if (score >= 11) {
+      popularityDelta += 3;
+      startingFundBonus += 15;
+    } else if (score >= 9) {
+      popularityDelta += 2;
+      startingFundBonus += 10;
+    } else if (score >= 7) {
+      popularityDelta += 1;
+      startingFundBonus += 5;
+    } else if (score <= 3 && t.initialCha >= 3) {
+      // Charismatic underdog boost
+      popularityDelta += 1;
+      startingFundBonus += 5;
+    }
+
+    if (t.initialCha >= 3) {
+      popularityDelta += 1;
+      startingFundBonus += 5;
+    }
+
+    let highlight: string;
+    if (t.initialCha >= 3 || score >= 10) {
+      highlight = pickRandom(interviewLinesHigh);
+    } else if (t.initialCha >= 1 || score >= 6) {
+      highlight = pickRandom(interviewLinesMid);
+    } else {
+      highlight = pickRandom(interviewLinesLow);
+    }
+
+    if (popularityDelta > 0) {
+      t.spotlightPopularityBonus += popularityDelta;
+    }
+    if (startingFundBonus > 0) {
+      t.donationFund += startingFundBonus;
+      t.stats.totalDonationFunds = (t.stats.totalDonationFunds ?? 0) + startingFundBonus;
+    }
+
+    trainingScores.push({
+      tributeId: t.id,
+      name: t.name,
+      district: t.district,
+      score,
+      interviewHighlight: highlight,
+      popularityDelta,
+      avatarUrl: t.avatarUrl,
+    });
+  }
+
+  trainingScores.sort((a, b) => b.score - a.score || a.district - b.district);
+
+  const topScore = trainingScores[0]?.score ?? 0;
+  const topScorers = trainingScores.filter((e) => e.score === topScore);
+  if (topScorers.length > 0) {
+    logs.push({
+      id: nextId('log'),
+      category: 'sponsor',
+      text:
+        topScorers.length === 1
+          ? `Training Score Spotlight: ${topScorers[0].name} (District ${topScorers[0].district}) stuns the Gamemakers with a top score of ${topScore}/12, surging ahead as an early Capitol favorite!`
+          : `Training Score Spotlight: ${formatNameList(topScorers.map((s) => s.name))} tie for the highest Gamemaker evaluation at ${topScore}/12!`,
+      involvedIds: topScorers.map((s) => s.tributeId),
+    });
+  }
+
+  // Highlight notable interviews (top 6 most notable by popularity delta / charisma)
+  const featuredInterviews = [...trainingScores]
+    .sort((a, b) => b.popularityDelta - a.popularityDelta || b.score - a.score)
+    .slice(0, Math.min(8, trainingScores.length));
+
+  for (const entry of featuredInterviews) {
+    logs.push({
+      id: nextId('log'),
+      category: entry.popularityDelta > 0 ? 'sponsor' : 'social',
+      text: `${entry.name} (D${entry.district}, Score ${entry.score}) ${entry.interviewHighlight}${entry.popularityDelta > 0 ? ` (+${entry.popularityDelta} starting popularity)` : ''}.`,
+      involvedIds: [entry.tributeId],
+    });
+  }
+
+  const lowestScore = trainingScores[trainingScores.length - 1]?.score ?? 0;
+  if (lowestScore <= 4 && trainingScores.length >= 4) {
+    const lowScorers = trainingScores.filter((e) => e.score === lowestScore).slice(0, 3);
+    logs.push({
+      id: nextId('log'),
+      category: 'social',
+      text: `At the bottom of the Gamemaker rankings, ${formatNameList(lowScorers.map((s) => s.name))} ${lowScorers.length === 1 ? 'receives' : 'receive'} a sobering score of ${lowestScore}/12—dismissed by Capitol oddsmakers as long shots.`,
+      involvedIds: lowScorers.map((s) => s.tributeId),
+    });
+  }
+
+  refreshAllTributePeaks(state);
+  state.pendingPhase = { type: 'bloodbath', dayNumber: 1 };
+  state.inBloodbathPhase = false;
+
+  return {
+    id: nextId('page'),
+    kind: 'training',
+    title: 'Pre-Game Training & Capitol Interviews',
+    subtitle: `Gamemaker evaluations and live studio interviews ahead of ${theme.name}.`,
+    dayNumber: 0,
+    arenaThemeId: state.config.arenaThemeId ?? 'classic',
+    entries: logs,
+    trainingScores,
+    rosterSnapshot: buildRosterSnapshot(state),
+    teamsSnapshot: buildTeamsSnapshot(state),
+    romancesSnapshot: buildCurrentRomancesSnapshot(state),
+  };
+}
+
+function runBloodbathPhase(state: EngineState): SimulationPage {
+  state.inBloodbathPhase = true;
+  state.pendingPhase = { type: 'day', dayNumber: 1, skipRandomEvent: true };
 
   // Run Bloodbath (Day 1)
   const logs: LogEntry[] = [];
@@ -816,6 +988,7 @@ export function createInitialSimulation(
       text: pickRandom(messages),
       involvedIds: [t.id],
     });
+    destroyHalfItemsFromMineBlast(t);
     killTribute(state, t, 'stepped off the launch podium early and set off a landmine', phaseLabel, logs);
   };
 
@@ -852,12 +1025,13 @@ export function createInitialSimulation(
       title: 'The Bloodbath — Day 1',
       subtitle: 'Tributes launch off their pedestals around the Cornucopia.',
       dayNumber: 1,
+      arenaThemeId: state.config.arenaThemeId ?? 'classic',
       entries: logs,
       rosterSnapshot: buildRosterSnapshot(state),
       teamsSnapshot: buildTeamsSnapshot(state),
       romancesSnapshot: buildCurrentRomancesSnapshot(state),
     };
-    return { engineState: state, initialPage };
+    return initialPage;
   }
 
   const parties = getActiveParties(state);
@@ -1223,13 +1397,14 @@ export function createInitialSimulation(
     title: 'The Bloodbath — Day 1',
     subtitle: 'Tributes launch off their pedestals around the Cornucopia.',
     dayNumber: 1,
+    arenaThemeId: state.config.arenaThemeId ?? 'classic',
     entries: logs,
     rosterSnapshot: buildRosterSnapshot(state),
     teamsSnapshot: buildTeamsSnapshot(state),
     romancesSnapshot: buildCurrentRomancesSnapshot(state),
   };
 
-  return { engineState: state, initialPage };
+  return initialPage;
 }
 
 function checkSameTeamOrEndgame(
@@ -1767,17 +1942,18 @@ function resolveFinalTwoTributes(
 function runArenaDisasterOrRestock(
   state: EngineState,
   dayNumber: number,
-  isNight: boolean
+  isNight: boolean,
+  forcedEvent?: GamemakerForcedEvent | null
 ): SimulationPage | null {
   const eventChance = state.config.eventChance / 100;
-  if (!rollChance(eventChance)) return null;
+  if (!forcedEvent && !rollChance(eventChance)) return null;
 
   const phaseLabel = `Arena Event (${isNight ? 'Night' : 'Day'} ${dayNumber})`;
   const deathsBefore = state.deathLog.length;
   const logs: LogEntry[] = [];
   const healingEnabled = state.config.healingCriticalInjuriesEnabled;
 
-  if (rollChance(0.25)) {
+  if (forcedEvent === 'feast' || (!forcedEvent && rollChance(0.25))) {
     // THE FEAST (Cornucopia Restock)
     resetPhaseTransientFlags(state);
     state.isFoggy = false;
@@ -2331,6 +2507,7 @@ function runArenaDisasterOrRestock(
       title: `Arena Event — The Feast`,
       subtitle: `${isNight ? 'Night' : 'Day'} ${dayNumber} Event`,
       dayNumber,
+      arenaThemeId: state.config.arenaThemeId ?? 'classic',
       activeWeather: {
         hazardLocation: 'cornucopia',
         hazardName: 'The Feast',
@@ -2415,10 +2592,20 @@ function runArenaDisasterOrRestock(
     for (let i = 0; i < entries; i++) regionRaffle.push(loc);
   }
 
-  if (regionRaffle.length === 0) return null;
-
-  const chosenLoc = pickRandom(regionRaffle);
-  const chosenEvent = pickRandom(regionEvents[chosenLoc]);
+  let chosenEvent: AreaEventDef | undefined;
+  if (forcedEvent) {
+    const allDisasters = [
+      ...regionEvents.forest,
+      ...regionEvents.lake,
+      ...regionEvents.field,
+    ];
+    chosenEvent = allDisasters.find((ev) => ev.id === forcedEvent);
+  }
+  if (!chosenEvent) {
+    if (regionRaffle.length === 0) return null;
+    const chosenLoc = pickRandom(regionRaffle);
+    chosenEvent = pickRandom(regionEvents[chosenLoc]);
+  }
   const victims = state.tributeOrder
     .map((id) => state.tributes[id])
     .filter((t) => t.alive && t.location === chosenEvent.loc);
@@ -2645,6 +2832,7 @@ function runArenaDisasterOrRestock(
     title: `Arena Event — ${chosenEvent.eventName}`,
     subtitle: `${isNight ? 'Night' : 'Day'} ${dayNumber} Hazard in ${LOCATION_LABELS[chosenEvent.loc]}`,
     dayNumber,
+    arenaThemeId: state.config.arenaThemeId ?? 'classic',
     activeWeather: {
       hazardLocation: chosenEvent.loc,
       hazardName: chosenEvent.eventName,
@@ -2656,7 +2844,11 @@ function runArenaDisasterOrRestock(
   };
 }
 
-function runFinalEventAndBattle(state: EngineState, dayNumber: number): SimulationPage {
+function runFinalEventAndBattle(
+  state: EngineState,
+  dayNumber: number,
+  forcedFinalEvent?: GamemakerForcedFinalEvent | null
+): SimulationPage {
   resetPhaseTransientFlags(state);
   state.finalEventOccurred = true;
   state.inFinalePhase = true;
@@ -2721,7 +2913,9 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
     },
   ] as const;
 
-  const chosen = pickRandom([...finalTypes]);
+  const chosen =
+    (forcedFinalEvent ? finalTypes.find((ft) => ft.id === forcedFinalEvent) : undefined) ??
+    pickRandom([...finalTypes]);
   state.finalEventType = chosen.id;
   state.finalEventDisplayName = chosen.title;
   state.activeArenaEventSuicideContext = chosen.id;
@@ -3000,6 +3194,7 @@ function runFinalEventAndBattle(state: EngineState, dayNumber: number): Simulati
     title: `Final Event — ${chosen.title}`,
     subtitle: `Night ${dayNumber} Finale at the Cornucopia`,
     dayNumber,
+    arenaThemeId: state.config.arenaThemeId ?? 'classic',
     activeWeather: {
       isFinalEvent: true,
       hazardName: chosen.title,
@@ -3411,7 +3606,11 @@ interface DayPartySplitResult {
 function splitPartyIntoCampAndHuntingGroups(
   state: EngineState,
   party: TributeState[],
-  locLogs: LogEntry[]
+  locLogs: LogEntry[],
+  options?: {
+    existingCampIds?: Set<string>;
+    mergeReorgLog?: boolean;
+  }
 ): DayPartySplitResult {
   const living = party.filter((m) => m.alive && !isCriticallyIncapacitated(state, m));
   if (living.length === 0) {
@@ -3433,26 +3632,54 @@ function splitPartyIntoCampAndHuntingGroups(
 
   const team = state.teams[teamId];
   const campIds = new Set<string>();
-  const allHaveTwoInjuries = living.every((m) => m.criticalInjuries.length >= 2);
+  const requiredHunters = Math.ceil(living.length / 2);
 
-  // 1. Mandatory campers: weapon crafters & tributes with 2 critical injuries (unless everyone has 2)
+  // 1. Mandatory campers: weapon crafters (always exempt from being pulled out) & tributes with 2 critical injuries.
+  // If more than half of the team would stay at camp due to 2 critical injuries, randomly pull
+  // non-crafting 2-critical-injury tributes out to hunt until at least half the team (ceil(N/2)) is hunting.
+  const injuredNonCrafters: TributeState[] = [];
   for (const m of living) {
     if (m.craftedWeaponToday) {
       campIds.add(m.id);
-    } else if (!allHaveTwoInjuries && m.criticalInjuries.length >= 2) {
+    } else if (m.criticalInjuries.length >= 2) {
       campIds.add(m.id);
+      injuredNonCrafters.push(m);
     }
   }
 
-  // 2. Minimum camp guards based on team size (random non-leaders; leader only stays if crafting or 2 injuries)
+  let pulledInjuredToHunt = false;
+  if (living.length - campIds.size < requiredHunters && injuredNonCrafters.length > 0) {
+    for (const injured of shuffle(injuredNonCrafters)) {
+      if (living.length - campIds.size >= requiredHunters) break;
+      campIds.delete(injured.id);
+      pulledInjuredToHunt = true;
+    }
+  }
+
+  // 2. Minimum camp guards based on team size (preferring existing camp guards on merge reorg; leader only stays if crafting or 2 injuries)
   const minGuards = getMinCampGuardsForTeamSize(living.length);
   if (campIds.size < minGuards) {
-    const nonLeaderCandidates = shuffle(
-      living.filter((m) => m.id !== team.leaderId && !campIds.has(m.id))
+    const existingCandidates = options?.existingCampIds
+      ? shuffle(
+          living.filter(
+            (m) =>
+              m.id !== team.leaderId &&
+              !campIds.has(m.id) &&
+              options.existingCampIds!.has(m.id)
+          )
+        )
+      : [];
+    const freshCandidates = shuffle(
+      living.filter(
+        (m) =>
+          m.id !== team.leaderId &&
+          !campIds.has(m.id) &&
+          !(options?.existingCampIds && options.existingCampIds.has(m.id))
+      )
     );
-    for (const cand of nonLeaderCandidates) {
+    for (const cand of [...existingCandidates, ...freshCandidates]) {
       if (campIds.size >= minGuards) break;
-      if (living.length - campIds.size <= 1) break;
+      if (living.length - campIds.size <= (pulledInjuredToHunt ? requiredHunters : 1)) break;
       campIds.add(cand.id);
     }
   }
@@ -3460,7 +3687,7 @@ function splitPartyIntoCampAndHuntingGroups(
   // 3. Romantic partner of someone staying at camp: 50% chance to stay too (0% if evil, counts as good deed, never leaves 0 hunters)
   const initialCamperIds = Array.from(campIds);
   for (const cId of initialCamperIds) {
-    if (living.length - campIds.size <= 1) break;
+    if (living.length - campIds.size <= (pulledInjuredToHunt ? requiredHunters : 1)) break;
     const camper = state.tributes[cId];
     if (!camper || !camper.loverId) continue;
     const partner = living.find((m) => m.id === camper.loverId && !campIds.has(m.id));
@@ -3561,12 +3788,105 @@ function splitPartyIntoCampAndHuntingGroups(
     locLogs.push({
       id: nextId('log'),
       category: 'movement',
-      text: `${leaderName}'s team divides up for the day: ${parts.join(', while ')}.`,
+      text: options?.mergeReorgLog
+        ? `Reorganizing after merging, ${leaderName}'s team divides up: ${parts.join(', while ')}.`
+        : `${leaderName}'s team divides up for the day: ${parts.join(', while ')}.`,
       involvedIds: living.map((m) => m.id),
     });
   }
 
   return { teamId, campMembers, huntingGroups };
+}
+
+function snapshotTeamMembershipsInLoc(
+  state: EngineState,
+  loc: LocationId
+): Map<string, string | null> {
+  const snap = new Map<string, string | null>();
+  for (const id of state.tributeOrder) {
+    const t = state.tributes[id];
+    if (t && t.alive && t.location === loc) {
+      snap.set(t.id, t.teamId);
+    }
+  }
+  return snap;
+}
+
+function findChangedTeamIdsInLoc(
+  state: EngineState,
+  loc: LocationId,
+  beforeSnap: Map<string, string | null>
+): Set<string> {
+  const changed = new Set<string>();
+  for (const id of state.tributeOrder) {
+    const t = state.tributes[id];
+    if (!t || !t.alive || t.location !== loc) continue;
+    const prevTeam = beforeSnap.get(t.id) ?? null;
+    if (t.teamId && state.teams[t.teamId] && t.teamId !== prevTeam) {
+      changed.add(t.teamId);
+    }
+    if (prevTeam && state.teams[prevTeam] && prevTeam !== t.teamId) {
+      changed.add(prevTeam);
+    }
+  }
+  return changed;
+}
+
+function splitTeamIntoNightSubgroups(
+  state: EngineState,
+  teamId: string,
+  active: TributeState[]
+): TributeState[][] {
+  const team = state.teams[teamId];
+  if (!team || state.finalEventOccurred || active.length < 8) {
+    for (const m of active) {
+      m.currentSubgroupId = undefined;
+      m.separatedFromTeam = false;
+      m.temporaryLeaderId = undefined;
+    }
+    return active.length > 0 ? [active] : [];
+  }
+
+  const minGroupSize = active.length >= 24 ? 6 : active.length >= 15 ? 5 : 4;
+  const numGroups = Math.max(2, Math.floor(active.length / minGroupSize));
+  const buckets: TributeState[][] = Array.from({ length: numGroups }, () => []);
+  const pairedIds = new Set<string>();
+  const units: TributeState[][] = [];
+  for (const m of active) {
+    if (pairedIds.has(m.id)) continue;
+    const partner = m.loverId
+      ? active.find((o) => o.id === m.loverId && !pairedIds.has(o.id))
+      : undefined;
+    if (partner) {
+      pairedIds.add(m.id);
+      pairedIds.add(partner.id);
+      units.push([m, partner]);
+    } else {
+      pairedIds.add(m.id);
+      units.push([m]);
+    }
+  }
+  const pairUnits = shuffle(units.filter((u) => u.length === 2));
+  const singleUnits = shuffle(units.filter((u) => u.length === 1));
+  for (const unit of [...pairUnits, ...singleUnits]) {
+    buckets.sort((a, b) => a.length - b.length);
+    buckets[0].push(...unit);
+  }
+  const result: TributeState[][] = [];
+  for (let gIdx = 0; gIdx < buckets.length; gIdx++) {
+    const grp = buckets[gIdx];
+    if (grp.length === 0) continue;
+    const subId = `${teamId}_night_${gIdx}`;
+    const subLeader =
+      grp.find((m) => m.id === team.leaderId) ?? electTemporaryLeader(grp);
+    for (const m of grp) {
+      m.currentSubgroupId = subId;
+      m.separatedFromTeam = true;
+      m.temporaryLeaderId = subLeader.id;
+    }
+    result.push(grp);
+  }
+  return result;
 }
 
 function buildCampTargetsInLoc(
@@ -3889,6 +4209,14 @@ export function advanceSimulation(prevState: EngineState): {
   page: SimulationPage;
 } {
   const state = deepCloneState(prevState);
+  state.isBloodMoon = false;
+  setBloodMoonActive(false);
+
+  try {
+  if (state.pendingPhase.type === 'bloodbath') {
+    const page = runBloodbathPhase(state);
+    return { engineState: state, page };
+  }
 
   if (state.pendingPhase.type === 'results') {
     refreshAllTributePeaks(state);
@@ -3945,6 +4273,7 @@ export function advanceSimulation(prevState: EngineState): {
       title: 'Final Arena Results',
       subtitle: state.victoryMessage,
       dayNumber: state.dayNumber,
+      arenaThemeId: state.config.arenaThemeId ?? 'classic',
       entries: [],
       rosterSnapshot,
       teamsSnapshot: buildTeamsSnapshot(state),
@@ -3999,6 +4328,7 @@ export function advanceSimulation(prevState: EngineState): {
       title: `Fallen Tributes — Night ${dayNum}`,
       subtitle: `${deaths.length} cannon ${deaths.length === 1 ? 'shot echoes' : 'shots echo'} across the arena.`,
       dayNumber: dayNum,
+      arenaThemeId: state.config.arenaThemeId ?? 'classic',
       entries: logs,
       fallenThisCycle: deaths,
       rosterSnapshot: buildRosterSnapshot(state),
@@ -4011,12 +4341,29 @@ export function advanceSimulation(prevState: EngineState): {
   if (state.pendingPhase.type === 'day') {
     const dayNum = state.pendingPhase.dayNumber;
 
-    // Check 5% Arena Event before regular Day (skip Day 1 since Bloodbath just happened, and skip post-Final-Event showdown)
-    if (!state.pendingPhase.skipRandomEvent && !state.finalEventOccurred && dayNum >= 2) {
+    // Gamemaker Forced Final Event override
+    if (!state.finalEventOccurred && state.gamemakerOverrides?.forceFinalEvent) {
+      const forcedFinal = state.gamemakerOverrides.forceFinalEvent;
+      state.gamemakerOverrides.forceFinalEvent = null;
+      const finalPage = runFinalEventAndBattle(state, dayNum, forcedFinal);
+      return { engineState: state, page: finalPage };
+    }
+
+    // Check Arena Event before regular Day (Gamemaker override can trigger anytime before Final Event)
+    const forcedDayEvent = !state.finalEventOccurred
+      ? state.gamemakerOverrides?.forceArenaEvent ?? null
+      : null;
+    if (
+      forcedDayEvent ||
+      (!state.pendingPhase.skipRandomEvent && !state.finalEventOccurred && dayNum >= 2)
+    ) {
+      if (forcedDayEvent && state.gamemakerOverrides) {
+        state.gamemakerOverrides.forceArenaEvent = null;
+      }
       beginDeferredRespects(state);
       let eventPage: SimulationPage | null = null;
       try {
-        eventPage = runArenaDisasterOrRestock(state, dayNum, false);
+        eventPage = runArenaDisasterOrRestock(state, dayNum, false, forcedDayEvent);
         if (eventPage) {
           if (checkSameTeamOrEndgame(state, eventPage.entries, eventPage.title)) {
             state.pendingPhase =
@@ -4052,15 +4399,46 @@ export function advanceSimulation(prevState: EngineState): {
     const locationSections: LocationLogSection[] = [];
     beginDeferredRespects(state);
 
-    // Weather check (fog has a 5% chance and can stack with rain, thunderstorms, and heatwaves)
-    const isRaining = rollChance(state.config.rainChance / 100);
-    const isThunderstorm =
+    // Weather check (uses weatherEventChance & Arena Theme weather multipliers; respects 0%)
+    const theme = getArenaTheme(state.config.arenaThemeId);
+    const weatherEventBase = (state.config.weatherEventChance ?? 10) / 100;
+    const rainProb =
+      state.config.rainChance <= 0
+        ? 0
+        : Math.min(1, (state.config.rainChance / 100) * theme.weatherMultipliers.rain);
+    const heatwaveProb =
+      weatherEventBase <= 0
+        ? 0
+        : Math.min(1, weatherEventBase * theme.weatherMultipliers.heatwave);
+    const fogProb =
+      weatherEventBase <= 0
+        ? 0
+        : Math.min(1, weatherEventBase * 0.5 * theme.weatherMultipliers.fog);
+
+    const forcedDayWeather = state.gamemakerOverrides?.forceWeather ?? null;
+    let isRaining = rollChance(rainProb);
+    let isThunderstorm =
       isRaining && rollChance(state.config.thunderstormChance / 100);
-    const isHeatwave = !isRaining && rollChance(0.1);
-    const isFoggy = rollChance(0.05);
+    let isHeatwave = !isRaining && rollChance(heatwaveProb);
+    let isFoggy = rollChance(fogProb);
+
+    if (
+      forcedDayWeather &&
+      forcedDayWeather !== 'blood_moon' &&
+      forcedDayWeather !== 'freezing'
+    ) {
+      isRaining = forcedDayWeather === 'rain' || forcedDayWeather === 'thunderstorm';
+      isThunderstorm = forcedDayWeather === 'thunderstorm';
+      isHeatwave = forcedDayWeather === 'heatwave';
+      isFoggy = forcedDayWeather === 'fog';
+      if (state.gamemakerOverrides) state.gamemakerOverrides.forceWeather = null;
+    }
+
     state.isHeatwaveDay = isHeatwave;
     state.isFoggy = isFoggy;
     state.isThunderstormPhase = isThunderstorm;
+    state.isBloodMoon = false;
+    setBloodMoonActive(false);
 
     if (isThunderstorm) {
       introLogs.push({
@@ -4114,21 +4492,18 @@ export function advanceSimulation(prevState: EngineState): {
         .filter((t) => t.alive);
       if (livingDayStart.length <= state.tributeOrder.length * 0.25) {
         const hasSameDistrictRomance = livingDayStart.some((t) => {
-          if (!t.loverId) return false;
-          const lover = state.tributes[t.loverId];
-          return Boolean(lover && lover.alive && lover.district === t.district);
+          const partnerIds =
+            t.loverIds && t.loverIds.length > 0
+              ? t.loverIds
+              : t.loverId
+                ? [t.loverId]
+                : [];
+          return partnerIds.some((pid) => {
+            const lover = state.tributes[pid];
+            return Boolean(lover && lover.alive && lover.district === t.district);
+          });
         });
-        const hasRomanticTeammates = livingDayStart.some((t) => {
-          if (!t.loverId || !t.teamId) return false;
-          const lover = state.tributes[t.loverId];
-          return Boolean(lover && lover.alive && lover.teamId === t.teamId);
-        });
-        const announcementChance = hasSameDistrictRomance
-          ? 0.5
-          : hasRomanticTeammates
-            ? 0.1
-            : 0;
-        if (announcementChance > 0 && rollChance(announcementChance)) {
+        if (hasSameDistrictRomance && rollChance(0.5)) {
           state.twoSameDistrictVictorsRuleActive = true;
           introLogs.push({
             id: nextId('log'),
@@ -4157,10 +4532,11 @@ export function advanceSimulation(prevState: EngineState): {
     syncSleepingSyrupAndCamouflage(state, camoLogsByLoc);
 
     const actedTributeIds = new Set<string>();
+    const dayMainProcessedIds = new Set<string>();
     const heatwaveDrankIds = new Set<string>();
 
     const dayLocLogsByLoc = createLocationLogBuckets();
-    // Process each location one at a time, with arrivals first in each section
+    // Pass 1: Process main daylight activities per location without letting tributes who relocate mid-Day act twice
     for (const loc of PHASE_LOCATION_ORDER) {
       const locLogs = dayLocLogsByLoc[loc];
       locLogs.push(...arrivalLogsByLoc[loc], ...barrierLogsByLoc[loc], ...camoLogsByLoc[loc]);
@@ -4180,6 +4556,7 @@ export function advanceSimulation(prevState: EngineState): {
               text: `While attempting to arm the Cornucopia mines at dawn, ${holder.name} mishandles the detonator and blows ${getPronouns(holder).refl} up!`,
               involvedIds: [holder.id],
             });
+            destroyHalfItemsFromMineBlast(holder);
             killTribute(
               state,
               holder,
@@ -4205,17 +4582,22 @@ export function advanceSimulation(prevState: EngineState): {
       }
 
       if (!state.gameOver) {
+        // Snapshot tributes starting Day activities in this location (excluding anyone who already acted in an earlier location today)
+        const tributesInLoc = state.tributeOrder
+          .map((id) => state.tributes[id])
+          .filter((t) => t.alive && t.location === loc && !dayMainProcessedIds.has(t.id));
+        const dayLocEligibleIds = new Set(tributesInLoc.map((t) => t.id));
+        for (const t of tributesInLoc) dayMainProcessedIds.add(t.id);
+
         // Immediate medical treatments (bandages, ointment, antibiotics, antipsychotics) BEFORE insanity events
-        const partiesBeforeInsanity = getActiveParties(state).filter(
-          (p) => p[0].location === loc
-        );
+        const partiesBeforeInsanity = getActiveParties(state)
+          .filter((p) => p[0].location === loc)
+          .map((p) => p.filter((m) => dayLocEligibleIds.has(m.id)))
+          .filter((p) => p.length > 0);
         for (const grp of partiesBeforeInsanity) {
           tryTreatAllCriticalInjuriesImmediate(state, grp, locLogs, phaseLabel);
         }
 
-        const tributesInLoc = state.tributeOrder
-          .map((id) => state.tributes[id])
-          .filter((t) => t.alive && t.location === loc);
         const { mutteringIds, tempWanderedOffIds } = processPhaseInsanityEvents(
           state,
           tributesInLoc,
@@ -4230,7 +4612,10 @@ export function advanceSimulation(prevState: EngineState): {
 
         const partiesInLoc = shuffle(
           filterPartiesForPhase(
-            getActiveParties(state).filter((p) => p[0].location === loc),
+            getActiveParties(state)
+              .filter((p) => p[0].location === loc)
+              .map((p) => p.filter((m) => dayLocEligibleIds.has(m.id)))
+              .filter((p) => p.length > 0),
             tempWanderedOffIds
           )
         );
@@ -4373,16 +4758,103 @@ export function advanceSimulation(prevState: EngineState): {
           return others;
         };
 
+        // Reorganize any teams in this location whose membership changed (e.g., via merging or joining)
+        // so camp guards & hunting parties stay accurate for all subsequent encounters today.
+        const reorganizeChangedTeamsForDay = (changedTeamIds: Set<string>) => {
+          if (changedTeamIds.size === 0 || state.gameOver) return;
+          for (const teamId of changedTeamIds) {
+            if (!state.teams[teamId]) continue;
+            const teamMembersInLoc = getTeamMembers(state, teamId).filter(
+              (m) =>
+                m.alive &&
+                m.location === loc &&
+                !isCriticallyIncapacitated(state, m) &&
+                !tempWanderedOffIds.has(m.id) &&
+                !m.inTreeStandoffId &&
+                !m.watchingTreeStandoffId
+            );
+            const teamMemberIds = new Set(teamMembersInLoc.map((m) => m.id));
+
+            // Collect any members who were already guarding camp before the merge
+            const existingCampIds = new Set<string>();
+            for (const [key, defenders] of Array.from(campDefendersByOwnerKey.entries())) {
+              const kept: TributeState[] = [];
+              for (const d of defenders) {
+                if (teamMemberIds.has(d.id)) {
+                  existingCampIds.add(d.id);
+                } else if (d.alive && d.location === loc) {
+                  kept.push(d);
+                }
+              }
+              if (kept.length === 0 || key === teamId) {
+                campDefendersByOwnerKey.delete(key);
+              } else {
+                campDefendersByOwnerKey.set(key, kept);
+              }
+            }
+
+            // Remove members of this merged team from stale pre-merge hunting entries
+            for (let i = huntingEntries.length - 1; i >= 0; i--) {
+              huntingEntries[i].members = huntingEntries[i].members.filter(
+                (m) => m.alive && m.location === loc && !teamMemberIds.has(m.id)
+              );
+              if (huntingEntries[i].members.length === 0) {
+                huntingEntries.splice(i, 1);
+              }
+            }
+
+            if (teamMembersInLoc.length === 0) continue;
+
+            if (isPostFinalShowdown || teamMembersInLoc.length === 1) {
+              for (const m of teamMembersInLoc) {
+                m.currentSubgroupId = undefined;
+                m.separatedFromTeam = false;
+                m.temporaryLeaderId = undefined;
+              }
+              huntingEntries.push({
+                id: nextId('hunt'),
+                members: teamMembersInLoc,
+              });
+              continue;
+            }
+
+            const split = splitPartyIntoCampAndHuntingGroups(
+              state,
+              teamMembersInLoc,
+              locLogs,
+              { existingCampIds, mergeReorgLog: true }
+            );
+            if (split.campMembers.length > 0) {
+              campDefendersByOwnerKey.set(teamId, split.campMembers);
+            }
+            for (const hg of split.huntingGroups) {
+              const aliveHg = hg.filter(
+                (m) => m.alive && m.location === loc && !isCriticallyIncapacitated(state, m)
+              );
+              if (aliveHg.length > 0) {
+                huntingEntries.push({
+                  id: nextId('hunt'),
+                  members: aliveHg,
+                });
+              }
+            }
+          }
+        };
+
         // STEP 2 (Lockstep): All hunting groups & solos take turns rolling random encounters (skipped in post-Final-Event showdown)
         if (!isPostFinalShowdown) {
-          const shuffledRandomOrder = shuffle([...huntingEntries]);
-          for (const entry of shuffledRandomOrder) {
+          const processedStep2Ids = new Set<string>();
+          const step2Queue = shuffle([...huntingEntries]);
+          for (const entry of step2Queue) {
             if (state.gameOver) break;
+            if (processedStep2Ids.has(entry.id)) continue;
+            processedStep2Ids.add(entry.id);
             const aliveParty = entry.members.filter(
               (p) => p.alive && p.location === loc && !isCriticallyIncapacitated(state, p)
             );
             if (aliveParty.length === 0) continue;
 
+            const beforeSnap = snapshotTeamMembershipsInLoc(state, loc);
             const otherHunting = buildOtherHuntingPartiesFor(entry);
             const campTargets = buildCampTargetsInLoc(
               state,
@@ -4403,6 +4875,10 @@ export function advanceSimulation(prevState: EngineState): {
               locLogs,
               phaseLabel
             );
+            const changedTeams = findChangedTeamIdsInLoc(state, loc, beforeSnap);
+            if (changedTeams.size > 0) {
+              reorganizeChangedTeamsForDay(changedTeams);
+            }
           }
         }
 
@@ -4417,7 +4893,10 @@ export function advanceSimulation(prevState: EngineState): {
 
           const fullPartiesForGathering = shuffle(
             filterPartiesForPhase(
-              getActiveParties(state).filter((p) => p[0].location === loc),
+              getActiveParties(state)
+                .filter((p) => p[0].location === loc)
+                .map((p) => p.filter((m) => dayLocEligibleIds.has(m.id)))
+                .filter((p) => p.length > 0),
               tempWanderedOffIds
             )
           );
@@ -4465,18 +4944,49 @@ export function advanceSimulation(prevState: EngineState): {
 
         // STEP 4 (Lockstep): All hunting groups & solos hunt for tributes (including queued occupied-camp encounters)
         if (!state.gameOver) {
-          for (const entry of shuffle([...huntingEntries])) {
-            if (state.gameOver) break;
-            const aliveParty = entry.members.filter(
-              (p) =>
-                p.alive &&
-                p.location === loc &&
-                !isCriticallyIncapacitated(state, p) &&
-                !actedTributeIds.has(p.id)
+          const processedStep4EntryIds = new Set<string>();
+          const step4Order = shuffle([...huntingEntries]);
+          let step4Cursor = 0;
+          while (step4Cursor < step4Order.length && !state.gameOver) {
+            const entry = step4Order[step4Cursor++];
+            if (processedStep4EntryIds.has(entry.id)) continue;
+            processedStep4EntryIds.add(entry.id);
+
+            const currentMembers = entry.members.filter(
+              (p) => p.alive && p.location === loc && !isCriticallyIncapacitated(state, p)
             );
-            if (aliveParty.length === 0) continue;
+            if (currentMembers.length === 0) continue;
+            // If this subgroup already had members act (e.g. merged with an acting party), do not run a fragmented half-team turn
+            if (currentMembers.some((p) => actedTributeIds.has(p.id))) {
+              for (const m of currentMembers) actedTributeIds.add(m.id);
+              continue;
+            }
+            const aliveParty = currentMembers;
             for (const m of aliveParty) actedTributeIds.add(m.id);
 
+            // Refresh queued camp encounter defenders in case the target camp team reorganized after a merge
+            let forcedCamp = entry.randResult?.queuedCampEncounter;
+            if (forcedCamp) {
+              const refreshedCampDefenders =
+                forcedCamp.campTeamId && campDefendersByOwnerKey.has(forcedCamp.campTeamId)
+                  ? campDefendersByOwnerKey.get(forcedCamp.campTeamId)!
+                  : forcedCamp.defenders;
+              const actingTeamSet = new Set(
+                aliveParty.map((m) => m.teamId).filter((id): id is string => Boolean(id))
+              );
+              const validDefenders = refreshedCampDefenders.filter(
+                (d) =>
+                  d.alive &&
+                  d.location === loc &&
+                  !(d.teamId !== null && actingTeamSet.has(d.teamId))
+              );
+              forcedCamp =
+                validDefenders.length > 0
+                  ? { ...forcedCamp, defenders: validDefenders }
+                  : undefined;
+            }
+
+            const beforeSnap = snapshotTeamMembershipsInLoc(state, loc);
             const otherHunting = buildOtherHuntingPartiesFor(entry);
             resolveTributeEncounterForParty(
               state,
@@ -4487,7 +4997,7 @@ export function advanceSimulation(prevState: EngineState): {
               {
                 forcedMutualSpot: entry.randResult?.forcedMutualSpot,
                 hasTrackerJackers: entry.randResult?.hasTrackerJackers,
-                forcedCampEncounter: entry.randResult?.queuedCampEncounter,
+                forcedCampEncounter: forcedCamp,
                 nightFireOptions: {
                   isNight: false,
                   fireLitTributeIds: new Set<string>(),
@@ -4495,6 +5005,17 @@ export function advanceSimulation(prevState: EngineState): {
                 },
               }
             );
+            const changedTeams = findChangedTeamIdsInLoc(state, loc, beforeSnap);
+            if (changedTeams.size > 0) {
+              const prevEntryIds = new Set(huntingEntries.map((e) => e.id));
+              reorganizeChangedTeamsForDay(changedTeams);
+              // Enqueue any brand-new unacted hunting subgroups formed by a large merge
+              for (const ne of huntingEntries) {
+                if (!prevEntryIds.has(ne.id) && !ne.members.some((m) => actedTributeIds.has(m.id))) {
+                  step4Order.push(ne);
+                }
+              }
+            }
           }
         }
 
@@ -4502,6 +5023,15 @@ export function advanceSimulation(prevState: EngineState): {
         if (!state.gameOver) {
           resolvePendingTreeStandoffsPostCombat(state, loc, locLogs, phaseLabel);
         }
+      }
+    }
+
+    // Pass 2 (End of Day): Thunderstorm lightning, regrouping, remaining heatwave drinking, and half-day healing
+    // Run after all locations finish Pass 1 so tributes who relocated mid-Day are processed exactly once in their final location
+    if (!state.gameOver) {
+      for (const loc of PHASE_LOCATION_ORDER) {
+        if (state.gameOver) break;
+        const locLogs = dayLocLogsByLoc[loc];
 
         // Thunderstorm lightning check across everyone still in this location
         if (isThunderstorm && !state.gameOver) {
@@ -4624,6 +5154,7 @@ export function advanceSimulation(prevState: EngineState): {
         ? `Final showdown at the Cornucopia`
         : `Daylight activities across the arena`,
       dayNumber: dayNum,
+      arenaThemeId: state.config.arenaThemeId ?? 'classic',
       bannerLocation: startBannerLocation,
       activeWeather: {
         isRaining,
@@ -4654,23 +5185,37 @@ export function advanceSimulation(prevState: EngineState): {
   // NIGHT PHASE
   const dayNum = state.pendingPhase.dayNumber;
 
-  // Check Final Event starting in configured window (20% chance each night, guaranteed on final night of window)
+  // Check Final Event starting in configured window (or forced via Gamemaker Mode)
   const finalWindowStart = state.config.finalEventWindowStart ?? 16;
   const finalWindowEnd = finalWindowStart + 4;
+  const forcedNightFinal = !state.finalEventOccurred
+    ? state.gamemakerOverrides?.forceFinalEvent ?? null
+    : null;
   if (
     !state.finalEventOccurred &&
-    ((dayNum >= finalWindowStart && rollChance(0.2)) || dayNum >= finalWindowEnd)
+    (forcedNightFinal ||
+      (dayNum >= finalWindowStart && rollChance(0.2)) ||
+      dayNum >= finalWindowEnd)
   ) {
-    const finalPage = runFinalEventAndBattle(state, dayNum);
+    if (forcedNightFinal && state.gamemakerOverrides) {
+      state.gamemakerOverrides.forceFinalEvent = null;
+    }
+    const finalPage = runFinalEventAndBattle(state, dayNum, forcedNightFinal);
     return { engineState: state, page: finalPage };
   }
 
-  // Check 10% Arena Event before regular Night (skipped in post-Final-Event showdown)
-  if (!state.pendingPhase.skipRandomEvent && !state.finalEventOccurred) {
+  // Check Arena Event before regular Night (skipped in post-Final-Event showdown)
+  const forcedNightEvent = !state.finalEventOccurred
+    ? state.gamemakerOverrides?.forceArenaEvent ?? null
+    : null;
+  if (forcedNightEvent || (!state.pendingPhase.skipRandomEvent && !state.finalEventOccurred)) {
+    if (forcedNightEvent && state.gamemakerOverrides) {
+      state.gamemakerOverrides.forceArenaEvent = null;
+    }
     beginDeferredRespects(state);
     let eventPage: SimulationPage | null = null;
     try {
-      eventPage = runArenaDisasterOrRestock(state, dayNum, true);
+      eventPage = runArenaDisasterOrRestock(state, dayNum, true, forcedNightEvent);
       if (eventPage) {
         if (checkSameTeamOrEndgame(state, eventPage.entries, eventPage.title)) {
           state.pendingPhase = { type: 'fallen', dayNumber: dayNum };
@@ -4703,13 +5248,54 @@ export function advanceSimulation(prevState: EngineState): {
   const locationSections: LocationLogSection[] = [];
   beginDeferredRespects(state);
 
-  const isRaining = rollChance(state.config.rainChance / 100);
-  const isThunderstorm =
+  const nightTheme = getArenaTheme(state.config.arenaThemeId);
+  const nightWeatherEventBase = (state.config.weatherEventChance ?? 10) / 100;
+  const nightRainProb =
+    state.config.rainChance <= 0
+      ? 0
+      : Math.min(1, (state.config.rainChance / 100) * nightTheme.weatherMultipliers.rain);
+  const nightFreezingProb =
+    nightWeatherEventBase <= 0
+      ? 0
+      : Math.min(1, nightWeatherEventBase * nightTheme.weatherMultipliers.freezing);
+  const nightFogProb =
+    nightWeatherEventBase <= 0
+      ? 0
+      : Math.min(1, nightWeatherEventBase * 0.5 * nightTheme.weatherMultipliers.fog);
+  const bloodMoonProb = Math.max(0, Math.min(1, (state.config.bloodMoonChance ?? 1) / 100));
+
+  const forcedNightWeather = state.gamemakerOverrides?.forceWeather ?? null;
+  let isRaining = rollChance(nightRainProb);
+  let isThunderstorm =
     isRaining && rollChance(state.config.thunderstormChance / 100);
-  const isFreezingNight = !isRaining && rollChance(0.1);
-  const isFoggy = rollChance(0.05);
+  let isFreezingNight = !isRaining && rollChance(nightFreezingProb);
+  let isFoggy = rollChance(nightFogProb);
+  let isBloodMoon = rollChance(bloodMoonProb);
+
+  if (forcedNightWeather && forcedNightWeather !== 'heatwave') {
+    isRaining = forcedNightWeather === 'rain' || forcedNightWeather === 'thunderstorm';
+    isThunderstorm = forcedNightWeather === 'thunderstorm';
+    isFreezingNight = forcedNightWeather === 'freezing';
+    isFoggy = forcedNightWeather === 'fog';
+    isBloodMoon = forcedNightWeather === 'blood_moon';
+    if (state.gamemakerOverrides) state.gamemakerOverrides.forceWeather = null;
+  }
+
   state.isFoggy = isFoggy;
   state.isThunderstormPhase = isThunderstorm;
+  state.isBloodMoon = isBloodMoon;
+  setBloodMoonActive(isBloodMoon);
+
+  if (isBloodMoon) {
+    introLogs.push({
+      id: nextId('log'),
+      category: 'hazard',
+      text: pickRandom([
+        `A crimson Blood Moon rises over the arena! Madness doubles, wildlife turns feral and relentless (with dire wolves prowling the dark), passions and betrayals surge, and every tribute's morality darkens under its eerie light.`,
+        `The moon bleeds crimson above the arena—a rare Blood Moon! Encounters and insanity double, all random encounters turn perilous with dire wolves on the hunt, passions and betrayals flare, and dark impulses overtake every tribute.`,
+      ]),
+    });
+  }
 
   if (isThunderstorm) {
     introLogs.push({
@@ -4771,6 +5357,8 @@ export function advanceSimulation(prevState: EngineState): {
   syncSleepingSyrupAndCamouflage(state, camoLogsByLoc);
 
   const actedTributeIds = new Set<string>();
+  const nightMainProcessedIds = new Set<string>();
+  const nightStep3ProcessedIds = new Set<string>();
   const donationsProcessedTonight = new Set<string>();
 
   const planPendingDonationsForParty = (
@@ -4791,7 +5379,7 @@ export function advanceSimulation(prevState: EngineState): {
   };
 
   const nightLocLogsByLoc = createLocationLogBuckets();
-  // Process each location one at a time, with arrivals first in each section
+  // Pass 1: Process nocturnal campfires, hypothermia, random encounters, & tribute encounters without double-acting on relocation
   for (const loc of PHASE_LOCATION_ORDER) {
     const locLogs = nightLocLogsByLoc[loc];
     locLogs.push(...arrivalLogsByLoc[loc], ...barrierLogsByLoc[loc], ...camoLogsByLoc[loc]);
@@ -4802,17 +5390,21 @@ export function advanceSimulation(prevState: EngineState): {
     }
 
     if (!state.gameOver) {
+      const tributesInLoc = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter((t) => t.alive && t.location === loc && !nightMainProcessedIds.has(t.id));
+      const nightLocEligibleIds = new Set(tributesInLoc.map((t) => t.id));
+      for (const t of tributesInLoc) nightMainProcessedIds.add(t.id);
+
       // Immediate medical treatments BEFORE insanity events
-      const partiesBeforeInsanity = getActiveParties(state).filter(
-        (p) => p[0].location === loc
-      );
+      const partiesBeforeInsanity = getActiveParties(state)
+        .filter((p) => p[0].location === loc)
+        .map((p) => p.filter((m) => nightLocEligibleIds.has(m.id)))
+        .filter((p) => p.length > 0);
       for (const grp of partiesBeforeInsanity) {
         tryTreatAllCriticalInjuriesImmediate(state, grp, locLogs, phaseLabel);
       }
 
-      const tributesInLoc = state.tributeOrder
-        .map((id) => state.tributes[id])
-        .filter((t) => t.alive && t.location === loc);
       const { mutteringIds, tempWanderedOffIds } = processPhaseInsanityEvents(
         state,
         tributesInLoc,
@@ -4826,7 +5418,10 @@ export function advanceSimulation(prevState: EngineState): {
       }
 
       const allPartiesInLoc = shuffle(
-        getActiveParties(state).filter((p) => p[0].location === loc)
+        getActiveParties(state)
+          .filter((p) => p[0].location === loc)
+          .map((p) => p.filter((m) => nightLocEligibleIds.has(m.id)))
+          .filter((p) => p.length > 0)
       );
 
       // Step 1: Rain water, poison coating, & campfires / food-water purification before nocturnal encounters
@@ -4916,54 +5511,40 @@ export function advanceSimulation(prevState: EngineState): {
         );
         const partyTeamId = active[0]?.teamId ?? null;
         if (!state.finalEventOccurred && partyTeamId && state.teams[partyTeamId] && active.length >= 8) {
-          const team = state.teams[partyTeamId];
-          const minGroupSize =
-            active.length >= 24 ? 6 : active.length >= 15 ? 5 : 4;
-          const numGroups = Math.max(2, Math.floor(active.length / minGroupSize));
-          const buckets: TributeState[][] = Array.from({ length: numGroups }, () => []);
-          const pairedIds = new Set<string>();
-          const units: TributeState[][] = [];
-          for (const m of active) {
-            if (pairedIds.has(m.id)) continue;
-            const partner = m.loverId
-              ? active.find((o) => o.id === m.loverId && !pairedIds.has(o.id))
-              : undefined;
-            if (partner) {
-              pairedIds.add(m.id);
-              pairedIds.add(partner.id);
-              units.push([m, partner]);
-            } else {
-              pairedIds.add(m.id);
-              units.push([m]);
-            }
-          }
-          const pairUnits = shuffle(units.filter((u) => u.length === 2));
-          const singleUnits = shuffle(units.filter((u) => u.length === 1));
-          for (const unit of [...pairUnits, ...singleUnits]) {
-            buckets.sort((a, b) => a.length - b.length);
-            buckets[0].push(...unit);
-          }
-          for (let gIdx = 0; gIdx < buckets.length; gIdx++) {
-            const grp = buckets[gIdx];
-            if (grp.length === 0) continue;
-            const subId = `${partyTeamId}_night_${gIdx}`;
-            const subLeader =
-              grp.find((m) => m.id === team.leaderId) ?? electTemporaryLeader(grp);
-            for (const m of grp) {
-              m.currentSubgroupId = subId;
-              m.separatedFromTeam = true;
-              m.temporaryLeaderId = subLeader.id;
-            }
-            encounterPartiesInLoc.push(grp);
-          }
+          const subgroups = splitTeamIntoNightSubgroups(state, partyTeamId, active);
+          for (const grp of subgroups) encounterPartiesInLoc.push(grp);
         } else if (active.length > 0) {
           encounterPartiesInLoc.push(active);
         }
       }
 
+      const reorganizeChangedTeamsForNight = (changedTeamIds: Set<string>) => {
+        if (changedTeamIds.size === 0 || state.gameOver) return;
+        for (const teamId of changedTeamIds) {
+          if (!state.teams[teamId]) continue;
+          const teamMembersInLoc = getTeamMembers(state, teamId).filter(
+            (m) =>
+              m.alive &&
+              m.location === loc &&
+              !isCriticallyIncapacitated(state, m) &&
+              !tempWanderedOffIds.has(m.id) &&
+              !m.inTreeStandoffId &&
+              !m.watchingTreeStandoffId
+          );
+          if (teamMembersInLoc.length === 0) continue;
+          const newSubgroups = splitTeamIntoNightSubgroups(state, teamId, teamMembersInLoc);
+          for (const grp of newSubgroups) {
+            if (!grp.some((m) => actedTributeIds.has(m.id))) {
+              encounterPartiesInLoc.push(grp);
+            }
+          }
+        }
+      };
+
       const nightRandResults = new Map<number, RandomEncounterStepResult>();
       if (!state.finalEventOccurred) {
-        for (let idx = 0; idx < encounterPartiesInLoc.length; idx++) {
+        const initialNightPartyCount = encounterPartiesInLoc.length;
+        for (let idx = 0; idx < initialNightPartyCount; idx++) {
           if (state.gameOver) break;
           const partySnapshot = encounterPartiesInLoc[idx];
           const party = partySnapshot.filter(
@@ -4975,6 +5556,7 @@ export function advanceSimulation(prevState: EngineState): {
               !p.watchingTreeStandoffId
           );
           if (party.length === 0) continue;
+          const beforeSnap = snapshotTeamMembershipsInLoc(state, loc);
           const otherPartiesInArea = buildOtherTargetablePartiesInLoc(
             state,
             loc,
@@ -4986,15 +5568,21 @@ export function advanceSimulation(prevState: EngineState): {
             idx,
             resolveRandomEncounterForParty(state, party, preRoll, locLogs, phaseLabel)
           );
+          const changedTeams = findChangedTeamIdsInLoc(state, loc, beforeSnap);
+          if (changedTeams.size > 0) {
+            reorganizeChangedTeamsForNight(changedTeams);
+          }
         }
       }
 
       for (let idx = 0; idx < encounterPartiesInLoc.length; idx++) {
         if (state.gameOver) break;
         const partySnapshot = encounterPartiesInLoc[idx];
-        const seedTeamId = partySnapshot.find((p) => p.alive && p.teamId)?.teamId ?? null;
-        const seedSubgroupId =
-          partySnapshot.find((p) => p.alive && p.currentSubgroupId)?.currentSubgroupId ?? null;
+        const seedMember = partySnapshot.find(
+          (p) => p.alive && p.location === loc && !tempWanderedOffIds.has(p.id)
+        );
+        const seedTeamId = seedMember?.teamId ?? null;
+        const seedSubgroupId = seedMember?.currentSubgroupId ?? null;
         const refreshedSource =
           seedTeamId && state.teams[seedTeamId]
             ? getTeamMembers(state, seedTeamId).filter(
@@ -5004,16 +5592,22 @@ export function advanceSimulation(prevState: EngineState): {
                   (!seedSubgroupId || m.currentSubgroupId === seedSubgroupId)
               )
             : partySnapshot;
-        const party = refreshedSource.filter(
+        const activeRefreshed = refreshedSource.filter(
           (p) =>
             p.alive &&
             p.location === loc &&
             !isCriticallyIncapacitated(state, p) &&
             !p.inTreeStandoffId &&
-            !p.watchingTreeStandoffId &&
-            !actedTributeIds.has(p.id)
+            !p.watchingTreeStandoffId
         );
-        if (party.length === 0) continue;
+        if (activeRefreshed.length === 0) continue;
+        // If any member of this unified subgroup already acted tonight (e.g. merged with an acting party),
+        // mark the rest of the subgroup acted and skip running a fragmented half-team encounter.
+        if (activeRefreshed.some((p) => actedTributeIds.has(p.id))) {
+          for (const m of activeRefreshed) actedTributeIds.add(m.id);
+          continue;
+        }
+        const party = activeRefreshed;
         for (const m of party) actedTributeIds.add(m.id);
 
         const randRes = nightRandResults.get(idx);
@@ -5042,6 +5636,7 @@ export function advanceSimulation(prevState: EngineState): {
           sparedBefore: Map<string, number>;
         }[] = [];
 
+        const nightBeforeSnap = snapshotTeamMembershipsInLoc(state, loc);
         resolveTributeEncounterForParty(
           state,
           party,
@@ -5165,38 +5760,54 @@ export function advanceSimulation(prevState: EngineState): {
           }
         );
 
+        const nightChangedTeams = findChangedTeamIdsInLoc(state, loc, nightBeforeSnap);
+        if (nightChangedTeams.size > 0) {
+          reorganizeChangedTeamsForNight(nightChangedTeams);
+        }
+
         if (state.gameOver) break;
       }
 
       if (!state.gameOver) {
         resolvePendingTreeStandoffsPostCombat(state, loc, locLogs, phaseLabel);
       }
+    }
+  }
+
+  // Pass 2: Regrouping & Step 3 (remaining donations, eating/drinking, thunderstorm, social/romance/betrayal)
+  // Guarded by nightStep3ProcessedIds so mid-night relocations never skip or double-run camp activities
+  if (!state.gameOver) {
+    for (const loc of PHASE_LOCATION_ORDER) {
+      if (state.gameOver) break;
+      const locLogs = nightLocLogsByLoc[loc];
 
       // Regroup temporarily wandered-off tributes & flush deferred psych damage before camp night activities
-      if (!state.gameOver) {
-        const regroupingNightInLoc = state.tributeOrder
-          .map((id) => state.tributes[id])
-          .filter((t) => t.alive && t.location === loc);
-        for (const t of regroupingNightInLoc) {
-          t.separatedFromTeam = false;
-          t.currentSubgroupId = undefined;
-          t.temporaryLeaderId = undefined;
-        }
-        flushDeferredRegroupPsych(state, regroupingNightInLoc, locLogs, phaseLabel);
+      const regroupingNightInLoc = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter((t) => t.alive && t.location === loc && !nightStep3ProcessedIds.has(t.id));
+      for (const t of regroupingNightInLoc) {
+        t.separatedFromTeam = false;
+        t.currentSubgroupId = undefined;
+        t.temporaryLeaderId = undefined;
       }
+      flushDeferredRegroupPsych(state, regroupingNightInLoc, locLogs, phaseLabel);
 
       // Step 3: Remaining sponsor donations, eating & drinking, thunderstorm strikes, comforting, romance & betrayal
       if (!state.gameOver) {
         const postEncounterParties = shuffle(
-          getActiveParties(state).filter((p) => p[0].location === loc)
+          getActiveParties(state)
+            .filter((p) => p[0].location === loc)
+            .map((p) => p.filter((m) => !nightStep3ProcessedIds.has(m.id)))
+            .filter((p) => p.length > 0)
         );
         const justBrokeUpPairs = new Set<string>();
         const checkedBreakupIds = new Set<string>();
         const checkedAffairBreakupIds = new Set<string>();
         for (const grp of postEncounterParties) {
           if (state.gameOver) break;
-          const aliveGrp = grp.filter((m) => m.alive);
+          const aliveGrp = grp.filter((m) => m.alive && !nightStep3ProcessedIds.has(m.id));
           if (aliveGrp.length === 0) continue;
+          for (const m of aliveGrp) nightStep3ProcessedIds.add(m.id);
 
           for (const m of aliveGrp) {
             if (m.alive && !donationsProcessedTonight.has(m.id)) {
@@ -5288,6 +5899,15 @@ export function advanceSimulation(prevState: EngineState): {
                   lootDefeatedLosers(state, winners, losers, locLogs, phaseLabel, {
                     fromTeammates: true,
                   });
+                },
+                (runners, fighters) => {
+                  resolveChaseWithOptionalTrapLure(
+                    state,
+                    runners,
+                    fighters,
+                    locLogs,
+                    phaseLabel
+                  );
                 }
               );
               dissolveTeamIfSingle(state, teamId, phaseLabel);
@@ -5295,13 +5915,15 @@ export function advanceSimulation(prevState: EngineState): {
           }
         }
       }
+    }
+  }
 
-      // Step 4: Half-day healing for tributes in this location
-      if (!state.gameOver) {
-        processHealingHalfDay(state, locLogs, phaseLabel, loc);
-      }
-
-      // Step 5 (End of Night): Resolve Forest tree standoffs under cover of darkness
+  // Pass 3: Half-day healing & end-of-night tree standoffs across each tribute's final Night location
+  if (!state.gameOver) {
+    for (const loc of PHASE_LOCATION_ORDER) {
+      if (state.gameOver) break;
+      const locLogs = nightLocLogsByLoc[loc];
+      processHealingHalfDay(state, locLogs, phaseLabel, loc);
       if (!state.gameOver) {
         resolveNightEndTreeStandoffs(state, loc, locLogs, phaseLabel);
       }
@@ -5358,12 +5980,14 @@ export function advanceSimulation(prevState: EngineState): {
       ? `Nocturnal showdown at the Cornucopia`
       : `Campfires, sponsors, and nocturnal survival`,
     dayNumber: dayNum,
+    arenaThemeId: state.config.arenaThemeId ?? 'classic',
     bannerLocation: startBannerLocation,
     activeWeather: {
       isRaining,
       isThunderstorm,
       isFreezingNight,
       isFoggy,
+      isBloodMoon,
       ...(state.finalEventOccurred
         ? {
             isFinalEvent: true,
@@ -5382,5 +6006,152 @@ export function advanceSimulation(prevState: EngineState): {
   };
   state.isFoggy = false;
   state.isThunderstormPhase = false;
+  state.isBloodMoon = false;
+  setBloodMoonActive(false);
   return { engineState: state, page };
+  } finally {
+    setBloodMoonActive(false);
+  }
+}
+
+export type GamemakerAction =
+  | { type: 'queue_overrides'; overrides: Partial<GamemakerOverrides> }
+  | {
+      type: 'sponsor_gift';
+      tributeId: string;
+      gift: 'food_water' | 'medicine' | 'weapon' | 'armor' | 'antipsychotics' | 'nightlock';
+    }
+  | { type: 'spotlight'; tributeId: string }
+  | { type: 'heal_injury'; tributeId: string };
+
+export function applyGamemakerAction(
+  prevState: EngineState,
+  action: GamemakerAction
+): {
+  engineState: EngineState;
+  logEntry?: LogEntry;
+  rosterSnapshot: TributeSnapshot[];
+} {
+  const state = deepCloneState(prevState);
+  if (!state.gamemakerOverrides) state.gamemakerOverrides = {};
+
+  if (action.type === 'queue_overrides') {
+    state.gamemakerOverrides = {
+      ...state.gamemakerOverrides,
+      ...action.overrides,
+    };
+    return {
+      engineState: state,
+      rosterSnapshot: buildRosterSnapshot(state),
+    };
+  }
+
+  const target = state.tributes[action.tributeId];
+  if (!target || !target.alive) {
+    return {
+      engineState: state,
+      rosterSnapshot: buildRosterSnapshot(state),
+    };
+  }
+
+  let logEntry: LogEntry | undefined;
+
+  if (action.type === 'sponsor_gift') {
+    if (action.gift === 'food_water') {
+      addFoodToTribute(target, 6, true);
+      addWaterToTribute(target, 1.5, true);
+      logEntry = {
+        id: nextId('log'),
+        category: 'sponsor',
+        text: `Gamemaker Drop: A silver parachute descends to ${target.name} with hot Capitol rations and purified water.`,
+        involvedIds: [target.id],
+      };
+    } else if (action.gift === 'medicine') {
+      target.bandages += 2;
+      target.antibiotics += 1;
+      target.ointment += 1;
+      logEntry = {
+        id: nextId('log'),
+        category: 'sponsor',
+        text: `Gamemaker Drop: A silver parachute delivers bandages, antibiotics, and soothing ointment directly to ${target.name}.`,
+        involvedIds: [target.id],
+      };
+    } else if (action.gift === 'antipsychotics') {
+      target.antipsychotics += 1;
+      logEntry = {
+        id: nextId('log'),
+        category: 'sponsor',
+        text: `Gamemaker Drop: A silver parachute delivers a vial of Capitol antipsychotics to ${target.name}.`,
+        involvedIds: [target.id],
+      };
+    } else if (action.gift === 'nightlock') {
+      target.nightlockBerries += 2;
+      target.knowsNightlock = true;
+      logEntry = {
+        id: nextId('log'),
+        category: 'sponsor',
+        text: `Gamemaker Drop: A covert Capitol package slips poisonous nightlock berries into ${target.name}'s pack.`,
+        involvedIds: [target.id],
+      };
+    } else if (action.gift === 'weapon') {
+      const preferred =
+        target.combatStatPreference === 'strength'
+          ? 'longsword'
+          : target.combatStatPreference === 'dex'
+          ? 'crossbow'
+          : 'shortsword';
+      target.weaponId = preferred;
+      logEntry = {
+        id: nextId('log'),
+        category: 'sponsor',
+        text: `Gamemaker Drop: A gleaming silver parachute delivers ${formatWeaponWithArticle(preferred)} into ${target.name}'s hands!`,
+        involvedIds: [target.id],
+      };
+    } else if (action.gift === 'armor') {
+      target.armorId = 'chainmail';
+      logEntry = {
+        id: nextId('log'),
+        category: 'sponsor',
+        text: `Gamemaker Drop: A silver parachute delivers Chainmail Armor to ${target.name}!`,
+        involvedIds: [target.id],
+      };
+    }
+  } else if (action.type === 'spotlight') {
+    target.spotlightPopularityBonus = (target.spotlightPopularityBonus ?? 0) + 3;
+    logEntry = {
+      id: nextId('log'),
+      category: 'sponsor',
+      text: `Capitol Gamemaker Spotlight: Broadcast cameras lock onto ${target.name}, surging ${getPronouns(target).poss} sponsor popularity (+3)!`,
+      involvedIds: [target.id],
+    };
+  } else if (action.type === 'heal_injury') {
+    if (target.criticalInjuries.length > 0) {
+      const removed = target.criticalInjuries.shift()!;
+      target.pendingCriticalDeath = false;
+      target.pendingCriticalDeathIsSuicide = false;
+      const label = formatCriticalInjuryLabel(removed);
+      logEntry = {
+        id: nextId('log'),
+        category: 'medical',
+        text: `Gamemaker Intervention: An emergency Capitol medical drone treats ${target.name}, completely curing ${getPronouns(target).poss} ${label}.`,
+        involvedIds: [target.id],
+      };
+    } else {
+      target.hunger = Math.max(0, target.hunger - 3);
+      target.thirst = Math.max(0, target.thirst - 2);
+      logEntry = {
+        id: nextId('log'),
+        category: 'medical',
+        text: `Gamemaker Intervention: A Capitol tonic restores ${target.name}'s strength and vitality.`,
+        involvedIds: [target.id],
+      };
+    }
+  }
+
+  refreshAllTributePeaks(state);
+  return {
+    engineState: state,
+    logEntry,
+    rosterSnapshot: buildRosterSnapshot(state),
+  };
 }

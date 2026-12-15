@@ -8,6 +8,7 @@ import {
   BookmarkCheck,
   ChevronDown,
   ChevronUp,
+  Compass,
   Crown,
   Dices,
   Download,
@@ -19,10 +20,12 @@ import {
   Pencil,
   Play,
   Plus,
+  Radio,
   RotateCcw,
   Search,
   Shield,
   SlidersHorizontal,
+  Sparkles,
   Swords,
   Trash2,
   Trophy,
@@ -31,6 +34,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { ARENA_THEME_LIST } from '../engine/arenaThemes';
 import homeTributeStagingImg from '../assets/images/home_tribute_staging_1796577873557.jpg';
 import {
   Courage,
@@ -141,11 +145,14 @@ interface RosterSetupPageProps {
     saved: HallOfFameSavedTributeEntry
   ) => void;
   onViewTributeCareerStats: (tributeName: string) => void;
+  onPopulateVictorQuell?: () => { loadedCount: number; totalSlots: number };
+  pastVictorPoolCount?: number;
 }
 
 const DISTRICT_SIZE_OPTIONS: TributesPerDistrict[] = [1, 2, 3, 4, 5, 6, 7, 8];
 
 const PERCENT_STEP_5 = Array.from({ length: 21 }, (_, i) => i * 5);
+const BLOOD_MOON_CHANCE_OPTIONS = [0, 1, 2, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100];
 const COUNT_0_TO_104 = Array.from({ length: 105 }, (_, i) => i);
 const COUNT_1_TO_104 = Array.from({ length: 104 }, (_, i) => i + 1);
 const RATE_MULTIPLIERS_10 = [0, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -667,6 +674,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   onSaveTributeToHallOfFame,
   onLoadSavedTributeIntoSlot,
   onViewTributeCareerStats,
+  onPopulateVictorQuell,
+  pastVictorPoolCount = 0,
 }) => {
   const updateConfig = <K extends keyof SimulationConfig>(
     key: K,
@@ -1306,6 +1315,32 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 <span>Custom starting teams</span>
               </label>
 
+              <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={Boolean(simConfig.preGameTrainingEnabled)}
+                  onChange={(e) =>
+                    updateConfig('preGameTrainingEnabled', e.target.checked)
+                  }
+                  className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
+                />
+                <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>Pre-game training &amp; interviews</span>
+              </label>
+
+              <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
+                <input
+                  type="checkbox"
+                  checked={Boolean(simConfig.gamemakerModeEnabled)}
+                  onChange={(e) =>
+                    updateConfig('gamemakerModeEnabled', e.target.checked)
+                  }
+                  className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
+                />
+                <Radio className="w-3.5 h-3.5 text-[#F59E0B]" />
+                <span>Gamemaker Mode</span>
+              </label>
+
               <div className="flex flex-wrap items-center gap-3 text-sm">
                 <span className="font-mono tabular-nums font-semibold text-[#F8FAFC]">
                   {editedCount} / {totalTributes} Tributes Ready
@@ -1384,6 +1419,42 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Auto-Fill Remaining
                 </button>
               )}
+              {onPopulateVictorQuell && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const result = onPopulateVictorQuell();
+                    if (result.loadedCount === 0) {
+                      setRosterFileStatus({
+                        type: 'error',
+                        message:
+                          'No past winners recorded yet. Finish at least one simulation to populate a Victor Quell.',
+                      });
+                    } else {
+                      setRosterFileStatus({
+                        type: 'success',
+                        message: `Victor Quell: Loaded ${result.loadedCount} past ${
+                          result.loadedCount === 1 ? 'victor' : 'victors'
+                        } into unlocked roster slots${
+                          result.loadedCount < result.totalSlots
+                            ? ` (${result.totalSlots - result.loadedCount} slots remaining).`
+                            : '!'
+                        }`,
+                      });
+                    }
+                  }}
+                  title="Populate the arena roster with past winners from previous Games"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#F5D76E] bg-[#D4AF37]/10 border border-[#D4AF37]/50 rounded-lg hover:bg-[#D4AF37]/20 hover:border-[#D4AF37] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Crown className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Victor Quell</span>
+                  {pastVictorPoolCount > 0 && (
+                    <span className="font-mono tabular-nums text-[11px] text-[#D4AF37]">
+                      ({pastVictorPoolCount})
+                    </span>
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onRandomizeAll}
@@ -1409,6 +1480,52 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 <Play className="w-3.5 h-3.5 fill-current" />
                 Start Simulation
               </button>
+            </div>
+          </div>
+
+          {/* Arena Theme / Setting Selector */}
+          <div className="pt-3 border-t border-[#2A3441]/80 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#F8FAFC]">
+                <Compass className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>Arena Setting &amp; Biome</span>
+              </div>
+              <span className="text-[11px] text-[#94A3B8]">
+                Customizes arena backdrops, zone names, and natural weather tendencies
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+              {ARENA_THEME_LIST.map((theme) => {
+                const active = (simConfig.arenaThemeId ?? 'classic') === theme.id;
+                return (
+                  <button
+                    key={theme.id}
+                    type="button"
+                    onClick={() => updateConfig('arenaThemeId', theme.id)}
+                    aria-pressed={active}
+                    className={`text-left px-3 py-2 rounded-lg border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F8FAFC]'
+                        : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-xs font-semibold truncate">
+                        {theme.name}
+                      </span>
+                      {active && (
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: theme.accentHex }}
+                        />
+                      )}
+                    </div>
+                    <p className="text-[11px] text-[#94A3B8] truncate mt-0.5">
+                      {theme.tagline}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -2574,6 +2691,52 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
                 >
                   {PERCENT_STEP_5.map((pct) => (
+                    <option key={pct} value={pct}>
+                      {pct}%
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* 5b. Weather event chance (Fog, Heatwave, Freezing Night) */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Weather event chance
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Fog, heatwave, or freezing night odds each phase (default 10%)
+                </span>
+                <select
+                  value={simConfig.weatherEventChance ?? 10}
+                  onChange={(e) =>
+                    updateConfig('weatherEventChance', Number(e.target.value))
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {PERCENT_STEP_5.map((pct) => (
+                    <option key={pct} value={pct}>
+                      {pct}%
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              {/* 5c. Blood Moon chance (Night only) */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#FCA5A5]">
+                  Blood Moon chance (Night only)
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Nightly odds of a crimson Blood Moon with dire wolves (default 1%)
+                </span>
+                <select
+                  value={simConfig.bloodMoonChance ?? 1}
+                  onChange={(e) =>
+                    updateConfig('bloodMoonChance', Number(e.target.value))
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono tabular-nums bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {BLOOD_MOON_CHANCE_OPTIONS.map((pct) => (
                     <option key={pct} value={pct}>
                       {pct}%
                     </option>
