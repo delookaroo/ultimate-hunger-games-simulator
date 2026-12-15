@@ -353,7 +353,7 @@ function getCombatContributingInjuries(
 }
 
 export function computePopularityValue(state: EngineState, t: TributeState): number {
-  const chaBonus = t.cha + 1;
+  const chaBonus = (t.cha + 1) * (state.config.preGameTrainingEnabled ? 2 : 1);
   const killBonus = t.kills * 2;
   const romanceBonus = t.loverId ? 5 : t.wasEverInRomance ? 2.5 : 0;
   const team = t.teamId ? state.teams[t.teamId] : undefined;

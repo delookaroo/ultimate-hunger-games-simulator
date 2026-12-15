@@ -4,7 +4,6 @@ import {
   GamemakerForcedEvent,
   GamemakerForcedFinalEvent,
   GamemakerOverrides,
-  LOCATION_LABELS,
   LocationId,
   LocationLogSection,
   LogEntry,
@@ -13,7 +12,6 @@ import {
   SimulationPage,
   TeamSnapshot,
   TeamState,
-  TrainingScoreEntry,
   TributeSetup,
   TributeSnapshot,
   TributeState,
@@ -21,7 +19,16 @@ import {
   WEAPONS,
   getDefaultSimulationConfig,
 } from './types';
-import { getArenaTheme } from './arenaThemes';
+import {
+  BiomeAreaEventDef,
+  getArenaTheme,
+  getThemeLocationNarrative,
+} from './arenaThemes';
+import { runPreGameTrainingPhase } from './preGameTraining';
+
+function locText(state: EngineState, loc: LocationId): string {
+  return getThemeLocationNarrative(state.config.arenaThemeId, loc);
+}
 import {
   DonationPackage,
   addFoodToTribute,
@@ -582,10 +589,14 @@ export function createInitialSimulation(
     1,
     Math.min(8, Math.round(setups.length / districtCount))
   ) as TributesPerDistrict;
+  const baseDefaults = getDefaultSimulationConfig(tributesPerDistrict);
   const resolvedConfig: SimulationConfig = {
-    ...getDefaultSimulationConfig(tributesPerDistrict),
+    ...baseDefaults,
     ...configOverrides,
   };
+  if (resolvedConfig.preGameTrainingEnabled && configOverrides?.donationThreshold === undefined) {
+    resolvedConfig.donationThreshold = 100;
+  }
 
   const sortedSetups = [...setups].sort((a, b) =>
     a.district !== b.district ? a.district - b.district : a.slot - b.slot
@@ -687,7 +698,10 @@ export function createInitialSimulation(
       isCamouflaged: false,
       inTreeStandoffId: null,
       watchingTreeStandoffId: null,
-      stats: createInitialCareerStats(Math.max(s.str, s.dex), s.cha + 1),
+      stats: createInitialCareerStats(
+        Math.max(s.str, s.dex),
+        (s.cha + 1) * (resolvedConfig.preGameTrainingEnabled ? 2 : 1)
+      ),
     };
     tributeOrder.push(s.id);
   }
@@ -724,6 +738,8 @@ export function createInitialSimulation(
     finalEventDisplayName: null,
     twoSameDistrictVictorsRuleActive: false,
     sameDistrictRuleRevoked: false,
+    gamemakerTwoVictorOutcome: null,
+    preGameRelationsApplied: false,
     treeStandoffs: [],
     lastFallenIntoMuttsOrFish: null,
     gameOver: false,
@@ -738,7 +754,11 @@ export function createInitialSimulation(
   };
 
   if (resolvedConfig.preGameTrainingEnabled) {
-    const trainingPage = runPreGameTrainingPhase(state);
+    const trainingPage = runPreGameTrainingPhase(state, {
+      buildRosterSnapshot,
+      buildTeamsSnapshot,
+      buildCurrentRomancesSnapshot,
+    });
     return { engineState: state, initialPage: trainingPage };
   }
 
@@ -746,154 +766,7 @@ export function createInitialSimulation(
   return { engineState: state, initialPage: bloodbathPage };
 }
 
-function runPreGameTrainingPhase(state: EngineState): SimulationPage {
-  const logs: LogEntry[] = [];
-  const trainingScores: TrainingScoreEntry[] = [];
-  const theme = getArenaTheme(state.config.arenaThemeId);
 
-  logs.push({
-    id: nextId('log'),
-    category: 'system',
-    text: `Before entering ${theme.name}, the tributes complete private Gamemaker evaluations and live Capitol interviews with Caesar Flickerman.`,
-  });
-
-  const interviewLinesHigh = [
-    'electrifies the Capitol audience with effortless poise and razor-sharp wit',
-    'wins over the crowd with a fearless declaration of victory',
-    'charms every sponsor in the auditorium with magnetic confidence',
-    'leaves the Capitol audience roaring with a stunning, heartfelt plea',
-  ];
-  const interviewLinesMid = [
-    'delivers a poised, memorable interview that catches several sponsors’ attention',
-    'shows quiet grit on stage, earning polite applause from the Capitol crowd',
-    'holds steady under the bright studio lights with a composed performance',
-  ];
-  const interviewLinesLow = [
-    'stumbles nervously through the interview, drawing restless murmurs from the crowd',
-    'brushes off the host with icy hostility, sparking divided whispers among sponsors',
-    'freezes beneath the spotlights, struggling to win over Capitol donors',
-  ];
-
-  for (const id of state.tributeOrder) {
-    const t = state.tributes[id];
-    if (!t || !t.alive) continue;
-    const rawAbility =
-      3.5 +
-      (t.initialStr + t.initialDex + t.initialInt) * 0.65 +
-      (t.courage === 'brave' ? 0.6 : t.courage === 'cowardly' ? -0.4 : 0) +
-      (Math.random() * 2.4 - 1.2);
-    const score = Math.max(1, Math.min(12, Math.round(rawAbility)));
-    t.trainingScore = score;
-
-    let popularityDelta = 0;
-    let startingFundBonus = 0;
-    if (score >= 11) {
-      popularityDelta += 3;
-      startingFundBonus += 15;
-    } else if (score >= 9) {
-      popularityDelta += 2;
-      startingFundBonus += 10;
-    } else if (score >= 7) {
-      popularityDelta += 1;
-      startingFundBonus += 5;
-    } else if (score <= 3 && t.initialCha >= 3) {
-      // Charismatic underdog boost
-      popularityDelta += 1;
-      startingFundBonus += 5;
-    }
-
-    if (t.initialCha >= 3) {
-      popularityDelta += 1;
-      startingFundBonus += 5;
-    }
-
-    let highlight: string;
-    if (t.initialCha >= 3 || score >= 10) {
-      highlight = pickRandom(interviewLinesHigh);
-    } else if (t.initialCha >= 1 || score >= 6) {
-      highlight = pickRandom(interviewLinesMid);
-    } else {
-      highlight = pickRandom(interviewLinesLow);
-    }
-
-    if (popularityDelta > 0) {
-      t.spotlightPopularityBonus += popularityDelta;
-    }
-    if (startingFundBonus > 0) {
-      t.donationFund += startingFundBonus;
-      t.stats.totalDonationFunds = (t.stats.totalDonationFunds ?? 0) + startingFundBonus;
-    }
-
-    trainingScores.push({
-      tributeId: t.id,
-      name: t.name,
-      district: t.district,
-      score,
-      interviewHighlight: highlight,
-      popularityDelta,
-      avatarUrl: t.avatarUrl,
-    });
-  }
-
-  trainingScores.sort((a, b) => b.score - a.score || a.district - b.district);
-
-  const topScore = trainingScores[0]?.score ?? 0;
-  const topScorers = trainingScores.filter((e) => e.score === topScore);
-  if (topScorers.length > 0) {
-    logs.push({
-      id: nextId('log'),
-      category: 'sponsor',
-      text:
-        topScorers.length === 1
-          ? `Training Score Spotlight: ${topScorers[0].name} (District ${topScorers[0].district}) stuns the Gamemakers with a top score of ${topScore}/12, surging ahead as an early Capitol favorite!`
-          : `Training Score Spotlight: ${formatNameList(topScorers.map((s) => s.name))} tie for the highest Gamemaker evaluation at ${topScore}/12!`,
-      involvedIds: topScorers.map((s) => s.tributeId),
-    });
-  }
-
-  // Highlight notable interviews (top 6 most notable by popularity delta / charisma)
-  const featuredInterviews = [...trainingScores]
-    .sort((a, b) => b.popularityDelta - a.popularityDelta || b.score - a.score)
-    .slice(0, Math.min(8, trainingScores.length));
-
-  for (const entry of featuredInterviews) {
-    logs.push({
-      id: nextId('log'),
-      category: entry.popularityDelta > 0 ? 'sponsor' : 'social',
-      text: `${entry.name} (D${entry.district}, Score ${entry.score}) ${entry.interviewHighlight}${entry.popularityDelta > 0 ? ` (+${entry.popularityDelta} starting popularity)` : ''}.`,
-      involvedIds: [entry.tributeId],
-    });
-  }
-
-  const lowestScore = trainingScores[trainingScores.length - 1]?.score ?? 0;
-  if (lowestScore <= 4 && trainingScores.length >= 4) {
-    const lowScorers = trainingScores.filter((e) => e.score === lowestScore).slice(0, 3);
-    logs.push({
-      id: nextId('log'),
-      category: 'social',
-      text: `At the bottom of the Gamemaker rankings, ${formatNameList(lowScorers.map((s) => s.name))} ${lowScorers.length === 1 ? 'receives' : 'receive'} a sobering score of ${lowestScore}/12—dismissed by Capitol oddsmakers as long shots.`,
-      involvedIds: lowScorers.map((s) => s.tributeId),
-    });
-  }
-
-  refreshAllTributePeaks(state);
-  state.pendingPhase = { type: 'bloodbath', dayNumber: 1 };
-  state.inBloodbathPhase = false;
-
-  return {
-    id: nextId('page'),
-    kind: 'training',
-    title: 'Pre-Game Training & Capitol Interviews',
-    subtitle: `Gamemaker evaluations and live studio interviews ahead of ${theme.name}.`,
-    dayNumber: 0,
-    arenaThemeId: state.config.arenaThemeId ?? 'classic',
-    entries: logs,
-    trainingScores,
-    rosterSnapshot: buildRosterSnapshot(state),
-    teamsSnapshot: buildTeamsSnapshot(state),
-    romancesSnapshot: buildCurrentRomancesSnapshot(state),
-  };
-}
 
 function runBloodbathPhase(state: EngineState): SimulationPage {
   state.inBloodbathPhase = true;
@@ -1089,7 +962,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
       logs.push({
         id: nextId('log'),
         category: 'movement',
-        text: `${formatTributeNames(group)} ${pv(group, 'retreats', 'retreat')} immediately from the Cornucopia into ${LOCATION_LABELS[dest]}.`,
+        text: `${formatTributeNames(group)} ${pv(group, 'retreats', 'retreat')} immediately from the Cornucopia into ${locText(state, dest)}.`,
         involvedIds: group.map((p) => p.id),
       });
     }
@@ -1220,7 +1093,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
       logs.push({
         id: nextId('log'),
         category: 'movement',
-        text: `With superior speed, ${formatTributeNames(group)} ${pv(group, 'escapes', 'escape')} the Cornucopia into ${LOCATION_LABELS[dest]} before fighting erupts.`,
+        text: `With superior speed, ${formatTributeNames(group)} ${pv(group, 'escapes', 'escape')} the Cornucopia into ${locText(state, dest)} before fighting erupts.`,
         involvedIds: group.map((t) => t.id),
       });
     }
@@ -1373,7 +1246,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
         logs.push({
           id: nextId('log'),
           category: 'movement',
-          text: `${formatTributeNames(livingWinners)} ${pv(livingWinners, 'packs', 'pack')} ${livingWinners.length === 1 ? getPronouns(livingWinners[0]).poss : 'their'} spoils and ${pv(livingWinners, 'heads', 'head')} into ${LOCATION_LABELS[dest]}.`,
+          text: `${formatTributeNames(livingWinners)} ${pv(livingWinners, 'packs', 'pack')} ${livingWinners.length === 1 ? getPronouns(livingWinners[0]).poss : 'their'} spoils and ${pv(livingWinners, 'heads', 'head')} into ${locText(state, dest)}.`,
           involvedIds: livingWinners.map((w) => w.id),
         });
       } else {
@@ -1663,7 +1536,13 @@ function checkSameDistrictRuleForFinalTwo(
   ) {
     return false;
   }
-  if (rollChance(0.5)) {
+  const honored =
+    state.gamemakerTwoVictorOutcome === 'honored'
+      ? true
+      : state.gamemakerTwoVictorOutcome === 'revoked'
+      ? false
+      : rollChance(0.5);
+  if (honored) {
     tA.stats.starCrossedFinale = true;
     tB.stats.starCrossedFinale = true;
     state.achievementFlags.starCrossedVictors = true;
@@ -2071,7 +1950,7 @@ function runArenaDisasterOrRestock(
           logs.push({
             id: nextId('log'),
             category: 'movement',
-            text: `Having grabbed what ${ordered.length === 1 ? `${getPronouns(ordered[0]).subj} ${v(ordered[0], 'needs', 'need')}` : 'they need'}, ${formatTributeNames(ordered)} ${pv(ordered, 'slips', 'slip')} out into ${LOCATION_LABELS[dest]} before rivals arrive.`,
+            text: `Having grabbed what ${ordered.length === 1 ? `${getPronouns(ordered[0]).subj} ${v(ordered[0], 'needs', 'need')}` : 'they need'}, ${formatTributeNames(ordered)} ${pv(ordered, 'slips', 'slip')} out into ${locText(state, dest)} before rivals arrive.`,
             involvedIds: ordered.map((h) => h.id),
           });
         } else {
@@ -2295,7 +2174,7 @@ function runArenaDisasterOrRestock(
         logs.push({
           id: nextId('log'),
           category: 'movement',
-          text: `${formatTributeNames(group)} ${pv(group, 'escapes', 'escape')} the Feast swiftly into ${LOCATION_LABELS[dest]} without being intercepted.`,
+          text: `${formatTributeNames(group)} ${pv(group, 'escapes', 'escape')} the Feast swiftly into ${locText(state, dest)} without being intercepted.`,
           involvedIds: group.map((t) => t.id),
         });
       }
@@ -2444,7 +2323,7 @@ function runArenaDisasterOrRestock(
             category: 'movement',
             text: state.finalEventOccurred
               ? `${formatTributeNames(waitingAtCamp)} ${pv(waitingAtCamp, 'rejoins', 'rejoin')} ${formatTributeNames(returningMembers)} at the Cornucopia.`
-              : `After the Feast, ${formatTributeNames(returningMembers)} ${pv(returningMembers, 'returns', 'return')} to ${LOCATION_LABELS[regroupLoc]} to regroup with ${formatTributeNames(waitingAtCamp)}.`,
+              : `After the Feast, ${formatTributeNames(returningMembers)} ${pv(returningMembers, 'returns', 'return')} to ${locText(state, regroupLoc)} to regroup with ${formatTributeNames(waitingAtCamp)}.`,
             involvedIds: currentMembers.map((m) => m.id),
           });
           flushDeferredRegroupPsych(state, currentMembers, logs, phaseLabel);
@@ -2519,65 +2398,9 @@ function runArenaDisasterOrRestock(
     };
   }
 
-  // DISASTER EVENT (2 options per outer region: Forest = Fire Storm / Monkey Mutt Attack,
-  // Lake = Acidic Fog / Tidal Wave, Field = Dust Storm / Tornado)
-  type AreaEventDef = {
-    id: 'fire_storm' | 'monkey_mutts' | 'acidic_fog' | 'tidal_wave' | 'dust_storm' | 'tornado';
-    loc: LocationId;
-    eventName: string;
-    verbDeath: string;
-    introText: string;
-  };
-  const regionEvents: Record<'forest' | 'lake' | 'field', AreaEventDef[]> = {
-    forest: [
-      {
-        id: 'fire_storm',
-        loc: 'forest',
-        eventName: 'Fire Storm',
-        verbDeath: 'burned to death in a fire storm',
-        introText: `Gamemakers unleash a sudden Fire Storm across ${LOCATION_LABELS.forest}!`,
-      },
-      {
-        id: 'monkey_mutts',
-        loc: 'forest',
-        eventName: 'Monkey Mutt Attack',
-        verbDeath: 'torn apart by monkey mutts',
-        introText: `Gamemakers unleash a vicious Monkey Mutt Attack across ${LOCATION_LABELS.forest}!`,
-      },
-    ],
-    lake: [
-      {
-        id: 'acidic_fog',
-        loc: 'lake',
-        eventName: 'Acidic Fog',
-        verbDeath: 'dissolved in corrosive acidic fog',
-        introText: `Gamemakers unleash a sudden Acidic Fog across ${LOCATION_LABELS.lake}!`,
-      },
-      {
-        id: 'tidal_wave',
-        loc: 'lake',
-        eventName: 'Tidal Wave',
-        verbDeath: 'swept under and drowned by a tidal wave',
-        introText: `Gamemakers trigger a massive Tidal Wave crashing across ${LOCATION_LABELS.lake}!`,
-      },
-    ],
-    field: [
-      {
-        id: 'dust_storm',
-        loc: 'field',
-        eventName: 'Dust Storm',
-        verbDeath: 'suffocated in a choking dust storm',
-        introText: `Gamemakers unleash a sudden Dust Storm across ${LOCATION_LABELS.field}!`,
-      },
-      {
-        id: 'tornado',
-        loc: 'field',
-        eventName: 'Tornado',
-        verbDeath: 'swept away and killed by a tornado',
-        introText: `Gamemakers unleash a monstrous Tornado tearing across ${LOCATION_LABELS.field}!`,
-      },
-    ],
-  };
+  // DISASTER EVENT — Biome-specific hazards (2 unique hazards per outer region!)
+  const theme = getArenaTheme(state.config.arenaThemeId);
+  const regionEvents = theme.arenaEvents;
 
   const regionRaffle: ('forest' | 'lake' | 'field')[] = [];
   for (const loc of ['forest', 'lake', 'field'] as const) {
@@ -2592,14 +2415,24 @@ function runArenaDisasterOrRestock(
     for (let i = 0; i < entries; i++) regionRaffle.push(loc);
   }
 
-  let chosenEvent: AreaEventDef | undefined;
+  let chosenEvent: BiomeAreaEventDef | undefined;
   if (forcedEvent) {
     const allDisasters = [
       ...regionEvents.forest,
       ...regionEvents.lake,
       ...regionEvents.field,
     ];
-    chosenEvent = allDisasters.find((ev) => ev.id === forcedEvent);
+    chosenEvent = allDisasters.find(
+      (ev) => ev.id === forcedEvent || ev.bannerKey === forcedEvent
+    );
+    if (!chosenEvent) {
+      const classicEvents = getArenaTheme('classic').arenaEvents;
+      chosenEvent = [
+        ...classicEvents.forest,
+        ...classicEvents.lake,
+        ...classicEvents.field,
+      ].find((ev) => ev.id === forcedEvent);
+    }
   }
   if (!chosenEvent) {
     if (regionRaffle.length === 0) return null;
@@ -2611,6 +2444,8 @@ function runArenaDisasterOrRestock(
     .filter((t) => t.alive && t.location === chosenEvent.loc);
 
   state.activeArenaEventSuicideContext = chosenEvent.id;
+  const chosenLocNarrative = locText(state, chosenEvent.loc);
+  const chosenLocDisplay = theme.locationLabels[chosenEvent.loc];
 
   try {
     logs.push({
@@ -2646,27 +2481,15 @@ function runArenaDisasterOrRestock(
       const vp = getPronouns(vic);
 
       if (r < deathChance) {
-        const failDetail =
-          chosenEvent.id === 'fire_storm'
-            ? `${vic.name} fails to outrun the fire storm and is consumed by the flames.`
-            : chosenEvent.id === 'monkey_mutts'
-            ? `${vic.name} fails to outrun the snarling monkey mutts and is torn apart in the forest.`
-            : chosenEvent.id === 'acidic_fog'
-            ? `${vic.name} fails to outrun the acidic fog and is dissolved by the toxic fog.`
-            : chosenEvent.id === 'tidal_wave'
-            ? `${vic.name} fails to outrun the towering tidal wave and is swept under and drowned.`
-            : chosenEvent.id === 'dust_storm'
-            ? `${vic.name} fails to outrun the dust storm and suffocates in the blinding storm.`
-            : `${vic.name} fails to outrun the howling tornado and is violently swept into the funnel to ${vp.poss} death.`;
         logs.push({
           id: nextId('log'),
           category: 'hazard',
-          text: failDetail,
+          text: chosenEvent.failDetail(vic.name, vp.poss),
           involvedIds: [vic.id],
         });
         killTribute(state, vic, chosenEvent.verbDeath, phaseLabel, logs);
       } else if (r < deathChance + secondChance) {
-        if (chosenEvent.id === 'tidal_wave' || chosenEvent.id === 'tornado') {
+        if (chosenEvent.injuryKind === 'str_check') {
           // STR check in place of injury: -2 or lower -> 0%, -1 -> 12.5%, 0 -> 25%, 1 -> 37.5%, 2 -> 50%, 3 -> 62.5%, 4 -> 75%
           const clampedStr = Math.max(-2, Math.min(4, vic.str));
           const strPassChance = (clampedStr + 2) * 0.125;
@@ -2674,37 +2497,35 @@ function runArenaDisasterOrRestock(
             logs.push({
               id: nextId('log'),
               category: 'hazard',
-              text:
-                chosenEvent.id === 'tidal_wave'
-                  ? `${vic.name} is hit by the tail end of the tidal wave, but fights the surge without being pulled under and scrambles out of ${LOCATION_LABELS.lake} unharmed.`
-                  : `Caught at the edge of the vortex, ${vic.name} braces hard, resists the pull of the tornado, and escapes ${LOCATION_LABELS.field} unharmed.`,
+              text: chosenEvent.strPassText
+                ? chosenEvent.strPassText(vic.name, chosenLocNarrative)
+                : `${vic.name} braces hard against the ${chosenEvent.eventName.toLowerCase()} and scrambles clear of ${chosenLocNarrative} unharmed.`,
               involvedIds: [vic.id],
             });
           } else {
             logs.push({
               id: nextId('log'),
               category: 'hazard',
-              text:
-                chosenEvent.id === 'tidal_wave'
-                  ? `${vic.name} is slammed by the surging tidal wave and cannot resist the undertow, getting pulled under and drowned.`
-                  : `Caught by the tornado's suction, ${vic.name} cannot resist the pull of the winds and is hurled to ${vp.poss} death.`,
+              text: chosenEvent.strFailText
+                ? chosenEvent.strFailText(vic.name, vp.poss)
+                : `${vic.name} cannot resist the brutal force of the ${chosenEvent.eventName.toLowerCase()} and is killed!`,
               involvedIds: [vic.id],
             });
             killTribute(
               state,
               vic,
-              chosenEvent.id === 'tidal_wave'
-                ? 'pulled under and drowned by a tidal wave'
-                : 'pulled into a tornado and killed',
+              chosenEvent.strFailCause ?? chosenEvent.verbDeath,
               phaseLabel,
               logs
             );
           }
-        } else if (chosenEvent.id === 'dust_storm') {
+        } else if (chosenEvent.injuryKind === 'valley_fever') {
           logs.push({
             id: nextId('log'),
             category: 'hazard',
-            text: `${vic.name} escapes the dust storm, but inhales toxic particulate and contracts valley fever.`,
+            text: chosenEvent.injuryText
+              ? chosenEvent.injuryText(vic.name, vp.poss, 'lungs', chosenLocNarrative)
+              : `${vic.name} escapes the ${chosenEvent.eventName.toLowerCase()}, but inhales toxic particulate and contracts valley fever.`,
             involvedIds: [vic.id],
           });
           applyCriticalInjury(
@@ -2719,12 +2540,37 @@ function runArenaDisasterOrRestock(
             logs,
             phaseLabel
           );
-        } else if (chosenEvent.id === 'monkey_mutts') {
-          const part = chooseWoundBodyPart(vic);
+        } else if (chosenEvent.injuryKind === 'hypothermia') {
           logs.push({
             id: nextId('log'),
             category: 'hazard',
-            text: `${vic.name} fights past the monkey mutts and escapes ${LOCATION_LABELS.forest}, but suffers a vicious bite and claw wound across ${vp.poss} ${part === 'stomach' ? 'torso' : part}.`,
+            text: chosenEvent.injuryText
+              ? chosenEvent.injuryText(vic.name, vp.poss, 'body', chosenLocNarrative)
+              : `${vic.name} escapes ${chosenLocNarrative}, but the brutal cold leaves ${vp.obj} suffering from severe hypothermia.`,
+            involvedIds: [vic.id],
+          });
+          applyCriticalInjury(
+            state,
+            vic,
+            {
+              id: nextId('inj'),
+              kind: 'illness',
+              illnessSubtype: 'hypothermia',
+              daysRemaining: Math.max(1, 3 - vic.initialStr * 0.5),
+            },
+            logs,
+            phaseLabel
+          );
+        } else if (chosenEvent.injuryKind === 'claw_gash' || chosenEvent.injuryKind === 'blunt') {
+          const part = chooseWoundBodyPart(vic);
+          const partLabel = part === 'stomach' ? 'torso' : part;
+          const isBlunt = chosenEvent.injuryKind === 'blunt';
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: chosenEvent.injuryText
+              ? chosenEvent.injuryText(vic.name, vp.poss, partLabel, chosenLocNarrative)
+              : `${vic.name} escapes ${chosenLocNarrative}, but suffers a severe ${isBlunt ? 'crushing blow' : 'gash'} across ${vp.poss} ${partLabel}.`,
             involvedIds: [vic.id],
           });
           applyCriticalInjury(
@@ -2734,8 +2580,8 @@ function runArenaDisasterOrRestock(
               id: nextId('inj'),
               kind: 'wound',
               bodyPart: part,
-              woundType: 'gash',
-              isBlunt: false,
+              woundType: isBlunt ? 'bruise' : 'gash',
+              isBlunt,
               isBandaged: false,
               halfDaysUnbandaged: 0,
               daysRemaining: getWoundDuration(vic.initialStr),
@@ -2745,10 +2591,13 @@ function runArenaDisasterOrRestock(
           );
         } else {
           const part = chooseWoundBodyPart(vic);
+          const partLabel = part === 'stomach' ? 'torso' : part;
           logs.push({
             id: nextId('log'),
             category: 'hazard',
-            text: `${vic.name} escapes ${LOCATION_LABELS[chosenEvent.loc]} with severe ${chosenEvent.loc === 'forest' ? 'fire' : 'chemical'} burns across ${vp.poss} ${part === 'stomach' ? 'torso' : part}.`,
+            text: chosenEvent.injuryText
+              ? chosenEvent.injuryText(vic.name, vp.poss, partLabel, chosenLocNarrative)
+              : `${vic.name} escapes ${chosenLocNarrative} with severe burns across ${vp.poss} ${partLabel}.`,
             involvedIds: [vic.id],
           });
           applyCriticalInjury(
@@ -2772,14 +2621,7 @@ function runArenaDisasterOrRestock(
         logs.push({
           id: nextId('log'),
           category: 'hazard',
-          text:
-            chosenEvent.id === 'monkey_mutts'
-              ? `${vic.name} outruns the surging monkey mutts and escapes ${LOCATION_LABELS.forest} completely unharmed.`
-              : chosenEvent.id === 'tidal_wave'
-              ? `${vic.name} outruns the crashing tidal wave and sprints clear of ${LOCATION_LABELS.lake} completely unharmed.`
-              : chosenEvent.id === 'tornado'
-              ? `${vic.name} outruns the howling tornado and sprints out of ${LOCATION_LABELS.field} completely unharmed.`
-              : `${vic.name} sprints out of ${LOCATION_LABELS[chosenEvent.loc]} completely unharmed.`,
+          text: chosenEvent.escapeText(vic.name, chosenLocNarrative),
           involvedIds: [vic.id],
         });
       }
@@ -2821,7 +2663,7 @@ function runArenaDisasterOrRestock(
     id: nextId('evt'),
     name: chosenEvent.eventName,
     phaseLabel: `${isNight ? 'Night' : 'Day'} ${dayNumber}`,
-    locationLabel: LOCATION_LABELS[chosenEvent.loc],
+    locationLabel: chosenLocDisplay,
     deathsCount: disasterDeaths.length,
     deadTributeNames: disasterDeaths.map((d) => d.name),
   });
@@ -2830,12 +2672,13 @@ function runArenaDisasterOrRestock(
     id: nextId('page'),
     kind: 'event',
     title: `Arena Event — ${chosenEvent.eventName}`,
-    subtitle: `${isNight ? 'Night' : 'Day'} ${dayNumber} Hazard in ${LOCATION_LABELS[chosenEvent.loc]}`,
+    subtitle: `${isNight ? 'Night' : 'Day'} ${dayNumber} Hazard in ${chosenLocDisplay}`,
     dayNumber,
     arenaThemeId: state.config.arenaThemeId ?? 'classic',
     activeWeather: {
       hazardLocation: chosenEvent.loc,
       hazardName: chosenEvent.eventName,
+      hazardEventId: chosenEvent.bannerKey,
     },
     entries: logs,
     rosterSnapshot: buildRosterSnapshot(state),
@@ -2862,60 +2705,15 @@ function runFinalEventAndBattle(
   const deathsBeforeFinal = state.deathLog.length;
   const logs: LogEntry[] = [];
 
-  const finalTypes = [
-    {
-      id: 'mutts',
-      title: 'Mutts Unleashed',
-      intro: 'Packs of vicious Capitol muttations storm out of the treeline, forcing every surviving tribute onto the Cornucopia!',
-      failText: 'is mauled to death by the mutts',
-      cause: 'mauled to death by Capitol mutts',
-      useStr: false,
-    },
-    {
-      id: 'lizard_mutts',
-      title: 'Lizard Mutts',
-      intro: 'A hissing pack of pale, razor-clawed lizard mutts surges out of the shadows, forcing every surviving tribute onto the Cornucopia!',
-      failText: 'is torn apart by the lizard mutts',
-      cause: 'torn apart by Capitol lizard mutts',
-      useStr: false,
-    },
-    {
-      id: 'dome',
-      title: 'Shrinking Barrier Dome',
-      intro: 'The arena forcefield begins collapsing inward at lethal speed, driving all remaining tributes toward the Cornucopia!',
-      failText: 'is caught by the shrinking dome and disintegrated',
-      cause: 'disintegrated by the shrinking arena dome',
-      useStr: false,
-    },
-    {
-      id: 'flood',
-      title: 'Flooded Arena',
-      intro: 'Torrential floodwaters surge across the arena lowlands, swarming with carnivorous piranha-like fish as tributes scramble to the top of the Cornucopia!',
-      failText: 'is dragged under and devoured by carnivorous fish',
-      cause: 'eaten by carnivorous fish in the flooded arena',
-      useStr: false,
-    },
-    {
-      id: 'birds',
-      title: 'Carnivorous Bird Swarm',
-      intro: 'A darkening cloud of flesh-eating birds blankets the arena, avoiding only the Cornucopia clearing!',
-      failText: 'is torn apart by the swarm of carnivorous birds',
-      cause: 'devoured by a swarm of carnivorous birds',
-      useStr: false,
-    },
-    {
-      id: 'blizzard',
-      title: 'Sudden Blizzard',
-      intro: 'An Arctic whiteout freezes the outer regions while a radiant heat field warms only the Cornucopia center!',
-      failText: 'collapses in the snow and freezes to death',
-      cause: 'froze to death in the final blizzard',
-      useStr: true,
-    },
-  ] as const;
+  const finalTheme = getArenaTheme(state.config.arenaThemeId);
+  const biomeFinalTypes = finalTheme.finalEvents;
+  const classicFinalTypes = getArenaTheme('classic').finalEvents;
 
   const chosen =
-    (forcedFinalEvent ? finalTypes.find((ft) => ft.id === forcedFinalEvent) : undefined) ??
-    pickRandom([...finalTypes]);
+    (forcedFinalEvent
+      ? biomeFinalTypes.find((ft) => ft.id === forcedFinalEvent) ??
+        classicFinalTypes.find((ft) => ft.id === forcedFinalEvent)
+      : undefined) ?? pickRandom([...biomeFinalTypes]);
   state.finalEventType = chosen.id;
   state.finalEventDisplayName = chosen.title;
   state.activeArenaEventSuicideContext = chosen.id;
@@ -3198,6 +2996,7 @@ function runFinalEventAndBattle(
     activeWeather: {
       isFinalEvent: true,
       hazardName: chosen.title,
+      hazardEventId: chosen.bannerKey,
       hazardLocations: ['forest', 'field', 'lake'],
     },
     entries: logs,
@@ -3293,11 +3092,11 @@ function handlePartyMovement(
     id: nextId('log'),
     category: 'movement',
     text: pickRandom([
-      `${mNames} ${pv(living, 'arrives', 'arrive')} at ${LOCATION_LABELS[dest]} from ${LOCATION_LABELS[currentLoc]}.`,
-      `${mNames} ${pv(living, 'makes', 'make')} ${mPoss} way into ${LOCATION_LABELS[dest]} from ${LOCATION_LABELS[currentLoc]}.`,
-      `Leaving ${LOCATION_LABELS[currentLoc]} behind, ${mNames} ${pv(living, 'reaches', 'reach')} ${LOCATION_LABELS[dest]}.`,
-      `${mNames} ${pv(living, 'travels', 'travel')} from ${LOCATION_LABELS[currentLoc]} and ${pv(living, 'enters', 'enter')} ${LOCATION_LABELS[dest]}.`,
-      `Moving out of ${LOCATION_LABELS[currentLoc]}, ${mNames} ${pv(living, 'crosses', 'cross')} into ${LOCATION_LABELS[dest]}.`,
+      `${mNames} ${pv(living, 'arrives', 'arrive')} at ${locText(state, dest)} from ${locText(state, currentLoc)}.`,
+      `${mNames} ${pv(living, 'makes', 'make')} ${mPoss} way into ${locText(state, dest)} from ${locText(state, currentLoc)}.`,
+      `Leaving ${locText(state, currentLoc)} behind, ${mNames} ${pv(living, 'reaches', 'reach')} ${locText(state, dest)}.`,
+      `${mNames} ${pv(living, 'travels', 'travel')} from ${locText(state, currentLoc)} and ${pv(living, 'enters', 'enter')} ${locText(state, dest)}.`,
+      `Moving out of ${locText(state, currentLoc)}, ${mNames} ${pv(living, 'crosses', 'cross')} into ${locText(state, dest)}.`,
     ]),
     involvedIds: living.map((m) => m.id),
   });
@@ -3967,6 +3766,7 @@ function handleDayFoodHunting(
   );
   if (hunters.length === 0) return;
 
+  const huntTheme = getArenaTheme(state.config.arenaThemeId);
   const runIndividualHunt = (
     hunter: TributeState
   ): { meatLbs: number; deer: number; rabbits: number; grooslings: number } => {
@@ -3980,7 +3780,7 @@ function handleDayFoodHunting(
       else if (w.style === 'melee') weaponBonus = 0.16;
     }
 
-    let huntChance = Math.min(1, baseChance + weaponBonus);
+    let huntChance = Math.min(1, (baseChance + weaponBonus) * huntTheme.scarcity.foodHuntMultiplier);
     if (isFoggy) {
       huntChance *= 0.5;
     }
@@ -4037,6 +3837,9 @@ function handleDayFoodHunting(
 
   const atCornucopia = hunters[0].location === 'cornucopia';
   const hNames = formatTributeNames(hunters);
+  const largeGame = huntTheme.huntingGame.large;
+  const smallGame = huntTheme.huntingGame.small;
+  const birdGame = huntTheme.huntingGame.bird;
   if (totalRegMeat + totalGrooslingMeat > 0) {
     // Distribute total caught lbs evenly in whole pounds across ALL living members of the team
     const regDist = distributeMeatLbsToParty(allLiving, Math.round(totalRegMeat), false);
@@ -4046,19 +3849,19 @@ function handleDayFoodHunting(
 
     const catchDescs: string[] = [];
     if (totalDeer === 1) {
-      catchDescs.push('a deer (60 lbs)');
+      catchDescs.push(`${largeGame.article} ${largeGame.singular} (60 lbs)`);
     } else if (totalDeer > 1) {
-      catchDescs.push(`${countWord(totalDeer)} deer (${totalDeer * 60} lbs)`);
+      catchDescs.push(`${countWord(totalDeer)} ${largeGame.plural} (${totalDeer * 60} lbs)`);
     }
     if (totalRabbits === 1) {
-      catchDescs.push('a wild rabbit (4 lbs)');
+      catchDescs.push(`${smallGame.article} ${smallGame.singular} (4 lbs)`);
     } else if (totalRabbits > 1) {
-      catchDescs.push(`${countWord(totalRabbits)} rabbits (${totalRabbits * 4} lbs)`);
+      catchDescs.push(`${countWord(totalRabbits)} ${smallGame.plural} (${totalRabbits * 4} lbs)`);
     }
     if (totalGrooslings === 1) {
-      catchDescs.push('a groosling (5 lbs)');
+      catchDescs.push(`${birdGame.article} ${birdGame.singular} (5 lbs)`);
     } else if (totalGrooslings > 1) {
-      catchDescs.push(`${countWord(totalGrooslings)} grooslings (${totalGrooslings * 5} lbs)`);
+      catchDescs.push(`${countWord(totalGrooslings)} ${birdGame.plural} (${totalGrooslings * 5} lbs)`);
     }
     const catchList = formatNameList(catchDescs);
     const discUnit = totalDiscarded === 1 ? 'lb' : 'lbs';
@@ -4075,8 +3878,8 @@ function handleDayFoodHunting(
         category: 'supply',
         text: atCornucopia
           ? pickRandom([
-              `${hNames} ${pv(hunters, 'spots', 'spot')} ${totalDeer === 1 ? 'a stray deer' : `${countWord(totalDeer)} stray deer`} near the treeline edging the Cornucopia and ${pv(hunters, 'brings', 'bring')} ${totalDeer === 1 ? 'it' : 'them'} down for ${totalDeer * 60} lbs of meat${excessNote}.`,
-              `${hNames} ${pv(hunters, 'takes', 'take')} down ${catchList} wandering along the Cornucopia's grassy outskirts${excessNote}.`,
+              `${hNames} ${pv(hunters, 'spots', 'spot')} ${totalDeer === 1 ? `a stray ${largeGame.singular}` : `${countWord(totalDeer)} stray ${largeGame.plural}`} near the outer edge of the Cornucopia and ${pv(hunters, 'brings', 'bring')} ${totalDeer === 1 ? 'it' : 'them'} down for ${totalDeer * 60} lbs of meat${excessNote}.`,
+              `${hNames} ${pv(hunters, 'takes', 'take')} down ${catchList} wandering along the Cornucopia's perimeter${excessNote}.`,
             ])
           : pickRandom([
               `${hNames} ${pv(hunters, 'brings', 'bring')} down ${catchList}${excessNote}.`,
@@ -4092,13 +3895,13 @@ function handleDayFoodHunting(
         category: 'supply',
         text: atCornucopia
           ? pickRandom([
-              `${hNames} ${pv(hunters, 'ventures', 'venture')} to the treeline edge around the Cornucopia and ${pv(hunters, 'catches', 'catch')} ${catchList}${excessNote}.`,
-              `${hNames} ${pv(hunters, 'forages', 'forage')} along the grassy outskirts of the Cornucopia, bagging ${catchList}${excessNote}.`,
+              `${hNames} ${pv(hunters, 'ventures', 'venture')} to the perimeter around the Cornucopia and ${pv(hunters, 'catches', 'catch')} ${catchList}${excessNote}.`,
+              `${hNames} ${pv(hunters, 'forages', 'forage')} along the outskirts of the Cornucopia, bagging ${catchList}${excessNote}.`,
               `${hNames} ${pv(hunters, 'flushes', 'flush')} game along the Cornucopia's perimeter and ${pv(hunters, 'returns', 'return')} with ${catchList}${excessNote}.`,
             ])
           : pickRandom([
               `${hNames} ${pv(hunters, 'hunts', 'hunt')} successfully and ${pv(hunters, 'catches', 'catch')} ${catchList}${excessNote}.`,
-              `${hNames} ${pv(hunters, 'forages', 'forage')} and ${pv(hunters, 'hunts', 'hunt')} through the brush, bagging ${catchList}${excessNote}.`,
+              `${hNames} ${pv(hunters, 'forages', 'forage')} and ${pv(hunters, 'hunts', 'hunt')} through ${locText(state, hunters[0].location)}, bagging ${catchList}${excessNote}.`,
               `${hNames} ${pv(hunters, 'returns', 'return')} from a successful hunt with ${catchList}${excessNote}.`,
               `Tracking game, ${hNames} ${pv(hunters, 'manages', 'manage')} to catch ${catchList}${excessNote}.`,
             ]),
@@ -4112,13 +3915,13 @@ function handleDayFoodHunting(
       category: 'supply',
       text: atCornucopia
         ? pickRandom([
-            `${hNames} ${pv(hunters, 'searches', 'search')} the grassy outskirts of the Cornucopia for food, but ${pv(hunters, 'returns', 'return')} empty-handed.`,
-            `${hNames} ${pv(hunters, 'combs', 'comb')} the treeline edge around the Cornucopia without catching any game.`,
+            `${hNames} ${pv(hunters, 'searches', 'search')} the outskirts of the Cornucopia for food, but ${pv(hunters, 'returns', 'return')} empty-handed.`,
+            `${hNames} ${pv(hunters, 'combs', 'comb')} the perimeter around the Cornucopia without catching any game.`,
             `Little game ventures near the Cornucopia today—${hNames} ${pv(hunters, 'comes', 'come')} back empty-handed.`,
           ])
         : pickRandom([
-            `${hNames} ${pv(hunters, 'searches', 'search')} for game, but ${pv(hunters, 'returns', 'return')} empty-handed.`,
-            `${hNames} ${pv(hunters, 'spends', 'spend')} hours stalking the brush without catching any food.`,
+            `${hNames} ${pv(hunters, 'searches', 'search')} ${locText(state, hunters[0].location)} for game, but ${pv(hunters, 'returns', 'return')} empty-handed.`,
+            `${hNames} ${pv(hunters, 'spends', 'spend')} hours stalking ${locText(state, hunters[0].location)} without catching any food.`,
             `Game is scarce today—${hNames} ${pv(hunters, 'comes', 'come')} back from hunting with nothing.`,
             `${hNames} ${pv(hunters, 'tracks', 'track')} signs of wildlife for miles, only to come up empty-handed.`,
           ]),
@@ -4152,11 +3955,17 @@ function handleDayWaterHunting(
     return;
   }
 
+  const waterTheme = getArenaTheme(state.config.arenaThemeId);
   // Every eligible tribute on the team rolls to find water; if at least 1 succeeds, the whole team gets water
   let foundWater = false;
   for (const m of searchers) {
     const chance =
-      loc === 'lake' ? 1.0 : Math.min(0.95, Math.max(0.05, 0.65 + m.int * 0.075));
+      loc === 'lake'
+        ? 1.0
+        : Math.min(
+            0.95,
+            Math.max(0.05, (0.65 + m.int * 0.075) * waterTheme.scarcity.waterSearchMultiplier)
+          );
     if (rollChance(chance)) {
       foundWater = true;
       break;
@@ -4164,7 +3973,10 @@ function handleDayWaterHunting(
   }
 
   const lNames = formatTributeNames(allLiving);
-  const waterSource = loc === 'lake' ? 'the lake' : 'a nearby stream';
+  const waterSource =
+    loc === 'lake'
+      ? waterTheme.scarcity.lakeWaterSource
+      : waterTheme.scarcity.otherWaterSource;
   const hasFilter = partyHasWaterFilter(allLiving);
   if (foundWater) {
     for (const m of allLiving) {
@@ -4194,9 +4006,9 @@ function handleDayWaterHunting(
       id: nextId('log'),
       category: 'supply',
       text: pickRandom([
-        `${lNames} ${pv(allLiving, 'searches', 'search')} ${LOCATION_LABELS[loc]} for water, but ${pv(allLiving, 'comes', 'come')} up dry.`,
-        `${lNames} ${pv(allLiving, 'scours', 'scour')} ${LOCATION_LABELS[loc]} for a water source without finding a drop.`,
-        `Despite searching ${LOCATION_LABELS[loc]}, ${lNames} ${pv(allLiving, 'fails', 'fail')} to locate any water.`,
+        `${lNames} ${pv(allLiving, 'searches', 'search')} ${locText(state, loc)} for water, but ${pv(allLiving, 'comes', 'come')} up dry.`,
+        `${lNames} ${pv(allLiving, 'scours', 'scour')} ${locText(state, loc)} for a water source without finding a drop.`,
+        `Despite searching ${locText(state, loc)}, ${lNames} ${pv(allLiving, 'fails', 'fail')} to locate any water.`,
       ]),
       involvedIds: allLiving.map((m) => m.id),
       isRoutineSustenance: true,
@@ -4302,6 +4114,7 @@ export function advanceSimulation(prevState: EngineState): {
       allRevenges: (state.revengeHistory ?? []).map((r) => ({ ...r })),
       allTrophies,
       finalEventType: state.finalEventType,
+      finalEventDisplayName: state.finalEventDisplayName ?? null,
       orgyCount: state.orgyCount ?? 0,
       gameAchievementFlags: { ...state.achievementFlags },
     };
@@ -4485,8 +4298,17 @@ export function advanceSimulation(prevState: EngineState): {
       });
     }
 
-    // Check for "Two Victors from the Same District" Gamemaker rule change at start of Day (25% or fewer starting tributes left)
-    if (!state.twoSameDistrictVictorsRuleActive) {
+    // Check for Gamemaker-queued or organic "Two Victors from the Same District" rule change at start of Day
+    if (!state.twoSameDistrictVictorsRuleActive && state.gamemakerOverrides?.queueTwoVictorRule) {
+      state.twoSameDistrictVictorsRuleActive = true;
+      state.gamemakerTwoVictorOutcome = state.gamemakerOverrides.queueTwoVictorRule;
+      state.gamemakerOverrides.queueTwoVictorRule = null;
+      introLogs.push({
+        id: nextId('log'),
+        category: 'social',
+        text: `A stunning Gamemaker broadcast echoes across the arena: the rules have been changed! Two tributes from the same district may now win the Hunger Games together.`,
+      });
+    } else if (!state.twoSameDistrictVictorsRuleActive) {
       const livingDayStart = state.tributeOrder
         .map((id) => state.tributes[id])
         .filter((t) => t.alive);
@@ -5339,6 +5161,18 @@ export function advanceSimulation(prevState: EngineState): {
       ]),
     });
   }
+
+  // Check for Gamemaker-queued "Two Victors from the Same District" rule change at start of Night
+  if (!state.twoSameDistrictVictorsRuleActive && state.gamemakerOverrides?.queueTwoVictorRule) {
+    state.twoSameDistrictVictorsRuleActive = true;
+    state.gamemakerTwoVictorOutcome = state.gamemakerOverrides.queueTwoVictorRule;
+    state.gamemakerOverrides.queueTwoVictorRule = null;
+    introLogs.push({
+      id: nextId('log'),
+      category: 'social',
+      text: `A stunning Gamemaker broadcast echoes across the night sky: the rules have been changed! Two tributes from the same district may now win the Hunger Games together.`,
+    });
+  }
   // Beginning of Night: determine location changes for all parties first
   const arrivalLogsByLoc = createLocationLogBuckets();
   const barrierLogsByLoc = createLocationLogBuckets();
@@ -6040,6 +5874,13 @@ export function applyGamemakerAction(
       ...state.gamemakerOverrides,
       ...action.overrides,
     };
+    if (
+      state.twoSameDistrictVictorsRuleActive &&
+      action.overrides.queueTwoVictorRule !== undefined
+    ) {
+      state.gamemakerTwoVictorOutcome = action.overrides.queueTwoVictorRule;
+      state.gamemakerOverrides.queueTwoVictorRule = null;
+    }
     return {
       engineState: state,
       rosterSnapshot: buildRosterSnapshot(state),

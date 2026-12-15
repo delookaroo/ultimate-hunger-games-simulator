@@ -3,7 +3,6 @@ import {
   Courage,
   CriticalInjury,
   EngineState,
-  LOCATION_LABELS,
   LocationId,
   LogEntry,
   StatKey,
@@ -12,6 +11,11 @@ import {
   TributeState,
   WEAPONS,
 } from './types';
+import { getArenaTheme, getThemeLocationNarrative } from './arenaThemes';
+
+function locText(state: EngineState, loc: LocationId): string {
+  return getThemeLocationNarrative(state.config.arenaThemeId, loc);
+}
 import {
   addFoodToTribute,
   addInsanityPoints,
@@ -2753,7 +2757,7 @@ export function resolvePendingSpares(
         logs.push({
           id: nextId('log'),
           category: 'combat',
-          text: `${loser.name} manages to crawl away wounded into ${LOCATION_LABELS[dest]} amid the chaos.`,
+          text: `${loser.name} manages to crawl away wounded into ${locText(state, dest)} amid the chaos.`,
           involvedIds: [loser.id],
         });
       } else {
@@ -4907,7 +4911,7 @@ export function resolveTeamVsTeamCombat(
           category: 'movement',
           text:
             destA && destB
-              ? `After the brutal exchange, both sides break off—${formatTributeNames(activeA)} ${pv(activeA, 'retreats', 'retreat')} into ${LOCATION_LABELS[destA]} while ${formatTributeNames(activeB)} ${pv(activeB, 'flees', 'flee')} into ${LOCATION_LABELS[destB]}.`
+              ? `After the brutal exchange, both sides break off—${formatTributeNames(activeA)} ${pv(activeA, 'retreats', 'retreat')} into ${locText(state, destA)} while ${formatTributeNames(activeB)} ${pv(activeB, 'flees', 'flee')} into ${locText(state, destB)}.`
               : `After the fierce exchange, both ${formatTributeNames(activeA)} and ${formatTributeNames(activeB)} break off and retreat in opposite directions.`,
           involvedIds: [...activeA.map((p) => p.id), ...activeB.map((t) => t.id)],
         });
@@ -4944,7 +4948,7 @@ export function resolveTeamVsTeamCombat(
               // Let them go (good deed for team leader)
               for (const t of tSide) recordCombatFlee(t);
               const dest = relocatePartyOffCornucopia(tSide);
-              const destSuffix = dest ? ` into ${LOCATION_LABELS[dest]}` : '';
+              const destSuffix = dest ? ` into ${locText(state, dest)}` : '';
               recordGoodDeed(pLead, tLead, state, 'letting them run away');
               logs.push({
                 id: nextId('log'),
@@ -5846,7 +5850,7 @@ export function resolveCornucopiaFight(
           logs.push({
             id: nextId('log'),
             category: 'movement',
-            text: `${formatTributeNames(group)} ${pv(group, 'slips', 'slip')} away from the Cornucopia unchallenged into ${LOCATION_LABELS[dest]}.`,
+            text: `${formatTributeNames(group)} ${pv(group, 'slips', 'slip')} away from the Cornucopia unchallenged into ${locText(state, dest)}.`,
             involvedIds: group.map((sw) => sw.id),
           });
         }
@@ -5881,7 +5885,7 @@ export function resolveCornucopiaFight(
               recordEscapedSwiper(sw);
             }
             const destLabel =
-              escaped.length > 0 ? LOCATION_LABELS[escaped[0].location] : 'the arena';
+              escaped.length > 0 ? locText(state, escaped[0].location) : 'the arena';
             logs.push({
               id: nextId('log'),
               category: 'movement',
@@ -6173,7 +6177,7 @@ export function resolveCornucopiaFight(
         logs.push({
           id: nextId('log'),
           category: 'movement',
-          text: `${sw.name} breaks away after the first clash and flees into ${LOCATION_LABELS[dest]}.`,
+          text: `${sw.name} breaks away after the first clash and flees into ${locText(state, dest)}.`,
           involvedIds: [sw.id],
         });
       }
@@ -6185,7 +6189,7 @@ export function resolveCornucopiaFight(
       logs.push({
         id: nextId('log'),
         category: 'movement',
-        text: `${sw.name} slips away from the Cornucopia unchallenged into ${LOCATION_LABELS[dest]}.`,
+        text: `${sw.name} slips away from the Cornucopia unchallenged into ${locText(state, dest)}.`,
         involvedIds: [sw.id],
       });
     }
@@ -6526,7 +6530,7 @@ export function resolveCornucopiaFight(
               logs.push({
                 id: nextId('log'),
                 category: 'movement',
-                text: `${pLeader.name} lets ${formatTributeNames(targetSide)} go, and ${formatTributeNames(targetSide)} ${pv(targetSide, 'flees', 'flee')} the Cornucopia into ${LOCATION_LABELS[destT]}.`,
+                text: `${pLeader.name} lets ${formatTributeNames(targetSide)} go, and ${formatTributeNames(targetSide)} ${pv(targetSide, 'flees', 'flee')} the Cornucopia into ${locText(state, destT)}.`,
                 involvedIds: [...persuaderSide.map((p) => p.id), ...targetSide.map((t) => t.id)],
               });
             } else {
@@ -6558,7 +6562,7 @@ export function resolveCornucopiaFight(
               logs.push({
                 id: nextId('log'),
                 category: 'movement',
-                text: `With the truce rejected, ${formatTributeNames(persuaderSide)} ${pv(persuaderSide, 'breaks', 'break')} away from the Cornucopia into ${LOCATION_LABELS[destP]}!`,
+                text: `With the truce rejected, ${formatTributeNames(persuaderSide)} ${pv(persuaderSide, 'breaks', 'break')} away from the Cornucopia into ${locText(state, destP)}!`,
                 involvedIds: [...persuaderSide.map((p) => p.id), ...targetSide.map((t) => t.id)],
               });
             } else {
@@ -6582,7 +6586,7 @@ export function resolveCornucopiaFight(
         logs.push({
           id: nextId('log'),
           category: 'movement',
-          text: `${formatTributeNames(sideA)} and ${formatTributeNames(sideB)} both disengage from the Cornucopia—${formatTributeNames(sideA)} ${pv(sideA, 'retreats', 'retreat')} into ${LOCATION_LABELS[destA]} and ${formatTributeNames(sideB)} ${pv(sideB, 'flees', 'flee')} into ${LOCATION_LABELS[destB]}.`,
+          text: `${formatTributeNames(sideA)} and ${formatTributeNames(sideB)} both disengage from the Cornucopia—${formatTributeNames(sideA)} ${pv(sideA, 'retreats', 'retreat')} into ${locText(state, destA)} and ${formatTributeNames(sideB)} ${pv(sideB, 'flees', 'flee')} into ${locText(state, destB)}.`,
           involvedIds: [...sideA.map((p) => p.id), ...sideB.map((p) => p.id)],
         });
       } else if (actionA === 'fight' && actionB === 'fight') {
@@ -6664,7 +6668,7 @@ export function resolveCornucopiaFight(
             logs.push({
               id: nextId('log'),
               category: 'movement',
-              text: `Using the opening bought by the sacrifice, ${formatTributeNames(aliveSaved)} ${pv(aliveSaved, 'keeps', 'keep')} running and ${pv(aliveSaved, 'escapes', 'escape')} the Cornucopia into ${LOCATION_LABELS[fleeDest]}.`,
+              text: `Using the opening bought by the sacrifice, ${formatTributeNames(aliveSaved)} ${pv(aliveSaved, 'keeps', 'keep')} running and ${pv(aliveSaved, 'escapes', 'escape')} the Cornucopia into ${locText(state, fleeDest)}.`,
               involvedIds: [
                 ...aliveSaved.map((r) => r.id),
                 ...alivePursuers.map((c) => c.id),
@@ -6698,7 +6702,7 @@ export function resolveCornucopiaFight(
           logs.push({
             id: nextId('log'),
             category: 'movement',
-            text: `${formatTributeNames(escaped)} ${pv(escaped, 'outruns', 'outrun')} ${formatTributeNames(chasers)} and ${pv(escaped, 'flees', 'flee')} the Cornucopia into ${LOCATION_LABELS[dest]}.`,
+            text: `${formatTributeNames(escaped)} ${pv(escaped, 'outruns', 'outrun')} ${formatTributeNames(chasers)} and ${pv(escaped, 'flees', 'flee')} the Cornucopia into ${locText(state, dest)}.`,
             involvedIds: [...escaped.map((r) => r.id), ...chasers.map((c) => c.id)],
           });
         } else {
@@ -6753,7 +6757,7 @@ export function resolveCornucopiaFight(
             logs.push({
               id: nextId('log'),
               category: 'combat',
-              text: `${formatTributeNames(stayEscaped)} ${pv(stayEscaped, 'outruns', 'outrun')} ${formatTributeNames(chasers)} and ${pv(stayEscaped, 'flees', 'flee')} the Cornucopia into ${LOCATION_LABELS[dest]}, while ${formatTributeNames(caught)} ${pv(caught, 'is', 'are')} caught by ${formatTributeNames(chasers)}!`,
+              text: `${formatTributeNames(stayEscaped)} ${pv(stayEscaped, 'outruns', 'outrun')} ${formatTributeNames(chasers)} and ${pv(stayEscaped, 'flees', 'flee')} the Cornucopia into ${locText(state, dest)}, while ${formatTributeNames(caught)} ${pv(caught, 'is', 'are')} caught by ${formatTributeNames(chasers)}!`,
               involvedIds: [...runners.map((r) => r.id), ...chasers.map((c) => c.id)],
             });
           } else {
@@ -6978,7 +6982,7 @@ export function preRollRandomEncounter(
 ): RandomEncounterPreRoll {
   const randomEncounterProb = Math.min(
     1,
-    (state.config.randomEncounterChance / 100) * (state.isBloodMoon ? 2 : 1)
+    (state.config.randomEncounterChance / 100) * (state.isBloodMoon ? 4 : 1)
   );
   if (!rollChance(randomEncounterProb)) {
     return { occurred: false, isGood: false };
@@ -7044,26 +7048,26 @@ export function preRollRandomEncounter(
     const specialBadRoll = Math.random();
     let kind: RandomEncounterPreRoll['kind'];
     if (state.isBloodMoon) {
-      // Blood Moon adds Dire Wolf at 10% (twice as likely as boar 5% or bear 5%)
-      if (specialBadRoll < 0.05) {
-        kind = 'snake';
-      } else if (specialBadRoll < 0.1) {
-        kind = 'boar';
-      } else if (specialBadRoll < 0.15) {
-        kind = 'bear';
-      } else if (specialBadRoll < 0.25) {
-        kind = 'dire_wolf';
-      } else if (specialBadRoll < 0.26) {
-        kind = 'quicksand';
-      } else {
-        const options: RandomEncounterPreRoll['kind'][] = [
-          'tracker_jackers',
-          'jabber_jays',
-          'poison_berries',
-        ];
-        if (combinedTrapCandidates.length > 0) options.push('enemy_trap');
-        kind = pickRandom(options);
+      // Blood Moon: every standard bad encounter (snake, boar, bear, quicksand, tracker_jackers,
+      // jabber_jays, poison_berries, and enemy_trap when present) has equal weight (1),
+      // while Dire Wolves are 4x as likely (weight 4) as any single other bad encounter!
+      const bloodMoonPool: RandomEncounterPreRoll['kind'][] = [
+        'snake',
+        'boar',
+        'bear',
+        'quicksand',
+        'tracker_jackers',
+        'jabber_jays',
+        'poison_berries',
+        'dire_wolf',
+        'dire_wolf',
+        'dire_wolf',
+        'dire_wolf',
+      ];
+      if (combinedTrapCandidates.length > 0) {
+        bloodMoonPool.push('enemy_trap');
       }
+      kind = pickRandom(bloodMoonPool);
     } else if (specialBadRoll < 0.05) {
       kind = 'snake';
     } else if (specialBadRoll < 0.1) {
@@ -7576,7 +7580,7 @@ export function resolveChaseWithOptionalTrapLure(
       const rNames = formatTributeNames(escaped);
       const fNames = formatTributeNames(livingFighters);
       const dest = relocateIfFleeingCornucopia(escaped);
-      const destSuffix = dest ? ` into ${LOCATION_LABELS[dest]}` : '';
+      const destSuffix = dest ? ` into ${locText(state, dest)}` : '';
       logs.push({
         id: nextId('log'),
         category: 'movement',
@@ -7950,7 +7954,7 @@ export function resolveChaseWithOptionalTrapLure(
   }
   markFledFromEncounterRespects(state, stayEscaped);
   const escapedDest = relocateIfFleeingCornucopia(stayEscaped);
-  const escapedDestSuffix = escapedDest ? ` into ${LOCATION_LABELS[escapedDest]}` : '';
+  const escapedDestSuffix = escapedDest ? ` into ${locText(state, escapedDest)}` : '';
 
   if (stayEscaped.length > 0) {
     const eNames = formatTributeNames(stayEscaped);
@@ -8157,7 +8161,7 @@ export function resolveChaseWithOptionalTrapLure(
         }
         markFledFromEncounterRespects(state, aliveSaved);
         const fleeDest = relocateIfFleeingCornucopia(aliveSaved);
-        const fleeDestSuffix = fleeDest ? ` into ${LOCATION_LABELS[fleeDest]}` : '';
+        const fleeDestSuffix = fleeDest ? ` into ${locText(state, fleeDest)}` : '';
         logs.push({
           id: nextId('log'),
           category: 'movement',
@@ -8381,7 +8385,7 @@ export function resolveChaseWithOptionalTrapLure(
       runnersChoseToFleeAfterSkirmish = true;
       for (const r of activeFightingRunners) recordCombatFlee(r);
       const fleeDest = relocateIfFleeingCornucopia(activeFightingRunners);
-      const fleeDestSuffix = fleeDest ? ` into ${LOCATION_LABELS[fleeDest]}` : '';
+      const fleeDestSuffix = fleeDest ? ` into ${locText(state, fleeDest)}` : '';
       const fleeText = allSavedBySacrifice
         ? `Using the opening bought by the sacrifice, ${formatTributeNames(activeFightingRunners)} ${pv(activeFightingRunners, 'keeps', 'keep')} running and ${pv(activeFightingRunners, 'escapes', 'escape')}${fleeDestSuffix} before ${formatTributeNames(activeChasers)} can close in.`
         : anySavedBySacrifice
@@ -9563,12 +9567,13 @@ function resolveWildlifeCombat(
 ): boolean {
   const remaining = activeParty.filter((m) => m.alive);
   if (remaining.length === 0) return false;
+  const theme = getArenaTheme(state.config.arenaThemeId);
   const animalLabel =
     animalKind === 'boar'
-      ? 'wild boar'
+      ? theme.hostileWildlife.boar.name
       : animalKind === 'dire_wolf'
       ? 'blood-crazed dire wolf'
-      : 'massive bear';
+      : theme.hostileWildlife.bear.name;
   let animalAlive = true;
 
   beginDeferredRespects(state);
@@ -9668,10 +9673,10 @@ function resolveWildlifeCombat(
           category: 'hazard',
           text:
             animalKind === 'boar'
-              ? `The ${animalLabel} gores ${fighter.name} in the ${bp} before ${fp.subj} can scramble away!`
+              ? `The ${animalLabel} ${theme.hostileWildlife.boar.encounterVerb} ${fighter.name} in the ${bp} before ${fp.subj} can scramble away!`
               : animalKind === 'dire_wolf'
               ? `The ${animalLabel} sinks its fangs into ${fighter.name}'s ${bp}, knocking ${fp.obj} out of the fight!`
-              : `The ${animalLabel} swipes ${fighter.name} across the ${bp}, knocking ${fp.obj} out of the fight!`,
+              : `The ${animalLabel} ${theme.hostileWildlife.bear.encounterVerb} ${fighter.name} across the ${bp}, knocking ${fp.obj} out of the fight!`,
           involvedIds: [fighter.id],
         });
         applyCriticalInjury(
@@ -9696,7 +9701,7 @@ function resolveWildlifeCombat(
           category: 'hazard',
           text:
             animalKind === 'boar'
-              ? `The ${animalLabel} charges and gores ${fighter.name} to death!`
+              ? `The ${animalLabel} charges and kills ${fighter.name}!`
               : animalKind === 'dire_wolf'
               ? `The ${animalLabel} lunges at ${fighter.name}'s throat and tears ${getPronouns(fighter).obj} apart!`
               : `The ${animalLabel} overpowers ${fighter.name} and mauls ${getPronouns(fighter).obj} to death!`,
@@ -9706,10 +9711,10 @@ function resolveWildlifeCombat(
           state,
           fighter,
           animalKind === 'boar'
-            ? 'gored to death by a wild boar'
+            ? theme.hostileWildlife.boar.deathCause
             : animalKind === 'dire_wolf'
             ? 'torn apart by a dire wolf'
-            : 'mauled to death by a bear',
+            : theme.hostileWildlife.bear.deathCause,
           phaseLabel,
           logs
         );
@@ -9741,12 +9746,14 @@ export function resolveRandomEncounterForParty(
     return { skipFoodHunting, forcedMutualSpot, hasTrackerJackers, avoidTargetIds };
   }
 
+  const theme = getArenaTheme(state.config.arenaThemeId);
   if (preRoll.kind === 'jabber_jays') {
     forcedMutualSpot = true;
+    const jayName = theme.hazards.jabberJaysName;
     logs.push({
       id: nextId('log'),
       category: 'hazard',
-      text: `A flock of jabber jays circles ${formatTributeNames(activeParty)}, mimicking the agonizing screams of loved ones.`,
+      text: `A flock of ${jayName} circles ${formatTributeNames(activeParty)}, mimicking the agonizing screams of loved ones.`,
       involvedIds: activeParty.map((p) => p.id),
     });
     for (const p of activeParty) {
@@ -9756,7 +9763,7 @@ export function resolveRandomEncounterForParty(
           state,
           p,
           1,
-          `${p.name} is tormented by the jabber jays' mimicry`,
+          `${p.name} is tormented by the ${jayName}' mimicry`,
           logs,
           phaseLabel
         );
@@ -9898,6 +9905,7 @@ export function resolveRandomEncounterForParty(
       }
     }
   } else if (preRoll.kind === 'poison_berries') {
+    const berryName = theme.hazards.poisonBerriesName;
     const recognized =
       state.config.nightlockForAll ||
       activeParty.some(
@@ -9914,9 +9922,9 @@ export function resolveRandomEncounterForParty(
         id: nextId('log'),
         category: 'supply',
         text: pickRandom([
-          `${pNames} ${pv(activeParty, 'spots', 'spot')} deadly nightlock berries and carefully ${pv(activeParty, 'pockets', 'pocket')} some without eating them.`,
-          `${pNames} ${pv(activeParty, 'recognizes', 'recognize')} the dark sheen of nightlock berries and ${pv(activeParty, 'tucks', 'tuck')} a handful away for later use.`,
-          `Careful not to crush the skins, ${pNames} ${pv(activeParty, 'collects', 'collect')} a small pouch of lethal nightlock berries.`,
+          `${pNames} ${pv(activeParty, 'spots', 'spot')} deadly ${berryName} and carefully ${pv(activeParty, 'pockets', 'pocket')} some without eating them.`,
+          `${pNames} ${pv(activeParty, 'recognizes', 'recognize')} lethal ${berryName} and ${pv(activeParty, 'tucks', 'tuck')} a handful away for later use.`,
+          `Careful not to crush the skins, ${pNames} ${pv(activeParty, 'collects', 'collect')} a small pouch of lethal ${berryName}.`,
         ]),
         involvedIds: activeParty.map((p) => p.id),
       });
@@ -9932,13 +9940,13 @@ export function resolveRandomEncounterForParty(
         logs.push({
           id: nextId('log'),
           category: 'hazard',
-          text: `Desperate from starvation, ${tester.name} eats unrecognized berries—they are lethal nightlock, killing ${tester.name} within seconds.`,
+          text: `Desperate from starvation, ${tester.name} eats unrecognized forage—it turns out to be lethal ${berryName}, killing ${tester.name} within seconds.`,
           involvedIds: [tester.id],
         });
         killTribute(
           state,
           tester,
-          'died after eating poisonous nightlock berries',
+          `died after eating poisonous ${berryName}`,
           phaseLabel,
           logs
         );
@@ -9949,7 +9957,7 @@ export function resolveRandomEncounterForParty(
           logs.push({
             id: nextId('log'),
             category: 'supply',
-            text: `Knowing now that the berries are fatal, ${formatTributeNames(remaining)} ${pv(remaining, 'gathers', 'gather')} a handful before moving on.`,
+            text: `Knowing now that the ${berryName} are fatal, ${formatTributeNames(remaining)} ${pv(remaining, 'gathers', 'gather')} a handful before moving on.`,
             involvedIds: remaining.map((r) => r.id),
           });
         }
@@ -9958,9 +9966,9 @@ export function resolveRandomEncounterForParty(
           id: nextId('log'),
           category: 'supply',
           text: pickRandom([
-            `${pNames} ${pv(activeParty, 'stumbles', 'stumble')} across unfamiliar berries and ${pv(activeParty, 'leaves', 'leave')} them untouched.`,
-            `${pNames} ${pv(activeParty, 'notices', 'notice')} dark, unfamiliar berries on a low branch and wisely ${pv(activeParty, 'walks', 'walk')} away.`,
-            `Not willing to gamble on mystery berries, ${pNames} ${pv(activeParty, 'leaves', 'leave')} the bush alone.`,
+            `${pNames} ${pv(activeParty, 'stumbles', 'stumble')} across unfamiliar wild forage and ${pv(activeParty, 'leaves', 'leave')} it untouched.`,
+            `${pNames} ${pv(activeParty, 'notices', 'notice')} suspicious, dark berries nearby and wisely ${pv(activeParty, 'walks', 'walk')} away.`,
+            `Not willing to gamble on mystery plants, ${pNames} ${pv(activeParty, 'leaves', 'leave')} the patch alone.`,
           ]),
           involvedIds: activeParty.map((p) => p.id),
         });
@@ -10443,6 +10451,7 @@ export function resolveRandomEncounterForParty(
       });
     }
   } else if (preRoll.kind === 'snake') {
+    const snakeDef = theme.hostileWildlife.snake;
     for (const m of activeParty) recordHazardEncounter(m);
     const failedMembers = state.isBloodMoon
       ? [...activeParty]
@@ -10453,7 +10462,7 @@ export function resolveRandomEncounterForParty(
       logs.push({
         id: nextId('log'),
         category: 'hazard',
-        text: `${formatTributeNames(activeParty)} ${pv(activeParty, 'spots', 'spot')} a coiled venomous snake in the brush and ${pv(activeParty, 'steps', 'step')} safely around it.`,
+        text: `${formatTributeNames(activeParty)} ${pv(activeParty, 'spots', 'spot')} a coiled ${snakeDef.name} ahead and ${pv(activeParty, 'steps', 'step')} safely around it.`,
         involvedIds: activeParty.map((m) => m.id),
       });
     } else {
@@ -10463,7 +10472,7 @@ export function resolveRandomEncounterForParty(
         logs.push({
           id: nextId('log'),
           category: 'hazard',
-          text: `${victim.name} nearly steps on a venomous snake, but leaps back just in time to dodge its fangs!`,
+          text: `${victim.name} nearly steps on a ${snakeDef.name}, but leaps back just in time to dodge its strike!`,
           involvedIds: [victim.id],
         });
       } else if (rollChance(0.5)) {
@@ -10471,14 +10480,14 @@ export function resolveRandomEncounterForParty(
           id: nextId('log'),
           category: 'hazard',
           text: state.isBloodMoon
-            ? `Frenzied under the Blood Moon, a venomous snake lunges aggressively from the dark and bites ${victim.name}, killing ${vp.obj} within moments!`
-            : `A deadly venomous snake lunges from the undergrowth and bites ${victim.name}, killing ${vp.obj} within moments!`,
+            ? `Frenzied under the Blood Moon, a ${snakeDef.name} lunges aggressively from the dark and strikes ${victim.name}, killing ${vp.obj} within moments!`
+            : `A deadly ${snakeDef.name} lunges from cover and strikes ${victim.name}, killing ${vp.obj} within moments!`,
           involvedIds: [victim.id],
         });
         killTribute(
           state,
           victim,
-          'killed by a venomous snake bite',
+          snakeDef.deathCause,
           phaseLabel,
           logs
         );
@@ -10487,8 +10496,8 @@ export function resolveRandomEncounterForParty(
           id: nextId('log'),
           category: 'hazard',
           text: state.isBloodMoon
-            ? `Frenzied under the Blood Moon, a venomous snake strikes ${victim.name} without warning, injecting burning venom into ${vp.poss} bloodstream!`
-            : `A venomous snake strikes ${victim.name}, injecting burning venom into ${vp.poss} bloodstream!`,
+            ? `Frenzied under the Blood Moon, a ${snakeDef.name} strikes ${victim.name} without warning, injecting burning venom into ${vp.poss} bloodstream!`
+            : `A ${snakeDef.name} strikes ${victim.name}, injecting burning venom into ${vp.poss} bloodstream!`,
           involvedIds: [victim.id],
         });
         const poisonStats = shuffle<StatKey>(['str', 'dex', 'int', 'cha']).slice(0, 2) as [
@@ -10510,6 +10519,7 @@ export function resolveRandomEncounterForParty(
       }
     }
   } else if (preRoll.kind === 'boar') {
+    const boarDef = theme.hostileWildlife.boar;
     for (const m of activeParty) recordHazardEncounter(m);
     const isSoloCoward =
       activeParty.length === 1 && activeParty[0].courage === 'cowardly';
@@ -10522,7 +10532,7 @@ export function resolveRandomEncounterForParty(
       logs.push({
         id: nextId('log'),
         category: 'hazard',
-        text: `${c.name} hears a wild boar rooting nearby and quietly slips away before it notices ${getPronouns(c).obj}.`,
+        text: `${c.name} hears a ${boarDef.name} prowling nearby and quietly slips away before it notices ${getPronouns(c).obj}.`,
         involvedIds: [c.id],
       });
     } else {
@@ -10530,13 +10540,14 @@ export function resolveRandomEncounterForParty(
         id: nextId('log'),
         category: 'combat',
         text: state.isBloodMoon
-          ? `Driven rabid by the Blood Moon, a wild boar charges straight at ${formatTributeNames(activeParty)} with no chance to slip away!`
-          : `${formatTributeNames(activeParty)} ${pv(activeParty, 'crosses', 'cross')} paths with an aggressive wild boar and ${pv(activeParty, 'moves', 'move')} in to take it down!`,
+          ? `Driven rabid by the Blood Moon, a ${boarDef.name} charges straight at ${formatTributeNames(activeParty)} with no chance to slip away!`
+          : `${formatTributeNames(activeParty)} ${pv(activeParty, 'crosses', 'cross')} paths with an aggressive ${boarDef.name} and ${pv(activeParty, 'moves', 'move')} in to take it down!`,
         involvedIds: activeParty.map((m) => m.id),
       });
       resolveWildlifeCombat(state, activeParty, 'boar', 3, logs, phaseLabel);
     }
   } else if (preRoll.kind === 'bear') {
+    const bearDef = theme.hostileWildlife.bear;
     for (const m of activeParty) recordHazardEncounter(m);
     const failedMembers = state.isBloodMoon
       ? [...activeParty]
@@ -10547,7 +10558,7 @@ export function resolveRandomEncounterForParty(
       logs.push({
         id: nextId('log'),
         category: 'hazard',
-        text: `${formatTributeNames(activeParty)} ${pv(activeParty, 'spots', 'spot')} a massive bear prowling nearby and ${pv(activeParty, 'backs', 'back')} away quietly.`,
+        text: `${formatTributeNames(activeParty)} ${pv(activeParty, 'spots', 'spot')} a ${bearDef.name} prowling nearby and ${pv(activeParty, 'backs', 'back')} away quietly.`,
         involvedIds: activeParty.map((m) => m.id),
       });
     } else {
@@ -10563,8 +10574,8 @@ export function resolveRandomEncounterForParty(
           id: nextId('log'),
           category: 'combat',
           text: state.isBloodMoon
-            ? `A massive bear crazed by the Blood Moon bursts from the shadows straight at ${formatTributeNames(activeParty)}, forcing ${pv(activeParty, 'them', 'them')} to stand and fight!`
-            : `${formatTributeNames(activeParty)} ${pv(activeParty, 'stumbles', 'stumble')} right into a massive bear and ${pv(activeParty, 'decides', 'decide')} to stand and fight it!`,
+            ? `A ${bearDef.name} crazed by the Blood Moon bursts from the shadows straight at ${formatTributeNames(activeParty)}, forcing ${pv(activeParty, 'them', 'them')} to stand and fight!`
+            : `${formatTributeNames(activeParty)} ${pv(activeParty, 'stumbles', 'stumble')} right into a ${bearDef.name} and ${pv(activeParty, 'decides', 'decide')} to stand and fight it!`,
           involvedIds: activeParty.map((m) => m.id),
         });
         resolveWildlifeCombat(state, activeParty, 'bear', 15, logs, phaseLabel);
@@ -10578,14 +10589,14 @@ export function resolveRandomEncounterForParty(
           category: 'hazard',
           text:
             others.length > 0
-              ? `${formatTributeNames(activeParty)} ${pv(activeParty, 'stumbles', 'stumble')} into a massive bear and ${pv(activeParty, 'bolts', 'bolt')} in terror! ${slowest.name} falls behind and is mauled to death while ${formatTributeNames(others)} ${pv(others, 'escapes', 'escape')}.`
-              : `${slowest.name} stumbles straight into a massive bear and tries to run, but it overtakes ${sp.obj} and mauls ${sp.obj} to death!`,
+              ? `${formatTributeNames(activeParty)} ${pv(activeParty, 'stumbles', 'stumble')} into a ${bearDef.name} and ${pv(activeParty, 'bolts', 'bolt')} in terror! ${slowest.name} falls behind and is killed while ${formatTributeNames(others)} ${pv(others, 'escapes', 'escape')}.`
+              : `${slowest.name} stumbles straight into a ${bearDef.name} and tries to run, but it overtakes ${sp.obj} and kills ${sp.obj}!`,
           involvedIds: activeParty.map((m) => m.id),
         });
         killTribute(
           state,
           slowest,
-          'mauled to death by a bear while trying to flee',
+          `${bearDef.deathCause} while trying to flee`,
           phaseLabel,
           logs
         );
@@ -10634,6 +10645,8 @@ export function resolveRandomEncounterForParty(
       );
     }
   } else if (preRoll.kind === 'quicksand') {
+    const sinkName = theme.hazards.quicksandName;
+    const sinkCause = theme.hazards.quicksandDeathCause;
     const victim = pickRandom(activeParty);
     const vp = getPronouns(victim);
     recordHazardEncounter(victim);
@@ -10641,14 +10654,14 @@ export function resolveRandomEncounterForParty(
       logs.push({
         id: nextId('log'),
         category: 'hazard',
-        text: `${victim.name} notices a patch of deep quicksand just in time and pulls ${vp.poss} foot back onto solid ground.`,
+        text: `${victim.name} notices a hidden ${sinkName} just in time and pulls ${vp.poss} foot back onto solid ground.`,
         involvedIds: [victim.id],
       });
     } else if (rollChance(getQuicksandStrengthCheckProbability(victim.str))) {
       logs.push({
         id: nextId('log'),
         category: 'hazard',
-        text: `${victim.name} sinks knee-deep into hidden quicksand, but muscles ${vp.refl} free before it can drag ${vp.obj} under!`,
+        text: `${victim.name} plunges into a ${sinkName}, but muscles ${vp.refl} free before it can drag ${vp.obj} under!`,
         involvedIds: [victim.id],
       });
     } else {
@@ -10667,7 +10680,7 @@ export function resolveRandomEncounterForParty(
         logs.push({
           id: nextId('log'),
           category: 'hazard',
-          text: `${victim.name} gets trapped in deep quicksand and cannot break free, until ${rescuedBy.name} grabs ${vp.poss} arms and hauls ${vp.obj} to safety!`,
+          text: `${victim.name} gets trapped in a ${sinkName} and cannot break free, until ${rescuedBy.name} grabs ${vp.poss} arms and hauls ${vp.obj} to safety!`,
           involvedIds: [victim.id, rescuedBy.id],
         });
       } else {
@@ -10676,10 +10689,10 @@ export function resolveRandomEncounterForParty(
         );
         const failText =
           activeParty.length === 1
-            ? `${victim.name} steps into deep quicksand and cannot pull ${vp.refl} out, slowly sinking beneath the surface and suffocating!`
+            ? `${victim.name} falls into a ${sinkName} and cannot pull ${vp.refl} out, vanishing beneath the surface!`
             : potentialRescuers.length === 0 && hatersPresent.length > 0
-            ? `${victim.name} sinks into deep quicksand, and ${formatTributeNames(hatersPresent)} ${pv(hatersPresent, 'refuses', 'refuse')} to help out of hatred as ${victim.name} disappears beneath the mud!`
-            : `${victim.name} sinks into deep quicksand; ${formatTributeNames(potentialRescuers)} ${pv(potentialRescuers, 'strains', 'strain')} to haul ${vp.obj} free, but ${victim.name} slips under the mud and dies!`;
+            ? `${victim.name} plunges into a ${sinkName}, and ${formatTributeNames(hatersPresent)} ${pv(hatersPresent, 'refuses', 'refuse')} to help out of hatred as ${victim.name} disappears!`
+            : `${victim.name} plunges into a ${sinkName}; ${formatTributeNames(potentialRescuers)} ${pv(potentialRescuers, 'strains', 'strain')} to haul ${vp.obj} free, but ${victim.name} slips under and dies!`;
         logs.push({
           id: nextId('log'),
           category: 'hazard',
@@ -10689,7 +10702,7 @@ export function resolveRandomEncounterForParty(
         killTribute(
           state,
           victim,
-          'sank and suffocated in quicksand',
+          sinkCause,
           phaseLabel,
           logs
         );
@@ -11199,7 +11212,7 @@ export function resolveTributeEncounterForParty(
             for (const p of livingParty) recordCombatFlee(p);
             const partyNames = formatTributeNames(livingParty);
             const fleeDest = relocatePartyOffCornucopia(livingParty);
-            const destSuffix = fleeDest ? ` into ${LOCATION_LABELS[fleeDest]}` : '';
+            const destSuffix = fleeDest ? ` into ${locText(state, fleeDest)}` : '';
             logs.push({
               id: nextId('log'),
               category: 'movement',
@@ -11223,16 +11236,17 @@ export function resolveTributeEncounterForParty(
           }
         }
 
+        const swarmName = getArenaTheme(state.config.arenaThemeId).hazards.trackerJackersName;
         if (dropperStealthOk) {
           recordBadDeed(
             dropper,
             foundParty,
-            `Dropped a tracker jacker nest onto ${formatTributeNames(foundParty)}`
+            `Dropped a ${swarmName} nest onto ${formatTributeNames(foundParty)}`
           );
           logs.push({
             id: nextId('log'),
             category: 'hazard',
-            text: `${dropper.name} creeps into the branches above ${formatTributeNames(foundParty)} and saws down a massive tracker jacker hive right onto ${foundParty.length === 1 ? getPronouns(foundParty[0]).poss : 'their'} camp!`,
+            text: `${dropper.name} creeps into cover above ${formatTributeNames(foundParty)} and unleashes a massive ${swarmName} hive right onto ${foundParty.length === 1 ? getPronouns(foundParty[0]).poss : 'their'} camp!`,
             involvedIds: [dropper.id, ...foundParty.map((f) => f.id)],
           });
 
@@ -11255,14 +11269,14 @@ export function resolveTributeEncounterForParty(
               logs.push({
                 id: nextId('log'),
                 category: 'hazard',
-                text: `${target.name} endures vicious tracker jacker stings and scrambles out of the clearing alive.`,
+                text: `${target.name} endures vicious ${swarmName} stings and scrambles out of the area alive.`,
                 involvedIds: [target.id],
               });
               addInsanityPoints(
                 state,
                 target,
                 1,
-                `${target.name} hallucinates wildly from tracker jacker venom`,
+                `${target.name} hallucinates wildly from ${swarmName} venom`,
                 logs,
                 phaseLabel
               );
@@ -11270,13 +11284,13 @@ export function resolveTributeEncounterForParty(
               logs.push({
                 id: nextId('log'),
                 category: 'hazard',
-                text: `${target.name} is overwhelmed by the swarming tracker jackers and dies from the venom.`,
+                text: `${target.name} is overwhelmed by the swarming ${swarmName} and dies from the venom.`,
                 involvedIds: [target.id],
               });
               killTribute(
                 state,
                 target,
-                `killed by a tracker jacker hive dropped by ${dropper.name}`,
+                `killed by a ${swarmName} hive dropped by ${dropper.name}`,
                 phaseLabel,
                 logs,
                 dropper.id
@@ -11303,12 +11317,12 @@ export function resolveTributeEncounterForParty(
           recordBadDeed(
             dropper,
             foundParty,
-            `Attempted a sneak attack with a tracker jacker nest on ${formatTributeNames(foundParty)}`
+            `Attempted a sneak attack with a ${swarmName} nest on ${formatTributeNames(foundParty)}`
           );
           logs.push({
             id: nextId('log'),
             category: 'combat',
-            text: `${dropper.name} tries to sneak up to drop a tracker jacker hive, but is spotted by ${formatTributeNames(foundParty)}!`,
+            text: `${dropper.name} tries to sneak up to drop a ${swarmName} hive, but is spotted by ${formatTributeNames(foundParty)}!`,
             involvedIds: [dropper.id, ...foundParty.map((f) => f.id)],
           });
           resolveTeamVsTeamCombat(state, livingParty, foundParty, logs, phaseLabel, campCombatOpts);
@@ -11476,7 +11490,7 @@ export function resolveTributeEncounterForParty(
         const aliveFailed = preEncounterFailedDefectors.filter((d) => d.alive);
         if (aliveFailed.length === 0) return;
         const dest = relocatePartyOffCornucopia(aliveFailed);
-        const destSuffix = dest ? ` into ${LOCATION_LABELS[dest]}` : '';
+        const destSuffix = dest ? ` into ${locText(state, dest)}` : '';
         const names = formatTributeNames(aliveFailed);
         logs.push({
           id: nextId('log'),
@@ -11868,7 +11882,7 @@ export function resolveTributeEncounterForParty(
               // Let them go! (Good deed for the persuader's team leader)
               for (const t of targetParty) recordCombatFlee(t);
               const destT = relocatePartyOffCornucopia(targetParty);
-              const destSuffix = destT ? ` into ${LOCATION_LABELS[destT]}` : '';
+              const destSuffix = destT ? ` into ${locText(state, destT)}` : '';
               recordGoodDeed(pLeader, tLeader, state, 'letting them run away');
               logs.push({
                 id: nextId('log'),
@@ -11944,7 +11958,7 @@ export function resolveTributeEncounterForParty(
           category: 'movement',
           text:
             destA && destB
-              ? `Neither wanting a fight, ${aNames} ${pv(livingParty, 'flees', 'flee')} into ${LOCATION_LABELS[destA]} while ${bNames} ${pv(foundParty, 'retreats', 'retreat')} into ${LOCATION_LABELS[destB]}.`
+              ? `Neither wanting a fight, ${aNames} ${pv(livingParty, 'flees', 'flee')} into ${locText(state, destA)} while ${bNames} ${pv(foundParty, 'retreats', 'retreat')} into ${locText(state, destB)}.`
               : pickRandom([
                   `Neither wanting a fight, ${bothLabel} back away without clashing.`,
                   `After a tense pause, ${bothLabel} quietly retreat in opposite directions.`,
@@ -12008,13 +12022,14 @@ export function resolveTributeEncounterForParty(
     !trackerJackersUsedInAmbush
   ) {
     const pNames = formatTributeNames(postEncounterParty);
+    const swarmName = getArenaTheme(state.config.arenaThemeId).hazards.trackerJackersName;
     logs.push({
       id: nextId('log'),
       category: 'hazard',
       text: pickRandom([
-        `${pNames} accidentally ${pv(postEncounterParty, 'disturbs', 'disturb')} a hanging tracker jacker nest!`,
-        `${pNames} ${pv(postEncounterParty, 'brushes', 'brush')} against a low branch and ${pv(postEncounterParty, 'rouses', 'rouse')} a furious tracker jacker hive!`,
-        `A buzzing erupts overhead as ${pNames} ${pv(postEncounterParty, 'stumbles', 'stumble')} right beneath a tracker jacker nest!`,
+        `${pNames} accidentally ${pv(postEncounterParty, 'disturbs', 'disturb')} a hidden ${swarmName} nest!`,
+        `${pNames} ${pv(postEncounterParty, 'rouses', 'rouse')} a furious ${swarmName} hive!`,
+        `A frantic buzzing erupts as ${pNames} ${pv(postEncounterParty, 'stumbles', 'stumble')} right into a ${swarmName} nest!`,
       ]),
       involvedIds: postEncounterParty.map((p) => p.id),
     });
@@ -12066,6 +12081,7 @@ function resolveTrackerJackerSelfCheck(
   phaseLabel: string
 ): void {
   if (!t.alive) return;
+  const swarmName = getArenaTheme(state.config.arenaThemeId).hazards.trackerJackersName;
   const d = Math.max(-4, Math.min(4, t.dex));
   const deathChance = (4 - d) * 0.05; // 4->0%, 3->5%, ..., -4->40%
   const noStingChance = d <= -2 ? 0 : 0.2 + d * 0.125; // -1->7.5%, 0->20%, 1->32.5%, ..., 4->70%
@@ -12076,21 +12092,21 @@ function resolveTrackerJackerSelfCheck(
       id: nextId('log'),
       category: 'hazard',
       text: pickRandom([
-        `${t.name} cannot escape the tracker jackers in time and dies from massive venom shock.`,
-        `Engulfed by golden wasps, ${t.name} collapses under dozens of tracker jacker stings and dies.`,
-        `${t.name} trips while fleeing the tracker jacker swarm and succumbs to the lethal venom.`,
+        `${t.name} cannot escape the ${swarmName} in time and dies from massive venom shock.`,
+        `Engulfed by the angry swarm, ${t.name} collapses under dozens of ${swarmName} stings and dies.`,
+        `${t.name} trips while fleeing the ${swarmName} swarm and succumbs to the lethal venom.`,
       ]),
       involvedIds: [t.id],
     });
-    killTribute(state, t, 'stung to death by tracker jackers', phaseLabel, logs);
+    killTribute(state, t, `stung to death by ${swarmName}`, phaseLabel, logs);
   } else if (r < deathChance + (1 - deathChance - noStingChance)) {
     logs.push({
       id: nextId('log'),
       category: 'hazard',
       text: pickRandom([
-        `${t.name} escapes the tracker jacker swarm, but takes several painful stings.`,
-        `${t.name} scrambles away from the buzzing cloud with throbbing tracker jacker welts across ${getPronouns(t).poss} skin.`,
-        `Swatting wildly, ${t.name} outruns the tracker jackers, though not before taking a handful of venomous stings.`,
+        `${t.name} escapes the ${swarmName} swarm, but takes several painful stings.`,
+        `${t.name} scrambles away from the buzzing cloud with throbbing ${swarmName} welts across ${getPronouns(t).poss} skin.`,
+        `Swatting wildly, ${t.name} outruns the ${swarmName}, though not before taking a handful of venomous stings.`,
       ]),
       involvedIds: [t.id],
     });
@@ -12098,7 +12114,7 @@ function resolveTrackerJackerSelfCheck(
       state,
       t,
       1,
-      `${t.name} suffers intense hallucinations from tracker jacker stings`,
+      `${t.name} suffers intense hallucinations from ${swarmName} stings`,
       logs,
       phaseLabel
     );
@@ -12107,9 +12123,9 @@ function resolveTrackerJackerSelfCheck(
       id: nextId('log'),
       category: 'hazard',
       text: pickRandom([
-        `${t.name} sprints away cleanly without taking a single tracker jacker sting.`,
-        `${t.name} darts clear of the angry swarm untouched.`,
-        `Moving fast, ${t.name} leaves the tracker jackers behind without a scratch.`,
+        `${t.name} sprints away cleanly without taking a single ${swarmName} sting.`,
+        `${t.name} darts clear of the angry ${swarmName} swarm untouched.`,
+        `Moving fast, ${t.name} leaves the ${swarmName} behind without a scratch.`,
       ]),
       involvedIds: [t.id],
     });

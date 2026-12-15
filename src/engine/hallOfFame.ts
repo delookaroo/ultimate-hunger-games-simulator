@@ -1,5 +1,6 @@
 import { SeasonStatsStore, SeasonTributeRecord } from './seasonStats';
 import {
+  ArenaThemeId,
   Courage,
   Morality,
   Pronouns,
@@ -177,7 +178,9 @@ export interface HallOfFameVictorEntry {
   completedAt: string;
   startingTributeCount: number;
   daysLasted: number;
+  arenaThemeId?: ArenaThemeId;
   finalEventType?: string | null;
+  finalEventDisplayName?: string | null;
   resolutionText: string;
   victors: {
     name: string;
@@ -1176,7 +1179,11 @@ export function recordCompletedGameToHallOfFame(
     completedAt: nowIso,
     startingTributeCount: snapshot.length,
     daysLasted,
+    arenaThemeId: resultsPage.arenaThemeId ?? 'classic',
     finalEventType: resultsPage.finalEventType ?? null,
+    ...(resultsPage.finalEventDisplayName
+      ? { finalEventDisplayName: resultsPage.finalEventDisplayName }
+      : {}),
     resolutionText:
       resultsPage.victors?.resolutionText ||
       (victorsList.length === 0
@@ -1607,3 +1614,336 @@ export function mergeImportedTributesIntoHallOfFame(
   saveHallOfFame(store);
   return store;
 }
+
+export interface HallOfFameArchiveFile {
+  format: 'uhg-hall-of-fame-archive';
+  version: 1;
+  exportedAt: string;
+  store: HallOfFameStore;
+}
+
+export function exportHallOfFameArchive(store: HallOfFameStore): string {
+  const payload: HallOfFameArchiveFile = {
+    format: 'uhg-hall-of-fame-archive',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    store,
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+export function downloadHallOfFameArchive(store: HallOfFameStore): void {
+  const json = exportHallOfFameArchive(store);
+  const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `hunger-games-hall-of-fame-${dateStamp}.json`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+function sanitizeImportedStore(raw: Partial<HallOfFameStore>): HallOfFameStore {
+  const tributes: Record<string, HallOfFameLegendRecord> = {};
+  if (raw.tributes && typeof raw.tributes === 'object') {
+    for (const [k, rec] of Object.entries(raw.tributes)) {
+      if (!rec || typeof rec !== 'object' || !rec.name) continue;
+      const key = k.trim().toLowerCase();
+      const badges = sanitizeBadgeList(rec.badges);
+      const reasons =
+        Array.isArray(rec.inductionReasons) && rec.inductionReasons.length > 0
+          ? rec.inductionReasons
+          : computeInductionReasons({
+              wins: rec.wins ?? 0,
+              bestWinStreak: rec.bestWinStreak ?? 0,
+              totalKills: rec.totalKills ?? 0,
+              badges,
+            });
+      tributes[key] = {
+        ...rec,
+        key,
+        badges,
+        inductionReasons: reasons,
+        inducted: Boolean(rec.inducted || reasons.length > 0),
+        victoryHistory: Array.isArray(rec.victoryHistory) ? rec.victoryHistory : [],
+      };
+    }
+  }
+  const pastVictors = Array.isArray(raw.pastVictors)
+    ? raw.pastVictors.slice(0, MAX_PAST_VICTORS)
+    : [];
+  const savedGames = Array.isArray(raw.savedGames)
+    ? raw.savedGames.slice(0, MAX_SAVED_GAMES)
+    : [];
+  const savedTributes = Array.isArray(raw.savedTributes)
+    ? raw.savedTributes.slice(0, MAX_SAVED_TRIBUTES)
+    : [];
+  const gamesRecorded =
+    typeof raw.gamesRecorded === 'number' && raw.gamesRecorded >= 0
+      ? Math.max(raw.gamesRecorded, pastVictors.length)
+      : pastVictors.length;
+  return {
+    gamesRecorded,
+    recordedGameIds: Array.isArray(raw.recordedGameIds)
+      ? Array.from(new Set(raw.recordedGameIds.filter((x) => typeof x === 'string')))
+      : pastVictors.map((pv) => pv.gameSessionId),
+    pastVictors,
+    savedGames,
+    savedTributes,
+    records: raw.records && typeof raw.records === 'object' ? { ...raw.records } : {},
+    tributes,
+    lifetimeStats: normalizeLifetimeStats(raw.lifetimeStats, pastVictors, gamesRecorded),
+  };
+}
+
+function mergeRecordCounts(
+  a: Record<string, number>,
+  b: Record<string, number>
+): Record<string, number> {
+  const out: Record<string, number> = { ...a };
+  for (const [k, v] of Object.entries(b)) {
+    if (typeof v === 'number' && Number.isFinite(v)) {
+      out[k] = (out[k] ?? 0) + v;
+    }
+  }
+  return out;
+}
+
+export function importHallOfFameArchive(
+  rawJson: string,
+  mode: 'merge' | 'replace' = 'merge'
+): { store: HallOfFameStore; summary: string; error?: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return {
+      store: loadHallOfFame(),
+      summary: '',
+      error: 'Invalid JSON file. Please select a valid Hall of Fame archive (.json).',
+    };
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    return {
+      store: loadHallOfFame(),
+      summary: '',
+      error: 'Archive file is empty or malformed.',
+    };
+  }
+
+  const envelope = parsed as Partial<HallOfFameArchiveFile> & Partial<HallOfFameStore>;
+  const rawStore: Partial<HallOfFameStore> | undefined =
+    envelope.format === 'uhg-hall-of-fame-archive' && envelope.store
+      ? envelope.store
+      : Array.isArray(envelope.pastVictors) ||
+        Array.isArray(envelope.savedGames) ||
+        envelope.tributes
+      ? envelope
+      : undefined;
+
+  if (!rawStore || typeof rawStore !== 'object') {
+    return {
+      store: loadHallOfFame(),
+      summary: '',
+      error: 'This file does not appear to be a Hunger Games Hall of Fame archive.',
+    };
+  }
+
+  const incoming = sanitizeImportedStore(rawStore);
+
+  if (mode === 'replace') {
+    saveHallOfFame(incoming);
+    return {
+      store: incoming,
+      summary: `Replaced Hall of Fame with ${incoming.pastVictors.length} past victor games, ${incoming.savedGames.length} saved games, and ${incoming.savedTributes.length} saved tributes.`,
+    };
+  }
+
+  // Merge mode: preserve local history while deduplicating shared games and combining records
+  const current = loadHallOfFame();
+  const seenVictorIds = new Set(current.pastVictors.map((pv) => pv.gameSessionId));
+  let addedPastVictors = 0;
+  const mergedPastVictors = [...current.pastVictors];
+  for (const pv of incoming.pastVictors) {
+    if (!seenVictorIds.has(pv.gameSessionId)) {
+      seenVictorIds.add(pv.gameSessionId);
+      mergedPastVictors.push(pv);
+      addedPastVictors += 1;
+    }
+  }
+  mergedPastVictors.sort((a, b) => b.completedAt.localeCompare(a.completedAt));
+
+  const seenSavedGameIds = new Set(current.savedGames.map((sg) => sg.gameSessionId));
+  let addedSavedGames = 0;
+  const mergedSavedGames = [...current.savedGames];
+  for (const sg of incoming.savedGames) {
+    if (!seenSavedGameIds.has(sg.gameSessionId)) {
+      seenSavedGameIds.add(sg.gameSessionId);
+      mergedSavedGames.push(sg);
+      addedSavedGames += 1;
+    }
+  }
+
+  const seenSavedTributeKeys = new Set(current.savedTributes.map((st) => st.key));
+  let addedSavedTributes = 0;
+  const mergedSavedTributes = [...current.savedTributes];
+  for (const st of incoming.savedTributes) {
+    if (!seenSavedTributeKeys.has(st.key)) {
+      seenSavedTributeKeys.add(st.key);
+      mergedSavedTributes.push(st);
+      addedSavedTributes += 1;
+    }
+  }
+
+  const mergedRecords: Partial<Record<HallOfFameRecordId, HallOfFameSingleGameRecord>> = {
+    ...current.records,
+  };
+  for (const def of HALL_OF_FAME_RECORD_DEFINITIONS) {
+    const curRec = mergedRecords[def.id];
+    const incRec = incoming.records[def.id];
+    if (!incRec) continue;
+    if (!curRec) {
+      mergedRecords[def.id] = incRec;
+    } else {
+      const better =
+        def.direction === 'max' ? incRec.value > curRec.value : incRec.value < curRec.value;
+      if (better) mergedRecords[def.id] = incRec;
+    }
+  }
+
+  const mergedTributes: Record<string, HallOfFameLegendRecord> = { ...current.tributes };
+  for (const [key, inc] of Object.entries(incoming.tributes)) {
+    const ex = mergedTributes[key];
+    if (!ex) {
+      mergedTributes[key] = inc;
+      continue;
+    }
+    const badges = sanitizeBadgeList([...ex.badges, ...inc.badges]);
+    const victoryKey = (v: HallOfFameTributeVictory) => `${v.completedAt}|${v.gameNumber}|${v.district}`;
+    const victoryMap = new Map(ex.victoryHistory.map((v) => [victoryKey(v), v]));
+    for (const v of inc.victoryHistory) {
+      const vk = victoryKey(v);
+      if (!victoryMap.has(vk)) victoryMap.set(vk, v);
+    }
+    const mergedVictories = Array.from(victoryMap.values()).sort((a, b) =>
+      b.completedAt.localeCompare(a.completedAt)
+    );
+    const wins = Math.max(ex.wins, inc.wins, mergedVictories.length);
+    const bestWinStreak = Math.max(ex.bestWinStreak, inc.bestWinStreak);
+    const totalKills = Math.max(ex.totalKills, inc.totalKills);
+    const reasons = Array.from(
+      new Set([
+        ...ex.inductionReasons,
+        ...inc.inductionReasons,
+        ...computeInductionReasons({ wins, bestWinStreak, totalKills, badges }),
+      ])
+    );
+    mergedTributes[key] = {
+      ...ex,
+      avatarUrl: ex.avatarUrl ?? inc.avatarUrl,
+      gamesPlayed: Math.max(ex.gamesPlayed, inc.gamesPlayed),
+      wins,
+      bestWinStreak,
+      totalKills,
+      totalRomances: Math.max(ex.totalRomances, inc.totalRomances),
+      totalSex: Math.max(ex.totalSex, inc.totalSex),
+      totalAffairs: Math.max(ex.totalAffairs, inc.totalAffairs),
+      totalBetrayals: Math.max(ex.totalBetrayals, inc.totalBetrayals),
+      totalGoodDeeds: Math.max(ex.totalGoodDeeds, inc.totalGoodDeeds),
+      totalBadDeeds: Math.max(ex.totalBadDeeds, inc.totalBadDeeds),
+      totalFundsReceived: Math.max(ex.totalFundsReceived, inc.totalFundsReceived),
+      totalTrophies: Math.max(ex.totalTrophies, inc.totalTrophies),
+      bestPlacement: Math.min(ex.bestPlacement, inc.bestPlacement),
+      bestSingleGameKills: Math.max(ex.bestSingleGameKills, inc.bestSingleGameKills),
+      bestSingleGameDaysSurvived: Math.max(
+        ex.bestSingleGameDaysSurvived,
+        inc.bestSingleGameDaysSurvived
+      ),
+      bestSingleGameGoodDeeds: Math.max(ex.bestSingleGameGoodDeeds, inc.bestSingleGameGoodDeeds),
+      bestSingleGameBadDeeds: Math.max(ex.bestSingleGameBadDeeds, inc.bestSingleGameBadDeeds),
+      bestSingleGameBetrayals: Math.max(ex.bestSingleGameBetrayals, inc.bestSingleGameBetrayals),
+      bestSingleGamePolyculeSize: Math.max(
+        ex.bestSingleGamePolyculeSize,
+        inc.bestSingleGamePolyculeSize
+      ),
+      bestSingleGameFunds: Math.max(ex.bestSingleGameFunds, inc.bestSingleGameFunds),
+      bestSingleGameRomances: Math.max(ex.bestSingleGameRomances, inc.bestSingleGameRomances),
+      bestSingleGameSex: Math.max(ex.bestSingleGameSex, inc.bestSingleGameSex),
+      bestSingleGameTrophies: Math.max(ex.bestSingleGameTrophies, inc.bestSingleGameTrophies),
+      bestPeakPopularity: Math.max(ex.bestPeakPopularity, inc.bestPeakPopularity),
+      bestPeakCombatScore: Math.max(ex.bestPeakCombatScore, inc.bestPeakCombatScore),
+      maxSimultaneousHaters: Math.max(ex.maxSimultaneousHaters, inc.maxSimultaneousHaters),
+      badges,
+      inducted: Boolean(ex.inducted || inc.inducted || reasons.length > 0),
+      inductionReasons: reasons,
+      victoryHistory: mergedVictories.slice(0, 50),
+    };
+  }
+
+  const mergedRecordedIds = Array.from(
+    new Set([...current.recordedGameIds, ...incoming.recordedGameIds])
+  );
+  const newUniqueGamesCount = Math.max(
+    addedPastVictors,
+    mergedRecordedIds.length - current.recordedGameIds.length
+  );
+  const curLs = current.lifetimeStats;
+  const incLs = incoming.lifetimeStats;
+
+  const mergedNameUsage: Record<string, { name: string; count: number }> = {};
+  for (const [k, entry] of Object.entries(curLs.tributeNameUsage ?? {})) {
+    mergedNameUsage[k] = { name: entry.name, count: entry.count };
+  }
+  for (const [k, entry] of Object.entries(incLs.tributeNameUsage ?? {})) {
+    if (mergedNameUsage[k]) {
+      mergedNameUsage[k].count += entry.count;
+    } else {
+      mergedNameUsage[k] = { name: entry.name, count: entry.count };
+    }
+  }
+
+  const mergedStore: HallOfFameStore = {
+    gamesRecorded: Math.max(
+      current.gamesRecorded + newUniqueGamesCount,
+      mergedPastVictors.length
+    ),
+    recordedGameIds: mergedRecordedIds,
+    pastVictors: mergedPastVictors.slice(0, MAX_PAST_VICTORS),
+    savedGames: mergedSavedGames.slice(0, MAX_SAVED_GAMES),
+    savedTributes: mergedSavedTributes.slice(0, MAX_SAVED_TRIBUTES),
+    records: mergedRecords,
+    tributes: mergedTributes,
+    lifetimeStats:
+      newUniqueGamesCount > 0
+        ? {
+            totalGames: curLs.totalGames + incLs.totalGames,
+            singleVictorGames: curLs.singleVictorGames + incLs.singleVictorGames,
+            twoVictorGames: curLs.twoVictorGames + incLs.twoVictorGames,
+            noVictorGames: curLs.noVictorGames + incLs.noVictorGames,
+            tributeNameUsage: mergedNameUsage,
+            totalDeaths: curLs.totalDeaths + incLs.totalDeaths,
+            totalKills: curLs.totalKills + incLs.totalKills,
+            totalRomances: curLs.totalRomances + incLs.totalRomances,
+            totalSex: curLs.totalSex + incLs.totalSex,
+            totalAffairs: curLs.totalAffairs + incLs.totalAffairs,
+            totalBetrayals: curLs.totalBetrayals + incLs.totalBetrayals,
+            totalGoodDeeds: curLs.totalGoodDeeds + incLs.totalGoodDeeds,
+            totalBadDeeds: curLs.totalBadDeeds + incLs.totalBadDeeds,
+            totalFunds: curLs.totalFunds + incLs.totalFunds,
+            totalTrophies: curLs.totalTrophies + incLs.totalTrophies,
+            totalBadgeAwards: curLs.totalBadgeAwards + incLs.totalBadgeAwards,
+          }
+        : curLs,
+  };
+
+  saveHallOfFame(mergedStore);
+  return {
+    store: mergedStore,
+    summary: `Merged archive: +${addedPastVictors} past victor games, +${addedSavedGames} saved games, +${addedSavedTributes} saved tributes.`,
+  };
+}
+

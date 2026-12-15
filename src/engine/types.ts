@@ -32,6 +32,7 @@ export interface GamemakerOverrides {
   forceWeather?: GamemakerForcedWeather | null;
   forceArenaEvent?: GamemakerForcedEvent | null;
   forceFinalEvent?: GamemakerForcedFinalEvent | null;
+  queueTwoVictorRule?: 'honored' | 'revoked' | null;
 }
 
 export interface TrainingScoreEntry {
@@ -40,6 +41,8 @@ export interface TrainingScoreEntry {
   district: number;
   score: number;
   interviewHighlight: string;
+  showcasePerformance?: string;
+  interviewSpotlightDelta?: number;
   popularityDelta: number;
   avatarUrl?: string;
 }
@@ -941,6 +944,7 @@ export interface PageWeatherState {
   hazardLocation?: LocationId;
   hazardLocations?: LocationId[];
   hazardName?: string;
+  hazardEventId?: string;
   isFinalEvent?: boolean;
 }
 
@@ -975,6 +979,7 @@ export interface SimulationPage {
   allRevenges?: RevengeRecord[];
   allTrophies?: TrophyAward[];
   finalEventType?: 'mutts' | 'lizard_mutts' | 'dome' | 'flood' | 'birds' | 'blizzard' | null;
+  finalEventDisplayName?: string | null;
   orgyCount?: number;
   gameAchievementFlags?: GameAchievementFlags;
 }
@@ -1061,6 +1066,8 @@ export interface EngineState {
   finalEventDisplayName?: string | null;
   twoSameDistrictVictorsRuleActive?: boolean;
   sameDistrictRuleRevoked?: boolean;
+  gamemakerTwoVictorOutcome?: 'honored' | 'revoked' | null;
+  preGameRelationsApplied?: boolean;
   treeStandoffs?: TreeStandoffState[];
   lastFallenIntoMuttsOrFish?: {
     tributeId: string;

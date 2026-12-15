@@ -1315,13 +1315,27 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 <span>Custom starting teams</span>
               </label>
 
-              <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
+              <label
+                title="Enables Pre-Game Training & Capitol Interviews (auto-adjusts default sponsor donation threshold to 100 and doubles CHA base popularity)"
+                className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap"
+              >
                 <input
                   type="checkbox"
                   checked={Boolean(simConfig.preGameTrainingEnabled)}
-                  onChange={(e) =>
-                    updateConfig('preGameTrainingEnabled', e.target.checked)
-                  }
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    const nextThreshold =
+                      checked && simConfig.donationThreshold === 60
+                        ? 100
+                        : !checked && simConfig.donationThreshold === 100
+                        ? 60
+                        : simConfig.donationThreshold;
+                    onChangeSimConfig({
+                      ...simConfig,
+                      preGameTrainingEnabled: checked,
+                      donationThreshold: nextThreshold,
+                    });
+                  }}
                   className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
                 />
                 <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />

@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   CloudLightning,
+  Crown,
   Flame,
   Heart,
   Package,
@@ -9,12 +10,14 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ArenaThemeId,
   GamemakerForcedEvent,
   GamemakerForcedFinalEvent,
   GamemakerForcedWeather,
   GamemakerOverrides,
   TributeSnapshot,
 } from '../engine/types';
+import { getArenaTheme } from '../engine/arenaThemes';
 import { GamemakerAction } from '../engine/simulator';
 import { soundEngine } from '../engine/soundEffects';
 
@@ -24,6 +27,9 @@ interface GamemakerPanelProps {
   roster: TributeSnapshot[];
   overrides: GamemakerOverrides;
   finalEventOccurred: boolean;
+  arenaThemeId?: ArenaThemeId;
+  twoVictorRuleActive?: boolean;
+  gamemakerTwoVictorOutcome?: 'honored' | 'revoked' | null;
   onAction: (action: GamemakerAction) => void;
 }
 
@@ -36,27 +42,6 @@ const WEATHER_OPTIONS: { value: GamemakerForcedWeather | ''; label: string; note
   { value: 'heatwave', label: 'Heatwave', note: 'Day' },
   { value: 'freezing', label: 'Freezing Night', note: 'Night' },
   { value: 'blood_moon', label: 'Blood Moon', note: 'Night' },
-];
-
-const EVENT_OPTIONS: { value: GamemakerForcedEvent | ''; label: string }[] = [
-  { value: '', label: 'None Queued' },
-  { value: 'feast', label: 'The Feast (Cornucopia Restock)' },
-  { value: 'fire_storm', label: 'Fire Storm (Forest)' },
-  { value: 'monkey_mutts', label: 'Monkey Mutt Attack (Forest)' },
-  { value: 'acidic_fog', label: 'Acidic Fog (Lake)' },
-  { value: 'tidal_wave', label: 'Tidal Wave (Lake)' },
-  { value: 'dust_storm', label: 'Dust Storm (Field)' },
-  { value: 'tornado', label: 'Tornado (Field)' },
-];
-
-const FINAL_EVENT_OPTIONS: { value: GamemakerForcedFinalEvent | ''; label: string }[] = [
-  { value: '', label: 'None Queued' },
-  { value: 'mutts', label: 'Mutts Unleashed' },
-  { value: 'lizard_mutts', label: 'Lizard Mutts' },
-  { value: 'dome', label: 'Shrinking Barrier Dome' },
-  { value: 'flood', label: 'Flooded Arena' },
-  { value: 'birds', label: 'Carnivorous Bird Swarm' },
-  { value: 'blizzard', label: 'Sudden Blizzard' },
 ];
 
 const GIFT_OPTIONS: {
@@ -77,6 +62,9 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
   roster,
   overrides,
   finalEventOccurred,
+  arenaThemeId = 'classic',
+  twoVictorRuleActive = false,
+  gamemakerTwoVictorOutcome = null,
   onAction,
 }) => {
   const living = roster.filter((t) => t.alive);
@@ -85,6 +73,35 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
     'food_water' | 'medicine' | 'weapon' | 'armor' | 'antipsychotics' | 'nightlock'
   >('food_water');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  const theme = useMemo(() => getArenaTheme(arenaThemeId), [arenaThemeId]);
+
+  const eventOptions = useMemo<{ value: GamemakerForcedEvent | ''; label: string }[]>(() => {
+    const biomeEvents = [
+      ...theme.arenaEvents.forest,
+      ...theme.arenaEvents.lake,
+      ...theme.arenaEvents.field,
+    ];
+    return [
+      { value: '', label: 'None Queued' },
+      { value: 'feast', label: `The Feast (${theme.locationLabels.cornucopia} Restock)` },
+      ...biomeEvents.map((ev) => ({
+        value: ev.id as GamemakerForcedEvent,
+        label: `${ev.eventName} (${theme.locationLabels[ev.loc]})`,
+      })),
+    ];
+  }, [theme]);
+
+  const finalEventOptions = useMemo<{ value: GamemakerForcedFinalEvent | ''; label: string }[]>(
+    () => [
+      { value: '', label: 'None Queued' },
+      ...theme.finalEvents.map((fe) => ({
+        value: fe.id as GamemakerForcedFinalEvent,
+        label: fe.title,
+      })),
+    ],
+    [theme]
+  );
 
   if (!open) return null;
 
@@ -117,7 +134,7 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
                 Head Gamemaker Console
               </h2>
               <p className="text-xs text-[#94A3B8]">
-                Queue weather or disasters for the next phase, or intervene live in the arena.
+                Queue weather, disasters, or Capitol rule decrees for {theme.name}, or intervene live.
               </p>
             </div>
           </div>
@@ -138,7 +155,7 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
             </div>
           )}
 
-          {/* Section 1: Next-Phase Atmospheric & Event Overrides */}
+          {/* Section 1: Next-Phase Atmospheric, Event & Decree Overrides */}
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#D4AF37]">
               <CloudLightning className="w-4 h-4" />
@@ -186,13 +203,13 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
                     onAction({ type: 'queue_overrides', overrides: { forceArenaEvent: val } });
                     flashStatus(
                       val
-                        ? `Queued Arena Event: ${EVENT_OPTIONS.find((o) => o.value === val)?.label}`
+                        ? `Queued Arena Event: ${eventOptions.find((o) => o.value === val)?.label}`
                         : 'Cleared queued Arena Event.'
                     );
                   }}
                   className="w-full px-3 py-2 rounded-lg bg-[#0F1419] border border-[#2A3441] text-xs text-[#F8FAFC] disabled:opacity-45 focus:outline-none focus:border-[#D4AF37]"
                 >
-                  {EVENT_OPTIONS.map((opt) => (
+                  {eventOptions.map((opt) => (
                     <option key={opt.value || 'none'} value={opt.value}>
                       {opt.label}
                     </option>
@@ -205,7 +222,7 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
               <label className="block space-y-1.5">
                 <span className="text-xs font-medium text-[#CBD5E1] flex items-center gap-1.5">
                   <Flame className="w-3.5 h-3.5 text-[#F87171]" />
-                  Trigger Final Event Early (Drives All Survivors to the Cornucopia)
+                  Trigger Final Event Early (Drives All Survivors to {theme.locationLabels.cornucopia})
                 </span>
                 <select
                   value={overrides.forceFinalEvent ?? ''}
@@ -215,13 +232,13 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
                     onAction({ type: 'queue_overrides', overrides: { forceFinalEvent: val } });
                     flashStatus(
                       val
-                        ? `Final Event armed: ${FINAL_EVENT_OPTIONS.find((o) => o.value === val)?.label}`
+                        ? `Final Event armed: ${finalEventOptions.find((o) => o.value === val)?.label}`
                         : 'Cleared queued Final Event.'
                     );
                   }}
                   className="w-full px-3 py-2 rounded-lg bg-[#0F1419] border border-[#2A3441] text-xs text-[#F8FAFC] focus:outline-none focus:border-[#EF4444]"
                 >
-                  {FINAL_EVENT_OPTIONS.map((opt) => (
+                  {finalEventOptions.map((opt) => (
                     <option key={opt.value || 'none'} value={opt.value}>
                       {opt.label}
                     </option>
@@ -229,6 +246,63 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
                 </select>
               </label>
             )}
+
+            {/* Two Same-District Co-Victors Rule Decree */}
+            <label className="block space-y-1.5 pt-1">
+              <span className="text-xs font-medium text-[#CBD5E1] flex items-center gap-1.5">
+                <Crown className="w-3.5 h-3.5 text-[#D4AF37]" />
+                {twoVictorRuleActive
+                  ? 'Two-Victor District Rule (Active) — Finale Decree'
+                  : 'Announce Two Same-District Co-Victors Rule'}
+              </span>
+              {!twoVictorRuleActive ? (
+                <select
+                  value={overrides.queueTwoVictorRule ?? ''}
+                  onChange={(e) => {
+                    const val = (e.target.value || null) as 'honored' | 'revoked' | null;
+                    soundEngine.play('gamemaker');
+                    onAction({ type: 'queue_overrides', overrides: { queueTwoVictorRule: val } });
+                    flashStatus(
+                      val === 'honored'
+                        ? 'Queued Two-Victor Rule announcement — Capitol will honor joint victory.'
+                        : val === 'revoked'
+                        ? 'Queued Two-Victor Rule announcement — Capitol will secretly revoke it at the finale.'
+                        : 'Cancelled queued Two-Victor Rule announcement.'
+                    );
+                  }}
+                  className="w-full px-3 py-2 rounded-lg bg-[#0F1419] border border-[#2A3441] text-xs text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  <option value="">Not Queued (Natural Chance Only)</option>
+                  <option value="honored">
+                    Announce Next Phase — Honor Co-Victors at Finale
+                  </option>
+                  <option value="revoked">
+                    Announce Next Phase — Revoke Rule at Finale (Force Final Duel)
+                  </option>
+                </select>
+              ) : (
+                <select
+                  value={gamemakerTwoVictorOutcome ?? ''}
+                  onChange={(e) => {
+                    const val = (e.target.value || null) as 'honored' | 'revoked' | null;
+                    soundEngine.play('gamemaker');
+                    onAction({ type: 'queue_overrides', overrides: { queueTwoVictorRule: val } });
+                    flashStatus(
+                      val === 'honored'
+                        ? 'Two-Victor Rule locked: two same-district finalists will win together.'
+                        : val === 'revoked'
+                        ? 'Two-Victor Rule rigged: Capitol will revoke the rule if two district partners remain.'
+                        : 'Two-Victor Rule finale outcome reset to 50/50 natural roll.'
+                    );
+                  }}
+                  className="w-full px-3 py-2 rounded-lg bg-[#0F1419] border border-[#D4AF37]/50 text-xs text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  <option value="">Natural 50/50 Capitol Decision</option>
+                  <option value="honored">Guarantee Honored — Crown Both District Partners</option>
+                  <option value="revoked">Guarantee Revoked — Force Final Showdown</option>
+                </select>
+              )}
+            </label>
           </div>
 
           <hr className="border-[#2A3441]" />

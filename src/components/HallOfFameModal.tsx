@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Award,
   BarChart3,
@@ -29,6 +29,8 @@ import {
   MAX_PAST_VICTORS,
   MAX_SAVED_GAMES,
   MAX_SAVED_TRIBUTES,
+  downloadHallOfFameArchive,
+  importHallOfFameArchive,
 } from '../engine/hallOfFame';
 import {
   TRIBUTE_BADGE_MAP,
@@ -43,6 +45,7 @@ import {
   getSeasonRecordByName,
 } from '../engine/seasonStats';
 import { Courage, Morality, Pronouns, TributeSetup } from '../engine/types';
+import { getArenaTheme } from '../engine/arenaThemes';
 import { TributeAvatar } from './TributeAvatar';
 import { TributeMasteryIcons } from './TributeMasteryIcons';
 
@@ -62,6 +65,7 @@ interface HallOfFameModalProps {
   onUpdateSavedTribute: (oldKey: string, updated: TributeSetup) => void;
   onRemoveSavedTribute: (key: string) => void;
   onPopulateVictorQuell?: () => void;
+  onImportHallOfFame?: (store: HallOfFameStore) => void;
 }
 
 type HallOfFameTab =
@@ -107,6 +111,7 @@ export const HallOfFameModal: React.FC<HallOfFameModalProps> = ({
   onUpdateSavedTribute,
   onRemoveSavedTribute,
   onPopulateVictorQuell,
+  onImportHallOfFame,
 }) => {
   const [activeTab, setActiveTab] = useState<HallOfFameTab>('victors');
   const [confirmReset, setConfirmReset] = useState(false);
@@ -116,6 +121,8 @@ export const HallOfFameModal: React.FC<HallOfFameModalProps> = ({
   } | null>(null);
   const [editingSavedKey, setEditingSavedKey] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<TributeSetup | null>(null);
+  const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
+  const archiveFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const inductedLegends = useMemo<HallOfFameLegendRecord[]>(() => {
     return Object.values(store.tributes)
@@ -270,11 +277,46 @@ export const HallOfFameModal: React.FC<HallOfFameModalProps> = ({
     });
   };
 
+  const handleExportArchive = () => {
+    downloadHallOfFameArchive(store);
+    setStatusBanner({
+      type: 'success',
+      text: `Exported Hall of Fame archive (${store.gamesRecorded} games, ${store.savedGames.length} saved games, ${store.savedTributes.length} saved tributes).`,
+    });
+  };
+
+  const handleImportArchiveFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const result = importHallOfFameArchive(text, importMode);
+      if (result.error) {
+        setStatusBanner({ type: 'error', text: result.error });
+        return;
+      }
+      onImportHallOfFame?.(result.store);
+      setStatusBanner({ type: 'success', text: result.summary });
+    } catch {
+      setStatusBanner({
+        type: 'error',
+        text: 'Could not read that Hall of Fame archive file.',
+      });
+    }
+  };
+
   const renderGameCard = (
     entry: HallOfFameVictorEntry,
     mode: 'past' | 'saved'
   ) => {
-    const finalEventLabel = formatFinalEventLabel(entry.finalEventType);
+    const arenaTheme = getArenaTheme(
+      entry.arenaThemeId ?? entry.resultsSnapshot?.arenaThemeId
+    );
+    const finalEventLabel =
+      entry.finalEventDisplayName ??
+      entry.resultsSnapshot?.finalEventDisplayName ??
+      formatFinalEventLabel(entry.finalEventType);
     const isSaved = savedGameIds.has(entry.gameSessionId);
     const recordsSet = entry.recordsSet ?? [];
     const achievementsUnlocked = entry.achievementsUnlocked ?? [];
@@ -296,6 +338,8 @@ export const HallOfFameModal: React.FC<HallOfFameModalProps> = ({
               <span>
                 {entry.daysLasted} {entry.daysLasted === 1 ? 'Day' : 'Days'}
               </span>
+              <span>·</span>
+              <span className="text-[#93C5FD]">{arenaTheme.name}</span>
               {finalEventLabel && (
                 <>
                   <span>·</span>
@@ -1133,7 +1177,48 @@ export const HallOfFameModal: React.FC<HallOfFameModalProps> = ({
 
         {/* Footer */}
         <div className="px-6 py-3.5 border-t border-[#2A3441] flex flex-wrap items-center justify-between gap-3">
-          <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={archiveFileInputRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={handleImportArchiveFile}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={handleExportArchive}
+              title="Download entire Hall of Fame archive (past victors, saved games, records, legends, saved tributes, and lifetime stats) as JSON"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] hover:border-[#D4AF37] hover:text-[#D4AF37] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 text-[#D4AF37]" />
+              Export Archive
+            </button>
+            <div className="inline-flex items-center rounded-lg border border-[#2A3441] bg-[#0F1419] overflow-hidden">
+              <select
+                aria-label="Archive import mode"
+                value={importMode}
+                onChange={(e) => setImportMode(e.target.value as 'merge' | 'replace')}
+                title="Choose whether importing merges with or replaces your current Hall of Fame"
+                className="px-2 py-1.5 text-xs bg-transparent text-[#CBD5E1] border-r border-[#2A3441] focus:outline-none cursor-pointer"
+              >
+                <option value="merge" className="bg-[#0F1419]">
+                  Merge
+                </option>
+                <option value="replace" className="bg-[#0F1419]">
+                  Replace
+                </option>
+              </select>
+              <button
+                type="button"
+                onClick={() => archiveFileInputRef.current?.click()}
+                title="Import a shared Hall of Fame archive (.json)"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#E6ECF2] hover:text-[#D4AF37] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5 text-[#D4AF37]" />
+                Import Archive
+              </button>
+            </div>
             {confirmReset ? (
               <div className="inline-flex items-center gap-2">
                 <span className="text-xs text-[#FCA5A5]">Clear entire Hall of Fame?</span>
@@ -1159,10 +1244,10 @@ export const HallOfFameModal: React.FC<HallOfFameModalProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmReset(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#94A3B8] hover:text-[#FCA5A5] bg-[#0F1419] border border-[#2A3441] hover:border-[#EF4444]/40 rounded-lg transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#94A3B8] hover:text-[#FCA5A5] bg-[#0F1419] border border-[#2A3441] hover:border-[#EF4444]/40 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Reset Hall of Fame
+                Reset
               </button>
             )}
           </div>

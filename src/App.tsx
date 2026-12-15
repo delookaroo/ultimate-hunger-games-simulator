@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Volume2, VolumeX } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Volume2, VolumeX, Wind } from 'lucide-react';
 import { AchievementsModal } from './components/AchievementsModal';
 import { HallOfFameModal } from './components/HallOfFameModal';
 import { RulesModal } from './components/RulesModal';
@@ -131,6 +131,9 @@ export default function App() {
   const [hideRoutineSustenance, setHideRoutineSustenance] = useState(false);
   const [keyMomentsOnly, setKeyMomentsOnly] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(() => soundEngine.isEnabled());
+  const [ambientEnabled, setAmbientEnabled] = useState(() =>
+    soundEngine.isAmbientEnabled()
+  );
   const [gameSessionId, setGameSessionId] = useState<string>('');
   const [seasonStats, setSeasonStats] = useState<SeasonStatsStore>(() =>
     loadSeasonStats()
@@ -1035,6 +1038,17 @@ export default function App() {
 
   const activePage = pages[currentPageIndex];
 
+  useEffect(() => {
+    if (
+      mode !== 'simulating' ||
+      Boolean(archivedResultsView) ||
+      !activePage ||
+      activePage.kind === 'results'
+    ) {
+      soundEngine.stopAmbient();
+    }
+  }, [mode, archivedResultsView, activePage]);
+
   return (
     <div className="min-h-screen bg-[#0F1419] text-[#E6ECF2] flex flex-col">
       {/* Three-Zone Top Bar */}
@@ -1102,6 +1116,27 @@ export default function App() {
 
           {/* Zone 3: Sound Toggle & Primary Action */}
           <div className="shrink-0 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !ambientEnabled;
+                soundEngine.setAmbientEnabled(next);
+                setAmbientEnabled(next);
+              }}
+              aria-label={ambientEnabled ? 'Mute ambient arena audio' : 'Unmute ambient arena audio'}
+              title={
+                ambientEnabled
+                  ? 'Faint ambient weather & biome audio enabled (click to mute)'
+                  : 'Ambient arena audio muted (click to enable)'
+              }
+              className="p-2 text-[#94A3B8] hover:text-[#D4AF37] bg-[#181F26] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
+            >
+              <Wind
+                className={`w-4 h-4 ${
+                  ambientEnabled && soundEnabled ? 'text-[#38BDF8]' : 'text-[#64748B]'
+                }`}
+              />
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -1274,6 +1309,8 @@ export default function App() {
             gamemakerModeEnabled={Boolean(simConfig.gamemakerModeEnabled)}
             gamemakerOverrides={engineState?.gamemakerOverrides}
             finalEventOccurred={Boolean(engineState?.finalEventOccurred)}
+            twoVictorRuleActive={Boolean(engineState?.twoSameDistrictVictorsRuleActive)}
+            gamemakerTwoVictorOutcome={engineState?.gamemakerTwoVictorOutcome ?? null}
             onGamemakerAction={handleGamemakerAction}
             onPrevPage={handlePrevPage}
             onContinue={handleContinue}
@@ -1337,6 +1374,7 @@ export default function App() {
               }
             : undefined
         }
+        onImportHallOfFame={(nextStore) => setHallOfFameStore(nextStore)}
       />
 
       {careerStatsTributeName && (

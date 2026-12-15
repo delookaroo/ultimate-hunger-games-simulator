@@ -95,6 +95,8 @@ interface SimulationViewProps {
   gamemakerModeEnabled?: boolean;
   gamemakerOverrides?: GamemakerOverrides;
   finalEventOccurred?: boolean;
+  twoVictorRuleActive?: boolean;
+  gamemakerTwoVictorOutcome?: 'honored' | 'revoked' | null;
   onGamemakerAction?: (action: GamemakerAction) => void;
   onPrevPage: () => void;
   onContinue: () => void;
@@ -187,6 +189,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   gamemakerModeEnabled = false,
   gamemakerOverrides,
   finalEventOccurred = false,
+  twoVictorRuleActive = false,
+  gamemakerTwoVictorOutcome = null,
   onGamemakerAction,
   onPrevPage,
   onContinue,
@@ -258,10 +262,30 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     }
   }, [page]);
 
+  // Faint Web Audio ambient loop synced to biome, day/night, weather, and active arena events
+  useEffect(() => {
+    if (!page) {
+      soundEngine.stopAmbient();
+      return;
+    }
+    soundEngine.setAmbientContext({
+      pageKind: page.kind,
+      arenaThemeId: page.arenaThemeId,
+      activeWeather: page.activeWeather,
+    });
+  }, [page]);
+
+  useEffect(() => {
+    return () => {
+      soundEngine.stopAmbient();
+    };
+  }, []);
+
   const queuedOverrideCount =
     (gamemakerOverrides?.forceWeather ? 1 : 0) +
     (gamemakerOverrides?.forceArenaEvent ? 1 : 0) +
-    (gamemakerOverrides?.forceFinalEvent ? 1 : 0);
+    (gamemakerOverrides?.forceFinalEvent ? 1 : 0) +
+    (gamemakerOverrides?.queueTwoVictorRule ? 1 : 0);
 
   const rosterById = useMemo(
     () => new Map(page.rosterSnapshot.map((r) => [r.id, r])),
@@ -478,9 +502,17 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                           </div>
                           <div className="text-[11px] text-[#94A3B8] font-mono tabular-nums">
                             District {entry.district}
-                            {entry.popularityDelta > 0
-                              ? ` · +${entry.popularityDelta} Pop`
-                              : ''}
+                            {entry.popularityDelta > 0 ? (
+                              <span className="text-[#D4AF37]">
+                                {` · +${entry.popularityDelta} Pop`}
+                              </span>
+                            ) : entry.popularityDelta < 0 ? (
+                              <span className="text-[#F87171]">
+                                {` · ${entry.popularityDelta} Pop`}
+                              </span>
+                            ) : (
+                              ''
+                            )}
                           </div>
                         </div>
                       </div>
@@ -490,6 +522,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                             ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
                             : entry.score >= 7
                             ? 'bg-[#38BDF8]/10 border-[#38BDF8]/40 text-[#7DD3FC]'
+                            : entry.score <= 3
+                            ? 'bg-[#EF4444]/10 border-[#EF4444]/40 text-[#FCA5A5]'
                             : 'bg-[#181F26] border-[#2A3441] text-[#CBD5E1]'
                         }`}
                       >
@@ -497,7 +531,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       </div>
                     </div>
                     <p className="text-[11px] text-[#CBD5E1] leading-snug">
-                      {entry.interviewHighlight}
+                      {entry.showcasePerformance ?? entry.interviewHighlight}
                     </p>
                   </button>
                 );
@@ -1218,6 +1252,9 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
           roster={page.rosterSnapshot}
           overrides={gamemakerOverrides ?? {}}
           finalEventOccurred={finalEventOccurred}
+          arenaThemeId={page.arenaThemeId}
+          twoVictorRuleActive={twoVictorRuleActive}
+          gamemakerTwoVictorOutcome={gamemakerTwoVictorOutcome}
           onAction={onGamemakerAction}
         />
       )}

@@ -1,14 +1,22 @@
 import React, { useState } from 'react';
 import {
+  Building2,
   ChevronDown,
   ChevronUp,
   CloudFog,
   CloudLightning,
   CloudRain,
+  Compass,
+  Droplets,
   Flame,
+  Landmark,
+  Layers,
+  Leaf,
   MapPin,
   Moon,
+  Mountain,
   Snowflake,
+  Sparkles,
   Sun,
   Trees,
   Waves,
@@ -21,7 +29,11 @@ import {
   TeamSnapshot,
   TributeSnapshot,
 } from '../engine/types';
-import { getThemeLocationLabel } from '../engine/arenaThemes';
+import {
+  BiomeLocationIconId,
+  getArenaTheme,
+  getThemeLocationLabel,
+} from '../engine/arenaThemes';
 import { WeatherOverlay } from './WeatherOverlay';
 
 interface LiveArenaMapProps {
@@ -33,41 +45,34 @@ interface LiveArenaMapProps {
   onSelectRegion: (loc: LocationId | 'all') => void;
 }
 
-const REGION_META: {
-  id: LocationId;
-  label: string;
-  desc: string;
-  Icon: React.ComponentType<{ className?: string }>;
-  accent: string;
-}[] = [
-  {
-    id: 'cornucopia',
-    label: 'Cornucopia',
-    desc: 'Central clearing & supply hub',
-    Icon: MapPin,
-    accent: 'text-[#D4AF37]',
-  },
-  {
-    id: 'forest',
-    label: 'Forest',
-    desc: 'Dense timber & wild game',
-    Icon: Trees,
-    accent: 'text-[#10B981]',
-  },
-  {
-    id: 'field',
-    label: 'Field',
-    desc: 'Open grasslands & traps',
-    Icon: Wheat,
-    accent: 'text-[#F59E0B]',
-  },
-  {
-    id: 'lake',
-    label: 'Lake',
-    desc: 'Freshwater shore & reeds',
-    Icon: Waves,
-    accent: 'text-[#38BDF8]',
-  },
+const BIOME_ICON_MAP: Record<
+  BiomeLocationIconId,
+  React.ComponentType<{ className?: string }>
+> = {
+  cornucopia: MapPin,
+  trees: Trees,
+  wheat: Wheat,
+  waves: Waves,
+  compass: Compass,
+  mountain: Mountain,
+  sun: Sun,
+  droplets: Droplets,
+  sparkles: Sparkles,
+  snowflake: Snowflake,
+  ice: Snowflake,
+  leaf: Leaf,
+  canopy: Trees,
+  marsh: Droplets,
+  landmark: Landmark,
+  building: Building2,
+  rubble: Layers,
+};
+
+const REGION_ORDER: { id: LocationId; accent: string }[] = [
+  { id: 'cornucopia', accent: 'text-[#D4AF37]' },
+  { id: 'forest', accent: 'text-[#10B981]' },
+  { id: 'field', accent: 'text-[#F59E0B]' },
+  { id: 'lake', accent: 'text-[#38BDF8]' },
 ];
 
 export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
@@ -82,6 +87,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
   const [expanded, setExpanded] = useState(false);
 
   const living = roster.filter((t) => t.alive);
+  const theme = getArenaTheme(arenaThemeId);
 
   const weatherLabels: {
     label: string;
@@ -201,7 +207,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
       {/* 4-Region Tactical Grid (collapsed by default) */}
       {expanded && (
         <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-          {REGION_META.map((reg) => {
+          {REGION_ORDER.map((reg) => {
             const inRegion = living.filter((t) => t.location === reg.id);
             const teamsInRegion = teams.filter((tm) => tm.location === reg.id);
             const solosInRegion = inRegion.filter((t) => !t.teamLeaderName);
@@ -212,7 +218,9 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
               activeWeather?.hazardLocation === reg.id ||
               Boolean(activeWeather?.hazardLocations?.includes(reg.id));
             const isSelected = selectedRegion === reg.id;
-            const regionLabel = getThemeLocationLabel(arenaThemeId, reg.id);
+            const regionLabel = theme.locationLabels[reg.id];
+            const regionDesc = theme.locationDescriptions[reg.id];
+            const Icon = BIOME_ICON_MAP[theme.locationIcons[reg.id]] ?? MapPin;
 
             return (
               <button
@@ -229,7 +237,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <reg.Icon className={`w-3.5 h-3.5 shrink-0 ${reg.accent}`} />
+                    <Icon className={`w-3.5 h-3.5 shrink-0 ${reg.accent}`} />
                     <span className="text-xs font-bold text-[#F8FAFC] truncate">
                       {regionLabel}
                     </span>
@@ -237,6 +245,10 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                   <span className="text-xs font-mono tabular-nums font-semibold text-[#D4AF37] shrink-0">
                     {inRegion.length}
                   </span>
+                </div>
+
+                <div className="mt-0.5 text-[10px] text-[#64748B] truncate">
+                  {regionDesc}
                 </div>
 
                 {isHazard && activeWeather?.hazardName && (

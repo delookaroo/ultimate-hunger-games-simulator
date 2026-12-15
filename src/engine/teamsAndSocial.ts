@@ -889,9 +889,11 @@ export function applyPreGameRelationships(
   state: EngineState,
   logs: LogEntry[]
 ): void {
+  if (state.preGameRelationsApplied) return;
   if (!state.config.preGameRelationshipsEnabled) return;
   const relations = state.config.preGameRelations ?? [];
   if (relations.length === 0) return;
+  state.preGameRelationsApplied = true;
 
   const teamCap = state.config.teamSizeCap;
 
