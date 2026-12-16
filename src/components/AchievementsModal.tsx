@@ -1,5 +1,20 @@
-import React, { useMemo, useState } from 'react';
-import { Award, CheckCircle2, Crown, Lock, RotateCcw, Search, Sparkles, Trophy, X } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  Award,
+  Calendar,
+  Check,
+  CheckCircle2,
+  Crown,
+  Download,
+  Lock,
+  Palette,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Trophy,
+  Upload,
+  X,
+} from 'lucide-react';
 import {
   ALL_FINAL_EVENT_TYPES,
   ALL_TROPHY_IDS,
@@ -8,19 +23,33 @@ import {
   USER_ACHIEVEMENT_DEFINITIONS,
   UserAchievementDefinition,
   UserAchievementsStore,
+  exportUserAchievementsJson,
   getAchievementCategories,
   getAchievementDisplayDescription,
+  importUserAchievementsJson,
 } from '../engine/badgesAndAchievements';
+import {
+  SITE_THEMES,
+  SiteThemeDefinition,
+  SiteThemeGroup,
+  getActiveHolidayThemeIdForDate,
+  isSiteThemeUnlocked,
+} from '../engine/siteThemes';
 
 interface AchievementsModalProps {
   open: boolean;
   onClose: () => void;
   store: UserAchievementsStore;
+  activeThemeId: string;
+  onSelectTheme: (themeId: string) => void;
+  onImportAchievements: (nextStore: UserAchievementsStore) => void;
   onResetAchievements: () => void;
 }
 
+type ModalTab = 'achievements' | 'themes';
 type CategoryFilter = 'all' | AchievementCategory;
 type StatusFilter = 'all' | 'unlocked' | 'locked';
+type ThemeGroupFilter = 'all' | SiteThemeGroup;
 
 const CATEGORY_TABS: { key: CategoryFilter; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -32,6 +61,17 @@ const CATEGORY_TABS: { key: CategoryFilter; label: string }[] = [
   { key: 'meta', label: 'Meta' },
 ];
 
+const THEME_GROUP_TABS: { key: ThemeGroupFilter; label: string }[] = [
+  { key: 'all', label: 'All (40)' },
+  { key: 'default', label: 'Default' },
+  { key: 'holiday', label: 'Holidays' },
+  { key: 'districts', label: 'Districts' },
+  { key: 'panem_books', label: 'Capitol & Books' },
+  { key: 'arenas', label: 'Arenas' },
+  { key: 'seasons', label: 'Seasons' },
+  { key: 'special', label: 'Special' },
+];
+
 const CATEGORY_LABELS: Record<AchievementCategory, string> = {
   endings: 'Rare Endings',
   romance_drama: 'Romance & Drama',
@@ -40,6 +80,11 @@ const CATEGORY_LABELS: Record<AchievementCategory, string> = {
   tribute_badges: 'Tribute Badges',
   meta: 'Meta',
 };
+
+function getPrimaryFontName(fontStack: string): string {
+  const first = fontStack.split(',')[0] ?? fontStack;
+  return first.replace(/["']/g, '').trim();
+}
 
 function getAchievementProgressHint(
   def: UserAchievementDefinition,
@@ -72,12 +117,23 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   open,
   onClose,
   store,
+  activeThemeId,
+  onSelectTheme,
+  onImportAchievements,
   onResetAchievements,
 }) => {
+  const [activeTab, setActiveTab] = useState<ModalTab>('achievements');
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [query, setQuery] = useState('');
+  const [themeGroupFilter, setThemeGroupFilter] = useState<ThemeGroupFilter>('all');
+  const [themeStatusFilter, setThemeStatusFilter] = useState<StatusFilter>('all');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [importFeedback, setImportFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const totalCount = USER_ACHIEVEMENT_DEFINITIONS.length;
   const unlockedCount = useMemo(
@@ -85,6 +141,12 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
     [store]
   );
   const pct = totalCount > 0 ? Math.round((unlockedCount / totalCount) * 100) : 0;
+
+  const unlockedThemesCount = useMemo(
+    () => SITE_THEMES.filter((t) => isSiteThemeUnlocked(t, unlockedCount)).length,
+    [unlockedCount]
+  );
+  const todayHolidayThemeId = useMemo(() => getActiveHolidayThemeIdForDate(new Date()), []);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -102,6 +164,21 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
     });
   }, [category, statusFilter, query, store]);
 
+  const filteredThemes = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return SITE_THEMES.filter((theme) => {
+      if (themeGroupFilter !== 'all' && theme.group !== themeGroupFilter) return false;
+      const unlocked = isSiteThemeUnlocked(theme, unlockedCount);
+      if (themeStatusFilter === 'unlocked' && !unlocked) return false;
+      if (themeStatusFilter === 'locked' && unlocked) return false;
+      if (q) {
+        const hay = `${theme.name} ${theme.subtitle} ${theme.holidayDateHint ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [themeGroupFilter, themeStatusFilter, query, unlockedCount]);
+
   if (!open) return null;
 
   const nonMetaBadgeCount = USER_ACHIEVEMENT_DEFINITIONS.filter(
@@ -111,17 +188,172 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
       Boolean(store.unlocked[d.id])
   ).length;
 
+  const handleExportAchievements = () => {
+    const json = exportUserAchievementsJson(store);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `uhg-achievements-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setImportFeedback({
+      type: 'success',
+      message: `Exported ${unlockedCount} unlocked achievement${unlockedCount === 1 ? '' : 's'} to JSON.`,
+    });
+  };
+
+  const handleImportFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === 'string' ? reader.result : '';
+      const res = importUserAchievementsJson(text);
+      if (!res.ok) {
+        setImportFeedback({ type: 'error', message: res.error });
+        return;
+      }
+      onImportAchievements(res.store);
+      const themesNowUnlocked = SITE_THEMES.filter((t) =>
+        isSiteThemeUnlocked(t, res.totalUnlocked)
+      ).length;
+      setImportFeedback({
+        type: 'success',
+        message: `Imported achievements (${res.totalUnlocked}/${totalCount} unlocked, +${res.newlyAdded} new) — ${themesNowUnlocked}/${SITE_THEMES.length} themes unlocked!`,
+      });
+    };
+    reader.onerror = () => {
+      setImportFeedback({ type: 'error', message: 'Failed to read selected file.' });
+    };
+    reader.readAsText(file);
+  };
+
+  const renderThemeCard = (theme: SiteThemeDefinition) => {
+    const unlocked = isSiteThemeUnlocked(theme, unlockedCount);
+    const equipped = activeThemeId === theme.id;
+    const isTodayHoliday = todayHolidayThemeId === theme.id;
+    const displayFontLabel = getPrimaryFontName(theme.displayFont);
+    const sansFontLabel = getPrimaryFontName(theme.sansFont);
+    const fontLabel =
+      displayFontLabel === sansFontLabel
+        ? displayFontLabel
+        : `${displayFontLabel} + ${sansFontLabel}`;
+
+    return (
+      <div
+        key={theme.id}
+        className={`rounded-lg border p-3.5 flex flex-col justify-between gap-3 transition-colors ${
+          equipped
+            ? 'bg-[#141C24] border-[#D4AF37] ring-1 ring-[#D4AF37]/40'
+            : unlocked
+            ? 'bg-[#141C24]/70 border-[#2A3441] hover:border-[#D4AF37]/50'
+            : 'bg-[#0F1419]/80 border-[#2A3441]/70 opacity-80'
+        }`}
+      >
+        <div className="space-y-2 min-w-0">
+          {/* Palette Preview Strip */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              {[
+                theme.palette.bg,
+                theme.palette.surface,
+                theme.palette.accent,
+                theme.palette.textStrong,
+              ].map((hex, i) => (
+                <span
+                  key={i}
+                  className="w-5 h-5 rounded border border-white/15 shrink-0"
+                  style={{ backgroundColor: hex }}
+                  title={hex}
+                />
+              ))}
+            </div>
+            {theme.group === 'holiday' ? (
+              <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-[#FDE68A] bg-[#D4AF37]/15 border border-[#D4AF37]/40 px-1.5 py-0.5 rounded">
+                <Calendar className="w-3 h-3 shrink-0" />
+                {isTodayHoliday ? 'Today!' : theme.holidayDateHint}
+              </span>
+            ) : theme.requiredAchievements === 0 ? (
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
+                Default
+              </span>
+            ) : unlocked ? (
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[#34D399]">
+                {theme.requiredAchievements} Ach. Met
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
+                <Lock className="w-3 h-3 shrink-0 text-[#64748B]" />
+                {unlockedCount}/{theme.requiredAchievements} Ach.
+              </span>
+            )}
+          </div>
+
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span
+                className={`text-sm font-bold leading-snug truncate ${
+                  unlocked ? 'text-[#F8FAFC]' : 'text-[#94A3B8]'
+                }`}
+              >
+                {theme.name}
+              </span>
+              {theme.palette.isLight && (
+                <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#1E2631] border border-[#2A3441] text-[#CBD5E1] shrink-0">
+                  Light
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-[#94A3B8] leading-snug mt-0.5">{theme.subtitle}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#2A3441]/70">
+          <span className="text-[10px] font-mono text-[#64748B] truncate" title={`Fonts: ${fontLabel}`}>
+            {fontLabel}
+          </span>
+          {equipped ? (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#D4AF37]/20 border border-[#D4AF37]/60 text-[11px] font-semibold text-[#D4AF37] shrink-0">
+              <Check className="w-3 h-3" />
+              Equipped
+            </span>
+          ) : unlocked ? (
+            <button
+              type="button"
+              onClick={() => onSelectTheme(theme.id)}
+              className="px-2.5 py-1 rounded-md bg-[#D4AF37] text-[#0F1419] hover:bg-[#E5C158] text-[11px] font-semibold transition-colors cursor-pointer shrink-0"
+            >
+              Equip
+            </button>
+          ) : (
+            <span className="text-[10px] font-mono text-[#64748B] shrink-0">
+              Unlock at {theme.requiredAchievements}
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
       <div className="bg-[#181F26] border border-[#2A3441] rounded-xl w-full max-w-4xl max-h-[88vh] flex flex-col shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#2A3441] gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            <Award className="w-5 h-5 text-[#D4AF37] shrink-0" />
+            {activeTab === 'themes' ? (
+              <Palette className="w-5 h-5 text-[#D4AF37] shrink-0" />
+            ) : (
+              <Award className="w-5 h-5 text-[#D4AF37] shrink-0" />
+            )}
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-bold text-[#F8FAFC] leading-tight">
-                  Achievements
+                  Achievements &amp; Themes
                 </h2>
                 {totalCount > 0 && unlockedCount === totalCount && (
                   <span
@@ -135,26 +367,62 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
                 )}
               </div>
               <p className="text-xs text-[#94A3B8] font-mono tabular-nums mt-0.5">
-                {unlockedCount} / {totalCount} Unlocked ({pct}%) · {store.gamesCompleted}{' '}
-                {store.gamesCompleted === 1 ? 'Game' : 'Games'} · {store.seenFinalEvents.length}/
-                {ALL_FINAL_EVENT_TYPES.length} Final Events · {store.seenTrophyIds.length}/
-                {ALL_TROPHY_IDS.length} Trophies · {nonMetaBadgeCount}/
+                {unlockedCount}/{totalCount} Achievements ({pct}%) · {unlockedThemesCount}/
+                {SITE_THEMES.length} Themes · {store.gamesCompleted}{' '}
+                {store.gamesCompleted === 1 ? 'Game' : 'Games'} · {nonMetaBadgeCount}/
                 {TRIBUTE_BADGE_DEFINITIONS.length - 1} Badges
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-[#94A3B8] hover:text-[#F8FAFC] p-1.5 rounded-lg hover:bg-[#2A3441]/50 transition-colors cursor-pointer shrink-0"
-            aria-label="Close achievements window"
-          >
-            <X className="w-5 h-5" />
-          </button>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Primary Modal Tabs: Achievements vs Themes */}
+            <div className="inline-flex rounded-lg bg-[#0F1419] border border-[#2A3441] p-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('achievements');
+                  setQuery('');
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  activeTab === 'achievements'
+                    ? 'bg-[#D4AF37] text-[#0F1419]'
+                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                }`}
+              >
+                <Trophy className="w-3.5 h-3.5" />
+                Achievements
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('themes');
+                  setQuery('');
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  activeTab === 'themes'
+                    ? 'bg-[#D4AF37] text-[#0F1419]'
+                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                }`}
+              >
+                <Palette className="w-3.5 h-3.5" />
+                Themes ({unlockedThemesCount}/{SITE_THEMES.length})
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-[#94A3B8] hover:text-[#F8FAFC] p-1.5 rounded-lg hover:bg-[#2A3441]/50 transition-colors cursor-pointer shrink-0"
+              aria-label="Close achievements window"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
-        {/* Progress Bar */}
-        <div className="px-6 pt-3 pb-2 border-b border-[#2A3441] space-y-3 bg-[#131920]">
+        {/* Progress Bar & Filter Bar */}
+        <div className="px-6 pt-3 pb-2.5 border-b border-[#2A3441] space-y-3 bg-[#131920]">
           <div className="h-1.5 w-full bg-[#0F1419] rounded-full overflow-hidden border border-[#2A3441]/60">
             <div
               className="h-full bg-[#D4AF37] transition-all duration-300"
@@ -162,146 +430,261 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
             />
           </div>
 
-          {/* Filter Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {CATEGORY_TABS.map((tab) => {
-                const active = category === tab.key;
-                return (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    onClick={() => setCategory(tab.key)}
-                    className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
-                      active
-                        ? 'bg-[#D4AF37]/15 border-[#D4AF37]/70 text-[#D4AF37]'
-                        : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC]'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Filter..."
-                  className="w-36 sm:w-44 pl-8 pr-2.5 py-1 text-xs bg-[#0F1419] border border-[#2A3441] rounded-md text-[#E6ECF2] placeholder:text-[#64748B] focus:outline-none focus:border-[#D4AF37]/60"
-                />
-              </div>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-                aria-label="Filter by unlock status"
-                className="bg-[#0F1419] border border-[#2A3441] rounded-md px-2 py-1 text-xs text-[#E6ECF2] focus:outline-none focus:border-[#D4AF37]/60 cursor-pointer"
+          {importFeedback && (
+            <div
+              className={`px-3 py-2 rounded-lg text-xs border flex items-center justify-between gap-2 ${
+                importFeedback.type === 'success'
+                  ? 'bg-[#10B981]/15 border-[#10B981]/45 text-[#A7F3D0]'
+                  : 'bg-[#EF4444]/15 border-[#EF4444]/45 text-[#FCA5A5]'
+              }`}
+            >
+              <span>{importFeedback.message}</span>
+              <button
+                type="button"
+                onClick={() => setImportFeedback(null)}
+                className="opacity-75 hover:opacity-100 cursor-pointer"
+                aria-label="Dismiss message"
               >
-                <option value="all">All Status</option>
-                <option value="unlocked">Unlocked</option>
-                <option value="locked">Locked</option>
-              </select>
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
-          </div>
-        </div>
+          )}
 
-        {/* Achievement List */}
-        <div className="overflow-y-auto px-6 py-5 flex-1">
-          {filtered.length === 0 ? (
-            <div className="text-center py-12 text-sm text-[#94A3B8]">
-              No achievements match the current filter.
+          {activeTab === 'achievements' ? (
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {CATEGORY_TABS.map((tab) => {
+                  const active = category === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setCategory(tab.key)}
+                      className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
+                        active
+                          ? 'bg-[#D4AF37]/15 border-[#D4AF37]/70 text-[#D4AF37]'
+                          : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Filter..."
+                    className="w-36 sm:w-44 pl-8 pr-2.5 py-1 text-xs bg-[#0F1419] border border-[#2A3441] rounded-md text-[#E6ECF2] placeholder:text-[#64748B] focus:outline-none focus:border-[#D4AF37]/60"
+                  />
+                </div>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+                  aria-label="Filter by unlock status"
+                  className="bg-[#0F1419] border border-[#2A3441] rounded-md px-2 py-1 text-xs text-[#E6ECF2] focus:outline-none focus:border-[#D4AF37]/60 cursor-pointer"
+                >
+                  <option value="all">All Status</option>
+                  <option value="unlocked">Unlocked</option>
+                  <option value="locked">Locked</option>
+                </select>
+              </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {filtered.map((def) => {
-                const unlockRec = store.unlocked[def.id];
-                const isUnlocked = Boolean(unlockRec);
-                const hint = getAchievementProgressHint(
-                  def,
-                  store,
-                  unlockedCount,
-                  nonMetaBadgeCount
-                );
-                return (
-                  <div
-                    key={def.id}
-                    className={`rounded-lg border px-4 py-3 flex items-start gap-3 transition-colors ${
-                      isUnlocked
-                        ? 'bg-[#141C24] border-[#D4AF37]/50'
-                        : 'bg-[#0F1419]/80 border-[#2A3441]/80'
-                    }`}
-                  >
-                    <div className="pt-0.5 shrink-0">
-                      {isUnlocked ? (
-                        <CheckCircle2 className="w-4 h-4 text-[#D4AF37]" />
-                      ) : (
-                        <Lock className="w-4 h-4 text-[#475569]" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span
-                          className={`text-sm font-semibold leading-snug ${
-                            isUnlocked ? 'text-[#F8FAFC]' : 'text-[#94A3B8]'
-                          }`}
-                        >
-                          {def.name}
-                        </span>
-                        <span className="text-[10px] uppercase tracking-wider text-[#64748B] shrink-0 text-right">
-                          {getAchievementCategories(def)
-                            .map((c) => CATEGORY_LABELS[c])
-                            .join(' · ')}
-                        </span>
-                      </div>
-                      <p
-                        className={`text-xs leading-relaxed ${
-                          isUnlocked
-                            ? 'text-[#CBD5E1]'
-                            : def.secret
-                            ? 'text-[#64748B] italic'
-                            : 'text-[#64748B]'
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {THEME_GROUP_TABS.map((tab) => {
+                    const active = themeGroupFilter === tab.key;
+                    return (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => setThemeGroupFilter(tab.key)}
+                        className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
+                          active
+                            ? 'bg-[#D4AF37]/15 border-[#D4AF37]/70 text-[#D4AF37]'
+                            : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC]'
                         }`}
                       >
-                        {getAchievementDisplayDescription(def, isUnlocked)}
-                      </p>
-                      {isUnlocked && unlockRec ? (
-                        <div className="text-[11px] font-mono tabular-nums text-[#D4AF37]/80 flex items-center gap-1.5 pt-0.5">
-                          <Trophy className="w-3 h-3 shrink-0" />
-                          <span>
-                            Unlocked {new Date(unlockRec).toLocaleDateString()}
-                            {store.unlockedGameNumbers?.[def.id]
-                              ? ` · Game #${store.unlockedGameNumbers[def.id]}`
-                              : ''}
-                          </span>
-                        </div>
-                      ) : hint ? (
-                        <div className="text-[11px] font-mono tabular-nums text-[#94A3B8] pt-0.5">
-                          Progress: {hint}
-                        </div>
-                      ) : null}
-                    </div>
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Search themes..."
+                      className="w-36 sm:w-44 pl-8 pr-2.5 py-1 text-xs bg-[#0F1419] border border-[#2A3441] rounded-md text-[#E6ECF2] placeholder:text-[#64748B] focus:outline-none focus:border-[#D4AF37]/60"
+                    />
                   </div>
-                );
-              })}
+                  <select
+                    value={themeStatusFilter}
+                    onChange={(e) => setThemeStatusFilter(e.target.value as StatusFilter)}
+                    aria-label="Filter themes by unlock status"
+                    className="bg-[#0F1419] border border-[#2A3441] rounded-md px-2 py-1 text-xs text-[#E6ECF2] focus:outline-none focus:border-[#D4AF37]/60 cursor-pointer"
+                  >
+                    <option value="all">All Status</option>
+                    <option value="unlocked">Unlocked</option>
+                    <option value="locked">Locked</option>
+                  </select>
+                </div>
+              </div>
+              <p className="text-[11px] text-[#94A3B8]">
+                Unlock website themes by earning achievements. Each theme transforms both colors and typography—and all 8 Holiday themes are unlocked by default and auto-equip on their holiday!
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Body */}
+        <div className="overflow-y-auto px-6 py-5 flex-1">
+          {activeTab === 'achievements' ? (
+            filtered.length === 0 ? (
+              <div className="text-center py-12 text-sm text-[#94A3B8]">
+                No achievements match the current filter.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {filtered.map((def) => {
+                  const unlockRec = store.unlocked[def.id];
+                  const isUnlocked = Boolean(unlockRec);
+                  const hint = getAchievementProgressHint(
+                    def,
+                    store,
+                    unlockedCount,
+                    nonMetaBadgeCount
+                  );
+                  const cats = getAchievementCategories(def);
+                  return (
+                    <div
+                      key={def.id}
+                      className={`rounded-lg border px-4 py-3 flex items-start gap-3 transition-colors overflow-hidden ${
+                        isUnlocked
+                          ? 'bg-[#141C24] border-[#D4AF37]/50'
+                          : 'bg-[#0F1419]/80 border-[#2A3441]/80'
+                      }`}
+                    >
+                      <div className="pt-0.5 shrink-0">
+                        {isUnlocked ? (
+                          <CheckCircle2 className="w-4 h-4 text-[#D4AF37]" />
+                        ) : (
+                          <Lock className="w-4 h-4 text-[#475569]" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 min-w-0">
+                          <span
+                            className={`text-sm font-semibold leading-snug break-words ${
+                              isUnlocked ? 'text-[#F8FAFC]' : 'text-[#94A3B8]'
+                            }`}
+                          >
+                            {def.name}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1 max-w-full">
+                            {cats.map((c, idx) => (
+                              <span
+                                key={c}
+                                className="text-[10px] uppercase tracking-wider text-[#64748B] leading-tight"
+                              >
+                                {idx > 0 && <span className="mr-1 text-[#475569]">·</span>}
+                                {CATEGORY_LABELS[c]}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                        <p
+                          className={`text-xs leading-relaxed break-words ${
+                            isUnlocked
+                              ? 'text-[#CBD5E1]'
+                              : def.secret
+                              ? 'text-[#64748B] italic'
+                              : 'text-[#64748B]'
+                          }`}
+                        >
+                          {getAchievementDisplayDescription(def, isUnlocked)}
+                        </p>
+                        {isUnlocked && unlockRec ? (
+                          <div className="text-[11px] font-mono tabular-nums text-[#D4AF37]/80 flex items-center gap-1.5 pt-0.5">
+                            <Trophy className="w-3 h-3 shrink-0" />
+                            <span>
+                              Unlocked {new Date(unlockRec).toLocaleDateString()}
+                              {store.unlockedGameNumbers?.[def.id]
+                                ? ` · Game #${store.unlockedGameNumbers[def.id]}`
+                                : ''}
+                            </span>
+                          </div>
+                        ) : hint ? (
+                          <div className="text-[11px] font-mono tabular-nums text-[#94A3B8] pt-0.5">
+                            Progress: {hint}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )
+          ) : filteredThemes.length === 0 ? (
+            <div className="text-center py-12 text-sm text-[#94A3B8]">
+              No themes match the current filter.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {filteredThemes.map(renderThemeCard)}
             </div>
           )}
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-[#2A3441] flex items-center justify-between gap-3">
-          <div>
+        <div className="px-6 py-3.5 border-t border-[#2A3441] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportAchievements}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#CBD5E1] hover:text-[#F8FAFC] bg-[#0F1419] border border-[#2A3441] hover:border-[#D4AF37]/50 rounded-lg transition-colors cursor-pointer"
+              title="Download a JSON backup of your unlocked achievements to transfer to another device"
+            >
+              <Download className="w-3.5 h-3.5 text-[#D4AF37]" />
+              Export Achievements
+            </button>
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#CBD5E1] hover:text-[#F8FAFC] bg-[#0F1419] border border-[#2A3441] hover:border-[#D4AF37]/50 rounded-lg transition-colors cursor-pointer"
+              title="Import an exported achievements JSON file to restore achievements and unlock earned themes"
+            >
+              <Upload className="w-3.5 h-3.5 text-[#D4AF37]" />
+              Import Achievements
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={handleImportFileChange}
+              className="hidden"
+            />
+
             {confirmReset ? (
-              <div className="inline-flex items-center gap-2">
+              <div className="inline-flex items-center gap-2 pl-1">
                 <span className="text-xs text-[#FCA5A5]">Reset all achievements?</span>
                 <button
                   type="button"
                   onClick={() => {
                     onResetAchievements();
                     setConfirmReset(false);
+                    setImportFeedback(null);
                   }}
                   className="px-2.5 py-1 text-xs font-semibold bg-[#EF4444]/20 text-[#FCA5A5] border border-[#EF4444]/50 rounded-md hover:bg-[#EF4444]/30 transition-colors cursor-pointer"
                 >
@@ -326,6 +709,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
               </button>
             )}
           </div>
+
           <button
             type="button"
             onClick={onClose}

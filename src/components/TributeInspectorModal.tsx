@@ -123,8 +123,9 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
               <div>
                 <span className="font-semibold text-[#FCA5A5]">Capitol Bounty Active: </span>
                 {tribute.capitolBountyReason ?? 'Priority Target'} — 2× teammate betrayal risk,
-                halved alliance persuasion odds, reduced sparing odds, and +5 popularity to whoever
-                eliminates this tribute.
+                halved alliance persuasion odds, reduced sparing odds, plus +5 popularity and a
+                sponsor fund payout equal to the donation threshold to whoever eliminates this
+                tribute.
               </div>
             </div>
           )}

@@ -7,6 +7,7 @@ export type ArenaThemeId = 'classic' | 'desert' | 'tundra' | 'jungle' | 'ruins';
 export type ArenaThemeSelection = ArenaThemeId | 'random';
 export type TrainingScoreVariance = 'tight' | 'standard' | 'wild';
 export type BiomeTwistIntensity = 'off' | 'standard' | 'intense';
+export type CapitolBountyOdds = 'off' | 'low' | 'normal' | 'high' | 'frequent';
 export type GamemakerForcedWeather =
   | 'clear'
   | 'rain'
@@ -647,6 +648,7 @@ export interface SimulationConfig {
   trainingRelationshipsEnabled?: boolean; // default true
   trainingInterviewsEnabled?: boolean; // default true
   biomeTwistIntensity?: BiomeTwistIntensity; // 'off' | 'standard' | 'intense' (default 'standard')
+  capitolBountyOdds?: CapitolBountyOdds; // 'off' | 'low' | 'normal' | 'high' | 'frequent' (default 'normal')
   victorQuellAutoRivalries?: boolean; // default true
   gamemakerModeEnabled?: boolean; // default false
   preGameTrainingEnabled?: boolean; // default false
@@ -719,6 +721,7 @@ export function getDefaultSimulationConfig(
     trainingRelationshipsEnabled: true,
     trainingInterviewsEnabled: true,
     biomeTwistIntensity: 'standard',
+    capitolBountyOdds: 'normal',
     victorQuellAutoRivalries: true,
     gamemakerModeEnabled: false,
     preGameTrainingEnabled: false,
@@ -784,6 +787,7 @@ export interface LogEntry {
   text: string;
   involvedIds?: string[];
   isRoutineSustenance?: boolean;
+  isNegativeSpotlight?: boolean;
 }
 
 export interface LocationLogSection {

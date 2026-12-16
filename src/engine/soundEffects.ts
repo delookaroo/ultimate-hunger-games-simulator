@@ -12,6 +12,7 @@ export type SoundCue =
   | 'parachute'
   | 'victory'
   | 'gamemaker'
+  | 'announcement'
   | 'tick';
 
 export interface AmbientContext {
@@ -39,6 +40,8 @@ class ArenaSoundEngine {
   private ambientNodes: AmbientNodes | null = null;
   private lastAmbientKey: string | null = null;
   private lastAmbientContext: AmbientContext | null = null;
+  private cannonTimeoutIds: number[] = [];
+  private activeCannonHandles: { gain: GainNode; nodes: AudioScheduledSourceNode[] }[] = [];
 
   constructor() {
     let savedEnabled = true;
@@ -83,6 +86,7 @@ class ArenaSoundEngine {
     }
     if (!next) {
       this.stopAmbient();
+      this.stopCannons();
     } else if (this.ambientEnabled && this.lastAmbientContext) {
       this.setAmbientContext(this.lastAmbientContext, true);
     }
@@ -517,7 +521,11 @@ class ArenaSoundEngine {
       addDeepAtmosphere(146.83, 0.055, 220, 0.04);
     } else if (hasMajorHazard) {
       // ==================== VARIED, RESTRAINED ORGANIC EVENT SOUNDSCAPES ====================
-      if (hazardLower.includes('feast') || hazardLower.includes('restock')) {
+      if (
+        hazardLower.includes('feast') ||
+        hazardLower.includes('restock') ||
+        hazardLower.includes('bloodbath')
+      ) {
         // Hushed, still Capitol anticipation (no wind — calm resonant warmth)
         addDeepAtmosphere(98.0, 0.14, 175, 0.06);
         addDeepAtmosphere(146.83, 0.075, 220, 0.04);
@@ -1204,6 +1212,37 @@ class ArenaSoundEngine {
 
   // ==================== ONE-SHOT SOUND CUES ====================
 
+  public stopCannons(): void {
+    if (typeof window !== 'undefined') {
+      for (const id of this.cannonTimeoutIds) {
+        window.clearTimeout(id);
+      }
+    }
+    this.cannonTimeoutIds = [];
+
+    const handles = this.activeCannonHandles;
+    this.activeCannonHandles = [];
+    if (handles.length === 0) return;
+
+    const now = this.ctx?.currentTime ?? 0;
+    for (const h of handles) {
+      try {
+        h.gain.gain.cancelScheduledValues(now);
+        h.gain.gain.setValueAtTime(h.gain.gain.value, now);
+        h.gain.gain.linearRampToValueAtTime(0.0001, now + 0.06);
+      } catch {
+        // ignore
+      }
+      for (const n of h.nodes) {
+        try {
+          n.stop(now + 0.07);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+
   public play(cue: SoundCue, count = 1): void {
     if (!this.enabled || this.volume <= 0.001) return;
     const ctx = this.getContext();
@@ -1216,9 +1255,34 @@ class ArenaSoundEngine {
 
     switch (cue) {
       case 'cannon': {
-        const shots = Math.max(1, Math.min(5, count));
+        this.stopCannons();
+        const shots = Math.max(1, Math.floor(count));
+        const fireShot = () => {
+          if (!this.enabled || this.volume <= 0.001) return;
+          const liveCtx = this.getContext();
+          if (!liveCtx) return;
+          const shotGain = liveCtx.createGain();
+          shotGain.gain.setValueAtTime(this.volume, liveCtx.currentTime + 0.01);
+          shotGain.connect(liveCtx.destination);
+          const nodes = this.scheduleCannonBoom(liveCtx, shotGain, liveCtx.currentTime + 0.01);
+          const handle = { gain: shotGain, nodes };
+          this.activeCannonHandles.push(handle);
+          if (typeof window !== 'undefined') {
+            window.setTimeout(() => {
+              const idx = this.activeCannonHandles.indexOf(handle);
+              if (idx >= 0) this.activeCannonHandles.splice(idx, 1);
+            }, 1150);
+          }
+        };
+        // Schedule one cannon boom per fallen tribute; timers are cancelled immediately if user navigates away
+        const spacingMs = shots > 12 ? 420 : 520;
         for (let i = 0; i < shots; i++) {
-          this.scheduleCannonBoom(ctx, masterGain, now + i * 0.42);
+          if (i === 0) {
+            fireShot();
+          } else if (typeof window !== 'undefined') {
+            const tid = window.setTimeout(fireShot, i * spacingMs);
+            this.cannonTimeoutIds.push(tid);
+          }
         }
         break;
       }
@@ -1241,13 +1305,20 @@ class ArenaSoundEngine {
       case 'gamemaker':
         this.scheduleGamemakerCue(ctx, masterGain, now);
         break;
+      case 'announcement':
+        this.scheduleGamemakerAnnouncement(ctx, masterGain, now);
+        break;
       case 'tick':
         this.scheduleSoftTick(ctx, masterGain, now);
         break;
     }
   }
 
-  private scheduleCannonBoom(ctx: AudioContext, dest: AudioNode, t: number): void {
+  private scheduleCannonBoom(
+    ctx: AudioContext,
+    dest: AudioNode,
+    t: number
+  ): AudioScheduledSourceNode[] {
     const osc = ctx.createOscillator();
     const oscGain = ctx.createGain();
     osc.type = 'sine';
@@ -1273,6 +1344,8 @@ class ArenaSoundEngine {
     noise.connect(filter).connect(nGain).connect(dest);
     noise.start(t);
     noise.stop(t + 1.0);
+
+    return [osc, noise];
   }
 
   private scheduleArenaHorn(ctx: AudioContext, dest: AudioNode, t: number): void {
@@ -1408,6 +1481,48 @@ class ArenaSoundEngine {
     osc.connect(gain).connect(dest);
     osc.start(t);
     osc.stop(t + 0.28);
+  }
+
+  private scheduleGamemakerAnnouncement(ctx: AudioContext, dest: AudioNode, t: number): void {
+    // Regal 4-note Capitol sky-speaker broadcast chime (G4 -> D5 -> E5 -> B4) with warm brass undertone
+    const notes = [
+      { f: 392.0, delay: 0.0, dur: 0.26 },
+      { f: 587.33, delay: 0.17, dur: 0.26 },
+      { f: 659.25, delay: 0.34, dur: 0.28 },
+      { f: 493.88, delay: 0.52, dur: 0.72 },
+    ];
+    for (const n of notes) {
+      const start = t + n.delay;
+      const bell = ctx.createOscillator();
+      const harm = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      bell.type = 'triangle';
+      bell.frequency.setValueAtTime(n.f, start);
+      harm.type = 'sine';
+      harm.frequency.setValueAtTime(n.f * 2, start);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1900, start);
+      filter.frequency.exponentialRampToValueAtTime(900, start + n.dur);
+
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.24, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + n.dur);
+
+      const harmGain = ctx.createGain();
+      harmGain.gain.setValueAtTime(0.22, start);
+
+      bell.connect(filter);
+      harm.connect(harmGain).connect(filter);
+      filter.connect(gain).connect(dest);
+
+      bell.start(start);
+      harm.start(start);
+      bell.stop(start + n.dur + 0.04);
+      harm.stop(start + n.dur + 0.04);
+    }
   }
 
   private scheduleSoftTick(ctx: AudioContext, dest: AudioNode, t: number): void {

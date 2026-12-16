@@ -634,7 +634,17 @@ export const PhaseBannerVisual: React.FC<PhaseBannerVisualProps> = ({ page }) =>
         />
       )}
       <WeatherOverlay
-        activeWeather={page.activeWeather}
+        activeWeather={
+          page.activeWeather ??
+          (page.kind === 'bloodbath'
+            ? {
+                hazardName: 'The Bloodbath',
+                hazardLocation: 'cornucopia',
+                hazardLocations: ['cornucopia'],
+                hazardEventId: 'bloodbath',
+              }
+            : undefined)
+        }
         arenaThemeId={page.arenaThemeId}
         variant="banner"
       />

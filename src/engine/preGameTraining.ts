@@ -1073,7 +1073,8 @@ export function runPreGameTrainingPhase(
       }
       logs.push({
         id: nextId('log'),
-        category: spotlight.delta > 0 ? 'sponsor' : 'social',
+        category: 'sponsor',
+        isNegativeSpotlight: spotlight.delta < 0,
         text: spotlight.logText,
         involvedIds: [t.id],
       });
@@ -1095,7 +1096,8 @@ export function runPreGameTrainingPhase(
         interviewDeltas[rival.id] = (interviewDeltas[rival.id] ?? 0) - drop;
         logs.push({
           id: nextId('log'),
-          category: 'social',
+          category: 'sponsor',
+          isNegativeSpotlight: true,
           text: pickRandom([
             `Capitol Interview Smear: On stage with Caesar, ${t.name} (D${t.district}) mockingly exposes ${rival.name}'s (D${rival.district}) training-floor blunders to roaring audience laughter (-${drop} popularity for ${rival.name})!`,
             `Capitol Interview Smear: ${t.name} (D${t.district}) hijacks ${getPronouns(t).poss} interview to brand rival ${rival.name} (D${rival.district}) a fraud, souring Capitol sponsors against ${getPronouns(rival).obj} (-${drop} popularity for ${rival.name})!`,

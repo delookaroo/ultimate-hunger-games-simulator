@@ -51,6 +51,13 @@ import {
   syncBadgeAchievementsFromSeason,
 } from './engine/badgesAndAchievements';
 import {
+  applySiteThemeToDocument,
+  getSiteThemeById,
+  isSiteThemeUnlocked,
+  loadInitialSiteThemeId,
+  saveSiteThemePreference,
+} from './engine/siteThemes';
+import {
   ExportedTributeHallOfFame,
   HallOfFameRecordSetNote,
   HallOfFameSavedTributeEntry,
@@ -154,6 +161,38 @@ export default function App() {
   const [lockedTributeIds, setLockedTributeIds] = useState<Set<string>>(
     () => new Set()
   );
+
+  const unlockedAchievementCount = useMemo(
+    () =>
+      USER_ACHIEVEMENT_DEFINITIONS.filter((d) => Boolean(achievementsStore.unlocked[d.id])).length,
+    [achievementsStore]
+  );
+
+  const [activeSiteThemeId, setActiveSiteThemeId] = useState<string>(() => {
+    const initialAch = loadUserAchievements();
+    const initialUnlocked = USER_ACHIEVEMENT_DEFINITIONS.filter((d) =>
+      Boolean(initialAch.unlocked[d.id])
+    ).length;
+    return loadInitialSiteThemeId(initialUnlocked);
+  });
+
+  useEffect(() => {
+    const theme = getSiteThemeById(activeSiteThemeId);
+    if (!isSiteThemeUnlocked(theme, unlockedAchievementCount)) {
+      const fallback = getSiteThemeById('hunger_games');
+      setActiveSiteThemeId(fallback.id);
+      applySiteThemeToDocument(fallback);
+      return;
+    }
+    applySiteThemeToDocument(theme);
+  }, [activeSiteThemeId, unlockedAchievementCount]);
+
+  const handleSelectSiteTheme = (themeId: string) => {
+    const theme = getSiteThemeById(themeId);
+    if (!isSiteThemeUnlocked(theme, unlockedAchievementCount)) return;
+    setActiveSiteThemeId(theme.id);
+    saveSiteThemePreference(theme.id);
+  };
 
   const refreshAchievements = () => {
     setAchievementsStore(loadUserAchievements());
@@ -1430,6 +1469,9 @@ export default function App() {
         open={achievementsOpen}
         onClose={() => setAchievementsOpen(false)}
         store={achievementsStore}
+        activeThemeId={activeSiteThemeId}
+        onSelectTheme={handleSelectSiteTheme}
+        onImportAchievements={(nextStore) => setAchievementsStore(nextStore)}
         onResetAchievements={() => setAchievementsStore(resetUserAchievements())}
       />
 

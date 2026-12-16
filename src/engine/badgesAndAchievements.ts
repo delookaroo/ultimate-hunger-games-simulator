@@ -1217,6 +1217,134 @@ export function resetUserAchievements(): UserAchievementsStore {
   return empty;
 }
 
+export interface ExportedAchievementsPayload {
+  format: 'uhg-achievements-v1';
+  exportedAt: string;
+  store: UserAchievementsStore;
+}
+
+export function exportUserAchievementsJson(store: UserAchievementsStore): string {
+  const payload: ExportedAchievementsPayload = {
+    format: 'uhg-achievements-v1',
+    exportedAt: new Date().toISOString(),
+    store,
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+export function importUserAchievementsJson(
+  rawJson: string
+):
+  | { ok: true; store: UserAchievementsStore; totalUnlocked: number; newlyAdded: number }
+  | { ok: false; error: string } {
+  try {
+    const parsed = JSON.parse(rawJson) as
+      | Partial<ExportedAchievementsPayload>
+      | Partial<UserAchievementsStore>;
+    if (!parsed || typeof parsed !== 'object') {
+      return { ok: false, error: 'Invalid achievements file format.' };
+    }
+    const incoming: Partial<UserAchievementsStore> =
+      'store' in parsed && parsed.store && typeof parsed.store === 'object'
+        ? parsed.store
+        : (parsed as Partial<UserAchievementsStore>);
+
+    if (!incoming.unlocked || typeof incoming.unlocked !== 'object') {
+      return { ok: false, error: 'File does not contain valid unlocked achievements data.' };
+    }
+
+    const validIds = new Set(USER_ACHIEVEMENT_DEFINITIONS.map((d) => d.id));
+    const current = loadUserAchievements();
+    const mergedUnlocked: Record<string, string> = { ...current.unlocked };
+    const mergedGameNums: Record<string, number> = { ...(current.unlockedGameNumbers ?? {}) };
+
+    let newlyAdded = 0;
+    for (const [id, iso] of Object.entries(incoming.unlocked)) {
+      if (!validIds.has(id)) continue;
+      if (typeof iso !== 'string' || !iso.trim()) continue;
+      if (!mergedUnlocked[id]) {
+        newlyAdded += 1;
+        mergedUnlocked[id] = iso;
+      }
+    }
+
+    if (incoming.unlockedGameNumbers && typeof incoming.unlockedGameNumbers === 'object') {
+      for (const [id, num] of Object.entries(incoming.unlockedGameNumbers)) {
+        if (validIds.has(id) && typeof num === 'number' && Number.isFinite(num) && num > 0) {
+          if (!mergedGameNums[id]) mergedGameNums[id] = num;
+        }
+      }
+    }
+
+    const merged: UserAchievementsStore = {
+      unlocked: mergedUnlocked,
+      unlockedGameNumbers: mergedGameNums,
+      gamesCompleted: Math.max(
+        current.gamesCompleted,
+        typeof incoming.gamesCompleted === 'number' && incoming.gamesCompleted >= 0
+          ? Math.floor(incoming.gamesCompleted)
+          : 0
+      ),
+      recordedGameIds: Array.from(
+        new Set([
+          ...current.recordedGameIds,
+          ...(Array.isArray(incoming.recordedGameIds)
+            ? incoming.recordedGameIds.filter((x): x is string => typeof x === 'string')
+            : []),
+        ])
+      ),
+      seenFinalEvents: Array.from(
+        new Set([
+          ...current.seenFinalEvents,
+          ...(Array.isArray(incoming.seenFinalEvents)
+            ? incoming.seenFinalEvents.filter((x): x is string => typeof x === 'string')
+            : []),
+        ])
+      ),
+      seenTrophyIds: Array.from(
+        new Set([
+          ...current.seenTrophyIds,
+          ...(Array.isArray(incoming.seenTrophyIds)
+            ? incoming.seenTrophyIds.filter((x): x is string => typeof x === 'string')
+            : []),
+        ])
+      ),
+      completedBiomes: Array.from(
+        new Set([
+          ...(current.completedBiomes ?? []),
+          ...(Array.isArray(incoming.completedBiomes)
+            ? incoming.completedBiomes.filter(
+                (x): x is 'classic' | 'desert' | 'tundra' | 'jungle' | 'ruins' =>
+                  x === 'classic' ||
+                  x === 'desert' ||
+                  x === 'tundra' ||
+                  x === 'jungle' ||
+                  x === 'ruins'
+              )
+            : []),
+        ])
+      ),
+    };
+
+    const newlyUnlockedMeta: string[] = [];
+    finalizeMetaAchievement(merged, new Date().toISOString(), newlyUnlockedMeta);
+    saveUserAchievements(merged);
+
+    const totalUnlocked = USER_ACHIEVEMENT_DEFINITIONS.filter((d) =>
+      Boolean(merged.unlocked[d.id])
+    ).length;
+
+    return {
+      ok: true,
+      store: merged,
+      totalUnlocked,
+      newlyAdded: newlyAdded + newlyUnlockedMeta.length,
+    };
+  } catch {
+    return { ok: false, error: 'Could not parse JSON file. Make sure you selected an exported achievements file.' };
+  }
+}
+
 function finalizeMetaAchievement(
   store: UserAchievementsStore,
   nowIso: string,

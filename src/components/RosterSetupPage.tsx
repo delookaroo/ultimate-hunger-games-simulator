@@ -37,6 +37,7 @@ import {
 import { ARENA_THEME_LIST } from '../engine/arenaThemes';
 import homeTributeStagingImg from '../assets/images/home_tribute_staging_1796577873557.jpg';
 import {
+  CapitolBountyOdds,
   Courage,
   CustomStartingTeam,
   Morality,
@@ -3050,6 +3051,32 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                     </option>
                   ))}
                   <option value="off">Off (No Donations)</option>
+                </select>
+              </label>
+
+              {/* 13B. Capitol Bounty odds */}
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-semibold text-[#F8FAFC]">
+                  Capitol Bounty odds
+                </span>
+                <span className="block text-[11px] text-[#94A3B8]">
+                  Daily chance the Capitol places a live bounty on a target (default Normal, 4%/day)
+                </span>
+                <select
+                  value={simConfig.capitolBountyOdds ?? 'normal'}
+                  onChange={(e) =>
+                    updateConfig(
+                      'capitolBountyOdds',
+                      e.target.value as CapitolBountyOdds
+                    )
+                  }
+                  className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  <option value="off">Off (0% — Gamemaker Only)</option>
+                  <option value="low">Low (2% / Day)</option>
+                  <option value="normal">Normal (4% / Day — Default)</option>
+                  <option value="high">High (8% / Day)</option>
+                  <option value="frequent">Frequent (14% / Day)</option>
                 </select>
               </label>
 

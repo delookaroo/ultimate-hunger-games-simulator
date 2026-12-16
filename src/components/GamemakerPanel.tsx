@@ -49,14 +49,32 @@ const WEATHER_OPTIONS: { value: GamemakerForcedWeather; label: string; note?: st
   { value: 'blood_moon', label: 'Blood Moon', note: 'Night' },
 ];
 
+type GamemakerGiftChoice =
+  | 'food_water'
+  | 'medicine'
+  | 'weapon_t2'
+  | 'weapon_t3'
+  | 'weapon_t4'
+  | 'weapon_t5'
+  | 'armor_t2'
+  | 'armor_t3'
+  | 'armor_t4'
+  | 'antipsychotics'
+  | 'nightlock';
+
 const GIFT_OPTIONS: {
-  id: 'food_water' | 'medicine' | 'weapon' | 'armor' | 'antipsychotics' | 'nightlock';
+  id: GamemakerGiftChoice;
   label: string;
 }[] = [
   { id: 'food_water', label: 'Rations & Water' },
   { id: 'medicine', label: 'Medical Kit' },
-  { id: 'weapon', label: 'Elite Weapon' },
-  { id: 'armor', label: 'Heavy Armor (Tier 3)' },
+  { id: 'weapon_t2', label: 'Tier 2 Weapon' },
+  { id: 'weapon_t3', label: 'Tier 3 Weapon' },
+  { id: 'weapon_t4', label: 'Tier 4 Weapon' },
+  { id: 'weapon_t5', label: 'Tier 5 Weapon (Trident)' },
+  { id: 'armor_t2', label: 'Tier 2 Armor' },
+  { id: 'armor_t3', label: 'Tier 3 Armor' },
+  { id: 'armor_t4', label: 'Tier 4 Armor' },
   { id: 'antipsychotics', label: 'Antipsychotics' },
   { id: 'nightlock', label: 'Nightlock Berries' },
 ];
@@ -76,9 +94,7 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
 }) => {
   const living = roster.filter((t) => t.alive);
   const [selectedTributeId, setSelectedTributeId] = useState<string>(living[0]?.id ?? '');
-  const [selectedGift, setSelectedGift] = useState<
-    'food_water' | 'medicine' | 'weapon' | 'armor' | 'antipsychotics' | 'nightlock'
-  >('food_water');
+  const [selectedGift, setSelectedGift] = useState<GamemakerGiftChoice>('food_water');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [scoreOverrideVal, setScoreOverrideVal] = useState<number>(12);
   const [encounterTributeId, setEncounterTributeId] = useState<string>(living[0]?.id ?? '');
@@ -457,7 +473,7 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
                   type="button"
                   disabled={finalEventOccurred}
                   onClick={() => {
-                    soundEngine.play('gamemaker');
+                    soundEngine.play('announcement');
                     const willQueue = !overrides.queueTrackerSweep;
                     onAction({ type: 'trigger_tracker_sweep' });
                     flashStatus(
@@ -522,7 +538,7 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
                   value={overrides.queueTwoVictorRule ?? ''}
                   onChange={(e) => {
                     const val = (e.target.value || null) as 'honored' | 'revoked' | null;
-                    soundEngine.play('gamemaker');
+                    soundEngine.play('announcement');
                     onAction({ type: 'queue_overrides', overrides: { queueTwoVictorRule: val } });
                     flashStatus(
                       val === 'honored'
@@ -547,7 +563,7 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
                   value={gamemakerTwoVictorOutcome ?? ''}
                   onChange={(e) => {
                     const val = (e.target.value || null) as 'honored' | 'revoked' | null;
-                    soundEngine.play('gamemaker');
+                    soundEngine.play('announcement');
                     onAction({ type: 'queue_overrides', overrides: { queueTwoVictorRule: val } });
                     flashStatus(
                       val === 'honored'
@@ -723,15 +739,7 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
                     <select
                       value={selectedGift}
                       onChange={(e) =>
-                        setSelectedGift(
-                          e.target.value as
-                            | 'food_water'
-                            | 'medicine'
-                            | 'weapon'
-                            | 'armor'
-                            | 'antipsychotics'
-                            | 'nightlock'
-                        )
+                        setSelectedGift(e.target.value as GamemakerGiftChoice)
                       }
                       className="w-full px-3 py-2 rounded-lg bg-[#0F1419] border border-[#2A3441] text-xs text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
                     >
@@ -823,7 +831,7 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        soundEngine.play('gamemaker');
+                        soundEngine.play('announcement');
                         onAction({ type: 'clear_bounty', tributeId: activeTribute.id });
                         flashStatus(`Lifted Capitol Bounty on ${activeTribute.name}.`);
                       }}
@@ -837,7 +845,7 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
                       disabled={!activeTribute}
                       onClick={() => {
                         if (!activeTribute) return;
-                        soundEngine.play('gamemaker');
+                        soundEngine.play('announcement');
                         onAction({
                           type: 'place_bounty',
                           tributeId: activeTribute.id,

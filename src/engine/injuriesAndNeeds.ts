@@ -1730,10 +1730,21 @@ export function killTribute(
     const bountyKiller = killerId && killerId !== victim.id ? state.tributes[killerId] : null;
     if (bountyKiller && bountyKiller.alive) {
       bountyKiller.spotlightPopularityBonus = (bountyKiller.spotlightPopularityBonus ?? 0) + 5;
+      const bountyFunds =
+        typeof state.config.donationThreshold === 'number' && state.config.donationThreshold > 0
+          ? state.config.donationThreshold
+          : 0;
+      if (bountyFunds > 0) {
+        bountyKiller.donationFund += bountyFunds;
+        bountyKiller.stats.totalDonationFunds =
+          (bountyKiller.stats.totalDonationFunds ?? 0) + bountyFunds;
+      }
       logs.push({
         id: nextId('log'),
         category: 'gamemaker',
-        text: `Capitol Bounty Claimed! ${bountyKiller.name} collects the Capitol's bounty on ${victim.name}, earning a massive wave of sponsor favor (+5 popularity)!`,
+        text: `Capitol Bounty Claimed! ${bountyKiller.name} collects the Capitol's bounty on ${victim.name}, earning a massive wave of sponsor favor (+5 popularity${
+          bountyFunds > 0 ? ` and +${bountyFunds} sponsor funds` : ''
+        })!`,
         involvedIds: [bountyKiller.id, victim.id],
       });
     }

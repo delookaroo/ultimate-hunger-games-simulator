@@ -171,7 +171,13 @@ function getCategoryLabel(cat: LogEntry['category']): string {
   }
 }
 
-function CategoryIcon({ cat }: { cat: LogEntry['category'] }) {
+function CategoryIcon({
+  cat,
+  isNegativeSpotlight = false,
+}: {
+  cat: LogEntry['category'];
+  isNegativeSpotlight?: boolean;
+}) {
   const cls = 'w-4 h-4 shrink-0';
   switch (cat) {
     case 'arena':
@@ -199,7 +205,11 @@ function CategoryIcon({ cat }: { cat: LogEntry['category'] }) {
     case 'medical':
       return <Skull className={`${cls} text-[#FB7185]`} />;
     case 'sponsor':
-      return <Sparkles className={`${cls} text-[#38BDF8]`} />;
+      return (
+        <Sparkles
+          className={`${cls} ${isNegativeSpotlight ? 'text-[#EF4444]' : 'text-[#38BDF8]'}`}
+        />
+      );
     default:
       return <Shield className={`${cls} text-[#94A3B8]`} />;
   }
@@ -219,7 +229,10 @@ function LogEntryRow({
       }`}
     >
       <div className="mt-0.5">
-        <CategoryIcon cat={entry.category} />
+        <CategoryIcon
+          cat={entry.category}
+          isNegativeSpotlight={Boolean(entry.isNegativeSpotlight)}
+        />
       </div>
       <div className="space-y-1 min-w-0">
         <div className="text-xs text-[#94A3B8] flex items-center gap-2">
@@ -279,14 +292,28 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     if (!page || lastPlayedPageIdRef.current === page.id) return;
     lastPlayedPageIdRef.current = page.id;
 
+    // Immediately silence any in-progress cannon sequence from a Fallen Tributes page
+    soundEngine.stopCannons();
+
+    const hasGamemakerAnnouncement = page.entries.some(
+      (e) =>
+        e.category === 'gamemaker' &&
+        /\b(capitol bounty declared|capitol decree|capitol tracker sweep|gamemaker announcement|gamemakers announce|rule change|two-victor|two victors|revok|rescind|loudspeakers|broadcast)\b/i.test(
+          e.text
+        )
+    );
+
     if (page.activeWeather?.isBloodMoon) {
       soundEngine.play('blood_moon');
+      if (hasGamemakerAnnouncement) {
+        soundEngine.play('announcement');
+      }
       return;
     }
     if (page.kind === 'fallen') {
       const count = page.fallenThisCycle?.length ?? 0;
       if (count > 0) {
-        soundEngine.play('cannon', Math.min(count, 5));
+        soundEngine.play('cannon', count);
       } else {
         soundEngine.play('tick');
       }
@@ -302,10 +329,17 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
       } else {
         soundEngine.play('event_alarm');
       }
+      if (hasGamemakerAnnouncement) {
+        soundEngine.play('announcement');
+      }
       return;
     }
     if (page.kind === 'training') {
       soundEngine.play('spotlight');
+      return;
+    }
+    if (hasGamemakerAnnouncement) {
+      soundEngine.play('announcement');
       return;
     }
     const hasSpotlightOrParachute = page.entries.some(
@@ -336,6 +370,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   useEffect(() => {
     return () => {
       soundEngine.stopAmbient();
+      soundEngine.stopCannons();
     };
   }, []);
 
@@ -421,7 +456,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
           <PhaseBannerVisual page={page} />
           <div className="absolute inset-0 bg-gradient-to-t from-[#0F1419] via-[#0F1419]/70 to-[#0F1419]/25" />
 
-          <div className="absolute inset-0 flex flex-col justify-end p-6">
+          <div className="phase-banner-hero-text absolute inset-0 flex flex-col justify-end p-6">
             <div className="text-xs text-[#D4AF37] font-medium mb-1 font-mono tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span>Page {currentIndex + 1} · {aliveCount} of {page.rosterSnapshot.length} Tributes Remaining</span>
               {page.isFullVictorQuell && (
@@ -521,7 +556,17 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
         <LiveArenaMap
           roster={page.rosterSnapshot}
           teams={page.teamsSnapshot ?? []}
-          activeWeather={page.activeWeather}
+          activeWeather={
+            page.activeWeather ??
+            (page.kind === 'bloodbath'
+              ? {
+                  hazardName: 'The Bloodbath',
+                  hazardLocation: 'cornucopia',
+                  hazardLocations: ['cornucopia'],
+                  hazardEventId: 'bloodbath',
+                }
+              : undefined)
+          }
           arenaThemeId={page.arenaThemeId}
           selectedRegion={selectedRegion}
           onSelectRegion={setSelectedRegion}
@@ -1144,7 +1189,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                                 {r.alive && r.hasCapitolBounty && (
                                   <span
                                     className="px-1.5 py-0.5 rounded bg-[#EF4444]/20 border border-[#EF4444]/60 text-[9px] font-mono font-bold uppercase tracking-wider text-[#FCA5A5] shrink-0"
-                                    title={`Capitol Bounty Active: ${r.capitolBountyReason ?? 'Priority Target'} (2x betrayal risk, +5 pop to killer)`}
+                                    title={`Capitol Bounty Active: ${r.capitolBountyReason ?? 'Priority Target'} (2x betrayal risk, +5 pop & sponsor funds to killer)`}
                                   >
                                     Bounty
                                   </span>

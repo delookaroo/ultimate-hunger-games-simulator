@@ -1355,6 +1355,12 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     subtitle: 'Tributes launch off their pedestals around the Cornucopia.',
     dayNumber: 1,
     arenaThemeId: state.config.arenaThemeId ?? 'classic',
+    activeWeather: {
+      hazardName: 'The Bloodbath',
+      hazardLocation: 'cornucopia',
+      hazardLocations: ['cornucopia'],
+      hazardEventId: 'bloodbath',
+    },
     entries: logs,
     rosterSnapshot: buildRosterSnapshot(state),
     teamsSnapshot: buildTeamsSnapshot(state),
@@ -2053,20 +2059,22 @@ function runArenaDisasterOrRestock(
       }
 
       syncSleepingSyrupAndCamouflage(state);
-      const healthy = ableMembers.filter((m) =>
-        injuryCap === null ? true : m.criticalInjuries.length < Math.max(1, injuryCap - 1)
+      const desperateInjuryThreshold =
+        injuryCap !== null ? Math.min(2, Math.max(1, injuryCap - 1)) : 2;
+      const healthy = ableMembers.filter(
+        (m) => m.criticalInjuries.length < desperateInjuryThreshold
       );
       let isDesperateSwipe = false;
       let going: TributeState[] = healthy;
       let dec: 'run' | 'swipe' | 'fight';
 
       if (healthy.length === 0) {
-        // A solo tribute or full team where everyone is at the critical-injury threshold (e.g. 2 critical injuries)
-        // has a chance to go to the Feast out of desperation, strictly to swipe (never with the goal to fight).
+        // A solo tribute with 2+ critical injuries OR an entire team where everyone has 2+ critical injuries
+        // may go to the Feast out of desperation, strictly to swipe (never to fight).
+        // Odds determined by the decision-maker's courage: 25% cowardly, 50% neutral, 75% brave.
         const leader = getPartyLeader(state, ableMembers);
         const desperationSwipeChance =
-          (leader.courage === 'brave' ? 0.5 : leader.courage === 'neutral' ? 0.35 : 0.2) +
-          (ableMembers.length >= 2 ? 0.1 : 0);
+          leader.courage === 'brave' ? 0.75 : leader.courage === 'neutral' ? 0.5 : 0.25;
         if (rollChance(desperationSwipeChance)) {
           isDesperateSwipe = true;
           going = [...ableMembers];
@@ -4887,6 +4895,22 @@ export function advanceSimulation(prevState: EngineState): {
         .filter((t) => t.alive);
       const queuedBountyId = state.gamemakerOverrides?.queueBountyTributeId ?? null;
       const hasExistingBounty = livingForTwists.some((t) => t.hasCapitolBounty);
+      const bountyOddsSetting = state.config.capitolBountyOdds ?? 'normal';
+      const bountyTriggerChance =
+        bountyOddsSetting === 'off'
+          ? 0
+          : bountyOddsSetting === 'low'
+          ? 0.02
+          : bountyOddsSetting === 'high'
+          ? 0.08
+          : bountyOddsSetting === 'frequent'
+          ? 0.14
+          : 0.04;
+      const bountyFundRewardNote =
+        typeof state.config.donationThreshold === 'number' && state.config.donationThreshold > 0
+          ? ` (+5 popularity & +${state.config.donationThreshold} sponsor funds)`
+          : ' (+5 popularity)';
+
       if (queuedBountyId && state.tributes[queuedBountyId]?.alive) {
         const bt = state.tributes[queuedBountyId];
         const reason =
@@ -4900,10 +4924,15 @@ export function advanceSimulation(prevState: EngineState): {
         introLogs.push({
           id: nextId('log'),
           category: 'gamemaker',
-          text: `Capitol Bounty Declared! Hovercraft loudspeakers broadcast a bounty on ${bt.name} (${reason})—anyone who eliminates ${getPronouns(bt).obj} will receive a massive surge in sponsor favor!`,
+          text: `Capitol Bounty Declared! Hovercraft loudspeakers broadcast a bounty on ${bt.name} (${reason})—anyone who eliminates ${getPronouns(bt).obj} will receive a massive surge in sponsor favor${bountyFundRewardNote}!`,
           involvedIds: [bt.id],
         });
-      } else if (!hasExistingBounty && livingForTwists.length >= 4 && rollChance(0.04)) {
+      } else if (
+        !hasExistingBounty &&
+        livingForTwists.length >= 4 &&
+        bountyTriggerChance > 0 &&
+        rollChance(bountyTriggerChance)
+      ) {
         const maxKills = Math.max(...livingForTwists.map((t) => t.kills));
         const killLeaders =
           maxKills >= 2 ? livingForTwists.filter((t) => t.kills === maxKills) : [];
@@ -4928,7 +4957,7 @@ export function advanceSimulation(prevState: EngineState): {
           introLogs.push({
             id: nextId('log'),
             category: 'gamemaker',
-            text: `Capitol Bounty Declared! Looking to stir the arena, the Gamemakers place a public bounty on ${target.name} (${reason})—eliminating ${getPronouns(target).obj} promises huge sponsor rewards, and allies eye ${getPronouns(target).obj} nervously!`,
+            text: `Capitol Bounty Declared! Looking to stir the arena, the Gamemakers place a public bounty on ${target.name} (${reason})—eliminating ${getPronouns(target).obj} promises huge sponsor rewards${bountyFundRewardNote}, and allies eye ${getPronouns(target).obj} nervously!`,
             involvedIds: [target.id],
           });
         }
@@ -6757,7 +6786,20 @@ export type GamemakerAction =
   | {
       type: 'sponsor_gift';
       tributeId: string;
-      gift: 'food_water' | 'medicine' | 'weapon' | 'armor' | 'antipsychotics' | 'nightlock';
+      gift:
+        | 'food_water'
+        | 'medicine'
+        | 'weapon'
+        | 'weapon_t2'
+        | 'weapon_t3'
+        | 'weapon_t4'
+        | 'weapon_t5'
+        | 'armor'
+        | 'armor_t2'
+        | 'armor_t3'
+        | 'armor_t4'
+        | 'antipsychotics'
+        | 'nightlock';
     }
   | { type: 'spotlight'; tributeId: string }
   | { type: 'heal_injury'; tributeId: string }
@@ -6906,10 +6948,14 @@ export function applyGamemakerAction(
     target.hasCapitolBounty = true;
     target.capitolBountyReason = reason;
     state.gamemakerActionsUsed.log.push(`${phaseTag}: Placed Capitol Bounty → ${target.name} (${reason})`);
+    const fundNote =
+      typeof state.config.donationThreshold === 'number' && state.config.donationThreshold > 0
+        ? ` and +${state.config.donationThreshold} sponsor funds`
+        : '';
     logEntry = {
       id: nextId('log'),
       category: 'gamemaker',
-      text: `Capitol Bounty Declared! The Gamemakers place a live bounty on ${target.name} (${reason})—betrayal odds double, allies recoil, and whoever kills ${getPronouns(target).obj} wins massive sponsor favor (+5 popularity)!`,
+      text: `Capitol Bounty Declared! The Gamemakers place a live bounty on ${target.name} (${reason})—betrayal odds double, allies recoil, and whoever kills ${getPronouns(target).obj} wins massive sponsor favor (+5 popularity${fundNote})!`,
       involvedIds: [target.id],
     };
   } else if (action.type === 'clear_bounty') {
@@ -6962,30 +7008,68 @@ export function applyGamemakerAction(
         text: `Gamemaker Drop: A covert Capitol package slips poisonous nightlock berries into ${target.name}'s pack.`,
         involvedIds: [target.id],
       };
-    } else if (action.gift === 'weapon') {
-      const basePreferred =
-        target.combatStatPreference === 'strength'
-          ? rollChance(0.5)
-            ? 'battleaxe'
-            : 'longsword'
-          : target.combatStatPreference === 'dex'
-          ? 'crossbow'
-          : 'shortsword';
+    } else if (
+      action.gift === 'weapon' ||
+      action.gift === 'weapon_t2' ||
+      action.gift === 'weapon_t3' ||
+      action.gift === 'weapon_t4' ||
+      action.gift === 'weapon_t5'
+    ) {
+      let basePreferred: string;
+      if (action.gift === 'weapon_t5') {
+        basePreferred = 'trident';
+      } else if (action.gift === 'weapon_t2') {
+        basePreferred =
+          target.combatStatPreference === 'strength'
+            ? pickRandom(['mace', 'sickle', 'throwing_axes'])
+            : target.combatStatPreference === 'dex'
+            ? pickRandom(['daggers', 'javelin', 'rapier'])
+            : pickRandom(['mace', 'sickle', 'daggers', 'javelin', 'rapier']);
+      } else if (action.gift === 'weapon_t3') {
+        basePreferred =
+          target.combatStatPreference === 'strength'
+            ? 'spear'
+            : target.combatStatPreference === 'dex'
+            ? 'bow'
+            : 'shortsword';
+      } else {
+        // Tier 4 ('weapon_t4' or legacy 'weapon')
+        basePreferred =
+          target.combatStatPreference === 'strength'
+            ? pickRandom(['battleaxe', 'longsword'])
+            : target.combatStatPreference === 'dex'
+            ? 'crossbow'
+            : pickRandom(['longsword', 'battleaxe', 'crossbow']);
+      }
       const preferred = resolveBiomeWeaponId(basePreferred, biomeId);
+      const tierNum = WEAPONS[preferred]?.tier ?? 4;
       target.weaponId = preferred;
+      target.weaponPoisoned = false;
       logEntry = {
         id: nextId('log'),
         category: 'gamemaker',
-        text: `Gamemaker Drop: A gleaming silver parachute delivers ${formatWeaponWithArticle(preferred)} into ${target.name}'s hands!`,
+        text: `Gamemaker Drop: A gleaming silver parachute delivers ${formatWeaponWithArticle(preferred)} (Tier ${tierNum}) into ${target.name}'s hands!`,
         involvedIds: [target.id],
       };
-    } else if (action.gift === 'armor') {
-      const dropArmorId = resolveBiomeArmorId('chainmail', biomeId);
+    } else if (
+      action.gift === 'armor' ||
+      action.gift === 'armor_t2' ||
+      action.gift === 'armor_t3' ||
+      action.gift === 'armor_t4'
+    ) {
+      const baseArmor =
+        action.gift === 'armor_t2'
+          ? 'leather'
+          : action.gift === 'armor_t4'
+          ? 'kevlar'
+          : 'chainmail';
+      const dropArmorId = resolveBiomeArmorId(baseArmor, biomeId);
+      const armorTier = ARMORS[dropArmorId]?.tier ?? 3;
       target.armorId = dropArmorId;
       logEntry = {
         id: nextId('log'),
         category: 'gamemaker',
-        text: `Gamemaker Drop: A silver parachute delivers ${ARMORS[dropArmorId]?.name ?? 'Heavy Armor'} to ${target.name}!`,
+        text: `Gamemaker Drop: A silver parachute delivers ${ARMORS[dropArmorId]?.name ?? 'Armor'} (Tier ${armorTier}) to ${target.name}!`,
         involvedIds: [target.id],
       };
     }
