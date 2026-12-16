@@ -370,7 +370,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-[#0F1419] via-[#0F1419]/70 to-[#0F1419]/25" />
 
-          <div className="absolute inset-0 flex flex-col justify-end p-6 sm:p-8">
+          <div className="phase-banner-hero-text absolute inset-0 flex flex-col justify-end p-6 sm:p-8">
             <div className="flex items-end gap-4">
               {victorSnapshots.some((v) => v.avatarUrl) && (
                 <div className="flex items-center -space-x-2 shrink-0">
@@ -554,7 +554,10 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                       </button>
                     </td>
                     <td className="py-3 px-4 font-mono tabular-nums text-xs text-[#CBD5E1] whitespace-nowrap">
-                      STR {r.initialStr} · DEX {r.initialDex} · INT {r.initialInt} · CHA {r.initialCha}
+                      <span className="whitespace-nowrap">STR {r.initialStr}</span> ·{' '}
+                      <span className="whitespace-nowrap">DEX {r.initialDex}</span> ·{' '}
+                      <span className="whitespace-nowrap">INT {r.initialInt}</span> ·{' '}
+                      <span className="whitespace-nowrap">CHA {r.initialCha}</span>
                     </td>
                     <td className="py-3 px-4 text-xs text-[#94A3B8] whitespace-nowrap">
                       {cap(r.morality)} · {cap(r.courage)}

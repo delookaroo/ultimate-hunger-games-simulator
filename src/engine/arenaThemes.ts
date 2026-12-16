@@ -44,11 +44,19 @@ export interface BiomeAreaEventDef {
     | 'vines'
     | 'arc_storm'
     | 'crevasse'
-    | 'sinkhole';
+    | 'sinkhole'
+    | 'mirage_brine'
+    | 'glass_lightning'
+    | 'aurora'
+    | 'cryo_geyser'
+    | 'piranha_flood'
+    | 'ant_swarm'
+    | 'glass_storm'
+    | 'drones';
   verbDeath: string;
   failDetail: (victimName: string, poss: string) => string;
   introText: string;
-  injuryKind: 'str_check' | 'valley_fever' | 'hypothermia' | 'claw_gash' | 'burn' | 'blunt';
+  injuryKind: 'str_check' | 'valley_fever' | 'hypothermia' | 'claw_gash' | 'burn' | 'blunt' | 'poison';
   injuryText?: (victimName: string, poss: string, part: string, locLabel: string) => string;
   escapeText: (victimName: string, locLabel: string) => string;
   strPassText?: (victimName: string, locLabel: string) => string;
@@ -60,19 +68,27 @@ export interface BiomeAreaEventDef {
     | 'alkali_scald'
     | 'scorpion_venom'
     | 'sinkhole_pull'
+    | 'mirage_brine'
+    | 'glass_shrapnel'
     | 'avalanche_crush'
     | 'hypothermia_chill'
     | 'ice_plunge'
     | 'blizzard_douse'
     | 'crevasse_split'
+    | 'aurora_emp'
+    | 'cryo_scald'
     | 'spore_poison'
     | 'monsoon_wash'
     | 'fever_miasma'
     | 'vine_snare'
+    | 'piranha_frenzy'
+    | 'ant_swarm'
     | 'ruins_salvage'
     | 'smog_corrode'
     | 'arc_shock'
-    | 'cave_in';
+    | 'cave_in'
+    | 'glass_downdraft'
+    | 'drone_sweep';
 }
 
 export interface BiomeFinalEventDef {
@@ -83,6 +99,18 @@ export interface BiomeFinalEventDef {
   failText: string;
   cause: string;
   useStr: boolean;
+  /** Whether fighting on the Cornucopia can knock/slip tributes off into a fatal surrounding hazard */
+  hasEdgeHazard?: boolean;
+  /** Noun phrase describing the hazard surrounding the Cornucopia (e.g. 'the burrowing sandworm mutts') */
+  edgeHazardNoun?: string;
+  /** Outcome clause when knocked or slipping into the hazard (e.g. 'where the writhing strangler vines drag them under') */
+  edgeHazardSlipTail?: (victimName: string, objPronoun: string, cornucopiaLabel: string) => string;
+  /** Cause-of-death noun phrase (e.g. 'the burrowing sandworm mutts') */
+  edgeHazardCauseNoun?: string;
+  /** Whether fallen tributes can be mercy-killed from atop the Cornucopia */
+  mercyKillEnabled?: boolean;
+  /** Label used in the mercy-kill chronicle line ("crying out in agony among <label>") */
+  mercyKillHazardLabel?: string;
 }
 
 export interface BiomeGameSpecies {
@@ -492,6 +520,11 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
         failText: 'is mauled to death by the mutts',
         cause: 'mauled to death by Capitol mutts',
         useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the pack of mutts',
+        edgeHazardCauseNoun: 'the mutts',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the pack of mutts',
       },
       {
         id: 'lizard_mutts',
@@ -502,6 +535,11 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
         failText: 'is torn apart by the lizard mutts',
         cause: 'torn apart by Capitol lizard mutts',
         useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the hissing pack of lizard mutts',
+        edgeHazardCauseNoun: 'the lizard mutts',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the pack of lizard mutts',
       },
       {
         id: 'dome',
@@ -522,6 +560,11 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
         failText: 'is dragged under and devoured by carnivorous fish',
         cause: 'eaten by carnivorous fish in the flooded arena',
         useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the flooded water swarming with carnivorous fish',
+        edgeHazardCauseNoun: 'the flooded water with the fish',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the swarm of carnivorous fish',
       },
       {
         id: 'birds',
@@ -805,23 +848,20 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
         {
           id: 'tidal_wave',
           loc: 'lake',
-          eventName: 'Sinking Dune Sinkhole',
-          bannerKey: 'desert_sinkhole',
-          effectKind: 'sinkhole',
-          verbDeath: 'swallowed alive by a collapsing desert sinkhole',
+          eventName: 'Mirage Oasis Poisoning',
+          bannerKey: 'desert_mirage_oasis',
+          effectKind: 'mirage_brine',
+          verbDeath: 'poisoned by toxic fumes and tainted water at Mirage Oasis',
           introText:
-            'Gamemakers collapse the aquifers beneath Mirage Oasis, opening a massive Sinking Dune Sinkhole swallowing the basin!',
+            'Gamemakers pump odorless mineral neurotoxin and shimmering hallucinogenic vapor into Mirage Oasis, turning the desert’s lone sanctuary into a Mirage Oasis Poisoning trap!',
           failDetail: (n) =>
-            `${n} loses footing on the crumbling sand rim and is dragged beneath the collapsing sinkhole.`,
-          injuryKind: 'str_check',
-          strPassText: (n, loc) =>
-            `${n} grips an exposed palm root against the collapsing sand funnel, hauls clear, and escapes ${loc} unharmed.`,
-          strFailText: (n) =>
-            `${n} cannot resist the relentless pull of the sinking sand funnel and is buried alive.`,
-          strFailCause: 'swallowed alive by a desert sinkhole',
+            `${n} inhales the sweet-scented alkali neurotoxin rising off Mirage Oasis and collapses fatally on the shore.`,
+          injuryKind: 'poison',
+          injuryText: (n, p, _part, loc) =>
+            `${n} staggers away from ${loc} violently poisoned by the shimmering oasis neurotoxin burning through ${p} bloodstream.`,
           escapeText: (n, loc) =>
-            `${n} sprints up the solid rock rim ahead of the collapsing sinkhole and escapes ${loc} unharmed.`,
-          secondaryEffect: 'sinkhole_pull',
+            `${n} spots dead birds along the waterline just in time and sprints upwind from ${loc} unharmed.`,
+          secondaryEffect: 'mirage_brine',
         },
       ],
       field: [
@@ -862,19 +902,27 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
             `${n} leaps clear of the collapsing dunes and escapes ${loc} completely unharmed.`,
           secondaryEffect: 'sinkhole_pull',
         },
+        {
+          id: 'glass_lightning',
+          loc: 'field',
+          eventName: 'Glass-Lightning Dry Storm',
+          bannerKey: 'desert_glass_lightning',
+          effectKind: 'glass_lightning',
+          verbDeath: 'struck down and impaled by molten glass lightning shards',
+          introText:
+            'Gamemakers supercharge dry storm clouds above the Alkali Flats, unleashing a violet Glass-Lightning Dry Storm that fuses the dunes into exploding spears of molten fulgurite glass!',
+          failDetail: (n) =>
+            `${n} is caught in a blinding violet strike as exploding shards of superheated sand-glass tear through the flats.`,
+          injuryKind: 'claw_gash',
+          injuryText: (n, p, part, loc) =>
+            `${n} dives clear of the lightning craters and escapes ${loc}, but razor fulgurite glass shrapnel slashes ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} stays low between the ridges and sprints clear of ${loc} without a single glass burn or cut.`,
+          secondaryEffect: 'glass_shrapnel',
+        },
       ],
     },
     finalEvents: [
-      {
-        id: 'flood',
-        title: 'Sinking Dune Vortex',
-        bannerKey: 'desert_sinkhole',
-        intro:
-          'The outer desert liquefies into a catastrophic Sinking Dune Vortex, swallowing the dunes and forcing every survivor onto the rocky plinth of the Sun-Bleached Cornucopia!',
-        failText: 'is dragged beneath the swirling dunes and buried alive',
-        cause: 'swallowed by the final sinking dune vortex',
-        useStr: true,
-      },
       {
         id: 'dome',
         title: 'Solar Mirror Convergence',
@@ -884,26 +932,51 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
         failText: 'is caught in the converging solar beam and incinerated',
         cause: 'incinerated by the solar mirror convergence',
         useStr: false,
+        hasEdgeHazard: false,
       },
       {
         id: 'mutts',
-        title: 'Armored Scorpion Mutt Horde',
-        bannerKey: 'desert_scorpions',
+        title: 'Burrowing Sandworm Mutts',
+        bannerKey: 'desert_sandworms',
         intro:
-          'Hundreds of towering Armored Scorpion Mutts erupt from the sands, herding every surviving tribute onto the Sun-Bleached Cornucopia!',
-        failText: 'is overwhelmed and stung to death by armored scorpion mutts',
-        cause: 'stung to death by armored scorpion mutts',
+          'Colossal armored Capitol sandworm mutts erupt through the churning dunes on every side, driving every surviving tribute atop the rocky plinth of the Sun-Bleached Cornucopia!',
+        failText: 'is dragged beneath the dunes and devoured by burrowing sandworm mutts',
+        cause: 'devoured by burrowing sandworm mutts',
         useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the thrashing burrowing sandworm mutts',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Wounded and off balance, ${v} slips off the edge of ${corn} into the churning sand, where a colossal burrowing sandworm mutt erupts and drags ${obj} beneath the dunes.`,
+        edgeHazardCauseNoun: 'the burrowing sandworm mutts',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the burrowing sandworm mutts',
       },
       {
         id: 'blizzard',
-        title: 'Cataclysmic Haboob Wall',
-        bannerKey: 'desert_sandstorm',
+        title: 'Obsidian Glass Tempest',
+        bannerKey: 'desert_glass_lightning',
         intro:
-          'A sky-high wall of razor-grit sandstorm closes in from every direction, sparing only the calm eye around the Sun-Bleached Cornucopia!',
-        failText: 'collapses in the suffocating sand wall and is buried alive',
-        cause: 'suffocated in the final cataclysmic sandstorm',
+          'A screaming ring of dry lightning and razor-sharp volcanic glass tempest scours the outer wasteland, sparing only the calm eye around the Sun-Bleached Cornucopia!',
+        failText: 'is shredded and buried by the obsidian glass tempest',
+        cause: 'killed in the final obsidian glass tempest',
         useStr: true,
+        hasEdgeHazard: false,
+      },
+      {
+        id: 'flood',
+        title: 'Collapsing Canyon Rim',
+        bannerKey: 'desert_canyon_collapse',
+        intro:
+          'Seismic charges shatter the outer desert floor into a bottomless red-rock chasm, leaving only the elevated mesa of the Sun-Bleached Cornucopia standing!',
+        failText: 'plummets into the collapsing canyon abyss',
+        cause: 'fell into the collapsing canyon abyss',
+        useStr: true,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the bottomless canyon abyss',
+        edgeHazardSlipTail: (v, _obj, corn) =>
+          `Wounded and off balance, ${v} loses footing on the crumbling edge of ${corn} and plunges down the sheer red-rock canyon abyss.`,
+        edgeHazardCauseNoun: 'the collapsing canyon abyss',
+        mercyKillEnabled: false,
       },
     ],
   },
@@ -1129,20 +1202,20 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
         {
           id: 'monkey_mutts',
           loc: 'forest',
-          eventName: 'Permafrost Crevasse Quake',
-          bannerKey: 'tundra_crevasse',
-          effectKind: 'crevasse',
-          verbDeath: 'plunged into a bottomless permafrost crevasse',
+          eventName: 'Magnetic Aurora Blackout',
+          bannerKey: 'tundra_aurora_blackout',
+          effectKind: 'aurora',
+          verbDeath: 'electrocuted and disoriented to death in a magnetic aurora blackout',
           introText:
-            'Gamemakers trigger deep seismic rifts beneath Frostpine Woods, splitting the snowfields wide open in a Permafrost Crevasse Quake!',
+            'Gamemakers overload the polar atmosphere above Frostpine Woods, unleashing a blinding Magnetic Aurora Blackout whose crackling geomagnetic ribbons arc violently through the evergreens!',
           failDetail: (n) =>
-            `${n} slips on the splitting snow crust and tumbles down a jagged glacial crevasse.`,
-          injuryKind: 'blunt',
+            `${n} is blinded by the strobing aurora plasma and struck down by a violent geomagnetic discharge among the pines.`,
+          injuryKind: 'burn',
           injuryText: (n, p, part, loc) =>
-            `${n} scrambles back over a crumbling snow-bridge out of ${loc}, suffering a fractured ${part}.`,
+            `${n} stumbles blind out of ${loc} with crackling geomagnetic burns across ${p} ${part}.`,
           escapeText: (n, loc) =>
-            `${n} leaps across the widening fissure and escapes ${loc} completely unharmed.`,
-          secondaryEffect: 'crevasse_split',
+            `${n} keeps eyes shielded and navigates by touch out of ${loc} completely unharmed.`,
+          secondaryEffect: 'aurora_emp',
         },
       ],
       lake: [
@@ -1182,6 +1255,24 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
           escapeText: (n, loc) =>
             `${n} leaps across the cracking ice plates and reaches shore off ${loc} unharmed.`,
           secondaryEffect: 'ice_plunge',
+        },
+        {
+          id: 'cryo_geyser',
+          loc: 'lake',
+          eventName: 'Cryo-Geyser Eruption',
+          bannerKey: 'tundra_cryo_geyser',
+          effectKind: 'cryo_geyser',
+          verbDeath: 'scalded and flash-frozen by a pressurized cryo-geyser eruption',
+          introText:
+            'Gamemakers rupture pressurized geothermal vents beneath the Frozen Lake, blasting towering Cryo-Geyser Eruptions of boiling brine and flash-freezing ice shards across the shore!',
+          failDetail: (n) =>
+            `${n} is engulfed by a pressurized cryo-geyser blast and entombed in scalding sleet and jagged ice.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} scrambles off ${loc} with blistering thermal-brine scalds across ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} dodges the erupting steam columns and sprints clear of ${loc} unharmed.`,
+          secondaryEffect: 'cryo_scald',
         },
       ],
       field: [
@@ -1227,43 +1318,58 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
     finalEvents: [
       {
         id: 'blizzard',
-        title: 'Cataclysmic Arctic Whiteout',
+        title: 'Flash-Freeze Polar Vortex',
         bannerKey: 'tundra_blizzard',
         intro:
-          'A catastrophic subzero whiteout locks the entire tundra in killing frost while geothermal vents warm only the Frost-Rimed Cornucopia!',
-        failText: 'collapses in the whiteout and freezes to death',
-        cause: 'froze to death in the final Arctic whiteout',
+          'A catastrophic Flash-Freeze Polar Vortex locks the outer tundra in instant killing frost while geothermal vents warm only the Frost-Rimed Cornucopia!',
+        failText: 'collapses in the polar vortex and freezes solid',
+        cause: 'froze solid in the final polar vortex',
         useStr: true,
+        hasEdgeHazard: false,
       },
       {
         id: 'flood',
-        title: 'Glacial Crevasse Convergence',
-        bannerKey: 'tundra_crevasse',
+        title: 'Shattering Iceberg Collapse',
+        bannerKey: 'tundra_ice_crack',
         intro:
-          'The outer glaciers fracture into bottomless crevasses collapsing inward from all sides, leaving only the bedrock around the Frost-Rimed Cornucopia!',
-        failText: 'is swallowed by the collapsing glacial crevasse',
-        cause: 'fell into the final glacial crevasse convergence',
+          'The outer glaciers shear apart and sink into black subzero water, leaving only the anchored ice-island of the Frost-Rimed Cornucopia afloat!',
+        failText: 'plunges off the calving ice shelves into the freezing abyss',
+        cause: 'plunged into the freezing abyss during the iceberg collapse',
         useStr: true,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the black subzero abyss',
+        edgeHazardSlipTail: (v, _obj, corn) =>
+          `Wounded and off balance, ${v} slides off the icy rim of ${corn} and plunges into the freezing black glacial water below.`,
+        edgeHazardCauseNoun: 'the freezing glacial abyss',
+        mercyKillEnabled: false,
+      },
+      {
+        id: 'mutts',
+        title: 'Frost-Stalker Pack Hunt',
+        bannerKey: 'tundra_frost_stalkers',
+        intro:
+          'A relentless pack of pale, ice-armored Capitol frost-stalker mutts encircles the perimeter, herding every surviving tribute atop the Frost-Rimed Cornucopia!',
+        failText: 'is hunted down and torn apart by the frost-stalker pack',
+        cause: 'torn apart by Capitol frost-stalker mutts',
+        useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the snarling pack of frost-stalker mutts',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Wounded and off balance, ${v} slips off the rim of ${corn} and falls straight into the snarling pack of frost-stalker mutts waiting below, who tear ${obj} apart.`,
+        edgeHazardCauseNoun: 'the frost-stalker mutts',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the pack of frost-stalker mutts',
       },
       {
         id: 'dome',
         title: 'Subzero Cryo-Barrier Collapse',
         bannerKey: 'tundra_cryo_mist',
         intro:
-          'A wall of absolute-zero cryo-mist closes in across the frozen basin, herding every survivor onto the heated Frost-Rimed Cornucopia!',
+          'A crystalline wall of liquid-nitrogen cryo-mist closes in across the frozen basin, herding every survivor onto the heated Frost-Rimed Cornucopia!',
         failText: 'is overtaken by the cryo-barrier and flash-frozen solid',
         cause: 'flash-frozen by the collapsing cryo-barrier',
         useStr: false,
-      },
-      {
-        id: 'mutts',
-        title: 'Avalanche Ridge Collapse',
-        bannerKey: 'tundra_avalanche',
-        intro:
-          'Thunderous avalanches roar down every outer peak simultaneously, burying the perimeter and driving survivors onto the Frost-Rimed Cornucopia!',
-        failText: 'is buried alive by the converging glacial avalanches',
-        cause: 'buried alive in the final avalanche convergence',
-        useStr: false,
+        hasEdgeHazard: false,
       },
     ],
   },
@@ -1546,20 +1652,20 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
         {
           id: 'acidic_fog',
           loc: 'lake',
-          eventName: 'Canopy Wildfire Ring',
-          bannerKey: 'jungle_wildfire',
-          effectKind: 'fire',
-          verbDeath: 'consumed by a raging jungle canopy wildfire',
+          eventName: 'Piranha Flood-Tide',
+          bannerKey: 'jungle_piranha_flood',
+          effectKind: 'piranha_flood',
+          verbDeath: 'devoured by swarming piranhas in a flood-tide surge',
           introText:
-            'Gamemakers ignite resin-soaked palms ringing Lagoon Basin, unleashing a blistering Canopy Wildfire Ring!',
+            'Gamemakers breach the upper breeding pens above Lagoon Basin, sending a churning Piranha Flood-Tide teeming with razor-toothed fish surging over the banks!',
           failDetail: (n) =>
-            `${n} is trapped along the smoking shoreline and consumed by the wall of tropical flame.`,
-          injuryKind: 'burn',
+            `${n} is knocked off balance in the foaming shallows and stripped to the bone by frenzied piranhas.`,
+          injuryKind: 'claw_gash',
           injuryText: (n, p, part, loc) =>
-            `${n} escapes ${loc} with severe flash burns across ${p} ${part}.`,
+            `${n} scrambles onto high roots out of ${loc}, bleeding from vicious piranha bites torn into ${p} ${part}.`,
           escapeText: (n, loc) =>
-            `${n} dives through a wet ravine and sprints clear of ${loc} unharmed.`,
-          secondaryEffect: 'dehydration',
+            `${n} vaults onto an overhanging banyan bough and swings clear of ${loc} untouched.`,
+          secondaryEffect: 'piranha_frenzy',
         },
       ],
       field: [
@@ -1582,23 +1688,20 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
         {
           id: 'tornado',
           loc: 'field',
-          eventName: 'Razor-Vine Bog Surge',
-          bannerKey: 'jungle_vines',
-          effectKind: 'vines',
-          verbDeath: 'dragged under the marsh by razor-thorned strangler vines',
+          eventName: 'Army Ant Swarm March',
+          bannerKey: 'jungle_army_ants',
+          effectKind: 'ant_swarm',
+          verbDeath: 'overwhelmed and devoured by a marching army ant swarm',
           introText:
-            'Gamemakers trigger a writhing Razor-Vine Bog Surge erupting from the black mud of the Sunken Marsh!',
-          failDetail: (n, p) =>
-            `${n} cannot break free of the constricting marsh vines and is dragged under to ${p} death.`,
-          injuryKind: 'str_check',
-          strPassText: (n, loc) =>
-            `Ripping loose from the thorny tendrils with sheer strength, ${n} escapes ${loc} alive.`,
-          strFailText: (n, p) =>
-            `Entangled in the razor-thorned marsh vines, ${n} is pulled beneath the mire to ${p} death.`,
-          strFailCause: 'dragged under by razor-thorned marsh vines',
+            'Gamemakers drive a seething, miles-wide black carpet of carnivorous insects across the Sunken Marsh in a relentless Army Ant Swarm March!',
+          failDetail: (n) =>
+            `${n} trips in the marsh mud and is instantly blanketed and devoured by millions of snapping army ants.`,
+          injuryKind: 'claw_gash',
+          injuryText: (n, p, part, loc) =>
+            `${n} tears free of the swarming column fleeing ${loc}, covered in searing mandible bites across ${p} ${part}.`,
           escapeText: (n, loc) =>
-            `${n} leaps clear of the erupting vine patch and escapes ${loc} completely unharmed.`,
-          secondaryEffect: 'vine_snare',
+            `${n} sprints along raised mossy logs and outruns the clicking swarm out of ${loc} unharmed.`,
+          secondaryEffect: 'ant_swarm',
         },
       ],
     },
@@ -1612,36 +1715,58 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
         failText: 'is engulfed by the converging canopy wildfire',
         cause: 'consumed by the final canopy wildfire ring',
         useStr: false,
+        hasEdgeHazard: false,
       },
       {
         id: 'flood',
-        title: 'Raging Monsoon Deluge',
-        bannerKey: 'jungle_monsoon',
+        title: 'Blood-Tide Jungle Deluge',
+        bannerKey: 'jungle_piranha_flood',
         intro:
-          'Torrential monsoon floodwaters swallow the jungle lowlands, teeming with razor-toothed piranhas as tributes scramble atop the Overgrown Cornucopia!',
-        failText: 'is dragged under and devoured by swarming piranhas',
-        cause: 'devoured by piranhas in the final monsoon deluge',
+          'Swollen scarlet floodwaters swallow the rainforest floor, boiling with frenzied razor-toothed piranhas as tributes scramble atop the Overgrown Cornucopia!',
+        failText: 'is dragged under and devoured by frenzied jungle piranhas',
+        cause: 'devoured by piranhas in the final blood-tide jungle deluge',
         useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the piranha-choked floodwaters',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Wounded and off balance, ${v} slips off the wet rim of ${corn} into the boiling scarlet floodwaters, where frenzied piranhas tear ${obj} apart.`,
+        edgeHazardCauseNoun: 'the piranha-choked floodwaters',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the frenzied piranha swarm',
       },
       {
         id: 'lizard_mutts',
         title: 'Strangler Vine Overgrowth',
         bannerKey: 'jungle_vines',
         intro:
-          'Gamemakers accelerate bio-engineered Strangler Vines across the jungle perimeter, crushing everything outside the Overgrown Cornucopia!',
+          'Gamemakers accelerate bio-engineered razor Strangler Vines across the jungle perimeter, lashing upward around the base of the Overgrown Cornucopia!',
         failText: 'is ensnared and crushed by the closing strangler vines',
         cause: 'crushed by the final strangler vine overgrowth',
         useStr: true,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the writhing strangler vines',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Wounded and off balance, ${v} slips off the edge of ${corn} and plunges into the writhing mass of razor-thorned strangler vines below, which coil tightly and crush ${obj}.`,
+        edgeHazardCauseNoun: 'the writhing strangler vines',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the writhing strangler vines',
       },
       {
         id: 'mutts',
-        title: 'Toxic Spore Overgrowth',
-        bannerKey: 'jungle_spores',
+        title: 'Apex Stalker Mutts',
+        bannerKey: 'jungle_apex_panthers',
         intro:
-          'A suffocating wall of bioluminescent lethal spores rolls inward from the outer rainforest, leaving clean air only atop the Overgrown Cornucopia!',
-        failText: 'collapses in the glowing toxic spore wall and suffocates',
-        cause: 'suffocated by the final toxic spore overgrowth',
+          'A prowling pride of genetically enhanced venomous panther-mutts bursts from the emerald undergrowth, forcing every surviving tribute onto the Overgrown Cornucopia!',
+        failText: 'is ambushed and torn apart by the apex stalker mutts',
+        cause: 'torn apart by Capitol apex stalker mutts',
         useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the prowling apex stalker mutts',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Wounded and off balance, ${v} tumbles off ${corn} straight into the prowling apex stalker mutts waiting below, who pounce and tear ${obj} apart.`,
+        edgeHazardCauseNoun: 'the apex stalker mutts',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the pack of apex stalker mutts',
       },
     ],
   },
@@ -1879,6 +2004,24 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
             `${n} weaves through falling debris and sprints clear of ${loc} completely unharmed.`,
           secondaryEffect: 'ruins_salvage',
         },
+        {
+          id: 'glass_downdraft',
+          loc: 'forest',
+          eventName: 'Shattered Glass Downdraft',
+          bannerKey: 'ruins_glass_downdraft',
+          effectKind: 'glass_storm',
+          verbDeath: 'sliced apart in a howling shattered glass downdraft',
+          introText:
+            'Gamemakers fire acoustic pressure-blasts through the hollowed high-rises of the Collapsed District, funneling thousands of broken skyscraper panes into a lethal Shattered Glass Downdraft!',
+          failDetail: (n) =>
+            `${n} is caught in the open avenue as a roaring cyclone of razor skyscraper glass slices through the streets.`,
+          injuryKind: 'claw_gash',
+          injuryText: (n, p, part, loc) =>
+            `${n} dives into a stairwell fleeing ${loc}, suffering deep slicing glass lacerations across ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} hugs the leeward concrete arcades and sprints clear of ${loc} without a scratch.`,
+          secondaryEffect: 'glass_downdraft',
+        },
       ],
       lake: [
         {
@@ -1940,23 +2083,20 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
         {
           id: 'tornado',
           loc: 'field',
-          eventName: 'Rogue Power-Grid Surge',
-          bannerKey: 'ruins_arc_storm',
-          effectKind: 'arc_storm',
-          verbDeath: 'incinerated by a rogue high-voltage power-grid surge',
+          eventName: 'Peacekeeper Drone Sweep',
+          bannerKey: 'ruins_peacekeeper_drones',
+          effectKind: 'drones',
+          verbDeath: 'gunned down by a Capitol Peacekeeper drone sweep',
           introText:
-            'Gamemakers overload the ruined street transformers across the Rubble Wastes, sending lethal arcs of plasma whipping down the avenues!',
-          failDetail: (n, p) =>
-            `${n} is caught in the crossfire of exploding transformers and electrocuted to ${p} death.`,
-          injuryKind: 'str_check',
-          strPassText: (n, loc) =>
-            `Hurling aside a fallen conduit, ${n} vaults clear of the sparking grid and escapes ${loc} unharmed.`,
-          strFailText: (n, p) =>
-            `Pinned beneath energized steel girders, ${n} is electrocuted to ${p} death.`,
-          strFailCause: 'electrocuted in a rogue power-grid surge',
+            'Gamemakers deploy an armed squadron of Capitol Peacekeeper drones across the Rubble Wastes, sweeping crimson laser grids over every open intersection in a ruthless Peacekeeper Drone Sweep!',
+          failDetail: (n) =>
+            `${n} is pinned in a drone searchlight beam across the broken expressway and cut down by Capitol pulse-fire.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} sprints between concrete barricades to escape ${loc}, grazed by a searing Peacekeeper drone pulse across ${p} ${part}.`,
           escapeText: (n, loc) =>
-            `${n} dives through a dry concrete culvert and escapes ${loc} completely unharmed.`,
-          secondaryEffect: 'arc_shock',
+            `${n} times the crimson searchlight sweeps and slips beneath an overpass out of ${loc} undetected.`,
+          secondaryEffect: 'drone_sweep',
         },
       ],
     },
@@ -1970,36 +2110,52 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
         failText: 'is engulfed by the rolling demolition blast and buried in rubble',
         cause: 'killed in the final urban demolition countdown',
         useStr: true,
+        hasEdgeHazard: false,
       },
       {
         id: 'dome',
-        title: 'Rogue Power-Grid / EMP Barrier',
-        bannerKey: 'ruins_arc_storm',
+        title: 'Blackout & Peacekeeper Hunter Drones',
+        bannerKey: 'ruins_peacekeeper_drones',
         intro:
-          'A crackling electric EMP barrier collapses inward through the ruined skyscrapers, shorting out gear and forcing all tributes onto the Capitol Plaza Cornucopia!',
-        failText: 'is caught by the shrinking EMP power-grid barrier and electrocuted',
-        cause: 'electrocuted by the rogue power-grid barrier',
+          'The ruined metropolis plunges into total blackout as a closing perimeter of Gamemaker-deployed Capitol Peacekeeper hunter drones sweeps lethal crimson laser grids inward toward the Capitol Plaza Cornucopia!',
+        failText: 'is locked on in the blackout and eliminated by Capitol Peacekeeper hunter drones',
+        cause: 'eliminated by Capitol Peacekeeper hunter drones in the final blackout',
         useStr: false,
-      },
-      {
-        id: 'mutts',
-        title: 'Corrosive Chlorine Lockdown',
-        bannerKey: 'ruins_chlorine',
-        intro:
-          'Pressurized chlorine tanks rupture around the outer avenues, filling every street with lethal yellow-green gas except the Capitol Plaza Cornucopia!',
-        failText: 'is overtaken by the corrosive chlorine cloud and dissolved',
-        cause: 'dissolved by the final chlorine lockdown',
-        useStr: false,
+        hasEdgeHazard: false,
       },
       {
         id: 'flood',
-        title: 'Metropolis Structural Collapse',
-        bannerKey: 'ruins_collapse',
+        title: 'Corrosive Chlorine Lockdown',
+        bannerKey: 'ruins_chlorine',
         intro:
-          'The surrounding skyscrapers topple inward in a thunderous cascade of concrete and steel, leaving only the open Capitol Plaza Cornucopia standing!',
-        failText: 'is crushed beneath a collapsing skyscraper facade',
-        cause: 'crushed in the final metropolis collapse',
-        useStr: true,
+          'Pressurized chlorine tanks rupture around the outer avenues, flooding every lower street with lethal yellow-green gas below the elevated Capitol Plaza Cornucopia!',
+        failText: 'is overtaken by the corrosive chlorine cloud and dissolved',
+        cause: 'dissolved by the final chlorine lockdown',
+        useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the choking corrosive chlorine cloud',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Wounded and off balance, ${v} tumbles off the marble steps of ${corn} down into the blistering yellow-green chlorine cloud, which sears and suffocates ${obj}.`,
+        edgeHazardCauseNoun: 'the corrosive chlorine cloud',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the choking chlorine gas',
+      },
+      {
+        id: 'mutts',
+        title: 'Steel-Jaw Hound Mutts',
+        bannerKey: 'ruins_steel_hounds',
+        intro:
+          'Packs of cyber-plated Capitol steel-jaw hound mutts pour out of the subway tunnels on all sides, driving every surviving tribute atop the Capitol Plaza Cornucopia!',
+        failText: 'is run down and torn apart by steel-jaw hound mutts',
+        cause: 'torn apart by Capitol steel-jaw hound mutts',
+        useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the snapping pack of steel-jaw hound mutts',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Wounded and off balance, ${v} slips off the steps of ${corn} and crashes straight into the snapping pack of steel-jaw hound mutts below, who tear ${obj} apart.`,
+        edgeHazardCauseNoun: 'the steel-jaw hound mutts',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the pack of steel-jaw hound mutts',
       },
     ],
   },
@@ -2032,6 +2188,19 @@ export function getThemeLocationNarrative(
   location: LocationId
 ): string {
   return getArenaTheme(themeId).locationNarrativeLabels[location];
+}
+
+export function getFinalEventDef(
+  themeId: ArenaThemeId | undefined,
+  finalEventType: GamemakerForcedFinalEvent | null | undefined
+): BiomeFinalEventDef | null {
+  if (!finalEventType) return null;
+  const theme = getArenaTheme(themeId);
+  return (
+    theme.finalEvents.find((fe) => fe.id === finalEventType) ??
+    ARENA_THEMES.classic.finalEvents.find((fe) => fe.id === finalEventType) ??
+    null
+  );
 }
 
 const BIOME_WEAPON_OVERRIDES: Record<ArenaThemeId, Partial<Record<string, string>>> = {

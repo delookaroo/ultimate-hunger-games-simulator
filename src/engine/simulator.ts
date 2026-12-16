@@ -1348,6 +1348,17 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
   syncSleepingSyrupAndCamouflage(state, logs);
   refreshAllTributePeaks(state);
 
+  const bloodbathDeathsList = state.deathLog.filter((d) => d.phaseLabel === phaseLabel);
+  state.arenaEventHistory.push({
+    id: nextId('evt'),
+    name: 'The Bloodbath',
+    phaseLabel: 'Day 1',
+    locationLabel: getArenaTheme(state.config.arenaThemeId).locationLabels.cornucopia,
+    isFinalEvent: false,
+    deathsCount: bloodbathDeathsList.length,
+    deadTributeNames: bloodbathDeathsList.map((d) => d.name),
+  });
+
   const initialPage: SimulationPage = {
     id: nextId('page'),
     kind: 'bloodbath',
@@ -2655,6 +2666,31 @@ function runArenaDisasterOrRestock(
             logs,
             phaseLabel
           );
+        } else if (chosenEvent.injuryKind === 'poison') {
+          const poisonStats = shuffle<'str' | 'dex' | 'int' | 'cha'>(['str', 'dex', 'int', 'cha']).slice(0, 2) as [
+            'str' | 'dex' | 'int' | 'cha',
+            'str' | 'dex' | 'int' | 'cha',
+          ];
+          logs.push({
+            id: nextId('log'),
+            category: 'arena',
+            text: chosenEvent.injuryText
+              ? chosenEvent.injuryText(vic.name, vp.poss, 'bloodstream', chosenLocNarrative)
+              : `${vic.name} escapes ${chosenLocNarrative}, but suffers severe poisoning from the ${chosenEvent.eventName.toLowerCase()}.`,
+            involvedIds: [vic.id],
+          });
+          applyCriticalInjury(
+            state,
+            vic,
+            {
+              id: nextId('inj'),
+              kind: 'poison',
+              daysRemaining: Math.max(1, 3 - vic.initialStr * 0.5),
+              poisonStatPenalties: poisonStats,
+            },
+            logs,
+            phaseLabel
+          );
         } else if (chosenEvent.injuryKind === 'claw_gash' || chosenEvent.injuryKind === 'blunt') {
           const part = chooseWoundBodyPart(vic);
           const partLabel = part === 'stomach' ? 'torso' : part;
@@ -2995,6 +3031,186 @@ function runArenaDisasterOrRestock(
               involvedIds: [vic.id],
             });
           }
+        } else if (eff === 'mirage_brine') {
+          if (vic.untreatedWater > 0 || vic.treatedWater >= 0.5) {
+            if (vic.untreatedWater > 0) {
+              vic.untreatedWater = 0;
+              logs.push({
+                id: nextId('log'),
+                category: 'arena',
+                text: `The poisoned waters of ${chosenLocNarrative} ruin all of ${vic.name}'s untreated water reserves!`,
+                involvedIds: [vic.id],
+              });
+            } else if (rollChance(0.45 * twistMult)) {
+              vic.treatedWater = Math.max(0, Math.round((vic.treatedWater - 0.5) * 10) / 10);
+              logs.push({
+                id: nextId('log'),
+                category: 'arena',
+                text: `Choking on caustic oasis vapor, ${vic.name} burns through 0.5 gal of clean water flushing out ${vp.poss} throat.`,
+                involvedIds: [vic.id],
+              });
+            }
+          }
+          if (rollChance(0.32 * twistMult)) {
+            addInsanityPoints(
+              state,
+              vic,
+              1,
+              `Hallucinogenic fumes from the poisoned oasis rattle ${vic.name}'s mind`,
+              logs,
+              phaseLabel
+            );
+          }
+        } else if (eff === 'glass_shrapnel') {
+          clearTrapInSector(
+            `Dry lightning bolts from the ${chosenEvent.eventName.toLowerCase()} fuse and shatter ${vic.name}'s trap in ${chosenLocNarrative}!`
+          );
+          if (vic.armorId !== 'none' && rollChance(0.28 * twistMult)) {
+            const curTier = ARMORS[vic.armorId]?.tier ?? 0;
+            const prevName = ARMORS[vic.armorId]?.name ?? 'armor';
+            vic.armorId =
+              curTier <= 1
+                ? 'none'
+                : getBiomeArmorIdForTier(curTier - 1, state.config.arenaThemeId);
+            logs.push({
+              id: nextId('log'),
+              category: 'arena',
+              text: `Exploding shards of molten fulgurite glass slice through ${vic.name}'s ${prevName.toLowerCase()}, degrading ${vp.poss} protection!`,
+              involvedIds: [vic.id],
+            });
+          }
+        } else if (eff === 'aurora_emp') {
+          clearTrapInSector(
+            `The blinding geomagnetic surge from the ${chosenEvent.eventName.toLowerCase()} shorts out ${vic.name}'s trap in ${chosenLocNarrative}!`
+          );
+          if (rollChance(0.5 * twistMult)) {
+            addInsanityPoints(
+              state,
+              vic,
+              1,
+              `The roaring strobing lights and pitch-black sensory shock of the magnetic aurora deeply unsettle ${vic.name}`,
+              logs,
+              phaseLabel
+            );
+          }
+        } else if (eff === 'cryo_scald') {
+          if (
+            !vic.criticalInjuries.some((ci) => ci.kind === 'illness' && ci.illnessSubtype === 'hypothermia') &&
+            rollChance(0.32 * twistMult * (vic.hasFurCloak ? 0.5 : 1))
+          ) {
+            logs.push({
+              id: nextId('log'),
+              category: 'arena',
+              text: `Scalding geyser spray flash-freezes across ${vic.name}'s clothes as ${vp.subj} ${v(vic, 'flees', 'flee')} ${chosenLocNarrative}, triggering sudden hypothermia!`,
+              involvedIds: [vic.id],
+            });
+            applyCriticalInjury(
+              state,
+              vic,
+              {
+                id: nextId('inj'),
+                kind: 'illness',
+                illnessSubtype: 'hypothermia',
+                daysRemaining: Math.max(1, 3 - vic.initialStr * 0.5),
+              },
+              logs,
+              phaseLabel
+            );
+          }
+        } else if (eff === 'piranha_frenzy') {
+          const alreadyBleeding = vic.criticalInjuries.some(
+            (ci) => ci.kind === 'wound' && !ci.isBlunt && !ci.isBandaged
+          );
+          if (rollChance((alreadyBleeding ? 0.5 : 0.22) * twistMult)) {
+            const bp = chooseWoundBodyPart(vic);
+            logs.push({
+              id: nextId('log'),
+              category: 'wildlife',
+              text: alreadyBleeding
+                ? `Drawn straight to the scent of ${vic.name}'s unbandaged wound, leaping piranhas tear a fresh gash across ${vp.poss} ${bp}!`
+                : `A snapping piranha latches onto ${vic.name}'s ${bp} before ${vp.subj} can climb clear of ${chosenLocNarrative}!`,
+              involvedIds: [vic.id],
+            });
+            applyCriticalInjury(
+              state,
+              vic,
+              {
+                id: nextId('inj'),
+                kind: 'wound',
+                bodyPart: bp,
+                woundType: 'gash',
+                isBlunt: false,
+                isBandaged: false,
+                halfDaysUnbandaged: 0,
+                daysRemaining: getWoundDuration(vic.initialStr),
+              },
+              logs,
+              phaseLabel
+            );
+          }
+        } else if (eff === 'ant_swarm') {
+          clearTrapInSector(
+            `The unstoppable march of army ants swarms over and ruins ${vic.name}'s camp trap in ${chosenLocNarrative}!`
+          );
+          const foodLost = Math.min(vic.treatedFood + vic.untreatedFood, twistIntensity === 'intense' ? 4 : 3);
+          if (foodLost > 0 && rollChance(0.55 * twistMult)) {
+            const fromUntreated = Math.min(vic.untreatedFood, foodLost);
+            vic.untreatedFood = Math.max(0, Math.round((vic.untreatedFood - fromUntreated) * 10) / 10);
+            const rem = foodLost - fromUntreated;
+            if (rem > 0) vic.treatedFood = Math.max(0, Math.round((vic.treatedFood - rem) * 10) / 10);
+            logs.push({
+              id: nextId('log'),
+              category: 'wildlife',
+              text: `${vic.name} throws down ${Math.round(foodLost)} lbs of rations to distract the seething army ant column while fleeing ${chosenLocNarrative}.`,
+              involvedIds: [vic.id],
+            });
+          }
+        } else if (eff === 'glass_downdraft') {
+          if (vic.armorId !== 'none' && rollChance(0.32 * twistMult)) {
+            const curTier = ARMORS[vic.armorId]?.tier ?? 0;
+            const prevName = ARMORS[vic.armorId]?.name ?? 'armor';
+            vic.armorId =
+              curTier <= 1
+                ? 'none'
+                : getBiomeArmorIdForTier(curTier - 1, state.config.arenaThemeId);
+            logs.push({
+              id: nextId('log'),
+              category: 'arena',
+              text: `Whirling sheets of shattered skyscraper glass shred ${vic.name}'s ${prevName.toLowerCase()}, degrading ${vp.poss} protection!`,
+              involvedIds: [vic.id],
+            });
+          } else if (vic.bandages > 0 && rollChance(0.3 * twistMult)) {
+            vic.bandages = Math.max(0, vic.bandages - 1);
+            logs.push({
+              id: nextId('log'),
+              category: 'arena',
+              text: `Flying glass slices open ${vic.name}'s pack in ${chosenLocNarrative}, shredding a roll of bandages.`,
+              involvedIds: [vic.id],
+            });
+          }
+        } else if (eff === 'drone_sweep') {
+          if (vic.isCamouflaged) {
+            vic.isCamouflaged = false;
+            logs.push({
+              id: nextId('log'),
+              category: 'arena',
+              text: `Thermal sensors on the Capitol Peacekeeper drones strip away ${vic.name}'s camouflage across ${chosenLocNarrative}!`,
+              involvedIds: [vic.id],
+            });
+          }
+          clearTrapInSector(
+            `Capitol Peacekeeper drones detect and detonate ${vic.name}'s concealed trap in ${chosenLocNarrative}!`
+          );
+          if (rollChance(0.38 * twistMult)) {
+            addInsanityPoints(
+              state,
+              vic,
+              1,
+              `Being hunted across open rubble by crimson Peacekeeper drone spotlights rattles ${vic.name}'s nerves`,
+              logs,
+              phaseLabel
+            );
+          }
         }
       }
 
@@ -3158,12 +3374,8 @@ function runFinalEventAndBattle(
     }
 
     const tryFinalEventMercyKill = () => {
-      if (
-        !state.lastFallenIntoMuttsOrFish ||
-        (state.finalEventType !== 'mutts' &&
-          state.finalEventType !== 'lizard_mutts' &&
-          state.finalEventType !== 'flood')
-      ) {
+      if (!state.lastFallenIntoMuttsOrFish || !chosen.mercyKillEnabled) {
+        state.lastFallenIntoMuttsOrFish = null;
         return;
       }
       const fallenInfo = state.lastFallenIntoMuttsOrFish;
@@ -3191,11 +3403,14 @@ function runFinalEventAndBattle(
         }
         if (mercyKiller) {
           const hazardText =
-            fallenInfo.kind === 'lizard_mutts'
+            fallenInfo.hazardLabel ??
+            chosen.mercyKillHazardLabel ??
+            (fallenInfo.kind === 'lizard_mutts'
               ? 'the pack of lizard mutts'
               : fallenInfo.kind === 'mutts'
               ? 'the pack of mutts'
-              : 'the swarm of carnivorous fish';
+              : 'the swarm of carnivorous fish');
+          const cornLabel = finalTheme.locationNarrativeLabels.cornucopia;
           const fp = getPronouns(fallenTribute);
           mercyKiller.stats.mercyKilledInFinalEvent = true;
           state.achievementFlags.mercyInTheMadness = true;
@@ -3203,7 +3418,7 @@ function runFinalEventAndBattle(
           logs.push({
             id: nextId('log'),
             category: 'combat',
-            text: `Hearing ${fallenInfo.tributeName} still crying out in agony among ${hazardText} below the Cornucopia, ${mercyKiller.name} puts ${fallenInfo.tributeName} out of ${fp.poss} misery with a swift mercy kill.`,
+            text: `Hearing ${fallenInfo.tributeName} still crying out in agony among ${hazardText} below ${cornLabel}, ${mercyKiller.name} puts ${fallenInfo.tributeName} out of ${fp.poss} misery with a swift mercy kill.`,
             involvedIds: [mercyKiller.id, fallenInfo.tributeId],
           });
           awardSponsorSpotlight(
@@ -4900,16 +5115,41 @@ export function advanceSimulation(prevState: EngineState): {
         bountyOddsSetting === 'off'
           ? 0
           : bountyOddsSetting === 'low'
-          ? 0.02
+          ? 0.01
           : bountyOddsSetting === 'high'
-          ? 0.08
+          ? 0.05
           : bountyOddsSetting === 'frequent'
-          ? 0.14
-          : 0.04;
-      const bountyFundRewardNote =
+          ? 0.1
+          : 0.02;
+      const baseBountyFunds =
         typeof state.config.donationThreshold === 'number' && state.config.donationThreshold > 0
-          ? ` (+5 popularity & +${state.config.donationThreshold} sponsor funds)`
+          ? state.config.donationThreshold
+          : 0;
+      const bountyFundRewardNote =
+        baseBountyFunds > 0
+          ? ` (+5 popularity & +${baseBountyFunds} sponsor funds)`
           : ' (+5 popularity)';
+
+      // Bounty Escalation: if an active bounty target survives 2+ full days, raise payout by +50%
+      for (const bt of livingForTwists) {
+        if (bt.hasCapitolBounty) {
+          bt.capitolBountyDaysActive = (bt.capitolBountyDaysActive ?? 0) + 1;
+          if (!bt.capitolBountyEscalated && bt.capitolBountyDaysActive >= 2) {
+            bt.capitolBountyEscalated = true;
+            const escalatedFunds = Math.round(baseBountyFunds * 1.5);
+            const escNote =
+              escalatedFunds > 0
+                ? ` (+5 popularity & +${escalatedFunds} sponsor funds — +50% escalated!)`
+                : ' (+5 popularity — escalated priority!)';
+            introLogs.push({
+              id: nextId('log'),
+              category: 'gamemaker',
+              text: `Capitol Bounty Escalated! Having defied capture for ${bt.capitolBountyDaysActive} days, ${bt.name} draws the fury of the Gamemakers—the bounty payout surges by +50%${escNote}!`,
+              involvedIds: [bt.id],
+            });
+          }
+        }
+      }
 
       if (queuedBountyId && state.tributes[queuedBountyId]?.alive) {
         const bt = state.tributes[queuedBountyId];
@@ -4917,6 +5157,8 @@ export function advanceSimulation(prevState: EngineState): {
           state.gamemakerOverrides?.queueBountyReason?.trim() || 'Capitol Gamemaker Mark';
         bt.hasCapitolBounty = true;
         bt.capitolBountyReason = reason;
+        bt.capitolBountyDaysActive = 0;
+        bt.capitolBountyEscalated = false;
         if (state.gamemakerOverrides) {
           state.gamemakerOverrides.queueBountyTributeId = null;
           state.gamemakerOverrides.queueBountyReason = null;
@@ -4934,26 +5176,111 @@ export function advanceSimulation(prevState: EngineState): {
         rollChance(bountyTriggerChance)
       ) {
         const maxKills = Math.max(...livingForTwists.map((t) => t.kills));
-        const killLeaders =
-          maxKills >= 2 ? livingForTwists.filter((t) => t.kills === maxKills) : [];
-        const unpopularPool = livingForTwists.filter((t) => {
+        const candidates: { tribute: TributeState; reason: string; weight: number }[] = [];
+
+        // 1. Arena Kill Leader (2+ kills)
+        if (maxKills >= 2) {
+          for (const t of livingForTwists.filter((x) => x.kills === maxKills)) {
+            candidates.push({
+              tribute: t,
+              reason: `Arena Kill Leader (${t.kills} kills)`,
+              weight: 3,
+            });
+          }
+        }
+
+        // 2. Despised Capitol Outcast (low popularity or bad karma)
+        for (const t of livingForTwists) {
           const pop = computePopularityValue(state, t);
           const karma =
             (t.stats.goodDeedsPerformed ?? 0) - (t.stats.badDeedsCommitted ?? 0);
-          return pop <= 1 || karma <= -2;
-        });
-        let target: TributeState | null = null;
-        let reason = 'Arena Threat';
-        if (killLeaders.length > 0 && (unpopularPool.length === 0 || rollChance(0.5))) {
-          target = pickRandom(killLeaders);
-          reason = `Arena Kill Leader (${target.kills} kills)`;
-        } else if (unpopularPool.length > 0) {
-          target = pickRandom(unpopularPool);
-          reason = 'Despised Capitol Outcast';
+          if (pop <= 1 || karma <= -2) {
+            candidates.push({
+              tribute: t,
+              reason: 'Despised Capitol Outcast',
+              weight: 2,
+            });
+          }
         }
-        if (target) {
+
+        // 3. Capitol Defiance / Mockery (bombed training <= 2 or negative interview spotlight, still alive past Day 2)
+        if (dayNum >= 3) {
+          for (const t of livingForTwists) {
+            if (
+              (typeof t.trainingScore === 'number' && t.trainingScore <= 2) ||
+              t.hadNegativeInterviewSpotlight
+            ) {
+              candidates.push({
+                tribute: t,
+                reason: 'Capitol Defiance & Interview Disgrace',
+                weight: 3,
+              });
+            }
+          }
+        }
+
+        // 4. Slayer of a Capitol Darling (killed high-popularity tribute >=7 or broke a romance)
+        for (const t of livingForTwists) {
+          if (t.killedCapitolDarling) {
+            candidates.push({
+              tribute: t,
+              reason: t.killedCapitolDarlingName
+                ? `Slayer of Capitol Darling ${t.killedCapitolDarlingName}`
+                : 'Slayer of a Capitol Darling',
+              weight: 4,
+            });
+          }
+        }
+
+        // 5. Passive / Camping Tribute (healthy, 0 kills, survived 3+ days or camouflaged — Capitol forces action)
+        if (dayNum >= 4) {
+          for (const t of livingForTwists) {
+            if (t.kills === 0 && (t.criticalInjuries.length === 0 || t.isCamouflaged)) {
+              candidates.push({
+                tribute: t,
+                reason: t.isCamouflaged
+                  ? 'Refusing Combat & Hiding in Camouflage'
+                  : `Passive Arena Avoidance (0 Kills by Day ${dayNum})`,
+                weight: 2,
+              });
+            }
+          }
+        }
+
+        // 6. Rule-Breaker / Gamemaker Spite (survived 2+ Arena Events unscathed or stole a rival's sponsor parachute)
+        for (const t of livingForTwists) {
+          if (t.stoleSponsorParachute) {
+            candidates.push({
+              tribute: t,
+              reason: 'Brazen Sponsor Parachute Heist',
+              weight: 4,
+            });
+          } else if ((t.arenaEventsSurvivedCount ?? 0) >= 2 && t.criticalInjuries.length === 0) {
+            candidates.push({
+              tribute: t,
+              reason: `Gamemaker Spite (Survived ${t.arenaEventsSurvivedCount} Arena Events Unscathed)`,
+              weight: 3,
+            });
+          }
+        }
+
+        if (candidates.length > 0) {
+          const totalW = candidates.reduce((acc, c) => acc + c.weight, 0);
+          let r = Math.random() * totalW;
+          let picked = candidates[0];
+          for (const c of candidates) {
+            r -= c.weight;
+            if (r <= 0) {
+              picked = c;
+              break;
+            }
+          }
+          const target = picked.tribute;
+          const reason = picked.reason;
           target.hasCapitolBounty = true;
           target.capitolBountyReason = reason;
+          target.capitolBountyDaysActive = 0;
+          target.capitolBountyEscalated = false;
           introLogs.push({
             id: nextId('log'),
             category: 'gamemaker',

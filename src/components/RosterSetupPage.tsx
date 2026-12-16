@@ -1220,7 +1220,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-[#0F1419] via-[#0F1419]/65 to-[#0F1419]/25" />
 
-          <div className="absolute inset-0 flex flex-col justify-end p-6 sm:p-8">
+          <div className="phase-banner-hero-text absolute inset-0 flex flex-col justify-end p-6 sm:p-8">
             <p className="text-xs font-medium text-[#D4AF37] mb-1.5">
               {totalTributes} Tributes · {districtCount} Districts · Full Tactical Survival Simulation
             </p>
@@ -3060,7 +3060,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Capitol Bounty odds
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Daily chance the Capitol places a live bounty on a target (default Normal, 4%/day)
+                  Daily chance the Capitol places a live bounty on a target (default Normal, 2%/day)
                 </span>
                 <select
                   value={simConfig.capitolBountyOdds ?? 'normal'}
@@ -3073,10 +3073,10 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
                 >
                   <option value="off">Off (0% — Gamemaker Only)</option>
-                  <option value="low">Low (2% / Day)</option>
-                  <option value="normal">Normal (4% / Day — Default)</option>
-                  <option value="high">High (8% / Day)</option>
-                  <option value="frequent">Frequent (14% / Day)</option>
+                  <option value="low">Low (1% / Day)</option>
+                  <option value="normal">Normal (2% / Day — Default)</option>
+                  <option value="high">High (5% / Day)</option>
+                  <option value="frequent">Frequent (10% / Day)</option>
                 </select>
               </label>
 
@@ -3588,8 +3588,14 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                                   <span aria-hidden="true">·</span>
                                   <span className="capitalize">{t.courage}</span>
                                 </div>
-                                <div className="mt-1.5 text-xs font-mono tabular-nums text-[#CBD5E1]">
-                                  STR {t.str} · DEX {t.dex} · INT {t.int} · CHA {t.cha}
+                                <div className="mt-1.5 text-xs font-mono tabular-nums text-[#CBD5E1] flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                  <span className="whitespace-nowrap">STR {t.str}</span>
+                                  <span aria-hidden="true" className="text-[#64748B]">·</span>
+                                  <span className="whitespace-nowrap">DEX {t.dex}</span>
+                                  <span aria-hidden="true" className="text-[#64748B]">·</span>
+                                  <span className="whitespace-nowrap">INT {t.int}</span>
+                                  <span aria-hidden="true" className="text-[#64748B]">·</span>
+                                  <span className="whitespace-nowrap">CHA {t.cha}</span>
                                 </div>
                                 {seasonRec && (
                                   <div className="mt-1 text-[11px] font-mono tabular-nums text-[#D4AF37]/90">
@@ -3839,10 +3845,16 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                                 {st.setup.pronouns}
                               </span>
                             </div>
-                            <div className="text-[11px] font-mono tabular-nums text-[#94A3B8]">
-                              STR {st.setup.str} · DEX {st.setup.dex} · INT {st.setup.int} · CHA{' '}
-                              {st.setup.cha} ·{' '}
-                              <span className="capitalize">
+                            <div className="text-[11px] font-mono tabular-nums text-[#94A3B8] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                              <span className="whitespace-nowrap">STR {st.setup.str}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className="whitespace-nowrap">DEX {st.setup.dex}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className="whitespace-nowrap">INT {st.setup.int}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className="whitespace-nowrap">CHA {st.setup.cha}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className="capitalize whitespace-nowrap">
                                 {st.setup.morality}/{st.setup.courage}
                               </span>
                             </div>

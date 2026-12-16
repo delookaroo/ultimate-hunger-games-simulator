@@ -511,6 +511,8 @@ html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#0D131A\] {
   background-color: var(--theme-bg) !important;
 }
 
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#0F1419\]\/60,
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#0F1419\]\/70,
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#0F1419\]\/80,
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#0F1419\]\/90,
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#0F1419\]\/95 {
@@ -536,8 +538,32 @@ html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#121820\] {
 
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#1E2631\],
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#242D38\],
-html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#273140\] {
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#273140\],
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#2A3441\]\/50 {
   background-color: var(--theme-surface-elevated) !important;
+}
+
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .hover\:bg-\[\#0F1419\]:hover,
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .hover\:bg-\[\#1E2631\]:hover,
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .hover\:bg-\[\#1E2730\]:hover,
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .hover\:bg-\[\#1E2732\]\/60:hover,
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .hover\:bg-\[\#273140\]:hover {
+  background-color: var(--theme-surface-elevated) !important;
+}
+
+/* On light themes (Minimalist, Spring, Easter), remap biome dark map cards to light surfaces */
+html[data-site-theme-mode="light"] .bg-\[\#1E1712\],
+html[data-site-theme-mode="light"] .bg-\[\#121C26\],
+html[data-site-theme-mode="light"] .bg-\[\#111E19\],
+html[data-site-theme-mode="light"] .bg-\[\#191B20\] {
+  background-color: var(--theme-surface) !important;
+}
+
+html[data-site-theme-mode="light"] .bg-\[\#17110C\]\/90,
+html[data-site-theme-mode="light"] .bg-\[\#0C141D\]\/90,
+html[data-site-theme-mode="light"] .bg-\[\#0B1511\]\/90,
+html[data-site-theme-mode="light"] .bg-\[\#111318\]\/90 {
+  background-color: color-mix(in srgb, var(--theme-surface-alt) 94%, transparent) !important;
 }
 
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .border-\[\#2A3441\],
@@ -577,11 +603,15 @@ html[data-site-theme]:not([data-site-theme="hunger_games"]) .text-\[\#FDE68A\] {
   color: var(--theme-accent-soft-text) !important;
 }
 
-html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#D4AF37\] {
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#D4AF37\],
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#E2C04F\],
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#E5C158\] {
   background-color: var(--theme-accent) !important;
 }
 
-html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#D4AF37\].text-\[\#0F1419\] {
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#D4AF37\].text-\[\#0F1419\],
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#E2C04F\].text-\[\#0F1419\],
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#E5C158\].text-\[\#0F1419\] {
   color: var(--theme-accent-fg) !important;
 }
 
@@ -611,15 +641,84 @@ html[data-site-theme]:not([data-site-theme="hunger_games"]) .focus\:border-\[\#D
   border-color: color-mix(in srgb, var(--theme-accent) 65%, transparent) !important;
 }
 
+/* Deepen light-pastel semantic text colors on light themes for crisp contrast */
+html[data-site-theme-mode="light"] .text-\[\#FCA5A5\],
+html[data-site-theme-mode="light"] .text-\[\#FECACA\],
+html[data-site-theme-mode="light"] .text-\[\#F87171\] {
+  color: #B91C1C !important;
+}
+
+html[data-site-theme-mode="light"] .text-\[\#6EE7B7\],
+html[data-site-theme-mode="light"] .text-\[\#34D399\],
+html[data-site-theme-mode="light"] .text-\[\#A7F3D0\] {
+  color: #047857 !important;
+}
+
+html[data-site-theme-mode="light"] .text-\[\#BAE6FD\],
+html[data-site-theme-mode="light"] .text-\[\#E0F2FE\],
+html[data-site-theme-mode="light"] .text-\[\#7DD3FC\],
+html[data-site-theme-mode="light"] .text-\[\#93C5FD\] {
+  color: #0369A1 !important;
+}
+
+html[data-site-theme-mode="light"] .text-\[\#FCD34D\],
+html[data-site-theme-mode="light"] .text-\[\#FBBF24\],
+html[data-site-theme-mode="light"] .text-\[\#FEF3C7\],
+html[data-site-theme-mode="light"] .text-\[\#FDBA74\] {
+  color: #92400E !important;
+}
+
+html[data-site-theme-mode="light"] .text-\[\#C4B5FD\],
+html[data-site-theme-mode="light"] .text-\[\#DDD6FE\] {
+  color: #6D28D9 !important;
+}
+
+html[data-site-theme-mode="light"] .text-\[\#F9A8D4\],
+html[data-site-theme-mode="light"] .text-\[\#F472B6\] {
+  color: #BE185D !important;
+}
+
+html[data-site-theme-mode="light"] .hover\:text-\[\#F8FAFC\]:hover {
+  color: var(--theme-text-strong) !important;
+}
+
 /* Keep photographic banner hero text always crisp light on dark scrim even on light themes */
 html[data-site-theme-mode="light"] .phase-banner-hero-text,
 html[data-site-theme-mode="light"] .phase-banner-hero-text h1,
-html[data-site-theme-mode="light"] .phase-banner-hero-text p {
+html[data-site-theme-mode="light"] .phase-banner-hero-text h2,
+html[data-site-theme-mode="light"] .phase-banner-hero-text p,
+html[data-site-theme-mode="light"] .phase-banner-hero-text span,
+html[data-site-theme-mode="light"] .phase-banner-hero-text .text-\[\#F8FAFC\],
+html[data-site-theme-mode="light"] .phase-banner-hero-text .text-\[\#E6ECF2\] {
   color: #F8FAFC !important;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.72);
 }
 
-html[data-site-theme-mode="light"] .phase-banner-hero-text .text-\[\#D4AF37\] {
+html[data-site-theme-mode="light"] .phase-banner-hero-text .text-\[\#CBD5E1\],
+html[data-site-theme-mode="light"] .phase-banner-hero-text .text-\[\#94A3B8\] {
+  color: #E2E8F0 !important;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.68);
+}
+
+html[data-site-theme-mode="light"] .phase-banner-hero-text .text-\[\#D4AF37\],
+html[data-site-theme-mode="light"] .phase-banner-hero-text .text-\[\#FDE68A\] {
   color: #FDE68A !important;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.75);
+}
+
+html[data-site-theme-mode="light"] .phase-banner-hero-text .text-\[\#FCA5A5\] {
+  color: #FECACA !important;
+}
+
+html[data-site-theme-mode="light"] .phase-banner-hero-text .text-\[\#BAE6FD\],
+html[data-site-theme-mode="light"] .phase-banner-hero-text .text-\[\#7DD3FC\] {
+  color: #E0F2FE !important;
+}
+
+html[data-site-theme-mode="light"] .phase-banner-hero-text .bg-\[\#0F1419\]\/80,
+html[data-site-theme-mode="light"] .phase-banner-hero-text .bg-\[\#0F1419\]\/90 {
+  background-color: rgba(15, 20, 25, 0.82) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
 }
 
 /* 8-Bit Arcade Theme crisp pixel styling */
@@ -643,5 +742,73 @@ html[data-site-theme="retro_8bit"] h2 {
 html[data-site-theme="sci_fi"] header {
   box-shadow: 0 1px 22px rgba(0, 240, 255, 0.14);
 }
+
+/* New biome arena event atmospheric animations */
+@keyframes auroraCurtainDrift {
+  0%, 100% {
+    transform: translateX(-6%) skewX(-6deg) scaleY(1);
+    opacity: 0.62;
+  }
+  50% {
+    transform: translateX(6%) skewX(5deg) scaleY(1.06);
+    opacity: 0.92;
+  }
+}
+
+.weather-aurora-curtain {
+  animation: auroraCurtainDrift 6.8s ease-in-out infinite;
+  mix-blend-mode: screen;
+}
+
+@keyframes droneScanSweep {
+  0%, 100% {
+    transform: translateX(-14%);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translateX(14%);
+    opacity: 0.96;
+  }
+}
+
+.weather-drone-sweep {
+  animation: droneScanSweep 3.8s ease-in-out infinite;
+}
+
+@keyframes antTidePulse {
+  0%, 100% {
+    transform: translateX(-2%);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translateX(2%);
+    opacity: 0.96;
+  }
+}
+
+.weather-ant-tide {
+  animation: antTidePulse 2.4s ease-in-out infinite;
+}
+
+@keyframes antDotScurry {
+  0% {
+    transform: translateX(0) translateY(0);
+    opacity: 0.4;
+  }
+  50% {
+    transform: translateX(18px) translateY(-4px);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateX(36px) translateY(2px);
+    opacity: 0.35;
+  }
+}
+
+.weather-ant-dot {
+  animation: antDotScurry var(--dur, 2.2s) linear infinite;
+  animation-delay: var(--delay, 0s);
+}
+
 
 

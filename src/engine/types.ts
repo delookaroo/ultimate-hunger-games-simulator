@@ -23,7 +23,10 @@ export type GamemakerForcedEvent =
   | 'acidic_fog'
   | 'tidal_wave'
   | 'dust_storm'
-  | 'tornado';
+  | 'tornado'
+  | 'glass_lightning'
+  | 'cryo_geyser'
+  | 'glass_downdraft';
 export type GamemakerForcedFinalEvent =
   | 'mutts'
   | 'lizard_mutts'
@@ -344,6 +347,12 @@ export interface TributeState {
   trainingScore?: number;
   hasCapitolBounty?: boolean;
   capitolBountyReason?: string | null;
+  capitolBountyDaysActive?: number;
+  capitolBountyEscalated?: boolean;
+  hadNegativeInterviewSpotlight?: boolean;
+  killedCapitolDarling?: boolean;
+  killedCapitolDarlingName?: string | null;
+  stoleSponsorParachute?: boolean;
   arenaEventsSurvivedCount?: number;
   survivedGamemakerThreat?: boolean;
   maxConcurrentRomances?: number;
@@ -1142,6 +1151,9 @@ export type ArenaEventSuicideContext =
   | 'tidal_wave'
   | 'dust_storm'
   | 'tornado'
+  | 'glass_lightning'
+  | 'cryo_geyser'
+  | 'glass_downdraft'
   | 'mutts'
   | 'lizard_mutts'
   | 'dome'
@@ -1204,6 +1216,7 @@ export interface EngineState {
     tributeId: string;
     tributeName: string;
     kind: 'mutts' | 'lizard_mutts' | 'flood';
+    hazardLabel?: string;
   } | null;
   respectsDeferralDepth?: number;
   pendingRespects?: PendingRespectsEntry[];

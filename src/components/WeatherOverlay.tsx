@@ -189,24 +189,36 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
     isDemolitionHazard;
   const isFlyingSwarmHazard =
     !isScorpionHazard &&
+    !isFeast &&
     (hTag.includes('bird') ||
       hTag.includes('vulture') ||
-      hTag.includes('swarm') ||
       hTag.includes('hornet') ||
       hTag.includes('locust') ||
-      hTag.includes('bat'));
+      /\bbats?\b/.test(hTag) ||
+      (hTag.includes('swarm') && !hTag.includes('ant')));
+  const isAuroraHazard = hTag.includes('aurora') || hTag.includes('magnetic');
+  const isDroneHazard = hTag.includes('drone') || hTag.includes('peacekeeper');
+  const isGlassStormHazard =
+    hTag.includes('glass_lightning') ||
+    hTag.includes('glass-lightning') ||
+    hTag.includes('glass_downdraft') ||
+    hTag.includes('glass downdraft') ||
+    hTag.includes('obsidian glass');
+  const isAntSwarmHazard = hTag.includes('army_ant') || hTag.includes('army ant');
+  const isMirageHazard = hTag.includes('mirage') && (hTag.includes('poison') || hTag.includes('oasis'));
+
   const isDomeOrEmp =
-    hTag.includes('dome') ||
-    hTag.includes('barrier') ||
-    hTag.includes('emp') ||
-    hTag.includes('laser') ||
-    hTag.includes('grid') ||
-    hTag.includes('drone') ||
-    isArcStormHazard;
+    !isDroneHazard &&
+    (hTag.includes('dome') ||
+      hTag.includes('barrier') ||
+      hTag.includes('emp') ||
+      hTag.includes('grid') ||
+      isArcStormHazard);
   const isPredatorMutts =
     hTag.includes('mutt') ||
     hTag.includes('hound') ||
     hTag.includes('panther') ||
+    hTag.includes('sandworm') ||
     hTag.includes('wolf') ||
     hTag.includes('wolves') ||
     hTag.includes('stalker') ||
@@ -215,6 +227,7 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
   const isBlizzard =
     hTag.includes('blizzard') ||
     hTag.includes('whiteout') ||
+    hTag.includes('polar vortex') ||
     isCryoMistHazard ||
     hTag.includes('frost');
 
@@ -257,7 +270,12 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
     !isArcStormHazard &&
     !isCrevasseHazard &&
     !isSinkholeHazard &&
-    !isDemolitionHazard
+    !isDemolitionHazard &&
+    !isAuroraHazard &&
+    !isDroneHazard &&
+    !isGlassStormHazard &&
+    !isAntSwarmHazard &&
+    !isMirageHazard
   ) {
     return null;
   }
@@ -933,6 +951,153 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
               'radial-gradient(circle at 50% 72%, rgba(251,146,60,0.42), rgba(234,88,12,0.18) 46%, transparent 76%)',
           }}
         />
+      )}
+
+      {/* Tundra Magnetic Aurora Blackout shimmering emerald/violet plasma curtains */}
+      {isAuroraHazard && (
+        <div className="absolute inset-0">
+          <div
+            className="weather-aurora-curtain absolute -inset-x-16 inset-y-0"
+            style={{
+              background:
+                'linear-gradient(112deg, transparent 8%, rgba(52,211,153,0.34) 28%, rgba(168,85,247,0.36) 54%, rgba(34,211,238,0.28) 76%, transparent 94%)',
+            }}
+          />
+          <div
+            className="weather-aurora-curtain absolute -inset-x-16 inset-y-0"
+            style={{
+              animationDelay: '-3.5s',
+              background:
+                'linear-gradient(74deg, transparent 15%, rgba(192,132,252,0.28) 42%, rgba(16,185,129,0.28) 68%, transparent 90%)',
+            }}
+          />
+        </div>
+      )}
+
+      {/* Ruins Peacekeeper Drone Sweep sweeping crimson laser searchlights */}
+      {isDroneHazard && (
+        <div className="absolute inset-0">
+          <div
+            className="weather-drone-sweep absolute -inset-x-24 inset-y-0"
+            style={{
+              background:
+                'repeating-linear-gradient(108deg, transparent 0px, transparent 110px, rgba(239,68,68,0.28) 128px, rgba(220,38,38,0.12) 152px, transparent 170px)',
+            }}
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              boxShadow: 'inset 0 0 42px rgba(220,38,38,0.36)',
+            }}
+          />
+        </div>
+      )}
+
+      {/* Desert Glass-Lightning Dry Storm & Ruins Shattered Glass Downdraft gleaming shards */}
+      {isGlassStormHazard && (
+        <div className="absolute inset-0">
+          {(hTag.includes('lightning') || hTag.includes('obsidian')) && (
+            <svg
+              viewBox="0 0 600 220"
+              preserveAspectRatio="none"
+              className="weather-arc-flash absolute inset-0 w-full h-full"
+              style={{ '--dur': '3.0s', '--delay': '-0.9s' } as React.CSSProperties}
+            >
+              <polyline
+                points="145,0 162,56 142,84 180,152 168,220"
+                fill="none"
+                stroke="#C084FC"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <polyline
+                points="440,0 418,64 438,94 404,168 422,220"
+                fill="none"
+                stroke="#E9D5FF"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
+          {DEBRIS_SHARDS.map((shard, i) => (
+            <span
+              key={`glass-${i}`}
+              className={`weather-debris-shard absolute top-0 rotate-45 ${
+                hTag.includes('lightning')
+                  ? 'bg-purple-200/90 shadow-[0_0_8px_rgba(192,132,252,0.9)]'
+                  : 'bg-sky-100/90 shadow-[0_0_8px_rgba(224,242,254,0.95)]'
+              }`}
+              style={
+                {
+                  left: shard.left,
+                  width: `${Math.max(3, shard.w - 1)}px`,
+                  height: `${shard.h + 3}px`,
+                  '--delay': shard.delay,
+                  '--dur': shard.dur,
+                } as React.CSSProperties
+              }
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Jungle Army Ant Swarm March surging dark-crimson crawling tide */}
+      {isAntSwarmHazard && (
+        <div className="absolute inset-0">
+          <div
+            className="weather-ant-tide absolute -inset-x-12 bottom-0 h-2/5"
+            style={{
+              background:
+                'linear-gradient(0deg, rgba(69,10,10,0.68) 0%, rgba(127,29,29,0.28) 55%, transparent 100%)',
+            }}
+          />
+          {SCORPION_EYE_PAIRS.map((dot, i) => (
+            <span
+              key={`ant-${i}`}
+              className="weather-ant-dot absolute bottom-2 w-1.5 h-1 rounded-full bg-red-500/85 shadow-[0_0_5px_rgba(220,38,38,0.85)]"
+              style={
+                {
+                  left: dot.left,
+                  bottom: `${8 + (i * 7) % 34}%`,
+                  '--delay': dot.delay,
+                  '--dur': dot.dur,
+                } as React.CSSProperties
+              }
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Desert Mirage Oasis Poisoning shimmering turquoise toxic mist */}
+      {isMirageHazard && (
+        <div className="absolute inset-0">
+          <div
+            className="weather-fog-band absolute -inset-x-14 bottom-0 h-3/4"
+            style={{
+              background:
+                'radial-gradient(ellipse at 50% 82%, rgba(45,212,191,0.42), rgba(132,204,22,0.24) 56%, transparent 100%)',
+            }}
+          />
+          {(variant === 'map' ? SPORES.slice(0, 12) : SPORES.slice(0, 16)).map((sp, i) => (
+            <span
+              key={`mirage-${i}`}
+              className="weather-spore absolute bottom-0 rounded-full bg-teal-300/80 shadow-[0_0_8px_rgba(45,212,191,0.9)]"
+              style={
+                {
+                  left: sp.left,
+                  width: `${sp.size}px`,
+                  height: `${sp.size}px`,
+                  '--delay': sp.delay,
+                  '--dur': sp.dur,
+                  '--sway': sp.sway,
+                  '--drift': sp.drift,
+                } as React.CSSProperties
+              }
+            />
+          ))}
+        </div>
       )}
     </div>
   );

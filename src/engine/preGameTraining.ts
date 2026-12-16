@@ -407,24 +407,24 @@ function rollJudgeEvaluationScore(
 
   let raw = statCenter + noise;
 
-  // Tail breakthrough (iconic stunt -> 11 or 12) or dramatic meltdown (0 or 1), tuned by variance
+  // Tail breakthrough (iconic stunt -> 11 more often than 12) or meltdown (1 more often than 0)
   const breakthroughChance =
-    (variance === 'tight' ? 0.006 : variance === 'wild' ? 0.042 : 0.02) +
-    (t.courage === 'brave' ? 0.008 : 0) +
-    (avgStats >= 3 ? 0.012 : 0);
+    (variance === 'tight' ? 0.005 : variance === 'wild' ? 0.032 : 0.014) +
+    (t.courage === 'brave' ? 0.006 : 0) +
+    (avgStats >= 3 ? 0.008 : 0);
   const meltdownChance =
-    (variance === 'tight' ? 0.006 : variance === 'wild' ? 0.042 : 0.02) +
-    (t.courage === 'cowardly' ? 0.008 : 0) +
-    (avgStats <= 1 ? 0.012 : 0);
+    (variance === 'tight' ? 0.004 : variance === 'wild' ? 0.028 : 0.011) +
+    (t.courage === 'cowardly' ? 0.006 : 0) +
+    (avgStats <= 1 ? 0.008 : 0);
 
-  if (raw >= 10.2 && rollChance(t.courage === 'brave' ? 0.38 : 0.26)) {
-    raw = 12;
-  } else if (raw <= 1.8 && rollChance(t.courage === 'cowardly' ? 0.36 : 0.25)) {
-    raw = 0;
+  if (raw >= 10.6 && rollChance(t.courage === 'brave' ? 0.2 : 0.14)) {
+    raw = rollChance(0.28) ? 12 : 11;
+  } else if (raw <= 1.4 && rollChance(t.courage === 'cowardly' ? 0.2 : 0.14)) {
+    raw = rollChance(0.28) ? 0 : 1;
   } else if (rollChance(breakthroughChance)) {
-    raw = rollChance(0.58) ? 12 : 11;
+    raw = rollChance(0.26) ? 12 : 11;
   } else if (rollChance(meltdownChance)) {
-    raw = rollChance(0.58) ? 0 : 1;
+    raw = rollChance(0.26) ? 0 : 1;
   }
 
   return Math.max(0, Math.min(12, Math.round(raw)));
@@ -1070,6 +1070,9 @@ export function runPreGameTrainingPhase(
         const bonusFunds = spotlight.delta * 4;
         t.donationFund += bonusFunds;
         t.stats.totalDonationFunds = (t.stats.totalDonationFunds ?? 0) + bonusFunds;
+      }
+      if (spotlight.delta < 0) {
+        t.hadNegativeInterviewSpotlight = true;
       }
       logs.push({
         id: nextId('log'),

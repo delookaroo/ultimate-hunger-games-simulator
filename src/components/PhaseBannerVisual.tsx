@@ -23,6 +23,8 @@ import desertScorpionsImg from '../assets/images/desert_scorpions_event_17973230
 import desertGeyserImg from '../assets/images/desert_geyser_event_1797323051236.jpg';
 import desertSolarFlareImg from '../assets/images/desert_solar_flare_event_1797347418772.jpg';
 import desertSinkholeImg from '../assets/images/desert_sinkhole_event_1797347416926.jpg';
+import desertGlassLightningImg from '../assets/images/desert_glass_lightning_1797413726504.jpg';
+import desertSandwormsImg from '../assets/images/desert_sandworms_1797413728648.jpg';
 // Tundra biome banners
 import tundraArenaImg from '../assets/images/theme_tundra_arena_1797306361496.jpg';
 import tundraTaigaImg from '../assets/images/tundra_taiga_biome_1797347417575.jpg';
@@ -32,6 +34,7 @@ import tundraCryoImg from '../assets/images/tundra_cryo_event_1797323051276.jpg'
 import tundraIceCrackImg from '../assets/images/tundra_ice_crack_event_1797323053600.jpg';
 import tundraBlizzardImg from '../assets/images/tundra_blizzard_event_1797347422260.jpg';
 import tundraCrevasseImg from '../assets/images/tundra_crevasse_event_1797347419482.jpg';
+import tundraAuroraBlackoutImg from '../assets/images/tundra_aurora_blackout_1797413730645.jpg';
 // Jungle biome banners
 import jungleArenaImg from '../assets/images/theme_jungle_arena_1797306362264.jpg';
 import jungleCanopyImg from '../assets/images/jungle_canopy_biome_1797312341348.jpg';
@@ -41,6 +44,7 @@ import jungleMonsoonImg from '../assets/images/jungle_monsoon_event_179731234188
 import jungleSporesImg from '../assets/images/jungle_spores_event_1797323053152.jpg';
 import jungleVinesImg from '../assets/images/jungle_vines_event_1797347443315.jpg';
 import jungleWildfireImg from '../assets/images/jungle_wildfire_event_1797347446154.jpg';
+import junglePiranhaFloodImg from '../assets/images/jungle_piranha_flood_1797413727825.jpg';
 // Ruins biome banners
 import ruinsArenaImg from '../assets/images/theme_ruins_arena_1797306364266.jpg';
 import ruinsTowersImg from '../assets/images/ruins_towers_biome_1797347444259.jpg';
@@ -49,6 +53,8 @@ import ruinsCollapseImg from '../assets/images/ruins_collapse_event_179731234169
 import ruinsChlorineImg from '../assets/images/ruins_chlorine_event_1797323054578.jpg';
 import ruinsArcStormImg from '../assets/images/ruins_arc_storm_event_1797347444297.jpg';
 import ruinsDemolitionImg from '../assets/images/ruins_demolition_event_1797347446359.jpg';
+import ruinsPeacekeeperDronesImg from '../assets/images/ruins_peacekeeper_drones_1797413730023.jpg';
+import ruinsGlassDowndraftImg from '../assets/images/ruins_glass_downdraft_1797413729829.jpg';
 // Special weather
 import bloodMoonImg from '../assets/images/weather_blood_moon_1797306364412.jpg';
 import { getArenaTheme } from '../engine/arenaThemes';
@@ -92,6 +98,10 @@ type BannerKind =
   | 'desert_scorpions'
   | 'desert_solar_flare'
   | 'desert_sinkhole'
+  | 'desert_mirage_oasis'
+  | 'desert_glass_lightning'
+  | 'desert_sandworms'
+  | 'desert_canyon_collapse'
   | 'theme_tundra'
   | 'tundra_taiga'
   | 'tundra_glacier'
@@ -100,6 +110,9 @@ type BannerKind =
   | 'tundra_ice_crack'
   | 'tundra_blizzard'
   | 'tundra_crevasse'
+  | 'tundra_aurora_blackout'
+  | 'tundra_cryo_geyser'
+  | 'tundra_frost_stalkers'
   | 'theme_jungle'
   | 'jungle_canopy'
   | 'jungle_marsh'
@@ -108,13 +121,19 @@ type BannerKind =
   | 'jungle_spores'
   | 'jungle_vines'
   | 'jungle_wildfire'
+  | 'jungle_piranha_flood'
+  | 'jungle_army_ants'
+  | 'jungle_apex_panthers'
   | 'theme_ruins'
   | 'ruins_towers'
   | 'ruins_reservoir'
   | 'ruins_collapse'
   | 'ruins_chlorine'
   | 'ruins_arc_storm'
-  | 'ruins_demolition';
+  | 'ruins_demolition'
+  | 'ruins_peacekeeper_drones'
+  | 'ruins_glass_downdraft'
+  | 'ruins_steel_hounds';
 
 const DIRECT_BANNER_KEYS: ReadonlySet<string> = new Set<BannerKind>([
   'fire_storm',
@@ -138,6 +157,10 @@ const DIRECT_BANNER_KEYS: ReadonlySet<string> = new Set<BannerKind>([
   'desert_scorpions',
   'desert_solar_flare',
   'desert_sinkhole',
+  'desert_mirage_oasis',
+  'desert_glass_lightning',
+  'desert_sandworms',
+  'desert_canyon_collapse',
   'theme_tundra',
   'tundra_taiga',
   'tundra_glacier',
@@ -146,6 +169,9 @@ const DIRECT_BANNER_KEYS: ReadonlySet<string> = new Set<BannerKind>([
   'tundra_ice_crack',
   'tundra_blizzard',
   'tundra_crevasse',
+  'tundra_aurora_blackout',
+  'tundra_cryo_geyser',
+  'tundra_frost_stalkers',
   'theme_jungle',
   'jungle_canopy',
   'jungle_marsh',
@@ -154,6 +180,9 @@ const DIRECT_BANNER_KEYS: ReadonlySet<string> = new Set<BannerKind>([
   'jungle_spores',
   'jungle_vines',
   'jungle_wildfire',
+  'jungle_piranha_flood',
+  'jungle_army_ants',
+  'jungle_apex_panthers',
   'theme_ruins',
   'ruins_towers',
   'ruins_reservoir',
@@ -161,6 +190,9 @@ const DIRECT_BANNER_KEYS: ReadonlySet<string> = new Set<BannerKind>([
   'ruins_chlorine',
   'ruins_arc_storm',
   'ruins_demolition',
+  'ruins_peacekeeper_drones',
+  'ruins_glass_downdraft',
+  'ruins_steel_hounds',
 ]);
 
 function resolveBannerKind(page: SimulationPage): BannerKind {
@@ -207,22 +239,35 @@ function resolveBannerKind(page: SimulationPage): BannerKind {
 
     // Fallback keyword mapping for legacy saved games
     if (DIRECT_BANNER_KEYS.has(eventKey)) return eventKey as BannerKind;
+    if (eventKey.includes('glass_lightning') || titleLower.includes('glass-lightning') || titleLower.includes('obsidian glass')) return 'desert_glass_lightning';
+    if (eventKey.includes('sandworm') || titleLower.includes('sandworm')) return 'desert_sandworms';
+    if (eventKey.includes('mirage') || titleLower.includes('mirage oasis')) return 'desert_mirage_oasis';
+    if (eventKey.includes('canyon_collapse') || titleLower.includes('canyon rim')) return 'desert_canyon_collapse';
     if (eventKey.includes('solar') || titleLower.includes('solar')) return 'desert_solar_flare';
     if (eventKey.includes('sinkhole') || titleLower.includes('sinkhole') || titleLower.includes('quicksand')) return 'desert_sinkhole';
     if (eventKey.includes('sandstorm') || titleLower.includes('sandstorm') || titleLower.includes('haboob')) return 'desert_sandstorm';
+    if (eventKey.includes('cryo_geyser') || titleLower.includes('cryo-geyser')) return 'tundra_cryo_geyser';
     if (eventKey.includes('geyser') || titleLower.includes('geyser')) return 'desert_geyser';
     if (eventKey.includes('scorpion') || titleLower.includes('scorpion')) return 'desert_scorpions';
+    if (eventKey.includes('aurora') || titleLower.includes('aurora')) return 'tundra_aurora_blackout';
+    if (eventKey.includes('frost_stalker') || titleLower.includes('frost-stalker')) return 'tundra_frost_stalkers';
     if (eventKey.includes('crevasse') || titleLower.includes('crevasse') || titleLower.includes('chasm')) return 'tundra_crevasse';
     if (eventKey.includes('avalanche') || titleLower.includes('avalanche')) return 'tundra_avalanche';
     if (eventKey.includes('cryo') || titleLower.includes('cryo')) return 'tundra_cryo_mist';
-    if (eventKey.includes('ice_shelf') || eventKey.includes('ice_crack') || titleLower.includes('ice shelf')) return 'tundra_ice_crack';
-    if ((eventKey.includes('blizzard') || titleLower.includes('blizzard') || titleLower.includes('whiteout')) && theme.id === 'tundra') {
+    if (eventKey.includes('ice_shelf') || eventKey.includes('ice_crack') || titleLower.includes('ice shelf') || titleLower.includes('iceberg')) return 'tundra_ice_crack';
+    if ((eventKey.includes('blizzard') || titleLower.includes('blizzard') || titleLower.includes('whiteout') || titleLower.includes('polar vortex')) && theme.id === 'tundra') {
       return 'tundra_blizzard';
     }
+    if (eventKey.includes('piranha') || titleLower.includes('piranha') || titleLower.includes('blood-tide')) return 'jungle_piranha_flood';
+    if (eventKey.includes('army_ant') || titleLower.includes('army ant')) return 'jungle_army_ants';
+    if (eventKey.includes('apex_panther') || titleLower.includes('apex stalker')) return 'jungle_apex_panthers';
     if (eventKey.includes('vine') || titleLower.includes('vine') || titleLower.includes('strangler')) return 'jungle_vines';
     if (eventKey.includes('wildfire') || titleLower.includes('canopy fire') || titleLower.includes('wildfire')) return 'jungle_wildfire';
     if (eventKey.includes('monsoon') || titleLower.includes('monsoon')) return 'jungle_monsoon';
     if (eventKey.includes('spore') || titleLower.includes('spore') || titleLower.includes('miasma')) return 'jungle_spores';
+    if (eventKey.includes('peacekeeper') || eventKey.includes('drone') || titleLower.includes('peacekeeper') || titleLower.includes('drone')) return 'ruins_peacekeeper_drones';
+    if (eventKey.includes('glass_downdraft') || titleLower.includes('glass downdraft')) return 'ruins_glass_downdraft';
+    if (eventKey.includes('steel_hound') || titleLower.includes('steel-jaw')) return 'ruins_steel_hounds';
     if (eventKey.includes('arc') || eventKey.includes('emp') || titleLower.includes('arc storm') || titleLower.includes('power grid')) return 'ruins_arc_storm';
     if (eventKey.includes('demolition') || titleLower.includes('demolition') || titleLower.includes('detonation')) return 'ruins_demolition';
     if (eventKey.includes('collapse') || titleLower.includes('collapse') || titleLower.includes('rubble')) return 'ruins_collapse';
@@ -489,6 +534,166 @@ const TrainingHallVisual: React.FC = () => (
   </svg>
 );
 
+const MirageOasisPoisonVisual: React.FC = () => (
+  <div className="relative w-full h-full">
+    <PhotoBanner src={desertOasisImg} alt="Mirage Oasis Poisoning" />
+    <svg viewBox="0 0 1200 400" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 w-full h-full" aria-hidden="true">
+      <defs>
+        <linearGradient id="mirageToxicVeil" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#082F2C" stopOpacity="0.48" />
+          <stop offset="55%" stopColor="#0F766E" stopOpacity="0.42" />
+          <stop offset="100%" stopColor="#84CC16" stopOpacity="0.58" />
+        </linearGradient>
+        <filter id="mirageBlur"><feGaussianBlur stdDeviation="16" /></filter>
+      </defs>
+      <rect width="1200" height="400" fill="url(#mirageToxicVeil)" />
+      <g filter="url(#mirageBlur)">
+        <ellipse cx="260" cy="285" rx="280" ry="62" fill="#2DD4BF" opacity="0.45" />
+        <ellipse cx="640" cy="260" rx="340" ry="68" fill="#A3E635" opacity="0.38" />
+        <ellipse cx="970" cy="295" rx="260" ry="54" fill="#14B8A6" opacity="0.44" />
+      </g>
+      <g stroke="#CCFBF1" strokeOpacity="0.35" strokeWidth="1.5" fill="none">
+        <path d="M0,255 Q240,235 480,255 T960,250 T1200,260" />
+        <path d="M0,295 Q300,275 600,295 T1200,290" />
+      </g>
+    </svg>
+  </div>
+);
+
+const CanyonCollapseVisual: React.FC = () => (
+  <div className="relative w-full h-full">
+    <PhotoBanner src={desertCanyonImg} alt="Collapsing Canyon Rim" />
+    <svg viewBox="0 0 1200 400" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 w-full h-full" aria-hidden="true">
+      <defs>
+        <linearGradient id="canyonChasm" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#1C0A04" stopOpacity="0.45" />
+          <stop offset="55%" stopColor="#431407" stopOpacity="0.6" />
+          <stop offset="100%" stopColor="#090402" stopOpacity="0.94" />
+        </linearGradient>
+      </defs>
+      <rect width="1200" height="400" fill="url(#canyonChasm)" />
+      <polygon points="0,400 0,210 260,245 385,365 560,270 675,270 810,375 940,240 1200,205 1200,400" fill="#120704" opacity="0.88" />
+      <polyline points="260,245 340,295 385,365 445,320" fill="none" stroke="#FB923C" strokeWidth="3" strokeOpacity="0.65" />
+      <polyline points="940,240 865,305 810,375 745,315" fill="none" stroke="#F97316" strokeWidth="3" strokeOpacity="0.65" />
+    </svg>
+  </div>
+);
+
+const CryoGeyserVisual: React.FC = () => (
+  <div className="relative w-full h-full">
+    <PhotoBanner src={tundraIceCrackImg} alt="Cryo-Geyser Eruption" />
+    <svg viewBox="0 0 1200 400" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 w-full h-full" aria-hidden="true">
+      <defs>
+        <linearGradient id="cryoPlume" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stopColor="#E0F2FE" stopOpacity="0.88" />
+          <stop offset="45%" stopColor="#38BDF8" stopOpacity="0.55" />
+          <stop offset="100%" stopColor="#0C4A6E" stopOpacity="0" />
+        </linearGradient>
+        <filter id="geyserSteamBlur"><feGaussianBlur stdDeviation="12" /></filter>
+      </defs>
+      <rect width="1200" height="400" fill="rgba(7, 25, 48, 0.42)" />
+      <g filter="url(#geyserSteamBlur)">
+        <polygon points="210,400 285,55 360,400" fill="url(#cryoPlume)" />
+        <polygon points="525,400 610,18 695,400" fill="url(#cryoPlume)" />
+        <polygon points="845,400 925,70 1005,400" fill="url(#cryoPlume)" />
+      </g>
+      <ellipse cx="610" cy="365" rx="460" ry="48" fill="#7DD3FC" opacity="0.28" filter="url(#geyserSteamBlur)" />
+    </svg>
+  </div>
+);
+
+const FrostStalkersVisual: React.FC = () => (
+  <div className="relative w-full h-full">
+    <PhotoBanner src={tundraTaigaImg} alt="Frost-Stalker Pack Hunt" />
+    <svg viewBox="0 0 1200 400" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 w-full h-full" aria-hidden="true">
+      <rect width="1200" height="400" fill="rgba(5, 16, 34, 0.68)" />
+      <g fill="#7DD3FC">
+        {[
+          [240, 245], [260, 245],
+          [425, 222], [445, 222],
+          [615, 255], [637, 255],
+          [795, 232], [815, 232],
+          [960, 250], [978, 250],
+        ].map(([cx, cy], idx) => (
+          <circle key={idx} cx={cx} cy={cy} r={idx % 2 === 0 ? 4.2 : 4.2} opacity="0.95" />
+        ))}
+      </g>
+      <path d="M0,335 Q300,285 600,320 T1200,305 L1200,400 L0,400 Z" fill="#071324" opacity="0.82" />
+    </svg>
+  </div>
+);
+
+const ArmyAntSwarmVisual: React.FC = () => (
+  <div className="relative w-full h-full">
+    <PhotoBanner src={jungleMarshImg} alt="Army Ant Swarm March" />
+    <svg viewBox="0 0 1200 400" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 w-full h-full" aria-hidden="true">
+      <defs>
+        <linearGradient id="antTide" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#1C0906" stopOpacity="0.25" />
+          <stop offset="48%" stopColor="#450A0A" stopOpacity="0.58" />
+          <stop offset="100%" stopColor="#090404" stopOpacity="0.92" />
+        </linearGradient>
+      </defs>
+      <rect width="1200" height="400" fill="url(#antTide)" />
+      <path d="M0,265 Q180,225 360,255 T740,242 T1200,258 L1200,400 L0,400 Z" fill="#180807" opacity="0.88" />
+      <g fill="#DC2626" opacity="0.65">
+        {Array.from({ length: 42 }, (_, i) => (
+          <ellipse
+            key={i}
+            cx={(i * 31 + 17) % 1180}
+            cy={265 + ((i * 23) % 120)}
+            rx={3.5}
+            ry={1.8}
+            transform={`rotate(${(i % 5) * 12 - 20} ${(i * 31 + 17) % 1180} ${265 + ((i * 23) % 120)})`}
+          />
+        ))}
+      </g>
+    </svg>
+  </div>
+);
+
+const ApexPanthersVisual: React.FC = () => (
+  <div className="relative w-full h-full">
+    <PhotoBanner src={jungleCanopyImg} alt="Apex Stalker Mutts" />
+    <svg viewBox="0 0 1200 400" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 w-full h-full" aria-hidden="true">
+      <rect width="1200" height="400" fill="rgba(4, 20, 14, 0.72)" />
+      <g fill="#F59E0B">
+        {[
+          [285, 220], [307, 220],
+          [565, 240], [589, 240],
+          [855, 212], [877, 212],
+        ].map(([cx, cy], idx) => (
+          <ellipse key={idx} cx={cx} cy={cy} rx="6" ry="3.2" opacity="0.95" />
+        ))}
+      </g>
+      <g stroke="#10B981" strokeOpacity="0.22" strokeWidth="2.5" fill="none">
+        <path d="M120,0 Q150,150 95,320" />
+        <path d="M1040,0 Q1010,165 1070,340" />
+      </g>
+    </svg>
+  </div>
+);
+
+const SteelHoundsVisual: React.FC = () => (
+  <div className="relative w-full h-full">
+    <PhotoBanner src={ruinsCollapseImg} alt="Steel-Jaw Hound Mutts" />
+    <svg viewBox="0 0 1200 400" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 w-full h-full" aria-hidden="true">
+      <rect width="1200" height="400" fill="rgba(10, 12, 18, 0.68)" />
+      <g fill="#EF4444">
+        {[
+          [260, 250], [282, 250],
+          [495, 232], [517, 232],
+          [725, 246], [747, 246],
+          [930, 238], [950, 238],
+        ].map(([cx, cy], idx) => (
+          <rect key={idx} x={cx - 5} y={cy - 2.5} width="10" height="5" rx="2" opacity="0.95" />
+        ))}
+      </g>
+      <path d="M0,330 L240,295 L510,320 L780,290 L1020,315 L1200,288 L1200,400 L0,400 Z" fill="#0B0E14" opacity="0.82" />
+    </svg>
+  </div>
+);
+
 export const PhaseBannerVisual: React.FC<PhaseBannerVisualProps> = ({ page }) => {
   const kind = resolveBannerKind(page);
   const theme = getArenaTheme(page.arenaThemeId);
@@ -526,6 +731,14 @@ export const PhaseBannerVisual: React.FC<PhaseBannerVisualProps> = ({ page }) =>
         return <PhotoBanner src={desertSolarFlareImg} alt={page.title} />;
       case 'desert_sinkhole':
         return <PhotoBanner src={desertSinkholeImg} alt={page.title} />;
+      case 'desert_mirage_oasis':
+        return <MirageOasisPoisonVisual />;
+      case 'desert_glass_lightning':
+        return <PhotoBanner src={desertGlassLightningImg} alt={page.title} />;
+      case 'desert_sandworms':
+        return <PhotoBanner src={desertSandwormsImg} alt={page.title} />;
+      case 'desert_canyon_collapse':
+        return <CanyonCollapseVisual />;
       // Tundra biome locations & events
       case 'theme_tundra':
         return withNightVeil(tundraArenaImg, 'bg-[#071324]/50');
@@ -543,6 +756,12 @@ export const PhaseBannerVisual: React.FC<PhaseBannerVisualProps> = ({ page }) =>
         return <PhotoBanner src={tundraBlizzardImg} alt={page.title} />;
       case 'tundra_crevasse':
         return <PhotoBanner src={tundraCrevasseImg} alt={page.title} />;
+      case 'tundra_aurora_blackout':
+        return <PhotoBanner src={tundraAuroraBlackoutImg} alt={page.title} />;
+      case 'tundra_cryo_geyser':
+        return <CryoGeyserVisual />;
+      case 'tundra_frost_stalkers':
+        return <FrostStalkersVisual />;
       // Jungle biome locations & events
       case 'theme_jungle':
         return withNightVeil(jungleArenaImg, 'bg-[#071512]/55');
@@ -560,6 +779,12 @@ export const PhaseBannerVisual: React.FC<PhaseBannerVisualProps> = ({ page }) =>
         return <PhotoBanner src={jungleVinesImg} alt={page.title} />;
       case 'jungle_wildfire':
         return <PhotoBanner src={jungleWildfireImg} alt={page.title} />;
+      case 'jungle_piranha_flood':
+        return <PhotoBanner src={junglePiranhaFloodImg} alt={page.title} />;
+      case 'jungle_army_ants':
+        return <ArmyAntSwarmVisual />;
+      case 'jungle_apex_panthers':
+        return <ApexPanthersVisual />;
       // Ruins biome locations & events
       case 'theme_ruins':
         return withNightVeil(ruinsArenaImg, 'bg-[#0C1118]/55');
@@ -575,6 +800,12 @@ export const PhaseBannerVisual: React.FC<PhaseBannerVisualProps> = ({ page }) =>
         return <PhotoBanner src={ruinsArcStormImg} alt={page.title} />;
       case 'ruins_demolition':
         return <PhotoBanner src={ruinsDemolitionImg} alt={page.title} />;
+      case 'ruins_peacekeeper_drones':
+        return <PhotoBanner src={ruinsPeacekeeperDronesImg} alt={page.title} />;
+      case 'ruins_glass_downdraft':
+        return <PhotoBanner src={ruinsGlassDowndraftImg} alt={page.title} />;
+      case 'ruins_steel_hounds':
+        return <SteelHoundsVisual />;
       // Classic Temperate Arena (preserved)
       case 'cornucopia_day':
         return <PhotoBanner src={cornucopiaHeroImg} alt={page.title} />;

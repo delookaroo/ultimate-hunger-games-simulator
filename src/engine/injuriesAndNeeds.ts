@@ -1723,17 +1723,42 @@ export function killTribute(
     }
   }
 
+  // Track Capitol Darling slayings (high popularity >= 7 or breaking a live arena romance)
+  if (killerId && killerId !== victim.id) {
+    const killerRef = state.tributes[killerId];
+    if (killerRef && killerRef.alive) {
+      const victimPop = computePopularityValue(state, victim);
+      const victimLoverList =
+        victim.loverIds && victim.loverIds.length > 0
+          ? victim.loverIds
+          : victim.loverId
+          ? [victim.loverId]
+          : [];
+      const victimHadLivingLover = victimLoverList.some(
+        (pid) => Boolean(state.tributes[pid]?.alive)
+      );
+      if (victimPop >= 7 || victimHadLivingLover) {
+        killerRef.killedCapitolDarling = true;
+        killerRef.killedCapitolDarlingName = victim.name;
+      }
+    }
+  }
+
   // Capitol Bounty payout when a bountied tribute is eliminated by another tribute
   if (victim.hasCapitolBounty) {
+    const wasEscalated = Boolean(victim.capitolBountyEscalated);
     victim.hasCapitolBounty = false;
     victim.capitolBountyReason = null;
+    victim.capitolBountyDaysActive = 0;
+    victim.capitolBountyEscalated = false;
     const bountyKiller = killerId && killerId !== victim.id ? state.tributes[killerId] : null;
     if (bountyKiller && bountyKiller.alive) {
       bountyKiller.spotlightPopularityBonus = (bountyKiller.spotlightPopularityBonus ?? 0) + 5;
-      const bountyFunds =
+      const baseFunds =
         typeof state.config.donationThreshold === 'number' && state.config.donationThreshold > 0
           ? state.config.donationThreshold
           : 0;
+      const bountyFunds = wasEscalated ? Math.round(baseFunds * 1.5) : baseFunds;
       if (bountyFunds > 0) {
         bountyKiller.donationFund += bountyFunds;
         bountyKiller.stats.totalDonationFunds =
@@ -1742,7 +1767,9 @@ export function killTribute(
       logs.push({
         id: nextId('log'),
         category: 'gamemaker',
-        text: `Capitol Bounty Claimed! ${bountyKiller.name} collects the Capitol's bounty on ${victim.name}, earning a massive wave of sponsor favor (+5 popularity${
+        text: `Capitol Bounty Claimed! ${bountyKiller.name} collects the${
+          wasEscalated ? ' escalated' : ''
+        } Capitol bounty on ${victim.name}, earning a massive wave of sponsor favor (+5 popularity${
           bountyFunds > 0 ? ` and +${bountyFunds} sponsor funds` : ''
         })!`,
         involvedIds: [bountyKiller.id, victim.id],
@@ -1755,16 +1782,31 @@ export function killTribute(
     state.finalEventType === 'lizard_mutts' ||
     state.finalEventType === 'flood'
   ) {
+    const activeFinalDef = getArenaTheme(state.config.arenaThemeId).finalEvents.find(
+      (fe) => fe.id === state.finalEventType
+    );
     const lowerCause = formattedCause.toLowerCase();
-    if (
+    const isMercyEligible = activeFinalDef
+      ? Boolean(activeFinalDef.mercyKillEnabled)
+      : true;
+    const isEdgeFallCause =
+      lowerCause.includes('knocked into') ||
+      lowerCause.includes('fell into') ||
       lowerCause.includes('mutts') ||
       lowerCause.includes('fish') ||
-      lowerCause.includes('flooded water')
-    ) {
+      lowerCause.includes('flooded water') ||
+      lowerCause.includes('strangler vines') ||
+      lowerCause.includes('piranha') ||
+      lowerCause.includes('chlorine') ||
+      lowerCause.includes('sandworm') ||
+      lowerCause.includes('frost-stalker') ||
+      lowerCause.includes('hound');
+    if (isMercyEligible && isEdgeFallCause) {
       state.lastFallenIntoMuttsOrFish = {
         tributeId: victim.id,
         tributeName: victim.name,
         kind: state.finalEventType,
+        hazardLabel: activeFinalDef?.mercyKillHazardLabel,
       };
     }
   }
@@ -5646,6 +5688,7 @@ export function deliverDonationPackage(
           involvedIds: [rival.id, origT.id],
         });
         recordBadDeedCommitted(rival, `Stole ${origT.name}'s sponsor parachute`);
+        rival.stoleSponsorParachute = true;
         if (
           !origT.hatedTributes.some(
             (h) => h.targetId === rival.id && h.reason === 'stealing a sponsor gift'

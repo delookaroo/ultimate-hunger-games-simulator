@@ -3142,6 +3142,7 @@ export function resolvePendingSpares(
       const wep = WEAPONS[executioner.weaponId] || WEAPONS.fists;
       const blow = generateKillBlowMessage(executioner, loser, wep, {
         finalEventType: state.finalEventType,
+        arenaThemeId: state.config.arenaThemeId,
       });
       maybeRecordGruesomeKillBadDeed(executioner, loser, blow);
       const executionerHatesLoser =
@@ -3299,10 +3300,17 @@ export function resolveOneOnOneExchange(
       })()
     : null;
 
-  const isMuttsOrFloodFinal =
-    state.finalEventType === 'mutts' ||
-    state.finalEventType === 'lizard_mutts' ||
-    state.finalEventType === 'flood';
+  const activeTheme = getArenaTheme(state.config.arenaThemeId);
+  const activeFinalDef = state.finalEventType
+    ? activeTheme.finalEvents.find((fe) => fe.id === state.finalEventType) ?? null
+    : null;
+  const isClassicBiome = !state.config.arenaThemeId || state.config.arenaThemeId === 'classic';
+  const hasFinalEdgeHazard = activeFinalDef
+    ? Boolean(activeFinalDef.hasEdgeHazard)
+    : isClassicBiome &&
+      (state.finalEventType === 'mutts' ||
+        state.finalEventType === 'lizard_mutts' ||
+        state.finalEventType === 'flood');
   let loserActuallySurvivedWounded = loserSurvivesWounded;
 
   if (!loserSurvivesWounded) {
@@ -3320,6 +3328,7 @@ export function resolveOneOnOneExchange(
     ) {
       const blow = generateKillBlowMessage(winner, loser, winnerWeapon, {
         finalEventType: state.finalEventType,
+        arenaThemeId: state.config.arenaThemeId,
       });
       maybeRecordGruesomeKillBadDeed(winner, loser, blow);
       const combinedText = counterWound
@@ -3350,17 +3359,21 @@ export function resolveOneOnOneExchange(
     const isBloodbath = phaseLabel === 'The Bloodbath';
     const bodyPart = chooseWoundBodyPart(loser);
     const wInfo = generateWoundMessage(winner, loser, winnerWeapon, bodyPart);
-    const fellOffFinalHazard = isMuttsOrFloodFinal && rollChance(0.25);
+    const fellOffFinalHazard = hasFinalEdgeHazard && rollChance(0.25);
 
     if (fellOffFinalHazard) {
       loserActuallySurvivedWounded = false;
       const lp = getPronouns(loser);
-      const hazardFallTail =
-        state.finalEventType === 'lizard_mutts'
-          ? `Wounded and off balance, ${loser.name} slips off the edge of the Cornucopia and falls straight into the pack of lizard mutts below.`
-          : state.finalEventType === 'mutts'
-          ? `Wounded and off balance, ${loser.name} slips off the edge of the Cornucopia and falls straight into the pack of mutts below.`
-          : `Wounded and off balance, ${loser.name} slips off the edge of the Cornucopia into the rising water, where the hungry fish tear ${lp.obj} apart.`;
+      const cornLabel = activeTheme.locationNarrativeLabels.cornucopia;
+      const hazardFallTail = !isClassicBiome && activeFinalDef?.edgeHazardSlipTail
+        ? activeFinalDef.edgeHazardSlipTail(loser.name, lp.obj, cornLabel)
+        : !isClassicBiome && activeFinalDef?.edgeHazardNoun
+        ? `Wounded and off balance, ${loser.name} slips off the edge of ${cornLabel} and falls straight into ${activeFinalDef.edgeHazardNoun} below.`
+        : state.finalEventType === 'lizard_mutts'
+        ? `Wounded and off balance, ${loser.name} slips off the edge of the Cornucopia and falls straight into the pack of lizard mutts below.`
+        : state.finalEventType === 'mutts'
+        ? `Wounded and off balance, ${loser.name} slips off the edge of the Cornucopia and falls straight into the pack of mutts below.`
+        : `Wounded and off balance, ${loser.name} slips off the edge of the Cornucopia into the rising water, where the hungry fish tear ${lp.obj} apart.`;
       const combinedText = counterWound
         ? pickRandom([
             `Before falling, ${counterWound.wInfo.message} Right after, ${wInfo.message} ${hazardFallTail}`,
@@ -3373,12 +3386,13 @@ export function resolveOneOnOneExchange(
         text: combinedText,
         involvedIds: [winner.id, loser.id],
       });
-      const causeOfDeath =
-        state.finalEventType === 'lizard_mutts'
-          ? `wounded by ${winner.name} and fell into the lizard mutts`
-          : state.finalEventType === 'mutts'
-          ? `wounded by ${winner.name} and fell into the mutts`
-          : `wounded by ${winner.name} and fell into the flooded water with the fish`;
+      const causeOfDeath = !isClassicBiome && activeFinalDef?.edgeHazardCauseNoun
+        ? `wounded by ${winner.name} and fell into ${activeFinalDef.edgeHazardCauseNoun}`
+        : state.finalEventType === 'lizard_mutts'
+        ? `wounded by ${winner.name} and fell into the lizard mutts`
+        : state.finalEventType === 'mutts'
+        ? `wounded by ${winner.name} and fell into the mutts`
+        : `wounded by ${winner.name} and fell into the flooded water with the fish`;
       killTribute(state, loser, causeOfDeath, phaseLabel, logs, winner.id);
       deadLosersCollector.push(loser);
     } else {
@@ -3516,10 +3530,17 @@ export function resolveOutnumberedExchange(
   }
 
   const defenderWeapon = WEAPONS[defender.weaponId] || WEAPONS.fists;
-  const isMuttsOrFloodFinal =
-    state.finalEventType === 'mutts' ||
-    state.finalEventType === 'lizard_mutts' ||
-    state.finalEventType === 'flood';
+  const activeTheme = getArenaTheme(state.config.arenaThemeId);
+  const activeFinalDef = state.finalEventType
+    ? activeTheme.finalEvents.find((fe) => fe.id === state.finalEventType) ?? null
+    : null;
+  const isClassicBiome = !state.config.arenaThemeId || state.config.arenaThemeId === 'classic';
+  const hasFinalEdgeHazard = activeFinalDef
+    ? Boolean(activeFinalDef.hasEdgeHazard)
+    : isClassicBiome &&
+      (state.finalEventType === 'mutts' ||
+        state.finalEventType === 'lizard_mutts' ||
+        state.finalEventType === 'flood');
 
   const buildOutnumberedDefenderIntro = (curN: number, majNames: string): string =>
     pickRandom([
@@ -3618,6 +3639,7 @@ export function resolveOutnumberedExchange(
       ) {
         const blow = generateKillBlowMessage(winner, loser, winnerWeapon, {
           finalEventType: state.finalEventType,
+          arenaThemeId: state.config.arenaThemeId,
         });
         maybeRecordGruesomeKillBadDeed(winner, loser, blow);
         const coreText = counterWound
@@ -3658,16 +3680,20 @@ export function resolveOutnumberedExchange(
     } else {
       const bodyPart = chooseWoundBodyPart(loser);
       const wInfo = generateWoundMessage(winner, loser, winnerWeapon, bodyPart);
-      const fellOffFinalHazard = isMuttsOrFloodFinal && rollChance(0.25);
+      const fellOffFinalHazard = hasFinalEdgeHazard && rollChance(0.25);
 
       if (fellOffFinalHazard) {
         const lp = getPronouns(loser);
-        const hazardFallTail =
-          state.finalEventType === 'lizard_mutts'
-            ? `Wounded and off balance, ${loser.name} slips off the Cornucopia and falls straight into the pack of lizard mutts below.`
-            : state.finalEventType === 'mutts'
-            ? `Wounded and off balance, ${loser.name} slips off the Cornucopia and falls straight into the pack of mutts below.`
-            : `Wounded and off balance, ${loser.name} slips off the Cornucopia into the rising water, where the hungry fish tear ${lp.obj} apart.`;
+        const cornLabel = activeTheme.locationNarrativeLabels.cornucopia;
+        const hazardFallTail = !isClassicBiome && activeFinalDef?.edgeHazardSlipTail
+          ? activeFinalDef.edgeHazardSlipTail(loser.name, lp.obj, cornLabel)
+          : !isClassicBiome && activeFinalDef?.edgeHazardNoun
+          ? `Wounded and off balance, ${loser.name} slips off ${cornLabel} and falls straight into ${activeFinalDef.edgeHazardNoun} below.`
+          : state.finalEventType === 'lizard_mutts'
+          ? `Wounded and off balance, ${loser.name} slips off the Cornucopia and falls straight into the pack of lizard mutts below.`
+          : state.finalEventType === 'mutts'
+          ? `Wounded and off balance, ${loser.name} slips off the Cornucopia and falls straight into the pack of mutts below.`
+          : `Wounded and off balance, ${loser.name} slips off the Cornucopia into the rising water, where the hungry fish tear ${lp.obj} apart.`;
         const coreText = counterWound
           ? `Before falling, ${counterWound.wInfo.message} Right after, ${wInfo.message} ${hazardFallTail}`
           : `${wInfo.message} ${hazardFallTail}`;
@@ -3683,12 +3709,13 @@ export function resolveOutnumberedExchange(
           text,
           involvedIds,
         });
-        const causeOfDeath =
-          state.finalEventType === 'lizard_mutts'
-            ? `wounded by ${winner.name} and fell into the lizard mutts`
-            : state.finalEventType === 'mutts'
-            ? `wounded by ${winner.name} and fell into the mutts`
-            : `wounded by ${winner.name} and fell into the flooded water with the fish`;
+        const causeOfDeath = !isClassicBiome && activeFinalDef?.edgeHazardCauseNoun
+          ? `wounded by ${winner.name} and fell into ${activeFinalDef.edgeHazardCauseNoun}`
+          : state.finalEventType === 'lizard_mutts'
+          ? `wounded by ${winner.name} and fell into the lizard mutts`
+          : state.finalEventType === 'mutts'
+          ? `wounded by ${winner.name} and fell into the mutts`
+          : `wounded by ${winner.name} and fell into the flooded water with the fish`;
         killTribute(state, loser, causeOfDeath, phaseLabel, logs, winner.id);
         deadLosersCollector.push(loser);
       } else {
@@ -7437,7 +7464,7 @@ function triggerTrapOnParty(
           decider,
           unlucky,
           WEAPONS[decider.weaponId] || WEAPONS.fists,
-          { finalEventType: state.finalEventType }
+          { finalEventType: state.finalEventType, arenaThemeId: state.config.arenaThemeId }
         );
         maybeRecordGruesomeKillBadDeed(decider, unlucky, blow);
         logs.push({
@@ -11093,6 +11120,7 @@ export function resolveRandomEncounterForParty(
                   const wep = WEAPONS[atk.weaponId] || WEAPONS.fists;
                   const blow = generateKillBlowMessage(atk, vic, wep, {
                     finalEventType: state.finalEventType,
+                    arenaThemeId: state.config.arenaThemeId,
                   });
                   maybeRecordGruesomeKillBadDeed(atk, vic, blow);
                   logs.push({
@@ -12677,6 +12705,7 @@ export function resolveTributeEncounterForParty(
                 const wep = WEAPONS[atk.weaponId] || WEAPONS.fists;
                 const blow = generateKillBlowMessage(atk, vic, wep, {
                   finalEventType: state.finalEventType,
+                  arenaThemeId: state.config.arenaThemeId,
                 });
                 maybeRecordGruesomeKillBadDeed(atk, vic, blow);
                 const ambushPrefix = pickRandom([

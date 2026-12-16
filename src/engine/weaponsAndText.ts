@@ -1,4 +1,5 @@
 import {
+  ArenaThemeId,
   ARMORS,
   BodyPart,
   HateEntry,
@@ -7,6 +8,7 @@ import {
   WEAPONS,
   WeaponDef,
 } from './types';
+import { getArenaTheme, getFinalEventDef } from './arenaThemes';
 
 export function randInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -488,6 +490,7 @@ export function generateKillBlowMessage(
   weapon: WeaponDef,
   options?: {
     finalEventType?: 'mutts' | 'lizard_mutts' | 'dome' | 'flood' | 'birds' | 'blizzard' | null;
+    arenaThemeId?: ArenaThemeId;
   }
 ): { message: string; causeOfDeath: string; isGruesomeEvil?: boolean } {
   const a = attacker.name;
@@ -500,8 +503,37 @@ export function generateKillBlowMessage(
       ? `${ap.poss} bare hands`
       : `${ap.poss} ${wepName}`;
 
-  // 75% chance for Mutts, Lizard Mutts, or Rising Water final event fall-off kill variations
-  if (options?.finalEventType === 'mutts' && rollChance(0.75)) {
+  const isClassicBiome = !options?.arenaThemeId || options.arenaThemeId === 'classic';
+
+  // 75% chance for edge-hazard Final Event fall-off kill variations
+  if (!isClassicBiome && options?.finalEventType) {
+    const finalDef = getFinalEventDef(options.arenaThemeId, options.finalEventType);
+    if (finalDef?.hasEdgeHazard && rollChance(0.75)) {
+      const cornLabel = getArenaTheme(options.arenaThemeId).locationNarrativeLabels.cornucopia;
+      const hazardNoun = finalDef.edgeHazardNoun ?? finalDef.title.toLowerCase();
+      const causeNoun = finalDef.edgeHazardCauseNoun ?? finalDef.title.toLowerCase();
+      const biomeKills: [string, string][] = [
+        [
+          `${a} hits ${vName} hard with ${wepPhrase}, knocking ${vp.obj} off ${cornLabel} and straight into ${hazardNoun} below.`,
+          `knocked into ${causeNoun} by ${a}`,
+        ],
+        [
+          `${a} drives ${vName} back to the edge of ${cornLabel} with ${wepPhrase} and shoves ${vp.obj} down into ${hazardNoun}.`,
+          `knocked into ${causeNoun} by ${a}`,
+        ],
+        [
+          `${a} lands a heavy strike on ${vName} with ${wepPhrase}, sending ${vp.obj} tumbling off ${cornLabel} into ${hazardNoun} waiting below.`,
+          `knocked into ${causeNoun} by ${a}`,
+        ],
+        [
+          `${a} breaks ${vName}'s balance with ${wepPhrase}, and ${vName} falls off ${cornLabel} right into ${hazardNoun}.`,
+          `knocked into ${causeNoun} by ${a}`,
+        ],
+      ];
+      const picked = pickRandom(biomeKills);
+      return { message: picked[0], causeOfDeath: picked[1] };
+    }
+  } else if (options?.finalEventType === 'mutts' && rollChance(0.75)) {
     const muttKills: [string, string][] = [
       [
         `${a} hits ${vName} hard with ${wepPhrase}, knocking ${vp.obj} off the Cornucopia and straight into the pack of mutts below.`,
@@ -522,9 +554,7 @@ export function generateKillBlowMessage(
     ];
     const picked = pickRandom(muttKills);
     return { message: picked[0], causeOfDeath: picked[1] };
-  }
-
-  if (options?.finalEventType === 'lizard_mutts' && rollChance(0.75)) {
+  } else if (options?.finalEventType === 'lizard_mutts' && rollChance(0.75)) {
     const lizardMuttKills: [string, string][] = [
       [
         `${a} hits ${vName} hard with ${wepPhrase}, knocking ${vp.obj} off the Cornucopia and straight into the hissing pack of lizard mutts below.`,
@@ -545,9 +575,7 @@ export function generateKillBlowMessage(
     ];
     const picked = pickRandom(lizardMuttKills);
     return { message: picked[0], causeOfDeath: picked[1] };
-  }
-
-  if (options?.finalEventType === 'flood' && rollChance(0.75)) {
+  } else if (options?.finalEventType === 'flood' && rollChance(0.75)) {
     const floodKills: [string, string][] = [
       [
         `${a} hits ${vName} hard with ${wepPhrase}, knocking ${vp.obj} off the Cornucopia into the rising water where the fish tear ${vp.obj} apart.`,

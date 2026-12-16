@@ -597,6 +597,8 @@ class ArenaSoundEngine {
         hazardLower.includes('demolition') ||
         hazardLower.includes('cave') ||
         hazardLower.includes('sinkhole') ||
+        hazardLower.includes('sandworm') ||
+        hazardLower.includes('canyon') ||
         hazardLower.includes('vortex')
       ) {
         // Rolling sub-earth rumble / sliding rock & sand / structural collapse
@@ -638,6 +640,7 @@ class ArenaSoundEngine {
       } else if (
         hazardLower.includes('crevasse') ||
         hazardLower.includes('ice shelf') ||
+        hazardLower.includes('iceberg') ||
         hazardLower.includes('ice_crack')
       ) {
         // Deep hollow glacial pressure groan (no roaring wind)
@@ -705,6 +708,7 @@ class ArenaSoundEngine {
       } else if (
         hazardLower.includes('tidal') ||
         hazardLower.includes('flood') ||
+        hazardLower.includes('piranha') ||
         hazardLower.includes('monsoon') ||
         hazardLower.includes('deluge') ||
         hazardLower.includes('dam')
@@ -746,6 +750,14 @@ class ArenaSoundEngine {
           }
         }, 2700);
       } else if (
+        hazardLower.includes('aurora') ||
+        hazardLower.includes('magnetic')
+      ) {
+        // Ethereal low geomagnetic hum + gentle shimmering atmospheric resonance
+        addDeepAtmosphere(73.42, 0.16, 160, 0.08);
+        addDeepAtmosphere(146.83, 0.07, 260, 0.13);
+        addDeepAtmosphere(220.0, 0.03, 320, 0.06);
+      } else if (
         hazardLower.includes('arc') ||
         hazardLower.includes('grid') ||
         hazardLower.includes('emp') ||
@@ -759,6 +771,7 @@ class ArenaSoundEngine {
       } else if (
         hazardLower.includes('blizzard') ||
         hazardLower.includes('whiteout') ||
+        hazardLower.includes('polar') ||
         hazardLower.includes('cryo')
       ) {
         // Long seamless howling arctic gale across snowdrifts
@@ -788,6 +801,9 @@ class ArenaSoundEngine {
         hazardLower.includes('haboob') ||
         hazardLower.includes('dust') ||
         hazardLower.includes('ash') ||
+        hazardLower.includes('glass') ||
+        hazardLower.includes('downdraft') ||
+        hazardLower.includes('tempest') ||
         hazardLower.includes('shrapnel') ||
         hazardLower.includes('tornado') ||
         hazardLower.includes('cyclone') ||
@@ -816,6 +832,8 @@ class ArenaSoundEngine {
       } else if (
         hazardLower.includes('spore') ||
         hazardLower.includes('miasma') ||
+        hazardLower.includes('mirage') ||
+        hazardLower.includes('poison') ||
         hazardLower.includes('acid') ||
         hazardLower.includes('chemical') ||
         hazardLower.includes('chlorine') ||
@@ -838,22 +856,27 @@ class ArenaSoundEngine {
         hazardLower.includes('stampede') ||
         hazardLower.includes('mutt') ||
         hazardLower.includes('hound') ||
+        hazardLower.includes('stalker') ||
+        hazardLower.includes('panther') ||
         hazardLower.includes('scorpion') ||
+        hazardLower.includes('ant') ||
         hazardLower.includes('swarm') ||
         hazardLower.includes('bird') ||
         hazardLower.includes('vulture') ||
         hazardLower.includes('owl') ||
-        hazardLower.includes('drone')
+        hazardLower.includes('drone') ||
+        hazardLower.includes('peacekeeper')
       ) {
         // Tense stalking atmosphere — NO continuous wind bed!
-        // Subtle low tension sub-drone + occasional soft foliage/wing movement swells
+        // Subtle low tension sub-drone + occasional soft foliage/wing/turbine swells
         addDeepAtmosphere(69.3, 0.15, 145, 0.12);
         addDeepAtmosphere(103.83, 0.06, 185, 0.08);
         const isAerial =
           hazardLower.includes('bird') ||
           hazardLower.includes('vulture') ||
           hazardLower.includes('owl') ||
-          hazardLower.includes('drone');
+          hazardLower.includes('drone') ||
+          hazardLower.includes('peacekeeper');
         addInterval(() => {
           if (Math.random() < 0.5) {
             playNaturalSwell({
