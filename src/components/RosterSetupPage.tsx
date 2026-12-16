@@ -1237,7 +1237,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
         {/* Workspace Toolbar */}
         <div className="px-6 py-4 bg-[#181F26] border-t border-[#2A3441] flex flex-col gap-4">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+            <div className="flex flex-col gap-3">
               <div className="flex items-center gap-3">
                 <span className="text-xs font-medium text-[#94A3B8] whitespace-nowrap">
                   Per District
@@ -1265,132 +1265,134 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 </div>
               </div>
 
-              <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
-                <input
-                  type="checkbox"
-                  checked={includeDistrict13}
-                  onChange={(e) => onToggleDistrict13(e.target.checked)}
-                  className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
-                />
-                <span>Include District 13</span>
-              </label>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5">
+                <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    checked={includeDistrict13}
+                    onChange={(e) => onToggleDistrict13(e.target.checked)}
+                    className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
+                  />
+                  <span>Include District 13</span>
+                </label>
 
-              <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
-                <input
-                  type="checkbox"
-                  checked={allowCustomStatTotals}
-                  onChange={(e) => onToggleCustomStatTotals(e.target.checked)}
-                  className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
-                />
-                <span>Allow custom stat totals</span>
-              </label>
+                <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    checked={allowCustomStatTotals}
+                    onChange={(e) => onToggleCustomStatTotals(e.target.checked)}
+                    className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
+                  />
+                  <span>Allow custom stat totals</span>
+                </label>
 
-              <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
-                <input
-                  type="checkbox"
-                  checked={editVariablesOpen}
-                  onChange={(e) => onToggleEditVariables(e.target.checked)}
-                  className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
-                />
-                <span>Edit game variables</span>
-              </label>
+                <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    checked={editVariablesOpen}
+                    onChange={(e) => onToggleEditVariables(e.target.checked)}
+                    className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
+                  />
+                  <span>Edit game variables</span>
+                </label>
 
-              <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
-                <input
-                  type="checkbox"
-                  checked={preGameEnabled}
-                  onChange={(e) =>
-                    updateConfig('preGameRelationshipsEnabled', e.target.checked)
-                  }
-                  className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
-                />
-                <span>Pre-game relationships &amp; rivalries</span>
-              </label>
+                <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    checked={preGameEnabled}
+                    onChange={(e) =>
+                      updateConfig('preGameRelationshipsEnabled', e.target.checked)
+                    }
+                    className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
+                  />
+                  <span>Pre-game relationships &amp; rivalries</span>
+                </label>
 
-              <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
-                <input
-                  type="checkbox"
-                  checked={customTeamsEnabled}
-                  onChange={(e) =>
-                    updateConfig('customStartingTeamsEnabled', e.target.checked)
-                  }
-                  className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
-                />
-                <span>Custom starting teams</span>
-              </label>
+                <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    checked={customTeamsEnabled}
+                    onChange={(e) =>
+                      updateConfig('customStartingTeamsEnabled', e.target.checked)
+                    }
+                    className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
+                  />
+                  <span>Custom starting teams</span>
+                </label>
 
-              <label
-                title="Enables Pre-Game Training & Capitol Interviews (auto-adjusts default sponsor donation threshold to 100 and doubles CHA base popularity)"
-                className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap"
-              >
-                <input
-                  type="checkbox"
-                  checked={Boolean(simConfig.preGameTrainingEnabled)}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    const nextThreshold =
-                      checked && simConfig.donationThreshold === 60
-                        ? 100
-                        : !checked && simConfig.donationThreshold === 100
-                        ? 60
-                        : simConfig.donationThreshold;
-                    onChangeSimConfig({
-                      ...simConfig,
-                      preGameTrainingEnabled: checked,
-                      donationThreshold: nextThreshold,
-                    });
-                  }}
-                  className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
-                />
-                <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span>Pre-game training &amp; interviews</span>
-              </label>
+                <label
+                  title="Enables Pre-Game Training & Capitol Interviews (auto-adjusts default sponsor donation threshold to 100 and doubles CHA base popularity)"
+                  className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap"
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(simConfig.preGameTrainingEnabled)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      const nextThreshold =
+                        checked && simConfig.donationThreshold === 60
+                          ? 100
+                          : !checked && simConfig.donationThreshold === 100
+                          ? 60
+                          : simConfig.donationThreshold;
+                      onChangeSimConfig({
+                        ...simConfig,
+                        preGameTrainingEnabled: checked,
+                        donationThreshold: nextThreshold,
+                      });
+                    }}
+                    className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
+                  />
+                  <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Pre-game training &amp; interviews</span>
+                </label>
 
-              <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
-                <input
-                  type="checkbox"
-                  checked={Boolean(simConfig.gamemakerModeEnabled)}
-                  onChange={(e) =>
-                    updateConfig('gamemakerModeEnabled', e.target.checked)
-                  }
-                  className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
-                />
-                <Radio className="w-3.5 h-3.5 text-[#F59E0B]" />
-                <span>Gamemaker Mode</span>
-              </label>
+                <label className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(simConfig.gamemakerModeEnabled)}
+                    onChange={(e) =>
+                      updateConfig('gamemakerModeEnabled', e.target.checked)
+                    }
+                    className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
+                  />
+                  <Radio className="w-3.5 h-3.5 text-[#F59E0B]" />
+                  <span>Gamemaker Mode</span>
+                </label>
 
-              <div className="flex flex-wrap items-center gap-3 text-sm">
-                <span className="font-mono tabular-nums font-semibold text-[#F8FAFC]">
-                  {editedCount} / {totalTributes} Tributes Ready
-                </span>
-                <span aria-hidden="true" className="text-[#475569]">
-                  ·
-                </span>
-                <span className="text-[#94A3B8]">
-                  {allReady
-                    ? 'All tributes configured'
-                    : `${totalTributes - editedCount} remaining to configure`}
-                </span>
-                {lockedActiveCount > 0 && (
-                  <>
-                    <span aria-hidden="true" className="text-[#475569]">
-                      ·
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#D4AF37]">
-                      <Lock className="w-3.5 h-3.5" />
-                      <span className="font-mono tabular-nums">
-                        {lockedActiveCount} Kept
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                  <span className="font-mono tabular-nums font-semibold text-[#F8FAFC]">
+                    {editedCount} / {totalTributes} Tributes Ready
+                  </span>
+                  <span aria-hidden="true" className="text-[#475569]">
+                    ·
+                  </span>
+                  <span className="text-[#94A3B8]">
+                    {allReady
+                      ? 'All tributes configured'
+                      : `${totalTributes - editedCount} remaining to configure`}
+                  </span>
+                  {lockedActiveCount > 0 && (
+                    <>
+                      <span aria-hidden="true" className="text-[#475569]">
+                        ·
                       </span>
-                      <button
-                        type="button"
-                        onClick={onUnlockAllTributes}
-                        className="ml-1 underline text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
-                      >
-                        Unlock All
-                      </button>
-                    </span>
-                  </>
-                )}
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#D4AF37]">
+                        <Lock className="w-3.5 h-3.5" />
+                        <span className="font-mono tabular-nums">
+                          {lockedActiveCount} Kept
+                        </span>
+                        <button
+                          type="button"
+                          onClick={onUnlockAllTributes}
+                          className="ml-1 underline text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
+                        >
+                          Unlock All
+                        </button>
+                      </span>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
 
