@@ -77,6 +77,38 @@ export function generateBalancedStats(allowCustomTotal = false): {
   return { str: vals[0], dex: vals[1], int: vals[2], cha: vals[3] };
 }
 
+export function enforceStatRuleOnLoad(
+  stats: { str: number; dex: number; int: number; cha: number },
+  allowCustomStatTotals: boolean
+): {
+  str: number;
+  dex: number;
+  int: number;
+  cha: number;
+  wasRandomized: boolean;
+} {
+  const total = stats.str + stats.dex + stats.int + stats.cha;
+  const inRange =
+    stats.str >= 0 &&
+    stats.str <= 4 &&
+    stats.dex >= 0 &&
+    stats.dex <= 4 &&
+    stats.int >= 0 &&
+    stats.int <= 4 &&
+    stats.cha >= 0 &&
+    stats.cha <= 4;
+  if (!allowCustomStatTotals && (total !== 8 || !inRange)) {
+    return { ...generateBalancedStats(false), wasRandomized: true };
+  }
+  return {
+    str: stats.str,
+    dex: stats.dex,
+    int: stats.int,
+    cha: stats.cha,
+    wasRandomized: false,
+  };
+}
+
 export function createRandomTributeValues(
   base: TributeSetup,
   usedNames: Set<string>,
@@ -219,35 +251,36 @@ export const TributeModal: React.FC<TributeModalProps> = ({
         return;
       }
       const tb = parsed.data.tribute;
+      const enforcedStats = enforceStatRuleOnLoad(tb, allowCustomStatTotals);
       setName(tb.name);
       setPronouns(tb.pronouns);
-      setStr(tb.str);
-      setDex(tb.dex);
-      setIntStat(tb.int);
-      setCha(tb.cha);
+      setStr(enforcedStats.str);
+      setDex(enforcedStats.dex);
+      setIntStat(enforcedStats.int);
+      setCha(enforcedStats.cha);
       setMorality(tb.morality);
       setCourage(tb.courage);
       const loadedAvatar = tb.avatarUrl ?? '';
       setAvatarUrl(loadedAvatar);
       setAvatarUrlInput(loadedAvatar.startsWith('data:') ? '' : loadedAvatar);
       setAvatarError(null);
-      if (tb.str + tb.dex + tb.int + tb.cha !== 8 && !allowCustomStatTotals) {
-        onToggleCustomStatTotals(true);
-      }
+      const randomizedNote = enforcedStats.wasRandomized
+        ? ' Stats were randomized to fit the 8-point limit.'
+        : '';
       if (parsed.data.seasonStats && parsed.data.seasonStats.gamesPlayed > 0) {
         setImportedSeasonStats(parsed.data.seasonStats);
         setImportedHallOfFame(parsed.data.hallOfFame ?? null);
         setIncludeImportedSeasonStats(true);
         setTributeFileStatus({
           type: 'success',
-          message: `Loaded ${tb.name} with career stats (${parsed.data.seasonStats.gamesPlayed} games, ${parsed.data.seasonStats.wins} wins, ${parsed.data.seasonStats.totalKills} kills). Click Save Tribute to apply.`,
+          message: `Loaded ${tb.name} with career stats (${parsed.data.seasonStats.gamesPlayed} games, ${parsed.data.seasonStats.wins} wins, ${parsed.data.seasonStats.totalKills} kills).${randomizedNote} Click Save Tribute to apply.`,
         });
       } else {
         setImportedSeasonStats(null);
         setImportedHallOfFame(parsed.data.hallOfFame ?? null);
         setTributeFileStatus({
           type: 'success',
-          message: `Loaded ${tb.name} from file. Click Save Tribute to apply.`,
+          message: `Loaded ${tb.name} from file.${randomizedNote} Click Save Tribute to apply.`,
         });
       }
     } catch {

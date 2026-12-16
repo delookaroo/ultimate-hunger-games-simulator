@@ -14,6 +14,7 @@ import {
   SAMPLE_FIRST_NAMES,
   TributeModal,
   createRandomTributeValues,
+  enforceStatRuleOnLoad,
   generateBalancedStats,
 } from './components/TributeModal';
 import {
@@ -315,22 +316,20 @@ export default function App() {
     const targetSlot = allSlots.find((s) => s.id === slotId);
     if (!targetSlot) return;
     const tb = parsed.tribute;
+    const enforcedStats = enforceStatRuleOnLoad(tb, allowCustomStatTotals);
     const updated: TributeSetup = {
       ...targetSlot,
       name: tb.name,
       pronouns: tb.pronouns,
-      str: tb.str,
-      dex: tb.dex,
-      int: tb.int,
-      cha: tb.cha,
+      str: enforcedStats.str,
+      dex: enforcedStats.dex,
+      int: enforcedStats.int,
+      cha: enforcedStats.cha,
       morality: tb.morality,
       courage: tb.courage,
       avatarUrl: tb.avatarUrl,
       isEdited: true,
     };
-    if (tb.str + tb.dex + tb.int + tb.cha !== 8) {
-      setAllowCustomStatTotals(true);
-    }
     setAllSlots((prev) => prev.map((t) => (t.id === slotId ? updated : t)));
     const namingAch = checkAndUnlockNamingAchievements([updated.name]);
     if (namingAch.newlyUnlocked.length > 0) {
@@ -508,7 +507,19 @@ export default function App() {
     importedSeasonRecords?: SeasonTributeRecord[],
     importedHallOfFameByLowerName?: Record<string, ExportedTributeHallOfFame>
   ) => {
-    const byId = new Map(importedTributes.map((t) => [t.id, t]));
+    const normalizedImported = importedTributes.map((t) => {
+      if (!t.isEdited) return t;
+      const enforced = enforceStatRuleOnLoad(t, allowCustomStatTotals);
+      if (!enforced.wasRandomized) return t;
+      return {
+        ...t,
+        str: enforced.str,
+        dex: enforced.dex,
+        int: enforced.int,
+        cha: enforced.cha,
+      };
+    });
+    const byId = new Map(normalizedImported.map((t) => [t.id, t]));
     setAllSlots(
       createBlankRoster().map((blank) => byId.get(blank.id) ?? blank)
     );
@@ -517,9 +528,7 @@ export default function App() {
     if (nextPerDistrict !== tributesPerDistrict) {
       handleChangeTributesPerDistrict(nextPerDistrict);
     }
-    if (hasCustomTotals) {
-      setAllowCustomStatTotals(true);
-    }
+    void hasCustomTotals;
     const namingAch = checkAndUnlockNamingAchievements(importedTributes.map((t) => t.name));
     if (namingAch.newlyUnlocked.length > 0) {
       setAchievementsStore(namingAch.store);
@@ -763,22 +772,20 @@ export default function App() {
     const targetSlot = allSlots.find((s) => s.id === slotId);
     if (!targetSlot) return;
     const st = saved.setup;
+    const enforcedStats = enforceStatRuleOnLoad(st, allowCustomStatTotals);
     const updated: TributeSetup = {
       ...targetSlot,
       name: st.name,
       pronouns: st.pronouns,
-      str: st.str,
-      dex: st.dex,
-      int: st.int,
-      cha: st.cha,
+      str: enforcedStats.str,
+      dex: enforcedStats.dex,
+      int: enforcedStats.int,
+      cha: enforcedStats.cha,
       morality: st.morality,
       courage: st.courage,
       avatarUrl: st.avatarUrl,
       isEdited: true,
     };
-    if (st.str + st.dex + st.int + st.cha !== 8) {
-      setAllowCustomStatTotals(true);
-    }
     setAllSlots((prev) => prev.map((t) => (t.id === slotId ? updated : t)));
     const namingAch = checkAndUnlockNamingAchievements([updated.name]);
     if (namingAch.newlyUnlocked.length > 0) {
@@ -792,18 +799,27 @@ export default function App() {
     const maxSlot = Math.max(...savedRoster.map((t) => t.slot));
     const nextPerDistrict = Math.min(8, Math.max(1, maxSlot)) as TributesPerDistrict;
     const nextIncludeD13 = maxDistrict >= 13;
-    const hasCustomTotals = savedRoster.some(
-      (t) => t.str + t.dex + t.int + t.cha !== 8
+    const byId = new Map(
+      savedRoster.map((t) => {
+        const enforced = enforceStatRuleOnLoad(t, allowCustomStatTotals);
+        return [
+          t.id,
+          {
+            ...t,
+            str: enforced.str,
+            dex: enforced.dex,
+            int: enforced.int,
+            cha: enforced.cha,
+            isEdited: true,
+          },
+        ];
+      })
     );
-    const byId = new Map(savedRoster.map((t) => [t.id, { ...t, isEdited: true }]));
     setAllSlots(createBlankRoster().map((blank) => byId.get(blank.id) ?? blank));
     setLockedTributeIds(new Set());
     setIncludeDistrict13(nextIncludeD13);
     if (nextPerDistrict !== tributesPerDistrict) {
       handleChangeTributesPerDistrict(nextPerDistrict);
-    }
-    if (hasCustomTotals) {
-      setAllowCustomStatTotals(true);
     }
     setArchivedResultsView(null);
     setHallOfFameOpen(false);
@@ -906,6 +922,7 @@ export default function App() {
   const handlePopulateVictorQuell = (): {
     loadedCount: number;
     totalSlots: number;
+    randomizedCount: number;
   } => {
     const activeUnlockedSlots = allSlots.filter(
       (t) =>
@@ -914,7 +931,7 @@ export default function App() {
         !lockedTributeIds.has(t.id)
     );
     if (pastVictorCandidates.length === 0 || activeUnlockedSlots.length === 0) {
-      return { loadedCount: 0, totalSlots: activeUnlockedSlots.length };
+      return { loadedCount: 0, totalSlots: activeUnlockedSlots.length, randomizedCount: 0 };
     }
 
     const lockedNamesLower = new Set(
@@ -934,22 +951,24 @@ export default function App() {
     );
     const toPlace = availableVictors.slice(0, activeUnlockedSlots.length);
     if (toPlace.length === 0) {
-      return { loadedCount: 0, totalSlots: activeUnlockedSlots.length };
+      return { loadedCount: 0, totalSlots: activeUnlockedSlots.length, randomizedCount: 0 };
     }
 
-    const needsCustomTotals = toPlace.some(
-      (v) => v.str + v.dex + v.int + v.cha !== 8
-    );
-    if (needsCustomTotals) {
-      setAllowCustomStatTotals(true);
-    }
-
+    let randomizedCount = 0;
     const assignmentBySlotId = new Map<
       string,
       Omit<TributeSetup, 'id' | 'district' | 'slot' | 'isEdited'>
     >();
     toPlace.forEach((victor, idx) => {
-      assignmentBySlotId.set(activeUnlockedSlots[idx].id, victor);
+      const enforced = enforceStatRuleOnLoad(victor, allowCustomStatTotals);
+      if (enforced.wasRandomized) randomizedCount += 1;
+      assignmentBySlotId.set(activeUnlockedSlots[idx].id, {
+        ...victor,
+        str: enforced.str,
+        dex: enforced.dex,
+        int: enforced.int,
+        cha: enforced.cha,
+      });
     });
 
     setAllSlots((prev) =>
@@ -974,6 +993,7 @@ export default function App() {
     return {
       loadedCount: toPlace.length,
       totalSlots: activeUnlockedSlots.length,
+      randomizedCount,
     };
   };
 

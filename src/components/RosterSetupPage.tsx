@@ -147,7 +147,11 @@ interface RosterSetupPageProps {
     saved: HallOfFameSavedTributeEntry
   ) => void;
   onViewTributeCareerStats: (tributeName: string) => void;
-  onPopulateVictorQuell?: () => { loadedCount: number; totalSlots: number };
+  onPopulateVictorQuell?: () => {
+    loadedCount: number;
+    totalSlots: number;
+    randomizedCount?: number;
+  };
   pastVictorPoolCount?: number;
 }
 
@@ -750,9 +754,18 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
         parsed.data.seasonStats && parsed.data.seasonStats.gamesPlayed > 0
           ? ` (restored career stats: ${parsed.data.seasonStats.gamesPlayed}G · ${parsed.data.seasonStats.wins}W · ${parsed.data.seasonStats.totalKills}K${restoredBadgeCount > 0 ? ` · ${restoredBadgeCount} ${restoredBadgeCount === 1 ? 'badge' : 'badges'}` : ''})`
           : '';
+      const uploadedStatTotal =
+        parsed.data.tribute.str +
+        parsed.data.tribute.dex +
+        parsed.data.tribute.int +
+        parsed.data.tribute.cha;
+      const randomizedNote =
+        !allowCustomStatTotals && uploadedStatTotal !== 8
+          ? ' — stats randomized to 8-point limit'
+          : '';
       setRosterFileStatus({
         type: 'success',
-        message: `Uploaded ${parsed.data.tribute.name} into ${slotLabel}${seasonNote}.`,
+        message: `Uploaded ${parsed.data.tribute.name} into ${slotLabel}${seasonNote}${randomizedNote}.`,
       });
     } catch {
       setRosterFileStatus({
@@ -1102,9 +1115,18 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
         importedSeasonRecords.length > 0
           ? ` with season stats for ${importedSeasonRecords.length} tribute${importedSeasonRecords.length === 1 ? '' : 's'}`
           : '';
+      const randomizedCustomCount = !allowCustomStatTotals
+        ? parsed.tributes.filter(
+            (t) => t.isEdited && t.str + t.dex + t.int + t.cha !== 8
+          ).length
+        : 0;
+      const randomizedNote =
+        randomizedCustomCount > 0
+          ? ` — randomized stats for ${randomizedCustomCount} custom-total ${randomizedCustomCount === 1 ? 'tribute' : 'tributes'} to follow the 8-point limit`
+          : '';
       setRosterFileStatus({
         type: 'success',
-        message: `Loaded ${parsed.editedLoaded} configured tribute${parsed.editedLoaded === 1 ? '' : 's'} from "${file.name}"${seasonSummary} (${parsed.tributesPerDistrict} per district across ${loadedDistricts} districts, ${loadedTotal} slots).`,
+        message: `Loaded ${parsed.editedLoaded} configured tribute${parsed.editedLoaded === 1 ? '' : 's'} from "${file.name}"${seasonSummary} (${parsed.tributesPerDistrict} per district across ${loadedDistricts} districts, ${loadedTotal} slots)${randomizedNote}.`,
       });
     };
     reader.onerror = () => {
@@ -1451,6 +1473,12 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                           'No past winners recorded yet. Finish at least one simulation to populate a Victor Quell.',
                       });
                     } else {
+                      const randomizedNote =
+                        result.randomizedCount && result.randomizedCount > 0
+                          ? ` Randomized stats for ${result.randomizedCount} custom-total ${
+                              result.randomizedCount === 1 ? 'victor' : 'victors'
+                            } to follow the 8-point limit.`
+                          : '';
                       setRosterFileStatus({
                         type: 'success',
                         message: `Victor Quell: Loaded ${result.loadedCount} past ${
@@ -1459,7 +1487,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                           result.loadedCount < result.totalSlots
                             ? ` (${result.totalSlots - result.loadedCount} slots remaining).`
                             : '!'
-                        }`,
+                        }${randomizedNote}`,
                       });
                     }
                   }}
@@ -3866,10 +3894,18 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                           type="button"
                           disabled={Boolean(dup)}
                           onClick={() => {
+                            const savedTotal =
+                              st.setup.str + st.setup.dex + st.setup.int + st.setup.cha;
+                            const wasRandomized =
+                              !allowCustomStatTotals && savedTotal !== 8;
                             onLoadSavedTributeIntoSlot(loadSavedSlotId, st);
                             setRosterFileStatus({
                               type: 'success',
-                              message: `Loaded saved tribute "${st.name}" into slot.`,
+                              message: `Loaded saved tribute "${st.name}" into slot${
+                                wasRandomized
+                                  ? ' (stats randomized to fit the 8-point limit)'
+                                  : ''
+                              }.`,
                             });
                             setLoadSavedSlotId(null);
                           }}
