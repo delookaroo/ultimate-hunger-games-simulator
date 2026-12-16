@@ -162,6 +162,11 @@ export default function App() {
   const [lockedTributeIds, setLockedTributeIds] = useState<Set<string>>(
     () => new Set()
   );
+  const [externalRosterStatus, setExternalRosterStatus] = useState<{
+    type: 'success' | 'error';
+    message: string;
+    nonce: number;
+  } | null>(null);
 
   const unlockedAchievementCount = useMemo(
     () =>
@@ -799,9 +804,11 @@ export default function App() {
     const maxSlot = Math.max(...savedRoster.map((t) => t.slot));
     const nextPerDistrict = Math.min(8, Math.max(1, maxSlot)) as TributesPerDistrict;
     const nextIncludeD13 = maxDistrict >= 13;
+    let randomizedCount = 0;
     const byId = new Map(
       savedRoster.map((t) => {
         const enforced = enforceStatRuleOnLoad(t, allowCustomStatTotals);
+        if (enforced.wasRandomized) randomizedCount += 1;
         return [
           t.id,
           {
@@ -821,6 +828,19 @@ export default function App() {
     if (nextPerDistrict !== tributesPerDistrict) {
       handleChangeTributesPerDistrict(nextPerDistrict);
     }
+    const randomizedNote =
+      randomizedCount > 0
+        ? ` Randomized stats for ${randomizedCount} custom-total ${
+            randomizedCount === 1 ? 'tribute' : 'tributes'
+          } to follow the 8-point limit.`
+        : '';
+    setExternalRosterStatus({
+      type: 'success',
+      message: `Loaded ${savedRoster.length} ${
+        savedRoster.length === 1 ? 'tribute' : 'tributes'
+      } from Hall of Fame roster.${randomizedNote}`,
+      nonce: Date.now(),
+    });
     setArchivedResultsView(null);
     setHallOfFameOpen(false);
     setMode('setup');
@@ -1399,6 +1419,7 @@ export default function App() {
             onViewTributeCareerStats={(name) => setCareerStatsTributeName(name)}
             onPopulateVictorQuell={handlePopulateVictorQuell}
             pastVictorPoolCount={pastVictorCandidates.length}
+            externalRosterStatus={externalRosterStatus}
           />
         ) : activePage?.kind === 'results' ? (
           (() => {
@@ -1519,7 +1540,33 @@ export default function App() {
         onPopulateVictorQuell={
           pastVictorCandidates.length > 0
             ? () => {
-                handlePopulateVictorQuell();
+                const result = handlePopulateVictorQuell();
+                if (result.loadedCount === 0) {
+                  setExternalRosterStatus({
+                    type: 'error',
+                    message:
+                      'No unlocked roster slots were available to populate past victors.',
+                    nonce: Date.now(),
+                  });
+                } else {
+                  const randomizedNote =
+                    result.randomizedCount > 0
+                      ? ` Randomized stats for ${result.randomizedCount} custom-total ${
+                          result.randomizedCount === 1 ? 'victor' : 'victors'
+                        } to follow the 8-point limit.`
+                      : '';
+                  setExternalRosterStatus({
+                    type: 'success',
+                    message: `Victor Quell: Loaded ${result.loadedCount} past ${
+                      result.loadedCount === 1 ? 'victor' : 'victors'
+                    } into unlocked roster slots${
+                      result.loadedCount < result.totalSlots
+                        ? ` (${result.totalSlots - result.loadedCount} slots remaining).`
+                        : '!'
+                    }${randomizedNote}`,
+                    nonce: Date.now(),
+                  });
+                }
               }
             : undefined
         }

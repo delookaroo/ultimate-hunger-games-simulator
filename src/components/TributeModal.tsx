@@ -87,24 +87,35 @@ export function enforceStatRuleOnLoad(
   cha: number;
   wasRandomized: boolean;
 } {
-  const total = stats.str + stats.dex + stats.int + stats.cha;
+  const str = Number(stats.str);
+  const dex = Number(stats.dex);
+  const int = Number(stats.int);
+  const cha = Number(stats.cha);
   const inRange =
-    stats.str >= 0 &&
-    stats.str <= 4 &&
-    stats.dex >= 0 &&
-    stats.dex <= 4 &&
-    stats.int >= 0 &&
-    stats.int <= 4 &&
-    stats.cha >= 0 &&
-    stats.cha <= 4;
+    Number.isInteger(str) &&
+    Number.isInteger(dex) &&
+    Number.isInteger(int) &&
+    Number.isInteger(cha) &&
+    str >= 0 &&
+    str <= 4 &&
+    dex >= 0 &&
+    dex <= 4 &&
+    int >= 0 &&
+    int <= 4 &&
+    cha >= 0 &&
+    cha <= 4;
+  const total = str + dex + int + cha;
   if (!allowCustomStatTotals && (total !== 8 || !inRange)) {
     return { ...generateBalancedStats(false), wasRandomized: true };
   }
+  if (!inRange) {
+    return { ...generateBalancedStats(allowCustomStatTotals), wasRandomized: true };
+  }
   return {
-    str: stats.str,
-    dex: stats.dex,
-    int: stats.int,
-    cha: stats.cha,
+    str,
+    dex,
+    int,
+    cha,
     wasRandomized: false,
   };
 }

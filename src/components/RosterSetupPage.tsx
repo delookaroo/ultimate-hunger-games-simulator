@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -153,6 +153,11 @@ interface RosterSetupPageProps {
     randomizedCount?: number;
   };
   pastVictorPoolCount?: number;
+  externalRosterStatus?: {
+    type: 'success' | 'error';
+    message: string;
+    nonce: number;
+  } | null;
 }
 
 const DISTRICT_SIZE_OPTIONS: TributesPerDistrict[] = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -684,6 +689,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   onViewTributeCareerStats,
   onPopulateVictorQuell,
   pastVictorPoolCount = 0,
+  externalRosterStatus,
 }) => {
   const updateConfig = <K extends keyof SimulationConfig>(
     key: K,
@@ -698,6 +704,15 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
     type: 'success' | 'error';
     message: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (externalRosterStatus) {
+      setRosterFileStatus({
+        type: externalRosterStatus.type,
+        message: externalRosterStatus.message,
+      });
+    }
+  }, [externalRosterStatus]);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [seasonOpen, setSeasonOpen] = useState(false);
