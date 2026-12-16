@@ -408,6 +408,10 @@ export function resolveNightlockDoubleSuicide(
   tB.stats.starCrossedFinale = true;
   state.achievementFlags.theStandoff = true;
 
+  const pactTheme = getArenaTheme(state.config.arenaThemeId);
+  const poisonName = pactTheme.hazards.poisonBerriesName;
+  const poisonShort = pactTheme.hazards.poisonShortName;
+
   if (rollChance(0.25)) {
     state.achievementFlags.doubleTragedy = true;
     state.achievementFlags.nightlockEatingDeath = true;
@@ -416,14 +420,14 @@ export function resolveNightlockDoubleSuicide(
       category: 'hazard',
       text:
         flavor === 'romance'
-          ? `${tA.name} and ${tB.name} hold out poisonous nightlock berries and threaten double suicide rather than kill each other—but the Gamemakers fail to halt the Games in time! Both swallow the lethal berries together and die within seconds.`
-          : `Refusing to turn on each other, ${tA.name} and ${tB.name} raise poisonous nightlock berries in a double suicide threat—but the Gamemakers fail to stop the Games in time! Both swallow the berries together and perish.`,
+          ? `${tA.name} and ${tB.name} hold out poisonous ${poisonName} and threaten double suicide rather than kill each other—but the Gamemakers fail to halt the Games in time! Both ingest the lethal ${poisonShort} together and die within seconds.`
+          : `Refusing to turn on each other, ${tA.name} and ${tB.name} raise poisonous ${poisonName} in a double suicide threat—but the Gamemakers fail to stop the Games in time! Both consume the ${poisonShort} together and perish.`,
       involvedIds: [tA.id, tB.id],
     });
     killTribute(
       state,
       tA,
-      'died after swallowing nightlock berries in a double suicide pact',
+      `died after swallowing ${poisonName} in a double suicide pact`,
       phaseLabel,
       logs,
       undefined,
@@ -432,7 +436,7 @@ export function resolveNightlockDoubleSuicide(
     killTribute(
       state,
       tB,
-      'died after swallowing nightlock berries in a double suicide pact',
+      `died after swallowing ${poisonName} in a double suicide pact`,
       phaseLabel,
       logs,
       undefined,
@@ -440,7 +444,7 @@ export function resolveNightlockDoubleSuicide(
     );
     state.gameOver = true;
     state.victorIds = [];
-    state.victoryMessage = `The double suicide threat backfired—both ${tA.name} and ${tB.name} swallowed nightlock berries before the Games were stopped. There is no victor.`;
+    state.victoryMessage = `The double suicide threat backfired—both ${tA.name} and ${tB.name} swallowed ${poisonName} before the Games were stopped. There is no victor.`;
     return true;
   }
 
@@ -450,8 +454,8 @@ export function resolveNightlockDoubleSuicide(
     category: 'social',
     text:
       flavor === 'romance'
-        ? `${tA.name} and ${tB.name} hold out poisonous nightlock berries and threaten double suicide rather than kill each other. The Gamemakers frantically halt the Games and crown both as co-victors!`
-        : `Refusing to turn on each other, ${tA.name} and ${tB.name} threaten to swallow nightlock berries together so there will be no victor. Both are declared co-victors!`,
+        ? `${tA.name} and ${tB.name} hold out poisonous ${poisonName} and threaten double suicide rather than kill each other. The Gamemakers frantically halt the Games and crown both as co-victors!`
+        : `Refusing to turn on each other, ${tA.name} and ${tB.name} threaten to swallow ${poisonName} together so there will be no victor. Both are declared co-victors!`,
     involvedIds: [tA.id, tB.id],
   });
   state.gameOver = true;
@@ -644,15 +648,19 @@ export function executeEvilFakeNightlockSuccess(
   evil.stats.poisonedWithNightlock = true;
   state.achievementFlags.nightlockEatingDeath = true;
 
+  const fakeTheme = getArenaTheme(state.config.arenaThemeId);
+  const poisonName = fakeTheme.hazards.poisonBerriesName;
+  const poisonShort = fakeTheme.hazards.poisonShortName;
+
   const fakeoutNote = buildBetrayalContextNote(state, evil, [victim], {
     mentionPartnerInline: relationship === 'romance',
   });
   const text =
     (relationship === 'romance'
-      ? `${evil.name} persuades ${getPronouns(evil).poss} romantic partner ${victim.name} to swallow poisonous nightlock berries together in a double-suicide pact—then drops ${getPronouns(evil).poss} own berries untouched as ${victim.name} collapses and dies!`
+      ? `${evil.name} persuades ${getPronouns(evil).poss} romantic partner ${victim.name} to swallow poisonous ${poisonName} together in a double-suicide pact—then drops ${getPronouns(evil).poss} own share untouched as ${victim.name} collapses and dies!`
       : relationship === 'allies'
-      ? `${evil.name} persuades ${getPronouns(evil).poss} ally ${victim.name} to swallow poisonous nightlock berries together in a double-suicide pact—then fakes eating ${getPronouns(evil).poss} own as ${victim.name} swallows the poison and dies!`
-      : `${evil.name} convinces ${victim.name} to lay down weapons and swallow poisonous nightlock berries together in a suicide pact—then withholds ${getPronouns(evil).poss} own berries while ${victim.name} eats the poison and dies!`) +
+      ? `${evil.name} persuades ${getPronouns(evil).poss} ally ${victim.name} to swallow poisonous ${poisonName} together in a double-suicide pact—then fakes taking ${getPronouns(evil).poss} own as ${victim.name} swallows the poison and dies!`
+      : `${evil.name} convinces ${victim.name} to lay down weapons and swallow poisonous ${poisonName} together in a suicide pact—then withholds ${getPronouns(evil).poss} own dose while ${victim.name} ingests the poison and dies!`) +
     fakeoutNote;
 
   logs.push({
@@ -664,10 +672,10 @@ export function executeEvilFakeNightlockSuccess(
 
   const summary =
     relationship === 'romance'
-      ? `${evil.name} tricked ${getPronouns(evil).poss} lover ${victim.name} into swallowing nightlock berries in a fake double-suicide pact.`
+      ? `${evil.name} tricked ${getPronouns(evil).poss} lover ${victim.name} into swallowing ${poisonName} in a fake double-suicide pact.`
       : relationship === 'allies'
-      ? `${evil.name} tricked ${getPronouns(evil).poss} ally ${victim.name} into swallowing nightlock berries in a fake double-suicide pact.`
-      : `${evil.name} persuaded ${victim.name} into a fake nightlock double-suicide pact and withheld ${getPronouns(evil).poss} own berries.`;
+      ? `${evil.name} tricked ${getPronouns(evil).poss} ally ${victim.name} into swallowing ${poisonName} in a fake double-suicide pact.`
+      : `${evil.name} persuaded ${victim.name} into a fake ${poisonShort} double-suicide pact and withheld ${getPronouns(evil).poss} own dose.`;
 
   const hadSharedTeam = Boolean(evil.teamId && evil.teamId === victim.teamId);
   const betrayalIdx = state.betrayalHistory.length;
@@ -683,7 +691,7 @@ export function executeEvilFakeNightlockSuccess(
   killTribute(
     state,
     victim,
-    `tricked into swallowing nightlock berries by ${evil.name} in a fake suicide pact`,
+    `tricked into swallowing ${poisonName} by ${evil.name} in a fake suicide pact`,
     phaseLabel,
     logs,
     evil.id,
@@ -712,7 +720,7 @@ export function executeEvilFakeNightlockSuccess(
 
   state.gameOver = true;
   state.victorIds = [evil.id];
-  state.victoryMessage = `${evil.name} of District ${evil.district} wins the Hunger Games by tricking ${victim.name} with nightlock berries!`;
+  state.victoryMessage = `${evil.name} of District ${evil.district} wins the Hunger Games by tricking ${victim.name} with ${poisonName}!`;
 }
 
 export function getFinalTwoRomanceBetrayalDetectChance(
@@ -737,6 +745,9 @@ export function tryEvilFakeNightlockFinalTwoPersuasion(
   if (victimMorality === 'evil') return false;
   if (relationship === 'rival' && victimMorality !== 'good') return false;
 
+  const poisonShort = getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName;
+  const poisonArticle = /^[aeiou]/i.test(poisonShort) ? 'an' : 'a';
+
   // Romantic partners roll INT vs evil partner's CHA to realize they are about to be betrayed
   if (relationship === 'romance') {
     const detectChance = getFinalTwoRomanceBetrayalDetectChance(victim, evil);
@@ -744,7 +755,7 @@ export function tryEvilFakeNightlockFinalTwoPersuasion(
       logs.push({
         id: nextId('log'),
         category: 'combat',
-        text: `${evil.name} proposes a nightlock double-suicide pact to ${getPronouns(evil).poss} romantic partner ${victim.name}, but ${victim.name} realizes ${evil.name} plans to betray and kill ${getPronouns(victim).obj} and opts to fight instead!`,
+        text: `${evil.name} proposes ${poisonArticle} ${poisonShort} double-suicide pact to ${getPronouns(evil).poss} romantic partner ${victim.name}, but ${victim.name} realizes ${evil.name} plans to betray and kill ${getPronouns(victim).obj} and opts to fight instead!`,
         involvedIds: [evil.id, victim.id],
       });
       return false;
@@ -764,7 +775,7 @@ export function tryEvilFakeNightlockFinalTwoPersuasion(
   logs.push({
     id: nextId('log'),
     category: 'combat',
-    text: `${evil.name} proposes a nightlock double-suicide pact to ${victim.name}, but ${victim.name} sees through the deception and attacks!`,
+    text: `${evil.name} proposes ${poisonArticle} ${poisonShort} double-suicide pact to ${victim.name}, but ${victim.name} sees through the deception and attacks!`,
     involvedIds: [evil.id, victim.id],
   });
   return false;
@@ -1407,7 +1418,7 @@ export function resolveCaughtRunnersBackstab(
     } else {
       // 50% non-lethal wound -> downed (no begging/pleading during Bloodbath)
       const bodyPart = chooseWoundBodyPart(runner);
-      const wInfo = generateWoundMessage(attacker, runner, attackerWeapon, bodyPart);
+      const wInfo = generateWoundMessage(attacker, runner, attackerWeapon, bodyPart, state.config.arenaThemeId);
       const hitIntro = pickRandom([
         `Caught trying to flee, ${runner.name} cannot get clear of ${attacker.name}.`,
         `${attacker.name} overtakes the fleeing ${runner.name} before ${rp.subj} can escape.`,
@@ -1710,8 +1721,8 @@ export function handleLootedNightlockBerries(
 
   const cause =
     source === 'camp'
-      ? 'died after eating stolen nightlock berries'
-      : 'died after eating looted nightlock berries';
+      ? `died after eating stolen ${poisonName}`
+      : `died after eating looted ${poisonName}`;
 
   if (livingLooters.length === 1) {
     logs.push({
@@ -3295,7 +3306,7 @@ export function resolveOneOnOneExchange(
   const counterWound = winnerWounded
     ? (() => {
         const bp = chooseWoundBodyPart(winner);
-        const wInfo = generateWoundMessage(loser, winner, loserWeapon, bp);
+        const wInfo = generateWoundMessage(loser, winner, loserWeapon, bp, state.config.arenaThemeId);
         return { bodyPart: bp, wInfo };
       })()
     : null;
@@ -3358,7 +3369,7 @@ export function resolveOneOnOneExchange(
   } else {
     const isBloodbath = phaseLabel === 'The Bloodbath';
     const bodyPart = chooseWoundBodyPart(loser);
-    const wInfo = generateWoundMessage(winner, loser, winnerWeapon, bodyPart);
+    const wInfo = generateWoundMessage(winner, loser, winnerWeapon, bodyPart, state.config.arenaThemeId);
     const fellOffFinalHazard = hasFinalEdgeHazard && rollChance(0.25);
 
     if (fellOffFinalHazard) {
@@ -3599,7 +3610,7 @@ export function resolveOutnumberedExchange(
     const counterWound = woundedTarget
       ? (() => {
           const bp = chooseWoundBodyPart(woundedTarget);
-          const wInfo = generateWoundMessage(loser, woundedTarget, loserWeapon, bp);
+          const wInfo = generateWoundMessage(loser, woundedTarget, loserWeapon, bp, state.config.arenaThemeId);
           return { target: woundedTarget, bodyPart: bp, wInfo };
         })()
       : null;
@@ -3679,7 +3690,7 @@ export function resolveOutnumberedExchange(
       }
     } else {
       const bodyPart = chooseWoundBodyPart(loser);
-      const wInfo = generateWoundMessage(winner, loser, winnerWeapon, bodyPart);
+      const wInfo = generateWoundMessage(winner, loser, winnerWeapon, bodyPart, state.config.arenaThemeId);
       const fellOffFinalHazard = hasFinalEdgeHazard && rollChance(0.25);
 
       if (fellOffFinalHazard) {
@@ -6582,9 +6593,13 @@ export function resolveCornucopiaFight(
             text: finalTwoGood
               ? `${pLeader.name} tries to persuade ${tLeader.name} to stand down at the Cornucopia, but ${tLeader.name} refuses to yield and attacks!`
               : evilFake
-              ? evilFake.isRomance
-                ? `${pLeader.name} proposes a nightlock double-suicide pact to ${getPronouns(pLeader).poss} romantic partner ${tLeader.name}, but ${tLeader.name} realizes ${pLeader.name} plans to betray and kill ${getPronouns(tLeader).obj} and opts to fight!`
-                : `${pLeader.name} proposes a nightlock double-suicide pact to ${tLeader.name}, but ${tLeader.name} sees through the deception and attacks!`
+              ? (() => {
+                  const pShort = getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName;
+                  const pArt = /^[aeiou]/i.test(pShort) ? 'an' : 'a';
+                  return evilFake.isRomance
+                    ? `${pLeader.name} proposes ${pArt} ${pShort} double-suicide pact to ${getPronouns(pLeader).poss} romantic partner ${tLeader.name}, but ${tLeader.name} realizes ${pLeader.name} plans to betray and kill ${getPronouns(tLeader).obj} and opts to fight!`
+                    : `${pLeader.name} proposes ${pArt} ${pShort} double-suicide pact to ${tLeader.name}, but ${tLeader.name} sees through the deception and attacks!`;
+                })()
               : hateRefusal
               ? hateRefusal.hater.id === tLeader.id
                 ? `${pLeader.name} tries to talk ${tLeader.name} into an alliance amid the Cornucopia clash${offerRejectNote}, but ${tLeader.name} refuses to let ${hateRefusal.hated.name} join the team because ${getPronouns(tLeader).subj} ${v(tLeader, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and attacks!`
@@ -8081,7 +8096,7 @@ export function resolveChaseWithOptionalTrapLure(
           treeClimbLogs.push({
             id: nextId('log'),
             category: 'movement',
-            text: `${runner.name} scrambles ${heightDesc}; ${chNames} ${pv(chasers, 'spots', 'spot')} ${rp.obj} perched among the branches, out of reach of their weapons!`,
+            text: `${runner.name} scrambles ${heightDesc}; ${chNames} ${pv(chasers, 'spots', 'spot')} ${rp.obj} ${getArenaTheme(state.config.arenaThemeId).terrain.perchSpotPhrase}, out of reach of their weapons!`,
             involvedIds: [runner.id, ...chasers.map((c) => c.id)],
           });
         }
@@ -9195,13 +9210,14 @@ export function resolvePendingTreeStandoffsPostCombat(
       continue;
     }
 
+    const perchTerrain = getArenaTheme(state.config.arenaThemeId).terrain;
     // No in-range weapon on full team: guaranteed to camp if any watcher hates the climber, else 50/50
     const anyWatcherHatesClimber = fullWatchers.some((w) => hasHate(w, climber.id));
     if (!anyWatcherHatesClimber && rollChance(0.5)) {
       logs.push({
         id: nextId('log'),
         category: 'movement',
-        text: `Unable to reach ${climber.name} in the tree, ${formatTributeNames(fullWatchers)} ${pv(fullWatchers, 'decides', 'decide')} not to waste time and ${pv(fullWatchers, 'leaves', 'leave')}, letting ${climber.name} climb down safely.`,
+        text: `Unable to reach ${climber.name} ${perchTerrain.perchInPhrase}, ${formatTributeNames(fullWatchers)} ${pv(fullWatchers, 'decides', 'decide')} not to waste time and ${pv(fullWatchers, 'leaves', 'leave')}, letting ${climber.name} climb down safely.`,
         involvedIds: [climber.id, ...fullWatchers.map((w) => w.id)],
       });
       clearTreeStandoff(state, standoff.id);
@@ -9226,11 +9242,11 @@ export function resolvePendingTreeStandoffsPostCombat(
       logs.push({
         id: nextId('log'),
         category: 'movement',
-        text: `${formatTributeNames(stayingWatchers)} ${pv(stayingWatchers, 'sets', 'set')} up camp directly beneath ${climber.name}'s tree, trapping ${getPronouns(climber).obj} in the branches.`,
+        text: `${formatTributeNames(stayingWatchers)} ${pv(stayingWatchers, 'sets', 'set')} up camp directly ${perchTerrain.perchBelowPhrase}, trapping ${climber.name} ${perchTerrain.perchUpPhrase}.`,
         involvedIds: [climber.id, ...stayingWatchers.map((w) => w.id)],
       });
 
-      // Trapped in the tree, the climber can try to persuade the camping team to let just them join
+      // Trapped on the high perch, the climber can try to persuade the camping team to let just them join
       const livingTreeCount = state.tributeOrder.filter(
         (id) => state.tributes[id]?.alive
       ).length;
@@ -9268,7 +9284,7 @@ export function resolvePendingTreeStandoffsPostCombat(
             clearTreeStandoff(state, standoff.id);
             recordSuccessfulPersuasion(
               climber,
-              `Talked ${watcherLeader.name}'s group into letting ${getPronouns(climber).obj} down from the tree to join them`
+              `Talked ${watcherLeader.name}'s group into letting ${getPronouns(climber).obj} down from the ${perchTerrain.climbFeatureNoun} to join them`
             );
             recordGoodDeed(watcherLeader, climber, state, 'accepting their alliance offer');
             const joinRes = detachSubsetAndJoinTeam(
@@ -9276,7 +9292,7 @@ export function resolvePendingTreeStandoffsPostCombat(
               [climber],
               stayingWatchers,
               phaseLabel,
-              'joined after being trapped in a tree',
+              `joined after being trapped ${perchTerrain.perchInPhrase}`,
               new Set(standoff.abandonedByPartnerIds ?? [])
             );
             const sepNote =
@@ -9288,7 +9304,7 @@ export function resolvePendingTreeStandoffsPostCombat(
             logs.push({
               id: nextId('log'),
               category: 'social',
-              text: `Calling down from the branches, ${climber.name} convinces ${watcherLeader.name}'s group to call a truce—${climber.name} climbs safely out of the tree and joins their team!${sepNote}`,
+              text: `Calling down from ${perchTerrain.perchUpPhrase}, ${climber.name} convinces ${watcherLeader.name}'s group to call a truce—${climber.name} climbs safely down and joins their team!${sepNote}`,
               involvedIds: [climber.id, ...stayingWatchers.map((w) => w.id)],
             });
           } else {
@@ -9296,7 +9312,7 @@ export function resolvePendingTreeStandoffsPostCombat(
             logs.push({
               id: nextId('log'),
               category: 'social',
-              text: `From up in the tree, ${climber.name} tries to persuade ${watcherLeader.name}'s group to let ${getPronouns(climber).obj} join them, but ${watcherLeader.name} refuses and keeps watching the branches.`,
+              text: `From ${perchTerrain.perchUpPhrase}, ${climber.name} tries to persuade ${watcherLeader.name}'s group to let ${getPronouns(climber).obj} join them, but ${watcherLeader.name} refuses and keeps watching ${perchTerrain.perchWatchTarget}.`,
               involvedIds: [climber.id, watcherLeader.id],
             });
           }
@@ -9339,11 +9355,12 @@ export function handleTreeWatchersInterrupted(
       clearTreeStandoff(state, sId);
       continue;
     }
+    const intrTerrain = getArenaTheme(state.config.arenaThemeId).terrain;
     if (aliveAttackers.length === 0) {
       logs.push({
         id: nextId('log'),
         category: 'movement',
-        text: `With the fight below over and no one left watching the tree, ${climber.name} climbs down and escapes.`,
+        text: `With the fight below over and no one left watching ${intrTerrain.perchWatchTarget}, ${climber.name} climbs down and escapes.`,
         involvedIds: [climber.id],
       });
       clearTreeStandoff(state, sId);
@@ -9363,7 +9380,7 @@ export function handleTreeWatchersInterrupted(
       logs.push({
         id: nextId('log'),
         category: 'movement',
-        text: `After ${formatTributeNames(aliveAttackers)} ${pv(aliveAttackers, 'drives', 'drive')} off the watchers below, ${climber.name} stays hidden in the branches and escapes once the coast is clear.`,
+        text: `After ${formatTributeNames(aliveAttackers)} ${pv(aliveAttackers, 'drives', 'drive')} off the watchers below, ${climber.name} stays hidden ${intrTerrain.perchInPhrase} and escapes once the coast is clear.`,
         involvedIds: [climber.id, ...aliveAttackers.map((a) => a.id)],
       });
       clearTreeStandoff(state, sId);
@@ -9428,9 +9445,10 @@ export function handleTreeWatchersInterrupted(
               climber,
               treeHateStatus,
               treeConsequences,
-              'treetop'
+              'treetop',
+              state.config.arenaThemeId
             )
-          : `${formatTributeNames(aliveAttackers)} ${pv(aliveAttackers, 'spots', 'spot')} ${climber.name} up in the tree—${climber.name} calls down and persuades them to form an alliance, climbing down to join their team!`;
+          : `${formatTributeNames(aliveAttackers)} ${pv(aliveAttackers, 'spots', 'spot')} ${climber.name} ${intrTerrain.perchUpPhrase}—${climber.name} calls down and persuades them to form an alliance, climbing down to join their team!`;
       logs.push({
         id: nextId('log'),
         category: 'social',
@@ -9460,13 +9478,13 @@ export function handleTreeWatchersInterrupted(
       logs.push({
         id: nextId('log'),
         category: 'combat',
-        text: `${formatTributeNames(aliveAttackers)} ${pv(aliveAttackers, 'spots', 'spot')} ${climber.name} hiding in the branches! ${shooter.name} strikes ${climber.name} with ${getPronouns(shooter).poss} ${wep.name.toLowerCase()}, dropping ${cp.obj} dead to the ground!`,
+        text: `${formatTributeNames(aliveAttackers)} ${pv(aliveAttackers, 'spots', 'spot')} ${climber.name} hiding ${intrTerrain.perchInPhrase}! ${shooter.name} strikes ${climber.name} with ${getPronouns(shooter).poss} ${wep.name.toLowerCase()}, dropping ${cp.obj} dead to the ground!`,
         involvedIds: [climber.id, shooter.id],
       });
       killTribute(
         state,
         climber,
-        `struck down from a tree by ${shooter.name} with ${formatWeaponWithArticle(wep.id)}`,
+        `struck down from the ${intrTerrain.climbFeatureNoun} by ${shooter.name} with ${formatWeaponWithArticle(wep.id)}`,
         phaseLabel,
         logs,
         shooter.id
@@ -9474,7 +9492,7 @@ export function handleTreeWatchersInterrupted(
       lootDefeatedLosers(state, aliveAttackers, [climber], logs, phaseLabel);
       clearTreeStandoff(state, sId);
     } else {
-      // New party becomes the new watchers under the tree!
+      // New party becomes the new watchers below the perch!
       standoff.watcherIds = aliveAttackers.map((a) => a.id);
       standoff.watcherTeamId = aliveAttackers[0].teamId;
       for (const a of aliveAttackers) {
@@ -9483,7 +9501,7 @@ export function handleTreeWatchersInterrupted(
       logs.push({
         id: nextId('log'),
         category: 'movement',
-        text: `${formatTributeNames(aliveAttackers)} ${pv(aliveAttackers, 'spots', 'spot')} ${climber.name} stuck in the tree above, and without weapons that can reach, ${pv(aliveAttackers, 'takes', 'take')} over waiting beneath the branches!`,
+        text: `${formatTributeNames(aliveAttackers)} ${pv(aliveAttackers, 'spots', 'spot')} ${climber.name} stuck ${intrTerrain.perchUpPhrase}, and without weapons that can reach, ${pv(aliveAttackers, 'takes', 'take')} over waiting ${intrTerrain.perchBelowPhrase}!`,
         involvedIds: [climber.id, ...aliveAttackers.map((a) => a.id)],
       });
     }
@@ -9510,11 +9528,12 @@ export function resolveNightEndTreeStandoffs(
       clearTreeStandoff(state, standoff.id);
       continue;
     }
+    const nightEndTerrain = getArenaTheme(state.config.arenaThemeId).terrain;
     if (watchers.length === 0) {
       logs.push({
         id: nextId('log'),
         category: 'movement',
-        text: `With no one left below the tree, ${climber.name} climbs safely down in the dark and slips away.`,
+        text: `With no one left ${nightEndTerrain.perchBelowPhrase}, ${climber.name} climbs safely down in the dark and slips away.`,
         involvedIds: [climber.id],
       });
       clearTreeStandoff(state, standoff.id);
@@ -9546,13 +9565,14 @@ export function resolveNightEndTreeStandoffs(
       const blow = generateKillBlowMessage(
         killer,
         climber,
-        WEAPONS[killer.weaponId] || WEAPONS.fists
+        WEAPONS[killer.weaponId] || WEAPONS.fists,
+        { arenaThemeId: state.config.arenaThemeId }
       );
       maybeRecordGruesomeKillBadDeed(killer, climber, blow);
       logs.push({
         id: nextId('log'),
         category: 'combat',
-        text: `${climber.name} tries to slip down from the tree in the dark, but ${formatTributeNames(spotters)} ${pv(spotters, 'catches', 'catch')} ${getPronouns(climber).obj}! ${blow.message}`,
+        text: `${climber.name} tries to slip down from ${nightEndTerrain.perchUpPhrase} in the dark, but ${formatTributeNames(spotters)} ${pv(spotters, 'catches', 'catch')} ${getPronouns(climber).obj}! ${blow.message}`,
         involvedIds: [climber.id, killer.id],
       });
       killTribute(state, climber, blow.causeOfDeath, phaseLabel, logs, killer.id);
@@ -10916,19 +10936,21 @@ export function resolveRandomEncounterForParty(
       });
       tryTreatAllCriticalInjuriesImmediate(state, activeParty, logs, phaseLabel);
     } else if (chosen === 'antibiotics') {
+      const scavTerrain = getArenaTheme(state.config.arenaThemeId).terrain;
       recipient.antibiotics += 1;
       logs.push({
         id: nextId('log'),
         category: 'supply',
         text: pickRandom([
           `${recipient.name} finds a sealed antibiotic shot tucked inside a discarded medical pack.`,
-          `${recipient.name} scavenges a sterile antibiotic syringe hidden beneath a fallen log.`,
+          `${recipient.name} scavenges a sterile antibiotic syringe hidden ${scavTerrain.scavengeStashSpot}.`,
           `${recipient.name} discovers an intact antibiotic shot inside a forgotten Capitol supply case.`,
         ]),
         involvedIds: [recipient.id],
       });
       tryTreatAllCriticalInjuriesImmediate(state, activeParty, logs, phaseLabel);
     } else if (chosen === 'weapon') {
+      const scavTerrain = getArenaTheme(state.config.arenaThemeId).terrain;
       const newWep = pickRandom(betterWeapons);
       const oldWepId = recipient.weaponId;
       const oldWepPoisoned = recipient.weaponPoisoned;
@@ -10941,7 +10963,7 @@ export function resolveRandomEncounterForParty(
         category: 'supply',
         text: pickRandom([
           `${recipient.name} uncovers ${wepArt} hidden in the terrain.`,
-          `${recipient.name} stumbles across ${wepArt} stashed beneath fallen branches and claims it.`,
+          `${recipient.name} stumbles across ${wepArt} stashed ${scavTerrain.scavengeWeaponSpot} and claims it.`,
           `${recipient.name} finds ${wepArt} left behind in a rocky crevice and equips it immediately.`,
         ]),
         involvedIds: [recipient.id],
@@ -12476,8 +12498,8 @@ export function resolveTributeEncounterForParty(
                 ? `${leaderA.name} tries to persuade ${leaderB.name} to refuse the final duel, but ${leaderB.name} steels ${getPronouns(leaderB).refl} and attacks!`
                 : evilFakeFromA
                 ? evilFakeFromA.isRomance
-                  ? `${leaderA.name} proposes a nightlock double-suicide pact to ${getPronouns(leaderA).poss} romantic partner ${leaderB.name}, but ${leaderB.name} realizes ${leaderA.name} plans to betray and kill ${getPronouns(leaderB).obj} and opts to fight!`
-                  : `${leaderA.name} proposes a nightlock double-suicide pact to ${leaderB.name}, but ${leaderB.name} sees through the deception and attacks!`
+                  ? `${leaderA.name} proposes a ${getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName} double-suicide pact to ${getPronouns(leaderA).poss} romantic partner ${leaderB.name}, but ${leaderB.name} realizes ${leaderA.name} plans to betray and kill ${getPronouns(leaderB).obj} and opts to fight!`
+                  : `${leaderA.name} proposes a ${getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName} double-suicide pact to ${leaderB.name}, but ${leaderB.name} sees through the deception and attacks!`
                 : hateRefusal
                 ? hateRefusal.hater.id === leaderB.id
                   ? `${leaderA.name} approaches ${leaderB.name} peacefully with an offer to team up${offerRejectNote}, but ${leaderB.name} refuses to let ${hateRefusal.hated.name} join the team because ${getPronouns(leaderB).subj} ${v(leaderB, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and attacks!`
@@ -13235,8 +13257,8 @@ export function resolveTributeEncounterForParty(
                 ? `${pLeader.name} tries to persuade ${tLeader.name} to stand down, but ${tLeader.name} refuses to yield${willRun ? '!' : ' and attacks!'}`
                 : evilFake
                 ? evilFake.isRomance
-                  ? `${pLeader.name} proposes a nightlock double-suicide pact to ${getPronouns(pLeader).poss} romantic partner ${tLeader.name}, but ${tLeader.name} realizes ${pLeader.name} plans to betray and kill ${getPronouns(tLeader).obj} and opts to fight!`
-                  : `${pLeader.name} proposes a nightlock double-suicide pact to ${tLeader.name}, but ${tLeader.name} sees through the deception and attacks!`
+                  ? `${pLeader.name} proposes a ${getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName} double-suicide pact to ${getPronouns(pLeader).poss} romantic partner ${tLeader.name}, but ${tLeader.name} realizes ${pLeader.name} plans to betray and kill ${getPronouns(tLeader).obj} and opts to fight!`
+                  : `${pLeader.name} proposes a ${getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName} double-suicide pact to ${tLeader.name}, but ${tLeader.name} sees through the deception and attacks!`
                 : hateRefusal
                 ? hateRefusal.hater.id === tLeader.id
                   ? `${pLeader.name} tries to talk ${tLeader.name} into joining teams${offerRejectNote}, but ${tLeader.name} refuses to let ${hateRefusal.hated.name} join because ${getPronouns(tLeader).subj} ${v(tLeader, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}${willRun ? '!' : ', and attacks!'}`

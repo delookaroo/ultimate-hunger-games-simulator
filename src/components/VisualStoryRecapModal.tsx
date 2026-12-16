@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { SimulationPage } from '../engine/types';
 import { getArenaTheme } from '../engine/arenaThemes';
+import { getSiteThemeById } from '../engine/siteThemes';
 
 interface VisualStoryRecapModalProps {
   open: boolean;
@@ -39,7 +40,11 @@ function wrapCanvasText(
     if (ctx.measureText(testLine).width > maxWidth && line) {
       lineCount += 1;
       if (lineCount >= maxLines) {
-        ctx.fillText(`${line.slice(0, Math.max(0, line.length - 3))}...`, x, currentY);
+        let trimmed = line;
+        while (trimmed.length > 3 && ctx.measureText(`${trimmed}...`).width > maxWidth) {
+          trimmed = trimmed.slice(0, -1);
+        }
+        ctx.fillText(`${trimmed}...`, x, currentY);
         return currentY + lineHeight;
       }
       ctx.fillText(line, x, currentY);
@@ -54,6 +59,28 @@ function wrapCanvasText(
     currentY += lineHeight;
   }
   return currentY;
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
 }
 
 export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
@@ -129,37 +156,78 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
 
   if (!open) return null;
 
-  const handleDownloadPoster = () => {
+  const handleDownloadPoster = async () => {
+    const equippedThemeId =
+      typeof document !== 'undefined'
+        ? document.documentElement.getAttribute('data-site-theme')
+        : null;
+    const siteTheme = getSiteThemeById(equippedThemeId);
+    const p = siteTheme.palette;
+    const isLight = Boolean(p.isLight);
+    const isPixel = Boolean(siteTheme.pixelMode);
+
+    // Wait briefly for any loaded Google Fonts of the equipped theme to settle before painting canvas
+    try {
+      if (typeof document !== 'undefined' && document.fonts?.ready) {
+        await Promise.race([
+          document.fonts.ready,
+          new Promise<void>((resolve) => window.setTimeout(resolve, 500)),
+        ]);
+      }
+    } catch {
+      // ignore font loading failures and draw with fallback fonts
+    }
+
+    const displayFont = siteTheme.displayFont || 'Georgia, serif';
+    const sansFont = siteTheme.sansFont || 'system-ui, sans-serif';
+    const monoFont = siteTheme.monoFont || 'monospace';
+
+    const displayScale = isPixel ? 0.62 : 1;
+    const sansScale = isPixel ? 0.8 : 1;
+    const monoScale = isPixel ? 0.78 : 1;
+    const cornerRadius = isPixel ? 0 : 12;
+
+    const hasExtrasRow = story.bloodMoonCount > 0 || story.gamemakerLog.length > 0;
     const canvas = document.createElement('canvas');
     canvas.width = 1200;
-    canvas.height = 1520;
+    canvas.height = hasExtrasRow ? 1680 : 1540;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Background parchment-obsidian editorial theme
-    ctx.fillStyle = '#0F1419';
+    // Background using equipped site theme palette
+    ctx.fillStyle = p.bg;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Outer double gold rule
-    ctx.strokeStyle = '#D4AF37';
+    // Subtle top editorial accent wash
+    const topWash = ctx.createLinearGradient(0, 0, 0, 260);
+    topWash.addColorStop(0, p.surfaceAlt);
+    topWash.addColorStop(1, p.bg);
+    ctx.fillStyle = topWash;
+    ctx.fillRect(36, 36, canvas.width - 72, 224);
+
+    // Outer double rule in equipped theme accent
+    ctx.strokeStyle = p.accent;
     ctx.lineWidth = 4;
     ctx.strokeRect(36, 36, canvas.width - 72, canvas.height - 72);
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = 'rgba(212,175,55,0.4)';
+    ctx.save();
+    ctx.globalAlpha = 0.42;
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = p.accent;
     ctx.strokeRect(48, 48, canvas.width - 96, canvas.height - 96);
+    ctx.restore();
 
     // Masthead
-    ctx.fillStyle = '#D4AF37';
-    ctx.font = 'bold 20px Georgia, serif';
+    ctx.fillStyle = p.accent;
+    ctx.font = `bold ${Math.round(18 * monoScale)}px ${monoFont}`;
     ctx.textAlign = 'center';
     ctx.fillText('OFFICIAL SPECIAL EDITION · PANEM BROADCAST ARCHIVE', 600, 96);
 
-    ctx.fillStyle = '#F8FAFC';
-    ctx.font = 'bold 54px Georgia, serif';
+    ctx.fillStyle = p.textStrong;
+    ctx.font = `bold ${Math.round(52 * displayScale)}px ${displayFont}`;
     ctx.fillText('THE CAPITOL GAZETTE', 600, 158);
 
-    ctx.fillStyle = '#94A3B8';
-    ctx.font = '18px system-ui, sans-serif';
+    ctx.fillStyle = p.textMuted;
+    ctx.font = `${Math.round(17 * sansScale)}px ${sansFont}`;
     const metaParts = [
       story.theme.name,
       `${page.dayNumber} Days`,
@@ -167,41 +235,71 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
       `${story.totalDeaths} Fallen`,
     ];
     if (page.isFullVictorQuell) metaParts.push('All-Star Victor Quell');
-    if (story.bloodMoonCount > 0) metaParts.push(`${story.bloodMoonCount} Blood Moon${story.bloodMoonCount === 1 ? '' : 's'}`);
-    if (story.gamemakerLog.length > 0) metaParts.push(`${story.gamemakerLog.length} Gamemaker Actions`);
-    ctx.fillText(metaParts.join('  ·  '), 600, 195);
+    if (story.bloodMoonCount > 0) {
+      metaParts.push(`${story.bloodMoonCount} Blood Moon${story.bloodMoonCount === 1 ? '' : 's'}`);
+    }
+    if (story.gamemakerLog.length > 0) {
+      metaParts.push(`${story.gamemakerLog.length} Gamemaker Actions`);
+    }
+    ctx.fillText(metaParts.join('  ·  '), 600, 196);
 
-    // Horizontal rules
-    ctx.strokeStyle = '#D4AF37';
+    // Horizontal rule
+    ctx.strokeStyle = p.accent;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(76, 218);
-    ctx.lineTo(1124, 218);
+    ctx.moveTo(76, 220);
+    ctx.lineTo(1124, 220);
     ctx.stroke();
 
-    // Main Headline
-    ctx.fillStyle = '#FDE68A';
-    ctx.font = 'bold 36px Georgia, serif';
-    let y = wrapCanvasText(ctx, story.headline, 600, 276, 1020, 44, 2);
+    // Front Page Headline Card
+    const heroBoxX = 76;
+    const heroBoxY = 242;
+    const heroBoxW = 1048;
+    const heroBoxH = 178;
+    drawRoundedRect(ctx, heroBoxX, heroBoxY, heroBoxW, heroBoxH, cornerRadius);
+    ctx.fillStyle = p.surface;
+    ctx.fill();
+    ctx.save();
+    ctx.globalAlpha = 0.48;
+    ctx.strokeStyle = p.accent;
+    ctx.lineWidth = 1.75;
+    ctx.stroke();
+    ctx.restore();
 
-    ctx.fillStyle = '#CBD5E1';
-    ctx.font = '20px system-ui, sans-serif';
-    y = wrapCanvasText(
+    ctx.fillStyle = p.accent;
+    ctx.font = `bold ${Math.round(14 * monoScale)}px ${monoFont}`;
+    ctx.fillText(
+      page.isFullVictorQuell ? 'ALL-STAR VICTOR QUELL EXCLUSIVE' : 'FRONT PAGE EXCLUSIVE',
+      600,
+      heroBoxY + 32
+    );
+
+    ctx.fillStyle = p.accentSoftText;
+    ctx.font = `bold ${Math.round(34 * displayScale)}px ${displayFont}`;
+    let y = wrapCanvasText(ctx, story.headline, 600, heroBoxY + 76, 980, Math.round(42 * displayScale) + 4, 2);
+
+    ctx.fillStyle = p.textSecondary;
+    ctx.font = `${Math.round(18 * sansScale)}px ${sansFont}`;
+    wrapCanvasText(
       ctx,
       page.victors?.resolutionText ?? page.subtitle,
       600,
-      y + 12,
-      980,
-      28,
-      3
+      Math.min(y + 8, heroBoxY + 136),
+      960,
+      25,
+      2
     );
 
-    // Cards grid (2x2)
+    // Cards grid (2x2) with light/dark contrast-safe category accents
     ctx.textAlign = 'left';
+    const cardAccents = isLight
+      ? { killer: '#DC2626', betrayal: '#B45309', romance: '#BE185D', event: '#0284C7' }
+      : { killer: '#F87171', betrayal: '#F59E0B', romance: '#F472B6', event: '#38BDF8' };
+
     const cards: { title: string; accent: string; primary: string; body: string }[] = [
       {
         title: 'DEADLIEST CONTENDER',
-        accent: '#EF4444',
+        accent: cardAccents.killer,
         primary: story.topKiller
           ? `${story.topKiller.name} (D${story.topKiller.district}) — ${story.topKiller.kills} Kills`
           : 'No Combat Kills Recorded',
@@ -211,7 +309,7 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
       },
       {
         title: 'BIGGEST BETRAYAL',
-        accent: '#F59E0B',
+        accent: cardAccents.betrayal,
         primary: story.biggestBetrayal
           ? `${story.biggestBetrayal.betrayerName} (${story.biggestBetrayal.phaseLabel})`
           : 'No Major Betrayals',
@@ -221,82 +319,189 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
       },
       {
         title: 'GREATEST ROMANCE & SCANDAL',
-        accent: '#EC4899',
+        accent: cardAccents.romance,
         primary: story.topRomance
           ? `${story.topRomance.tributeAName} & ${story.topRomance.tributeBName}`
           : 'No Arena Romances',
         body: story.topRomance
-          ? `Began ${story.topRomance.startedPhaseLabel}${story.topRomance.endedPhaseLabel ? ` · Ended ${story.topRomance.endedPhaseLabel}` : ' · Endured to the end'}${story.topRomance.specialScenarios?.[0] ? ` — ${story.topRomance.specialScenarios[0].label}` : ''}`
+          ? `Began ${story.topRomance.startedPhaseLabel}${
+              story.topRomance.endedPhaseLabel
+                ? ` · Ended ${story.topRomance.endedPhaseLabel}`
+                : ' · Endured to the end'
+            }${story.topRomance.specialScenarios?.[0] ? ` — ${story.topRomance.specialScenarios[0].label}` : ''}`
           : 'Tributes kept their focus strictly on survival.',
       },
       {
         title: 'TURNING POINT OF THE GAMES',
-        accent: '#38BDF8',
+        accent: cardAccents.event,
         primary: story.deadliestEvent
           ? `${story.deadliestEvent.name} (${story.deadliestEvent.phaseLabel})`
           : `Final Stand — Day ${page.dayNumber}`,
         body: story.deadliestEvent
-          ? `${story.deadliestEvent.deathsCount} ${story.deadliestEvent.deathsCount === 1 ? 'tribute fell' : 'tributes fell'}${story.deadliestEvent.deadTributeNames.length ? `: ${story.deadliestEvent.deadTributeNames.slice(0, 5).join(', ')}` : '.'}`
+          ? `${story.deadliestEvent.deathsCount} ${
+              story.deadliestEvent.deathsCount === 1 ? 'tribute fell' : 'tributes fell'
+            }${
+              story.deadliestEvent.deadTributeNames.length
+                ? `: ${story.deadliestEvent.deadTributeNames.slice(0, 5).join(', ')}`
+                : '.'
+            }`
           : 'The arena reached its climax through sheer attrition.',
       },
     ];
 
-    const startY = Math.max(y + 34, 415);
+    const startY = heroBoxY + heroBoxH + 26;
     cards.forEach((card, idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
       const cx = 76 + col * 536;
-      const cy = startY + row * 285;
+      const cy = startY + row * 282;
       const cw = 512;
-      const ch = 260;
+      const ch = 258;
 
-      ctx.fillStyle = '#181F26';
-      ctx.fillRect(cx, cy, cw, ch);
-      ctx.strokeStyle = '#2A3441';
+      drawRoundedRect(ctx, cx, cy, cw, ch, cornerRadius);
+      ctx.fillStyle = p.surface;
+      ctx.fill();
+      ctx.strokeStyle = p.border;
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(cx, cy, cw, ch);
+      ctx.stroke();
 
       ctx.fillStyle = card.accent;
-      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.font = `bold ${Math.round(14 * sansScale)}px ${sansFont}`;
       ctx.fillText(card.title, cx + 24, cy + 38);
 
-      ctx.fillStyle = '#F8FAFC';
-      ctx.font = 'bold 23px Georgia, serif';
-      const nextY = wrapCanvasText(ctx, card.primary, cx + 24, cy + 78, cw - 48, 30, 2);
+      ctx.fillStyle = p.textStrong;
+      ctx.font = `bold ${Math.round(22 * displayScale)}px ${displayFont}`;
+      const nextY = wrapCanvasText(
+        ctx,
+        card.primary,
+        cx + 24,
+        cy + 76,
+        cw - 48,
+        Math.round(29 * displayScale) + 3,
+        2
+      );
 
-      ctx.fillStyle = '#94A3B8';
-      ctx.font = '17px system-ui, sans-serif';
+      ctx.fillStyle = isLight ? p.textSecondary : p.textMuted;
+      ctx.font = `${Math.round(17 * sansScale)}px ${sansFont}`;
       wrapCanvasText(ctx, card.body, cx + 24, nextY + 12, cw - 48, 25, 4);
     });
 
+    // Optional Blood Moon / Gamemaker Chronicles strip
+    let currentSectionY = startY + 572;
+    if (hasExtrasRow) {
+      const stripH = 122;
+      const bothPresent = story.bloodMoonCount > 0 && story.gamemakerLog.length > 0;
+
+      if (story.bloodMoonCount > 0) {
+        const bx = 76;
+        const bw = bothPresent ? 512 : 1048;
+        drawRoundedRect(ctx, bx, currentSectionY, bw, stripH, cornerRadius);
+        ctx.fillStyle = p.surface;
+        ctx.fill();
+        ctx.strokeStyle = cardAccents.killer;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = cardAccents.killer;
+        ctx.font = `bold ${Math.round(14 * sansScale)}px ${sansFont}`;
+        ctx.fillText('BLOOD MOON CHRONICLES', bx + 22, currentSectionY + 32);
+
+        ctx.fillStyle = p.textStrong;
+        ctx.font = `bold ${Math.round(20 * displayScale)}px ${displayFont}`;
+        ctx.fillText(
+          `${story.bloodMoonCount} Blood Moon${story.bloodMoonCount === 1 ? '' : 's'} · ${story.bloodMoonKills} ${story.bloodMoonKills === 1 ? 'Kill' : 'Kills'}`,
+          bx + 22,
+          currentSectionY + 64
+        );
+
+        ctx.fillStyle = isLight ? p.textSecondary : p.textMuted;
+        ctx.font = `${Math.round(15 * sansScale)}px ${sansFont}`;
+        const apex = story.theme.hostileWildlife.bloodMoonApex;
+        const bmDesc =
+          story.direWolvesSlain > 0
+            ? `${story.direWolvesSlain} ${story.direWolvesSlain === 1 ? apex.name : apex.plural} felled${
+                story.direSlayers.length > 0
+                  ? ` by ${story.direSlayers.map((s) => s.name).join(', ')}`
+                  : ''
+              }.`
+            : 'Predators ran rabid under the crimson sky.';
+        wrapCanvasText(ctx, bmDesc, bx + 22, currentSectionY + 92, bw - 44, 21, 1);
+      }
+
+      if (story.gamemakerLog.length > 0) {
+        const gx = bothPresent ? 612 : 76;
+        const gw = bothPresent ? 512 : 1048;
+        drawRoundedRect(ctx, gx, currentSectionY, gw, stripH, cornerRadius);
+        ctx.fillStyle = p.surface;
+        ctx.fill();
+        ctx.strokeStyle = cardAccents.betrayal;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = cardAccents.betrayal;
+        ctx.font = `bold ${Math.round(14 * sansScale)}px ${sansFont}`;
+        ctx.fillText(`GAMEMAKER INTERFERENCE (${story.gamemakerLog.length})`, gx + 22, currentSectionY + 32);
+
+        ctx.fillStyle = p.textSecondary;
+        ctx.font = `${Math.round(15 * sansScale)}px ${sansFont}`;
+        const previewLines = story.gamemakerLog.slice(0, 2);
+        previewLines.forEach((entry, idx) => {
+          wrapCanvasText(ctx, `· ${entry}`, gx + 22, currentSectionY + 62 + idx * 26, gw - 44, 22, 1);
+        });
+      }
+
+      currentSectionY += stripH + 24;
+    }
+
     // Bottom Awards strip
-    const awardsY = startY + 600;
-    ctx.strokeStyle = '#2A3441';
+    const awardsY = currentSectionY + 6;
+    ctx.strokeStyle = p.border;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(76, awardsY);
     ctx.lineTo(1124, awardsY);
     ctx.stroke();
 
-    ctx.fillStyle = '#D4AF37';
-    ctx.font = 'bold 18px Georgia, serif';
+    ctx.fillStyle = p.accent;
+    ctx.font = `bold ${Math.round(18 * displayScale)}px ${displayFont}`;
     ctx.fillText('HONORABLE MENTIONS & CAPITOL AWARDS', 76, awardsY + 42);
 
     story.topTrophies.forEach((award, idx) => {
-      const ay = awardsY + 84 + idx * 54;
-      ctx.fillStyle = '#F8FAFC';
-      ctx.font = 'bold 18px system-ui, sans-serif';
+      const ay = awardsY + 66 + idx * 58;
+      drawRoundedRect(ctx, 76, ay, 1048, 46, Math.min(cornerRadius, 8));
+      ctx.fillStyle = p.surfaceAlt;
+      ctx.fill();
+      ctx.strokeStyle = p.border;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = p.textStrong;
+      ctx.font = `bold ${Math.round(17 * sansScale)}px ${sansFont}`;
+      const labelText = `${award.name}:`;
+      ctx.fillText(labelText, 96, ay + 29);
+
+      const labelW = Math.min(340, Math.max(250, ctx.measureText(labelText).width + 22));
       const winnersText = award.winners
         .slice(0, 2)
         .map((w) => `${w.tributeName} (${w.headlineStat})`)
         .join(', ');
-      ctx.fillText(`${award.name}:`, 76, ay);
-      ctx.fillStyle = '#CBD5E1';
-      ctx.font = '18px system-ui, sans-serif';
-      ctx.fillText(winnersText, 355, ay);
+      ctx.fillStyle = p.textSecondary;
+      ctx.font = `${Math.round(17 * sansScale)}px ${sansFont}`;
+      wrapCanvasText(ctx, winnersText, 96 + labelW, ay + 29, 1048 - labelW - 36, 22, 1);
     });
 
+    // Footer edition stamp
+    ctx.textAlign = 'center';
+    ctx.fillStyle = p.textDim;
+    ctx.font = `${Math.round(13 * monoScale)}px ${monoFont}`;
+    ctx.fillText(
+      `THE CAPITOL GAZETTE  ·  ${story.theme.name.toUpperCase()}  ·  EDITION THEME: ${siteTheme.name.toUpperCase()}`,
+      600,
+      canvas.height - 64
+    );
+
     const link = document.createElement('a');
-    link.download = `capitol-gazette-day-${page.dayNumber}.png`;
+    link.download = `capitol-gazette-day-${page.dayNumber}-${siteTheme.id}.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
     setDownloaded(true);
@@ -551,7 +756,11 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
                   </div>
                   <p className="text-xs text-[#94A3B8] leading-relaxed">
                     {story.direWolvesSlain > 0
-                      ? `${story.direWolvesSlain} Dire ${story.direWolvesSlain === 1 ? 'Wolf was' : 'Wolves were'} felled under the crimson sky${
+                      ? `${story.direWolvesSlain} ${
+                          story.direWolvesSlain === 1
+                            ? `${story.theme.hostileWildlife.bloodMoonApex.name} was`
+                            : `${story.theme.hostileWildlife.bloodMoonApex.plural} were`
+                        } felled under the crimson sky${
                           story.direSlayers.length > 0
                             ? ` by ${story.direSlayers.map((s) => s.name).join(', ')}`
                             : ''

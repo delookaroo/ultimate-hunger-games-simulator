@@ -3835,12 +3835,13 @@ function handleDayCrafting(
       t.nightlockBerries = Math.max(0, t.nightlockBerries - 1);
       t.craftedWeaponToday = true;
       craftedIds.add(t.id);
+      const poisonTheme = getArenaTheme(state.config.arenaThemeId).hazards;
       logs.push({
         id: nextId('log'),
         category: 'supply',
         text: upgradedFromSlingshot
-          ? `${t.name} sets aside ${getPronouns(t).poss} slingshot and spends the day fashioning a blowdart gun tipped with crushed nightlock berries.`
-          : `${t.name} spends the day hollowing reeds and fletching darts dipped in nightlock toxin to craft a blowdart gun.`,
+          ? `${t.name} sets aside ${getPronouns(t).poss} slingshot and spends the day fashioning a blowdart gun tipped with crushed ${poisonTheme.poisonBerriesName}.`
+          : `${t.name} spends the day hollowing reeds and fletching darts dipped in ${poisonTheme.poisonShortName} toxin to craft a blowdart gun.`,
         involvedIds: [t.id],
       });
       continue;
@@ -3956,13 +3957,14 @@ function tryCoatPartyWeaponsWithPoison(
         : `${mp.poss} own weapon along with those of ${formatTributeNames(othersEligible)}`
       : `${formatTributeNames(eligibleMembers)}'s weapons`;
 
+  const poisonTheme = getArenaTheme(state.config.arenaThemeId).hazards;
   logs.push({
     id: nextId('log'),
     category: 'supply',
     text: pickRandom([
-      `${mastermind.name} crushes nightlock berries into a deadly paste and coats ${coatedSummary} with poison.`,
-      `Using ${getPronouns(mastermind).poss} sharp wits, ${mastermind.name} extracts toxin from nightlock berries to poison ${coatedSummary}.`,
-      `${mastermind.name} carefully smears crushed nightlock venom along ${coatedSummary}.`,
+      `${mastermind.name} crushes ${poisonTheme.poisonBerriesName} into a deadly paste and coats ${coatedSummary} with poison.`,
+      `Using ${getPronouns(mastermind).poss} sharp wits, ${mastermind.name} extracts toxin from ${poisonTheme.poisonBerriesName} to poison ${coatedSummary}.`,
+      `${mastermind.name} carefully smears ${poisonTheme.poisonShortName} venom along ${coatedSummary}.`,
     ]),
     involvedIds: Array.from(
       new Set([mastermind.id, berryCarrier.id, ...eligibleMembers.map((m) => m.id)])
@@ -7327,12 +7329,13 @@ export function applyGamemakerAction(
         involvedIds: [target.id],
       };
     } else if (action.gift === 'nightlock') {
+      const poisonBerriesName = getArenaTheme(state.config.arenaThemeId).hazards.poisonBerriesName;
       target.nightlockBerries += 2;
       target.knowsNightlock = true;
       logEntry = {
         id: nextId('log'),
         category: 'gamemaker',
-        text: `Gamemaker Drop: A covert Capitol package slips poisonous nightlock berries into ${target.name}'s pack.`,
+        text: `Gamemaker Drop: A covert Capitol package slips poisonous ${poisonBerriesName} into ${target.name}'s pack.`,
         involvedIds: [target.id],
       };
     } else if (

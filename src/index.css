@@ -524,9 +524,12 @@ html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#161D24\] {
   background-color: var(--theme-surface) !important;
 }
 
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#181F26\]\/60,
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#181F26\]\/70,
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#181F26\]\/80,
-html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#181F26\]\/90 {
-  background-color: color-mix(in srgb, var(--theme-surface) 90%, transparent) !important;
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#181F26\]\/90,
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#181F26\]\/95 {
+  background-color: color-mix(in srgb, var(--theme-surface) 94%, transparent) !important;
 }
 
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#131920\],
@@ -534,6 +537,18 @@ html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#141A22\],
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#141C24\],
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#121820\] {
   background-color: var(--theme-surface-alt) !important;
+}
+
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#131920\]\/70,
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#131920\]\/80,
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#131920\]\/90,
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#141A22\]\/70,
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#141A22\]\/95,
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#141C24\]\/70,
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#141C24\]\/80,
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#121820\]\/70,
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#121820\]\/95 {
+  background-color: color-mix(in srgb, var(--theme-surface-alt) 94%, transparent) !important;
 }
 
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#1E2631\],
@@ -571,7 +586,8 @@ html[data-site-theme]:not([data-site-theme="hunger_games"]) .border-\[\#2A3441\]
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .border-\[\#2A3441\]\/70,
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .border-\[\#2A3441\]\/80,
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .border-\[\#374151\],
-html[data-site-theme]:not([data-site-theme="hunger_games"]) .divide-\[\#2A3441\] > :not(:last-child) {
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .divide-\[\#2A3441\] > :not(:last-child),
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .divide-\[\#2A3441\]\/70 > :not(:last-child) {
   border-color: var(--theme-border) !important;
 }
 

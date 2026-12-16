@@ -149,7 +149,8 @@ export function formatWeaponWithArticle(weaponId: string): string {
   if (PLURAL_WEAPON_IDS.has(weaponId)) {
     return name;
   }
-  return `a ${name}`;
+  const useAn = /^[aeiou]/i.test(name) && !/^(uni|use|eu|one\b)/i.test(name);
+  return `${useAn ? 'an' : 'a'} ${name}`;
 }
 
 export function canUseWeapon(t: TributeState, weaponId: string): boolean {
@@ -1208,15 +1209,15 @@ export function generateKillBlowMessage(
     ],
     crafted_blowdart: [
       [
-        `${a} raises ${ap.poss} blowdart gun and sends a nightlock-laced dart straight into ${vName}'s throat; ${vName} gasps, collapses, and dies within seconds.`,
+        `${a} raises ${ap.poss} blowdart gun and sends a ${getArenaTheme(options?.arenaThemeId).hazards.poisonShortName}-laced dart straight into ${vName}'s throat; ${vName} gasps, collapses, and dies within seconds.`,
         `killed by a poisoned dart from ${a}'s blowdart gun`,
       ],
       [
-        `${a} fires a silent dart from ${ap.poss} blowdart gun into ${vName}'s neck—the nightlock toxin stops ${vp.poss} heart almost immediately.`,
+        `${a} fires a silent dart from ${ap.poss} blowdart gun into ${vName}'s neck—the ${getArenaTheme(options?.arenaThemeId).hazards.poisonShortName} toxin stops ${vp.poss} heart almost immediately.`,
         `poisoned to death by ${a}'s blowdart gun`,
       ],
       [
-        `With a sharp exhale, ${a} shoots a nightlock dart straight through ${vName}'s eye from ${ap.poss} blowdart gun, dropping ${vp.obj} dead.`,
+        `With a sharp exhale, ${a} shoots a ${getArenaTheme(options?.arenaThemeId).hazards.poisonShortName} dart straight through ${vName}'s eye from ${ap.poss} blowdart gun, dropping ${vp.obj} dead.`,
         `shot dead by ${a}'s blowdart gun`,
       ],
     ],
@@ -1343,12 +1344,16 @@ export function generateWoundMessage(
   attacker: TributeState,
   victim: TributeState,
   weapon: WeaponDef,
-  bodyPart: BodyPart
+  bodyPart: BodyPart,
+  arenaThemeId?: ArenaThemeId
 ): { message: string; woundType: string; isBlunt: boolean } {
   const a = attacker.name;
   const vName = victim.name;
   const ap = getPronouns(attacker);
   const vp = getPronouns(victim);
+  const activeTheme = getArenaTheme(arenaThemeId);
+  const impactProp = activeTheme.terrain.bluntImpactProp;
+  const poisonShort = activeTheme.hazards.poisonShortName;
 
   const isBlunt = weapon.damageType === 'blunt';
   const woundType =
@@ -1374,7 +1379,7 @@ export function generateWoundMessage(
       arm: [
         `${a} wrenches and fractures ${vName}'s ${partLabel} during a brutal grapple.`,
         `${a} twists ${vName}'s ${partLabel} backward until the bone fractures with an audible crack.`,
-        `${a} slams ${vName}'s ${partLabel} hard against a tree trunk, fracturing it.`,
+        `${a} slams ${vName}'s ${partLabel} hard against ${impactProp}, fracturing it.`,
       ],
       leg: [
         `${a} stomps hard onto ${vName}'s ${partLabel}, fracturing the bone.`,
@@ -1662,15 +1667,15 @@ export function generateWoundMessage(
     },
     crafted_blowdart: {
       arm: [
-        `${a} blows a nightlock-tipped dart into ${vName}'s ${partLabel} from ${ap.poss} blowdart gun.`,
+        `${a} blows a ${poisonShort}-tipped dart into ${vName}'s ${partLabel} from ${ap.poss} blowdart gun.`,
         `${a} tags ${vName}'s ${partLabel} with a venomous dart from ${ap.poss} blowdart gun.`,
       ],
       leg: [
-        `${a} fires a nightlock-laced dart into ${vName}'s ${partLabel} from ${ap.poss} blowdart gun.`,
+        `${a} fires a ${poisonShort}-laced dart into ${vName}'s ${partLabel} from ${ap.poss} blowdart gun.`,
         `${a} catches ${vName}'s ${partLabel} with a silent poisoned dart from ${ap.poss} blowdart gun.`,
       ],
       stomach: [
-        `${a} sends a nightlock dart from ${ap.poss} blowdart gun sinking into ${vName}'s torso.`,
+        `${a} sends a ${poisonShort} dart from ${ap.poss} blowdart gun sinking into ${vName}'s torso.`,
         `${a} lands a venomous dart from ${ap.poss} blowdart gun in ${vName}'s side.`,
       ],
     },

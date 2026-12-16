@@ -1,4 +1,5 @@
 import {
+  ArenaThemeId,
   LocationId,
   BetrayalCheatingTargetInfo,
   BetrayalRecord,
@@ -13,7 +14,7 @@ import {
   TributeState,
   WEAPONS,
 } from './types';
-import { getThemeLocationNarrative } from './arenaThemes';
+import { getArenaTheme, getThemeLocationNarrative } from './arenaThemes';
 import {
   addFoodToTribute,
   addWaterToTribute,
@@ -868,6 +869,8 @@ export function handleStackedSecretAffairsOnUncover(
     const exposedMember =
       p1.id === uncoveredA.id || p1.id === uncoveredB.id ? p1 : p2;
     const otherPartner = exposedMember.id === p1.id ? p2 : p1;
+    // Only react immediately if the other secret partner is in the same location to witness/hear of the exposure
+    if (otherPartner.location !== exposedMember.location) continue;
     const uncoveredWith =
       exposedMember.id === uncoveredA.id ? uncoveredB : uncoveredA;
 
@@ -1801,7 +1804,8 @@ export function buildHatedJoinSuccessText(
   pLeader: TributeState,
   hateStatus: PersuasionHateStatus,
   consequences: HatedJoinLeaderConsequence[],
-  context: 'peaceful' | 'truce' | 'cornucopia' | 'treetop' | 'defection'
+  context: 'peaceful' | 'truce' | 'cornucopia' | 'treetop' | 'defection',
+  arenaThemeId?: ArenaThemeId
 ): string {
   const presentLeader = hateStatus.targetPresentLeader;
   const teamLeader = hateStatus.targetTeamLeader;
@@ -1845,7 +1849,8 @@ export function buildHatedJoinSuccessText(
 
   let baseText: string;
   if (context === 'treetop') {
-    baseText = `${formatTributeNames(targetParty)} ${pv(targetParty, 'spots', 'spot')} ${pLeader.name} up in the tree—${pLeader.name} calls down and persuades ${leaderLabel} to let ${pp.obj} join the team ${despiteClause}, climbing down to join them!`;
+    const perchUp = getArenaTheme(arenaThemeId).terrain.perchUpPhrase;
+    baseText = `${formatTributeNames(targetParty)} ${pv(targetParty, 'spots', 'spot')} ${pLeader.name} ${perchUp}—${pLeader.name} calls down and persuades ${leaderLabel} to let ${pp.obj} join the team ${despiteClause}, climbing down to join them!`;
   } else if (context === 'defection') {
     baseText = `Seeing ${pp.poss} side outnumbered, ${pLeader.name} betrays ${pp.poss} teammates and persuades ${leaderLabel} to let ${pp.obj} switch sides and join the team ${despiteClause}!`;
   } else if (context === 'cornucopia') {
@@ -4426,12 +4431,14 @@ export function processNightBreakupsForTributes(
     }
   }
 
-  // Secret affairs are separate relationships and can also break up each night.
+  // Secret affairs are separate relationships and can also break up each night
+  // when both affair partners are in the same location.
   const groupIds = new Set(tributes.filter((t) => t.alive).map((t) => t.id));
   const relevantAffairs = state.secretAffairs.filter(
     (sa) =>
       !checkedAffairIds?.has(sa.id) &&
-      (groupIds.has(sa.partnerAId) || groupIds.has(sa.partnerBId))
+      groupIds.has(sa.partnerAId) &&
+      groupIds.has(sa.partnerBId)
   );
 
   for (const sa of relevantAffairs) {
@@ -4444,6 +4451,7 @@ export function processNightBreakupsForTributes(
       state.secretAffairs = state.secretAffairs.filter((x) => x.id !== sa.id);
       continue;
     }
+    if (pA.location !== pB.location) continue;
 
     const pairOrder = Math.random() < 0.5 ? [pA, pB] : [pB, pA];
     let breaker: TributeState | null = null;
@@ -4520,15 +4528,23 @@ export function processNightBreakupsForTributes(
 
     // Morality-based reveal check by the dumped affair partner:
     // evil = 100% reveals, neutral = 50% reveals, good = 0% (won't reveal)
+    // Only cheated partners currently in the same location can be confronted directly.
     const dumpedMorality = getEffectiveMorality(dumped);
     const revealProb =
       dumpedMorality === 'evil' ? 1 : dumpedMorality === 'neutral' ? 0.5 : 0;
-    const cheatedPartners = [...livingOldBreakers, ...livingOldDumpeds].filter(
+    const presentOldBreakers = livingOldBreakers.filter((p) => p.location === dumped.location);
+    const presentOldDumpeds = livingOldDumpeds.filter((p) => p.location === dumped.location);
+    const presentCheatedPartners = [...presentOldBreakers, ...presentOldDumpeds].filter(
       (p, idx, arr) => arr.findIndex((x) => x.id === p.id) === idx
     );
-    const cheatedNames = formatTributeNames(cheatedPartners);
+    const allCheatedPartners = [...livingOldBreakers, ...livingOldDumpeds].filter(
+      (p, idx, arr) => arr.findIndex((x) => x.id === p.id) === idx
+    );
+    const cheatedNames = formatTributeNames(
+      presentCheatedPartners.length > 0 ? presentCheatedPartners : allCheatedPartners
+    );
 
-    if (!rollChance(revealProb)) {
+    if (presentCheatedPartners.length === 0 || !rollChance(revealProb)) {
       if (linkedSecretRom && linkedSecretRom.isCurrent) {
         linkedSecretRom.isCurrent = false;
         linkedSecretRom.endedReason = 'breakup';
@@ -4540,12 +4556,16 @@ export function processNightBreakupsForTributes(
         category: 'social',
         text: pickRandom([
           `${breaker.name} quietly breaks off ${getPronouns(breaker).poss} secret affair with ${dumped.name}. ${dumped.name} keeps the secret, leaving ${cheatedNames} none the wiser.`,
-          `Ending the covert fling, ${breaker.name} breaks up ${getPronouns(breaker).poss} secret affair with ${dumped.name}; ${dumped.name} stays silent, so ${cheatedNames} never ${pv(cheatedPartners, 'learns', 'learn')} of the betrayal.`,
+          `Ending the covert fling, ${breaker.name} breaks up ${getPronouns(breaker).poss} secret affair with ${dumped.name}; ${dumped.name} stays silent, so ${cheatedNames} never ${pv(allCheatedPartners, 'learns', 'learn')} of the betrayal.`,
         ]),
         involvedIds: [breaker.id, dumped.id],
       });
       continue;
     }
+
+    const cheatedPartners = presentCheatedPartners;
+    const revealedOldBreakers = presentOldBreakers;
+    const revealedOldDumpeds = presentOldDumpeds;
 
     if (linkedSecretRom && linkedSecretRom.isCurrent) {
       linkedSecretRom.isSecretAffair = false;
@@ -4557,9 +4577,9 @@ export function processNightBreakupsForTributes(
       linkedSecretRom.endedDetail = `${breaker.name} broke up with ${dumped.name} (${dumped.name} then exposed the affair to ${cheatedNames})`;
     }
 
-    // Dumped affair partner reveals the affair! Known romance(s) end (or kick out cheater if 3+), and breaker/dumped do NOT become a couple.
-    if (livingOldBreakers.length > 0) {
-      for (const op of livingOldBreakers) {
+    // Dumped affair partner reveals the affair to present cheated partners!
+    if (revealedOldBreakers.length > 0) {
+      for (const op of revealedOldBreakers) {
         justBrokeUpPairs?.add(pairKey(breaker.id, op.id));
         justBrokeUpPairs?.add(pairKey(dumped.id, op.id));
         op.cheatedOnById = breaker.id;
@@ -4589,13 +4609,13 @@ export function processNightBreakupsForTributes(
         breaker,
         phaseLabel,
         'kicked_out',
-        `${breaker.name} cheated on ${formatTributeNames(livingOldBreakers)} with ${dumped.name} (revealed by ${dumped.name} after ${breaker.name} broke off the affair)`,
+        `${breaker.name} cheated on ${formatTributeNames(revealedOldBreakers)} with ${dumped.name} (revealed by ${dumped.name} after ${breaker.name} broke off the affair)`,
         'cheated'
       );
     }
 
-    if (livingOldDumpeds.length > 0) {
-      for (const op of livingOldDumpeds) {
+    if (revealedOldDumpeds.length > 0) {
+      for (const op of revealedOldDumpeds) {
         justBrokeUpPairs?.add(pairKey(dumped.id, op.id));
         justBrokeUpPairs?.add(pairKey(breaker.id, op.id));
         op.cheatedOnById = dumped.id;
@@ -4625,7 +4645,7 @@ export function processNightBreakupsForTributes(
         dumped,
         phaseLabel,
         'kicked_out',
-        `${dumped.name} cheated on ${formatTributeNames(livingOldDumpeds)} with ${breaker.name} (revealed by ${dumped.name} after ${breaker.name} broke off the affair)`,
+        `${dumped.name} cheated on ${formatTributeNames(revealedOldDumpeds)} with ${breaker.name} (revealed by ${dumped.name} after ${breaker.name} broke off the affair)`,
         'cheated'
       );
     }
@@ -4634,14 +4654,14 @@ export function processNightBreakupsForTributes(
     updateTributePeaks(state, dumped);
     for (const op of cheatedPartners) updateTributePeaks(state, op);
 
-    const oldBreakerNames = formatTributeNames(livingOldBreakers);
-    const oldDumpedNames = formatTributeNames(livingOldDumpeds);
+    const oldBreakerNames = formatTributeNames(revealedOldBreakers);
+    const oldDumpedNames = formatTributeNames(revealedOldDumpeds);
     const revealText =
-      livingOldBreakers.length > 0 && livingOldDumpeds.length > 0
+      revealedOldBreakers.length > 0 && revealedOldDumpeds.length > 0
         ? `${breaker.name} breaks off ${getPronouns(breaker).poss} secret affair with ${dumped.name}, but a spiteful ${dumped.name} reveals the affair to everyone—shattering ${breaker.name}'s relationship with ${oldBreakerNames} and ${dumped.name}'s relationship with ${oldDumpedNames}!`
-        : livingOldBreakers.length > 0
-        ? `${breaker.name} breaks off ${getPronouns(breaker).poss} secret affair with ${dumped.name}, but ${dumped.name} retaliates by revealing the affair to ${oldBreakerNames}, ${livingOldBreakers.length > 1 ? `getting ${breaker.name} kicked out of the relationship` : `ending ${breaker.name} and ${oldBreakerNames}'s relationship`}!`
-        : `${breaker.name} breaks off ${getPronouns(breaker).poss} secret affair with ${dumped.name}, and ${dumped.name} reveals the affair to ${oldDumpedNames}, ${livingOldDumpeds.length > 1 ? `getting ${dumped.name} kicked out of the relationship` : 'ending their relationship'}!`;
+        : revealedOldBreakers.length > 0
+        ? `${breaker.name} breaks off ${getPronouns(breaker).poss} secret affair with ${dumped.name}, but ${dumped.name} retaliates by revealing the affair to ${oldBreakerNames}, ${revealedOldBreakers.length > 1 ? `getting ${breaker.name} kicked out of the relationship` : `ending ${breaker.name} and ${oldBreakerNames}'s relationship`}!`
+        : `${breaker.name} breaks off ${getPronouns(breaker).poss} secret affair with ${dumped.name}, and ${dumped.name} reveals the affair to ${oldDumpedNames}, ${revealedOldDumpeds.length > 1 ? `getting ${dumped.name} kicked out of the relationship` : 'ending their relationship'}!`;
 
     logs.push({
       id: nextId('log'),
@@ -4654,10 +4674,10 @@ export function processNightBreakupsForTributes(
       ],
     });
 
-    for (const op of livingOldBreakers) {
+    for (const op of revealedOldBreakers) {
       exonerateAffairWhistleblowers(state, op, breaker, dumped, logs);
     }
-    for (const op of livingOldDumpeds) {
+    for (const op of revealedOldDumpeds) {
       exonerateAffairWhistleblowers(state, op, dumped, breaker, logs);
     }
 
@@ -5926,14 +5946,16 @@ const betrayalKillDeedsFinalized = new WeakSet<BetrayalRecord>();
 
 function formatBetrayalBaseBadDeed(
   kind: BetrayalRecord['kind'],
-  targets: TributeState[]
+  targets: TributeState[],
+  arenaThemeId?: ArenaThemeId
 ): string {
   const names = targets.length > 0 ? formatTributeNames(targets) : 'allies';
+  const themeHazards = getArenaTheme(arenaThemeId).hazards;
   switch (kind) {
     case 'nightlock_poison':
-      return `Poisoned ${names} with nightlock berries`;
+      return `Poisoned ${names} with ${themeHazards.poisonBerriesName}`;
     case 'nightlock_caught':
-      return `Attempted to poison ${names} with nightlock berries`;
+      return `Attempted to poison ${names} with ${themeHazards.poisonBerriesName}`;
     case 'sleep_murder':
       return `Attempted to murder ally ${names} in their sleep`;
     case 'kill_and_run':
@@ -5953,7 +5975,7 @@ function formatBetrayalBaseBadDeed(
     case 'lover_finale_betrayal':
       return `Betrayed romantic partner ${names} in the finale`;
     case 'fake_nightlock_suicide':
-      return `Tricked ${names} in a fake nightlock suicide pact`;
+      return `Tricked ${names} in a fake ${themeHazards.poisonShortName} suicide pact`;
     default:
       return `Betrayed ${names}`;
   }
@@ -5961,11 +5983,13 @@ function formatBetrayalBaseBadDeed(
 
 function formatBetrayalAllyKillDetail(
   kind: BetrayalRecord['kind'],
-  victimName: string
+  victimName: string,
+  arenaThemeId?: ArenaThemeId
 ): string {
+  const themeHazards = getArenaTheme(arenaThemeId).hazards;
   switch (kind) {
     case 'nightlock_poison':
-      return `Poisoned ally ${victimName} with nightlock berries`;
+      return `Poisoned ally ${victimName} with ${themeHazards.poisonBerriesName}`;
     case 'sleep_murder':
     case 'kill_and_run':
     case 'kill_all':
@@ -5979,7 +6003,7 @@ function formatBetrayalAllyKillDetail(
     case 'lover_finale_betrayal':
       return `Betrayed and killed romantic partner ${victimName} in the finale`;
     case 'fake_nightlock_suicide':
-      return `Tricked ${victimName} into a fatal fake nightlock suicide pact`;
+      return `Tricked ${victimName} into a fatal fake ${themeHazards.poisonShortName} suicide pact`;
     default:
       return `Killed ally ${victimName} in a betrayal`;
   }
@@ -6038,7 +6062,8 @@ export function finalizeBetrayalAllyKillBadDeeds(
     const baseIdx = betrayalBaseBadDeedIndex.get(betrayalRec);
     const firstDetail = formatBetrayalAllyKillDetail(
       betrayalRec.kind,
-      betrayerAllyKills[0].name
+      betrayerAllyKills[0].name,
+      state.config.arenaThemeId
     );
     if (
       baseIdx !== undefined &&
@@ -6051,14 +6076,14 @@ export function finalizeBetrayalAllyKillBadDeeds(
       for (let i = 1; i < betrayerAllyKills.length; i++) {
         recordBadDeedCommitted(
           betrayer,
-          formatBetrayalAllyKillDetail(betrayalRec.kind, betrayerAllyKills[i].name)
+          formatBetrayalAllyKillDetail(betrayalRec.kind, betrayerAllyKills[i].name, state.config.arenaThemeId)
         );
       }
     } else {
       for (const k of betrayerAllyKills) {
         recordBadDeedCommitted(
           betrayer,
-          formatBetrayalAllyKillDetail(betrayalRec.kind, k.name)
+          formatBetrayalAllyKillDetail(betrayalRec.kind, k.name, state.config.arenaThemeId)
         );
       }
     }
@@ -6069,7 +6094,7 @@ export function finalizeBetrayalAllyKillBadDeeds(
     if (accomplice) {
       recordBadDeedCommitted(
         accomplice,
-        formatBetrayalAllyKillDetail(betrayalRec.kind, acc.name)
+        formatBetrayalAllyKillDetail(betrayalRec.kind, acc.name, state.config.arenaThemeId)
       );
     }
   }
@@ -6155,7 +6180,7 @@ export function recordBetrayal(
     baseDeedIdx = recordBadDeed(
       betrayer,
       targets,
-      formatBetrayalBaseBadDeed(kind, targets)
+      formatBetrayalBaseBadDeed(kind, targets, state.config.arenaThemeId)
     );
   }
 
@@ -7788,14 +7813,17 @@ export function processNightBetrayalForTeam(
       const duoContextNote = buildBetrayalContextNote(state, actor, [other], {
         mentionPartnerInline: true,
       });
-      // Check nightlock poisoning if actor has berries & other has >= 1 lb food
+      // Check poison betrayal if actor has biome poison doses & other has >= 1 lb food
       if (actor.nightlockBerries > 0 && other.treatedFood + other.untreatedFood >= 1) {
+        const bHazards = getArenaTheme(state.config.arenaThemeId).hazards;
+        const pFull = bHazards.poisonBerriesName;
+        const pShort = bHazards.poisonShortName;
         actor.nightlockBerries -= 1;
         const duoPoisonLines = [
-          `${actor.name} secretly slips crushed nightlock berries into ${otherRef}'s food. ${other.name} dies swiftly after taking a bite.`,
-          `${actor.name} mixes lethal nightlock juice into ${otherRef}'s meal while ${getPronouns(other).subj} ${v(other, 'looks', 'look')} away; ${other.name} collapses dead moments after eating.`,
-          `Feigning loyalty, ${actor.name} hands ${otherRef} rations laced with nightlock berries—${other.name} never takes a second bite.`,
-          `${actor.name} spikes ${otherRef}'s evening rations with nightlock berries, watching coldly as ${other.name} falls lifeless seconds later.`,
+          `${actor.name} secretly slips crushed ${pFull} into ${otherRef}'s food. ${other.name} dies swiftly after taking a bite.`,
+          `${actor.name} mixes lethal ${pShort} into ${otherRef}'s meal while ${getPronouns(other).subj} ${v(other, 'looks', 'look')} away; ${other.name} collapses dead moments after eating.`,
+          `Feigning loyalty, ${actor.name} hands ${otherRef} rations laced with ${pFull}—${other.name} never takes a second bite.`,
+          `${actor.name} spikes ${otherRef}'s evening rations with ${pFull}, watching coldly as ${other.name} falls lifeless seconds later.`,
         ];
         logs.push({
           id: nextId('log'),
@@ -7807,13 +7835,13 @@ export function processNightBetrayalForTeam(
           phaseLabel,
           betrayer: actor,
           kind: 'nightlock_poison',
-          summary: `${actor.name} poisoned ${otherSummaryLabel} with nightlock berries.`,
+          summary: `${actor.name} poisoned ${otherSummaryLabel} with ${pFull}.`,
           targets: [other],
         });
         killTribute(
           state,
           other,
-          `poisoned with nightlock berries by ${actor.name}`,
+          `poisoned with ${pFull} by ${actor.name}`,
           phaseLabel,
           logs,
           actor.id,
@@ -7905,6 +7933,9 @@ export function processNightBetrayalForTeam(
       }
 
       const poisonContextNote = buildBetrayalContextNote(state, actor, targets);
+      const teamPoisonHazards = getArenaTheme(state.config.arenaThemeId).hazards;
+      const teamPoisonFull = teamPoisonHazards.poisonBerriesName;
+      const teamPoisonShort = teamPoisonHazards.poisonShortName;
 
       const aliveProtectedForPoison = getAliveProtectedPartners();
       if (!caught) {
@@ -7918,9 +7949,9 @@ export function processNightBetrayalForTeam(
           category: 'social',
           text:
             pickRandom([
-              `${formatTributeNames(poisoners)} silently ${pv(poisoners, 'laces', 'lace')} ${formatTributeNames(targets)}'s rations with nightlock berries. ${deathNote}`,
-              `Under cover of darkness, ${formatTributeNames(poisoners)} ${pv(poisoners, 'poisons', 'poison')} ${formatTributeNames(targets)}'s food supply with crushed nightlock. ${deathNote}`,
-              `${formatTributeNames(poisoners)} ${pv(poisoners, 'slips', 'slip')} deadly nightlock into ${formatTributeNames(targets)}'s evening meal without a trace. ${deathNote}`,
+              `${formatTributeNames(poisoners)} silently ${pv(poisoners, 'laces', 'lace')} ${formatTributeNames(targets)}'s rations with ${teamPoisonFull}. ${deathNote}`,
+              `Under cover of darkness, ${formatTributeNames(poisoners)} ${pv(poisoners, 'poisons', 'poison')} ${formatTributeNames(targets)}'s food supply with ${teamPoisonShort}. ${deathNote}`,
+              `${formatTributeNames(poisoners)} ${pv(poisoners, 'slips', 'slip')} deadly ${teamPoisonShort} into ${formatTributeNames(targets)}'s evening meal without a trace. ${deathNote}`,
             ]) + poisonContextNote,
           involvedIds: [...poisoners.map((p) => p.id), ...targets.map((t) => t.id)],
         });
@@ -7928,7 +7959,7 @@ export function processNightBetrayalForTeam(
           phaseLabel,
           betrayer: actor,
           kind: 'nightlock_poison',
-          summary: `${formatTributeNames(poisoners)} poisoned ${formatTributeNames(targets)} with nightlock berries.`,
+          summary: `${formatTributeNames(poisoners)} poisoned ${formatTributeNames(targets)} with ${teamPoisonFull}.`,
           targets,
         });
         tagLatestBetrayalPartners(aliveProtectedForPoison);
@@ -7936,7 +7967,7 @@ export function processNightBetrayalForTeam(
           killTribute(
             state,
             victim,
-            `poisoned with nightlock berries by ${actor.name}`,
+            `poisoned with ${teamPoisonFull} by ${actor.name}`,
             phaseLabel,
             logs,
             actor.id,
@@ -7959,7 +7990,7 @@ export function processNightBetrayalForTeam(
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `${actor.name} is caught trying to poison the camp's food with nightlock! ${formatTributeNames(aliveProtectedForPoison)} ${pv(aliveProtectedForPoison, 'leaps', 'leap')} to ${actor.name}'s defense as fighting breaks out.${poisonContextNote}`,
+          text: `${actor.name} is caught trying to poison the camp's food with ${teamPoisonShort}! ${formatTributeNames(aliveProtectedForPoison)} ${pv(aliveProtectedForPoison, 'leaps', 'leap')} to ${actor.name}'s defense as fighting breaks out.${poisonContextNote}`,
           involvedIds: rebels.map((r) => r.id),
         });
         recordBetrayal(state, {
@@ -7995,7 +8026,7 @@ export function processNightBetrayalForTeam(
           logs.push({
             id: nextId('log'),
             category: 'social',
-            text: `${actor.name} is caught slipping nightlock berries into the team's food! ${getPronouns(actor).poss[0].toUpperCase() + getPronouns(actor).poss.slice(1)} allies try to execute ${getPronouns(actor).obj}, but without enough members to restrain ${getPronouns(actor).obj}, a fight erupts!${poisonContextNote}`,
+            text: `${actor.name} is caught slipping ${teamPoisonFull} into the team's food! ${getPronouns(actor).poss[0].toUpperCase() + getPronouns(actor).poss.slice(1)} allies try to execute ${getPronouns(actor).obj}, but without enough members to restrain ${getPronouns(actor).obj}, a fight erupts!${poisonContextNote}`,
             involvedIds: [actor.id, ...loyalists.map((l) => l.id)],
           });
           recordBetrayal(state, {
@@ -8027,7 +8058,7 @@ export function processNightBetrayalForTeam(
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `${actor.name} is caught slipping nightlock berries into the team's food and is immediately executed by ${getPronouns(actor).poss} allies.${poisonContextNote}`,
+          text: `${actor.name} is caught slipping ${teamPoisonFull} into the team's food and is immediately executed by ${getPronouns(actor).poss} allies.${poisonContextNote}`,
           involvedIds: [actor.id],
         });
         recordBetrayal(state, {

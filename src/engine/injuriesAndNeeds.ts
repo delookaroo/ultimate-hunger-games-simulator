@@ -476,7 +476,7 @@ function buildKilledPartnerOrAllyInsanityReason(
     teamDeathReason === 'betrayed' ||
     lowerCause.includes('betrayed') ||
     lowerCause.includes('murdered in') ||
-    lowerCause.includes('poisoned with nightlock') ||
+    lowerCause.includes('poisoned with ') ||
     lowerCause.includes('fake suicide pact');
 
   if (wasLover) {
@@ -1673,8 +1673,12 @@ export function killTribute(
   state.deathsThisCycle.push(record);
 
   const lowerDeathCause = formattedCause.toLowerCase();
+  const themePoisonBerriesLower = getArenaTheme(state.config.arenaThemeId).hazards.poisonBerriesName.toLowerCase();
   if (
-    lowerDeathCause.includes('eating poisonous nightlock') ||
+    lowerDeathCause.includes('eating poisonous ') ||
+    lowerDeathCause.includes(`eating ${themePoisonBerriesLower}`) ||
+    lowerDeathCause.includes(`eating stolen ${themePoisonBerriesLower}`) ||
+    lowerDeathCause.includes(`eating looted ${themePoisonBerriesLower}`) ||
     lowerDeathCause.includes('eating nightlock berries')
   ) {
     state.achievementFlags.nightlockEatingDeath = true;
@@ -2254,7 +2258,7 @@ export function killTribute(
       if ((victim.pastWins ?? 0) > 0) {
         killer.stats.championsEliminated = (killer.stats.championsEliminated ?? 0) + 1;
       }
-      if (lowerDeathCause.includes('poisoned with nightlock')) {
+      if (lowerDeathCause.includes('poisoned with ')) {
         killer.stats.poisonedWithNightlock = true;
       }
       updateTributePeaks(state, killer);
@@ -3325,11 +3329,12 @@ export function resolveLastInjuryDeath(
       };
     }
     if (trig.kind === 'poison') {
+      const poisonShort = getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName;
       return {
         causeOfDeath: attackerName
-          ? `died from nightlock poison intensified by panic (inflicted by ${attackerName})`
-          : 'died from nightlock poison intensified by panic',
-        fullLogSentence: `terror and delirium accelerate the nightlock poison in ${t.name}'s veins until ${tp.poss} heart gives out.`,
+          ? `died from ${poisonShort} poison intensified by panic (inflicted by ${attackerName})`
+          : `died from ${poisonShort} poison intensified by panic`,
+        fullLogSentence: `terror and delirium accelerate the ${poisonShort} poison in ${t.name}'s veins until ${tp.poss} heart gives out.`,
         killerId: trig.causedById,
         skipKillerInsanity: true,
       };
@@ -3390,11 +3395,12 @@ export function resolveLastInjuryDeath(
 
   if (lastInjury.kind === 'poison') {
     const attackerName = resolveAttackerName(state, lastInjury);
+    const poisonShort = getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName;
     return {
       causeOfDeath: attackerName
-        ? `died from nightlock poison inflicted by ${attackerName}`
-        : 'died from nightlock poison',
-      fullLogSentence: `${t.name} succumbs to the nightlock poison coursing through ${tp.poss} veins.`,
+        ? `died from ${poisonShort} poison inflicted by ${attackerName}`
+        : `died from ${poisonShort} poison`,
+      fullLogSentence: `${t.name} succumbs to the ${poisonShort} poison coursing through ${tp.poss} veins.`,
       killerId: lastInjury.causedById,
       skipKillerInsanity: true,
     };
@@ -3439,8 +3445,12 @@ export function resolveLastInjuryDeath(
 
   // Insanity -> suicide with varied methods!
   const suicide = buildSuicideDeath(state, t);
-  // Consume nightlock if suicide used nightlock berries
-  if (suicide.causeOfDeath.includes('nightlock') && t.nightlockBerries > 0) {
+  // Consume poison supply if suicide used biome poisonous berries/toxin
+  const poisonBerriesName = getArenaTheme(state.config.arenaThemeId).hazards.poisonBerriesName;
+  if (
+    (suicide.causeOfDeath.includes(poisonBerriesName) || suicide.causeOfDeath.includes('nightlock')) &&
+    t.nightlockBerries > 0
+  ) {
     t.nightlockBerries -= 1;
   }
   if (suicide.causeOfDeath.includes('mine')) {
@@ -4025,7 +4035,7 @@ export function applyCriticalInjury(
           : injury.kind === 'starvation'
           ? `Severe starvation begins to fracture ${victim.name}'s composure`
           : injury.kind === 'poison'
-          ? `The nightlock poison wracking ${victim.name}'s body shakes ${getPronouns(victim).poss} sanity`
+          ? `The ${getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName} poison wracking ${victim.name}'s body shakes ${getPronouns(victim).poss} sanity`
           : `Severe dehydration clouds ${victim.name}'s mind`;
       // If this was their 2nd critical injury (i.e. 1 away from limit), tag any resulting insanity
       // so a 3rd-injury death reflects this triggering injury rather than suicide!
@@ -4078,12 +4088,13 @@ export function tryApplyPoisonFromWeaponWound(
   attacker.stats.poisonedWithNightlock = true;
   const penalties = rollPoisonStatPenalties();
   const vp = getPronouns(victim);
+  const poisonShort = getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName;
   logs.push({
     id: nextId('log'),
     category: 'medical',
     text: pickRandom([
-      `Nightlock poison from ${attacker.name}'s blade seeps into ${victim.name}'s wound, poisoning ${vp.obj} (-1 ${STAT_DISPLAY_NAMES[penalties[0]]}, -1 ${STAT_DISPLAY_NAMES[penalties[1]]}).`,
-      `${victim.name} convulses as the nightlock coating on ${attacker.name}'s weapon enters ${vp.poss} bloodstream (-1 ${STAT_DISPLAY_NAMES[penalties[0]]}, -1 ${STAT_DISPLAY_NAMES[penalties[1]]}).`,
+      `${cap(poisonShort)} poison from ${attacker.name}'s blade seeps into ${victim.name}'s wound, poisoning ${vp.obj} (-1 ${STAT_DISPLAY_NAMES[penalties[0]]}, -1 ${STAT_DISPLAY_NAMES[penalties[1]]}).`,
+      `${victim.name} convulses as the ${poisonShort} coating on ${attacker.name}'s weapon enters ${vp.poss} bloodstream (-1 ${STAT_DISPLAY_NAMES[penalties[0]]}, -1 ${STAT_DISPLAY_NAMES[penalties[1]]}).`,
       `The venom-coated strike from ${attacker.name} leaves ${victim.name} critically poisoned (-1 ${STAT_DISPLAY_NAMES[penalties[0]]}, -1 ${STAT_DISPLAY_NAMES[penalties[1]]}).`,
     ]),
     involvedIds: [attacker.id, victim.id],
@@ -4117,12 +4128,13 @@ export function inflictBlowdartPoisonInjury(
   attacker.stats.poisonedWithNightlock = true;
   const penalties = rollPoisonStatPenalties();
   const vp = getPronouns(victim);
+  const poisonShort = getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName;
   logs.push({
     id: nextId('log'),
     category: 'medical',
     text: pickRandom([
-      `The nightlock-laced dart from ${attacker.name}'s blowdart gun floods ${victim.name}'s veins with poison (-1 ${STAT_DISPLAY_NAMES[penalties[0]]}, -1 ${STAT_DISPLAY_NAMES[penalties[1]]}).`,
-      `${victim.name} reels as nightlock toxin from ${attacker.name}'s blowdart takes hold (-1 ${STAT_DISPLAY_NAMES[penalties[0]]}, -1 ${STAT_DISPLAY_NAMES[penalties[1]]}).`,
+      `The ${poisonShort}-laced dart from ${attacker.name}'s blowdart gun floods ${victim.name}'s veins with poison (-1 ${STAT_DISPLAY_NAMES[penalties[0]]}, -1 ${STAT_DISPLAY_NAMES[penalties[1]]}).`,
+      `${victim.name} reels as ${poisonShort} toxin from ${attacker.name}'s blowdart takes hold (-1 ${STAT_DISPLAY_NAMES[penalties[0]]}, -1 ${STAT_DISPLAY_NAMES[penalties[1]]}).`,
       `Instead of a bleeding wound, ${attacker.name}'s blowdart leaves ${victim.name} critically poisoned (-1 ${STAT_DISPLAY_NAMES[penalties[0]]}, -1 ${STAT_DISPLAY_NAMES[penalties[1]]}), weakening ${vp.obj} fast.`,
     ]),
     involvedIds: [attacker.id, victim.id],
@@ -4177,13 +4189,19 @@ export function processHealingHalfDay(
             healedIds.push(inj.id);
             const woundDesc = inj.woundType ?? 'wound';
             const partDesc = inj.bodyPart === 'stomach' ? 'torso' : inj.bodyPart;
+            const isPluralWound = /\b(ribs|lacerations|cuts|burns|wounds|bruises)\b/i.test(woundDesc);
+            const alreadySpecifiesBodyPart = /\bribs\b/i.test(woundDesc) && partDesc === 'torso';
+            const poss = getPronouns(t).poss;
+            const locSuffix = alreadySpecifiesBodyPart ? '' : ` on ${poss} ${partDesc}`;
             logs.push({
               id: nextId('log'),
               category: 'medical',
               text: pickRandom([
-                `${t.name}'s ${woundDesc} on ${getPronouns(t).poss} ${partDesc} has fully healed.`,
-                `The ${woundDesc} on ${t.name}'s ${partDesc} finally closes up and heals cleanly.`,
-                `${t.name} regains full strength as the ${woundDesc} on ${getPronouns(t).poss} ${partDesc} finishes healing.`,
+                `${t.name}'s ${woundDesc}${locSuffix} ${isPluralWound ? 'have' : 'has'} fully healed.`,
+                alreadySpecifiesBodyPart
+                  ? `${t.name}'s ${woundDesc} finally ${isPluralWound ? 'mend and heal' : 'closes up and heals'} cleanly.`
+                  : `The ${woundDesc} on ${t.name}'s ${partDesc} finally ${isPluralWound ? 'mend and heal' : 'closes up and heals'} cleanly.`,
+                `${t.name} regains full strength as ${alreadySpecifiesBodyPart ? `${poss} ${woundDesc}` : `the ${woundDesc} on ${poss} ${partDesc}`} ${isPluralWound ? 'finish' : 'finishes'} healing.`,
               ]),
               involvedIds: [t.id],
             });
@@ -4279,13 +4297,14 @@ export function processHealingHalfDay(
         const remaining = (inj.daysRemaining ?? getPoisonDuration(t.initialStr)) - 0.5;
         if (remaining <= 0) {
           healedIds.push(inj.id);
+          const poisonShort = getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName;
           logs.push({
             id: nextId('log'),
             category: 'medical',
             text: pickRandom([
-              `${t.name}'s body finally purges the last of the nightlock poison.`,
-              `${t.name} recovers from the nightlock poison.`,
-              `The lingering nightlock poison clears from ${t.name}'s system.`,
+              `${t.name}'s body finally purges the last of the ${poisonShort} poison.`,
+              `${t.name} recovers from the ${poisonShort} poison.`,
+              `The lingering ${poisonShort} poison clears from ${t.name}'s system.`,
             ]),
             involvedIds: [t.id],
           });
@@ -5131,10 +5150,14 @@ export function eatAndDrinkForTribute(
   // Untreated consumption illness rolls (proportional to lbs of raw meat or gallons of untreated water consumed)
   if (ateRawGroosling > 0 && rollChance(0.3 * Math.min(1, ateRawGroosling / 3))) {
     const subtype: IllnessSubtype = 'foodborne illness';
+    const rawBirdName = getArenaTheme(state.config.arenaThemeId).huntingGame.bird.singular.replace(
+      /\s+flock$/i,
+      ''
+    );
     logs.push({
       id: nextId('log'),
       category: 'medical',
-      text: `${t.name} contracts a ${subtype} after eating raw groosling meat.`,
+      text: `${t.name} contracts a ${subtype} after eating raw ${rawBirdName} meat.`,
       involvedIds: [t.id],
     });
     applyCriticalInjury(

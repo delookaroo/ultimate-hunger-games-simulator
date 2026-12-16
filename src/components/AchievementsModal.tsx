@@ -266,7 +266,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
               ].map((hex, i) => (
                 <span
                   key={i}
-                  className="w-5 h-5 rounded border border-white/15 shrink-0"
+                  className="w-5 h-5 rounded border border-[#2A3441] shrink-0"
                   style={{ backgroundColor: hex }}
                   title={hex}
                 />

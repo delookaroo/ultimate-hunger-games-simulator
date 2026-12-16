@@ -502,7 +502,7 @@ function buildShowcasePerformance(t: TributeState, score: number): {
     const act = pickRandom([...profile.goodActs, ...statGood[bestStat]]);
     return {
       cardSummary: `Strong evaluation: ${act}.`,
-      chronicleLog: `${t.name} (D${t.district}) earns a strong ${score}/12 after ${p.subj} ${act}${popTag}.`,
+      chronicleLog: `${t.name} (D${t.district}) ${act}, earning a strong ${score}/12${popTag}.`,
     };
   }
 
@@ -515,7 +515,7 @@ function buildShowcasePerformance(t: TributeState, score: number): {
     ]);
     return {
       cardSummary: `Steady showing: ${act}.`,
-      chronicleLog: `${t.name} (D${t.district}) posts a respectable ${score}/12 as ${p.subj} ${act}.`,
+      chronicleLog: `${t.name} (D${t.district}) ${act}, posting a respectable ${score}/12.`,
     };
   }
 
@@ -542,7 +542,7 @@ function buildShowcasePerformance(t: TributeState, score: number): {
     ]);
     return {
       cardSummary: `Dismal flop: ${act}.`,
-      chronicleLog: `${t.name} (D${t.district}) crashes to a dismal 1/12 after ${p.subj} ${act}.`,
+      chronicleLog: `Dismal 1/12! ${t.name} (D${t.district}) ${act}.`,
     };
   }
 
@@ -554,7 +554,7 @@ function buildShowcasePerformance(t: TributeState, score: number): {
   ]);
   return {
     cardSummary: `0/12 — Total disaster: ${disasterAct}.`,
-    chronicleLog: `Historic humiliation! ${t.name} (D${t.district}) receives a shocking 0/12 after ${p.subj} ${disasterAct}, losing Capitol favor (-1 popularity).`,
+    chronicleLog: `Historic humiliation! ${t.name} (D${t.district}) ${disasterAct}—receiving a shocking 0/12 and losing Capitol favor (-1 popularity).`,
   };
 }
 

@@ -149,6 +149,14 @@ export interface ArenaThemeDef {
   terrain: {
     climbFeatureNoun: string; // e.g., 'tall tree', 'sandstone ledge', 'banyan canopy', 'rusted fire escape'
     climbActionVerb: string; // e.g., 'climbs high into a tall tree'
+    perchSpotPhrase: string; // e.g., 'perched among the branches', 'perched on the rusted fire escape'
+    perchInPhrase: string; // e.g., 'in the tree', 'on the sandstone ledge'
+    perchUpPhrase: string; // e.g., 'up in the tree', 'up on the fire escape'
+    perchBelowPhrase: string; // e.g., 'beneath the branches', 'below the fire escape'
+    perchWatchTarget: string; // e.g., 'the branches', 'the fire escape above'
+    bluntImpactProp: string; // e.g., 'a tree trunk', 'a cracked concrete pillar'
+    scavengeStashSpot: string; // e.g., 'beneath a fallen log', 'inside a cracked concrete alcove'
+    scavengeWeaponSpot: string; // e.g., 'beneath fallen branches', 'amid shattered rebar and rubble'
     stealthBonus: number; // additive camouflage/escape bonus (-0.08..+0.10)
     sponsorPriority: 'balanced' | 'water' | 'warmth' | 'antidote' | 'armor_med';
     craftingNote: string;
@@ -203,6 +211,7 @@ export interface ArenaThemeDef {
     trackerJackersName: string;
     jabberJaysName: string;
     poisonBerriesName: string;
+    poisonShortName: string;
     edibleForageName: string;
     suspiciousForageName: string;
     gamemakerLabels?: {
@@ -262,6 +271,14 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
     terrain: {
       climbFeatureNoun: 'tall tree',
       climbActionVerb: 'climbs high into a tall tree',
+      perchSpotPhrase: 'perched among the branches',
+      perchInPhrase: 'in the tree',
+      perchUpPhrase: 'up in the tree',
+      perchBelowPhrase: 'beneath the branches',
+      perchWatchTarget: 'the branches',
+      bluntImpactProp: 'a tree trunk',
+      scavengeStashSpot: 'beneath a fallen log',
+      scavengeWeaponSpot: 'beneath fallen branches',
       stealthBonus: 0,
       sponsorPriority: 'balanced',
       craftingNote: 'Standard woodland weapons & snares',
@@ -399,6 +416,7 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       trackerJackersName: 'tracker jackers',
       jabberJaysName: 'jabber jays',
       poisonBerriesName: 'nightlock berries',
+      poisonShortName: 'nightlock',
       edibleForageName: 'safe wild berries',
       suspiciousForageName: 'suspicious, dark berries',
       memorialOfferings: {
@@ -628,6 +646,14 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
     terrain: {
       climbFeatureNoun: 'high sandstone ledge',
       climbActionVerb: 'scales a sheer sandstone canyon ledge',
+      perchSpotPhrase: 'perched atop the sandstone ledge',
+      perchInPhrase: 'on the sandstone ledge',
+      perchUpPhrase: 'up on the sandstone ledge',
+      perchBelowPhrase: 'below the canyon ledge',
+      perchWatchTarget: 'the sandstone ledge above',
+      bluntImpactProp: 'a jagged canyon boulder',
+      scavengeStashSpot: 'beneath a windswept sandstone overhang',
+      scavengeWeaponSpot: 'beneath cracked sandstone rubble',
       stealthBonus: -0.08,
       sponsorPriority: 'water',
       craftingNote: 'Solar water-catch tarps condense drinking water on dry days',
@@ -771,7 +797,8 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       quicksandDeathCause: 'crushed beneath a collapsing canyon shale slide',
       trackerJackersName: 'blinding alkali dust devil',
       jabberJaysName: 'blistering heat mirage',
-      poisonBerriesName: 'alkali-tainted cactus seeds',
+      poisonBerriesName: 'alkali cactus seeds',
+      poisonShortName: 'alkali',
       edibleForageName: 'ripe prickly-pear cactus fruit',
       suspiciousForageName: 'pale, bitter desert fruit',
       gamemakerLabels: {
@@ -1020,6 +1047,14 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
     terrain: {
       climbFeatureNoun: 'tall snow-laden pine',
       climbActionVerb: 'climbs high into a snow-laden pine',
+      perchSpotPhrase: 'perched among the frosted pine boughs',
+      perchInPhrase: 'in the frostpine',
+      perchUpPhrase: 'up in the frostpine',
+      perchBelowPhrase: 'beneath the snow-laden boughs',
+      perchWatchTarget: 'the frosted boughs above',
+      bluntImpactProp: 'a jagged ice ridge',
+      scavengeStashSpot: 'beneath a packed snowdrift',
+      scavengeWeaponSpot: 'half-buried in a frost-crusted snowbank',
       stealthBonus: 0.02,
       sponsorPriority: 'warmth',
       craftingNote: 'Insulated fur cloaks crafted from hunted pelts halve hypothermia risk',
@@ -1163,7 +1198,8 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       quicksandDeathCause: 'plunged beneath a shattering glacial ice shelf',
       trackerJackersName: 'shattering icicle ambush',
       jabberJaysName: 'subzero whiteout delirium',
-      poisonBerriesName: 'toxic winter aconite berries',
+      poisonBerriesName: 'winter aconite berries',
+      poisonShortName: 'winter aconite',
       edibleForageName: 'edible tundra cloudberries',
       suspiciousForageName: 'frost-rimmed, suspicious berries',
       gamemakerLabels: {
@@ -1413,6 +1449,14 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
     terrain: {
       climbFeatureNoun: 'towering banyan tree',
       climbActionVerb: 'scrambles high into a towering banyan tree',
+      perchSpotPhrase: 'perched high in the banyan canopy',
+      perchInPhrase: 'in the banyan canopy',
+      perchUpPhrase: 'up in the banyan canopy',
+      perchBelowPhrase: 'beneath the tangled canopy',
+      perchWatchTarget: 'the canopy branches above',
+      bluntImpactProp: 'a thick ironwood trunk',
+      scavengeStashSpot: 'beneath a moss-draped fallen log',
+      scavengeWeaponSpot: 'beneath tangled jungle roots',
       stealthBonus: 0.1,
       sponsorPriority: 'antidote',
       craftingNote: 'Dart-frog venom can coat blades and arrowheads for poisonous strikes',
@@ -1572,7 +1616,8 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       quicksandDeathCause: 'dragged beneath a blood-leech mire',
       trackerJackersName: 'tracker jackers',
       jabberJaysName: 'hallucinogenic canopy spore cloud',
-      poisonBerriesName: 'deadly belladonna berries',
+      poisonBerriesName: 'belladonna berries',
+      poisonShortName: 'belladonna',
       edibleForageName: 'ripe jungle fruit and wild figs',
       suspiciousForageName: 'brightly spotted, suspicious jungle fruit',
       gamemakerLabels: {
@@ -1810,6 +1855,14 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
     terrain: {
       climbFeatureNoun: 'rusted fire escape',
       climbActionVerb: 'clambers up a rusted skyscraper fire escape',
+      perchSpotPhrase: 'perched high on the rusted fire escape',
+      perchInPhrase: 'on the rusted fire escape',
+      perchUpPhrase: 'up on the rusted fire escape',
+      perchBelowPhrase: 'below the rusted fire escape',
+      perchWatchTarget: 'the fire escape above',
+      bluntImpactProp: 'a cracked concrete pillar',
+      scavengeStashSpot: 'inside a cracked concrete alcove',
+      scavengeWeaponSpot: 'amid shattered rebar and concrete rubble',
       stealthBonus: 0.06,
       sponsorPriority: 'armor_med',
       craftingNote: 'Salvaged rebar & kevlar scraps allow improvised armor upgrades',
@@ -1950,7 +2003,8 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
       quicksandDeathCause: 'plunged into an electrified basement collapse',
       trackerJackersName: 'automated Capitol sentry turret',
       jabberJaysName: 'corrupted Capitol siren broadcast',
-      poisonBerriesName: 'chemically tainted ration tabs',
+      poisonBerriesName: 'chemical ration tabs',
+      poisonShortName: 'chemical',
       edibleForageName: 'wild rooftop figs and courtyard vines',
       suspiciousForageName: 'corroded, chemical-stained ration tins',
       gamemakerLabels: {
