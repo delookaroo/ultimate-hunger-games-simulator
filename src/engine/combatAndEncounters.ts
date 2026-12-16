@@ -5721,44 +5721,165 @@ interface CornucopiaMatchedEngagement {
   enemyRole: 'fighter' | 'swiper';
 }
 
+interface CornucopiaMatchOptions {
+  priorityKeys?: Set<string>;
+  alreadyMidLootedIds?: Set<string>;
+  satOutPrevRoundIds?: Set<string>;
+  allowTeamSplitIfAllLooted?: boolean;
+}
+
 function matchCornucopiaPoolGroups(
   poolGroups: CornucopiaPoolGroup[],
-  priorityKeys?: Set<string>
+  opts?: CornucopiaMatchOptions
 ): {
   engagements: CornucopiaMatchedEngagement[];
   leftoverFighters: Map<string, TributeState[]>;
   leftoverSwipers: TributeState[];
 } {
   const engagements: CornucopiaMatchedEngagement[] = [];
-  const allFighters = poolGroups.filter((g) => g.role === 'fighter');
-  const fighterGroups =
-    priorityKeys && priorityKeys.size > 0
-      ? [
-          ...shuffle(allFighters.filter((g) => priorityKeys.has(g.key))),
-          ...shuffle(allFighters.filter((g) => !priorityKeys.has(g.key))),
-        ]
-      : shuffle(allFighters);
+  const priorityKeys = opts?.priorityKeys;
+  const alreadyMidLootedIds = opts?.alreadyMidLootedIds;
+  const satOutPrevRoundIds = opts?.satOutPrevRoundIds;
+  const allowTeamSplitIfAllLooted = Boolean(opts?.allowTeamSplitIfAllLooted);
 
-  for (const g of fighterGroups) {
-    while (g.free.length > 0) {
-      const candidates = poolGroups.filter(
-        (other) => other.key !== g.key && other.free.length > 0
-      );
-      if (candidates.length === 0) break;
+  const allFighters = poolGroups.filter((g) => g.role === 'fighter' && g.free.length > 0);
+  const allAreFighters = allFighters.length === poolGroups.length;
+  let deferredByeGroup: CornucopiaPoolGroup | null = null;
 
-      const target = pickRandom(candidates);
-      const commitSelf = Math.min(g.free.length, 6 * target.free.length);
-      const commitTarget = Math.min(target.free.length, 6 * g.free.length);
+  // In fighter-only rounds (Rounds 2+ of Bloodbath/Feast), when an odd number of groups (3+)
+  // remain, prioritize pairing any tribute who has already sat out and looted the Cornucopia.
+  // If all remaining tributes have already looted, split a team (size >= 2) to pair an extra
+  // opponent; if no team can be split, pick a solo to sit out silently.
+  if (
+    allAreFighters &&
+    alreadyMidLootedIds &&
+    allFighters.length >= 3 &&
+    allFighters.length % 2 === 1
+  ) {
+    const pickByeFrom = (list: CornucopiaPoolGroup[]): CornucopiaPoolGroup => {
+      if (satOutPrevRoundIds && satOutPrevRoundIds.size > 0) {
+        const fresh = list.filter((g) => !g.free.some((t) => satOutPrevRoundIds.has(t.id)));
+        if (fresh.length > 0) return pickRandom(fresh);
+      }
+      return pickRandom(list);
+    };
 
-      const sideSelf = g.free.splice(0, commitSelf);
-      const sideTarget = target.free.splice(0, commitTarget);
+    const noneLootedGroups = allFighters.filter((g) =>
+      g.free.every((t) => !alreadyMidLootedIds.has(t.id))
+    );
+    const partialLootedGroups = allFighters.filter(
+      (g) =>
+        g.free.some((t) => !alreadyMidLootedIds.has(t.id)) &&
+        g.free.some((t) => alreadyMidLootedIds.has(t.id))
+    );
 
-      engagements.push({
-        fighters: sideSelf,
-        enemies: sideTarget,
-        enemyRole: target.role,
-      });
+    if (noneLootedGroups.length > 0) {
+      deferredByeGroup = pickByeFrom(noneLootedGroups);
+    } else if (partialLootedGroups.length > 0) {
+      deferredByeGroup = pickByeFrom(partialLootedGroups);
+    } else {
+      const splittableTeams = allowTeamSplitIfAllLooted
+        ? allFighters.filter((g) => g.free.length >= 2)
+        : [];
+      if (splittableTeams.length > 0) {
+        const maxSize = Math.max(...splittableTeams.map((g) => g.free.length));
+        const largestTeams = splittableTeams.filter((g) => g.free.length === maxSize);
+        const teamToSplit = pickRandom(largestTeams);
+
+        const splitIdx = Math.ceil(teamToSplit.free.length / 2);
+        const halfA = teamToSplit.free.slice(0, splitIdx);
+        const halfB = teamToSplit.free.slice(splitIdx);
+        teamToSplit.free = [];
+
+        const enemyGroups = shuffle(
+          allFighters.filter((g) => g.key !== teamToSplit.key && g.free.length > 0)
+        );
+        const enemy1 = enemyGroups[0];
+        const enemy2 = enemyGroups[1];
+
+        const commitA = Math.min(halfA.length, 6 * enemy1.free.length);
+        const commitE1 = Math.min(enemy1.free.length, 6 * halfA.length);
+        engagements.push({
+          fighters: halfA.slice(0, commitA),
+          enemies: enemy1.free.splice(0, commitE1),
+          enemyRole: enemy1.role,
+        });
+        if (commitA < halfA.length) {
+          teamToSplit.free.push(...halfA.slice(commitA));
+        }
+
+        const commitB = Math.min(halfB.length, 6 * enemy2.free.length);
+        const commitE2 = Math.min(enemy2.free.length, 6 * halfB.length);
+        engagements.push({
+          fighters: halfB.slice(0, commitB),
+          enemies: enemy2.free.splice(0, commitE2),
+          enemyRole: enemy2.role,
+        });
+        if (commitB < halfB.length) {
+          teamToSplit.free.push(...halfB.slice(commitB));
+        }
+      } else {
+        deferredByeGroup = pickByeFrom(allFighters);
+      }
     }
+  }
+
+  const activePoolGroups = deferredByeGroup
+    ? poolGroups.filter((g) => g !== deferredByeGroup)
+    : poolGroups;
+  const activeFighters = activePoolGroups.filter((g) => g.role === 'fighter');
+
+  const isPriorityGroup = (g: CornucopiaPoolGroup): boolean =>
+    Boolean(
+      (priorityKeys && priorityKeys.has(g.key)) ||
+        (alreadyMidLootedIds && g.free.some((t) => alreadyMidLootedIds.has(t.id))) ||
+        (satOutPrevRoundIds && g.free.some((t) => satOutPrevRoundIds.has(t.id)))
+    );
+
+  const hasAnyPriority =
+    Boolean(priorityKeys && priorityKeys.size > 0) ||
+    Boolean(alreadyMidLootedIds && alreadyMidLootedIds.size > 0) ||
+    Boolean(satOutPrevRoundIds && satOutPrevRoundIds.size > 0);
+
+  const fighterGroups = hasAnyPriority
+    ? [
+        ...shuffle(activeFighters.filter(isPriorityGroup)),
+        ...shuffle(activeFighters.filter((g) => !isPriorityGroup(g))),
+      ]
+    : shuffle(activeFighters);
+
+  const runPairingPass = (
+    order: CornucopiaPoolGroup[],
+    candidatesPool: CornucopiaPoolGroup[]
+  ) => {
+    for (const g of order) {
+      while (g.free.length > 0) {
+        const candidates = candidatesPool.filter(
+          (other) => other.key !== g.key && other.free.length > 0
+        );
+        if (candidates.length === 0) break;
+
+        const target = pickRandom(candidates);
+        const commitSelf = Math.min(g.free.length, 6 * target.free.length);
+        const commitTarget = Math.min(target.free.length, 6 * g.free.length);
+
+        const sideSelf = g.free.splice(0, commitSelf);
+        const sideTarget = target.free.splice(0, commitTarget);
+
+        engagements.push({
+          fighters: sideSelf,
+          enemies: sideTarget,
+          enemyRole: target.role,
+        });
+      }
+    }
+  };
+
+  runPairingPass(fighterGroups, activePoolGroups);
+
+  // If a deferred bye group was held back, check whether any overflow fighters remain to engage
+  if (deferredByeGroup && deferredByeGroup.free.length > 0) {
+    runPairingPass([deferredByeGroup], poolGroups);
   }
 
   const leftoverFighters = new Map<string, TributeState[]>();
@@ -5849,6 +5970,8 @@ export function resolveCornucopiaFight(
   const aliveFightersInit = fighters.filter((t) => t.alive);
   const aliveSwipersInit = swipers.filter((t) => t.alive);
   const satOutSwiperChaserIds = new Set<string>();
+  const midLootedTributeIds = new Set<string>();
+  let satOutPrevRoundIds = new Set<string>();
 
   // Round 1 (Dex-tiered matching: fighters & swipers match within same dex; unpaired fighters carry down to next dex tier).
   // Any fighters already stationed at the Cornucopia (e.g., camped there during a Restock) start in the pool
@@ -5923,7 +6046,9 @@ export function resolveCornucopiaFight(
       const { engagements, leftoverFighters, leftoverSwipers } =
         matchCornucopiaPoolGroups(
           poolGroups,
-          waveIdx === 0 && stationedPriorityKeys.size > 0 ? stationedPriorityKeys : undefined
+          waveIdx === 0 && stationedPriorityKeys.size > 0
+            ? { priorityKeys: stationedPriorityKeys }
+            : undefined
         );
 
       for (const [key, members] of leftoverFighters.entries()) {
@@ -6168,9 +6293,20 @@ export function resolveCornucopiaFight(
     }
 
     // Any fighters still without an opponent after all dex tiers pick Cornucopia loot this round
-    if (options.allowCornucopiaMidLoot) {
-      for (const unopposedGroup of carryOverFighters.values()) {
-        claimCornucopiaMidLoot(state, unopposedGroup, logs);
+    for (const unopposedGroup of carryOverFighters.values()) {
+      for (const t of unopposedGroup) {
+        if (t.alive) satOutPrevRoundIds.add(t.id);
+      }
+      if (options.allowCornucopiaMidLoot) {
+        const eligibleToLoot = unopposedGroup.filter(
+          (t) => t.alive && !midLootedTributeIds.has(t.id)
+        );
+        if (eligibleToLoot.length > 0) {
+          claimCornucopiaMidLoot(state, eligibleToLoot, logs);
+          for (const t of eligibleToLoot) {
+            midLootedTributeIds.add(t.id);
+          }
+        }
       }
     }
 
@@ -6322,6 +6458,10 @@ export function resolveCornucopiaFight(
     return side.filter((t) => t.alive);
   };
 
+  for (const id of satOutSwiperChaserIds) {
+    satOutPrevRoundIds.add(id);
+  }
+
   let roundParticipants = fighters.filter(
     (t) => t.alive && !isWoundedDown(t) && !fledFighterIds.has(t.id)
   );
@@ -6342,13 +6482,30 @@ export function resolveCornucopiaFight(
       })
     );
 
-    const { engagements, leftoverFighters } = matchCornucopiaPoolGroups(poolGroups);
+    const { engagements, leftoverFighters } = matchCornucopiaPoolGroups(poolGroups, {
+      alreadyMidLootedIds: midLootedTributeIds,
+      satOutPrevRoundIds,
+      allowTeamSplitIfAllLooted: Boolean(options.allowCornucopiaMidLoot),
+    });
 
-    if (options.allowCornucopiaMidLoot) {
-      for (const unopposedGroup of leftoverFighters.values()) {
-        claimCornucopiaMidLoot(state, unopposedGroup, logs);
+    const nextSatOutIds = new Set<string>();
+    for (const unopposedGroup of leftoverFighters.values()) {
+      for (const t of unopposedGroup) {
+        if (t.alive) nextSatOutIds.add(t.id);
+      }
+      if (options.allowCornucopiaMidLoot) {
+        const eligibleToLoot = unopposedGroup.filter(
+          (t) => t.alive && !midLootedTributeIds.has(t.id)
+        );
+        if (eligibleToLoot.length > 0) {
+          claimCornucopiaMidLoot(state, eligibleToLoot, logs);
+          for (const t of eligibleToLoot) {
+            midLootedTributeIds.add(t.id);
+          }
+        }
       }
     }
+    satOutPrevRoundIds = nextSatOutIds;
 
     if (engagements.length === 0) break;
 
@@ -9148,6 +9305,177 @@ export function clearTreeStandoff(state: EngineState, standoffId: string): void 
   }
 }
 
+function getTrackerJackerHiveDropSurviveChance(
+  dex: number,
+  isDropper: boolean
+): number {
+  const d = Math.min(4, dex);
+  if (d <= -2) return 0;
+  const baseAtZero = isDropper ? 0.3 : 0.2;
+  return Math.min(isDropper ? 0.9 : 0.8, Math.max(0, baseAtZero + d * 0.15));
+}
+
+function resolveDroppedTrackerJackerHive(
+  state: EngineState,
+  dropper: TributeState,
+  targets: TributeState[],
+  logs: LogEntry[],
+  phaseLabel: string,
+  context: 'tree_standoff' | 'ambush',
+  standoffLocation?: LocationId
+): { hiveKilled: TributeState[]; dropperSurvived: boolean } {
+  const swarmName = getArenaTheme(state.config.arenaThemeId).hazards.trackerJackersName;
+  const swarmModifier = swarmName.replace(/s$/i, '');
+  recordHazardEncounter(dropper);
+
+  const hiveKilled: TributeState[] = [];
+  for (const target of targets) {
+    if (!target.alive) continue;
+    recordHazardEncounter(target);
+    const surviveChance = getTrackerJackerHiveDropSurviveChance(target.dex, false);
+    if (rollChance(surviveChance)) {
+      logs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        text:
+          context === 'tree_standoff'
+            ? `${target.name} is stung repeatedly by the swarming ${swarmName} and flees from beneath the tree alive, reeling from the venom!`
+            : `${target.name} endures vicious ${swarmModifier} stings and scrambles out of the area alive.`,
+        involvedIds: [target.id],
+      });
+      addInsanityPoints(
+        state,
+        target,
+        2,
+        `${target.name} hallucinates wildly from ${swarmModifier} venom`,
+        logs,
+        phaseLabel
+      );
+    } else {
+      logs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        text: `${target.name} is overwhelmed by the swarming ${swarmName} and dies from the venom.`,
+        involvedIds: [target.id],
+      });
+      killTribute(
+        state,
+        target,
+        `killed by a ${swarmModifier} hive dropped by ${dropper.name}`,
+        phaseLabel,
+        logs,
+        dropper.id
+      );
+      hiveKilled.push(target);
+    }
+  }
+
+  let dropperSurvived = dropper.alive;
+  if (dropper.alive && !state.gameOver) {
+    const dropperSurviveChance = getTrackerJackerHiveDropSurviveChance(dropper.dex, true);
+    if (rollChance(dropperSurviveChance)) {
+      const escapeDestText =
+        standoffLocation !== undefined ? ` into ${locText(state, standoffLocation)}` : '';
+      logs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        text:
+          context === 'tree_standoff'
+            ? `${dropper.name} takes painful ${swarmModifier} stings while scrambling down from the tree, but manages to escape${escapeDestText}!`
+            : `${dropper.name} takes painful ${swarmModifier} stings while dropping the hive, but scrambles clear of the swarm alive.`,
+        involvedIds: [dropper.id],
+      });
+      addInsanityPoints(
+        state,
+        dropper,
+        2,
+        `${dropper.name} hallucinates wildly from ${swarmModifier} venom`,
+        logs,
+        phaseLabel
+      );
+      if (context === 'tree_standoff') {
+        recordCombatFlee(dropper);
+      }
+      dropperSurvived = dropper.alive;
+    } else {
+      logs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        text:
+          context === 'tree_standoff'
+            ? `The enraged ${swarmName} swarm back up the branches—${dropper.name} is stung mercilessly and dies from the lethal venom!`
+            : `The furious ${swarmName} turn back on ${dropper.name}, stinging ${getPronouns(dropper).obj} to death!`,
+        involvedIds: [dropper.id],
+      });
+      killTribute(
+        state,
+        dropper,
+        `stung to death by ${swarmName} after dropping the hive`,
+        phaseLabel,
+        logs
+      );
+      dropperSurvived = false;
+    }
+  }
+
+  return { hiveKilled, dropperSurvived };
+}
+
+function tryResolveTreeTrackerJackerHive(
+  state: EngineState,
+  standoff: TreeStandoffState,
+  climber: TributeState,
+  watchers: TributeState[],
+  logs: LogEntry[],
+  phaseLabel: string
+): boolean {
+  const biomeId = state.config.arenaThemeId;
+  if (biomeId !== 'classic' && biomeId !== 'jungle') return false;
+  if (standoff.checkedTrackerJackerHive) return false;
+  if (!climber.alive || climber.inTreeStandoffId !== standoff.id || state.gameOver) return false;
+  const aliveWatchers = watchers.filter((w) => w.alive);
+  if (aliveWatchers.length === 0) return false;
+
+  standoff.checkedTrackerJackerHive = true;
+  if (!rollChance(0.1)) return false;
+
+  const swarmName = getArenaTheme(biomeId).hazards.trackerJackersName;
+  const swarmModifier = swarmName.replace(/s$/i, '');
+  if (climber.int < 1) {
+    logs.push({
+      id: nextId('log'),
+      category: 'hazard',
+      text: `A ${swarmModifier} hive hangs in the branches near ${climber.name}, but ${climber.name} doesn't think to drop it onto ${formatTributeNames(aliveWatchers)} below.`,
+      involvedIds: [climber.id, ...aliveWatchers.map((w) => w.id)],
+    });
+    return false;
+  }
+
+  recordBadDeed(
+    climber,
+    aliveWatchers,
+    `Dropped a ${swarmModifier} hive from a tree onto ${formatTributeNames(aliveWatchers)}`
+  );
+  logs.push({
+    id: nextId('log'),
+    category: 'hazard',
+    text: `Spotting a ${swarmModifier} hive hanging in the branches above ${formatTributeNames(aliveWatchers)}, ${climber.name} breaks the nest loose and drops it straight down onto ${aliveWatchers.length === 1 ? getPronouns(aliveWatchers[0]).obj : 'them'}!`,
+    involvedIds: [climber.id, ...aliveWatchers.map((w) => w.id)],
+  });
+
+  resolveDroppedTrackerJackerHive(
+    state,
+    climber,
+    aliveWatchers,
+    logs,
+    phaseLabel,
+    'tree_standoff',
+    standoff.location
+  );
+  clearTreeStandoff(state, standoff.id);
+  return true;
+}
+
 export function resolvePendingTreeStandoffsPostCombat(
   state: EngineState,
   loc: LocationId,
@@ -9317,6 +9645,18 @@ export function resolvePendingTreeStandoffsPostCombat(
             });
           }
         }
+      }
+
+      // If still trapped in the tree with opponents waiting below, 10% chance of a Tracker Jacker hive in the tree
+      if (climber.alive && climber.inTreeStandoffId === standoff.id && !state.gameOver) {
+        tryResolveTreeTrackerJackerHive(
+          state,
+          standoff,
+          climber,
+          stayingWatchers,
+          logs,
+          phaseLabel
+        );
       }
     }
   }
@@ -9504,6 +9844,16 @@ export function handleTreeWatchersInterrupted(
         text: `${formatTributeNames(aliveAttackers)} ${pv(aliveAttackers, 'spots', 'spot')} ${climber.name} stuck ${intrTerrain.perchUpPhrase}, and without weapons that can reach, ${pv(aliveAttackers, 'takes', 'take')} over waiting ${intrTerrain.perchBelowPhrase}!`,
         involvedIds: [climber.id, ...aliveAttackers.map((a) => a.id)],
       });
+      if (climber.alive && climber.inTreeStandoffId === sId && !state.gameOver) {
+        tryResolveTreeTrackerJackerHive(
+          state,
+          standoff,
+          climber,
+          aliveAttackers,
+          logs,
+          phaseLabel
+        );
+      }
     }
   }
 }
@@ -12596,56 +12946,14 @@ export function resolveTributeEncounterForParty(
             involvedIds: [dropper.id, ...foundParty.map((f) => f.id)],
           });
 
-          recordHazardEncounter(dropper);
-          const hiveKilled: TributeState[] = [];
-          for (const target of foundParty) {
-            if (!target.alive) continue;
-            recordHazardEncounter(target);
-            const surviveChance =
-              target.dex <= 0
-                ? 0
-                : target.dex === 1
-                ? 0.25
-                : target.dex === 2
-                ? 0.5
-                : target.dex === 3
-                ? 0.75
-                : 1.0;
-            if (rollChance(surviveChance)) {
-              logs.push({
-                id: nextId('log'),
-                category: 'hazard',
-                text: `${target.name} endures vicious ${swarmName} stings and scrambles out of the area alive.`,
-                involvedIds: [target.id],
-              });
-              addInsanityPoints(
-                state,
-                target,
-                1,
-                `${target.name} hallucinates wildly from ${swarmName} venom`,
-                logs,
-                phaseLabel
-              );
-            } else {
-              logs.push({
-                id: nextId('log'),
-                category: 'hazard',
-                text: `${target.name} is overwhelmed by the swarming ${swarmName} and dies from the venom.`,
-                involvedIds: [target.id],
-              });
-              killTribute(
-                state,
-                target,
-                `killed by a ${swarmName} hive dropped by ${dropper.name}`,
-                phaseLabel,
-                logs,
-                dropper.id
-              );
-              hiveKilled.push(target);
-            }
-          }
-
-          resolveTrackerJackerSelfCheck(state, dropper, logs, phaseLabel);
+          const { hiveKilled } = resolveDroppedTrackerJackerHive(
+            state,
+            dropper,
+            foundParty,
+            logs,
+            phaseLabel,
+            'ambush'
+          );
           const survivingAmbushers = livingParty.filter((p) => p.alive);
           if (hiveKilled.length > 0 && survivingAmbushers.length > 0) {
             lootDefeatedLosers(

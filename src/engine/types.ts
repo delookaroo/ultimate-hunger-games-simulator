@@ -223,6 +223,7 @@ export interface TreeStandoffState {
   startedDayNumber: number;
   status: 'pending_regroup' | 'watching';
   abandonedByPartnerIds?: string[];
+  checkedTrackerJackerHive?: boolean;
 }
 
 export interface TributeState {
