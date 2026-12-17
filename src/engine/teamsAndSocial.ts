@@ -5865,10 +5865,14 @@ export function processPhaseInsanityEvents(
       1,
       (insanityLevel >= 2 ? 0.2 : 0.1) * weatherInsanityMult
     );
+    const wanderChance = Math.min(
+      1,
+      (insanityLevel >= 2 ? 0.1 : 0.05) * weatherInsanityMult
+    );
     const tp = getPronouns(t);
 
     // 1. Wandering off in paranoia (only when on a team)
-    if (t.teamId && state.teams[t.teamId] && rollChance(eventChance)) {
+    if (t.teamId && state.teams[t.teamId] && rollChance(wanderChance)) {
       const teamId = t.teamId;
       const team = state.teams[teamId];
       if (rollChance(0.25)) {
