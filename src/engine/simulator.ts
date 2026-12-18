@@ -1440,6 +1440,7 @@ function checkSameTeamOrEndgame(
 
   if (!allSameTeam && !allLivingInSameRomance) return false;
   state.inFinalePhase = true;
+  state.finalFightFormerAllyIds = living.map((t) => t.id);
   if (allLivingInSameRomance && living.length >= 3) {
     state.achievementFlags.tragicPolycule = true;
   }
@@ -1579,6 +1580,7 @@ function checkSameTeamOrEndgame(
   // Exactly 2 living tributes on the same team (or in the same romance)
   return resolveFinalTwoTributes(state, living[0], living[1], logs, phaseLabel, true);
   } finally {
+    state.finalFightFormerAllyIds = undefined;
     endDeferredRespectsAndFlush(state, logs);
   }
 }
@@ -2566,6 +2568,7 @@ function runArenaDisasterOrRestock(
     const twistIntensity = state.config.biomeTwistIntensity ?? 'standard';
     const twistMult = twistIntensity === 'off' ? 0 : twistIntensity === 'intense' ? 1.5 : 1;
 
+    state.deferImmediateMedicalTreatment = true;
     for (const vic of victims) {
       recordHazardEncounter(vic);
       const d = Math.max(-4, Math.min(4, vic.dex));
@@ -2643,7 +2646,9 @@ function runArenaDisasterOrRestock(
               daysRemaining: 4 - vic.initialStr * 0.5,
             },
             logs,
-            phaseLabel
+            phaseLabel,
+            undefined,
+            true
           );
         } else if (chosenEvent.injuryKind === 'hypothermia') {
           logs.push({
@@ -2664,7 +2669,9 @@ function runArenaDisasterOrRestock(
               daysRemaining: Math.max(1, 3 - vic.initialStr * 0.5),
             },
             logs,
-            phaseLabel
+            phaseLabel,
+            undefined,
+            true
           );
         } else if (chosenEvent.injuryKind === 'poison') {
           const poisonStats = shuffle<'str' | 'dex' | 'int' | 'cha'>(['str', 'dex', 'int', 'cha']).slice(0, 2) as [
@@ -2689,7 +2696,9 @@ function runArenaDisasterOrRestock(
               poisonStatPenalties: poisonStats,
             },
             logs,
-            phaseLabel
+            phaseLabel,
+            undefined,
+            true
           );
         } else if (chosenEvent.injuryKind === 'claw_gash' || chosenEvent.injuryKind === 'blunt') {
           const part = chooseWoundBodyPart(vic);
@@ -2717,7 +2726,9 @@ function runArenaDisasterOrRestock(
               daysRemaining: getWoundDuration(vic.initialStr),
             },
             logs,
-            phaseLabel
+            phaseLabel,
+            undefined,
+            true
           );
         } else {
           const part = chooseWoundBodyPart(vic);
@@ -2744,7 +2755,9 @@ function runArenaDisasterOrRestock(
               daysRemaining: getWoundDuration(vic.initialStr),
             },
             logs,
-            phaseLabel
+            phaseLabel,
+            undefined,
+            true
           );
         }
       } else {
@@ -2846,7 +2859,9 @@ function runArenaDisasterOrRestock(
               poisonStatPenalties: poisonStats,
             },
             logs,
-            phaseLabel
+            phaseLabel,
+            undefined,
+            true
           );
         } else if (eff === 'sinkhole_pull' || eff === 'crevasse_split') {
           const foodLost = Math.min(vic.treatedFood + vic.untreatedFood, twistIntensity === 'intense' ? 4 : 2);
@@ -2892,7 +2907,9 @@ function runArenaDisasterOrRestock(
               daysRemaining: Math.max(1, 3 - vic.initialStr * 0.5),
             },
             logs,
-            phaseLabel
+            phaseLabel,
+            undefined,
+            true
           );
         } else if (
           eff === 'spore_poison' &&
@@ -2919,7 +2936,9 @@ function runArenaDisasterOrRestock(
               poisonStatPenalties: poisonStats,
             },
             logs,
-            phaseLabel
+            phaseLabel,
+            undefined,
+            true
           );
         } else if (eff === 'monsoon_wash') {
           const washed = Math.min(vic.treatedFood + vic.untreatedFood, twistIntensity === 'intense' ? 4 : 3);
@@ -2942,7 +2961,9 @@ function runArenaDisasterOrRestock(
             1,
             `Hallucinogenic marsh fumes from ${chosenLocNarrative} cloud ${vic.name}'s mind`,
             logs,
-            phaseLabel
+            phaseLabel,
+            undefined,
+            true
           );
         } else if (eff === 'vine_snare' && vic.str <= 1 && rollChance(0.28 * twistMult)) {
           const bp = chooseWoundBodyPart(vic);
@@ -2966,7 +2987,9 @@ function runArenaDisasterOrRestock(
               daysRemaining: getWoundDuration(vic.initialStr),
             },
             logs,
-            phaseLabel
+            phaseLabel,
+            undefined,
+            true
           );
         } else if (eff === 'smog_corrode' && vic.armorId !== 'none' && rollChance(0.35 * twistMult)) {
           const curTier = ARMORS[vic.armorId]?.tier ?? 0;
@@ -3007,7 +3030,9 @@ function runArenaDisasterOrRestock(
                 daysRemaining: getWoundDuration(vic.initialStr),
               },
               logs,
-              phaseLabel
+              phaseLabel,
+              undefined,
+              true
             );
           }
         } else if (
@@ -3058,7 +3083,9 @@ function runArenaDisasterOrRestock(
               1,
               `Hallucinogenic fumes from the poisoned oasis rattle ${vic.name}'s mind`,
               logs,
-              phaseLabel
+              phaseLabel,
+              undefined,
+              true
             );
           }
         } else if (eff === 'glass_shrapnel') {
@@ -3090,7 +3117,9 @@ function runArenaDisasterOrRestock(
               1,
               `The roaring strobing lights and pitch-black sensory shock of the magnetic aurora deeply unsettle ${vic.name}`,
               logs,
-              phaseLabel
+              phaseLabel,
+              undefined,
+              true
             );
           }
         } else if (eff === 'cryo_scald') {
@@ -3114,7 +3143,9 @@ function runArenaDisasterOrRestock(
                 daysRemaining: Math.max(1, 3 - vic.initialStr * 0.5),
               },
               logs,
-              phaseLabel
+              phaseLabel,
+              undefined,
+              true
             );
           }
         } else if (eff === 'piranha_frenzy') {
@@ -3145,7 +3176,9 @@ function runArenaDisasterOrRestock(
                 daysRemaining: getWoundDuration(vic.initialStr),
               },
               logs,
-              phaseLabel
+              phaseLabel,
+              undefined,
+              true
             );
           }
         } else if (eff === 'ant_swarm') {
@@ -3208,7 +3241,9 @@ function runArenaDisasterOrRestock(
               1,
               `Being hunted across open rubble by crimson Peacekeeper drone spotlights rattles ${vic.name}'s nerves`,
               logs,
-              phaseLabel
+              phaseLabel,
+              undefined,
+              true
             );
           }
         }
@@ -3234,11 +3269,23 @@ function runArenaDisasterOrRestock(
             1,
             `Surviving the ${chosenEvent.eventName.toLowerCase()} leaves ${vic.name} deeply rattled`,
             logs,
-            phaseLabel
+            phaseLabel,
+            undefined,
+            true
           );
         }
       }
     }
+
+    state.deferImmediateMedicalTreatment = false;
+
+    // After the event resolves for every tribute, surviving tributes & allies can treat/dress wounds
+    tryTreatAllCriticalInjuriesImmediate(
+      state,
+      victims.filter((v) => v.alive),
+      logs,
+      phaseLabel
+    );
 
     finalizePendingCriticalDeaths(state, logs, phaseLabel, undefined, (allies, fallen) =>
       lootDefeatedLosers(state, allies, fallen, logs, phaseLabel)
@@ -3255,6 +3302,7 @@ function runArenaDisasterOrRestock(
       }
     }
   } finally {
+    state.deferImmediateMedicalTreatment = false;
     state.activeArenaEventSuicideContext = null;
   }
   const disasterDeaths = state.deathLog.slice(deathsBefore);
@@ -3329,6 +3377,7 @@ function runFinalEventAndBattle(
       .map((id) => state.tributes[id])
       .filter((t) => t.alive);
 
+    state.deferImmediateMedicalTreatment = true;
     for (const t of livingBefore) {
       if (t.location === 'cornucopia') {
         logs.push({
@@ -3368,10 +3417,20 @@ function runFinalEventAndBattle(
           1,
           `The terror of the final event pushes ${t.name}'s nerves to the edge`,
           logs,
-          phaseLabel
+          phaseLabel,
+          undefined,
+          true
         );
       }
     }
+    state.deferImmediateMedicalTreatment = false;
+
+    tryTreatAllCriticalInjuriesImmediate(
+      state,
+      livingBefore.filter((t) => t.alive),
+      logs,
+      phaseLabel
+    );
 
     const tryFinalEventMercyKill = () => {
       if (!state.lastFallenIntoMuttsOrFish || !chosen.mercyKillEnabled) {
@@ -3572,6 +3631,7 @@ function runFinalEventAndBattle(
       }
     }
   } finally {
+    state.deferImmediateMedicalTreatment = false;
     state.activeArenaEventSuicideContext = null;
     endDeferredRespectsAndFlush(state, logs);
   }
@@ -5178,99 +5238,164 @@ export function advanceSimulation(prevState: EngineState): {
         rollChance(bountyTriggerChance)
       ) {
         const maxKills = Math.max(...livingForTwists.map((t) => t.kills));
-        const candidates: { tribute: TributeState; reason: string; weight: number }[] = [];
+        const bountyPools: {
+          category: string;
+          categoryWeight: number;
+          entries: { tribute: TributeState; reason: string; weight: number }[];
+        }[] = [];
 
         // 1. Arena Kill Leader (2+ kills)
         if (maxKills >= 2) {
-          for (const t of livingForTwists.filter((x) => x.kills === maxKills)) {
-            candidates.push({
+          const killLeaderEntries = livingForTwists
+            .filter((x) => x.kills === maxKills)
+            .map((t) => ({
               tribute: t,
               reason: `Arena Kill Leader (${t.kills} kills)`,
-              weight: 3,
+              weight: 1,
+            }));
+          if (killLeaderEntries.length > 0) {
+            bountyPools.push({
+              category: 'kill_leader',
+              categoryWeight: 3,
+              entries: killLeaderEntries,
             });
           }
         }
 
         // 2. Despised Capitol Outcast (low popularity or bad karma)
+        const outcastEntries: { tribute: TributeState; reason: string; weight: number }[] = [];
         for (const t of livingForTwists) {
           const pop = computePopularityValue(state, t);
           const karma =
             (t.stats.goodDeedsPerformed ?? 0) - (t.stats.badDeedsCommitted ?? 0);
           if (pop <= 1 || karma <= -2) {
-            candidates.push({
+            outcastEntries.push({
               tribute: t,
               reason: 'Despised Capitol Outcast',
-              weight: 2,
+              weight: 1,
             });
           }
         }
+        if (outcastEntries.length > 0) {
+          bountyPools.push({
+            category: 'outcast',
+            categoryWeight: 2,
+            entries: outcastEntries,
+          });
+        }
 
-        // 3. Capitol Defiance / Mockery (bombed training <= 2 or negative interview spotlight, still alive past Day 2)
-        if (dayNum >= 3) {
-          for (const t of livingForTwists) {
-            if (
-              (typeof t.trainingScore === 'number' && t.trainingScore <= 2) ||
-              t.hadNegativeInterviewSpotlight
-            ) {
-              candidates.push({
-                tribute: t,
-                reason: 'Capitol Defiance & Interview Disgrace',
-                weight: 3,
-              });
-            }
+        // 3. Capitol Defiance / Mockery (prioritize tributes who were openly defiant against the Capitol in interviews)
+        const defianceEntries: { tribute: TributeState; reason: string; weight: number }[] = [];
+        for (const t of livingForTwists) {
+          const bombedTraining = typeof t.trainingScore === 'number' && t.trainingScore <= 2;
+          if (t.wasDefiantInInterview) {
+            defianceEntries.push({
+              tribute: t,
+              reason: bombedTraining
+                ? 'Open Capitol Defiance & Training Disgrace'
+                : 'Open Capitol Defiance During Interviews',
+              weight: 4,
+            });
+          } else if (dayNum >= 3 && (bombedTraining || t.hadNegativeInterviewSpotlight)) {
+            defianceEntries.push({
+              tribute: t,
+              reason: 'Capitol Defiance & Interview Disgrace',
+              weight: 1,
+            });
           }
+        }
+        if (defianceEntries.length > 0) {
+          bountyPools.push({
+            category: 'capitol_defiance',
+            categoryWeight: 3,
+            entries: defianceEntries,
+          });
         }
 
         // 4. Slayer of a Capitol Darling (killed high-popularity tribute >=7 or broke a romance)
+        const darlingSlayerEntries: { tribute: TributeState; reason: string; weight: number }[] = [];
         for (const t of livingForTwists) {
           if (t.killedCapitolDarling) {
-            candidates.push({
+            darlingSlayerEntries.push({
               tribute: t,
               reason: t.killedCapitolDarlingName
                 ? `Slayer of Capitol Darling ${t.killedCapitolDarlingName}`
                 : 'Slayer of a Capitol Darling',
-              weight: 4,
+              weight: 1,
             });
           }
+        }
+        if (darlingSlayerEntries.length > 0) {
+          bountyPools.push({
+            category: 'darling_slayer',
+            categoryWeight: 4,
+            entries: darlingSlayerEntries,
+          });
         }
 
         // 5. Passive / Camping Tribute (healthy, 0 kills, survived 3+ days or camouflaged — Capitol forces action)
         if (dayNum >= 4) {
+          const passiveEntries: { tribute: TributeState; reason: string; weight: number }[] = [];
           for (const t of livingForTwists) {
             if (t.kills === 0 && (t.criticalInjuries.length === 0 || t.isCamouflaged)) {
-              candidates.push({
+              passiveEntries.push({
                 tribute: t,
                 reason: t.isCamouflaged
                   ? 'Refusing Combat & Hiding in Camouflage'
                   : `Passive Arena Avoidance (0 Kills by Day ${dayNum})`,
-                weight: 2,
+                weight: 1,
               });
             }
+          }
+          if (passiveEntries.length > 0) {
+            bountyPools.push({
+              category: 'passive',
+              categoryWeight: 2,
+              entries: passiveEntries,
+            });
           }
         }
 
         // 6. Rule-Breaker / Gamemaker Spite (survived 2+ Arena Events unscathed or stole a rival's sponsor parachute)
+        const ruleBreakerEntries: { tribute: TributeState; reason: string; weight: number }[] = [];
         for (const t of livingForTwists) {
           if (t.stoleSponsorParachute) {
-            candidates.push({
+            ruleBreakerEntries.push({
               tribute: t,
               reason: 'Brazen Sponsor Parachute Heist',
               weight: 4,
             });
           } else if ((t.arenaEventsSurvivedCount ?? 0) >= 2 && t.criticalInjuries.length === 0) {
-            candidates.push({
+            ruleBreakerEntries.push({
               tribute: t,
               reason: `Gamemaker Spite (Survived ${t.arenaEventsSurvivedCount} Arena Events Unscathed)`,
               weight: 3,
             });
           }
         }
+        if (ruleBreakerEntries.length > 0) {
+          bountyPools.push({
+            category: 'rule_breaker',
+            categoryWeight: 3.5,
+            entries: ruleBreakerEntries,
+          });
+        }
 
-        if (candidates.length > 0) {
-          const totalW = candidates.reduce((acc, c) => acc + c.weight, 0);
+        if (bountyPools.length > 0) {
+          const totalPoolW = bountyPools.reduce((acc, p) => acc + p.categoryWeight, 0);
+          let pr = Math.random() * totalPoolW;
+          let pickedPool = bountyPools[0];
+          for (const pool of bountyPools) {
+            pr -= pool.categoryWeight;
+            if (pr <= 0) {
+              pickedPool = pool;
+              break;
+            }
+          }
+          const totalW = pickedPool.entries.reduce((acc, c) => acc + c.weight, 0);
           let r = Math.random() * totalW;
-          let picked = candidates[0];
-          for (const c of candidates) {
+          let picked = pickedPool.entries[0];
+          for (const c of pickedPool.entries) {
             r -= c.weight;
             if (r <= 0) {
               picked = c;
@@ -5283,10 +5408,18 @@ export function advanceSimulation(prevState: EngineState): {
           target.capitolBountyReason = reason;
           target.capitolBountyDaysActive = 0;
           target.capitolBountyEscalated = false;
+          const livingAlliesCount = target.teamId
+            ? getTeamMembers(state, target.teamId).filter((m) => m.alive && m.id !== target.id)
+                .length
+            : 0;
+          const alliesNervousClause =
+            livingAlliesCount >= 2
+              ? `, and allies eye ${getPronouns(target).obj} nervously`
+              : '';
           introLogs.push({
             id: nextId('log'),
             category: 'gamemaker',
-            text: `Capitol Bounty Declared! Looking to stir the arena, the Gamemakers place a public bounty on ${target.name} (${reason})—eliminating ${getPronouns(target).obj} promises huge sponsor rewards${bountyFundRewardNote}, and allies eye ${getPronouns(target).obj} nervously!`,
+            text: `Capitol Bounty Declared! Looking to stir the arena, the Gamemakers place a public bounty on ${target.name} (${reason})—eliminating ${getPronouns(target).obj} promises huge sponsor rewards${bountyFundRewardNote}${alliesNervousClause}!`,
             involvedIds: [target.id],
           });
         }
@@ -6072,10 +6205,18 @@ export function advanceSimulation(prevState: EngineState): {
                     daysRemaining: getIllnessDuration(m.initialStr),
                   },
                   locLogs,
-                  phaseLabel
+                  phaseLabel,
+                  undefined,
+                  true
                 );
               }
             }
+            tryTreatAllCriticalInjuriesImmediate(
+              state,
+              snowExposed.filter((m) => m.alive),
+              locLogs,
+              phaseLabel
+            );
           }
           processHealingHalfDay(state, locLogs, phaseLabel, loc);
         }
@@ -6529,11 +6670,19 @@ export function advanceSimulation(prevState: EngineState): {
                   daysRemaining: getIllnessDuration(m.initialStr),
                 },
                 locLogs,
-                phaseLabel
+                phaseLabel,
+                undefined,
+                true
               );
             }
           }
         }
+        tryTreatAllCriticalInjuriesImmediate(
+          state,
+          allPartiesInLoc.flatMap((party) => party.filter((m) => m.alive)),
+          locLogs,
+          phaseLabel
+        );
       }
 
       // Step 2 (Lockstep): All nocturnal random encounters first, then all nocturnal tribute encounters (with Parachute Contest loot transfer)
@@ -7281,10 +7430,14 @@ export function applyGamemakerAction(
       typeof state.config.donationThreshold === 'number' && state.config.donationThreshold > 0
         ? ` and +${state.config.donationThreshold} sponsor funds`
         : '';
+    const livingAlliesCount = target.teamId
+      ? getTeamMembers(state, target.teamId).filter((m) => m.alive && m.id !== target.id).length
+      : 0;
+    const alliesRecoilClause = livingAlliesCount >= 2 ? 'allies recoil, and ' : '';
     logEntry = {
       id: nextId('log'),
       category: 'gamemaker',
-      text: `Capitol Bounty Declared! The Gamemakers place a live bounty on ${target.name} (${reason})—betrayal odds double, allies recoil, and whoever kills ${getPronouns(target).obj} wins massive sponsor favor (+5 popularity${fundNote})!`,
+      text: `Capitol Bounty Declared! The Gamemakers place a live bounty on ${target.name} (${reason})—betrayal odds double, ${alliesRecoilClause}whoever kills ${getPronouns(target).obj} wins massive sponsor favor (+5 popularity${fundNote})!`,
       involvedIds: [target.id],
     };
   } else if (action.type === 'clear_bounty') {

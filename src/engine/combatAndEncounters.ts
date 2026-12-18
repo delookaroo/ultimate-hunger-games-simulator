@@ -4479,7 +4479,6 @@ function tryPreCombatDefection(
         );
         biggerSide.push(defector);
         const leaderConsequences = applyHatedJoinLeaderConsequences(defectHateStatus, state);
-        recordGoodDeed(biggerLeaderBefore, defector, state, 'accepting their defection');
         recordBetrayal(state, {
           phaseLabel,
           betrayer: defector,
@@ -5027,7 +5026,6 @@ export function resolveTeamVsTeamCombat(
           performMidFightMerge(pSide, tSide, pLead, tLead, false);
           break;
         } else {
-          recordBadDeed(tLead, pLead, `Rejected ${pLead.name}'s alliance offer`);
           if (tAct === 'run') {
             logs.push({
               id: nextId('log'),
@@ -6731,9 +6729,6 @@ export function resolveCornucopiaFight(
             ),
           });
         } else {
-          if (!evilFake) {
-            recordBadDeed(tLeader, pLeader, `Rejected ${pLeader.name}'s alliance offer`);
-          }
           const grudgeInfo = getKilledAllyGrudgeInfo(state, persuaderFull, targetFull);
           const grudgeTail =
             grudgeInfo.murderedAllyNames.length > 0
@@ -8681,7 +8676,6 @@ export function resolveChaseWithOptionalTrapLure(
           ],
         });
       } else {
-        recordBadDeed(chaserLeader, standLeader, `Rejected ${standLeader.name}'s alliance offer`);
         logs.push({
           id: nextId('log'),
           category: 'combat',
@@ -9168,49 +9162,21 @@ function attemptSoloCampSkimming(
       thief.medicinalHerbs += 1;
       stolenDesc = 'a bundle of medicinal herbs';
     }
-    const unbandaged = thief.criticalInjuries.find((c) => c.kind === 'wound' && !c.isBandaged);
-    if (unbandaged) {
-      tryBandageWound(state, thief, unbandaged, logs);
-    }
   } else if (chosenNeed === 'ointment') {
     const victim = fullCampOwners.find((m) => m.ointment > 0)!;
     victim.ointment -= 1;
-    const poisonIdx = thief.criticalInjuries.findIndex((c) => c.kind === 'poison');
-    if (state.config.healingCriticalInjuriesEnabled && poisonIdx >= 0) {
-      thief.criticalInjuries.splice(poisonIdx, 1);
-      recalculateStats(state, thief);
-      stolenDesc = 'a jar of ointment (immediately treating their poison)';
-    } else {
-      thief.ointment += 1;
-      stolenDesc = 'a jar of ointment';
-    }
+    thief.ointment += 1;
+    stolenDesc = 'a jar of ointment';
   } else if (chosenNeed === 'antibiotics') {
     const victim = fullCampOwners.find((m) => m.antibiotics > 0)!;
     victim.antibiotics -= 1;
-    const sickIdx = thief.criticalInjuries.findIndex(
-      (c) => c.kind === 'illness' || c.kind === 'infection'
-    );
-    if (state.config.healingCriticalInjuriesEnabled && sickIdx >= 0) {
-      thief.criticalInjuries.splice(sickIdx, 1);
-      recalculateStats(state, thief);
-      stolenDesc = 'a dose of antibiotics (immediately taking it)';
-    } else {
-      thief.antibiotics += 1;
-      stolenDesc = 'a dose of antibiotics';
-    }
+    thief.antibiotics += 1;
+    stolenDesc = 'a dose of antibiotics';
   } else if (chosenNeed === 'antipsychotics') {
     const victim = fullCampOwners.find((m) => m.antipsychotics > 0)!;
     victim.antipsychotics -= 1;
-    const insanityIdx = thief.criticalInjuries.findIndex((c) => c.kind === 'insanity');
-    if (state.config.healingCriticalInjuriesEnabled && insanityIdx >= 0) {
-      thief.insanityPoints = Math.max(0, thief.insanityPoints - thief.insanityThreshold);
-      thief.criticalInjuries.splice(insanityIdx, 1);
-      recalculateStats(state, thief);
-      stolenDesc = 'antipsychotic pills (immediately taking them to steady their mind)';
-    } else {
-      thief.antipsychotics += 1;
-      stolenDesc = 'antipsychotic pills';
-    }
+    thief.antipsychotics += 1;
+    stolenDesc = 'antipsychotic pills';
   } else {
     const candidates = livingDefenders
       .filter(
@@ -9250,6 +9216,15 @@ function attemptSoloCampSkimming(
         ]),
     involvedIds: [thief.id, ...livingDefenders.map((m) => m.id)],
   });
+
+  if (
+    chosenNeed === 'bandages' ||
+    chosenNeed === 'ointment' ||
+    chosenNeed === 'antibiotics' ||
+    chosenNeed === 'antipsychotics'
+  ) {
+    tryTreatAllCriticalInjuriesImmediate(state, [thief], logs, phaseLabel);
+  }
 }
 
 export interface NightFireEncounterOptions {
@@ -9329,46 +9304,60 @@ function resolveDroppedTrackerJackerHive(
   recordHazardEncounter(dropper);
 
   const hiveKilled: TributeState[] = [];
-  for (const target of targets) {
-    if (!target.alive) continue;
-    recordHazardEncounter(target);
-    const surviveChance = getTrackerJackerHiveDropSurviveChance(target.dex, false);
-    if (rollChance(surviveChance)) {
-      logs.push({
-        id: nextId('log'),
-        category: 'hazard',
-        text:
-          context === 'tree_standoff'
-            ? `${target.name} is stung repeatedly by the swarming ${swarmName} and flees from beneath the tree alive, reeling from the venom!`
-            : `${target.name} endures vicious ${swarmModifier} stings and scrambles out of the area alive.`,
-        involvedIds: [target.id],
-      });
-      addInsanityPoints(
-        state,
-        target,
-        2,
-        `${target.name} hallucinates wildly from ${swarmModifier} venom`,
-        logs,
-        phaseLabel
-      );
-    } else {
-      logs.push({
-        id: nextId('log'),
-        category: 'hazard',
-        text: `${target.name} is overwhelmed by the swarming ${swarmName} and dies from the venom.`,
-        involvedIds: [target.id],
-      });
-      killTribute(
-        state,
-        target,
-        `killed by a ${swarmModifier} hive dropped by ${dropper.name}`,
-        phaseLabel,
-        logs,
-        dropper.id
-      );
-      hiveKilled.push(target);
+  const prevDeferMed = state.deferImmediateMedicalTreatment;
+  state.deferImmediateMedicalTreatment = true;
+  try {
+    for (const target of targets) {
+      if (!target.alive) continue;
+      recordHazardEncounter(target);
+      const surviveChance = getTrackerJackerHiveDropSurviveChance(target.dex, false);
+      if (rollChance(surviveChance)) {
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text:
+            context === 'tree_standoff'
+              ? `${target.name} is stung repeatedly by the swarming ${swarmName} and flees from beneath the tree alive, reeling from the venom!`
+              : `${target.name} endures vicious ${swarmModifier} stings and scrambles out of the area alive.`,
+          involvedIds: [target.id],
+        });
+        addInsanityPoints(
+          state,
+          target,
+          2,
+          `${target.name} hallucinates wildly from ${swarmModifier} venom`,
+          logs,
+          phaseLabel,
+          undefined,
+          true
+        );
+      } else {
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text: `${target.name} is overwhelmed by the swarming ${swarmName} and dies from the venom.`,
+          involvedIds: [target.id],
+        });
+        killTribute(
+          state,
+          target,
+          `killed by a ${swarmModifier} hive dropped by ${dropper.name}`,
+          phaseLabel,
+          logs,
+          dropper.id
+        );
+        hiveKilled.push(target);
+      }
     }
+  } finally {
+    state.deferImmediateMedicalTreatment = prevDeferMed;
   }
+  tryTreatAllCriticalInjuriesImmediate(
+    state,
+    targets.filter((t) => t.alive),
+    logs,
+    phaseLabel
+  );
 
   let dropperSurvived = dropper.alive;
   if (dropper.alive && !state.gameOver) {
@@ -9636,7 +9625,6 @@ export function resolvePendingTreeStandoffsPostCombat(
               involvedIds: [climber.id, ...stayingWatchers.map((w) => w.id)],
             });
           } else {
-            recordBadDeed(watcherLeader, climber, `Rejected ${climber.name}'s alliance offer`);
             logs.push({
               id: nextId('log'),
               category: 'social',
@@ -9803,8 +9791,6 @@ export function handleTreeWatchersInterrupted(
       });
       clearTreeStandoff(state, sId);
       continue;
-    } else if (canOffer) {
-      recordBadDeed(attackerLeader, climber, `Rejected ${climber.name}'s alliance offer`);
     }
 
     // Not allied: check if new party has in-range weapon
@@ -10381,6 +10367,9 @@ export function resolveRandomEncounterForParty(
   const biomeId = theme.id;
   if (preRoll.kind === 'jabber_jays') {
     const pNames = formatTributeNames(activeParty);
+    const prevDeferMed = state.deferImmediateMedicalTreatment;
+    state.deferImmediateMedicalTreatment = true;
+    try {
     if (biomeId === 'desert') {
       // Wholly new Desert Hazard: Blistering Heat Mirage
       forcedMutualSpot = true;
@@ -10423,7 +10412,9 @@ export function resolveRandomEncounterForParty(
             1,
             `${p.name} hallucinates wildly in a blistering desert heat mirage`,
             logs,
-            phaseLabel
+            phaseLabel,
+            undefined,
+            true
           );
         }
       }
@@ -10456,7 +10447,9 @@ export function resolveRandomEncounterForParty(
             1,
             `${p.name} suffers sensory-deprivation panic in a subzero tundra whiteout`,
             logs,
-            phaseLabel
+            phaseLabel,
+            undefined,
+            true
           );
           if (p.alive && !insulated && rollChance(0.4)) {
             logs.push({
@@ -10475,7 +10468,9 @@ export function resolveRandomEncounterForParty(
                 daysRemaining: 2,
               },
               logs,
-              phaseLabel
+              phaseLabel,
+              undefined,
+              true
             );
           } else if (p.alive && (p.treatedFood >= 2 || p.untreatedFood >= 2)) {
             if (p.untreatedFood >= 2) p.untreatedFood -= 2;
@@ -10515,7 +10510,9 @@ export function resolveRandomEncounterForParty(
             1,
             `${p.name} inhales hallucinogenic jungle spores`,
             logs,
-            phaseLabel
+            phaseLabel,
+            undefined,
+            true
           );
           if (p.alive && rollChance(0.35)) {
             const poisonStats = shuffle<StatKey>(['str', 'dex', 'int', 'cha']).slice(0, 2) as [
@@ -10538,7 +10535,9 @@ export function resolveRandomEncounterForParty(
                 poisonStatPenalties: poisonStats,
               },
               logs,
-              phaseLabel
+              phaseLabel,
+              undefined,
+              true
             );
           }
         }
@@ -10572,7 +10571,9 @@ export function resolveRandomEncounterForParty(
             1,
             `${p.name} is rattled by the deafening corrupted Capitol siren broadcast`,
             logs,
-            phaseLabel
+            phaseLabel,
+            undefined,
+            true
           );
         }
       }
@@ -10595,11 +10596,22 @@ export function resolveRandomEncounterForParty(
             1,
             `${p.name} is tormented by the ${jayName}' mimicry`,
             logs,
-            phaseLabel
+            phaseLabel,
+            undefined,
+            true
           );
         }
       }
     }
+    } finally {
+      state.deferImmediateMedicalTreatment = prevDeferMed;
+    }
+    tryTreatAllCriticalInjuriesImmediate(
+      state,
+      activeParty.filter((p) => p.alive),
+      logs,
+      phaseLabel
+    );
     if (preRoll.gamemakerForced && !preRoll.isGood) {
       for (const m of activeParty) {
         if (m.alive) m.survivedGamemakerThreat = true;
@@ -10616,6 +10628,9 @@ export function resolveRandomEncounterForParty(
     }
 
     const pNames = formatTributeNames(activeParty);
+    const prevDeferMed = state.deferImmediateMedicalTreatment;
+    state.deferImmediateMedicalTreatment = true;
+    try {
     if (biomeId === 'desert') {
       // Wholly new Desert Hazard: Blinding Alkali Dust Devil
       forcedMutualSpot = true;
@@ -10677,7 +10692,9 @@ export function resolveRandomEncounterForParty(
               daysRemaining: 2,
             },
             logs,
-            phaseLabel
+            phaseLabel,
+            undefined,
+            true
           );
         }
       }
@@ -10734,7 +10751,9 @@ export function resolveRandomEncounterForParty(
               daysRemaining: getWoundDuration(p.initialStr),
             },
             logs,
-            phaseLabel
+            phaseLabel,
+            undefined,
+            true
           );
         }
       }
@@ -10802,11 +10821,23 @@ export function resolveRandomEncounterForParty(
               daysRemaining: getWoundDuration(p.initialStr),
             },
             logs,
-            phaseLabel
+            phaseLabel,
+            undefined,
+            true
           );
         }
       }
     }
+    } finally {
+      state.deferImmediateMedicalTreatment = prevDeferMed;
+    }
+
+    tryTreatAllCriticalInjuriesImmediate(
+      state,
+      activeParty.filter((p) => p.alive),
+      logs,
+      phaseLabel
+    );
 
     if (preRoll.gamemakerForced && !preRoll.isGood) {
       for (const m of activeParty) {
@@ -12828,9 +12859,6 @@ export function resolveTributeEncounterForParty(
               ),
             });
           } else {
-            if (!evilFakeFromA) {
-              recordBadDeed(leaderB, leaderA, `Rejected ${leaderA.name}'s alliance offer`);
-            }
             const grudgeInfo = getKilledAllyGrudgeInfo(state, livingParty, foundParty);
             const grudgeTail =
               grudgeInfo.murderedAllyNames.length > 0
@@ -13497,9 +13525,6 @@ export function resolveTributeEncounterForParty(
           });
           emitFailedDefectorsSlipAway('Left out of the truce by both sides');
         } else {
-          if (!evilFake) {
-            recordBadDeed(tLeader, pLeader, `Rejected ${pLeader.name}'s alliance offer`);
-          }
           const grudgeInfo = getKilledAllyGrudgeInfo(state, persuaderParty, targetParty);
           const grudgeTail =
             grudgeInfo.murderedAllyNames.length > 0

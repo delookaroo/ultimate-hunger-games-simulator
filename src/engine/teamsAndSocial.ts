@@ -774,7 +774,8 @@ function maybeRollSecretAffairIntimacy(
   partnerB: TributeState,
   cheatedNames: string,
   logs: LogEntry[],
-  hadSexTonightWith?: Map<string, string[]>
+  hadSexTonightWith?: Map<string, string[]>,
+  opts?: { spottedByWitness?: boolean }
 ): boolean {
   const intimacyChance = Math.min(
     1,
@@ -793,14 +794,21 @@ function maybeRollSecretAffairIntimacy(
     incrementRomanceIntimacy(linkedRom, activeMembers);
   }
 
+  const spottedByWitness = Boolean(opts?.spottedByWitness);
   let text: string;
   if (activeMembers.length >= 3) {
     const names = formatTributeNames(activeMembers);
-    text = pickRandom([
-      `${names} slip away from camp undetected to have secret group sex together behind ${cheatedNames}'s back.`,
-      `Under cover of darkness, ${names} sneak past their sleeping allies to share a secret, passionate night together without ${cheatedNames} knowing.`,
-      `${names} evade notice in the shadows and secretly tangle together away from camp, hiding their affair from ${cheatedNames}.`,
-    ]);
+    text = spottedByWitness
+      ? pickRandom([
+          `${names} slip away from camp to have secret group sex together behind ${cheatedNames}'s back.`,
+          `Under cover of darkness, ${names} sneak away from camp to share a secret, passionate night together behind ${cheatedNames}'s back.`,
+          `${names} steal into the shadows and secretly tangle together away from camp, hiding their affair from ${cheatedNames}.`,
+        ])
+      : pickRandom([
+          `${names} slip away from camp undetected to have secret group sex together behind ${cheatedNames}'s back.`,
+          `Under cover of darkness, ${names} sneak past their sleeping allies to share a secret, passionate night together without ${cheatedNames} knowing.`,
+          `${names} evade notice in the shadows and secretly tangle together away from camp, hiding their affair from ${cheatedNames}.`,
+        ]);
   } else {
     const prevA = hadSexTonightWith?.get(partnerA.id) ?? [];
     const prevB = hadSexTonightWith?.get(partnerB.id) ?? [];
@@ -813,11 +821,17 @@ function maybeRollSecretAffairIntimacy(
     } else if (prevB.length > 0) {
       text = `Later that same night after already having sex with ${formatNameList(prevB)}, ${partnerB.name} slips away from camp in secret to have sex with ${partnerA.name} too!`;
     } else {
-      text = pickRandom([
-        `${partnerA.name} and ${partnerB.name} slip away from camp undetected to have sex in secret behind ${cheatedNames}'s back.`,
-        `Under cover of darkness, ${partnerA.name} and ${partnerB.name} sneak past their sleeping allies to share a secret, passionate night together without ${cheatedNames} knowing.`,
-        `${partnerA.name} and ${partnerB.name} evade notice in the shadows and secretly make love away from camp, hiding it from ${cheatedNames}.`,
-      ]);
+      text = spottedByWitness
+        ? pickRandom([
+            `${partnerA.name} and ${partnerB.name} slip away from camp to have sex in secret behind ${cheatedNames}'s back.`,
+            `Under cover of darkness, ${partnerA.name} and ${partnerB.name} sneak away from camp to share a secret, passionate night together behind ${cheatedNames}'s back.`,
+            `${partnerA.name} and ${partnerB.name} steal into the shadows and secretly make love away from camp, hiding it from ${cheatedNames}.`,
+          ])
+        : pickRandom([
+            `${partnerA.name} and ${partnerB.name} slip away from camp undetected to have sex in secret behind ${cheatedNames}'s back.`,
+            `Under cover of darkness, ${partnerA.name} and ${partnerB.name} sneak past their sleeping allies to share a secret, passionate night together without ${cheatedNames} knowing.`,
+            `${partnerA.name} and ${partnerB.name} evade notice in the shadows and secretly make love away from camp, hiding it from ${cheatedNames}.`,
+          ]);
     }
   }
 
@@ -1006,8 +1020,6 @@ export function applyPreGameRelationships(
     if (!a || !b || a.id === b.id) continue;
     if (a.loverId || b.loverId) continue;
     addRomanticLink(a, b);
-    recordGoodDeed(a, b, state, `Entered the arena as ${b.name}'s loyal partner`);
-    recordGoodDeed(b, a, state, `Entered the arena as ${a.name}'s loyal partner`);
     state.romanceHistory.push(
       createOfficialRomanceRecord(a, b, 'Before the Games', 0)
     );
@@ -1033,8 +1045,6 @@ export function applyPreGameRelationships(
     const a = state.tributes[rel.tributeAId];
     const b = state.tributes[rel.tributeBId];
     if (!a || !b || a.id === b.id) continue;
-    recordGoodDeed(a, b, state, `Entered the arena allied with ${b.name}`);
-    recordGoodDeed(b, a, state, `Entered the arena allied with ${a.name}`);
     if (!customTeamsMode) {
       linkIntoTeam(a, b, 'Pre-game alliance');
     }
@@ -3440,6 +3450,63 @@ function resolveSecretAffairStealthCheck(
       }
     }
 
+    const dedupedOldPartnersWitness =
+      allOldPartners.length > 0
+        ? allOldPartners
+        : [oldPartnerA, oldPartnerB].filter(
+            (p, idx, arr): p is TributeState =>
+              Boolean(p) && arr.findIndex((x) => x?.id === p?.id) === idx
+          );
+    const cheatedNamesWitness = formatTributeNames(dedupedOldPartnersWitness);
+
+    const logNewSpottedSecretAffairStart = (
+      affairRec: SecretAffairState,
+      startCtx: { scenarios: RomanceSpecialScenario[]; messageNote: string },
+      cheatedForText: string,
+      oldA: TributeState | undefined,
+      oldB: TributeState | undefined
+    ): void => {
+      const nightDeed = findNightGoodDeedBetween(state, partnerA, partnerB);
+      const goodGuilt = getGoodAffairGuiltNote([partnerA, partnerB]);
+      const startText =
+        (nightDeed
+          ? (() => {
+              const deedActor = state.tributes[nightDeed.actorId];
+              const deedTarget = state.tributes[nightDeed.targetId];
+              return `After ${deedActor?.name ?? partnerA.name} helped ${deedTarget?.name ?? partnerB.name} by ${nightDeed.deedLabel} earlier tonight, ${partnerA.name} and ${partnerB.name} slip away from camp to begin a secret affair behind ${cheatedForText}'s back.`;
+            })()
+          : pickRandom([
+              `${partnerA.name} and ${partnerB.name} slip away from camp to begin a secret affair behind ${cheatedForText}'s back.`,
+              `Under cover of darkness, ${partnerA.name} and ${partnerB.name} sneak off together to start a secret affair behind ${cheatedForText}'s back.`,
+              `${partnerA.name} and ${partnerB.name} steal away from camp to begin a covert affair behind ${cheatedForText}'s back.`,
+            ])) + goodGuilt;
+      logs.push({
+        id: nextId('log'),
+        category: 'social',
+        text: startText + startCtx.messageNote,
+        involvedIds: [partnerA.id, partnerB.id],
+      });
+      const linkedRomStart = findRomanceRecordForSecretAffair(state, affairRec);
+      if (linkedRomStart) {
+        awardLoverKillerRomanceSpotlightIfApplicable(
+          state,
+          partnerA,
+          partnerB,
+          logs,
+          linkedRomStart
+        );
+      }
+      awardCheatingCapitolSpotlight(
+        state,
+        partnerA,
+        partnerB,
+        oldA,
+        oldB,
+        logs,
+        affairRec
+      );
+    };
+
     // Helper to enroll any witness(es) who got seduced into joining the secret affair
     let affairRecForJoin = existingAffair;
     let startedNewAffairForJoin = false;
@@ -3474,8 +3541,14 @@ function resolveSecretAffairStealthCheck(
           partnerA,
           partnerB,
           phaseLabel,
-          secretStartCtx.scenarios,
-          logs
+          secretStartCtx.scenarios
+        );
+        logNewSpottedSecretAffairStart(
+          affairRecForJoin,
+          secretStartCtx,
+          cheatedNamesWitness,
+          oldPartnerA,
+          oldPartnerB
         );
       }
 
@@ -3549,26 +3622,14 @@ function resolveSecretAffairStealthCheck(
         }
       }
       const joinedNames = formatTributeNames(joinedAffairNow);
-      const guiltNote = getGoodAffairGuiltNote(
-        startedNewAffairForJoin ? [...affairMembers] : joinedAffairNow
-      );
+      const guiltNote = getGoodAffairGuiltNote(joinedAffairNow);
       logs.push({
         id: nextId('log'),
         category: 'social',
         text: `${joinedNames} ${pv(joinedAffairNow, 'catches', 'catch')} ${existingNamesBeforeJoin} in a secret affair—but instead of exposing them, ${existingNamesBeforeJoin} ${affairMembers.length - joinedAffairNow.length === 1 ? 'seduces' : 'seduce'} ${joinedNames} into joining the secret affair!${guiltNote}`,
         involvedIds: [...affairMembers.map((m) => m.id)],
       });
-      if (startedNewAffairForJoin) {
-        awardCheatingCapitolSpotlight(
-          state,
-          partnerA,
-          partnerB,
-          oldPartnerA,
-          oldPartnerB,
-          logs,
-          affairRecForJoin
-        );
-      }
+      void startedNewAffairForJoin;
     }
 
     const activeExistingAffair = affairRecForJoin ?? existingAffair;
@@ -3709,10 +3770,14 @@ function resolveSecretAffairStealthCheck(
       }
 
       // Ensure secret affair exists since at least one partner was not convinced
-      let affairRec = existingAffair;
+      let affairRec = activeExistingAffair;
       const startedNewAffairHere = !affairRec;
+      let secretStartCtxHere: { scenarios: RomanceSpecialScenario[]; messageNote: string } = {
+        scenarios: [],
+        messageNote: '',
+      };
       if (!affairRec) {
-        const secretStartCtx = getRomanceHistoryContext(state, partnerA, partnerB);
+        secretStartCtxHere = getRomanceHistoryContext(state, partnerA, partnerB);
         if (livingOldA) {
           recordAffairStat(partnerA, partnerB.name, livingOldA.name, phaseLabel);
         }
@@ -3726,8 +3791,7 @@ function resolveSecretAffairStealthCheck(
           partnerA,
           partnerB,
           phaseLabel,
-          secretStartCtx.scenarios,
-          logs
+          secretStartCtxHere.scenarios
         );
       }
       for (const w of silencedNow) {
@@ -3752,6 +3816,13 @@ function resolveSecretAffairStealthCheck(
           if (!livingOldB && livingOldA) {
             recordBadDeed(partnerB, livingOldA, `Had a secret affair with ${partnerA.name} behind ${livingOldA.name}'s back`);
           }
+          logNewSpottedSecretAffairStart(
+            affairRec,
+            secretStartCtxHere,
+            cheatedNamesWitness,
+            livingOldA,
+            livingOldB
+          );
         }
 
         const witnessNames = formatTributeNames(exposedBy);
@@ -3814,17 +3885,6 @@ function resolveSecretAffairStealthCheck(
             ...exposedBy.map((w) => w.id),
           ],
         });
-        if (startedNewAffairHere) {
-          awardCheatingCapitolSpotlight(
-            state,
-            partnerA,
-            partnerB,
-            livingOldA,
-            livingOldB,
-            logs,
-            affairRec
-          );
-        }
         exonerateAffairWhistleblowers(
           state,
           convincedPartner,
@@ -3859,6 +3919,25 @@ function resolveSecretAffairStealthCheck(
           Boolean(p) && arr.findIndex((x) => x?.id === p?.id) === idx
       );
       const unconvincedNames = formatTributeNames(unconvincedPartners);
+      if (startedNewAffairHere) {
+        logNewSpottedSecretAffairStart(
+          affairRec,
+          secretStartCtxHere,
+          unconvincedNames,
+          livingOldA,
+          livingOldB
+        );
+      }
+      maybeRollSecretAffairIntimacy(
+        state,
+        affairRec,
+        partnerA,
+        partnerB,
+        unconvincedNames,
+        logs,
+        hadSexTonightWith,
+        { spottedByWitness: true }
+      );
       logs.push({
         id: nextId('log'),
         category: 'social',
@@ -3870,26 +3949,6 @@ function resolveSecretAffairStealthCheck(
           ...exposedBy.map((w) => w.id),
         ],
       });
-      if (startedNewAffairHere) {
-        awardCheatingCapitolSpotlight(
-          state,
-          partnerA,
-          partnerB,
-          livingOldA,
-          livingOldB,
-          logs,
-          affairRec
-        );
-      }
-      maybeRollSecretAffairIntimacy(
-        state,
-        affairRec,
-        partnerA,
-        partnerB,
-        unconvincedNames,
-        logs,
-        hadSexTonightWith
-      );
       return;
     }
 
@@ -3897,10 +3956,10 @@ function resolveSecretAffairStealthCheck(
     const silencedNames = formatTributeNames(silencedNow);
     recordSuccessfulPersuasion(partnerA, `Silenced ${silencedNames} about a secret affair`);
     recordSuccessfulPersuasion(partnerB, `Silenced ${silencedNames} about a secret affair`);
-    const secretStartCtx = !existingAffair
+    const secretStartCtx = !activeExistingAffair
       ? getRomanceHistoryContext(state, partnerA, partnerB)
       : { scenarios: [], messageNote: '' };
-    let affairRec = existingAffair;
+    let affairRec = activeExistingAffair;
     const startedNewAffairSilent = !affairRec;
     if (!affairRec) {
       if (oldPartnerA) {
@@ -3916,8 +3975,7 @@ function resolveSecretAffairStealthCheck(
         partnerA,
         partnerB,
         phaseLabel,
-        secretStartCtx.scenarios,
-        logs
+        secretStartCtx.scenarios
       );
     }
     for (const w of silencedNow) {
@@ -3925,40 +3983,16 @@ function resolveSecretAffairStealthCheck(
         affairRec.silencedWitnessIds.push(w.id);
       }
     }
-    const goodGuiltSilent = startedNewAffairSilent
-      ? getGoodAffairGuiltNote([partnerA, partnerB])
-      : '';
-    logs.push({
-      id: nextId('log'),
-      category: 'social',
-      text:
-        pickRandom([
-          `${formatTributeNames(silencedNow)} ${pv(silencedNow, 'catches', 'catch')} ${partnerA.name} and ${partnerB.name} in a secret affair, but ${partnerA.name} and ${partnerB.name} persuade ${silencedNow.length > 1 ? 'them' : getPronouns(silencedNow[0]).obj} to stay silent about it.`,
-          `${partnerA.name} and ${partnerB.name} are spotted sneaking off together by ${formatTributeNames(silencedNow)}, but they convince ${silencedNow.length > 1 ? 'their allies' : getPronouns(silencedNow[0]).obj} to keep the affair a secret.`,
-        ]) +
-        goodGuiltSilent +
-        secretStartCtx.messageNote,
-      involvedIds: [partnerA.id, partnerB.id, ...silencedNow.map((w) => w.id)],
-    });
+    const cheatedNamesSilent = cheatedNamesWitness;
     if (startedNewAffairSilent) {
-      awardCheatingCapitolSpotlight(
-        state,
-        partnerA,
-        partnerB,
+      logNewSpottedSecretAffairStart(
+        affairRec,
+        secretStartCtx,
+        cheatedNamesSilent,
         oldPartnerA,
-        oldPartnerB,
-        logs,
-        affairRec
+        oldPartnerB
       );
     }
-    const dedupedOldPartnersSilent =
-      allOldPartners.length > 0
-        ? allOldPartners
-        : [oldPartnerA, oldPartnerB].filter(
-            (p, idx, arr): p is TributeState =>
-              Boolean(p) && arr.findIndex((x) => x?.id === p?.id) === idx
-          );
-    const cheatedNamesSilent = formatTributeNames(dedupedOldPartnersSilent);
     maybeRollSecretAffairIntimacy(
       state,
       affairRec,
@@ -3966,8 +4000,18 @@ function resolveSecretAffairStealthCheck(
       partnerB,
       cheatedNamesSilent,
       logs,
-      hadSexTonightWith
+      hadSexTonightWith,
+      { spottedByWitness: true }
     );
+    logs.push({
+      id: nextId('log'),
+      category: 'social',
+      text: pickRandom([
+        `${formatTributeNames(silencedNow)} ${pv(silencedNow, 'catches', 'catch')} ${partnerA.name} and ${partnerB.name} in a secret affair, but ${partnerA.name} and ${partnerB.name} persuade ${silencedNow.length > 1 ? 'them' : getPronouns(silencedNow[0]).obj} to stay silent about it.`,
+        `${partnerA.name} and ${partnerB.name} are spotted sneaking off together by ${formatTributeNames(silencedNow)}, but they convince ${silencedNow.length > 1 ? 'their allies' : getPronouns(silencedNow[0]).obj} to keep the affair a secret.`,
+      ]),
+      involvedIds: [partnerA.id, partnerB.id, ...silencedNow.map((w) => w.id)],
+    });
     return;
   }
 
@@ -7041,7 +7085,13 @@ function resolveSleepMurderWakeUpAndTrial(
       state,
       { reasonBToA: (b) => `trying to kill ${getPronouns(b).obj}` }
     );
-    onCombatTrigger(attackerSide, victimSide, true);
+    const prevBetrayalAccomplices = state.activeBetrayalAccompliceIds;
+    state.activeBetrayalAccompliceIds = attackerSide.map((a) => a.id);
+    try {
+      onCombatTrigger(attackerSide, victimSide, true);
+    } finally {
+      state.activeBetrayalAccompliceIds = prevBetrayalAccomplices;
+    }
     return [
       { label: 'Betrayer(s)', memberNames: attackerSide.map((a) => a.name) },
       { label: 'Awakened Target', memberNames: [victim.name] },
@@ -7067,7 +7117,13 @@ function resolveSleepMurderWakeUpAndTrial(
   }
 
   // Interrupt combat before spares/executions or looting so allies rush in first
-  onCombatTrigger(attackerSide, victimSide, true, { interruptBeforeFinish: true });
+  const prevBetrayalAccomplices = state.activeBetrayalAccompliceIds;
+  state.activeBetrayalAccompliceIds = attackerSide.map((a) => a.id);
+  try {
+    onCombatTrigger(attackerSide, victimSide, true, { interruptBeforeFinish: true });
+  } finally {
+    state.activeBetrayalAccompliceIds = prevBetrayalAccomplices;
+  }
 
   const aliveAttackers = attackerSide.filter((t) => t.alive);
   const aliveVictims = victimSide.filter((t) => t.alive);
@@ -7967,6 +8023,7 @@ export function processNightBetrayalForTeam(
           targets,
         });
         tagLatestBetrayalPartners(aliveProtectedForPoison);
+        const poisonBlockedMournerIds = poisoners.map((p) => p.id);
         for (const victim of targets) {
           killTribute(
             state,
@@ -7976,7 +8033,9 @@ export function processNightBetrayalForTeam(
             logs,
             actor.id,
             false,
-            'betrayed'
+            'betrayed',
+            undefined,
+            poisonBlockedMournerIds
           );
         }
         const poisonLooters = poisoners.filter((t) => t.alive);
@@ -8437,16 +8496,24 @@ export function processNightBetrayalForTeam(
         break;
       }
 
-      logs.push({
-        id: nextId('log'),
-        category: 'social',
-        text:
-          pickRandom([
+      const hasRemainingTeammates = remainingIds.length > 0;
+      const killAndRunLines = hasRemainingTeammates
+        ? [
             `${actor.name} ambushes and kills ${victimLabel} at night, then flees the alliance${partnerTail}.`,
             `${actor.name} strikes ${victimLabel} down in the dark and bolts from camp before the rest can react${partnerTail}.`,
             `In a sudden act of treachery, ${actor.name} murders ${victimBareOrPartner} under cover of night and abandons the team${partnerTail}.`,
             `${actor.name} kills ${isPartnerVictim ? victimBareOrPartner : `an unsuspecting ${victim.name}`} after dark and vanishes into the night${partnerTail}.`,
-          ]) + killAndRunNote,
+          ]
+        : [
+            `${actor.name} ambushes and kills ${victimLabel} at night${partnerTail}.`,
+            `${actor.name} strikes ${victimLabel} down in the dark${partnerTail}, leaving no other members of the old alliance standing.`,
+            `In a sudden act of treachery, ${actor.name} murders ${victimBareOrPartner} under cover of night${partnerTail}.`,
+            `${actor.name} betrays and kills ${isPartnerVictim ? victimBareOrPartner : `an unsuspecting ${victim.name}`} after dark${partnerTail}.`,
+          ];
+      logs.push({
+        id: nextId('log'),
+        category: 'social',
+        text: pickRandom(killAndRunLines) + killAndRunNote,
         involvedIds: [actor.id, victim.id, ...aliveProtectedForRun.map((p) => p.id)],
       });
 
@@ -8454,11 +8521,14 @@ export function processNightBetrayalForTeam(
         phaseLabel,
         betrayer: actor,
         kind: 'kill_and_run',
-        summary: `${actor.name} ambushed and killed ${victimLabel} and fled the team${aliveProtectedForRun.length > 0 ? ` with ${formatTributeNames(aliveProtectedForRun)}` : ''}.`,
+        summary: hasRemainingTeammates
+          ? `${actor.name} ambushed and killed ${victimLabel} and fled the team${aliveProtectedForRun.length > 0 ? ` with ${formatTributeNames(aliveProtectedForRun)}` : ''}.`
+          : `${actor.name} ambushed and killed ${victimLabel}${aliveProtectedForRun.length > 0 ? ` alongside ${formatTributeNames(aliveProtectedForRun)}` : ''}.`,
         targets: [victim],
       });
       tagLatestBetrayalPartners(aliveProtectedForRun);
 
+      const betrayerGroupIds = [actor.id, ...aliveProtectedForRun.map((p) => p.id)];
       killTribute(
         state,
         victim,
@@ -8467,92 +8537,114 @@ export function processNightBetrayalForTeam(
         logs,
         actor.id,
         false,
-        'betrayed'
+        'betrayed',
+        hasRemainingTeammates ? betrayerGroupIds : undefined,
+        betrayerGroupIds
       );
 
-      // Remove actor (and loyal romantic partner(s) if any) from team
       const fleeingMembers = [
         actor,
         ...aliveProtectedForRun.filter((p) => p.alive),
       ];
-      const fleeingIdSet = new Set(fleeingMembers.map((m) => m.id));
-      if (state.teams[team.id]) {
-        state.teams[team.id].memberIds = state.teams[team.id].memberIds.filter(
-          (id) => !fleeingIdSet.has(id)
-        );
-        recordTeamMembershipEvent(
-          state,
-          team.id,
-          'left',
-          fleeingMembers,
-          phaseLabel,
-          'fled after betrayal'
-        );
-        dissolveTeamIfSingle(
-          state,
-          team.id,
-          phaseLabel,
-          'reduced to one member after betrayal'
-        );
-      }
-
       let newDuoId: string | null = null;
-      if (fleeingMembers.length >= 2) {
-        const duoId = nextId('team');
-        newDuoId = duoId;
-        const duoTeam: TeamState = {
-          id: duoId,
-          leaderId: actor.id,
-          memberIds: fleeingMembers.map((m) => m.id),
-          location: actor.location,
-          trap: null,
-        };
-        state.teams[duoId] = duoTeam;
-        for (const m of fleeingMembers) m.teamId = duoId;
-        recordTeamFormed(
+      if (hasRemainingTeammates) {
+        // Remove actor (and loyal romantic partner(s) if any) from team
+        const fleeingIdSet = new Set(fleeingMembers.map((m) => m.id));
+        if (state.teams[team.id]) {
+          state.teams[team.id].memberIds = state.teams[team.id].memberIds.filter(
+            (id) => !fleeingIdSet.has(id)
+          );
+          recordTeamMembershipEvent(
+            state,
+            team.id,
+            'left',
+            fleeingMembers,
+            phaseLabel,
+            'fled after betrayal'
+          );
+          dissolveTeamIfSingle(
+            state,
+            team.id,
+            phaseLabel,
+            'reduced to one member after betrayal'
+          );
+        }
+
+        if (fleeingMembers.length >= 2) {
+          const duoId = nextId('team');
+          newDuoId = duoId;
+          const duoTeam: TeamState = {
+            id: duoId,
+            leaderId: actor.id,
+            memberIds: fleeingMembers.map((m) => m.id),
+            location: actor.location,
+            trap: null,
+          };
+          state.teams[duoId] = duoTeam;
+          for (const m of fleeingMembers) m.teamId = duoId;
+          recordTeamFormed(
+            state,
+            duoTeam,
+            phaseLabel,
+            'formed after fleeing betrayal'
+          );
+          markBetrayalBlacklist(
+            fleeingMembers.map((m) => m.id),
+            remainingIds,
+            state
+          );
+        } else {
+          actor.teamId = null;
+          markBetrayalBlacklist([actor.id], remainingIds, state);
+        }
+        handleLeftBehindRomanticPartnersOnDeparture(
           state,
-          duoTeam,
+          fleeingMembers,
+          remainingIds
+            .map((id) => state.tributes[id])
+            .filter((t): t is TributeState => Boolean(t && t.alive)),
+          logs,
           phaseLabel,
-          'formed after fleeing betrayal'
+          'running off after betraying the team without them'
         );
-        markBetrayalBlacklist(
-          fleeingMembers.map((m) => m.id),
-          remainingIds,
-          state
-        );
+        const fleeDest = relocateFleeingFromCornucopia(state, fleeingMembers);
+        if (fleeDest) {
+          logs.push({
+            id: nextId('log'),
+            category: 'social',
+            text: `${formatTributeNames(fleeingMembers)} ${pv(fleeingMembers, 'flees', 'flee')} the Cornucopia into ${fleeDest}.`,
+            involvedIds: fleeingMembers.map((m) => m.id),
+          });
+        }
+        if (remainingIds.length > 0 && fleeingMembers.length > 0) {
+          recordedSplitFactions = [
+            { label: 'Fleeing Betrayer(s)', memberNames: fleeingMembers.map((m) => m.name) },
+            {
+              label: 'Remaining Team',
+              memberNames: remainingIds
+                .map((id) => state.tributes[id]?.name)
+                .filter((n): n is string => Boolean(n)),
+            },
+          ];
+        }
       } else {
-        actor.teamId = null;
-        markBetrayalBlacklist([actor.id], remainingIds, state);
-      }
-      handleLeftBehindRomanticPartnersOnDeparture(
-        state,
-        fleeingMembers,
-        remainingIds
-          .map((id) => state.tributes[id])
-          .filter((t): t is TributeState => Boolean(t && t.alive)),
-        logs,
-        phaseLabel,
-        'running off after betraying the team without them'
-      );
-      const fleeDest = relocateFleeingFromCornucopia(state, fleeingMembers);
-      if (fleeDest) {
-        logs.push({
-          id: nextId('log'),
-          category: 'social',
-          text: `${formatTributeNames(fleeingMembers)} ${pv(fleeingMembers, 'flees', 'flee')} the Cornucopia into ${fleeDest}.`,
-          involvedIds: fleeingMembers.map((m) => m.id),
-        });
-      }
-      if (remainingIds.length > 0 && fleeingMembers.length > 0) {
-        recordedSplitFactions = [
-          { label: 'Fleeing Betrayer(s)', memberNames: fleeingMembers.map((m) => m.name) },
-          {
-            label: 'Remaining Team',
-            memberNames: remainingIds
-              .map((id) => state.tributes[id]?.name)
-              .filter((n): n is string => Boolean(n)),
-          },
-        ];
+        // No other teammates remain — actor (and any joining romantic partners) do not need to flee the alliance
+        if (fleeingMembers.length >= 2 && state.teams[team.id]) {
+          state.teams[team.id].memberIds = fleeingMembers.map((m) => m.id);
+          if (!fleeingMembers.some((m) => m.id === state.teams[team.id].leaderId)) {
+            state.teams[team.id].leaderId = actor.id;
+          }
+        } else if (fleeingMembers.length === 1) {
+          if (state.teams[team.id]) {
+            dissolveTeamIfSingle(
+              state,
+              team.id,
+              phaseLabel,
+              'only one surviving member remained after betrayal'
+            );
+          }
+          actor.teamId = null;
+        }
       }
       onLootBodies?.(
         fleeingMembers.filter((m) => m.alive),
@@ -8661,6 +8753,7 @@ export function processNightBetrayalForTeam(
             atk.id,
             false,
             'betrayed',
+            killAllExcludeLeaderIds,
             killAllExcludeLeaderIds
           );
         }
@@ -8702,6 +8795,7 @@ export function processNightBetrayalForTeam(
               atk.id,
               false,
               'betrayed',
+              caughtExcludeLeaderIds,
               caughtExcludeLeaderIds
             );
           }
@@ -9967,6 +10061,7 @@ export function processNightBetrayalForTeam(
           targets: [target],
         });
         tagLatestBetrayalPartners(getAliveProtectedPartners(target.id));
+        const convinceBlockedMournerIds = inFavorMembers.map((m) => m.id);
         killTribute(
           state,
           target,
@@ -9975,7 +10070,9 @@ export function processNightBetrayalForTeam(
           logs,
           leader.id,
           false,
-          'betrayed'
+          'betrayed',
+          undefined,
+          convinceBlockedMournerIds
         );
         const aliveOtherRemaining = otherRemainingMembers.filter((m) => m.alive);
         const otherRemainingIds = aliveOtherRemaining.map((m) => m.id);

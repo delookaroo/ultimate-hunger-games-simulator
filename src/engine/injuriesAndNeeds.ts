@@ -283,7 +283,8 @@ function resolvePayingRespectsForEntry(
     if (honoredPairs?.has(pairKey)) return;
     const m = state.tributes[id];
     if (!m || !m.alive) return;
-    if (entry.killerId === m.id) return;
+    if (entry.blockedMournerIds?.includes(m.id)) return;
+    if (entry.killerId === m.id && !entry.allowKillerToHonor) return;
     if (m.hatedTributes?.some((h) => h.targetId === entry.victimId)) return;
 
     const eff = getEffectiveMorality(m);
@@ -1628,6 +1629,22 @@ export function stealFoodAndWaterFromCamp(
   };
 }
 
+function isSameDayOrNightPhase(phaseA?: string | null, phaseB?: string | null): boolean {
+  if (!phaseA || !phaseB) return false;
+  const a = phaseA.trim().toLowerCase();
+  const b = phaseB.trim().toLowerCase();
+  if (a === b) return true;
+  const normalize = (label: string): string | null => {
+    if (label.includes('bloodbath')) return 'day:1';
+    const m = label.match(/\b(day|night)\s+(\d+)\b/);
+    if (m) return `${m[1]}:${m[2]}`;
+    return null;
+  };
+  const na = normalize(a);
+  const nb = normalize(b);
+  return Boolean(na && nb && na === nb);
+}
+
 export function killTribute(
   state: EngineState,
   victim: TributeState,
@@ -1637,7 +1654,8 @@ export function killTribute(
   killerId?: string,
   skipKillerInsanity = false,
   teamDeathReason = 'died',
-  excludeLeaderIds?: string[]
+  excludeLeaderIds?: string[],
+  blockedMournerIds?: string[]
 ): void {
   if (!victim.alive) return;
 
@@ -2057,6 +2075,25 @@ export function killTribute(
     (sa) => sa.partnerAId !== victim.id && sa.partnerBId !== victim.id
   );
 
+  const blockedMournerSet = new Set<string>([
+    ...(blockedMournerIds ?? []),
+    ...(state.activeBetrayalAccompliceIds ?? []),
+  ]);
+  if (
+    killerId &&
+    (teamDeathReason === 'betrayed' || teamDeathReason.includes('executed'))
+  ) {
+    blockedMournerSet.add(killerId);
+  }
+  const isFinalFightAllyTurnOn = Boolean(
+    killerId &&
+      killerId !== victim.id &&
+      teamDeathReason !== 'betrayed' &&
+      !teamDeathReason.includes('executed') &&
+      state.finalFightFormerAllyIds?.includes(victim.id) &&
+      state.finalFightFormerAllyIds?.includes(killerId)
+  );
+
   // Handle lover grief for all romantic partners
   let eligibleRespectLoverId: string | null = null;
   const eligibleRespectAllyIds: string[] = [];
@@ -2156,7 +2193,8 @@ export function killTribute(
       );
       if (
         victimLover.alive &&
-        killerId !== victimLover.id &&
+        !blockedMournerSet.has(victimLover.id) &&
+        (killerId !== victimLover.id || isFinalFightAllyTurnOn) &&
         !victimLover.hatedTributes.some((h) => h.targetId === victim.id)
       ) {
         if (!eligibleRespectLoverId) {
@@ -2213,10 +2251,34 @@ export function killTribute(
     }
     if (
       ally.alive &&
-      killerId !== ally.id &&
+      !blockedMournerSet.has(ally.id) &&
+      (killerId !== ally.id || isFinalFightAllyTurnOn) &&
       !ally.hatedTributes.some((h) => h.targetId === victim.id)
     ) {
       eligibleRespectAllyIds.push(ally.id);
+    }
+  }
+
+  // During the final fight at the end when former allies turn on one another,
+  // surviving former allies (including the killer) may honor the fallen ally after combat concludes.
+  if (isFinalFightAllyTurnOn && state.finalFightFormerAllyIds) {
+    for (const formerAllyId of state.finalFightFormerAllyIds) {
+      if (
+        formerAllyId === victim.id ||
+        victimLoverIdSet.has(formerAllyId) ||
+        blockedMournerSet.has(formerAllyId) ||
+        eligibleRespectAllyIds.includes(formerAllyId)
+      ) {
+        continue;
+      }
+      const formerAlly = state.tributes[formerAllyId];
+      if (
+        formerAlly &&
+        formerAlly.alive &&
+        !formerAlly.hatedTributes.some((h) => h.targetId === victim.id)
+      ) {
+        eligibleRespectAllyIds.push(formerAlly.id);
+      }
     }
   }
 
@@ -2229,6 +2291,8 @@ export function killTribute(
       killerId: killerId ?? null,
       loverId: eligibleRespectLoverId,
       allyIds: eligibleRespectAllyIds,
+      blockedMournerIds: blockedMournerSet.size > 0 ? Array.from(blockedMournerSet) : undefined,
+      allowKillerToHonor: isFinalFightAllyTurnOn || undefined,
       bodyInaccessible: victim.bodyInaccessible,
     };
     if ((state.respectsDeferralDepth ?? 0) > 0) {
@@ -2297,15 +2361,28 @@ export function killTribute(
             : uniquePartners.length === 1
             ? `previous romantic partner ${uniquePartners[0]}`
             : 'previous romantic partner';
+        const isImmediateRevenge =
+          avengedEntries.length > 0 &&
+          avengedEntries.every((entry) =>
+            isSameDayOrNightPhase(entry.murderPhaseLabel, phaseLabel)
+          );
+        const revengeLines = isImmediateRevenge
+          ? [
+              `With ${victim.name} dead, ${killer.name} gets revenge for the murder of ${kp.poss} ${partnerPhrase}.`,
+              `${killer.name} avenges the murder of ${kp.poss} ${partnerPhrase} by killing ${victim.name}.`,
+              `${killer.name} gets ${kp.poss} revenge on ${victim.name} for the murder of ${kp.poss} ${partnerPhrase}.`,
+              `Having slain ${victim.name}, ${killer.name} avenges the murder of ${kp.poss} ${partnerPhrase}.`,
+            ]
+          : [
+              `With ${victim.name} dead, ${killer.name} finally gets revenge for the murder of ${kp.poss} ${partnerPhrase}.`,
+              `${killer.name} avenges the murder of ${kp.poss} ${partnerPhrase} by killing ${victim.name}.`,
+              `At last, ${killer.name} gets ${kp.poss} revenge on ${victim.name} for the murder of ${kp.poss} ${partnerPhrase}.`,
+              `Having slain ${victim.name}, ${killer.name} finally avenges the murder of ${kp.poss} ${partnerPhrase}.`,
+            ];
         logs.push({
           id: nextId('log'),
           category: 'combat',
-          text: pickRandom([
-            `With ${victim.name} dead, ${killer.name} finally gets revenge for the murder of ${kp.poss} ${partnerPhrase}.`,
-            `${killer.name} avenges the murder of ${kp.poss} ${partnerPhrase} by killing ${victim.name}.`,
-            `At last, ${killer.name} gets ${kp.poss} revenge on ${victim.name} for the murder of ${kp.poss} ${partnerPhrase}.`,
-            `Having slain ${victim.name}, ${killer.name} finally avenges the murder of ${kp.poss} ${partnerPhrase}.`,
-          ]),
+          text: pickRandom(revengeLines),
           involvedIds: [killer.id, victim.id],
         });
         awardSponsorSpotlight(
@@ -2432,7 +2509,7 @@ export function killTribute(
                 (entry.category === 'combat' ||
                   entry.category === 'hazard' ||
                   entry.category === 'social') &&
-                !entry.text.includes('finally gets revenge') &&
+                !entry.text.includes('gets revenge for the murder of') &&
                 !entry.text.includes('avenges the murder of') &&
                 !entry.text.includes('gets ' + kp.poss + ' revenge on')
             );
@@ -3049,9 +3126,11 @@ export function addInsanityPoints(
 
   const gainedLevels = targetInsanityCount - existingInsanityCount;
   const injLimit = state.config.criticalInjuryLimit;
+  const deferImmediate =
+    skipImmediateTreatment || Boolean(state.deferImmediateMedicalTreatment);
   for (let i = 0; i < gainedLevels; i++) {
     if (!t.alive) break;
-    if (!skipImmediateTreatment && tryTreatInsanityWithAntipsychotics(state, t, logs, reasonText, phaseLabel)) {
+    if (!deferImmediate && tryTreatInsanityWithAntipsychotics(state, t, logs, reasonText, phaseLabel)) {
       continue;
     }
 
@@ -3098,7 +3177,7 @@ export function addInsanityPoints(
 
     if (injLimit !== null && t.criticalInjuries.length >= injLimit) {
       // Reached 3rd critical injury -> try immediate cures if allowed; if still at limit, enter deferred dying state!
-      if (!skipImmediateTreatment) {
+      if (!deferImmediate) {
         tryTreatAllCriticalInjuriesImmediate(state, [t], logs, phaseLabel);
       }
       if (t.alive && t.criticalInjuries.length >= injLimit) {
@@ -3959,7 +4038,10 @@ export function applyCriticalInjury(
   victim.criticalInjuries.push(injury);
   recalculateStats(state, victim);
 
-  if (!skipImmediateTreatment) {
+  const deferImmediate =
+    skipImmediateTreatment || Boolean(state.deferImmediateMedicalTreatment);
+
+  if (!deferImmediate) {
     if (injury.kind === 'wound') {
       tryBandageWound(state, victim, injury, logs, phaseLabel);
     } else if (injury.kind === 'poison') {
@@ -3971,7 +4053,7 @@ export function applyCriticalInjury(
 
   // If this brought them to the critical injury limit (e.g. 3rd injury):
   if (injLimit !== null && victim.criticalInjuries.length >= injLimit) {
-    if (!skipImmediateTreatment) {
+    if (!deferImmediate) {
       // Try any other available cure (e.g. antipsychotics/ointment/antibiotics) to save them!
       tryTreatAllCriticalInjuriesImmediate(state, [victim], logs, phaseLabel);
     }
@@ -4060,7 +4142,7 @@ export function applyCriticalInjury(
         logs,
         phaseLabel,
         triggerSnapshot,
-        skipImmediateTreatment
+        deferImmediate
       );
     }
   }

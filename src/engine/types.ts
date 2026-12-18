@@ -209,6 +209,8 @@ export interface PendingRespectsEntry {
   loverId: string | null;
   allyIds: string[];
   excludedMournerIds?: string[];
+  blockedMournerIds?: string[];
+  allowKillerToHonor?: boolean;
   bodyInaccessible?: boolean;
 }
 
@@ -351,6 +353,7 @@ export interface TributeState {
   capitolBountyDaysActive?: number;
   capitolBountyEscalated?: boolean;
   hadNegativeInterviewSpotlight?: boolean;
+  wasDefiantInInterview?: boolean;
   killedCapitolDarling?: boolean;
   killedCapitolDarlingName?: string | null;
   stoleSponsorParachute?: boolean;
@@ -1205,6 +1208,7 @@ export interface EngineState {
   direWolvesSlain?: number;
   isFullVictorQuell?: boolean;
   activeArenaEventSuicideContext?: ArenaEventSuicideContext | null;
+  deferImmediateMedicalTreatment?: boolean;
   finalEventOccurred: boolean;
   finalEventType?: 'mutts' | 'lizard_mutts' | 'dome' | 'flood' | 'birds' | 'blizzard' | null;
   finalEventDisplayName?: string | null;
@@ -1221,6 +1225,8 @@ export interface EngineState {
   } | null;
   respectsDeferralDepth?: number;
   pendingRespects?: PendingRespectsEntry[];
+  finalFightFormerAllyIds?: string[];
+  activeBetrayalAccompliceIds?: string[];
   achievementFlags: GameAchievementFlags;
   inBloodbathPhase?: boolean;
   inFinalePhase?: boolean;

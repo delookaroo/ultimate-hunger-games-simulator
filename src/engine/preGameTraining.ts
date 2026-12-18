@@ -10,7 +10,6 @@ import {
 import { getArenaTheme } from './arenaThemes';
 import {
   nextId,
-  recordGoodDeed,
   recordTeamFormed,
 } from './injuriesAndNeeds';
 import {
@@ -561,6 +560,7 @@ function buildShowcasePerformance(t: TributeState, score: number): {
 function buildInterviewSpotlight(t: TributeState): {
   delta: number;
   logText: string;
+  wasCapitolDefiant?: boolean;
 } | null {
   // Positive spotlight ~20% avg (CHA 0: 8%, CHA 1: 14%, CHA 2: 20%, CHA 3: 26%, CHA 4: 32%)
   const posChance = 0.08 + t.initialCha * 0.06;
@@ -668,41 +668,105 @@ function buildInterviewSpotlight(t: TributeState): {
       logText: `${intensityTag}: On stage with Caesar, ${t.name} (D${t.district}) ${answerByTrait} (+${magnitude} popularity).`,
     };
   } else {
-    const flopByTrait = (() => {
+    const negativeChoice = ((): { text: string; defiant: boolean } => {
       if (t.morality === 'evil') {
         return pickRandom([
-          `snarls an ugly insult straight at the Capitol audience, triggering a chorus of angry boos`,
-          `dismisses the host with bitter, venomous hostility that repulses even hardened sponsors`,
+          {
+            text: `snarls an ugly insult straight at the Capitol audience, triggering a chorus of angry boos`,
+            defiant: true,
+          },
+          {
+            text: `spits toward the cameras and mocks the Capitol's bloodsport on live broadcast, sparking outrage across the auditorium`,
+            defiant: true,
+          },
+          {
+            text: `glares into the lens and vows to make the Gamemakers regret ever reaping ${p.obj}, drawing furious jeers from the Capitol crowd`,
+            defiant: true,
+          },
+          {
+            text: `dismisses the host with bitter, venomous hostility that repulses even hardened sponsors`,
+            defiant: false,
+          },
         ]);
       }
       if (t.courage === 'cowardly') {
         return pickRandom([
-          `freezes in sheer panic beneath the studio spotlights and can barely stammer out a word before being ushered offstage`,
-          `breaks down in awkward silence on live television, turning Capitol bettors cold`,
+          {
+            text: `freezes in sheer panic beneath the studio spotlights and can barely stammer out a word before being ushered offstage`,
+            defiant: false,
+          },
+          {
+            text: `breaks down in awkward silence on live television, turning Capitol bettors cold`,
+            defiant: false,
+          },
+          {
+            text: `trembles through a tearful, defiant plea condemning the Capitol for forcing tributes into the arena, leaving the studio in stunned, hostile silence`,
+            defiant: true,
+          },
         ]);
       }
       if (t.morality === 'good' && t.courage === 'brave') {
         return pickRandom([
-          `snaps back at the Capitol's decadence with blunt, defiant disgust—drawing icy gasps from offended sponsors`,
-          `refuses to play along with the host's banter, souring the glittering auditorium`,
+          {
+            text: `snaps back at the Capitol's decadence with blunt, defiant disgust—drawing icy gasps from offended sponsors`,
+            defiant: true,
+          },
+          {
+            text: `uses ${p.poss} time on stage to denounce the Hunger Games as Capitol cruelty, prompting producers to scramble toward the cut-to-commercial switch`,
+            defiant: true,
+          },
+          {
+            text: `flashes an unmistakable salute of district defiance straight at the cameras, turning the glittering Capitol audience ice-cold`,
+            defiant: true,
+          },
+          {
+            text: `boldly tells the Capitol audience that ${p.subj} ${v(t, 'refuses', 'refuse')} to be a pawn in their sick spectacle, earning furious hisses from high-roller sponsors`,
+            defiant: true,
+          },
+          {
+            text: `refuses to play along with the host's banter, souring the glittering auditorium`,
+            defiant: false,
+          },
         ]);
       }
       return pickRandom([
-        `stumbles through a cringeworthy, rambling answer that drains all energy from the auditorium`,
-        `misunderstands a simple joke on live broadcast and responds with awkward irritation, costing ${p.obj} sponsor support`,
+        {
+          text: `openly mocks the Capitol's obsession with the Games on live television, drawing angry boos and offended gasps from sponsors`,
+          defiant: true,
+        },
+        {
+          text: `cuts off Caesar mid-question to call out the Capitol's greed and indifference to the districts, icing over the entire studio`,
+          defiant: true,
+        },
+        {
+          text: `refuses to smile for the cameras and delivers a blunt, rebellious swipe at the Capitol elite, costing ${p.obj} sponsor backing`,
+          defiant: true,
+        },
+        {
+          text: `stumbles through a cringeworthy, rambling answer that drains all energy from the auditorium`,
+          defiant: false,
+        },
+        {
+          text: `misunderstands a simple joke on live broadcast and responds with awkward irritation, costing ${p.obj} sponsor support`,
+          defiant: false,
+        },
       ]);
     })();
 
-    const intensityTag =
-      magnitude === 3
-        ? 'Disastrous Capitol Interview'
-        : magnitude === 2
-        ? 'Cringeworthy Capitol Interview'
-        : 'Awkward Capitol Interview';
+    const intensityTag = negativeChoice.defiant
+      ? magnitude === 3
+        ? 'Explosive Capitol Defiance'
+        : 'Defiant Capitol Interview'
+      : magnitude === 3
+      ? 'Disastrous Capitol Interview'
+      : magnitude === 2
+      ? 'Cringeworthy Capitol Interview'
+      : 'Awkward Capitol Interview';
 
     return {
       delta,
-      logText: `${intensityTag}: On stage with Caesar, ${t.name} (D${t.district}) ${flopByTrait} (-${magnitude} popularity).`,
+      wasCapitolDefiant: negativeChoice.defiant,
+      logText: `${intensityTag}: On stage with Caesar, ${t.name} (D${t.district}) ${negativeChoice.text} (-${magnitude} popularity).`,
     };
   }
 }
@@ -797,8 +861,6 @@ export function runPreGameTrainingPhase(
       if (!a || !b || a.id === b.id || !a.alive || !b.alive) continue;
       if (a.loverId || b.loverId) continue;
       addRomanticLink(a, b);
-      recordGoodDeed(a, b, state, `Entered the arena as ${b.name}'s loyal partner`);
-      recordGoodDeed(b, a, state, `Entered the arena as ${a.name}'s loyal partner`);
       const rec = createOfficialRomanceRecord(a, b, 'Pre-Game Training', 0);
       rec.formedInTraining = true;
       state.romanceHistory.push(rec);
@@ -824,8 +886,6 @@ export function runPreGameTrainingPhase(
       const a = state.tributes[rel.tributeAId];
       const b = state.tributes[rel.tributeBId];
       if (!a || !b || a.id === b.id || !a.alive || !b.alive) continue;
-      recordGoodDeed(a, b, state, `Swore a training-center alliance with ${b.name}`);
-      recordGoodDeed(b, a, state, `Swore a training-center alliance with ${a.name}`);
       if (!customTeamsMode) {
         linkTrainingTeam(state, a, b, 'Pre-game alliance');
       }
@@ -867,8 +927,6 @@ export function runPreGameTrainingPhase(
             inRomanceIds.add(t.id);
             inRomanceIds.add(partner.id);
             addRomanticLink(t, partner);
-            recordGoodDeed(t, partner, state, `Fell in love with ${partner.name} during Pre-Game Training`);
-            recordGoodDeed(partner, t, state, `Fell in love with ${t.name} during Pre-Game Training`);
             const rec = createOfficialRomanceRecord(t, partner, 'Pre-Game Training', 0);
             rec.formedInTraining = true;
             state.romanceHistory.push(rec);
@@ -901,8 +959,6 @@ export function runPreGameTrainingPhase(
         const ally = weightedPick(candidates);
         if (ally) {
           markPaired(t, ally);
-          recordGoodDeed(t, ally, state, `Formed a loyal training-center alliance with ${ally.name}`);
-          recordGoodDeed(ally, t, state, `Formed a loyal training-center alliance with ${t.name}`);
           linkTrainingTeam(state, t, ally, 'Training Center alliance');
           grantTrainingSpotlight(t, 1);
           grantTrainingSpotlight(ally, 1);
@@ -1073,6 +1129,9 @@ export function runPreGameTrainingPhase(
       }
       if (spotlight.delta < 0) {
         t.hadNegativeInterviewSpotlight = true;
+        if (spotlight.wasCapitolDefiant) {
+          t.wasDefiantInInterview = true;
+        }
       }
       logs.push({
         id: nextId('log'),
