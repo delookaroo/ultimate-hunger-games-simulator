@@ -18,7 +18,9 @@ import {
   Snowflake,
   Sparkles,
   Sun,
+  Swords,
   Trees,
+  Users,
   Waves,
   Wheat,
 } from 'lucide-react';
@@ -34,7 +36,13 @@ import {
   getArenaTheme,
   getThemeLocationLabel,
 } from '../engine/arenaThemes';
+import { TributeAvatar } from './TributeAvatar';
 import { WeatherOverlay } from './WeatherOverlay';
+
+export interface TributeTurnActivity {
+  combat: boolean;
+  alliance: boolean;
+}
 
 interface LiveArenaMapProps {
   roster: TributeSnapshot[];
@@ -43,6 +51,8 @@ interface LiveArenaMapProps {
   arenaThemeId?: ArenaThemeId;
   selectedRegion: LocationId | 'all';
   onSelectRegion: (loc: LocationId | 'all') => void;
+  turnActivityById?: Map<string, TributeTurnActivity>;
+  onInspectTribute?: (tributeId: string) => void;
 }
 
 const BIOME_ICON_MAP: Record<
@@ -148,6 +158,8 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
   arenaThemeId,
   selectedRegion,
   onSelectRegion,
+  turnActivityById,
+  onInspectTribute,
 }) => {
   // Hidden by default to avoid spoilers; users can expand via the dropdown arrow
   const [expanded, setExpanded] = useState(false);
@@ -387,13 +399,89 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                 </div>
 
                 {inRegion.length > 0 && (
-                  <p className="mt-1.5 text-[11px] text-[#CBD5E1] line-clamp-2 leading-snug">
-                    {inRegion
-                      .slice(0, 6)
-                      .map((t) => t.name)
-                      .join(', ')}
-                    {inRegion.length > 6 ? ` +${inRegion.length - 6} more` : ''}
-                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {inRegion.slice(0, 6).map((t) => {
+                      const act = turnActivityById?.get(t.id);
+                      const hasCombat = Boolean(act?.combat);
+                      const hasAlliance = Boolean(act?.alliance);
+                      const cardGlowClass =
+                        hasCombat && hasAlliance
+                          ? 'tribute-card-dual-pulse bg-[#181F26]/95'
+                          : hasCombat
+                          ? 'tribute-card-combat-pulse bg-[#EF4444]/[0.08]'
+                          : hasAlliance
+                          ? 'tribute-card-alliance-pulse bg-[#10B981]/[0.08]'
+                          : 'border-[#2A3441]/80 bg-[#131920]/85';
+                      const avatarGlowClass =
+                        hasCombat && hasAlliance
+                          ? 'tribute-avatar-dual-pulse'
+                          : hasCombat
+                          ? 'tribute-avatar-combat-pulse'
+                          : hasAlliance
+                          ? 'tribute-avatar-alliance-pulse'
+                          : '';
+                      const activityTitle =
+                        hasCombat && hasAlliance
+                          ? `${t.name} — Engaged in combat & formed an alliance this turn`
+                          : hasCombat
+                          ? `${t.name} — Engaged in combat this turn`
+                          : hasAlliance
+                          ? `${t.name} — Formed an alliance this turn`
+                          : t.name;
+                      return (
+                        <span
+                          key={t.id}
+                          role={onInspectTribute ? 'button' : undefined}
+                          tabIndex={onInspectTribute ? 0 : undefined}
+                          title={activityTitle}
+                          onClick={(e) => {
+                            if (!onInspectTribute) return;
+                            e.stopPropagation();
+                            onInspectTribute(t.id);
+                          }}
+                          onKeyDown={(e) => {
+                            if (!onInspectTribute) return;
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              onInspectTribute(t.id);
+                            }
+                          }}
+                          className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border text-[11px] text-[#E6ECF2] transition-colors max-w-full ${cardGlowClass} ${
+                            onInspectTribute ? 'hover:border-[#D4AF37]/70 cursor-pointer' : ''
+                          }`}
+                        >
+                          <TributeAvatar
+                            src={t.avatarUrl}
+                            name={t.name}
+                            size="xs"
+                            showFallback
+                            className={`!w-4 !h-4 !text-[8px] ${avatarGlowClass}`}
+                          />
+                          <span className="truncate max-w-[92px] font-medium">
+                            {t.name}
+                          </span>
+                          {hasCombat && (
+                            <Swords
+                              className="w-2.5 h-2.5 text-[#F87171] shrink-0"
+                              aria-label="Combat"
+                            />
+                          )}
+                          {hasAlliance && (
+                            <Users
+                              className="w-2.5 h-2.5 text-[#34D399] shrink-0"
+                              aria-label="Alliance"
+                            />
+                          )}
+                        </span>
+                      );
+                    })}
+                    {inRegion.length > 6 && (
+                      <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-[#94A3B8]">
+                        +{inRegion.length - 6} more
+                      </span>
+                    )}
+                  </div>
                 )}
               </button>
             );

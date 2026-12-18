@@ -1187,6 +1187,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
   const deathsBeforeBloodbathClash = state.deathLog.length;
   let bloodbathWinners: TributeState[] = [];
   let hadBloodbathFighting = false;
+  const bloodbathFledIdSet = new Set<string>(immediateEscapingSwipers.map((sw) => sw.id));
   if (fightersAll.length > 0 || engagedSwipers.length > 0) {
     const result = resolveCornucopiaFight(
       state,
@@ -1203,6 +1204,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     );
     bloodbathWinners = result.winningParty;
     hadBloodbathFighting = result.hadFighting;
+    for (const fid of result.fledIds) bloodbathFledIdSet.add(fid);
   }
 
   // Experience Bloodbath insanity check (50% for everyone who swiped or fought) — only if at least 5 kills occurred
@@ -1225,18 +1227,24 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     }
   }
 
-  // Winner stocks up on everything at the Cornucopia (including wounded teammates whose team secured the Cornucopia)
+  // Winner stocks up on everything at the Cornucopia (including wounded teammates whose team secured the Cornucopia,
+  // excluding any tribute who already fled the Cornucopia earlier in the Bloodbath)
   const finalBloodbathWinners: TributeState[] = [];
   const seenBbWinnerIds = new Set<string>();
   for (const w of bloodbathWinners) {
-    if (!w.alive) continue;
+    if (!w.alive || w.location !== 'cornucopia' || bloodbathFledIdSet.has(w.id)) continue;
     if (!seenBbWinnerIds.has(w.id)) {
       seenBbWinnerIds.add(w.id);
       finalBloodbathWinners.push(w);
     }
     if (w.teamId && state.teams[w.teamId]) {
       for (const tm of getTeamMembers(state, w.teamId)) {
-        if (tm.alive && tm.location === 'cornucopia' && !seenBbWinnerIds.has(tm.id)) {
+        if (
+          tm.alive &&
+          tm.location === 'cornucopia' &&
+          !bloodbathFledIdSet.has(tm.id) &&
+          !seenBbWinnerIds.has(tm.id)
+        ) {
           seenBbWinnerIds.add(tm.id);
           finalBloodbathWinners.push(tm);
         }
@@ -3432,6 +3440,9 @@ function runFinalEventAndBattle(
       phaseLabel
     );
 
+    // Pre-showdown deaths before reaching the Cornucopia are not Cornucopia edge-fall mercy-kill candidates
+    state.lastFallenIntoMuttsOrFish = null;
+
     const tryFinalEventMercyKill = () => {
       if (!state.lastFallenIntoMuttsOrFish || !chosen.mercyKillEnabled) {
         state.lastFallenIntoMuttsOrFish = null;
@@ -3441,7 +3452,7 @@ function runFinalEventAndBattle(
       const fallenTribute = state.tributes[fallenInfo.tributeId];
       const livingSurvivors = state.tributeOrder
         .map((id) => state.tributes[id])
-        .filter((t) => t.alive);
+        .filter((t) => t.alive && t.id !== fallenInfo.killerId);
       if (livingSurvivors.length > 0 && fallenTribute) {
         const goodSurvivors = livingSurvivors.filter(
           (t) => getEffectiveMorality(t) === 'good'
@@ -4584,19 +4595,31 @@ function handleDayFoodHunting(
   };
 
   const atCornucopia = hunters[0].location === 'cornucopia';
+  const atLake = hunters[0].location === 'lake';
   const hNames = formatTributeNames(hunters);
-  const largeGame =
-    huntTheme.huntingGame.largeVariants && huntTheme.huntingGame.largeVariants.length > 0
-      ? pickRandom(huntTheme.huntingGame.largeVariants)
-      : huntTheme.huntingGame.large;
-  const smallGame =
-    huntTheme.huntingGame.smallVariants && huntTheme.huntingGame.smallVariants.length > 0
-      ? pickRandom(huntTheme.huntingGame.smallVariants)
-      : huntTheme.huntingGame.small;
-  const birdGame =
-    huntTheme.huntingGame.birdVariants && huntTheme.huntingGame.birdVariants.length > 0
-      ? pickRandom(huntTheme.huntingGame.birdVariants)
-      : huntTheme.huntingGame.bird;
+  const pickLocationAppropriateGame = <T extends { singular: string }>(
+    variants: T[] | undefined,
+    fallback: T
+  ): T => {
+    if (!variants || variants.length === 0) return fallback;
+    if (atLake) {
+      const nonForest = variants.filter((v) => !/\bforest\b/i.test(v.singular));
+      if (nonForest.length > 0) return pickRandom(nonForest);
+    }
+    return pickRandom(variants);
+  };
+  const largeGame = pickLocationAppropriateGame(
+    huntTheme.huntingGame.largeVariants,
+    huntTheme.huntingGame.large
+  );
+  const smallGame = pickLocationAppropriateGame(
+    huntTheme.huntingGame.smallVariants,
+    huntTheme.huntingGame.small
+  );
+  const birdGame = pickLocationAppropriateGame(
+    huntTheme.huntingGame.birdVariants,
+    huntTheme.huntingGame.bird
+  );
   if (totalRegMeat + totalGrooslingMeat > 0) {
     // Distribute total caught lbs evenly in whole pounds across ALL living members of the team
     const regDist = distributeMeatLbsToParty(allLiving, Math.round(totalRegMeat), false);

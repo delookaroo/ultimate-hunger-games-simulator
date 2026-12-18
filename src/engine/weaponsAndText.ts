@@ -91,24 +91,59 @@ export function deduplicateHateReasons(
   entries: Pick<HateEntry, 'kind' | 'reason'>[]
 ): string[] {
   const killedLoverNames = new Set<string>();
-  const loverRe = /^killing (?:his|her|their) romantic partner (.+)$/i;
-  const allyRe = /^killing (?:his|her|their) ally (.+)$/i;
+  const loverRe = /^killing (his|her|their) romantic partner (.+)$/i;
+  const allyRe = /^killing (his|her|their) ally (.+)$/i;
+  const defectRe = /^trying to defect to the enemy\b/i;
 
   for (const h of entries) {
     const trimmed = h.reason.trim();
     const m = trimmed.match(loverRe);
-    if (m && m[1]) {
-      killedLoverNames.add(m[1].trim().toLowerCase());
+    if (m && m[2]) {
+      killedLoverNames.add(m[2].trim().toLowerCase());
     }
   }
 
   const seen = new Set<string>();
   const result: string[] = [];
+  const allyKilledNames: string[] = [];
+  const allyKilledSet = new Set<string>();
+  let allyKillPoss = 'their';
+  let allyKillPlaceholderIdx = -1;
+  let defectCount = 0;
+  let defectFirstIdx = -1;
+
   for (const h of entries) {
     const trimmed = h.reason.trim();
     if (!trimmed) continue;
     const allyMatch = trimmed.match(allyRe);
-    if (allyMatch && allyMatch[1] && killedLoverNames.has(allyMatch[1].trim().toLowerCase())) {
+    if (allyMatch && allyMatch[2]) {
+      const name = allyMatch[2].trim();
+      const lowerName = name.toLowerCase();
+      if (killedLoverNames.has(lowerName)) {
+        continue;
+      }
+      if (!allyKilledSet.has(lowerName)) {
+        allyKilledSet.add(lowerName);
+        if (allyKillPlaceholderIdx === -1) {
+          allyKillPoss = allyMatch[1].toLowerCase();
+          allyKillPlaceholderIdx = result.length;
+          result.push(trimmed);
+        }
+        allyKilledNames.push(name);
+      }
+      continue;
+    }
+    if (defectRe.test(trimmed)) {
+      if (!seen.has(trimmed)) {
+        seen.add(trimmed);
+        defectCount += 1;
+        if (defectFirstIdx === -1) {
+          defectFirstIdx = result.length;
+          result.push(trimmed);
+        } else if (defectCount >= 2) {
+          result[defectFirstIdx] = 'repeatedly trying to defect to the enemy';
+        }
+      }
       continue;
     }
     if (!seen.has(trimmed)) {
@@ -116,7 +151,21 @@ export function deduplicateHateReasons(
       result.push(trimmed);
     }
   }
+
+  if (allyKillPlaceholderIdx !== -1 && allyKilledNames.length >= 2) {
+    result[allyKillPlaceholderIdx] = `killing ${allyKillPoss} allies ${formatNameList(
+      allyKilledNames
+    )}`;
+  }
+
   return result;
+}
+
+export function lowercaseClauseLead(sentence: string): string {
+  return sentence.replace(
+    /^(With|From|In|During|Before|After|Through|Without|Despite|Amid|Across|Behind|Beneath|Raising|Drawing|Spinning|Lunging|Leaping|Dropping|Stepping|Swinging|Driving|Aiming|Loosing|Hurling|Firing|Throwing|Seeing|Hearing|A|An|The)\b/,
+    (word) => word.toLowerCase()
+  );
 }
 
 export function formatHateReasonsList(
@@ -1217,7 +1266,7 @@ export function generateKillBlowMessage(
         `poisoned to death by ${a}'s blowdart gun`,
       ],
       [
-        `With a sharp exhale, ${a} shoots a ${getArenaTheme(options?.arenaThemeId).hazards.poisonShortName} dart straight through ${vName}'s eye from ${ap.poss} blowdart gun, dropping ${vp.obj} dead.`,
+        `${a} exhales sharply and shoots a ${getArenaTheme(options?.arenaThemeId).hazards.poisonShortName} dart straight through ${vName}'s eye from ${ap.poss} blowdart gun, dropping ${vp.obj} dead.`,
         `shot dead by ${a}'s blowdart gun`,
       ],
     ],
@@ -1227,7 +1276,7 @@ export function generateKillBlowMessage(
         `impaled by ${a}'s thrown javelin`,
       ],
       [
-        `From twenty paces away, ${a} hurls ${ap.poss} javelin straight into ${vName}'s throat, killing ${vp.obj} on impact.`,
+        `${a} hurls ${ap.poss} javelin from twenty paces away straight into ${vName}'s throat, killing ${vp.obj} on impact.`,
         `pierced through the throat by ${a}'s javelin`,
       ],
       [

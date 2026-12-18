@@ -60,6 +60,8 @@ import {
   recordTeamLeaderChange,
   recordTeamMembershipEvent,
   stealFoodAndWaterFromCamp,
+  syncPendingCriticalDeath,
+  syncTrapOnStatChange,
   tryApplyPoisonFromWeaponWound,
   tryBandageWound,
   tryTreatAllCriticalInjuriesImmediate,
@@ -111,6 +113,7 @@ import {
   getCombatScore,
   getEffectiveEncounterDecisionOdds,
   getEffectiveMorality,
+  lowercaseClauseLead,
   getEffectiveStealthProbability,
   getEncounterDecisionOdds,
   getPerceptionProbability,
@@ -498,6 +501,22 @@ export function resolveStandoffByStarvation(
     const pB = preview.tributes[tB.id];
     const stepLogs: LogEntry[] = [];
     const standoffLabel = `${phaseLabel} (Standoff)`;
+
+    if (safety === 1) {
+      stepLogs.push({
+        id: nextId('log'),
+        category: 'system',
+        text: `Nightfall settles over the standoff at the Cornucopia.`,
+        involvedIds: [tA.id, tB.id],
+      });
+    } else {
+      stepLogs.push({
+        id: nextId('log'),
+        category: 'system',
+        text: `Another day and night pass at the standoff.`,
+        involvedIds: [tA.id, tB.id],
+      });
+    }
 
     eatAndDrinkForTribute(preview, pA, stepLogs, standoffLabel);
     eatAndDrinkForTribute(preview, pB, stepLogs, standoffLabel);
@@ -1012,71 +1031,119 @@ function findOfferableCriticalItemForAlliance(
 function transferOfferedCriticalItemForAlliance(
   state: EngineState,
   offer: CriticalItemAllianceOffer,
-  logs: LogEntry[],
   phaseLabel: string
-): string {
+): { note: string; followUpLogs: LogEntry[] } {
   const { donor, recipient, kind } = offer;
-  if (!donor.alive || !recipient.alive) return '';
+  if (!donor.alive || !recipient.alive) return { note: '', followUpLogs: [] };
 
+  const followUpLogs: LogEntry[] = [];
   let transferred = false;
   if (kind === 'food') {
     if (donor.treatedFood > 0) {
       const amount = Math.min(1, donor.treatedFood);
       donor.treatedFood = Math.max(0, donor.treatedFood - amount);
-      recipient.treatedFood += amount;
+      recipient.stats.foodConsumedLbs += amount;
       transferred = true;
     } else if (donor.untreatedFood > 0) {
       const amount = Math.min(1, donor.untreatedFood);
       donor.untreatedFood = Math.max(0, donor.untreatedFood - amount);
-      recipient.untreatedFood += amount;
+      recipient.stats.foodConsumedLbs += amount;
       transferred = true;
     }
     if (transferred) {
-      eatAndDrinkForTribute(state, recipient, logs, phaseLabel, false);
+      recipient.hunger = Math.max(0, recipient.hunger - 1);
+      const hadStarvation = recipient.criticalInjuries.some((c) => c.kind === 'starvation');
+      if (
+        state.config.healingCriticalInjuriesEnabled &&
+        hadStarvation &&
+        recipient.hunger <= recipient.hungerThreshold / 2
+      ) {
+        recipient.criticalInjuries = recipient.criticalInjuries.filter((c) => c.kind !== 'starvation');
+        recalculateStats(state, recipient);
+        syncPendingCriticalDeath(state, recipient);
+        syncTrapOnStatChange(state, recipient, followUpLogs, phaseLabel);
+        followUpLogs.push({
+          id: nextId('log'),
+          category: 'medical',
+          text: `${recipient.name} eats the shared food right away, recovering from starvation.`,
+          involvedIds: [recipient.id],
+        });
+      } else {
+        followUpLogs.push({
+          id: nextId('log'),
+          category: 'supply',
+          text: `${recipient.name} eats the shared food right away to stave off starvation.`,
+          involvedIds: [recipient.id],
+        });
+      }
     }
   } else if (kind === 'water') {
     if (donor.treatedWater > 0) {
       const amount = Math.min(0.5, donor.treatedWater);
       donor.treatedWater = Math.max(0, donor.treatedWater - amount);
-      recipient.treatedWater += amount;
+      recipient.stats.waterConsumedGallons += amount;
       transferred = true;
     } else if (donor.untreatedWater > 0) {
       const amount = Math.min(0.5, donor.untreatedWater);
       donor.untreatedWater = Math.max(0, donor.untreatedWater - amount);
-      recipient.untreatedWater += amount;
+      recipient.stats.waterConsumedGallons += amount;
       transferred = true;
     }
     if (transferred) {
-      eatAndDrinkForTribute(state, recipient, logs, phaseLabel, false);
+      recipient.thirst = Math.max(0, recipient.thirst - 1);
+      const hadDehydration = recipient.criticalInjuries.some((c) => c.kind === 'dehydration');
+      if (
+        state.config.healingCriticalInjuriesEnabled &&
+        hadDehydration &&
+        recipient.thirst <= recipient.thirstThreshold / 2
+      ) {
+        recipient.criticalInjuries = recipient.criticalInjuries.filter((c) => c.kind !== 'dehydration');
+        recalculateStats(state, recipient);
+        syncPendingCriticalDeath(state, recipient);
+        syncTrapOnStatChange(state, recipient, followUpLogs, phaseLabel);
+        followUpLogs.push({
+          id: nextId('log'),
+          category: 'medical',
+          text: `${recipient.name} drinks the shared water right away, recovering from dehydration.`,
+          involvedIds: [recipient.id],
+        });
+      } else {
+        followUpLogs.push({
+          id: nextId('log'),
+          category: 'supply',
+          text: `${recipient.name} drinks the shared water right away to ease ${getPronouns(recipient).poss} severe thirst.`,
+          involvedIds: [recipient.id],
+        });
+      }
     }
   } else if (kind === 'bandage' && donor.bandages > 0) {
     donor.bandages -= 1;
     recipient.bandages += 1;
     transferred = true;
-    tryTreatAllCriticalInjuriesImmediate(state, [recipient], logs, phaseLabel);
+    tryTreatAllCriticalInjuriesImmediate(state, [recipient], followUpLogs, phaseLabel);
   } else if (kind === 'herbs' && donor.medicinalHerbs > 0) {
     donor.medicinalHerbs -= 1;
     recipient.medicinalHerbs += 1;
     transferred = true;
-    tryTreatAllCriticalInjuriesImmediate(state, [recipient], logs, phaseLabel);
+    tryTreatAllCriticalInjuriesImmediate(state, [recipient], followUpLogs, phaseLabel);
   } else if (kind === 'ointment' && donor.ointment > 0) {
     donor.ointment -= 1;
     recipient.ointment += 1;
     transferred = true;
-    tryTreatAllCriticalInjuriesImmediate(state, [recipient], logs, phaseLabel);
+    tryTreatAllCriticalInjuriesImmediate(state, [recipient], followUpLogs, phaseLabel);
   } else if (kind === 'antibiotics' && donor.antibiotics > 0) {
     donor.antibiotics -= 1;
     recipient.antibiotics += 1;
     transferred = true;
-    tryTreatAllCriticalInjuriesImmediate(state, [recipient], logs, phaseLabel);
+    tryTreatAllCriticalInjuriesImmediate(state, [recipient], followUpLogs, phaseLabel);
   } else if (kind === 'antipsychotics' && donor.antipsychotics > 0) {
     donor.antipsychotics -= 1;
     recipient.antipsychotics += 1;
     transferred = true;
-    tryTreatAllCriticalInjuriesImmediate(state, [recipient], logs, phaseLabel);
+    tryTreatAllCriticalInjuriesImmediate(state, [recipient], followUpLogs, phaseLabel);
   }
 
-  if (!transferred) return '';
+  if (!transferred) return { note: '', followUpLogs: [] };
 
   recordGoodDeed(
     donor,
@@ -1084,7 +1151,10 @@ function transferOfferedCriticalItemForAlliance(
     state,
     `giving ${getPronouns(recipient).obj} ${offer.itemLabel} for ${offer.conditionLabel}`
   );
-  return ` ${donor.name} hands over ${offer.itemLabel} to help ${recipient.name} with ${offer.conditionLabel}.`;
+  return {
+    note: ` ${donor.name} hands over ${offer.itemLabel} to help ${recipient.name} with ${offer.conditionLabel}.`,
+    followUpLogs,
+  };
 }
 
 export function getAlliancePersuasionProbability(
@@ -2458,7 +2528,55 @@ function parseLootItemList(raw: string): string[] {
  */
 export function consolidateFallenLootLogs(logs: LogEntry[]): void {
   const lootRegex = /^(.+?)\s+(also\s+)?(loots|loot)\s+(.+?)\s+from the fallen\.$/;
+  const herbsRegex = /^(.+?)\s+(recognizes|recognize)\s+healing medicinal herbs on the fallen and\s+(takes|take)\s+them\.$/;
+
+  const getActorKey = (entry: LogEntry, parsedActors: string[]): string => {
+    const ids = entry.involvedIds ?? [];
+    if (ids.length > 0) {
+      return `id:${Array.from(new Set(ids)).sort().join('|')}`;
+    }
+    return `name:${Array.from(new Set(parsedActors)).sort().join('|')}`;
+  };
+
+  const hasDisruptiveEventBetween = (
+    startIdx: number,
+    endIdx: number,
+    actorIds: Set<string>,
+    actorNames: string[]
+  ): boolean => {
+    for (let k = startIdx + 1; k < endIdx; k++) {
+      const mid = logs[k];
+      if (!mid) continue;
+      if (
+        mid.category !== 'combat' &&
+        mid.category !== 'betrayal' &&
+        mid.category !== 'social' &&
+        mid.category !== 'medical' &&
+        mid.category !== 'hazard' &&
+        mid.category !== 'arena' &&
+        mid.category !== 'wildlife'
+      ) {
+        continue;
+      }
+      const isBetrayalOrDeath =
+        mid.category === 'betrayal' ||
+        /\b(betrays|betrayal|murders|kills|slays|executes|eliminates|breaks up|kicks out|abandons|exiles|mutiny|turns on|plot to turn on|dies|succumbs|perishes|bleeds out|falls dead)\b/i.test(
+          mid.text
+        );
+      if (!isBetrayalOrDeath) continue;
+      const midIds = mid.involvedIds ?? [];
+      if (actorIds.size > 0 && midIds.some((id) => actorIds.has(id))) {
+        return true;
+      }
+      if (actorNames.some((nm) => mid.text.includes(nm))) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   interface LootGroup {
+    actorKey: string;
     indices: number[];
     actorNames: string[];
     hasAlso: boolean;
@@ -2466,33 +2584,58 @@ export function consolidateFallenLootLogs(logs: LogEntry[]): void {
     involvedIds: Set<string>;
   }
   const groups: LootGroup[] = [];
+  const lastHerbsIdxByKey = new Map<string, { idx: number; ids: Set<string>; names: string[] }>();
+  const indicesToRemove = new Set<number>();
 
   for (let i = 0; i < logs.length; i++) {
     const entry = logs[i];
     if (entry.category !== 'supply') continue;
+
+    // Deduplicate repeated medicinal-herb recognition lines for the exact same actor set
+    const herbsMatch = herbsRegex.exec(entry.text);
+    if (herbsMatch) {
+      const parsedActors = parseLootItemList(herbsMatch[1]);
+      const key = getActorKey(entry, parsedActors);
+      const prev = lastHerbsIdxByKey.get(key);
+      if (
+        prev &&
+        !hasDisruptiveEventBetween(prev.idx, i, prev.ids, prev.names)
+      ) {
+        indicesToRemove.add(i);
+      } else {
+        lastHerbsIdxByKey.set(key, {
+          idx: i,
+          ids: new Set(entry.involvedIds ?? []),
+          names: parsedActors,
+        });
+      }
+      continue;
+    }
+
     const match = lootRegex.exec(entry.text);
     if (!match) continue;
     const parsedActors = parseLootItemList(match[1]);
     const hasAlso = Boolean(match[2]);
     const parsedItems = parseLootItemList(match[4]);
     const entryIds = entry.involvedIds ?? [];
+    const actorKey = getActorKey(entry, parsedActors);
 
-    // Find all existing groups that overlap with this entry's looters (by ID or exact actor name)
-    const matchingGroupIndices: number[] = [];
-    for (let gIdx = 0; gIdx < groups.length; gIdx++) {
+    // Only merge into the most recent group with the EXACT same looter set
+    // and no intervening death/betrayal involving any of those looters
+    let matchedGroup: LootGroup | null = null;
+    for (let gIdx = groups.length - 1; gIdx >= 0; gIdx--) {
       const g = groups[gIdx];
-      const overlapsById =
-        entryIds.length > 0 && entryIds.some((id) => g.involvedIds.has(id));
-      const overlapsByName =
-        entryIds.length === 0 &&
-        parsedActors.some((name) => g.actorNames.includes(name));
-      if (overlapsById || overlapsByName) {
-        matchingGroupIndices.push(gIdx);
+      if (g.actorKey !== actorKey) continue;
+      const lastIdx = g.indices[g.indices.length - 1];
+      if (!hasDisruptiveEventBetween(lastIdx, i, g.involvedIds, g.actorNames)) {
+        matchedGroup = g;
       }
+      break;
     }
 
-    if (matchingGroupIndices.length === 0) {
+    if (!matchedGroup) {
       groups.push({
+        actorKey,
         indices: [i],
         actorNames: [...parsedActors],
         hasAlso,
@@ -2500,39 +2643,14 @@ export function consolidateFallenLootLogs(logs: LogEntry[]): void {
         involvedIds: new Set(entryIds),
       });
     } else {
-      const target = groups[matchingGroupIndices[0]];
-      target.indices.push(i);
-      if (hasAlso) target.hasAlso = true;
-      for (const name of parsedActors) {
-        if (!target.actorNames.includes(name)) target.actorNames.push(name);
-      }
+      matchedGroup.indices.push(i);
+      if (hasAlso) matchedGroup.hasAlso = true;
       for (const it of parsedItems) {
-        if (!target.items.includes(it)) target.items.push(it);
-      }
-      for (const id of entryIds) {
-        target.involvedIds.add(id);
-      }
-      // Merge any additional overlapping groups into target (from highest index down)
-      for (let m = matchingGroupIndices.length - 1; m >= 1; m--) {
-        const extraIdx = matchingGroupIndices[m];
-        const extra = groups[extraIdx];
-        target.indices.push(...extra.indices);
-        if (extra.hasAlso) target.hasAlso = true;
-        for (const name of extra.actorNames) {
-          if (!target.actorNames.includes(name)) target.actorNames.push(name);
-        }
-        for (const it of extra.items) {
-          if (!target.items.includes(it)) target.items.push(it);
-        }
-        for (const id of extra.involvedIds) {
-          target.involvedIds.add(id);
-        }
-        groups.splice(extraIdx, 1);
+        if (!matchedGroup.items.includes(it)) matchedGroup.items.push(it);
       }
     }
   }
 
-  const indicesToRemove = new Set<number>();
   for (const group of groups) {
     if (group.indices.length < 2) continue;
     group.indices.sort((a, b) => a - b);
@@ -3342,11 +3460,13 @@ export function resolveOneOnOneExchange(
         arenaThemeId: state.config.arenaThemeId,
       });
       maybeRecordGruesomeKillBadDeed(winner, loser, blow);
+      const blowLead = lowercaseClauseLead(blow.message);
+      const cwLead = counterWound ? lowercaseClauseLead(counterWound.wInfo.message) : '';
       const combinedText = counterWound
         ? pickRandom([
-            `In the middle of the fight, ${counterWound.wInfo.message} Fighting through the pain, ${blow.message}`,
-            `Before going down, ${counterWound.wInfo.message} Right after, ${blow.message}`,
-            `${counterWound.wInfo.message} Even hurt, ${blow.message}`,
+            `In the middle of the fight, ${cwLead} Fighting through the pain, ${blowLead}`,
+            `Before going down, ${cwLead} Right after, ${blowLead}`,
+            `${counterWound.wInfo.message} Even hurt, ${blowLead}`,
           ])
         : blow.message;
       logs.push({
@@ -3362,7 +3482,7 @@ export function resolveOneOnOneExchange(
       logs.push({
         id: nextId('log'),
         category: 'combat',
-        text: `During the clash, ${counterWound.wInfo.message}`,
+        text: `During the clash, ${lowercaseClauseLead(counterWound.wInfo.message)}`,
         involvedIds: [loser.id, winner.id],
       });
     }
@@ -3385,10 +3505,12 @@ export function resolveOneOnOneExchange(
         : state.finalEventType === 'mutts'
         ? `Wounded and off balance, ${loser.name} slips off the edge of the Cornucopia and falls straight into the pack of mutts below.`
         : `Wounded and off balance, ${loser.name} slips off the edge of the Cornucopia into the rising water, where the hungry fish tear ${lp.obj} apart.`;
+      const wLead = lowercaseClauseLead(wInfo.message);
+      const cwLead = counterWound ? lowercaseClauseLead(counterWound.wInfo.message) : '';
       const combinedText = counterWound
         ? pickRandom([
-            `Before falling, ${counterWound.wInfo.message} Right after, ${wInfo.message} ${hazardFallTail}`,
-            `During the fight, ${counterWound.wInfo.message} Even hurt, ${wInfo.message} ${hazardFallTail}`,
+            `Before falling, ${cwLead} Right after, ${wLead} ${hazardFallTail}`,
+            `During the fight, ${cwLead} Even hurt, ${wLead} ${hazardFallTail}`,
           ])
         : `${wInfo.message} ${hazardFallTail}`;
       logs.push({
@@ -3419,15 +3541,17 @@ export function resolveOneOnOneExchange(
             `Badly hurt, ${loser.name} falls to ${getPronouns(loser).poss} knees at ${winner.name}'s mercy.`,
             `${loser.name} hits the ground, bleeding and unable to keep going.`,
           ]);
+      const wLead = lowercaseClauseLead(wInfo.message);
+      const cwLead = counterWound ? lowercaseClauseLead(counterWound.wInfo.message) : '';
       const combinedText = counterWound
         ? rollChance(0.5)
           ? pickRandom([
-              `During the fight, ${counterWound.wInfo.message} Right after, ${wInfo.message} ${downedTail}`,
-              `Before going down, ${counterWound.wInfo.message} Even hurt, ${wInfo.message} ${downedTail}`,
+              `During the fight, ${cwLead} Right after, ${wLead} ${downedTail}`,
+              `Before going down, ${cwLead} Even hurt, ${wLead} ${downedTail}`,
             ])
           : pickRandom([
-              `${wInfo.message} ${downedTail} As ${getPronouns(loser).subj} ${v(loser, 'falls', 'fall')}, ${counterWound.wInfo.message}`,
-              `${wInfo.message} ${downedTail} From the ground, ${getPronouns(loser).subj} ${v(loser, 'strikes', 'strike')} back—${counterWound.wInfo.message}`,
+              `${wInfo.message} ${downedTail} As ${getPronouns(loser).subj} ${v(loser, 'falls', 'fall')}, ${cwLead}`,
+              `${wInfo.message} ${downedTail} From the ground, ${getPronouns(loser).subj} ${v(loser, 'strikes', 'strike')} back—${cwLead}`,
             ])
         : `${wInfo.message} ${downedTail}`;
       logs.push({
@@ -3653,10 +3777,12 @@ export function resolveOutnumberedExchange(
           arenaThemeId: state.config.arenaThemeId,
         });
         maybeRecordGruesomeKillBadDeed(winner, loser, blow);
+        const blowLead = lowercaseClauseLead(blow.message);
+        const cwLead = counterWound ? lowercaseClauseLead(counterWound.wInfo.message) : '';
         const coreText = counterWound
           ? pickRandom([
-              `Before going down, ${counterWound.wInfo.message} Right after, ${blow.message}`,
-              `In the middle of the clash, ${counterWound.wInfo.message} Even so, ${blow.message}`,
+              `Before going down, ${cwLead} Right after, ${blowLead}`,
+              `In the middle of the clash, ${cwLead} Even so, ${blowLead}`,
             ])
           : blow.message;
         const text =
@@ -3683,7 +3809,7 @@ export function resolveOutnumberedExchange(
           logs.push({
             id: nextId('log'),
             category: 'combat',
-            text: `During the fight, ${counterWound.wInfo.message}`,
+            text: `During the fight, ${lowercaseClauseLead(counterWound.wInfo.message)}`,
             involvedIds: [loser.id, counterWound.target.id],
           });
         }
@@ -3706,7 +3832,7 @@ export function resolveOutnumberedExchange(
           ? `Wounded and off balance, ${loser.name} slips off the Cornucopia and falls straight into the pack of mutts below.`
           : `Wounded and off balance, ${loser.name} slips off the Cornucopia into the rising water, where the hungry fish tear ${lp.obj} apart.`;
         const coreText = counterWound
-          ? `Before falling, ${counterWound.wInfo.message} Right after, ${wInfo.message} ${hazardFallTail}`
+          ? `Before falling, ${lowercaseClauseLead(counterWound.wInfo.message)} Right after, ${lowercaseClauseLead(wInfo.message)} ${hazardFallTail}`
           : `${wInfo.message} ${hazardFallTail}`;
         const text =
           curN > 1
@@ -3735,8 +3861,8 @@ export function resolveOutnumberedExchange(
           : `${loser.name} drops to the ground, hurt and unable to keep fighting.`;
         const coreText = counterWound
           ? rollChance(0.5)
-            ? `Before going down, ${counterWound.wInfo.message} Right after, ${wInfo.message} ${downedMsg}`
-            : `${wInfo.message} ${downedMsg} As ${getPronouns(loser).subj} ${v(loser, 'goes', 'go')} down, ${counterWound.wInfo.message}`
+            ? `Before going down, ${lowercaseClauseLead(counterWound.wInfo.message)} Right after, ${lowercaseClauseLead(wInfo.message)} ${downedMsg}`
+            : `${wInfo.message} ${downedMsg} As ${getPronouns(loser).subj} ${v(loser, 'goes', 'go')} down, ${lowercaseClauseLead(counterWound.wInfo.message)}`
           : `${wInfo.message} ${downedMsg}`;
         const text =
           curN > 1
@@ -5913,6 +6039,7 @@ export function resolveCornucopiaFight(
   winningParty: TributeState[];
   escapedSwipers: TributeState[];
   hadFighting: boolean;
+  fledIds: string[];
 } {
   beginDeferredRespects(state);
   const pendingSpares: PendingSpareDecision[] = [];
@@ -6674,14 +6801,13 @@ export function resolveCornucopiaFight(
           );
           const cornucopiaConsequences =
             applyHatedJoinLeaderConsequences(cornucopiaHateStatus, state);
-          const itemTransferNote = cornucopiaItemOffer
+          const itemTransfer = cornucopiaItemOffer
             ? transferOfferedCriticalItemForAlliance(
                 state,
                 cornucopiaItemOffer,
-                logs,
                 phaseLabel
               )
-            : '';
+            : { note: '', followUpLogs: [] };
           const pMembers = formatTributeNames(persuaderFull);
           const tMembers = formatTributeNames(targetFull);
           const truceText =
@@ -6719,7 +6845,7 @@ export function resolveCornucopiaFight(
           logs.push({
             id: nextId('log'),
             category: 'social',
-            text: `${truceText}${itemTransferNote}`,
+            text: `${truceText}${itemTransfer.note}`,
             involvedIds: Array.from(
               new Set([
                 ...persuaderFull.map((p) => p.id),
@@ -6728,6 +6854,9 @@ export function resolveCornucopiaFight(
               ])
             ),
           });
+          if (itemTransfer.followUpLogs.length > 0) {
+            logs.push(...itemTransfer.followUpLogs);
+          }
         } else {
           const grudgeInfo = getKilledAllyGrudgeInfo(state, persuaderFull, targetFull);
           const grudgeTail =
@@ -6735,7 +6864,13 @@ export function resolveCornucopiaFight(
               ? ` because they murdered ${formatNameList(grudgeInfo.murderedAllyNames)}`
               : '';
           const hateConflict = getAllianceHateConflict(state, persuaderFull, targetFull);
-          const hateRefusal = hateConflict.bHatesA ?? hateConflict.aHatesB;
+          const persuaderTeammateVeto =
+            !hateConflict.bHatesA &&
+            hateConflict.aHatesB &&
+            hateConflict.aHatesB.hater.id !== pLeader.id
+              ? hateConflict.aHatesB
+              : null;
+          const hateRefusal = hateConflict.bHatesA ?? persuaderTeammateVeto;
           const offerRejectNote = cornucopiaItemOffer
             ? ` (even when ${cornucopiaItemOffer.donor.name} offers ${cornucopiaItemOffer.itemLabel} for ${cornucopiaItemOffer.recipient.name})`
             : '';
@@ -6755,6 +6890,8 @@ export function resolveCornucopiaFight(
               : hateRefusal
               ? hateRefusal.hater.id === tLeader.id
                 ? `${pLeader.name} tries to talk ${tLeader.name} into an alliance amid the Cornucopia clash${offerRejectNote}, but ${tLeader.name} refuses to let ${hateRefusal.hated.name} join the team because ${getPronouns(tLeader).subj} ${v(tLeader, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and attacks!`
+                : persuaderTeammateVeto
+                ? `${pLeader.name} tries to talk ${tLeader.name} into an alliance amid the Cornucopia clash${offerRejectNote}, but teammate ${hateRefusal.hater.name} refuses to let ${hateRefusal.hated.name} join the team because ${getPronouns(hateRefusal.hater).subj} ${v(hateRefusal.hater, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and combat breaks out!`
                 : `${pLeader.name} tries to talk ${tLeader.name} into an alliance amid the Cornucopia clash${offerRejectNote}, but ${hateRefusal.hater.name} refuses to let ${hateRefusal.hated.name} join the team because ${getPronouns(hateRefusal.hater).subj} ${v(hateRefusal.hater, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and combat breaks out!`
               : `${pLeader.name} tries to talk ${tLeader.name} into an alliance amid the Cornucopia clash${offerRejectNote}, but ${tLeader.name} rejects the offer${grudgeTail} and attacks!`,
             involvedIds: Array.from(
@@ -7147,6 +7284,10 @@ export function resolveCornucopiaFight(
   }
   consolidateFallenLootLogs(logs);
 
+  const preSyncOffCornucopiaIds = Object.values(state.tributes)
+    .filter((t) => t.alive && t.location !== 'cornucopia')
+    .map((t) => t.id);
+
   // Keep team locations synchronized across any partially fled, truce-merged, or spared teams
   // (excluding injured teammates who stayed back at camp during a partial-team Feast trip)
   const stayedBehindIds = options.stayedBehindIds;
@@ -7181,12 +7322,14 @@ export function resolveCornucopiaFight(
   allFledIdsForRespects = new Set<string>([
     ...fledFighterIds,
     ...escapedSwipers.map((s) => s.id),
+    ...preSyncOffCornucopiaIds,
   ]);
 
   return {
     winningParty: finalWinners,
     escapedSwipers,
     hadFighting: hadCornucopiaFighting,
+    fledIds: Array.from(allFledIdsForRespects),
   };
   } finally {
     endDeferredRespectsAndFlush(state, logs, allFledIdsForRespects);
@@ -9762,9 +9905,9 @@ export function handleTreeWatchersInterrupted(
         state,
         'accepting their alliance offer'
       );
-      const treeItemNote = treeItemOffer
-        ? transferOfferedCriticalItemForAlliance(state, treeItemOffer, logs, phaseLabel)
-        : '';
+      const treeItemTransfer = treeItemOffer
+        ? transferOfferedCriticalItemForAlliance(state, treeItemOffer, phaseLabel)
+        : { note: '', followUpLogs: [] };
       const treeJoinText =
         treeHateStatus.hatersInTarget.length > 0
           ? buildHatedJoinSuccessText(
@@ -9780,7 +9923,7 @@ export function handleTreeWatchersInterrupted(
       logs.push({
         id: nextId('log'),
         category: 'social',
-        text: `${treeJoinText}${treeItemNote}`,
+        text: `${treeJoinText}${treeItemTransfer.note}`,
         involvedIds: Array.from(
           new Set([
             climber.id,
@@ -9789,6 +9932,9 @@ export function handleTreeWatchersInterrupted(
           ])
         ),
       });
+      if (treeItemTransfer.followUpLogs.length > 0) {
+        logs.push(...treeItemTransfer.followUpLogs);
+      }
       clearTreeStandoff(state, sId);
       continue;
     }
@@ -10964,12 +11110,17 @@ export function resolveRandomEncounterForParty(
           involvedIds: activeParty.map((p) => p.id),
         });
       } else {
+        const suspiciousPron = /\b(?:berries|tins|mushrooms|roots|pods|nuts|leaves)\b/i.test(
+          suspiciousForage
+        )
+          ? 'them'
+          : 'it';
         logs.push({
           id: nextId('log'),
           category: 'supply',
           text: pickRandom([
             `${pNames} ${pv(activeParty, 'finds', 'find')} unfamiliar wild forage and ${pv(activeParty, 'decides', 'decide')} not to risk eating it.`,
-            `${pNames} ${pv(activeParty, 'eyes', 'eye')} ${suspiciousForage} warily before leaving it behind.`,
+            `${pNames} ${pv(activeParty, 'eyes', 'eye')} ${suspiciousForage} warily before leaving ${suspiciousPron} behind.`,
             `Unsure whether the wild forage is poisonous, ${pNames} ${pv(activeParty, 'passes', 'pass')} by untouched.`,
           ]),
           involvedIds: activeParty.map((p) => p.id),
@@ -12687,19 +12838,34 @@ export function resolveTributeEncounterForParty(
 
       if (camoUnnoticed) {
         const c = livingParty[0];
+        const camoTheme = getArenaTheme(state.config.arenaThemeId);
         const camoCover =
           c.location === 'cornucopia'
-            ? 'among overturned crates and the shadow of the Cornucopia'
+            ? `among overturned crates and the shadow of ${camoTheme.locationNarrativeLabels.cornucopia}`
+            : camoTheme.id === 'desert'
+            ? 'among sand drifts and desert scrub'
+            : camoTheme.id === 'tundra'
+            ? 'in snowdrifts and frost-rimmed cover'
+            : camoTheme.id === 'jungle'
+            ? 'amid tangled vines and dense undergrowth'
+            : camoTheme.id === 'ruins'
+            ? 'behind shattered rubble and shadowed masonry'
             : 'in mud and foliage';
-        logs.push({
-          id: nextId('log'),
-          category: 'movement',
-          text:
-            sneakDecision === 'run'
-              ? `Hidden ${camoCover}, ${c.name} stays completely unnoticed as ${spotFoundNames} ${pv(foundParty, 'passes', 'pass')} right by.`
-              : `Hidden ${camoCover}, ${c.name} spots ${spotFoundNames} approaching completely unaware.`,
-          involvedIds: [c.id, ...foundParty.map((f) => f.id)],
-        });
+        const camoLogText =
+          sneakDecision === 'run'
+            ? `Hidden ${camoCover}, ${c.name} stays completely unnoticed as ${spotFoundNames} ${pv(foundParty, 'passes', 'pass')} right by.`
+            : `Hidden ${camoCover}, ${c.name} spots ${spotFoundNames} approaching completely unaware.`;
+        const alreadyLoggedSameUnnoticed =
+          sneakDecision === 'run' &&
+          logs.some((existing) => existing.text === camoLogText);
+        if (!alreadyLoggedSameUnnoticed) {
+          logs.push({
+            id: nextId('log'),
+            category: 'movement',
+            text: camoLogText,
+            involvedIds: [c.id, ...foundParty.map((f) => f.id)],
+          });
+        }
       }
 
       if (sneakDecision === 'persuade' || sneakDecision === 'run') {
@@ -12800,14 +12966,13 @@ export function resolveTributeEncounterForParty(
               );
             }
             const sneakConsequences = applyHatedJoinLeaderConsequences(sneakHateStatus, state);
-            const peacefulItemNote = peacefulItemOffer
+            const peacefulItemTransfer = peacefulItemOffer
               ? transferOfferedCriticalItemForAlliance(
                   state,
                   peacefulItemOffer,
-                  logs,
                   phaseLabel
                 )
-              : '';
+              : { note: '', followUpLogs: [] };
             const targetObj =
               foundParty.length === 1 ? getPronouns(foundParty[0]).obj : 'them';
             const livingNames = formatTributeNames(livingParty);
@@ -12849,7 +13014,7 @@ export function resolveTributeEncounterForParty(
             logs.push({
               id: nextId('log'),
               category: 'social',
-              text: `${peacefulAllianceText}${peacefulItemNote}`,
+              text: `${peacefulAllianceText}${peacefulItemTransfer.note}`,
               involvedIds: Array.from(
                 new Set([
                   ...livingParty.map((p) => p.id),
@@ -12858,6 +13023,9 @@ export function resolveTributeEncounterForParty(
                 ])
               ),
             });
+            if (peacefulItemTransfer.followUpLogs.length > 0) {
+              logs.push(...peacefulItemTransfer.followUpLogs);
+            }
           } else {
             const grudgeInfo = getKilledAllyGrudgeInfo(state, livingParty, foundParty);
             const grudgeTail =
@@ -12865,7 +13033,13 @@ export function resolveTributeEncounterForParty(
                 ? ` because they murdered ${formatNameList(grudgeInfo.murderedAllyNames)}`
                 : '';
             const hateConflict = getAllianceHateConflict(state, livingParty, foundParty);
-            const hateRefusal = hateConflict.bHatesA ?? hateConflict.aHatesB;
+            const proposerTeammateVeto =
+              !hateConflict.bHatesA &&
+              hateConflict.aHatesB &&
+              hateConflict.aHatesB.hater.id !== leaderA.id
+                ? hateConflict.aHatesB
+                : null;
+            const hateRefusal = hateConflict.bHatesA ?? proposerTeammateVeto;
             const offerRejectNote = peacefulItemOffer
               ? ` (even when ${peacefulItemOffer.donor.name} offers ${peacefulItemOffer.itemLabel} for ${peacefulItemOffer.recipient.name})`
               : '';
@@ -12881,7 +13055,9 @@ export function resolveTributeEncounterForParty(
                 : hateRefusal
                 ? hateRefusal.hater.id === leaderB.id
                   ? `${leaderA.name} approaches ${leaderB.name} peacefully with an offer to team up${offerRejectNote}, but ${leaderB.name} refuses to let ${hateRefusal.hated.name} join the team because ${getPronouns(leaderB).subj} ${v(leaderB, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and attacks!`
-                  : `${leaderA.name} approaches ${leaderB.name}'s group peacefully with an offer to team up${offerRejectNote}, but ${hateRefusal.hater.name} refuses to let ${hateRefusal.hated.name} join the team because ${getPronouns(hateRefusal.hater).subj} ${v(hateRefusal.hater, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and they attack!`
+                  : proposerTeammateVeto
+                  ? `${leaderA.name} approaches ${foundParty.length > 1 ? `${leaderB.name}'s group` : leaderB.name} peacefully with an offer to team up${offerRejectNote}, but teammate ${hateRefusal.hater.name} refuses to let ${hateRefusal.hated.name} join the team because ${getPronouns(hateRefusal.hater).subj} ${v(hateRefusal.hater, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and combat breaks out!`
+                  : `${leaderA.name} approaches ${foundParty.length > 1 ? `${leaderB.name}'s group` : leaderB.name} peacefully with an offer to team up${offerRejectNote}, but ${hateRefusal.hater.name} refuses to let ${hateRefusal.hated.name} join the team because ${getPronouns(hateRefusal.hater).subj} ${v(hateRefusal.hater, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and they attack!`
                 : grudgeTail
                 ? `${leaderA.name} tries to win ${leaderB.name} over with an offer of alliance${offerRejectNote}, but ${leaderB.name} refuses${grudgeTail} and attacks!`
                 : offerRejectNote
@@ -13075,7 +13251,7 @@ export function resolveTributeEncounterForParty(
                 logs.push({
                   id: nextId('log'),
                   category: 'combat',
-                  text: `${ambushPrefix} ${blow.message}`,
+                  text: `${ambushPrefix} ${lowercaseClauseLead(blow.message)}`,
                   involvedIds: [atk.id, vic.id],
                 });
                 killTribute(state, vic, blow.causeOfDeath, phaseLabel, logs, atk.id);
@@ -13462,14 +13638,13 @@ export function resolveTributeEncounterForParty(
             );
           }
           const mutualConsequences = applyHatedJoinLeaderConsequences(mutualHateStatus, state);
-          const encounterItemNote = encounterItemOffer
+          const encounterItemTransfer = encounterItemOffer
             ? transferOfferedCriticalItemForAlliance(
                 state,
                 encounterItemOffer,
-                logs,
                 phaseLabel
               )
-            : '';
+            : { note: '', followUpLogs: [] };
           const pMembers = formatTributeNames(persuaderParty);
           const tMembers = formatTributeNames(targetParty);
           const truceText =
@@ -13514,7 +13689,7 @@ export function resolveTributeEncounterForParty(
           logs.push({
             id: nextId('log'),
             category: 'social',
-            text: `${truceText}${encounterItemNote}`,
+            text: `${truceText}${encounterItemTransfer.note}`,
             involvedIds: Array.from(
               new Set([
                 ...livingParty.map((p) => p.id),
@@ -13523,6 +13698,9 @@ export function resolveTributeEncounterForParty(
               ])
             ),
           });
+          if (encounterItemTransfer.followUpLogs.length > 0) {
+            logs.push(...encounterItemTransfer.followUpLogs);
+          }
           emitFailedDefectorsSlipAway('Left out of the truce by both sides');
         } else {
           const grudgeInfo = getKilledAllyGrudgeInfo(state, persuaderParty, targetParty);
@@ -13531,7 +13709,13 @@ export function resolveTributeEncounterForParty(
               ? ` because they murdered ${formatNameList(grudgeInfo.murderedAllyNames)}`
               : '';
           const hateConflict = getAllianceHateConflict(state, persuaderParty, targetParty);
-          const hateRefusal = hateConflict.bHatesA ?? hateConflict.aHatesB;
+          const persuaderTeammateVeto =
+            !hateConflict.bHatesA &&
+            hateConflict.aHatesB &&
+            hateConflict.aHatesB.hater.id !== pLeader.id
+              ? hateConflict.aHatesB
+              : null;
+          const hateRefusal = hateConflict.bHatesA ?? persuaderTeammateVeto;
           const offerRejectNote = encounterItemOffer
             ? ` (even when ${encounterItemOffer.donor.name} offers ${encounterItemOffer.itemLabel} for ${encounterItemOffer.recipient.name})`
             : '';
@@ -13542,7 +13726,9 @@ export function resolveTributeEncounterForParty(
               id: nextId('log'),
               category: 'social',
               text: hateRefusal
-                ? `${pLeader.name} tries to talk ${tLeader.name} into joining teams${offerRejectNote}, but ${hateRefusal.hater.name} rejects the offer out of hatred${hateRefusal.reasonSuffix}, and ${formatTributeNames(targetParty)} ${pv(targetParty, 'turns', 'turn')} to flee!`
+                ? persuaderTeammateVeto
+                  ? `${pLeader.name} tries to talk ${tLeader.name} into joining teams${offerRejectNote}, but teammate ${hateRefusal.hater.name} rejects the offer out of hatred${hateRefusal.reasonSuffix}, and ${formatTributeNames(targetParty)} ${pv(targetParty, 'turns', 'turn')} to flee!`
+                  : `${pLeader.name} tries to talk ${tLeader.name} into joining teams${offerRejectNote}, but ${hateRefusal.hater.name} rejects the offer out of hatred${hateRefusal.reasonSuffix}, and ${formatTributeNames(targetParty)} ${pv(targetParty, 'turns', 'turn')} to flee!`
                 : `${pLeader.name} tries to talk ${tLeader.name} into an alliance${offerRejectNote}, but ${tLeader.name} rejects the offer${grudgeTail} and ${formatTributeNames(targetParty)} ${pv(targetParty, 'turns', 'turn')} to run!`,
               involvedIds: Array.from(
                 new Set([
@@ -13595,7 +13781,9 @@ export function resolveTributeEncounterForParty(
                 : hateRefusal
                 ? hateRefusal.hater.id === tLeader.id
                   ? `${pLeader.name} tries to talk ${tLeader.name} into joining teams${offerRejectNote}, but ${tLeader.name} refuses to let ${hateRefusal.hated.name} join because ${getPronouns(tLeader).subj} ${v(tLeader, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}${willRun ? '!' : ', and attacks!'}`
-                  : `${pLeader.name} tries to talk ${tLeader.name}'s group into joining teams${offerRejectNote}, but ${hateRefusal.hater.name} refuses to let ${hateRefusal.hated.name} join because ${getPronouns(hateRefusal.hater).subj} ${v(hateRefusal.hater, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}${willRun ? '!' : ', and combat erupts!'}`
+                  : persuaderTeammateVeto
+                  ? `${pLeader.name} tries to talk ${targetParty.length > 1 ? `${tLeader.name}'s group` : tLeader.name} into joining teams${offerRejectNote}, but teammate ${hateRefusal.hater.name} refuses to let ${hateRefusal.hated.name} join because ${getPronouns(hateRefusal.hater).subj} ${v(hateRefusal.hater, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}${willRun ? '!' : ', and combat erupts!'}`
+                  : `${pLeader.name} tries to talk ${targetParty.length > 1 ? `${tLeader.name}'s group` : tLeader.name} into joining teams${offerRejectNote}, but ${hateRefusal.hater.name} refuses to let ${hateRefusal.hated.name} join because ${getPronouns(hateRefusal.hater).subj} ${v(hateRefusal.hater, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}${willRun ? '!' : ', and combat erupts!'}`
                 : grudgeTail
                 ? `${pLeader.name} tries to talk ${tLeader.name} into an alliance${offerRejectNote}, but ${tLeader.name} rejects the offer${grudgeTail}${willRun ? '!' : ' and attacks!'}`
                 : offerRejectNote

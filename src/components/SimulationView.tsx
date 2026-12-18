@@ -42,10 +42,34 @@ import { getThemeLocationLabel } from '../engine/arenaThemes';
 import { soundEngine } from '../engine/soundEffects';
 import { formatNameList } from '../engine/weaponsAndText';
 import { GamemakerPanel } from './GamemakerPanel';
-import { LiveArenaMap } from './LiveArenaMap';
+import { LiveArenaMap, TributeTurnActivity } from './LiveArenaMap';
 import { PhaseBannerVisual } from './PhaseBannerVisual';
 import { TributeAvatar } from './TributeAvatar';
 import { TributeInspectorModal } from './TributeInspectorModal';
+
+const COMBAT_BETRAYAL_RE =
+  /\b(fight|clash|attack|ambush|kill|kills|killed|murder|slays|strikes|wound|battle|duel|brawl|eliminat|massacre)\b/i;
+
+const ALLIANCE_FORMED_RE =
+  /\b(forms? a (?:new )?(?:team|alliance)|teams? up|joins? forces|merges? (?:teams|into|with)|agrees? to (?:team up|form an alliance|join|ally)|accepts? .*(?:offer|into|alliance|team)|welcomes? .* into|decides? to (?:team up|ally|join)|call(?:s|ed) a truce|strikes? a truce|forge(?:s|d)? an alliance|becomes? allies|joins? (?:team|the team|their team|the alliance)|reconciles? peacefully|agree(?:s)? to stay together as a team)\b/i;
+
+const ALLIANCE_NEGATIVE_RE =
+  /\b(refuses?|rejects?|declines?|turns? down|betrays?|abandons?|leaves? the team|walks? away|scatters?|shatters?|breaks? up|hoarding|selfishly refuses)\b/i;
+
+function classifyTurnEntryActivity(entry: LogEntry): 'combat' | 'alliance' | null {
+  if (entry.category === 'combat') return 'combat';
+  if (entry.category === 'betrayal' && COMBAT_BETRAYAL_RE.test(entry.text)) {
+    return 'combat';
+  }
+  if (
+    entry.category === 'social' &&
+    ALLIANCE_FORMED_RE.test(entry.text) &&
+    !ALLIANCE_NEGATIVE_RE.test(entry.text)
+  ) {
+    return 'alliance';
+  }
+  return null;
+}
 
 const LOCATION_ORDER: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
 
@@ -218,10 +242,25 @@ function CategoryIcon({
 function LogEntryRow({
   entry,
   highlighted = false,
+  rosterById,
+  isActiveTurn = false,
+  onInspectTribute,
 }: {
   entry: LogEntry;
   highlighted?: boolean;
+  rosterById?: Map<string, TributeSnapshot>;
+  isActiveTurn?: boolean;
+  onInspectTribute?: (tributeId: string) => void;
 }) {
+  const entryActivity = isActiveTurn ? classifyTurnEntryActivity(entry) : null;
+  const activeLiveTributes: TributeSnapshot[] =
+    entryActivity && rosterById && entry.involvedIds && entry.involvedIds.length > 0
+      ? Array.from(new Set(entry.involvedIds))
+          .map((id) => rosterById.get(id))
+          .filter((snap): snap is TributeSnapshot => Boolean(snap && snap.alive))
+          .slice(0, 6)
+      : [];
+
   return (
     <div
       className={`py-3.5 first:pt-1 last:pb-1 flex gap-3.5 transition-colors ${
@@ -234,7 +273,7 @@ function LogEntryRow({
           isNegativeSpotlight={Boolean(entry.isNegativeSpotlight)}
         />
       </div>
-      <div className="space-y-1 min-w-0">
+      <div className="space-y-1.5 min-w-0 flex-1">
         <div className="text-xs text-[#94A3B8] flex items-center gap-2">
           <span>{getCategoryLabel(entry.category)}</span>
           {highlighted && (
@@ -244,6 +283,44 @@ function LogEntryRow({
         <p className="text-sm sm:text-[15px] text-[#E6ECF2] leading-relaxed">
           {entry.text}
         </p>
+        {activeLiveTributes.length > 0 && entryActivity && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            {activeLiveTributes.map((t) => {
+              const isCombat = entryActivity === 'combat';
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => onInspectTribute?.(t.id)}
+                  title={`${t.name} (D${t.district}) — ${
+                    isCombat ? 'Engaged in combat' : 'Formed an alliance'
+                  }`}
+                  className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border text-[11px] font-medium text-[#E6ECF2] transition-colors cursor-pointer ${
+                    isCombat
+                      ? 'tribute-card-combat-pulse bg-[#EF4444]/[0.07] hover:bg-[#EF4444]/[0.14]'
+                      : 'tribute-card-alliance-pulse bg-[#10B981]/[0.07] hover:bg-[#10B981]/[0.14]'
+                  }`}
+                >
+                  <TributeAvatar
+                    src={t.avatarUrl}
+                    name={t.name}
+                    size="xs"
+                    showFallback
+                    className={`!w-5 !h-5 !text-[8px] ${
+                      isCombat
+                        ? 'tribute-avatar-combat-pulse'
+                        : 'tribute-avatar-alliance-pulse'
+                    }`}
+                  />
+                  <span className="truncate max-w-[112px]">{t.name}</span>
+                  <span className="text-[10px] font-mono text-[#94A3B8]">
+                    D{t.district}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -384,6 +461,26 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     () => new Map(page.rosterSnapshot.map((r) => [r.id, r])),
     [page.rosterSnapshot]
   );
+
+  const isActiveSimTurn = page.kind !== 'fallen' && page.kind !== 'training';
+
+  const turnActivityById = useMemo(() => {
+    const map = new Map<string, TributeTurnActivity>();
+    if (!isActiveSimTurn) return map;
+    for (const entry of page.entries) {
+      const kind = classifyTurnEntryActivity(entry);
+      if (!kind || !entry.involvedIds || entry.involvedIds.length === 0) continue;
+      for (const tid of entry.involvedIds) {
+        const snap = rosterById.get(tid);
+        if (!snap || !snap.alive) continue;
+        const cur = map.get(tid) ?? { combat: false, alliance: false };
+        if (kind === 'combat') cur.combat = true;
+        if (kind === 'alliance') cur.alliance = true;
+        map.set(tid, cur);
+      }
+    }
+    return map;
+  }, [isActiveSimTurn, page.entries, rosterById]);
 
   const spotlightTribute: TributeSnapshot | null = spotlightTributeId
     ? rosterById.get(spotlightTributeId) ?? null
@@ -570,6 +667,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
           arenaThemeId={page.arenaThemeId}
           selectedRegion={selectedRegion}
           onSelectRegion={setSelectedRegion}
+          turnActivityById={isActiveSimTurn ? turnActivityById : undefined}
+          onInspectTribute={setInspectedTributeId}
         />
       )}
 
@@ -995,6 +1094,9 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       <LogEntryRow
                         key={entry.id}
                         entry={entry}
+                        rosterById={rosterById}
+                        isActiveTurn={isActiveSimTurn}
+                        onInspectTribute={setInspectedTributeId}
                         highlighted={
                           Boolean(spotlightTribute) &&
                           spotlightMode === 'highlight' &&
@@ -1027,6 +1129,9 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                         <LogEntryRow
                           key={entry.id}
                           entry={entry}
+                          rosterById={rosterById}
+                          isActiveTurn={isActiveSimTurn}
+                          onInspectTribute={setInspectedTributeId}
                           highlighted={
                             Boolean(spotlightTribute) &&
                             spotlightMode === 'highlight' &&
@@ -1044,6 +1149,9 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       <LogEntryRow
                         key={entry.id}
                         entry={entry}
+                        rosterById={rosterById}
+                        isActiveTurn={isActiveSimTurn}
+                        onInspectTribute={setInspectedTributeId}
                         highlighted={
                           Boolean(spotlightTribute) &&
                           spotlightMode === 'highlight' &&
@@ -1060,6 +1168,9 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                   <LogEntryRow
                     key={entry.id}
                     entry={entry}
+                    rosterById={rosterById}
+                    isActiveTurn={isActiveSimTurn}
+                    onInspectTribute={setInspectedTributeId}
                     highlighted={
                       Boolean(spotlightTribute) &&
                       spotlightMode === 'highlight' &&
@@ -1137,15 +1248,39 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     No living tributes remaining.
                   </p>
                 ) : (
-                  <div className="divide-y divide-[#2A3441] max-h-[600px] overflow-y-auto pr-1">
+                  <div className="space-y-1.5 max-h-[600px] overflow-y-auto pr-1">
                     {visibleStandings.map((r) => {
                       const isSpotlit = spotlightTributeId === r.id;
+                      const turnAct =
+                        isActiveSimTurn && r.alive ? turnActivityById.get(r.id) : undefined;
+                      const hasCombat = Boolean(turnAct?.combat);
+                      const hasAlliance = Boolean(turnAct?.alliance);
+                      const cardActivityClass =
+                        hasCombat && hasAlliance
+                          ? 'tribute-card-dual-pulse bg-[#131920]/90'
+                          : hasCombat
+                          ? 'tribute-card-combat-pulse bg-[#EF4444]/[0.06]'
+                          : hasAlliance
+                          ? 'tribute-card-alliance-pulse bg-[#10B981]/[0.06]'
+                          : 'border-[#2A3441]/60 bg-[#0F1419]/45';
+                      const avatarActivityClass =
+                        hasCombat && hasAlliance
+                          ? 'tribute-avatar-dual-pulse'
+                          : hasCombat
+                          ? 'tribute-avatar-combat-pulse'
+                          : hasAlliance
+                          ? 'tribute-avatar-alliance-pulse'
+                          : '';
                       return (
                         <div
                           key={r.id}
-                          className={`py-2.5 first:pt-0 flex items-start justify-between gap-2 text-xs ${
+                          className={`p-2 rounded-lg border flex items-start justify-between gap-2 text-xs transition-colors ${
                             r.alive ? 'text-[#E6ECF2]' : 'text-[#64748B]'
-                          } ${isSpotlit ? 'bg-[#D4AF37]/10 -mx-2 px-2 rounded-md' : ''}`}
+                          } ${
+                            isSpotlit
+                              ? 'bg-[#D4AF37]/10 border-[#D4AF37]/70'
+                              : cardActivityClass
+                          }`}
                         >
                           <div className="min-w-0 flex items-start gap-2 flex-1">
                             <TributeAvatar
@@ -1153,7 +1288,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                               name={r.name}
                               size="xs"
                               grayscale={!r.alive}
-                              className="mt-0.5"
+                              showFallback
+                              className={`mt-0.5 ${avatarActivityClass}`}
                             />
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5">
@@ -1169,6 +1305,22 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                                 >
                                   D{r.district} · {r.name}
                                 </button>
+                                {hasCombat && (
+                                  <span
+                                    title="Engaged in combat this turn"
+                                    className="inline-flex items-center text-[#F87171] shrink-0"
+                                  >
+                                    <Swords className="w-3 h-3" />
+                                  </span>
+                                )}
+                                {hasAlliance && (
+                                  <span
+                                    title="Formed an alliance this turn"
+                                    className="inline-flex items-center text-[#34D399] shrink-0"
+                                  >
+                                    <Users className="w-3 h-3" />
+                                  </span>
+                                )}
                                 {(r.pastWins ?? 0) > 0 && (
                                   <span
                                     className="inline-flex items-center gap-0.5 text-[10px] font-mono text-[#F5D76E] shrink-0"

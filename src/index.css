@@ -826,5 +826,96 @@ html[data-site-theme="sci_fi"] header {
   animation-delay: var(--delay, 0s);
 }
 
+/* ==================== LIVE TRIBUTE TURN ACTIVITY PULSE / GLOW ==================== */
+@keyframes tribute-combat-card-glow {
+  0%, 100% {
+    border-color: rgba(239, 68, 68, 0.34);
+    box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.14), 0 0 8px rgba(239, 68, 68, 0.12);
+  }
+  50% {
+    border-color: rgba(248, 113, 113, 0.68);
+    box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.3), 0 0 16px rgba(239, 68, 68, 0.28);
+  }
+}
+
+@keyframes tribute-alliance-card-glow {
+  0%, 100% {
+    border-color: rgba(16, 185, 129, 0.34);
+    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.14), 0 0 8px rgba(16, 185, 129, 0.12);
+  }
+  50% {
+    border-color: rgba(52, 211, 153, 0.68);
+    box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.3), 0 0 16px rgba(16, 185, 129, 0.28);
+  }
+}
+
+@keyframes tribute-dual-card-glow {
+  0%, 100% {
+    border-color: rgba(248, 113, 113, 0.56);
+    box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.22), 0 0 12px rgba(239, 68, 68, 0.22);
+  }
+  50% {
+    border-color: rgba(52, 211, 153, 0.56);
+    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.22), 0 0 12px rgba(16, 185, 129, 0.22);
+  }
+}
+
+@keyframes tribute-combat-avatar-ring {
+  0%, 100% {
+    box-shadow: 0 0 0 1.5px rgba(239, 68, 68, 0.45), 0 0 6px rgba(239, 68, 68, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 0 2.5px rgba(248, 113, 113, 0.85), 0 0 12px rgba(239, 68, 68, 0.45);
+  }
+}
+
+@keyframes tribute-alliance-avatar-ring {
+  0%, 100% {
+    box-shadow: 0 0 0 1.5px rgba(16, 185, 129, 0.45), 0 0 6px rgba(16, 185, 129, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 0 2.5px rgba(52, 211, 153, 0.85), 0 0 12px rgba(16, 185, 129, 0.45);
+  }
+}
+
+@keyframes tribute-dual-avatar-ring {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.72), 0 0 10px rgba(239, 68, 68, 0.34);
+  }
+  50% {
+    box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.72), 0 0 10px rgba(16, 185, 129, 0.34);
+  }
+}
+
+.tribute-card-combat-pulse {
+  border-color: rgba(239, 68, 68, 0.45);
+  animation: tribute-combat-card-glow 2.6s ease-in-out infinite;
+}
+
+.tribute-card-alliance-pulse {
+  border-color: rgba(16, 185, 129, 0.45);
+  animation: tribute-alliance-card-glow 3s ease-in-out infinite;
+}
+
+.tribute-card-dual-pulse {
+  border-color: rgba(245, 158, 11, 0.48);
+  animation: tribute-dual-card-glow 3.4s ease-in-out infinite;
+}
+
+.tribute-avatar-combat-pulse {
+  border-color: rgba(248, 113, 113, 0.75) !important;
+  animation: tribute-combat-avatar-ring 2.6s ease-in-out infinite;
+}
+
+.tribute-avatar-alliance-pulse {
+  border-color: rgba(52, 211, 153, 0.75) !important;
+  animation: tribute-alliance-avatar-ring 3s ease-in-out infinite;
+}
+
+.tribute-avatar-dual-pulse {
+  border-color: rgba(251, 191, 36, 0.75) !important;
+  animation: tribute-dual-avatar-ring 3.4s ease-in-out infinite;
+}
+
 
 

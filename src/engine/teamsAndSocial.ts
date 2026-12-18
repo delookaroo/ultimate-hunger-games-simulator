@@ -2997,7 +2997,9 @@ function exposeAndFinalizeAffair(
     kickedOutOfMultiB = resB.romanceContinued;
   }
 
-  const affairRomanceCtx = getRomanceHistoryContext(state, partnerA, partnerB);
+  const affairRomanceCtx = getRomanceHistoryContext(state, partnerA, partnerB, {
+    isAffair: true,
+  });
 
   addRomanticLink(partnerA, partnerB);
   clearGoodDeedsBetween(partnerA, partnerB);
@@ -4118,7 +4120,8 @@ export function clearGoodDeedsBetween(a: TributeState, b: TributeState): void {
 export function getRomanceHistoryContext(
   state: EngineState,
   a: TributeState,
-  b: TributeState
+  b: TributeState,
+  options?: { isAffair?: boolean }
 ): {
   scenarios: RomanceSpecialScenario[];
   messageNote: string;
@@ -4255,12 +4258,15 @@ export function getRomanceHistoryContext(
     phrases.push(`despite ${b.name} previously hating ${a.name} for ${joined}`);
   }
 
+  const verbPhrase = options?.isAffair
+    ? `${a.name} and ${b.name} hook up`
+    : `${a.name} and ${b.name} get together`;
   const messageNote =
     phrases.length === 0
       ? ''
       : phrases.length === 1
-      ? ` Remarkably, they get together ${phrases[0]}.`
-      : ` Remarkably, they get together ${phrases.slice(0, -1).join(', ')}, and ${phrases[phrases.length - 1]}.`;
+      ? ` Remarkably, ${verbPhrase} ${phrases[0]}.`
+      : ` Remarkably, ${verbPhrase} ${phrases.slice(0, -1).join(', ')}, and ${phrases[phrases.length - 1]}.`;
 
   return { scenarios, messageNote };
 }
@@ -8721,23 +8727,33 @@ export function processNightBetrayalForTeam(
       );
 
       if (!caught) {
+        const atkPoss = attackers.length === 1 ? getPronouns(attackers[0]).poss : 'their';
+        const soleVictim = allRoundKills.length === 1 ? allRoundKills[0].vTarget : null;
         // Log death message FIRST so leadership changes and psych damage always appear AFTER!
         logs.push({
           id: nextId('log'),
           category: 'social',
           text:
-            pickRandom([
-              `${formatTributeNames(attackers)} silently ${pv(attackers, 'eliminates', 'eliminate')} the entire rest of the team (${formatNameList(killedNames)}) in the dark.`,
-              `Moving from bedroll to bedroll without a sound, ${formatTributeNames(attackers)} ${pv(attackers, 'murders', 'murder')} ${formatNameList(killedNames)} in their sleep.`,
-              `In a chilling midnight massacre, ${formatTributeNames(attackers)} ${pv(attackers, 'wipes', 'wipe')} out the rest of the alliance (${formatNameList(killedNames)}) before anyone wakes.`,
-            ]) + killAllContextNote,
+            (soleVictim
+              ? pickRandom([
+                  `${formatTributeNames(attackers)} silently ${pv(attackers, 'eliminates', 'eliminate')} ${atkPoss} last remaining teammate, ${soleVictim.name}, in the dark.`,
+                  `Moving quietly in the dark, ${formatTributeNames(attackers)} ${pv(attackers, 'murders', 'murder')} ${soleVictim.name} in ${getPronouns(soleVictim).poss} sleep.`,
+                  `In a chilling midnight betrayal, ${formatTributeNames(attackers)} ${pv(attackers, 'kills', 'kill')} ${atkPoss} last remaining ally, ${soleVictim.name}, before ${getPronouns(soleVictim).subj} can wake.`,
+                ])
+              : pickRandom([
+                  `${formatTributeNames(attackers)} silently ${pv(attackers, 'eliminates', 'eliminate')} the entire rest of the team (${formatNameList(killedNames)}) in the dark.`,
+                  `Moving from bedroll to bedroll without a sound, ${formatTributeNames(attackers)} ${pv(attackers, 'murders', 'murder')} ${formatNameList(killedNames)} in their sleep.`,
+                  `In a chilling midnight massacre, ${formatTributeNames(attackers)} ${pv(attackers, 'wipes', 'wipe')} out the rest of the alliance (${formatNameList(killedNames)}) before anyone wakes.`,
+                ])) + killAllContextNote,
           involvedIds: attackers.map((a) => a.id),
         });
         recordBetrayal(state, {
           phaseLabel,
           betrayer: actor,
           kind: 'kill_all',
-          summary: `${formatTributeNames(attackers)} murdered the rest of the team (${formatNameList(killedNames)}) in their sleep.`,
+          summary: soleVictim
+            ? `${formatTributeNames(attackers)} murdered ${soleVictim.name} in ${getPronouns(soleVictim).poss} sleep.`
+            : `${formatTributeNames(attackers)} murdered the rest of the team (${formatNameList(killedNames)}) in their sleep.`,
           targets: initialTargets,
           currentLoverId: actorLoverIdBefore,
         });
@@ -10844,6 +10860,7 @@ export function processNightBetrayalForTeam(
         causeOfDeath: d.causeOfDeath,
         killerName: d.killerName,
       }));
+      const awardedSpotlightKeys = new Set<string>();
       for (let i = betrayalCountBefore; i < state.betrayalHistory.length; i++) {
         if (!state.betrayalHistory[i].teamAftermath) {
           state.betrayalHistory[i].teamAftermath = aftermath;
@@ -10882,22 +10899,29 @@ export function processNightBetrayalForTeam(
             const p = state.tributes[pid];
             if (p && p.alive) spotlightRecipients.push(p);
           }
-          if (spotlightRecipients.length === 1) {
-            awardSponsorSpotlight(
-              state,
-              spotlightRecipients[0],
-              `The Capitol erupts over ${spotlightRecipients[0].name}'s ruthless betrayal!`,
-              logs,
-              bRec.targetIds
-            );
-          } else if (spotlightRecipients.length >= 2) {
-            awardCombinedSponsorSpotlight(
-              state,
-              spotlightRecipients,
-              `The Capitol erupts over ${formatTributeNames(spotlightRecipients)}'s ruthless betrayal!`,
-              logs,
-              bRec.targetIds
-            );
+          const spotlightKey = spotlightRecipients
+            .map((r) => r.id)
+            .sort()
+            .join('|');
+          if (spotlightKey && !awardedSpotlightKeys.has(spotlightKey)) {
+            awardedSpotlightKeys.add(spotlightKey);
+            if (spotlightRecipients.length === 1) {
+              awardSponsorSpotlight(
+                state,
+                spotlightRecipients[0],
+                `The Capitol erupts over ${spotlightRecipients[0].name}'s ruthless betrayal!`,
+                logs,
+                bRec.targetIds
+              );
+            } else if (spotlightRecipients.length >= 2) {
+              awardCombinedSponsorSpotlight(
+                state,
+                spotlightRecipients,
+                `The Capitol erupts over ${formatTributeNames(spotlightRecipients)}'s ruthless betrayal!`,
+                logs,
+                bRec.targetIds
+              );
+            }
           }
         }
       }

@@ -1222,6 +1222,7 @@ export interface EngineState {
     tributeName: string;
     kind: 'mutts' | 'lizard_mutts' | 'flood';
     hazardLabel?: string;
+    killerId?: string;
   } | null;
   respectsDeferralDepth?: number;
   pendingRespects?: PendingRespectsEntry[];

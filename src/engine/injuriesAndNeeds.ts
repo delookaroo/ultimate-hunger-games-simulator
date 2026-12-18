@@ -183,7 +183,7 @@ function emitPayingRespectsGroup(
         ]);
       } else {
         honorMsg = pickRandom([
-          `${m.name} pauses beside ${victim.name}, gathering ${mem.scatter} and arranging it gently around ${vp.poss} body.${calmNote}`,
+          `${m.name} pauses beside ${victim.name}, gathering ${mem.scatter} and arranging them gently around ${vp.poss} body.${calmNote}`,
           `${m.name} gathers heavy stones and piles them into a respectful rock burial cairn over ${victim.name}.${calmNote}`,
           `${m.name} closes ${victim.name}'s eyes, lays ${mem.cover} over ${vp.obj}, and offers a quiet goodbye.${calmNote}`,
           `Refusing to leave ${victim.name} unhonored, ${m.name} stacks a small ring of stones beside ${vp.obj} and offers a silent salute.${calmNote}`,
@@ -210,7 +210,7 @@ function emitPayingRespectsGroup(
       if (hasLover) {
         honorMsg = pickRandom([
           `Without ${victim.name}'s body to bury, ${m.name} carves ${victim.name}'s name into ${carveTarget} and whispers a tearful farewell.${calmNote}`,
-          `Fighting back tears, ${m.name} gathers ${mem.scatter} and releases it to the wind in memory of ${mp.poss} fallen partner ${victim.name}.${calmNote}`,
+          `Fighting back tears, ${m.name} gathers ${mem.scatter} and releases them to the wind in memory of ${mp.poss} fallen partner ${victim.name}.${calmNote}`,
           `Unable to reach ${victim.name}'s body, ${m.name} stacks a small memorial cairn of smooth stones and sings softly in ${vp.poss} honor.${calmNote}`,
           `${m.name} pauses in grief, lays ${mem.wreath} on the ground as a quiet memorial for ${victim.name}, and raises a trembling three-fingered salute to the sky.${calmNote}`,
           `With no grave to mark for ${victim.name}, ${m.name} scratches a small memorial symbol into the ground and speaks a final goodbye to ${mp.poss} lost love.${calmNote}`,
@@ -218,7 +218,7 @@ function emitPayingRespectsGroup(
       } else {
         honorMsg = pickRandom([
           `Without ${victim.name}'s body to bury, ${m.name} stacks a small memorial cairn of stones in ${vp.poss} honor and offers a quiet salute.${calmNote}`,
-          `Unable to reach fallen ally ${victim.name}'s body, ${m.name} gathers ${mem.scatter} and scatters it on the breeze in silent tribute.${calmNote}`,
+          `Unable to reach fallen ally ${victim.name}'s body, ${m.name} gathers ${mem.scatter} and scatters them on the breeze in silent tribute.${calmNote}`,
           `${m.name} carves ${victim.name}'s name into a nearby stone and bows ${mp.poss} head in a brief moment of remembrance before moving on.${calmNote}`,
           `Refusing to let fallen ally ${victim.name} go unhonored, ${m.name} arranges ${mem.wreath} as a makeshift memorial and whispers a farewell.${calmNote}`,
           `${m.name} pauses to look up at the sky, raises a quiet salute in memory of fallen ally ${victim.name}, and marks a small memorial symbol into the ground before pressing on.${calmNote}`,
@@ -227,7 +227,7 @@ function emitPayingRespectsGroup(
     } else {
       honorMsg = pickRandom([
         `Without ${victim.name}'s body to bury, ${mNames} stack a small memorial cairn of stones together in ${vp.poss} honor before moving on.${calmNote}`,
-        `Unable to reach ${victim.name}'s body, ${mNames} gather ${mem.scatter} and scatter it on the wind in a quiet shared tribute.${calmNote}`,
+        `Unable to reach ${victim.name}'s body, ${mNames} gather ${mem.scatter} and scatter them on the wind in a quiet shared tribute.${calmNote}`,
         `${mNames} carve ${victim.name}'s name into ${carveTarget}, lay ${mem.wreath} beneath it, and share a silent farewell.${calmNote}`,
         `Refusing to let ${victim.name} go unhonored, ${mNames} build a small ring of stones as a memorial and raise a solemn salute together.${calmNote}`,
         `With no grave to mark for ${victim.name}, ${mNames} pause together in quiet remembrance and speak a final goodbye before pressing on.${calmNote}`,
@@ -1813,22 +1813,14 @@ export function killTribute(
       : true;
     const isEdgeFallCause =
       lowerCause.includes('knocked into') ||
-      lowerCause.includes('fell into') ||
-      lowerCause.includes('mutts') ||
-      lowerCause.includes('fish') ||
-      lowerCause.includes('flooded water') ||
-      lowerCause.includes('strangler vines') ||
-      lowerCause.includes('piranha') ||
-      lowerCause.includes('chlorine') ||
-      lowerCause.includes('sandworm') ||
-      lowerCause.includes('frost-stalker') ||
-      lowerCause.includes('hound');
+      lowerCause.includes('fell into');
     if (isMercyEligible && isEdgeFallCause) {
       state.lastFallenIntoMuttsOrFish = {
         tributeId: victim.id,
         tributeName: victim.name,
         kind: state.finalEventType,
         hazardLabel: activeFinalDef?.mercyKillHazardLabel,
+        killerId,
       };
     }
   }
@@ -2572,18 +2564,30 @@ export function killTribute(
           );
         }
 
+        const isMineOrTrapCause =
+          /\b(?:mine|mines|trap|traps|snare|tripwire|booby[\s-]?trap)\b/i.test(causeOfDeath);
+        const isMineCause = /\b(?:mine|mines)\b/i.test(causeOfDeath);
         const killerAllies = getTeamMembers(state, killer.teamId).filter(
-          (a) => a.id !== killer.id && a.alive && areTeammatesTogether(killer, a)
+          (a) =>
+            a.id !== killer.id &&
+            a.alive &&
+            areTeammatesTogether(killer, a) &&
+            (!isMineOrTrapCause || a.location === victim.location)
         );
         for (const kAlly of killerAllies) {
           const aEff = getEffectiveMorality(kAlly);
           const aChance = aEff === 'good' ? 0.375 : aEff === 'neutral' ? 0.25 : 0.125;
           if (rollChance(aChance)) {
+            const witnessReason = isMineOrTrapCause
+              ? `${kAlly.name} is disturbed after watching ${victim.name} get killed by ${
+                  isMineCause ? `${killer.name}'s buried mine` : `${killer.name}'s hidden trap`
+                }`
+              : `${kAlly.name} is disturbed after watching ${killer.name} kill ${victim.name}`;
             addInsanityPoints(
               state,
               kAlly,
               1,
-              `${kAlly.name} is disturbed after watching ${killer.name} kill ${victim.name}`,
+              witnessReason,
               logs,
               phaseLabel
             );
@@ -2766,6 +2770,11 @@ function requestSupplyFromTeammates(
     const inRomance = evil.loverId === needy.id && needy.loverId === evil.id;
     const ep = getPronouns(evil);
     const np = getPronouns(needy);
+    const isPluralItem =
+      /\b(?:bandages|pills|antibiotics|herbs|berries|rations|supplies|antipsychotics)\b/i.test(
+        itemLabel
+      );
+    const itemPron = isPluralItem ? 'them' : 'it';
 
     if (inRomance) {
       recordBadDeed(evil, needy, `Hoarded ${itemLabel} from partner ${needy.name}`);
@@ -2773,7 +2782,7 @@ function requestSupplyFromTeammates(
         helper: evil,
         wasVoluntary: false,
         wasBadDeed: true,
-        handoverNote: `${needy.name} notices ${np.poss} partner ${evil.name} is hoarding ${itemLabel} and asks for it; ${evil.name} reluctantly hands it over, leaving ${needy.name} resentful that ${ep.subj} didn't offer it on ${ep.poss} own.`,
+        handoverNote: `${needy.name} notices ${np.poss} partner ${evil.name} is hoarding ${itemLabel} and asks for ${itemPron}; ${evil.name} reluctantly hands ${itemPron} over, leaving ${needy.name} resentful that ${ep.subj} didn't offer ${itemPron} on ${ep.poss} own.`,
       };
     }
 
@@ -2786,25 +2795,29 @@ function requestSupplyFromTeammates(
         wasBadDeed: true,
         handoverNote:
           needy.id === leader.id
-            ? `${leader.name} catches ${evil.name} hiding ${itemLabel} and forces ${evil.name} to hand it over.`
-            : `${needy.name} catches ${evil.name} hiding ${itemLabel} and alerts ${leader.name}, who forces ${evil.name} to hand it over.`,
+            ? `${leader.name} catches ${evil.name} hiding ${itemLabel} and forces ${evil.name} to hand ${itemPron} over.`
+            : `${needy.name} catches ${evil.name} hiding ${itemLabel} and alerts ${leader.name}, who forces ${evil.name} to hand ${itemPron} over.`,
       };
     }
 
     if (evilIsLeader && team) {
+      const refusalText = `${needy.name} notices team leader ${evil.name} is hoarding ${itemLabel} and asks for ${itemPron}, but ${evil.name} selfishly refuses to share!`;
+      if (logs.some((l) => l.text === refusalText)) {
+        return null;
+      }
       recordBadDeed(evil, needy, `Hoarded ${itemLabel} from ${needy.name}`);
       if (rollChance(0.5)) {
         return {
           helper: evil,
           wasVoluntary: false,
           wasBadDeed: true,
-          handoverNote: `${needy.name} spots team leader ${evil.name} hoarding ${itemLabel} and asks for it; ${evil.name} begrudgingly hands it over.`,
+          handoverNote: `${needy.name} spots team leader ${evil.name} hoarding ${itemLabel} and asks for ${itemPron}; ${evil.name} begrudgingly hands ${itemPron} over.`,
         };
       }
       logs.push({
         id: nextId('log'),
         category: 'social',
-        text: `${needy.name} notices team leader ${evil.name} is hoarding ${itemLabel} and asks for it, but ${evil.name} selfishly refuses to share!`,
+        text: refusalText,
         involvedIds: [needy.id, evil.id],
       });
       const mutinyChance = getEffectiveMorality(needy) === 'evil' ? 1.0 : 0.5;
@@ -3889,14 +3902,19 @@ export function tryBandageWound(
   phaseLabel?: string
 ): boolean {
   if (wound.isBandaged) return true;
-  const partName = wound.bodyPart === 'stomach' ? 'torso' : wound.bodyPart;
+  const partName = wound.bodyPart;
+  const tpPoss = getPronouns(t).poss;
   if (t.bandages > 0) {
     t.bandages -= 1;
     wound.isBandaged = true;
+    const baseText = `${t.name} wraps ${tpPoss} ${partName} wound with bandages.`;
+    const alreadyLoggedSame = logs.some((l) => l.text === baseText);
     logs.push({
       id: nextId('log'),
       category: 'medical',
-      text: `${t.name} wraps ${getPronouns(t).poss} ${partName} wound with bandages.`,
+      text: alreadyLoggedSame
+        ? `${t.name} wraps another ${partName} wound with bandages.`
+        : baseText,
       involvedIds: [t.id],
     });
     return true;
@@ -3904,10 +3922,14 @@ export function tryBandageWound(
   if (t.medicinalHerbs > 0) {
     t.medicinalHerbs -= 1;
     wound.isBandaged = true;
+    const baseHerbText = `${t.name} applies medicinal herbs to dress ${tpPoss} ${partName} wound.`;
+    const alreadyLoggedSameHerb = logs.some((l) => l.text === baseHerbText);
     logs.push({
       id: nextId('log'),
       category: 'medical',
-      text: `${t.name} applies medicinal herbs to dress ${getPronouns(t).poss} ${partName} wound.`,
+      text: alreadyLoggedSameHerb
+        ? `${t.name} applies medicinal herbs to dress another ${partName} wound.`
+        : baseHerbText,
       involvedIds: [t.id],
     });
     return true;
@@ -4035,6 +4057,7 @@ export function applyCriticalInjury(
     return false;
   }
 
+  const wasAlreadyPendingCriticalDeath = Boolean(victim.pendingCriticalDeath);
   victim.criticalInjuries.push(injury);
   recalculateStats(state, victim);
 
@@ -4059,31 +4082,37 @@ export function applyCriticalInjury(
     }
     if (victim.alive && victim.criticalInjuries.length >= injLimit) {
       syncPendingCriticalDeath(state, victim);
-      const limitLabel =
-        injLimit === 1
-          ? 'a fatal critical injury'
-          : injLimit === 3
-          ? 'a third critical injury'
-          : `critical injury #${injLimit}`;
-      if (victim.pendingCriticalDeathIsSuicide) {
-        const vp = getPronouns(victim);
-        logs.push({
-          id: nextId('log'),
-          category: 'medical',
-          text: pickRandom([
-            `Overwhelmed by ${limitLabel}, ${victim.name} suffers a complete mental break, curling into a ball on the ground and shutting down completely, unable to fight any further.`,
-            `Pushed past ${vp.poss} breaking point by ${limitLabel}, ${victim.name} has a total mental breakdown, dropping to the dirt in a tight ball and refusing to participate in the fight any longer.`,
-            `Shattered by ${limitLabel}, ${victim.name} breaks down completely, curling up on the ground in despair and shutting out everything around ${vp.obj}.`,
-          ]),
-          involvedIds: [victim.id],
-        });
-      } else {
-        logs.push({
-          id: nextId('log'),
-          category: 'medical',
-          text: `Stricken with ${limitLabel}, ${victim.name} collapses, critically incapacitated and clinging to life.`,
-          involvedIds: [victim.id],
-        });
+      if (!wasAlreadyPendingCriticalDeath) {
+        const limitLabel =
+          injLimit === 1
+            ? 'a fatal critical injury'
+            : injLimit === 3
+            ? 'a third critical injury'
+            : `critical injury #${injLimit}`;
+        if (victim.pendingCriticalDeathIsSuicide) {
+          const vp = getPronouns(victim);
+          logs.push({
+            id: nextId('log'),
+            category: 'medical',
+            text: pickRandom([
+              `Overwhelmed by ${limitLabel}, ${victim.name} suffers a complete mental break, curling into a ball on the ground and shutting down completely, unable to fight any further.`,
+              `Pushed past ${vp.poss} breaking point by ${limitLabel}, ${victim.name} has a total mental breakdown, dropping to the dirt in a tight ball and refusing to participate in the fight any longer.`,
+              `Shattered by ${limitLabel}, ${victim.name} breaks down completely, curling up on the ground in despair and shutting out everything around ${vp.obj}.`,
+            ]),
+            involvedIds: [victim.id],
+          });
+        } else {
+          const baseCollapseText = `Stricken with ${limitLabel}, ${victim.name} collapses, critically incapacitated and clinging to life.`;
+          const alreadyCollapsed = logs.some((l) => l.text === baseCollapseText);
+          logs.push({
+            id: nextId('log'),
+            category: 'medical',
+            text: alreadyCollapsed
+              ? `Stricken again with ${limitLabel}, ${victim.name} collapses once more, critically incapacitated and clinging to life.`
+              : baseCollapseText,
+            involvedIds: [victim.id],
+          });
+        }
       }
       return victim.alive;
     }
@@ -5940,6 +5969,13 @@ export function deliverDonationPackage(
       category: 'sponsor',
       text: `${claimerLabel} ${pv(aliveParty, 'claims', 'claim')} ${origName}'s silver sponsor parachute, taking ${donatedText} for ${receiver.name}!`,
       involvedIds: Array.from(new Set([...aliveParty.map((m) => m.id), receiver.id])),
+    });
+  } else if (origT && !origT.alive) {
+    logs.push({
+      id: nextId('log'),
+      category: 'sponsor',
+      text: `A silver sponsor parachute meant for the fallen ${origT.name} drifts down, and ${receiver.name} claims ${donatedText}.`,
+      involvedIds: Array.from(new Set([origT.id, receiver.id])),
     });
   } else {
     if (donatedForAlly && origT) {
