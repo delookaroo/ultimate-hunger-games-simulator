@@ -293,8 +293,8 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
     // Cards grid (2x2) with light/dark contrast-safe category accents
     ctx.textAlign = 'left';
     const cardAccents = isLight
-      ? { killer: '#DC2626', betrayal: '#B45309', romance: '#BE185D', event: '#0284C7' }
-      : { killer: '#F87171', betrayal: '#F59E0B', romance: '#F472B6', event: '#38BDF8' };
+      ? { killer: '#DC2626', betrayal: '#7E22CE', romance: '#BE185D', event: '#0284C7' }
+      : { killer: '#F87171', betrayal: '#A855F7', romance: '#F472B6', event: '#38BDF8' };
 
     const cards: { title: string; accent: string; primary: string; body: string }[] = [
       {

@@ -35,6 +35,12 @@ import {
   overrideTributeTrainingScore,
   runPreGameTrainingPhase,
 } from './preGameTraining';
+import {
+  buildStorylinesSnapshot,
+  getRivalTrackingMoveTarget,
+  recordRivalTrackingMove,
+  syncStorylinesAfterPhase,
+} from './storylines';
 
 function locText(state: EngineState, loc: LocationId): string {
   return getThemeLocationNarrative(state.config.arenaThemeId, loc);
@@ -771,6 +777,7 @@ export function createInitialSimulation(
     teamHistory: [],
     betrayalHistory: [],
     revengeHistory: [],
+    storylines: [],
     nightGoodDeedsThisPhase: [],
     isNightPhase: false,
     isHeatwaveDay: false,
@@ -976,6 +983,11 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
 
   if (checkSameTeamOrEndgame(state, logs, phaseLabel)) {
     endDeferredRespectsAndFlush(state, logs);
+    syncStorylinesAfterPhase(state, logs, phaseLabel, {
+      awardPhaseBuzz: false,
+      allowBroadcasts: false,
+    });
+    ensureVictorAnnouncementLogged(state, logs);
     const initialPage: SimulationPage = {
       id: nextId('page'),
       kind: 'bloodbath',
@@ -987,6 +999,8 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
       rosterSnapshot: buildRosterSnapshot(state),
       teamsSnapshot: buildTeamsSnapshot(state),
       romancesSnapshot: buildCurrentRomancesSnapshot(state),
+      storylinesSnapshot: buildStorylinesSnapshot(state),
+      victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
     };
     return initialPage;
   }
@@ -1367,6 +1381,12 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     deadTributeNames: bloodbathDeathsList.map((d) => d.name),
   });
 
+  syncStorylinesAfterPhase(state, logs, phaseLabel, {
+    awardPhaseBuzz: false,
+    allowBroadcasts: !state.gameOver,
+  });
+  ensureVictorAnnouncementLogged(state, logs);
+
   const initialPage: SimulationPage = {
     id: nextId('page'),
     kind: 'bloodbath',
@@ -1384,9 +1404,68 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     rosterSnapshot: buildRosterSnapshot(state),
     teamsSnapshot: buildTeamsSnapshot(state),
     romancesSnapshot: buildCurrentRomancesSnapshot(state),
+    storylinesSnapshot: buildStorylinesSnapshot(state),
+    victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
   };
 
   return initialPage;
+}
+
+function ensureVictorAnnouncementLogged(
+  state: EngineState,
+  logs: LogEntry[],
+  locationSections?: LocationLogSection[]
+): void {
+  if (!state.gameOver || state.victorIds.length === 0 || state.victorAnnouncementLogged) {
+    return;
+  }
+  state.victorAnnouncementLogged = true;
+
+  // If a crowning announcement was already logged earlier (e.g. Two-Victor Rule or Nightlock),
+  // relocate it to the very end of the final event logs after post-combat respects/spotlights.
+  const existingIdx = logs.findIndex((e) => e.victorIds && e.victorIds.length > 0);
+  if (existingIdx !== -1) {
+    if (existingIdx !== logs.length - 1) {
+      const [victorEntry] = logs.splice(existingIdx, 1);
+      logs.push(victorEntry);
+    }
+    return;
+  }
+
+  if (locationSections && locationSections.length > 0) {
+    for (let s = 0; s < locationSections.length; s++) {
+      const sec = locationSections[s];
+      const idx = sec.entries.findIndex((e) => e.victorIds && e.victorIds.length > 0);
+      if (idx !== -1) {
+        const [victorEntry] = sec.entries.splice(idx, 1);
+        if (sec.entries.length === 0) {
+          locationSections.splice(s, 1);
+        }
+        logs.push(victorEntry);
+        return;
+      }
+    }
+  }
+
+  const victors = state.victorIds
+    .map((id) => state.tributes[id])
+    .filter((t): t is TributeState => Boolean(t));
+  if (victors.length === 0) return;
+
+  const text =
+    victors.length === 1
+      ? `Trumpets ring out across the arena! ${victors[0].name} of District ${victors[0].district} is crowned the Victor of the Hunger Games!`
+      : victors[0].district === victors[1].district
+      ? `Trumpets ring out across the arena! ${victors[0].name} and ${victors[1].name} of District ${victors[0].district} are crowned joint Victors of the Hunger Games!`
+      : `Trumpets ring out across the arena! ${victors[0].name} (District ${victors[0].district}) and ${victors[1].name} (District ${victors[1].district}) are crowned joint Victors of the Hunger Games!`;
+
+  logs.push({
+    id: nextId('log'),
+    category: 'gamemaker',
+    text,
+    involvedIds: victors.map((v) => v.id),
+    victorIds: victors.map((v) => v.id),
+  });
 }
 
 function checkSameTeamOrEndgame(
@@ -1659,9 +1738,10 @@ function checkSameDistrictRuleForFinalTwo(
     state.achievementFlags.starCrossedVictors = true;
     logs.push({
       id: nextId('log'),
-      category: 'social',
+      category: 'gamemaker',
       text: `Trumpets ring out across the arena! The Gamemakers honor their rule change, crowning ${tA.name} and ${tB.name} of District ${tA.district} as joint Victors of the Hunger Games!`,
       involvedIds: [tA.id, tB.id],
+      victorIds: [tA.id, tB.id],
     });
     state.gameOver = true;
     state.victorIds = [tA.id, tB.id];
@@ -1812,9 +1892,10 @@ function resolveFinalTwoTributes(
         finaleNote;
       logs.push({
         id: nextId('log'),
-        category: 'combat',
+        category: 'betrayal',
         text: surpriseMsg,
         involvedIds: [evil.id, victim.id],
+        betrayerIds: [evil.id],
       });
       const hadSharedTeam = Boolean(evil.teamId && evil.teamId === victim.teamId);
       const betrayalIdx = state.betrayalHistory.length;
@@ -2493,6 +2574,12 @@ function runArenaDisasterOrRestock(
       deadTributeNames: restockDeaths.map((d) => d.name),
     });
 
+    syncStorylinesAfterPhase(state, logs, `${isNight ? 'Night' : 'Day'} ${dayNumber} Feast`, {
+      awardPhaseBuzz: false,
+      allowBroadcasts: !state.gameOver,
+    });
+    ensureVictorAnnouncementLogged(state, logs);
+
     return {
       id: nextId('page'),
       kind: 'event',
@@ -2508,6 +2595,8 @@ function runArenaDisasterOrRestock(
       rosterSnapshot: buildRosterSnapshot(state),
       teamsSnapshot: buildTeamsSnapshot(state),
       romancesSnapshot: buildCurrentRomancesSnapshot(state),
+      storylinesSnapshot: buildStorylinesSnapshot(state),
+      victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
     };
   }
 
@@ -3323,6 +3412,12 @@ function runArenaDisasterOrRestock(
     deadTributeNames: disasterDeaths.map((d) => d.name),
   });
 
+  syncStorylinesAfterPhase(state, logs, `${isNight ? 'Night' : 'Day'} ${dayNumber} Event`, {
+    awardPhaseBuzz: false,
+    allowBroadcasts: !state.gameOver,
+  });
+  ensureVictorAnnouncementLogged(state, logs);
+
   return {
     id: nextId('page'),
     kind: 'event',
@@ -3339,6 +3434,8 @@ function runArenaDisasterOrRestock(
     rosterSnapshot: buildRosterSnapshot(state),
     teamsSnapshot: buildTeamsSnapshot(state),
     romancesSnapshot: buildCurrentRomancesSnapshot(state),
+    storylinesSnapshot: buildStorylinesSnapshot(state),
+    victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
   };
 }
 
@@ -3667,6 +3764,12 @@ function runFinalEventAndBattle(
     deadTributeNames: finalDeaths.map((d) => d.name),
   });
 
+  syncStorylinesAfterPhase(state, logs, phaseLabel, {
+    awardPhaseBuzz: false,
+    allowBroadcasts: !state.gameOver,
+  });
+  ensureVictorAnnouncementLogged(state, logs);
+
   return {
     id: nextId('page'),
     kind: 'final_event',
@@ -3684,6 +3787,8 @@ function runFinalEventAndBattle(
     rosterSnapshot: buildRosterSnapshot(state),
     teamsSnapshot: buildTeamsSnapshot(state),
     romancesSnapshot: buildCurrentRomancesSnapshot(state),
+    storylinesSnapshot: buildStorylinesSnapshot(state),
+    victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
   };
 }
 
@@ -3722,7 +3827,11 @@ function handlePartyMovement(
 
   const currentLoc = living[0].location;
   const leaveChance = currentLoc === 'cornucopia' ? 0.5 : 0.2;
-  if (!rollChance(leaveChance)) return false;
+  const rivalTrack = getRivalTrackingMoveTarget(state, living);
+  const normalMove = rollChance(leaveChance);
+  const proactiveRivalMove =
+    !normalMove && Boolean(rivalTrack && rollChance(rivalTrack.proactiveLeaveChance));
+  if (!normalMove && !proactiveRivalMove) return false;
 
   // Check int <= 0 barrier death before moving (1% chance)
   for (const m of living) {
@@ -3751,8 +3860,12 @@ function handlePartyMovement(
 
   const leader = getPartyLeader(state, living);
   let dest: LocationId;
+  let usedRivalTrack = false;
 
-  if (currentLoc === 'cornucopia') {
+  if (rivalTrack && (proactiveRivalMove || rollChance(rivalTrack.steerChance))) {
+    dest = rivalTrack.dest;
+    usedRivalTrack = true;
+  } else if (currentLoc === 'cornucopia') {
     dest = pickRandom(['forest', 'field', 'lake'] as LocationId[]);
   } else {
     const cornucopiaChance = getCornucopiaMoveChance(living.length, leader.courage);
@@ -3768,20 +3881,24 @@ function handlePartyMovement(
 
   setPartyLocation(state, living, dest);
   const destLogs = arrivalLogsByLoc[dest];
-  const mNames = formatTributeNames(living);
-  const mPoss = living.length === 1 ? getPronouns(living[0]).poss : 'their';
-  destLogs.push({
-    id: nextId('log'),
-    category: 'movement',
-    text: pickRandom([
-      `${mNames} ${pv(living, 'arrives', 'arrive')} at ${locText(state, dest)} from ${locText(state, currentLoc)}.`,
-      `${mNames} ${pv(living, 'makes', 'make')} ${mPoss} way into ${locText(state, dest)} from ${locText(state, currentLoc)}.`,
-      `Leaving ${locText(state, currentLoc)} behind, ${mNames} ${pv(living, 'reaches', 'reach')} ${locText(state, dest)}.`,
-      `${mNames} ${pv(living, 'travels', 'travel')} from ${locText(state, currentLoc)} and ${pv(living, 'enters', 'enter')} ${locText(state, dest)}.`,
-      `Moving out of ${locText(state, currentLoc)}, ${mNames} ${pv(living, 'crosses', 'cross')} into ${locText(state, dest)}.`,
-    ]),
-    involvedIds: living.map((m) => m.id),
-  });
+  if (usedRivalTrack && rivalTrack) {
+    recordRivalTrackingMove(state, rivalTrack, living, destLogs, currentLoc, phaseLabel);
+  } else {
+    const mNames = formatTributeNames(living);
+    const mPoss = living.length === 1 ? getPronouns(living[0]).poss : 'their';
+    destLogs.push({
+      id: nextId('log'),
+      category: 'movement',
+      text: pickRandom([
+        `${mNames} ${pv(living, 'arrives', 'arrive')} at ${locText(state, dest)} from ${locText(state, currentLoc)}.`,
+        `${mNames} ${pv(living, 'makes', 'make')} ${mPoss} way into ${locText(state, dest)} from ${locText(state, currentLoc)}.`,
+        `Leaving ${locText(state, currentLoc)} behind, ${mNames} ${pv(living, 'reaches', 'reach')} ${locText(state, dest)}.`,
+        `${mNames} ${pv(living, 'travels', 'travel')} from ${locText(state, currentLoc)} and ${pv(living, 'enters', 'enter')} ${locText(state, dest)}.`,
+        `Moving out of ${locText(state, currentLoc)}, ${mNames} ${pv(living, 'crosses', 'cross')} into ${locText(state, dest)}.`,
+      ]),
+      involvedIds: living.map((m) => m.id),
+    });
+  }
 
   if (dest === 'cornucopia') {
     const ordered = [
@@ -4912,6 +5029,10 @@ export function advanceSimulation(prevState: EngineState): {
         isFullVictorQuell: Boolean(state.isFullVictorQuell),
       });
     }
+    syncStorylinesAfterPhase(state, [], 'Final Results', {
+      awardPhaseBuzz: false,
+      allowBroadcasts: false,
+    });
     const page: SimulationPage = {
       id: nextId('page'),
       kind: 'results',
@@ -4923,6 +5044,7 @@ export function advanceSimulation(prevState: EngineState): {
       rosterSnapshot,
       teamsSnapshot: buildTeamsSnapshot(state),
       romancesSnapshot: buildCurrentRomancesSnapshot(state),
+      storylinesSnapshot: buildStorylinesSnapshot(state),
       victors: {
         ids: state.victorIds,
         names: state.victorIds.map((id) => state.tributes[id].name),
@@ -4975,6 +5097,12 @@ export function advanceSimulation(prevState: EngineState): {
       state.pendingPhase = { type: 'day', dayNumber: dayNum + 1 };
     }
 
+    syncStorylinesAfterPhase(state, [], `End of Night ${dayNum}`, {
+      awardPhaseBuzz: false,
+      allowBroadcasts: false,
+    });
+    ensureVictorAnnouncementLogged(state, logs);
+
     const page: SimulationPage = {
       id: nextId('page'),
       kind: 'fallen',
@@ -4987,6 +5115,8 @@ export function advanceSimulation(prevState: EngineState): {
       rosterSnapshot: buildRosterSnapshot(state),
       teamsSnapshot: buildTeamsSnapshot(state),
       romancesSnapshot: buildCurrentRomancesSnapshot(state),
+      storylinesSnapshot: buildStorylinesSnapshot(state),
+      victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
     };
     return { engineState: state, page };
   }
@@ -5035,9 +5165,17 @@ export function advanceSimulation(prevState: EngineState): {
         endDeferredRespectsAndFlush(state, eventPage?.entries ?? []);
       }
       if (eventPage) {
+        syncStorylinesAfterPhase(state, eventPage.entries, eventPage.title, {
+          awardPhaseBuzz: false,
+          allowBroadcasts: false,
+        });
+        ensureVictorAnnouncementLogged(state, eventPage.entries);
         eventPage.rosterSnapshot = buildRosterSnapshot(state);
         eventPage.teamsSnapshot = buildTeamsSnapshot(state);
         eventPage.romancesSnapshot = buildCurrentRomancesSnapshot(state);
+        eventPage.storylinesSnapshot = buildStorylinesSnapshot(state);
+        eventPage.victorIds =
+          state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined;
         return { engineState: state, page: eventPage };
       }
     }
@@ -5680,6 +5818,7 @@ export function advanceSimulation(prevState: EngineState): {
             !state.gameOver
           ) {
             const dayTheftLogStart = locLogs.length;
+            const prevDayBetrayalLen = state.betrayalHistory.length;
             const theftRes = attemptDayCampSupplyTheftBetrayal(
               state,
               state.teams[split.teamId],
@@ -5697,9 +5836,25 @@ export function advanceSimulation(prevState: EngineState): {
                 resolveChaseWithOptionalTrapLure(state, thieves, chasers, locLogs, phaseLabel);
               }
             );
+            const dayBetrayerIdSet = new Set<string>(theftRes.thiefIds);
+            for (let bi = prevDayBetrayalLen; bi < state.betrayalHistory.length; bi++) {
+              dayBetrayerIdSet.add(state.betrayalHistory[bi].betrayerId);
+            }
             for (let li = dayTheftLogStart; li < locLogs.length; li++) {
               if (locLogs[li].category === 'social') {
                 locLogs[li].category = 'betrayal';
+              }
+              if (locLogs[li].category === 'betrayal' && dayBetrayerIdSet.size > 0) {
+                const matched = Array.from(dayBetrayerIdSet).filter(
+                  (id) =>
+                    locLogs[li].involvedIds?.includes(id) ||
+                    (state.tributes[id] && locLogs[li].text.includes(state.tributes[id].name))
+                );
+                if (matched.length > 0) {
+                  locLogs[li].betrayerIds = Array.from(
+                    new Set([...(locLogs[li].betrayerIds ?? []), ...matched])
+                  );
+                }
               }
             }
             if (theftRes.betrayed) {
@@ -6273,6 +6428,11 @@ export function advanceSimulation(prevState: EngineState): {
       }
     }
 
+    syncStorylinesAfterPhase(state, outroLogs, phaseLabel, {
+      awardPhaseBuzz: true,
+      allowBroadcasts: !state.gameOver,
+    });
+    ensureVictorAnnouncementLogged(state, outroLogs, locationSections);
     refreshAllTributePeaks(state);
 
     if (dayEnded) {
@@ -6320,6 +6480,8 @@ export function advanceSimulation(prevState: EngineState): {
       rosterSnapshot: buildRosterSnapshot(state),
       teamsSnapshot: buildTeamsSnapshot(state),
       romancesSnapshot: buildCurrentRomancesSnapshot(state),
+      storylinesSnapshot: buildStorylinesSnapshot(state),
+      victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
     };
     state.isFoggy = false;
     state.isThunderstormPhase = false;
@@ -6389,9 +6551,17 @@ export function advanceSimulation(prevState: EngineState): {
       endDeferredRespectsAndFlush(state, eventPage?.entries ?? []);
     }
     if (eventPage) {
+      syncStorylinesAfterPhase(state, eventPage.entries, eventPage.title, {
+        awardPhaseBuzz: false,
+        allowBroadcasts: false,
+      });
+      ensureVictorAnnouncementLogged(state, eventPage.entries);
       eventPage.rosterSnapshot = buildRosterSnapshot(state);
       eventPage.teamsSnapshot = buildTeamsSnapshot(state);
       eventPage.romancesSnapshot = buildCurrentRomancesSnapshot(state);
+      eventPage.storylinesSnapshot = buildStorylinesSnapshot(state);
+      eventPage.victorIds =
+        state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined;
       return { engineState: state, page: eventPage };
     }
   }
@@ -7127,6 +7297,7 @@ export function advanceSimulation(prevState: EngineState): {
             }
             if (state.teams[teamId] && !state.gameOver) {
               const betrayalStart = locLogs.length;
+              const prevNightBetrayalLen = state.betrayalHistory.length;
               processNightBetrayalForTeam(
                 state,
                 state.teams[teamId],
@@ -7154,9 +7325,25 @@ export function advanceSimulation(prevState: EngineState): {
                   );
                 }
               );
+              const nightBetrayerIdSet = new Set<string>();
+              for (let bi = prevNightBetrayalLen; bi < state.betrayalHistory.length; bi++) {
+                nightBetrayerIdSet.add(state.betrayalHistory[bi].betrayerId);
+              }
               for (let li = betrayalStart; li < locLogs.length; li++) {
                 if (locLogs[li].category === 'social') {
                   locLogs[li].category = 'betrayal';
+                }
+                if (locLogs[li].category === 'betrayal' && nightBetrayerIdSet.size > 0) {
+                  const matched = Array.from(nightBetrayerIdSet).filter(
+                    (id) =>
+                      locLogs[li].involvedIds?.includes(id) ||
+                      (state.tributes[id] && locLogs[li].text.includes(state.tributes[id].name))
+                  );
+                  if (matched.length > 0) {
+                    locLogs[li].betrayerIds = Array.from(
+                      new Set([...(locLogs[li].betrayerIds ?? []), ...matched])
+                    );
+                  }
                 }
               }
               dissolveTeamIfSingle(state, teamId, phaseLabel);
@@ -7218,6 +7405,11 @@ export function advanceSimulation(prevState: EngineState): {
   }
 
   state.isHeatwaveDay = false;
+  syncStorylinesAfterPhase(state, outroLogs, phaseLabel, {
+    awardPhaseBuzz: true,
+    allowBroadcasts: !state.gameOver,
+  });
+  ensureVictorAnnouncementLogged(state, outroLogs, locationSections);
   refreshAllTributePeaks(state);
 
   // Night transitions to Fallen Tributes page (or directly to Results if game over with no deaths)
@@ -7263,6 +7455,8 @@ export function advanceSimulation(prevState: EngineState): {
     rosterSnapshot: buildRosterSnapshot(state),
     teamsSnapshot: buildTeamsSnapshot(state),
     romancesSnapshot: buildCurrentRomancesSnapshot(state),
+    storylinesSnapshot: buildStorylinesSnapshot(state),
+    victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
   };
   state.isFoggy = false;
   state.isThunderstormPhase = false;
@@ -7485,6 +7679,7 @@ export function applyGamemakerAction(
         category: 'gamemaker',
         text: `Gamemaker Drop: A silver parachute descends to ${target.name} with hot Capitol rations and purified water.`,
         involvedIds: [target.id],
+        donationRecipientIds: [target.id],
       };
     } else if (action.gift === 'medicine') {
       target.bandages += 2;
@@ -7495,6 +7690,7 @@ export function applyGamemakerAction(
         category: 'gamemaker',
         text: `Gamemaker Drop: A silver parachute delivers bandages, antibiotics, and soothing ointment directly to ${target.name}.`,
         involvedIds: [target.id],
+        donationRecipientIds: [target.id],
       };
     } else if (action.gift === 'antipsychotics') {
       target.antipsychotics += 1;
@@ -7503,6 +7699,7 @@ export function applyGamemakerAction(
         category: 'gamemaker',
         text: `Gamemaker Drop: A silver parachute delivers a vial of Capitol antipsychotics to ${target.name}.`,
         involvedIds: [target.id],
+        donationRecipientIds: [target.id],
       };
     } else if (action.gift === 'nightlock') {
       const poisonBerriesName = getArenaTheme(state.config.arenaThemeId).hazards.poisonBerriesName;
@@ -7513,6 +7710,7 @@ export function applyGamemakerAction(
         category: 'gamemaker',
         text: `Gamemaker Drop: A covert Capitol package slips poisonous ${poisonBerriesName} into ${target.name}'s pack.`,
         involvedIds: [target.id],
+        donationRecipientIds: [target.id],
       };
     } else if (
       action.gift === 'weapon' ||
@@ -7556,6 +7754,7 @@ export function applyGamemakerAction(
         category: 'gamemaker',
         text: `Gamemaker Drop: A gleaming silver parachute delivers ${formatWeaponWithArticle(preferred)} (Tier ${tierNum}) into ${target.name}'s hands!`,
         involvedIds: [target.id],
+        donationRecipientIds: [target.id],
       };
     } else if (
       action.gift === 'armor' ||
@@ -7577,6 +7776,7 @@ export function applyGamemakerAction(
         category: 'gamemaker',
         text: `Gamemaker Drop: A silver parachute delivers ${ARMORS[dropArmorId]?.name ?? 'Armor'} (Tier ${armorTier}) to ${target.name}!`,
         involvedIds: [target.id],
+        donationRecipientIds: [target.id],
       };
     }
   } else if (action.type === 'spotlight') {

@@ -35,6 +35,7 @@ import {
   LocationId,
   LogEntry,
   SimulationPage,
+  StorylineArc,
   TributeSnapshot,
 } from '../engine/types';
 import { GamemakerAction } from '../engine/simulator';
@@ -42,33 +43,51 @@ import { getThemeLocationLabel } from '../engine/arenaThemes';
 import { soundEngine } from '../engine/soundEffects';
 import { formatNameList } from '../engine/weaponsAndText';
 import { GamemakerPanel } from './GamemakerPanel';
-import { LiveArenaMap, TributeTurnActivity } from './LiveArenaMap';
+import { LiveArenaMap } from './LiveArenaMap';
+import { StorylinesPanel } from './StorylinesPanel';
 import { PhaseBannerVisual } from './PhaseBannerVisual';
 import { TributeAvatar } from './TributeAvatar';
 import { TributeInspectorModal } from './TributeInspectorModal';
+import {
+  GLOW_PALETTE,
+  PageDeathRevealMap,
+  TributeGlowColor,
+  buildPageDeathRevealMap,
+  buildPageTributeGlowMap,
+  formatGlowTooltip,
+  getAvatarGlowPresentation,
+  getCardGlowPresentation,
+  getEntryGlowsForTribute,
+  isTributeRevealedDeadAtEntry,
+  resolveInvolvedTributesForEntry,
+} from './tributeGlows';
 
-const COMBAT_BETRAYAL_RE =
-  /\b(fight|clash|attack|ambush|kill|kills|killed|murder|slays|strikes|wound|battle|duel|brawl|eliminat|massacre)\b/i;
-
-const ALLIANCE_FORMED_RE =
-  /\b(forms? a (?:new )?(?:team|alliance)|teams? up|joins? forces|merges? (?:teams|into|with)|agrees? to (?:team up|form an alliance|join|ally)|accepts? .*(?:offer|into|alliance|team)|welcomes? .* into|decides? to (?:team up|ally|join)|call(?:s|ed) a truce|strikes? a truce|forge(?:s|d)? an alliance|becomes? allies|joins? (?:team|the team|their team|the alliance)|reconciles? peacefully|agree(?:s)? to stay together as a team)\b/i;
-
-const ALLIANCE_NEGATIVE_RE =
-  /\b(refuses?|rejects?|declines?|turns? down|betrays?|abandons?|leaves? the team|walks? away|scatters?|shatters?|breaks? up|hoarding|selfishly refuses)\b/i;
-
-function classifyTurnEntryActivity(entry: LogEntry): 'combat' | 'alliance' | null {
-  if (entry.category === 'combat') return 'combat';
-  if (entry.category === 'betrayal' && COMBAT_BETRAYAL_RE.test(entry.text)) {
-    return 'combat';
+function GlowColorIcon({
+  color,
+  className = 'w-3 h-3',
+}: {
+  color: TributeGlowColor;
+  className?: string;
+}) {
+  const cls = `${className} shrink-0 ${GLOW_PALETTE[color].textClass}`;
+  switch (color) {
+    case 'victor':
+      return <Crown className={cls} aria-label="Victor" />;
+    case 'death':
+      return <Skull className={cls} aria-label="Fallen" />;
+    case 'betrayal':
+      return <UserX className={cls} aria-label="Betrayal" />;
+    case 'combat':
+      return <Swords className={cls} aria-label="Combat" />;
+    case 'arena_event':
+      return <Flame className={cls} aria-label="Arena Event" />;
+    case 'donation':
+      return <Sparkles className={cls} aria-label="Donation" />;
+    case 'romance':
+      return <Heart className={cls} aria-label="Romance" />;
+    case 'alliance':
+      return <Users className={cls} aria-label="Alliance" />;
   }
-  if (
-    entry.category === 'social' &&
-    ALLIANCE_FORMED_RE.test(entry.text) &&
-    !ALLIANCE_NEGATIVE_RE.test(entry.text)
-  ) {
-    return 'alliance';
-  }
-  return null;
 }
 
 const LOCATION_ORDER: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
@@ -198,11 +217,16 @@ function getCategoryLabel(cat: LogEntry['category']): string {
 function CategoryIcon({
   cat,
   isNegativeSpotlight = false,
+  isVictorAnnouncement = false,
 }: {
   cat: LogEntry['category'];
   isNegativeSpotlight?: boolean;
+  isVictorAnnouncement?: boolean;
 }) {
   const cls = 'w-4 h-4 shrink-0';
+  if (isVictorAnnouncement) {
+    return <Crown className={`${cls} text-[#FACC15]`} />;
+  }
   switch (cat) {
     case 'arena':
       return <Flame className={`${cls} text-[#F97316]`} />;
@@ -215,7 +239,7 @@ function CategoryIcon({
     case 'romance':
       return <Heart className={`${cls} text-[#F472B6]`} />;
     case 'betrayal':
-      return <UserX className={`${cls} text-[#FB7185]`} />;
+      return <UserX className={`${cls} text-[#A855F7]`} />;
     case 'gamemaker':
       return <Radio className={`${cls} text-[#F59E0B]`} />;
     case 'movement':
@@ -241,81 +265,139 @@ function CategoryIcon({
 
 function LogEntryRow({
   entry,
-  highlighted = false,
+  page,
+  roster,
   rosterById,
-  isActiveTurn = false,
+  sortedRosterByLongestName,
+  deathMap,
+  highlighted = false,
   onInspectTribute,
 }: {
   entry: LogEntry;
+  page: SimulationPage;
+  roster: TributeSnapshot[];
+  rosterById: Map<string, TributeSnapshot>;
+  sortedRosterByLongestName: TributeSnapshot[];
+  deathMap: PageDeathRevealMap;
   highlighted?: boolean;
-  rosterById?: Map<string, TributeSnapshot>;
-  isActiveTurn?: boolean;
   onInspectTribute?: (tributeId: string) => void;
 }) {
-  const entryActivity = isActiveTurn ? classifyTurnEntryActivity(entry) : null;
-  const activeLiveTributes: TributeSnapshot[] =
-    entryActivity && rosterById && entry.involvedIds && entry.involvedIds.length > 0
-      ? Array.from(new Set(entry.involvedIds))
-          .map((id) => rosterById.get(id))
-          .filter((snap): snap is TributeSnapshot => Boolean(snap && snap.alive))
-          .slice(0, 6)
-      : [];
+  const involvedTributes = resolveInvolvedTributesForEntry(
+    entry,
+    roster,
+    rosterById,
+    sortedRosterByLongestName
+  );
+  const isVictorAnnouncement = Boolean(
+    entry.victorIds && entry.victorIds.length > 0
+  );
 
   return (
     <div
       className={`py-3.5 first:pt-1 last:pb-1 flex gap-3.5 transition-colors ${
-        highlighted ? 'bg-[#D4AF37]/10 -mx-3 px-3 rounded-lg' : ''
+        isVictorAnnouncement
+          ? 'bg-[#FACC15]/[0.08] border-l-2 border-[#FACC15] -mx-3 px-3 rounded-r-lg'
+          : highlighted
+          ? 'bg-[#D4AF37]/10 -mx-3 px-3 rounded-lg'
+          : ''
       }`}
     >
       <div className="mt-0.5">
         <CategoryIcon
           cat={entry.category}
           isNegativeSpotlight={Boolean(entry.isNegativeSpotlight)}
+          isVictorAnnouncement={isVictorAnnouncement}
         />
       </div>
       <div className="space-y-1.5 min-w-0 flex-1">
         <div className="text-xs text-[#94A3B8] flex items-center gap-2">
-          <span>{getCategoryLabel(entry.category)}</span>
+          <span>
+            {isVictorAnnouncement
+              ? 'Victor Crowning'
+              : getCategoryLabel(entry.category)}
+          </span>
+          {isVictorAnnouncement && (
+            <span className="text-[#FDE047] font-semibold">· Official Broadcast</span>
+          )}
           {highlighted && (
             <span className="text-[#D4AF37] font-semibold">· Spotlight</span>
           )}
         </div>
-        <p className="text-sm sm:text-[15px] text-[#E6ECF2] leading-relaxed">
+        <p
+          className={`text-sm sm:text-[15px] leading-relaxed ${
+            isVictorAnnouncement
+              ? 'text-[#FEF9C3] font-semibold'
+              : 'text-[#E6ECF2]'
+          }`}
+        >
           {entry.text}
         </p>
-        {activeLiveTributes.length > 0 && entryActivity && (
+        {involvedTributes.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            {activeLiveTributes.map((t) => {
-              const isCombat = entryActivity === 'combat';
+            {involvedTributes.map((t) => {
+              const revealedDead = isTributeRevealedDeadAtEntry(
+                t,
+                entry.id,
+                deathMap
+              );
+              const glowColors = getEntryGlowsForTribute(
+                entry,
+                t.id,
+                page,
+                deathMap
+              );
+              const cardGlow = getCardGlowPresentation(glowColors, {
+                neutralClass: revealedDead
+                  ? 'border-[#2A3441]/60 bg-[#0F1419]/65 hover:border-[#475569]'
+                  : 'border-[#2A3441]/80 bg-[#131920]/80 hover:border-[#D4AF37]/60',
+              });
+              const avatarGlow = getAvatarGlowPresentation(glowColors);
+              const tooltip = formatGlowTooltip(
+                t.name,
+                t.district,
+                glowColors,
+                revealedDead
+              );
+
               return (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => onInspectTribute?.(t.id)}
-                  title={`${t.name} (D${t.district}) — ${
-                    isCombat ? 'Engaged in combat' : 'Formed an alliance'
-                  }`}
-                  className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border text-[11px] font-medium text-[#E6ECF2] transition-colors cursor-pointer ${
-                    isCombat
-                      ? 'tribute-card-combat-pulse bg-[#EF4444]/[0.07] hover:bg-[#EF4444]/[0.14]'
-                      : 'tribute-card-alliance-pulse bg-[#10B981]/[0.07] hover:bg-[#10B981]/[0.14]'
-                  }`}
+                  title={tooltip}
+                  style={cardGlow.style}
+                  className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border text-[11px] font-medium transition-colors cursor-pointer ${
+                    revealedDead ? 'text-[#94A3B8]' : 'text-[#E6ECF2]'
+                  } ${cardGlow.className}`}
                 >
                   <TributeAvatar
                     src={t.avatarUrl}
                     name={t.name}
                     size="xs"
+                    grayscale={revealedDead}
                     showFallback
-                    className={`!w-5 !h-5 !text-[8px] ${
-                      isCombat
-                        ? 'tribute-avatar-combat-pulse'
-                        : 'tribute-avatar-alliance-pulse'
-                    }`}
+                    style={avatarGlow.style}
+                    className={`!w-5 !h-5 !text-[8px] ${avatarGlow.className}`}
                   />
-                  <span className="truncate max-w-[112px]">{t.name}</span>
+                  <span
+                    className={`truncate max-w-[116px] ${
+                      revealedDead ? 'line-through opacity-80' : ''
+                    }`}
+                  >
+                    {t.name}
+                  </span>
                   <span className="text-[10px] font-mono text-[#94A3B8]">
                     D{t.district}
                   </span>
+                  {revealedDead && !glowColors.includes('death') && (
+                    <Skull
+                      className="w-2.5 h-2.5 text-[#64748B] shrink-0"
+                      aria-label="Deceased"
+                    />
+                  )}
+                  {glowColors.map((c) => (
+                    <GlowColorIcon key={c} color={c} className="w-2.5 h-2.5" />
+                  ))}
                 </button>
               );
             })}
@@ -355,9 +437,23 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   const [selectedRegion, setSelectedRegion] = useState<LocationId | 'all'>('all');
   const [inspectedTributeId, setInspectedTributeId] = useState<string | null>(null);
   const [gamemakerPanelOpen, setGamemakerPanelOpen] = useState(false);
+  const [chronicleTab, setChronicleTab] = useState<'chronicle' | 'storylines'>('chronicle');
+  const [focusedStoryline, setFocusedStoryline] = useState<StorylineArc | null>(null);
   const lastPlayedPageIdRef = useRef<string | null>(null);
 
   const page = pages[currentIndex];
+  const storylines = page.storylinesSnapshot ?? [];
+  const activeStorylineCount = useMemo(
+    () =>
+      storylines.filter(
+        (s) => s.status === 'active' || s.status === 'escalating'
+      ).length,
+    [storylines]
+  );
+  const liveFocusedStoryline = useMemo(() => {
+    if (!focusedStoryline) return null;
+    return storylines.find((s) => s.id === focusedStoryline.id) ?? focusedStoryline;
+  }, [focusedStoryline, storylines]);
   const aliveCount = page.rosterSnapshot.filter((r) => r.alive).length;
   const deadCount = page.rosterSnapshot.length - aliveCount;
   const visibleStandings = hideDeadTributes
@@ -457,30 +553,27 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     (gamemakerOverrides?.forceFinalEvent ? 1 : 0) +
     (gamemakerOverrides?.queueTwoVictorRule ? 1 : 0);
 
+  const prevPage = currentIndex > 0 ? pages[currentIndex - 1] : undefined;
+
   const rosterById = useMemo(
     () => new Map(page.rosterSnapshot.map((r) => [r.id, r])),
     [page.rosterSnapshot]
   );
 
-  const isActiveSimTurn = page.kind !== 'fallen' && page.kind !== 'training';
+  const sortedRosterByLongestName = useMemo(
+    () => [...page.rosterSnapshot].sort((a, b) => b.name.length - a.name.length),
+    [page.rosterSnapshot]
+  );
 
-  const turnActivityById = useMemo(() => {
-    const map = new Map<string, TributeTurnActivity>();
-    if (!isActiveSimTurn) return map;
-    for (const entry of page.entries) {
-      const kind = classifyTurnEntryActivity(entry);
-      if (!kind || !entry.involvedIds || entry.involvedIds.length === 0) continue;
-      for (const tid of entry.involvedIds) {
-        const snap = rosterById.get(tid);
-        if (!snap || !snap.alive) continue;
-        const cur = map.get(tid) ?? { combat: false, alliance: false };
-        if (kind === 'combat') cur.combat = true;
-        if (kind === 'alliance') cur.alliance = true;
-        map.set(tid, cur);
-      }
-    }
-    return map;
-  }, [isActiveSimTurn, page.entries, rosterById]);
+  const deathRevealMap = useMemo(
+    () => buildPageDeathRevealMap(page, prevPage, rosterById),
+    [page, prevPage, rosterById]
+  );
+
+  const pageTributeGlowsById = useMemo(
+    () => buildPageTributeGlowMap(page, rosterById, deathRevealMap),
+    [page, rosterById, deathRevealMap]
+  );
 
   const spotlightTribute: TributeSnapshot | null = spotlightTributeId
     ? rosterById.get(spotlightTributeId) ?? null
@@ -497,6 +590,16 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     return entry.text.toLowerCase().includes(spotlightTribute.name.toLowerCase());
   };
 
+  const matchesFocusedStoryline = (entry: LogEntry): boolean => {
+    if (!liveFocusedStoryline) return true;
+    const idSet = new Set(liveFocusedStoryline.tributeIds);
+    if (entry.involvedIds?.some((id) => idSet.has(id))) return true;
+    const lowerText = entry.text.toLowerCase();
+    return liveFocusedStoryline.tributeNames.some((name) =>
+      lowerText.includes(name.toLowerCase())
+    );
+  };
+
   const isEntryVisible = (entry: LogEntry): boolean => {
     if (keyMomentsOnly && !isKeyMomentEntry(entry)) return false;
     if (hideRoutineSustenance && entry.isRoutineSustenance) return false;
@@ -507,6 +610,9 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     if (spotlightTribute && spotlightMode === 'filter' && !matchesSpotlight(entry)) {
       return false;
     }
+    if (liveFocusedStoryline && !matchesFocusedStoryline(entry)) {
+      return false;
+    }
     return true;
   };
 
@@ -514,12 +620,14 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     categoryFilter !== 'all' ||
     normalizedQuery.length > 0 ||
     Boolean(spotlightTribute) ||
+    Boolean(liveFocusedStoryline) ||
     selectedRegion !== 'all';
 
   const clearAllFilters = () => {
     setCategoryFilter('all');
     setSearchQuery('');
     setSpotlightTributeId('');
+    setFocusedStoryline(null);
     setSelectedRegion('all');
   };
 
@@ -667,7 +775,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
           arenaThemeId={page.arenaThemeId}
           selectedRegion={selectedRegion}
           onSelectRegion={setSelectedRegion}
-          turnActivityById={isActiveSimTurn ? turnActivityById : undefined}
+          tributeGlowsById={pageTributeGlowsById}
           onInspectTribute={setInspectedTributeId}
         />
       )}
@@ -821,11 +929,18 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
             )}
 
             {page.entries.length > 0 && (
-              <div className="pt-4 border-t border-[#2A3441] space-y-2">
+              <div className="pt-4 border-t border-[#2A3441] divide-y divide-[#2A3441]">
                 {page.entries.map((entry) => (
-                  <p key={entry.id} className="text-sm text-[#CBD5E1]">
-                    {entry.text}
-                  </p>
+                  <LogEntryRow
+                    key={entry.id}
+                    entry={entry}
+                    page={page}
+                    roster={page.rosterSnapshot}
+                    rosterById={rosterById}
+                    sortedRosterByLongestName={sortedRosterByLongestName}
+                    deathMap={deathRevealMap}
+                    onInspectTribute={setInspectedTributeId}
+                  />
                 ))}
               </div>
             )}
@@ -919,55 +1034,144 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
       ) : (
         /* Normal Event / Day / Night / Bloodbath Chronicle + Sidebar Standings */
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-          {/* Chronicle Log */}
+          {/* Chronicle Log & Live Storylines */}
           <section className="lg:col-span-2 bg-[#181F26] border border-[#2A3441] rounded-xl p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#2A3441]">
-              <div className="flex items-center gap-3">
-                <h2 className="text-lg font-bold text-[#F8FAFC]">
-                  Arena Chronicle
-                </h2>
-                <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
-                  {visibleCount} {visibleCount === 1 ? 'event' : 'events'}
-                  {hiddenCount > 0 ? ` · ${hiddenCount} hidden` : ''}
-                </span>
+              <div className="flex flex-wrap items-center gap-3">
+                <div
+                  role="tablist"
+                  aria-label="Arena Chronicle Views"
+                  className="inline-flex items-center rounded-lg border border-[#2A3441] bg-[#0F1419] p-0.5"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={chronicleTab === 'chronicle'}
+                    onClick={() => setChronicleTab('chronicle')}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      chronicleTab === 'chronicle'
+                        ? 'bg-[#D4AF37] text-[#0F1419]'
+                        : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                    }`}
+                  >
+                    Arena Chronicle
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={chronicleTab === 'storylines'}
+                    onClick={() => setChronicleTab('storylines')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      chronicleTab === 'storylines'
+                        ? 'bg-[#D4AF37] text-[#0F1419]'
+                        : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                    }`}
+                  >
+                    <Radio className="w-3.5 h-3.5" />
+                    <span>Storylines</span>
+                    {storylines.length > 0 && (
+                      <span
+                        className={`font-mono tabular-nums text-[11px] ${
+                          chronicleTab === 'storylines'
+                            ? 'text-[#0F1419]/80'
+                            : activeStorylineCount > 0
+                            ? 'text-[#F5D76E]'
+                            : 'text-[#64748B]'
+                        }`}
+                      >
+                        · {activeStorylineCount > 0 ? activeStorylineCount : storylines.length}
+                      </span>
+                    )}
+                  </button>
+                </div>
+
+                {chronicleTab === 'chronicle' && (
+                  <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+                    {visibleCount} {visibleCount === 1 ? 'event' : 'events'}
+                    {hiddenCount > 0 ? ` · ${hiddenCount} hidden` : ''}
+                  </span>
+                )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={onToggleHideRoutineSustenance}
-                  aria-pressed={hideRoutineSustenance}
-                  title="Hide routine messages about hunting for food/water, purifying supplies, eating/drinking, and rationing"
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    hideRoutineSustenance
-                      ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
-                      : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
-                  }`}
-                >
-                  {hideRoutineSustenance ? (
-                    <EyeOff className="w-3.5 h-3.5" />
-                  ) : (
-                    <Eye className="w-3.5 h-3.5" />
-                  )}
-                  {hideRoutineSustenance ? 'Food & Water Hidden' : 'Hide Food & Water'}
-                </button>
+              {chronicleTab === 'chronicle' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onToggleHideRoutineSustenance}
+                    aria-pressed={hideRoutineSustenance}
+                    title="Hide routine messages about hunting for food/water, purifying supplies, eating/drinking, and rationing"
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      hideRoutineSustenance
+                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
+                        : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
+                    }`}
+                  >
+                    {hideRoutineSustenance ? (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
+                    {hideRoutineSustenance ? 'Food & Water Hidden' : 'Hide Food & Water'}
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={onToggleKeyMomentsOnly}
-                  aria-pressed={keyMomentsOnly}
-                  title="Show only deaths, combat, betrayals, romances, spotlights, arena events, and Blood Moons"
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    keyMomentsOnly
-                      ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
-                      : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
-                  }`}
-                >
-                  <Zap className="w-3.5 h-3.5" />
-                  {keyMomentsOnly ? 'Key Moments Active' : 'Key Moments Only'}
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={onToggleKeyMomentsOnly}
+                    aria-pressed={keyMomentsOnly}
+                    title="Show only deaths, combat, betrayals, romances, spotlights, arena events, and Blood Moons"
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      keyMomentsOnly
+                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
+                        : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
+                    }`}
+                  >
+                    <Zap className="w-3.5 h-3.5" />
+                    {keyMomentsOnly ? 'Key Moments Active' : 'Key Moments Only'}
+                  </button>
+                </div>
+              )}
             </div>
+
+            {chronicleTab === 'storylines' ? (
+              <StorylinesPanel
+                storylines={storylines}
+                rosterById={rosterById}
+                onInspectTribute={setInspectedTributeId}
+                onFocusStoryline={(arc) => {
+                  setFocusedStoryline(arc);
+                  setChronicleTab('chronicle');
+                }}
+              />
+            ) : (
+              <>
+                {liveFocusedStoryline && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg border border-[#D4AF37]/40 bg-[#D4AF37]/10 text-xs">
+                    <div className="min-w-0">
+                      <span className="text-[#F5D76E] font-semibold">
+                        Focused Storyline: {liveFocusedStoryline.title}
+                      </span>
+                      <span className="text-[#CBD5E1] ml-2">
+                        ({liveFocusedStoryline.tributeNames.join(', ')})
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setChronicleTab('storylines')}
+                        className="text-[#CBD5E1] hover:text-[#F8FAFC] hover:underline font-medium whitespace-nowrap cursor-pointer"
+                      >
+                        Back to Storylines
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFocusedStoryline(null)}
+                        className="text-[#F5D76E] hover:underline font-semibold whitespace-nowrap cursor-pointer"
+                      >
+                        Clear Focus
+                      </button>
+                    </div>
+                  </div>
+                )}
 
             {/* Log Filter Bar: Search + Tribute Spotlight + Category Chips */}
             <div className="space-y-3 pb-3 border-b border-[#2A3441]">
@@ -1094,8 +1298,11 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       <LogEntryRow
                         key={entry.id}
                         entry={entry}
+                        page={page}
+                        roster={page.rosterSnapshot}
                         rosterById={rosterById}
-                        isActiveTurn={isActiveSimTurn}
+                        sortedRosterByLongestName={sortedRosterByLongestName}
+                        deathMap={deathRevealMap}
                         onInspectTribute={setInspectedTributeId}
                         highlighted={
                           Boolean(spotlightTribute) &&
@@ -1129,8 +1336,11 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                         <LogEntryRow
                           key={entry.id}
                           entry={entry}
+                          page={page}
+                          roster={page.rosterSnapshot}
                           rosterById={rosterById}
-                          isActiveTurn={isActiveSimTurn}
+                          sortedRosterByLongestName={sortedRosterByLongestName}
+                          deathMap={deathRevealMap}
                           onInspectTribute={setInspectedTributeId}
                           highlighted={
                             Boolean(spotlightTribute) &&
@@ -1149,8 +1359,11 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       <LogEntryRow
                         key={entry.id}
                         entry={entry}
+                        page={page}
+                        roster={page.rosterSnapshot}
                         rosterById={rosterById}
-                        isActiveTurn={isActiveSimTurn}
+                        sortedRosterByLongestName={sortedRosterByLongestName}
+                        deathMap={deathRevealMap}
                         onInspectTribute={setInspectedTributeId}
                         highlighted={
                           Boolean(spotlightTribute) &&
@@ -1168,8 +1381,11 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                   <LogEntryRow
                     key={entry.id}
                     entry={entry}
+                    page={page}
+                    roster={page.rosterSnapshot}
                     rosterById={rosterById}
-                    isActiveTurn={isActiveSimTurn}
+                    sortedRosterByLongestName={sortedRosterByLongestName}
+                    deathMap={deathRevealMap}
                     onInspectTribute={setInspectedTributeId}
                     highlighted={
                       Boolean(spotlightTribute) &&
@@ -1179,6 +1395,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                   />
                 ))}
               </div>
+            )}
+              </>
             )}
           </section>
 
@@ -1251,35 +1469,28 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                   <div className="space-y-1.5 max-h-[600px] overflow-y-auto pr-1">
                     {visibleStandings.map((r) => {
                       const isSpotlit = spotlightTributeId === r.id;
-                      const turnAct =
-                        isActiveSimTurn && r.alive ? turnActivityById.get(r.id) : undefined;
-                      const hasCombat = Boolean(turnAct?.combat);
-                      const hasAlliance = Boolean(turnAct?.alliance);
-                      const cardActivityClass =
-                        hasCombat && hasAlliance
-                          ? 'tribute-card-dual-pulse bg-[#131920]/90'
-                          : hasCombat
-                          ? 'tribute-card-combat-pulse bg-[#EF4444]/[0.06]'
-                          : hasAlliance
-                          ? 'tribute-card-alliance-pulse bg-[#10B981]/[0.06]'
-                          : 'border-[#2A3441]/60 bg-[#0F1419]/45';
-                      const avatarActivityClass =
-                        hasCombat && hasAlliance
-                          ? 'tribute-avatar-dual-pulse'
-                          : hasCombat
-                          ? 'tribute-avatar-combat-pulse'
-                          : hasAlliance
-                          ? 'tribute-avatar-alliance-pulse'
-                          : '';
+                      const glowColors = pageTributeGlowsById.get(r.id) ?? [];
+                      const cardGlow = getCardGlowPresentation(glowColors, {
+                        neutralClass: 'border-[#2A3441]/60 bg-[#0F1419]/45',
+                      });
+                      const avatarGlow = getAvatarGlowPresentation(glowColors);
+                      const cardTooltip = formatGlowTooltip(
+                        r.name,
+                        r.district,
+                        glowColors,
+                        !r.alive
+                      );
                       return (
                         <div
                           key={r.id}
+                          title={cardTooltip}
+                          style={cardGlow.style}
                           className={`p-2 rounded-lg border flex items-start justify-between gap-2 text-xs transition-colors ${
                             r.alive ? 'text-[#E6ECF2]' : 'text-[#64748B]'
-                          } ${
+                          } ${cardGlow.className} ${
                             isSpotlit
-                              ? 'bg-[#D4AF37]/10 border-[#D4AF37]/70'
-                              : cardActivityClass
+                              ? 'ring-1 ring-[#D4AF37]'
+                              : ''
                           }`}
                         >
                           <div className="min-w-0 flex items-start gap-2 flex-1">
@@ -1289,10 +1500,11 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                               size="xs"
                               grayscale={!r.alive}
                               showFallback
-                              className={`mt-0.5 ${avatarActivityClass}`}
+                              style={avatarGlow.style}
+                              className={`mt-0.5 ${avatarGlow.className}`}
                             />
                             <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex items-center gap-1.5 flex-wrap">
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -1305,22 +1517,15 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                                 >
                                   D{r.district} · {r.name}
                                 </button>
-                                {hasCombat && (
+                                {glowColors.map((c) => (
                                   <span
-                                    title="Engaged in combat this turn"
-                                    className="inline-flex items-center text-[#F87171] shrink-0"
+                                    key={c}
+                                    title={GLOW_PALETTE[c].label}
+                                    className="inline-flex items-center shrink-0"
                                   >
-                                    <Swords className="w-3 h-3" />
+                                    <GlowColorIcon color={c} className="w-3 h-3" />
                                   </span>
-                                )}
-                                {hasAlliance && (
-                                  <span
-                                    title="Formed an alliance this turn"
-                                    className="inline-flex items-center text-[#34D399] shrink-0"
-                                  >
-                                    <Users className="w-3 h-3" />
-                                  </span>
-                                )}
+                                ))}
                                 {(r.pastWins ?? 0) > 0 && (
                                   <span
                                     className="inline-flex items-center gap-0.5 text-[10px] font-mono text-[#F5D76E] shrink-0"

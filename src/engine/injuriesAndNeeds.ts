@@ -1690,6 +1690,21 @@ export function killTribute(
   state.deathLog.push(record);
   state.deathsThisCycle.push(record);
 
+  // Tag the exact fatal log entry that just occurred so the UI reveals death status and black glow at the exact death message
+  for (let li = logs.length - 1; li >= Math.max(0, logs.length - 6); li--) {
+    const entry = logs[li];
+    if (!entry) continue;
+    const mentionsVictim =
+      entry.involvedIds?.includes(victim.id) ||
+      entry.text.includes(victim.name);
+    if (!mentionsVictim) continue;
+    if (!entry.diedIds) entry.diedIds = [];
+    if (!entry.diedIds.includes(victim.id)) {
+      entry.diedIds.push(victim.id);
+    }
+    break;
+  }
+
   const lowerDeathCause = formattedCause.toLowerCase();
   const themePoisonBerriesLower = getArenaTheme(state.config.arenaThemeId).hazards.poisonBerriesName.toLowerCase();
   if (
@@ -5969,6 +5984,7 @@ export function deliverDonationPackage(
       category: 'sponsor',
       text: `${claimerLabel} ${pv(aliveParty, 'claims', 'claim')} ${origName}'s silver sponsor parachute, taking ${donatedText} for ${receiver.name}!`,
       involvedIds: Array.from(new Set([...aliveParty.map((m) => m.id), receiver.id])),
+      donationRecipientIds: [receiver.id],
     });
   } else if (origT && !origT.alive) {
     logs.push({
@@ -5976,6 +5992,7 @@ export function deliverDonationPackage(
       category: 'sponsor',
       text: `A silver sponsor parachute meant for the fallen ${origT.name} drifts down, and ${receiver.name} claims ${donatedText}.`,
       involvedIds: Array.from(new Set([origT.id, receiver.id])),
+      donationRecipientIds: [receiver.id],
     });
   } else {
     if (donatedForAlly && origT) {
@@ -5983,11 +6000,13 @@ export function deliverDonationPackage(
       recordGoodDeed(origT, donatedForAlly, state, deedLabel || `giving them ${pkg.shortLabel}`);
       donatedText = `${pkg.shortLabel}, which ${origT.name} hands over to ${donatedForAlly.name}`;
     }
+    const recipients = donatedForAlly ? [origT.id, donatedForAlly.id] : [origT.id];
     logs.push({
       id: nextId('log'),
       category: 'sponsor',
       text: `A silver sponsor parachute drifts down to ${origT.name}, delivering ${donatedText}.`,
-      involvedIds: donatedForAlly ? [origT.id, donatedForAlly.id] : [origT.id],
+      involvedIds: recipients,
+      donationRecipientIds: recipients,
     });
   }
 

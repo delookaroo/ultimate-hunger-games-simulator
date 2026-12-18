@@ -7,19 +7,25 @@ import {
   CloudLightning,
   CloudRain,
   Compass,
+  Crown,
   Droplets,
   Flame,
+  Heart,
   Landmark,
   Layers,
   Leaf,
   MapPin,
+  Maximize2,
+  Minimize2,
   Moon,
   Mountain,
+  Skull,
   Snowflake,
   Sparkles,
   Sun,
   Swords,
   Trees,
+  UserX,
   Users,
   Waves,
   Wheat,
@@ -38,11 +44,13 @@ import {
 } from '../engine/arenaThemes';
 import { TributeAvatar } from './TributeAvatar';
 import { WeatherOverlay } from './WeatherOverlay';
-
-export interface TributeTurnActivity {
-  combat: boolean;
-  alliance: boolean;
-}
+import {
+  GLOW_PALETTE,
+  TributeGlowColor,
+  formatGlowTooltip,
+  getAvatarGlowPresentation,
+  getCardGlowPresentation,
+} from './tributeGlows';
 
 interface LiveArenaMapProps {
   roster: TributeSnapshot[];
@@ -51,9 +59,11 @@ interface LiveArenaMapProps {
   arenaThemeId?: ArenaThemeId;
   selectedRegion: LocationId | 'all';
   onSelectRegion: (loc: LocationId | 'all') => void;
-  turnActivityById?: Map<string, TributeTurnActivity>;
+  tributeGlowsById?: Map<string, TributeGlowColor[]>;
   onInspectTribute?: (tributeId: string) => void;
 }
+
+const COMPACT_TRIBUTE_LIMIT = 6;
 
 const BIOME_ICON_MAP: Record<
   BiomeLocationIconId,
@@ -151,6 +161,28 @@ const BIOME_MAP_PALETTE: Record<
   },
 };
 
+function MapGlowIcon({ color }: { color: TributeGlowColor }) {
+  const cls = `w-2.5 h-2.5 shrink-0 ${GLOW_PALETTE[color].textClass}`;
+  switch (color) {
+    case 'victor':
+      return <Crown className={cls} aria-label="Victor" />;
+    case 'death':
+      return <Skull className={cls} aria-label="Fallen" />;
+    case 'betrayal':
+      return <UserX className={cls} aria-label="Betrayal" />;
+    case 'combat':
+      return <Swords className={cls} aria-label="Combat" />;
+    case 'arena_event':
+      return <Flame className={cls} aria-label="Arena Event" />;
+    case 'donation':
+      return <Sparkles className={cls} aria-label="Donation" />;
+    case 'romance':
+      return <Heart className={cls} aria-label="Romance" />;
+    case 'alliance':
+      return <Users className={cls} aria-label="Alliance" />;
+  }
+}
+
 export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
   roster,
   teams,
@@ -158,14 +190,18 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
   arenaThemeId,
   selectedRegion,
   onSelectRegion,
-  turnActivityById,
+  tributeGlowsById,
   onInspectTribute,
 }) => {
   // Hidden by default to avoid spoilers; users can expand via the dropdown arrow
   const [expanded, setExpanded] = useState(false);
+  const [showAllTributes, setShowAllTributes] = useState(false);
 
   const living = roster.filter((t) => t.alive);
   const theme = getArenaTheme(arenaThemeId);
+  const hasTruncatedRegion = REGION_ORDER.some(
+    (reg) => living.filter((t) => t.location === reg.id).length > COMPACT_TRIBUTE_LIMIT
+  );
 
   const weatherLabels: {
     label: string;
@@ -249,12 +285,12 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
         variant="map"
       />
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
             aria-expanded={expanded}
-            className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#94A3B8] hover:text-[#F8FAFC] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#94A3B8] hover:text-[#F8FAFC] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             {expanded ? (
               <ChevronUp className="w-4 h-4 text-[#D4AF37]" />
@@ -268,11 +304,40 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
               (Hidden to avoid spoilers)
             </span>
           )}
+          {expanded && hasTruncatedRegion && (
+            <button
+              type="button"
+              onClick={() => setShowAllTributes((prev) => !prev)}
+              aria-pressed={showAllTributes}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                showAllTributes
+                  ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
+                  : 'bg-[#0F1419]/80 border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60 hover:text-[#F8FAFC]'
+              }`}
+              title={
+                showAllTributes
+                  ? 'Return to compact 4-column region view'
+                  : 'Expand the Live Arena Map to show every tribute in every location'
+              }
+            >
+              {showAllTributes ? (
+                <>
+                  <Minimize2 className="w-3 h-3" />
+                  <span>Compact Map</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3 h-3" />
+                  <span>Expand Full Map</span>
+                </>
+              )}
+            </button>
+          )}
           {expanded && selectedRegion !== 'all' && (
             <button
               type="button"
               onClick={() => onSelectRegion('all')}
-              className="text-[11px] font-medium text-[#D4AF37] hover:underline cursor-pointer"
+              className="text-[11px] font-medium text-[#D4AF37] hover:underline cursor-pointer whitespace-nowrap shrink-0"
             >
               Show All Regions
             </button>
@@ -305,14 +370,23 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
               <span className="font-semibold text-[#CBD5E1]">{theme.name}</span>
               <span aria-hidden="true">·</span>
               <span>
-                Escape Terrain: <span className="text-[#CBD5E1] capitalize">{theme.terrain.climbFeatureNoun}</span>
+                Escape Terrain:{' '}
+                <span className="text-[#CBD5E1] capitalize">
+                  {theme.terrain.climbFeatureNoun}
+                </span>
               </span>
               {theme.terrain.stealthBonus !== 0 && (
                 <>
                   <span aria-hidden="true">·</span>
                   <span>
                     Stealth:{' '}
-                    <span className={theme.terrain.stealthBonus > 0 ? 'text-[#34D399]' : 'text-[#FCA5A5]'}>
+                    <span
+                      className={
+                        theme.terrain.stealthBonus > 0
+                          ? 'text-[#34D399]'
+                          : 'text-[#FCA5A5]'
+                      }
+                    >
                       {theme.terrain.stealthBonus > 0 ? '+' : ''}
                       {Math.round(theme.terrain.stealthBonus * 100)}%
                     </span>
@@ -321,171 +395,199 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
               )}
               <span aria-hidden="true">·</span>
               <span>
-                Sponsor Priority: <span className="text-[#D4AF37] capitalize">{theme.terrain.sponsorPriority}</span>
+                Sponsor Priority:{' '}
+                <span className="text-[#D4AF37] capitalize">
+                  {theme.terrain.sponsorPriority}
+                </span>
               </span>
             </div>
           )}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-          {REGION_ORDER.map((reg) => {
-            const inRegion = living.filter((t) => t.location === reg.id);
-            const teamsInRegion = teams.filter((tm) => tm.location === reg.id);
-            const solosInRegion = inRegion.filter((t) => !t.teamLeaderName);
-            const isFinalOuterHazard =
-              Boolean(activeWeather?.isFinalEvent) && reg.id !== 'cornucopia';
-            const isHazard =
-              isFinalOuterHazard ||
-              activeWeather?.hazardLocation === reg.id ||
-              Boolean(activeWeather?.hazardLocations?.includes(reg.id));
-            const isSelected = selectedRegion === reg.id;
-            const regionLabel = theme.locationLabels[reg.id];
-            const regionDesc = theme.locationDescriptions[reg.id];
-            const Icon = BIOME_ICON_MAP[theme.locationIcons[reg.id]] ?? MapPin;
-            const accentCls = palette.regionAccents[reg.id] ?? reg.accent;
+          <div
+            className={`grid gap-2.5 ${
+              showAllTributes
+                ? 'grid-cols-1 md:grid-cols-2 gap-3'
+                : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+            }`}
+          >
+            {REGION_ORDER.map((reg) => {
+              const inRegion = living.filter((t) => t.location === reg.id);
+              const displayedTributes = showAllTributes
+                ? inRegion
+                : inRegion.slice(0, COMPACT_TRIBUTE_LIMIT);
+              const hiddenInRegion = Math.max(
+                0,
+                inRegion.length - displayedTributes.length
+              );
+              const teamsInRegion = teams.filter((tm) => tm.location === reg.id);
+              const solosInRegion = inRegion.filter((t) => !t.teamLeaderName);
+              const isFinalOuterHazard =
+                Boolean(activeWeather?.isFinalEvent) && reg.id !== 'cornucopia';
+              const isHazard =
+                isFinalOuterHazard ||
+                activeWeather?.hazardLocation === reg.id ||
+                Boolean(activeWeather?.hazardLocations?.includes(reg.id));
+              const isSelected = selectedRegion === reg.id;
+              const regionLabel = theme.locationLabels[reg.id];
+              const regionDesc = theme.locationDescriptions[reg.id];
+              const Icon = BIOME_ICON_MAP[theme.locationIcons[reg.id]] ?? MapPin;
+              const accentCls = palette.regionAccents[reg.id] ?? reg.accent;
 
-            return (
-              <button
-                key={reg.id}
-                type="button"
-                onClick={() => onSelectRegion(isSelected ? 'all' : reg.id)}
-                className={`text-left p-3 rounded-lg border transition-colors cursor-pointer ${
-                  isSelected
-                    ? 'bg-[#D4AF37]/10 border-[#D4AF37]'
-                    : isHazard
-                    ? 'bg-[#EF4444]/12 border-[#EF4444]/55 hover:border-[#EF4444]'
-                    : `${palette.cardBg} ${palette.cardBorder}`
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <Icon className={`w-3.5 h-3.5 shrink-0 ${accentCls}`} />
-                    <span className="text-xs font-bold text-[#F8FAFC] truncate">
-                      {regionLabel}
+              return (
+                <div
+                  key={reg.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onSelectRegion(isSelected ? 'all' : reg.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectRegion(isSelected ? 'all' : reg.id);
+                    }
+                  }}
+                  className={`text-left p-3 rounded-lg border transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#D4AF37]/10 border-[#D4AF37]'
+                      : isHazard
+                      ? 'bg-[#EF4444]/12 border-[#EF4444]/55 hover:border-[#EF4444]'
+                      : `${palette.cardBg} ${palette.cardBorder}`
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Icon className={`w-3.5 h-3.5 shrink-0 ${accentCls}`} />
+                      <span className="text-xs font-bold text-[#F8FAFC] truncate">
+                        {regionLabel}
+                      </span>
+                    </div>
+                    <span className="text-xs font-mono tabular-nums font-semibold text-[#D4AF37] shrink-0">
+                      {inRegion.length}
                     </span>
                   </div>
-                  <span className="text-xs font-mono tabular-nums font-semibold text-[#D4AF37] shrink-0">
-                    {inRegion.length}
-                  </span>
-                </div>
 
-                <div className="mt-0.5 text-[10px] text-[#64748B] truncate">
-                  {regionDesc}
-                </div>
-
-                {isHazard && activeWeather?.hazardName && (
-                  <div className="mt-1 text-[11px] font-semibold text-[#FCA5A5] truncate">
-                    Active: {activeWeather.hazardName}
+                  <div className="mt-0.5 text-[10px] text-[#64748B] truncate">
+                    {regionDesc}
                   </div>
-                )}
 
-                <div className="mt-1.5 text-[11px] text-[#94A3B8] font-mono tabular-nums">
-                  {teamsInRegion.length > 0 && (
-                    <span>
-                      {teamsInRegion.length}{' '}
-                      {teamsInRegion.length === 1 ? 'team' : 'teams'}
-                    </span>
+                  {isHazard && activeWeather?.hazardName && (
+                    <div className="mt-1 text-[11px] font-semibold text-[#FCA5A5] truncate">
+                      Active: {activeWeather.hazardName}
+                    </div>
                   )}
-                  {teamsInRegion.length > 0 && solosInRegion.length > 0 && (
-                    <span className="mx-1 text-[#475569]">·</span>
-                  )}
-                  {solosInRegion.length > 0 && (
-                    <span>
-                      {solosInRegion.length}{' '}
-                      {solosInRegion.length === 1 ? 'solo' : 'solos'}
-                    </span>
-                  )}
-                  {inRegion.length === 0 && (
-                    <span className="text-[#475569]">Empty</span>
-                  )}
-                </div>
 
-                {inRegion.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {inRegion.slice(0, 6).map((t) => {
-                      const act = turnActivityById?.get(t.id);
-                      const hasCombat = Boolean(act?.combat);
-                      const hasAlliance = Boolean(act?.alliance);
-                      const cardGlowClass =
-                        hasCombat && hasAlliance
-                          ? 'tribute-card-dual-pulse bg-[#181F26]/95'
-                          : hasCombat
-                          ? 'tribute-card-combat-pulse bg-[#EF4444]/[0.08]'
-                          : hasAlliance
-                          ? 'tribute-card-alliance-pulse bg-[#10B981]/[0.08]'
-                          : 'border-[#2A3441]/80 bg-[#131920]/85';
-                      const avatarGlowClass =
-                        hasCombat && hasAlliance
-                          ? 'tribute-avatar-dual-pulse'
-                          : hasCombat
-                          ? 'tribute-avatar-combat-pulse'
-                          : hasAlliance
-                          ? 'tribute-avatar-alliance-pulse'
-                          : '';
-                      const activityTitle =
-                        hasCombat && hasAlliance
-                          ? `${t.name} — Engaged in combat & formed an alliance this turn`
-                          : hasCombat
-                          ? `${t.name} — Engaged in combat this turn`
-                          : hasAlliance
-                          ? `${t.name} — Formed an alliance this turn`
-                          : t.name;
-                      return (
+                  <div className="mt-1.5 text-[11px] text-[#94A3B8] font-mono tabular-nums">
+                    {teamsInRegion.length > 0 && (
+                      <span>
+                        {teamsInRegion.length}{' '}
+                        {teamsInRegion.length === 1 ? 'team' : 'teams'}
+                      </span>
+                    )}
+                    {teamsInRegion.length > 0 && solosInRegion.length > 0 && (
+                      <span className="mx-1 text-[#475569]">·</span>
+                    )}
+                    {solosInRegion.length > 0 && (
+                      <span>
+                        {solosInRegion.length}{' '}
+                        {solosInRegion.length === 1 ? 'solo' : 'solos'}
+                      </span>
+                    )}
+                    {inRegion.length === 0 && (
+                      <span className="text-[#475569]">Empty</span>
+                    )}
+                  </div>
+
+                  {inRegion.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {displayedTributes.map((t) => {
+                        const glowColors = tributeGlowsById?.get(t.id) ?? [];
+                        const cardGlow = getCardGlowPresentation(glowColors, {
+                          neutralClass: 'border-[#2A3441]/80 bg-[#131920]/85',
+                        });
+                        const avatarGlow = getAvatarGlowPresentation(glowColors);
+                        const tooltip = formatGlowTooltip(
+                          t.name,
+                          t.district,
+                          glowColors,
+                          false
+                        );
+                        return (
+                          <span
+                            key={t.id}
+                            role={onInspectTribute ? 'button' : undefined}
+                            tabIndex={onInspectTribute ? 0 : undefined}
+                            title={tooltip}
+                            style={cardGlow.style}
+                            onClick={(e) => {
+                              if (!onInspectTribute) return;
+                              e.stopPropagation();
+                              onInspectTribute(t.id);
+                            }}
+                            onKeyDown={(e) => {
+                              if (!onInspectTribute) return;
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                onInspectTribute(t.id);
+                              }
+                            }}
+                            className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border text-[11px] text-[#E6ECF2] transition-colors max-w-full ${cardGlow.className} ${
+                              onInspectTribute
+                                ? 'hover:border-[#D4AF37]/70 cursor-pointer'
+                                : ''
+                            }`}
+                          >
+                            <TributeAvatar
+                              src={t.avatarUrl}
+                              name={t.name}
+                              size="xs"
+                              showFallback
+                              style={avatarGlow.style}
+                              className={`!w-4 !h-4 !text-[8px] ${avatarGlow.className}`}
+                            />
+                            <span
+                              className={`truncate font-medium ${
+                                showAllTributes ? 'max-w-[140px]' : 'max-w-[92px]'
+                              }`}
+                            >
+                              {t.name}
+                            </span>
+                            {showAllTributes && (
+                              <span className="text-[9px] font-mono text-[#94A3B8] shrink-0">
+                                D{t.district}
+                              </span>
+                            )}
+                            {glowColors.map((c) => (
+                              <MapGlowIcon key={c} color={c} />
+                            ))}
+                          </span>
+                        );
+                      })}
+                      {hiddenInRegion > 0 && (
                         <span
-                          key={t.id}
-                          role={onInspectTribute ? 'button' : undefined}
-                          tabIndex={onInspectTribute ? 0 : undefined}
-                          title={activityTitle}
+                          role="button"
+                          tabIndex={0}
                           onClick={(e) => {
-                            if (!onInspectTribute) return;
                             e.stopPropagation();
-                            onInspectTribute(t.id);
+                            setShowAllTributes(true);
                           }}
                           onKeyDown={(e) => {
-                            if (!onInspectTribute) return;
                             if (e.key === 'Enter' || e.key === ' ') {
                               e.preventDefault();
                               e.stopPropagation();
-                              onInspectTribute(t.id);
+                              setShowAllTributes(true);
                             }
                           }}
-                          className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border text-[11px] text-[#E6ECF2] transition-colors max-w-full ${cardGlowClass} ${
-                            onInspectTribute ? 'hover:border-[#D4AF37]/70 cursor-pointer' : ''
-                          }`}
+                          title="Expand Live Arena Map to view every tribute in each location"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[#D4AF37]/40 bg-[#D4AF37]/10 text-[10px] font-mono font-semibold text-[#F5D76E] hover:bg-[#D4AF37]/20 transition-colors cursor-pointer"
                         >
-                          <TributeAvatar
-                            src={t.avatarUrl}
-                            name={t.name}
-                            size="xs"
-                            showFallback
-                            className={`!w-4 !h-4 !text-[8px] ${avatarGlowClass}`}
-                          />
-                          <span className="truncate max-w-[92px] font-medium">
-                            {t.name}
-                          </span>
-                          {hasCombat && (
-                            <Swords
-                              className="w-2.5 h-2.5 text-[#F87171] shrink-0"
-                              aria-label="Combat"
-                            />
-                          )}
-                          {hasAlliance && (
-                            <Users
-                              className="w-2.5 h-2.5 text-[#34D399] shrink-0"
-                              aria-label="Alliance"
-                            />
-                          )}
+                          <Maximize2 className="w-2.5 h-2.5 shrink-0" />
+                          +{hiddenInRegion} more
                         </span>
-                      );
-                    })}
-                    {inRegion.length > 6 && (
-                      <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-[#94A3B8]">
-                        +{inRegion.length - 6} more
-                      </span>
-                    )}
-                  </div>
-                )}
-              </button>
-            );
-          })}
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

@@ -829,77 +829,215 @@ html[data-site-theme="sci_fi"] header {
 /* ==================== LIVE TRIBUTE TURN ACTIVITY PULSE / GLOW ==================== */
 @keyframes tribute-combat-card-glow {
   0%, 100% {
-    border-color: rgba(239, 68, 68, 0.34);
-    box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.14), 0 0 8px rgba(239, 68, 68, 0.12);
+    border-color: rgba(239, 68, 68, 0.38);
+    box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.16), 0 0 8px rgba(239, 68, 68, 0.16);
   }
   50% {
-    border-color: rgba(248, 113, 113, 0.68);
-    box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.3), 0 0 16px rgba(239, 68, 68, 0.28);
+    border-color: rgba(248, 113, 113, 0.74);
+    box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.34), 0 0 16px rgba(239, 68, 68, 0.34);
   }
 }
 
 @keyframes tribute-alliance-card-glow {
   0%, 100% {
-    border-color: rgba(16, 185, 129, 0.34);
-    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.14), 0 0 8px rgba(16, 185, 129, 0.12);
+    border-color: rgba(16, 185, 129, 0.38);
+    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.16), 0 0 8px rgba(16, 185, 129, 0.16);
   }
   50% {
-    border-color: rgba(52, 211, 153, 0.68);
-    box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.3), 0 0 16px rgba(16, 185, 129, 0.28);
+    border-color: rgba(52, 211, 153, 0.74);
+    box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.34), 0 0 16px rgba(16, 185, 129, 0.34);
   }
 }
 
-@keyframes tribute-dual-card-glow {
+@keyframes tribute-event-card-glow {
   0%, 100% {
-    border-color: rgba(248, 113, 113, 0.56);
-    box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.22), 0 0 12px rgba(239, 68, 68, 0.22);
+    border-color: rgba(249, 115, 22, 0.4);
+    box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.18), 0 0 8px rgba(249, 115, 22, 0.18);
   }
   50% {
-    border-color: rgba(52, 211, 153, 0.56);
-    box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.22), 0 0 12px rgba(16, 185, 129, 0.22);
+    border-color: rgba(251, 146, 60, 0.78);
+    box-shadow: 0 0 0 1px rgba(251, 146, 60, 0.36), 0 0 16px rgba(249, 115, 22, 0.36);
+  }
+}
+
+@keyframes tribute-donation-card-glow {
+  0%, 100% {
+    border-color: rgba(59, 130, 246, 0.4);
+    box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.18), 0 0 8px rgba(59, 130, 246, 0.18);
+  }
+  50% {
+    border-color: rgba(96, 165, 250, 0.78);
+    box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.38), 0 0 16px rgba(59, 130, 246, 0.38);
+  }
+}
+
+@keyframes tribute-romance-card-glow {
+  0%, 100% {
+    border-color: rgba(236, 72, 153, 0.4);
+    box-shadow: 0 0 0 1px rgba(236, 72, 153, 0.18), 0 0 8px rgba(236, 72, 153, 0.18);
+  }
+  50% {
+    border-color: rgba(244, 114, 182, 0.78);
+    box-shadow: 0 0 0 1px rgba(244, 114, 182, 0.36), 0 0 16px rgba(236, 72, 153, 0.36);
+  }
+}
+
+@keyframes tribute-betrayal-card-glow {
+  0%, 100% {
+    border-color: rgba(168, 85, 247, 0.44);
+    box-shadow: 0 0 0 1px rgba(168, 85, 247, 0.2), 0 0 8px rgba(168, 85, 247, 0.22);
+  }
+  50% {
+    border-color: rgba(192, 132, 252, 0.82);
+    box-shadow: 0 0 0 1px rgba(192, 132, 252, 0.4), 0 0 16px rgba(168, 85, 247, 0.42);
+  }
+}
+
+@keyframes tribute-death-card-glow {
+  0%, 100% {
+    border-color: rgba(15, 23, 42, 0.96);
+    box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.92), 0 0 0 1.5px rgba(0, 0, 0, 0.96), 0 0 10px 2px rgba(0, 0, 0, 0.82);
+  }
+  50% {
+    border-color: rgba(71, 85, 105, 0.55);
+    box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.98), 0 0 0 2.5px rgba(0, 0, 0, 0.98), 0 0 18px 4px rgba(0, 0, 0, 0.96);
+  }
+}
+
+@keyframes tribute-victor-card-glow {
+  0%, 100% {
+    border-color: rgba(234, 179, 8, 0.55);
+    box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.28), 0 0 10px rgba(250, 204, 21, 0.28);
+  }
+  50% {
+    border-color: rgba(254, 240, 138, 0.95);
+    box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.55), 0 0 20px rgba(250, 204, 21, 0.52);
+  }
+}
+
+@keyframes tribute-blended-pulse {
+  0%, 100% {
+    filter: brightness(0.97) saturate(0.98);
+  }
+  50% {
+    filter: brightness(1.08) saturate(1.16);
   }
 }
 
 @keyframes tribute-combat-avatar-ring {
   0%, 100% {
-    box-shadow: 0 0 0 1.5px rgba(239, 68, 68, 0.45), 0 0 6px rgba(239, 68, 68, 0.2);
+    box-shadow: 0 0 0 1.5px rgba(239, 68, 68, 0.45), 0 0 6px rgba(239, 68, 68, 0.22);
   }
   50% {
-    box-shadow: 0 0 0 2.5px rgba(248, 113, 113, 0.85), 0 0 12px rgba(239, 68, 68, 0.45);
+    box-shadow: 0 0 0 2.5px rgba(248, 113, 113, 0.85), 0 0 12px rgba(239, 68, 68, 0.48);
   }
 }
 
 @keyframes tribute-alliance-avatar-ring {
   0%, 100% {
-    box-shadow: 0 0 0 1.5px rgba(16, 185, 129, 0.45), 0 0 6px rgba(16, 185, 129, 0.2);
+    box-shadow: 0 0 0 1.5px rgba(16, 185, 129, 0.45), 0 0 6px rgba(16, 185, 129, 0.22);
   }
   50% {
-    box-shadow: 0 0 0 2.5px rgba(52, 211, 153, 0.85), 0 0 12px rgba(16, 185, 129, 0.45);
+    box-shadow: 0 0 0 2.5px rgba(52, 211, 153, 0.85), 0 0 12px rgba(16, 185, 129, 0.48);
   }
 }
 
-@keyframes tribute-dual-avatar-ring {
+@keyframes tribute-event-avatar-ring {
   0%, 100% {
-    box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.72), 0 0 10px rgba(239, 68, 68, 0.34);
+    box-shadow: 0 0 0 1.5px rgba(249, 115, 22, 0.5), 0 0 6px rgba(249, 115, 22, 0.24);
   }
   50% {
-    box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.72), 0 0 10px rgba(16, 185, 129, 0.34);
+    box-shadow: 0 0 0 2.5px rgba(251, 146, 60, 0.88), 0 0 12px rgba(249, 115, 22, 0.5);
+  }
+}
+
+@keyframes tribute-donation-avatar-ring {
+  0%, 100% {
+    box-shadow: 0 0 0 1.5px rgba(59, 130, 246, 0.5), 0 0 6px rgba(59, 130, 246, 0.24);
+  }
+  50% {
+    box-shadow: 0 0 0 2.5px rgba(96, 165, 250, 0.9), 0 0 12px rgba(59, 130, 246, 0.52);
+  }
+}
+
+@keyframes tribute-romance-avatar-ring {
+  0%, 100% {
+    box-shadow: 0 0 0 1.5px rgba(236, 72, 153, 0.5), 0 0 6px rgba(236, 72, 153, 0.24);
+  }
+  50% {
+    box-shadow: 0 0 0 2.5px rgba(244, 114, 182, 0.88), 0 0 12px rgba(236, 72, 153, 0.5);
+  }
+}
+
+@keyframes tribute-betrayal-avatar-ring {
+  0%, 100% {
+    box-shadow: 0 0 0 1.5px rgba(168, 85, 247, 0.55), 0 0 6px rgba(168, 85, 247, 0.28);
+  }
+  50% {
+    box-shadow: 0 0 0 2.5px rgba(192, 132, 252, 0.92), 0 0 12px rgba(168, 85, 247, 0.55);
+  }
+}
+
+@keyframes tribute-death-avatar-ring {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.95), 0 0 8px 2px rgba(0, 0, 0, 0.85);
+  }
+  50% {
+    box-shadow: 0 0 0 2.5px rgba(0, 0, 0, 0.98), 0 0 14px 3px rgba(0, 0, 0, 0.96);
+  }
+}
+
+@keyframes tribute-victor-avatar-ring {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.72), 0 0 8px rgba(250, 204, 21, 0.42);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(254, 240, 138, 0.95), 0 0 16px rgba(250, 204, 21, 0.7);
   }
 }
 
 .tribute-card-combat-pulse {
-  border-color: rgba(239, 68, 68, 0.45);
+  border-color: rgba(239, 68, 68, 0.48);
   animation: tribute-combat-card-glow 2.6s ease-in-out infinite;
 }
 
 .tribute-card-alliance-pulse {
-  border-color: rgba(16, 185, 129, 0.45);
+  border-color: rgba(16, 185, 129, 0.48);
   animation: tribute-alliance-card-glow 3s ease-in-out infinite;
 }
 
-.tribute-card-dual-pulse {
-  border-color: rgba(245, 158, 11, 0.48);
-  animation: tribute-dual-card-glow 3.4s ease-in-out infinite;
+.tribute-card-event-pulse {
+  border-color: rgba(249, 115, 22, 0.5);
+  animation: tribute-event-card-glow 2.7s ease-in-out infinite;
+}
+
+.tribute-card-donation-pulse {
+  border-color: rgba(59, 130, 246, 0.5);
+  animation: tribute-donation-card-glow 2.8s ease-in-out infinite;
+}
+
+.tribute-card-romance-pulse {
+  border-color: rgba(236, 72, 153, 0.5);
+  animation: tribute-romance-card-glow 2.9s ease-in-out infinite;
+}
+
+.tribute-card-betrayal-pulse {
+  border-color: rgba(168, 85, 247, 0.55);
+  animation: tribute-betrayal-card-glow 2.6s ease-in-out infinite;
+}
+
+.tribute-card-death-pulse {
+  border-color: rgba(15, 23, 42, 0.95);
+  animation: tribute-death-card-glow 2.8s ease-in-out infinite;
+}
+
+.tribute-card-victor-pulse {
+  border-color: rgba(250, 204, 21, 0.72);
+  animation: tribute-victor-card-glow 2.4s ease-in-out infinite;
+}
+
+.tribute-card-blended-pulse {
+  animation: tribute-blended-pulse 2.8s ease-in-out infinite;
 }
 
 .tribute-avatar-combat-pulse {
@@ -912,10 +1050,40 @@ html[data-site-theme="sci_fi"] header {
   animation: tribute-alliance-avatar-ring 3s ease-in-out infinite;
 }
 
-.tribute-avatar-dual-pulse {
-  border-color: rgba(251, 191, 36, 0.75) !important;
-  animation: tribute-dual-avatar-ring 3.4s ease-in-out infinite;
+.tribute-avatar-event-pulse {
+  border-color: rgba(251, 146, 60, 0.8) !important;
+  animation: tribute-event-avatar-ring 2.7s ease-in-out infinite;
 }
 
+.tribute-avatar-donation-pulse {
+  border-color: rgba(96, 165, 250, 0.8) !important;
+  animation: tribute-donation-avatar-ring 2.8s ease-in-out infinite;
+}
 
+.tribute-avatar-romance-pulse {
+  border-color: rgba(244, 114, 182, 0.8) !important;
+  animation: tribute-romance-avatar-ring 2.9s ease-in-out infinite;
+}
 
+.tribute-avatar-betrayal-pulse {
+  border-color: rgba(192, 132, 252, 0.85) !important;
+  animation: tribute-betrayal-avatar-ring 2.6s ease-in-out infinite;
+}
+
+.tribute-avatar-death-pulse {
+  border-color: rgba(15, 23, 42, 0.96) !important;
+  animation: tribute-death-avatar-ring 2.8s ease-in-out infinite;
+}
+
+.tribute-avatar-victor-pulse {
+  border-color: rgba(254, 240, 138, 0.9) !important;
+  animation: tribute-victor-avatar-ring 2.4s ease-in-out infinite;
+}
+
+.tribute-avatar-blended-pulse {
+  animation: tribute-blended-pulse 2.8s ease-in-out infinite;
+}
+
+html[data-site-theme-mode="light"] .tribute-card-death-pulse {
+  background-color: rgba(15, 23, 42, 0.14) !important;
+}

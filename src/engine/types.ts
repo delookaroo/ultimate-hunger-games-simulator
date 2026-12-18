@@ -799,6 +799,10 @@ export interface LogEntry {
     | 'system';
   text: string;
   involvedIds?: string[];
+  diedIds?: string[];
+  victorIds?: string[];
+  betrayerIds?: string[];
+  donationRecipientIds?: string[];
   isRoutineSustenance?: boolean;
   isNegativeSpotlight?: boolean;
 }
@@ -1076,6 +1080,56 @@ export interface PageWeatherState {
   isFinalEvent?: boolean;
 }
 
+export type StorylineCategory =
+  | 'rivalry'
+  | 'revenge'
+  | 'romance'
+  | 'betrayal'
+  | 'alliance'
+  | 'streak';
+
+export type StorylineStatus = 'active' | 'escalating' | 'resolved' | 'tragic';
+
+export type StorylineHeatTier =
+  | 'spark'
+  | 'heating_up'
+  | 'prime_time'
+  | 'capitol_obsession';
+
+export interface StorylineBeat {
+  id: string;
+  phaseLabel: string;
+  dayNumber: number;
+  text: string;
+  kind: 'ignition' | 'escalation' | 'clash' | 'milestone' | 'payoff' | 'tragedy';
+}
+
+export interface StorylineArc {
+  id: string;
+  key: string;
+  category: StorylineCategory;
+  title: string;
+  subtitle: string;
+  status: StorylineStatus;
+  heat: number;
+  heatTier: StorylineHeatTier;
+  tributeIds: string[];
+  tributeNames: string[];
+  hunterIds?: string[];
+  targetIds?: string[];
+  clashCount: number;
+  startedPhaseLabel: string;
+  startedDay: number;
+  lastUpdatedPhaseLabel: string;
+  lastUpdatedDay: number;
+  resolvedPhaseLabel?: string;
+  resolutionSummary?: string;
+  broadcastedMilestones: string[];
+  totalSponsorBuzzAwarded: number;
+  activeEffects: string[];
+  beats: StorylineBeat[];
+}
+
 export interface SimulationPage {
   id: string;
   kind: PageKind;
@@ -1094,6 +1148,8 @@ export interface SimulationPage {
   rosterSnapshot: TributeSnapshot[];
   teamsSnapshot?: TeamSnapshot[];
   romancesSnapshot?: RomanceRecord[];
+  storylinesSnapshot?: StorylineArc[];
+  victorIds?: string[];
   victors?: {
     ids: string[];
     names: string[];
@@ -1237,9 +1293,11 @@ export interface EngineState {
     heroName: string;
     location: LocationId;
   }[];
+  storylines?: StorylineArc[];
   gameOver: boolean;
   victorIds: string[];
   victoryMessage: string;
+  victorAnnouncementLogged?: boolean;
 }
 
 export const WEAPONS: Record<string, WeaponDef> = {

@@ -17,6 +17,11 @@ import {
   resolveBiomeArmorId,
   resolveBiomeWeaponId,
 } from './arenaThemes';
+import {
+  detectAndAnnounceVendettaClash,
+  getRivalEncounterBoost,
+  resolveVendettaClashAftermath,
+} from './storylines';
 
 function locText(state: EngineState, loc: LocationId): string {
   return getThemeLocationNarrative(state.config.arenaThemeId, loc);
@@ -460,6 +465,7 @@ export function resolveNightlockDoubleSuicide(
         ? `${tA.name} and ${tB.name} hold out poisonous ${poisonName} and threaten double suicide rather than kill each other. The Gamemakers frantically halt the Games and crown both as co-victors!`
         : `Refusing to turn on each other, ${tA.name} and ${tB.name} threaten to swallow ${poisonName} together so there will be no victor. Both are declared co-victors!`,
     involvedIds: [tA.id, tB.id],
+    victorIds: [tA.id, tB.id],
   });
   state.gameOver = true;
   state.victorIds = [tA.id, tB.id];
@@ -684,9 +690,10 @@ export function executeEvilFakeNightlockSuccess(
 
   logs.push({
     id: nextId('log'),
-    category: 'combat',
+    category: 'betrayal',
     text,
     involvedIds: [evil.id, victim.id],
+    betrayerIds: [evil.id],
   });
 
   const summary =
@@ -4559,11 +4566,12 @@ function tryPreCombatDefection(
       });
       logs.push({
         id: nextId('log'),
-        category: 'social',
+        category: 'betrayal',
         text: `Outnumbered, ${defector.name} tries to betray ${getPronouns(defector).poss} team and switch sides to ${formatTributeNames(biggerSide)}, but temporary leader ${biggerLeaderBefore.name} refuses—${getPronouns(biggerLeaderBefore).subj} cannot forgive ${defector.name} on team leader ${regularLeader.name}'s behalf${reasonSuffix}!${breakupNote}`,
         involvedIds: Array.from(
           new Set([defector.id, biggerLeaderBefore.id, regularLeader.id, ...loyalTeammates.map((m) => m.id)])
         ),
+        betrayerIds: [defector.id],
       });
     } else if (!capAllows) {
       failedDefectors.push(defector);
@@ -4576,9 +4584,10 @@ function tryPreCombatDefection(
       });
       logs.push({
         id: nextId('log'),
-        category: 'social',
+        category: 'betrayal',
         text: `Outnumbered, ${defector.name} tries to betray ${getPronouns(defector).poss} team and join ${formatTributeNames(biggerSide)}, but they refuse to take ${getPronouns(defector).obj} in!${breakupNote}`,
         involvedIds: [defector.id, ...biggerSide.map((m) => m.id)],
+        betrayerIds: [defector.id],
       });
     } else {
       // Persuasion check at 1.5x normal odds, scaled by hatred multiplier (1, 0.5, or 0.25)
@@ -4625,7 +4634,7 @@ function tryPreCombatDefection(
             : `Seeing ${getPronouns(defector).poss} side outnumbered, ${defector.name} betrays ${getPronouns(defector).poss} teammates and talks ${formatTributeNames(biggerFullTeam)} into letting ${getPronouns(defector).obj} switch sides!`;
         logs.push({
           id: nextId('log'),
-          category: 'social',
+          category: 'betrayal',
           text: `${defectSuccessText}${breakupNote}`,
           involvedIds: Array.from(
             new Set([
@@ -4634,6 +4643,7 @@ function tryPreCombatDefection(
               ...defectHateStatus.hatersInTarget.map((h) => h.hater.id),
             ])
           ),
+          betrayerIds: [defector.id],
         });
       } else {
         failedDefectors.push(defector);
@@ -4649,10 +4659,11 @@ function tryPreCombatDefection(
         });
         logs.push({
           id: nextId('log'),
-          category: 'social',
+          category: 'betrayal',
           text: enemyHater
             ? `Outnumbered, ${defector.name} tries to betray ${getPronouns(defector).poss} team and switch sides to ${formatTributeNames(biggerSide)}, but ${enemyHater.name} refuses because ${getPronouns(enemyHater).subj} ${v(enemyHater, 'hates', 'hate')} ${defector.name}${reasonSuffix}!${breakupNote}`
             : `Seeing ${getPronouns(defector).poss} side outnumbered, ${defector.name} tries to betray ${getPronouns(defector).poss} teammates and join ${formatTributeNames(biggerFullTeam)}, but they don't trust ${getPronouns(defector).obj} and turn ${getPronouns(defector).obj} away!${breakupNote}`,
+          betrayerIds: [defector.id],
           involvedIds: Array.from(
             new Set([
               defector.id,
@@ -4834,6 +4845,13 @@ export function resolveTeamVsTeamCombat(
   let activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
   const initialCountA = activeA.length;
   const initialCountB = activeB.length;
+  const vendettaCtx = detectAndAnnounceVendettaClash(
+    state,
+    activeA,
+    activeB,
+    logs,
+    phaseLabel
+  );
 
   const buildTeamRoundMatchups = (
     sideA: TributeState[],
@@ -5009,19 +5027,25 @@ export function resolveTeamVsTeamCombat(
           !hasVendetta &&
           !hasZeroEscapeChanceAgainst(selfSide, oppSide, selfLead);
         const canPersuade =
-          allowPersuadeFlag && canAttemptAllianceOffer(state, selfSide, oppSide);
+          allowPersuadeFlag &&
+          !vendettaCtx?.highStakesVendetta &&
+          canAttemptAllianceOffer(state, selfSide, oppSide);
         const hateAttemptMult = getPersuadeAttemptHateMultiplier(
           state,
           selfSide,
           oppSide
         );
-        return chooseEncounterDecision(
+        const decision = chooseEncounterDecision(
           diff,
           getEffectiveEncounterCourage(selfLead),
           canRun,
           canPersuade,
           hateAttemptMult
         );
+        if (decision === 'run' && vendettaCtx?.highStakesVendetta && rollChance(0.6)) {
+          return 'fight';
+        }
+        return decision;
       };
 
       const actA = pickMidRoundAction(activeA, activeB, leadA, true, true);
@@ -5349,6 +5373,15 @@ export function resolveTeamVsTeamCombat(
       );
     }
   }
+  resolveVendettaClashAftermath(
+    state,
+    vendettaCtx,
+    sideAWork,
+    sideBWork,
+    aliveAtStartIds,
+    logs,
+    phaseLabel
+  );
   // Romantic Couple Spotlight: +2 popularity for both partners when they fight on the same side and both survive,
   // only when their side had equal or fewer numbers than their opponents.
   const spottedCoupleKeys = new Set<string>();
@@ -9374,6 +9407,7 @@ export interface NightFireEncounterOptions {
   isNight: boolean;
   fireLitTributeIds: Set<string>;
   mutteringTributeIds?: Set<string>;
+  rivalTributeIds?: Set<string>;
   isFoggy?: boolean;
   onEncounterStarted?: (
     actorParty: TributeState[],
@@ -10087,11 +10121,16 @@ export function pickEncounteredPartyInArea(
       nightFireOptions.mutteringTributeIds.size > 0
   );
   const hasCamoWeights = allOtherTributes.some((t) => Boolean(t.isCamouflaged));
+  const hasRivalWeights = Boolean(
+    nightFireOptions?.rivalTributeIds &&
+      nightFireOptions.rivalTributeIds.size > 0
+  );
 
-  if (hasNightWeights || hasMutteringWeights || hasCamoWeights) {
+  if (hasNightWeights || hasMutteringWeights || hasCamoWeights || hasRivalWeights) {
     // At night: fire-lit tributes are 2x as likely, non-fire tributes 0.5x (4x ratio).
     // Muttering loudly from insanity: 2x as likely on Day or Night (stacks with night fire weights).
     // Camouflaged solo wounded tributes: 0.5x as likely to be encountered.
+    // Active storyline rivals: 2.6x selection weight so bitter feuds collide more often.
     const weights = allOtherTributes.map((t) => {
       let w = 1.0;
       if (hasNightWeights) {
@@ -10102,6 +10141,9 @@ export function pickEncounteredPartyInArea(
       }
       if (t.isCamouflaged) {
         w *= 0.5;
+      }
+      if (nightFireOptions?.rivalTributeIds?.has(t.id)) {
+        w *= 2.6;
       }
       return w;
     });
@@ -12665,15 +12707,33 @@ export function resolveTributeEncounterForParty(
     livingParty.length === 1 && livingParty[0].isCamouflaged ? 0.5 : 1.0;
 
   if (!foundParty) {
-    const tributeEncounterProb = Math.min(
+    const rivalBoost = getRivalEncounterBoost(state, livingParty, otherPartiesInArea);
+    const baseEncounterProb = Math.min(
       1,
       (state.config.tributeEncounterChance / 100) * (state.isBloodMoon ? 2 : 1)
     );
+    const tributeEncounterProb =
+      rivalBoost.bonusEncounterChance > 0
+        ? Math.min(0.95, baseEncounterProb + rivalBoost.bonusEncounterChance)
+        : baseEncounterProb;
+    let effectiveEncounterOpts = encounterOpts;
+    if (rivalBoost.rivalPartyIndices.size > 0) {
+      const rivalTributeIds = new Set<string>();
+      for (const idx of rivalBoost.rivalPartyIndices) {
+        for (const member of otherPartiesInArea[idx] ?? []) {
+          if (member.alive) rivalTributeIds.add(member.id);
+        }
+      }
+      effectiveEncounterOpts = {
+        ...encounterOpts,
+        rivalTributeIds,
+      };
+    }
     foundParty = pickEncounteredPartyInArea(
       livingParty[0].location,
       otherPartiesInArea,
       tributeEncounterProb,
-      encounterOpts,
+      effectiveEncounterOpts,
       actorCamoMultiplier
     );
   }

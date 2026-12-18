@@ -27,6 +27,10 @@ import {
   v,
 } from './weaponsAndText';
 import { refreshAllTributePeaks, updateTributePeaks } from './trophies';
+import {
+  buildStorylinesSnapshot,
+  syncStorylinesAfterPhase,
+} from './storylines';
 
 function pairKey(aId: string, bId: string): string {
   return aId < bId ? `${aId}|${bId}` : `${bId}|${aId}`;
@@ -1194,6 +1198,10 @@ export function runPreGameTrainingPhase(
     });
   }
 
+  syncStorylinesAfterPhase(state, logs, 'Pre-Game Training', {
+    awardPhaseBuzz: false,
+    allowBroadcasts: false,
+  });
   refreshAllTributePeaks(state);
   state.pendingPhase = { type: 'bloodbath', dayNumber: 1 };
   state.inBloodbathPhase = false;
@@ -1210,6 +1218,7 @@ export function runPreGameTrainingPhase(
     rosterSnapshot: snapshots.buildRosterSnapshot(state),
     teamsSnapshot: snapshots.buildTeamsSnapshot(state),
     romancesSnapshot: snapshots.buildCurrentRomancesSnapshot(state),
+    storylinesSnapshot: buildStorylinesSnapshot(state),
   };
 }
 

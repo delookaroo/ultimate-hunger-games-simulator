@@ -5,6 +5,7 @@ interface TributeAvatarProps {
   name: string;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
+  style?: React.CSSProperties;
   grayscale?: boolean;
   showFallback?: boolean;
 }
@@ -37,6 +38,7 @@ export const TributeAvatar: React.FC<TributeAvatarProps> = ({
   name,
   size = 'sm',
   className = '',
+  style,
   grayscale = false,
   showFallback = false,
 }) => {
@@ -51,6 +53,7 @@ export const TributeAvatar: React.FC<TributeAvatarProps> = ({
     return (
       <span
         aria-hidden="true"
+        style={style}
         className={`${SIZE_CLASSES[size]} ${FALLBACK_TEXT_CLASSES[size]} rounded-full inline-flex items-center justify-center font-mono font-bold tracking-tight border border-[#2A3441] shrink-0 bg-[#131920] text-[#CBD5E1] select-none ${
           grayscale ? 'grayscale opacity-65' : ''
         } ${className}`}
@@ -66,6 +69,7 @@ export const TributeAvatar: React.FC<TributeAvatarProps> = ({
       alt={name}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
+      style={style}
       className={`${SIZE_CLASSES[size]} rounded-full object-cover object-center border border-[#2A3441] shrink-0 bg-[#0F1419] ${
         grayscale ? 'grayscale opacity-75' : ''
       } ${className}`}
