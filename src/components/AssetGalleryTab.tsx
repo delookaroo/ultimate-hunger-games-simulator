@@ -1,39 +1,128 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  CloudRain,
   Image as ImageIcon,
+  Layers,
   Moon,
   Palette,
+  Play,
   Search,
   Sparkles,
+  Square,
   Sun,
+  Volume2,
   X,
   ZoomIn,
 } from 'lucide-react';
 import { ARENA_THEMES, ARENA_THEME_LIST } from '../engine/arenaThemes';
+import { BIOME_CATEGORIES, getBiomeCatalogMeta } from '../engine/biomes/biomeCatalog';
+import { GODZILLA_KAIJU_BANNER_META } from '../engine/biomes';
+import { BannerStyle, useBannerStyle } from '../engine/bannerStyle';
 import { SITE_THEMES } from '../engine/siteThemes';
-import type { ArenaThemeId, LogEntry } from '../engine/types';
+import { SoundCue, soundEngine } from '../engine/soundEffects';
+import type {
+  ArenaThemeId,
+  BiomeCategory,
+  LogEntry,
+  PageKind,
+  PageWeatherState,
+} from '../engine/types';
 import { BannerPreviewByKey } from './PhaseBannerVisual';
 import { ThemeCategoryIcon } from './ThemeSymbols';
 
-type AssetSubTab = 'banners' | 'symbols' | 'visuals';
+type AssetSubTab = 'banners' | 'audio' | 'symbols' | 'visuals';
+
+type WeatherPreviewPreset =
+  | 'normal'
+  | 'rain'
+  | 'thunderstorm'
+  | 'heatwave'
+  | 'freezing'
+  | 'fog'
+  | 'blood_moon';
+
+const WEATHER_PRESETS: { id: WeatherPreviewPreset; label: string }[] = [
+  { id: 'normal', label: 'Normal' },
+  { id: 'rain', label: 'Rain' },
+  { id: 'thunderstorm', label: 'Thunderstorm' },
+  { id: 'heatwave', label: 'Heatwave' },
+  { id: 'freezing', label: 'Freezing' },
+  { id: 'fog', label: 'Fog' },
+  { id: 'blood_moon', label: 'Blood Moon' },
+];
+
+function buildPreviewWeather(
+  preset: WeatherPreviewPreset,
+  item?: BannerItem
+): PageWeatherState | undefined {
+  const weather: PageWeatherState = {};
+  if (preset === 'rain') weather.isRaining = true;
+  else if (preset === 'thunderstorm') {
+    weather.isRaining = true;
+    weather.isThunderstorm = true;
+  } else if (preset === 'heatwave') weather.isHeatwave = true;
+  else if (preset === 'freezing') weather.isFreezingNight = true;
+  else if (preset === 'fog') weather.isFoggy = true;
+  else if (preset === 'blood_moon') weather.isBloodMoon = true;
+
+  if (item?.eventId) {
+    weather.hazardEventId = item.eventId;
+    weather.hazardName = item.title;
+    if (item.section === 'final') weather.isFinalEvent = true;
+  }
+
+  return Object.keys(weather).length > 0 ? weather : undefined;
+}
 
 interface BannerItem {
   key: string;
   title: string;
   subtitle: string;
-  section: 'location' | 'event' | 'final' | 'special';
+  section: 'location' | 'event' | 'kaiju' | 'final' | 'special';
+  eventId?: string;
 }
 
 const SPECIAL_BANNERS: BannerItem[] = [
+  { key: 'home_staging', title: 'Home Staging Atrium', subtitle: 'Roster Setup Launch Pods', section: 'special' },
   { key: 'training', title: 'Pre-Game Training Hall', subtitle: 'Capitol Training Center', section: 'special' },
   { key: 'blood_moon', title: 'Blood Moon Night', subtitle: 'Apex Predator Phenomenon', section: 'special' },
   { key: 'fallen', title: 'Fallen Tributes Memorial', subtitle: 'Capitol Night Sky Projection', section: 'special' },
-  { key: 'acidic_fog', title: 'Acidic Fog', subtitle: 'Classic Arena Event', section: 'special' },
-  { key: 'dust_storm', title: 'Blinding Dust Storm', subtitle: 'Classic Arena Event', section: 'special' },
-  { key: 'dome', title: 'Shrinking Forcefield Dome', subtitle: 'Classic Final Event', section: 'special' },
-  { key: 'flood', title: 'Flooded Arena', subtitle: 'Classic Final Event', section: 'special' },
-  { key: 'birds', title: 'Jabberjay & Mockingjay Swarm', subtitle: 'Classic Final Event', section: 'special' },
-  { key: 'blizzard', title: 'Polar Blizzard', subtitle: 'Classic Final Event', section: 'special' },
+  { key: 'victor_one', title: 'Solo Victor Crowned', subtitle: 'Capitol Results Screen · 1 Victor', section: 'special' },
+  { key: 'victor_two', title: 'Dual Victors Crowned', subtitle: 'Capitol Results Screen · 2 Victors', section: 'special' },
+  { key: 'victor_none', title: 'No Victor Survives', subtitle: 'Capitol Results Screen · Arena Fallen', section: 'special' },
+  { key: 'godzilla_res_destoroyah', title: 'Godzilla Epilogue: Destoroyah', subtitle: 'Godzilla Results Banner', section: 'special' },
+  { key: 'godzilla_res_spacegodzilla', title: 'Godzilla Epilogue: SpaceGodzilla', subtitle: 'Godzilla Results Banner', section: 'special' },
+  { key: 'godzilla_res_oxygen', title: 'Godzilla Epilogue: Oxygen Destroyer', subtitle: 'Godzilla Results Banner', section: 'special' },
+  { key: 'godzilla_res_ocean', title: 'Godzilla Epilogue: Return to the Sea', subtitle: 'Godzilla Results Banner', section: 'special' },
+];
+
+const SOUND_CUE_LIST: {
+  cue: SoundCue;
+  title: string;
+  description: string;
+  count?: number;
+}[] = [
+  { cue: 'horn', title: 'Bloodbath Launch Gong', description: 'Opening arena horn and gong at the start of the Games.' },
+  { cue: 'cannon', title: 'Fallen Tribute Cannon (Single)', description: 'Booming aerial cannon signaling a fallen tribute.' },
+  { cue: 'cannon', title: 'Fallen Tribute Cannon Volley (3x)', description: 'Multi-tribute salute firing across the arena sky.', count: 3 },
+  { cue: 'event_alarm', title: 'Arena Event Klaxon', description: 'Gamemaker siren warning of an active sector hazard.' },
+  { cue: 'blood_moon', title: 'Blood Moon Omen', description: 'Low dread drone heralding an apex Blood Moon night.' },
+  { cue: 'parachute', title: 'Silver Sponsor Parachute', description: 'Chime & descent tone when a sponsor gift arrives.' },
+  { cue: 'spotlight', title: 'Interview / Training Spotlight', description: 'Broadcast fanfare for Capitol training & stage spotlights.' },
+  { cue: 'gamemaker', title: 'Gamemaker Intervention', description: 'Control-room cue for manual arena adjustments.' },
+  { cue: 'announcement', title: 'Capitol Broadcast Chime', description: 'Herald tone for major announcements and phase headers.' },
+  { cue: 'victory', title: 'Victor Fanfare', description: 'Triumphant horn chord crowning the surviving Victor(s).' },
+  { cue: 'tick', title: 'UI / Chronicle Tick', description: 'Crisp mechanical cue for stepping between phases.' },
+];
+
+const AMBIENT_PAGE_KINDS: { id: PageKind; label: string }[] = [
+  { id: 'bloodbath', label: 'Bloodbath' },
+  { id: 'day', label: 'Day' },
+  { id: 'night', label: 'Night' },
+  { id: 'event', label: 'Arena Event' },
+  { id: 'final_event', label: 'Final Event' },
+  { id: 'fallen', label: 'Fallen Sky' },
+  { id: 'training', label: 'Training' },
 ];
 
 const SYMBOL_COLUMNS: {
@@ -60,7 +149,7 @@ const SYMBOL_COLUMNS: {
 interface SymbolThemeRow {
   themeId: string;
   name: string;
-  group: 'default' | 'holiday' | 'arena_season' | 'style';
+  group: 'default' | 'holiday' | 'arena_season' | 'franchise' | 'style';
   note: string;
 }
 
@@ -82,6 +171,22 @@ const SYMBOL_THEME_ROWS: SymbolThemeRow[] = [
   { themeId: 'alpine_arena', name: 'High-Altitude Alpine', group: 'arena_season', note: 'Mountain peak events & snowflakes' },
   { themeId: 'biodome_arena', name: 'Sunken Glass Biodome', group: 'arena_season', note: 'Hexagonal dome grid emblem' },
   { themeId: 'moor_arena', name: 'Haunted Moor / Bayou', group: 'arena_season', note: 'Will-o’-wisp lantern hazard' },
+  { themeId: 'arena_capitol_city', name: 'The Capitol (76th Games)', group: 'franchise', note: 'Mockingjay wings, Holo pod trackers & Capitol broadcast crests' },
+  { themeId: 'arena_star_wars_tatooine', name: 'Star Wars · Tatooine', group: 'franchise', note: 'Crossed lightsabers, holocrons, twin suns & Imperial scanners' },
+  { themeId: 'arena_star_trek_enterprise', name: 'Star Trek · Enterprise', group: 'franchise', note: 'Starfleet delta badges, phasers, tricorders & warp alerts' },
+  { themeId: 'arena_halo_ring', name: 'Halo Ring', group: 'franchise', note: 'Energy swords, UNSC supply pods & Orbital Ring emblems' },
+  { themeId: 'arena_godzilla_tokyo', name: 'Godzilla · Tokyo', group: 'franchise', note: 'Atomic dorsal spines, Kaiju radar alerts & radiation badges' },
+  { themeId: 'arena_green_lantern_oa', name: 'Green Lantern · Oa', group: 'franchise', note: 'Power Lantern rings, constructs & Emotional Spectrum icons' },
+  { themeId: 'arena_batman_gotham', name: 'Batman · Gotham City', group: 'franchise', note: 'Bat-signals, batarangs, utility belts & Arkham alerts' },
+  { themeId: 'arena_spiderman_nyc', name: 'Spider-Man · NYC', group: 'franchise', note: 'Spider-webs, web-shooters & Daily Bugle headlines' },
+  { themeId: 'arena_xmen_mansion', name: 'X-Men · Xavier Institute', group: 'franchise', note: 'X-Crest emblems, Cerebro waves & Sentinel alerts' },
+  { themeId: 'arena_lotr_mordor', name: 'Middle-Earth · Mordor', group: 'franchise', note: 'The One Ring, Eye of Sauron, Elvish blades & lembas packs' },
+  { themeId: 'arena_matrix_construct', name: 'Matrix Construct', group: 'franchise', note: 'Digital rain terminals, red/blue pills & code blades' },
+  { themeId: 'arena_mortal_kombat_outworld', name: 'Mortal Kombat · Outworld', group: 'franchise', note: 'Dragon tournament crests, kombat blades & realm portals' },
+  { themeId: 'arena_celestial_heavens', name: 'Celestial Heavens', group: 'arena_season', note: 'Golden halos, sun-spears & seraph wings' },
+  { themeId: 'arena_hades_underworld', name: "Hades' Underworld", group: 'arena_season', note: 'Stygian flames, bident spears & Charon obols' },
+  { themeId: 'arena_wonderland', name: 'Wonderland', group: 'arena_season', note: 'Playing cards, teacups, pocket watches & Cheshire grins' },
+  { themeId: 'arena_elemental_kingdom', name: 'Elemental Kingdom', group: 'arena_season', note: 'Four-element crests, bending scrolls & spirit totems' },
   { themeId: 'vaporwave_outrun', name: 'Vaporwave / Outrun', group: 'style', note: 'Synthwave sun, laser blades & cassette tapes' },
   { themeId: 'illuminated_manuscript', name: 'Illuminated Manuscript', group: 'style', note: 'Parchment scrolls, wax seals & chalices' },
   { themeId: 'film_noir', name: 'Film Noir', group: 'style', note: 'Detective fedoras & magnifying glasses' },
@@ -122,6 +227,12 @@ const CARD_GLOW_LEGEND = [
     desc: 'Tributes who betray their team or turn on an ally (paired with the purple betrayal symbol).',
   },
   {
+    name: 'Assimilated "Thing" (Magenta)',
+    color: '#E879F9',
+    ring: 'rgba(232,121,249,0.65)',
+    desc: 'Arctic Horror Station tributes killed and replaced by a shape-shifting Thing—dead and ineligible to win, yet still walking with their team until exposed by fire or blood test.',
+  },
+  {
     name: 'Combat Clash (Red)',
     color: '#EF4444',
     ring: 'rgba(239,68,68,0.55)',
@@ -148,24 +259,83 @@ const CARD_GLOW_LEGEND = [
 ];
 
 export const AssetGalleryTab: React.FC = () => {
+  const [globalBannerStyle, setGlobalBannerStyle] = useBannerStyle();
   const [subTab, setSubTab] = useState<AssetSubTab>('banners');
+  const [biomeCategory, setBiomeCategory] = useState<'all' | BiomeCategory>('original');
   const [selectedBiome, setSelectedBiome] = useState<ArenaThemeId | 'special'>('classic');
   const [biomeQuery, setBiomeQuery] = useState('');
   const [previewNight, setPreviewNight] = useState(false);
+  const [showEffects, setShowEffects] = useState(true);
+  const [weatherPreset, setWeatherPreset] = useState<WeatherPreviewPreset>('normal');
   const [lightbox, setLightbox] = useState<BannerItem | null>(null);
   const [symbolGroupFilter, setSymbolGroupFilter] = useState<'all' | SymbolThemeRow['group']>('all');
+  const [symbolQuery, setSymbolQuery] = useState('');
   const [paletteGroupFilter, setPaletteGroupFilter] = useState<string>('all');
+
+  // Audio preview state
+  const [ambientPlaying, setAmbientPlaying] = useState(false);
+  const [ambientBiome, setAmbientBiome] = useState<ArenaThemeId>('classic');
+  const [ambientPhase, setAmbientPhase] = useState<PageKind>('day');
+  const [ambientWeather, setAmbientWeather] = useState<WeatherPreviewPreset>('normal');
+  const [lastPlayedCue, setLastPlayedCue] = useState<string | null>(null);
+
+  // Clean up preview ambient if user unmounts Asset Viewer
+  useEffect(() => {
+    return () => {
+      if (ambientPlaying) {
+        soundEngine.stopAmbient();
+      }
+    };
+  }, [ambientPlaying]);
+
+  const handlePlayCue = (cue: SoundCue, label: string, count = 1) => {
+    if (!soundEngine.isEnabled()) {
+      soundEngine.setEnabled(true);
+    }
+    soundEngine.play(cue, count);
+    setLastPlayedCue(label);
+  };
+
+  const handleStartAmbientPreview = (
+    nextBiome = ambientBiome,
+    nextPhase = ambientPhase,
+    nextWeather = ambientWeather
+  ) => {
+    if (!soundEngine.isEnabled()) soundEngine.setEnabled(true);
+    if (!soundEngine.isAmbientEnabled()) soundEngine.setAmbientEnabled(true);
+    soundEngine.setAmbientContext(
+      {
+        pageKind: nextPhase,
+        arenaThemeId: nextBiome,
+        activeWeather: buildPreviewWeather(nextWeather),
+      },
+      true
+    );
+    setAmbientPlaying(true);
+  };
+
+  const handleStopAmbientPreview = () => {
+    soundEngine.stopAmbient();
+    soundEngine.stopCannons();
+    setAmbientPlaying(false);
+  };
 
   const filteredBiomes = useMemo(() => {
     const q = biomeQuery.trim().toLowerCase();
-    if (!q) return ARENA_THEME_LIST;
-    return ARENA_THEME_LIST.filter(
-      (b) =>
+    return ARENA_THEME_LIST.filter((b) => {
+      const meta = getBiomeCatalogMeta(b.id);
+      if (!q && biomeCategory !== 'all' && meta.category !== biomeCategory) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         b.name.toLowerCase().includes(q) ||
         b.tagline.toLowerCase().includes(q) ||
-        b.id.toLowerCase().includes(q)
-    );
-  }, [biomeQuery]);
+        b.id.toLowerCase().includes(q) ||
+        (meta.specialTag?.toLowerCase().includes(q) ?? false)
+      );
+    });
+  }, [biomeQuery, biomeCategory]);
 
   const bannerItems = useMemo<BannerItem[]>(() => {
     if (selectedBiome === 'special') return SPECIAL_BANNERS;
@@ -205,6 +375,34 @@ export const AssetGalleryTab: React.FC = () => {
           title: ev.eventName,
           subtitle: `Arena Event · ${theme.locationLabels[loc]}`,
           section: 'event',
+          eventId: ev.id,
+        });
+      }
+    }
+
+    // Add Godzilla's 19 bespoke Kaiju Arrival, Clash & Rampage banners
+    if (selectedBiome === 'godzilla_tokyo') {
+      items.push({
+        key: 'mb_godzilla_tokyo_ev_godzilla_rampage',
+        title: 'Godzilla Atomic Rampage',
+        subtitle: 'Kaiju Event · Roaming Sector Attack',
+        section: 'kaiju',
+        eventId: 'godzilla_rampage',
+      });
+      for (const k of GODZILLA_KAIJU_BANNER_META) {
+        items.push({
+          key: `mb_godzilla_tokyo_ev_arrival_${k.id}`,
+          title: `Kaiju Arrival: ${k.name}`,
+          subtitle: 'Guest Kaiju Entry Event',
+          section: 'kaiju',
+          eventId: `arrival_${k.id}`,
+        });
+        items.push({
+          key: `mb_godzilla_tokyo_ev_vs_${k.id}`,
+          title: `Godzilla vs. ${k.name}`,
+          subtitle: 'Titan Clash Event',
+          section: 'kaiju',
+          eventId: `vs_${k.id}`,
         });
       }
     }
@@ -215,6 +413,7 @@ export const AssetGalleryTab: React.FC = () => {
         title: fe.title,
         subtitle: 'Final Event',
         section: 'final',
+        eventId: fe.id,
       });
     }
 
@@ -222,20 +421,27 @@ export const AssetGalleryTab: React.FC = () => {
   }, [selectedBiome]);
 
   const visibleSymbolRows = useMemo(() => {
-    if (symbolGroupFilter === 'all') return SYMBOL_THEME_ROWS;
-    return SYMBOL_THEME_ROWS.filter((r) => r.group === symbolGroupFilter);
-  }, [symbolGroupFilter]);
+    const q = symbolQuery.trim().toLowerCase();
+    return SYMBOL_THEME_ROWS.filter((r) => {
+      if (symbolGroupFilter !== 'all' && r.group !== symbolGroupFilter) return false;
+      if (!q) return true;
+      return r.name.toLowerCase().includes(q) || r.note.toLowerCase().includes(q);
+    });
+  }, [symbolGroupFilter, symbolQuery]);
 
   const visiblePalettes = useMemo(() => {
     if (paletteGroupFilter === 'all') return SITE_THEMES;
     return SITE_THEMES.filter((t) => t.group === paletteGroupFilter);
   }, [paletteGroupFilter]);
 
+  const previewArenaId: ArenaThemeId | undefined =
+    selectedBiome === 'special' ? 'classic' : selectedBiome;
+
   return (
     <div className="flex-1 overflow-y-auto flex flex-col">
       {/* Sub-tab header */}
       <div className="px-6 py-3 border-b border-[#2A3441] bg-[#131920] flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-lg bg-[#0F1419] border border-[#2A3441] p-0.5">
+        <div className="inline-flex flex-wrap rounded-lg bg-[#0F1419] border border-[#2A3441] p-0.5">
           <button
             type="button"
             onClick={() => setSubTab('banners')}
@@ -247,6 +453,18 @@ export const AssetGalleryTab: React.FC = () => {
           >
             <ImageIcon className="w-3.5 h-3.5" />
             Banners ({ARENA_THEME_LIST.length} Biomes)
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('audio')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+              subTab === 'audio'
+                ? 'bg-[#D4AF37] text-[#0F1419]'
+                : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+            }`}
+          >
+            <Volume2 className="w-3.5 h-3.5" />
+            Audio &amp; Soundscapes
           </button>
           <button
             type="button"
@@ -275,7 +493,30 @@ export const AssetGalleryTab: React.FC = () => {
         </div>
 
         {subTab === 'banners' && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {/* Realistic vs Vector toggle */}
+            <div className="inline-flex rounded-lg bg-[#0F1419] border border-[#2A3441] p-0.5">
+              {(
+                [
+                  { id: 'realistic' as BannerStyle, label: 'Realistic' },
+                  { id: 'vector' as BannerStyle, label: 'Simple Vector' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setGlobalBannerStyle(opt.id)}
+                  className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer ${
+                    globalBannerStyle === opt.id
+                      ? 'bg-[#D4AF37] text-[#0F1419]'
+                      : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
             <button
               type="button"
               onClick={() => setPreviewNight((v) => !v)}
@@ -286,7 +527,20 @@ export const AssetGalleryTab: React.FC = () => {
               }`}
             >
               {previewNight ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
-              {previewNight ? 'Night Lighting' : 'Day Lighting'}
+              {previewNight ? 'Night' : 'Day'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowEffects((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
+                showEffects
+                  ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#FDE68A]'
+                  : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC]'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              Effects: {showEffects ? 'On' : 'Off'}
             </button>
           </div>
         )}
@@ -295,7 +549,37 @@ export const AssetGalleryTab: React.FC = () => {
       {/* SUB-TAB 1: BANNERS */}
       {subTab === 'banners' && (
         <div className="p-6 space-y-5">
-          {/* Biome selector bar */}
+          {/* Weather & Effects Preview Bar */}
+          <div className="rounded-xl border border-[#2A3441] bg-[#0F1419]/80 p-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#F8FAFC]">
+              <CloudRain className="w-3.5 h-3.5 text-[#38BDF8]" />
+              <span>Weather Variation</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1">
+              {WEATHER_PRESETS.map((w) => {
+                const active = weatherPreset === w.id;
+                return (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => {
+                      setWeatherPreset(w.id);
+                      if (w.id !== 'normal' && !showEffects) setShowEffects(true);
+                    }}
+                    className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#38BDF8]/20 border-[#38BDF8] text-[#BAE6FD]'
+                        : 'bg-[#131920] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC]'
+                    }`}
+                  >
+                    {w.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Categorized Biome Selector Bar */}
           <div className="rounded-xl border border-[#2A3441] bg-[#0F1419]/80 p-3.5 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative flex-1 min-w-[200px]">
@@ -304,7 +588,7 @@ export const AssetGalleryTab: React.FC = () => {
                   type="text"
                   value={biomeQuery}
                   onChange={(e) => setBiomeQuery(e.target.value)}
-                  placeholder={`Filter ${ARENA_THEME_LIST.length} biomes...`}
+                  placeholder={`Search all ${ARENA_THEME_LIST.length} biomes (e.g. Godzilla, Mordor, Capitol, Gotham...)`}
                   className="w-full pl-8 pr-8 py-1.5 text-xs bg-[#131920] border border-[#2A3441] rounded-lg text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#D4AF37]"
                 />
                 {biomeQuery && (
@@ -327,11 +611,52 @@ export const AssetGalleryTab: React.FC = () => {
                     : 'bg-[#131920] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/50'
                 }`}
               >
-                Special Banners ({SPECIAL_BANNERS.length})
+                Special &amp; Results Banners ({SPECIAL_BANNERS.length})
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pr-1">
+            {/* Category filter row */}
+            <div className="flex flex-wrap gap-1">
+              {BIOME_CATEGORIES.map((cat) => {
+                const count = ARENA_THEME_LIST.filter(
+                  (b) => getBiomeCatalogMeta(b.id).category === cat.id
+                ).length;
+                const active = biomeCategory === cat.id && !biomeQuery.trim();
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      setBiomeCategory(cat.id);
+                      setBiomeQuery('');
+                    }}
+                    className={`px-2 py-1 text-[11px] font-medium rounded-md border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#FDE68A]'
+                        : 'bg-[#131920] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC]'
+                    }`}
+                  >
+                    {cat.label} ({count})
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => {
+                  setBiomeCategory('all');
+                  setBiomeQuery('');
+                }}
+                className={`px-2 py-1 text-[11px] font-medium rounded-md border transition-colors cursor-pointer ${
+                  biomeCategory === 'all' && !biomeQuery.trim()
+                    ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#FDE68A]'
+                    : 'bg-[#131920] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC]'
+                }`}
+              >
+                All ({ARENA_THEME_LIST.length})
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1">
               {filteredBiomes.map((b) => {
                 const active = selectedBiome === b.id;
                 return (
@@ -357,7 +682,7 @@ export const AssetGalleryTab: React.FC = () => {
           </div>
 
           {/* Sectioned Banner Grid */}
-          {(['location', 'event', 'final', 'special'] as const).map((sec) => {
+          {(['special', 'location', 'event', 'kaiju', 'final'] as const).map((sec) => {
             const list = bannerItems.filter((item) => item.section === sec);
             if (list.length === 0) return null;
             const heading =
@@ -365,9 +690,11 @@ export const AssetGalleryTab: React.FC = () => {
                 ? `Locations (${list.length})`
                 : sec === 'event'
                 ? `Regional Arena Events (${list.length})`
+                : sec === 'kaiju'
+                ? `Kaiju Arrivals & Titan Clashes (${list.length})`
                 : sec === 'final'
                 ? `Final Events (${list.length})`
-                : `Special & Classic Event Banners (${list.length})`;
+                : `Special, Staging & Results Banners (${list.length})`;
             return (
               <div key={sec} className="space-y-2.5">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-[#D4AF37]">
@@ -386,6 +713,10 @@ export const AssetGalleryTab: React.FC = () => {
                           bannerKey={item.key}
                           isNight={previewNight}
                           alt={item.title}
+                          bannerStyleOverride={globalBannerStyle}
+                          showEffects={showEffects}
+                          activeWeather={buildPreviewWeather(weatherPreset, item)}
+                          arenaThemeId={previewArenaId}
                         />
                         <div className="absolute top-2 right-2 p-1 rounded-md bg-black/60 text-[#F8FAFC] opacity-0 group-hover:opacity-100 transition-opacity">
                           <ZoomIn className="w-3.5 h-3.5" />
@@ -408,18 +739,179 @@ export const AssetGalleryTab: React.FC = () => {
         </div>
       )}
 
-      {/* SUB-TAB 2: THEME SYMBOLS MATRIX */}
+      {/* SUB-TAB 2: AUDIO & SOUNDSCAPES */}
+      {subTab === 'audio' && (
+        <div className="p-6 space-y-6">
+          {/* Ambient Soundscape Previewer */}
+          <div className="rounded-xl border border-[#2A3441] bg-[#0F1419]/90 p-4 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-[#D4AF37]">
+                  Live Biome &amp; Weather Ambient Soundscapes
+                </h3>
+                <p className="text-xs text-[#94A3B8] mt-0.5">
+                  Audition synthesized Web Audio arena atmospheres across any phase, biome, and weather condition.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {ambientPlaying ? (
+                  <button
+                    type="button"
+                    onClick={handleStopAmbientPreview}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#EF4444] text-white hover:bg-[#DC2626] transition-colors cursor-pointer"
+                  >
+                    <Square className="w-3.5 h-3.5" />
+                    Stop Ambient
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleStartAmbientPreview()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#D4AF37] text-[#0F1419] hover:bg-[#E5C158] transition-colors cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    Play Ambient Loop
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <label className="space-y-1">
+                <span className="text-[11px] font-semibold text-[#CBD5E1]">Biome Atmosphere</span>
+                <select
+                  value={ambientBiome}
+                  onChange={(e) => {
+                    const next = e.target.value as ArenaThemeId;
+                    setAmbientBiome(next);
+                    if (ambientPlaying) handleStartAmbientPreview(next, ambientPhase, ambientWeather);
+                  }}
+                  className="w-full px-2.5 py-1.5 text-xs bg-[#131920] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {ARENA_THEME_LIST.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-[11px] font-semibold text-[#CBD5E1]">Phase Context</span>
+                <select
+                  value={ambientPhase}
+                  onChange={(e) => {
+                    const next = e.target.value as PageKind;
+                    setAmbientPhase(next);
+                    if (ambientPlaying) handleStartAmbientPreview(ambientBiome, next, ambientWeather);
+                  }}
+                  className="w-full px-2.5 py-1.5 text-xs bg-[#131920] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {AMBIENT_PAGE_KINDS.map((pk) => (
+                    <option key={pk.id} value={pk.id}>
+                      {pk.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-[11px] font-semibold text-[#CBD5E1]">Weather Layer</span>
+                <select
+                  value={ambientWeather}
+                  onChange={(e) => {
+                    const next = e.target.value as WeatherPreviewPreset;
+                    setAmbientWeather(next);
+                    if (ambientPlaying) handleStartAmbientPreview(ambientBiome, ambientPhase, next);
+                  }}
+                  className="w-full px-2.5 py-1.5 text-xs bg-[#131920] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                >
+                  {WEATHER_PRESETS.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
+
+          {/* One-Shot Sound Effects Grid */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-[#D4AF37]">
+                Broadcast &amp; Arena Sound Effects ({SOUND_CUE_LIST.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.stopCannons();
+                  setLastPlayedCue(null);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-[#2A3441] bg-[#0F1419] text-[#CBD5E1] hover:border-[#EF4444]/60 hover:text-[#FCA5A5] cursor-pointer"
+              >
+                <Square className="w-3 h-3" />
+                Stop Volleys
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {SOUND_CUE_LIST.map((item) => {
+                const isLast = lastPlayedCue === item.title;
+                return (
+                  <button
+                    key={item.title}
+                    type="button"
+                    onClick={() => handlePlayCue(item.cue, item.title, item.count ?? 1)}
+                    className={`text-left rounded-xl border p-3.5 transition-colors cursor-pointer flex items-start justify-between gap-3 ${
+                      isLast
+                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F8FAFC]'
+                        : 'bg-[#0F1419] border-[#2A3441] hover:border-[#D4AF37]/60'
+                    }`}
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="text-xs font-bold text-[#F8FAFC]">{item.title}</div>
+                      <p className="text-[11px] text-[#94A3B8] leading-snug">{item.description}</p>
+                    </div>
+                    <span className="p-2 rounded-lg bg-[#181F26] border border-[#2A3441] text-[#D4AF37] shrink-0">
+                      <Play className="w-3.5 h-3.5" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SUB-TAB 3: THEME SYMBOLS MATRIX */}
       {subTab === 'symbols' && (
         <div className="p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-[#CBD5E1]">
-              Every message category in the Arena Chronicle dynamically adapts its symbol to match the active Website Theme.
-            </p>
+            <div className="relative flex-1 min-w-[200px] max-w-sm">
+              <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={symbolQuery}
+                onChange={(e) => setSymbolQuery(e.target.value)}
+                placeholder="Search theme symbols..."
+                className="w-full pl-8 pr-7 py-1.5 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#D4AF37]"
+              />
+              {symbolQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSymbolQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
             <div className="inline-flex flex-wrap gap-1">
               {(
                 [
                   { id: 'all', label: 'All' },
                   { id: 'holiday', label: 'Holidays (8)' },
+                  { id: 'franchise', label: 'Franchise & Capitol' },
                   { id: 'arena_season', label: 'Seasons & Arenas' },
                   { id: 'style', label: 'Style Themes' },
                 ] as const
@@ -474,7 +966,7 @@ export const AssetGalleryTab: React.FC = () => {
         </div>
       )}
 
-      {/* SUB-TAB 3: GLOWS & SITE THEME PALETTES */}
+      {/* SUB-TAB 4: GLOWS & SITE THEME PALETTES */}
       {subTab === 'visuals' && (
         <div className="p-6 space-y-6">
           {/* Tribute Card Glow Legend */}
@@ -605,30 +1097,51 @@ export const AssetGalleryTab: React.FC = () => {
                 bannerKey={lightbox.key}
                 isNight={previewNight}
                 alt={lightbox.title}
+                bannerStyleOverride={globalBannerStyle}
+                showEffects={showEffects}
+                activeWeather={buildPreviewWeather(weatherPreset, lightbox)}
+                arenaThemeId={previewArenaId}
               />
             </div>
             <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-[#2A3441]">
               <div>
                 <div className="text-sm font-bold text-[#F8FAFC]">{lightbox.title}</div>
                 <div className="text-xs text-[#94A3B8]">
-                  {lightbox.subtitle} · Key: <span className="font-mono">{lightbox.key}</span>
+                  {lightbox.subtitle} · Style: <span className="capitalize">{globalBannerStyle}</span> · Key:{' '}
+                  <span className="font-mono">{lightbox.key}</span>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setGlobalBannerStyle(globalBannerStyle === 'realistic' ? 'vector' : 'realistic')
+                  }
+                  className="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-[#2A3441] bg-[#181F26] text-[#F8FAFC] hover:border-[#D4AF37]/60 cursor-pointer"
+                >
+                  {globalBannerStyle === 'realistic' ? 'View Vector' : 'View Realistic'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowEffects((v) => !v)}
+                  className="px-2.5 py-1.5 text-xs font-medium rounded-lg border border-[#2A3441] bg-[#181F26] text-[#F8FAFC] hover:border-[#D4AF37]/60 cursor-pointer"
+                >
+                  Effects: {showEffects ? 'On' : 'Off'}
+                </button>
                 <button
                   type="button"
                   onClick={() => setPreviewNight((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-[#2A3441] bg-[#181F26] text-[#F8FAFC] hover:border-[#D4AF37]/60 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-[#2A3441] bg-[#181F26] text-[#F8FAFC] hover:border-[#D4AF37]/60 cursor-pointer"
                 >
                   {previewNight ? <Sun className="w-3.5 h-3.5 text-[#FDE68A]" /> : <Moon className="w-3.5 h-3.5 text-[#BAE6FD]" />}
-                  {previewNight ? 'Switch to Day' : 'Switch to Night'}
+                  {previewNight ? 'Day' : 'Night'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setLightbox(null)}
                   className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#D4AF37] text-[#0F1419] hover:bg-[#E5C158] cursor-pointer"
                 >
-                  Close Preview
+                  Close
                 </button>
               </div>
             </div>

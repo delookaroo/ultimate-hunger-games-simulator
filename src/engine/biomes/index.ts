@@ -5,11 +5,19 @@ import type { BuiltMegaBiome, MegaBiomeBannerConfig, MegaBannerSceneSpec } from 
 import { MEGA_BIOMES_PART_1 } from './megaBiomesPart1';
 import { MEGA_BIOMES_PART_2 } from './megaBiomesPart2';
 import { MEGA_BIOMES_PART_3 } from './megaBiomesPart3';
+import { CAPITOL_AND_FRANCHISE_BIOMES } from './capitolAndFranchiseBiomes';
+import { MIDDLE_EARTH_BIOMES } from './middleEarthBiomes';
+import { GENRE_FANTASY_BIOMES } from './genreFantasyBiomes';
+import { EXPANSION_WAVE_2_BIOMES } from './expansionWave2Biomes';
 
 export const ALL_MEGA_BIOMES: BuiltMegaBiome[] = [
   ...MEGA_BIOMES_PART_1,
   ...MEGA_BIOMES_PART_2,
   ...MEGA_BIOMES_PART_3,
+  ...CAPITOL_AND_FRANCHISE_BIOMES,
+  ...MIDDLE_EARTH_BIOMES,
+  ...GENRE_FANTASY_BIOMES,
+  ...EXPANSION_WAVE_2_BIOMES,
 ];
 
 export const MEGA_ARENA_THEMES: Record<string, ArenaThemeDef> = {};
@@ -38,6 +46,77 @@ for (const built of ALL_MEGA_BIOMES) {
       scene,
     };
     MEGA_BIOME_BANNER_KEYS.push(key);
+  }
+}
+
+// Register dedicated Godzilla vs. Kaiju Clash & Kaiju Arrival banners into Godzilla's biome scenes
+export const GODZILLA_KAIJU_BANNER_META: Array<{ id: string; name: string; accent: string; accent2: string }> = [
+  { id: 'ghidorah', name: 'King Ghidorah', accent: '#FACC15', accent2: '#F59E0B' },
+  { id: 'mothra', name: 'Mothra', accent: '#F59E0B', accent2: '#38BDF8' },
+  { id: 'mechagodzilla', name: 'Mechagodzilla', accent: '#94A3B8', accent2: '#EF4444' },
+  { id: 'rodan', name: 'Rodan', accent: '#EA580C', accent2: '#FACC15' },
+  { id: 'anguirus', name: 'Anguirus', accent: '#A16207', accent2: '#FB923C' },
+  { id: 'gigan', name: 'Gigan', accent: '#22C55E', accent2: '#EF4444' },
+  { id: 'king_kong', name: 'King Kong', accent: '#B45309', accent2: '#38BDF8' },
+  { id: 'hedorah', name: 'Hedorah', accent: '#84CC16', accent2: '#A855F7' },
+  { id: 'biollante', name: 'Biollante', accent: '#16A34A', accent2: '#F97316' },
+];
+
+const gzConfig = MEGA_BANNER_CONFIGS['godzilla_tokyo'];
+if (gzConfig) {
+  const extraGodzillaScenes: MegaBannerSceneSpec[] = [
+    {
+      key: 'mb_godzilla_tokyo_ev_godzilla_rampage',
+      label: 'Godzilla Atomic Rampage',
+      category: 'event',
+      motif: 'fire_blaze',
+      skyTop: '#040914',
+      skyMid: '#0F2242',
+      skyBot: '#1E3A6E',
+      accent: '#38BDF8',
+      accent2: '#F97316',
+      ground: '#111827',
+      seed: 901,
+    },
+  ];
+  GODZILLA_KAIJU_BANNER_META.forEach((k, idx) => {
+    extraGodzillaScenes.push({
+      key: `mb_godzilla_tokyo_ev_arrival_${k.id}`,
+      label: `Kaiju Arrival: ${k.name}`,
+      category: 'event',
+      motif: 'apex_pack',
+      skyTop: '#070B16',
+      skyMid: '#131D36',
+      skyBot: '#1F2F4F',
+      accent: k.accent,
+      accent2: k.accent2,
+      ground: '#111827',
+      seed: 910 + idx * 7,
+    });
+    extraGodzillaScenes.push({
+      key: `mb_godzilla_tokyo_ev_vs_${k.id}`,
+      label: `Godzilla vs. ${k.name}`,
+      category: 'event',
+      motif: 'storm_lightning',
+      skyTop: '#060916',
+      skyMid: '#181430',
+      skyBot: '#3B1824',
+      accent: '#38BDF8',
+      accent2: k.accent,
+      ground: '#111827',
+      seed: 950 + idx * 11,
+    });
+  });
+
+  for (const scene of extraGodzillaScenes) {
+    gzConfig.scenes[scene.key] = scene;
+    MEGA_BANNER_SCENES[scene.key] = {
+      biomeId: 'godzilla_tokyo',
+      biomeName: gzConfig.biomeName,
+      backdrop: gzConfig.backdrop,
+      scene,
+    };
+    MEGA_BIOME_BANNER_KEYS.push(scene.key);
   }
 }
 

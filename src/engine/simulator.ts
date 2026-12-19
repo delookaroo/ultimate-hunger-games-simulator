@@ -38,7 +38,23 @@ import {
   getThemeLocationNarrative,
   resolveBiomeArmorId,
   resolveBiomeWeaponId,
+  setActiveBiomeWeaponsOnly,
 } from './arenaThemes';
+import {
+  advanceGodzillaPhase,
+  applyGodzillaFinalEventOutcome,
+  assignSuperpowersAndBuildPage,
+  ensureGodzillaResultsEpilogue,
+  initArcticThingIfNeeded,
+  initGodzillaEcosystem,
+  processArcticThingPhase,
+  tryEvolveSuperpowersForPhase,
+} from './specialBiomeSystems';
+import {
+  buildBiomeMapOverlay,
+  initBiomeMechanics,
+  processBiomePhaseEffects,
+} from './biomeMechanicsEngine';
 import {
   overrideTributeTrainingScore,
   runPreGameTrainingPhase,
@@ -49,6 +65,15 @@ import {
   recordRivalTrackingMove,
   syncStorylinesAfterPhase,
 } from './storylines';
+
+function buildKaijuMapStateSnapshot(state: EngineState): SimulationPage['kaijuMapState'] {
+  if (state.config.arenaThemeId !== 'godzilla_tokyo') return undefined;
+  return {
+    godzillaLocation: state.godzillaLocation ?? null,
+    godzillaAlive: state.godzillaAlive !== false,
+    guestKaiju: state.activeGuestKaiju ? { ...state.activeGuestKaiju } : null,
+  };
+}
 
 function locText(state: EngineState, loc: LocationId): string {
   return getThemeLocationNarrative(state.config.arenaThemeId, loc);
@@ -605,20 +630,51 @@ export function createInitialSimulation(
   }
 
   setActiveArenaStealthBonus(getArenaTheme(resolvedConfig.arenaThemeId).terrain.stealthBonus);
+  setActiveBiomeWeaponsOnly(Boolean(resolvedConfig.biomeWeaponsOnly));
+  initGodzillaEcosystem(state, Math.random);
+  initArcticThingIfNeeded(state);
   try {
+    const biomeCeremonyPage = initBiomeMechanics(
+      state,
+      Math.random,
+      () => nextId('log'),
+      buildRosterSnapshot
+    );
+    const originPage =
+      assignSuperpowersAndBuildPage(
+        state,
+        Math.random,
+        () => nextId('log'),
+        buildRosterSnapshot
+      ) ?? biomeCeremonyPage;
+
     if (resolvedConfig.preGameTrainingEnabled) {
       const trainingPage = runPreGameTrainingPhase(state, {
         buildRosterSnapshot,
         buildTeamsSnapshot,
         buildCurrentRomancesSnapshot,
       });
+      if (originPage) {
+        trainingPage.entries = [...originPage.entries, ...trainingPage.entries];
+        trainingPage.title = `${originPage.title} & ${trainingPage.title}`;
+        trainingPage.isOriginStoriesPage = true;
+      }
+      trainingPage.biomeMapOverlay = buildBiomeMapOverlay(state);
+      trainingPage.startBiomeMapOverlay = buildBiomeMapOverlay(state);
       return { engineState: state, initialPage: trainingPage };
+    }
+
+    if (originPage) {
+      state.pendingPhase = { type: 'bloodbath', dayNumber: 1 };
+      state.inBloodbathPhase = false;
+      return { engineState: state, initialPage: originPage };
     }
 
     const bloodbathPage = runBloodbathPhase(state);
     return { engineState: state, initialPage: bloodbathPage };
   } finally {
     setActiveArenaStealthBonus(0);
+    setActiveBiomeWeaponsOnly(false);
   }
 }
 
@@ -632,6 +688,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
   const startRosterSnapshot = buildRosterSnapshot(state);
   const startTeamsSnapshot = buildTeamsSnapshot(state);
   const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
+  const startBiomeMapOverlay = buildBiomeMapOverlay(state);
 
   // Run Bloodbath (Day 1)
   const logs: LogEntry[] = createTrackedLogs(state);
@@ -1184,6 +1241,9 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     startOrangeEventTributeIds: [],
     storylinesSnapshot: buildStorylinesSnapshot(state),
     victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
+    kaijuMapState: buildKaijuMapStateSnapshot(state),
+    biomeMapOverlay: buildBiomeMapOverlay(state),
+    startBiomeMapOverlay,
   };
 
   return initialPage;
@@ -3283,6 +3343,7 @@ function runFinalEventAndBattle(
   const startRosterSnapshot = buildRosterSnapshot(state);
   const startTeamsSnapshot = buildTeamsSnapshot(state);
   const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
+  const startBiomeMapOverlay = buildBiomeMapOverlay(state);
   const startOuterIds = state.tributeOrder.filter(
     (id) => state.tributes[id]?.alive && state.tributes[id].location !== 'cornucopia'
   );
@@ -3313,6 +3374,7 @@ function runFinalEventAndBattle(
   state.finalEventType = chosen.id;
   state.finalEventDisplayName = chosen.title;
   state.activeArenaEventSuicideContext = chosen.id;
+  applyGodzillaFinalEventOutcome(state, chosen.bannerKey);
   beginDeferredRespects(state);
   let gameEnded = false;
   try {
@@ -3648,6 +3710,10 @@ function runFinalEventAndBattle(
     startOrangeEventTributeIds: startOuterIds,
     storylinesSnapshot: buildStorylinesSnapshot(state),
     victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
+    kaijuMapState: buildKaijuMapStateSnapshot(state),
+    godzillaFinalEventId: state.godzillaFinalEventId ?? null,
+    biomeMapOverlay: buildBiomeMapOverlay(state),
+    startBiomeMapOverlay,
   };
 }
 
@@ -4930,6 +4996,7 @@ export function advanceSimulation(prevState: EngineState): {
   state.isBloodMoon = false;
   setBloodMoonActive(false);
   setActiveArenaStealthBonus(getArenaTheme(state.config.arenaThemeId).terrain.stealthBonus);
+  setActiveBiomeWeaponsOnly(Boolean(state.config.biomeWeaponsOnly));
 
   try {
   if (state.pendingPhase.type === 'bloodbath') {
@@ -5017,6 +5084,7 @@ export function advanceSimulation(prevState: EngineState): {
       awardPhaseBuzz: false,
       allowBroadcasts: false,
     });
+    ensureGodzillaResultsEpilogue(state);
     const endTeamsSnapshot = buildTeamsSnapshot(state);
     const endRomancesSnapshot = buildCurrentRomancesSnapshot(state);
     const page: SimulationPage = {
@@ -5069,6 +5137,9 @@ export function advanceSimulation(prevState: EngineState): {
       bloodMoonTotalKills: state.bloodMoonTotalKills ?? 0,
       direWolvesSlain: state.direWolvesSlain ?? 0,
       isFullVictorQuell: Boolean(state.isFullVictorQuell),
+      godzillaFinalEventId: state.godzillaFinalEventId ?? null,
+      godzillaEpilogueText: state.godzillaEpilogueText,
+      godzillaResultBannerKey: state.godzillaResultBannerKey,
     };
     return { engineState: state, page };
   }
@@ -5182,6 +5253,7 @@ export function advanceSimulation(prevState: EngineState): {
     const startRosterSnapshot = buildRosterSnapshot(state);
     const startTeamsSnapshot = buildTeamsSnapshot(state);
     const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
+    const startBiomeMapOverlay = buildBiomeMapOverlay(state);
     resetPhaseTransientFlags(state);
     state.isNightPhase = false;
     state.nightGoodDeedsThisPhase = [];
@@ -6565,6 +6637,45 @@ export function advanceSimulation(prevState: EngineState): {
       );
     }
 
+    // Deep biome special systems for Day phase: Godzilla Kaiju movement/clashes, Arctic Thing, & Superpower Evolutions
+    let dayKaijuBannerKey: string | undefined;
+    let dayKaijuTitle: string | undefined;
+    if (!state.gameOver) {
+      const gzRes = advanceGodzillaPhase(
+        state,
+        phaseLabel,
+        Math.random,
+        () => nextId('log'),
+        (v, cause, killer, pl) => killTribute(state, v, cause, pl, introLogs, killer?.id)
+      );
+      if (gzRes.logs.length > 0) introLogs.push(...gzRes.logs);
+      dayKaijuBannerKey = gzRes.specialBannerKey;
+      dayKaijuTitle = gzRes.specialTitle;
+
+      const thingLogs = processArcticThingPhase(
+        state,
+        phaseLabel,
+        Math.random,
+        () => nextId('log'),
+        (v, cause, killer, pl) => killTribute(state, v, cause, pl, outroLogs, killer?.id)
+      );
+      if (thingLogs.length > 0) outroLogs.push(...thingLogs);
+
+      const evoLogs = tryEvolveSuperpowersForPhase(state, Math.random, () => nextId('log'));
+      if (evoLogs.length > 0) outroLogs.push(...evoLogs);
+
+      const biomePhaseLogs = processBiomePhaseEffects(
+        state,
+        'day',
+        dayNum,
+        Math.random,
+        () => nextId('log'),
+        (v, cause, killerId, targetLogs) =>
+          killTribute(state, v, cause, phaseLabel, targetLogs, killerId ?? undefined)
+      );
+      if (biomePhaseLogs.length > 0) outroLogs.push(...biomePhaseLogs);
+    }
+
     const dayEnded = checkSameTeamOrEndgame(state, outroLogs, phaseLabel);
     endDeferredRespectsAndFlush(
       state,
@@ -6608,7 +6719,7 @@ export function advanceSimulation(prevState: EngineState): {
       title: `Day ${dayNum}`,
       subtitle: state.finalEventOccurred
         ? `Final showdown at the Cornucopia`
-        : `Daylight activities across the arena`,
+        : dayKaijuTitle ?? `Daylight activities across the arena`,
       dayNumber: dayNum,
       arenaThemeId: state.config.arenaThemeId ?? 'classic',
       bannerLocation: startBannerLocation,
@@ -6617,6 +6728,12 @@ export function advanceSimulation(prevState: EngineState): {
         isThunderstorm,
         isHeatwave,
         isFoggy,
+        ...(dayKaijuBannerKey && !state.finalEventOccurred
+          ? {
+              hazardEventId: dayKaijuBannerKey,
+              hazardName: dayKaijuTitle ?? 'Kaiju Clash',
+            }
+          : {}),
         ...(state.finalEventOccurred
           ? {
               isFinalEvent: true,
@@ -6641,6 +6758,9 @@ export function advanceSimulation(prevState: EngineState): {
       startOrangeEventTributeIds: [],
       storylinesSnapshot: buildStorylinesSnapshot(state),
       victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
+      kaijuMapState: buildKaijuMapStateSnapshot(state),
+      biomeMapOverlay: buildBiomeMapOverlay(state),
+      startBiomeMapOverlay,
     };
     state.isFoggy = false;
     state.isThunderstormPhase = false;
@@ -6730,6 +6850,7 @@ export function advanceSimulation(prevState: EngineState): {
   const startRosterSnapshot = buildRosterSnapshot(state);
   const startTeamsSnapshot = buildTeamsSnapshot(state);
   const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
+  const startBiomeMapOverlay = buildBiomeMapOverlay(state);
   resetPhaseTransientFlags(state);
   state.isNightPhase = true;
   state.nightGoodDeedsThisPhase = [];
@@ -7596,6 +7717,46 @@ export function advanceSimulation(prevState: EngineState): {
     );
   }
 
+  // Deep biome special systems for Night phase: Godzilla Kaiju movement/clashes, Arctic Thing, & Superpower Evolutions
+  let nightKaijuBannerKey: string | undefined;
+  let nightKaijuTitle: string | undefined;
+  if (!state.gameOver) {
+    const gzRes = advanceGodzillaPhase(
+      state,
+      phaseLabel,
+      Math.random,
+      () => nextId('log'),
+      (v, cause, killer, pl) => killTribute(state, v, cause, pl, introLogs, killer?.id)
+    );
+    if (gzRes.logs.length > 0) introLogs.push(...gzRes.logs);
+    nightKaijuBannerKey = gzRes.specialBannerKey;
+    nightKaijuTitle = gzRes.specialTitle;
+
+    const thingLogs = processArcticThingPhase(
+      state,
+      phaseLabel,
+      Math.random,
+      () => nextId('log'),
+      (v, cause, killer, pl) => killTribute(state, v, cause, pl, outroLogs, killer?.id)
+    );
+    if (thingLogs.length > 0) outroLogs.push(...thingLogs);
+
+    const evoLogs = tryEvolveSuperpowersForPhase(state, Math.random, () => nextId('log'));
+    if (evoLogs.length > 0) outroLogs.push(...evoLogs);
+
+    const biomePhaseLogs = processBiomePhaseEffects(
+      state,
+      'night',
+      dayNum,
+      Math.random,
+      () => nextId('log'),
+      (v, cause, killerId, targetLogs) =>
+        killTribute(state, v, cause, phaseLabel, targetLogs, killerId ?? undefined),
+      Boolean(state.isBloodMoon)
+    );
+    if (biomePhaseLogs.length > 0) outroLogs.push(...biomePhaseLogs);
+  }
+
   checkSameTeamOrEndgame(state, outroLogs, phaseLabel);
   endDeferredRespectsAndFlush(
     state,
@@ -7647,7 +7808,7 @@ export function advanceSimulation(prevState: EngineState): {
     title: `Night ${dayNum}`,
     subtitle: state.finalEventOccurred
       ? `Nocturnal showdown at the Cornucopia`
-      : `Campfires, sponsors, and nocturnal survival`,
+      : nightKaijuTitle ?? `Campfires, sponsors, and nocturnal survival`,
     dayNumber: dayNum,
     arenaThemeId: state.config.arenaThemeId ?? 'classic',
     bannerLocation: startBannerLocation,
@@ -7657,6 +7818,12 @@ export function advanceSimulation(prevState: EngineState): {
       isFreezingNight,
       isFoggy,
       isBloodMoon,
+      ...(nightKaijuBannerKey && !state.finalEventOccurred
+        ? {
+            hazardEventId: nightKaijuBannerKey,
+            hazardName: nightKaijuTitle ?? 'Kaiju Clash',
+          }
+        : {}),
       ...(state.finalEventOccurred
         ? {
             isFinalEvent: true,
@@ -7681,6 +7848,9 @@ export function advanceSimulation(prevState: EngineState): {
     startOrangeEventTributeIds: [],
     storylinesSnapshot: buildStorylinesSnapshot(state),
     victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
+    kaijuMapState: buildKaijuMapStateSnapshot(state),
+    biomeMapOverlay: buildBiomeMapOverlay(state),
+    startBiomeMapOverlay,
   };
   state.isFoggy = false;
   state.isThunderstormPhase = false;
@@ -7690,6 +7860,7 @@ export function advanceSimulation(prevState: EngineState): {
   } finally {
     setBloodMoonActive(false);
     setActiveArenaStealthBonus(0);
+    setActiveBiomeWeaponsOnly(false);
   }
 }
 

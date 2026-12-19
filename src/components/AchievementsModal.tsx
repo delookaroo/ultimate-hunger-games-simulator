@@ -27,23 +27,31 @@ import {
   getAchievementCategories,
   getAchievementDisplayDescription,
   importUserAchievementsJson,
+  unlockSpecialThemeIds,
 } from '../engine/badgesAndAchievements';
 import { ARENA_THEMES } from '../engine/arenaThemes';
 import {
   SITE_THEMES,
   SiteThemeDefinition,
   SiteThemeGroup,
+  ThemeUnlockContext,
   getActiveHolidayThemeIdForDate,
   isSiteThemeUnlocked,
 } from '../engine/siteThemes';
+import { useBannerStyle } from '../engine/bannerStyle';
 
 interface AchievementsModalProps {
   open: boolean;
   onClose: () => void;
   store: UserAchievementsStore;
   activeThemeId: string;
+  savedHallOfFameGamesCount?: number;
   onSelectTheme: (themeId: string) => void;
-  onImportAchievements: (nextStore: UserAchievementsStore) => void;
+  onImportAchievements: (
+    nextStore: UserAchievementsStore,
+    importedActiveThemeId?: string
+  ) => void;
+  onSpecialThemeUnlocked?: (nextStore: UserAchievementsStore) => void;
   onResetAchievements: () => void;
 }
 
@@ -119,8 +127,10 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   onClose,
   store,
   activeThemeId,
+  savedHallOfFameGamesCount = 0,
   onSelectTheme,
   onImportAchievements,
+  onSpecialThemeUnlocked,
   onResetAchievements,
 }) => {
   const [activeTab, setActiveTab] = useState<ModalTab>('achievements');
@@ -129,6 +139,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   const [query, setQuery] = useState('');
   const [themeGroupFilter, setThemeGroupFilter] = useState<ThemeGroupFilter>('all');
   const [themeStatusFilter, setThemeStatusFilter] = useState<StatusFilter>('all');
+  const [bannerStyle, setBannerStyle] = useBannerStyle();
   const [confirmReset, setConfirmReset] = useState(false);
   const [importFeedback, setImportFeedback] = useState<{
     type: 'success' | 'error';
@@ -144,11 +155,35 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   const pct = totalCount > 0 ? Math.round((unlockedCount / totalCount) * 100) : 0;
 
   const completedBiomes = useMemo(() => store.completedBiomes ?? [], [store.completedBiomes]);
-
-  const unlockedThemesCount = useMemo(
-    () => SITE_THEMES.filter((t) => isSiteThemeUnlocked(t, unlockedCount, completedBiomes)).length,
-    [unlockedCount, completedBiomes]
+  const explicitUnlockedThemeIds = useMemo(
+    () => store.unlockedThemeIds ?? [],
+    [store.unlockedThemeIds]
   );
+  const themeUnlockContext = useMemo<ThemeUnlockContext>(
+    () => ({
+      gamesCompleted: store.gamesCompleted,
+      seenFinalEventsCount: store.seenFinalEvents.length,
+      seenEndingTypes: store.seenEndingTypes ?? [],
+      savedHallOfFameGamesCount,
+      hasPacifistAchievement: Boolean(store.unlocked['pacifist_victor']),
+    }),
+    [store, savedHallOfFameGamesCount]
+  );
+
+  const unlockedThemeIds = useMemo(
+    () =>
+      SITE_THEMES.filter((t) =>
+        isSiteThemeUnlocked(
+          t,
+          unlockedCount,
+          completedBiomes,
+          explicitUnlockedThemeIds,
+          themeUnlockContext
+        )
+      ).map((t) => t.id),
+    [unlockedCount, completedBiomes, explicitUnlockedThemeIds, themeUnlockContext]
+  );
+  const unlockedThemesCount = unlockedThemeIds.length;
   const todayHolidayThemeId = useMemo(() => getActiveHolidayThemeIdForDate(new Date()), []);
 
   const filtered = useMemo(() => {
@@ -171,16 +206,30 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
     const q = query.trim().toLowerCase();
     return SITE_THEMES.filter((theme) => {
       if (themeGroupFilter !== 'all' && theme.group !== themeGroupFilter) return false;
-      const unlocked = isSiteThemeUnlocked(theme, unlockedCount, completedBiomes);
+      const unlocked = isSiteThemeUnlocked(
+        theme,
+        unlockedCount,
+        completedBiomes,
+        explicitUnlockedThemeIds,
+        themeUnlockContext
+      );
       if (themeStatusFilter === 'unlocked' && !unlocked) return false;
       if (themeStatusFilter === 'locked' && unlocked) return false;
       if (q) {
-        const hay = `${theme.name} ${theme.subtitle} ${theme.holidayDateHint ?? ''}`.toLowerCase();
+        const hay = `${theme.name} ${theme.subtitle} ${theme.holidayDateHint ?? ''} ${theme.customUnlockLabel ?? ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [themeGroupFilter, themeStatusFilter, query, unlockedCount, completedBiomes]);
+  }, [
+    themeGroupFilter,
+    themeStatusFilter,
+    query,
+    unlockedCount,
+    completedBiomes,
+    explicitUnlockedThemeIds,
+    themeUnlockContext,
+  ]);
 
   if (!open) return null;
 
@@ -192,19 +241,29 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   ).length;
 
   const handleExportAchievements = () => {
-    const json = exportUserAchievementsJson(store);
+    // Exporting a progress backup also unlocks the Windows 95 / Retro OS theme
+    const updatedStore = unlockSpecialThemeIds(['win95_desktop']);
+    const exportThemeIds = Array.from(new Set([...unlockedThemeIds, 'win95_desktop']));
+    if (updatedStore.unlockedThemeIds?.length !== (store.unlockedThemeIds?.length ?? 0)) {
+      onSpecialThemeUnlocked?.(updatedStore);
+    }
+    const json = exportUserAchievementsJson(updatedStore, {
+      unlockedThemeIds: exportThemeIds,
+      completedBiomes,
+      activeThemeId,
+    });
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `uhg-achievements-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `uhg-achievements-and-themes-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
     setImportFeedback({
       type: 'success',
-      message: `Exported ${unlockedCount} unlocked achievement${unlockedCount === 1 ? '' : 's'} to JSON.`,
+      message: `Exported ${unlockedCount} unlocked achievement${unlockedCount === 1 ? '' : 's'} and ${exportThemeIds.length} unlocked theme${exportThemeIds.length === 1 ? '' : 's'} to JSON.`,
     });
   };
 
@@ -220,13 +279,26 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
         setImportFeedback({ type: 'error', message: res.error });
         return;
       }
-      onImportAchievements(res.store);
+      onImportAchievements(res.store, res.importedActiveThemeId);
+      const nextContext: ThemeUnlockContext = {
+        gamesCompleted: res.store.gamesCompleted,
+        seenFinalEventsCount: res.store.seenFinalEvents.length,
+        seenEndingTypes: res.store.seenEndingTypes ?? [],
+        savedHallOfFameGamesCount,
+        hasPacifistAchievement: Boolean(res.store.unlocked['pacifist_victor']),
+      };
       const themesNowUnlocked = SITE_THEMES.filter((t) =>
-        isSiteThemeUnlocked(t, res.totalUnlocked, res.store.completedBiomes ?? [])
+        isSiteThemeUnlocked(
+          t,
+          res.totalUnlocked,
+          res.store.completedBiomes ?? [],
+          res.store.unlockedThemeIds ?? [],
+          nextContext
+        )
       ).length;
       setImportFeedback({
         type: 'success',
-        message: `Imported achievements (${res.totalUnlocked}/${totalCount} unlocked, +${res.newlyAdded} new) — ${themesNowUnlocked}/${SITE_THEMES.length} themes unlocked!`,
+        message: `Imported achievements (${res.totalUnlocked}/${totalCount} unlocked, +${res.newlyAdded} new) and restored ${themesNowUnlocked}/${SITE_THEMES.length} unlocked themes!`,
       });
     };
     reader.onerror = () => {
@@ -236,7 +308,13 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   };
 
   const renderThemeCard = (theme: SiteThemeDefinition) => {
-    const unlocked = isSiteThemeUnlocked(theme, unlockedCount, completedBiomes);
+    const unlocked = isSiteThemeUnlocked(
+      theme,
+      unlockedCount,
+      completedBiomes,
+      explicitUnlockedThemeIds,
+      themeUnlockContext
+    );
     const equipped = activeThemeId === theme.id;
     const isTodayHoliday = todayHolidayThemeId === theme.id;
     const requiredBiomeName = theme.requiredCompletedBiome
@@ -283,6 +361,17 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
                 <Calendar className="w-3 h-3 shrink-0" />
                 {isTodayHoliday ? 'Today!' : theme.holidayDateHint}
               </span>
+            ) : theme.customUnlockId ? (
+              unlocked ? (
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[#34D399]">
+                  Milestone Met
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
+                  <Lock className="w-3 h-3 shrink-0 text-[#64748B]" />
+                  Special Unlock
+                </span>
+              )
             ) : theme.requiredCompletedBiome ? (
               unlocked ? (
                 <span className="text-[10px] font-mono uppercase tracking-wider text-[#34D399]">
@@ -326,6 +415,11 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
               )}
             </div>
             <p className="text-[11px] text-[#94A3B8] leading-snug mt-0.5">{theme.subtitle}</p>
+            {theme.customUnlockLabel && !unlocked && (
+              <p className="text-[10px] font-mono text-[#D4AF37] leading-snug mt-1">
+                Unlock: {theme.customUnlockLabel}
+              </p>
+            )}
           </div>
         </div>
 
@@ -346,6 +440,13 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
             >
               Equip
             </button>
+          ) : theme.customUnlockId ? (
+            <span
+              className="text-[10px] font-mono text-[#64748B] shrink-0"
+              title={theme.customUnlockLabel}
+            >
+              Locked
+            </span>
           ) : theme.requiredCompletedBiome ? (
             <span
               className="text-[10px] font-mono text-[#64748B] shrink-0"
@@ -564,9 +665,40 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
                   </select>
                 </div>
               </div>
-              <p className="text-[11px] text-[#94A3B8]">
-                Unlock website themes by earning achievements—or unlock all 13 Arena Biome themes by completing a game in each biome! Themes transform colors, typography, and Arena Chronicle symbols, and all 8 Holiday themes are unlocked by default and auto-equip on their holiday.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#2A3441]/60">
+                <p className="text-[11px] text-[#94A3B8] flex-1 min-w-[220px]">
+                  Unlock themes by earning achievements or completing a game in any Arena Biome! All 8 Holiday themes, Seasons, and Minimalist themes are unlocked by default.
+                </p>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+                    Banner Style:
+                  </span>
+                  <div className="inline-flex rounded-lg bg-[#0F1419] border border-[#2A3441] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setBannerStyle('realistic')}
+                      className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer ${
+                        bannerStyle === 'realistic'
+                          ? 'bg-[#D4AF37] text-[#0F1419]'
+                          : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                      }`}
+                    >
+                      Realistic
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBannerStyle('vector')}
+                      className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer ${
+                        bannerStyle === 'vector'
+                          ? 'bg-[#D4AF37] text-[#0F1419]'
+                          : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                      }`}
+                    >
+                      Simple Vector
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
         </div>
@@ -677,20 +809,20 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
               type="button"
               onClick={handleExportAchievements}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#CBD5E1] hover:text-[#F8FAFC] bg-[#0F1419] border border-[#2A3441] hover:border-[#D4AF37]/50 rounded-lg transition-colors cursor-pointer"
-              title="Download a JSON backup of your unlocked achievements to transfer to another device"
+              title="Download a JSON backup of your unlocked achievements and themes to transfer or restore later"
             >
               <Download className="w-3.5 h-3.5 text-[#D4AF37]" />
-              Export Achievements
+              Export Progress
             </button>
 
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#CBD5E1] hover:text-[#F8FAFC] bg-[#0F1419] border border-[#2A3441] hover:border-[#D4AF37]/50 rounded-lg transition-colors cursor-pointer"
-              title="Import an exported achievements JSON file to restore achievements and unlock earned themes"
+              title="Import an exported JSON backup to restore your achievements and unlock all saved themes"
             >
               <Upload className="w-3.5 h-3.5 text-[#D4AF37]" />
-              Import Achievements
+              Import Progress
             </button>
             <input
               ref={fileInputRef}

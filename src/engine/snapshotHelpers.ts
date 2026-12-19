@@ -241,6 +241,18 @@ export function buildSingleTributeSnapshot(
     killedDireWolf: Boolean(t.stats.killedDireWolf),
     championsEliminated: t.stats.championsEliminated ?? 0,
     causeOfDeath: t.causeOfDeath,
+    isAssimilatedThing: t.isAssimilatedThing,
+    thingRevealed: t.thingRevealed,
+    isInfiltratorThing: t.isInfiltratorThing,
+    powerName: t.powerName,
+    powerCategory: t.powerCategory,
+    powerDescription: t.powerDescription,
+    powerLevel: t.powerLevel,
+    lanternColor: t.lanternColor,
+    elementType: t.elementType,
+    powerEvolutions: t.powerEvolutions ? [...t.powerEvolutions] : undefined,
+    biomeState: t.biomeState ? { ...t.biomeState } : undefined,
+    biomeTags: t.biomeTags ? [...t.biomeTags] : undefined,
     gameBadgeStats: {
       criticalInjuriesReceived: t.stats.receivedCriticalInjuries?.length ?? 0,
       timesSpared: t.stats.sparedByNames?.length ?? 0,
@@ -455,6 +467,7 @@ export function enrichLogEntryAtPush(state: EngineState, entry: LogEntry): void 
   for (const id of entry.betrayerIds ?? []) addId(id);
   for (const id of entry.donationRecipientIds ?? []) addId(id);
   for (const id of entry.orangeEventIds ?? []) addId(id);
+  for (const id of entry.assimilatedIds ?? []) addId(id);
   for (const id of entry.breakupLeftIds ?? []) addId(id);
   for (const id of entry.breakupStayedIds ?? []) addId(id);
 

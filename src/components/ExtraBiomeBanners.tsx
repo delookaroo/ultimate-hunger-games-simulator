@@ -1,4 +1,5 @@
 import React from 'react';
+import type { BannerStyle } from '../engine/bannerStyle';
 import {
   EXTRA_BIOME_KEYS_A,
   ExtraBiomeBannerKeyA,
@@ -27,14 +28,42 @@ export function isExtraBiomeBannerKey(key: string): key is ExtraBiomeBannerKey {
 interface ExtraBiomeBannerVisualProps {
   kind: ExtraBiomeBannerKey;
   isNight: boolean;
+  bannerStyle?: BannerStyle;
 }
 
 export const ExtraBiomeBannerVisual: React.FC<ExtraBiomeBannerVisualProps> = ({
   kind,
   isNight,
+  bannerStyle = 'realistic',
 }) => {
-  if (KEY_SET_A.has(kind)) {
-    return <ExtraBiomeBannerVisualA kind={kind as ExtraBiomeBannerKeyA} isNight={isNight} />;
+  const core = KEY_SET_A.has(kind) ? (
+    <ExtraBiomeBannerVisualA kind={kind as ExtraBiomeBannerKeyA} isNight={isNight} />
+  ) : (
+    <ExtraBiomeBannerVisualB kind={kind as ExtraBiomeBannerKeyB} isNight={isNight} />
+  );
+
+  if (bannerStyle === 'vector') {
+    return core;
   }
-  return <ExtraBiomeBannerVisualB kind={kind as ExtraBiomeBannerKeyB} isNight={isNight} />;
+
+  // Painterly atmospheric realism pass (volumetric haze + lighting depth + subtle vignette)
+  return (
+    <div className="relative w-full h-full">
+      <div className="w-full h-full [filter:contrast(1.08)_saturate(1.14)]">{core}</div>
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(ellipse at 50% 25%, rgba(255,255,255,0.12) 0%, rgba(0,0,0,0) 58%, rgba(0,0,0,0.42) 100%)',
+        }}
+      />
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(0,0,0,0.08) 0%, rgba(255,244,214,0.06) 52%, rgba(5,9,18,0.42) 100%)',
+        }}
+      />
+    </div>
+  );
 };

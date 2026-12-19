@@ -37,13 +37,25 @@ export interface SiteThemePalette {
   isLight?: boolean;
 }
 
+export type SpecialThemeUnlockId =
+  | 'win95_desktop'
+  | 'stained_glass_cathedral'
+  | 'classified_dossier'
+  | 'frutiger_aero'
+  | 'ukiyo_e_woodblock'
+  | 'hand_drawn_sketchbook'
+  | 'vhs_camcorder'
+  | 'iridescent_foil';
+
 export interface SiteThemeDefinition {
   id: string;
   name: string;
   subtitle: string;
   group: SiteThemeGroup;
-  requiredAchievements: number; // 0 = unlocked by default (unless requiredCompletedBiome is set)
+  requiredAchievements: number; // 0 = unlocked by default (unless requiredCompletedBiome or customUnlockId is set)
   requiredCompletedBiome?: ArenaThemeId; // Unlocked by completing a game in this arena biome
+  customUnlockId?: SpecialThemeUnlockId; // Special milestone unlock condition
+  customUnlockLabel?: string; // Short human-readable unlock requirement shown on locked cards
   holidayId?: HolidayId;
   holidayDateHint?: string;
   displayFont: string;
@@ -1904,12 +1916,250 @@ const RAW_BASE_SITE_THEMES: SiteThemeDefinition[] = [
       textDim: '#42728F',
     },
   },
+  // 8 Transformative Special Milestone Themes
+  {
+    id: 'win95_desktop',
+    name: 'Windows 95 / Retro OS',
+    subtitle: 'Classic 1995 teal desktop, beveled 3D silver window frames & royal-navy title bars',
+    group: 'special',
+    requiredAchievements: 0,
+    customUnlockId: 'win95_desktop',
+    customUnlockLabel: 'Save 3+ Hall of Fame games or export progress',
+    displayFont: '"Silkscreen", "Tahoma", sans-serif',
+    sansFont: '"Tahoma", "MS Sans Serif", system-ui, sans-serif',
+    monoFont: '"IBM Plex Mono", monospace',
+    googleFontsQuery: 'family=Silkscreen:wght@400;700&family=IBM+Plex+Mono:wght@400;600',
+    palette: {
+      bg: '#008080',
+      surface: '#C0C0C0',
+      surfaceAlt: '#D4D0C8',
+      surfaceElevated: '#DFDFDF',
+      border: '#808080',
+      accent: '#000080',
+      accentHover: '#1034A6',
+      accentFg: '#FFFFFF',
+      accentSoftText: '#000080',
+      textStrong: '#000000',
+      text: '#111111',
+      textSecondary: '#222222',
+      textMuted: '#404040',
+      textDim: '#595959',
+      isLight: true,
+    },
+  },
+  {
+    id: 'stained_glass_cathedral',
+    name: 'Stained Glass Cathedral',
+    subtitle: 'Obsidian cathedral leadwork framing luminous sapphire, ruby & sunlit amber glass',
+    group: 'special',
+    requiredAchievements: 0,
+    customUnlockId: 'stained_glass_cathedral',
+    customUnlockLabel: 'Witness Solo, Dual & No-Victor endings',
+    displayFont: '"Cinzel Decorative", "Cinzel", Georgia, serif',
+    sansFont: '"Cormorant Garamond", Georgia, serif',
+    monoFont: '"JetBrains Mono", monospace',
+    googleFontsQuery: 'family=Cinzel+Decorative:wght@700&family=Cormorant+Garamond:wght@500;600;700',
+    palette: {
+      bg: '#090710',
+      surface: '#141028',
+      surfaceAlt: '#100C20',
+      surfaceElevated: '#1F1740',
+      border: '#4C3375',
+      accent: '#F59E0B',
+      accentHover: '#FBBF24',
+      accentFg: '#090710',
+      accentSoftText: '#FDE68A',
+      textStrong: '#FFFDF7',
+      text: '#F2ECFF',
+      textSecondary: '#D8CCFA',
+      textMuted: '#A796D4',
+      textDim: '#7A6BA3',
+    },
+  },
+  {
+    id: 'classified_dossier',
+    name: 'Classified Redacted Dossier',
+    subtitle: 'Aged manila case folders, typewriter ink, crimson TOP SECRET stamps & redacted bars',
+    group: 'special',
+    requiredAchievements: 0,
+    customUnlockId: 'classified_dossier',
+    customUnlockLabel: 'Complete a game in 5 different biomes',
+    displayFont: '"Special Elite", "Courier New", monospace',
+    sansFont: '"Courier Prime", "Courier New", monospace',
+    monoFont: '"Courier Prime", monospace',
+    googleFontsQuery: 'family=Special+Elite&family=Courier+Prime:wght@400;700',
+    palette: {
+      bg: '#E3D7BD',
+      surface: '#F4ECDA',
+      surfaceAlt: '#EADFC7',
+      surfaceElevated: '#DED1B4',
+      border: '#7A6B52',
+      accent: '#B91C1C',
+      accentHover: '#991B1B',
+      accentFg: '#FFFBF2',
+      accentSoftText: '#991B1B',
+      textStrong: '#14110D',
+      text: '#1F1A14',
+      textSecondary: '#383026',
+      textMuted: '#574C3D',
+      textDim: '#6E614E',
+      isLight: true,
+    },
+  },
+  {
+    id: 'frutiger_aero',
+    name: 'Frutiger Aero / Liquid Glass',
+    subtitle: 'Glossy Y2K sky-aqua frosted glass panels, specular sheen headers & aquatic gel buttons',
+    group: 'special',
+    requiredAchievements: 0,
+    customUnlockId: 'frutiger_aero',
+    customUnlockLabel: 'Finish a custom-rules game or 10 total games',
+    displayFont: '"Outfit", system-ui, sans-serif',
+    sansFont: '"Plus Jakarta Sans", system-ui, sans-serif',
+    monoFont: '"JetBrains Mono", monospace',
+    googleFontsQuery: 'family=Outfit:wght@600;700&family=Plus+Jakarta+Sans:wght@400;600;700',
+    palette: {
+      bg: '#D4F1FF',
+      surface: '#F2FBFF',
+      surfaceAlt: '#E2F6FF',
+      surfaceElevated: '#C8EDFF',
+      border: '#7CCCEB',
+      accent: '#0284C7',
+      accentHover: '#0369A1',
+      accentFg: '#FFFFFF',
+      accentSoftText: '#047857',
+      textStrong: '#072A40',
+      text: '#0C3B59',
+      textSecondary: '#1E5273',
+      textMuted: '#34698A',
+      textDim: '#5283A3',
+      isLight: true,
+    },
+  },
+  {
+    id: 'ukiyo_e_woodblock',
+    name: 'Japanese Woodblock (Ukiyo-e)',
+    subtitle: 'Warm pressed washi rice paper, Prussian indigo ink frames & vermilion hanko seals',
+    group: 'special',
+    requiredAchievements: 0,
+    customUnlockId: 'ukiyo_e_woodblock',
+    customUnlockLabel: 'Have a victor win with 0 kills or 5+ kills',
+    displayFont: '"Shippori Mincho", Georgia, serif',
+    sansFont: '"Noto Serif JP", Georgia, serif',
+    monoFont: '"IBM Plex Mono", monospace',
+    googleFontsQuery: 'family=Shippori+Mincho:wght@600;700;800&family=Noto+Serif+JP:wght@400;600;700',
+    palette: {
+      bg: '#F2EAD7',
+      surface: '#FAF5E8',
+      surfaceAlt: '#EBE0C7',
+      surfaceElevated: '#E2D4B5',
+      border: '#2B4C7E',
+      accent: '#C83E2B',
+      accentHover: '#A82F1E',
+      accentFg: '#FFFBF2',
+      accentSoftText: '#1B365D',
+      textStrong: '#13243E',
+      text: '#1B3152',
+      textSecondary: '#2E486E',
+      textMuted: '#4A6385',
+      textDim: '#677E9C',
+      isLight: true,
+    },
+  },
+  {
+    id: 'hand_drawn_sketchbook',
+    name: 'Hand-Drawn Sketchbook',
+    subtitle: 'Ruled ivory notebook paper, crimson margin line, graphite borders & inked notes',
+    group: 'special',
+    requiredAchievements: 0,
+    customUnlockId: 'hand_drawn_sketchbook',
+    customUnlockLabel: 'Finish with 6+ custom tributes or 3+ biomes',
+    displayFont: '"Caveat", cursive',
+    sansFont: '"Patrick Hand", system-ui, sans-serif',
+    monoFont: '"JetBrains Mono", monospace',
+    googleFontsQuery: 'family=Caveat:wght@600;700&family=Patrick+Hand',
+    palette: {
+      bg: '#FBF8EE',
+      surface: '#FFFDF7',
+      surfaceAlt: '#F5EFE0',
+      surfaceElevated: '#FEF08A',
+      border: '#52525B',
+      accent: '#2563EB',
+      accentHover: '#1D4ED8',
+      accentFg: '#FFFFFF',
+      accentSoftText: '#B45309',
+      textStrong: '#18181B',
+      text: '#27272A',
+      textSecondary: '#3F3F46',
+      textMuted: '#52525B',
+      textDim: '#71717A',
+      isLight: true,
+    },
+  },
+  {
+    id: 'vhs_camcorder',
+    name: 'VHS Camcorder / 90s Tape',
+    subtitle: 'Magnetic tape charcoal, RGB chromatic headings, CRT scanlines & broadcast REC red',
+    group: 'special',
+    requiredAchievements: 0,
+    customUnlockId: 'vhs_camcorder',
+    customUnlockLabel: 'Open Visual Story Recap or see 5+ Final Events',
+    displayFont: '"VT323", monospace',
+    sansFont: '"Share Tech Mono", monospace',
+    monoFont: '"Share Tech Mono", monospace',
+    googleFontsQuery: 'family=VT323&family=Share+Tech+Mono',
+    palette: {
+      bg: '#09090E',
+      surface: '#13131C',
+      surfaceAlt: '#0E0E16',
+      surfaceElevated: '#1D1D2B',
+      border: '#3A3A52',
+      accent: '#EF4444',
+      accentHover: '#F87171',
+      accentFg: '#FFFFFF',
+      accentSoftText: '#38BDF8',
+      textStrong: '#FFFFFF',
+      text: '#EAEAF5',
+      textSecondary: '#C8C8DC',
+      textMuted: '#9898B5',
+      textDim: '#6B6B8A',
+    },
+  },
+  {
+    id: 'iridescent_foil',
+    name: 'Iridescent Holographic Foil',
+    subtitle: 'Collector Edition — Velvet obsidian trimmed in shifting prism-foil rainbow sheen',
+    group: 'special',
+    requiredAchievements: 0,
+    customUnlockId: 'iridescent_foil',
+    customUnlockLabel: 'Unlock 100+ themes or complete 25 biomes',
+    displayFont: '"Syne", system-ui, sans-serif',
+    sansFont: '"Outfit", system-ui, sans-serif',
+    monoFont: '"JetBrains Mono", monospace',
+    googleFontsQuery: 'family=Syne:wght@600;700;800&family=Outfit:wght@400;500;600;700',
+    palette: {
+      bg: '#090810',
+      surface: '#12101D',
+      surfaceAlt: '#0D0B16',
+      surfaceElevated: '#1C1830',
+      border: '#4C3D7A',
+      accent: '#C084FC',
+      accentHover: '#E879F9',
+      accentFg: '#090810',
+      accentSoftText: '#67E8F9',
+      textStrong: '#FDFBFF',
+      text: '#F0EBFA',
+      textSecondary: '#D4CBEB',
+      textMuted: '#A195C7',
+      textDim: '#746899',
+    },
+  },
 ];
 
 // Exact ordered theme registry:
 // 1. Default-unlocked: Hunger Games, Minimalist, Dark Minimalist, 8 Holidays, 4 Seasons
-// 2. All 54 Arena Biome themes (unlocked by completing a game in that biome)
-// 3. Achievement-unlocked themes: 12 Districts, Capitol & Books, 10 Style themes, 8-Bit (95), Sci-Fi (101)
+// 2. All 100 Arena Biome themes (unlocked by completing a game in that biome)
+// 3. Achievement-unlocked & Special Milestone themes
 export const SITE_THEMES: SiteThemeDefinition[] = [
   ...RAW_BASE_SITE_THEMES.filter((t) => t.group === 'default'),
   ...RAW_BASE_SITE_THEMES.filter((t) => t.group === 'holiday'),
@@ -1930,11 +2180,62 @@ export function getSiteThemeById(id: string | null | undefined): SiteThemeDefini
   return SITE_THEMES[0];
 }
 
+export interface ThemeUnlockContext {
+  gamesCompleted?: number;
+  seenFinalEventsCount?: number;
+  seenEndingTypes?: ('solo' | 'dual' | 'none')[];
+  savedHallOfFameGamesCount?: number;
+  hasPacifistAchievement?: boolean;
+}
+
 export function isSiteThemeUnlocked(
   theme: SiteThemeDefinition,
   unlockedAchievementCount: number,
-  completedBiomes: ArenaThemeId[] = []
+  completedBiomes: ArenaThemeId[] = [],
+  explicitUnlockedThemeIds: string[] = [],
+  context?: ThemeUnlockContext
 ): boolean {
+  if (explicitUnlockedThemeIds.includes(theme.id)) {
+    return true;
+  }
+  if (theme.customUnlockId) {
+    switch (theme.customUnlockId) {
+      case 'win95_desktop':
+        return (context?.savedHallOfFameGamesCount ?? 0) >= 3;
+      case 'stained_glass_cathedral': {
+        const endings = new Set(context?.seenEndingTypes ?? []);
+        return endings.has('solo') && endings.has('dual') && endings.has('none');
+      }
+      case 'classified_dossier':
+        return completedBiomes.length >= 5;
+      case 'frutiger_aero':
+        return (context?.gamesCompleted ?? 0) >= 10;
+      case 'ukiyo_e_woodblock':
+        return Boolean(context?.hasPacifistAchievement);
+      case 'hand_drawn_sketchbook':
+        return completedBiomes.length >= 3;
+      case 'vhs_camcorder':
+        return (context?.seenFinalEventsCount ?? 0) >= 5;
+      case 'iridescent_foil': {
+        if (completedBiomes.length >= 25) return true;
+        // Count non-iridescent unlocked themes to avoid recursion
+        const otherUnlocked = SITE_THEMES.filter(
+          (other) =>
+            other.id !== 'iridescent_foil' &&
+            isSiteThemeUnlocked(
+              other,
+              unlockedAchievementCount,
+              completedBiomes,
+              explicitUnlockedThemeIds,
+              context
+            )
+        ).length;
+        return otherUnlocked >= 100;
+      }
+      default:
+        return false;
+    }
+  }
   if (theme.requiredCompletedBiome) {
     return completedBiomes.includes(theme.requiredCompletedBiome);
   }
@@ -1944,7 +2245,9 @@ export function isSiteThemeUnlocked(
 export function loadInitialSiteThemeId(
   unlockedAchievementCount: number,
   now: Date = new Date(),
-  completedBiomes: ArenaThemeId[] = []
+  completedBiomes: ArenaThemeId[] = [],
+  explicitUnlockedThemeIds: string[] = [],
+  context?: ThemeUnlockContext
 ): string {
   const todayKey = getLocalDateKey(now);
   const holidayThemeId = getActiveHolidayThemeIdForDate(now);
@@ -1963,7 +2266,15 @@ export function loadInitialSiteThemeId(
   if (holidayThemeId) {
     if (stored?.overrodeHolidayOnDate === todayKey && stored.themeId) {
       const candidate = getSiteThemeById(stored.themeId);
-      if (isSiteThemeUnlocked(candidate, unlockedAchievementCount, completedBiomes)) {
+      if (
+        isSiteThemeUnlocked(
+          candidate,
+          unlockedAchievementCount,
+          completedBiomes,
+          explicitUnlockedThemeIds,
+          context
+        )
+      ) {
         return candidate.id;
       }
     }
@@ -1972,7 +2283,15 @@ export function loadInitialSiteThemeId(
 
   if (stored?.themeId) {
     const candidate = getSiteThemeById(stored.themeId);
-    if (isSiteThemeUnlocked(candidate, unlockedAchievementCount, completedBiomes)) {
+    if (
+      isSiteThemeUnlocked(
+        candidate,
+        unlockedAchievementCount,
+        completedBiomes,
+        explicitUnlockedThemeIds,
+        context
+      )
+    ) {
       return candidate.id;
     }
   }

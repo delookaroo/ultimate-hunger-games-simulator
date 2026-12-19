@@ -36,17 +36,21 @@ import {
 } from 'lucide-react';
 import {
   ARENA_THEME_LIST,
-  ORIGINAL_FIVE_BIOME_IDS,
   getArenaTheme,
 } from '../engine/arenaThemes';
+import {
+  BIOME_CATEGORIES,
+  getBiomeCatalogMeta,
+} from '../engine/biomes/biomeCatalog';
 import {
   GAME_PRESETS,
   GAME_PRESET_CATEGORIES,
   GamePresetCategory,
   getGamePresetById,
 } from '../engine/gamePresets';
-import homeTributeStagingImg from '../assets/images/home_tribute_staging_1796577873557.jpg';
+import { BannerPreviewByKey } from './PhaseBannerVisual';
 import {
+  BiomeCategory,
   CapitolBountyOdds,
   Courage,
   CustomStartingTeam,
@@ -724,7 +728,6 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
       });
     }
   }, [externalRosterStatus]);
-  const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [seasonOpen, setSeasonOpen] = useState(false);
   const [expandedSeasonKey, setExpandedSeasonKey] = useState<string | null>(null);
@@ -732,7 +735,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   const [loadSavedQuery, setLoadSavedQuery] = useState('');
   const [presetPanelOpen, setPresetPanelOpen] = useState(false);
   const [presetCategory, setPresetCategory] = useState<'all' | GamePresetCategory>('all');
-  const [showAllBiomes, setShowAllBiomes] = useState(false);
+  const [biomeCategory, setBiomeCategory] = useState<'all' | BiomeCategory>('original');
   const [expandBiomeDescriptions, setExpandBiomeDescriptions] = useState(false);
   const [biomeSearch, setBiomeSearch] = useState('');
 
@@ -1281,18 +1284,12 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
       {/* Hero Banner */}
       <section className="relative rounded-xl overflow-hidden border border-[#2A3441] bg-[#181F26]">
         <div className="relative h-64 sm:h-72 w-full">
-          {!heroImgFailed ? (
-            <img
-              src={homeTributeStagingImg}
-              alt="Underground Capitol tribute preparation atrium with glowing launch pods"
-              referrerPolicy="no-referrer"
-              onError={() => setHeroImgFailed(true)}
-              className="w-full h-full object-cover object-center"
-            />
-          ) : (
-            <div className="w-full h-full bg-gradient-to-br from-[#1B2430] via-[#131920] to-[#0F1419]" />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0F1419] via-[#0F1419]/65 to-[#0F1419]/25" />
+          <BannerPreviewByKey
+            bannerKey="home_staging"
+            arenaThemeId={simConfig.arenaThemeId}
+            alt="Underground Capitol tribute preparation atrium with glowing launch pods"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0F1419] via-[#0F1419]/65 to-[#0F1419]/25 pointer-events-none" />
 
           <div className="phase-banner-hero-text absolute inset-0 flex flex-col justify-end p-6 sm:p-8">
             <p className="text-xs font-medium text-[#D4AF37] mb-1.5">
@@ -1764,26 +1761,32 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
             )}
           </div>
 
-          {/* Arena Theme / Setting Selector */}
+          {/* Arena Theme / Setting Selector (Categorized 90 Biomes) */}
           {(() => {
             const isRandomSelected = simConfig.arenaThemeSelection === 'random';
             const activeBiomeId = simConfig.arenaThemeId ?? 'classic';
             const activeBiomeDef = getArenaTheme(activeBiomeId);
-            const isOriginalFive = ORIGINAL_FIVE_BIOME_IDS.includes(activeBiomeId);
+            const activeBiomeMeta = getBiomeCatalogMeta(activeBiomeId);
             const normalizedBiomeQuery = biomeSearch.trim().toLowerCase();
-            const originalFiveThemes = ARENA_THEME_LIST.filter((t) =>
-              ORIGINAL_FIVE_BIOME_IDS.includes(t.id)
-            );
-            const displayedBiomes = showAllBiomes
-              ? ARENA_THEME_LIST.filter((t) => {
-                  if (!normalizedBiomeQuery) return true;
-                  return (
-                    t.name.toLowerCase().includes(normalizedBiomeQuery) ||
-                    t.tagline.toLowerCase().includes(normalizedBiomeQuery) ||
-                    t.description.toLowerCase().includes(normalizedBiomeQuery)
-                  );
-                })
-              : originalFiveThemes;
+
+            const displayedBiomes = ARENA_THEME_LIST.filter((t) => {
+              const meta = getBiomeCatalogMeta(t.id);
+              if (!normalizedBiomeQuery && biomeCategory !== 'all' && meta.category !== biomeCategory) {
+                return false;
+              }
+              if (!normalizedBiomeQuery) return true;
+              return (
+                t.name.toLowerCase().includes(normalizedBiomeQuery) ||
+                t.tagline.toLowerCase().includes(normalizedBiomeQuery) ||
+                t.description.toLowerCase().includes(normalizedBiomeQuery) ||
+                (meta.specialTag?.toLowerCase().includes(normalizedBiomeQuery) ?? false)
+              );
+            });
+
+            const activeCategoryDef =
+              biomeCategory === 'all'
+                ? null
+                : BIOME_CATEGORIES.find((c) => c.id === biomeCategory) ?? null;
 
             return (
               <div className="pt-3 border-t border-[#2A3441]/80 space-y-2.5">
@@ -1793,15 +1796,28 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                       <Compass className="w-3.5 h-3.5 text-[#D4AF37]" />
                       <span>Arena Setting &amp; Biome ({ARENA_THEME_LIST.length})</span>
                     </div>
-                    {!showAllBiomes && !isRandomSelected && !isOriginalFive && (
-                      <span
-                        className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-md border bg-[#D4AF37]/15 border-[#D4AF37]/60 text-[#FDE68A]"
-                      >
+                    {!isRandomSelected && (
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-md border bg-[#D4AF37]/15 border-[#D4AF37]/60 text-[#FDE68A]">
                         <span
                           className="w-2 h-2 rounded-full shrink-0"
                           style={{ backgroundColor: activeBiomeDef.accentHex }}
                         />
-                        Selected: {activeBiomeDef.name}
+                        {activeBiomeDef.name}
+                        {activeBiomeMeta.specialTag && (
+                          <span className="text-[10px] font-medium opacity-85">
+                            · {activeBiomeMeta.specialTag}
+                          </span>
+                        )}
+                      </span>
+                    )}
+                    {!isRandomSelected && simConfig.biomeWeaponsOnly && !simConfig.noWeaponsOrArmor && (
+                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded border border-[#38BDF8]/40 bg-[#38BDF8]/10 text-[#BAE6FD]">
+                        Biome Weapons Only
+                      </span>
+                    )}
+                    {!isRandomSelected && simConfig.noWeaponsOrArmor && (
+                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded border border-[#A855F7]/40 bg-[#A855F7]/10 text-[#E9D5FF]">
+                        {activeBiomeMeta.superpowerMode ? 'Superpowers / Unarmed' : 'Hand-to-Hand Only'}
                       </span>
                     )}
                   </div>
@@ -1837,56 +1853,89 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                       }`}
                     >
                       <Eye className="w-3.5 h-3.5 text-[#D4AF37]" />
-                      {expandBiomeDescriptions ? 'Compact Descriptions' : 'Expand Descriptions'}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowAllBiomes((v) => !v)}
-                      aria-expanded={showAllBiomes}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-[#D4AF37]/60 bg-[#0F1419] text-[#F8FAFC] hover:bg-[#D4AF37]/15 transition-colors cursor-pointer"
-                    >
-                      {showAllBiomes ? (
-                        <>
-                          <ChevronUp className="w-3.5 h-3.5 text-[#D4AF37]" />
-                          Original 5 Only
-                        </>
-                      ) : (
-                        <>
-                          <ChevronDown className="w-3.5 h-3.5 text-[#D4AF37]" />
-                          More Biomes (+{ARENA_THEME_LIST.length - originalFiveThemes.length})
-                        </>
-                      )}
+                      {expandBiomeDescriptions ? 'Compact' : 'Details'}
                     </button>
                   </div>
                 </div>
 
-                {showAllBiomes && (
-                  <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                {/* Category Tabs + Search */}
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1 flex-1">
+                    {BIOME_CATEGORIES.map((cat) => {
+                      const count = ARENA_THEME_LIST.filter(
+                        (b) => getBiomeCatalogMeta(b.id).category === cat.id
+                      ).length;
+                      const active = biomeCategory === cat.id && !normalizedBiomeQuery;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => {
+                            setBiomeCategory(cat.id);
+                            setBiomeSearch('');
+                          }}
+                          className={`px-2.5 py-1 text-[11px] font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                            active
+                              ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#FDE68A]'
+                              : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[#D4AF37]/40'
+                          }`}
+                        >
+                          {cat.label}{' '}
+                          <span className="opacity-70 font-mono text-[10px]">({count})</span>
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBiomeCategory('all');
+                        setBiomeSearch('');
+                      }}
+                      className={`px-2.5 py-1 text-[11px] font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                        biomeCategory === 'all' && !normalizedBiomeQuery
+                          ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#FDE68A]'
+                          : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[#D4AF37]/40'
+                      }`}
+                    >
+                      All{' '}
+                      <span className="opacity-70 font-mono text-[10px]">
+                        ({ARENA_THEME_LIST.length})
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="relative sm:w-64 shrink-0">
+                    <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       value={biomeSearch}
                       onChange={(e) => setBiomeSearch(e.target.value)}
-                      placeholder={`Search all ${ARENA_THEME_LIST.length} biomes (e.g. Warzone, North Pole, Cyberpunk, Camelot, Egypt, Candyland...)`}
-                      className="w-full pl-8 pr-8 py-1.5 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#D4AF37]"
+                      placeholder={`Search all ${ARENA_THEME_LIST.length} biomes...`}
+                      className="w-full pl-8 pr-7 py-1 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#D4AF37]"
                     />
                     {biomeSearch && (
                       <button
                         type="button"
                         onClick={() => setBiomeSearch('')}
                         aria-label="Clear biome search"
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-white cursor-pointer"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-white cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
                     )}
                   </div>
+                </div>
+
+                {activeCategoryDef && !normalizedBiomeQuery && (
+                  <p className="text-[11px] text-[#94A3B8]">
+                    {activeCategoryDef.description}
+                  </p>
                 )}
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 max-h-[340px] overflow-y-auto pr-0.5">
                   {displayedBiomes.map((theme) => {
                     const active = !isRandomSelected && activeBiomeId === theme.id;
+                    const meta = getBiomeCatalogMeta(theme.id);
                     return (
                       <button
                         key={theme.id}
@@ -1896,6 +1945,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                             ...simConfig,
                             arenaThemeSelection: theme.id,
                             arenaThemeId: theme.id,
+                            biomeWeaponsOnly: Boolean(meta.defaultBiomeWeaponsOnly),
+                            noWeaponsOrArmor: Boolean(meta.defaultNoWeaponsOrArmor),
                           })
                         }
                         aria-pressed={active}
@@ -1928,6 +1979,11 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                         >
                           {theme.tagline}
                         </p>
+                        {meta.specialTag && (
+                          <span className="mt-1 inline-flex self-start items-center px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider rounded bg-[#181F26] border border-[#2A3441] text-[#FDE68A]">
+                            {meta.specialTag}
+                          </span>
+                        )}
                         {expandBiomeDescriptions && (
                           <div className="mt-1.5 pt-1.5 border-t border-[#2A3441]/70 space-y-1">
                             <p className="text-[10px] text-[#CBD5E1] leading-snug">
@@ -1948,7 +2004,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   })}
                 </div>
 
-                {showAllBiomes && displayedBiomes.length === 0 && (
+                {displayedBiomes.length === 0 && (
                   <p className="text-xs text-[#94A3B8] text-center py-3">
                     No biomes match &ldquo;{biomeSearch}&rdquo;.
                   </p>
@@ -3752,7 +3808,27 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                     Hand-to-Hand Only (No Weapons or Armor)
                   </div>
                   <div className="text-[11px] text-[#94A3B8]">
-                    Disables all weapon/armor spawns, scavenging, crafting, and sponsor gear drops—pure unarmed combat (default: Off)
+                    Disables all weapon/armor spawns, scavenging, crafting, and sponsor gear drops—pure unarmed or superpower combat (default: Off; auto-enabled on pure Superpower biomes)
+                  </div>
+                </div>
+              </label>
+
+              {/* 20c. Biome-Specific Weapons Only */}
+              <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={Boolean(simConfig.biomeWeaponsOnly)}
+                  onChange={(e) =>
+                    updateConfig('biomeWeaponsOnly', e.target.checked)
+                  }
+                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-[#F8FAFC]">
+                    Biome-Specific Weapons Only
+                  </div>
+                  <div className="text-[11px] text-[#94A3B8]">
+                    Restricts Cornucopia, scavenging, crafting, and sponsor weapon pools exclusively to the active biome&apos;s signature arsenal (auto-enabled on themed franchise, sci-fi, and Middle-Earth biomes)
                   </div>
                 </div>
               </label>
@@ -3887,261 +3963,294 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
       {/* Districts Grid */}
       <section aria-label="District Tributes">
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-          {districts.map(({ district, slots }) => (
-            <div
-              key={district}
-              className="bg-[#181F26] border border-[#2A3441] rounded-xl p-5 flex flex-col gap-4"
-            >
-              <div className="flex items-center justify-between pb-3 border-b border-[#2A3441]">
-                <h2 className="text-base font-bold text-[#F8FAFC]">
-                  District {district}
-                </h2>
-                <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
-                  {slots.filter((s) => s.isEdited).length} / {tributesPerDistrict} Ready
-                </span>
-              </div>
+          {districts.map(({ district, slots }) => {
+            const readyInDistrict = slots.filter((s) => s.isEdited).length;
+            const districtComplete = readyInDistrict === tributesPerDistrict;
+            return (
+              <div
+                key={district}
+                className="bg-[#181F26] border border-[#2A3441] rounded-xl p-4 flex flex-col gap-3"
+              >
+                <div className="flex items-center justify-between pb-2.5 border-b border-[#2A3441]">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-[#0F1419] border border-[#2A3441] text-[11px] font-mono font-bold text-[#D4AF37]">
+                      {district}
+                    </span>
+                    <h2 className="text-sm font-bold text-[#F8FAFC] tracking-tight">
+                      District {district}
+                    </h2>
+                  </div>
+                  <span
+                    className={`text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-md border ${
+                      districtComplete
+                        ? 'bg-[#10B981]/10 border-[#10B981]/40 text-[#34D399]'
+                        : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8]'
+                    }`}
+                  >
+                    {readyInDistrict} / {tributesPerDistrict} Ready
+                  </span>
+                </div>
 
-              <div className="divide-y divide-[#2A3441]">
-                {slots.map((t) => {
-                  const isLocked = lockedTributeIds.has(t.id);
-                  const nameKey = t.isEdited ? t.name.trim().toLowerCase() : '';
-                  const seasonRec = t.isEdited
-                    ? getSeasonRecordByName(seasonStats, t.name)
-                    : undefined;
-                  const hofRec = nameKey ? hallOfFameStore.tributes[nameKey] : undefined;
-                  const isInductedLegend = Boolean(hofRec?.inducted);
-                  const hasAllBadges = hasAllTributeBadges([
-                    ...(seasonRec?.badges ?? []),
-                    ...(hofRec?.badges ?? []),
-                  ]);
-                  const isSavedInHof =
-                    Boolean(nameKey) &&
-                    hallOfFameStore.savedTributes.some((s) => s.key === nameKey);
+                <div className="space-y-2.5">
+                  {slots.map((t) => {
+                    const isLocked = lockedTributeIds.has(t.id);
+                    const nameKey = t.isEdited ? t.name.trim().toLowerCase() : '';
+                    const seasonRec = t.isEdited
+                      ? getSeasonRecordByName(seasonStats, t.name)
+                      : undefined;
+                    const hofRec = nameKey ? hallOfFameStore.tributes[nameKey] : undefined;
+                    const isInductedLegend = Boolean(hofRec?.inducted);
+                    const hasAllBadges = hasAllTributeBadges([
+                      ...(seasonRec?.badges ?? []),
+                      ...(hofRec?.badges ?? []),
+                    ]);
+                    const isSavedInHof =
+                      Boolean(nameKey) &&
+                      hallOfFameStore.savedTributes.some((s) => s.key === nameKey);
 
-                  return (
-                    <div
-                      key={t.id}
-                      className={`py-3 first:pt-0 last:pb-0 space-y-2 ${
-                        isLocked ? 'bg-[#D4AF37]/[0.04] -mx-2 px-2 rounded-lg' : ''
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2.5">
-                        <div className="min-w-0 flex-1 flex items-start gap-2.5">
+                    return (
+                      <div
+                        key={t.id}
+                        className={`rounded-lg border p-3 transition-colors space-y-2.5 ${
+                          isLocked
+                            ? 'bg-[#D4AF37]/[0.06] border-[#D4AF37]/45'
+                            : 'bg-[#0F1419]/75 border-[#2A3441]/90 hover:border-[#3A4758]'
+                        }`}
+                      >
+                        {/* Identity & Stats Row */}
+                        <div className="flex items-start gap-2.5">
                           <TributeAvatar
                             src={t.avatarUrl}
                             name={t.isEdited && t.name ? t.name : `Tribute ${t.slot}`}
                             nameColor={t.isEdited ? t.nameColor : undefined}
                             size="sm"
                             showFallback={t.isEdited}
-                            className="mt-0.5"
+                            className="mt-0.5 shrink-0"
                           />
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <span
-                                className="text-sm font-semibold text-[#F8FAFC] truncate"
-                                style={
-                                  t.isEdited && t.nameColor
-                                    ? { color: t.nameColor }
-                                    : undefined
-                                }
-                              >
-                                {t.isEdited && t.name
-                                  ? t.name
-                                  : `Unassigned Tribute ${t.slot}`}
-                              </span>
-                              {t.isEdited && (() => {
-                                const pastWinsCount = Math.max(
-                                  t.pastWins ?? 0,
-                                  seasonRec?.wins ?? 0,
-                                  hofRec?.wins ?? 0
-                                );
-                                const vqWinsCount = Math.max(
-                                  t.victorQuellWins ?? 0,
-                                  seasonRec?.victorQuellWins ?? 0,
-                                  nameKey
-                                    ? hallOfFameStore.lifetimeStats.victorQuellChampions?.[nameKey]?.wins ?? 0
-                                    : 0
-                                );
-                                return (
-                                  <TributeMasteryIcons
-                                    isPastVictor={pastWinsCount > 0}
-                                    pastWins={pastWinsCount}
-                                    isVictorQuellWinner={vqWinsCount > 0}
-                                    victorQuellWins={vqWinsCount}
-                                    isInductedLegend={isInductedLegend}
-                                    hasAllBadges={hasAllBadges}
-                                    showWinCount
-                                    size="xs"
-                                  />
-                                );
-                              })()}
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span
+                                  className="text-sm font-semibold text-[#F8FAFC] truncate"
+                                  style={
+                                    t.isEdited && t.nameColor
+                                      ? { color: t.nameColor }
+                                      : undefined
+                                  }
+                                >
+                                  {t.isEdited && t.name
+                                    ? t.name
+                                    : `Unassigned Tribute ${t.slot}`}
+                                </span>
+                                {t.isEdited && (() => {
+                                  const pastWinsCount = Math.max(
+                                    t.pastWins ?? 0,
+                                    seasonRec?.wins ?? 0,
+                                    hofRec?.wins ?? 0
+                                  );
+                                  const vqWinsCount = Math.max(
+                                    t.victorQuellWins ?? 0,
+                                    seasonRec?.victorQuellWins ?? 0,
+                                    nameKey
+                                      ? hallOfFameStore.lifetimeStats.victorQuellChampions?.[nameKey]?.wins ?? 0
+                                      : 0
+                                  );
+                                  return (
+                                    <TributeMasteryIcons
+                                      isPastVictor={pastWinsCount > 0}
+                                      pastWins={pastWinsCount}
+                                      isVictorQuellWinner={vqWinsCount > 0}
+                                      victorQuellWins={vqWinsCount}
+                                      isInductedLegend={isInductedLegend}
+                                      hasAllBadges={hasAllBadges}
+                                      showWinCount
+                                      size="xs"
+                                    />
+                                  );
+                                })()}
+                              </div>
                               {isLocked && (
-                                <span className="text-[10px] font-medium text-[#D4AF37] uppercase tracking-wider shrink-0">
+                                <span className="text-[10px] font-semibold text-[#D4AF37] uppercase tracking-wider shrink-0">
                                   Kept
                                 </span>
                               )}
                             </div>
 
                             {t.isEdited ? (
-                              <>
-                                <div className="mt-1 text-xs text-[#94A3B8] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                              <div className="mt-1.5 space-y-1.5">
+                                <div className="text-[11px] text-[#94A3B8] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                                   <span>{t.pronouns}</span>
                                   <span aria-hidden="true">·</span>
                                   <span className="capitalize">{t.morality}</span>
                                   <span aria-hidden="true">·</span>
                                   <span className="capitalize">{t.courage}</span>
+                                  {seasonRec && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="font-mono tabular-nums text-[#D4AF37]">
+                                        {seasonRec.gamesPlayed}G {seasonRec.wins}W {seasonRec.totalKills}K
+                                      </span>
+                                    </>
+                                  )}
                                 </div>
-                                <div className="mt-1.5 text-xs font-mono tabular-nums text-[#CBD5E1] flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                  <span className="whitespace-nowrap">STR {t.str}</span>
-                                  <span aria-hidden="true" className="text-[#64748B]">·</span>
-                                  <span className="whitespace-nowrap">DEX {t.dex}</span>
-                                  <span aria-hidden="true" className="text-[#64748B]">·</span>
-                                  <span className="whitespace-nowrap">INT {t.int}</span>
-                                  <span aria-hidden="true" className="text-[#64748B]">·</span>
-                                  <span className="whitespace-nowrap">CHA {t.cha}</span>
+                                <div className="grid grid-cols-4 gap-1">
+                                  {(
+                                    [
+                                      ['STR', t.str],
+                                      ['DEX', t.dex],
+                                      ['INT', t.int],
+                                      ['CHA', t.cha],
+                                    ] as const
+                                  ).map(([lbl, val]) => (
+                                    <div
+                                      key={lbl}
+                                      className="flex items-center justify-between px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441]/80 text-[10px] font-mono tabular-nums"
+                                    >
+                                      <span className="text-[#94A3B8]">{lbl}</span>
+                                      <span className="font-bold text-[#F8FAFC]">{val}</span>
+                                    </div>
+                                  ))}
                                 </div>
-                                {seasonRec && (
-                                  <div className="mt-1 text-[11px] font-mono tabular-nums text-[#D4AF37]/90">
-                                    Season: {seasonRec.gamesPlayed}G · {seasonRec.wins}W · {seasonRec.totalKills}K
-                                  </div>
-                                )}
-                              </>
+                              </div>
                             ) : (
                               <p className="mt-1 text-xs text-[#64748B]">
-                                Not yet configured
+                                Click Edit, Randomize, or Load to assign tribute
                               </p>
                             )}
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-end gap-1 shrink-0 max-w-[190px]">
-                          <button
-                            type="button"
-                            onClick={() => onToggleLockTribute(t.id)}
-                            aria-pressed={isLocked}
-                            title={
-                              isLocked
-                                ? 'Locked (kept when changing other tributes) — click to unlock'
-                                : 'Keep / Lock this tribute when randomizing or swapping others'
-                            }
-                            className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                              isLocked
-                                ? 'bg-[#D4AF37]/15 border-[#D4AF37]/60 text-[#D4AF37]'
-                                : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[#64748B]'
-                            }`}
-                          >
-                            {isLocked ? (
-                              <Lock className="w-3.5 h-3.5" />
-                            ) : (
-                              <Unlock className="w-3.5 h-3.5" />
-                            )}
-                          </button>
+                        {/* Clean Bottom Action Bar */}
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#2A3441]/60">
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => onToggleLockTribute(t.id)}
+                              aria-pressed={isLocked}
+                              title={
+                                isLocked
+                                  ? 'Locked (kept when changing other tributes) — click to unlock'
+                                  : 'Keep / Lock this tribute when randomizing or swapping others'
+                              }
+                              className={`p-1.5 rounded-md border transition-colors cursor-pointer ${
+                                isLocked
+                                  ? 'bg-[#D4AF37]/15 border-[#D4AF37]/60 text-[#D4AF37]'
+                                  : 'bg-[#181F26] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[#64748B]'
+                              }`}
+                            >
+                              {isLocked ? (
+                                <Lock className="w-3.5 h-3.5" />
+                              ) : (
+                                <Unlock className="w-3.5 h-3.5" />
+                              )}
+                            </button>
 
-                          <button
-                            type="button"
-                            onClick={() => onRerollSingleTribute(t.id)}
-                            disabled={isLocked}
-                            title={
-                              isLocked
-                                ? 'Unlock this tribute to reroll'
-                                : 'Randomize only this tribute'
-                            }
-                            className="p-1.5 rounded-lg border border-[#2A3441] bg-[#0F1419] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                          >
-                            <Dices className="w-3.5 h-3.5" />
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => onRerollSingleTribute(t.id)}
+                              disabled={isLocked}
+                              title={
+                                isLocked
+                                  ? 'Unlock this tribute to reroll'
+                                  : 'Randomize only this tribute'
+                              }
+                              className="p-1.5 rounded-md border border-[#2A3441] bg-[#181F26] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                            >
+                              <Dices className="w-3.5 h-3.5" />
+                            </button>
 
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setLoadSavedQuery('');
-                              setLoadSavedSlotId(t.id);
-                            }}
-                            title="Load a Saved Tribute from the Hall of Fame into this slot"
-                            className="p-1.5 rounded-lg border border-[#2A3441] bg-[#0F1419] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
-                          >
-                            <FolderOpen className="w-3.5 h-3.5" />
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setLoadSavedQuery('');
+                                setLoadSavedSlotId(t.id);
+                              }}
+                              title="Load a Saved Tribute from the Hall of Fame into this slot"
+                              className="p-1.5 rounded-md border border-[#2A3441] bg-[#181F26] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
+                            >
+                              <FolderOpen className="w-3.5 h-3.5" />
+                            </button>
 
-                          <button
-                            type="button"
-                            onClick={() => handleTriggerSingleTributeUpload(t.id)}
-                            title="Upload a saved tribute (.json) into this slot"
-                            className="p-1.5 rounded-lg border border-[#2A3441] bg-[#0F1419] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
-                          >
-                            <Upload className="w-3.5 h-3.5" />
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => handleTriggerSingleTributeUpload(t.id)}
+                              title="Upload a saved tribute (.json) into this slot"
+                              className="p-1.5 rounded-md border border-[#2A3441] bg-[#181F26] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
+                            >
+                              <Upload className="w-3.5 h-3.5" />
+                            </button>
 
-                          {t.isEdited && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const res = onSaveTributeToHallOfFame(t);
-                                  if (res.saved) {
-                                    setRosterFileStatus({
-                                      type: 'success',
-                                      message: res.updated
-                                        ? `Updated "${t.name}" in Hall of Fame Saved Tributes.`
-                                        : `Saved "${t.name}" to Hall of Fame Saved Tributes.`,
-                                    });
-                                  } else if (res.error) {
-                                    setRosterFileStatus({
-                                      type: 'error',
-                                      message: res.error,
-                                    });
+                            {t.isEdited && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const res = onSaveTributeToHallOfFame(t);
+                                    if (res.saved) {
+                                      setRosterFileStatus({
+                                        type: 'success',
+                                        message: res.updated
+                                          ? `Updated "${t.name}" in Hall of Fame Saved Tributes.`
+                                          : `Saved "${t.name}" to Hall of Fame Saved Tributes.`,
+                                      });
+                                    } else if (res.error) {
+                                      setRosterFileStatus({
+                                        type: 'error',
+                                        message: res.error,
+                                      });
+                                    }
+                                  }}
+                                  title={
+                                    isSavedInHof
+                                      ? `Update ${t.name}'s saved stats & traits in the Hall of Fame`
+                                      : `Save ${t.name} to Hall of Fame Saved Tributes`
                                   }
-                                }}
-                                title={
-                                  isSavedInHof
-                                    ? `Update ${t.name}'s saved stats & traits in the Hall of Fame`
-                                    : `Save ${t.name} to Hall of Fame Saved Tributes`
-                                }
-                                className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                                  isSavedInHof
-                                    ? 'bg-[#D4AF37]/15 border-[#D4AF37]/60 text-[#D4AF37]'
-                                    : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60'
-                                }`}
-                              >
-                                {isSavedInHof ? (
-                                  <BookmarkCheck className="w-3.5 h-3.5" />
-                                ) : (
-                                  <Bookmark className="w-3.5 h-3.5" />
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  downloadSingleTributeFile(
-                                    buildTributeExportSourceFromSetup(t),
-                                    seasonRec
-                                  );
-                                  onAchievementsUpdated?.();
-                                }}
-                                title={`Download ${t.name} with all stats & badges`}
-                                className="p-1.5 rounded-lg border border-[#2A3441] bg-[#0F1419] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
-                              >
-                                <Download className="w-3.5 h-3.5" />
-                              </button>
-                            </>
-                          )}
+                                  className={`p-1.5 rounded-md border transition-colors cursor-pointer ${
+                                    isSavedInHof
+                                      ? 'bg-[#D4AF37]/15 border-[#D4AF37]/60 text-[#D4AF37]'
+                                      : 'bg-[#181F26] border-[#2A3441] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60'
+                                  }`}
+                                >
+                                  {isSavedInHof ? (
+                                    <BookmarkCheck className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <Bookmark className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    downloadSingleTributeFile(
+                                      buildTributeExportSourceFromSetup(t),
+                                      seasonRec
+                                    );
+                                    onAchievementsUpdated?.();
+                                  }}
+                                  title={`Download ${t.name} with all stats & badges`}
+                                  className="p-1.5 rounded-md border border-[#2A3441] bg-[#181F26] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
+                          </div>
 
                           <button
                             type="button"
                             onClick={() => onEditTribute(t)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37] hover:text-[#D4AF37] transition-colors whitespace-nowrap cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-[#E6ECF2] bg-[#181F26] border border-[#2A3441] rounded-md hover:border-[#D4AF37] hover:text-[#D4AF37] transition-colors whitespace-nowrap cursor-pointer"
                           >
                             <Pencil className="w-3 h-3" />
                             Edit
                           </button>
                         </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 

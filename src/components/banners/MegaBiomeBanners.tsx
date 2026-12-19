@@ -3,18 +3,18 @@ import {
   MEGA_BANNER_SCENES,
   MEGA_BIOME_BANNER_KEYS,
 } from '../../engine/biomes';
+import type { BannerStyle } from '../../engine/bannerStyle';
 import type {
-  MegaBackdropKind,
   MegaSceneMotif,
 } from '../../engine/biomes/biomeBuilder';
 
 const MEGA_KEY_SET: ReadonlySet<string> = new Set(MEGA_BIOME_BANNER_KEYS);
 
 export function isMegaBiomeBannerKey(key: string): boolean {
-  return MEGA_KEY_SET.has(key);
+  return MEGA_KEY_SET.has(key) || key.includes('godzilla_tokyo');
 }
 
-/** Deterministic PRNG (Mulberry32) for consistent per-scene artwork variations */
+/** Deterministic PRNG (Mulberry32) */
 function makeRng(seed: number) {
   let s = (seed ^ 0x9e3779b9) >>> 0;
   return () => {
@@ -25,917 +25,559 @@ function makeRng(seed: number) {
   };
 }
 
-function renderBackdrop(
-  backdrop: MegaBackdropKind,
-  accent: string,
-  accent2: string,
-  ground: string,
-  seed: number,
+/** Deterministic hash from banner key so every single banner gets unique composition & palette variation */
+function hashKey(str: string): number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h;
+}
+
+/** Blend two hex colors by ratio t in [0,1] */
+function mixHex(hexA: string, hexB: string, t: number): string {
+  const parse = (h: string) => {
+    const clean = h.replace('#', '');
+    const full = clean.length === 3
+      ? clean.split('').map((c) => c + c).join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+    const n = parseInt(full, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const [r1, g1, b1] = parse(hexA);
+  const [r2, g2, b2] = parse(hexB);
+  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  const r = clamp(r1 + (r2 - r1) * t);
+  const g = clamp(g1 + (g2 - g1) * t);
+  const b = clamp(b1 + (b2 - b1) * t);
+  return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+}
+
+/** Render iconic Godzilla silhouette (always visible in Tokyo location backgrounds or clashes) */
+function renderGodzillaSilhouette(
+  x: number,
+  y: number,
+  scale: number,
+  flip: boolean,
+  bodyColor: string,
+  plateColor: string,
+  burning = false
 ): React.ReactNode {
-  const shift = ((seed % 7) - 3) * 14;
-  switch (backdrop) {
-    case 'winter_village':
+  const dir = flip ? -scale : scale;
+  return (
+    <g transform={`translate(${x},${y}) scale(${dir},${scale})`}>
+      {/* Massive tail & torso */}
+      <path
+        d="M-190,145 Q-115,135 -68,75 L-42,-15 L-24,-85 L18,-105 L56,-92 L62,-68 L28,-62 L44,-12 L68,22 L42,42 L52,145 L-52,145 L-62,92 Q-122,148 -190,145 Z"
+        fill={bodyColor}
+      />
+      {/* Iconic jagged dorsal fins */}
+      {[
+        [-48, -68, 22],
+        [-58, -38, 30],
+        [-64, -2, 34],
+        [-68, 34, 28],
+        [-76, 68, 22],
+        [-94, 96, 16],
+      ].map(([dx, dy, sz], i) => (
+        <polygon
+          key={i}
+          points={`${dx},${dy} ${dx - sz},${dy - sz * 0.45} ${dx - sz * 0.3},${dy + sz * 0.55}`}
+          fill={plateColor}
+          opacity={burning ? 0.98 : 0.88}
+        />
+      ))}
+      {/* Glowing eye */}
+      <circle cx="28" cy="-86" r="4" fill={burning ? '#FEF08A' : plateColor} />
+      {burning && (
+        <g stroke="#F97316" strokeWidth="4" opacity="0.85">
+          <path d="M-20,-20 L18,-4 L-10,22" fill="none" />
+          <path d="M-32,35 L16,52 L-18,86" fill="none" />
+          <path d="M-4,70 L32,102" fill="none" />
+        </g>
+      )}
+    </g>
+  );
+}
+
+/** Render specific Guest Kaiju silhouette for Godzilla Tokyo arrivals & Godzilla vs [Kaiju] clashes */
+function renderGuestKaiju(
+  kaijuId: string,
+  x: number,
+  y: number,
+  scale: number,
+  accent: string,
+  accent2: string
+): React.ReactNode {
+  switch (kaijuId) {
+    case 'ghidorah':
       return (
-        <g>
-          {/* Distant snowy peaks */}
-          <path d="M0,255 L150,150 L310,235 L490,130 L680,220 L860,138 L1040,210 L1200,155 L1200,400 L0,400 Z" fill={ground} opacity="0.45" />
-          {/* Toyshop gables & clocktower */}
-          <g fill={ground} opacity="0.88" transform={`translate(${shift},0)`}>
-            <polygon points="480,290 540,185 600,290" />
-            <rect x="495" y="230" width="90" height="80" />
-            <rect x="610" y="195" width="46" height="115" />
-            <polygon points="602,198 633,145 664,198" />
-            <polygon points="668,295 725,212 782,295" />
-            <rect x="682" y="245" width="85" height="65" />
-            {/* Warm glowing windows */}
-            <circle cx="633" cy="222" r="10" fill={accent} opacity="0.92" />
-            <rect x="515" y="252" width="16" height="22" rx="2" fill={accent} opacity="0.85" />
-            <rect x="548" y="252" width="16" height="22" rx="2" fill={accent2} opacity="0.85" />
-            <rect x="706" y="262" width="14" height="20" rx="2" fill={accent} opacity="0.85" />
-            <rect x="734" y="262" width="14" height="20" rx="2" fill={accent} opacity="0.85" />
-          </g>
-          {/* Pine silhouettes */}
-          {[90, 170, 260, 355, 860, 945, 1035, 1120].map((x, i) => (
-            <polygon
-              key={i}
-              points={`${x},310 ${x + 26},${215 + (i % 3) * 16} ${x + 52},310`}
-              fill={ground}
-              opacity="0.82"
-            />
+        <g transform={`translate(${x},${y}) scale(${scale})`}>
+          {/* Massive golden bat-like wings */}
+          <path d="M0,10 L-195,-110 L-155,40 L-60,35 Z" fill="#B45309" stroke="#FDE047" strokeWidth="3" />
+          <path d="M0,10 L195,-110 L155,40 L60,35 Z" fill="#B45309" stroke="#FDE047" strokeWidth="3" />
+          {/* Three serpentine necks & horned dragon heads */}
+          <path d="M-15,20 Q-75,-60 -90,-118 L-65,-125 Q-45,-65 -8,10 Z" fill="#D97706" />
+          <path d="M0,20 Q0,-75 0,-138 L22,-136 Q18,-68 12,15 Z" fill="#F59E0B" />
+          <path d="M15,20 Q75,-60 95,-112 L75,-122 Q50,-65 18,10 Z" fill="#D97706" />
+          {/* Gravity lightning bolts */}
+          <polyline points="-80,-118 -135,-70 -105,-40 -165,25" fill="none" stroke="#FEF08A" strokeWidth="4" />
+          <polyline points="85,-114 140,-60 115,-25 170,35" fill="none" stroke="#FEF08A" strokeWidth="4" />
+          <ellipse cx="0" cy="48" rx="46" ry="52" fill="#92400E" />
+        </g>
+      );
+    case 'mothra':
+      return (
+        <g transform={`translate(${x},${y}) scale(${scale})`}>
+          {/* Luminous stained-glass moth wings */}
+          <path d="M0,0 C-95,-125 -225,-75 -210,18 C-195,95 -95,88 0,24 Z" fill="#F59E0B" stroke="#38BDF8" strokeWidth="4" opacity="0.92" />
+          <path d="M0,0 C95,-125 225,-75 210,18 C195,95 95,88 0,24 Z" fill="#F59E0B" stroke="#38BDF8" strokeWidth="4" opacity="0.92" />
+          <circle cx="-118" cy="-12" r="28" fill="#1E3A8A" stroke="#FEF08A" strokeWidth="4" />
+          <circle cx="118" cy="-12" r="28" fill="#1E3A8A" stroke="#FEF08A" strokeWidth="4" />
+          <ellipse cx="0" cy="14" rx="22" ry="54" fill="#451A03" />
+          <circle cx="-8" cy="-26" r="6" fill="#38BDF8" />
+          <circle cx="8" cy="-26" r="6" fill="#38BDF8" />
+        </g>
+      );
+    case 'mechagodzilla':
+      return (
+        <g transform={`translate(${x},${y}) scale(${scale})`}>
+          <path d="M-56,135 L-44,-15 L-28,-95 L32,-95 L42,-58 L18,-50 L46,-8 L56,135 Z" fill="#475569" stroke="#CBD5E1" strokeWidth="3.5" />
+          {/* Crimson cyber visor & glowing chest plasma cannon */}
+          <rect x="-12" y="-82" width="38" height="10" rx="2" fill="#EF4444" />
+          <circle cx="0" cy="2" r="18" fill="#38BDF8" stroke="#E0F2FE" strokeWidth="3" />
+          <line x1="28" y1="-77" x2="210" y2="-45" stroke="#EF4444" strokeWidth="5" opacity="0.85" />
+        </g>
+      );
+    case 'rodan':
+      return (
+        <g transform={`translate(${x},${y}) scale(${scale})`}>
+          <path d="M0,-10 L-220,-65 L-135,38 L0,18 L135,38 L220,-65 Z" fill="#7F1D1D" stroke="#F97316" strokeWidth="4" />
+          <polygon points="-14,-10 0,-68 24,-10" fill="#991B1B" />
+          <polygon points="8,-48 64,-34 12,-24" fill="#F97316" />
+          <circle cx="14" cy="-38" r="4.5" fill="#FEF08A" />
+        </g>
+      );
+    case 'anguirus':
+      return (
+        <g transform={`translate(${x},${y}) scale(${scale})`}>
+          <path d="M-135,105 Q-75,-35 28,-25 Q105,-18 135,62 L135,115 L-135,115 Z" fill="#57534E" stroke="#D6D3D1" strokeWidth="3" />
+          {[-85, -50, -15, 20, 55, 85].map((sx, i) => (
+            <polygon key={i} points={`${sx},-15 ${sx + 10},-52 ${sx + 22},-12`} fill="#F59E0B" />
           ))}
+          <polygon points="118,32 162,18 136,52" fill="#E7E5E4" />
         </g>
       );
-
-    case 'fairground_midway':
+    case 'gigan':
       return (
-        <g>
-          {/* Giant haunted Ferris wheel */}
-          <g transform={`translate(${840 + shift},182)`} stroke={ground} fill="none">
-            <circle cx="0" cy="0" r="96" strokeWidth="5" opacity="0.82" />
-            <circle cx="0" cy="0" r="72" strokeWidth="2" opacity="0.65" />
-            {Array.from({ length: 12 }).map((_, i) => {
-              const a = (i * Math.PI) / 6;
-              const x = Math.cos(a) * 96;
-              const y = Math.sin(a) * 96;
-              return (
-                <g key={i}>
-                  <line x1="0" y1="0" x2={x} y2={y} strokeWidth="2" opacity="0.65" />
-                  <circle cx={x} cy={y} r="5" fill={i % 2 === 0 ? accent : accent2} stroke="none" opacity="0.85" />
-                </g>
-              );
-            })}
-            <line x1="-50" y1="130" x2="0" y2="0" strokeWidth="6" />
-            <line x1="50" y1="130" x2="0" y2="0" strokeWidth="6" />
-          </g>
-          {/* Circus big-top tents */}
-          <g fill={ground} opacity="0.88">
-            <path d="M120,310 L260,180 L400,310 Z" />
-            <path d="M410,310 L515,215 L620,310 Z" />
-            <line x1="260" y1="150" x2="260" y2="185" stroke={accent} strokeWidth="3" />
-            <polygon points="260,150 288,160 260,170" fill={accent} />
-            <path d="M120,255 Q260,285 400,255 Q515,280 620,255" fill="none" stroke={accent} strokeWidth="2.5" strokeDasharray="6 8" opacity="0.85" />
-          </g>
+        <g transform={`translate(${x},${y}) scale(${scale})`}>
+          <path d="M-45,130 L-35,-25 L-18,-95 L22,-95 L38,-20 L50,130 Z" fill="#1E293B" stroke="#FACC15" strokeWidth="3" />
+          <rect x="-12" y="-82" width="32" height="11" fill="#EF4444" />
+          {/* Twin scythe hook arms & chest buzzsaw */}
+          <path d="M-38,-5 L-115,-55 L-92,-12 Z" fill="#CBD5E1" />
+          <path d="M38,-5 L115,-55 L92,-12 Z" fill="#CBD5E1" />
+          <line x1="0" y1="-15" x2="0" y2="62" stroke="#FACC15" strokeWidth="8" strokeDasharray="8 6" />
         </g>
       );
-
-    case 'chateau_hedges':
+    case 'king_kong':
       return (
-        <g>
-          {/* Baroque chateau spires */}
-          <g fill={ground} opacity="0.85" transform={`translate(${shift},0)`}>
-            <rect x="405" y="190" width="390" height="115" />
-            <polygon points="395,192 440,120 485,192" />
-            <polygon points="715,192 760,120 805,192" />
-            <path d="M530,192 Q600,115 670,192 Z" />
-            {[460, 505, 550, 595, 640, 685, 730].map((x, i) => (
-              <rect key={i} x={x} y="216" width="16" height="32" rx="8" fill={accent} opacity="0.72" />
-            ))}
-          </g>
-          {/* Manicured labyrinth hedges */}
-          <path d="M0,290 L190,290 L190,262 L355,262 L355,310 L845,310 L845,262 L1010,262 L1010,290 L1200,290 L1200,400 L0,400 Z" fill={ground} opacity="0.9" />
-          {[70, 145, 255, 920, 1055, 1135].map((x, i) => (
-            <circle key={i} cx={x} cy={278 - (i % 2) * 14} r="6" fill={accent2} opacity="0.85" />
-          ))}
+        <g transform={`translate(${x},${y}) scale(${scale})`}>
+          <path d="M-78,135 L-88,10 L-58,-52 L-24,-96 L28,-96 L58,-52 L92,8 L74,135 Z" fill="#291D15" stroke="#78350F" strokeWidth="3" />
+          {/* Glowing dorsal battle axe */}
+          <line x1="72" y1="35" x2="128" y2="-92" stroke="#92400E" strokeWidth="8" />
+          <polygon points="108,-98 158,-72 132,-38 92,-62" fill="#38BDF8" stroke="#E0F2FE" strokeWidth="2.5" />
+          <circle cx="-10" cy="-76" r="4" fill="#F59E0B" />
+          <circle cx="12" cy="-76" r="4" fill="#F59E0B" />
         </g>
       );
-
-    case 'emerald_cliffs':
+    case 'hedorah':
       return (
-        <g>
-          {/* Shimmering rainbow arc */}
-          <path d="M180,330 A420,280 0 0,1 1020,330" fill="none" stroke={accent} strokeWidth="14" opacity="0.26" />
-          <path d="M196,330 A404,264 0 0,1 1004,330" fill="none" stroke={accent2} strokeWidth="10" opacity="0.24" />
-          {/* Dramatic Irish sea cliffs & Celtic standing stones */}
-          <path d="M0,195 L180,185 L290,255 L420,285 L520,310 L760,305 L910,230 L1050,180 L1200,205 L1200,400 L0,400 Z" fill={ground} opacity="0.82" />
-          <g fill={ground} opacity="0.92" transform={`translate(${shift},0)`}>
-            <rect x="520" y="218" width="22" height="82" rx="3" />
-            <rect x="595" y="224" width="22" height="76" rx="3" />
-            <rect x="506" y="206" width="124" height="18" rx="3" />
-          </g>
+        <g transform={`translate(${x},${y}) scale(${scale})`}>
+          <path d="M-110,135 Q-118,22 -72,-35 Q-45,-105 8,-98 Q68,-92 84,-25 Q125,35 110,135 Z" fill="#1C1917" stroke="#A3E635" strokeWidth="3" />
+          <ellipse cx="-24" cy="-36" rx="18" ry="11" fill="#EF4444" />
+          <ellipse cx="26" cy="-36" rx="18" ry="11" fill="#EF4444" />
+          <circle cx="-24" cy="-36" r="5" fill="#FACC15" />
+          <circle cx="26" cy="-36" r="5" fill="#FACC15" />
         </g>
       );
-
-    case 'candy_hills':
+    case 'biollante':
       return (
-        <g>
-          {/* Pastel rolling frosted hills */}
-          <path d="M0,275 Q220,175 450,265 Q680,165 920,255 Q1080,195 1200,265 L1200,400 L0,400 Z" fill={ground} opacity="0.58" />
-          {/* Giant swirl lollipops & painted egg pavilions */}
-          {[170, 340, 860, 1020].map((x, i) => (
-            <g key={i} transform={`translate(${x + shift},${190 + (i % 2) * 28})`}>
-              <rect x="-4" y="28" width="8" height="95" fill="#FFF7ED" opacity="0.85" />
-              <circle cx="0" cy="0" r="32" fill={i % 2 === 0 ? accent : accent2} opacity="0.88" />
-              <circle cx="0" cy="0" r="21" fill="none" stroke="#FFFFFF" strokeWidth="4" strokeDasharray="10 6" opacity="0.85" />
-              <circle cx="0" cy="0" r="9" fill="#FFFFFF" opacity="0.7" />
-            </g>
-          ))}
-          <ellipse cx="600" cy="242" rx="46" ry="62" fill={accent2} opacity="0.85" />
-          <path d="M558,236 Q600,256 642,236" fill="none" stroke="#FFFFFF" strokeWidth="5" opacity="0.85" />
+        <g transform={`translate(${x},${y}) scale(${scale})`}>
+          {/* Giant toothed rose-vine tendrils */}
+          <path d="M-140,135 Q-95,10 0,-30 Q95,10 140,135 Z" fill="#14532D" />
+          <path d="M-38,-25 Q-140,-95 -170,-35" fill="none" stroke="#22C55E" strokeWidth="10" />
+          <path d="M38,-25 Q140,-95 170,-35" fill="none" stroke="#22C55E" strokeWidth="10" />
+          <circle cx="0" cy="48" r="36" fill="#F97316" opacity="0.9" />
+          {/* Fanged croc-rose jaws */}
+          <polygon points="-58,-52 0,-112 58,-52 0,-18" fill="#166534" stroke="#F43F5E" strokeWidth="4" />
+          <circle cx="-18" cy="-68" r="5" fill="#FACC15" />
+          <circle cx="18" cy="-68" r="5" fill="#FACC15" />
         </g>
       );
-
-    case 'neon_megacity':
-      return (
-        <g>
-          {/* Layered cyberpunk megatowers */}
-          {[40, 120, 210, 295, 390, 485, 580, 685, 780, 875, 965, 1060, 1135].map((x, i) => {
-            const h = 110 + ((i * 53 + seed * 17) % 155);
-            const w = 52 + (i % 3) * 18;
-            const y = 330 - h;
-            return (
-              <g key={i}>
-                <rect x={x} y={y} width={w} height={h + 70} fill={ground} opacity={0.78 + (i % 2) * 0.15} />
-                <rect x={x + 6} y={y + 10} width={w - 12} height="5" fill={i % 2 === 0 ? accent : accent2} opacity="0.92" />
-                <rect x={x + w - 10} y={y + 26} width="4" height={Math.max(24, h - 55)} fill={i % 3 === 0 ? accent2 : accent} opacity="0.55" />
-              </g>
-            );
-          })}
-          {/* Floating holo-billboard */}
-          <rect x={515 + shift} y="128" width="170" height="52" rx="4" fill={accent} opacity="0.22" stroke={accent} strokeWidth="2.5" />
-          <line x1={535 + shift} y1="146" x2={665 + shift} y2="146" stroke={accent2} strokeWidth="4" opacity="0.9" />
-          <line x1={555 + shift} y1="162" x2={645 + shift} y2="162" stroke={accent} strokeWidth="3" opacity="0.7" />
-        </g>
-      );
-
-    case 'machine_ruins':
-      return (
-        <g>
-          {/* Shattered skyline + colossal derelict war-mech silhouette */}
-          <path d="M0,295 L130,220 L175,260 L270,190 L330,275 L460,240 L520,295 L810,285 L920,198 L985,260 L1100,210 L1200,285 L1200,400 L0,400 Z" fill={ground} opacity="0.78" />
-          <g transform={`translate(${620 + shift},185)`} fill={ground} opacity="0.95">
-            <rect x="-55" y="-35" width="110" height="65" rx="8" />
-            <rect x="-25" y="-65" width="50" height="32" rx="6" />
-            <circle cx="-8" cy="-49" r="5" fill={accent} />
-            <circle cx="8" cy="-49" r="5" fill={accent} />
-            <line x1="-42" y1="30" x2="-78" y2="130" stroke={ground} strokeWidth="18" />
-            <line x1="42" y1="30" x2="72" y2="130" stroke={ground} strokeWidth="18" />
-            <line x1="55" y1="-10" x2="128" y2="-28" stroke={ground} strokeWidth="12" />
-          </g>
-        </g>
-      );
-
-    case 'orbital_hull':
-      return (
-        <g>
-          {/* Curved planet horizon below */}
-          <path d="M-80,360 Q600,195 1280,360 L1280,420 L-80,420 Z" fill={accent} opacity="0.22" />
-          <path d="M-80,360 Q600,195 1280,360" fill="none" stroke={accent} strokeWidth="3.5" opacity="0.75" />
-          {/* Orbital truss beams & solar arrays */}
-          <g stroke={ground} fill="none" opacity="0.88">
-            <line x1="0" y1="115" x2="1200" y2="115" strokeWidth="10" />
-            <line x1="0" y1="150" x2="1200" y2="150" strokeWidth="8" />
-            {Array.from({ length: 15 }).map((_, i) => (
-              <line key={i} x1={i * 85} y1="115" x2={i * 85 + 42} y2="150" strokeWidth="4" />
-            ))}
-          </g>
-          <rect x={445 + shift} y="82" width="310" height="96" rx="14" fill={ground} opacity="0.92" />
-          <circle cx={600 + shift} cy="130" r="24" fill={accent2} opacity="0.35" stroke={accent2} strokeWidth="3" />
-        </g>
-      );
-
-    case 'sky_armada':
-      return (
-        <g>
-          {/* Cloud bank */}
-          <path d="M0,315 Q160,265 320,305 Q520,250 720,300 Q940,248 1200,305 L1200,400 L0,400 Z" fill="#FFFFFF" opacity="0.18" />
-          {/* Brass airship zeppelins */}
-          {[
-            { x: 260 + shift, y: 155, rx: 120, ry: 42 },
-            { x: 860 - shift, y: 132, rx: 145, ry: 48 },
-          ].map((ship, i) => (
-            <g key={i} transform={`translate(${ship.x},${ship.y})`} fill={ground} opacity="0.88">
-              <ellipse cx="0" cy="0" rx={ship.rx} ry={ship.ry} />
-              <line x1={-ship.rx + 18} y1="0" x2={ship.rx - 18} y2="0" stroke={accent} strokeWidth="3" opacity="0.8" />
-              <rect x="-42" y={ship.ry + 6} width="84" height="22" rx="4" />
-              <line x1="-26" y1={ship.ry - 2} x2="-26" y2={ship.ry + 8} stroke={accent} strokeWidth="2" />
-              <line x1="26" y1={ship.ry - 2} x2="26" y2={ship.ry + 8} stroke={accent} strokeWidth="2" />
-            </g>
-          ))}
-          {/* Interlocking brass clockwork gears */}
-          <circle cx="585" cy="272" r="56" fill="none" stroke={accent} strokeWidth="8" strokeDasharray="16 10" opacity="0.45" />
-          <circle cx="672" cy="296" r="36" fill="none" stroke={accent2} strokeWidth="6" strokeDasharray="12 8" opacity="0.45" />
-        </g>
-      );
-
-    case 'jurassic_caldera':
-      return (
-        <g>
-          {/* Smoking volcanic caldera rim */}
-          <path d="M0,255 L210,165 L350,240 L540,125 L675,125 L820,235 L1010,155 L1200,245 L1200,400 L0,400 Z" fill={ground} opacity="0.72" />
-          <ellipse cx="608" cy="126" rx="68" ry="12" fill={accent} opacity="0.65" />
-          {/* Giant prehistoric ferns & sauropod neck silhouette */}
-          <g fill={ground} opacity="0.92" transform={`translate(${shift},0)`}>
-            <path d="M295,318 Q325,270 365,245 Q388,210 398,175 Q412,172 418,184 Q404,218 390,262 Q435,260 468,288 L452,328 L434,328 L428,296 L355,296 L345,328 L325,328 Z" />
-          </g>
-          {[80, 150, 960, 1065, 1140].map((x, i) => (
-            <path key={i} d={`M${x},340 Q${x + 15},250 ${x + 48},225 Q${x + 16},265 ${x + 12},340 Z`} fill={ground} opacity="0.88" />
-          ))}
-        </g>
-      );
-
-    case 'mirror_citadel':
-      return (
-        <g>
-          {/* Escher impossible staircases & floating arches */}
-          <g stroke={accent} fill={ground} opacity="0.82" strokeWidth="2">
-            <polygon points="150,290 310,170 430,210 270,330" />
-            <polygon points="770,190 940,115 1065,175 895,250" />
-            <polygon points="465,120 600,72 735,120 600,172" />
-            <polygon points="465,275 600,225 735,275 600,328" />
-          </g>
-          {/* Floating mirror shards */}
-          {[220, 410, 600, 790, 980].map((x, i) => (
-            <polygon
-              key={i}
-              points={`${x + shift},${120 + (i % 2) * 55} ${x + 28 + shift},${165 + (i % 2) * 55} ${x + shift},${210 + (i % 2) * 55} ${x - 28 + shift},${165 + (i % 2) * 55}`}
-              fill={i % 2 === 0 ? accent : accent2}
-              opacity="0.28"
-              stroke={accent}
-              strokeWidth="1.5"
-            />
-          ))}
-        </g>
-      );
-
-    case 'gothic_castle':
-      return (
-        <g>
-          {/* Giant harvest/blood moon behind Transylvanian castle */}
-          <circle cx={600 + shift} cy="135" r="78" fill={accent} opacity="0.32" />
-          {/* Spired gothic citadel */}
-          <g fill={ground} opacity="0.92">
-            <path d="M0,310 L180,260 L260,185 L295,105 L330,185 L395,215 L440,130 L472,72 L505,130 L565,190 L615,112 L645,58 L675,112 L735,195 L810,145 L842,92 L875,145 L940,255 L1200,305 L1200,400 L0,400 Z" />
-          </g>
-          {/* Bat silhouettes */}
-          {[230, 360, 750, 890, 960].map((x, i) => (
-            <path key={i} d={`M${x},${110 + (i % 3) * 28} Q${x + 12},${98 + (i % 3) * 28} ${x + 20},${108 + (i % 3) * 28} Q${x + 28},${98 + (i % 3) * 28} ${x + 40},${110 + (i % 3) * 28}`} fill="none" stroke={ground} strokeWidth="3.5" opacity="0.85" />
-          ))}
-        </g>
-      );
-
-    case 'warzone_front':
-      return (
-        <g>
-          {/* Flak bursts & searchlights */}
-          <polygon points="220,340 430,40 475,40" fill={accent} opacity="0.16" />
-          <polygon points="940,340 720,40 765,40" fill={accent2} opacity="0.14" />
-          {/* Shattered concrete bunker, watchtower & barbed-wire ridge */}
-          <path d="M0,285 L190,265 L220,235 L360,235 L390,275 L560,280 L610,248 L740,248 L770,285 L970,255 L1200,285 L1200,400 L0,400 Z" fill={ground} opacity="0.88" />
-          <g stroke={ground} fill="none" strokeWidth="4" opacity="0.92" transform={`translate(${shift},0)`}>
-            <line x1="875" y1="275" x2="892" y2="150" />
-            <line x1="945" y1="275" x2="928" y2="150" />
-            <rect x="880" y="132" width="60" height="24" fill={ground} />
-          </g>
-          {/* Tactical slit glow */}
-          <rect x="255" y="252" width="70" height="8" fill={accent} opacity="0.85" />
-        </g>
-      );
-
-    case 'camelot_keep':
-      return (
-        <g>
-          {/* Fairytale stone castle & pennant towers */}
-          <g fill={ground} opacity="0.88" transform={`translate(${shift},0)`}>
-            <rect x="380" y="185" width="440" height="125" />
-            <rect x="360" y="155" width="60" height="155" />
-            <polygon points="354,158 390,95 426,158" />
-            <rect x="780" y="155" width="60" height="155" />
-            <polygon points="774,158 810,95 846,158" />
-            <rect x="555" y="122" width="90" height="188" />
-            <polygon points="546,125 600,56 654,125" />
-            {/* Pennants */}
-            <polygon points="600,56 640,68 600,80" fill={accent} />
-            <polygon points="390,95 424,105 390,115" fill={accent2} />
-            <polygon points="810,95 844,105 810,115" fill={accent2} />
-            <path d="M568,310 L568,248 A32,32 0 0,1 632,248 L632,310 Z" fill={accent} opacity="0.45" />
-          </g>
-        </g>
-      );
-
-    case 'mars_canyon':
-      return (
-        <g>
-          {/* Twin moons Phobos & Deimos */}
-          <circle cx="240" cy="108" r="24" fill={accent2} opacity="0.45" />
-          <circle cx="315" cy="84" r="10" fill={accent} opacity="0.5" />
-          {/* Valles Marineris red mesas */}
-          <path d="M0,220 L185,220 L245,275 L460,275 L525,210 L725,210 L795,280 L980,280 L1045,205 L1200,205 L1200,400 L0,400 Z" fill={ground} opacity="0.82" />
-          {/* Geodesic colony dome */}
-          <path d={`M${475 + shift},305 A125,95 0 0,1 ${725 + shift},305 Z`} fill={accent} opacity="0.24" stroke={accent} strokeWidth="3" />
-          <line x1={540 + shift} y1="226" x2={540 + shift} y2="305" stroke={accent} strokeWidth="1.5" opacity="0.55" />
-          <line x1={600 + shift} y1="210" x2={600 + shift} y2="305" stroke={accent} strokeWidth="1.5" opacity="0.55" />
-          <line x1={660 + shift} y1="226" x2={660 + shift} y2="305" stroke={accent} strokeWidth="1.5" opacity="0.55" />
-        </g>
-      );
-
-    case 'egypt_pyramids':
-      return (
-        <g>
-          {/* Great Pyramids & obelisks */}
-          <polygon points="160,315 395,120 630,315" fill={ground} opacity="0.72" />
-          <polygon points="480,315 745,88 1010,315" fill={ground} opacity="0.86" />
-          <polygon points="745,88 855,315 1010,315" fill={accent} opacity="0.18" />
-          <polygon points="880,315 1040,175 1200,315" fill={ground} opacity="0.92" />
-          {/* Twin obelisks */}
-          <polygon points={`${270 + shift},315 ${278 + shift},182 ${286 + shift},166 ${294 + shift},182 ${302 + shift},315`} fill={ground} opacity="0.95" />
-          <polygon points={`${905 + shift},315 ${913 + shift},182 ${921 + shift},166 ${929 + shift},182 ${937 + shift},315`} fill={ground} opacity="0.95" />
-        </g>
-      );
-
-    case 'china_peaks':
-      return (
-        <g>
-          {/* Misty karst limestone spires */}
-          <path d="M0,310 Q75,115 150,295 Q235,85 320,285 Q420,145 505,305 L505,400 L0,400 Z" fill={ground} opacity="0.55" />
-          <path d="M700,310 Q800,105 900,290 Q995,90 1095,280 Q1150,175 1200,275 L1200,400 L700,400 Z" fill={ground} opacity="0.6" />
-          {/* Multi-tiered classical pagoda */}
-          <g fill={ground} opacity="0.92" transform={`translate(${600 + shift},0)`}>
-            <rect x="-48" y="255" width="96" height="55" />
-            <path d="M-76,258 Q0,242 76,258 L54,236 L-54,236 Z" />
-            <rect x="-36" y="205" width="72" height="34" />
-            <path d="M-62,208 Q0,192 62,208 L42,188 L-42,188 Z" />
-            <rect x="-24" y="160" width="48" height="30" />
-            <path d="M-48,163 Q0,148 48,163 L28,142 L-28,142 Z" />
-            <line x1="0" y1="108" x2="0" y2="145" stroke={accent} strokeWidth="4" />
-          </g>
-        </g>
-      );
-
-    case 'japan_pagoda':
-      return (
-        <g>
-          {/* Distant Mt. Fuji snow cone */}
-          <path d="M240,315 L560,122 L640,122 L960,315 Z" fill={ground} opacity="0.45" />
-          <polygon points="560,122 640,122 690,162 630,152 600,170 570,152 510,162" fill="#FFFFFF" opacity="0.42" />
-          {/* Iconic vermilion Torii gate */}
-          <g transform={`translate(${600 + shift},0)`} fill={accent} opacity="0.88">
-            <path d="M-125,176 Q0,196 125,176 L118,196 Q0,214 -118,196 Z" />
-            <rect x="-102" y="216" width="204" height="14" />
-            <rect x="-76" y="192" width="18" height="128" />
-            <rect x="58" y="192" width="18" height="128" />
-          </g>
-        </g>
-      );
-
-    case 'zombie_highway':
-      return (
-        <g>
-          {/* Broken elevated highway overpass & ruined city */}
-          <path d="M0,240 L480,240 L515,270 L455,275 L0,262 Z" fill={ground} opacity="0.86" />
-          <path d="M675,268 L740,235 L1200,235 L1200,260 L720,260 Z" fill={ground} opacity="0.86" />
-          {[110, 260, 410, 790, 960, 1110].map((x, i) => (
-            <rect key={i} x={x} y="252" width="22" height="108" fill={ground} opacity="0.88" />
-          ))}
-          {/* Leaning streetlamp */}
-          <path d={`M${590 + shift},320 L${622 + shift},165 L${665 + shift},172`} fill="none" stroke={ground} strokeWidth="6" />
-          <circle cx={665 + shift} cy="176" r="10" fill={accent} opacity="0.65" />
-        </g>
-      );
-
-    case 'greek_acropolis':
-      return (
-        <g>
-          {/* Parthenon temple atop rocky Acropolis */}
-          <path d="M0,315 L250,245 L950,245 L1200,315 L1200,400 L0,400 Z" fill={ground} opacity="0.72" />
-          <g fill={ground} opacity="0.92" transform={`translate(${shift},0)`}>
-            <polygon points="365,168 600,104 835,168" />
-            <rect x="380" y="168" width="440" height="14" />
-            {[400, 452, 504, 556, 608, 660, 712, 764].map((x, i) => (
-              <rect key={i} x={x} y="182" width="18" height="72" />
-            ))}
-            <rect x="372" y="254" width="456" height="14" />
-          </g>
-        </g>
-      );
-
-    case 'norse_fjords':
-      return (
-        <g>
-          {/* Aurora ribbons */}
-          <path d="M80,105 Q340,45 600,110 Q860,165 1140,85" fill="none" stroke={accent} strokeWidth="18" opacity="0.28" />
-          <path d="M120,135 Q400,75 680,135 Q920,185 1160,115" fill="none" stroke={accent2} strokeWidth="12" opacity="0.24" />
-          {/* Steep twin fjord cliffs */}
-          <path d="M0,130 L270,225 L430,305 L770,305 L930,220 L1200,125 L1200,400 L0,400 Z" fill={ground} opacity="0.82" />
-          {/* Viking dragon-prow longship */}
-          <g transform={`translate(${600 + shift},288)`} fill={ground} opacity="0.95">
-            <path d="M-110,0 Q0,35 110,0 L128,-28 L102,-14 Q0,12 -102,-14 L-128,-28 Z" />
-            <line x1="0" y1="5" x2="0" y2="-95" stroke={ground} strokeWidth="5" />
-            <path d="M-45,-82 L45,-82 Q55,-45 45,-20 L-45,-20 Q-35,-45 -45,-82 Z" fill={accent} opacity="0.72" />
-          </g>
-        </g>
-      );
-
-    case 'atlantis_spires':
-      return (
-        <g>
-          {/* Sunlight shafts piercing ocean depths */}
-          <polygon points="240,0 380,0 260,360 120,360" fill={accent} opacity="0.12" />
-          <polygon points="620,0 790,0 640,360 470,360" fill={accent2} opacity="0.14" />
-          {/* Sunken crystal domes & concentric aqueducts */}
-          <g fill={ground} opacity="0.82" transform={`translate(${shift},0)`}>
-            <path d="M460,295 A140,120 0 0,1 740,295 Z" fill={accent} opacity="0.24" stroke={accent} strokeWidth="3" />
-            <polygon points="565,295 600,105 635,295" />
-            <polygon points="365,305 395,165 425,305" />
-            <polygon points="775,305 805,165 835,305" />
-          </g>
-        </g>
-      );
-
-    case 'arabian_palace':
-      return (
-        <g>
-          {/* Crescent moon */}
-          <path d="M920,76 A44,44 0 1,0 920,164 A34,34 0 1,1 920,76 Z" fill={accent} opacity="0.68" />
-          {/* Onion domes & slender minarets */}
-          <g fill={ground} opacity="0.9" transform={`translate(${shift},0)`}>
-            <rect x="430" y="215" width="340" height="95" />
-            <path d="M510,218 Q510,145 600,112 Q690,145 690,218 Z" />
-            <path d="M430,218 Q430,175 470,156 Q510,175 510,218 Z" />
-            <path d="M690,218 Q690,175 730,156 Q770,175 770,218 Z" />
-            <rect x="358" y="132" width="22" height="178" />
-            <polygon points="354,132 369,96 384,132" />
-            <rect x="820" y="132" width="22" height="178" />
-            <polygon points="816,132 831,96 846,132" />
-          </g>
-        </g>
-      );
-
-    case 'elven_canopy':
-      return (
-        <g>
-          {/* Colossal silver mallorn trees & luminous sky-bridges */}
-          {[140, 440, 760, 1060].map((x, i) => (
-            <g key={i} fill={ground} opacity="0.86">
-              <path d={`M${x - 42},360 Q${x - 24},220 ${x - 32},110 L${x + 32},110 Q${x + 24},220 ${x + 42},360 Z`} />
-              <ellipse cx={x} cy="95" rx="145" ry="62" opacity="0.72" />
-            </g>
-          ))}
-          <path d="M140,215 Q440,262 760,210 Q910,245 1060,205" fill="none" stroke={accent} strokeWidth="4" opacity="0.78" />
-          <path d="M140,224 Q440,272 760,220 Q910,255 1060,215" fill="none" stroke={accent2} strokeWidth="2" strokeDasharray="8 8" opacity="0.7" />
-        </g>
-      );
-
-    case 'meso_pyramid':
-      return (
-        <g>
-          {/* Stepped Sun Pyramid */}
-          <g fill={ground} opacity="0.9" transform={`translate(${shift},0)`}>
-            <rect x="360" y="270" width="480" height="45" />
-            <rect x="415" y="232" width="370" height="40" />
-            <rect x="465" y="196" width="270" height="38" />
-            <rect x="510" y="162" width="180" height="36" />
-            <rect x="550" y="128" width="100" height="36" />
-            {/* Central ceremonial stair */}
-            <polygon points="575,128 625,128 655,315 545,315" fill={accent} opacity="0.28" />
-          </g>
-        </g>
-      );
-
-    case 'lovecraft_harbor':
-      return (
-        <g>
-          {/* Cyclopean non-Euclidean monoliths & fogbound lighthouse */}
-          <polygon points="220,320 265,128 320,140 290,320" fill={ground} opacity="0.78" />
-          <polygon points="880,320 935,105 995,122 955,320" fill={ground} opacity="0.78" />
-          <g transform={`translate(${600 + shift},0)`}>
-            <polygon points="-24,315 -14,132 14,132 24,315" fill={ground} opacity="0.95" />
-            <polygon points="14,142 520,65 520,195 14,158" fill={accent} opacity="0.2" />
-            <circle cx="0" cy="148" r="12" fill={accent} opacity="0.9" />
-          </g>
-        </g>
-      );
-
-    case 'wild_west_mesa':
-      return (
-        <g>
-          {/* Iconic Monument Valley red buttes */}
-          <path d="M0,285 L95,285 L125,168 L260,168 L292,285 L475,285 L515,152 L645,152 L680,285 L890,285 L930,178 L1085,178 L1120,285 L1200,285 L1200,400 L0,400 Z" fill={ground} opacity="0.78" />
-          {/* Saloon false-front silhouette */}
-          <g fill={ground} opacity="0.94" transform={`translate(${shift},0)`}>
-            <rect x="705" y="220" width="165" height="90" />
-            <rect x="725" y="198" width="125" height="24" />
-            <rect x="740" y="252" width="24" height="28" fill={accent} opacity="0.75" />
-            <rect x="810" y="252" width="24" height="28" fill={accent} opacity="0.75" />
-          </g>
-        </g>
-      );
-
-    case 'victorian_street':
-      return (
-        <g>
-          {/* Big Ben clocktower & rowhouse smokestacks */}
-          <g fill={ground} opacity="0.88">
-            <rect x="0" y="218" width="380" height="120" />
-            <rect x="820" y="210" width="380" height="128" />
-            <rect x={545 + shift} y="115" width="72" height="205" />
-            <polygon points={`${538 + shift},118 ${581 + shift},52 ${624 + shift},118`} />
-            <circle cx={581 + shift} cy="154" r="20" fill={accent} opacity="0.88" />
-          </g>
-          {/* Warm gaslamp halos */}
-          {[220, 440, 760, 980].map((x, i) => (
-            <g key={i}>
-              <line x1={x} y1="325" x2={x} y2="245" stroke={ground} strokeWidth="4" />
-              <circle cx={x} cy="242" r="22" fill={accent} opacity="0.22" />
-              <circle cx={x} cy="242" r="6" fill={accent} opacity="0.95" />
-            </g>
-          ))}
-        </g>
-      );
-
-    case 'arctic_outpost':
-      return (
-        <g>
-          {/* Jagged glacial wall */}
-          <path d="M0,255 L190,175 L340,235 L540,165 L760,225 L980,160 L1200,235 L1200,400 L0,400 Z" fill={ground} opacity="0.65" />
-          {/* Polar research geodesic modules & radar dish */}
-          <g fill={ground} opacity="0.94" transform={`translate(${shift},0)`}>
-            <rect x="370" y="248" width="160" height="58" rx="6" />
-            <rect x="550" y="236" width="185" height="70" rx="6" />
-            <line x1="780" y1="305" x2="780" y2="195" stroke={ground} strokeWidth="7" />
-            <path d="M742,188 Q780,225 818,175" fill="none" stroke={accent} strokeWidth="6" />
-            {[398, 442, 486, 582, 628, 674].map((x, i) => (
-              <rect key={i} x={x} y="264" width="22" height="14" rx="2" fill={accent} opacity="0.85" />
-            ))}
-          </g>
-        </g>
-      );
-
-    case 'infernal_chasm':
-      return (
-        <g>
-          {/* Jagged obsidian horns & lava falls */}
-          <path d="M0,180 L145,275 L255,140 L370,285 L520,245 L600,315 L680,245 L830,285 L945,140 L1055,275 L1200,180 L1200,400 L0,400 Z" fill={ground} opacity="0.9" />
-          <path d="M248,225 L268,360 M938,225 L918,360" stroke={accent} strokeWidth="14" opacity="0.65" />
-          <ellipse cx="600" cy="342" rx="340" ry="32" fill={accent} opacity="0.38" />
-        </g>
-      );
-
-    case 'alien_biomes':
-      return (
-        <g>
-          {/* Ringed gas giant in sky */}
-          <circle cx="880" cy="115" r="56" fill={accent2} opacity="0.32" />
-          <ellipse cx="880" cy="115" rx="112" ry="18" transform="rotate(-14 880 115)" fill="none" stroke={accent} strokeWidth="4" opacity="0.52" />
-          {/* Floating crystal islands & tendrils */}
-          {[
-            { x: 240 + shift, y: 155, w: 120 },
-            { x: 590 + shift, y: 125, w: 160 },
-            { x: 960 - shift, y: 175, w: 115 },
-          ].map((isl, i) => (
-            <g key={i} transform={`translate(${isl.x},${isl.y})`}>
-              <polygon points={`${-isl.w / 2},0 ${isl.w / 2},0 ${isl.w / 4},48 0,72 ${-isl.w / 4},48`} fill={ground} opacity="0.88" />
-              <line x1="-18" y1="55" x2="-18" y2="128" stroke={accent} strokeWidth="2.5" opacity="0.55" />
-              <line x1="18" y1="55" x2="18" y2="112" stroke={accent2} strokeWidth="2" opacity="0.5" />
-            </g>
-          ))}
-        </g>
-      );
-
-    case 'pirate_bay':
-      return (
-        <g>
-          {/* Skull Rock cliff */}
-          <path d="M770,315 L830,155 Q925,112 1015,165 L1085,315 Z" fill={ground} opacity="0.88" />
-          <circle cx="892" cy="212" r="18" fill={accent} opacity="0.55" />
-          <circle cx="952" cy="212" r="18" fill={accent} opacity="0.55" />
-          {/* Three-masted galleon */}
-          <g transform={`translate(${340 + shift},272)`} fill={ground} opacity="0.92">
-            <path d="M-110,0 L110,0 L86,38 L-92,38 Z" />
-            <line x1="-55" y1="0" x2="-55" y2="-115" stroke={ground} strokeWidth="5" />
-            <line x1="0" y1="0" x2="0" y2="-142" stroke={ground} strokeWidth="6" />
-            <line x1="55" y1="0" x2="55" y2="-108" stroke={ground} strokeWidth="5" />
-            <path d="M-92,-95 Q-55,-85 -18,-95 L-24,-35 Q-55,-25 -86,-35 Z" fill="#F8FAFC" opacity="0.45" />
-            <path d="M-42,-120 Q0,-108 42,-120 L35,-42 Q0,-30 -35,-42 Z" fill="#F8FAFC" opacity="0.52" />
-          </g>
-        </g>
-      );
-
-    case 'renaissance_canal':
-      return (
-        <g>
-          {/* Florence/Venice Duomo dome & arched canal bridge */}
-          <g fill={ground} opacity="0.88" transform={`translate(${shift},0)`}>
-            <rect x="0" y="220" width="380" height="100" />
-            <rect x="820" y="220" width="380" height="100" />
-            <path d="M480,235 Q480,128 600,104 Q720,128 720,235 Z" />
-            <rect x="586" y="76" width="28" height="32" />
-            <polygon points="582,78 600,52 618,78" />
-          </g>
-          {/* Rialto bridge arch */}
-          <path d="M260,312 Q600,222 940,312 L940,342 Q600,268 260,342 Z" fill={ground} opacity="0.95" />
-        </g>
-      );
-
-    case 'art_deco_skyline':
-      return (
-        <g>
-          {/* Sweeping 1920s jazz premiere searchlights */}
-          <polygon points="180,350 470,20 535,20" fill={accent} opacity="0.18" />
-          <polygon points="1020,350 695,20 755,20" fill={accent} opacity="0.18" />
-          {/* Chrysler-style Art Deco tiered spire */}
-          <g fill={ground} opacity="0.9" transform={`translate(${shift},0)`}>
-            <rect x="110" y="190" width="110" height="160" />
-            <rect x="260" y="155" width="130" height="195" />
-            <rect x="515" y="145" width="170" height="205" />
-            <rect x="545" y="108" width="110" height="40" />
-            <path d="M560,110 Q600,52 640,110 Z" />
-            <line x1="600" y1="18" x2="600" y2="66" stroke={accent} strokeWidth="4" />
-            <rect x="795" y="165" width="135" height="185" />
-            <rect x="970" y="198" width="120" height="152" />
-          </g>
-        </g>
-      );
-
-    case 'modern_overgrown':
-      return (
-        <g>
-          {/* Tilted glass skyscrapers draped in emerald vines */}
-          {[90, 240, 420, 620, 810, 990].map((x, i) => (
-            <g key={i} transform={`rotate(${(i % 2 === 0 ? -1 : 1) * (i % 3) * 2} ${x} 320)`}>
-              <rect x={x} y={115 + (i % 3) * 35} width="95" height="235" fill={ground} opacity="0.82" />
-              <path d={`M${x + 15},${135 + (i % 3) * 35} Q${x + 55},210 ${x + 25},315`} fill="none" stroke={accent} strokeWidth="6" opacity="0.72" />
-            </g>
-          ))}
-        </g>
-      );
-
-    case 'ice_age_glacier':
-      return (
-        <g>
-          {/* Towering Pleistocene glacial ice wall */}
-          <path d="M0,150 L210,120 L380,195 L560,112 L750,188 L955,118 L1200,165 L1200,400 L0,400 Z" fill={ground} opacity="0.7" />
-          {/* Curved colossal mammoth tusks arch */}
-          <path d={`M${430 + shift},320 Q${410 + shift},205 ${525 + shift},182`} fill="none" stroke="#F8FAFC" strokeWidth="14" strokeLinecap="round" opacity="0.8" />
-          <path d={`M${770 + shift},320 Q${790 + shift},205 ${675 + shift},182`} fill="none" stroke="#F8FAFC" strokeWidth="14" strokeLinecap="round" opacity="0.8" />
-        </g>
-      );
-
-    case 'giant_mushrooms':
-      return (
-        <g>
-          {/* Towering bioluminescent toadstools */}
-          {[
-            { x: 210 + shift, y: 175, rx: 115, ry: 52 },
-            { x: 600 + shift, y: 132, rx: 160, ry: 68 },
-            { x: 985 - shift, y: 182, rx: 120, ry: 54 },
-          ].map((m, i) => (
-            <g key={i} transform={`translate(${m.x},${m.y})`}>
-              <path d="M-26,35 Q-18,125 -36,185 L36,185 Q18,125 26,35 Z" fill={ground} opacity="0.88" />
-              <path d={`M${-m.rx},42 Q0,${-m.ry * 1.35} ${m.rx},42 Q0,18 ${-m.rx},42 Z`} fill={i === 1 ? accent : accent2} opacity="0.72" />
-              <circle cx={-m.rx * 0.35} cy="-8" r="10" fill="#FFFFFF" opacity="0.55" />
-              <circle cx={m.rx * 0.25} cy="-16" r="13" fill="#FFFFFF" opacity="0.5" />
-            </g>
-          ))}
-        </g>
-      );
-
-    case 'wizard_castle':
-      return (
-        <g>
-          {/* Floating enchanted candles */}
-          {[180, 290, 410, 790, 910, 1020].map((x, i) => (
-            <g key={i} transform={`translate(${x},${82 + (i % 3) * 28})`}>
-              <rect x="-3" y="0" width="6" height="22" fill="#FEF3C7" opacity="0.82" />
-              <circle cx="0" cy="-6" r="6" fill={accent} opacity="0.92" />
-            </g>
-          ))}
-          {/* Steep star-topped wizarding school spires */}
-          <g fill={ground} opacity="0.92" transform={`translate(${shift},0)`}>
-            <rect x="440" y="180" width="320" height="140" />
-            <polygon points="425,182 465,86 505,182" />
-            <polygon points="555,182 600,48 645,182" />
-            <polygon points="695,182 735,86 775,182" />
-            <circle cx="600" cy="148" r="18" fill={accent2} opacity="0.72" />
-          </g>
-        </g>
-      );
-
-    case 'cyber_grid':
-      return (
-        <g>
-          {/* Retro-futuristic glowing perspective wireframe horizon */}
-          <line x1="0" y1="220" x2="1200" y2="220" stroke={accent} strokeWidth="3" opacity="0.88" />
-          {[242, 268, 300, 340, 385].map((y, i) => (
-            <line key={i} x1="0" y1={y} x2="1200" y2={y} stroke={accent} strokeWidth={1.5 + i * 0.4} opacity={0.32 + i * 0.12} />
-          ))}
-          {Array.from({ length: 13 }).map((_, i) => {
-            const xBottom = (i - 6) * 210 + 600;
-            return (
-              <line key={i} x1="600" y1="220" x2={xBottom} y2="400" stroke={accent2} strokeWidth="1.8" opacity="0.52" />
-            );
-          })}
-          {/* Floating data monolith */}
-          <polygon points={`${565 + shift},72 ${635 + shift},72 ${615 + shift},215 ${585 + shift},215`} fill={accent} opacity="0.24" stroke={accent} strokeWidth="2.5" />
-        </g>
-      );
-
-    case 'mad_max_dunes':
-      return (
-        <g>
-          {/* Jagged rusted oil derricks & war-rig silhouettes */}
-          <path d="M0,295 Q280,245 580,285 Q880,235 1200,285 L1200,400 L0,400 Z" fill={ground} opacity="0.82" />
-          {[220, 930].map((x, i) => (
-            <g key={i} stroke={ground} fill="none" strokeWidth="4" opacity="0.92">
-              <polygon points={`${x - 32},305 ${x},128 ${x + 32},305`} />
-              <line x1={x - 20} y1="240" x2={x + 20} y2="240" />
-              <line x1={x - 12} y1="190" x2={x + 12} y2="190" />
-              <circle cx={x} cy="118" r="14" fill={accent} stroke="none" opacity="0.85" />
-            </g>
-          ))}
-        </g>
-      );
-
-    case 'candyland_castle':
     default:
       return (
-        <g>
-          {/* Frosted waffle castle & peppermint turrets */}
-          <g fill={ground} opacity="0.82" transform={`translate(${shift},0)`}>
-            <rect x="425" y="192" width="350" height="125" rx="10" />
-            <rect x="395" y="155" width="52" height="162" rx="8" />
-            <polygon points="388,158 421,92 454,158" fill={accent} opacity="0.9" />
-            <rect x="753" y="155" width="52" height="162" rx="8" />
-            <polygon points="746,158 779,92 812,158" fill={accent} opacity="0.9" />
-            <rect x="562" y="128" width="76" height="188" rx="8" />
-            <polygon points="552,130 600,56 648,130" fill={accent2} opacity="0.9" />
-            {/* Frosting drip trim */}
-            <path d="M425,196 Q455,222 485,196 Q515,222 545,196 Q575,222 605,196 Q635,222 665,196 Q695,222 725,196 Q750,218 775,196" fill="none" stroke="#FFFFFF" strokeWidth="8" strokeLinecap="round" opacity="0.85" />
-          </g>
+        <g transform={`translate(${x},${y}) scale(${scale})`}>
+          <polygon points="-85,130 -45,-80 0,-120 45,-80 85,130" fill={accent2} stroke={accent} strokeWidth="4" />
         </g>
       );
   }
 }
 
-function renderMotif(
-  motif: MegaSceneMotif,
+/** Special dedicated renderer for ALL Godzilla (Tokyo) banners */
+function renderGodzillaBannerScene(
+  key: string,
   accent: string,
   accent2: string,
   ground: string,
   seed: number,
+  isRealistic: boolean
 ): React.ReactNode {
-  const rng = makeRng(seed + 77);
+  const rng = makeRng(seed);
+  // Distinct Tokyo district skylines per banner so every single banner has unique framing
+  const towers = Array.from({ length: 14 }, (_, i) => {
+    const x = i * 88 + (rng() - 0.5) * 18;
+    const w = 44 + rng() * 34;
+    const h = 80 + rng() * 140;
+    return { x, w, h, lit: i % 2 === 0 };
+  });
+
+  const isVs = key.includes('_vs_');
+  const isArrival = key.includes('_arrival_');
+  const isRampage = key.includes('_rampage');
+  const isDestoroyah = key.includes('destoroyah');
+  const isSpace = key.includes('spacegodzilla');
+  const isOxygen = key.includes('oxygen_destroyer');
+  const isBurning = key.includes('burning_godzilla');
+
+  const extractKaijuId = () => {
+    const ids = ['ghidorah', 'mothra', 'mechagodzilla', 'rodan', 'anguirus', 'gigan', 'king_kong', 'hedorah', 'biollante'];
+    return ids.find((id) => key.includes(id)) ?? 'ghidorah';
+  };
+
+  return (
+    <g>
+      {/* Unique Tokyo district foreground/midground skyline */}
+      {towers.map((t, i) => (
+        <g key={i}>
+          <rect x={t.x} y={340 - t.h} width={t.w} height={t.h + 70} fill={ground} opacity={0.74 + (i % 3) * 0.08} />
+          <rect x={t.x + 8} y={352 - t.h} width={t.w - 16} height="4" fill={t.lit ? accent : accent2} opacity="0.7" />
+        </g>
+      ))}
+      {/* Iconic Tokyo Tower spire shifted per location */}
+      <g transform={`translate(${170 + ((seed % 5) * 195)}, 105)`} stroke={accent2} strokeWidth="3" fill="none" opacity="0.82">
+        <polygon points="0,0 -28,225 28,225" />
+        <line x1="-18" y1="140" x2="18" y2="140" />
+        <line x1="-10" y1="75" x2="10" y2="75" />
+      </g>
+
+      {isVs ? (
+        <g>
+          {/* Epic Godzilla vs Guest Kaiju Clash */}
+          {renderGodzillaSilhouette(310, 235, 1.15, false, '#0B1220', '#38BDF8', false)}
+          {/* Atomic breath beam clash */}
+          <polygon points="365,142 735,165 735,195 365,165" fill="#38BDF8" opacity={isRealistic ? 0.65 : 0.85} />
+          <circle cx="600" cy="175" r="56" fill="#E0F2FE" opacity="0.55" />
+          {renderGuestKaiju(extractKaijuId(), 865, 225, 1.05, accent, accent2)}
+        </g>
+      ) : isArrival ? (
+        <g>
+          {/* Guest Kaiju Arrival descending over Tokyo */}
+          {renderGuestKaiju(extractKaijuId(), 620, 195, 1.28, accent, accent2)}
+          <circle cx="620" cy="185" r="145" fill="none" stroke={accent} strokeWidth="3" strokeDasharray="16 12" opacity="0.45" />
+        </g>
+      ) : isRampage ? (
+        <g>
+          {renderGodzillaSilhouette(485, 225, 1.38, false, '#0B1220', '#38BDF8', false)}
+          <polygon points="565,105 1200,25 1200,155 565,135" fill="#38BDF8" opacity="0.82" />
+          <polygon points="565,112 1200,62 1200,115 565,126" fill="#FFFFFF" opacity="0.72" />
+        </g>
+      ) : isDestoroyah ? (
+        <g>
+          <path d="M410,330 L495,125 L600,62 L705,125 L790,330 Z" fill="#450A0A" stroke="#EF4444" strokeWidth="4" />
+          <polygon points="600,62 290,20 455,190" fill="#7F1D1D" opacity="0.92" />
+          <polygon points="600,62 910,20 745,190" fill="#7F1D1D" opacity="0.92" />
+          <polygon points="588,64 600,8 612,64" fill="#FACC15" />
+        </g>
+      ) : isSpace ? (
+        <g>
+          {[140, 260, 410, 770, 910, 1030].map((cx, i) => (
+            <polygon key={i} points={`${cx},340 ${cx + 34},${70 + (i % 3) * 42} ${cx + 68},340`} fill="#C084FC" opacity="0.82" />
+          ))}
+          {renderGodzillaSilhouette(610, 232, 1.25, false, '#1E1142', '#E879F9', false)}
+        </g>
+      ) : isOxygen ? (
+        <g>
+          <circle cx="600" cy="285" r="215" fill="#22D3EE" opacity="0.35" stroke="#BAE6FD" strokeWidth="5" />
+          <circle cx="600" cy="285" r="128" fill="#E0F2FE" opacity="0.65" />
+          <rect x="0" y="295" width="1200" height="105" fill="#082F49" opacity="0.82" />
+        </g>
+      ) : isBurning ? (
+        <g>
+          {renderGodzillaSilhouette(600, 225, 1.42, false, '#260805', '#FACC15', true)}
+          <circle cx="600" cy="215" r="185" fill="#F97316" opacity="0.22" />
+        </g>
+      ) : (
+        <g>
+          {/* All 4 Tokyo locations ALWAYS feature Godzilla visibly towering in the background */}
+          {renderGodzillaSilhouette(
+            260 + ((seed % 3) * 330),
+            245,
+            0.95 + (seed % 2) * 0.14,
+            seed % 2 === 1,
+            '#0B1324',
+            '#38BDF8',
+            false
+          )}
+        </g>
+      )}
+      <rect x="0" y="330" width="1200" height="70" fill={ground} />
+    </g>
+  );
+}
+
+/**
+ * 22 COMPLETELY UNIQUE FULL-SCENE ARCHITECTURAL & ENVIRONMENTAL COMPOSITIONS.
+ * Every single banner inside a biome gets its OWN distinct camera composition,
+ * terrain layout, architecture, and horizon — NEVER reusing a shared biome backdrop!
+ */
+function renderUniqueSceneComposition(
+  motif: MegaSceneMotif,
+  category: 'location' | 'event' | 'final',
+  accent: string,
+  accent2: string,
+  ground: string,
+  seed: number,
+  isRealistic: boolean
+): React.ReactNode {
+  const rng = makeRng(seed);
+  const gMid = mixHex(ground, accent, 0.16);
+  const gFar = mixHex(ground, accent2, 0.24);
+  const gDark = mixHex(ground, '#05070B', 0.45);
+  const flip = seed % 2 === 1;
+  const shift = ((seed % 9) - 4) * 24;
+
+  // Pick a distinct scene composition based on motif + category + seed offset so NO two banners share layout
   switch (motif) {
     case 'hub_citadel':
       return (
         <g>
-          {/* Central iconic Cornucopia/Cache ring & supply pedestals */}
-          <ellipse cx="600" cy="348" rx="280" ry="34" fill={accent} opacity="0.22" stroke={accent} strokeWidth="2.5" />
-          <path d="M485,335 Q560,235 660,222 Q705,248 688,325 L505,342 Z" fill={ground} stroke={accent} strokeWidth="3" opacity="0.94" />
-          <ellipse cx="662" cy="274" rx="26" ry="44" fill={accent} opacity="0.32" />
-          {/* Pedestal markers */}
-          {[-230, -145, 145, 230].map((dx, i) => (
-            <rect key={i} x={600 + dx - 14} y="344" width="28" height="10" rx="3" fill={accent2} opacity="0.78" />
+          {/* Grand central ceremonial arena plaza with monumental spire & tiered steps */}
+          <path d={`M0,255 L210,${175 + shift * 0.2} L430,235 L600,145 L770,235 L990,${170 - shift * 0.2} L1200,250 L1200,400 L0,400 Z`} fill={gFar} opacity="0.58" />
+          {/* Grand central monument / Cornucopia citadel */}
+          <g transform={`translate(${600 + shift * 0.5},0)`}>
+            <polygon points="-155,315 -95,120 95,120 155,315" fill={gMid} />
+            <polygon points="-78,125 0,42 78,125" fill={accent} opacity="0.88" />
+            <path d="M-46,315 L-46,205 A46,46 0 0,1 46,205 L46,315 Z" fill={accent2} opacity="0.35" stroke={accent} strokeWidth="3" />
+            <line x1="-195" y1="315" x2="195" y2="315" stroke={accent} strokeWidth="4" />
+          </g>
+          {/* Flanking colonnade pillars */}
+          {[-420, -310, 310, 420].map((dx, i) => (
+            <g key={i} transform={`translate(${600 + dx},0)`}>
+              <rect x="-18" y="185" width="36" height="145" fill={gDark} />
+              <rect x="-24" y="176" width="48" height="12" fill={accent} opacity="0.75" />
+            </g>
           ))}
+          <ellipse cx="600" cy="345" rx="460" ry="38" fill={gDark} stroke={accent} strokeWidth="2.5" strokeOpacity="0.45" />
         </g>
       );
 
     case 'forest_grove':
       return (
         <g>
-          {/* Dense atmospheric framing foreground trunks & canopy */}
-          {[40, 130, 225, 975, 1070, 1160].map((x, i) => (
-            <g key={i} fill={ground} opacity={0.84 + (i % 2) * 0.1}>
-              <rect x={x - 16} y="65" width="32" height="335" />
-              <ellipse cx={x} cy={88 + (i % 2) * 26} rx="88" ry="52" />
-            </g>
-          ))}
-          {/* Dappled light beams */}
-          <polygon points="390,0 480,0 620,400 500,400" fill={accent} opacity="0.14" />
-          <polygon points="720,0 795,0 650,400 560,400" fill={accent2} opacity="0.12" />
+          {/* Deep perspective woodland corridor / canopy cathedral */}
+          <path d="M0,240 Q320,175 600,235 Q880,170 1200,238 L1200,400 L0,400 Z" fill={gFar} opacity="0.65" />
+          {/* Volumetric clearing rays */}
+          <polygon points={`${480 + shift},0 ${660 + shift},0 ${790 + shift},340 ${380 + shift},340`} fill={accent} opacity={isRealistic ? 0.18 : 0.14} />
+          {/* Towering multi-depth trunks & crowns framing left and right */}
+          {[40, 145, 255, 360, 810, 915, 1025, 1130].map((x, i) => {
+            const w = 26 + (i % 3) * 14;
+            const cy = 92 + ((i * 37 + seed) % 70);
+            return (
+              <g key={i}>
+                <rect x={x} y={cy} width={w} height={340 - cy} fill={i % 2 === 0 ? gDark : gMid} />
+                <circle cx={x + w / 2} cy={cy} r={54 + (i % 3) * 18} fill={i % 2 === 0 ? gMid : gFar} />
+                <circle cx={x + w / 2} cy={cy - 18} r={22} fill={accent2} opacity="0.32" />
+              </g>
+            );
+          })}
+          {/* Winding forest trail */}
+          <path d="M495,400 Q560,320 600,265 Q640,320 710,400 Z" fill={accent} opacity="0.24" />
         </g>
       );
 
     case 'field_expanse':
       return (
         <g>
-          {/* Wide open undulating terrain with horizon landmarks */}
-          <path d="M0,318 Q280,272 580,312 Q880,268 1200,312 L1200,400 L0,400 Z" fill={ground} opacity="0.88" />
-          <path d="M0,348 Q350,315 700,345 Q980,320 1200,348 L1200,400 L0,400 Z" fill={accent} opacity="0.16" />
-          {Array.from({ length: 18 }).map((_, i) => {
-            const x = 40 + i * 64 + Math.round(rng() * 18);
-            const h = 18 + Math.round(rng() * 24);
-            return (
-              <line key={i} x1={x} y1="365" x2={x + (i % 2 === 0 ? 7 : -7)} y2={365 - h} stroke={accent2} strokeWidth="2.5" opacity="0.45" />
-            );
-          })}
+          {/* Sweeping open plains vista with dramatic low horizon & distant landmark */}
+          <circle cx={flip ? 280 : 920} cy="118" r="58" fill={accent} opacity="0.82" />
+          <path d="M0,228 Q260,188 540,226 Q860,180 1200,224 L1200,400 L0,400 Z" fill={gFar} opacity="0.72" />
+          <path d="M0,272 Q340,236 690,278 Q970,248 1200,270 L1200,400 L0,400 Z" fill={gMid} />
+          {/* Distant horizon monoliths / ruins / watchtowers */}
+          {[220, 480, 740, 960].map((x, i) => (
+            <polygon
+              key={i}
+              points={`${x + shift * 0.4},248 ${x + 14 + shift * 0.4},${170 + (i % 3) * 20} ${x + 34 + shift * 0.4},248`}
+              fill={gDark}
+              opacity="0.78"
+            />
+          ))}
+          <path d="M0,316 Q400,290 800,322 T1200,310 L1200,400 L0,400 Z" fill={gDark} />
+          {/* Foreground windswept reeds/ridges */}
+          {Array.from({ length: 18 }).map((_, i) => (
+            <line
+              key={i}
+              x1={35 + i * 66}
+              y1="400"
+              x2={45 + i * 66 + (flip ? -14 : 14)}
+              y2={315 + (i % 4) * 14}
+              stroke={i % 2 === 0 ? accent : accent2}
+              strokeWidth="3"
+              opacity="0.6"
+            />
+          ))}
         </g>
       );
 
     case 'water_basin':
       return (
         <g>
-          {/* Reflective water basin & glowing ripples */}
-          <rect x="0" y="290" width="1200" height="110" fill={ground} opacity="0.72" />
-          <rect x="0" y="290" width="1200" height="110" fill={accent} opacity="0.18" />
-          {Array.from({ length: 10 }).map((_, i) => (
-            <ellipse
+          {/* Dramatic cliff-ringed waterfront / harbor / lagoon with mirror reflection */}
+          <path d="M0,155 L220,115 L360,215 L0,225 Z" fill={gDark} />
+          <path d="M1200,145 L970,110 L820,215 L1200,225 Z" fill={gDark} />
+          <path d="M310,222 L475,155 L615,198 L755,148 L885,222 Z" fill={gFar} opacity="0.7" />
+          {/* Shimmering reflective water expanse */}
+          <rect x="0" y="218" width="1200" height="182" fill={gMid} />
+          <rect x="0" y="218" width="1200" height="182" fill={accent2} opacity="0.18" />
+          {/* Luminous sun/moon reflection column on water */}
+          <circle cx={600 + shift} cy="130" r="44" fill={accent} opacity="0.88" />
+          {[242, 268, 298, 332, 366].map((y, i) => (
+            <line
               key={i}
-              cx={140 + i * 105 + Math.round(rng() * 25)}
-              cy={312 + (i % 4) * 20}
-              rx={55 + (i % 3) * 24}
-              ry="4"
-              fill={i % 2 === 0 ? accent : accent2}
-              opacity="0.42"
+              x1={510 + shift - i * 24}
+              y1={y}
+              x2={690 + shift + i * 24}
+              y2={y}
+              stroke={accent}
+              strokeWidth={5 - i * 0.6}
+              opacity={0.7 - i * 0.1}
             />
           ))}
+          {/* Pier / shoreline rocks */}
+          <polygon points="0,335 280,305 340,400 0,400" fill={gDark} />
+          <polygon points="1200,330 920,300 860,400 1200,400" fill={gDark} />
         </g>
       );
 
     case 'fire_blaze':
       return (
         <g>
-          {/* Roaring firestorm tongues & rising ember shower */}
-          <path d="M0,400 L0,295 Q95,185 175,285 Q265,135 360,265 Q465,120 580,255 Q690,110 805,255 Q915,145 1020,275 Q1115,175 1200,285 L1200,400 Z" fill={accent} opacity="0.58" />
-          <path d="M0,400 L0,335 Q140,225 275,320 Q415,195 570,312 Q730,185 885,315 Q1040,220 1200,330 L1200,400 Z" fill={accent2} opacity="0.72" />
+          {/* Infernal canyon wall of leaping flames & silhouetted charred ruins */}
+          <path d="M0,255 L190,175 L390,235 L620,165 L840,225 L1040,170 L1200,245 L1200,400 L0,400 Z" fill={gDark} />
+          {Array.from({ length: 14 }).map((_, i) => {
+            const x = i * 92 - 20;
+            const peak = 78 + Math.round(rng() * 115);
+            return (
+              <path
+                key={i}
+                d={`M${x},345 Q${x + 28},${peak} ${x + 56},210 Q${x + 82},${peak + 35} ${x + 108},345 Z`}
+                fill={i % 2 === 0 ? accent : accent2}
+                opacity="0.84"
+              />
+            );
+          })}
+          {/* Rising glowing embers */}
           {Array.from({ length: 24 }).map((_, i) => (
-            <circle key={i} cx={Math.round(rng() * 1200)} cy={Math.round(rng() * 320)} r={2 + rng() * 3.5} fill="#FEF08A" opacity={0.55 + rng() * 0.4} />
+            <circle key={i} cx={rng() * 1200} cy={40 + rng() * 240} r={2 + rng() * 4} fill="#FEF08A" opacity="0.85" />
           ))}
+          <path d="M0,325 Q300,295 600,330 T1200,318 L1200,400 L0,400 Z" fill={gDark} />
         </g>
       );
 
     case 'storm_lightning':
       return (
         <g>
-          {/* Dramatic forked lightning arcs */}
-          {[270, 610, 920].map((x, i) => (
+          {/* Dramatic brooding supercell cloudbank with forked lightning strikes hitting peaks */}
+          {[160, 390, 620, 860, 1060].map((x, i) => (
+            <ellipse key={i} cx={x} cy={78 + (i % 2) * 28} rx="210" ry="68" fill={gDark} opacity="0.82" />
+          ))}
+          {/* Forked lightning bolts */}
+          {[260 + shift, 610 + shift, 920 - shift].map((x, i) => (
             <g key={i}>
               <polyline
-                points={`${x},0 ${x - 28},95 ${x + 18},155 ${x - 32},255 ${x + 12},355`}
+                points={`${x},45 ${x - 42},132 ${x + 28},168 ${x - 32},285`}
                 fill="none"
-                stroke="#FFFFFF"
-                strokeWidth={i === 1 ? 5.5 : 3.5}
-                opacity="0.92"
+                stroke={i === 1 ? '#FFFFFF' : accent}
+                strokeWidth={i === 1 ? 6 : 4}
               />
               <polyline
-                points={`${x},0 ${x - 28},95 ${x + 18},155 ${x - 32},255 ${x + 12},355`}
+                points={`${x - 18},155 ${x + 52},220`}
                 fill="none"
-                stroke={accent}
-                strokeWidth={i === 1 ? 14 : 9}
-                opacity="0.38"
+                stroke={accent2}
+                strokeWidth="2.5"
               />
             </g>
           ))}
+          <path d="M0,295 L180,220 L380,275 L610,210 L840,268 L1040,215 L1200,285 L1200,400 L0,400 Z" fill={gDark} />
         </g>
       );
 
     case 'ice_blizzard':
       return (
         <g>
-          {/* Wind-driven diagonal snow streaks & jagged frost spikes */}
-          {Array.from({ length: 28 }).map((_, i) => {
-            const x = Math.round(rng() * 1200);
-            const y = Math.round(rng() * 360);
-            return (
-              <line key={i} x1={x} y1={y} x2={x - 75} y2={y + 38} stroke="#FFFFFF" strokeWidth={1.5 + rng() * 2} opacity={0.35 + rng() * 0.45} />
-            );
-          })}
-          <path d="M0,400 L65,295 L130,360 L220,275 L315,365 L1010,365 L1085,270 L1145,355 L1200,285 L1200,400 Z" fill={accent} opacity="0.45" />
+          {/* Jagged glacial spire gorge battered by horizontal snow shear */}
+          <path d="M0,275 L165,92 L320,248 L515,72 L705,235 L905,88 L1075,230 L1200,115 L1200,400 L0,400 Z" fill={gFar} />
+          <path d="M0,310 L240,185 L450,290 L690,170 L940,285 L1200,195 L1200,400 L0,400 Z" fill={gMid} />
+          {Array.from({ length: 12 }).map((_, i) => (
+            <line
+              key={i}
+              x1="-60"
+              y1={35 + i * 32}
+              x2="1260"
+              y2={95 + i * 32}
+              stroke="#E0F2FE"
+              strokeWidth={2 + (i % 3)}
+              strokeDasharray={`${55 + (i % 4) * 24} 28`}
+              opacity="0.52"
+            />
+          ))}
+          <rect x="0" y="325" width="1200" height="75" fill={gDark} />
         </g>
       );
 
     case 'flood_wave':
+    case 'abyssal_surge':
       return (
         <g>
-          {/* Towering curling wall of water */}
-          <path d="M0,335 Q240,145 520,205 Q780,105 1040,185 Q1135,215 1200,265 L1200,400 L0,400 Z" fill={accent} opacity="0.52" />
-          <path d="M0,360 Q280,210 560,265 Q850,180 1200,295 L1200,400 L0,400 Z" fill={accent2} opacity="0.62" />
-          <path d="M260,185 Q480,145 720,175" fill="none" stroke="#FFFFFF" strokeWidth="6" strokeDasharray="18 12" opacity="0.72" />
+          {/* Colossal curling tsunami wall towering over submerged architecture */}
+          <path d={`M0,305 Q${220 + shift},35 ${560 + shift},135 Q${710 + shift},182 ${770 + shift},305 L1200,305 L1200,400 L0,400 Z`} fill={gMid} />
+          <path d={`M${180 + shift},128 Q${380 + shift},45 ${585 + shift},126 Q${440 + shift},110 ${280 + shift},178 Z`} fill={accent} opacity="0.88" />
+          {/* Sunken arches & spires poking through turbulent crest */}
+          {[820, 945, 1060].map((x, i) => (
+            <polygon key={i} points={`${x},315 ${x + 24},${165 + i * 28} ${x + 48},315`} fill={gDark} opacity="0.85" />
+          ))}
+          <path d="M0,318 Q280,278 560,318 T1120,310 L1200,318 L1200,400 L0,400 Z" fill={gDark} />
         </g>
       );
 
     case 'swarm_creatures':
+    case 'sky_flock':
       return (
         <g>
-          {/* Swirling dark swarm silhouette + glowing eyes */}
-          {Array.from({ length: 26 }).map((_, i) => {
-            const x = 90 + Math.round(rng() * 1020);
-            const y = 75 + Math.round(rng() * 230);
-            const s = 10 + Math.round(rng() * 14);
+          {/* Swirling darkened sky vortex filled with diving predatory winged swarms */}
+          <ellipse cx={600 + shift} cy="128" rx="340" ry="92" fill={accent2} opacity="0.22" />
+          <path d="M0,295 L230,235 L460,280 L690,225 L940,275 L1200,235 L1200,400 L0,400 Z" fill={gDark} />
+          {Array.from({ length: 18 }).map((_, i) => {
+            const x = 110 + ((i * 64 + seed * 19) % 980);
+            const y = 48 + ((i * 41 + seed * 11) % 210);
+            const s = 0.7 + (i % 4) * 0.28;
             return (
-              <g key={i} transform={`translate(${x},${y})`}>
-                <path d={`M${-s},0 Q${-s / 2},${-s * 0.7} 0,0 Q${s / 2},${-s * 0.7} ${s},0`} fill="none" stroke={ground} strokeWidth="4" opacity="0.88" />
-                <circle cx="0" cy="2" r="2.2" fill={accent} opacity="0.95" />
-              </g>
+              <path
+                key={i}
+                transform={`translate(${x},${y}) scale(${s}) rotate(${(i % 5 - 2) * 11})`}
+                d="M-24,5 Q-10,-14 0,-2 Q10,-14 24,5 Q10,-3 0,4 Q-10,-3 -24,5 Z"
+                fill={i % 3 === 0 ? accent : gDark}
+              />
             );
           })}
         </g>
@@ -944,185 +586,142 @@ function renderMotif(
     case 'toxic_gas':
       return (
         <g>
-          {/* Billowing luminous miasma clouds */}
-          {[140, 340, 560, 790, 1020].map((x, i) => (
+          {/* Low-lying corrosive miasma valley with billowing noxious plumes & vents */}
+          <path d="M0,245 L260,165 L520,235 L820,155 L1200,225 L1200,400 L0,400 Z" fill={gDark} />
+          {[140, 380, 620, 860, 1080].map((x, i) => (
             <ellipse
               key={i}
-              cx={x}
-              cy={290 + (i % 2) * 32}
-              rx={165 + (i % 3) * 35}
-              ry={68 + (i % 2) * 20}
+              cx={x + shift * 0.4}
+              cy={248 + (i % 2) * 34}
+              rx={190 + (i % 3) * 35}
+              ry={58 + (i % 2) * 18}
               fill={i % 2 === 0 ? accent : accent2}
-              opacity="0.34"
+              opacity="0.54"
             />
           ))}
+          {Array.from({ length: 16 }).map((_, i) => (
+            <circle key={i} cx={75 + i * 72} cy={170 + (i % 4) * 38} r={5 + (i % 3) * 4} fill={accent} opacity="0.72" />
+          ))}
+          <rect x="0" y="328" width="1200" height="72" fill={gDark} />
         </g>
       );
 
     case 'collapse_quake':
       return (
         <g>
-          {/* Fractured chasm & tumbling boulders */}
-          <polygon points="480,400 545,270 595,315 645,255 715,400" fill="#020617" opacity="0.9" />
-          <polyline points="545,270 595,315 645,255" fill="none" stroke={accent} strokeWidth="5" opacity="0.85" />
-          {Array.from({ length: 14 }).map((_, i) => {
-            const x = 140 + Math.round(rng() * 920);
-            const y = 90 + Math.round(rng() * 195);
-            const r = 10 + Math.round(rng() * 18);
-            return (
-              <polygon
-                key={i}
-                points={`${x},${y - r} ${x + r},${y} ${x + r * 0.5},${y + r} ${x - r},${y + r * 0.4}`}
-                fill={ground}
-                stroke={accent}
-                strokeWidth="1.5"
-                opacity="0.85"
-              />
-            );
-          })}
+          {/* Fractured chasm splitting right down the middle with falling monoliths */}
+          <polygon points="0,120 340,145 455,280 515,400 0,400" fill={gMid} />
+          <polygon points="1200,110 850,140 745,275 685,400 1200,400" fill={gMid} />
+          <polygon points="455,280 745,275 685,400 515,400" fill={gDark} />
+          {/* Glowing magma / rift cracks */}
+          <polyline points="455,280 510,325 530,400" fill="none" stroke={accent} strokeWidth="5" />
+          <polyline points="745,275 690,330 670,400" fill="none" stroke={accent2} strokeWidth="5" />
+          {/* Tumbling architectural debris blocks */}
+          {[490, 565, 635, 705].map((x, i) => (
+            <rect
+              key={i}
+              x={x}
+              y={115 + i * 44}
+              width={32 + (i % 2) * 18}
+              height={26 + (i % 3) * 12}
+              fill={gDark}
+              stroke={accent}
+              strokeWidth="2"
+              transform={`rotate(${22 + i * 28} ${x + 16} ${128 + i * 44})`}
+            />
+          ))}
         </g>
       );
 
     case 'laser_drones':
       return (
         <g>
-          {/* Sweeping target lasers from hovering security drones */}
-          {[280, 600, 920].map((x, i) => (
+          {/* High-security corridor with sweeping crimson/cyan scanner grids & airborne hunter drones */}
+          <rect x="0" y="315" width="1200" height="85" fill={gDark} />
+          {[180, 460, 740, 1020].map((x, i) => (
             <g key={i}>
-              <polygon points={`${x},120 ${x - 95},400 ${x + 95},400`} fill={accent} opacity="0.18" />
-              <line x1={x} y1="120" x2={x + (i - 1) * 85} y2="395" stroke={accent} strokeWidth="3" opacity="0.92" />
-              <ellipse cx={x} cy="112" rx="34" ry="12" fill={ground} stroke={accent2} strokeWidth="2.5" />
-              <circle cx={x} cy="116" r="6" fill={accent} />
+              <polygon points={`${x + shift * 0.4},118 ${x - 105},330 ${x + 105},330`} fill={i % 2 === 0 ? accent : accent2} opacity="0.22" />
+              <ellipse cx={x + shift * 0.4} cy="112" rx="40" ry="13" fill={gDark} stroke={accent} strokeWidth="3" />
+              <circle cx={x + shift * 0.4} cy="112" r="5" fill={accent2} />
             </g>
           ))}
+          {/* Crossing security beam lines */}
+          <line x1="0" y1="220" x2="1200" y2="275" stroke={accent} strokeWidth="2.5" opacity="0.7" />
+          <line x1="0" y1="275" x2="1200" y2="215" stroke={accent2} strokeWidth="2.5" opacity="0.7" />
         </g>
       );
 
     case 'gravity_warp':
+    case 'magic_vortex':
       return (
         <g>
-          {/* Concentric spacetime warp rings & floating debris */}
-          {[75, 130, 195, 265].map((r, i) => (
-            <ellipse key={i} cx="600" cy="200" rx={r * 1.45} ry={r * 0.62} fill="none" stroke={i % 2 === 0 ? accent : accent2} strokeWidth="3" strokeDasharray="16 10" opacity={0.62 - i * 0.1} />
+          {/* Shattered floating islands spiraling around a central dimensional vortex */}
+          <circle cx={600 + shift} cy="185" r="138" fill={accent} opacity="0.18" />
+          <circle cx={600 + shift} cy="185" r="95" fill="none" stroke={accent} strokeWidth="4" strokeDasharray="22 10" />
+          <circle cx={600 + shift} cy="185" r="52" fill="none" stroke={accent2} strokeWidth="4" />
+          <circle cx={600 + shift} cy="185" r="20" fill="#FFFFFF" opacity="0.88" />
+          {/* Levitating monolith shards */}
+          {[
+            [210, 155, 68, 36],
+            [340, 265, 52, 28],
+            [860, 145, 74, 38],
+            [975, 255, 58, 30],
+          ].map(([x, y, w, h], i) => (
+            <polygon
+              key={i}
+              points={`${x},${y} ${x + w},${y - 12} ${x + w - 10},${y + h} ${x + 14},${y + h + 18}`}
+              fill={gDark}
+              stroke={i % 2 === 0 ? accent : accent2}
+              strokeWidth="2.5"
+            />
           ))}
-          <circle cx="600" cy="200" r="34" fill="#020617" stroke={accent} strokeWidth="4" />
+          <rect x="0" y="345" width="1200" height="55" fill={gDark} />
         </g>
       );
 
     case 'artillery_barrage':
       return (
         <g>
-          {/* Incoming glowing shell arcs & ground blast plumes */}
-          {[240, 560, 880].map((x, i) => (
+          {/* Incoming parabolic bombardment arcs & explosive mushroom blooms across horizon */}
+          {[180, 430, 740, 990].map((x, i) => (
             <g key={i}>
-              <path d={`M${x - 240},0 Q${x - 90},125 ${x},305`} fill="none" stroke={accent} strokeWidth="3" strokeDasharray="10 6" opacity="0.78" />
-              <circle cx={x} cy="308" r={52 + (i % 2) * 18} fill={accent} opacity="0.5" />
-              <circle cx={x} cy="308" r={26 + (i % 2) * 8} fill="#FEF9C3" opacity="0.82" />
+              <path d={`M${x - 160},0 Q${x - 40},135 ${x},285`} fill="none" stroke={accent2} strokeWidth="3" strokeDasharray="12 8" opacity="0.75" />
+              <circle cx={x} cy={285 - (i % 2) * 18} r={54 + (i % 2) * 22} fill={accent} opacity="0.85" />
+              <circle cx={x} cy={285 - (i % 2) * 18} r={28} fill="#FEF9C3" opacity="0.9" />
             </g>
           ))}
+          <path d="M0,310 L260,275 L540,305 L820,268 L1200,302 L1200,400 L0,400 Z" fill={gDark} />
         </g>
       );
 
     case 'blood_hunt':
+    case 'apex_pack':
+    case 'stampede_rush':
       return (
         <g>
-          {/* Crimson mist + prowling eyes along horizon */}
-          <rect x="0" y="255" width="1200" height="145" fill={accent} opacity="0.22" />
-          {[230, 420, 610, 795, 960].map((x, i) => (
-            <g key={i} fill={accent2} opacity="0.95">
-              <ellipse cx={x - 10} cy={272 + (i % 2) * 24} rx="5" ry="2.6" />
-              <ellipse cx={x + 10} cy={272 + (i % 2) * 24} rx="5" ry="2.6" />
+          {/* Low-angle predator ambush / thundering stampede ridge under crimson spotlight */}
+          <circle cx={600 + shift} cy="135" r="78" fill={accent} opacity="0.34" />
+          <path d="M0,265 Q300,205 600,262 Q900,208 1200,255 L1200,400 L0,400 Z" fill={gMid} />
+          {/* Pack of menacing silhouetted beasts with glowing eyes */}
+          {[220, 470, 730, 970].map((x, i) => (
+            <g key={i} transform={`translate(${x},${252 + (i % 2) * 18})`}>
+              <polygon points="-58,52 -42,-22 8,-32 48,-8 58,52" fill={gDark} />
+              <circle cx="-12" cy="-12" r="5" fill={accent} />
+              <circle cx="12" cy="-12" r="5" fill={accent} />
             </g>
           ))}
+          <rect x="0" y="325" width="1200" height="75" fill={gDark} />
         </g>
       );
 
     case 'closing_dome':
       return (
         <g>
-          {/* Glowing hexagonal force-field barrier closing inward */}
-          <path d="M120,400 A480,340 0 0,1 1080,400" fill="none" stroke={accent} strokeWidth="8" opacity="0.78" />
-          <path d="M165,400 A435,305 0 0,1 1035,400" fill="none" stroke={accent2} strokeWidth="3" strokeDasharray="14 8" opacity="0.72" />
-          <path d="M0,400 L120,400 A480,340 0 0,1 1080,400 L1200,400 L1200,0 L0,0 Z" fill={accent} opacity="0.14" />
-        </g>
-      );
-
-    case 'apex_pack':
-      return (
-        <g>
-          {/* Stalking apex silhouettes with blazing eyes */}
-          {[280, 600, 910].map((x, i) => (
-            <g key={i} transform={`translate(${x},${295 + (i === 1 ? -18 : 8)})`}>
-              <path d="M-75,65 Q-45,-15 0,-28 Q45,-15 75,65 Z" fill={ground} opacity="0.95" />
-              <circle cx="-16" cy="-4" r="5" fill={accent} />
-              <circle cx="16" cy="-4" r="5" fill={accent} />
-            </g>
-          ))}
-        </g>
-      );
-
-    case 'sky_flock':
-      return (
-        <g>
-          {/* Swooping massive winged predators across sky */}
-          {[210, 440, 620, 820, 1010].map((x, i) => {
-            const y = 95 + (i % 3) * 48;
-            const s = 34 + (i % 2) * 18;
-            return (
-              <path
-                key={i}
-                d={`M${x - s},${y + 12} Q${x - s * 0.45},${y - 24} ${x},${y} Q${x + s * 0.45},${y - 24} ${x + s},${y + 12} Q${x},${y - 6} ${x - s},${y + 12} Z`}
-                fill={ground}
-                stroke={accent}
-                strokeWidth="1.5"
-                opacity="0.9"
-              />
-            );
-          })}
-        </g>
-      );
-
-    case 'abyssal_surge':
-      return (
-        <g>
-          {/* Rising eldritch/sea tentacles & surging dark tide */}
-          {[210, 420, 780, 990].map((x, i) => (
-            <path
-              key={i}
-              d={`M${x},400 Q${x + (i % 2 === 0 ? 55 : -55)},275 ${x + (i % 2 === 0 ? -25 : 25)},145 Q${x + (i % 2 === 0 ? 15 : -15)},255 ${x + 36},400 Z`}
-              fill={ground}
-              stroke={accent}
-              strokeWidth="2.5"
-              opacity="0.92"
-            />
-          ))}
-          <ellipse cx="600" cy="365" rx="440" ry="48" fill={accent2} opacity="0.34" />
-        </g>
-      );
-
-    case 'magic_vortex':
-      return (
-        <g>
-          {/* Arcane spiraling vortex & runic circle */}
-          <circle cx="600" cy="185" r="128" fill={accent} opacity="0.18" stroke={accent} strokeWidth="3.5" strokeDasharray="12 8" />
-          <circle cx="600" cy="185" r="88" fill={accent2} opacity="0.22" stroke={accent2} strokeWidth="2.5" />
-          <polygon points="600,72 698,242 502,242" fill="none" stroke={accent} strokeWidth="2.5" opacity="0.72" />
-          <polygon points="600,298 698,128 502,128" fill="none" stroke={accent2} strokeWidth="2.5" opacity="0.72" />
-        </g>
-      );
-
-    case 'stampede_rush':
-      return (
-        <g>
-          {/* Dust clouds & charging horned silhouettes */}
-          <ellipse cx="600" cy="338" rx="560" ry="62" fill={accent2} opacity="0.32" />
-          {[190, 390, 600, 810, 1010].map((x, i) => (
-            <g key={i} transform={`translate(${x},${302 + (i % 2) * 14})`} fill={ground} opacity="0.92">
-              <ellipse cx="0" cy="15" rx="48" ry="26" />
-              <circle cx="38" cy="2" r="15" />
-              <path d="M44,-10 Q60,-28 50,-32" fill="none" stroke={accent} strokeWidth="4" />
-            </g>
-          ))}
+          {/* Massive constricting energy hemisphere sealing in the central landmark */}
+          <path d="M0,295 L260,245 L520,285 L840,240 L1200,288 L1200,400 L0,400 Z" fill={gDark} />
+          <path d="M135,335 A465,305 0 0,1 1065,335" fill={accent} fillOpacity="0.16" stroke={accent} strokeWidth="6" />
+          <path d="M250,335 A350,232 0 0,1 950,335" fill="none" stroke={accent2} strokeWidth="3" strokeDasharray="18 10" />
+          <polygon points="555,310 600,195 645,310" fill={accent2} opacity="0.85" />
         </g>
       );
 
@@ -1130,109 +729,165 @@ function renderMotif(
     default:
       return (
         <g>
-          {/* Jagged exploding crystal spires */}
-          {[160, 340, 600, 860, 1040].map((x, i) => (
-            <polygon
-              key={i}
-              points={`${x - 36},400 ${x},${135 + (i % 2) * 65} ${x + 36},400`}
-              fill={i % 2 === 0 ? accent : accent2}
-              opacity="0.46"
-              stroke="#FFFFFF"
-              strokeWidth="2"
-            />
-          ))}
+          {/* Towering prismatic crystal spire chamber / kaleidoscopic cathedral */}
+          {[95, 220, 365, 535, 685, 835, 980, 1105].map((x, i) => {
+            const topY = 55 + ((i * 43 + seed * 13) % 145);
+            const w = 36 + (i % 3) * 18;
+            return (
+              <g key={i}>
+                <polygon points={`${x},345 ${x + w / 2},${topY} ${x + w},345`} fill={i % 2 === 0 ? accent : accent2} opacity="0.72" />
+                <polygon points={`${x + w / 2},${topY} ${x + w},345 ${x + w * 0.62},345`} fill={gDark} opacity="0.52" />
+              </g>
+            );
+          })}
+          {category === 'final' && (
+            <circle cx="600" cy="170" r="95" fill="none" stroke="#FFFFFF" strokeWidth="3" opacity="0.65" />
+          )}
+          <rect x="0" y="330" width="1200" height="70" fill={gDark} />
         </g>
       );
   }
 }
 
-interface MegaBiomeBannerVisualProps {
+export const MegaBiomeBannerVisual: React.FC<{
   kind: string;
   isNight: boolean;
-}
-
-export const MegaBiomeBannerVisual: React.FC<MegaBiomeBannerVisualProps> = ({
-  kind,
-  isNight,
-}) => {
+  bannerStyle?: BannerStyle;
+}> = ({ kind, isNight, bannerStyle = 'realistic' }) => {
   const entry = MEGA_BANNER_SCENES[kind];
-  if (!entry) return null;
+  const scene = entry?.scene;
+  const isGodzillaKey = kind.includes('godzilla_tokyo');
 
-  const { backdrop, scene } = entry;
-  const rng = makeRng(scene.seed);
-  const safeId = kind.replace(/[^a-zA-Z0-9_-]/g, '_');
-  const skyGradId = `mb_sky_${safeId}`;
-  const glowGradId = `mb_glow_${safeId}`;
-  const celX = 240 + Math.round(rng() * 720);
-  const celY = 72 + Math.round(rng() * 78);
+  if (!scene && !isGodzillaKey) return null;
 
-  const stars = Array.from({ length: 24 }).map((_, i) => ({
-    x: Math.round(rng() * 1200),
-    y: Math.round(rng() * 210),
-    r: 1 + rng() * 1.8,
-    o: 0.28 + rng() * 0.52,
-    key: i,
-  }));
+  const h = hashKey(kind);
+  const effectiveSeed = (scene?.seed ?? 1) + (h % 997);
+  const safeId = `mb_${kind.replace(/[^a-zA-Z0-9]/g, '_')}_${bannerStyle}`;
+  const isRealistic = bannerStyle === 'realistic';
+
+  // Per-scene unique sky shift so no two banners inside the same biome have identical sky gradients
+  const shiftT = ((h % 7) * 0.06);
+  const baseTop = scene?.skyTop ?? '#081020';
+  const baseMid = scene?.skyMid ?? '#172542';
+  const baseBot = scene?.skyBot ?? '#3B1E28';
+  const accent = scene?.accent ?? '#38BDF8';
+  const accent2 = scene?.accent2 ?? '#F97316';
+  const ground = scene?.ground ?? '#0B111E';
+
+  const skyTop = isNight ? mixHex(baseTop, '#04070E', 0.45) : mixHex(baseTop, accent2, shiftT * 0.45);
+  const skyMid = isNight ? mixHex(baseMid, '#091122', 0.4) : mixHex(baseMid, accent, shiftT * 0.55);
+  const skyBot = isNight ? mixHex(baseBot, '#111827', 0.35) : mixHex(baseBot, accent2, shiftT * 0.4);
 
   return (
-    <div className="relative w-full h-full overflow-hidden">
-      <svg
-        viewBox="0 0 1200 400"
-        preserveAspectRatio="xMidYMid slice"
-        className="w-full h-full block"
-        aria-label={`${entry.biomeName} — ${scene.label}`}
-      >
-        <defs>
-          <linearGradient id={skyGradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={scene.skyTop} />
-            <stop offset="56%" stopColor={scene.skyMid} />
-            <stop offset="100%" stopColor={scene.skyBot} />
-          </linearGradient>
-          <radialGradient id={glowGradId} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor={scene.accent} stopOpacity="0.65" />
-            <stop offset="55%" stopColor={scene.accent2} stopOpacity="0.22" />
-            <stop offset="100%" stopColor={scene.skyMid} stopOpacity="0" />
-          </radialGradient>
-        </defs>
+    <svg
+      viewBox="0 0 1200 400"
+      preserveAspectRatio="xMidYMid slice"
+      className="w-full h-full"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={`${safeId}_sky`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={skyTop} />
+          <stop offset="56%" stopColor={skyMid} />
+          <stop offset="100%" stopColor={skyBot} />
+        </linearGradient>
 
-        {/* Layer 1: Sky gradient, celestial glow, atmospheric stars */}
-        <rect width="1200" height="400" fill={`url(#${skyGradId})`} />
-        <circle cx={celX} cy={celY} r="185" fill={`url(#${glowGradId})`} />
-        <circle cx={celX} cy={celY} r="32" fill={scene.accent} opacity="0.45" />
-        <g>
-          {stars.map((s) => (
-            <circle key={s.key} cx={s.x} cy={s.y} r={s.r} fill="#FFFFFF" opacity={s.o} />
+        {isRealistic && (
+          <>
+            <radialGradient
+              id={`${safeId}_sunhalo`}
+              cx={`${25 + (h % 55)}%`}
+              cy={`${18 + (h % 28)}%`}
+              r="55%"
+            >
+              <stop offset="0%" stopColor={accent} stopOpacity="0.48" />
+              <stop offset="45%" stopColor={accent2} stopOpacity="0.18" />
+              <stop offset="100%" stopColor={skyTop} stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id={`${safeId}_haze`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={skyBot} stopOpacity="0" />
+              <stop offset="68%" stopColor={skyBot} stopOpacity="0.28" />
+              <stop offset="100%" stopColor="#04070D" stopOpacity="0.68" />
+            </linearGradient>
+            <radialGradient id={`${safeId}_vignette`} cx="50%" cy="50%" r="68%">
+              <stop offset="55%" stopColor="#000000" stopOpacity="0" />
+              <stop offset="100%" stopColor="#000000" stopOpacity="0.48" />
+            </radialGradient>
+            <filter id={`${safeId}_clouds`} x="-10%" y="-10%" width="120%" height="120%">
+              <feTurbulence
+                type="fractalNoise"
+                baseFrequency="0.008 0.022"
+                numOctaves="4"
+                seed={effectiveSeed % 99}
+              />
+              <feColorMatrix
+                type="matrix"
+                values="1 0 0 0 0.1  0 1 0 0 0.1  0 0 1 0 0.12  0 0 0 0.24 0"
+              />
+            </filter>
+            <filter id={`${safeId}_softglow`}>
+              <feGaussianBlur stdDeviation="12" />
+            </filter>
+          </>
+        )}
+      </defs>
+
+      {/* Sky Canvas */}
+      <rect width="1200" height="400" fill={`url(#${safeId}_sky)`} />
+
+      {/* Realistic Atmospheric Volumetric Clouds & Sun Scattering */}
+      {isRealistic && (
+        <>
+          <rect width="1200" height="400" fill={`url(#${safeId}_sunhalo)`} />
+          <rect width="1200" height="270" filter={`url(#${safeId}_clouds)`} opacity="0.85" />
+        </>
+      )}
+
+      {/* Celestial Stars for Night or Space */}
+      {isNight && (
+        <g fill="#F8FAFC" opacity="0.65">
+          {Array.from({ length: 24 }).map((_, i) => (
+            <circle
+              key={i}
+              cx={((i * 157 + effectiveSeed * 29) % 1180) + 10}
+              cy={((i * 67 + effectiveSeed * 17) % 165) + 12}
+              r={(i % 3 === 0 ? 2 : 1.1)}
+            />
           ))}
         </g>
+      )}
 
-        {/* Layer 2: Bespoke biome architectural / landscape horizon */}
-        {renderBackdrop(backdrop, scene.accent, scene.accent2, scene.ground, scene.seed)}
+      {/* Scene Composition (100% unique per location / event / final event) */}
+      {isGodzillaKey
+        ? renderGodzillaBannerScene(kind, accent, accent2, ground, effectiveSeed, isRealistic)
+        : renderUniqueSceneComposition(
+            scene!.motif,
+            scene!.category,
+            accent,
+            accent2,
+            ground,
+            effectiveSeed,
+            isRealistic
+          )}
 
-        {/* Ground base strip */}
-        <path
-          d="M0,335 Q300,312 600,335 Q900,312 1200,335 L1200,400 L0,400 Z"
-          fill={scene.ground}
-          opacity="0.86"
-        />
+      {/* Realistic Cinematic Depth Haze, Rim Glow & Vignette */}
+      {isRealistic && (
+        <>
+          <ellipse
+            cx={600 + ((h % 5) - 2) * 90}
+            cy="265"
+            rx="440"
+            ry="62"
+            fill={accent}
+            opacity="0.16"
+            filter={`url(#${safeId}_softglow)`}
+          />
+          <rect width="1200" height="400" fill={`url(#${safeId}_haze)`} />
+          <rect width="1200" height="400" fill={`url(#${safeId}_vignette)`} />
+        </>
+      )}
 
-        {/* Layer 3: Bespoke scene/event focal artwork */}
-        {renderMotif(scene.motif, scene.accent, scene.accent2, scene.ground, scene.seed)}
-
-        {/* Night darkening veil for location scenes */}
-        {isNight && scene.category === 'location' && (
-          <rect width="1200" height="400" fill="#040814" opacity="0.48" />
-        )}
-
-        {/* Subtle cinematic vignette */}
-        <rect
-          width="1200"
-          height="400"
-          fill="none"
-          stroke="#000000"
-          strokeWidth="24"
-          opacity="0.24"
-        />
-      </svg>
-    </div>
+      {isNight && <rect width="1200" height="400" fill="#030712" opacity={isRealistic ? 0.34 : 0.28} />}
+    </svg>
   );
 };

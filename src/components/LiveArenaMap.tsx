@@ -34,6 +34,7 @@ import {
   ArenaThemeId,
   LocationId,
   PageWeatherState,
+  SimulationPage,
   TeamSnapshot,
   TributeSnapshot,
 } from '../engine/types';
@@ -59,6 +60,9 @@ interface LiveArenaMapProps {
   startTeams?: TeamSnapshot[];
   activeWeather?: PageWeatherState;
   arenaThemeId?: ArenaThemeId;
+  kaijuMapState?: SimulationPage['kaijuMapState'];
+  biomeMapOverlay?: SimulationPage['biomeMapOverlay'];
+  startBiomeMapOverlay?: SimulationPage['startBiomeMapOverlay'];
   selectedRegion: LocationId | 'all';
   onSelectRegion: (loc: LocationId | 'all') => void;
   tributeGlowsById?: Map<string, TributeGlowColor[]>;
@@ -280,6 +284,12 @@ function MapGlowIcon({ color }: { color: TributeGlowColor }) {
       return <Heart className={cls} aria-label="Romance" />;
     case 'alliance':
       return <Users className={cls} aria-label="Alliance" />;
+    case 'thing':
+      return <Skull className={cls} aria-label="Assimilated by The Thing" />;
+    case 'borg':
+      return <Skull className={cls} aria-label="Hive-Mind / Undead" />;
+    case 'cursed':
+      return <Sparkles className={cls} aria-label="Biome Effect" />;
   }
 }
 
@@ -290,6 +300,9 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
   startTeams,
   activeWeather,
   arenaThemeId,
+  kaijuMapState,
+  biomeMapOverlay,
+  startBiomeMapOverlay,
   selectedRegion,
   onSelectRegion,
   tributeGlowsById,
@@ -307,6 +320,10 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
     phaseViewMode === 'start' && startTeams ? startTeams : teams;
   const activeGlowsById =
     phaseViewMode === 'start' ? startGlowsById : tributeGlowsById;
+  const activeBiomeOverlay =
+    phaseViewMode === 'start' && startBiomeMapOverlay
+      ? startBiomeMapOverlay
+      : biomeMapOverlay;
 
   const living = activeRoster.filter((t) => t.alive);
   const theme = getArenaTheme(arenaThemeId);
@@ -568,6 +585,19 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
               </span>
             </div>
           )}
+          {activeBiomeOverlay?.bannerTitle && (
+            <div className="rounded-lg border border-[#D4AF37]/40 bg-[#D4AF37]/[0.08] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-1.5 font-semibold text-[#FDE68A]">
+                <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                <span>{activeBiomeOverlay.bannerTitle}</span>
+              </div>
+              {activeBiomeOverlay.bannerDetail && (
+                <span className="text-[11px] text-[#CBD5E1]">
+                  {activeBiomeOverlay.bannerDetail}
+                </span>
+              )}
+            </div>
+          )}
           <div
             className={`grid gap-2.5 ${
               showAllTributes
@@ -639,6 +669,67 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                       Active: {activeWeather.hazardName}
                     </div>
                   )}
+
+                  {kaijuMapState?.godzillaAlive && kaijuMapState.godzillaLocation === reg.id && (
+                    <div className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#0284C7]/25 border border-[#38BDF8]/70 text-[10px] font-mono font-bold text-[#7DD3FC]">
+                      <Flame className="w-3 h-3 text-[#38BDF8] shrink-0" />
+                      <span>GODZILLA PRESENT</span>
+                    </div>
+                  )}
+
+                  {kaijuMapState?.guestKaiju && kaijuMapState.guestKaiju.location === reg.id && (
+                    <div className="mt-1 ml-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#EA580C]/25 border border-[#FB923C]/70 text-[10px] font-mono font-bold text-[#FDBA74]">
+                      <Flame className="w-3 h-3 text-[#FB923C] shrink-0" />
+                      <span>KAIJU: {kaijuMapState.guestKaiju.name.toUpperCase()}</span>
+                    </div>
+                  )}
+
+                  {activeBiomeOverlay && (() => {
+                    const secOverlay = activeBiomeOverlay.sectorOverlays[reg.id];
+                    const regEntities = activeBiomeOverlay.entities.filter(
+                      (e) => e.location === reg.id
+                    );
+                    if ((!secOverlay || secOverlay.badges.length === 0) && regEntities.length === 0) {
+                      return null;
+                    }
+                    return (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {secOverlay?.badges.map((b, idx) => (
+                          <span
+                            key={`sec_${idx}`}
+                            className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border ${
+                              b.tone === 'danger'
+                                ? 'bg-[#EF4444]/20 border-[#EF4444]/60 text-[#FCA5A5]'
+                                : b.tone === 'warn'
+                                ? 'bg-[#F59E0B]/20 border-[#F59E0B]/60 text-[#FDE68A]'
+                                : b.tone === 'magic'
+                                ? 'bg-[#A855F7]/20 border-[#A855F7]/60 text-[#E9D5FF]'
+                                : 'bg-[#38BDF8]/15 border-[#38BDF8]/50 text-[#BAE6FD]'
+                            }`}
+                          >
+                            {b.label}
+                          </span>
+                        ))}
+                        {regEntities.map((ent) => (
+                          <span
+                            key={ent.id}
+                            title={ent.detail ?? ent.name}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border bg-[#0F1419]/85"
+                            style={{
+                              borderColor: `${ent.colorHex}99`,
+                              color: ent.colorHex,
+                            }}
+                          >
+                            <span
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{ backgroundColor: ent.colorHex }}
+                            />
+                            {ent.name}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
 
                   <div className="mt-1.5 text-[11px] text-[#94A3B8] font-mono tabular-nums">
                     {teamsInRegion.length > 0 && (

@@ -1,4 +1,5 @@
 import { MEGA_BIOME_ARMORS, MEGA_BIOME_WEAPONS } from './biomes/megaWeaponsAndArmors';
+import { FRANCHISE_BIOME_ARMORS, FRANCHISE_BIOME_WEAPONS } from './biomes/franchiseWeaponsAndArmors';
 
 export type Pronouns = 'he/him' | 'she/her' | 'they/them';
 export type Morality = 'good' | 'neutral' | 'evil';
@@ -62,7 +63,88 @@ export type ArenaThemeId =
   | 'wizard_school'
   | 'cyber_grid'
   | 'mad_max'
-  | 'candyland';
+  | 'candyland'
+  // The Capitol (Mockingjay) & 35 New Franchise, Middle-Earth & Fantasy Biomes
+  | 'capitol_city'
+  | 'star_wars_tatooine'
+  | 'star_trek_enterprise'
+  | 'halo_ring'
+  | 'shreks_swamp'
+  | 'mortal_kombat_outworld'
+  | 'springfield'
+  | 'matrix_construct'
+  | 'godzilla_tokyo'
+  | 'xmen_mansion'
+  | 'spiderman_nyc'
+  | 'marvel_universe'
+  | 'batman_gotham'
+  | 'green_lantern_oa'
+  | 'dc_universe'
+  | 'lotr_shire'
+  | 'lotr_rivendell'
+  | 'lotr_minas_tirith'
+  | 'lotr_moria'
+  | 'lotr_lothlorien'
+  | 'lotr_helms_deep'
+  | 'lotr_edoras'
+  | 'lotr_mordor'
+  | 'lotr_erebor'
+  | 'lotr_mirkwood'
+  | 'lotr_laketown'
+  | 'lotr_isengard'
+  | 'grimm_fairytale'
+  | 'wonderland'
+  | 'nutcracker_kingdom'
+  | 'abandoned_subway'
+  | 'celestial_heavens'
+  | 'hades_underworld'
+  | 'giant_house'
+  | 'elemental_kingdom'
+  | 'giant_insect_hive'
+  // 10 New Expansion Biomes (Wave 2 — 100 Biomes Total)
+  | 'dune_arrakis'
+  | 'fallout_wasteland'
+  | 'the_backrooms'
+  | 'zelda_hyrule'
+  | 'monster_tamer'
+  | 'living_leviathan'
+  | 'sinking_ocean_liner'
+  | 'microscopic_petri'
+  | 'abandoned_waterpark'
+  | 'alcatraz_prison';
+
+export type BiomeCategory =
+  | 'original'
+  | 'hunger_games_natural'
+  | 'historical_myth'
+  | 'scifi_apocalyptic'
+  | 'fantasy_horror'
+  | 'middle_earth'
+  | 'franchise_worlds'
+  | 'holiday_whimsical';
+
+export type SuperpowerMode =
+  | 'xmen'
+  | 'marvel'
+  | 'dc'
+  | 'green_lantern'
+  | 'elemental'
+  | 'spiderman'
+  | 'batman'
+  | 'mortal_kombat';
+
+export type GodzillaFinalEventId =
+  | 'destoroyah'
+  | 'spacegodzilla'
+  | 'oxygen_destroyer'
+  | 'burning_godzilla';
+
+export interface ActiveGuestKaijuState {
+  id: string;
+  name: string;
+  location: LocationId;
+}
+
 export type ArenaThemeSelection = ArenaThemeId | 'random';
 export type TrainingScoreVariance = 'tight' | 'standard' | 'wild';
 export type BiomeTwistIntensity = 'off' | 'standard' | 'intense';
@@ -482,8 +564,205 @@ export interface TributeState {
     reason: string;
   } | null;
 
+  // Deep biome special systems: Arctic Horror "The Thing" & Superpower Origin Stories
+  isAssimilatedThing?: boolean;
+  thingRevealed?: boolean;
+  isInfiltratorThing?: boolean;
+  powerName?: string;
+  powerCategory?: string;
+  powerDescription?: string;
+  powerLevel?: number; // 0..12
+  lanternColor?: string;
+  elementType?: string;
+  powerEvolutions?: string[];
+  biomeState?: BiomeTributeState;
+  biomeTags?: string[];
+
   // Cumulative career stats for end-of-game trophies
   stats: TributeCareerStats;
+}
+
+export interface BiomeTributeState {
+  // Capitol
+  hasHolo?: boolean;
+  // Star Wars
+  forceAlignment?: 'light' | 'dark';
+  // Star Trek
+  isRedshirt?: boolean;
+  isBorgAssimilated?: boolean;
+  // Halo
+  energyShieldUp?: boolean;
+  isFloodInfected?: boolean;
+  // Matrix
+  isRedPillAwakened?: boolean;
+  possessedByAgent?: boolean;
+  // Springfield
+  mutation?: 'three_eyes' | 'glowing_skin';
+  // Shrek
+  sidekick?: 'Donkey' | 'Puss in Boots' | 'Gingy';
+  // Cyberpunk
+  cyberware?: string[];
+  cyberpsychosis?: number;
+  isCyberpsycho?: boolean;
+  // Machine Wasteland
+  isTerminator?: boolean;
+  terminatorExposed?: boolean;
+  // Zombie Apocalypse
+  zombieBiteStage?: number; // 0 = clean, 1 = incubating, 2 = turning
+  isZombieWalker?: boolean;
+  // Orbital Station
+  hasEvaSuit?: boolean;
+  // Middle-Earth
+  hasOneRing?: boolean;
+  ringCorruption?: number; // 0..100
+  hasPalantir?: boolean;
+  elvenGift?: 'Lembas Bread' | 'Elven Cloak' | 'Phial of Galadriel';
+  // Haunted Castle
+  isVampire?: boolean;
+  isWerewolf?: boolean;
+  werewolfTransformed?: boolean;
+  // Lovecraft
+  forbiddenTomes?: number;
+  eldritchWorshipper?: boolean;
+  // Wizard School
+  wizardHouse?: 'Gryffindor' | 'Slytherin' | 'Ravenclaw' | 'Hufflepuff';
+  spellTier?: number;
+  usedUnforgivable?: boolean;
+  // Hades Underworld
+  styxInvulnerable?: boolean;
+  achillesHeel?: 'ranged' | 'fire' | 'betrayal' | 'blade';
+  resurrectedByHades?: boolean;
+  // Celestial Heavens
+  angelStatus?: 'blessed' | 'fallen';
+  // Wonderland
+  sizeState?: 'tiny' | 'normal' | 'giant';
+  queenBountyTarget?: boolean;
+  // Grimm Fairytale
+  sleepingCurse?: boolean;
+  frogCurse?: boolean;
+  // Giant Insect Hive
+  pheromoneDisguise?: boolean;
+  royalJellyBoost?: number;
+  // Mirror Citadel
+  mirrorCloneActive?: boolean;
+  // Wild West / Roaring Twenties
+  wantedBounty?: number;
+  // Pirate Cove
+  treasureMapPieces?: number;
+  cursedAztecGold?: boolean;
+  // Warzone
+  killstreakTier?: number;
+  uavActive?: boolean;
+  shellshocked?: boolean;
+  // Jurassic Caldera
+  raptorMarked?: boolean;
+  // North Pole
+  naughtyScore?: number; // >0 nice, <0 naughty
+  // Cursed Fairground
+  carnivalTickets?: number;
+  cursedMask?: boolean;
+  // Emerald Leprechaun Isles
+  wishesRemaining?: number;
+  cursedLuck?: boolean;
+  // Nutcracker Toy Kingdom
+  windUpTension?: number; // 0..100
+  // Dune: Arrakis
+  spiceLevel?: number; // 0..100 (blue-within-blue prescience)
+  hasStillsuit?: boolean;
+  // Fallout: Capital Wasteland
+  rads?: number; // 0..100
+  isGhoulified?: boolean;
+  hasPowerArmor?: boolean;
+  vatsReady?: boolean;
+  // The Backrooms
+  almondWaterCount?: number;
+  noclipCount?: number;
+  // Zelda: Hyrule
+  heartContainers?: number; // extra vitality charges
+  championBlessing?: 'Mipha’s Grace' | 'Daruk’s Protection' | 'Urbosa’s Fury' | 'Revali’s Gale';
+  // Monster-Tamer Wilderness
+  partnerMonster?: string;
+  partnerStage?: number; // 1 = Rookie, 2 = Evolved, 3 = Apex
+  // Inside a Living Leviathan
+  immuneMarked?: boolean;
+  // Sinking Luxury Ocean Liner
+  hasLifejacket?: boolean;
+  // Microscopic Petri Dish
+  biofilmArmor?: boolean;
+  atpCharges?: number;
+  // Abandoned Waterpark & Pier
+  arcadeTokens?: number;
+  // Alcatraz Island Penitentiary
+  escapeRaftParts?: number; // 0..3
+  contrabandItem?: string;
+}
+
+export interface BiomeMapEntity {
+  id: string;
+  name: string;
+  location: LocationId;
+  colorHex: string;
+  icon: 'ring' | 'beast' | 'ghost' | 'borg' | 'flood' | 'giant' | 'dino' | 'army' | 'clone' | 'krampus';
+  detail?: string;
+}
+
+export interface BiomeSectorOverlay {
+  badges: { label: string; tone: 'danger' | 'warn' | 'info' | 'magic' }[];
+}
+
+export interface BiomeMapOverlayState {
+  bannerTitle?: string;
+  bannerDetail?: string;
+  entities: BiomeMapEntity[];
+  sectorOverlays: Partial<Record<LocationId, BiomeSectorOverlay>>;
+}
+
+export interface ArenaBiomeSystemState {
+  initialized?: boolean;
+  // Capitol Holo Pods
+  capitolPods?: Record<LocationId, { hidden: string[]; triggered: string[] }>;
+  // Orbital Station Oxygen (0..100)
+  sectorOxygen?: Record<LocationId, number>;
+  // Middle-Earth One Ring & Deep Noise
+  oneRingLocation?: LocationId | null;
+  oneRingHolderId?: string | null;
+  nazgulLocation?: LocationId | null;
+  deepNoiseMeter?: number; // 0..100 (Moria Balrog / Erebor Smaug)
+  awakenedBossName?: string | null;
+  awakenedBossLocation?: LocationId | null;
+  // Roaming Biome Entities
+  shrekLocation?: LocationId | null;
+  giantLocation?: LocationId | null;
+  trexLocation?: LocationId | null;
+  mouseKingLocation?: LocationId | null;
+  krampusLocation?: LocationId | null;
+  // Flood / Borg outbreak flags
+  borgOutbreakActive?: boolean;
+  floodOutbreakActive?: boolean;
+  // Lovecraft portals
+  eldritchPortals?: LocationId[];
+  // Mirror Citadel gravity orientation
+  gravityDirection?: 'Normal' | 'Inverted' | 'Sideways (East)' | 'Zero-G Spiral';
+  // Hades bargain tracking (once per game)
+  hadesBargainClaimed?: boolean;
+  // Wonderland Queen bounty
+  queenBountyTargetId?: string | null;
+  // Mortal Kombat tournament counter
+  mkDuelCount?: number;
+  // Wave 2 Biome System States
+  sandwormLocation?: LocationId | null;
+  wormsignLevel?: number; // 0..100 (Dune)
+  backroomsEntityLocation?: LocationId | null;
+  hyruleBloodMoonCount?: number;
+  leviathanImmuneAlert?: number; // 0..100
+  macrophageLocation?: LocationId | null;
+  oceanFloodLevel?: number; // 0..100 (0-25 Boiler, 25-50 Ballroom, 50-75 Promenade, 75+ Boat Deck)
+  floodedDecks?: LocationId[];
+  tardigradeLocation?: LocationId | null;
+  pipetteTargetSector?: LocationId | null;
+  waterparkPowerOn?: boolean;
+  animatronicLocation?: LocationId | null;
+  searchlightLocation?: LocationId | null;
 }
 
 export type HateReasonKind =
@@ -759,6 +1038,7 @@ export interface SimulationConfig {
   weaponSpawns: number; // 0..48 (default 8/16/24/32)
   armorSpawns: number; // 0..48 (default 4/8/12/16)
   noWeaponsOrArmor?: boolean; // when true, pure hand-to-hand combat (no weapons or armor anywhere)
+  biomeWeaponsOnly?: boolean; // when true, strictly spawn/scavenge/donate biome-signature weapons only
   teamSizeCap: number; // 1..48 (default 6)
   romanceRateMultiplier: number; // 0, 0.5, 1..10 (default 2)
   horninessChance: number; // 0..100 step 5 (default 40)
@@ -845,6 +1125,7 @@ export function getDefaultSimulationConfig(
     weaponSpawns: getDefaultWeaponSpawns(tributesPerDistrict),
     armorSpawns: getDefaultArmorSpawns(tributesPerDistrict),
     noWeaponsOrArmor: false,
+    biomeWeaponsOnly: false,
     teamSizeCap: getDefaultTeamSizeCap(tributesPerDistrict),
     romanceRateMultiplier: 2,
     horninessChance: 40,
@@ -909,6 +1190,7 @@ export interface LogEntry {
   betrayerIds?: string[];
   donationRecipientIds?: string[];
   orangeEventIds?: string[];
+  assimilatedIds?: string[];
   breakupLeftIds?: string[];
   breakupStayedIds?: string[];
   partyGroups?: {
@@ -1019,6 +1301,18 @@ export interface TributeSnapshot {
   hasCapitolBounty?: boolean;
   capitolBountyReason?: string | null;
   causeOfDeath: string | null;
+  isAssimilatedThing?: boolean;
+  thingRevealed?: boolean;
+  isInfiltratorThing?: boolean;
+  powerName?: string;
+  powerCategory?: string;
+  powerDescription?: string;
+  powerLevel?: number;
+  lanternColor?: string;
+  elementType?: string;
+  powerEvolutions?: string[];
+  biomeState?: BiomeTributeState;
+  biomeTags?: string[];
   gameBadgeStats?: TributeGameBadgeStats;
   earnedBadgesThisGame?: TributeBadgeId[];
 }
@@ -1297,6 +1591,17 @@ export interface SimulationPage {
   bloodMoonTotalKills?: number;
   direWolvesSlain?: number;
   isFullVictorQuell?: boolean;
+  isOriginStoriesPage?: boolean;
+  kaijuMapState?: {
+    godzillaLocation: LocationId | null;
+    godzillaAlive: boolean;
+    guestKaiju: ActiveGuestKaijuState | null;
+  };
+  godzillaFinalEventId?: GodzillaFinalEventId | null;
+  godzillaEpilogueText?: string;
+  godzillaResultBannerKey?: string;
+  biomeMapOverlay?: BiomeMapOverlayState;
+  startBiomeMapOverlay?: BiomeMapOverlayState;
 }
 
 export type PendingPhase =
@@ -1398,6 +1703,18 @@ export interface EngineState {
   sameDistrictRuleRevoked?: boolean;
   gamemakerTwoVictorOutcome?: 'honored' | 'revoked' | null;
   preGameRelationsApplied?: boolean;
+  // Godzilla Kaiju Ecosystem State
+  godzillaLocation?: LocationId | null;
+  godzillaAlive?: boolean;
+  activeGuestKaiju?: ActiveGuestKaijuState | null;
+  godzillaFinalEventId?: GodzillaFinalEventId | null;
+  godzillaEpilogueText?: string;
+  godzillaResultBannerKey?: string;
+  godzillaKaijuSpawnedIds?: string[];
+  // Arctic Horror "The Thing" State
+  arcticThingInitialized?: boolean;
+  // All 34 Deep Biome Mechanics State
+  biomeSystemState?: ArenaBiomeSystemState;
   treeStandoffs?: TreeStandoffState[];
   lastFallenIntoMuttsOrFish?: {
     tributeId: string;
@@ -2236,6 +2553,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
     traitDescription: 'Broadhead hunting arrows pierce 1 armor tier',
   },
   ...MEGA_BIOME_WEAPONS,
+  ...FRANCHISE_BIOME_WEAPONS,
 };
 
 export const ARMORS: Record<string, ArmorDef> = {
@@ -2297,6 +2615,7 @@ export const ARMORS: Record<string, ArmorDef> = {
   wildebeest_vest: { id: 'wildebeest_vest', name: 'Wildebeest-Hide Vest', tier: 2 },
   bronze_sun_scale: { id: 'bronze_sun_scale', name: 'Bronze Sun-Scale Mail', tier: 3 },
   ...MEGA_BIOME_ARMORS,
+  ...FRANCHISE_BIOME_ARMORS,
 };
 
 export const LOCATION_LABELS: Record<LocationId, string> = {

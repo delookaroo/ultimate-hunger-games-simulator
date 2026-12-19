@@ -1150,6 +1150,8 @@ export function hasAllTributeBadges(badges: TributeBadgeId[] | undefined): boole
   );
 }
 
+export type SeenEndingType = 'solo' | 'dual' | 'none';
+
 export interface UserAchievementsStore {
   unlocked: Record<string, string>; // achievementId -> ISO timestamp
   unlockedGameNumbers?: Record<string, number>; // achievementId -> game number when unlocked
@@ -1158,6 +1160,8 @@ export interface UserAchievementsStore {
   seenFinalEvents: string[];
   seenTrophyIds: string[];
   completedBiomes?: ArenaThemeId[];
+  unlockedThemeIds?: string[];
+  seenEndingTypes?: SeenEndingType[];
 }
 
 const ACHIEVEMENTS_STORAGE_KEY = 'uhg_user_achievements_v1';
@@ -1171,6 +1175,8 @@ export function createEmptyAchievementsStore(): UserAchievementsStore {
     seenFinalEvents: [],
     seenTrophyIds: [],
     completedBiomes: [],
+    unlockedThemeIds: [],
+    seenEndingTypes: [],
   };
 }
 
@@ -1188,6 +1194,7 @@ export function loadUserAchievements(): UserAchievementsStore {
         }
       }
     }
+    const validEndings = new Set<SeenEndingType>(['solo', 'dual', 'none']);
     return {
       unlocked:
         parsed.unlocked && typeof parsed.unlocked === 'object' ? { ...parsed.unlocked } : {},
@@ -1201,6 +1208,24 @@ export function loadUserAchievements(): UserAchievementsStore {
       seenTrophyIds: Array.isArray(parsed.seenTrophyIds) ? [...parsed.seenTrophyIds] : [],
       completedBiomes: Array.isArray(parsed.completedBiomes)
         ? Array.from(new Set(parsed.completedBiomes))
+        : [],
+      unlockedThemeIds: Array.isArray(parsed.unlockedThemeIds)
+        ? Array.from(
+            new Set(
+              parsed.unlockedThemeIds.filter(
+                (id): id is string => typeof id === 'string' && id.trim().length > 0
+              )
+            )
+          )
+        : [],
+      seenEndingTypes: Array.isArray(parsed.seenEndingTypes)
+        ? Array.from(
+            new Set(
+              parsed.seenEndingTypes.filter((e): e is SeenEndingType =>
+                validEndings.has(e as SeenEndingType)
+              )
+            )
+          )
         : [],
     };
   } catch {
@@ -1222,17 +1247,53 @@ export function resetUserAchievements(): UserAchievementsStore {
   return empty;
 }
 
-export interface ExportedAchievementsPayload {
-  format: 'uhg-achievements-v1';
-  exportedAt: string;
-  store: UserAchievementsStore;
+export interface ExportedThemeUnlockInfo {
+  unlockedThemeIds: string[];
+  completedBiomes: ArenaThemeId[];
+  activeThemeId?: string;
 }
 
-export function exportUserAchievementsJson(store: UserAchievementsStore): string {
+export interface ExportedAchievementsPayload {
+  format: 'uhg-achievements-v1' | 'uhg-achievements-v2';
+  exportedAt: string;
+  store: UserAchievementsStore;
+  themes?: ExportedThemeUnlockInfo;
+}
+
+export function exportUserAchievementsJson(
+  store: UserAchievementsStore,
+  themeInfo?: ExportedThemeUnlockInfo
+): string {
+  const validBiomeSet = new Set<string>(Object.keys(ARENA_THEMES));
+  const combinedCompletedBiomes = Array.from(
+    new Set<ArenaThemeId>([
+      ...(store.completedBiomes ?? []),
+      ...(themeInfo?.completedBiomes ?? []),
+    ])
+  ).filter((b) => validBiomeSet.has(b));
+
+  const combinedUnlockedThemeIds = Array.from(
+    new Set<string>([
+      ...(store.unlockedThemeIds ?? []),
+      ...(themeInfo?.unlockedThemeIds ?? []),
+    ])
+  ).filter((id) => typeof id === 'string' && id.trim().length > 0);
+
+  const normalizedStore: UserAchievementsStore = {
+    ...store,
+    completedBiomes: combinedCompletedBiomes,
+    unlockedThemeIds: combinedUnlockedThemeIds,
+  };
+
   const payload: ExportedAchievementsPayload = {
-    format: 'uhg-achievements-v1',
+    format: 'uhg-achievements-v2',
     exportedAt: new Date().toISOString(),
-    store,
+    store: normalizedStore,
+    themes: {
+      unlockedThemeIds: combinedUnlockedThemeIds,
+      completedBiomes: combinedCompletedBiomes,
+      ...(themeInfo?.activeThemeId ? { activeThemeId: themeInfo.activeThemeId } : {}),
+    },
   };
   return JSON.stringify(payload, null, 2);
 }
@@ -1240,11 +1301,19 @@ export function exportUserAchievementsJson(store: UserAchievementsStore): string
 export function importUserAchievementsJson(
   rawJson: string
 ):
-  | { ok: true; store: UserAchievementsStore; totalUnlocked: number; newlyAdded: number }
+  | {
+      ok: true;
+      store: UserAchievementsStore;
+      totalUnlocked: number;
+      newlyAdded: number;
+      importedActiveThemeId?: string;
+    }
   | { ok: false; error: string } {
   try {
     const parsed = JSON.parse(rawJson) as
-      | Partial<ExportedAchievementsPayload>
+      | (Partial<ExportedAchievementsPayload> & {
+          unlockedThemes?: Partial<ExportedThemeUnlockInfo>;
+        })
       | Partial<UserAchievementsStore>;
     if (!parsed || typeof parsed !== 'object') {
       return { ok: false, error: 'Invalid achievements file format.' };
@@ -1254,11 +1323,21 @@ export function importUserAchievementsJson(
         ? parsed.store
         : (parsed as Partial<UserAchievementsStore>);
 
+    const incomingThemesSection: Partial<ExportedThemeUnlockInfo> | undefined =
+      'themes' in parsed && parsed.themes && typeof parsed.themes === 'object'
+        ? parsed.themes
+        : 'unlockedThemes' in parsed &&
+          parsed.unlockedThemes &&
+          typeof parsed.unlockedThemes === 'object'
+        ? parsed.unlockedThemes
+        : undefined;
+
     if (!incoming.unlocked || typeof incoming.unlocked !== 'object') {
       return { ok: false, error: 'File does not contain valid unlocked achievements data.' };
     }
 
     const validIds = new Set(USER_ACHIEVEMENT_DEFINITIONS.map((d) => d.id));
+    const validBiomeSet = new Set<string>(Object.keys(ARENA_THEMES));
     const current = loadUserAchievements();
     const mergedUnlocked: Record<string, string> = { ...current.unlocked };
     const mergedGameNums: Record<string, number> = { ...(current.unlockedGameNumbers ?? {}) };
@@ -1280,6 +1359,67 @@ export function importUserAchievementsJson(
         }
       }
     }
+
+    const rawUnlockedThemeIds: string[] = [
+      ...(current.unlockedThemeIds ?? []),
+      ...(Array.isArray(incoming.unlockedThemeIds)
+        ? incoming.unlockedThemeIds.filter(
+            (x): x is string => typeof x === 'string' && x.trim().length > 0
+          )
+        : []),
+      ...(Array.isArray(incomingThemesSection?.unlockedThemeIds)
+        ? incomingThemesSection.unlockedThemeIds.filter(
+            (x): x is string => typeof x === 'string' && x.trim().length > 0
+          )
+        : []),
+    ];
+    const mergedUnlockedThemeIds = Array.from(new Set(rawUnlockedThemeIds));
+
+    // Also recover biome completions from any `arena_<biomeId>` theme IDs in the export
+    const biomesFromThemeIds: ArenaThemeId[] = [];
+    for (const tid of mergedUnlockedThemeIds) {
+      if (tid.startsWith('arena_')) {
+        const maybeBiome = tid.slice('arena_'.length);
+        if (validBiomeSet.has(maybeBiome)) {
+          biomesFromThemeIds.push(maybeBiome as ArenaThemeId);
+        }
+      }
+    }
+
+    const mergedCompletedBiomes = Array.from(
+      new Set<ArenaThemeId>([
+        ...(current.completedBiomes ?? []),
+        ...(Array.isArray(incoming.completedBiomes)
+          ? incoming.completedBiomes.filter((x): x is ArenaThemeId =>
+              typeof x === 'string' && validBiomeSet.has(x)
+            )
+          : []),
+        ...(Array.isArray(incomingThemesSection?.completedBiomes)
+          ? incomingThemesSection.completedBiomes.filter((x): x is ArenaThemeId =>
+              typeof x === 'string' && validBiomeSet.has(x)
+            )
+          : []),
+        ...biomesFromThemeIds,
+      ])
+    );
+
+    const importedActiveThemeId =
+      typeof incomingThemesSection?.activeThemeId === 'string' &&
+      incomingThemesSection.activeThemeId.trim().length > 0
+        ? incomingThemesSection.activeThemeId.trim()
+        : undefined;
+
+    const validEndings = new Set<SeenEndingType>(['solo', 'dual', 'none']);
+    const mergedSeenEndingTypes = Array.from(
+      new Set<SeenEndingType>([
+        ...(current.seenEndingTypes ?? []),
+        ...(Array.isArray(incoming.seenEndingTypes)
+          ? incoming.seenEndingTypes.filter((x): x is SeenEndingType =>
+              validEndings.has(x as SeenEndingType)
+            )
+          : []),
+      ])
+    );
 
     const merged: UserAchievementsStore = {
       unlocked: mergedUnlocked,
@@ -1314,16 +1454,9 @@ export function importUserAchievementsJson(
             : []),
         ])
       ),
-      completedBiomes: Array.from(
-        new Set([
-          ...(current.completedBiomes ?? []),
-          ...(Array.isArray(incoming.completedBiomes)
-            ? incoming.completedBiomes.filter((x): x is ArenaThemeId =>
-                ALL_13_ARENA_BIOMES.includes(x as ArenaThemeId)
-              )
-            : []),
-        ])
-      ),
+      completedBiomes: mergedCompletedBiomes,
+      unlockedThemeIds: mergedUnlockedThemeIds,
+      seenEndingTypes: mergedSeenEndingTypes,
     };
 
     const newlyUnlockedMeta: string[] = [];
@@ -1339,10 +1472,28 @@ export function importUserAchievementsJson(
       store: merged,
       totalUnlocked,
       newlyAdded: newlyAdded + newlyUnlockedMeta.length,
+      importedActiveThemeId,
     };
   } catch {
     return { ok: false, error: 'Could not parse JSON file. Make sure you selected an exported achievements file.' };
   }
+}
+
+export function unlockSpecialThemeIds(themeIds: string[]): UserAchievementsStore {
+  const store = loadUserAchievements();
+  const nextSet = new Set<string>(store.unlockedThemeIds ?? []);
+  let changed = false;
+  for (const id of themeIds) {
+    if (typeof id === 'string' && id.trim().length > 0 && !nextSet.has(id)) {
+      nextSet.add(id);
+      changed = true;
+    }
+  }
+  if (changed) {
+    store.unlockedThemeIds = Array.from(nextSet);
+    saveUserAchievements(store);
+  }
+  return store;
 }
 
 function finalizeMetaAchievement(
@@ -1430,11 +1581,19 @@ export function syncBadgeAchievementsFromSeason(
   return { store, newlyUnlocked };
 }
 
+export interface CompletedGameThemeContext {
+  hasCustomSettings?: boolean;
+  editedTributeCount?: number;
+  hallOfFameSavedGamesCount?: number;
+  currentUnlockedThemesCount?: number;
+}
+
 export function recordCompletedGameAchievements(
   resultsPage: SimulationPage,
   gameSessionId: string,
   seasonStore: SeasonStatsStore,
-  gameNumber?: number
+  gameNumber?: number,
+  themeContext?: CompletedGameThemeContext
 ): { store: UserAchievementsStore; newlyUnlocked: string[] } {
   const store = loadUserAchievements();
   if (store.recordedGameIds.includes(gameSessionId)) {
@@ -1607,6 +1766,56 @@ export function recordCompletedGameAchievements(
       unlock(def.id);
     }
   }
+
+  // Track ending types & evaluate the 8 transformative special theme milestones
+  const endingSet = new Set<SeenEndingType>(store.seenEndingTypes ?? []);
+  if (store.unlocked['star_crossed_victors']) endingSet.add('dual');
+  if (store.unlocked['no_victor']) endingSet.add('none');
+  if (victorIds.length === 0 || flags.noVictor) {
+    endingSet.add('none');
+  } else if (victorIds.length >= 2 || flags.starCrossedVictors) {
+    endingSet.add('dual');
+  } else {
+    endingSet.add('solo');
+  }
+  store.seenEndingTypes = Array.from(endingSet);
+
+  const unlockedThemesSet = new Set<string>(store.unlockedThemeIds ?? []);
+  if ((themeContext?.hallOfFameSavedGamesCount ?? 0) >= 3) {
+    unlockedThemesSet.add('win95_desktop');
+  }
+  if (endingSet.has('solo') && endingSet.has('dual') && endingSet.has('none')) {
+    unlockedThemesSet.add('stained_glass_cathedral');
+  }
+  if ((store.completedBiomes?.length ?? 0) >= 5) {
+    unlockedThemesSet.add('classified_dossier');
+  }
+  if (themeContext?.hasCustomSettings || store.gamesCompleted >= 10) {
+    unlockedThemesSet.add('frutiger_aero');
+  }
+  const victorSnaps = snapshot.filter((t) => victorIds.includes(t.id));
+  if (
+    store.unlocked['pacifist_victor'] ||
+    victorSnaps.some((v) => v.kills === 0 || v.kills >= 5)
+  ) {
+    unlockedThemesSet.add('ukiyo_e_woodblock');
+  }
+  if (
+    (themeContext?.editedTributeCount ?? 0) >= 6 ||
+    (store.completedBiomes?.length ?? 0) >= 3
+  ) {
+    unlockedThemesSet.add('hand_drawn_sketchbook');
+  }
+  if (store.seenFinalEvents.length >= 5) {
+    unlockedThemesSet.add('vhs_camcorder');
+  }
+  if (
+    (store.completedBiomes?.length ?? 0) >= 25 ||
+    (themeContext?.currentUnlockedThemesCount ?? 0) >= 100
+  ) {
+    unlockedThemesSet.add('iridescent_foil');
+  }
+  store.unlockedThemeIds = Array.from(unlockedThemesSet);
 
   finalizeMetaAchievement(store, nowIso, newlyUnlocked, resolvedGameNumber);
   saveUserAchievements(store);

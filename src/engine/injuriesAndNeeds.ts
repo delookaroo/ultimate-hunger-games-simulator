@@ -20,6 +20,11 @@ import {
   resolveBiomeArmorId,
   resolveBiomeWeaponId,
 } from './arenaThemes';
+import { isThingCausedDeath } from './specialBiomeSystems';
+import {
+  handleBiomeDeathHook,
+  tryBiomePreventDeath,
+} from './biomeMechanicsEngine';
 import {
   cap,
   formatHateReasonsList,
@@ -1677,6 +1682,21 @@ export function killTribute(
 ): void {
   if (!victim.alive) return;
 
+  const makeBioLogId = () => `blog_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  if (
+    tryBiomePreventDeath(
+      victim,
+      causeOfDeath,
+      state,
+      logs,
+      Math.random,
+      makeBioLogId,
+      Boolean(state.isNightPhase)
+    )
+  ) {
+    return;
+  }
+
   const formattedCause = cap(causeOfDeath);
   victim.alive = false;
   victim.pendingCriticalDeath = false;
@@ -1708,6 +1728,28 @@ export function killTribute(
   state.deathLog.push(record);
   state.deathsThisCycle.push(record);
 
+  // Arctic Horror Station: anyone killed by a Thing is assimilated into a Thing!
+  const killerTribute = killerId ? state.tributes[killerId] ?? null : null;
+  if (
+    !victim.isAssimilatedThing &&
+    isThingCausedDeath(state.config.arenaThemeId ?? 'classic', formattedCause, killerTribute)
+  ) {
+    victim.isAssimilatedThing = true;
+    victim.thingRevealed = true;
+    victim.isInfiltratorThing = true;
+  }
+
+  // Deep Biome Death Hooks (One Ring drop, Borg/Flood/Walker conversion, Bounties, Killstreaks, Hades Bargain)
+  handleBiomeDeathHook(
+    victim,
+    killerTribute,
+    formattedCause,
+    state,
+    logs,
+    Math.random,
+    makeBioLogId
+  );
+
   // Tag the exact fatal log entry that just occurred so the UI reveals death status and black glow at the exact death message
   for (let li = logs.length - 1; li >= Math.max(0, logs.length - 6); li--) {
     const entry = logs[li];
@@ -1719,6 +1761,12 @@ export function killTribute(
     if (!entry.diedIds) entry.diedIds = [];
     if (!entry.diedIds.includes(victim.id)) {
       entry.diedIds.push(victim.id);
+    }
+    if (victim.isAssimilatedThing) {
+      if (!entry.assimilatedIds) entry.assimilatedIds = [];
+      if (!entry.assimilatedIds.includes(victim.id)) {
+        entry.assimilatedIds.push(victim.id);
+      }
     }
     if (!entry.involvedIds) entry.involvedIds = [];
     if (!entry.involvedIds.includes(victim.id)) {

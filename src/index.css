@@ -541,13 +541,16 @@ html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#121820\] {
 
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#131920\]\/70,
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#131920\]\/80,
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#131920\]\/85,
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#131920\]\/90,
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#141A22\]\/70,
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#141A22\]\/95,
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#141C24\]\/70,
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#141C24\]\/80,
 html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#121820\]\/70,
-html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#121820\]\/95 {
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#121820\]\/95,
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#0B1220\],
+html[data-site-theme]:not([data-site-theme="hunger_games"]) .bg-\[\#11171E\] {
   background-color: color-mix(in srgb, var(--theme-surface-alt) 94%, transparent) !important;
 }
 
@@ -566,18 +569,36 @@ html[data-site-theme]:not([data-site-theme="hunger_games"]) .hover\:bg-\[\#27314
   background-color: var(--theme-surface-elevated) !important;
 }
 
-/* On light themes (Minimalist, Spring, Easter), remap biome dark map cards to light surfaces */
+/* On light themes (Minimalist, Spring, Easter, Celestial, Giant's House, etc.), remap dark biome/standings surfaces to light surfaces */
 html[data-site-theme-mode="light"] .bg-\[\#1E1712\],
 html[data-site-theme-mode="light"] .bg-\[\#121C26\],
 html[data-site-theme-mode="light"] .bg-\[\#111E19\],
-html[data-site-theme-mode="light"] .bg-\[\#191B20\] {
+html[data-site-theme-mode="light"] .bg-\[\#191B20\],
+html[data-site-theme-mode="light"] .bg-\[\#1E110E\],
+html[data-site-theme-mode="light"] .bg-\[\#0C1D26\],
+html[data-site-theme-mode="light"] .bg-\[\#101C16\],
+html[data-site-theme-mode="light"] .bg-\[\#0F1429\],
+html[data-site-theme-mode="light"] .bg-\[\#131C29\],
+html[data-site-theme-mode="light"] .bg-\[\#191522\],
+html[data-site-theme-mode="light"] .bg-\[\#1E1810\] {
   background-color: var(--theme-surface) !important;
 }
 
 html[data-site-theme-mode="light"] .bg-\[\#17110C\]\/90,
 html[data-site-theme-mode="light"] .bg-\[\#0C141D\]\/90,
 html[data-site-theme-mode="light"] .bg-\[\#0B1511\]\/90,
-html[data-site-theme-mode="light"] .bg-\[\#111318\]\/90 {
+html[data-site-theme-mode="light"] .bg-\[\#111318\]\/90,
+html[data-site-theme-mode="light"] .bg-\[\#160B09\]\/90,
+html[data-site-theme-mode="light"] .bg-\[\#08141B\]\/90,
+html[data-site-theme-mode="light"] .bg-\[\#0B1410\]\/90,
+html[data-site-theme-mode="light"] .bg-\[\#090D1C\]\/90,
+html[data-site-theme-mode="light"] .bg-\[\#0D131D\]\/90,
+html[data-site-theme-mode="light"] .bg-\[\#07131A\]\/90,
+html[data-site-theme-mode="light"] .bg-\[\#120F18\]\/90,
+html[data-site-theme-mode="light"] .bg-\[\#15110B\]\/90,
+html[data-site-theme-mode="light"] .bg-\[\#1E293B\]\/65,
+html[data-site-theme-mode="light"] .bg-\[\#1E293B\]\/70,
+html[data-site-theme-mode="light"] .bg-\[\#1E293B\]\/80 {
   background-color: color-mix(in srgb, var(--theme-surface-alt) 94%, transparent) !important;
 }
 
@@ -680,18 +701,29 @@ html[data-site-theme-mode="light"] .text-\[\#93C5FD\] {
 html[data-site-theme-mode="light"] .text-\[\#FCD34D\],
 html[data-site-theme-mode="light"] .text-\[\#FBBF24\],
 html[data-site-theme-mode="light"] .text-\[\#FEF3C7\],
-html[data-site-theme-mode="light"] .text-\[\#FDBA74\] {
-  color: #92400E !important;
+html[data-site-theme-mode="light"] .text-\[\#FDBA74\],
+html[data-site-theme-mode="light"] .text-\[\#F5D76E\],
+html[data-site-theme-mode="light"] .text-\[\#FDE047\],
+html[data-site-theme-mode="light"] .text-\[\#FEF08A\],
+html[data-site-theme-mode="light"] .text-\[\#FACC15\],
+html[data-site-theme-mode="light"] .text-\[\#EAB308\] {
+  color: #854D0E !important;
 }
 
 html[data-site-theme-mode="light"] .text-\[\#C4B5FD\],
-html[data-site-theme-mode="light"] .text-\[\#DDD6FE\] {
+html[data-site-theme-mode="light"] .text-\[\#DDD6FE\],
+html[data-site-theme-mode="light"] .text-\[\#C084FC\] {
   color: #6D28D9 !important;
 }
 
 html[data-site-theme-mode="light"] .text-\[\#F9A8D4\],
-html[data-site-theme-mode="light"] .text-\[\#F472B6\] {
-  color: #BE185D !important;
+html[data-site-theme-mode="light"] .text-\[\#F472B6\],
+html[data-site-theme-mode="light"] .text-\[\#F0ABFC\] {
+  color: #A21CAF !important;
+}
+
+html[data-site-theme-mode="light"] .text-\[\#A3E635\] {
+  color: #3F6212 !important;
 }
 
 html[data-site-theme-mode="light"] .hover\:text-\[\#F8FAFC\]:hover {
@@ -807,6 +839,192 @@ html[data-site-theme="art_deco_gatsby"] header {
 /* 1940s Film Noir crisp silver-screen contrast */
 html[data-site-theme="film_noir"] .rounded-xl {
   border-radius: 4px !important;
+}
+
+/* ==================== 8 TRANSFORMATIVE SPECIAL THEMES ==================== */
+
+/* 1. Windows 95 / Retro Desktop OS — crisp 0px corners, classic 3D outset/inset bevels, royal blue title bars */
+html[data-site-theme="win95_desktop"] .rounded-xl,
+html[data-site-theme="win95_desktop"] .rounded-lg,
+html[data-site-theme="win95_desktop"] .rounded-md {
+  border-radius: 0px !important;
+}
+html[data-site-theme="win95_desktop"] header {
+  background: linear-gradient(90deg, #000080 0%, #1084D0 100%) !important;
+  border-bottom: 2px solid #404040 !important;
+  box-shadow: inset 0 1px 0 #FFFFFF;
+}
+html[data-site-theme="win95_desktop"] header h1,
+html[data-site-theme="win95_desktop"] header .text-\[\#F8FAFC\],
+html[data-site-theme="win95_desktop"] header .text-\[\#E6ECF2\],
+html[data-site-theme="win95_desktop"] header .text-\[\#D4AF37\] {
+  color: #FFFFFF !important;
+}
+html[data-site-theme="win95_desktop"] .bg-\[\#181F26\],
+html[data-site-theme="win95_desktop"] .bg-\[\#161D24\] {
+  border-width: 2px !important;
+  border-top-color: #FFFFFF !important;
+  border-left-color: #FFFFFF !important;
+  border-right-color: #404040 !important;
+  border-bottom-color: #404040 !important;
+  box-shadow: inset -1px -1px 0 #808080, inset 1px 1px 0 #DFDFDF;
+}
+html[data-site-theme="win95_desktop"] button {
+  border-radius: 0px !important;
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.85), inset -1px -1px 0 rgba(0, 0, 0, 0.45);
+}
+
+/* 2. Stained Glass Cathedral — obsidian leadwork borders & luminous jewel-toned backlit panels */
+html[data-site-theme="stained_glass_cathedral"] body {
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(220, 38, 38, 0.16), transparent 40%),
+    radial-gradient(circle at 86% 14%, rgba(37, 99, 235, 0.2), transparent 42%),
+    radial-gradient(circle at 52% 88%, rgba(245, 158, 11, 0.14), transparent 46%),
+    radial-gradient(circle at 20% 78%, rgba(16, 185, 129, 0.14), transparent 38%);
+  background-attachment: fixed;
+}
+html[data-site-theme="stained_glass_cathedral"] .rounded-xl,
+html[data-site-theme="stained_glass_cathedral"] .rounded-lg {
+  border-width: 2px !important;
+  box-shadow: inset 0 1px 0 rgba(251, 191, 36, 0.22), 0 0 0 1px #040308, 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+html[data-site-theme="stained_glass_cathedral"] header {
+  border-bottom: 2px solid #F59E0B !important;
+  box-shadow: 0 2px 24px rgba(245, 158, 11, 0.22);
+}
+
+/* 3. Classified Redacted Dossier — aged manila folders, typewriter ink, crimson rubber-stamp trim */
+html[data-site-theme="classified_dossier"] body {
+  background-image:
+    repeating-linear-gradient(0deg, rgba(122, 107, 82, 0.05) 0px, rgba(122, 107, 82, 0.05) 1px, transparent 1px, transparent 4px);
+}
+html[data-site-theme="classified_dossier"] .rounded-xl,
+html[data-site-theme="classified_dossier"] .rounded-lg {
+  border-radius: 2px !important;
+  border-style: solid !important;
+  box-shadow: 2px 2px 0 rgba(20, 17, 13, 0.18);
+}
+html[data-site-theme="classified_dossier"] header {
+  border-bottom: 2px dashed #B91C1C !important;
+}
+html[data-site-theme="classified_dossier"] h1,
+html[data-site-theme="classified_dossier"] h2 {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* 4. Frutiger Aero / Y2K Liquid Glass — airy aqua gradient, glossy frosted glass & gel sheen */
+html[data-site-theme="frutiger_aero"] body {
+  background-image:
+    radial-gradient(ellipse at 18% 0%, rgba(255, 255, 255, 0.85), transparent 55%),
+    radial-gradient(ellipse at 85% 95%, rgba(16, 185, 129, 0.22), transparent 50%),
+    linear-gradient(180deg, #BCEBFF 0%, #DFF6FF 48%, #CBEFD9 100%);
+  background-attachment: fixed;
+}
+html[data-site-theme="frutiger_aero"] .bg-\[\#181F26\],
+html[data-site-theme="frutiger_aero"] .bg-\[\#161D24\] {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(232, 248, 255, 0.86) 52%, rgba(214, 243, 255, 0.88) 100%) !important;
+  backdrop-filter: blur(10px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 6px 20px rgba(2, 132, 199, 0.14);
+}
+html[data-site-theme="frutiger_aero"] .bg-\[\#D4AF37\],
+html[data-site-theme="frutiger_aero"] .bg-\[\#E2C04F\],
+html[data-site-theme="frutiger_aero"] .bg-\[\#E5C158\] {
+  background-image: linear-gradient(180deg, #38BDF8 0%, #0284C7 55%, #0369A1 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 3px 10px rgba(2, 132, 199, 0.32);
+}
+
+/* 5. Japanese Woodblock Print (Ukiyo-e) — warm washi paper grain, Prussian indigo ink & vermilion hanko */
+html[data-site-theme="ukiyo_e_woodblock"] body {
+  background-image:
+    radial-gradient(circle at 20% 20%, rgba(200, 62, 43, 0.06), transparent 36%),
+    radial-gradient(circle at 80% 80%, rgba(27, 54, 93, 0.08), transparent 42%),
+    repeating-linear-gradient(90deg, rgba(27, 54, 93, 0.025) 0px, rgba(27, 54, 93, 0.025) 1px, transparent 1px, transparent 22px);
+}
+html[data-site-theme="ukiyo_e_woodblock"] .rounded-xl,
+html[data-site-theme="ukiyo_e_woodblock"] .rounded-lg {
+  border-radius: 4px !important;
+  box-shadow: 0 0 0 1px rgba(27, 54, 93, 0.25), 3px 3px 0 rgba(27, 54, 93, 0.14);
+}
+html[data-site-theme="ukiyo_e_woodblock"] header {
+  border-bottom: 3px double #1B365D !important;
+}
+
+/* 6. Hand-Drawn Sketchbook / Notebook — ruled ivory paper, faint blue lines, red margin & sketchy edges */
+html[data-site-theme="hand_drawn_sketchbook"] body {
+  background-image:
+    linear-gradient(90deg, transparent 54px, rgba(239, 68, 68, 0.28) 54px, rgba(239, 68, 68, 0.28) 56px, transparent 56px),
+    repeating-linear-gradient(180deg, transparent 0px, transparent 27px, rgba(59, 130, 246, 0.16) 27px, rgba(59, 130, 246, 0.16) 28px);
+  background-attachment: fixed;
+}
+html[data-site-theme="hand_drawn_sketchbook"] .rounded-xl,
+html[data-site-theme="hand_drawn_sketchbook"] .rounded-lg {
+  border-radius: 14px 4px 12px 6px / 6px 12px 5px 14px !important;
+  border-width: 1.5px !important;
+  box-shadow: 2px 3px 0 rgba(39, 39, 42, 0.18);
+}
+html[data-site-theme="hand_drawn_sketchbook"] h1 {
+  font-size: 1.75rem !important;
+}
+html[data-site-theme="hand_drawn_sketchbook"] h2 {
+  font-size: 1.45rem !important;
+}
+
+/* 7. VHS Camcorder / 1990s Broadcast Tape — tracking scanlines & chromatic aberration RGB headings */
+html[data-site-theme="vhs_camcorder"] body {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.03) 0px,
+      rgba(255, 255, 255, 0.03) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+}
+html[data-site-theme="vhs_camcorder"] .rounded-xl,
+html[data-site-theme="vhs_camcorder"] .rounded-lg {
+  border-radius: 2px !important;
+}
+html[data-site-theme="vhs_camcorder"] h1,
+html[data-site-theme="vhs_camcorder"] h2,
+html[data-site-theme="vhs_camcorder"] .font-display {
+  text-shadow: -1.5px 0 rgba(239, 68, 68, 0.72), 1.5px 0 rgba(56, 189, 248, 0.72);
+  letter-spacing: 0.04em;
+}
+html[data-site-theme="vhs_camcorder"] header {
+  border-bottom: 2px solid #EF4444 !important;
+  box-shadow: 0 2px 20px rgba(239, 68, 68, 0.24);
+}
+
+/* 8. Iridescent Holographic Foil (Collector's Edition) — shifting prism-foil borders & pearlescent sheen */
+@keyframes holo-foil-shift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+html[data-site-theme="iridescent_foil"] body {
+  background-image:
+    radial-gradient(circle at 15% 15%, rgba(192, 132, 252, 0.14), transparent 42%),
+    radial-gradient(circle at 85% 25%, rgba(103, 232, 249, 0.12), transparent 42%),
+    radial-gradient(circle at 50% 90%, rgba(244, 114, 182, 0.12), transparent 45%);
+  background-attachment: fixed;
+}
+html[data-site-theme="iridescent_foil"] header {
+  border-bottom: 2px solid transparent !important;
+  border-image: linear-gradient(90deg, #67E8F9, #C084FC, #F472B6, #FDE68A, #67E8F9) 1 !important;
+  box-shadow: 0 2px 24px rgba(192, 132, 252, 0.22);
+}
+html[data-site-theme="iridescent_foil"] .bg-\[\#181F26\],
+html[data-site-theme="iridescent_foil"] .bg-\[\#161D24\] {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 16px rgba(192, 132, 252, 0.12);
+}
+html[data-site-theme="iridescent_foil"] .bg-\[\#D4AF37\],
+html[data-site-theme="iridescent_foil"] .bg-\[\#E2C04F\],
+html[data-site-theme="iridescent_foil"] .bg-\[\#E5C158\] {
+  background-image: linear-gradient(120deg, #67E8F9 0%, #C084FC 38%, #F472B6 70%, #FDE68A 100%) !important;
+  background-size: 220% 220%;
+  animation: holo-foil-shift 6s ease infinite;
+  color: #090810 !important;
 }
 
 /* New biome arena event atmospheric animations */
@@ -1134,6 +1352,40 @@ html[data-site-theme="film_noir"] .rounded-xl {
   animation: tribute-blended-pulse 2.8s ease-in-out infinite;
 }
 
+@keyframes tribute-thing-card-glow {
+  0%, 100% {
+    border-color: rgba(217, 70, 239, 0.52);
+    box-shadow: 0 0 0 1px rgba(217, 70, 239, 0.25), 0 0 10px rgba(217, 70, 239, 0.28);
+  }
+  50% {
+    border-color: rgba(240, 171, 252, 0.94);
+    box-shadow: 0 0 0 2px rgba(232, 121, 249, 0.52), 0 0 20px rgba(217, 70, 239, 0.55);
+  }
+}
+
+@keyframes tribute-thing-avatar-ring {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(217, 70, 239, 0.7), 0 0 8px rgba(217, 70, 239, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 3px rgba(240, 171, 252, 0.95), 0 0 15px rgba(217, 70, 239, 0.72);
+  }
+}
+
+.tribute-card-thing-pulse {
+  border-color: rgba(217, 70, 239, 0.65);
+  animation: tribute-thing-card-glow 2.3s ease-in-out infinite;
+}
+
+.tribute-avatar-thing-pulse {
+  border-color: rgba(240, 171, 252, 0.9) !important;
+  animation: tribute-thing-avatar-ring 2.3s ease-in-out infinite;
+}
+
 html[data-site-theme-mode="light"] .tribute-card-death-pulse {
   background-color: rgba(15, 23, 42, 0.14) !important;
+}
+
+html[data-site-theme-mode="light"] .tribute-card-thing-pulse {
+  background-color: rgba(217, 70, 239, 0.14) !important;
 }

@@ -9,6 +9,8 @@ import {
   WeaponDef,
 } from './types';
 import { getArenaTheme, getFinalEventDef } from './arenaThemes';
+import { getSuperpowerCombatBonus } from './specialBiomeSystems';
+import { getBiomeCombatBonus } from './biomeMechanicsEngine';
 
 export function randInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -235,7 +237,9 @@ export function getCombatScore(t: TributeState): number {
   const honingBonus =
     t.hasObsidianHoning && w && w.id !== 'fists' && w.style === 'melee' ? 1 : 0;
   const biomeEdgeBonus = t.biomeCraftedPerk === 'combat_edge' ? 1 : 0;
-  return stat + wTier + aTier + honingBonus + biomeEdgeBonus;
+  const superpowerBonus = getSuperpowerCombatBonus(t);
+  const biomeSystemBonus = getBiomeCombatBonus(t);
+  return stat + wTier + aTier + honingBonus + biomeEdgeBonus + superpowerBonus + biomeSystemBonus;
 }
 
 /**

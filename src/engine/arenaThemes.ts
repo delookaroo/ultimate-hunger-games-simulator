@@ -308,10 +308,10 @@ const BASE_ARENA_THEMES: Record<
       lake: 'waves',
     },
     locationBannerKeys: {
-      cornucopia: 'cornucopia',
-      forest: 'forest',
-      field: 'field',
-      lake: 'lake',
+      cornucopia: 'cornucopia_day',
+      forest: 'forest_day',
+      field: 'field_day',
+      lake: 'lake_day',
     },
     terrain: {
       climbFeatureNoun: 'tall tree',
@@ -2517,17 +2517,41 @@ const CORNUCOPIA_BASE_WEAPON_SLOTS = [
   'trident',
 ] as const;
 
+let activeBiomeWeaponsOnlyFlag = false;
+
+export function setActiveBiomeWeaponsOnly(active: boolean): void {
+  activeBiomeWeaponsOnlyFlag = active;
+}
+
 export function resolveBiomeWeaponId(
   baseWeaponId: string,
-  themeId?: ArenaThemeId
+  themeId?: ArenaThemeId,
+  biomeWeaponsOnly?: boolean
 ): string {
   const biome = themeId ?? 'classic';
-  const entry = BIOME_WEAPON_OVERRIDES[biome]?.[baseWeaponId];
-  if (!entry) return baseWeaponId;
-  if (Array.isArray(entry)) {
-    return entry[Math.floor(Math.random() * entry.length)] ?? baseWeaponId;
+  const overrides = BIOME_WEAPON_OVERRIDES[biome];
+  const entry =
+    overrides?.[baseWeaponId] ??
+    (baseWeaponId === 'battleaxe' || baseWeaponId === 'throwing_axes'
+      ? overrides?.['axe']
+      : undefined);
+
+  const onlyBiome = biomeWeaponsOnly ?? activeBiomeWeaponsOnlyFlag;
+  if (entry) {
+    if (Array.isArray(entry)) {
+      return entry[Math.floor(Math.random() * entry.length)] ?? baseWeaponId;
+    }
+    return entry;
   }
-  return entry;
+
+  if (onlyBiome) {
+    const sig = getBiomeWeaponPoolIds(biome).signature;
+    if (sig.length > 0) {
+      return sig[Math.floor(Math.random() * sig.length)];
+    }
+  }
+
+  return baseWeaponId;
 }
 
 /** Returns all unique weapon IDs that can spawn in a given biome (signature + compatible shared weapons) */
@@ -2553,6 +2577,17 @@ export function getBiomeWeaponPoolIds(themeId?: ArenaThemeId): {
     } else {
       if (baseSet.has(entry)) sharedSet.add(entry);
       else signatureSet.add(entry);
+    }
+  }
+  // Also gather any extra override keys (e.g. 'axe') so signature pools are complete
+  for (const entry of Object.values(overrides)) {
+    if (!entry) continue;
+    if (Array.isArray(entry)) {
+      for (const wId of entry) {
+        if (!baseSet.has(wId)) signatureSet.add(wId);
+      }
+    } else if (!baseSet.has(entry)) {
+      signatureSet.add(entry);
     }
   }
   return { signature: Array.from(signatureSet), shared: Array.from(sharedSet) };

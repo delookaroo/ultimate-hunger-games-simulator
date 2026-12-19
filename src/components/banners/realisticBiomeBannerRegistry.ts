@@ -1,0 +1,83 @@
+// Registry of photorealistic raster banner images for biomes outside the original 5.
+// Added in batches of 6 per prompt until every location, arena event, and final event
+// across all biomes has a unique photorealistic image paired with its vector counterpart.
+
+// Biome #6: Volcanic Caldera (14 / 14 complete)
+import volcanoObsidianSpireImg from '../../assets/images/volcano_obsidian_spire_1797714165642.jpg';
+import volcanoBasaltForestImg from '../../assets/images/volcano_basalt_forest_1797714165839.jpg';
+import volcanoAshFlatsImg from '../../assets/images/volcano_ash_flats_1797714165395.jpg';
+import volcanoThermalSpringsImg from '../../assets/images/volcano_thermal_springs_1797714167850.jpg';
+import volcanoPyroclasticSurgeImg from '../../assets/images/volcano_pyroclastic_surge_1797714168285.jpg';
+import volcanoObsidianHailstormImg from '../../assets/images/volcano_obsidian_hailstorm_1797714167356.jpg';
+import volcanoSulfurGasImg from '../../assets/images/volcano_sulfur_gas_cloud_1797714536956.jpg';
+import volcanoSteamGeyserImg from '../../assets/images/volcano_steam_geyser_burst_1797714536998.jpg';
+import volcanoLavaFissureImg from '../../assets/images/volcano_lava_fissure_eruption_1797714539111.jpg';
+import volcanoAshLightningImg from '../../assets/images/volcano_ash_lightning_storm_1797714538690.jpg';
+import volcanoRisingMagmaRingsImg from '../../assets/images/volcano_rising_magma_rings_1797714540188.jpg';
+import volcanoEmberHellhoundsImg from '../../assets/images/volcano_ember_hellhounds_1797714540363.jpg';
+import volcanoPyroclasticAshDomeImg from '../../assets/images/volcano_pyroclastic_ash_dome_1797715350392.jpg';
+import volcanoFireDrakeSiegeImg from '../../assets/images/volcano_fire_drake_siege_1797715351096.jpg';
+
+// Biome #7: Clockwork Archipelago (14 / 14 complete)
+import archipelagoGoldenReefImg from '../../assets/images/archipelago_golden_reef_cornucopia_1797715352272.jpg';
+import archipelagoMangroveImg from '../../assets/images/archipelago_mangrove_jungle_1797715352405.jpg';
+import archipelagoSandbarsImg from '../../assets/images/archipelago_tidal_sandbars_1797715353955.jpg';
+import archipelagoLagoonImg from '../../assets/images/archipelago_saltwater_lagoon_1797715353500.jpg';
+import archipelagoLightningImg from '../../assets/images/archipelago_lightning_tree_1797715738432.jpg';
+import archipelagoBloodRainImg from '../../assets/images/archipelago_blood_rain_1797715740093.jpg';
+import archipelagoTidalWaveImg from '../../assets/images/archipelago_tidal_wave_1797715740274.jpg';
+import archipelagoSharkFrenzyImg from '../../assets/images/archipelago_shark_frenzy_1797715740036.jpg';
+import archipelagoWaterspoutImg from '../../assets/images/archipelago_coral_waterspout_1797715742184.jpg';
+import archipelagoAcidMistImg from '../../assets/images/archipelago_acid_mist_1797715742338.jpg';
+import archipelagoFinalWhirlpoolImg from '../../assets/images/archipelago_final_whirlpool_1797716064600.jpg';
+import archipelagoFinalGullSwarmImg from '../../assets/images/archipelago_final_gull_swarm_1797716066236.jpg';
+import archipelagoFinalLightningRingImg from '../../assets/images/archipelago_final_lightning_ring_1797716065861.jpg';
+import archipelagoFinalKrakenMuttsImg from '../../assets/images/archipelago_final_kraken_mutts_1797716065952.jpg';
+
+// Biome #8: Flooded Bayou (2 / 14 complete)
+import bayouSunkenShrineImg from '../../assets/images/bayou_sunken_shrine_cornucopia_1797716067471.jpg';
+import bayouCypressCanopyImg from '../../assets/images/bayou_cypress_canopy_1797716068159.jpg';
+
+export interface RealisticBannerEntry {
+  src: string;
+  /** Optional dark veil applied during Night phases (used for location banners, omitted for events) */
+  nightVeilClass?: string;
+}
+
+export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = {
+  // Volcanic Caldera — Locations (4/4), Arena Events (6/6), Final Events (4/4) — COMPLETE
+  theme_volcano: { src: volcanoObsidianSpireImg, nightVeilClass: 'bg-[#120806]/52' },
+  volcano_basalt: { src: volcanoBasaltForestImg, nightVeilClass: 'bg-[#120806]/52' },
+  volcano_ash_flats: { src: volcanoAshFlatsImg, nightVeilClass: 'bg-[#120806]/52' },
+  volcano_springs: { src: volcanoThermalSpringsImg, nightVeilClass: 'bg-[#120806]/50' },
+  volcano_pyroclastic: { src: volcanoPyroclasticSurgeImg },
+  volcano_obsidian_hail: { src: volcanoObsidianHailstormImg },
+  volcano_sulfur_gas: { src: volcanoSulfurGasImg },
+  volcano_steam_geyser: { src: volcanoSteamGeyserImg },
+  volcano_lava_fissure: { src: volcanoLavaFissureImg },
+  volcano_ash_lightning: { src: volcanoAshLightningImg },
+  volcano_final_magma_rings: { src: volcanoRisingMagmaRingsImg },
+  volcano_final_hellhounds: { src: volcanoEmberHellhoundsImg },
+  volcano_final_ash_dome: { src: volcanoPyroclasticAshDomeImg },
+  volcano_final_fire_drakes: { src: volcanoFireDrakeSiegeImg },
+
+  // Clockwork Archipelago — Locations (4/4), Arena Events (6/6), Final Events (4/4) — COMPLETE
+  theme_archipelago: { src: archipelagoGoldenReefImg, nightVeilClass: 'bg-[#051821]/50' },
+  archipelago_mangrove: { src: archipelagoMangroveImg, nightVeilClass: 'bg-[#051821]/52' },
+  archipelago_sandbars: { src: archipelagoSandbarsImg, nightVeilClass: 'bg-[#051821]/48' },
+  archipelago_lagoon: { src: archipelagoLagoonImg, nightVeilClass: 'bg-[#051821]/50' },
+  archipelago_lightning: { src: archipelagoLightningImg },
+  archipelago_blood_rain: { src: archipelagoBloodRainImg },
+  archipelago_tidal: { src: archipelagoTidalWaveImg },
+  archipelago_shark_frenzy: { src: archipelagoSharkFrenzyImg },
+  archipelago_waterspout: { src: archipelagoWaterspoutImg },
+  archipelago_acid_mist: { src: archipelagoAcidMistImg },
+  archipelago_final_whirlpool: { src: archipelagoFinalWhirlpoolImg },
+  archipelago_final_gull_swarm: { src: archipelagoFinalGullSwarmImg },
+  archipelago_final_lightning_ring: { src: archipelagoFinalLightningRingImg },
+  archipelago_final_kraken_mutts: { src: archipelagoFinalKrakenMuttsImg },
+
+  // Flooded Bayou — Locations (2/4), Arena Events (0/6), Final Events (0/4)
+  theme_bayou: { src: bayouSunkenShrineImg, nightVeilClass: 'bg-[#07140E]/52' },
+  bayou_cypress: { src: bayouCypressCanopyImg, nightVeilClass: 'bg-[#07140E]/54' },
+};

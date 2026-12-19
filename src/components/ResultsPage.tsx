@@ -23,9 +23,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import victorSingleImg from '../assets/images/victor_single_hero_1796577874386.jpg';
-import victorDuoImg from '../assets/images/victor_duo_hero_1796577875247.jpg';
-import victorNoneImg from '../assets/images/victor_none_hero_1796577875093.jpg';
+import { BannerPreviewByKey } from './PhaseBannerVisual';
 import { downloadChronicleTxt } from '../engine/chronicleExport';
 import {
   SEASON_SORT_COLUMNS,
@@ -46,6 +44,7 @@ import {
   TRIBUTE_BADGE_MAP,
   USER_ACHIEVEMENT_DEFINITIONS,
   hasAllTributeBadges,
+  unlockSpecialThemeIds,
 } from '../engine/badgesAndAchievements';
 import {
   HallOfFameRecordSetNote,
@@ -171,7 +170,6 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   onViewTributeCareerStats,
   archiveMode,
 }) => {
-  const [heroFailed, setHeroFailed] = useState(false);
   const [timelineTributeId, setTimelineTributeId] = useState<string | null>(null);
   const [recapOpen, setRecapOpen] = useState(false);
   const [expandedSeasonKey, setExpandedSeasonKey] = useState<string | null>(null);
@@ -246,26 +244,13 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       ? `Victor: ${victors.names[0]}`
       : 'No Victor Emerges';
 
-  const heroImage =
-    victors.ids.length === 1
-      ? victorSingleImg
+  const resultBannerKey =
+    page.godzillaResultBannerKey ??
+    (victors.ids.length === 1
+      ? 'victor_one'
       : victors.ids.length === 2
-      ? victorDuoImg
-      : victorNoneImg;
-
-  const heroAlt =
-    victors.ids.length === 1
-      ? `Lone victor standing triumphant at dawn`
-      : victors.ids.length === 2
-      ? `Two co-victors standing together overlooking the arena at sunrise`
-      : `Desolate scorched arena clearing with no victor remaining`;
-
-  const heroObjectPos =
-    victors.ids.length === 1
-      ? 'object-[center_35%]'
-      : victors.ids.length === 2
-      ? 'object-[center_25%]'
-      : 'object-center';
+      ? 'victor_two'
+      : 'victor_none');
 
   const victorSnapshots = useMemo(
     () => page.rosterSnapshot.filter((r) => victors.ids.includes(r.id)),
@@ -356,19 +341,12 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       {/* Victor Announcement Hero */}
       <section className="relative rounded-xl overflow-hidden border border-[#D4AF37]/40 bg-[#181F26]">
         <div className="relative h-56 sm:h-64 w-full">
-          {!heroFailed ? (
-            <img
-              key={heroImage}
-              src={heroImage}
-              alt={heroAlt}
-              referrerPolicy="no-referrer"
-              onError={() => setHeroFailed(true)}
-              className={`w-full h-full object-cover ${heroObjectPos}`}
-            />
-          ) : (
-            <div className="w-full h-full bg-gradient-to-br from-[#1B2430] to-[#0F1419]" />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0F1419] via-[#0F1419]/70 to-[#0F1419]/25" />
+          <BannerPreviewByKey
+            bannerKey={resultBannerKey}
+            arenaThemeId={page.arenaThemeId}
+            className="w-full h-full"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0F1419] via-[#0F1419]/70 to-[#0F1419]/20" />
 
           <div className="phase-banner-hero-text absolute inset-0 flex flex-col justify-end p-6 sm:p-8">
             <div className="flex items-end gap-4">
@@ -400,6 +378,16 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             </div>
           </div>
         </div>
+        {page.godzillaEpilogueText && (
+          <div className="px-6 py-4 bg-[#0B1220] border-t border-[#38BDF8]/30 flex items-start gap-3">
+            <span className="px-2 py-0.5 rounded bg-[#0284C7]/25 border border-[#38BDF8]/50 text-[10px] font-mono font-bold uppercase tracking-wider text-[#7DD3FC] shrink-0 mt-0.5">
+              Kaiju Epilogue
+            </span>
+            <p className="text-xs sm:text-sm text-[#CBD5E1] leading-relaxed">
+              {page.godzillaEpilogueText}
+            </p>
+          </div>
+        )}
       </section>
 
       {/* Quick Post-Game Action Bar */}
@@ -473,7 +461,11 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
           )}
           <button
             type="button"
-            onClick={() => setRecapOpen(true)}
+            onClick={() => {
+              unlockSpecialThemeIds(['vhs_camcorder']);
+              onAchievementsUpdated?.();
+              setRecapOpen(true);
+            }}
             className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#F5D76E] bg-[#D4AF37]/15 border border-[#D4AF37]/60 rounded-lg hover:bg-[#D4AF37]/25 hover:border-[#D4AF37] transition-colors whitespace-nowrap cursor-pointer"
           >
             <Newspaper className="w-3.5 h-3.5 text-[#D4AF37]" />

@@ -9,7 +9,10 @@ export type TributeGlowColor =
   | 'romance'
   | 'death'
   | 'victor'
-  | 'betrayal';
+  | 'betrayal'
+  | 'thing'
+  | 'borg'
+  | 'cursed';
 
 export interface GlowPaletteDef {
   id: TributeGlowColor;
@@ -112,10 +115,46 @@ export const GLOW_PALETTE: Record<TributeGlowColor, GlowPaletteDef> = {
     avatarClass: 'tribute-avatar-victor-pulse',
     textClass: 'text-[#FDE047]',
   },
+  thing: {
+    id: 'thing',
+    label: 'Assimilated by The Thing',
+    shortLabel: 'Thing',
+    hex: '#D946EF',
+    brightHex: '#E879F9',
+    rgb: '217, 70, 239',
+    cardClass: 'tribute-card-thing-pulse bg-[#D946EF]/[0.12]',
+    avatarClass: 'tribute-avatar-thing-pulse',
+    textClass: 'text-[#F0ABFC]',
+  },
+  borg: {
+    id: 'borg',
+    label: 'Assimilated / Infected Hive-Mind (Borg, Flood, Walker)',
+    shortLabel: 'Hive',
+    hex: '#22C55E',
+    brightHex: '#4ADE80',
+    rgb: '34, 197, 94',
+    cardClass: 'tribute-card-alliance-pulse bg-[#22C55E]/[0.12]',
+    avatarClass: 'tribute-avatar-alliance-pulse',
+    textClass: 'text-[#4ADE80]',
+  },
+  cursed: {
+    id: 'cursed',
+    label: 'Biome Transformation / Corruption (Ring, Cyberpsycho, Vampire, Dark Side)',
+    shortLabel: 'Biome FX',
+    hex: '#F59E0B',
+    brightHex: '#FBBF24',
+    rgb: '245, 158, 11',
+    cardClass: 'tribute-card-event-pulse bg-[#F59E0B]/[0.12]',
+    avatarClass: 'tribute-avatar-event-pulse',
+    textClass: 'text-[#FCD34D]',
+  },
 };
 
 export const GLOW_ORDER: TributeGlowColor[] = [
   'victor',
+  'thing',
+  'borg',
+  'cursed',
   'death',
   'betrayal',
   'combat',
@@ -191,6 +230,7 @@ export function resolveInvolvedTributesForEntry(
   for (const id of entry.betrayerIds ?? []) addId(id);
   for (const id of entry.donationRecipientIds ?? []) addId(id);
   for (const id of entry.orangeEventIds ?? []) addId(id);
+  for (const id of entry.assimilatedIds ?? []) addId(id);
   for (const id of entry.breakupLeftIds ?? []) addId(id);
   for (const id of entry.breakupStayedIds ?? []) addId(id);
 
@@ -412,13 +452,23 @@ export function getEntryGlowsForTribute(
   deathMap: PageDeathRevealMap,
   tributeSnap?: TributeSnapshot
 ): TributeGlowColor[] {
+  const isAssimilatedHere =
+    Boolean(tributeSnap?.isAssimilatedThing) ||
+    Boolean(entry.assimilatedIds?.includes(tributeId));
+
   // Previously-dead tributes referenced in later messages (revenge, rejected persuasion, mourning, etc.)
-  // are rendered gray with a tombstone icon and NEVER highlighted with active message glows.
+  // are rendered gray with a tombstone icon and NEVER highlighted with active message glows,
+  // EXCEPT assimilated "Things" who always glow magenta whenever mentioned afterward!
   if (tributeSnap && isTributePreviouslyDeadAtEntry(tributeSnap, entry, deathMap)) {
-    return [];
+    return isAssimilatedHere ? ['thing'] : [];
   }
 
   const colors = new Set<TributeGlowColor>();
+
+  // 0. Assimilated by The Thing (Magenta)
+  if (isAssimilatedHere) {
+    colors.add('thing');
+  }
 
   // 1. Victor (Yellow)
   if (
@@ -573,6 +623,33 @@ export function buildPageTributeGlowMap(
   // Ensure anyone who died on this page gets the black glow in End-of-Phase Standings
   for (const tid of deathMap.diedOnThisPageIds) {
     addColor(tid, 'death');
+  }
+
+  // Ensure anyone assimilated by The Thing or biome hive-minds / transformations gets their glow in Standings
+  for (const snap of page.rosterSnapshot) {
+    if (snap.isAssimilatedThing) {
+      addColor(snap.id, 'thing');
+    }
+    const bs = snap.biomeState;
+    if (bs?.isBorgAssimilated || bs?.isFloodInfected || bs?.isZombieWalker || bs?.isGhoulified) {
+      addColor(snap.id, 'borg');
+    }
+    if (
+      bs?.hasOneRing ||
+      bs?.isCyberpsycho ||
+      bs?.possessedByAgent ||
+      bs?.werewolfTransformed ||
+      bs?.isVampire ||
+      bs?.forceAlignment === 'dark' ||
+      bs?.angelStatus === 'fallen' ||
+      bs?.cursedAztecGold ||
+      (bs?.spiceLevel ?? 0) >= 50 ||
+      bs?.hasPowerArmor ||
+      bs?.immuneMarked ||
+      (bs?.partnerStage ?? 0) >= 3
+    ) {
+      addColor(snap.id, 'cursed');
+    }
   }
 
   // Ensure victor(s) on the final page get the yellow glow in End-of-Phase Standings & Map

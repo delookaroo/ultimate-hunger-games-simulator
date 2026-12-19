@@ -162,6 +162,42 @@ function normalizeEventId(id: CompactEventId): Exclude<GamemakerForcedEvent, 'fe
   }
 }
 
+export type CompactLocationIconId =
+  | BiomeLocationIconId
+  | 'castle'
+  | 'flame'
+  | 'gift'
+  | 'hexagon'
+  | 'home'
+  | 'skull'
+  | 'wind'
+  | 'zap';
+
+function normalizeLocationIcon(icon: CompactLocationIconId): BiomeLocationIconId {
+  switch (icon) {
+    case 'castle':
+    case 'hexagon':
+    case 'skull':
+      return 'building';
+    case 'flame':
+    case 'zap':
+      return 'sun';
+    case 'gift':
+    case 'home':
+      return 'cornucopia';
+    case 'wind':
+      return 'wheat';
+    default:
+      return icon;
+  }
+}
+
+export type CompactInjuryKind = BiomeAreaEventDef['injuryKind'] | 'frostbite';
+
+function normalizeInjuryKind(kind: CompactInjuryKind): BiomeAreaEventDef['injuryKind'] {
+  return kind === 'frostbite' ? 'hypothermia' : kind;
+}
+
 export interface CompactEventSpec {
   id: CompactEventId;
   loc: 'forest' | 'lake' | 'field';
@@ -172,7 +208,7 @@ export interface CompactEventSpec {
   verbDeath: string;
   failPhrase: string;
   introText: string;
-  injuryKind: BiomeAreaEventDef['injuryKind'];
+  injuryKind: CompactInjuryKind;
   escapePhrase: string;
   secondaryEffect?: BiomeAreaEventDef['secondaryEffect'];
   strCheck?: {
@@ -201,6 +237,75 @@ export interface CompactFinalSpec {
   palette?: [string, string, string, string];
 }
 
+export type CompactSnakeSpec =
+  | BiomeSnakeDef
+  | { name: string; plural?: string; venomName?: string; ambushStyle?: BiomeSnakeDef['ambushStyle'] };
+
+export type CompactFighterSpec =
+  | BiomeFighterWildlifeDef
+  | {
+      name: string;
+      plural?: string;
+      combatScore?: number;
+      meatLbs: number;
+      attackVerb?: string;
+      specialTrait?: BiomeFighterWildlifeDef['specialTrait'];
+    };
+
+export type CompactBloodMoonApexSpec =
+  | ArenaThemeDef['hostileWildlife']['bloodMoonApex']
+  | {
+      singular: string;
+      plural: string;
+      baseCombatScore?: number;
+      combatScore?: number;
+      attackVerb?: string;
+      meatLbs?: number;
+    };
+
+export type CompactHazardsSpec =
+  | ArenaThemeDef['hazards']
+  | {
+      insectName: string;
+      insectSingular?: string;
+      insectVenomLabel?: string;
+      quicksandName: string;
+      poisonPlantName: string;
+      mimicBirdName: string;
+    };
+
+export type CompactUniqueMechanicsSpec =
+  | BiomeUniqueMechanics
+  | {
+      craftingItemName: string;
+      craftingPerk?: string;
+      craftingLogDesc?: string;
+      twistTitle: string;
+      twistSummary: string;
+      environmentalTwistOdds?: number;
+      environmentalTwistKind?: string;
+      environmentalTwistText?: string;
+    };
+
+export type CompactScarcitySpec =
+  | ArenaThemeDef['scarcity']
+  | {
+      foodFindMult?: number;
+      waterFindMult?: number;
+      forageFindMult?: number;
+      woodFindMult?: number;
+      dehydrationRateMult?: number;
+    };
+
+export type CompactTerrainSpec = Partial<ArenaThemeDef['terrain']> & {
+  climbFeatureNoun: string;
+  climbActionVerb: string;
+  bluntImpactProp: string;
+  scavengeStashSpot: string;
+  scavengeWeaponSpot: string;
+  craftingNote: string;
+};
+
 export interface MegaBiomeSpec {
   id: ArenaThemeId;
   name: string;
@@ -214,16 +319,16 @@ export interface MegaBiomeSpec {
   dayOverlayTint: string;
   nightOverlayTint: string;
   locations: {
-    cornucopia: { label: string; narrative: string; desc: string; icon: BiomeLocationIconId; slug: string };
-    forest: { label: string; narrative: string; desc: string; icon: BiomeLocationIconId; slug: string };
-    field: { label: string; narrative: string; desc: string; icon: BiomeLocationIconId; slug: string };
-    lake: { label: string; narrative: string; desc: string; icon: BiomeLocationIconId; slug: string };
+    cornucopia: { label: string; narrative: string; desc: string; icon: CompactLocationIconId; slug: string };
+    forest: { label: string; narrative: string; desc: string; icon: CompactLocationIconId; slug: string };
+    field: { label: string; narrative: string; desc: string; icon: CompactLocationIconId; slug: string };
+    lake: { label: string; narrative: string; desc: string; icon: CompactLocationIconId; slug: string };
   };
-  terrain: ArenaThemeDef['terrain'];
+  terrain: CompactTerrainSpec;
   randomEncounterMultiplier: number;
   predatorEncounterWeightMultiplier: number;
-  weatherMultipliers: ArenaThemeDef['weatherMultipliers'];
-  scarcity: ArenaThemeDef['scarcity'];
+  weatherMultipliers: ArenaThemeDef['weatherMultipliers'] & { thunderstorm?: number };
+  scarcity: CompactScarcitySpec;
   huntingGame: {
     large: [string, string, string];
     small: [string, string, string];
@@ -231,14 +336,14 @@ export interface MegaBiomeSpec {
     extraLarge?: [string, string, string];
   };
   wildlife: {
-    snake: BiomeSnakeDef;
-    boar: BiomeFighterWildlifeDef;
-    bear: BiomeFighterWildlifeDef;
-    extraBoar?: BiomeFighterWildlifeDef;
-    bloodMoonApex: ArenaThemeDef['hostileWildlife']['bloodMoonApex'];
+    snake: CompactSnakeSpec;
+    boar: CompactFighterSpec;
+    bear: CompactFighterSpec;
+    extraBoar?: CompactFighterSpec;
+    bloodMoonApex: CompactBloodMoonApexSpec;
   };
-  hazards: ArenaThemeDef['hazards'];
-  uniqueMechanics: BiomeUniqueMechanics;
+  hazards: CompactHazardsSpec;
+  uniqueMechanics: CompactUniqueMechanicsSpec;
   events: [
     CompactEventSpec,
     CompactEventSpec,
@@ -279,6 +384,157 @@ function hashSeed(s: string): number {
 
 function makeSpecies(triple: [string, string, string], lbs: 60 | 4 | 5): BiomeGameSpecies {
   return { singular: triple[0], plural: triple[1], article: triple[2], lbs };
+}
+
+function normalizeSnake(raw: CompactSnakeSpec): BiomeSnakeDef {
+  if ('encounterIntro' in raw) return raw;
+  const venom = raw.venomName ?? 'deadly venom';
+  return {
+    name: raw.name,
+    encounterIntro: `A lurking ${raw.name} lunges from cover, injecting ${venom}`,
+    deathCause: `${raw.name} (${venom})`,
+    ambushStyle: raw.ambushStyle ?? 'venom',
+  };
+}
+
+function normalizeFighter(raw: CompactFighterSpec): BiomeFighterWildlifeDef {
+  if ('encounterVerb' in raw) return raw;
+  const verb = raw.attackVerb ?? 'attacks';
+  return {
+    name: raw.name,
+    encounterVerb: `${verb} viciously`,
+    deathCause: `a ${raw.name}`,
+    meatLbs: raw.meatLbs,
+    combatScore: raw.combatScore,
+    specialTrait: raw.specialTrait,
+  };
+}
+
+function normalizeBloodMoonApex(
+  raw: CompactBloodMoonApexSpec
+): ArenaThemeDef['hostileWildlife']['bloodMoonApex'] {
+  if ('bloodCrazedLabel' in raw) return raw;
+  const verb = raw.attackVerb ?? 'mauls';
+  return {
+    name: raw.singular,
+    plural: raw.plural,
+    bloodCrazedLabel: `blood-crazed ${raw.singular}`,
+    leapIntro: `A blood-crazed ${raw.singular} bursts from the crimson gloom`,
+    deathCause: `a blood-crazed ${raw.singular}`,
+    fleeDeathCause: `a pursuing ${raw.singular}`,
+    woundVerb: verb,
+    meatLbs: raw.meatLbs ?? 24,
+    combatScore: raw.combatScore ?? raw.baseCombatScore ?? 12,
+  };
+}
+
+function normalizeHazards(raw: CompactHazardsSpec): ArenaThemeDef['hazards'] {
+  if ('trackerJackersName' in raw) return raw;
+  const shortPoison = raw.poisonPlantName.split(/\s+/).slice(-1)[0] ?? 'poison';
+  return {
+    quicksandName: raw.quicksandName,
+    quicksandDeathCause: raw.quicksandName,
+    trackerJackersName: raw.insectName,
+    jabberJaysName: raw.mimicBirdName,
+    poisonBerriesName: raw.poisonPlantName,
+    poisonShortName: shortPoison,
+    edibleForageName: 'wild edible provisions',
+    suspiciousForageName: raw.poisonPlantName,
+    gamemakerLabels: {
+      quicksand: raw.quicksandName,
+      trackerJackers: raw.insectName,
+      jabberJays: raw.mimicBirdName,
+      poisonBerries: raw.poisonPlantName,
+    },
+    memorialOfferings: {
+      scatter: 'a handful of local petals and dust',
+      cover: 'a woven shroud of arena foliage',
+      wreath: 'a solemn wreath of salvaged stems',
+    },
+  };
+}
+
+function normalizeUniqueMechanics(raw: CompactUniqueMechanicsSpec): BiomeUniqueMechanics {
+  if ('craftable' in raw) return raw;
+  const perk = raw.craftingPerk ?? 'combat_edge';
+  const bonusType: BiomeUniqueMechanics['craftable']['bonusType'] =
+    perk === 'stealth_cloak' ||
+    perk === 'weather_shield' ||
+    perk === 'antidote_kit' ||
+    perk === 'hazard_ward' ||
+    perk === 'combat_edge'
+      ? perk
+      : perk === 'predator_repel'
+      ? 'hazard_ward'
+      : 'combat_edge';
+  const desc = raw.craftingLogDesc ?? 'surviving the arena’s deadliest hazards';
+  const twistKind = raw.environmentalTwistKind;
+  const passiveId: NonNullable<BiomeUniqueMechanics['passiveTwist']>['id'] | undefined =
+    twistKind === 'freezing_chill' ||
+    twistKind === 'heat_drain' ||
+    twistKind === 'electric_armor_shock' ||
+    twistKind === 'toxic_infection' ||
+    twistKind === 'low_gravity_leap' ||
+    twistKind === 'sanctity_madness' ||
+    twistKind === 'high_lethality_firearms' ||
+    twistKind === 'arcane_surge' ||
+    twistKind === 'undead_dread' ||
+    twistKind === 'bounty_sponsors' ||
+    twistKind === 'sugar_rush' ||
+    twistKind === 'clockwork_pulse' ||
+    twistKind === 'salt_dehydration'
+      ? twistKind
+      : 'arcane_surge';
+
+  return {
+    craftable: {
+      itemName: raw.craftingItemName,
+      bonusType,
+      bonusSummary: desc,
+      craftLog: (tributeName, poss) =>
+        `${tributeName} crafts a ${raw.craftingItemName} from ${poss} salvage, ${desc}.`,
+    },
+    passiveTwist: {
+      id: passiveId,
+      label: raw.twistTitle,
+    },
+    guideSummary: {
+      crafting: `${raw.craftingItemName} — ${desc}`,
+      weatherAndTwists: raw.twistSummary,
+      specialNotes: raw.environmentalTwistText ?? raw.twistSummary,
+    },
+  };
+}
+
+function normalizeScarcity(
+  raw: CompactScarcitySpec,
+  lakeNarrative: string
+): ArenaThemeDef['scarcity'] {
+  if ('foodHuntMultiplier' in raw) return raw;
+  return {
+    foodHuntMultiplier: raw.foodFindMult ?? 1,
+    waterSearchMultiplier: raw.waterFindMult ?? 1,
+    lakeWaterSource: lakeNarrative,
+    otherWaterSource: 'a hidden trickle of fresh water',
+  };
+}
+
+function normalizeTerrain(raw: CompactTerrainSpec): ArenaThemeDef['terrain'] {
+  return {
+    climbFeatureNoun: raw.climbFeatureNoun,
+    climbActionVerb: raw.climbActionVerb,
+    perchSpotPhrase: raw.perchSpotPhrase ?? `perched atop ${raw.climbFeatureNoun}`,
+    perchInPhrase: raw.perchInPhrase ?? `on the ${raw.climbFeatureNoun}`,
+    perchUpPhrase: raw.perchUpPhrase ?? `up on the ${raw.climbFeatureNoun}`,
+    perchBelowPhrase: raw.perchBelowPhrase ?? `below the ${raw.climbFeatureNoun}`,
+    perchWatchTarget: raw.perchWatchTarget ?? `the ${raw.climbFeatureNoun}`,
+    bluntImpactProp: raw.bluntImpactProp,
+    scavengeStashSpot: raw.scavengeStashSpot,
+    scavengeWeaponSpot: raw.scavengeWeaponSpot,
+    stealthBonus: raw.stealthBonus ?? 0,
+    sponsorPriority: raw.sponsorPriority ?? 'balanced',
+    craftingNote: raw.craftingNote,
+  };
 }
 
 export function buildMegaBiome(spec: MegaBiomeSpec): BuiltMegaBiome {
@@ -376,7 +632,7 @@ export function buildMegaBiome(spec: MegaBiomeSpec): BuiltMegaBiome {
       verbDeath: ev.verbDeath,
       failDetail: (v, poss) => `${v} ${ev.failPhrase.replace(/\{poss\}/g, poss)}`,
       introText: ev.introText,
-      injuryKind: ev.injuryKind,
+      injuryKind: normalizeInjuryKind(ev.injuryKind),
       escapeText: (v, locLabel) => `${v} ${ev.escapePhrase.replace(/\{loc\}/g, locLabel)}`,
       secondaryEffect: ev.secondaryEffect,
       ...(ev.strCheck
@@ -431,6 +687,11 @@ export function buildMegaBiome(spec: MegaBiomeSpec): BuiltMegaBiome {
     };
   });
 
+  const normalizedBoar = normalizeFighter(spec.wildlife.boar);
+  const normalizedExtraBoar = spec.wildlife.extraBoar
+    ? normalizeFighter(spec.wildlife.extraBoar)
+    : undefined;
+
   const themeDef: ArenaThemeDef = {
     id: spec.id,
     name: spec.name,
@@ -455,20 +716,25 @@ export function buildMegaBiome(spec: MegaBiomeSpec): BuiltMegaBiome {
       lake: spec.locations.lake.desc,
     },
     locationIcons: {
-      cornucopia: spec.locations.cornucopia.icon,
-      forest: spec.locations.forest.icon,
-      field: spec.locations.field.icon,
-      lake: spec.locations.lake.icon,
+      cornucopia: normalizeLocationIcon(spec.locations.cornucopia.icon),
+      forest: normalizeLocationIcon(spec.locations.forest.icon),
+      field: normalizeLocationIcon(spec.locations.field.icon),
+      lake: normalizeLocationIcon(spec.locations.lake.icon),
     },
     locationBannerKeys: locKeys,
-    terrain: spec.terrain,
+    terrain: normalizeTerrain(spec.terrain),
     accentHex: spec.accentHex,
     dayOverlayTint: spec.dayOverlayTint,
     nightOverlayTint: spec.nightOverlayTint,
     randomEncounterMultiplier: spec.randomEncounterMultiplier,
     predatorEncounterWeightMultiplier: spec.predatorEncounterWeightMultiplier,
-    weatherMultipliers: spec.weatherMultipliers,
-    scarcity: spec.scarcity,
+    weatherMultipliers: {
+      rain: spec.weatherMultipliers.rain,
+      heatwave: spec.weatherMultipliers.heatwave,
+      freezing: spec.weatherMultipliers.freezing,
+      fog: spec.weatherMultipliers.fog,
+    },
+    scarcity: normalizeScarcity(spec.scarcity, spec.locations.lake.narrative),
     huntingGame: {
       large: makeSpecies(spec.huntingGame.large, 60),
       small: makeSpecies(spec.huntingGame.small, 4),
@@ -478,16 +744,16 @@ export function buildMegaBiome(spec: MegaBiomeSpec): BuiltMegaBiome {
         : {}),
     },
     hostileWildlife: {
-      snake: spec.wildlife.snake,
-      boar: spec.wildlife.boar,
-      bear: spec.wildlife.bear,
-      bloodMoonApex: spec.wildlife.bloodMoonApex,
-      ...(spec.wildlife.extraBoar ? { boars: [spec.wildlife.boar, spec.wildlife.extraBoar] } : {}),
+      snake: normalizeSnake(spec.wildlife.snake),
+      boar: normalizedBoar,
+      bear: normalizeFighter(spec.wildlife.bear),
+      bloodMoonApex: normalizeBloodMoonApex(spec.wildlife.bloodMoonApex),
+      ...(normalizedExtraBoar ? { boars: [normalizedBoar, normalizedExtraBoar] } : {}),
     },
-    hazards: spec.hazards,
+    hazards: normalizeHazards(spec.hazards),
     arenaEvents,
     finalEvents,
-    uniqueMechanics: spec.uniqueMechanics,
+    uniqueMechanics: normalizeUniqueMechanics(spec.uniqueMechanics),
   };
 
   const siteTheme: SiteThemeDefinition = {

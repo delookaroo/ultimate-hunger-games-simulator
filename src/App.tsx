@@ -50,8 +50,11 @@ import {
   recordCompletedGameAchievements,
   resetUserAchievements,
   syncBadgeAchievementsFromSeason,
+  unlockSpecialThemeIds,
 } from './engine/badgesAndAchievements';
 import {
+  SITE_THEMES,
+  ThemeUnlockContext,
   applySiteThemeToDocument,
   getHolidayDefaultSimulationConfig,
   getSiteThemeById,
@@ -186,32 +189,81 @@ export default function App() {
     [achievementsStore.completedBiomes]
   );
 
+  const unlockedThemeIds = useMemo(
+    () => achievementsStore.unlockedThemeIds ?? [],
+    [achievementsStore.unlockedThemeIds]
+  );
+
+  const themeUnlockContext = useMemo<ThemeUnlockContext>(
+    () => ({
+      gamesCompleted: achievementsStore.gamesCompleted,
+      seenFinalEventsCount: achievementsStore.seenFinalEvents.length,
+      seenEndingTypes: achievementsStore.seenEndingTypes ?? [],
+      savedHallOfFameGamesCount: hallOfFameStore.savedGames.length,
+      hasPacifistAchievement: Boolean(achievementsStore.unlocked['pacifist_victor']),
+    }),
+    [achievementsStore, hallOfFameStore.savedGames.length]
+  );
+
   const [activeSiteThemeId, setActiveSiteThemeId] = useState<string>(() => {
     const initialAch = loadUserAchievements();
+    const initialHof = loadHallOfFame();
     const initialUnlocked = USER_ACHIEVEMENT_DEFINITIONS.filter((d) =>
       Boolean(initialAch.unlocked[d.id])
     ).length;
     return loadInitialSiteThemeId(
       initialUnlocked,
       new Date(),
-      initialAch.completedBiomes ?? []
+      initialAch.completedBiomes ?? [],
+      initialAch.unlockedThemeIds ?? [],
+      {
+        gamesCompleted: initialAch.gamesCompleted,
+        seenFinalEventsCount: initialAch.seenFinalEvents.length,
+        seenEndingTypes: initialAch.seenEndingTypes ?? [],
+        savedHallOfFameGamesCount: initialHof.savedGames.length,
+        hasPacifistAchievement: Boolean(initialAch.unlocked['pacifist_victor']),
+      }
     );
   });
 
   useEffect(() => {
     const theme = getSiteThemeById(activeSiteThemeId);
-    if (!isSiteThemeUnlocked(theme, unlockedAchievementCount, completedBiomes)) {
+    if (
+      !isSiteThemeUnlocked(
+        theme,
+        unlockedAchievementCount,
+        completedBiomes,
+        unlockedThemeIds,
+        themeUnlockContext
+      )
+    ) {
       const fallback = getSiteThemeById('hunger_games');
       setActiveSiteThemeId(fallback.id);
       applySiteThemeToDocument(fallback);
       return;
     }
     applySiteThemeToDocument(theme);
-  }, [activeSiteThemeId, unlockedAchievementCount, completedBiomes]);
+  }, [
+    activeSiteThemeId,
+    unlockedAchievementCount,
+    completedBiomes,
+    unlockedThemeIds,
+    themeUnlockContext,
+  ]);
 
   const handleSelectSiteTheme = (themeId: string) => {
     const theme = getSiteThemeById(themeId);
-    if (!isSiteThemeUnlocked(theme, unlockedAchievementCount, completedBiomes)) return;
+    if (
+      !isSiteThemeUnlocked(
+        theme,
+        unlockedAchievementCount,
+        completedBiomes,
+        unlockedThemeIds,
+        themeUnlockContext
+      )
+    ) {
+      return;
+    }
     setActiveSiteThemeId(theme.id);
     saveSiteThemePreference(theme.id);
   };
@@ -810,11 +862,30 @@ export default function App() {
         ? currentHof.pastVictors.find((pv) => pv.gameSessionId === sessionId)?.gameNumber ??
           currentHof.gamesRecorded
         : currentHof.gamesRecorded + 1;
+      const effectiveRoster = startingRosterOverride ?? lastStartingRoster;
+      const defaultCfg = getHolidayDefaultSimulationConfig(tributesPerDistrict).config;
+      const hasCustomSettings = JSON.stringify(simConfig) !== JSON.stringify(defaultCfg);
+      const editedTributeCount = effectiveRoster.filter((t) => Boolean(t.isEdited)).length;
+      const currentUnlockedThemesCount = SITE_THEMES.filter((t) =>
+        isSiteThemeUnlocked(
+          t,
+          unlockedAchievementCount,
+          completedBiomes,
+          unlockedThemeIds,
+          themeUnlockContext
+        )
+      ).length;
       const achResult = recordCompletedGameAchievements(
         page,
         sessionId,
         nextSeason,
-        nextGameNumber
+        nextGameNumber,
+        {
+          hasCustomSettings,
+          editedTributeCount,
+          hallOfFameSavedGamesCount: currentHof.savedGames.length,
+          currentUnlockedThemesCount,
+        }
       );
       setAchievementsStore(achResult.store);
       setLastGameUnlockedAchievementIds(achResult.newlyUnlocked);
@@ -896,6 +967,9 @@ export default function App() {
   const handleSaveGameToHallOfFame = (entry: HallOfFameVictorEntry) => {
     const res = saveGameToHallOfFame(entry);
     setHallOfFameStore(res.store);
+    if (res.store.savedGames.length >= 3) {
+      setAchievementsStore(unlockSpecialThemeIds(['win95_desktop']));
+    }
     if (!res.saved && res.error) {
       setSaveGameError(res.error);
     } else {
@@ -1733,8 +1807,38 @@ export default function App() {
         onClose={() => setAchievementsOpen(false)}
         store={achievementsStore}
         activeThemeId={activeSiteThemeId}
+        savedHallOfFameGamesCount={hallOfFameStore.savedGames.length}
         onSelectTheme={handleSelectSiteTheme}
-        onImportAchievements={(nextStore) => setAchievementsStore(nextStore)}
+        onSpecialThemeUnlocked={(nextStore) => setAchievementsStore(nextStore)}
+        onImportAchievements={(nextStore, importedActiveThemeId) => {
+          setAchievementsStore(nextStore);
+          if (importedActiveThemeId) {
+            const candidate = getSiteThemeById(importedActiveThemeId);
+            const nextUnlockedCount = USER_ACHIEVEMENT_DEFINITIONS.filter((d) =>
+              Boolean(nextStore.unlocked[d.id])
+            ).length;
+            const nextCtx: ThemeUnlockContext = {
+              gamesCompleted: nextStore.gamesCompleted,
+              seenFinalEventsCount: nextStore.seenFinalEvents.length,
+              seenEndingTypes: nextStore.seenEndingTypes ?? [],
+              savedHallOfFameGamesCount: hallOfFameStore.savedGames.length,
+              hasPacifistAchievement: Boolean(nextStore.unlocked['pacifist_victor']),
+            };
+            if (
+              candidate.id === importedActiveThemeId &&
+              isSiteThemeUnlocked(
+                candidate,
+                nextUnlockedCount,
+                nextStore.completedBiomes ?? [],
+                nextStore.unlockedThemeIds ?? [],
+                nextCtx
+              )
+            ) {
+              setActiveSiteThemeId(candidate.id);
+              saveSiteThemePreference(candidate.id);
+            }
+          }
+        }}
         onResetAchievements={() => setAchievementsStore(resetUserAchievements())}
       />
 

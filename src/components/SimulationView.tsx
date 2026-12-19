@@ -132,6 +132,12 @@ function GlowColorIcon({
       );
     case 'alliance':
       return <Users className={cls} aria-label="Alliance" />;
+    case 'thing':
+      return <Skull className={cls} aria-label="Assimilated by The Thing" />;
+    case 'borg':
+      return <Skull className={cls} aria-label="Hive-Mind / Undead" />;
+    case 'cursed':
+      return <Sparkles className={cls} aria-label="Biome Effect" />;
   }
 }
 
@@ -1086,12 +1092,63 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
               : undefined)
           }
           arenaThemeId={page.arenaThemeId}
+          kaijuMapState={page.kaijuMapState}
+          biomeMapOverlay={page.biomeMapOverlay}
+          startBiomeMapOverlay={page.startBiomeMapOverlay}
           selectedRegion={selectedRegion}
           onSelectRegion={setSelectedRegion}
           tributeGlowsById={pageTributeGlowsById}
           startGlowsById={startOfPhaseGlowsById}
           onInspectTribute={handleInspectTribute}
         />
+      )}
+
+      {/* Superpower / Lantern Ring / Elemental Origin Stories Roster Cards */}
+      {page.isOriginStoriesPage && page.rosterSnapshot.some((r) => r.powerName) && (
+        <section className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#2A3441] flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-[#D4AF37]" />
+              <h2 className="text-base font-bold text-[#F8FAFC]">
+                Tribute Powers &amp; Origin Manifest
+              </h2>
+            </div>
+            <span className="text-xs text-[#94A3B8]">
+              Power Levels (0–12) bolster combat and can awaken or evolve mid-game
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-5">
+            {page.rosterSnapshot.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => handleInspectTribute(r.id, r)}
+                className="text-left p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] hover:border-[#D4AF37]/60 transition-colors cursor-pointer space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <TributeAvatar src={r.avatarUrl} name={r.name} size="xs" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#F8FAFC] truncate">{r.name}</div>
+                      <div className="text-[10px] font-mono text-[#94A3B8]">District {r.district}</div>
+                    </div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded bg-[#D4AF37]/15 border border-[#D4AF37]/50 text-[11px] font-mono font-bold text-[#F5D76E] shrink-0">
+                    Lv {r.powerLevel ?? 0}/12
+                  </span>
+                </div>
+                <div className="text-xs font-semibold text-[#38BDF8]">
+                  {r.powerName ?? 'Unpowered'}
+                </div>
+                {r.powerDescription && (
+                  <p className="text-[11px] text-[#94A3B8] leading-snug line-clamp-2">
+                    {r.powerDescription}
+                  </p>
+                )}
+              </button>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* Pre-Game Training & Capitol Interviews Scoreboard */}
@@ -1910,6 +1967,22 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                                     <Flame className="w-3 h-3 text-[#FB923C]" />
                                   </span>
                                 )}
+                                {r.isAssimilatedThing && (
+                                  <span
+                                    className="px-1.5 py-0.5 rounded bg-[#D946EF]/20 border border-[#E879F9]/70 text-[9px] font-mono font-bold uppercase tracking-wider text-[#F0ABFC] shrink-0"
+                                    title="Assimilated by The Thing — dead (cannot win) yet continues operating among the tributes"
+                                  >
+                                    Thing
+                                  </span>
+                                )}
+                                {r.powerName && (
+                                  <span
+                                    className="px-1.5 py-0.5 rounded bg-[#38BDF8]/15 border border-[#38BDF8]/50 text-[9px] font-mono font-bold text-[#7DD3FC] shrink-0"
+                                    title={`${r.powerName} (Power Lv ${r.powerLevel ?? 0}/12): ${r.powerDescription ?? ''}`}
+                                  >
+                                    Lv {r.powerLevel ?? 0}
+                                  </span>
+                                )}
                                 {r.alive && r.hasCapitolBounty && (
                                   <span
                                     className="px-1.5 py-0.5 rounded bg-[#EF4444]/20 border border-[#EF4444]/60 text-[9px] font-mono font-bold uppercase tracking-wider text-[#FCA5A5] shrink-0"
@@ -1918,10 +1991,20 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                                     Bounty
                                   </span>
                                 )}
+                                {r.biomeTags && r.biomeTags.slice(0, 2).map((tag, ti) => (
+                                  <span
+                                    key={`btag_${ti}`}
+                                    className="px-1.5 py-0.5 rounded bg-[#F59E0B]/15 border border-[#F59E0B]/55 text-[9px] font-mono font-bold text-[#FDE68A] shrink-0"
+                                  >
+                                    {tag}
+                                  </span>
+                                ))}
                               </div>
                               <div className="text-[#94A3B8] mt-0.5 truncate">
                                 {r.alive
-                                  ? `${getThemeLocationLabel(page.arenaThemeId, r.location)} · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.teamLeaderName ? ` · Team ${r.teamLeaderName}` : ''}`
+                                  ? `${getThemeLocationLabel(page.arenaThemeId, r.location)}${r.powerName ? ` · ${r.powerName}` : ''}${r.weaponName !== 'Fists' ? ` · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}` : r.powerName ? '' : ` · ${r.weaponName}`}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.teamLeaderName ? ` · Team ${r.teamLeaderName}` : ''}`
+                                  : r.isAssimilatedThing
+                                  ? `Assimilated Thing · ${r.causeOfDeath ?? 'Assimilated'}`
                                   : `Deceased · ${r.causeOfDeath ?? 'Killed'}`}
                               </div>
                               {r.alive && r.injuryCount > 0 && (

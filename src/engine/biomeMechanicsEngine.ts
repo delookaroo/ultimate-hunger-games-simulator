@@ -1,0 +1,2839 @@
+import {
+  ArenaBiomeSystemState,
+  ArenaThemeId,
+  BiomeMapEntity,
+  BiomeMapOverlayState,
+  BiomeSectorOverlay,
+  BiomeTributeState,
+  EngineState,
+  LocationId,
+  LogEntry,
+  PageKind,
+  SimulationPage,
+  TributeSnapshot,
+  TributeState,
+} from './types';
+import { getArenaTheme } from './arenaThemes';
+
+const OUTER_LOCATIONS: LocationId[] = ['forest', 'field', 'lake'];
+const ALL_LOCATIONS: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
+
+export type BiomeKillCallback = (
+  victim: TributeState,
+  cause: string,
+  killerId: string | null,
+  logs: LogEntry[],
+  opts?: { skipDeathHook?: boolean }
+) => void;
+
+function pick<T>(arr: readonly T[], rng: () => number): T {
+  return arr[Math.floor(rng() * arr.length) % arr.length];
+}
+
+function ensureTributeBiome(t: TributeState): BiomeTributeState {
+  if (!t.biomeState) t.biomeState = {};
+  return t.biomeState;
+}
+
+function ensureSys(state: EngineState): ArenaBiomeSystemState {
+  if (!state.biomeSystemState) state.biomeSystemState = {};
+  return state.biomeSystemState;
+}
+
+function isMiddleEarth(id: ArenaThemeId): boolean {
+  return id.startsWith('lotr_');
+}
+
+function getLiving(state: EngineState): TributeState[] {
+  return state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t): t is TributeState => Boolean(t && t.alive));
+}
+
+function locLabel(state: EngineState, loc: LocationId): string {
+  const theme = getArenaTheme(state.config.arenaThemeId ?? 'classic');
+  return theme.locationLabels[loc];
+}
+
+function addInsanity(t: TributeState, amount: number): void {
+  t.insanityPoints = Math.min(t.insanityThreshold + 10, (t.insanityPoints ?? 0) + Math.max(1, Math.round(amount / 15)));
+}
+
+function addSanity(t: TributeState, amount: number): void {
+  t.insanityPoints = Math.max(0, (t.insanityPoints ?? 0) - Math.max(1, Math.round(amount / 15)));
+}
+
+function addPopularity(t: TributeState, delta: number): void {
+  t.spotlightPopularityBonus = (t.spotlightPopularityBonus ?? 0) + delta;
+}
+
+/**
+ * Recomputes crisp human-readable biome status tags on a tribute for Standings & Snapshot display.
+ */
+export function refreshTributeBiomeTags(t: TributeState): string[] {
+  const bs = t.biomeState;
+  if (!bs) {
+    t.biomeTags = undefined;
+    return [];
+  }
+  const tags: string[] = [];
+  if (bs.hasHolo) tags.push('Holo Scanner');
+  if (bs.forceAlignment === 'light') tags.push('Light Side');
+  if (bs.forceAlignment === 'dark') tags.push('Dark Side');
+  if (bs.isRedshirt && t.alive) tags.push('Redshirt');
+  if (bs.isBorgAssimilated) tags.push('Borg Collective');
+  if (bs.energyShieldUp && t.alive) tags.push('Energy Shield');
+  if (bs.isFloodInfected) tags.push('Flood Form');
+  if (bs.isRedPillAwakened) tags.push('Red Pill');
+  if (bs.possessedByAgent) tags.push('Agent Smith');
+  if (bs.mutation === 'three_eyes') tags.push('3-Eyed');
+  if (bs.mutation === 'glowing_skin') tags.push('Radioactive');
+  if (bs.sidekick) tags.push(`Sidekick: ${bs.sidekick}`);
+  if (bs.isCyberpsycho) tags.push('Cyberpsycho');
+  else if (bs.cyberware && bs.cyberware.length > 0) tags.push(`Chrome x${bs.cyberware.length}`);
+  if (bs.terminatorExposed) tags.push('T-800 Exposed');
+  if (bs.isZombieWalker) tags.push('Walker');
+  else if ((bs.zombieBiteStage ?? 0) > 0 && t.alive) tags.push('Bitten');
+  if (bs.hasEvaSuit && t.alive) tags.push('EVA Suit');
+  if (bs.hasOneRing) tags.push(`One Ring (${Math.round(bs.ringCorruption ?? 0)}%)`);
+  if (bs.hasPalantir) tags.push('Palantír');
+  if (bs.elvenGift) tags.push(bs.elvenGift);
+  if (bs.isVampire) tags.push('Vampire');
+  if (bs.werewolfTransformed) tags.push('Werewolf!');
+  else if (bs.isWerewolf) tags.push('Lycanthrope');
+  if ((bs.forbiddenTomes ?? 0) > 0) tags.push(`Tomes x${bs.forbiddenTomes}`);
+  if (bs.eldritchWorshipper) tags.push('Old One Cultist');
+  if (bs.wizardHouse) tags.push(`${bs.wizardHouse}${bs.spellTier ? ` · Spells Lv.${bs.spellTier}` : ''}`);
+  if (bs.styxInvulnerable) tags.push(`Styx (${bs.achillesHeel ?? 'heel'})`);
+  if (bs.resurrectedByHades) tags.push('Escaped Hades');
+  if (bs.angelStatus === 'blessed') tags.push('Angelic Blessing');
+  if (bs.angelStatus === 'fallen') tags.push('Fallen Angel');
+  if (bs.sizeState === 'tiny') tags.push('Tiny');
+  if (bs.sizeState === 'giant') tags.push('Giant');
+  if (bs.queenBountyTarget) tags.push('Queen’s Bounty');
+  if (bs.sleepingCurse) tags.push('Sleeping Curse');
+  if (bs.frogCurse) tags.push('Frog Curse');
+  if (bs.pheromoneDisguise) tags.push('Pheromones');
+  if ((bs.royalJellyBoost ?? 0) > 0) tags.push(`Royal Jelly +${bs.royalJellyBoost}`);
+  if (bs.mirrorCloneActive) tags.push('Hunted by Clone');
+  if ((bs.wantedBounty ?? 0) > 0) tags.push(`Wanted $${bs.wantedBounty}`);
+  if (bs.cursedAztecGold) tags.push('Cursed Gold');
+  else if ((bs.treasureMapPieces ?? 0) > 0) tags.push(`Map ${bs.treasureMapPieces}/3`);
+  if ((bs.killstreakTier ?? 0) > 0) tags.push(`Killstreak T${bs.killstreakTier}`);
+  if (bs.uavActive) tags.push('UAV Recon');
+  if (bs.shellshocked) tags.push('Shellshocked');
+  if (bs.raptorMarked) tags.push('Raptor-Marked');
+  if (typeof bs.naughtyScore === 'number') {
+    if (bs.naughtyScore >= 2) tags.push('Nice List');
+    else if (bs.naughtyScore <= -2) tags.push('Naughty List');
+  }
+  if ((bs.carnivalTickets ?? 0) > 0) tags.push(`Tickets: ${bs.carnivalTickets}`);
+  if (bs.cursedMask) tags.push('Cursed Mask');
+  if ((bs.wishesRemaining ?? 0) > 0) tags.push(`${bs.wishesRemaining} Wishes`);
+  if (bs.cursedLuck) tags.push('Cursed Luck');
+  if (typeof bs.windUpTension === 'number' && bs.windUpTension <= 35) {
+    tags.push(`Wind-Up ${Math.round(bs.windUpTension)}%`);
+  }
+  // Wave 2 Biome Tags
+  if ((bs.spiceLevel ?? 0) >= 40) tags.push(`Spice ${Math.round(bs.spiceLevel ?? 0)}%`);
+  if (bs.hasStillsuit && t.alive) tags.push('Stillsuit');
+  if (bs.isGhoulified) tags.push('Ghoulified');
+  else if ((bs.rads ?? 0) >= 30 && t.alive) tags.push(`Rads ${Math.round(bs.rads ?? 0)}%`);
+  if (bs.hasPowerArmor && t.alive) tags.push('Power Armor');
+  if (bs.vatsReady && t.alive) tags.push('V.A.T.S.');
+  if ((bs.almondWaterCount ?? 0) > 0 && t.alive) tags.push(`Almond Water x${bs.almondWaterCount}`);
+  if ((bs.heartContainers ?? 0) > 0 && t.alive) tags.push(`Hearts +${bs.heartContainers}`);
+  if (bs.championBlessing && t.alive) tags.push(bs.championBlessing);
+  if (bs.partnerMonster && t.alive) {
+    const stageLbl = bs.partnerStage === 3 ? 'Apex' : bs.partnerStage === 2 ? 'Lv.2' : 'Lv.1';
+    tags.push(`${bs.partnerMonster} (${stageLbl})`);
+  }
+  if (bs.immuneMarked && t.alive) tags.push('Immune-Marked');
+  if (bs.hasLifejacket && t.alive) tags.push('Lifejacket');
+  if (bs.biofilmArmor && t.alive) tags.push('Biofilm');
+  if ((bs.atpCharges ?? 0) > 0 && t.alive) tags.push(`ATP x${bs.atpCharges}`);
+  if ((bs.arcadeTokens ?? 0) > 0 && t.alive) tags.push(`Tokens: ${bs.arcadeTokens}`);
+  if ((bs.escapeRaftParts ?? 0) > 0 && t.alive) tags.push(`Raft ${bs.escapeRaftParts}/3`);
+
+  t.biomeTags = tags.length > 0 ? tags : undefined;
+  return tags;
+}
+
+/**
+ * Initializes starting biome states at simulation start.
+ * For Wizard School, also returns an opening Sorting Ceremony page!
+ */
+export function initBiomeMechanics(
+  state: EngineState,
+  rng: () => number,
+  makeEntryId: () => string,
+  buildRosterSnapshot: (state: EngineState) => TributeSnapshot[]
+): SimulationPage | null {
+  const biomeId = state.config.arenaThemeId ?? 'classic';
+  const sys = ensureSys(state);
+  if (sys.initialized) return null;
+  sys.initialized = true;
+
+  const living = getLiving(state);
+
+  // 1. The Capitol: Hidden Holo Pod Grid
+  if (biomeId === 'capitol_city') {
+    const podPool = [
+      'Black Wave Tar Flood',
+      'Meat-Grinder Light Beam',
+      'Razor Net Trap',
+      'Tracker Mine Array',
+      'Acid Steam Vent',
+      'Lizard Mutt Hatch',
+      'Sonic Shatter Pod',
+      'Flash-Freeze Vapor Pod',
+    ];
+    sys.capitolPods = {
+      cornucopia: { hidden: [pick(podPool, rng)], triggered: [] },
+      forest: { hidden: [podPool[0], podPool[2]], triggered: [] },
+      field: { hidden: [podPool[1], podPool[3]], triggered: [] },
+      lake: { hidden: [podPool[4], podPool[5]], triggered: [] },
+    };
+  }
+
+  // 2. Star Trek: Hidden Redshirt flags
+  if (biomeId === 'star_trek_enterprise') {
+    const sorted = [...living].sort((a, b) => a.cha - b.cha);
+    const count = Math.min(3, Math.max(1, Math.floor(living.length / 8)));
+    for (let i = 0; i < count && i < sorted.length; i++) {
+      ensureTributeBiome(sorted[i]).isRedshirt = true;
+    }
+  }
+
+  // 3. Halo Ring: Starting shields on high-STR/DEX combatants
+  if (biomeId === 'halo_ring') {
+    for (const t of living) {
+      if (t.str + t.dex >= 5 || rng() < 0.35) {
+        ensureTributeBiome(t).energyShieldUp = true;
+      }
+    }
+  }
+
+  // 4. Machine Wasteland: 1–2 secret T-800/T-1000 Infiltrators
+  if (biomeId === 'machine_wasteland' && living.length >= 4) {
+    const count = living.length >= 16 ? 2 : 1;
+    const pool = [...living];
+    for (let i = 0; i < count && pool.length > 0; i++) {
+      const idx = Math.floor(rng() * pool.length);
+      const chosen = pool.splice(idx, 1)[0];
+      const bs = ensureTributeBiome(chosen);
+      bs.isTerminator = true;
+      bs.terminatorExposed = false;
+    }
+  }
+
+  // 5. Orbital Station: Live Sector Oxygen (100% start)
+  if (biomeId === 'orbital_station') {
+    sys.sectorOxygen = {
+      cornucopia: 100,
+      forest: 100,
+      field: 100,
+      lake: 100,
+    };
+  }
+
+  // 6. Middle-Earth (all 12): Spawn The One Ring & Nazgûl + Deep Noise Meter
+  if (isMiddleEarth(biomeId)) {
+    sys.oneRingLocation = pick(OUTER_LOCATIONS, rng);
+    sys.oneRingHolderId = null;
+    sys.nazgulLocation = pick(OUTER_LOCATIONS, rng);
+    if (biomeId === 'lotr_moria' || biomeId === 'lotr_erebor') {
+      sys.deepNoiseMeter = 10;
+      sys.awakenedBossName = null;
+      sys.awakenedBossLocation = null;
+    }
+  }
+
+  // 7. Shrek's Swamp: Shrek starts in his Swamp
+  if (biomeId === 'shreks_swamp') {
+    sys.shrekLocation = 'lake';
+  }
+
+  // 8. Giant's House: Giant begins patrolling
+  if (biomeId === 'giant_house') {
+    sys.giantLocation = pick(OUTER_LOCATIONS, rng);
+  }
+
+  // 9. Jurassic Caldera: Roaming T-Rex
+  if (biomeId === 'jurassic_caldera') {
+    sys.trexLocation = pick(OUTER_LOCATIONS, rng);
+  }
+
+  // 10. Mirror Citadel: Normal starting gravity
+  if (biomeId === 'mirror_citadel') {
+    sys.gravityDirection = 'Normal';
+  }
+
+  // 11. North Pole: Initialize Naughty/Nice scores from morality
+  if (biomeId === 'north_pole') {
+    for (const t of living) {
+      const bs = ensureTributeBiome(t);
+      bs.naughtyScore = t.morality === 'good' ? 2 : t.morality === 'evil' ? -2 : 0;
+    }
+    sys.krampusLocation = pick(OUTER_LOCATIONS, rng);
+  }
+
+  // 12. Nutcracker Toy Kingdom: Wind-up tension starts at 100%
+  if (biomeId === 'nutcracker_kingdom') {
+    for (const t of living) {
+      ensureTributeBiome(t).windUpTension = 100;
+    }
+    sys.mouseKingLocation = pick(OUTER_LOCATIONS, rng);
+  }
+
+  // 13. Lovecraft: Start with 0 portals
+  if (biomeId === 'lovecraft') {
+    sys.eldritchPortals = [];
+  }
+
+  // Wave 2 Biome Initializations
+  if (biomeId === 'dune_arrakis') {
+    sys.sandwormLocation = pick(OUTER_LOCATIONS, rng);
+    sys.wormsignLevel = 20;
+    for (const t of living) {
+      if (rng() < 0.35) ensureTributeBiome(t).hasStillsuit = true;
+    }
+  }
+  if (biomeId === 'fallout_wasteland') {
+    for (const t of living) {
+      ensureTributeBiome(t).rads = 0;
+    }
+  }
+  if (biomeId === 'the_backrooms') {
+    sys.backroomsEntityLocation = pick(OUTER_LOCATIONS, rng);
+  }
+  if (biomeId === 'zelda_hyrule') {
+    sys.hyruleBloodMoonCount = 0;
+    for (const t of living) {
+      if (rng() < 0.3) ensureTributeBiome(t).heartContainers = 1;
+    }
+  }
+  if (biomeId === 'monster_tamer') {
+    const starters = ['Embercub', 'Tidalfin', 'Voltwing', 'Thornpaw', 'Shadewisp'] as const;
+    for (const t of living) {
+      if (rng() < 0.5) {
+        const bs = ensureTributeBiome(t);
+        bs.partnerMonster = pick(starters, rng);
+        bs.partnerStage = 1;
+      }
+    }
+  }
+  if (biomeId === 'living_leviathan') {
+    sys.leviathanImmuneAlert = 15;
+    sys.macrophageLocation = pick(OUTER_LOCATIONS, rng);
+  }
+  if (biomeId === 'sinking_ocean_liner') {
+    sys.oceanFloodLevel = 10;
+    sys.floodedDecks = [];
+    for (const t of living) {
+      if (rng() < 0.3) ensureTributeBiome(t).hasLifejacket = true;
+    }
+  }
+  if (biomeId === 'microscopic_petri') {
+    sys.tardigradeLocation = pick(OUTER_LOCATIONS, rng);
+    sys.pipetteTargetSector = null;
+  }
+  if (biomeId === 'abandoned_waterpark') {
+    sys.waterparkPowerOn = false;
+    sys.animatronicLocation = pick(OUTER_LOCATIONS, rng);
+  }
+  if (biomeId === 'alcatraz_prison') {
+    sys.searchlightLocation = pick(ALL_LOCATIONS, rng);
+  }
+
+  // 14. Wizard School: Opening Sorting Ceremony Page!
+  if (biomeId === 'wizard_school') {
+    const entries: LogEntry[] = [
+      {
+        id: makeEntryId(),
+        category: 'gamemaker',
+        text: 'Before the Bloodbath begins, the ancient Sorting Hat rests atop every tribute’s head in the Great Hall, dividing the arena into four rival Wizarding Houses.',
+      },
+    ];
+    for (const t of living) {
+      let house: 'Gryffindor' | 'Slytherin' | 'Ravenclaw' | 'Hufflepuff';
+      if (t.courage === 'brave' && t.morality !== 'evil') house = 'Gryffindor';
+      else if (t.morality === 'evil' || (t.cha >= 3 && t.morality === 'neutral')) house = 'Slytherin';
+      else if (t.int >= 3) house = 'Ravenclaw';
+      else if (t.morality === 'good') house = 'Hufflepuff';
+      else house = pick(['Gryffindor', 'Slytherin', 'Ravenclaw', 'Hufflepuff'] as const, rng);
+
+      const bs = ensureTributeBiome(t);
+      bs.wizardHouse = house;
+      bs.spellTier = Math.max(1, t.int);
+      t.powerName = `House ${house}`;
+      t.powerCategory = house;
+      t.powerDescription = `Spell Mastery Lv.${bs.spellTier} — boosted alliances with fellow ${house} tributes.`;
+      t.powerLevel = Math.min(12, bs.spellTier * 2 + 1);
+      refreshTributeBiomeTags(t);
+
+      entries.push({
+        id: makeEntryId(),
+        category: 'social',
+        text: `The Sorting Hat cries "${house.toUpperCase()}!" for ${t.name} (Spell Mastery Lv.${bs.spellTier}).`,
+        involvedIds: [t.id],
+      });
+    }
+
+    const snap = buildRosterSnapshot(state);
+    return {
+      id: `page_sorting_ceremony`,
+      kind: 'training',
+      title: 'The Great Hall — Sorting Ceremony',
+      subtitle: 'Four rival Houses are sworn before the wands are drawn',
+      dayNumber: 0,
+      arenaThemeId: 'wizard_school',
+      bannerLocation: 'cornucopia',
+      entries,
+      rosterSnapshot: snap,
+      startRosterSnapshot: snap,
+      isOriginStoriesPage: true,
+      biomeMapOverlay: buildBiomeMapOverlay(state),
+      startBiomeMapOverlay: buildBiomeMapOverlay(state),
+    };
+  }
+
+  for (const t of living) refreshTributeBiomeTags(t);
+  return null;
+}
+
+/**
+ * Combat modifier hook invoked by `getCombatScore` for every living/active tribute.
+ */
+export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
+  const bs = t.biomeState;
+  if (!bs) return 0;
+  let bonus = 0;
+
+  if (bs.forceAlignment === 'dark') bonus += 2.5;
+  else if (bs.forceAlignment === 'light') bonus += 1.5;
+
+  if (bs.isBorgAssimilated) bonus += 2.5;
+  if (bs.isFloodInfected) bonus += 2.0;
+  if (bs.isRedPillAwakened) bonus += 2.5;
+  if (bs.possessedByAgent) bonus += 3.0;
+  if (bs.mutation === 'glowing_skin') bonus += 1.5;
+  if (bs.mutation === 'three_eyes') bonus += 1.0;
+  if (bs.sidekick === 'Puss in Boots') bonus += 1.5;
+  if (bs.cyberware && bs.cyberware.length > 0) bonus += Math.min(3.5, bs.cyberware.length * 1.2);
+  if (bs.isCyberpsycho) bonus += 2.0;
+  if (bs.isTerminator) bonus += 2.5;
+  if (bs.hasOneRing) bonus += 1.5;
+  if (bs.isVampire) bonus += isNight ? 3.5 : -1.5;
+  if (bs.werewolfTransformed) bonus += 4.5;
+  if ((bs.forbiddenTomes ?? 0) > 0) bonus += Math.min(3, bs.forbiddenTomes ?? 0);
+  if (bs.spellTier) bonus += bs.spellTier * 0.65;
+  if (bs.usedUnforgivable) bonus += 1.5;
+  if (bs.styxInvulnerable) bonus += 3.0;
+  if (bs.angelStatus === 'blessed') bonus += 1.5;
+  if (bs.angelStatus === 'fallen') bonus += 3.0;
+  if (bs.sizeState === 'giant') bonus += 4.0;
+  if (bs.sizeState === 'tiny') bonus -= 2.5;
+  if (bs.sleepingCurse) bonus -= 4.0;
+  if (bs.frogCurse) bonus -= 3.5;
+  if ((bs.royalJellyBoost ?? 0) > 0) bonus += bs.royalJellyBoost ?? 0;
+  if (bs.cursedAztecGold && isNight) bonus += 2.5;
+  if (bs.uavActive) bonus += 1.5;
+  if (bs.shellshocked) bonus -= 1.5;
+  if (bs.cursedLuck) bonus -= 1.5;
+  if (typeof bs.windUpTension === 'number' && bs.windUpTension <= 25) bonus -= 2.0;
+
+  // Wave 2 Biome Combat Modifiers
+  if ((bs.spiceLevel ?? 0) >= 50) bonus += 2.2;
+  else if ((bs.spiceLevel ?? 0) >= 25) bonus += 1.0;
+  if (bs.hasPowerArmor) bonus += 3.0;
+  if (bs.vatsReady) bonus += 1.8;
+  if (bs.isGhoulified) bonus += 1.5;
+  else if ((bs.rads ?? 0) >= 60) bonus -= 1.8;
+  if (bs.championBlessing === 'Urbosa’s Fury') bonus += 2.5;
+  else if (bs.championBlessing === 'Daruk’s Protection') bonus += 1.5;
+  else if (bs.championBlessing) bonus += 1.0;
+  if (bs.partnerMonster) {
+    bonus += bs.partnerStage === 3 ? 3.8 : bs.partnerStage === 2 ? 2.4 : 1.2;
+  }
+  if ((bs.atpCharges ?? 0) > 0) bonus += Math.min(2.5, (bs.atpCharges ?? 0) * 1.1);
+  if ((bs.escapeRaftParts ?? 0) >= 3) bonus += 2.0;
+
+  return bonus;
+}
+
+/**
+ * Checks whether a tribute's biome protection cancels a fatal blow BEFORE death is finalized
+ * (Halo Energy Shield, Leprechaun Wish cheat-death, River Styx Invulnerability vs non-Achilles Heel, Cursed Aztec Gold at night).
+ */
+export function tryBiomePreventDeath(
+  victim: TributeState,
+  cause: string,
+  state: EngineState,
+  logs: LogEntry[],
+  rng: () => number,
+  makeEntryId: () => string,
+  isNight: boolean
+): boolean {
+  const bs = victim.biomeState;
+  if (!bs || !victim.alive) return false;
+  const lowerCause = cause.toLowerCase();
+
+  // Halo Energy Shield absorbs the first lethal blow
+  if (bs.energyShieldUp) {
+    bs.energyShieldUp = false;
+    refreshTributeBiomeTags(victim);
+    logs.push({
+      id: makeEntryId(),
+      category: 'combat',
+      text: `${victim.name}’s shimmering Energy Shield flares brightly and absorbs the lethal blow (${cause}), shattering just in time to save ${victim.name}’s life!`,
+      involvedIds: [victim.id],
+    });
+    return true;
+  }
+
+  // River Styx Invulnerability (deflects anything except Achilles' Heel!)
+  if (bs.styxInvulnerable && bs.achillesHeel) {
+    const heelHit =
+      (bs.achillesHeel === 'ranged' && /arrow|bow|gun|blaster|shot|sniper|spear|thrown|laser/i.test(lowerCause)) ||
+      (bs.achillesHeel === 'fire' && /fire|burn|flame|lava|explos|plasma|thermal|solar/i.test(lowerCause)) ||
+      (bs.achillesHeel === 'betrayal' && /betray|poison|sleep|backstab|ambush/i.test(lowerCause)) ||
+      (bs.achillesHeel === 'blade' && /sword|knife|axe|blade|slash|stab|scythe|claw/i.test(lowerCause));
+    if (!heelHit && rng() < 0.72) {
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text: `The dark waters of the River Styx turn aside the killing blow (${cause}) — ${victim.name}’s Achilles’ heel (${bs.achillesHeel}) remains untouched!`,
+        involvedIds: [victim.id],
+      });
+      return true;
+    }
+  }
+
+  // Pirate Cove: Cursed Aztec Gold grants nocturnal skeletal immunity to normal blades
+  if (
+    bs.cursedAztecGold &&
+    isNight &&
+    /sword|knife|blade|cutlass|dagger|axe|spear/i.test(lowerCause) &&
+    rng() < 0.7
+  ) {
+    logs.push({
+      id: makeEntryId(),
+      category: 'arena',
+      text: `Moonlight strips the flesh from ${victim.name}’s bones — under the Curse of the Aztec Gold, the blade passes harmlessly through ${victim.name}’s skeletal ribs!`,
+      involvedIds: [victim.id],
+    });
+    return true;
+  }
+
+  // Machine Wasteland: Hidden Terminator endoskeleton shrugs off first fatal non-heavy hit and exposes itself!
+  if (bs.isTerminator && !bs.terminatorExposed && !/explos|lava|melt|plasma|nuke|disintegrat/i.test(lowerCause)) {
+    bs.terminatorExposed = true;
+    refreshTributeBiomeTags(victim);
+    logs.push({
+      id: makeEntryId(),
+      category: 'combat',
+      text: `Flesh tears away from ${victim.name} to reveal a gleaming chrome T-800 endoskeleton and glowing red optics — the Infiltrator Terminator shrugs off the fatal strike (${cause})!`,
+      involvedIds: [victim.id],
+    });
+    return true;
+  }
+
+  // Emerald Leprechaun Isles: Spend 1 Wish to cheat certain death
+  if ((bs.wishesRemaining ?? 0) > 0) {
+    bs.wishesRemaining = Math.max(0, (bs.wishesRemaining ?? 1) - 1);
+    refreshTributeBiomeTags(victim);
+    logs.push({
+      id: makeEntryId(),
+      category: 'sponsor',
+      text: `In a flash of emerald sparks, ${victim.name} burns a Leprechaun Wish to twist fate and miraculously survive (${cause})! (${bs.wishesRemaining} ${bs.wishesRemaining === 1 ? 'wish' : 'wishes'} remaining.)`,
+      involvedIds: [victim.id],
+    });
+    return true;
+  }
+
+  // Wave 2 Death-Prevention Hooks
+  // Fallout: T-51b Power Armor absorbs a lethal strike before breaking
+  if (bs.hasPowerArmor && rng() < 0.72) {
+    bs.hasPowerArmor = false;
+    refreshTributeBiomeTags(victim);
+    logs.push({
+      id: makeEntryId(),
+      category: 'combat',
+      text: `${victim.name}’s T-51b Power Armor hydraulics lock and absorb the fatal blow (${cause}) — the heavy steel frame shatters, saving ${victim.name}’s life!`,
+      involvedIds: [victim.id],
+    });
+    return true;
+  }
+
+  // Zelda: Heart Containers / Mipha's Grace cheat death
+  if (bs.championBlessing === 'Mipha’s Grace' || (bs.heartContainers ?? 0) > 0) {
+    if (bs.championBlessing === 'Mipha’s Grace') {
+      bs.championBlessing = undefined;
+      victim.criticalInjuries = [];
+      refreshTributeBiomeTags(victim);
+      logs.push({
+        id: makeEntryId(),
+        category: 'medical',
+        text: `MIPHA’S GRACE IS READY: Shimmering cerulean spirit-light revives ${victim.name} from a fatal blow (${cause}) and mends every critical wound!`,
+        involvedIds: [victim.id],
+      });
+      return true;
+    }
+    bs.heartContainers = Math.max(0, (bs.heartContainers ?? 1) - 1);
+    refreshTributeBiomeTags(victim);
+    logs.push({
+      id: makeEntryId(),
+      category: 'arena',
+      text: `A glowing Heart Container shatters in a shower of ruby sparks, letting ${victim.name} narrowly survive (${cause})!`,
+      involvedIds: [victim.id],
+    });
+    return true;
+  }
+
+  // Monster-Tamer: Evolved Partner Monster intercepts a fatal attack
+  if (bs.partnerMonster && (bs.partnerStage ?? 1) >= 2 && rng() < 0.65) {
+    const partner = bs.partnerMonster;
+    bs.partnerStage = Math.max(1, (bs.partnerStage ?? 2) - 1);
+    refreshTributeBiomeTags(victim);
+    logs.push({
+      id: makeEntryId(),
+      category: 'wildlife',
+      text: `${victim.name}’s bonded companion ${partner} leaps heroically in front of ${victim.name}, absorbing the lethal strike (${cause}) so ${victim.name} can escape!`,
+      involvedIds: [victim.id],
+    });
+    return true;
+  }
+
+  // The Backrooms: Panic Noclip glitch drops tribute into a safe adjacent level
+  if (state.config.arenaThemeId === 'the_backrooms' && rng() < 0.24) {
+    const dest = pick(ALL_LOCATIONS.filter((l) => l !== victim.location), rng);
+    victim.location = dest;
+    bs.noclipCount = (bs.noclipCount ?? 0) + 1;
+    logs.push({
+      id: makeEntryId(),
+      category: 'arena',
+      text: `REALITY GLITCH: Right before (${cause}) lands, ${victim.name} falls straight through the damp yellow floor—noclipping safely into ${locLabel(state, dest)}!`,
+      involvedIds: [victim.id],
+    });
+    return true;
+  }
+
+  // Sinking Ocean Liner: Cork Lifejacket rescues tribute from flooding/water death
+  if (bs.hasLifejacket && /flood|drown|plunge|wave|tide|atlantic|water|hypotherm/i.test(lowerCause) && rng() < 0.72) {
+    bs.hasLifejacket = false;
+    victim.location = 'cornucopia';
+    refreshTributeBiomeTags(victim);
+    logs.push({
+      id: makeEntryId(),
+      category: 'arena',
+      text: `${victim.name}’s cork lifejacket buoys them above the icy surge (${cause}), letting ${victim.name} claw back onto the Boat Deck!`,
+      involvedIds: [victim.id],
+    });
+    return true;
+  }
+
+  // Microscopic Petri Dish: Symbiotic Biofilm blocks chemical/acid/toxin death
+  if (bs.biofilmArmor && /acid|bleach|penicillin|enzyme|poison|toxic|lytic|dissolv/i.test(lowerCause) && rng() < 0.75) {
+    bs.biofilmArmor = false;
+    refreshTributeBiomeTags(victim);
+    logs.push({
+      id: makeEntryId(),
+      category: 'arena',
+      text: `${victim.name}’s waxy Biofilm membrane blisters and dissolves away, shielding ${victim.name} from (${cause})!`,
+      involvedIds: [victim.id],
+    });
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Post-death hook called from `killTribute` for biome-specific death reactions:
+ * - One Ring drops onto the ground
+ * - Wanted Bounty / Queen's Bounty payout to killer
+ * - Borg / Flood / Zombie Walker conversion
+ * - Hades Underworld once-per-game Bargain resurrection
+ * - Warzone Killstreak progression
+ */
+export function handleBiomeDeathHook(
+  victim: TributeState,
+  killer: TributeState | null,
+  cause: string,
+  state: EngineState,
+  logs: LogEntry[],
+  rng: () => number,
+  makeEntryId: () => string
+): void {
+  const biomeId = state.config.arenaThemeId ?? 'classic';
+  const sys = ensureSys(state);
+  const vbs = victim.biomeState;
+
+  // 1. One Ring drops if Ring-Bearer dies
+  if (vbs?.hasOneRing) {
+    vbs.hasOneRing = false;
+    sys.oneRingHolderId = null;
+    if (killer && killer.alive) {
+      const kbs = ensureTributeBiome(killer);
+      kbs.hasOneRing = true;
+      kbs.ringCorruption = Math.max(15, kbs.ringCorruption ?? 15);
+      sys.oneRingHolderId = killer.id;
+      sys.oneRingLocation = killer.location;
+      refreshTributeBiomeTags(killer);
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text: `${killer.name} pries the One Ring from ${victim.name}’s cooling fingers — its golden band shrinks to fit ${killer.name}’s hand.`,
+        involvedIds: [killer.id, victim.id],
+      });
+    } else {
+      sys.oneRingLocation = victim.location;
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text: `The One Ring slips from ${victim.name}’s hand and vanishes into the shadows of ${locLabel(state, victim.location)}, waiting for a new bearer.`,
+        involvedIds: [victim.id],
+      });
+    }
+  }
+
+  // 2. Wild West / Roaring Twenties: Wanted Bounty escalation & payout
+  if (biomeId === 'wild_west' || biomeId === 'roaring_twenties') {
+    if (killer && killer.alive) {
+      const kbs = ensureTributeBiome(killer);
+      if ((vbs?.wantedBounty ?? 0) > 0) {
+        const bounty = vbs!.wantedBounty!;
+        addPopularity(killer, 2.5);
+        killer.donationFund = (killer.donationFund ?? 0) + 12;
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          text: `${killer.name} collects the $${bounty} Most Wanted bounty on ${victim.name}’s head, triggering an immediate Capitol sponsor windfall!`,
+          involvedIds: [killer.id, victim.id],
+        });
+      }
+      kbs.wantedBounty = (kbs.wantedBounty ?? 0) + 250;
+      refreshTributeBiomeTags(killer);
+    }
+  }
+
+  // 3. Wonderland: Queen of Hearts Bounty payout
+  if (biomeId === 'wonderland' && vbs?.queenBountyTarget && killer && killer.alive) {
+    vbs.queenBountyTarget = false;
+    sys.queenBountyTargetId = null;
+    addPopularity(killer, 2.5);
+    killer.donationFund = (killer.donationFund ?? 0) + 10;
+    logs.push({
+      id: makeEntryId(),
+      category: 'sponsor',
+      text: `The Queen of Hearts applauds from her rose-throne and showers ${killer.name} in royal sponsor gifts for taking ${victim.name}’s head!`,
+      involvedIds: [killer.id, victim.id],
+    });
+  }
+
+  // 4. Warzone: Killstreaks on 2+ kills
+  if (biomeId === 'warzone' && killer && killer.alive) {
+    const kbs = ensureTributeBiome(killer);
+    if (killer.kills >= 2 && (kbs.killstreakTier ?? 0) < 1) {
+      kbs.killstreakTier = 1;
+      kbs.uavActive = true;
+      logs.push({
+        id: makeEntryId(),
+        category: 'sponsor',
+        text: `KILLSTREAK UNLOCKED: After ${killer.kills} kills, ${killer.name} calls in a tactical UAV recon sweep over ${locLabel(state, killer.location)}!`,
+        involvedIds: [killer.id],
+      });
+    } else if (killer.kills >= 4 && (kbs.killstreakTier ?? 0) < 2) {
+      kbs.killstreakTier = 2;
+      killer.criticalInjuries = [];
+      logs.push({
+        id: makeEntryId(),
+        category: 'sponsor',
+        text: `KILLSTREAK UNLOCKED: ${killer.name} deploys an emergency Medevac Stim-Drop, instantly patching all critical injuries!`,
+        involvedIds: [killer.id],
+      });
+    }
+    refreshTributeBiomeTags(killer);
+  }
+
+  // 5. Celestial Heavens: Killing strips halo -> Fallen Angel
+  if (biomeId === 'celestial_heavens' && killer && killer.alive) {
+    const kbs = ensureTributeBiome(killer);
+    if (kbs.angelStatus !== 'fallen') {
+      kbs.angelStatus = 'fallen';
+      refreshTributeBiomeTags(killer);
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text: `Blood stains the marble clouds — ${killer.name}’s golden halo shatters, branding ${killer.name} a Fallen Angel hunted by the Seraphim!`,
+        involvedIds: [killer.id],
+      });
+    }
+  }
+
+  // 6. Haunted Castle: Vampire heals on kill
+  if (biomeId === 'haunted_castle' && killer?.biomeState?.isVampire && killer.alive) {
+    if (killer.criticalInjuries.length > 0) {
+      killer.criticalInjuries.shift();
+    }
+    killer.hunger = 0;
+    logs.push({
+      id: makeEntryId(),
+      category: 'medical',
+      text: `${killer.name} feeds upon the fallen, vampiric regeneration closing wounds and slaking ${killer.name}’s bloodlust.`,
+      involvedIds: [killer.id],
+    });
+  }
+
+  // 7. North Pole: Killing lowers Naughty/Nice score
+  if (biomeId === 'north_pole' && killer && killer.alive) {
+    const kbs = ensureTributeBiome(killer);
+    kbs.naughtyScore = (kbs.naughtyScore ?? 0) - 2;
+    refreshTributeBiomeTags(killer);
+  }
+
+  // 8. Star Trek: Borg assimilation if killed by Borg
+  if (
+    biomeId === 'star_trek_enterprise' &&
+    (/borg/i.test(cause) || killer?.biomeState?.isBorgAssimilated)
+  ) {
+    const tState = ensureTributeBiome(victim);
+    tState.isBorgAssimilated = true;
+    sys.borgOutbreakActive = true;
+    logs.push({
+      id: makeEntryId(),
+      category: 'arena',
+      text: `Nanoprobes surge through ${victim.name}’s body — ${victim.name} rises as a drone of the Borg Collective (dead and ineligible to win, hunting living tributes as one hive-mind).`,
+      involvedIds: [victim.id],
+    });
+  }
+
+  // 9. Halo Ring: Flood infection if Flood outbreak is active or killed by Flood
+  if (
+    biomeId === 'halo_ring' &&
+    (sys.floodOutbreakActive || /flood/i.test(cause) || killer?.biomeState?.isFloodInfected)
+  ) {
+    const tState = ensureTributeBiome(victim);
+    tState.isFloodInfected = true;
+    sys.floodOutbreakActive = true;
+    logs.push({
+      id: makeEntryId(),
+      category: 'arena',
+      text: `Flood infection forms burrow into ${victim.name}’s remains, twisting the body into a mutated Flood Combat Form stalking ${locLabel(state, victim.location)}!`,
+      involvedIds: [victim.id],
+    });
+  }
+
+  // 10. Zombie Apocalypse: Killed by zombie rises as Walker
+  if (biomeId === 'zombie_apocalypse' && (/zombie|walker|bite|undead/i.test(cause) || victim.biomeState?.zombieBiteStage)) {
+    const tState = ensureTributeBiome(victim);
+    tState.isZombieWalker = true;
+    tState.zombieBiteStage = 2;
+    logs.push({
+      id: makeEntryId(),
+      category: 'arena',
+      text: `Moments after collapsing, ${victim.name}’s eyes snap open milky-white — ${victim.name} lurches upright as a shambling Walker in ${locLabel(state, victim.location)}!`,
+      involvedIds: [victim.id],
+    });
+  }
+
+  // 11. Hades Underworld: Once-per-game Bargain with Hades for high-CHA / bold tributes!
+  if (
+    biomeId === 'hades_underworld' &&
+    !sys.hadesBargainClaimed &&
+    !victim.biomeState?.resurrectedByHades &&
+    (victim.courage === 'brave' || victim.cha >= 3) &&
+    getLiving(state).length >= 2 &&
+    rng() < 0.35
+  ) {
+    sys.hadesBargainClaimed = true;
+    victim.alive = true;
+    victim.causeOfDeath = null;
+    victim.criticalInjuries = [];
+    victim.hunger = 0;
+    victim.thirst = 0;
+    const tbs = ensureTributeBiome(victim);
+    tbs.resurrectedByHades = true;
+    // Remove from deathsThisCycle & deathLog so they genuinely return!
+    state.deathsThisCycle = state.deathsThisCycle.filter((d) => d.tributeId !== victim.id);
+    state.deathLog = state.deathLog.filter((d) => d.tributeId !== victim.id);
+    logs.push({
+      id: makeEntryId(),
+      category: 'gamemaker',
+      text: `BARGAIN WITH HADES: Standing before the Obsidian Throne, ${victim.name} strikes a daring wager with the Lord of the Dead and bursts back out of the Asphodel Rift among the living!`,
+      involvedIds: [victim.id],
+    });
+  }
+
+  refreshTributeBiomeTags(victim);
+}
+
+/**
+ * Main per-phase biome mechanics processor called during Bloodbath, Day, and Night phases.
+ */
+export function processBiomePhaseEffects(
+  state: EngineState,
+  pageKind: PageKind,
+  dayNumber: number,
+  rng: () => number,
+  makeEntryId: () => string,
+  killTributeCb: BiomeKillCallback,
+  isBloodMoon = false
+): LogEntry[] {
+  const biomeId = state.config.arenaThemeId ?? 'classic';
+  const sys = ensureSys(state);
+  const logs: LogEntry[] = [];
+  const living = getLiving(state);
+  if (living.length <= 1) return logs;
+
+  const isNight = pageKind === 'night';
+
+  // --- 1. THE CAPITOL (MOCKINGJAY): Hidden Holo Pod Grid ---
+  if (biomeId === 'capitol_city' && sys.capitolPods) {
+    // Chance for high-INT tribute to scavenge a Holo
+    const withoutHolo = living.filter((t) => !t.biomeState?.hasHolo && t.int >= 2);
+    if (withoutHolo.length > 0 && rng() < 0.45) {
+      const finder = pick(withoutHolo, rng);
+      ensureTributeBiome(finder).hasHolo = true;
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        text: `${finder.name} salvages a Rebel Holo scanner from a fallen Peacekeeper squad, revealing hidden Capitol Pods in ${locLabel(state, finder.location)}.`,
+        involvedIds: [finder.id],
+      });
+    }
+    // Pod encounter
+    const activeLocs = ALL_LOCATIONS.filter(
+      (loc) =>
+        (sys.capitolPods![loc]?.hidden.length ?? 0) > 0 &&
+        living.some((t) => t.location === loc)
+    );
+    if (activeLocs.length > 0 && rng() < 0.65) {
+      const loc = pick(activeLocs, rng);
+      const present = living.filter((t) => t.location === loc);
+      const target = pick(present, rng);
+      const podName = sys.capitolPods[loc].hidden[0];
+      if (target.biomeState?.hasHolo || (target.int >= 3 && rng() < 0.5)) {
+        sys.capitolPods[loc].hidden.shift();
+        sys.capitolPods[loc].triggered.push(`${podName} (Disarmed)`);
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `${target.name}’s Holo chimes a warning — spotting a hidden ${podName} Pod in ${locLabel(state, loc)} and detonating it safely from cover!`,
+          involvedIds: [target.id],
+        });
+      } else {
+        sys.capitolPods[loc].hidden.shift();
+        sys.capitolPods[loc].triggered.push(podName);
+        if (target.dex >= 3 && rng() < 0.55) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `${target.name} trips a hidden Capitol ${podName} Pod in ${locLabel(state, loc)}, barely diving behind marble pillars as the sector is permanently scarred!`,
+            involvedIds: [target.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `A hidden Capitol ${podName} Pod erupts beneath ${target.name} in ${locLabel(state, loc)}, killing ${target.name} instantly and scarring the avenue!`,
+            involvedIds: [target.id],
+          });
+          killTributeCb(target, `a hidden Capitol ${podName} Pod`, null, logs);
+        }
+      }
+    }
+  }
+
+  // --- 2. STAR WARS TATOOINE: Force Sensitivity & Lightsaber Alignment ---
+  if (biomeId === 'star_wars_tatooine') {
+    const unawakened = living.filter((t) => !t.biomeState?.forceAlignment);
+    if (unawakened.length > 0 && rng() < 0.55) {
+      const t = pick(unawakened, rng);
+      const side: 'light' | 'dark' =
+        t.morality === 'good'
+          ? 'light'
+          : t.morality === 'evil'
+          ? 'dark'
+          : rng() < 0.5
+          ? 'light'
+          : 'dark';
+      ensureTributeBiome(t).forceAlignment = side;
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text:
+          side === 'light'
+            ? `Beneath Tatooine’s twin suns, ${t.name} awakens to the Light Side of the Force — unlocking Jedi Mind Tricks and Force-healing resilience!`
+            : `Hatred surges through ${t.name} as ${t.name} taps into the Dark Side of the Force — channeling lethal Force Choke and crimson lightning!`,
+        involvedIds: [t.id],
+      });
+    }
+    const lightUsers = living.filter((t) => t.biomeState?.forceAlignment === 'light' && t.criticalInjuries.length > 0);
+    if (lightUsers.length > 0 && rng() < 0.5) {
+      const jedi = pick(lightUsers, rng);
+      jedi.criticalInjuries.shift();
+      logs.push({
+        id: makeEntryId(),
+        category: 'medical',
+        text: `${jedi.name} enters a calm Jedi trance and uses Light Side Force Healing to mend a critical injury.`,
+        involvedIds: [jedi.id],
+      });
+    }
+  }
+
+  // --- 3. STAR TREK ENTERPRISE: Redshirt Curse & Borg Assimilation ---
+  if (biomeId === 'star_trek_enterprise') {
+    // Borg Cube incursion starting Day 2+
+    if (dayNumber >= 2 && !sys.borgOutbreakActive && rng() < 0.45) {
+      sys.borgOutbreakActive = true;
+      const target =
+        living.find((t) => t.biomeState?.isRedshirt) ?? pick(living, rng);
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text: `"WE ARE THE BORG. RESISTANCE IS FUTILE." A green transporter beam materializes in ${locLabel(state, target.location)} and Borg drones overwhelm ${target.name}!`,
+        involvedIds: [target.id],
+      });
+      killTributeCb(target, 'Borg assimilation', null, logs);
+    } else if (sys.borgOutbreakActive) {
+      const borgDrones = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter((t) => t && !t.alive && t.biomeState?.isBorgAssimilated);
+      if (borgDrones.length > 0 && living.length > 1 && rng() < 0.5) {
+        const target = pick(living, rng);
+        const leadDrone = pick(borgDrones, rng);
+        leadDrone.location = target.location;
+        if (target.int + target.dex >= 6 && rng() < 0.6) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            text: `Borg drone ${leadDrone.name} corners ${target.name} in ${locLabel(state, target.location)}, but ${target.name} remodulates a phaser frequency and escapes assimilation!`,
+            involvedIds: [leadDrone.id, target.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            text: `Borg drone ${leadDrone.name} injects assimilation tubules into ${target.name} in ${locLabel(state, target.location)} — adding ${target.name} to the Collective!`,
+            involvedIds: [leadDrone.id, target.id],
+          });
+          killTributeCb(target, `Borg assimilation by ${leadDrone.name}`, leadDrone.id, logs);
+        }
+      }
+    }
+  }
+
+  // --- 4. HALO RING: Shield Recharge & Flood Containment Breach ---
+  if (biomeId === 'halo_ring') {
+    // Recharge shields each phase for shielded armor bearers
+    for (const t of living) {
+      if (t.biomeState && t.biomeState.energyShieldUp === false && rng() < 0.65) {
+        t.biomeState.energyShieldUp = true;
+      }
+    }
+    if (dayNumber >= 2 && !sys.floodOutbreakActive && rng() < 0.5) {
+      sys.floodOutbreakActive = true;
+      const target = pick(living, rng);
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text: `FLOOD CONTAINMENT BREACH! Spores pour from the Forerunner vents of ${locLabel(state, target.location)}, swarming ${target.name}!`,
+        involvedIds: [target.id],
+      });
+      if (target.dex < 3 || rng() < 0.5) {
+        killTributeCb(target, 'Flood infection swarm', null, logs);
+      }
+    } else if (sys.floodOutbreakActive && rng() < 0.45) {
+      const floodForms = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter((t) => t && !t.alive && t.biomeState?.isFloodInfected);
+      if (floodForms.length > 0 && living.length > 1) {
+        const form = pick(floodForms, rng);
+        const prey = pick(living, rng);
+        form.location = prey.location;
+        if (prey.str + prey.dex >= 6 && rng() < 0.55) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            text: `${prey.name} blasts back the mutated Flood Combat Form of ${form.name} in ${locLabel(state, prey.location)}!`,
+            involvedIds: [prey.id, form.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            text: `The Flood Combat Form of ${form.name} leaps across ${locLabel(state, prey.location)} and overwhelms ${prey.name}!`,
+            involvedIds: [form.id, prey.id],
+          });
+          killTributeCb(prey, `Flood Combat Form (${form.name})`, form.id, logs);
+        }
+      }
+    }
+  }
+
+  // --- 5. MATRIX CONSTRUCT: Red Pill Awakening & Agent Smith Possession ---
+  if (biomeId === 'matrix_construct') {
+    // Clear previous Agent possession
+    for (const t of living) {
+      if (t.biomeState?.possessedByAgent) t.biomeState.possessedByAgent = false;
+    }
+    const bluePills = living.filter((t) => !t.biomeState?.isRedPillAwakened);
+    if (bluePills.length > 0 && rng() < 0.55) {
+      const candidate = bluePills.find((t) => t.int >= 3 || t.criticalInjuries.length > 0) ?? pick(bluePills, rng);
+      ensureTributeBiome(candidate).isRedPillAwakened = true;
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text: `${candidate.name} swallows the Red Pill and sees the cascading green code — awakening Bullet-Time reflexes inside the Matrix!`,
+        involvedIds: [candidate.id],
+      });
+    }
+    const remainingBlue = living.filter((t) => !t.biomeState?.isRedPillAwakened);
+    const awakened = living.filter((t) => t.biomeState?.isRedPillAwakened);
+    if (remainingBlue.length > 0 && awakened.length > 0 && rng() < 0.5) {
+      const host = pick(remainingBlue, rng);
+      const target = pick(awakened, rng);
+      ensureTributeBiome(host).possessedByAgent = true;
+      host.location = target.location;
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text: `SYSTEM OVERRIDE: ${host.name}’s form flickers into sunglasses and a dark suit — Agent Smith hijacks ${host.name} to hunt ${target.name} in ${locLabel(state, target.location)}!`,
+        involvedIds: [host.id, target.id],
+      });
+    }
+  }
+
+  // --- 6. MORTAL KOMBAT OUTWORLD: Shang Tsung 1v1 Tournament Duels ---
+  if (biomeId === 'mortal_kombat_outworld' && living.length >= 2 && rng() < 0.55) {
+    const a = pick(living, rng);
+    const others = living.filter((t) => t.id !== a.id);
+    if (others.length > 0) {
+      const b = pick(others, rng);
+      sys.mkDuelCount = (sys.mkDuelCount ?? 0) + 1;
+      const scoreA = a.str + a.dex + (a.powerLevel ?? 2) * 0.5 + rng() * 4;
+      const scoreB = b.str + b.dex + (b.powerLevel ?? 2) * 0.5 + rng() * 4;
+      const winner = scoreA >= scoreB ? a : b;
+      const loser = winner.id === a.id ? b : a;
+      if (winner.morality === 'good' && rng() < 0.32) {
+        addPopularity(winner, 2.5);
+        addPopularity(loser, 1.5);
+        logs.push({
+          id: makeEntryId(),
+          category: 'social',
+          text: `MORTAL KOMBAT DUEL #${sys.mkDuelCount}: Shang Tsung summons ${a.name} and ${b.name} into the ring! ${winner.name} defeats ${loser.name} — then performs a rare FRIENDSHIP instead of a killing blow, roaring the crowd to its feet!`,
+          involvedIds: [winner.id, loser.id],
+        });
+      } else {
+        addPopularity(winner, 3);
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          text: `MORTAL KOMBAT DUEL #${sys.mkDuelCount}: Shang Tsung traps ${a.name} and ${b.name} in a sealed 1v1 arena! ${winner.name} overpowers ${loser.name} and executes a brutal FATALITY!`,
+          involvedIds: [winner.id, loser.id],
+        });
+        killTributeCb(loser, `a Mortal Kombat Fatality by ${winner.name}`, winner.id, logs);
+      }
+    }
+  }
+
+  // --- 7. SPRINGFIELD: Nuclear Meltdown Mutations & Krusty/Duff Morale ---
+  if (biomeId === 'springfield') {
+    const unmutated = living.filter((t) => !t.biomeState?.mutation);
+    if (unmutated.length > 0 && rng() < 0.45) {
+      const t = pick(unmutated, rng);
+      const mut = rng() < 0.5 ? 'three_eyes' : 'glowing_skin';
+      ensureTributeBiome(t).mutation = mut;
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        text:
+          mut === 'three_eyes'
+            ? `A Sector 7G coolant leak hits ${t.name} — sprouting a third Blinky-style eye that spots ambushes before they happen!`
+            : `Radioactive runoff from the Springfield Nuclear Plant drenches ${t.name}, giving ${t.name} glowing green skin (terrible stealth, toxic melee strikes)!`,
+        involvedIds: [t.id],
+      });
+    }
+    if (rng() < 0.45) {
+      const lucky = pick(living, rng);
+      addSanity(lucky, 20);
+      lucky.hunger = 0;
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        text: `${lucky.name} raids a pristine stash of Lard Lad pink-frosted donuts and cold Duff cans, restoring full morale and energy!`,
+        involvedIds: [lucky.id],
+      });
+    }
+  }
+
+  // --- 8. SHREK'S SWAMP: Roaming Shrek & Fairytale Sidekicks ---
+  if (biomeId === 'shreks_swamp') {
+    sys.shrekLocation = pick(['cornucopia', 'lake', 'forest'] as LocationId[], rng);
+    const trespassers = living.filter((t) => t.location === sys.shrekLocation);
+    if (trespassers.length > 0 && rng() < 0.6) {
+      const victim = pick(trespassers, rng);
+      const escapeLoc = pick(ALL_LOCATIONS.filter((l) => l !== sys.shrekLocation), rng);
+      victim.location = escapeLoc;
+      logs.push({
+        id: makeEntryId(),
+        category: 'wildlife',
+        text: `"WHAT ARE YOU DOING IN MY SWAMP?!" Shrek bursts out of ${locLabel(state, sys.shrekLocation)} and hurls ${victim.name} clear into ${locLabel(state, escapeLoc)}!`,
+        involvedIds: [victim.id],
+      });
+    }
+    const soloCha = living.filter((t) => !t.biomeState?.sidekick && t.cha >= 2);
+    if (soloCha.length > 0 && rng() < 0.45) {
+      const t = pick(soloCha, rng);
+      const sk = pick(['Donkey', 'Puss in Boots', 'Gingy'] as const, rng);
+      ensureTributeBiome(t).sidekick = sk;
+      if (sk === 'Donkey') addSanity(t, 25);
+      if (sk === 'Gingy') t.hunger = 0;
+      logs.push({
+        id: makeEntryId(),
+        category: 'social',
+        text: `${t.name} befriends ${sk} as a loyal fairytale sidekick (${sk === 'Puss in Boots' ? 'deadly rapier backup' : sk === 'Donkey' ? 'nonstop morale boost' : 'gumdrop rations & sneaky warnings'})!`,
+        involvedIds: [t.id],
+      });
+    }
+  }
+
+  // --- 9. CYBERPUNK NEON MEGACITY: Cyberware & Cyberpsychosis ---
+  if (biomeId === 'cyberpunk_city') {
+    const t = pick(living, rng);
+    const bs = ensureTributeBiome(t);
+    const chromeOptions = ['Mantis Blades', 'Sandevistan Reflex Booster', 'Optical Camo', 'Gorilla Arms'];
+    if (!bs.isCyberpsycho && rng() < 0.6) {
+      const existing = bs.cyberware ?? [];
+      const available = chromeOptions.filter((c) => !existing.includes(c));
+      if (available.length > 0) {
+        const piece = pick(available, rng);
+        bs.cyberware = [...existing, piece];
+        bs.cyberpsychosis = (bs.cyberpsychosis ?? 0) + 35 + Math.floor(rng() * 20);
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `${t.name} jacks into a back-alley ripperdoc rig and installs ${piece} (Cyberpsychosis: ${Math.min(100, bs.cyberpsychosis)}%).`,
+          involvedIds: [t.id],
+        });
+        if (bs.cyberpsychosis >= 100) {
+          bs.isCyberpsycho = true;
+          addInsanity(t, 45);
+          logs.push({
+            id: makeEntryId(),
+            category: 'betrayal',
+            text: `CYBERPSYCHOSIS OVERLOAD: ${t.name}’s neural link fries in a storm of amber glitches — snapping completely and attacking anyone in sight!`,
+            involvedIds: [t.id],
+          });
+        }
+      }
+    }
+  }
+
+  // --- 10. MACHINE WASTELAND: Terminators immune to needs ---
+  if (biomeId === 'machine_wasteland') {
+    for (const t of living) {
+      if (t.biomeState?.isTerminator) {
+        t.hunger = 0;
+        t.thirst = 0;
+        t.criticalInjuries = t.criticalInjuries.filter((c) => c.kind !== 'starvation' && c.kind !== 'dehydration' && c.kind !== 'infection');
+      }
+    }
+  }
+
+  // --- 11. ZOMBIE APOCALYPSE: Bite Incubation & Walker Ambushes ---
+  if (biomeId === 'zombie_apocalypse') {
+    // Advance incubating bites
+    for (const t of living) {
+      const stage = t.biomeState?.zombieBiteStage ?? 0;
+      if (stage === 1) {
+        t.biomeState!.zombieBiteStage = 2;
+        logs.push({
+          id: makeEntryId(),
+          category: 'medical',
+          text: `${t.name}’s hidden zombie bite burns with black veins and fever — ${t.morality === 'good' ? 'confessing to nearby tributes before losing control' : 'hiding the worsening infection beneath a bloody sleeve'}.`,
+          involvedIds: [t.id],
+        });
+      } else if (stage >= 2) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `The zombie bite finally claims ${t.name} — ${t.name} collapses in convulsions and reanimates as a ravenous Walker!`,
+          involvedIds: [t.id],
+        });
+        killTributeCb(t, 'a zombie bite infection', null, logs);
+      }
+    }
+    // New bite chance
+    const clean = getLiving(state).filter((t) => !(t.biomeState?.zombieBiteStage));
+    if (clean.length > 1 && rng() < 0.35) {
+      const bitten = pick(clean, rng);
+      ensureTributeBiome(bitten).zombieBiteStage = 1;
+      logs.push({
+        id: makeEntryId(),
+        category: 'wildlife',
+        text: `A lunging zombie sinks its teeth into ${bitten.name}’s forearm in ${locLabel(state, bitten.location)} before ${bitten.name} escapes — starting a fatal bite incubation timer!`,
+        involvedIds: [bitten.id],
+      });
+    }
+    // Existing Walkers ambush living tributes
+    const walkers = state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter((t) => t && !t.alive && t.biomeState?.isZombieWalker);
+    const aliveNow = getLiving(state);
+    if (walkers.length > 0 && aliveNow.length > 1 && rng() < 0.45) {
+      const w = pick(walkers, rng);
+      const prey = pick(aliveNow, rng);
+      w.location = prey.location;
+      if (prey.str + prey.dex >= 5 && rng() < 0.65) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          text: `The reanimated Walker of ${w.name} lunges from the wreckage of ${locLabel(state, prey.location)}, but ${prey.name} fends it off!`,
+          involvedIds: [w.id, prey.id],
+        });
+      } else if (!prey.biomeState?.zombieBiteStage) {
+        ensureTributeBiome(prey).zombieBiteStage = 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          text: `The Walker of ${w.name} ambushes ${prey.name} in ${locLabel(state, prey.location)} and bites ${prey.name} before being shoved back!`,
+          involvedIds: [w.id, prey.id],
+        });
+      }
+    }
+  }
+
+  // --- 12. DERELICT ORBITAL SPACE STATION: Hull Breaches & Oxygen Gauge ---
+  if (biomeId === 'orbital_station' && sys.sectorOxygen) {
+    // Scavenge EVA suit
+    const noEva = living.filter((t) => !t.biomeState?.hasEvaSuit);
+    if (noEva.length > 0 && rng() < 0.4) {
+      const finder = pick(noEva, rng);
+      ensureTributeBiome(finder).hasEvaSuit = true;
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        text: `${finder.name} seals into a pressurized EVA spacesuit from an airlock locker, protecting against hull depressurization.`,
+        involvedIds: [finder.id],
+      });
+    }
+    // Depressurize a random outer sector
+    const breachLoc = pick(OUTER_LOCATIONS, rng);
+    const prevO2 = sys.sectorOxygen[breachLoc] ?? 100;
+    const nextO2 = Math.max(0, prevO2 - (25 + Math.floor(rng() * 30)));
+    sys.sectorOxygen[breachLoc] = nextO2;
+    if (nextO2 <= 30) {
+      const trapped = living.filter((t) => t.location === breachLoc && !t.biomeState?.hasEvaSuit);
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        text: `HULL BREACH ALERT: Oxygen in ${locLabel(state, breachLoc)} plummets to ${nextO2}%! Airlock klaxons blare across the deck.`,
+        involvedIds: trapped.map((t) => t.id),
+      });
+      for (const t of trapped) {
+        if (t.dex >= 3 || rng() < 0.65) {
+          t.location = 'cornucopia';
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `${t.name} sprints through slamming blast doors into ${locLabel(state, 'cornucopia')} before ${locLabel(state, breachLoc)} vents to vacuum!`,
+            involvedIds: [t.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `Without an EVA suit, ${t.name} is caught in the depressurization of ${locLabel(state, breachLoc)} and suffocates in the vacuum!`,
+            involvedIds: [t.id],
+          });
+          killTributeCb(t, 'orbital hull depressurization', null, logs);
+        }
+      }
+    }
+  }
+
+  // --- 13. MIDDLE-EARTH (ALL 12 BIOMES): The One Ring, Nazgûl, Noise/Balrog/Smaug, Palantír & Elven Gifts ---
+  if (isMiddleEarth(biomeId)) {
+    // 13a. One Ring discovery & corruption
+    if (!sys.oneRingHolderId && sys.oneRingLocation) {
+      const candidates = living.filter((t) => t.location === sys.oneRingLocation);
+      if (candidates.length > 0 && rng() < 0.65) {
+        const finder = pick(candidates, rng);
+        const fbs = ensureTributeBiome(finder);
+        fbs.hasOneRing = true;
+        fbs.ringCorruption = 15;
+        sys.oneRingHolderId = finder.id;
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `ONE RING FOUND: In ${locLabel(state, sys.oneRingLocation)}, ${finder.name} discovers the One Ring glinting in the dust — slipping it on grants phantom stealth, but awakens the Eye of Sauron!`,
+          involvedIds: [finder.id],
+        });
+      }
+    } else if (sys.oneRingHolderId) {
+      const bearer = state.tributes[sys.oneRingHolderId];
+      if (bearer && bearer.alive && bearer.biomeState?.hasOneRing) {
+        bearer.biomeState.ringCorruption = Math.min(100, (bearer.biomeState.ringCorruption ?? 15) + 18);
+        sys.oneRingLocation = bearer.location;
+        sys.nazgulLocation = bearer.location;
+        addInsanity(bearer, 10);
+        if (bearer.biomeState.ringCorruption >= 70 && rng() < 0.5) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            text: `A Nazgûl swoops straight into ${locLabel(state, bearer.location)}, drawn by the One Ring (${bearer.biomeState.ringCorruption}% corruption) on ${bearer.name}’s hand!`,
+            involvedIds: [bearer.id],
+          });
+          if (bearer.dex + bearer.str < 5 && rng() < 0.4) {
+            killTributeCb(bearer, 'a Nazgûl Morgul-blade drawn to the One Ring', null, logs);
+          }
+        }
+      }
+    }
+
+    // 13b. Moria & Erebor: Deep Noise Meter -> Durin's Bane (Balrog) or Smaug!
+    if (biomeId === 'lotr_moria' || biomeId === 'lotr_erebor') {
+      const bossName = biomeId === 'lotr_moria' ? 'Durin’s Bane (The Balrog)' : 'Smaug the Golden';
+      if (!sys.awakenedBossName) {
+        sys.deepNoiseMeter = Math.min(100, (sys.deepNoiseMeter ?? 10) + 22 + Math.floor(rng() * 18));
+        if (sys.deepNoiseMeter >= 100) {
+          sys.awakenedBossName = bossName;
+          sys.awakenedBossLocation = pick(OUTER_LOCATIONS, rng);
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            text: `DUG TOO DEEP! The arena’s Deep Noise Meter hits 100% — ${bossName} awakens in roaring flame inside ${locLabel(state, sys.awakenedBossLocation)}!`,
+          });
+        }
+      } else {
+        sys.awakenedBossLocation = pick(OUTER_LOCATIONS, rng);
+        const present = getLiving(state).filter((t) => t.location === sys.awakenedBossLocation);
+        if (present.length > 0 && rng() < 0.6) {
+          const target = pick(present, rng);
+          if (target.dex >= 3 && rng() < 0.6) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `${bossName} sweeps across ${locLabel(state, sys.awakenedBossLocation)}, scorching the pillars as ${target.name} dives for cover!`,
+              involvedIds: [target.id],
+            });
+          } else {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `${bossName} engulfs ${target.name} in shadow and dragonfire across ${locLabel(state, sys.awakenedBossLocation)}!`,
+              involvedIds: [target.id],
+            });
+            killTributeCb(target, bossName, null, logs);
+          }
+        }
+      }
+    }
+
+    // 13c. Mordor & Isengard: Palantír Surveillance
+    if (biomeId === 'lotr_mordor' || biomeId === 'lotr_isengard') {
+      const candidate = getLiving(state).find((t) => t.int >= 2 && !t.biomeState?.hasPalantir);
+      if (candidate && rng() < 0.4) {
+        ensureTributeBiome(candidate).hasPalantir = true;
+        if (candidate.morality !== 'evil' && rng() < 0.5) candidate.morality = 'evil';
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `${candidate.name} gazes into a black Palantír seeing-stone — gaining omniscience over enemy movements as dark whispers twist ${candidate.name}’s heart!`,
+          involvedIds: [candidate.id],
+        });
+      }
+    }
+
+    // 13d. Lothlórien & Rivendell: Elven Gifts
+    if (biomeId === 'lotr_lothlorien' || biomeId === 'lotr_rivendell') {
+      const noble = getLiving(state).filter((t) => t.morality === 'good' && !t.biomeState?.elvenGift);
+      if (noble.length > 0 && rng() < 0.55) {
+        const t = pick(noble, rng);
+        const gift = pick(['Lembas Bread', 'Elven Cloak', 'Phial of Galadriel'] as const, rng);
+        ensureTributeBiome(t).elvenGift = gift;
+        if (gift === 'Lembas Bread') t.hunger = 0;
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          text: `Recognizing ${t.name}’s noble spirit, the Elves bestow ${gift} upon ${t.name}!`,
+          involvedIds: [t.id],
+        });
+      }
+    }
+  }
+
+  // --- 14. HAUNTED CASTLE: Vampirism & Lycanthropy ---
+  if (biomeId === 'haunted_castle') {
+    for (const t of living) {
+      if (t.biomeState?.isWerewolf) {
+        t.biomeState.werewolfTransformed = isNight && (isBloodMoon || dayNumber % 2 === 0);
+      }
+    }
+    const mortal = living.filter((t) => !t.biomeState?.isVampire && !t.biomeState?.isWerewolf);
+    if (mortal.length > 0 && rng() < 0.45) {
+      const t = pick(mortal, rng);
+      if (rng() < 0.5) {
+        ensureTributeBiome(t).isVampire = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `Dracula’s crimson bite transforms ${t.name} into a Vampire — lethal under moonlight, healing from kills, yet seared by direct sun!`,
+          involvedIds: [t.id],
+        });
+      } else {
+        ensureTributeBiome(t).isWerewolf = true;
+        ensureTributeBiome(t).werewolfTransformed = isNight;
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `Mauled by a castle werewolf, ${t.name} contracts Lycanthropy — destined to transform into an unstoppable beast under full and blood moons!`,
+          involvedIds: [t.id],
+        });
+      }
+    }
+    const transformed = living.filter((t) => t.biomeState?.werewolfTransformed);
+    if (transformed.length > 0 && isNight) {
+      const wolf = pick(transformed, rng);
+      logs.push({
+        id: makeEntryId(),
+        category: 'wildlife',
+        text: `Under the pale castle moon, ${wolf.name} shifts into a towering Werewolf, howling across ${locLabel(state, wolf.location)} with zero memory of friend or foe!`,
+        involvedIds: [wolf.id],
+      });
+    }
+  }
+
+  // --- 15. LOVECRAFT: Forbidden Tomes & Eldritch Portals ---
+  if (biomeId === 'lovecraft') {
+    const reader = pick(living, rng);
+    if (rng() < 0.55) {
+      const bs = ensureTributeBiome(reader);
+      bs.forbiddenTomes = (bs.forbiddenTomes ?? 0) + 1;
+      addInsanity(reader, 28);
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text: `${reader.name} deciphers a waterlogged Necronomicon fragment (Tomes x${bs.forbiddenTomes}), gaining terrible occult power as sanity slips away!`,
+        involvedIds: [reader.id],
+      });
+      if ((reader.insanityPoints ?? 0) >= Math.max(2, (reader.insanityThreshold ?? 4) - 1) && !bs.eldritchWorshipper) {
+        bs.eldritchWorshipper = true;
+        if (!sys.eldritchPortals) sys.eldritchPortals = [];
+        if (!sys.eldritchPortals.includes(reader.location)) {
+          sys.eldritchPortals.push(reader.location);
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `ELDRITCH RIFT: Driven beyond sanity, ${reader.name} pledges allegiance to the Old Ones and tears open a writhing dimensional portal in ${locLabel(state, reader.location)}!`,
+          involvedIds: [reader.id],
+        });
+      }
+    }
+  }
+
+  // --- 16. WIZARD SCHOOL: Spell Mastery Escalation & Unforgivable Curses ---
+  if (biomeId === 'wizard_school') {
+    const caster = pick(living, rng);
+    const bs = ensureTributeBiome(caster);
+    if (rng() < 0.5 && (bs.spellTier ?? 1) < 5) {
+      bs.spellTier = (bs.spellTier ?? 1) + 1;
+      caster.powerLevel = Math.min(12, (caster.powerLevel ?? 2) + 2);
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        text: `${caster.name} (${bs.wizardHouse ?? 'Student'}) masters a higher-tier incantation in the Restricted Section (Spell Mastery Lv.${bs.spellTier})!`,
+        involvedIds: [caster.id],
+      });
+    } else if (caster.morality === 'evil' && living.length > 1 && rng() < 0.35) {
+      const target = pick(living.filter((t) => t.id !== caster.id), rng);
+      bs.usedUnforgivable = true;
+      addPopularity(caster, -2);
+      if (target.int >= 3 && rng() < 0.55) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          text: `${caster.name} hurls a blazing green Unforgivable Curse at ${target.name} — ${target.name} deflects it with a desperate Protego shield!`,
+          involvedIds: [caster.id, target.id],
+        });
+      } else {
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          text: `${caster.name} casts an Unforgivable Killing Curse in a blinding emerald flash, striking ${target.name} dead on the flagstones!`,
+          involvedIds: [caster.id, target.id],
+        });
+        killTributeCb(target, `an Unforgivable Curse cast by ${caster.name}`, caster.id, logs);
+      }
+    }
+  }
+
+  // --- 17. HADES' UNDERWORLD: River Styx Invulnerability ---
+  if (biomeId === 'hades_underworld') {
+    const unblessed = living.filter((t) => !t.biomeState?.styxInvulnerable && t.location === 'lake');
+    const pool = unblessed.length > 0 ? unblessed : living.filter((t) => !t.biomeState?.styxInvulnerable);
+    if (pool.length > 0 && rng() < 0.45) {
+      const t = pick(pool, rng);
+      const heel = pick(['ranged', 'fire', 'betrayal', 'blade'] as const, rng);
+      const bs = ensureTributeBiome(t);
+      bs.styxInvulnerable = true;
+      bs.achillesHeel = heel;
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text: `${t.name} plunges into the black River Styx and emerges with mythic invulnerability — vulnerable only to a single hidden Achilles’ heel (${heel})!`,
+        involvedIds: [t.id],
+      });
+    }
+  }
+
+  // --- 18. CELESTIAL HEAVENS: Angelic Blessings & Seraphim Pursuit of Fallen ---
+  if (biomeId === 'celestial_heavens') {
+    const goodTributes = living.filter((t) => t.morality === 'good' && !t.biomeState?.angelStatus);
+    if (goodTributes.length > 0 && rng() < 0.5) {
+      const t = pick(goodTributes, rng);
+      ensureTributeBiome(t).angelStatus = 'blessed';
+      logs.push({
+        id: makeEntryId(),
+        category: 'sponsor',
+        text: `A choir of light crowns ${t.name} with an Angelic Blessing — granting winged escapes and radiant combat protection!`,
+        involvedIds: [t.id],
+      });
+    }
+    const fallen = living.filter((t) => t.biomeState?.angelStatus === 'fallen');
+    if (fallen.length > 0 && rng() < 0.4) {
+      const target = pick(fallen, rng);
+      if (target.str + target.dex >= 6) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          text: `Six-winged Seraphim descend upon Fallen Angel ${target.name} with flaming swords, but ${target.name} breaks through their formation!`,
+          involvedIds: [target.id],
+        });
+      } else {
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          text: `Avenging Seraphim corner Fallen Angel ${target.name} and smite ${target.name} from the Celestial Spires!`,
+          involvedIds: [target.id],
+        });
+        killTributeCb(target, 'avenging Seraphim', null, logs);
+      }
+    }
+  }
+
+  // --- 19. WONDERLAND: Size-Shifting & Queen of Hearts Bounty ---
+  if (biomeId === 'wonderland') {
+    if (rng() < 0.55) {
+      const t = pick(living, rng);
+      const bs = ensureTributeBiome(t);
+      const nextSize = rng() < 0.5 ? 'tiny' : 'giant';
+      bs.sizeState = nextSize;
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        text:
+          nextSize === 'tiny'
+            ? `${t.name} sips a "DRINK ME" vial and shrinks to three inches tall — nearly invisible to hunters, though fragile in a brawl!`
+            : `${t.name} bites an "EAT ME" cake and shoots up to towering Giant height — crushing foes with ease while towering above every hedge!`,
+        involvedIds: [t.id],
+      });
+    }
+    if (!sys.queenBountyTargetId && living.length >= 2 && rng() < 0.5) {
+      const mostPop = [...living].sort(
+        (a, b) => (b.spotlightPopularityBonus ?? 0) + b.cha - ((a.spotlightPopularityBonus ?? 0) + a.cha)
+      )[0];
+      sys.queenBountyTargetId = mostPop.id;
+      ensureTributeBiome(mostPop).queenBountyTarget = true;
+      logs.push({
+        id: makeEntryId(),
+        category: 'gamemaker',
+        text: `"OFF WITH THEIR HEAD!" The Queen of Hearts places a royal bounty on crowd-favorite ${mostPop.name}!`,
+        involvedIds: [mostPop.id],
+      });
+    }
+  }
+
+  // --- 20. GRIMM'S FAIRYTALE WOODS: Sleeping Curse & Frog Curse ---
+  if (biomeId === 'grimm_fairytale') {
+    for (const t of living) {
+      if (t.biomeState?.frogCurse) {
+        t.biomeState.frogCurse = false;
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `The witch’s spell finally fades, restoring ${t.name} from a croaking frog back to human form!`,
+          involvedIds: [t.id],
+        });
+      } else if (t.biomeState?.sleepingCurse) {
+        const rescuer = living.find((o) => o.id !== t.id && (o.loverId === t.id || (t.teamId && o.teamId === t.teamId)));
+        t.biomeState.sleepingCurse = false;
+        logs.push({
+          id: makeEntryId(),
+          category: 'romance',
+          text: rescuer
+            ? `${rescuer.name} breaks the poisoned-apple Sleeping Curse on ${t.name} with a desperate wake-up embrace!`
+            : `${t.name} finally jolts awake from the poisoned-apple Sleeping Curse, groggy and lucky to be alive.`,
+          involvedIds: rescuer ? [rescuer.id, t.id] : [t.id],
+        });
+      }
+    }
+    if (rng() < 0.45) {
+      const target = pick(living, rng);
+      const bs = ensureTributeBiome(target);
+      if (rng() < 0.5) {
+        bs.sleepingCurse = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `${target.name} bites into a glossy crimson apple and falls into an enchanted Sleeping Curse!`,
+          involvedIds: [target.id],
+        });
+      } else {
+        bs.frogCurse = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `${target.name} breaks a gingerbread witch’s pact and is transformed into a bewildered frog for the next phase!`,
+          involvedIds: [target.id],
+        });
+      }
+    }
+  }
+
+  // --- 21. GIANT'S HOUSE: Roaming Giant Footsteps & Crumbs ---
+  if (biomeId === 'giant_house') {
+    sys.giantLocation = pick(ALL_LOCATIONS, rng);
+    const present = living.filter((t) => t.location === sys.giantLocation);
+    if (present.length > 0) {
+      const target = pick(present, rng);
+      target.hunger = 0;
+      if (target.dex < 2 && rng() < 0.3) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `THOOM! The Giant’s colossal boot slams through ${locLabel(state, sys.giantLocation)}, crushing ${target.name} beneath the floorboards!`,
+          involvedIds: [target.id],
+        });
+        killTributeCb(target, 'the Giant’s thunderous footstep', null, logs);
+      } else {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `Thunderous footsteps rattle ${locLabel(state, sys.giantLocation)} as the Giant strides past — ${target.name} dodges the falling shadow and scavenges a feast of giant bread crumbs!`,
+          involvedIds: [target.id],
+        });
+      }
+    }
+  }
+
+  // --- 22. GIANT INSECT HIVE: Pheromone Disguise & Royal Jelly ---
+  if (biomeId === 'giant_insect_hive') {
+    if (rng() < 0.5) {
+      const t = pick(living, rng);
+      const bs = ensureTributeBiome(t);
+      if (!bs.pheromoneDisguise && rng() < 0.55) {
+        bs.pheromoneDisguise = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `${t.name} coats ${t.name}’s gear in hive-queen Pheromones — giant wasps and mantises now ignore ${t.name} as one of the colony!`,
+          involvedIds: [t.id],
+        });
+      } else {
+        bs.royalJellyBoost = (bs.royalJellyBoost ?? 0) + 1;
+        t.criticalInjuries = [];
+        t.hunger = 0;
+        logs.push({
+          id: makeEntryId(),
+          category: 'medical',
+          text: `${t.name} harvests golden Royal Jelly from a brood cell, healing all critical wounds and permanently boosting combat strength (+${bs.royalJellyBoost})!`,
+          involvedIds: [t.id],
+        });
+      }
+    }
+  }
+
+  // --- 23. ESCHER'S IMPOSSIBLE MIRROR CITADEL: Gravity Flips & Mirror Clones ---
+  if (biomeId === 'mirror_citadel') {
+    const dirs = ['Normal', 'Inverted', 'Sideways (East)', 'Zero-G Spiral'] as const;
+    sys.gravityDirection = pick(dirs, rng);
+    const shifted = pick(living, rng);
+    const dest = pick(ALL_LOCATIONS.filter((l) => l !== shifted.location), rng);
+    shifted.location = dest;
+    logs.push({
+      id: makeEntryId(),
+      category: 'arena',
+      text: `GRAVITY FLIP (${sys.gravityDirection}): The impossible staircases rotate — tumbling ${shifted.name} sideways into ${locLabel(state, dest)}!`,
+      involvedIds: [shifted.id],
+    });
+    const uncloned = living.filter((t) => !t.biomeState?.mirrorCloneActive);
+    if (uncloned.length > 0 && rng() < 0.4) {
+      const target = pick(uncloned, rng);
+      ensureTributeBiome(target).mirrorCloneActive = true;
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text: `MIRROR DOPPELGÄNGER: ${target.name}’s reflection steps straight out of a silvered archway with identical stats and murderous intent!`,
+        involvedIds: [target.id],
+      });
+    } else {
+      const hunted = living.filter((t) => t.biomeState?.mirrorCloneActive);
+      if (hunted.length > 0 && rng() < 0.5) {
+        const target = pick(hunted, rng);
+        if (rng() < 0.65) {
+          target.biomeState!.mirrorCloneActive = false;
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            text: `${target.name} shatters ${target.name}’s evil Mirror Reflection into a thousand silver shards!`,
+            involvedIds: [target.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            text: `${target.name}’s Mirror Reflection outmaneuvers and kills the original ${target.name} before dissolving back into glass!`,
+            involvedIds: [target.id],
+          });
+          target.biomeState!.mirrorCloneActive = false;
+          killTributeCb(target, `${target.name}’s own Mirror Reflection`, null, logs);
+        }
+      }
+    }
+  }
+
+  // --- 24. WILD WEST & ROARING TWENTIES: High Noon Quick-Draw Duels ---
+  if ((biomeId === 'wild_west' || biomeId === 'roaring_twenties') && living.length >= 2 && rng() < 0.45) {
+    const a = pick(living, rng);
+    const rival = living.find((t) => t.id !== a.id && t.location === a.location) ?? pick(living.filter((t) => t.id !== a.id), rng);
+    const drawA = a.dex * 2 + (a.courage === 'brave' ? 2 : a.courage === 'cowardly' ? -1 : 0) + rng() * 3;
+    const drawB = rival.dex * 2 + (rival.courage === 'brave' ? 2 : rival.courage === 'cowardly' ? -1 : 0) + rng() * 3;
+    const winner = drawA >= drawB ? a : rival;
+    const loser = winner.id === a.id ? rival : a;
+    logs.push({
+      id: makeEntryId(),
+      category: 'combat',
+      text:
+        biomeId === 'wild_west'
+          ? `HIGH NOON QUICK-DRAW: Dust settles as ${a.name} and ${rival.name} face off down Main Street — ${winner.name} clears leather a heartbeat faster and guns down ${loser.name}!`
+          : `SPEAKEASY STANDOFF: ${a.name} and ${rival.name} draw across the velvet tables — ${winner.name} fires first and drops ${loser.name}!`,
+      involvedIds: [winner.id, loser.id],
+    });
+    killTributeCb(loser, `a High Noon quick-draw duel with ${winner.name}`, winner.id, logs);
+  }
+
+  // --- 25. PIRATE COVE: Buried Treasure Maps & Cursed Aztec Gold ---
+  if (biomeId === 'pirate_cove') {
+    const t = pick(living, rng);
+    const bs = ensureTributeBiome(t);
+    if (!bs.cursedAztecGold && rng() < 0.55) {
+      bs.treasureMapPieces = (bs.treasureMapPieces ?? 0) + 1;
+      if (bs.treasureMapPieces >= 3) {
+        bs.cursedAztecGold = true;
+        t.donationFund = (t.donationFund ?? 0) + 15;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `${t.name} pieces together all 3 Treasure Map scraps and unearths a chest of Cursed Aztec Gold — granting skeletal immunity to blades under moonlight!`,
+          involvedIds: [t.id],
+        });
+      } else {
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `${t.name} uncovers a weathered Treasure Map scrap (${bs.treasureMapPieces}/3) in ${locLabel(state, t.location)}.`,
+          involvedIds: [t.id],
+        });
+      }
+    }
+  }
+
+  // --- 26. WARZONE: Cross-Sector Mortar Killstreaks & Shellshock ---
+  if (biomeId === 'warzone') {
+    for (const t of living) {
+      if (t.biomeState?.shellshocked && rng() < 0.5) t.biomeState.shellshocked = false;
+    }
+    const streakHolder = living.find((t) => (t.biomeState?.killstreakTier ?? 0) >= 1);
+    if (streakHolder && living.length > 2 && rng() < 0.45) {
+      const target = pick(living.filter((t) => t.id !== streakHolder.id), rng);
+      ensureTributeBiome(target).shellshocked = true;
+      logs.push({
+        id: makeEntryId(),
+        category: 'combat',
+        text: `TACTICAL MORTAR STRIKE: ${streakHolder.name} calls in artillery coordinates on ${locLabel(state, target.location)}, leaving ${target.name} rattled with Shellshock!`,
+        involvedIds: [streakHolder.id, target.id],
+      });
+    }
+  }
+
+  // --- 27. JURASSIC CALDERA: Roaming T-Rex & Raptor Pack Memory ---
+  if (biomeId === 'jurassic_caldera') {
+    sys.trexLocation = pick(OUTER_LOCATIONS, rng);
+    const inSector = living.filter((t) => t.location === sys.trexLocation);
+    if (inSector.length > 0 && rng() < 0.55) {
+      const target = pick(inSector, rng);
+      if (target.dex >= 3 && rng() < 0.65) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          text: `The ground trembles as the roaming Tyrannosaurus Rex storms through ${locLabel(state, sys.trexLocation)} — ${target.name} freezes motionless and slips past its jaws!`,
+          involvedIds: [target.id],
+        });
+      } else {
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          text: `Drawn by movement in ${locLabel(state, sys.trexLocation)}, the roaming Tyrannosaurus Rex bursts from the ferns and devours ${target.name}!`,
+          involvedIds: [target.id],
+        });
+        killTributeCb(target, 'the roaming Tyrannosaurus Rex', null, logs);
+      }
+    }
+    // Raptor pack coordinates ambush on marked tributes
+    const marked = getLiving(state).filter((t) => t.biomeState?.raptorMarked);
+    if (marked.length > 0 && rng() < 0.5) {
+      const prey = pick(marked, rng);
+      prey.biomeState!.raptorMarked = false;
+      logs.push({
+        id: makeEntryId(),
+        category: 'wildlife',
+        text: `Clever girls — the Velociraptor pack remembers ${prey.name}’s scent and springs a coordinated flanking ambush in ${locLabel(state, prey.location)}!`,
+        involvedIds: [prey.id],
+      });
+      if (prey.str + prey.dex < 5 && rng() < 0.45) {
+        killTributeCb(prey, 'a coordinated Velociraptor pack ambush', null, logs);
+      }
+    } else if (getLiving(state).length > 1 && rng() < 0.4) {
+      const nextMark = pick(getLiving(state), rng);
+      ensureTributeBiome(nextMark).raptorMarked = true;
+    }
+  }
+
+  // --- 28. NORTH POLE: Naughty or Nice List & Krampus ---
+  if (biomeId === 'north_pole') {
+    sys.krampusLocation = pick(OUTER_LOCATIONS, rng);
+    if (isNight) {
+      const nice = living.filter((t) => (t.biomeState?.naughtyScore ?? 0) >= 1);
+      if (nice.length > 0) {
+        const gifted = pick(nice, rng);
+        gifted.hunger = 0;
+        gifted.thirst = 0;
+        addPopularity(gifted, 1);
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          text: `NICE LIST REWARD: Santa’s sleigh drops a ribbon-wrapped care package beside ${gifted.name} under the pines — restoring food, warmth, and holiday cheer!`,
+          involvedIds: [gifted.id],
+        });
+      }
+      const naughty = living.filter((t) => (t.biomeState?.naughtyScore ?? 0) <= -1);
+      if (naughty.length > 0 && rng() < 0.55) {
+        const target = pick(naughty, rng);
+        sys.krampusLocation = target.location;
+        if (target.str + target.dex >= 6 && rng() < 0.6) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'wildlife',
+            text: `NAUGHTY LIST: Chains rattle as Krampus stalks ${target.name} through ${locLabel(state, target.location)} — ${target.name} escapes with only a lump of cursed coal!`,
+            involvedIds: [target.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'wildlife',
+            text: `NAUGHTY LIST: Krampus corners ${target.name} in ${locLabel(state, target.location)} and drags ${target.name} away in birch chains!`,
+            involvedIds: [target.id],
+          });
+          killTributeCb(target, 'Krampus (Naughty List)', null, logs);
+        }
+      }
+    }
+  }
+
+  // --- 29. CURSED HARVEST FAIRGROUND: Carnival Tickets & Prize Booth ---
+  if (biomeId === 'cursed_fairground') {
+    const t = pick(living, rng);
+    const bs = ensureTributeBiome(t);
+    bs.carnivalTickets = (bs.carnivalTickets ?? 0) + 1 + Math.floor(rng() * 2);
+    if (bs.carnivalTickets >= 3 && !bs.cursedMask) {
+      bs.carnivalTickets -= 3;
+      bs.cursedMask = true;
+      addPopularity(t, 1.5);
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        text: `${t.name} cashes in 3 Carnival Tickets at the creaking Prize Booth for a Cursed Harlequin Mask that conceals ${t.name}’s tracks!`,
+        involvedIds: [t.id],
+      });
+    } else {
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        text: `${t.name} beats a rigged midway attraction in ${locLabel(state, t.location)} and pockets Carnival Tickets (Total: ${bs.carnivalTickets}).`,
+        involvedIds: [t.id],
+      });
+    }
+  }
+
+  // --- 30. EMERALD LEPRECHAUN ISLES: Capture a Leprechaun (3 Wishes) & Cursed Gold ---
+  if (biomeId === 'leprechaun_isles') {
+    const t = pick(living, rng);
+    const bs = ensureTributeBiome(t);
+    if (!bs.wishesRemaining && !bs.cursedLuck && rng() < 0.45) {
+      if (t.dex >= 2 || rng() < 0.6) {
+        bs.wishesRemaining = 3;
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          text: `${t.name} catches a grinning Leprechaun by the emerald heels and claims 3 Wishes — capable of cheating even death itself!`,
+          involvedIds: [t.id],
+        });
+      } else {
+        bs.cursedLuck = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `${t.name} pilfers coins from an unguarded Pot of Gold — flipping ${t.name}’s fortune backward with Cursed Leprechaun Luck!`,
+          involvedIds: [t.id],
+        });
+      }
+    }
+  }
+
+  // --- 31. NUTCRACKER TOY KINGDOM: Wind-Up Stamina & Midnight Mouse King's Army ---
+  if (biomeId === 'nutcracker_kingdom') {
+    for (const t of living) {
+      const bs = ensureTributeBiome(t);
+      const cur = bs.windUpTension ?? 100;
+      if (isNight && rng() < 0.5) {
+        bs.windUpTension = 100;
+      } else {
+        bs.windUpTension = Math.max(10, cur - 25);
+      }
+    }
+    if (isNight) {
+      sys.mouseKingLocation = pick(ALL_LOCATIONS, rng);
+      const inPath = living.filter((t) => t.location === sys.mouseKingLocation);
+      if (inPath.length > 0 && rng() < 0.55) {
+        const target = pick(inPath, rng);
+        if (target.str + target.dex >= 5) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'wildlife',
+            text: `AT MIDNIGHT: The seven-headed Mouse King’s toy-soldier army marches through ${locLabel(state, sys.mouseKingLocation)}, but ${target.name} breaks their clockwork line!`,
+            involvedIds: [target.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'wildlife',
+            text: `AT MIDNIGHT: The Mouse King’s armored regiment surrounds ${target.name} in ${locLabel(state, sys.mouseKingLocation)} and cuts ${target.name} down!`,
+            involvedIds: [target.id],
+          });
+          killTributeCb(target, 'the Mouse King’s Midnight Army', null, logs);
+        }
+      }
+    }
+  }
+
+  // --- 32. DUNE: ARRAKIS — Spice Melange Prescience, Stillsuits & Shai-Hulud Sandworm ---
+  if (biomeId === 'dune_arrakis') {
+    sys.wormsignLevel = Math.min(100, (sys.wormsignLevel ?? 20) + (isNight ? 12 : 20));
+    for (const t of living) {
+      if (t.biomeState?.hasStillsuit) {
+        t.thirst = Math.max(0, t.thirst - 1);
+      }
+    }
+    if (rng() < 0.52) {
+      const finder = pick(living, rng);
+      const bs = ensureTributeBiome(finder);
+      if (!bs.hasStillsuit && rng() < 0.35) {
+        bs.hasStillsuit = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `${finder.name} salvages an intact Fremen Stillsuit in ${locLabel(state, finder.location)}, reclaiming body moisture across the blistering erg!`,
+          involvedIds: [finder.id],
+        });
+      } else {
+        bs.spiceLevel = Math.min(100, (bs.spiceLevel ?? 0) + 30);
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `${finder.name} inhales concentrated Melange from a fresh Spice blow — ${finder.name}’s eyes deepen to glowing blue-within-blue prescience (${bs.spiceLevel}%)!`,
+          involvedIds: [finder.id],
+        });
+      }
+    }
+    sys.sandwormLocation = pick(OUTER_LOCATIONS, rng);
+    if ((sys.wormsignLevel ?? 0) >= 65) {
+      const exposed = living.filter((t) => t.location === sys.sandwormLocation);
+      sys.wormsignLevel = 25;
+      if (exposed.length > 0) {
+        const target = pick(exposed, rng);
+        if ((target.biomeState?.spiceLevel ?? 0) >= 50 || target.dex >= 3) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `WORMSIGN! Shai-Hulud erupts across ${locLabel(state, sys.sandwormLocation)}, but ${target.name} breaks rhythm with Fremen sandwalk steps and scrambles onto solid rock!`,
+            involvedIds: [target.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `WORMSIGN! Drawn by rhythmic footsteps in ${locLabel(state, sys.sandwormLocation)}, a colossal Shai-Hulud sandworm breaches beneath ${target.name} and swallows them whole!`,
+            involvedIds: [target.id],
+          });
+          killTributeCb(target, 'the Great Sandworm Shai-Hulud', null, logs);
+        }
+      }
+    }
+  }
+
+  // --- 33. FALLOUT: CAPITAL WASTELAND — Geiger Rads, Ghoulification, Power Armor & V.A.T.S. ---
+  if (biomeId === 'fallout_wasteland') {
+    for (const t of living) {
+      const bs = ensureTributeBiome(t);
+      if (!bs.isGhoulified && !bs.hasPowerArmor && rng() < 0.32) {
+        bs.rads = Math.min(100, (bs.rads ?? 0) + 22);
+        if (bs.rads >= 80) {
+          bs.isGhoulified = true;
+          bs.rads = 100;
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `EXTREME RADS! Instead of dying to acute fallout, ${t.name} mutates into a resilient Ghoul — now immune to radiation and harder to bring down!`,
+            involvedIds: [t.id],
+          });
+        }
+      }
+    }
+    if (rng() < 0.5) {
+      const lucky = pick(living, rng);
+      const bs = ensureTributeBiome(lucky);
+      if (!bs.hasPowerArmor && rng() < 0.35) {
+        bs.hasPowerArmor = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `${lucky.name} snaps a fusion core into a derelict Brotherhood T-51b Power Armor frame in ${locLabel(state, lucky.location)}!`,
+          involvedIds: [lucky.id],
+        });
+      } else if (!bs.vatsReady && rng() < 0.5) {
+        bs.vatsReady = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `${lucky.name} calibrates a wrist-mounted Pip-Boy 3000 — V.A.T.S. Critical Targeting is online (+combat accuracy)!`,
+          involvedIds: [lucky.id],
+        });
+      } else if ((bs.rads ?? 0) > 0 && !bs.isGhoulified) {
+        bs.rads = Math.max(0, (bs.rads ?? 0) - 45);
+        lucky.thirst = 0;
+        logs.push({
+          id: makeEntryId(),
+          category: 'medical',
+          text: `${lucky.name} downs an ice-cold Nuka-Cola Quantum and a RadAway IV pack, purging fallout radiation!`,
+          involvedIds: [lucky.id],
+        });
+      }
+    }
+  }
+
+  // --- 34. THE BACKROOMS — Noclipping, Almond Water Sanity & Roaming Howler Entity ---
+  if (biomeId === 'the_backrooms') {
+    sys.backroomsEntityLocation = pick(ALL_LOCATIONS, rng);
+    if (rng() < 0.45) {
+      const finder = pick(living, rng);
+      const bs = ensureTributeBiome(finder);
+      bs.almondWaterCount = (bs.almondWaterCount ?? 0) + 1;
+      finder.thirst = 0;
+      addSanity(finder, 25);
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        text: `${finder.name} discovers a cold bottle of Almond Water resting on a buzzing radiator in ${locLabel(state, finder.location)}, steadying their fraying sanity.`,
+        involvedIds: [finder.id],
+      });
+    }
+    if (rng() < 0.38) {
+      const glitched = pick(living, rng);
+      const dest = pick(ALL_LOCATIONS.filter((l) => l !== glitched.location), rng);
+      glitched.location = dest;
+      ensureTributeBiome(glitched).noclipCount = (glitched.biomeState?.noclipCount ?? 0) + 1;
+      logs.push({
+        id: makeEntryId(),
+        category: 'movement',
+        text: `NOCLIP GLITCH: ${glitched.name} leans against a damp yellow wall and phases straight through into ${locLabel(state, dest)}!`,
+        involvedIds: [glitched.id],
+      });
+    }
+    const hunted = living.filter((t) => t.location === sys.backroomsEntityLocation);
+    if (hunted.length > 0 && rng() < 0.42) {
+      const target = pick(hunted, rng);
+      const bs = ensureTributeBiome(target);
+      if ((bs.almondWaterCount ?? 0) > 0) {
+        bs.almondWaterCount = Math.max(0, (bs.almondWaterCount ?? 1) - 1);
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `A shrieking Wire-Frame Howler charges down ${locLabel(state, sys.backroomsEntityLocation)} — ${target.name} hurls a bottle of Almond Water at its screeching face and bolts!`,
+          involvedIds: [target.id],
+        });
+      } else if (target.dex < 2 && rng() < 0.4) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `Fluorescent lights flicker pitch black in ${locLabel(state, sys.backroomsEntityLocation)} — the Howler Entity runs ${target.name} down in the humming dark!`,
+          involvedIds: [target.id],
+        });
+        killTributeCb(target, 'the Backrooms Howler Entity', null, logs);
+      } else {
+        addInsanity(target, 25);
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `The Backrooms Howler screeches inches behind ${target.name} in ${locLabel(state, sys.backroomsEntityLocation)} before ${target.name} slams a heavy fire door shut!`,
+          involvedIds: [target.id],
+        });
+      }
+    }
+  }
+
+  // --- 35. ZELDA: HYRULE — Sheikah Shrines, Heart Containers & Champion Blessings ---
+  if (biomeId === 'zelda_hyrule') {
+    if (rng() < 0.5) {
+      const seeker = pick(living, rng);
+      const bs = ensureTributeBiome(seeker);
+      if (!bs.championBlessing && rng() < 0.45) {
+        const blessings = ['Mipha’s Grace', 'Daruk’s Protection', 'Urbosa’s Fury', 'Revali’s Gale'] as const;
+        bs.championBlessing = pick(blessings, rng);
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          text: `${seeker.name} clears a glowing Sheikah Shrine in ${locLabel(state, seeker.location)} and receives the Champion Blessing: ${bs.championBlessing}!`,
+          involvedIds: [seeker.id],
+        });
+      } else {
+        bs.heartContainers = Math.min(3, (bs.heartContainers ?? 0) + 1);
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `${seeker.name} trades Spirit Orbs at a Goddess Statue in ${locLabel(state, seeker.location)} to gain an extra Heart Container (+${bs.heartContainers})!`,
+          involvedIds: [seeker.id],
+        });
+      }
+    }
+    if (isNight && rng() < 0.35) {
+      sys.hyruleBloodMoonCount = (sys.hyruleBloodMoonCount ?? 0) + 1;
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text: `THE BLOOD MOON RISES ONCE AGAIN (#${sys.hyruleBloodMoonCount}): Fallen Lynels, Yiga scouts, and dormant Sheikah Guardians reawaken across Hyrule!`,
+      });
+    }
+  }
+
+  // --- 36. MONSTER-TAMER WILDERNESS — Companion Capture, Bonding & Evolution ---
+  if (biomeId === 'monster_tamer') {
+    const species = ['Embercub', 'Tidalfin', 'Voltwing', 'Thornpaw', 'Shadewisp', 'Dracokid', 'Frostfang'] as const;
+    const evolvedNames: Record<string, [string, string]> = {
+      Embercub: ['Pyrolynx', 'Solarion'],
+      Tidalfin: ['Riptideus', 'Leviathor'],
+      Voltwing: ['Stormtalon', 'Thundergryph'],
+      Thornpaw: ['Brambleclaw', 'Sylvanrex'],
+      Shadewisp: ['Phantomveil', 'Umbrafiend'],
+      Dracokid: ['Wyvernscale', 'Astraldrake'],
+      Frostfang: ['Glacierwolf', 'Cryofenrir'],
+    };
+    if (rng() < 0.62) {
+      const t = pick(living, rng);
+      const bs = ensureTributeBiome(t);
+      if (!bs.partnerMonster) {
+        bs.partnerMonster = pick(species, rng);
+        bs.partnerStage = 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          text: `${t.name} tosses a Prism Orb into the tall grass of ${locLabel(state, t.location)} and bonds with a wild ${bs.partnerMonster}!`,
+          involvedIds: [t.id],
+        });
+      } else if ((bs.partnerStage ?? 1) < 3) {
+        const prev = bs.partnerMonster;
+        const nextStage = (bs.partnerStage ?? 1) + 1;
+        const baseKey = Object.keys(evolvedNames).find(
+          (k) => k === prev || evolvedNames[k][0] === prev || evolvedNames[k][1] === prev
+        );
+        const nextName = baseKey ? evolvedNames[baseKey][nextStage - 2] : `${prev} Apex`;
+        bs.partnerMonster = nextName;
+        bs.partnerStage = nextStage;
+        addPopularity(t, 6);
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `EVOLUTION! Blinding prismatic light envelops ${t.name}’s companion — ${prev} evolves into ${nextName} (Stage ${nextStage})!`,
+          involvedIds: [t.id],
+        });
+      }
+    }
+  }
+
+  // --- 37. INSIDE A LIVING LEVIATHAN — Heartbeat Quakes & Immune Alert ---
+  if (biomeId === 'living_leviathan') {
+    sys.leviathanImmuneAlert = Math.min(100, (sys.leviathanImmuneAlert ?? 15) + 16);
+    sys.macrophageLocation = pick(ALL_LOCATIONS, rng);
+    if ((sys.leviathanImmuneAlert ?? 0) >= 60) {
+      const targets = living.filter((t) => t.location === sys.macrophageLocation);
+      if (targets.length > 0) {
+        const victim = pick(targets, rng);
+        const bs = ensureTributeBiome(victim);
+        if (bs.immuneMarked && rng() < 0.35) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `IMMUNE PURGE (${sys.leviathanImmuneAlert}%): Translucent Macrophages swarm ${locLabel(state, sys.macrophageLocation)} and engulf antibody-marked ${victim.name}!`,
+            involvedIds: [victim.id],
+          });
+          killTributeCb(victim, 'the Leviathan’s Macrophage Immune Swarm', null, logs);
+        } else {
+          bs.immuneMarked = true;
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `BA-DUM! A roaring heartbeat shakes ${locLabel(state, sys.macrophageLocation)} as Leviathan antibodies spray ${victim.name}, marking them for the Macrophage swarm!`,
+            involvedIds: [victim.id],
+          });
+        }
+      }
+    }
+  }
+
+  // --- 38. SINKING LUXURY OCEAN LINER — Rising Waterline & Deck Flooding ---
+  if (biomeId === 'sinking_ocean_liner') {
+    sys.oceanFloodLevel = Math.min(95, (sys.oceanFloodLevel ?? 10) + (isNight ? 14 : 10));
+    const flooded: LocationId[] = [];
+    if (sys.oceanFloodLevel >= 30) flooded.push('field'); // Boiler Rooms flood first
+    if (sys.oceanFloodLevel >= 55) flooded.push('lake');  // Flooded Promenade
+    if (sys.oceanFloodLevel >= 78) flooded.push('forest'); // Grand Ballroom
+    sys.floodedDecks = flooded;
+
+    if (rng() < 0.35) {
+      const rescuer = pick(living, rng);
+      const bs = ensureTributeBiome(rescuer);
+      if (!bs.hasLifejacket) {
+        bs.hasLifejacket = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `${rescuer.name} straps on a reinforced cork Lifejacket from a stateroom locker in ${locLabel(state, rescuer.location)}.`,
+          involvedIds: [rescuer.id],
+        });
+      }
+    }
+    for (const t of living) {
+      if (flooded.includes(t.location) && rng() < 0.65) {
+        const safeDecks = ALL_LOCATIONS.filter((l) => !flooded.includes(l));
+        const dest = safeDecks.length > 0 ? pick(safeDecks, rng) : 'cornucopia';
+        t.location = dest;
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `WATERLINE ${sys.oceanFloodLevel}%: Freezing seawater bursts into ${locLabel(state, t.location === dest ? flooded[0] : t.location)} — ${t.name} scrambles up the tilting stairs toward ${locLabel(state, dest)}!`,
+          involvedIds: [t.id],
+        });
+      }
+    }
+  }
+
+  // --- 39. MICROSCOPIC PETRI DISH — Biofilm, ATP, Tardigrade & Pipette Drops ---
+  if (biomeId === 'microscopic_petri') {
+    sys.tardigradeLocation = pick(OUTER_LOCATIONS, rng);
+    sys.pipetteTargetSector = rng() < 0.55 ? pick(OUTER_LOCATIONS, rng) : null;
+    if (rng() < 0.5) {
+      const finder = pick(living, rng);
+      const bs = ensureTributeBiome(finder);
+      if (!bs.biofilmArmor && rng() < 0.5) {
+        bs.biofilmArmor = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `${finder.name} coats themselves in a shimmering Symbiotic Biofilm shield inside ${locLabel(state, finder.location)}!`,
+          involvedIds: [finder.id],
+        });
+      } else {
+        bs.atpCharges = Math.min(3, (bs.atpCharges ?? 0) + 1);
+        finder.hunger = 0;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `${finder.name} ruptures a glowing mitochondrion vesicle, absorbing pure ATP Energy (x${bs.atpCharges})!`,
+          involvedIds: [finder.id],
+        });
+      }
+    }
+    if (sys.pipetteTargetSector) {
+      const underDrop = living.filter((t) => t.location === sys.pipetteTargetSector);
+      if (underDrop.length > 0 && rng() < 0.4) {
+        const target = pick(underDrop, rng);
+        if (target.dex >= 3 || target.biomeState?.biofilmArmor) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `PIPETTE DROP! A skyscraper-sized reagent droplet crashes into ${locLabel(state, sys.pipetteTargetSector)}, but ${target.name} surfs the surface-tension wave to safety!`,
+            involvedIds: [target.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `PIPETTE DROP! A colossal falling disinfectant drop slams straight onto ${target.name} in ${locLabel(state, sys.pipetteTargetSector)}!`,
+            involvedIds: [target.id],
+          });
+          killTributeCb(target, 'a colossal laboratory Pipette Drop', null, logs);
+        }
+      }
+    }
+  }
+
+  // --- 40. ABANDONED WATERPARK & PIER — Generator Power Grid, Animatronic & Arcade Tokens ---
+  if (biomeId === 'abandoned_waterpark') {
+    sys.waterparkPowerOn = rng() < 0.55;
+    sys.animatronicLocation = pick(ALL_LOCATIONS, rng);
+    if (rng() < 0.45) {
+      const winner = pick(living, rng);
+      const bs = ensureTributeBiome(winner);
+      bs.arcadeTokens = (bs.arcadeTokens ?? 0) + 2;
+      if (bs.arcadeTokens >= 4) {
+        bs.arcadeTokens -= 4;
+        winner.donationFund += 120;
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          text: `${winner.name} jams a stack of Arcade Prize Tokens into a sparking redemption machine, unlocking a high-value Capitol sponsor stash!`,
+          involvedIds: [winner.id],
+        });
+      } else {
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `${winner.name} scoops clinking brass Arcade Tokens (${bs.arcadeTokens}/4) from a shattered skee-ball cabinet.`,
+          involvedIds: [winner.id],
+        });
+      }
+    }
+    if (sys.waterparkPowerOn) {
+      const nearBot = living.filter((t) => t.location === sys.animatronicLocation);
+      if (nearBot.length > 0 && rng() < 0.45) {
+        const target = pick(nearBot, rng);
+        if (target.str + target.dex >= 5) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `POWER SURGE: Calliope music blares as the Haywire Captain-Shark Animatronic lunges through ${locLabel(state, sys.animatronicLocation)}, but ${target.name} jams its steel jaws with scrap rebar!`,
+            involvedIds: [target.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `POWER SURGE: Sparking neon lights blaze over ${locLabel(state, sys.animatronicLocation)} as the rogue Haywire Animatronic ambushes and crushes ${target.name}!`,
+            involvedIds: [target.id],
+          });
+          killTributeCb(target, 'a Haywire Mascot Animatronic', null, logs);
+        }
+      }
+    }
+  }
+
+  // --- 41. ALCATRAZ ISLAND PENITENTIARY — Lockdown Searchlights & Escape Raft Parts ---
+  if (biomeId === 'alcatraz_prison') {
+    sys.searchlightLocation = pick(ALL_LOCATIONS, rng);
+    const exposed = living.filter((t) => t.location === sys.searchlightLocation);
+    if (exposed.length > 0 && rng() < 0.42) {
+      const spotted = pick(exposed, rng);
+      if (spotted.dex >= 3 || (spotted.biomeState?.escapeRaftParts ?? 0) >= 3) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `WATCHTOWER SPOTLIGHT sweeps across ${locLabel(state, sys.searchlightLocation)} — ${spotted.name} rolls cleanly into a cellblock shadow before automated turrets lock on!`,
+          involvedIds: [spotted.id],
+        });
+      } else if (rng() < 0.35) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `LOCKDOWN SIREN! A blinding watchtower searchlight pins ${spotted.name} in the open of ${locLabel(state, sys.searchlightLocation)}, drawing lethal guard-turret fire!`,
+          involvedIds: [spotted.id],
+        });
+        killTributeCb(spotted, 'an Alcatraz Watchtower Turret', null, logs);
+      } else {
+        addInsanity(spotted, 15);
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          text: `A Watchtower Searchlight briefly exposes ${spotted.name} in ${locLabel(state, sys.searchlightLocation)}, forcing a frantic sprint through the fog!`,
+          involvedIds: [spotted.id],
+        });
+      }
+    }
+    if (rng() < 0.48) {
+      const crafter = pick(living, rng);
+      const bs = ensureTributeBiome(crafter);
+      if ((bs.escapeRaftParts ?? 0) < 3) {
+        bs.escapeRaftParts = (bs.escapeRaftParts ?? 0) + 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text:
+            bs.escapeRaftParts === 3
+              ? `${crafter.name} finishes assembling all 3 Raincoat Escape Raft parts (3/3) — gaining massive bay-navigation and evasion prowess!`
+              : `${crafter.name} stashes contraband Escape Raft materials (${bs.escapeRaftParts}/3) inside a hollow air-vent grille.`,
+          involvedIds: [crafter.id],
+        });
+      }
+    }
+  }
+
+  // Refresh tags for all tributes
+  for (const id of state.tributeOrder) {
+    const t = state.tributes[id];
+    if (t) refreshTributeBiomeTags(t);
+  }
+
+  return logs;
+}
+
+/**
+ * Builds the live map overlay snapshot for LiveArenaMap showing roaming entities,
+ * sector hazard statuses (O2%, Pods, Portals), and global arena meters (Noise, Gravity, One Ring).
+ */
+export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState | undefined {
+  const biomeId = state.config.arenaThemeId ?? 'classic';
+  const sys = state.biomeSystemState;
+  if (!sys) return undefined;
+
+  const entities: BiomeMapEntity[] = [];
+  const sectorOverlays: Partial<Record<LocationId, BiomeSectorOverlay>> = {};
+  let bannerTitle: string | undefined;
+  let bannerDetail: string | undefined;
+
+  const pushSectorBadge = (
+    loc: LocationId,
+    label: string,
+    tone: 'danger' | 'warn' | 'info' | 'magic'
+  ) => {
+    if (!sectorOverlays[loc]) sectorOverlays[loc] = { badges: [] };
+    sectorOverlays[loc]!.badges.push({ label, tone });
+  };
+
+  // Capitol Pods
+  if (biomeId === 'capitol_city' && sys.capitolPods) {
+    bannerTitle = '76th Games Holo Pod Grid';
+    bannerDetail = 'Hidden Capitol Pods lurk across every avenue; Holo scanners reveal and disarm them.';
+    for (const loc of ALL_LOCATIONS) {
+      const p = sys.capitolPods[loc];
+      if (!p) continue;
+      if (p.hidden.length > 0) pushSectorBadge(loc, `${p.hidden.length} Hidden Pod${p.hidden.length > 1 ? 's' : ''}`, 'warn');
+      if (p.triggered.length > 0) pushSectorBadge(loc, `${p.triggered.length} Triggered`, 'danger');
+    }
+  }
+
+  // Orbital Station Oxygen
+  if (biomeId === 'orbital_station' && sys.sectorOxygen) {
+    bannerTitle = 'Life-Support & Hull Pressure';
+    bannerDetail = 'Depressurized sectors force non-EVA tributes to flee to airlocks.';
+    for (const loc of ALL_LOCATIONS) {
+      const o2 = sys.sectorOxygen[loc] ?? 100;
+      pushSectorBadge(loc, `O₂ ${o2}%`, o2 <= 30 ? 'danger' : o2 <= 65 ? 'warn' : 'info');
+    }
+  }
+
+  // Middle-Earth One Ring, Nazgûl & Deep Noise
+  if (isMiddleEarth(biomeId)) {
+    const holder = sys.oneRingHolderId ? state.tributes[sys.oneRingHolderId] : null;
+    bannerTitle = holder
+      ? `One Ring Bearer: ${holder.name} (${Math.round(holder.biomeState?.ringCorruption ?? 0)}% Corruption)`
+      : 'The One Ring Awaits in Shadow';
+    if (biomeId === 'lotr_moria' || biomeId === 'lotr_erebor') {
+      bannerDetail = sys.awakenedBossName
+        ? `AWAKENED: ${sys.awakenedBossName} is roaming the arena!`
+        : `Deep Noise Meter: ${Math.round(sys.deepNoiseMeter ?? 0)}%`;
+    }
+    if (!holder && sys.oneRingLocation) {
+      entities.push({
+        id: 'one_ring',
+        name: 'The One Ring',
+        location: sys.oneRingLocation,
+        colorHex: '#FACC15',
+        icon: 'ring',
+        detail: 'Unclaimed',
+      });
+    }
+    if (sys.nazgulLocation) {
+      entities.push({
+        id: 'nazgul',
+        name: 'Nazgûl',
+        location: sys.nazgulLocation,
+        colorHex: '#A855F7',
+        icon: 'ghost',
+        detail: holder ? 'Hunting Ring-Bearer' : 'Patrolling',
+      });
+    }
+    if (sys.awakenedBossName && sys.awakenedBossLocation) {
+      entities.push({
+        id: 'lotr_boss',
+        name: sys.awakenedBossName,
+        location: sys.awakenedBossLocation,
+        colorHex: '#EF4444',
+        icon: 'beast',
+        detail: 'Awakened Terror',
+      });
+    }
+  }
+
+  // Borg Drones & Flood Forms & Walkers
+  for (const id of state.tributeOrder) {
+    const t = state.tributes[id];
+    if (!t || t.alive || !t.biomeState) continue;
+    if (t.biomeState.isBorgAssimilated) {
+      entities.push({
+        id: `borg_${t.id}`,
+        name: `Borg: ${t.name}`,
+        location: t.location,
+        colorHex: '#22C55E',
+        icon: 'borg',
+        detail: 'Collective',
+      });
+    }
+    if (t.biomeState.isFloodInfected) {
+      entities.push({
+        id: `flood_${t.id}`,
+        name: `Flood: ${t.name}`,
+        location: t.location,
+        colorHex: '#A3E635',
+        icon: 'flood',
+        detail: 'Combat Form',
+      });
+    }
+    if (t.biomeState.isZombieWalker) {
+      entities.push({
+        id: `walker_${t.id}`,
+        name: `Walker: ${t.name}`,
+        location: t.location,
+        colorHex: '#84CC16',
+        icon: 'ghost',
+        detail: 'Undead',
+      });
+    }
+  }
+
+  // Shrek, Giant, T-Rex, Krampus, Mouse King
+  if (sys.shrekLocation) {
+    entities.push({
+      id: 'shrek',
+      name: 'Shrek',
+      location: sys.shrekLocation,
+      colorHex: '#65A30D',
+      icon: 'giant',
+      detail: 'Defending Swamp',
+    });
+  }
+  if (sys.giantLocation) {
+    entities.push({
+      id: 'giant',
+      name: 'The Giant',
+      location: sys.giantLocation,
+      colorHex: '#F59E0B',
+      icon: 'giant',
+      detail: 'Thunderous Steps',
+    });
+  }
+  if (sys.trexLocation) {
+    entities.push({
+      id: 'trex',
+      name: 'T-Rex',
+      location: sys.trexLocation,
+      colorHex: '#EF4444',
+      icon: 'dino',
+      detail: 'Apex Predator',
+    });
+  }
+  if (sys.krampusLocation) {
+    entities.push({
+      id: 'krampus',
+      name: 'Krampus',
+      location: sys.krampusLocation,
+      colorHex: '#DC2626',
+      icon: 'krampus',
+      detail: 'Hunting Naughty List',
+    });
+  }
+  if (sys.mouseKingLocation) {
+    entities.push({
+      id: 'mouse_king',
+      name: 'Mouse King’s Army',
+      location: sys.mouseKingLocation,
+      colorHex: '#C084FC',
+      icon: 'army',
+      detail: 'Midnight March',
+    });
+  }
+
+  // Mirror Citadel Gravity + Clones
+  if (biomeId === 'mirror_citadel') {
+    bannerTitle = `Gravity Orientation: ${sys.gravityDirection ?? 'Normal'}`;
+    bannerDetail = 'Staircases shift each cycle while evil Mirror Reflections hunt their originals.';
+    for (const t of getLiving(state)) {
+      if (t.biomeState?.mirrorCloneActive) {
+        entities.push({
+          id: `clone_${t.id}`,
+          name: `Clone of ${t.name}`,
+          location: t.location,
+          colorHex: '#38BDF8',
+          icon: 'clone',
+          detail: 'Mirror Doppelgänger',
+        });
+      }
+    }
+  }
+
+  // Lovecraft Portals
+  if (biomeId === 'lovecraft' && sys.eldritchPortals && sys.eldritchPortals.length > 0) {
+    bannerTitle = `Eldritch Portals Open (${sys.eldritchPortals.length})`;
+    for (const loc of sys.eldritchPortals) {
+      pushSectorBadge(loc, 'Eldritch Portal', 'magic');
+    }
+  }
+
+  // Wonderland Queen's Bounty
+  if (biomeId === 'wonderland' && sys.queenBountyTargetId) {
+    const target = state.tributes[sys.queenBountyTargetId];
+    if (target?.alive) {
+      bannerTitle = `Queen’s Bounty: ${target.name}`;
+      bannerDetail = '“Off with their head!” — royal sponsor windfall to whoever eliminates them.';
+    }
+  }
+
+  // Wave 2 Live Arena Map Overlays
+  if (biomeId === 'dune_arrakis') {
+    bannerTitle = `Arrakis Wormsign: ${Math.round(sys.wormsignLevel ?? 0)}%`;
+    bannerDetail = 'Harvest Spice for prescience, wear Stillsuits, and avoid Shai-Hulud breaches.';
+    if (sys.sandwormLocation) {
+      entities.push({
+        id: 'shai_hulud',
+        name: 'Shai-Hulud',
+        location: sys.sandwormLocation,
+        colorHex: '#D97706',
+        icon: 'beast',
+        detail: 'Great Sandworm',
+      });
+    }
+  }
+  if (biomeId === 'fallout_wasteland') {
+    const ghouls = getLiving(state).filter((t) => t.biomeState?.isGhoulified).length;
+    const armors = getLiving(state).filter((t) => t.biomeState?.hasPowerArmor).length;
+    bannerTitle = `Capital Wasteland Geiger Grid`;
+    bannerDetail = `Active Power Armor frames: ${armors} · Mutated Ghouls: ${ghouls}`;
+  }
+  if (biomeId === 'the_backrooms') {
+    bannerTitle = 'Liminal Reality Stability: Unstable';
+    bannerDetail = 'Walls may noclip tributes across levels; collect Almond Water to resist the Howler.';
+    if (sys.backroomsEntityLocation) {
+      entities.push({
+        id: 'backrooms_howler',
+        name: 'Howler Entity',
+        location: sys.backroomsEntityLocation,
+        colorHex: '#CA8A04',
+        icon: 'ghost',
+        detail: 'Stalking Corridors',
+      });
+    }
+  }
+  if (biomeId === 'zelda_hyrule') {
+    const blessed = getLiving(state).filter((t) => t.biomeState?.championBlessing).length;
+    bannerTitle = `Hyrule Shrines & Blood Moons (${sys.hyruleBloodMoonCount ?? 0})`;
+    bannerDetail = `Tributes with Champion Blessings: ${blessed}`;
+  }
+  if (biomeId === 'monster_tamer') {
+    const bonded = getLiving(state).filter((t) => t.biomeState?.partnerMonster).length;
+    const apex = getLiving(state).filter((t) => (t.biomeState?.partnerStage ?? 0) >= 3).length;
+    bannerTitle = `Bonded Partner Monsters: ${bonded}`;
+    bannerDetail = `Stage 3 Apex Evolutions active: ${apex}`;
+  }
+  if (biomeId === 'living_leviathan') {
+    bannerTitle = `Leviathan Immune Alert: ${Math.round(sys.leviathanImmuneAlert ?? 0)}%`;
+    bannerDetail = 'High alert unleashes roaming Macrophages against antibody-marked tributes.';
+    if (sys.macrophageLocation) {
+      entities.push({
+        id: 'macrophage_swarm',
+        name: 'Macrophage Swarm',
+        location: sys.macrophageLocation,
+        colorHex: '#E11D48',
+        icon: 'flood',
+        detail: 'Immune Purge',
+      });
+    }
+  }
+  if (biomeId === 'sinking_ocean_liner') {
+    bannerTitle = `Ship Flooding Level: ${Math.round(sys.oceanFloodLevel ?? 0)}%`;
+    bannerDetail = 'Lower decks seal beneath icy North Atlantic swells, forcing survivors upward.';
+    for (const loc of sys.floodedDecks ?? []) {
+      pushSectorBadge(loc, 'SUBMERGED', 'danger');
+    }
+  }
+  if (biomeId === 'microscopic_petri') {
+    bannerTitle = '400x Microscope Stage Active';
+    bannerDetail = 'Cultivate Biofilm against reagents and watch for overhead Pipette Drops.';
+    if (sys.tardigradeLocation) {
+      entities.push({
+        id: 'giant_tardigrade',
+        name: 'Giant Tardigrade',
+        location: sys.tardigradeLocation,
+        colorHex: '#14B8A6',
+        icon: 'beast',
+        detail: 'Armored Water-Bear',
+      });
+    }
+    if (sys.pipetteTargetSector) {
+      pushSectorBadge(sys.pipetteTargetSector, 'Pipette Drop Zone', 'warn');
+    }
+  }
+  if (biomeId === 'abandoned_waterpark') {
+    bannerTitle = `Park Backup Power Grid: ${sys.waterparkPowerOn ? 'ONLINE (HAZARD)' : 'OFFLINE'}`;
+    bannerDetail = 'Power surges awaken rides and the roaming Haywire Mascot Animatronic.';
+    if (sys.animatronicLocation) {
+      entities.push({
+        id: 'haywire_animatronic',
+        name: 'Captain-Shark Bot',
+        location: sys.animatronicLocation,
+        colorHex: '#EC4899',
+        icon: 'clone',
+        detail: sys.waterparkPowerOn ? 'Hunting (Powered)' : 'Dormant',
+      });
+    }
+  }
+  if (biomeId === 'alcatraz_prison') {
+    bannerTitle = 'Alcatraz Lockdown Protocol Active';
+    bannerDetail = 'Watchtower searchlights sweep sectors each phase; assemble 3 Escape Raft Parts.';
+    if (sys.searchlightLocation) {
+      pushSectorBadge(sys.searchlightLocation, 'SEARCHLIGHT LOCK', 'danger');
+    }
+  }
+
+  if (!bannerTitle && entities.length === 0 && Object.keys(sectorOverlays).length === 0) {
+    return undefined;
+  }
+
+  return {
+    bannerTitle,
+    bannerDetail,
+    entities,
+    sectorOverlays,
+  };
+}
