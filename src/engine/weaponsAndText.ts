@@ -244,7 +244,22 @@ export function getCombatScore(t: TributeState): number {
   const biomeEdgeBonus = t.biomeCraftedPerk === 'combat_edge' ? 1 : 0;
   const superpowerBonus = getSuperpowerCombatBonus(t);
   const biomeSystemBonus = getBiomeCombatBonus(t);
-  return stat + wTier + aTier + honingBonus + biomeEdgeBonus + superpowerBonus + biomeSystemBonus;
+  let evolvingTraitsBonus = 0;
+  if (t.evolvingTraits?.includes('battle_hardened')) evolvingTraitsBonus += 1;
+  if (t.evolvingTraits?.includes('unbreakable_resolve')) evolvingTraitsBonus += 1;
+  if (t.evolvingTraits?.includes('haunted_by_guilt') && t.kills <= 2) {
+    evolvingTraitsBonus -= 1;
+  }
+  return (
+    stat +
+    wTier +
+    aTier +
+    honingBonus +
+    biomeEdgeBonus +
+    superpowerBonus +
+    biomeSystemBonus +
+    evolvingTraitsBonus
+  );
 }
 
 /**

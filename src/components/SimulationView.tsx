@@ -47,6 +47,7 @@ import { useBannerExpanded } from '../engine/bannerStyle';
 import { soundEngine } from '../engine/soundEffects';
 import { hexToRgba } from '../engine/tributeColors';
 import { GamemakerPanel } from './GamemakerPanel';
+import { KaijuLedgerPanel } from './KaijuLedgerPanel';
 import { LiveArenaMap } from './LiveArenaMap';
 import { StorylinesPanel } from './StorylinesPanel';
 import { PhaseBannerVisual } from './PhaseBannerVisual';
@@ -726,7 +727,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     snapshot?: TributeSnapshot;
   } | null>(null);
   const [gamemakerPanelOpen, setGamemakerPanelOpen] = useState(false);
-  const [chronicleTab, setChronicleTab] = useState<'chronicle' | 'storylines'>('chronicle');
+  const [chronicleTab, setChronicleTab] = useState<'chronicle' | 'storylines' | 'kaiju_ledger'>('chronicle');
   const [focusedStoryline, setFocusedStoryline] = useState<StorylineArc | null>(null);
   const lastPlayedPageIdRef = useRef<string | null>(null);
 
@@ -735,6 +736,15 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   };
 
   const page = pages[currentIndex];
+  const isGodzillaBiome = page.arenaThemeId === 'godzilla_tokyo';
+  const kaijuLedger = page.kaijuLedgerSnapshot;
+
+  useEffect(() => {
+    if (!isGodzillaBiome && chronicleTab === 'kaiju_ledger') {
+      setChronicleTab('chronicle');
+    }
+  }, [isGodzillaBiome, chronicleTab]);
+
   const storylines = page.storylinesSnapshot ?? [];
   const activeStorylineCount = useMemo(
     () =>
@@ -1490,6 +1500,35 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       </span>
                     )}
                   </button>
+                  {isGodzillaBiome && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={chronicleTab === 'kaiju_ledger'}
+                      onClick={() => setChronicleTab('kaiju_ledger')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        chronicleTab === 'kaiju_ledger'
+                          ? 'bg-[#38BDF8] text-[#0F1419]'
+                          : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                      }`}
+                    >
+                      <Flame className="w-3.5 h-3.5" />
+                      <span>Kaiju Ledger</span>
+                      {kaijuLedger && (
+                        <span
+                          className={`font-mono tabular-nums text-[11px] ${
+                            chronicleTab === 'kaiju_ledger'
+                              ? 'text-[#0F1419]/80'
+                              : kaijuLedger.activeGuestKaiju
+                              ? 'text-[#F59E0B]'
+                              : 'text-[#38BDF8]'
+                          }`}
+                        >
+                          · {kaijuLedger.activeGuestKaiju ? '2 active' : kaijuLedger.godzillaAlive ? '1 active' : `${kaijuLedger.crossfireHistory.length} clashes`}
+                        </span>
+                      )}
+                    </button>
+                  )}
                 </div>
 
                 {chronicleTab === 'chronicle' && (
@@ -1548,6 +1587,11 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                   setFocusedStoryline(arc);
                   setChronicleTab('chronicle');
                 }}
+              />
+            ) : chronicleTab === 'kaiju_ledger' && isGodzillaBiome ? (
+              <KaijuLedgerPanel
+                ledger={kaijuLedger}
+                onInspectTribute={(tid) => handleInspectTribute(tid)}
               />
             ) : (
               <>

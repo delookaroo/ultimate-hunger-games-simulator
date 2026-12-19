@@ -588,9 +588,166 @@ export interface TributeState {
   biomeState?: BiomeTributeState;
   biomeTags?: string[];
 
+  // Engagement & Variety Systems (Blood Oaths, Spies, Hostages, Traits, Agendas, Companions, Shelters)
+  bloodOathPartnerId?: string | null;
+  bloodOathKind?: 'blood_oath' | 'protective_pact';
+  spyTargetTeamId?: string | null;
+  spySabotageCount?: number;
+  isHostageOfId?: string | null;
+  evolvingTraits?: EvolvingTraitId[];
+  secretAgenda?: {
+    id: SecretAgendaId;
+    label: string;
+    targetId?: string | null;
+    fulfilled?: boolean;
+  } | null;
+  bondedCompanion?: BondedCompanionState | null;
+  hasCamoShelter?: boolean;
+  camoShelterLocation?: LocationId | null;
+  weaponBrokenCount?: number;
+  trackingBeaconDays?: number;
+
   // Cumulative career stats for end-of-game trophies
   stats: TributeCareerStats;
 }
+
+export type SecretAgendaId =
+  | 'protect_district_partner'
+  | 'hunt_top_scorer'
+  | 'pacifist_victory'
+  | 'hoard_cornucopia'
+  | 'sow_chaos'
+  | 'dismantle_largest_alliance';
+
+export type EvolvingTraitId =
+  | 'battle_hardened'
+  | 'vengeful_ruthless'
+  | 'haunted_by_guilt'
+  | 'unbreakable_resolve';
+
+export interface BondedCompanionState {
+  name: string;
+  species: string;
+  active: boolean;
+  warnedAmbushes: number;
+  savedOwnerOnce: boolean;
+}
+
+export interface ActiveTruceState {
+  id: string;
+  tributeAId: string;
+  tributeBId: string;
+  expiresAfterDay: number;
+  reason: string;
+  resolved?: boolean;
+}
+
+export interface HostageState {
+  id: string;
+  captorId: string;
+  hostageId: string;
+  location: LocationId;
+  capturedPhaseLabel: string;
+  ransomRequested?: boolean;
+}
+
+export type SectorMutationKind =
+  | 'flooded'
+  | 'scorched'
+  | 'toxic_miasma'
+  | 'sector_lockdown';
+
+export interface SectorMutationState {
+  location: LocationId;
+  kind: SectorMutationKind;
+  label: string;
+  startedDay: number;
+  expiresOnDay: number;
+}
+
+export interface DecoyTrapState {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  location: LocationId;
+  description: string;
+  armed: boolean;
+}
+
+export interface KaijuVictimRecord {
+  tributeId: string;
+  tributeName: string;
+  district: number;
+  phaseLabel: string;
+  cause: string;
+  context: 'rampage' | 'crossfire' | 'final_event';
+}
+
+export interface KaijuRampageEntry {
+  kaijuId: string;
+  name: string;
+  status: 'active' | 'slain' | 'final_event';
+  currentLocation: LocationId | null;
+  arrivalPhase: string;
+  slainPhase?: string | null;
+  slainBy?: string | null;
+  phasesActive: number;
+  movesCount: number;
+  rampageChecks: number;
+  rampageKills: number;
+  rampageInjuries: number;
+  rampageEscapes: number;
+  crossfireKills?: number;
+  finalEventKills?: number;
+  killedTributes?: KaijuVictimRecord[];
+}
+
+export interface KaijuCrossfireRecord {
+  id: string;
+  phaseLabel: string;
+  kaijuId: string;
+  kaijuName: string;
+  location: LocationId;
+  locationLabel: string;
+  tributesInSector: number;
+  caughtInCrossfire: number;
+  escapedUnscathed: number;
+  injured: number;
+  killed: number;
+  survivorNames: string[];
+  casualtyNames: string[];
+}
+
+export interface KaijuTributeSurvivalStat {
+  tributeId: string;
+  tributeName: string;
+  district: number;
+  alive: boolean;
+  rampageChecksSurvived: number;
+  crossfiresSurvived: number;
+  kaijuInjuries: number;
+  killedByKaiju?: string | null;
+}
+
+export interface KaijuLedgerState {
+  godzillaLocation: LocationId | null;
+  godzillaAlive: boolean;
+  godzillaStatusNote: string;
+  activeGuestKaiju: { id: string; name: string; location: LocationId } | null;
+  kaijuEntries: KaijuRampageEntry[];
+  crossfireHistory: KaijuCrossfireRecord[];
+  totalRampageChecks: number;
+  totalRampageKills: number;
+  totalRampageInjuries: number;
+  totalRampageEscapes: number;
+  totalCrossfireCaught: number;
+  totalCrossfireSurvived: number;
+  totalCrossfireInjured: number;
+  totalCrossfireKilled: number;
+  tributeSurvivalStats: KaijuTributeSurvivalStat[];
+}
+
+export type KaijuLedgerSnapshot = KaijuLedgerState;
 
 export interface BiomeTributeState {
   // Capitol
@@ -1329,6 +1486,15 @@ export interface TributeSnapshot {
   powerEvolutions?: string[];
   biomeState?: BiomeTributeState;
   biomeTags?: string[];
+  bloodOathPartnerName?: string | null;
+  bloodOathKind?: 'blood_oath' | 'protective_pact';
+  isDoubleAgentSpy?: boolean;
+  hostageCaptorName?: string | null;
+  evolvingTraits?: EvolvingTraitId[];
+  secretAgendaLabel?: string | null;
+  secretAgendaFulfilled?: boolean;
+  bondedCompanionName?: string | null;
+  hasCamoShelter?: boolean;
   gameBadgeStats?: TributeGameBadgeStats;
   earnedBadgesThisGame?: TributeBadgeId[];
 }
@@ -1616,6 +1782,7 @@ export interface SimulationPage {
   godzillaFinalEventId?: GodzillaFinalEventId | null;
   godzillaEpilogueText?: string;
   godzillaResultBannerKey?: string;
+  kaijuLedgerSnapshot?: KaijuLedgerSnapshot;
   biomeMapOverlay?: BiomeMapOverlayState;
   startBiomeMapOverlay?: BiomeMapOverlayState;
 }
@@ -1729,6 +1896,12 @@ export interface EngineState {
   godzillaKaijuSpawnedIds?: string[];
   godzillaKilledKaijuIds?: string[];
   godzillaKaijuJustArrived?: boolean;
+  kaijuLedger?: KaijuLedgerState;
+  // Engagement & Variety Systems State
+  activeTruces?: ActiveTruceState[];
+  activeHostages?: HostageState[];
+  mutatedSectors?: SectorMutationState[];
+  decoyTraps?: DecoyTrapState[];
   // Arctic Horror "The Thing" State
   arcticThingInitialized?: boolean;
   // All 34 Deep Biome Mechanics State

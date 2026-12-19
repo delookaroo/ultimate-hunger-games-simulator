@@ -46,15 +46,23 @@ import {
   GuestKaijuDef,
   applyGodzillaFinalEventOutcome,
   assignSuperpowersAndBuildPage,
+  buildKaijuLedgerSnapshot,
   ensureGodzillaResultsEpilogue,
   initArcticThingIfNeeded,
   initGodzillaEcosystem,
   moveGodzillaAndGuestKaiju,
   pickGodzillaKaijuArrival,
   processArcticThingPhase,
+  recordGodzillaFinalEventKill,
+  recordKaijuCrossfireInLedger,
   runGodzillaSectorHazards,
   tryEvolveSuperpowersForPhase,
 } from './specialBiomeSystems';
+import {
+  assignInitialSecretAgendas,
+  runDynamicDramaPhaseEvents,
+  runFallenTributeBroadcastReactions,
+} from './dynamicDramaEngine';
 import {
   buildBiomeMapOverlay,
   initBiomeMechanics,
@@ -650,6 +658,7 @@ export function createInitialSimulation(
   setActiveBiomeWeaponsOnly(Boolean(resolvedConfig.biomeWeaponsOnly));
   initGodzillaEcosystem(state, Math.random);
   initArcticThingIfNeeded(state);
+  assignInitialSecretAgendas(state);
   try {
     const biomeCeremonyPage = initBiomeMechanics(
       state,
@@ -1259,6 +1268,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     storylinesSnapshot: buildStorylinesSnapshot(state),
     victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
     kaijuMapState: buildKaijuMapStateSnapshot(state),
+    kaijuLedgerSnapshot: buildKaijuLedgerSnapshot(state),
     biomeMapOverlay: buildBiomeMapOverlay(state),
     startBiomeMapOverlay,
   };
@@ -1989,17 +1999,37 @@ function runGodzillaVsKaijuEvent(
   });
 
   state.deferImmediateMedicalTreatment = true;
+  let caughtInCrossfire = 0;
+  let escapedUnscathed = 0;
+  let injuredInCrossfire = 0;
+  let killedInCrossfire = 0;
+  const survivorNames: string[] = [];
+  const casualtyNames: string[] = [];
+  const crossfireTributeOutcomes: {
+    tribute: TributeState;
+    outcome: 'escaped' | 'injured' | 'killed';
+    cause?: string;
+  }[] = [];
+
   for (const t of tributesInSector) {
     const stillAliveCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
     if (stillAliveCount <= 1) break;
     // Each tribute in the clash zone has a 55% chance to get caught in the titanic crossfire
     if (!rollChance(0.55)) continue;
+    caughtInCrossfire += 1;
     recordHazardEncounter(t);
     const d = Math.max(-4, Math.min(4, t.dex));
     const deathChance = 0.28 - d * 0.04; // -4 -> 44%, 0 -> 28%, +4 -> 12%
     const injuryChance = 0.36 - d * 0.035; // -4 -> 50%, 0 -> 36%, +4 -> 22%
     const roll = Math.random();
     if (roll < deathChance) {
+      killedInCrossfire += 1;
+      casualtyNames.push(t.name);
+      crossfireTributeOutcomes.push({
+        tribute: t,
+        outcome: 'killed',
+        cause: clashKaiju.clashDeathVerb,
+      });
       logs.push({
         id: nextId('log'),
         category: 'arena',
@@ -2010,6 +2040,9 @@ function runGodzillaVsKaijuEvent(
       });
       killTribute(state, t, clashKaiju.clashDeathVerb, phaseLabel, logs);
     } else if (roll < deathChance + injuryChance) {
+      injuredInCrossfire += 1;
+      survivorNames.push(t.name);
+      crossfireTributeOutcomes.push({ tribute: t, outcome: 'injured' });
       applyKaijuCriticalInjury(
         state,
         t,
@@ -2019,6 +2052,9 @@ function runGodzillaVsKaijuEvent(
         phaseLabel
       );
     } else {
+      escapedUnscathed += 1;
+      survivorNames.push(t.name);
+      crossfireTributeOutcomes.push({ tribute: t, outcome: 'escaped' });
       t.arenaEventsSurvivedCount = (t.arenaEventsSurvivedCount ?? 0) + 1;
       logs.push({
         id: nextId('log'),
@@ -2049,6 +2085,27 @@ function runGodzillaVsKaijuEvent(
   state.godzillaKilledKaijuIds = Array.from(killedKaijuSet);
   state.activeGuestKaiju = null;
   state.godzillaKaijuJustArrived = false;
+
+  recordKaijuCrossfireInLedger(
+    state,
+    {
+      id: nextId('clash'),
+      phaseLabel: `${isNight ? 'Night' : 'Day'} ${dayNumber}`,
+      kaijuId: clashKaiju.id,
+      kaijuName: clashKaiju.name,
+      location: clashLoc,
+      locationLabel: locDisplay,
+      tributesInSector: tributesInSector.length,
+      caughtInCrossfire,
+      escapedUnscathed,
+      injured: injuredInCrossfire,
+      killed: killedInCrossfire,
+      survivorNames,
+      casualtyNames,
+    },
+    crossfireTributeOutcomes,
+    `${isNight ? 'Night' : 'Day'} ${dayNumber}`
+  );
 
   const clashDeaths = state.deathLog.slice(deathsBefore);
   state.arenaEventHistory.push({
@@ -2083,6 +2140,7 @@ function runGodzillaVsKaijuEvent(
     storylinesSnapshot: buildStorylinesSnapshot(state),
     victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
     kaijuMapState: buildKaijuMapStateSnapshot(state),
+    kaijuLedgerSnapshot: buildKaijuLedgerSnapshot(state),
     biomeMapOverlay: buildBiomeMapOverlay(state),
     startBiomeMapOverlay,
   };
@@ -2120,7 +2178,12 @@ function runArenaDisasterOrRestock(
     const forcedKaijuId = forcedEvent?.startsWith('kaiju_')
       ? forcedEvent.replace(/^kaiju_/, '')
       : null;
-    const arrival = pickGodzillaKaijuArrival(state, Math.random, forcedKaijuId);
+    const arrival = pickGodzillaKaijuArrival(
+      state,
+      Math.random,
+      forcedKaijuId,
+      `${isNight ? 'Night' : 'Day'} ${dayNumber}`
+    );
     if (!arrival) return null;
 
     const { kaiju, spawnLoc } = arrival;
@@ -2185,6 +2248,7 @@ function runArenaDisasterOrRestock(
       storylinesSnapshot: buildStorylinesSnapshot(state),
       victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
       kaijuMapState: buildKaijuMapStateSnapshot(state),
+      kaijuLedgerSnapshot: buildKaijuLedgerSnapshot(state),
       biomeMapOverlay: buildBiomeMapOverlay(state),
       startBiomeMapOverlay,
     };
@@ -3743,6 +3807,15 @@ function runFinalEventAndBattle(
             orangeEventIds: [t.id],
           });
           killTribute(state, t, chosen.cause, phaseLabel, logs);
+          if (state.config.arenaThemeId === 'godzilla_tokyo') {
+            recordGodzillaFinalEventKill(
+              state,
+              t,
+              chosen.bannerKey,
+              chosen.cause,
+              phaseLabel
+            );
+          }
         } else {
           setTributeLocation(t, 'cornucopia');
           if (t.teamId && state.teams[t.teamId]) state.teams[t.teamId].location = 'cornucopia';
@@ -4043,6 +4116,7 @@ function runFinalEventAndBattle(
     storylinesSnapshot: buildStorylinesSnapshot(state),
     victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
     kaijuMapState: buildKaijuMapStateSnapshot(state),
+    kaijuLedgerSnapshot: buildKaijuLedgerSnapshot(state),
     godzillaFinalEventId: state.godzillaFinalEventId ?? null,
     biomeMapOverlay: buildBiomeMapOverlay(state),
     startBiomeMapOverlay,
@@ -5472,6 +5546,7 @@ export function advanceSimulation(prevState: EngineState): {
       godzillaFinalEventId: state.godzillaFinalEventId ?? null,
       godzillaEpilogueText: state.godzillaEpilogueText,
       godzillaResultBannerKey: state.godzillaResultBannerKey,
+      kaijuLedgerSnapshot: buildKaijuLedgerSnapshot(state),
     };
     return { engineState: state, page };
   }
@@ -5485,6 +5560,7 @@ export function advanceSimulation(prevState: EngineState): {
     const startTeamsSnapshot = buildTeamsSnapshot(state);
     const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
     const logs: LogEntry[] = createTrackedLogs(state);
+    runFallenTributeBroadcastReactions(state, deaths, dayNum, logs);
     const ended = checkSameTeamOrEndgame(state, logs, `End of Night ${dayNum}`);
     if (ended || state.gameOver) {
       state.pendingPhase = { type: 'results' };
@@ -5517,6 +5593,7 @@ export function advanceSimulation(prevState: EngineState): {
       startOrangeEventTributeIds: [],
       storylinesSnapshot: buildStorylinesSnapshot(state),
       victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
+      kaijuLedgerSnapshot: buildKaijuLedgerSnapshot(state),
     };
     return { engineState: state, page };
   }
@@ -5633,6 +5710,7 @@ export function advanceSimulation(prevState: EngineState): {
           clashPage.victorIds =
             state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined;
           clashPage.kaijuMapState = buildKaijuMapStateSnapshot(state);
+          clashPage.kaijuLedgerSnapshot = buildKaijuLedgerSnapshot(state);
           return { engineState: state, page: clashPage };
         }
       } else {
@@ -7046,7 +7124,8 @@ export function advanceSimulation(prevState: EngineState): {
           kill: (v, cause) => killTribute(state, v, cause, phaseLabel, introLogs),
           injure: (v, kind, textFn) =>
             applyKaijuCriticalInjury(state, v, kind, textFn, introLogs, phaseLabel),
-        }
+        },
+        phaseLabel
       );
       state.deferImmediateMedicalTreatment = false;
       if (introLogs.length > beforeGzHazardLen) {
@@ -7080,6 +7159,29 @@ export function advanceSimulation(prevState: EngineState): {
           killTribute(state, v, cause, phaseLabel, targetLogs, killerId ?? undefined)
       );
       if (biomePhaseLogs.length > 0) outroLogs.push(...biomePhaseLogs);
+
+      runDynamicDramaPhaseEvents(
+        state,
+        false,
+        dayNum,
+        phaseLabel,
+        dayLocLogsByLoc,
+        introLogs,
+        outroLogs,
+        {
+          kill: (v, cause, killerId) =>
+            killTribute(state, v, cause, phaseLabel, dayLocLogsByLoc[v.location] ?? outroLogs, killerId),
+          injure: (v, kind, textFn) =>
+            applyKaijuCriticalInjury(
+              state,
+              v,
+              kind,
+              textFn,
+              dayLocLogsByLoc[v.location] ?? outroLogs,
+              phaseLabel
+            ),
+        }
+      );
     }
 
     const dayEnded = checkSameTeamOrEndgame(state, outroLogs, phaseLabel);
@@ -7165,6 +7267,7 @@ export function advanceSimulation(prevState: EngineState): {
       storylinesSnapshot: buildStorylinesSnapshot(state),
       victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
       kaijuMapState: buildKaijuMapStateSnapshot(state),
+      kaijuLedgerSnapshot: buildKaijuLedgerSnapshot(state),
       biomeMapOverlay: buildBiomeMapOverlay(state),
       startBiomeMapOverlay,
     };
@@ -7301,6 +7404,7 @@ export function advanceSimulation(prevState: EngineState): {
         clashPage.victorIds =
           state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined;
         clashPage.kaijuMapState = buildKaijuMapStateSnapshot(state);
+        clashPage.kaijuLedgerSnapshot = buildKaijuLedgerSnapshot(state);
         return { engineState: state, page: clashPage };
       }
     } else {
@@ -8197,7 +8301,8 @@ export function advanceSimulation(prevState: EngineState): {
         kill: (v, cause) => killTribute(state, v, cause, phaseLabel, introLogs),
         injure: (v, kind, textFn) =>
           applyKaijuCriticalInjury(state, v, kind, textFn, introLogs, phaseLabel),
-      }
+      },
+      phaseLabel
     );
     state.deferImmediateMedicalTreatment = false;
     if (introLogs.length > beforeGzHazardLen) {
@@ -8232,6 +8337,29 @@ export function advanceSimulation(prevState: EngineState): {
       Boolean(state.isBloodMoon)
     );
     if (biomePhaseLogs.length > 0) outroLogs.push(...biomePhaseLogs);
+
+    runDynamicDramaPhaseEvents(
+      state,
+      true,
+      dayNum,
+      phaseLabel,
+      nightLocLogsByLoc,
+      introLogs,
+      outroLogs,
+      {
+        kill: (v, cause, killerId) =>
+          killTribute(state, v, cause, phaseLabel, nightLocLogsByLoc[v.location] ?? outroLogs, killerId),
+        injure: (v, kind, textFn) =>
+          applyKaijuCriticalInjury(
+            state,
+            v,
+            kind,
+            textFn,
+            nightLocLogsByLoc[v.location] ?? outroLogs,
+            phaseLabel
+          ),
+      }
+    );
   }
 
   checkSameTeamOrEndgame(state, outroLogs, phaseLabel);
@@ -8326,6 +8454,7 @@ export function advanceSimulation(prevState: EngineState): {
     storylinesSnapshot: buildStorylinesSnapshot(state),
     victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
     kaijuMapState: buildKaijuMapStateSnapshot(state),
+    kaijuLedgerSnapshot: buildKaijuLedgerSnapshot(state),
     biomeMapOverlay: buildBiomeMapOverlay(state),
     startBiomeMapOverlay,
   };

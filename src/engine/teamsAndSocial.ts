@@ -16,6 +16,12 @@ import {
 } from './types';
 import { getArenaTheme, getThemeLocationNarrative } from './arenaThemes';
 import {
+  BLOOD_OATH_ACCOMPLICE_JOIN_CHANCE,
+  BLOOD_OATH_BETRAYAL_MULTIPLIER,
+  getLivingBloodOathPartnerOnTeam,
+  isBloodOathPair,
+} from './dynamicDramaEngine';
+import {
   addFoodToTribute,
   addWaterToTribute,
   dissolveTeamIfSingle,
@@ -6725,6 +6731,14 @@ function shouldTeammateJoinMutiny(
   ) {
     return true;
   }
+  // Blood Oath / Protective Pact ally of the mutiny leader is VERY likely to join them against another leader
+  if (
+    isBloodOathPair(member, mutinyLeader) &&
+    !isBloodOathPair(member, currentLeader) &&
+    rollChance(BLOOD_OATH_ACCOMPLICE_JOIN_CHANCE)
+  ) {
+    return true;
+  }
   const hateBetrayalBonusOn = state.config.hateBetrayalBonusEnabled !== false;
   const hatesLeader = doesHate(member, currentLeader.id);
   const hatesMutineer = doesHate(member, mutinyLeader.id);
@@ -6736,6 +6750,11 @@ function shouldTeammateJoinMutiny(
     mutinyLeader.cha,
     state.config.persuasionRateMultiplier
   );
+
+  // Blood Oath / Protective Pact ally of the current leader is MUCH less likely to mutiny against them
+  if (isBloodOathPair(member, currentLeader)) {
+    prob *= BLOOD_OATH_BETRAYAL_MULTIPLIER;
+  }
 
   // Romantic partner of the current leader
   if (
@@ -7003,7 +7022,12 @@ export function getNightBetrayalChance(
       isInRomanceWith(actor, duoOther) &&
       !hasAffairGrudgeAgainst(actor, duoOther.id)
   );
-  return Math.min(1, isRomanticDuo ? adjustedBase / 6 : adjustedBase);
+  const isBloodOathDuo = Boolean(duoOther && isBloodOathPair(actor, duoOther));
+  let finalChance = isRomanticDuo ? adjustedBase / 6 : adjustedBase;
+  if (isBloodOathDuo) {
+    finalChance *= BLOOD_OATH_BETRAYAL_MULTIPLIER;
+  }
+  return Math.min(1, finalChance);
 }
 
 function relocateFleeingFromCornucopia(
@@ -7875,6 +7899,28 @@ export function processNightBetrayalForTeam(
     const protectedPartners = actorPartnersOnTeam.filter(
       (p) => !hasAffairGrudgeAgainst(actor, p.id) && !loverKillerIds.has(p.id)
     );
+    // Blood Oath / Protective Pact partner on the same team (in groups of 3+):
+    // 1) Very likely (~88%) to join actor as an accomplice in betraying OTHER allies!
+    // 2) Even if not joining, actor is MUCH less likely (90% less likely) to betray their Blood Oath partner.
+    const bloodOathAllyOnTeam = getLivingBloodOathPartnerOnTeam(
+      state,
+      actor,
+      currentMembers
+    );
+    const bloodOathAllyProtectedOrJoining = Boolean(
+      bloodOathAllyOnTeam &&
+        !loverKillerIds.has(bloodOathAllyOnTeam.id) &&
+        currentMembers.length >= 3 &&
+        (rollChance(BLOOD_OATH_ACCOMPLICE_JOIN_CHANCE) ||
+          !rollChance(BLOOD_OATH_BETRAYAL_MULTIPLIER))
+    );
+    if (
+      bloodOathAllyOnTeam &&
+      bloodOathAllyProtectedOrJoining &&
+      !protectedPartners.some((p) => p.id === bloodOathAllyOnTeam.id)
+    ) {
+      protectedPartners.push(bloodOathAllyOnTeam);
+    }
     const protectedPartnerIds = new Set(protectedPartners.map((p) => p.id));
     const getAliveProtectedPartners = (excludeId?: string) =>
       protectedPartners.filter((p) => p.alive && p.id !== excludeId);
@@ -8539,6 +8585,16 @@ export function processNightBetrayalForTeam(
         } else if (protectedPartnerIds.has(p.id)) {
           aliveProtectedForRun.push(p);
         }
+      }
+      // Blood Oath / Protective Pact partner joins actor in kill-and-run betrayals against other allies
+      if (
+        bloodOathAllyOnTeam &&
+        bloodOathAllyOnTeam.alive &&
+        bloodOathAllyOnTeam.id !== victim.id &&
+        protectedPartnerIds.has(bloodOathAllyOnTeam.id) &&
+        !aliveProtectedForRun.some((p) => p.id === bloodOathAllyOnTeam.id)
+      ) {
+        aliveProtectedForRun.push(bloodOathAllyOnTeam);
       }
       const runPartnerIds = new Set(aliveProtectedForRun.map((p) => p.id));
 
@@ -11173,6 +11229,13 @@ function runSupplyRefusalMutiny(
   if (currentMembers.length < 2) return;
   if (!instigator.alive || !evilLeader.alive || instigator.id === evilLeader.id) return;
   if (isSameDistrictCoVictorProtected(state, instigator, evilLeader, currentMembers)) return;
+  // Blood Oath / Protective Pact allies are much less likely to mutiny against each other
+  if (
+    isBloodOathPair(instigator, evilLeader) &&
+    !rollChance(BLOOD_OATH_BETRAYAL_MULTIPLIER)
+  ) {
+    return;
+  }
 
   const initialMemberIds = currentMembers.map((m) => m.id);
   const betrayalCountBefore = state.betrayalHistory.length;
@@ -11186,6 +11249,19 @@ function runSupplyRefusalMutiny(
         currentMembers.some((m) => m.id === p.id) &&
         !hasAffairGrudgeAgainst(instigator, p.id)
     );
+    const bloodOathMutinyAlly = getLivingBloodOathPartnerOnTeam(
+      state,
+      instigator,
+      currentMembers
+    );
+    if (
+      bloodOathMutinyAlly &&
+      bloodOathMutinyAlly.id !== evilLeader.id &&
+      !protectedPartners.some((p) => p.id === bloodOathMutinyAlly.id) &&
+      rollChance(BLOOD_OATH_ACCOMPLICE_JOIN_CHANCE)
+    ) {
+      protectedPartners.push(bloodOathMutinyAlly);
+    }
     const protectedPartnerIds = new Set(protectedPartners.map((p) => p.id));
 
     const mutineers: TributeState[] = [instigator, ...protectedPartners];
@@ -11593,9 +11669,28 @@ export function attemptDayCampSupplyTheftBetrayal(
     );
     if (hasLoyalPartnerHunting) continue;
 
+    // Blood Oath / Protective Pact ally: much less likely to abandon them if hunting,
+    // and very likely to rob camp together if both are at camp!
+    const bloodOathAlly = getLivingBloodOathPartnerOnTeam(state, actor, allTeamMembers);
+    if (
+      bloodOathAlly &&
+      aliveHunters.some((h) => h.id === bloodOathAlly.id) &&
+      !rollChance(BLOOD_OATH_BETRAYAL_MULTIPLIER)
+    ) {
+      continue;
+    }
+
     const partnersAtCamp = loyalPartners.filter((p) =>
       aliveCamp.some((c) => c.id === p.id)
     );
+    if (
+      bloodOathAlly &&
+      aliveCamp.some((c) => c.id === bloodOathAlly.id) &&
+      !partnersAtCamp.some((p) => p.id === bloodOathAlly.id) &&
+      rollChance(BLOOD_OATH_ACCOMPLICE_JOIN_CHANCE)
+    ) {
+      partnersAtCamp.push(bloodOathAlly);
+    }
     const protectedDistrictAlly = getProtectedSameDistrictPartner(
       state,
       actor,

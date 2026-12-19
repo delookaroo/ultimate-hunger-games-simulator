@@ -628,6 +628,35 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
               const Icon = BIOME_ICON_MAP[theme.locationIcons[reg.id]] ?? MapPin;
               const accentCls = palette.regionAccents[reg.id] ?? reg.accent;
 
+              const hasGodzilla = Boolean(
+                kaijuMapState?.godzillaAlive && kaijuMapState.godzillaLocation === reg.id
+              );
+              const hasGuestKaiju = Boolean(
+                kaijuMapState?.guestKaiju && kaijuMapState.guestKaiju.location === reg.id
+              );
+              const hasKaijuThreat = hasGodzilla || hasGuestKaiju;
+              const isTitanClashZone = hasGodzilla && hasGuestKaiju;
+
+              const primaryRingBorder = isTitanClashZone
+                ? 'border-[#38BDF8]/80'
+                : hasGodzilla
+                ? 'border-[#38BDF8]/75'
+                : 'border-[#FB923C]/75';
+              const secondaryRingBorder = isTitanClashZone
+                ? 'border-[#FB923C]/80'
+                : hasGodzilla
+                ? 'border-[#0EA5E9]/65'
+                : 'border-[#F97316]/65';
+              const seismicAuraStyle: React.CSSProperties | undefined = hasKaijuThreat
+                ? {
+                    background: isTitanClashZone
+                      ? 'radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.24) 0%, rgba(251, 146, 60, 0.22) 48%, transparent 76%)'
+                      : hasGodzilla
+                      ? 'radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.26) 0%, rgba(14, 165, 233, 0.12) 48%, transparent 76%)'
+                      : 'radial-gradient(circle at 50% 45%, rgba(251, 146, 60, 0.26) 0%, rgba(234, 88, 12, 0.12) 48%, transparent 76%)',
+                  }
+                : undefined;
+
               return (
                 <div
                   key={reg.id}
@@ -640,76 +669,117 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                       onSelectRegion(isSelected ? 'all' : reg.id);
                     }
                   }}
-                  className={`text-left p-3 rounded-lg border transition-colors cursor-pointer ${
+                  className={`relative overflow-hidden text-left p-3 rounded-lg border transition-colors cursor-pointer ${
                     isSelected
                       ? 'bg-[#D4AF37]/10 border-[#D4AF37]'
+                      : isTitanClashZone
+                      ? 'bg-[#0C1929]/90 border-[#FB923C]/80 shadow-[0_0_22px_rgba(56,189,248,0.22),0_0_18px_rgba(251,146,60,0.24)]'
+                      : hasGodzilla
+                      ? 'bg-[#081A2B]/90 border-[#38BDF8]/75 shadow-[0_0_20px_rgba(56,189,248,0.22)] hover:border-[#7DD3FC]'
+                      : hasGuestKaiju
+                      ? 'bg-[#221108]/90 border-[#FB923C]/75 shadow-[0_0_20px_rgba(251,146,60,0.22)] hover:border-[#FDBA74]'
                       : isHazard
                       ? 'bg-[#EF4444]/12 border-[#EF4444]/55 hover:border-[#EF4444]'
                       : `${palette.cardBg} ${palette.cardBorder}`
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <Icon className={`w-3.5 h-3.5 shrink-0 ${accentCls}`} />
-                      <span className="text-xs font-bold text-[#F8FAFC] truncate">
-                        {regionLabel}
+                  {/* Pulsating Seismic Threat Radius Overlay for Godzilla / Active Kaiju */}
+                  {hasKaijuThreat && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 overflow-hidden rounded-lg"
+                    >
+                      <div
+                        className="kaiju-seismic-aura absolute inset-0"
+                        style={seismicAuraStyle}
+                      />
+                      <span
+                        className={`kaiju-seismic-ring absolute left-1/2 top-1/2 w-32 h-32 rounded-full border-2 ${primaryRingBorder}`}
+                      />
+                      <span
+                        className={`kaiju-seismic-ring-delayed absolute left-1/2 top-1/2 w-32 h-32 rounded-full border-2 ${secondaryRingBorder}`}
+                      />
+                      <span
+                        className={`kaiju-seismic-ring-outer absolute left-1/2 top-1/2 w-32 h-32 rounded-full border ${primaryRingBorder}`}
+                      />
+                    </div>
+                  )}
+
+                  <div className="relative z-10">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <Icon className={`w-3.5 h-3.5 shrink-0 ${accentCls}`} />
+                        <span className="text-xs font-bold text-[#F8FAFC] truncate">
+                          {regionLabel}
+                        </span>
+                      </div>
+                      <span className="text-xs font-mono tabular-nums font-semibold text-[#D4AF37] shrink-0">
+                        {inRegion.length}
                       </span>
                     </div>
-                    <span className="text-xs font-mono tabular-nums font-semibold text-[#D4AF37] shrink-0">
-                      {inRegion.length}
-                    </span>
-                  </div>
 
-                  <div className="mt-0.5 text-[10px] text-[#64748B] truncate">
-                    {regionDesc}
-                  </div>
-
-                  {isHazard && activeWeather?.hazardName && (
-                    <div className="mt-1 text-[11px] font-semibold text-[#FCA5A5] truncate">
-                      Active: {activeWeather.hazardName}
+                    <div className="mt-0.5 text-[10px] text-[#64748B] truncate">
+                      {regionDesc}
                     </div>
-                  )}
 
-                  {kaijuMapState?.godzillaAlive && kaijuMapState.godzillaLocation === reg.id && (
-                    <div className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#0284C7]/25 border border-[#38BDF8]/70 text-[10px] font-mono font-bold text-[#7DD3FC]">
-                      <Flame className="w-3 h-3 text-[#38BDF8] shrink-0" />
-                      <span>GODZILLA PRESENT</span>
-                    </div>
-                  )}
+                    {isHazard && activeWeather?.hazardName && (
+                      <div className="mt-1 text-[11px] font-semibold text-[#FCA5A5] truncate">
+                        Active: {activeWeather.hazardName}
+                      </div>
+                    )}
 
-                  {kaijuMapState?.guestKaiju && kaijuMapState.guestKaiju.location === reg.id && (
-                    <div className="mt-1 ml-1 inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#EA580C]/25 border border-[#FB923C]/70 text-[10px] font-mono font-bold text-[#FDBA74]">
-                      <Flame className="w-3 h-3 text-[#FB923C] shrink-0" />
-                      <span>KAIJU: {kaijuMapState.guestKaiju.name.toUpperCase()}</span>
-                    </div>
-                  )}
+                    {hasKaijuThreat && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        {hasGodzilla && (
+                          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#0284C7]/25 border border-[#38BDF8]/75 text-[10px] font-mono font-bold text-[#7DD3FC]">
+                            <span className="relative flex h-2 w-2 shrink-0">
+                              <span className="kaiju-beacon-ping absolute inline-flex h-full w-full rounded-full bg-[#38BDF8]" />
+                              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#7DD3FC]" />
+                            </span>
+                            <Flame className="w-3 h-3 text-[#38BDF8] shrink-0" />
+                            <span>GODZILLA · SEISMIC ZONE</span>
+                          </div>
+                        )}
 
-                  {activeBiomeOverlay && (() => {
-                    const secOverlay = activeBiomeOverlay.sectorOverlays[reg.id];
-                    const regEntities = activeBiomeOverlay.entities.filter(
-                      (e) => e.location === reg.id
-                    );
-                    if ((!secOverlay || secOverlay.badges.length === 0) && regEntities.length === 0) {
-                      return null;
-                    }
-                    return (
-                      <div className="mt-1.5 flex flex-wrap gap-1">
-                        {secOverlay?.badges.map((b, idx) => (
-                          <span
-                            key={`sec_${idx}`}
-                            className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border ${
-                              b.tone === 'danger'
-                                ? 'bg-[#EF4444]/20 border-[#EF4444]/60 text-[#FCA5A5]'
-                                : b.tone === 'warn'
-                                ? 'bg-[#F59E0B]/20 border-[#F59E0B]/60 text-[#FDE68A]'
-                                : b.tone === 'magic'
-                                ? 'bg-[#A855F7]/20 border-[#A855F7]/60 text-[#E9D5FF]'
-                                : 'bg-[#38BDF8]/15 border-[#38BDF8]/50 text-[#BAE6FD]'
-                            }`}
-                          >
-                            {b.label}
-                          </span>
-                        ))}
+                        {hasGuestKaiju && kaijuMapState?.guestKaiju && (
+                          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#EA580C]/25 border border-[#FB923C]/75 text-[10px] font-mono font-bold text-[#FDBA74]">
+                            <span className="relative flex h-2 w-2 shrink-0">
+                              <span className="kaiju-beacon-ping absolute inline-flex h-full w-full rounded-full bg-[#FB923C]" />
+                              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#FDBA74]" />
+                            </span>
+                            <Flame className="w-3 h-3 text-[#FB923C] shrink-0" />
+                            <span>KAIJU: {kaijuMapState.guestKaiju.name.toUpperCase()}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {activeBiomeOverlay && (() => {
+                      const secOverlay = activeBiomeOverlay.sectorOverlays[reg.id];
+                      const regEntities = activeBiomeOverlay.entities.filter(
+                        (e) => e.location === reg.id
+                      );
+                      if ((!secOverlay || secOverlay.badges.length === 0) && regEntities.length === 0) {
+                        return null;
+                      }
+                      return (
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          {secOverlay?.badges.map((b, idx) => (
+                            <span
+                              key={`sec_${idx}`}
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border ${
+                                b.tone === 'danger'
+                                  ? 'bg-[#EF4444]/20 border-[#EF4444]/60 text-[#FCA5A5]'
+                                  : b.tone === 'warn'
+                                  ? 'bg-[#F59E0B]/20 border-[#F59E0B]/60 text-[#FDE68A]'
+                                  : b.tone === 'magic'
+                                  ? 'bg-[#A855F7]/20 border-[#A855F7]/60 text-[#E9D5FF]'
+                                  : 'bg-[#38BDF8]/15 border-[#38BDF8]/50 text-[#BAE6FD]'
+                              }`}
+                            >
+                              {b.label}
+                            </span>
+                          ))}
                         {regEntities.map((ent) => (
                           <span
                             key={ent.id}
@@ -848,6 +918,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                       )}
                     </div>
                   )}
+                  </div>
                 </div>
               );
             })}

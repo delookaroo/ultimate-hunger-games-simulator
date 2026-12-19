@@ -22,6 +22,12 @@ import {
   getRivalEncounterBoost,
   resolveVendettaClashAftermath,
 } from './storylines';
+import {
+  evaluateEvolvingTraitsAfterCombat,
+  maybeTriggerSurrenderOrHostageCapture,
+  maybeTriggerWeaponDisarmOrBreak,
+  tryDynamicLethalSave,
+} from './dynamicDramaEngine';
 
 function locText(state: EngineState, loc: LocationId): string {
   return getThemeLocationNarrative(state.config.arenaThemeId, loc);
@@ -3436,8 +3442,16 @@ export function resolveOneOnOneExchange(
     tA.stats.foughtBeforeFinale = true;
     tB.stats.foughtBeforeFinale = true;
   }
-  const scoreA = getCombatScore(tA) + getMatchupWeaponTraitBonus(tA, tB);
-  const scoreB = getCombatScore(tB) + getMatchupWeaponTraitBonus(tB, tA);
+  const oathBonusA =
+    tA.bloodOathPartnerId && allyPoolA?.some((a) => a.alive && a.id === tA.bloodOathPartnerId)
+      ? 2
+      : 0;
+  const oathBonusB =
+    tB.bloodOathPartnerId && allyPoolB?.some((a) => a.alive && a.id === tB.bloodOathPartnerId)
+      ? 2
+      : 0;
+  const scoreA = getCombatScore(tA) + getMatchupWeaponTraitBonus(tA, tB) + oathBonusA;
+  const scoreB = getCombatScore(tB) + getMatchupWeaponTraitBonus(tB, tA) + oathBonusB;
   const diff = scoreA - scoreB;
   const aWins = rollChance(getWinProbability(diff));
 
@@ -3476,7 +3490,9 @@ export function resolveOneOnOneExchange(
   let loserActuallySurvivedWounded = loserSurvivesWounded;
 
   if (!loserSurvivesWounded) {
-    if (
+    if (tryDynamicLethalSave(state, winner, loser, loserAllyPool, logs)) {
+      loserActuallySurvivedWounded = true;
+    } else if (
       !trySelfSacrificeIntercept(
         state,
         winner,
@@ -3661,6 +3677,13 @@ export function resolveOneOnOneExchange(
       deadLosersCollector.push(winner);
     }
   }
+
+  // Dynamic drama combat aftermath: disarm/weapon break, surrender/hostage capture, and evolving traits
+  maybeTriggerWeaponDisarmOrBreak(state, winner, loser, loser.alive, logs);
+  if (loser.alive && winner.alive && phaseLabel !== 'The Bloodbath') {
+    maybeTriggerSurrenderOrHostageCapture(state, winner, loser, phaseLabel, logs);
+  }
+  evaluateEvolvingTraitsAfterCombat(state, winner, loser, !loser.alive, logs);
 
   return { winner, loser, loserSurvivedWounded: loserActuallySurvivedWounded };
 }

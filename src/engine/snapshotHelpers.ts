@@ -257,6 +257,24 @@ export function buildSingleTributeSnapshot(
     powerEvolutions: t.powerEvolutions ? [...t.powerEvolutions] : undefined,
     biomeState: t.biomeState ? { ...t.biomeState } : undefined,
     biomeTags: t.biomeTags ? [...t.biomeTags] : undefined,
+    bloodOathPartnerName:
+      t.bloodOathPartnerId && state.tributes[t.bloodOathPartnerId]
+        ? state.tributes[t.bloodOathPartnerId].name
+        : null,
+    bloodOathKind: t.bloodOathKind,
+    isDoubleAgentSpy: Boolean(t.spyTargetTeamId && t.teamId === t.spyTargetTeamId),
+    hostageCaptorName:
+      t.isHostageOfId && state.tributes[t.isHostageOfId]
+        ? state.tributes[t.isHostageOfId].name
+        : null,
+    evolvingTraits: t.evolvingTraits ? [...t.evolvingTraits] : undefined,
+    secretAgendaLabel: t.secretAgenda?.label ?? null,
+    secretAgendaFulfilled: Boolean(t.secretAgenda?.fulfilled),
+    bondedCompanionName:
+      t.bondedCompanion?.active
+        ? `${t.bondedCompanion.name} (${t.bondedCompanion.species})`
+        : null,
+    hasCamoShelter: Boolean(t.hasCamoShelter),
     gameBadgeStats: {
       criticalInjuriesReceived: t.stats.receivedCriticalInjuries?.length ?? 0,
       timesSpared: t.stats.sparedByNames?.length ?? 0,

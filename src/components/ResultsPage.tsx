@@ -12,6 +12,7 @@ import {
   Crown,
   Download,
   Eye,
+  Flame,
   GitFork,
   Lock,
   Maximize2,
@@ -19,6 +20,7 @@ import {
   Newspaper,
   RefreshCw,
   RotateCcw,
+  Skull,
   SlidersHorizontal,
   Trash2,
   Trophy,
@@ -42,7 +44,13 @@ import {
   buildTributeExportSourceFromSnapshot,
   downloadSingleTributeFile,
 } from '../engine/tributeFile';
-import { LOCATION_LABELS, LocationId, SimulationPage, TributeBadgeId } from '../engine/types';
+import {
+  KaijuVictimRecord,
+  LOCATION_LABELS,
+  LocationId,
+  SimulationPage,
+  TributeBadgeId,
+} from '../engine/types';
 import {
   TRIBUTE_BADGE_MAP,
   USER_ACHIEVEMENT_DEFINITIONS,
@@ -87,6 +95,7 @@ interface ResultsPageProps {
 }
 
 type ResultsSectionKey =
+  | 'kaijuKills'
   | 'standings'
   | 'trophies'
   | 'badges'
@@ -187,6 +196,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   const [collapsedSections, setCollapsedSections] = useState<
     Record<ResultsSectionKey, boolean>
   >({
+    kaijuKills: false,
     standings: false,
     trophies: false,
     badges: false,
@@ -310,6 +320,107 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     );
     return sortSeasonRecords(activeRecords, seasonSortKey, seasonSortDir);
   }, [seasonStats, activeRosterNameKeys, seasonSortKey, seasonSortDir]);
+
+  const kaijuKillReport = useMemo(() => {
+    if (page.arenaThemeId !== 'godzilla_tokyo' || !page.kaijuLedgerSnapshot) {
+      return null;
+    }
+    const ledger = page.kaijuLedgerSnapshot;
+    const rosterByName = new Map(
+      (page.rosterSnapshot ?? []).map((r) => [r.name, r])
+    );
+
+    const uniqueVictimIds = new Set<string>();
+    const entries = ledger.kaijuEntries.map((entry) => {
+      let victims: KaijuVictimRecord[] = entry.killedTributes
+        ? [...entry.killedTributes]
+        : [];
+
+      // Fallback for archived Hall of Fame games recorded before killedTributes existed
+      if (victims.length === 0) {
+        for (const stat of ledger.tributeSurvivalStats) {
+          if (!stat.killedByKaiju) continue;
+          const exactMatch = stat.killedByKaiju === entry.name;
+          const burningMatch =
+            entry.kaijuId === 'godzilla' &&
+            stat.killedByKaiju === 'Burning Godzilla';
+          const crossfireMatch =
+            stat.killedByKaiju === `Godzilla vs. ${entry.name}` ||
+            (entry.kaijuId === 'godzilla' &&
+              stat.killedByKaiju.startsWith('Godzilla vs. '));
+          if (exactMatch || burningMatch || crossfireMatch) {
+            victims.push({
+              tributeId: stat.tributeId,
+              tributeName: stat.tributeName,
+              district: stat.district,
+              phaseLabel: crossfireMatch ? 'Titan Clash' : 'Arena Phase',
+              cause: stat.killedByKaiju,
+              context: crossfireMatch ? 'crossfire' : 'rampage',
+            });
+          }
+        }
+        if (victims.length === 0) {
+          for (const clash of ledger.crossfireHistory) {
+            if (clash.kaijuId === entry.kaijuId || entry.kaijuId === 'godzilla') {
+              for (const cname of clash.casualtyNames) {
+                const snap = rosterByName.get(cname);
+                victims.push({
+                  tributeId: snap?.id ?? `${clash.id}_${cname}`,
+                  tributeName: cname,
+                  district: snap?.district ?? 0,
+                  phaseLabel: clash.phaseLabel,
+                  cause: `Godzilla vs. ${clash.kaijuName} crossfire`,
+                  context: 'crossfire',
+                });
+              }
+            }
+          }
+        }
+      }
+
+      // Deduplicate by tributeId + context just in case
+      const seen = new Set<string>();
+      victims = victims.filter((v) => {
+        const key = `${v.tributeId}_${v.context}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        uniqueVictimIds.add(v.tributeId);
+        return true;
+      });
+
+      const rampageKills = entry.rampageKills ?? 0;
+      const crossfireKills =
+        entry.crossfireKills ??
+        victims.filter((v) => v.context === 'crossfire').length;
+      const finalEventKills =
+        entry.finalEventKills ??
+        victims.filter((v) => v.context === 'final_event').length;
+      const totalKills = Math.max(
+        victims.length,
+        rampageKills + crossfireKills + finalEventKills
+      );
+
+      return {
+        entry,
+        victims,
+        rampageKills,
+        crossfireKills,
+        finalEventKills,
+        totalKills,
+      };
+    });
+
+    const uniqueTotalKills = Math.max(
+      uniqueVictimIds.size,
+      ledger.totalRampageKills + ledger.totalCrossfireKilled
+    );
+
+    return {
+      entries,
+      uniqueTotalKills,
+      crossfireCount: ledger.crossfireHistory.length,
+    };
+  }, [page.arenaThemeId, page.kaijuLedgerSnapshot, page.rosterSnapshot]);
 
   return (
     <div className="space-y-8">
@@ -519,6 +630,181 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
           )}
         </div>
       </div>
+
+      {/* Godzilla Biome: Kaiju Kill Counts & Casualties */}
+      {kaijuKillReport && kaijuKillReport.entries.length > 0 && (
+        <CollapsibleSection
+          title={
+            <>
+              <Flame className="w-5 h-5 text-[#38BDF8]" />
+              <span>Kaiju Kill Counts &amp; Casualties</span>
+            </>
+          }
+          meta={`${kaijuKillReport.entries.length} ${
+            kaijuKillReport.entries.length === 1 ? 'Kaiju' : 'Kaiju'
+          } Appeared · ${kaijuKillReport.uniqueTotalKills} Tribute ${
+            kaijuKillReport.uniqueTotalKills === 1 ? 'Kill' : 'Kills'
+          }`}
+          isCollapsed={collapsedSections.kaijuKills}
+          onToggle={() => toggleSection('kaijuKills')}
+        >
+          <div className="space-y-4">
+            <p className="text-xs text-[#94A3B8]">
+              Every titan that entered Tokyo during this Games, showing total kills and every tribute claimed in rampages, Titan Clash crossfires, or Final Events. Click any fallen tribute to view their story recap.
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {kaijuKillReport.entries.map(
+                ({
+                  entry,
+                  victims,
+                  rampageKills,
+                  crossfireKills,
+                  finalEventKills,
+                  totalKills,
+                }) => {
+                  const isGodzilla = entry.kaijuId === 'godzilla';
+                  const isFinalTitan =
+                    entry.kaijuId === 'destoroyah' ||
+                    entry.kaijuId === 'spacegodzilla';
+                  const accentBorder = isGodzilla
+                    ? 'border-[#38BDF8]/40 bg-[#0B1522]'
+                    : isFinalTitan
+                    ? 'border-[#EF4444]/40 bg-[#1A0E12]'
+                    : 'border-[#FB923C]/35 bg-[#19120D]';
+                  const nameColor = isGodzilla
+                    ? 'text-[#7DD3FC]'
+                    : isFinalTitan
+                    ? 'text-[#FCA5A5]'
+                    : 'text-[#FDBA74]';
+
+                  const statusSummary =
+                    entry.status === 'slain' && entry.slainBy
+                      ? `Slain by ${entry.slainBy}${
+                          entry.slainPhase ? ` (${entry.slainPhase})` : ''
+                        }`
+                      : entry.status === 'final_event'
+                      ? isFinalTitan
+                        ? `Final Event Titan${
+                            entry.slainBy ? ` · Defeated by ${entry.slainBy}` : ''
+                          }`
+                        : 'Burning Godzilla · Final Event'
+                      : isGodzilla
+                      ? 'Survived · Returned to the Pacific'
+                      : 'Active in Tokyo';
+
+                  return (
+                    <div
+                      key={entry.kaijuId}
+                      className={`rounded-xl border p-4 space-y-3 ${accentBorder}`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className={`text-base font-bold ${nameColor} truncate`}>
+                            {entry.name}
+                          </h3>
+                          <p className="text-[11px] text-[#94A3B8] mt-0.5">
+                            {entry.arrivalPhase} · {statusSummary}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="text-xl font-bold font-mono tabular-nums text-[#F8FAFC] leading-none">
+                            {totalKills}
+                          </div>
+                          <div className="text-[10px] font-mono uppercase tracking-wider text-[#94A3B8] mt-1">
+                            {totalKills === 1 ? 'Kill' : 'Kills'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono tabular-nums text-[#94A3B8] border-y border-white/10 py-2">
+                        <span>
+                          Rampage:{' '}
+                          <strong className="text-[#E6ECF2]">{rampageKills}</strong>
+                        </span>
+                        {crossfireKills > 0 && (
+                          <span>
+                            Clash Crossfire:{' '}
+                            <strong className="text-[#FDBA74]">{crossfireKills}</strong>
+                          </span>
+                        )}
+                        {finalEventKills > 0 && (
+                          <span>
+                            Final Event:{' '}
+                            <strong className="text-[#FCA5A5]">{finalEventKills}</strong>
+                          </span>
+                        )}
+                        <span>
+                          Injuries:{' '}
+                          <strong className="text-[#CBD5E1]">
+                            {entry.rampageInjuries}
+                          </strong>
+                        </span>
+                      </div>
+
+                      {victims.length > 0 ? (
+                        <div className="space-y-1.5">
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8] flex items-center gap-1.5">
+                            <Skull className="w-3.5 h-3.5 text-[#EF4444]" />
+                            <span>Tributes Killed</span>
+                          </div>
+                          <ul className="space-y-1">
+                            {victims.map((v, idx) => {
+                              const hasRosterEntry = page.rosterSnapshot.some(
+                                (r) => r.id === v.tributeId
+                              );
+                              return (
+                                <li
+                                  key={`${entry.kaijuId}_${v.tributeId}_${idx}`}
+                                  className="flex flex-wrap items-baseline justify-between gap-2 text-xs py-1 px-2 rounded bg-[#0F1419]/75 border border-white/5"
+                                >
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    {hasRosterEntry ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => setTimelineTributeId(v.tributeId)}
+                                        className="font-semibold text-[#F8FAFC] hover:text-[#D4AF37] transition-colors cursor-pointer truncate"
+                                        title={`View ${v.tributeName}'s full story recap`}
+                                      >
+                                        {v.tributeName}
+                                      </button>
+                                    ) : (
+                                      <span className="font-semibold text-[#F8FAFC] truncate">
+                                        {v.tributeName}
+                                      </span>
+                                    )}
+                                    {v.district > 0 && (
+                                      <span className="text-[10px] font-mono tabular-nums text-[#94A3B8] shrink-0">
+                                        D{v.district}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-2 text-[11px] font-mono tabular-nums text-[#94A3B8] shrink-0">
+                                    {v.context === 'crossfire' && (
+                                      <span className="text-[#FDBA74]">Crossfire</span>
+                                    )}
+                                    {v.context === 'final_event' && (
+                                      <span className="text-[#FCA5A5]">Final Event</span>
+                                    )}
+                                    <span>{v.phaseLabel}</span>
+                                  </div>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-[#64748B] italic">
+                          No tributes killed during its time in Tokyo.
+                        </p>
+                      )}
+                    </div>
+                  );
+                }
+              )}
+            </div>
+          </div>
+        </CollapsibleSection>
+      )}
 
       {/* District 1-12 Kills Chart */}
       <CollapsibleSection

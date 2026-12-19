@@ -1390,3 +1390,68 @@ html[data-site-theme-mode="light"] .tribute-card-death-pulse {
 html[data-site-theme-mode="light"] .tribute-card-thing-pulse {
   background-color: rgba(217, 70, 239, 0.14) !important;
 }
+
+/* ==================== KAIJU SEISMIC THREAT RADIUS (LIVE ARENA MAP) ==================== */
+@keyframes kaiju-seismic-wave {
+  0% {
+    transform: translate3d(-50%, -50%, 0) scale(0.28);
+    opacity: 0.85;
+  }
+  65% {
+    opacity: 0.34;
+  }
+  100% {
+    transform: translate3d(-50%, -50%, 0) scale(2.05);
+    opacity: 0;
+  }
+}
+
+@keyframes kaiju-seismic-aura {
+  0%, 100% {
+    transform: scale(0.95);
+    opacity: 0.24;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.56;
+  }
+}
+
+@keyframes kaiju-beacon-ping {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(2.35);
+    opacity: 0;
+  }
+}
+
+.kaiju-seismic-ring {
+  animation: kaiju-seismic-wave 2.7s cubic-bezier(0.16, 0.84, 0.44, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.kaiju-seismic-ring-delayed {
+  animation: kaiju-seismic-wave 2.7s cubic-bezier(0.16, 0.84, 0.44, 1) infinite;
+  animation-delay: 0.9s;
+  will-change: transform, opacity;
+}
+
+.kaiju-seismic-ring-outer {
+  animation: kaiju-seismic-wave 2.7s cubic-bezier(0.16, 0.84, 0.44, 1) infinite;
+  animation-delay: 1.8s;
+  will-change: transform, opacity;
+}
+
+.kaiju-seismic-aura {
+  animation: kaiju-seismic-aura 2.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.kaiju-beacon-ping {
+  animation: kaiju-beacon-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+  will-change: transform, opacity;
+}
+

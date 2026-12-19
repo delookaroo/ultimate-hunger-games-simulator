@@ -340,6 +340,83 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
                     </span>
                   </div>
                 )}
+                {tribute.bloodOathPartnerName && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#94A3B8]">
+                      {tribute.bloodOathKind === 'protective_pact'
+                        ? 'Protective Pact'
+                        : 'Blood Oath'}
+                    </span>
+                    <span className="text-[#F59E0B] font-medium text-right">
+                      {tribute.bloodOathPartnerName}
+                    </span>
+                  </div>
+                )}
+                {tribute.isDoubleAgentSpy && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#94A3B8]">Covert Role</span>
+                    <span className="text-[#F87171] font-medium text-right">
+                      Double-Agent Spy
+                    </span>
+                  </div>
+                )}
+                {tribute.hostageCaptorName && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#94A3B8]">Status</span>
+                    <span className="text-[#FCA5A5] font-medium text-right">
+                      Hostage of {tribute.hostageCaptorName}
+                    </span>
+                  </div>
+                )}
+                {tribute.bondedCompanionName && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#94A3B8]">Companion</span>
+                    <span className="text-[#38BDF8] font-medium text-right">
+                      {tribute.bondedCompanionName}
+                    </span>
+                  </div>
+                )}
+                {tribute.hasCamoShelter && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#94A3B8]">Shelter</span>
+                    <span className="text-[#10B981] font-medium text-right">
+                      Camouflaged Hideout
+                    </span>
+                  </div>
+                )}
+                {tribute.evolvingTraits && tribute.evolvingTraits.length > 0 && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#94A3B8]">Traits</span>
+                    <span className="text-[#D4AF37] font-medium text-right">
+                      {tribute.evolvingTraits
+                        .map((tr) =>
+                          tr === 'battle_hardened'
+                            ? 'Battle-Hardened'
+                            : tr === 'vengeful_ruthless'
+                            ? 'Vengeful'
+                            : tr === 'haunted_by_guilt'
+                            ? 'Haunted by Guilt'
+                            : 'Unbreakable Resolve'
+                        )
+                        .join(', ')}
+                    </span>
+                  </div>
+                )}
+                {tribute.secretAgendaLabel && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#94A3B8]">Secret Agenda</span>
+                    <span
+                      className={`text-right ${
+                        tribute.secretAgendaFulfilled
+                          ? 'text-[#10B981] font-medium'
+                          : 'text-[#CBD5E1]'
+                      }`}
+                    >
+                      {tribute.secretAgendaLabel}
+                      {tribute.secretAgendaFulfilled ? ' (Fulfilled)' : ''}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between gap-2">
                   <span className="text-[#94A3B8] inline-flex items-center gap-1">
                     <Award className="w-3 h-3 text-[#10B981]" />

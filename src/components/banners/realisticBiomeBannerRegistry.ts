@@ -50,15 +50,27 @@ import bayouFinalLeviathansImg from '../../assets/images/bayou_final_leviathans_
 import bayouFinalBloodMistImg from '../../assets/images/bayou_final_blood_mist_1797717426934.jpg';
 import bayouFinalSwampHawksImg from '../../assets/images/bayou_final_swamp_hawks_1797717426298.jpg';
 
-// Biome #9: Subterranean Crystal Cavern (6 / 14 — Locations 4/4, Arena Events 2/6; paused while Godzilla is prioritized)
+// Biome #9: Subterranean Crystal Cavern (14 / 14 COMPLETE — Locations 4/4, Arena Events 6/6, Finals 4/4)
 import cavernQuartzPillarImg from '../../assets/images/cavern_quartz_pillar_1797718271390.jpg';
 import cavernStalagmiteLabyrinthImg from '../../assets/images/cavern_stalagmite_labyrinth_1797718272810.jpg';
 import cavernFungusGroveImg from '../../assets/images/cavern_fungus_grove_1797718273624.jpg';
 import cavernUndergroundRiverImg from '../../assets/images/cavern_underground_river_1797718272056.jpg';
 import cavernCeilingCaveInImg from '../../assets/images/cavern_ceiling_cave_in_1797718273442.jpg';
 import cavernSonicShatterImg from '../../assets/images/cavern_sonic_shatter_1797718275669.jpg';
+import cavernFlashFloodImg from '../../assets/images/cavern_flash_flood_1797721242403.jpg';
+import cavernVentMistImg from '../../assets/images/cavern_vent_mist_1797721243963.jpg';
+import cavernSporesImg from '../../assets/images/cavern_spores_1797721244561.jpg';
+import cavernBatStampedeImg from '../../assets/images/cavern_bat_stampede_1797721245016.jpg';
+import cavernFinalVaultFloodImg from '../../assets/images/cavern_vault_flood_1797722092992.jpg';
+import cavernFinalEchoStalkersImg from '../../assets/images/cavern_echo_stalkers_1797722095589.jpg';
+import cavernFinalCrystalDomeImg from '../../assets/images/cavern_crystal_dome_1797722096328.jpg';
+import cavernFinalBatCycloneImg from '../../assets/images/cavern_bat_cyclone_1797722095511.jpg';
 
-// Priority Biome: Godzilla: Tokyo Kaiju Zone (24 / 26 — Locations 4/4, Kaiju Events 18/18, Finals 2/4)
+// Biome #10: High-Altitude Alpine Peaks (2 / 14 — Locations 2/4, Arena Events 0/6, Finals 0/4)
+import alpineSummitAltarImg from '../../assets/images/alpine_summit_altar_1797722097360.jpg';
+import alpinePineCliffsideImg from '../../assets/images/alpine_pine_cliffside_1797722096881.jpg';
+
+// Priority Biome: Godzilla: Tokyo Kaiju Zone (26 / 26 COMPLETE — Locations 4/4, Kaiju Events 18/18, Finals 4/4)
 import godzillaImperialBunkerImg from '../../assets/images/godzilla_imperial_bunker_1797719100320.jpg';
 import godzillaShinjukuDistrictImg from '../../assets/images/godzilla_shinjuku_district_1797719098808.jpg';
 import godzillaTokyoTowerImg from '../../assets/images/godzilla_tokyo_tower_1797719102602.jpg';
@@ -83,6 +95,8 @@ import godzillaArrivalBiollanteImg from '../../assets/images/godzilla_arrival_bi
 import godzillaVsBiollanteImg from '../../assets/images/godzilla_vs_biollante_1797720505005.jpg';
 import godzillaFinalDestoroyahImg from '../../assets/images/godzilla_final_destoroyah_1797720505395.jpg';
 import godzillaFinalSpacegodzillaImg from '../../assets/images/godzilla_final_spacegodzilla_1797720505882.jpg';
+import godzillaFinalOxygenDestroyerImg from '../../assets/images/godzilla_final_oxygen_destroyer_1797721239465.jpg';
+import godzillaFinalBurningGodzillaImg from '../../assets/images/godzilla_final_burning_godzilla_1797721240752.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -139,15 +153,27 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   bayou_final_blood_mist: { src: bayouFinalBloodMistImg },
   bayou_final_swamp_hawks: { src: bayouFinalSwampHawksImg },
 
-  // Subterranean Crystal Cavern — Locations (4/4), Arena Events (2/6)
+  // Subterranean Crystal Cavern — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
   theme_cavern: { src: cavernQuartzPillarImg, nightVeilClass: 'bg-[#120826]/48' },
   cavern_labyrinth: { src: cavernStalagmiteLabyrinthImg, nightVeilClass: 'bg-[#120826]/50' },
   cavern_fungus: { src: cavernFungusGroveImg, nightVeilClass: 'bg-[#120826]/46' },
   cavern_river: { src: cavernUndergroundRiverImg, nightVeilClass: 'bg-[#120826]/48' },
   cavern_cave_in: { src: cavernCeilingCaveInImg },
   cavern_sonic_shatter: { src: cavernSonicShatterImg },
+  cavern_flash_flood: { src: cavernFlashFloodImg },
+  cavern_vent_mist: { src: cavernVentMistImg },
+  cavern_spores: { src: cavernSporesImg },
+  cavern_bat_stampede: { src: cavernBatStampedeImg },
+  cavern_final_vault_flood: { src: cavernFinalVaultFloodImg },
+  cavern_final_echo_stalkers: { src: cavernFinalEchoStalkersImg },
+  cavern_final_crystal_dome: { src: cavernFinalCrystalDomeImg },
+  cavern_final_bat_swarm: { src: cavernFinalBatCycloneImg },
 
-  // Godzilla: Tokyo Kaiju Zone — Locations (4/4), Kaiju Events (18/18), Finals (2/4)
+  // High-Altitude Alpine Peaks — Locations (2/4), Arena Events (0/6), Finals (0/4)
+  theme_alpine: { src: alpineSummitAltarImg, nightVeilClass: 'bg-[#091322]/48' },
+  alpine_cliffside: { src: alpinePineCliffsideImg, nightVeilClass: 'bg-[#091322]/50' },
+
+  // Godzilla: Tokyo Kaiju Zone — Locations (4/4), Kaiju Events (18/18), Finals (4/4) — COMPLETE
   mb_godzilla_tokyo_imperial_bunker: { src: godzillaImperialBunkerImg, nightVeilClass: 'bg-[#050B16]/46' },
   mb_godzilla_tokyo_shinjuku: { src: godzillaShinjukuDistrictImg, nightVeilClass: 'bg-[#050B16]/46' },
   mb_godzilla_tokyo_tokyo_tower: { src: godzillaTokyoTowerImg, nightVeilClass: 'bg-[#050B16]/46' },
@@ -172,4 +198,6 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_godzilla_tokyo_ev_vs_biollante: { src: godzillaVsBiollanteImg },
   mb_godzilla_tokyo_fin_destoroyah: { src: godzillaFinalDestoroyahImg },
   mb_godzilla_tokyo_fin_spacegodzilla: { src: godzillaFinalSpacegodzillaImg },
+  mb_godzilla_tokyo_fin_oxygen_destroyer: { src: godzillaFinalOxygenDestroyerImg },
+  mb_godzilla_tokyo_fin_burning_godzilla: { src: godzillaFinalBurningGodzillaImg },
 };

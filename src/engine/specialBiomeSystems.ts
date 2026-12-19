@@ -2,6 +2,11 @@ import {
   ActiveGuestKaijuState,
   EngineState,
   GodzillaFinalEventId,
+  KaijuCrossfireRecord,
+  KaijuLedgerSnapshot,
+  KaijuLedgerState,
+  KaijuRampageEntry,
+  KaijuTributeSurvivalStat,
   LocationId,
   LogEntry,
   SimulationPage,
@@ -973,15 +978,290 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
 
 export const GODZILLA_OUTER_LOCS: LocationId[] = ['forest', 'field', 'lake'];
 
+export function ensureKaijuLedger(state: EngineState): KaijuLedgerState {
+  if (!state.kaijuLedger) {
+    state.kaijuLedger = {
+      godzillaLocation: state.godzillaLocation ?? null,
+      godzillaAlive: state.godzillaAlive !== false,
+      godzillaStatusNote: 'Prowling Tokyo',
+      activeGuestKaiju: state.activeGuestKaiju ? { ...state.activeGuestKaiju } : null,
+      kaijuEntries: [],
+      crossfireHistory: [],
+      totalRampageChecks: 0,
+      totalRampageKills: 0,
+      totalRampageInjuries: 0,
+      totalRampageEscapes: 0,
+      totalCrossfireCaught: 0,
+      totalCrossfireSurvived: 0,
+      totalCrossfireInjured: 0,
+      totalCrossfireKilled: 0,
+      tributeSurvivalStats: [],
+    };
+  }
+  const ledger = state.kaijuLedger;
+  if (!ledger.kaijuEntries.some((e) => e.kaijuId === 'godzilla')) {
+    ledger.kaijuEntries.unshift({
+      kaijuId: 'godzilla',
+      name: 'Godzilla',
+      status: state.godzillaAlive === false ? 'slain' : 'active',
+      currentLocation: state.godzillaLocation ?? null,
+      arrivalPhase: 'Game Start',
+      slainPhase: null,
+      slainBy: null,
+      phasesActive: 1,
+      movesCount: 0,
+      rampageChecks: 0,
+      rampageKills: 0,
+      rampageInjuries: 0,
+      rampageEscapes: 0,
+      crossfireKills: 0,
+      finalEventKills: 0,
+      killedTributes: [],
+    });
+  }
+  ledger.godzillaLocation = state.godzillaLocation ?? null;
+  ledger.godzillaAlive = state.godzillaAlive !== false;
+  ledger.activeGuestKaiju = state.activeGuestKaiju ? { ...state.activeGuestKaiju } : null;
+  return ledger;
+}
+
+function getOrCreateTributeKaijuStat(
+  ledger: KaijuLedgerState,
+  t: TributeState
+): KaijuTributeSurvivalStat {
+  let rec = ledger.tributeSurvivalStats.find((s) => s.tributeId === t.id);
+  if (!rec) {
+    rec = {
+      tributeId: t.id,
+      tributeName: t.name,
+      district: t.district,
+      alive: t.alive,
+      rampageChecksSurvived: 0,
+      crossfiresSurvived: 0,
+      kaijuInjuries: 0,
+      killedByKaiju: null,
+    };
+    ledger.tributeSurvivalStats.push(rec);
+  }
+  rec.alive = t.alive;
+  return rec;
+}
+
+function getOrCreateKaijuEntry(
+  ledger: KaijuLedgerState,
+  kaijuId: string,
+  name: string,
+  location: LocationId | null,
+  arrivalPhase: string
+): KaijuRampageEntry {
+  let entry = ledger.kaijuEntries.find((e) => e.kaijuId === kaijuId);
+  if (!entry) {
+    entry = {
+      kaijuId,
+      name,
+      status: 'active',
+      currentLocation: location,
+      arrivalPhase,
+      slainPhase: null,
+      slainBy: null,
+      phasesActive: 1,
+      movesCount: 0,
+      rampageChecks: 0,
+      rampageKills: 0,
+      rampageInjuries: 0,
+      rampageEscapes: 0,
+      crossfireKills: 0,
+      finalEventKills: 0,
+      killedTributes: [],
+    };
+    ledger.kaijuEntries.push(entry);
+  }
+  if (!entry.killedTributes) entry.killedTributes = [];
+  if (entry.crossfireKills === undefined) entry.crossfireKills = 0;
+  if (entry.finalEventKills === undefined) entry.finalEventKills = 0;
+  return entry;
+}
+
+export function recordKaijuCrossfireInLedger(
+  state: EngineState,
+  record: KaijuCrossfireRecord,
+  tributeOutcomes: {
+    tribute: TributeState;
+    outcome: 'escaped' | 'injured' | 'killed';
+    cause?: string;
+  }[],
+  phaseLabel: string
+): void {
+  if (state.config.arenaThemeId !== 'godzilla_tokyo') return;
+  const ledger = ensureKaijuLedger(state);
+  ledger.crossfireHistory.push({ ...record });
+  ledger.totalCrossfireCaught += record.caughtInCrossfire;
+  ledger.totalCrossfireSurvived += record.escapedUnscathed + record.injured;
+  ledger.totalCrossfireInjured += record.injured;
+  ledger.totalCrossfireKilled += record.killed;
+
+  // Mark the guest Kaiju as slain by Godzilla
+  const gzEntry = getOrCreateKaijuEntry(
+    ledger,
+    'godzilla',
+    'Godzilla',
+    state.godzillaLocation ?? null,
+    'Game Start'
+  );
+  const guestEntry = getOrCreateKaijuEntry(
+    ledger,
+    record.kaijuId,
+    record.kaijuName,
+    null,
+    phaseLabel
+  );
+  guestEntry.status = 'slain';
+  guestEntry.currentLocation = null;
+  guestEntry.slainPhase = phaseLabel;
+  guestEntry.slainBy = 'Godzilla';
+
+  for (const item of tributeOutcomes) {
+    const stat = getOrCreateTributeKaijuStat(ledger, item.tribute);
+    if (item.outcome === 'escaped') {
+      stat.crossfiresSurvived += 1;
+    } else if (item.outcome === 'injured') {
+      stat.crossfiresSurvived += 1;
+      stat.kaijuInjuries += 1;
+    } else if (item.outcome === 'killed') {
+      stat.alive = false;
+      stat.killedByKaiju = `Godzilla vs. ${record.kaijuName}`;
+      const victimRec = {
+        tributeId: item.tribute.id,
+        tributeName: item.tribute.name,
+        district: item.tribute.district,
+        phaseLabel,
+        cause:
+          item.cause ??
+          `killed in the crossfire of Godzilla vs. ${record.kaijuName}`,
+        context: 'crossfire' as const,
+      };
+      gzEntry.crossfireKills = (gzEntry.crossfireKills ?? 0) + 1;
+      gzEntry.killedTributes = [...(gzEntry.killedTributes ?? []), victimRec];
+      guestEntry.crossfireKills = (guestEntry.crossfireKills ?? 0) + 1;
+      guestEntry.killedTributes = [...(guestEntry.killedTributes ?? []), victimRec];
+    }
+  }
+  ledger.activeGuestKaiju = null;
+}
+
+export function recordGodzillaFinalEventKill(
+  state: EngineState,
+  tribute: TributeState,
+  finalBannerKey: string,
+  cause: string,
+  phaseLabel: string
+): void {
+  if (state.config.arenaThemeId !== 'godzilla_tokyo') return;
+  const ledger = ensureKaijuLedger(state);
+  const tStat = getOrCreateTributeKaijuStat(ledger, tribute);
+  tStat.alive = false;
+
+  let targetEntry: KaijuRampageEntry | null = null;
+  if (finalBannerKey.includes('destoroyah')) {
+    targetEntry = getOrCreateKaijuEntry(
+      ledger,
+      'destoroyah',
+      'Destoroyah',
+      null,
+      phaseLabel
+    );
+    targetEntry.status = 'final_event';
+    tStat.killedByKaiju = 'Destoroyah';
+  } else if (finalBannerKey.includes('spacegodzilla')) {
+    targetEntry = getOrCreateKaijuEntry(
+      ledger,
+      'spacegodzilla',
+      'SpaceGodzilla',
+      null,
+      phaseLabel
+    );
+    targetEntry.status = 'final_event';
+    tStat.killedByKaiju = 'SpaceGodzilla';
+  } else if (finalBannerKey.includes('burning_godzilla')) {
+    targetEntry = getOrCreateKaijuEntry(
+      ledger,
+      'godzilla',
+      'Godzilla',
+      null,
+      'Game Start'
+    );
+    tStat.killedByKaiju = 'Burning Godzilla';
+  } else if (finalBannerKey.includes('oxygen_destroyer')) {
+    tStat.killedByKaiju = 'Oxygen Destroyer';
+  }
+
+  if (targetEntry) {
+    targetEntry.finalEventKills = (targetEntry.finalEventKills ?? 0) + 1;
+    targetEntry.killedTributes = [
+      ...(targetEntry.killedTributes ?? []),
+      {
+        tributeId: tribute.id,
+        tributeName: tribute.name,
+        district: tribute.district,
+        phaseLabel,
+        cause,
+        context: 'final_event',
+      },
+    ];
+  }
+}
+
+export function buildKaijuLedgerSnapshot(
+  state: EngineState
+): KaijuLedgerSnapshot | undefined {
+  if (state.config.arenaThemeId !== 'godzilla_tokyo') return undefined;
+  const ledger = ensureKaijuLedger(state);
+  // Refresh living status for all tracked tributes
+  const syncedTributeStats = ledger.tributeSurvivalStats.map((s) => ({
+    ...s,
+    alive: state.tributes[s.tributeId]?.alive ?? s.alive,
+  }));
+  return {
+    godzillaLocation: state.godzillaLocation ?? null,
+    godzillaAlive: state.godzillaAlive !== false,
+    godzillaStatusNote: ledger.godzillaStatusNote,
+    activeGuestKaiju: state.activeGuestKaiju ? { ...state.activeGuestKaiju } : null,
+    kaijuEntries: ledger.kaijuEntries.map((e) => ({
+      ...e,
+      killedTributes: (e.killedTributes ?? []).map((v) => ({ ...v })),
+    })),
+    crossfireHistory: ledger.crossfireHistory.map((c) => ({
+      ...c,
+      survivorNames: [...c.survivorNames],
+      casualtyNames: [...c.casualtyNames],
+    })),
+    totalRampageChecks: ledger.totalRampageChecks,
+    totalRampageKills: ledger.totalRampageKills,
+    totalRampageInjuries: ledger.totalRampageInjuries,
+    totalRampageEscapes: ledger.totalRampageEscapes,
+    totalCrossfireCaught: ledger.totalCrossfireCaught,
+    totalCrossfireSurvived: ledger.totalCrossfireSurvived,
+    totalCrossfireInjured: ledger.totalCrossfireInjured,
+    totalCrossfireKilled: ledger.totalCrossfireKilled,
+    tributeSurvivalStats: syncedTributeStats,
+  };
+}
+
 export function initGodzillaEcosystem(state: EngineState, rng: () => number): void {
   if (state.config.arenaThemeId !== 'godzilla_tokyo') return;
-  if (state.godzillaLocation) return;
+  if (state.godzillaLocation) {
+    ensureKaijuLedger(state);
+    return;
+  }
   state.godzillaAlive = true;
   state.godzillaLocation = GODZILLA_OUTER_LOCS[Math.floor(rng() * GODZILLA_OUTER_LOCS.length)];
   state.activeGuestKaiju = null;
   state.godzillaKaijuSpawnedIds = [];
   state.godzillaKilledKaijuIds = [];
   state.godzillaKaijuJustArrived = false;
+  const ledger = ensureKaijuLedger(state);
+  const gz = ledger.kaijuEntries.find((e) => e.kaijuId === 'godzilla');
+  if (gz) gz.currentLocation = state.godzillaLocation;
 }
 
 /**
@@ -992,7 +1272,8 @@ export function initGodzillaEcosystem(state: EngineState, rng: () => number): vo
 export function pickGodzillaKaijuArrival(
   state: EngineState,
   rng: () => number,
-  forcedKaijuId?: string | null
+  forcedKaijuId?: string | null,
+  arrivalPhaseLabel = 'Arena Event'
 ): { kaiju: GuestKaijuDef; spawnLoc: LocationId } | null {
   if (state.config.arenaThemeId !== 'godzilla_tokyo' || state.finalEventOccurred) return null;
   initGodzillaEcosystem(state, rng);
@@ -1029,6 +1310,12 @@ export function pickGodzillaKaijuArrival(
   state.godzillaKaijuSpawnedIds = [...(state.godzillaKaijuSpawnedIds ?? []), chosen.id];
   state.godzillaKaijuJustArrived = true;
 
+  const ledger = ensureKaijuLedger(state);
+  const entry = getOrCreateKaijuEntry(ledger, chosen.id, chosen.name, spawnLoc, arrivalPhaseLabel);
+  entry.status = 'active';
+  entry.currentLocation = spawnLoc;
+  ledger.activeGuestKaiju = { ...state.activeGuestKaiju };
+
   return { kaiju: chosen, spawnLoc };
 }
 
@@ -1057,6 +1344,9 @@ export function moveGodzillaAndGuestKaiju(
   const arena = getArenaTheme('godzilla_tokyo');
   const logs: LogEntry[] = [];
   const KAIJU_MOVE_CHANCE = 0.22; // Mirrors tributes' ~20% outer-sector chance to relocate
+  const ledger = ensureKaijuLedger(state);
+  const gzEntry = getOrCreateKaijuEntry(ledger, 'godzilla', 'Godzilla', state.godzillaLocation, 'Game Start');
+  gzEntry.phasesActive += 1;
 
   // 1. Godzilla movement roll (outer sectors only, never Cornucopia)
   const prevGzLoc = state.godzillaLocation;
@@ -1064,18 +1354,22 @@ export function moveGodzillaAndGuestKaiju(
     const otherOuter = GODZILLA_OUTER_LOCS.filter((l) => l !== prevGzLoc);
     const nextGzLoc = otherOuter[Math.floor(rng() * otherOuter.length)];
     state.godzillaLocation = nextGzLoc;
+    gzEntry.currentLocation = nextGzLoc;
+    gzEntry.movesCount += 1;
     logs.push({
       id: makeEntryId(),
       category: 'arena',
       text: `Seismic footsteps rattle Tokyo as Godzilla marches from ${arena.locationLabels[prevGzLoc]} into ${arena.locationLabels[nextGzLoc]}, dorsal spines crackling with blue Cherenkov radiation!`,
     });
   } else {
+    gzEntry.currentLocation = prevGzLoc;
     logs.push({
       id: makeEntryId(),
       category: 'arena',
       text: `Godzilla continues prowling through ${arena.locationLabels[prevGzLoc]}, his haunting roar echoing off the shattered skyscrapers.`,
     });
   }
+  ledger.godzillaLocation = state.godzillaLocation;
 
   // 2. Active Guest Kaiju movement roll (holds its arrival zone on the exact phase it arrived)
   if (state.activeGuestKaiju) {
@@ -1083,9 +1377,12 @@ export function moveGodzillaAndGuestKaiju(
       GODZILLA_GUEST_KAIJU.find((k) => k.id === state.activeGuestKaiju!.id) ??
       GODZILLA_GUEST_KAIJU[0];
     const prevKLoc = state.activeGuestKaiju.location;
+    const guestEntry = getOrCreateKaijuEntry(ledger, guestDef.id, guestDef.name, prevKLoc, 'Arena Event');
+    guestEntry.phasesActive += 1;
 
     if (state.godzillaKaijuJustArrived) {
       state.godzillaKaijuJustArrived = false;
+      guestEntry.currentLocation = prevKLoc;
       logs.push({
         id: makeEntryId(),
         category: 'arena',
@@ -1098,18 +1395,22 @@ export function moveGodzillaAndGuestKaiju(
         ...state.activeGuestKaiju,
         location: nextKLoc,
       };
+      guestEntry.currentLocation = nextKLoc;
+      guestEntry.movesCount += 1;
       logs.push({
         id: makeEntryId(),
         category: 'arena',
         text: `${guestDef.name} ${guestDef.roamMoveVerb} ${arena.locationLabels[nextKLoc]}!`,
       });
     } else {
+      guestEntry.currentLocation = prevKLoc;
       logs.push({
         id: makeEntryId(),
         category: 'arena',
         text: `${guestDef.name} remains stalked amid the ruins of ${arena.locationLabels[prevKLoc]}.`,
       });
     }
+    ledger.activeGuestKaiju = { ...state.activeGuestKaiju };
 
     // Check if Godzilla and the Guest Kaiju are now in the SAME location!
     if (state.activeGuestKaiju.location === state.godzillaLocation) {
@@ -1144,7 +1445,8 @@ export function runGodzillaSectorHazards(
   rng: () => number,
   makeEntryId: () => string,
   targetLogs: LogEntry[],
-  cb: KaijuSurvivalCallbacks
+  cb: KaijuSurvivalCallbacks,
+  phaseLabel = 'Arena Phase'
 ): void {
   if (state.config.arenaThemeId !== 'godzilla_tokyo' || state.finalEventOccurred) {
     return;
@@ -1152,12 +1454,14 @@ export function runGodzillaSectorHazards(
   if (!state.godzillaAlive) return;
 
   const arena = getArenaTheme('godzilla_tokyo');
+  const ledger = ensureKaijuLedger(state);
   const living = state.tributeOrder
     .map((id) => state.tributes[id])
     .filter((t) => t && t.alive);
 
   // 1. Tributes sharing Godzilla's sector (partial chance per tribute to face a survival check)
   if (state.godzillaLocation) {
+    const gzEntry = getOrCreateKaijuEntry(ledger, 'godzilla', 'Godzilla', state.godzillaLocation, 'Game Start');
     const gzLocLabel = arena.locationLabels[state.godzillaLocation];
     const inGzSector = living.filter((t) => t.alive && t.location === state.godzillaLocation);
     for (const t of inGzSector) {
@@ -1165,6 +1469,10 @@ export function runGodzillaSectorHazards(
       if (stillAliveCount <= 1) break;
       // Only a ~26% chance each Day/Night that this tribute crosses Godzilla's direct path
       if (rng() > 0.26) continue;
+
+      gzEntry.rampageChecks += 1;
+      ledger.totalRampageChecks += 1;
+      const tStat = getOrCreateTributeKaijuStat(ledger, t);
 
       const d = Math.max(-4, Math.min(4, t.dex));
       const deathChance = 0.24 - d * 0.035; // -4 -> 38%, 0 -> 24%, +4 -> 10%
@@ -1176,6 +1484,21 @@ export function runGodzillaSectorHazards(
           rng() < 0.55
             ? 'incinerated by Godzilla’s atomic breath'
             : 'crushed beneath Godzilla’s colossal footsteps';
+        gzEntry.rampageKills += 1;
+        gzEntry.killedTributes = [
+          ...(gzEntry.killedTributes ?? []),
+          {
+            tributeId: t.id,
+            tributeName: t.name,
+            district: t.district,
+            phaseLabel,
+            cause,
+            context: 'rampage',
+          },
+        ];
+        ledger.totalRampageKills += 1;
+        tStat.alive = false;
+        tStat.killedByKaiju = 'Godzilla';
         targetLogs.push({
           id: makeEntryId(),
           category: 'arena',
@@ -1186,6 +1509,10 @@ export function runGodzillaSectorHazards(
         });
         cb.kill(t, cause);
       } else if (roll < deathChance + injuryChance) {
+        gzEntry.rampageInjuries += 1;
+        ledger.totalRampageInjuries += 1;
+        tStat.rampageChecksSurvived += 1;
+        tStat.kaijuInjuries += 1;
         const isBurn = rng() < 0.55;
         cb.injure(t, isBurn ? 'burn' : 'blunt', (partLabel) =>
           isBurn
@@ -1193,6 +1520,9 @@ export function runGodzillaSectorHazards(
             : `Godzilla’s thunderous footsteps collapse a storefront in ${gzLocLabel}—${t.name} dives clear of the rubble but suffers a crushing blow to their ${partLabel}!`
         );
       } else {
+        gzEntry.rampageEscapes += 1;
+        ledger.totalRampageEscapes += 1;
+        tStat.rampageChecksSurvived += 1;
         targetLogs.push({
           id: makeEntryId(),
           category: 'arena',
@@ -1209,6 +1539,7 @@ export function runGodzillaSectorHazards(
     const guestDef = GODZILLA_GUEST_KAIJU.find((k) => k.id === state.activeGuestKaiju!.id);
     const kLoc = state.activeGuestKaiju.location;
     if (guestDef && kLoc !== state.godzillaLocation) {
+      const kEntry = getOrCreateKaijuEntry(ledger, guestDef.id, guestDef.name, kLoc, 'Arena Event');
       const kLocLabel = arena.locationLabels[kLoc];
       const inGuestSector = living.filter((t) => t.alive && t.location === kLoc);
       for (const t of inGuestSector) {
@@ -1217,12 +1548,31 @@ export function runGodzillaSectorHazards(
         // Only a ~24% chance each Day/Night that this tribute has to make a survival check
         if (rng() > 0.24) continue;
 
+        kEntry.rampageChecks += 1;
+        ledger.totalRampageChecks += 1;
+        const tStat = getOrCreateTributeKaijuStat(ledger, t);
+
         const d = Math.max(-4, Math.min(4, t.dex));
         const deathChance = 0.22 - d * 0.03; // -4 -> 34%, 0 -> 22%, +4 -> 10%
         const injuryChance = 0.35 - d * 0.035; // -4 -> 49%, 0 -> 35%, +4 -> 21%
         const roll = rng();
 
         if (roll < deathChance) {
+          kEntry.rampageKills += 1;
+          kEntry.killedTributes = [
+            ...(kEntry.killedTributes ?? []),
+            {
+              tributeId: t.id,
+              tributeName: t.name,
+              district: t.district,
+              phaseLabel,
+              cause: guestDef.rampageDeathVerb,
+              context: 'rampage',
+            },
+          ];
+          ledger.totalRampageKills += 1;
+          tStat.alive = false;
+          tStat.killedByKaiju = guestDef.name;
           targetLogs.push({
             id: makeEntryId(),
             category: 'arena',
@@ -1233,10 +1583,17 @@ export function runGodzillaSectorHazards(
           });
           cb.kill(t, guestDef.rampageDeathVerb);
         } else if (roll < deathChance + injuryChance) {
+          kEntry.rampageInjuries += 1;
+          ledger.totalRampageInjuries += 1;
+          tStat.rampageChecksSurvived += 1;
+          tStat.kaijuInjuries += 1;
           cb.injure(t, guestDef.injuryKind, (partLabel) =>
             `${guestDef.name} attacks across ${kLocLabel}—${t.name} narrowly survives, but ${guestDef.injuryPhrase(partLabel)}!`
           );
         } else {
+          kEntry.rampageEscapes += 1;
+          ledger.totalRampageEscapes += 1;
+          tStat.rampageChecksSurvived += 1;
           targetLogs.push({
             id: makeEntryId(),
             category: 'arena',
@@ -1261,12 +1618,25 @@ export function applyGodzillaFinalEventOutcome(
 ): string | null {
   if (state.config.arenaThemeId !== 'godzilla_tokyo') return null;
 
+  const ledger = ensureKaijuLedger(state);
+  const gzEntry = getOrCreateKaijuEntry(ledger, 'godzilla', 'Godzilla', state.godzillaLocation ?? null, 'Game Start');
   const activeGuest = state.activeGuestKaiju ?? null;
   const activeGuestName = activeGuest?.name ?? null;
   if (activeGuest) {
     const killedSet = new Set(state.godzillaKilledKaijuIds ?? []);
     killedSet.add(activeGuest.id);
     state.godzillaKilledKaijuIds = Array.from(killedSet);
+    const guestEntry = getOrCreateKaijuEntry(ledger, activeGuest.id, activeGuest.name, null, 'Arena Event');
+    guestEntry.status = 'slain';
+    guestEntry.currentLocation = null;
+    guestEntry.slainPhase = 'Final Event';
+    guestEntry.slainBy = finalBannerKey.includes('destoroyah')
+      ? 'Destoroyah'
+      : finalBannerKey.includes('spacegodzilla')
+      ? 'SpaceGodzilla'
+      : finalBannerKey.includes('oxygen_destroyer')
+      ? 'Oxygen Destroyer'
+      : 'Burning Godzilla';
   }
 
   if (finalBannerKey.includes('destoroyah')) {
@@ -1274,6 +1644,25 @@ export function applyGodzillaFinalEventOutcome(
     state.godzillaAlive = false;
     state.godzillaLocation = null;
     state.activeGuestKaiju = null;
+    gzEntry.status = 'slain';
+    gzEntry.currentLocation = null;
+    gzEntry.slainPhase = 'Final Event';
+    gzEntry.slainBy = 'Destoroyah';
+    const destoroyahEntry = getOrCreateKaijuEntry(
+      ledger,
+      'destoroyah',
+      'Destoroyah',
+      null,
+      'Final Event'
+    );
+    destoroyahEntry.status = 'final_event';
+    destoroyahEntry.currentLocation = null;
+    destoroyahEntry.slainPhase = 'Epilogue';
+    destoroyahEntry.slainBy = 'Burning Godzilla';
+    ledger.godzillaStatusNote = 'Felled by Destoroyah (Returns as Burning Godzilla)';
+    ledger.godzillaAlive = false;
+    ledger.godzillaLocation = null;
+    ledger.activeGuestKaiju = null;
     state.godzillaResultBannerKey = 'godzilla_res_destoroyah';
     state.godzillaEpilogueText =
       'Just as Destoroyah looms triumphant over the smoking ruins around the Imperial Palace Bunker, the shattered ground erupts in blinding crimson light—Godzilla returns as Burning Godzilla! Surging with unstoppable thermonuclear power, he unleashes a blazing red spiral ray to defeat Destoroyah, the monster that had seemingly killed him, reclaiming Tokyo’s scorched horizon as the Games conclude.';
@@ -1287,6 +1676,25 @@ export function applyGodzillaFinalEventOutcome(
     state.godzillaAlive = false;
     state.godzillaLocation = null;
     state.activeGuestKaiju = null;
+    gzEntry.status = 'slain';
+    gzEntry.currentLocation = null;
+    gzEntry.slainPhase = 'Final Event';
+    gzEntry.slainBy = 'SpaceGodzilla';
+    const spaceEntry = getOrCreateKaijuEntry(
+      ledger,
+      'spacegodzilla',
+      'SpaceGodzilla',
+      null,
+      'Final Event'
+    );
+    spaceEntry.status = 'final_event';
+    spaceEntry.currentLocation = null;
+    spaceEntry.slainPhase = 'Epilogue';
+    spaceEntry.slainBy = 'Burning Godzilla';
+    ledger.godzillaStatusNote = 'Felled by SpaceGodzilla (Returns as Burning Godzilla)';
+    ledger.godzillaAlive = false;
+    ledger.godzillaLocation = null;
+    ledger.activeGuestKaiju = null;
     state.godzillaResultBannerKey = 'godzilla_res_spacegodzilla';
     state.godzillaEpilogueText =
       'Beneath the eerie violet glare of the Crystal Fortress, the shattered Tokyo skyline suddenly blazes with molten crimson fire—Godzilla returns as Burning Godzilla! Shattering the alien crystal spires in a roaring nuclear storm, he destroys SpaceGodzilla, the cosmic tyrant that had seemingly killed him, before the sirens finally fall silent over the ruins.';
@@ -1300,6 +1708,14 @@ export function applyGodzillaFinalEventOutcome(
     state.godzillaAlive = false;
     state.godzillaLocation = null;
     state.activeGuestKaiju = null;
+    gzEntry.status = 'slain';
+    gzEntry.currentLocation = null;
+    gzEntry.slainPhase = 'Final Event';
+    gzEntry.slainBy = 'Oxygen Destroyer';
+    ledger.godzillaStatusNote = 'Dissolved by Oxygen Destroyer (Returns as Burning Godzilla)';
+    ledger.godzillaAlive = false;
+    ledger.godzillaLocation = null;
+    ledger.activeGuestKaiju = null;
     state.godzillaResultBannerKey = 'godzilla_res_oxygen';
     state.godzillaEpilogueText =
       'Long after the Oxygen Destroyer’s bubbling vortex seemingly killed him in Tokyo Bay, the dark sea erupts in blinding scarlet flames—Godzilla returns as Burning Godzilla! Consumed by thermonuclear fury and enraged at humanity for unleashing the weapon against him, the incandescent King of the Monsters turns his burning wrath back toward the trembling shoreline as the Games conclude.';
@@ -1313,6 +1729,12 @@ export function applyGodzillaFinalEventOutcome(
   state.godzillaAlive = true;
   state.godzillaLocation = null;
   state.activeGuestKaiju = null;
+  gzEntry.status = 'final_event';
+  gzEntry.currentLocation = null;
+  ledger.godzillaStatusNote = 'Burning Godzilla — Thermonuclear Meltdown';
+  ledger.godzillaAlive = true;
+  ledger.godzillaLocation = null;
+  ledger.activeGuestKaiju = null;
   state.godzillaResultBannerKey = 'godzilla_res_ocean';
   state.godzillaEpilogueText =
     'Stabilized at the brink of nuclear meltdown by emergency cryo-mist, Burning Godzilla cools from glowing crimson back to charcoal slate. With the Games concluded, the King of the Monsters wades slowly back into the dawn-lit Pacific Ocean and disappears beneath the waves.';
