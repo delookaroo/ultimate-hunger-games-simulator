@@ -64,13 +64,13 @@ const CATEGORY_TABS: { key: CategoryFilter; label: string }[] = [
 
 const THEME_GROUP_TABS: { key: ThemeGroupFilter; label: string }[] = [
   { key: 'all', label: `All (${SITE_THEMES.length})` },
-  { key: 'default', label: 'Default' },
-  { key: 'holiday', label: 'Holidays' },
-  { key: 'districts', label: 'Districts' },
-  { key: 'panem_books', label: 'Capitol & Books' },
-  { key: 'arenas', label: 'Arenas (13)' },
-  { key: 'seasons', label: 'Seasons' },
-  { key: 'special', label: 'Special' },
+  { key: 'default', label: `Default (${SITE_THEMES.filter((t) => t.group === 'default').length})` },
+  { key: 'holiday', label: `Holidays (${SITE_THEMES.filter((t) => t.group === 'holiday').length})` },
+  { key: 'seasons', label: `Seasons (${SITE_THEMES.filter((t) => t.group === 'seasons').length})` },
+  { key: 'arenas', label: `Arenas (${SITE_THEMES.filter((t) => t.group === 'arenas').length})` },
+  { key: 'districts', label: `Districts (${SITE_THEMES.filter((t) => t.group === 'districts').length})` },
+  { key: 'panem_books', label: `Capitol & Books (${SITE_THEMES.filter((t) => t.group === 'panem_books').length})` },
+  { key: 'special', label: `Special (${SITE_THEMES.filter((t) => t.group === 'special').length})` },
 ];
 
 const CATEGORY_LABELS: Record<AchievementCategory, string> = {

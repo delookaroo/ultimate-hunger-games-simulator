@@ -98,15 +98,24 @@ const REGION_ORDER: { id: LocationId; accent: string }[] = [
   { id: 'lake', accent: 'text-[#38BDF8]' },
 ];
 
-const BIOME_MAP_PALETTE: Record<
-  ArenaThemeId,
-  {
+const BIOME_MAP_PALETTE: Partial<
+  Record<
+    ArenaThemeId,
+    {
+      shellTint: string;
+      cardBg: string;
+      cardBorder: string;
+      regionAccents: Record<LocationId, string>;
+    }
+  >
+> & {
+  classic: {
     shellTint: string;
     cardBg: string;
     cardBorder: string;
     regionAccents: Record<LocationId, string>;
-  }
-> = {
+  };
+} = {
   classic: {
     shellTint: 'bg-[#181F26]',
     cardBg: 'bg-[#0F1419]/90',

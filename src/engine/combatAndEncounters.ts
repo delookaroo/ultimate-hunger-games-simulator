@@ -11623,7 +11623,9 @@ export function resolveRandomEncounterForParty(
           w.tier > curWepTier &&
           canUseWeapon(recipient, w.id)
       );
-    if (curWepTier < 4 && betterWeapons.length > 0) possibleItems.push('weapon');
+    if (!state.config.noWeaponsOrArmor && curWepTier < 4 && betterWeapons.length > 0) {
+      possibleItems.push('weapon');
+    }
 
     const biomeArmorIds = Array.from(
       new Set(
@@ -11636,7 +11638,9 @@ export function resolveRandomEncounterForParty(
     const betterArmors = biomeArmorIds
       .map((id) => ARMORS[id])
       .filter((a): a is NonNullable<typeof a> => Boolean(a) && a.tier > curArmTier);
-    if (curArmTier < 4 && betterArmors.length > 0) possibleItems.push('armor');
+    if (!state.config.noWeaponsOrArmor && curArmTier < 4 && betterArmors.length > 0) {
+      possibleItems.push('armor');
+    }
 
     const curTeamTrap =
       recipient.teamId && state.teams[recipient.teamId]

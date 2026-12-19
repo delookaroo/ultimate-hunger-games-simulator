@@ -5830,15 +5830,16 @@ export function planNightDonation(
     ) {
       pkg = makePkg('food', "three days' worth of high-calorie arctic rations (9 lbs)");
     } else if (
+      !state.config.noWeaponsOrArmor &&
       sponsorPriority === 'armor_med' &&
       currentArmorTier <= 1 &&
       currentWeaponTier >= 1
     ) {
       pkg = makePkg('armor', t2ArmorLabel, { armorId: t2ArmorId });
-    } else if (currentWeaponTier <= 1) {
+    } else if (!state.config.noWeaponsOrArmor && currentWeaponTier <= 1) {
       const newWep = pickRandom(usableTierWeapons(2));
       pkg = makePkg('weapon', formatWeaponWithArticle(newWep), { weaponId: newWep });
-    } else if (currentArmorTier <= 1) {
+    } else if (!state.config.noWeaponsOrArmor && currentArmorTier <= 1) {
       pkg = makePkg('armor', t2ArmorLabel, { armorId: t2ArmorId });
     } else if (!partyHasWaterFilter(party)) {
       pkg = makePkg('water_filter', 'a portable water filter');
@@ -5879,7 +5880,7 @@ export function planNightDonation(
         antipsychotics: 'a bottle of antipsychotic pills',
       };
       pkg = makePkg(chosenMed, medLabels[chosenMed]);
-    } else if (currentWeaponTier === 2) {
+    } else if (!state.config.noWeaponsOrArmor && currentWeaponTier === 2) {
       const tier3Cost = threshold * 1.5;
       if (t.donationFund >= tier3Cost) {
         const newWep = pickRandom(usableTierWeapons(3));
@@ -5888,7 +5889,7 @@ export function planNightDonation(
           itemCost: tier3Cost,
         });
       }
-    } else if (currentArmorTier === 2) {
+    } else if (!state.config.noWeaponsOrArmor && currentArmorTier === 2) {
       const tier3Cost = threshold * 1.5;
       if (t.donationFund >= tier3Cost) {
         pkg = makePkg('armor', t3ArmorLabel, {
@@ -5896,7 +5897,7 @@ export function planNightDonation(
           itemCost: tier3Cost,
         });
       }
-    } else if (currentWeaponTier === 3) {
+    } else if (!state.config.noWeaponsOrArmor && currentWeaponTier === 3) {
       const tier4Cost = threshold * 2;
       if (t.donationFund >= tier4Cost) {
         const newWep = pickRandom(usableTierWeapons(4));
@@ -5905,7 +5906,7 @@ export function planNightDonation(
           itemCost: tier4Cost,
         });
       }
-    } else if (currentArmorTier === 3) {
+    } else if (!state.config.noWeaponsOrArmor && currentArmorTier === 3) {
       const tier4Cost = threshold * 2;
       if (t.donationFund >= tier4Cost) {
         pkg = makePkg('armor', t4ArmorLabel, {
@@ -5913,7 +5914,7 @@ export function planNightDonation(
           itemCost: tier4Cost,
         });
       }
-    } else if (currentWeaponTier === 4) {
+    } else if (!state.config.noWeaponsOrArmor && currentWeaponTier === 4) {
       const tridentCost = threshold * 4;
       if (t.donationFund >= tridentCost) {
         const apexWep = resolveBiomeWeaponId('trident', biomeId);
@@ -6079,7 +6080,7 @@ export function deliverDonationPackage(
       deedLabel = 'giving them donated rations';
       break;
     case 'weapon':
-      if (pkg.weaponId) {
+      if (!state.config.noWeaponsOrArmor && pkg.weaponId) {
         const newWep = WEAPONS[pkg.weaponId];
         const curWep = WEAPONS[receiver.weaponId];
         if (!wasStolen || !curWep || (newWep && newWep.tier > curWep.tier)) {
@@ -6089,7 +6090,7 @@ export function deliverDonationPackage(
       }
       break;
     case 'armor':
-      if (pkg.armorId) {
+      if (!state.config.noWeaponsOrArmor && pkg.armorId) {
         const newArm = ARMORS[pkg.armorId];
         const curArm = receiver.armorId ? ARMORS[receiver.armorId] : null;
         if (!wasStolen || !curArm || (newArm && newArm.tier > curArm.tier)) {

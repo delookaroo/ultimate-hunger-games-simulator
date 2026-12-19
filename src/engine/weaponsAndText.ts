@@ -234,7 +234,8 @@ export function getCombatScore(t: TributeState): number {
   const aTier = ARMORS[t.armorId]?.tier ?? 0;
   const honingBonus =
     t.hasObsidianHoning && w && w.id !== 'fists' && w.style === 'melee' ? 1 : 0;
-  return stat + wTier + aTier + honingBonus;
+  const biomeEdgeBonus = t.biomeCraftedPerk === 'combat_edge' ? 1 : 0;
+  return stat + wTier + aTier + honingBonus + biomeEdgeBonus;
 }
 
 /**

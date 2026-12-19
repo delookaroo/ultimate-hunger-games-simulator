@@ -60,6 +60,17 @@ import bloodMoonImg from '../assets/images/weather_blood_moon_1797306364412.jpg'
 import { getArenaTheme } from '../engine/arenaThemes';
 import { SimulationPage } from '../engine/types';
 import { WeatherOverlay } from './WeatherOverlay';
+import {
+  EXTRA_BIOME_BANNER_KEYS,
+  ExtraBiomeBannerKey,
+  ExtraBiomeBannerVisual,
+  isExtraBiomeBannerKey,
+} from './ExtraBiomeBanners';
+import { MEGA_BIOME_BANNER_KEYS } from '../engine/biomes';
+import {
+  MegaBiomeBannerVisual,
+  isMegaBiomeBannerKey,
+} from './banners/MegaBiomeBanners';
 
 interface PhaseBannerVisualProps {
   page: SimulationPage;
@@ -134,68 +145,10 @@ type BannerKind =
   | 'ruins_peacekeeper_drones'
   | 'ruins_glass_downdraft'
   | 'ruins_steel_hounds'
-  // Volcano
-  | 'theme_volcano'
-  | 'volcano_basalt'
-  | 'volcano_ash_flats'
-  | 'volcano_springs'
-  | 'volcano_pyroclastic'
-  | 'volcano_sulfur_gas'
-  | 'volcano_lava_fissure'
-  // Archipelago
-  | 'theme_archipelago'
-  | 'archipelago_mangrove'
-  | 'archipelago_sandbars'
-  | 'archipelago_lagoon'
-  | 'archipelago_lightning'
-  | 'archipelago_blood_rain'
-  | 'archipelago_tidal'
-  // Bayou
-  | 'theme_bayou'
-  | 'bayou_cypress'
-  | 'bayou_marsh'
-  | 'bayou_blackwater'
-  | 'bayou_bog_gas'
-  | 'bayou_leech_flood'
-  // Cavern
-  | 'theme_cavern'
-  | 'cavern_labyrinth'
-  | 'cavern_fungus'
-  | 'cavern_river'
-  | 'cavern_cave_in'
-  | 'cavern_spores'
-  // Alpine
-  | 'theme_alpine'
-  | 'alpine_cliffside'
-  | 'alpine_ridge'
-  | 'alpine_tarn'
-  | 'alpine_rockslide'
-  | 'alpine_whiteout'
-  | 'alpine_lightning'
-  // Biodome
-  | 'theme_biodome'
-  | 'biodome_kelp'
-  | 'biodome_walkway'
-  | 'biodome_trench'
-  | 'biodome_breach'
-  | 'biodome_arc'
-  // Moor
-  | 'theme_moor'
-  | 'moor_deadwood'
-  | 'moor_barrows'
-  | 'moor_tarn'
-  | 'moor_brambles'
-  | 'moor_fog'
-  // Savanna
-  | 'theme_savanna'
-  | 'savanna_acacia'
-  | 'savanna_plains'
-  | 'savanna_watering_hole'
-  | 'savanna_brushfire'
-  | 'savanna_drought'
-  | 'savanna_stampede';
+  | ExtraBiomeBannerKey
+  | (string & {});
 
-const DIRECT_BANNER_KEYS: ReadonlySet<string> = new Set<BannerKind>([
+const DIRECT_BANNER_KEYS: ReadonlySet<string> = new Set<string>([
   'fire_storm',
   'monkey_mutts',
   'acidic_fog',
@@ -253,58 +206,8 @@ const DIRECT_BANNER_KEYS: ReadonlySet<string> = new Set<BannerKind>([
   'ruins_peacekeeper_drones',
   'ruins_glass_downdraft',
   'ruins_steel_hounds',
-  'theme_volcano',
-  'volcano_basalt',
-  'volcano_ash_flats',
-  'volcano_springs',
-  'volcano_pyroclastic',
-  'volcano_sulfur_gas',
-  'volcano_lava_fissure',
-  'theme_archipelago',
-  'archipelago_mangrove',
-  'archipelago_sandbars',
-  'archipelago_lagoon',
-  'archipelago_lightning',
-  'archipelago_blood_rain',
-  'archipelago_tidal',
-  'theme_bayou',
-  'bayou_cypress',
-  'bayou_marsh',
-  'bayou_blackwater',
-  'bayou_bog_gas',
-  'bayou_leech_flood',
-  'theme_cavern',
-  'cavern_labyrinth',
-  'cavern_fungus',
-  'cavern_river',
-  'cavern_cave_in',
-  'cavern_spores',
-  'theme_alpine',
-  'alpine_cliffside',
-  'alpine_ridge',
-  'alpine_tarn',
-  'alpine_rockslide',
-  'alpine_whiteout',
-  'alpine_lightning',
-  'theme_biodome',
-  'biodome_kelp',
-  'biodome_walkway',
-  'biodome_trench',
-  'biodome_breach',
-  'biodome_arc',
-  'theme_moor',
-  'moor_deadwood',
-  'moor_barrows',
-  'moor_tarn',
-  'moor_brambles',
-  'moor_fog',
-  'theme_savanna',
-  'savanna_acacia',
-  'savanna_plains',
-  'savanna_watering_hole',
-  'savanna_brushfire',
-  'savanna_drought',
-  'savanna_stampede',
+  ...EXTRA_BIOME_BANNER_KEYS,
+  ...MEGA_BIOME_BANNER_KEYS,
 ]);
 
 function resolveBannerKind(page: SimulationPage): BannerKind {
@@ -806,254 +709,17 @@ const SteelHoundsVisual: React.FC = () => (
   </div>
 );
 
-const NewBiomeAtmosphericVisual: React.FC<{
-  biome: 'volcano' | 'archipelago' | 'bayou' | 'cavern' | 'alpine' | 'biodome' | 'moor' | 'savanna';
-  variant: string;
-  isNight: boolean;
-}> = ({ biome, variant, isNight }) => {
-  const isEvent =
-    variant.includes('pyroclastic') ||
-    variant.includes('sulfur') ||
-    variant.includes('fissure') ||
-    variant.includes('lightning') ||
-    variant.includes('blood_rain') ||
-    variant.includes('tidal') ||
-    variant.includes('bog_gas') ||
-    variant.includes('leech') ||
-    variant.includes('cave_in') ||
-    variant.includes('spores') ||
-    variant.includes('rockslide') ||
-    variant.includes('whiteout') ||
-    variant.includes('breach') ||
-    variant.includes('arc') ||
-    variant.includes('brambles') ||
-    variant.includes('fog') ||
-    variant.includes('brushfire') ||
-    variant.includes('drought') ||
-    variant.includes('stampede');
-
-  const palettes: Record<
-    typeof biome,
-    { skyTop: string; skyMid: string; skyBot: string; glow: string; ridgeFar: string; ridgeNear: string; accent: string }
-  > = {
-    volcano: {
-      skyTop: isNight ? '#0B0404' : '#1E0907',
-      skyMid: isEvent ? '#6B1D0E' : '#3B120C',
-      skyBot: '#140806',
-      glow: variant.includes('sulfur') ? '#EAB308' : '#FF5A1F',
-      ridgeFar: '#240E0A',
-      ridgeNear: '#120706',
-      accent: '#FB923C',
-    },
-    archipelago: {
-      skyTop: isNight ? '#040E1A' : '#0A2538',
-      skyMid: variant.includes('blood_rain') ? '#4C1018' : '#0F4C5C',
-      skyBot: '#061D29',
-      glow: variant.includes('blood_rain') ? '#EF4444' : '#2DD4BF',
-      ridgeFar: '#0C3240',
-      ridgeNear: '#061A22',
-      accent: '#F59E0B',
-    },
-    bayou: {
-      skyTop: isNight ? '#050C09' : '#0E1F18',
-      skyMid: variant.includes('bog_gas') ? '#1E3A1E' : '#163026',
-      skyBot: '#091410',
-      glow: '#84CC16',
-      ridgeFar: '#10241C',
-      ridgeNear: '#08130E',
-      accent: '#A3E635',
-    },
-    cavern: {
-      skyTop: '#050714',
-      skyMid: '#0F1838',
-      skyBot: '#080C1F',
-      glow: variant.includes('spores') ? '#E879F9' : '#22D3EE',
-      ridgeFar: '#131D42',
-      ridgeNear: '#090E21',
-      accent: '#67E8F9',
-    },
-    alpine: {
-      skyTop: isNight ? '#060C18' : '#122238',
-      skyMid: variant.includes('whiteout') ? '#334155' : '#1E3A5F',
-      skyBot: '#0E1726',
-      glow: variant.includes('lightning') ? '#FDE047' : '#93C5FD',
-      ridgeFar: '#1E2D45',
-      ridgeNear: '#0F172A',
-      accent: '#E0F2FE',
-    },
-    biodome: {
-      skyTop: '#040D14',
-      skyMid: variant.includes('arc') ? '#0E2E42' : '#0A2633',
-      skyBot: '#05151E',
-      glow: variant.includes('breach') ? '#38BDF8' : '#34D399',
-      ridgeFar: '#0D2E3D',
-      ridgeNear: '#061822',
-      accent: '#67E8F9',
-    },
-    moor: {
-      skyTop: isNight ? '#0A0712' : '#191326',
-      skyMid: '#2D2340',
-      skyBot: '#120E1A',
-      glow: '#C084FC',
-      ridgeFar: '#211A30',
-      ridgeNear: '#110D19',
-      accent: '#FDBA74',
-    },
-    savanna: {
-      skyTop: isNight ? '#120B08' : '#2E160B',
-      skyMid: variant.includes('brushfire') ? '#7C2D12' : '#59280F',
-      skyBot: '#1A0F08',
-      glow: '#F59E0B',
-      ridgeFar: '#3B1E0D',
-      ridgeNear: '#1A0E07',
-      accent: '#FDE047',
-    },
-  };
-
-  const p = palettes[biome];
-  const uid = `nb_${biome}_${variant}`;
-
-  return (
-    <div className="relative w-full h-full">
-      <svg viewBox="0 0 1200 400" preserveAspectRatio="xMidYMid slice" className="w-full h-full" aria-hidden="true">
-        <defs>
-          <linearGradient id={`${uid}_sky`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={p.skyTop} />
-            <stop offset="58%" stopColor={p.skyMid} />
-            <stop offset="100%" stopColor={p.skyBot} />
-          </linearGradient>
-          <radialGradient id={`${uid}_glow`} cx="52%" cy="62%" r="55%">
-            <stop offset="0%" stopColor={p.glow} stopOpacity={isEvent ? 0.58 : 0.34} />
-            <stop offset="55%" stopColor={p.glow} stopOpacity={isEvent ? 0.2 : 0.1} />
-            <stop offset="100%" stopColor={p.skyBot} stopOpacity="0" />
-          </radialGradient>
-        </defs>
-
-        <rect width="1200" height="400" fill={`url(#${uid}_sky)`} />
-        <rect width="1200" height="400" fill={`url(#${uid}_glow)`} />
-
-        {/* Biome-specific architectural / landscape silhouettes */}
-        {biome === 'volcano' && (
-          <>
-            <path d="M0,310 L170,210 L350,255 L520,105 L670,105 L840,250 L1030,195 L1200,295 L1200,400 L0,400 Z" fill={p.ridgeFar} />
-            <path d="M555,108 Q595,180 570,270 Q600,325 635,400" stroke="#FF5A1F" strokeWidth="10" fill="none" opacity="0.82" />
-            <path d="M590,108 Q620,190 660,295 Q690,340 715,400" stroke="#FACC15" strokeWidth="4" fill="none" opacity="0.72" />
-            <path d="M0,330 L240,285 L490,320 L740,290 L980,315 L1200,280 L1200,400 L0,400 Z" fill={p.ridgeNear} />
-          </>
-        )}
-
-        {biome === 'archipelago' && (
-          <>
-            <circle cx="600" cy="210" r="140" fill="none" stroke={p.accent} strokeWidth="2" strokeDasharray="16 12" opacity="0.35" />
-            <circle cx="600" cy="210" r="95" fill="none" stroke={p.glow} strokeWidth="1.5" opacity="0.4" />
-            <path d="M0,250 Q180,215 360,248 T720,242 T1060,250 L1200,240 L1200,400 L0,400 Z" fill={p.ridgeFar} />
-            <path d="M0,285 Q150,268 300,288 T600,284 T900,290 T1200,278 L1200,400 L0,400 Z" fill={p.ridgeNear} />
-            <path d="M545,258 L600,195 L655,258 Z" fill={p.accent} opacity="0.65" />
-          </>
-        )}
-
-        {biome === 'bayou' && (
-          <>
-            <path d="M0,255 L1200,255 L1200,400 L0,400 Z" fill={p.ridgeFar} opacity="0.85" />
-            <g fill={p.ridgeNear}>
-              <rect x="130" y="70" width="22" height="240" />
-              <rect x="340" y="95" width="18" height="220" />
-              <rect x="850" y="80" width="24" height="235" />
-              <rect x="1040" y="100" width="18" height="215" />
-            </g>
-            <g fill={p.glow} opacity="0.7">
-              <circle cx="260" cy="210" r="4" />
-              <circle cx="540" cy="185" r="5" />
-              <circle cx="715" cy="225" r="3.5" />
-              <circle cx="940" cy="195" r="4.5" />
-            </g>
-            <path d="M0,310 Q300,292 600,312 T1200,304 L1200,400 L0,400 Z" fill={p.ridgeNear} />
-          </>
-        )}
-
-        {biome === 'cavern' && (
-          <>
-            <path d="M0,0 L1200,0 L1200,105 L1080,65 L970,130 L840,55 L700,120 L560,60 L410,135 L250,55 L120,120 L0,75 Z" fill={p.ridgeNear} />
-            <path d="M0,320 L160,245 L290,295 L460,210 L620,285 L790,220 L950,290 L1110,235 L1200,295 L1200,400 L0,400 Z" fill={p.ridgeFar} />
-            <g fill={p.glow} opacity="0.72">
-              <polygon points="445,305 462,215 478,305" />
-              <polygon points="772,315 790,225 808,315" />
-              <circle cx="290" cy="295" r="9" />
-              <circle cx="620" cy="285" r="11" />
-              <circle cx="950" cy="290" r="8" />
-            </g>
-          </>
-        )}
-
-        {biome === 'alpine' && (
-          <>
-            <path d="M0,320 L160,155 L310,245 L490,95 L665,215 L830,115 L1015,235 L1140,145 L1200,220 L1200,400 L0,400 Z" fill={p.ridgeFar} />
-            <path d="M440,142 L490,95 L538,142 L512,155 L490,135 L468,152 Z" fill="#F8FAFC" opacity="0.65" />
-            <path d="M785,158 L830,115 L874,158 L850,168 L830,150 L808,166 Z" fill="#F8FAFC" opacity="0.6" />
-            <path d="M0,335 L220,260 L460,310 L710,255 L960,305 L1200,265 L1200,400 L0,400 Z" fill={p.ridgeNear} />
-          </>
-        )}
-
-        {biome === 'biodome' && (
-          <>
-            <path d="M80,400 A520,340 0 0 1 1120,400" fill="none" stroke={p.accent} strokeWidth="3" strokeOpacity="0.45" />
-            <path d="M220,400 A380,265 0 0 1 980,400" fill="none" stroke={p.glow} strokeWidth="1.5" strokeOpacity="0.4" />
-            <line x1="600" y1="60" x2="600" y2="400" stroke={p.accent} strokeOpacity="0.22" strokeWidth="1.5" />
-            <line x1="280" y1="155" x2="920" y2="155" stroke={p.accent} strokeOpacity="0.2" strokeWidth="1.5" />
-            <line x1="160" y1="265" x2="1040" y2="265" stroke={p.accent} strokeOpacity="0.2" strokeWidth="1.5" />
-            <path d="M0,310 L260,285 L520,305 L680,305 L940,285 L1200,310 L1200,400 L0,400 Z" fill={p.ridgeNear} />
-          </>
-        )}
-
-        {biome === 'moor' && (
-          <>
-            <circle cx="880" cy="110" r="46" fill={p.accent} opacity="0.32" />
-            <path d="M0,295 Q220,235 440,275 T900,255 T1200,285 L1200,400 L0,400 Z" fill={p.ridgeFar} />
-            <g fill={p.ridgeNear}>
-              <rect x="495" y="210" width="22" height="85" rx="2" />
-              <rect x="545" y="200" width="24" height="95" rx="2" />
-              <rect x="488" y="204" width="88" height="14" rx="2" />
-            </g>
-            <path d="M0,325 Q300,295 600,320 T1200,310 L1200,400 L0,400 Z" fill={p.ridgeNear} />
-          </>
-        )}
-
-        {biome === 'savanna' && (
-          <>
-            <circle cx="600" cy="235" r="78" fill={p.glow} opacity={isNight ? 0.2 : 0.45} />
-            <path d="M0,295 L260,268 L520,282 L820,265 L1200,290 L1200,400 L0,400 Z" fill={p.ridgeFar} />
-            {/* Iconic flat-top acacia tree silhouettes */}
-            <g fill={p.ridgeNear}>
-              <rect x="232" y="220" width="12" height="95" />
-              <ellipse cx="238" cy="218" rx="64" ry="15" />
-              <rect x="920" y="232" width="10" height="85" />
-              <ellipse cx="925" cy="230" rx="52" ry="13" />
-            </g>
-            <path d="M0,325 L1200,315 L1200,400 L0,400 Z" fill={p.ridgeNear} />
-          </>
-        )}
-      </svg>
-      {isNight && !isEvent && <div className="absolute inset-0 bg-[#060A14]/42" />}
-    </div>
-  );
-};
-
-export const PhaseBannerVisual: React.FC<PhaseBannerVisualProps> = ({ page }) => {
-  const kind = resolveBannerKind(page);
-  const theme = getArenaTheme(page.arenaThemeId);
-  const isNight = page.kind === 'night';
-
+function renderBannerGraphic(kind: string, isNight: boolean, alt: string): React.ReactNode {
   const withNightVeil = (src: string, veilClass = 'bg-[#0B1220]/52') => (
     <div className="relative w-full h-full">
-      <PhotoBanner src={src} alt={page.title} />
+      <PhotoBanner src={src} alt={alt} />
       {isNight && <div className={`absolute inset-0 ${veilClass}`} />}
     </div>
   );
 
-  const renderBackdrop = () => {
-    switch (kind) {
+  switch (kind) {
       case 'blood_moon':
-        return <PhotoBanner src={bloodMoonImg} alt={page.title} />;
+        return <PhotoBanner src={bloodMoonImg} alt={alt} />;
       case 'training':
         return <TrainingHallVisual />;
       // Desert biome locations & events
@@ -1066,21 +732,21 @@ export const PhaseBannerVisual: React.FC<PhaseBannerVisualProps> = ({ page }) =>
       case 'desert_oasis':
         return withNightVeil(desertOasisImg, 'bg-[#0B1220]/52');
       case 'desert_sandstorm':
-        return <PhotoBanner src={desertSandstormImg} alt={page.title} />;
+        return <PhotoBanner src={desertSandstormImg} alt={alt} />;
       case 'desert_geyser':
-        return <PhotoBanner src={desertGeyserImg} alt={page.title} />;
+        return <PhotoBanner src={desertGeyserImg} alt={alt} />;
       case 'desert_scorpions':
-        return <PhotoBanner src={desertScorpionsImg} alt={page.title} />;
+        return <PhotoBanner src={desertScorpionsImg} alt={alt} />;
       case 'desert_solar_flare':
-        return <PhotoBanner src={desertSolarFlareImg} alt={page.title} />;
+        return <PhotoBanner src={desertSolarFlareImg} alt={alt} />;
       case 'desert_sinkhole':
-        return <PhotoBanner src={desertSinkholeImg} alt={page.title} />;
+        return <PhotoBanner src={desertSinkholeImg} alt={alt} />;
       case 'desert_mirage_oasis':
         return <MirageOasisPoisonVisual />;
       case 'desert_glass_lightning':
-        return <PhotoBanner src={desertGlassLightningImg} alt={page.title} />;
+        return <PhotoBanner src={desertGlassLightningImg} alt={alt} />;
       case 'desert_sandworms':
-        return <PhotoBanner src={desertSandwormsImg} alt={page.title} />;
+        return <PhotoBanner src={desertSandwormsImg} alt={alt} />;
       case 'desert_canyon_collapse':
         return <CanyonCollapseVisual />;
       // Tundra biome locations & events
@@ -1093,15 +759,15 @@ export const PhaseBannerVisual: React.FC<PhaseBannerVisualProps> = ({ page }) =>
       case 'tundra_ice_crack':
         return withNightVeil(tundraIceCrackImg, 'bg-[#071324]/45');
       case 'tundra_avalanche':
-        return <PhotoBanner src={tundraAvalancheImg} alt={page.title} />;
+        return <PhotoBanner src={tundraAvalancheImg} alt={alt} />;
       case 'tundra_cryo_mist':
-        return <PhotoBanner src={tundraCryoImg} alt={page.title} />;
+        return <PhotoBanner src={tundraCryoImg} alt={alt} />;
       case 'tundra_blizzard':
-        return <PhotoBanner src={tundraBlizzardImg} alt={page.title} />;
+        return <PhotoBanner src={tundraBlizzardImg} alt={alt} />;
       case 'tundra_crevasse':
-        return <PhotoBanner src={tundraCrevasseImg} alt={page.title} />;
+        return <PhotoBanner src={tundraCrevasseImg} alt={alt} />;
       case 'tundra_aurora_blackout':
-        return <PhotoBanner src={tundraAuroraBlackoutImg} alt={page.title} />;
+        return <PhotoBanner src={tundraAuroraBlackoutImg} alt={alt} />;
       case 'tundra_cryo_geyser':
         return <CryoGeyserVisual />;
       case 'tundra_frost_stalkers':
@@ -1116,15 +782,15 @@ export const PhaseBannerVisual: React.FC<PhaseBannerVisualProps> = ({ page }) =>
       case 'jungle_river':
         return withNightVeil(jungleRiverImg, 'bg-[#071512]/55');
       case 'jungle_monsoon':
-        return <PhotoBanner src={jungleMonsoonImg} alt={page.title} />;
+        return <PhotoBanner src={jungleMonsoonImg} alt={alt} />;
       case 'jungle_spores':
-        return <PhotoBanner src={jungleSporesImg} alt={page.title} />;
+        return <PhotoBanner src={jungleSporesImg} alt={alt} />;
       case 'jungle_vines':
-        return <PhotoBanner src={jungleVinesImg} alt={page.title} />;
+        return <PhotoBanner src={jungleVinesImg} alt={alt} />;
       case 'jungle_wildfire':
-        return <PhotoBanner src={jungleWildfireImg} alt={page.title} />;
+        return <PhotoBanner src={jungleWildfireImg} alt={alt} />;
       case 'jungle_piranha_flood':
-        return <PhotoBanner src={junglePiranhaFloodImg} alt={page.title} />;
+        return <PhotoBanner src={junglePiranhaFloodImg} alt={alt} />;
       case 'jungle_army_ants':
         return <ArmyAntSwarmVisual />;
       case 'jungle_apex_panthers':
@@ -1139,46 +805,46 @@ export const PhaseBannerVisual: React.FC<PhaseBannerVisualProps> = ({ page }) =>
       case 'ruins_collapse':
         return withNightVeil(ruinsCollapseImg, 'bg-[#0C1118]/48');
       case 'ruins_chlorine':
-        return <PhotoBanner src={ruinsChlorineImg} alt={page.title} />;
+        return <PhotoBanner src={ruinsChlorineImg} alt={alt} />;
       case 'ruins_arc_storm':
-        return <PhotoBanner src={ruinsArcStormImg} alt={page.title} />;
+        return <PhotoBanner src={ruinsArcStormImg} alt={alt} />;
       case 'ruins_demolition':
-        return <PhotoBanner src={ruinsDemolitionImg} alt={page.title} />;
+        return <PhotoBanner src={ruinsDemolitionImg} alt={alt} />;
       case 'ruins_peacekeeper_drones':
-        return <PhotoBanner src={ruinsPeacekeeperDronesImg} alt={page.title} />;
+        return <PhotoBanner src={ruinsPeacekeeperDronesImg} alt={alt} />;
       case 'ruins_glass_downdraft':
-        return <PhotoBanner src={ruinsGlassDowndraftImg} alt={page.title} />;
+        return <PhotoBanner src={ruinsGlassDowndraftImg} alt={alt} />;
       case 'ruins_steel_hounds':
         return <SteelHoundsVisual />;
       // Classic Temperate Arena (preserved)
       case 'cornucopia_day':
-        return <PhotoBanner src={cornucopiaHeroImg} alt={page.title} />;
+        return <PhotoBanner src={cornucopiaHeroImg} alt={alt} />;
       case 'cornucopia_night':
-        return <PhotoBanner src={cornucopiaNightImg} alt={page.title} />;
+        return <PhotoBanner src={cornucopiaNightImg} alt={alt} />;
       case 'forest_day':
-        return <PhotoBanner src={forestImg} alt={page.title} />;
+        return <PhotoBanner src={forestImg} alt={alt} />;
       case 'forest_night':
-        return <PhotoBanner src={forestNightImg} alt={page.title} />;
+        return <PhotoBanner src={forestNightImg} alt={alt} />;
       case 'field_day':
-        return <PhotoBanner src={fieldImg} alt={page.title} />;
+        return <PhotoBanner src={fieldImg} alt={alt} />;
       case 'field_night':
-        return <PhotoBanner src={fieldNightImg} alt={page.title} />;
+        return <PhotoBanner src={fieldNightImg} alt={alt} />;
       case 'lake_day':
-        return <PhotoBanner src={lakeImg} alt={page.title} />;
+        return <PhotoBanner src={lakeImg} alt={alt} />;
       case 'lake_night':
-        return <PhotoBanner src={lakeNightImg} alt={page.title} />;
+        return <PhotoBanner src={lakeNightImg} alt={alt} />;
       case 'fire_storm':
-        return <PhotoBanner src={fireStormImg} alt={page.title} />;
+        return <PhotoBanner src={fireStormImg} alt={alt} />;
       case 'monkey_mutts':
-        return <PhotoBanner src={monkeyMuttsImg} alt={page.title} />;
+        return <PhotoBanner src={monkeyMuttsImg} alt={alt} />;
       case 'tidal_wave':
-        return <PhotoBanner src={tidalWaveImg} alt={page.title} />;
+        return <PhotoBanner src={tidalWaveImg} alt={alt} />;
       case 'tornado':
-        return <PhotoBanner src={tornadoImg} alt={page.title} />;
+        return <PhotoBanner src={tornadoImg} alt={alt} />;
       case 'mutts':
-        return <PhotoBanner src={muttsUnleashedImg} alt={page.title} />;
+        return <PhotoBanner src={muttsUnleashedImg} alt={alt} />;
       case 'lizard_mutts':
-        return <PhotoBanner src={lizardMuttsImg} alt={page.title} />;
+        return <PhotoBanner src={lizardMuttsImg} alt={alt} />;
       case 'acidic_fog':
         return <AcidicFogVisual />;
       case 'dust_storm':
@@ -1193,73 +859,50 @@ export const PhaseBannerVisual: React.FC<PhaseBannerVisualProps> = ({ page }) =>
         return <BlizzardVisual />;
       case 'fallen':
         return <FallenMemorialVisual />;
-      // 8 New Arena Biomes (Panoramic Layered Atmospheric Art)
-      case 'theme_volcano':
-      case 'volcano_basalt':
-      case 'volcano_ash_flats':
-      case 'volcano_springs':
-      case 'volcano_pyroclastic':
-      case 'volcano_sulfur_gas':
-      case 'volcano_lava_fissure':
-        return <NewBiomeAtmosphericVisual biome="volcano" variant={kind} isNight={isNight} />;
-      case 'theme_archipelago':
-      case 'archipelago_mangrove':
-      case 'archipelago_sandbars':
-      case 'archipelago_lagoon':
-      case 'archipelago_lightning':
-      case 'archipelago_blood_rain':
-      case 'archipelago_tidal':
-        return <NewBiomeAtmosphericVisual biome="archipelago" variant={kind} isNight={isNight} />;
-      case 'theme_bayou':
-      case 'bayou_cypress':
-      case 'bayou_marsh':
-      case 'bayou_blackwater':
-      case 'bayou_bog_gas':
-      case 'bayou_leech_flood':
-        return <NewBiomeAtmosphericVisual biome="bayou" variant={kind} isNight={isNight} />;
-      case 'theme_cavern':
-      case 'cavern_labyrinth':
-      case 'cavern_fungus':
-      case 'cavern_river':
-      case 'cavern_cave_in':
-      case 'cavern_spores':
-        return <NewBiomeAtmosphericVisual biome="cavern" variant={kind} isNight={isNight} />;
-      case 'theme_alpine':
-      case 'alpine_cliffside':
-      case 'alpine_ridge':
-      case 'alpine_tarn':
-      case 'alpine_rockslide':
-      case 'alpine_whiteout':
-      case 'alpine_lightning':
-        return <NewBiomeAtmosphericVisual biome="alpine" variant={kind} isNight={isNight} />;
-      case 'theme_biodome':
-      case 'biodome_kelp':
-      case 'biodome_walkway':
-      case 'biodome_trench':
-      case 'biodome_breach':
-      case 'biodome_arc':
-        return <NewBiomeAtmosphericVisual biome="biodome" variant={kind} isNight={isNight} />;
-      case 'theme_moor':
-      case 'moor_deadwood':
-      case 'moor_barrows':
-      case 'moor_tarn':
-      case 'moor_brambles':
-      case 'moor_fog':
-        return <NewBiomeAtmosphericVisual biome="moor" variant={kind} isNight={isNight} />;
-      case 'theme_savanna':
-      case 'savanna_acacia':
-      case 'savanna_plains':
-      case 'savanna_watering_hole':
-      case 'savanna_brushfire':
-      case 'savanna_drought':
-      case 'savanna_stampede':
-        return <NewBiomeAtmosphericVisual biome="savanna" variant={kind} isNight={isNight} />;
-    }
-  };
+      default:
+        if (isMegaBiomeBannerKey(kind)) {
+          return <MegaBiomeBannerVisual kind={kind} isNight={isNight} />;
+        }
+        if (isExtraBiomeBannerKey(kind)) {
+          return <ExtraBiomeBannerVisual kind={kind} isNight={isNight} />;
+        }
+        return <PhotoBanner src={cornucopiaHeroImg} alt={alt} />;
+  }
+}
+
+export interface BannerPreviewByKeyProps {
+  bannerKey: string;
+  isNight?: boolean;
+  alt?: string;
+}
+
+export const BannerPreviewByKey: React.FC<BannerPreviewByKeyProps> = ({
+  bannerKey,
+  isNight = false,
+  alt = 'Arena Banner',
+}) => {
+  let resolvedKey = bannerKey;
+  if (isNight) {
+    if (bannerKey === 'cornucopia_day') resolvedKey = 'cornucopia_night';
+    else if (bannerKey === 'forest_day') resolvedKey = 'forest_night';
+    else if (bannerKey === 'field_day') resolvedKey = 'field_night';
+    else if (bannerKey === 'lake_day') resolvedKey = 'lake_night';
+  }
+  return (
+    <div className="relative w-full h-full overflow-hidden">
+      {renderBannerGraphic(resolvedKey, isNight, alt)}
+    </div>
+  );
+};
+
+export const PhaseBannerVisual: React.FC<PhaseBannerVisualProps> = ({ page }) => {
+  const kind = resolveBannerKind(page);
+  const theme = getArenaTheme(page.arenaThemeId);
+  const isNight = page.kind === 'night';
 
   return (
     <div className="relative w-full h-full overflow-hidden">
-      {renderBackdrop()}
+      {renderBannerGraphic(kind, isNight, page.title)}
       {page.arenaThemeId && page.arenaThemeId !== 'classic' && !page.activeWeather?.isBloodMoon && (
         <div
           className="pointer-events-none absolute inset-0"

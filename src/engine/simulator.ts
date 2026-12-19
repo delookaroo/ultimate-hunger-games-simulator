@@ -238,6 +238,7 @@ function spawnCornucopiaLoot(
   state: EngineState,
   overrides?: { weapons?: number; armors?: number }
 ): void {
+  if (state.config.noWeaponsOrArmor) return;
   const weaponCount = overrides?.weapons ?? state.config.weaponSpawns;
   const armorCount = overrides?.armors ?? state.config.armorSpawns;
   const biomeId = state.config.arenaThemeId ?? 'classic';
@@ -3808,12 +3809,14 @@ function handleDayCrafting(
   logs: LogEntry[]
 ): Set<string> {
   const craftedIds = new Set<string>();
+  const bareKnuckle = Boolean(state.config.noWeaponsOrArmor);
   for (const t of party) {
     if (!t.alive || isCriticallyIncapacitated(state, t)) continue;
     const curTier = WEAPONS[t.weaponId]?.tier ?? 0;
 
     // Int >= 1 free rock if strength-preferred (or either) and fists
     if (
+      !bareKnuckle &&
       t.int >= 1 &&
       t.weaponId === 'fists' &&
       (t.combatStatPreference === 'strength' ||
@@ -3832,6 +3835,7 @@ function handleDayCrafting(
 
     // Crafted bow (Int >= 4, dex-preferred or either, tier <= 1)
     if (
+      !bareKnuckle &&
       t.int >= 4 &&
       curTier <= 1 &&
       (t.combatStatPreference === 'dex' || t.combatStatPreference === 'either')
@@ -3851,6 +3855,7 @@ function handleDayCrafting(
 
     // Crafted spear (Int >= 3, str-preferred or either, tier <= 1)
     if (
+      !bareKnuckle &&
       t.int >= 3 &&
       curTier <= 1 &&
       (t.combatStatPreference === 'strength' || t.combatStatPreference === 'either')
@@ -3870,6 +3875,7 @@ function handleDayCrafting(
 
     // Crafted Blowdart Gun (Int >= 2, dex-preferred or either, has nightlock berries, upgrading from slingshot or crafting from fists)
     if (
+      !bareKnuckle &&
       t.int >= 2 &&
       t.nightlockBerries > 0 &&
       (t.weaponId === 'crafted_slingshot' || t.weaponId === 'fists') &&
@@ -3895,6 +3901,7 @@ function handleDayCrafting(
 
     // Crafted slingshot (Int >= 2, dex-preferred or either, fists)
     if (
+      !bareKnuckle &&
       t.int >= 2 &&
       t.weaponId === 'fists' &&
       (t.combatStatPreference === 'dex' || t.combatStatPreference === 'either')
@@ -3918,7 +3925,7 @@ function handleDayCrafting(
     const biomeId = state.config.arenaThemeId ?? 'classic';
     if (twistMult > 0 && t.int >= 2) {
       const curArmorTier = ARMORS[t.armorId]?.tier ?? 0;
-      if (biomeId === 'ruins' && curArmorTier < 3 && rollChance(0.28 * twistMult)) {
+      if (!bareKnuckle && biomeId === 'ruins' && curArmorTier < 3 && rollChance(0.28 * twistMult)) {
         const nextArmor = getBiomeArmorIdForTier(curArmorTier + 1, 'ruins');
         if (nextArmor && nextArmor !== t.armorId) {
           t.armorId = nextArmor;
@@ -4044,6 +4051,36 @@ function handleDayCrafting(
           text: `${t.name} weaves dried golden tallgrass and acacia bark into a sun-shielded camo cloak for stalking across the savanna.`,
           involvedIds: [t.id],
         });
+      } else {
+        const activeThemeDef = getArenaTheme(biomeId);
+        const craft = activeThemeDef.uniqueMechanics?.craftable;
+        if (
+          craft &&
+          !t.hasBiomeCraftedItem &&
+          (!bareKnuckle || craft.bonusType !== 'combat_edge') &&
+          rollChance(0.24 * twistMult)
+        ) {
+          t.hasBiomeCraftedItem = true;
+          t.biomeCraftedItemName = craft.itemName;
+          t.biomeCraftedPerk = craft.bonusType;
+          if (craft.bonusType === 'antidote_kit') {
+            t.medicinalHerbs += 1;
+            t.hasCypressPoultice = true;
+          } else if (craft.bonusType === 'weather_shield') {
+            addWaterToTribute(t, 0.5, true);
+          } else if (craft.bonusType === 'stealth_cloak') {
+            t.hasAcaciaCloak = true;
+          } else if (craft.bonusType === 'hazard_ward') {
+            t.hasWardingCharm = true;
+          }
+          craftedIds.add(t.id);
+          logs.push({
+            id: nextId('log'),
+            category: craft.bonusType === 'antidote_kit' ? 'medical' : 'supply',
+            text: craft.craftLog(t.name, getPronouns(t).poss),
+            involvedIds: [t.id],
+          });
+        }
       }
     }
   }
@@ -5377,6 +5414,66 @@ export function advanceSimulation(prevState: EngineState): {
               inj.halfDaysUnbandaged = (inj.halfDaysUnbandaged ?? 0) + 1;
             }
           }
+        }
+      }
+    } else if (theme.uniqueMechanics?.passiveTwist && dayTwistMult > 0) {
+      const twist = theme.uniqueMechanics.passiveTwist;
+      const twistId = twist.id;
+      if (twistId === 'salt_dehydration' || twistId === 'heat_drain') {
+        for (const id of state.tributeOrder) {
+          const t = state.tributes[id];
+          if (t && t.alive && t.biomeCraftedPerk === 'weather_shield') {
+            addWaterToTribute(t, 0.5, true);
+          }
+        }
+      } else if (twistId === 'toxic_infection') {
+        for (const id of state.tributeOrder) {
+          const t = state.tributes[id];
+          if (t && t.alive && t.biomeCraftedPerk !== 'antidote_kit' && !t.hasCypressPoultice) {
+            for (const inj of t.criticalInjuries) {
+              if (inj.kind === 'wound' && !inj.isBandaged) {
+                inj.halfDaysUnbandaged = (inj.halfDaysUnbandaged ?? 0) + 1;
+              }
+            }
+          }
+        }
+      } else if (twistId === 'bounty_sponsors' && rollChance(0.22 * dayTwistMult)) {
+        const livingDay = state.tributeOrder
+          .map((id) => state.tributes[id])
+          .filter((t) => t && t.alive);
+        if (livingDay.length > 0) {
+          const favored = pickRandom(livingDay);
+          favored.donationFund += 1;
+          introLogs.push({
+            id: nextId('log'),
+            category: 'sponsor',
+            text: `${twist.label}: High-society spectators in ${theme.name} rally behind ${favored.name}, boosting ${getPronouns(favored).poss} sponsor fund!`,
+            involvedIds: [favored.id],
+          });
+        }
+      } else if (
+        twistId === 'electric_armor_shock' &&
+        (isThunderstorm || isRaining) &&
+        rollChance(0.25 * dayTwistMult)
+      ) {
+        const armored = state.tributeOrder
+          .map((id) => state.tributes[id])
+          .filter(
+            (t) =>
+              t &&
+              t.alive &&
+              (ARMORS[t.armorId]?.tier ?? 0) >= 3 &&
+              t.biomeCraftedPerk !== 'hazard_ward'
+          );
+        if (armored.length > 0) {
+          const shocked = pickRandom(armored);
+          shocked.insanityPoints += 1;
+          introLogs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `${twist.label}: Static discharge crackles across ${shocked.name}'s heavy armor in the storm, rattling ${getPronouns(shocked).poss} nerves!`,
+            involvedIds: [shocked.id],
+          });
         }
       }
     }
@@ -6784,6 +6881,33 @@ export function advanceSimulation(prevState: EngineState): {
         text: `An eerie graveyard chill and phantom whispers drift across the Haunted Autumn Moor, fraying the nerves of unwarded tributes in the dark.`,
       });
     }
+  } else if (
+    (nightTheme.uniqueMechanics?.passiveTwist?.id === 'sanctity_madness' ||
+      nightTheme.uniqueMechanics?.passiveTwist?.id === 'undead_dread') &&
+    (state.config.biomeTwistIntensity ?? 'standard') !== 'off'
+  ) {
+    const dreadChance = (state.config.biomeTwistIntensity ?? 'standard') === 'intense' ? 0.32 : 0.2;
+    let rattled = 0;
+    for (const id of state.tributeOrder) {
+      const t = state.tributes[id];
+      if (
+        t &&
+        t.alive &&
+        !t.hasWardingCharm &&
+        t.biomeCraftedPerk !== 'hazard_ward' &&
+        rollChance(dreadChance)
+      ) {
+        t.insanityPoints += 1;
+        rattled += 1;
+      }
+    }
+    if (rattled > 0) {
+      introLogs.push({
+        id: nextId('log'),
+        category: 'weather',
+        text: `${nightTheme.uniqueMechanics.passiveTwist.label}: Nightfall in ${nightTheme.name} wears down unwarded tributes, testing their sanity in the shadows.`,
+      });
+    }
   }
   if (isFreezingNight) {
     introLogs.push({
@@ -7819,65 +7943,89 @@ export function applyGamemakerAction(
       action.gift === 'weapon_t4' ||
       action.gift === 'weapon_t5'
     ) {
-      let basePreferred: string;
-      if (action.gift === 'weapon_t5') {
-        basePreferred = 'trident';
-      } else if (action.gift === 'weapon_t2') {
-        basePreferred =
-          target.combatStatPreference === 'strength'
-            ? pickRandom(['mace', 'sickle', 'throwing_axes'])
-            : target.combatStatPreference === 'dex'
-            ? pickRandom(['daggers', 'javelin', 'rapier'])
-            : pickRandom(['mace', 'sickle', 'daggers', 'javelin', 'rapier']);
-      } else if (action.gift === 'weapon_t3') {
-        basePreferred =
-          target.combatStatPreference === 'strength'
-            ? 'spear'
-            : target.combatStatPreference === 'dex'
-            ? 'bow'
-            : 'shortsword';
+      if (state.config.noWeaponsOrArmor) {
+        addFoodToTribute(target, 6, true);
+        addWaterToTribute(target, 1.5, true);
+        logEntry = {
+          id: nextId('log'),
+          category: 'gamemaker',
+          text: `Gamemaker Drop (Hand-to-Hand Rules): Weapons are banned this game—a silver parachute delivers emergency rations and clean water to ${target.name} instead!`,
+          involvedIds: [target.id],
+          donationRecipientIds: [target.id],
+        };
       } else {
-        // Tier 4 ('weapon_t4' or legacy 'weapon')
-        basePreferred =
-          target.combatStatPreference === 'strength'
-            ? pickRandom(['battleaxe', 'longsword'])
-            : target.combatStatPreference === 'dex'
-            ? 'crossbow'
-            : pickRandom(['longsword', 'battleaxe', 'crossbow']);
+        let basePreferred: string;
+        if (action.gift === 'weapon_t5') {
+          basePreferred = 'trident';
+        } else if (action.gift === 'weapon_t2') {
+          basePreferred =
+            target.combatStatPreference === 'strength'
+              ? pickRandom(['mace', 'sickle', 'throwing_axes'])
+              : target.combatStatPreference === 'dex'
+              ? pickRandom(['daggers', 'javelin', 'rapier'])
+              : pickRandom(['mace', 'sickle', 'daggers', 'javelin', 'rapier']);
+        } else if (action.gift === 'weapon_t3') {
+          basePreferred =
+            target.combatStatPreference === 'strength'
+              ? 'spear'
+              : target.combatStatPreference === 'dex'
+              ? 'bow'
+              : 'shortsword';
+        } else {
+          // Tier 4 ('weapon_t4' or legacy 'weapon')
+          basePreferred =
+            target.combatStatPreference === 'strength'
+              ? pickRandom(['battleaxe', 'longsword'])
+              : target.combatStatPreference === 'dex'
+              ? 'crossbow'
+              : pickRandom(['longsword', 'battleaxe', 'crossbow']);
+        }
+        const preferred = resolveBiomeWeaponId(basePreferred, biomeId);
+        const tierNum = WEAPONS[preferred]?.tier ?? 4;
+        target.weaponId = preferred;
+        target.weaponPoisoned = false;
+        logEntry = {
+          id: nextId('log'),
+          category: 'gamemaker',
+          text: `Gamemaker Drop: A gleaming silver parachute delivers ${formatWeaponWithArticle(preferred)} (Tier ${tierNum}) into ${target.name}'s hands!`,
+          involvedIds: [target.id],
+          donationRecipientIds: [target.id],
+        };
       }
-      const preferred = resolveBiomeWeaponId(basePreferred, biomeId);
-      const tierNum = WEAPONS[preferred]?.tier ?? 4;
-      target.weaponId = preferred;
-      target.weaponPoisoned = false;
-      logEntry = {
-        id: nextId('log'),
-        category: 'gamemaker',
-        text: `Gamemaker Drop: A gleaming silver parachute delivers ${formatWeaponWithArticle(preferred)} (Tier ${tierNum}) into ${target.name}'s hands!`,
-        involvedIds: [target.id],
-        donationRecipientIds: [target.id],
-      };
     } else if (
       action.gift === 'armor' ||
       action.gift === 'armor_t2' ||
       action.gift === 'armor_t3' ||
       action.gift === 'armor_t4'
     ) {
-      const baseArmor =
-        action.gift === 'armor_t2'
-          ? 'leather'
-          : action.gift === 'armor_t4'
-          ? 'kevlar'
-          : 'chainmail';
-      const dropArmorId = resolveBiomeArmorId(baseArmor, biomeId);
-      const armorTier = ARMORS[dropArmorId]?.tier ?? 3;
-      target.armorId = dropArmorId;
-      logEntry = {
-        id: nextId('log'),
-        category: 'gamemaker',
-        text: `Gamemaker Drop: A silver parachute delivers ${ARMORS[dropArmorId]?.name ?? 'Armor'} (Tier ${armorTier}) to ${target.name}!`,
-        involvedIds: [target.id],
-        donationRecipientIds: [target.id],
-      };
+      if (state.config.noWeaponsOrArmor) {
+        target.bandages += 2;
+        addWaterToTribute(target, 1, true);
+        logEntry = {
+          id: nextId('log'),
+          category: 'gamemaker',
+          text: `Gamemaker Drop (Hand-to-Hand Rules): Armor is banned this game—a silver parachute delivers bandages and fresh water to ${target.name} instead!`,
+          involvedIds: [target.id],
+          donationRecipientIds: [target.id],
+        };
+      } else {
+        const baseArmor =
+          action.gift === 'armor_t2'
+            ? 'leather'
+            : action.gift === 'armor_t4'
+            ? 'kevlar'
+            : 'chainmail';
+        const dropArmorId = resolveBiomeArmorId(baseArmor, biomeId);
+        const armorTier = ARMORS[dropArmorId]?.tier ?? 3;
+        target.armorId = dropArmorId;
+        logEntry = {
+          id: nextId('log'),
+          category: 'gamemaker',
+          text: `Gamemaker Drop: A silver parachute delivers ${ARMORS[dropArmorId]?.name ?? 'Armor'} (Tier ${armorTier}) to ${target.name}!`,
+          involvedIds: [target.id],
+          donationRecipientIds: [target.id],
+        };
+      }
     }
   } else if (action.type === 'spotlight') {
     target.spotlightPopularityBonus = (target.spotlightPopularityBonus ?? 0) + 3;

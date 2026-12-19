@@ -1,3 +1,4 @@
+import { ARENA_THEMES } from './arenaThemes';
 import { SeasonStatsStore, SeasonTributeRecord } from './seasonStats';
 import {
   ArenaThemeId,
@@ -14,21 +15,9 @@ export const ALL_ARENA_BIOMES: ArenaThemeId[] = [
   'ruins',
 ];
 
-export const ALL_13_ARENA_BIOMES: ArenaThemeId[] = [
-  'classic',
-  'desert',
-  'tundra',
-  'jungle',
-  'ruins',
-  'volcano',
-  'archipelago',
-  'bayou',
-  'cavern',
-  'alpine',
-  'biodome',
-  'moor',
-  'savanna',
-];
+export const ALL_13_ARENA_BIOMES: ArenaThemeId[] = Object.keys(
+  ARENA_THEMES
+) as ArenaThemeId[];
 
 export type BadgeCategory =
   | 'victory'

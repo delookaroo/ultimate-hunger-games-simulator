@@ -208,6 +208,24 @@ export const EXTRA_ARENA_THEMES: Record<
             `${n} sprints through a low lava tube and escapes ${loc} ahead of the ash cloud.`,
           secondaryEffect: 'dehydration',
         },
+        {
+          id: 'monkey_mutts',
+          loc: 'forest',
+          eventName: 'Obsidian Shard Hailstorm',
+          bannerKey: 'volcano_obsidian_hail',
+          effectKind: 'glass_storm',
+          verbDeath: 'sliced apart by falling volcanic glass in the Obsidian Shard Hailstorm',
+          introText:
+            'A pressurized caldera vent detonates overhead—thousands of razor-sharp volcanic glass splinters rain down through the Charred Basalt Forest in an Obsidian Shard Hailstorm!',
+          failDetail: (n) =>
+            `${n} is shredded by a blinding downpour of needle-sharp obsidian shards.`,
+          injuryKind: 'claw_gash',
+          injuryText: (n, p, part, loc) =>
+            `${n} shields their head behind a petrified trunk while fleeing ${loc}, deeply slashed across ${p} ${part} by falling obsidian.`,
+          escapeText: (n, loc) =>
+            `${n} darts from basalt arch to basalt arch and clears ${loc} without a scratch.`,
+          secondaryEffect: 'glass_shrapnel',
+        },
       ],
       lake: [
         {
@@ -225,7 +243,25 @@ export const EXTRA_ARENA_THEMES: Record<
           injuryText: (n, p, part, loc) =>
             `${n} fights through the choking yellow haze out of ${loc}, suffering caustic sulfur burns along ${p} ${part}.`,
           escapeText: (n, loc) =>
-            `${n} covers ${n.endsWith('s') ? 'their' : 'their'} face and scrambles upwind out of ${loc} unscathed.`,
+            `${n} covers their face and scrambles upwind out of ${loc} unscathed.`,
+          secondaryEffect: 'alkali_scald',
+        },
+        {
+          id: 'tidal_wave',
+          loc: 'lake',
+          eventName: 'Superheated Steam Geyser Burst',
+          bannerKey: 'volcano_steam_geyser',
+          effectKind: 'cryo_geyser',
+          verbDeath: 'scalded to death by a Superheated Steam Geyser Burst',
+          introText:
+            'Pressure spikes beneath the Boiling Thermal Springs—columns of scalding mineral water and volcanic steam explode skyward in a Superheated Steam Geyser Burst!',
+          failDetail: (n) =>
+            `${n} is caught directly over a rupturing vent and boiled alive in the blinding plume.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} dives clear of an exploding spring while escaping ${loc}, suffering severe steam scalds along ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} leaps across dry mineral shelves and clears ${loc} untouched by the boiling jets.`,
           secondaryEffect: 'alkali_scald',
         },
       ],
@@ -248,13 +284,31 @@ export const EXTRA_ARENA_THEMES: Record<
             `${n} vaults over the cracking crust and clears ${loc} without a single burn.`,
           secondaryEffect: 'sand_bury',
         },
+        {
+          id: 'tornado',
+          loc: 'field',
+          eventName: 'Volcanic Ash-Lightning Storm',
+          bannerKey: 'volcano_ash_lightning',
+          effectKind: 'glass_lightning',
+          verbDeath: 'struck down by dirty volcanic lightning on the Ash & Lava Flats',
+          introText:
+            'Static charges build inside a churning black ash column over the Ash & Lava Flats, unleashing rapid-fire violet bolts in a Volcanic Ash-Lightning Storm!',
+          failDetail: (n) =>
+            `${n} is struck squarely on the open ash plain by a blinding bolt of volcanic lightning.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} throws themselves flat in the ash fleeing ${loc}, scorched along ${p} ${part} by a nearby lightning strike.`,
+          escapeText: (n, loc) =>
+            `${n} drops into a low basalt gully and escapes ${loc} unscathed.`,
+          secondaryEffect: 'arc_shock',
+        },
       ],
     },
     finalEvents: [
       {
         id: 'flood',
         title: 'Rising Magma Rings',
-        bannerKey: 'volcano_lava_fissure',
+        bannerKey: 'volcano_final_magma_rings',
         intro:
           'Gamemakers trigger a catastrophic caldera eruption—concentric rivers of molten lava surge inward from every rim, leaving only the elevated Obsidian Spire above the glowing sea!',
         failText: 'is overtaken by the advancing magma wave and consumed by molten rock',
@@ -270,7 +324,7 @@ export const EXTRA_ARENA_THEMES: Record<
       {
         id: 'mutts',
         title: 'Ember-Fang Hellhound Pack',
-        bannerKey: 'volcano_pyroclastic',
+        bannerKey: 'volcano_final_hellhounds',
         intro:
           'Searing lava tunnels burst open around the arena as packs of molten-eyed Ember-Fang Hellhounds swarm inward, driving every survivor onto the Obsidian Spire!',
         failText: 'is cornered and torn apart by Ember-Fang Hellhounds',
@@ -283,6 +337,28 @@ export const EXTRA_ARENA_THEMES: Record<
         edgeHazardCauseNoun: 'the Ember-Fang Hellhounds',
         mercyKillEnabled: true,
         mercyKillHazardLabel: 'the Ember-Fang Hellhounds',
+      },
+      {
+        id: 'blizzard',
+        title: 'Closing Pyroclastic Ash Dome',
+        bannerKey: 'volcano_final_ash_dome',
+        intro:
+          'A suffocating black dome of superheated volcanic ash and falling cinders contracts across the caldera, forcing every survivor onto the Obsidian Spire!',
+        failText: 'is swallowed by the choking pyroclastic ash dome before reaching the Spire',
+        cause: 'suffocated by the closing pyroclastic ash dome',
+        useStr: true,
+        hasEdgeHazard: false,
+      },
+      {
+        id: 'birds',
+        title: 'Cinder-Wing Fire Drake Siege',
+        bannerKey: 'volcano_final_fire_drakes',
+        intro:
+          'Screaming flocks of molten-scaled Fire Drake mutts dive out of the volcanic smoke, scorching the outer ridges until only the Obsidian Spire remains unburned!',
+        failText: 'is strafed with liquid fire and torn apart by Cinder-Wing Fire Drakes',
+        cause: 'incinerated by Cinder-Wing Fire Drakes in the final siege',
+        useStr: false,
+        hasEdgeHazard: false,
       },
     ],
   },
@@ -533,13 +609,31 @@ export const EXTRA_ARENA_THEMES: Record<
             `${n} dives cleanly under the breaking wave and swims out of ${loc} safely.`,
           secondaryEffect: 'piranha_frenzy',
         },
+        {
+          id: 'monkey_mutts',
+          loc: 'lake',
+          eventName: 'Reef Shark Feeding Frenzy',
+          bannerKey: 'archipelago_shark_frenzy',
+          effectKind: 'piranha_flood',
+          verbDeath: 'torn apart in the shallows during the Reef Shark Feeding Frenzy',
+          introText:
+            'Submerged Gamemaker chum valves rupture across the Saltwater Lagoon—dozens of dorsal fins slice into the shallows in a Reef Shark Feeding Frenzy!',
+          failDetail: (n) =>
+            `${n} is dragged into chest-deep surf by thrashing reef shark mutts and torn apart.`,
+          injuryKind: 'claw_gash',
+          injuryText: (n, p, part, loc) =>
+            `${n} scrambles onto a jagged coral shelf fleeing ${loc}, bitten deeply along ${p} ${part} by a lunging shark mutt.`,
+          escapeText: (n, loc) =>
+            `${n} sprints up the wet sandbar and clears ${loc} before the fins close in.`,
+          secondaryEffect: 'piranha_frenzy',
+        },
       ],
       field: [
         {
           id: 'tornado',
           loc: 'field',
           eventName: 'Razor-Coral Waterspout',
-          bannerKey: 'archipelago_tidal',
+          bannerKey: 'archipelago_waterspout',
           effectKind: 'tornado',
           verbDeath: 'shredded by a Razor-Coral Waterspout across the Tidal Sandbars',
           introText:
@@ -553,13 +647,31 @@ export const EXTRA_ARENA_THEMES: Record<
             `${n} dashes along the low-tide spit and clears ${loc} ahead of the spinning spout.`,
           secondaryEffect: 'glass_shrapnel',
         },
+        {
+          id: 'dust_storm',
+          loc: 'field',
+          eventName: 'Clockwork Acid-Mist Wedge',
+          bannerKey: 'archipelago_acid_mist',
+          effectKind: 'acid_fog',
+          verbDeath: 'blistered and paralyzed inside the Clockwork Acid-Mist Wedge',
+          introText:
+            'The clockwork wedge chimes—a rolling emerald wall of blistering, nerve-searing acid fog sweeps rapidly across the Tidal Sandbars!',
+          failDetail: (n) =>
+            `${n} collapses twitching onto the sand as the caustic emerald mist blisters their skin and lungs.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} bolts across the invisible wedge boundary out of ${loc}, suffering searing acid-mist blisters across ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} outruns the creeping emerald wall and crosses out of ${loc} unscathed.`,
+          secondaryEffect: 'alkali_scald',
+        },
       ],
     },
     finalEvents: [
       {
         id: 'flood',
         title: 'Spinning Reef & Electrified Whirlpool',
-        bannerKey: 'archipelago_tidal',
+        bannerKey: 'archipelago_final_whirlpool',
         intro:
           'The entire archipelago groans like a giant clock—outer sectors submerge beneath an electrified whirlpool while the Golden Reef Cornucopia locks as the final island above the churning brine!',
         failText: 'is dragged into the electrified whirlpool and pulled beneath the surf',
@@ -575,13 +687,41 @@ export const EXTRA_ARENA_THEMES: Record<
       {
         id: 'birds',
         title: 'Jabberjay & Razor-Gull Swarm',
-        bannerKey: 'archipelago_lightning',
+        bannerKey: 'archipelago_final_gull_swarm',
         intro:
           'Thousands of shrieking razor-gulls and clockwork jabberjays spiral inward from the outer beach, driving every survivor toward the Golden Reef Cornucopia!',
         failText: 'is overwhelmed and shredded by the shrieking coastal mutt-bird swarm',
         cause: 'torn apart by the final razor-gull swarm',
         useStr: false,
         hasEdgeHazard: false,
+      },
+      {
+        id: 'dome',
+        title: 'Clockwork Lightning Ring',
+        bannerKey: 'archipelago_final_lightning_ring',
+        intro:
+          'Every wedge of the Clockwork Archipelago triggers simultaneously, sending a contracting wall of crackling blue lightning inward toward the Golden Reef!',
+        failText: 'is vaporized by the closing wall of Clockwork Sector lightning',
+        cause: 'electrocuted by the closing Clockwork Lightning Ring',
+        useStr: false,
+        hasEdgeHazard: false,
+      },
+      {
+        id: 'lizard_mutts',
+        title: 'Reef-Kraken Amphibian Siege',
+        bannerKey: 'archipelago_final_kraken_mutts',
+        intro:
+          'Armored Reef-Kraken amphibian mutts surge out of the outer surf across every sandbar, driving every surviving tribute onto the Golden Reef Cornucopia!',
+        failText: 'is dragged beneath the tide and crushed by Reef-Kraken mutts',
+        cause: 'dragged under and crushed by Reef-Kraken mutts',
+        useStr: true,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the writhing Reef-Kraken mutts below',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Losing footing on wet coral, ${v} plunges off ${corn} straight into the writhing Reef-Kraken mutts below, who drag ${obj} beneath the waves.`,
+        edgeHazardCauseNoun: 'the Reef-Kraken mutts',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the Reef-Kraken mutts',
       },
     ],
   },
@@ -790,6 +930,24 @@ export const EXTRA_ARENA_THEMES: Record<
             `${n} climbs onto high root-mounds and clears ${loc} before the gas cloud settles.`,
           secondaryEffect: 'fever_miasma',
         },
+        {
+          id: 'monkey_mutts',
+          loc: 'forest',
+          eventName: 'Strangler-Moss Canopy Collapse',
+          bannerKey: 'bayou_moss_collapse',
+          effectKind: 'vines',
+          verbDeath: 'tangled and dragged under by the Strangler-Moss Canopy Collapse',
+          introText:
+            'Waterlogged cypress boughs and barbed strangler moss snap loose across the Cypress Bog, crashing down in a suffocating Strangler-Moss Canopy Collapse!',
+          failDetail: (n) =>
+            `${n} is pinned beneath a falling cypress limb and throttled by barbed swamp vines.`,
+          injuryKind: 'claw_gash',
+          injuryText: (n, p, part, loc) =>
+            `${n} hacks free of falling vines fleeing ${loc}, deeply torn along ${p} ${part} by thorny bog tendrils.`,
+          escapeText: (n, loc) =>
+            `${n} weaves between plunging boughs and escapes ${loc} completely unscathed.`,
+          secondaryEffect: 'vine_snare',
+        },
       ],
       lake: [
         {
@@ -810,13 +968,31 @@ export const EXTRA_ARENA_THEMES: Record<
             `${n} vaults across floating logs and escapes ${loc} completely untouched.`,
           secondaryEffect: 'piranha_frenzy',
         },
+        {
+          id: 'fire_storm',
+          loc: 'lake',
+          eventName: 'Alligator Nesting Frenzy',
+          bannerKey: 'bayou_gator_frenzy',
+          effectKind: 'mutts',
+          verbDeath: 'death-rolled beneath the Blackwater Bayou during the Alligator Nesting Frenzy',
+          introText:
+            'Submerged sonar lures pulse beneath the Blackwater Bayou—armored alligator mutts surge onto every muddy bank in a savage Alligator Nesting Frenzy!',
+          failDetail: (n) =>
+            `${n} is clamped by armored jaws at the water's edge and dragged into the murky depths.`,
+          injuryKind: 'claw_gash',
+          injuryText: (n, p, part, loc) =>
+            `${n} wrenches free of snapping jaws escaping ${loc}, suffering jagged bite wounds along ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} scrambles up a mossy cypress root and clears ${loc} ahead of the snapping jaws.`,
+          secondaryEffect: 'piranha_frenzy',
+        },
       ],
       field: [
         {
           id: 'dust_storm',
           loc: 'field',
           eventName: 'Liquefying Peat Quicksand Surge',
-          bannerKey: 'bayou_marsh',
+          bannerKey: 'bayou_peat_surge',
           effectKind: 'sinkhole',
           verbDeath: 'pulled beneath the liquefying peat marsh',
           introText:
@@ -833,13 +1009,31 @@ export const EXTRA_ARENA_THEMES: Record<
             `${n} leaps from root hammock to root hammock and clears ${loc} cleanly.`,
           secondaryEffect: 'sinkhole_pull',
         },
+        {
+          id: 'tornado',
+          loc: 'field',
+          eventName: "Will-o'-the-Wisp Methane Ignition",
+          bannerKey: 'bayou_wisp_fire',
+          effectKind: 'fire',
+          verbDeath: "engulfed by blue swamp flames in the Will-o'-the-Wisp Methane Ignition",
+          introText:
+            "Pockets of marsh methane catch spark across the Sinking Peat Marsh—ghostly blue-green sheets of fire race over the reeds in a Will-o'-the-Wisp Methane Ignition!",
+          failDetail: (n) =>
+            `${n} is trapped in a sudden flash of ghostly blue fire and burned alive over the bog.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} dives through wet mud fleeing ${loc}, suffering blistering methane burns across ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} sprints along a flooded ditch and escapes ${loc} before the blue flames close in.`,
+          secondaryEffect: 'fever_miasma',
+        },
       ],
     },
     finalEvents: [
       {
         id: 'flood',
         title: 'Rising Blackwater & Gator Mutt Swarm',
-        bannerKey: 'bayou_leech_flood',
+        bannerKey: 'bayou_final_gator_flood',
         intro:
           'Floodgates roar open across the swamp—blackwater rises rapidly, teeming with armored bayou gator mutts, forcing every remaining tribute onto the roof of the Sunken Gazebo!',
         failText: 'is dragged beneath the rising blackwater by bayou gator mutts',
@@ -856,7 +1050,7 @@ export const EXTRA_ARENA_THEMES: Record<
       {
         id: 'mutts',
         title: 'Dread-Jaw Leviathan Pack',
-        bannerKey: 'bayou_bog_gas',
+        bannerKey: 'bayou_final_leviathans',
         intro:
           'Massive Dread-Jaw Leviathan Gators surge out of every foggy creek, herding all remaining survivors onto the elevated Sunken Gazebo!',
         failText: 'is ambushed in the fog and crushed by a Dread-Jaw Leviathan Gator',
@@ -869,6 +1063,28 @@ export const EXTRA_ARENA_THEMES: Record<
         edgeHazardCauseNoun: 'the Dread-Jaw Leviathan Gators',
         mercyKillEnabled: true,
         mercyKillHazardLabel: 'the Dread-Jaw Leviathans',
+      },
+      {
+        id: 'dome',
+        title: 'Closing Bog-Fever Blood Mist',
+        bannerKey: 'bayou_final_blood_mist',
+        intro:
+          'A blistering crimson wall of corrosive swamp miasma rolls inward from every cypress bank, leaving only the elevated Sunken Gazebo breathable!',
+        failText: 'is consumed by the blistering wall of corrosive bayou blood-mist',
+        cause: 'killed by the closing bayou blood-mist',
+        useStr: false,
+        hasEdgeHazard: false,
+      },
+      {
+        id: 'birds',
+        title: 'Carrion Swamp-Hawk Frenzy',
+        bannerKey: 'bayou_final_swamp_hawks',
+        intro:
+          'Hundreds of razor-taloned Carrion Swamp-Hawks erupt from the moss canopy, driving every surviving tribute to take refuge at the Sunken Gazebo!',
+        failText: 'is blinded and shredded by the diving swarm of Carrion Swamp-Hawks',
+        cause: 'shredded by Carrion Swamp-Hawks in the final siege',
+        useStr: false,
+        hasEdgeHazard: false,
       },
     ],
   },
@@ -1077,13 +1293,31 @@ export const EXTRA_ARENA_THEMES: Record<
             `${n} weaves between plunging stalactites and escapes ${loc} unscathed.`,
           secondaryEffect: 'cave_in',
         },
+        {
+          id: 'glass_downdraft',
+          loc: 'forest',
+          eventName: 'Sonic Quartz Resonance Shatter',
+          bannerKey: 'cavern_sonic_shatter',
+          effectKind: 'glass_storm',
+          verbDeath: 'pierced by exploding crystal needles during the Sonic Quartz Resonance Shatter',
+          introText:
+            'A piercing resonant frequency reverberates through the Stalagmite Labyrinth—massive quartz spires detonate into blinding bursts of crystal shrapnel!',
+          failDetail: (n) =>
+            `${n} is impaled by dozens of razor-sharp quartz shards as a nearby pillar explodes.`,
+          injuryKind: 'claw_gash',
+          injuryText: (n, p, part, loc) =>
+            `${n} crouches behind limestone boulders fleeing ${loc}, sliced across ${p} ${part} by exploding quartz fragments.`,
+          escapeText: (n, loc) =>
+            `${n} sprints through a damp basalt arch and clears ${loc} ahead of the resonance wave.`,
+          secondaryEffect: 'glass_shrapnel',
+        },
       ],
       lake: [
         {
           id: 'tidal_wave',
           loc: 'lake',
           eventName: 'Flash Subterranean Flood',
-          bannerKey: 'cavern_river',
+          bannerKey: 'cavern_flash_flood',
           effectKind: 'tidal',
           verbDeath: 'swept into a pitch-black siphon by the Flash Subterranean Flood',
           introText:
@@ -1099,6 +1333,24 @@ export const EXTRA_ARENA_THEMES: Record<
           escapeText: (n, loc) =>
             `${n} scrambles up a high mineral shelf and clears ${loc} dry.`,
           secondaryEffect: 'ice_plunge',
+        },
+        {
+          id: 'cryo_geyser',
+          loc: 'lake',
+          eventName: 'Thermal Vent Scalding Mist',
+          bannerKey: 'cavern_vent_mist',
+          effectKind: 'cryo_geyser',
+          verbDeath: 'scalded and suffocated inside the Thermal Vent Scalding Mist',
+          introText:
+            'Deep fissures beneath the Underground River hiss open, filling the grotto with blinding, blisteringly hot mineral vapor in a Thermal Vent Scalding Mist!',
+          failDetail: (n) =>
+            `${n} is engulfed by a boiling subterranean vapor jet and collapses dead along the slick rock.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} crawls below the rising steam escaping ${loc}, suffering painful thermal burns along ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} follows a cool side-draft out of ${loc} completely unharmed.`,
+          secondaryEffect: 'alkali_scald',
         },
       ],
       field: [
@@ -1120,13 +1372,31 @@ export const EXTRA_ARENA_THEMES: Record<
             `${n} holds their breath and dashes out of ${loc} before the spores settle.`,
           secondaryEffect: 'spore_poison',
         },
+        {
+          id: 'monkey_mutts',
+          loc: 'field',
+          eventName: 'Blind Echo-Bat Stampede',
+          bannerKey: 'cavern_bat_stampede',
+          effectKind: 'swarm',
+          verbDeath: 'shredded in the dark by the Blind Echo-Bat Stampede',
+          introText:
+            'High-pitched ultrasonic pulses flush tens of thousands of razor-fanged cave bats out of the vault in a roaring Blind Echo-Bat Stampede across the Bioluminescent Fungus Grove!',
+          failDetail: (n) =>
+            `${n} is knocked flat and torn apart by the shrieking, leathery torrent of blind echo-bats.`,
+          injuryKind: 'claw_gash',
+          injuryText: (n, p, part, loc) =>
+            `${n} ducks beneath giant mushroom caps fleeing ${loc}, clawed and bitten across ${p} ${part} by swooping bats.`,
+          escapeText: (n, loc) =>
+            `${n} drops silent behind a glowing boulder and escapes ${loc} unscathed.`,
+          secondaryEffect: 'ant_swarm',
+        },
       ],
     },
     finalEvents: [
       {
         id: 'flood',
         title: 'Collapsing Vault & Rising Abyssal Flood',
-        bannerKey: 'cavern_cave_in',
+        bannerKey: 'cavern_final_vault_flood',
         intro:
           'The outer caverns begin collapsing inward while icy subterranean floodwaters surge across the floor—driving every survivor atop the central Quartz Pillar!',
         failText: 'is crushed by the collapsing cavern roof and swept into the dark flood',
@@ -1142,7 +1412,7 @@ export const EXTRA_ARENA_THEMES: Record<
       {
         id: 'mutts',
         title: 'Abyssal Echo-Stalker Swarm',
-        bannerKey: 'cavern_spores',
+        bannerKey: 'cavern_final_echo_stalkers',
         intro:
           'Dozens of sightless Abyssal Echo-Stalkers pour from the dark outer tunnels, converging on every footstep until only the glowing Quartz Pillar stands clear!',
         failText: 'is tracked by sound and torn apart by Abyssal Echo-Stalkers',
@@ -1155,6 +1425,28 @@ export const EXTRA_ARENA_THEMES: Record<
         edgeHazardCauseNoun: 'the Abyssal Echo-Stalkers',
         mercyKillEnabled: true,
         mercyKillHazardLabel: 'the Abyssal Echo-Stalkers',
+      },
+      {
+        id: 'dome',
+        title: 'Resonant Crystal Shatter Dome',
+        bannerKey: 'cavern_final_crystal_dome',
+        intro:
+          'A deafening harmonic wave detonates crystal formations from the outer walls inward, driving every surviving tribute onto the central Quartz Pillar!',
+        failText: 'is impaled by exploding crystal shards in the collapsing outer tunnels',
+        cause: 'impaled by the Resonant Crystal Shatter Dome',
+        useStr: true,
+        hasEdgeHazard: false,
+      },
+      {
+        id: 'birds',
+        title: 'Vampiric Cave-Bat Cyclone',
+        bannerKey: 'cavern_final_bat_swarm',
+        intro:
+          'A screeching black cyclone of fanged vampiric cave-bats pours down from the vaulted ceiling, herding every survivor onto the illuminated Quartz Pillar!',
+        failText: 'is swarmed and bled dry by the screeching vampiric cave-bat cyclone',
+        cause: 'devoured by the final vampiric cave-bat cyclone',
+        useStr: false,
+        hasEdgeHazard: false,
       },
     ],
   },
@@ -1357,6 +1649,27 @@ export const EXTRA_ARENA_THEMES: Record<
             `${n} sprints along an upper switchback and clears ${loc} completely unharmed.`,
           secondaryEffect: 'avalanche_crush',
         },
+        {
+          id: 'fire_storm',
+          loc: 'forest',
+          eventName: 'Timberline Snow-Slab Avalanche',
+          bannerKey: 'alpine_avalanche',
+          effectKind: 'avalanche',
+          verbDeath: 'buried alive beneath the Timberline Snow-Slab Avalanche',
+          introText:
+            'A cannon boom echoes off the peaks—an overhanging snow cornice fractures and thunders through the Pine Cliffside in a Timberline Snow-Slab Avalanche!',
+          failDetail: (n) =>
+            `${n} is swept off the slope and entombed beneath twenty feet of concrete-hard snow.`,
+          injuryKind: 'str_check',
+          strPassText: (n, loc) =>
+            `${n} braces behind a stout alpine pine and digs free of the snow-slab, escaping ${loc} battered and frozen.`,
+          strFailText: (n) =>
+            `${n} is swept cleanly off their feet by the rushing snow wall and suffocated beneath the drift.`,
+          strFailCause: 'buried alive in the Timberline Snow-Slab Avalanche',
+          escapeText: (n, loc) =>
+            `${n} traverses laterally onto bare granite and clears ${loc} untouched.`,
+          secondaryEffect: 'avalanche_crush',
+        },
       ],
       lake: [
         {
@@ -1367,15 +1680,36 @@ export const EXTRA_ARENA_THEMES: Record<
           effectKind: 'blizzard',
           verbDeath: 'frozen solid during the Gale-Force Summit Whiteout',
           introText:
-            'Hurricane-strength freezing gusts tear across the Glacial Tarn, blinding every tributary in a Gale-Force Summit Whiteout!',
+            'Hurricane-strength freezing gusts tear across the Glacial Tarn, blinding every tribute in a Gale-Force Summit Whiteout!',
           failDetail: (n) =>
             `${n} loses all visibility in the roaring sleet and freezes stiff beside the tarn.`,
           injuryKind: 'hypothermia',
-          injuryText: (n, p, _part, loc) =>
+          injuryText: (n, _p, _part, loc) =>
             `${n} fights through blinding sleet out of ${loc}, staggering away with biting hypothermia.`,
           escapeText: (n, loc) =>
             `${n} drops behind a granite windbreak and makes it out of ${loc} intact.`,
           secondaryEffect: 'hypothermia_chill',
+        },
+        {
+          id: 'tidal_wave',
+          loc: 'lake',
+          eventName: 'Glacial Tarn Dam Burst',
+          bannerKey: 'alpine_dam_burst',
+          effectKind: 'tidal',
+          verbDeath: 'swept over the cliffs by the freezing Glacial Tarn Dam Burst',
+          introText:
+            'The moraine ice-wall holding back the Glacial Tarn shatters—a roaring cascade of meltwater and jagged ice blocks explodes across the basin in a Glacial Tarn Dam Burst!',
+          failDetail: (n) =>
+            `${n} is battered by tumbling ice slabs and dragged over a rocky drop-off in the freezing flood.`,
+          injuryKind: 'str_check',
+          strPassText: (n, loc) =>
+            `${n} wedges into a granite crevice above the icy torrent and climbs out of ${loc} shivering.`,
+          strFailText: (n) =>
+            `${n} is ripped off the trail by the ice-choked floodwater and dashed against the boulders.`,
+          strFailCause: 'swept away in the Glacial Tarn Dam Burst',
+          escapeText: (n, loc) =>
+            `${n} scrambles high up the moraine wall and clears ${loc} dry.`,
+          secondaryEffect: 'ice_plunge',
         },
       ],
       field: [
@@ -1397,13 +1731,31 @@ export const EXTRA_ARENA_THEMES: Record<
             `${n} drops low off the granite spine and escapes ${loc} unscathed.`,
           secondaryEffect: 'arc_shock',
         },
+        {
+          id: 'dust_storm',
+          loc: 'field',
+          eventName: 'Razor Ice-Pellet Squall',
+          bannerKey: 'alpine_hail_squall',
+          effectKind: 'blizzard',
+          verbDeath: 'battered to death on the ridge by the Razor Ice-Pellet Squall',
+          introText:
+            'Katabatic winds scream across the Wind-Scoured Ridge, blasting fist-sized jagged hailstones horizontally in a brutal Razor Ice-Pellet Squall!',
+          failDetail: (n) =>
+            `${n} is knocked unconscious by a barrage of jagged alpine hail and freezes on the exposed stone.`,
+          injuryKind: 'blunt',
+          injuryText: (n, p, part, loc) =>
+            `${n} hunches down and sprints off ${loc}, bruised and fractured along ${p} ${part} by wind-whipped ice pellets.`,
+          escapeText: (n, loc) =>
+            `${n} slips beneath a sheltered rock overhang and clears ${loc} without injury.`,
+          secondaryEffect: 'hypothermia_chill',
+        },
       ],
     },
     finalEvents: [
       {
         id: 'blizzard',
         title: 'Hurricane Summit Gale & Crumbling Crags',
-        bannerKey: 'alpine_whiteout',
+        bannerKey: 'alpine_final_gale',
         intro:
           'Roaring hurricane-force summit winds shear away the outer mountain trails, driving every remaining tribute onto the narrow granite shelf of the Summit Altar!',
         failText: 'is torn off the freezing ridge by hurricane gusts and hurled into the abyss',
@@ -1411,7 +1763,7 @@ export const EXTRA_ARENA_THEMES: Record<
         useStr: true,
         hasEdgeHazard: true,
         edgeHazardNoun: 'the sheer freezing precipice below',
-        edgeHazardSlipTail: (v, obj, corn) =>
+        edgeHazardSlipTail: (v, _obj, corn) =>
           `Staggering in the howling gale, ${v} slips off the icy edge of ${corn} and plunges down the sheer mountain precipice, vanishing into the clouds below.`,
         edgeHazardCauseNoun: 'the sheer summit precipice',
         mercyKillEnabled: false,
@@ -1419,13 +1771,41 @@ export const EXTRA_ARENA_THEMES: Record<
       {
         id: 'birds',
         title: 'Giant Condor Mutt Flock',
-        bannerKey: 'alpine_rockslide',
+        bannerKey: 'alpine_final_condors',
         intro:
           'Screaming flocks of armored giant condor mutts dive from the peaks, herding every surviving tribute to the Summit Altar!',
         failText: 'is snatched off the ridge and torn apart by giant condor mutts',
         cause: 'mauled by giant condor mutts in the final siege',
         useStr: false,
         hasEdgeHazard: false,
+      },
+      {
+        id: 'dome',
+        title: 'Closing Glacial Ice Wall',
+        bannerKey: 'alpine_final_ice_wall',
+        intro:
+          'A towering, crackling wall of flash-frozen glacial ice advances inward from the surrounding ridges, trapping every survivor atop the Summit Altar!',
+        failText: 'is entombed solid inside the advancing glacial ice wall',
+        cause: 'frozen solid by the closing glacial ice wall',
+        useStr: true,
+        hasEdgeHazard: false,
+      },
+      {
+        id: 'mutts',
+        title: 'Frost-Tusk Yeti Pack',
+        bannerKey: 'alpine_final_yetis',
+        intro:
+          'Towering, snow-blind Frost-Tusk Yeti mutts haul themselves over every cliff face, herding all remaining survivors onto the Summit Altar!',
+        failText: 'is crushed against the granite cliff by a charging Frost-Tusk Yeti',
+        cause: 'crushed by Frost-Tusk Yeti mutts in the final siege',
+        useStr: true,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the roaring Frost-Tusk Yetis climbing the rim below',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Staggering on slick frost, ${v} slips off ${corn} straight into the waiting Frost-Tusk Yetis below, who tear ${obj} apart.`,
+        edgeHazardCauseNoun: 'the Frost-Tusk Yeti mutts',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the Frost-Tusk Yetis',
       },
     ],
   },
@@ -1629,6 +2009,24 @@ export const EXTRA_ARENA_THEMES: Record<
             `${n} sprints through the sealing bulkhead doors out of ${loc} just in time.`,
           secondaryEffect: 'ice_plunge',
         },
+        {
+          id: 'acidic_fog',
+          loc: 'forest',
+          eventName: 'Automated Bio-Sterilization Purge',
+          bannerKey: 'biodome_sterilization',
+          effectKind: 'acid_fog',
+          verbDeath: 'dissolved and asphyxiated in the Automated Bio-Sterilization Purge',
+          introText:
+            'Overhead sanitation nozzles hiss open across the Kelp Forest Chambers, flooding the glass conservatory with stinging emerald chlorine vapor in an Automated Bio-Sterilization Purge!',
+          failDetail: (n) =>
+            `${n} collapses coughing against a sealed glass tank as the corrosive sterilization mist fills their lungs.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} forces open an emergency hatch fleeing ${loc}, suffering stinging chemical burns along ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} holds their breath and sprints through a dry maintenance vent out of ${loc} unscathed.`,
+          secondaryEffect: 'smog_corrode',
+        },
       ],
       lake: [
         {
@@ -1649,13 +2047,34 @@ export const EXTRA_ARENA_THEMES: Record<
             `${n} sprints along insulated deck plating and clears ${loc} unharmed.`,
           secondaryEffect: 'arc_shock',
         },
+        {
+          id: 'monkey_mutts',
+          loc: 'lake',
+          eventName: 'Submerged Kraken-Tentacle Ambush',
+          bannerKey: 'biodome_tentacle_ambush',
+          effectKind: 'mutts',
+          verbDeath: 'dragged beneath the floor grates in the Submerged Kraken-Tentacle Ambush',
+          introText:
+            'Steel deck grates buckle upward across the Flooded Trench—barbed, bioluminescent tentacles erupt from the dark tank below in a Submerged Kraken-Tentacle Ambush!',
+          failDetail: (n) =>
+            `${n} is coiled by a barbed tentacle and dragged screaming down into the dark trench.`,
+          injuryKind: 'str_check',
+          strPassText: (n, loc) =>
+            `${n} wrenches free of a grasping tentacle and vaults clear of ${loc} bruised and panting.`,
+          strFailText: (n) =>
+            `${n} cannot break the crushing suction of the barbed tentacle and disappears beneath the water.`,
+          strFailCause: 'dragged under in the Submerged Kraken-Tentacle Ambush',
+          escapeText: (n, loc) =>
+            `${n} sprints up an overhead steel ladder and clears ${loc} untouched.`,
+          secondaryEffect: 'vine_snare',
+        },
       ],
       field: [
         {
           id: 'glass_downdraft',
           loc: 'field',
           eventName: 'Depressurization Pull',
-          bannerKey: 'biodome_walkway',
+          bannerKey: 'biodome_depressurization',
           effectKind: 'glass_storm',
           verbDeath: 'shredded by imploding dome glass during the Depressurization Pull',
           introText:
@@ -1669,13 +2088,31 @@ export const EXTRA_ARENA_THEMES: Record<
             `${n} dives behind a titanium blast door and escapes ${loc} unscathed.`,
           secondaryEffect: 'glass_downdraft',
         },
+        {
+          id: 'tornado',
+          loc: 'field',
+          eventName: 'Malfunctioning Security Turret Sweep',
+          bannerKey: 'biodome_turret_sweep',
+          effectKind: 'drones',
+          verbDeath: 'cut down along the corridor by the Malfunctioning Security Turret Sweep',
+          introText:
+            'Ceiling panels drop open along the Cracked Glass Walkway—armed Capitol security drones ignite crimson targeting beams in a Malfunctioning Security Turret Sweep!',
+          failDetail: (n) =>
+            `${n} is pinned in the open glass corridor by intersecting laser sweeps and eliminated.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} dives behind a steel support stanchion fleeing ${loc}, grazed across ${p} ${part} by a searing security bolt.`,
+          escapeText: (n, loc) =>
+            `${n} rolls under a jammed blast shutter and escapes ${loc} completely unharmed.`,
+          secondaryEffect: 'drone_sweep',
+        },
       ],
     },
     finalEvents: [
       {
         id: 'flood',
         title: 'Catastrophic Dome Fracture',
-        bannerKey: 'biodome_breach',
+        bannerKey: 'biodome_final_fracture',
         intro:
           'Red emergency lights flash as outer dome bulkheads fracture one by one—crushing ocean water floods every chamber until only the pressurized Central Airlock remains dry!',
         failText: 'is sealed behind a failing bulkhead and drowned by the collapsing ocean dome',
@@ -1691,11 +2128,39 @@ export const EXTRA_ARENA_THEMES: Record<
       {
         id: 'dome',
         title: 'Airlock Seal & Hunter-Drone Sweep',
-        bannerKey: 'biodome_arc',
+        bannerKey: 'biodome_final_drones',
         intro:
           'Outer corridors lock down in pitch-black power failure while armed Capitol aquatic hunter drones sweep inward toward the illuminated Central Airlock!',
         failText: 'is cornered in the blackout corridors and eliminated by Capitol hunter drones',
         cause: 'eliminated by aquatic hunter drones in the final lockdown',
+        useStr: false,
+        hasEdgeHazard: false,
+      },
+      {
+        id: 'lizard_mutts',
+        title: 'Abyssal Kraken Breach',
+        bannerKey: 'biodome_final_kraken_siege',
+        intro:
+          'Shattered glass hatches admit slithering packs of bio-engineered Abyssal Kraken spawn, chasing every tribute back to the Central Airlock!',
+        failText: 'is wrapped in barbed tentacles and dragged into the flooded abyss',
+        cause: 'dragged under by Abyssal Kraken spawn in the final breach',
+        useStr: true,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the thrashing Kraken tentacles below the airlock deck',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Losing balance on the wet grate, ${v} tumbles off ${corn} into the thrashing Kraken tentacles below, which drag ${obj} into the depths.`,
+        edgeHazardCauseNoun: 'the Abyssal Kraken spawn',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the Abyssal Kraken spawn',
+      },
+      {
+        id: 'blizzard',
+        title: 'Hydrothermal Vent Overpressure',
+        bannerKey: 'biodome_final_thermal_boil',
+        intro:
+          'Deep-sea thermal vents rupture beneath the outer dome sectors, filling every corridor with scalding steam until only the cooled Central Airlock is survivable!',
+        failText: 'is scalded to death by the surging hydrothermal steam wave',
+        cause: 'scalded in the final hydrothermal vent rupture',
         useStr: false,
         hasEdgeHazard: false,
       },
@@ -1898,6 +2363,24 @@ export const EXTRA_ARENA_THEMES: Record<
             `${n} vaults over a stone wall and clears ${loc} before the thorns close in.`,
           secondaryEffect: 'vine_snare',
         },
+        {
+          id: 'fire_storm',
+          loc: 'forest',
+          eventName: 'Cursed Ember-Lantern Wildfire',
+          bannerKey: 'moor_ember_fire',
+          effectKind: 'fire',
+          verbDeath: 'consumed in ghostly orange-violet flames during the Cursed Ember-Lantern Wildfire',
+          introText:
+            'Wrought-iron braziers hanging from the Deadwood Orchard shatter all at once, igniting the dry skeletal timber in a raging Cursed Ember-Lantern Wildfire!',
+          failDetail: (n) =>
+            `${n} is ringed by crackling gothic flames beneath falling deadwood limbs and incinerated.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} leaps through a burning gap in the fence escaping ${loc}, scorched along ${p} ${part} by drifting embers.`,
+          escapeText: (n, loc) =>
+            `${n} sprints through the cold mist upwind and clears ${loc} untouched.`,
+          secondaryEffect: 'dehydration',
+        },
       ],
       lake: [
         {
@@ -1918,13 +2401,31 @@ export const EXTRA_ARENA_THEMES: Record<
             `${n} follows the faint glow of lanterns uphill and escapes ${loc} unharmed.`,
           secondaryEffect: 'fever_miasma',
         },
+        {
+          id: 'tidal_wave',
+          loc: 'lake',
+          eventName: 'Freezing Black-Tarn Surge',
+          bannerKey: 'moor_tarn_surge',
+          effectKind: 'tidal',
+          verbDeath: 'dragged into the icy depths by the Freezing Black-Tarn Surge',
+          introText:
+            'The mirror-black Misty Tarn heaves violently over its mossy banks, sweeping shoreline reeds and stone markers away in a Freezing Black-Tarn Surge!',
+          failDetail: (n) =>
+            `${n} is swept off their feet by the freezing black swell and pulled under the tangled reeds.`,
+          injuryKind: 'hypothermia',
+          injuryText: (n, _p, _part, loc) =>
+            `${n} hauls themselves onto wet granite fleeing ${loc}, drenched and wracked by bitter hypothermia.`,
+          escapeText: (n, loc) =>
+            `${n} scrambles up a mossy cairn ridge and clears ${loc} dry.`,
+          secondaryEffect: 'ice_plunge',
+        },
       ],
       field: [
         {
           id: 'tornado',
           loc: 'field',
           eventName: 'Phantom Bell Stampede',
-          bannerKey: 'moor_barrows',
+          bannerKey: 'moor_bell_stampede',
           effectKind: 'swarm',
           verbDeath: 'trampled and torn apart during the Phantom Bell Stampede',
           introText:
@@ -1938,13 +2439,31 @@ export const EXTRA_ARENA_THEMES: Record<
             `${n} slips into a shallow barrow trench and clears ${loc} unscathed.`,
           secondaryEffect: 'ant_swarm',
         },
+        {
+          id: 'dust_storm',
+          loc: 'field',
+          eventName: 'Sinking Crypt Sinkhole Collapse',
+          bannerKey: 'moor_crypt_collapse',
+          effectKind: 'sinkhole',
+          verbDeath: 'swallowed by crumbling burial vaults in the Sinking Crypt Sinkhole Collapse',
+          introText:
+            'Hollow stone chambers beneath the Overgrown Barrow Fields groan and cave inward—jagged sinkholes yawn open between tilting gravestones in a Sinking Crypt Sinkhole Collapse!',
+          failDetail: (n) =>
+            `${n} plunges through collapsing turf and flagstones into a deep, bone-strewn pit.`,
+          injuryKind: 'blunt',
+          injuryText: (n, p, part, loc) =>
+            `${n} catches the lip of a collapsing crypt escaping ${loc}, wrenching and bruising ${p} ${part} on jagged stone.`,
+          escapeText: (n, loc) =>
+            `${n} leaps across solid basalt lintels and clears ${loc} unscathed.`,
+          secondaryEffect: 'sinkhole_pull',
+        },
       ],
     },
     finalEvents: [
       {
         id: 'mutts',
         title: 'Graveyard Mist & Shadow-Hound Siege',
-        bannerKey: 'moor_fog',
+        bannerKey: 'moor_final_shadow_hounds',
         intro:
           'Choking barrow mist closes in from every stone wall while packs of Spectral Dire-Hounds howl from the gloom, driving every survivor onto the steps of the Iron Mausoleum!',
         failText: 'is dragged into the swirling mist and torn apart by Spectral Dire-Hounds',
@@ -1961,12 +2480,34 @@ export const EXTRA_ARENA_THEMES: Record<
       {
         id: 'birds',
         title: 'Midnight Dire-Raven Swarm',
-        bannerKey: 'moor_deadwood',
+        bannerKey: 'moor_final_ravens',
         intro:
           'The autumn sky turns ink-black as a shrieking tempest of dire-ravens funnels every remaining tribute onto the Iron Mausoleum!',
         failText: 'is blinded and shredded by the swirling dire-raven tempest',
         cause: 'torn apart by the final dire-raven tempest',
         useStr: false,
+        hasEdgeHazard: false,
+      },
+      {
+        id: 'blizzard',
+        title: 'Closing Barrow Wraith-Mist',
+        bannerKey: 'moor_final_wraith_mist',
+        intro:
+          'An icy, howling curtain of tomb-cold wraith-mist sweeps inward over the gravestones, freezing everything outside the wrought-iron gates of the Iron Mausoleum!',
+        failText: 'is frozen stiff and lost forever in the closing barrow wraith-mist',
+        cause: 'frozen by the closing barrow wraith-mist',
+        useStr: false,
+        hasEdgeHazard: false,
+      },
+      {
+        id: 'dome',
+        title: 'Iron-Thorn Bramble Enclosure',
+        bannerKey: 'moor_final_bramble_ring',
+        intro:
+          'Writhing walls of razor-spined iron brambles burst from the peat and coil inward toward the Iron Mausoleum, shredding any tribute who lags behind!',
+        failText: 'is ensnared and torn apart by the advancing iron-thorn bramble wall',
+        cause: 'shredded by the closing iron-thorn bramble wall',
+        useStr: true,
         hasEdgeHazard: false,
       },
     ],
@@ -2177,6 +2718,24 @@ export const EXTRA_ARENA_THEMES: Record<
             `${n} races ahead of the wind-whipped flames and escapes ${loc} unharmed.`,
           secondaryEffect: 'dehydration',
         },
+        {
+          id: 'monkey_mutts',
+          loc: 'forest',
+          eventName: 'Killer-Bee Monsoon Swarm',
+          bannerKey: 'savanna_bee_swarm',
+          effectKind: 'swarm',
+          verbDeath: 'stung to death by the roaring Killer-Bee Monsoon Swarm',
+          introText:
+            'Dozens of massive engineered hives burst open across the Acacia Thicket, blanketing the thorny canopy in a deafening Killer-Bee Monsoon Swarm!',
+          failDetail: (n) =>
+            `${n} is engulfed by a buzzing golden cloud of venomous bees and collapses from anaphylactic shock.`,
+          injuryKind: 'poison',
+          injuryText: (n, p, part, loc) =>
+            `${n} bolts out of ${loc} swatting wildly, swollen and envenomed across ${p} ${part} from dozens of stings.`,
+          escapeText: (n, loc) =>
+            `${n} smears red clay over their skin and slips out of ${loc} unscathed.`,
+          secondaryEffect: 'scorpion_venom',
+        },
       ],
       lake: [
         {
@@ -2196,6 +2755,27 @@ export const EXTRA_ARENA_THEMES: Record<
           escapeText: (n, loc) =>
             `${n} retreats into a shaded granite overhang and clears ${loc} intact.`,
           secondaryEffect: 'dehydration',
+        },
+        {
+          id: 'tidal_wave',
+          loc: 'lake',
+          eventName: 'Raging Dry-Season Flash Flood',
+          bannerKey: 'savanna_flash_flood',
+          effectKind: 'tidal',
+          verbDeath: 'swept away by mud and timber in the Raging Dry-Season Flash Flood',
+          introText:
+            'Hidden upstream sluices blow open—a thundering wall of red silt and uprooted acacia logs roars through the Dwindling Watering Hole in a Raging Dry-Season Flash Flood!',
+          failDetail: (n) =>
+            `${n} is bowled over by the surging torrent of red mud and crushed against submerged boulders.`,
+          injuryKind: 'str_check',
+          strPassText: (n, loc) =>
+            `${n} clings to a gnarled baobab root above the raging mud-tide and climbs out of ${loc}.`,
+          strFailText: (n) =>
+            `${n} is torn loose by the swirling red torrent and dragged under for good.`,
+          strFailCause: 'drowned in the Raging Dry-Season Flash Flood',
+          escapeText: (n, loc) =>
+            `${n} scrambles up a red sandstone bank and escapes ${loc} completely dry.`,
+          secondaryEffect: 'monsoon_wash',
         },
       ],
       field: [
@@ -2217,13 +2797,31 @@ export const EXTRA_ARENA_THEMES: Record<
             `${n} sprints perpendicular to the dust cloud and escapes ${loc} completely unharmed.`,
           secondaryEffect: 'avalanche_crush',
         },
+        {
+          id: 'acidic_fog',
+          loc: 'field',
+          eventName: 'Blinding Red-Dust Haboob',
+          bannerKey: 'savanna_haboob',
+          effectKind: 'dust',
+          verbDeath: 'suffocated and buried by the Blinding Red-Dust Haboob',
+          introText:
+            'A towering wall of choking ochre dust rolls across the horizon at gale speed, plunging the Tallgrass Plains into suffocating twilight during a Blinding Red-Dust Haboob!',
+          failDetail: (n) =>
+            `${n} loses all breath in the stinging red grit and collapses buried beneath drifting dust.`,
+          injuryKind: 'blunt',
+          injuryText: (n, p, part, loc) =>
+            `${n} staggers blind out of ${loc}, lashed by wind-driven grit and bruising ${p} ${part} on hidden kopje rock.`,
+          escapeText: (n, loc) =>
+            `${n} wraps cloth over their face and navigates safely out of ${loc}.`,
+          secondaryEffect: 'sand_bury',
+        },
       ],
     },
     finalEvents: [
       {
         id: 'dome',
         title: 'Ring of Savanna Wildfire',
-        bannerKey: 'savanna_brushfire',
+        bannerKey: 'savanna_final_wildfire',
         intro:
           'A blazing ring of golden wildfire ignites all around the horizon, burning inward across the plains until only the elevated rock shelf of the Sunstone Mesa stands above the flames!',
         failText: 'is engulfed by the closing ring of savanna wildfire',
@@ -2239,7 +2837,7 @@ export const EXTRA_ARENA_THEMES: Record<
       {
         id: 'mutts',
         title: 'Sun-Mane Apex Lion Pride',
-        bannerKey: 'savanna_stampede',
+        bannerKey: 'savanna_final_lions',
         intro:
           'A pride of roaring Sun-Mane Apex Lions stalks inward through the golden grass from all sides, driving every surviving tribute atop the Sunstone Mesa!',
         failText: 'is pounced on and torn apart by Sun-Mane Apex Lions',
@@ -2252,6 +2850,34 @@ export const EXTRA_ARENA_THEMES: Record<
         edgeHazardCauseNoun: 'the Sun-Mane Apex Lions',
         mercyKillEnabled: true,
         mercyKillHazardLabel: 'the Sun-Mane Apex Lions',
+      },
+      {
+        id: 'birds',
+        title: 'Bone-Beak Vulture Tempest',
+        bannerKey: 'savanna_final_vulture_swarm',
+        intro:
+          'A darkening storm of iron-feathered Bone-Beak Vultures spirals down over the tallgrass, forcing every surviving tribute up onto the Sunstone Mesa!',
+        failText: 'is torn to ribbons by the descending Bone-Beak Vulture tempest',
+        cause: 'mauled by the final Bone-Beak Vulture tempest',
+        useStr: false,
+        hasEdgeHazard: false,
+      },
+      {
+        id: 'lizard_mutts',
+        title: 'Cackling Iron-Jaw Hyena Pack',
+        bannerKey: 'savanna_final_hyena_pack',
+        intro:
+          'Hundreds of cackling, cyber-jawed Hyena mutts sweep through the acacia thickets in a tightening ring, herding every remaining tribute onto the Sunstone Mesa!',
+        failText: 'is run down and torn apart by the cackling Iron-Jaw Hyena pack',
+        cause: 'mauled by the final Iron-Jaw Hyena pack',
+        useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the snapping Iron-Jaw Hyena pack below',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Staggering back on loose sandstone, ${v} slips off ${corn} into the waiting Iron-Jaw Hyena pack below, who tear ${obj} apart.`,
+        edgeHazardCauseNoun: 'the Iron-Jaw Hyena pack',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the Iron-Jaw Hyena pack',
       },
     ],
   },

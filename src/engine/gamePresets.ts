@@ -198,6 +198,76 @@ export const GAME_PRESETS: GamePresetDef[] = [
         cur
       ),
   },
+  {
+    id: 'bare_knuckle_brawl',
+    name: 'Bare-Knuckle Brawl',
+    tagline: 'Pure stripped-back hand-to-hand combat: zero weapons, zero armor, zero sponsors or events',
+    category: 'combat',
+    badgeText: 'Fists Only',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'bare_knuckle_brawl',
+        {
+          noWeaponsOrArmor: true,
+          weaponSpawns: 0,
+          armorSpawns: 0,
+          eventChance: 0,
+          weatherEventChance: 0,
+          bloodMoonChance: 0,
+          predatorMultiplier: 0,
+          biomeTwistIntensity: 'off',
+          donationThreshold: null,
+          capitolBountyOdds: 'off',
+          tributeEncounterChance: 20,
+          teamSizeCap: 2,
+          teamOddsMultiplier: 0.5,
+        },
+        cur
+      ),
+  },
+  {
+    id: 'maximum_chaos',
+    name: 'Maximum Overdrive Chaos',
+    tagline: 'As over-the-top and unhinged as possible: constant disasters, max gear, Blood Moons, Nightlock & wild drama',
+    category: 'combat',
+    badgeText: 'Unhinged',
+    recommendedBiome: 'random',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'maximum_chaos',
+        {
+          arenaThemeSelection: 'random',
+          preGameTrainingEnabled: true,
+          trainingRelationshipsEnabled: true,
+          trainingInterviewsEnabled: true,
+          trainingScoreVariance: 'wild',
+          weaponSpawns: 48,
+          armorSpawns: 32,
+          eventChance: 45,
+          randomEncounterChance: 30,
+          tributeEncounterChance: 25,
+          weatherEventChance: 35,
+          thunderstormChance: 45,
+          bloodMoonChance: 30,
+          predatorMultiplier: 5,
+          biomeTwistIntensity: 'intense',
+          capitolBountyOdds: 'frequent',
+          romanceRateMultiplier: 8,
+          horninessChance: 80,
+          cheatingEnabled: true,
+          betrayalRateMultiplier: 10,
+          teamOddsMultiplier: 4,
+          persuasionRateMultiplier: 5,
+          nightlockForAll: true,
+          donationThreshold: 40,
+          criticalInjuryLimit: 2,
+          finalEventTriggerMode: 'tributes_6',
+        },
+        cur
+      ),
+  },
 
   // Drama & Storytelling (4)
   {
@@ -391,21 +461,21 @@ export const GAME_PRESETS: GamePresetDef[] = [
       ),
   },
 
-  // Holiday Presets (8) — using the best matched biomes from all 13 arenas!
+  // Holiday Presets (8) — paired with their bespoke holiday & celebratory biomes!
   {
     id: 'holiday_new_years',
     name: "New Year's Eve Gala",
-    tagline: 'Sunken Glass Biodome ("Midnight Crystal Ball"), Pre-Game Training & high bounties',
+    tagline: 'Roaring Twenties Champagne Skyline with Pre-Game Training, glittering galas & high bounties',
     category: 'holiday',
     badgeText: 'Jan 1',
-    recommendedBiome: 'biodome',
+    recommendedBiome: 'roaring_twenties',
     buildConfig: (tpd, cur) =>
       mergePreset(
         tpd,
         'holiday_new_years',
         {
-          arenaThemeId: 'biodome',
-          arenaThemeSelection: 'biodome',
+          arenaThemeId: 'roaring_twenties',
+          arenaThemeSelection: 'roaring_twenties',
           preGameTrainingEnabled: true,
           donationThreshold: getDefaultDonationThreshold(tpd, true),
           eventChance: 15,
@@ -418,19 +488,19 @@ export const GAME_PRESETS: GamePresetDef[] = [
   {
     id: 'holiday_valentines',
     name: "Valentine's Day",
-    tagline: 'Clockwork Archipelago getaway with soaring romances, passion & persuasion',
+    tagline: 'Rose-Thorn Château & Hedge Labyrinth with soaring romances, passion & persuasion',
     category: 'holiday',
     badgeText: 'Feb 14',
-    recommendedBiome: 'archipelago',
+    recommendedBiome: 'rose_chateau',
     buildConfig: (tpd, cur) =>
       mergePreset(
         tpd,
         'holiday_valentines',
         {
-          arenaThemeId: 'archipelago',
-          arenaThemeSelection: 'archipelago',
-          romanceRateMultiplier: 4,
-          horninessChance: 65,
+          arenaThemeId: 'rose_chateau',
+          arenaThemeSelection: 'rose_chateau',
+          romanceRateMultiplier: 5,
+          horninessChance: 70,
           persuasionRateMultiplier: 2,
         },
         cur
@@ -439,19 +509,19 @@ export const GAME_PRESETS: GamePresetDef[] = [
   {
     id: 'holiday_st_patricks',
     name: "St. Patrick's Day",
-    tagline: 'Emerald Tropical Jungle with heavy rain, lucky encounters & boosted alliances',
+    tagline: 'Emerald Leprechaun Isles with lucky gold encounters, heavy rain & boosted alliances',
     category: 'holiday',
     badgeText: 'Mar 17',
-    recommendedBiome: 'jungle',
+    recommendedBiome: 'leprechaun_isles',
     buildConfig: (tpd, cur) =>
       mergePreset(
         tpd,
         'holiday_st_patricks',
         {
-          arenaThemeId: 'jungle',
-          arenaThemeSelection: 'jungle',
+          arenaThemeId: 'leprechaun_isles',
+          arenaThemeSelection: 'leprechaun_isles',
           rainChance: 25,
-          randomEncounterChance: 15,
+          randomEncounterChance: 20,
           teamOddsMultiplier: 2,
           donationThreshold: Math.max(40, getDefaultDonationThreshold(tpd, false) - 10),
         },
@@ -461,18 +531,18 @@ export const GAME_PRESETS: GamePresetDef[] = [
   {
     id: 'holiday_easter',
     name: 'Easter Spring Hunt',
-    tagline: 'Classic Woodland spring hunt with frequent surprise finds & generous sponsor eggs',
+    tagline: 'Springtime Candy & Egg Wonderland with frequent surprise finds & generous sponsor drops',
     category: 'holiday',
     badgeText: 'Spring',
-    recommendedBiome: 'classic',
+    recommendedBiome: 'candy_wonderland',
     buildConfig: (tpd, cur) =>
       mergePreset(
         tpd,
         'holiday_easter',
         {
-          arenaThemeId: 'classic',
-          arenaThemeSelection: 'classic',
-          randomEncounterChance: 20,
+          arenaThemeId: 'candy_wonderland',
+          arenaThemeSelection: 'candy_wonderland',
+          randomEncounterChance: 25,
           donationThreshold: Math.max(40, getDefaultDonationThreshold(tpd, false) - 15),
         },
         cur
@@ -480,21 +550,22 @@ export const GAME_PRESETS: GamePresetDef[] = [
   },
   {
     id: 'holiday_fourth_of_july',
-    name: 'Fourth of July Fireworks',
-    tagline: 'Volcanic Caldera spectacle with booming ash-lightning storms, events & intense twists',
+    name: 'Fourth of July Warzone',
+    tagline: 'High-firepower Warzone arena with military firearms, artillery bombardments & thunderous skies',
     category: 'holiday',
     badgeText: 'Jul 4',
-    recommendedBiome: 'volcano',
+    recommendedBiome: 'warzone',
     buildConfig: (tpd, cur) =>
       mergePreset(
         tpd,
         'holiday_fourth_of_july',
         {
-          arenaThemeId: 'volcano',
-          arenaThemeSelection: 'volcano',
+          arenaThemeId: 'warzone',
+          arenaThemeSelection: 'warzone',
           eventChance: 20,
           thunderstormChance: 40,
           biomeTwistIntensity: 'intense',
+          weaponSpawns: Math.min(48, Math.round(getDefaultSimulationConfig(tpd).weaponSpawns * 1.4)),
         },
         cur
       ),
@@ -502,17 +573,17 @@ export const GAME_PRESETS: GamePresetDef[] = [
   {
     id: 'holiday_halloween',
     name: 'Halloween Haunt',
-    tagline: 'Haunted Autumn Moor with dense mist, Blood Moons, feral beasts & eerie betrayals',
+    tagline: 'Cursed Harvest Fairground with Blood Moons, haunted attractions, feral beasts & betrayals',
     category: 'holiday',
     badgeText: 'Oct 31',
-    recommendedBiome: 'moor',
+    recommendedBiome: 'cursed_fairground',
     buildConfig: (tpd, cur) =>
       mergePreset(
         tpd,
         'holiday_halloween',
         {
-          arenaThemeId: 'moor',
-          arenaThemeSelection: 'moor',
+          arenaThemeId: 'cursed_fairground',
+          arenaThemeSelection: 'cursed_fairground',
           bloodMoonChance: 15,
           predatorMultiplier: 1.5,
           betrayalRateMultiplier: 4,
@@ -545,17 +616,17 @@ export const GAME_PRESETS: GamePresetDef[] = [
   {
     id: 'holiday_christmas',
     name: 'Christmas Wonderland',
-    tagline: 'Frozen Tundra snowfall with generous Capitol gift drops & frosty weather events',
+    tagline: "North Pole / Santa's Workshop with festive gift drops, snowfall & toy-factory chaos",
     category: 'holiday',
     badgeText: 'Dec 25',
-    recommendedBiome: 'tundra',
+    recommendedBiome: 'north_pole',
     buildConfig: (tpd, cur) =>
       mergePreset(
         tpd,
         'holiday_christmas',
         {
-          arenaThemeId: 'tundra',
-          arenaThemeSelection: 'tundra',
+          arenaThemeId: 'north_pole',
+          arenaThemeSelection: 'north_pole',
           donationThreshold: Math.max(40, getDefaultDonationThreshold(tpd, false) - 20),
           rainChance: 25,
           weatherEventChance: 20,

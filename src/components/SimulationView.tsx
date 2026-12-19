@@ -213,7 +213,7 @@ function FormattedChronicleText({
           title={`Inspect ${tribute.name} at this moment`}
           style={{ color: previouslyDead ? '#94A3B8' : liveColor }}
           className={`inline font-bold hover:underline cursor-pointer align-baseline ${
-            previouslyDead ? 'line-through opacity-85' : revealedDead ? 'opacity-90' : ''
+            previouslyDead ? 'opacity-85' : revealedDead ? 'opacity-90' : ''
           }`}
         >
           {matchedName}

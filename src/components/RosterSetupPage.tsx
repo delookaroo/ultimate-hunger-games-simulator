@@ -34,7 +34,11 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { ARENA_THEME_LIST } from '../engine/arenaThemes';
+import {
+  ARENA_THEME_LIST,
+  ORIGINAL_FIVE_BIOME_IDS,
+  getArenaTheme,
+} from '../engine/arenaThemes';
 import {
   GAME_PRESETS,
   GAME_PRESET_CATEGORIES,
@@ -728,6 +732,9 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   const [loadSavedQuery, setLoadSavedQuery] = useState('');
   const [presetPanelOpen, setPresetPanelOpen] = useState(false);
   const [presetCategory, setPresetCategory] = useState<'all' | GamePresetCategory>('all');
+  const [showAllBiomes, setShowAllBiomes] = useState(false);
+  const [expandBiomeDescriptions, setExpandBiomeDescriptions] = useState(false);
+  const [biomeSearch, setBiomeSearch] = useState('');
 
   const activePreset = getGamePresetById(simConfig.activePresetId);
   const applyGamePreset = (presetId: string) => {
@@ -1518,16 +1525,20 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 <Upload className="w-3.5 h-3.5 text-[#D4AF37]" />
                 Upload Roster (.txt)
               </button>
-              {!allReady && (
-                <button
-                  type="button"
-                  onClick={onAutoFillRemaining}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Dices className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  Auto-Fill Remaining
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={allReady}
+                onClick={onAutoFillRemaining}
+                title={allReady ? 'All tribute slots are already filled' : 'Auto-fill all remaining empty slots'}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium bg-[#0F1419] border rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                  allReady
+                    ? 'border-[#2A3441]/50 text-[#64748B] opacity-45 cursor-not-allowed'
+                    : 'text-[#E6ECF2] border-[#2A3441] hover:border-[#D4AF37]/60 cursor-pointer'
+                }`}
+              >
+                <Dices className={`w-3.5 h-3.5 ${allReady ? 'text-[#64748B]' : 'text-[#D4AF37]'}`} />
+                Auto-Fill Remaining
+              </button>
               {onPopulateVictorQuell && (
                 <button
                   type="button"
@@ -1754,89 +1765,197 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
           </div>
 
           {/* Arena Theme / Setting Selector */}
-          <div className="pt-3 border-t border-[#2A3441]/80 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#F8FAFC]">
-                <Compass className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span>Arena Setting &amp; Biome ({ARENA_THEME_LIST.length})</span>
-              </div>
-              <span className="text-[11px] text-[#94A3B8]">
-                Unique weapons, combat traits, crafting, wildlife, hazards, arena events &amp; unlockable biome themes
-              </span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-7 gap-2">
-              {ARENA_THEME_LIST.map((theme) => {
-                const isRandomSelected = simConfig.arenaThemeSelection === 'random';
-                const active =
-                  !isRandomSelected && (simConfig.arenaThemeId ?? 'classic') === theme.id;
-                return (
-                  <button
-                    key={theme.id}
-                    type="button"
-                    onClick={() =>
-                      onChangeSimConfig({
-                        ...simConfig,
-                        arenaThemeSelection: theme.id,
-                        arenaThemeId: theme.id,
-                      })
-                    }
-                    aria-pressed={active}
-                    className={`text-left px-2.5 py-2 rounded-lg border transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F8FAFC]'
-                        : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/50'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span className="text-xs font-semibold truncate">
-                        {theme.name}
-                      </span>
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{
-                          backgroundColor: theme.accentHex,
-                          opacity: active ? 1 : 0.65,
-                        }}
-                      />
-                    </div>
-                    <p className="text-[10px] text-[#94A3B8] truncate mt-0.5">
-                      {theme.tagline}
-                    </p>
-                  </button>
-                );
-              })}
+          {(() => {
+            const isRandomSelected = simConfig.arenaThemeSelection === 'random';
+            const activeBiomeId = simConfig.arenaThemeId ?? 'classic';
+            const activeBiomeDef = getArenaTheme(activeBiomeId);
+            const isOriginalFive = ORIGINAL_FIVE_BIOME_IDS.includes(activeBiomeId);
+            const normalizedBiomeQuery = biomeSearch.trim().toLowerCase();
+            const originalFiveThemes = ARENA_THEME_LIST.filter((t) =>
+              ORIGINAL_FIVE_BIOME_IDS.includes(t.id)
+            );
+            const displayedBiomes = showAllBiomes
+              ? ARENA_THEME_LIST.filter((t) => {
+                  if (!normalizedBiomeQuery) return true;
+                  return (
+                    t.name.toLowerCase().includes(normalizedBiomeQuery) ||
+                    t.tagline.toLowerCase().includes(normalizedBiomeQuery) ||
+                    t.description.toLowerCase().includes(normalizedBiomeQuery)
+                  );
+                })
+              : originalFiveThemes;
 
-              {/* Random Biome Selector */}
-              <button
-                type="button"
-                onClick={() =>
-                  onChangeSimConfig({
-                    ...simConfig,
-                    arenaThemeSelection: 'random',
-                  })
-                }
-                aria-pressed={simConfig.arenaThemeSelection === 'random'}
-                className={`text-left px-2.5 py-2 rounded-lg border transition-colors cursor-pointer ${
-                  simConfig.arenaThemeSelection === 'random'
-                    ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F8FAFC]'
-                    : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/50'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="text-xs font-semibold truncate inline-flex items-center gap-1">
-                    <Dices className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                    Random Biome
-                  </span>
-                  {simConfig.arenaThemeSelection === 'random' && (
-                    <span className="w-2 h-2 rounded-full shrink-0 bg-[#D4AF37]" />
-                  )}
+            return (
+              <div className="pt-3 border-t border-[#2A3441]/80 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[#F8FAFC]">
+                      <Compass className="w-3.5 h-3.5 text-[#D4AF37]" />
+                      <span>Arena Setting &amp; Biome ({ARENA_THEME_LIST.length})</span>
+                    </div>
+                    {!showAllBiomes && !isRandomSelected && !isOriginalFive && (
+                      <span
+                        className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2 py-0.5 rounded-md border bg-[#D4AF37]/15 border-[#D4AF37]/60 text-[#FDE68A]"
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: activeBiomeDef.accentHex }}
+                        />
+                        Selected: {activeBiomeDef.name}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeSimConfig({
+                          ...simConfig,
+                          arenaThemeSelection: 'random',
+                        })
+                      }
+                      aria-pressed={isRandomSelected}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded-lg border transition-colors cursor-pointer ${
+                        isRandomSelected
+                          ? 'bg-[#D4AF37]/20 border-[#D4AF37] text-[#FDE68A]'
+                          : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
+                      }`}
+                    >
+                      <Dices className="w-3.5 h-3.5 text-[#D4AF37]" />
+                      Random Biome
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setExpandBiomeDescriptions((v) => !v)}
+                      aria-pressed={expandBiomeDescriptions}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium rounded-lg border transition-colors cursor-pointer ${
+                        expandBiomeDescriptions
+                          ? 'bg-[#D4AF37]/15 border-[#D4AF37]/70 text-[#FDE68A]'
+                          : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
+                      }`}
+                    >
+                      <Eye className="w-3.5 h-3.5 text-[#D4AF37]" />
+                      {expandBiomeDescriptions ? 'Compact Descriptions' : 'Expand Descriptions'}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowAllBiomes((v) => !v)}
+                      aria-expanded={showAllBiomes}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-[#D4AF37]/60 bg-[#0F1419] text-[#F8FAFC] hover:bg-[#D4AF37]/15 transition-colors cursor-pointer"
+                    >
+                      {showAllBiomes ? (
+                        <>
+                          <ChevronUp className="w-3.5 h-3.5 text-[#D4AF37]" />
+                          Original 5 Only
+                        </>
+                      ) : (
+                        <>
+                          <ChevronDown className="w-3.5 h-3.5 text-[#D4AF37]" />
+                          More Biomes (+{ARENA_THEME_LIST.length - originalFiveThemes.length})
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
-                <p className="text-[10px] text-[#94A3B8] truncate mt-0.5">
-                  Surprise arena at launch
-                </p>
-              </button>
-            </div>
-          </div>
+
+                {showAllBiomes && (
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={biomeSearch}
+                      onChange={(e) => setBiomeSearch(e.target.value)}
+                      placeholder={`Search all ${ARENA_THEME_LIST.length} biomes (e.g. Warzone, North Pole, Cyberpunk, Camelot, Egypt, Candyland...)`}
+                      className="w-full pl-8 pr-8 py-1.5 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#D4AF37]"
+                    />
+                    {biomeSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setBiomeSearch('')}
+                        aria-label="Clear biome search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-white cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                  {displayedBiomes.map((theme) => {
+                    const active = !isRandomSelected && activeBiomeId === theme.id;
+                    return (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        onClick={() =>
+                          onChangeSimConfig({
+                            ...simConfig,
+                            arenaThemeSelection: theme.id,
+                            arenaThemeId: theme.id,
+                          })
+                        }
+                        aria-pressed={active}
+                        className={`text-left px-2.5 py-2 rounded-lg border transition-colors cursor-pointer flex flex-col justify-start ${
+                          active
+                            ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F8FAFC]'
+                            : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1.5 w-full">
+                          <span
+                            className={`text-xs font-semibold ${
+                              expandBiomeDescriptions ? '' : 'truncate'
+                            }`}
+                          >
+                            {theme.name}
+                          </span>
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{
+                              backgroundColor: theme.accentHex,
+                              opacity: active ? 1 : 0.65,
+                            }}
+                          />
+                        </div>
+                        <p
+                          className={`text-[10px] text-[#94A3B8] mt-0.5 ${
+                            expandBiomeDescriptions ? 'leading-snug' : 'truncate'
+                          }`}
+                        >
+                          {theme.tagline}
+                        </p>
+                        {expandBiomeDescriptions && (
+                          <div className="mt-1.5 pt-1.5 border-t border-[#2A3441]/70 space-y-1">
+                            <p className="text-[10px] text-[#CBD5E1] leading-snug">
+                              {theme.description}
+                            </p>
+                            {theme.uniqueMechanics && (
+                              <p className="text-[10px] text-[#FDE68A]/90 leading-snug">
+                                <span className="font-semibold">
+                                  {theme.uniqueMechanics.passiveTwist?.label ?? 'Biome Twist'}:
+                                </span>{' '}
+                                {theme.uniqueMechanics.guideSummary.weatherAndTwists}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {showAllBiomes && displayedBiomes.length === 0 && (
+                  <p className="text-xs text-[#94A3B8] text-center py-3">
+                    No biomes match &ldquo;{biomeSearch}&rdquo;.
+                  </p>
+                )}
+              </div>
+            );
+          })()}
 
           {victorQuellBlocked && (
             <div
@@ -3614,6 +3733,26 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   </div>
                   <div className="text-[11px] text-[#94A3B8]">
                     All tributes start with nightlock berries and always recognize them regardless of INT (default: Off)
+                  </div>
+                </div>
+              </label>
+
+              {/* 20b. Hand-to-Hand Only (No Weapons or Armor) */}
+              <label className="flex items-start gap-3 p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={Boolean(simConfig.noWeaponsOrArmor)}
+                  onChange={(e) =>
+                    updateConfig('noWeaponsOrArmor', e.target.checked)
+                  }
+                  className="mt-0.5 w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                />
+                <div className="space-y-0.5">
+                  <div className="text-xs font-semibold text-[#F8FAFC]">
+                    Hand-to-Hand Only (No Weapons or Armor)
+                  </div>
+                  <div className="text-[11px] text-[#94A3B8]">
+                    Disables all weapon/armor spawns, scavenging, crafting, and sponsor gear drops—pure unarmed combat (default: Off)
                   </div>
                 </div>
               </label>

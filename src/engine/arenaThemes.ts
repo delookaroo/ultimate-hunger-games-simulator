@@ -5,6 +5,12 @@ import {
   LocationId,
 } from './types';
 import { EXTRA_ARENA_THEMES } from './extraArenaThemes';
+import {
+  ALL_MEGA_BIOMES,
+  MEGA_ARENA_THEMES,
+  MEGA_ARMOR_OVERRIDES,
+  MEGA_WEAPON_OVERRIDES,
+} from './biomes';
 
 export type BiomeLocationIconId =
   | 'cornucopia'
@@ -230,6 +236,41 @@ export interface ArenaThemeDef {
   };
   arenaEvents: Record<'forest' | 'lake' | 'field', BiomeAreaEventDef[]>;
   finalEvents: BiomeFinalEventDef[];
+  uniqueMechanics?: BiomeUniqueMechanics;
+}
+
+export interface BiomeUniqueMechanics {
+  /** Craftable INT 2+ item unique to this biome */
+  craftable: {
+    itemName: string;
+    bonusType: 'combat_edge' | 'weather_shield' | 'stealth_cloak' | 'antidote_kit' | 'hazard_ward';
+    bonusSummary: string;
+    craftLog: (tributeName: string, poss: string) => string;
+  };
+  /** Signature passive biome twist evaluated in simulation */
+  passiveTwist?: {
+    id:
+      | 'freezing_chill'
+      | 'heat_drain'
+      | 'electric_armor_shock'
+      | 'toxic_infection'
+      | 'low_gravity_leap'
+      | 'sanctity_madness'
+      | 'high_lethality_firearms'
+      | 'arcane_surge'
+      | 'undead_dread'
+      | 'bounty_sponsors'
+      | 'sugar_rush'
+      | 'clockwork_pulse'
+      | 'salt_dehydration';
+    label: string;
+  };
+  /** Mechanics Guide documentation fields */
+  guideSummary: {
+    crafting: string;
+    weatherAndTwists: string;
+    specialNotes: string;
+  };
 }
 
 const BASE_ARENA_THEMES: Record<
@@ -2222,7 +2263,16 @@ const BASE_ARENA_THEMES: Record<
 export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
   ...BASE_ARENA_THEMES,
   ...EXTRA_ARENA_THEMES,
-};
+  ...(MEGA_ARENA_THEMES as Record<string, ArenaThemeDef>),
+} as Record<ArenaThemeId, ArenaThemeDef>;
+
+export const ORIGINAL_FIVE_BIOME_IDS: ArenaThemeId[] = [
+  'classic',
+  'desert',
+  'tundra',
+  'jungle',
+  'ruins',
+];
 
 export const ARENA_THEME_LIST: ArenaThemeDef[] = [
   ARENA_THEMES.classic,
@@ -2238,6 +2288,7 @@ export const ARENA_THEME_LIST: ArenaThemeDef[] = [
   ARENA_THEMES.biodome,
   ARENA_THEMES.moor,
   ARENA_THEMES.savanna,
+  ...ALL_MEGA_BIOMES.map((b) => b.themeDef),
 ];
 
 export function getArenaTheme(themeId?: ArenaThemeId): ArenaThemeDef {
@@ -2274,14 +2325,17 @@ export function getFinalEventDef(
   );
 }
 
-export const BIOME_WEAPON_OVERRIDES: Record<ArenaThemeId, Partial<Record<string, string>>> = {
+export const BIOME_WEAPON_OVERRIDES: Record<
+  ArenaThemeId,
+  Partial<Record<string, string | string[]>>
+> = {
   classic: {},
   desert: {
-    mace: 'war_club',
-    sickle: 'crescent_sickle',
-    shortsword: 'scimitar',
-    longsword: 'khopesh',
-    rapier: 'jambiya',
+    mace: ['war_club', 'mace'],
+    sickle: ['crescent_sickle', 'sickle'],
+    shortsword: ['scimitar', 'shortsword'],
+    longsword: ['khopesh', 'longsword'],
+    rapier: ['jambiya', 'rapier'],
   },
   tundra: {
     mace: 'ice_pick',
@@ -2303,79 +2357,80 @@ export const BIOME_WEAPON_OVERRIDES: Record<ArenaThemeId, Partial<Record<string,
     rapier: 'rebar_shiv',
   },
   volcano: {
-    longsword: 'obsidian_greatsword',
-    battleaxe: 'obsidian_greatsword',
-    trident: 'magma_spear',
-    spear: 'basalt_maul',
-    mace: 'basalt_maul',
-    rapier: 'volcanic_kris',
-    daggers: 'volcanic_kris',
-    javelin: 'cinder_bolas',
+    longsword: ['obsidian_greatsword', 'longsword'],
+    battleaxe: ['obsidian_greatsword', 'battleaxe'],
+    trident: ['magma_spear', 'trident'],
+    spear: ['basalt_maul', 'spear'],
+    mace: ['basalt_maul', 'war_club'],
+    rapier: ['volcanic_kris', 'daggers'],
+    daggers: ['volcanic_kris', 'daggers'],
+    javelin: ['cinder_bolas', 'javelin'],
   },
   archipelago: {
-    trident: 'coral_trident',
-    spear: 'shark_tooth_club',
-    mace: 'shark_tooth_club',
-    shortsword: 'barnacle_cutlass',
-    javelin: 'weighted_net_spear',
-    crossbow: 'harpoon_speargun',
+    trident: ['coral_trident', 'trident'],
+    spear: ['shark_tooth_club', 'spear'],
+    mace: ['shark_tooth_club', 'mace'],
+    shortsword: ['barnacle_cutlass', 'machete'],
+    javelin: ['weighted_net_spear', 'javelin'],
+    crossbow: ['harpoon_speargun', 'crossbow'],
   },
   bayou: {
-    longsword: 'gator_jaw_cleaver',
-    battleaxe: 'gator_jaw_cleaver',
-    spear: 'swamp_pitchfork',
-    bow: 'bog_venom_blowpipe',
-    mace: 'bayou_hatchet',
-    sickle: 'bayou_hatchet',
-    javelin: 'frog_gig',
+    longsword: ['gator_jaw_cleaver', 'heavy_machete'],
+    battleaxe: ['gator_jaw_cleaver', 'battleaxe'],
+    spear: ['swamp_pitchfork', 'spear'],
+    bow: ['bog_venom_blowpipe', 'bow'],
+    mace: ['bayou_hatchet', 'mace'],
+    sickle: ['bayou_hatchet', 'sickle'],
+    javelin: ['frog_gig', 'javelin'],
   },
   cavern: {
-    longsword: 'quartz_halberd',
-    battleaxe: 'quartz_halberd',
-    javelin: 'crystal_kunai',
-    daggers: 'crystal_kunai',
-    spear: 'miners_pickaxe',
-    trident: 'spore_lance',
-    mace: 'stalactite_club',
+    longsword: ['quartz_halberd', 'longsword'],
+    battleaxe: ['quartz_halberd', 'battleaxe'],
+    javelin: ['crystal_kunai', 'javelin'],
+    daggers: ['crystal_kunai', 'daggers'],
+    spear: ['miners_pickaxe', 'spear'],
+    trident: ['spore_lance', 'trident'],
+    mace: ['stalactite_club', 'mace'],
   },
   alpine: {
-    spear: 'glacial_climbing_axe',
-    mace: 'glacial_climbing_axe',
-    shortsword: 'alpenstock_pike',
-    rapier: 'frost_kukri',
-    daggers: 'frost_kukri',
-    battleaxe: 'avalanche_warhammer',
-    longsword: 'avalanche_warhammer',
-    crossbow: 'wind_recurve',
+    spear: ['glacial_climbing_axe', 'spear'],
+    mace: ['glacial_climbing_axe', 'ice_pick'],
+    shortsword: ['alpenstock_pike', 'shortsword'],
+    rapier: ['frost_kukri', 'frost_stiletto'],
+    daggers: ['frost_kukri', 'daggers'],
+    battleaxe: ['avalanche_warhammer', 'frost_battleaxe'],
+    longsword: ['avalanche_warhammer', 'longsword'],
+    crossbow: ['wind_recurve', 'bow'],
   },
   biodome: {
-    shortsword: 'arc_baton',
-    crossbow: 'pressurized_harpoon',
-    longsword: 'glass_claymore',
-    battleaxe: 'glass_claymore',
-    rapier: 'titanium_dive_knife',
-    daggers: 'titanium_dive_knife',
-    trident: 'taser_trident',
+    shortsword: ['arc_baton', 'shortsword'],
+    crossbow: ['pressurized_harpoon', 'crossbow'],
+    longsword: ['glass_claymore', 'longsword'],
+    battleaxe: ['glass_claymore', 'battleaxe'],
+    rapier: ['titanium_dive_knife', 'rapier'],
+    daggers: ['titanium_dive_knife', 'daggers'],
+    trident: ['taser_trident', 'trident'],
   },
   moor: {
-    longsword: 'grave_scythe',
-    battleaxe: 'grave_scythe',
-    spear: 'lantern_flail',
-    mace: 'lantern_flail',
-    daggers: 'barrow_dirk',
-    rapier: 'silver_rapier',
-    crossbow: 'thornwood_longbow',
+    longsword: ['grave_scythe', 'longsword'],
+    battleaxe: ['grave_scythe', 'battleaxe'],
+    spear: ['lantern_flail', 'spear'],
+    mace: ['lantern_flail', 'mace'],
+    daggers: ['barrow_dirk', 'daggers'],
+    rapier: ['silver_rapier', 'rapier'],
+    crossbow: ['thornwood_longbow', 'bow'],
   },
   savanna: {
-    shortsword: 'assegai_spear',
-    spear: 'assegai_spear',
-    mace: 'knobkerrie',
-    longsword: 'acacia_warblade',
-    battleaxe: 'acacia_warblade',
-    javelin: 'hunting_boomerang',
-    bow: 'sun_hunting_bow',
+    shortsword: ['assegai_spear', 'shortsword'],
+    spear: ['assegai_spear', 'spear'],
+    mace: ['knobkerrie', 'war_club'],
+    longsword: ['acacia_warblade', 'scimitar'],
+    battleaxe: ['acacia_warblade', 'battleaxe'],
+    javelin: ['hunting_boomerang', 'javelin'],
+    bow: ['sun_hunting_bow', 'bow'],
   },
-};
+  ...(MEGA_WEAPON_OVERRIDES as Record<string, Partial<Record<string, string | string[]>>>),
+} as unknown as Record<ArenaThemeId, Partial<Record<string, string | string[]>>>;
 
 export const BIOME_ARMOR_OVERRIDES: Record<ArenaThemeId, Partial<Record<string, string>>> = {
   classic: {},
@@ -2443,14 +2498,64 @@ export const BIOME_ARMOR_OVERRIDES: Record<ArenaThemeId, Partial<Record<string, 
     leather: 'wildebeest_vest',
     chainmail: 'bronze_sun_scale',
   },
-};
+  ...(MEGA_ARMOR_OVERRIDES as Record<string, Partial<Record<string, string>>>),
+} as unknown as Record<ArenaThemeId, Partial<Record<string, string>>>;
+
+const CORNUCOPIA_BASE_WEAPON_SLOTS = [
+  'mace',
+  'sickle',
+  'throwing_axes',
+  'spear',
+  'longsword',
+  'battleaxe',
+  'daggers',
+  'javelin',
+  'rapier',
+  'bow',
+  'crossbow',
+  'shortsword',
+  'trident',
+] as const;
 
 export function resolveBiomeWeaponId(
   baseWeaponId: string,
   themeId?: ArenaThemeId
 ): string {
   const biome = themeId ?? 'classic';
-  return BIOME_WEAPON_OVERRIDES[biome]?.[baseWeaponId] ?? baseWeaponId;
+  const entry = BIOME_WEAPON_OVERRIDES[biome]?.[baseWeaponId];
+  if (!entry) return baseWeaponId;
+  if (Array.isArray(entry)) {
+    return entry[Math.floor(Math.random() * entry.length)] ?? baseWeaponId;
+  }
+  return entry;
+}
+
+/** Returns all unique weapon IDs that can spawn in a given biome (signature + compatible shared weapons) */
+export function getBiomeWeaponPoolIds(themeId?: ArenaThemeId): {
+  signature: string[];
+  shared: string[];
+} {
+  const biome = themeId ?? 'classic';
+  const overrides = BIOME_WEAPON_OVERRIDES[biome] ?? {};
+  const signatureSet = new Set<string>();
+  const sharedSet = new Set<string>();
+  const baseSet = new Set<string>(CORNUCOPIA_BASE_WEAPON_SLOTS);
+
+  for (const slot of CORNUCOPIA_BASE_WEAPON_SLOTS) {
+    const entry = overrides[slot];
+    if (!entry) {
+      sharedSet.add(slot);
+    } else if (Array.isArray(entry)) {
+      for (const wId of entry) {
+        if (baseSet.has(wId)) sharedSet.add(wId);
+        else signatureSet.add(wId);
+      }
+    } else {
+      if (baseSet.has(entry)) sharedSet.add(entry);
+      else signatureSet.add(entry);
+    }
+  }
+  return { signature: Array.from(signatureSet), shared: Array.from(sharedSet) };
 }
 
 export function resolveBiomeArmorId(

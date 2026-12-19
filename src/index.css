@@ -759,6 +759,56 @@ html[data-site-theme="sci_fi"] header {
   box-shadow: 0 1px 22px rgba(0, 240, 255, 0.14);
 }
 
+/* Vaporwave / Outrun neon sunset horizon glow */
+html[data-site-theme="vaporwave_outrun"] header {
+  box-shadow: 0 1px 24px rgba(255, 42, 133, 0.25), 0 0 14px rgba(0, 245, 212, 0.14);
+}
+
+/* Comic Book / Pop Art bold ink frames & hard halftone drop shadow */
+html[data-site-theme="comic_pop_art"] .rounded-xl,
+html[data-site-theme="comic_pop_art"] .rounded-lg {
+  border-width: 2px;
+  box-shadow: 3px 3px 0px #171717;
+}
+html[data-site-theme="comic_pop_art"] h1,
+html[data-site-theme="comic_pop_art"] h2 {
+  letter-spacing: 0.04em;
+}
+
+/* Matrix CRT Terminal crisp phosphor edges & subtle scanline glow */
+html[data-site-theme="matrix_terminal"] .rounded-xl,
+html[data-site-theme="matrix_terminal"] .rounded-lg {
+  border-radius: 3px !important;
+}
+html[data-site-theme="matrix_terminal"] header {
+  box-shadow: 0 1px 18px rgba(34, 197, 94, 0.22);
+}
+
+/* Architect's Blueprint subtle engineering drafting grid */
+html[data-site-theme="architect_blueprint"] body {
+  background-image:
+    linear-gradient(rgba(147, 197, 253, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(147, 197, 253, 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+html[data-site-theme="architect_blueprint"] .rounded-xl,
+html[data-site-theme="architect_blueprint"] .rounded-lg {
+  border-radius: 3px !important;
+}
+
+/* Art Deco Gatsby crisp geometric corners & gilded trim */
+html[data-site-theme="art_deco_gatsby"] .rounded-xl {
+  border-radius: 4px !important;
+}
+html[data-site-theme="art_deco_gatsby"] header {
+  box-shadow: 0 1px 16px rgba(229, 193, 88, 0.18);
+}
+
+/* 1940s Film Noir crisp silver-screen contrast */
+html[data-site-theme="film_noir"] .rounded-xl {
+  border-radius: 4px !important;
+}
+
 /* New biome arena event atmospheric animations */
 @keyframes auroraCurtainDrift {
   0%, 100% {

@@ -182,10 +182,48 @@ function PumpkinIcon({ className, color = '#F97316' }: { className: string; colo
 function CrossedScythesIcon({ className }: { className: string }) {
   return (
     <svg {...svgProps(className, 'Crossed Scythes Combat')}>
-      <path d="M5 20 18 5" stroke="#EF4444" strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M18 5c-4.5-1.5-8.5.5-10.5 3.5 3.2-.5 6-.2 8.2 1.2" fill="#EF4444" fillOpacity="0.22" stroke="#EF4444" strokeWidth="1.6" strokeLinejoin="round" />
-      <path d="M19 20 6 5" stroke="#F97316" strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M6 5c4.5-1.5 8.5.5 10.5 3.5-3.2-.5-6-.2-8.2 1.2" fill="#F97316" fillOpacity="0.22" stroke="#F97316" strokeWidth="1.6" strokeLinejoin="round" />
+      {/* Left-to-top-right scythe handle + outward-sweeping right crescent blade */}
+      <path
+        d="M5 21 L17 5.5"
+        stroke="#EA580C"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+      />
+      <path
+        d="M9.6 15.2 L7.8 14.1"
+        stroke="#EA580C"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      <path
+        d="M16.2 5.4 C19.8 5.8 22.2 8.8 21.8 14.2 C20.4 10.7 18.4 9.0 15.1 8.3 Z"
+        fill="#FDBA74"
+        fillOpacity="0.45"
+        stroke="#F97316"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      {/* Right-to-top-left scythe handle + outward-sweeping left crescent blade */}
+      <path
+        d="M19 21 L7 5.5"
+        stroke="#EF4444"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+      />
+      <path
+        d="M14.4 15.2 L16.2 14.1"
+        stroke="#EF4444"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      <path
+        d="M7.8 5.4 C4.2 5.8 1.8 8.8 2.2 14.2 C3.6 10.7 5.6 9.0 8.9 8.3 Z"
+        fill="#FCA5A5"
+        fillOpacity="0.48"
+        stroke="#EF4444"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -488,6 +526,234 @@ function PixelChestIcon({ className }: { className: string }) {
   );
 }
 
+// ==================== NEW STYLE THEME SYMBOLS ====================
+function OutrunSunIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Synthwave Sun')}>
+      <circle cx="12" cy="12" r="7.5" fill="#FF2A85" fillOpacity="0.28" stroke="#FF2A85" strokeWidth="1.7" />
+      <path d="M5 13h14M6 16h12M8 18.5h8" stroke="#00F5D4" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function CassetteIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Retro Cassette Supplies')}>
+      <rect x="3" y="6" width="18" height="12" rx="2" fill="#00F5D4" fillOpacity="0.18" stroke="#00F5D4" strokeWidth="1.7" />
+      <circle cx="8.5" cy="11.5" r="2" stroke="#FF2A85" strokeWidth="1.5" />
+      <circle cx="15.5" cy="11.5" r="2" stroke="#FF2A85" strokeWidth="1.5" />
+      <path d="M7.5 18 9 15h6l1.5 3" stroke="#FDE047" strokeWidth="1.4" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function LaserBladesIcon({ className, colorA = '#FF2A85', colorB = '#00F5D4' }: { className: string; colorA?: string; colorB?: string }) {
+  return (
+    <svg {...svgProps(className, 'Crossed Laser Blades')}>
+      <path d="M5 19 8.5 15.5M8.5 15.5 19 5" stroke={colorA} strokeWidth="2.1" strokeLinecap="round" />
+      <path d="M19 19 15.5 15.5M15.5 15.5 5 5" stroke={colorB} strokeWidth="2.1" strokeLinecap="round" />
+      <circle cx="12" cy="12" r="1.6" fill="#FFFFFF" />
+    </svg>
+  );
+}
+
+function ParchmentScrollIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Illuminated Scroll')}>
+      <path d="M6 4h11a2 2 0 0 1 2 2v11a3 3 0 0 1-3 3H7a2 2 0 0 1-2-2V6a2 2 0 0 1 1-2Z" fill="#B45309" fillOpacity="0.18" stroke="#9B1C1C" strokeWidth="1.7" />
+      <path d="M9 8h6M9 11.5h6M9 15h4" stroke="#854D0E" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function WaxSealIcon({ className, negative }: { className: string; negative?: boolean }) {
+  const stroke = negative ? '#B91C1C' : '#9B1C1C';
+  return (
+    <svg {...svgProps(className, 'Crimson Wax Seal')}>
+      <circle cx="12" cy="10.5" r="6.5" fill={stroke} fillOpacity="0.24" stroke={stroke} strokeWidth="1.7" />
+      <path d="M9.5 16.5 8 21.5l4-1.8 4 1.8-1.5-5" stroke="#B45309" strokeWidth="1.5" strokeLinejoin="round" />
+      <circle cx="12" cy="10.5" r="2.2" stroke="#F59E0B" strokeWidth="1.3" />
+    </svg>
+  );
+}
+
+function ChaliceIcon({ className, color = '#9B1C1C' }: { className: string; color?: string }) {
+  return (
+    <svg {...svgProps(className, 'Royal Chalice')}>
+      <path d="M7 4h10v4a5 5 0 0 1-10 0V4Z" fill={color} fillOpacity="0.22" stroke={color} strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M12 13v6M8.5 19h7" stroke="#B45309" strokeWidth="1.7" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function NoirFedoraIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Noir Fedora')}>
+      <path d="M3 15.5c3.5 1.8 14.5 1.8 18 0" stroke="#E4E4E7" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M6.5 15 8.5 7.5 12 9l3.5-1.5 2 7.5" fill="#E4E4E7" fillOpacity="0.16" stroke="#E4E4E7" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M7.2 13.5h9.6" stroke="#DC2626" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
+function MagnifyingGlassIcon({ className, negative }: { className: string; negative?: boolean }) {
+  const stroke = negative ? '#EF4444' : '#E4E4E7';
+  return (
+    <svg {...svgProps(className, 'Detective Glass')}>
+      <circle cx="10.5" cy="10.5" r="6" fill={stroke} fillOpacity="0.14" stroke={stroke} strokeWidth="1.8" />
+      <path d="m15 15 5 5" stroke="#DC2626" strokeWidth="2.2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function ComicStarburstIcon({ className, color = '#E11D48' }: { className: string; color?: string }) {
+  return (
+    <svg {...svgProps(className, 'Comic Action Burst')}>
+      <path
+        d="m12 2 2.4 5.2L20 5.5l-2.5 5.3L22 14l-5.8 1.5L17.5 21 12 17.8 6.5 21l1.3-5.5L2 14l4.5-3.2L4 5.5l5.6 1.7L12 2Z"
+        fill="#FACC15"
+        fillOpacity="0.45"
+        stroke={color}
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ComicBubbleIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Comic Speech Bubble')}>
+      <path
+        d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3.5V16H6a2 2 0 0 1-2-2V6Z"
+        fill="#0284C7"
+        fillOpacity="0.2"
+        stroke="#0284C7"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <circle cx="9" cy="10" r="1" fill="#E11D48" />
+      <circle cx="12" cy="10" r="1" fill="#E11D48" />
+      <circle cx="15" cy="10" r="1" fill="#E11D48" />
+    </svg>
+  );
+}
+
+function BrassGearIcon({ className, color = '#D99B26' }: { className: string; color?: string }) {
+  return (
+    <svg {...svgProps(className, 'Clockwork Brass Gear')}>
+      <path
+        d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"
+        stroke={color}
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <circle cx="12" cy="12" r="5.5" fill={color} fillOpacity="0.22" stroke={color} strokeWidth="1.8" />
+      <circle cx="12" cy="12" r="2" stroke="#5EEAD4" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function SpyglassIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Brass Spyglass')}>
+      <path d="m4 17 13-9 3 4.5-13 9L4 17Z" fill="#D99B26" fillOpacity="0.24" stroke="#D99B26" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="m9 13.5 3 4.5M14 10l3 4.5" stroke="#5EEAD4" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function MatchaCupIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Matcha Teacup')}>
+      <path d="M5 10h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5v-5Z" fill="#4F7748" fillOpacity="0.24" stroke="#4F7748" strokeWidth="1.7" />
+      <path d="M16 11h2a2.5 2.5 0 0 1 0 5h-2" stroke="#4F7748" strokeWidth="1.7" />
+      <path d="M8.5 7c0-1 .8-1.4.8-2.4M12 7c0-1 .8-1.4.8-2.4" stroke="#B45309" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function VinylRecordIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Lo-Fi Vinyl')}>
+      <circle cx="12" cy="12" r="8.5" fill="#4F7748" fillOpacity="0.18" stroke="#4F7748" strokeWidth="1.7" />
+      <circle cx="12" cy="12" r="4.8" stroke="#B45309" strokeWidth="1.1" strokeDasharray="3 3" />
+      <circle cx="12" cy="12" r="2.2" fill="#B45309" />
+    </svg>
+  );
+}
+
+function TerminalCodeIcon({ className, negative }: { className: string; negative?: boolean }) {
+  const stroke = negative ? '#EF4444' : '#22C55E';
+  return (
+    <svg {...svgProps(className, 'Terminal Signal')}>
+      <rect x="3" y="4.5" width="18" height="15" rx="1.5" fill={stroke} fillOpacity="0.14" stroke={stroke} strokeWidth="1.6" />
+      <path d="m7 9.5 3 2.5-3 2.5M12 14.5h5" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function DataCubeIcon({ className, color = '#22C55E' }: { className: string; color?: string }) {
+  return (
+    <svg {...svgProps(className, 'Encrypted Data Cube')}>
+      <path d="M12 3 20 7.5v9L12 21l-8-4.5v-9L12 3Z" fill={color} fillOpacity="0.18" stroke={color} strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M12 12 20 7.5M12 12 4 7.5M12 12v9" stroke={color} strokeWidth="1.4" />
+    </svg>
+  );
+}
+
+function DecoFanIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Art Deco Sunburst')}>
+      <path d="M3 18a9 9 0 0 1 18 0H3Z" fill="#E5C158" fillOpacity="0.22" stroke="#E5C158" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M12 18V9M12 18 6.5 11.5M12 18l5.5-6.5M8.5 18a3.5 3.5 0 0 1 7 0" stroke="#FDE68A" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function CrescentMoonIcon({ className, color = '#F5C451' }: { className: string; color?: string }) {
+  return (
+    <svg {...svgProps(className, 'Celestial Moon')}>
+      <path
+        d="M17.5 14.8A7.2 7.2 0 0 1 9.2 6.5a7.2 7.2 0 1 0 8.3 8.3Z"
+        fill={color}
+        fillOpacity="0.24"
+        stroke={color}
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+      <circle cx="16.5" cy="7.5" r="1.2" fill="#DDD6FE" />
+    </svg>
+  );
+}
+
+function TarotCardIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Celestial Tarot Card')}>
+      <rect x="6" y="3" width="12" height="18" rx="1.5" fill="#F5C451" fillOpacity="0.16" stroke="#F5C451" strokeWidth="1.7" />
+      <path d="m12 7.5 1.3 3.2 3.2 1.3-3.2 1.3L12 16.5l-1.3-3.2-3.2-1.3 3.2-1.3L12 7.5Z" fill="#DDD6FE" />
+    </svg>
+  );
+}
+
+function DraftingCompassIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Blueprint Compass')}>
+      <circle cx="12" cy="5.5" r="2" stroke="#38BDF8" strokeWidth="1.7" />
+      <path d="M11 7.3 6 20M13 7.3 18 20M7.5 14.5h9" stroke="#E6F1FF" strokeWidth="1.7" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function BlueprintSquareIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Drafting Set Square')}>
+      <path d="M4 20V4l16 16H4Z" fill="#38BDF8" fillOpacity="0.2" stroke="#38BDF8" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M8 16v-4.5L12.5 16H8Z" stroke="#E6F1FF" strokeWidth="1.3" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
   cat,
   themeId,
@@ -623,7 +889,7 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
     }
   }
 
-  // ===== 2. ARENA BIOME & SPECIAL THEMES =====
+  // ===== 2. ARENA BIOME & SPECIAL STYLE THEMES =====
   if (themeId === 'volcano_arena' && cat === 'arena') {
     return <VolcanoConeIcon className={className} />;
   }
@@ -652,6 +918,59 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
   if (themeId === 'retro_8bit') {
     if (cat === 'combat') return <PixelSwordIcon className={className} />;
     if (cat === 'supply') return <PixelChestIcon className={className} />;
+  }
+  if (themeId === 'vaporwave_outrun') {
+    if (isVictorAnnouncement || cat === 'arena' || cat === 'weather') return <OutrunSunIcon className={className} />;
+    if (cat === 'combat') return <LaserBladesIcon className={className} />;
+    if (cat === 'supply') return <CassetteIcon className={className} />;
+  }
+  if (themeId === 'illuminated_manuscript') {
+    if (cat === 'supply') return <ParchmentScrollIcon className={className} />;
+    if (cat === 'sponsor' || cat === 'gamemaker') return <WaxSealIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'romance') return <ChaliceIcon className={className} />;
+  }
+  if (themeId === 'film_noir') {
+    if (cat === 'supply' || cat === 'social') return <NoirFedoraIcon className={className} />;
+    if (cat === 'sponsor' || cat === 'gamemaker') return <MagnifyingGlassIcon className={className} negative={isNegativeSpotlight} />;
+  }
+  if (themeId === 'comic_pop_art') {
+    if (isVictorAnnouncement) return <ComicStarburstIcon className={className} color="#CA8A04" />;
+    if (cat === 'combat' || cat === 'arena') return <ComicStarburstIcon className={className} />;
+    if (cat === 'social' || cat === 'sponsor') return <ComicBubbleIcon className={className} />;
+  }
+  if (themeId === 'steampunk_brass') {
+    if (cat === 'arena' || cat === 'gamemaker' || cat === 'sponsor') return <BrassGearIcon className={className} />;
+    if (cat === 'supply' || cat === 'movement') return <SpyglassIcon className={className} />;
+    if (cat === 'medical') return <PotionIcon className={className} />;
+  }
+  if (themeId === 'lofi_matcha') {
+    if (cat === 'supply') return <MatchaCupIcon className={className} />;
+    if (cat === 'sponsor' || cat === 'gamemaker') return <VinylRecordIcon className={className} />;
+    if (cat === 'weather') return <MapleLeafIcon className={className} />;
+  }
+  if (themeId === 'matrix_terminal') {
+    if (cat === 'gamemaker' || cat === 'sponsor') return <TerminalCodeIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'supply') return <DataCubeIcon className={className} />;
+    if (cat === 'combat') return <LaserBladesIcon className={className} colorA="#22C55E" colorB="#86EFAC" />;
+  }
+  if (themeId === 'art_deco_gatsby') {
+    if (isVictorAnnouncement || cat === 'sponsor' || cat === 'arena') return <DecoFanIcon className={className} />;
+    if (cat === 'supply') return <ChampagneFluteIcon className={className} />;
+  }
+  if (themeId === 'celestial_tarot') {
+    if (isVictorAnnouncement || cat === 'weather') return <CrescentMoonIcon className={className} />;
+    if (cat === 'supply' || cat === 'sponsor') return <TarotCardIcon className={className} />;
+    if (cat === 'romance') return <ChaliceIcon className={className} color="#F5C451" />;
+  }
+  if (themeId === 'architect_blueprint') {
+    if (cat === 'combat' || cat === 'movement') return <DraftingCompassIcon className={className} />;
+    if (cat === 'supply' || cat === 'arena') return <BlueprintSquareIcon className={className} />;
+    if (cat === 'gamemaker' || cat === 'sponsor') return <DataCubeIcon className={className} color="#38BDF8" />;
+  }
+  if (themeId === 'sci_fi') {
+    if (cat === 'combat') return <LaserBladesIcon className={className} colorA="#00F0FF" colorB="#F472B6" />;
+    if (cat === 'supply') return <DataCubeIcon className={className} color="#00F0FF" />;
+    if (cat === 'gamemaker') return <TerminalCodeIcon className={className} negative={isNegativeSpotlight} />;
   }
 
   // ===== 3. DEFAULT CAPITOL SYMBOLS =====

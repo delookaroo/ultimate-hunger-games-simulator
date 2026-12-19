@@ -1,4 +1,5 @@
 import { SeasonStatsStore, SeasonTributeRecord } from './seasonStats';
+import { ARENA_THEMES } from './arenaThemes';
 import {
   ArenaThemeId,
   Courage,
@@ -350,21 +351,11 @@ export interface HallOfFameStore {
 const HALL_OF_FAME_STORAGE_KEY = 'uhg_hall_of_fame_v1';
 
 export function createEmptyBiomeBreakdown(): Record<ArenaThemeId, HallOfFameBiomeStat> {
-  return {
-    classic: { games: 0, totalDays: 0, bloodMoons: 0 },
-    desert: { games: 0, totalDays: 0, bloodMoons: 0 },
-    tundra: { games: 0, totalDays: 0, bloodMoons: 0 },
-    jungle: { games: 0, totalDays: 0, bloodMoons: 0 },
-    ruins: { games: 0, totalDays: 0, bloodMoons: 0 },
-    volcano: { games: 0, totalDays: 0, bloodMoons: 0 },
-    archipelago: { games: 0, totalDays: 0, bloodMoons: 0 },
-    bayou: { games: 0, totalDays: 0, bloodMoons: 0 },
-    cavern: { games: 0, totalDays: 0, bloodMoons: 0 },
-    alpine: { games: 0, totalDays: 0, bloodMoons: 0 },
-    biodome: { games: 0, totalDays: 0, bloodMoons: 0 },
-    moor: { games: 0, totalDays: 0, bloodMoons: 0 },
-    savanna: { games: 0, totalDays: 0, bloodMoons: 0 },
-  };
+  const out = {} as Record<ArenaThemeId, HallOfFameBiomeStat>;
+  for (const id of Object.keys(ARENA_THEMES) as ArenaThemeId[]) {
+    out[id] = { games: 0, totalDays: 0, bloodMoons: 0 };
+  }
+  return out;
 }
 
 export function createEmptyLifetimeStats(): HallOfFameLifetimeStats {
@@ -486,21 +477,7 @@ function normalizeLifetimeStats(
 
   const biomeBreakdown = createEmptyBiomeBreakdown();
   if (parsed.biomeBreakdown && typeof parsed.biomeBreakdown === 'object') {
-    for (const biome of [
-      'classic',
-      'desert',
-      'tundra',
-      'jungle',
-      'ruins',
-      'volcano',
-      'archipelago',
-      'bayou',
-      'cavern',
-      'alpine',
-      'biodome',
-      'moor',
-      'savanna',
-    ] as ArenaThemeId[]) {
+    for (const biome of Object.keys(ARENA_THEMES) as ArenaThemeId[]) {
       const b = parsed.biomeBreakdown[biome];
       if (b && typeof b === 'object') {
         biomeBreakdown[biome] = {

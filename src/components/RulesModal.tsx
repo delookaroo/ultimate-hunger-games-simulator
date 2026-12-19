@@ -1,25 +1,29 @@
 import React, { useMemo, useState } from 'react';
-import { BookOpen, Compass, Flame, Shield, Sparkles, Swords, X } from 'lucide-react';
+import { BookOpen, Compass, Flame, Image as ImageIcon, Search, Shield, Sparkles, Swords, X } from 'lucide-react';
 import {
   ARENA_THEMES,
   ARENA_THEME_LIST,
   BIOME_ARMOR_OVERRIDES,
-  BIOME_WEAPON_OVERRIDES,
+  getBiomeWeaponPoolIds,
 } from '../engine/arenaThemes';
+import { SITE_THEMES } from '../engine/siteThemes';
 import { ARMORS, ArenaThemeId, WEAPONS } from '../engine/types';
+import { AssetGalleryTab } from './AssetGalleryTab';
 
 interface RulesModalProps {
   open: boolean;
   onClose: () => void;
 }
 
-const BIOME_UNIQUE_MECHANICS: Record<
-  ArenaThemeId,
-  {
-    crafting: string;
-    weatherAndTwists: string;
-    specialNotes: string;
-  }
+const BIOME_UNIQUE_MECHANICS: Partial<
+  Record<
+    ArenaThemeId,
+    {
+      crafting: string;
+      weatherAndTwists: string;
+      specialNotes: string;
+    }
+  >
 > = {
   classic: {
     crafting:
@@ -128,46 +132,58 @@ const BIOME_UNIQUE_MECHANICS: Record<
 };
 
 export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
-  const [activeTab, setActiveTab] = useState<'core' | 'biomes'>('core');
+  const [activeTab, setActiveTab] = useState<'core' | 'biomes' | 'assets'>('core');
   const [selectedBiomeId, setSelectedBiomeId] = useState<ArenaThemeId>('classic');
+  const [biomeQuery, setBiomeQuery] = useState('');
 
   const selectedTheme = ARENA_THEMES[selectedBiomeId];
-  const biomeMeta = BIOME_UNIQUE_MECHANICS[selectedBiomeId];
-
-  const biomeWeapons = useMemo(() => {
-    if (selectedBiomeId === 'classic') {
-      return Object.values(WEAPONS).filter(
-        (w) =>
-          w.id !== 'fists' &&
-          [
-            'knife',
-            'mace',
-            'sickle',
-            'axe',
-            'spear',
-            'sword',
-            'battleaxe',
-            'slingshot',
-            'blowdart',
-            'throwing_knives',
-            'javelin',
-            'bow',
-            'crossbow',
-            'trident',
-          ].includes(w.id)
-      );
+  const biomeMeta = useMemo(() => {
+    const legacy = BIOME_UNIQUE_MECHANICS[selectedBiomeId];
+    if (legacy) return legacy;
+    const um = selectedTheme.uniqueMechanics;
+    if (um?.guideSummary) {
+      return um.guideSummary;
     }
-    const overrides = BIOME_WEAPON_OVERRIDES[selectedBiomeId] ?? {};
-    const ids = Array.from(new Set(Object.values(overrides).filter(Boolean) as string[]));
-    return ids
+    return {
+      crafting:
+        'Standard arena crafting: spears, bows, snares, water filters, and poison blowdarts.',
+      weatherAndTwists: `Stealth ${selectedTheme.terrain.stealthBonus >= 0 ? '+' : ''}${Math.round(
+        selectedTheme.terrain.stealthBonus * 100
+      )}%, Encounter Rate ${selectedTheme.randomEncounterMultiplier.toFixed(2)}×.`,
+      specialNotes:
+        selectedBiomeId === 'warzone'
+          ? 'High-lethality military firearms (Tiers 5–10) dramatically amplify firepower alongside tactical armor and artillery events.'
+          : 'Combines bespoke signature biome weapons with compatible shared classics and unique biome combat traits.',
+    };
+  }, [selectedBiomeId, selectedTheme]);
+
+  const filteredBiomeList = useMemo(() => {
+    const q = biomeQuery.trim().toLowerCase();
+    if (!q) return ARENA_THEME_LIST;
+    return ARENA_THEME_LIST.filter(
+      (b) =>
+        b.name.toLowerCase().includes(q) ||
+        b.tagline.toLowerCase().includes(q) ||
+        b.id.toLowerCase().includes(q)
+    );
+  }, [biomeQuery]);
+
+  const { signatureWeapons, sharedWeapons } = useMemo(() => {
+    const pool = getBiomeWeaponPoolIds(selectedBiomeId);
+    const sig = pool.signature
       .map((id) => WEAPONS[id])
       .filter(Boolean)
       .sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
+    const shared = pool.shared
+      .map((id) => WEAPONS[id])
+      .filter(Boolean)
+      .sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
+    return { signatureWeapons: sig, sharedWeapons: shared };
   }, [selectedBiomeId]);
 
   const biomeArmors = useMemo(() => {
     if (selectedBiomeId === 'classic') {
-      return ['leather', 'chainmail', 'plate', 'kevlar']
+      return ['padded', 'leather', 'chainmail', 'kevlar']
         .map((id) => ARMORS[id])
         .filter(Boolean);
     }
@@ -237,6 +253,18 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                 <Compass className="w-3.5 h-3.5" />
                 Biomes &amp; Arenas ({ARENA_THEME_LIST.length})
               </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('assets')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                  activeTab === 'assets'
+                    ? 'bg-[#D4AF37] text-[#0F1419]'
+                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                }`}
+              >
+                <ImageIcon className="w-3.5 h-3.5" />
+                Assets
+              </button>
             </div>
 
             <button
@@ -272,13 +300,13 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
 
             <section className="space-y-1.5 pt-4 border-t border-[#2A3441]">
               <h3 className="text-base font-semibold text-[#D4AF37]">
-                13 Arena Biomes, Unique Weapon Traits &amp; Biome Mechanics
+                {ARENA_THEME_LIST.length} Arena Biomes, Firearms, Unique Weapon Traits &amp; Biome Mechanics
               </h3>
               <p>
-                Choose from <strong>13 distinct Arena Biomes</strong>—Classic Temperate, Scorched Desert, Frozen Tundra, Tropical Jungle, Shattered Urban Ruins, Volcanic Caldera, Clockwork Archipelago, Flooded Bayou, Bioluminescent Caverns, High-Altitude Alpine, Sunken Glass Biodome, Haunted Autumn Moor, and Scorched Savanna—or select <strong>Random Biome</strong>. Open the <strong>Biomes &amp; Arenas</strong> tab above for a complete breakdown of every biome&apos;s unique weapons, combat traits, armors, crafting, hazards, wildlife, Blood Moon apex beasts, Arena Events, and Final Events.
+                Choose from <strong>{ARENA_THEME_LIST.length} distinct Arena Biomes</strong>—spanning the Original 5 Arenas, 8 natural extremes, Holiday wonderlands, Sci-Fi &amp; Cyberpunk megacities, Warzone battlefields (with high-tier military firearms), Fantasy &amp; Mythology realms, Horror settings, and Historical epochs—or select <strong>Random Biome</strong>. Open the <strong>Biomes &amp; Arenas</strong> tab above for every biome&apos;s weapons, crafting, hazards, wildlife, regional events, and 4+ final events, or open <strong>Assets</strong> to inspect all panoramic banners and theme symbols.
               </p>
               <p>
-                <strong>Unique Biome Weapon Traits:</strong> While Classic Arena preserves its original iconic weapon roster untouched, every non-classic biome equips weapons with real mechanical combat traits—including <strong>Armor-Pierce</strong> (cuts through heavy armor), <strong>Sunder</strong> (damages enemy armor down a tier on hit), <strong>Shock</strong> (bypasses metal armor), <strong>Reach</strong> (opening combat advantage vs. shorter melee), <strong>Ambush</strong> (+1 opening strike when unseen), <strong>Stagger</strong> (disrupts outnumbered pressure), <strong>Burn</strong>, <strong>Chill</strong>, <strong>Bleed</strong>, <strong>Salt-Sting</strong>, <strong>Venom</strong>, <strong>Infection-Risk</strong>, and <strong>Echo-Disorient</strong>.
+                <strong>Unique Biome Weapon Traits &amp; Hand-to-Hand Mode:</strong> Every non-classic biome equips signature weapons with mechanical combat traits (Armor-Pierce, Sunder, Shock, Reach, Ambush, Stagger, Burn, Chill, Bleed, Salt-Sting, Venom, Infection-Risk, Echo-Disorient) mixed with compatible classics. Prefer pure brawling? Enable <strong>Hand-to-Hand Only (Bare-Knuckle Brawl)</strong> to ban all weapons and armor completely, or unleash <strong>Maximum Chaos</strong> for over-the-top disasters and betrayals.
               </p>
             </section>
 
@@ -317,23 +345,44 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                 Audio, Storylines, Achievements, Themes &amp; Custom Symbols
               </h3>
               <p>
-                Procedural Web Audio soundscapes adapt dynamically to all 13 biomes, weather, Blood Moons, and Arena Events. Open <strong>Achievements &amp; Themes</strong> to track all 101 User Achievements, export/import progress as JSON, and customize the entire site across <strong>48 Website Themes</strong>—including all <strong>8 Holiday Themes</strong> (auto-equipped on their holiday with bespoke holiday Arena Chronicle symbols like presents &amp; crossed candy canes for Christmas!), <strong>13 Arena Biome Themes</strong> (each unlocked by completing a game in that biome!), and achievement-unlocked Panem, Season, and Special themes.
+                Procedural Web Audio soundscapes adapt dynamically to biomes, weather, Blood Moons, and Arena Events. Open <strong>Achievements &amp; Themes</strong> to track all 101 User Achievements, export/import progress as JSON, and customize the entire site across <strong>{SITE_THEMES.length} Website Themes</strong>—including Default, Minimalist, <strong>Dark Minimalist</strong>, all <strong>8 Holiday Themes</strong> (with bespoke symbols like presents, crossed candy canes &amp; crossed reaper scythes), <strong>4 Seasons</strong>, all <strong>{ARENA_THEME_LIST.length} Arena Biome Themes</strong> (each unlocked by completing a game in that biome), and achievement-unlocked Panem &amp; style themes.
               </p>
             </section>
           </div>
+        ) : activeTab === 'assets' ? (
+          <AssetGalleryTab />
         ) : (
           <div className="flex-1 overflow-y-auto flex flex-col">
             {/* Biome Picker Strip */}
-            <div className="px-6 py-3.5 bg-[#131920] border-b border-[#2A3441]">
-              <div className="flex flex-wrap gap-1.5">
-                {ARENA_THEME_LIST.map((theme) => {
+            <div className="px-6 py-3.5 bg-[#131920] border-b border-[#2A3441] space-y-2.5">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={biomeQuery}
+                  onChange={(e) => setBiomeQuery(e.target.value)}
+                  placeholder={`Search all ${ARENA_THEME_LIST.length} biomes...`}
+                  className="w-full pl-8 pr-8 py-1.5 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#D4AF37]"
+                />
+                {biomeQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setBiomeQuery('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-white cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto pr-1">
+                {filteredBiomeList.map((theme) => {
                   const active = theme.id === selectedBiomeId;
                   return (
                     <button
                       key={theme.id}
                       type="button"
                       onClick={() => setSelectedBiomeId(theme.id)}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer ${
                         active
                           ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F8FAFC]'
                           : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[#475569]'
@@ -438,7 +487,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {biomeWeapons.map((w) => (
+                  {signatureWeapons.map((w) => (
                     <div
                       key={w.id}
                       className="rounded-lg border border-[#2A3441] bg-[#0F1419]/75 px-3 py-2 flex flex-col gap-0.5"
@@ -462,6 +511,20 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                     </div>
                   ))}
                 </div>
+
+                {sharedWeapons.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs">
+                    <span className="text-[#94A3B8] font-semibold">Also Spawns Here:</span>
+                    {sharedWeapons.map((w) => (
+                      <span
+                        key={w.id}
+                        className="px-2 py-0.5 rounded bg-[#131920] border border-[#2A3441] text-[#CBD5E1] text-[11px]"
+                      >
+                        {w.name} (T{w.tier})
+                      </span>
+                    ))}
+                  </div>
+                )}
 
                 {biomeArmors.length > 0 && (
                   <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">

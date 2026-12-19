@@ -1,14 +1,18 @@
+import { MEGA_BIOME_ARMORS, MEGA_BIOME_WEAPONS } from './biomes/megaWeaponsAndArmors';
+
 export type Pronouns = 'he/him' | 'she/her' | 'they/them';
 export type Morality = 'good' | 'neutral' | 'evil';
 export type Courage = 'brave' | 'neutral' | 'cowardly';
 
 export type LocationId = 'cornucopia' | 'forest' | 'field' | 'lake';
 export type ArenaThemeId =
+  // Original 5 Biomes
   | 'classic'
   | 'desert'
   | 'tundra'
   | 'jungle'
   | 'ruins'
+  // 8 Expanded Biomes
   | 'volcano'
   | 'archipelago'
   | 'bayou'
@@ -16,7 +20,49 @@ export type ArenaThemeId =
   | 'alpine'
   | 'biodome'
   | 'moor'
-  | 'savanna';
+  | 'savanna'
+  // 41 New Genre-Bending, Historical, Mythological & Holiday Biomes
+  | 'north_pole'
+  | 'cursed_fairground'
+  | 'rose_chateau'
+  | 'leprechaun_isles'
+  | 'candy_wonderland'
+  | 'cyberpunk_city'
+  | 'machine_wasteland'
+  | 'orbital_station'
+  | 'sky_armada'
+  | 'jurassic_caldera'
+  | 'mirror_citadel'
+  | 'haunted_castle'
+  | 'warzone'
+  | 'camelot'
+  | 'mars'
+  | 'ancient_egypt'
+  | 'mystical_china'
+  | 'feudal_japan'
+  | 'zombie_apocalypse'
+  | 'ancient_greece'
+  | 'norse_myth'
+  | 'atlantis'
+  | 'arabian_nights'
+  | 'elven_forest'
+  | 'mesoamerica'
+  | 'lovecraft'
+  | 'wild_west'
+  | 'victorian_london'
+  | 'arctic_station'
+  | 'infernal_hellscape'
+  | 'alien_jungle'
+  | 'pirate_cove'
+  | 'renaissance'
+  | 'roaring_twenties'
+  | 'modern_city'
+  | 'ice_age'
+  | 'mushroom_forest'
+  | 'wizard_school'
+  | 'cyber_grid'
+  | 'mad_max'
+  | 'candyland';
 export type ArenaThemeSelection = ArenaThemeId | 'random';
 export type TrainingScoreVariance = 'tight' | 'standard' | 'wild';
 export type BiomeTwistIntensity = 'off' | 'standard' | 'intense';
@@ -406,6 +452,9 @@ export interface TributeState {
   // Per-phase transient flags for camp guarding, separation, insanity, & dome restriction
   leftCornucopiaThisPhase?: boolean;
   craftedWeaponToday?: boolean;
+  hasBiomeCraftedItem?: boolean;
+  biomeCraftedItemName?: string;
+  biomeCraftedPerk?: 'combat_edge' | 'weather_shield' | 'stealth_cloak' | 'antidote_kit' | 'hazard_ward';
   mutteredThisPhase?: boolean;
   wanderedOffThisPhase?: boolean;
   separatedFromTeam?: boolean;
@@ -709,6 +758,7 @@ export interface SimulationConfig {
   preGameTrainingEnabled?: boolean; // default false
   weaponSpawns: number; // 0..48 (default 8/16/24/32)
   armorSpawns: number; // 0..48 (default 4/8/12/16)
+  noWeaponsOrArmor?: boolean; // when true, pure hand-to-hand combat (no weapons or armor anywhere)
   teamSizeCap: number; // 1..48 (default 6)
   romanceRateMultiplier: number; // 0, 0.5, 1..10 (default 2)
   horninessChance: number; // 0..100 step 5 (default 40)
@@ -794,6 +844,7 @@ export function getDefaultSimulationConfig(
     preGameTrainingEnabled: false,
     weaponSpawns: getDefaultWeaponSpawns(tributesPerDistrict),
     armorSpawns: getDefaultArmorSpawns(tributesPerDistrict),
+    noWeaponsOrArmor: false,
     teamSizeCap: getDefaultTeamSizeCap(tributesPerDistrict),
     romanceRateMultiplier: 2,
     horninessChance: 40,
@@ -2184,6 +2235,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
     traitLabel: 'Piercing Draw',
     traitDescription: 'Broadhead hunting arrows pierce 1 armor tier',
   },
+  ...MEGA_BIOME_WEAPONS,
 };
 
 export const ARMORS: Record<string, ArmorDef> = {
@@ -2244,6 +2296,7 @@ export const ARMORS: Record<string, ArmorDef> = {
   acacia_wrap: { id: 'acacia_wrap', name: 'Acacia-Bark Shield-Wrap', tier: 1 },
   wildebeest_vest: { id: 'wildebeest_vest', name: 'Wildebeest-Hide Vest', tier: 2 },
   bronze_sun_scale: { id: 'bronze_sun_scale', name: 'Bronze Sun-Scale Mail', tier: 3 },
+  ...MEGA_BIOME_ARMORS,
 };
 
 export const LOCATION_LABELS: Record<LocationId, string> = {
