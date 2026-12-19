@@ -847,7 +847,7 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     clashIntro: 'Godzilla and King Ghidorah collide in a cataclysmic clash of blue atomic breath and golden gravity lightning!',
     clashDeathVerb: 'vaporized in the crossfire of Godzilla vs. King Ghidorah',
     clashInjuryPhrase: (part) => `is scorched across their ${part} by stray gravity arcs during Godzilla vs. King Ghidorah`,
-    godzillaWinText: 'Godzilla blasts a point-blank spiral atomic ray across Ghidorah’s wings, forcing the three-headed dragon to retreat back into the storm clouds!',
+    godzillaWinText: 'Godzilla blasts a point-blank spiral atomic ray straight through King Ghidorah’s chest, killing the three-headed golden terror in a blinding storm of golden ash!',
   },
   {
     id: 'mothra',
@@ -862,7 +862,7 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     clashIntro: 'Mothra dives through glittering clouds of reflective scales to intercept Godzilla amidst the burning towers!',
     clashDeathVerb: 'crushed by collapsing skyscrapers during Godzilla vs. Mothra',
     clashInjuryPhrase: (part) => `is battered across their ${part} by falling masonry during Godzilla vs. Mothra`,
-    godzillaWinText: 'Blinded briefly by Mothra’s golden scales, Godzilla unleashes a nuclear pulse that sends Mothra soaring back toward Infant Island!',
+    godzillaWinText: 'Blinded briefly by Mothra’s golden scales, Godzilla unleashes a point-blank nuclear pulse that kills Mothra in a shower of luminous embers!',
   },
   {
     id: 'mechagodzilla',
@@ -877,7 +877,7 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     clashIntro: 'Godzilla charges straight into Mechagodzilla’s rainbow-beam barrage as skyscrapers shear in half around them!',
     clashDeathVerb: 'caught in the detonating crossfire of Godzilla vs. Mechagodzilla',
     clashInjuryPhrase: (part) => `is burned across their ${part} by exploding missile shrapnel during Godzilla vs. Mechagodzilla`,
-    godzillaWinText: 'Godzilla rips through Mechagodzilla’s shoulder cannons and melts its titanium reactor core into slag!',
+    godzillaWinText: 'Godzilla rips through Mechagodzilla’s shoulder cannons and melts its titanium reactor core into slag, destroying the cybernetic titan for good!',
   },
   {
     id: 'rodan',
@@ -892,7 +892,7 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     clashIntro: 'Rodan swoops in a blaze of volcanic embers straight into Godzilla’s path as shockwaves flatten entire city blocks!',
     clashDeathVerb: 'incinerated in the blazing shockwaves of Godzilla vs. Rodan',
     clashInjuryPhrase: (part) => `is seared across their ${part} by volcanic fallout during Godzilla vs. Rodan`,
-    godzillaWinText: 'Godzilla clips Rodan mid-dive with a sweeping tail slam and atomic blast, driving the fire demon back toward Mount Aso!',
+    godzillaWinText: 'Godzilla catches Rodan mid-dive with a crushing tail slam and point-blank atomic blast, killing the volcanic fire demon amid the burning ruins!',
   },
   {
     id: 'anguirus',
@@ -907,7 +907,7 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     clashIntro: 'Anguirus curls into a thunderous spiked boulder and slams headlong into Godzilla’s flank!',
     clashDeathVerb: 'flattened beneath collapsing avenues during Godzilla vs. Anguirus',
     clashInjuryPhrase: (part) => `is struck across their ${part} by tumbling boulders during Godzilla vs. Anguirus`,
-    godzillaWinText: 'Godzilla pins Anguirus with colossal strength and sends the battered spiked titan retreating back underground!',
+    godzillaWinText: 'Godzilla overpowers Anguirus with colossal strength and blasts him point-blank with atomic fire, slaying the spiked armored titan amid the shattered avenues!',
   },
   {
     id: 'gigan',
@@ -922,7 +922,7 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     clashIntro: 'Sparks explode across the avenue as Gigan’s titanium scythes clash against Godzilla’s atomic-charged dorsal plates!',
     clashDeathVerb: 'shredded in the violent crossfire of Godzilla vs. Gigan',
     clashInjuryPhrase: (part) => `is gashed across their ${part} by flying titanium shrapnel during Godzilla vs. Gigan`,
-    godzillaWinText: 'Godzilla grabs Gigan’s hook-arm and blasts his visor point-blank, sending the damaged cyborg rocketing back into space!',
+    godzillaWinText: 'Godzilla seizes Gigan’s hook-arm and obliterates him with a point-blank atomic blast, killing the cyborg space hunter in a blinding explosion!',
   },
   {
     id: 'king_kong',
@@ -937,7 +937,7 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     clashIntro: 'King Kong swings a glowing charged battle-axe straight into Godzilla’s atomic breath as the two Alphas shake Tokyo to its bedrock!',
     clashDeathVerb: 'crushed in the skyscraper-shattering brawl of Godzilla vs. King Kong',
     clashInjuryPhrase: (part) => `is battered across their ${part} by collapsing steel beams during Godzilla vs. King Kong`,
-    godzillaWinText: 'After a brutal skyscraper-shattering brawl, Godzilla forces a wounded King Kong to leap back across the bay!',
+    godzillaWinText: 'After a brutal skyscraper-shattering brawl, Godzilla overwhelms King Kong and kills him with a point-blank atomic ray, claiming undisputed dominion over Tokyo!',
   },
   {
     id: 'hedorah',
@@ -952,7 +952,7 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     clashIntro: 'Godzilla wades into clouds of boiling toxic sludge to trade devastating blows with the towering Smog Monster Hedorah!',
     clashDeathVerb: 'dissolved in the boiling toxic fallout of Godzilla vs. Hedorah',
     clashInjuryPhrase: () => 'is overcome by toxic sulfuric vapor billowing out of Godzilla vs. Hedorah',
-    godzillaWinText: 'Godzilla superheats the skyline with sustained atomic fire, dehydrating Hedorah into brittle ash!',
+    godzillaWinText: 'Godzilla superheats the skyline with sustained atomic fire, dehydrating and killing the Smog Monster Hedorah in a pillar of brittle ash!',
   },
   {
     id: 'biollante',
@@ -967,7 +967,7 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     clashIntro: 'Biollante’s snapping vine-jaws coil around Godzilla as radioactive sap and atomic blue fire illuminate the night!',
     clashDeathVerb: 'consumed in the radioactive crossfire of Godzilla vs. Biollante',
     clashInjuryPhrase: () => 'is poisoned by airborne radioactive spores during Godzilla vs. Biollante',
-    godzillaWinText: 'Godzilla fires an atomic blast straight down Biollante’s maw, dispersing the bio-titan into glittering golden spores!',
+    godzillaWinText: 'Godzilla fires a concentrated atomic blast straight down Biollante’s maw, killing the bio-titan and scattering its remains into glittering golden spores!',
   },
 ];
 
@@ -980,12 +980,14 @@ export function initGodzillaEcosystem(state: EngineState, rng: () => number): vo
   state.godzillaLocation = GODZILLA_OUTER_LOCS[Math.floor(rng() * GODZILLA_OUTER_LOCS.length)];
   state.activeGuestKaiju = null;
   state.godzillaKaijuSpawnedIds = [];
+  state.godzillaKilledKaijuIds = [];
   state.godzillaKaijuJustArrived = false;
 }
 
 /**
  * Spawns one of the 9 Guest Kaiju in an outer sector where Godzilla is NOT currently located.
  * Does NOT clear out tributes from that sector — the new Kaiju simply arrives there.
+ * Any Kaiju already killed by Godzilla during this game can never appear again.
  */
 export function pickGodzillaKaijuArrival(
   state: EngineState,
@@ -996,15 +998,23 @@ export function pickGodzillaKaijuArrival(
   initGodzillaEcosystem(state, rng);
   if (!state.godzillaAlive || state.activeGuestKaiju) return null;
 
+  const killed = new Set(state.godzillaKilledKaijuIds ?? []);
+  const unavailable = new Set([
+    ...(state.godzillaKaijuSpawnedIds ?? []),
+    ...(state.godzillaKilledKaijuIds ?? []),
+  ]);
+
   let chosen: GuestKaijuDef | undefined;
   if (forcedKaijuId) {
+    if (killed.has(forcedKaijuId) || unavailable.has(forcedKaijuId)) {
+      return null;
+    }
     chosen = GODZILLA_GUEST_KAIJU.find((k) => k.id === forcedKaijuId);
   }
   if (!chosen) {
-    const used = new Set(state.godzillaKaijuSpawnedIds ?? []);
-    const avail = GODZILLA_GUEST_KAIJU.filter((k) => !used.has(k.id));
-    const pool = avail.length > 0 ? avail : GODZILLA_GUEST_KAIJU;
-    chosen = pool[Math.floor(rng() * pool.length)];
+    const avail = GODZILLA_GUEST_KAIJU.filter((k) => !unavailable.has(k.id));
+    if (avail.length === 0) return null;
+    chosen = avail[Math.floor(rng() * avail.length)];
   }
 
   // A Kaiju can NEVER arrive in Godzilla's current location (and never in Cornucopia!)
@@ -1251,7 +1261,13 @@ export function applyGodzillaFinalEventOutcome(
 ): string | null {
   if (state.config.arenaThemeId !== 'godzilla_tokyo') return null;
 
-  const activeGuestName = state.activeGuestKaiju?.name ?? null;
+  const activeGuest = state.activeGuestKaiju ?? null;
+  const activeGuestName = activeGuest?.name ?? null;
+  if (activeGuest) {
+    const killedSet = new Set(state.godzillaKilledKaijuIds ?? []);
+    killedSet.add(activeGuest.id);
+    state.godzillaKilledKaijuIds = Array.from(killedSet);
+  }
 
   if (finalBannerKey.includes('destoroyah')) {
     state.godzillaFinalEventId = 'destoroyah';
@@ -1260,7 +1276,7 @@ export function applyGodzillaFinalEventOutcome(
     state.activeGuestKaiju = null;
     state.godzillaResultBannerKey = 'godzilla_res_destoroyah';
     state.godzillaEpilogueText =
-      'Silence settles over the smoking ruins around the Imperial Palace Bunker after Destoroyah’s micro-oxygen onslaught claimed the King of the Monsters. With Tokyo broken beneath crimson skies, the victor emerges into a world ruled by the Oxygen Demon.';
+      'Just as Destoroyah looms triumphant over the smoking ruins around the Imperial Palace Bunker, the shattered ground erupts in blinding crimson light—Godzilla returns as Burning Godzilla! Surging with unstoppable thermonuclear power, he unleashes a blazing red spiral ray to defeat Destoroyah, the monster that had seemingly killed him, reclaiming Tokyo’s scorched horizon as the Games conclude.';
     return activeGuestName
       ? `TITAN MASSACRE: Destoroyah tears through Tokyo with terrifying micro-oxygen beams—killing Godzilla in a cataclysmic clash and slaughtering ${activeGuestName} as well before leveling every outer district!`
       : `FALL OF THE KING: Destoroyah overwhelms and kills Godzilla amid the burning ruins of Tokyo, leaving only the Imperial Palace Bunker standing!`;
@@ -1273,7 +1289,7 @@ export function applyGodzillaFinalEventOutcome(
     state.activeGuestKaiju = null;
     state.godzillaResultBannerKey = 'godzilla_res_spacegodzilla';
     state.godzillaEpilogueText =
-      'Towering alien crystal spires stretch across the ruined Tokyo skyline where SpaceGodzilla struck down Godzilla. Beneath an eerie violet glare over the Imperial Palace Bunker, the Hunger Games victor survives beneath the shadow of the Crystal Fortress.';
+      'Beneath the eerie violet glare of the Crystal Fortress, the shattered Tokyo skyline suddenly blazes with molten crimson fire—Godzilla returns as Burning Godzilla! Shattering the alien crystal spires in a roaring nuclear storm, he destroys SpaceGodzilla, the cosmic tyrant that had seemingly killed him, before the sirens finally fall silent over the ruins.';
     return activeGuestName
       ? `COSMIC ANNIHILATION: SpaceGodzilla’s corona beams and towering crystal fortress impale and kill Godzilla—and obliterate ${activeGuestName} as well—before sealing off all outer Tokyo districts!`
       : `FALL OF THE KING: SpaceGodzilla impales and kills Godzilla beneath a forest of cosmic crystal spires, forcing every surviving tribute into the Imperial Palace Bunker!`;
@@ -1286,7 +1302,7 @@ export function applyGodzillaFinalEventOutcome(
     state.activeGuestKaiju = null;
     state.godzillaResultBannerKey = 'godzilla_res_oxygen';
     state.godzillaEpilogueText =
-      'Out in Tokyo Bay, the Oxygen Destroyer’s bubbling vortex finally stills—leaving only a ghostly skeletal silhouette sinking silently into the deep trench. Tokyo survives, yet an eerie quiet hangs over the sea where a god once walked.';
+      'Long after the Oxygen Destroyer’s bubbling vortex seemingly killed him in Tokyo Bay, the dark sea erupts in blinding scarlet flames—Godzilla returns as Burning Godzilla! Consumed by thermonuclear fury and enraged at humanity for unleashing the weapon against him, the incandescent King of the Monsters turns his burning wrath back toward the trembling shoreline as the Games conclude.';
     return activeGuestName
       ? `OXYGEN DESTROYER DETONATED: The blinding micro-oxygen shockwave kills Godzilla in Tokyo Bay—and kills ${activeGuestName} as well—dissolving every titan in the arena in an instant!`
       : `OXYGEN DESTROYER DETONATED: The lethal micro-oxygen vortex kills Godzilla in a blinding decompression flash across Tokyo Bay!`;

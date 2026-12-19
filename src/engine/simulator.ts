@@ -2043,7 +2043,10 @@ function runGodzillaVsKaijuEvent(
     text: clashKaiju.godzillaWinText,
   });
 
-  // Guest Kaiju is defeated / driven out of Tokyo after clashing with Godzilla
+  // Guest Kaiju is killed by Godzilla and can never appear again during this game
+  const killedKaijuSet = new Set(state.godzillaKilledKaijuIds ?? []);
+  killedKaijuSet.add(clashKaiju.id);
+  state.godzillaKilledKaijuIds = Array.from(killedKaijuSet);
   state.activeGuestKaiju = null;
   state.godzillaKaijuJustArrived = false;
 

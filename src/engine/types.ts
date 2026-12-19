@@ -1727,6 +1727,7 @@ export interface EngineState {
   godzillaEpilogueText?: string;
   godzillaResultBannerKey?: string;
   godzillaKaijuSpawnedIds?: string[];
+  godzillaKilledKaijuIds?: string[];
   godzillaKaijuJustArrived?: boolean;
   // Arctic Horror "The Thing" State
   arcticThingInitialized?: boolean;
