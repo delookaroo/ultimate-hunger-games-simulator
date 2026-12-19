@@ -143,6 +143,7 @@ const SYMBOL_COLUMNS: {
   { id: 'medical', label: 'Medical', cat: 'medical' },
   { id: 'social', label: 'Social', cat: 'social' },
   { id: 'gamemaker', label: 'Gamemaker', cat: 'gamemaker' },
+  { id: 'movement', label: 'Movement', cat: 'movement' },
   { id: 'victor', label: 'Victor', cat: 'arena', isVictor: true },
 ];
 
@@ -155,50 +156,76 @@ interface SymbolThemeRow {
 
 const SYMBOL_THEME_ROWS: SymbolThemeRow[] = [
   { themeId: 'hunger_games', name: 'Default Capitol', group: 'default', note: 'Baseline arena broadcast icons (purple betrayal symbol)' },
-  { themeId: 'holiday_christmas', name: 'Christmas', group: 'holiday', note: 'Presents for supplies, crossed candy canes for combat, mistletoe, coal, antlers & star' },
-  { themeId: 'holiday_halloween', name: 'Halloween', group: 'holiday', note: 'Crossed reaper scythes for combat, candy bucket, jack-o’-lanterns, ghosts, bats & potions' },
-  { themeId: 'holiday_valentines', name: "Valentine's Day", group: 'holiday', note: 'Heart gift-boxes, Cupid arrows, rose petals & broken hearts' },
-  { themeId: 'holiday_st_patricks', name: "St. Patrick's Day", group: 'holiday', note: 'Pots of gold, shamrocks, rainbows & lucky charms' },
-  { themeId: 'holiday_easter', name: 'Easter', group: 'holiday', note: 'Painted eggs, baskets, spring blossoms & bunny motifs' },
-  { themeId: 'holiday_fourth_of_july', name: 'Fourth of July', group: 'holiday', note: 'Fireworks bursts, stars, stripes & liberty torches' },
-  { themeId: 'holiday_thanksgiving', name: 'Thanksgiving', group: 'holiday', note: 'Harvest cornucopia, maple leaves, feast platters & autumn emblems' },
-  { themeId: 'holiday_new_years', name: "New Year's Day", group: 'holiday', note: 'Champagne flutes, midnight clocks & golden fireworks' },
-  { themeId: 'season_fall', name: 'Autumn / Fall', group: 'arena_season', note: 'Autumn maple leaf weather' },
-  { themeId: 'season_winter', name: 'Winter / Tundra', group: 'arena_season', note: 'Crystalline snowflake weather' },
-  { themeId: 'volcano_arena', name: 'Volcanic Caldera', group: 'arena_season', note: 'Erupting volcano arena event emblem' },
-  { themeId: 'archipelago_arena', name: 'Clockwork Archipelago', group: 'arena_season', note: 'Crossed tridents combat emblem' },
-  { themeId: 'cavern_arena', name: 'Bioluminescent Caverns', group: 'arena_season', note: 'Crystal cluster supply emblem' },
-  { themeId: 'alpine_arena', name: 'High-Altitude Alpine', group: 'arena_season', note: 'Mountain peak events & snowflakes' },
-  { themeId: 'biodome_arena', name: 'Sunken Glass Biodome', group: 'arena_season', note: 'Hexagonal dome grid emblem' },
-  { themeId: 'moor_arena', name: 'Haunted Moor / Bayou', group: 'arena_season', note: 'Will-o’-wisp lantern hazard' },
-  { themeId: 'arena_capitol_city', name: 'The Capitol (76th Games)', group: 'franchise', note: 'Mockingjay wings, Holo pod trackers & Capitol broadcast crests' },
-  { themeId: 'arena_star_wars_tatooine', name: 'Star Wars · Tatooine', group: 'franchise', note: 'Crossed lightsabers, holocrons, twin suns & Imperial scanners' },
-  { themeId: 'arena_star_trek_enterprise', name: 'Star Trek · Enterprise', group: 'franchise', note: 'Starfleet delta badges, phasers, tricorders & warp alerts' },
-  { themeId: 'arena_halo_ring', name: 'Halo Ring', group: 'franchise', note: 'Energy swords, UNSC supply pods & Orbital Ring emblems' },
-  { themeId: 'arena_godzilla_tokyo', name: 'Godzilla · Tokyo', group: 'franchise', note: 'Atomic dorsal spines, Kaiju radar alerts & radiation badges' },
-  { themeId: 'arena_green_lantern_oa', name: 'Green Lantern · Oa', group: 'franchise', note: 'Power Lantern rings, constructs & Emotional Spectrum icons' },
-  { themeId: 'arena_batman_gotham', name: 'Batman · Gotham City', group: 'franchise', note: 'Bat-signals, batarangs, utility belts & Arkham alerts' },
-  { themeId: 'arena_spiderman_nyc', name: 'Spider-Man · NYC', group: 'franchise', note: 'Spider-webs, web-shooters & Daily Bugle headlines' },
-  { themeId: 'arena_xmen_mansion', name: 'X-Men · Xavier Institute', group: 'franchise', note: 'X-Crest emblems, Cerebro waves & Sentinel alerts' },
-  { themeId: 'arena_lotr_mordor', name: 'Middle-Earth · Mordor', group: 'franchise', note: 'The One Ring, Eye of Sauron, Elvish blades & lembas packs' },
-  { themeId: 'arena_matrix_construct', name: 'Matrix Construct', group: 'franchise', note: 'Digital rain terminals, red/blue pills & code blades' },
-  { themeId: 'arena_mortal_kombat_outworld', name: 'Mortal Kombat · Outworld', group: 'franchise', note: 'Dragon tournament crests, kombat blades & realm portals' },
-  { themeId: 'arena_celestial_heavens', name: 'Celestial Heavens', group: 'arena_season', note: 'Golden halos, sun-spears & seraph wings' },
-  { themeId: 'arena_hades_underworld', name: "Hades' Underworld", group: 'arena_season', note: 'Stygian flames, bident spears & Charon obols' },
-  { themeId: 'arena_wonderland', name: 'Wonderland', group: 'arena_season', note: 'Playing cards, teacups, pocket watches & Cheshire grins' },
-  { themeId: 'arena_elemental_kingdom', name: 'Elemental Kingdom', group: 'arena_season', note: 'Four-element crests, bending scrolls & spirit totems' },
-  { themeId: 'vaporwave_outrun', name: 'Vaporwave / Outrun', group: 'style', note: 'Synthwave sun, laser blades & cassette tapes' },
-  { themeId: 'illuminated_manuscript', name: 'Illuminated Manuscript', group: 'style', note: 'Parchment scrolls, wax seals & chalices' },
-  { themeId: 'film_noir', name: 'Film Noir', group: 'style', note: 'Detective fedoras & magnifying glasses' },
-  { themeId: 'comic_pop_art', name: 'Comic Pop Art', group: 'style', note: 'Action starbursts & comic speech bubbles' },
-  { themeId: 'steampunk_brass', name: 'Steampunk Brass', group: 'style', note: 'Clockwork gears, brass spyglasses & elixirs' },
-  { themeId: 'lofi_matcha', name: 'Lo-Fi Matcha', group: 'style', note: 'Matcha cups, vinyl records & autumn leaves' },
-  { themeId: 'matrix_terminal', name: 'Matrix Terminal', group: 'style', note: 'CRT terminal prompts, data cubes & phosphor blades' },
-  { themeId: 'art_deco_gatsby', name: 'Art Deco Gatsby', group: 'style', note: 'Gilded deco fans & champagne flutes' },
-  { themeId: 'celestial_tarot', name: 'Celestial Tarot', group: 'style', note: 'Crescent moons, tarot cards & golden chalices' },
-  { themeId: 'architect_blueprint', name: 'Architect Blueprint', group: 'style', note: 'Drafting compasses, set squares & wireframes' },
-  { themeId: 'retro_8bit', name: '8-Bit Retro', group: 'style', note: 'Pixel-art swords & treasure chests' },
-  { themeId: 'sci_fi', name: 'Sci-Fi Cyber', group: 'style', note: 'Neon plasma blades, holo-cubes & terminals' },
+  { themeId: 'holiday_christmas', name: 'Christmas', group: 'holiday', note: 'Presents, crossed candy canes, ornaments, mistletoe, coal, snowflakes, peppermints, antlers, candle & star' },
+  { themeId: 'holiday_halloween', name: 'Halloween', group: 'holiday', note: 'Crossed scythes, candy bucket, crystal ball, jack-o’-lantern, ghost, bat, potion, spiderweb & witch hat' },
+  { themeId: 'holiday_valentines', name: "Valentine's Day", group: 'holiday', note: 'Heart gift-boxes, heart-tipped Cupid arrows, love letters, rose blossoms, broken hearts & rose tiara' },
+  { themeId: 'holiday_st_patricks', name: "St. Patrick's Day", group: 'holiday', note: 'Pots of gold, shamrocks, rainbows, horseshoes, battleaxes & leprechaun top hat' },
+  { themeId: 'holiday_easter', name: 'Easter', group: 'holiday', note: 'Painted eggs, baskets, spring tulips, rainbows, bunnies & golden sunburst' },
+  { themeId: 'holiday_fourth_of_july', name: 'Fourth of July', group: 'holiday', note: 'Crossed red-and-blue firework rockets, liberty torch, liberty bell, firework bursts, sparklers & patriot shield' },
+  { themeId: 'holiday_thanksgiving', name: 'Thanksgiving', group: 'holiday', note: 'Harvest pie, maple leaves, acorns, autumn pumpkin & cornucopia' },
+  { themeId: 'holiday_new_years', name: "New Year's Day", group: 'holiday', note: 'Champagne flutes, midnight clocks, party poppers, sparklers, fireworks & disco ball' },
+  { themeId: 'season_spring', name: 'Spring', group: 'arena_season', note: 'Spring tulips, rainbows & wild rabbits' },
+  { themeId: 'season_summer', name: 'Summer', group: 'arena_season', note: 'Golden sunburst weather & firework events' },
+  { themeId: 'season_fall', name: 'Autumn / Fall', group: 'arena_season', note: 'Autumn maple leaf weather & acorns' },
+  { themeId: 'season_winter', name: 'Winter / Tundra', group: 'arena_season', note: 'Snowflake weather & frozen peaks' },
+  { themeId: 'volcano_arena', name: 'Volcanic Caldera', group: 'arena_season', note: 'Erupting volcano events, forged axes & ember storms' },
+  { themeId: 'archipelago_arena', name: 'Clockwork Archipelago', group: 'arena_season', note: 'Crossed 3-pronged tridents, brass gears, anchors & compass rose' },
+  { themeId: 'cavern_arena', name: 'Bioluminescent Caverns', group: 'arena_season', note: 'Crystal clusters, cave wisps & bats' },
+  { themeId: 'alpine_arena', name: 'High-Altitude Alpine', group: 'arena_season', note: 'Mountain peaks, snowflakes & compass navigation' },
+  { themeId: 'biodome_arena', name: 'Sunken Glass Biodome', group: 'arena_season', note: 'Hexagonal dome grids, water droplets & glass orbs' },
+  { themeId: 'moor_arena', name: 'Haunted Moor / Bayou', group: 'arena_season', note: 'Will-o’-wisp lanterns, crescent moon & swamp remedies' },
+  { themeId: 'arena_warzone', name: 'Warzone · Modern Front', group: 'arena_season', note: 'Crossed rifles, field medkits, mines, radar monitors & crosshairs' },
+  { themeId: 'arena_feudal_japan', name: 'Feudal Japan', group: 'arena_season', note: 'Crossed katanas, torii gates, sakura blossoms, waves & wax seals' },
+  { themeId: 'arena_ancient_egypt', name: 'Ancient Egypt', group: 'arena_season', note: 'Pyramids, ankh remedies, golden chalices, hourglasses & solar crests' },
+  { themeId: 'arena_ancient_greece', name: 'Ancient Greece', group: 'arena_season', note: 'Spartan helms, laurel wreaths, chalices & volcanic forge' },
+  { themeId: 'arena_norse_myth', name: 'Norse Mythology', group: 'arena_season', note: 'Viking horned helms, crossed battleaxes, frost & peaks' },
+  { themeId: 'arena_wild_west', name: 'Wild West Frontier', group: 'arena_season', note: 'Frontier rifles, sheriff stars, horseshoes, spyglasses & hourglasses' },
+  { themeId: 'arena_pirate_cove', name: 'Pirate Cove', group: 'arena_season', note: 'Crossed cutlasses, anchors, spyglasses, sea mines & compass rose' },
+  { themeId: 'arena_sinking_ocean_liner', name: 'Sinking Ocean Liner', group: 'arena_season', note: 'Crossed tridents, anchors, ocean swells & brass compass' },
+  { themeId: 'arena_alcatraz_prison', name: 'Alcatraz Island', group: 'arena_season', note: 'Cell bars, rifles, harbor mines, classified stamps & anchors' },
+  { themeId: 'arena_tropical_island', name: 'Tropical Island Paradise', group: 'arena_season', note: 'Palm trees, coral tridents, coconuts, hibiscus, shells & ocean swells' },
+  { themeId: 'arena_the_backrooms', name: 'The Backrooms', group: 'arena_season', note: 'Buzzing fluorescent lights, phantoms, VHS tapes & lost folders' },
+  { themeId: 'arena_microscopic_petri', name: 'Microscopic Petri Dish', group: 'arena_season', note: 'Petri culture dishes, biohazard radiation, glass orbs & droplets' },
+  { themeId: 'arena_capitol_city', name: 'The Capitol (76th Games)', group: 'franchise', note: 'Mockingjay pins, deco fans, champagne flutes & broadcast cameras' },
+  { themeId: 'arena_star_wars_tatooine', name: 'Star Wars · Tatooine', group: 'franchise', note: 'Crossed lightsabers, holocrons, twin suns & tactical terminals' },
+  { themeId: 'arena_star_trek_enterprise', name: 'Star Trek · Enterprise', group: 'franchise', note: 'Starfleet delta badges, phaser blades, data cubes & medkits' },
+  { themeId: 'arena_halo_ring', name: 'Halo Ring', group: 'franchise', note: 'Orbital Halo ring, energy swords, UNSC data cubes & medkits' },
+  { themeId: 'arena_godzilla_tokyo', name: 'Godzilla · Tokyo', group: 'franchise', note: 'Atomic dorsal spines, Kaiju crosshairs, radiation & radar monitors' },
+  { themeId: 'arena_green_lantern_oa', name: 'Green Lantern · Oa', group: 'franchise', note: 'Power Lantern rings, emerald constructs, hero masks & power orbs' },
+  { themeId: 'arena_batman_gotham', name: 'Batman · Gotham City', group: 'franchise', note: 'Bat-signals, batarangs, bats, noir fedoras & detective glasses' },
+  { themeId: 'arena_spiderman_nyc', name: 'Spider-Man · NYC', group: 'franchise', note: 'Web-slinger mask, spider-webs, action bursts & news cameras' },
+  { themeId: 'arena_xmen_mansion', name: 'X-Men · Xavier Institute', group: 'franchise', note: 'Mutant X-Crests, Cerebro monitors, hero masks & comic bubbles' },
+  { themeId: 'arena_lotr_mordor', name: 'Middle-Earth · Mordor', group: 'franchise', note: 'The One Ring, Fiery Eye, Elven leaf brooches, axes & scrolls' },
+  { themeId: 'arena_matrix_construct', name: 'Matrix Construct', group: 'franchise', note: 'Phosphor sabers, CRT terminals, red/blue pills & floppy disks' },
+  { themeId: 'arena_mortal_kombat_outworld', name: 'Mortal Kombat · Outworld', group: 'franchise', note: 'Dragon tournament crests, katanas, realms & spectral hazards' },
+  { themeId: 'arena_dune_arrakis', name: 'Dune · Arrakis', group: 'franchise', note: 'Sandworms, crysknives, scorching suns, spyglasses & compasses' },
+  { themeId: 'arena_fallout_wasteland', name: 'Fallout Wasteland', group: 'franchise', note: 'Vault door gears, radiation trefoils, wasteland rifles & medkits' },
+  { themeId: 'arena_zelda_hyrule', name: 'Zelda · Hyrule', group: 'franchise', note: 'Sacred Triforce, winged Master Sword, chests, hearts & potions' },
+  { themeId: 'arena_monster_tamer', name: 'Monster-Tamer Region', group: 'franchise', note: 'Capture orbs, treasure chests, healing potions & battle bursts' },
+  { themeId: 'arena_celestial_heavens', name: 'Celestial Heavens', group: 'arena_season', note: 'Golden sunbursts, rose windows, winged blades & tarot cards' },
+  { themeId: 'arena_hades_underworld', name: "Hades' Underworld", group: 'arena_season', note: 'Stygian bident spears, volcanic rifts, phantoms & dark elixirs' },
+  { themeId: 'arena_wonderland', name: 'Wonderland', group: 'arena_season', note: 'Playing cards, teacups, pocket watches, rabbits & tiaras' },
+  { themeId: 'arena_wizard_school', name: 'Wizard School', group: 'arena_season', note: 'Arcane wands, witch hats, tarot cards, potions & crystal balls' },
+  { themeId: 'win95_desktop', name: 'Windows 95 Desktop', group: 'style', note: 'Floppy disks, minesweeper bombs, retro cursors, hourglasses & CRT monitors' },
+  { themeId: 'stained_glass_cathedral', name: 'Stained Glass Cathedral', group: 'style', note: 'Cathedral rose windows, votive candles, chalices, wax seals & scrolls' },
+  { themeId: 'classified_dossier', name: 'Classified Dossier', group: 'style', note: 'Manila folders, top-secret stamps, crosshairs, fedoras & detective glass' },
+  { themeId: 'frutiger_aero', name: 'Frutiger Aero 2007', group: 'style', note: 'Aero glass orbs, liquid water droplets, rainbows, tulips & prisms' },
+  { themeId: 'ukiyo_e_woodblock', name: 'Ukiyo-e Woodblock', group: 'style', note: 'Torii gates, Great Wave, crossed katanas, sakura blossoms & vermilion seals' },
+  { themeId: 'hand_drawn_sketchbook', name: 'Hand-Drawn Sketchbook', group: 'style', note: 'Crossed pencils, paper airplanes, notebook sheets, quills & compasses' },
+  { themeId: 'vhs_camcorder', name: 'VHS Camcorder 1994', group: 'style', note: 'VHS cassettes, REC camcorders, CRT monitors, crosshairs & tapes' },
+  { themeId: 'iridescent_foil', name: 'Iridescent Holo Foil', group: 'style', note: 'Holographic prism diamonds, crystal clusters, prism blades & glass orbs' },
+  { themeId: 'vaporwave_outrun', name: 'Vaporwave / Outrun', group: 'style', note: 'Synthwave sun, laser blades, cassette tapes, VHS & disco ball' },
+  { themeId: 'illuminated_manuscript', name: 'Illuminated Manuscript', group: 'style', note: 'Parchment scrolls, wax seals, quills, chalices & laurel wreaths' },
+  { themeId: 'film_noir', name: 'Film Noir', group: 'style', note: 'Detective fedoras, magnifying glass, crosshairs, dossiers & cameras' },
+  { themeId: 'comic_pop_art', name: 'Comic Pop Art', group: 'style', note: 'Action starbursts, speech bubbles, hero masks & sunbursts' },
+  { themeId: 'steampunk_brass', name: 'Steampunk Brass', group: 'style', note: 'Airships, brass gears, spyglasses, hourglasses, compasses & rifles' },
+  { themeId: 'lofi_matcha', name: 'Lo-Fi Matcha', group: 'style', note: 'Matcha cups, vinyl records, headphones, notebooks & sakura blossoms' },
+  { themeId: 'matrix_terminal', name: 'Matrix Terminal', group: 'style', note: 'CRT terminals, data cubes, phosphor sabers, red/blue pills & floppies' },
+  { themeId: 'art_deco_gatsby', name: 'Art Deco Gatsby', group: 'style', note: 'Gilded deco fans, champagne flutes, prism diamonds & midnight clocks' },
+  { themeId: 'celestial_tarot', name: 'Celestial Tarot', group: 'style', note: 'Crescent moons, tarot cards, crystal balls, rose windows & chalices' },
+  { themeId: 'architect_blueprint', name: 'Architect Blueprint', group: 'style', note: 'Drafting compasses, set squares, wireframes, paper planes & biodomes' },
+  { themeId: 'retro_8bit', name: '8-Bit Retro', group: 'style', note: 'Pixel-art sword, treasure chests, pixel hearts, mines & pixel crown' },
+  { themeId: 'sci_fi', name: 'Sci-Fi Cyber', group: 'style', note: 'Neon plasma sabers, holo-cubes, terminals, medkits & orbital rings' },
 ];
 
 const CARD_GLOW_LEGEND = [
@@ -1039,21 +1066,23 @@ export const AssetGalleryTab: React.FC = () => {
               {visiblePalettes.map((theme) => (
                 <div
                   key={theme.id}
-                  className="rounded-xl border border-[#2A3441] p-3 flex items-center justify-between gap-3"
+                  className="rounded-xl border border-[#2A3441] p-3 flex items-start justify-between gap-3 overflow-hidden min-w-0"
                   style={{ backgroundColor: theme.palette.bg }}
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div
-                      className="text-xs font-bold truncate"
+                      className="text-xs font-bold break-words leading-snug"
                       style={{ color: theme.palette.textStrong }}
                     >
                       {theme.name}
                     </div>
                     <div
-                      className="text-[10px] truncate mt-0.5"
+                      className="text-[10px] break-words leading-snug mt-0.5"
                       style={{ color: theme.palette.textMuted }}
                     >
-                      {theme.requiredCompletedBiome
+                      {theme.customUnlockLabel
+                        ? `Unlock: ${theme.customUnlockLabel}`
+                        : theme.requiredCompletedBiome
                         ? `Unlock: Complete a game in ${ARENA_THEMES[theme.requiredCompletedBiome]?.name ?? theme.name}`
                         : theme.requiredAchievements > 0
                         ? `Unlock: ${theme.requiredAchievements} Achievements`

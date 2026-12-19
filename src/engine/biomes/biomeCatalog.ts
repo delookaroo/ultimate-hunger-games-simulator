@@ -48,6 +48,7 @@ export const BIOME_CATALOG_META: Record<ArenaThemeId, BiomeCatalogMeta> = {
   abandoned_subway: { category: 'hunger_games_natural', defaultBiomeWeaponsOnly: true },
   sinking_ocean_liner: { category: 'hunger_games_natural', defaultBiomeWeaponsOnly: true, specialTag: 'Rising Flood' },
   alcatraz_prison: { category: 'hunger_games_natural', defaultBiomeWeaponsOnly: true, specialTag: 'Lockdown Searchlights' },
+  tropical_island: { category: 'hunger_games_natural', defaultBiomeWeaponsOnly: true, specialTag: 'Tidal Reef & Castaway' },
 
   // Franchise Worlds
   star_wars_tatooine: { category: 'franchise_worlds', defaultBiomeWeaponsOnly: true, specialTag: 'Star Wars Gear' },

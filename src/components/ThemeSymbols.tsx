@@ -17,6 +17,98 @@ import {
   Wind,
 } from 'lucide-react';
 import { LogEntry } from '../engine/types';
+import {
+  AcornIcon,
+  AirshipIcon,
+  AnchorIcon,
+  AnkhIcon,
+  BatarangIcon,
+  BatSignalIcon,
+  BidentSpearIcon,
+  CaptureOrbIcon,
+  CathedralCandleIcon,
+  CoconutDrinkIcon,
+  CompassRoseIcon,
+  ConfettiPopperIcon,
+  CoralShellIcon,
+  CornucopiaHornIcon,
+  CrossedAxesIcon,
+  CrossedCutlassesIcon,
+  CrossedKatanasIcon,
+  CrossedPencilsIcon,
+  CrossedRiflesIcon,
+  CrosshairTargetIcon,
+  CrtMonitorIcon,
+  CrystalBallIcon,
+  DinoClawIcon,
+  DiscoBallIcon,
+  DorsalFinIcon,
+  DragonCrestIcon,
+  EasterBasketIcon,
+  ElvenLeafIcon,
+  EyeOfSauronIcon,
+  FloppyDiskIcon,
+  FluorescentLightIcon,
+  GlassOrbIcon,
+  GreatWaveIcon,
+  GreekHelmIcon,
+  HaloRingIcon,
+  HeadphonesIcon,
+  HeroMaskIcon,
+  HorseshoeIcon,
+  HourglassIcon,
+  LaurelWreathIcon,
+  LeprechaunHatIcon,
+  LibertyBellIcon,
+  LibertyTorchIcon,
+  ManilaFolderIcon,
+  MasterSwordIcon,
+  MedkitCrossIcon,
+  MockingjayPinIcon,
+  NavalMineIcon,
+  NotebookPageIcon,
+  OneRingIcon,
+  PalmTreeIcon,
+  PaperPlaneIcon,
+  PatriotShieldIcon,
+  PetriDishIcon,
+  PixelCrownIcon,
+  PixelHeartIcon,
+  PlayingCardSpadeIcon,
+  PowerRingIcon,
+  PrismDiamondIcon,
+  PrisonBarsIcon,
+  PyramidIcon,
+  QuillPenIcon,
+  RadiationIcon,
+  RainbowArcIcon,
+  RecCameraIcon,
+  RedactedStampIcon,
+  RedBluePillIcon,
+  RetroCursorIcon,
+  RoseBlossomIcon,
+  RoseWindowIcon,
+  SakuraBlossomIcon,
+  SandwormIcon,
+  SheriffStarIcon,
+  SparklerIcon,
+  SpiderMaskIcon,
+  SpiderWebIcon,
+  SpringTulipIcon,
+  StarfleetDeltaIcon,
+  SunBurstVictorIcon,
+  TiaraCrownIcon,
+  ToriiGateIcon,
+  TriforceIcon,
+  TropicalHibiscusIcon,
+  VaultGearIcon,
+  VhsTapeIcon,
+  VikingHelmIcon,
+  WaterDropletIcon,
+  WitchHatIcon,
+  WizardWandIcon,
+  XCrestIcon,
+} from './ThemeSymbolIcons';
 
 export interface ThemeCategoryIconProps {
   cat: LogEntry['category'];
@@ -285,9 +377,16 @@ function CandyBucketIcon({ className }: { className: string }) {
 function CrossedCupidArrowsIcon({ className }: { className: string }) {
   return (
     <svg {...svgProps(className, 'Crossed Cupid Arrows')}>
-      <path d="M5 19 19 5M14.5 5H19v4.5" stroke="#FB7185" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M19 19 5 5M9.5 5H5v4.5" stroke="#F43F5E" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M12 10.3c.7-1.1 2.2-1.1 2.7 0 .5 1.1-.6 2.4-2.7 3.7-2.1-1.3-3.2-2.6-2.7-3.7.5-1.1 2-1.1 2.7 0Z" fill="#FDA4AF" />
+      <g transform="rotate(42 12 12)">
+        <line x1="12" y1="6.5" x2="12" y2="20" stroke="#FB7185" strokeWidth="1.9" strokeLinecap="round" />
+        <path d="M12 2.2 15.2 6.8c0 1.1-1.5 1.5-3.2.2-1.7 1.3-3.2.9-3.2-.2L12 2.2Z" fill="#FB7185" stroke="#FFE4E6" strokeWidth="0.9" strokeLinejoin="round" />
+        <path d="M9.4 20.5 12 17.8l2.6 2.7M9.6 18 12 15.8l2.4 2.2" stroke="#FDA4AF" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+      <g transform="rotate(-42 12 12)">
+        <line x1="12" y1="6.5" x2="12" y2="20" stroke="#F43F5E" strokeWidth="1.9" strokeLinecap="round" />
+        <path d="M12 2.2 15.2 6.8c0 1.1-1.5 1.5-3.2.2-1.7 1.3-3.2.9-3.2-.2L12 2.2Z" fill="#F43F5E" stroke="#FFE4E6" strokeWidth="0.9" strokeLinejoin="round" />
+        <path d="M9.4 20.5 12 17.8l2.6 2.7M9.6 18 12 15.8l2.4 2.2" stroke="#F472B6" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
     </svg>
   );
 }
@@ -399,9 +498,23 @@ function FireworkBurstIcon({ className, color = '#38BDF8' }: { className: string
 
 function CrossedRocketsIcon({ className }: { className: string }) {
   return (
-    <svg {...svgProps(className, 'Crossed Rockets Combat')}>
-      <path d="M5 19 16 8M13 5l6 6-3 3-6-6 3-3Z" fill="#EF4444" fillOpacity="0.25" stroke="#EF4444" strokeWidth="1.7" strokeLinejoin="round" />
-      <path d="M19 19 8 8M11 5 5 11l3 3 6-6-3-3Z" fill="#60A5FA" fillOpacity="0.25" stroke="#60A5FA" strokeWidth="1.7" strokeLinejoin="round" />
+    <svg {...svgProps(className, 'Crossed Firework Rockets Combat')}>
+      {/* Red bottle-rocket leaning top-right */}
+      <g transform="rotate(40 12 12)">
+        <line x1="12" y1="14.6" x2="12" y2="21.4" stroke="#F59E0B" strokeWidth="1.8" strokeLinecap="round" />
+        <rect x="9.6" y="7.2" width="4.8" height="7.6" rx="0.7" fill="#FFFFFF" stroke="#EF4444" strokeWidth="1.5" />
+        <line x1="9.7" y1="10.9" x2="14.3" y2="10.9" stroke="#EF4444" strokeWidth="1.7" />
+        <polygon points="12,2.1 9.1,7.3 14.9,7.3" fill="#EF4444" stroke="#FCA5A5" strokeWidth="1" strokeLinejoin="round" />
+        <circle cx="12" cy="17.2" r="1.2" fill="#FACC15" />
+      </g>
+      {/* Blue bottle-rocket leaning top-left */}
+      <g transform="rotate(-40 12 12)">
+        <line x1="12" y1="14.6" x2="12" y2="21.4" stroke="#F59E0B" strokeWidth="1.8" strokeLinecap="round" />
+        <rect x="9.6" y="7.2" width="4.8" height="7.6" rx="0.7" fill="#FFFFFF" stroke="#3B82F6" strokeWidth="1.5" />
+        <line x1="9.7" y1="10.9" x2="14.3" y2="10.9" stroke="#3B82F6" strokeWidth="1.7" />
+        <polygon points="12,2.1 9.1,7.3 14.9,7.3" fill="#3B82F6" stroke="#93C5FD" strokeWidth="1" strokeLinejoin="round" />
+        <circle cx="12" cy="17.2" r="1.2" fill="#FACC15" />
+      </g>
     </svg>
   );
 }
@@ -467,8 +580,14 @@ function VolcanoConeIcon({ className }: { className: string }) {
 function CrossedTridentsIcon({ className }: { className: string }) {
   return (
     <svg {...svgProps(className, 'Crossed Tridents Combat')}>
-      <path d="M5 19 18 6M14 5l4 1-1 4M12 7l5 5" stroke="#2DD4BF" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M19 19 6 6M10 5 6 6l1 4M12 7l-5 5" stroke="#EF4444" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+      <g transform="rotate(42 12 12)">
+        <path d="M12 2.4v19M8.4 4.8v3.3a3.6 3.6 0 0 0 7.2 0V4.8" stroke="#2DD4BF" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M10.5 4.2 12 2.2l1.5 2" stroke="#99F6E4" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+      <g transform="rotate(-42 12 12)">
+        <path d="M12 2.4v19M8.4 4.8v3.3a3.6 3.6 0 0 0 7.2 0V4.8" stroke="#EF4444" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M10.5 4.2 12 2.2l1.5 2" stroke="#FCA5A5" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
     </svg>
   );
 }
@@ -511,8 +630,14 @@ function WispLanternIcon({ className }: { className: string }) {
 
 function PixelSwordIcon({ className }: { className: string }) {
   return (
-    <svg {...svgProps(className, '8-Bit Combat')}>
-      <path d="M16 4h4v4h-2v2h-2v2h-2v2h-2v2h-2v2H8v2H4v-4h2v-2h2v-2h2v-2h2V8h2V6h2V4Z" fill="#EF4444" fillOpacity="0.3" stroke="#EF4444" strokeWidth="1.5" />
+    <svg {...svgProps(className, '8-Bit Pixel Sword Combat')}>
+      {/* Stepped silver-cyan blade */}
+      <path d="M15 4h5v5h-2v2h-2v2h-2v2h-2v-2h-2v-2h2V9h2V7h2V4Z" fill="#E2E8F0" fillOpacity="0.88" stroke="#38BDF8" strokeWidth="1.3" strokeLinejoin="miter" />
+      {/* Bold golden crossguard */}
+      <path d="M7 10h3v2h2v2h2v3h-3v-2H9v-2H7v-3Z" fill="#FFE600" stroke="#CA8A04" strokeWidth="1.1" />
+      {/* Crimson grip + gold pommel */}
+      <path d="M6 15h3v3H6v-3Z" fill="#EF4444" stroke="#B91C1C" strokeWidth="1.1" />
+      <rect x="3.5" y="17.5" width="3" height="3" fill="#FFE600" stroke="#CA8A04" strokeWidth="1" />
     </svg>
   );
 }
@@ -550,9 +675,18 @@ function CassetteIcon({ className }: { className: string }) {
 function LaserBladesIcon({ className, colorA = '#FF2A85', colorB = '#00F5D4' }: { className: string; colorA?: string; colorB?: string }) {
   return (
     <svg {...svgProps(className, 'Crossed Laser Blades')}>
-      <path d="M5 19 8.5 15.5M8.5 15.5 19 5" stroke={colorA} strokeWidth="2.1" strokeLinecap="round" />
-      <path d="M19 19 15.5 15.5M15.5 15.5 5 5" stroke={colorB} strokeWidth="2.1" strokeLinecap="round" />
-      <circle cx="12" cy="12" r="1.6" fill="#FFFFFF" />
+      <g transform="rotate(42 12 12)">
+        <line x1="12" y1="2.4" x2="12" y2="14.8" stroke={colorA} strokeWidth="3.8" strokeLinecap="round" strokeOpacity="0.45" />
+        <line x1="12" y1="2.8" x2="12" y2="14.8" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" />
+        <line x1="9.2" y1="15.2" x2="14.8" y2="15.2" stroke="#FACC15" strokeWidth="1.7" strokeLinecap="round" />
+        <rect x="10.5" y="15.5" width="3" height="5.6" rx="0.8" fill="#64748B" stroke="#E2E8F0" strokeWidth="1.1" />
+      </g>
+      <g transform="rotate(-42 12 12)">
+        <line x1="12" y1="2.4" x2="12" y2="14.8" stroke={colorB} strokeWidth="3.8" strokeLinecap="round" strokeOpacity="0.45" />
+        <line x1="12" y1="2.8" x2="12" y2="14.8" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" />
+        <line x1="9.2" y1="15.2" x2="14.8" y2="15.2" stroke="#FACC15" strokeWidth="1.7" strokeLinecap="round" />
+        <rect x="10.5" y="15.5" width="3" height="5.6" rx="0.8" fill="#64748B" stroke="#E2E8F0" strokeWidth="1.1" />
+      </g>
     </svg>
   );
 }
@@ -761,10 +895,13 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
   isVictorAnnouncement = false,
   className = 'w-4 h-4 shrink-0',
 }) => {
-  // ===== 1. HOLIDAY THEMES (HIGHEST PRIORITY CUSTOM SYMBOLS) =====
+  const eventCat = isVictorAnnouncement ? null : cat;
+  // ===== 1. HOLIDAY THEMES (STRICTLY UNIQUE ICON PER CATEGORY) =====
   if (themeId === 'holiday_christmas') {
     if (isVictorAnnouncement) return <ChristmasStarIcon className={className} />;
     switch (cat) {
+      case 'arena':
+        return <CathedralCandleIcon className={className} />;
       case 'supply':
         return <ChristmasPresentIcon className={className} />;
       case 'combat':
@@ -787,14 +924,16 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
   }
 
   if (themeId === 'holiday_halloween') {
-    if (isVictorAnnouncement) return <PumpkinIcon className={className} color="#FACC15" />;
+    if (isVictorAnnouncement) return <WitchHatIcon className={className} />;
     switch (cat) {
+      case 'arena':
+        return <PumpkinIcon className={className} color="#F97316" />;
       case 'supply':
         return <CandyBucketIcon className={className} />;
       case 'combat':
         return <CrossedScythesIcon className={className} />;
       case 'sponsor':
-        return <PumpkinIcon className={className} color={isNegativeSpotlight ? '#EF4444' : '#F97316'} />;
+        return <CrystalBallIcon className={className} negative={isNegativeSpotlight} />;
       case 'hazard':
         return <GhostIcon className={className} />;
       case 'wildlife':
@@ -803,13 +942,17 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
         return <PotionIcon className={className} />;
       case 'betrayal':
         return <BrokenHeartIcon className={className} />;
+      case 'weather':
+        return <CrescentMoonIcon className={className} color="#C084FC" />;
+      case 'movement':
+        return <SpiderWebIcon className={className} />;
       default:
         break;
     }
   }
 
   if (themeId === 'holiday_valentines') {
-    if (isVictorAnnouncement) return <HeartBoxIcon className={className} />;
+    if (isVictorAnnouncement) return <TiaraCrownIcon className={className} />;
     switch (cat) {
       case 'supply':
         return <HeartBoxIcon className={className} />;
@@ -817,290 +960,828 @@ export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
         return <CrossedCupidArrowsIcon className={className} />;
       case 'sponsor':
         return <LoveLetterIcon className={className} negative={isNegativeSpotlight} />;
+      case 'romance':
+        return <RoseBlossomIcon className={className} />;
       case 'betrayal':
         return <BrokenHeartIcon className={className} />;
+      case 'medical':
+        return <PotionIcon className={className} />;
       default:
         break;
     }
   }
 
   if (themeId === 'holiday_st_patricks') {
-    if (isVictorAnnouncement) return <CloverIcon className={className} color="#FACC15" />;
+    if (isVictorAnnouncement) return <LeprechaunHatIcon className={className} />;
     switch (cat) {
+      case 'arena':
+        return <HorseshoeIcon className={className} />;
       case 'supply':
         return <PotOfGoldIcon className={className} />;
       case 'sponsor':
         return <CloverIcon className={className} color={isNegativeSpotlight ? '#EF4444' : '#34D399'} />;
+      case 'weather':
+        return <RainbowArcIcon className={className} />;
+      case 'combat':
+        return <CrossedAxesIcon className={className} color="#22C55E" />;
       default:
         break;
     }
   }
 
   if (themeId === 'holiday_easter') {
-    if (isVictorAnnouncement) return <EasterEggIcon className={className} color="#FACC15" />;
+    if (isVictorAnnouncement) return <SunBurstVictorIcon className={className} />;
     switch (cat) {
       case 'supply':
         return <EasterEggIcon className={className} color="#A855F7" />;
       case 'sponsor':
-        return <EasterEggIcon className={className} color={isNegativeSpotlight ? '#EF4444' : '#FACC15'} />;
+        return <EasterBasketIcon className={className} negative={isNegativeSpotlight} />;
       case 'wildlife':
         return <BunnyIcon className={className} />;
+      case 'romance':
+        return <SpringTulipIcon className={className} />;
+      case 'weather':
+        return <RainbowArcIcon className={className} />;
       default:
         break;
     }
   }
 
   if (themeId === 'holiday_fourth_of_july') {
-    if (isVictorAnnouncement) return <ChristmasStarIcon className={className} />;
+    if (isVictorAnnouncement) return <PatriotShieldIcon className={className} />;
     switch (cat) {
+      case 'arena':
+        return <FireworkBurstIcon className={className} color="#F97316" />;
       case 'combat':
         return <CrossedRocketsIcon className={className} />;
       case 'sponsor':
-        return <FireworkBurstIcon className={className} color={isNegativeSpotlight ? '#EF4444' : '#38BDF8'} />;
-      case 'arena':
-        return <FireworkBurstIcon className={className} color="#F97316" />;
+        return <LibertyTorchIcon className={className} negative={isNegativeSpotlight} />;
+      case 'gamemaker':
+        return <LibertyBellIcon className={className} />;
+      case 'social':
+        return <SparklerIcon className={className} />;
       default:
         break;
     }
   }
 
   if (themeId === 'holiday_thanksgiving') {
+    if (isVictorAnnouncement) return <CornucopiaHornIcon className={className} />;
     switch (cat) {
+      case 'arena':
+        return <PumpkinIcon className={className} color="#EA580C" />;
       case 'supply':
         return <HarvestPieIcon className={className} />;
       case 'weather':
         return <MapleLeafIcon className={className} />;
+      case 'sponsor':
+        return <AcornIcon className={className} />;
       default:
         break;
     }
   }
 
   if (themeId === 'holiday_new_years') {
-    if (isVictorAnnouncement) return <FireworkBurstIcon className={className} color="#FACC15" />;
+    if (isVictorAnnouncement) return <DiscoBallIcon className={className} />;
     switch (cat) {
+      case 'arena':
+        return <FireworkBurstIcon className={className} color="#F5D061" />;
+      case 'combat':
+        return <ConfettiPopperIcon className={className} />;
       case 'supply':
         return <ChampagneFluteIcon className={className} />;
       case 'sponsor':
         return <MidnightClockIcon className={className} negative={isNegativeSpotlight} />;
-      case 'arena':
-        return <FireworkBurstIcon className={className} color="#F5D061" />;
+      case 'social':
+        return <SparklerIcon className={className} />;
       default:
         break;
     }
   }
 
-  // ===== 2. ARENA BIOME & SPECIAL STYLE THEMES =====
-  if (themeId === 'volcano_arena' && cat === 'arena') {
-    return <VolcanoConeIcon className={className} />;
+  // ===== 2. NEW TRANSFORMATIVE THEMES (8 SPECIAL VISUAL OVERHAULS) =====
+  if (themeId === 'win95_desktop') {
+    if (isVictorAnnouncement) return <PixelCrownIcon className={className} />;
+    switch (cat) {
+      case 'arena':
+        return <TerminalCodeIcon className={className} negative={false} />;
+      case 'combat':
+        return <NavalMineIcon className={className} color="#EF4444" />;
+      case 'supply':
+        return <FloppyDiskIcon className={className} />;
+      case 'sponsor':
+        return <HourglassIcon className={className} color="#0284C7" />;
+      case 'gamemaker':
+        return <CrtMonitorIcon className={className} color="#1D4ED8" />;
+      case 'movement':
+        return <RetroCursorIcon className={className} />;
+      case 'hazard':
+        return <RedactedStampIcon className={className} negative />;
+      default:
+        break;
+    }
   }
-  if (themeId === 'archipelago_arena' && cat === 'combat') {
-    return <CrossedTridentsIcon className={className} />;
+
+  if (themeId === 'stained_glass_cathedral') {
+    if (isVictorAnnouncement) return <RoseWindowIcon className={className} />;
+    switch (cat) {
+      case 'arena':
+        return <SunBurstVictorIcon className={className} color="#F59E0B" />;
+      case 'sponsor':
+        return <CathedralCandleIcon className={className} negative={isNegativeSpotlight} />;
+      case 'romance':
+        return <ChaliceIcon className={className} color="#EC4899" />;
+      case 'supply':
+        return <ParchmentScrollIcon className={className} />;
+      case 'gamemaker':
+        return <WaxSealIcon className={className} negative={isNegativeSpotlight} />;
+      case 'weather':
+        return <RainbowArcIcon className={className} />;
+      default:
+        break;
+    }
   }
-  if (themeId === 'cavern_arena' && cat === 'supply') {
-    return <CrystalClusterIcon className={className} />;
+
+  if (themeId === 'classified_dossier') {
+    if (isVictorAnnouncement) return <LaurelWreathIcon className={className} />;
+    switch (cat) {
+      case 'arena':
+        return <TerminalCodeIcon className={className} negative={false} />;
+      case 'combat':
+        return <CrosshairTargetIcon className={className} color="#DC2626" />;
+      case 'supply':
+        return <ManilaFolderIcon className={className} />;
+      case 'sponsor':
+        return <RedactedStampIcon className={className} negative={isNegativeSpotlight} />;
+      case 'gamemaker':
+        return <MagnifyingGlassIcon className={className} negative={isNegativeSpotlight} />;
+      case 'social':
+        return <NoirFedoraIcon className={className} />;
+      case 'medical':
+        return <MedkitCrossIcon className={className} />;
+      default:
+        break;
+    }
   }
-  if (themeId === 'alpine_arena') {
-    if (cat === 'arena') return <MountainPeakIcon className={className} />;
-    if (cat === 'weather') return <SnowflakeIcon className={className} />;
+
+  if (themeId === 'frutiger_aero') {
+    if (isVictorAnnouncement) return <GlassOrbIcon className={className} />;
+    switch (cat) {
+      case 'arena':
+        return <RainbowArcIcon className={className} />;
+      case 'weather':
+        return <WaterDropletIcon className={className} color="#0284C7" />;
+      case 'supply':
+        return <PrismDiamondIcon className={className} />;
+      case 'gamemaker':
+        return <CrtMonitorIcon className={className} color="#0EA5E9" />;
+      case 'sponsor':
+        return <SunBurstVictorIcon className={className} color="#38BDF8" />;
+      case 'romance':
+        return <SpringTulipIcon className={className} />;
+      default:
+        break;
+    }
   }
-  if ((themeId === 'tundra_arena' || themeId === 'season_winter') && cat === 'weather') {
-    return <SnowflakeIcon className={className} />;
+
+  if (themeId === 'ukiyo_e_woodblock') {
+    if (isVictorAnnouncement) return <SunBurstVictorIcon className={className} color="#C83E2B" />;
+    switch (cat) {
+      case 'arena':
+        return <ToriiGateIcon className={className} />;
+      case 'weather':
+        return <GreatWaveIcon className={className} />;
+      case 'combat':
+        return <CrossedKatanasIcon className={className} colorA="#C83E2B" colorB="#1B365D" />;
+      case 'romance':
+        return <SakuraBlossomIcon className={className} />;
+      case 'supply':
+        return <ParchmentScrollIcon className={className} />;
+      case 'sponsor':
+        return <WaxSealIcon className={className} negative={isNegativeSpotlight} />;
+      default:
+        break;
+    }
   }
-  if (themeId === 'biodome_arena' && cat === 'arena') {
-    return <BiodomeGridIcon className={className} />;
+
+  if (themeId === 'hand_drawn_sketchbook') {
+    if (isVictorAnnouncement) return <ChristmasStarIcon className={className} />;
+    switch (cat) {
+      case 'arena':
+        return <DraftingCompassIcon className={className} />;
+      case 'combat':
+        return <CrossedPencilsIcon className={className} />;
+      case 'movement':
+        return <PaperPlaneIcon className={className} />;
+      case 'supply':
+        return <NotebookPageIcon className={className} />;
+      case 'social':
+        return <ComicBubbleIcon className={className} />;
+      case 'sponsor':
+        return <QuillPenIcon className={className} />;
+      default:
+        break;
+    }
   }
-  if ((themeId === 'moor_arena' || themeId === 'bayou_arena') && cat === 'hazard') {
-    return <WispLanternIcon className={className} />;
+
+  if (themeId === 'vhs_camcorder') {
+    if (isVictorAnnouncement) return <CrtMonitorIcon className={className} color="#38BDF8" />;
+    switch (cat) {
+      case 'arena':
+        return <OutrunSunIcon className={className} />;
+      case 'combat':
+        return <CrosshairTargetIcon className={className} color="#EF4444" />;
+      case 'supply':
+        return <VhsTapeIcon className={className} />;
+      case 'gamemaker':
+        return <RecCameraIcon className={className} negative={isNegativeSpotlight} />;
+      case 'sponsor':
+        return <CassetteIcon className={className} />;
+      case 'weather':
+        return <HourglassIcon className={className} color="#94A3B8" />;
+      default:
+        break;
+    }
   }
-  if (themeId === 'season_fall' && cat === 'weather') {
-    return <MapleLeafIcon className={className} />;
+
+  if (themeId === 'iridescent_foil') {
+    if (isVictorAnnouncement) return <PrismDiamondIcon className={className} />;
+    switch (cat) {
+      case 'arena':
+        return <SunBurstVictorIcon className={className} color="#C084FC" />;
+      case 'combat':
+        return <LaserBladesIcon className={className} colorA="#67E8F9" colorB="#F472B6" />;
+      case 'supply':
+        return <CrystalClusterIcon className={className} />;
+      case 'sponsor':
+        return <GlassOrbIcon className={className} />;
+      case 'weather':
+        return <RainbowArcIcon className={className} />;
+      case 'romance':
+        return <RoseBlossomIcon className={className} />;
+      default:
+        break;
+    }
   }
+
+  // ===== 3. SPECIAL STYLE THEMES (ZERO DUPLICATES PER THEME) =====
   if (themeId === 'retro_8bit') {
+    if (isVictorAnnouncement) return <PixelCrownIcon className={className} />;
     if (cat === 'combat') return <PixelSwordIcon className={className} />;
     if (cat === 'supply') return <PixelChestIcon className={className} />;
+    if (cat === 'romance') return <PixelHeartIcon className={className} />;
+    if (cat === 'hazard') return <NavalMineIcon className={className} color="#F59E0B" />;
+    if (cat === 'gamemaker') return <CrtMonitorIcon className={className} color="#FFE600" />;
   }
   if (themeId === 'vaporwave_outrun') {
-    if (isVictorAnnouncement || cat === 'arena' || cat === 'weather') return <OutrunSunIcon className={className} />;
+    if (isVictorAnnouncement) return <OutrunSunIcon className={className} />;
+    if (eventCat === 'arena') return <PrismDiamondIcon className={className} />;
     if (cat === 'combat') return <LaserBladesIcon className={className} />;
     if (cat === 'supply') return <CassetteIcon className={className} />;
+    if (cat === 'gamemaker') return <VhsTapeIcon className={className} />;
+    if (cat === 'sponsor') return <DiscoBallIcon className={className} />;
   }
   if (themeId === 'illuminated_manuscript') {
+    if (isVictorAnnouncement) return <LaurelWreathIcon className={className} />;
     if (cat === 'supply') return <ParchmentScrollIcon className={className} />;
-    if (cat === 'sponsor' || cat === 'gamemaker') return <WaxSealIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'sponsor') return <WaxSealIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'gamemaker') return <QuillPenIcon className={className} />;
     if (cat === 'romance') return <ChaliceIcon className={className} />;
+    if (cat === 'combat') return <CrossedAxesIcon className={className} color="#9B1C1C" />;
   }
   if (themeId === 'film_noir') {
-    if (cat === 'supply' || cat === 'social') return <NoirFedoraIcon className={className} />;
-    if (cat === 'sponsor' || cat === 'gamemaker') return <MagnifyingGlassIcon className={className} negative={isNegativeSpotlight} />;
+    if (isVictorAnnouncement) return <NoirFedoraIcon className={className} />;
+    if (cat === 'combat') return <CrosshairTargetIcon className={className} color="#DC2626" />;
+    if (cat === 'supply') return <ManilaFolderIcon className={className} />;
+    if (cat === 'sponsor') return <MagnifyingGlassIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'gamemaker') return <RecCameraIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'betrayal') return <BrokenHeartIcon className={className} />;
   }
   if (themeId === 'comic_pop_art') {
-    if (isVictorAnnouncement) return <ComicStarburstIcon className={className} color="#CA8A04" />;
-    if (cat === 'combat' || cat === 'arena') return <ComicStarburstIcon className={className} />;
-    if (cat === 'social' || cat === 'sponsor') return <ComicBubbleIcon className={className} />;
+    if (isVictorAnnouncement) return <SunBurstVictorIcon className={className} color="#CA8A04" />;
+    if (cat === 'combat') return <ComicStarburstIcon className={className} />;
+    if (cat === 'social') return <ComicBubbleIcon className={className} />;
+    if (cat === 'sponsor') return <HeroMaskIcon className={className} negative={isNegativeSpotlight} />;
+    if (eventCat === 'arena') return <SparklerIcon className={className} />;
   }
   if (themeId === 'steampunk_brass') {
-    if (cat === 'arena' || cat === 'gamemaker' || cat === 'sponsor') return <BrassGearIcon className={className} />;
-    if (cat === 'supply' || cat === 'movement') return <SpyglassIcon className={className} />;
+    if (isVictorAnnouncement) return <AirshipIcon className={className} />;
+    if (eventCat === 'arena') return <BrassGearIcon className={className} />;
+    if (cat === 'supply') return <SpyglassIcon className={className} />;
+    if (cat === 'gamemaker') return <HourglassIcon className={className} color="#D99B26" />;
+    if (cat === 'movement') return <CompassRoseIcon className={className} />;
     if (cat === 'medical') return <PotionIcon className={className} />;
+    if (cat === 'combat') return <CrossedRiflesIcon className={className} colorA="#D99B26" colorB="#5EEAD4" />;
   }
   if (themeId === 'lofi_matcha') {
+    if (isVictorAnnouncement) return <VinylRecordIcon className={className} />;
     if (cat === 'supply') return <MatchaCupIcon className={className} />;
-    if (cat === 'sponsor' || cat === 'gamemaker') return <VinylRecordIcon className={className} />;
+    if (cat === 'social') return <HeadphonesIcon className={className} />;
     if (cat === 'weather') return <MapleLeafIcon className={className} />;
+    if (cat === 'sponsor') return <NotebookPageIcon className={className} />;
+    if (cat === 'romance') return <SakuraBlossomIcon className={className} />;
   }
   if (themeId === 'matrix_terminal') {
-    if (cat === 'gamemaker' || cat === 'sponsor') return <TerminalCodeIcon className={className} negative={isNegativeSpotlight} />;
-    if (cat === 'supply') return <DataCubeIcon className={className} />;
+    if (isVictorAnnouncement) return <CrtMonitorIcon className={className} color="#22C55E" />;
+    if (cat === 'gamemaker') return <TerminalCodeIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'supply') return <DataCubeIcon className={className} color="#22C55E" />;
     if (cat === 'combat') return <LaserBladesIcon className={className} colorA="#22C55E" colorB="#86EFAC" />;
+    if (cat === 'medical') return <RedBluePillIcon className={className} />;
+    if (cat === 'sponsor') return <FloppyDiskIcon className={className} />;
   }
   if (themeId === 'art_deco_gatsby') {
-    if (isVictorAnnouncement || cat === 'sponsor' || cat === 'arena') return <DecoFanIcon className={className} />;
+    if (isVictorAnnouncement) return <DecoFanIcon className={className} />;
     if (cat === 'supply') return <ChampagneFluteIcon className={className} />;
+    if (cat === 'sponsor') return <PrismDiamondIcon className={className} />;
+    if (eventCat === 'arena') return <DiscoBallIcon className={className} />;
+    if (cat === 'gamemaker') return <MidnightClockIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'romance') return <RoseBlossomIcon className={className} />;
   }
   if (themeId === 'celestial_tarot') {
-    if (isVictorAnnouncement || cat === 'weather') return <CrescentMoonIcon className={className} />;
-    if (cat === 'supply' || cat === 'sponsor') return <TarotCardIcon className={className} />;
+    if (isVictorAnnouncement) return <SunBurstVictorIcon className={className} color="#F5C451" />;
+    if (cat === 'weather') return <CrescentMoonIcon className={className} />;
+    if (cat === 'supply') return <TarotCardIcon className={className} />;
+    if (cat === 'sponsor') return <CrystalBallIcon className={className} negative={isNegativeSpotlight} />;
     if (cat === 'romance') return <ChaliceIcon className={className} color="#F5C451" />;
+    if (eventCat === 'arena') return <RoseWindowIcon className={className} />;
   }
   if (themeId === 'architect_blueprint') {
-    if (cat === 'combat' || cat === 'movement') return <DraftingCompassIcon className={className} />;
-    if (cat === 'supply' || cat === 'arena') return <BlueprintSquareIcon className={className} />;
-    if (cat === 'gamemaker' || cat === 'sponsor') return <DataCubeIcon className={className} color="#38BDF8" />;
+    if (isVictorAnnouncement) return <PrismDiamondIcon className={className} />;
+    if (cat === 'combat') return <DraftingCompassIcon className={className} />;
+    if (cat === 'supply') return <BlueprintSquareIcon className={className} />;
+    if (cat === 'gamemaker') return <DataCubeIcon className={className} color="#38BDF8" />;
+    if (cat === 'movement') return <PaperPlaneIcon className={className} />;
+    if (eventCat === 'arena') return <BiodomeGridIcon className={className} />;
   }
   if (themeId === 'sci_fi') {
+    if (isVictorAnnouncement) return <HaloRingIcon className={className} />;
     if (cat === 'combat') return <LaserBladesIcon className={className} colorA="#00F0FF" colorB="#F472B6" />;
     if (cat === 'supply') return <DataCubeIcon className={className} color="#00F0FF" />;
     if (cat === 'gamemaker') return <TerminalCodeIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'sponsor') return <CrtMonitorIcon className={className} color="#00F0FF" />;
+    if (cat === 'medical') return <MedkitCrossIcon className={className} />;
   }
 
-  // ===== 2B. EXTENDED BIOME THEMES (HOLIDAY, FRANCHISE, MIDDLE-EARTH, SCI-FI, FANTASY) =====
+  // ===== 4. CORE ARENA, SEASON & HUNGER GAMES CANON THEMES =====
+  if (
+    themeId === 'the_capitol' ||
+    themeId === 'arena_capitol_city' ||
+    themeId === 'catching_fire' ||
+    themeId === 'mockingjay' ||
+    themeId === 'ballad_songbirds_snakes' ||
+    themeId === 'sunrise_on_the_reaping'
+  ) {
+    if (isVictorAnnouncement) return <MockingjayPinIcon className={className} />;
+    if (eventCat === 'arena') return <DecoFanIcon className={className} />;
+    if (cat === 'supply') return <ChampagneFluteIcon className={className} />;
+    if (cat === 'gamemaker') return <RecCameraIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'sponsor') return <PrismDiamondIcon className={className} />;
+  }
+  if (themeId === 'volcano_arena') {
+    if (eventCat === 'arena') return <VolcanoConeIcon className={className} />;
+    if (cat === 'combat') return <CrossedAxesIcon className={className} color="#F97316" />;
+    if (cat === 'weather') return <FireworkBurstIcon className={className} color="#F97316" />;
+  }
+  if (themeId === 'archipelago_arena') {
+    if (cat === 'combat') return <CrossedTridentsIcon className={className} />;
+    if (eventCat === 'arena') return <BrassGearIcon className={className} />;
+    if (cat === 'movement') return <CompassRoseIcon className={className} />;
+    if (cat === 'supply') return <AnchorIcon className={className} />;
+  }
+  if (themeId === 'cavern_arena') {
+    if (cat === 'supply') return <CrystalClusterIcon className={className} />;
+    if (cat === 'hazard') return <WispLanternIcon className={className} />;
+    if (cat === 'wildlife') return <BatIcon className={className} />;
+  }
+  if (themeId === 'alpine_arena') {
+    if (eventCat === 'arena') return <MountainPeakIcon className={className} />;
+    if (cat === 'weather') return <SnowflakeIcon className={className} />;
+    if (cat === 'movement') return <CompassRoseIcon className={className} />;
+  }
+  if (themeId === 'tundra_arena' || themeId === 'season_winter') {
+    if (cat === 'weather') return <SnowflakeIcon className={className} />;
+    if (eventCat === 'arena') return <MountainPeakIcon className={className} />;
+  }
+  if (themeId === 'biodome_arena') {
+    if (eventCat === 'arena') return <BiodomeGridIcon className={className} />;
+    if (cat === 'weather') return <WaterDropletIcon className={className} color="#38BDF8" />;
+    if (cat === 'supply') return <GlassOrbIcon className={className} />;
+  }
+  if (themeId === 'moor_arena' || themeId === 'bayou_arena') {
+    if (cat === 'hazard') return <WispLanternIcon className={className} />;
+    if (cat === 'weather') return <CrescentMoonIcon className={className} color="#A78BFA" />;
+    if (cat === 'medical') return <PotionIcon className={className} />;
+  }
+  if (themeId === 'desert_arena') {
+    if (eventCat === 'arena') return <PyramidIcon className={className} />;
+    if (cat === 'weather') return <SunBurstVictorIcon className={className} color="#F59E0B" />;
+    if (cat === 'movement') return <CompassRoseIcon className={className} />;
+  }
+  if (themeId === 'season_fall') {
+    if (cat === 'weather') return <MapleLeafIcon className={className} />;
+    if (cat === 'supply') return <AcornIcon className={className} />;
+  }
+  if (themeId === 'season_spring') {
+    if (cat === 'romance') return <SpringTulipIcon className={className} />;
+    if (cat === 'weather') return <RainbowArcIcon className={className} />;
+    if (cat === 'wildlife') return <BunnyIcon className={className} />;
+  }
+  if (themeId === 'season_summer') {
+    if (cat === 'weather') return <SunBurstVictorIcon className={className} color="#FACC15" />;
+    if (eventCat === 'arena') return <FireworkBurstIcon className={className} color="#F97316" />;
+  }
+
+  // ===== 5. EXTENDED BIOME & FRANCHISE THEMES (ZERO DUPLICATES PER THEME) =====
   if (themeId === 'arena_north_pole' || themeId === 'arena_nutcracker_kingdom') {
     if (isVictorAnnouncement) return <ChristmasStarIcon className={className} />;
     if (cat === 'supply') return <ChristmasPresentIcon className={className} />;
     if (cat === 'combat') return <CrossedCandyCanesIcon className={className} />;
     if (cat === 'sponsor') return <ChristmasOrnamentIcon className={className} negative={isNegativeSpotlight} />;
     if (cat === 'weather') return <SnowflakeIcon className={className} />;
+    if (cat === 'medical') return <PeppermintIcon className={className} />;
   }
   if (themeId === 'arena_cursed_fairground' || themeId === 'arena_haunted_castle' || themeId === 'arena_lovecraft') {
+    if (isVictorAnnouncement) return <WitchHatIcon className={className} />;
     if (cat === 'combat') return <CrossedScythesIcon className={className} />;
     if (cat === 'hazard') return <GhostIcon className={className} />;
     if (cat === 'wildlife') return <BatIcon className={className} />;
     if (cat === 'medical') return <PotionIcon className={className} />;
+    if (cat === 'sponsor') return <CrystalBallIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'movement') return <SpiderWebIcon className={className} />;
   }
   if (themeId === 'arena_rose_chateau') {
+    if (isVictorAnnouncement) return <TiaraCrownIcon className={className} />;
     if (cat === 'combat') return <CrossedCupidArrowsIcon className={className} />;
     if (cat === 'supply') return <HeartBoxIcon className={className} />;
     if (cat === 'sponsor') return <LoveLetterIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'romance') return <RoseBlossomIcon className={className} />;
     if (cat === 'betrayal') return <BrokenHeartIcon className={className} />;
   }
   if (themeId === 'arena_leprechaun_isles') {
+    if (isVictorAnnouncement) return <LeprechaunHatIcon className={className} />;
     if (cat === 'supply') return <PotOfGoldIcon className={className} />;
     if (cat === 'sponsor') return <CloverIcon className={className} color={isNegativeSpotlight ? '#EF4444' : '#34D399'} />;
+    if (cat === 'weather') return <RainbowArcIcon className={className} />;
+    if (eventCat === 'arena') return <HorseshoeIcon className={className} />;
   }
-  if (themeId === 'arena_candy_wonderland' || themeId === 'arena_candyland' || themeId === 'arena_wonderland') {
+  if (themeId === 'arena_candy_wonderland' || themeId === 'arena_candyland') {
+    if (isVictorAnnouncement) return <TiaraCrownIcon className={className} />;
     if (cat === 'supply') return <EasterEggIcon className={className} color="#EC4899" />;
     if (cat === 'medical') return <PeppermintIcon className={className} />;
     if (cat === 'wildlife') return <BunnyIcon className={className} />;
     if (cat === 'sponsor') return <ChaliceIcon className={className} color="#F472B6" />;
+    if (cat === 'combat') return <CrossedCandyCanesIcon className={className} />;
+  }
+  if (themeId === 'arena_wonderland') {
+    if (isVictorAnnouncement) return <TiaraCrownIcon className={className} />;
+    if (cat === 'supply') return <PlayingCardSpadeIcon className={className} />;
+    if (cat === 'sponsor') return <MatchaCupIcon className={className} />;
+    if (cat === 'gamemaker') return <MidnightClockIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'wildlife') return <BunnyIcon className={className} />;
+    if (cat === 'medical') return <PotionIcon className={className} />;
+  }
+  if (themeId === 'arena_star_wars_tatooine') {
+    if (isVictorAnnouncement) return <SunBurstVictorIcon className={className} color="#F59E0B" />;
+    if (cat === 'combat') return <LaserBladesIcon className={className} colorA="#38BDF8" colorB="#EF4444" />;
+    if (cat === 'supply') return <DataCubeIcon className={className} color="#38BDF8" />;
+    if (cat === 'gamemaker') return <TerminalCodeIcon className={className} negative={isNegativeSpotlight} />;
+    if (eventCat === 'arena') return <PyramidIcon className={className} />;
+    if (cat === 'sponsor') return <CrtMonitorIcon className={className} color="#38BDF8" />;
+  }
+  if (themeId === 'arena_star_trek_enterprise') {
+    if (isVictorAnnouncement) return <StarfleetDeltaIcon className={className} />;
+    if (cat === 'combat') return <LaserBladesIcon className={className} colorA="#FACC15" colorB="#38BDF8" />;
+    if (cat === 'supply') return <DataCubeIcon className={className} color="#38BDF8" />;
+    if (cat === 'gamemaker') return <CrtMonitorIcon className={className} color="#F59E0B" />;
+    if (cat === 'medical') return <MedkitCrossIcon className={className} />;
+    if (eventCat === 'arena') return <BiodomeGridIcon className={className} />;
+  }
+  if (themeId === 'arena_halo_ring') {
+    if (isVictorAnnouncement) return <HaloRingIcon className={className} />;
+    if (cat === 'combat') return <LaserBladesIcon className={className} colorA="#38BDF8" colorB="#A855F7" />;
+    if (cat === 'supply') return <DataCubeIcon className={className} color="#38BDF8" />;
+    if (cat === 'gamemaker') return <TerminalCodeIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'medical') return <MedkitCrossIcon className={className} />;
+    if (eventCat === 'arena') return <BiodomeGridIcon className={className} />;
   }
   if (
-    themeId === 'arena_star_wars_tatooine' ||
-    themeId === 'arena_star_trek_enterprise' ||
-    themeId === 'arena_halo_ring' ||
     themeId === 'arena_cyberpunk_city' ||
     themeId === 'arena_orbital_station' ||
     themeId === 'arena_machine_wasteland' ||
-    themeId === 'arena_cyber_grid'
+    themeId === 'arena_cyber_grid' ||
+    themeId === 'arena_mars'
   ) {
-    if (cat === 'combat') {
-      return (
-        <LaserBladesIcon
-          className={className}
-          colorA={themeId === 'arena_star_wars_tatooine' ? '#38BDF8' : '#22D3EE'}
-          colorB={themeId === 'arena_star_wars_tatooine' ? '#EF4444' : '#A855F7'}
-        />
-      );
-    }
+    if (isVictorAnnouncement) return <PrismDiamondIcon className={className} />;
+    if (cat === 'combat') return <LaserBladesIcon className={className} colorA="#22D3EE" colorB="#F472B6" />;
     if (cat === 'supply') return <DataCubeIcon className={className} color="#38BDF8" />;
-    if (cat === 'gamemaker' || cat === 'sponsor') return <TerminalCodeIcon className={className} negative={isNegativeSpotlight} />;
-    if (cat === 'arena') return <BiodomeGridIcon className={className} />;
+    if (cat === 'gamemaker') return <TerminalCodeIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'sponsor') return <CrtMonitorIcon className={className} color="#22D3EE" />;
+    if (eventCat === 'arena') return <BiodomeGridIcon className={className} />;
   }
   if (themeId === 'arena_matrix_construct') {
+    if (isVictorAnnouncement) return <CrtMonitorIcon className={className} color="#22C55E" />;
     if (cat === 'combat') return <LaserBladesIcon className={className} colorA="#22C55E" colorB="#86EFAC" />;
     if (cat === 'supply') return <DataCubeIcon className={className} color="#22C55E" />;
-    if (cat === 'gamemaker' || cat === 'sponsor') return <TerminalCodeIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'gamemaker') return <TerminalCodeIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'medical') return <RedBluePillIcon className={className} />;
+    if (cat === 'sponsor') return <FloppyDiskIcon className={className} />;
   }
   if (themeId === 'arena_godzilla_tokyo') {
-    if (cat === 'arena') return <VolcanoConeIcon className={className} />;
-    if (cat === 'combat') return <LaserBladesIcon className={className} colorA="#38BDF8" colorB="#F97316" />;
-    if (cat === 'hazard') return <FireworkBurstIcon className={className} color="#38BDF8" />;
+    if (isVictorAnnouncement) return <DorsalFinIcon className={className} />;
+    if (eventCat === 'arena') return <VolcanoConeIcon className={className} />;
+    if (cat === 'combat') return <CrosshairTargetIcon className={className} color="#38BDF8" />;
+    if (cat === 'hazard') return <RadiationIcon className={className} color="#38BDF8" />;
+    if (cat === 'gamemaker') return <CrtMonitorIcon className={className} color="#F97316" />;
   }
-  if (
-    themeId === 'arena_xmen_mansion' ||
-    themeId === 'arena_spiderman_nyc' ||
-    themeId === 'arena_marvel_universe' ||
-    themeId === 'arena_batman_gotham' ||
-    themeId === 'arena_green_lantern_oa' ||
-    themeId === 'arena_dc_universe'
-  ) {
-    if (isVictorAnnouncement) return <ComicStarburstIcon className={className} color="#FACC15" />;
-    if (cat === 'combat' || cat === 'arena') return <ComicStarburstIcon className={className} />;
-    if (cat === 'social' || cat === 'sponsor') return <ComicBubbleIcon className={className} />;
-    if (themeId === 'arena_batman_gotham' && cat === 'wildlife') return <BatIcon className={className} />;
+  if (themeId === 'arena_batman_gotham') {
+    if (isVictorAnnouncement) return <BatSignalIcon className={className} />;
+    if (cat === 'combat') return <BatarangIcon className={className} />;
+    if (cat === 'wildlife') return <BatIcon className={className} />;
+    if (cat === 'social') return <ComicBubbleIcon className={className} />;
+    if (cat === 'sponsor') return <MagnifyingGlassIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'supply') return <NoirFedoraIcon className={className} />;
   }
-  if (themeId?.startsWith('arena_lotr_') || themeId === 'arena_camelot' || themeId === 'arena_elven_forest' || themeId === 'arena_grimm_fairytale') {
+  if (themeId === 'arena_spiderman_nyc') {
+    if (isVictorAnnouncement) return <SpiderMaskIcon className={className} />;
+    if (cat === 'combat') return <ComicStarburstIcon className={className} />;
+    if (cat === 'movement') return <SpiderWebIcon className={className} />;
+    if (cat === 'social') return <ComicBubbleIcon className={className} />;
+    if (cat === 'sponsor') return <RecCameraIcon className={className} negative={isNegativeSpotlight} />;
+  }
+  if (themeId === 'arena_xmen_mansion') {
+    if (isVictorAnnouncement) return <XCrestIcon className={className} />;
+    if (cat === 'combat') return <ComicStarburstIcon className={className} />;
+    if (cat === 'social') return <ComicBubbleIcon className={className} />;
+    if (cat === 'gamemaker') return <CrtMonitorIcon className={className} color="#FACC15" />;
+    if (cat === 'sponsor') return <HeroMaskIcon className={className} negative={isNegativeSpotlight} />;
+  }
+  if (themeId === 'arena_green_lantern_oa') {
+    if (isVictorAnnouncement) return <PowerRingIcon className={className} />;
+    if (cat === 'combat') return <LaserBladesIcon className={className} colorA="#22C55E" colorB="#4ADE80" />;
+    if (cat === 'sponsor') return <HeroMaskIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'social') return <ComicBubbleIcon className={className} />;
+    if (eventCat === 'arena') return <GlassOrbIcon className={className} />;
+  }
+  if (themeId === 'arena_marvel_universe' || themeId === 'arena_dc_universe') {
+    if (isVictorAnnouncement) return <HeroMaskIcon className={className} />;
+    if (cat === 'combat') return <ComicStarburstIcon className={className} />;
+    if (cat === 'social') return <ComicBubbleIcon className={className} />;
+    if (cat === 'sponsor') return <PatriotShieldIcon className={className} />;
+    if (eventCat === 'arena') return <SparklerIcon className={className} />;
+  }
+  if (themeId === 'arena_mortal_kombat_outworld') {
+    if (isVictorAnnouncement) return <DragonCrestIcon className={className} />;
+    if (cat === 'combat') return <CrossedKatanasIcon className={className} colorA="#EF4444" colorB="#FACC15" />;
+    if (eventCat === 'arena') return <VolcanoConeIcon className={className} />;
+    if (cat === 'hazard') return <GhostIcon className={className} />;
+    if (cat === 'sponsor') return <ChaliceIcon className={className} color="#F59E0B" />;
+  }
+  if (themeId?.startsWith('arena_lotr_')) {
+    if (isVictorAnnouncement) return <OneRingIcon className={className} />;
     if (cat === 'supply') return <ParchmentScrollIcon className={className} />;
-    if (cat === 'sponsor' || cat === 'gamemaker') return <WaxSealIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'sponsor') return <ElvenLeafIcon className={className} />;
+    if (cat === 'gamemaker') return <WaxSealIcon className={className} negative={isNegativeSpotlight} />;
     if (cat === 'romance') return <ChaliceIcon className={className} />;
-    if ((themeId === 'arena_lotr_mordor' || themeId === 'arena_lotr_isengard') && cat === 'arena') {
-      return <VolcanoConeIcon className={className} />;
+    if (cat === 'combat') return <CrossedAxesIcon className={className} color="#EF4444" />;
+    if ((themeId === 'arena_lotr_mordor' || themeId === 'arena_lotr_isengard') && eventCat === 'arena') {
+      return <EyeOfSauronIcon className={className} />;
     }
-    if ((themeId === 'arena_lotr_moria' || themeId === 'arena_lotr_erebor') && cat === 'arena') {
+    if ((themeId === 'arena_lotr_moria' || themeId === 'arena_lotr_erebor') && eventCat === 'arena') {
       return <MountainPeakIcon className={className} />;
     }
   }
-  if (themeId === 'arena_sky_armada' || themeId === 'arena_victorian_london' || themeId === 'arena_mirror_citadel') {
-    if (cat === 'arena' || cat === 'gamemaker') return <BrassGearIcon className={className} />;
-    if (cat === 'supply' || cat === 'movement') return <SpyglassIcon className={className} />;
+  if (themeId === 'arena_camelot' || themeId === 'arena_elven_forest' || themeId === 'arena_grimm_fairytale') {
+    if (isVictorAnnouncement) return <LaurelWreathIcon className={className} />;
+    if (cat === 'supply') return <ParchmentScrollIcon className={className} />;
+    if (cat === 'sponsor') return <WaxSealIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'gamemaker') return <QuillPenIcon className={className} />;
+    if (cat === 'romance') return <ChaliceIcon className={className} />;
+    if (cat === 'combat') return <CrossedAxesIcon className={className} color="#F59E0B" />;
+    if (themeId === 'arena_elven_forest' && cat === 'movement') return <ElvenLeafIcon className={className} />;
   }
-  if (themeId === 'arena_roaring_twenties' || themeId === 'arena_capitol_city') {
-    if (isVictorAnnouncement || cat === 'sponsor' || cat === 'arena') return <DecoFanIcon className={className} />;
+  if (themeId === 'arena_warzone' || themeId === 'arena_modern_city' || themeId === 'arena_abandoned_subway') {
+    if (cat === 'combat') return <CrossedRiflesIcon className={className} />;
+    if (cat === 'medical') return <MedkitCrossIcon className={className} />;
+    if (cat === 'hazard') return <NavalMineIcon className={className} color="#F59E0B" />;
+    if (cat === 'gamemaker') return <CrtMonitorIcon className={className} color="#94A3B8" />;
+    if (cat === 'sponsor') return <CrosshairTargetIcon className={className} color={isNegativeSpotlight ? '#EF4444' : '#38BDF8'} />;
+  }
+  if (themeId === 'arena_feudal_japan') {
+    if (isVictorAnnouncement) return <SunBurstVictorIcon className={className} color="#EF4444" />;
+    if (cat === 'combat') return <CrossedKatanasIcon className={className} />;
+    if (eventCat === 'arena') return <ToriiGateIcon className={className} />;
+    if (cat === 'romance') return <SakuraBlossomIcon className={className} />;
+    if (cat === 'weather') return <GreatWaveIcon className={className} />;
+    if (cat === 'sponsor') return <WaxSealIcon className={className} negative={isNegativeSpotlight} />;
+  }
+  if (themeId === 'arena_mystical_china') {
+    if (isVictorAnnouncement) return <DragonCrestIcon className={className} />;
+    if (cat === 'combat') return <CrossedKatanasIcon className={className} colorA="#EF4444" colorB="#FACC15" />;
+    if (cat === 'supply') return <ParchmentScrollIcon className={className} />;
+    if (cat === 'romance') return <SakuraBlossomIcon className={className} />;
+    if (eventCat === 'arena') return <FireworkBurstIcon className={className} color="#EF4444" />;
+  }
+  if (themeId === 'arena_ancient_egypt' || themeId === 'arena_arabian_nights' || themeId === 'arena_mesoamerica') {
+    if (isVictorAnnouncement) return <SunBurstVictorIcon className={className} color="#FACC15" />;
+    if (eventCat === 'arena') return <PyramidIcon className={className} />;
+    if (cat === 'medical') return <AnkhIcon className={className} />;
+    if (cat === 'supply') return <ChaliceIcon className={className} color="#F59E0B" />;
+    if (cat === 'sponsor') return <HourglassIcon className={className} color="#F59E0B" />;
+    if (cat === 'movement') return <CompassRoseIcon className={className} />;
+  }
+  if (themeId === 'arena_ancient_greece') {
+    if (isVictorAnnouncement) return <LaurelWreathIcon className={className} />;
+    if (cat === 'combat') return <GreekHelmIcon className={className} />;
+    if (eventCat === 'arena') return <VolcanoConeIcon className={className} />;
+    if (cat === 'supply') return <ChaliceIcon className={className} color="#FACC15" />;
+    if (cat === 'sponsor') return <SunBurstVictorIcon className={className} color="#38BDF8" />;
+  }
+  if (themeId === 'arena_norse_myth') {
+    if (isVictorAnnouncement) return <VikingHelmIcon className={className} />;
+    if (cat === 'combat') return <CrossedAxesIcon className={className} color="#38BDF8" />;
+    if (cat === 'weather') return <SnowflakeIcon className={className} />;
+    if (cat === 'movement') return <CompassRoseIcon className={className} />;
+    if (eventCat === 'arena') return <MountainPeakIcon className={className} />;
+  }
+  if (themeId === 'arena_wild_west') {
+    if (isVictorAnnouncement) return <SheriffStarIcon className={className} />;
+    if (cat === 'combat') return <CrossedRiflesIcon className={className} colorA="#F59E0B" colorB="#EF4444" />;
+    if (cat === 'movement') return <HorseshoeIcon className={className} />;
+    if (cat === 'supply') return <SpyglassIcon className={className} />;
+    if (cat === 'sponsor') return <HourglassIcon className={className} color="#F59E0B" />;
+  }
+  if (themeId === 'arena_pirate_cove') {
+    if (isVictorAnnouncement) return <CompassRoseIcon className={className} />;
+    if (cat === 'combat') return <CrossedCutlassesIcon className={className} />;
+    if (cat === 'supply') return <SpyglassIcon className={className} />;
+    if (eventCat === 'arena') return <AnchorIcon className={className} />;
+    if (cat === 'hazard') return <NavalMineIcon className={className} color="#F59E0B" />;
+    if (cat === 'sponsor') return <ChaliceIcon className={className} color="#FACC15" />;
+  }
+  if (themeId === 'arena_atlantis' || themeId === 'arena_sinking_ocean_liner') {
+    if (isVictorAnnouncement) return <AnchorIcon className={className} />;
+    if (cat === 'combat') return <CrossedTridentsIcon className={className} />;
+    if (cat === 'weather') return <GreatWaveIcon className={className} />;
+    if (cat === 'movement') return <CompassRoseIcon className={className} />;
+    if (cat === 'supply') return <SpyglassIcon className={className} />;
+    if (cat === 'hazard') return <WaterDropletIcon className={className} color="#38BDF8" />;
+  }
+  if (
+    themeId === 'arena_sky_armada' ||
+    themeId === 'arena_victorian_london' ||
+    themeId === 'arena_mirror_citadel' ||
+    themeId === 'arena_renaissance'
+  ) {
+    if (isVictorAnnouncement) return <AirshipIcon className={className} />;
+    if (eventCat === 'arena') return <BrassGearIcon className={className} />;
+    if (cat === 'supply') return <SpyglassIcon className={className} />;
+    if (cat === 'gamemaker') return <HourglassIcon className={className} color="#D99B26" />;
+    if (cat === 'movement') return <CompassRoseIcon className={className} />;
+  }
+  if (themeId === 'arena_roaring_twenties') {
+    if (isVictorAnnouncement) return <DecoFanIcon className={className} />;
     if (cat === 'supply') return <ChampagneFluteIcon className={className} />;
+    if (cat === 'social') return <NoirFedoraIcon className={className} />;
+    if (cat === 'gamemaker') return <VinylRecordIcon className={className} />;
+    if (cat === 'sponsor') return <PrismDiamondIcon className={className} />;
   }
-  if (themeId === 'arena_wizard_school' || themeId === 'arena_celestial_heavens' || themeId === 'arena_elemental_kingdom') {
-    if (isVictorAnnouncement || cat === 'weather') return <CrescentMoonIcon className={className} />;
-    if (cat === 'supply' || cat === 'sponsor') return <TarotCardIcon className={className} />;
+  if (themeId === 'arena_wizard_school') {
+    if (isVictorAnnouncement) return <WitchHatIcon className={className} />;
+    if (cat === 'combat') return <WizardWandIcon className={className} />;
+    if (cat === 'supply') return <TarotCardIcon className={className} />;
     if (cat === 'medical') return <PotionIcon className={className} />;
+    if (cat === 'weather') return <CrescentMoonIcon className={className} />;
+    if (cat === 'sponsor') return <CrystalBallIcon className={className} negative={isNegativeSpotlight} />;
+  }
+  if (themeId === 'arena_celestial_heavens' || themeId === 'arena_elemental_kingdom') {
+    if (isVictorAnnouncement) return <SunBurstVictorIcon className={className} color="#FACC15" />;
+    if (cat === 'weather') return <CrescentMoonIcon className={className} />;
+    if (cat === 'supply') return <TarotCardIcon className={className} />;
+    if (cat === 'sponsor') return <RoseWindowIcon className={className} />;
+    if (cat === 'medical') return <ChaliceIcon className={className} color="#FACC15" />;
+    if (cat === 'combat') return <MasterSwordIcon className={className} />;
   }
   if (themeId === 'arena_hades_underworld' || themeId === 'arena_infernal_hellscape') {
-    if (cat === 'combat') return <CrossedScythesIcon className={className} />;
-    if (cat === 'arena') return <VolcanoConeIcon className={className} />;
+    if (isVictorAnnouncement) return <DragonCrestIcon className={className} />;
+    if (cat === 'combat') return <BidentSpearIcon className={className} />;
+    if (eventCat === 'arena') return <VolcanoConeIcon className={className} />;
     if (cat === 'hazard') return <GhostIcon className={className} />;
+    if (cat === 'medical') return <PotionIcon className={className} />;
   }
   if (themeId === 'arena_arctic_station' || themeId === 'arena_ice_age') {
     if (cat === 'weather') return <SnowflakeIcon className={className} />;
-    if (cat === 'arena') return <MountainPeakIcon className={className} />;
+    if (eventCat === 'arena') return <MountainPeakIcon className={className} />;
+    if (cat === 'medical') return <MedkitCrossIcon className={className} />;
+    if (cat === 'movement') return <CompassRoseIcon className={className} />;
   }
-  if (themeId === 'arena_atlantis' || themeId === 'arena_pirate_cove' || themeId === 'arena_sinking_ocean_liner') {
-    if (cat === 'combat') return <CrossedTridentsIcon className={className} />;
-    if (cat === 'supply' || cat === 'movement') return <SpyglassIcon className={className} />;
+  if (themeId === 'arena_jurassic_caldera') {
+    if (cat === 'combat') return <DinoClawIcon className={className} />;
+    if (eventCat === 'arena') return <VolcanoConeIcon className={className} />;
+    if (cat === 'medical') return <MedkitCrossIcon className={className} />;
+    if (cat === 'movement') return <ElvenLeafIcon className={className} />;
   }
   if (themeId === 'arena_dune_arrakis') {
-    if (cat === 'arena' || cat === 'weather') return <OutrunSunIcon className={className} />;
+    if (isVictorAnnouncement) return <SunBurstVictorIcon className={className} color="#F59E0B" />;
+    if (eventCat === 'arena') return <SandwormIcon className={className} />;
+    if (cat === 'weather') return <OutrunSunIcon className={className} />;
     if (cat === 'supply') return <SpyglassIcon className={className} />;
+    if (cat === 'combat') return <CrossedKatanasIcon className={className} colorA="#F59E0B" colorB="#E2E8F0" />;
+    if (cat === 'movement') return <CompassRoseIcon className={className} />;
   }
-  if (themeId === 'arena_fallout_wasteland' || themeId === 'arena_microscopic_petri' || themeId === 'arena_living_leviathan') {
-    if (cat === 'hazard' || cat === 'arena') return <BiodomeGridIcon className={className} />;
+  if (themeId === 'arena_fallout_wasteland') {
+    if (isVictorAnnouncement) return <VaultGearIcon className={className} />;
+    if (cat === 'hazard') return <RadiationIcon className={className} color="#A3E635" />;
+    if (cat === 'combat') return <CrossedRiflesIcon className={className} colorA="#A3E635" colorB="#FACC15" />;
+    if (cat === 'medical') return <MedkitCrossIcon className={className} />;
+    if (cat === 'gamemaker') return <CrtMonitorIcon className={className} color="#22C55E" />;
+    if (cat === 'supply') return <DataCubeIcon className={className} color="#FACC15" />;
+  }
+  if (themeId === 'arena_zelda_hyrule') {
+    if (isVictorAnnouncement) return <TriforceIcon className={className} />;
+    if (cat === 'combat') return <MasterSwordIcon className={className} />;
+    if (cat === 'supply') return <PixelChestIcon className={className} />;
     if (cat === 'medical') return <PotionIcon className={className} />;
+    if (cat === 'romance') return <PixelHeartIcon className={className} />;
+    if (cat === 'sponsor') return <CrystalClusterIcon className={className} />;
   }
-  if (themeId === 'arena_zelda_hyrule' || themeId === 'arena_monster_tamer') {
-    if (cat === 'supply' || cat === 'sponsor') return <TarotCardIcon className={className} />;
+  if (themeId === 'arena_monster_tamer') {
+    if (isVictorAnnouncement) return <CaptureOrbIcon className={className} />;
+    if (cat === 'supply') return <PixelChestIcon className={className} />;
     if (cat === 'medical') return <PotionIcon className={className} />;
-    if (isVictorAnnouncement) return <CrescentMoonIcon className={className} />;
+    if (cat === 'combat') return <ComicStarburstIcon className={className} />;
+    if (cat === 'sponsor') return <PrismDiamondIcon className={className} />;
   }
-  if (themeId === 'arena_the_backrooms' || themeId === 'arena_abandoned_waterpark' || themeId === 'arena_alcatraz_prison') {
+  if (themeId === 'arena_the_backrooms') {
+    if (eventCat === 'arena') return <FluorescentLightIcon className={className} />;
     if (cat === 'hazard') return <GhostIcon className={className} />;
-    if (cat === 'arena' || cat === 'gamemaker') return <BrassGearIcon className={className} />;
+    if (cat === 'movement') return <RetroCursorIcon className={className} />;
+    if (cat === 'gamemaker') return <VhsTapeIcon className={className} />;
+    if (cat === 'supply') return <ManilaFolderIcon className={className} />;
+  }
+  if (themeId === 'arena_microscopic_petri') {
+    if (eventCat === 'arena') return <PetriDishIcon className={className} />;
+    if (cat === 'hazard') return <RadiationIcon className={className} color="#4ADE80" />;
+    if (cat === 'medical') return <PotionIcon className={className} />;
+    if (cat === 'supply') return <GlassOrbIcon className={className} />;
+    if (cat === 'weather') return <WaterDropletIcon className={className} color="#4ADE80" />;
+  }
+  if (themeId === 'arena_living_leviathan') {
+    if (eventCat === 'arena') return <GreatWaveIcon className={className} />;
+    if (cat === 'hazard') return <WispLanternIcon className={className} />;
+    if (cat === 'medical') return <PotionIcon className={className} />;
+    if (cat === 'supply') return <AnchorIcon className={className} />;
+    if (cat === 'combat') return <CrossedTridentsIcon className={className} />;
+  }
+  if (themeId === 'arena_abandoned_waterpark') {
+    if (cat === 'weather') return <WaterDropletIcon className={className} color="#38BDF8" />;
+    if (eventCat === 'arena') return <GreatWaveIcon className={className} />;
+    if (cat === 'hazard') return <GhostIcon className={className} />;
+    if (cat === 'supply') return <GlassOrbIcon className={className} />;
+    if (cat === 'combat') return <CrossedTridentsIcon className={className} />;
+  }
+  if (themeId === 'arena_alcatraz_prison') {
+    if (eventCat === 'arena') return <PrisonBarsIcon className={className} />;
+    if (cat === 'combat') return <CrossedRiflesIcon className={className} colorA="#94A3B8" colorB="#EF4444" />;
+    if (cat === 'hazard') return <NavalMineIcon className={className} color="#F59E0B" />;
+    if (cat === 'gamemaker') return <RedactedStampIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'movement') return <AnchorIcon className={className} />;
+    if (cat === 'medical') return <MedkitCrossIcon className={className} />;
+  }
+  if (themeId === 'arena_tropical_island') {
+    if (isVictorAnnouncement) return <SunBurstVictorIcon className={className} color="#FACC15" />;
+    if (eventCat === 'arena') return <PalmTreeIcon className={className} />;
+    if (cat === 'combat') return <CrossedTridentsIcon className={className} />;
+    if (cat === 'supply') return <CoconutDrinkIcon className={className} />;
+    if (cat === 'sponsor') return <CoralShellIcon className={className} negative={isNegativeSpotlight} />;
+    if (cat === 'romance') return <TropicalHibiscusIcon className={className} />;
+    if (cat === 'weather') return <GreatWaveIcon className={className} />;
+    if (cat === 'movement') return <CompassRoseIcon className={className} />;
+  }
+  if (themeId === 'arena_zombie_apocalypse' || themeId === 'arena_mad_max') {
+    if (cat === 'combat') return <CrossedRiflesIcon className={className} />;
+    if (cat === 'hazard') return <RadiationIcon className={className} color="#F59E0B" />;
+    if (cat === 'medical') return <MedkitCrossIcon className={className} />;
+    if (cat === 'supply') return <SpyglassIcon className={className} />;
+    if (eventCat === 'arena') return <VolcanoConeIcon className={className} />;
+  }
+  if (themeId === 'arena_mushroom_forest' || themeId === 'arena_shreks_swamp') {
+    if (cat === 'hazard') return <WispLanternIcon className={className} />;
+    if (cat === 'medical') return <PotionIcon className={className} />;
+    if (cat === 'supply') return <AcornIcon className={className} />;
+    if (cat === 'weather') return <CrescentMoonIcon className={className} color="#A3E635" />;
+  }
+  if (themeId === 'arena_alien_jungle' || themeId === 'arena_giant_insect_hive') {
+    if (eventCat === 'arena') return <BiodomeGridIcon className={className} />;
+    if (cat === 'hazard') return <RadiationIcon className={className} color="#C084FC" />;
+    if (cat === 'supply') return <CrystalClusterIcon className={className} />;
+    if (cat === 'combat') return <DinoClawIcon className={className} />;
+  }
+  if (themeId === 'arena_springfield') {
+    if (isVictorAnnouncement) return <SunBurstVictorIcon className={className} color="#FACC15" />;
+    if (cat === 'social') return <ComicBubbleIcon className={className} />;
+    if (cat === 'hazard') return <RadiationIcon className={className} color="#A3E635" />;
+    if (cat === 'supply') return <MatchaCupIcon className={className} />;
+    if (cat === 'gamemaker') return <CrtMonitorIcon className={className} color="#38BDF8" />;
   }
 
   // ===== 3. DEFAULT CAPITOL SYMBOLS =====

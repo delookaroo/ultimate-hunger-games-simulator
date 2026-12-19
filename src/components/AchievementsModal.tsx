@@ -330,7 +330,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
     return (
       <div
         key={theme.id}
-        className={`rounded-lg border p-3.5 flex flex-col justify-between gap-3 transition-colors ${
+        className={`rounded-lg border p-3.5 flex flex-col justify-between gap-3 transition-colors overflow-hidden min-w-0 ${
           equipped
             ? 'bg-[#141C24] border-[#D4AF37] ring-1 ring-[#D4AF37]/40'
             : unlocked
@@ -340,8 +340,8 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
       >
         <div className="space-y-2 min-w-0">
           {/* Palette Preview Strip */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 min-w-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               {[
                 theme.palette.bg,
                 theme.palette.surface,
@@ -357,9 +357,9 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
               ))}
             </div>
             {theme.group === 'holiday' ? (
-              <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-[#FDE68A] bg-[#D4AF37]/15 border border-[#D4AF37]/40 px-1.5 py-0.5 rounded">
+              <span className="inline-flex items-center gap-1 max-w-full text-[10px] font-mono uppercase tracking-wider text-[#FDE68A] bg-[#D4AF37]/15 border border-[#D4AF37]/40 px-1.5 py-0.5 rounded truncate">
                 <Calendar className="w-3 h-3 shrink-0" />
-                {isTodayHoliday ? 'Today!' : theme.holidayDateHint}
+                <span className="truncate">{isTodayHoliday ? 'Today!' : theme.holidayDateHint}</span>
               </span>
             ) : theme.customUnlockId ? (
               unlocked ? (
@@ -402,7 +402,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 min-w-0">
               <span
-                className={`text-sm font-bold leading-snug truncate ${
+                className={`text-sm font-bold leading-snug break-words min-w-0 ${
                   unlocked ? 'text-[#F8FAFC]' : 'text-[#94A3B8]'
                 }`}
               >
@@ -414,17 +414,22 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
                 </span>
               )}
             </div>
-            <p className="text-[11px] text-[#94A3B8] leading-snug mt-0.5">{theme.subtitle}</p>
-            {theme.customUnlockLabel && !unlocked && (
-              <p className="text-[10px] font-mono text-[#D4AF37] leading-snug mt-1">
+            <p className="text-[11px] text-[#94A3B8] leading-snug mt-0.5 break-words">{theme.subtitle}</p>
+            {!unlocked && theme.customUnlockLabel && (
+              <p className="text-[10px] font-mono text-[#D4AF37] leading-snug mt-1.5 break-words">
                 Unlock: {theme.customUnlockLabel}
+              </p>
+            )}
+            {!unlocked && !theme.customUnlockLabel && theme.requiredCompletedBiome && (
+              <p className="text-[10px] font-mono text-[#D4AF37]/90 leading-snug mt-1.5 break-words">
+                Unlock: Complete a game in {requiredBiomeName}
               </p>
             )}
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#2A3441]/70">
-          <span className="text-[10px] font-mono text-[#64748B] truncate" title={`Fonts: ${fontLabel}`}>
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#2A3441]/70 min-w-0">
+          <span className="text-[10px] font-mono text-[#64748B] truncate min-w-0 flex-1" title={`Fonts: ${fontLabel}`}>
             {fontLabel}
           </span>
           {equipped ? (
@@ -440,19 +445,15 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
             >
               Equip
             </button>
-          ) : theme.customUnlockId ? (
+          ) : theme.customUnlockId || theme.requiredCompletedBiome ? (
             <span
               className="text-[10px] font-mono text-[#64748B] shrink-0"
-              title={theme.customUnlockLabel}
+              title={
+                theme.customUnlockLabel ??
+                `Complete a game in ${requiredBiomeName} to unlock`
+              }
             >
               Locked
-            </span>
-          ) : theme.requiredCompletedBiome ? (
-            <span
-              className="text-[10px] font-mono text-[#64748B] shrink-0"
-              title={`Complete a game in ${requiredBiomeName} to unlock`}
-            >
-              Finish {requiredBiomeName}
             </span>
           ) : (
             <span className="text-[10px] font-mono text-[#64748B] shrink-0">

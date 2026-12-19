@@ -111,7 +111,8 @@ export type ArenaThemeId =
   | 'sinking_ocean_liner'
   | 'microscopic_petri'
   | 'abandoned_waterpark'
-  | 'alcatraz_prison';
+  | 'alcatraz_prison'
+  | 'tropical_island';
 
 export type BiomeCategory =
   | 'original'
@@ -695,6 +696,9 @@ export interface BiomeTributeState {
   // Alcatraz Island Penitentiary
   escapeRaftParts?: number; // 0..3
   contrabandItem?: string;
+  // Tropical Island Paradise
+  coconutCaches?: number; // fresh coconut hydration/stamina reserves
+  hasFlareGun?: boolean; // salvaged shipwreck flare gun
 }
 
 export interface BiomeMapEntity {
@@ -763,6 +767,9 @@ export interface ArenaBiomeSystemState {
   waterparkPowerOn?: boolean;
   animatronicLocation?: LocationId | null;
   searchlightLocation?: LocationId | null;
+  // Tropical Island Paradise
+  islandTidePhase?: 'Low Tide' | 'Rising Tide' | 'High Tide' | 'Monsoon Surge';
+  shipwreckLooted?: boolean;
 }
 
 export type HateReasonKind =

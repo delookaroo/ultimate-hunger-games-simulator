@@ -154,6 +154,8 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if ((bs.atpCharges ?? 0) > 0 && t.alive) tags.push(`ATP x${bs.atpCharges}`);
   if ((bs.arcadeTokens ?? 0) > 0 && t.alive) tags.push(`Tokens: ${bs.arcadeTokens}`);
   if ((bs.escapeRaftParts ?? 0) > 0 && t.alive) tags.push(`Raft ${bs.escapeRaftParts}/3`);
+  if ((bs.coconutCaches ?? 0) > 0 && t.alive) tags.push(`Coconuts x${bs.coconutCaches}`);
+  if (bs.hasFlareGun && t.alive) tags.push('Flare Gun');
 
   t.biomeTags = tags.length > 0 ? tags : undefined;
   return tags;
@@ -345,6 +347,10 @@ export function initBiomeMechanics(
   if (biomeId === 'alcatraz_prison') {
     sys.searchlightLocation = pick(ALL_LOCATIONS, rng);
   }
+  if (biomeId === 'tropical_island') {
+    sys.islandTidePhase = 'Low Tide';
+    sys.shipwreckLooted = false;
+  }
 
   // 14. Wizard School: Opening Sorting Ceremony Page!
   if (biomeId === 'wizard_school') {
@@ -458,6 +464,8 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   }
   if ((bs.atpCharges ?? 0) > 0) bonus += Math.min(2.5, (bs.atpCharges ?? 0) * 1.1);
   if ((bs.escapeRaftParts ?? 0) >= 3) bonus += 2.0;
+  if (bs.hasFlareGun) bonus += 1.6;
+  if ((bs.coconutCaches ?? 0) >= 2) bonus += 0.9;
 
   return bonus;
 }
@@ -2500,6 +2508,96 @@ export function processBiomePhaseEffects(
     }
   }
 
+  // --- 42. TROPICAL ISLAND PARADISE — Dynamic Tide Cycle, Shipwreck Flare Guns & Coconut Caches ---
+  if (biomeId === 'tropical_island') {
+    const tideOrder: Array<'Low Tide' | 'Rising Tide' | 'High Tide' | 'Monsoon Surge'> = [
+      'Low Tide',
+      'Rising Tide',
+      'High Tide',
+      'Monsoon Surge',
+    ];
+    const currentIdx = tideOrder.indexOf(sys.islandTidePhase ?? 'Low Tide');
+    const nextPhase = tideOrder[(currentIdx + 1) % tideOrder.length];
+    sys.islandTidePhase = nextPhase;
+
+    if (nextPhase === 'Low Tide') {
+      const reefTributes = living.filter((t) => t.location === 'field' || t.location === 'lake' || t.location === 'cornucopia');
+      if (reefTributes.length > 0 && rng() < 0.65) {
+        const finder = pick(reefTributes, rng);
+        const bs = ensureTributeBiome(finder);
+        if (!bs.hasFlareGun && rng() < 0.55) {
+          bs.hasFlareGun = true;
+          sys.shipwreckLooted = true;
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            text: `LOW TIDE SALVAGE: Receding turquoise water unveils a sunken lifeboat chest in ${locLabel(state, finder.location)} — ${finder.name} salvages a waterproof Castaway Signal Flare Gun!`,
+            involvedIds: [finder.id],
+          });
+        } else {
+          finder.treatedFood = Math.min(15, finder.treatedFood + 2);
+          finder.treatedWater = Math.min(2, +(finder.treatedWater + 0.5).toFixed(1));
+          finder.hunger = Math.max(0, finder.hunger - 1);
+          finder.thirst = Math.max(0, finder.thirst - 1);
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            text: `LOW TIDE HARVEST: Exposed coral tidepools in ${locLabel(state, finder.location)} yield fresh shellfish and sealed shipwreck rations for ${finder.name}.`,
+            involvedIds: [finder.id],
+          });
+        }
+      }
+    } else if (nextPhase === 'High Tide' || nextPhase === 'Monsoon Surge') {
+      const coastal = living.filter((t) => t.location === 'field' || t.location === 'lake');
+      if (coastal.length > 0 && rng() < (nextPhase === 'Monsoon Surge' ? 0.52 : 0.36)) {
+        const caught = pick(coastal, rng);
+        const bs = ensureTributeBiome(caught);
+        if (caught.dex >= 3 || bs.hasFlareGun) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'weather',
+            text: `${nextPhase.toUpperCase()}: Foaming turquoise breakers swallow the reef flats in ${locLabel(state, caught.location)}, but ${caught.name} scrambles cleanly onto higher volcanic rock!`,
+            involvedIds: [caught.id],
+          });
+        } else if (nextPhase === 'Monsoon Surge' && rng() < 0.3) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `MONSOON SURGE! A violent coral undertow sweeps ${caught.name} off the flooded reef in ${locLabel(state, caught.location)} straight into circling tiger sharks!`,
+            involvedIds: [caught.id],
+          });
+          killTributeCb(caught, 'a Monsoon Reef Undertow & Tiger Sharks', null, logs);
+        } else {
+          caught.hunger = Math.min(caught.hungerThreshold, caught.hunger + 1);
+          addInsanity(caught, 10);
+          logs.push({
+            id: makeEntryId(),
+            category: 'weather',
+            text: `${nextPhase.toUpperCase()} floods the shoreline of ${locLabel(state, caught.location)}, exhausting ${caught.name} as they battle waist-deep surf back to dry sand.`,
+            involvedIds: [caught.id],
+          });
+        }
+      }
+    }
+
+    // Coconut palm harvesting & hydration boost
+    const groveTributes = living.filter((t) => t.location === 'forest' || rng() < 0.35);
+    if (groveTributes.length > 0 && rng() < 0.5) {
+      const forager = pick(groveTributes, rng);
+      const bs = ensureTributeBiome(forager);
+      bs.coconutCaches = Math.min(3, (bs.coconutCaches ?? 0) + 1);
+      forager.treatedWater = Math.min(2, +(forager.treatedWater + 0.5).toFixed(1));
+      forager.treatedFood = Math.min(15, forager.treatedFood + 1);
+      forager.thirst = 0;
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        text: `${forager.name} cracks open fresh green coconuts under the swaying palms (Coconuts x${bs.coconutCaches}), restoring hydration and equatorial stamina!`,
+        involvedIds: [forager.id],
+      });
+    }
+  }
+
   // Refresh tags for all tributes
   for (const id of state.tributeOrder) {
     const t = state.tributes[id];
@@ -2823,6 +2921,26 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
     bannerDetail = 'Watchtower searchlights sweep sectors each phase; assemble 3 Escape Raft Parts.';
     if (sys.searchlightLocation) {
       pushSectorBadge(sys.searchlightLocation, 'SEARCHLIGHT LOCK', 'danger');
+    }
+  }
+  if (biomeId === 'tropical_island') {
+    const tide = sys.islandTidePhase ?? 'Low Tide';
+    bannerTitle = `Tropical Reef Tide: ${tide}`;
+    bannerDetail =
+      tide === 'Low Tide'
+        ? 'Exposed reef flats reveal shipwreck flare guns & tidepool rations.'
+        : tide === 'Monsoon Surge'
+        ? 'Storm-driven breakers & reef sharks flood the Atoll and Lagoon!'
+        : 'Shifting equatorial tides reshape coastal hazards; harvest coconuts in the Palm Canopy.';
+    if (tide === 'Low Tide') {
+      pushSectorBadge('field', 'LOW TIDE SALVAGE', 'info');
+      pushSectorBadge('cornucopia', 'SHIPWRECK LOOT', 'magic');
+    } else if (tide === 'High Tide') {
+      pushSectorBadge('field', 'HIGH TIDE FLOOD', 'warn');
+      pushSectorBadge('lake', 'REEF SHARKS', 'warn');
+    } else if (tide === 'Monsoon Surge') {
+      pushSectorBadge('field', 'MONSOON SURGE', 'danger');
+      pushSectorBadge('lake', 'RIPTIDE DANGER', 'danger');
     }
   }
 

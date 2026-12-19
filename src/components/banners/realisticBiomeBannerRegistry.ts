@@ -34,9 +34,21 @@ import archipelagoFinalGullSwarmImg from '../../assets/images/archipelago_final_
 import archipelagoFinalLightningRingImg from '../../assets/images/archipelago_final_lightning_ring_1797716065861.jpg';
 import archipelagoFinalKrakenMuttsImg from '../../assets/images/archipelago_final_kraken_mutts_1797716065952.jpg';
 
-// Biome #8: Flooded Bayou (2 / 14 complete)
+// Biome #8: Flooded Bayou (14 / 14 complete)
 import bayouSunkenShrineImg from '../../assets/images/bayou_sunken_shrine_cornucopia_1797716067471.jpg';
 import bayouCypressCanopyImg from '../../assets/images/bayou_cypress_canopy_1797716068159.jpg';
+import bayouSinkingMarshImg from '../../assets/images/bayou_sinking_marsh_1797716505484.jpg';
+import bayouBlackwaterLagoonImg from '../../assets/images/bayou_blackwater_lagoon_1797716504984.jpg';
+import bayouBogGasImg from '../../assets/images/bayou_bog_gas_1797716505520.jpg';
+import bayouMossCollapseImg from '../../assets/images/bayou_moss_collapse_1797716507335.jpg';
+import bayouLeechFloodImg from '../../assets/images/bayou_leech_flood_1797716507152.jpg';
+import bayouGatorFrenzyImg from '../../assets/images/bayou_gator_frenzy_1797716509550.jpg';
+import bayouPeatSurgeImg from '../../assets/images/bayou_peat_surge_1797717422459.jpg';
+import bayouWispFireImg from '../../assets/images/bayou_wisp_fire_1797717423913.jpg';
+import bayouFinalGatorFloodImg from '../../assets/images/bayou_final_gator_flood_1797717425989.jpg';
+import bayouFinalLeviathansImg from '../../assets/images/bayou_final_leviathans_1797717426390.jpg';
+import bayouFinalBloodMistImg from '../../assets/images/bayou_final_blood_mist_1797717426934.jpg';
+import bayouFinalSwampHawksImg from '../../assets/images/bayou_final_swamp_hawks_1797717426298.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -77,7 +89,19 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   archipelago_final_lightning_ring: { src: archipelagoFinalLightningRingImg },
   archipelago_final_kraken_mutts: { src: archipelagoFinalKrakenMuttsImg },
 
-  // Flooded Bayou — Locations (2/4), Arena Events (0/6), Final Events (0/4)
+  // Flooded Bayou — Locations (4/4), Arena Events (6/6), Final Events (4/4) — COMPLETE
   theme_bayou: { src: bayouSunkenShrineImg, nightVeilClass: 'bg-[#07140E]/52' },
   bayou_cypress: { src: bayouCypressCanopyImg, nightVeilClass: 'bg-[#07140E]/54' },
+  bayou_marsh: { src: bayouSinkingMarshImg, nightVeilClass: 'bg-[#07140E]/50' },
+  bayou_blackwater: { src: bayouBlackwaterLagoonImg, nightVeilClass: 'bg-[#07140E]/52' },
+  bayou_bog_gas: { src: bayouBogGasImg },
+  bayou_moss_collapse: { src: bayouMossCollapseImg },
+  bayou_leech_flood: { src: bayouLeechFloodImg },
+  bayou_gator_frenzy: { src: bayouGatorFrenzyImg },
+  bayou_peat_surge: { src: bayouPeatSurgeImg },
+  bayou_wisp_fire: { src: bayouWispFireImg },
+  bayou_final_gator_flood: { src: bayouFinalGatorFloodImg },
+  bayou_final_leviathans: { src: bayouFinalLeviathansImg },
+  bayou_final_blood_mist: { src: bayouFinalBloodMistImg },
+  bayou_final_swamp_hawks: { src: bayouFinalSwampHawksImg },
 };

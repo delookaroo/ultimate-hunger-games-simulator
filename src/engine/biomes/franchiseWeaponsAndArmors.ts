@@ -156,6 +156,13 @@ export const FRANCHISE_BIOME_WEAPONS: Record<string, WeaponDef> = {
   alc_riot_baton: { id: 'alc_riot_baton', name: 'Weighted Correctional Baton', tier: 3, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'stagger', traitLabel: 'Lockdown Blow', traitDescription: 'Steel-core warden baton built to break prison riots' },
   alc_prison_shiv: { id: 'alc_prison_shiv', name: 'Sharpened Mess-Hall Shiv', tier: 3, statType: 'dex', damageType: 'puncture', style: 'melee', biomeTrait: 'ambush', traitLabel: 'Hidden Shank', traitDescription: 'Concealed contraband steel blade honed on concrete' },
   alc_tower_rifle: { id: 'alc_tower_rifle', name: 'Bay-Watch Sniper Carbine', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'armor_pierce', traitLabel: 'Spotlight Shot', traitDescription: 'Long-range watchtower marksman rifle' },
+
+  // Tropical Island Paradise
+  trop_coral_spear: { id: 'trop_coral_spear', name: 'Reef-Coral Fishing Trident', tier: 4, statType: 'dex', damageType: 'puncture', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Serrated Reef', traitDescription: 'Barbed hardwood spear tipped with razor-edged fire coral' },
+  trop_obsidian_macuahuitl: { id: 'trop_obsidian_macuahuitl', name: 'Volcanic-Glass Palm Club', tier: 4, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'sunder', traitLabel: 'Volcanic Edge', traitDescription: 'Heavy ironwood paddle inlaid with black volcanic basalt teeth' },
+  trop_bamboo_blowgun: { id: 'trop_bamboo_blowgun', name: 'Poison-Dart Bamboo Blowgun', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'venom', traitLabel: 'Dart-Frog Toxin', traitDescription: 'Silent rainforest cane tube firing venom-coated palm spines' },
+  trop_machete: { id: 'trop_machete', name: 'Castaway Cane Machete', tier: 3, statType: 'either', damageType: 'slash', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Jungle Cleave', traitDescription: 'Salt-pitted steel survival blade salvaged from the shipwreck' },
+  trop_harpoon_sling: { id: 'trop_harpoon_sling', name: 'Hawaiian Reef-Sling Harpoon', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'armor_pierce', traitLabel: 'Tidal Piercer', traitDescription: 'Elastic spear-sling built to punch through shark hide and armor' },
 };
 
 export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
@@ -202,4 +209,6 @@ export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
   petri_biofilm_shell: { id: 'petri_biofilm_shell', name: 'Polysaccharide Biofilm Coat', tier: 3 },
   park_mascot_shell: { id: 'park_mascot_shell', name: 'Fiberglass Mascot Torso Shell', tier: 3 },
   alc_riot_vest: { id: 'alc_riot_vest', name: 'Alcatraz Guard Ballistic Vest', tier: 4 },
+  trop_shell_armor: { id: 'trop_shell_armor', name: 'Woven Palm & Tortoiseshell Brigandine', tier: 3 },
+  trop_conquistador_cuirass: { id: 'trop_conquistador_cuirass', name: 'Barnacle-Crusted Shipwreck Cuirass', tier: 4 },
 };
