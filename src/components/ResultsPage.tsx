@@ -234,8 +234,30 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     }));
   }, [page.rosterSnapshot]);
 
+  const [resultsTab, setResultsTab] = useState<'overview' | 'awards' | 'drama' | 'events' | 'all'>('overview');
+
   const toggleSection = (key: ResultsSectionKey) => {
     setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const setAllSectionsCollapsed = (collapsed: boolean) => {
+    setCollapsedSections({
+      kaijuKills: collapsed,
+      standings: collapsed,
+      trophies: collapsed,
+      badges: collapsed,
+      achievements: collapsed,
+      records: collapsed,
+      graph: collapsed,
+      season: collapsed,
+      deaths: collapsed,
+      deathsByLocation: collapsed,
+      teams: collapsed,
+      betrayals: collapsed,
+      romances: collapsed,
+      revenge: collapsed,
+      events: collapsed,
+    });
   };
 
   const victors = page.victors ?? {
@@ -537,102 +559,192 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
         )}
       </section>
 
-      {/* Quick Post-Game Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#181F26] border border-[#2A3441] rounded-xl px-5 py-3.5">
-        <div className="space-y-0.5">
-          <p className="text-xs text-[#94A3B8]">
-            {archiveMode
-              ? 'Viewing archived results from the Hall of Fame.'
-              : 'Click any tribute in Final Standings for their story recap, or swap specific tributes for your next season game.'}
-          </p>
-          {saveGameError && (
-            <p className="text-xs text-[#FCA5A5]">{saveGameError}</p>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          {!archiveMode && (
-            <>
+      {/* Compact Grouped Post-Game Action Bar */}
+      <div className="bg-[#181F26] border border-[#2A3441] rounded-xl px-5 py-3.5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Primary Action & Context */}
+          <div className="flex flex-wrap items-center gap-3">
+            {!archiveMode && (
               <button
                 type="button"
                 onClick={onRunAgainSameRoster}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] transition-colors whitespace-nowrap cursor-pointer shadow-sm"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 Run Again (Same Roster)
               </button>
-              {victors.ids.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onSwapTributesForNextGame(victors.ids)}
-                  title="Lock the Victor(s) in the editor so you can randomize or replace everyone else"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#D4AF37]/40 rounded-lg hover:border-[#D4AF37] transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  <Lock className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  Keep Victor{victors.ids.length > 1 ? 's' : ''} &amp; Swap Others
-                </button>
+            )}
+            <div className="space-y-0.5">
+              <p className="text-xs text-[#94A3B8]">
+                {archiveMode
+                  ? 'Viewing archived results from the Hall of Fame.'
+                  : 'Click any tribute in Standings for their story recap.'}
+              </p>
+              {saveGameError && (
+                <p className="text-xs text-[#FCA5A5]">{saveGameError}</p>
               )}
+            </div>
+          </div>
+
+          {/* Secondary Actions */}
+          <div className="flex flex-wrap items-center gap-2">
+            {!archiveMode && victors.ids.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onSwapTributesForNextGame(victors.ids)}
+                title="Lock the Victor(s) in the editor so you can randomize or replace everyone else"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#D4AF37]/40 rounded-lg hover:border-[#D4AF37] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Lock className="w-3.5 h-3.5 text-[#D4AF37]" />
+                Keep Victor{victors.ids.length > 1 ? 's' : ''} &amp; Swap
+              </button>
+            )}
+            {!archiveMode && (
               <button
                 type="button"
                 onClick={() => onSwapTributesForNextGame()}
                 title="Return to the editor with your current roster & season stats intact to change some tributes"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap cursor-pointer"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5 text-[#D4AF37]" />
-                Swap Some Tributes
+                Swap Tributes
               </button>
-            </>
-          )}
-          {onSaveGameToHallOfFame && (
+            )}
+            {onSaveGameToHallOfFame && (
+              <button
+                type="button"
+                onClick={onSaveGameToHallOfFame}
+                disabled={isGameSavedToHallOfFame}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                  isGameSavedToHallOfFame
+                    ? 'bg-[#D4AF37]/15 border-[#D4AF37]/60 text-[#D4AF37] cursor-default'
+                    : 'text-[#E6ECF2] bg-[#0F1419] border-[#2A3441] hover:border-[#D4AF37] hover:text-[#D4AF37] cursor-pointer'
+                }`}
+              >
+                {isGameSavedToHallOfFame ? (
+                  <>
+                    <BookmarkCheck className="w-3.5 h-3.5" />
+                    Saved
+                  </>
+                ) : (
+                  <>
+                    <Bookmark className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    Save to Hall of Fame
+                  </>
+                )}
+              </button>
+            )}
             <button
               type="button"
-              onClick={onSaveGameToHallOfFame}
-              disabled={isGameSavedToHallOfFame}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
-                isGameSavedToHallOfFame
-                  ? 'bg-[#D4AF37]/15 border-[#D4AF37]/60 text-[#D4AF37] cursor-default'
-                  : 'text-[#E6ECF2] bg-[#0F1419] border-[#2A3441] hover:border-[#D4AF37] hover:text-[#D4AF37] cursor-pointer'
-              }`}
+              onClick={() => {
+                unlockSpecialThemeIds(['vhs_camcorder']);
+                onAchievementsUpdated?.();
+                setRecapOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#F5D76E] bg-[#D4AF37]/15 border border-[#D4AF37]/60 rounded-lg hover:bg-[#D4AF37]/25 hover:border-[#D4AF37] transition-colors whitespace-nowrap cursor-pointer"
             >
-              {isGameSavedToHallOfFame ? (
-                <>
-                  <BookmarkCheck className="w-3.5 h-3.5" />
-                  Saved in Hall of Fame
-                </>
-              ) : (
-                <>
-                  <Bookmark className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  Save Game to Hall of Fame
-                </>
-              )}
+              <Newspaper className="w-3.5 h-3.5 text-[#D4AF37]" />
+              Story Recap
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              unlockSpecialThemeIds(['vhs_camcorder']);
-              onAchievementsUpdated?.();
-              setRecapOpen(true);
-            }}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#F5D76E] bg-[#D4AF37]/15 border border-[#D4AF37]/60 rounded-lg hover:bg-[#D4AF37]/25 hover:border-[#D4AF37] transition-colors whitespace-nowrap cursor-pointer"
+            {!archiveMode && (
+              <button
+                type="button"
+                onClick={() => downloadChronicleTxt(pages)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-[#D4AF37]" />
+                Chronicle (.txt)
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Results Category Tabs & Expand/Collapse Controls */}
+        <div className="pt-3 border-t border-[#2A3441] flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label="Results category tabs"
+            className="flex flex-wrap items-center gap-1.5"
           >
-            <Newspaper className="w-3.5 h-3.5 text-[#D4AF37]" />
-            Visual Story Recap
-          </button>
-          {!archiveMode && (
+            {(
+              [
+                { id: 'overview', label: 'Overview & Standings' },
+                {
+                  id: 'awards',
+                  label: 'Awards & Records',
+                  count:
+                    trophies.length +
+                    earnedBadgesByBadge.length +
+                    unlockedAchievementIdsThisGame.length +
+                    newlySetRecords.length,
+                },
+                {
+                  id: 'drama',
+                  label: 'Drama & Relationships',
+                  count: teams.length + betrayals.length + romances.length + revenges.length,
+                },
+                {
+                  id: 'events',
+                  label: 'Deaths & Events',
+                  count: deaths.length + arenaEvents.length,
+                },
+                { id: 'all', label: 'All Sections' },
+              ] as const
+            ).map((tab) => {
+              const active = resultsTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setResultsTab(tab.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
+                    active
+                      ? 'bg-[#D4AF37] text-[#0F1419] border-[#D4AF37]'
+                      : 'bg-[#0F1419] text-[#94A3B8] border-[#2A3441] hover:text-[#F8FAFC] hover:border-[#D4AF37]/50'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {'count' in tab && tab.count > 0 && (
+                    <span
+                      className={`font-mono tabular-nums text-[10px] px-1.5 py-0.5 rounded ${
+                        active
+                          ? 'bg-[#0F1419]/20 text-[#0F1419]'
+                          : 'bg-[#181F26] text-[#CBD5E1]'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => downloadChronicleTxt(pages)}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap cursor-pointer"
+              onClick={() => setAllSectionsCollapsed(false)}
+              className="px-2.5 py-1 text-[11px] font-medium text-[#94A3B8] hover:text-[#F8FAFC] bg-[#0F1419] border border-[#2A3441] rounded-md cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5 text-[#D4AF37]" />
-              Download Chronicle (.txt)
+              Expand All
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => setAllSectionsCollapsed(true)}
+              className="px-2.5 py-1 text-[11px] font-medium text-[#94A3B8] hover:text-[#F8FAFC] bg-[#0F1419] border border-[#2A3441] rounded-md cursor-pointer"
+            >
+              Collapse All
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Godzilla Biome: Kaiju Kill Counts & Casualties */}
-      {kaijuKillReport && kaijuKillReport.entries.length > 0 && (
+      {(resultsTab === 'overview' || resultsTab === 'events' || resultsTab === 'all') &&
+        kaijuKillReport &&
+        kaijuKillReport.entries.length > 0 && (
         <CollapsibleSection
           title={
             <>
@@ -807,6 +919,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       )}
 
       {/* District 1-12 Kills Chart */}
+      {(resultsTab === 'overview' || resultsTab === 'all') && (
       <CollapsibleSection
         title="Final Standings by District"
         meta={`${page.rosterSnapshot.length} Tributes`}
@@ -922,7 +1035,11 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
           </table>
         </div>
       </CollapsibleSection>
+      )}
 
+      {/* Trophies, Badges, Achievements & All-Time Records */}
+      {(resultsTab === 'awards' || resultsTab === 'all') && (
+      <>
       {/* Trophies */}
       <CollapsibleSection
         title={
@@ -1174,8 +1291,11 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
           </div>
         )}
       </CollapsibleSection>
+      </>
+      )}
 
       {/* Visual Relationship & Kill Graph */}
+      {(resultsTab === 'drama' || resultsTab === 'all') && (
       <CollapsibleSection
         title={
           <>
@@ -1196,9 +1316,12 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
           onSelectTribute={(id) => setTimelineTributeId(id)}
         />
       </CollapsibleSection>
+      )}
 
       {/* Multi-Game Season Leaderboard */}
-      {seasonStats.gamesPlayed > 0 && seasonLeaderboard.length > 0 && (
+      {(resultsTab === 'overview' || resultsTab === 'all') &&
+        seasonStats.gamesPlayed > 0 &&
+        seasonLeaderboard.length > 0 && (
         <CollapsibleSection
           title={
             <>
@@ -1510,6 +1633,8 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       )}
 
       {/* Chronological Death Log */}
+      {(resultsTab === 'events' || resultsTab === 'all') && (
+      <>
       <CollapsibleSection
         title="Order of Deaths & Causes"
         meta={`${deaths.length} Fallen`}
@@ -1602,8 +1727,12 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
           })}
         </div>
       </CollapsibleSection>
+      </>
+      )}
 
-      {/* Teams & Alliances */}
+      {/* Teams, Betrayals, Romances & Revenge */}
+      {(resultsTab === 'drama' || resultsTab === 'all') && (
+      <>
       <CollapsibleSection
         title="Teams & Alliances"
         meta={`${teams.length} ${teams.length === 1 ? 'Team' : 'Teams'}`}
@@ -2103,8 +2232,11 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
           </div>
         )}
       </CollapsibleSection>
+      </>
+      )}
 
       {/* Arena Events Log */}
+      {(resultsTab === 'events' || resultsTab === 'all') && (
       <CollapsibleSection
         title="Arena Events"
         meta={`${arenaEvents.length} ${arenaEvents.length === 1 ? 'Event' : 'Events'}`}
@@ -2159,6 +2291,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
           </div>
         )}
       </CollapsibleSection>
+      )}
 
       {/* Bottom Actions */}
       <div className="flex flex-wrap items-center justify-between gap-4 pt-2">

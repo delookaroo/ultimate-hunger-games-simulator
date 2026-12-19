@@ -25,6 +25,7 @@ import {
   Shield,
   SkipForward,
   Skull,
+  SlidersHorizontal,
   Sparkles,
   Swords,
   UserX,
@@ -729,6 +730,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   const [gamemakerPanelOpen, setGamemakerPanelOpen] = useState(false);
   const [chronicleTab, setChronicleTab] = useState<'chronicle' | 'storylines' | 'kaiju_ledger'>('chronicle');
   const [focusedStoryline, setFocusedStoryline] = useState<StorylineArc | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [sideRailTab, setSideRailTab] = useState<'standings' | 'teams' | 'romances' | 'locations'>('standings');
   const lastPlayedPageIdRef = useRef<string | null>(null);
 
   const handleInspectTribute = (tributeId: string, snapshot?: TributeSnapshot) => {
@@ -1040,83 +1043,93 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
             <p className="text-sm text-[#CBD5E1] mt-1">{page.subtitle}</p>
           </div>
         </div>
-
-        {/* Timeline Controls */}
-        <div className="px-6 py-3.5 bg-[#181F26] border-t border-[#2A3441] flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={onPrevPage}
-              disabled={currentIndex === 0}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              Previous
-            </button>
-
-            <select
-              aria-label="Jump to visited phase"
-              value={currentIndex}
-              onChange={(e) => onSelectPage(Number(e.target.value))}
-              className="px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#E6ECF2] focus:outline-none focus:border-[#D4AF37] max-w-[220px]"
-            >
-              {pages.map((p, idx) => (
-                <option key={p.id} value={idx}>
-                  {idx + 1}. {p.title}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {gamemakerModeEnabled && onGamemakerAction && (
-              <button
-                type="button"
-                onClick={() => setGamemakerPanelOpen(true)}
-                title="Open Head Gamemaker Console to control weather, events, and drops"
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#FDE68A] bg-[#F59E0B]/15 border border-[#F59E0B]/60 rounded-lg hover:bg-[#F59E0B]/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Radio className="w-3.5 h-3.5 text-[#F59E0B]" />
-                <span>Gamemaker</span>
-                {queuedOverrideCount > 0 && (
-                  <span className="font-mono tabular-nums text-[11px] text-[#F59E0B]">
-                    ({queuedOverrideCount})
-                  </span>
-                )}
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onSkipToNextMajor}
-              title="Advance automatically to the next phase with a death, Blood Moon, or arena event"
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <SkipForward className="w-3.5 h-3.5 text-[#D4AF37]" />
-              Next Death / Event
-            </button>
-
-            <button
-              type="button"
-              onClick={onSimulateToEnd}
-              title="Simulate all remaining phases directly to Final Results"
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <FastForward className="w-3.5 h-3.5 text-[#D4AF37]" />
-              Simulate to End
-            </button>
-
-            <button
-              type="button"
-              onClick={onContinue}
-              className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Continue
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
       </section>
+
+      {/* Sticky Compact Phase Navigation Bar */}
+      <div
+        role="region"
+        aria-label="Phase navigation controls"
+        className="sticky top-16 z-20 px-4 sm:px-5 py-2.5 bg-[#181F26]/95 backdrop-blur-md border border-[#2A3441] rounded-xl shadow-lg flex flex-wrap items-center justify-between gap-2.5"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onPrevPage}
+            disabled={currentIndex === 0}
+            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+            Prev
+          </button>
+
+          <select
+            aria-label="Jump to visited phase"
+            value={currentIndex}
+            onChange={(e) => onSelectPage(Number(e.target.value))}
+            className="px-2.5 py-1.5 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#E6ECF2] focus:outline-none focus:border-[#D4AF37] max-w-[200px] sm:max-w-[240px]"
+          >
+            {pages.map((p, idx) => (
+              <option key={p.id} value={idx}>
+                {idx + 1}. {p.title}
+              </option>
+            ))}
+          </select>
+
+          <span className="hidden xl:inline-flex items-center text-[11px] font-mono tabular-nums text-[#94A3B8] pl-1">
+            {aliveCount}/{page.rosterSnapshot.length} alive
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {gamemakerModeEnabled && onGamemakerAction && (
+            <button
+              type="button"
+              onClick={() => setGamemakerPanelOpen(true)}
+              title="Open Head Gamemaker Console to control weather, events, and drops"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#FDE68A] bg-[#F59E0B]/15 border border-[#F59E0B]/60 rounded-lg hover:bg-[#F59E0B]/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Radio className="w-3.5 h-3.5 text-[#F59E0B]" />
+              <span>Gamemaker</span>
+              {queuedOverrideCount > 0 && (
+                <span className="font-mono tabular-nums text-[11px] text-[#F59E0B]">
+                  ({queuedOverrideCount})
+                </span>
+              )}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onSkipToNextMajor}
+            title="Advance automatically to the next phase with a death, Blood Moon, or arena event"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <SkipForward className="w-3.5 h-3.5 text-[#D4AF37]" />
+            <span className="hidden sm:inline">Next Death / Event</span>
+            <span className="sm:hidden">Skip</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onSimulateToEnd}
+            title="Simulate all remaining phases directly to Final Results"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <FastForward className="w-3.5 h-3.5 text-[#D4AF37]" />
+            <span className="hidden sm:inline">Simulate to End</span>
+            <span className="sm:hidden">End</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onContinue}
+            className="inline-flex items-center gap-1 px-4 py-1.5 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Continue
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
 
       {/* Live Arena Map Widget (shown on active arena pages) */}
       {page.kind !== 'fallen' && page.kind !== 'training' && (
@@ -1539,43 +1552,51 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                 )}
               </div>
 
-              {chronicleTab === 'chronicle' && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onToggleHideRoutineSustenance}
-                    aria-pressed={hideRoutineSustenance}
-                    title="Hide routine messages about hunting for food/water, purifying supplies, eating/drinking, and rationing"
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      hideRoutineSustenance
-                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
-                        : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
-                    }`}
-                  >
-                    {hideRoutineSustenance ? (
-                      <EyeOff className="w-3.5 h-3.5" />
-                    ) : (
-                      <Eye className="w-3.5 h-3.5" />
-                    )}
-                    {hideRoutineSustenance ? 'Food & Water Hidden' : 'Hide Food & Water'}
-                  </button>
+              {chronicleTab === 'chronicle' && (() => {
+                const activeFilterCount =
+                  (searchQuery.trim() ? 1 : 0) +
+                  (spotlightTributeId ? 1 : 0) +
+                  (categoryFilter !== 'all' ? 1 : 0) +
+                  (hideRoutineSustenance ? 1 : 0) +
+                  (keyMomentsOnly ? 1 : 0);
+                return (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setFiltersOpen((v) => !v)}
+                      aria-expanded={filtersOpen}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        filtersOpen || activeFilterCount > 0
+                          ? 'bg-[#D4AF37]/15 border-[#D4AF37]/70 text-[#FDE68A]'
+                          : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
+                      }`}
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-[#D4AF37]" />
+                      <span>Filter Log</span>
+                      {activeFilterCount > 0 && (
+                        <span className="font-mono tabular-nums text-[10px] px-1.5 py-0.5 rounded bg-[#D4AF37] text-[#0F1419] font-bold">
+                          {activeFilterCount}
+                        </span>
+                      )}
+                      {filtersOpen ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={onToggleKeyMomentsOnly}
-                    aria-pressed={keyMomentsOnly}
-                    title="Show only deaths, combat, betrayals, romances, spotlights, arena events, and Blood Moons"
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      keyMomentsOnly
-                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
-                        : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
-                    }`}
-                  >
-                    <Zap className="w-3.5 h-3.5" />
-                    {keyMomentsOnly ? 'Key Moments Active' : 'Key Moments Only'}
-                  </button>
-                </div>
-              )}
+                    {hasActiveFilters && !filtersOpen && (
+                      <button
+                        type="button"
+                        onClick={clearAllFilters}
+                        className="text-xs font-medium text-[#D4AF37] hover:underline whitespace-nowrap cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             {chronicleTab === 'storylines' ? (
@@ -1624,8 +1645,45 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                   </div>
                 )}
 
-            {/* Log Filter Bar: Search + Tribute Spotlight + Category Chips */}
-            <div className="space-y-3 pb-3 border-b border-[#2A3441]">
+            {/* Collapsible Log Filter Drawer */}
+            {filtersOpen && (
+            <div className="p-3.5 rounded-xl bg-[#0F1419]/75 border border-[#2A3441] space-y-3">
+              <div className="flex flex-wrap items-center gap-2 pb-2.5 border-b border-[#2A3441]/70">
+                <button
+                  type="button"
+                  onClick={onToggleHideRoutineSustenance}
+                  aria-pressed={hideRoutineSustenance}
+                  title="Hide routine messages about hunting for food/water, purifying supplies, eating/drinking, and rationing"
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    hideRoutineSustenance
+                      ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
+                      : 'bg-[#181F26] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
+                  }`}
+                >
+                  {hideRoutineSustenance ? (
+                    <EyeOff className="w-3.5 h-3.5" />
+                  ) : (
+                    <Eye className="w-3.5 h-3.5" />
+                  )}
+                  {hideRoutineSustenance ? 'Food & Water Hidden' : 'Hide Food & Water'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onToggleKeyMomentsOnly}
+                  aria-pressed={keyMomentsOnly}
+                  title="Show only deaths, combat, betrayals, romances, spotlights, arena events, and Blood Moons"
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    keyMomentsOnly
+                      ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
+                      : 'bg-[#181F26] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
+                  }`}
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  {keyMomentsOnly ? 'Key Moments Active' : 'Key Moments Only'}
+                </button>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {/* Search input */}
                 <div className="relative">
@@ -1635,7 +1693,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search chronicle by name or keyword..."
-                    className="w-full pl-8 pr-8 py-1.5 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#D4AF37]"
+                    className="w-full pl-8 pr-8 py-1.5 text-xs bg-[#181F26] border border-[#2A3441] rounded-lg text-[#F8FAFC] placeholder-[#64748B] focus:outline-none focus:border-[#D4AF37]"
                   />
                   {searchQuery && (
                     <button
@@ -1655,7 +1713,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     aria-label="Spotlight a tribute in the log"
                     value={spotlightTributeId}
                     onChange={(e) => setSpotlightTributeId(e.target.value)}
-                    className="flex-1 min-w-0 px-3 py-1.5 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#E6ECF2] focus:outline-none focus:border-[#D4AF37]"
+                    className="flex-1 min-w-0 px-3 py-1.5 text-xs bg-[#181F26] border border-[#2A3441] rounded-lg text-[#E6ECF2] focus:outline-none focus:border-[#D4AF37]"
                   >
                     <option value="">Tribute Spotlight: All Tributes</option>
                     {page.rosterSnapshot.map((t) => (
@@ -1679,7 +1737,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleInspectTribute(spotlightTribute.id)}
-                        className="p-1.5 rounded-lg border border-[#2A3441] bg-[#0F1419] text-[#CBD5E1] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 shrink-0 cursor-pointer"
+                        className="p-1.5 rounded-lg border border-[#2A3441] bg-[#181F26] text-[#CBD5E1] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 shrink-0 cursor-pointer"
                         title={`Inspect ${spotlightTribute.name}`}
                         aria-label={`Inspect ${spotlightTribute.name}`}
                       >
@@ -1702,7 +1760,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap cursor-pointer ${
                         categoryFilter === cat.id
                           ? 'bg-[#D4AF37] text-[#0F1419] border-[#D4AF37] font-semibold'
-                          : 'bg-[#0F1419] text-[#94A3B8] border-[#2A3441] hover:text-[#F8FAFC] hover:border-[#475569]'
+                          : 'bg-[#181F26] text-[#94A3B8] border-[#2A3441] hover:text-[#F8FAFC] hover:border-[#475569]'
                       }`}
                     >
                       {cat.label}
@@ -1721,6 +1779,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                 )}
               </div>
             </div>
+            )}
 
             {page.entries.length === 0 ? (
               <p className="text-sm text-[#94A3B8] py-4">
@@ -1921,35 +1980,79 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     </button>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
-                      {visibleStandings.length} shown
-                      {hideDeadTributes && standingsDeadCount > 0
-                        ? ` · ${standingsDeadCount} hidden`
-                        : ''}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setHideDeadTributes((v) => !v)}
-                      aria-pressed={hideDeadTributes}
-                      title="Hide deceased tributes from Arena Standings"
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        hideDeadTributes
-                          ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
-                          : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
-                      }`}
-                    >
-                      {hideDeadTributes ? (
-                        <EyeOff className="w-3.5 h-3.5" />
-                      ) : (
-                        <Eye className="w-3.5 h-3.5" />
-                      )}
-                      {hideDeadTributes ? 'Dead Hidden' : 'Hide Dead'}
-                    </button>
+                  {/* Unified Side Rail Tabs */}
+                  <div
+                    role="tablist"
+                    aria-label="Arena Side Rail Views"
+                    className="grid grid-cols-4 gap-1 rounded-lg bg-[#0F1419] border border-[#2A3441] p-0.5"
+                  >
+                    {(
+                      [
+                        { id: 'standings', label: 'Tributes', count: standingsAliveCount },
+                        { id: 'teams', label: 'Teams', count: standingsTeams.length },
+                        { id: 'romances', label: 'Love', count: standingsRomances.length },
+                        { id: 'locations', label: 'Zones', count: LOCATION_ORDER.length },
+                      ] as const
+                    ).map((tab) => {
+                      const active = sideRailTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => setSideRailTab(tab.id)}
+                          className={`px-1.5 py-1.5 text-[11px] font-semibold rounded-md transition-colors cursor-pointer flex flex-col items-center leading-tight ${
+                            active
+                              ? 'bg-[#D4AF37] text-[#0F1419]'
+                              : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                          }`}
+                        >
+                          <span>{tab.label}</span>
+                          <span
+                            className={`text-[10px] font-mono tabular-nums ${
+                              active ? 'text-[#0F1419]/80' : 'text-[#64748B]'
+                            }`}
+                          >
+                            {tab.count}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
+
+                  {sideRailTab === 'standings' && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+                        {visibleStandings.length} shown
+                        {hideDeadTributes && standingsDeadCount > 0
+                          ? ` · ${standingsDeadCount} hidden`
+                          : ''}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setHideDeadTributes((v) => !v)}
+                        aria-pressed={hideDeadTributes}
+                        title="Hide deceased tributes from Arena Standings"
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          hideDeadTributes
+                            ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
+                            : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
+                        }`}
+                      >
+                        {hideDeadTributes ? (
+                          <EyeOff className="w-3.5 h-3.5" />
+                        ) : (
+                          <Eye className="w-3.5 h-3.5" />
+                        )}
+                        {hideDeadTributes ? 'Dead Hidden' : 'Hide Dead'}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
-                {visibleStandings.length === 0 ? (
+                {sideRailTab === 'standings' && (
+                visibleStandings.length === 0 ? (
                   <p className="text-xs text-[#64748B] py-2">
                     No living tributes remaining.
                   </p>
@@ -2111,10 +2214,11 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       );
                     })}
                   </div>
-                )}
+                ))}
 
                 {/* Current Teams in Play */}
-                <div className="pt-4 border-t border-[#2A3441] space-y-3">
+                {sideRailTab === 'teams' && (
+                <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-bold text-[#F8FAFC]">
                       Current Teams
@@ -2182,9 +2286,11 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     </div>
                   )}
                 </div>
+                )}
 
                 {/* Current Romances in Play */}
-                <div className="pt-4 border-t border-[#2A3441] space-y-3">
+                {sideRailTab === 'romances' && (
+                <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-bold text-[#F8FAFC]">
                       Current Romances
@@ -2249,9 +2355,11 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     </div>
                   )}
                 </div>
+                )}
 
                 {/* Tribute Locations */}
-                <div className="pt-4 border-t border-[#2A3441] space-y-3">
+                {sideRailTab === 'locations' && (
+                <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-bold text-[#F8FAFC]">
                       Locations
@@ -2299,6 +2407,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     })}
                   </div>
                 </div>
+                )}
               </div>
             )}
           </aside>

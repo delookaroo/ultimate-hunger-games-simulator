@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Volume2, VolumeX, Wind } from 'lucide-react';
+import { Menu, Palette, Volume2, VolumeX, Wind, X } from 'lucide-react';
 import { AchievementsModal } from './components/AchievementsModal';
 import { HallOfFameModal } from './components/HallOfFameModal';
 import { RulesModal } from './components/RulesModal';
+import { ThemeGalleryModal } from './components/ThemeGalleryModal';
 import { TributeCareerStatsModal } from './components/TributeCareerStatsModal';
 import {
   RosterSetupPage,
@@ -169,9 +170,20 @@ export default function App() {
   const [saveGameError, setSaveGameError] = useState<string | null>(null);
   const [archivedResultsView, setArchivedResultsView] = useState<HallOfFameVictorEntry | null>(null);
   const [careerStatsTributeName, setCareerStatsTributeName] = useState<string | null>(null);
+  const [themeGalleryOpen, setThemeGalleryOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [lockedTributeIds, setLockedTributeIds] = useState<Set<string>>(
     () => new Set()
   );
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileMenuOpen]);
   const [externalRosterStatus, setExternalRosterStatus] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -1503,9 +1515,9 @@ export default function App() {
     <div className="min-h-screen bg-[#0F1419] text-[#E6ECF2] flex flex-col">
       {/* Three-Zone Top Bar */}
       <header className="border-b border-[#2A3441] bg-[#0F1419]/95 sticky top-0 z-30 backdrop-blur-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4 sm:gap-8">
           {/* Zone 1: Brand Title */}
-          <span className="font-display text-base sm:text-lg font-bold tracking-tight text-[#F8FAFC] whitespace-nowrap shrink-0">
+          <span className="font-display text-sm sm:text-lg font-bold tracking-tight text-[#F8FAFC] whitespace-nowrap truncate min-w-0">
             Ultimate Hunger Games Simulator
           </span>
 
@@ -1564,8 +1576,17 @@ export default function App() {
             </button>
           </nav>
 
-          {/* Zone 3: Sound Toggle & Primary Action */}
-          <div className="shrink-0 flex items-center gap-2">
+          {/* Zone 3: Theme Switcher, Sound Toggles, Mobile Menu & Primary Action */}
+          <div className="shrink-0 flex items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              onClick={() => setThemeGalleryOpen(true)}
+              aria-label="Open Site Theme Gallery"
+              title={`Theme: ${getSiteThemeById(activeSiteThemeId).name} (click to switch themes)`}
+              className="p-2 text-[#94A3B8] hover:text-[#D4AF37] bg-[#181F26] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
+            >
+              <Palette className="w-4 h-4 text-[#D4AF37]" />
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -1579,7 +1600,7 @@ export default function App() {
                   ? 'Faint ambient weather & biome audio enabled (click to mute)'
                   : 'Ambient arena audio muted (click to enable)'
               }
-              className="p-2 text-[#94A3B8] hover:text-[#D4AF37] bg-[#181F26] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
+              className="hidden sm:inline-flex p-2 text-[#94A3B8] hover:text-[#D4AF37] bg-[#181F26] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
             >
               <Wind
                 className={`w-4 h-4 ${
@@ -1597,7 +1618,7 @@ export default function App() {
               }}
               aria-label={soundEnabled ? 'Mute sound effects' : 'Unmute sound effects'}
               title={soundEnabled ? 'Sound effects enabled (click to mute)' : 'Sound effects muted (click to enable)'}
-              className="p-2 text-[#94A3B8] hover:text-[#D4AF37] bg-[#181F26] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
+              className="hidden sm:inline-flex p-2 text-[#94A3B8] hover:text-[#D4AF37] bg-[#181F26] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
             >
               {soundEnabled ? (
                 <Volume2 className="w-4 h-4 text-[#D4AF37]" />
@@ -1610,7 +1631,7 @@ export default function App() {
                 type="button"
                 onClick={handleStartSimulation}
                 disabled={!allReady}
-                className="px-4 py-2 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-3 sm:px-4 py-2 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Start Simulation
               </button>
@@ -1618,13 +1639,134 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleReturnToEditor}
-                className="px-4 py-2 text-xs font-semibold bg-[#181F26] text-[#E6ECF2] border border-[#2A3441] rounded-lg hover:border-[#D4AF37] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-3 sm:px-4 py-2 text-xs font-semibold bg-[#181F26] text-[#E6ECF2] border border-[#2A3441] rounded-lg hover:border-[#D4AF37] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 New Roster
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-expanded={mobileMenuOpen}
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              className="md:hidden p-2 text-[#CBD5E1] hover:text-[#D4AF37] bg-[#181F26] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors cursor-pointer"
+            >
+              {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
           </div>
         </div>
+
+        {/* Mobile / Tablet Navigation Drawer */}
+        {mobileMenuOpen && (
+          <div className="md:hidden border-t border-[#2A3441] bg-[#131920] px-4 py-3 space-y-2 shadow-xl">
+            <div className="grid grid-cols-1 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  if (mode === 'simulating') handleSelectPage(0);
+                  else window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="w-full text-left px-3 py-2 text-sm font-medium text-[#E6ECF2] bg-[#181F26] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 cursor-pointer"
+              >
+                {mode === 'simulating' ? 'Bloodbath (Phase 1)' : 'Arena Roster'}
+              </button>
+              {mode === 'simulating' && pages.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    handleSelectPage(pages.length - 1);
+                  }}
+                  className="w-full text-left px-3 py-2 text-sm font-medium text-[#E6ECF2] bg-[#181F26] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 cursor-pointer"
+                >
+                  Latest Phase ({pages.length})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setRulesOpen(true);
+                }}
+                className="w-full text-left px-3 py-2 text-sm font-medium text-[#E6ECF2] bg-[#181F26] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 cursor-pointer"
+              >
+                Mechanics Guide
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setHallOfFameOpen(true);
+                }}
+                className="w-full flex items-center justify-between px-3 py-2 text-sm font-medium text-[#E6ECF2] bg-[#181F26] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 cursor-pointer"
+              >
+                <span>Hall of Fame</span>
+                {hallOfFameStore.gamesRecorded > 0 && (
+                  <span className="text-xs font-mono tabular-nums text-[#D4AF37]">
+                    {hallOfFameStore.gamesRecorded} games
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setAchievementsOpen(true);
+                }}
+                className="w-full flex items-center justify-between px-3 py-2 text-sm font-medium text-[#E6ECF2] bg-[#181F26] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 cursor-pointer"
+              >
+                <span>Achievements</span>
+                <span className="text-xs font-mono tabular-nums text-[#D4AF37]">
+                  {Object.keys(achievementsStore.unlocked).length}/{USER_ACHIEVEMENT_DEFINITIONS.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setThemeGalleryOpen(true);
+                }}
+                className="w-full flex items-center justify-between px-3 py-2 text-sm font-medium text-[#E6ECF2] bg-[#181F26] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 cursor-pointer"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Palette className="w-4 h-4 text-[#D4AF37]" />
+                  Site Theme Gallery
+                </span>
+                <span className="text-xs text-[#94A3B8] truncate max-w-[130px]">
+                  {getSiteThemeById(activeSiteThemeId).name}
+                </span>
+              </button>
+            </div>
+            <div className="sm:hidden flex items-center gap-2 pt-2 border-t border-[#2A3441]">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !soundEnabled;
+                  soundEngine.setEnabled(next);
+                  setSoundEnabled(next);
+                  if (next) soundEngine.play('tick');
+                }}
+                className="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-[#CBD5E1] bg-[#181F26] border border-[#2A3441] rounded-lg cursor-pointer"
+              >
+                {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-[#D4AF37]" /> : <VolumeX className="w-3.5 h-3.5" />}
+                {soundEnabled ? 'SFX On' : 'SFX Muted'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !ambientEnabled;
+                  soundEngine.setAmbientEnabled(next);
+                  setAmbientEnabled(next);
+                }}
+                className="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-[#CBD5E1] bg-[#181F26] border border-[#2A3441] rounded-lg cursor-pointer"
+              >
+                <Wind className={`w-3.5 h-3.5 ${ambientEnabled && soundEnabled ? 'text-[#38BDF8]' : 'text-[#64748B]'}`} />
+                {ambientEnabled ? 'Ambient On' : 'Ambient Off'}
+              </button>
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Main Content */}
@@ -1801,6 +1943,15 @@ export default function App() {
       />
 
       <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
+
+      <ThemeGalleryModal
+        open={themeGalleryOpen}
+        onClose={() => setThemeGalleryOpen(false)}
+        store={achievementsStore}
+        activeThemeId={activeSiteThemeId}
+        savedHallOfFameGamesCount={hallOfFameStore.savedGames.length}
+        onSelectTheme={handleSelectSiteTheme}
+      />
 
       <AchievementsModal
         open={achievementsOpen}

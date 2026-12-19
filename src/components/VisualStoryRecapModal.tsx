@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   Crown,
@@ -89,6 +89,15 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
   page,
 }) => {
   const [downloaded, setDownloaded] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
 
   const story = useMemo(() => {
     const roster = page.rosterSnapshot ?? [];

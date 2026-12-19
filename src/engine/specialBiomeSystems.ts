@@ -1,5 +1,6 @@
 import {
   ActiveGuestKaijuState,
+  ArenaThemeId,
   EngineState,
   GodzillaFinalEventId,
   KaijuCrossfireRecord,
@@ -407,6 +408,58 @@ function getPoolForMode(mode: SuperpowerMode): PowerTemplate[] {
     case 'mortal_kombat': return MORTAL_KOMBAT_POWERS;
     case 'green_lantern': return [];
   }
+}
+
+export interface BiomeSuperpowerGuideEntry {
+  name: string;
+  category: string;
+  description: string;
+  minLevel: number;
+  maxLevel: number;
+  isRanged: boolean;
+  elementType?: string;
+}
+
+export function getBiomeSuperpowerPool(
+  biomeId: ArenaThemeId
+): {
+  mode: SuperpowerMode;
+  title: string;
+  subtitle: string;
+  intro: string;
+  powers: BiomeSuperpowerGuideEntry[];
+} | null {
+  const mode = getSuperpowerModeForBiome(biomeId);
+  if (!mode) return null;
+  const meta = getOriginStoryTitle(mode);
+  if (mode === 'green_lantern') {
+    return {
+      mode,
+      ...meta,
+      powers: Object.values(LANTERN_RINGS).map((ring) => ({
+        name: ring.corpsName,
+        category: `${ring.emotion} Spectrum`,
+        description: ring.description,
+        minLevel: ring.minLevel,
+        maxLevel: ring.maxLevel,
+        isRanged: true,
+      })),
+    };
+  }
+  const pool = getPoolForMode(mode);
+  return {
+    mode,
+    ...meta,
+    powers: pool.map((p) => ({
+      name: p.name,
+      category: p.category,
+      description: p.description,
+      minLevel: p.minLevel,
+      maxLevel: p.maxLevel,
+      isRanged: Boolean(p.isRanged),
+      elementType: p.elementType,
+    })),
+  };
 }
 
 export function getOriginStoryTitle(mode: SuperpowerMode): { title: string; subtitle: string; intro: string } {

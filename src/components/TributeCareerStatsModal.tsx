@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   CheckCircle2,
@@ -51,6 +51,15 @@ export const TributeCareerStatsModal: React.FC<TributeCareerStatsModalProps> = (
   onDownloadTribute,
 }) => {
   const [showMissingBadges, setShowMissingBadges] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
 
   const mergedBadges = useMemo(() => {
     return sanitizeBadgeList([

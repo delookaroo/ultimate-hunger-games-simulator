@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   BarChart3,
@@ -126,6 +126,15 @@ export const HallOfFameModal: React.FC<HallOfFameModalProps> = ({
   const [editDraft, setEditDraft] = useState<TributeSetup | null>(null);
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
   const archiveFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
 
   const inductedLegends = useMemo<HallOfFameLegendRecord[]>(() => {
     return Object.values(store.tributes)

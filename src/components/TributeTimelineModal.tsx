@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import {
   AlertTriangle,
   Heart,
@@ -58,6 +58,15 @@ export const TributeTimelineModal: React.FC<TributeTimelineModalProps> = ({
   pages,
   onClose,
 }) => {
+  useEffect(() => {
+    if (!tribute) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [tribute, onClose]);
+
   const phaseGroups = useMemo(() => {
     if (!tribute) return [];
     const nameLower = tribute.name.toLowerCase();

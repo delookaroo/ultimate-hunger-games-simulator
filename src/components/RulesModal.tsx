@@ -1,12 +1,17 @@
-import React, { useMemo, useState } from 'react';
-import { BookOpen, Compass, Flame, Image as ImageIcon, Search, Shield, Sparkles, Swords, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BookOpen, Compass, Flame, Image as ImageIcon, Search, Shield, Sparkles, Swords, X, Zap } from 'lucide-react';
 import {
   ARENA_THEMES,
   ARENA_THEME_LIST,
   BIOME_ARMOR_OVERRIDES,
   getBiomeWeaponPoolIds,
 } from '../engine/arenaThemes';
+import { getBiomeSystemGuide } from '../engine/biomes/biomeSystemGuides';
 import { SITE_THEMES } from '../engine/siteThemes';
+import {
+  GODZILLA_GUEST_KAIJU,
+  getBiomeSuperpowerPool,
+} from '../engine/specialBiomeSystems';
 import { ARMORS, ArenaThemeId, WEAPONS } from '../engine/types';
 import { AssetGalleryTab } from './AssetGalleryTab';
 
@@ -194,6 +199,25 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
       .filter(Boolean)
       .sort((a, b) => a.tier - b.tier);
   }, [selectedBiomeId]);
+
+  const biomeSystemGuide = useMemo(
+    () => getBiomeSystemGuide(selectedBiomeId),
+    [selectedBiomeId]
+  );
+
+  const biomeSuperpowerPool = useMemo(
+    () => getBiomeSuperpowerPool(selectedBiomeId),
+    [selectedBiomeId]
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -476,6 +500,147 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                 </div>
               </div>
 
+              {/* Dedicated Biome-Specific System Guide Box */}
+              {biomeSystemGuide && (
+                <div className="rounded-xl border border-[#D4AF37]/40 bg-[#131920] p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-bold text-[#FDE68A]">
+                      <Sparkles className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                      <span>Special Biome System: {biomeSystemGuide.systemTitle}</span>
+                    </div>
+                  </div>
+                  <p className="text-xs text-[#CBD5E1] leading-relaxed">
+                    {biomeSystemGuide.summary}
+                  </p>
+                  <ul className="space-y-1.5 text-xs text-[#E6ECF2] list-disc pl-4">
+                    {biomeSystemGuide.mechanics.map((line, i) => (
+                      <li key={i} className="leading-relaxed">
+                        {line}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Superpowers / Ability Gimmicks Box (for all Superpower, Lantern & Bending Biomes) */}
+              {biomeSuperpowerPool && (
+                <div className="rounded-xl border border-[#38BDF8]/40 bg-[#0D1622] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-bold text-[#7DD3FC]">
+                      <Zap className="w-4 h-4 text-[#38BDF8] shrink-0" />
+                      <span>
+                        Unique Abilities &amp; Powers: {biomeSuperpowerPool.title}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-mono tabular-nums text-[#94A3B8]">
+                      {biomeSuperpowerPool.powers.length} Possible Abilities · Replaces Standard Weapons
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#CBD5E1] leading-relaxed">
+                    {biomeSuperpowerPool.intro} Each tribute’s assigned power functions directly as their primary combat weapon (power rating 0–12), dynamically shaping combat logs and capable of evolving under mortal peril.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
+                    {biomeSuperpowerPool.powers.map((pw) => (
+                      <div
+                        key={pw.name}
+                        className="rounded-lg border border-[#2A3441] bg-[#0F1419]/85 px-3 py-2 space-y-0.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[#F8FAFC]">
+                            {pw.name}
+                          </span>
+                          <span className="text-[10px] font-mono tabular-nums text-[#7DD3FC] shrink-0">
+                            Lvl {pw.minLevel}–{pw.maxLevel}
+                          </span>
+                        </div>
+                        <div className="text-[10px] font-mono text-[#94A3B8]">
+                          {pw.category} · {pw.isRanged ? 'Ranged' : 'Close Quarters'}
+                        </div>
+                        <p className="text-[11px] text-[#CBD5E1] leading-snug">
+                          {pw.description}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Godzilla Biome Dedicated Kaiju Roster Box */}
+              {selectedBiomeId === 'godzilla_tokyo' && (
+                <div className="rounded-xl border border-[#FB923C]/40 bg-[#17110D] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-bold text-[#FDBA74]">
+                      <Flame className="w-4 h-4 text-[#FB923C] shrink-0" />
+                      <span>Kaiju That Can Appear in Tokyo</span>
+                    </div>
+                    <span className="text-[11px] font-mono tabular-nums text-[#94A3B8]">
+                      Godzilla + {GODZILLA_GUEST_KAIJU.length} Guest Kaiju + Final Event Titans
+                    </span>
+                  </div>
+
+                  {/* Godzilla (Resident Alpha) */}
+                  <div className="rounded-lg border border-[#38BDF8]/45 bg-[#0B1522] p-3 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#7DD3FC]">
+                        Godzilla — King of the Monsters
+                      </span>
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-[#38BDF8]">
+                        Always Active From Start
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#CBD5E1]">
+                      Prowls outer Tokyo sectors (Shinjuku, Tokyo Tower, Tokyo Bay), relocating between phases (~22% chance). Unleashes atomic breath and crushing footsteps on unlucky tributes in his sector, and automatically battles any Guest Kaiju that enters his zone.
+                    </p>
+                  </div>
+
+                  {/* All 9 Spawnable Guest Kaiju */}
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FDBA74]">
+                      Spawnable Rival Kaiju ({GODZILLA_GUEST_KAIJU.length}) — Each Has Its Own Arrival &amp; Godzilla Fight Event
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                      {GODZILLA_GUEST_KAIJU.map((k) => (
+                        <div
+                          key={k.id}
+                          className="rounded-lg border border-[#2A3441] bg-[#0F1419]/85 p-2.5 space-y-0.5"
+                        >
+                          <div className="text-xs font-bold text-[#F8FAFC]">{k.name}</div>
+                          <div className="text-[10px] font-mono text-[#FB923C]">{k.title}</div>
+                          <p className="text-[11px] text-[#94A3B8] leading-snug pt-0.5">
+                            Hazard: {k.rampageDeathVerb}.
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Final Event Titans */}
+                  <div className="space-y-1.5 pt-1 border-t border-white/10">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FCA5A5]">
+                      Final Event Titans &amp; Cataclysms
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-[#CBD5E1]">
+                      <div className="rounded-lg border border-[#EF4444]/30 bg-[#0F1419]/85 p-2.5">
+                        <strong className="text-[#FCA5A5]">Destoroyah:</strong>{' '}
+                        Micro-oxygen demon that kills Godzilla (and any active Guest Kaiju) during the Final Event—until Godzilla returns as Burning Godzilla in the epilogue.
+                      </div>
+                      <div className="rounded-lg border border-[#A855F7]/30 bg-[#0F1419]/85 p-2.5">
+                        <strong className="text-[#E9D5FF]">SpaceGodzilla:</strong>{' '}
+                        Cosmic crystal tyrant that impales Godzilla (and any active Guest Kaiju) before Burning Godzilla rises to shatter the Crystal Fortress in the epilogue.
+                      </div>
+                      <div className="rounded-lg border border-[#F97316]/30 bg-[#0F1419]/85 p-2.5">
+                        <strong className="text-[#FDBA74]">Burning Godzilla:</strong>{' '}
+                        Godzilla surges into thermonuclear meltdown, obliterating any active Guest Kaiju and scorching every outer sector.
+                      </div>
+                      <div className="rounded-lg border border-[#38BDF8]/30 bg-[#0F1419]/85 p-2.5">
+                        <strong className="text-[#7DD3FC]">Oxygen Destroyer:</strong>{' '}
+                        Humanity’s ultimate weapon dissolves Godzilla (and any active Guest Kaiju) in Tokyo Bay—triggering Burning Godzilla’s vengeful return in the epilogue.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Unique Weapons & Armors */}
               <div className="space-y-2.5">
                 <div className="flex items-center gap-2 text-sm font-semibold text-[#D4AF37]">
@@ -600,16 +765,33 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="rounded-lg border border-[#2A3441] bg-[#131920] p-3.5 space-y-2">
                   <h4 className="text-xs font-semibold uppercase tracking-wider text-[#FB923C]">
-                    Regional Arena Events ({allAreaEvents.length})
+                    Regional Arena Events (
+                    {selectedBiomeId === 'godzilla_tokyo'
+                      ? GODZILLA_GUEST_KAIJU.length * 2
+                      : allAreaEvents.length}
+                    )
                   </h4>
-                  <ul className="space-y-1.5 text-xs text-[#CBD5E1]">
-                    {allAreaEvents.map((ev) => (
-                      <li key={`${ev.regionName}_${ev.eventName}`}>
-                        <strong className="text-[#F8FAFC]">{ev.eventName}</strong>{' '}
-                        <span className="text-[#94A3B8]">({ev.regionName})</span>
-                      </li>
-                    ))}
-                  </ul>
+                  {selectedBiomeId === 'godzilla_tokyo' ? (
+                    <ul className="space-y-1.5 text-xs text-[#CBD5E1] max-h-56 overflow-y-auto pr-1">
+                      {GODZILLA_GUEST_KAIJU.map((k) => (
+                        <li key={k.id}>
+                          <strong className="text-[#F8FAFC]">{k.name} Arrives</strong>{' '}
+                          <span className="text-[#94A3B8]">
+                            + Godzilla vs. {k.name} Titan Clash
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <ul className="space-y-1.5 text-xs text-[#CBD5E1]">
+                      {allAreaEvents.map((ev) => (
+                        <li key={`${ev.regionName}_${ev.eventName}`}>
+                          <strong className="text-[#F8FAFC]">{ev.eventName}</strong>{' '}
+                          <span className="text-[#94A3B8]">({ev.regionName})</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
 
                 <div className="rounded-lg border border-[#2A3441] bg-[#131920] p-3.5 space-y-2">

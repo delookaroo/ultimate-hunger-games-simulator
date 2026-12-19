@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   Activity,
   Award,
@@ -25,6 +25,15 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
   onClose,
   onSpotlight,
 }) => {
+  useEffect(() => {
+    if (!tribute) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [tribute, onClose]);
+
   if (!tribute) return null;
 
   const totalFood = Math.round((tribute.treatedFood + tribute.untreatedFood) * 10) / 10;

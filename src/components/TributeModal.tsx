@@ -221,6 +221,15 @@ export const TributeModal: React.FC<TributeModalProps> = ({
   );
 
   useEffect(() => {
+    if (!tribute) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [tribute, onClose]);
+
+  useEffect(() => {
     if (tribute) {
       setName(tribute.name);
       setPronouns(tribute.pronouns);
