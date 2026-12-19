@@ -41,7 +41,7 @@
 /* Compositor-only weather & arena event animations (full banner & map coverage) */
 @keyframes arena-rain-streak {
   0% {
-    transform: translate3d(28px, -20cqh, 0) rotate(13deg);
+    transform: translate3d(6cqh, -20cqh, 0) rotate(13deg);
     opacity: 0;
   }
   10% {
@@ -51,7 +51,7 @@
     opacity: var(--op, 0.72);
   }
   100% {
-    transform: translate3d(-48px, 118cqh, 0) rotate(13deg);
+    transform: translate3d(-26cqh, 118cqh, 0) rotate(13deg);
     opacity: 0;
   }
 }
@@ -176,7 +176,7 @@
 
 @keyframes arena-debris-cascade {
   0% {
-    transform: translate3d(-18px, -16cqh, 0) rotate(0deg);
+    transform: translate3d(-6cqh, -16cqh, 0) rotate(0deg);
     opacity: 0;
   }
   12% {
@@ -186,7 +186,7 @@
     opacity: 0.82;
   }
   100% {
-    transform: translate3d(52px, 118cqh, 0) rotate(240deg);
+    transform: translate3d(18cqh, 118cqh, 0) rotate(240deg);
     opacity: 0;
   }
 }
@@ -766,7 +766,8 @@ html[data-site-theme-mode="light"] .phase-banner-hero-text .text-\[\#7DD3FC\] {
 html[data-site-theme-mode="light"] .phase-banner-hero-text .bg-\[\#0F1419\]\/80,
 html[data-site-theme-mode="light"] .phase-banner-hero-text .bg-\[\#0F1419\]\/90 {
   background-color: rgba(15, 20, 25, 0.82) !important;
-  border-color: rgba(255, 255, 255, 0.22) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  color: #F8FAFC !important;
 }
 
 /* 8-Bit Arcade Theme crisp pixel styling */

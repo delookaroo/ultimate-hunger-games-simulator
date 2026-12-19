@@ -57,3 +57,58 @@ export function useBannerStyle(): [BannerStyle, (next: BannerStyle) => void] {
 
   return [style, update];
 }
+
+const EXPANDED_STORAGE_KEY = 'uhg_banner_expanded_v1';
+const EXPANDED_EVENT_NAME = 'uhg-banner-expanded-change';
+
+export function getSavedBannerExpanded(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(EXPANDED_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setSavedBannerExpanded(expanded: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(EXPANDED_STORAGE_KEY, expanded ? 'true' : 'false');
+  } catch {
+    // ignore storage quota errors
+  }
+  window.dispatchEvent(new CustomEvent<boolean>(EXPANDED_EVENT_NAME, { detail: expanded }));
+}
+
+export function useBannerExpanded(): [boolean, (next: boolean) => void] {
+  const [expanded, setExpanded] = useState<boolean>(() => getSavedBannerExpanded());
+
+  useEffect(() => {
+    const onChange = (e: Event) => {
+      const detail = (e as CustomEvent<boolean>).detail;
+      if (typeof detail === 'boolean') {
+        setExpanded(detail);
+      } else {
+        setExpanded(getSavedBannerExpanded());
+      }
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === EXPANDED_STORAGE_KEY) {
+        setExpanded(getSavedBannerExpanded());
+      }
+    };
+    window.addEventListener(EXPANDED_EVENT_NAME, onChange);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(EXPANDED_EVENT_NAME, onChange);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  const update = (next: boolean) => {
+    setExpanded(next);
+    setSavedBannerExpanded(next);
+  };
+
+  return [expanded, update];
+}

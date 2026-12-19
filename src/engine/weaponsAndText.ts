@@ -9,7 +9,12 @@ import {
   WeaponDef,
 } from './types';
 import { getArenaTheme, getFinalEventDef } from './arenaThemes';
-import { getSuperpowerCombatBonus } from './specialBiomeSystems';
+import { getSuperpowerModeForBiome } from './biomes/biomeCatalog';
+import {
+  getPowerCombatProfile,
+  getSuperpowerCombatBonus,
+  PowerCombatProfile,
+} from './specialBiomeSystems';
 import { getBiomeCombatBonus } from './biomeMechanicsEngine';
 
 export function randInt(min: number, max: number): number {
@@ -588,6 +593,23 @@ export function chooseEncounterDecision(
   return 'fight';
 }
 
+/**
+ * Returns the tribute's active superpower/gimmick combat profile when their ability
+ * functions as their weapon (either in any superpower/gimmick biome or when unarmed).
+ */
+export function resolveActivePowerProfile(
+  attacker: TributeState,
+  weapon: WeaponDef,
+  arenaThemeId?: ArenaThemeId
+): PowerCombatProfile | null {
+  const profile = getPowerCombatProfile(attacker);
+  if (!profile) return null;
+  if (weapon.id === 'fists' || Boolean(getSuperpowerModeForBiome(arenaThemeId ?? 'classic'))) {
+    return profile;
+  }
+  return null;
+}
+
 export function generateKillBlowMessage(
   attacker: TributeState,
   victim: TributeState,
@@ -601,11 +623,13 @@ export function generateKillBlowMessage(
   const vName = victim.name;
   const ap = getPronouns(attacker);
   const vp = getPronouns(victim);
-  const wepName = weapon.name.toLowerCase();
-  const wepPhrase =
-    weapon.id === 'fists'
-      ? `${ap.poss} bare hands`
-      : `${ap.poss} ${wepName}`;
+  const powerProfile = resolveActivePowerProfile(attacker, weapon, options?.arenaThemeId);
+  const wepName = powerProfile ? powerProfile.attackNoun : weapon.name.toLowerCase();
+  const wepPhrase = powerProfile
+    ? `${ap.poss} ${powerProfile.attackNoun}`
+    : weapon.id === 'fists'
+    ? `${ap.poss} bare hands`
+    : `${ap.poss} ${wepName}`;
 
   const isClassicBiome = !options?.arenaThemeId || options.arenaThemeId === 'classic';
 
@@ -703,6 +727,301 @@ export function generateKillBlowMessage(
   }
 
   const effMorality = getEffectiveMorality(attacker);
+
+  // Superpower / ability gimmick weapon kill narration (all 8 superpower biomes)
+  if (powerProfile) {
+    const noun = powerProfile.attackNoun;
+    const verb = powerProfile.flavorVerb;
+    const dk = powerProfile.damageKind;
+
+    if (effMorality === 'evil' && rollChance(0.12)) {
+      const cruelPowerKills: Record<PowerCombatProfile['damageKind'], [string, string][]> = {
+        burn: [
+          [
+            `${a} pins ${vName} in place and slowly turns up ${ap.poss} ${noun}, laughing as ${vName} is scorched beyond recognition.`,
+            `brutally incinerated by ${a}'s ${noun}`,
+          ],
+          [
+            `${a} ${verb} ${vName} over and over at close range, savoring every scream until nothing remains.`,
+            `tortured and burned to death by ${a}'s ${noun}`,
+          ],
+        ],
+        electric: [
+          [
+            `${a} locks onto ${vName} and surges relentless volts of ${ap.poss} ${noun} through ${vp.poss} body long after ${vp.subj} ${v(victim, 'stops', 'stop')} moving.`,
+            `brutally electrocuted by ${a}'s ${noun}`,
+          ],
+        ],
+        frost: [
+          [
+            `${a} freezes ${vName}'s legs solid with ${ap.poss} ${noun} so ${vp.subj} can't flee, then coldly shatters ${vp.obj} to pieces.`,
+            `frozen and shattered by ${a}'s ${noun}`,
+          ],
+        ],
+        slash: [
+          [
+            `${a} traps ${vName} in the dirt and carves mercilessly into ${vp.obj} with ${ap.poss} ${noun}, grinning until ${vName} stops breathing.`,
+            `brutally carved apart by ${a}'s ${noun}`,
+          ],
+        ],
+        puncture: [
+          [
+            `${a} pins ${vName}'s limbs with ${ap.poss} ${noun} so ${vp.subj} can only crawl, then delivers a sadistic finishing strike through ${vp.poss} chest.`,
+            `brutally impaled by ${a}'s ${noun}`,
+          ],
+        ],
+        psychic: [
+          [
+            `${a} lifts ${vName} helplessly into the air with ${ap.poss} ${noun}, slowly crushing ${vp.poss} body and mind while smiling the whole time.`,
+            `brutally crushed by ${a}'s ${noun}`,
+          ],
+        ],
+        toxic: [
+          [
+            `${a} traps ${vName} inside a choking cloud of ${ap.poss} ${noun}, watching coldly as ${vName} collapses in agony.`,
+            `slowly killed by ${a}'s ${noun}`,
+          ],
+        ],
+        energy: [
+          [
+            `${a} blasts ${vName}'s legs out with ${ap.poss} ${noun}, walks slowly over ${vp.obj}, and unleashes a point-blank finishing surge into ${vp.poss} chest.`,
+            `brutally blasted apart by ${a}'s ${noun}`,
+          ],
+        ],
+        blunt: [
+          [
+            `${a} overwhelms ${vName} with ${ap.poss} ${noun} and keeps hammering down long after ${vp.subj} ${v(victim, 'stops', 'stop')} fighting back.`,
+            `brutally beaten to death by ${a}'s ${noun}`,
+          ],
+        ],
+      };
+      const picked = pickRandom(cruelPowerKills[dk]);
+      return { message: picked[0], causeOfDeath: picked[1], isGruesomeEvil: true };
+    }
+
+    if (effMorality === 'good' && rollChance(0.65)) {
+      const goodPowerKills: Record<PowerCombatProfile['damageKind'], [string, string][]> = {
+        burn: [
+          [
+            `${a} ${verb} ${vName} in one decisive surge, ending the battle swiftly.`,
+            `incinerated by ${a}'s ${noun}`,
+          ],
+          [
+            `With no other way out, ${a} unleashes a focused burst of ${ap.poss} ${noun} straight into ${vName}, finishing the fight cleanly.`,
+            `killed by ${a}'s ${noun}`,
+          ],
+        ],
+        electric: [
+          [
+            `${a} ${verb} ${vName} with a single blinding bolt, dropping ${vp.obj} instantly.`,
+            `electrocuted by ${a}'s ${noun}`,
+          ],
+          [
+            `${a} discharges one clean, overwhelming surge of ${ap.poss} ${noun} into ${vName}, ending the clash right away.`,
+            `struck down by ${a}'s ${noun}`,
+          ],
+        ],
+        frost: [
+          [
+            `${a} ${verb} ${vName} in one swift freeze-strike, ending ${vp.poss} life cleanly.`,
+            `frozen to death by ${a}'s ${noun}`,
+          ],
+        ],
+        slash: [
+          [
+            `${a} ${verb} ${vName} in a single decisive strike, ending the duel swiftly.`,
+            `cut down by ${a}'s ${noun}`,
+          ],
+          [
+            `${a} lands one clean, fatal slash across ${vName} with ${ap.poss} ${noun} so ${vp.subj} ${v(victim, "doesn't", "don't")} suffer.`,
+            `killed by ${a}'s ${noun}`,
+          ],
+        ],
+        puncture: [
+          [
+            `${a} ${verb} ${vName} with pinpoint precision, piercing straight through ${vp.poss} chest to end the fight quickly.`,
+            `impaled by ${a}'s ${noun}`,
+          ],
+        ],
+        psychic: [
+          [
+            `${a} ${verb} ${vName} with one overwhelming pulse, shutting down ${vp.poss} defenses and ending the fight fast.`,
+            `killed by ${a}'s ${noun}`,
+          ],
+        ],
+        toxic: [
+          [
+            `${a} ${verb} ${vName} cleanly to end the duel before ${vName} can counterattack.`,
+            `killed by ${a}'s ${noun}`,
+          ],
+        ],
+        energy: [
+          [
+            `${a} ${verb} ${vName} with a single focused blast, ending the fight immediately.`,
+            `blasted to death by ${a}'s ${noun}`,
+          ],
+          [
+            `Cornered, ${a} unleashes one clean full-power shot of ${ap.poss} ${noun} through ${vName}'s guard, dropping ${vp.obj} on the spot.`,
+            `killed by ${a}'s ${noun}`,
+          ],
+        ],
+        blunt: [
+          [
+            `${a} ${verb} ${vName} with one decisive, overwhelming strike, ending the battle right away.`,
+            `struck down by ${a}'s ${noun}`,
+          ],
+          [
+            `${a} breaks through ${vName}'s guard with ${ap.poss} ${noun}, delivering a single fatal impact.`,
+            `killed by ${a}'s ${noun}`,
+          ],
+        ],
+      };
+      const picked = pickRandom(goodPowerKills[dk]);
+      return { message: picked[0], causeOfDeath: picked[1] };
+    }
+
+    const neutralPowerKills: Record<PowerCombatProfile['damageKind'], [string, string][]> = {
+      burn: [
+        [
+          `${a} ${verb} ${vName}, engulfing ${vp.obj} in lethal heat until ${vp.subj} ${v(victim, 'collapses', 'collapse')}.`,
+          `incinerated by ${a}'s ${noun}`,
+        ],
+        [
+          `${a} unleashes a roaring torrent of ${ap.poss} ${noun} straight into ${vName}, burning right through ${vp.poss} defenses.`,
+          `incinerated by ${a}'s ${noun}`,
+        ],
+        [
+          `${a} corners ${vName} and blasts ${vp.obj} point-blank with ${ap.poss} ${noun}, killing ${vp.obj} on the spot.`,
+          `burned to death by ${a}'s ${noun}`,
+        ],
+      ],
+      electric: [
+        [
+          `${a} ${verb} ${vName}, jolting lethal high-voltage energy straight through ${vp.poss} heart.`,
+          `electrocuted by ${a}'s ${noun}`,
+        ],
+        [
+          `${a} overloads ${vName}'s defenses with a blinding surge of ${ap.poss} ${noun}, dropping ${vp.obj} lifeless to the ground.`,
+          `electrocuted by ${a}'s ${noun}`,
+        ],
+        [
+          `Crackling with power, ${a} strikes ${vName} square in the chest with ${ap.poss} ${noun}, killing ${vp.obj} instantly.`,
+          `killed by ${a}'s ${noun}`,
+        ],
+      ],
+      frost: [
+        [
+          `${a} ${verb} ${vName}, encasing ${vp.poss} torso in razor-sharp ice and stopping ${vp.poss} heart.`,
+          `frozen to death by ${a}'s ${noun}`,
+        ],
+        [
+          `${a} blasts ${vName} with ${ap.poss} ${noun}, freezing ${vp.obj} solid before shattering ${vp.poss} guard completely.`,
+          `frozen and shattered by ${a}'s ${noun}`,
+        ],
+        [
+          `Flash-freezing the air between them, ${a} drives ${ap.poss} ${noun} straight through ${vName}.`,
+          `killed by ${a}'s ${noun}`,
+        ],
+      ],
+      slash: [
+        [
+          `${a} ${verb} ${vName}, tearing straight through ${vp.poss} guard with a lethal finishing slash.`,
+          `cut down by ${a}'s ${noun}`,
+        ],
+        [
+          `${a} closes in and rips across ${vName}'s chest with ${ap.poss} ${noun}, ending ${vp.poss} life in seconds.`,
+          `slashed to death by ${a}'s ${noun}`,
+        ],
+        [
+          `${a} overwhelms ${vName} in a blistering flurry of ${ap.poss} ${noun}, dropping ${vp.obj} dead.`,
+          `killed by ${a}'s ${noun}`,
+        ],
+      ],
+      puncture: [
+        [
+          `${a} ${verb} ${vName}, driving a lethal strike straight through ${vp.poss} chest.`,
+          `impaled by ${a}'s ${noun}`,
+        ],
+        [
+          `${a} pins ${vName}'s guard open and pierces ${vp.poss} heart with ${ap.poss} ${noun}.`,
+          `impaled by ${a}'s ${noun}`,
+        ],
+        [
+          `${a} fires a devastating salvo of ${ap.poss} ${noun} straight into ${vName}, killing ${vp.obj} on impact.`,
+          `killed by ${a}'s ${noun}`,
+        ],
+      ],
+      psychic: [
+        [
+          `${a} ${verb} ${vName}, shattering ${vp.poss} resistance and crushing the life out of ${vp.obj}.`,
+          `overwhelmed by ${a}'s ${noun}`,
+        ],
+        [
+          `${a} locks ${vName} in place with ${ap.poss} ${noun} and unleashes a fatal telekinetic collapse.`,
+          `crushed by ${a}'s ${noun}`,
+        ],
+        [
+          `${a} tears through ${vName}'s defenses using ${ap.poss} ${noun}, dropping ${vp.obj} motionless.`,
+          `killed by ${a}'s ${noun}`,
+        ],
+      ],
+      toxic: [
+        [
+          `${a} ${verb} ${vName}, overwhelming ${vp.poss} lungs and nervous system within seconds.`,
+          `killed by ${a}'s ${noun}`,
+        ],
+        [
+          `${a} ensnares ${vName} with ${ap.poss} ${noun}, leaving ${vp.obj} no chance to recover as the lethal effect takes hold.`,
+          `killed by ${a}'s ${noun}`,
+        ],
+        [
+          `${a} floods the close-quarters clash with ${ap.poss} ${noun}, dropping ${vName} dead.`,
+          `killed by ${a}'s ${noun}`,
+        ],
+      ],
+      energy: [
+        [
+          `${a} ${verb} ${vName}, blasting straight through ${vp.poss} guard and killing ${vp.obj} on impact.`,
+          `blasted to death by ${a}'s ${noun}`,
+        ],
+        [
+          `${a} channels full power into ${ap.poss} ${noun} and obliterates ${vName}'s defenses in a blinding flash.`,
+          `blasted to death by ${a}'s ${noun}`,
+        ],
+        [
+          `${a} catches ${vName} dead-center with ${ap.poss} ${noun}, sending ${vp.obj} crashing lifeless to the ground.`,
+          `killed by ${a}'s ${noun}`,
+        ],
+      ],
+      blunt: [
+        [
+          `${a} ${verb} ${vName}, delivering a devastating impact that kills ${vp.obj} on the spot.`,
+          `struck down by ${a}'s ${noun}`,
+        ],
+        [
+          `${a} breaks straight through ${vName}'s defense with ${ap.poss} ${noun}, caving in ${vp.poss} chest.`,
+          `crushed by ${a}'s ${noun}`,
+        ],
+        [
+          `${a} overwhelms ${vName} with a thunderous burst of ${ap.poss} ${noun}, leaving ${vp.obj} motionless.`,
+          `killed by ${a}'s ${noun}`,
+        ],
+      ],
+    };
+
+    const evilBonus: [string, string][] =
+      effMorality === 'evil'
+        ? [
+            [
+              `${a} mercilessly ${verb} ${vName}, piling on ${ap.poss} ${noun} without holding back until ${vName} stops moving.`,
+              `ruthlessly killed by ${a}'s ${noun}`,
+            ],
+          ]
+        : [];
+
+    const picked = pickRandom([...neutralPowerKills[dk], ...evilBonus]);
+    return { message: picked[0], causeOfDeath: picked[1] };
+  }
 
   // Rare (~12%) unusually cruel and gruesome kills for evil tributes
   if (effMorality === 'evil' && rollChance(0.12)) {
@@ -1457,6 +1776,177 @@ export function generateWoundMessage(
   const activeTheme = getArenaTheme(arenaThemeId);
   const impactProp = activeTheme.terrain.bluntImpactProp;
   const poisonShort = activeTheme.hazards.poisonShortName;
+
+  const powerProfile = resolveActivePowerProfile(attacker, weapon, arenaThemeId);
+  if (powerProfile) {
+    const noun = powerProfile.attackNoun;
+    const verb = powerProfile.flavorVerb;
+    const dk = powerProfile.damageKind;
+    const powerIsBlunt = dk === 'blunt' || dk === 'psychic';
+    const powerWoundType =
+      dk === 'burn' || dk === 'energy'
+        ? 'severe burn'
+        : dk === 'electric'
+        ? 'electrical burn'
+        : dk === 'frost'
+        ? 'frostbite gash'
+        : dk === 'slash'
+        ? 'deep cut'
+        : dk === 'puncture'
+        ? 'puncture wound'
+        : dk === 'toxic'
+        ? 'corrosive burn'
+        : bodyPart === 'stomach'
+        ? 'fractured ribs'
+        : 'fractured bone';
+
+    const pZone: 'arm' | 'leg' | 'stomach' =
+      bodyPart === 'left arm' || bodyPart === 'right arm'
+        ? 'arm'
+        : bodyPart === 'left leg' || bodyPart === 'right leg'
+        ? 'leg'
+        : 'stomach';
+
+    const pLabel = bodyPart === 'stomach' ? (powerIsBlunt ? 'ribs' : 'stomach') : bodyPart;
+
+    const byDamageKind: Record<
+      PowerCombatProfile['damageKind'],
+      Record<'arm' | 'leg' | 'stomach', string[]>
+    > = {
+      burn: {
+        arm: [
+          `${a} ${verb} ${vName}, scorching a severe burn across ${vp.poss} ${pLabel}.`,
+          `${a} catches ${vName}'s ${pLabel} with ${ap.poss} ${noun}, searing the flesh badly.`,
+        ],
+        leg: [
+          `${a} ${verb} ${vName}, blistering ${vp.poss} ${pLabel} with a searing burn.`,
+          `${a} sweeps ${ap.poss} ${noun} low, scorching ${vName}'s ${pLabel} and making ${vp.obj} stumble.`,
+        ],
+        stomach: [
+          `${a} ${verb} ${vName}, leaving a smoking severe burn across ${vp.poss} abdomen.`,
+          `${a} grazes ${vName}'s midsection with ${ap.poss} ${noun}, searing ${vp.poss} stomach.`,
+        ],
+      },
+      electric: {
+        arm: [
+          `${a} ${verb} ${vName}, sending a scorching arc across ${vp.poss} ${pLabel} and numbing the limb.`,
+          `${a} jolts ${vName}'s ${pLabel} with ${ap.poss} ${noun}, leaving a smoking electrical burn.`,
+        ],
+        leg: [
+          `${a} ${verb} ${vName}, blasting ${vp.poss} ${pLabel} with crackling voltage that buckles ${vp.poss} stride.`,
+          `${a} clips ${vName}'s ${pLabel} with ${ap.poss} ${noun}, searing deep electrical burns down ${vp.poss} leg.`,
+        ],
+        stomach: [
+          `${a} ${verb} ${vName}, scorching an electrical burn across ${vp.poss} torso.`,
+          `${a} tags ${vName}'s midsection with ${ap.poss} ${noun}, searing ${vp.poss} stomach with crackling voltage.`,
+        ],
+      },
+      frost: {
+        arm: [
+          `${a} ${verb} ${vName}, flash-freezing and tearing a frostbite gash along ${vp.poss} ${pLabel}.`,
+          `${a} slices across ${vName}'s ${pLabel} with ${ap.poss} ${noun}, leaving jagged icy lacerations.`,
+        ],
+        leg: [
+          `${a} ${verb} ${vName}, encasing and gouging ${vp.poss} ${pLabel} in biting ice.`,
+          `${a} tags ${vName}'s ${pLabel} with ${ap.poss} ${noun}, leaving a crippling frostbite gash.`,
+        ],
+        stomach: [
+          `${a} ${verb} ${vName}, carving a freezing wound across ${vp.poss} abdomen.`,
+          `${a} catches ${vName}'s side with ${ap.poss} ${noun}, tearing a bitter frostbite gash across ${vp.poss} stomach.`,
+        ],
+      },
+      slash: {
+        arm: [
+          `${a} ${verb} ${vName}, carving a deep bleeding cut down ${vp.poss} ${pLabel}.`,
+          `${a} slashes fiercely into ${vName}'s ${pLabel} with ${ap.poss} ${noun}.`,
+        ],
+        leg: [
+          `${a} ${verb} ${vName}, tearing a wide gash across ${vp.poss} ${pLabel}.`,
+          `${a} sweeps ${ap.poss} ${noun} low, slicing deeply into ${vName}'s ${pLabel}.`,
+        ],
+        stomach: [
+          `${a} ${verb} ${vName}, opening a jagged slash across ${vp.poss} stomach.`,
+          `${a} rakes ${ap.poss} ${noun} across ${vName}'s midsection, leaving a deep bleeding gash.`,
+        ],
+      },
+      puncture: {
+        arm: [
+          `${a} ${verb} ${vName}, driving a sharp puncture straight into ${vp.poss} ${pLabel}.`,
+          `${a} pierces ${vName}'s ${pLabel} cleanly with ${ap.poss} ${noun}.`,
+        ],
+        leg: [
+          `${a} ${verb} ${vName}, puncturing ${vp.poss} ${pLabel} and forcing ${vp.obj} off-balance.`,
+          `${a} sinks ${ap.poss} ${noun} into ${vName}'s ${pLabel}, leaving a bleeding puncture wound.`,
+        ],
+        stomach: [
+          `${a} ${verb} ${vName}, grazing and puncturing ${vp.poss} abdomen.`,
+          `${a} drives ${ap.poss} ${noun} into ${vName}'s side, tearing a nasty stomach puncture.`,
+        ],
+      },
+      toxic: {
+        arm: [
+          `${a} ${verb} ${vName}, searing a painful corrosive wound across ${vp.poss} ${pLabel}.`,
+          `${a} catches ${vName}'s ${pLabel} with ${ap.poss} ${noun}, leaving blistering toxic damage.`,
+        ],
+        leg: [
+          `${a} ${verb} ${vName}, lashing ${vp.poss} ${pLabel} with burning toxins that slow ${vp.obj} down.`,
+          `${a} tags ${vName}'s ${pLabel} with ${ap.poss} ${noun}, searing a painful corrosive wound.`,
+        ],
+        stomach: [
+          `${a} ${verb} ${vName}, blistering ${vp.poss} midsection with corrosive trauma.`,
+          `${a} lands a glancing hit of ${ap.poss} ${noun} across ${vName}'s stomach, leaving a stinging toxic burn.`,
+        ],
+      },
+      energy: {
+        arm: [
+          `${a} ${verb} ${vName}, blasting a blistering energy burn across ${vp.poss} ${pLabel}.`,
+          `${a} grazes ${vName}'s ${pLabel} with ${ap.poss} ${noun}, scorching straight through ${vp.poss} guard.`,
+        ],
+        leg: [
+          `${a} ${verb} ${vName}, staggering ${vp.obj} with a searing blast across ${vp.poss} ${pLabel}.`,
+          `${a} clips ${vName}'s ${pLabel} with ${ap.poss} ${noun}, leaving a severe burn.`,
+        ],
+        stomach: [
+          `${a} ${verb} ${vName}, blasting a searing energy burn across ${vp.poss} abdomen.`,
+          `${a} catches ${vName} across the midsection with ${ap.poss} ${noun}, scorching ${vp.poss} stomach.`,
+        ],
+      },
+      psychic: {
+        arm: [
+          `${a} ${verb} ${vName}, wrenching ${vp.poss} ${pLabel} with unseen force until the bone fractures.`,
+          `${a} batters ${vName}'s ${pLabel} with ${ap.poss} ${noun}, fracturing it cleanly.`,
+        ],
+        leg: [
+          `${a} ${verb} ${vName}, slamming ${vp.poss} ${pLabel} under crushing force and fracturing the bone.`,
+          `${a} buckles ${vName}'s ${pLabel} using ${ap.poss} ${noun}, fracturing it hard.`,
+        ],
+        stomach: [
+          `${a} ${verb} ${vName}, compressing ${vp.poss} torso and fracturing several ribs.`,
+          `${a} slams ${vName}'s chest with ${ap.poss} ${noun}, fracturing ${vp.poss} ribs.`,
+        ],
+      },
+      blunt: {
+        arm: [
+          `${a} ${verb} ${vName}, smashing into ${vp.poss} ${pLabel} and fracturing the bone.`,
+          `${a} lands a thunderous hit against ${vName}'s ${pLabel} with ${ap.poss} ${noun}, fracturing it.`,
+        ],
+        leg: [
+          `${a} ${verb} ${vName}, buckling ${vp.poss} ${pLabel} with a bone-fracturing impact.`,
+          `${a} drives ${ap.poss} ${noun} into ${vName}'s ${pLabel}, fracturing the bone and staggering ${vp.obj}.`,
+        ],
+        stomach: [
+          `${a} ${verb} ${vName}, slamming into ${vp.poss} torso and fracturing several ribs.`,
+          `${a} hammers ${ap.poss} ${noun} into ${vName}'s side, fracturing ${vp.poss} ribs.`,
+        ],
+      },
+    };
+
+    return {
+      message: pickRandom(byDamageKind[dk][pZone]),
+      woundType: powerWoundType,
+      isBlunt: powerIsBlunt,
+    };
+  }
 
   const isBlunt = weapon.damageType === 'blunt';
   const woundType =

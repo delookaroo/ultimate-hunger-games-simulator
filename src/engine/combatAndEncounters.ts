@@ -133,6 +133,7 @@ import {
   pickRandom,
   pv,
   randInt,
+  resolveActivePowerProfile,
   rollChance,
   shuffle,
   v,
@@ -1456,35 +1457,48 @@ export function resolveCaughtRunnersBackstab(
         savedBySacrifice.push({ runner, hero, attacker });
         continue;
       }
+      const powerProfile = resolveActivePowerProfile(
+        attacker,
+        attackerWeapon,
+        state.config.arenaThemeId
+      );
+      const ap = getPronouns(attacker);
       const wepArt = formatWeaponWithArticle(attacker.weaponId);
-      const isRangedWeapon = attackerWeapon.style === 'ranged';
-      const lethalText =
-        attacker.weaponId === 'fists'
-          ? pickRandom([
-              `Caught trying to flee, ${runner.name} is tackled from behind by ${attacker.name}, who delivers a fatal blow!`,
-              `${attacker.name} overtakes the fleeing ${runner.name} and slams ${rp.obj} down from behind with lethal force!`,
-              `Before ${runner.name} can get away, ${attacker.name} drags ${rp.obj} down from behind and snaps ${rp.poss} neck!`,
-              `${runner.name} stumbles while fleeing, and ${attacker.name} catches up to finish ${rp.obj} from behind!`,
-            ])
-          : isRangedWeapon
-          ? pickRandom([
-              `Caught trying to flee, ${runner.name} is shot down by ${attacker.name} with ${wepArt}, killing ${rp.obj} instantly!`,
-              `${attacker.name} brings down the fleeing ${runner.name} with a fatal shot from ${wepArt}!`,
-              `Before ${runner.name} can escape, ${attacker.name} fires ${wepArt} and drops ${rp.obj} dead on the spot!`,
-              `${runner.name} never makes it out of range—${attacker.name} strikes ${rp.obj} down with ${wepArt}!`,
-            ])
-          : pickRandom([
-              `Caught trying to flee, ${runner.name} is struck down by ${attacker.name} with ${wepArt}, killing ${rp.obj} instantly!`,
-              `${attacker.name} catches the fleeing ${runner.name} and delivers a fatal blow with ${wepArt}, dropping ${rp.obj} dead!`,
-              `As ${runner.name} tries to bolt, ${attacker.name} cuts ${rp.obj} down with ${wepArt}!`,
-              `${runner.name} never makes it out of reach—${attacker.name} strikes ${rp.obj} down fatally with ${wepArt}!`,
-            ]);
-      const causeOfDeath =
-        attacker.weaponId === 'fists'
-          ? `killed by ${attacker.name} while trying to flee`
-          : isRangedWeapon
-          ? `shot down by ${attacker.name} with ${wepArt} while trying to flee`
-          : `struck down by ${attacker.name} with ${wepArt} while trying to flee`;
+      const isRangedWeapon = powerProfile ? powerProfile.isRanged : attackerWeapon.style === 'ranged';
+      const lethalText = powerProfile
+        ? pickRandom([
+            `Caught trying to flee, ${runner.name} is struck down from behind as ${attacker.name} ${powerProfile.flavorVerb} ${runner.name}, killing ${rp.obj} instantly!`,
+            `${attacker.name} overtakes the fleeing ${runner.name} and finishes ${rp.obj} with ${ap.poss} ${powerProfile.attackNoun}!`,
+            `Before ${runner.name} can escape, ${attacker.name} unleashes ${ap.poss} ${powerProfile.attackNoun} and drops ${rp.obj} dead on the spot!`,
+            `${runner.name} never makes it out of reach—${attacker.name} ${powerProfile.flavorVerb} ${runner.name} for a fatal blow!`,
+          ])
+        : attacker.weaponId === 'fists'
+        ? pickRandom([
+            `Caught trying to flee, ${runner.name} is tackled from behind by ${attacker.name}, who delivers a fatal blow!`,
+            `${attacker.name} overtakes the fleeing ${runner.name} and slams ${rp.obj} down from behind with lethal force!`,
+            `Before ${runner.name} can get away, ${attacker.name} drags ${rp.obj} down from behind and snaps ${rp.poss} neck!`,
+            `${runner.name} stumbles while fleeing, and ${attacker.name} catches up to finish ${rp.obj} from behind!`,
+          ])
+        : isRangedWeapon
+        ? pickRandom([
+            `Caught trying to flee, ${runner.name} is shot down by ${attacker.name} with ${wepArt}, killing ${rp.obj} instantly!`,
+            `${attacker.name} brings down the fleeing ${runner.name} with a fatal shot from ${wepArt}!`,
+            `Before ${runner.name} can escape, ${attacker.name} fires ${wepArt} and drops ${rp.obj} dead on the spot!`,
+            `${runner.name} never makes it out of range—${attacker.name} strikes ${rp.obj} down with ${wepArt}!`,
+          ])
+        : pickRandom([
+            `Caught trying to flee, ${runner.name} is struck down by ${attacker.name} with ${wepArt}, killing ${rp.obj} instantly!`,
+            `${attacker.name} catches the fleeing ${runner.name} and delivers a fatal blow with ${wepArt}, dropping ${rp.obj} dead!`,
+            `As ${runner.name} tries to bolt, ${attacker.name} cuts ${rp.obj} down with ${wepArt}!`,
+            `${runner.name} never makes it out of reach—${attacker.name} strikes ${rp.obj} down fatally with ${wepArt}!`,
+          ]);
+      const causeOfDeath = powerProfile
+        ? `struck down by ${attacker.name}'s ${powerProfile.attackNoun} while trying to flee`
+        : attacker.weaponId === 'fists'
+        ? `killed by ${attacker.name} while trying to flee`
+        : isRangedWeapon
+        ? `shot down by ${attacker.name} with ${wepArt} while trying to flee`
+        : `struck down by ${attacker.name} with ${wepArt} while trying to flee`;
       logs.push({
         id: nextId('log'),
         category: 'combat',
@@ -3996,10 +4010,12 @@ export function resolveOutnumberedExchange(
         const mp = getPronouns(m);
         const vp = getPronouns(allyVictim);
         const wep = WEAPONS[m.weaponId] || WEAPONS.fists;
-        const wepArt =
-          m.weaponId === 'fists'
-            ? `${mp.poss} wild swing`
-            : formatWeaponWithArticle(wep.id);
+        const powerProfile = resolveActivePowerProfile(m, wep, state.config.arenaThemeId);
+        const wepArt = powerProfile
+          ? `${mp.poss} ${powerProfile.attackNoun}`
+          : m.weaponId === 'fists'
+          ? `${mp.poss} wild swing`
+          : formatWeaponWithArticle(wep.id);
 
         if (rollChance(0.75)) {
           // 75% accidental wound: Good 1/3, Neutral 2/3, Evil 100% hate odds;
@@ -8556,23 +8572,32 @@ export function resolveChaseWithOptionalTrapLure(
         recordCombatFlee(runner);
         treeEscaped.push(runner);
       } else {
-        const shooters = chasers.filter((c) => canWeaponReachTreeHeight(c.weaponId, height));
+        const shooters = chasers.filter((c) => {
+          const cw = WEAPONS[c.weaponId] || WEAPONS.fists;
+          const cp = resolveActivePowerProfile(c, cw, state.config.arenaThemeId);
+          return cp ? cp.isRanged : canWeaponReachTreeHeight(c.weaponId, height);
+        });
         if (shooters.length > 0) {
           const shooter = pickPriorityHater(shooters, runner) ?? pickRandom(shooters);
           const wep = WEAPONS[shooter.weaponId] || WEAPONS.fists;
+          const powerProfile = resolveActivePowerProfile(shooter, wep, state.config.arenaThemeId);
           const sp = getPronouns(shooter);
+          const weaponLabel = powerProfile ? powerProfile.attackNoun : wep.name.toLowerCase();
+          const causeWeapon = powerProfile
+            ? `${sp.poss} ${powerProfile.attackNoun}`
+            : formatWeaponWithArticle(wep.id);
           treeClimbLogs.push({
             id: nextId('log'),
             category: 'combat',
-            text: `${runner.name} climbs ${heightDesc}, but ${chNames} ${pv(chasers, 'spots', 'spot')} ${rp.obj}! ${shooter.name} takes aim with ${sp.poss} ${wep.name.toLowerCase()}, striking ${runner.name} and sending ${rp.obj} crashing down to ${rp.poss} death!`,
+            text: `${runner.name} climbs ${heightDesc}, but ${chNames} ${pv(chasers, 'spots', 'spot')} ${rp.obj}! ${shooter.name} takes aim with ${sp.poss} ${weaponLabel}, striking ${runner.name} and sending ${rp.obj} crashing down to ${rp.poss} death!`,
             involvedIds: [runner.id, shooter.id],
           });
           killTribute(
             state,
             runner,
             isClassicClimb
-              ? `struck down from a tree by ${shooter.name} with ${formatWeaponWithArticle(wep.id)}`
-              : `struck down from a ${climbFeature} by ${shooter.name} with ${formatWeaponWithArticle(wep.id)}`,
+              ? `struck down from a tree by ${shooter.name} with ${causeWeapon}`
+              : `struck down from a ${climbFeature} by ${shooter.name} with ${causeWeapon}`,
             phaseLabel,
             treeClimbLogs,
             shooter.id
@@ -9861,23 +9886,31 @@ export function resolvePendingTreeStandoffsPostCombat(
       continue;
     }
 
-    const shooters = fullWatchers.filter((w) =>
-      canWeaponReachTreeHeight(w.weaponId, standoff.height)
-    );
+    const shooters = fullWatchers.filter((w) => {
+      const ww = WEAPONS[w.weaponId] || WEAPONS.fists;
+      const wp = resolveActivePowerProfile(w, ww, state.config.arenaThemeId);
+      return wp ? wp.isRanged : canWeaponReachTreeHeight(w.weaponId, standoff.height);
+    });
     if (shooters.length > 0) {
       const shooter = pickPriorityHater(shooters, climber) ?? pickRandom(shooters);
       const wep = WEAPONS[shooter.weaponId] || WEAPONS.fists;
+      const powerProfile = resolveActivePowerProfile(shooter, wep, state.config.arenaThemeId);
+      const sp = getPronouns(shooter);
       const cp = getPronouns(climber);
+      const weaponLabel = powerProfile ? powerProfile.attackNoun : wep.name.toLowerCase();
+      const causeWeapon = powerProfile
+        ? `${sp.poss} ${powerProfile.attackNoun}`
+        : formatWeaponWithArticle(wep.id);
       logs.push({
         id: nextId('log'),
         category: 'combat',
-        text: `${formatTributeNames(fullWatchers)} ${pv(fullWatchers, 'regroups', 'regroup')} beneath ${climber.name}'s tree! ${shooter.name} takes aim with ${getPronouns(shooter).poss} ${wep.name.toLowerCase()}, hitting ${climber.name} and knocking ${cp.obj} out of the branches to ${cp.poss} death!`,
+        text: `${formatTributeNames(fullWatchers)} ${pv(fullWatchers, 'regroups', 'regroup')} beneath ${climber.name}'s tree! ${shooter.name} takes aim with ${sp.poss} ${weaponLabel}, hitting ${climber.name} and knocking ${cp.obj} out of the branches to ${cp.poss} death!`,
         involvedIds: [climber.id, shooter.id],
       });
       killTribute(
         state,
         climber,
-        `struck down from a tree by ${shooter.name} with ${formatWeaponWithArticle(wep.id)}`,
+        `struck down from a tree by ${shooter.name} with ${causeWeapon}`,
         phaseLabel,
         logs,
         shooter.id
@@ -10156,24 +10189,32 @@ export function handleTreeWatchersInterrupted(
       continue;
     }
 
-    // Not allied: check if new party has in-range weapon
-    const shooters = aliveAttackers.filter((a) =>
-      canWeaponReachTreeHeight(a.weaponId, standoff.height)
-    );
+    // Not allied: check if new party has in-range weapon or ranged superpower
+    const shooters = aliveAttackers.filter((a) => {
+      const aw = WEAPONS[a.weaponId] || WEAPONS.fists;
+      const ap = resolveActivePowerProfile(a, aw, state.config.arenaThemeId);
+      return ap ? ap.isRanged : canWeaponReachTreeHeight(a.weaponId, standoff.height);
+    });
     if (shooters.length > 0) {
       const shooter = pickPriorityHater(shooters, climber) ?? pickRandom(shooters);
       const wep = WEAPONS[shooter.weaponId] || WEAPONS.fists;
+      const powerProfile = resolveActivePowerProfile(shooter, wep, state.config.arenaThemeId);
+      const sp = getPronouns(shooter);
       const cp = getPronouns(climber);
+      const weaponLabel = powerProfile ? powerProfile.attackNoun : wep.name.toLowerCase();
+      const causeWeapon = powerProfile
+        ? `${sp.poss} ${powerProfile.attackNoun}`
+        : formatWeaponWithArticle(wep.id);
       logs.push({
         id: nextId('log'),
         category: 'combat',
-        text: `${formatTributeNames(aliveAttackers)} ${pv(aliveAttackers, 'spots', 'spot')} ${climber.name} hiding ${intrTerrain.perchInPhrase}! ${shooter.name} strikes ${climber.name} with ${getPronouns(shooter).poss} ${wep.name.toLowerCase()}, dropping ${cp.obj} dead to the ground!`,
+        text: `${formatTributeNames(aliveAttackers)} ${pv(aliveAttackers, 'spots', 'spot')} ${climber.name} hiding ${intrTerrain.perchInPhrase}! ${shooter.name} strikes ${climber.name} with ${sp.poss} ${weaponLabel}, dropping ${cp.obj} dead to the ground!`,
         involvedIds: [climber.id, shooter.id],
       });
       killTribute(
         state,
         climber,
-        `struck down from the ${intrTerrain.climbFeatureNoun} by ${shooter.name} with ${formatWeaponWithArticle(wep.id)}`,
+        `struck down from the ${intrTerrain.climbFeatureNoun} by ${shooter.name} with ${causeWeapon}`,
         phaseLabel,
         logs,
         shooter.id
@@ -10576,9 +10617,15 @@ function resolveWildlifeCombat(
       }
       const partyNames = formatTributeNames(remaining);
       const wep = WEAPONS[fighter.weaponId] || WEAPONS.fists;
+      const powerProfile = resolveActivePowerProfile(fighter, wep, state.config.arenaThemeId);
+      const fp = getPronouns(fighter);
       const killLine =
         remaining.length === 1
-          ? `${fighter.name} fights off the ${animalLabel} and brings it down with ${fighter.weaponId === 'fists' ? `${getPronouns(fighter).poss} bare hands` : formatWeaponWithArticle(wep.id)}!`
+          ? powerProfile
+            ? `${fighter.name} fights off the ${animalLabel} and brings it down with ${fp.poss} ${powerProfile.attackNoun}!`
+            : `${fighter.name} fights off the ${animalLabel} and brings it down with ${fighter.weaponId === 'fists' ? `${fp.poss} bare hands` : formatWeaponWithArticle(wep.id)}!`
+          : powerProfile
+          ? `${partyNames} team up against the ${animalLabel}, and ${fighter.name} finishes it off with ${fp.poss} ${powerProfile.attackNoun}!`
           : `${partyNames} team up against the ${animalLabel}, and ${fighter.name} lands the killing blow!`;
       const animalMeatLbs =
         animalKind === 'dire_wolf'

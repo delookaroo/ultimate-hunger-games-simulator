@@ -5,10 +5,19 @@ interface WeatherOverlayProps {
   activeWeather?: PageWeatherState;
   arenaThemeId?: ArenaThemeId;
   variant?: 'banner' | 'map';
+  expanded?: boolean;
+}
+
+/** Scale a CSS duration string (e.g. "0.72s") by a multiplier so particle speed stays natural on tall expanded banners */
+function scaleCssSec(secStr: string, mult: number): string {
+  if (mult === 1) return secStr;
+  const val = parseFloat(secStr);
+  if (!Number.isFinite(val)) return secStr;
+  return `${(val * mult).toFixed(2)}s`;
 }
 
 // 3 parallax depth layers of angled rain streaks for rich, realistic rainfall
-const RAIN_STREAKS = Array.from({ length: 42 }, (_, idx) => {
+const RAIN_STREAKS = Array.from({ length: 76 }, (_, idx) => {
   const layer = idx % 3; // 0 = far, 1 = mid, 2 = near
   const left = ((idx * 17 + (idx % 5) * 3) % 98) + 1;
   const delay = -((idx * 0.19) % 1.4);
@@ -27,7 +36,7 @@ const RAIN_STREAKS = Array.from({ length: 42 }, (_, idx) => {
   };
 });
 
-const SNOW_FLAKES = Array.from({ length: 42 }, (_, idx) => {
+const SNOW_FLAKES = Array.from({ length: 76 }, (_, idx) => {
   const layer = idx % 3; // 0 = far mist, 1 = mid soft flake, 2 = near crisp flake
   return {
     left: `${((idx * 17 + (idx % 5) * 3) % 96) + 2}%`,
@@ -42,7 +51,7 @@ const SNOW_FLAKES = Array.from({ length: 42 }, (_, idx) => {
 });
 
 // Delicate 6-pointed crystalline snowflakes for Tundra Snowfall & Blizzards
-const TUNDRA_CRYSTALS = Array.from({ length: 18 }, (_, idx) => ({
+const TUNDRA_CRYSTALS = Array.from({ length: 32 }, (_, idx) => ({
   left: `${((idx * 21 + 5) % 92) + 4}%`,
   delay: `-${((idx * 0.67) % 6.5).toFixed(2)}s`,
   dur: `${(4.6 + (idx % 5) * 0.7).toFixed(2)}s`,
@@ -53,14 +62,14 @@ const TUNDRA_CRYSTALS = Array.from({ length: 18 }, (_, idx) => ({
   op: 0.68 + (idx % 3) * 0.12,
 }));
 
-const HAIL_STONES = Array.from({ length: 36 }, (_, idx) => ({
+const HAIL_STONES = Array.from({ length: 64 }, (_, idx) => ({
   left: `${((idx * 17 + 3) % 96) + 2}%`,
   delay: `-${((idx * 0.17) % 1.2).toFixed(2)}s`,
   dur: `${(0.55 + (idx % 4) * 0.1).toFixed(2)}s`,
   size: 3 + (idx % 3) * 1.5,
 }));
 
-const EMBERS = Array.from({ length: 24 }, (_, idx) => ({
+const EMBERS = Array.from({ length: 44 }, (_, idx) => ({
   left: `${((idx * 19 + 5) % 92) + 4}%`,
   delay: `-${((idx * 0.37) % 3.8).toFixed(2)}s`,
   dur: `${(2.4 + (idx % 5) * 0.4).toFixed(2)}s`,
@@ -69,7 +78,7 @@ const EMBERS = Array.from({ length: 24 }, (_, idx) => ({
   drift: `${(idx % 2 === 0 ? 1 : -1) * (18 + (idx % 3) * 10)}px`,
 }));
 
-const DEBRIS_SHARDS = Array.from({ length: 24 }, (_, idx) => ({
+const DEBRIS_SHARDS = Array.from({ length: 44 }, (_, idx) => ({
   left: `${((idx * 17 + 3) % 94) + 2}%`,
   delay: `-${((idx * 0.27) % 2.1).toFixed(2)}s`,
   dur: `${(1.3 + (idx % 4) * 0.35).toFixed(2)}s`,
@@ -77,14 +86,14 @@ const DEBRIS_SHARDS = Array.from({ length: 24 }, (_, idx) => ({
   h: 4 + (idx % 3) * 2,
 }));
 
-const SWARM_WINGS = Array.from({ length: 14 }, (_, idx) => ({
-  top: `${10 + ((idx * 17) % 74)}%`,
+const SWARM_WINGS = Array.from({ length: 24 }, (_, idx) => ({
+  top: `${6 + ((idx * 17) % 82)}%`,
   delay: `-${((idx * 0.41) % 3.2).toFixed(2)}s`,
   dur: `${(2.3 + (idx % 4) * 0.45).toFixed(2)}s`,
   scale: 0.75 + (idx % 3) * 0.22,
 }));
 
-const SPORES = Array.from({ length: 22 }, (_, idx) => ({
+const SPORES = Array.from({ length: 40 }, (_, idx) => ({
   left: `${((idx * 23 + 6) % 90) + 5}%`,
   delay: `-${((idx * 0.47) % 4.6).toFixed(2)}s`,
   dur: `${(3.6 + (idx % 4) * 0.55).toFixed(2)}s`,
@@ -93,7 +102,7 @@ const SPORES = Array.from({ length: 22 }, (_, idx) => ({
   drift: `${(idx % 2 === 0 ? -1 : 1) * (20 + (idx % 3) * 9)}px`,
 }));
 
-const FEAST_MOTES = Array.from({ length: 24 }, (_, idx) => ({
+const FEAST_MOTES = Array.from({ length: 44 }, (_, idx) => ({
   left: `${((idx * 21 + 4) % 92) + 4}%`,
   delay: `-${((idx * 0.42) % 4.2).toFixed(2)}s`,
   dur: `${(3.2 + (idx % 4) * 0.55).toFixed(2)}s`,
@@ -102,8 +111,8 @@ const FEAST_MOTES = Array.from({ length: 24 }, (_, idx) => ({
   drift: `${(idx % 2 === 0 ? 1 : -1) * (14 + (idx % 3) * 7)}px`,
 }));
 
-const STEAM_PLUMES = Array.from({ length: 9 }, (_, idx) => ({
-  left: `${8 + idx * 10}%`,
+const STEAM_PLUMES = Array.from({ length: 14 }, (_, idx) => ({
+  left: `${5 + ((idx * 7) % 90)}%`,
   delay: `-${((idx * 0.48) % 3.6).toFixed(2)}s`,
   dur: `${(2.8 + (idx % 3) * 0.55).toFixed(2)}s`,
   w: 44 + (idx % 4) * 18,
@@ -116,12 +125,16 @@ const SCORPION_EYE_PAIRS = [
   { left: '47%', top: '72%', delay: '-0.7s', dur: '2.4s' },
   { left: '66%', top: '78%', delay: '-1.6s', dur: '2.9s' },
   { left: '82%', top: '66%', delay: '-0.9s', dur: '2.7s' },
+  { left: '21%', top: '42%', delay: '-1.4s', dur: '2.8s' },
+  { left: '56%', top: '48%', delay: '-0.5s', dur: '3.0s' },
+  { left: '75%', top: '38%', delay: '-1.9s', dur: '2.5s' },
 ];
 
 export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
   activeWeather,
   arenaThemeId = 'classic',
   variant = 'banner',
+  expanded = false,
 }) => {
   if (!activeWeather) return null;
 
@@ -280,8 +293,22 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
     return null;
   }
 
+  const isTall = expanded && variant === 'banner';
+  const durMult = isTall ? 1.55 : 1;
   const intensityClass = variant === 'map' ? 'opacity-70' : 'opacity-100';
-  const streaksToRender = variant === 'map' ? RAIN_STREAKS.slice(0, 22) : RAIN_STREAKS;
+  const streaksToRender = variant === 'map' ? RAIN_STREAKS.slice(0, 22) : isTall ? RAIN_STREAKS : RAIN_STREAKS.slice(0, 42);
+  const snowToRender = variant === 'map' ? SNOW_FLAKES.slice(0, 22) : isTall ? SNOW_FLAKES : SNOW_FLAKES.slice(0, 42);
+  const crystalsToRender = variant === 'map' ? TUNDRA_CRYSTALS.slice(0, 10) : isTall ? TUNDRA_CRYSTALS : TUNDRA_CRYSTALS.slice(0, 18);
+  const hailToRender = variant === 'map' ? HAIL_STONES.slice(0, 20) : isTall ? HAIL_STONES : HAIL_STONES.slice(0, 36);
+  const embersToRender = variant === 'map' ? EMBERS.slice(0, 14) : isTall ? EMBERS : EMBERS.slice(0, 24);
+  const bloodMoonEmbersToRender = variant === 'map' ? EMBERS.slice(0, 10) : isTall ? EMBERS.slice(0, 28) : EMBERS.slice(0, 14);
+  const debrisToRender = variant === 'map' ? DEBRIS_SHARDS.slice(0, 16) : isTall ? DEBRIS_SHARDS : DEBRIS_SHARDS.slice(0, 24);
+  const swarmToRender = isTall ? SWARM_WINGS : SWARM_WINGS.slice(0, 14);
+  const sporesToRender = variant === 'map' ? SPORES.slice(0, 14) : isTall ? SPORES : SPORES.slice(0, 22);
+  const mirageSporesToRender = variant === 'map' ? SPORES.slice(0, 12) : isTall ? SPORES.slice(0, 30) : SPORES.slice(0, 16);
+  const feastToRender = variant === 'map' ? FEAST_MOTES.slice(0, 14) : isTall ? FEAST_MOTES : FEAST_MOTES.slice(0, 24);
+  const steamToRender = isTall ? STEAM_PLUMES : STEAM_PLUMES.slice(0, 9);
+  const eyePairsToRender = isTall ? SCORPION_EYE_PAIRS : SCORPION_EYE_PAIRS.slice(0, 5);
 
   return (
     <div
@@ -298,7 +325,7 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                 'radial-gradient(circle at 78% 24%, rgba(220,38,38,0.44), rgba(127,29,29,0.28) 46%, rgba(69,10,10,0.42) 100%)',
             }}
           />
-          {(variant === 'map' ? EMBERS.slice(0, 10) : EMBERS.slice(0, 14)).map((ember, i) => (
+          {bloodMoonEmbersToRender.map((ember, i) => (
             <span
               key={`bm-${i}`}
               className="weather-ember absolute bottom-0 rounded-full bg-red-500/80 shadow-[0_0_8px_rgba(239,68,68,0.9)]"
@@ -307,8 +334,8 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                   left: ember.left,
                   width: `${ember.size}px`,
                   height: `${ember.size}px`,
-                  '--delay': ember.delay,
-                  '--dur': ember.dur,
+                  '--delay': scaleCssSec(ember.delay, durMult),
+                  '--dur': scaleCssSec(ember.dur, durMult),
                   '--sway': ember.sway,
                   '--drift': ember.drift,
                 } as React.CSSProperties
@@ -351,7 +378,7 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                 'radial-gradient(circle at 50% 62%, rgba(212,175,55,0.28), transparent 68%)',
             }}
           />
-          {(variant === 'map' ? FEAST_MOTES.slice(0, 14) : FEAST_MOTES).map((mote, i) => (
+          {feastToRender.map((mote, i) => (
             <span
               key={`feast-${i}`}
               className="weather-feast-mote absolute bottom-0 rounded-full bg-[#FDE68A]/85 shadow-[0_0_8px_rgba(212,175,55,0.9)]"
@@ -360,8 +387,8 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                   left: mote.left,
                   width: `${mote.size}px`,
                   height: `${mote.size}px`,
-                  '--delay': mote.delay,
-                  '--dur': mote.dur,
+                  '--delay': scaleCssSec(mote.delay, durMult),
+                  '--dur': scaleCssSec(mote.dur, durMult),
                   '--sway': mote.sway,
                   '--drift': mote.drift,
                 } as React.CSSProperties
@@ -400,7 +427,7 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
             }}
           />
           {isAcidOrSpore &&
-            (variant === 'map' ? SPORES.slice(0, 14) : SPORES).map((sp, i) => (
+            sporesToRender.map((sp, i) => (
               <span
                 key={`sp-${i}`}
                 className={`weather-spore absolute bottom-0 rounded-full ${
@@ -413,8 +440,8 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                     left: sp.left,
                     width: `${sp.size}px`,
                     height: `${sp.size}px`,
-                    '--delay': sp.delay,
-                    '--dur': sp.dur,
+                    '--delay': scaleCssSec(sp.delay, durMult),
+                    '--dur': scaleCssSec(sp.dur, durMult),
                     '--sway': sp.sway,
                     '--drift': sp.drift,
                   } as React.CSSProperties
@@ -480,19 +507,19 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
             }}
           />
           {isGeyserHazard ? (
-            STEAM_PLUMES.map((plume, i) => (
+            steamToRender.map((plume, i) => (
               <span
                 key={`steam-${i}`}
                 className="weather-steam-plume absolute bottom-0 rounded-full"
                 style={
                   {
                     left: plume.left,
-                    width: `${plume.w}px`,
-                    height: `${plume.h}px`,
+                    width: `${Math.round(plume.w * (isTall ? 1.3 : 1))}px`,
+                    height: `${Math.round(plume.h * (isTall ? 1.75 : 1))}px`,
                     background:
                       'radial-gradient(ellipse at 50% 60%, rgba(240,249,255,0.62), rgba(186,230,253,0.28) 55%, transparent 80%)',
-                    '--delay': plume.delay,
-                    '--dur': plume.dur,
+                    '--delay': scaleCssSec(plume.delay, durMult),
+                    '--dur': scaleCssSec(plume.dur, durMult),
                   } as React.CSSProperties
                 }
               />
@@ -558,7 +585,7 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                 : 'linear-gradient(0deg, rgba(120,113,108,0.44), transparent)',
             }}
           />
-          {DEBRIS_SHARDS.map((shard, i) => (
+          {debrisToRender.map((shard, i) => (
             <span
               key={`deb-${i}`}
               className={`weather-debris-shard absolute top-0 rounded-xs ${
@@ -571,8 +598,8 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                   left: shard.left,
                   width: `${shard.w}px`,
                   height: `${shard.h}px`,
-                  '--delay': shard.delay,
-                  '--dur': shard.dur,
+                  '--delay': scaleCssSec(shard.delay, durMult),
+                  '--dur': scaleCssSec(shard.dur, durMult),
                 } as React.CSSProperties
               }
             />
@@ -613,7 +640,7 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                 'linear-gradient(100deg, transparent 10%, rgba(180,83,9,0.28) 50%, transparent 90%)',
             }}
           />
-          {SCORPION_EYE_PAIRS.map((pair, i) => (
+          {eyePairsToRender.map((pair, i) => (
             <span
               key={`scorp-eyes-${i}`}
               className="weather-eye-glint absolute inline-flex items-center gap-1"
@@ -636,7 +663,7 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
       {/* Bird / Vulture / Insect Swarm darting wing silhouettes */}
       {isFlyingSwarmHazard && (
         <div className="absolute inset-0">
-          {SWARM_WINGS.map((w, i) => (
+          {swarmToRender.map((w, i) => (
             <svg
               key={`wing-${i}`}
               viewBox="0 0 36 16"
@@ -679,11 +706,11 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                 {
                   left: drop.left,
                   width: `${drop.w}px`,
-                  height: `${drop.h}px`,
+                  height: `${Math.round(drop.h * (isTall ? 1.35 : 1))}px`,
                   background:
                     'linear-gradient(180deg, rgba(186,230,253,0) 0%, rgba(186,230,253,0.65) 55%, rgba(224,242,254,0.95) 100%)',
-                  '--delay': drop.delay,
-                  '--dur': isStorm ? drop.stormDur : drop.dur,
+                  '--delay': scaleCssSec(drop.delay, durMult),
+                  '--dur': scaleCssSec(isStorm ? drop.stormDur : drop.dur, durMult),
                   '--op': isStorm ? Math.min(0.92, drop.op + 0.14) : drop.op,
                 } as React.CSSProperties
               }
@@ -691,7 +718,7 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
           ))}
           {/* Surface rain-spray mist along bottom edge */}
           <div
-            className="weather-rain-mist absolute -inset-x-8 bottom-0 h-14"
+            className="weather-rain-mist absolute -inset-x-8 bottom-0 h-1/4"
             style={{
               background:
                 'linear-gradient(0deg, rgba(186,230,253,0.24) 0%, rgba(125,211,252,0.06) 55%, transparent 100%)',
@@ -740,7 +767,7 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                 'linear-gradient(180deg, rgba(15,23,42,0.34) 0%, rgba(125,211,252,0.14) 55%, rgba(15,23,42,0.32) 100%)',
             }}
           />
-          {(variant === 'map' ? HAIL_STONES.slice(0, 20) : HAIL_STONES).map((stone, i) => (
+          {hailToRender.map((stone, i) => (
             <span
               key={`hail-${i}`}
               className="weather-rain-streak absolute top-0 rounded-full bg-sky-100/95 shadow-[0_0_5px_rgba(224,242,254,0.9)]"
@@ -749,8 +776,8 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                   left: stone.left,
                   width: `${stone.size}px`,
                   height: `${stone.size + 2}px`,
-                  '--delay': stone.delay,
-                  '--dur': stone.dur,
+                  '--delay': scaleCssSec(stone.delay, durMult),
+                  '--dur': scaleCssSec(stone.dur, durMult),
                   '--op': 0.9,
                 } as React.CSSProperties
               }
@@ -789,7 +816,7 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                 }}
               />
               {/* 6-pointed rotating crystalline snowflakes */}
-              {(variant === 'map' ? TUNDRA_CRYSTALS.slice(0, 10) : TUNDRA_CRYSTALS).map((cr, i) => (
+              {crystalsToRender.map((cr, i) => (
                 <svg
                   key={`tundra-crystal-${i}`}
                   viewBox="0 0 24 24"
@@ -799,8 +826,8 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                       left: cr.left,
                       width: `${cr.size}px`,
                       height: `${cr.size}px`,
-                      '--delay': cr.delay,
-                      '--dur': isBlizzard ? cr.blizzDur : cr.dur,
+                      '--delay': scaleCssSec(cr.delay, durMult),
+                      '--dur': scaleCssSec(isBlizzard ? cr.blizzDur : cr.dur, durMult),
                       '--sway': cr.sway,
                       '--drift': cr.drift,
                       '--op': cr.op,
@@ -820,7 +847,7 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
               ))}
             </>
           )}
-          {(variant === 'map' ? SNOW_FLAKES.slice(0, 22) : SNOW_FLAKES).map((flake, i) => (
+          {snowToRender.map((flake, i) => (
             <span
               key={`snow-${i}`}
               className="weather-snow-flake absolute top-0 rounded-full bg-sky-50/90 shadow-[0_0_6px_rgba(224,242,254,0.85)]"
@@ -829,8 +856,8 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                   left: flake.left,
                   width: `${flake.size}px`,
                   height: `${flake.size}px`,
-                  '--delay': flake.delay,
-                  '--dur': isBlizzard ? flake.blizzDur : flake.dur,
+                  '--delay': scaleCssSec(flake.delay, durMult),
+                  '--dur': scaleCssSec(isBlizzard ? flake.blizzDur : flake.dur, durMult),
                   '--sway': flake.sway,
                   '--drift': flake.drift,
                   '--op': flake.op,
@@ -851,7 +878,7 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                 'linear-gradient(0deg, rgba(234,88,12,0.34) 0%, rgba(245,158,11,0.12) 48%, transparent 100%)',
             }}
           />
-          {(variant === 'map' ? EMBERS.slice(0, 14) : EMBERS).map((ember, i) => (
+          {embersToRender.map((ember, i) => (
             <span
               key={`fire-${i}`}
               className="weather-ember absolute bottom-0 rounded-full bg-amber-300/95 shadow-[0_0_8px_rgba(251,146,60,0.95)]"
@@ -860,8 +887,8 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                   left: ember.left,
                   width: `${ember.size}px`,
                   height: `${ember.size}px`,
-                  '--delay': ember.delay,
-                  '--dur': ember.dur,
+                  '--delay': scaleCssSec(ember.delay, durMult),
+                  '--dur': scaleCssSec(ember.dur, durMult),
                   '--sway': ember.sway,
                   '--drift': ember.drift,
                 } as React.CSSProperties
@@ -1021,7 +1048,7 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
               />
             </svg>
           )}
-          {DEBRIS_SHARDS.map((shard, i) => (
+          {debrisToRender.map((shard, i) => (
             <span
               key={`glass-${i}`}
               className={`weather-debris-shard absolute top-0 rotate-45 ${
@@ -1034,8 +1061,8 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                   left: shard.left,
                   width: `${Math.max(3, shard.w - 1)}px`,
                   height: `${shard.h + 3}px`,
-                  '--delay': shard.delay,
-                  '--dur': shard.dur,
+                  '--delay': scaleCssSec(shard.delay, durMult),
+                  '--dur': scaleCssSec(shard.dur, durMult),
                 } as React.CSSProperties
               }
             />
@@ -1053,7 +1080,7 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                 'linear-gradient(0deg, rgba(69,10,10,0.68) 0%, rgba(127,29,29,0.28) 55%, transparent 100%)',
             }}
           />
-          {SCORPION_EYE_PAIRS.map((dot, i) => (
+          {eyePairsToRender.map((dot, i) => (
             <span
               key={`ant-${i}`}
               className="weather-ant-dot absolute bottom-2 w-1.5 h-1 rounded-full bg-red-500/85 shadow-[0_0_5px_rgba(220,38,38,0.85)]"
@@ -1080,7 +1107,7 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                 'radial-gradient(ellipse at 50% 82%, rgba(45,212,191,0.42), rgba(132,204,22,0.24) 56%, transparent 100%)',
             }}
           />
-          {(variant === 'map' ? SPORES.slice(0, 12) : SPORES.slice(0, 16)).map((sp, i) => (
+          {mirageSporesToRender.map((sp, i) => (
             <span
               key={`mirage-${i}`}
               className="weather-spore absolute bottom-0 rounded-full bg-teal-300/80 shadow-[0_0_8px_rgba(45,212,191,0.9)]"
@@ -1089,8 +1116,8 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
                   left: sp.left,
                   width: `${sp.size}px`,
                   height: `${sp.size}px`,
-                  '--delay': sp.delay,
-                  '--dur': sp.dur,
+                  '--delay': scaleCssSec(sp.delay, durMult),
+                  '--dur': scaleCssSec(sp.dur, durMult),
                   '--sway': sp.sway,
                   '--drift': sp.drift,
                 } as React.CSSProperties

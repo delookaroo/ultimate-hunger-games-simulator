@@ -16,113 +16,195 @@ import { getArenaTheme } from './arenaThemes';
 // 1. SUPERPOWER "ORIGIN STORIES" SYSTEM (8 SUPERPOWER BIOMES)
 // ============================================================================
 
+export type PowerDamageKind =
+  | 'energy'
+  | 'burn'
+  | 'slash'
+  | 'blunt'
+  | 'puncture'
+  | 'psychic'
+  | 'frost'
+  | 'electric'
+  | 'toxic';
+
 export interface PowerTemplate {
   name: string;
   category: string;
   description: string;
   flavorVerb: string;
+  attackNoun: string;
+  damageKind: PowerDamageKind;
+  isRanged?: boolean;
   minLevel: number;
   maxLevel: number;
   elementType?: string;
 }
 
+export interface PowerCombatProfile {
+  name: string;
+  category: string;
+  flavorVerb: string;
+  attackNoun: string;
+  damageKind: PowerDamageKind;
+  isRanged: boolean;
+  level: number;
+}
+
 const XMEN_POWERS: PowerTemplate[] = [
-  { name: 'Optic Concussive Blasts', category: 'Energy Projection', description: 'Fires devastating ruby-quartz kinetic beams from their eyes.', flavorVerb: 'unleashes a scorching ruby optic beam at', minLevel: 6, maxLevel: 11 },
-  { name: 'Adamantium Claws & Healing Factor', category: 'Regeneration', description: 'Retractable razor claws paired with rapid cellular regeneration.', flavorVerb: 'lunges with gleaming claws at', minLevel: 7, maxLevel: 11 },
-  { name: 'Weather Manipulation', category: 'Elemental Mutant', description: 'Summons localized lightning, gale-force winds, and blinding fog.', flavorVerb: 'calls down a crackling lightning arc onto', minLevel: 8, maxLevel: 12 },
-  { name: 'Omega Telepathy & Telekinesis', category: 'Psionic', description: 'Reads minds and hurls objects or foes with crushing psychic force.', flavorVerb: 'slams a psychic shockwave into', minLevel: 8, maxLevel: 12 },
-  { name: 'Ferrokinesis (Magnetism)', category: 'Magnetic Mastery', description: 'Bends metal shards, weapons, and steel structures at will.', flavorVerb: 'hurls razor-sharp shrapnel with magnetic force at', minLevel: 8, maxLevel: 12 },
-  { name: 'Brimstone Teleportation', category: 'Spatial', description: 'Blinks across shadows in bursts of purple smoke and sulfur.', flavorVerb: 'teleports behind and strikes', minLevel: 5, maxLevel: 10 },
-  { name: 'Organic Steel Skin', category: 'Durability', description: 'Transforms flesh into near-indestructible living chrome-steel.', flavorVerb: 'delivers an armored steel haymaker to', minLevel: 6, maxLevel: 10 },
-  { name: 'Cryokinesis (Sub-Zero Ice)', category: 'Thermokinesis', description: 'Freezes moisture instantly into jagged ice spears and armor.', flavorVerb: 'impales the path with jagged glacial ice toward', minLevel: 7, maxLevel: 11 },
-  { name: 'Kinetic Card Charging', category: 'Explosive Kinetic', description: 'Charges everyday objects with volatile explosive kinetic energy.', flavorVerb: 'flings glowing kinetic projectiles at', minLevel: 5, maxLevel: 10 },
-  { name: 'Molecular Phasing', category: 'Intangibility', description: 'Passes effortlessly through solid walls and disrupts electronics.', flavorVerb: 'phases straight through cover to ambush', minLevel: 4, maxLevel: 9 },
-  { name: 'Power-Draining Touch', category: 'Absorption', description: 'Siphons vitality and combat reflexes on bare-skin contact.', flavorVerb: 'drains the strength out of', minLevel: 6, maxLevel: 11 },
-  { name: 'Sonic Scream', category: 'Acoustic', description: 'Emits bone-rattling hypersonic waves that shatter cover.', flavorVerb: 'blasts a deafening sonic scream at', minLevel: 5, maxLevel: 9 },
-  { name: 'Polymorphic Shapeshifting', category: 'Metamorph', description: 'Mimics rivals’ voices and appearances for lethal ambushes.', flavorVerb: 'shifts disguise mid-stride and strikes', minLevel: 4, maxLevel: 8 },
-  { name: 'Pyrokinesis (Flame Sculpting)', category: 'Fire Control', description: 'Bends any nearby spark into roaring torrents of living flame.', flavorVerb: 'engulfs the ground in sculpted flames around', minLevel: 5, maxLevel: 10 },
-  { name: 'Probability Hexes', category: 'Chaos Luck', description: 'Subtly tilts luck so rivals stumble and traps misfire.', flavorVerb: 'triggers a bizarre string of bad luck against', minLevel: 4, maxLevel: 9 },
-  { name: 'Bioluminescent Sparks', category: 'Minor Mutation', description: 'Emits blinding fireworks sparks—flashy but lightly lethal.', flavorVerb: 'flashes dazzling plasmoids toward', minLevel: 1, maxLevel: 5 },
-  { name: 'Acute Lupine Senses', category: 'Feral', description: 'Razor tracking instincts, night vision, and enhanced reflexes.', flavorVerb: 'pounces with feral speed onto', minLevel: 3, maxLevel: 8 },
-  { name: 'Latent X-Gene Dormancy', category: 'Dormant Mutant', description: 'Barely flickers with faint adrenaline spikes—yet could awaken under mortal stress.', flavorVerb: 'desperately charges', minLevel: 0, maxLevel: 2 },
+  { name: 'Optic Concussive Blasts', category: 'Energy Projection', description: 'Fires devastating ruby-quartz kinetic beams from their eyes.', flavorVerb: 'unleashes a scorching ruby optic beam at', attackNoun: 'ruby optic blasts', damageKind: 'energy', isRanged: true, minLevel: 6, maxLevel: 11 },
+  { name: 'Adamantium Claws & Healing Factor', category: 'Regeneration', description: 'Retractable razor claws paired with rapid cellular regeneration.', flavorVerb: 'lunges with gleaming adamantium claws at', attackNoun: 'adamantium claws', damageKind: 'slash', minLevel: 7, maxLevel: 11 },
+  { name: 'Weather Manipulation', category: 'Elemental Mutant', description: 'Summons localized lightning, gale-force winds, and blinding fog.', flavorVerb: 'calls down a crackling lightning arc onto', attackNoun: 'storm-forged lightning', damageKind: 'electric', isRanged: true, minLevel: 8, maxLevel: 12 },
+  { name: 'Omega Telepathy & Telekinesis', category: 'Psionic', description: 'Reads minds and hurls objects or foes with crushing psychic force.', flavorVerb: 'slams a crushing telekinetic shockwave into', attackNoun: 'telekinetic force', damageKind: 'psychic', isRanged: true, minLevel: 8, maxLevel: 12 },
+  { name: 'Ferrokinesis (Magnetism)', category: 'Magnetic Mastery', description: 'Bends metal shards, weapons, and steel structures at will.', flavorVerb: 'hurls razor-sharp shrapnel with magnetic force at', attackNoun: 'magnetized steel shrapnel', damageKind: 'puncture', isRanged: true, minLevel: 8, maxLevel: 12 },
+  { name: 'Brimstone Teleportation', category: 'Spatial', description: 'Blinks across shadows in bursts of purple smoke and sulfur.', flavorVerb: 'teleports behind in a puff of brimstone to strike', attackNoun: 'brimstone teleport-ambushes', damageKind: 'slash', minLevel: 5, maxLevel: 10 },
+  { name: 'Organic Steel Skin', category: 'Durability', description: 'Transforms flesh into near-indestructible living chrome-steel.', flavorVerb: 'delivers an armored chrome-steel haymaker to', attackNoun: 'organic steel fists', damageKind: 'blunt', minLevel: 6, maxLevel: 10 },
+  { name: 'Cryokinesis (Sub-Zero Ice)', category: 'Thermokinesis', description: 'Freezes moisture instantly into jagged ice spears and armor.', flavorVerb: 'launches jagged glacial ice spears at', attackNoun: 'jagged cryokinetic ice spears', damageKind: 'frost', isRanged: true, minLevel: 7, maxLevel: 11 },
+  { name: 'Kinetic Card Charging', category: 'Explosive Kinetic', description: 'Charges everyday objects with volatile explosive kinetic energy.', flavorVerb: 'flings glowing explosive kinetic cards at', attackNoun: 'explosive charged cards', damageKind: 'energy', isRanged: true, minLevel: 5, maxLevel: 10 },
+  { name: 'Molecular Phasing', category: 'Intangibility', description: 'Passes effortlessly through solid walls and disrupts electronics.', flavorVerb: 'phases straight through cover to ambush', attackNoun: 'intangible phase-strikes', damageKind: 'blunt', minLevel: 4, maxLevel: 9 },
+  { name: 'Power-Draining Touch', category: 'Absorption', description: 'Siphons vitality and combat reflexes on bare-skin contact.', flavorVerb: 'latches on and siphons the life force out of', attackNoun: 'power-draining touch', damageKind: 'psychic', minLevel: 6, maxLevel: 11 },
+  { name: 'Sonic Scream', category: 'Acoustic', description: 'Emits bone-rattling hypersonic waves that shatter cover.', flavorVerb: 'blasts a deafening hypersonic scream at', attackNoun: 'hypersonic sonic scream', damageKind: 'energy', isRanged: true, minLevel: 5, maxLevel: 9 },
+  { name: 'Polymorphic Shapeshifting', category: 'Metamorph', description: 'Mimics rivals’ voices and appearances for lethal ambushes.', flavorVerb: 'shifts disguise mid-stride to ambush', attackNoun: 'shapeshifting ambush strikes', damageKind: 'blunt', minLevel: 4, maxLevel: 8 },
+  { name: 'Pyrokinesis (Flame Sculpting)', category: 'Fire Control', description: 'Bends any nearby spark into roaring torrents of living flame.', flavorVerb: 'engulfs the ground in sculpted flames around', attackNoun: 'roaring pyrokinetic flames', damageKind: 'burn', isRanged: true, minLevel: 5, maxLevel: 10 },
+  { name: 'Probability Hexes', category: 'Chaos Luck', description: 'Subtly tilts luck so rivals stumble and traps misfire.', flavorVerb: 'warps battlefield luck to drop a freak mishap onto', attackNoun: 'probability-warping hexes', damageKind: 'energy', isRanged: true, minLevel: 4, maxLevel: 9 },
+  { name: 'Bioluminescent Sparks', category: 'Minor Mutation', description: 'Emits blinding fireworks plasmoids—flashy and disorienting up close.', flavorVerb: 'flashes crackling firework plasmoids into', attackNoun: 'blinding plasma fireworks', damageKind: 'burn', isRanged: true, minLevel: 2, maxLevel: 6 },
+  { name: 'Acute Lupine Senses', category: 'Feral', description: 'Razor tracking instincts, night vision, and enhanced feral fangs.', flavorVerb: 'pounces with feral fangs and claws onto', attackNoun: 'feral lupine claws', damageKind: 'slash', minLevel: 3, maxLevel: 8 },
+  { name: 'Latent X-Gene Dormancy', category: 'Dormant Mutant', description: 'Flickers with sudden adrenaline spikes—capable of awakening under mortal stress.', flavorVerb: 'surges with raw latent X-Gene adrenaline at', attackNoun: 'latent X-Gene adrenaline surges', damageKind: 'blunt', minLevel: 0, maxLevel: 3 },
+  { name: 'Phoenix Force Avatar', category: 'Cosmic Psionic', description: 'Channels blinding solar Phoenix fire and cosmic telepathic wrath.', flavorVerb: 'unleashes incandescent solar Phoenix fire upon', attackNoun: 'cosmic Phoenix flames', damageKind: 'burn', isRanged: true, minLevel: 9, maxLevel: 12 },
+  { name: 'Concentric Plasma Blasts', category: 'Energy Projection', description: 'Absorbs ambient cosmic radiation and vents searing concentric plasma rings.', flavorVerb: 'fires concentric rings of white-hot plasma at', attackNoun: 'concentric plasma blasts', damageKind: 'energy', isRanged: true, minLevel: 7, maxLevel: 11 },
+  { name: 'Organic Diamond Form', category: 'Psionic Armor', description: 'Shifts into flawless living diamond with razor edges and telepathic immunity.', flavorVerb: 'shatters guard with a gleaming diamond-knuckle blow to', attackNoun: 'razor-hard diamond strikes', damageKind: 'blunt', minLevel: 6, maxLevel: 11 },
+  { name: 'Psionic Katana & Shadow-Step', category: 'Psionic Blade', description: 'Manifests a focused violet psychic katana that slices nerve and flesh alike.', flavorVerb: 'slices with a glowing violet psionic katana at', attackNoun: 'violet psionic katana', damageKind: 'slash', minLevel: 6, maxLevel: 11 },
+  { name: 'Techno-Organic Metal Wings', category: 'Aerial Mutant', description: 'Sweeps razor-sharp metallic pinions capable of launching neuro-toxin feather blades.', flavorVerb: 'looses a volley of razor steel wing-feathers at', attackNoun: 'razor metal wing-feathers', damageKind: 'puncture', isRanged: true, minLevel: 6, maxLevel: 10 },
+  { name: 'Limbo Stepping-Discs & Soulsword', category: 'Mystic Mutant', description: 'Opens demonic teleportation discs and cleaves foes with an arcane Soulsword.', flavorVerb: 'steps out of a glowing Limbo portal swinging a Soulsword at', attackNoun: 'arcane Limbo Soulsword', damageKind: 'slash', minLevel: 7, maxLevel: 12 },
+  { name: 'Unstoppable Kinetic Momentum', category: 'Juggernaut', description: 'Once charging forward, nothing in the arena can halt their crimson momentum.', flavorVerb: 'barrels with unstoppable kinetic momentum into', attackNoun: 'unstoppable kinetic charge', damageKind: 'blunt', minLevel: 8, maxLevel: 12 },
+  { name: 'Multiple-Body Duplication', category: 'Swarm Mutant', description: 'Splits on impact into coordinated duplicates that overwhelm enemies from every angle.', flavorVerb: 'splits into a swarming wave of duplicates around', attackNoun: 'swarming kinetic duplicates', damageKind: 'blunt', minLevel: 5, maxLevel: 10 },
+  { name: 'Bone-Spike Projection', category: 'Osteokinesis', description: 'Erupts jagged skeletal spikes from knuckles and forearms as lethal natural daggers.', flavorVerb: 'impales forward with razor skeletal bone-spikes at', attackNoun: 'jagged skeletal bone-spikes', damageKind: 'puncture', minLevel: 5, maxLevel: 9 },
+  { name: 'Technopathy & Cyber-Control', category: 'Technopath', description: 'Rewires arena drones, shock collars, and cybernetic turrets with a thought.', flavorVerb: 'hijacks crackling arena circuits and cyber-bolts against', attackNoun: 'technopathic cyber-shocks', damageKind: 'electric', isRanged: true, minLevel: 5, maxLevel: 10 },
+  { name: 'Gravitokinetic Crush', category: 'Gravity Control', description: 'Warps local gravity wells to slam rivals into the earth or hurl debris.', flavorVerb: 'collapses a crushing gravity well onto', attackNoun: 'crushing gravity waves', damageKind: 'blunt', isRanged: true, minLevel: 7, maxLevel: 11 },
+  { name: 'Adaptive Survival Evolution', category: 'Reactive Mutant', description: 'Body instantaneously mutates armored scales, gills, or spikes to counter any threat.', flavorVerb: 'mutates hardened counter-spines mid-clash to strike', attackNoun: 'adaptive mutated counter-spines', damageKind: 'puncture', minLevel: 6, maxLevel: 11 },
+  { name: 'Temporal Freeze-Flicker', category: 'Chronokinesis', description: 'Stutters local time for split seconds to slip past any guard untouched.', flavorVerb: 'freezes time for a heartbeat to blindside', attackNoun: 'time-stuttering blitz strikes', damageKind: 'blunt', minLevel: 6, maxLevel: 11 },
+  { name: 'Liquid Mercury Morphing', category: 'Fluid Metal', description: 'Reshapes a flowing metallic body into razor silver whips and shields.', flavorVerb: 'whips flowing blades of liquid mercury across', attackNoun: 'liquid mercury blades', damageKind: 'slash', minLevel: 5, maxLevel: 10 },
+  { name: 'Pheromone Panic Mist', category: 'Empathic Mutant', description: 'Exhales hallucinogenic floral pheromones that send targets reeling in terror.', flavorVerb: 'chokes the air with disorienting toxic pheromones around', attackNoun: 'disorienting toxic pheromones', damageKind: 'toxic', isRanged: true, minLevel: 4, maxLevel: 9 },
+  { name: 'Tactile Time-Bomb Plasmas', category: 'Volatile Energy', description: 'Conjures hovering plasma time-bombs that detonate in blinding chain blasts.', flavorVerb: 'plants sizzling golden plasma time-bombs beside', attackNoun: 'detonating plasma time-bombs', damageKind: 'burn', isRanged: true, minLevel: 5, maxLevel: 10 },
 ];
 
 const MARVEL_POWERS: PowerTemplate[] = [
-  { name: 'Super-Soldier Serum', category: 'Peak Human', description: 'Peak strength, tactical reflexes, and unbreakable stamina.', flavorVerb: 'drives a super-soldier strike into', minLevel: 6, maxLevel: 10 },
-  { name: 'Arc-Reactor Repulsor Gauntlets', category: 'Stark Tech', description: 'Fires high-output plasma repulsors and short-burst thrusters.', flavorVerb: 'blasts twin repulsor beams at', minLevel: 7, maxLevel: 11 },
-  { name: 'Asgardian Storm-Lightning', category: 'Mythic', description: 'Channels booming Bifrost thunder through every blow.', flavorVerb: 'smites with Asgardian lightning', minLevel: 9, maxLevel: 12 },
-  { name: 'Gamma-Irradiated Rage', category: 'Gamma Mutate', description: 'Grows monumentally stronger the more injured or cornered they become.', flavorVerb: 'unleashes a ground-cracking gamma smash on', minLevel: 8, maxLevel: 12 },
-  { name: 'Mystic Eldritch Mandalas', category: 'Sorcery', description: 'Conjures glowing orange rune shields, portals, and energy whips.', flavorVerb: 'conjures scorching eldritch whips against', minLevel: 7, maxLevel: 12 },
-  { name: 'Pym-Particle Size Shifting', category: 'Quantum', description: 'Shrinks to insect scale to strike unseen or towers to giant height.', flavorVerb: 'shifts size mid-lunge and slams', minLevel: 5, maxLevel: 10 },
-  { name: 'Vibranium Kinetic Absorption', category: 'Wakandan', description: 'Absorbs enemy impacts and releases violet kinetic shockwaves.', flavorVerb: 'unleashes a violet vibranium pulse at', minLevel: 7, maxLevel: 11 },
-  { name: 'Photon Cosmic Blasts', category: 'Cosmic', description: 'Radiates blinding binary starlight capable of melting steel.', flavorVerb: 'blasts incandescent photon energy into', minLevel: 9, maxLevel: 12 },
-  { name: 'Symbiote Tendril Bond', category: 'Alien Symbiote', description: 'Wraps in living alien ink forming razor tendrils and fangs.', flavorVerb: 'lashes out with black symbiote tendrils at', minLevel: 7, maxLevel: 11 },
-  { name: 'Chaos Hex Magic', category: 'Reality Warp', description: 'Warps crimson probability spheres that unravel enemy defenses.', flavorVerb: 'hurls scarlet chaos hexes at', minLevel: 8, maxLevel: 12 },
-  { name: 'Black-Widow Stinger Bite', category: 'Espionage', description: 'Master martial arts backed by high-voltage wrist tasers.', flavorVerb: 'tags with dual electro-stingers', minLevel: 4, maxLevel: 8 },
-  { name: 'Trick-Arrow Mastery', category: 'Marksman', description: 'Never misses with explosive, sonic, and grapple arrows.', flavorVerb: 'looses a pinpoint trick shot at', minLevel: 4, maxLevel: 8 },
-  { name: 'Super-Speed Blur', category: 'Speedster', description: 'Darts across sectors faster than the human eye can track.', flavorVerb: 'whirls in a supersonic cyclone around', minLevel: 6, maxLevel: 10 },
-  { name: 'Unarmed Street Vigilante', category: 'Street-Level', description: 'Relies on sheer grit, acrobatics, and ruthless improvisation.', flavorVerb: 'brawls relentlessly with', minLevel: 1, maxLevel: 4 },
+  { name: 'Super-Soldier Serum', category: 'Peak Human', description: 'Peak strength, tactical reflexes, and unbreakable battlefield stamina.', flavorVerb: 'drives a bone-rattling super-soldier combo into', attackNoun: 'super-soldier combat strikes', damageKind: 'blunt', minLevel: 6, maxLevel: 10 },
+  { name: 'Arc-Reactor Repulsor Gauntlets', category: 'Stark Tech', description: 'Fires high-output plasma repulsors and chest unibeams with flight thrusters.', flavorVerb: 'blasts twin Stark repulsor beams at', attackNoun: 'Stark repulsor beams', damageKind: 'energy', isRanged: true, minLevel: 7, maxLevel: 11 },
+  { name: 'Asgardian Storm-Lightning', category: 'Mythic', description: 'Channels booming Bifrost thunder and divine lightning through every blow.', flavorVerb: 'calls down booming Asgardian lightning onto', attackNoun: 'Asgardian storm-lightning', damageKind: 'electric', isRanged: true, minLevel: 9, maxLevel: 12 },
+  { name: 'Gamma-Irradiated Rage', category: 'Gamma Mutate', description: 'Grows monumentally stronger the more injured or cornered they become.', flavorVerb: 'unleashes a ground-cracking gamma thunderclap on', attackNoun: 'gamma-powered smashes', damageKind: 'blunt', minLevel: 8, maxLevel: 12 },
+  { name: 'Mystic Eldritch Mandalas', category: 'Sorcery', description: 'Conjures glowing orange rune shields, sling-ring portals, and eldritch whips.', flavorVerb: 'lashes scorching orange eldritch whips across', attackNoun: 'eldritch mystic whips', damageKind: 'energy', isRanged: true, minLevel: 7, maxLevel: 12 },
+  { name: 'Pym-Particle Size Shifting', category: 'Quantum', description: 'Shrinks to insect scale to strike unseen or towers to giant height.', flavorVerb: 'shifts size mid-lunge to deliver a massive Pym-particle slam to', attackNoun: 'Pym-particle size-shifting slams', damageKind: 'blunt', minLevel: 5, maxLevel: 10 },
+  { name: 'Vibranium Kinetic Absorption', category: 'Wakandan', description: 'Absorbs enemy impacts in a vibranium weave and detonates violet shockwaves.', flavorVerb: 'unleashes a violet vibranium shockwave and claw flurry at', attackNoun: 'vibranium claws and kinetic blasts', damageKind: 'slash', minLevel: 7, maxLevel: 11 },
+  { name: 'Photon Cosmic Blasts', category: 'Cosmic', description: 'Radiates blinding binary starlight capable of melting armored hulls.', flavorVerb: 'blasts incandescent binary photon beams into', attackNoun: 'binary photon blasts', damageKind: 'energy', isRanged: true, minLevel: 9, maxLevel: 12 },
+  { name: 'Symbiote Tendril Bond', category: 'Alien Symbiote', description: 'Wraps in living alien ink forming razor tendrils, axes, and fangs.', flavorVerb: 'lashes out with razor-edged black symbiote tendrils at', attackNoun: 'razor symbiote tendrils', damageKind: 'slash', minLevel: 7, maxLevel: 11 },
+  { name: 'Chaos Hex Magic', category: 'Reality Warp', description: 'Warps crimson probability spheres that shred defenses and bend reality.', flavorVerb: 'hurls reality-tearing scarlet chaos hexes at', attackNoun: 'scarlet chaos hex bolts', damageKind: 'psychic', isRanged: true, minLevel: 8, maxLevel: 12 },
+  { name: 'Black-Widow Stinger Bite', category: 'Espionage', description: 'Master Red Room martial arts backed by high-voltage wrist tasers.', flavorVerb: 'zaps high-voltage Widow’s Bite wrist stingers into', attackNoun: 'high-voltage Widow’s Bite stingers', damageKind: 'electric', isRanged: true, minLevel: 4, maxLevel: 8 },
+  { name: 'Trick-Arrow Mastery', category: 'Marksman', description: 'Never misses with explosive, sonic, acid, and grapple trick arrows.', flavorVerb: 'looses a pinpoint explosive trick arrow at', attackNoun: 'explosive trick arrows', damageKind: 'puncture', isRanged: true, minLevel: 4, maxLevel: 8 },
+  { name: 'Super-Speed Blur', category: 'Speedster', description: 'Darts across sectors faster than the eye can track in supersonic gusts.', flavorVerb: 'whirls in a supersonic speedster blitz around', attackNoun: 'supersonic speedster strikes', damageKind: 'blunt', minLevel: 6, maxLevel: 10 },
+  { name: 'Unarmed Street Vigilante', category: 'Street-Level', description: 'Relies on brutal Hell’s Kitchen grit, boxing discipline, and ruthless counters.', flavorVerb: 'brawls with relentless street-vigilante combos against', attackNoun: 'ruthless street-vigilante strikes', damageKind: 'blunt', minLevel: 2, maxLevel: 5 },
+  { name: 'Power Cosmic Silver Surfboard', category: 'Cosmic Herald', description: 'Rides a gleaming silver board channeling star-shattering Power Cosmic beams.', flavorVerb: 'sweeps overhead firing silvery Power Cosmic blasts at', attackNoun: 'Power Cosmic energy torrents', damageKind: 'energy', isRanged: true, minLevel: 9, maxLevel: 12 },
+  { name: 'Ghost Rider Hellfire Chain', category: 'Supernatural', description: 'Whips scorching brimstone chains and burns sinners with the Penance Stare.', flavorVerb: 'whips a blazing Spirit-of-Vengeance hellfire chain around', attackNoun: 'blazing hellfire chains', damageKind: 'burn', isRanged: true, minLevel: 8, maxLevel: 12 },
+  { name: 'Supernova Flame Body', category: 'Cosmic Rays', description: 'Ignites into blinding living fire and hurls searing plasma fireballs.', flavorVerb: 'engulfs the battlefield in supernova flame jets toward', attackNoun: 'supernova flame jets', damageKind: 'burn', isRanged: true, minLevel: 7, maxLevel: 11 },
+  { name: 'Invisible Force-Field Constructs', category: 'Cosmic Rays', description: 'Projects razor-edged invisible barriers and crushing psionic air-bubbles.', flavorVerb: 'slams razor-sharp invisible force fields into', attackNoun: 'invisible force-field constructs', damageKind: 'blunt', isRanged: true, minLevel: 7, maxLevel: 11 },
+  { name: 'Cosmic Craggy Rock Strength', category: 'Cosmic Rays', description: 'Encased in orange boulder-hard hide with seismic clobbering fists.', flavorVerb: 'roars and delivers a seismic rocky clobbering slam to', attackNoun: 'boulder-hard rocky fists', damageKind: 'blunt', minLevel: 7, maxLevel: 11 },
+  { name: 'Polymorphic Elastic Reach', category: 'Cosmic Rays', description: 'Stretches limbs into colossal slingshot fists and inescapable coils.', flavorVerb: 'whips elongated elastic limbs to slam and bind', attackNoun: 'polymorphic elastic coils', damageKind: 'blunt', isRanged: true, minLevel: 5, maxLevel: 10 },
+  { name: 'Iron-Fist Chi Dragon Strike', category: 'Martial Mystic', description: 'Focuses golden K’un-Lun dragon chi into a single armor-shattering fist.', flavorVerb: 'ignites a glowing golden Iron Fist chi strike into', attackNoun: 'golden Iron Fist chi strikes', damageKind: 'energy', minLevel: 6, maxLevel: 11 },
+  { name: 'Radar-Sense & Ricochet Billy Clubs', category: 'Street Vigilante', description: 'Fights by hyper-acute sonar radar, banking steel billy clubs off every surface.', flavorVerb: 'banks twin steel billy clubs with radar-sense precision into', attackNoun: 'ricocheting steel billy clubs', damageKind: 'blunt', isRanged: true, minLevel: 5, maxLevel: 9 },
+  { name: 'Vibranium Shield Ricochet', category: 'Tactical', description: 'Hurls an indestructible star-spangled disc that banks through multiple targets.', flavorVerb: 'hurls a spinning vibranium shield in a lethal bank-shot at', attackNoun: 'spinning vibranium shield', damageKind: 'blunt', isRanged: true, minLevel: 6, maxLevel: 10 },
+  { name: 'Khonshu Lunar Crescent Darts', category: 'Lunar Avatar', description: 'Shrouded in spectral silver, hurling razor crescent darts under Khonshu’s gaze.', flavorVerb: 'flings razor-sharp silver crescent darts at', attackNoun: 'silver lunar crescent darts', damageKind: 'slash', isRanged: true, minLevel: 5, maxLevel: 10 },
+  { name: 'Darkforce Dimension Cloak', category: 'Darkforce', description: 'Opens freezing portals to the Darkforce dimension that drain warmth and sight.', flavorVerb: 'unleashes freezing Darkforce void-shadows onto', attackNoun: 'freezing Darkforce shadows', damageKind: 'frost', isRanged: true, minLevel: 6, maxLevel: 10 },
+  { name: 'Lightforce Radiant Daggers', category: 'Lightforce', description: 'Summons searing twin daggers of pure living light that curve toward prey.', flavorVerb: 'hurls homing twin daggers of pure Lightforce at', attackNoun: 'radiant Lightforce daggers', damageKind: 'puncture', isRanged: true, minLevel: 6, maxLevel: 10 },
+  { name: 'Photographic Reflex Mimicry', category: 'Mercenary', description: 'Instantly mirrors any rival’s martial arts stance and turns it against them.', flavorVerb: 'reads and brutally mirrors the fighting style of', attackNoun: 'photographic reflex counter-strikes', damageKind: 'slash', minLevel: 5, maxLevel: 10 },
+  { name: 'Daywalker Dhampir Glaive', category: 'Vampire Hunter', description: 'Combines supernatural dhampir reflexes with a spinning silver-edged glaive.', flavorVerb: 'whirls with dhampir speed, slicing a silver glaive across', attackNoun: 'silver-edged dhampir glaive', damageKind: 'slash', minLevel: 6, maxLevel: 10 },
+  { name: 'Terrigen Seismic Quake-Gauntlets', category: 'Inhuman', description: 'Fires focused seismic resonance waves that buckle rock and shatter bones.', flavorVerb: 'blasts a bone-shattering seismic quake wave into', attackNoun: 'seismic vibration shockwaves', damageKind: 'blunt', isRanged: true, minLevel: 6, maxLevel: 11 },
+  { name: 'Bionic Cyber-Arm Arsenal', category: 'Super-Ops', description: 'Titanium hydraulic cyber-arm delivers crushing grabs and precision counter-shots.', flavorVerb: 'slams a titanium hydraulic cyber-arm into', attackNoun: 'bionic titanium cyber-arm', damageKind: 'blunt', minLevel: 5, maxLevel: 10 },
+  { name: 'Quantum Energy Bands', category: 'Cosmic Artifact', description: 'Twin alien wristbands forge blazing golden quantum hammers and energy beams.', flavorVerb: 'projects blazing golden quantum energy blasts at', attackNoun: 'golden quantum energy blasts', damageKind: 'energy', isRanged: true, minLevel: 8, maxLevel: 12 },
+  { name: 'Nova-Force Gravimetric Beam', category: 'Nova Corps', description: 'Harnesses the Xandarian Worldmind to fire star-hot gravimetric rays.', flavorVerb: 'rockets forward firing a blazing Nova-Force gravimetric beam at', attackNoun: 'Nova-Force gravimetric beams', damageKind: 'energy', isRanged: true, minLevel: 8, maxLevel: 12 },
+  { name: 'Wasp Wings & Bio-Electric Stings', category: 'Quantum Tech', description: 'Darts through the air at miniature scale, firing blistering bio-electric stings.', flavorVerb: 'darts through the air unleashing rapid bio-electric wasp stings at', attackNoun: 'bio-electric wasp stings', damageKind: 'electric', isRanged: true, minLevel: 5, maxLevel: 9 },
+  { name: 'Mercenary Healing & Twin Katanas', category: 'Mutate Merc', description: 'Unkillable healing factor paired with chaotic twin katana flurries and grenades.', flavorVerb: 'charges recklessly with spinning twin katanas at', attackNoun: 'chaotic mercenary katanas', damageKind: 'slash', minLevel: 6, maxLevel: 10 },
 ];
 
 const DC_POWERS: PowerTemplate[] = [
-  { name: 'Solar-Charged Kryptonian Physiology', category: 'Kryptonian', description: 'Heat vision, freeze breath, flight, and titanic strength under yellow sun.', flavorVerb: 'sears with crimson heat vision at', minLevel: 10, maxLevel: 12 },
-  { name: 'Speed Force Conduit', category: 'Speedster', description: 'Generates crackling golden lightning while moving at relativistic speed.', flavorVerb: 'delivers an infinite-mass Speed Force strike to', minLevel: 8, maxLevel: 12 },
-  { name: 'Amazonian Demigod Prowess', category: 'Olympian', description: 'Bracelets deflect strikes while divine strength overwhelms rivals.', flavorVerb: 'charges with Amazonian fury into', minLevel: 8, maxLevel: 11 },
-  { name: 'Atlantean Hydrokinesis', category: 'Atlantean', description: 'Commands crushing ocean currents and superhuman aquatic resilience.', flavorVerb: 'calls a crushing hydro-surge against', minLevel: 7, maxLevel: 11 },
-  { name: 'Martian Density & Telepathy', category: 'Martian', description: 'Phases through blows, shifts shape, and assaults minds.', flavorVerb: 'phases through guard to slam', minLevel: 8, maxLevel: 12 },
-  { name: 'Backwards Spellcraft', category: 'Homo Magi', description: 'Speaks inverted incantations that twist reality on command.', flavorVerb: 'casts an inverted arcane bolt at', minLevel: 6, maxLevel: 11 },
-  { name: 'Cybernetic Mother-Box Frame', category: 'Cyborg', description: 'Deploys white-noise sonic cannons and instant tactical targeting.', flavorVerb: 'fires a booming sonic cannon at', minLevel: 6, maxLevel: 10 },
-  { name: 'Starbolt Tamaranean Energy', category: 'Cosmic', description: 'Hurls blazing emerald starbolts while soaring effortlessly overhead.', flavorVerb: 'launches blazing green starbolts at', minLevel: 6, maxLevel: 10 },
-  { name: 'Living Shadow Portalcraft', category: 'Dark Magic', description: 'Summons spectral dark-energy tendrils from solid shadow.', flavorVerb: 'ensnares with living shadow tendrils', minLevel: 7, maxLevel: 11 },
-  { name: 'Beast Morphing', category: 'Metamorph', description: 'Transforms instantaneously into emerald apex predators.', flavorVerb: 'morphs into a charging predator against', minLevel: 5, maxLevel: 9 },
-  { name: 'Canary Cry', category: 'Metahuman', description: 'Shatters ear drums and cover with ultrasonic shockwaves.', flavorVerb: 'unleashes a shattering Canary Cry at', minLevel: 5, maxLevel: 9 },
-  { name: 'Ninth-Level Tactician', category: 'Peak Human', description: 'Out-thinks superhumans with smoke pellets and counter-traps.', flavorVerb: 'outmaneuvers and counters', minLevel: 2, maxLevel: 6 },
+  { name: 'Solar-Charged Kryptonian Physiology', category: 'Kryptonian', description: 'Heat vision, freeze breath, flight, and titanic strength under yellow sun.', flavorVerb: 'sears with blinding crimson heat vision at', attackNoun: 'Kryptonian heat vision and solar strength', damageKind: 'burn', isRanged: true, minLevel: 10, maxLevel: 12 },
+  { name: 'Speed Force Conduit', category: 'Speedster', description: 'Generates crackling golden lightning while moving at relativistic speed.', flavorVerb: 'delivers a crackling infinite-mass Speed Force strike to', attackNoun: 'Speed Force lightning strikes', damageKind: 'electric', minLevel: 8, maxLevel: 12 },
+  { name: 'Amazonian Demigod Prowess', category: 'Olympian', description: 'Bracelets deflect strikes while divine strength and golden lasso overwhelm rivals.', flavorVerb: 'charges with Olympian fury and divine shockwaves into', attackNoun: 'Amazonian bracer shockwaves', damageKind: 'blunt', minLevel: 8, maxLevel: 11 },
+  { name: 'Atlantean Hydrokinesis', category: 'Atlantean', description: 'Commands crushing ocean currents and superhuman aquatic resilience.', flavorVerb: 'calls a crushing high-pressure hydro-surge against', attackNoun: 'Atlantean hydro-surges', damageKind: 'blunt', isRanged: true, minLevel: 7, maxLevel: 11 },
+  { name: 'Martian Density & Telepathy', category: 'Martian', description: 'Phases through blows, shifts into apex forms, and assaults minds with Martian vision.', flavorVerb: 'phases through guard and blasts Martian psychic force into', attackNoun: 'Martian psychic and density strikes', damageKind: 'psychic', isRanged: true, minLevel: 8, maxLevel: 12 },
+  { name: 'Backwards Spellcraft', category: 'Homo Magi', description: 'Speaks inverted incantations that conjure lightning, binding chains, and arcane fire.', flavorVerb: 'chants an inverted incantation blasting arcane bolts at', attackNoun: 'backwards Homo Magi spells', damageKind: 'energy', isRanged: true, minLevel: 6, maxLevel: 11 },
+  { name: 'Cybernetic Mother-Box Frame', category: 'Cyborg', description: 'Deploys white-noise sonic cannons and instant Apokoliptian targeting.', flavorVerb: 'fires a booming Mother-Box white-noise sonic cannon at', attackNoun: 'Mother-Box white-noise cannons', damageKind: 'energy', isRanged: true, minLevel: 6, maxLevel: 10 },
+  { name: 'Starbolt Tamaranean Energy', category: 'Cosmic', description: 'Hurls blazing emerald starbolts while soaring effortlessly overhead.', flavorVerb: 'launches blazing emerald Tamaranean starbolts at', attackNoun: 'emerald Tamaranean starbolts', damageKind: 'burn', isRanged: true, minLevel: 6, maxLevel: 10 },
+  { name: 'Living Shadow Portalcraft', category: 'Dark Magic', description: 'Summons spectral dark-energy tendrils and raven constructs from solid shadow.', flavorVerb: 'unleashes crushing dark-energy shadow tendrils onto', attackNoun: 'living dark-energy tendrils', damageKind: 'psychic', isRanged: true, minLevel: 7, maxLevel: 11 },
+  { name: 'Beast Morphing', category: 'Metamorph', description: 'Transforms instantaneously into emerald apex predators, rhinos, and dinosaurs.', flavorVerb: 'morphs instantaneously into a charging emerald apex beast against', attackNoun: 'shapeshifted apex-predator fangs', damageKind: 'slash', minLevel: 5, maxLevel: 9 },
+  { name: 'Canary Cry', category: 'Metahuman', description: 'Shatters bone, stone, and eardrums with focused ultrasonic shockwaves.', flavorVerb: 'unleashes an ear-splitting ultrasonic Canary Cry at', attackNoun: 'ultrasonic Canary Cry', damageKind: 'energy', isRanged: true, minLevel: 5, maxLevel: 9 },
+  { name: 'Ninth-Level Tactician', category: 'Peak Human', description: 'Out-thinks superhumans with smoke pellets, shock traps, and surgical counter-strikes.', flavorVerb: 'springs a tactical shock-trap and counter-strike against', attackNoun: 'tactical gadgets and counter-traps', damageKind: 'blunt', minLevel: 3, maxLevel: 7 },
+  { name: 'Shazam Living Lightning', category: 'Magic Champion', description: 'Calls down deafening wizard lightning bolts paired with the strength of Hercules.', flavorVerb: 'shouts a thunderous magic word calling living lightning onto', attackNoun: 'magical Shazam lightning', damageKind: 'electric', isRanged: true, minLevel: 9, maxLevel: 12 },
+  { name: 'Blue Beetle Alien Scarab', category: 'Reach Tech', description: 'Symbiotic Reach exo-armor morphs instantly into plasma blades and sonic cannons.', flavorVerb: 'morphs alien Scarab armor into blazing plasma blades against', attackNoun: 'Reach Scarab plasma blades', damageKind: 'slash', isRanged: true, minLevel: 7, maxLevel: 11 },
+  { name: 'Nth-Metal Wings & Gravity Mace', category: 'Thanagarian', description: 'Dives on soaring wings wielding an anti-gravity Nth-Metal mace that disrupts magic.', flavorVerb: 'dives from above swinging an Nth-Metal gravity mace at', attackNoun: 'Nth-Metal gravity mace', damageKind: 'blunt', minLevel: 6, maxLevel: 11 },
+  { name: 'Doctor Fate Order Sorcery', category: 'Lord of Order', description: 'Channels the golden Helmet of Fate to fire ankh beams and astral bindings.', flavorVerb: 'conjures blazing golden Order ankh beams against', attackNoun: 'golden Order sorcery beams', damageKind: 'energy', isRanged: true, minLevel: 9, maxLevel: 12 },
+  { name: 'Firestorm Nuclear Transmutation', category: 'Nuclear Matrix', description: 'Fires searing atomic fusion blasts and transmutes surrounding matter into traps.', flavorVerb: 'blasts searing nuclear fusion energy straight into', attackNoun: 'nuclear fusion blasts', damageKind: 'burn', isRanged: true, minLevel: 8, maxLevel: 12 },
+  { name: 'Captain Atom Quantum Field', category: 'Quantum', description: 'Liquid-silver Dilustel skin vents blinding quantum-nuclear radiation blasts.', flavorVerb: 'discharges a blinding silver quantum-nuclear blast at', attackNoun: 'silver quantum energy blasts', damageKind: 'energy', isRanged: true, minLevel: 9, maxLevel: 12 },
+  { name: 'Plastic-Body Elastic Morphing', category: 'Metamorph', description: 'Shifts a nigh-indestructible rubberized body into colossal mallets and snares.', flavorVerb: 'morphs limbs into a giant rebounding mallet to flatten', attackNoun: 'shapeshifted elastic mallets', damageKind: 'blunt', minLevel: 6, maxLevel: 10 },
+  { name: 'Bio-Belt Subatomic Shrinking', category: 'Micro-Tech', description: 'Shrinks to microscopic size while keeping full-mass momentum for blinding ambushes.', flavorVerb: 'shrinks out of sight and rockets a full-mass micro-strike into', attackNoun: 'subatomic full-mass strikes', damageKind: 'blunt', minLevel: 5, maxLevel: 10 },
+  { name: 'T-Sphere Tactical Drones', category: 'Genius Tech', description: 'Commands orbiting matte-black T-Spheres that fire concussive lasers and holo-decoys.', flavorVerb: 'directs orbiting T-Sphere drones to fire precision lasers at', attackNoun: 'orbiting T-Sphere laser drones', damageKind: 'energy', isRanged: true, minLevel: 6, maxLevel: 10 },
+  { name: 'Tantu Totem Spirit Channeling', category: 'Mystic Totem', description: 'Calls upon the animal kingdom’s spirits for rhino force, cheetah speed, and eagle talons.', flavorVerb: 'channels glowing animal totem spirits to tear into', attackNoun: 'Tantu Totem spirit strikes', damageKind: 'slash', minLevel: 6, maxLevel: 10 },
+  { name: 'Electromagnetic Static Surge', category: 'Bang Baby', description: 'Rides magnetized metal discs while hurling crackling blue electromagnetic lightning.', flavorVerb: 'hurls crackling arcs of electromagnetic static into', attackNoun: 'electromagnetic static arcs', damageKind: 'electric', isRanged: true, minLevel: 6, maxLevel: 10 },
+  { name: 'Parliament of the Green Avatar', category: 'Elemental Plant', description: 'Commands towering thorny roots, strangling vines, and toxic fungal clouds.', flavorVerb: 'erupts towering iron-hard thorny vines beneath', attackNoun: 'thorny Parliament of the Green vines', damageKind: 'puncture', isRanged: true, minLevel: 8, maxLevel: 12 },
+  { name: 'Absolute-Zero Cold Gun', category: 'Rogue Tech', description: 'Fires an absolute-zero cryo-beam that halts atomic motion and shatters limbs.', flavorVerb: 'blasts an absolute-zero freeze beam straight into', attackNoun: 'absolute-zero Cold Gun', damageKind: 'frost', isRanged: true, minLevel: 5, maxLevel: 10 },
+  { name: 'Pyrotechnic Thermite Flamethrower', category: 'Rogue Tech', description: 'Sweeps industrial white-hot thermite fire capable of melting concrete.', flavorVerb: 'sweeps a blinding torrent of thermite fire across', attackNoun: 'thermite flamethrower jets', damageKind: 'burn', isRanged: true, minLevel: 5, maxLevel: 9 },
+  { name: 'Mirror-Dimension Slipstream', category: 'Rogue Tech', description: 'Steps out of puddles and shards firing razor-sharp prismatic mirror lasers.', flavorVerb: 'emerges from a gleaming reflection firing mirror-lasers at', attackNoun: 'prismatic mirror-dimension lasers', damageKind: 'energy', isRanged: true, minLevel: 5, maxLevel: 10 },
+  { name: 'Apokoliptian Omega Beams', category: 'New God', description: 'Unleashes zigzagging crimson disintegration rays that lock onto fleeing targets.', flavorVerb: 'fires zigzagging crimson Omega Beams straight through', attackNoun: 'crimson Omega Beams', damageKind: 'burn', isRanged: true, minLevel: 10, maxLevel: 12 },
+  { name: 'Czarnian Hook-Chain & Regeneration', category: 'Bounty Hunter', description: 'Fights with savage Czarnian strength, instant healing, and a heavy hooked chain.', flavorVerb: 'whips a heavy Czarnian hooked chain straight into', attackNoun: 'Czarnian hooked chain', damageKind: 'slash', isRanged: true, minLevel: 7, maxLevel: 11 },
+  { name: 'Emerald Trick-Arrow Quiver', category: 'Marksman', description: 'Looses boxing-glove, cryogenic, shock-net, and explosive trick arrows in rapid fire.', flavorVerb: 'fires a rapid volley of emerald trick arrows into', attackNoun: 'emerald trick arrows', damageKind: 'puncture', isRanged: true, minLevel: 4, maxLevel: 8 },
+  { name: 'Red-Sun & Kryptonite Gauntlets', category: 'Metahuman Hunter', description: 'Powered armored gauntlets laced with red-solar emitters and radiation disruptors.', flavorVerb: 'slams radiation-charged power gauntlets into', attackNoun: 'radiation-charged power gauntlets', damageKind: 'energy', minLevel: 6, maxLevel: 10 },
+  { name: 'Hellblazer Occult Sigilcraft', category: 'Occultist', description: 'Triggers glowing occult binding sigils, cursed hellfire bursts, and demon wards.', flavorVerb: 'detonates a blazing occult binding sigil beneath', attackNoun: 'cursed occult sigil blasts', damageKind: 'burn', isRanged: true, minLevel: 5, maxLevel: 10 },
+  { name: 'Etrigan Brimstone Hellfire', category: 'Demon-Bound', description: 'Breathes roaring demonic brimstone flames backed by horned infernal claws.', flavorVerb: 'exhales a roaring wave of demonic brimstone fire over', attackNoun: 'demonic brimstone hellfire', damageKind: 'burn', isRanged: true, minLevel: 7, maxLevel: 11 },
+  { name: 'Gravity-Belt Flight & Star-Rod', category: 'Cosmic Legacy', description: 'Soars on cosmic currents wielding a blazing golden Star-Rod of stellar energy.', flavorVerb: 'sweeps a blazing golden Star-Rod discharging cosmic blasts at', attackNoun: 'cosmic Star-Rod blasts', damageKind: 'energy', isRanged: true, minLevel: 6, maxLevel: 10 },
 ];
 
 const ELEMENTAL_POWERS: PowerTemplate[] = [
-  { name: 'Firebending', category: 'Fire Nation', description: 'Generates blinding jets of solar flame and scorching fire-whips.', flavorVerb: 'unleashes roaring arcs of fire at', minLevel: 5, maxLevel: 11, elementType: 'Fire' },
-  { name: 'Lightning Generation', category: 'Master Fire', description: 'Separates yin and yang chi to fire lethal bolts of azure lightning.', flavorVerb: 'channels cold-blooded blue lightning into', minLevel: 8, maxLevel: 12, elementType: 'Lightning' },
-  { name: 'Waterbending', category: 'Water Tribe', description: 'Shapes liquid currents into razor ice-discs and healing streams.', flavorVerb: 'whips freezing ice-blades toward', minLevel: 5, maxLevel: 11, elementType: 'Water' },
-  { name: 'Bloodbending Mastery', category: 'Forbidden Water', description: 'Twists the water inside living rivals under dark skies.', flavorVerb: 'seizes control of the stance of', minLevel: 9, maxLevel: 12, elementType: 'Water' },
-  { name: 'Earthbending', category: 'Earth Kingdom', description: 'Launches seismic rock pillars and wraps limbs in stone armor.', flavorVerb: 'hurls jagged seismic boulders at', minLevel: 5, maxLevel: 11, elementType: 'Earth' },
-  { name: 'Metalbending', category: 'Master Earth', description: 'Senses trace earth impurities to whip steel cables and shred armor.', flavorVerb: 'snaps twisted steel bands around', minLevel: 7, maxLevel: 12, elementType: 'Metal' },
-  { name: 'Lavabending', category: 'Rare Earth', description: 'Superheats bedrock into spinning discs of molten magma.', flavorVerb: 'hurls a glowing shuriken of molten lava at', minLevel: 8, maxLevel: 12, elementType: 'Lava' },
-  { name: 'Airbending', category: 'Air Nomads', description: 'Evades attacks on air scooters and blasts hurricane gusts.', flavorVerb: 'blasts a slicing cyclone of wind at', minLevel: 5, maxLevel: 11, elementType: 'Air' },
-  { name: 'Spirit-Energy Bending', category: 'Avatar Lineage', description: 'Channels raw harmonic light capable of overpowering rival elements.', flavorVerb: 'unleashes blinding harmonic spirit-energy at', minLevel: 9, maxLevel: 12, elementType: 'Spirit' },
-  { name: 'Chi-Blocking Acrobatics', category: 'Non-Bender', description: 'No bending—but lightning-fast nerve strikes paralyze benders mid-stance.', flavorVerb: 'strikes vital chi pressure-points on', minLevel: 3, maxLevel: 8, elementType: 'Chi' },
+  { name: 'Firebending', category: 'Fire Nation', description: 'Generates blinding jets of solar flame and scorching fire-whips.', flavorVerb: 'unleashes roaring arcs of firebending flame at', attackNoun: 'roaring firebending flames', damageKind: 'burn', isRanged: true, minLevel: 5, maxLevel: 11, elementType: 'Fire' },
+  { name: 'Lightning Generation', category: 'Master Fire', description: 'Separates yin and yang chi to fire lethal bolts of azure lightning.', flavorVerb: 'channels cold-blooded azure lightning into', attackNoun: 'generated azure lightning', damageKind: 'electric', isRanged: true, minLevel: 8, maxLevel: 12, elementType: 'Lightning' },
+  { name: 'Waterbending', category: 'Water Tribe', description: 'Shapes liquid currents into razor ice-discs and crushing water whips.', flavorVerb: 'whips razor-sharp waterbending ice blades toward', attackNoun: 'razor waterbending ice blades', damageKind: 'frost', isRanged: true, minLevel: 5, maxLevel: 11, elementType: 'Water' },
+  { name: 'Bloodbending Mastery', category: 'Forbidden Water', description: 'Twists the water inside living rivals to wrench and break their bodies.', flavorVerb: 'seizes and violently twists the body of', attackNoun: 'forbidden bloodbending grip', damageKind: 'psychic', isRanged: true, minLevel: 9, maxLevel: 12, elementType: 'Water' },
+  { name: 'Earthbending', category: 'Earth Kingdom', description: 'Launches seismic rock pillars and wraps limbs in crushing stone armor.', flavorVerb: 'hurls jagged seismic boulders and stone pillars at', attackNoun: 'earthbent seismic boulders', damageKind: 'blunt', isRanged: true, minLevel: 5, maxLevel: 11, elementType: 'Earth' },
+  { name: 'Metalbending', category: 'Master Earth', description: 'Senses trace earth impurities to whip steel cables and shred armor.', flavorVerb: 'whips razor-taut metalbent steel cables across', attackNoun: 'metalbent steel cables', damageKind: 'slash', isRanged: true, minLevel: 7, maxLevel: 12, elementType: 'Metal' },
+  { name: 'Lavabending', category: 'Rare Earth', description: 'Superheats bedrock into spinning discs of molten magma.', flavorVerb: 'hurls a spinning shuriken of molten lava at', attackNoun: 'molten lavabending magma', damageKind: 'burn', isRanged: true, minLevel: 8, maxLevel: 12, elementType: 'Lava' },
+  { name: 'Airbending', category: 'Air Nomads', description: 'Evades attacks on air scooters and blasts slicing hurricane gusts.', flavorVerb: 'blasts a slicing cyclone of compressed air into', attackNoun: 'slicing airbending cyclones', damageKind: 'blunt', isRanged: true, minLevel: 5, maxLevel: 11, elementType: 'Air' },
+  { name: 'Spirit-Energy Bending', category: 'Avatar Lineage', description: 'Channels raw harmonic light capable of overpowering rival elements.', flavorVerb: 'unleashes a blinding beam of harmonic spirit-energy at', attackNoun: 'harmonic spirit-energy beams', damageKind: 'energy', isRanged: true, minLevel: 9, maxLevel: 12, elementType: 'Spirit' },
+  { name: 'Chi-Blocking Acrobatics', category: 'Non-Bender', description: 'No bending—but lightning-fast nerve strikes paralyze benders mid-stance.', flavorVerb: 'strikes vital nerve pressure-points with chi-blocking precision on', attackNoun: 'chi-blocking nerve strikes', damageKind: 'blunt', minLevel: 3, maxLevel: 8, elementType: 'Chi' },
 ];
 
 const SPIDERMAN_POWERS: PowerTemplate[] = [
-  { name: 'Radioactive Spider-Sense & Wall-Crawling', category: 'Spider-Totem', description: 'Precognitive danger tingles, proportional spider strength, and acrobatic grace.', flavorVerb: 'vaults off walls with spider-agility against', minLevel: 7, maxLevel: 11 },
-  { name: 'Bio-Electric Venom Blast & Camouflage', category: 'Spider-Totem', description: 'Turns invisibly translucent and discharges paralyzing bio-electricity.', flavorVerb: 'uncloaks and delivers a bio-electric Venom Strike to', minLevel: 7, maxLevel: 12 },
-  { name: 'Black Symbiote Suit', category: 'Symbiote', description: 'Living alien suit amplifying aggression, reach, and durability.', flavorVerb: 'slams writhing symbiote coils into', minLevel: 8, maxLevel: 12 },
-  { name: 'Goblin Formula & Glider Instincts', category: 'Oscorp Serum', description: 'Maniacal strength, razor reflexes, and high-speed aerial bombs.', flavorVerb: 'swoops in with Oscorp fury against', minLevel: 6, maxLevel: 10 },
-  { name: 'Mechanical Tentacle Harness', category: 'Oscorp Tech', description: 'Four neural-linked titanium arms crush walls and parry blows.', flavorVerb: 'whips titanium actuator arms at', minLevel: 6, maxLevel: 10 },
-  { name: 'Electro-Static Surge', category: 'High-Voltage', description: 'Rides NYC power grids and arcs blinding blue bolts.', flavorVerb: 'discharges a transformer-level lightning bolt at', minLevel: 6, maxLevel: 11 },
-  { name: 'Sand-Particle Morphing', category: 'Elemental Rogue', description: 'Dissolves into swirling grit and forms colossal sandstone hammers.', flavorVerb: 'slams a massive sand-hammer into', minLevel: 6, maxLevel: 10 },
-  { name: 'Daily Bugle Street Survivor', category: 'Street-Level', description: 'Unpowered New Yorker with grit, fire escapes, and sharp eyes.', flavorVerb: 'scraps fiercely with', minLevel: 1, maxLevel: 5 },
+  { name: 'Radioactive Spider-Sense & Web-Shooters', category: 'Spider-Totem', description: 'Precognitive danger tingles, proportional spider strength, and high-tensile web-shooters.', flavorVerb: 'vaults off walls firing web-lines and spider-strength strikes at', attackNoun: 'spider-strength strikes and web-shooters', damageKind: 'blunt', isRanged: true, minLevel: 7, maxLevel: 11 },
+  { name: 'Bio-Electric Venom Blast & Camouflage', category: 'Spider-Totem', description: 'Turns invisibly translucent and discharges paralyzing bio-electricity.', flavorVerb: 'uncloaks and delivers a crackling bio-electric Venom Blast to', attackNoun: 'bio-electric Venom Blasts', damageKind: 'electric', minLevel: 7, maxLevel: 12 },
+  { name: 'Black Symbiote Suit', category: 'Symbiote', description: 'Living alien suit amplifying aggression, razor tendrils, and brutal durability.', flavorVerb: 'slams writhing razor-edged symbiote coils into', attackNoun: 'black symbiote tendrils', damageKind: 'slash', minLevel: 8, maxLevel: 12 },
+  { name: 'Goblin Formula & Pumpkin Bombs', category: 'Oscorp Serum', description: 'Maniacal strength, razor reflexes, and whistling incendiary pumpkin bombs.', flavorVerb: 'swoops in hurling explosive Goblin pumpkin bombs at', attackNoun: 'explosive Goblin pumpkin bombs', damageKind: 'burn', isRanged: true, minLevel: 6, maxLevel: 10 },
+  { name: 'Mechanical Tentacle Harness', category: 'Oscorp Tech', description: 'Four neural-linked titanium actuator arms crush concrete and rip through cover.', flavorVerb: 'whips four crushing titanium mechanical tentacles at', attackNoun: 'titanium mechanical tentacles', damageKind: 'blunt', isRanged: true, minLevel: 6, maxLevel: 10 },
+  { name: 'Electro-Static Surge', category: 'High-Voltage', description: 'Rides NYC power grids and arcs blinding transformer-level lightning bolts.', flavorVerb: 'discharges a blinding high-voltage lightning arc into', attackNoun: 'high-voltage Electro-Static arcs', damageKind: 'electric', isRanged: true, minLevel: 6, maxLevel: 11 },
+  { name: 'Sand-Particle Morphing', category: 'Elemental Rogue', description: 'Dissolves into swirling grit and forms colossal hardened sandstone hammers.', flavorVerb: 'slams a massive morphing sandstone hammer into', attackNoun: 'morphing sandstone hammers', damageKind: 'blunt', minLevel: 6, maxLevel: 10 },
+  { name: 'Daily Bugle Street Survivor', category: 'Street-Level', description: 'Unpowered New Yorker with fire-escape savvy, gritty brawling, and sharp timing.', flavorVerb: 'scraps with gritty NYC street-fighting combos against', attackNoun: 'gritty street-survivor strikes', damageKind: 'blunt', minLevel: 2, maxLevel: 6 },
 ];
 
 const BATMAN_POWERS: PowerTemplate[] = [
-  { name: 'League of Shadows Ninjutsu', category: 'Vigilante Master', description: 'Silent rooftop ambushes, smoke bombs, and surgical hand-to-hand takedowns.', flavorVerb: 'drops from Gotham shadows onto', minLevel: 6, maxLevel: 10 },
-  { name: 'WayneTech Utility Arsenal', category: 'Gadgeteer', description: 'Grapple lines, thermal lenses, and electrified batarang precision.', flavorVerb: 'deploys tactical WayneTech gadgets against', minLevel: 6, maxLevel: 10 },
-  { name: 'Venom-Pump Super Strength', category: 'Chem-Enhanced', description: 'Emerald combat serum surges raw bone-breaking strength.', flavorVerb: 'triggers a surge of Venom strength to crush', minLevel: 7, maxLevel: 11 },
-  { name: 'Fear-Toxin Alchemy', category: 'Rogue Chemist', description: 'Releases nightmare gas causing rivals to hallucinate their worst terrors.', flavorVerb: 'blinds with hallucination gas', minLevel: 5, maxLevel: 9 },
-  { name: 'Botanical Pheromone Control', category: 'Bio-Rogue', description: 'Summons strangling Gotham greenhouse vines and hypnotic toxins.', flavorVerb: 'commands thorny Gotham vines to ensnare', minLevel: 6, maxLevel: 10 },
-  { name: 'Sub-Zero Cryo Engineering', category: 'Cryo-Tech', description: 'Reinforced thermal suit paired with flash-freeze blasts.', flavorVerb: 'coats the ground in brittle ice beneath', minLevel: 5, maxLevel: 9 },
-  { name: 'Lazarus Pit Resilience', category: 'Al Ghul', description: 'Supernatural poise, master swordsmanship, and rapid recovery.', flavorVerb: 'strikes with ancient assassin precision at', minLevel: 6, maxLevel: 10 },
-  { name: 'Gotham Alley Brawler', category: 'Street-Level', description: 'Pure Crime Alley toughness and ruthless survival instinct.', flavorVerb: 'corners in the wet alleyways', minLevel: 2, maxLevel: 6 },
+  { name: 'League of Shadows Ninjutsu', category: 'Vigilante Master', description: 'Silent rooftop ambushes, smoke bombs, and surgical shadow-assassin takedowns.', flavorVerb: 'drops from Gotham shadows with lethal League of Shadows ninjutsu onto', attackNoun: 'League of Shadows ninjutsu strikes', damageKind: 'slash', minLevel: 6, maxLevel: 10 },
+  { name: 'WayneTech Utility Arsenal', category: 'Gadgeteer', description: 'Grapple lines, explosive gel, and razor-edged electrified batarangs.', flavorVerb: 'whips electrified WayneTech batarangs and grapple lines at', attackNoun: 'electrified WayneTech batarangs', damageKind: 'slash', isRanged: true, minLevel: 6, maxLevel: 10 },
+  { name: 'Venom-Pump Super Strength', category: 'Chem-Enhanced', description: 'Emerald combat serum surges raw bone-breaking, spine-shattering strength.', flavorVerb: 'triggers a surge of emerald Venom strength to crush', attackNoun: 'Venom-juiced bone-crushing strength', damageKind: 'blunt', minLevel: 7, maxLevel: 11 },
+  { name: 'Fear-Toxin Alchemy', category: 'Rogue Chemist', description: 'Releases nightmare gas and scythe-like injectors that paralyze victims in terror.', flavorVerb: 'blasts choking clouds of nightmare Fear-Toxin into', attackNoun: 'nightmare Fear-Toxin gas', damageKind: 'toxic', isRanged: true, minLevel: 5, maxLevel: 9 },
+  { name: 'Botanical Pheromone Control', category: 'Bio-Rogue', description: 'Summons strangling thorny Gotham vines and lethal botanical toxins.', flavorVerb: 'commands razor-thorned Gotham vines to lash and choke', attackNoun: 'strangling thorny Gotham vines', damageKind: 'toxic', isRanged: true, minLevel: 6, maxLevel: 10 },
+  { name: 'Sub-Zero Cryo Engineering', category: 'Cryo-Tech', description: 'Reinforced thermal suit paired with a devastating flash-freeze cryo-cannon.', flavorVerb: 'fires a shattering sub-zero cryo-cannon blast at', attackNoun: 'sub-zero cryo-cannon blasts', damageKind: 'frost', isRanged: true, minLevel: 5, maxLevel: 9 },
+  { name: 'Lazarus Pit Resilience', category: 'Al Ghul', description: 'Supernatural poise, master Al Ghul blade-work, and rapid recovery.', flavorVerb: 'strikes with ancient Lazarus-forged assassin precision at', attackNoun: 'Al Ghul assassin blade-strikes', damageKind: 'slash', minLevel: 6, maxLevel: 10 },
+  { name: 'Gotham Alley Brawler', category: 'Street-Level', description: 'Pure Crime Alley toughness, brass-knuckle grit, and ruthless survival instinct.', flavorVerb: 'unleashes ruthless Crime Alley brawling combos on', attackNoun: 'Crime Alley brawling strikes', damageKind: 'blunt', minLevel: 2, maxLevel: 6 },
 ];
 
 const MORTAL_KOMBAT_POWERS: PowerTemplate[] = [
-  { name: 'Netherrealm Hellfire', category: 'Shirai Ryu', description: 'Ignites chains and fists in vengeance-fueled spectral flame.', flavorVerb: 'engulfs in Netherrealm hellfire', minLevel: 7, maxLevel: 11 },
-  { name: 'Lin Kuei Cryomancy', category: 'Lin Kuei', description: 'Freezes opponents solid and shatters ice clones in melee.', flavorVerb: 'fires a freezing cryomancer blast at', minLevel: 7, maxLevel: 11 },
-  { name: 'Thunder-God Lightning', category: 'Elder Realm', description: 'Teleports in crackling thunderclaps and unleashes white arcs.', flavorVerb: 'blasts Elder-Realm lightning through', minLevel: 8, maxLevel: 12 },
-  { name: 'Shaolin Dragon Fire', category: 'White Lotus', description: 'Bicycle-kick flurries culminating in blazing dragon fireballs.', flavorVerb: 'launches a Shaolin dragon fireball at', minLevel: 7, maxLevel: 11 },
-  { name: 'Soul-Stealing Sorcery', category: 'Outworld Magic', description: 'Drains emerald spirit energy and mimics fallen fighters.', flavorVerb: 'rips emerald soul-energy from', minLevel: 7, maxLevel: 12 },
-  { name: 'Tarkatan Arm-Blades', category: 'Tarkatan', description: 'Serrated bone blades erupt from both forearms in berserk combos.', flavorVerb: 'slashes wildly with serrated arm-blades at', minLevel: 6, maxLevel: 10 },
-  { name: 'Saurian Acid & Invisibility', category: 'Zaterran', description: 'Shimmers unseen before spitting flesh-melting emerald acid.', flavorVerb: 'spits sizzling corrosive acid at', minLevel: 5, maxLevel: 9 },
-  { name: 'Shadow-Kick Stunt Force', category: 'Earthrealm', description: 'Glowing green kinetic energy wraps fists and acrobatic kicks.', flavorVerb: 'delivers a glowing green shadow-kick to', minLevel: 5, maxLevel: 9 },
+  { name: 'Netherrealm Hellfire', category: 'Shirai Ryu', description: 'Ignites kunai chains and fists in vengeance-fueled spectral Netherrealm flame.', flavorVerb: 'whips a blazing Netherrealm hellfire spear-chain into', attackNoun: 'Netherrealm hellfire chains', damageKind: 'burn', isRanged: true, minLevel: 7, maxLevel: 11 },
+  { name: 'Lin Kuei Cryomancy', category: 'Lin Kuei', description: 'Freezes opponents solid and shatters them with razor Lin Kuei ice blades.', flavorVerb: 'fires a freezing Lin Kuei cryomancer blast and ice blade at', attackNoun: 'Lin Kuei cryomancer ice blades', damageKind: 'frost', isRanged: true, minLevel: 7, maxLevel: 11 },
+  { name: 'Thunder-God Lightning', category: 'Elder Realm', description: 'Teleports in crackling thunderclaps and unleashes blinding Elder-Realm arcs.', flavorVerb: 'blasts roaring Elder-Realm thunder-god lightning through', attackNoun: 'Elder-Realm thunder-god lightning', damageKind: 'electric', isRanged: true, minLevel: 8, maxLevel: 12 },
+  { name: 'Shaolin Dragon Fire', category: 'White Lotus', description: 'Blistering bicycle-kick flurries culminating in blazing dragon fireballs.', flavorVerb: 'launches a blazing Shaolin dragon fireball into', attackNoun: 'Shaolin dragon fireballs', damageKind: 'burn', isRanged: true, minLevel: 7, maxLevel: 11 },
+  { name: 'Soul-Stealing Sorcery', category: 'Outworld Magic', description: 'Drains emerald spirit energy and hurls flaming Outworld soul-skulls.', flavorVerb: 'rips emerald soul-energy and flaming skulls into', attackNoun: 'Outworld soul-stealing sorcery', damageKind: 'psychic', isRanged: true, minLevel: 7, maxLevel: 12 },
+  { name: 'Tarkatan Arm-Blades', category: 'Tarkatan', description: 'Serrated bone blades erupt from both forearms in berserk slashing combos.', flavorVerb: 'slashes wildly with serrated Tarkatan arm-blades at', attackNoun: 'serrated Tarkatan arm-blades', damageKind: 'slash', minLevel: 6, maxLevel: 10 },
+  { name: 'Saurian Acid & Invisibility', category: 'Zaterran', description: 'Shimmers unseen before spitting flesh-melting emerald Zaterran acid.', flavorVerb: 'uncloaks and spits sizzling emerald Saurian acid onto', attackNoun: 'corrosive Saurian acid', damageKind: 'toxic', isRanged: true, minLevel: 5, maxLevel: 9 },
+  { name: 'Shadow-Kick Stunt Force', category: 'Earthrealm', description: 'Glowing green kinetic energy wraps fists and blazing acrobatic shadow-kicks.', flavorVerb: 'launches a glowing emerald shadow-kick straight into', attackNoun: 'emerald shadow-kick force', damageKind: 'blunt', minLevel: 5, maxLevel: 9 },
 ];
 
 interface LanternRingDef {
@@ -131,6 +213,8 @@ interface LanternRingDef {
   emotion: string;
   description: string;
   flavorVerb: string;
+  attackNoun: string;
+  damageKind: PowerDamageKind;
   minLevel: number;
   maxLevel: number;
 }
@@ -142,6 +226,8 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     emotion: 'Willpower',
     description: 'Forges emerald hard-light constructs fueled by unyielding courage and resolve.',
     flavorVerb: 'slams a blazing emerald hard-light construct into',
+    attackNoun: 'emerald hard-light constructs',
+    damageKind: 'energy',
     minLevel: 7,
     maxLevel: 12,
   },
@@ -151,6 +237,8 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     emotion: 'Fear',
     description: 'Channels terrifying amber nightmare constructs fed by the dread of rivals.',
     flavorVerb: 'hurls terrifying yellow fear-constructs at',
+    attackNoun: 'amber fear-light constructs',
+    damageKind: 'energy',
     minLevel: 7,
     maxLevel: 12,
   },
@@ -160,6 +248,8 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     emotion: 'Rage',
     description: 'Ignites boiling crimson plasma fueled by unrelenting fury and vengeance.',
     flavorVerb: 'spews scorching crimson rage-plasma across',
+    attackNoun: 'boiling crimson rage-plasma',
+    damageKind: 'burn',
     minLevel: 7,
     maxLevel: 12,
   },
@@ -169,6 +259,8 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     emotion: 'Hope',
     description: 'Radiates serene sapphire light that shields allies and bolsters resolve.',
     flavorVerb: 'blasts purifying sapphire hope-light at',
+    attackNoun: 'sapphire hope-light blasts',
+    damageKind: 'energy',
     minLevel: 6,
     maxLevel: 11,
   },
@@ -177,7 +269,9 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     corpsName: 'Star Sapphire Ring (Love)',
     emotion: 'Love',
     description: 'Crystallizes fierce violet passion into lethal amethyst tether-constructs.',
-    flavorVerb: 'binds in razor-sharp violet crystal constructs',
+    flavorVerb: 'slashes with razor-sharp violet crystal constructs at',
+    attackNoun: 'violet Star Sapphire crystal constructs',
+    damageKind: 'slash',
     minLevel: 6,
     maxLevel: 11,
   },
@@ -186,7 +280,9 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     corpsName: 'Orange Lantern Ring (Avarice)',
     emotion: 'Greed',
     description: 'Manifests ravenous orange constructs bent on claiming every weapon and life.',
-    flavorVerb: 'unleashes greedy orange energy-phantoms at',
+    flavorVerb: 'unleashes ravenous orange avarice-constructs at',
+    attackNoun: 'orange avarice-light constructs',
+    damageKind: 'energy',
     minLevel: 7,
     maxLevel: 12,
   },
@@ -195,7 +291,9 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     corpsName: 'Indigo Tribe Staff & Ring (Compassion)',
     emotion: 'Compassion',
     description: 'Teleports in indigo flares and channels the light of rival rings nearby.',
-    flavorVerb: 'channels an indigo teleport-strike against',
+    flavorVerb: 'blinks in an indigo flare discharging staff-light into',
+    attackNoun: 'indigo light-staff blasts',
+    damageKind: 'energy',
     minLevel: 6,
     maxLevel: 11,
   },
@@ -205,6 +303,8 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     emotion: 'Life',
     description: 'An extraordinarily rare incandescent ring commanding the full emotional spectrum.',
     flavorVerb: 'unleashes blinding prismatic White-Light energy at',
+    attackNoun: 'prismatic White Lantern light',
+    damageKind: 'energy',
     minLevel: 10,
     maxLevel: 12,
   },
@@ -213,11 +313,61 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     corpsName: 'Black Lantern Ring (Death)',
     emotion: 'Death',
     description: 'Pulses with cold necrotic blackness that drains warmth from living hearts.',
-    flavorVerb: 'lashes with chilling Black-Lantern tendrils at',
+    flavorVerb: 'lashes with chilling Black-Lantern necrotic tendrils at',
+    attackNoun: 'Black Lantern necrotic tendrils',
+    damageKind: 'psychic',
     minLevel: 9,
     maxLevel: 12,
   },
 };
+
+const POWER_PROFILE_BY_NAME: Record<string, Omit<PowerCombatProfile, 'level'>> = (() => {
+  const map: Record<string, Omit<PowerCombatProfile, 'level'>> = {};
+  const allTemplates = [
+    ...XMEN_POWERS,
+    ...MARVEL_POWERS,
+    ...DC_POWERS,
+    ...ELEMENTAL_POWERS,
+    ...SPIDERMAN_POWERS,
+    ...BATMAN_POWERS,
+    ...MORTAL_KOMBAT_POWERS,
+  ];
+  for (const tpl of allTemplates) {
+    map[tpl.name] = {
+      name: tpl.name,
+      category: tpl.category,
+      flavorVerb: tpl.flavorVerb,
+      attackNoun: tpl.attackNoun,
+      damageKind: tpl.damageKind,
+      isRanged: Boolean(tpl.isRanged),
+    };
+  }
+  for (const ring of Object.values(LANTERN_RINGS)) {
+    map[ring.corpsName] = {
+      name: ring.corpsName,
+      category: `${ring.emotion} Spectrum`,
+      flavorVerb: ring.flavorVerb,
+      attackNoun: ring.attackNoun,
+      damageKind: ring.damageKind,
+      isRanged: true,
+    };
+  }
+  return map;
+})();
+
+/**
+ * Returns the combat profile for a tribute's assigned superpower / Lantern ring / ability gimmick,
+ * or null if the tribute does not have a superpower/gimmick (e.g. classic arena or Hogwarts House tag).
+ */
+export function getPowerCombatProfile(t: TributeState): PowerCombatProfile | null {
+  if (!t.powerName) return null;
+  const base = POWER_PROFILE_BY_NAME[t.powerName];
+  if (!base) return null;
+  return {
+    ...base,
+    level: t.powerLevel ?? 0,
+  };
+}
 
 function pickLanternRing(t: TributeState, rng: () => number): LanternRingDef {
   // Rare White or Black ring (4% each for extreme personalities)

@@ -106,6 +106,7 @@ import { REALISTIC_BIOME_BANNER_MAP } from './banners/realisticBiomeBannerRegist
 
 interface PhaseBannerVisualProps {
   page: SimulationPage;
+  expanded?: boolean;
 }
 
 type BannerKind =
@@ -607,6 +608,7 @@ export interface BannerPreviewByKeyProps {
   activeWeather?: PageWeatherState;
   showEffects?: boolean;
   arenaThemeId?: ArenaThemeId;
+  expanded?: boolean;
   className?: string;
 }
 
@@ -618,6 +620,7 @@ export const BannerPreviewByKey: React.FC<BannerPreviewByKeyProps> = ({
   activeWeather,
   showEffects = false,
   arenaThemeId,
+  expanded = false,
   className,
 }) => {
   const [savedStyle] = useBannerStyle();
@@ -638,13 +641,17 @@ export const BannerPreviewByKey: React.FC<BannerPreviewByKeyProps> = ({
           activeWeather={activeWeather}
           arenaThemeId={arenaThemeId}
           variant="banner"
+          expanded={expanded}
         />
       )}
     </div>
   );
 };
 
-export const PhaseBannerVisual: React.FC<PhaseBannerVisualProps> = ({ page }) => {
+export const PhaseBannerVisual: React.FC<PhaseBannerVisualProps> = ({
+  page,
+  expanded = false,
+}) => {
   const [bannerStyle] = useBannerStyle();
   const kind = resolveBannerKind(page);
   const theme = getArenaTheme(page.arenaThemeId);
@@ -676,6 +683,7 @@ export const PhaseBannerVisual: React.FC<PhaseBannerVisualProps> = ({ page }) =>
         }
         arenaThemeId={page.arenaThemeId}
         variant="banner"
+        expanded={expanded}
       />
     </div>
   );

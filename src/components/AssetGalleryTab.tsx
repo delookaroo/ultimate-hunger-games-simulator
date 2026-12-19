@@ -3,6 +3,8 @@ import {
   CloudRain,
   Image as ImageIcon,
   Layers,
+  Maximize2,
+  Minimize2,
   Moon,
   Palette,
   Play,
@@ -17,7 +19,7 @@ import {
 import { ARENA_THEMES, ARENA_THEME_LIST } from '../engine/arenaThemes';
 import { BIOME_CATEGORIES, getBiomeCatalogMeta } from '../engine/biomes/biomeCatalog';
 import { GODZILLA_KAIJU_BANNER_META } from '../engine/biomes';
-import { BannerStyle, useBannerStyle } from '../engine/bannerStyle';
+import { BannerStyle, useBannerExpanded, useBannerStyle } from '../engine/bannerStyle';
 import { SITE_THEMES } from '../engine/siteThemes';
 import { SoundCue, soundEngine } from '../engine/soundEffects';
 import type {
@@ -287,6 +289,7 @@ const CARD_GLOW_LEGEND = [
 
 export const AssetGalleryTab: React.FC = () => {
   const [globalBannerStyle, setGlobalBannerStyle] = useBannerStyle();
+  const [bannerExpanded, setBannerExpanded] = useBannerExpanded();
   const [subTab, setSubTab] = useState<AssetSubTab>('banners');
   const [biomeCategory, setBiomeCategory] = useState<'all' | BiomeCategory>('original');
   const [selectedBiome, setSelectedBiome] = useState<ArenaThemeId | 'special'>('classic');
@@ -1114,7 +1117,7 @@ export const AssetGalleryTab: React.FC = () => {
             className="w-full max-w-4xl rounded-xl border border-[#D4AF37]/60 bg-[#0F1419] overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="aspect-[3/1] w-full bg-black">
+            <div className={`${bannerExpanded ? 'aspect-[16/9] max-h-[72vh]' : 'aspect-[3/1]'} w-full bg-black transition-all duration-300`}>
               <BannerPreviewByKey
                 bannerKey={lightbox.key}
                 isNight={previewNight}
@@ -1123,6 +1126,7 @@ export const AssetGalleryTab: React.FC = () => {
                 showEffects={showEffects}
                 activeWeather={buildPreviewWeather(weatherPreset, lightbox)}
                 arenaThemeId={previewArenaId}
+                expanded={bannerExpanded}
               />
             </div>
             <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 border-t border-[#2A3441]">
@@ -1134,6 +1138,24 @@ export const AssetGalleryTab: React.FC = () => {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBannerExpanded(!bannerExpanded)}
+                  aria-expanded={bannerExpanded}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-[#2A3441] bg-[#181F26] text-[#F8FAFC] hover:border-[#D4AF37]/60 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {bannerExpanded ? (
+                    <>
+                      <Minimize2 className="w-3.5 h-3.5 text-[#D4AF37]" />
+                      Collapse
+                    </>
+                  ) : (
+                    <>
+                      <Maximize2 className="w-3.5 h-3.5 text-[#D4AF37]" />
+                      Expand
+                    </>
+                  )}
+                </button>
                 <button
                   type="button"
                   onClick={() =>

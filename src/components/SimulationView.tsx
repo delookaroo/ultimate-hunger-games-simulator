@@ -16,6 +16,8 @@ import {
   HeartCrack,
   Info,
   MapPin,
+  Maximize2,
+  Minimize2,
   Package,
   PawPrint,
   Radio,
@@ -41,6 +43,7 @@ import {
 } from '../engine/types';
 import { GamemakerAction } from '../engine/simulator';
 import { getThemeLocationLabel } from '../engine/arenaThemes';
+import { useBannerExpanded } from '../engine/bannerStyle';
 import { soundEngine } from '../engine/soundEffects';
 import { hexToRgba } from '../engine/tributeColors';
 import { GamemakerPanel } from './GamemakerPanel';
@@ -709,6 +712,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   onSimulateToEnd,
   onSelectPage,
 }) => {
+  const [bannerExpanded, setBannerExpanded] = useBannerExpanded();
   const [standingsOpen, setStandingsOpen] = useState(true);
   const [standingsViewMode, setStandingsViewMode] = useState<'start' | 'end'>('start');
   const [hideDeadTributes, setHideDeadTributes] = useState(false);
@@ -974,12 +978,43 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     <div className="space-y-6">
       {/* Phase Header Banner */}
       <section className="relative rounded-xl overflow-hidden border border-[#2A3441] bg-[#181F26]">
-        <div className="relative h-44 sm:h-52 w-full">
-          <PhaseBannerVisual page={page} />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0F1419] via-[#0F1419]/70 to-[#0F1419]/25" />
+        <div
+          className={`relative w-full transition-[height] duration-300 ease-out ${
+            bannerExpanded
+              ? 'h-72 sm:h-[26rem] md:h-[32rem] lg:h-[37rem] max-h-[75vh]'
+              : 'h-44 sm:h-52'
+          }`}
+        >
+          <PhaseBannerVisual page={page} expanded={bannerExpanded} />
+          <div
+            className={`absolute inset-0 pointer-events-none transition-opacity duration-300 ${
+              bannerExpanded
+                ? 'bg-gradient-to-t from-[#0F1419]/95 via-[#0F1419]/35 to-transparent'
+                : 'bg-gradient-to-t from-[#0F1419] via-[#0F1419]/70 to-[#0F1419]/25'
+            }`}
+          />
 
           <div className="phase-banner-hero-text absolute inset-0 flex flex-col justify-end p-6">
-            <div className="text-xs text-[#D4AF37] font-medium mb-1 font-mono tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <button
+              type="button"
+              onClick={() => setBannerExpanded(!bannerExpanded)}
+              aria-expanded={bannerExpanded}
+              title={bannerExpanded ? 'Collapse banner to compact height' : 'Expand banner to view more of the scene'}
+              className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 z-10 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#F8FAFC] bg-[#0F1419]/80 hover:bg-[#0F1419]/90 border border-white/20 hover:border-[#D4AF37]/70 rounded-lg backdrop-blur-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
+            >
+              {bannerExpanded ? (
+                <>
+                  <Minimize2 className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Collapse Banner</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Expand Banner</span>
+                </>
+              )}
+            </button>
+            <div className="text-xs text-[#D4AF37] font-medium mb-1 font-mono tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0.5 pr-36 sm:pr-0">
               <span>Page {currentIndex + 1} · {aliveCount} of {page.rosterSnapshot.length} Tributes Remaining</span>
               {page.isFullVictorQuell && (
                 <span className="inline-flex items-center gap-1 text-[#FDE68A] font-sans font-semibold">
@@ -2002,7 +2037,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                               </div>
                               <div className="text-[#94A3B8] mt-0.5 truncate">
                                 {r.alive
-                                  ? `${getThemeLocationLabel(page.arenaThemeId, r.location)}${r.powerName ? ` · ${r.powerName}` : ''}${r.weaponName !== 'Fists' ? ` · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}` : r.powerName ? '' : ` · ${r.weaponName}`}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.teamLeaderName ? ` · Team ${r.teamLeaderName}` : ''}`
+                                  ? `${getThemeLocationLabel(page.arenaThemeId, r.location)}${r.powerName ? ` · ${r.powerName}` : ''}${r.weaponName !== 'Fists' && r.weaponName !== r.powerName ? ` · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}` : r.powerName ? '' : ` · ${r.weaponName}`}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.teamLeaderName ? ` · Team ${r.teamLeaderName}` : ''}`
                                   : r.isAssimilatedThing
                                   ? `Assimilated Thing · ${r.causeOfDeath ?? 'Assimilated'}`
                                   : `Deceased · ${r.causeOfDeath ?? 'Killed'}`}

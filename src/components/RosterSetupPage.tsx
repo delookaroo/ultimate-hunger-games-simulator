@@ -16,6 +16,8 @@ import {
   FolderOpen,
   Heart,
   Lock,
+  Maximize2,
+  Minimize2,
   Minus,
   Pencil,
   Play,
@@ -49,6 +51,7 @@ import {
   getGamePresetById,
 } from '../engine/gamePresets';
 import { BannerPreviewByKey } from './PhaseBannerVisual';
+import { useBannerExpanded } from '../engine/bannerStyle';
 import {
   BiomeCategory,
   CapitolBountyOdds,
@@ -712,6 +715,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   ) => {
     onChangeSimConfig({ ...simConfig, [key]: value, activePresetId: undefined });
   };
+  const [bannerExpanded, setBannerExpanded] = useBannerExpanded();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const singleTributeFileInputRef = useRef<HTMLInputElement | null>(null);
   const singleTributeTargetSlotRef = useRef<string | null>(null);
@@ -1283,15 +1287,47 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
     <div className="space-y-8">
       {/* Hero Banner */}
       <section className="relative rounded-xl overflow-hidden border border-[#2A3441] bg-[#181F26]">
-        <div className="relative h-64 sm:h-72 w-full">
+        <div
+          className={`relative w-full transition-[height] duration-300 ease-out ${
+            bannerExpanded
+              ? 'h-80 sm:h-[26rem] md:h-[32rem] lg:h-[37rem] max-h-[75vh]'
+              : 'h-64 sm:h-72'
+          }`}
+        >
           <BannerPreviewByKey
             bannerKey="home_staging"
             arenaThemeId={simConfig.arenaThemeId}
+            expanded={bannerExpanded}
             alt="Underground Capitol tribute preparation atrium with glowing launch pods"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0F1419] via-[#0F1419]/65 to-[#0F1419]/25 pointer-events-none" />
+          <div
+            className={`absolute inset-0 pointer-events-none transition-opacity duration-300 ${
+              bannerExpanded
+                ? 'bg-gradient-to-t from-[#0F1419]/95 via-[#0F1419]/35 to-transparent'
+                : 'bg-gradient-to-t from-[#0F1419] via-[#0F1419]/65 to-[#0F1419]/25'
+            }`}
+          />
 
           <div className="phase-banner-hero-text absolute inset-0 flex flex-col justify-end p-6 sm:p-8">
+            <button
+              type="button"
+              onClick={() => setBannerExpanded(!bannerExpanded)}
+              aria-expanded={bannerExpanded}
+              title={bannerExpanded ? 'Collapse banner to compact height' : 'Expand banner to view more of the scene'}
+              className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 z-10 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#F8FAFC] bg-[#0F1419]/80 hover:bg-[#0F1419]/90 border border-white/20 hover:border-[#D4AF37]/70 rounded-lg backdrop-blur-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
+            >
+              {bannerExpanded ? (
+                <>
+                  <Minimize2 className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Collapse Banner</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Expand Banner</span>
+                </>
+              )}
+            </button>
             <p className="text-xs font-medium text-[#D4AF37] mb-1.5">
               {totalTributes} Tributes · {districtCount} Districts · Full Tactical Survival Simulation
             </p>
@@ -1817,7 +1853,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                     )}
                     {!isRandomSelected && simConfig.noWeaponsOrArmor && (
                       <span className="text-[10px] font-medium px-1.5 py-0.5 rounded border border-[#A855F7]/40 bg-[#A855F7]/10 text-[#E9D5FF]">
-                        {activeBiomeMeta.superpowerMode ? 'Superpowers / Unarmed' : 'Hand-to-Hand Only'}
+                        {activeBiomeMeta.superpowerMode ? 'Abilities as Weapons' : 'Hand-to-Hand Only'}
                       </span>
                     )}
                   </div>

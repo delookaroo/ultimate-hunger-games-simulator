@@ -50,13 +50,27 @@ import bayouFinalLeviathansImg from '../../assets/images/bayou_final_leviathans_
 import bayouFinalBloodMistImg from '../../assets/images/bayou_final_blood_mist_1797717426934.jpg';
 import bayouFinalSwampHawksImg from '../../assets/images/bayou_final_swamp_hawks_1797717426298.jpg';
 
-// Biome #9: Subterranean Crystal Cavern (6 / 14 — Locations 4/4, Arena Events 2/6)
+// Biome #9: Subterranean Crystal Cavern (6 / 14 — Locations 4/4, Arena Events 2/6; paused while Godzilla is prioritized)
 import cavernQuartzPillarImg from '../../assets/images/cavern_quartz_pillar_1797718271390.jpg';
 import cavernStalagmiteLabyrinthImg from '../../assets/images/cavern_stalagmite_labyrinth_1797718272810.jpg';
 import cavernFungusGroveImg from '../../assets/images/cavern_fungus_grove_1797718273624.jpg';
 import cavernUndergroundRiverImg from '../../assets/images/cavern_underground_river_1797718272056.jpg';
 import cavernCeilingCaveInImg from '../../assets/images/cavern_ceiling_cave_in_1797718273442.jpg';
 import cavernSonicShatterImg from '../../assets/images/cavern_sonic_shatter_1797718275669.jpg';
+
+// Priority Biome: Godzilla: Tokyo Kaiju Zone (12 / 26 — Locations 4/4, Kaiju Events 8/18, Finals 0/4)
+import godzillaImperialBunkerImg from '../../assets/images/godzilla_imperial_bunker_1797719100320.jpg';
+import godzillaShinjukuDistrictImg from '../../assets/images/godzilla_shinjuku_district_1797719098808.jpg';
+import godzillaTokyoTowerImg from '../../assets/images/godzilla_tokyo_tower_1797719102602.jpg';
+import godzillaTokyoBayImg from '../../assets/images/godzilla_tokyo_bay_1797719100790.jpg';
+import godzillaArrivalGhidorahImg from '../../assets/images/godzilla_arrival_ghidorah_1797719103574.jpg';
+import godzillaVsGhidorahImg from '../../assets/images/godzilla_vs_ghidorah_1797719103533.jpg';
+import godzillaArrivalMothraImg from '../../assets/images/godzilla_arrival_mothra_1797719821721.jpg';
+import godzillaVsMothraImg from '../../assets/images/godzilla_vs_mothra_1797719822479.jpg';
+import godzillaArrivalMechagodzillaImg from '../../assets/images/godzilla_arrival_mechagodzilla_1797719823602.jpg';
+import godzillaVsMechagodzillaImg from '../../assets/images/godzilla_vs_mechagodzilla_1797719825204.jpg';
+import godzillaArrivalRodanImg from '../../assets/images/godzilla_arrival_rodan_1797719825686.jpg';
+import godzillaVsRodanImg from '../../assets/images/godzilla_vs_rodan_1797719825885.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -120,4 +134,18 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   cavern_river: { src: cavernUndergroundRiverImg, nightVeilClass: 'bg-[#120826]/48' },
   cavern_cave_in: { src: cavernCeilingCaveInImg },
   cavern_sonic_shatter: { src: cavernSonicShatterImg },
+
+  // Godzilla: Tokyo Kaiju Zone — Locations (4/4), Kaiju Events (8/18), Finals (0/4)
+  mb_godzilla_tokyo_imperial_bunker: { src: godzillaImperialBunkerImg, nightVeilClass: 'bg-[#050B16]/46' },
+  mb_godzilla_tokyo_shinjuku: { src: godzillaShinjukuDistrictImg, nightVeilClass: 'bg-[#050B16]/46' },
+  mb_godzilla_tokyo_tokyo_tower: { src: godzillaTokyoTowerImg, nightVeilClass: 'bg-[#050B16]/46' },
+  mb_godzilla_tokyo_tokyo_bay: { src: godzillaTokyoBayImg, nightVeilClass: 'bg-[#050B16]/46' },
+  mb_godzilla_tokyo_ev_arrival_ghidorah: { src: godzillaArrivalGhidorahImg },
+  mb_godzilla_tokyo_ev_vs_ghidorah: { src: godzillaVsGhidorahImg },
+  mb_godzilla_tokyo_ev_arrival_mothra: { src: godzillaArrivalMothraImg },
+  mb_godzilla_tokyo_ev_vs_mothra: { src: godzillaVsMothraImg },
+  mb_godzilla_tokyo_ev_arrival_mechagodzilla: { src: godzillaArrivalMechagodzillaImg },
+  mb_godzilla_tokyo_ev_vs_mechagodzilla: { src: godzillaVsMechagodzillaImg },
+  mb_godzilla_tokyo_ev_arrival_rodan: { src: godzillaArrivalRodanImg },
+  mb_godzilla_tokyo_ev_vs_rodan: { src: godzillaVsRodanImg },
 };

@@ -21,6 +21,7 @@ import {
   computePopularityValue,
   computeTributeSexCounts,
 } from './trophies';
+import { getPowerCombatProfile } from './specialBiomeSystems';
 
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -186,7 +187,10 @@ export function buildSingleTributeSnapshot(
     kills: t.kills,
     killedNames: [...(t.killedNames ?? [])],
     location: t.location,
-    weaponName: WEAPONS[t.weaponId]?.name ?? 'Fists',
+    weaponName:
+      t.weaponId === 'fists' && getPowerCombatProfile(t)
+        ? t.powerName!
+        : WEAPONS[t.weaponId]?.name ?? 'Fists',
     weaponPoisoned: t.weaponPoisoned,
     armorName: ARMORS[t.armorId]?.name ?? 'None',
     hasWaterFilter: t.hasWaterFilter,

@@ -41,6 +41,7 @@ import {
   resolveBiomeWeaponId,
   setActiveBiomeWeaponsOnly,
 } from './arenaThemes';
+import { getBiomeCatalogMeta, getSuperpowerModeForBiome } from './biomes/biomeCatalog';
 import {
   GuestKaijuDef,
   applyGodzillaFinalEventOutcome,
@@ -428,6 +429,18 @@ export function createInitialSimulation(
   if (resolvedConfig.arenaThemeSelection === 'random') {
     const allThemeIds = Object.keys(ARENA_THEMES) as ArenaThemeId[];
     resolvedConfig.arenaThemeId = pickRandom(allThemeIds);
+    const pickedMeta = getBiomeCatalogMeta(resolvedConfig.arenaThemeId);
+    if (pickedMeta.defaultNoWeaponsOrArmor) {
+      resolvedConfig.noWeaponsOrArmor = true;
+    }
+    if (pickedMeta.defaultBiomeWeaponsOnly) {
+      resolvedConfig.biomeWeaponsOnly = true;
+    }
+  } else if (
+    getSuperpowerModeForBiome(resolvedConfig.arenaThemeId ?? 'classic') &&
+    configOverrides?.noWeaponsOrArmor === undefined
+  ) {
+    resolvedConfig.noWeaponsOrArmor = true;
   }
   if (resolvedConfig.preGameTrainingEnabled && configOverrides?.donationThreshold === undefined) {
     resolvedConfig.donationThreshold = getDefaultDonationThreshold(tributesPerDistrict, true);
