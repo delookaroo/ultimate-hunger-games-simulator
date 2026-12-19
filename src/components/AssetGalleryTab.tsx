@@ -395,42 +395,35 @@ export const AssetGalleryTab: React.FC = () => {
       },
     ];
 
-    for (const loc of ['forest', 'field', 'lake'] as const) {
-      for (const ev of theme.arenaEvents[loc]) {
-        items.push({
-          key: ev.bannerKey,
-          title: ev.eventName,
-          subtitle: `Arena Event · ${theme.locationLabels[loc]}`,
-          section: 'event',
-          eventId: ev.id,
-        });
-      }
-    }
-
-    // Add Godzilla's 19 bespoke Kaiju Arrival, Clash & Rampage banners
     if (selectedBiome === 'godzilla_tokyo') {
-      items.push({
-        key: 'mb_godzilla_tokyo_ev_godzilla_rampage',
-        title: 'Godzilla Atomic Rampage',
-        subtitle: 'Kaiju Event · Roaming Sector Attack',
-        section: 'kaiju',
-        eventId: 'godzilla_rampage',
-      });
+      // Godzilla's 18 bespoke Kaiju Arrival Events + Godzilla vs. Kaiju Fight Events
       for (const k of GODZILLA_KAIJU_BANNER_META) {
         items.push({
           key: `mb_godzilla_tokyo_ev_arrival_${k.id}`,
           title: `Kaiju Arrival: ${k.name}`,
-          subtitle: 'Guest Kaiju Entry Event',
+          subtitle: 'Arena Event · Guest Kaiju Entry',
           section: 'kaiju',
           eventId: `arrival_${k.id}`,
         });
         items.push({
           key: `mb_godzilla_tokyo_ev_vs_${k.id}`,
           title: `Godzilla vs. ${k.name}`,
-          subtitle: 'Titan Clash Event',
+          subtitle: 'Arena Event · Titan Clash',
           section: 'kaiju',
           eventId: `vs_${k.id}`,
         });
+      }
+    } else {
+      for (const loc of ['forest', 'field', 'lake'] as const) {
+        for (const ev of theme.arenaEvents[loc]) {
+          items.push({
+            key: ev.bannerKey,
+            title: ev.eventName,
+            subtitle: `Arena Event · ${theme.locationLabels[loc]}`,
+            section: 'event',
+            eventId: ev.id,
+          });
+        }
       }
     }
 

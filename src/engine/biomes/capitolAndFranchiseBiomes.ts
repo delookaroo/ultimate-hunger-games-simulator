@@ -710,7 +710,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
     name: 'Godzilla: Tokyo Kaiju Zone',
     tagline: 'Roaming Godzilla, rival Kaiju clashes & Burning Godzilla endings',
     description:
-      'Godzilla stalks Tokyo! Godzilla constantly roams the non-Cornucopia districts while rival Kaiju (King Ghidorah, Mothra, Mechagodzilla, Rodan, Anguirus, Gigan, King Kong, Hedorah, Biollante) arrive and clash directly with the King of the Monsters!',
+      'Godzilla stalks Tokyo! Each Day & Night, Godzilla roams the outer districts while 9 rival Kaiju (King Ghidorah, Mothra, Mechagodzilla, Rodan, Anguirus, Gigan, King Kong, Hedorah, Biollante) arrive via Kaiju Arrival events without clearing out tributes. When Godzilla and a rival Kaiju enter the same sector, they automatically clash in a bespoke Godzilla vs. Kaiju event!',
     backdrop: 'neon_megacity',
     accentHex: '#38BDF8',
     accent2Hex: '#F97316',
@@ -748,7 +748,7 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       craftingPerk: 'hazard_ward',
       craftingLogDesc: 'shielding against atomic fallout and Kaiju shockwaves',
       twistTitle: 'Living Kaiju Ecosystem',
-      twistSummary: 'Godzilla roams Tokyo killing unlucky tributes; guest Kaiju arrive and clash directly with Godzilla whenever they meet in the same sector!',
+      twistSummary: 'Godzilla and active rival Kaiju roam with tribute-like odds; no other arena events occur while a rival Kaiju is active, and meeting Godzilla automatically triggers a bespoke Godzilla vs. Kaiju clash!',
       environmentalTwistOdds: 0.15,
       environmentalTwistKind: 'sensor_ping',
       environmentalTwistText: 'Civil defense sirens wail as seismic monitors track towering Kaiju footsteps shaking Tokyo’s skyline.',
@@ -762,9 +762,9 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       { id: 'acidic_fog', loc: 'lake', slug: 'arrival_hedorah', eventName: 'Hedorah Arrives', effectKind: 'acid_fog', motif: 'toxic_gas', verbDeath: 'dissolved by Hedorah’s sulfuric smog trail', failPhrase: 'chokes on corrosive toxic sludge dripping from the Smog Monster', introText: 'Glowing crimson eyes pierce a choking black haze—the Smog Monster Hedorah slithers ashore!', injuryKind: 'poison', escapePhrase: 'flees upwind with a soaked cloth over their mouth' },
     ],
     finalEvents: [
-      { id: 'mutts', slug: 'destoroyah', title: 'Destoroyah: The Oxygen Demon', motif: 'blood_hunt', intro: 'Colossal horned Destoroyah rises from Tokyo Bay, slays Godzilla in a cataclysmic duel, and reduces all outer Tokyo districts to burning rubble—forcing every survivor into the Imperial Palace Bunker!', failText: 'is sliced apart by Destoroyah’s micro-oxygen horn blade', cause: 'Destoroyah', useStr: false },
-      { id: 'dome', slug: 'spacegodzilla', title: 'SpaceGodzilla’s Crystal Fortress', motif: 'crystal_shatter', intro: 'SpaceGodzilla descends from orbit, impales Godzilla amid towering cosmic crystals, and shatters outer Tokyo—driving all survivors into the Imperial Palace Bunker!', failText: 'is crushed by erupting cosmic crystal spires', cause: 'SpaceGodzilla', useStr: false },
-      { id: 'flood', slug: 'oxygen_destroyer', title: 'The Oxygen Destroyer Detonation', motif: 'abyssal_surge', intro: 'Desperate military command deploys the Oxygen Destroyer bomb—killing Godzilla in a blinding decompression shockwave that flattens outer Tokyo and forces all survivors into the Bunker!', failText: 'is caught in the lethal Oxygen Destroyer decompression blast', cause: 'the Oxygen Destroyer', useStr: false },
+      { id: 'mutts', slug: 'destoroyah', title: 'Destoroyah: The Oxygen Demon', motif: 'blood_hunt', intro: 'Colossal horned Destoroyah rises from Tokyo Bay and reduces all outer Tokyo districts to burning rubble—forcing every survivor into the Imperial Palace Bunker!', failText: 'is sliced apart by Destoroyah’s micro-oxygen horn blade', cause: 'Destoroyah', useStr: false },
+      { id: 'dome', slug: 'spacegodzilla', title: 'SpaceGodzilla’s Crystal Fortress', motif: 'crystal_shatter', intro: 'SpaceGodzilla descends from orbit and erects a towering alien crystal fortress across outer Tokyo—driving all survivors into the Imperial Palace Bunker!', failText: 'is crushed by erupting cosmic crystal spires', cause: 'SpaceGodzilla', useStr: false },
+      { id: 'flood', slug: 'oxygen_destroyer', title: 'The Oxygen Destroyer Detonation', motif: 'abyssal_surge', intro: 'Desperate military command deploys the Oxygen Destroyer bomb in a blinding decompression shockwave that flattens outer Tokyo and forces all survivors into the Imperial Palace Bunker!', failText: 'is caught in the lethal Oxygen Destroyer decompression blast', cause: 'the Oxygen Destroyer', useStr: false },
       { id: 'blizzard', slug: 'burning_godzilla', title: 'Burning Godzilla Meltdown', motif: 'fire_blaze', intro: 'Godzilla’s nuclear heart goes critical! Incandescent molten pulses level Shinjuku, Shibuya, and the Harbor, leaving only the reinforced Imperial Palace Bunker standing!', failText: 'is vaporized by Burning Godzilla’s thermonuclear meltdown pulse', cause: 'Burning Godzilla', useStr: false },
     ],
     weaponOverrides: {

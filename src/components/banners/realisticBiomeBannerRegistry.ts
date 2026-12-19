@@ -50,6 +50,14 @@ import bayouFinalLeviathansImg from '../../assets/images/bayou_final_leviathans_
 import bayouFinalBloodMistImg from '../../assets/images/bayou_final_blood_mist_1797717426934.jpg';
 import bayouFinalSwampHawksImg from '../../assets/images/bayou_final_swamp_hawks_1797717426298.jpg';
 
+// Biome #9: Subterranean Crystal Cavern (6 / 14 — Locations 4/4, Arena Events 2/6)
+import cavernQuartzPillarImg from '../../assets/images/cavern_quartz_pillar_1797718271390.jpg';
+import cavernStalagmiteLabyrinthImg from '../../assets/images/cavern_stalagmite_labyrinth_1797718272810.jpg';
+import cavernFungusGroveImg from '../../assets/images/cavern_fungus_grove_1797718273624.jpg';
+import cavernUndergroundRiverImg from '../../assets/images/cavern_underground_river_1797718272056.jpg';
+import cavernCeilingCaveInImg from '../../assets/images/cavern_ceiling_cave_in_1797718273442.jpg';
+import cavernSonicShatterImg from '../../assets/images/cavern_sonic_shatter_1797718275669.jpg';
+
 export interface RealisticBannerEntry {
   src: string;
   /** Optional dark veil applied during Night phases (used for location banners, omitted for events) */
@@ -104,4 +112,12 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   bayou_final_leviathans: { src: bayouFinalLeviathansImg },
   bayou_final_blood_mist: { src: bayouFinalBloodMistImg },
   bayou_final_swamp_hawks: { src: bayouFinalSwampHawksImg },
+
+  // Subterranean Crystal Cavern — Locations (4/4), Arena Events (2/6)
+  theme_cavern: { src: cavernQuartzPillarImg, nightVeilClass: 'bg-[#120826]/48' },
+  cavern_labyrinth: { src: cavernStalagmiteLabyrinthImg, nightVeilClass: 'bg-[#120826]/50' },
+  cavern_fungus: { src: cavernFungusGroveImg, nightVeilClass: 'bg-[#120826]/46' },
+  cavern_river: { src: cavernUndergroundRiverImg, nightVeilClass: 'bg-[#120826]/48' },
+  cavern_cave_in: { src: cavernCeilingCaveInImg },
+  cavern_sonic_shatter: { src: cavernSonicShatterImg },
 };

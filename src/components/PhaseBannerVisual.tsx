@@ -268,7 +268,7 @@ function resolveBannerKind(page: SimulationPage): BannerKind {
   const titleLower = page.title.toLowerCase();
 
   // Direct Godzilla Kaiju event banner resolution (arrivals, clashes, rampage)
-  if (eventKey.startsWith('godzilla_tokyo_')) {
+  if (eventKey.startsWith('mb_godzilla_tokyo_') || eventKey.startsWith('godzilla_tokyo_')) {
     return eventKey as BannerKind;
   }
 

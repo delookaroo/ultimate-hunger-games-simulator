@@ -159,6 +159,8 @@ function normalizeEventId(id: CompactEventId): Exclude<GamemakerForcedEvent, 'fe
     case 'glass_downdraft':
     case 'glass_storm':
       return 'glass_downdraft';
+    default:
+      return 'fire_storm';
   }
 }
 

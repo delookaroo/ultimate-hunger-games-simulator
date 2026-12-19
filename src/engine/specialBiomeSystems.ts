@@ -672,8 +672,14 @@ export interface GuestKaijuDef {
   name: string;
   title: string;
   arrivalText: string;
+  roamMoveVerb: string;
   rampageDeathVerb: string;
+  injuryKind: 'burn' | 'blunt' | 'claw_gash' | 'poison';
+  injuryPhrase: (partLabel: string) => string;
+  escapePhrase: string;
   clashIntro: string;
+  clashDeathVerb: string;
+  clashInjuryPhrase: (partLabel: string) => string;
   godzillaWinText: string;
 }
 
@@ -683,8 +689,14 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     name: 'King Ghidorah',
     title: 'The Three-Headed Golden Terror',
     arrivalText: 'Golden gravity beams split the storm clouds as King Ghidorah descends from the upper atmosphere over Tokyo!',
+    roamMoveVerb: 'soars on hurricane-force golden wings into',
     rampageDeathVerb: 'vaporized by King Ghidorah’s golden gravity beams',
+    injuryKind: 'burn',
+    injuryPhrase: (part) => `is seared across their ${part} by King Ghidorah’s grazing golden gravity lightning`,
+    escapePhrase: 'dives beneath a collapsed subway stairwell just as golden lightning shatters the avenue overhead',
     clashIntro: 'Godzilla and King Ghidorah collide in a cataclysmic clash of blue atomic breath and golden gravity lightning!',
+    clashDeathVerb: 'vaporized in the crossfire of Godzilla vs. King Ghidorah',
+    clashInjuryPhrase: (part) => `is scorched across their ${part} by stray gravity arcs during Godzilla vs. King Ghidorah`,
     godzillaWinText: 'Godzilla blasts a point-blank spiral atomic ray across Ghidorah’s wings, forcing the three-headed dragon to retreat back into the storm clouds!',
   },
   {
@@ -692,8 +704,14 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     name: 'Mothra',
     title: 'Queen of the Monsters',
     arrivalText: 'Twin divine melodies echo across Tokyo as Mothra unfurls luminous golden wings above the shattered skyline!',
+    roamMoveVerb: 'glides on shimmering luminous wings into',
     rampageDeathVerb: 'swept into collapsing rubble by Mothra’s hurricane wing-gusts',
+    injuryKind: 'blunt',
+    injuryPhrase: (part) => `is hurled against a steel girder by Mothra’s gale-force downdraft, brutally battering their ${part}`,
+    escapePhrase: 'anchors behind a reinforced concrete pillar until Mothra’s blinding wing-gale passes',
     clashIntro: 'Mothra dives through glittering clouds of reflective scales to intercept Godzilla amidst the burning towers!',
+    clashDeathVerb: 'crushed by collapsing skyscrapers during Godzilla vs. Mothra',
+    clashInjuryPhrase: (part) => `is battered across their ${part} by falling masonry during Godzilla vs. Mothra`,
     godzillaWinText: 'Blinded briefly by Mothra’s golden scales, Godzilla unleashes a nuclear pulse that sends Mothra soaring back toward Infant Island!',
   },
   {
@@ -701,8 +719,14 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     name: 'Mechagodzilla',
     title: 'Cybernetic Apex Titan',
     arrivalText: 'Steel thrusters roar from the horizon as Mechagodzilla lands, locking crimson optical lasers onto the city!',
+    roamMoveVerb: 'stomps with earth-shaking titanium thrusters into',
     rampageDeathVerb: 'obliterated by Mechagodzilla’s full-salvo finger missiles',
+    injuryKind: 'burn',
+    injuryPhrase: (part) => `is grazed across their ${part} by Mechagodzilla’s scorching prism-laser sweep`,
+    escapePhrase: 'rolls into a subterranean transit arcade right before finger-missiles flatten the block',
     clashIntro: 'Godzilla charges straight into Mechagodzilla’s rainbow-beam barrage as skyscrapers shear in half around them!',
+    clashDeathVerb: 'caught in the detonating crossfire of Godzilla vs. Mechagodzilla',
+    clashInjuryPhrase: (part) => `is burned across their ${part} by exploding missile shrapnel during Godzilla vs. Mechagodzilla`,
     godzillaWinText: 'Godzilla rips through Mechagodzilla’s shoulder cannons and melts its titanium reactor core into slag!',
   },
   {
@@ -710,8 +734,14 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     name: 'Rodan',
     title: 'The Fire Demon',
     arrivalText: 'A sonic boom shatters every remaining window in Tokyo as volcanic demon Rodan screams low over the district!',
+    roamMoveVerb: 'screeches overhead at supersonic speed into',
     rampageDeathVerb: 'incinerated by the superheated shockwave of Rodan’s sonic flyby',
+    injuryKind: 'burn',
+    injuryPhrase: (part) => `is blistered across their ${part} by the scorching volcanic wake of Rodan’s low dive`,
+    escapePhrase: 'drops flat behind a reinforced seawall as Rodan’s flaming shockwave blasts overhead',
     clashIntro: 'Rodan swoops in a blaze of volcanic embers straight into Godzilla’s path as shockwaves flatten entire city blocks!',
+    clashDeathVerb: 'incinerated in the blazing shockwaves of Godzilla vs. Rodan',
+    clashInjuryPhrase: (part) => `is seared across their ${part} by volcanic fallout during Godzilla vs. Rodan`,
     godzillaWinText: 'Godzilla clips Rodan mid-dive with a sweeping tail slam and atomic blast, driving the fire demon back toward Mount Aso!',
   },
   {
@@ -719,8 +749,14 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     name: 'Anguirus',
     title: 'The Spiked Burrower',
     arrivalText: 'Asphalt buckles and bursts skyward as the armored ankylosaur Kaiju Anguirus charges into the sector!',
+    roamMoveVerb: 'barrels through crumbling avenues into',
     rampageDeathVerb: 'crushed beneath Anguirus’s rolling spiked-carapace charge',
+    injuryKind: 'blunt',
+    injuryPhrase: (part) => `is slammed by flying concrete slabs from Anguirus’s thunderous charge, fracturing their ${part}`,
+    escapePhrase: 'vaults onto an elevated pedestrian bridge seconds before Anguirus’s spiked tail smashes the street below',
     clashIntro: 'Anguirus curls into a thunderous spiked boulder and slams headlong into Godzilla’s flank!',
+    clashDeathVerb: 'flattened beneath collapsing avenues during Godzilla vs. Anguirus',
+    clashInjuryPhrase: (part) => `is struck across their ${part} by tumbling boulders during Godzilla vs. Anguirus`,
     godzillaWinText: 'Godzilla pins Anguirus with colossal strength and sends the battered spiked titan retreating back underground!',
   },
   {
@@ -728,8 +764,14 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     name: 'Gigan',
     title: 'Cyborg Space Hunter',
     arrivalText: 'A crimson visor flashes through the smoke as the scythe-armed cyborg Kaiju Gigan drops from orbit!',
+    roamMoveVerb: 'jets on shrieking alien thrusters into',
     rampageDeathVerb: 'bisected by Gigan’s spinning chest buzzsaw and razor hooks',
+    injuryKind: 'claw_gash',
+    injuryPhrase: (part) => `is deeply slashed across their ${part} by razor steel shrapnel sheared loose by Gigan’s scythes`,
+    escapePhrase: 'sprints through a shattered parking deck as Gigan’s visor laser slices the street behind them',
     clashIntro: 'Sparks explode across the avenue as Gigan’s titanium scythes clash against Godzilla’s atomic-charged dorsal plates!',
+    clashDeathVerb: 'shredded in the violent crossfire of Godzilla vs. Gigan',
+    clashInjuryPhrase: (part) => `is gashed across their ${part} by flying titanium shrapnel during Godzilla vs. Gigan`,
     godzillaWinText: 'Godzilla grabs Gigan’s hook-arm and blasts his visor point-blank, sending the damaged cyborg rocketing back into space!',
   },
   {
@@ -737,8 +779,14 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     name: 'King Kong',
     title: 'Ruler of Skull Island',
     arrivalText: 'A thunderous chest-beat rattles Tokyo’s foundations as King Kong leaps from the bay onto the shattered highway!',
+    roamMoveVerb: 'bounds across shattered rooftops into',
     rampageDeathVerb: 'flattened beneath a concrete highway overpass hurled by King Kong',
+    injuryKind: 'blunt',
+    injuryPhrase: (part) => `is clipped across their ${part} by shattering highway debris hurled by King Kong`,
+    escapePhrase: 'scrambles beneath a steel rail trestle just as King Kong’s titanic fist craters the boulevard',
     clashIntro: 'King Kong swings a glowing charged battle-axe straight into Godzilla’s atomic breath as the two Alphas shake Tokyo to its bedrock!',
+    clashDeathVerb: 'crushed in the skyscraper-shattering brawl of Godzilla vs. King Kong',
+    clashInjuryPhrase: (part) => `is battered across their ${part} by collapsing steel beams during Godzilla vs. King Kong`,
     godzillaWinText: 'After a brutal skyscraper-shattering brawl, Godzilla forces a wounded King Kong to leap back across the bay!',
   },
   {
@@ -746,8 +794,14 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     name: 'Hedorah',
     title: 'The Smog Monster',
     arrivalText: 'Choking sulfuric sludge rains from the clouds as the towering crimson-eyed Smog Monster Hedorah oozes across Tokyo!',
+    roamMoveVerb: 'oozes in a billowing tide of toxic smog into',
     rampageDeathVerb: 'dissolved by Hedorah’s corrosive sulfuric smog-mist',
+    injuryKind: 'poison',
+    injuryPhrase: () => 'inhales a searing plume of Hedorah’s corrosive sulfuric smog, suffering severe toxic poisoning',
+    escapePhrase: 'covers their face with a damp jacket and sprints upwind ahead of Hedorah’s acid mist',
     clashIntro: 'Godzilla wades into clouds of boiling toxic sludge to trade devastating blows with the towering Smog Monster Hedorah!',
+    clashDeathVerb: 'dissolved in the boiling toxic fallout of Godzilla vs. Hedorah',
+    clashInjuryPhrase: () => 'is overcome by toxic sulfuric vapor billowing out of Godzilla vs. Hedorah',
     godzillaWinText: 'Godzilla superheats the skyline with sustained atomic fire, dehydrating Hedorah into brittle ash!',
   },
   {
@@ -755,255 +809,327 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     name: 'Biollante',
     title: 'Rose-Cell Bio-Titan',
     arrivalText: 'Colossal fanged vines erupt through the subway grates as the gargantuan botanical Kaiju Biollante blooms over the ruins!',
+    roamMoveVerb: 'burrows and erupts in towering fanged vines inside',
     rampageDeathVerb: 'impaled by Biollante’s razor-fanged acid tendrils',
+    injuryKind: 'poison',
+    injuryPhrase: () => 'is splattered by Biollante’s caustic radioactive sap, suffering virulent bio-poisoning',
+    escapePhrase: 'weaves through snapping vine-tendrils and slips clear of Biollante’s creeping root network',
     clashIntro: 'Biollante’s snapping vine-jaws coil around Godzilla as radioactive sap and atomic blue fire illuminate the night!',
+    clashDeathVerb: 'consumed in the radioactive crossfire of Godzilla vs. Biollante',
+    clashInjuryPhrase: () => 'is poisoned by airborne radioactive spores during Godzilla vs. Biollante',
     godzillaWinText: 'Godzilla fires an atomic blast straight down Biollante’s maw, dispersing the bio-titan into glittering golden spores!',
   },
 ];
 
-const OUTER_LOCS: LocationId[] = ['forest', 'field', 'lake'];
+export const GODZILLA_OUTER_LOCS: LocationId[] = ['forest', 'field', 'lake'];
 
 export function initGodzillaEcosystem(state: EngineState, rng: () => number): void {
   if (state.config.arenaThemeId !== 'godzilla_tokyo') return;
   if (state.godzillaLocation) return;
   state.godzillaAlive = true;
-  state.godzillaLocation = OUTER_LOCS[Math.floor(rng() * OUTER_LOCS.length)];
+  state.godzillaLocation = GODZILLA_OUTER_LOCS[Math.floor(rng() * GODZILLA_OUTER_LOCS.length)];
   state.activeGuestKaiju = null;
   state.godzillaKaijuSpawnedIds = [];
+  state.godzillaKaijuJustArrived = false;
 }
 
 /**
- * Advances Godzilla & any active Guest Kaiju each Day/Night phase:
- * - Godzilla moves among `['forest', 'field', 'lake']` (NEVER `'cornucopia'`).
- * - Can spawn a new Guest Kaiju (up to 1 active at a time) with its bespoke arrival log & banner event.
- * - If Godzilla & the Guest Kaiju occupy the SAME sector, triggers a dramatic Godzilla vs. [Kaiju] clash!
- * - Tributes in Godzilla's or the Guest Kaiju's sector face lethal danger.
+ * Spawns one of the 9 Guest Kaiju in an outer sector where Godzilla is NOT currently located.
+ * Does NOT clear out tributes from that sector — the new Kaiju simply arrives there.
  */
-export function advanceGodzillaPhase(
+export function pickGodzillaKaijuArrival(
   state: EngineState,
-  phaseLabel: string,
   rng: () => number,
-  makeEntryId: () => string,
-  killAndRecord: (
-    victim: TributeState,
-    cause: string,
-    killer: TributeState | null,
-    phaseLabel: string
-  ) => void
+  forcedKaijuId?: string | null
+): { kaiju: GuestKaijuDef; spawnLoc: LocationId } | null {
+  if (state.config.arenaThemeId !== 'godzilla_tokyo' || state.finalEventOccurred) return null;
+  initGodzillaEcosystem(state, rng);
+  if (!state.godzillaAlive || state.activeGuestKaiju) return null;
+
+  let chosen: GuestKaijuDef | undefined;
+  if (forcedKaijuId) {
+    chosen = GODZILLA_GUEST_KAIJU.find((k) => k.id === forcedKaijuId);
+  }
+  if (!chosen) {
+    const used = new Set(state.godzillaKaijuSpawnedIds ?? []);
+    const avail = GODZILLA_GUEST_KAIJU.filter((k) => !used.has(k.id));
+    const pool = avail.length > 0 ? avail : GODZILLA_GUEST_KAIJU;
+    chosen = pool[Math.floor(rng() * pool.length)];
+  }
+
+  // A Kaiju can NEVER arrive in Godzilla's current location (and never in Cornucopia!)
+  const validSpawnLocs = GODZILLA_OUTER_LOCS.filter((l) => l !== state.godzillaLocation);
+  const spawnLoc = validSpawnLocs[Math.floor(rng() * validSpawnLocs.length)] ?? 'lake';
+
+  state.activeGuestKaiju = {
+    id: chosen.id,
+    name: chosen.name,
+    location: spawnLoc,
+  };
+  state.godzillaKaijuSpawnedIds = [...(state.godzillaKaijuSpawnedIds ?? []), chosen.id];
+  state.godzillaKaijuJustArrived = true;
+
+  return { kaiju: chosen, spawnLoc };
+}
+
+/**
+ * Each Day & Night, Godzilla and any active Guest Kaiju independently decide whether to change
+ * locations using tribute-like outer-sector odds (~22%, matching tributes' 20% base outer-sector
+ * movement chance). Returns whether they ended up in the same location (triggering a Fight Event!).
+ */
+export function moveGodzillaAndGuestKaiju(
+  state: EngineState,
+  rng: () => number,
+  makeEntryId: () => string
 ): {
   logs: LogEntry[];
-  specialBannerKey?: string;
-  specialTitle?: string;
+  clashKaiju: GuestKaijuDef | null;
+  clashLocation: LocationId | null;
 } {
   if (state.config.arenaThemeId !== 'godzilla_tokyo' || state.finalEventOccurred) {
-    return { logs: [] };
+    return { logs: [], clashKaiju: null, clashLocation: null };
   }
   initGodzillaEcosystem(state, rng);
-  if (!state.godzillaAlive) return { logs: [] };
+  if (!state.godzillaAlive || !state.godzillaLocation) {
+    return { logs: [], clashKaiju: null, clashLocation: null };
+  }
 
   const arena = getArenaTheme('godzilla_tokyo');
   const logs: LogEntry[] = [];
-  let specialBannerKey: string | undefined;
-  let specialTitle: string | undefined;
+  const KAIJU_MOVE_CHANCE = 0.22; // Mirrors tributes' ~20% outer-sector chance to relocate
 
-  // 1. Move Godzilla among the 3 outer sectors (never Cornucopia!)
+  // 1. Godzilla movement roll (outer sectors only, never Cornucopia)
   const prevGzLoc = state.godzillaLocation;
-  const nextGzLoc = OUTER_LOCS[Math.floor(rng() * OUTER_LOCS.length)];
-  state.godzillaLocation = nextGzLoc;
-  const gzLocLabel = arena.locationLabels[nextGzLoc];
-
-  if (prevGzLoc !== nextGzLoc) {
+  if (rng() < KAIJU_MOVE_CHANCE) {
+    const otherOuter = GODZILLA_OUTER_LOCS.filter((l) => l !== prevGzLoc);
+    const nextGzLoc = otherOuter[Math.floor(rng() * otherOuter.length)];
+    state.godzillaLocation = nextGzLoc;
     logs.push({
       id: makeEntryId(),
       category: 'arena',
-      text: `Seismic footsteps shake Tokyo as Godzilla marches into ${gzLocLabel}, dorsal fins crackling with blue Cherenkov radiation! (Imperial Palace Bunker remains safe from his path.)`,
+      text: `Seismic footsteps rattle Tokyo as Godzilla marches from ${arena.locationLabels[prevGzLoc]} into ${arena.locationLabels[nextGzLoc]}, dorsal spines crackling with blue Cherenkov radiation!`,
     });
   } else {
     logs.push({
       id: makeEntryId(),
       category: 'arena',
-      text: `Godzilla stalks relentlessly through ${gzLocLabel}, unleashing an earth-shattering roar across the skyline.`,
+      text: `Godzilla continues prowling through ${arena.locationLabels[prevGzLoc]}, his haunting roar echoing off the shattered skyscrapers.`,
     });
   }
 
-  // 2. Guest Kaiju spawn or roam
-  if (!state.activeGuestKaiju && state.dayNumber >= 1 && rng() < 0.36) {
-    const used = new Set(state.godzillaKaijuSpawnedIds ?? []);
-    const avail = GODZILLA_GUEST_KAIJU.filter((k) => !used.has(k.id));
-    const pool = avail.length > 0 ? avail : GODZILLA_GUEST_KAIJU;
-    const chosen = pool[Math.floor(rng() * pool.length)];
-    const spawnLoc = OUTER_LOCS[Math.floor(rng() * OUTER_LOCS.length)];
-    state.activeGuestKaiju = {
-      id: chosen.id,
-      name: chosen.name,
-      location: spawnLoc,
-    };
-    state.godzillaKaijuSpawnedIds = [...(state.godzillaKaijuSpawnedIds ?? []), chosen.id];
-    specialBannerKey = `mb_godzilla_tokyo_ev_arrival_${chosen.id}`;
-    specialTitle = `Kaiju Alert: ${chosen.name}`;
-    logs.push({
-      id: makeEntryId(),
-      category: 'arena',
-      text: `KAIJU ALERT — ${chosen.arrivalText} ${chosen.name} descends directly upon ${arena.locationLabels[spawnLoc]}!`,
-    });
-  } else if (state.activeGuestKaiju) {
-    // Roam Guest Kaiju among outer sectors (with slight gravity toward Godzilla for epic clashes!)
-    const moveTowardGodzilla = rng() < 0.45 && state.godzillaLocation;
-    const nextKLoc = moveTowardGodzilla
-      ? state.godzillaLocation!
-      : OUTER_LOCS[Math.floor(rng() * OUTER_LOCS.length)];
-    state.activeGuestKaiju = {
-      ...state.activeGuestKaiju,
-      location: nextKLoc,
-    };
-  }
-
-  const living = state.tributeOrder
-    .map((id) => state.tributes[id])
-    .filter((t) => t && t.alive);
-
-  // 3. Check for GODZILLA VS. GUEST KAIJU CLASH!
-  if (
-    state.activeGuestKaiju &&
-    state.godzillaLocation &&
-    state.activeGuestKaiju.location === state.godzillaLocation
-  ) {
+  // 2. Active Guest Kaiju movement roll (holds its arrival zone on the exact phase it arrived)
+  if (state.activeGuestKaiju) {
     const guestDef =
       GODZILLA_GUEST_KAIJU.find((k) => k.id === state.activeGuestKaiju!.id) ??
       GODZILLA_GUEST_KAIJU[0];
-    const clashLoc = state.godzillaLocation;
-    const victims = living.filter((t) => t.location === clashLoc);
-    specialBannerKey = `mb_godzilla_tokyo_ev_vs_${guestDef.id}`;
-    specialTitle = `Godzilla vs. ${guestDef.name}`;
+    const prevKLoc = state.activeGuestKaiju.location;
 
-    logs.push({
-      id: makeEntryId(),
-      category: 'arena',
-      text: `TITAN CLASH IN ${arena.locationLabels[clashLoc].toUpperCase()} — ${guestDef.clashIntro}`,
-      orangeEventIds: victims.map((v) => v.id),
-      involvedIds: victims.map((v) => v.id),
-    });
-
-    for (const t of victims) {
-      const stillAliveCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
-      if (stillAliveCount <= 1) break;
-      const escapeScore = t.dex + t.int * 0.4 + rng() * 8;
-      if (escapeScore < 9.8) {
-        killAndRecord(
-          t,
-          `caught in the crossfire of Godzilla vs. ${guestDef.name}`,
-          null,
-          phaseLabel
-        );
-        logs.push({
-          id: makeEntryId(),
-          category: 'arena',
-          text: `${t.name} is caught directly in the skyscraper-leveling crossfire of Godzilla vs. ${guestDef.name} and does not survive!`,
-          involvedIds: [t.id],
-          diedIds: [t.id],
-          orangeEventIds: [t.id],
-        });
-      } else {
-        logs.push({
-          id: makeEntryId(),
-          category: 'arena',
-          text: `${t.name} dives beneath a reinforced subway arch and narrowly survives the titanic battle between Godzilla and ${guestDef.name}!`,
-          involvedIds: [t.id],
-          orangeEventIds: [t.id],
-        });
-      }
-    }
-
-    logs.push({
-      id: makeEntryId(),
-      category: 'arena',
-      text: guestDef.godzillaWinText,
-    });
-    // Guest Kaiju is driven away after the clash!
-    state.activeGuestKaiju = null;
-    return { logs, specialBannerKey, specialTitle };
-  }
-
-  // 4. Individual Godzilla & Guest Kaiju hazards in their current sectors
-  const inGzSector = living.filter((t) => t.alive && t.location === state.godzillaLocation);
-  for (const t of inGzSector) {
-    const stillAliveCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
-    if (stillAliveCount <= 1) break;
-    if (rng() > 0.38) continue;
-    const dodge = t.dex + rng() * 9;
-    if (dodge < 8.5) {
-      const cause =
-        rng() < 0.55
-          ? 'incinerated by Godzilla’s atomic breath'
-          : 'crushed beneath Godzilla’s colossal footsteps';
-      killAndRecord(t, cause, null, phaseLabel);
+    if (state.godzillaKaijuJustArrived) {
+      state.godzillaKaijuJustArrived = false;
       logs.push({
         id: makeEntryId(),
         category: 'arena',
-        text: `Godzilla sweeps ${gzLocLabel}—${t.name} is ${cause}!`,
-        involvedIds: [t.id],
-        diedIds: [t.id],
-        orangeEventIds: [t.id],
+        text: `${guestDef.name} looms over ${arena.locationLabels[prevKLoc]}, claiming the shattered district as its territory.`,
+      });
+    } else if (rng() < KAIJU_MOVE_CHANCE) {
+      const otherOuter = GODZILLA_OUTER_LOCS.filter((l) => l !== prevKLoc);
+      const nextKLoc = otherOuter[Math.floor(rng() * otherOuter.length)];
+      state.activeGuestKaiju = {
+        ...state.activeGuestKaiju,
+        location: nextKLoc,
+      };
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text: `${guestDef.name} ${guestDef.roamMoveVerb} ${arena.locationLabels[nextKLoc]}!`,
       });
     } else {
       logs.push({
         id: makeEntryId(),
         category: 'arena',
-        text: `Godzilla’s blazing blue atomic beam scorches ${gzLocLabel}, forcing ${t.name} to dive behind a collapsed overpass just in time.`,
-        involvedIds: [t.id],
-        orangeEventIds: [t.id],
+        text: `${guestDef.name} remains stalked amid the ruins of ${arena.locationLabels[prevKLoc]}.`,
       });
+    }
+
+    // Check if Godzilla and the Guest Kaiju are now in the SAME location!
+    if (state.activeGuestKaiju.location === state.godzillaLocation) {
+      return {
+        logs,
+        clashKaiju: guestDef,
+        clashLocation: state.godzillaLocation,
+      };
     }
   }
 
-  if (state.activeGuestKaiju) {
-    const guestDef = GODZILLA_GUEST_KAIJU.find((k) => k.id === state.activeGuestKaiju!.id);
-    const kLoc = state.activeGuestKaiju.location;
-    const inGuestSector = living.filter((t) => t.alive && t.location === kLoc);
-    for (const t of inGuestSector) {
+  return { logs, clashKaiju: null, clashLocation: null };
+}
+
+export interface KaijuSurvivalCallbacks {
+  kill: (victim: TributeState, cause: string) => void;
+  injure: (
+    victim: TributeState,
+    kind: 'burn' | 'blunt' | 'claw_gash' | 'poison',
+    customLogText: (partLabel: string) => string
+  ) => void;
+}
+
+/**
+ * Runs optional-chance survival checks for tributes sharing a sector with Godzilla or the active
+ * Guest Kaiju during Day/Night. NOT everyone in the sector has to roll a check — each tribute has
+ * a ~25% chance to cross the Kaiju's path and face a DEX-based check that can result in death,
+ * critical injury, or narrow escape.
+ */
+export function runGodzillaSectorHazards(
+  state: EngineState,
+  rng: () => number,
+  makeEntryId: () => string,
+  targetLogs: LogEntry[],
+  cb: KaijuSurvivalCallbacks
+): void {
+  if (state.config.arenaThemeId !== 'godzilla_tokyo' || state.finalEventOccurred) {
+    return;
+  }
+  if (!state.godzillaAlive) return;
+
+  const arena = getArenaTheme('godzilla_tokyo');
+  const living = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => t && t.alive);
+
+  // 1. Tributes sharing Godzilla's sector (partial chance per tribute to face a survival check)
+  if (state.godzillaLocation) {
+    const gzLocLabel = arena.locationLabels[state.godzillaLocation];
+    const inGzSector = living.filter((t) => t.alive && t.location === state.godzillaLocation);
+    for (const t of inGzSector) {
       const stillAliveCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
       if (stillAliveCount <= 1) break;
-      if (rng() > 0.32 || !guestDef) continue;
-      if (t.dex + rng() * 9 < 7.8) {
-        killAndRecord(t, guestDef.rampageDeathVerb, null, phaseLabel);
-        logs.push({
+      // Only a ~26% chance each Day/Night that this tribute crosses Godzilla's direct path
+      if (rng() > 0.26) continue;
+
+      const d = Math.max(-4, Math.min(4, t.dex));
+      const deathChance = 0.24 - d * 0.035; // -4 -> 38%, 0 -> 24%, +4 -> 10%
+      const injuryChance = 0.36 - d * 0.035; // -4 -> 50%, 0 -> 36%, +4 -> 22%
+      const roll = rng();
+
+      if (roll < deathChance) {
+        const cause =
+          rng() < 0.55
+            ? 'incinerated by Godzilla’s atomic breath'
+            : 'crushed beneath Godzilla’s colossal footsteps';
+        targetLogs.push({
           id: makeEntryId(),
           category: 'arena',
-          text: `${guestDef.name} tears through ${arena.locationLabels[kLoc]}—${t.name} is ${guestDef.rampageDeathVerb}!`,
+          text: `Godzilla sweeps ${gzLocLabel}—${t.name} fails to evade his path and is ${cause}!`,
           involvedIds: [t.id],
           diedIds: [t.id],
+          orangeEventIds: [t.id],
+        });
+        cb.kill(t, cause);
+      } else if (roll < deathChance + injuryChance) {
+        const isBurn = rng() < 0.55;
+        cb.injure(t, isBurn ? 'burn' : 'blunt', (partLabel) =>
+          isBurn
+            ? `Godzilla’s atomic heat-wave sweeps ${gzLocLabel}—${t.name} barely scrambles behind a concrete retaining wall, suffering severe radiation burns across their ${partLabel}!`
+            : `Godzilla’s thunderous footsteps collapse a storefront in ${gzLocLabel}—${t.name} dives clear of the rubble but suffers a crushing blow to their ${partLabel}!`
+        );
+      } else {
+        targetLogs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `Godzilla’s blazing blue atomic beam scorches ${gzLocLabel}, forcing ${t.name} to dive behind a collapsed overpass just in time without a scratch.`,
+          involvedIds: [t.id],
           orangeEventIds: [t.id],
         });
       }
     }
   }
 
-  return { logs, specialBannerKey, specialTitle };
+  // 2. Tributes sharing the active Guest Kaiju's sector (partial chance per tribute)
+  if (state.activeGuestKaiju) {
+    const guestDef = GODZILLA_GUEST_KAIJU.find((k) => k.id === state.activeGuestKaiju!.id);
+    const kLoc = state.activeGuestKaiju.location;
+    if (guestDef && kLoc !== state.godzillaLocation) {
+      const kLocLabel = arena.locationLabels[kLoc];
+      const inGuestSector = living.filter((t) => t.alive && t.location === kLoc);
+      for (const t of inGuestSector) {
+        const stillAliveCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
+        if (stillAliveCount <= 1) break;
+        // Only a ~24% chance each Day/Night that this tribute has to make a survival check
+        if (rng() > 0.24) continue;
+
+        const d = Math.max(-4, Math.min(4, t.dex));
+        const deathChance = 0.22 - d * 0.03; // -4 -> 34%, 0 -> 22%, +4 -> 10%
+        const injuryChance = 0.35 - d * 0.035; // -4 -> 49%, 0 -> 35%, +4 -> 21%
+        const roll = rng();
+
+        if (roll < deathChance) {
+          targetLogs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            text: `${guestDef.name} tears through ${kLocLabel}—${t.name} is ${guestDef.rampageDeathVerb}!`,
+            involvedIds: [t.id],
+            diedIds: [t.id],
+            orangeEventIds: [t.id],
+          });
+          cb.kill(t, guestDef.rampageDeathVerb);
+        } else if (roll < deathChance + injuryChance) {
+          cb.injure(t, guestDef.injuryKind, (partLabel) =>
+            `${guestDef.name} attacks across ${kLocLabel}—${t.name} narrowly survives, but ${guestDef.injuryPhrase(partLabel)}!`
+          );
+        } else {
+          targetLogs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            text: `${guestDef.name} sweeps across ${kLocLabel}—${t.name} ${guestDef.escapePhrase}!`,
+            involvedIds: [t.id],
+            orangeEventIds: [t.id],
+          });
+        }
+      }
+    }
+  }
 }
 
 /**
- * Sets Godzilla's final event outcome + custom Results Screen Epilogue & Banner.
+ * Sets Godzilla's final event outcome + custom Results Screen Epilogue & Banner,
+ * and returns a bespoke narrative log explaining the fate of Godzilla and any active Guest Kaiju.
  * Maps the 4 Godzilla Final Event slugs (`destoroyah`, `spacegodzilla`, `oxygen_destroyer`, `burning_godzilla`).
  */
 export function applyGodzillaFinalEventOutcome(
   state: EngineState,
   finalBannerKey: string
-): void {
-  if (state.config.arenaThemeId !== 'godzilla_tokyo') return;
+): string | null {
+  if (state.config.arenaThemeId !== 'godzilla_tokyo') return null;
+
+  const activeGuestName = state.activeGuestKaiju?.name ?? null;
 
   if (finalBannerKey.includes('destoroyah')) {
     state.godzillaFinalEventId = 'destoroyah';
-    state.godzillaAlive = true;
+    state.godzillaAlive = false;
+    state.godzillaLocation = null;
+    state.activeGuestKaiju = null;
     state.godzillaResultBannerKey = 'godzilla_res_destoroyah';
     state.godzillaEpilogueText =
-      'As the dust settles over the Imperial Palace Bunker, Godzilla’s final crimson nuclear surge shatters Destoroyah into freezing micro-oxygen mist. Battle-scarred yet undefeated, the King of the Monsters lets out a haunting roar over the ruins of Tokyo before turning toward the Pacific.';
-  } else if (finalBannerKey.includes('spacegodzilla')) {
+      'Silence settles over the smoking ruins around the Imperial Palace Bunker after Destoroyah’s micro-oxygen onslaught claimed the King of the Monsters. With Tokyo broken beneath crimson skies, the victor emerges into a world ruled by the Oxygen Demon.';
+    return activeGuestName
+      ? `TITAN MASSACRE: Destoroyah tears through Tokyo with terrifying micro-oxygen beams—killing Godzilla in a cataclysmic clash and slaughtering ${activeGuestName} as well before leveling every outer district!`
+      : `FALL OF THE KING: Destoroyah overwhelms and kills Godzilla amid the burning ruins of Tokyo, leaving only the Imperial Palace Bunker standing!`;
+  }
+
+  if (finalBannerKey.includes('spacegodzilla')) {
     state.godzillaFinalEventId = 'spacegodzilla';
-    state.godzillaAlive = true;
+    state.godzillaAlive = false;
+    state.godzillaLocation = null;
+    state.activeGuestKaiju = null;
     state.godzillaResultBannerKey = 'godzilla_res_spacegodzilla';
     state.godzillaEpilogueText =
-      'The cosmic crystal fortress around Tokyo shatters in blinding violet flashes as Godzilla’s spiral ray obliterates SpaceGodzilla in orbit-high fire. Beneath a rain of glittering alien crystal dust, the victor stands amid the silence of the bunker.';
-  } else if (finalBannerKey.includes('oxygen_destroyer')) {
+      'Towering alien crystal spires stretch across the ruined Tokyo skyline where SpaceGodzilla struck down Godzilla. Beneath an eerie violet glare over the Imperial Palace Bunker, the Hunger Games victor survives beneath the shadow of the Crystal Fortress.';
+    return activeGuestName
+      ? `COSMIC ANNIHILATION: SpaceGodzilla’s corona beams and towering crystal fortress impale and kill Godzilla—and obliterate ${activeGuestName} as well—before sealing off all outer Tokyo districts!`
+      : `FALL OF THE KING: SpaceGodzilla impales and kills Godzilla beneath a forest of cosmic crystal spires, forcing every surviving tribute into the Imperial Palace Bunker!`;
+  }
+
+  if (finalBannerKey.includes('oxygen_destroyer')) {
     state.godzillaFinalEventId = 'oxygen_destroyer';
     state.godzillaAlive = false;
     state.godzillaLocation = null;
@@ -1011,15 +1137,22 @@ export function applyGodzillaFinalEventOutcome(
     state.godzillaResultBannerKey = 'godzilla_res_oxygen';
     state.godzillaEpilogueText =
       'Out in Tokyo Bay, the Oxygen Destroyer’s bubbling vortex finally stills—leaving only a ghostly skeletal silhouette sinking silently into the deep trench. Tokyo survives, yet an eerie quiet hangs over the sea where a god once walked.';
-  } else {
-    state.godzillaFinalEventId = 'burning_godzilla';
-    state.godzillaAlive = true;
-    state.godzillaLocation = null;
-    state.activeGuestKaiju = null;
-    state.godzillaResultBannerKey = 'godzilla_res_ocean';
-    state.godzillaEpilogueText =
-      'Stabilized at the brink of nuclear meltdown by emergency cryo-mist, Burning Godzilla cools from glowing crimson back to charcoal slate. With the Games concluded, the King of the Monsters wades slowly back into the dawn-lit Pacific Ocean and disappears beneath the waves.';
+    return activeGuestName
+      ? `OXYGEN DESTROYER DETONATED: The blinding micro-oxygen shockwave kills Godzilla in Tokyo Bay—and kills ${activeGuestName} as well—dissolving every titan in the arena in an instant!`
+      : `OXYGEN DESTROYER DETONATED: The lethal micro-oxygen vortex kills Godzilla in a blinding decompression flash across Tokyo Bay!`;
   }
+
+  // Burning Godzilla
+  state.godzillaFinalEventId = 'burning_godzilla';
+  state.godzillaAlive = true;
+  state.godzillaLocation = null;
+  state.activeGuestKaiju = null;
+  state.godzillaResultBannerKey = 'godzilla_res_ocean';
+  state.godzillaEpilogueText =
+    'Stabilized at the brink of nuclear meltdown by emergency cryo-mist, Burning Godzilla cools from glowing crimson back to charcoal slate. With the Games concluded, the King of the Monsters wades slowly back into the dawn-lit Pacific Ocean and disappears beneath the waves.';
+  return activeGuestName
+    ? `BURNING GODZILLA AWAKENS: Igniting into a blinding crimson thermonuclear inferno, Burning Godzilla unleashes a catastrophic spiral heat ray that instantly kills ${activeGuestName} before scorching every outer district of Tokyo!`
+    : null;
 }
 
 /**

@@ -168,7 +168,16 @@ export type GamemakerForcedEvent =
   | 'tornado'
   | 'glass_lightning'
   | 'cryo_geyser'
-  | 'glass_downdraft';
+  | 'glass_downdraft'
+  | 'kaiju_ghidorah'
+  | 'kaiju_mothra'
+  | 'kaiju_mechagodzilla'
+  | 'kaiju_rodan'
+  | 'kaiju_anguirus'
+  | 'kaiju_gigan'
+  | 'kaiju_king_kong'
+  | 'kaiju_hedorah'
+  | 'kaiju_biollante';
 export type GamemakerForcedFinalEvent =
   | 'mutts'
   | 'lizard_mutts'
@@ -1613,8 +1622,8 @@ export interface SimulationPage {
 
 export type PendingPhase =
   | { type: 'bloodbath'; dayNumber: 1 }
-  | { type: 'day'; dayNumber: number; skipRandomEvent?: boolean }
-  | { type: 'night'; dayNumber: number; skipRandomEvent?: boolean }
+  | { type: 'day'; dayNumber: number; skipRandomEvent?: boolean; skipKaijuMove?: boolean }
+  | { type: 'night'; dayNumber: number; skipRandomEvent?: boolean; skipKaijuMove?: boolean }
   | { type: 'fallen'; dayNumber: number }
   | { type: 'results' };
 
@@ -1718,6 +1727,7 @@ export interface EngineState {
   godzillaEpilogueText?: string;
   godzillaResultBannerKey?: string;
   godzillaKaijuSpawnedIds?: string[];
+  godzillaKaijuJustArrived?: boolean;
   // Arctic Horror "The Thing" State
   arcticThingInitialized?: boolean;
   // All 34 Deep Biome Mechanics State

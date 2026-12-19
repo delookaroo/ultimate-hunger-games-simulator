@@ -1,5 +1,6 @@
 import {
   ARMORS,
+  ArenaEventSuicideContext,
   ArenaThemeId,
   EngineState,
   GamemakerForcedEvent,
@@ -41,13 +42,16 @@ import {
   setActiveBiomeWeaponsOnly,
 } from './arenaThemes';
 import {
-  advanceGodzillaPhase,
+  GuestKaijuDef,
   applyGodzillaFinalEventOutcome,
   assignSuperpowersAndBuildPage,
   ensureGodzillaResultsEpilogue,
   initArcticThingIfNeeded,
   initGodzillaEcosystem,
+  moveGodzillaAndGuestKaiju,
+  pickGodzillaKaijuArrival,
   processArcticThingPhase,
+  runGodzillaSectorHazards,
   tryEvolveSuperpowersForPhase,
 } from './specialBiomeSystems';
 import {
@@ -1848,12 +1852,237 @@ function resolveFinalTwoTributes(
   );
 }
 
+function applyKaijuCriticalInjury(
+  state: EngineState,
+  vic: TributeState,
+  kind: 'burn' | 'blunt' | 'claw_gash' | 'poison',
+  customLogText: (partLabel: string) => string,
+  logs: LogEntry[],
+  phaseLabel: string
+): void {
+  if (!vic.alive) return;
+  if (kind === 'poison') {
+    const poisonStats = shuffle<'str' | 'dex' | 'int' | 'cha'>(['str', 'dex', 'int', 'cha']).slice(0, 2) as [
+      'str' | 'dex' | 'int' | 'cha',
+      'str' | 'dex' | 'int' | 'cha',
+    ];
+    logs.push({
+      id: nextId('log'),
+      category: 'arena',
+      text: customLogText('bloodstream'),
+      involvedIds: [vic.id],
+      orangeEventIds: [vic.id],
+    });
+    applyCriticalInjury(
+      state,
+      vic,
+      {
+        id: nextId('inj'),
+        kind: 'poison',
+        daysRemaining: Math.max(1, 3 - vic.initialStr * 0.5),
+        poisonStatPenalties: poisonStats,
+      },
+      logs,
+      phaseLabel,
+      undefined,
+      true
+    );
+    return;
+  }
+
+  const part = chooseWoundBodyPart(vic);
+  const partLabel = part === 'stomach' ? 'torso' : part;
+  logs.push({
+    id: nextId('log'),
+    category: 'arena',
+    text: customLogText(partLabel),
+    involvedIds: [vic.id],
+    orangeEventIds: [vic.id],
+  });
+  if (kind === 'blunt' || kind === 'claw_gash') {
+    const isBlunt = kind === 'blunt';
+    applyCriticalInjury(
+      state,
+      vic,
+      {
+        id: nextId('inj'),
+        kind: 'wound',
+        bodyPart: part,
+        woundType: isBlunt ? 'bruise' : 'gash',
+        isBlunt,
+        isBandaged: false,
+        halfDaysUnbandaged: 0,
+        daysRemaining: getWoundDuration(vic.initialStr),
+      },
+      logs,
+      phaseLabel,
+      undefined,
+      true
+    );
+  } else {
+    applyCriticalInjury(
+      state,
+      vic,
+      {
+        id: nextId('inj'),
+        kind: 'wound',
+        bodyPart: part,
+        woundType: 'burn',
+        isBlunt: false,
+        isBandaged: false,
+        halfDaysUnbandaged: 0,
+        daysRemaining: getWoundDuration(vic.initialStr),
+      },
+      logs,
+      phaseLabel,
+      undefined,
+      true
+    );
+  }
+}
+
+function runGodzillaVsKaijuEvent(
+  state: EngineState,
+  dayNumber: number,
+  isNight: boolean,
+  clashKaiju: GuestKaijuDef,
+  clashLoc: LocationId,
+  moveLogs: LogEntry[]
+): SimulationPage {
+  const phaseLabel = `Arena Event (${isNight ? 'Night' : 'Day'} ${dayNumber})`;
+  const deathsBefore = state.deathLog.length;
+  const startRosterSnapshot = buildRosterSnapshot(state);
+  const startTeamsSnapshot = buildTeamsSnapshot(state);
+  const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
+  const startBiomeMapOverlay = buildBiomeMapOverlay(state);
+  const logs: LogEntry[] = createTrackedLogs(state);
+  const theme = getArenaTheme('godzilla_tokyo');
+  const locDisplay = theme.locationLabels[clashLoc];
+
+  for (const ml of moveLogs) {
+    logs.push(ml);
+  }
+
+  const tributesInSector = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => t && t.alive && t.location === clashLoc);
+
+  logs.push({
+    id: nextId('log'),
+    category: 'arena',
+    text: `TITAN CLASH IN ${locDisplay.toUpperCase()} — ${clashKaiju.clashIntro}`,
+    involvedIds: tributesInSector.map((t) => t.id),
+    orangeEventIds: tributesInSector.map((t) => t.id),
+  });
+
+  state.deferImmediateMedicalTreatment = true;
+  for (const t of tributesInSector) {
+    const stillAliveCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
+    if (stillAliveCount <= 1) break;
+    // Each tribute in the clash zone has a 55% chance to get caught in the titanic crossfire
+    if (!rollChance(0.55)) continue;
+    recordHazardEncounter(t);
+    const d = Math.max(-4, Math.min(4, t.dex));
+    const deathChance = 0.28 - d * 0.04; // -4 -> 44%, 0 -> 28%, +4 -> 12%
+    const injuryChance = 0.36 - d * 0.035; // -4 -> 50%, 0 -> 36%, +4 -> 22%
+    const roll = Math.random();
+    if (roll < deathChance) {
+      logs.push({
+        id: nextId('log'),
+        category: 'arena',
+        text: `${t.name} is caught directly in the skyscraper-leveling crossfire of Godzilla vs. ${clashKaiju.name} and does not survive!`,
+        involvedIds: [t.id],
+        diedIds: [t.id],
+        orangeEventIds: [t.id],
+      });
+      killTribute(state, t, clashKaiju.clashDeathVerb, phaseLabel, logs);
+    } else if (roll < deathChance + injuryChance) {
+      applyKaijuCriticalInjury(
+        state,
+        t,
+        clashKaiju.injuryKind,
+        (partLabel) => `${t.name} ${clashKaiju.clashInjuryPhrase(partLabel)}!`,
+        logs,
+        phaseLabel
+      );
+    } else {
+      t.arenaEventsSurvivedCount = (t.arenaEventsSurvivedCount ?? 0) + 1;
+      logs.push({
+        id: nextId('log'),
+        category: 'arena',
+        text: `${t.name} dives beneath a reinforced subway arch and narrowly survives the titanic battle between Godzilla and ${clashKaiju.name}!`,
+        involvedIds: [t.id],
+        orangeEventIds: [t.id],
+      });
+    }
+  }
+  state.deferImmediateMedicalTreatment = false;
+  tryTreatAllCriticalInjuriesImmediate(
+    state,
+    tributesInSector.filter((t) => t.alive),
+    logs,
+    phaseLabel
+  );
+
+  logs.push({
+    id: nextId('log'),
+    category: 'arena',
+    text: clashKaiju.godzillaWinText,
+  });
+
+  // Guest Kaiju is defeated / driven out of Tokyo after clashing with Godzilla
+  state.activeGuestKaiju = null;
+  state.godzillaKaijuJustArrived = false;
+
+  const clashDeaths = state.deathLog.slice(deathsBefore);
+  state.arenaEventHistory.push({
+    id: nextId('evt'),
+    name: `Godzilla vs. ${clashKaiju.name}`,
+    phaseLabel: `${isNight ? 'Night' : 'Day'} ${dayNumber}`,
+    locationLabel: locDisplay,
+    deathsCount: clashDeaths.length,
+    deadTributeNames: clashDeaths.map((d) => d.name),
+  });
+
+  return {
+    id: nextId('page'),
+    kind: 'event',
+    title: `Arena Event — Godzilla vs. ${clashKaiju.name}`,
+    subtitle: `${isNight ? 'Night' : 'Day'} ${dayNumber} Titan Clash`,
+    dayNumber,
+    arenaThemeId: state.config.arenaThemeId ?? 'godzilla_tokyo',
+    activeWeather: {
+      hazardLocation: clashLoc,
+      hazardName: `Godzilla vs. ${clashKaiju.name}`,
+      hazardEventId: `mb_godzilla_tokyo_ev_vs_${clashKaiju.id}`,
+    },
+    entries: logs,
+    rosterSnapshot: buildRosterSnapshot(state),
+    teamsSnapshot: buildTeamsSnapshot(state),
+    romancesSnapshot: buildCurrentRomancesSnapshot(state),
+    startRosterSnapshot,
+    startTeamsSnapshot,
+    startRomancesSnapshot,
+    startOrangeEventTributeIds: tributesInSector.map((t) => t.id),
+    storylinesSnapshot: buildStorylinesSnapshot(state),
+    victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
+    kaijuMapState: buildKaijuMapStateSnapshot(state),
+    biomeMapOverlay: buildBiomeMapOverlay(state),
+    startBiomeMapOverlay,
+  };
+}
+
 function runArenaDisasterOrRestock(
   state: EngineState,
   dayNumber: number,
   isNight: boolean,
   forcedEvent?: GamemakerForcedEvent | null
 ): SimulationPage | null {
+  // Godzilla biome rule: NO other arena events can occur while another Kaiju is active!
+  if (state.config.arenaThemeId === 'godzilla_tokyo' && state.activeGuestKaiju) {
+    return null;
+  }
+
   const eventChance = state.config.eventChance / 100;
   if (!forcedEvent && !rollChance(eventChance)) return null;
 
@@ -1864,6 +2093,86 @@ function runArenaDisasterOrRestock(
   const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
   const logs: LogEntry[] = createTrackedLogs(state);
   const healingEnabled = state.config.healingCriticalInjuriesEnabled;
+
+  // Godzilla biome bespoke Arena Events: Feast (20% unforced or forced) OR one of the 9 Kaiju Arrival Events!
+  // Kaiju Arrivals NEVER clear out tributes from the arrival district and NEVER spawn in Godzilla's sector.
+  if (
+    state.config.arenaThemeId === 'godzilla_tokyo' &&
+    forcedEvent !== 'feast' &&
+    (Boolean(forcedEvent?.startsWith('kaiju_')) || !rollChance(0.22))
+  ) {
+    const forcedKaijuId = forcedEvent?.startsWith('kaiju_')
+      ? forcedEvent.replace(/^kaiju_/, '')
+      : null;
+    const arrival = pickGodzillaKaijuArrival(state, Math.random, forcedKaijuId);
+    if (!arrival) return null;
+
+    const { kaiju, spawnLoc } = arrival;
+    const theme = getArenaTheme('godzilla_tokyo');
+    const locDisplay = theme.locationLabels[spawnLoc];
+    const startBiomeMapOverlay = buildBiomeMapOverlay(state);
+    const witnesses = state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter((t) => t && t.alive && t.location === spawnLoc);
+
+    logs.push({
+      id: nextId('log'),
+      category: 'arena',
+      text: `KAIJU ALERT — ${kaiju.arrivalText} ${kaiju.name} descends upon ${locDisplay}!`,
+      involvedIds: witnesses.map((w) => w.id),
+    });
+
+    if (witnesses.length > 0) {
+      logs.push({
+        id: nextId('log'),
+        category: 'arena',
+        text: `${formatTributeNames(witnesses)} ${pv(witnesses, 'freezes', 'freeze')} in awe beneath the towering silhouette of ${kaiju.name}, diving into the shadows of ${locDisplay} as the titan claims the district.`,
+        involvedIds: witnesses.map((w) => w.id),
+      });
+    } else {
+      logs.push({
+        id: nextId('log'),
+        category: 'arena',
+        text: `${locDisplay} falls under ${kaiju.name}’s shadow while civil defense sirens wail across Tokyo. No other arena events can trigger while ${kaiju.name} stalks the city!`,
+      });
+    }
+
+    state.arenaEventHistory.push({
+      id: nextId('evt'),
+      name: `Kaiju Arrival: ${kaiju.name}`,
+      phaseLabel: `${isNight ? 'Night' : 'Day'} ${dayNumber}`,
+      locationLabel: locDisplay,
+      deathsCount: 0,
+      deadTributeNames: [],
+    });
+
+    return {
+      id: nextId('page'),
+      kind: 'event',
+      title: `Arena Event — Kaiju Arrival: ${kaiju.name}`,
+      subtitle: `${isNight ? 'Night' : 'Day'} ${dayNumber} Event`,
+      dayNumber,
+      arenaThemeId: 'godzilla_tokyo',
+      activeWeather: {
+        hazardLocation: spawnLoc,
+        hazardName: `Kaiju Arrival: ${kaiju.name}`,
+        hazardEventId: `mb_godzilla_tokyo_ev_arrival_${kaiju.id}`,
+      },
+      entries: logs,
+      rosterSnapshot: buildRosterSnapshot(state),
+      teamsSnapshot: buildTeamsSnapshot(state),
+      romancesSnapshot: buildCurrentRomancesSnapshot(state),
+      startRosterSnapshot,
+      startTeamsSnapshot,
+      startRomancesSnapshot,
+      startOrangeEventTributeIds: [],
+      storylinesSnapshot: buildStorylinesSnapshot(state),
+      victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
+      kaijuMapState: buildKaijuMapStateSnapshot(state),
+      biomeMapOverlay: buildBiomeMapOverlay(state),
+      startBiomeMapOverlay,
+    };
+  }
 
   if (forcedEvent === 'feast' || (!forcedEvent && rollChance(0.25))) {
     // THE FEAST (Cornucopia Restock)
@@ -2519,7 +2828,7 @@ function runArenaDisasterOrRestock(
     .map((id) => state.tributes[id])
     .filter((t) => t.alive && t.location === chosenEvent.loc);
 
-  state.activeArenaEventSuicideContext = chosenEvent.id;
+  state.activeArenaEventSuicideContext = chosenEvent.id as ArenaEventSuicideContext;
   const chosenLocNarrative = locText(state, chosenEvent.loc);
   const chosenLocDisplay = theme.locationLabels[chosenEvent.loc];
 
@@ -3374,7 +3683,7 @@ function runFinalEventAndBattle(
   state.finalEventType = chosen.id;
   state.finalEventDisplayName = chosen.title;
   state.activeArenaEventSuicideContext = chosen.id;
-  applyGodzillaFinalEventOutcome(state, chosen.bannerKey);
+  const godzillaFinalFateLog = applyGodzillaFinalEventOutcome(state, chosen.bannerKey);
   beginDeferredRespects(state);
   let gameEnded = false;
   try {
@@ -3383,6 +3692,13 @@ function runFinalEventAndBattle(
       category: 'arena',
       text: chosen.intro,
     });
+    if (godzillaFinalFateLog) {
+      logs.push({
+        id: nextId('log'),
+        category: 'arena',
+        text: godzillaFinalFateLog,
+      });
+    }
 
     const livingBefore = state.tributeOrder
       .map((id) => state.tributes[id])
@@ -5249,6 +5565,65 @@ export function advanceSimulation(prevState: EngineState): {
       }
     }
 
+    // Godzilla Biome: Roll Godzilla & Guest Kaiju movement (tribute-like odds).
+    // If Godzilla and the active Guest Kaiju end up in the SAME location, automatically trigger their matchup Fight Event!
+    let dayKaijuMoveLogs: LogEntry[] = [];
+    if (
+      state.config.arenaThemeId === 'godzilla_tokyo' &&
+      !state.finalEventOccurred &&
+      state.pendingPhase.type === 'day' &&
+      !state.pendingPhase.skipKaijuMove
+    ) {
+      const moveRes = moveGodzillaAndGuestKaiju(state, Math.random, () => nextId('log'));
+      if (moveRes.clashKaiju && moveRes.clashLocation) {
+        beginDeferredRespects(state);
+        let clashPage: SimulationPage | null = null;
+        try {
+          clashPage = runGodzillaVsKaijuEvent(
+            state,
+            dayNum,
+            false,
+            moveRes.clashKaiju,
+            moveRes.clashLocation,
+            moveRes.logs
+          );
+          if (checkSameTeamOrEndgame(state, clashPage.entries, clashPage.title)) {
+            state.pendingPhase =
+              state.deathsThisCycle.length > 0
+                ? { type: 'fallen', dayNumber: dayNum }
+                : { type: 'results' };
+          } else {
+            state.pendingPhase = {
+              type: 'day',
+              dayNumber: dayNum,
+              skipRandomEvent: true,
+              skipKaijuMove: true,
+            };
+          }
+        } finally {
+          endDeferredRespectsAndFlush(state, clashPage?.entries ?? []);
+        }
+        if (clashPage) {
+          syncStorylinesAfterPhase(state, clashPage.entries, clashPage.title, {
+            awardPhaseBuzz: false,
+            allowBroadcasts: false,
+          });
+          ensureVictorAnnouncementLogged(state, clashPage.entries);
+          clashPage.entries = [...clashPage.entries];
+          clashPage.rosterSnapshot = buildRosterSnapshot(state);
+          clashPage.teamsSnapshot = buildTeamsSnapshot(state);
+          clashPage.romancesSnapshot = buildCurrentRomancesSnapshot(state);
+          clashPage.storylinesSnapshot = buildStorylinesSnapshot(state);
+          clashPage.victorIds =
+            state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined;
+          clashPage.kaijuMapState = buildKaijuMapStateSnapshot(state);
+          return { engineState: state, page: clashPage };
+        }
+      } else {
+        dayKaijuMoveLogs = moveRes.logs;
+      }
+    }
+
     const phaseLabel = `Day ${dayNum}`;
     const startRosterSnapshot = buildRosterSnapshot(state);
     const startTeamsSnapshot = buildTeamsSnapshot(state);
@@ -5262,6 +5637,9 @@ export function advanceSimulation(prevState: EngineState): {
     const outroLogs: LogEntry[] = createTrackedLogs(state);
     const locationSections: LocationLogSection[] = [];
     beginDeferredRespects(state);
+    if (dayKaijuMoveLogs.length > 0) {
+      introLogs.push(...dayKaijuMoveLogs);
+    }
 
     // Weather check (uses weatherEventChance & Arena Theme weather multipliers; respects 0%)
     const theme = getArenaTheme(state.config.arenaThemeId);
@@ -6637,20 +7015,32 @@ export function advanceSimulation(prevState: EngineState): {
       );
     }
 
-    // Deep biome special systems for Day phase: Godzilla Kaiju movement/clashes, Arctic Thing, & Superpower Evolutions
-    let dayKaijuBannerKey: string | undefined;
-    let dayKaijuTitle: string | undefined;
+    // Deep biome special systems for Day phase: Godzilla sector hazards, Arctic Thing, & Superpower Evolutions
+    const dayKaijuBannerKey: string | undefined = undefined;
+    const dayKaijuTitle: string | undefined = undefined;
     if (!state.gameOver) {
-      const gzRes = advanceGodzillaPhase(
+      const beforeGzHazardLen = introLogs.length;
+      state.deferImmediateMedicalTreatment = true;
+      runGodzillaSectorHazards(
         state,
-        phaseLabel,
         Math.random,
         () => nextId('log'),
-        (v, cause, killer, pl) => killTribute(state, v, cause, pl, introLogs, killer?.id)
+        introLogs,
+        {
+          kill: (v, cause) => killTribute(state, v, cause, phaseLabel, introLogs),
+          injure: (v, kind, textFn) =>
+            applyKaijuCriticalInjury(state, v, kind, textFn, introLogs, phaseLabel),
+        }
       );
-      if (gzRes.logs.length > 0) introLogs.push(...gzRes.logs);
-      dayKaijuBannerKey = gzRes.specialBannerKey;
-      dayKaijuTitle = gzRes.specialTitle;
+      state.deferImmediateMedicalTreatment = false;
+      if (introLogs.length > beforeGzHazardLen) {
+        tryTreatAllCriticalInjuriesImmediate(
+          state,
+          state.tributeOrder.map((id) => state.tributes[id]).filter((t) => t && t.alive),
+          introLogs,
+          phaseLabel
+        );
+      }
 
       const thingLogs = processArcticThingPhase(
         state,
@@ -6846,6 +7236,62 @@ export function advanceSimulation(prevState: EngineState): {
     }
   }
 
+  // Godzilla Biome: Roll Godzilla & Guest Kaiju movement (tribute-like odds).
+  // If Godzilla and the active Guest Kaiju end up in the SAME location, automatically trigger their matchup Fight Event!
+  let nightKaijuMoveLogs: LogEntry[] = [];
+  if (
+    state.config.arenaThemeId === 'godzilla_tokyo' &&
+    !state.finalEventOccurred &&
+    state.pendingPhase.type === 'night' &&
+    !state.pendingPhase.skipKaijuMove
+  ) {
+    const moveRes = moveGodzillaAndGuestKaiju(state, Math.random, () => nextId('log'));
+    if (moveRes.clashKaiju && moveRes.clashLocation) {
+      beginDeferredRespects(state);
+      let clashPage: SimulationPage | null = null;
+      try {
+        clashPage = runGodzillaVsKaijuEvent(
+          state,
+          dayNum,
+          true,
+          moveRes.clashKaiju,
+          moveRes.clashLocation,
+          moveRes.logs
+        );
+        if (checkSameTeamOrEndgame(state, clashPage.entries, clashPage.title)) {
+          state.pendingPhase = { type: 'fallen', dayNumber: dayNum };
+        } else {
+          state.pendingPhase = {
+            type: 'night',
+            dayNumber: dayNum,
+            skipRandomEvent: true,
+            skipKaijuMove: true,
+          };
+        }
+      } finally {
+        endDeferredRespectsAndFlush(state, clashPage?.entries ?? []);
+      }
+      if (clashPage) {
+        syncStorylinesAfterPhase(state, clashPage.entries, clashPage.title, {
+          awardPhaseBuzz: false,
+          allowBroadcasts: false,
+        });
+        ensureVictorAnnouncementLogged(state, clashPage.entries);
+        clashPage.entries = [...clashPage.entries];
+        clashPage.rosterSnapshot = buildRosterSnapshot(state);
+        clashPage.teamsSnapshot = buildTeamsSnapshot(state);
+        clashPage.romancesSnapshot = buildCurrentRomancesSnapshot(state);
+        clashPage.storylinesSnapshot = buildStorylinesSnapshot(state);
+        clashPage.victorIds =
+          state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined;
+        clashPage.kaijuMapState = buildKaijuMapStateSnapshot(state);
+        return { engineState: state, page: clashPage };
+      }
+    } else {
+      nightKaijuMoveLogs = moveRes.logs;
+    }
+  }
+
   const phaseLabel = `Night ${dayNum}`;
   const startRosterSnapshot = buildRosterSnapshot(state);
   const startTeamsSnapshot = buildTeamsSnapshot(state);
@@ -6859,6 +7305,9 @@ export function advanceSimulation(prevState: EngineState): {
   const outroLogs: LogEntry[] = createTrackedLogs(state);
   const locationSections: LocationLogSection[] = [];
   beginDeferredRespects(state);
+  if (nightKaijuMoveLogs.length > 0) {
+    introLogs.push(...nightKaijuMoveLogs);
+  }
 
   const nightTheme = getArenaTheme(state.config.arenaThemeId);
   const nightWeatherEventBase = (state.config.weatherEventChance ?? 10) / 100;
@@ -7717,20 +8166,32 @@ export function advanceSimulation(prevState: EngineState): {
     );
   }
 
-  // Deep biome special systems for Night phase: Godzilla Kaiju movement/clashes, Arctic Thing, & Superpower Evolutions
-  let nightKaijuBannerKey: string | undefined;
-  let nightKaijuTitle: string | undefined;
+  // Deep biome special systems for Night phase: Godzilla sector hazards, Arctic Thing, & Superpower Evolutions
+  const nightKaijuBannerKey: string | undefined = undefined;
+  const nightKaijuTitle: string | undefined = undefined;
   if (!state.gameOver) {
-    const gzRes = advanceGodzillaPhase(
+    const beforeGzHazardLen = introLogs.length;
+    state.deferImmediateMedicalTreatment = true;
+    runGodzillaSectorHazards(
       state,
-      phaseLabel,
       Math.random,
       () => nextId('log'),
-      (v, cause, killer, pl) => killTribute(state, v, cause, pl, introLogs, killer?.id)
+      introLogs,
+      {
+        kill: (v, cause) => killTribute(state, v, cause, phaseLabel, introLogs),
+        injure: (v, kind, textFn) =>
+          applyKaijuCriticalInjury(state, v, kind, textFn, introLogs, phaseLabel),
+      }
     );
-    if (gzRes.logs.length > 0) introLogs.push(...gzRes.logs);
-    nightKaijuBannerKey = gzRes.specialBannerKey;
-    nightKaijuTitle = gzRes.specialTitle;
+    state.deferImmediateMedicalTreatment = false;
+    if (introLogs.length > beforeGzHazardLen) {
+      tryTreatAllCriticalInjuriesImmediate(
+        state,
+        state.tributeOrder.map((id) => state.tributes[id]).filter((t) => t && t.alive),
+        introLogs,
+        phaseLabel
+      );
+    }
 
     const thingLogs = processArcticThingPhase(
       state,

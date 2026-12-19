@@ -213,6 +213,24 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
   }, [encounterOptions]);
 
   const eventOptions = useMemo<{ value: GamemakerForcedEvent | ''; label: string }[]>(() => {
+    if (theme.id === 'godzilla_tokyo') {
+      const kaijuArrivalOptions: { value: GamemakerForcedEvent; label: string }[] = [
+        { value: 'kaiju_ghidorah', label: 'Kaiju Arrival: King Ghidorah' },
+        { value: 'kaiju_mothra', label: 'Kaiju Arrival: Mothra' },
+        { value: 'kaiju_mechagodzilla', label: 'Kaiju Arrival: Mechagodzilla' },
+        { value: 'kaiju_rodan', label: 'Kaiju Arrival: Rodan' },
+        { value: 'kaiju_anguirus', label: 'Kaiju Arrival: Anguirus' },
+        { value: 'kaiju_gigan', label: 'Kaiju Arrival: Gigan' },
+        { value: 'kaiju_king_kong', label: 'Kaiju Arrival: King Kong' },
+        { value: 'kaiju_hedorah', label: 'Kaiju Arrival: Hedorah' },
+        { value: 'kaiju_biollante', label: 'Kaiju Arrival: Biollante' },
+      ];
+      return [
+        { value: '', label: 'None Queued' },
+        { value: 'feast', label: `The Feast (${theme.locationLabels.cornucopia} Restock)` },
+        ...kaijuArrivalOptions,
+      ];
+    }
     const biomeEvents = [
       ...theme.arenaEvents.forest,
       ...theme.arenaEvents.lake,
