@@ -3,7 +3,20 @@ export type Morality = 'good' | 'neutral' | 'evil';
 export type Courage = 'brave' | 'neutral' | 'cowardly';
 
 export type LocationId = 'cornucopia' | 'forest' | 'field' | 'lake';
-export type ArenaThemeId = 'classic' | 'desert' | 'tundra' | 'jungle' | 'ruins';
+export type ArenaThemeId =
+  | 'classic'
+  | 'desert'
+  | 'tundra'
+  | 'jungle'
+  | 'ruins'
+  | 'volcano'
+  | 'archipelago'
+  | 'bayou'
+  | 'cavern'
+  | 'alpine'
+  | 'biodome'
+  | 'moor'
+  | 'savanna';
 export type ArenaThemeSelection = ArenaThemeId | 'random';
 export type TrainingScoreVariance = 'tight' | 'standard' | 'wild';
 export type BiomeTwistIntensity = 'off' | 'standard' | 'intense';
@@ -86,6 +99,21 @@ export type WeaponStatType = 'strength' | 'dex' | 'either';
 export type DamageType = 'blunt' | 'puncture' | 'slash';
 export type WeaponStyle = 'unarmed' | 'melee' | 'thrown' | 'ranged';
 
+export type WeaponBiomeTrait =
+  | 'armor_pierce'
+  | 'sunder'
+  | 'burn'
+  | 'chill'
+  | 'venom'
+  | 'bleed'
+  | 'shock'
+  | 'stagger'
+  | 'ambush'
+  | 'reach'
+  | 'infection_risk'
+  | 'echo_disorient'
+  | 'salt_sting';
+
 export interface WeaponDef {
   id: string;
   name: string;
@@ -95,6 +123,10 @@ export interface WeaponDef {
   style: WeaponStyle;
   isCrafted?: boolean;
   inflictsPoisonOnly?: boolean;
+  /** Non-classic biome unique mechanical combat trait */
+  biomeTrait?: WeaponBiomeTrait;
+  traitLabel?: string;
+  traitDescription?: string;
 }
 
 export interface ArmorDef {
@@ -180,6 +212,7 @@ export interface TributeSetup {
   courage: Courage;
   isEdited: boolean;
   avatarUrl?: string;
+  nameColor?: string;
   pastWins?: number;
   victorQuellWins?: number;
   pastWinningBiomes?: ArenaThemeId[];
@@ -237,6 +270,7 @@ export interface TributeState {
   morality: Morality;
   courage: Courage;
   avatarUrl?: string;
+  nameColor: string;
 
   initialStr: number;
   initialDex: number;
@@ -277,6 +311,14 @@ export interface TributeState {
   hasWaterFilter: boolean;
   hasFurCloak?: boolean; // Tundra biome crafting: halves hypothermia odds
   hasWaterCatchTarp?: boolean; // Desert biome crafting: passive water condensation on dry days
+  hasObsidianHoning?: boolean; // Volcano biome crafting: +1 combat edge honed with volcanic glass
+  hasTreeTapSpile?: boolean; // Archipelago biome crafting: extracts clean freshwater from mangrove/palm trunks
+  hasGlowLantern?: boolean; // Cavern biome crafting: counters darkness & boosts ambush spotting
+  hasClimbingCrampons?: boolean; // Alpine biome crafting: prevents cliff falls & boosts chase escapes
+  hasShockCoil?: boolean; // Biodome biome crafting: adds voltage arc shock (+1 vs armored foes)
+  hasWardingCharm?: boolean; // Moor biome crafting: halves nocturnal dread insanity buildup
+  hasAcaciaCloak?: boolean; // Savanna biome crafting: boosts tallgrass ambush stealth & heat resilience
+  hasCypressPoultice?: boolean; // Bayou biome crafting: prevents bog wound infection & speeds recovery
   bandages: number; // regular medical bandage rolls
   medicinalHerbs: number; // medicinal plants usable as bandages (requires recognition to loot)
   ointment: number; // tubes of poison-curing ointment (one-time use)
@@ -690,6 +732,8 @@ export interface SimulationConfig {
   preGameRelations?: PreGameRelation[];
   customStartingTeamsEnabled?: boolean; // default false
   customStartingTeams?: CustomStartingTeam[];
+  victorQuellEnabled?: boolean; // default false — when on, all tributes must be previous victors
+  activePresetId?: string; // optional selected rules preset ID
 }
 
 export type TributesPerDistrict = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -716,6 +760,15 @@ export function getDefaultFinalEventWindowStart(
   return 16;
 }
 
+export function getDefaultDonationThreshold(
+  tributesPerDistrict: TributesPerDistrict = 2,
+  preGameTrainingEnabled = false
+): number {
+  const base =
+    tributesPerDistrict >= 7 ? 80 : tributesPerDistrict >= 4 ? 70 : 60;
+  return preGameTrainingEnabled ? base + 40 : base;
+}
+
 export function getDefaultSimulationConfig(
   tributesPerDistrict: TributesPerDistrict = 2
 ): SimulationConfig {
@@ -736,6 +789,7 @@ export function getDefaultSimulationConfig(
     biomeTwistIntensity: 'standard',
     capitolBountyOdds: 'normal',
     victorQuellAutoRivalries: true,
+    victorQuellEnabled: false,
     gamemakerModeEnabled: false,
     preGameTrainingEnabled: false,
     weaponSpawns: getDefaultWeaponSpawns(tributesPerDistrict),
@@ -750,7 +804,7 @@ export function getDefaultSimulationConfig(
     persuasionRateMultiplier: 1,
     hatePersuasionPenaltiesEnabled: true,
     hateBetrayalBonusEnabled: true,
-    donationThreshold: 60,
+    donationThreshold: getDefaultDonationThreshold(tributesPerDistrict, false),
     criticalInjuryStatDecreases: true,
     criticalInjuryLimit: 3,
     starvationDeathEnabled: true,
@@ -803,6 +857,18 @@ export interface LogEntry {
   victorIds?: string[];
   betrayerIds?: string[];
   donationRecipientIds?: string[];
+  orangeEventIds?: string[];
+  breakupLeftIds?: string[];
+  breakupStayedIds?: string[];
+  partyGroups?: {
+    teamId?: string;
+    leaderId?: string;
+    label?: string;
+    color?: string;
+    memberIds: string[];
+  }[];
+  tributeColorAtMessage?: Record<string, string>;
+  pointInTimeSnapshots?: Record<string, TributeSnapshot>;
   isRoutineSustenance?: boolean;
   isNegativeSpotlight?: boolean;
 }
@@ -836,6 +902,9 @@ export interface TributeSnapshot {
   district: number;
   pronouns: Pronouns;
   avatarUrl?: string;
+  nameColor?: string;
+  teamId?: string | null;
+  teamColor?: string | null;
   initialStr: number;
   initialDex: number;
   initialInt: number;
@@ -907,7 +976,9 @@ export interface TeamSnapshot {
   id: string;
   leaderId: string;
   leaderName: string;
+  memberIds?: string[];
   memberNames: string[];
+  teamColor?: string;
   location: LocationId;
 }
 
@@ -1148,6 +1219,10 @@ export interface SimulationPage {
   rosterSnapshot: TributeSnapshot[];
   teamsSnapshot?: TeamSnapshot[];
   romancesSnapshot?: RomanceRecord[];
+  startRosterSnapshot?: TributeSnapshot[];
+  startTeamsSnapshot?: TeamSnapshot[];
+  startRomancesSnapshot?: RomanceRecord[];
+  startOrangeEventTributeIds?: string[];
   storylinesSnapshot?: StorylineArc[];
   victorIds?: string[];
   victors?: {
@@ -1459,7 +1534,7 @@ export const WEAPONS: Record<string, WeaponDef> = {
     damageType: 'puncture',
     style: 'melee',
   },
-  // Scorched Desert biome weapons
+  // Scorched Desert biome weapons (unique traits)
   war_club: {
     id: 'war_club',
     name: 'Spiked War Club',
@@ -1467,6 +1542,9 @@ export const WEAPONS: Record<string, WeaponDef> = {
     statType: 'strength',
     damageType: 'blunt',
     style: 'melee',
+    biomeTrait: 'stagger',
+    traitLabel: 'Concussive',
+    traitDescription: '+1 combat vs higher-DEX foes and hinders escapes',
   },
   crescent_sickle: {
     id: 'crescent_sickle',
@@ -1475,6 +1553,9 @@ export const WEAPONS: Record<string, WeaponDef> = {
     statType: 'strength',
     damageType: 'slash',
     style: 'melee',
+    biomeTrait: 'bleed',
+    traitLabel: 'Deep Hook',
+    traitDescription: 'Inflicts jagged wounds that heal slower and bleed sooner',
   },
   scimitar: {
     id: 'scimitar',
@@ -1483,6 +1564,9 @@ export const WEAPONS: Record<string, WeaponDef> = {
     statType: 'either',
     damageType: 'slash',
     style: 'melee',
+    biomeTrait: 'bleed',
+    traitLabel: 'Serrated Curve',
+    traitDescription: 'Deep slashing wounds take longer to heal',
   },
   khopesh: {
     id: 'khopesh',
@@ -1491,6 +1575,9 @@ export const WEAPONS: Record<string, WeaponDef> = {
     statType: 'strength',
     damageType: 'slash',
     style: 'melee',
+    biomeTrait: 'sunder',
+    traitLabel: 'Shield-Hook',
+    traitDescription: 'Ignores 1 armor tier and can strip/crack enemy armor on hit',
   },
   jambiya: {
     id: 'jambiya',
@@ -1499,8 +1586,11 @@ export const WEAPONS: Record<string, WeaponDef> = {
     statType: 'dex',
     damageType: 'puncture',
     style: 'melee',
+    biomeTrait: 'ambush',
+    traitLabel: 'Concealed Blade',
+    traitDescription: '+1 combat bonus in surprise ambushes and against unarmored foes',
   },
-  // Frozen Tundra biome weapons
+  // Frozen Tundra biome weapons (unique traits)
   ice_pick: {
     id: 'ice_pick',
     name: 'Climbing Ice Pick',
@@ -1508,6 +1598,9 @@ export const WEAPONS: Record<string, WeaponDef> = {
     statType: 'strength',
     damageType: 'puncture',
     style: 'melee',
+    biomeTrait: 'armor_pierce',
+    traitLabel: 'Plate-Piercer',
+    traitDescription: 'Punches straight through 1 tier of enemy armor',
   },
   frost_battleaxe: {
     id: 'frost_battleaxe',
@@ -1516,6 +1609,9 @@ export const WEAPONS: Record<string, WeaponDef> = {
     statType: 'strength',
     damageType: 'slash',
     style: 'melee',
+    biomeTrait: 'sunder',
+    traitLabel: 'Cleaving Frost',
+    traitDescription: 'Ignores 1 armor tier and can shatter enemy armor on hit',
   },
   bone_harpoon: {
     id: 'bone_harpoon',
@@ -1524,6 +1620,9 @@ export const WEAPONS: Record<string, WeaponDef> = {
     statType: 'either',
     damageType: 'puncture',
     style: 'melee',
+    biomeTrait: 'reach',
+    traitLabel: 'Barbed Reach',
+    traitDescription: '+1 combat reach vs shorter melee weapons and deepens wounds',
   },
   frost_stiletto: {
     id: 'frost_stiletto',
@@ -1532,8 +1631,11 @@ export const WEAPONS: Record<string, WeaponDef> = {
     statType: 'dex',
     damageType: 'puncture',
     style: 'melee',
+    biomeTrait: 'chill',
+    traitLabel: 'Frostbite Edge',
+    traitDescription: 'Chills wounded targets, risking hypothermia',
   },
-  // Tropical Jungle biome weapons
+  // Tropical Jungle biome weapons (unique traits)
   obsidian_club: {
     id: 'obsidian_club',
     name: 'Obsidian Macuahuitl',
@@ -1541,6 +1643,9 @@ export const WEAPONS: Record<string, WeaponDef> = {
     statType: 'strength',
     damageType: 'slash',
     style: 'melee',
+    biomeTrait: 'bleed',
+    traitLabel: 'Razor Obsidian',
+    traitDescription: 'Volcanic glass teeth carve deep, slow-healing lacerations',
   },
   machete: {
     id: 'machete',
@@ -1549,6 +1654,9 @@ export const WEAPONS: Record<string, WeaponDef> = {
     statType: 'either',
     damageType: 'slash',
     style: 'melee',
+    biomeTrait: 'ambush',
+    traitLabel: 'Canopy Stalker',
+    traitDescription: '+1 combat bonus in stealthy terrain and ambushes',
   },
   heavy_machete: {
     id: 'heavy_machete',
@@ -1557,6 +1665,9 @@ export const WEAPONS: Record<string, WeaponDef> = {
     statType: 'strength',
     damageType: 'slash',
     style: 'melee',
+    biomeTrait: 'bleed',
+    traitLabel: 'Heavy Cleave',
+    traitDescription: 'Inflicts severe bleeding wounds that resist rapid healing',
   },
   chakram: {
     id: 'chakram',
@@ -1565,8 +1676,11 @@ export const WEAPONS: Record<string, WeaponDef> = {
     statType: 'strength',
     damageType: 'slash',
     style: 'thrown',
+    biomeTrait: 'reach',
+    traitLabel: 'Whirling Arc',
+    traitDescription: '+1 combat edge against short-range brawlers',
   },
-  // Ruined Metropolis biome weapons
+  // Ruined Metropolis biome weapons (unique traits)
   rebar_club: {
     id: 'rebar_club',
     name: 'Spiked Rebar Club',
@@ -1574,6 +1688,9 @@ export const WEAPONS: Record<string, WeaponDef> = {
     statType: 'strength',
     damageType: 'blunt',
     style: 'melee',
+    biomeTrait: 'infection_risk',
+    traitLabel: 'Rusted Iron',
+    traitDescription: 'Jagged rust accelerates wound infection',
   },
   crowbar: {
     id: 'crowbar',
@@ -1582,6 +1699,9 @@ export const WEAPONS: Record<string, WeaponDef> = {
     statType: 'strength',
     damageType: 'slash',
     style: 'melee',
+    biomeTrait: 'sunder',
+    traitLabel: 'Pry & Shatter',
+    traitDescription: 'Ignores 1 armor tier and pries apart enemy armor',
   },
   scrap_blade: {
     id: 'scrap_blade',
@@ -1590,6 +1710,9 @@ export const WEAPONS: Record<string, WeaponDef> = {
     statType: 'either',
     damageType: 'slash',
     style: 'melee',
+    biomeTrait: 'bleed',
+    traitLabel: 'Jagged Scrap',
+    traitDescription: 'Saw-toothed edge inflicts lingering bleed wounds',
   },
   fire_axe: {
     id: 'fire_axe',
@@ -1598,6 +1721,9 @@ export const WEAPONS: Record<string, WeaponDef> = {
     statType: 'strength',
     damageType: 'slash',
     style: 'melee',
+    biomeTrait: 'sunder',
+    traitLabel: 'Breacher',
+    traitDescription: 'Ignores 1 armor tier and can crush armor plates down a tier',
   },
   rebar_shiv: {
     id: 'rebar_shiv',
@@ -1606,6 +1732,457 @@ export const WEAPONS: Record<string, WeaponDef> = {
     statType: 'dex',
     damageType: 'puncture',
     style: 'melee',
+    biomeTrait: 'armor_pierce',
+    traitLabel: 'Gap-Seeker',
+    traitDescription: 'Finds seams in armor, ignoring 1 armor tier',
+  },
+  // Volcanic Caldera biome weapons
+  obsidian_greatsword: {
+    id: 'obsidian_greatsword',
+    name: 'Obsidian Greatsword',
+    tier: 4,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'melee',
+    biomeTrait: 'bleed',
+    traitLabel: 'Volcanic Glass',
+    traitDescription: 'Micro-serrated glass edge causes brutal slow-healing wounds',
+  },
+  magma_spear: {
+    id: 'magma_spear',
+    name: 'Magma-Forged Spear',
+    tier: 5,
+    statType: 'either',
+    damageType: 'puncture',
+    style: 'melee',
+    biomeTrait: 'burn',
+    traitLabel: 'Searing Tip',
+    traitDescription: 'Thermal alloy tip can inflict searing burn wounds on hit',
+  },
+  basalt_maul: {
+    id: 'basalt_maul',
+    name: 'Basalt Crusher Maul',
+    tier: 3,
+    statType: 'strength',
+    damageType: 'blunt',
+    style: 'melee',
+    biomeTrait: 'sunder',
+    traitLabel: 'Crushing Stone',
+    traitDescription: 'Ignores 1 armor tier and shatters enemy armor plates',
+  },
+  volcanic_kris: {
+    id: 'volcanic_kris',
+    name: 'Volcanic Glass Kris',
+    tier: 2,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'melee',
+    biomeTrait: 'burn',
+    traitLabel: 'Cinder Edge',
+    traitDescription: 'Superheated obsidian blade sears flesh on impact',
+  },
+  cinder_bolas: {
+    id: 'cinder_bolas',
+    name: 'Weighted Cinder Bolas',
+    tier: 2,
+    statType: 'dex',
+    damageType: 'blunt',
+    style: 'thrown',
+    biomeTrait: 'stagger',
+    traitLabel: 'Ensnare',
+    traitDescription: '+1 combat vs agile DEX foes and stalls retreats',
+  },
+  // Clockwork Archipelago biome weapons
+  coral_trident: {
+    id: 'coral_trident',
+    name: 'Coral-Edged Trident',
+    tier: 5,
+    statType: 'either',
+    damageType: 'puncture',
+    style: 'melee',
+    biomeTrait: 'salt_sting',
+    traitLabel: 'Brine Barbs',
+    traitDescription: 'Razor coral barbs leave stinging, slow-healing saltwater wounds',
+  },
+  shark_tooth_club: {
+    id: 'shark_tooth_club',
+    name: 'Shark-Tooth Warblade',
+    tier: 3,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'melee',
+    biomeTrait: 'bleed',
+    traitLabel: 'Serrated Teeth',
+    traitDescription: 'Ragged shark teeth carve deep bleeding lacerations',
+  },
+  barnacle_cutlass: {
+    id: 'barnacle_cutlass',
+    name: 'Salt-Forged Cutlass',
+    tier: 3,
+    statType: 'either',
+    damageType: 'slash',
+    style: 'melee',
+    biomeTrait: 'salt_sting',
+    traitLabel: 'Brine Edge',
+    traitDescription: 'Salt-encrusted steel slows recovery on wounded foes',
+  },
+  weighted_net_spear: {
+    id: 'weighted_net_spear',
+    name: 'Weighted Barbed Net',
+    tier: 2,
+    statType: 'dex',
+    damageType: 'blunt',
+    style: 'thrown',
+    biomeTrait: 'stagger',
+    traitLabel: 'Tangle',
+    traitDescription: '+1 combat vs faster foes and hampers escape attempts',
+  },
+  harpoon_speargun: {
+    id: 'harpoon_speargun',
+    name: 'Pneumatic Speargun',
+    tier: 4,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'ranged',
+    biomeTrait: 'armor_pierce',
+    traitLabel: 'Deep Pierce',
+    traitDescription: 'High-velocity steel bolt ignores 1 armor tier',
+  },
+  // Flooded Bayou biome weapons
+  gator_jaw_cleaver: {
+    id: 'gator_jaw_cleaver',
+    name: 'Gator-Jaw Cleaver',
+    tier: 4,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'melee',
+    biomeTrait: 'bleed',
+    traitLabel: 'Mangling Bite',
+    traitDescription: 'Heavy serrated blade causes severe bleeding wounds',
+  },
+  swamp_pitchfork: {
+    id: 'swamp_pitchfork',
+    name: 'Swamp-Iron Pitchfork',
+    tier: 3,
+    statType: 'strength',
+    damageType: 'puncture',
+    style: 'melee',
+    biomeTrait: 'reach',
+    traitLabel: 'Long Prongs',
+    traitDescription: '+1 combat reach against close-range melee fighters',
+  },
+  bog_venom_blowpipe: {
+    id: 'bog_venom_blowpipe',
+    name: 'Bog-Venom Blowpipe',
+    tier: 2,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'ranged',
+    biomeTrait: 'venom',
+    traitLabel: 'Swamp Toxin',
+    traitDescription: '30% chance to inflict poison on non-lethal hits without Nightlock',
+  },
+  bayou_hatchet: {
+    id: 'bayou_hatchet',
+    name: 'Rusted Bayou Hatchet',
+    tier: 2,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'melee',
+    biomeTrait: 'infection_risk',
+    traitLabel: 'Bog-Rot',
+    traitDescription: 'Mire-coated iron accelerates wound infections',
+  },
+  frog_gig: {
+    id: 'frog_gig',
+    name: 'Barbed Frog-Gig',
+    tier: 2,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'thrown',
+    biomeTrait: 'ambush',
+    traitLabel: 'Reed Ambush',
+    traitDescription: '+1 combat bonus when ambushing from dense fog or bog cover',
+  },
+  // Subterranean Crystal Cavern biome weapons
+  quartz_halberd: {
+    id: 'quartz_halberd',
+    name: 'Resonant Quartz Halberd',
+    tier: 4,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'melee',
+    biomeTrait: 'echo_disorient',
+    traitLabel: 'Sonic Ring',
+    traitDescription: 'Vibrating quartz strikes rattle foes with disorienting shockwaves',
+  },
+  crystal_kunai: {
+    id: 'crystal_kunai',
+    name: 'Crystal-Shard Kunai',
+    tier: 2,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'thrown',
+    biomeTrait: 'armor_pierce',
+    traitLabel: 'Razor Prism',
+    traitDescription: 'Needle-sharp quartz ignores 1 armor tier',
+  },
+  miners_pickaxe: {
+    id: 'miners_pickaxe',
+    name: "Deep Miner's Pickaxe",
+    tier: 3,
+    statType: 'strength',
+    damageType: 'puncture',
+    style: 'melee',
+    biomeTrait: 'sunder',
+    traitLabel: 'Armor-Breaker',
+    traitDescription: 'Ignores 1 armor tier and splits enemy armor on impact',
+  },
+  spore_lance: {
+    id: 'spore_lance',
+    name: 'Spore-Tipped Crystal Lance',
+    tier: 5,
+    statType: 'either',
+    damageType: 'puncture',
+    style: 'melee',
+    biomeTrait: 'venom',
+    traitLabel: 'Toxic Spores',
+    traitDescription: 'Releases toxic fungal spores on non-lethal wounds',
+  },
+  stalactite_club: {
+    id: 'stalactite_club',
+    name: 'Stalactite Hammer',
+    tier: 2,
+    statType: 'strength',
+    damageType: 'blunt',
+    style: 'melee',
+    biomeTrait: 'stagger',
+    traitLabel: 'Cavern Echo',
+    traitDescription: '+1 combat vs agile foes and staggers retreating targets',
+  },
+  // High-Altitude Alpine Peaks biome weapons
+  glacial_climbing_axe: {
+    id: 'glacial_climbing_axe',
+    name: 'Glacial Climbing Axe',
+    tier: 3,
+    statType: 'strength',
+    damageType: 'puncture',
+    style: 'melee',
+    biomeTrait: 'armor_pierce',
+    traitLabel: 'Ridge Spike',
+    traitDescription: 'Tempered steel spike pierces 1 armor tier',
+  },
+  alpenstock_pike: {
+    id: 'alpenstock_pike',
+    name: 'Iron-Shod Alpenstock',
+    tier: 3,
+    statType: 'either',
+    damageType: 'puncture',
+    style: 'melee',
+    biomeTrait: 'reach',
+    traitLabel: 'High-Ground Reach',
+    traitDescription: '+1 combat edge against shorter melee weapons',
+  },
+  frost_kukri: {
+    id: 'frost_kukri',
+    name: 'Alpine Frost Kukri',
+    tier: 2,
+    statType: 'dex',
+    damageType: 'slash',
+    style: 'melee',
+    biomeTrait: 'chill',
+    traitLabel: 'Biting Cold',
+    traitDescription: 'Ice-cold steel risks inflicting hypothermia on wounded foes',
+  },
+  avalanche_warhammer: {
+    id: 'avalanche_warhammer',
+    name: 'Avalanche War-Hammer',
+    tier: 4,
+    statType: 'strength',
+    damageType: 'blunt',
+    style: 'melee',
+    biomeTrait: 'sunder',
+    traitLabel: 'Crag-Breaker',
+    traitDescription: 'Ignores 1 armor tier and crushes armor on heavy impacts',
+  },
+  wind_recurve: {
+    id: 'wind_recurve',
+    name: 'Wind-Composite Recurve',
+    tier: 4,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'ranged',
+    biomeTrait: 'armor_pierce',
+    traitLabel: 'Gale-Piercer',
+    traitDescription: 'Heavy draw arrows cut through wind and 1 tier of armor',
+  },
+  // Sunken Glass Biodome biome weapons
+  arc_baton: {
+    id: 'arc_baton',
+    name: 'High-Voltage Arc Baton',
+    tier: 3,
+    statType: 'either',
+    damageType: 'blunt',
+    style: 'melee',
+    biomeTrait: 'shock',
+    traitLabel: 'Live Voltage',
+    traitDescription: '+1 combat vs armored foes (Tier 2+) and jolts fleeing targets',
+  },
+  pressurized_harpoon: {
+    id: 'pressurized_harpoon',
+    name: 'Pressurized Harpoon Rifle',
+    tier: 4,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'ranged',
+    biomeTrait: 'armor_pierce',
+    traitLabel: 'Hull-Piercer',
+    traitDescription: 'Hydraulic harpoon punches through 1 tier of armor',
+  },
+  glass_claymore: {
+    id: 'glass_claymore',
+    name: 'Tempered Glass Claymore',
+    tier: 4,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'melee',
+    biomeTrait: 'bleed',
+    traitLabel: 'Shatter Edge',
+    traitDescription: 'Splintering dome-glass inflicts brutal bleeding wounds',
+  },
+  titanium_dive_knife: {
+    id: 'titanium_dive_knife',
+    name: 'Titanium Dive Knife',
+    tier: 2,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'melee',
+    biomeTrait: 'ambush',
+    traitLabel: 'Silent Strike',
+    traitDescription: '+1 combat bonus in surprise ambushes and close quarters',
+  },
+  taser_trident: {
+    id: 'taser_trident',
+    name: 'Taser-Coiled Trident',
+    tier: 5,
+    statType: 'either',
+    damageType: 'puncture',
+    style: 'melee',
+    biomeTrait: 'shock',
+    traitLabel: 'Arc-Trident',
+    traitDescription: '+1 combat vs armored foes and electrifies struck targets',
+  },
+  // Haunted Autumn Moor biome weapons
+  grave_scythe: {
+    id: 'grave_scythe',
+    name: 'Grave-Iron Scythe',
+    tier: 4,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'melee',
+    biomeTrait: 'bleed',
+    traitLabel: 'Reaper Arc',
+    traitDescription: 'Wide sweeping cuts inflict deep slow-healing wounds',
+  },
+  lantern_flail: {
+    id: 'lantern_flail',
+    name: 'Wrought-Iron Lantern Flail',
+    tier: 3,
+    statType: 'strength',
+    damageType: 'blunt',
+    style: 'melee',
+    biomeTrait: 'burn',
+    traitLabel: 'Ember-Chain',
+    traitDescription: 'Blazing oil lantern can sear wounded foes with burns',
+  },
+  barrow_dirk: {
+    id: 'barrow_dirk',
+    name: 'Barrow Iron Dirk',
+    tier: 2,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'melee',
+    biomeTrait: 'infection_risk',
+    traitLabel: 'Grave-Rust',
+    traitDescription: 'Ancient tomb-iron accelerates wound infection',
+  },
+  silver_rapier: {
+    id: 'silver_rapier',
+    name: 'Tarnished Silver Rapier',
+    tier: 3,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'melee',
+    biomeTrait: 'armor_pierce',
+    traitLabel: 'Wraith-Point',
+    traitDescription: 'Fine silver blade slips past 1 tier of enemy armor',
+  },
+  thornwood_longbow: {
+    id: 'thornwood_longbow',
+    name: 'Thornwood Longbow',
+    tier: 4,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'ranged',
+    biomeTrait: 'bleed',
+    traitLabel: 'Barbed Briars',
+    traitDescription: 'Thorn-barbed shafts leave ragged, slow-healing wounds',
+  },
+  // Golden Savanna biome weapons
+  assegai_spear: {
+    id: 'assegai_spear',
+    name: 'Assegai Short-Spear',
+    tier: 3,
+    statType: 'either',
+    damageType: 'puncture',
+    style: 'melee',
+    biomeTrait: 'reach',
+    traitLabel: 'Stalker Thrust',
+    traitDescription: '+1 combat reach vs shorter melee weapons',
+  },
+  knobkerrie: {
+    id: 'knobkerrie',
+    name: 'Ironwood Knobkerrie',
+    tier: 2,
+    statType: 'strength',
+    damageType: 'blunt',
+    style: 'melee',
+    biomeTrait: 'stagger',
+    traitLabel: 'Skull-Rattler',
+    traitDescription: '+1 combat vs agile DEX foes and stalls retreats',
+  },
+  acacia_warblade: {
+    id: 'acacia_warblade',
+    name: 'Acacia-Thorn Warblade',
+    tier: 4,
+    statType: 'strength',
+    damageType: 'slash',
+    style: 'melee',
+    biomeTrait: 'bleed',
+    traitLabel: 'Thorn-Serrated',
+    traitDescription: 'Barbed steel inflicts deep slow-healing slashes',
+  },
+  hunting_boomerang: {
+    id: 'hunting_boomerang',
+    name: 'Weighted Hunting Boomerang',
+    tier: 2,
+    statType: 'dex',
+    damageType: 'blunt',
+    style: 'thrown',
+    biomeTrait: 'ambush',
+    traitLabel: 'Tallgrass Arc',
+    traitDescription: '+1 combat bonus in surprise ambushes across open grass',
+  },
+  sun_hunting_bow: {
+    id: 'sun_hunting_bow',
+    name: 'Sun-Forged Hunting Bow',
+    tier: 3,
+    statType: 'dex',
+    damageType: 'puncture',
+    style: 'ranged',
+    biomeTrait: 'armor_pierce',
+    traitLabel: 'Piercing Draw',
+    traitDescription: 'Broadhead hunting arrows pierce 1 armor tier',
   },
 };
 
@@ -1632,6 +2209,41 @@ export const ARMORS: Record<string, ArmorDef> = {
   riot_pads: { id: 'riot_pads', name: 'Scavenged Riot Pads', tier: 2 },
   tactical_rig: { id: 'tactical_rig', name: 'Tactical Steel-Plate Rig', tier: 3 },
   ballistic_kevlar: { id: 'ballistic_kevlar', name: 'Peacekeeper Ballistic Kevlar', tier: 4 },
+  // Volcanic Caldera biome armors
+  ash_cloak: { id: 'ash_cloak', name: 'Ash-Woven Cloak', tier: 1 },
+  basalt_vest: { id: 'basalt_vest', name: 'Basalt Scale Vest', tier: 2 },
+  obsidian_plate: { id: 'obsidian_plate', name: 'Obsidian Plate Mail', tier: 3 },
+  magma_weave: { id: 'magma_weave', name: 'Thermal Magma-Weave', tier: 4 },
+  // Clockwork Archipelago biome armors
+  driftwood_bracers: { id: 'driftwood_bracers', name: 'Driftwood Bracers', tier: 1 },
+  sharkskin_vest: { id: 'sharkskin_vest', name: 'Sharkskin Guard Vest', tier: 2 },
+  coral_brigandine: { id: 'coral_brigandine', name: 'Coral-Plated Brigandine', tier: 3 },
+  capitol_dive_weave: { id: 'capitol_dive_weave', name: 'Capitol Dive-Weave', tier: 4 },
+  // Flooded Bayou biome armors
+  oilskin_poncho: { id: 'oilskin_poncho', name: 'Padded Oilskin Poncho', tier: 1 },
+  gator_cuirass: { id: 'gator_cuirass', name: 'Gator-Hide Cuirass', tier: 2 },
+  bog_iron_lamellar: { id: 'bog_iron_lamellar', name: 'Bog-Iron Lamellar', tier: 3 },
+  // Subterranean Crystal Cavern biome armors
+  miners_leather: { id: 'miners_leather', name: "Reinforced Miner's Leather", tier: 1 },
+  shale_vest: { id: 'shale_vest', name: 'Layered Shale-Plate Vest', tier: 2 },
+  quartz_mail: { id: 'quartz_mail', name: 'Quartz-Crystal Mail', tier: 3 },
+  // High-Altitude Alpine Peaks biome armors
+  wool_anorak: { id: 'wool_anorak', name: 'Wool-Lined Alpine Anorak', tier: 1 },
+  ibex_coat: { id: 'ibex_coat', name: 'Ibex-Hide Ridge Coat', tier: 2 },
+  crampon_mail: { id: 'crampon_mail', name: 'Alpine Crampon-Mail', tier: 3 },
+  // Sunken Glass Biodome biome armors
+  neoprene_suit: { id: 'neoprene_suit', name: 'Neoprene Pressure Suit', tier: 1 },
+  dive_harness: { id: 'dive_harness', name: 'Reinforced Dive Harness', tier: 2 },
+  polycarbonate_plate: { id: 'polycarbonate_plate', name: 'Ballistic Polycarbonate Plate', tier: 3 },
+  deep_sea_exorig: { id: 'deep_sea_exorig', name: 'Capitol Deep-Sea Exo-Rig', tier: 4 },
+  // Haunted Autumn Moor biome armors
+  mourning_coat: { id: 'mourning_coat', name: 'Padded Mourning Greatcoat', tier: 1 },
+  barrow_jerkin: { id: 'barrow_jerkin', name: 'Barrow-Hide Jerkin', tier: 2 },
+  grave_iron_hauberk: { id: 'grave_iron_hauberk', name: 'Grave-Iron Hauberk', tier: 3 },
+  // Golden Savanna biome armors
+  acacia_wrap: { id: 'acacia_wrap', name: 'Acacia-Bark Shield-Wrap', tier: 1 },
+  wildebeest_vest: { id: 'wildebeest_vest', name: 'Wildebeest-Hide Vest', tier: 2 },
+  bronze_sun_scale: { id: 'bronze_sun_scale', name: 'Bronze Sun-Scale Mail', tier: 3 },
 };
 
 export const LOCATION_LABELS: Record<LocationId, string> = {

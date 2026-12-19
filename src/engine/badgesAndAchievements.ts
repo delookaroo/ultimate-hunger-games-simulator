@@ -14,6 +14,22 @@ export const ALL_ARENA_BIOMES: ArenaThemeId[] = [
   'ruins',
 ];
 
+export const ALL_13_ARENA_BIOMES: ArenaThemeId[] = [
+  'classic',
+  'desert',
+  'tundra',
+  'jungle',
+  'ruins',
+  'volcano',
+  'archipelago',
+  'bayou',
+  'cavern',
+  'alpine',
+  'biodome',
+  'moor',
+  'savanna',
+];
+
 export type BadgeCategory =
   | 'victory'
   | 'combat'
@@ -1313,13 +1329,8 @@ export function importUserAchievementsJson(
         new Set([
           ...(current.completedBiomes ?? []),
           ...(Array.isArray(incoming.completedBiomes)
-            ? incoming.completedBiomes.filter(
-                (x): x is 'classic' | 'desert' | 'tundra' | 'jungle' | 'ruins' =>
-                  x === 'classic' ||
-                  x === 'desert' ||
-                  x === 'tundra' ||
-                  x === 'jungle' ||
-                  x === 'ruins'
+            ? incoming.completedBiomes.filter((x): x is ArenaThemeId =>
+                ALL_13_ARENA_BIOMES.includes(x as ArenaThemeId)
               )
             : []),
         ])

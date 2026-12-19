@@ -4,6 +4,7 @@ import {
   GamemakerForcedFinalEvent,
   LocationId,
 } from './types';
+import { EXTRA_ARENA_THEMES } from './extraArenaThemes';
 
 export type BiomeLocationIconId =
   | 'cornucopia'
@@ -231,7 +232,10 @@ export interface ArenaThemeDef {
   finalEvents: BiomeFinalEventDef[];
 }
 
-export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
+const BASE_ARENA_THEMES: Record<
+  'classic' | 'desert' | 'tundra' | 'jungle' | 'ruins',
+  ArenaThemeDef
+> = {
   classic: {
     id: 'classic',
     name: 'Classic Temperate Arena',
@@ -2215,12 +2219,25 @@ export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
   },
 };
 
+export const ARENA_THEMES: Record<ArenaThemeId, ArenaThemeDef> = {
+  ...BASE_ARENA_THEMES,
+  ...EXTRA_ARENA_THEMES,
+};
+
 export const ARENA_THEME_LIST: ArenaThemeDef[] = [
   ARENA_THEMES.classic,
   ARENA_THEMES.desert,
   ARENA_THEMES.tundra,
   ARENA_THEMES.jungle,
   ARENA_THEMES.ruins,
+  ARENA_THEMES.volcano,
+  ARENA_THEMES.archipelago,
+  ARENA_THEMES.bayou,
+  ARENA_THEMES.cavern,
+  ARENA_THEMES.alpine,
+  ARENA_THEMES.biodome,
+  ARENA_THEMES.moor,
+  ARENA_THEMES.savanna,
 ];
 
 export function getArenaTheme(themeId?: ArenaThemeId): ArenaThemeDef {
@@ -2257,7 +2274,7 @@ export function getFinalEventDef(
   );
 }
 
-const BIOME_WEAPON_OVERRIDES: Record<ArenaThemeId, Partial<Record<string, string>>> = {
+export const BIOME_WEAPON_OVERRIDES: Record<ArenaThemeId, Partial<Record<string, string>>> = {
   classic: {},
   desert: {
     mace: 'war_club',
@@ -2285,9 +2302,82 @@ const BIOME_WEAPON_OVERRIDES: Record<ArenaThemeId, Partial<Record<string, string
     battleaxe: 'fire_axe',
     rapier: 'rebar_shiv',
   },
+  volcano: {
+    longsword: 'obsidian_greatsword',
+    battleaxe: 'obsidian_greatsword',
+    trident: 'magma_spear',
+    spear: 'basalt_maul',
+    mace: 'basalt_maul',
+    rapier: 'volcanic_kris',
+    daggers: 'volcanic_kris',
+    javelin: 'cinder_bolas',
+  },
+  archipelago: {
+    trident: 'coral_trident',
+    spear: 'shark_tooth_club',
+    mace: 'shark_tooth_club',
+    shortsword: 'barnacle_cutlass',
+    javelin: 'weighted_net_spear',
+    crossbow: 'harpoon_speargun',
+  },
+  bayou: {
+    longsword: 'gator_jaw_cleaver',
+    battleaxe: 'gator_jaw_cleaver',
+    spear: 'swamp_pitchfork',
+    bow: 'bog_venom_blowpipe',
+    mace: 'bayou_hatchet',
+    sickle: 'bayou_hatchet',
+    javelin: 'frog_gig',
+  },
+  cavern: {
+    longsword: 'quartz_halberd',
+    battleaxe: 'quartz_halberd',
+    javelin: 'crystal_kunai',
+    daggers: 'crystal_kunai',
+    spear: 'miners_pickaxe',
+    trident: 'spore_lance',
+    mace: 'stalactite_club',
+  },
+  alpine: {
+    spear: 'glacial_climbing_axe',
+    mace: 'glacial_climbing_axe',
+    shortsword: 'alpenstock_pike',
+    rapier: 'frost_kukri',
+    daggers: 'frost_kukri',
+    battleaxe: 'avalanche_warhammer',
+    longsword: 'avalanche_warhammer',
+    crossbow: 'wind_recurve',
+  },
+  biodome: {
+    shortsword: 'arc_baton',
+    crossbow: 'pressurized_harpoon',
+    longsword: 'glass_claymore',
+    battleaxe: 'glass_claymore',
+    rapier: 'titanium_dive_knife',
+    daggers: 'titanium_dive_knife',
+    trident: 'taser_trident',
+  },
+  moor: {
+    longsword: 'grave_scythe',
+    battleaxe: 'grave_scythe',
+    spear: 'lantern_flail',
+    mace: 'lantern_flail',
+    daggers: 'barrow_dirk',
+    rapier: 'silver_rapier',
+    crossbow: 'thornwood_longbow',
+  },
+  savanna: {
+    shortsword: 'assegai_spear',
+    spear: 'assegai_spear',
+    mace: 'knobkerrie',
+    longsword: 'acacia_warblade',
+    battleaxe: 'acacia_warblade',
+    javelin: 'hunting_boomerang',
+    bow: 'sun_hunting_bow',
+  },
 };
 
-const BIOME_ARMOR_OVERRIDES: Record<ArenaThemeId, Partial<Record<string, string>>> = {
+export const BIOME_ARMOR_OVERRIDES: Record<ArenaThemeId, Partial<Record<string, string>>> = {
   classic: {},
   desert: {
     padded: 'sun_wraps',
@@ -2309,6 +2399,49 @@ const BIOME_ARMOR_OVERRIDES: Record<ArenaThemeId, Partial<Record<string, string>
     leather: 'riot_pads',
     chainmail: 'tactical_rig',
     kevlar: 'ballistic_kevlar',
+  },
+  volcano: {
+    padded: 'ash_cloak',
+    leather: 'basalt_vest',
+    chainmail: 'obsidian_plate',
+    kevlar: 'magma_weave',
+  },
+  archipelago: {
+    padded: 'driftwood_bracers',
+    leather: 'sharkskin_vest',
+    chainmail: 'coral_brigandine',
+    kevlar: 'capitol_dive_weave',
+  },
+  bayou: {
+    padded: 'oilskin_poncho',
+    leather: 'gator_cuirass',
+    chainmail: 'bog_iron_lamellar',
+  },
+  cavern: {
+    padded: 'miners_leather',
+    leather: 'shale_vest',
+    chainmail: 'quartz_mail',
+  },
+  alpine: {
+    padded: 'wool_anorak',
+    leather: 'ibex_coat',
+    chainmail: 'crampon_mail',
+  },
+  biodome: {
+    padded: 'neoprene_suit',
+    leather: 'dive_harness',
+    chainmail: 'polycarbonate_plate',
+    kevlar: 'deep_sea_exorig',
+  },
+  moor: {
+    padded: 'mourning_coat',
+    leather: 'barrow_jerkin',
+    chainmail: 'grave_iron_hauberk',
+  },
+  savanna: {
+    padded: 'acacia_wrap',
+    leather: 'wildebeest_vest',
+    chainmail: 'bronze_sun_scale',
   },
 };
 

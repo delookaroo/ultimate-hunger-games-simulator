@@ -1,0 +1,2258 @@
+import type { ArenaThemeDef } from './arenaThemes';
+
+export const EXTRA_ARENA_THEMES: Record<
+  'volcano' | 'archipelago' | 'bayou' | 'cavern' | 'alpine' | 'biodome' | 'moor' | 'savanna',
+  ArenaThemeDef
+> = {
+  volcano: {
+    id: 'volcano',
+    name: 'Volcanic Caldera',
+    tagline: 'Obsidian spires, ash flats, and molten vents',
+    description:
+      'A blistering caldera ringed by jagged basalt ridges and boiling springs. Ashfall replaces rain, open ash flats penalize stealth, and sharp obsidian lets clever tributes hone lethal edges.',
+    locationLabels: {
+      cornucopia: 'Obsidian Spire',
+      forest: 'Charred Basalt Forest',
+      field: 'Ash & Lava Flats',
+      lake: 'Boiling Thermal Springs',
+    },
+    locationNarrativeLabels: {
+      cornucopia: 'the Obsidian Spire',
+      forest: 'the Charred Basalt Forest',
+      field: 'the Ash & Lava Flats',
+      lake: 'the Boiling Thermal Springs',
+    },
+    locationDescriptions: {
+      cornucopia: 'Central volcanic pedestal & forged caches',
+      forest: 'Petrified trees & smoking magma vents',
+      field: 'Exposed ash plains & crusted lava tubes',
+      lake: 'Scalding sulfur pools & mineral vents',
+    },
+    locationIcons: {
+      cornucopia: 'cornucopia',
+      forest: 'mountain',
+      field: 'sun',
+      lake: 'droplets',
+    },
+    locationBannerKeys: {
+      cornucopia: 'theme_volcano',
+      forest: 'volcano_basalt',
+      field: 'volcano_ash_flats',
+      lake: 'volcano_springs',
+    },
+    terrain: {
+      climbFeatureNoun: 'jagged basalt pillar',
+      climbActionVerb: 'scrambles up a jagged basalt pillar',
+      perchSpotPhrase: 'perched atop the basalt ridge',
+      perchInPhrase: 'on the basalt ledge',
+      perchUpPhrase: 'up on the basalt ledge',
+      perchBelowPhrase: 'below the volcanic crag',
+      perchWatchTarget: 'the jagged basalt ledge above',
+      bluntImpactProp: 'a column of black basalt',
+      scavengeStashSpot: 'inside a cooled lava tube',
+      scavengeWeaponSpot: 'among shattered obsidian shards',
+      stealthBonus: -0.05,
+      sponsorPriority: 'water',
+      craftingNote: 'Obsidian Edge Honing (+1 melee combat score) & cinder-resistant wraps',
+    },
+    accentHex: '#F97316',
+    dayOverlayTint: 'rgba(234, 88, 12, 0.08)',
+    nightOverlayTint: 'rgba(124, 45, 18, 0.22)',
+    randomEncounterMultiplier: 1.1,
+    predatorEncounterWeightMultiplier: 1.15,
+    weatherMultipliers: { rain: 0.9, heatwave: 2.4, freezing: 0.1, fog: 1.3 },
+    scarcity: {
+      foodHuntMultiplier: 0.85,
+      waterSearchMultiplier: 0.72,
+      lakeWaterSource: 'a cooled mineral runoff near the Boiling Thermal Springs',
+      otherWaterSource: 'condensation trapped inside a shaded lava tube',
+    },
+    huntingGame: {
+      large: { singular: 'ash-horned mountain goat', plural: 'ash-horned mountain goats', article: 'an', lbs: 60 },
+      small: { singular: 'cinder iguana', plural: 'cinder iguanas', article: 'a', lbs: 4 },
+      bird: { singular: 'soot-winged hawk', plural: 'soot-winged hawks', article: 'a', lbs: 5 },
+      largeVariants: [
+        { singular: 'ash-horned mountain goat', plural: 'ash-horned mountain goats', article: 'an', lbs: 60 },
+        { singular: 'basalt bighorn', plural: 'basalt bighorns', article: 'a', lbs: 60 },
+      ],
+      smallVariants: [
+        { singular: 'cinder iguana', plural: 'cinder iguanas', article: 'a', lbs: 4 },
+        { singular: 'lava rock hyrax', plural: 'lava rock hyraxes', article: 'a', lbs: 4 },
+      ],
+      birdVariants: [
+        { singular: 'soot-winged hawk', plural: 'soot-winged hawks', article: 'a', lbs: 5 },
+        { singular: 'caldera vulture', plural: 'caldera vultures', article: 'a', lbs: 5 },
+      ],
+    },
+    hostileWildlife: {
+      snake: {
+        name: 'cinder viper',
+        encounterIntro: 'a heat-seeking cinder viper coiled beside a warm basalt vent',
+        deathCause: 'bitten by a venomous cinder viper',
+        ambushStyle: 'venom',
+      },
+      boar: {
+        name: 'slag-plated boar',
+        encounterVerb: 'gores',
+        deathCause: 'gored to death by a slag-plated boar',
+        meatLbs: 75,
+        combatScore: 4,
+      },
+      bear: {
+        name: 'magma-armored hound mutt',
+        encounterVerb: 'mauls',
+        deathCause: 'torn apart by a magma-armored hound mutt',
+        meatLbs: 90,
+        combatScore: 6,
+        specialTrait: 'pounce',
+      },
+      bloodMoonApex: {
+        name: 'Ember-Fang Hellhound',
+        plural: 'Ember-Fang Hellhounds',
+        bloodCrazedLabel: 'molten-eyed Ember-Fang Hellhound',
+        leapIntro: 'A massive Ember-Fang Hellhound with glowing slag plates erupts from the smoke',
+        deathCause: 'mauled to death by an Ember-Fang Hellhound',
+        fleeDeathCause: 'run down and scorched by an Ember-Fang Hellhound',
+        woundVerb: 'sears and rakes',
+        meatLbs: 65,
+        combatScore: 8,
+      },
+      snakes: [
+        {
+          name: 'cinder viper',
+          encounterIntro: 'a heat-seeking cinder viper coiled beside a warm basalt vent',
+          deathCause: 'bitten by a venomous cinder viper',
+          ambushStyle: 'venom',
+        },
+        {
+          name: 'obsidian centipede',
+          encounterIntro: 'a foot-long obsidian centipede darting out from cracked slag',
+          deathCause: 'killed by the searing venom of an obsidian centipede',
+          ambushStyle: 'sting',
+        },
+      ],
+      boars: [
+        {
+          name: 'slag-plated boar',
+          encounterVerb: 'gores',
+          deathCause: 'gored to death by a slag-plated boar',
+          meatLbs: 75,
+          combatScore: 4,
+        },
+        {
+          name: 'caldera fire-jackal',
+          encounterVerb: 'savages',
+          deathCause: 'torn apart by a caldera fire-jackal',
+          meatLbs: 55,
+          combatScore: 4,
+          specialTrait: 'pounce',
+        },
+      ],
+      bears: [
+        {
+          name: 'magma-armored hound mutt',
+          encounterVerb: 'mauls',
+          deathCause: 'torn apart by a magma-armored hound mutt',
+          meatLbs: 90,
+          combatScore: 6,
+          specialTrait: 'pounce',
+        },
+        {
+          name: 'ash-back monitor lizard',
+          encounterVerb: 'rips into',
+          deathCause: 'mauled by a giant ash-back monitor lizard',
+          meatLbs: 85,
+          combatScore: 5,
+        },
+      ],
+    },
+    hazards: {
+      quicksandName: 'thin crusted magma sinkhole',
+      quicksandDeathCause: 'fell through a crusted magma sinkhole',
+      trackerJackersName: 'ember-wasp swarm',
+      jabberJaysName: 'caldera echo-screech vents',
+      poisonBerriesName: 'sulfur-blister pods',
+      poisonShortName: 'sulfur-blister',
+      edibleForageName: 'charred cactus bulbs',
+      suspiciousForageName: 'glossy black sulfur-blister pods',
+      gamemakerLabels: {
+        snake: 'Cinder Viper',
+        quicksand: 'Magma Sinkhole',
+        trackerJackers: 'Ember-Wasp Swarm',
+        jabberJays: 'Caldera Screech Vent',
+        poisonBerries: 'Sulfur-Blister Pods',
+      },
+      memorialOfferings: {
+        scatter: 'smooth volcanic obsidian pebbles',
+        cover: 'a cairn of black basalt stones',
+        wreath: 'a ring of scorched mountain heather',
+      },
+    },
+    arenaEvents: {
+      forest: [
+        {
+          id: 'fire_storm',
+          loc: 'forest',
+          eventName: 'Pyroclastic Surge',
+          bannerKey: 'volcano_pyroclastic',
+          effectKind: 'fire',
+          verbDeath: 'incinerated by a roaring pyroclastic surge',
+          introText:
+            'The caldera rim fractures and unleashes a superheated Pyroclastic Surge down through the Charred Basalt Forest, swallowing the petrified trunks in incandescent ash!',
+          failDetail: (n) =>
+            `${n} is overtaken by the rolling wall of incandescent ash and incinerated in seconds.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} dives behind a basalt overhang to escape ${loc}, suffering blistering pyroclastic burns across ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} sprints through a low lava tube and escapes ${loc} ahead of the ash cloud.`,
+          secondaryEffect: 'dehydration',
+        },
+      ],
+      lake: [
+        {
+          id: 'acidic_fog',
+          loc: 'lake',
+          eventName: 'Sulfur Gas Cloud',
+          bannerKey: 'volcano_sulfur_gas',
+          effectKind: 'acid_fog',
+          verbDeath: 'asphyxiated by a choking volcanic sulfur gas cloud',
+          introText:
+            'Fissures beneath the Boiling Thermal Springs rupture, venting a dense yellow Sulfur Gas Cloud that blankets the shoreline in choking acidic fumes!',
+          failDetail: (n, p) =>
+            `${n} inhales a lungful of boiling sulfur gas as ${p} airway blisters shut.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} fights through the choking yellow haze out of ${loc}, suffering caustic sulfur burns along ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} covers ${n.endsWith('s') ? 'their' : 'their'} face and scrambles upwind out of ${loc} unscathed.`,
+          secondaryEffect: 'alkali_scald',
+        },
+      ],
+      field: [
+        {
+          id: 'dust_storm',
+          loc: 'field',
+          eventName: 'Lava Fissure Eruption',
+          bannerKey: 'volcano_lava_fissure',
+          effectKind: 'fire',
+          verbDeath: 'swallowed by a splitting lava fissure across the Ash & Lava Flats',
+          introText:
+            'The crust of the Ash & Lava Flats splits open in a jagged Lava Fissure Eruption, spraying molten spatter and hurling glowing pumice bombs skyward!',
+          failDetail: (n) =>
+            `${n} loses footing as the ash plain cracks beneath them and plunges into the glowing magma rift.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} leaps across a widening magma crack out of ${loc}, struck by molten spatter that sears ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} vaults over the cracking crust and clears ${loc} without a single burn.`,
+          secondaryEffect: 'sand_bury',
+        },
+      ],
+    },
+    finalEvents: [
+      {
+        id: 'flood',
+        title: 'Rising Magma Rings',
+        bannerKey: 'volcano_lava_fissure',
+        intro:
+          'Gamemakers trigger a catastrophic caldera eruption—concentric rivers of molten lava surge inward from every rim, leaving only the elevated Obsidian Spire above the glowing sea!',
+        failText: 'is overtaken by the advancing magma wave and consumed by molten rock',
+        cause: 'consumed by the rising magma rings of the final eruption',
+        useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the molten lava surging below',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Wounded and staggering, ${v} slips off the jagged edge of ${corn} and plunges into the molten lava below, which consumes ${obj} in a flash of blinding fire.`,
+        edgeHazardCauseNoun: 'the molten lava ring',
+        mercyKillEnabled: false,
+      },
+      {
+        id: 'mutts',
+        title: 'Ember-Fang Hellhound Pack',
+        bannerKey: 'volcano_pyroclastic',
+        intro:
+          'Searing lava tunnels burst open around the arena as packs of molten-eyed Ember-Fang Hellhounds swarm inward, driving every survivor onto the Obsidian Spire!',
+        failText: 'is cornered and torn apart by Ember-Fang Hellhounds',
+        cause: 'mauled to death by Ember-Fang Hellhounds',
+        useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the snarling Ember-Fang Hellhounds below',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Off balance and bleeding, ${v} tumbles off ${corn} straight into the waiting Ember-Fang Hellhounds below, who tear ${obj} apart.`,
+        edgeHazardCauseNoun: 'the Ember-Fang Hellhounds',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the Ember-Fang Hellhounds',
+      },
+    ],
+  },
+
+  archipelago: {
+    id: 'archipelago',
+    name: 'Clockwork Archipelago',
+    tagline: 'Tropical lagoon, mangrove wedges, and tidal sandbars',
+    description:
+      'A Quarter-Quell-inspired tropical island arena surrounded by saltwater. Raw lagoon water dehydrates unless tapped from trees or filtered, while periodic Clockwork Sector pulses disrupt unsuspecting wedges.',
+    locationLabels: {
+      cornucopia: 'Golden Reef Cornucopia',
+      forest: 'Mangrove Jungle',
+      field: 'Tidal Sandbars',
+      lake: 'Saltwater Lagoon',
+    },
+    locationNarrativeLabels: {
+      cornucopia: 'the Golden Reef Cornucopia',
+      forest: 'the Mangrove Jungle',
+      field: 'the Tidal Sandbars',
+      lake: 'the Saltwater Lagoon',
+    },
+    locationDescriptions: {
+      cornucopia: 'Central reef spoke & dive gear cache',
+      forest: 'Tangled mangroves & clockwork sectors',
+      field: 'Shifting white sandbars & surf breaks',
+      lake: 'Briny lagoon & prowling reef sharks',
+    },
+    locationIcons: {
+      cornucopia: 'cornucopia',
+      forest: 'canopy',
+      field: 'waves',
+      lake: 'droplets',
+    },
+    locationBannerKeys: {
+      cornucopia: 'theme_archipelago',
+      forest: 'archipelago_mangrove',
+      field: 'archipelago_sandbars',
+      lake: 'archipelago_lagoon',
+    },
+    terrain: {
+      climbFeatureNoun: 'tall coconut palm',
+      climbActionVerb: 'shimmies high up a tall coconut palm',
+      perchSpotPhrase: 'perched among the palm fronds',
+      perchInPhrase: 'in the coconut palm',
+      perchUpPhrase: 'up in the palm canopy',
+      perchBelowPhrase: 'beneath the swaying palms',
+      perchWatchTarget: 'the palm crown above',
+      bluntImpactProp: 'a jagged coral outcrop',
+      scavengeStashSpot: 'tucked beneath gnarled mangrove roots',
+      scavengeWeaponSpot: 'washed up inside a coral tide-pool',
+      stealthBonus: 0.02,
+      sponsorPriority: 'water',
+      craftingNote: 'Tree-Tap Spiles extract pure freshwater from palms & mangroves',
+    },
+    accentHex: '#06B6D4',
+    dayOverlayTint: 'rgba(6, 182, 212, 0.06)',
+    nightOverlayTint: 'rgba(8, 51, 68, 0.20)',
+    randomEncounterMultiplier: 1.25,
+    predatorEncounterWeightMultiplier: 1.25,
+    weatherMultipliers: { rain: 1.8, heatwave: 1.5, freezing: 0.05, fog: 1.1 },
+    scarcity: {
+      foodHuntMultiplier: 1.1,
+      waterSearchMultiplier: 0.65,
+      lakeWaterSource: 'the briny Saltwater Lagoon (requires filtering or desalination)',
+      otherWaterSource: 'rainwater pooled inside broad palm leaves',
+    },
+    huntingGame: {
+      large: { singular: 'reef sea turtle', plural: 'reef sea turtles', article: 'a', lbs: 60 },
+      small: { singular: 'giant coconut crab', plural: 'giant coconut crabs', article: 'a', lbs: 4 },
+      bird: { singular: 'tropical frigatebird', plural: 'tropical frigatebirds', article: 'a', lbs: 5 },
+      largeVariants: [
+        { singular: 'reef sea turtle', plural: 'reef sea turtles', article: 'a', lbs: 60 },
+        { singular: 'feral island hog', plural: 'feral island hogs', article: 'a', lbs: 60 },
+      ],
+      smallVariants: [
+        { singular: 'giant coconut crab', plural: 'giant coconut crabs', article: 'a', lbs: 4 },
+        { singular: 'lagoon snapper', plural: 'lagoon snappers', article: 'a', lbs: 4 },
+      ],
+      birdVariants: [
+        { singular: 'tropical frigatebird', plural: 'tropical frigatebirds', article: 'a', lbs: 5 },
+        { singular: 'island macaw', plural: 'island macaws', article: 'an', lbs: 5 },
+      ],
+    },
+    hostileWildlife: {
+      snake: {
+        name: 'banded sea krait',
+        encounterIntro: 'a banded sea krait slithering out of the shallows',
+        deathCause: 'bitten by a deadly banded sea krait',
+        ambushStyle: 'venom',
+      },
+      boar: {
+        name: 'razor-beak seabird flock',
+        encounterVerb: 'slashes',
+        deathCause: 'pecked and slashed to death by razor-beak seabirds',
+        meatLbs: 45,
+        combatScore: 4,
+      },
+      bear: {
+        name: 'blacktip reef shark mutt',
+        encounterVerb: 'savages',
+        deathCause: 'dragged under and mauled by a blacktip reef shark mutt',
+        meatLbs: 95,
+        combatScore: 6,
+        specialTrait: 'pounce',
+      },
+      bloodMoonApex: {
+        name: 'Crimson Hammerhead Mutt',
+        plural: 'Crimson Hammerhead Mutts',
+        bloodCrazedLabel: 'frenzied Crimson Hammerhead Mutt',
+        leapIntro: 'A massive amphibious Crimson Hammerhead Mutt surges straight onto the shore',
+        deathCause: 'torn apart by a Crimson Hammerhead Mutt',
+        fleeDeathCause: 'dragged into the surf by a Crimson Hammerhead Mutt',
+        woundVerb: 'shreds',
+        meatLbs: 70,
+        combatScore: 8,
+      },
+      snakes: [
+        {
+          name: 'banded sea krait',
+          encounterIntro: 'a banded sea krait slithering out of the shallows',
+          deathCause: 'bitten by a deadly banded sea krait',
+          ambushStyle: 'venom',
+        },
+        {
+          name: 'blue-ringed reef octopus',
+          encounterIntro: 'a glowing blue-ringed octopus hiding in a tide-pool',
+          deathCause: 'paralyzed by a blue-ringed reef octopus',
+          ambushStyle: 'venom',
+        },
+      ],
+      boars: [
+        {
+          name: 'razor-beak seabird flock',
+          encounterVerb: 'slashes',
+          deathCause: 'pecked and slashed to death by razor-beak seabirds',
+          meatLbs: 45,
+          combatScore: 4,
+        },
+        {
+          name: 'clockwork baboon mutt',
+          encounterVerb: 'mauls',
+          deathCause: 'mauled by a clockwork baboon mutt',
+          meatLbs: 65,
+          combatScore: 4,
+          specialTrait: 'pounce',
+        },
+      ],
+      bears: [
+        {
+          name: 'blacktip reef shark mutt',
+          encounterVerb: 'savages',
+          deathCause: 'dragged under and mauled by a blacktip reef shark mutt',
+          meatLbs: 95,
+          combatScore: 6,
+          specialTrait: 'pounce',
+        },
+        {
+          name: 'giant saltwater crocodile',
+          encounterVerb: 'crushes',
+          deathCause: 'crushed in the jaws of a saltwater crocodile',
+          meatLbs: 100,
+          combatScore: 6,
+          specialTrait: 'constrict',
+        },
+      ],
+    },
+    hazards: {
+      quicksandName: 'sucking tidal undertow',
+      quicksandDeathCause: 'dragged under by a sucking tidal undertow',
+      trackerJackersName: 'venomous man-o-war jellyfish bloom',
+      jabberJaysName: 'clockwork jabberjay wedge',
+      poisonBerriesName: 'manchineel beach apples',
+      poisonShortName: 'manchineel',
+      edibleForageName: 'fresh island coconuts',
+      suspiciousForageName: 'sweet-smelling green manchineel apples',
+      gamemakerLabels: {
+        snake: 'Banded Sea Krait',
+        quicksand: 'Tidal Undertow',
+        trackerJackers: 'Man-o-War Bloom',
+        jabberJays: 'Clockwork Jabberjays',
+        poisonBerries: 'Manchineel Apples',
+      },
+      memorialOfferings: {
+        scatter: 'white coral shells and hibiscus petals',
+        cover: 'woven palm fronds',
+        wreath: 'a lei of sea-blossoms',
+      },
+    },
+    arenaEvents: {
+      forest: [
+        {
+          id: 'fire_storm',
+          loc: 'forest',
+          eventName: 'Clockwork Lightning Tree Strike',
+          bannerKey: 'archipelago_lightning',
+          effectKind: 'arc_storm',
+          verbDeath: 'electrocuted by the Clockwork Lightning Tree Strike',
+          introText:
+            'Twelve chimes echo across the sky—the towering lightning tree in the Mangrove Jungle erupts in blinding arcs during a Clockwork Lightning Tree Strike!',
+          failDetail: (n) =>
+            `${n} is caught beneath the electrified canopy as a forked bolt arcs straight through them.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} dives clear of the exploding trunks in ${loc}, suffering blistering electrical burns along ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} bolts out of ${loc} just as the twelfth lightning strike splits the sky behind them.`,
+          secondaryEffect: 'arc_shock',
+        },
+        {
+          id: 'acidic_fog',
+          loc: 'forest',
+          eventName: 'Blood Rain Squall',
+          bannerKey: 'archipelago_blood_rain',
+          effectKind: 'acid_fog',
+          verbDeath: 'blinded and drowned during the suffocating Blood Rain Squall',
+          introText:
+            'A warm, blinding downpour of thick crimson liquid slams into the Mangrove Jungle—the clockwork wedge unleashes a disorienting Blood Rain Squall!',
+          failDetail: (n) =>
+            `${n} slips blindly down a slick ravine during the crimson downpour and snaps their neck on submerged roots.`,
+          injuryKind: 'blunt',
+          injuryText: (n, p, part, loc) =>
+            `${n} staggers half-blind out of ${loc}, slamming hard into mangrove roots and injuring ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} shields their eyes and crawls out of the crimson wedge of ${loc} unharmed.`,
+          secondaryEffect: 'monsoon_wash',
+        },
+      ],
+      lake: [
+        {
+          id: 'tidal_wave',
+          loc: 'lake',
+          eventName: 'Crushing Clockwork Tidal Wave',
+          bannerKey: 'archipelago_tidal',
+          effectKind: 'tidal',
+          verbDeath: 'crushed against the reef by the Clockwork Tidal Wave',
+          introText:
+            'A deafening roar rises from the horizon—a towering wall of water crashes over the Saltwater Lagoon in a Crushing Clockwork Tidal Wave!',
+          failDetail: (n) =>
+            `${n} is hurled into razor-sharp coral by the crushing crest and dragged beneath the foam.`,
+          injuryKind: 'str_check',
+          strPassText: (n, loc) =>
+            `${n} latches onto a submerged reef pylon and rides out the surge, escaping ${loc} battered but intact.`,
+          strFailText: (n) =>
+            `${n} is ripped off their feet by the ferocious undertow and smashed against the reef.`,
+          strFailCause: 'drowned and crushed in the Clockwork Tidal Wave',
+          escapeText: (n, loc) =>
+            `${n} dives cleanly under the breaking wave and swims out of ${loc} safely.`,
+          secondaryEffect: 'piranha_frenzy',
+        },
+      ],
+      field: [
+        {
+          id: 'tornado',
+          loc: 'field',
+          eventName: 'Razor-Coral Waterspout',
+          bannerKey: 'archipelago_tidal',
+          effectKind: 'tornado',
+          verbDeath: 'shredded by a Razor-Coral Waterspout across the Tidal Sandbars',
+          introText:
+            'A screaming funnel of seawater and shattered reef spins across the Tidal Sandbars in a Razor-Coral Waterspout!',
+          failDetail: (n) =>
+            `${n} is hoisted into the spinning brine vortex and torn apart by whirling coral shards.`,
+          injuryKind: 'claw_gash',
+          injuryText: (n, p, part, loc) =>
+            `${n} flattens against a sand dune to escape ${loc}, sliced across ${p} ${part} by flying coral shrapnel.`,
+          escapeText: (n, loc) =>
+            `${n} dashes along the low-tide spit and clears ${loc} ahead of the spinning spout.`,
+          secondaryEffect: 'glass_shrapnel',
+        },
+      ],
+    },
+    finalEvents: [
+      {
+        id: 'flood',
+        title: 'Spinning Reef & Electrified Whirlpool',
+        bannerKey: 'archipelago_tidal',
+        intro:
+          'The entire archipelago groans like a giant clock—outer sectors submerge beneath an electrified whirlpool while the Golden Reef Cornucopia locks as the final island above the churning brine!',
+        failText: 'is dragged into the electrified whirlpool and pulled beneath the surf',
+        cause: 'swallowed by the electrified clockwork whirlpool',
+        useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the electrified whirlpool churning below',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Staggering on the wet reef, ${v} slips off ${corn} into the electrified whirlpool below, where crackling surf drags ${obj} under.`,
+        edgeHazardCauseNoun: 'the electrified whirlpool',
+        mercyKillEnabled: false,
+      },
+      {
+        id: 'birds',
+        title: 'Jabberjay & Razor-Gull Swarm',
+        bannerKey: 'archipelago_lightning',
+        intro:
+          'Thousands of shrieking razor-gulls and clockwork jabberjays spiral inward from the outer beach, driving every survivor toward the Golden Reef Cornucopia!',
+        failText: 'is overwhelmed and shredded by the shrieking coastal mutt-bird swarm',
+        cause: 'torn apart by the final razor-gull swarm',
+        useStr: false,
+        hasEdgeHazard: false,
+      },
+    ],
+  },
+
+  bayou: {
+    id: 'bayou',
+    name: 'Flooded Bayou',
+    tagline: 'Misty cypress bogs, blackwater, and lurking gators',
+    description:
+      'A misty, waterlogged swamp draped in Spanish moss. High stealth (+10%) rewards ambushers, stagnant mud slows chases and increases infection risk, and clever tributes can brew healing Cypress Poultices.',
+    locationLabels: {
+      cornucopia: 'Sunken Gazebo',
+      forest: 'Cypress Bog',
+      field: 'Sinking Peat Marsh',
+      lake: 'Blackwater Bayou',
+    },
+    locationNarrativeLabels: {
+      cornucopia: 'the Sunken Gazebo',
+      forest: 'the Cypress Bog',
+      field: 'the Sinking Peat Marsh',
+      lake: 'the Blackwater Bayou',
+    },
+    locationDescriptions: {
+      cornucopia: 'Half-submerged iron pavilion & crates',
+      forest: 'Moss-draped cypress roots & dense fog',
+      field: 'Treacherous peat bogs & leech pools',
+      lake: 'Murky blackwater & alligator nests',
+    },
+    locationIcons: {
+      cornucopia: 'cornucopia',
+      forest: 'trees',
+      field: 'marsh',
+      lake: 'waves',
+    },
+    locationBannerKeys: {
+      cornucopia: 'theme_bayou',
+      forest: 'bayou_cypress',
+      field: 'bayou_marsh',
+      lake: 'bayou_blackwater',
+    },
+    terrain: {
+      climbFeatureNoun: 'moss-draped bald cypress',
+      climbActionVerb: 'scrambles up a moss-draped bald cypress',
+      perchSpotPhrase: 'hidden among the dripping cypress boughs',
+      perchInPhrase: 'in the cypress tree',
+      perchUpPhrase: 'up in the moss-draped cypress',
+      perchBelowPhrase: 'wading beneath the cypress knees',
+      perchWatchTarget: 'the moss-curtained branches above',
+      bluntImpactProp: 'a gnarled cypress knee',
+      scavengeStashSpot: 'inside a hollow cypress trunk',
+      scavengeWeaponSpot: 'half-buried in the black bog mud',
+      stealthBonus: 0.1,
+      sponsorPriority: 'antidote',
+      craftingNote: 'Cypress Poultices cure bog infections & speed wound healing',
+    },
+    accentHex: '#10B981',
+    dayOverlayTint: 'rgba(6, 78, 59, 0.14)',
+    nightOverlayTint: 'rgba(2, 44, 34, 0.28)',
+    randomEncounterMultiplier: 1.35,
+    predatorEncounterWeightMultiplier: 1.5,
+    weatherMultipliers: { rain: 1.9, heatwave: 1.1, freezing: 0.2, fog: 2.6 },
+    scarcity: {
+      foodHuntMultiplier: 1.05,
+      waterSearchMultiplier: 1.3,
+      lakeWaterSource: 'the murky Blackwater Bayou',
+      otherWaterSource: 'a sluggish cypress creek',
+    },
+    huntingGame: {
+      large: { singular: 'swamp deer', plural: 'swamp deer', article: 'a', lbs: 60 },
+      small: { singular: 'bayou nutria', plural: 'bayou nutria', article: 'a', lbs: 4 },
+      bird: { singular: 'marsh heron', plural: 'marsh herons', article: 'a', lbs: 5 },
+      largeVariants: [
+        { singular: 'swamp deer', plural: 'swamp deer', article: 'a', lbs: 60 },
+        { singular: 'feral bayou hog', plural: 'feral bayou hogs', article: 'a', lbs: 60 },
+      ],
+      smallVariants: [
+        { singular: 'bayou nutria', plural: 'bayou nutria', article: 'a', lbs: 4 },
+        { singular: 'snapping turtle', plural: 'snapping turtles', article: 'a', lbs: 4 },
+      ],
+      birdVariants: [
+        { singular: 'marsh heron', plural: 'marsh herons', article: 'a', lbs: 5 },
+        { singular: 'wood duck', plural: 'wood ducks', article: 'a', lbs: 5 },
+      ],
+    },
+    hostileWildlife: {
+      snake: {
+        name: 'cottonmouth water moccasin',
+        encounterIntro: 'a cottonmouth water moccasin lunging from the floating reeds',
+        deathCause: 'bitten by a venomous cottonmouth moccasin',
+        ambushStyle: 'venom',
+      },
+      boar: {
+        name: 'razorback bog hog',
+        encounterVerb: 'gores',
+        deathCause: 'gored to death by a razorback bog hog',
+        meatLbs: 80,
+        combatScore: 4,
+      },
+      bear: {
+        name: 'armored bayou gator mutt',
+        encounterVerb: 'death-rolls',
+        deathCause: 'dragged under and torn apart by a bayou gator mutt',
+        meatLbs: 95,
+        combatScore: 6,
+        specialTrait: 'constrict',
+      },
+      bloodMoonApex: {
+        name: 'Dread-Jaw Leviathan Gator',
+        plural: 'Dread-Jaw Leviathan Gators',
+        bloodCrazedLabel: 'scarred Dread-Jaw Leviathan Gator',
+        leapIntro: 'A colossal Dread-Jaw Leviathan Gator bursts out of the black water with a thunderous snap',
+        deathCause: 'devoured by a Dread-Jaw Leviathan Gator',
+        fleeDeathCause: 'dragged beneath the bog by a Dread-Jaw Leviathan Gator',
+        woundVerb: 'clamps down on',
+        meatLbs: 80,
+        combatScore: 8,
+      },
+      snakes: [
+        {
+          name: 'cottonmouth water moccasin',
+          encounterIntro: 'a cottonmouth water moccasin lunging from the floating reeds',
+          deathCause: 'bitten by a venomous cottonmouth moccasin',
+          ambushStyle: 'venom',
+        },
+        {
+          name: 'bog copperhead',
+          encounterIntro: 'a bog copperhead coiled on a rotting cypress root',
+          deathCause: 'bitten by a venomous bog copperhead',
+          ambushStyle: 'venom',
+        },
+      ],
+      boars: [
+        {
+          name: 'razorback bog hog',
+          encounterVerb: 'gores',
+          deathCause: 'gored to death by a razorback bog hog',
+          meatLbs: 80,
+          combatScore: 4,
+        },
+        {
+          name: 'swamp panther',
+          encounterVerb: 'mauls',
+          deathCause: 'mauled by a stalking swamp panther',
+          meatLbs: 65,
+          combatScore: 5,
+          specialTrait: 'pounce',
+        },
+      ],
+      bears: [
+        {
+          name: 'armored bayou gator mutt',
+          encounterVerb: 'death-rolls',
+          deathCause: 'dragged under and torn apart by a bayou gator mutt',
+          meatLbs: 95,
+          combatScore: 6,
+          specialTrait: 'constrict',
+        },
+        {
+          name: 'giant snapping-turtle mutt',
+          encounterVerb: 'shears into',
+          deathCause: 'mauled by a giant snapping-turtle mutt',
+          meatLbs: 85,
+          combatScore: 5,
+        },
+      ],
+    },
+    hazards: {
+      quicksandName: 'bottomless peat sinkhole',
+      quicksandDeathCause: 'swallowed by a bottomless peat sinkhole',
+      trackerJackersName: 'venomous bog-hornet nest',
+      jabberJaysName: 'echoing swamp-wraith lures',
+      poisonBerriesName: 'deadly water hemlock',
+      poisonShortName: 'water hemlock',
+      edibleForageName: 'wild cattail shoots',
+      suspiciousForageName: 'clustered white water hemlock stems',
+      gamemakerLabels: {
+        snake: 'Water Moccasin',
+        quicksand: 'Peat Sinkhole',
+        trackerJackers: 'Bog-Hornet Nest',
+        jabberJays: 'Swamp-Wraith Lures',
+        poisonBerries: 'Water Hemlock',
+      },
+      memorialOfferings: {
+        scatter: 'white swamp lilies',
+        cover: 'drapes of silver Spanish moss',
+        wreath: 'a braided wreath of cypress sprigs',
+      },
+    },
+    arenaEvents: {
+      forest: [
+        {
+          id: 'acidic_fog',
+          loc: 'forest',
+          eventName: 'Toxic Bog Gas Eruption',
+          bannerKey: 'bayou_bog_gas',
+          effectKind: 'acid_fog',
+          verbDeath: 'suffocated by a Toxic Bog Gas Eruption',
+          introText:
+            'Pockets of pressurized methane and rot burst across the Cypress Bog, shrouding the trees in a blistering Toxic Bog Gas Eruption!',
+          failDetail: (n) =>
+            `${n} collapses choking into the stagnant bog water as the toxic marsh gas overwhelms them.`,
+          injuryKind: 'poison',
+          injuryText: (n, p, part, loc) =>
+            `${n} stumbles coughing out of ${loc}, sickened by toxic marsh fumes burning ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} climbs onto high root-mounds and clears ${loc} before the gas cloud settles.`,
+          secondaryEffect: 'fever_miasma',
+        },
+      ],
+      lake: [
+        {
+          id: 'tidal_wave',
+          loc: 'lake',
+          eventName: 'Flesh-Eating Leech Flood',
+          bannerKey: 'bayou_leech_flood',
+          effectKind: 'piranha_flood',
+          verbDeath: 'bled dry during the Flesh-Eating Leech Flood',
+          introText:
+            'The Blackwater Bayou swells over its banks, unleashing thousands of writhing Gamemaker blood-leeches in a horrifying Flesh-Eating Leech Flood!',
+          failDetail: (n) =>
+            `${n} is pulled under the black floodwater, swarmed by mutt-leeches until they bleed out.`,
+          injuryKind: 'claw_gash',
+          injuryText: (n, p, part, loc) =>
+            `${n} tears dozens of biting mutt-leeches off ${p} ${part} while splashing clear of ${loc}.`,
+          escapeText: (n, loc) =>
+            `${n} vaults across floating logs and escapes ${loc} completely untouched.`,
+          secondaryEffect: 'piranha_frenzy',
+        },
+      ],
+      field: [
+        {
+          id: 'dust_storm',
+          loc: 'field',
+          eventName: 'Liquefying Peat Quicksand Surge',
+          bannerKey: 'bayou_marsh',
+          effectKind: 'sinkhole',
+          verbDeath: 'pulled beneath the liquefying peat marsh',
+          introText:
+            'Subterranean vibrators turn the Sinking Peat Marsh into churning muck in a Liquefying Peat Quicksand Surge!',
+          failDetail: (n) =>
+            `${n} sinks chest-deep into the churning peat and is sucked under before they can grab a root.`,
+          injuryKind: 'str_check',
+          strPassText: (n, loc) =>
+            `${n} hauls themselves free using a cypress root and crawls out of ${loc} coated in mud.`,
+          strFailText: (n) =>
+            `${n} cannot break the suction of the peat marsh and disappears beneath the surface.`,
+          strFailCause: 'swallowed by the liquefying peat marsh',
+          escapeText: (n, loc) =>
+            `${n} leaps from root hammock to root hammock and clears ${loc} cleanly.`,
+          secondaryEffect: 'sinkhole_pull',
+        },
+      ],
+    },
+    finalEvents: [
+      {
+        id: 'flood',
+        title: 'Rising Blackwater & Gator Mutt Swarm',
+        bannerKey: 'bayou_leech_flood',
+        intro:
+          'Floodgates roar open across the swamp—blackwater rises rapidly, teeming with armored bayou gator mutts, forcing every remaining tribute onto the roof of the Sunken Gazebo!',
+        failText: 'is dragged beneath the rising blackwater by bayou gator mutts',
+        cause: 'devoured by bayou gator mutts in the rising blackwater',
+        useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the gator-infested blackwater below',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Losing footing on the slick shingles, ${v} slides off ${corn} straight into the gator-infested blackwater, where armored jaws drag ${obj} under.`,
+        edgeHazardCauseNoun: 'the bayou gator mutts',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the bayou gator mutts',
+      },
+      {
+        id: 'mutts',
+        title: 'Dread-Jaw Leviathan Pack',
+        bannerKey: 'bayou_bog_gas',
+        intro:
+          'Massive Dread-Jaw Leviathan Gators surge out of every foggy creek, herding all remaining survivors onto the elevated Sunken Gazebo!',
+        failText: 'is ambushed in the fog and crushed by a Dread-Jaw Leviathan Gator',
+        cause: 'crushed by a Dread-Jaw Leviathan Gator',
+        useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the snapping Dread-Jaw Leviathans below',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Wounded and off balance, ${v} crashes off the railing of ${corn} into the waiting Dread-Jaw Leviathans below, who tear ${obj} apart.`,
+        edgeHazardCauseNoun: 'the Dread-Jaw Leviathan Gators',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the Dread-Jaw Leviathans',
+      },
+    ],
+  },
+
+  cavern: {
+    id: 'cavern',
+    name: 'Subterranean Crystal Cavern',
+    tagline: 'Quartz pillars, echo-labyrinths, and glowing fungi',
+    description:
+      'A vast underground cathedral of glowing quartz and pitch-black chasms. Rain becomes subterranean cave-drafts & tremors, echoes carry sound across chambers, and INT 2+ tributes can fashion Bioluminescent Lanterns.',
+    locationLabels: {
+      cornucopia: 'Quartz Pillar',
+      forest: 'Stalagmite Labyrinth',
+      field: 'Bioluminescent Fungus Grove',
+      lake: 'Underground River',
+    },
+    locationNarrativeLabels: {
+      cornucopia: 'the Quartz Pillar',
+      forest: 'the Stalagmite Labyrinth',
+      field: 'the Bioluminescent Fungus Grove',
+      lake: 'the Underground River',
+    },
+    locationDescriptions: {
+      cornucopia: 'Glowing crystal dais & mining caches',
+      forest: 'Jagged stalagmites & echoing tunnels',
+      field: 'Luminous mushroom beds & spore vents',
+      lake: 'Ice-cold subterranean river & grotto',
+    },
+    locationIcons: {
+      cornucopia: 'sparkles',
+      forest: 'mountain',
+      field: 'leaf',
+      lake: 'waves',
+    },
+    locationBannerKeys: {
+      cornucopia: 'theme_cavern',
+      forest: 'cavern_labyrinth',
+      field: 'cavern_fungus',
+      lake: 'cavern_river',
+    },
+    terrain: {
+      climbFeatureNoun: 'towering quartz spire',
+      climbActionVerb: 'scales a towering quartz spire',
+      perchSpotPhrase: 'perched atop the glowing crystal spire',
+      perchInPhrase: 'on the quartz ledge',
+      perchUpPhrase: 'up on the crystal ridge',
+      perchBelowPhrase: 'in the echoing shadows below',
+      perchWatchTarget: 'the glittering stalagmite ledge above',
+      bluntImpactProp: 'a jagged limestone stalagmite',
+      scavengeStashSpot: 'tucked inside a glowing geode alcove',
+      scavengeWeaponSpot: 'wedged between fractured quartz crystals',
+      stealthBonus: 0.06,
+      sponsorPriority: 'antidote',
+      craftingNote: 'Bioluminescent Lanterns counter cave gloom & reveal ambushes',
+    },
+    accentHex: '#A855F7',
+    dayOverlayTint: 'rgba(88, 28, 135, 0.14)',
+    nightOverlayTint: 'rgba(30, 10, 60, 0.30)',
+    randomEncounterMultiplier: 1.2,
+    predatorEncounterWeightMultiplier: 1.35,
+    weatherMultipliers: { rain: 0.5, heatwave: 0.1, freezing: 1.4, fog: 2.0 },
+    scarcity: {
+      foodHuntMultiplier: 0.85,
+      waterSearchMultiplier: 1.15,
+      lakeWaterSource: 'the Underground River',
+      otherWaterSource: 'mineral water dripping down limestone stalactites',
+    },
+    huntingGame: {
+      large: { singular: 'pale cave deer', plural: 'pale cave deer', article: 'a', lbs: 60 },
+      small: { singular: 'blind cave salamander', plural: 'blind cave salamanders', article: 'a', lbs: 4 },
+      bird: { singular: 'giant fruit bat', plural: 'giant fruit bats', article: 'a', lbs: 5 },
+      largeVariants: [
+        { singular: 'pale cave deer', plural: 'pale cave deer', article: 'a', lbs: 60 },
+        { singular: 'cavern rock-badger', plural: 'cavern rock-badgers', article: 'a', lbs: 60 },
+      ],
+      smallVariants: [
+        { singular: 'blind cave salamander', plural: 'blind cave salamanders', article: 'a', lbs: 4 },
+        { singular: 'albino cavern fish', plural: 'albino cavern fish', article: 'an', lbs: 4 },
+      ],
+      birdVariants: [
+        { singular: 'giant fruit bat', plural: 'giant fruit bats', article: 'a', lbs: 5 },
+        { singular: 'grotto swiftlet', plural: 'grotto swiftlets', article: 'a', lbs: 5 },
+      ],
+    },
+    hostileWildlife: {
+      snake: {
+        name: 'pale crystal-fang spider',
+        encounterIntro: 'a translucent crystal-fang spider dropping silently from a stalactite',
+        deathCause: 'bitten by a venomous crystal-fang spider',
+        ambushStyle: 'venom',
+      },
+      boar: {
+        name: 'blind echo-bat swarm',
+        encounterVerb: 'shreds',
+        deathCause: 'torn apart by a shrieking echo-bat swarm',
+        meatLbs: 45,
+        combatScore: 4,
+      },
+      bear: {
+        name: 'armored rock-crawler mutt',
+        encounterVerb: 'crushes',
+        deathCause: 'crushed and devoured by an armored rock-crawler mutt',
+        meatLbs: 90,
+        combatScore: 6,
+        specialTrait: 'constrict',
+      },
+      bloodMoonApex: {
+        name: 'Abyssal Echo-Stalker',
+        plural: 'Abyssal Echo-Stalkers',
+        bloodCrazedLabel: 'shrieking Abyssal Echo-Stalker',
+        leapIntro: 'A towering, sightless Abyssal Echo-Stalker drops from the cavern vault with an ear-splitting screech',
+        deathCause: 'torn apart by an Abyssal Echo-Stalker',
+        fleeDeathCause: 'hunted down by sound by an Abyssal Echo-Stalker',
+        woundVerb: 'slashes',
+        meatLbs: 70,
+        combatScore: 8,
+      },
+      snakes: [
+        {
+          name: 'pale crystal-fang spider',
+          encounterIntro: 'a translucent crystal-fang spider dropping silently from a stalactite',
+          deathCause: 'bitten by a venomous crystal-fang spider',
+          ambushStyle: 'venom',
+        },
+        {
+          name: 'subterranean pit viper',
+          encounterIntro: 'an albino subterranean pit viper coiled around a glowing mushroom',
+          deathCause: 'bitten by an albino subterranean pit viper',
+          ambushStyle: 'venom',
+        },
+      ],
+      boars: [
+        {
+          name: 'blind echo-bat swarm',
+          encounterVerb: 'shreds',
+          deathCause: 'torn apart by a shrieking echo-bat swarm',
+          meatLbs: 45,
+          combatScore: 4,
+        },
+        {
+          name: 'cavern burrow-hound',
+          encounterVerb: 'mauls',
+          deathCause: 'mauled by a cavern burrow-hound',
+          meatLbs: 65,
+          combatScore: 4,
+          specialTrait: 'pounce',
+        },
+      ],
+      bears: [
+        {
+          name: 'armored rock-crawler mutt',
+          encounterVerb: 'crushes',
+          deathCause: 'crushed and devoured by an armored rock-crawler mutt',
+          meatLbs: 90,
+          combatScore: 6,
+          specialTrait: 'constrict',
+        },
+        {
+          name: 'giant grotto bear',
+          encounterVerb: 'mauls',
+          deathCause: 'mauled to death by a giant grotto bear',
+          meatLbs: 110,
+          combatScore: 6,
+        },
+      ],
+    },
+    hazards: {
+      quicksandName: 'hidden subterranean chasm',
+      quicksandDeathCause: 'plunged into a hidden subterranean chasm',
+      trackerJackersName: 'shrieking echo-hornet hive',
+      jabberJaysName: 'whispering acoustic crystal gallery',
+      poisonBerriesName: 'glowing violet death-cap mushrooms',
+      poisonShortName: 'death-cap',
+      edibleForageName: 'sweet amber glow-caps',
+      suspiciousForageName: 'pulsing violet death-cap mushrooms',
+      gamemakerLabels: {
+        snake: 'Crystal-Fang Spider',
+        quicksand: 'Subterranean Chasm',
+        trackerJackers: 'Echo-Hornet Hive',
+        jabberJays: 'Acoustic Crystal Gallery',
+        poisonBerries: 'Death-Cap Mushrooms',
+      },
+      memorialOfferings: {
+        scatter: 'glowing fragments of amethyst quartz',
+        cover: 'a ring of luminous blue cave moss',
+        wreath: 'a halo of pale cavern blossoms',
+      },
+    },
+    arenaEvents: {
+      forest: [
+        {
+          id: 'tornado',
+          loc: 'forest',
+          eventName: 'Ceiling Cave-In',
+          bannerKey: 'cavern_cave_in',
+          effectKind: 'collapse',
+          verbDeath: 'crushed beneath falling stalactites in a Ceiling Cave-In',
+          introText:
+            'Explosive charges shake the cavern roof—giant stalactites shear loose across the Stalagmite Labyrinth in a deafening Ceiling Cave-In!',
+          failDetail: (n) =>
+            `${n} is pinned and crushed beneath tons of shattering limestone and quartz.`,
+          injuryKind: 'blunt',
+          injuryText: (n, p, part, loc) =>
+            `${n} dives through a narrow tunnel out of ${loc}, clipped by falling rock that fractures ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} weaves between plunging stalactites and escapes ${loc} unscathed.`,
+          secondaryEffect: 'cave_in',
+        },
+      ],
+      lake: [
+        {
+          id: 'tidal_wave',
+          loc: 'lake',
+          eventName: 'Flash Subterranean Flood',
+          bannerKey: 'cavern_river',
+          effectKind: 'tidal',
+          verbDeath: 'swept into a pitch-black siphon by the Flash Subterranean Flood',
+          introText:
+            'Hidden sluices burst open upstream—a violent torrent surges through the Underground River chamber in a Flash Subterranean Flood!',
+          failDetail: (n) =>
+            `${n} is slammed against jagged cave walls and dragged underwater into a submerged siphon.`,
+          injuryKind: 'str_check',
+          strPassText: (n, loc) =>
+            `${n} clings to a crystal outcrop above the roaring current and climbs out of ${loc}.`,
+          strFailText: (n) =>
+            `${n} loses their grip in the icy torrent and is dragged under for good.`,
+          strFailCause: 'drowned in the Flash Subterranean Flood',
+          escapeText: (n, loc) =>
+            `${n} scrambles up a high mineral shelf and clears ${loc} dry.`,
+          secondaryEffect: 'ice_plunge',
+        },
+      ],
+      field: [
+        {
+          id: 'acidic_fog',
+          loc: 'field',
+          eventName: 'Choking Spore Bloom',
+          bannerKey: 'cavern_spores',
+          effectKind: 'spores',
+          verbDeath: 'overwhelmed by toxic fungal spores in the Choking Spore Bloom',
+          introText:
+            'Giant mushroom caps across the Bioluminescent Fungus Grove rupture simultaneously, unleashing a swirling violet Choking Spore Bloom!',
+          failDetail: (n) =>
+            `${n} inhales a blinding cloud of luminescent spores and collapses in violent convulsions.`,
+          injuryKind: 'poison',
+          injuryText: (n, p, part, loc) =>
+            `${n} sprints gasping out of ${loc}, coughing violently as caustic fungal spores blister ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} holds their breath and dashes out of ${loc} before the spores settle.`,
+          secondaryEffect: 'spore_poison',
+        },
+      ],
+    },
+    finalEvents: [
+      {
+        id: 'flood',
+        title: 'Collapsing Vault & Rising Abyssal Flood',
+        bannerKey: 'cavern_cave_in',
+        intro:
+          'The outer caverns begin collapsing inward while icy subterranean floodwaters surge across the floor—driving every survivor atop the central Quartz Pillar!',
+        failText: 'is crushed by the collapsing cavern roof and swept into the dark flood',
+        cause: 'killed in the final subterranean vault collapse',
+        useStr: true,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the churning subterranean chasm flood below',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Wounded and off balance, ${v} slips off the slick facets of ${corn} and plunges into the dark subterranean torrent below, which drags ${obj} into the abyss.`,
+        edgeHazardCauseNoun: 'the subterranean flood chasm',
+        mercyKillEnabled: false,
+      },
+      {
+        id: 'mutts',
+        title: 'Abyssal Echo-Stalker Swarm',
+        bannerKey: 'cavern_spores',
+        intro:
+          'Dozens of sightless Abyssal Echo-Stalkers pour from the dark outer tunnels, converging on every footstep until only the glowing Quartz Pillar stands clear!',
+        failText: 'is tracked by sound and torn apart by Abyssal Echo-Stalkers',
+        cause: 'torn apart by Abyssal Echo-Stalkers',
+        useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the shrieking Abyssal Echo-Stalkers below',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Staggering back, ${v} tumbles off ${corn} straight into the waiting Abyssal Echo-Stalkers below, who shred ${obj} in the dark.`,
+        edgeHazardCauseNoun: 'the Abyssal Echo-Stalkers',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the Abyssal Echo-Stalkers',
+      },
+    ],
+  },
+
+  alpine: {
+    id: 'alpine',
+    name: 'High-Altitude Alpine Peaks',
+    tagline: 'Sheer cliffs, glacial tarns, and howling summit winds',
+    description:
+      'A jagged mountain range where thin air, freezing ridges, and sheer drop-offs punish missteps. Snowfall and ridge lightning strike often, cliff chases are deadlier, and INT 2+ tributes can craft Climbing Crampons.',
+    locationLabels: {
+      cornucopia: 'Summit Altar',
+      forest: 'Pine Cliffside',
+      field: 'Wind-Scoured Ridge',
+      lake: 'Glacial Tarn',
+    },
+    locationNarrativeLabels: {
+      cornucopia: 'the Summit Altar',
+      forest: 'the Pine Cliffside',
+      field: 'the Wind-Scoured Ridge',
+      lake: 'the Glacial Tarn',
+    },
+    locationDescriptions: {
+      cornucopia: 'High-altitude stone plateau & climbing packs',
+      forest: 'Steep timberline pines & sheer ledges',
+      field: 'Exposed granite ridges & rockslide chutes',
+      lake: 'Ice-rimmed alpine lake & meltwater falls',
+    },
+    locationIcons: {
+      cornucopia: 'mountain',
+      forest: 'trees',
+      field: 'compass',
+      lake: 'snowflake',
+    },
+    locationBannerKeys: {
+      cornucopia: 'theme_alpine',
+      forest: 'alpine_cliffside',
+      field: 'alpine_ridge',
+      lake: 'alpine_tarn',
+    },
+    terrain: {
+      climbFeatureNoun: 'sheer granite crag',
+      climbActionVerb: 'scales a sheer granite crag',
+      perchSpotPhrase: 'perched high on the granite overhang',
+      perchInPhrase: 'on the cliff ledge',
+      perchUpPhrase: 'up on the granite crag',
+      perchBelowPhrase: 'along the narrow scree trail below',
+      perchWatchTarget: 'the high granite overhang',
+      bluntImpactProp: 'a sharp granite boulder',
+      scavengeStashSpot: 'wedged beneath a snow-dusted boulder',
+      scavengeWeaponSpot: 'tucked inside a wind-carved rock fissure',
+      stealthBonus: -0.02,
+      sponsorPriority: 'warmth',
+      craftingNote: 'Climbing Crampons prevent cliff slips & boost chase escape odds',
+    },
+    accentHex: '#60A5FA',
+    dayOverlayTint: 'rgba(147, 197, 253, 0.08)',
+    nightOverlayTint: 'rgba(15, 23, 42, 0.25)',
+    randomEncounterMultiplier: 1.05,
+    predatorEncounterWeightMultiplier: 1.2,
+    weatherMultipliers: { rain: 1.5, heatwave: 0.1, freezing: 2.3, fog: 1.5 },
+    scarcity: {
+      foodHuntMultiplier: 0.9,
+      waterSearchMultiplier: 1.05,
+      lakeWaterSource: 'the icy Glacial Tarn',
+      otherWaterSource: 'a rushing snowmelt cascade',
+    },
+    huntingGame: {
+      large: { singular: 'alpine ibex', plural: 'alpine ibex', article: 'an', lbs: 60 },
+      small: { singular: 'mountain marmot', plural: 'mountain marmots', article: 'a', lbs: 4 },
+      bird: { singular: 'snow ptarmigan', plural: 'snow ptarmigans', article: 'a', lbs: 5 },
+      largeVariants: [
+        { singular: 'alpine ibex', plural: 'alpine ibex', article: 'an', lbs: 60 },
+        { singular: 'mountain chamois', plural: 'mountain chamois', article: 'a', lbs: 60 },
+      ],
+      smallVariants: [
+        { singular: 'mountain marmot', plural: 'mountain marmots', article: 'a', lbs: 4 },
+        { singular: 'alpine pika', plural: 'alpine pikas', article: 'an', lbs: 4 },
+      ],
+      birdVariants: [
+        { singular: 'snow ptarmigan', plural: 'snow ptarmigans', article: 'a', lbs: 5 },
+        { singular: 'ridge grouse', plural: 'ridge grouse', article: 'a', lbs: 5 },
+      ],
+    },
+    hostileWildlife: {
+      snake: {
+        name: 'alpine frost viper',
+        encounterIntro: 'an alpine frost viper sunning on a slate ledge',
+        deathCause: 'bitten by a venomous alpine frost viper',
+        ambushStyle: 'venom',
+      },
+      boar: {
+        name: 'giant golden condor mutt',
+        encounterVerb: 'rakes',
+        deathCause: 'carried off and dropped by a giant condor mutt',
+        meatLbs: 55,
+        combatScore: 4,
+      },
+      bear: {
+        name: 'alpine cougar mutt',
+        encounterVerb: 'mauls',
+        deathCause: 'mauled to death by an alpine cougar mutt',
+        meatLbs: 85,
+        combatScore: 6,
+        specialTrait: 'pounce',
+      },
+      bloodMoonApex: {
+        name: 'Summit Yeti-Hound',
+        plural: 'Summit Yeti-Hounds',
+        bloodCrazedLabel: 'frenzied Summit Yeti-Hound',
+        leapIntro: 'A towering, white-furred Summit Yeti-Hound bounds down the sheer cliff face',
+        deathCause: 'mauled to death by a Summit Yeti-Hound',
+        fleeDeathCause: 'hurled from a ridge by a Summit Yeti-Hound',
+        woundVerb: 'slams and claws',
+        meatLbs: 75,
+        combatScore: 8,
+      },
+      snakes: [
+        {
+          name: 'alpine frost viper',
+          encounterIntro: 'an alpine frost viper sunning on a slate ledge',
+          deathCause: 'bitten by a venomous alpine frost viper',
+          ambushStyle: 'venom',
+        },
+      ],
+      boars: [
+        {
+          name: 'giant golden condor mutt',
+          encounterVerb: 'rakes',
+          deathCause: 'carried off and dropped by a giant condor mutt',
+          meatLbs: 55,
+          combatScore: 4,
+        },
+        {
+          name: 'horned ridge ram',
+          encounterVerb: 'rams',
+          deathCause: 'rammed off a ledge by a horned ridge ram',
+          meatLbs: 70,
+          combatScore: 4,
+        },
+      ],
+      bears: [
+        {
+          name: 'alpine cougar mutt',
+          encounterVerb: 'mauls',
+          deathCause: 'mauled to death by an alpine cougar mutt',
+          meatLbs: 85,
+          combatScore: 6,
+          specialTrait: 'pounce',
+        },
+        {
+          name: 'silverback mountain grizzly',
+          encounterVerb: 'mauls',
+          deathCause: 'mauled to death by a mountain grizzly',
+          meatLbs: 115,
+          combatScore: 6,
+          specialTrait: 'frost_bite',
+        },
+      ],
+    },
+    hazards: {
+      quicksandName: 'crumbling scree cliff-edge',
+      quicksandDeathCause: 'plunged down a crumbling scree cliff-edge',
+      trackerJackersName: 'mountain hornet crevice',
+      jabberJaysName: 'howling canyon wind-echoes',
+      poisonBerriesName: 'purple monkshood roots',
+      poisonShortName: 'monkshood',
+      edibleForageName: 'wild alpine bilberries',
+      suspiciousForageName: 'hooded purple monkshood flowers',
+      gamemakerLabels: {
+        snake: 'Alpine Frost Viper',
+        quicksand: 'Scree Cliff-Edge',
+        trackerJackers: 'Mountain Hornets',
+        jabberJays: 'Canyon Wind-Echoes',
+        poisonBerries: 'Monkshood Roots',
+      },
+      memorialOfferings: {
+        scatter: 'white edelweiss blossoms',
+        cover: 'a cairn of stacked alpine slate',
+        wreath: 'a braided crown of high-mountain pine',
+      },
+    },
+    arenaEvents: {
+      forest: [
+        {
+          id: 'tornado',
+          loc: 'forest',
+          eventName: 'Thundering Granite Rockslide',
+          bannerKey: 'alpine_rockslide',
+          effectKind: 'avalanche',
+          verbDeath: 'crushed by a Thundering Granite Rockslide',
+          introText:
+            'The cliffside above the Pine Cliffside shears away—house-sized boulders cascade through the timber in a Thundering Granite Rockslide!',
+          failDetail: (n) =>
+            `${n} is struck by a tumbling granite slab and buried beneath tons of splintered stone.`,
+          injuryKind: 'blunt',
+          injuryText: (n, p, part, loc) =>
+            `${n} leaps clear of the boulder path out of ${loc}, clipped by flying granite that fractures ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} sprints along an upper switchback and clears ${loc} completely unharmed.`,
+          secondaryEffect: 'avalanche_crush',
+        },
+      ],
+      lake: [
+        {
+          id: 'acidic_fog',
+          loc: 'lake',
+          eventName: 'Gale-Force Summit Whiteout',
+          bannerKey: 'alpine_whiteout',
+          effectKind: 'blizzard',
+          verbDeath: 'frozen solid during the Gale-Force Summit Whiteout',
+          introText:
+            'Hurricane-strength freezing gusts tear across the Glacial Tarn, blinding every tributary in a Gale-Force Summit Whiteout!',
+          failDetail: (n) =>
+            `${n} loses all visibility in the roaring sleet and freezes stiff beside the tarn.`,
+          injuryKind: 'hypothermia',
+          injuryText: (n, p, _part, loc) =>
+            `${n} fights through blinding sleet out of ${loc}, staggering away with biting hypothermia.`,
+          escapeText: (n, loc) =>
+            `${n} drops behind a granite windbreak and makes it out of ${loc} intact.`,
+          secondaryEffect: 'hypothermia_chill',
+        },
+      ],
+      field: [
+        {
+          id: 'glass_lightning',
+          loc: 'field',
+          eventName: 'Lightning Ridge Storm',
+          bannerKey: 'alpine_lightning',
+          effectKind: 'glass_lightning',
+          verbDeath: 'vaporized on the exposed peak by the Lightning Ridge Storm',
+          introText:
+            'Charged thunderheads slam straight into the Wind-Scoured Ridge—rapid-fire bolts strike every exposed stone crest in a Lightning Ridge Storm!',
+          failDetail: (n) =>
+            `${n} is struck squarely on the open ridge by a blinding bolt of high-altitude lightning.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} scrambles off the ridge out of ${loc}, thrown sideways by a nearby bolt that scorches ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} drops low off the granite spine and escapes ${loc} unscathed.`,
+          secondaryEffect: 'arc_shock',
+        },
+      ],
+    },
+    finalEvents: [
+      {
+        id: 'blizzard',
+        title: 'Hurricane Summit Gale & Crumbling Crags',
+        bannerKey: 'alpine_whiteout',
+        intro:
+          'Roaring hurricane-force summit winds shear away the outer mountain trails, driving every remaining tribute onto the narrow granite shelf of the Summit Altar!',
+        failText: 'is torn off the freezing ridge by hurricane gusts and hurled into the abyss',
+        cause: 'swept off the mountain by the final summit gale',
+        useStr: true,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the sheer freezing precipice below',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Staggering in the howling gale, ${v} slips off the icy edge of ${corn} and plunges down the sheer mountain precipice, vanishing into the clouds below.`,
+        edgeHazardCauseNoun: 'the sheer summit precipice',
+        mercyKillEnabled: false,
+      },
+      {
+        id: 'birds',
+        title: 'Giant Condor Mutt Flock',
+        bannerKey: 'alpine_rockslide',
+        intro:
+          'Screaming flocks of armored giant condor mutts dive from the peaks, herding every surviving tribute to the Summit Altar!',
+        failText: 'is snatched off the ridge and torn apart by giant condor mutts',
+        cause: 'mauled by giant condor mutts in the final siege',
+        useStr: false,
+        hasEdgeHazard: false,
+      },
+    ],
+  },
+
+  biodome: {
+    id: 'biodome',
+    name: 'Sunken Glass Biodome',
+    tagline: 'Underwater glass walkways, kelp chambers, and live conduits',
+    description:
+      'A sleek Capitol underwater observatory beneath the ocean floor. Natural game is scarce—ration lockers and sponsors sustain survivors—while electrical conduits arc through metal armor and INT 2+ tributes can rig Shock-Coils.',
+    locationLabels: {
+      cornucopia: 'Central Airlock',
+      forest: 'Kelp Forest Chambers',
+      field: 'Cracked Glass Walkway',
+      lake: 'Flooded Trench',
+    },
+    locationNarrativeLabels: {
+      cornucopia: 'the Central Airlock',
+      forest: 'the Kelp Forest Chambers',
+      field: 'the Cracked Glass Walkway',
+      lake: 'the Flooded Trench',
+    },
+    locationDescriptions: {
+      cornucopia: 'Pressurized steel hub & Capitol gear',
+      forest: 'Submerged glass tanks & drifting kelp',
+      field: 'Spiderwebbed glass corridors & cables',
+      lake: 'Deep flooded basin & live power lines',
+    },
+    locationIcons: {
+      cornucopia: 'landmark',
+      forest: 'leaf',
+      field: 'sparkles',
+      lake: 'waves',
+    },
+    locationBannerKeys: {
+      cornucopia: 'theme_biodome',
+      forest: 'biodome_kelp',
+      field: 'biodome_walkway',
+      lake: 'biodome_trench',
+    },
+    terrain: {
+      climbFeatureNoun: 'overhead steel catwalk',
+      climbActionVerb: 'hauls up onto an overhead steel catwalk',
+      perchSpotPhrase: 'crouched along the steel catwalk',
+      perchInPhrase: 'on the steel catwalk',
+      perchUpPhrase: 'up on the overhead catwalk',
+      perchBelowPhrase: 'on the flooded deck below',
+      perchWatchTarget: 'the overhead steel catwalk',
+      bluntImpactProp: 'a pressurized titanium bulkhead',
+      scavengeStashSpot: 'inside an unlocked emergency ration locker',
+      scavengeWeaponSpot: 'inside a shattered Capitol equipment cabinet',
+      stealthBonus: 0.04,
+      sponsorPriority: 'armor_med',
+      craftingNote: 'Rigged Shock-Coils add +1 combat vs Tier 2+ armored foes',
+    },
+    accentHex: '#0EA5E9',
+    dayOverlayTint: 'rgba(2, 132, 199, 0.12)',
+    nightOverlayTint: 'rgba(7, 25, 52, 0.28)',
+    randomEncounterMultiplier: 1.15,
+    predatorEncounterWeightMultiplier: 1.1,
+    weatherMultipliers: { rain: 0.6, heatwave: 0.2, freezing: 1.1, fog: 1.4 },
+    scarcity: {
+      foodHuntMultiplier: 0.72,
+      waterSearchMultiplier: 1.35,
+      lakeWaterSource: 'a freshwater filtration tap near the Flooded Trench',
+      otherWaterSource: 'a leaking desalination pipe along the bulkhead',
+    },
+    huntingGame: {
+      large: { singular: 'tank-bred sea bass', plural: 'tank-bred sea bass', article: 'a', lbs: 60 },
+      small: { singular: 'biodome rock lobster', plural: 'biodome rock lobsters', article: 'a', lbs: 4 },
+      bird: { singular: 'captive dome penguin', plural: 'captive dome penguins', article: 'a', lbs: 5 },
+      largeVariants: [
+        { singular: 'tank-bred sea bass', plural: 'tank-bred sea bass', article: 'a', lbs: 60 },
+        { singular: 'escaped sturgeon', plural: 'escaped sturgeons', article: 'an', lbs: 60 },
+      ],
+      smallVariants: [
+        { singular: 'biodome rock lobster', plural: 'biodome rock lobsters', article: 'a', lbs: 4 },
+        { singular: 'kelp-tank crab', plural: 'kelp-tank crabs', article: 'a', lbs: 4 },
+      ],
+      birdVariants: [
+        { singular: 'captive dome penguin', plural: 'captive dome penguins', article: 'a', lbs: 5 },
+        { singular: 'aviary puffin', plural: 'aviary puffins', article: 'an', lbs: 5 },
+      ],
+    },
+    hostileWildlife: {
+      snake: {
+        name: 'electric eel mutt',
+        encounterIntro: 'a crackling electric eel mutt lunging out of a flooded conduit',
+        deathCause: 'electrocuted by an electric eel mutt',
+        ambushStyle: 'sting',
+      },
+      boar: {
+        name: 'razor barracuda school',
+        encounterVerb: 'shreds',
+        deathCause: 'torn apart in the shallows by a razor barracuda school',
+        meatLbs: 55,
+        combatScore: 4,
+      },
+      bear: {
+        name: 'armored moray mutt',
+        encounterVerb: 'savages',
+        deathCause: 'dragged under and mauled by an armored moray mutt',
+        meatLbs: 85,
+        combatScore: 6,
+        specialTrait: 'constrict',
+      },
+      bloodMoonApex: {
+        name: 'Abyssal Kraken-Mutt',
+        plural: 'Abyssal Kraken-Mutts',
+        bloodCrazedLabel: 'bioluminescent Abyssal Kraken-Mutt',
+        leapIntro: 'A sprawling Abyssal Kraken-Mutt hauls itself onto the walkway with barbed tentacles',
+        deathCause: 'crushed and dragged under by an Abyssal Kraken-Mutt',
+        fleeDeathCause: 'ensnared in the dark by an Abyssal Kraken-Mutt',
+        woundVerb: 'lashes and crushes',
+        meatLbs: 75,
+        combatScore: 8,
+      },
+      snakes: [
+        {
+          name: 'electric eel mutt',
+          encounterIntro: 'a crackling electric eel mutt lunging out of a flooded conduit',
+          deathCause: 'electrocuted by an electric eel mutt',
+          ambushStyle: 'sting',
+        },
+        {
+          name: 'venomous lionfish mutt',
+          encounterIntro: 'a spiny lionfish mutt darting through ankle-deep runoff',
+          deathCause: 'envenomed by a lionfish mutt',
+          ambushStyle: 'venom',
+        },
+      ],
+      boars: [
+        {
+          name: 'razor barracuda school',
+          encounterVerb: 'shreds',
+          deathCause: 'torn apart in the shallows by a razor barracuda school',
+          meatLbs: 55,
+          combatScore: 4,
+        },
+        {
+          name: 'automated dive-drone',
+          encounterVerb: 'slashes',
+          deathCause: 'cut down by a malfunctioning Capitol dive-drone',
+          meatLbs: 0,
+          combatScore: 5,
+        },
+      ],
+      bears: [
+        {
+          name: 'armored moray mutt',
+          encounterVerb: 'savages',
+          deathCause: 'dragged under and mauled by an armored moray mutt',
+          meatLbs: 85,
+          combatScore: 6,
+          specialTrait: 'constrict',
+        },
+      ],
+    },
+    hazards: {
+      quicksandName: 'sucking ballast intake drain',
+      quicksandDeathCause: 'pulled into a pressurized ballast intake drain',
+      trackerJackersName: 'haywire micro-welder drone swarm',
+      jabberJaysName: 'glitching sonar intercom loop',
+      poisonBerriesName: 'leaking coolant ration vials',
+      poisonShortName: 'coolant toxin',
+      edibleForageName: 'sealed Capitol kelp-ration bars',
+      suspiciousForageName: 'unlabeled glowing blue ration vials',
+      gamemakerLabels: {
+        snake: 'Electric Eel Mutt',
+        quicksand: 'Ballast Intake Drain',
+        trackerJackers: 'Micro-Welder Drones',
+        jabberJays: 'Sonar Intercom Loop',
+        poisonBerries: 'Coolant Ration Vials',
+      },
+      memorialOfferings: {
+        scatter: 'polished sea-glass shards',
+        cover: 'a draped ribbon of shimmering kelp',
+        wreath: 'a quiet ring of glowing bioluminescent algae',
+      },
+    },
+    arenaEvents: {
+      forest: [
+        {
+          id: 'tidal_wave',
+          loc: 'forest',
+          eventName: 'Hull Breach Flood',
+          bannerKey: 'biodome_breach',
+          effectKind: 'tidal',
+          verbDeath: 'swept away and crushed in the Hull Breach Flood',
+          introText:
+            'Warning klaxons blare as an outer acrylic pane shatters—high-pressure ocean water detonates through the Kelp Forest Chambers in a Hull Breach Flood!',
+          failDetail: (n) =>
+            `${n} is slammed against a steel bulkhead by the crushing jet of seawater and drowned.`,
+          injuryKind: 'str_check',
+          strPassText: (n, loc) =>
+            `${n} grabs a bulkhead wheel, pulls themselves through the hatch, and escapes ${loc}.`,
+          strFailText: (n) =>
+            `${n} is swept backward by the pressurized wall of ocean water and crushed.`,
+          strFailCause: 'drowned in the Hull Breach Flood',
+          escapeText: (n, loc) =>
+            `${n} sprints through the sealing bulkhead doors out of ${loc} just in time.`,
+          secondaryEffect: 'ice_plunge',
+        },
+      ],
+      lake: [
+        {
+          id: 'glass_lightning',
+          loc: 'lake',
+          eventName: 'High-Voltage Short Circuit',
+          bannerKey: 'biodome_arc',
+          effectKind: 'arc_storm',
+          verbDeath: 'electrocuted by the High-Voltage Short Circuit',
+          introText:
+            'Submerged power transformers blow across the Flooded Trench, sending lethal blue arcs dancing across the water in a High-Voltage Short Circuit!',
+          failDetail: (n) =>
+            `${n} is caught ankle-deep in electrified water as thousands of volts surge through them.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} leaps onto a dry catwalk out of ${loc}, jolted by an electrical arc that burns ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} sprints along insulated deck plating and clears ${loc} unharmed.`,
+          secondaryEffect: 'arc_shock',
+        },
+      ],
+      field: [
+        {
+          id: 'glass_downdraft',
+          loc: 'field',
+          eventName: 'Depressurization Pull',
+          bannerKey: 'biodome_walkway',
+          effectKind: 'glass_storm',
+          verbDeath: 'shredded by imploding dome glass during the Depressurization Pull',
+          introText:
+            'Emergency vents blow open along the Cracked Glass Walkway—screaming suction rips tempered glass panels inward in a violent Depressurization Pull!',
+          failDetail: (n) =>
+            `${n} is dragged into the jagged glass vortex and sliced apart by flying shards.`,
+          injuryKind: 'claw_gash',
+          injuryText: (n, p, part, loc) =>
+            `${n} anchors to a handrail and claws out of ${loc}, slashed across ${p} ${part} by spinning dome glass.`,
+          escapeText: (n, loc) =>
+            `${n} dives behind a titanium blast door and escapes ${loc} unscathed.`,
+          secondaryEffect: 'glass_downdraft',
+        },
+      ],
+    },
+    finalEvents: [
+      {
+        id: 'flood',
+        title: 'Catastrophic Dome Fracture',
+        bannerKey: 'biodome_breach',
+        intro:
+          'Red emergency lights flash as outer dome bulkheads fracture one by one—crushing ocean water floods every chamber until only the pressurized Central Airlock remains dry!',
+        failText: 'is sealed behind a failing bulkhead and drowned by the collapsing ocean dome',
+        cause: 'drowned in the final catastrophic biodome fracture',
+        useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the electrified flooded trench surrounding the airlock',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Staggering on wet steel, ${v} tumbles off the raised deck of ${corn} into the electrified flooded trench below, where live currents and cold seawater claim ${obj}.`,
+        edgeHazardCauseNoun: 'the electrified flooded trench',
+        mercyKillEnabled: false,
+      },
+      {
+        id: 'dome',
+        title: 'Airlock Seal & Hunter-Drone Sweep',
+        bannerKey: 'biodome_arc',
+        intro:
+          'Outer corridors lock down in pitch-black power failure while armed Capitol aquatic hunter drones sweep inward toward the illuminated Central Airlock!',
+        failText: 'is cornered in the blackout corridors and eliminated by Capitol hunter drones',
+        cause: 'eliminated by aquatic hunter drones in the final lockdown',
+        useStr: false,
+        hasEdgeHazard: false,
+      },
+    ],
+  },
+
+  moor: {
+    id: 'moor',
+    name: 'Haunted Autumn Moor',
+    tagline: 'Perpetual barrow mist, deadwood, and eerie nocturnal dread',
+    description:
+      'A gothic expanse of mist-choked graves, gnarled deadwood, and cold autumn rain. Heavy fog boosts stealth (+9%), eerie night dread pressures sanity and betrayal, and INT 2+ tributes craft Warding Iron Charms.',
+    locationLabels: {
+      cornucopia: 'Iron Mausoleum',
+      forest: 'Deadwood Orchard',
+      field: 'Overgrown Barrow Fields',
+      lake: 'Misty Tarn',
+    },
+    locationNarrativeLabels: {
+      cornucopia: 'the Iron Mausoleum',
+      forest: 'the Deadwood Orchard',
+      field: 'the Overgrown Barrow Fields',
+      lake: 'the Misty Tarn',
+    },
+    locationDescriptions: {
+      cornucopia: 'Wrought-iron crypt & antique weapons',
+      forest: 'Twisted deadwood boughs & raven roosts',
+      field: 'Sunken barrow stones & knee-deep mist',
+      lake: 'Mirror-black tarn & shrouded reeds',
+    },
+    locationIcons: {
+      cornucopia: 'landmark',
+      forest: 'trees',
+      field: 'compass',
+      lake: 'waves',
+    },
+    locationBannerKeys: {
+      cornucopia: 'theme_moor',
+      forest: 'moor_deadwood',
+      field: 'moor_barrows',
+      lake: 'moor_tarn',
+    },
+    terrain: {
+      climbFeatureNoun: 'gnarled deadwood oak',
+      climbActionVerb: 'clambers up a gnarled deadwood oak',
+      perchSpotPhrase: 'hidden among the skeletal branches',
+      perchInPhrase: 'in the deadwood oak',
+      perchUpPhrase: 'up in the skeletal branches',
+      perchBelowPhrase: 'in the swirling mist below',
+      perchWatchTarget: 'the twisted deadwood branches above',
+      bluntImpactProp: 'a mossy granite headstone',
+      scavengeStashSpot: 'behind a cracked stone sarcophagus',
+      scavengeWeaponSpot: 'resting against a wrought-iron fence',
+      stealthBonus: 0.09,
+      sponsorPriority: 'warmth',
+      craftingNote: 'Warding Iron Charms halve nocturnal dread insanity buildup',
+    },
+    accentHex: '#EA580C',
+    dayOverlayTint: 'rgba(124, 45, 18, 0.12)',
+    nightOverlayTint: 'rgba(17, 12, 28, 0.32)',
+    randomEncounterMultiplier: 1.2,
+    predatorEncounterWeightMultiplier: 1.4,
+    weatherMultipliers: { rain: 1.6, heatwave: 0.2, freezing: 1.6, fog: 3.0 },
+    scarcity: {
+      foodHuntMultiplier: 0.92,
+      waterSearchMultiplier: 1.1,
+      lakeWaterSource: 'the black Misty Tarn',
+      otherWaterSource: 'cold autumn rain pooled in stone basins',
+    },
+    huntingGame: {
+      large: { singular: 'black-antlered moor stag', plural: 'black-antlered moor stags', article: 'a', lbs: 60 },
+      small: { singular: 'moorland hare', plural: 'moorland hares', article: 'a', lbs: 4 },
+      bird: { singular: 'autumn pheasant', plural: 'autumn pheasants', article: 'an', lbs: 5 },
+      largeVariants: [
+        { singular: 'black-antlered moor stag', plural: 'black-antlered moor stags', article: 'a', lbs: 60 },
+        { singular: 'wild highland ram', plural: 'wild highland rams', article: 'a', lbs: 60 },
+      ],
+      smallVariants: [
+        { singular: 'moorland hare', plural: 'moorland hares', article: 'a', lbs: 4 },
+        { singular: 'hedge fox', plural: 'hedge foxes', article: 'a', lbs: 4 },
+      ],
+      birdVariants: [
+        { singular: 'autumn pheasant', plural: 'autumn pheasants', article: 'an', lbs: 5 },
+        { singular: 'moor grouse', plural: 'moor grouse', article: 'a', lbs: 5 },
+      ],
+    },
+    hostileWildlife: {
+      snake: {
+        name: 'barrow adder',
+        encounterIntro: 'a pale barrow adder coiled beneath a cracked gravestone',
+        deathCause: 'bitten by a venomous barrow adder',
+        ambushStyle: 'venom',
+      },
+      boar: {
+        name: 'dire-raven flock',
+        encounterVerb: 'tears at',
+        deathCause: 'pecked and torn apart by a shrieking dire-raven flock',
+        meatLbs: 45,
+        combatScore: 4,
+      },
+      bear: {
+        name: 'pale barrow hound mutt',
+        encounterVerb: 'mauls',
+        deathCause: 'torn apart in the mist by a pale barrow hound mutt',
+        meatLbs: 80,
+        combatScore: 6,
+        specialTrait: 'pounce',
+      },
+      bloodMoonApex: {
+        name: 'Spectral Dire-Hound',
+        plural: 'Spectral Dire-Hounds',
+        bloodCrazedLabel: 'crimson-eyed Spectral Dire-Hound',
+        leapIntro: 'A towering, ash-pale Spectral Dire-Hound materializes from the barrow fog with a chilling howl',
+        deathCause: 'torn apart by a Spectral Dire-Hound',
+        fleeDeathCause: 'hunted down through the mist by a Spectral Dire-Hound',
+        woundVerb: 'savages',
+        meatLbs: 65,
+        combatScore: 8,
+      },
+      snakes: [
+        {
+          name: 'barrow adder',
+          encounterIntro: 'a pale barrow adder coiled beneath a cracked gravestone',
+          deathCause: 'bitten by a venomous barrow adder',
+          ambushStyle: 'venom',
+        },
+        {
+          name: 'crypt widow spider',
+          encounterIntro: 'a fist-sized crypt widow spider dropping from rusted ironwork',
+          deathCause: 'envenomed by a crypt widow spider',
+          ambushStyle: 'venom',
+        },
+      ],
+      boars: [
+        {
+          name: 'dire-raven flock',
+          encounterVerb: 'tears at',
+          deathCause: 'pecked and torn apart by a shrieking dire-raven flock',
+          meatLbs: 45,
+          combatScore: 4,
+        },
+        {
+          name: 'bramble tusk-boar',
+          encounterVerb: 'gores',
+          deathCause: 'gored to death by a bramble tusk-boar',
+          meatLbs: 75,
+          combatScore: 4,
+        },
+      ],
+      bears: [
+        {
+          name: 'pale barrow hound mutt',
+          encounterVerb: 'mauls',
+          deathCause: 'torn apart in the mist by a pale barrow hound mutt',
+          meatLbs: 80,
+          combatScore: 6,
+          specialTrait: 'pounce',
+        },
+      ],
+    },
+    hazards: {
+      quicksandName: 'collapsed sunken barrow pit',
+      quicksandDeathCause: 'fell into a collapsed sunken barrow pit',
+      trackerJackersName: 'swarming corpse-wasps',
+      jabberJaysName: 'whispering phantom bell echoes',
+      poisonBerriesName: 'deadly belladonna nightshade',
+      poisonShortName: 'belladonna',
+      edibleForageName: 'tart autumn blackberries',
+      suspiciousForageName: 'glossy black belladonna berries',
+      gamemakerLabels: {
+        snake: 'Barrow Adder',
+        quicksand: 'Sunken Barrow Pit',
+        trackerJackers: 'Corpse-Wasp Swarm',
+        jabberJays: 'Phantom Bell Echoes',
+        poisonBerries: 'Belladonna Nightshade',
+      },
+      memorialOfferings: {
+        scatter: 'crimson autumn maple leaves',
+        cover: 'a silent cairn of weathered moor stones',
+        wreath: 'a woven wreath of heather and blackthorn',
+      },
+    },
+    arenaEvents: {
+      forest: [
+        {
+          id: 'monkey_mutts',
+          loc: 'forest',
+          eventName: 'Thorn-Bramble Surge',
+          bannerKey: 'moor_brambles',
+          effectKind: 'vines',
+          verbDeath: 'impaled and strangled by the Thorn-Bramble Surge',
+          introText:
+            'Engineered blackthorn vines erupt from the dark soil of the Deadwood Orchard, lashing across every path in a razor-spined Thorn-Bramble Surge!',
+          failDetail: (n) =>
+            `${n} is ensnared by whipping blackthorn tendrils and bled dry amid the gnarled boughs.`,
+          injuryKind: 'claw_gash',
+          injuryText: (n, p, part, loc) =>
+            `${n} slashes free of the grasping briars out of ${loc}, deeply lacerated along ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} vaults over a stone wall and clears ${loc} before the thorns close in.`,
+          secondaryEffect: 'vine_snare',
+        },
+      ],
+      lake: [
+        {
+          id: 'acidic_fog',
+          loc: 'lake',
+          eventName: 'Rolling Barrow Fog',
+          bannerKey: 'moor_fog',
+          effectKind: 'acid_fog',
+          verbDeath: 'choked and driven mad inside the Rolling Barrow Fog',
+          introText:
+            'A bone-chilling wall of caustic, hallucinogenic grave-mist billows off the Misty Tarn in a suffocating Rolling Barrow Fog!',
+          failDetail: (n) =>
+            `${n} loses all sense of direction in the choking gray shroud and collapses dead beside the reeds.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} stumbles shivering out of ${loc}, suffering caustic mist burns across ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} follows the faint glow of lanterns uphill and escapes ${loc} unharmed.`,
+          secondaryEffect: 'fever_miasma',
+        },
+      ],
+      field: [
+        {
+          id: 'tornado',
+          loc: 'field',
+          eventName: 'Phantom Bell Stampede',
+          bannerKey: 'moor_barrows',
+          effectKind: 'swarm',
+          verbDeath: 'trampled and torn apart during the Phantom Bell Stampede',
+          introText:
+            'A tolling iron bell shatters the silence—frenzied swarms of dire-ravens and pale barrow hounds stampede across the Overgrown Barrow Fields!',
+          failDetail: (n) =>
+            `${n} is knocked flat between ancient headstones and overwhelmed by the frenzied pack.`,
+          injuryKind: 'claw_gash',
+          injuryText: (n, p, part, loc) =>
+            `${n} scrambles over a mossy mound out of ${loc}, raked across ${p} ${part} by snapping claws and beaks.`,
+          escapeText: (n, loc) =>
+            `${n} slips into a shallow barrow trench and clears ${loc} unscathed.`,
+          secondaryEffect: 'ant_swarm',
+        },
+      ],
+    },
+    finalEvents: [
+      {
+        id: 'mutts',
+        title: 'Graveyard Mist & Shadow-Hound Siege',
+        bannerKey: 'moor_fog',
+        intro:
+          'Choking barrow mist closes in from every stone wall while packs of Spectral Dire-Hounds howl from the gloom, driving every survivor onto the steps of the Iron Mausoleum!',
+        failText: 'is dragged into the swirling mist and torn apart by Spectral Dire-Hounds',
+        cause: 'torn apart by Spectral Dire-Hounds in the final siege',
+        useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the snarling Spectral Dire-Hounds prowling the mist below',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Wounded and staggering, ${v} tumbles down the granite steps of ${corn} into the swirling mist, where Spectral Dire-Hounds tear ${obj} apart.`,
+        edgeHazardCauseNoun: 'the Spectral Dire-Hounds',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the Spectral Dire-Hounds',
+      },
+      {
+        id: 'birds',
+        title: 'Midnight Dire-Raven Swarm',
+        bannerKey: 'moor_deadwood',
+        intro:
+          'The autumn sky turns ink-black as a shrieking tempest of dire-ravens funnels every remaining tribute onto the Iron Mausoleum!',
+        failText: 'is blinded and shredded by the swirling dire-raven tempest',
+        cause: 'torn apart by the final dire-raven tempest',
+        useStr: false,
+        hasEdgeHazard: false,
+      },
+    ],
+  },
+
+  savanna: {
+    id: 'savanna',
+    name: 'Golden Savanna',
+    tagline: 'Sunstone mesas, tallgrass ambushes, and scarce watering holes',
+    description:
+      'Sun-baked grasslands ringed by acacia thickets. Water is scarce outside the Dwindling Watering Hole—forcing territorial clashes—tallgrass grants +7% ambush stealth, and dry days risk sudden brushfires.',
+    locationLabels: {
+      cornucopia: 'Sunstone Mesa',
+      forest: 'Acacia Thicket',
+      field: 'Tallgrass Plains',
+      lake: 'Dwindling Watering Hole',
+    },
+    locationNarrativeLabels: {
+      cornucopia: 'the Sunstone Mesa',
+      forest: 'the Acacia Thicket',
+      field: 'the Tallgrass Plains',
+      lake: 'the Dwindling Watering Hole',
+    },
+    locationDescriptions: {
+      cornucopia: 'Elevated sandstone mesa & bronze caches',
+      forest: 'Thorny acacia groves & shaded kopjes',
+      field: 'Shoulder-high golden grass & stalkers',
+      lake: 'Scarce watering hole & territorial clashes',
+    },
+    locationIcons: {
+      cornucopia: 'sun',
+      forest: 'trees',
+      field: 'wheat',
+      lake: 'droplets',
+    },
+    locationBannerKeys: {
+      cornucopia: 'theme_savanna',
+      forest: 'savanna_acacia',
+      field: 'savanna_plains',
+      lake: 'savanna_watering_hole',
+    },
+    terrain: {
+      climbFeatureNoun: 'flat-topped acacia tree',
+      climbActionVerb: 'scrambles up a thorny acacia tree',
+      perchSpotPhrase: 'perched in the thorny acacia crown',
+      perchInPhrase: 'in the acacia tree',
+      perchUpPhrase: 'up in the thorny acacia',
+      perchBelowPhrase: 'in the tall grass below',
+      perchWatchTarget: 'the acacia canopy above',
+      bluntImpactProp: 'a weathered granite kopje',
+      scavengeStashSpot: 'hidden inside a hollow baobab trunk',
+      scavengeWeaponSpot: 'half-buried beneath golden dry grass',
+      stealthBonus: 0.07,
+      sponsorPriority: 'water',
+      craftingNote: 'Acacia Camo-Cloaks boost tallgrass ambush stealth & heat protection',
+    },
+    accentHex: '#EAB308',
+    dayOverlayTint: 'rgba(202, 138, 4, 0.10)',
+    nightOverlayTint: 'rgba(66, 32, 6, 0.22)',
+    randomEncounterMultiplier: 1.15,
+    predatorEncounterWeightMultiplier: 1.6,
+    weatherMultipliers: { rain: 0.55, heatwave: 2.3, freezing: 0.15, fog: 0.45 },
+    scarcity: {
+      foodHuntMultiplier: 1.25,
+      waterSearchMultiplier: 0.55,
+      lakeWaterSource: 'the Dwindling Watering Hole',
+      otherWaterSource: 'moisture inside a cracked baobab hollow',
+    },
+    huntingGame: {
+      large: { singular: 'plains gazelle', plural: 'plains gazelles', article: 'a', lbs: 60 },
+      small: { singular: 'savanna hare', plural: 'savanna hares', article: 'a', lbs: 4 },
+      bird: { singular: 'helmeted guineafowl', plural: 'helmeted guineafowl', article: 'a', lbs: 5 },
+      largeVariants: [
+        { singular: 'plains gazelle', plural: 'plains gazelles', article: 'a', lbs: 60 },
+        { singular: 'golden impala', plural: 'golden impalas', article: 'a', lbs: 60 },
+      ],
+      smallVariants: [
+        { singular: 'savanna hare', plural: 'savanna hares', article: 'a', lbs: 4 },
+        { singular: 'rock hyrax', plural: 'rock hyraxes', article: 'a', lbs: 4 },
+      ],
+      birdVariants: [
+        { singular: 'helmeted guineafowl', plural: 'helmeted guineafowl', article: 'a', lbs: 5 },
+        { singular: 'red-billed francolin', plural: 'red-billed francolins', article: 'a', lbs: 5 },
+      ],
+    },
+    hostileWildlife: {
+      snake: {
+        name: 'black mamba',
+        encounterIntro: 'a lightning-fast black mamba rearing out of the golden grass',
+        deathCause: 'bitten by a deadly black mamba',
+        ambushStyle: 'venom',
+      },
+      boar: {
+        name: 'cackling hyena-mutt pack',
+        encounterVerb: 'savages',
+        deathCause: 'torn apart by cackling hyena-mutts',
+        meatLbs: 65,
+        combatScore: 4,
+        specialTrait: 'pounce',
+      },
+      bear: {
+        name: 'maned savanna lion mutt',
+        encounterVerb: 'mauls',
+        deathCause: 'mauled to death by a savanna lion mutt',
+        meatLbs: 95,
+        combatScore: 6,
+        specialTrait: 'pounce',
+      },
+      bloodMoonApex: {
+        name: 'Sun-Mane Apex Lion',
+        plural: 'Sun-Mane Apex Lions',
+        bloodCrazedLabel: 'roaring Sun-Mane Apex Lion',
+        leapIntro: 'A colossal Sun-Mane Apex Lion explodes out of the tallgrass with an earth-shaking roar',
+        deathCause: 'torn apart by a Sun-Mane Apex Lion',
+        fleeDeathCause: 'run down across the plains by a Sun-Mane Apex Lion',
+        woundVerb: 'mauls',
+        meatLbs: 80,
+        combatScore: 8,
+      },
+      snakes: [
+        {
+          name: 'black mamba',
+          encounterIntro: 'a lightning-fast black mamba rearing out of the golden grass',
+          deathCause: 'bitten by a deadly black mamba',
+          ambushStyle: 'venom',
+        },
+        {
+          name: 'puff adder',
+          encounterIntro: 'a camouflaged puff adder coiled along a dry game trail',
+          deathCause: 'bitten by a venomous puff adder',
+          ambushStyle: 'venom',
+        },
+      ],
+      boars: [
+        {
+          name: 'cackling hyena-mutt pack',
+          encounterVerb: 'savages',
+          deathCause: 'torn apart by cackling hyena-mutts',
+          meatLbs: 65,
+          combatScore: 4,
+          specialTrait: 'pounce',
+        },
+        {
+          name: 'tusked savanna warthog',
+          encounterVerb: 'gores',
+          deathCause: 'gored to death by a savanna warthog',
+          meatLbs: 75,
+          combatScore: 4,
+        },
+      ],
+      bears: [
+        {
+          name: 'maned savanna lion mutt',
+          encounterVerb: 'mauls',
+          deathCause: 'mauled to death by a savanna lion mutt',
+          meatLbs: 95,
+          combatScore: 6,
+          specialTrait: 'pounce',
+        },
+        {
+          name: 'armored cape buffalo mutt',
+          encounterVerb: 'tramples',
+          deathCause: 'trampled and gored by a cape buffalo mutt',
+          meatLbs: 110,
+          combatScore: 6,
+        },
+      ],
+    },
+    hazards: {
+      quicksandName: 'dried termite-mound sink-pit',
+      quicksandDeathCause: 'plunged into a collapsed termite-mound sink-pit',
+      trackerJackersName: 'africanized killer-bee swarm',
+      jabberJaysName: 'mimicking savanna jackal cries',
+      poisonBerriesName: 'bitter thorn-apple pods',
+      poisonShortName: 'thorn-apple',
+      edibleForageName: 'sweet baobab fruit',
+      suspiciousForageName: 'spiky pale thorn-apple pods',
+      gamemakerLabels: {
+        snake: 'Black Mamba',
+        quicksand: 'Termite Sink-Pit',
+        trackerJackers: 'Killer-Bee Swarm',
+        jabberJays: 'Mimicking Jackals',
+        poisonBerries: 'Thorn-Apple Pods',
+      },
+      memorialOfferings: {
+        scatter: 'golden acacia blossoms',
+        cover: 'a neat cairn of warm red sunstones',
+        wreath: 'a braided crown of golden savanna grass',
+      },
+    },
+    arenaEvents: {
+      forest: [
+        {
+          id: 'fire_storm',
+          loc: 'forest',
+          eventName: 'Savanna Brushfire Wall',
+          bannerKey: 'savanna_brushfire',
+          effectKind: 'fire',
+          verbDeath: 'consumed by the racing Savanna Brushfire Wall',
+          introText:
+            'Dry winds fan Gamemaker incendiary sparks across the Acacia Thicket, igniting a roaring Savanna Brushfire Wall!',
+          failDetail: (n) =>
+            `${n} is boxed in by towering orange flames racing through the dry acacia and incinerated.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} sprints through a gap in the burning brush out of ${loc}, suffering painful burns along ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} races ahead of the wind-whipped flames and escapes ${loc} unharmed.`,
+          secondaryEffect: 'dehydration',
+        },
+      ],
+      lake: [
+        {
+          id: 'dust_storm',
+          loc: 'lake',
+          eventName: 'Blistering Drought Surge',
+          bannerKey: 'savanna_drought',
+          effectKind: 'dust',
+          verbDeath: 'succumbed to heatstroke during the Blistering Drought Surge',
+          introText:
+            'The sky blazes white-hot as Gamemaker thermal vents bake the Dwindling Watering Hole in a Blistering Drought Surge!',
+          failDetail: (n) =>
+            `${n} collapses from brutal heatstroke on the cracked mudflat and never rises.`,
+          injuryKind: 'burn',
+          injuryText: (n, p, part, loc) =>
+            `${n} staggers off the baked mudflat out of ${loc}, blistered and severely parched across ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} retreats into a shaded granite overhang and clears ${loc} intact.`,
+          secondaryEffect: 'dehydration',
+        },
+      ],
+      field: [
+        {
+          id: 'tornado',
+          loc: 'field',
+          eventName: 'Stampeding Buffalo-Mutt Herd',
+          bannerKey: 'savanna_stampede',
+          effectKind: 'swarm',
+          verbDeath: 'trampled flat by the Stampeding Buffalo-Mutt Herd',
+          introText:
+            'The earth shakes as hundreds of thunderous hooves tear across the Tallgrass Plains in a Stampeding Buffalo-Mutt Herd!',
+          failDetail: (n) =>
+            `${n} is swept off their feet in the blinding dust and trampled beneath armored hooves.`,
+          injuryKind: 'blunt',
+          injuryText: (n, p, part, loc) =>
+            `${n} dives behind a termite mound to escape ${loc}, clipped by a charging flank that fractures ${p} ${part}.`,
+          escapeText: (n, loc) =>
+            `${n} sprints perpendicular to the dust cloud and escapes ${loc} completely unharmed.`,
+          secondaryEffect: 'avalanche_crush',
+        },
+      ],
+    },
+    finalEvents: [
+      {
+        id: 'dome',
+        title: 'Ring of Savanna Wildfire',
+        bannerKey: 'savanna_brushfire',
+        intro:
+          'A blazing ring of golden wildfire ignites all around the horizon, burning inward across the plains until only the elevated rock shelf of the Sunstone Mesa stands above the flames!',
+        failText: 'is engulfed by the closing ring of savanna wildfire',
+        cause: 'consumed by the final ring of savanna wildfire',
+        useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the roaring ring of wildfire encircling the mesa',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Wounded and stumbling, ${v} slips off the rocky rim of ${corn} into the roaring blaze below, which consumes ${obj}.`,
+        edgeHazardCauseNoun: 'the savanna wildfire ring',
+        mercyKillEnabled: false,
+      },
+      {
+        id: 'mutts',
+        title: 'Sun-Mane Apex Lion Pride',
+        bannerKey: 'savanna_stampede',
+        intro:
+          'A pride of roaring Sun-Mane Apex Lions stalks inward through the golden grass from all sides, driving every surviving tribute atop the Sunstone Mesa!',
+        failText: 'is pounced on and torn apart by Sun-Mane Apex Lions',
+        cause: 'mauled to death by Sun-Mane Apex Lions',
+        useStr: false,
+        hasEdgeHazard: true,
+        edgeHazardNoun: 'the prowling Sun-Mane Apex Lions below',
+        edgeHazardSlipTail: (v, obj, corn) =>
+          `Off balance and bleeding, ${v} tumbles off ${corn} straight into the waiting Sun-Mane Apex Lions below, who tear ${obj} apart.`,
+        edgeHazardCauseNoun: 'the Sun-Mane Apex Lions',
+        mercyKillEnabled: true,
+        mercyKillHazardLabel: 'the Sun-Mane Apex Lions',
+      },
+    ],
+  },
+};

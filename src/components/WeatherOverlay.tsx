@@ -231,15 +231,15 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
     isCryoMistHazard ||
     hTag.includes('frost');
 
-  const isTundra = arenaThemeId === 'tundra';
-  const isTundraHail = Boolean(isTundra && activeWeather.isThunderstorm);
-  const isTundraSnow = Boolean(isTundra && activeWeather.isRaining && !activeWeather.isThunderstorm);
+  const isSnowBiome = arenaThemeId === 'tundra' || arenaThemeId === 'alpine';
+  const isTundraHail = Boolean(isSnowBiome && activeWeather.isThunderstorm);
+  const isTundraSnow = Boolean(isSnowBiome && activeWeather.isRaining && !activeWeather.isThunderstorm);
 
   const isRain = Boolean(
-    (!isTundra && (activeWeather.isRaining || activeWeather.isThunderstorm)) || hTag.includes('monsoon')
+    (!isSnowBiome && (activeWeather.isRaining || activeWeather.isThunderstorm)) || hTag.includes('monsoon')
   );
   const isStorm = Boolean(
-    (!isTundra && activeWeather.isThunderstorm) || hTag.includes('monsoon')
+    (!isSnowBiome && activeWeather.isThunderstorm) || hTag.includes('monsoon')
   );
   const isFog = Boolean(activeWeather.isFoggy);
   const isHeat = Boolean(activeWeather.isHeatwave || isSolarFlare);

@@ -13,6 +13,7 @@ import {
   FastForward,
   Flame,
   Heart,
+  HeartCrack,
   Info,
   MapPin,
   Package,
@@ -41,11 +42,12 @@ import {
 import { GamemakerAction } from '../engine/simulator';
 import { getThemeLocationLabel } from '../engine/arenaThemes';
 import { soundEngine } from '../engine/soundEffects';
-import { formatNameList } from '../engine/weaponsAndText';
+import { hexToRgba } from '../engine/tributeColors';
 import { GamemakerPanel } from './GamemakerPanel';
 import { LiveArenaMap } from './LiveArenaMap';
 import { StorylinesPanel } from './StorylinesPanel';
 import { PhaseBannerVisual } from './PhaseBannerVisual';
+import { ThemeCategoryIcon } from './ThemeSymbols';
 import { TributeAvatar } from './TributeAvatar';
 import { TributeInspectorModal } from './TributeInspectorModal';
 import {
@@ -54,20 +56,59 @@ import {
   TributeGlowColor,
   buildPageDeathRevealMap,
   buildPageTributeGlowMap,
+  buildStartOfPhaseGlowMap,
   formatGlowTooltip,
   getAvatarGlowPresentation,
   getCardGlowPresentation,
   getEntryGlowsForTribute,
+  isBreakupExitForTribute,
+  isTributePreviouslyDeadAtEntry,
   isTributeRevealedDeadAtEntry,
   resolveInvolvedTributesForEntry,
 } from './tributeGlows';
 
+function TombstoneIcon({ className = 'w-3 h-3 shrink-0 text-[#94A3B8]' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+      aria-label="Previously Deceased"
+    >
+      <path
+        d="M4 13V7a4 4 0 0 1 8 0v6"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="currentColor"
+        fillOpacity="0.16"
+      />
+      <path
+        d="M2.5 13.5h11"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+      <path
+        d="M8 5.4v3.4M6.5 6.8h3"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function GlowColorIcon({
   color,
   className = 'w-3 h-3',
+  useBrokenHeart = false,
 }: {
   color: TributeGlowColor;
   className?: string;
+  useBrokenHeart?: boolean;
 }) {
   const cls = `${className} shrink-0 ${GLOW_PALETTE[color].textClass}`;
   switch (color) {
@@ -84,10 +125,189 @@ function GlowColorIcon({
     case 'donation':
       return <Sparkles className={cls} aria-label="Donation" />;
     case 'romance':
-      return <Heart className={cls} aria-label="Romance" />;
+      return useBrokenHeart ? (
+        <HeartCrack className={cls} aria-label="Breakup" />
+      ) : (
+        <Heart className={cls} aria-label="Romance" />
+      );
     case 'alliance':
       return <Users className={cls} aria-label="Alliance" />;
   }
+}
+
+function escapeNameRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function FormattedChronicleText({
+  entry,
+  involvedTributes,
+  deathMap,
+  onInspectTribute,
+}: {
+  entry: LogEntry;
+  involvedTributes: TributeSnapshot[];
+  deathMap: PageDeathRevealMap;
+  onInspectTribute?: (tributeId: string, snapshot?: TributeSnapshot) => void;
+}) {
+  if (!entry.text || involvedTributes.length === 0) {
+    return <>{entry.text}</>;
+  }
+
+  const candidates = [...involvedTributes]
+    .filter((t) => Boolean(t.name && t.name.length >= 2))
+    .sort((a, b) => b.name.length - a.name.length);
+  if (candidates.length === 0) {
+    return <>{entry.text}</>;
+  }
+
+  const byName = new Map<string, TributeSnapshot>();
+  for (const t of candidates) {
+    if (!byName.has(t.name)) byName.set(t.name, t);
+  }
+
+  const pattern = candidates.map((t) => escapeNameRegex(t.name)).join('|');
+  const re = new RegExp(`(?<![A-Za-z0-9_])(${pattern})(?![A-Za-z0-9_])`, 'g');
+
+  const nodes: React.ReactNode[] = [];
+  let lastIdx = 0;
+  let match: RegExpExecArray | null;
+  let keyIdx = 0;
+
+  while ((match = re.exec(entry.text)) !== null) {
+    const start = match.index;
+    const matchedName = match[1];
+    const end = start + matchedName.length;
+    const tribute = byName.get(matchedName);
+
+    // Guard "Victor" in normal English title phrases ("the Victor of the Hunger Games", "Victor Quell")
+    if (matchedName.toLowerCase() === 'victor') {
+      const before = entry.text.slice(Math.max(0, start - 26), start);
+      const after = entry.text.slice(end, Math.min(entry.text.length, end + 26));
+      if (
+        /(?:the|sole|joint|co-?|returning|fellow|former|past|crowned|a|new)\s+$/i.test(before) ||
+        /^\s+(?:of|quell|from|crowned)\b/i.test(after)
+      ) {
+        continue;
+      }
+    }
+
+    if (start > lastIdx) {
+      nodes.push(entry.text.slice(lastIdx, start));
+    }
+
+    if (tribute) {
+      const previouslyDead = isTributePreviouslyDeadAtEntry(tribute, entry, deathMap);
+      const revealedDead = isTributeRevealedDeadAtEntry(tribute, entry.id, deathMap);
+      const liveColor =
+        entry.tributeColorAtMessage?.[tribute.id] ??
+        tribute.teamColor ??
+        tribute.nameColor;
+      const snap = entry.pointInTimeSnapshots?.[tribute.id] ?? tribute;
+
+      nodes.push(
+        <button
+          key={`tn-${keyIdx++}-${tribute.id}`}
+          type="button"
+          onClick={() => onInspectTribute?.(tribute.id, snap)}
+          title={`Inspect ${tribute.name} at this moment`}
+          style={{ color: previouslyDead ? '#94A3B8' : liveColor }}
+          className={`inline font-bold hover:underline cursor-pointer align-baseline ${
+            previouslyDead ? 'line-through opacity-85' : revealedDead ? 'opacity-90' : ''
+          }`}
+        >
+          {matchedName}
+        </button>
+      );
+    } else {
+      nodes.push(matchedName);
+    }
+
+    lastIdx = end;
+  }
+
+  if (lastIdx < entry.text.length) {
+    nodes.push(entry.text.slice(lastIdx));
+  }
+
+  return <>{nodes}</>;
+}
+
+function StandingsTributeChip({
+  tribute,
+  glowColors,
+  isLeader = false,
+  onInspectTribute,
+}: {
+  tribute: TributeSnapshot;
+  glowColors: TributeGlowColor[];
+  isLeader?: boolean;
+  onInspectTribute?: (tributeId: string, snapshot?: TributeSnapshot) => void;
+}) {
+  const activeColor = tribute.alive
+    ? tribute.teamColor ?? tribute.nameColor
+    : undefined;
+  const cardGlow = getCardGlowPresentation(glowColors, {
+    neutralClass: 'border-[#2A3441]/80 bg-[#0F1419]/85',
+    tributeColor: activeColor,
+    isPreviouslyDead: !tribute.alive,
+  });
+  const avatarGlow = getAvatarGlowPresentation(glowColors, {
+    tributeColor: activeColor,
+    isPreviouslyDead: !tribute.alive,
+  });
+  const tooltip = formatGlowTooltip(
+    tribute.name,
+    tribute.district,
+    glowColors,
+    !tribute.alive
+  );
+
+  return (
+    <button
+      type="button"
+      onClick={() => onInspectTribute?.(tribute.id, tribute)}
+      title={tooltip}
+      style={cardGlow.style}
+      className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border text-[11px] font-medium transition-colors hover:brightness-110 cursor-pointer max-w-full ${
+        !tribute.alive ? 'text-[#94A3B8]' : 'text-[#E6ECF2]'
+      } ${cardGlow.className}`}
+    >
+      <TributeAvatar
+        src={tribute.avatarUrl}
+        name={tribute.name}
+        nameColor={activeColor}
+        size="xs"
+        grayscale={!tribute.alive}
+        showFallback
+        style={avatarGlow.style}
+        className={`!w-4 !h-4 !text-[8px] ${avatarGlow.className}`}
+      />
+      {isLeader && (
+        <span
+          className="inline-flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider text-[#F5D76E] shrink-0"
+          title="Team Leader"
+        >
+          <Crown className="w-2.5 h-2.5 text-[#D4AF37]" />
+          Leader
+        </span>
+      )}
+      <span
+        className={`truncate max-w-[116px] font-semibold ${
+          !tribute.alive ? 'line-through opacity-80' : ''
+        }`}
+        style={activeColor ? { color: activeColor } : undefined}
+      >
+        {tribute.name}
+      </span>
+      <span className="text-[9px] font-mono text-[#94A3B8] shrink-0">
+        D{tribute.district}
+      </span>
+      {glowColors.map((c) => (
+        <GlowColorIcon key={c} color={c} className="w-2.5 h-2.5" />
+      ))}
+    </button>
+  );
 }
 
 const LOCATION_ORDER: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
@@ -163,6 +383,7 @@ function isKeyMomentEntry(entry: LogEntry): boolean {
 interface SimulationViewProps {
   pages: SimulationPage[];
   currentIndex: number;
+  activeSiteThemeId?: string;
   hideRoutineSustenance: boolean;
   onToggleHideRoutineSustenance: () => void;
   keyMomentsOnly: boolean;
@@ -216,56 +437,30 @@ function getCategoryLabel(cat: LogEntry['category']): string {
 
 function CategoryIcon({
   cat,
+  themeId,
   isNegativeSpotlight = false,
   isVictorAnnouncement = false,
 }: {
   cat: LogEntry['category'];
+  themeId?: string;
   isNegativeSpotlight?: boolean;
   isVictorAnnouncement?: boolean;
 }) {
-  const cls = 'w-4 h-4 shrink-0';
-  if (isVictorAnnouncement) {
-    return <Crown className={`${cls} text-[#FACC15]`} />;
-  }
-  switch (cat) {
-    case 'arena':
-      return <Flame className={`${cls} text-[#F97316]`} />;
-    case 'combat':
-      return <Swords className={`${cls} text-[#EF4444]`} />;
-    case 'wildlife':
-      return <PawPrint className={`${cls} text-[#A3E635]`} />;
-    case 'weather':
-      return <CloudLightning className={`${cls} text-[#60A5FA]`} />;
-    case 'romance':
-      return <Heart className={`${cls} text-[#F472B6]`} />;
-    case 'betrayal':
-      return <UserX className={`${cls} text-[#A855F7]`} />;
-    case 'gamemaker':
-      return <Radio className={`${cls} text-[#F59E0B]`} />;
-    case 'movement':
-      return <Wind className={`${cls} text-[#94A3B8]`} />;
-    case 'supply':
-      return <Package className={`${cls} text-[#D4AF37]`} />;
-    case 'social':
-      return <Users className={`${cls} text-[#34D399]`} />;
-    case 'hazard':
-      return <AlertTriangle className={`${cls} text-[#F59E0B]`} />;
-    case 'medical':
-      return <Skull className={`${cls} text-[#FB7185]`} />;
-    case 'sponsor':
-      return (
-        <Sparkles
-          className={`${cls} ${isNegativeSpotlight ? 'text-[#EF4444]' : 'text-[#38BDF8]'}`}
-        />
-      );
-    default:
-      return <Shield className={`${cls} text-[#94A3B8]`} />;
-  }
+  return (
+    <ThemeCategoryIcon
+      cat={cat}
+      themeId={themeId}
+      isNegativeSpotlight={isNegativeSpotlight}
+      isVictorAnnouncement={isVictorAnnouncement}
+      className="w-4 h-4 shrink-0"
+    />
+  );
 }
 
 function LogEntryRow({
   entry,
   page,
+  themeId,
   roster,
   rosterById,
   sortedRosterByLongestName,
@@ -275,12 +470,13 @@ function LogEntryRow({
 }: {
   entry: LogEntry;
   page: SimulationPage;
+  themeId?: string;
   roster: TributeSnapshot[];
   rosterById: Map<string, TributeSnapshot>;
   sortedRosterByLongestName: TributeSnapshot[];
   deathMap: PageDeathRevealMap;
   highlighted?: boolean;
-  onInspectTribute?: (tributeId: string) => void;
+  onInspectTribute?: (tributeId: string, snapshot?: TributeSnapshot) => void;
 }) {
   const involvedTributes = resolveInvolvedTributesForEntry(
     entry,
@@ -291,6 +487,105 @@ function LogEntryRow({
   const isVictorAnnouncement = Boolean(
     entry.victorIds && entry.victorIds.length > 0
   );
+
+  const renderTributeCard = (t: TributeSnapshot) => {
+    const previouslyDead = isTributePreviouslyDeadAtEntry(t, entry, deathMap);
+    const revealedDead = isTributeRevealedDeadAtEntry(t, entry.id, deathMap);
+    const glowColors = getEntryGlowsForTribute(
+      entry,
+      t.id,
+      page,
+      deathMap,
+      t
+    );
+    const liveColor =
+      entry.tributeColorAtMessage?.[t.id] ?? t.teamColor ?? t.nameColor;
+    const cardColor = previouslyDead ? undefined : liveColor;
+    const cardGlow = getCardGlowPresentation(glowColors, {
+      neutralClass: revealedDead
+        ? 'border-[#2A3441]/60 bg-[#0F1419]/65 hover:border-[#475569]'
+        : 'border-[#2A3441]/80 bg-[#131920]/80 hover:brightness-110',
+      tributeColor: cardColor,
+      isPreviouslyDead: previouslyDead,
+    });
+    const avatarGlow = getAvatarGlowPresentation(glowColors, {
+      tributeColor: cardColor,
+      isPreviouslyDead: previouslyDead,
+    });
+    const tooltip = formatGlowTooltip(
+      t.name,
+      t.district,
+      glowColors,
+      revealedDead
+    );
+    const useBrokenHeart = isBreakupExitForTribute(entry, t.id);
+    const pointInTimeSnap = entry.pointInTimeSnapshots?.[t.id] ?? t;
+
+    return (
+      <button
+        key={t.id}
+        type="button"
+        onClick={() => onInspectTribute?.(t.id, pointInTimeSnap)}
+        title={tooltip}
+        style={cardGlow.style}
+        className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border text-[11px] font-medium transition-colors cursor-pointer ${
+          previouslyDead || revealedDead ? 'text-[#94A3B8]' : 'text-[#E6ECF2]'
+        } ${cardGlow.className}`}
+      >
+        <TributeAvatar
+          src={t.avatarUrl}
+          name={t.name}
+          nameColor={cardColor}
+          size="xs"
+          grayscale={previouslyDead || revealedDead}
+          showFallback
+          style={avatarGlow.style}
+          className={`!w-5 !h-5 !text-[8px] ${avatarGlow.className}`}
+        />
+        <span
+          className={`truncate max-w-[116px] font-semibold ${
+            previouslyDead || revealedDead ? 'line-through opacity-80' : ''
+          }`}
+          style={!previouslyDead && cardColor ? { color: cardColor } : undefined}
+        >
+          {t.name}
+        </span>
+        <span className="text-[10px] font-mono text-[#94A3B8]">
+          D{t.district}
+        </span>
+        {previouslyDead && <TombstoneIcon className="w-3 h-3 shrink-0 text-[#94A3B8]" />}
+        {!previouslyDead && revealedDead && !glowColors.includes('death') && (
+          <Skull
+            className="w-2.5 h-2.5 text-[#64748B] shrink-0"
+            aria-label="Deceased"
+          />
+        )}
+        {glowColors.map((c) => (
+          <GlowColorIcon
+            key={c}
+            color={c}
+            useBrokenHeart={useBrokenHeart}
+            className="w-2.5 h-2.5"
+          />
+        ))}
+      </button>
+    );
+  };
+
+  // Determine whether to render multi-party team grouping boxes
+  const partyGroups = entry.partyGroups ?? [];
+  const hasMultiPartyTeams =
+    partyGroups.length >= 2 &&
+    partyGroups.some((g) => Boolean(g.teamId) && g.memberIds.length >= 2);
+  const groupedIdSet = new Set<string>();
+  if (hasMultiPartyTeams) {
+    for (const g of partyGroups) {
+      for (const id of g.memberIds) groupedIdSet.add(id);
+    }
+  }
+  const extraTributes = hasMultiPartyTeams
+    ? involvedTributes.filter((t) => !groupedIdSet.has(t.id))
+    : [];
 
   return (
     <div
@@ -305,6 +600,7 @@ function LogEntryRow({
       <div className="mt-0.5">
         <CategoryIcon
           cat={entry.category}
+          themeId={themeId}
           isNegativeSpotlight={Boolean(entry.isNegativeSpotlight)}
           isVictorAnnouncement={isVictorAnnouncement}
         />
@@ -330,77 +626,55 @@ function LogEntryRow({
               : 'text-[#E6ECF2]'
           }`}
         >
-          {entry.text}
+          <FormattedChronicleText
+            entry={entry}
+            involvedTributes={involvedTributes}
+            deathMap={deathMap}
+            onInspectTribute={onInspectTribute}
+          />
         </p>
         {involvedTributes.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            {involvedTributes.map((t) => {
-              const revealedDead = isTributeRevealedDeadAtEntry(
-                t,
-                entry.id,
-                deathMap
-              );
-              const glowColors = getEntryGlowsForTribute(
-                entry,
-                t.id,
-                page,
-                deathMap
-              );
-              const cardGlow = getCardGlowPresentation(glowColors, {
-                neutralClass: revealedDead
-                  ? 'border-[#2A3441]/60 bg-[#0F1419]/65 hover:border-[#475569]'
-                  : 'border-[#2A3441]/80 bg-[#131920]/80 hover:border-[#D4AF37]/60',
-              });
-              const avatarGlow = getAvatarGlowPresentation(glowColors);
-              const tooltip = formatGlowTooltip(
-                t.name,
-                t.district,
-                glowColors,
-                revealedDead
-              );
-
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => onInspectTribute?.(t.id)}
-                  title={tooltip}
-                  style={cardGlow.style}
-                  className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border text-[11px] font-medium transition-colors cursor-pointer ${
-                    revealedDead ? 'text-[#94A3B8]' : 'text-[#E6ECF2]'
-                  } ${cardGlow.className}`}
-                >
-                  <TributeAvatar
-                    src={t.avatarUrl}
-                    name={t.name}
-                    size="xs"
-                    grayscale={revealedDead}
-                    showFallback
-                    style={avatarGlow.style}
-                    className={`!w-5 !h-5 !text-[8px] ${avatarGlow.className}`}
-                  />
-                  <span
-                    className={`truncate max-w-[116px] ${
-                      revealedDead ? 'line-through opacity-80' : ''
-                    }`}
-                  >
-                    {t.name}
-                  </span>
-                  <span className="text-[10px] font-mono text-[#94A3B8]">
-                    D{t.district}
-                  </span>
-                  {revealedDead && !glowColors.includes('death') && (
-                    <Skull
-                      className="w-2.5 h-2.5 text-[#64748B] shrink-0"
-                      aria-label="Deceased"
-                    />
-                  )}
-                  {glowColors.map((c) => (
-                    <GlowColorIcon key={c} color={c} className="w-2.5 h-2.5" />
-                  ))}
-                </button>
-              );
-            })}
+            {hasMultiPartyTeams ? (
+              <>
+                {partyGroups.map((group, gIdx) => {
+                  const members = group.memberIds
+                    .map((id) => rosterById.get(id))
+                    .filter((s): s is TributeSnapshot => Boolean(s));
+                  if (members.length === 0) return null;
+                  const isTeamBox = Boolean(group.teamId) && members.length >= 2;
+                  const boxColor =
+                    group.color ??
+                    entry.tributeColorAtMessage?.[members[0].id] ??
+                    members[0].teamColor ??
+                    members[0].nameColor ??
+                    '#D4AF37';
+                  if (isTeamBox) {
+                    return (
+                      <div
+                        key={`pg-${gIdx}-${group.teamId ?? members[0].id}`}
+                        style={{
+                          borderColor: hexToRgba(boxColor, 0.72),
+                          backgroundColor: hexToRgba(boxColor, 0.09),
+                        }}
+                        title={group.label ?? 'Allied Team'}
+                        className="inline-flex flex-wrap items-center gap-1.5 px-2 py-1 rounded-lg border"
+                      >
+                        {members.map((m) => renderTributeCard(m))}
+                      </div>
+                    );
+                  }
+                  return (
+                    <React.Fragment key={`pg-${gIdx}-${members[0].id}`}>
+                      {members.map((m) => renderTributeCard(m))}
+                    </React.Fragment>
+                  );
+                })}
+                {extraTributes.map((t) => renderTributeCard(t))}
+              </>
+            ) : (
+              involvedTributes.map((t) => renderTributeCard(t))
+            )}
           </div>
         )}
       </div>
@@ -411,6 +685,7 @@ function LogEntryRow({
 export const SimulationView: React.FC<SimulationViewProps> = ({
   pages,
   currentIndex,
+  activeSiteThemeId,
   hideRoutineSustenance,
   onToggleHideRoutineSustenance,
   keyMomentsOnly,
@@ -428,18 +703,26 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   onSimulateToEnd,
   onSelectPage,
 }) => {
-  const [standingsOpen, setStandingsOpen] = useState(false);
+  const [standingsOpen, setStandingsOpen] = useState(true);
+  const [standingsViewMode, setStandingsViewMode] = useState<'start' | 'end'>('start');
   const [hideDeadTributes, setHideDeadTributes] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [spotlightTributeId, setSpotlightTributeId] = useState<string>('');
   const [spotlightMode, setSpotlightMode] = useState<'filter' | 'highlight'>('filter');
   const [selectedRegion, setSelectedRegion] = useState<LocationId | 'all'>('all');
-  const [inspectedTributeId, setInspectedTributeId] = useState<string | null>(null);
+  const [inspectedTarget, setInspectedTarget] = useState<{
+    id: string;
+    snapshot?: TributeSnapshot;
+  } | null>(null);
   const [gamemakerPanelOpen, setGamemakerPanelOpen] = useState(false);
   const [chronicleTab, setChronicleTab] = useState<'chronicle' | 'storylines'>('chronicle');
   const [focusedStoryline, setFocusedStoryline] = useState<StorylineArc | null>(null);
   const lastPlayedPageIdRef = useRef<string | null>(null);
+
+  const handleInspectTribute = (tributeId: string, snapshot?: TributeSnapshot) => {
+    setInspectedTarget({ id: tributeId, snapshot });
+  };
 
   const page = pages[currentIndex];
   const storylines = page.storylinesSnapshot ?? [];
@@ -454,11 +737,26 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     if (!focusedStoryline) return null;
     return storylines.find((s) => s.id === focusedStoryline.id) ?? focusedStoryline;
   }, [focusedStoryline, storylines]);
+
+  const standingsRoster =
+    standingsViewMode === 'start' && page.startRosterSnapshot
+      ? page.startRosterSnapshot
+      : page.rosterSnapshot;
+  const standingsTeams =
+    standingsViewMode === 'start' && page.startTeamsSnapshot
+      ? page.startTeamsSnapshot
+      : page.teamsSnapshot ?? [];
+  const standingsRomances =
+    standingsViewMode === 'start' && page.startRomancesSnapshot
+      ? page.startRomancesSnapshot
+      : page.romancesSnapshot ?? [];
+
   const aliveCount = page.rosterSnapshot.filter((r) => r.alive).length;
-  const deadCount = page.rosterSnapshot.length - aliveCount;
+  const standingsAliveCount = standingsRoster.filter((r) => r.alive).length;
+  const standingsDeadCount = standingsRoster.length - standingsAliveCount;
   const visibleStandings = hideDeadTributes
-    ? page.rosterSnapshot.filter((r) => r.alive)
-    : page.rosterSnapshot;
+    ? standingsRoster.filter((r) => r.alive)
+    : standingsRoster;
 
   // Contextual Sound Effects on phase transition
   useEffect(() => {
@@ -560,6 +858,11 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     [page.rosterSnapshot]
   );
 
+  const standingsRosterById = useMemo(
+    () => new Map(standingsRoster.map((r) => [r.id, r])),
+    [standingsRoster]
+  );
+
   const sortedRosterByLongestName = useMemo(
     () => [...page.rosterSnapshot].sort((a, b) => b.name.length - a.name.length),
     [page.rosterSnapshot]
@@ -575,11 +878,19 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     [page, rosterById, deathRevealMap]
   );
 
+  const startOfPhaseGlowsById = useMemo(
+    () => buildStartOfPhaseGlowMap(page),
+    [page]
+  );
+
+  const standingsGlowsById =
+    standingsViewMode === 'start' ? startOfPhaseGlowsById : pageTributeGlowsById;
+
   const spotlightTribute: TributeSnapshot | null = spotlightTributeId
     ? rosterById.get(spotlightTributeId) ?? null
     : null;
-  const inspectedTribute: TributeSnapshot | null = inspectedTributeId
-    ? rosterById.get(inspectedTributeId) ?? null
+  const inspectedTribute: TributeSnapshot | null = inspectedTarget
+    ? inspectedTarget.snapshot ?? rosterById.get(inspectedTarget.id) ?? null
     : null;
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -761,6 +1072,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
         <LiveArenaMap
           roster={page.rosterSnapshot}
           teams={page.teamsSnapshot ?? []}
+          startRoster={page.startRosterSnapshot}
+          startTeams={page.startTeamsSnapshot}
           activeWeather={
             page.activeWeather ??
             (page.kind === 'bloodbath'
@@ -776,7 +1089,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
           selectedRegion={selectedRegion}
           onSelectRegion={setSelectedRegion}
           tributeGlowsById={pageTributeGlowsById}
-          onInspectTribute={setInspectedTributeId}
+          startGlowsById={startOfPhaseGlowsById}
+          onInspectTribute={handleInspectTribute}
         />
       )}
 
@@ -803,7 +1117,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                   <button
                     key={entry.tributeId}
                     type="button"
-                    onClick={() => setInspectedTributeId(entry.tributeId)}
+                    onClick={() => handleInspectTribute(entry.tributeId)}
                     className="text-left p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441] hover:border-[#D4AF37]/60 transition-colors cursor-pointer space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -906,7 +1220,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       <div>
                         <button
                           type="button"
-                          onClick={() => setInspectedTributeId(d.tributeId)}
+                          onClick={() => handleInspectTribute(d.tributeId)}
                           className="text-sm font-semibold text-[#F8FAFC] hover:text-[#D4AF37] transition-colors cursor-pointer"
                         >
                           {d.name}
@@ -935,11 +1249,12 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     key={entry.id}
                     entry={entry}
                     page={page}
+                    themeId={activeSiteThemeId}
                     roster={page.rosterSnapshot}
                     rosterById={rosterById}
                     sortedRosterByLongestName={sortedRosterByLongestName}
                     deathMap={deathRevealMap}
-                    onInspectTribute={setInspectedTributeId}
+                    onInspectTribute={handleInspectTribute}
                   />
                 ))}
               </div>
@@ -969,7 +1284,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                   {page.rosterSnapshot.map((r) => (
                     <tr
                       key={r.id}
-                      onClick={() => setInspectedTributeId(r.id)}
+                      onClick={() => handleInspectTribute(r.id)}
                       className={`cursor-pointer hover:bg-[#0F1419]/60 transition-colors ${
                         r.alive ? 'text-[#E6ECF2]' : 'text-[#64748B]'
                       }`}
@@ -1136,7 +1451,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
               <StorylinesPanel
                 storylines={storylines}
                 rosterById={rosterById}
-                onInspectTribute={setInspectedTributeId}
+                onInspectTribute={(tid) => handleInspectTribute(tid)}
                 onFocusStoryline={(arc) => {
                   setFocusedStoryline(arc);
                   setChronicleTab('chronicle');
@@ -1227,7 +1542,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setInspectedTributeId(spotlightTribute.id)}
+                        onClick={() => handleInspectTribute(spotlightTribute.id)}
                         className="p-1.5 rounded-lg border border-[#2A3441] bg-[#0F1419] text-[#CBD5E1] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 shrink-0 cursor-pointer"
                         title={`Inspect ${spotlightTribute.name}`}
                         aria-label={`Inspect ${spotlightTribute.name}`}
@@ -1299,11 +1614,12 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                         key={entry.id}
                         entry={entry}
                         page={page}
+                        themeId={activeSiteThemeId}
                         roster={page.rosterSnapshot}
                         rosterById={rosterById}
                         sortedRosterByLongestName={sortedRosterByLongestName}
                         deathMap={deathRevealMap}
-                        onInspectTribute={setInspectedTributeId}
+                        onInspectTribute={handleInspectTribute}
                         highlighted={
                           Boolean(spotlightTribute) &&
                           spotlightMode === 'highlight' &&
@@ -1337,11 +1653,12 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                           key={entry.id}
                           entry={entry}
                           page={page}
+                          themeId={activeSiteThemeId}
                           roster={page.rosterSnapshot}
                           rosterById={rosterById}
                           sortedRosterByLongestName={sortedRosterByLongestName}
                           deathMap={deathRevealMap}
-                          onInspectTribute={setInspectedTributeId}
+                          onInspectTribute={handleInspectTribute}
                           highlighted={
                             Boolean(spotlightTribute) &&
                             spotlightMode === 'highlight' &&
@@ -1360,11 +1677,12 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                         key={entry.id}
                         entry={entry}
                         page={page}
+                        themeId={activeSiteThemeId}
                         roster={page.rosterSnapshot}
                         rosterById={rosterById}
                         sortedRosterByLongestName={sortedRosterByLongestName}
                         deathMap={deathRevealMap}
-                        onInspectTribute={setInspectedTributeId}
+                        onInspectTribute={handleInspectTribute}
                         highlighted={
                           Boolean(spotlightTribute) &&
                           spotlightMode === 'highlight' &&
@@ -1382,11 +1700,12 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     key={entry.id}
                     entry={entry}
                     page={page}
+                    themeId={activeSiteThemeId}
                     roster={page.rosterSnapshot}
                     rosterById={rosterById}
                     sortedRosterByLongestName={sortedRosterByLongestName}
                     deathMap={deathRevealMap}
-                    onInspectTribute={setInspectedTributeId}
+                    onInspectTribute={handleInspectTribute}
                     highlighted={
                       Boolean(spotlightTribute) &&
                       spotlightMode === 'highlight' &&
@@ -1400,7 +1719,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
             )}
           </section>
 
-          {/* Compact Standings Snapshot (Hidden by default to prevent spoilers) */}
+          {/* Arena Standings Snapshot (Open by default at Start of Phase — zero spoilers) */}
           <aside className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden">
             <button
               type="button"
@@ -1415,17 +1734,15 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                   Arena Standings
                 </h2>
                 <p className="text-xs text-[#94A3B8] mt-0.5">
-                  {standingsOpen
-                    ? 'Click any tribute to spotlight or inspect full dossier'
-                    : 'Hidden by default to avoid spoilers'}
+                  {standingsViewMode === 'start'
+                    ? 'Status at start of this phase (no spoilers)'
+                    : 'Status & activity highlights by end of this phase'}
                 </p>
               </div>
               <div className="flex items-center gap-2.5 shrink-0">
-                {standingsOpen && (
-                  <span className="text-xs font-mono tabular-nums text-[#D4AF37]">
-                    {aliveCount} Alive
-                  </span>
-                )}
+                <span className="text-xs font-mono tabular-nums text-[#D4AF37]">
+                  {standingsAliveCount} Alive
+                </span>
                 {standingsOpen ? (
                   <ChevronUp className="w-4 h-4 text-[#CBD5E1]" />
                 ) : (
@@ -1436,29 +1753,64 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
 
             {standingsOpen && (
               <div className="p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#2A3441]">
-                  <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
-                    {visibleStandings.length} shown
-                    {hideDeadTributes && deadCount > 0 ? ` · ${deadCount} hidden` : ''}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setHideDeadTributes((v) => !v)}
-                    aria-pressed={hideDeadTributes}
-                    title="Hide deceased tributes from Arena Standings"
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      hideDeadTributes
-                        ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
-                        : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
-                    }`}
+                <div className="space-y-2.5 pb-3 border-b border-[#2A3441]">
+                  <div
+                    role="group"
+                    aria-label="Arena Standings phase timing"
+                    className="grid grid-cols-2 rounded-lg border border-[#2A3441] bg-[#0F1419] p-0.5"
                   >
-                    {hideDeadTributes ? (
-                      <EyeOff className="w-3.5 h-3.5" />
-                    ) : (
-                      <Eye className="w-3.5 h-3.5" />
-                    )}
-                    {hideDeadTributes ? 'Dead Hidden' : 'Hide Dead'}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setStandingsViewMode('start')}
+                      aria-pressed={standingsViewMode === 'start'}
+                      className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                        standingsViewMode === 'start'
+                          ? 'bg-[#D4AF37] text-[#0F1419]'
+                          : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                      }`}
+                    >
+                      Start of Phase
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStandingsViewMode('end')}
+                      aria-pressed={standingsViewMode === 'end'}
+                      className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                        standingsViewMode === 'end'
+                          ? 'bg-[#D4AF37] text-[#0F1419]'
+                          : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                      }`}
+                    >
+                      End of Phase
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+                      {visibleStandings.length} shown
+                      {hideDeadTributes && standingsDeadCount > 0
+                        ? ` · ${standingsDeadCount} hidden`
+                        : ''}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setHideDeadTributes((v) => !v)}
+                      aria-pressed={hideDeadTributes}
+                      title="Hide deceased tributes from Arena Standings"
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        hideDeadTributes
+                          ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
+                          : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60'
+                      }`}
+                    >
+                      {hideDeadTributes ? (
+                        <EyeOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
+                      {hideDeadTributes ? 'Dead Hidden' : 'Hide Dead'}
+                    </button>
+                  </div>
                 </div>
 
                 {visibleStandings.length === 0 ? (
@@ -1469,11 +1821,19 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                   <div className="space-y-1.5 max-h-[600px] overflow-y-auto pr-1">
                     {visibleStandings.map((r) => {
                       const isSpotlit = spotlightTributeId === r.id;
-                      const glowColors = pageTributeGlowsById.get(r.id) ?? [];
+                      const glowColors = standingsGlowsById.get(r.id) ?? [];
+                      const activeColor = r.alive
+                        ? r.teamColor ?? r.nameColor
+                        : undefined;
                       const cardGlow = getCardGlowPresentation(glowColors, {
                         neutralClass: 'border-[#2A3441]/60 bg-[#0F1419]/45',
+                        tributeColor: activeColor,
+                        isPreviouslyDead: !r.alive,
                       });
-                      const avatarGlow = getAvatarGlowPresentation(glowColors);
+                      const avatarGlow = getAvatarGlowPresentation(glowColors, {
+                        tributeColor: activeColor,
+                        isPreviouslyDead: !r.alive,
+                      });
                       const cardTooltip = formatGlowTooltip(
                         r.name,
                         r.district,
@@ -1488,15 +1848,14 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                           className={`p-2 rounded-lg border flex items-start justify-between gap-2 text-xs transition-colors ${
                             r.alive ? 'text-[#E6ECF2]' : 'text-[#64748B]'
                           } ${cardGlow.className} ${
-                            isSpotlit
-                              ? 'ring-1 ring-[#D4AF37]'
-                              : ''
+                            isSpotlit ? 'ring-1 ring-[#D4AF37]' : ''
                           }`}
                         >
                           <div className="min-w-0 flex items-start gap-2 flex-1">
                             <TributeAvatar
                               src={r.avatarUrl}
                               name={r.name}
+                              nameColor={activeColor}
                               size="xs"
                               grayscale={!r.alive}
                               showFallback
@@ -1510,13 +1869,21 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                                   onClick={() =>
                                     setSpotlightTributeId((cur) => (cur === r.id ? '' : r.id))
                                   }
-                                  className={`font-semibold truncate text-left hover:text-[#D4AF37] transition-colors cursor-pointer ${
+                                  style={
+                                    !isSpotlit && activeColor
+                                      ? { color: activeColor }
+                                      : undefined
+                                  }
+                                  className={`font-semibold truncate text-left hover:underline transition-colors cursor-pointer ${
                                     isSpotlit ? 'text-[#D4AF37]' : ''
                                   }`}
                                   title="Click to spotlight in chronicle"
                                 >
                                   D{r.district} · {r.name}
                                 </button>
+                                {!r.alive && !glowColors.includes('death') && (
+                                  <TombstoneIcon className="w-3 h-3 shrink-0 text-[#94A3B8]" />
+                                )}
                                 {glowColors.map((c) => (
                                   <span
                                     key={c}
@@ -1570,7 +1937,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                             </span>
                             <button
                               type="button"
-                              onClick={() => setInspectedTributeId(r.id)}
+                              onClick={() => handleInspectTribute(r.id, r)}
                               title={`Inspect ${r.name}'s full dossier`}
                               aria-label={`Inspect ${r.name}`}
                               className="p-1 rounded border border-[#2A3441] bg-[#0F1419] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60 cursor-pointer"
@@ -1591,36 +1958,61 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       Current Teams
                     </h3>
                     <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
-                      {(page.teamsSnapshot ?? []).length} Active
+                      {standingsTeams.length} Active
                     </span>
                   </div>
 
-                  {(page.teamsSnapshot ?? []).length === 0 ? (
+                  {standingsTeams.length === 0 ? (
                     <p className="text-xs text-[#64748B]">
                       No active teams in play.
                     </p>
                   ) : (
-                    <div className="divide-y divide-[#2A3441]">
-                      {(page.teamsSnapshot ?? []).map((team) => {
-                        const formattedMembers = team.memberNames.map((name, i) =>
-                          i === 0 ? `${name} (Leader)` : name
-                        );
+                    <div className="space-y-2.5">
+                      {standingsTeams.map((team) => {
+                        const memberSnaps: TributeSnapshot[] =
+                          team.memberIds && team.memberIds.length > 0
+                            ? team.memberIds
+                                .map((id) => standingsRosterById.get(id))
+                                .filter((s): s is TributeSnapshot => Boolean(s))
+                            : team.memberNames
+                                .map((name) =>
+                                  standingsRoster.find((r) => r.name === name)
+                                )
+                                .filter((s): s is TributeSnapshot => Boolean(s));
+                        const teamColor =
+                          team.teamColor ??
+                          standingsRosterById.get(team.leaderId)?.nameColor ??
+                          '#D4AF37';
                         return (
                           <div
                             key={team.id}
-                            className="py-2.5 first:pt-0 last:pb-0 text-xs space-y-1"
+                            style={{
+                              borderColor: hexToRgba(teamColor, 0.55),
+                              backgroundColor: hexToRgba(teamColor, 0.06),
+                            }}
+                            className="p-2.5 rounded-lg border text-xs space-y-2"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-[#E6ECF2] truncate">
+                              <span
+                                className="font-bold truncate"
+                                style={{ color: teamColor }}
+                              >
                                 Team {team.leaderName}
                               </span>
-                              <span className="font-mono tabular-nums text-[#D4AF37] shrink-0">
-                                {team.memberNames.length} Members
+                              <span className="font-mono tabular-nums text-[#94A3B8] shrink-0">
+                                {getThemeLocationLabel(page.arenaThemeId, team.location)} · {team.memberNames.length}
                               </span>
                             </div>
-                            <div className="text-[#94A3B8] leading-snug">
-                              {getThemeLocationLabel(page.arenaThemeId, team.location)} ·{' '}
-                              {formatNameList(formattedMembers)}
+                            <div className="flex flex-wrap gap-1.5">
+                              {memberSnaps.map((m) => (
+                                <StandingsTributeChip
+                                  key={m.id}
+                                  tribute={m}
+                                  glowColors={standingsGlowsById.get(m.id) ?? []}
+                                  isLeader={m.id === team.leaderId}
+                                  onInspectTribute={handleInspectTribute}
+                                />
+                              ))}
                             </div>
                           </div>
                         );
@@ -1636,53 +2028,59 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       Current Romances
                     </h3>
                     <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
-                      {(page.romancesSnapshot ?? []).length} Active
+                      {standingsRomances.length} Active
                     </span>
                   </div>
 
-                  {(page.romancesSnapshot ?? []).length === 0 ? (
+                  {standingsRomances.length === 0 ? (
                     <p className="text-xs text-[#64748B]">
                       No active romances in play.
                     </p>
                   ) : (
-                    <div className="divide-y divide-[#2A3441]">
-                      {(page.romancesSnapshot ?? []).map((rom) => {
-                        const names =
-                          rom.allMemberNames && rom.allMemberNames.length >= 2
-                            ? rom.allMemberNames
-                            : [rom.tributeAName, rom.tributeBName];
-                        const districts =
-                          rom.allMemberDistricts && rom.allMemberDistricts.length >= 2
-                            ? rom.allMemberDistricts
-                            : [rom.districtA, rom.districtB];
-                        const displayNames =
-                          names.length <= 2
-                            ? `${names[0]} & ${names[1]}`
-                            : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
-                        const displayDistricts =
-                          districts.length <= 2
-                            ? `District ${districts[0]} & District ${districts[1]}`
-                            : `Districts ${districts.join(', ')}`;
+                    <div className="space-y-2.5">
+                      {standingsRomances.map((rom) => {
+                        const partnerIds =
+                          rom.memberIds && rom.memberIds.length >= 2
+                            ? rom.memberIds
+                            : [rom.tributeAId, rom.tributeBId];
+                        const partnerSnaps = partnerIds
+                          .map((id) => standingsRosterById.get(id))
+                          .filter((s): s is TributeSnapshot => Boolean(s));
                         return (
                           <div
                             key={rom.id}
-                            className="py-2.5 first:pt-0 last:pb-0 text-xs space-y-0.5"
+                            className={`p-2.5 rounded-lg border text-xs space-y-2 ${
+                              rom.isSecretAffair
+                                ? 'border-[#F59E0B]/40 bg-[#F59E0B]/[0.05]'
+                                : 'border-[#EC4899]/40 bg-[#EC4899]/[0.05]'
+                            }`}
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span
-                                className={`font-semibold truncate ${
-                                  rom.isSecretAffair ? 'text-[#F59E0B]' : 'text-[#F472B6]'
+                                className={`inline-flex items-center gap-1 font-semibold ${
+                                  rom.isSecretAffair
+                                    ? 'text-[#F59E0B]'
+                                    : 'text-[#F472B6]'
                                 }`}
                               >
-                                {displayNames}
+                                <Heart className="w-3 h-3 shrink-0" />
+                                {rom.isSecretAffair
+                                  ? 'Secret Affair'
+                                  : partnerSnaps.length >= 3
+                                  ? `Polycule (${partnerSnaps.length})`
+                                  : 'Romance'}
                               </span>
-                              {rom.isSecretAffair && (
-                                <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-[#F59E0B]">
-                                  Secret Affair
-                                </span>
-                              )}
                             </div>
-                            <div className="text-[#94A3B8]">{displayDistricts}</div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {partnerSnaps.map((p) => (
+                                <StandingsTributeChip
+                                  key={p.id}
+                                  tribute={p}
+                                  glowColors={standingsGlowsById.get(p.id) ?? []}
+                                  onInspectTribute={handleInspectTribute}
+                                />
+                              ))}
+                            </div>
                           </div>
                         );
                       })}
@@ -1690,26 +2088,26 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                   )}
                 </div>
 
-                {/* Tribute Locations at End of Phase */}
+                {/* Tribute Locations */}
                 <div className="pt-4 border-t border-[#2A3441] space-y-3">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-bold text-[#F8FAFC]">
                       Locations
                     </h3>
                     <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
-                      {aliveCount} Placed
+                      {standingsAliveCount} Placed
                     </span>
                   </div>
 
                   <div className="divide-y divide-[#2A3441]">
                     {LOCATION_ORDER.map((loc) => {
-                      const here = page.rosterSnapshot.filter(
+                      const here = standingsRoster.filter(
                         (r) => r.alive && r.location === loc
                       );
                       return (
                         <div
                           key={loc}
-                          className="py-2.5 first:pt-0 last:pb-0 text-xs space-y-1"
+                          className="py-2.5 first:pt-0 last:pb-0 text-xs space-y-1.5"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold text-[#E6ECF2]">
@@ -1723,8 +2121,15 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                           {here.length === 0 ? (
                             <div className="text-[#64748B]">None</div>
                           ) : (
-                            <div className="text-[#94A3B8] leading-snug">
-                              {here.map((r) => r.name).join(', ')}
+                            <div className="flex flex-wrap gap-1.5">
+                              {here.map((r) => (
+                                <StandingsTributeChip
+                                  key={r.id}
+                                  tribute={r}
+                                  glowColors={standingsGlowsById.get(r.id) ?? []}
+                                  onInspectTribute={handleInspectTribute}
+                                />
+                              ))}
                             </div>
                           )}
                         </div>
@@ -1763,7 +2168,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
       {/* Live Tribute Inspector Modal */}
       <TributeInspectorModal
         tribute={inspectedTribute}
-        onClose={() => setInspectedTributeId(null)}
+        onClose={() => setInspectedTarget(null)}
         onSpotlight={(tid) => {
           setSpotlightTributeId(tid);
           setSpotlightMode('filter');

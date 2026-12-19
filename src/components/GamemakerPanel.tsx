@@ -106,11 +106,32 @@ export const GamemakerPanel: React.FC<GamemakerPanelProps> = ({
 
   const weatherOptions = useMemo(() => {
     return WEATHER_OPTIONS.map((opt) => {
-      if (theme.id === 'tundra' && opt.value === 'rain') {
+      if ((theme.id === 'tundra' || theme.id === 'alpine') && opt.value === 'rain') {
         return { ...opt, label: 'Steady Snow' };
       }
       if (theme.id === 'tundra' && opt.value === 'thunderstorm') {
         return { ...opt, label: 'Hailstorm' };
+      }
+      if (theme.id === 'alpine' && opt.value === 'thunderstorm') {
+        return { ...opt, label: 'Ridge Squall' };
+      }
+      if (theme.id === 'volcano' && opt.value === 'rain') {
+        return { ...opt, label: 'Ashfall' };
+      }
+      if (theme.id === 'volcano' && opt.value === 'thunderstorm') {
+        return { ...opt, label: 'Ash-Lightning' };
+      }
+      if (theme.id === 'cavern' && opt.value === 'rain') {
+        return { ...opt, label: 'Cave-Draft' };
+      }
+      if (theme.id === 'cavern' && opt.value === 'thunderstorm') {
+        return { ...opt, label: 'Cave Tremor' };
+      }
+      if (theme.id === 'biodome' && opt.value === 'rain') {
+        return { ...opt, label: 'Mist Sprinklers' };
+      }
+      if (theme.id === 'biodome' && opt.value === 'thunderstorm') {
+        return { ...opt, label: 'Grid Surge' };
       }
       return opt;
     });

@@ -14,6 +14,7 @@ import {
   buildExportedHallOfFameForTribute,
   loadHallOfFame,
 } from './hallOfFame';
+import { normalizeTributeColor } from './tributeColors';
 
 export interface ExportedTributeSeasonStats {
   gamesPlayed: number;
@@ -60,6 +61,7 @@ export interface ExportedTributeFile {
     morality: Morality;
     courage: Courage;
     avatarUrl?: string;
+    nameColor?: string;
     lastDistrict?: number;
   };
   seasonStats?: ExportedTributeSeasonStats;
@@ -76,6 +78,7 @@ export interface TributeExportSource {
   morality: Morality;
   courage: Courage;
   avatarUrl?: string;
+  nameColor?: string;
   district?: number;
 }
 
@@ -90,6 +93,7 @@ export function buildTributeExportSourceFromSetup(t: TributeSetup): TributeExpor
     morality: t.morality,
     courage: t.courage,
     avatarUrl: t.avatarUrl,
+    nameColor: t.nameColor,
     district: t.district,
   };
 }
@@ -107,6 +111,7 @@ export function buildTributeExportSourceFromSnapshot(
     morality: s.morality,
     courage: s.courage,
     avatarUrl: s.avatarUrl,
+    nameColor: s.nameColor,
     district: s.district,
   };
 }
@@ -124,6 +129,7 @@ export function buildTributeExportSourceFromSeasonRecord(
     morality: rec.morality ?? 'neutral',
     courage: rec.courage ?? 'neutral',
     avatarUrl: rec.avatarUrl,
+    nameColor: rec.nameColor,
     district: rec.lastDistrict,
   };
 }
@@ -132,6 +138,7 @@ export function buildTributeFilePayload(
   source: TributeExportSource,
   seasonRecord?: SeasonTributeRecord
 ): ExportedTributeFile {
+  const normalizedColor = normalizeTributeColor(source.nameColor);
   const payload: ExportedTributeFile = {
     format: 'uhg-tribute-v1',
     exportedAt: new Date().toISOString(),
@@ -145,6 +152,7 @@ export function buildTributeFilePayload(
       morality: source.morality,
       courage: source.courage,
       ...(source.avatarUrl ? { avatarUrl: source.avatarUrl } : {}),
+      ...(normalizedColor ? { nameColor: normalizedColor } : {}),
       ...(typeof source.district === 'number' ? { lastDistrict: source.district } : {}),
     },
   };
@@ -292,6 +300,9 @@ export function parseSingleTributeFile(
   }
 
   const avatarUrl = sanitizeAvatarUrl(tribRaw.avatarUrl);
+  const nameColor = normalizeTributeColor(
+    typeof tribRaw.nameColor === 'string' ? tribRaw.nameColor : undefined
+  );
   const lastDistrict =
     typeof tribRaw.lastDistrict === 'number' &&
     Number.isFinite(tribRaw.lastDistrict) &&
@@ -310,6 +321,7 @@ export function parseSingleTributeFile(
     morality: normalizeMorality(tribRaw.morality),
     courage: normalizeCourage(tribRaw.courage),
     ...(avatarUrl ? { avatarUrl } : {}),
+    ...(nameColor ? { nameColor } : {}),
     ...(lastDistrict ? { lastDistrict } : {}),
   };
 

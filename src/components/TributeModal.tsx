@@ -11,11 +11,19 @@ import {
 } from '../engine/tributeFile';
 import { Courage, Morality, Pronouns, TributeSetup } from '../engine/types';
 import { ExportedTributeHallOfFame } from '../engine/hallOfFame';
+import {
+  DEFAULT_FALLBACK_TRIBUTE_COLOR,
+  FEATURED_TRIBUTE_COLORS,
+  TRIBUTE_COLOR_PALETTE,
+  normalizeTributeColor,
+  pickUniqueTributeColor,
+} from '../engine/tributeColors';
 import { TributeAvatar } from './TributeAvatar';
 
 interface TributeModalProps {
   tribute: TributeSetup | null;
   existingNames: string[];
+  usedColors?: string[];
   allowCustomStatTotals: boolean;
   onToggleCustomStatTotals: (allow: boolean) => void;
   seasonStats: SeasonStatsStore;
@@ -123,7 +131,8 @@ export function enforceStatRuleOnLoad(
 export function createRandomTributeValues(
   base: TributeSetup,
   usedNames: Set<string>,
-  allowCustomTotal = false
+  allowCustomTotal = false,
+  usedColors?: Set<string>
 ): TributeSetup {
   const usedLower = new Set(
     Array.from(usedNames).map((n) => n.trim().toLowerCase())
@@ -151,6 +160,7 @@ export function createRandomTributeValues(
   const pronounsList: Pronouns[] = ['he/him', 'she/her', 'they/them'];
   const moralityList: Morality[] = ['good', 'neutral', 'evil'];
   const courageList: Courage[] = ['brave', 'neutral', 'cowardly'];
+  const chosenColor = pickUniqueTributeColor(usedColors ?? new Set<string>());
 
   return {
     ...base,
@@ -159,6 +169,10 @@ export function createRandomTributeValues(
     ...stats,
     morality: moralityList[Math.floor(Math.random() * moralityList.length)],
     courage: courageList[Math.floor(Math.random() * courageList.length)],
+    nameColor: chosenColor,
+    pastWins: undefined,
+    victorQuellWins: undefined,
+    pastWinningBiomes: undefined,
     isEdited: true,
   };
 }
@@ -166,6 +180,7 @@ export function createRandomTributeValues(
 export const TributeModal: React.FC<TributeModalProps> = ({
   tribute,
   existingNames,
+  usedColors = [],
   allowCustomStatTotals,
   onToggleCustomStatTotals,
   seasonStats,
@@ -181,6 +196,8 @@ export const TributeModal: React.FC<TributeModalProps> = ({
   const [cha, setCha] = useState(2);
   const [morality, setMorality] = useState<Morality>('neutral');
   const [courage, setCourage] = useState<Courage>('neutral');
+  const [nameColor, setNameColor] = useState<string>(DEFAULT_FALLBACK_TRIBUTE_COLOR);
+  const [showAllColors, setShowAllColors] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string>('');
   const [avatarUrlInput, setAvatarUrlInput] = useState<string>('');
   const [avatarError, setAvatarError] = useState<string | null>(null);
@@ -197,6 +214,12 @@ export const TributeModal: React.FC<TributeModalProps> = ({
   const avatarFileRef = useRef<HTMLInputElement | null>(null);
   const tributeFileRef = useRef<HTMLInputElement | null>(null);
 
+  const usedColorSet = new Set(
+    usedColors
+      .map((c) => normalizeTributeColor(c))
+      .filter((c): c is string => Boolean(c))
+  );
+
   useEffect(() => {
     if (tribute) {
       setName(tribute.name);
@@ -207,6 +230,18 @@ export const TributeModal: React.FC<TributeModalProps> = ({
       setCha(tribute.cha);
       setMorality(tribute.morality);
       setCourage(tribute.courage);
+      const initialUsed = new Set(
+        usedColors
+          .map((c) => normalizeTributeColor(c))
+          .filter((c): c is string => Boolean(c))
+      );
+      const existingColor = normalizeTributeColor(tribute.nameColor);
+      setNameColor(
+        existingColor && !initialUsed.has(existingColor)
+          ? existingColor
+          : pickUniqueTributeColor(initialUsed)
+      );
+      setShowAllColors(false);
       const existingAvatar = tribute.avatarUrl ?? '';
       setAvatarUrl(existingAvatar);
       setAvatarUrlInput(existingAvatar.startsWith('data:') ? '' : existingAvatar);
@@ -216,6 +251,7 @@ export const TributeModal: React.FC<TributeModalProps> = ({
       setImportedHallOfFame(null);
       setIncludeImportedSeasonStats(true);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tribute]);
 
   if (!tribute) return null;
@@ -236,6 +272,7 @@ export const TributeModal: React.FC<TributeModalProps> = ({
         morality,
         courage,
         avatarUrl: trimmedAvatar.length > 0 ? trimmedAvatar : undefined,
+        nameColor,
         district: tribute.district,
       },
       existingSeasonRecord
@@ -271,6 +308,12 @@ export const TributeModal: React.FC<TributeModalProps> = ({
       setCha(enforcedStats.cha);
       setMorality(tb.morality);
       setCourage(tb.courage);
+      const importedColor = normalizeTributeColor(tb.nameColor);
+      if (importedColor && !usedColorSet.has(importedColor)) {
+        setNameColor(importedColor);
+      } else if (importedColor && usedColorSet.has(importedColor)) {
+        setNameColor(pickUniqueTributeColor(usedColorSet));
+      }
       const loadedAvatar = tb.avatarUrl ?? '';
       setAvatarUrl(loadedAvatar);
       setAvatarUrlInput(loadedAvatar.startsWith('data:') ? '' : loadedAvatar);
@@ -371,13 +414,17 @@ export const TributeModal: React.FC<TributeModalProps> = ({
   const isDuplicateName =
     isNameValid &&
     existingNames.some((n) => n.trim().toLowerCase() === trimmedNameLower);
-  const canSave = isStatValid && isNameValid && !isDuplicateName;
+  const normalizedSelectedColor =
+    normalizeTributeColor(nameColor) ?? DEFAULT_FALLBACK_TRIBUTE_COLOR;
+  const isDuplicateColor = usedColorSet.has(normalizedSelectedColor);
+  const canSave = isStatValid && isNameValid && !isDuplicateName && !isDuplicateColor;
 
   const handleRandomize = () => {
     const r = createRandomTributeValues(
       tribute,
       new Set(existingNames),
-      allowCustomStatTotals
+      allowCustomStatTotals,
+      usedColorSet
     );
     if (!name.trim() || isDuplicateName) setName(r.name);
     setPronouns(r.pronouns);
@@ -387,16 +434,34 @@ export const TributeModal: React.FC<TributeModalProps> = ({
     setCha(r.cha);
     setMorality(r.morality);
     setCourage(r.courage);
+    if (r.nameColor) setNameColor(r.nameColor);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSave) return;
+    const trimmedName = name.trim();
     const trimmedAvatar = avatarUrl.trim();
+    const matchedSeason = getSeasonRecordByName(seasonStats, trimmedName);
+    const useImportedStats = Boolean(importedSeasonStats && includeImportedSeasonStats);
+    const syncedWins = useImportedStats
+      ? importedSeasonStats!.wins
+      : matchedSeason?.wins ?? 0;
+    const syncedQuellWins = useImportedStats
+      ? undefined
+      : matchedSeason?.victorQuellWins && matchedSeason.victorQuellWins > 0
+      ? matchedSeason.victorQuellWins
+      : undefined;
+    const syncedBiomes = useImportedStats
+      ? undefined
+      : matchedSeason?.winningBiomes && matchedSeason.winningBiomes.length > 0
+      ? matchedSeason.winningBiomes
+      : undefined;
+
     onSave(
       {
         ...tribute,
-        name: name.trim(),
+        name: trimmedName,
         pronouns,
         str,
         dex,
@@ -404,12 +469,14 @@ export const TributeModal: React.FC<TributeModalProps> = ({
         cha,
         morality,
         courage,
+        nameColor: normalizedSelectedColor,
         avatarUrl: trimmedAvatar.length > 0 ? trimmedAvatar : undefined,
+        pastWins: syncedWins > 0 ? syncedWins : undefined,
+        victorQuellWins: syncedWins > 0 ? syncedQuellWins : undefined,
+        pastWinningBiomes: syncedWins > 0 ? syncedBiomes : undefined,
         isEdited: true,
       },
-      importedSeasonStats && includeImportedSeasonStats
-        ? importedSeasonStats
-        : undefined,
+      useImportedStats ? importedSeasonStats ?? undefined : undefined,
       importedHallOfFame && includeImportedSeasonStats
         ? importedHallOfFame
         : undefined
@@ -738,6 +805,109 @@ export const TributeModal: React.FC<TributeModalProps> = ({
             </div>
           </div>
 
+          {/* Tribute Color */}
+          <div className="pt-4 border-t border-[#2A3441] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="block text-sm font-medium text-[#E6ECF2]">
+                  Tribute Color
+                </span>
+                <span className="block text-xs text-[#94A3B8]">
+                  Unique per tribute. Highlights their name, avatar border, and any team they lead.
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <TributeAvatar
+                  src={avatarUrl || undefined}
+                  name={name.trim() || `T${tribute.slot}`}
+                  nameColor={normalizedSelectedColor}
+                  size="sm"
+                  showFallback
+                />
+                <span
+                  className="text-xs font-bold"
+                  style={{ color: normalizedSelectedColor }}
+                >
+                  {name.trim() || `Tribute ${tribute.slot}`}
+                </span>
+                <label className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 cursor-pointer whitespace-nowrap">
+                  <input
+                    type="color"
+                    value={normalizedSelectedColor}
+                    onChange={(e) => {
+                      const next = normalizeTributeColor(e.target.value);
+                      if (next) setNameColor(next);
+                    }}
+                    aria-label="Choose custom tribute color"
+                    className="w-4 h-4 rounded border-0 bg-transparent cursor-pointer p-0"
+                  />
+                  <span>Custom</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setNameColor(pickUniqueTributeColor(usedColorSet))}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Dices className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  Random
+                </button>
+              </div>
+            </div>
+
+            {isDuplicateColor && (
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#EF4444]/10 border border-[#EF4444]/40 text-xs text-[#FECACA]">
+                <span>Another tribute in this roster already uses this exact color.</span>
+                <button
+                  type="button"
+                  onClick={() => setNameColor(pickUniqueTributeColor(usedColorSet))}
+                  className="px-2 py-0.5 text-xs font-semibold text-[#0F1419] bg-[#D4AF37] rounded hover:bg-[#E2C04F] whitespace-nowrap cursor-pointer"
+                >
+                  Pick Unique
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-1.5">
+              {(showAllColors ? TRIBUTE_COLOR_PALETTE : FEATURED_TRIBUTE_COLORS).map(
+                (hex) => {
+                  const isSelected = normalizedSelectedColor === hex;
+                  const isTaken = usedColorSet.has(hex);
+                  return (
+                    <button
+                      key={hex}
+                      type="button"
+                      disabled={isTaken}
+                      onClick={() => setNameColor(hex)}
+                      title={
+                        isTaken
+                          ? `${hex} (already used by another tribute)`
+                          : hex
+                      }
+                      aria-label={`Select color ${hex}${isTaken ? ' (taken)' : ''}`}
+                      style={{ backgroundColor: hex }}
+                      className={`w-6 h-6 rounded-md border transition-transform relative ${
+                        isSelected
+                          ? 'ring-2 ring-white ring-offset-1 ring-offset-[#181F26] scale-110 border-white'
+                          : isTaken
+                          ? 'opacity-20 cursor-not-allowed border-black/40'
+                          : 'border-white/25 hover:scale-110 cursor-pointer'
+                      }`}
+                    />
+                  );
+                }
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAllColors((prev) => !prev)}
+              className="text-xs font-medium text-[#94A3B8] hover:text-[#D4AF37] transition-colors cursor-pointer"
+            >
+              {showAllColors
+                ? 'Show fewer colors'
+                : `Show all ${TRIBUTE_COLOR_PALETTE.length} colors`}
+            </button>
+          </div>
+
           {/* Optional Avatar Portrait */}
           <div className="pt-4 border-t border-[#2A3441] space-y-3">
             <div className="flex items-center justify-between gap-2">
@@ -763,7 +933,12 @@ export const TributeModal: React.FC<TributeModalProps> = ({
 
             <div className="flex flex-col sm:flex-row sm:items-center gap-3">
               {avatarUrl && (
-                <TributeAvatar src={avatarUrl} name={name || 'Tribute'} size="lg" />
+                <TributeAvatar
+                  src={avatarUrl}
+                  name={name || 'Tribute'}
+                  nameColor={normalizedSelectedColor}
+                  size="lg"
+                />
               )}
               <div className="flex-1 space-y-2">
                 <div className="flex flex-wrap items-center gap-2">

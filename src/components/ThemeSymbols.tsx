@@ -1,0 +1,695 @@
+import React from 'react';
+import {
+  AlertTriangle,
+  CloudLightning,
+  Crown,
+  Flame,
+  Heart,
+  Package,
+  PawPrint,
+  Radio,
+  Shield,
+  Skull,
+  Sparkles,
+  Swords,
+  UserX,
+  Users,
+  Wind,
+} from 'lucide-react';
+import { LogEntry } from '../engine/types';
+
+export interface ThemeCategoryIconProps {
+  cat: LogEntry['category'];
+  themeId?: string;
+  isNegativeSpotlight?: boolean;
+  isVictorAnnouncement?: boolean;
+  className?: string;
+}
+
+const svgProps = (className: string, label: string) => ({
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  xmlns: 'http://www.w3.org/2000/svg',
+  className,
+  role: 'img' as const,
+  'aria-label': label,
+});
+
+// ==================== CHRISTMAS SYMBOLS ====================
+function ChristmasPresentIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Christmas Gift Supplies')}>
+      <rect x="3" y="9" width="18" height="4" rx="1" fill="#DC2626" fillOpacity="0.25" stroke="#F87171" strokeWidth="1.7" />
+      <path d="M5 13v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7" fill="#DC2626" fillOpacity="0.18" stroke="#F87171" strokeWidth="1.7" />
+      <path d="M12 9v12" stroke="#FACC15" strokeWidth="2" />
+      <path d="M12 9c-1.8 0-4.5-1.1-4.5-3.2 0-1.2 1-2.1 2.2-2.1 1.6 0 2.3 2.1 2.3 5.3Z" stroke="#FACC15" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M12 9c1.8 0 4.5-1.1 4.5-3.2 0-1.2-1-2.1-2.2-2.1-1.6 0-2.3 2.1-2.3 5.3Z" stroke="#FACC15" strokeWidth="1.7" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function CrossedCandyCanesIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Crossed Candy Canes Combat')}>
+      {/* Left-leaning candy cane */}
+      <path
+        d="M5.5 19.5 15.2 6.6a2.8 2.8 0 1 1 4.4 3.4"
+        stroke="#EF4444"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M7.6 16.7 9.1 14.7M11.3 11.8l1.5-2"
+        stroke="#FFFFFF"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      {/* Right-leaning candy cane */}
+      <path
+        d="M18.5 19.5 8.8 6.6a2.8 2.8 0 1 0-4.4 3.4"
+        stroke="#EF4444"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M16.4 16.7 14.9 14.7M12.7 11.8l-1.5-2"
+        stroke="#FFFFFF"
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function ChristmasOrnamentIcon({ className, negative }: { className: string; negative?: boolean }) {
+  const stroke = negative ? '#EF4444' : '#38BDF8';
+  return (
+    <svg {...svgProps(className, 'Holiday Ornament Sponsor')}>
+      <path d="M10 3h4v2.5h-4z" stroke="#FACC15" strokeWidth="1.5" />
+      <circle cx="12" cy="13.5" r="7.5" fill={stroke} fillOpacity="0.18" stroke={stroke} strokeWidth="1.8" />
+      <path d="M5.5 12c2.2 1.8 4.4 1.8 6.5 0s4.3-1.8 6.5 0" stroke="#FACC15" strokeWidth="1.4" strokeLinecap="round" />
+      <circle cx="12" cy="15.5" r="1.2" fill="#FACC15" />
+    </svg>
+  );
+}
+
+function MistletoeIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Mistletoe Romance')}>
+      <path d="M12 4v6" stroke="#34D399" strokeWidth="1.7" strokeLinecap="round" />
+      <path d="M12 10c-3.5-1.5-7 0-8 3.5 3.5.5 6.5-.5 8-3.5Z" fill="#34D399" fillOpacity="0.25" stroke="#34D399" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M12 10c3.5-1.5 7 0 8 3.5-3.5.5-6.5-.5-8-3.5Z" fill="#34D399" fillOpacity="0.25" stroke="#34D399" strokeWidth="1.6" strokeLinejoin="round" />
+      <circle cx="10" cy="16.5" r="2.1" fill="#F472B6" />
+      <circle cx="14.2" cy="16.8" r="2.1" fill="#FB7185" />
+      <circle cx="12.1" cy="14" r="1.8" fill="#F43F5E" />
+    </svg>
+  );
+}
+
+function LumpOfCoalIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Lump of Coal Betrayal')}>
+      <path
+        d="M6.5 7.5 11 4.5l6.5 2 2.5 5.5-2.5 6.5-7 1.5-6-3.5 2-9Z"
+        fill="#A855F7"
+        fillOpacity="0.22"
+        stroke="#A855F7"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <path d="M11 4.5 9.5 12l5 2.5M9.5 12 4.5 16.5" stroke="#C084FC" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function SnowflakeIcon({ className, color = '#7DD3FC' }: { className: string; color?: string }) {
+  return (
+    <svg {...svgProps(className, 'Snowflake Weather')}>
+      <path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9 4.9 19.1" stroke={color} strokeWidth="1.7" strokeLinecap="round" />
+      <path d="M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5M4.5 9.5 7 12l-2.5 2.5M19.5 9.5 17 12l2.5 2.5" stroke={color} strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function ReindeerAntlersIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Reindeer Antlers Wildlife')}>
+      <path d="M12 19c-4-1.5-7-5-7.5-10.5M8.2 14.5 5 11.5M9 11 7.5 6.5" stroke="#A3E635" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M12 19c4-1.5 7-5 7.5-10.5M15.8 14.5 19 11.5M15 11l1.5-4.5" stroke="#A3E635" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="12" cy="19.5" r="1.8" fill="#EF4444" />
+    </svg>
+  );
+}
+
+function ChristmasStarIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Christmas Star Victor')}>
+      <path
+        d="m12 2.5 2.6 6.2 6.9.6-5.2 4.5 1.6 6.7L12 16.9l-5.9 3.6 1.6-6.7-5.2-4.5 6.9-.6L12 2.5Z"
+        fill="#FACC15"
+        fillOpacity="0.28"
+        stroke="#FACC15"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function PeppermintIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Peppermint Remedy')}>
+      <circle cx="12" cy="12" r="8" fill="#FB7185" fillOpacity="0.18" stroke="#FB7185" strokeWidth="1.8" />
+      <path d="M12 4a8 8 0 0 1 6.5 3.4M12 20a8 8 0 0 1-6.5-3.4M12 12c0-2.5 2.2-4.5 4.5-4.5M12 12c0 2.5-2.2 4.5-4.5 4.5M12 12c-2.5 0-4.5-2.2-4.5-4.5M12 12c2.5 0 4.5 2.2 4.5 4.5" stroke="#FDA4AF" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+// ==================== HALLOWEEN SYMBOLS ====================
+function PumpkinIcon({ className, color = '#F97316' }: { className: string; color?: string }) {
+  return (
+    <svg {...svgProps(className, 'Jack-o-Lantern')}>
+      <path d="M12 6V3.5c0-.6.5-1 1.2-1h.8" stroke="#84CC16" strokeWidth="1.8" strokeLinecap="round" />
+      <ellipse cx="12" cy="13.5" rx="8.5" ry="7" fill={color} fillOpacity="0.24" stroke={color} strokeWidth="1.8" />
+      <path d="m8.5 11.5 1.8 1.2-1.8 1.2v-2.4ZM15.5 11.5l-1.8 1.2 1.8 1.2v-2.4Z" fill="#FDE047" />
+      <path d="M8.5 16.2c1.2 1 2.3 1.3 3.5 1.3s2.3-.3 3.5-1.3" stroke="#FDE047" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function CrossedScythesIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Crossed Scythes Combat')}>
+      <path d="M5 20 18 5" stroke="#EF4444" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M18 5c-4.5-1.5-8.5.5-10.5 3.5 3.2-.5 6-.2 8.2 1.2" fill="#EF4444" fillOpacity="0.22" stroke="#EF4444" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M19 20 6 5" stroke="#F97316" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M6 5c4.5-1.5 8.5.5 10.5 3.5-3.2-.5-6-.2-8.2 1.2" fill="#F97316" fillOpacity="0.22" stroke="#F97316" strokeWidth="1.6" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function GhostIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Phantom Hazard')}>
+      <path
+        d="M5 19V11a7 7 0 0 1 14 0v8l-2.8-2-2.2 2-2-2-2 2-2.2-2L5 19Z"
+        fill="#F59E0B"
+        fillOpacity="0.2"
+        stroke="#FBBF24"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+      <circle cx="9.5" cy="11" r="1.1" fill="#FDE68A" />
+      <circle cx="14.5" cy="11" r="1.1" fill="#FDE68A" />
+    </svg>
+  );
+}
+
+function BatIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Bat Wildlife')}>
+      <path
+        d="M2 10c3-1 5 0 7 2l1-3 2 1.5L14 9l1 3c2-2 4-3 7-2-2 2.5-2.5 5-4 6.5-1.8-1-3.2-.8-4.5.5L12 15.5 10.5 17c-1.3-1.3-2.7-1.5-4.5-.5C4.5 15 4 12.5 2 10Z"
+        fill="#A3E635"
+        fillOpacity="0.25"
+        stroke="#A3E635"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function PotionIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Witch Potion')}>
+      <path d="M9.5 3h5M10.5 3v4.5L5.8 15.8A3.2 3.2 0 0 0 8.5 20.5h7a3.2 3.2 0 0 0 2.7-4.7l-4.7-8.3V3" stroke="#FB7185" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M7.6 15h8.8l1.2 2.2a1.8 1.8 0 0 1-1.6 2.6H8a1.8 1.8 0 0 1-1.6-2.6L7.6 15Z" fill="#C084FC" fillOpacity="0.35" />
+    </svg>
+  );
+}
+
+function CandyBucketIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Candy Bucket Supplies')}>
+      <path d="M7 9a5 5 0 0 1 10 0" stroke="#FACC15" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M5 10h14l-1.5 9a2 2 0 0 1-2 1.7h-7a2 2 0 0 1-2-1.7L5 10Z" fill="#F97316" fillOpacity="0.25" stroke="#F97316" strokeWidth="1.7" strokeLinejoin="round" />
+      <circle cx="9.5" cy="14" r="1" fill="#FDE047" />
+      <circle cx="14.5" cy="14" r="1" fill="#FDE047" />
+      <path d="M9.5 17h5" stroke="#FDE047" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+// ==================== VALENTINE'S DAY SYMBOLS ====================
+function CrossedCupidArrowsIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Crossed Cupid Arrows')}>
+      <path d="M5 19 19 5M14.5 5H19v4.5" stroke="#FB7185" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M19 19 5 5M9.5 5H5v4.5" stroke="#F43F5E" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M12 10.3c.7-1.1 2.2-1.1 2.7 0 .5 1.1-.6 2.4-2.7 3.7-2.1-1.3-3.2-2.6-2.7-3.7.5-1.1 2-1.1 2.7 0Z" fill="#FDA4AF" />
+    </svg>
+  );
+}
+
+function HeartBoxIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Heart Gift Box')}>
+      <path
+        d="M12 20.5s-7.5-4.7-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 3.1c0 5.5-7.5 10.2-7.5 10.2Z"
+        fill="#FB7185"
+        fillOpacity="0.24"
+        stroke="#FB7185"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+      <path d="M12 7.2v13M5.2 11.5h13.6" stroke="#FDE68A" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function LoveLetterIcon({ className, negative }: { className: string; negative?: boolean }) {
+  const stroke = negative ? '#EF4444' : '#38BDF8';
+  return (
+    <svg {...svgProps(className, 'Love Letter Sponsor')}>
+      <rect x="3" y="6" width="18" height="13" rx="2" fill={stroke} fillOpacity="0.14" stroke={stroke} strokeWidth="1.7" />
+      <path d="m4 7 8 6 8-6" stroke={stroke} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="12" cy="13" r="1.8" fill="#FB7185" />
+    </svg>
+  );
+}
+
+function BrokenHeartIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Broken Heart Betrayal')}>
+      <path
+        d="M12 20.5s-7.5-4.7-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 3.1c0 5.5-7.5 10.2-7.5 10.2Z"
+        fill="#A855F7"
+        fillOpacity="0.22"
+        stroke="#A855F7"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+      <path d="m12 7.2-1.8 4 2.8 2-1.8 4.2" stroke="#E9D5FF" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+// ==================== ST. PATRICK'S DAY SYMBOLS ====================
+function PotOfGoldIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Pot of Gold Supplies')}>
+      <circle cx="9" cy="8.5" r="2" fill="#FACC15" />
+      <circle cx="12" cy="7.5" r="2.2" fill="#FDE047" />
+      <circle cx="15" cy="8.5" r="2" fill="#FACC15" />
+      <path d="M5.5 10.5h13a1.5 1.5 0 0 1 0 3h-.6a6.8 6.8 0 0 1-11.8 0h-.6a1.5 1.5 0 0 1 0-3Z" fill="#34D399" fillOpacity="0.22" stroke="#34D399" strokeWidth="1.7" />
+    </svg>
+  );
+}
+
+function CloverIcon({ className, color = '#34D399' }: { className: string; color?: string }) {
+  return (
+    <svg {...svgProps(className, 'Four-Leaf Clover')}>
+      <circle cx="9.2" cy="9.2" r="3" fill={color} fillOpacity="0.28" stroke={color} strokeWidth="1.6" />
+      <circle cx="14.8" cy="9.2" r="3" fill={color} fillOpacity="0.28" stroke={color} strokeWidth="1.6" />
+      <circle cx="9.2" cy="14.2" r="3" fill={color} fillOpacity="0.28" stroke={color} strokeWidth="1.6" />
+      <circle cx="14.8" cy="14.2" r="3" fill={color} fillOpacity="0.28" stroke={color} strokeWidth="1.6" />
+      <path d="M12 15.5c0 2.8-.8 4.5-2.5 5.5" stroke={color} strokeWidth="1.7" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+// ==================== EASTER SYMBOLS ====================
+function EasterEggIcon({ className, color = '#D4AF37' }: { className: string; color?: string }) {
+  return (
+    <svg {...svgProps(className, 'Painted Easter Egg')}>
+      <path
+        d="M12 3c-3.8 0-7 5.2-7 10.2C5 17.5 8 21 12 21s7-3.5 7-7.8C19 8.2 15.8 3 12 3Z"
+        fill={color}
+        fillOpacity="0.24"
+        stroke={color}
+        strokeWidth="1.7"
+      />
+      <path d="m6 13.5 3-2 3 2 3-2 3 2" stroke="#F472B6" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M7.5 17h9" stroke="#38BDF8" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function BunnyIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Spring Rabbit Wildlife')}>
+      <path d="M9.5 11C8.3 7.5 7.8 4 9.2 3.5c1.3-.5 2.2 3 2.5 6.5M14.5 11c1.2-3.5 1.7-7 .3-7.5-1.3-.5-2.2 3-2.5 6.5" stroke="#A3E635" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="12" cy="15" r="5" fill="#A3E635" fillOpacity="0.22" stroke="#A3E635" strokeWidth="1.7" />
+      <circle cx="10.3" cy="14.3" r="0.8" fill="#A3E635" />
+      <circle cx="13.7" cy="14.3" r="0.8" fill="#A3E635" />
+    </svg>
+  );
+}
+
+// ==================== FOURTH OF JULY & NEW YEAR'S SYMBOLS ====================
+function FireworkBurstIcon({ className, color = '#38BDF8' }: { className: string; color?: string }) {
+  return (
+    <svg {...svgProps(className, 'Firework Burst')}>
+      <path d="M12 3v5M12 16v5M3 12h5M16 12h5M5.6 5.6l3.5 3.5M14.9 14.9l3.5 3.5M18.4 5.6l-3.5 3.5M9.1 14.9l-3.5 3.5" stroke={color} strokeWidth="1.7" strokeLinecap="round" />
+      <circle cx="12" cy="12" r="2.2" fill="#FACC15" />
+    </svg>
+  );
+}
+
+function CrossedRocketsIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Crossed Rockets Combat')}>
+      <path d="M5 19 16 8M13 5l6 6-3 3-6-6 3-3Z" fill="#EF4444" fillOpacity="0.25" stroke="#EF4444" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M19 19 8 8M11 5 5 11l3 3 6-6-3-3Z" fill="#60A5FA" fillOpacity="0.25" stroke="#60A5FA" strokeWidth="1.7" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function ChampagneFluteIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Champagne Supplies')}>
+      <path d="M9 4h6l-.8 7a2.2 2.2 0 0 1-4.4 0L9 4Z" fill="#FACC15" fillOpacity="0.26" stroke="#FACC15" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M12 13v7M9 20h6" stroke="#FACC15" strokeWidth="1.7" strokeLinecap="round" />
+      <circle cx="11" cy="7.5" r="0.8" fill="#FEF08A" />
+      <circle cx="13" cy="6" r="0.7" fill="#FEF08A" />
+    </svg>
+  );
+}
+
+function MidnightClockIcon({ className, negative }: { className: string; negative?: boolean }) {
+  const stroke = negative ? '#EF4444' : '#38BDF8';
+  return (
+    <svg {...svgProps(className, 'Midnight Clock Sponsor')}>
+      <circle cx="12" cy="12" r="8.5" fill={stroke} fillOpacity="0.16" stroke={stroke} strokeWidth="1.7" />
+      <path d="M12 6.5V12l3.2-1.8" stroke="#FACC15" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+// ==================== THANKSGIVING SYMBOLS ====================
+function HarvestPieIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Harvest Supplies')}>
+      <path d="M4 13c0-3 3.6-5.5 8-5.5s8 2.5 8 5.5H4Z" fill="#EA580C" fillOpacity="0.28" stroke="#F59E0B" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M3 13h18l-1.8 6a1.5 1.5 0 0 1-1.4 1H6.2a1.5 1.5 0 0 1-1.4-1L3 13Z" stroke="#F59E0B" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M9 5.2c0-1 .8-1.4.8-2.2M12 4.8c0-1 .8-1.4.8-2.2M15 5.2c0-1 .8-1.4.8-2.2" stroke="#FDE68A" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function MapleLeafIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Autumn Leaf Weather')}>
+      <path
+        d="M12 3 9.8 7.5 6 6.5l1.8 4L4 12l4.5 2.2-.8 2.8 4.3-1.2 4.3 1.2-.8-2.8L20 12l-3.8-1.5 1.8-4-3.8 1L12 3Z"
+        fill="#F97316"
+        fillOpacity="0.28"
+        stroke="#FB923C"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <path d="M12 16v5" stroke="#FB923C" strokeWidth="1.7" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+// ==================== BIOME & SPECIAL THEME SYMBOLS ====================
+function VolcanoConeIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Volcano Event')}>
+      <path d="M3 20 9.5 9h5L21 20H3Z" fill="#F97316" fillOpacity="0.22" stroke="#F97316" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M9.5 9c.5-2.5 1.5-4 2.5-5.5 1 1.5 2 3 2.5 5.5" stroke="#FACC15" strokeWidth="1.7" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function CrossedTridentsIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Crossed Tridents Combat')}>
+      <path d="M5 19 18 6M14 5l4 1-1 4M12 7l5 5" stroke="#2DD4BF" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M19 19 6 6M10 5 6 6l1 4M12 7l-5 5" stroke="#EF4444" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function CrystalClusterIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Glowing Crystal Supplies')}>
+      <path d="M12 3 15.5 9 14 20h-4L8.5 9 12 3Z" fill="#22D3EE" fillOpacity="0.26" stroke="#22D3EE" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M6.5 9.5 9 13 8 20H5l-1-6.5 2.5-4ZM17.5 9.5 20 13.5 19 20h-3l-1-7 2.5-3.5Z" fill="#C084FC" fillOpacity="0.22" stroke="#C084FC" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function MountainPeakIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Alpine Summit')}>
+      <path d="M2.5 19.5 10 6l4.2 6.8L16.8 9 21.5 19.5H2.5Z" fill="#60A5FA" fillOpacity="0.22" stroke="#60A5FA" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="m7.7 10.2 2.3 1.4 2-1.8" stroke="#F8FAFC" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function BiodomeGridIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Biodome Event')}>
+      <path d="M3 18a9 9 0 0 1 18 0H3Z" fill="#34D399" fillOpacity="0.2" stroke="#34D399" strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M12 9v9M7.2 11.2 12 18l4.8-6.8M4.5 14.5h15" stroke="#67E8F9" strokeWidth="1.2" />
+    </svg>
+  );
+}
+
+function WispLanternIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, 'Moor Wisp Hazard')}>
+      <path d="M9 5h6M8 8h8l-1 10H9L8 8Z" fill="#C084FC" fillOpacity="0.22" stroke="#C084FC" strokeWidth="1.7" strokeLinejoin="round" />
+      <circle cx="12" cy="13" r="2" fill="#FDE047" />
+    </svg>
+  );
+}
+
+function PixelSwordIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, '8-Bit Combat')}>
+      <path d="M16 4h4v4h-2v2h-2v2h-2v2h-2v2h-2v2H8v2H4v-4h2v-2h2v-2h2v-2h2V8h2V6h2V4Z" fill="#EF4444" fillOpacity="0.3" stroke="#EF4444" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function PixelChestIcon({ className }: { className: string }) {
+  return (
+    <svg {...svgProps(className, '8-Bit Supplies')}>
+      <rect x="4" y="6" width="16" height="12" fill="#FFE600" fillOpacity="0.24" stroke="#FFE600" strokeWidth="1.8" />
+      <path d="M4 11h16M10 11v3h4v-3" stroke="#5CE1E6" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
+export const ThemeCategoryIcon: React.FC<ThemeCategoryIconProps> = ({
+  cat,
+  themeId,
+  isNegativeSpotlight = false,
+  isVictorAnnouncement = false,
+  className = 'w-4 h-4 shrink-0',
+}) => {
+  // ===== 1. HOLIDAY THEMES (HIGHEST PRIORITY CUSTOM SYMBOLS) =====
+  if (themeId === 'holiday_christmas') {
+    if (isVictorAnnouncement) return <ChristmasStarIcon className={className} />;
+    switch (cat) {
+      case 'supply':
+        return <ChristmasPresentIcon className={className} />;
+      case 'combat':
+        return <CrossedCandyCanesIcon className={className} />;
+      case 'sponsor':
+        return <ChristmasOrnamentIcon className={className} negative={isNegativeSpotlight} />;
+      case 'romance':
+        return <MistletoeIcon className={className} />;
+      case 'betrayal':
+        return <LumpOfCoalIcon className={className} />;
+      case 'weather':
+        return <SnowflakeIcon className={className} />;
+      case 'medical':
+        return <PeppermintIcon className={className} />;
+      case 'wildlife':
+        return <ReindeerAntlersIcon className={className} />;
+      default:
+        break;
+    }
+  }
+
+  if (themeId === 'holiday_halloween') {
+    if (isVictorAnnouncement) return <PumpkinIcon className={className} color="#FACC15" />;
+    switch (cat) {
+      case 'supply':
+        return <CandyBucketIcon className={className} />;
+      case 'combat':
+        return <CrossedScythesIcon className={className} />;
+      case 'sponsor':
+        return <PumpkinIcon className={className} color={isNegativeSpotlight ? '#EF4444' : '#F97316'} />;
+      case 'hazard':
+        return <GhostIcon className={className} />;
+      case 'wildlife':
+        return <BatIcon className={className} />;
+      case 'medical':
+        return <PotionIcon className={className} />;
+      case 'betrayal':
+        return <BrokenHeartIcon className={className} />;
+      default:
+        break;
+    }
+  }
+
+  if (themeId === 'holiday_valentines') {
+    if (isVictorAnnouncement) return <HeartBoxIcon className={className} />;
+    switch (cat) {
+      case 'supply':
+        return <HeartBoxIcon className={className} />;
+      case 'combat':
+        return <CrossedCupidArrowsIcon className={className} />;
+      case 'sponsor':
+        return <LoveLetterIcon className={className} negative={isNegativeSpotlight} />;
+      case 'betrayal':
+        return <BrokenHeartIcon className={className} />;
+      default:
+        break;
+    }
+  }
+
+  if (themeId === 'holiday_st_patricks') {
+    if (isVictorAnnouncement) return <CloverIcon className={className} color="#FACC15" />;
+    switch (cat) {
+      case 'supply':
+        return <PotOfGoldIcon className={className} />;
+      case 'sponsor':
+        return <CloverIcon className={className} color={isNegativeSpotlight ? '#EF4444' : '#34D399'} />;
+      default:
+        break;
+    }
+  }
+
+  if (themeId === 'holiday_easter') {
+    if (isVictorAnnouncement) return <EasterEggIcon className={className} color="#FACC15" />;
+    switch (cat) {
+      case 'supply':
+        return <EasterEggIcon className={className} color="#A855F7" />;
+      case 'sponsor':
+        return <EasterEggIcon className={className} color={isNegativeSpotlight ? '#EF4444' : '#FACC15'} />;
+      case 'wildlife':
+        return <BunnyIcon className={className} />;
+      default:
+        break;
+    }
+  }
+
+  if (themeId === 'holiday_fourth_of_july') {
+    if (isVictorAnnouncement) return <ChristmasStarIcon className={className} />;
+    switch (cat) {
+      case 'combat':
+        return <CrossedRocketsIcon className={className} />;
+      case 'sponsor':
+        return <FireworkBurstIcon className={className} color={isNegativeSpotlight ? '#EF4444' : '#38BDF8'} />;
+      case 'arena':
+        return <FireworkBurstIcon className={className} color="#F97316" />;
+      default:
+        break;
+    }
+  }
+
+  if (themeId === 'holiday_thanksgiving') {
+    switch (cat) {
+      case 'supply':
+        return <HarvestPieIcon className={className} />;
+      case 'weather':
+        return <MapleLeafIcon className={className} />;
+      default:
+        break;
+    }
+  }
+
+  if (themeId === 'holiday_new_years') {
+    if (isVictorAnnouncement) return <FireworkBurstIcon className={className} color="#FACC15" />;
+    switch (cat) {
+      case 'supply':
+        return <ChampagneFluteIcon className={className} />;
+      case 'sponsor':
+        return <MidnightClockIcon className={className} negative={isNegativeSpotlight} />;
+      case 'arena':
+        return <FireworkBurstIcon className={className} color="#F5D061" />;
+      default:
+        break;
+    }
+  }
+
+  // ===== 2. ARENA BIOME & SPECIAL THEMES =====
+  if (themeId === 'volcano_arena' && cat === 'arena') {
+    return <VolcanoConeIcon className={className} />;
+  }
+  if (themeId === 'archipelago_arena' && cat === 'combat') {
+    return <CrossedTridentsIcon className={className} />;
+  }
+  if (themeId === 'cavern_arena' && cat === 'supply') {
+    return <CrystalClusterIcon className={className} />;
+  }
+  if (themeId === 'alpine_arena') {
+    if (cat === 'arena') return <MountainPeakIcon className={className} />;
+    if (cat === 'weather') return <SnowflakeIcon className={className} />;
+  }
+  if ((themeId === 'tundra_arena' || themeId === 'season_winter') && cat === 'weather') {
+    return <SnowflakeIcon className={className} />;
+  }
+  if (themeId === 'biodome_arena' && cat === 'arena') {
+    return <BiodomeGridIcon className={className} />;
+  }
+  if ((themeId === 'moor_arena' || themeId === 'bayou_arena') && cat === 'hazard') {
+    return <WispLanternIcon className={className} />;
+  }
+  if (themeId === 'season_fall' && cat === 'weather') {
+    return <MapleLeafIcon className={className} />;
+  }
+  if (themeId === 'retro_8bit') {
+    if (cat === 'combat') return <PixelSwordIcon className={className} />;
+    if (cat === 'supply') return <PixelChestIcon className={className} />;
+  }
+
+  // ===== 3. DEFAULT CAPITOL SYMBOLS =====
+  if (isVictorAnnouncement) {
+    return <Crown className={`${className} text-[#FACC15]`} />;
+  }
+  switch (cat) {
+    case 'arena':
+      return <Flame className={`${className} text-[#F97316]`} />;
+    case 'combat':
+      return <Swords className={`${className} text-[#EF4444]`} />;
+    case 'wildlife':
+      return <PawPrint className={`${className} text-[#A3E635]`} />;
+    case 'weather':
+      return <CloudLightning className={`${className} text-[#60A5FA]`} />;
+    case 'romance':
+      return <Heart className={`${className} text-[#F472B6]`} />;
+    case 'betrayal':
+      return <UserX className={`${className} text-[#A855F7]`} />;
+    case 'gamemaker':
+      return <Radio className={`${className} text-[#F59E0B]`} />;
+    case 'movement':
+      return <Wind className={`${className} text-[#94A3B8]`} />;
+    case 'supply':
+      return <Package className={`${className} text-[#D4AF37]`} />;
+    case 'social':
+      return <Users className={`${className} text-[#34D399]`} />;
+    case 'hazard':
+      return <AlertTriangle className={`${className} text-[#F59E0B]`} />;
+    case 'medical':
+      return <Skull className={`${className} text-[#FB7185]`} />;
+    case 'sponsor':
+      return (
+        <Sparkles
+          className={`${className} ${isNegativeSpotlight ? 'text-[#EF4444]' : 'text-[#38BDF8]'}`}
+        />
+      );
+    default:
+      return <Shield className={`${className} text-[#94A3B8]`} />;
+  }
+};

@@ -55,12 +55,15 @@ import {
 interface LiveArenaMapProps {
   roster: TributeSnapshot[];
   teams: TeamSnapshot[];
+  startRoster?: TributeSnapshot[];
+  startTeams?: TeamSnapshot[];
   activeWeather?: PageWeatherState;
   arenaThemeId?: ArenaThemeId;
   selectedRegion: LocationId | 'all';
   onSelectRegion: (loc: LocationId | 'all') => void;
   tributeGlowsById?: Map<string, TributeGlowColor[]>;
-  onInspectTribute?: (tributeId: string) => void;
+  startGlowsById?: Map<string, TributeGlowColor[]>;
+  onInspectTribute?: (tributeId: string, snapshot?: TributeSnapshot) => void;
 }
 
 const COMPACT_TRIBUTE_LIMIT = 6;
@@ -159,6 +162,94 @@ const BIOME_MAP_PALETTE: Record<
       lake: 'text-[#60A5FA]',
     },
   },
+  volcano: {
+    shellTint: 'bg-[#1E110E]',
+    cardBg: 'bg-[#160B09]/90',
+    cardBorder: 'border-[#5E2A1B]/75 hover:border-[#FF5A1F]/80',
+    regionAccents: {
+      cornucopia: 'text-[#FF5A1F]',
+      forest: 'text-[#FB923C]',
+      field: 'text-[#FACC15]',
+      lake: 'text-[#F59E0B]',
+    },
+  },
+  archipelago: {
+    shellTint: 'bg-[#0C1D26]',
+    cardBg: 'bg-[#08141B]/90',
+    cardBorder: 'border-[#1F4B5E]/75 hover:border-[#14B8A6]/80',
+    regionAccents: {
+      cornucopia: 'text-[#F59E0B]',
+      forest: 'text-[#10B981]',
+      field: 'text-[#FDE68A]',
+      lake: 'text-[#2DD4BF]',
+    },
+  },
+  bayou: {
+    shellTint: 'bg-[#101C16]',
+    cardBg: 'bg-[#0B1410]/90',
+    cardBorder: 'border-[#274535]/75 hover:border-[#84CC16]/80',
+    regionAccents: {
+      cornucopia: 'text-[#A3E635]',
+      forest: 'text-[#4ADE80]',
+      field: 'text-[#84CC16]',
+      lake: 'text-[#2DD4BF]',
+    },
+  },
+  cavern: {
+    shellTint: 'bg-[#0F1429]',
+    cardBg: 'bg-[#090D1C]/90',
+    cardBorder: 'border-[#2A396B]/75 hover:border-[#22D3EE]/80',
+    regionAccents: {
+      cornucopia: 'text-[#22D3EE]',
+      forest: 'text-[#818CF8]',
+      field: 'text-[#E879F9]',
+      lake: 'text-[#38BDF8]',
+    },
+  },
+  alpine: {
+    shellTint: 'bg-[#131C29]',
+    cardBg: 'bg-[#0D131D]/90',
+    cardBorder: 'border-[#334866]/75 hover:border-[#60A5FA]/80',
+    regionAccents: {
+      cornucopia: 'text-[#FDE68A]',
+      forest: 'text-[#34D399]',
+      field: 'text-[#93C5FD]',
+      lake: 'text-[#38BDF8]',
+    },
+  },
+  biodome: {
+    shellTint: 'bg-[#0C1D26]',
+    cardBg: 'bg-[#07131A]/90',
+    cardBorder: 'border-[#214B61]/75 hover:border-[#34D399]/80',
+    regionAccents: {
+      cornucopia: 'text-[#34D399]',
+      forest: 'text-[#10B981]',
+      field: 'text-[#67E8F9]',
+      lake: 'text-[#38BDF8]',
+    },
+  },
+  moor: {
+    shellTint: 'bg-[#191522]',
+    cardBg: 'bg-[#120F18]/90',
+    cardBorder: 'border-[#443A57]/75 hover:border-[#C084FC]/80',
+    regionAccents: {
+      cornucopia: 'text-[#FDBA74]',
+      forest: 'text-[#A78BFA]',
+      field: 'text-[#C084FC]',
+      lake: 'text-[#93C5FD]',
+    },
+  },
+  savanna: {
+    shellTint: 'bg-[#1F160E]',
+    cardBg: 'bg-[#160F09]/90',
+    cardBorder: 'border-[#593B22]/75 hover:border-[#EA580C]/80',
+    regionAccents: {
+      cornucopia: 'text-[#F59E0B]',
+      forest: 'text-[#D97706]',
+      field: 'text-[#FDE047]',
+      lake: 'text-[#38BDF8]',
+    },
+  },
 };
 
 function MapGlowIcon({ color }: { color: TributeGlowColor }) {
@@ -186,18 +277,29 @@ function MapGlowIcon({ color }: { color: TributeGlowColor }) {
 export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
   roster,
   teams,
+  startRoster,
+  startTeams,
   activeWeather,
   arenaThemeId,
   selectedRegion,
   onSelectRegion,
   tributeGlowsById,
+  startGlowsById,
   onInspectTribute,
 }) => {
-  // Hidden by default to avoid spoilers; users can expand via the dropdown arrow
-  const [expanded, setExpanded] = useState(false);
+  // Open by default showing Start-of-Phase positions (zero spoilers)
+  const [expanded, setExpanded] = useState(true);
+  const [phaseViewMode, setPhaseViewMode] = useState<'start' | 'end'>('start');
   const [showAllTributes, setShowAllTributes] = useState(false);
 
-  const living = roster.filter((t) => t.alive);
+  const activeRoster =
+    phaseViewMode === 'start' && startRoster ? startRoster : roster;
+  const activeTeams =
+    phaseViewMode === 'start' && startTeams ? startTeams : teams;
+  const activeGlowsById =
+    phaseViewMode === 'start' ? startGlowsById : tributeGlowsById;
+
+  const living = activeRoster.filter((t) => t.alive);
   const theme = getArenaTheme(arenaThemeId);
   const hasTruncatedRegion = REGION_ORDER.some(
     (reg) => living.filter((t) => t.location === reg.id).length > COMPACT_TRIBUTE_LIMIT
@@ -216,16 +318,40 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
     });
   }
   if (activeWeather?.isThunderstorm) {
+    const stormLabel =
+      theme.id === 'tundra'
+        ? 'Hailstorm'
+        : theme.id === 'alpine'
+        ? 'Ridge Squall'
+        : theme.id === 'volcano'
+        ? 'Ash-Lightning'
+        : theme.id === 'cavern'
+        ? 'Cave Tremor'
+        : theme.id === 'biodome'
+        ? 'Grid Surge'
+        : 'Thunderstorm';
+    const isSnowStorm = theme.id === 'tundra' || theme.id === 'alpine';
     weatherLabels.push({
-      label: theme.id === 'tundra' ? 'Hailstorm' : 'Thunderstorm',
-      Icon: theme.id === 'tundra' ? Snowflake : CloudLightning,
-      color: theme.id === 'tundra' ? 'text-[#BAE6FD]' : 'text-[#F59E0B]',
+      label: stormLabel,
+      Icon: isSnowStorm ? Snowflake : CloudLightning,
+      color: isSnowStorm ? 'text-[#BAE6FD]' : 'text-[#F59E0B]',
     });
   } else if (activeWeather?.isRaining) {
+    const rainLabel =
+      theme.id === 'tundra' || theme.id === 'alpine'
+        ? 'Snowfall'
+        : theme.id === 'volcano'
+        ? 'Ashfall'
+        : theme.id === 'cavern'
+        ? 'Cave-Draft'
+        : theme.id === 'biodome'
+        ? 'Mist Sprinklers'
+        : 'Rain';
+    const isSnow = theme.id === 'tundra' || theme.id === 'alpine';
     weatherLabels.push({
-      label: theme.id === 'tundra' ? 'Snowfall' : 'Rain',
-      Icon: theme.id === 'tundra' ? Snowflake : CloudRain,
-      color: theme.id === 'tundra' ? 'text-[#E0F2FE]' : 'text-[#38BDF8]',
+      label: rainLabel,
+      Icon: isSnow ? Snowflake : CloudRain,
+      color: isSnow ? 'text-[#E0F2FE]' : theme.id === 'volcano' ? 'text-[#FB923C]' : 'text-[#38BDF8]',
     });
   }
   if (activeWeather?.isHeatwave) {
@@ -299,11 +425,42 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
             )}
             <span>Live Arena Map</span>
           </button>
-          {!expanded && (
-            <span className="text-[11px] text-[#64748B]">
-              (Hidden to avoid spoilers)
-            </span>
+
+          {expanded && (
+            <div
+              role="group"
+              aria-label="Live Arena Map phase timing"
+              className="inline-flex items-center rounded-md border border-[#2A3441] bg-[#0F1419]/90 p-0.5 shrink-0"
+            >
+              <button
+                type="button"
+                onClick={() => setPhaseViewMode('start')}
+                aria-pressed={phaseViewMode === 'start'}
+                className={`px-2 py-0.5 text-[11px] font-semibold rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  phaseViewMode === 'start'
+                    ? 'bg-[#D4AF37] text-[#0F1419]'
+                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                }`}
+                title="Show tribute positions at the beginning of this phase (no spoilers)"
+              >
+                Start of Phase
+              </button>
+              <button
+                type="button"
+                onClick={() => setPhaseViewMode('end')}
+                aria-pressed={phaseViewMode === 'end'}
+                className={`px-2 py-0.5 text-[11px] font-semibold rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  phaseViewMode === 'end'
+                    ? 'bg-[#D4AF37] text-[#0F1419]'
+                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                }`}
+                title="Show tribute positions and blended activity highlights by the end of this phase"
+              >
+                End of Phase
+              </button>
+            </div>
           )}
+
           {expanded && hasTruncatedRegion && (
             <button
               type="button"
@@ -362,7 +519,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
         </div>
       </div>
 
-      {/* 4-Region Tactical Grid (collapsed by default) */}
+      {/* 4-Region Tactical Grid */}
       {expanded && (
         <div className="relative z-10 space-y-2.5">
           {theme.id !== 'classic' && (
@@ -418,7 +575,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                 0,
                 inRegion.length - displayedTributes.length
               );
-              const teamsInRegion = teams.filter((tm) => tm.location === reg.id);
+              const teamsInRegion = activeTeams.filter((tm) => tm.location === reg.id);
               const solosInRegion = inRegion.filter((t) => !t.teamLeaderName);
               const isFinalOuterHazard =
                 Boolean(activeWeather?.isFinalEvent) && reg.id !== 'cornucopia';
@@ -498,11 +655,15 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                   {inRegion.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {displayedTributes.map((t) => {
-                        const glowColors = tributeGlowsById?.get(t.id) ?? [];
+                        const glowColors = activeGlowsById?.get(t.id) ?? [];
+                        const activeColor = t.teamColor ?? t.nameColor;
                         const cardGlow = getCardGlowPresentation(glowColors, {
                           neutralClass: 'border-[#2A3441]/80 bg-[#131920]/85',
+                          tributeColor: activeColor,
                         });
-                        const avatarGlow = getAvatarGlowPresentation(glowColors);
+                        const avatarGlow = getAvatarGlowPresentation(glowColors, {
+                          tributeColor: activeColor,
+                        });
                         const tooltip = formatGlowTooltip(
                           t.name,
                           t.district,
@@ -519,34 +680,36 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                             onClick={(e) => {
                               if (!onInspectTribute) return;
                               e.stopPropagation();
-                              onInspectTribute(t.id);
+                              onInspectTribute(t.id, t);
                             }}
                             onKeyDown={(e) => {
                               if (!onInspectTribute) return;
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault();
                                 e.stopPropagation();
-                                onInspectTribute(t.id);
+                                onInspectTribute(t.id, t);
                               }
                             }}
                             className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border text-[11px] text-[#E6ECF2] transition-colors max-w-full ${cardGlow.className} ${
                               onInspectTribute
-                                ? 'hover:border-[#D4AF37]/70 cursor-pointer'
+                                ? 'hover:brightness-110 cursor-pointer'
                                 : ''
                             }`}
                           >
                             <TributeAvatar
                               src={t.avatarUrl}
                               name={t.name}
+                              nameColor={activeColor}
                               size="xs"
                               showFallback
                               style={avatarGlow.style}
                               className={`!w-4 !h-4 !text-[8px] ${avatarGlow.className}`}
                             />
                             <span
-                              className={`truncate font-medium ${
+                              className={`truncate font-semibold ${
                                 showAllTributes ? 'max-w-[140px]' : 'max-w-[92px]'
                               }`}
+                              style={activeColor ? { color: activeColor } : undefined}
                             >
                               {t.name}
                             </span>

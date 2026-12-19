@@ -10,6 +10,7 @@ export interface SeasonTributeRecord {
   name: string;
   lastDistrict: number;
   avatarUrl?: string;
+  nameColor?: string;
   pronouns?: Pronouns;
   str?: number;
   dex?: number;
@@ -419,6 +420,7 @@ export function recordCompletedGameToSeason(
       existing.name = t.name;
       existing.lastDistrict = t.district;
       existing.avatarUrl = t.avatarUrl;
+      if (t.nameColor) existing.nameColor = t.nameColor;
       existing.pronouns = t.pronouns;
       existing.str = t.initialStr;
       existing.dex = t.initialDex;
@@ -528,6 +530,7 @@ export function recordCompletedGameToSeason(
         name: t.name,
         lastDistrict: t.district,
         avatarUrl: t.avatarUrl,
+        nameColor: t.nameColor,
         pronouns: t.pronouns,
         str: t.initialStr,
         dex: t.initialDex,

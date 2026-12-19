@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 interface TributeAvatarProps {
   src?: string;
   name: string;
+  nameColor?: string;
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
   className?: string;
   style?: React.CSSProperties;
@@ -27,15 +28,17 @@ const FALLBACK_TEXT_CLASSES: Record<NonNullable<TributeAvatarProps['size']>, str
 };
 
 function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
+  const clean = name.trim();
+  if (!clean) return '?';
+  const letters = clean.replace(/\s+/g, '');
+  if (letters.length <= 2) return letters.toUpperCase();
+  return letters.slice(0, 2).toUpperCase();
 }
 
 export const TributeAvatar: React.FC<TributeAvatarProps> = ({
   src,
   name,
+  nameColor,
   size = 'sm',
   className = '',
   style,
@@ -48,12 +51,24 @@ export const TributeAvatar: React.FC<TributeAvatarProps> = ({
     setFailed(false);
   }, [src]);
 
+  const effectiveColor = !grayscale && nameColor ? nameColor : undefined;
+  const fallbackStyle: React.CSSProperties = {
+    ...(effectiveColor
+      ? { color: effectiveColor, borderColor: effectiveColor }
+      : {}),
+    ...style,
+  };
+  const imgStyle: React.CSSProperties = {
+    ...(effectiveColor ? { borderColor: effectiveColor } : {}),
+    ...style,
+  };
+
   if (!src || failed) {
     if (!showFallback) return null;
     return (
       <span
         aria-hidden="true"
-        style={style}
+        style={fallbackStyle}
         className={`${SIZE_CLASSES[size]} ${FALLBACK_TEXT_CLASSES[size]} rounded-full inline-flex items-center justify-center font-mono font-bold tracking-tight border border-[#2A3441] shrink-0 bg-[#131920] text-[#CBD5E1] select-none ${
           grayscale ? 'grayscale opacity-65' : ''
         } ${className}`}
@@ -69,7 +84,7 @@ export const TributeAvatar: React.FC<TributeAvatarProps> = ({
       alt={name}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
-      style={style}
+      style={imgStyle}
       className={`${SIZE_CLASSES[size]} rounded-full object-cover object-center border border-[#2A3441] shrink-0 bg-[#0F1419] ${
         grayscale ? 'grayscale opacity-75' : ''
       } ${className}`}

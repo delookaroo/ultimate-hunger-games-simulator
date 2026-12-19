@@ -190,7 +190,14 @@ export function pv(
   return party.length === 1 ? singular : plural;
 }
 
-const PLURAL_WEAPON_IDS = new Set(['daggers', 'throwing_axes', 'chakram', 'fists']);
+const PLURAL_WEAPON_IDS = new Set([
+  'daggers',
+  'throwing_axes',
+  'chakram',
+  'fists',
+  'cinder_bolas',
+  'crystal_kunai',
+]);
 
 export function formatWeaponWithArticle(weaponId: string): string {
   const wep = WEAPONS[weaponId];
@@ -222,9 +229,51 @@ export function getCombatStatValue(t: TributeState): number {
 
 export function getCombatScore(t: TributeState): number {
   const stat = getCombatStatValue(t);
-  const wTier = WEAPONS[t.weaponId]?.tier ?? 0;
+  const w = WEAPONS[t.weaponId];
+  const wTier = w?.tier ?? 0;
   const aTier = ARMORS[t.armorId]?.tier ?? 0;
-  return stat + wTier + aTier;
+  const honingBonus =
+    t.hasObsidianHoning && w && w.id !== 'fists' && w.style === 'melee' ? 1 : 0;
+  return stat + wTier + aTier + honingBonus;
+}
+
+/**
+ * Returns matchup-specific combat score bonuses from non-classic biome weapon traits
+ * and biome-crafted combat gear (Classic arena weapons have no biomeTrait, so bonus is 0).
+ */
+export function getMatchupWeaponTraitBonus(
+  attacker: TributeState,
+  defender: TributeState
+): number {
+  const attWep = WEAPONS[attacker.weaponId];
+  const defWep = WEAPONS[defender.weaponId];
+  const defArmorTier = ARMORS[defender.armorId]?.tier ?? 0;
+  let bonus = 0;
+
+  const trait = attWep?.biomeTrait;
+  if (trait === 'armor_pierce' || trait === 'sunder') {
+    if (defArmorTier >= 1) bonus += 1;
+  } else if (trait === 'shock') {
+    if (defArmorTier >= 2) bonus += 1;
+  } else if (trait === 'reach') {
+    if (!defWep || (defWep.style !== 'ranged' && defWep.biomeTrait !== 'reach')) {
+      bonus += 1;
+    }
+  } else if (trait === 'ambush') {
+    if (activeArenaStealthBonus >= 0.05 || defArmorTier === 0) {
+      bonus += 1;
+    }
+  } else if (trait === 'stagger') {
+    if (defender.dex > attacker.dex) {
+      bonus += 1;
+    }
+  }
+
+  if (attacker.hasShockCoil && trait !== 'shock' && defArmorTier >= 2) {
+    bonus += 1;
+  }
+
+  return bonus;
 }
 
 export function chooseBestWeaponFromPool(

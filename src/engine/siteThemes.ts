@@ -1,5 +1,13 @@
-// 40 Website Themes (Default + 8 Auto-Equipping Holiday Themes + 31 Achievement-Unlocked Themes)
-// Changes both full color palettes and typography (display, sans, mono fonts) dynamically.
+import {
+  ArenaThemeId,
+  SimulationConfig,
+  TributesPerDistrict,
+  getDefaultDonationThreshold,
+  getDefaultSimulationConfig,
+} from './types';
+
+// 48 Website Themes (Default + 8 Auto-Equipping Holiday Themes + 13 Biome-Completion Arena Themes + 26 Achievement-Unlocked Themes)
+// Changes both full color palettes, typography (display, sans, mono fonts), and theme-specific chronicle symbols dynamically.
 
 export type SiteThemeGroup =
   | 'default'
@@ -33,7 +41,8 @@ export interface SiteThemeDefinition {
   name: string;
   subtitle: string;
   group: SiteThemeGroup;
-  requiredAchievements: number; // 0 = unlocked by default
+  requiredAchievements: number; // 0 = unlocked by default (unless requiredCompletedBiome is set)
+  requiredCompletedBiome?: ArenaThemeId; // Unlocked by completing a game in this arena biome
   holidayId?: HolidayId;
   holidayDateHint?: string;
   displayFont: string;
@@ -97,21 +106,158 @@ export function getLocalDateKey(date: Date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
-export function getActiveHolidayThemeIdForDate(date: Date = new Date()): string | null {
+export function getActiveHolidayIdForDate(date: Date = new Date()): HolidayId | null {
   const year = date.getFullYear();
   const month = date.getMonth() + 1; // 1..12
   const day = date.getDate();
 
-  if (month === 1 && day === 1) return 'holiday_new_years';
-  if (month === 2 && day === 14) return 'holiday_valentines';
-  if (month === 3 && day === 17) return 'holiday_st_patricks';
+  if (month === 1 && day === 1) return 'new_years';
+  if (month === 2 && day === 14) return 'valentines';
+  if (month === 3 && day === 17) return 'st_patricks';
   const easter = getEasterSunday(year);
-  if (month === easter.month && day === easter.day) return 'holiday_easter';
-  if (month === 7 && day === 4) return 'holiday_fourth_of_july';
-  if (month === 10 && day === 31) return 'holiday_halloween';
-  if (month === 11 && day === getThanksgivingDay(year)) return 'holiday_thanksgiving';
-  if (month === 12 && day === 25) return 'holiday_christmas';
+  if (month === easter.month && day === easter.day) return 'easter';
+  if (month === 7 && day === 4) return 'fourth_of_july';
+  if (month === 10 && day === 31) return 'halloween';
+  if (month === 11 && day === getThanksgivingDay(year)) return 'thanksgiving';
+  if (month === 12 && day === 25) return 'christmas';
   return null;
+}
+
+export function getActiveHolidayThemeIdForDate(date: Date = new Date()): string | null {
+  const holidayId = getActiveHolidayIdForDate(date);
+  return holidayId ? `holiday_${holidayId}` : null;
+}
+
+export function getHolidayDefaultSimulationConfig(
+  tributesPerDistrict: TributesPerDistrict = 2,
+  date: Date = new Date()
+): { config: SimulationConfig; holidayId: HolidayId | null; holidayLabel: string | null } {
+  const base = getDefaultSimulationConfig(tributesPerDistrict);
+  const holidayId = getActiveHolidayIdForDate(date);
+  if (!holidayId) {
+    return { config: base, holidayId: null, holidayLabel: null };
+  }
+
+  const baseDonation = getDefaultDonationThreshold(tributesPerDistrict, false);
+
+  switch (holidayId) {
+    case 'christmas':
+      return {
+        holidayId,
+        holidayLabel: 'Christmas',
+        config: {
+          ...base,
+          activePresetId: 'holiday_christmas',
+          arenaThemeId: 'tundra',
+          arenaThemeSelection: 'tundra',
+          donationThreshold: Math.max(40, baseDonation - 20),
+          rainChance: 25,
+          weatherEventChance: 20,
+          persuasionRateMultiplier: 1.5,
+        },
+      };
+    case 'valentines':
+      return {
+        holidayId,
+        holidayLabel: "Valentine's Day",
+        config: {
+          ...base,
+          activePresetId: 'holiday_valentines',
+          arenaThemeId: 'archipelago',
+          arenaThemeSelection: 'archipelago',
+          romanceRateMultiplier: 4,
+          horninessChance: 65,
+          persuasionRateMultiplier: 2,
+        },
+      };
+    case 'fourth_of_july':
+      return {
+        holidayId,
+        holidayLabel: 'Fourth of July',
+        config: {
+          ...base,
+          activePresetId: 'holiday_fourth_of_july',
+          arenaThemeId: 'volcano',
+          arenaThemeSelection: 'volcano',
+          eventChance: 20,
+          thunderstormChance: 40,
+          biomeTwistIntensity: 'intense',
+        },
+      };
+    case 'st_patricks':
+      return {
+        holidayId,
+        holidayLabel: "St. Patrick's Day",
+        config: {
+          ...base,
+          activePresetId: 'holiday_st_patricks',
+          arenaThemeId: 'jungle',
+          arenaThemeSelection: 'jungle',
+          rainChance: 25,
+          randomEncounterChance: 15,
+          teamOddsMultiplier: 2,
+          donationThreshold: Math.max(40, baseDonation - 10),
+        },
+      };
+    case 'halloween':
+      return {
+        holidayId,
+        holidayLabel: 'Halloween',
+        config: {
+          ...base,
+          activePresetId: 'holiday_halloween',
+          arenaThemeId: 'moor',
+          arenaThemeSelection: 'moor',
+          bloodMoonChance: 15,
+          predatorMultiplier: 1.5,
+          betrayalRateMultiplier: 4,
+          weatherEventChance: 20,
+        },
+      };
+    case 'thanksgiving':
+      return {
+        holidayId,
+        holidayLabel: 'Thanksgiving',
+        config: {
+          ...base,
+          activePresetId: 'holiday_thanksgiving',
+          arenaThemeId: 'classic',
+          arenaThemeSelection: 'classic',
+          eventChance: 15,
+          teamOddsMultiplier: 2,
+          persuasionRateMultiplier: 2,
+        },
+      };
+    case 'easter':
+      return {
+        holidayId,
+        holidayLabel: 'Easter',
+        config: {
+          ...base,
+          activePresetId: 'holiday_easter',
+          arenaThemeId: 'classic',
+          arenaThemeSelection: 'classic',
+          randomEncounterChance: 20,
+          donationThreshold: Math.max(40, baseDonation - 15),
+        },
+      };
+    case 'new_years':
+      return {
+        holidayId,
+        holidayLabel: "New Year's Day",
+        config: {
+          ...base,
+          activePresetId: 'holiday_new_years',
+          arenaThemeId: 'biodome',
+          arenaThemeSelection: 'biodome',
+          preGameTrainingEnabled: true,
+          donationThreshold: getDefaultDonationThreshold(tributesPerDistrict, true),
+          eventChance: 15,
+          capitolBountyOdds: 'high',
+          biomeTwistIntensity: 'standard',
+        },
+      };
+  }
 }
 
 export const SITE_THEMES: SiteThemeDefinition[] = [
@@ -896,13 +1042,14 @@ export const SITE_THEMES: SiteThemeDefinition[] = [
     },
   },
 
-  // 20..24: The 5 Arena Biomes
+  // ==================== 13 ARENA BIOME THEMES (UNLOCK BY COMPLETING A GAME IN THAT BIOME) ====================
   {
     id: 'classic_arena',
     name: 'Classic Arena',
     subtitle: 'Temperate pine woodland, meadow moss & sunlit cornucopia gold',
     group: 'arenas',
-    requiredAchievements: 45,
+    requiredAchievements: 0,
+    requiredCompletedBiome: 'classic',
     displayFont: '"Merriweather", Georgia, serif',
     sansFont: '"Source Sans 3", system-ui, sans-serif',
     monoFont: '"JetBrains Mono", monospace',
@@ -929,7 +1076,8 @@ export const SITE_THEMES: SiteThemeDefinition[] = [
     name: 'Desert Arena',
     subtitle: 'Scorched sandstone canyon, molten ochre & oasis turquoise',
     group: 'arenas',
-    requiredAchievements: 50,
+    requiredAchievements: 0,
+    requiredCompletedBiome: 'desert',
     displayFont: '"Cinzel", Georgia, serif',
     sansFont: '"Outfit", system-ui, sans-serif',
     monoFont: '"JetBrains Mono", monospace',
@@ -956,7 +1104,8 @@ export const SITE_THEMES: SiteThemeDefinition[] = [
     name: 'Tundra Arena',
     subtitle: 'Subzero glacier night, frosted sky crystal & aurora ice',
     group: 'arenas',
-    requiredAchievements: 55,
+    requiredAchievements: 0,
+    requiredCompletedBiome: 'tundra',
     displayFont: '"Montserrat", system-ui, sans-serif',
     sansFont: '"Nunito", system-ui, sans-serif',
     monoFont: '"JetBrains Mono", monospace',
@@ -983,7 +1132,8 @@ export const SITE_THEMES: SiteThemeDefinition[] = [
     name: 'Jungle Arena',
     subtitle: 'Emerald rainforest shadow, bioluminescent canopy & wild orchid',
     group: 'arenas',
-    requiredAchievements: 60,
+    requiredAchievements: 0,
+    requiredCompletedBiome: 'jungle',
     displayFont: '"Abril Fatface", Georgia, serif',
     sansFont: '"DM Sans", system-ui, sans-serif',
     monoFont: '"JetBrains Mono", monospace',
@@ -1010,7 +1160,8 @@ export const SITE_THEMES: SiteThemeDefinition[] = [
     name: 'Ruins Arena',
     subtitle: 'Shattered concrete dusk, hazard caution amber & fractured steel',
     group: 'arenas',
-    requiredAchievements: 65,
+    requiredAchievements: 0,
+    requiredCompletedBiome: 'ruins',
     displayFont: '"Oswald", system-ui, sans-serif',
     sansFont: '"Space Grotesk", system-ui, sans-serif',
     monoFont: '"JetBrains Mono", monospace',
@@ -1030,6 +1181,230 @@ export const SITE_THEMES: SiteThemeDefinition[] = [
       textSecondary: '#C2C6D1',
       textMuted: '#8F95A6',
       textDim: '#626878',
+    },
+  },
+  {
+    id: 'volcano_arena',
+    name: 'Volcanic Caldera',
+    subtitle: 'Obsidian basalt crust, molten magma orange & sulfurous cinder',
+    group: 'arenas',
+    requiredAchievements: 0,
+    requiredCompletedBiome: 'volcano',
+    displayFont: '"Cinzel", Georgia, serif',
+    sansFont: '"Space Grotesk", system-ui, sans-serif',
+    monoFont: '"JetBrains Mono", monospace',
+    googleFontsQuery: 'family=Space+Grotesk:wght@400;500;600;700',
+    palette: {
+      bg: '#140B09',
+      surface: '#21120E',
+      surfaceAlt: '#1A0E0B',
+      surfaceElevated: '#301A14',
+      border: '#52291E',
+      accent: '#FF5A1F',
+      accentHover: '#FF7D4D',
+      accentFg: '#140804',
+      accentSoftText: '#FDE047',
+      textStrong: '#FFF7ED',
+      text: '#F7E7DF',
+      textSecondary: '#DFC1B4',
+      textMuted: '#B38D7D',
+      textDim: '#7D5C4F',
+    },
+  },
+  {
+    id: 'archipelago_arena',
+    name: 'Clockwork Archipelago',
+    subtitle: 'Abyssal coral lagoon, burnished clockwork brass & sunlit seafoam',
+    group: 'arenas',
+    requiredAchievements: 0,
+    requiredCompletedBiome: 'archipelago',
+    displayFont: '"Playfair Display", Georgia, serif',
+    sansFont: '"Raleway", system-ui, sans-serif',
+    monoFont: '"JetBrains Mono", monospace',
+    googleFontsQuery: 'family=Playfair+Display:wght@600;700&family=Raleway:wght@400;500;600;700',
+    palette: {
+      bg: '#07171E',
+      surface: '#0E242E',
+      surfaceAlt: '#0A1C24',
+      surfaceElevated: '#153442',
+      border: '#224F63',
+      accent: '#14B8A6',
+      accentHover: '#2DD4BF',
+      accentFg: '#041C1B',
+      accentSoftText: '#FDE68A',
+      textStrong: '#F0FDFA',
+      text: '#DBF5F2',
+      textSecondary: '#A8D8D6',
+      textMuted: '#73AEB0',
+      textDim: '#4A7F85',
+    },
+  },
+  {
+    id: 'bayou_arena',
+    name: 'Flooded Bayou',
+    subtitle: 'Moonlit cypress mire, willow-wisp chartreuse & Spanish moss shadow',
+    group: 'arenas',
+    requiredAchievements: 0,
+    requiredCompletedBiome: 'bayou',
+    displayFont: '"Merriweather", Georgia, serif',
+    sansFont: '"DM Sans", system-ui, sans-serif',
+    monoFont: '"JetBrains Mono", monospace',
+    googleFontsQuery: 'family=Merriweather:wght@700&family=DM+Sans:wght@400;500;700',
+    palette: {
+      bg: '#0B1410',
+      surface: '#13211B',
+      surfaceAlt: '#0F1A15',
+      surfaceElevated: '#1C3027',
+      border: '#2D4A3D',
+      accent: '#84CC16',
+      accentHover: '#A3E635',
+      accentFg: '#0A1704',
+      accentSoftText: '#BEF264',
+      textStrong: '#F5FDF5',
+      text: '#DFEBE1',
+      textSecondary: '#B5CCB9',
+      textMuted: '#82A188',
+      textDim: '#56735C',
+    },
+  },
+  {
+    id: 'cavern_arena',
+    name: 'Bioluminescent Caverns',
+    subtitle: 'Subterranean slate indigo, glowing crystal cyan & fungal amethyst',
+    group: 'arenas',
+    requiredAchievements: 0,
+    requiredCompletedBiome: 'cavern',
+    displayFont: '"Rajdhani", system-ui, sans-serif',
+    sansFont: '"Outfit", system-ui, sans-serif',
+    monoFont: '"JetBrains Mono", monospace',
+    googleFontsQuery: 'family=Rajdhani:wght@600;700&family=Outfit:wght@400;500;600;700',
+    palette: {
+      bg: '#090D1C',
+      surface: '#111830',
+      surfaceAlt: '#0D1326',
+      surfaceElevated: '#1A2447',
+      border: '#2B3A6E',
+      accent: '#22D3EE',
+      accentHover: '#67E8F9',
+      accentFg: '#061521',
+      accentSoftText: '#E879F9',
+      textStrong: '#F2FAFF',
+      text: '#DFEAF7',
+      textSecondary: '#B5C8E3',
+      textMuted: '#7E98BF',
+      textDim: '#51698F',
+    },
+  },
+  {
+    id: 'alpine_arena',
+    name: 'High-Altitude Alpine',
+    subtitle: 'Thin-air granite ridge, glacier cobalt & crisp summit alpenglow',
+    group: 'arenas',
+    requiredAchievements: 0,
+    requiredCompletedBiome: 'alpine',
+    displayFont: '"Montserrat", system-ui, sans-serif',
+    sansFont: '"Source Sans 3", system-ui, sans-serif',
+    monoFont: '"JetBrains Mono", monospace',
+    googleFontsQuery: 'family=Montserrat:wght@600;700&family=Source+Sans+3:wght@400;600;700',
+    palette: {
+      bg: '#0E141D',
+      surface: '#172130',
+      surfaceAlt: '#121A26',
+      surfaceElevated: '#223147',
+      border: '#354B6B',
+      accent: '#60A5FA',
+      accentHover: '#93C5FD',
+      accentFg: '#071324',
+      accentSoftText: '#FDE68A',
+      textStrong: '#F8FBFF',
+      text: '#E4EDF7',
+      textSecondary: '#C0D1E6',
+      textMuted: '#8CA3BF',
+      textDim: '#5C738F',
+    },
+  },
+  {
+    id: 'biodome_arena',
+    name: 'Sunken Glass Biodome',
+    subtitle: 'Pressurized seafloor glass, hydroponic emerald & control-grid cyan',
+    group: 'arenas',
+    requiredAchievements: 0,
+    requiredCompletedBiome: 'biodome',
+    displayFont: '"Chakra Petch", system-ui, sans-serif',
+    sansFont: '"IBM Plex Sans", system-ui, sans-serif',
+    monoFont: '"Share Tech Mono", monospace',
+    googleFontsQuery: 'family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Share+Tech+Mono',
+    palette: {
+      bg: '#07131A',
+      surface: '#0E202B',
+      surfaceAlt: '#0A1922',
+      surfaceElevated: '#152F3F',
+      border: '#224C63',
+      accent: '#34D399',
+      accentHover: '#6EE7B7',
+      accentFg: '#041C14',
+      accentSoftText: '#67E8F9',
+      textStrong: '#F2FFFA',
+      text: '#DCF2EE',
+      textSecondary: '#B0D6D4',
+      textMuted: '#78A8AA',
+      textDim: '#4B787D',
+    },
+  },
+  {
+    id: 'moor_arena',
+    name: 'Haunted Autumn Moor',
+    subtitle: 'Windswept heather fog, phantom amethyst & rusted copper moon',
+    group: 'arenas',
+    requiredAchievements: 0,
+    requiredCompletedBiome: 'moor',
+    displayFont: '"Cormorant Garamond", Georgia, serif',
+    sansFont: '"Lato", system-ui, sans-serif',
+    monoFont: '"JetBrains Mono", monospace',
+    googleFontsQuery: 'family=Cormorant+Garamond:wght@600;700&family=Lato:wght@400;700',
+    palette: {
+      bg: '#131018',
+      surface: '#1F1A26',
+      surfaceAlt: '#191520',
+      surfaceElevated: '#2D2638',
+      border: '#473D57',
+      accent: '#C084FC',
+      accentHover: '#D8B4FE',
+      accentFg: '#150B21',
+      accentSoftText: '#FDBA74',
+      textStrong: '#FAF5FF',
+      text: '#ECE4F5',
+      textSecondary: '#CDC0DB',
+      textMuted: '#9B8CAD',
+      textDim: '#6B5D7D',
+    },
+  },
+  {
+    id: 'savanna_arena',
+    name: 'Scorched Savanna',
+    subtitle: 'Acacia dusk umber, wildfire terracotta & golden Serengeti grass',
+    group: 'arenas',
+    requiredAchievements: 0,
+    requiredCompletedBiome: 'savanna',
+    displayFont: '"Oswald", system-ui, sans-serif',
+    sansFont: '"Barlow", system-ui, sans-serif',
+    monoFont: '"JetBrains Mono", monospace',
+    googleFontsQuery: 'family=Oswald:wght@500;600;700&family=Barlow:wght@400;500;600;700',
+    palette: {
+      bg: '#1A120A',
+      surface: '#291C10',
+      surfaceAlt: '#21160D',
+      surfaceElevated: '#3B2817',
+      border: '#5C3E24',
+      accent: '#EA580C',
+      accentHover: '#F97316',
+      accentFg: '#FFF8F0',
+      accentSoftText: '#FDE047',
+      textStrong: '#FFFBF2',
+      text: '#F5E9D6',
+      textSecondary: '#DEC7A8',
+      textMuted: '#B39674',
+      textDim: '#82694D',
     },
   },
 
@@ -1241,14 +1616,19 @@ export function getSiteThemeById(id: string | null | undefined): SiteThemeDefini
 
 export function isSiteThemeUnlocked(
   theme: SiteThemeDefinition,
-  unlockedAchievementCount: number
+  unlockedAchievementCount: number,
+  completedBiomes: ArenaThemeId[] = []
 ): boolean {
+  if (theme.requiredCompletedBiome) {
+    return completedBiomes.includes(theme.requiredCompletedBiome);
+  }
   return unlockedAchievementCount >= theme.requiredAchievements;
 }
 
 export function loadInitialSiteThemeId(
   unlockedAchievementCount: number,
-  now: Date = new Date()
+  now: Date = new Date(),
+  completedBiomes: ArenaThemeId[] = []
 ): string {
   const todayKey = getLocalDateKey(now);
   const holidayThemeId = getActiveHolidayThemeIdForDate(now);
@@ -1267,7 +1647,7 @@ export function loadInitialSiteThemeId(
   if (holidayThemeId) {
     if (stored?.overrodeHolidayOnDate === todayKey && stored.themeId) {
       const candidate = getSiteThemeById(stored.themeId);
-      if (isSiteThemeUnlocked(candidate, unlockedAchievementCount)) {
+      if (isSiteThemeUnlocked(candidate, unlockedAchievementCount, completedBiomes)) {
         return candidate.id;
       }
     }
@@ -1276,7 +1656,7 @@ export function loadInitialSiteThemeId(
 
   if (stored?.themeId) {
     const candidate = getSiteThemeById(stored.themeId);
-    if (isSiteThemeUnlocked(candidate, unlockedAchievementCount)) {
+    if (isSiteThemeUnlocked(candidate, unlockedAchievementCount, completedBiomes)) {
       return candidate.id;
     }
   }

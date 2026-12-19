@@ -2910,6 +2910,10 @@ function exposeAndFinalizeAffair(
             ...exposedByWitnesses.map((w) => w.id),
           ])
         ),
+        breakupLeftIds: Array.from(
+          new Set([affairPartner.id, ...unconvinced.map((u) => u.id)])
+        ),
+        breakupStayedIds: [cheater.id, ...convinced.map((c) => c.id)],
       });
       return;
     }
@@ -3131,11 +3135,34 @@ function exposeAndFinalizeAffair(
     affairText = `${partnerA.name} and ${partnerB.name} are caught in a heated affair after nightfall, bringing the prior romance to a bitter end.`;
   }
 
+  const affairBreakupLeftIds: string[] = [];
+  const affairBreakupStayedIds: string[] = [];
+  if (oldPartnersA.length > 0) {
+    if (kickedOutOfMultiA) {
+      affairBreakupStayedIds.push(...oldPartnersA.map((p) => p.id));
+    } else {
+      affairBreakupLeftIds.push(...oldPartnersA.map((p) => p.id));
+    }
+  }
+  if (oldPartnersB.length > 0) {
+    if (kickedOutOfMultiB) {
+      affairBreakupStayedIds.push(...oldPartnersB.map((p) => p.id));
+    } else {
+      affairBreakupLeftIds.push(...oldPartnersB.map((p) => p.id));
+    }
+  }
+
   logs.push({
     id: nextId('log'),
     category: 'social',
     text: affairText + affairRomanceCtx.messageNote,
     involvedIds,
+    ...(affairBreakupLeftIds.length > 0
+      ? { breakupLeftIds: Array.from(new Set(affairBreakupLeftIds)) }
+      : {}),
+    ...(affairBreakupStayedIds.length > 0
+      ? { breakupStayedIds: Array.from(new Set(affairBreakupStayedIds)) }
+      : {}),
   });
 
   awardLoverKillerRomanceSpotlightIfApplicable(state, partnerA, partnerB, logs, finalizedRom);
@@ -3864,7 +3891,7 @@ function resolveSecretAffairStealthCheck(
         for (const bp of betrayedGroup) {
           justBrokeUpPairs?.add(pairKey(exposedCheater.id, bp.id));
         }
-        removeTributeFromActiveRomance(
+        const splitRomRes = removeTributeFromActiveRomance(
           state,
           exposedCheater,
           phaseLabel,
@@ -3886,6 +3913,12 @@ function resolveSecretAffairStealthCheck(
             unconvincedPartner.id,
             ...exposedBy.map((w) => w.id),
           ],
+          breakupLeftIds: splitRomRes.romanceContinued
+            ? [exposedCheater.id]
+            : [exposedCheater.id, ...betrayedGroup.map((b) => b.id)],
+          breakupStayedIds: splitRomRes.romanceContinued
+            ? betrayedGroup.map((b) => b.id)
+            : [],
         });
         exonerateAffairWhistleblowers(
           state,
@@ -4368,6 +4401,10 @@ export function processNightBreakupsForTributes(
               ? `Unable to forgive ${injPartner.name} for accidentally injuring ${bp.obj} in battle, ${breaker.name} breaks up with ${pp.obj}—and bitterness turns into hatred.`
               : `Shaken after ${injPartner.name} accidentally injured ${bp.obj} in battle, ${breaker.name} decides to break up with ${pp.obj} tonight.`,
           involvedIds: [breaker.id, ...partners.map((p) => p.id)],
+          breakupLeftIds: res.romanceContinued
+            ? [breaker.id]
+            : [breaker.id, ...partners.map((p) => p.id)],
+          breakupStayedIds: res.romanceContinued ? partners.map((p) => p.id) : [],
         });
         continue;
       }
@@ -4462,6 +4499,7 @@ export function processNightBreakupsForTributes(
               `Growing distant while apart from ${partner.name}, ${breaker.name} lets go of their relationship.`,
             ]),
         involvedIds: [breaker.id, partner.id],
+        breakupLeftIds: [breaker.id, partner.id],
       });
     } else {
       let multiBreakupText: string;
@@ -4477,6 +4515,10 @@ export function processNightBreakupsForTributes(
         category: 'social',
         text: multiBreakupText,
         involvedIds: [breaker.id, ...partners.map((p) => p.id)],
+        breakupLeftIds: res.romanceContinued
+          ? [breaker.id]
+          : [breaker.id, ...partners.map((p) => p.id)],
+        breakupStayedIds: res.romanceContinued ? partners.map((p) => p.id) : [],
       });
     }
   }
@@ -4556,6 +4598,7 @@ export function processNightBreakupsForTributes(
         category: 'social',
         text: `${breaker.name} and ${dumped.name} mutually agree to end their secret affair quietly, parting with no hard feelings and keeping it hidden.`,
         involvedIds: [breaker.id, dumped.id],
+        breakupLeftIds: [breaker.id, dumped.id],
       });
       continue;
     }
@@ -4572,6 +4615,7 @@ export function processNightBreakupsForTributes(
         category: 'social',
         text: `${breaker.name} decides to break off ${getPronouns(breaker).poss} secret relationship with ${dumped.name} before it ever goes public.`,
         involvedIds: [breaker.id, dumped.id],
+        breakupLeftIds: [breaker.id, dumped.id],
       });
       continue;
     }
@@ -4609,6 +4653,7 @@ export function processNightBreakupsForTributes(
           `Ending the covert fling, ${breaker.name} breaks up ${getPronouns(breaker).poss} secret affair with ${dumped.name}; ${dumped.name} stays silent, so ${cheatedNames} never ${pv(allCheatedPartners, 'learns', 'learn')} of the betrayal.`,
         ]),
         involvedIds: [breaker.id, dumped.id],
+        breakupLeftIds: [breaker.id, dumped.id],
       });
       continue;
     }
@@ -4628,6 +4673,8 @@ export function processNightBreakupsForTributes(
     }
 
     // Dumped affair partner reveals the affair to present cheated partners!
+    const revealBreakupLeftIds: string[] = [];
+    const revealBreakupStayedIds: string[] = [];
     if (revealedOldBreakers.length > 0) {
       for (const op of revealedOldBreakers) {
         justBrokeUpPairs?.add(pairKey(breaker.id, op.id));
@@ -4654,7 +4701,7 @@ export function processNightBreakupsForTributes(
           op.cheatedByAffairIds.push(dumped.id);
         }
       }
-      removeTributeFromActiveRomance(
+      const revealResBreaker = removeTributeFromActiveRomance(
         state,
         breaker,
         phaseLabel,
@@ -4662,6 +4709,12 @@ export function processNightBreakupsForTributes(
         `${breaker.name} cheated on ${formatTributeNames(revealedOldBreakers)} with ${dumped.name} (revealed by ${dumped.name} after ${breaker.name} broke off the affair)`,
         'cheated'
       );
+      revealBreakupLeftIds.push(breaker.id);
+      if (revealResBreaker.romanceContinued) {
+        revealBreakupStayedIds.push(...revealedOldBreakers.map((p) => p.id));
+      } else {
+        revealBreakupLeftIds.push(...revealedOldBreakers.map((p) => p.id));
+      }
     }
 
     if (revealedOldDumpeds.length > 0) {
@@ -4690,7 +4743,7 @@ export function processNightBreakupsForTributes(
           op.cheatedByAffairIds.push(breaker.id);
         }
       }
-      removeTributeFromActiveRomance(
+      const revealResDumped = removeTributeFromActiveRomance(
         state,
         dumped,
         phaseLabel,
@@ -4698,6 +4751,12 @@ export function processNightBreakupsForTributes(
         `${dumped.name} cheated on ${formatTributeNames(revealedOldDumpeds)} with ${breaker.name} (revealed by ${dumped.name} after ${breaker.name} broke off the affair)`,
         'cheated'
       );
+      revealBreakupLeftIds.push(dumped.id);
+      if (revealResDumped.romanceContinued) {
+        revealBreakupStayedIds.push(...revealedOldDumpeds.map((p) => p.id));
+      } else {
+        revealBreakupLeftIds.push(...revealedOldDumpeds.map((p) => p.id));
+      }
     }
 
     updateTributePeaks(state, breaker);
@@ -4722,6 +4781,10 @@ export function processNightBreakupsForTributes(
         dumped.id,
         ...cheatedPartners.map((p) => p.id),
       ],
+      breakupLeftIds: Array.from(new Set([breaker.id, dumped.id, ...revealBreakupLeftIds])),
+      ...(revealBreakupStayedIds.length > 0
+        ? { breakupStayedIds: Array.from(new Set(revealBreakupStayedIds)) }
+        : {}),
     });
 
     for (const op of revealedOldBreakers) {
@@ -5053,6 +5116,12 @@ export function processNightEvilAffairLiesForTeam(
         involvedIds: claimedSelf
           ? [liar.id, victim.id, accused.id]
           : [liar.id, victim.id, accused.id, claimedPartner.id],
+        breakupLeftIds: falseRes.romanceContinued
+          ? [accused.id]
+          : [accused.id, ...accusedPartners.map((p) => p.id)],
+        breakupStayedIds: falseRes.romanceContinued
+          ? accusedPartners.map((p) => p.id)
+          : [],
       });
       awardSponsorSpotlight(
         state,
@@ -5673,6 +5742,12 @@ export function processNightRomanceForTeam(
                 ? `${seducer.name} tries to seduce ${target.name} behind ${toldNames}'s back, but ${target.name} refuses to take part in an affair and tells ${toldNames}. ${target.name} convinces them it happened, getting ${seducer.name} kicked out of the relationship while ${toldNames} stay together—and ${seducer.name} now hates ${target.name} for tattling!`
                 : `${seducer.name} tries to seduce ${target.name} behind ${oldPartner.name}'s back, but ${target.name} refuses to take part in an affair and tells ${oldPartner.name}. ${target.name} convinces ${oldPartner.name} it happened, ending ${seducer.name} and ${oldPartner.name}'s relationship—while ${seducer.name} now hates ${target.name} for tattling!`,
               involvedIds: [seducer.id, target.id, ...oldPartnersInTeam.map((p) => p.id)],
+              breakupLeftIds: attemptRes.romanceContinued
+                ? [seducer.id]
+                : [seducer.id, ...oldPartnersInTeam.map((p) => p.id)],
+              breakupStayedIds: attemptRes.romanceContinued
+                ? oldPartnersInTeam.map((p) => p.id)
+                : [],
             });
             for (const p of oldPartnersInTeam) {
               exonerateAffairWhistleblowers(state, p, seducer, target, logs);
@@ -7051,6 +7126,7 @@ function resolveSleepMurderWakeUpAndTrial(
     category: 'combat',
     text: wakeText + contextNote,
     involvedIds: [...attackerSide.map((a) => a.id), victim.id],
+    betrayerIds: attackerSide.map((a) => a.id),
   });
 
   recordBetrayal(state, {
@@ -7785,6 +7861,10 @@ export function processNightBetrayalForTeam(
           );
       if (betrayalChance <= 0 || !rollChance(betrayalChance)) continue;
 
+      const actorLogStartIdx = logs.length;
+      const actorBetrayalStartIdx = state.betrayalHistory.length;
+      let actorJoiningPartnerIds: string[] = [];
+      try {
     const profile = getBetrayalProfile(actor, currentMembers, team.leaderId, state);
 
     const actorPartnersOnTeam = getLivingPartners(state, actor).filter((p) =>
@@ -8350,6 +8430,8 @@ export function processNightBetrayalForTeam(
         summary: `${actor.name} ran away from ${leader.name}'s team in the night${partnerTail}.`,
         targets: [leader],
       });
+      tagLatestBetrayalPartners(partnersJoining);
+      actorJoiningPartnerIds = partnersJoining.map((p) => p.id);
 
       if (state.teams[team.id]) {
         state.teams[team.id].memberIds = remainingIds;
@@ -8486,6 +8568,7 @@ export function processNightBetrayalForTeam(
 
       // 20% chance the sleeping ally wakes up and fights back (with ally persuasion trial if others exist)
       if (rollChance(0.2)) {
+        actorJoiningPartnerIds = aliveProtectedForRun.map((p) => p.id);
         recordedSplitFactions = resolveSleepMurderWakeUpAndTrial(
           state,
           team,
@@ -9347,6 +9430,8 @@ export function processNightBetrayalForTeam(
               category: 'social',
               text: `${formatTributeNames(stayingPartners)} ${pv(stayingPartners, 'chooses', 'choose')} to stay with the team instead of leaving with ${target.name}, ending that bond as ${target.name} turns bitter toward ${stayingPartners.length === 1 ? getPronouns(stayingPartners[0]).obj : 'them'}.`,
               involvedIds: [target.id, ...stayingPartners.map((p) => p.id)],
+              breakupLeftIds: stayingPartners.map((p) => p.id),
+              breakupStayedIds: [target.id],
             });
           }
 
@@ -9520,6 +9605,12 @@ export function processNightBetrayalForTeam(
               category: 'social',
               text: `${formatTributeNames(stayingPartners)} ${pv(stayingPartners, 'chooses', 'choose')} to stay with the team instead of leaving with ${target.name}; their relationship is over, and ${target.name} now hates ${formatTributeNames(stayingPartners)} for staying behind.`,
               involvedIds: [...stayingPartners.map((p) => p.id), target.id],
+              breakupLeftIds:
+                stayingPartners.length >= 2
+                  ? [target.id]
+                  : [target.id, ...stayingPartners.map((p) => p.id)],
+              breakupStayedIds:
+                stayingPartners.length >= 2 ? stayingPartners.map((p) => p.id) : [],
             });
           } else {
             markBetrayalBlacklist([target.id], remainingIds, state, {
@@ -9640,6 +9731,8 @@ export function processNightBetrayalForTeam(
             summary: `${actor.name} failed to convince ${leader.name} to kill ${targetRef} and was banished${aliveProtectedForPlot.length > 0 ? ` with ${formatTributeNames(aliveProtectedForPlot)}` : ''}.`,
             targets: [target],
           });
+          tagLatestBetrayalPartners(aliveProtectedForPlot);
+          actorJoiningPartnerIds = aliveProtectedForPlot.map((p) => p.id);
           const loyalIds = currentMembers
             .filter((m) => !offenders.some((o) => o.id === m.id))
             .map((m) => m.id);
@@ -10481,6 +10574,7 @@ export function processNightBetrayalForTeam(
       });
 
       const aliveProtectedForMutiny = getAliveProtectedPartners(oldLeader.id);
+      actorJoiningPartnerIds = aliveProtectedForMutiny.map((p) => p.id);
       const mutineers: TributeState[] = [actor, ...aliveProtectedForMutiny];
       const loyalists: TributeState[] = [oldLeader];
 
@@ -10848,6 +10942,48 @@ export function processNightBetrayalForTeam(
       }
       if (!hasRemainingWidowVendetta(actorIdx)) break;
     }
+      } finally {
+        if (state.betrayalHistory.length > actorBetrayalStartIdx) {
+          const iterBetrayerIds = new Set<string>([actor.id, ...actorJoiningPartnerIds]);
+          for (let bi = actorBetrayalStartIdx; bi < state.betrayalHistory.length; bi++) {
+            iterBetrayerIds.add(state.betrayalHistory[bi].betrayerId);
+            const pIds = betrayalPartnerIdsByIdx.get(bi);
+            if (pIds) {
+              for (const pid of pIds) iterBetrayerIds.add(pid);
+            }
+          }
+          for (let li = actorLogStartIdx; li < logs.length; li++) {
+            const entry = logs[li];
+            if (
+              entry.category === 'system' ||
+              entry.category === 'sponsor' ||
+              entry.category === 'hazard' ||
+              entry.category === 'weather'
+            ) {
+              continue;
+            }
+            if (
+              /\b(?:pays respects|pay respects|closes .+? eyes|honors|takes over as leader|elected .* leader|scavenges|loots|claims the|leaves the Cornucopia|retreats? from the Cornucopia|stumbles|treats|bandages)\b/i.test(
+                entry.text
+              )
+            ) {
+              continue;
+            }
+            const involvedSet = new Set(entry.involvedIds ?? []);
+            const matched = Array.from(iterBetrayerIds).filter(
+              (id) =>
+                involvedSet.has(id) ||
+                (state.tributes[id]?.name && entry.text.includes(state.tributes[id].name))
+            );
+            if (matched.length > 0 && (entry.category === 'social' || entry.category === 'betrayal')) {
+              entry.category = 'betrayal';
+              entry.betrayerIds = Array.from(
+                new Set([...(entry.betrayerIds ?? []), ...matched])
+              );
+            }
+          }
+        }
+      }
   }
   } finally {
     if (state.betrayalHistory.length > betrayalCountBefore) {

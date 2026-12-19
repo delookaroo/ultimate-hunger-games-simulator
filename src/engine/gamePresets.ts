@@ -1,0 +1,572 @@
+import {
+  ArenaThemeId,
+  SimulationConfig,
+  TributesPerDistrict,
+  getDefaultDonationThreshold,
+  getDefaultSimulationConfig,
+} from './types';
+
+export type GamePresetCategory =
+  | 'standard'
+  | 'combat'
+  | 'drama'
+  | 'specialty'
+  | 'holiday';
+
+export interface GamePresetDef {
+  id: string;
+  name: string;
+  tagline: string;
+  category: GamePresetCategory;
+  badgeText?: string;
+  recommendedBiome?: ArenaThemeId | 'random';
+  buildConfig: (
+    tributesPerDistrict: TributesPerDistrict,
+    currentConfig?: SimulationConfig
+  ) => SimulationConfig;
+}
+
+export const GAME_PRESET_CATEGORY_LABELS: Record<GamePresetCategory, string> = {
+  standard: 'Default',
+  combat: 'Combat & Chaos',
+  drama: 'Drama & Storytelling',
+  specialty: 'Classic & Specialty',
+  holiday: 'Holiday Presets',
+};
+
+export const GAME_PRESET_CATEGORIES: { id: GamePresetCategory; label: string }[] = [
+  { id: 'standard', label: GAME_PRESET_CATEGORY_LABELS.standard },
+  { id: 'combat', label: GAME_PRESET_CATEGORY_LABELS.combat },
+  { id: 'drama', label: GAME_PRESET_CATEGORY_LABELS.drama },
+  { id: 'specialty', label: GAME_PRESET_CATEGORY_LABELS.specialty },
+  { id: 'holiday', label: GAME_PRESET_CATEGORY_LABELS.holiday },
+];
+
+function mergePreset(
+  tributesPerDistrict: TributesPerDistrict,
+  presetId: string,
+  overrides: Partial<SimulationConfig>,
+  currentConfig?: SimulationConfig
+): SimulationConfig {
+  const base = getDefaultSimulationConfig(tributesPerDistrict);
+  const preGameTrainingEnabled =
+    overrides.preGameTrainingEnabled ?? base.preGameTrainingEnabled ?? false;
+  const defaultDonation = getDefaultDonationThreshold(
+    tributesPerDistrict,
+    preGameTrainingEnabled
+  );
+  return {
+    ...base,
+    // Preserve user's custom pre-game relationships/teams setup if already configured
+    preGameRelationshipsEnabled: currentConfig?.preGameRelationshipsEnabled ?? base.preGameRelationshipsEnabled,
+    preGameRelations: currentConfig?.preGameRelations ?? base.preGameRelations,
+    customStartingTeamsEnabled: currentConfig?.customStartingTeamsEnabled ?? base.customStartingTeamsEnabled,
+    customStartingTeams: currentConfig?.customStartingTeams ?? base.customStartingTeams,
+    donationThreshold: defaultDonation,
+    ...overrides,
+    activePresetId: presetId,
+  };
+}
+
+export const GAME_PRESETS: GamePresetDef[] = [
+  // Standard
+  {
+    id: 'standard_default',
+    name: 'Standard Default',
+    tagline: 'Balanced official Hunger Games ruleset & Classic Temperate Arena',
+    category: 'standard',
+    recommendedBiome: 'classic',
+    buildConfig: (tpd, cur) =>
+      mergePreset(tpd, 'standard_default', {
+        arenaThemeId: 'classic',
+        arenaThemeSelection: 'classic',
+      }, cur),
+  },
+
+  // Combat & Chaos (5)
+  {
+    id: 'bloodbath_blitz',
+    name: 'Bloodbath Blitz',
+    tagline: 'Fast, brutal games: heavy encounters, abundant gear, small teams & early Finale',
+    category: 'combat',
+    badgeText: 'Fast',
+    buildConfig: (tpd, cur) => {
+      const base = getDefaultSimulationConfig(tpd);
+      return mergePreset(
+        tpd,
+        'bloodbath_blitz',
+        {
+          tributeEncounterChance: 25,
+          weaponSpawns: Math.min(48, Math.round(base.weaponSpawns * 1.5)),
+          armorSpawns: Math.min(48, Math.round(base.armorSpawns * 1.5)),
+          teamSizeCap: 2,
+          capitolBountyOdds: 'high',
+          criticalInjuryLimit: 2,
+          finalEventTriggerMode: 'tributes_6',
+        },
+        cur
+      );
+    },
+  },
+  {
+    id: 'no_alliances',
+    name: 'No Alliances',
+    tagline: 'Every tribute for themselves — solo survival, zero teams, pure 1v1 duels',
+    category: 'combat',
+    badgeText: 'Solo',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'no_alliances',
+        {
+          teamSizeCap: 1,
+          teamOddsMultiplier: 0,
+          persuasionRateMultiplier: 0.25,
+          tributeEncounterChance: 15,
+          capitolBountyOdds: 'high',
+        },
+        cur
+      ),
+  },
+  {
+    id: 'faction_warfare',
+    name: 'Faction Warfare',
+    tagline: 'Mega-alliances up to 12 strong clashing in massive squad-vs-squad wars',
+    category: 'combat',
+    badgeText: 'Squads',
+    buildConfig: (tpd, cur) => {
+      const base = getDefaultSimulationConfig(tpd);
+      return mergePreset(
+        tpd,
+        'faction_warfare',
+        {
+          teamSizeCap: 12,
+          teamOddsMultiplier: 5,
+          persuasionRateMultiplier: 4,
+          betrayalRateMultiplier: 1,
+          weaponSpawns: Math.min(48, Math.round(base.weaponSpawns * 1.25)),
+          armorSpawns: Math.min(48, Math.round(base.armorSpawns * 1.25)),
+        },
+        cur
+      );
+    },
+  },
+  {
+    id: 'bare_hands_survival',
+    name: 'Bare Hands & Survival',
+    tagline: 'Scarcity mode: almost no weapons, no sponsors, harsh weather & unhealable wounds',
+    category: 'combat',
+    badgeText: 'Hardcore',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'bare_hands_survival',
+        {
+          weaponSpawns: 0,
+          armorSpawns: 0,
+          donationThreshold: null,
+          starvationDeathEnabled: true,
+          dehydrationDeathEnabled: true,
+          healingCriticalInjuriesEnabled: false,
+          weatherEventChance: 25,
+          predatorMultiplier: 2,
+          biomeTwistIntensity: 'intense',
+        },
+        cur
+      ),
+  },
+  {
+    id: 'gamemakers_nightmare',
+    name: "Gamemaker's Nightmare",
+    tagline: 'Maximum spectacle: relentless arena disasters, Blood Moons, apex beasts & bounties',
+    category: 'combat',
+    badgeText: 'Chaos',
+    recommendedBiome: 'volcano',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'gamemakers_nightmare',
+        {
+          eventChance: 30,
+          biomeTwistIntensity: 'intense',
+          weatherEventChance: 25,
+          bloodMoonChance: 15,
+          predatorMultiplier: 3,
+          capitolBountyOdds: 'frequent',
+          randomEncounterChance: 20,
+        },
+        cur
+      ),
+  },
+
+  // Drama & Storytelling (4)
+  {
+    id: 'capitol_soap_opera',
+    name: 'Capitol Soap Opera',
+    tagline: 'High drama: Training & Interviews, wild romances, secret affairs & explosive betrayals',
+    category: 'drama',
+    badgeText: 'Drama',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'capitol_soap_opera',
+        {
+          preGameTrainingEnabled: true,
+          trainingRelationshipsEnabled: true,
+          trainingInterviewsEnabled: true,
+          romanceRateMultiplier: 6,
+          horninessChance: 70,
+          cheatingEnabled: true,
+          betrayalRateMultiplier: 6,
+          donationThreshold: Math.max(40, getDefaultDonationThreshold(tpd, true) - 20),
+          predatorMultiplier: 0.5,
+          eventChance: 5,
+        },
+        cur
+      ),
+  },
+  {
+    id: 'backstabbers_traitors',
+    name: 'Backstabbers & Traitors',
+    tagline: 'Paranoia mode: alliances form fast, Nightlock is everywhere, and everyone turns traitor',
+    category: 'drama',
+    badgeText: 'Paranoia',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'backstabbers_traitors',
+        {
+          teamOddsMultiplier: 3,
+          betrayalRateMultiplier: 9,
+          hateBetrayalBonusEnabled: true,
+          nightlockForAll: true,
+          capitolBountyOdds: 'high',
+          persuasionRateMultiplier: 2,
+        },
+        cur
+      ),
+  },
+  {
+    id: 'star_crossed_lovers',
+    name: 'Star-Crossed Lovers',
+    tagline: 'Loyal bonds: frequent true romances, zero cheating, rare betrayal & tragic devotion',
+    category: 'drama',
+    badgeText: 'Romance',
+    recommendedBiome: 'archipelago',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'star_crossed_lovers',
+        {
+          romanceRateMultiplier: 5,
+          cheatingEnabled: false,
+          betrayalRateMultiplier: 0.5,
+          persuasionRateMultiplier: 3,
+          donationThreshold: Math.max(40, getDefaultDonationThreshold(tpd, false) - 15),
+        },
+        cur
+      ),
+  },
+  {
+    id: 'full_broadcast_season',
+    name: 'Full Broadcast Season',
+    tagline: 'Prestige Capitol production: Training, Interviews, Wild scores, Bounties & Final 4 climax',
+    category: 'drama',
+    badgeText: 'Prestige',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'full_broadcast_season',
+        {
+          preGameTrainingEnabled: true,
+          trainingRelationshipsEnabled: true,
+          trainingInterviewsEnabled: true,
+          trainingScoreVariance: 'wild',
+          capitolBountyOdds: 'high',
+          finalEventTriggerMode: 'tributes_4',
+          biomeTwistIntensity: 'standard',
+        },
+        cur
+      ),
+  },
+
+  // Classic & Specialty (4)
+  {
+    id: 'pure_canon',
+    name: 'Pure Canon (74th Games)',
+    tagline: 'Classic Temperate Arena, Pre-Game Training, grounded survival & zero Blood Moons',
+    category: 'specialty',
+    badgeText: 'Canon',
+    recommendedBiome: 'classic',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'pure_canon',
+        {
+          arenaThemeId: 'classic',
+          arenaThemeSelection: 'classic',
+          preGameTrainingEnabled: true,
+          trainingRelationshipsEnabled: true,
+          trainingInterviewsEnabled: true,
+          teamSizeCap: 5,
+          romanceRateMultiplier: 2,
+          betrayalRateMultiplier: 2,
+          bloodMoonChance: 0,
+          nightlockForAll: false,
+          biomeTwistIntensity: 'standard',
+        },
+        cur
+      ),
+  },
+  {
+    id: 'all_stars_quarter_quell',
+    name: 'All-Stars Quarter Quell',
+    tagline: 'Victor Quell enabled with auto-rivalries, Clockwork Archipelago & intense twists',
+    category: 'specialty',
+    badgeText: 'Victors',
+    recommendedBiome: 'archipelago',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'all_stars_quarter_quell',
+        {
+          arenaThemeId: 'archipelago',
+          arenaThemeSelection: 'archipelago',
+          victorQuellEnabled: true,
+          victorQuellAutoRivalries: true,
+          preGameTrainingEnabled: true,
+          trainingRelationshipsEnabled: true,
+          trainingInterviewsEnabled: true,
+          biomeTwistIntensity: 'intense',
+          capitolBountyOdds: 'high',
+          eventChance: 20,
+        },
+        cur
+      ),
+  },
+  {
+    id: 'blood_moon_apocalypse',
+    name: 'Blood Moon Apocalypse',
+    tagline: 'Endless crimson nights, feral apex predators, soaring betrayals & fragile survival',
+    category: 'specialty',
+    badgeText: 'Horror',
+    recommendedBiome: 'moor',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'blood_moon_apocalypse',
+        {
+          arenaThemeId: 'moor',
+          arenaThemeSelection: 'moor',
+          bloodMoonChance: 35,
+          predatorMultiplier: 3,
+          betrayalRateMultiplier: 6,
+          criticalInjuryLimit: 2,
+          weatherEventChance: 20,
+        },
+        cur
+      ),
+  },
+  {
+    id: 'low_tech_ironman',
+    name: 'Low-Tech Ironman',
+    tagline: 'Pure skill: zero arena events, weather hazards, predators, or sponsors — only combat & wits',
+    category: 'specialty',
+    badgeText: 'Pure Skill',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'low_tech_ironman',
+        {
+          eventChance: 0,
+          weatherEventChance: 0,
+          bloodMoonChance: 0,
+          predatorMultiplier: 0,
+          donationThreshold: null,
+          biomeTwistIntensity: 'off',
+          capitolBountyOdds: 'off',
+          tributeEncounterChance: 15,
+        },
+        cur
+      ),
+  },
+
+  // Holiday Presets (8) — using the best matched biomes from all 13 arenas!
+  {
+    id: 'holiday_new_years',
+    name: "New Year's Eve Gala",
+    tagline: 'Sunken Glass Biodome ("Midnight Crystal Ball"), Pre-Game Training & high bounties',
+    category: 'holiday',
+    badgeText: 'Jan 1',
+    recommendedBiome: 'biodome',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'holiday_new_years',
+        {
+          arenaThemeId: 'biodome',
+          arenaThemeSelection: 'biodome',
+          preGameTrainingEnabled: true,
+          donationThreshold: getDefaultDonationThreshold(tpd, true),
+          eventChance: 15,
+          capitolBountyOdds: 'high',
+          biomeTwistIntensity: 'standard',
+        },
+        cur
+      ),
+  },
+  {
+    id: 'holiday_valentines',
+    name: "Valentine's Day",
+    tagline: 'Clockwork Archipelago getaway with soaring romances, passion & persuasion',
+    category: 'holiday',
+    badgeText: 'Feb 14',
+    recommendedBiome: 'archipelago',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'holiday_valentines',
+        {
+          arenaThemeId: 'archipelago',
+          arenaThemeSelection: 'archipelago',
+          romanceRateMultiplier: 4,
+          horninessChance: 65,
+          persuasionRateMultiplier: 2,
+        },
+        cur
+      ),
+  },
+  {
+    id: 'holiday_st_patricks',
+    name: "St. Patrick's Day",
+    tagline: 'Emerald Tropical Jungle with heavy rain, lucky encounters & boosted alliances',
+    category: 'holiday',
+    badgeText: 'Mar 17',
+    recommendedBiome: 'jungle',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'holiday_st_patricks',
+        {
+          arenaThemeId: 'jungle',
+          arenaThemeSelection: 'jungle',
+          rainChance: 25,
+          randomEncounterChance: 15,
+          teamOddsMultiplier: 2,
+          donationThreshold: Math.max(40, getDefaultDonationThreshold(tpd, false) - 10),
+        },
+        cur
+      ),
+  },
+  {
+    id: 'holiday_easter',
+    name: 'Easter Spring Hunt',
+    tagline: 'Classic Woodland spring hunt with frequent surprise finds & generous sponsor eggs',
+    category: 'holiday',
+    badgeText: 'Spring',
+    recommendedBiome: 'classic',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'holiday_easter',
+        {
+          arenaThemeId: 'classic',
+          arenaThemeSelection: 'classic',
+          randomEncounterChance: 20,
+          donationThreshold: Math.max(40, getDefaultDonationThreshold(tpd, false) - 15),
+        },
+        cur
+      ),
+  },
+  {
+    id: 'holiday_fourth_of_july',
+    name: 'Fourth of July Fireworks',
+    tagline: 'Volcanic Caldera spectacle with booming ash-lightning storms, events & intense twists',
+    category: 'holiday',
+    badgeText: 'Jul 4',
+    recommendedBiome: 'volcano',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'holiday_fourth_of_july',
+        {
+          arenaThemeId: 'volcano',
+          arenaThemeSelection: 'volcano',
+          eventChance: 20,
+          thunderstormChance: 40,
+          biomeTwistIntensity: 'intense',
+        },
+        cur
+      ),
+  },
+  {
+    id: 'holiday_halloween',
+    name: 'Halloween Haunt',
+    tagline: 'Haunted Autumn Moor with dense mist, Blood Moons, feral beasts & eerie betrayals',
+    category: 'holiday',
+    badgeText: 'Oct 31',
+    recommendedBiome: 'moor',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'holiday_halloween',
+        {
+          arenaThemeId: 'moor',
+          arenaThemeSelection: 'moor',
+          bloodMoonChance: 15,
+          predatorMultiplier: 1.5,
+          betrayalRateMultiplier: 4,
+          weatherEventChance: 20,
+        },
+        cur
+      ),
+  },
+  {
+    id: 'holiday_thanksgiving',
+    name: 'Thanksgiving Harvest',
+    tagline: 'Classic Autumn Woods with larger alliances, warm persuasion & dramatic Feast showdowns',
+    category: 'holiday',
+    badgeText: 'Nov',
+    recommendedBiome: 'classic',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'holiday_thanksgiving',
+        {
+          arenaThemeId: 'classic',
+          arenaThemeSelection: 'classic',
+          eventChance: 15,
+          teamOddsMultiplier: 2,
+          persuasionRateMultiplier: 2,
+        },
+        cur
+      ),
+  },
+  {
+    id: 'holiday_christmas',
+    name: 'Christmas Wonderland',
+    tagline: 'Frozen Tundra snowfall with generous Capitol gift drops & frosty weather events',
+    category: 'holiday',
+    badgeText: 'Dec 25',
+    recommendedBiome: 'tundra',
+    buildConfig: (tpd, cur) =>
+      mergePreset(
+        tpd,
+        'holiday_christmas',
+        {
+          arenaThemeId: 'tundra',
+          arenaThemeSelection: 'tundra',
+          donationThreshold: Math.max(40, getDefaultDonationThreshold(tpd, false) - 20),
+          rainChance: 25,
+          weatherEventChance: 20,
+          persuasionRateMultiplier: 1.5,
+        },
+        cur
+      ),
+  },
+];
+
+export function getGamePresetById(id?: string | null): GamePresetDef | undefined {
+  if (!id) return undefined;
+  return GAME_PRESETS.find((p) => p.id === id);
+}

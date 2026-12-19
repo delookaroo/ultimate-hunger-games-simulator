@@ -356,6 +356,14 @@ export function createEmptyBiomeBreakdown(): Record<ArenaThemeId, HallOfFameBiom
     tundra: { games: 0, totalDays: 0, bloodMoons: 0 },
     jungle: { games: 0, totalDays: 0, bloodMoons: 0 },
     ruins: { games: 0, totalDays: 0, bloodMoons: 0 },
+    volcano: { games: 0, totalDays: 0, bloodMoons: 0 },
+    archipelago: { games: 0, totalDays: 0, bloodMoons: 0 },
+    bayou: { games: 0, totalDays: 0, bloodMoons: 0 },
+    cavern: { games: 0, totalDays: 0, bloodMoons: 0 },
+    alpine: { games: 0, totalDays: 0, bloodMoons: 0 },
+    biodome: { games: 0, totalDays: 0, bloodMoons: 0 },
+    moor: { games: 0, totalDays: 0, bloodMoons: 0 },
+    savanna: { games: 0, totalDays: 0, bloodMoons: 0 },
   };
 }
 
@@ -478,7 +486,21 @@ function normalizeLifetimeStats(
 
   const biomeBreakdown = createEmptyBiomeBreakdown();
   if (parsed.biomeBreakdown && typeof parsed.biomeBreakdown === 'object') {
-    for (const biome of ['classic', 'desert', 'tundra', 'jungle', 'ruins'] as ArenaThemeId[]) {
+    for (const biome of [
+      'classic',
+      'desert',
+      'tundra',
+      'jungle',
+      'ruins',
+      'volcano',
+      'archipelago',
+      'bayou',
+      'cavern',
+      'alpine',
+      'biodome',
+      'moor',
+      'savanna',
+    ] as ArenaThemeId[]) {
       const b = parsed.biomeBreakdown[biome];
       if (b && typeof b === 'object') {
         biomeBreakdown[biome] = {

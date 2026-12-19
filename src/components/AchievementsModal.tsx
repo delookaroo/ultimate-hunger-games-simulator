@@ -28,6 +28,7 @@ import {
   getAchievementDisplayDescription,
   importUserAchievementsJson,
 } from '../engine/badgesAndAchievements';
+import { ARENA_THEMES } from '../engine/arenaThemes';
 import {
   SITE_THEMES,
   SiteThemeDefinition,
@@ -62,12 +63,12 @@ const CATEGORY_TABS: { key: CategoryFilter; label: string }[] = [
 ];
 
 const THEME_GROUP_TABS: { key: ThemeGroupFilter; label: string }[] = [
-  { key: 'all', label: 'All (40)' },
+  { key: 'all', label: `All (${SITE_THEMES.length})` },
   { key: 'default', label: 'Default' },
   { key: 'holiday', label: 'Holidays' },
   { key: 'districts', label: 'Districts' },
   { key: 'panem_books', label: 'Capitol & Books' },
-  { key: 'arenas', label: 'Arenas' },
+  { key: 'arenas', label: 'Arenas (13)' },
   { key: 'seasons', label: 'Seasons' },
   { key: 'special', label: 'Special' },
 ];
@@ -142,9 +143,11 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   );
   const pct = totalCount > 0 ? Math.round((unlockedCount / totalCount) * 100) : 0;
 
+  const completedBiomes = useMemo(() => store.completedBiomes ?? [], [store.completedBiomes]);
+
   const unlockedThemesCount = useMemo(
-    () => SITE_THEMES.filter((t) => isSiteThemeUnlocked(t, unlockedCount)).length,
-    [unlockedCount]
+    () => SITE_THEMES.filter((t) => isSiteThemeUnlocked(t, unlockedCount, completedBiomes)).length,
+    [unlockedCount, completedBiomes]
   );
   const todayHolidayThemeId = useMemo(() => getActiveHolidayThemeIdForDate(new Date()), []);
 
@@ -168,7 +171,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
     const q = query.trim().toLowerCase();
     return SITE_THEMES.filter((theme) => {
       if (themeGroupFilter !== 'all' && theme.group !== themeGroupFilter) return false;
-      const unlocked = isSiteThemeUnlocked(theme, unlockedCount);
+      const unlocked = isSiteThemeUnlocked(theme, unlockedCount, completedBiomes);
       if (themeStatusFilter === 'unlocked' && !unlocked) return false;
       if (themeStatusFilter === 'locked' && unlocked) return false;
       if (q) {
@@ -177,7 +180,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
       }
       return true;
     });
-  }, [themeGroupFilter, themeStatusFilter, query, unlockedCount]);
+  }, [themeGroupFilter, themeStatusFilter, query, unlockedCount, completedBiomes]);
 
   if (!open) return null;
 
@@ -219,7 +222,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
       }
       onImportAchievements(res.store);
       const themesNowUnlocked = SITE_THEMES.filter((t) =>
-        isSiteThemeUnlocked(t, res.totalUnlocked)
+        isSiteThemeUnlocked(t, res.totalUnlocked, res.store.completedBiomes ?? [])
       ).length;
       setImportFeedback({
         type: 'success',
@@ -233,9 +236,12 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
   };
 
   const renderThemeCard = (theme: SiteThemeDefinition) => {
-    const unlocked = isSiteThemeUnlocked(theme, unlockedCount);
+    const unlocked = isSiteThemeUnlocked(theme, unlockedCount, completedBiomes);
     const equipped = activeThemeId === theme.id;
     const isTodayHoliday = todayHolidayThemeId === theme.id;
+    const requiredBiomeName = theme.requiredCompletedBiome
+      ? ARENA_THEMES[theme.requiredCompletedBiome]?.name ?? theme.name
+      : null;
     const displayFontLabel = getPrimaryFontName(theme.displayFont);
     const sansFontLabel = getPrimaryFontName(theme.sansFont);
     const fontLabel =
@@ -277,6 +283,17 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
                 <Calendar className="w-3 h-3 shrink-0" />
                 {isTodayHoliday ? 'Today!' : theme.holidayDateHint}
               </span>
+            ) : theme.requiredCompletedBiome ? (
+              unlocked ? (
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[#34D399]">
+                  Biome Cleared
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
+                  <Lock className="w-3 h-3 shrink-0 text-[#64748B]" />
+                  Finish Biome
+                </span>
+              )
             ) : theme.requiredAchievements === 0 ? (
               <span className="text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
                 Default
@@ -329,6 +346,13 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
             >
               Equip
             </button>
+          ) : theme.requiredCompletedBiome ? (
+            <span
+              className="text-[10px] font-mono text-[#64748B] shrink-0"
+              title={`Complete a game in ${requiredBiomeName} to unlock`}
+            >
+              Finish {requiredBiomeName}
+            </span>
           ) : (
             <span className="text-[10px] font-mono text-[#64748B] shrink-0">
               Unlock at {theme.requiredAchievements}
@@ -541,7 +565,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
                 </div>
               </div>
               <p className="text-[11px] text-[#94A3B8]">
-                Unlock website themes by earning achievements. Each theme transforms both colors and typography—and all 8 Holiday themes are unlocked by default and auto-equip on their holiday!
+                Unlock website themes by earning achievements—or unlock all 13 Arena Biome themes by completing a game in each biome! Themes transform colors, typography, and Arena Chronicle symbols, and all 8 Holiday themes are unlocked by default and auto-equip on their holiday.
               </p>
             </div>
           )}

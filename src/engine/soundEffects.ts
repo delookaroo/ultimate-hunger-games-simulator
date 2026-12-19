@@ -1043,6 +1043,165 @@ class ArenaSoundEngine {
             });
           }
         }, 5600);
+      } else if (theme === 'volcano') {
+        // Deep subterranean caldera rumble + dry sulfur vent hiss & occasional soft ember crackle
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: isNight ? 135 : 175,
+          gain: 0.52,
+          freqLfoRate: 0.08,
+          freqLfoDepth: 45,
+        });
+        addDeepAtmosphere(62.0, 0.14, 130, 0.07);
+        addInterval(() => {
+          if (Math.random() < 0.46) {
+            playSoftEmberCrackle(0.08 + Math.random() * 0.06, 1650);
+          }
+        }, 1600);
+      } else if (theme === 'archipelago') {
+        // Rolling reef surf swells + warm tropical tradewind across mangroves
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: isNight ? 250 : 320,
+          gain: 0.44,
+          freqLfoRate: 0.11,
+          freqLfoDepth: 90,
+          ampLfoRate: 0.13,
+          ampLfoDepth: 0.15,
+        });
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: 860,
+          q: 0.75,
+          gain: 0.2,
+          freqLfoRate: 0.09,
+          freqLfoDepth: 180,
+        });
+        addInterval(() => {
+          if (Math.random() < 0.54) {
+            playNaturalSwell({
+              color: 'brown',
+              filterType: 'bandpass',
+              startFreq: 420,
+              endFreq: 180,
+              q: 0.8,
+              attackSec: 0.85,
+              decaySec: 1.9,
+              peakGain: 0.19,
+            });
+          }
+        }, 4600);
+      } else if (theme === 'bayou') {
+        // Still humid swamp air + faint lapping blackwater reeds
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: isNight ? 170 : 210,
+          gain: 0.4,
+          freqLfoRate: 0.05,
+          freqLfoDepth: 35,
+        });
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: isNight ? 960 : 780,
+          q: 1.4,
+          gain: 0.16,
+          freqLfoRate: 0.09,
+          freqLfoDepth: 120,
+        });
+      } else if (theme === 'cavern') {
+        // Resonant underground chamber air + distant echoing subterranean river rush
+        addDeepAtmosphere(73.42, 0.13, 145, 0.05);
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'bandpass',
+          freq: 195,
+          q: 2.2,
+          gain: 0.36,
+          freqLfoRate: 0.06,
+          freqLfoDepth: 50,
+        });
+        addInterval(() => {
+          if (Math.random() < 0.4) {
+            playSoftEmberCrackle(0.06, 2350);
+          }
+        }, 2800);
+      } else if (theme === 'alpine') {
+        // Thin whistling high-altitude ridge gusts across granite peaks
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: isNight ? 200 : 270,
+          gain: 0.4,
+          freqLfoRate: 0.1,
+          freqLfoDepth: 80,
+        });
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: isNight ? 620 : 760,
+          q: 2.6,
+          gain: 0.24,
+          freqLfoRate: 0.13,
+          freqLfoDepth: 230,
+          ampLfoRate: 0.09,
+          ampLfoDepth: 0.09,
+        });
+      } else if (theme === 'biodome') {
+        // Pressurized glass-dome air recyclers + deep oceanic hull resonance
+        addDeepAtmosphere(65.41, 0.14, 140, 0.09);
+        addDeepAtmosphere(130.81, 0.045, 210, 0.12);
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: 215,
+          gain: 0.32,
+          freqLfoRate: 0.07,
+          freqLfoDepth: 45,
+        });
+      } else if (theme === 'moor') {
+        // Haunting desolate moor wind drifting through fog & barrow stones
+        addDeepAtmosphere(82.41, 0.11, 155, 0.06);
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: isNight ? 180 : 230,
+          gain: 0.44,
+          freqLfoRate: 0.07,
+          freqLfoDepth: 65,
+        });
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: 460,
+          q: 2.4,
+          gain: 0.2,
+          freqLfoRate: 0.1,
+          freqLfoDepth: 150,
+        });
+      } else if (theme === 'savanna') {
+        // Warm dry tallgrass wind sweeping across open acacia plains
+        addOrganicNoise({
+          color: 'brown',
+          filterType: 'lowpass',
+          freq: isNight ? 195 : 275,
+          gain: 0.42,
+          freqLfoRate: 0.07,
+          freqLfoDepth: 60,
+        });
+        addOrganicNoise({
+          color: 'pink',
+          filterType: 'bandpass',
+          freq: isNight ? 720 : 940,
+          q: 0.9,
+          gain: 0.21,
+          freqLfoRate: 0.1,
+          freqLfoDepth: 185,
+        });
       } else {
         // Classic Temperate Arena: gentle woodland breeze through pines + soft meadow air
         addOrganicNoise({
@@ -1081,7 +1240,7 @@ class ArenaSoundEngine {
 
       // Subtle Natural Weather Layers (organic rain/thunder or Tundra snow/hail)
       if (w?.isThunderstorm) {
-        if (theme === 'tundra') {
+        if (theme === 'tundra' || theme === 'alpine') {
           // Tundra Hailstorm: crisp driving ice sleet + cold wintry wind (no thunder boom)
           addOrganicNoise({
             color: 'pink',
@@ -1139,7 +1298,7 @@ class ArenaSoundEngine {
           }, 6400);
         }
       } else if (w?.isRaining) {
-        if (theme === 'tundra') {
+        if (theme === 'tundra' || theme === 'alpine') {
           // Tundra Snowfall: hushed, soft muffled winter air (no rain patter)
           addOrganicNoise({
             color: 'pink',

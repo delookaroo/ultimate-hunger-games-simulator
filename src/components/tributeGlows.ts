@@ -70,7 +70,7 @@ export const GLOW_PALETTE: Record<TributeGlowColor, GlowPaletteDef> = {
   },
   romance: {
     id: 'romance',
-    label: 'Romance or intimacy',
+    label: 'Romance, intimacy, or breakup',
     shortLabel: 'Romance',
     hex: '#EC4899',
     brightHex: '#F472B6',
@@ -134,8 +134,14 @@ const ALLIANCE_FORMED_RE =
 const ALLIANCE_NEGATIVE_RE =
   /\b(refuses?|rejects?|declines?|turns? down|betrays?|abandons?|leaves? the team|walks? away|scatters?|shatters?|breaks? up|hoarding|selfishly refuses)\b/i;
 
-const ROMANCE_NEGATIVE_RE =
-  /\b(breaks? up|broke up|ends? .* relationship|dumps?|dumped|rejects?|declines?|heartbroken|refuses? .* advances|catches? .* affair|caught .* affair|confronts? .* affair|suspects? .* affair|discovers? .* affair|exposes? .* affair|exposed!)\b/i;
+const BREAKUP_TEXT_RE =
+  /\b(breaks? up|broke up|breaks? off|broke off|ends? (?:his|her|their) (?:romantic )?relationship|ends? the (?:relationship|affair|romance)|kicks? .* out of the relationship|dumps?|dumped|calls? it quits|relationship (?:shatters|ends|collapses))\b/i;
+
+const ROMANCE_NON_GLOW_RE =
+  /\b(rejects?|declines?|refuses? .* advances|turns? down .* advances)\b/i;
+
+const NON_ORANGE_EVENT_TEXT_RE =
+  /\b(already positioned at the Cornucopia|ignores? the Feast|spotlight|moves viewers|resonates deeply|memorial|farewell|cairn|unhonored|takes over as|new leader|bandages?|treats? .* wound|applies? .* ointment|antiseptic|antibiotics|antipsychotic)\b/i;
 
 const DEATH_TEXT_FALLBACK_RE =
   /\b(is killed|dies|died|perish(?:es|ed)?|succumbs?|bleeds? out|takes? (?:his|her|their) own life|slays?|eliminated|decapitat|behead|bludgeon|stabs? .* fatally|chokes? .* out|breaks? .* neck|drowns?|starves? to death|freezes? to death|killed instantly|fatally|cannon|swallow(?:s|ed)? .* before the games|succumbed)\b/i;
@@ -160,8 +166,9 @@ export function getOrderedPageEntries(page: SimulationPage): LogEntry[] {
 }
 
 /**
- * Returns every tribute snapshot involved in a log entry (both living & deceased),
- * combining explicit IDs on the entry with a safe name-match fallback.
+ * Returns every tribute snapshot involved in a log entry (both living & deceased).
+ * Trusts explicit engine-tagged IDs so common English words (like a tribute named "Victor"
+ * appearing in "crowned the Victor of the Hunger Games!") NEVER cause false positives.
  */
 export function resolveInvolvedTributesForEntry(
   entry: LogEntry,
@@ -183,10 +190,18 @@ export function resolveInvolvedTributesForEntry(
   for (const id of entry.diedIds ?? []) addId(id);
   for (const id of entry.betrayerIds ?? []) addId(id);
   for (const id of entry.donationRecipientIds ?? []) addId(id);
+  for (const id of entry.orangeEventIds ?? []) addId(id);
+  for (const id of entry.breakupLeftIds ?? []) addId(id);
+  for (const id of entry.breakupStayedIds ?? []) addId(id);
 
-  // Also scan entry text for mentioned tributes (e.g. fallen allies mourned, looted, or avenged)
-  // while skipping pure weather announcements so names like "Rain" or "Storm" never false-match.
-  if (entry.text && entry.category !== 'weather') {
+  // ONLY fall back to text scanning if an entry has ZERO explicit IDs and is not weather/system.
+  if (
+    orderedIds.length === 0 &&
+    !entry.pointInTimeSnapshots &&
+    entry.text &&
+    entry.category !== 'weather' &&
+    entry.category !== 'system'
+  ) {
     const candidates =
       sortedByLongestName ??
       [...roster].sort((a, b) => b.name.length - a.name.length);
@@ -195,14 +210,27 @@ export function resolveInvolvedTributesForEntry(
     for (const snap of candidates) {
       if (!snap.name || snap.name.length < 2) continue;
       if (!maskedText.includes(snap.name)) continue;
-      const prefixGuard =
-        orderedIds.length > 0 ? '(?<!Team\\s)' : '';
       const re = new RegExp(
-        `${prefixGuard}(?<![A-Za-z0-9_])${escapeRegex(snap.name)}(?![A-Za-z0-9_])`,
+        `(?<![A-Za-z0-9_])${escapeRegex(snap.name)}(?![A-Za-z0-9_])`,
         'g'
       );
       let firstMatchIdx = -1;
       maskedText = maskedText.replace(re, (match, offset: number) => {
+        if (snap.name.toLowerCase() === 'victor') {
+          const before = entry.text.slice(Math.max(0, offset - 24), offset);
+          const after = entry.text.slice(
+            offset + match.length,
+            Math.min(entry.text.length, offset + match.length + 24)
+          );
+          if (
+            /(?:the|sole|joint|co-?|returning|fellow|former|past|crowned|a|new)\s+$/i.test(
+              before
+            ) ||
+            /^\s+(?:of|quell|from|crowned)\b/i.test(after)
+          ) {
+            return match;
+          }
+        }
         if (firstMatchIdx === -1) firstMatchIdx = offset;
         return '\0'.repeat(match.length);
       });
@@ -241,10 +269,11 @@ export function buildPageDeathRevealMap(
     entryOrderIndexById.set(e.id, idx);
   });
 
-  const prevAliveById = new Map<string, boolean>();
-  if (prevPage) {
-    for (const r of prevPage.rosterSnapshot) {
-      prevAliveById.set(r.id, r.alive);
+  const startAliveById = new Map<string, boolean>();
+  const baselineRoster = page.startRosterSnapshot ?? prevPage?.rosterSnapshot;
+  if (baselineRoster) {
+    for (const r of baselineRoster) {
+      startAliveById.set(r.id, r.alive);
     }
   }
 
@@ -252,7 +281,7 @@ export function buildPageDeathRevealMap(
   if (page.kind !== 'fallen') {
     for (const r of page.rosterSnapshot) {
       if (r.alive) continue;
-      const wasAliveBefore = prevPage ? prevAliveById.get(r.id) === true : true;
+      const wasAliveBefore = baselineRoster ? startAliveById.get(r.id) === true : true;
       if (wasAliveBefore) {
         diedOnThisPageIds.add(r.id);
       }
@@ -317,7 +346,6 @@ export function isTributeRevealedDeadAtEntry(
 ): boolean {
   if (t.alive) return false;
   if (!deathMap.diedOnThisPageIds.has(t.id)) {
-    // Already died on a previous page
     return true;
   }
   const deathIdx = deathMap.deathEntryIndexByTributeId.get(t.id);
@@ -329,14 +357,67 @@ export function isTributeRevealedDeadAtEntry(
 }
 
 /**
+ * Returns true if tribute `t` had ALREADY died prior to this exact message
+ * (either on a previous page or at an earlier entry on this page).
+ * Previously-dead tributes referenced in later messages render gray with a tombstone
+ * and do NOT receive combat/romance/alliance/betrayal activity glows.
+ */
+export function isTributePreviouslyDeadAtEntry(
+  t: TributeSnapshot,
+  entry: LogEntry,
+  deathMap: PageDeathRevealMap
+): boolean {
+  if (t.alive) return false;
+  if (
+    entry.diedIds?.includes(t.id) ||
+    deathMap.deathEntryIdByTributeId.get(t.id) === entry.id
+  ) {
+    return false;
+  }
+  if (!deathMap.diedOnThisPageIds.has(t.id)) {
+    return true;
+  }
+  const deathIdx = deathMap.deathEntryIndexByTributeId.get(t.id);
+  const curIdx = deathMap.entryOrderIndexById.get(entry.id);
+  if (deathIdx === undefined || curIdx === undefined) {
+    return false;
+  }
+  return curIdx > deathIdx;
+}
+
+/**
+ * Returns true if this log entry is a breakup where `tributeId` is NO LONGER in the relationship
+ * (so the UI renders a broken heart icon instead of a regular heart).
+ */
+export function isBreakupExitForTribute(
+  entry: LogEntry,
+  tributeId: string
+): boolean {
+  if (entry.breakupLeftIds && entry.breakupLeftIds.length > 0) {
+    return entry.breakupLeftIds.includes(tributeId);
+  }
+  if (entry.breakupStayedIds && entry.breakupStayedIds.includes(tributeId)) {
+    return false;
+  }
+  return BREAKUP_TEXT_RE.test(entry.text);
+}
+
+/**
  * Determines the exact glow color(s) that apply to a specific tribute on a specific Chronicle message.
  */
 export function getEntryGlowsForTribute(
   entry: LogEntry,
   tributeId: string,
   page: SimulationPage,
-  deathMap: PageDeathRevealMap
+  deathMap: PageDeathRevealMap,
+  tributeSnap?: TributeSnapshot
 ): TributeGlowColor[] {
+  // Previously-dead tributes referenced in later messages (revenge, rejected persuasion, mourning, etc.)
+  // are rendered gray with a tombstone icon and NEVER highlighted with active message glows.
+  if (tributeSnap && isTributePreviouslyDeadAtEntry(tributeSnap, entry, deathMap)) {
+    return [];
+  }
+
   const colors = new Set<TributeGlowColor>();
 
   // 1. Victor (Yellow)
@@ -362,7 +443,6 @@ export function getEntryGlowsForTribute(
       colors.add('betrayal');
     }
   } else if (entry.category === 'betrayal') {
-    // Fallback if an older/untagged betrayal entry exists: avoid glowing victims who died in it
     const isVictimHere = entry.diedIds?.includes(tributeId);
     if (!isVictimHere && entry.involvedIds?.[0] === tributeId) {
       colors.add('betrayal');
@@ -382,20 +462,36 @@ export function getEntryGlowsForTribute(
     colors.add('donation');
   }
 
-  // 5. Romance or Sex (Pink)
-  if (entry.category === 'romance' && !ROMANCE_NEGATIVE_RE.test(entry.text)) {
+  // 5. Romance, Sex, or Breakup (Pink)
+  const isTaggedBreakup =
+    Boolean(entry.breakupLeftIds?.includes(tributeId)) ||
+    Boolean(entry.breakupStayedIds?.includes(tributeId));
+  if (isTaggedBreakup) {
+    colors.add('romance');
+  } else if (
+    entry.category === 'romance' &&
+    (!ROMANCE_NON_GLOW_RE.test(entry.text) || BREAKUP_TEXT_RE.test(entry.text))
+  ) {
+    colors.add('romance');
+  } else if (BREAKUP_TEXT_RE.test(entry.text) && entry.category !== 'combat') {
     colors.add('romance');
   }
 
   // 6. Arena Event (Orange)
+  // Respect explicit engine `orangeEventIds` when present so Feast non-participants,
+  // Final Event Cornucopia residents, and post-escape spotlights/healing/honoring/takeovers stay clean.
   const isVictorEntry = Boolean(entry.victorIds && entry.victorIds.length > 0);
-  if (
-    !isVictorEntry &&
-    (entry.category === 'arena' ||
-      page.kind === 'event' ||
-      page.kind === 'final_event')
-  ) {
-    colors.add('arena_event');
+  if (!isVictorEntry) {
+    if (entry.orangeEventIds !== undefined) {
+      if (entry.orangeEventIds.includes(tributeId)) {
+        colors.add('arena_event');
+      }
+    } else if (
+      entry.category === 'arena' &&
+      !NON_ORANGE_EVENT_TEXT_RE.test(entry.text)
+    ) {
+      colors.add('arena_event');
+    }
   }
 
   // 7. Combat (Red)
@@ -420,7 +516,7 @@ export function getEntryGlowsForTribute(
 
 /**
  * Aggregates ALL glow colors that apply to each tribute across the entire page
- * (used for Arena Standings blended glows and Live Arena Map cards).
+ * (used for End-of-Phase Arena Standings blended glows and End-of-Phase Live Arena Map cards).
  */
 export function buildPageTributeGlowMap(
   page: SimulationPage,
@@ -461,19 +557,25 @@ export function buildPageTributeGlowMap(
       sortedNames
     );
     for (const snap of involved) {
-      const entryColors = getEntryGlowsForTribute(entry, snap.id, page, deathMap);
+      const entryColors = getEntryGlowsForTribute(
+        entry,
+        snap.id,
+        page,
+        deathMap,
+        snap
+      );
       for (const c of entryColors) {
         addColor(snap.id, c);
       }
     }
   }
 
-  // Ensure anyone who died on this page gets the black glow in Standings
+  // Ensure anyone who died on this page gets the black glow in End-of-Phase Standings
   for (const tid of deathMap.diedOnThisPageIds) {
     addColor(tid, 'death');
   }
 
-  // Ensure victor(s) on the final page get the yellow glow in Standings & Map
+  // Ensure victor(s) on the final page get the yellow glow in End-of-Phase Standings & Map
   for (const vid of page.victorIds ?? []) {
     addColor(vid, 'victor');
   }
@@ -486,16 +588,33 @@ export function buildPageTributeGlowMap(
 }
 
 /**
- * Returns className + inline style for rendering a tribute card with either:
- * - 0 colors: neutral card styling
- * - 1 color: crisp pulsing single-color glow class
- * - 2+ colors: seamless multi-color blended border gradient + multi-halo outer glow!
+ * Builds the Start-of-Phase glow map: NO activity highlights except orange (`arena_event`)
+ * for tributes who are immediately caught in an arena event at the start of the page.
+ */
+export function buildStartOfPhaseGlowMap(
+  page: SimulationPage
+): Map<string, TributeGlowColor[]> {
+  const result = new Map<string, TributeGlowColor[]>();
+  for (const tid of page.startOrangeEventTributeIds ?? []) {
+    result.set(tid, ['arena_event']);
+  }
+  return result;
+}
+
+/**
+ * Returns className + inline style for rendering a tribute card with:
+ * - Previously dead (0 colors): muted gray slate card
+ * - 0 colors + tributeColor: border tinted with the tribute's (or team leader's) unique color
+ * - 1 color: crisp pulsing single-color glow class (overrides tribute color)
+ * - 2+ colors: seamless multi-color blended border gradient + multi-halo outer glow (overrides tribute color)
  */
 export function getCardGlowPresentation(
   colors: TributeGlowColor[],
   options?: {
     baseBg?: string;
     neutralClass?: string;
+    tributeColor?: string;
+    isPreviouslyDead?: boolean;
   }
 ): {
   className: string;
@@ -505,6 +624,19 @@ export function getCardGlowPresentation(
     options?.neutralClass ?? 'border-[#2A3441]/70 bg-[#131920]/85';
 
   if (colors.length === 0) {
+    if (options?.isPreviouslyDead) {
+      return {
+        className: 'border-[#475569]/75 bg-[#1E293B]/65 text-[#94A3B8]',
+      };
+    }
+    if (options?.tributeColor) {
+      return {
+        className: neutralClass,
+        style: {
+          borderColor: options.tributeColor,
+        },
+      };
+    }
     return { className: neutralClass };
   }
 
@@ -554,11 +686,31 @@ export function getCardGlowPresentation(
 /**
  * Returns className + inline style for the circular TributeAvatar ring glow.
  */
-export function getAvatarGlowPresentation(colors: TributeGlowColor[]): {
+export function getAvatarGlowPresentation(
+  colors: TributeGlowColor[],
+  options?: {
+    tributeColor?: string;
+    isPreviouslyDead?: boolean;
+  }
+): {
   className: string;
   style?: React.CSSProperties;
 } {
-  if (colors.length === 0) return { className: '' };
+  if (colors.length === 0) {
+    if (options?.isPreviouslyDead) {
+      return {
+        className: '',
+        style: { borderColor: '#64748B' },
+      };
+    }
+    if (options?.tributeColor) {
+      return {
+        className: '',
+        style: { borderColor: options.tributeColor },
+      };
+    }
+    return { className: '' };
+  }
   if (colors.length === 1) {
     return { className: GLOW_PALETTE[colors[0]].avatarClass };
   }
@@ -590,7 +742,7 @@ export function formatGlowTooltip(
 ): string {
   const parts = colors.map((c) => GLOW_PALETTE[c].label);
   if (isRevealedDead && !colors.includes('death')) {
-    parts.push('Deceased');
+    parts.push('Previously Deceased');
   }
   const base = `${tributeName} (D${district})`;
   return parts.length > 0 ? `${base} — ${parts.join(' · ')}` : base;

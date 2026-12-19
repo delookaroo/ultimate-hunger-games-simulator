@@ -16,6 +16,7 @@ import {
 } from './types';
 import {
   getArenaTheme,
+  getBiomeArmorIdForTier,
   resolveBiomeArmorId,
   resolveBiomeWeaponId,
 } from './arenaThemes';
@@ -45,6 +46,7 @@ import {
   recordSuccessfulPersuasion,
   updateTributePeaks,
 } from './trophies';
+import { refreshLogEntrySnapshot } from './snapshotHelpers';
 
 export function getAccidentalInjuryHateChance(t: TributeState): number {
   const eff = getEffectiveMorality(t);
@@ -166,6 +168,22 @@ function emitPayingRespectsGroup(
       ? 'a cracked marble pillar'
       : theme.id === 'tundra'
       ? 'a frost-scarred pine'
+      : theme.id === 'volcano'
+      ? 'a black basalt column'
+      : theme.id === 'archipelago'
+      ? 'a driftwood beam'
+      : theme.id === 'bayou'
+      ? 'a gnarled cypress trunk'
+      : theme.id === 'cavern'
+      ? 'a glowing quartz spire'
+      : theme.id === 'alpine'
+      ? 'a weathered granite boulder'
+      : theme.id === 'biodome'
+      ? 'a titanium bulkhead panel'
+      : theme.id === 'moor'
+      ? 'a weathered moor stone'
+      : theme.id === 'savanna'
+      ? 'a gnarled baobab trunk'
       : 'a nearby tree';
 
   let honorMsg: string;
@@ -1701,6 +1719,14 @@ export function killTribute(
     if (!entry.diedIds) entry.diedIds = [];
     if (!entry.diedIds.includes(victim.id)) {
       entry.diedIds.push(victim.id);
+    }
+    if (!entry.involvedIds) entry.involvedIds = [];
+    if (!entry.involvedIds.includes(victim.id)) {
+      entry.involvedIds.push(victim.id);
+    }
+    refreshLogEntrySnapshot(state, entry, victim.id);
+    if (killerId && state.tributes[killerId]) {
+      refreshLogEntrySnapshot(state, entry, killerId);
     }
     break;
   }
@@ -4208,12 +4234,125 @@ export function tryApplyPoisonFromWeaponWound(
   logs: LogEntry[],
   phaseLabel: string
 ): boolean {
+  if (!victim.alive) return false;
+
+  const attWep = WEAPONS[attacker.weaponId];
+  const trait = attWep?.biomeTrait;
+  const vp = getPronouns(victim);
+
+  // Non-classic biome weapon post-hit mechanical traits
+  if (trait) {
+    const latestWound = [...victim.criticalInjuries]
+      .reverse()
+      .find((c) => c.kind === 'wound' && c.causedById === attacker.id);
+
+    if (trait === 'bleed' || trait === 'salt_sting') {
+      if (latestWound && typeof latestWound.daysRemaining === 'number') {
+        latestWound.daysRemaining += 1;
+        if (trait === 'bleed') {
+          latestWound.halfDaysUnbandaged = Math.max(latestWound.halfDaysUnbandaged ?? 0, 1);
+        }
+      }
+    } else if (trait === 'infection_risk') {
+      if (latestWound) {
+        latestWound.halfDaysUnbandaged = Math.max(latestWound.halfDaysUnbandaged ?? 0, 2);
+      }
+    } else if (trait === 'sunder') {
+      const defTier = ARMORS[victim.armorId]?.tier ?? 0;
+      if (defTier >= 1 && rollChance(0.35)) {
+        const prevArmorName = ARMORS[victim.armorId]?.name.toLowerCase() ?? 'armor';
+        const nextArmorId =
+          defTier === 1
+            ? 'none'
+            : getBiomeArmorIdForTier(defTier - 1, state.config.arenaThemeId);
+        victim.armorId = nextArmorId;
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text:
+            nextArmorId === 'none'
+              ? `${attacker.name}'s ${attWep.name.toLowerCase()} shatters ${victim.name}'s ${prevArmorName} completely!`
+              : `${attacker.name}'s ${attWep.name.toLowerCase()} sunders ${victim.name}'s ${prevArmorName}, downgrading ${vp.obj} to ${ARMORS[nextArmorId].name.toLowerCase()}!`,
+          involvedIds: [attacker.id, victim.id],
+        });
+      }
+    } else if (trait === 'burn' && rollChance(0.26)) {
+      logs.push({
+        id: nextId('log'),
+        category: 'combat',
+        text: `The superheated edge of ${attacker.name}'s ${attWep.name.toLowerCase()} sears a blistering burn across ${victim.name}'s ${latestWound?.bodyPart ?? 'stomach'}!`,
+        involvedIds: [attacker.id, victim.id],
+      });
+      if (latestWound) {
+        latestWound.woundType = 'burn';
+        if (typeof latestWound.daysRemaining === 'number') latestWound.daysRemaining += 1;
+      }
+    } else if (trait === 'chill' && rollChance(0.24)) {
+      const alreadyHypo = victim.criticalInjuries.some(
+        (c) => c.kind === 'illness' && c.illnessSubtype === 'hypothermia'
+      );
+      if (!alreadyHypo) {
+        logs.push({
+          id: nextId('log'),
+          category: 'medical',
+          text: `The biting cold of ${attacker.name}'s ${attWep.name.toLowerCase()} sends violent shivers through ${victim.name}, triggering hypothermia!`,
+          involvedIds: [attacker.id, victim.id],
+        });
+        const survived = applyCriticalInjury(
+          state,
+          victim,
+          {
+            id: nextId('inj'),
+            kind: 'illness',
+            illnessSubtype: 'hypothermia',
+            daysRemaining: 2,
+            causedById: attacker.id,
+            causedByName: attacker.name,
+          },
+          logs,
+          phaseLabel
+        );
+        if (!survived) return false;
+      }
+    } else if (trait === 'echo_disorient' && rollChance(0.28)) {
+      victim.insanityPoints += 2;
+      logs.push({
+        id: nextId('log'),
+        category: 'medical',
+        text: `The resonant shockwave from ${attacker.name}'s ${attWep.name.toLowerCase()} rings through ${victim.name}'s skull, leaving ${vp.obj} badly disoriented!`,
+        involvedIds: [attacker.id, victim.id],
+      });
+    } else if (trait === 'venom' && !attacker.weaponPoisoned && rollChance(0.30)) {
+      const penalties = rollPoisonStatPenalties();
+      logs.push({
+        id: nextId('log'),
+        category: 'medical',
+        text: `Innate toxin from ${attacker.name}'s ${attWep.name.toLowerCase()} floods ${victim.name}'s bloodstream (-1 ${STAT_DISPLAY_NAMES[penalties[0]]}, -1 ${STAT_DISPLAY_NAMES[penalties[1]]})!`,
+        involvedIds: [attacker.id, victim.id],
+      });
+      const survived = applyCriticalInjury(
+        state,
+        victim,
+        {
+          id: nextId('inj'),
+          kind: 'poison',
+          causedById: attacker.id,
+          causedByName: attacker.name,
+          daysRemaining: getPoisonDuration(victim.initialStr),
+          poisonStatPenalties: penalties,
+        },
+        logs,
+        phaseLabel
+      );
+      if (!survived) return false;
+    }
+  }
+
   if (!victim.alive || !attacker.weaponPoisoned) return false;
   if (!rollChance(0.25)) return false;
 
   attacker.stats.poisonedWithNightlock = true;
   const penalties = rollPoisonStatPenalties();
-  const vp = getPronouns(victim);
   const poisonShort = getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName;
   logs.push({
     id: nextId('log'),

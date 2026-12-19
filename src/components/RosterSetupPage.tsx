@@ -35,6 +35,12 @@ import {
   X,
 } from 'lucide-react';
 import { ARENA_THEME_LIST } from '../engine/arenaThemes';
+import {
+  GAME_PRESETS,
+  GAME_PRESET_CATEGORIES,
+  GamePresetCategory,
+  getGamePresetById,
+} from '../engine/gamePresets';
 import homeTributeStagingImg from '../assets/images/home_tribute_staging_1796577873557.jpg';
 import {
   CapitolBountyOdds,
@@ -48,6 +54,7 @@ import {
   TributeSetup,
   TributesPerDistrict,
   getDefaultArmorSpawns,
+  getDefaultDonationThreshold,
   getDefaultFinalEventWindowStart,
   getDefaultTeamSizeCap,
   getDefaultWeaponSpawns,
@@ -171,8 +178,8 @@ const PREDATOR_MULTIPLIERS = [0, 0.5, 1, 1.5, 2, 3, 5];
 const PERSUASION_RATE_MULTIPLIERS = [0.25, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const TEAM_ODDS_MULTIPLIERS = [0, 0.5, 1, 2, 3, 4, 5];
 const DONATION_THRESHOLD_VALUES = [
-  1, 5, 10, 15, 20, 30, 40, 50, 60, 70, 80, 100, 120, 140, 160, 180, 200, 220,
-  240, 260, 280, 300, 320,
+  1, 5, 10, 15, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 140, 160, 180,
+  200, 220, 240, 260, 280, 300, 320,
 ];
 const CRITICAL_INJURY_LIMIT_VALUES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const FINAL_EVENT_WINDOW_STARTS = [1, 6, 11, 16, 21, 26, 31, 36, 41, 46];
@@ -695,7 +702,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
     key: K,
     value: SimulationConfig[K]
   ) => {
-    onChangeSimConfig({ ...simConfig, [key]: value });
+    onChangeSimConfig({ ...simConfig, [key]: value, activePresetId: undefined });
   };
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const singleTributeFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -719,6 +726,15 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   const [expandedSeasonKey, setExpandedSeasonKey] = useState<string | null>(null);
   const [loadSavedSlotId, setLoadSavedSlotId] = useState<string | null>(null);
   const [loadSavedQuery, setLoadSavedQuery] = useState('');
+  const [presetPanelOpen, setPresetPanelOpen] = useState(false);
+  const [presetCategory, setPresetCategory] = useState<'all' | GamePresetCategory>('all');
+
+  const activePreset = getGamePresetById(simConfig.activePresetId);
+  const applyGamePreset = (presetId: string) => {
+    const preset = getGamePresetById(presetId);
+    if (!preset) return;
+    onChangeSimConfig(preset.buildConfig(tributesPerDistrict, simConfig));
+  };
 
   const lockedActiveCount = tributes.filter((t) =>
     lockedTributeIds.has(t.id)
@@ -901,7 +917,21 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
     }
   }
   const hasCustomTeamConflicts = customTeamConflicts.length > 0;
-  const effectiveAllReady = allReady && !hasCustomTeamConflicts;
+  const nonVictorCount = simConfig.victorQuellEnabled
+    ? tributes.filter((t) => {
+        if (!t.isEdited || !t.name.trim()) return true;
+        const key = t.name.trim().toLowerCase();
+        if ((t.pastWins ?? 0) > 0) return false;
+        if ((seasonStats.tributes[key]?.wins ?? 0) > 0) return false;
+        if ((hallOfFameStore.tributes[key]?.wins ?? 0) > 0) return false;
+        return !hallOfFameStore.pastVictors.some((pv) =>
+          pv.victors.some((v) => v.name.trim().toLowerCase() === key)
+        );
+      }).length
+    : 0;
+  const victorQuellBlocked = Boolean(simConfig.victorQuellEnabled) && nonVictorCount > 0;
+  const effectiveAllReady =
+    allReady && !hasCustomTeamConflicts && !victorQuellBlocked;
 
   const handleAddCustomTeam = () => {
     const nextTeam: CustomStartingTeam = {
@@ -1358,7 +1388,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 </label>
 
                 <label
-                  title="Enables Pre-Game Training & Capitol Interviews (auto-adjusts default sponsor donation threshold to 100 and doubles CHA base popularity)"
+                  title="Enables Pre-Game Training & Capitol Interviews (auto-adjusts default sponsor donation threshold by +40 and doubles CHA base popularity)"
                   className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap"
                 >
                   <input
@@ -1366,11 +1396,17 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                     checked={Boolean(simConfig.preGameTrainingEnabled)}
                     onChange={(e) => {
                       const checked = e.target.checked;
+                      const prevDefault = getDefaultDonationThreshold(
+                        tributesPerDistrict,
+                        !checked
+                      );
+                      const nextDefault = getDefaultDonationThreshold(
+                        tributesPerDistrict,
+                        checked
+                      );
                       const nextThreshold =
-                        checked && simConfig.donationThreshold === 60
-                          ? 100
-                          : !checked && simConfig.donationThreshold === 100
-                          ? 60
+                        simConfig.donationThreshold === prevDefault
+                          ? nextDefault
                           : simConfig.donationThreshold;
                       onChangeSimConfig({
                         ...simConfig,
@@ -1395,6 +1431,22 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   />
                   <Radio className="w-3.5 h-3.5 text-[#F59E0B]" />
                   <span>Gamemaker Mode</span>
+                </label>
+
+                <label
+                  title="Victor Quell: Game can only start when every active tribute is a previous victor"
+                  className="inline-flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer select-none whitespace-nowrap"
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(simConfig.victorQuellEnabled)}
+                    onChange={(e) =>
+                      updateConfig('victorQuellEnabled', e.target.checked)
+                    }
+                    className="w-4 h-4 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer"
+                  />
+                  <Crown className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Victor Quell</span>
                 </label>
 
                 <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -1496,12 +1548,12 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                           : '';
                       setRosterFileStatus({
                         type: 'success',
-                        message: `Victor Quell: Loaded ${result.loadedCount} past ${
+                        message: `Fill with Victors: Loaded ${result.loadedCount} past ${
                           result.loadedCount === 1 ? 'victor' : 'victors'
                         } into unlocked roster slots${
                           result.loadedCount < result.totalSlots
                             ? ` (${result.totalSlots - result.loadedCount} slots remaining).`
-                            : '!'
+                            : ' — Victor Quell mode enabled!'
                         }${randomizedNote}`,
                       });
                     }
@@ -1510,7 +1562,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#F5D76E] bg-[#D4AF37]/10 border border-[#D4AF37]/50 rounded-lg hover:bg-[#D4AF37]/20 hover:border-[#D4AF37] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Crown className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span>Victor Quell</span>
+                  <span>Fill with Victors</span>
                   {pastVictorPoolCount > 0 && (
                     <span className="font-mono tabular-nums text-[11px] text-[#D4AF37]">
                       ({pastVictorPoolCount})
@@ -1567,18 +1619,152 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
             </div>
           </div>
 
+          {/* Game Rules Preset Selector */}
+          <div className="pt-3 border-t border-[#2A3441]/80 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#F8FAFC]">
+                  <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Game Rules Preset</span>
+                </div>
+                {activePreset ? (
+                  <span className="text-[11px] font-medium text-[#FDE68A] bg-[#D4AF37]/15 border border-[#D4AF37]/40 px-2 py-0.5 rounded">
+                    {activePreset.name}
+                  </span>
+                ) : (
+                  <span className="text-[11px] text-[#94A3B8] bg-[#0F1419] border border-[#2A3441] px-2 py-0.5 rounded">
+                    Custom Rules
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Quick select game rules preset"
+                  value={activePreset?.id ?? ''}
+                  onChange={(e) => {
+                    if (e.target.value) applyGamePreset(e.target.value);
+                  }}
+                  className="bg-[#0F1419] border border-[#2A3441] hover:border-[#D4AF37]/60 rounded-lg px-2.5 py-1.5 text-xs text-[#E6ECF2] focus:outline-none focus:border-[#D4AF37] cursor-pointer max-w-[230px]"
+                >
+                  <option value="" disabled>
+                    Select a rules preset...
+                  </option>
+                  {GAME_PRESET_CATEGORIES.map((cat) => (
+                    <optgroup key={cat.id} label={cat.label}>
+                      {GAME_PRESETS.filter((p) => p.category === cat.id).map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setPresetPanelOpen((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                    presetPanelOpen
+                      ? 'bg-[#D4AF37]/15 border-[#D4AF37]/60 text-[#FDE68A]'
+                      : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/50 hover:text-[#F8FAFC]'
+                  }`}
+                >
+                  <span>{presetPanelOpen ? 'Hide Presets' : `Browse All (${GAME_PRESETS.length})`}</span>
+                  {presetPanelOpen ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {activePreset && !presetPanelOpen && (
+              <p className="text-[11px] text-[#94A3B8]">{activePreset.tagline}</p>
+            )}
+
+            {presetPanelOpen && (
+              <div className="space-y-2.5 pt-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPresetCategory('all')}
+                    className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors cursor-pointer ${
+                      presetCategory === 'all'
+                        ? 'bg-[#D4AF37]/15 border-[#D4AF37]/70 text-[#FDE68A]'
+                        : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC]'
+                    }`}
+                  >
+                    All ({GAME_PRESETS.length})
+                  </button>
+                  {GAME_PRESET_CATEGORIES.map((cat) => {
+                    const count = GAME_PRESETS.filter((p) => p.category === cat.id).length;
+                    const active = presetCategory === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setPresetCategory(cat.id)}
+                        className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#D4AF37]/15 border-[#D4AF37]/70 text-[#FDE68A]'
+                            : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC]'
+                        }`}
+                      >
+                        {cat.label} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
+                  {GAME_PRESETS.filter(
+                    (p) => presetCategory === 'all' || p.category === presetCategory
+                  ).map((preset) => {
+                    const isSelected = activePreset?.id === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => applyGamePreset(preset.id)}
+                        aria-pressed={isSelected}
+                        className={`text-left px-3 py-2.5 rounded-lg border transition-colors cursor-pointer flex flex-col justify-between gap-1 ${
+                          isSelected
+                            ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F8FAFC]'
+                            : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold truncate">{preset.name}</span>
+                          {preset.badgeText && (
+                            <span className="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#94A3B8] shrink-0">
+                              {preset.badgeText}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-[#94A3B8] leading-snug line-clamp-2">
+                          {preset.tagline}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Arena Theme / Setting Selector */}
           <div className="pt-3 border-t border-[#2A3441]/80 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#F8FAFC]">
                 <Compass className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span>Arena Setting &amp; Biome</span>
+                <span>Arena Setting &amp; Biome ({ARENA_THEME_LIST.length})</span>
               </div>
               <span className="text-[11px] text-[#94A3B8]">
-                Customizes arena backdrops, unique events, terrain mechanics, crafting, and wildlife
+                Unique weapons, combat traits, crafting, wildlife, hazards, arena events &amp; unlockable biome themes
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-7 gap-2">
               {ARENA_THEME_LIST.map((theme) => {
                 const isRandomSelected = simConfig.arenaThemeSelection === 'random';
                 const active =
@@ -1595,7 +1781,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                       })
                     }
                     aria-pressed={active}
-                    className={`text-left px-3 py-2 rounded-lg border transition-colors cursor-pointer ${
+                    className={`text-left px-2.5 py-2 rounded-lg border transition-colors cursor-pointer ${
                       active
                         ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F8FAFC]'
                         : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/50'
@@ -1605,14 +1791,15 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                       <span className="text-xs font-semibold truncate">
                         {theme.name}
                       </span>
-                      {active && (
-                        <span
-                          className="w-2 h-2 rounded-full shrink-0"
-                          style={{ backgroundColor: theme.accentHex }}
-                        />
-                      )}
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{
+                          backgroundColor: theme.accentHex,
+                          opacity: active ? 1 : 0.65,
+                        }}
+                      />
                     </div>
-                    <p className="text-[11px] text-[#94A3B8] truncate mt-0.5">
+                    <p className="text-[10px] text-[#94A3B8] truncate mt-0.5">
                       {theme.tagline}
                     </p>
                   </button>
@@ -1629,7 +1816,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   })
                 }
                 aria-pressed={simConfig.arenaThemeSelection === 'random'}
-                className={`text-left px-3 py-2 rounded-lg border transition-colors cursor-pointer ${
+                className={`text-left px-2.5 py-2 rounded-lg border transition-colors cursor-pointer ${
                   simConfig.arenaThemeSelection === 'random'
                     ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F8FAFC]'
                     : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/50'
@@ -1644,12 +1831,30 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                     <span className="w-2 h-2 rounded-full shrink-0 bg-[#D4AF37]" />
                   )}
                 </div>
-                <p className="text-[11px] text-[#94A3B8] truncate mt-0.5">
-                  Surprise arena rolled at launch
+                <p className="text-[10px] text-[#94A3B8] truncate mt-0.5">
+                  Surprise arena at launch
                 </p>
               </button>
             </div>
           </div>
+
+          {victorQuellBlocked && (
+            <div
+              role="alert"
+              className="px-3.5 py-2 rounded-lg text-xs border bg-[#F59E0B]/10 border-[#F59E0B]/40 text-[#FDE68A] flex items-center justify-between gap-3"
+            >
+              <span>
+                Victor Quell is enabled: every active tribute must be a previous victor ({nonVictorCount} {nonVictorCount === 1 ? 'slot is' : 'slots are'} not a previous victor yet).
+              </span>
+              <button
+                type="button"
+                onClick={() => updateConfig('victorQuellEnabled', false)}
+                className="text-xs font-semibold underline hover:text-white cursor-pointer shrink-0"
+              >
+                Turn Off
+              </button>
+            </div>
+          )}
 
           {rosterFileStatus && (
             <div
@@ -3074,7 +3279,12 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Donation threshold
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Sponsor funds needed for a parachute (default 60)
+                  Sponsor funds needed for a parachute (default{' '}
+                  {getDefaultDonationThreshold(
+                    tributesPerDistrict,
+                    Boolean(simConfig.preGameTrainingEnabled)
+                  )}
+                  )
                 </span>
                 <select
                   value={
@@ -3581,12 +3791,21 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                           <TributeAvatar
                             src={t.avatarUrl}
                             name={t.isEdited && t.name ? t.name : `Tribute ${t.slot}`}
+                            nameColor={t.isEdited ? t.nameColor : undefined}
                             size="sm"
+                            showFallback={t.isEdited}
                             className="mt-0.5"
                           />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5">
-                              <span className="text-sm font-semibold text-[#F8FAFC] truncate">
+                              <span
+                                className="text-sm font-semibold text-[#F8FAFC] truncate"
+                                style={
+                                  t.isEdited && t.nameColor
+                                    ? { color: t.nameColor }
+                                    : undefined
+                                }
+                              >
                                 {t.isEdited && t.name
                                   ? t.name
                                   : `Unassigned Tribute ${t.slot}`}

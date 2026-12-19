@@ -428,7 +428,8 @@ export function detectAndAnnounceVendettaClash(
   sideA: TributeState[],
   sideB: TributeState[],
   logs: LogEntry[],
-  phaseLabel: string
+  phaseLabel: string,
+  options?: { fromTeammates?: boolean }
 ): VendettaClashContext | null {
   const aliveA = sideA.filter((t) => t.alive);
   const aliveB = sideB.filter((t) => t.alive);
@@ -541,12 +542,37 @@ export function detectAndAnnounceVendettaClash(
       ? `Nemesis Rematch #${clashNum}`
       : 'Vendetta Showdown';
 
+  const isFreshRivalry =
+    matchedArc.startedPhaseLabel === phaseLabel ||
+    matchedArc.startedDay >= state.dayNumber;
+  const wasJustOnSameTeam =
+    Boolean(options?.fromTeammates) ||
+    state.betrayalHistory.some(
+      (b) =>
+        b.phaseLabel === phaseLabel &&
+        ((b.betrayerId === rivalA!.id && b.targetIds.includes(rivalB!.id)) ||
+          (b.betrayerId === rivalB!.id && b.targetIds.includes(rivalA!.id)))
+    );
+
+  let clashBroadcastText: string;
+  if (isRematch) {
+    clashBroadcastText = wasJustOnSameTeam
+      ? `Capitol Broadcast — ${broadcastTitle}: Former allies turned sworn rivals ${rivalA.name} and ${rivalB.name} collide once again in ${locName} as Capitol cameras zoom in!`
+      : `Capitol Broadcast — ${broadcastTitle}: Sworn rivals ${rivalA.name} and ${rivalB.name} collide once again in ${locName} as Capitol cameras zoom in!`;
+  } else if (wasJustOnSameTeam) {
+    clashBroadcastText = isFreshRivalry
+      ? `Capitol Broadcast — ${broadcastTitle}: Newly-minted rivals ${rivalA.name} and ${rivalB.name} turn on each other in ${locName}—the Capitol audience erupts!`
+      : `Capitol Broadcast — ${broadcastTitle}: Bitter rivals ${rivalA.name} and ${rivalB.name} turn their weapons on each other in ${locName}—the Capitol audience erupts!`;
+  } else if (isFreshRivalry) {
+    clashBroadcastText = `Capitol Broadcast — ${broadcastTitle}: Bitter rivals ${rivalA.name} and ${rivalB.name} clash head-on in ${locName}—the Capitol audience erupts!`;
+  } else {
+    clashBroadcastText = `Capitol Broadcast — ${broadcastTitle}: Long-simmering rivals ${rivalA.name} and ${rivalB.name} finally lock eyes in ${locName}—the Capitol audience erupts!`;
+  }
+
   logs.push({
     id: nextStoryId('log'),
     category: 'gamemaker',
-    text: isRematch
-      ? `Capitol Broadcast — ${broadcastTitle}: Sworn rivals ${rivalA.name} and ${rivalB.name} collide once again in ${locName} as Capitol cameras zoom in!`
-      : `Capitol Broadcast — ${broadcastTitle}: Long-simmering rivals ${rivalA.name} and ${rivalB.name} finally lock eyes in ${locName}—the Capitol audience erupts!`,
+    text: clashBroadcastText,
     involvedIds: [rivalA.id, rivalB.id],
   });
 

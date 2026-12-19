@@ -20,8 +20,16 @@ import {
   TributeState,
   TributesPerDistrict,
   WEAPONS,
+  getDefaultDonationThreshold,
   getDefaultSimulationConfig,
 } from './types';
+import { ensureUniqueRosterColors } from './tributeColors';
+import {
+  buildCurrentRomancesSnapshot,
+  buildRosterSnapshot,
+  buildTeamsSnapshot,
+  createTrackedLogs,
+} from './snapshotHelpers';
 import {
   ARENA_THEMES,
   BiomeAreaEventDef,
@@ -167,228 +175,6 @@ function deepCloneState(state: EngineState): EngineState {
   return JSON.parse(JSON.stringify(state)) as EngineState;
 }
 
-function buildRosterSnapshot(state: EngineState): TributeSnapshot[] {
-  const sexCounts = computeTributeSexCounts(state);
-  return state.tributeOrder.map((id) => {
-    const t = state.tributes[id];
-    const team = t.teamId ? state.teams[t.teamId] : null;
-    const leaderName =
-      team && state.tributes[team.leaderId] ? state.tributes[team.leaderId].name : null;
-    const partnerIds =
-      t.loverIds && t.loverIds.length > 0
-        ? t.loverIds
-        : t.loverId
-        ? [t.loverId]
-        : [];
-    const partnerNames = partnerIds
-      .map((pid) => state.tributes[pid]?.name)
-      .filter((n): n is string => Boolean(n));
-    const loverName =
-      partnerNames.length > 0 ? formatNameList(partnerNames) : null;
-    const secretAffairNames = Array.from(
-      new Set(
-        state.secretAffairs
-          .flatMap((sa) => {
-            const mIds =
-              sa.memberIds && sa.memberIds.length > 0
-                ? sa.memberIds
-                : [sa.partnerAId, sa.partnerBId];
-            if (!mIds.includes(t.id)) return [];
-            return mIds
-              .filter((oid) => oid !== t.id)
-              .map((oid) => state.tributes[oid]?.name ?? null);
-          })
-          .filter((n): n is string => Boolean(n))
-      )
-    );
-    const hatedByTarget = new Map<string, typeof t.hatedTributes>();
-    for (const h of t.hatedTributes ?? []) {
-      const arr = hatedByTarget.get(h.targetId) ?? [];
-      arr.push(h);
-      hatedByTarget.set(h.targetId, arr);
-    }
-    const hatedEntries: { targetName: string; reason: string }[] = [];
-    for (const [targetId, entries] of hatedByTarget.entries()) {
-      const targetName = state.tributes[targetId]?.name ?? 'Unknown';
-      for (const reason of deduplicateHateReasons(entries)) {
-        hatedEntries.push({ targetName, reason });
-      }
-    }
-    const badDeedsCommitted = t.stats.badDeedsCommitted ?? 0;
-    const totalTributes = state.tributeOrder.length;
-    const livingNow = state.tributeOrder.filter((tid) => state.tributes[tid]?.alive).length;
-    const reachedTop3 =
-      (t.alive && livingNow <= 3) ||
-      (t.deathOrder !== null && totalTributes - t.deathOrder < 3);
-    const romancesInGame = state.romanceHistory.filter(
-      (r) =>
-        r.tributeAId === t.id ||
-        r.tributeBId === t.id ||
-        Boolean(r.memberIds?.includes(t.id))
-    ).length;
-    const hasActiveSecretAffair = state.secretAffairs.some((sa) => {
-      const mIds =
-        sa.memberIds && sa.memberIds.length > 0
-          ? sa.memberIds
-          : [sa.partnerAId, sa.partnerBId];
-      return mIds.includes(t.id);
-    });
-    const hasUncaughtHistoricalAffair = state.romanceHistory.some(
-      (r) =>
-        r.startedAsSecretAffair &&
-        (r.tributeAId === t.id ||
-          r.tributeBId === t.id ||
-          Boolean(r.memberIds?.includes(t.id))) &&
-        r.endedReason !== 'cheated' &&
-        !(r.revealedReason && /caught|exposed|discovered/i.test(r.revealedReason))
-    );
-    const hadAnySecretAffair =
-      hasActiveSecretAffair ||
-      hasUncaughtHistoricalAffair ||
-      (t.stats.affairs?.length ?? 0) > 0;
-    const uncaughtAffair =
-      hasActiveSecretAffair ||
-      hasUncaughtHistoricalAffair ||
-      (hadAnySecretAffair && !t.stats.caughtInAffair);
-
-    return {
-      id: t.id,
-      name: t.name,
-      district: t.district,
-      pronouns: t.pronouns,
-      avatarUrl: t.avatarUrl,
-      initialStr: t.initialStr,
-      initialDex: t.initialDex,
-      initialInt: t.initialInt,
-      initialCha: t.initialCha,
-      str: t.str,
-      dex: t.dex,
-      int: t.int,
-      cha: t.cha,
-      morality: t.morality,
-      courage: t.courage,
-      alive: t.alive,
-      kills: t.kills,
-      killedNames: [...(t.killedNames ?? [])],
-      location: t.location,
-      weaponName: WEAPONS[t.weaponId]?.name ?? 'Fists',
-      weaponPoisoned: t.weaponPoisoned,
-      armorName: ARMORS[t.armorId]?.name ?? 'None',
-      hasWaterFilter: t.hasWaterFilter,
-      treatedFood: t.treatedFood,
-      untreatedFood: t.untreatedFood,
-      treatedWater: t.treatedWater,
-      untreatedWater: t.untreatedWater,
-      bandages: t.bandages,
-      medicinalHerbs: t.medicinalHerbs,
-      ointment: t.ointment,
-      antibiotics: t.antibiotics,
-      antipsychotics: t.antipsychotics,
-      nightlockBerries: t.nightlockBerries,
-      knowsNightlock: t.knowsNightlock,
-      trap: t.trap,
-      hunger: t.hunger,
-      hungerThreshold: t.hungerThreshold,
-      thirst: t.thirst,
-      thirstThreshold: t.thirstThreshold,
-      insanityPoints: t.insanityPoints,
-      insanityThreshold: t.insanityThreshold,
-      injuryCount: t.criticalInjuries.length,
-      injuryLabels: t.criticalInjuries.map(formatCriticalInjuryLabel),
-      injuryDetails: t.criticalInjuries.map((inj) => ({
-        label: formatCriticalInjuryLabel(inj),
-        kind: inj.kind,
-        daysRemaining: inj.daysRemaining,
-        isBandaged: inj.isBandaged,
-        causedByName: inj.causedByName,
-      })),
-      teamLeaderName: leaderName,
-      loverName,
-      secretAffairNames,
-      hatedEntries,
-      goodDeedsGiven: t.stats.goodDeedsPerformed ?? 0,
-      badDeedsCommitted,
-      popularity: computePopularityValue(state, t),
-      donationFund: Math.round(t.donationFund * 10) / 10,
-      totalDonationFunds: Math.round((t.stats.totalDonationFunds ?? 0) * 10) / 10,
-      affairsCount: t.stats.affairs?.length ?? 0,
-      sexCount: sexCounts.get(t.id) ?? 0,
-      spotlightPopularityBonus: t.spotlightPopularityBonus ?? 0,
-      trainingScore: t.trainingScore,
-      trainingInterviewHighlight: t.trainingInterviewHighlight,
-      pastWins: t.pastWins,
-      victorQuellWins: t.victorQuellWins,
-      hasFurCloak: t.hasFurCloak,
-      hasWaterCatchTarp: t.hasWaterCatchTarp,
-      hasCapitolBounty: Boolean(t.hasCapitolBounty),
-      capitolBountyReason: t.capitolBountyReason ?? null,
-      bloodMoonKills: t.stats.bloodMoonKills ?? 0,
-      killedDireWolf: Boolean(t.stats.killedDireWolf),
-      championsEliminated: t.stats.championsEliminated ?? 0,
-      causeOfDeath: t.causeOfDeath,
-      gameBadgeStats: {
-        criticalInjuriesReceived: t.stats.receivedCriticalInjuries?.length ?? 0,
-        timesSpared: t.stats.sparedByNames?.length ?? 0,
-        highestPopularity: t.stats.highestPopularity ?? 0,
-        highestCombatScore: t.stats.highestCombatScore ?? 0,
-        struckByLightning:
-          !t.alive &&
-          (Boolean(t.stats.lightningPhaseLabel) ||
-            Boolean(t.causeOfDeath?.toLowerCase().includes('struck by lightning'))),
-        orgyCount: t.stats.orgyCount ?? 0,
-        bloodbathKills: t.stats.bloodbathKills ?? 0,
-        wonBloodbathFullLoot: Boolean(t.stats.wonBloodbathFullLoot),
-        foughtBeforeFinale: Boolean(t.stats.foughtBeforeFinale),
-        wonOutnumbered1v3Plus: Boolean(t.stats.wonOutnumbered1v3Plus),
-        tributesTrapped: t.stats.tributesTrapped ?? 0,
-        poisonedWithNightlock: Boolean(t.stats.poisonedWithNightlock),
-        joinedHatedTeam: Boolean(t.stats.joinedHatedTeam),
-        fullMutinyTakeover: Boolean(t.stats.fullMutinyTakeover),
-        selfSacrificed: Boolean(t.stats.selfSacrificed),
-        starCrossedFinale: Boolean(t.stats.starCrossedFinale),
-        inPolycule3Plus: Boolean(t.stats.inPolycule3Plus),
-        inLoverKillerRomance: Boolean(t.stats.inLoverKillerRomance),
-        caughtInAffair: Boolean(t.stats.caughtInAffair),
-        uncaughtAffair,
-        maxSimultaneousHaters: t.stats.maxSimultaneousHaters ?? 0,
-        mercyKilledInFinalEvent: Boolean(t.stats.mercyKilledInFinalEvent),
-        killedBear: Boolean(t.stats.killedBear),
-        killedDireWolf: Boolean(t.stats.killedDireWolf),
-        bloodMoonKills: t.stats.bloodMoonKills ?? 0,
-        junglePredatorsSurvived: t.stats.junglePredatorsSurvived ?? 0,
-        trainingScore: t.trainingScore,
-        recoveredFrom3Insanity: Boolean(t.stats.recoveredFrom3Insanity),
-        acquiredTrident: Boolean(t.stats.acquiredTrident || t.weaponId === 'trident'),
-        avengedLover: Boolean(t.stats.avengedLover),
-      },
-    };
-  });
-}
-
-function buildTeamsSnapshot(state: EngineState): TeamSnapshot[] {
-  const result: TeamSnapshot[] = [];
-  for (const team of Object.values(state.teams)) {
-    const livingMembers = team.memberIds
-      .map((id) => state.tributes[id])
-      .filter((t): t is TributeState => Boolean(t && t.alive));
-    if (livingMembers.length < 2) continue;
-    const leader =
-      livingMembers.find((m) => m.id === team.leaderId) ?? livingMembers[0];
-    const ordered = [
-      leader,
-      ...livingMembers.filter((m) => m.id !== leader.id),
-    ];
-    result.push({
-      id: team.id,
-      leaderId: leader.id,
-      leaderName: leader.name,
-      memberNames: ordered.map((m) => m.name),
-      location: leader.location,
-    });
-  }
-  return result;
-}
-
 const ALL_LOCATIONS: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
 
 function pickMostPopulatedLocation(state: EngineState): LocationId {
@@ -407,31 +193,6 @@ function pickMostPopulatedLocation(state: EngineState): LocationId {
   const maxCount = Math.max(...ALL_LOCATIONS.map((loc) => counts[loc]));
   const tied = ALL_LOCATIONS.filter((loc) => counts[loc] === maxCount);
   return pickRandom(tied);
-}
-
-function buildCurrentRomancesSnapshot(state: EngineState): RomanceRecord[] {
-  return state.romanceHistory
-    .filter((r) => {
-      if (!r.isCurrent) return false;
-      const memberIds =
-        r.memberIds && r.memberIds.length > 0
-          ? r.memberIds
-          : [r.tributeAId, r.tributeBId];
-      const livingMembers = memberIds.filter((id) => state.tributes[id]?.alive);
-      if (livingMembers.length < 2) {
-        return false;
-      }
-      if (r.isSecretAffair) {
-        return state.secretAffairs.some(
-          (sa) =>
-            sa.romanceRecordId === r.id ||
-            (sa.partnerAId === r.tributeAId && sa.partnerBId === r.tributeBId) ||
-            (sa.partnerAId === r.tributeBId && sa.partnerBId === r.tributeAId)
-        );
-      }
-      return true;
-    })
-    .map((r) => ({ ...r }));
 }
 
 function rollCornucopiaWeapon(biomeId?: ArenaThemeId): string {
@@ -639,11 +400,13 @@ export function createInitialSimulation(
     resolvedConfig.arenaThemeId = pickRandom(allThemeIds);
   }
   if (resolvedConfig.preGameTrainingEnabled && configOverrides?.donationThreshold === undefined) {
-    resolvedConfig.donationThreshold = 100;
+    resolvedConfig.donationThreshold = getDefaultDonationThreshold(tributesPerDistrict, true);
   }
 
-  const sortedSetups = [...setups].sort((a, b) =>
-    a.district !== b.district ? a.district - b.district : a.slot - b.slot
+  const sortedSetups = ensureUniqueRosterColors(
+    [...setups].sort((a, b) =>
+      a.district !== b.district ? a.district - b.district : a.slot - b.slot
+    )
   );
   const isFullVictorQuell =
     sortedSetups.length > 0 && sortedSetups.every((s) => (s.pastWins ?? 0) > 0);
@@ -667,6 +430,7 @@ export function createInitialSimulation(
       morality: s.morality,
       courage: s.courage,
       avatarUrl: s.avatarUrl,
+      nameColor: s.nameColor || '#60A5FA',
       initialStr: s.str,
       initialDex: s.dex,
       initialInt: s.int,
@@ -863,8 +627,13 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
   state.inBloodbathPhase = true;
   state.pendingPhase = { type: 'day', dayNumber: 1, skipRandomEvent: true };
 
+  // Capture start-of-phase state before any bloodbath events unfold
+  const startRosterSnapshot = buildRosterSnapshot(state);
+  const startTeamsSnapshot = buildTeamsSnapshot(state);
+  const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
+
   // Run Bloodbath (Day 1)
-  const logs: LogEntry[] = [];
+  const logs: LogEntry[] = createTrackedLogs(state);
   const phaseLabel = 'The Bloodbath';
 
   applyPreGameRelationships(state, logs);
@@ -995,10 +764,14 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
       subtitle: 'Tributes launch off their pedestals around the Cornucopia.',
       dayNumber: 1,
       arenaThemeId: state.config.arenaThemeId ?? 'classic',
-      entries: logs,
+      entries: [...logs],
       rosterSnapshot: buildRosterSnapshot(state),
       teamsSnapshot: buildTeamsSnapshot(state),
       romancesSnapshot: buildCurrentRomancesSnapshot(state),
+      startRosterSnapshot,
+      startTeamsSnapshot,
+      startRomancesSnapshot,
+      startOrangeEventTributeIds: [],
       storylinesSnapshot: buildStorylinesSnapshot(state),
       victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
     };
@@ -1400,10 +1173,14 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
       hazardLocations: ['cornucopia'],
       hazardEventId: 'bloodbath',
     },
-    entries: logs,
+    entries: [...logs],
     rosterSnapshot: buildRosterSnapshot(state),
     teamsSnapshot: buildTeamsSnapshot(state),
     romancesSnapshot: buildCurrentRomancesSnapshot(state),
+    startRosterSnapshot,
+    startTeamsSnapshot,
+    startRomancesSnapshot,
+    startOrangeEventTributeIds: [],
     storylinesSnapshot: buildStorylinesSnapshot(state),
     victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
   };
@@ -2021,7 +1798,10 @@ function runArenaDisasterOrRestock(
 
   const phaseLabel = `Arena Event (${isNight ? 'Night' : 'Day'} ${dayNumber})`;
   const deathsBefore = state.deathLog.length;
-  const logs: LogEntry[] = [];
+  const startRosterSnapshot = buildRosterSnapshot(state);
+  const startTeamsSnapshot = buildTeamsSnapshot(state);
+  const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
+  const logs: LogEntry[] = createTrackedLogs(state);
   const healingEnabled = state.config.healingCriticalInjuriesEnabled;
 
   if (forcedEvent === 'feast' || (!forcedEvent && rollChance(0.25))) {
@@ -2485,6 +2265,35 @@ function runArenaDisasterOrRestock(
       });
       tryTreatAllCriticalInjuriesImmediate(state, ordered, logs, phaseLabel);
     }
+
+    // Tag orangeEventIds ONLY for active Feast participants on Feast action entries (never non-participants, medical, sponsor, or social respects/takeovers)
+    const feastParticipantIds = new Set<string>();
+    for (const grp of alreadyAtCornucopia) {
+      for (const t of grp) feastParticipantIds.add(t.id);
+    }
+    for (const t of travelersSwiping) feastParticipantIds.add(t.id);
+    for (const t of travelersFighting) feastParticipantIds.add(t.id);
+    for (const entry of logs) {
+      if (
+        entry.category === 'medical' ||
+        entry.category === 'sponsor' ||
+        entry.category === 'social' ||
+        entry.category === 'system'
+      ) {
+        continue;
+      }
+      if (/\bignores?\s+the\s+Feast\b/i.test(entry.text)) {
+        entry.orangeEventIds = [];
+        continue;
+      }
+      const matchedParticipants = (entry.involvedIds ?? []).filter((id) =>
+        feastParticipantIds.has(id)
+      );
+      if (matchedParticipants.length > 0) {
+        entry.orangeEventIds = matchedParticipants;
+      }
+    }
+
     finalizePendingCriticalDeaths(state, logs, phaseLabel, undefined, (allies, fallen) =>
       lootDefeatedLosers(state, allies, fallen, logs, phaseLabel)
     );
@@ -2595,6 +2404,10 @@ function runArenaDisasterOrRestock(
       rosterSnapshot: buildRosterSnapshot(state),
       teamsSnapshot: buildTeamsSnapshot(state),
       romancesSnapshot: buildCurrentRomancesSnapshot(state),
+      startRosterSnapshot,
+      startTeamsSnapshot,
+      startRomancesSnapshot,
+      startOrangeEventTributeIds: [],
       storylinesSnapshot: buildStorylinesSnapshot(state),
       victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
     };
@@ -3377,6 +3190,24 @@ function runArenaDisasterOrRestock(
     state.deferImmediateMedicalTreatment = false;
 
     // After the event resolves for every tribute, surviving tributes & allies can treat/dress wounds
+    const disasterActionEndIdx = logs.length;
+    for (let li = 0; li < disasterActionEndIdx; li++) {
+      const entry = logs[li];
+      if (
+        entry &&
+        (entry.category === 'arena' ||
+          entry.category === 'wildlife' ||
+          entry.category === 'hazard')
+      ) {
+        const ids = Array.from(
+          new Set([...(entry.involvedIds ?? []), ...(entry.diedIds ?? [])])
+        );
+        if (ids.length > 0) {
+          entry.orangeEventIds = ids;
+        }
+      }
+    }
+
     tryTreatAllCriticalInjuriesImmediate(
       state,
       victims.filter((v) => v.alive),
@@ -3434,6 +3265,10 @@ function runArenaDisasterOrRestock(
     rosterSnapshot: buildRosterSnapshot(state),
     teamsSnapshot: buildTeamsSnapshot(state),
     romancesSnapshot: buildCurrentRomancesSnapshot(state),
+    startRosterSnapshot,
+    startTeamsSnapshot,
+    startRomancesSnapshot,
+    startOrangeEventTributeIds: victims.map((v) => v.id),
     storylinesSnapshot: buildStorylinesSnapshot(state),
     victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
   };
@@ -3444,6 +3279,14 @@ function runFinalEventAndBattle(
   dayNumber: number,
   forcedFinalEvent?: GamemakerForcedFinalEvent | null
 ): SimulationPage {
+  const startRosterSnapshot = buildRosterSnapshot(state);
+  const startTeamsSnapshot = buildTeamsSnapshot(state);
+  const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
+  const startOuterIds = state.tributeOrder.filter(
+    (id) => state.tributes[id]?.alive && state.tributes[id].location !== 'cornucopia'
+  );
+  const startOuterIdSet = new Set(startOuterIds);
+
   resetPhaseTransientFlags(state);
   state.finalEventOccurred = true;
   state.inFinalePhase = true;
@@ -3455,7 +3298,7 @@ function runFinalEventAndBattle(
   state.isThunderstormPhase = false;
   const phaseLabel = `Final Event (Night ${dayNumber})`;
   const deathsBeforeFinal = state.deathLog.length;
-  const logs: LogEntry[] = [];
+  const logs: LogEntry[] = createTrackedLogs(state);
 
   const finalTheme = getArenaTheme(state.config.arenaThemeId);
   const biomeFinalTypes = finalTheme.finalEvents;
@@ -3490,6 +3333,7 @@ function runFinalEventAndBattle(
           category: 'arena',
           text: `Already positioned at the Cornucopia, ${t.name} climbs safely onto the summit.`,
           involvedIds: [t.id],
+          orangeEventIds: [],
         });
       } else {
         recordHazardEncounter(t);
@@ -3501,6 +3345,7 @@ function runFinalEventAndBattle(
             category: 'arena',
             text: `${t.name} ${chosen.failText} before reaching the Cornucopia.`,
             involvedIds: [t.id],
+            orangeEventIds: [t.id],
           });
           killTribute(state, t, chosen.cause, phaseLabel, logs);
         } else {
@@ -3511,11 +3356,13 @@ function runFinalEventAndBattle(
             category: 'arena',
             text: `${t.name} fights through the chaos and climbs onto the Cornucopia.`,
             involvedIds: [t.id],
+            orangeEventIds: [t.id],
           });
         }
       }
 
       if (t.alive && rollChance(0.5)) {
+        const beforeInsanityIdx = logs.length;
         addInsanityPoints(
           state,
           t,
@@ -3526,6 +3373,13 @@ function runFinalEventAndBattle(
           undefined,
           true
         );
+        if (startOuterIdSet.has(t.id)) {
+          for (let li = beforeInsanityIdx; li < logs.length; li++) {
+            if (logs[li].category === 'hazard' || logs[li].category === 'arena') {
+              logs[li].orangeEventIds = [t.id];
+            }
+          }
+        }
       }
     }
     state.deferImmediateMedicalTreatment = false;
@@ -3783,10 +3637,14 @@ function runFinalEventAndBattle(
       hazardEventId: chosen.bannerKey,
       hazardLocations: ['forest', 'field', 'lake'],
     },
-    entries: logs,
+    entries: [...logs],
     rosterSnapshot: buildRosterSnapshot(state),
     teamsSnapshot: buildTeamsSnapshot(state),
     romancesSnapshot: buildCurrentRomancesSnapshot(state),
+    startRosterSnapshot,
+    startTeamsSnapshot,
+    startRomancesSnapshot,
+    startOrangeEventTributeIds: startOuterIds,
     storylinesSnapshot: buildStorylinesSnapshot(state),
     victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
   };
@@ -3794,12 +3652,12 @@ function runFinalEventAndBattle(
 
 const PHASE_LOCATION_ORDER: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
 
-function createLocationLogBuckets(): Record<LocationId, LogEntry[]> {
+function createLocationLogBuckets(state: EngineState): Record<LocationId, LogEntry[]> {
   return {
-    cornucopia: [],
-    forest: [],
-    field: [],
-    lake: [],
+    cornucopia: createTrackedLogs(state),
+    forest: createTrackedLogs(state),
+    field: createTrackedLogs(state),
+    lake: createTrackedLogs(state),
   };
 }
 
@@ -4095,6 +3953,95 @@ function handleDayCrafting(
           id: nextId('log'),
           category: 'supply',
           text: `${t.name} rigs a solar condensation tarp to capture morning desert dew (+0.5 gal clean water on dry days).`,
+          involvedIds: [t.id],
+        });
+      } else if (
+        biomeId === 'volcano' &&
+        !t.hasObsidianHoning &&
+        t.weaponId !== 'fists' &&
+        WEAPONS[t.weaponId]?.style === 'melee' &&
+        rollChance(0.24 * twistMult)
+      ) {
+        t.hasObsidianHoning = true;
+        craftedIds.add(t.id);
+        logs.push({
+          id: nextId('log'),
+          category: 'supply',
+          text: `${t.name} flakes razor-sharp volcanic glass from the basalt ridge and hones ${getPronouns(t).poss} ${WEAPONS[t.weaponId].name.toLowerCase()} with an obsidian edge (+1 melee combat score)!`,
+          involvedIds: [t.id],
+        });
+      } else if (
+        biomeId === 'archipelago' &&
+        !t.hasTreeTapSpile &&
+        rollChance(0.22 * twistMult)
+      ) {
+        t.hasTreeTapSpile = true;
+        craftedIds.add(t.id);
+        addWaterToTribute(t, 0.5, true);
+        logs.push({
+          id: nextId('log'),
+          category: 'supply',
+          text: `${t.name} carves a wooden tree-tap spile to draw fresh drinking water straight from the mangrove and palm trunks (+0.5 gal clean water daily).`,
+          involvedIds: [t.id],
+        });
+      } else if (biomeId === 'bayou' && !t.hasCypressPoultice && rollChance(0.22 * twistMult)) {
+        t.hasCypressPoultice = true;
+        t.medicinalHerbs += 1;
+        craftedIds.add(t.id);
+        logs.push({
+          id: nextId('log'),
+          category: 'medical',
+          text: `${t.name} brews a potent cypress-bark poultice from the bog roots, warding off swamp infections and yielding medicinal dressing.`,
+          involvedIds: [t.id],
+        });
+      } else if (biomeId === 'cavern' && !t.hasGlowLantern && rollChance(0.22 * twistMult)) {
+        t.hasGlowLantern = true;
+        craftedIds.add(t.id);
+        logs.push({
+          id: nextId('log'),
+          category: 'supply',
+          text: `${t.name} packs luminous cavern fungi and quartz shards into a glowing subterranean lantern to pierce the pitch-black tunnels.`,
+          involvedIds: [t.id],
+        });
+      } else if (biomeId === 'alpine' && !t.hasClimbingCrampons && rollChance(0.22 * twistMult)) {
+        t.hasClimbingCrampons = true;
+        craftedIds.add(t.id);
+        logs.push({
+          id: nextId('log'),
+          category: 'supply',
+          text: `${t.name} lashes jagged iron spikes beneath ${getPronouns(t).poss} boots, crafting alpine climbing crampons for treacherous ridges.`,
+          involvedIds: [t.id],
+        });
+      } else if (
+        biomeId === 'biodome' &&
+        !t.hasShockCoil &&
+        t.weaponId !== 'fists' &&
+        rollChance(0.24 * twistMult)
+      ) {
+        t.hasShockCoil = true;
+        craftedIds.add(t.id);
+        logs.push({
+          id: nextId('log'),
+          category: 'supply',
+          text: `${t.name} salvages a live capacitor from a cracked dome conduit and rigs a voltage shock-coil onto ${getPronouns(t).poss} ${WEAPONS[t.weaponId].name.toLowerCase()} (+1 combat vs armored foes)!`,
+          involvedIds: [t.id],
+        });
+      } else if (biomeId === 'moor' && !t.hasWardingCharm && rollChance(0.22 * twistMult)) {
+        t.hasWardingCharm = true;
+        craftedIds.add(t.id);
+        logs.push({
+          id: nextId('log'),
+          category: 'supply',
+          text: `${t.name} salvages lantern oil and cold barrow iron to fashion a warding charm, steadying ${getPronouns(t).poss} nerves against the moor's nocturnal dread.`,
+          involvedIds: [t.id],
+        });
+      } else if (biomeId === 'savanna' && !t.hasAcaciaCloak && rollChance(0.22 * twistMult)) {
+        t.hasAcaciaCloak = true;
+        craftedIds.add(t.id);
+        logs.push({
+          id: nextId('log'),
+          category: 'supply',
+          text: `${t.name} weaves dried golden tallgrass and acacia bark into a sun-shielded camo cloak for stalking across the savanna.`,
           involvedIds: [t.id],
         });
       }
@@ -5033,6 +4980,8 @@ export function advanceSimulation(prevState: EngineState): {
       awardPhaseBuzz: false,
       allowBroadcasts: false,
     });
+    const endTeamsSnapshot = buildTeamsSnapshot(state);
+    const endRomancesSnapshot = buildCurrentRomancesSnapshot(state);
     const page: SimulationPage = {
       id: nextId('page'),
       kind: 'results',
@@ -5042,8 +4991,12 @@ export function advanceSimulation(prevState: EngineState): {
       arenaThemeId: state.config.arenaThemeId ?? 'classic',
       entries: [],
       rosterSnapshot,
-      teamsSnapshot: buildTeamsSnapshot(state),
-      romancesSnapshot: buildCurrentRomancesSnapshot(state),
+      teamsSnapshot: endTeamsSnapshot,
+      romancesSnapshot: endRomancesSnapshot,
+      startRosterSnapshot: rosterSnapshot,
+      startTeamsSnapshot: endTeamsSnapshot,
+      startRomancesSnapshot: endRomancesSnapshot,
+      startOrangeEventTributeIds: [],
       storylinesSnapshot: buildStorylinesSnapshot(state),
       victors: {
         ids: state.victorIds,
@@ -5088,7 +5041,10 @@ export function advanceSimulation(prevState: EngineState): {
     const deaths = [...state.deathsThisCycle];
     state.deathsThisCycle = [];
 
-    const logs: LogEntry[] = [];
+    const startRosterSnapshot = buildRosterSnapshot(state);
+    const startTeamsSnapshot = buildTeamsSnapshot(state);
+    const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
+    const logs: LogEntry[] = createTrackedLogs(state);
     const ended = checkSameTeamOrEndgame(state, logs, `End of Night ${dayNum}`);
     if (ended || state.gameOver) {
       state.pendingPhase = { type: 'results' };
@@ -5110,11 +5066,15 @@ export function advanceSimulation(prevState: EngineState): {
       subtitle: `${deaths.length} cannon ${deaths.length === 1 ? 'shot echoes' : 'shots echo'} across the arena.`,
       dayNumber: dayNum,
       arenaThemeId: state.config.arenaThemeId ?? 'classic',
-      entries: logs,
+      entries: [...logs],
       fallenThisCycle: deaths,
       rosterSnapshot: buildRosterSnapshot(state),
       teamsSnapshot: buildTeamsSnapshot(state),
       romancesSnapshot: buildCurrentRomancesSnapshot(state),
+      startRosterSnapshot,
+      startTeamsSnapshot,
+      startRomancesSnapshot,
+      startOrangeEventTributeIds: [],
       storylinesSnapshot: buildStorylinesSnapshot(state),
       victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
     };
@@ -5170,6 +5130,7 @@ export function advanceSimulation(prevState: EngineState): {
           allowBroadcasts: false,
         });
         ensureVictorAnnouncementLogged(state, eventPage.entries);
+        eventPage.entries = [...eventPage.entries];
         eventPage.rosterSnapshot = buildRosterSnapshot(state);
         eventPage.teamsSnapshot = buildTeamsSnapshot(state);
         eventPage.romancesSnapshot = buildCurrentRomancesSnapshot(state);
@@ -5181,12 +5142,15 @@ export function advanceSimulation(prevState: EngineState): {
     }
 
     const phaseLabel = `Day ${dayNum}`;
+    const startRosterSnapshot = buildRosterSnapshot(state);
+    const startTeamsSnapshot = buildTeamsSnapshot(state);
+    const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
     resetPhaseTransientFlags(state);
     state.isNightPhase = false;
     state.nightGoodDeedsThisPhase = [];
     const startBannerLocation = pickMostPopulatedLocation(state);
-    const introLogs: LogEntry[] = [];
-    const outroLogs: LogEntry[] = [];
+    const introLogs: LogEntry[] = createTrackedLogs(state);
+    const outroLogs: LogEntry[] = createTrackedLogs(state);
     const locationSections: LocationLogSection[] = [];
     beginDeferredRespects(state);
 
@@ -5246,8 +5210,9 @@ export function advanceSimulation(prevState: EngineState): {
     state.isBloodMoon = false;
     setBloodMoonActive(false);
 
-    // Subtle daytime weather gameplay modifiers (Rain stealth bonus; Tundra Snowfall stealth + hunting penalty)
-    const isTundraDaySnow = theme.id === 'tundra' && isRaining;
+    // Subtle daytime weather gameplay modifiers (Rain stealth bonus; Tundra/Alpine Snowfall; Volcano Ashfall; Cavern Drafts)
+    const isColdSnowBiome = theme.id === 'tundra' || theme.id === 'alpine';
+    const isTundraDaySnow = isColdSnowBiome && isRaining;
     let dayStealthAdjust = theme.terrain.stealthBonus;
     if (isTundraDaySnow) {
       dayStealthAdjust += 0.08;
@@ -5267,6 +5232,26 @@ export function advanceSimulation(prevState: EngineState): {
                 `Dark winter clouds swallow the tundra sky as jagged hailstones hammer every sector of the arena.`,
                 `A fierce daytime hailstorm tears across the tundra, battering exposed tributes with punishing ice.`,
               ])
+            : theme.id === 'alpine'
+            ? pickRandom([
+                `A ferocious ridge lightning squall hammers the alpine peaks with blinding sleet and cracking thunder.`,
+                `Storm clouds slam directly into the mountain summit as sleet and ridge lightning lash every crag.`,
+              ])
+            : theme.id === 'volcano'
+            ? pickRandom([
+                `A dirty volcanic ash-lightning storm erupts overhead, crackling with static through choking plumes of hot soot.`,
+                `Static-charged volcanic ash clouds explode with dry lightning across the scorching caldera.`,
+              ])
+            : theme.id === 'cavern'
+            ? pickRandom([
+                `Subterranean tremors shake the cavern vault while booming echoes and falling grit rattle every tunnel.`,
+                `Deep tectonic rumbles roll through the crystal cavern, sending dust showers and disorienting echoes down every chamber.`,
+              ])
+            : theme.id === 'biodome'
+            ? pickRandom([
+                `An ocean hurricane rattles the outer glass dome, triggering power-grid surges and flashing emergency strobes inside.`,
+                `High-pressure sea swells groan against the sunken biodome as sparking conduits crackle through the corridors.`,
+              ])
             : pickRandom([
                 `A violent thunderstorm rolls across the arena, lashing every region with rain and lightning.`,
                 `Dark storm clouds swallow the sky as cracking lightning and sheets of rain pound the arena.`,
@@ -5278,11 +5263,26 @@ export function advanceSimulation(prevState: EngineState): {
         id: nextId('log'),
         category: 'weather',
         text:
-          theme.id === 'tundra'
+          isColdSnowBiome
             ? pickRandom([
-                `Steady snow falls across the frozen arena, allowing clever tributes to melt clean drinking water.`,
-                `A crisp snowfall blankets the tundra all day, giving observant tributes a chance to gather and melt fresh snow.`,
+                `Steady snow falls across the frozen peaks, allowing clever tributes to melt clean drinking water.`,
+                `A crisp snowfall blankets the arena all day, giving observant tributes a chance to gather and melt fresh snow.`,
                 `Heavy winter clouds open up into steady snow, letting resourceful tributes replenish some clean water.`,
+              ])
+            : theme.id === 'volcano'
+            ? pickRandom([
+                `Hot volcanic ashfall drifts down over the caldera like gray snow, stinging eyes and coating every flat surface in grit.`,
+                `A steady drizzle of warm cinder and ash falls across the volcanic arena, clouding visibility.`,
+              ])
+            : theme.id === 'cavern'
+            ? pickRandom([
+                `A cold subterranean draft sweeps through the crystal cavern, dripping mineral condensation from the stalactites above.`,
+                `Chilly underground mist curls out of deep fissures, letting alert tributes gather fresh mineral drips.`,
+              ])
+            : theme.id === 'biodome'
+            ? pickRandom([
+                `Overhead condensation sprinklers mist the sunken biodome corridors, letting resourceful tributes refill clean drinking water.`,
+                `Cool freshwater mist drips from the pressurized dome ceiling, easing thirst across the walkways.`,
               ])
             : pickRandom([
                 `Steady rain falls across the arena, allowing clever tributes to collect clean water.`,
@@ -5296,7 +5296,7 @@ export function advanceSimulation(prevState: EngineState): {
         id: nextId('log'),
         category: 'weather',
         text: state.finalEventOccurred
-          ? `A blistering heatwave bakes the Cornucopia under a merciless sun—tributes must drink an extra gallon of water during the day.`
+          ? `A blistering heatwave bakes ${theme.locationNarrativeLabels.cornucopia} under a merciless glare—tributes must drink an extra gallon of water during the day.`
           : pickRandom([
               `A blistering heatwave bakes the arena under a merciless sun—tributes must drink an extra gallon of water during the day before searching for food or water.`,
               `Scorching heat settles over every region of the arena, draining tributes' stamina and forcing them to drink an extra gallon of water during the day.`,
@@ -5316,12 +5316,67 @@ export function advanceSimulation(prevState: EngineState): {
       });
     }
 
-    // Desert biome water-catch tarp dew harvest on dry days
+    // Passive daytime biome survival & environmental mechanics
+    const dayTwistIntensity = state.config.biomeTwistIntensity ?? 'standard';
+    const dayTwistMult =
+      dayTwistIntensity === 'off' ? 0 : dayTwistIntensity === 'intense' ? 1.5 : 1;
+
     if (!isRaining && theme.id === 'desert') {
       for (const id of state.tributeOrder) {
         const t = state.tributes[id];
         if (t && t.alive && t.hasWaterCatchTarp) {
           addWaterToTribute(t, 0.5, true);
+        }
+      }
+    } else if (theme.id === 'archipelago') {
+      // Tree-tap spiles yield pure freshwater each day
+      for (const id of state.tributeOrder) {
+        const t = state.tributes[id];
+        if (t && t.alive && t.hasTreeTapSpile) {
+          addWaterToTribute(t, 0.5, true);
+        }
+      }
+      // Periodic Clockwork Sector Pulse twist in a random outer sector
+      if (!state.finalEventOccurred && dayTwistMult > 0 && rollChance(0.22 * dayTwistMult)) {
+        const pulseLoc = pickRandom(['forest', 'field', 'lake'] as const);
+        const pulseText =
+          pulseLoc === 'forest'
+            ? `Twelve bronze chimes echo overhead—a brief Clockwork Sector Pulse ripples through ${theme.locationNarrativeLabels.forest} with stinging salt-mist and erratic lightning!`
+            : pulseLoc === 'lake'
+            ? `The arena's hidden gears groan—a Clockwork Sector Pulse churns ${theme.locationNarrativeLabels.lake} with boiling tidal eddies!`
+            : `A Clockwork Sector Pulse rattles ${theme.locationNarrativeLabels.field}, shifting the tide-pools and soaking exposed camps!`;
+        introLogs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text: pulseText,
+        });
+      }
+    } else if (theme.id === 'biodome' && dayTwistMult > 0) {
+      // Biodome Emergency Ration Lockers offset scarce natural wildlife
+      for (const id of state.tributeOrder) {
+        const t = state.tributes[id];
+        if (t && t.alive && t.int >= 2 && rollChance(0.14 * dayTwistMult)) {
+          addFoodToTribute(t, 2, true);
+          addWaterToTribute(t, 0.5, true);
+          introLogs.push({
+            id: nextId('log'),
+            category: 'supply',
+            text: `${t.name} pries open a sealed Capitol emergency ration locker along the biodome bulkhead, recovering 2 lbs of clean rations and 0.5 gal of purified water.`,
+            involvedIds: [t.id],
+          });
+          break; // Keep chronicle crisp: at most 1 highlight locker find per morning
+        }
+      }
+    } else if (theme.id === 'bayou' && dayTwistMult > 0) {
+      // Stagnant bayou mire accelerates unbandaged wound infection unless protected by a Cypress Poultice
+      for (const id of state.tributeOrder) {
+        const t = state.tributes[id];
+        if (t && t.alive && !t.hasCypressPoultice) {
+          for (const inj of t.criticalInjuries) {
+            if (inj.kind === 'wound' && !inj.isBandaged) {
+              inj.halfDaysUnbandaged = (inj.halfDaysUnbandaged ?? 0) + 1;
+            }
+          }
         }
       }
     }
@@ -5660,8 +5715,8 @@ export function advanceSimulation(prevState: EngineState): {
     }
 
     // Beginning of Day: determine location changes for all parties first
-    const arrivalLogsByLoc = createLocationLogBuckets();
-    const barrierLogsByLoc = createLocationLogBuckets();
+    const arrivalLogsByLoc = createLocationLogBuckets(state);
+    const barrierLogsByLoc = createLocationLogBuckets(state);
     for (const movingParty of shuffle(getActiveParties(state))) {
       if (state.gameOver) break;
       handlePartyMovement(
@@ -5673,14 +5728,14 @@ export function advanceSimulation(prevState: EngineState): {
       );
     }
 
-    const camoLogsByLoc = createLocationLogBuckets();
+    const camoLogsByLoc = createLocationLogBuckets(state);
     syncSleepingSyrupAndCamouflage(state, camoLogsByLoc);
 
     const actedTributeIds = new Set<string>();
     const dayMainProcessedIds = new Set<string>();
     const heatwaveDrankIds = new Set<string>();
 
-    const dayLocLogsByLoc = createLocationLogBuckets();
+    const dayLocLogsByLoc = createLocationLogBuckets(state);
     // Pass 1: Process main daylight activities per location without letting tributes who relocate mid-Day act twice
     for (const loc of PHASE_LOCATION_ORDER) {
       const locLogs = dayLocLogsByLoc[loc];
@@ -6474,12 +6529,19 @@ export function advanceSimulation(prevState: EngineState): {
           : {}),
       },
       entries,
-      introEntries: introLogs,
-      locationSections,
-      outroEntries: outroLogs,
+      introEntries: [...introLogs],
+      locationSections: locationSections.map((sec) => ({
+        location: sec.location,
+        entries: [...sec.entries],
+      })),
+      outroEntries: [...outroLogs],
       rosterSnapshot: buildRosterSnapshot(state),
       teamsSnapshot: buildTeamsSnapshot(state),
       romancesSnapshot: buildCurrentRomancesSnapshot(state),
+      startRosterSnapshot,
+      startTeamsSnapshot,
+      startRomancesSnapshot,
+      startOrangeEventTributeIds: [],
       storylinesSnapshot: buildStorylinesSnapshot(state),
       victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
     };
@@ -6556,6 +6618,7 @@ export function advanceSimulation(prevState: EngineState): {
         allowBroadcasts: false,
       });
       ensureVictorAnnouncementLogged(state, eventPage.entries);
+      eventPage.entries = [...eventPage.entries];
       eventPage.rosterSnapshot = buildRosterSnapshot(state);
       eventPage.teamsSnapshot = buildTeamsSnapshot(state);
       eventPage.romancesSnapshot = buildCurrentRomancesSnapshot(state);
@@ -6567,12 +6630,15 @@ export function advanceSimulation(prevState: EngineState): {
   }
 
   const phaseLabel = `Night ${dayNum}`;
+  const startRosterSnapshot = buildRosterSnapshot(state);
+  const startTeamsSnapshot = buildTeamsSnapshot(state);
+  const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
   resetPhaseTransientFlags(state);
   state.isNightPhase = true;
   state.nightGoodDeedsThisPhase = [];
   const startBannerLocation = pickMostPopulatedLocation(state);
-  const introLogs: LogEntry[] = [];
-  const outroLogs: LogEntry[] = [];
+  const introLogs: LogEntry[] = createTrackedLogs(state);
+  const outroLogs: LogEntry[] = createTrackedLogs(state);
   const locationSections: LocationLogSection[] = [];
   beginDeferredRespects(state);
 
@@ -6602,9 +6668,10 @@ export function advanceSimulation(prevState: EngineState): {
   let isRaining = rollChance(nightRainProb);
   let isThunderstorm =
     isRaining && rollChance(state.config.thunderstormChance / 100);
-  // In Tundra, a Freezing Night can naturally overlap with snowfall/hailstorm!
+  // In Tundra & Alpine Peaks, a Freezing Night can naturally overlap with snowfall/hailstorm!
   let isFreezingNight =
-    (nightTheme.id === 'tundra' || !isRaining) && rollChance(nightFreezingProb);
+    (nightTheme.id === 'tundra' || nightTheme.id === 'alpine' || !isRaining) &&
+    rollChance(nightFreezingProb);
   let isFoggy = rollChance(nightFogProb);
   let isBloodMoon = rollChance(bloodMoonProb);
 
@@ -6650,11 +6717,21 @@ export function advanceSimulation(prevState: EngineState): {
       id: nextId('log'),
       category: 'weather',
       text:
-        nightTheme.id === 'tundra'
+        nightTheme.id === 'tundra' || nightTheme.id === 'alpine'
           ? pickRandom([
-              `Pelting hail hammers across the dark tundra as a fierce winter squall batters the arena.`,
-              `Sharp hailstones rain down through the blackness while a raging hailstorm lashes every corner of the frozen arena.`,
-              `Howling arctic gusts and punishing hail sweep across the tundra under a pitch-black sky.`,
+              `Pelting hail and sleet hammer across the dark peaks as a fierce winter squall batters the arena.`,
+              `Sharp hailstones rain down through the blackness while a raging ice storm lashes every corner of the arena.`,
+              `Howling arctic gusts and punishing hail sweep across the frozen slopes under a pitch-black sky.`,
+            ])
+          : nightTheme.id === 'volcano'
+          ? pickRandom([
+              `Glowing cinder-lightning forks through thick black ash clouds across the caldera night.`,
+              `Crackling volcanic thunder booms across the dark obsidian ridges as hot ash swirls overhead.`,
+            ])
+          : nightTheme.id === 'cavern'
+          ? pickRandom([
+              `Deep subterranean tremors echo through the pitch-black crystal tunnels all night long.`,
+              `Hollow stone rumbles shake loose mineral dust across every shadowed chamber of the cavern.`,
             ])
           : pickRandom([
               `Thunder rumbles across the night sky as a fierce storm batters the arena.`,
@@ -6667,11 +6744,21 @@ export function advanceSimulation(prevState: EngineState): {
       id: nextId('log'),
       category: 'weather',
       text:
-        nightTheme.id === 'tundra'
+        nightTheme.id === 'tundra' || nightTheme.id === 'alpine'
           ? pickRandom([
-              `A quiet night snowfall drifts over the frozen arena.`,
-              `Soft snow blankets the tundra through the dark hours, dampening kindling and trails alike.`,
-              `A steady midnight flurry settles across the frozen arena, making campfires harder to kindle.`,
+              `A quiet night snowfall drifts over the frozen peaks.`,
+              `Soft snow blankets the arena through the dark hours, dampening kindling and trails alike.`,
+              `A steady midnight flurry settles across the frozen slopes, making campfires harder to kindle.`,
+            ])
+          : nightTheme.id === 'volcano'
+          ? pickRandom([
+              `A quiet veil of warm gray volcanic ash drifts across the dark caldera.`,
+              `Fine soot and embers sift through the night air over the Obsidian Spire.`,
+            ])
+          : nightTheme.id === 'cavern'
+          ? pickRandom([
+              `Cold subterranean mist drifts silently through the glowing quartz galleries.`,
+              `Mineral condensation drips steadily from the cavern ceiling through the dark hours.`,
             ])
           : pickRandom([
               `A cool night rain washes over the arena.`,
@@ -6679,6 +6766,24 @@ export function advanceSimulation(prevState: EngineState): {
               `A steady midnight drizzle settles over the arena, dampening leaves and soil alike.`,
             ]),
     });
+  }
+  if (nightTheme.id === 'moor' && (state.config.biomeTwistIntensity ?? 'standard') !== 'off') {
+    const moorDreadChance = (state.config.biomeTwistIntensity ?? 'standard') === 'intense' ? 0.35 : 0.22;
+    let rattledCount = 0;
+    for (const id of state.tributeOrder) {
+      const t = state.tributes[id];
+      if (t && t.alive && !t.hasWardingCharm && rollChance(moorDreadChance)) {
+        t.insanityPoints += 1;
+        rattledCount += 1;
+      }
+    }
+    if (rattledCount > 0) {
+      introLogs.push({
+        id: nextId('log'),
+        category: 'weather',
+        text: `An eerie graveyard chill and phantom whispers drift across the Haunted Autumn Moor, fraying the nerves of unwarded tributes in the dark.`,
+      });
+    }
   }
   if (isFreezingNight) {
     introLogs.push({
@@ -6715,8 +6820,8 @@ export function advanceSimulation(prevState: EngineState): {
     });
   }
   // Beginning of Night: determine location changes for all parties first
-  const arrivalLogsByLoc = createLocationLogBuckets();
-  const barrierLogsByLoc = createLocationLogBuckets();
+  const arrivalLogsByLoc = createLocationLogBuckets(state);
+  const barrierLogsByLoc = createLocationLogBuckets(state);
   for (const movingParty of shuffle(getActiveParties(state))) {
     if (state.gameOver) break;
     handlePartyMovement(
@@ -6728,7 +6833,7 @@ export function advanceSimulation(prevState: EngineState): {
     );
   }
 
-  const camoLogsByLoc = createLocationLogBuckets();
+  const camoLogsByLoc = createLocationLogBuckets(state);
   syncSleepingSyrupAndCamouflage(state, camoLogsByLoc);
 
   const actedTributeIds = new Set<string>();
@@ -6753,7 +6858,7 @@ export function advanceSimulation(prevState: EngineState): {
     return { packages, recipientNames };
   };
 
-  const nightLocLogsByLoc = createLocationLogBuckets();
+  const nightLocLogsByLoc = createLocationLogBuckets(state);
   // Pass 1: Process nocturnal campfires, hypothermia, random encounters, & tribute encounters without double-acting on relocation
   for (const loc of PHASE_LOCATION_ORDER) {
     const locLogs = nightLocLogsByLoc[loc];
@@ -7325,25 +7430,13 @@ export function advanceSimulation(prevState: EngineState): {
                   );
                 }
               );
-              const nightBetrayerIdSet = new Set<string>();
-              for (let bi = prevNightBetrayalLen; bi < state.betrayalHistory.length; bi++) {
-                nightBetrayerIdSet.add(state.betrayalHistory[bi].betrayerId);
-              }
               for (let li = betrayalStart; li < locLogs.length; li++) {
-                if (locLogs[li].category === 'social') {
+                if (
+                  locLogs[li].category === 'social' &&
+                  locLogs[li].betrayerIds &&
+                  locLogs[li].betrayerIds!.length > 0
+                ) {
                   locLogs[li].category = 'betrayal';
-                }
-                if (locLogs[li].category === 'betrayal' && nightBetrayerIdSet.size > 0) {
-                  const matched = Array.from(nightBetrayerIdSet).filter(
-                    (id) =>
-                      locLogs[li].involvedIds?.includes(id) ||
-                      (state.tributes[id] && locLogs[li].text.includes(state.tributes[id].name))
-                  );
-                  if (matched.length > 0) {
-                    locLogs[li].betrayerIds = Array.from(
-                      new Set([...(locLogs[li].betrayerIds ?? []), ...matched])
-                    );
-                  }
                 }
               }
               dissolveTeamIfSingle(state, teamId, phaseLabel);
@@ -7449,12 +7542,19 @@ export function advanceSimulation(prevState: EngineState): {
         : {}),
     },
     entries,
-    introEntries: introLogs,
-    locationSections,
-    outroEntries: outroLogs,
+    introEntries: [...introLogs],
+    locationSections: locationSections.map((sec) => ({
+      location: sec.location,
+      entries: [...sec.entries],
+    })),
+    outroEntries: [...outroLogs],
     rosterSnapshot: buildRosterSnapshot(state),
     teamsSnapshot: buildTeamsSnapshot(state),
     romancesSnapshot: buildCurrentRomancesSnapshot(state),
+    startRosterSnapshot,
+    startTeamsSnapshot,
+    startRomancesSnapshot,
+    startOrangeEventTributeIds: [],
     storylinesSnapshot: buildStorylinesSnapshot(state),
     victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
   };

@@ -1,0 +1,627 @@
+import {
+  ARMORS,
+  CriticalInjury,
+  EngineState,
+  LogEntry,
+  RomanceRecord,
+  TeamSnapshot,
+  TributeSnapshot,
+  TributeState,
+  WEAPONS,
+} from './types';
+import {
+  TRIBUTE_COLOR_PALETTE,
+  normalizeTributeColor,
+} from './tributeColors';
+import {
+  deduplicateHateReasons,
+  formatNameList,
+} from './weaponsAndText';
+import {
+  computePopularityValue,
+  computeTributeSexCounts,
+} from './trophies';
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function formatCriticalInjuryLabelPure(inj: CriticalInjury): string {
+  switch (inj.kind) {
+    case 'wound': {
+      const part = inj.bodyPart === 'stomach' ? 'stomach' : inj.bodyPart;
+      if (inj.woundType === 'fractured ribs' || inj.woundType === 'broken ribs') {
+        return 'fractured ribs';
+      }
+      if (inj.woundType === 'fractured bone' || inj.woundType === 'broken bone') {
+        return part ? `fractured ${part}` : 'fractured bone';
+      }
+      if (inj.woundType === 'burn') {
+        const burnPart = inj.bodyPart === 'stomach' ? 'torso' : inj.bodyPart;
+        return burnPart ? `burn on ${burnPart}` : 'burn';
+      }
+      const wType = inj.woundType ?? 'wound';
+      return part ? `${wType} on ${part}` : wType;
+    }
+    case 'illness':
+      return inj.illnessSubtype ?? 'illness';
+    case 'infection':
+      return 'infection';
+    case 'starvation':
+      return 'starvation';
+    case 'dehydration':
+      return 'dehydration';
+    case 'insanity':
+      return 'insanity';
+    case 'poison':
+      return 'poison';
+  }
+}
+
+export function getTributeOwnColor(t: Pick<TributeState, 'nameColor' | 'district' | 'slot'>): string {
+  const norm = normalizeTributeColor(t.nameColor);
+  if (norm) return norm;
+  const idx = Math.abs((t.district - 1) * 8 + (t.slot - 1)) % TRIBUTE_COLOR_PALETTE.length;
+  return TRIBUTE_COLOR_PALETTE[idx];
+}
+
+/**
+ * Returns a tribute's active display color right now:
+ * if on a team, returns the team leader's color; otherwise returns the tribute's own color.
+ */
+export function getLiveTributeColor(state: EngineState, tributeId: string): string {
+  const t = state.tributes[tributeId];
+  if (!t) return TRIBUTE_COLOR_PALETTE[0];
+  if (t.alive && t.teamId && state.teams[t.teamId]) {
+    const team = state.teams[t.teamId];
+    const leader = state.tributes[team.leaderId];
+    if (leader) {
+      return getTributeOwnColor(leader);
+    }
+  }
+  return getTributeOwnColor(t);
+}
+
+export function buildSingleTributeSnapshot(
+  state: EngineState,
+  tributeId: string,
+  sexCounts?: Map<string, number>
+): TributeSnapshot {
+  const t = state.tributes[tributeId];
+  const resolvedSexCounts = sexCounts ?? computeTributeSexCounts(state);
+  const team = t.teamId ? state.teams[t.teamId] : null;
+  const leader = team && state.tributes[team.leaderId] ? state.tributes[team.leaderId] : null;
+  const leaderName = leader ? leader.name : null;
+  const ownColor = getTributeOwnColor(t);
+  const teamColor = t.alive && leader ? getTributeOwnColor(leader) : null;
+
+  const partnerIds =
+    t.loverIds && t.loverIds.length > 0
+      ? t.loverIds
+      : t.loverId
+      ? [t.loverId]
+      : [];
+  const partnerNames = partnerIds
+    .map((pid) => state.tributes[pid]?.name)
+    .filter((n): n is string => Boolean(n));
+  const loverName = partnerNames.length > 0 ? formatNameList(partnerNames) : null;
+
+  const secretAffairNames = Array.from(
+    new Set(
+      state.secretAffairs
+        .flatMap((sa) => {
+          const mIds =
+            sa.memberIds && sa.memberIds.length > 0
+              ? sa.memberIds
+              : [sa.partnerAId, sa.partnerBId];
+          if (!mIds.includes(t.id)) return [];
+          return mIds
+            .filter((oid) => oid !== t.id)
+            .map((oid) => state.tributes[oid]?.name ?? null);
+        })
+        .filter((n): n is string => Boolean(n))
+    )
+  );
+
+  const hatedByTarget = new Map<string, typeof t.hatedTributes>();
+  for (const h of t.hatedTributes ?? []) {
+    const arr = hatedByTarget.get(h.targetId) ?? [];
+    arr.push(h);
+    hatedByTarget.set(h.targetId, arr);
+  }
+  const hatedEntries: { targetName: string; reason: string }[] = [];
+  for (const [targetId, entries] of hatedByTarget.entries()) {
+    const targetName = state.tributes[targetId]?.name ?? 'Unknown';
+    for (const reason of deduplicateHateReasons(entries)) {
+      hatedEntries.push({ targetName, reason });
+    }
+  }
+
+  const badDeedsCommitted = t.stats.badDeedsCommitted ?? 0;
+  const hasActiveSecretAffair = state.secretAffairs.some((sa) => {
+    const mIds =
+      sa.memberIds && sa.memberIds.length > 0
+        ? sa.memberIds
+        : [sa.partnerAId, sa.partnerBId];
+    return mIds.includes(t.id);
+  });
+  const hasUncaughtHistoricalAffair = state.romanceHistory.some(
+    (r) =>
+      r.startedAsSecretAffair &&
+      (r.tributeAId === t.id ||
+        r.tributeBId === t.id ||
+        Boolean(r.memberIds?.includes(t.id))) &&
+      r.endedReason !== 'cheated' &&
+      !(r.revealedReason && /caught|exposed|discovered/i.test(r.revealedReason))
+  );
+  const hadAnySecretAffair =
+    hasActiveSecretAffair ||
+    hasUncaughtHistoricalAffair ||
+    (t.stats.affairs?.length ?? 0) > 0;
+  const uncaughtAffair =
+    hasActiveSecretAffair ||
+    hasUncaughtHistoricalAffair ||
+    (hadAnySecretAffair && !t.stats.caughtInAffair);
+
+  return {
+    id: t.id,
+    name: t.name,
+    district: t.district,
+    pronouns: t.pronouns,
+    avatarUrl: t.avatarUrl,
+    nameColor: ownColor,
+    teamId: t.alive ? t.teamId : null,
+    teamColor,
+    initialStr: t.initialStr,
+    initialDex: t.initialDex,
+    initialInt: t.initialInt,
+    initialCha: t.initialCha,
+    str: t.str,
+    dex: t.dex,
+    int: t.int,
+    cha: t.cha,
+    morality: t.morality,
+    courage: t.courage,
+    alive: t.alive,
+    kills: t.kills,
+    killedNames: [...(t.killedNames ?? [])],
+    location: t.location,
+    weaponName: WEAPONS[t.weaponId]?.name ?? 'Fists',
+    weaponPoisoned: t.weaponPoisoned,
+    armorName: ARMORS[t.armorId]?.name ?? 'None',
+    hasWaterFilter: t.hasWaterFilter,
+    treatedFood: t.treatedFood,
+    untreatedFood: t.untreatedFood,
+    treatedWater: t.treatedWater,
+    untreatedWater: t.untreatedWater,
+    bandages: t.bandages,
+    medicinalHerbs: t.medicinalHerbs,
+    ointment: t.ointment,
+    antibiotics: t.antibiotics,
+    antipsychotics: t.antipsychotics,
+    nightlockBerries: t.nightlockBerries,
+    knowsNightlock: t.knowsNightlock,
+    trap: t.trap,
+    hunger: t.hunger,
+    hungerThreshold: t.hungerThreshold,
+    thirst: t.thirst,
+    thirstThreshold: t.thirstThreshold,
+    insanityPoints: t.insanityPoints,
+    insanityThreshold: t.insanityThreshold,
+    injuryCount: t.criticalInjuries.length,
+    injuryLabels: t.criticalInjuries.map(formatCriticalInjuryLabelPure),
+    injuryDetails: t.criticalInjuries.map((inj) => ({
+      label: formatCriticalInjuryLabelPure(inj),
+      kind: inj.kind,
+      daysRemaining: inj.daysRemaining,
+      isBandaged: inj.isBandaged,
+      causedByName: inj.causedByName,
+    })),
+    teamLeaderName: leaderName,
+    loverName,
+    secretAffairNames,
+    hatedEntries,
+    goodDeedsGiven: t.stats.goodDeedsPerformed ?? 0,
+    badDeedsCommitted,
+    popularity: computePopularityValue(state, t),
+    donationFund: Math.round(t.donationFund * 10) / 10,
+    totalDonationFunds: Math.round((t.stats.totalDonationFunds ?? 0) * 10) / 10,
+    affairsCount: t.stats.affairs?.length ?? 0,
+    sexCount: resolvedSexCounts.get(t.id) ?? 0,
+    spotlightPopularityBonus: t.spotlightPopularityBonus ?? 0,
+    trainingScore: t.trainingScore,
+    trainingInterviewHighlight: t.trainingInterviewHighlight,
+    pastWins: t.pastWins,
+    victorQuellWins: t.victorQuellWins,
+    hasFurCloak: t.hasFurCloak,
+    hasWaterCatchTarp: t.hasWaterCatchTarp,
+    hasCapitolBounty: Boolean(t.hasCapitolBounty),
+    capitolBountyReason: t.capitolBountyReason ?? null,
+    bloodMoonKills: t.stats.bloodMoonKills ?? 0,
+    killedDireWolf: Boolean(t.stats.killedDireWolf),
+    championsEliminated: t.stats.championsEliminated ?? 0,
+    causeOfDeath: t.causeOfDeath,
+    gameBadgeStats: {
+      criticalInjuriesReceived: t.stats.receivedCriticalInjuries?.length ?? 0,
+      timesSpared: t.stats.sparedByNames?.length ?? 0,
+      highestPopularity: t.stats.highestPopularity ?? 0,
+      highestCombatScore: t.stats.highestCombatScore ?? 0,
+      struckByLightning:
+        !t.alive &&
+        (Boolean(t.stats.lightningPhaseLabel) ||
+          Boolean(t.causeOfDeath?.toLowerCase().includes('struck by lightning'))),
+      orgyCount: t.stats.orgyCount ?? 0,
+      bloodbathKills: t.stats.bloodbathKills ?? 0,
+      wonBloodbathFullLoot: Boolean(t.stats.wonBloodbathFullLoot),
+      foughtBeforeFinale: Boolean(t.stats.foughtBeforeFinale),
+      wonOutnumbered1v3Plus: Boolean(t.stats.wonOutnumbered1v3Plus),
+      tributesTrapped: t.stats.tributesTrapped ?? 0,
+      poisonedWithNightlock: Boolean(t.stats.poisonedWithNightlock),
+      joinedHatedTeam: Boolean(t.stats.joinedHatedTeam),
+      fullMutinyTakeover: Boolean(t.stats.fullMutinyTakeover),
+      selfSacrificed: Boolean(t.stats.selfSacrificed),
+      starCrossedFinale: Boolean(t.stats.starCrossedFinale),
+      inPolycule3Plus: Boolean(t.stats.inPolycule3Plus),
+      inLoverKillerRomance: Boolean(t.stats.inLoverKillerRomance),
+      caughtInAffair: Boolean(t.stats.caughtInAffair),
+      uncaughtAffair,
+      maxSimultaneousHaters: t.stats.maxSimultaneousHaters ?? 0,
+      mercyKilledInFinalEvent: Boolean(t.stats.mercyKilledInFinalEvent),
+      killedBear: Boolean(t.stats.killedBear),
+      killedDireWolf: Boolean(t.stats.killedDireWolf),
+      bloodMoonKills: t.stats.bloodMoonKills ?? 0,
+      junglePredatorsSurvived: t.stats.junglePredatorsSurvived ?? 0,
+      trainingScore: t.trainingScore,
+      recoveredFrom3Insanity: Boolean(t.stats.recoveredFrom3Insanity),
+      acquiredTrident: Boolean(t.stats.acquiredTrident || t.weaponId === 'trident'),
+      avengedLover: Boolean(t.stats.avengedLover),
+    },
+  };
+}
+
+export function buildRosterSnapshot(state: EngineState): TributeSnapshot[] {
+  const sexCounts = computeTributeSexCounts(state);
+  return state.tributeOrder.map((id) =>
+    buildSingleTributeSnapshot(state, id, sexCounts)
+  );
+}
+
+export function buildTeamsSnapshot(state: EngineState): TeamSnapshot[] {
+  const result: TeamSnapshot[] = [];
+  for (const team of Object.values(state.teams)) {
+    const livingMembers = team.memberIds
+      .map((id) => state.tributes[id])
+      .filter((t): t is TributeState => Boolean(t && t.alive));
+    if (livingMembers.length < 2) continue;
+    const leader =
+      livingMembers.find((m) => m.id === team.leaderId) ?? livingMembers[0];
+    const ordered = [
+      leader,
+      ...livingMembers.filter((m) => m.id !== leader.id),
+    ];
+    result.push({
+      id: team.id,
+      leaderId: leader.id,
+      leaderName: leader.name,
+      memberIds: ordered.map((m) => m.id),
+      memberNames: ordered.map((m) => m.name),
+      teamColor: getTributeOwnColor(leader),
+      location: leader.location,
+    });
+  }
+  return result;
+}
+
+export function buildCurrentRomancesSnapshot(state: EngineState): RomanceRecord[] {
+  return state.romanceHistory
+    .filter((r) => {
+      if (!r.isCurrent) return false;
+      const memberIds =
+        r.memberIds && r.memberIds.length > 0
+          ? r.memberIds
+          : [r.tributeAId, r.tributeBId];
+      const livingMembers = memberIds.filter((id) => state.tributes[id]?.alive);
+      if (livingMembers.length < 2) {
+        return false;
+      }
+      if (r.isSecretAffair) {
+        return state.secretAffairs.some(
+          (sa) =>
+            sa.romanceRecordId === r.id ||
+            (sa.partnerAId === r.tributeAId && sa.partnerBId === r.tributeBId) ||
+            (sa.partnerAId === r.tributeBId && sa.partnerBId === r.tributeAId)
+        );
+      }
+      return true;
+    })
+    .map((r) => ({ ...r }));
+}
+
+/**
+ * Checks whether `name` occurs in `text` as an actual tribute name (case-sensitive whole word),
+ * explicitly rejecting common English/Hunger-Games title collisions such as "the Victor",
+ * "joint Victors", "Victor of", "Victor Quell", or "Team <Name>".
+ */
+function hasSafeNameOccurrence(text: string, name: string, isSecondaryScan: boolean): boolean {
+  if (!name || name.length < 2 || !text.includes(name)) return false;
+  const escaped = escapeRegex(name);
+  const re = new RegExp(`(?<![A-Za-z0-9_])${escaped}(?![A-Za-z0-9_])`, 'g');
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const start = m.index;
+    const end = start + m[0].length;
+    const before = text.slice(Math.max(0, start - 28), start);
+    const after = text.slice(end, Math.min(text.length, end + 28));
+
+    // Skip "Team <Name>" label references during secondary scans
+    if (isSecondaryScan && /\bTeam\s+$/.test(before)) continue;
+
+    // Guard "Victor" against title usages like "the Victor of the Hunger Games", "Victor Quell", "joint Victor"
+    if (name.toLowerCase() === 'victor') {
+      if (/(?:the|sole|joint|co-?|returning|fellow|former|past|crowned|a|new)\s+$/i.test(before)) {
+        continue;
+      }
+      if (/^\s+(?:of|quell|from|crowned)\b/i.test(after)) {
+        continue;
+      }
+    }
+
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Gathers tribute IDs connected to `seedIds` via deaths, romances, grudges, or team history
+ * so previously dead or referenced tributes mentioned in `entry.text` (e.g. a slain ally or dead lover)
+ * are accurately linked without ever scanning unrelated roster names.
+ */
+function collectRelatedTributeIds(state: EngineState, seedIds: Set<string>): Set<string> {
+  const related = new Set<string>();
+  for (const sid of seedIds) {
+    const t = state.tributes[sid];
+    if (!t) continue;
+    for (const h of t.hatedTributes ?? []) related.add(h.targetId);
+    for (const ld of t.killedLoverDetails ?? []) {
+      related.add(ld.widowId);
+      related.add(ld.partnerId);
+    }
+    for (const ag of t.killedAllyGrudges ?? []) {
+      related.add(ag.killerId);
+      related.add(ag.allyId);
+    }
+    for (const lid of t.loverIds ?? []) related.add(lid);
+    if (t.loverId) related.add(t.loverId);
+    for (const bid of t.formerBetrayedIds ?? []) related.add(bid);
+    for (const sid2 of t.sparedByIds ?? []) related.add(sid2);
+    for (const wid of t.woundedByIds ?? []) related.add(wid);
+    if (t.killedById) related.add(t.killedById);
+    for (const wid of t.killedLoverOfIds ?? []) related.add(wid);
+    if (t.cheatedOnById) related.add(t.cheatedOnById);
+    if (t.cheatedWithId) related.add(t.cheatedWithId);
+    for (const ch of t.cheatedWithHistory ?? []) {
+      related.add(ch.affairPartnerId);
+      related.add(ch.exPartnerId);
+    }
+    if (t.teamId && state.teams[t.teamId]) {
+      for (const mid of state.teams[t.teamId].memberIds) related.add(mid);
+    }
+  }
+  // Also include anyone killed by one of the seedIds (from deathLog)
+  for (const d of state.deathLog) {
+    if (d.killerId && seedIds.has(d.killerId)) {
+      related.add(d.tributeId);
+    }
+    if (seedIds.has(d.tributeId) && d.killerId) {
+      related.add(d.killerId);
+    }
+  }
+  // And any historical romance partner of a seedId
+  for (const r of state.romanceHistory) {
+    const mIds =
+      r.memberIds && r.memberIds.length > 0
+        ? r.memberIds
+        : [r.tributeAId, r.tributeBId];
+    if (mIds.some((id) => seedIds.has(id))) {
+      for (const id of mIds) related.add(id);
+    }
+  }
+  for (const sid of seedIds) related.delete(sid);
+  return related;
+}
+
+/**
+ * Enriches a log entry at the exact moment it is pushed into `logs`:
+ * 1. Links any related (often previously-dead) tribute mentioned in `entry.text`.
+ * 2. Records `tributeColorAtMessage` (team leader's color if on a team, else tribute's own color).
+ * 3. Captures `pointInTimeSnapshots` for every tribute on this entry (zero spoilers on click!).
+ * 4. Computes `partyGroups` when 2+ living parties interact and at least one party is a team (2+ members).
+ */
+export function enrichLogEntryAtPush(state: EngineState, entry: LogEntry): void {
+  if (!entry) return;
+
+  const explicitIds: string[] = [];
+  const seen = new Set<string>();
+  const addId = (id: string) => {
+    if (!seen.has(id) && state.tributes[id]) {
+      seen.add(id);
+      explicitIds.push(id);
+    }
+  };
+
+  for (const id of entry.involvedIds ?? []) addId(id);
+  for (const id of entry.diedIds ?? []) addId(id);
+  for (const id of entry.victorIds ?? []) addId(id);
+  for (const id of entry.betrayerIds ?? []) addId(id);
+  for (const id of entry.donationRecipientIds ?? []) addId(id);
+  for (const id of entry.orangeEventIds ?? []) addId(id);
+  for (const id of entry.breakupLeftIds ?? []) addId(id);
+  for (const id of entry.breakupStayedIds ?? []) addId(id);
+
+  // Safely link related tributes (e.g. a previously dead lover or murdered ally) mentioned in text,
+  // while NEVER scanning text on victor crowning announcements, weather, or pure system messages.
+  const isVictorMessage = Boolean(entry.victorIds && entry.victorIds.length > 0);
+  if (
+    entry.text &&
+    !isVictorMessage &&
+    entry.category !== 'weather' &&
+    entry.category !== 'system'
+  ) {
+    if (explicitIds.length > 0) {
+      const relatedIds = collectRelatedTributeIds(state, seen);
+      const candidates = Array.from(relatedIds)
+        .map((id) => state.tributes[id])
+        .filter((t): t is TributeState => Boolean(t))
+        .sort((a, b) => b.name.length - a.name.length);
+      for (const cand of candidates) {
+        if (hasSafeNameOccurrence(entry.text, cand.name, true)) {
+          addId(cand.id);
+          if (!entry.involvedIds) entry.involvedIds = [];
+          if (!entry.involvedIds.includes(cand.id)) {
+            entry.involvedIds.push(cand.id);
+          }
+        }
+      }
+    } else {
+      // Entry had zero explicit IDs: scan roster safely with title guards
+      const candidates = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter((t): t is TributeState => Boolean(t))
+        .sort((a, b) => b.name.length - a.name.length);
+      for (const cand of candidates) {
+        if (hasSafeNameOccurrence(entry.text, cand.name, false)) {
+          addId(cand.id);
+          if (!entry.involvedIds) entry.involvedIds = [];
+          if (!entry.involvedIds.includes(cand.id)) {
+            entry.involvedIds.push(cand.id);
+          }
+        }
+      }
+    }
+  }
+
+  if (explicitIds.length === 0) return;
+
+  const sexCounts = computeTributeSexCounts(state);
+  const colorMap: Record<string, string> = entry.tributeColorAtMessage ?? {};
+  const snapMap: Record<string, TributeSnapshot> = entry.pointInTimeSnapshots ?? {};
+
+  for (const tid of explicitIds) {
+    if (!colorMap[tid]) {
+      colorMap[tid] = getLiveTributeColor(state, tid);
+    }
+    if (!snapMap[tid]) {
+      snapMap[tid] = buildSingleTributeSnapshot(state, tid, sexCounts);
+    }
+  }
+
+  entry.tributeColorAtMessage = colorMap;
+  entry.pointInTimeSnapshots = snapMap;
+
+  // Compute partyGroups for multi-party interactions where at least one side is a team (2+ teammates)
+  if (!entry.partyGroups && explicitIds.length >= 3) {
+    const activePartyIds = explicitIds.filter((tid) => {
+      const t = state.tributes[tid];
+      if (!t) return false;
+      return t.alive || Boolean(entry.diedIds?.includes(tid));
+    });
+
+    if (activePartyIds.length >= 3) {
+      const groupOrder: string[] = [];
+      const groupMembers = new Map<string, string[]>();
+
+      for (const tid of activePartyIds) {
+        const t = state.tributes[tid];
+        const key = t.teamId && state.teams[t.teamId] ? `team:${t.teamId}` : `solo:${tid}`;
+        if (!groupMembers.has(key)) {
+          groupOrder.push(key);
+          groupMembers.set(key, []);
+        }
+        groupMembers.get(key)!.push(tid);
+      }
+
+      const hasRealTeam = groupOrder.some(
+        (key) => key.startsWith('team:') && (groupMembers.get(key)?.length ?? 0) >= 2
+      );
+
+      if (groupOrder.length >= 2 && hasRealTeam) {
+        entry.partyGroups = groupOrder.map((key) => {
+          const memberIds = groupMembers.get(key)!;
+          if (key.startsWith('team:')) {
+            const teamId = key.slice(5);
+            const team = state.teams[teamId];
+            const leaderId = team?.leaderId ?? memberIds[0];
+            const leader = state.tributes[leaderId];
+            return {
+              teamId,
+              leaderId,
+              label: leader ? `Team ${leader.name}` : undefined,
+              color: leader ? getTributeOwnColor(leader) : colorMap[memberIds[0]],
+              memberIds,
+            };
+          }
+          const soloId = memberIds[0];
+          return {
+            leaderId: soloId,
+            color: colorMap[soloId],
+            memberIds,
+          };
+        });
+      }
+    }
+  }
+}
+
+/**
+ * Refreshes a single tribute's point-in-time snapshot on an already-pushed log entry
+ * (used by `killTribute` right after marking `entry.diedIds` so the death message reflects their death).
+ */
+export function refreshLogEntrySnapshot(
+  state: EngineState,
+  entry: LogEntry,
+  tributeId: string
+): void {
+  if (!entry || !state.tributes[tributeId]) return;
+  if (!entry.pointInTimeSnapshots) entry.pointInTimeSnapshots = {};
+  entry.pointInTimeSnapshots[tributeId] = buildSingleTributeSnapshot(state, tributeId);
+  if (!entry.tributeColorAtMessage) entry.tributeColorAtMessage = {};
+  if (!entry.tributeColorAtMessage[tributeId]) {
+    entry.tributeColorAtMessage[tributeId] = getLiveTributeColor(state, tributeId);
+  }
+}
+
+/**
+ * Creates a tracked LogEntry[] array proxy that automatically enriches every pushed/unshifted
+ * entry with point-in-time snapshots, active tribute/team colors, and multi-party team groups.
+ */
+export function createTrackedLogs(
+  state: EngineState,
+  initial: LogEntry[] = []
+): LogEntry[] {
+  const target: LogEntry[] = [];
+  for (const item of initial) {
+    enrichLogEntryAtPush(state, item);
+    target.push(item);
+  }
+  return new Proxy(target, {
+    get(arr, prop, receiver) {
+      if (prop === 'push') {
+        return (...items: LogEntry[]) => {
+          for (const item of items) {
+            enrichLogEntryAtPush(state, item);
+          }
+          return Array.prototype.push.apply(arr, items);
+        };
+      }
+      if (prop === 'unshift') {
+        return (...items: LogEntry[]) => {
+          for (const item of items) {
+            enrichLogEntryAtPush(state, item);
+          }
+          return Array.prototype.unshift.apply(arr, items);
+        };
+      }
+      return Reflect.get(arr, prop, receiver);
+    },
+  });
+}

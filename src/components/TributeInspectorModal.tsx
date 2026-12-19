@@ -63,6 +63,7 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
             <TributeAvatar
               src={tribute.avatarUrl}
               name={tribute.name}
+              nameColor={tribute.alive ? (tribute.teamColor ?? tribute.nameColor) : undefined}
               size="lg"
               grayscale={!tribute.alive}
             />
@@ -70,6 +71,11 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
               <div className="flex items-center gap-2 flex-wrap">
                 <h2
                   id="tribute-inspector-title"
+                  style={
+                    tribute.alive && (tribute.teamColor ?? tribute.nameColor)
+                      ? { color: tribute.teamColor ?? tribute.nameColor }
+                      : undefined
+                  }
                   className="text-xl font-bold text-[#F8FAFC] truncate"
                 >
                   {tribute.name}

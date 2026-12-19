@@ -53,11 +53,17 @@ import {
 } from './engine/badgesAndAchievements';
 import {
   applySiteThemeToDocument,
+  getHolidayDefaultSimulationConfig,
   getSiteThemeById,
   isSiteThemeUnlocked,
   loadInitialSiteThemeId,
   saveSiteThemePreference,
 } from './engine/siteThemes';
+import {
+  ensureUniqueRosterColors,
+  normalizeTributeColor,
+  pickUniqueTributeColor,
+} from './engine/tributeColors';
 import {
   ExportedTributeHallOfFame,
   HallOfFameRecordSetNote,
@@ -86,6 +92,7 @@ import {
   TributeSetup,
   TributesPerDistrict,
   getDefaultArmorSpawns,
+  getDefaultDonationThreshold,
   getDefaultFinalEventWindowStart,
   getDefaultSimulationConfig,
   getDefaultTeamSizeCap,
@@ -128,8 +135,8 @@ export default function App() {
   const [hallOfFameOpen, setHallOfFameOpen] = useState(false);
   const [allowCustomStatTotals, setAllowCustomStatTotals] = useState(false);
   const [editVariablesOpen, setEditVariablesOpen] = useState(false);
-  const [simConfig, setSimConfig] = useState<SimulationConfig>(() =>
-    getDefaultSimulationConfig(2)
+  const [simConfig, setSimConfig] = useState<SimulationConfig>(
+    () => getHolidayDefaultSimulationConfig(2).config
   );
 
   // Simulation state & page history
@@ -174,28 +181,37 @@ export default function App() {
     [achievementsStore]
   );
 
+  const completedBiomes = useMemo(
+    () => achievementsStore.completedBiomes ?? [],
+    [achievementsStore.completedBiomes]
+  );
+
   const [activeSiteThemeId, setActiveSiteThemeId] = useState<string>(() => {
     const initialAch = loadUserAchievements();
     const initialUnlocked = USER_ACHIEVEMENT_DEFINITIONS.filter((d) =>
       Boolean(initialAch.unlocked[d.id])
     ).length;
-    return loadInitialSiteThemeId(initialUnlocked);
+    return loadInitialSiteThemeId(
+      initialUnlocked,
+      new Date(),
+      initialAch.completedBiomes ?? []
+    );
   });
 
   useEffect(() => {
     const theme = getSiteThemeById(activeSiteThemeId);
-    if (!isSiteThemeUnlocked(theme, unlockedAchievementCount)) {
+    if (!isSiteThemeUnlocked(theme, unlockedAchievementCount, completedBiomes)) {
       const fallback = getSiteThemeById('hunger_games');
       setActiveSiteThemeId(fallback.id);
       applySiteThemeToDocument(fallback);
       return;
     }
     applySiteThemeToDocument(theme);
-  }, [activeSiteThemeId, unlockedAchievementCount]);
+  }, [activeSiteThemeId, unlockedAchievementCount, completedBiomes]);
 
   const handleSelectSiteTheme = (themeId: string) => {
     const theme = getSiteThemeById(themeId);
-    if (!isSiteThemeUnlocked(theme, unlockedAchievementCount)) return;
+    if (!isSiteThemeUnlocked(theme, unlockedAchievementCount, completedBiomes)) return;
     setActiveSiteThemeId(theme.id);
     saveSiteThemePreference(theme.id);
   };
@@ -229,38 +245,66 @@ export default function App() {
     }
     return false;
   })();
+  const isTributePastVictor = (t: TributeSetup): boolean => {
+    if (!t.isEdited || !t.name.trim()) return false;
+    const key = t.name.trim().toLowerCase();
+    if ((t.pastWins ?? 0) > 0) return true;
+    if ((seasonStats.tributes[key]?.wins ?? 0) > 0) return true;
+    if ((hallOfFameStore.tributes[key]?.wins ?? 0) > 0) return true;
+    return hallOfFameStore.pastVictors.some((pv) =>
+      pv.victors.some((v) => v.name.trim().toLowerCase() === key)
+    );
+  };
+  const allRosterArePastVictors =
+    roster.length > 0 && roster.every((t) => isTributePastVictor(t));
+  const victorQuellBlocked =
+    Boolean(simConfig.victorQuellEnabled) && !allRosterArePastVictors;
   const allReady =
-    roster.every((t) => t.isEdited) && !hasDuplicateNames && !hasCustomTeamConflicts;
+    roster.every((t) => t.isEdited) &&
+    !hasDuplicateNames &&
+    !hasCustomTeamConflicts &&
+    !victorQuellBlocked;
 
   const handleChangeTributesPerDistrict = (nextCount: TributesPerDistrict) => {
     const prevDefWeapons = getDefaultWeaponSpawns(tributesPerDistrict);
     const prevDefArmors = getDefaultArmorSpawns(tributesPerDistrict);
     const prevDefTeamCap = getDefaultTeamSizeCap(tributesPerDistrict);
     const prevDefFinalStart = getDefaultFinalEventWindowStart(tributesPerDistrict);
-    setSimConfig((prev) => ({
-      ...prev,
-      weaponSpawns:
-        prev.weaponSpawns === prevDefWeapons
-          ? getDefaultWeaponSpawns(nextCount)
-          : prev.weaponSpawns,
-      armorSpawns:
-        prev.armorSpawns === prevDefArmors
-          ? getDefaultArmorSpawns(nextCount)
-          : prev.armorSpawns,
-      teamSizeCap:
-        prev.teamSizeCap === prevDefTeamCap
-          ? getDefaultTeamSizeCap(nextCount)
-          : prev.teamSizeCap,
-      finalEventWindowStart:
-        prev.finalEventWindowStart === prevDefFinalStart
-          ? getDefaultFinalEventWindowStart(nextCount)
-          : prev.finalEventWindowStart,
-    }));
+    setSimConfig((prev) => {
+      const trainingOn = Boolean(prev.preGameTrainingEnabled);
+      const prevDefDonation = getDefaultDonationThreshold(
+        tributesPerDistrict,
+        trainingOn
+      );
+      return {
+        ...prev,
+        weaponSpawns:
+          prev.weaponSpawns === prevDefWeapons
+            ? getDefaultWeaponSpawns(nextCount)
+            : prev.weaponSpawns,
+        armorSpawns:
+          prev.armorSpawns === prevDefArmors
+            ? getDefaultArmorSpawns(nextCount)
+            : prev.armorSpawns,
+        teamSizeCap:
+          prev.teamSizeCap === prevDefTeamCap
+            ? getDefaultTeamSizeCap(nextCount)
+            : prev.teamSizeCap,
+        finalEventWindowStart:
+          prev.finalEventWindowStart === prevDefFinalStart
+            ? getDefaultFinalEventWindowStart(nextCount)
+            : prev.finalEventWindowStart,
+        donationThreshold:
+          prev.donationThreshold === prevDefDonation
+            ? getDefaultDonationThreshold(nextCount, trainingOn)
+            : prev.donationThreshold,
+      };
+    });
     setTributesPerDistrict(nextCount);
   };
 
   const handleResetSimConfig = () => {
-    setSimConfig(getDefaultSimulationConfig(tributesPerDistrict));
+    setSimConfig(getHolidayDefaultSimulationConfig(tributesPerDistrict).config);
   };
 
   const handleToggleLockTribute = (id: string) => {
@@ -281,7 +325,28 @@ export default function App() {
     importedSeasonStats?: ExportedTributeSeasonStats,
     importedHallOfFame?: ExportedTributeHallOfFame
   ) => {
-    setAllSlots((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+    setAllSlots((prev) => {
+      const otherUsedColors = new Set(
+        prev
+          .filter(
+            (t) =>
+              t.id !== updated.id &&
+              t.district <= districtCount &&
+              t.slot <= tributesPerDistrict &&
+              t.nameColor
+          )
+          .map((t) => normalizeTributeColor(t.nameColor))
+          .filter((c): c is string => Boolean(c))
+      );
+      const desiredColor = normalizeTributeColor(updated.nameColor);
+      const finalColor =
+        desiredColor && !otherUsedColors.has(desiredColor)
+          ? desiredColor
+          : pickUniqueTributeColor(otherUsedColors);
+      return prev.map((t) =>
+        t.id === updated.id ? { ...updated, nameColor: finalColor } : t
+      );
+    });
     const namingAch = checkAndUnlockNamingAchievements([updated.name]);
     if (namingAch.newlyUnlocked.length > 0) {
       setAchievementsStore(namingAch.store);
@@ -292,6 +357,7 @@ export default function App() {
         name: updated.name.trim(),
         lastDistrict: updated.district,
         avatarUrl: updated.avatarUrl,
+        nameColor: updated.nameColor,
         pronouns: updated.pronouns,
         str: updated.str,
         dex: updated.dex,
@@ -322,6 +388,28 @@ export default function App() {
     if (!targetSlot) return;
     const tb = parsed.tribute;
     const enforcedStats = enforceStatRuleOnLoad(tb, allowCustomStatTotals);
+    const usedOtherColors = new Set(
+      allSlots
+        .filter(
+          (t) =>
+            t.id !== slotId &&
+            t.district <= districtCount &&
+            t.slot <= tributesPerDistrict &&
+            t.nameColor
+        )
+        .map((t) => normalizeTributeColor(t.nameColor))
+        .filter((c): c is string => Boolean(c))
+    );
+    const parsedColor = normalizeTributeColor(tb.nameColor);
+    const finalColor =
+      parsedColor && !usedOtherColors.has(parsedColor)
+        ? parsedColor
+        : pickUniqueTributeColor(usedOtherColors);
+    const matchedSeason = getSeasonRecordByName(seasonStats, tb.name);
+    const uploadedWins =
+      includeSeasonStats && parsed.seasonStats
+        ? parsed.seasonStats.wins
+        : matchedSeason?.wins ?? 0;
     const updated: TributeSetup = {
       ...targetSlot,
       name: tb.name,
@@ -333,6 +421,12 @@ export default function App() {
       morality: tb.morality,
       courage: tb.courage,
       avatarUrl: tb.avatarUrl,
+      nameColor: finalColor,
+      pastWins: uploadedWins > 0 ? uploadedWins : undefined,
+      victorQuellWins:
+        uploadedWins > 0 ? matchedSeason?.victorQuellWins : undefined,
+      pastWinningBiomes:
+        uploadedWins > 0 ? matchedSeason?.winningBiomes : undefined,
       isEdited: true,
     };
     setAllSlots((prev) => prev.map((t) => (t.id === slotId ? updated : t)));
@@ -350,6 +444,7 @@ export default function App() {
         name: updated.name.trim(),
         lastDistrict: updated.district,
         avatarUrl: updated.avatarUrl,
+        nameColor: updated.nameColor,
         pronouns: updated.pronouns,
         str: updated.str,
         dex: updated.dex,
@@ -385,12 +480,25 @@ export default function App() {
           )
           .map((t) => t.name.trim().toLowerCase())
       );
+      const usedColors = new Set(
+        prev
+          .filter(
+            (t) =>
+              t.id !== slotId &&
+              t.district <= districtCount &&
+              t.slot <= tributesPerDistrict &&
+              t.nameColor
+          )
+          .map((t) => normalizeTributeColor(t.nameColor))
+          .filter((c): c is string => Boolean(c))
+      );
       return prev.map((t) => {
         if (t.id !== slotId) return t;
         const fresh = createRandomTributeValues(
           { ...t, avatarUrl: undefined },
           usedNames,
-          allowCustomStatTotals
+          allowCustomStatTotals,
+          usedColors
         );
         return fresh;
       });
@@ -429,6 +537,18 @@ export default function App() {
           )
           .map((t) => t.name.trim().toLowerCase())
       );
+      const usedColors = new Set(
+        prev
+          .filter(
+            (t) =>
+              t.district <= districtCount &&
+              t.slot <= tributesPerDistrict &&
+              t.isEdited &&
+              t.nameColor
+          )
+          .map((t) => normalizeTributeColor(t.nameColor))
+          .filter((c): c is string => Boolean(c))
+      );
       return prev.map((t) => {
         if (
           t.district > districtCount ||
@@ -441,9 +561,11 @@ export default function App() {
         const filled = createRandomTributeValues(
           t,
           usedNames,
-          allowCustomStatTotals
+          allowCustomStatTotals,
+          usedColors
         );
         usedNames.add(filled.name.trim().toLowerCase());
+        if (filled.nameColor) usedColors.add(filled.nameColor);
         return filled;
       });
     });
@@ -452,6 +574,7 @@ export default function App() {
   const handleRandomizeAll = () => {
     setAllSlots((prev) => {
       const usedNames = new Set<string>();
+      const usedColors = new Set<string>();
       for (const t of prev) {
         const isInactiveSlot =
           t.district > districtCount || t.slot > tributesPerDistrict;
@@ -460,6 +583,10 @@ export default function App() {
           t.name.trim().length > 0
         ) {
           usedNames.add(t.name.trim().toLowerCase());
+        }
+        if (lockedTributeIds.has(t.id) && !isInactiveSlot && t.nameColor) {
+          const norm = normalizeTributeColor(t.nameColor);
+          if (norm) usedColors.add(norm);
         }
       }
       return prev.map((t) => {
@@ -473,9 +600,11 @@ export default function App() {
         const filled = createRandomTributeValues(
           { ...t, avatarUrl: undefined },
           usedNames,
-          allowCustomStatTotals
+          allowCustomStatTotals,
+          usedColors
         );
         usedNames.add(filled.name.trim().toLowerCase());
+        if (filled.nameColor) usedColors.add(filled.nameColor);
         return filled;
       });
     });
@@ -512,18 +641,20 @@ export default function App() {
     importedSeasonRecords?: SeasonTributeRecord[],
     importedHallOfFameByLowerName?: Record<string, ExportedTributeHallOfFame>
   ) => {
-    const normalizedImported = importedTributes.map((t) => {
-      if (!t.isEdited) return t;
-      const enforced = enforceStatRuleOnLoad(t, allowCustomStatTotals);
-      if (!enforced.wasRandomized) return t;
-      return {
-        ...t,
-        str: enforced.str,
-        dex: enforced.dex,
-        int: enforced.int,
-        cha: enforced.cha,
-      };
-    });
+    const normalizedImported = ensureUniqueRosterColors(
+      importedTributes.map((t) => {
+        if (!t.isEdited) return t;
+        const enforced = enforceStatRuleOnLoad(t, allowCustomStatTotals);
+        if (!enforced.wasRandomized) return t;
+        return {
+          ...t,
+          str: enforced.str,
+          dex: enforced.dex,
+          int: enforced.int,
+          cha: enforced.cha,
+        };
+      })
+    );
     const byId = new Map(normalizedImported.map((t) => [t.id, t]));
     setAllSlots(
       createBlankRoster().map((blank) => byId.get(blank.id) ?? blank)
@@ -595,6 +726,18 @@ export default function App() {
       const courageList: Courage[] = ['brave', 'neutral', 'cowardly'];
       const pronounsList: Pronouns[] = ['he/him', 'she/her', 'they/them'];
 
+      const usedColors = new Set(
+        prev
+          .filter(
+            (t) =>
+              t.district <= districtCount &&
+              t.slot <= tributesPerDistrict &&
+              t.nameColor
+          )
+          .map((t) => normalizeTributeColor(t.nameColor))
+          .filter((c): c is string => Boolean(c))
+      );
+
       return prev.map((t) => {
         if (
           t.district > districtCount ||
@@ -634,6 +777,12 @@ export default function App() {
           nextIsEdited = true;
         }
 
+        let nextColor = normalizeTributeColor(t.nameColor);
+        if (!nextColor && nextIsEdited) {
+          nextColor = pickUniqueTributeColor(usedColors);
+          usedColors.add(nextColor);
+        }
+
         return {
           ...t,
           ...nextStats,
@@ -641,6 +790,7 @@ export default function App() {
           courage: nextCourage,
           pronouns: nextPronouns,
           name: nextName,
+          nameColor: nextColor ?? t.nameColor,
           isEdited: nextIsEdited,
         };
       });
@@ -699,29 +849,31 @@ export default function App() {
         pastBiomesByKey.get(k)!.add(biome);
       }
     }
-    const rosterCopy = roster.map((t) => {
-      const key = t.name.trim().toLowerCase();
-      const sRec = seasonStats.tributes[key];
-      const hofWins = pastWinsByKey.get(key) ?? 0;
-      const totalPastWins = Math.max(t.pastWins ?? 0, sRec?.wins ?? 0, hofWins);
-      const hofVqWins = hallOfFameStore.lifetimeStats.victorQuellChampions?.[key]?.wins ?? 0;
-      const totalVqWins = Math.max(
-        t.victorQuellWins ?? 0,
-        sRec?.victorQuellWins ?? 0,
-        hofVqWins
-      );
-      const biomeSet = new Set<import('./engine/types').ArenaThemeId>([
-        ...(t.pastWinningBiomes ?? []),
-        ...(sRec?.winningBiomes ?? []),
-        ...(pastBiomesByKey.get(key) ?? []),
-      ]);
-      return {
-        ...t,
-        pastWins: totalPastWins > 0 ? totalPastWins : undefined,
-        victorQuellWins: totalVqWins > 0 ? totalVqWins : undefined,
-        pastWinningBiomes: biomeSet.size > 0 ? Array.from(biomeSet) : undefined,
-      };
-    });
+    const rosterCopy = ensureUniqueRosterColors(
+      roster.map((t) => {
+        const key = t.name.trim().toLowerCase();
+        const sRec = seasonStats.tributes[key];
+        const hofWins = pastWinsByKey.get(key) ?? 0;
+        const totalPastWins = Math.max(t.pastWins ?? 0, sRec?.wins ?? 0, hofWins);
+        const hofVqWins = hallOfFameStore.lifetimeStats.victorQuellChampions?.[key]?.wins ?? 0;
+        const totalVqWins = Math.max(
+          t.victorQuellWins ?? 0,
+          sRec?.victorQuellWins ?? 0,
+          hofVqWins
+        );
+        const biomeSet = new Set<import('./engine/types').ArenaThemeId>([
+          ...(t.pastWinningBiomes ?? []),
+          ...(sRec?.winningBiomes ?? []),
+          ...(pastBiomesByKey.get(key) ?? []),
+        ]);
+        return {
+          ...t,
+          pastWins: totalPastWins > 0 ? totalPastWins : undefined,
+          victorQuellWins: totalVqWins > 0 ? totalVqWins : undefined,
+          pastWinningBiomes: biomeSet.size > 0 ? Array.from(biomeSet) : undefined,
+        };
+      })
+    );
     setLastStartingRoster(rosterCopy);
     const nextSessionId = `game_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     setLastGameUnlockedAchievementIds([]);
@@ -778,6 +930,25 @@ export default function App() {
     if (!targetSlot) return;
     const st = saved.setup;
     const enforcedStats = enforceStatRuleOnLoad(st, allowCustomStatTotals);
+    const usedOtherColors = new Set(
+      allSlots
+        .filter(
+          (t) =>
+            t.id !== slotId &&
+            t.district <= districtCount &&
+            t.slot <= tributesPerDistrict &&
+            t.nameColor
+        )
+        .map((t) => normalizeTributeColor(t.nameColor))
+        .filter((c): c is string => Boolean(c))
+    );
+    const savedColor = normalizeTributeColor(st.nameColor);
+    const finalColor =
+      savedColor && !usedOtherColors.has(savedColor)
+        ? savedColor
+        : pickUniqueTributeColor(usedOtherColors);
+    const matchedSeason = getSeasonRecordByName(seasonStats, st.name);
+    const matchedWins = Math.max(st.pastWins ?? 0, matchedSeason?.wins ?? 0);
     const updated: TributeSetup = {
       ...targetSlot,
       name: st.name,
@@ -789,6 +960,16 @@ export default function App() {
       morality: st.morality,
       courage: st.courage,
       avatarUrl: st.avatarUrl,
+      nameColor: finalColor,
+      pastWins: matchedWins > 0 ? matchedWins : undefined,
+      victorQuellWins:
+        matchedWins > 0
+          ? matchedSeason?.victorQuellWins ?? st.victorQuellWins
+          : undefined,
+      pastWinningBiomes:
+        matchedWins > 0
+          ? matchedSeason?.winningBiomes ?? st.pastWinningBiomes
+          : undefined,
       isEdited: true,
     };
     setAllSlots((prev) => prev.map((t) => (t.id === slotId ? updated : t)));
@@ -805,23 +986,21 @@ export default function App() {
     const nextPerDistrict = Math.min(8, Math.max(1, maxSlot)) as TributesPerDistrict;
     const nextIncludeD13 = maxDistrict >= 13;
     let randomizedCount = 0;
-    const byId = new Map(
+    const normalizedSaved = ensureUniqueRosterColors(
       savedRoster.map((t) => {
         const enforced = enforceStatRuleOnLoad(t, allowCustomStatTotals);
         if (enforced.wasRandomized) randomizedCount += 1;
-        return [
-          t.id,
-          {
-            ...t,
-            str: enforced.str,
-            dex: enforced.dex,
-            int: enforced.int,
-            cha: enforced.cha,
-            isEdited: true,
-          },
-        ];
+        return {
+          ...t,
+          str: enforced.str,
+          dex: enforced.dex,
+          int: enforced.int,
+          cha: enforced.cha,
+          isEdited: true,
+        };
       })
     );
+    const byId = new Map(normalizedSaved.map((t) => [t.id, t]));
     setAllSlots(createBlankRoster().map((blank) => byId.get(blank.id) ?? blank));
     setLockedTributeIds(new Set());
     setIncludeDistrict13(nextIncludeD13);
@@ -911,6 +1090,8 @@ export default function App() {
           savedSetup?.avatarUrl ??
           seasonRec?.avatarUrl ??
           hofRec?.avatarUrl,
+        nameColor:
+          setup?.nameColor ?? savedSetup?.nameColor ?? seasonRec?.nameColor,
         pastWins,
         victorQuellWins: victorQuellWins > 0 ? victorQuellWins : undefined,
         pastWinningBiomes,
@@ -975,6 +1156,18 @@ export default function App() {
     }
 
     let randomizedCount = 0;
+    const usedColors = new Set(
+      allSlots
+        .filter(
+          (t) =>
+            t.district <= districtCount &&
+            t.slot <= tributesPerDistrict &&
+            lockedTributeIds.has(t.id) &&
+            t.nameColor
+        )
+        .map((t) => normalizeTributeColor(t.nameColor))
+        .filter((c): c is string => Boolean(c))
+    );
     const assignmentBySlotId = new Map<
       string,
       Omit<TributeSetup, 'id' | 'district' | 'slot' | 'isEdited'>
@@ -982,14 +1175,33 @@ export default function App() {
     toPlace.forEach((victor, idx) => {
       const enforced = enforceStatRuleOnLoad(victor, allowCustomStatTotals);
       if (enforced.wasRandomized) randomizedCount += 1;
+      const desiredColor = normalizeTributeColor(victor.nameColor);
+      const uniqueColor =
+        desiredColor && !usedColors.has(desiredColor)
+          ? desiredColor
+          : pickUniqueTributeColor(usedColors);
+      usedColors.add(uniqueColor);
       assignmentBySlotId.set(activeUnlockedSlots[idx].id, {
         ...victor,
         str: enforced.str,
         dex: enforced.dex,
         int: enforced.int,
         cha: enforced.cha,
+        nameColor: uniqueColor,
       });
     });
+
+    const lockedActiveSlots = allSlots.filter(
+      (t) =>
+        t.district <= districtCount &&
+        t.slot <= tributesPerDistrict &&
+        lockedTributeIds.has(t.id)
+    );
+    const allLockedAreVictors = lockedActiveSlots.every((t) =>
+      isTributePastVictor(t)
+    );
+    const filledEntireRosterWithVictors =
+      toPlace.length >= activeUnlockedSlots.length && allLockedAreVictors;
 
     setAllSlots((prev) =>
       prev.map((slot) => {
@@ -1002,6 +1214,12 @@ export default function App() {
         };
       })
     );
+    if (filledEntireRosterWithVictors) {
+      setSimConfig((prev) => ({
+        ...prev,
+        victorQuellEnabled: true,
+      }));
+    }
     setArchivedResultsView(null);
     setHallOfFameOpen(false);
     setMode('setup');
@@ -1460,6 +1678,7 @@ export default function App() {
           <SimulationView
             pages={pages}
             currentIndex={currentPageIndex}
+            activeSiteThemeId={activeSiteThemeId}
             hideRoutineSustenance={hideRoutineSustenance}
             onToggleHideRoutineSustenance={() =>
               setHideRoutineSustenance((prev) => !prev)
@@ -1496,6 +1715,9 @@ export default function App() {
               t.name.trim().length > 0
           )
           .map((t) => t.name.trim())}
+        usedColors={roster
+          .filter((t) => t.id !== editingTribute?.id && Boolean(t.nameColor))
+          .map((t) => t.nameColor!)}
         allowCustomStatTotals={allowCustomStatTotals}
         onToggleCustomStatTotals={setAllowCustomStatTotals}
         seasonStats={seasonStats}

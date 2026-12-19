@@ -31,6 +31,7 @@ import {
   buildStorylinesSnapshot,
   syncStorylinesAfterPhase,
 } from './storylines';
+import { createTrackedLogs } from './snapshotHelpers';
 
 function pairKey(aId: string, bId: string): string {
   return aId < bId ? `${aId}|${bId}` : `${bId}|${aId}`;
@@ -783,7 +784,10 @@ export function runPreGameTrainingPhase(
     buildCurrentRomancesSnapshot: (s: EngineState) => SimulationPage['romancesSnapshot'];
   }
 ): SimulationPage {
-  const logs: LogEntry[] = [];
+  const startRosterSnapshot = snapshots.buildRosterSnapshot(state);
+  const startTeamsSnapshot = snapshots.buildTeamsSnapshot(state);
+  const startRomancesSnapshot = snapshots.buildCurrentRomancesSnapshot(state);
+  const logs: LogEntry[] = createTrackedLogs(state);
   const trainingScores: TrainingScoreEntry[] = [];
   const theme = getArenaTheme(state.config.arenaThemeId);
   const living = state.tributeOrder
@@ -1213,11 +1217,15 @@ export function runPreGameTrainingPhase(
     subtitle: `Training alliances, Gamemaker evaluations (0–12), and Capitol interview spotlights ahead of ${theme.name}.`,
     dayNumber: 0,
     arenaThemeId: state.config.arenaThemeId ?? 'classic',
-    entries: logs,
+    entries: [...logs],
     trainingScores,
     rosterSnapshot: snapshots.buildRosterSnapshot(state),
     teamsSnapshot: snapshots.buildTeamsSnapshot(state),
     romancesSnapshot: snapshots.buildCurrentRomancesSnapshot(state),
+    startRosterSnapshot,
+    startTeamsSnapshot,
+    startRomancesSnapshot,
+    startOrangeEventTributeIds: [],
     storylinesSnapshot: buildStorylinesSnapshot(state),
   };
 }

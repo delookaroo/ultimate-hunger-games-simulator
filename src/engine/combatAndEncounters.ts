@@ -116,6 +116,7 @@ import {
   getAnimalOrPerceptionCheckProbability,
   getChaseEscapeProbability,
   getCombatScore,
+  getMatchupWeaponTraitBonus,
   getEffectiveEncounterDecisionOdds,
   getEffectiveMorality,
   lowercaseClauseLead,
@@ -3049,6 +3050,8 @@ export function resolvePendingSpares(
       if (canAlly && rollChance(joinChance)) {
         const loserGroup = [loser];
         let breakupSuffix = '';
+        let sparedBreakupLeftIds: string[] = [];
+        let sparedBreakupStayedIds: string[] = [];
 
         // Detach loser from any old team & record betrayal if leaving surviving allies behind
         if (oldTeamIdBeforeJoin && state.teams[oldTeamIdBeforeJoin]) {
@@ -3090,7 +3093,7 @@ export function resolvePendingSpares(
           }
 
           if (abandonedPartners.length > 0) {
-            removeTributeFromActiveRomance(
+            const sparedRomRes = removeTributeFromActiveRomance(
               state,
               loser,
               phaseLabel,
@@ -3098,6 +3101,12 @@ export function resolvePendingSpares(
               `${loser.name} left the team to join enemies after being spared`,
               'breakup'
             );
+            sparedBreakupLeftIds = sparedRomRes.romanceContinued
+              ? [loser.id]
+              : [loser.id, ...abandonedPartners.map((p) => p.id)];
+            sparedBreakupStayedIds = sparedRomRes.romanceContinued
+              ? abandonedPartners.map((p) => p.id)
+              : [];
             for (const ap of abandonedPartners) {
               addHate(
                 ap,
@@ -3198,6 +3207,9 @@ export function resolvePendingSpares(
             loser.id,
             ...(abandonedPartner ? [abandonedPartner.id] : []),
           ],
+          ...(betrayalTag ? { betrayerIds: [loser.id] } : {}),
+          ...(sparedBreakupLeftIds.length > 0 ? { breakupLeftIds: sparedBreakupLeftIds } : {}),
+          ...(sparedBreakupStayedIds.length > 0 ? { breakupStayedIds: sparedBreakupStayedIds } : {}),
         });
       } else {
         const spareHateConflict =
@@ -3410,8 +3422,8 @@ export function resolveOneOnOneExchange(
     tA.stats.foughtBeforeFinale = true;
     tB.stats.foughtBeforeFinale = true;
   }
-  const scoreA = getCombatScore(tA);
-  const scoreB = getCombatScore(tB);
+  const scoreA = getCombatScore(tA) + getMatchupWeaponTraitBonus(tA, tB);
+  const scoreB = getCombatScore(tB) + getMatchupWeaponTraitBonus(tB, tA);
   const diff = scoreA - scoreB;
   const aWins = rollChance(getWinProbability(diff));
 
@@ -3710,8 +3722,10 @@ export function resolveOutnumberedExchange(
     const baseScores = remainingMajority.map((m) => getCombatScore(m));
     const totalSum = baseScores.reduce((a, b) => a + b, 0);
     const allyBonus = activeCurN > 1 ? (totalSum - baseScores[attackerIdx]) / activeCurN : 0;
-    const attackerScore = baseScores[attackerIdx] + allyBonus;
-    const defenderScore = getCombatScore(defender);
+    const attackerScore =
+      baseScores[attackerIdx] + allyBonus + getMatchupWeaponTraitBonus(attacker, defender);
+    const defenderScore =
+      getCombatScore(defender) + getMatchupWeaponTraitBonus(defender, attacker);
 
     const diff = attackerScore - defenderScore;
     const attackerWins = rollChance(getWinProbability(diff));
@@ -4510,9 +4524,11 @@ function tryPreCombatDefection(
 
     // End romantic relationship if partner(s) remained loyal on the old team
     let breakupNote = '';
+    let defectorBreakupLeftIds: string[] = [];
+    let defectorBreakupStayedIds: string[] = [];
     const loyalPartners = loyalTeammates.filter((l) => l.alive && isInRomanceWith(defector, l));
     if (loyalPartners.length > 0) {
-      removeTributeFromActiveRomance(
+      const defRomRes = removeTributeFromActiveRomance(
         state,
         defector,
         phaseLabel,
@@ -4520,6 +4536,12 @@ function tryPreCombatDefection(
         `${defector.name} tried to defect to the enemy before combat`,
         'breakup'
       );
+      defectorBreakupLeftIds = defRomRes.romanceContinued
+        ? [defector.id]
+        : [defector.id, ...loyalPartners.map((p) => p.id)];
+      defectorBreakupStayedIds = defRomRes.romanceContinued
+        ? loyalPartners.map((p) => p.id)
+        : [];
       for (const partner of loyalPartners) {
         addHate(
           partner,
@@ -4572,6 +4594,8 @@ function tryPreCombatDefection(
           new Set([defector.id, biggerLeaderBefore.id, regularLeader.id, ...loyalTeammates.map((m) => m.id)])
         ),
         betrayerIds: [defector.id],
+        ...(defectorBreakupLeftIds.length > 0 ? { breakupLeftIds: defectorBreakupLeftIds } : {}),
+        ...(defectorBreakupStayedIds.length > 0 ? { breakupStayedIds: defectorBreakupStayedIds } : {}),
       });
     } else if (!capAllows) {
       failedDefectors.push(defector);
@@ -4586,8 +4610,12 @@ function tryPreCombatDefection(
         id: nextId('log'),
         category: 'betrayal',
         text: `Outnumbered, ${defector.name} tries to betray ${getPronouns(defector).poss} team and join ${formatTributeNames(biggerSide)}, but they refuse to take ${getPronouns(defector).obj} in!${breakupNote}`,
-        involvedIds: [defector.id, ...biggerSide.map((m) => m.id)],
+        involvedIds: Array.from(
+          new Set([defector.id, ...biggerSide.map((m) => m.id), ...loyalPartners.map((p) => p.id)])
+        ),
         betrayerIds: [defector.id],
+        ...(defectorBreakupLeftIds.length > 0 ? { breakupLeftIds: defectorBreakupLeftIds } : {}),
+        ...(defectorBreakupStayedIds.length > 0 ? { breakupStayedIds: defectorBreakupStayedIds } : {}),
       });
     } else {
       // Persuasion check at 1.5x normal odds, scaled by hatred multiplier (1, 0.5, or 0.25)
@@ -4641,9 +4669,12 @@ function tryPreCombatDefection(
               defector.id,
               ...biggerFullTeam.map((m) => m.id),
               ...defectHateStatus.hatersInTarget.map((h) => h.hater.id),
+              ...loyalPartners.map((p) => p.id),
             ])
           ),
           betrayerIds: [defector.id],
+          ...(defectorBreakupLeftIds.length > 0 ? { breakupLeftIds: defectorBreakupLeftIds } : {}),
+          ...(defectorBreakupStayedIds.length > 0 ? { breakupStayedIds: defectorBreakupStayedIds } : {}),
         });
       } else {
         failedDefectors.push(defector);
@@ -4664,11 +4695,14 @@ function tryPreCombatDefection(
             ? `Outnumbered, ${defector.name} tries to betray ${getPronouns(defector).poss} team and switch sides to ${formatTributeNames(biggerSide)}, but ${enemyHater.name} refuses because ${getPronouns(enemyHater).subj} ${v(enemyHater, 'hates', 'hate')} ${defector.name}${reasonSuffix}!${breakupNote}`
             : `Seeing ${getPronouns(defector).poss} side outnumbered, ${defector.name} tries to betray ${getPronouns(defector).poss} teammates and join ${formatTributeNames(biggerFullTeam)}, but they don't trust ${getPronouns(defector).obj} and turn ${getPronouns(defector).obj} away!${breakupNote}`,
           betrayerIds: [defector.id],
+          ...(defectorBreakupLeftIds.length > 0 ? { breakupLeftIds: defectorBreakupLeftIds } : {}),
+          ...(defectorBreakupStayedIds.length > 0 ? { breakupStayedIds: defectorBreakupStayedIds } : {}),
           involvedIds: Array.from(
             new Set([
               defector.id,
               ...biggerFullTeam.map((m) => m.id),
               ...(enemyHater ? [enemyHater.id] : []),
+              ...loyalPartners.map((p) => p.id),
             ])
           ),
         });
@@ -4756,6 +4790,8 @@ export function resolveTeamVsTeamCombat(
     initialEncounterCounts?: { a: number; b: number };
     disableMidFightReeval?: boolean;
     disableSpares?: boolean;
+    skipRivalDuel?: boolean;
+    skipVendettaAnnounce?: boolean;
   }
 ): void {
   beginDeferredRespects(state);
@@ -4845,13 +4881,160 @@ export function resolveTeamVsTeamCombat(
   let activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
   const initialCountA = activeA.length;
   const initialCountB = activeB.length;
-  const vendettaCtx = detectAndAnnounceVendettaClash(
-    state,
-    activeA,
-    activeB,
-    logs,
-    phaseLabel
-  );
+  const vendettaCtx = options?.skipVendettaAnnounce
+    ? null
+    : detectAndAnnounceVendettaClash(
+        state,
+        activeA,
+        activeB,
+        logs,
+        phaseLabel,
+        { fromTeammates: options?.fromTeammates }
+      );
+
+  // Rival 1v1 Duel option when rivals encounter each other and at least one side has allies.
+  // Brave tributes are more likely to agree to a 1v1 even with allies; cowardly tributes are much less likely.
+  if (
+    !options?.fromTeammates &&
+    !options?.skipRivalDuel &&
+    !options?.campDefenseSide &&
+    activeA.length > 0 &&
+    activeB.length > 0 &&
+    (activeA.length > 1 || activeB.length > 1)
+  ) {
+    let duelRivalA: TributeState | null = null;
+    let duelRivalB: TributeState | null = null;
+    if (
+      vendettaCtx &&
+      activeA.some((t) => t.id === vendettaCtx.rivalA.id) &&
+      activeB.some((t) => t.id === vendettaCtx.rivalB.id)
+    ) {
+      duelRivalA = vendettaCtx.rivalA;
+      duelRivalB = vendettaCtx.rivalB;
+    } else {
+      let bestPrio = 0;
+      for (const a of activeA) {
+        for (const b of activeB) {
+          const prio = Math.max(getHatePriority(a, b), getHatePriority(b, a));
+          if (prio > bestPrio) {
+            bestPrio = prio;
+            duelRivalA = a;
+            duelRivalB = b;
+          }
+        }
+      }
+    }
+
+    if (duelRivalA && duelRivalB) {
+      const getDuelWillingness = (t: TributeState): number => {
+        const effCourage = getEffectiveEncounterCourage(t);
+        if (effCourage === 'brave') return 0.65;
+        if (effCourage === 'cowardly') return 0.1;
+        return 0.35;
+      };
+      const aHasTeam = activeA.length > 1;
+      const bHasTeam = activeB.length > 1;
+      const duelChance =
+        aHasTeam && bHasTeam
+          ? Math.min(0.65, getDuelWillingness(duelRivalA) * getDuelWillingness(duelRivalB) * 1.15)
+          : aHasTeam
+          ? getDuelWillingness(duelRivalA)
+          : getDuelWillingness(duelRivalB);
+
+      if (rollChance(duelChance)) {
+        if (aHasTeam && bHasTeam) {
+          const restA = sideAWork.filter((t) => t.id !== duelRivalA!.id);
+          const restB = sideBWork.filter((t) => t.id !== duelRivalB!.id);
+          const aliveRestA = restA.filter((t) => t.alive && !isWoundedDown(t));
+          const aliveRestB = restB.filter((t) => t.alive && !isWoundedDown(t));
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `Breaking away from their teams, rivals ${duelRivalA.name} and ${duelRivalB.name} agree to settle their grudge in a personal 1-on-1 duel while ${formatTributeNames(aliveRestA)} and ${formatTributeNames(aliveRestB)} battle separately!`,
+            involvedIds: Array.from(
+              new Set([
+                duelRivalA.id,
+                duelRivalB.id,
+                ...aliveRestA.map((t) => t.id),
+                ...aliveRestB.map((t) => t.id),
+              ])
+            ),
+          });
+          resolveTeamVsTeamCombat(state, [duelRivalA], [duelRivalB], logs, phaseLabel, {
+            ...options,
+            skipDefection: true,
+            skipRivalDuel: true,
+            skipVendettaAnnounce: true,
+            disableMidFightReeval: true,
+          });
+          resolveVendettaClashAftermath(
+            state,
+            vendettaCtx,
+            [duelRivalA],
+            [duelRivalB],
+            aliveAtStartIds,
+            logs,
+            phaseLabel
+          );
+          if (aliveRestA.length > 0 && aliveRestB.length > 0) {
+            resolveTeamVsTeamCombat(state, restA, restB, logs, phaseLabel, {
+              ...options,
+              skipDefection: true,
+              skipRivalDuel: true,
+              skipVendettaAnnounce: true,
+            });
+          }
+          return;
+        } else {
+          const teamedRival = aHasTeam ? duelRivalA : duelRivalB;
+          const soloRival = aHasTeam ? duelRivalB : duelRivalA;
+          const teamedAllies = (aHasTeam ? activeA : activeB).filter(
+            (t) => t.id !== teamedRival.id
+          );
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `${teamedRival.name} waves ${getPronouns(teamedRival).poss} allies back and challenges rival ${soloRival.name} to a 1-on-1 duel—${formatTributeNames(teamedAllies)} ${pv(teamedAllies, 'steps', 'step')} aside to let them settle their grudge alone!`,
+            involvedIds: Array.from(
+              new Set([
+                teamedRival.id,
+                soloRival.id,
+                ...teamedAllies.map((t) => t.id),
+              ])
+            ),
+          });
+          resolveTeamVsTeamCombat(state, [teamedRival], [soloRival], logs, phaseLabel, {
+            ...options,
+            skipDefection: true,
+            skipRivalDuel: true,
+            skipVendettaAnnounce: true,
+            disableMidFightReeval: true,
+          });
+          resolveVendettaClashAftermath(
+            state,
+            vendettaCtx,
+            [duelRivalA],
+            [duelRivalB],
+            aliveAtStartIds,
+            logs,
+            phaseLabel
+          );
+          if (soloRival.alive && !teamedRival.alive) {
+            const livingAllies = teamedAllies.filter((t) => t.alive);
+            if (livingAllies.length > 0) {
+              logs.push({
+                id: nextId('log'),
+                category: 'movement',
+                text: `Honoring the duel, ${formatTributeNames(livingAllies)} ${pv(livingAllies, 'watches', 'watch')} in stunned silence as ${soloRival.name} withdraws after defeating ${teamedRival.name}.`,
+                involvedIds: [soloRival.id, teamedRival.id, ...livingAllies.map((t) => t.id)],
+              });
+            }
+          }
+          return;
+        }
+      }
+    }
+  }
 
   const buildTeamRoundMatchups = (
     sideA: TributeState[],
@@ -12910,6 +13093,22 @@ export function resolveTributeEncounterForParty(
             ? 'amid tangled vines and dense undergrowth'
             : camoTheme.id === 'ruins'
             ? 'behind shattered rubble and shadowed masonry'
+            : camoTheme.id === 'volcano'
+            ? 'behind blackened basalt slabs and ash drifts'
+            : camoTheme.id === 'archipelago'
+            ? 'tucked among mangrove roots and palm fronds'
+            : camoTheme.id === 'bayou'
+            ? 'submerged behind mossy cypress knees and bog reeds'
+            : camoTheme.id === 'cavern'
+            ? 'in the dark shadow of towering stalagmites'
+            : camoTheme.id === 'alpine'
+            ? 'pressed into snow-dusted granite crags'
+            : camoTheme.id === 'biodome'
+            ? 'behind titanium bulkheads and drifting kelp tanks'
+            : camoTheme.id === 'moor'
+            ? 'shrouded behind mossy headstones and thick barrow mist'
+            : camoTheme.id === 'savanna'
+            ? 'crouched low inside shoulder-high golden tallgrass'
             : 'in mud and foliage';
         const camoLogText =
           sneakDecision === 'run'
