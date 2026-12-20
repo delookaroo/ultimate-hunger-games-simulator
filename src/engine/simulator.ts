@@ -53,11 +53,14 @@ import {
   moveGodzillaAndGuestKaiju,
   pickGodzillaKaijuArrival,
   processArcticThingPhase,
+  processSuperpowerPhaseMechanics,
   recordGodzillaFinalEventKill,
   recordKaijuCrossfireInLedger,
+  recordPowerEvolutionTrigger,
   runGodzillaSectorHazards,
   tryEvolveSuperpowersForPhase,
 } from './specialBiomeSystems';
+import { processComicUniversePhase } from './comicSystems';
 import {
   assignInitialSecretAgendas,
   runDynamicDramaPhaseEvents,
@@ -204,6 +207,8 @@ import {
   pv,
   rollChance,
   setActiveArenaStealthBonus,
+  setActiveCombatNightPhase,
+  setActiveDragonCombatEnv,
   setBloodMoonActive,
   shuffle,
   v,
@@ -464,8 +469,9 @@ export function createInitialSimulation(
       resolvedConfig.biomeWeaponsOnly = true;
     }
   } else if (
-    getSuperpowerModeForBiome(resolvedConfig.arenaThemeId ?? 'classic') &&
-    configOverrides?.noWeaponsOrArmor === undefined
+    resolvedConfig.arenaThemeId === 'dragon_rider_peaks' ||
+    (getSuperpowerModeForBiome(resolvedConfig.arenaThemeId ?? 'classic') &&
+      configOverrides?.noWeaponsOrArmor === undefined)
   ) {
     resolvedConfig.noWeaponsOrArmor = true;
   }
@@ -3728,6 +3734,12 @@ function runArenaDisasterOrRestock(
     for (const vic of victims) {
       if (vic.alive) {
         vic.arenaEventsSurvivedCount = (vic.arenaEventsSurvivedCount ?? 0) + 1;
+        recordPowerEvolutionTrigger(
+          state,
+          vic,
+          'arena_event',
+          `surviving ${chosenEvent.eventName}`
+        );
         if (vic.arenaEventsSurvivedCount >= 3) {
           state.achievementFlags.againstTheElements = true;
         }
@@ -5790,6 +5802,7 @@ export function advanceSimulation(prevState: EngineState): {
     const startBiomeMapOverlay = buildBiomeMapOverlay(state);
     resetPhaseTransientFlags(state);
     state.isNightPhase = false;
+    setActiveCombatNightPhase(false);
     state.nightGoodDeedsThisPhase = [];
     const startBannerLocation = pickPhaseBannerLocation(state);
     const introLogs: LogEntry[] = createTrackedLogs(state);
@@ -5866,6 +5879,14 @@ export function advanceSimulation(prevState: EngineState): {
       dayStealthAdjust += 0.05;
     }
     setActiveArenaStealthBonus(dayStealthAdjust);
+    setActiveDragonCombatEnv({
+      isNight: false,
+      isRain: isRaining,
+      isThunderstorm,
+      isHeatwave: state.isHeatwaveDay,
+      isFreezing: false,
+      isFog: state.isFoggy,
+    });
 
     if (isThunderstorm) {
       introLogs.push({
@@ -7245,6 +7266,21 @@ export function advanceSimulation(prevState: EngineState): {
       }
 
       if (!state.gameOver) {
+        const pwMechLogs = processSuperpowerPhaseMechanics(
+          state,
+          false,
+          Math.random,
+          () => nextId('log')
+        );
+        if (pwMechLogs.length > 0) outroLogs.push(...pwMechLogs);
+        const comicLogs = processComicUniversePhase(
+          state,
+          false,
+          Math.random,
+          () => nextId('log'),
+          (v, cause) => killTribute(state, v, cause, phaseLabel, outroLogs)
+        );
+        if (comicLogs.length > 0) outroLogs.push(...comicLogs);
         const evoLogs = tryEvolveSuperpowersForPhase(state, Math.random, () => nextId('log'));
         if (evoLogs.length > 0) outroLogs.push(...evoLogs);
       }
@@ -7498,6 +7534,7 @@ export function advanceSimulation(prevState: EngineState): {
   const startBiomeMapOverlay = buildBiomeMapOverlay(state);
   resetPhaseTransientFlags(state);
   state.isNightPhase = true;
+  setActiveCombatNightPhase(true);
   state.nightGoodDeedsThisPhase = [];
   const startBannerLocation = pickPhaseBannerLocation(state);
   const introLogs: LogEntry[] = createTrackedLogs(state);
@@ -7563,6 +7600,14 @@ export function advanceSimulation(prevState: EngineState): {
   state.isThunderstormPhase = isThunderstorm;
   state.isBloodMoon = isBloodMoon;
   setBloodMoonActive(isBloodMoon);
+  setActiveDragonCombatEnv({
+    isNight: true,
+    isRain: isRaining,
+    isThunderstorm,
+    isHeatwave: false,
+    isFreezing: isFreezingNight,
+    isFog: isFoggy,
+  });
 
   if (isBloodMoon) {
     state.achievementFlags.bloodMoonOccurred = true;
@@ -8436,6 +8481,21 @@ export function advanceSimulation(prevState: EngineState): {
     }
 
     if (!state.gameOver) {
+      const pwMechLogs = processSuperpowerPhaseMechanics(
+        state,
+        true,
+        Math.random,
+        () => nextId('log')
+      );
+      if (pwMechLogs.length > 0) outroLogs.push(...pwMechLogs);
+      const comicLogs = processComicUniversePhase(
+        state,
+        true,
+        Math.random,
+        () => nextId('log'),
+        (v, cause) => killTribute(state, v, cause, phaseLabel, outroLogs)
+      );
+      if (comicLogs.length > 0) outroLogs.push(...comicLogs);
       const evoLogs = tryEvolveSuperpowersForPhase(state, Math.random, () => nextId('log'));
       if (evoLogs.length > 0) outroLogs.push(...evoLogs);
     }

@@ -28,6 +28,11 @@ import {
   maybeTriggerWeaponDisarmOrBreak,
   tryDynamicLethalSave,
 } from './dynamicDramaEngine';
+import { recordPowerEvolutionTrigger } from './specialBiomeSystems';
+import {
+  evaluateComicTeamCombo,
+  recordComicClashAndNemesis,
+} from './comicSystems';
 
 function locText(state: EngineState, loc: LocationId): string {
   return getThemeLocationNarrative(state.config.arenaThemeId, loc);
@@ -3458,8 +3463,36 @@ export function resolveOneOnOneExchange(
     tB.bloodOathPartnerId && allyPoolB?.some((a) => a.alive && a.id === tB.bloodOathPartnerId)
       ? 2
       : 0;
-  const scoreA = getCombatScore(tA) + getMatchupWeaponTraitBonus(tA, tB) + oathBonusA;
-  const scoreB = getCombatScore(tB) + getMatchupWeaponTraitBonus(tB, tA) + oathBonusB;
+  let comicComboBonusA = 0;
+  let comicComboBonusB = 0;
+  if (allyPoolA && allyPoolA.filter((a) => a.alive).length >= 2 && rollChance(0.5)) {
+    const comboA = evaluateComicTeamCombo(state, allyPoolA, tB.name);
+    if (comboA) {
+      comicComboBonusA = comboA.bonus;
+      logs.push({
+        id: nextId('log'),
+        category: 'combat',
+        text: comboA.logText,
+        involvedIds: [...comboA.involvedIds, tB.id],
+      });
+    }
+  }
+  if (allyPoolB && allyPoolB.filter((a) => a.alive).length >= 2 && rollChance(0.5)) {
+    const comboB = evaluateComicTeamCombo(state, allyPoolB, tA.name);
+    if (comboB) {
+      comicComboBonusB = comboB.bonus;
+      logs.push({
+        id: nextId('log'),
+        category: 'combat',
+        text: comboB.logText,
+        involvedIds: [...comboB.involvedIds, tA.id],
+      });
+    }
+  }
+  const scoreA =
+    getCombatScore(tA) + getMatchupWeaponTraitBonus(tA, tB) + oathBonusA + comicComboBonusA;
+  const scoreB =
+    getCombatScore(tB) + getMatchupWeaponTraitBonus(tB, tA) + oathBonusB + comicComboBonusB;
   const diff = scoreA - scoreB;
   const aWins = rollChance(getWinProbability(diff));
 
@@ -3637,6 +3670,13 @@ export function resolveOneOnOneExchange(
         }
       }
       if (loser.alive) {
+        const isUnderdog = (loser.powerLevel ?? 0) <= 3 && (winner.powerLevel ?? 0) >= 6;
+        recordPowerEvolutionTrigger(
+          state,
+          loser,
+          isUnderdog ? 'underdog_clash' : 'survived_wound',
+          `surviving a brutal clash with ${winner.name}`
+        );
         pendingSpares.push({
           loser,
           winner,
@@ -3683,6 +3723,13 @@ export function resolveOneOnOneExchange(
     }
     if (!winner.alive) {
       deadLosersCollector.push(winner);
+    } else {
+      recordPowerEvolutionTrigger(
+        state,
+        winner,
+        'survived_wound',
+        `enduring a counter-strike from ${loser.name}`
+      );
     }
   }
 
@@ -3692,6 +3739,7 @@ export function resolveOneOnOneExchange(
     maybeTriggerSurrenderOrHostageCapture(state, winner, loser, phaseLabel, logs);
   }
   evaluateEvolvingTraitsAfterCombat(state, winner, loser, !loser.alive, logs);
+  recordComicClashAndNemesis(state, winner, loser, logs, () => nextId('log'));
 
   return { winner, loser, loserSurvivedWounded: loserActuallySurvivedWounded };
 }
@@ -3767,8 +3815,24 @@ export function resolveOutnumberedExchange(
     const baseScores = remainingMajority.map((m) => getCombatScore(m));
     const totalSum = baseScores.reduce((a, b) => a + b, 0);
     const allyBonus = activeCurN > 1 ? (totalSum - baseScores[attackerIdx]) / activeCurN : 0;
+    let comboBonus = 0;
+    if (outnumberedSafety === 1 && activeCurN >= 2 && rollChance(0.6)) {
+      const combo = evaluateComicTeamCombo(state, remainingMajority, defender.name);
+      if (combo) {
+        comboBonus = combo.bonus;
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: combo.logText,
+          involvedIds: [...combo.involvedIds, defender.id],
+        });
+      }
+    }
     const attackerScore =
-      baseScores[attackerIdx] + allyBonus + getMatchupWeaponTraitBonus(attacker, defender);
+      baseScores[attackerIdx] +
+      allyBonus +
+      comboBonus +
+      getMatchupWeaponTraitBonus(attacker, defender);
     const defenderScore =
       getCombatScore(defender) + getMatchupWeaponTraitBonus(defender, attacker);
 
@@ -3970,6 +4034,13 @@ export function resolveOutnumberedExchange(
           }
         }
         if (loser.alive) {
+          const isUnderdog = (loser.powerLevel ?? 0) <= 3 && (winner.powerLevel ?? 0) >= 6;
+          recordPowerEvolutionTrigger(
+            state,
+            loser,
+            isUnderdog ? 'underdog_clash' : 'survived_wound',
+            `surviving a fierce skirmish with ${winner.name}`
+          );
           pendingSpares.push({
             loser,
             winner,
@@ -4023,8 +4094,16 @@ export function resolveOutnumberedExchange(
       }
       if (!counterWound.target.alive) {
         deadLosersCollector.push(counterWound.target);
+      } else {
+        recordPowerEvolutionTrigger(
+          state,
+          counterWound.target,
+          'survived_wound',
+          `taking a desperate counter-blow from ${loser.name}`
+        );
       }
     }
+    recordComicClashAndNemesis(state, winner, loser, logs, () => nextId('log'));
 
     // Friendly fire check immediately after the combat exchange message (N vs 1, N >= 2):
     // Base (N - 1)% per tribute on the larger side, doubled for each insanity critical injury.

@@ -13,9 +13,19 @@ import { getSuperpowerModeForBiome } from './biomes/biomeCatalog';
 import {
   getPowerCombatProfile,
   getSuperpowerCombatBonus,
+  getSuperpowerMatchupBonus,
   PowerCombatProfile,
 } from './specialBiomeSystems';
 import { getBiomeCombatBonus } from './biomeMechanicsEngine';
+import {
+  getComicArtifactCombatBonus,
+  getComicMatchupBonus,
+} from './comicSystems';
+import {
+  DragonCombatEnvContext,
+  generateDragonKillBlowMessage,
+  generateDragonWoundMessage,
+} from './dragonRiderSystem';
 
 export function randInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -262,7 +272,12 @@ export function getCombatScore(t: TributeState): number {
   const honingBonus =
     t.hasObsidianHoning && w && w.id !== 'fists' && w.style === 'melee' ? 1 : 0;
   const biomeEdgeBonus = t.biomeCraftedPerk === 'combat_edge' ? 1 : 0;
-  const superpowerBonus = getSuperpowerCombatBonus(t);
+  const superpowerBonus = getSuperpowerCombatBonus(
+    t,
+    activeCombatNightPhase,
+    activeDragonCombatEnv
+  );
+  const comicArtifactBonus = getComicArtifactCombatBonus(t);
   const biomeSystemBonus = getBiomeCombatBonus(t);
   let evolvingTraitsBonus = 0;
   if (t.evolvingTraits?.includes('battle_hardened')) evolvingTraitsBonus += 1;
@@ -277,6 +292,7 @@ export function getCombatScore(t: TributeState): number {
     honingBonus +
     biomeEdgeBonus +
     superpowerBonus +
+    comicArtifactBonus +
     biomeSystemBonus +
     evolvingTraitsBonus
   );
@@ -317,6 +333,9 @@ export function getMatchupWeaponTraitBonus(
   if (attacker.hasShockCoil && trait !== 'shock' && defArmorTier >= 2) {
     bonus += 1;
   }
+
+  bonus += getSuperpowerMatchupBonus(attacker, defender);
+  bonus += getComicMatchupBonus(attacker, defender);
 
   return bonus;
 }
@@ -378,6 +397,15 @@ export function chooseBestArmorFromPool(
 
 let bloodMoonActive = false;
 let activeArenaStealthBonus = 0;
+let activeCombatNightPhase = false;
+let activeDragonCombatEnv: DragonCombatEnvContext = {
+  isNight: false,
+  isRain: false,
+  isThunderstorm: false,
+  isHeatwave: false,
+  isFreezing: false,
+  isFog: false,
+};
 
 export function setBloodMoonActive(active: boolean): void {
   bloodMoonActive = active;
@@ -389,6 +417,14 @@ export function isBloodMoonActive(): boolean {
 
 export function setActiveArenaStealthBonus(bonus: number): void {
   activeArenaStealthBonus = bonus;
+}
+
+export function setActiveCombatNightPhase(isNight: boolean): void {
+  activeCombatNightPhase = isNight;
+}
+
+export function setActiveDragonCombatEnv(env: DragonCombatEnvContext): void {
+  activeDragonCombatEnv = env;
 }
 
 export function getBaseEffectiveMorality(t: TributeState): Morality {
@@ -660,11 +696,14 @@ export function generateKillBlowMessage(
   const vp = getPronouns(victim);
   const powerProfile = resolveActivePowerProfile(attacker, weapon, options?.arenaThemeId);
   const wepName = powerProfile ? powerProfile.attackNoun : weapon.name.toLowerCase();
-  const wepPhrase = powerProfile
-    ? `${ap.poss} ${powerProfile.attackNoun}`
-    : weapon.id === 'fists'
-    ? `${ap.poss} bare hands`
-    : `${ap.poss} ${wepName}`;
+  const wepPhrase =
+    attacker.dragonName && powerProfile
+      ? `${attacker.dragonName}'s ${powerProfile.attackNoun}`
+      : powerProfile
+      ? `${ap.poss} ${powerProfile.attackNoun}`
+      : weapon.id === 'fists'
+      ? `${ap.poss} bare hands`
+      : `${ap.poss} ${wepName}`;
 
   const isClassicBiome = !options?.arenaThemeId || options.arenaThemeId === 'classic';
 
@@ -762,6 +801,11 @@ export function generateKillBlowMessage(
   }
 
   const effMorality = getEffectiveMorality(attacker);
+
+  // Dragonspire Aerie: Overhauled aerial dragon-riding combat kills
+  if (attacker.dragonName || options?.arenaThemeId === 'dragon_rider_peaks') {
+    return generateDragonKillBlowMessage(attacker, victim, options?.arenaThemeId);
+  }
 
   // Superpower / ability gimmick weapon kill narration (all 8 superpower biomes)
   if (powerProfile) {
@@ -1811,6 +1855,10 @@ export function generateWoundMessage(
   const activeTheme = getArenaTheme(arenaThemeId);
   const impactProp = activeTheme.terrain.bluntImpactProp;
   const poisonShort = activeTheme.hazards.poisonShortName;
+
+  if (attacker.dragonName || arenaThemeId === 'dragon_rider_peaks') {
+    return generateDragonWoundMessage(attacker, victim, bodyPart);
+  }
 
   const powerProfile = resolveActivePowerProfile(attacker, weapon, arenaThemeId);
   if (powerProfile) {

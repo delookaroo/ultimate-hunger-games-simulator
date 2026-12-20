@@ -201,15 +201,49 @@ export function ConfettiPopperIcon({ className }: { className: string }) {
 export function CrossedRiflesIcon({ className, colorA = '#EF4444', colorB = '#F59E0B' }: { className: string; colorA?: string; colorB?: string }) {
   return (
     <svg {...themeSvgProps(className, 'Crossed Rifles Combat')}>
-      <g transform="rotate(42 12 12)">
-        <path d="M12 2.5V15" stroke={colorA} strokeWidth="2.1" strokeLinecap="round" />
-        <path d="M10.4 13.5h3.2l.8 7.5h-4.8l.8-7.5Z" fill={colorA} fillOpacity="0.38" stroke={colorA} strokeWidth="1.4" strokeLinejoin="round" />
-        <path d="M10 9.5h4" stroke="#E2E8F0" strokeWidth="1.5" strokeLinecap="round" />
+      {/* Rifle 1: bottom-left stock -> top-right barrel */}
+      <g transform="rotate(-40 12 12)">
+        {/* Buttstock */}
+        <path
+          d="M2.2 10.6 L6.8 11.2 L6.8 13.4 L2.2 14.5 Z"
+          fill={colorA}
+          fillOpacity="0.42"
+          stroke={colorA}
+          strokeWidth="1.25"
+          strokeLinejoin="round"
+        />
+        {/* Receiver + carry rail */}
+        <rect x="6.8" y="10.4" width="6.2" height="2.7" rx="0.5" fill={colorA} fillOpacity="0.55" stroke={colorA} strokeWidth="1.2" />
+        <path d="M8.2 10.4 V9.1 H11.8 V10.4" stroke="#E2E8F0" strokeWidth="1.1" strokeLinejoin="round" />
+        {/* Pistol grip & curved magazine */}
+        <path d="M7.8 13.1 L7.1 15.6" stroke={colorA} strokeWidth="1.45" strokeLinecap="round" />
+        <path d="M10.9 13.1 C11.1 14.8 11.7 15.8 12.4 16.4" stroke="#CBD5E1" strokeWidth="1.5" strokeLinecap="round" />
+        {/* Handguard & barrel + front sight */}
+        <line x1="13" y1="11.7" x2="17.2" y2="11.7" stroke={colorA} strokeWidth="2.1" strokeLinecap="round" />
+        <line x1="17.2" y1="11.7" x2="21.6" y2="11.7" stroke="#E2E8F0" strokeWidth="1.5" strokeLinecap="round" />
+        <path d="M19.8 11.7 V9.9 M21.4 11 V12.4" stroke="#E2E8F0" strokeWidth="1.15" strokeLinecap="round" />
       </g>
-      <g transform="rotate(-42 12 12)">
-        <path d="M12 2.5V15" stroke={colorB} strokeWidth="2.1" strokeLinecap="round" />
-        <path d="M10.4 13.5h3.2l.8 7.5h-4.8l.8-7.5Z" fill={colorB} fillOpacity="0.38" stroke={colorB} strokeWidth="1.4" strokeLinejoin="round" />
-        <path d="M10 9.5h4" stroke="#E2E8F0" strokeWidth="1.5" strokeLinecap="round" />
+      {/* Rifle 2: bottom-right stock -> top-left barrel */}
+      <g transform="translate(24 0) scale(-1 1) rotate(-40 12 12)">
+        {/* Buttstock */}
+        <path
+          d="M2.2 10.6 L6.8 11.2 L6.8 13.4 L2.2 14.5 Z"
+          fill={colorB}
+          fillOpacity="0.42"
+          stroke={colorB}
+          strokeWidth="1.25"
+          strokeLinejoin="round"
+        />
+        {/* Receiver + carry rail */}
+        <rect x="6.8" y="10.4" width="6.2" height="2.7" rx="0.5" fill={colorB} fillOpacity="0.55" stroke={colorB} strokeWidth="1.2" />
+        <path d="M8.2 10.4 V9.1 H11.8 V10.4" stroke="#F8FAFC" strokeWidth="1.1" strokeLinejoin="round" />
+        {/* Pistol grip & curved magazine */}
+        <path d="M7.8 13.1 L7.1 15.6" stroke={colorB} strokeWidth="1.45" strokeLinecap="round" />
+        <path d="M10.9 13.1 C11.1 14.8 11.7 15.8 12.4 16.4" stroke="#CBD5E1" strokeWidth="1.5" strokeLinecap="round" />
+        {/* Handguard & barrel + front sight */}
+        <line x1="13" y1="11.7" x2="17.2" y2="11.7" stroke={colorB} strokeWidth="2.1" strokeLinecap="round" />
+        <line x1="17.2" y1="11.7" x2="21.6" y2="11.7" stroke="#F8FAFC" strokeWidth="1.5" strokeLinecap="round" />
+        <path d="M19.8 11.7 V9.9 M21.4 11 V12.4" stroke="#F8FAFC" strokeWidth="1.15" strokeLinecap="round" />
       </g>
     </svg>
   );
@@ -219,11 +253,15 @@ export function CrossedKatanasIcon({ className, colorA = '#EF4444', colorB = '#E
   return (
     <svg {...themeSvgProps(className, 'Crossed Katanas Combat')}>
       {/* Katana 1 */}
-      <path d="M4.5 19.5 8 16M7 14.5l2.5 2.5" stroke="#F59E0B" strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M8.5 15.5 C12.5 11.5 16.5 7.5 20 3.5" stroke={colorA} strokeWidth="2.1" strokeLinecap="round" />
+      <path d="M4.2 19.8 L7.8 16.2" stroke="#1E293B" strokeWidth="2.6" strokeLinecap="round" />
+      <path d="M4.6 19.4 L7.6 16.4" stroke="#F59E0B" strokeWidth="1.2" strokeDasharray="1.2 1.2" strokeLinecap="round" />
+      <path d="M6.4 14.6 L9.4 17.6" stroke="#FACC15" strokeWidth="2.1" strokeLinecap="round" />
+      <path d="M8.1 15.9 C12.4 12.2 16.2 8.2 19.8 3.6 C17.6 5.2 13.8 8.8 7.5 14.8 Z" fill={colorA} fillOpacity="0.4" stroke={colorA} strokeWidth="1.45" strokeLinejoin="round" />
       {/* Katana 2 */}
-      <path d="M19.5 19.5 16 16M17 14.5l-2.5 2.5" stroke="#F59E0B" strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M15.5 15.5 C11.5 11.5 7.5 7.5 4 3.5" stroke={colorB} strokeWidth="2.1" strokeLinecap="round" />
+      <path d="M19.8 19.8 L16.2 16.2" stroke="#1E293B" strokeWidth="2.6" strokeLinecap="round" />
+      <path d="M19.4 19.4 L16.4 16.4" stroke="#F59E0B" strokeWidth="1.2" strokeDasharray="1.2 1.2" strokeLinecap="round" />
+      <path d="M17.6 14.6 L14.6 17.6" stroke="#FACC15" strokeWidth="2.1" strokeLinecap="round" />
+      <path d="M15.9 15.9 C11.6 12.2 7.8 8.2 4.2 3.6 C6.4 5.2 10.2 8.8 16.5 14.8 Z" fill={colorB} fillOpacity="0.4" stroke={colorB} strokeWidth="1.45" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -1534,14 +1572,21 @@ export function GasLampIcon({ className }: { className: string }) {
   );
 }
 
-/** Renaissance / Fencing Crossed Rapiers */
+/** Renaissance / Fencing Crossed Rapiers with Swept Basket Hilts */
 export function CrossedRapiersIcon({ className, colorA = '#38BDF8', colorB = '#F472B6' }: { className: string; colorA?: string; colorB?: string }) {
   return (
     <svg {...themeSvgProps(className, 'Crossed Rapiers Combat')}>
-      <line x1="5" y1="19" x2="19.5" y2="4.5" stroke={colorA} strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M6.2 14.5 C7.8 13.8 10.2 16.2 9.5 17.8" stroke="#FACC15" strokeWidth="1.7" strokeLinecap="round" />
-      <line x1="19" y1="19" x2="4.5" y2="4.5" stroke={colorB} strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M17.8 14.5 C16.2 13.8 13.8 16.2 14.5 17.8" stroke="#FACC15" strokeWidth="1.7" strokeLinecap="round" />
+      {/* Rapier 1 */}
+      <line x1="7.5" y1="16.5" x2="19.6" y2="4.4" stroke={colorA} strokeWidth="1.85" strokeLinecap="round" />
+      <line x1="4.4" y1="19.6" x2="7.5" y2="16.5" stroke="#F59E0B" strokeWidth="2.2" strokeLinecap="round" />
+      <circle cx="4.1" cy="19.9" r="1.1" fill="#FACC15" />
+      <path d="M5.6 13.8 C7.8 12.6 11.4 16.2 10.2 18.4 C8.8 18.9 6.6 16.8 5.6 13.8 Z" fill="#FACC15" fillOpacity="0.24" stroke="#FACC15" strokeWidth="1.35" strokeLinejoin="round" />
+      {/* Rapier 2 */}
+      <line x1="16.5" y1="16.5" x2="4.4" y2="4.4" stroke={colorB} strokeWidth="1.85" strokeLinecap="round" />
+      <line x1="19.6" y1="19.6" x2="16.5" y2="16.5" stroke="#F59E0B" strokeWidth="2.2" strokeLinecap="round" />
+      <circle cx="19.9" cy="19.9" r="1.1" fill="#FACC15" />
+      <path d="M18.4 13.8 C16.2 12.6 12.6 16.2 13.8 18.4 C15.2 18.9 17.4 16.8 18.4 13.8 Z" fill="#FACC15" fillOpacity="0.24" stroke="#FACC15" strokeWidth="1.35" strokeLinejoin="round" />
+      <circle cx="12" cy="12" r="1.2" fill="#FFFFFF" fillOpacity="0.85" />
     </svg>
   );
 }
@@ -1598,5 +1643,148 @@ export function HellfireCrownIcon({ className }: { className: string }) {
     </svg>
   );
 }
+
+/** Alcatraz / Prison Crossed Tactical Riot Batons */
+export function CrossedRiotBatonsIcon({ className }: { className: string }) {
+  return (
+    <svg {...themeSvgProps(className, 'Crossed Riot Batons Combat')}>
+      <g transform="rotate(42 12 12)">
+        <rect x="10.8" y="3" width="2.4" height="17.8" rx="1.1" fill="#64748B" fillOpacity="0.55" stroke="#CBD5E1" strokeWidth="1.35" />
+        <line x1="13.2" y1="15.2" x2="16.8" y2="15.2" stroke="#EF4444" strokeWidth="2.1" strokeLinecap="round" />
+        <line x1="10.8" y1="6.4" x2="13.2" y2="6.4" stroke="#F8FAFC" strokeWidth="1.1" />
+      </g>
+      <g transform="rotate(-42 12 12)">
+        <rect x="10.8" y="3" width="2.4" height="17.8" rx="1.1" fill="#475569" fillOpacity="0.65" stroke="#94A3B8" strokeWidth="1.35" />
+        <line x1="10.8" y1="15.2" x2="7.2" y2="15.2" stroke="#F59E0B" strokeWidth="2.1" strokeLinecap="round" />
+        <line x1="10.8" y1="6.4" x2="13.2" y2="6.4" stroke="#F8FAFC" strokeWidth="1.1" />
+      </g>
+    </svg>
+  );
+}
+
+/** Mad Max Wasteland Crossed Explosive Thunderpoons */
+export function CrossedThunderpoonsIcon({ className }: { className: string }) {
+  return (
+    <svg {...themeSvgProps(className, 'Crossed Thunderpoons Combat')}>
+      <g transform="rotate(42 12 12)">
+        <line x1="12" y1="7.2" x2="12" y2="21" stroke="#94A3B8" strokeWidth="1.9" strokeLinecap="round" />
+        <polygon points="12,2.2 14.8,7.8 12,6.6 9.2,7.8" fill="#F97316" stroke="#FACC15" strokeWidth="1.25" strokeLinejoin="round" />
+        <path d="M9.6 9.2 L12 7.4 L14.4 9.2" stroke="#EF4444" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+      <g transform="rotate(-42 12 12)">
+        <line x1="12" y1="7.2" x2="12" y2="21" stroke="#CBD5E1" strokeWidth="1.9" strokeLinecap="round" />
+        <polygon points="12,2.2 14.8,7.8 12,6.6 9.2,7.8" fill="#EF4444" stroke="#FDE047" strokeWidth="1.25" strokeLinejoin="round" />
+        <path d="M9.6 9.2 L12 7.4 L14.4 9.2" stroke="#F97316" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+    </svg>
+  );
+}
+
+/** Fallout Wasteland Crossed Vault AER9 Laser Rifles */
+export function CrossedLaserRiflesIcon({ className }: { className: string }) {
+  return (
+    <svg {...themeSvgProps(className, 'Crossed Vault Laser Rifles Combat')}>
+      <g transform="rotate(-40 12 12)">
+        <path d="M2.6 10.6 L6.8 11.2 V13.5 L2.6 14.2 Z" fill="#64748B" stroke="#CBD5E1" strokeWidth="1.2" strokeLinejoin="round" />
+        <rect x="6.8" y="9.8" width="8.6" height="3.9" rx="0.7" fill="#3F6212" fillOpacity="0.65" stroke="#A3E635" strokeWidth="1.25" />
+        <rect x="8.6" y="10.7" width="3.2" height="2" rx="0.3" fill="#FACC15" />
+        <line x1="15.4" y1="11.7" x2="21.2" y2="11.7" stroke="#A3E635" strokeWidth="2.1" strokeLinecap="round" />
+        <circle cx="21.4" cy="11.7" r="1.2" fill="#EF4444" />
+      </g>
+      <g transform="translate(24 0) scale(-1 1) rotate(-40 12 12)">
+        <path d="M2.6 10.6 L6.8 11.2 V13.5 L2.6 14.2 Z" fill="#64748B" stroke="#CBD5E1" strokeWidth="1.2" strokeLinejoin="round" />
+        <rect x="6.8" y="9.8" width="8.6" height="3.9" rx="0.7" fill="#713F12" fillOpacity="0.65" stroke="#FACC15" strokeWidth="1.25" />
+        <rect x="8.6" y="10.7" width="3.2" height="2" rx="0.3" fill="#A3E635" />
+        <line x1="15.4" y1="11.7" x2="21.2" y2="11.7" stroke="#FACC15" strokeWidth="2.1" strokeLinecap="round" />
+        <circle cx="21.4" cy="11.7" r="1.2" fill="#EF4444" />
+      </g>
+    </svg>
+  );
+}
+
+/** Steampunk / Sky Armada Crossed Brass Flintlock Blunderbusses */
+export function CrossedBrassFlintlocksIcon({ className }: { className: string }) {
+  return (
+    <svg {...themeSvgProps(className, 'Crossed Brass Blunderbusses Combat')}>
+      <g transform="rotate(-40 12 12)">
+        <path d="M2.4 13.8 C4 12.2 6.2 12.2 8.2 12.6 L13.8 12.4 V10.6 L8.2 10.7 C5.8 10.7 3.6 11.4 2.4 13.8 Z" fill="#92400E" fillOpacity="0.7" stroke="#D97706" strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M13.6 10.6 L19.8 10.2 L21.4 9.1 V14.1 L19.8 13 L13.6 12.6 Z" fill="#D99B26" fillOpacity="0.45" stroke="#FACC15" strokeWidth="1.3" strokeLinejoin="round" />
+        <circle cx="11" cy="10.2" r="1.1" fill="#5EEAD4" />
+      </g>
+      <g transform="translate(24 0) scale(-1 1) rotate(-40 12 12)">
+        <path d="M2.4 13.8 C4 12.2 6.2 12.2 8.2 12.6 L13.8 12.4 V10.6 L8.2 10.7 C5.8 10.7 3.6 11.4 2.4 13.8 Z" fill="#92400E" fillOpacity="0.7" stroke="#D97706" strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M13.6 10.6 L19.8 10.2 L21.4 9.1 V14.1 L19.8 13 L13.6 12.6 Z" fill="#0EA5E9" fillOpacity="0.32" stroke="#5EEAD4" strokeWidth="1.3" strokeLinejoin="round" />
+        <circle cx="11" cy="10.2" r="1.1" fill="#FACC15" />
+      </g>
+    </svg>
+  );
+}
+
+/** Dragonspire Aerie Sweeping Dragon Wings & Blazing Fireball Combat */
+export function DragonFlameWingsIcon({ className }: { className: string }) {
+  return (
+    <svg {...themeSvgProps(className, 'Dragon-Riding Aerial Combat')}>
+      <path
+        d="M11.2 13.5 C8.5 9.2 5.4 6.4 2.3 5.2 C3.5 9.4 4.1 13.2 5.8 16.4 C7.1 14.8 8.9 14.3 10.8 15.2 Z"
+        fill="#EA580C"
+        fillOpacity="0.36"
+        stroke="#F59E0B"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12.8 13.5 C15.5 9.2 18.6 6.4 21.7 5.2 C20.5 9.4 19.9 13.2 18.2 16.4 C16.9 14.8 15.1 14.3 13.2 15.2 Z"
+        fill="#DC2626"
+        fillOpacity="0.36"
+        stroke="#FB923C"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12 4.2 C13.9 7.2 15.4 9.6 15.4 13.2 C15.4 16.2 13.9 19 12 20.5 C10.1 19 8.6 16.2 8.6 13.2 C8.6 9.6 10.1 7.2 12 4.2 Z"
+        fill="#F59E0B"
+        fillOpacity="0.52"
+        stroke="#FDE047"
+        strokeWidth="1.45"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M12 9.4 C13.1 11.4 13.6 13 13.6 14.6 C13.6 16.1 12.9 17.2 12 18 C11.1 17.2 10.4 16.1 10.4 14.6 C10.4 13 10.9 11.4 12 9.4 Z"
+        fill="#FEF08A"
+      />
+    </svg>
+  );
+}
+
+/** Dragonspire Aerie Volcanic Scaled Dragon Egg */
+export function DragonEggIcon({ className }: { className: string }) {
+  return (
+    <svg {...themeSvgProps(className, 'Dragon Hatchery Egg Supplies')}>
+      <path
+        d="M12 3.2 C8.2 4.2 6.2 9.2 6.2 13.8 C6.2 18.1 8.8 20.8 12 20.8 C15.2 20.8 17.8 18.1 17.8 13.8 C17.8 9.2 15.8 4.2 12 3.2 Z"
+        fill="#EA580C"
+        fillOpacity="0.26"
+        stroke="#F59E0B"
+        strokeWidth="1.65"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M8.5 11.2 L10.6 13 L12.4 11.2 L14.4 13.2 L16 11.4"
+        stroke="#FDE047"
+        strokeWidth="1.35"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9.4 15.8 L12 17.5 L14.6 15.8"
+        stroke="#FB923C"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 
 

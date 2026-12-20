@@ -20,11 +20,19 @@ import {
   resolveBiomeArmorId,
   resolveBiomeWeaponId,
 } from './arenaThemes';
-import { isThingCausedDeath } from './specialBiomeSystems';
+import {
+  isThingCausedDeath,
+  recordPowerEvolutionTrigger,
+  trySuperpowerPreventDeath,
+} from './specialBiomeSystems';
 import {
   handleBiomeDeathHook,
   tryBiomePreventDeath,
 } from './biomeMechanicsEngine';
+import {
+  handleComicDeathHook,
+  tryComicArtifactPreventDeath,
+} from './comicSystems';
 import {
   cap,
   formatHateReasonsList,
@@ -1697,6 +1705,31 @@ export function killTribute(
     return;
   }
 
+  if (
+    trySuperpowerPreventDeath(
+      victim,
+      causeOfDeath,
+      state,
+      logs,
+      Math.random,
+      makeBioLogId
+    )
+  ) {
+    return;
+  }
+
+  if (
+    tryComicArtifactPreventDeath(
+      victim,
+      causeOfDeath,
+      state,
+      logs,
+      makeBioLogId
+    )
+  ) {
+    return;
+  }
+
   const formattedCause = cap(causeOfDeath);
   victim.alive = false;
   victim.pendingCriticalDeath = false;
@@ -1749,6 +1782,41 @@ export function killTribute(
     Math.random,
     makeBioLogId
   );
+
+  // Marvel & DC Relic Transfer/Drop + Arch-Nemesis closure
+  handleComicDeathHook(
+    victim,
+    killerTribute,
+    state,
+    logs,
+    makeBioLogId
+  );
+
+  // Event-driven Superpower Evolution triggers: kills, underdog upsets, and grief over fallen allies
+  if (killerTribute && killerTribute.alive && killerTribute.id !== victim.id) {
+    const isUnderdogUpset =
+      (killerTribute.powerLevel ?? 0) <= 3 && (victim.powerLevel ?? 0) >= 6;
+    recordPowerEvolutionTrigger(
+      state,
+      killerTribute,
+      isUnderdogUpset ? 'underdog_clash' : 'kill',
+      `defeating ${victim.name}`
+    );
+  }
+  const grievingIds = new Set<string>();
+  if (victim.teamId && state.teams[victim.teamId]) {
+    for (const mid of state.teams[victim.teamId].memberIds) {
+      if (mid !== victim.id) grievingIds.add(mid);
+    }
+  }
+  if (victim.loverId) grievingIds.add(victim.loverId);
+  if (victim.bloodOathPartnerId) grievingIds.add(victim.bloodOathPartnerId);
+  for (const gid of grievingIds) {
+    const ally = state.tributes[gid];
+    if (ally && ally.alive && ally.id !== killerTribute?.id) {
+      recordPowerEvolutionTrigger(state, ally, 'ally_loss', `losing ${victim.name}`);
+    }
+  }
 
   // Tag the exact fatal log entry that just occurred so the UI reveals death status and black glow at the exact death message
   for (let li = logs.length - 1; li >= Math.max(0, logs.length - 6); li--) {

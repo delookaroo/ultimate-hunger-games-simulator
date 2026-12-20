@@ -2614,7 +2614,8 @@ export function processBiomePhaseEffects(
 export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState | undefined {
   const biomeId = state.config.arenaThemeId ?? 'classic';
   const sys = state.biomeSystemState;
-  if (!sys) return undefined;
+  const isComicBiome = biomeId === 'marvel_universe' || biomeId === 'dc_universe';
+  if (!sys && !isComicBiome) return undefined;
 
   const entities: BiomeMapEntity[] = [];
   const sectorOverlays: Partial<Record<LocationId, BiomeSectorOverlay>> = {};
@@ -2629,6 +2630,52 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
     if (!sectorOverlays[loc]) sectorOverlays[loc] = { badges: [] };
     sectorOverlays[loc]!.badges.push({ label, tone });
   };
+
+  if (isComicBiome) {
+    const living = getLiving(state);
+    const heroes = living.filter((t) => t.comicAlignment === 'hero').length;
+    const antiheroes = living.filter((t) => t.comicAlignment === 'antihero').length;
+    const villains = living.filter((t) => t.comicAlignment === 'villain').length;
+    const heldRelics = living.filter((t) => Boolean(t.comicArtifactName)).length;
+    const world = state.comicWorldState;
+    const boss = world?.activeCrisisBoss?.alive ? world.activeCrisisBoss : null;
+
+    bannerTitle = boss
+      ? `CRISIS ALERT: ${boss.name} (${boss.hp}/${boss.maxHp} HP)`
+      : biomeId === 'marvel_universe'
+      ? `Marvel Universe — ${heroes} Heroes · ${antiheroes} Anti-Heroes · ${villains} Villains`
+      : `DC Universe — ${heroes} Heroes · ${antiheroes} Anti-Heroes · ${villains} Villains`;
+    bannerDetail = boss
+      ? `${boss.title} prowls ${getArenaTheme(biomeId).locationLabels[boss.location]} — rivals can rally together to topple it for a +2 Power Surge!`
+      : `Iconic Relics Held: ${heldRelics} · Watch for dropped artifacts, team-up combos, Arch-Nemeses & Crisis Bosses.`;
+
+    if (boss) {
+      entities.push({
+        id: 'comic_crisis_boss',
+        name: boss.name,
+        location: boss.location,
+        colorHex: '#EF4444',
+        icon: 'beast',
+        detail: `${boss.hp}/${boss.maxHp} HP · Crisis Threat`,
+      });
+      pushSectorBadge(boss.location, `CRISIS: ${boss.hp}/${boss.maxHp} HP`, 'danger');
+    }
+
+    if (world?.groundArtifacts?.length) {
+      for (const drop of world.groundArtifacts) {
+        pushSectorBadge(drop.location, `Relic: ${drop.name}`, 'magic');
+      }
+    }
+
+    return {
+      bannerTitle,
+      bannerDetail,
+      entities,
+      sectorOverlays,
+    };
+  }
+
+  if (!sys) return undefined;
 
   // Capitol Pods
   if (biomeId === 'capitol_city' && sys.capitolPods) {

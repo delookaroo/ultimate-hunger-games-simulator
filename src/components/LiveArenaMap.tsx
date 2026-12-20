@@ -978,23 +978,35 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                   : null;
               const hasKaijuThreat = hasGodzilla || hasGuestKaiju;
               const isTitanClashZone = hasGodzilla && hasGuestKaiju;
+              const hasComicCrisisBoss = Boolean(
+                activeBiomeOverlay?.entities?.some(
+                  (ent) => ent.id === 'comic_crisis_boss' && ent.location === reg.id
+                )
+              );
+              const hasPulsatingThreat = hasKaijuThreat || hasComicCrisisBoss;
               const sectorKills = sectorKillsByLoc[reg.id] ?? [];
               const thisPhaseSectorKills = sectorKills.filter((k) => k.isThisPhase).length;
               const arrivalsCount = inRegion.filter((t) => movedFromById.has(t.id)).length;
 
-              const primaryRingBorder = isTitanClashZone
+              const primaryRingBorder = hasComicCrisisBoss
+                ? 'border-[#EF4444]/80'
+                : isTitanClashZone
                 ? 'border-[#38BDF8]/80'
                 : hasGodzilla
                 ? 'border-[#38BDF8]/75'
                 : 'border-[#FB923C]/75';
-              const secondaryRingBorder = isTitanClashZone
+              const secondaryRingBorder = hasComicCrisisBoss
+                ? 'border-[#A855F7]/75'
+                : isTitanClashZone
                 ? 'border-[#FB923C]/80'
                 : hasGodzilla
                 ? 'border-[#0EA5E9]/65'
                 : 'border-[#F97316]/65';
-              const seismicAuraStyle: React.CSSProperties | undefined = hasKaijuThreat
+              const seismicAuraStyle: React.CSSProperties | undefined = hasPulsatingThreat
                 ? {
-                    background: isTitanClashZone
+                    background: hasComicCrisisBoss
+                      ? 'radial-gradient(circle at 50% 45%, rgba(239, 68, 68, 0.24) 0%, rgba(168, 85, 247, 0.16) 48%, transparent 76%)'
+                      : isTitanClashZone
                       ? 'radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.24) 0%, rgba(251, 146, 60, 0.22) 48%, transparent 76%)'
                       : hasGodzilla
                       ? 'radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.26) 0%, rgba(14, 165, 233, 0.12) 48%, transparent 76%)'
@@ -1017,6 +1029,8 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                   className={`relative overflow-hidden text-left p-3 rounded-lg border transition-colors cursor-pointer ${
                     isSelected
                       ? 'bg-[#D4AF37]/10 border-[#D4AF37]'
+                      : hasComicCrisisBoss
+                      ? 'bg-[#1F0B14]/90 border-[#EF4444]/80 shadow-[0_0_22px_rgba(239,68,68,0.24),0_0_16px_rgba(168,85,247,0.2)]'
                       : isTitanClashZone
                       ? 'bg-[#0C1929]/90 border-[#FB923C]/80 shadow-[0_0_22px_rgba(56,189,248,0.22),0_0_18px_rgba(251,146,60,0.24)]'
                       : hasGodzilla
@@ -1028,8 +1042,8 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                       : `${palette.cardBg} ${palette.cardBorder}`
                   }`}
                 >
-                  {/* Pulsating Seismic Threat Radius Overlay for Godzilla / Active Kaiju */}
-                  {hasKaijuThreat && (
+                  {/* Pulsating Threat Radius Overlay for Kaiju & Marvel/DC Roaming Crisis Bosses */}
+                  {hasPulsatingThreat && (
                     <div
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-0 overflow-hidden rounded-lg"

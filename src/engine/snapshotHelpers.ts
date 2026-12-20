@@ -188,7 +188,9 @@ export function buildSingleTributeSnapshot(
     killedNames: [...(t.killedNames ?? [])],
     location: t.location,
     weaponName:
-      t.weaponId === 'fists' && getPowerCombatProfile(t)
+      t.dragonName && t.powerName
+        ? `${t.dragonName} (${t.powerName})`
+        : t.weaponId === 'fists' && getPowerCombatProfile(t)
         ? t.powerName!
         : WEAPONS[t.weaponId]?.name ?? 'Fists',
     weaponPoisoned: t.weaponPoisoned,
@@ -252,9 +254,31 @@ export function buildSingleTributeSnapshot(
     powerCategory: t.powerCategory,
     powerDescription: t.powerDescription,
     powerLevel: t.powerLevel,
+    powerMechanicId: t.powerMechanicId,
+    secondaryPowerName: t.secondaryPowerName,
+    secondaryPowerCategory: t.secondaryPowerCategory,
+    secondaryPowerDescription: t.secondaryPowerDescription,
+    secondaryPowerMechanicId: t.secondaryPowerMechanicId,
     lanternColor: t.lanternColor,
     elementType: t.elementType,
     powerEvolutions: t.powerEvolutions ? [...t.powerEvolutions] : undefined,
+    dragonName: t.dragonName,
+    dragonClass: t.dragonClass,
+    dragonStrengths: t.dragonStrengths,
+    dragonWeaknesses: t.dragonWeaknesses,
+    comicAlignment: t.comicAlignment,
+    comicArtifactId: t.comicArtifactId ?? null,
+    comicArtifactName: t.comicArtifactName ?? null,
+    comicArtifactDesc: t.comicArtifactDesc ?? null,
+    archNemesisName:
+      t.archNemesisId && state.tributes[t.archNemesisId]
+        ? state.tributes[t.archNemesisId].name
+        : null,
+    discoveredWeaknessTargetName:
+      t.discoveredWeaknessTargetId && state.tributes[t.discoveredWeaknessTargetId]
+        ? state.tributes[t.discoveredWeaknessTargetId].name
+        : null,
+    discoveredWeaknessLabel: t.discoveredWeaknessLabel ?? null,
     biomeState: t.biomeState ? { ...t.biomeState } : undefined,
     biomeTags: t.biomeTags ? [...t.biomeTags] : undefined,
     bloodOathPartnerName:

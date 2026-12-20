@@ -10,8 +10,11 @@ import {
   Swords,
   Users,
   X,
+  Zap,
 } from 'lucide-react';
 import { LOCATION_NAMES, TributeSnapshot } from '../engine/types';
+import { POWER_MECHANIC_META, PowerMechanicId } from '../engine/specialBiomeSystems';
+import { DRAGON_MECHANIC_META, DragonMechanicId } from '../engine/dragonRiderSystem';
 import { TributeAvatar } from './TributeAvatar';
 
 interface TributeInspectorModalProps {
@@ -198,6 +201,179 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Superpowers, Secondary Mutations & Event-Driven Evolutions */}
+          {tribute.powerName && (
+            <div className="p-4 rounded-lg bg-[#0D1622] border border-[#38BDF8]/40 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#7DD3FC]">
+                  {tribute.dragonName ? (
+                    <>
+                      <Flame className="w-3.5 h-3.5 text-[#F59E0B]" />
+                      <span className="text-[#FDE68A]">Bonded Dragon Profile</span>
+                    </>
+                  ) : (
+                    <>
+                      <Zap className="w-3.5 h-3.5 text-[#38BDF8]" />
+                      <span>Superpowers &amp; Ability Profile</span>
+                    </>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {tribute.comicAlignment && (
+                    <span
+                      className={`px-2 py-0.5 rounded border text-[10px] font-mono font-bold uppercase tracking-wider ${
+                        tribute.comicAlignment === 'hero'
+                          ? 'bg-[#10B981]/15 border-[#10B981]/50 text-[#6EE7B7]'
+                          : tribute.comicAlignment === 'villain'
+                          ? 'bg-[#EF4444]/15 border-[#EF4444]/50 text-[#FCA5A5]'
+                          : 'bg-[#A855F7]/15 border-[#C084FC]/50 text-[#E9D5FF]'
+                      }`}
+                    >
+                      {tribute.comicAlignment === 'hero'
+                        ? 'Hero'
+                        : tribute.comicAlignment === 'villain'
+                        ? 'Villain'
+                        : 'Anti-Hero'}
+                    </span>
+                  )}
+                  <span className="px-2 py-0.5 rounded bg-[#38BDF8]/15 border border-[#38BDF8]/50 text-[11px] font-mono tabular-nums font-bold text-[#7DD3FC]">
+                    Power Lv {tribute.powerLevel ?? 0}/12
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold text-[#F8FAFC]">
+                    {tribute.dragonName ? `${tribute.dragonName} — ${tribute.powerName}` : tribute.powerName}
+                  </span>
+                  {tribute.powerCategory && (
+                    <span className="text-[11px] font-mono text-[#94A3B8]">
+                      · {tribute.powerCategory}
+                    </span>
+                  )}
+                </div>
+                {tribute.powerDescription && (
+                  <p className="text-xs text-[#CBD5E1] leading-relaxed">
+                    {tribute.powerDescription}
+                  </p>
+                )}
+                {tribute.dragonStrengths && (
+                  <div className="text-[11px] text-[#6EE7B7] leading-snug pt-0.5">
+                    <span className="font-semibold">Strengths:</span>{' '}
+                    <span className="text-[#CBD5E1]">{tribute.dragonStrengths}</span>
+                  </div>
+                )}
+                {tribute.dragonWeaknesses && (
+                  <div className="text-[11px] text-[#FCA5A5] leading-snug">
+                    <span className="font-semibold">Weaknesses:</span>{' '}
+                    <span className="text-[#CBD5E1]">{tribute.dragonWeaknesses}</span>
+                  </div>
+                )}
+                {tribute.powerMechanicId &&
+                  (POWER_MECHANIC_META[tribute.powerMechanicId as PowerMechanicId] ||
+                    DRAGON_MECHANIC_META[tribute.powerMechanicId as DragonMechanicId]) && (
+                    <div className="text-[11px] text-[#FDE68A] leading-snug pt-0.5">
+                      <span className="font-semibold text-[#F59E0B]">
+                        {(
+                          POWER_MECHANIC_META[tribute.powerMechanicId as PowerMechanicId] ??
+                          DRAGON_MECHANIC_META[tribute.powerMechanicId as DragonMechanicId]
+                        ).label}
+                        :
+                      </span>{' '}
+                      <span className="text-[#CBD5E1]">
+                        {(
+                          POWER_MECHANIC_META[tribute.powerMechanicId as PowerMechanicId] ??
+                          DRAGON_MECHANIC_META[tribute.powerMechanicId as DragonMechanicId]
+                        ).summary}
+                      </span>
+                    </div>
+                  )}
+              </div>
+
+              {tribute.secondaryPowerName && (
+                <div className="pt-2.5 border-t border-[#1E293B] space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#A855F7]/20 border border-[#C084FC]/50 text-[#E9D5FF]">
+                      Secondary Power
+                    </span>
+                    <span className="text-sm font-bold text-[#E9D5FF]">
+                      {tribute.secondaryPowerName}
+                    </span>
+                    {tribute.secondaryPowerCategory && (
+                      <span className="text-[11px] font-mono text-[#94A3B8]">
+                        · {tribute.secondaryPowerCategory}
+                      </span>
+                    )}
+                  </div>
+                  {tribute.secondaryPowerDescription && (
+                    <p className="text-xs text-[#CBD5E1] leading-relaxed">
+                      {tribute.secondaryPowerDescription}
+                    </p>
+                  )}
+                  {tribute.secondaryPowerMechanicId &&
+                    POWER_MECHANIC_META[tribute.secondaryPowerMechanicId as PowerMechanicId] && (
+                      <div className="text-[11px] text-[#FDE68A] leading-snug pt-0.5">
+                        <span className="font-semibold text-[#F59E0B]">
+                          {POWER_MECHANIC_META[tribute.secondaryPowerMechanicId as PowerMechanicId].label}:
+                        </span>{' '}
+                        <span className="text-[#CBD5E1]">
+                          {POWER_MECHANIC_META[tribute.secondaryPowerMechanicId as PowerMechanicId].summary}
+                        </span>
+                      </div>
+                    )}
+                </div>
+              )}
+
+              {(tribute.comicArtifactName ||
+                tribute.archNemesisName ||
+                tribute.discoveredWeaknessTargetName) && (
+                <div className="pt-2.5 border-t border-[#1E293B] space-y-1.5 text-xs">
+                  {tribute.comicArtifactName && (
+                    <div className="text-[#FDE68A]">
+                      <span className="font-semibold text-[#FBBF24]">Iconic Relic:</span>{' '}
+                      <span className="font-bold text-[#FEF3C7]">{tribute.comicArtifactName}</span>
+                      {tribute.comicArtifactDesc ? (
+                        <span className="text-[#CBD5E1]"> — {tribute.comicArtifactDesc}</span>
+                      ) : null}
+                    </div>
+                  )}
+                  {tribute.archNemesisName && (
+                    <div className="text-[#FCA5A5]">
+                      <span className="font-semibold text-[#F87171]">Arch-Nemesis:</span>{' '}
+                      <span className="text-[#F8FAFC] font-medium">{tribute.archNemesisName}</span>{' '}
+                      <span className="text-[#94A3B8]">(+1.5 rematch ferocity)</span>
+                    </div>
+                  )}
+                  {tribute.discoveredWeaknessTargetName && (
+                    <div className="text-[#7DD3FC]">
+                      <span className="font-semibold text-[#38BDF8]">Contingency File:</span>{' '}
+                      <span className="text-[#F8FAFC] font-medium">
+                        {tribute.discoveredWeaknessTargetName}
+                      </span>{' '}
+                      <span className="text-[#CBD5E1]">
+                        ({tribute.discoveredWeaknessLabel ?? 'secret weakness'} · +3.5 counter)
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {tribute.powerEvolutions && tribute.powerEvolutions.length > 0 && (
+                <div className="pt-2.5 border-t border-[#1E293B] space-y-1">
+                  <div className="text-[11px] font-semibold text-[#D4AF37]">
+                    Event-Driven Evolutions ({tribute.powerEvolutions.length})
+                  </div>
+                  <ul className="space-y-0.5 text-[11px] text-[#CBD5E1] list-disc pl-4">
+                    {tribute.powerEvolutions.map((evo, idx) => (
+                      <li key={idx}>{evo}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Equipment & Supplies */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

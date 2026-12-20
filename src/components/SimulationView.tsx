@@ -1643,7 +1643,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       <div className="text-[11px] truncate text-[#CBD5E1]">
                         {t.alive
                           ? t.powerName
-                            ? `${t.powerName} (Lv ${t.powerLevel ?? 0})`
+                            ? `${t.powerName}${t.secondaryPowerName ? ` + ${t.secondaryPowerName}` : ''} (Lv ${t.powerLevel ?? 0})`
                             : t.weaponName
                           : t.causeOfDeath ?? 'Eliminated'}
                       </div>
@@ -1702,18 +1702,22 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
         />
       )}
 
-      {/* Superpower / Lantern Ring / Elemental Origin Stories Roster Cards */}
+      {/* Superpower / Lantern Ring / Elemental Origin Stories / Dragon Taming Roster Cards */}
       {page.isOriginStoriesPage && page.rosterSnapshot.some((r) => r.powerName) && (
         <section className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden">
           <div className="px-6 py-4 border-b border-[#2A3441] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#D4AF37]" />
               <h2 className="text-base font-bold text-[#F8FAFC]">
-                Tribute Powers &amp; Origin Manifest
+                {page.arenaThemeId === 'dragon_rider_peaks'
+                  ? 'Bonded Dragons & Taming Manifest'
+                  : 'Tribute Powers & Origin Manifest'}
               </h2>
             </div>
             <span className="text-xs text-[#94A3B8]">
-              Power Levels (0–12) bolster combat and can awaken or evolve mid-game
+              {page.arenaThemeId === 'dragon_rider_peaks'
+                ? 'Bonded dragons replace standard weapons, feature unique strengths & weaknesses, and evolve through battle'
+                : 'Power Levels (0–12) bolster combat and can awaken or evolve mid-game'}
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-5">
@@ -1729,7 +1733,14 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     <TributeAvatar src={r.avatarUrl} name={r.name} size="xs" />
                     <div className="min-w-0">
                       <div className="text-xs font-bold text-[#F8FAFC] truncate">{r.name}</div>
-                      <div className="text-[10px] font-mono text-[#94A3B8]">District {r.district}</div>
+                      <div className="text-[10px] font-mono text-[#94A3B8]">
+                        District {r.district}
+                        {r.dragonClass
+                          ? ` · ${r.dragonClass}`
+                          : r.comicAlignment
+                          ? ` · ${r.comicAlignment === 'hero' ? 'Hero' : r.comicAlignment === 'villain' ? 'Villain' : 'Anti-Hero'}`
+                          : ''}
+                      </div>
                     </div>
                   </div>
                   <span className="px-2 py-0.5 rounded bg-[#D4AF37]/15 border border-[#D4AF37]/50 text-[11px] font-mono font-bold text-[#F5D76E] shrink-0">
@@ -1737,12 +1748,37 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                   </span>
                 </div>
                 <div className="text-xs font-semibold text-[#38BDF8]">
-                  {r.powerName ?? 'Unpowered'}
+                  {r.dragonName ? (
+                    <>
+                      <span className="text-[#F59E0B]">{r.dragonName}</span>
+                      <span className="text-[#94A3B8] font-normal"> — {r.powerName}</span>
+                    </>
+                  ) : (
+                    <>
+                      {r.powerName ?? 'Unpowered'}
+                      {r.secondaryPowerName ? (
+                        <span className="text-[#C084FC]"> + {r.secondaryPowerName}</span>
+                      ) : null}
+                    </>
+                  )}
                 </div>
-                {r.powerDescription && (
-                  <p className="text-[11px] text-[#94A3B8] leading-snug line-clamp-2">
-                    {r.powerDescription}
-                  </p>
+                {r.dragonStrengths ? (
+                  <div className="space-y-0.5 text-[10.5px] leading-snug">
+                    <p className="text-[#6EE7B7] line-clamp-2">
+                      <span className="font-semibold">Strengths:</span> {r.dragonStrengths}
+                    </p>
+                    {r.dragonWeaknesses && (
+                      <p className="text-[#FCA5A5] line-clamp-2">
+                        <span className="font-semibold">Weaknesses:</span> {r.dragonWeaknesses}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  r.powerDescription && (
+                    <p className="text-[11px] text-[#94A3B8] leading-snug line-clamp-2">
+                      {r.powerDescription}
+                    </p>
+                  )
                 )}
               </button>
             ))}
@@ -2701,9 +2737,35 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                                 {r.powerName && (
                                   <span
                                     className="px-1.5 py-0.5 rounded bg-[#38BDF8]/15 border border-[#38BDF8]/50 text-[9px] font-mono font-bold text-[#7DD3FC] shrink-0"
-                                    title={`${r.powerName} (Power Lv ${r.powerLevel ?? 0}/12): ${r.powerDescription ?? ''}`}
+                                    title={`${r.powerName}${r.secondaryPowerName ? ` + ${r.secondaryPowerName}` : ''} (Power Lv ${r.powerLevel ?? 0}/12): ${r.powerDescription ?? ''}`}
                                   >
-                                    Lv {r.powerLevel ?? 0}
+                                    Lv {r.powerLevel ?? 0}{r.secondaryPowerName ? ' · 2×' : ''}
+                                  </span>
+                                )}
+                                {r.comicAlignment && (
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded border text-[9px] font-mono font-bold uppercase tracking-wider shrink-0 ${
+                                      r.comicAlignment === 'hero'
+                                        ? 'bg-[#10B981]/15 border-[#10B981]/50 text-[#6EE7B7]'
+                                        : r.comicAlignment === 'villain'
+                                        ? 'bg-[#EF4444]/15 border-[#EF4444]/50 text-[#FCA5A5]'
+                                        : 'bg-[#A855F7]/15 border-[#C084FC]/50 text-[#E9D5FF]'
+                                    }`}
+                                    title={`Comic Alignment: ${r.comicAlignment === 'hero' ? 'Hero' : r.comicAlignment === 'villain' ? 'Villain' : 'Anti-Hero'}`}
+                                  >
+                                    {r.comicAlignment === 'hero'
+                                      ? 'Hero'
+                                      : r.comicAlignment === 'villain'
+                                      ? 'Villain'
+                                      : 'Anti-Hero'}
+                                  </span>
+                                )}
+                                {r.comicArtifactName && (
+                                  <span
+                                    className="px-1.5 py-0.5 rounded bg-[#F59E0B]/20 border border-[#FBBF24]/60 text-[9px] font-mono font-bold text-[#FDE68A] shrink-0"
+                                    title={`Equipped Iconic Relic: ${r.comicArtifactName} — ${r.comicArtifactDesc ?? ''}`}
+                                  >
+                                    {r.comicArtifactName}
                                   </span>
                                 )}
                                 {r.alive && r.hasCapitolBounty && (
@@ -2725,7 +2787,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                               </div>
                               <div className="text-[#94A3B8] mt-0.5 truncate">
                                 {r.alive
-                                  ? `${getThemeLocationLabel(page.arenaThemeId, r.location)}${r.powerName ? ` · ${r.powerName}` : ''}${r.weaponName !== 'Fists' && r.weaponName !== r.powerName ? ` · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}` : r.powerName ? '' : ` · ${r.weaponName}`}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.teamLeaderName ? ` · Team ${r.teamLeaderName}` : ''}`
+                                  ? `${getThemeLocationLabel(page.arenaThemeId, r.location)}${r.powerName ? ` · ${r.powerName}${r.secondaryPowerName ? ` + ${r.secondaryPowerName}` : ''}` : ''}${r.weaponName !== 'Fists' && r.weaponName !== r.powerName ? ` · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}` : r.powerName ? '' : ` · ${r.weaponName}`}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.teamLeaderName ? ` · Team ${r.teamLeaderName}` : ''}`
                                   : r.isAssimilatedThing
                                   ? `Assimilated Thing · ${r.causeOfDeath ?? 'Assimilated'}`
                                   : `Deceased · ${r.causeOfDeath ?? 'Killed'}`}

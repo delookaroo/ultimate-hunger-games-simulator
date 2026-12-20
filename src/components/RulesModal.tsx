@@ -529,21 +529,30 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                     <div className="flex items-center gap-2 text-sm font-bold text-[#7DD3FC]">
                       <Zap className="w-4 h-4 text-[#38BDF8] shrink-0" />
                       <span>
-                        Unique Abilities &amp; Powers: {biomeSuperpowerPool.title}
+                        {biomeSuperpowerPool.mode === 'dragon_rider'
+                          ? `Bonded Dragon Roster: ${biomeSuperpowerPool.title}`
+                          : `Unique Abilities & Powers: ${biomeSuperpowerPool.title}`}
                       </span>
                     </div>
                     <span className="text-[11px] font-mono tabular-nums text-[#94A3B8]">
-                      {biomeSuperpowerPool.powers.length} Possible Abilities · Replaces Standard Weapons
+                      {biomeSuperpowerPool.powers.length}{' '}
+                      {biomeSuperpowerPool.mode === 'dragon_rider'
+                        ? 'Possible Dragon Species'
+                        : 'Possible Abilities'}{' '}
+                      · Replaces Standard Weapons
                     </span>
                   </div>
                   <p className="text-xs text-[#CBD5E1] leading-relaxed">
-                    {biomeSuperpowerPool.intro} Each tribute’s assigned power functions directly as their primary combat weapon (power rating 0–12), dynamically shaping combat logs and capable of evolving under mortal peril.
+                    {biomeSuperpowerPool.intro}{' '}
+                    {biomeSuperpowerPool.mode === 'dragon_rider'
+                      ? 'Every dragon serves as its rider’s combat mount and weapon, carries real strengths and weaknesses tied to weather, terrain, and opposing dragon classes, and deepens its bond through battle.'
+                      : 'Each tribute’s assigned power functions directly as their primary combat weapon (power rating 0–12), brings unique passive/matchup mechanics, and evolves strictly through real arena events—with a chance to awaken a Secondary Mutation / additional superpower.'}
                   </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-80 overflow-y-auto pr-1">
                     {biomeSuperpowerPool.powers.map((pw) => (
                       <div
                         key={pw.name}
-                        className="rounded-lg border border-[#2A3441] bg-[#0F1419]/85 px-3 py-2 space-y-0.5"
+                        className="rounded-lg border border-[#2A3441] bg-[#0F1419]/85 px-3 py-2 space-y-1"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-semibold text-[#F8FAFC]">
@@ -554,11 +563,34 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                           </span>
                         </div>
                         <div className="text-[10px] font-mono text-[#94A3B8]">
-                          {pw.category} · {pw.isRanged ? 'Ranged' : 'Close Quarters'}
+                          {pw.category} ·{' '}
+                          {biomeSuperpowerPool.mode === 'dragon_rider'
+                            ? pw.isRanged
+                              ? 'Aerial Breath / Ranged'
+                              : 'Close-Pass / Talon'
+                            : pw.isRanged
+                            ? 'Ranged'
+                            : 'Close Quarters'}
                         </div>
                         <p className="text-[11px] text-[#CBD5E1] leading-snug">
                           {pw.description}
                         </p>
+                        {pw.strengths && (
+                          <div className="text-[10px] leading-snug text-[#6EE7B7]">
+                            <span className="font-semibold">Strengths:</span> {pw.strengths}
+                          </div>
+                        )}
+                        {pw.weaknesses && (
+                          <div className="text-[10px] leading-snug text-[#FCA5A5]">
+                            <span className="font-semibold">Weaknesses:</span> {pw.weaknesses}
+                          </div>
+                        )}
+                        {pw.mechanicLabel && (
+                          <div className="pt-1 border-t border-[#1E293B] text-[10px] leading-snug text-[#FDE68A]">
+                            <span className="font-semibold text-[#F59E0B]">{pw.mechanicLabel}:</span>{' '}
+                            <span className="text-[#CBD5E1]">{pw.mechanicSummary}</span>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>

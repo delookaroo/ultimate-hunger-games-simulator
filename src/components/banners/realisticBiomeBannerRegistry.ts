@@ -126,7 +126,7 @@ import biodomeFinalDronesImg from '../../assets/images/biodome_final_drones_1797
 import biodomeFinalKrakenSiegeImg from '../../assets/images/biodome_final_kraken_siege_1797761323167.jpg';
 import biodomeFinalThermalBoilImg from '../../assets/images/biodome_final_thermal_boil_1797761324841.jpg';
 
-// Biome #12: Haunted Autumn Moor (10 / 14 — Locations 4/4, Arena Events 6/6)
+// Biome #12: Haunted Autumn Moor (14 / 14 — COMPLETE)
 import moorIronMausoleumImg from '../../assets/images/moor_iron_mausoleum_1797761325406.jpg';
 import moorDeadwoodOrchardImg from '../../assets/images/moor_deadwood_orchard_1797761329937.jpg';
 import moorBarrowFieldsImg from '../../assets/images/moor_barrow_fields_1797761331000.jpg';
@@ -137,13 +137,32 @@ import moorRollingBarrowFogImg from '../../assets/images/moor_rolling_barrow_fog
 import moorFreezingTarnSurgeImg from '../../assets/images/moor_freezing_tarn_surge_1797775763098.jpg';
 import moorPhantomBellStampedeImg from '../../assets/images/moor_phantom_bell_stampede_1797775764664.jpg';
 import moorCryptSinkholeCollapseImg from '../../assets/images/moor_crypt_sinkhole_collapse_1797775765746.jpg';
+import moorFinalShadowHoundsImg from '../../assets/images/moor_final_shadow_hounds_1797780024856.jpg';
+import moorFinalRavensImg from '../../assets/images/moor_final_ravens_1797780025074.jpg';
+import moorFinalWraithMistImg from '../../assets/images/moor_final_wraith_mist_1797780499864.jpg';
+import moorFinalBrambleRingImg from '../../assets/images/moor_final_bramble_ring_1797780499900.jpg';
 
-// Special Exception Biome: The Simpsons: Springfield (5 / 14 — Iconic Cartoon Style)
+// Biome #13: Golden Savanna (4 / 14 — Locations 4/4)
+import savannaSunstoneMesaImg from '../../assets/images/savanna_sunstone_mesa_1797780500818.jpg';
+import savannaAcaciaThicketImg from '../../assets/images/savanna_acacia_thicket_1797780501229.jpg';
+import savannaTallgrassPlainsImg from '../../assets/images/savanna_tallgrass_plains_1797780504032.jpg';
+import savannaWateringHoleImg from '../../assets/images/savanna_watering_hole_1797780506295.jpg';
+
+// Special Exception Biome: The Simpsons: Springfield (14 / 14 — Iconic Cartoon Style: COMPLETE)
+import springfieldTownSquareImg from '../../assets/images/springfield_town_square_1797778701127.jpg';
 import springfieldGorgeImg from '../../assets/images/springfield_gorge_tire_fire_1797776212342.jpg';
 import springfieldNuclearPlantImg from '../../assets/images/springfield_nuclear_plant_1797776212764.jpg';
 import springfieldLakeBlinkyImg from '../../assets/images/springfield_lake_blinky_1797776214188.jpg';
 import springfieldTireFireInfernoImg from '../../assets/images/springfield_tire_fire_inferno_1797776219574.jpg';
 import springfieldMonorailDerailImg from '../../assets/images/springfield_monorail_derail_1797776215332.jpg';
+import springfieldSector7gLeakImg from '../../assets/images/springfield_sector_7g_leak_1797778700260.jpg';
+import springfieldBurnsHoundsImg from '../../assets/images/springfield_burns_hounds_1797778700884.jpg';
+import springfieldSludgeTsunamiImg from '../../assets/images/springfield_sludge_tsunami_1797778706336.jpg';
+import springfieldItchyRobotsImg from '../../assets/images/springfield_itchy_robots_1797778706418.jpg';
+import springfieldEpaGlassDomeImg from '../../assets/images/springfield_epa_glass_dome_1797780040860.jpg';
+import springfieldNuclearMeltdownImg from '../../assets/images/springfield_nuclear_meltdown_1797780042320.jpg';
+import springfieldKangKodosUfoImg from '../../assets/images/springfield_kang_kodos_ufo_1797780046142.jpg';
+import springfieldGiantMascotsImg from '../../assets/images/springfield_giant_mascots_1797780045016.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -276,7 +295,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   biodome_final_kraken_siege: { src: biodomeFinalKrakenSiegeImg },
   biodome_final_thermal_boil: { src: biodomeFinalThermalBoilImg },
 
-  // Haunted Autumn Moor — Locations (4/4), Arena Events (6/6)
+  // Haunted Autumn Moor — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
   theme_moor: { src: moorIronMausoleumImg, nightVeilClass: 'bg-[#100A18]/50' },
   moor_deadwood: { src: moorDeadwoodOrchardImg, nightVeilClass: 'bg-[#100A18]/52' },
   moor_barrows: { src: moorBarrowFieldsImg, nightVeilClass: 'bg-[#100A18]/50' },
@@ -287,11 +306,30 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   moor_tarn_surge: { src: moorFreezingTarnSurgeImg },
   moor_bell_stampede: { src: moorPhantomBellStampedeImg },
   moor_crypt_collapse: { src: moorCryptSinkholeCollapseImg },
+  moor_final_shadow_hounds: { src: moorFinalShadowHoundsImg },
+  moor_final_ravens: { src: moorFinalRavensImg },
+  moor_final_wraith_mist: { src: moorFinalWraithMistImg },
+  moor_final_bramble_ring: { src: moorFinalBrambleRingImg },
 
-  // The Simpsons: Springfield — Cartoon Show Style (Locations 3/4, Arena Events 2/6)
+  // Golden Savanna — Locations (4/4)
+  theme_savanna: { src: savannaSunstoneMesaImg, nightVeilClass: 'bg-[#1A1006]/52' },
+  savanna_acacia: { src: savannaAcaciaThicketImg, nightVeilClass: 'bg-[#1A1006]/54' },
+  savanna_plains: { src: savannaTallgrassPlainsImg, nightVeilClass: 'bg-[#1A1006]/52' },
+  savanna_watering_hole: { src: savannaWateringHoleImg, nightVeilClass: 'bg-[#1A1006]/54' },
+
+  // The Simpsons: Springfield — Cartoon Show Style (Locations 4/4, Arena Events 6/6, Finals 4/4) — COMPLETE
+  mb_springfield_town_square: { src: springfieldTownSquareImg, nightVeilClass: 'bg-[#081326]/52' },
   mb_springfield_springfield_gorge: { src: springfieldGorgeImg, nightVeilClass: 'bg-[#081326]/52' },
   mb_springfield_nuclear_plant: { src: springfieldNuclearPlantImg, nightVeilClass: 'bg-[#081326]/52' },
   mb_springfield_lake_springfield: { src: springfieldLakeBlinkyImg, nightVeilClass: 'bg-[#081326]/52' },
   mb_springfield_ev_tire_fire_inferno: { src: springfieldTireFireInfernoImg },
   mb_springfield_ev_monorail_derail: { src: springfieldMonorailDerailImg },
+  mb_springfield_ev_sector_7g_leak: { src: springfieldSector7gLeakImg },
+  mb_springfield_ev_burns_hounds: { src: springfieldBurnsHoundsImg },
+  mb_springfield_ev_sludge_tsunami: { src: springfieldSludgeTsunamiImg },
+  mb_springfield_ev_itchy_robots: { src: springfieldItchyRobotsImg },
+  mb_springfield_fin_epa_glass_dome: { src: springfieldEpaGlassDomeImg },
+  mb_springfield_fin_springfield_meltdown: { src: springfieldNuclearMeltdownImg },
+  mb_springfield_fin_kang_kodos: { src: springfieldKangKodosUfoImg },
+  mb_springfield_fin_giant_mascots: { src: springfieldGiantMascotsImg },
 };

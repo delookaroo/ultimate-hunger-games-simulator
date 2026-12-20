@@ -131,6 +131,7 @@ export const BIOME_CATALOG_META: Record<ArenaThemeId, BiomeCatalogMeta> = {
   living_leviathan: { category: 'fantasy_horror', defaultBiomeWeaponsOnly: true, specialTag: 'Immune Purge' },
   microscopic_petri: { category: 'fantasy_horror', defaultBiomeWeaponsOnly: true, specialTag: 'Micro Scale' },
   abandoned_waterpark: { category: 'fantasy_horror', defaultBiomeWeaponsOnly: true, specialTag: 'Rogue Animatronics' },
+  dragon_rider_peaks: { category: 'fantasy_horror', defaultNoWeaponsOrArmor: true, superpowerMode: 'dragon_rider', specialTag: 'Dragon Riding' },
 
   // Holiday & Whimsical
   north_pole: { category: 'holiday_whimsical' },

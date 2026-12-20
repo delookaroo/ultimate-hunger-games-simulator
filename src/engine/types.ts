@@ -112,7 +112,8 @@ export type ArenaThemeId =
   | 'microscopic_petri'
   | 'abandoned_waterpark'
   | 'alcatraz_prison'
-  | 'tropical_island';
+  | 'tropical_island'
+  | 'dragon_rider_peaks';
 
 export type BiomeCategory =
   | 'original'
@@ -132,7 +133,8 @@ export type SuperpowerMode =
   | 'elemental'
   | 'spiderman'
   | 'batman'
-  | 'mortal_kombat';
+  | 'mortal_kombat'
+  | 'dragon_rider';
 
 export type GodzillaFinalEventId =
   | 'destoroyah'
@@ -582,9 +584,34 @@ export interface TributeState {
   powerCategory?: string;
   powerDescription?: string;
   powerLevel?: number; // 0..12
+  powerMechanicId?: string;
+  secondaryPowerName?: string;
+  secondaryPowerCategory?: string;
+  secondaryPowerDescription?: string;
+  secondaryPowerMechanicId?: string;
+  powerCheatDeathUsed?: boolean;
+  pendingPowerEvoEvents?: {
+    kind: 'kill' | 'survived_wound' | 'arena_event' | 'ally_loss' | 'underdog_clash';
+    detail: string;
+  }[];
   lanternColor?: string;
   elementType?: string;
   powerEvolutions?: string[];
+  // Dragon-Riding Biome (Dragonspire Aerie) bonded dragon metadata
+  dragonName?: string;
+  dragonClass?: string;
+  dragonStrengths?: string;
+  dragonWeaknesses?: string;
+  // Marvel & DC Comic Universe Systems (Alignment, Iconic Relics, Arch-Nemeses, Secret Weaknesses)
+  comicAlignment?: 'hero' | 'antihero' | 'villain';
+  comicArtifactId?: string | null;
+  comicArtifactName?: string | null;
+  comicArtifactDesc?: string | null;
+  comicArtifactSaveUsed?: boolean;
+  archNemesisId?: string | null;
+  discoveredWeaknessTargetId?: string | null;
+  discoveredWeaknessLabel?: string | null;
+  comicClashCounts?: Record<string, number>;
   biomeState?: BiomeTributeState;
   biomeTags?: string[];
 
@@ -1481,9 +1508,25 @@ export interface TributeSnapshot {
   powerCategory?: string;
   powerDescription?: string;
   powerLevel?: number;
+  powerMechanicId?: string;
+  secondaryPowerName?: string;
+  secondaryPowerCategory?: string;
+  secondaryPowerDescription?: string;
+  secondaryPowerMechanicId?: string;
   lanternColor?: string;
   elementType?: string;
   powerEvolutions?: string[];
+  dragonName?: string;
+  dragonClass?: string;
+  dragonStrengths?: string;
+  dragonWeaknesses?: string;
+  comicAlignment?: 'hero' | 'antihero' | 'villain';
+  comicArtifactId?: string | null;
+  comicArtifactName?: string | null;
+  comicArtifactDesc?: string | null;
+  archNemesisName?: string | null;
+  discoveredWeaknessTargetName?: string | null;
+  discoveredWeaknessLabel?: string | null;
   biomeState?: BiomeTributeState;
   biomeTags?: string[];
   bloodOathPartnerName?: string | null;
@@ -1904,6 +1947,44 @@ export interface EngineState {
   decoyTraps?: DecoyTrapState[];
   // Arctic Horror "The Thing" State
   arcticThingInitialized?: boolean;
+  // Marvel & DC Comic Universe World State (Dropped Relics & Roaming Crisis Bosses)
+  comicWorldState?: {
+    spawnedArtifactIds: string[];
+    groundArtifacts: {
+      id: string;
+      name: string;
+      shortDesc: string;
+      location: LocationId;
+      universe: 'marvel' | 'dc';
+    }[];
+    activeCrisisBoss: {
+      id: string;
+      name: string;
+      title: string;
+      universe: 'marvel' | 'dc';
+      location: LocationId;
+      hp: number;
+      maxHp: number;
+      alive: boolean;
+      kills: number;
+      killedNames: string[];
+      slayerNames?: string[];
+    } | null;
+    defeatedBossIds: string[];
+    crisisBossHistory: {
+      id: string;
+      name: string;
+      title: string;
+      universe: 'marvel' | 'dc';
+      location: LocationId;
+      hp: number;
+      maxHp: number;
+      alive: boolean;
+      kills: number;
+      killedNames: string[];
+      slayerNames?: string[];
+    }[];
+  };
   // All 34 Deep Biome Mechanics State
   biomeSystemState?: ArenaBiomeSystemState;
   treeStandoffs?: TreeStandoffState[];

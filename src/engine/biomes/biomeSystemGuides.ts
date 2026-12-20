@@ -23,6 +23,34 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
       'Destoroyah, SpaceGodzilla, Oxygen Destroyer, and Burning Godzilla are dedicated Final Events that resolve the fate of Godzilla and any active Guest Kaiju, unlocking bespoke Burning Godzilla epilogues and a full Kaiju Kill Counts report on the Results screen.',
     ],
   },
+  marvel_universe: {
+    systemTitle: 'Marvel Superpowers, Iconic Relics, Team Combos & Roaming Crisis Threats',
+    summary:
+      'Every tribute receives a unique Marvel power or gimmick rated Power Level 0–12—spanning C-list joke mutations to Omega-level titans—inside a living comic world of Hero/Villain arcs, contested relics, team-up combos, Arch-Nemeses, and roaming supervillain bosses.',
+    mechanics: [
+      'Balanced Power Tiers (Lv 0–12): Rosters mix Lv 0–4 joke/C-list gimmicks (Eye-Scream, Soft Serve, Big Wheel, Stilt-Man, Frog-Man, Paste-Pot Pete, ForgetMeNot, Doorman, Squirrel-Swarm) with street-level heroes and cosmic powerhouses.',
+      'Strictly Event-Driven Evolutions & Secondary Mutations: Powers evolve only from real arena events (kills, surviving wounds, Arena Events, losing allies, underdog clashes) and can awaken a second superpower alongside the original (+1.5 synergy).',
+      'Signature Power Mechanics: Healing Factors auto-mend injuries and cheat death once; Gamma Rage scales with injuries; Vibranium reflects higher-level foes; Symbiotes feed on kills yet take +3 from Sonic attacks; Telepaths unmask spies; and Squirrel-Swarm gains +4.5 vs Lv 9+ titans.',
+      'Iconic Artifacts & World Drops: Mid-game cosmic drops spawn the Infinity Stone, Mjolnir (Worthiness check — only Heroes/Good tributes can lift it!), Cosmic Cube (once-per-game reality warp save), and Ultimate Nullifier (+3.5 vs Lv 8+ titans).',
+      'Hero vs. Villain Alignments & Civil War Friction: Tributes begin as Heroes, Anti-Heroes, or Villains and can undergo Corruption or Redemption arcs—with Civil War tension sparking when a Hero and Villain share a team.',
+      'Team Power Combos, Arch-Nemeses & Secret Weaknesses: Compatible allies trigger named combos (Fastball Special, Speed-Blitz Volley, Psychic Tactical Ambush, Portal Flank, Comic Chaos Distraction) for up to +2.0 combat; repeat clashes crown Arch-Nemeses (+1.5); and high-INT/Prep/Telepath tributes unlock Secret Weakness contingency files (+3.5 counter).',
+      'Roaming Crisis Bosses: Mid-game threats (Ultron Prime Squadron, Master Mold Sentinel Patrol, Terrax the Herald) patrol outer sectors on the Live Arena Map—forcing tributes to flee or rally together across factions to topple them for a +2 Power Level Surge!',
+    ],
+  },
+  dc_universe: {
+    systemTitle: 'DC Metahuman Powers, Relics, Contingency Files & Roaming Crisis Bosses',
+    summary:
+      'Every tribute awakens a DC metahuman power or D-list gimmick rated Power Level 0–12 inside a living DC universe featuring Kryptonian solar shifts, iconic relics, Hero/Villain arcs, team-up combos, Arch-Nemeses, and roaming Crisis threats.',
+    mechanics: [
+      'Balanced Power Tiers (Lv 0–12): Rosters blend famously weak or eccentric DC gimmicks (Arm-Fall-Off-Boy, Condiment King, Kite Man, Matter-Eater Lad, Color Kid, Calendar Man, Dogwelder, Polka-Dot Man, Bouncing Boy, Penny Plunderer) with Gotham vigilantes, Justice icons, and Apokoliptian threats.',
+      'Strictly Event-Driven Evolutions & Dual-Origin Awakenings: Powers evolve only through real events (kills, surviving wounds, Arena Events, ally loss, underdog clashes) and can unlock a second DC superpower (+1.5 synergy).',
+      'Signature Power Mechanics: Kryptonian Solar Cells surge +2.0 by Day and dip −1.5 at Night (while Kryptonite deals +4.5 vs Kryptonians); Speed Force phases through lethal blows once; Bat-Utility Prep-Time gains +2.5 vs Lv 8+ titans; and joke gimmicks spark bespoke comedy/survival moments.',
+      'Iconic DC Relics: Mid-game drops spawn the Kryptonite Shard (+4.5 vs Kryptonians), Mother Box (Boom-Tube lethal save + auto-heal), Lasso of Truth (spy unmasking), and Phantom Zone Projector (+3.5 vs Lv 8+ titans).',
+      'Hero vs. Villain Alignments & Justice/Legion Team-Ups: Tributes dynamically shift between Hero, Anti-Hero, and Villain based on deeds, triggering Justice-style or Legion of Doom team-ups and Civil War clashes.',
+      'Power Combos, Arch-Nemeses & Batman-Grade Contingencies: Allies unleash Fastball Specials, Speed-Blitz Volleys, Psychic Ambushes, and Portal Flanks; repeated clashes declare sworn Arch-Nemeses (+1.5); and high-INT/Prep/Telepath fighters uncover rival Secret Weaknesses (+3.5 counter).',
+      'Roaming Crisis Bosses: Mid-game threats (Doomsday, Brainiac Collector Ship, Apokolips Parademon War-Swarm) prowl outer sectors on the Live Arena Map—rallying Heroes and Villains together to defeat them for a +2 Power Level Surge!',
+    ],
+  },
   arctic_station: {
     systemTitle: 'The Thing — Hidden Assimilation & Blood-Test Paranoia',
     summary:
@@ -357,6 +385,17 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
       'Roaming Tyrannosaurs and Velociraptor packs stalk the caldera alongside volcanic tar geysers.',
     mechanics: [
       'Apex dinosaur sightings shift between outer sectors, escalating encounter danger wherever they hunt.',
+    ],
+  },
+  dragon_rider_peaks: {
+    systemTitle: 'Dragon Taming Trials, Aerial Combat & Bond Evolution',
+    summary:
+      'Every tribute bonds with one of 24 distinct dragons (Lv 1–12) before the Bloodbath. Dragons replace conventional weapons completely and turn every clash into an aerial sky-dogfight.',
+    mechanics: [
+      'Pre-Game Dragon Taming Trials: Each tribute earns the trust of a unique named dragon across 8 Dragon Classes (Strike, Stoker, Boulder, Tidal, Mystery, Sharp, Apex Alpha, and Scrappy Hatchling).',
+      'Strengths, Weaknesses & Weather Synergies: Night-Wraiths surge at Night, Skrills surge in Thunderstorms, Frostmaws dominate Freezing Nights but wilt in Heatwaves, Scaldrons rule Rain & Sea-Stack Fjords, Sonic Thunderdrums shatter Mystery camouflage, and Scrappy Hatchlings can score hilarious +4.0 Giant-Slayer upsets against Lv 10+ Apex Titans.',
+      'Overhauled Aerial Dragon Combat: Every kill and wound features swooping dives, mid-air wing-locks, saddle-unseating breath salvos, and dragon-on-dragon dogfights.',
+      'Loyal Dragon Rescues & Sky Actions: Dragons dive-fish for food, cook raw rations with dragonfire, fly silent recon, shield injured riders, snatch riders from one fatal blow per game, and deepen their Dragon-Rider Bond after real combat and Arena Event milestones.',
     ],
   },
 };
