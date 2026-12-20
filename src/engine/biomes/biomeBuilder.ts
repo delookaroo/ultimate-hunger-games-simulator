@@ -481,13 +481,20 @@ function normalizeUniqueMechanics(raw: CompactUniqueMechanicsSpec): BiomeUniqueM
       ? twistKind
       : 'arcane_surge';
 
+  const craftArt =
+    /^(hour|honest|honor|honour|heir)/i.test(raw.craftingItemName.trim()) ||
+    (/^[aeiou]/i.test(raw.craftingItemName.trim()) &&
+      !/^(uni|use|util|euro|one|once|uran)/i.test(raw.craftingItemName.trim()))
+      ? 'an'
+      : 'a';
+
   return {
     craftable: {
       itemName: raw.craftingItemName,
       bonusType,
       bonusSummary: desc,
       craftLog: (tributeName, poss) =>
-        `${tributeName} crafts a ${raw.craftingItemName} from ${poss} salvage, ${desc}.`,
+        `${tributeName} crafts ${craftArt} ${raw.craftingItemName} from ${poss} salvage, ${desc}.`,
     },
     passiveTwist: {
       id: passiveId,

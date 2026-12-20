@@ -19,7 +19,9 @@ import {
   Maximize2,
   Minimize2,
   Package,
+  Pause,
   PawPrint,
+  Play,
   Radio,
   Search,
   Shield,
@@ -27,6 +29,7 @@ import {
   Skull,
   SlidersHorizontal,
   Sparkles,
+  Star,
   Swords,
   UserX,
   Users,
@@ -732,15 +735,170 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   const [focusedStoryline, setFocusedStoryline] = useState<StorylineArc | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [sideRailTab, setSideRailTab] = useState<'standings' | 'teams' | 'romances' | 'locations'>('standings');
+  const [autoPlayActive, setAutoPlayActive] = useState(false);
+  const [autoPlaySpeedMs, setAutoPlaySpeedMs] = useState<1800 | 3500 | 6000>(3500);
+  const [autoPlayMenuOpen, setAutoPlayMenuOpen] = useState(false);
+  const [pauseOnWatchedDeath, setPauseOnWatchedDeath] = useState(true);
+  const [pauseOnMajorEvent, setPauseOnMajorEvent] = useState(true);
+  const [autoPlayPauseNotice, setAutoPlayPauseNotice] = useState<string | null>(null);
+  const [watchedTributeIds, setWatchedTributeIds] = useState<string[]>([]);
+  const [watchlistFilterActive, setWatchlistFilterActive] = useState(false);
+  const [watchlistPickerOpen, setWatchlistPickerOpen] = useState(false);
+
   const lastPlayedPageIdRef = useRef<string | null>(null);
+  const prevPageIdForAutoPauseRef = useRef<string | null>(null);
+  const autoPlayMenuRef = useRef<HTMLDivElement | null>(null);
+  const watchlistPickerRef = useRef<HTMLDivElement | null>(null);
+  const firstPageIdRef = useRef<string | null>(pages[0]?.id ?? null);
 
   const handleInspectTribute = (tributeId: string, snapshot?: TributeSnapshot) => {
     setInspectedTarget({ id: tributeId, snapshot });
   };
 
+  const toggleWatchedTribute = (tributeId: string) => {
+    setWatchedTributeIds((prev) => {
+      if (prev.includes(tributeId)) {
+        const next = prev.filter((id) => id !== tributeId);
+        if (next.length === 0) setWatchlistFilterActive(false);
+        return next;
+      }
+      if (prev.length >= 4) return prev;
+      return [...prev, tributeId];
+    });
+  };
+
+  // Reset watchlist & auto-play if a brand new game session starts
+  useEffect(() => {
+    const newFirstId = pages[0]?.id ?? null;
+    if (newFirstId && firstPageIdRef.current && newFirstId !== firstPageIdRef.current) {
+      setWatchedTributeIds([]);
+      setWatchlistFilterActive(false);
+      setAutoPlayActive(false);
+      setAutoPlayPauseNotice(null);
+    }
+    firstPageIdRef.current = newFirstId;
+  }, [pages]);
+
+  // Close Auto-Play & Watchlist dropdowns on outside click
+  useEffect(() => {
+    if (!autoPlayMenuOpen && !watchlistPickerOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (autoPlayMenuOpen && autoPlayMenuRef.current && !autoPlayMenuRef.current.contains(target)) {
+        setAutoPlayMenuOpen(false);
+      }
+      if (watchlistPickerOpen && watchlistPickerRef.current && !watchlistPickerRef.current.contains(target)) {
+        setWatchlistPickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [autoPlayMenuOpen, watchlistPickerOpen]);
+
   const page = pages[currentIndex];
   const isGodzillaBiome = page.arenaThemeId === 'godzilla_tokyo';
   const kaijuLedger = page.kaijuLedgerSnapshot;
+
+  // Smart Auto-Pause checks whenever a new phase loads while Auto-Play is active
+  useEffect(() => {
+    if (!page) return;
+    const prevId = prevPageIdForAutoPauseRef.current;
+    prevPageIdForAutoPauseRef.current = page.id;
+
+    if (!autoPlayActive || !prevId || prevId === page.id) return;
+
+    if (page.kind === 'results') {
+      setAutoPlayActive(false);
+      setAutoPlayPauseNotice(null);
+      return;
+    }
+
+    if (pauseOnWatchedDeath && watchedTributeIds.length > 0) {
+      const startMap = new Map((page.startRosterSnapshot ?? []).map((t) => [t.id, t]));
+      const newlyFallenWatched = watchedTributeIds
+        .map((id) => {
+          const endSnap = page.rosterSnapshot.find((t) => t.id === id);
+          const startSnap = startMap.get(id);
+          const fellInCycle = (page.fallenThisCycle ?? []).some((f) => f.tributeId === id);
+          if (endSnap && !endSnap.alive && ((startSnap && startSnap.alive) || fellInCycle)) {
+            return endSnap.name;
+          }
+          return null;
+        })
+        .filter((name): name is string => Boolean(name));
+
+      if (newlyFallenWatched.length > 0) {
+        setAutoPlayActive(false);
+        setAutoPlayPauseNotice(`Auto-Play paused: ${newlyFallenWatched.join(', ')} fell this phase`);
+        return;
+      }
+    }
+
+    if (pauseOnMajorEvent) {
+      const isMajor =
+        page.kind === 'bloodbath' ||
+        page.kind === 'event' ||
+        page.kind === 'final_event' ||
+        Boolean(page.activeWeather?.isBloodMoon);
+      if (isMajor) {
+        setAutoPlayActive(false);
+        setAutoPlayPauseNotice(`Auto-Play paused: ${page.title}`);
+        return;
+      }
+    }
+  }, [page, autoPlayActive, pauseOnWatchedDeath, pauseOnMajorEvent, watchedTributeIds]);
+
+  // Auto-Play phase advance timer
+  useEffect(() => {
+    if (!autoPlayActive) return;
+    if (inspectedTarget || gamemakerPanelOpen) return;
+    if (page?.kind === 'results') {
+      setAutoPlayActive(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      onContinue();
+    }, autoPlaySpeedMs);
+    return () => window.clearTimeout(timer);
+  }, [autoPlayActive, autoPlaySpeedMs, currentIndex, inspectedTarget, gamemakerPanelOpen, page?.kind, onContinue]);
+
+  // Keyboard navigation: Left Arrow = Prev, Right Arrow = Continue, Space = Toggle Auto-Play
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (inspectedTarget || gamemakerPanelOpen) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === 'ArrowLeft') {
+        if (currentIndex > 0) {
+          e.preventDefault();
+          setAutoPlayActive(false);
+          setAutoPlayPauseNotice(null);
+          onPrevPage();
+        }
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setAutoPlayActive(false);
+        setAutoPlayPauseNotice(null);
+        onContinue();
+      } else if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        setAutoPlayPauseNotice(null);
+        setAutoPlayActive((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [currentIndex, inspectedTarget, gamemakerPanelOpen, onPrevPage, onContinue]);
 
   useEffect(() => {
     if (!isGodzillaBiome && chronicleTab === 'kaiju_ledger') {
@@ -934,6 +1092,22 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     );
   };
 
+  const watchedTributes = useMemo(
+    () =>
+      watchedTributeIds
+        .map((id) => rosterById.get(id))
+        .filter((t): t is TributeSnapshot => Boolean(t)),
+    [watchedTributeIds, rosterById]
+  );
+
+  const matchesWatchlist = (entry: LogEntry): boolean => {
+    if (watchedTributes.length === 0) return true;
+    const idSet = new Set(watchedTributeIds);
+    if (entry.involvedIds?.some((id) => idSet.has(id))) return true;
+    const lowerText = entry.text.toLowerCase();
+    return watchedTributes.some((t) => lowerText.includes(t.name.toLowerCase()));
+  };
+
   const isEntryVisible = (entry: LogEntry): boolean => {
     if (keyMomentsOnly && !isKeyMomentEntry(entry)) return false;
     if (hideRoutineSustenance && entry.isRoutineSustenance) return false;
@@ -942,6 +1116,9 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
       return false;
     }
     if (spotlightTribute && spotlightMode === 'filter' && !matchesSpotlight(entry)) {
+      return false;
+    }
+    if (watchlistFilterActive && watchedTributes.length > 0 && !matchesWatchlist(entry)) {
       return false;
     }
     if (liveFocusedStoryline && !matchesFocusedStoryline(entry)) {
@@ -954,6 +1131,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     categoryFilter !== 'all' ||
     normalizedQuery.length > 0 ||
     Boolean(spotlightTribute) ||
+    (watchlistFilterActive && watchedTributes.length > 0) ||
     Boolean(liveFocusedStoryline) ||
     selectedRegion !== 'all';
 
@@ -961,6 +1139,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     setCategoryFilter('all');
     setSearchQuery('');
     setSpotlightTributeId('');
+    setWatchlistFilterActive(false);
     setFocusedStoryline(null);
     setSelectedRegion('all');
   };
@@ -1049,87 +1228,447 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
       <div
         role="region"
         aria-label="Phase navigation controls"
-        className="sticky top-16 z-20 px-4 sm:px-5 py-2.5 bg-[#181F26]/95 backdrop-blur-md border border-[#2A3441] rounded-xl shadow-lg flex flex-wrap items-center justify-between gap-2.5"
+        className="sticky top-16 z-20 px-4 sm:px-5 py-2.5 bg-[#181F26]/95 backdrop-blur-md border border-[#2A3441] rounded-xl shadow-lg space-y-2"
       >
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onPrevPage}
-            disabled={currentIndex === 0}
-            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <ChevronLeft className="w-3.5 h-3.5" />
-            Prev
-          </button>
-
-          <select
-            aria-label="Jump to visited phase"
-            value={currentIndex}
-            onChange={(e) => onSelectPage(Number(e.target.value))}
-            className="px-2.5 py-1.5 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#E6ECF2] focus:outline-none focus:border-[#D4AF37] max-w-[200px] sm:max-w-[240px]"
-          >
-            {pages.map((p, idx) => (
-              <option key={p.id} value={idx}>
-                {idx + 1}. {p.title}
-              </option>
-            ))}
-          </select>
-
-          <span className="hidden xl:inline-flex items-center text-[11px] font-mono tabular-nums text-[#94A3B8] pl-1">
-            {aliveCount}/{page.rosterSnapshot.length} alive
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {gamemakerModeEnabled && onGamemakerAction && (
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setGamemakerPanelOpen(true)}
-              title="Open Head Gamemaker Console to control weather, events, and drops"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#FDE68A] bg-[#F59E0B]/15 border border-[#F59E0B]/60 rounded-lg hover:bg-[#F59E0B]/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => {
+                setAutoPlayActive(false);
+                setAutoPlayPauseNotice(null);
+                onPrevPage();
+              }}
+              disabled={currentIndex === 0}
+              title="Previous phase (Left Arrow)"
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[#E6ECF2] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Radio className="w-3.5 h-3.5 text-[#F59E0B]" />
-              <span>Gamemaker</span>
-              {queuedOverrideCount > 0 && (
-                <span className="font-mono tabular-nums text-[11px] text-[#F59E0B]">
-                  ({queuedOverrideCount})
-                </span>
-              )}
+              <ChevronLeft className="w-3.5 h-3.5" />
+              Prev
             </button>
-          )}
 
-          <button
-            type="button"
-            onClick={onSkipToNextMajor}
-            title="Advance automatically to the next phase with a death, Blood Moon, or arena event"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <SkipForward className="w-3.5 h-3.5 text-[#D4AF37]" />
-            <span className="hidden sm:inline">Next Death / Event</span>
-            <span className="sm:hidden">Skip</span>
-          </button>
+            <select
+              aria-label="Jump to visited phase"
+              value={currentIndex}
+              onChange={(e) => {
+                setAutoPlayActive(false);
+                setAutoPlayPauseNotice(null);
+                onSelectPage(Number(e.target.value));
+              }}
+              className="px-2.5 py-1.5 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#E6ECF2] focus:outline-none focus:border-[#D4AF37] max-w-[190px] sm:max-w-[230px]"
+            >
+              {pages.map((p, idx) => (
+                <option key={p.id} value={idx}>
+                  {idx + 1}. {p.title}
+                </option>
+              ))}
+            </select>
 
-          <button
-            type="button"
-            onClick={onSimulateToEnd}
-            title="Simulate all remaining phases directly to Final Results"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <FastForward className="w-3.5 h-3.5 text-[#D4AF37]" />
-            <span className="hidden sm:inline">Simulate to End</span>
-            <span className="sm:hidden">End</span>
-          </button>
+            <span className="hidden xl:inline-flex items-center text-[11px] font-mono tabular-nums text-[#94A3B8] pl-1">
+              {aliveCount}/{page.rosterSnapshot.length} alive
+            </span>
+          </div>
 
-          <button
-            type="button"
-            onClick={onContinue}
-            className="inline-flex items-center gap-1 px-4 py-1.5 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Continue
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Auto-Play Broadcast Controls */}
+            <div ref={autoPlayMenuRef} className="relative inline-flex items-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setAutoPlayPauseNotice(null);
+                  setAutoPlayActive((v) => !v);
+                }}
+                aria-pressed={autoPlayActive}
+                title={autoPlayActive ? 'Pause Auto-Play (Space)' : 'Start Auto-Play Broadcast Mode (Space)'}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-l-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  autoPlayActive
+                    ? 'bg-[#10B981]/20 border-[#10B981] text-[#6EE7B7] hover:bg-[#10B981]/30'
+                    : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60 hover:text-[#F8FAFC]'
+                }`}
+              >
+                {autoPlayActive ? (
+                  <>
+                    <Pause className="w-3.5 h-3.5 text-[#34D399]" />
+                    <span>Pause</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span className="hidden sm:inline">Auto-Play</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAutoPlayMenuOpen((v) => !v)}
+                aria-expanded={autoPlayMenuOpen}
+                aria-label="Auto-Play settings"
+                title="Auto-Play speed, smart pauses & keyboard shortcuts"
+                className={`inline-flex items-center px-2 py-1.5 text-xs rounded-r-lg border-y border-r transition-colors cursor-pointer ${
+                  autoPlayMenuOpen
+                    ? 'bg-[#D4AF37]/15 border-[#D4AF37] text-[#F5D76E]'
+                    : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[#D4AF37]/60'
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+              </button>
+
+              {autoPlayMenuOpen && (
+                <div className="absolute right-0 top-full mt-2 w-72 p-4 rounded-xl bg-[#181F26] border border-[#2A3441] shadow-2xl z-40 space-y-3.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#F8FAFC]">
+                      Broadcast Auto-Play
+                    </span>
+                    <span className="text-[11px] font-mono tabular-nums text-[#94A3B8]">
+                      {(autoPlaySpeedMs / 1000).toFixed(1)}s / phase
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#0F1419] border border-[#2A3441]">
+                    {(
+                      [
+                        { ms: 1800, label: 'Fast' },
+                        { ms: 3500, label: 'Medium' },
+                        { ms: 6000, label: 'Slow' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.ms}
+                        type="button"
+                        onClick={() => setAutoPlaySpeedMs(opt.ms)}
+                        className={`px-2 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                          autoPlaySpeedMs === opt.ms
+                            ? 'bg-[#D4AF37] text-[#0F1419]'
+                            : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="space-y-2 pt-1 border-t border-[#2A3441]">
+                    <label className="flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={pauseOnWatchedDeath}
+                        onChange={(e) => setPauseOnWatchedDeath(e.target.checked)}
+                        className="accent-[#D4AF37] rounded"
+                      />
+                      <span>Pause if a watched tribute falls</span>
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-[#CBD5E1] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={pauseOnMajorEvent}
+                        onChange={(e) => setPauseOnMajorEvent(e.target.checked)}
+                        className="accent-[#D4AF37] rounded"
+                      />
+                      <span>Pause on Arena Events, Feast &amp; Blood Moon</span>
+                    </label>
+                  </div>
+
+                  <div className="pt-2 border-t border-[#2A3441] text-[11px] text-[#94A3B8] flex items-center justify-between gap-2">
+                    <span>Keys: ← Prev · → Next · Space Play</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Quick Watchlist Picker */}
+            <div ref={watchlistPickerRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setWatchlistPickerOpen((v) => !v)}
+                aria-expanded={watchlistPickerOpen}
+                title="Pin up to 4 tributes to your Watchlist Spotlight bar"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  watchedTributes.length > 0
+                    ? 'bg-[#D4AF37]/15 border-[#D4AF37]/70 text-[#F5D76E]'
+                    : 'bg-[#0F1419] border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60 hover:text-[#F8FAFC]'
+                }`}
+              >
+                <Star
+                  className={`w-3.5 h-3.5 ${
+                    watchedTributes.length > 0
+                      ? 'text-[#D4AF37] fill-[#D4AF37]'
+                      : 'text-[#D4AF37]'
+                  }`}
+                />
+                <span className="hidden md:inline">Watch</span>
+                {watchedTributes.length > 0 && (
+                  <span className="font-mono tabular-nums text-[11px]">
+                    {watchedTributes.length}/4
+                  </span>
+                )}
+              </button>
+
+              {watchlistPickerOpen && (
+                <div className="absolute right-0 top-full mt-2 w-72 p-3 rounded-xl bg-[#181F26] border border-[#2A3441] shadow-2xl z-40 space-y-2">
+                  <div className="flex items-center justify-between px-1">
+                    <span className="text-xs font-semibold text-[#F8FAFC]">
+                      Pin Tributes ({watchedTributes.length}/4)
+                    </span>
+                    {watchedTributes.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setWatchedTributeIds([]);
+                          setWatchlistFilterActive(false);
+                        }}
+                        className="text-[11px] text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
+                      >
+                        Clear all
+                      </button>
+                    )}
+                  </div>
+                  <div className="max-h-64 overflow-y-auto space-y-1 pr-0.5">
+                    {page.rosterSnapshot.map((t) => {
+                      const pinned = watchedTributeIds.includes(t.id);
+                      const disabled = !pinned && watchedTributeIds.length >= 4;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => toggleWatchedTribute(t.id)}
+                          className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-left text-xs transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                            pinned
+                              ? 'bg-[#D4AF37]/15 border border-[#D4AF37]/60 text-[#F8FAFC]'
+                              : 'hover:bg-[#0F1419] border border-transparent text-[#CBD5E1]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <TributeAvatar
+                              src={t.avatarUrl}
+                              name={t.name}
+                              nameColor={t.alive ? t.teamColor ?? t.nameColor : undefined}
+                              size="xs"
+                              grayscale={!t.alive}
+                              showFallback
+                            />
+                            <span className={`truncate ${!t.alive ? 'line-through text-[#64748B]' : ''}`}>
+                              D{t.district} · {t.name}
+                            </span>
+                          </div>
+                          <Star
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              pinned ? 'text-[#D4AF37] fill-[#D4AF37]' : 'text-[#64748B]'
+                            }`}
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {gamemakerModeEnabled && onGamemakerAction && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAutoPlayActive(false);
+                  setGamemakerPanelOpen(true);
+                }}
+                title="Open Head Gamemaker Console to control weather, events, and drops"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#FDE68A] bg-[#F59E0B]/15 border border-[#F59E0B]/60 rounded-lg hover:bg-[#F59E0B]/25 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Radio className="w-3.5 h-3.5 text-[#F59E0B]" />
+                <span>Gamemaker</span>
+                {queuedOverrideCount > 0 && (
+                  <span className="font-mono tabular-nums text-[11px] text-[#F59E0B]">
+                    ({queuedOverrideCount})
+                  </span>
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setAutoPlayActive(false);
+                setAutoPlayPauseNotice(null);
+                onSkipToNextMajor();
+              }}
+              title="Advance automatically to the next phase with a death, Blood Moon, or arena event"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <SkipForward className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span className="hidden sm:inline">Next Death / Event</span>
+              <span className="sm:hidden">Skip</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAutoPlayActive(false);
+                setAutoPlayPauseNotice(null);
+                onSimulateToEnd();
+              }}
+              title="Simulate all remaining phases directly to Final Results"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#CBD5E1] bg-[#0F1419] border border-[#2A3441] rounded-lg hover:border-[#D4AF37]/60 hover:text-[#F8FAFC] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <FastForward className="w-3.5 h-3.5 text-[#D4AF37]" />
+              <span className="hidden sm:inline">Simulate to End</span>
+              <span className="sm:hidden">End</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setAutoPlayActive(false);
+                setAutoPlayPauseNotice(null);
+                onContinue();
+              }}
+              title="Next phase (Right Arrow)"
+              className="inline-flex items-center gap-1 px-4 py-1.5 text-xs font-semibold bg-[#D4AF37] text-[#0F1419] rounded-lg hover:bg-[#E2C04F] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Continue
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
+
+        {autoPlayPauseNotice && (
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#2A3441] text-xs text-[#F5D76E]">
+            <span>{autoPlayPauseNotice}</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setAutoPlayPauseNotice(null);
+                  setAutoPlayActive(true);
+                }}
+                className="text-xs font-semibold text-[#34D399] hover:underline cursor-pointer"
+              >
+                Resume
+              </button>
+              <button
+                type="button"
+                onClick={() => setAutoPlayPauseNotice(null)}
+                aria-label="Dismiss notice"
+                className="text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Tribute Watchlist Spotlight Bar */}
+      {watchedTributes.length > 0 && (
+        <section
+          aria-label="Watched tributes spotlight"
+          className="bg-[#181F26] border border-[#2A3441] rounded-xl p-4 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs text-[#CBD5E1]">
+              <Star className="w-3.5 h-3.5 text-[#D4AF37] fill-[#D4AF37]" />
+              <span className="font-semibold text-[#F8FAFC]">Tribute Watchlist</span>
+              <span aria-hidden="true" className="text-[#64748B]">·</span>
+              <span className="font-mono tabular-nums text-[#94A3B8]">
+                {watchedTributes.filter((t) => t.alive).length}/{watchedTributes.length} Alive
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setWatchlistFilterActive((v) => !v)}
+                aria-pressed={watchlistFilterActive}
+                className={`px-3 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  watchlistFilterActive
+                    ? 'bg-[#D4AF37] text-[#0F1419] border-[#D4AF37] font-semibold'
+                    : 'bg-[#0F1419] text-[#CBD5E1] border-[#2A3441] hover:border-[#D4AF37]/60'
+                }`}
+              >
+                {watchlistFilterActive ? 'Showing Watched Only' : 'Filter Chronicle'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setWatchedTributeIds([]);
+                  setWatchlistFilterActive(false);
+                }}
+                className="px-2.5 py-1 text-xs text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+            {watchedTributes.map((t) => {
+              const liveColor = t.alive ? t.teamColor ?? t.nameColor : undefined;
+              return (
+                <div
+                  key={t.id}
+                  className={`p-3 rounded-lg border transition-colors flex items-start justify-between gap-2.5 ${
+                    t.alive
+                      ? 'bg-[#0F1419] border-[#2A3441] hover:border-[#D4AF37]/50'
+                      : 'bg-[#0F1419]/60 border-[#2A3441]/60 opacity-80'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleInspectTribute(t.id, t)}
+                    className="flex items-start gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+                  >
+                    <TributeAvatar
+                      src={t.avatarUrl}
+                      name={t.name}
+                      nameColor={liveColor}
+                      size="sm"
+                      grayscale={!t.alive}
+                      showFallback
+                    />
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold">
+                        <span
+                          className={`truncate ${!t.alive ? 'line-through text-[#94A3B8]' : 'text-[#F8FAFC]'}`}
+                          style={liveColor ? { color: liveColor } : undefined}
+                        >
+                          {t.name}
+                        </span>
+                        <span className="text-[11px] font-mono text-[#94A3B8] shrink-0">
+                          D{t.district}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#94A3B8] truncate">
+                        {t.alive
+                          ? `${getThemeLocationLabel(page.arenaThemeId, t.location)} · ${t.kills} K`
+                          : `Fallen · ${t.kills} K`}
+                      </div>
+                      <div className="text-[11px] truncate text-[#CBD5E1]">
+                        {t.alive
+                          ? t.powerName
+                            ? `${t.powerName} (Lv ${t.powerLevel ?? 0})`
+                            : t.weaponName
+                          : t.causeOfDeath ?? 'Eliminated'}
+                      </div>
+                      {t.alive && t.injuryCount > 0 && (
+                        <div className="text-[11px] text-[#F59E0B] truncate">
+                          {t.injuryCount} {t.injuryCount === 1 ? 'injury' : 'injuries'} ({t.injuryLabels[0]})
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleWatchedTribute(t.id)}
+                    aria-label={`Remove ${t.name} from watchlist`}
+                    title="Unpin from watchlist"
+                    className="p-1 text-[#64748B] hover:text-[#F8FAFC] cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Live Arena Map Widget (shown on active arena pages) */}
       {page.kind !== 'fallen' && page.kind !== 'training' && (
@@ -1158,6 +1697,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
           tributeGlowsById={pageTributeGlowsById}
           startGlowsById={startOfPhaseGlowsById}
           onInspectTribute={handleInspectTribute}
+          allPages={pages}
+          currentPageIndex={currentIndex}
         />
       )}
 
@@ -2196,10 +2737,38 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                               )}
                             </div>
                           </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <span className="font-mono tabular-nums text-right">
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="font-mono tabular-nums text-right mr-0.5">
                               {r.kills} K
                             </span>
+                            <button
+                              type="button"
+                              onClick={() => toggleWatchedTribute(r.id)}
+                              disabled={!watchedTributeIds.includes(r.id) && watchedTributeIds.length >= 4}
+                              title={
+                                watchedTributeIds.includes(r.id)
+                                  ? `Unpin ${r.name} from Watchlist`
+                                  : watchedTributeIds.length >= 4
+                                  ? 'Watchlist full (max 4 tributes)'
+                                  : `Pin ${r.name} to Watchlist`
+                              }
+                              aria-label={
+                                watchedTributeIds.includes(r.id)
+                                  ? `Unpin ${r.name} from Watchlist`
+                                  : `Pin ${r.name} to Watchlist`
+                              }
+                              className={`p-1 rounded border cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed transition-colors ${
+                                watchedTributeIds.includes(r.id)
+                                  ? 'border-[#D4AF37]/70 bg-[#D4AF37]/15 text-[#D4AF37]'
+                                  : 'border-[#2A3441] bg-[#0F1419] text-[#94A3B8] hover:text-[#D4AF37] hover:border-[#D4AF37]/60'
+                              }`}
+                            >
+                              <Star
+                                className={`w-3 h-3 ${
+                                  watchedTributeIds.includes(r.id) ? 'fill-[#D4AF37]' : ''
+                                }`}
+                              />
+                            </button>
                             <button
                               type="button"
                               onClick={() => handleInspectTribute(r.id, r)}

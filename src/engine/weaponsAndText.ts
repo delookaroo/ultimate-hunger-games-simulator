@@ -73,7 +73,7 @@ export function getPronouns(t: Pick<TributeState, 'pronouns'>): PronounSet {
     obj: 'them',
     poss: 'their',
     possPro: 'theirs',
-    refl: 'themself',
+    refl: 'themselves',
     isPlural: true,
   };
 }
@@ -81,6 +81,26 @@ export function getPronouns(t: Pick<TributeState, 'pronouns'>): PronounSet {
 export function cap(s: string): string {
   if (!s) return s;
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/**
+ * Prepends the proper English indefinite article ("a" or "an") to a noun phrase,
+ * handling common silent-h / consonant-sound-u exceptions (e.g. "an hour", "a uniform").
+ */
+export function withIndefArticle(nounPhrase: string, capitalize = false): string {
+  const trimmed = nounPhrase.trim();
+  if (!trimmed) return trimmed;
+  if (/^(a|an|the)\s+/i.test(trimmed)) {
+    return capitalize ? cap(trimmed) : trimmed;
+  }
+  const lower = trimmed.toLowerCase();
+  const consonantSoundVowel = /^(uni|use|user|util|euro|one|once|ubiquit|uran|ukulele|eulogy|euphem)/.test(
+    lower
+  );
+  const silentH = /^(hour|honest|honor|honour|heir|herb\b)/.test(lower);
+  const useAn = silentH || (/^[aeiou]/.test(lower) && !consonantSoundVowel);
+  const article = useAn ? (capitalize ? 'An' : 'an') : capitalize ? 'A' : 'a';
+  return `${article} ${trimmed}`;
 }
 
 export function formatNameList(names: string[]): string {

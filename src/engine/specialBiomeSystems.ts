@@ -17,6 +17,7 @@ import {
 } from './types';
 import { getSuperpowerModeForBiome } from './biomes/biomeCatalog';
 import { getArenaTheme } from './arenaThemes';
+import { getPronouns } from './weaponsAndText';
 
 // ============================================================================
 // 1. SUPERPOWER "ORIGIN STORIES" SYSTEM (8 SUPERPOWER BIOMES)
@@ -883,11 +884,11 @@ export interface GuestKaijuDef {
   roamMoveVerb: string;
   rampageDeathVerb: string;
   injuryKind: 'burn' | 'blunt' | 'claw_gash' | 'poison';
-  injuryPhrase: (partLabel: string) => string;
-  escapePhrase: string;
+  injuryPhrase: (partLabel: string, poss?: string) => string;
+  escapePhrase: string | ((poss: string, obj: string) => string);
   clashIntro: string;
   clashDeathVerb: string;
-  clashInjuryPhrase: (partLabel: string) => string;
+  clashInjuryPhrase: (partLabel: string, poss?: string) => string;
   godzillaWinText: string;
 }
 
@@ -900,11 +901,11 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     roamMoveVerb: 'soars on hurricane-force golden wings into',
     rampageDeathVerb: 'vaporized by King Ghidorah’s golden gravity beams',
     injuryKind: 'burn',
-    injuryPhrase: (part) => `is seared across their ${part} by King Ghidorah’s grazing golden gravity lightning`,
+    injuryPhrase: (part, poss = 'their') => `is seared across ${poss} ${part} by King Ghidorah’s grazing golden gravity lightning`,
     escapePhrase: 'dives beneath a collapsed subway stairwell just as golden lightning shatters the avenue overhead',
     clashIntro: 'Godzilla and King Ghidorah collide in a cataclysmic clash of blue atomic breath and golden gravity lightning!',
     clashDeathVerb: 'vaporized in the crossfire of Godzilla vs. King Ghidorah',
-    clashInjuryPhrase: (part) => `is scorched across their ${part} by stray gravity arcs during Godzilla vs. King Ghidorah`,
+    clashInjuryPhrase: (part, poss = 'their') => `is scorched across ${poss} ${part} by stray gravity arcs during Godzilla vs. King Ghidorah`,
     godzillaWinText: 'Godzilla blasts a point-blank spiral atomic ray straight through King Ghidorah’s chest, killing the three-headed golden terror in a blinding storm of golden ash!',
   },
   {
@@ -915,11 +916,11 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     roamMoveVerb: 'glides on shimmering luminous wings into',
     rampageDeathVerb: 'swept into collapsing rubble by Mothra’s hurricane wing-gusts',
     injuryKind: 'blunt',
-    injuryPhrase: (part) => `is hurled against a steel girder by Mothra’s gale-force downdraft, brutally battering their ${part}`,
+    injuryPhrase: (part, poss = 'their') => `is hurled against a steel girder by Mothra’s gale-force downdraft, brutally battering ${poss} ${part}`,
     escapePhrase: 'anchors behind a reinforced concrete pillar until Mothra’s blinding wing-gale passes',
     clashIntro: 'Mothra dives through glittering clouds of reflective scales to intercept Godzilla amidst the burning towers!',
     clashDeathVerb: 'crushed by collapsing skyscrapers during Godzilla vs. Mothra',
-    clashInjuryPhrase: (part) => `is battered across their ${part} by falling masonry during Godzilla vs. Mothra`,
+    clashInjuryPhrase: (part, poss = 'their') => `is battered across ${poss} ${part} by falling masonry during Godzilla vs. Mothra`,
     godzillaWinText: 'Blinded briefly by Mothra’s golden scales, Godzilla unleashes a point-blank nuclear pulse that kills Mothra in a shower of luminous embers!',
   },
   {
@@ -930,11 +931,11 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     roamMoveVerb: 'stomps with earth-shaking titanium thrusters into',
     rampageDeathVerb: 'obliterated by Mechagodzilla’s full-salvo finger missiles',
     injuryKind: 'burn',
-    injuryPhrase: (part) => `is grazed across their ${part} by Mechagodzilla’s scorching prism-laser sweep`,
+    injuryPhrase: (part, poss = 'their') => `is grazed across ${poss} ${part} by Mechagodzilla’s scorching prism-laser sweep`,
     escapePhrase: 'rolls into a subterranean transit arcade right before finger-missiles flatten the block',
     clashIntro: 'Godzilla charges straight into Mechagodzilla’s rainbow-beam barrage as skyscrapers shear in half around them!',
     clashDeathVerb: 'caught in the detonating crossfire of Godzilla vs. Mechagodzilla',
-    clashInjuryPhrase: (part) => `is burned across their ${part} by exploding missile shrapnel during Godzilla vs. Mechagodzilla`,
+    clashInjuryPhrase: (part, poss = 'their') => `is burned across ${poss} ${part} by exploding missile shrapnel during Godzilla vs. Mechagodzilla`,
     godzillaWinText: 'Godzilla rips through Mechagodzilla’s shoulder cannons and melts its titanium reactor core into slag, destroying the cybernetic titan for good!',
   },
   {
@@ -945,11 +946,11 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     roamMoveVerb: 'screeches overhead at supersonic speed into',
     rampageDeathVerb: 'incinerated by the superheated shockwave of Rodan’s sonic flyby',
     injuryKind: 'burn',
-    injuryPhrase: (part) => `is blistered across their ${part} by the scorching volcanic wake of Rodan’s low dive`,
+    injuryPhrase: (part, poss = 'their') => `is blistered across ${poss} ${part} by the scorching volcanic wake of Rodan’s low dive`,
     escapePhrase: 'drops flat behind a reinforced seawall as Rodan’s flaming shockwave blasts overhead',
     clashIntro: 'Rodan swoops in a blaze of volcanic embers straight into Godzilla’s path as shockwaves flatten entire city blocks!',
     clashDeathVerb: 'incinerated in the blazing shockwaves of Godzilla vs. Rodan',
-    clashInjuryPhrase: (part) => `is seared across their ${part} by volcanic fallout during Godzilla vs. Rodan`,
+    clashInjuryPhrase: (part, poss = 'their') => `is seared across ${poss} ${part} by volcanic fallout during Godzilla vs. Rodan`,
     godzillaWinText: 'Godzilla catches Rodan mid-dive with a crushing tail slam and point-blank atomic blast, killing the volcanic fire demon amid the burning ruins!',
   },
   {
@@ -960,11 +961,11 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     roamMoveVerb: 'barrels through crumbling avenues into',
     rampageDeathVerb: 'crushed beneath Anguirus’s rolling spiked-carapace charge',
     injuryKind: 'blunt',
-    injuryPhrase: (part) => `is slammed by flying concrete slabs from Anguirus’s thunderous charge, fracturing their ${part}`,
+    injuryPhrase: (part, poss = 'their') => `is slammed by flying concrete slabs from Anguirus’s thunderous charge, fracturing ${poss} ${part}`,
     escapePhrase: 'vaults onto an elevated pedestrian bridge seconds before Anguirus’s spiked tail smashes the street below',
     clashIntro: 'Anguirus curls into a thunderous spiked boulder and slams headlong into Godzilla’s flank!',
     clashDeathVerb: 'flattened beneath collapsing avenues during Godzilla vs. Anguirus',
-    clashInjuryPhrase: (part) => `is struck across their ${part} by tumbling boulders during Godzilla vs. Anguirus`,
+    clashInjuryPhrase: (part, poss = 'their') => `is struck across ${poss} ${part} by tumbling boulders during Godzilla vs. Anguirus`,
     godzillaWinText: 'Godzilla overpowers Anguirus with colossal strength and blasts him point-blank with atomic fire, slaying the spiked armored titan amid the shattered avenues!',
   },
   {
@@ -975,11 +976,11 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     roamMoveVerb: 'jets on shrieking alien thrusters into',
     rampageDeathVerb: 'bisected by Gigan’s spinning chest buzzsaw and razor hooks',
     injuryKind: 'claw_gash',
-    injuryPhrase: (part) => `is deeply slashed across their ${part} by razor steel shrapnel sheared loose by Gigan’s scythes`,
-    escapePhrase: 'sprints through a shattered parking deck as Gigan’s visor laser slices the street behind them',
+    injuryPhrase: (part, poss = 'their') => `is deeply slashed across ${poss} ${part} by razor steel shrapnel sheared loose by Gigan’s scythes`,
+    escapePhrase: (_poss, obj) => `sprints through a shattered parking deck as Gigan’s visor laser slices the street behind ${obj}`,
     clashIntro: 'Sparks explode across the avenue as Gigan’s titanium scythes clash against Godzilla’s atomic-charged dorsal plates!',
     clashDeathVerb: 'shredded in the violent crossfire of Godzilla vs. Gigan',
-    clashInjuryPhrase: (part) => `is gashed across their ${part} by flying titanium shrapnel during Godzilla vs. Gigan`,
+    clashInjuryPhrase: (part, poss = 'their') => `is gashed across ${poss} ${part} by flying titanium shrapnel during Godzilla vs. Gigan`,
     godzillaWinText: 'Godzilla seizes Gigan’s hook-arm and obliterates him with a point-blank atomic blast, killing the cyborg space hunter in a blinding explosion!',
   },
   {
@@ -990,11 +991,11 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     roamMoveVerb: 'bounds across shattered rooftops into',
     rampageDeathVerb: 'flattened beneath a concrete highway overpass hurled by King Kong',
     injuryKind: 'blunt',
-    injuryPhrase: (part) => `is clipped across their ${part} by shattering highway debris hurled by King Kong`,
+    injuryPhrase: (part, poss = 'their') => `is clipped across ${poss} ${part} by shattering highway debris hurled by King Kong`,
     escapePhrase: 'scrambles beneath a steel rail trestle just as King Kong’s titanic fist craters the boulevard',
     clashIntro: 'King Kong swings a glowing charged battle-axe straight into Godzilla’s atomic breath as the two Alphas shake Tokyo to its bedrock!',
     clashDeathVerb: 'crushed in the skyscraper-shattering brawl of Godzilla vs. King Kong',
-    clashInjuryPhrase: (part) => `is battered across their ${part} by collapsing steel beams during Godzilla vs. King Kong`,
+    clashInjuryPhrase: (part, poss = 'their') => `is battered across ${poss} ${part} by collapsing steel beams during Godzilla vs. King Kong`,
     godzillaWinText: 'After a brutal skyscraper-shattering brawl, Godzilla overwhelms King Kong and kills him with a point-blank atomic ray, claiming undisputed dominion over Tokyo!',
   },
   {
@@ -1006,7 +1007,7 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     rampageDeathVerb: 'dissolved by Hedorah’s corrosive sulfuric smog-mist',
     injuryKind: 'poison',
     injuryPhrase: () => 'inhales a searing plume of Hedorah’s corrosive sulfuric smog, suffering severe toxic poisoning',
-    escapePhrase: 'covers their face with a damp jacket and sprints upwind ahead of Hedorah’s acid mist',
+    escapePhrase: (poss) => `covers ${poss} face with a damp jacket and sprints upwind ahead of Hedorah’s acid mist`,
     clashIntro: 'Godzilla wades into clouds of boiling toxic sludge to trade devastating blows with the towering Smog Monster Hedorah!',
     clashDeathVerb: 'dissolved in the boiling toxic fallout of Godzilla vs. Hedorah',
     clashInjuryPhrase: () => 'is overcome by toxic sulfuric vapor billowing out of Godzilla vs. Hedorah',
@@ -1460,7 +1461,7 @@ export function moveGodzillaAndGuestKaiju(
       logs.push({
         id: makeEntryId(),
         category: 'arena',
-        text: `${guestDef.name} remains stalked amid the ruins of ${arena.locationLabels[prevKLoc]}.`,
+        text: `${guestDef.name} continues stalking amid the ruins of ${arena.locationLabels[prevKLoc]}.`,
       });
     }
     ledger.activeGuestKaiju = { ...state.activeGuestKaiju };
@@ -1567,10 +1568,11 @@ export function runGodzillaSectorHazards(
         tStat.rampageChecksSurvived += 1;
         tStat.kaijuInjuries += 1;
         const isBurn = rng() < 0.55;
+        const tp = getPronouns(t);
         cb.injure(t, isBurn ? 'burn' : 'blunt', (partLabel) =>
           isBurn
-            ? `Godzilla’s atomic heat-wave sweeps ${gzLocLabel}—${t.name} barely scrambles behind a concrete retaining wall, suffering severe radiation burns across their ${partLabel}!`
-            : `Godzilla’s thunderous footsteps collapse a storefront in ${gzLocLabel}—${t.name} dives clear of the rubble but suffers a crushing blow to their ${partLabel}!`
+            ? `Godzilla’s atomic heat-wave sweeps ${gzLocLabel}—${t.name} barely scrambles behind a concrete retaining wall, suffering severe radiation burns across ${tp.poss} ${partLabel}!`
+            : `Godzilla’s thunderous footsteps collapse a storefront in ${gzLocLabel}—${t.name} dives clear of the rubble but suffers a crushing blow to ${tp.poss} ${partLabel}!`
         );
       } else {
         gzEntry.rampageEscapes += 1;
@@ -1640,17 +1642,23 @@ export function runGodzillaSectorHazards(
           ledger.totalRampageInjuries += 1;
           tStat.rampageChecksSurvived += 1;
           tStat.kaijuInjuries += 1;
+          const tp = getPronouns(t);
           cb.injure(t, guestDef.injuryKind, (partLabel) =>
-            `${guestDef.name} attacks across ${kLocLabel}—${t.name} narrowly survives, but ${guestDef.injuryPhrase(partLabel)}!`
+            `${guestDef.name} attacks across ${kLocLabel}—${t.name} narrowly survives, but ${guestDef.injuryPhrase(partLabel, tp.poss)}!`
           );
         } else {
           kEntry.rampageEscapes += 1;
           ledger.totalRampageEscapes += 1;
           tStat.rampageChecksSurvived += 1;
+          const tp = getPronouns(t);
+          const escapeText =
+            typeof guestDef.escapePhrase === 'function'
+              ? guestDef.escapePhrase(tp.poss, tp.obj)
+              : guestDef.escapePhrase;
           targetLogs.push({
             id: makeEntryId(),
             category: 'arena',
-            text: `${guestDef.name} sweeps across ${kLocLabel}—${t.name} ${guestDef.escapePhrase}!`,
+            text: `${guestDef.name} sweeps across ${kLocLabel}—${t.name} ${escapeText}!`,
             involvedIds: [t.id],
             orangeEventIds: [t.id],
           });

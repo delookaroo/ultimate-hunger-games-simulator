@@ -12,9 +12,10 @@ import {
   Swords,
   X,
 } from 'lucide-react';
-import { SimulationPage } from '../engine/types';
+import { SimulationPage, TributeSnapshot } from '../engine/types';
 import { getArenaTheme } from '../engine/arenaThemes';
 import { getSiteThemeById } from '../engine/siteThemes';
+import { TributeAvatar } from './TributeAvatar';
 
 interface VisualStoryRecapModalProps {
   open: boolean;
@@ -83,6 +84,93 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function loadCanvasPortrait(src?: string): Promise<HTMLImageElement | null> {
+  if (!src) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const img = new Image();
+    let settled = false;
+    const done = (val: HTMLImageElement | null) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    const timer = window.setTimeout(() => done(null), 1500);
+    if (!src.startsWith('data:') && !src.startsWith('blob:')) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.onload = () => {
+      window.clearTimeout(timer);
+      done(img);
+    };
+    img.onerror = () => {
+      window.clearTimeout(timer);
+      done(null);
+    };
+    img.src = src;
+  });
+}
+
+function drawCanvasPortrait(
+  ctx: CanvasRenderingContext2D,
+  opts: {
+    cx: number;
+    cy: number;
+    radius: number;
+    img: HTMLImageElement | null;
+    name: string;
+    borderColor: string;
+    bgColor: string;
+    textColor: string;
+    accentColor?: string;
+    grayscale?: boolean;
+  }
+): void {
+  const { cx, cy, radius, img, name, borderColor, bgColor, textColor, accentColor, grayscale } = opts;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.closePath();
+  ctx.fillStyle = bgColor;
+  ctx.fill();
+  ctx.clip();
+
+  if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const sx = (img.naturalWidth - side) / 2;
+    const sy = (img.naturalHeight - side) / 2;
+    if (grayscale) {
+      ctx.filter = 'grayscale(85%)';
+    }
+    ctx.drawImage(img, sx, sy, side, side, cx - radius, cy - radius, radius * 2, radius * 2);
+    ctx.filter = 'none';
+  } else {
+    ctx.fillStyle = accentColor ? `${accentColor}26` : bgColor;
+    ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+    ctx.fillStyle = accentColor ?? textColor;
+    ctx.font = `bold ${Math.max(12, Math.round(radius * 0.72))}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(getInitials(name), cx, cy + 1);
+  }
+  ctx.restore();
+
+  // Outer ring
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = Math.max(2, Math.round(radius * 0.08));
+  ctx.stroke();
+  ctx.restore();
+}
+
 export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
   open,
   onClose,
@@ -143,12 +231,37 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
         ? `${victors[0].name.toUpperCase()} OF DISTRICT ${victors[0].district} REIGNS SUPREME`
         : `${victors.map((v) => v.name.toUpperCase()).join(' & ')} SHARE HISTORIC VICTORY`;
 
+    const rosterById = new Map<string, TributeSnapshot>(roster.map((t) => [t.id, t]));
+    const rosterByName = new Map<string, TributeSnapshot>(
+      roster.map((t) => [t.name.toLowerCase(), t])
+    );
+    const resolveSnap = (id?: string, name?: string): TributeSnapshot | null => {
+      if (id && rosterById.has(id)) return rosterById.get(id) ?? null;
+      if (name && rosterByName.has(name.toLowerCase())) {
+        return rosterByName.get(name.toLowerCase()) ?? null;
+      }
+      return null;
+    };
+
+    const betrayerSnap = biggestBetrayal
+      ? resolveSnap(biggestBetrayal.betrayerId, biggestBetrayal.betrayerName)
+      : null;
+    const romanceASnap = topRomance
+      ? resolveSnap(topRomance.tributeAId, topRomance.tributeAName)
+      : null;
+    const romanceBSnap = topRomance
+      ? resolveSnap(topRomance.tributeBId, topRomance.tributeBName)
+      : null;
+
     return {
       victors,
       topKiller,
       mostPopular,
       biggestBetrayal,
+      betrayerSnap,
       topRomance,
+      romanceASnap,
+      romanceBSnap,
       deadliestEvent,
       topTrophies,
       totalDeaths,
@@ -160,6 +273,7 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
       direSlayers,
       gamemakerLog,
       victorInterviewQuote,
+      resolveSnap,
     };
   }, [page]);
 
@@ -196,10 +310,33 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
     const monoScale = isPixel ? 0.78 : 1;
     const cornerRadius = isPixel ? 0 : 12;
 
+    // Preload any custom portrait images so canvas draw is crisp and safe
+    const portraitTargets: TributeSnapshot[] = [
+      ...story.victors,
+      ...(story.topKiller ? [story.topKiller] : []),
+      ...(story.betrayerSnap ? [story.betrayerSnap] : []),
+      ...(story.romanceASnap ? [story.romanceASnap] : []),
+      ...(story.romanceBSnap ? [story.romanceBSnap] : []),
+      ...story.topTrophies.flatMap((a) =>
+        a.winners
+          .slice(0, 1)
+          .map((w) => story.resolveSnap(w.tributeId, w.tributeName))
+          .filter((s): s is TributeSnapshot => Boolean(s))
+      ),
+    ];
+    const loadedPortraits = new Map<string, HTMLImageElement | null>();
+    await Promise.all(
+      portraitTargets.map(async (snap) => {
+        if (loadedPortraits.has(snap.id)) return;
+        loadedPortraits.set(snap.id, await loadCanvasPortrait(snap.avatarUrl));
+      })
+    );
+
     const hasExtrasRow = story.bloodMoonCount > 0 || story.gamemakerLog.length > 0;
+    const hasVictorRow = story.victors.length > 0;
     const canvas = document.createElement('canvas');
     canvas.width = 1200;
-    canvas.height = hasExtrasRow ? 1680 : 1540;
+    canvas.height = (hasExtrasRow ? 1740 : 1600) + (hasVictorRow ? 92 : 0);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -260,11 +397,11 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
     ctx.lineTo(1124, 220);
     ctx.stroke();
 
-    // Front Page Headline Card
+    // Front Page Headline Card (with Victor Portrait(s))
     const heroBoxX = 76;
     const heroBoxY = 242;
     const heroBoxW = 1048;
-    const heroBoxH = 178;
+    const heroBoxH = hasVictorRow ? 280 : 182;
     drawRoundedRect(ctx, heroBoxX, heroBoxY, heroBoxW, heroBoxH, cornerRadius);
     ctx.fillStyle = p.surface;
     ctx.fill();
@@ -275,6 +412,7 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
     ctx.stroke();
     ctx.restore();
 
+    ctx.textAlign = 'center';
     ctx.fillStyle = p.accent;
     ctx.font = `bold ${Math.round(14 * monoScale)}px ${monoFont}`;
     ctx.fillText(
@@ -284,28 +422,85 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
     );
 
     ctx.fillStyle = p.accentSoftText;
-    ctx.font = `bold ${Math.round(34 * displayScale)}px ${displayFont}`;
-    let y = wrapCanvasText(ctx, story.headline, 600, heroBoxY + 76, 980, Math.round(42 * displayScale) + 4, 2);
+    ctx.font = `bold ${Math.round(33 * displayScale)}px ${displayFont}`;
+    const afterHeadlineY = wrapCanvasText(
+      ctx,
+      story.headline,
+      600,
+      heroBoxY + 74,
+      980,
+      Math.round(40 * displayScale) + 4,
+      2
+    );
 
     ctx.fillStyle = p.textSecondary;
-    ctx.font = `${Math.round(18 * sansScale)}px ${sansFont}`;
+    ctx.font = `${Math.round(17 * sansScale)}px ${sansFont}`;
     wrapCanvasText(
       ctx,
       page.victors?.resolutionText ?? page.subtitle,
       600,
-      Math.min(y + 8, heroBoxY + 136),
+      Math.min(afterHeadlineY + 6, heroBoxY + 132),
       960,
-      25,
+      24,
       2
     );
 
-    // Cards grid (2x2) with light/dark contrast-safe category accents
+    // Victor Portrait Showcase Strip inside the Hero Card
+    if (hasVictorRow) {
+      const shownVictors = story.victors.slice(0, 3);
+      const pillW = shownVictors.length === 1 ? 470 : shownVictors.length === 2 ? 430 : 320;
+      const pillH = 84;
+      const gap = 18;
+      const totalW = shownVictors.length * pillW + (shownVictors.length - 1) * gap;
+      const startVX = 600 - totalW / 2;
+      const pillY = heroBoxY + heroBoxH - pillH - 18;
+
+      shownVictors.forEach((v, idx) => {
+        const vx = startVX + idx * (pillW + gap);
+        drawRoundedRect(ctx, vx, pillY, pillW, pillH, Math.min(cornerRadius, 10));
+        ctx.fillStyle = p.surfaceAlt;
+        ctx.fill();
+        ctx.strokeStyle = p.accent;
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+
+        drawCanvasPortrait(ctx, {
+          cx: vx + 46,
+          cy: pillY + pillH / 2,
+          radius: 30,
+          img: loadedPortraits.get(v.id) ?? null,
+          name: v.name,
+          borderColor: p.accent,
+          bgColor: p.bg,
+          textColor: p.textStrong,
+          accentColor: v.nameColor,
+        });
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = p.textStrong;
+        ctx.font = `bold ${Math.round(20 * displayScale)}px ${displayFont}`;
+        wrapCanvasText(ctx, `${v.name}  (D${v.district})`, vx + 90, pillY + 34, pillW - 104, 24, 1);
+
+        ctx.fillStyle = p.textMuted;
+        ctx.font = `${Math.round(14 * monoScale)}px ${monoFont}`;
+        const vStat = `${v.kills} ${v.kills === 1 ? 'kill' : 'kills'} · ${v.powerName ?? v.weaponName} · Pop ${v.popularity}`;
+        wrapCanvasText(ctx, vStat, vx + 90, pillY + 60, pillW - 104, 18, 1);
+      });
+    }
+
+    // Cards grid (2x2) with light/dark contrast-safe category accents + Tribute Portraits
     ctx.textAlign = 'left';
     const cardAccents = isLight
       ? { killer: '#DC2626', betrayal: '#7E22CE', romance: '#BE185D', event: '#0284C7' }
       : { killer: '#F87171', betrayal: '#A855F7', romance: '#F472B6', event: '#38BDF8' };
 
-    const cards: { title: string; accent: string; primary: string; body: string }[] = [
+    const cards: {
+      title: string;
+      accent: string;
+      primary: string;
+      body: string;
+      portraits: TributeSnapshot[];
+    }[] = [
       {
         title: 'DEADLIEST CONTENDER',
         accent: cardAccents.killer,
@@ -315,6 +510,7 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
         body: story.topKiller?.killedNames.length
           ? `Eliminated: ${story.topKiller.killedNames.slice(0, 6).join(', ')}`
           : 'The arena hazards claimed every fallen tribute.',
+        portraits: story.topKiller ? [story.topKiller] : [],
       },
       {
         title: 'BIGGEST BETRAYAL',
@@ -325,6 +521,7 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
         body: story.biggestBetrayal
           ? story.biggestBetrayal.summary
           : 'Alliances held remarkably firm throughout these Games.',
+        portraits: story.betrayerSnap ? [story.betrayerSnap] : [],
       },
       {
         title: 'GREATEST ROMANCE & SCANDAL',
@@ -339,6 +536,9 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
                 : ' · Endured to the end'
             }${story.topRomance.specialScenarios?.[0] ? ` — ${story.topRomance.specialScenarios[0].label}` : ''}`
           : 'Tributes kept their focus strictly on survival.',
+        portraits: [story.romanceASnap, story.romanceBSnap].filter(
+          (s): s is TributeSnapshot => Boolean(s)
+        ),
       },
       {
         title: 'TURNING POINT OF THE GAMES',
@@ -355,10 +555,11 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
                 : '.'
             }`
           : 'The arena reached its climax through sheer attrition.',
+        portraits: [],
       },
     ];
 
-    const startY = heroBoxY + heroBoxH + 26;
+    const startY = heroBoxY + heroBoxH + 24;
     cards.forEach((card, idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
@@ -374,25 +575,62 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
+      ctx.textAlign = 'left';
       ctx.fillStyle = card.accent;
       ctx.font = `bold ${Math.round(14 * sansScale)}px ${sansFont}`;
-      ctx.fillText(card.title, cx + 24, cy + 38);
+      ctx.fillText(card.title, cx + 24, cy + 36);
 
+      // Draw 1 or 2 circular portraits beside the card primary title
+      let textOffsetX = 0;
+      if (card.portraits.length === 1) {
+        const snap = card.portraits[0];
+        drawCanvasPortrait(ctx, {
+          cx: cx + 52,
+          cy: cy + 84,
+          radius: 26,
+          img: loadedPortraits.get(snap.id) ?? null,
+          name: snap.name,
+          borderColor: card.accent,
+          bgColor: p.bg,
+          textColor: p.textStrong,
+          accentColor: snap.nameColor,
+          grayscale: !snap.alive,
+        });
+        textOffsetX = 66;
+      } else if (card.portraits.length >= 2) {
+        card.portraits.slice(0, 2).forEach((snap, pIdx) => {
+          drawCanvasPortrait(ctx, {
+            cx: cx + 48 + pIdx * 36,
+            cy: cy + 84,
+            radius: 24,
+            img: loadedPortraits.get(snap.id) ?? null,
+            name: snap.name,
+            borderColor: card.accent,
+            bgColor: p.bg,
+            textColor: p.textStrong,
+            accentColor: snap.nameColor,
+            grayscale: !snap.alive,
+          });
+        });
+        textOffsetX = 98;
+      }
+
+      ctx.textAlign = 'left';
       ctx.fillStyle = p.textStrong;
-      ctx.font = `bold ${Math.round(22 * displayScale)}px ${displayFont}`;
+      ctx.font = `bold ${Math.round(21 * displayScale)}px ${displayFont}`;
       const nextY = wrapCanvasText(
         ctx,
         card.primary,
-        cx + 24,
+        cx + 24 + textOffsetX,
         cy + 76,
-        cw - 48,
-        Math.round(29 * displayScale) + 3,
+        cw - 48 - textOffsetX,
+        Math.round(27 * displayScale) + 3,
         2
       );
 
       ctx.fillStyle = isLight ? p.textSecondary : p.textMuted;
-      ctx.font = `${Math.round(17 * sansScale)}px ${sansFont}`;
-      wrapCanvasText(ctx, card.body, cx + 24, nextY + 12, cw - 48, 25, 4);
+      ctx.font = `${Math.round(16 * sansScale)}px ${sansFont}`;
+      wrapCanvasText(ctx, card.body, cx + 24, Math.max(nextY + 12, cy + 128), cw - 48, 24, 4);
     });
 
     // Optional Blood Moon / Gamemaker Chronicles strip
@@ -462,7 +700,7 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
       currentSectionY += stripH + 24;
     }
 
-    // Bottom Awards strip
+    // Bottom Awards strip (with winner mini-portraits)
     const awardsY = currentSectionY + 6;
     ctx.strokeStyle = p.border;
     ctx.lineWidth = 1.5;
@@ -471,6 +709,7 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
     ctx.lineTo(1124, awardsY);
     ctx.stroke();
 
+    ctx.textAlign = 'left';
     ctx.fillStyle = p.accent;
     ctx.font = `bold ${Math.round(18 * displayScale)}px ${displayFont}`;
     ctx.fillText('HONORABLE MENTIONS & CAPITOL AWARDS', 76, awardsY + 42);
@@ -484,19 +723,50 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
       ctx.lineWidth = 1;
       ctx.stroke();
 
+      const leadWinner = award.winners[0];
+      const leadSnap = leadWinner
+        ? story.resolveSnap(leadWinner.tributeId, leadWinner.tributeName)
+        : null;
+
+      let awardLeftX = 96;
+      if (leadSnap) {
+        drawCanvasPortrait(ctx, {
+          cx: 106,
+          cy: ay + 23,
+          radius: 16,
+          img: loadedPortraits.get(leadSnap.id) ?? null,
+          name: leadSnap.name,
+          borderColor: p.accent,
+          bgColor: p.bg,
+          textColor: p.textStrong,
+          accentColor: leadSnap.nameColor,
+          grayscale: !leadSnap.alive,
+        });
+        awardLeftX = 134;
+      }
+
+      ctx.textAlign = 'left';
       ctx.fillStyle = p.textStrong;
       ctx.font = `bold ${Math.round(17 * sansScale)}px ${sansFont}`;
       const labelText = `${award.name}:`;
-      ctx.fillText(labelText, 96, ay + 29);
+      ctx.fillText(labelText, awardLeftX, ay + 29);
 
-      const labelW = Math.min(340, Math.max(250, ctx.measureText(labelText).width + 22));
+      const labelW = Math.min(340, Math.max(240, ctx.measureText(labelText).width + 20));
       const winnersText = award.winners
         .slice(0, 2)
         .map((w) => `${w.tributeName} (${w.headlineStat})`)
         .join(', ');
       ctx.fillStyle = p.textSecondary;
       ctx.font = `${Math.round(17 * sansScale)}px ${sansFont}`;
-      wrapCanvasText(ctx, winnersText, 96 + labelW, ay + 29, 1048 - labelW - 36, 22, 1);
+      wrapCanvasText(
+        ctx,
+        winnersText,
+        awardLeftX + labelW,
+        ay + 29,
+        1104 - (awardLeftX + labelW),
+        22,
+        1
+      );
     });
 
     // Footer edition stamp
@@ -603,22 +873,23 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
                 {story.victors.map((v) => (
                   <div
                     key={v.id}
-                    className="flex items-center gap-3 px-4 py-2.5 rounded-lg bg-[#0F1419] border border-[#2A3441] text-left"
+                    className="flex items-center gap-3.5 px-4 py-3 rounded-lg bg-[#0F1419] border border-[#D4AF37]/45 text-left"
                   >
-                    {v.avatarUrl && (
-                      <img
-                        src={v.avatarUrl}
-                        alt={v.name}
-                        className="w-10 h-10 rounded-full object-cover border border-[#D4AF37]/60"
-                      />
-                    )}
+                    <TributeAvatar
+                      src={v.avatarUrl}
+                      name={v.name}
+                      nameColor={v.nameColor}
+                      size="md"
+                      showFallback
+                      className="ring-2 ring-[#D4AF37]/70"
+                    />
                     <div>
                       <div className="text-sm font-bold text-[#F8FAFC]">
                         {v.name}{' '}
                         <span className="text-xs font-mono text-[#D4AF37]">D{v.district}</span>
                       </div>
                       <div className="text-xs font-mono tabular-nums text-[#94A3B8]">
-                        {v.kills} {v.kills === 1 ? 'kill' : 'kills'} · {v.weaponName} · Pop{' '}
+                        {v.kills} {v.kills === 1 ? 'kill' : 'kills'} · {v.powerName ?? v.weaponName} · Pop{' '}
                         {v.popularity}
                         {v.trainingScore !== undefined ? ` · Score ${v.trainingScore}/12` : ''}
                       </div>
@@ -637,18 +908,29 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
           {/* 4-Panel Newspaper Feature Columns */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Top Killer */}
-            <div className="bg-[#181F26] border border-[#2A3441] rounded-xl p-5 space-y-2">
+            <div className="bg-[#181F26] border border-[#2A3441] rounded-xl p-5 space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#F87171]">
                 <Swords className="w-4 h-4" />
                 <span>Deadliest Contender</span>
               </div>
               {story.topKiller ? (
                 <>
-                  <div className="font-display text-lg font-bold text-[#F8FAFC]">
-                    {story.topKiller.name}{' '}
-                    <span className="text-xs font-mono text-[#94A3B8]">
-                      (D{story.topKiller.district}) · {story.topKiller.kills} Kills
-                    </span>
+                  <div className="flex items-center gap-3">
+                    <TributeAvatar
+                      src={story.topKiller.avatarUrl}
+                      name={story.topKiller.name}
+                      nameColor={story.topKiller.nameColor}
+                      size="sm"
+                      grayscale={!story.topKiller.alive}
+                      showFallback
+                      className="ring-1 ring-[#F87171]/70 shrink-0"
+                    />
+                    <div className="font-display text-lg font-bold text-[#F8FAFC] leading-tight">
+                      {story.topKiller.name}{' '}
+                      <span className="text-xs font-mono text-[#94A3B8]">
+                        (D{story.topKiller.district}) · {story.topKiller.kills} Kills
+                      </span>
+                    </div>
                   </div>
                   <p className="text-xs text-[#94A3B8] leading-relaxed">
                     Claimed the lives of{' '}
@@ -666,18 +948,31 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
             </div>
 
             {/* Biggest Betrayal */}
-            <div className="bg-[#181F26] border border-[#2A3441] rounded-xl p-5 space-y-2">
+            <div className="bg-[#181F26] border border-[#2A3441] rounded-xl p-5 space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#F59E0B]">
                 <Skull className="w-4 h-4" />
                 <span>Most Shocking Betrayal</span>
               </div>
               {story.biggestBetrayal ? (
                 <>
-                  <div className="font-display text-lg font-bold text-[#F8FAFC]">
-                    {story.biggestBetrayal.betrayerName}{' '}
-                    <span className="text-xs font-mono text-[#94A3B8]">
-                      · {story.biggestBetrayal.phaseLabel}
-                    </span>
+                  <div className="flex items-center gap-3">
+                    {story.betrayerSnap && (
+                      <TributeAvatar
+                        src={story.betrayerSnap.avatarUrl}
+                        name={story.betrayerSnap.name}
+                        nameColor={story.betrayerSnap.nameColor}
+                        size="sm"
+                        grayscale={!story.betrayerSnap.alive}
+                        showFallback
+                        className="ring-1 ring-[#F59E0B]/70 shrink-0"
+                      />
+                    )}
+                    <div className="font-display text-lg font-bold text-[#F8FAFC] leading-tight">
+                      {story.biggestBetrayal.betrayerName}{' '}
+                      <span className="text-xs font-mono text-[#94A3B8]">
+                        · {story.biggestBetrayal.phaseLabel}
+                      </span>
+                    </div>
                   </div>
                   <p className="text-xs text-[#94A3B8] leading-relaxed">
                     {story.biggestBetrayal.summary}
@@ -691,15 +986,43 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
             </div>
 
             {/* Greatest Romance / Scandal */}
-            <div className="bg-[#181F26] border border-[#2A3441] rounded-xl p-5 space-y-2">
+            <div className="bg-[#181F26] border border-[#2A3441] rounded-xl p-5 space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#F472B6]">
                 <Heart className="w-4 h-4" />
                 <span>Greatest Romance & Scandal</span>
               </div>
               {story.topRomance ? (
                 <>
-                  <div className="font-display text-lg font-bold text-[#F8FAFC]">
-                    {story.topRomance.tributeAName} &amp; {story.topRomance.tributeBName}
+                  <div className="flex items-center gap-3">
+                    {(story.romanceASnap || story.romanceBSnap) && (
+                      <div className="flex items-center -space-x-2 shrink-0">
+                        {story.romanceASnap && (
+                          <TributeAvatar
+                            src={story.romanceASnap.avatarUrl}
+                            name={story.romanceASnap.name}
+                            nameColor={story.romanceASnap.nameColor}
+                            size="sm"
+                            grayscale={!story.romanceASnap.alive}
+                            showFallback
+                            className="ring-2 ring-[#181F26]"
+                          />
+                        )}
+                        {story.romanceBSnap && (
+                          <TributeAvatar
+                            src={story.romanceBSnap.avatarUrl}
+                            name={story.romanceBSnap.name}
+                            nameColor={story.romanceBSnap.nameColor}
+                            size="sm"
+                            grayscale={!story.romanceBSnap.alive}
+                            showFallback
+                            className="ring-2 ring-[#181F26]"
+                          />
+                        )}
+                      </div>
+                    )}
+                    <div className="font-display text-lg font-bold text-[#F8FAFC] leading-tight">
+                      {story.topRomance.tributeAName} &amp; {story.topRomance.tributeBName}
+                    </div>
                   </div>
                   <p className="text-xs text-[#94A3B8] leading-relaxed">
                     Sparked on {story.topRomance.startedPhaseLabel}
@@ -810,20 +1133,39 @@ export const VisualStoryRecapModal: React.FC<VisualStoryRecapModalProps> = ({
                 <span>Capitol Awards Digest</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {story.topTrophies.map((award) => (
-                  <div
-                    key={award.id}
-                    className="p-3 rounded-lg bg-[#0F1419] border border-[#2A3441] space-y-1"
-                  >
-                    <div className="text-xs font-bold text-[#FDE68A]">{award.name}</div>
-                    <div className="text-xs text-[#CBD5E1]">
-                      {award.winners
-                        .slice(0, 2)
-                        .map((w) => `${w.tributeName} (${w.headlineStat})`)
-                        .join(', ')}
+                {story.topTrophies.map((award) => {
+                  const leadWinner = award.winners[0];
+                  const leadSnap = leadWinner
+                    ? story.resolveSnap(leadWinner.tributeId, leadWinner.tributeName)
+                    : null;
+                  return (
+                    <div
+                      key={award.id}
+                      className="p-3 rounded-lg bg-[#0F1419] border border-[#2A3441] flex items-center gap-3"
+                    >
+                      {leadSnap && (
+                        <TributeAvatar
+                          src={leadSnap.avatarUrl}
+                          name={leadSnap.name}
+                          nameColor={leadSnap.nameColor}
+                          size="xs"
+                          grayscale={!leadSnap.alive}
+                          showFallback
+                          className="shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="text-xs font-bold text-[#FDE68A] truncate">{award.name}</div>
+                        <div className="text-xs text-[#CBD5E1] truncate">
+                          {award.winners
+                            .slice(0, 2)
+                            .map((w) => `${w.tributeName} (${w.headlineStat})`)
+                            .join(', ')}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

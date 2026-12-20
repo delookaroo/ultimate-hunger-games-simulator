@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRight,
   Building2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   CloudFog,
   CloudLightning,
@@ -11,6 +14,7 @@ import {
   Droplets,
   Flame,
   Heart,
+  History,
   Landmark,
   Layers,
   Leaf,
@@ -19,6 +23,9 @@ import {
   Minimize2,
   Moon,
   Mountain,
+  Pause,
+  Play,
+  RotateCcw,
   Skull,
   Snowflake,
   Sparkles,
@@ -68,6 +75,12 @@ interface LiveArenaMapProps {
   tributeGlowsById?: Map<string, TributeGlowColor[]>;
   startGlowsById?: Map<string, TributeGlowColor[]>;
   onInspectTribute?: (tributeId: string, snapshot?: TributeSnapshot) => void;
+  /** Full simulation pages up to current point to power Map Movement Replay & cumulative Kill Markers */
+  allPages?: SimulationPage[];
+  /** Current page index in allPages (live mode respects no-spoilers up to this index) */
+  currentPageIndex?: number;
+  /** When true (e.g. on Results page), opens directly in full-match Map Replay mode */
+  replayOnlyMode?: boolean;
 }
 
 const COMPACT_TRIBUTE_LIMIT = 6;
@@ -308,22 +321,185 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
   tributeGlowsById,
   startGlowsById,
   onInspectTribute,
+  allPages,
+  currentPageIndex,
+  replayOnlyMode = false,
 }) => {
   // Open by default showing Start-of-Phase positions (zero spoilers)
   const [expanded, setExpanded] = useState(true);
   const [phaseViewMode, setPhaseViewMode] = useState<'start' | 'end'>('start');
   const [showAllTributes, setShowAllTributes] = useState(false);
+  const [replayMode, setReplayMode] = useState(Boolean(replayOnlyMode));
+  const [replayIndex, setReplayIndex] = useState(0);
+  const [replayPlaying, setReplayPlaying] = useState(false);
+  const [showKillMarkers, setShowKillMarkers] = useState(true);
+  const [expandedKillRegions, setExpandedKillRegions] = useState<Record<string, boolean>>({});
 
-  const activeRoster =
-    phaseViewMode === 'start' && startRoster ? startRoster : roster;
-  const activeTeams =
-    phaseViewMode === 'start' && startTeams ? startTeams : teams;
-  const activeGlowsById =
-    phaseViewMode === 'start' ? startGlowsById : tributeGlowsById;
-  const activeBiomeOverlay =
-    phaseViewMode === 'start' && startBiomeMapOverlay
-      ? startBiomeMapOverlay
-      : biomeMapOverlay;
+  // Arena pages eligible for map replay & kill marker history (strictly <= currentPageIndex in live view)
+  const arenaTimelinePages = useMemo(() => {
+    if (!allPages || allPages.length === 0) return [];
+    const maxIdx =
+      replayOnlyMode || currentPageIndex === undefined
+        ? allPages.length - 1
+        : Math.min(currentPageIndex, allPages.length - 1);
+    return allPages
+      .slice(0, maxIdx + 1)
+      .filter(
+        (p) =>
+          p.kind !== 'training' &&
+          p.kind !== 'fallen' &&
+          p.kind !== 'results'
+      );
+  }, [allPages, currentPageIndex, replayOnlyMode]);
+
+  const canReplay = arenaTimelinePages.length >= 2;
+  const isReplaying = (replayOnlyMode || replayMode) && arenaTimelinePages.length > 0;
+  const safeReplayIndex = Math.max(
+    0,
+    Math.min(replayIndex, Math.max(0, arenaTimelinePages.length - 1))
+  );
+
+  // Stop replay playback if we exit replay mode or reach the final frame
+  useEffect(() => {
+    if (!replayPlaying || !isReplaying) return;
+    if (safeReplayIndex >= arenaTimelinePages.length - 1) {
+      setReplayPlaying(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setReplayIndex((idx) => Math.min(idx + 1, arenaTimelinePages.length - 1));
+    }, 1300);
+    return () => window.clearTimeout(timer);
+  }, [replayPlaying, isReplaying, safeReplayIndex, arenaTimelinePages.length]);
+
+  const replayPage = isReplaying ? arenaTimelinePages[safeReplayIndex] : undefined;
+  const prevReplayPage =
+    isReplaying && safeReplayIndex > 0
+      ? arenaTimelinePages[safeReplayIndex - 1]
+      : undefined;
+
+  const effectiveWeather: PageWeatherState | undefined = isReplaying
+    ? replayPage?.activeWeather ??
+      (replayPage?.kind === 'bloodbath'
+        ? {
+            hazardName: 'The Bloodbath',
+            hazardLocation: 'cornucopia',
+            hazardLocations: ['cornucopia'],
+            hazardEventId: 'bloodbath',
+          }
+        : undefined)
+    : activeWeather;
+
+  const effectiveKaijuState = isReplaying ? replayPage?.kaijuMapState : kaijuMapState;
+  const prevKaijuState = isReplaying
+    ? prevReplayPage?.kaijuMapState
+    : arenaTimelinePages.length >= 2
+    ? arenaTimelinePages[arenaTimelinePages.length - 2]?.kaijuMapState
+    : undefined;
+
+  const activeRoster = isReplaying
+    ? replayPage?.rosterSnapshot ?? roster
+    : phaseViewMode === 'start' && startRoster
+    ? startRoster
+    : roster;
+  const activeTeams = isReplaying
+    ? replayPage?.teamsSnapshot ?? []
+    : phaseViewMode === 'start' && startTeams
+    ? startTeams
+    : teams;
+  const activeGlowsById = isReplaying
+    ? undefined
+    : phaseViewMode === 'start'
+    ? startGlowsById
+    : tributeGlowsById;
+  const activeBiomeOverlay = isReplaying
+    ? replayPage?.biomeMapOverlay
+    : phaseViewMode === 'start' && startBiomeMapOverlay
+    ? startBiomeMapOverlay
+    : biomeMapOverlay;
+
+  // Movement trail comparison: where each living tribute was immediately before this snapshot
+  const movedFromById = useMemo(() => {
+    const map = new Map<string, LocationId>();
+    const prevList = isReplaying
+      ? prevReplayPage?.rosterSnapshot ?? replayPage?.startRosterSnapshot
+      : phaseViewMode === 'end'
+      ? startRoster
+      : arenaTimelinePages.length >= 2
+      ? arenaTimelinePages[arenaTimelinePages.length - 2]?.rosterSnapshot
+      : undefined;
+    if (!prevList) return map;
+    const prevLocMap = new Map(prevList.map((t) => [t.id, t.location]));
+    for (const t of activeRoster) {
+      if (!t.alive) continue;
+      const prevLoc = prevLocMap.get(t.id);
+      if (prevLoc && prevLoc !== t.location) {
+        map.set(t.id, prevLoc);
+      }
+    }
+    return map;
+  }, [isReplaying, prevReplayPage, replayPage, phaseViewMode, startRoster, arenaTimelinePages, activeRoster]);
+
+  // Cumulative sector kill markers up through the currently inspected/replayed phase (zero spoilers in Start of Phase!)
+  const sectorKillsByLoc = useMemo(() => {
+    const byLoc: Record<
+      LocationId,
+      {
+        id: string;
+        name: string;
+        district: number;
+        phaseTitle: string;
+        cause: string;
+        isThisPhase: boolean;
+      }[]
+    > = {
+      cornucopia: [],
+      forest: [],
+      field: [],
+      lake: [],
+    };
+    if (arenaTimelinePages.length === 0) return byLoc;
+
+    const cutoffIdx = isReplaying
+      ? safeReplayIndex
+      : phaseViewMode === 'start'
+      ? arenaTimelinePages.length - 2
+      : arenaTimelinePages.length - 1;
+
+    if (cutoffIdx < 0) return byLoc;
+
+    const recordedDeadIds = new Set<string>();
+    for (let i = 0; i <= cutoffIdx; i++) {
+      const p = arenaTimelinePages[i];
+      for (const t of p.rosterSnapshot) {
+        if (!t.alive && !recordedDeadIds.has(t.id)) {
+          recordedDeadIds.add(t.id);
+          const loc: LocationId =
+            t.location === 'cornucopia' ||
+            t.location === 'forest' ||
+            t.location === 'field' ||
+            t.location === 'lake'
+              ? t.location
+              : 'cornucopia';
+          byLoc[loc].push({
+            id: t.id,
+            name: t.name,
+            district: t.district,
+            phaseTitle: p.title,
+            cause: t.causeOfDeath ?? 'Eliminated',
+            isThisPhase: i === cutoffIdx,
+          });
+        }
+      }
+    }
+    return byLoc;
+  }, [arenaTimelinePages, isReplaying, safeReplayIndex, phaseViewMode]);
+
+  const totalKillMarkers =
+    sectorKillsByLoc.cornucopia.length +
+    sectorKillsByLoc.forest.length +
+    sectorKillsByLoc.field.length +
+    sectorKillsByLoc.lake.length;
 
   const living = activeRoster.filter((t) => t.alive);
   const theme = getArenaTheme(arenaThemeId);
@@ -336,14 +512,14 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
     Icon: React.ComponentType<{ className?: string }>;
     color: string;
   }[] = [];
-  if (activeWeather?.isBloodMoon) {
+  if (effectiveWeather?.isBloodMoon) {
     weatherLabels.push({
       label: 'Blood Moon',
       Icon: Moon,
       color: 'text-[#F87171]',
     });
   }
-  if (activeWeather?.isThunderstorm) {
+  if (effectiveWeather?.isThunderstorm) {
     const stormLabel =
       theme.id === 'tundra'
         ? 'Hailstorm'
@@ -362,7 +538,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
       Icon: isSnowStorm ? Snowflake : CloudLightning,
       color: isSnowStorm ? 'text-[#BAE6FD]' : 'text-[#F59E0B]',
     });
-  } else if (activeWeather?.isRaining) {
+  } else if (effectiveWeather?.isRaining) {
     const rainLabel =
       theme.id === 'tundra' || theme.id === 'alpine'
         ? 'Snowfall'
@@ -380,33 +556,33 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
       color: isSnow ? 'text-[#E0F2FE]' : theme.id === 'volcano' ? 'text-[#FB923C]' : 'text-[#38BDF8]',
     });
   }
-  if (activeWeather?.isHeatwave) {
+  if (effectiveWeather?.isHeatwave) {
     weatherLabels.push({
       label: 'Heatwave',
       Icon: Sun,
       color: 'text-[#FB923C]',
     });
   }
-  if (activeWeather?.isFreezingNight) {
+  if (effectiveWeather?.isFreezingNight) {
     weatherLabels.push({
       label: 'Freezing Night',
       Icon: Snowflake,
       color: 'text-[#7DD3FC]',
     });
   }
-  if (activeWeather?.isFoggy) {
+  if (effectiveWeather?.isFoggy) {
     weatherLabels.push({
       label: 'Dense Fog (½ Encounters)',
       Icon: CloudFog,
       color: 'text-[#CBD5E1]',
     });
   }
-  if (activeWeather?.hazardName) {
-    const labelText = activeWeather.isFinalEvent
-      ? `Final Event: ${activeWeather.hazardName}`
-      : activeWeather.hazardLocation
-      ? `Event: ${activeWeather.hazardName} (${getThemeLocationLabel(arenaThemeId, activeWeather.hazardLocation)})`
-      : `Event: ${activeWeather.hazardName}`;
+  if (effectiveWeather?.hazardName) {
+    const labelText = effectiveWeather.isFinalEvent
+      ? `Final Event: ${effectiveWeather.hazardName}`
+      : effectiveWeather.hazardLocation
+      ? `Event: ${effectiveWeather.hazardName} (${getThemeLocationLabel(arenaThemeId, effectiveWeather.hazardLocation)})`
+      : `Event: ${effectiveWeather.hazardName}`;
     weatherLabels.push({
       label: labelText,
       Icon: Flame,
@@ -419,10 +595,10 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
   return (
     <div
       className={`relative overflow-hidden ${palette.shellTint} border rounded-xl p-4 space-y-3 ${
-        activeWeather?.isBloodMoon ? 'border-[#EF4444]/65' : 'border-[#2A3441]'
+        effectiveWeather?.isBloodMoon ? 'border-[#EF4444]/65' : 'border-[#2A3441]'
       }`}
     >
-      {activeWeather?.isBloodMoon && (
+      {effectiveWeather?.isBloodMoon && (
         <div
           className="pointer-events-none absolute inset-0"
           style={{
@@ -432,7 +608,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
         />
       )}
       <WeatherOverlay
-        activeWeather={activeWeather}
+        activeWeather={effectiveWeather}
         arenaThemeId={arenaThemeId}
         variant="map"
       />
@@ -449,10 +625,10 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
             ) : (
               <ChevronDown className="w-4 h-4 text-[#D4AF37]" />
             )}
-            <span>Live Arena Map</span>
+            <span>{replayOnlyMode ? 'Arena Map Replay' : 'Live Arena Map'}</span>
           </button>
 
-          {expanded && (
+          {expanded && !replayOnlyMode && !isReplaying && (
             <div
               role="group"
               aria-label="Live Arena Map phase timing"
@@ -485,6 +661,48 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                 End of Phase
               </button>
             </div>
+          )}
+
+          {expanded && !replayOnlyMode && canReplay && (
+            <button
+              type="button"
+              onClick={() => {
+                if (replayMode) {
+                  setReplayPlaying(false);
+                  setReplayMode(false);
+                } else {
+                  setReplayIndex(Math.max(0, arenaTimelinePages.length - 1));
+                  setReplayMode(true);
+                }
+              }}
+              aria-pressed={replayMode}
+              title="Scrub and replay tribute movements, Kaiju paths, and sector kills across past phases"
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                replayMode
+                  ? 'bg-[#38BDF8]/20 border-[#38BDF8] text-[#BAE6FD]'
+                  : 'bg-[#0F1419]/80 border-[#2A3441] text-[#CBD5E1] hover:border-[#D4AF37]/60 hover:text-[#F8FAFC]'
+              }`}
+            >
+              <History className="w-3 h-3" />
+              <span>{replayMode ? 'Exit Replay' : 'Replay Movement'}</span>
+            </button>
+          )}
+
+          {expanded && totalKillMarkers > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowKillMarkers((v) => !v)}
+              aria-pressed={showKillMarkers}
+              title="Toggle sector kill markers showing where tributes fell"
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                showKillMarkers
+                  ? 'bg-[#EF4444]/15 border-[#EF4444]/60 text-[#FCA5A5]'
+                  : 'bg-[#0F1419]/80 border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC]'
+              }`}
+            >
+              <Skull className="w-3 h-3" />
+              <span>Kill Markers ({totalKillMarkers})</span>
+            </button>
           )}
 
           {expanded && hasTruncatedRegion && (
@@ -544,6 +762,116 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
           )}
         </div>
       </div>
+
+      {/* Interactive Movement Replay Scrubber Bar */}
+      {expanded && isReplaying && replayPage && (
+        <div className="relative z-10 rounded-lg border border-[#38BDF8]/40 bg-[#0F1419]/90 px-3.5 py-2.5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setReplayPlaying(false);
+                  setReplayIndex(0);
+                }}
+                disabled={safeReplayIndex === 0}
+                title="Jump to start (Bloodbath)"
+                aria-label="Restart map replay"
+                className="p-1.5 rounded-md border border-[#2A3441] bg-[#181F26] text-[#CBD5E1] hover:border-[#D4AF37]/60 disabled:opacity-40 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setReplayPlaying(false);
+                  setReplayIndex((i) => Math.max(0, i - 1));
+                }}
+                disabled={safeReplayIndex === 0}
+                title="Previous phase"
+                aria-label="Previous replay phase"
+                className="p-1.5 rounded-md border border-[#2A3441] bg-[#181F26] text-[#CBD5E1] hover:border-[#D4AF37]/60 disabled:opacity-40 cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (safeReplayIndex >= arenaTimelinePages.length - 1) {
+                    setReplayIndex(0);
+                    setReplayPlaying(true);
+                  } else {
+                    setReplayPlaying((v) => !v);
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-md border text-xs font-semibold transition-colors cursor-pointer ${
+                  replayPlaying
+                    ? 'bg-[#10B981]/20 border-[#10B981] text-[#6EE7B7]'
+                    : 'bg-[#D4AF37] border-[#D4AF37] text-[#0F1419] hover:bg-[#E2C04F]'
+                }`}
+              >
+                {replayPlaying ? (
+                  <>
+                    <Pause className="w-3.5 h-3.5" />
+                    <span>Pause</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3.5 h-3.5" />
+                    <span>{safeReplayIndex >= arenaTimelinePages.length - 1 ? 'Replay' : 'Play'}</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setReplayPlaying(false);
+                  setReplayIndex((i) => Math.min(arenaTimelinePages.length - 1, i + 1));
+                }}
+                disabled={safeReplayIndex >= arenaTimelinePages.length - 1}
+                title="Next phase"
+                aria-label="Next replay phase"
+                className="p-1.5 rounded-md border border-[#2A3441] bg-[#181F26] text-[#CBD5E1] hover:border-[#D4AF37]/60 disabled:opacity-40 cursor-pointer"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+              <span className="font-semibold text-[#F8FAFC]">{replayPage.title}</span>
+              <span aria-hidden="true" className="text-[#475569]">·</span>
+              <span className="font-mono tabular-nums text-[#38BDF8]">
+                Step {safeReplayIndex + 1}/{arenaTimelinePages.length}
+              </span>
+              <span aria-hidden="true" className="text-[#475569]">·</span>
+              <span className="font-mono tabular-nums text-[#94A3B8]">
+                {living.length} alive
+              </span>
+              {movedFromById.size > 0 && (
+                <>
+                  <span aria-hidden="true" className="text-[#475569]">·</span>
+                  <span className="font-mono tabular-nums text-[#6EE7B7]">
+                    {movedFromById.size} moved
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <input
+            type="range"
+            aria-label="Map movement replay timeline"
+            min={0}
+            max={Math.max(0, arenaTimelinePages.length - 1)}
+            value={safeReplayIndex}
+            onChange={(e) => {
+              setReplayPlaying(false);
+              setReplayIndex(Number(e.target.value));
+            }}
+            className="w-full accent-[#D4AF37] cursor-pointer"
+          />
+        </div>
+      )}
 
       {/* 4-Region Tactical Grid */}
       {expanded && (
@@ -617,11 +945,11 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
               const teamsInRegion = activeTeams.filter((tm) => tm.location === reg.id);
               const solosInRegion = inRegion.filter((t) => !t.teamLeaderName);
               const isFinalOuterHazard =
-                Boolean(activeWeather?.isFinalEvent) && reg.id !== 'cornucopia';
+                Boolean(effectiveWeather?.isFinalEvent) && reg.id !== 'cornucopia';
               const isHazard =
                 isFinalOuterHazard ||
-                activeWeather?.hazardLocation === reg.id ||
-                Boolean(activeWeather?.hazardLocations?.includes(reg.id));
+                effectiveWeather?.hazardLocation === reg.id ||
+                Boolean(effectiveWeather?.hazardLocations?.includes(reg.id));
               const isSelected = selectedRegion === reg.id;
               const regionLabel = theme.locationLabels[reg.id];
               const regionDesc = theme.locationDescriptions[reg.id];
@@ -629,13 +957,30 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
               const accentCls = palette.regionAccents[reg.id] ?? reg.accent;
 
               const hasGodzilla = Boolean(
-                kaijuMapState?.godzillaAlive && kaijuMapState.godzillaLocation === reg.id
+                effectiveKaijuState?.godzillaAlive && effectiveKaijuState.godzillaLocation === reg.id
               );
+              const godzillaMovedFrom =
+                hasGodzilla &&
+                prevKaijuState?.godzillaAlive &&
+                prevKaijuState.godzillaLocation &&
+                prevKaijuState.godzillaLocation !== reg.id
+                  ? theme.locationLabels[prevKaijuState.godzillaLocation]
+                  : null;
               const hasGuestKaiju = Boolean(
-                kaijuMapState?.guestKaiju && kaijuMapState.guestKaiju.location === reg.id
+                effectiveKaijuState?.guestKaiju && effectiveKaijuState.guestKaiju.location === reg.id
               );
+              const guestKaijuMovedFrom =
+                hasGuestKaiju &&
+                prevKaijuState?.guestKaiju &&
+                prevKaijuState.guestKaiju.name === effectiveKaijuState?.guestKaiju?.name &&
+                prevKaijuState.guestKaiju.location !== reg.id
+                  ? theme.locationLabels[prevKaijuState.guestKaiju.location]
+                  : null;
               const hasKaijuThreat = hasGodzilla || hasGuestKaiju;
               const isTitanClashZone = hasGodzilla && hasGuestKaiju;
+              const sectorKills = sectorKillsByLoc[reg.id] ?? [];
+              const thisPhaseSectorKills = sectorKills.filter((k) => k.isThisPhase).length;
+              const arrivalsCount = inRegion.filter((t) => movedFromById.has(t.id)).length;
 
               const primaryRingBorder = isTitanClashZone
                 ? 'border-[#38BDF8]/80'
@@ -722,33 +1067,52 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                       {regionDesc}
                     </div>
 
-                    {isHazard && activeWeather?.hazardName && (
+                    {isHazard && effectiveWeather?.hazardName && (
                       <div className="mt-1 text-[11px] font-semibold text-[#FCA5A5] truncate">
-                        Active: {activeWeather.hazardName}
+                        Active: {effectiveWeather.hazardName}
                       </div>
                     )}
 
                     {hasKaijuThreat && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         {hasGodzilla && (
-                          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#0284C7]/25 border border-[#38BDF8]/75 text-[10px] font-mono font-bold text-[#7DD3FC]">
+                          <div
+                            title={
+                              godzillaMovedFrom
+                                ? `Godzilla moved here from ${godzillaMovedFrom}`
+                                : 'Godzilla occupies this sector'
+                            }
+                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#0284C7]/25 border border-[#38BDF8]/75 text-[10px] font-mono font-bold text-[#7DD3FC]"
+                          >
                             <span className="relative flex h-2 w-2 shrink-0">
                               <span className="kaiju-beacon-ping absolute inline-flex h-full w-full rounded-full bg-[#38BDF8]" />
                               <span className="relative inline-flex rounded-full h-2 w-2 bg-[#7DD3FC]" />
                             </span>
                             <Flame className="w-3 h-3 text-[#38BDF8] shrink-0" />
-                            <span>GODZILLA · SEISMIC ZONE</span>
+                            <span>
+                              GODZILLA{godzillaMovedFrom ? ` ← ${godzillaMovedFrom}` : ' · SEISMIC ZONE'}
+                            </span>
                           </div>
                         )}
 
-                        {hasGuestKaiju && kaijuMapState?.guestKaiju && (
-                          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#EA580C]/25 border border-[#FB923C]/75 text-[10px] font-mono font-bold text-[#FDBA74]">
+                        {hasGuestKaiju && effectiveKaijuState?.guestKaiju && (
+                          <div
+                            title={
+                              guestKaijuMovedFrom
+                                ? `${effectiveKaijuState.guestKaiju.name} moved here from ${guestKaijuMovedFrom}`
+                                : `${effectiveKaijuState.guestKaiju.name} occupies this sector`
+                            }
+                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#EA580C]/25 border border-[#FB923C]/75 text-[10px] font-mono font-bold text-[#FDBA74]"
+                          >
                             <span className="relative flex h-2 w-2 shrink-0">
                               <span className="kaiju-beacon-ping absolute inline-flex h-full w-full rounded-full bg-[#FB923C]" />
                               <span className="relative inline-flex rounded-full h-2 w-2 bg-[#FDBA74]" />
                             </span>
                             <Flame className="w-3 h-3 text-[#FB923C] shrink-0" />
-                            <span>KAIJU: {kaijuMapState.guestKaiju.name.toUpperCase()}</span>
+                            <span>
+                              KAIJU: {effectiveKaijuState.guestKaiju.name.toUpperCase()}
+                              {guestKaijuMovedFrom ? ` ← ${guestKaijuMovedFrom}` : ''}
+                            </span>
                           </div>
                         )}
                       </div>
@@ -801,7 +1165,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                     );
                   })()}
 
-                  <div className="mt-1.5 text-[11px] text-[#94A3B8] font-mono tabular-nums">
+                  <div className="mt-1.5 text-[11px] text-[#94A3B8] font-mono tabular-nums flex flex-wrap items-center gap-x-1">
                     {teamsInRegion.length > 0 && (
                       <span>
                         {teamsInRegion.length}{' '}
@@ -809,7 +1173,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                       </span>
                     )}
                     {teamsInRegion.length > 0 && solosInRegion.length > 0 && (
-                      <span className="mx-1 text-[#475569]">·</span>
+                      <span className="text-[#475569]">·</span>
                     )}
                     {solosInRegion.length > 0 && (
                       <span>
@@ -820,6 +1184,14 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                     {inRegion.length === 0 && (
                       <span className="text-[#475569]">Empty</span>
                     )}
+                    {arrivalsCount > 0 && (
+                      <>
+                        <span className="text-[#475569]">·</span>
+                        <span className="text-[#6EE7B7]">
+                          {arrivalsCount} arrived
+                        </span>
+                      </>
+                    )}
                   </div>
 
                   {inRegion.length > 0 && (
@@ -827,19 +1199,28 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                       {displayedTributes.map((t) => {
                         const glowColors = activeGlowsById?.get(t.id) ?? [];
                         const activeColor = t.teamColor ?? t.nameColor;
+                        const movedFrom = movedFromById.get(t.id);
+                        const movedFromLabel = movedFrom
+                          ? theme.locationLabels[movedFrom]
+                          : null;
                         const cardGlow = getCardGlowPresentation(glowColors, {
-                          neutralClass: 'border-[#2A3441]/80 bg-[#131920]/85',
+                          neutralClass: movedFrom
+                            ? 'border-[#10B981]/55 bg-[#10B981]/[0.08]'
+                            : 'border-[#2A3441]/80 bg-[#131920]/85',
                           tributeColor: activeColor,
                         });
                         const avatarGlow = getAvatarGlowPresentation(glowColors, {
                           tributeColor: activeColor,
                         });
-                        const tooltip = formatGlowTooltip(
+                        const baseTooltip = formatGlowTooltip(
                           t.name,
                           t.district,
                           glowColors,
                           false
                         );
+                        const tooltip = movedFromLabel
+                          ? `${baseTooltip} · Moved from ${movedFromLabel}`
+                          : baseTooltip;
                         return (
                           <span
                             key={t.id}
@@ -883,6 +1264,14 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                             >
                               {t.name}
                             </span>
+                            {movedFromLabel && (
+                              <span
+                                className="inline-flex items-center gap-0.5 text-[9px] font-mono text-[#6EE7B7] shrink-0"
+                                aria-label={`Arrived from ${movedFromLabel}`}
+                              >
+                                <ArrowRight className="w-2.5 h-2.5" />
+                              </span>
+                            )}
                             {showAllTributes && (
                               <span className="text-[9px] font-mono text-[#94A3B8] shrink-0">
                                 D{t.district}
@@ -918,6 +1307,76 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                       )}
                     </div>
                   )}
+
+                  {/* Sector Kill Markers */}
+                  {showKillMarkers && sectorKills.length > 0 && (() => {
+                    const isKillsExpanded = Boolean(expandedKillRegions[reg.id]);
+                    const visibleKills = isKillsExpanded
+                      ? sectorKills
+                      : sectorKills.slice(-4);
+                    const hiddenKills = Math.max(0, sectorKills.length - visibleKills.length);
+                    return (
+                      <div className="mt-2.5 pt-2 border-t border-[#EF4444]/25 space-y-1">
+                        <div className="flex items-center justify-between gap-1 text-[10px] font-mono tabular-nums">
+                          <span className="inline-flex items-center gap-1 text-[#FCA5A5] font-semibold">
+                            <Skull className="w-3 h-3 text-[#EF4444] shrink-0" />
+                            {sectorKills.length} fallen here
+                          </span>
+                          {thisPhaseSectorKills > 0 && (
+                            <span className="text-[#F87171] font-bold">
+                              +{thisPhaseSectorKills} this phase
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {visibleKills.map((k) => (
+                            <span
+                              key={k.id}
+                              title={`${k.name} (D${k.district}) · ${k.phaseTitle}: ${k.cause}`}
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] border ${
+                                k.isThisPhase
+                                  ? 'bg-[#EF4444]/25 border-[#EF4444]/80 text-[#FEE2E2] font-semibold'
+                                  : 'bg-[#0F1419]/80 border-[#EF4444]/30 text-[#94A3B8]'
+                              }`}
+                            >
+                              <Skull className="w-2.5 h-2.5 text-[#EF4444] shrink-0" />
+                              <span className="truncate max-w-[84px]">{k.name}</span>
+                            </span>
+                          ))}
+                          {hiddenKills > 0 && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setExpandedKillRegions((prev) => ({
+                                  ...prev,
+                                  [reg.id]: true,
+                                }));
+                              }}
+                              className="px-1.5 py-0.5 rounded text-[10px] font-mono text-[#FCA5A5] hover:underline cursor-pointer"
+                            >
+                              +{hiddenKills} more
+                            </button>
+                          )}
+                          {isKillsExpanded && sectorKills.length > 4 && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setExpandedKillRegions((prev) => ({
+                                  ...prev,
+                                  [reg.id]: false,
+                                }));
+                              }}
+                              className="px-1.5 py-0.5 rounded text-[10px] font-mono text-[#94A3B8] hover:underline cursor-pointer"
+                            >
+                              Show less
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
                   </div>
                 </div>
               );

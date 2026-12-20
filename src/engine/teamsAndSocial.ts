@@ -1870,9 +1870,10 @@ export function buildHatedJoinSuccessText(
   } else if (context === 'defection') {
     baseText = `Seeing ${pp.poss} side outnumbered, ${pLeader.name} betrays ${pp.poss} teammates and persuades ${leaderLabel} to let ${pp.obj} switch sides and join the team ${despiteClause}!`;
   } else if (context === 'cornucopia') {
+    const hubShort = getArenaTheme(arenaThemeId).locationLabels.cornucopia.replace(/^the\s+/i, '');
     baseText = singlePersuader
-      ? `Amid the Cornucopia chaos, ${pLeader.name} persuades ${leaderLabel} to call a truce and let ${pp.obj} join ${isTargetTeam ? `${teamLeader.name}'s team (${fullTargetNames})` : 'forces'} ${despiteClause}.`
-      : `Amid the Cornucopia chaos, ${pLeader.name} persuades ${leaderLabel} to call a truce and merge ${pNames} with ${isTargetTeam ? `${teamLeader.name}'s team (${fullTargetNames})` : presentLeader.name} ${despiteClause}.`;
+      ? `Amid the ${hubShort} chaos, ${pLeader.name} persuades ${leaderLabel} to call a truce and let ${pp.obj} join ${isTargetTeam ? `${teamLeader.name}'s team (${fullTargetNames})` : 'forces'} ${despiteClause}.`
+      : `Amid the ${hubShort} chaos, ${pLeader.name} persuades ${leaderLabel} to call a truce and merge ${pNames} with ${isTargetTeam ? `${teamLeader.name}'s team (${fullTargetNames})` : presentLeader.name} ${despiteClause}.`;
   } else if (context === 'peaceful') {
     baseText = singlePersuader
       ? `${pLeader.name} approaches peacefully and persuades ${leaderLabel} to let ${pp.obj} join ${isTargetTeam ? `${teamLeader.name}'s team (${fullTargetNames})` : 'forces'} ${despiteClause}.`
@@ -7434,7 +7435,7 @@ function resolveSleepMurderWakeUpAndTrial(
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `${formatTributeNames(leavingWithBanished)} ${pv(leavingWithBanished, 'leaves', 'leave')} the Cornucopia for ${fleeDest}.`,
+          text: `${formatTributeNames(leavingWithBanished)} ${pv(leavingWithBanished, 'leaves', 'leave')} ${getThemeLocationNarrative(state.config.arenaThemeId, 'cornucopia')} for ${fleeDest}.`,
           involvedIds: leavingWithBanished.map((m) => m.id),
         });
       }
@@ -7988,7 +7989,7 @@ export function processNightBetrayalForTeam(
           logs.push({
             id: nextId('log'),
             category: 'social',
-            text: `${actor.name} leaves the Cornucopia for ${fleeDest}.`,
+            text: `${actor.name} leaves ${getThemeLocationNarrative(state.config.arenaThemeId, 'cornucopia')} for ${fleeDest}.`,
             involvedIds: [actor.id],
           });
         }
@@ -8535,7 +8536,7 @@ export function processNightBetrayalForTeam(
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `${formatTributeNames(leaving)} ${pv(leaving, 'leaves', 'leave')} the Cornucopia for ${fleeDest}.`,
+          text: `${formatTributeNames(leaving)} ${pv(leaving, 'leaves', 'leave')} ${getThemeLocationNarrative(state.config.arenaThemeId, 'cornucopia')} for ${fleeDest}.`,
           involvedIds: leavingIds,
         });
       }
@@ -8757,7 +8758,7 @@ export function processNightBetrayalForTeam(
           logs.push({
             id: nextId('log'),
             category: 'social',
-            text: `${formatTributeNames(fleeingMembers)} ${pv(fleeingMembers, 'flees', 'flee')} the Cornucopia into ${fleeDest}.`,
+            text: `${formatTributeNames(fleeingMembers)} ${pv(fleeingMembers, 'flees', 'flee')} ${getThemeLocationNarrative(state.config.arenaThemeId, 'cornucopia')} into ${fleeDest}.`,
             involvedIds: fleeingMembers.map((m) => m.id),
           });
         }
@@ -9568,7 +9569,7 @@ export function processNightBetrayalForTeam(
               logs.push({
                 id: nextId('log'),
                 category: 'social',
-                text: `${formatTributeNames(leavingGroup)} leave the Cornucopia for ${kickDest}.`,
+                text: `${formatTributeNames(leavingGroup)} ${pv(leavingGroup, 'leaves', 'leave')} ${getThemeLocationNarrative(state.config.arenaThemeId, 'cornucopia')} for ${kickDest}.`,
                 involvedIds: leavingGroup.map((m) => m.id),
               });
             }
@@ -9696,7 +9697,7 @@ export function processNightBetrayalForTeam(
               logs.push({
                 id: nextId('log'),
                 category: 'social',
-                text: `${target.name} leaves the Cornucopia for ${kickDest}.`,
+                text: `${target.name} leaves ${getThemeLocationNarrative(state.config.arenaThemeId, 'cornucopia')} for ${kickDest}.`,
                 involvedIds: [target.id],
               });
             }
@@ -9847,7 +9848,7 @@ export function processNightBetrayalForTeam(
             logs.push({
               id: nextId('log'),
               category: 'social',
-              text: `${formatTributeNames(offenders)} ${pv(offenders, 'retreats', 'retreat')} from the Cornucopia into ${banishDest}.`,
+              text: `${formatTributeNames(offenders)} ${pv(offenders, 'retreats', 'retreat')} from ${getThemeLocationNarrative(state.config.arenaThemeId, 'cornucopia')} into ${banishDest}.`,
               involvedIds: offenders.map((o) => o.id),
             });
           }
@@ -10346,7 +10347,7 @@ export function processNightBetrayalForTeam(
             logs.push({
               id: nextId('log'),
               category: 'social',
-              text: `${lpNames} ${pv(aliveLeavingPartners, 'leaves', 'leave')} the Cornucopia for ${leaveDest}.`,
+              text: `${lpNames} ${pv(aliveLeavingPartners, 'leaves', 'leave')} ${getThemeLocationNarrative(state.config.arenaThemeId, 'cornucopia')} for ${leaveDest}.`,
               involvedIds: aliveLeavingPartners.map((p) => p.id),
             });
           }
@@ -10547,7 +10548,7 @@ export function processNightBetrayalForTeam(
             logs.push({
               id: nextId('log'),
               category: 'social',
-              text: `${formatTributeNames(sparedPlotters)} ${pv(sparedPlotters, 'leaves', 'leave')} the Cornucopia for ${sparedDest}.`,
+              text: `${formatTributeNames(sparedPlotters)} ${pv(sparedPlotters, 'leaves', 'leave')} ${getThemeLocationNarrative(state.config.arenaThemeId, 'cornucopia')} for ${sparedDest}.`,
               involvedIds: sparedPlotters.map((p) => p.id),
             });
           }
@@ -10703,7 +10704,7 @@ export function processNightBetrayalForTeam(
             logs.push({
               id: nextId('log'),
               category: 'social',
-              text: `${oldLeader.name} retreats from the Cornucopia into ${banishedLeaderDest}.`,
+              text: `${oldLeader.name} retreats from ${getThemeLocationNarrative(state.config.arenaThemeId, 'cornucopia')} into ${banishedLeaderDest}.`,
               involvedIds: [oldLeader.id],
             });
           }
@@ -10863,7 +10864,7 @@ export function processNightBetrayalForTeam(
               logs.push({
                 id: nextId('log'),
                 category: 'social',
-                text: `${formatTributeNames(mutineers)} ${pv(mutineers, 'leaves', 'leave')} the Cornucopia for ${castOutDest}.`,
+                text: `${formatTributeNames(mutineers)} ${pv(mutineers, 'leaves', 'leave')} ${getThemeLocationNarrative(state.config.arenaThemeId, 'cornucopia')} for ${castOutDest}.`,
                 involvedIds: mutineers.map((m) => m.id),
               });
             }
@@ -11019,7 +11020,7 @@ export function processNightBetrayalForTeam(
               continue;
             }
             if (
-              /\b(?:pays respects|pay respects|closes .+? eyes|honors|takes over as leader|elected .* leader|scavenges|loots|claims the|leaves the Cornucopia|retreats? from the Cornucopia|stumbles|treats|bandages)\b/i.test(
+              /\b(?:pays respects|pay respects|closes .+? eyes|honors|takes over as leader|elected .* leader|scavenges|loots|claims the|leaves? .+? for |retreats? from .+? into |stumbles|treats|bandages)\b/i.test(
                 entry.text
               )
             ) {
@@ -11334,7 +11335,7 @@ function runSupplyRefusalMutiny(
           logs.push({
             id: nextId('log'),
             category: 'social',
-            text: `${evilLeader.name} retreats from the Cornucopia into ${dest}.`,
+            text: `${evilLeader.name} retreats from ${getThemeLocationNarrative(state.config.arenaThemeId, 'cornucopia')} into ${dest}.`,
             involvedIds: [evilLeader.id],
           });
         }
@@ -11489,7 +11490,7 @@ function runSupplyRefusalMutiny(
           logs.push({
             id: nextId('log'),
             category: 'social',
-            text: `${formatTributeNames(mutineers)} ${pv(mutineers, 'leaves', 'leave')} the Cornucopia for ${dest}.`,
+            text: `${formatTributeNames(mutineers)} ${pv(mutineers, 'leaves', 'leave')} ${getThemeLocationNarrative(state.config.arenaThemeId, 'cornucopia')} for ${dest}.`,
             involvedIds: mutineers.map((m) => m.id),
           });
         }
@@ -11867,7 +11868,7 @@ export function attemptDayCampSupplyTheftBetrayal(
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `${tNames} ${pv(thieves, 'flees', 'flee')} the Cornucopia into ${dest}.`,
+          text: `${tNames} ${pv(thieves, 'flees', 'flee')} ${getThemeLocationNarrative(state.config.arenaThemeId, 'cornucopia')} into ${dest}.`,
           involvedIds: thiefIds,
         });
       }

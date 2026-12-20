@@ -215,6 +215,13 @@ function deepCloneState(state: EngineState): EngineState {
 
 const ALL_LOCATIONS: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
 
+function hubShortName(state: EngineState): string {
+  return getArenaTheme(state.config.arenaThemeId).locationLabels.cornucopia.replace(
+    /^the\s+/i,
+    ''
+  );
+}
+
 function pickMostPopulatedLocation(state: EngineState): LocationId {
   const counts: Record<LocationId, number> = {
     cornucopia: 0,
@@ -752,10 +759,11 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
   }
 
   // Launch platforms rise & countdown begins (each tribute has 0.5% chance to step off early before or after "1...")
+  const isClassicHub = (state.config.arenaThemeId ?? 'classic') === 'classic';
   logs.push({
     id: nextId('log'),
     category: 'system',
-    text: `One by one, the tributes are raised up through the launch tubes onto their metal platforms surrounding the golden Cornucopia.`,
+    text: `One by one, the tributes are raised up through the launch tubes onto their metal platforms surrounding ${isClassicHub ? 'the golden Cornucopia' : locText(state, 'cornucopia')}.`,
   });
   logs.push({
     id: nextId('log'),
@@ -857,7 +865,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
       id: nextId('page'),
       kind: 'bloodbath',
       title: 'The Bloodbath — Day 1',
-      subtitle: 'Tributes launch off their pedestals around the Cornucopia.',
+      subtitle: `Tributes launch off their pedestals around ${locText(state, 'cornucopia')}.`,
       dayNumber: 1,
       arenaThemeId: state.config.arenaThemeId ?? 'classic',
       entries: [...logs],
@@ -897,7 +905,9 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     logs.push({
       id: nextId('log'),
       category: 'movement',
-      text: `${formatTributeNames(swipersAll)} ${pv(swipersAll, 'dashes', 'dash')} toward the Cornucopia to swipe a weapon and flee.`,
+      text: state.config.noWeaponsOrArmor
+        ? `${formatTributeNames(swipersAll)} ${pv(swipersAll, 'dashes', 'dash')} toward ${locText(state, 'cornucopia')} to swipe medical supplies and flee.`
+        : `${formatTributeNames(swipersAll)} ${pv(swipersAll, 'dashes', 'dash')} toward ${locText(state, 'cornucopia')} to swipe a weapon and flee.`,
       involvedIds: swipersAll.map((p) => p.id),
     });
   }
@@ -906,7 +916,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     logs.push({
       id: nextId('log'),
       category: 'combat',
-      text: `${formatTributeNames(fParty)} ${pv(fParty, 'charges', 'charge')} straight into the Cornucopia to fight for control!`,
+      text: `${formatTributeNames(fParty)} ${pv(fParty, 'charges', 'charge')} straight into ${locText(state, 'cornucopia')} to fight for control!`,
       involvedIds: fParty.map((p) => p.id),
     });
   }
@@ -929,7 +939,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
       logs.push({
         id: nextId('log'),
         category: 'movement',
-        text: `${formatTributeNames(group)} ${pv(group, 'retreats', 'retreat')} immediately from the Cornucopia into ${locText(state, dest)}.`,
+        text: `${formatTributeNames(group)} ${pv(group, 'retreats', 'retreat')} immediately from ${locText(state, 'cornucopia')} into ${locText(state, dest)}.`,
         involvedIds: group.map((p) => p.id),
       });
     }
@@ -951,7 +961,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
 
   for (const sw of orderedSwipers) {
     let grabbedWeaponText = '';
-    if (rollChance(0.75)) {
+    if (!state.config.noWeaponsOrArmor && rollChance(0.75)) {
       const usable = state.cornucopiaWeapons.filter((wId) => canUseWeapon(sw, wId));
       if (usable.length > 0) {
         const picked = pickRandom(usable);
@@ -994,8 +1004,8 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
       id: nextId('log'),
       category: 'supply',
       text: grp.hasMed
-        ? `${names} ${eachStr}${verb} ${grp.weaponText} and bandages from the Cornucopia.`
-        : `${names} ${eachStr}${verb} ${grp.weaponText} from the Cornucopia cache.`,
+        ? `${names} ${eachStr}${verb} ${grp.weaponText} and bandages from ${locText(state, 'cornucopia')}.`
+        : `${names} ${eachStr}${verb} ${grp.weaponText} from the ${hubShortName(state)} cache.`,
       involvedIds: grp.tributes.map((t) => t.id),
     });
   }
@@ -1003,7 +1013,9 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `${formatTributeNames(medOnlySwipers)} ${pv(medOnlySwipers, 'fails', 'fail')} to grab a weapon in the scramble, but ${pv(medOnlySwipers, 'manages', 'manage')} to swipe bandages from the Cornucopia.`,
+      text: state.config.noWeaponsOrArmor
+        ? `${formatTributeNames(medOnlySwipers)} ${pv(medOnlySwipers, 'manages', 'manage')} to swipe bandages from ${locText(state, 'cornucopia')} in the scramble.`
+        : `${formatTributeNames(medOnlySwipers)} ${pv(medOnlySwipers, 'fails', 'fail')} to grab a weapon in the scramble, but ${pv(medOnlySwipers, 'manages', 'manage')} to swipe bandages from ${locText(state, 'cornucopia')}.`,
       involvedIds: medOnlySwipers.map((t) => t.id),
     });
   }
@@ -1011,7 +1023,9 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     logs.push({
       id: nextId('log'),
       category: 'movement',
-      text: `${formatTributeNames(emptyHandedSwipers)} ${pv(emptyHandedSwipers, 'darts', 'dart')} into the Cornucopia, but ${pv(emptyHandedSwipers, 'fails', 'fail')} to grab a weapon in the chaos.`,
+      text: state.config.noWeaponsOrArmor
+        ? `${formatTributeNames(emptyHandedSwipers)} ${pv(emptyHandedSwipers, 'darts', 'dart')} into ${locText(state, 'cornucopia')}, but ${pv(emptyHandedSwipers, 'fails', 'fail')} to swipe any supplies in the chaos.`
+        : `${formatTributeNames(emptyHandedSwipers)} ${pv(emptyHandedSwipers, 'darts', 'dart')} into ${locText(state, 'cornucopia')}, but ${pv(emptyHandedSwipers, 'fails', 'fail')} to grab a weapon in the chaos.`,
       involvedIds: emptyHandedSwipers.map((t) => t.id),
     });
   }
@@ -1060,7 +1074,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
       logs.push({
         id: nextId('log'),
         category: 'movement',
-        text: `With superior speed, ${formatTributeNames(group)} ${pv(group, 'escapes', 'escape')} the Cornucopia into ${locText(state, dest)} before fighting erupts.`,
+        text: `With superior speed, ${formatTributeNames(group)} ${pv(group, 'escapes', 'escape')} ${locText(state, 'cornucopia')} into ${locText(state, dest)} before fighting erupts.`,
         involvedIds: group.map((t) => t.id),
       });
     }
@@ -1171,13 +1185,16 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
         : mineHolder.int === 1
         ? 0.9
         : 0;
+    const bbGearPart = state.config.noWeaponsOrArmor
+      ? '5 days of rations'
+      : 'the best weapons and armor, 5 days of rations';
     const skipsMines = skipMinesChance > 0 && rollChance(skipMinesChance);
     if (skipsMines) {
       state.pendingMineHolderId = null;
       logs.push({
         id: nextId('log'),
         category: 'supply',
-        text: `${formatTributeNames(ordered)} ${pv(ordered, 'claims', 'claim')} victory at the Cornucopia, stocking up on the best weapons and armor, 5 days of rations, and bandages (${mineHolder.name} thinks better of it and leaves the mines behind).`,
+        text: `${formatTributeNames(ordered)} ${pv(ordered, 'claims', 'claim')} victory at ${locText(state, 'cornucopia')}, stocking up on ${bbGearPart}, and bandages (${mineHolder.name} thinks better of it and leaves the mines behind).`,
         involvedIds: ordered.map((w) => w.id),
       });
     } else {
@@ -1185,17 +1202,18 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
       logs.push({
         id: nextId('log'),
         category: 'supply',
-        text: `${formatTributeNames(ordered)} ${pv(ordered, 'claims', 'claim')} victory at the Cornucopia, stocking up on the best weapons and armor, 5 days of rations, bandages, and mines (${mineHolder.name} takes the mines).`,
+        text: `${formatTributeNames(ordered)} ${pv(ordered, 'claims', 'claim')} victory at ${locText(state, 'cornucopia')}, stocking up on ${bbGearPart}, bandages, and mines (${mineHolder.name} takes the mines).`,
         involvedIds: ordered.map((w) => w.id),
       });
     }
 
     if (hadBloodbathFighting) {
       const winnerNames = formatTributeNames(ordered);
+      const hubShort = hubShortName(state);
       const spotlightMoment =
         ordered.length === 1
-          ? `${winnerNames} dominates the Bloodbath clash and seizes the Cornucopia spoils, captivating Capitol sponsors.`
-          : `${winnerNames} dominate the Bloodbath clash and seize the Cornucopia spoils, captivating Capitol sponsors.`;
+          ? `${winnerNames} dominates the Bloodbath clash and seizes the ${hubShort} spoils, captivating Capitol sponsors.`
+          : `${winnerNames} dominate the Bloodbath clash and seize the ${hubShort} spoils, captivating Capitol sponsors.`;
       awardCombinedSponsorSpotlight(state, ordered, spotlightMoment, logs, [], 3);
     }
 
@@ -1229,7 +1247,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
         logs.push({
           id: nextId('log'),
           category: 'movement',
-          text: `${formatTributeNames(livingWinners)} ${pv(livingWinners, 'decides', 'decide')} to hold the Cornucopia as ${livingWinners.length === 1 ? getPronouns(livingWinners[0]).poss : 'their'} base.`,
+          text: `${formatTributeNames(livingWinners)} ${pv(livingWinners, 'decides', 'decide')} to hold ${locText(state, 'cornucopia')} as ${livingWinners.length === 1 ? getPronouns(livingWinners[0]).poss : 'their'} base.`,
           involvedIds: livingWinners.map((w) => w.id),
         });
       }
@@ -1260,7 +1278,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     id: nextId('page'),
     kind: 'bloodbath',
     title: 'The Bloodbath — Day 1',
-    subtitle: 'Tributes launch off their pedestals around the Cornucopia.',
+    subtitle: `Tributes launch off their pedestals around ${locText(state, 'cornucopia')}.`,
     dayNumber: 1,
     arenaThemeId: state.config.arenaThemeId ?? 'classic',
     activeWeather: {
@@ -1578,7 +1596,7 @@ function syncSleepingSyrupAndCamouflage(
           category: 'movement',
           text:
             t.location === 'cornucopia'
-              ? `Badly wounded and alone, ${t.name} conceals ${p.refl} among overturned crates and the shadow of the golden Cornucopia.`
+              ? `Badly wounded and alone, ${t.name} conceals ${p.refl} among overturned crates in the shadow of ${(state.config.arenaThemeId ?? 'classic') === 'classic' ? 'the golden Cornucopia' : locText(state, 'cornucopia')}.`
               : `Badly wounded and alone, ${t.name} uses mud, leaves, and bark to camouflage ${p.refl} from passing tributes.`,
           involvedIds: [t.id],
         });
@@ -2059,7 +2077,7 @@ function runGodzillaVsKaijuEvent(
         state,
         t,
         clashKaiju.injuryKind,
-        (partLabel) => `${t.name} ${clashKaiju.clashInjuryPhrase(partLabel)}!`,
+        (partLabel) => `${t.name} ${clashKaiju.clashInjuryPhrase(partLabel, getPronouns(t).poss)}!`,
         logs,
         phaseLabel
       );
@@ -2290,10 +2308,13 @@ function runArenaDisasterOrRestock(
       (id) => state.tributes[id]?.alive
     ).length;
     spawnCornucopiaLoot(state, getRestockLootCounts(remainingTributeCount));
+    const feastGearLead = state.config.noWeaponsOrArmor
+      ? 'Fresh rations'
+      : 'Fresh weapons, armor, rations';
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `A massive Feast announcement echoes across the arena! Fresh weapons, armor, rations, ${healingEnabled ? 'bandages, ointment, antibiotics, and antipsychotic pills' : 'and bandages'} appear at the Cornucopia.`,
+      text: `A massive Feast announcement echoes across the arena! ${feastGearLead}, ${healingEnabled ? 'bandages, ointment, antibiotics, and antipsychotic pills' : 'and bandages'} appear at ${locText(state, 'cornucopia')}.`,
     });
 
     const parties = getActiveParties(state);
@@ -2383,7 +2404,7 @@ function runArenaDisasterOrRestock(
         logs.push({
           id: nextId('log'),
           category: 'supply',
-          text: `Already camped at the Cornucopia, ${formatTributeNames(ordered)} immediately ${pv(ordered, 'stocks', 'stock')} up on the Feast supplies.`,
+          text: `Already camped at ${locText(state, 'cornucopia')}, ${formatTributeNames(ordered)} immediately ${pv(ordered, 'stocks', 'stock')} up on the Feast supplies.`,
           involvedIds: ordered.map((h) => h.id),
         });
         tryTreatAllCriticalInjuriesImmediate(state, ordered, logs, phaseLabel);
@@ -2409,8 +2430,8 @@ function runArenaDisasterOrRestock(
             id: nextId('log'),
             category: 'combat',
             text: state.finalEventOccurred
-              ? `${formatTributeNames(ordered)} ${pv(ordered, 'cannot', 'cannot')} leave the Cornucopia and ${pv(ordered, 'stays', 'stay')} to fight any challengers!`
-              : `${formatTributeNames(ordered)} ${pv(ordered, 'stays', 'stay')} at the Cornucopia to fight any challengers!`,
+              ? `${formatTributeNames(ordered)} ${pv(ordered, 'cannot', 'cannot')} leave ${locText(state, 'cornucopia')} and ${pv(ordered, 'stays', 'stay')} to fight any challengers!`
+              : `${formatTributeNames(ordered)} ${pv(ordered, 'stays', 'stay')} at ${locText(state, 'cornucopia')} to fight any challengers!`,
             involvedIds: ordered.map((h) => h.id),
           });
         }
@@ -2550,7 +2571,7 @@ function runArenaDisasterOrRestock(
           logs.push({
             id: nextId('log'),
             category: 'combat',
-            text: `${formatTributeNames(going)} ${pv(going, 'marches', 'march')} on the Cornucopia to contest the Feast!`,
+            text: `${formatTributeNames(going)} ${pv(going, 'marches', 'march')} on ${locText(state, 'cornucopia')} to contest the Feast!`,
             involvedIds: going.map((h) => h.id),
           });
         }
@@ -2564,11 +2585,12 @@ function runArenaDisasterOrRestock(
         involvedIds: feastIgnorers.map((h) => h.id),
       });
     }
+    const feastSpareNoun = state.config.noWeaponsOrArmor ? 'supplies' : 'gear';
     if (feastNormalSwipers.length > 0) {
       logs.push({
         id: nextId('log'),
         category: 'supply',
-        text: `${formatTributeNames(feastNormalSwipers)} ${pv(feastNormalSwipers, 'rushes', 'rush')} the Cornucopia to swipe food, water, medicine, and spare gear.`,
+        text: `${formatTributeNames(feastNormalSwipers)} ${pv(feastNormalSwipers, 'rushes', 'rush')} ${locText(state, 'cornucopia')} to swipe food, water, medicine, and spare ${feastSpareNoun}.`,
         involvedIds: feastNormalSwipers.map((h) => h.id),
       });
     }
@@ -2576,7 +2598,7 @@ function runArenaDisasterOrRestock(
       logs.push({
         id: nextId('log'),
         category: 'supply',
-        text: `Out of desperation despite ${feastDesperateSwipers.length === 1 ? getPronouns(feastDesperateSwipers[0]).poss : 'their'} critical injuries, ${formatTributeNames(feastDesperateSwipers)} ${pv(feastDesperateSwipers, 'rushes', 'rush')} the Cornucopia to swipe food, water, medicine, and spare gear.`,
+        text: `Out of desperation despite ${feastDesperateSwipers.length === 1 ? getPronouns(feastDesperateSwipers[0]).poss : 'their'} critical injuries, ${formatTributeNames(feastDesperateSwipers)} ${pv(feastDesperateSwipers, 'rushes', 'rush')} ${locText(state, 'cornucopia')} to swipe food, water, medicine, and spare ${feastSpareNoun}.`,
         involvedIds: feastDesperateSwipers.map((h) => h.id),
       });
     }
@@ -2732,12 +2754,13 @@ function runArenaDisasterOrRestock(
           w.treatedWater = 2;
         }
       }
+      const feastRemainNoun = state.config.noWeaponsOrArmor ? 'supplies and rations' : 'gear and rations';
       logs.push({
         id: nextId('log'),
         category: 'supply',
         text: hadFeastFighting
-          ? `${formatTributeNames(ordered)} ${pv(ordered, 'wins', 'win')} the Feast clash and ${pv(ordered, 'claims', 'claim')} the remaining Cornucopia gear and rations.`
-          : `${formatTributeNames(ordered)} ${pv(ordered, 'goes', 'go')} unchallenged at the Feast and ${pv(ordered, 'claims', 'claim')} the remaining Cornucopia gear and rations.`,
+          ? `${formatTributeNames(ordered)} ${pv(ordered, 'wins', 'win')} the Feast clash and ${pv(ordered, 'claims', 'claim')} the remaining ${hubShortName(state)} ${feastRemainNoun}.`
+          : `${formatTributeNames(ordered)} ${pv(ordered, 'goes', 'go')} unchallenged at the Feast and ${pv(ordered, 'claims', 'claim')} the remaining ${hubShortName(state)} ${feastRemainNoun}.`,
         involvedIds: ordered.map((w) => w.id),
       });
       tryTreatAllCriticalInjuriesImmediate(state, ordered, logs, phaseLabel);
@@ -2802,7 +2825,7 @@ function runArenaDisasterOrRestock(
             id: nextId('log'),
             category: 'movement',
             text: state.finalEventOccurred
-              ? `${formatTributeNames(waitingAtCamp)} ${pv(waitingAtCamp, 'rejoins', 'rejoin')} ${formatTributeNames(returningMembers)} at the Cornucopia.`
+              ? `${formatTributeNames(waitingAtCamp)} ${pv(waitingAtCamp, 'rejoins', 'rejoin')} ${formatTributeNames(returningMembers)} at ${locText(state, 'cornucopia')}.`
               : `After the Feast, ${formatTributeNames(returningMembers)} ${pv(returningMembers, 'returns', 'return')} to ${locText(state, regroupLoc)} to regroup with ${formatTributeNames(waitingAtCamp)}.`,
             involvedIds: currentMembers.map((m) => m.id),
           });
@@ -2855,7 +2878,7 @@ function runArenaDisasterOrRestock(
       id: nextId('evt'),
       name: 'The Feast',
       phaseLabel: `${isNight ? 'Night' : 'Day'} ${dayNumber}`,
-      locationLabel: 'Cornucopia',
+      locationLabel: getArenaTheme(state.config.arenaThemeId).locationLabels.cornucopia,
       deathsCount: restockDeaths.length,
       deadTributeNames: restockDeaths.map((d) => d.name),
     });
@@ -3001,7 +3024,7 @@ function runArenaDisasterOrRestock(
               category: 'arena',
               text: chosenEvent.strPassText
                 ? chosenEvent.strPassText(vic.name, chosenLocNarrative)
-                : `${vic.name} braces hard against the ${chosenEvent.eventName.toLowerCase()} and scrambles clear of ${chosenLocNarrative} unharmed.`,
+                : `${vic.name} braces hard against the ${chosenEvent.eventName.toLowerCase().replace(/^the\s+/i, '')} and scrambles clear of ${chosenLocNarrative} unharmed.`,
               involvedIds: [vic.id],
             });
           } else {
@@ -3010,7 +3033,7 @@ function runArenaDisasterOrRestock(
               category: 'arena',
               text: chosenEvent.strFailText
                 ? chosenEvent.strFailText(vic.name, vp.poss)
-                : `${vic.name} cannot resist the brutal force of the ${chosenEvent.eventName.toLowerCase()} and is killed!`,
+                : `${vic.name} cannot resist the brutal force of the ${chosenEvent.eventName.toLowerCase().replace(/^the\s+/i, '')} and is killed!`,
               involvedIds: [vic.id],
             });
             killTribute(
@@ -3824,7 +3847,7 @@ function runFinalEventAndBattle(
         logs.push({
           id: nextId('log'),
           category: 'arena',
-          text: `Already positioned at the Cornucopia, ${t.name} climbs safely onto the summit.`,
+          text: `Already positioned at ${locText(state, 'cornucopia')}, ${t.name} climbs safely onto the summit.`,
           involvedIds: [t.id],
           orangeEventIds: [],
         });
@@ -3836,7 +3859,7 @@ function runFinalEventAndBattle(
           logs.push({
             id: nextId('log'),
             category: 'arena',
-            text: `${t.name} ${chosen.failText} before reaching the Cornucopia.`,
+            text: `${t.name} ${chosen.failText} before reaching ${locText(state, 'cornucopia')}.`,
             involvedIds: [t.id],
             orangeEventIds: [t.id],
           });
@@ -3856,7 +3879,7 @@ function runFinalEventAndBattle(
           logs.push({
             id: nextId('log'),
             category: 'arena',
-            text: `${t.name} fights through the chaos and climbs onto the Cornucopia.`,
+            text: `${t.name} fights through the chaos and climbs onto ${locText(state, 'cornucopia')}.`,
             involvedIds: [t.id],
             orangeEventIds: [t.id],
           });
@@ -4025,13 +4048,17 @@ function runFinalEventAndBattle(
           break;
         }
         if (logs.length === logsBeforeFinalTwoCheck) {
+          const finalHubTop =
+            (state.config.arenaThemeId ?? 'classic') === 'classic'
+              ? 'the golden Cornucopia'
+              : locText(state, 'cornucopia');
           logs.push({
             id: nextId('log'),
             category: 'combat',
             text:
               battleWave === 0
-                ? `Atop the golden Cornucopia, the final 2 tributes (${tA.name} and ${tB.name}) engage in the decisive battle!`
-                : `Only ${tA.name} and ${tB.name} remain atop the Cornucopia—they square off for the decisive showdown!`,
+                ? `Atop ${finalHubTop}, the final 2 tributes (${tA.name} and ${tB.name}) engage in the decisive battle!`
+                : `Only ${tA.name} and ${tB.name} remain atop ${locText(state, 'cornucopia')}—they square off for the decisive showdown!`,
             involvedIds: [tA.id, tB.id],
           });
         }
@@ -4040,13 +4067,17 @@ function runFinalEventAndBattle(
           disableSpares: staleRounds >= 5,
         });
       } else {
+        const finalHubTop =
+          (state.config.arenaThemeId ?? 'classic') === 'classic'
+            ? 'the golden Cornucopia'
+            : locText(state, 'cornucopia');
         logs.push({
           id: nextId('log'),
           category: 'combat',
           text:
             battleWave === 0
-              ? `Atop the golden Cornucopia, the final ${living.length} tributes engage in the decisive battle!`
-              : `With ${living.length} rivals still standing atop the Cornucopia, the surviving tributes clash again!`,
+              ? `Atop ${finalHubTop}, the final ${living.length} tributes engage in the decisive battle!`
+              : `With ${living.length} rivals still standing atop ${locText(state, 'cornucopia')}, the surviving tributes clash again!`,
           involvedIds: living.map((t) => t.id),
         });
         battleWave += 1;
@@ -4130,7 +4161,7 @@ function runFinalEventAndBattle(
     id: nextId('page'),
     kind: 'final_event',
     title: `Final Event — ${chosen.title}`,
-    subtitle: `Night ${dayNumber} Finale at the Cornucopia`,
+    subtitle: `Night ${dayNumber} Finale at ${locText(state, 'cornucopia')}`,
     dayNumber,
     arenaThemeId: state.config.arenaThemeId ?? 'classic',
     activeWeather: {
@@ -4281,7 +4312,7 @@ function handlePartyMovement(
         destLogs.push({
           id: nextId('log'),
           category: 'supply',
-          text: `${m.name} picks up ${formatWeaponWithArticle(m.weaponId)} left at the Cornucopia.`,
+          text: `${m.name} picks up ${formatWeaponWithArticle(m.weaponId)} left at ${locText(state, 'cornucopia')}.`,
           involvedIds: [m.id],
         });
       }
@@ -4292,7 +4323,7 @@ function handlePartyMovement(
         destLogs.push({
           id: nextId('log'),
           category: 'supply',
-          text: `${m.name} equips ${ARMORS[m.armorId].name.toLowerCase()} found at the Cornucopia.`,
+          text: `${m.name} equips ${ARMORS[m.armorId].name.toLowerCase()} found at ${locText(state, 'cornucopia')}.`,
           involvedIds: [m.id],
         });
       }
@@ -4300,7 +4331,7 @@ function handlePartyMovement(
     destLogs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `${formatTributeNames(ordered)} ${pv(ordered, 'refills', 'refill')} ${ordered.length === 1 ? `${getPronouns(ordered[0]).poss} water tumbler` : 'their water tumblers'} from the Cornucopia barrels.`,
+      text: `${formatTributeNames(ordered)} ${pv(ordered, 'refills', 'refill')} ${ordered.length === 1 ? `${getPronouns(ordered[0]).poss} water tumbler` : 'their water tumblers'} from the ${hubShortName(state)} supply barrels.`,
       involvedIds: ordered.map((m) => m.id),
       isRoutineSustenance: true,
     });
@@ -5271,8 +5302,8 @@ function handleDayFoodHunting(
         category: 'wildlife',
         text: atCornucopia
           ? pickRandom([
-              `${hNames} ${pv(hunters, 'spots', 'spot')} ${totalDeer === 1 ? `a stray ${largeGame.singular}` : `${countWord(totalDeer)} stray ${largeGame.plural}`} near the outer edge of the Cornucopia and ${pv(hunters, 'brings', 'bring')} ${totalDeer === 1 ? 'it' : 'them'} down for ${totalDeer * 60} lbs of meat${excessNote}.`,
-              `${hNames} ${pv(hunters, 'takes', 'take')} down ${catchList} wandering along the Cornucopia's perimeter${excessNote}.`,
+              `${hNames} ${pv(hunters, 'spots', 'spot')} ${totalDeer === 1 ? `a stray ${largeGame.singular}` : `${countWord(totalDeer)} stray ${largeGame.plural}`} near the outer edge of ${locText(state, 'cornucopia')} and ${pv(hunters, 'brings', 'bring')} ${totalDeer === 1 ? 'it' : 'them'} down for ${totalDeer * 60} lbs of meat${excessNote}.`,
+              `${hNames} ${pv(hunters, 'takes', 'take')} down ${catchList} wandering along the perimeter of ${locText(state, 'cornucopia')}${excessNote}.`,
             ])
           : pickRandom([
               `${hNames} ${pv(hunters, 'brings', 'bring')} down ${catchList}${excessNote}.`,
@@ -5288,9 +5319,9 @@ function handleDayFoodHunting(
         category: 'wildlife',
         text: atCornucopia
           ? pickRandom([
-              `${hNames} ${pv(hunters, 'ventures', 'venture')} to the perimeter around the Cornucopia and ${pv(hunters, 'catches', 'catch')} ${catchList}${excessNote}.`,
-              `${hNames} ${pv(hunters, 'forages', 'forage')} along the outskirts of the Cornucopia, bagging ${catchList}${excessNote}.`,
-              `${hNames} ${pv(hunters, 'flushes', 'flush')} game along the Cornucopia's perimeter and ${pv(hunters, 'returns', 'return')} with ${catchList}${excessNote}.`,
+              `${hNames} ${pv(hunters, 'ventures', 'venture')} to the perimeter around ${locText(state, 'cornucopia')} and ${pv(hunters, 'catches', 'catch')} ${catchList}${excessNote}.`,
+              `${hNames} ${pv(hunters, 'forages', 'forage')} along the outskirts of ${locText(state, 'cornucopia')}, bagging ${catchList}${excessNote}.`,
+              `${hNames} ${pv(hunters, 'flushes', 'flush')} game along the perimeter of ${locText(state, 'cornucopia')} and ${pv(hunters, 'returns', 'return')} with ${catchList}${excessNote}.`,
             ])
           : pickRandom([
               `${hNames} ${pv(hunters, 'hunts', 'hunt')} successfully and ${pv(hunters, 'catches', 'catch')} ${catchList}${excessNote}.`,
@@ -5327,9 +5358,9 @@ function handleDayFoodHunting(
       category: 'wildlife',
       text: atCornucopia
         ? pickRandom([
-            `${hNames} ${pv(hunters, 'searches', 'search')} the outskirts of the Cornucopia for food, but ${pv(hunters, 'returns', 'return')} empty-handed.`,
-            `${hNames} ${pv(hunters, 'combs', 'comb')} the perimeter around the Cornucopia without catching any game.`,
-            `Little game ventures near the Cornucopia today—${hNames} ${pv(hunters, 'comes', 'come')} back empty-handed.`,
+            `${hNames} ${pv(hunters, 'searches', 'search')} the outskirts of ${locText(state, 'cornucopia')} for food, but ${pv(hunters, 'returns', 'return')} empty-handed.`,
+            `${hNames} ${pv(hunters, 'combs', 'comb')} the perimeter around ${locText(state, 'cornucopia')} without catching any game.`,
+            `Little game ventures near ${locText(state, 'cornucopia')} today—${hNames} ${pv(hunters, 'comes', 'come')} back empty-handed.`,
           ])
         : pickRandom([
             `${hNames} ${pv(hunters, 'searches', 'search')} ${locText(state, hunters[0].location)} for game, but ${pv(hunters, 'returns', 'return')} empty-handed.`,
@@ -5360,7 +5391,7 @@ function handleDayWaterHunting(
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `${formatTributeNames(searchers)} ${pv(searchers, 'searches', 'search')} the Cornucopia for water, but the supply barrels have been drained for the finale.`,
+      text: `${formatTributeNames(searchers)} ${pv(searchers, 'searches', 'search')} ${locText(state, 'cornucopia')} for water, but the supply barrels have been drained for the finale.`,
       involvedIds: searchers.map((m) => m.id),
       isRoutineSustenance: true,
     });
@@ -6428,7 +6459,7 @@ export function advanceSimulation(prevState: EngineState): {
             locLogs.push({
               id: nextId('log'),
               category: 'hazard',
-              text: `While attempting to arm the Cornucopia mines at dawn, ${holder.name} mishandles the detonator and blows ${getPronouns(holder).refl} up!`,
+              text: `While attempting to arm the ${hubShortName(state)} mines at dawn, ${holder.name} mishandles the detonator and blows ${getPronouns(holder).refl} up!`,
               involvedIds: [holder.id],
             });
             destroyHalfItemsFromMineBlast(holder);
@@ -7147,53 +7178,8 @@ export function advanceSimulation(prevState: EngineState): {
     const dayKaijuBannerKey: string | undefined = undefined;
     const dayKaijuTitle: string | undefined = undefined;
     if (!state.gameOver) {
-      const beforeGzHazardLen = introLogs.length;
-      state.deferImmediateMedicalTreatment = true;
-      runGodzillaSectorHazards(
-        state,
-        Math.random,
-        () => nextId('log'),
-        introLogs,
-        {
-          kill: (v, cause) => killTribute(state, v, cause, phaseLabel, introLogs),
-          injure: (v, kind, textFn) =>
-            applyKaijuCriticalInjury(state, v, kind, textFn, introLogs, phaseLabel),
-        },
-        phaseLabel
-      );
-      state.deferImmediateMedicalTreatment = false;
-      if (introLogs.length > beforeGzHazardLen) {
-        tryTreatAllCriticalInjuriesImmediate(
-          state,
-          state.tributeOrder.map((id) => state.tributes[id]).filter((t) => t && t.alive),
-          introLogs,
-          phaseLabel
-        );
-      }
-
-      const thingLogs = processArcticThingPhase(
-        state,
-        phaseLabel,
-        Math.random,
-        () => nextId('log'),
-        (v, cause, killer, pl) => killTribute(state, v, cause, pl, outroLogs, killer?.id)
-      );
-      if (thingLogs.length > 0) outroLogs.push(...thingLogs);
-
-      const evoLogs = tryEvolveSuperpowersForPhase(state, Math.random, () => nextId('log'));
-      if (evoLogs.length > 0) outroLogs.push(...evoLogs);
-
-      const biomePhaseLogs = processBiomePhaseEffects(
-        state,
-        'day',
-        dayNum,
-        Math.random,
-        () => nextId('log'),
-        (v, cause, killerId, targetLogs) =>
-          killTribute(state, v, cause, phaseLabel, targetLogs, killerId ?? undefined)
-      );
-      if (biomePhaseLogs.length > 0) outroLogs.push(...biomePhaseLogs);
-
+      // Run location-scoped dynamic drama events first so all dayLocLogsByLoc entries
+      // conclude before any outroLogs hazards (Kaiju, Arctic Thing, biome effects) execute.
       runDynamicDramaPhaseEvents(
         state,
         false,
@@ -7216,6 +7202,65 @@ export function advanceSimulation(prevState: EngineState): {
             ),
         }
       );
+      if (!state.gameOver) {
+        finalizePendingCriticalDeaths(state, outroLogs, phaseLabel);
+      }
+    }
+
+    if (!state.gameOver) {
+      const beforeGzHazardLen = outroLogs.length;
+      state.deferImmediateMedicalTreatment = true;
+      runGodzillaSectorHazards(
+        state,
+        Math.random,
+        () => nextId('log'),
+        outroLogs,
+        {
+          kill: (v, cause) => killTribute(state, v, cause, phaseLabel, outroLogs),
+          injure: (v, kind, textFn) =>
+            applyKaijuCriticalInjury(state, v, kind, textFn, outroLogs, phaseLabel),
+        },
+        phaseLabel
+      );
+      state.deferImmediateMedicalTreatment = false;
+      if (outroLogs.length > beforeGzHazardLen) {
+        finalizePendingCriticalDeaths(state, outroLogs, phaseLabel);
+        tryTreatAllCriticalInjuriesImmediate(
+          state,
+          state.tributeOrder.map((id) => state.tributes[id]).filter((t) => t && t.alive),
+          outroLogs,
+          phaseLabel
+        );
+      }
+
+      if (!state.gameOver) {
+        const thingLogs = processArcticThingPhase(
+          state,
+          phaseLabel,
+          Math.random,
+          () => nextId('log'),
+          (v, cause, killer, pl) => killTribute(state, v, cause, pl, outroLogs, killer?.id)
+        );
+        if (thingLogs.length > 0) outroLogs.push(...thingLogs);
+      }
+
+      if (!state.gameOver) {
+        const evoLogs = tryEvolveSuperpowersForPhase(state, Math.random, () => nextId('log'));
+        if (evoLogs.length > 0) outroLogs.push(...evoLogs);
+      }
+
+      if (!state.gameOver) {
+        const biomePhaseLogs = processBiomePhaseEffects(
+          state,
+          'day',
+          dayNum,
+          Math.random,
+          () => nextId('log'),
+          (v, cause, killerId, targetLogs) =>
+            killTribute(state, v, cause, phaseLabel, targetLogs, killerId ?? undefined)
+        );
+        if (biomePhaseLogs.length > 0) outroLogs.push(...biomePhaseLogs);
+      }
     }
 
     const dayEnded = checkSameTeamOrEndgame(state, outroLogs, phaseLabel);
@@ -7260,7 +7305,7 @@ export function advanceSimulation(prevState: EngineState): {
       kind: 'day',
       title: `Day ${dayNum}`,
       subtitle: state.finalEventOccurred
-        ? `Final showdown at the Cornucopia`
+        ? `Final showdown at ${locText(state, 'cornucopia')}`
         : dayKaijuTitle ?? `Daylight activities across the arena`,
       dayNumber: dayNum,
       arenaThemeId: state.config.arenaThemeId ?? 'classic',
@@ -8324,54 +8369,8 @@ export function advanceSimulation(prevState: EngineState): {
   const nightKaijuBannerKey: string | undefined = undefined;
   const nightKaijuTitle: string | undefined = undefined;
   if (!state.gameOver) {
-    const beforeGzHazardLen = introLogs.length;
-    state.deferImmediateMedicalTreatment = true;
-    runGodzillaSectorHazards(
-      state,
-      Math.random,
-      () => nextId('log'),
-      introLogs,
-      {
-        kill: (v, cause) => killTribute(state, v, cause, phaseLabel, introLogs),
-        injure: (v, kind, textFn) =>
-          applyKaijuCriticalInjury(state, v, kind, textFn, introLogs, phaseLabel),
-      },
-      phaseLabel
-    );
-    state.deferImmediateMedicalTreatment = false;
-    if (introLogs.length > beforeGzHazardLen) {
-      tryTreatAllCriticalInjuriesImmediate(
-        state,
-        state.tributeOrder.map((id) => state.tributes[id]).filter((t) => t && t.alive),
-        introLogs,
-        phaseLabel
-      );
-    }
-
-    const thingLogs = processArcticThingPhase(
-      state,
-      phaseLabel,
-      Math.random,
-      () => nextId('log'),
-      (v, cause, killer, pl) => killTribute(state, v, cause, pl, outroLogs, killer?.id)
-    );
-    if (thingLogs.length > 0) outroLogs.push(...thingLogs);
-
-    const evoLogs = tryEvolveSuperpowersForPhase(state, Math.random, () => nextId('log'));
-    if (evoLogs.length > 0) outroLogs.push(...evoLogs);
-
-    const biomePhaseLogs = processBiomePhaseEffects(
-      state,
-      'night',
-      dayNum,
-      Math.random,
-      () => nextId('log'),
-      (v, cause, killerId, targetLogs) =>
-        killTribute(state, v, cause, phaseLabel, targetLogs, killerId ?? undefined),
-      Boolean(state.isBloodMoon)
-    );
-    if (biomePhaseLogs.length > 0) outroLogs.push(...biomePhaseLogs);
-
+    // Run location-scoped dynamic drama events first so all nightLocLogsByLoc entries
+    // conclude before any outroLogs hazards (Kaiju, Arctic Thing, biome effects) execute.
     runDynamicDramaPhaseEvents(
       state,
       true,
@@ -8394,6 +8393,66 @@ export function advanceSimulation(prevState: EngineState): {
           ),
       }
     );
+    if (!state.gameOver) {
+      finalizePendingCriticalDeaths(state, outroLogs, phaseLabel);
+    }
+  }
+
+  if (!state.gameOver) {
+    const beforeGzHazardLen = outroLogs.length;
+    state.deferImmediateMedicalTreatment = true;
+    runGodzillaSectorHazards(
+      state,
+      Math.random,
+      () => nextId('log'),
+      outroLogs,
+      {
+        kill: (v, cause) => killTribute(state, v, cause, phaseLabel, outroLogs),
+        injure: (v, kind, textFn) =>
+          applyKaijuCriticalInjury(state, v, kind, textFn, outroLogs, phaseLabel),
+      },
+      phaseLabel
+    );
+    state.deferImmediateMedicalTreatment = false;
+    if (outroLogs.length > beforeGzHazardLen) {
+      finalizePendingCriticalDeaths(state, outroLogs, phaseLabel);
+      tryTreatAllCriticalInjuriesImmediate(
+        state,
+        state.tributeOrder.map((id) => state.tributes[id]).filter((t) => t && t.alive),
+        outroLogs,
+        phaseLabel
+      );
+    }
+
+    if (!state.gameOver) {
+      const thingLogs = processArcticThingPhase(
+        state,
+        phaseLabel,
+        Math.random,
+        () => nextId('log'),
+        (v, cause, killer, pl) => killTribute(state, v, cause, pl, outroLogs, killer?.id)
+      );
+      if (thingLogs.length > 0) outroLogs.push(...thingLogs);
+    }
+
+    if (!state.gameOver) {
+      const evoLogs = tryEvolveSuperpowersForPhase(state, Math.random, () => nextId('log'));
+      if (evoLogs.length > 0) outroLogs.push(...evoLogs);
+    }
+
+    if (!state.gameOver) {
+      const biomePhaseLogs = processBiomePhaseEffects(
+        state,
+        'night',
+        dayNum,
+        Math.random,
+        () => nextId('log'),
+        (v, cause, killerId, targetLogs) =>
+          killTribute(state, v, cause, phaseLabel, targetLogs, killerId ?? undefined),
+        Boolean(state.isBloodMoon)
+      );
+      if (biomePhaseLogs.length > 0) outroLogs.push(...biomePhaseLogs);
+    }
   }
 
   checkSameTeamOrEndgame(state, outroLogs, phaseLabel);
@@ -8446,7 +8505,7 @@ export function advanceSimulation(prevState: EngineState): {
     kind: 'night',
     title: `Night ${dayNum}`,
     subtitle: state.finalEventOccurred
-      ? `Nocturnal showdown at the Cornucopia`
+      ? `Nocturnal showdown at ${locText(state, 'cornucopia')}`
       : nightKaijuTitle ?? `Campfires, sponsors, and nocturnal survival`,
     dayNumber: dayNum,
     arenaThemeId: state.config.arenaThemeId ?? 'classic',

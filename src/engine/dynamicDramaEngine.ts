@@ -913,42 +913,49 @@ export function runDynamicDramaPhaseEvents(
       return aliveM.length >= 3;
     });
     if (schemers.length > 0 && multiTeams.length > 0) {
-      const schemer = pickRandom(schemers);
-      const targetTeam = pickRandom(multiTeams);
-      const aliveM = targetTeam.memberIds
-        .map((id) => state.tributes[id])
-        .filter((m) => m && m.alive && m.id !== schemer.id);
-      if (aliveM.length >= 2) {
-        const dupe = aliveM[0];
-        const framed = aliveM.find((m) => m.id !== dupe.id && !isBloodOathPair(dupe, m));
-        if (framed) {
-          const paranoiaWorked = rollChance(0.5 + (schemer.cha - dupe.int) * 0.06);
-          if (paranoiaWorked) {
-            if (!dupe.hatedTributes.some((h) => h.targetId === framed.id)) {
-              dupe.hatedTributes.push({
-                targetId: framed.id,
-                kind: 'betrayed_team',
-                reason: 'suspected supply tampering and forged betrayal notes',
-              });
+      const validSetups: { schemer: TributeState; dupe: TributeState; framed: TributeState }[] = [];
+      for (const s of schemers) {
+        for (const tm of multiTeams) {
+          const sameLocM = tm.memberIds
+            .map((id) => state.tributes[id])
+            .filter((m) => m && m.alive && m.id !== s.id && m.location === s.location);
+          if (sameLocM.length >= 2) {
+            const dupe = sameLocM[0];
+            const framed = sameLocM.find((m) => m.id !== dupe.id && !isBloodOathPair(dupe, m));
+            if (framed) {
+              validSetups.push({ schemer: s, dupe, framed });
             }
-            dupe.insanityPoints = Math.min(dupe.insanityThreshold - 1, dupe.insanityPoints + 1);
-            if (schemer.secretAgenda?.id === 'sow_chaos') {
-              schemer.secretAgenda.fulfilled = true;
-            }
-            pushToLoc(dupe.location, {
-              id: nextId('log'),
-              category: 'social',
-              text: `PARANOIA & RUMORS: ${schemer.name} plants tampered rations and a forged note framing ${framed.name}—${dupe.name} takes the bait, eyeing ${framed.name} with bitter suspicion across the campfire!`,
-              involvedIds: [schemer.id, dupe.id, framed.id],
-            });
-          } else {
-            pushToLoc(dupe.location, {
-              id: nextId('log'),
-              category: 'social',
-              text: `${schemer.name} tries to stir paranoia inside ${dupe.name}'s alliance by framing ${framed.name} for stolen supplies, but ${dupe.name} sees right through the clumsy rumor.`,
-              involvedIds: [schemer.id, dupe.id, framed.id],
+          }
+        }
+      }
+      if (validSetups.length > 0) {
+        const { schemer, dupe, framed } = pickRandom(validSetups);
+        const paranoiaWorked = rollChance(0.5 + (schemer.cha - dupe.int) * 0.06);
+        if (paranoiaWorked) {
+          if (!dupe.hatedTributes.some((h) => h.targetId === framed.id)) {
+            dupe.hatedTributes.push({
+              targetId: framed.id,
+              kind: 'betrayed_team',
+              reason: 'suspected supply tampering and forged betrayal notes',
             });
           }
+          dupe.insanityPoints = Math.min(dupe.insanityThreshold - 1, dupe.insanityPoints + 1);
+          if (schemer.secretAgenda?.id === 'sow_chaos') {
+            schemer.secretAgenda.fulfilled = true;
+          }
+          pushToLoc(dupe.location, {
+            id: nextId('log'),
+            category: 'social',
+            text: `PARANOIA & RUMORS: ${schemer.name} plants tampered rations and a forged note framing ${framed.name}—${dupe.name} takes the bait, eyeing ${framed.name} with bitter suspicion across the campfire!`,
+            involvedIds: [schemer.id, dupe.id, framed.id],
+          });
+        } else {
+          pushToLoc(dupe.location, {
+            id: nextId('log'),
+            category: 'social',
+            text: `${schemer.name} tries to stir paranoia inside ${dupe.name}'s alliance by framing ${framed.name} for stolen supplies, but ${dupe.name} sees right through the clumsy rumor.`,
+            involvedIds: [schemer.id, dupe.id, framed.id],
+          });
         }
       }
     }
@@ -966,7 +973,9 @@ export function runDynamicDramaPhaseEvents(
     if (!a || !a.alive || !b || !b.alive || tr.resolved) continue;
     if (dayNumber > tr.expiresAfterDay) {
       tr.resolved = true;
+      const sameLocation = a.location === b.location;
       const canAlly =
+        sameLocation &&
         !a.teamId &&
         !b.teamId &&
         (state.config.teamSizeCap ?? 6) >= 2 &&
@@ -982,7 +991,6 @@ export function runDynamicDramaPhaseEvents(
         };
         a.teamId = teamId;
         b.teamId = teamId;
-        b.location = a.location;
         // Clear grudges between them
         a.hatedTributes = a.hatedTributes.filter((h) => h.targetId !== b.id);
         b.hatedTributes = b.hatedTributes.filter((h) => h.targetId !== a.id);
@@ -992,11 +1000,18 @@ export function runDynamicDramaPhaseEvents(
           text: `TRUCE FORGES ALLIANCE: After surviving side-by-side under their ceasefire, ${a.name} and ${b.name} set aside old hostilities and form a genuine alliance!`,
           involvedIds: [a.id, b.id],
         });
-      } else {
+      } else if (sameLocation) {
         pushToLoc(a.location, {
           id: nextId('log'),
           category: 'social',
           text: `CEASEFIRE EXPIRED: With the temporary truce over, ${a.name} and ${b.name} lock eyes in a tense standoff before backing away in opposite directions—enemies once more.`,
+          involvedIds: [a.id, b.id],
+        });
+      } else {
+        outroLogs.push({
+          id: nextId('log'),
+          category: 'social',
+          text: `CEASEFIRE EXPIRED: Having drifted into separate sectors, ${a.name} and ${b.name}'s temporary truce quietly expires—the two are rivals once more.`,
           involvedIds: [a.id, b.id],
         });
       }
@@ -1289,10 +1304,14 @@ export function runDynamicDramaPhaseEvents(
         savedOwnerOnce: false,
       };
       actor.spotlightPopularityBonus = (actor.spotlightPopularityBonus ?? 0) + 1;
+      const hasFood = actor.treatedFood + actor.untreatedFood > 0;
+      const bondLead = hasFood
+        ? `Sharing scraps of food in ${locName(actor.location)}`
+        : `Offering quiet shelter in ${locName(actor.location)}`;
       pushToLoc(actor.location, {
         id: nextId('log'),
         category: 'wildlife',
-        text: `BONDED COMPANION: Sharing scraps of food in ${locName(actor.location)}, ${actor.name} befriends a stray ${pool.species} and names it ${compName}—the loyal creature now shadows ${actor.name} to warn against ambushes!`,
+        text: `BONDED COMPANION: ${bondLead}, ${actor.name} befriends a stray ${pool.species} and names it ${compName}—the loyal creature now shadows ${actor.name} to warn against ambushes!`,
         involvedIds: [actor.id],
         orangeEventIds: [actor.id],
       });

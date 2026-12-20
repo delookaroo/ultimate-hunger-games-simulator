@@ -32,6 +32,13 @@ import {
 function locText(state: EngineState, loc: LocationId): string {
   return getThemeLocationNarrative(state.config.arenaThemeId, loc);
 }
+
+function hubShortName(state: EngineState): string {
+  return getArenaTheme(state.config.arenaThemeId).locationLabels.cornucopia.replace(
+    /^the\s+/i,
+    ''
+  );
+}
 import {
   addFoodToTribute,
   addInsanityPoints,
@@ -143,6 +150,7 @@ import {
   rollChance,
   shuffle,
   v,
+  withIndefArticle,
 } from './weaponsAndText';
 import {
   awardCombinedSponsorSpotlight,
@@ -491,11 +499,11 @@ export function resolveStandoffByStarvation(
   logs.push({
     id: nextId('log'),
     category: 'social',
-    text: `${tA.name} and ${tB.name} refuse to fight each other and sit together at the Cornucopia, waiting for hunger, thirst, and natural causes to decide the victor.`,
+    text: `${tA.name} and ${tB.name} refuse to fight each other and sit together at ${locText(state, 'cornucopia')}, waiting for hunger, thirst, and natural causes to decide the victor.`,
     involvedIds: [tA.id, tB.id],
   });
 
-  // Simulate nights sitting at Cornucopia (NO unlimited water during the final event/battle!)
+  // Simulate nights sitting at the hub (NO unlimited water during the final event/battle!)
   let safety = 0;
   let calledOffForDualDeath = false;
   let backfiredDualDeath = false;
@@ -520,7 +528,7 @@ export function resolveStandoffByStarvation(
       stepLogs.push({
         id: nextId('log'),
         category: 'system',
-        text: `Nightfall settles over the standoff at the Cornucopia.`,
+        text: `Nightfall settles over the standoff at ${locText(state, 'cornucopia')}.`,
         involvedIds: [tA.id, tB.id],
       });
     } else {
@@ -693,7 +701,7 @@ export function executeEvilFakeNightlockSuccess(
       ? `${evil.name} persuades ${getPronouns(evil).poss} romantic partner ${victim.name} to swallow poisonous ${poisonName} together in a double-suicide pact—then drops ${getPronouns(evil).poss} own share untouched as ${victim.name} collapses and dies!`
       : relationship === 'allies'
       ? `${evil.name} persuades ${getPronouns(evil).poss} ally ${victim.name} to swallow poisonous ${poisonName} together in a double-suicide pact—then fakes taking ${getPronouns(evil).poss} own as ${victim.name} swallows the poison and dies!`
-      : `${evil.name} convinces ${victim.name} to lay down weapons and swallow poisonous ${poisonName} together in a suicide pact—then withholds ${getPronouns(evil).poss} own dose while ${victim.name} ingests the poison and dies!`) +
+      : `${evil.name} convinces ${victim.name} to ${state.config.noWeaponsOrArmor ? 'stand down' : 'lay down weapons'} and swallow poisonous ${poisonName} together in a suicide pact—then withholds ${getPronouns(evil).poss} own dose while ${victim.name} ingests the poison and dies!`) +
     fakeoutNote;
 
   logs.push({
@@ -889,7 +897,7 @@ export function tryFinalTwoSpottedEncounter(
       logs.push({
         id: nextId('log'),
         category: 'social',
-        text: `${pLeader.name} appeals to ${tLeader.name}, persuading ${getPronouns(tLeader).obj} to lay down weapons and defy the Capitol together.`,
+        text: `${pLeader.name} appeals to ${tLeader.name}, persuading ${getPronouns(tLeader).obj} to ${state.config.noWeaponsOrArmor ? 'stand down' : 'lay down weapons'} and defy the Capitol together.`,
         involvedIds: [pLeader.id, tLeader.id],
       });
       resolveNightlockOrStandoff(state, pLeader, tLeader, logs, phaseLabel, 'allies');
@@ -5791,8 +5799,8 @@ export function resolveChaoticFight(
         const chosenFight = pickRandom(bestFights);
         if (chosenFight.groupA === gE) chosenFight.sideA.push(extra);
         else chosenFight.sideB.push(extra);
-      } else if (options.allowCornucopiaMidLoot) {
-        // Sit round out and take best available weapon & armor from Cornucopia
+      } else if (options.allowCornucopiaMidLoot && !state.config.noWeaponsOrArmor) {
+        // Sit round out and take best available weapon & armor from the hub
         const wPick = chooseBestWeaponFromPool(extra, state.cornucopiaWeapons, true);
         if (wPick.chosenId !== extra.weaponId) {
           extra.weaponId = wPick.chosenId;
@@ -5807,7 +5815,7 @@ export function resolveChaoticFight(
         logs.push({
           id: nextId('log'),
           category: 'supply',
-          text: `${extra.name} has no available opponent this round and grabs the best gear left at the Cornucopia.`,
+          text: `${extra.name} has no available opponent this round and grabs the best gear left at ${locText(state, 'cornucopia')}.`,
           involvedIds: [extra.id],
         });
       }
@@ -5959,6 +5967,7 @@ function claimCornucopiaMidLoot(
   unopposedGroup: TributeState[],
   logs: LogEntry[]
 ): void {
+  if (state.config.noWeaponsOrArmor) return;
   const living = unopposedGroup.filter((t) => t.alive);
   if (living.length === 0) return;
 
@@ -5999,7 +6008,7 @@ function claimCornucopiaMidLoot(
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: `${formatTributeNames(ordered)} ${pv(ordered, 'has', 'have')} no opponent this round and ${pv(ordered, 'claims', 'claim')} ${lootDesc} from the Cornucopia.`,
+      text: `${formatTributeNames(ordered)} ${pv(ordered, 'has', 'have')} no opponent this round and ${pv(ordered, 'claims', 'claim')} ${lootDesc} from ${locText(state, 'cornucopia')}.`,
       involvedIds: ordered.map((t) => t.id),
     });
   }
@@ -6447,7 +6456,7 @@ export function resolveCornucopiaFight(
           logs.push({
             id: nextId('log'),
             category: 'movement',
-            text: `${formatTributeNames(group)} ${pv(group, 'slips', 'slip')} away from the Cornucopia unchallenged into ${locText(state, dest)}.`,
+            text: `${formatTributeNames(group)} ${pv(group, 'slips', 'slip')} away from ${locText(state, 'cornucopia')} unchallenged into ${locText(state, dest)}.`,
             involvedIds: group.map((sw) => sw.id),
           });
         }
@@ -6627,10 +6636,10 @@ export function resolveCornucopiaFight(
         category: 'supply',
         text:
           reason === 'after_chase'
-            ? `${f.name} returns from the failed chase and grabs ${formatWeaponWithArticle(picked)} from the Cornucopia.`
+            ? `${f.name} returns from the failed chase and grabs ${formatWeaponWithArticle(picked)} from ${locText(state, 'cornucopia')}.`
             : reason === 'after_clash'
-            ? `${f.name} breaks clear after the first clash and grabs ${formatWeaponWithArticle(picked)} from the Cornucopia.`
-            : `${f.name} grabs ${formatWeaponWithArticle(picked)} from the Cornucopia before clashing.`,
+            ? `${f.name} breaks clear after the first clash and grabs ${formatWeaponWithArticle(picked)} from ${locText(state, 'cornucopia')}.`
+            : `${f.name} grabs ${formatWeaponWithArticle(picked)} from ${locText(state, 'cornucopia')} before clashing.`,
         involvedIds: [f.id],
       });
     };
@@ -6719,7 +6728,7 @@ export function resolveCornucopiaFight(
         logs.push({
           id: nextId('log'),
           category: 'combat',
-          text: `Caught trying to escape the Cornucopia by ${cNames}, ${sNames} ${pv(standingSwipers, 'turns', 'turn')} to stand ${sp ? sp.poss : 'their'} ground and fight!`,
+          text: `Caught trying to escape ${locText(state, 'cornucopia')} by ${cNames}, ${sNames} ${pv(standingSwipers, 'turns', 'turn')} to stand ${sp ? sp.poss : 'their'} ground and fight!`,
           involvedIds: [
             ...standingSwipers.map((sw) => sw.id),
             ...eng.sideA.map((f) => f.id),
@@ -6797,7 +6806,7 @@ export function resolveCornucopiaFight(
       logs.push({
         id: nextId('log'),
         category: 'movement',
-        text: `${sw.name} slips away from the Cornucopia unchallenged into ${locText(state, dest)}.`,
+        text: `${sw.name} slips away from ${locText(state, 'cornucopia')} unchallenged into ${locText(state, dest)}.`,
         involvedIds: [sw.id],
       });
     }
@@ -7015,13 +7024,15 @@ export function resolveCornucopiaFight(
             ? findOfferableCriticalItemForAlliance(state, persuaderFull, targetFull)
             : null;
         if (bothPickedPersuade && !evilFake || rollChance(persuadeProb)) {
-          recordSuccessfulPersuasion(pLeader, `Persuaded ${tLeader.name} at the Cornucopia`);
+          const hubLoc = locText(state, 'cornucopia');
+          const hubShort = hubShortName(state);
+          recordSuccessfulPersuasion(pLeader, `Persuaded ${tLeader.name} at ${hubLoc}`);
           if (finalTwoGood) {
             recordGoodDeed(tLeader, pLeader, state, 'accepting their alliance offer');
             logs.push({
               id: nextId('log'),
               category: 'social',
-              text: `${pLeader.name} appeals to ${tLeader.name} amid the Cornucopia clash, persuading ${getPronouns(tLeader).obj} to lay down weapons and defy the Capitol together.`,
+              text: `${pLeader.name} appeals to ${tLeader.name} amid the ${hubShort} clash, persuading ${getPronouns(tLeader).obj} to ${state.config.noWeaponsOrArmor ? 'stand down' : 'lay down weapons'} and defy the Capitol together.`,
               involvedIds: [pLeader.id, tLeader.id],
             });
             resolveNightlockOrStandoff(
@@ -7052,7 +7063,7 @@ export function resolveCornucopiaFight(
             persuaderFull,
             undefined,
             phaseLabel,
-            'joined via truce at the Cornucopia'
+            `joined via truce at ${hubLoc}`
           );
           const cornucopiaConsequences =
             applyHatedJoinLeaderConsequences(cornucopiaHateStatus, state);
@@ -7073,19 +7084,20 @@ export function resolveCornucopiaFight(
                   pLeader,
                   cornucopiaHateStatus,
                   cornucopiaConsequences,
-                  'cornucopia'
+                  'cornucopia',
+                  state.config.arenaThemeId
                 )
               : persuaderFull.length === 1 && targetFull.length === 1
               ? pickRandom([
-                  `${pLeader.name} and ${tLeader.name} call a truce amid the Cornucopia chaos, forming a new team together.`,
-                  `Amid the frenzy at the Cornucopia, ${pLeader.name} convinces ${tLeader.name} to call a truce and team up.`,
-                  `Rather than fighting over Cornucopia supplies, ${pLeader.name} and ${tLeader.name} decide to band together.`,
+                  `${pLeader.name} and ${tLeader.name} call a truce amid the ${hubShort} chaos, forming a new team together.`,
+                  `Amid the frenzy at ${hubLoc}, ${pLeader.name} convinces ${tLeader.name} to call a truce and team up.`,
+                  `Rather than fighting over ${hubShort} supplies, ${pLeader.name} and ${tLeader.name} decide to band together.`,
                 ])
               : persuaderFull.length > 1 && targetFull.length > 1
               ? pickRandom([
-                  `${pLeader.name}'s team (${pMembers}) and ${tLeader.name}'s team (${tMembers}) call a truce amid the Cornucopia chaos, merging into a single alliance.`,
-                  `Amid the Cornucopia chaos, ${pLeader.name}'s group (${pMembers}) and ${tLeader.name}'s group (${tMembers}) call a truce and merge their two teams.`,
-                  `${pLeader.name} and ${tLeader.name} broker a sudden Cornucopia truce, merging ${pMembers} with ${tMembers} into one alliance.`,
+                  `${pLeader.name}'s team (${pMembers}) and ${tLeader.name}'s team (${tMembers}) call a truce amid the ${hubShort} chaos, merging into a single alliance.`,
+                  `Amid the ${hubShort} chaos, ${pLeader.name}'s group (${pMembers}) and ${tLeader.name}'s group (${tMembers}) call a truce and merge their two teams.`,
+                  `${pLeader.name} and ${tLeader.name} broker a sudden ${hubShort} truce, merging ${pMembers} with ${tMembers} into one alliance.`,
                 ])
               : (() => {
                   const solo = persuaderFull.length === 1 ? pLeader : tLeader;
@@ -7093,8 +7105,8 @@ export function resolveCornucopiaFight(
                   const teamMembers =
                     persuaderFull.length === 1 ? tMembers : pMembers;
                   return pickRandom([
-                    `${pLeader.name} and ${tLeader.name} call a truce at the Cornucopia, bringing ${solo.name} into ${teamLead.name}'s team (${teamMembers}).`,
-                    `Amid the Cornucopia chaos, ${solo.name} strikes a truce with ${teamLead.name}'s group (${teamMembers}) and joins their alliance.`,
+                    `${pLeader.name} and ${tLeader.name} call a truce at ${hubLoc}, bringing ${solo.name} into ${teamLead.name}'s team (${teamMembers}).`,
+                    `Amid the ${hubShort} chaos, ${solo.name} strikes a truce with ${teamLead.name}'s group (${teamMembers}) and joins their alliance.`,
                   ]);
                 })();
           logs.push({
@@ -7113,6 +7125,8 @@ export function resolveCornucopiaFight(
             logs.push(...itemTransfer.followUpLogs);
           }
         } else {
+          const hubLoc = locText(state, 'cornucopia');
+          const hubShort = hubShortName(state);
           const grudgeInfo = getKilledAllyGrudgeInfo(state, persuaderFull, targetFull);
           const grudgeTail =
             grudgeInfo.murderedAllyNames.length > 0
@@ -7133,7 +7147,7 @@ export function resolveCornucopiaFight(
             id: nextId('log'),
             category: 'combat',
             text: finalTwoGood
-              ? `${pLeader.name} tries to persuade ${tLeader.name} to stand down at the Cornucopia, but ${tLeader.name} refuses to yield and attacks!`
+              ? `${pLeader.name} tries to persuade ${tLeader.name} to stand down at ${hubLoc}, but ${tLeader.name} refuses to yield and attacks!`
               : evilFake
               ? (() => {
                   const pShort = getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName;
@@ -7144,11 +7158,11 @@ export function resolveCornucopiaFight(
                 })()
               : hateRefusal
               ? hateRefusal.hater.id === tLeader.id
-                ? `${pLeader.name} tries to talk ${tLeader.name} into an alliance amid the Cornucopia clash${offerRejectNote}, but ${tLeader.name} refuses to let ${hateRefusal.hated.name} join the team because ${getPronouns(tLeader).subj} ${v(tLeader, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and attacks!`
+                ? `${pLeader.name} tries to talk ${tLeader.name} into an alliance amid the ${hubShort} clash${offerRejectNote}, but ${tLeader.name} refuses to let ${hateRefusal.hated.name} join the team because ${getPronouns(tLeader).subj} ${v(tLeader, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and attacks!`
                 : persuaderTeammateVeto
-                ? `${pLeader.name} tries to talk ${tLeader.name} into an alliance amid the Cornucopia clash${offerRejectNote}, but teammate ${hateRefusal.hater.name} refuses to let ${hateRefusal.hated.name} join the team because ${getPronouns(hateRefusal.hater).subj} ${v(hateRefusal.hater, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and combat breaks out!`
-                : `${pLeader.name} tries to talk ${tLeader.name} into an alliance amid the Cornucopia clash${offerRejectNote}, but ${hateRefusal.hater.name} refuses to let ${hateRefusal.hated.name} join the team because ${getPronouns(hateRefusal.hater).subj} ${v(hateRefusal.hater, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and combat breaks out!`
-              : `${pLeader.name} tries to talk ${tLeader.name} into an alliance amid the Cornucopia clash${offerRejectNote}, but ${tLeader.name} rejects the offer${grudgeTail} and attacks!`,
+                ? `${pLeader.name} tries to talk ${tLeader.name} into an alliance amid the ${hubShort} clash${offerRejectNote}, but teammate ${hateRefusal.hater.name} refuses to let ${hateRefusal.hated.name} join the team because ${getPronouns(hateRefusal.hater).subj} ${v(hateRefusal.hater, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and combat breaks out!`
+                : `${pLeader.name} tries to talk ${tLeader.name} into an alliance amid the ${hubShort} clash${offerRejectNote}, but ${hateRefusal.hater.name} refuses to let ${hateRefusal.hated.name} join the team because ${getPronouns(hateRefusal.hater).subj} ${v(hateRefusal.hater, 'hates', 'hate')} ${hateRefusal.hated.name}${hateRefusal.reasonSuffix}, and combat breaks out!`
+              : `${pLeader.name} tries to talk ${tLeader.name} into an alliance amid the ${hubShort} clash${offerRejectNote}, but ${tLeader.name} rejects the offer${grudgeTail} and attacks!`,
             involvedIds: Array.from(
               new Set([
                 pLeader.id,
@@ -7170,7 +7184,7 @@ export function resolveCornucopiaFight(
               logs.push({
                 id: nextId('log'),
                 category: 'movement',
-                text: `${pLeader.name} lets ${formatTributeNames(targetSide)} go, and ${formatTributeNames(targetSide)} ${pv(targetSide, 'flees', 'flee')} the Cornucopia into ${locText(state, destT)}.`,
+                text: `${pLeader.name} lets ${formatTributeNames(targetSide)} go, and ${formatTributeNames(targetSide)} ${pv(targetSide, 'flees', 'flee')} ${hubLoc} into ${locText(state, destT)}.`,
                 involvedIds: [...persuaderSide.map((p) => p.id), ...targetSide.map((t) => t.id)],
               });
             } else {
@@ -7202,7 +7216,7 @@ export function resolveCornucopiaFight(
               logs.push({
                 id: nextId('log'),
                 category: 'movement',
-                text: `With the truce rejected, ${formatTributeNames(persuaderSide)} ${pv(persuaderSide, 'breaks', 'break')} away from the Cornucopia into ${locText(state, destP)}!`,
+                text: `With the truce rejected, ${formatTributeNames(persuaderSide)} ${pv(persuaderSide, 'breaks', 'break')} away from ${hubLoc} into ${locText(state, destP)}!`,
                 involvedIds: [...persuaderSide.map((p) => p.id), ...targetSide.map((t) => t.id)],
               });
             } else {
@@ -7226,7 +7240,7 @@ export function resolveCornucopiaFight(
         logs.push({
           id: nextId('log'),
           category: 'movement',
-          text: `${formatTributeNames(sideA)} and ${formatTributeNames(sideB)} both disengage from the Cornucopia—${formatTributeNames(sideA)} ${pv(sideA, 'retreats', 'retreat')} into ${locText(state, destA)} and ${formatTributeNames(sideB)} ${pv(sideB, 'flees', 'flee')} into ${locText(state, destB)}.`,
+          text: `${formatTributeNames(sideA)} and ${formatTributeNames(sideB)} both disengage from ${locText(state, 'cornucopia')}—${formatTributeNames(sideA)} ${pv(sideA, 'retreats', 'retreat')} into ${locText(state, destA)} and ${formatTributeNames(sideB)} ${pv(sideB, 'flees', 'flee')} into ${locText(state, destB)}.`,
           involvedIds: [...sideA.map((p) => p.id), ...sideB.map((p) => p.id)],
         });
       } else if (actionA === 'fight' && actionB === 'fight') {
@@ -7308,7 +7322,7 @@ export function resolveCornucopiaFight(
             logs.push({
               id: nextId('log'),
               category: 'movement',
-              text: `Using the opening bought by the sacrifice, ${formatTributeNames(aliveSaved)} ${pv(aliveSaved, 'keeps', 'keep')} running and ${pv(aliveSaved, 'escapes', 'escape')} the Cornucopia into ${locText(state, fleeDest)}.`,
+              text: `Using the opening bought by the sacrifice, ${formatTributeNames(aliveSaved)} ${pv(aliveSaved, 'keeps', 'keep')} running and ${pv(aliveSaved, 'escapes', 'escape')} ${locText(state, 'cornucopia')} into ${locText(state, fleeDest)}.`,
               involvedIds: [
                 ...aliveSaved.map((r) => r.id),
                 ...alivePursuers.map((c) => c.id),
@@ -7342,7 +7356,7 @@ export function resolveCornucopiaFight(
           logs.push({
             id: nextId('log'),
             category: 'movement',
-            text: `${formatTributeNames(escaped)} ${pv(escaped, 'outruns', 'outrun')} ${formatTributeNames(chasers)} and ${pv(escaped, 'flees', 'flee')} the Cornucopia into ${locText(state, dest)}.`,
+            text: `${formatTributeNames(escaped)} ${pv(escaped, 'outruns', 'outrun')} ${formatTributeNames(chasers)} and ${pv(escaped, 'flees', 'flee')} ${locText(state, 'cornucopia')} into ${locText(state, dest)}.`,
             involvedIds: [...escaped.map((r) => r.id), ...chasers.map((c) => c.id)],
           });
         } else {
@@ -7397,14 +7411,14 @@ export function resolveCornucopiaFight(
             logs.push({
               id: nextId('log'),
               category: 'combat',
-              text: `${formatTributeNames(stayEscaped)} ${pv(stayEscaped, 'outruns', 'outrun')} ${formatTributeNames(chasers)} and ${pv(stayEscaped, 'flees', 'flee')} the Cornucopia into ${locText(state, dest)}, while ${formatTributeNames(caught)} ${pv(caught, 'is', 'are')} caught by ${formatTributeNames(chasers)}!`,
+              text: `${formatTributeNames(stayEscaped)} ${pv(stayEscaped, 'outruns', 'outrun')} ${formatTributeNames(chasers)} and ${pv(stayEscaped, 'flees', 'flee')} ${locText(state, 'cornucopia')} into ${locText(state, dest)}, while ${formatTributeNames(caught)} ${pv(caught, 'is', 'are')} caught by ${formatTributeNames(chasers)}!`,
               involvedIds: [...runners.map((r) => r.id), ...chasers.map((c) => c.id)],
             });
           } else {
             logs.push({
               id: nextId('log'),
               category: 'combat',
-              text: `${formatTributeNames(chasers)} ${pv(chasers, 'runs', 'run')} down ${formatTributeNames(caught)} as ${caught.length === 1 ? `${getPronouns(caught[0]).subj} ${v(caught[0], 'tries', 'try')}` : 'they try'} to flee the Cornucopia!`,
+              text: `${formatTributeNames(chasers)} ${pv(chasers, 'runs', 'run')} down ${formatTributeNames(caught)} as ${caught.length === 1 ? `${getPronouns(caught[0]).subj} ${v(caught[0], 'tries', 'try')}` : 'they try'} to flee ${locText(state, 'cornucopia')}!`,
               involvedIds: [...caught.map((c) => c.id), ...chasers.map((c) => c.id)],
             });
           }
@@ -12185,16 +12199,18 @@ export function resolveRandomEncounterForParty(
     } else {
       const victim = pickRandom(failedMembers);
       const vp = getPronouns(victim);
+      const aSnake = withIndefArticle(snakeDef.name);
+      const ASnake = withIndefArticle(snakeDef.name, true);
       if (!state.isBloodMoon && rollChance(getAnimalOrPerceptionCheckProbability(victim.dex))) {
         logs.push({
           id: nextId('log'),
           category: 'wildlife',
           text:
             ambushStyle === 'bleed'
-              ? `A ${snakeDef.name} lunges out of cover at ${victim.name}, but ${victim.name} ducks sideways and evades its ambush!`
+              ? `${ASnake} lunges out of cover at ${victim.name}, but ${victim.name} ducks sideways and evades its ambush!`
               : ambushStyle === 'disease'
-              ? `A ${snakeDef.name} bursts toward ${victim.name}, but ${victim.name} vaults onto high cover and escapes untouched!`
-              : `${victim.name} nearly steps on a ${snakeDef.name}, but leaps back just in time to dodge its strike!`,
+              ? `${ASnake} bursts toward ${victim.name}, but ${victim.name} vaults onto high cover and escapes untouched!`
+              : `${victim.name} nearly steps on ${aSnake}, but leaps back just in time to dodge its strike!`,
           involvedIds: [victim.id],
         });
       } else if (ambushStyle === 'bleed') {
@@ -12203,8 +12219,8 @@ export function resolveRandomEncounterForParty(
             id: nextId('log'),
             category: 'wildlife',
             text: state.isBloodMoon
-              ? `Frenzied under the Blood Moon, a ${snakeDef.name} ambushes ${victim.name} from the dark and tears open ${vp.poss} throat!`
-              : `A ${snakeDef.name} ambushes ${victim.name} without warning and deals a fatal tearing strike!`,
+              ? `Frenzied under the Blood Moon, ${aSnake} ambushes ${victim.name} from the dark and tears open ${vp.poss} throat!`
+              : `${ASnake} ambushes ${victim.name} without warning and deals a fatal tearing strike!`,
             involvedIds: [victim.id],
           });
           killTribute(state, victim, snakeDef.deathCause, phaseLabel, logs);
@@ -12214,8 +12230,8 @@ export function resolveRandomEncounterForParty(
             id: nextId('log'),
             category: 'wildlife',
             text: state.isBloodMoon
-              ? `Frenzied under the Blood Moon, a ${snakeDef.name} slashes ${victim.name}'s ${bp} in a vicious ambush before vanishing!`
-              : `A ${snakeDef.name} ambushes ${victim.name}, ripping a deep bleeding gash across ${vp.poss} ${bp} before ${victim.name} drives it off!`,
+              ? `Frenzied under the Blood Moon, ${aSnake} slashes ${victim.name}'s ${bp} in a vicious ambush before vanishing!`
+              : `${ASnake} ambushes ${victim.name}, ripping a deep bleeding gash across ${vp.poss} ${bp} before ${victim.name} drives it off!`,
             involvedIds: [victim.id],
           });
           applyCriticalInjury(
@@ -12241,8 +12257,8 @@ export function resolveRandomEncounterForParty(
             id: nextId('log'),
             category: 'wildlife',
             text: state.isBloodMoon
-              ? `Driven berserk under the Blood Moon, a ${snakeDef.name} overwhelms ${victim.name} in the dark and kills ${vp.obj}!`
-              : `A ${snakeDef.name} ambushes and overwhelms ${victim.name} before ${vp.subj} can break free!`,
+              ? `Driven berserk under the Blood Moon, ${aSnake} overwhelms ${victim.name} in the dark and kills ${vp.obj}!`
+              : `${ASnake} ambushes and overwhelms ${victim.name} before ${vp.subj} can break free!`,
             involvedIds: [victim.id],
           });
           killTribute(state, victim, snakeDef.deathCause, phaseLabel, logs);
@@ -12251,8 +12267,8 @@ export function resolveRandomEncounterForParty(
             id: nextId('log'),
             category: 'wildlife',
             text: state.isBloodMoon
-              ? `Frenzied under the Blood Moon, a ${snakeDef.name} bites ${victim.name} repeatedly, transmitting a virulent infection!`
-              : `A ${snakeDef.name} lunges at ${victim.name}, leaving filthy bite wounds that rapidly flare with infection!`,
+              ? `Frenzied under the Blood Moon, ${aSnake} bites ${victim.name} repeatedly, transmitting a virulent infection!`
+              : `${ASnake} lunges at ${victim.name}, leaving filthy bite wounds that rapidly flare with infection!`,
             involvedIds: [victim.id],
           });
           applyCriticalInjury(
@@ -12274,10 +12290,10 @@ export function resolveRandomEncounterForParty(
           text:
             ambushStyle === 'sting'
               ? state.isBloodMoon
-                ? `Frenzied under the Blood Moon, a ${snakeDef.name} whips its venomous stinger into ${victim.name}, killing ${vp.obj} within moments!`
-                : `A ${snakeDef.name} darts from cover and drives its lethal stinger into ${victim.name}, killing ${vp.obj} within moments!`
+                ? `Frenzied under the Blood Moon, ${aSnake} whips its venomous stinger into ${victim.name}, killing ${vp.obj} within moments!`
+                : `${ASnake} darts from cover and drives its lethal stinger into ${victim.name}, killing ${vp.obj} within moments!`
               : state.isBloodMoon
-              ? `Frenzied under the Blood Moon, a ${snakeDef.name} lunges aggressively from the dark and strikes ${victim.name}, killing ${vp.obj} within moments!`
+              ? `Frenzied under the Blood Moon, ${aSnake} lunges aggressively from the dark and strikes ${victim.name}, killing ${vp.obj} within moments!`
               : `A deadly ${snakeDef.name} lunges from cover and strikes ${victim.name}, killing ${vp.obj} within moments!`,
           involvedIds: [victim.id],
         });
@@ -12289,11 +12305,11 @@ export function resolveRandomEncounterForParty(
           text:
             ambushStyle === 'sting'
               ? state.isBloodMoon
-                ? `Frenzied under the Blood Moon, a ${snakeDef.name} stings ${victim.name} without warning, pumping searing venom into ${vp.poss} bloodstream!`
-                : `A ${snakeDef.name} whips its tail and stings ${victim.name}, pumping searing venom into ${vp.poss} bloodstream!`
+                ? `Frenzied under the Blood Moon, ${aSnake} stings ${victim.name} without warning, pumping searing venom into ${vp.poss} bloodstream!`
+                : `${ASnake} whips its tail and stings ${victim.name}, pumping searing venom into ${vp.poss} bloodstream!`
               : state.isBloodMoon
-              ? `Frenzied under the Blood Moon, a ${snakeDef.name} strikes ${victim.name} without warning, injecting burning venom into ${vp.poss} bloodstream!`
-              : `A ${snakeDef.name} strikes ${victim.name}, injecting burning venom into ${vp.poss} bloodstream!`,
+              ? `Frenzied under the Blood Moon, ${aSnake} strikes ${victim.name} without warning, injecting burning venom into ${vp.poss} bloodstream!`
+              : `${ASnake} strikes ${victim.name}, injecting burning venom into ${vp.poss} bloodstream!`,
           involvedIds: [victim.id],
         });
         const poisonStats = shuffle<StatKey>(['str', 'dex', 'int', 'cha']).slice(0, 2) as [
@@ -12325,6 +12341,7 @@ export function resolveRandomEncounterForParty(
         ? theme.hostileWildlife.boars
         : [theme.hostileWildlife.boar];
     const boarDef = pickRandom(boarPool);
+    const aBoar = withIndefArticle(boarDef.name);
     for (const m of activeParty) recordHazardEncounter(m);
     const isSoloCoward =
       activeParty.length === 1 && activeParty[0].courage === 'cowardly';
@@ -12337,7 +12354,7 @@ export function resolveRandomEncounterForParty(
       logs.push({
         id: nextId('log'),
         category: 'wildlife',
-        text: `${c.name} hears a ${boarDef.name} prowling nearby and quietly slips away before it notices ${getPronouns(c).obj}.`,
+        text: `${c.name} hears ${aBoar} prowling nearby and quietly slips away before it notices ${getPronouns(c).obj}.`,
         involvedIds: [c.id],
       });
     } else {
@@ -12345,7 +12362,7 @@ export function resolveRandomEncounterForParty(
         id: nextId('log'),
         category: 'wildlife',
         text: state.isBloodMoon
-          ? `Driven rabid by the Blood Moon, a ${boarDef.name} charges straight at ${formatTributeNames(activeParty)} with no chance to slip away!`
+          ? `Driven rabid by the Blood Moon, ${aBoar} charges straight at ${formatTributeNames(activeParty)} with no chance to slip away!`
           : `${formatTributeNames(activeParty)} ${pv(activeParty, 'crosses', 'cross')} paths with an aggressive ${boarDef.name} and ${pv(activeParty, 'moves', 'move')} in to take it down!`,
         involvedIds: activeParty.map((m) => m.id),
       });
@@ -12370,6 +12387,8 @@ export function resolveRandomEncounterForParty(
         ? theme.hostileWildlife.bears
         : [theme.hostileWildlife.bear];
     const bearDef = pickRandom(bearPool);
+    const aBear = withIndefArticle(bearDef.name);
+    const ABear = withIndefArticle(bearDef.name, true);
     for (const m of activeParty) recordHazardEncounter(m);
     const failedMembers = state.isBloodMoon
       ? [...activeParty]
@@ -12380,7 +12399,7 @@ export function resolveRandomEncounterForParty(
       logs.push({
         id: nextId('log'),
         category: 'wildlife',
-        text: `${formatTributeNames(activeParty)} ${pv(activeParty, 'spots', 'spot')} a ${bearDef.name} prowling nearby and ${pv(activeParty, 'backs', 'back')} away quietly.`,
+        text: `${formatTributeNames(activeParty)} ${pv(activeParty, 'spots', 'spot')} ${aBear} prowling nearby and ${pv(activeParty, 'backs', 'back')} away quietly.`,
         involvedIds: activeParty.map((m) => m.id),
       });
     } else {
@@ -12396,8 +12415,8 @@ export function resolveRandomEncounterForParty(
           id: nextId('log'),
           category: 'wildlife',
           text: state.isBloodMoon
-            ? `A ${bearDef.name} crazed by the Blood Moon bursts from the shadows straight at ${formatTributeNames(activeParty)}, forcing ${pv(activeParty, 'them', 'them')} to stand and fight!`
-            : `${formatTributeNames(activeParty)} ${pv(activeParty, 'stumbles', 'stumble')} right into a ${bearDef.name} and ${pv(activeParty, 'decides', 'decide')} to stand and fight it!`,
+            ? `${ABear} crazed by the Blood Moon bursts from the shadows straight at ${formatTributeNames(activeParty)}, forcing ${pv(activeParty, 'them', 'them')} to stand and fight!`
+            : `${formatTributeNames(activeParty)} ${pv(activeParty, 'stumbles', 'stumble')} right into ${aBear} and ${pv(activeParty, 'decides', 'decide')} to stand and fight it!`,
           involvedIds: activeParty.map((m) => m.id),
         });
         resolveWildlifeCombat(
@@ -12419,8 +12438,8 @@ export function resolveRandomEncounterForParty(
           category: 'wildlife',
           text:
             others.length > 0
-              ? `${formatTributeNames(activeParty)} ${pv(activeParty, 'stumbles', 'stumble')} into a ${bearDef.name} and ${pv(activeParty, 'bolts', 'bolt')} in terror! ${slowest.name} falls behind and is killed while ${formatTributeNames(others)} ${pv(others, 'escapes', 'escape')}.`
-              : `${slowest.name} stumbles straight into a ${bearDef.name} and tries to run, but it overtakes ${sp.obj} and kills ${sp.obj}!`,
+              ? `${formatTributeNames(activeParty)} ${pv(activeParty, 'stumbles', 'stumble')} into ${aBear} and ${pv(activeParty, 'bolts', 'bolt')} in terror! ${slowest.name} falls behind and is killed while ${formatTributeNames(others)} ${pv(others, 'escapes', 'escape')}.`
+              : `${slowest.name} stumbles straight into ${aBear} and tries to run, but it overtakes ${sp.obj} and kills ${sp.obj}!`,
           involvedIds: activeParty.map((m) => m.id),
         });
         killTribute(
@@ -13397,7 +13416,7 @@ export function resolveTributeEncounterForParty(
                 ? `${leaderA.name} tries to win ${leaderB.name} over with an offer of alliance${offerRejectNote}, but ${leaderB.name} refuses and strikes!`
                 : pickRandom([
                     `${leaderA.name} attempts to negotiate an alliance with ${leaderB.name}, but negotiations collapse into combat!`,
-                    `${leaderA.name} approaches ${leaderB.name} hoping for a truce, only to be met with cold hostility and raised weapons!`,
+                    `${leaderA.name} approaches ${leaderB.name} hoping for a truce, only to be met with cold hostility and ${state.config.noWeaponsOrArmor ? 'combat-ready stances' : 'raised weapons'}!`,
                     `${leaderA.name} tries to win ${leaderB.name} over with an offer of alliance, but ${leaderB.name} refuses and strikes!`,
                   ]),
               involvedIds: Array.from(
@@ -13912,8 +13931,8 @@ export function resolveTributeEncounterForParty(
               id: nextId('log'),
               category: 'social',
               text: bothPickedPersuade
-                ? `${pLeader.name} and ${tLeader.name} both lower their weapons and agree to defy the Capitol together.`
-                : `${pLeader.name} appeals to ${tLeader.name}, persuading ${getPronouns(tLeader).obj} to lay down weapons and defy the Capitol together.`,
+                ? `${pLeader.name} and ${tLeader.name} both ${state.config.noWeaponsOrArmor ? 'stand down' : 'lower their weapons'} and agree to defy the Capitol together.`
+                : `${pLeader.name} appeals to ${tLeader.name}, persuading ${getPronouns(tLeader).obj} to ${state.config.noWeaponsOrArmor ? 'stand down' : 'lay down weapons'} and defy the Capitol together.`,
               involvedIds: [pLeader.id, tLeader.id],
             });
             resolveNightlockOrStandoff(

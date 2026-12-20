@@ -53,6 +53,8 @@ import {
 } from '../engine/gamePresets';
 import { BannerPreviewByKey } from './PhaseBannerVisual';
 import { BiomePickerModal } from './BiomePickerModal';
+import { SavedRosterLibraryModal } from './SavedRosterLibraryModal';
+import { loadSavedRosters, type SavedRosterEntry } from '../engine/savedRosters';
 import { useBannerExpanded } from '../engine/bannerStyle';
 import {
   ArenaThemeId,
@@ -742,6 +744,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   const [loadSavedQuery, setLoadSavedQuery] = useState('');
   const [presetPanelOpen, setPresetPanelOpen] = useState(false);
   const [presetCategory, setPresetCategory] = useState<'all' | GamePresetCategory>('all');
+  const [savedLibraryOpen, setSavedLibraryOpen] = useState(false);
+  const [savedRosterCount, setSavedRosterCount] = useState<number>(() => loadSavedRosters().length);
 
   const activePreset = getGamePresetById(simConfig.activePresetId);
   const applyGamePreset = (presetId: string) => {
@@ -1814,6 +1818,25 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                     </div>
                   )}
                 </div>
+
+                {/* Saved Roster Library Button */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenToolbarMenu(null);
+                    setSavedLibraryOpen(true);
+                  }}
+                  title="Save current roster or switch between saved named casts"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border bg-[#0F1419] border-[#2A3441] text-[#E6ECF2] hover:border-[#D4AF37]/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Bookmark className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>Saved Rosters</span>
+                  {savedRosterCount > 0 && (
+                    <span className="font-mono tabular-nums text-[11px] text-[#D4AF37]">
+                      · {savedRosterCount}
+                    </span>
+                  )}
+                </button>
 
                 {/* Import / Export Dropdown */}
                 <div className="relative">
@@ -4899,6 +4922,30 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
             arenaThemeSelection: 'random',
           })
         }
+      />
+
+      <SavedRosterLibraryModal
+        open={savedLibraryOpen}
+        onClose={() => setSavedLibraryOpen(false)}
+        currentTributes={tributes}
+        tributesPerDistrict={tributesPerDistrict}
+        includeDistrict13={includeDistrict13}
+        allowCustomStatTotals={allowCustomStatTotals}
+        preGameRelations={simConfig.preGameRelations ?? []}
+        onCountChange={setSavedRosterCount}
+        onLoadRoster={(entry: SavedRosterEntry) => {
+          onImportRoster(
+            entry.tributes,
+            entry.tributesPerDistrict,
+            entry.includeDistrict13,
+            entry.allowCustomStatTotals,
+            entry.preGameRelations
+          );
+          setRosterFileStatus({
+            type: 'success',
+            message: `Loaded saved roster "${entry.name}" (${entry.tributes.length} tributes).`,
+          });
+        }}
       />
     </div>
   );

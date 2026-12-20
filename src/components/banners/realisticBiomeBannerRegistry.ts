@@ -110,6 +110,41 @@ import godzillaFinalSpacegodzillaImg from '../../assets/images/godzilla_final_sp
 import godzillaFinalOxygenDestroyerImg from '../../assets/images/godzilla_final_oxygen_destroyer_1797721239465.jpg';
 import godzillaFinalBurningGodzillaImg from '../../assets/images/godzilla_final_burning_godzilla_1797721240752.jpg';
 
+// Biome #11: Sunken Glass Biodome (14 / 14 COMPLETE — Locations 4/4, Arena Events 6/6, Finals 4/4)
+import biodomeCentralAirlockImg from '../../assets/images/biodome_central_airlock_1797760062866.jpg';
+import biodomeKelpChambersImg from '../../assets/images/biodome_kelp_chambers_1797760062568.jpg';
+import biodomeGlassWalkwayImg from '../../assets/images/biodome_glass_walkway_1797760063142.jpg';
+import biodomeFloodedTrenchImg from '../../assets/images/biodome_flooded_trench_1797760064715.jpg';
+import biodomeHullBreachImg from '../../assets/images/biodome_hull_breach_1797760080199.jpg';
+import biodomeBioSterilizationImg from '../../assets/images/biodome_bio_sterilization_1797760066289.jpg';
+import biodomeShortCircuitImg from '../../assets/images/biodome_short_circuit_1797760778812.jpg';
+import biodomeKrakenAmbushImg from '../../assets/images/biodome_kraken_ambush_1797760780516.jpg';
+import biodomeDepressurizationPullImg from '../../assets/images/biodome_depressurization_pull_1797760784889.jpg';
+import biodomeTurretSweepImg from '../../assets/images/biodome_turret_sweep_1797760784528.jpg';
+import biodomeFinalFractureImg from '../../assets/images/biodome_final_fracture_1797760785186.jpg';
+import biodomeFinalDronesImg from '../../assets/images/biodome_final_drones_1797760782990.jpg';
+import biodomeFinalKrakenSiegeImg from '../../assets/images/biodome_final_kraken_siege_1797761323167.jpg';
+import biodomeFinalThermalBoilImg from '../../assets/images/biodome_final_thermal_boil_1797761324841.jpg';
+
+// Biome #12: Haunted Autumn Moor (10 / 14 — Locations 4/4, Arena Events 6/6)
+import moorIronMausoleumImg from '../../assets/images/moor_iron_mausoleum_1797761325406.jpg';
+import moorDeadwoodOrchardImg from '../../assets/images/moor_deadwood_orchard_1797761329937.jpg';
+import moorBarrowFieldsImg from '../../assets/images/moor_barrow_fields_1797761331000.jpg';
+import moorMistyTarnImg from '../../assets/images/moor_misty_tarn_1797761329278.jpg';
+import moorThornBrambleSurgeImg from '../../assets/images/moor_thorn_bramble_surge_1797775761288.jpg';
+import moorEmberLanternWildfireImg from '../../assets/images/moor_ember_lantern_wildfire_1797775760562.jpg';
+import moorRollingBarrowFogImg from '../../assets/images/moor_rolling_barrow_fog_1797775763427.jpg';
+import moorFreezingTarnSurgeImg from '../../assets/images/moor_freezing_tarn_surge_1797775763098.jpg';
+import moorPhantomBellStampedeImg from '../../assets/images/moor_phantom_bell_stampede_1797775764664.jpg';
+import moorCryptSinkholeCollapseImg from '../../assets/images/moor_crypt_sinkhole_collapse_1797775765746.jpg';
+
+// Special Exception Biome: The Simpsons: Springfield (5 / 14 — Iconic Cartoon Style)
+import springfieldGorgeImg from '../../assets/images/springfield_gorge_tire_fire_1797776212342.jpg';
+import springfieldNuclearPlantImg from '../../assets/images/springfield_nuclear_plant_1797776212764.jpg';
+import springfieldLakeBlinkyImg from '../../assets/images/springfield_lake_blinky_1797776214188.jpg';
+import springfieldTireFireInfernoImg from '../../assets/images/springfield_tire_fire_inferno_1797776219574.jpg';
+import springfieldMonorailDerailImg from '../../assets/images/springfield_monorail_derail_1797776215332.jpg';
+
 export interface RealisticBannerEntry {
   src: string;
   /** Optional dark veil applied during Night phases (used for location banners, omitted for events) */
@@ -224,4 +259,39 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_godzilla_tokyo_fin_spacegodzilla: { src: godzillaFinalSpacegodzillaImg },
   mb_godzilla_tokyo_fin_oxygen_destroyer: { src: godzillaFinalOxygenDestroyerImg },
   mb_godzilla_tokyo_fin_burning_godzilla: { src: godzillaFinalBurningGodzillaImg },
+
+  // Sunken Glass Biodome — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
+  theme_biodome: { src: biodomeCentralAirlockImg, nightVeilClass: 'bg-[#041221]/46' },
+  biodome_kelp: { src: biodomeKelpChambersImg, nightVeilClass: 'bg-[#041221]/48' },
+  biodome_walkway: { src: biodomeGlassWalkwayImg, nightVeilClass: 'bg-[#041221]/50' },
+  biodome_trench: { src: biodomeFloodedTrenchImg, nightVeilClass: 'bg-[#041221]/50' },
+  biodome_breach: { src: biodomeHullBreachImg },
+  biodome_sterilization: { src: biodomeBioSterilizationImg },
+  biodome_arc: { src: biodomeShortCircuitImg },
+  biodome_tentacle_ambush: { src: biodomeKrakenAmbushImg },
+  biodome_depressurization: { src: biodomeDepressurizationPullImg },
+  biodome_turret_sweep: { src: biodomeTurretSweepImg },
+  biodome_final_fracture: { src: biodomeFinalFractureImg },
+  biodome_final_drones: { src: biodomeFinalDronesImg },
+  biodome_final_kraken_siege: { src: biodomeFinalKrakenSiegeImg },
+  biodome_final_thermal_boil: { src: biodomeFinalThermalBoilImg },
+
+  // Haunted Autumn Moor — Locations (4/4), Arena Events (6/6)
+  theme_moor: { src: moorIronMausoleumImg, nightVeilClass: 'bg-[#100A18]/50' },
+  moor_deadwood: { src: moorDeadwoodOrchardImg, nightVeilClass: 'bg-[#100A18]/52' },
+  moor_barrows: { src: moorBarrowFieldsImg, nightVeilClass: 'bg-[#100A18]/50' },
+  moor_tarn: { src: moorMistyTarnImg, nightVeilClass: 'bg-[#100A18]/52' },
+  moor_brambles: { src: moorThornBrambleSurgeImg },
+  moor_ember_fire: { src: moorEmberLanternWildfireImg },
+  moor_fog: { src: moorRollingBarrowFogImg },
+  moor_tarn_surge: { src: moorFreezingTarnSurgeImg },
+  moor_bell_stampede: { src: moorPhantomBellStampedeImg },
+  moor_crypt_collapse: { src: moorCryptSinkholeCollapseImg },
+
+  // The Simpsons: Springfield — Cartoon Show Style (Locations 3/4, Arena Events 2/6)
+  mb_springfield_springfield_gorge: { src: springfieldGorgeImg, nightVeilClass: 'bg-[#081326]/52' },
+  mb_springfield_nuclear_plant: { src: springfieldNuclearPlantImg, nightVeilClass: 'bg-[#081326]/52' },
+  mb_springfield_lake_springfield: { src: springfieldLakeBlinkyImg, nightVeilClass: 'bg-[#081326]/52' },
+  mb_springfield_ev_tire_fire_inferno: { src: springfieldTireFireInfernoImg },
+  mb_springfield_ev_monorail_derail: { src: springfieldMonorailDerailImg },
 };

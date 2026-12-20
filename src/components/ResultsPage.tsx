@@ -15,6 +15,7 @@ import {
   Flame,
   GitFork,
   Lock,
+  MapPin,
   Maximize2,
   Minimize2,
   Newspaper,
@@ -62,6 +63,7 @@ import {
   HallOfFameStore,
 } from '../engine/hallOfFame';
 import { soundEngine } from '../engine/soundEffects';
+import { LiveArenaMap } from './LiveArenaMap';
 import { RelationshipKillGraph } from './RelationshipKillGraph';
 import { TributeAvatar } from './TributeAvatar';
 import { TributeMasteryIcons } from './TributeMasteryIcons';
@@ -101,6 +103,7 @@ type ResultsSectionKey =
   | 'badges'
   | 'achievements'
   | 'records'
+  | 'mapReplay'
   | 'graph'
   | 'season'
   | 'deaths'
@@ -202,6 +205,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     badges: false,
     achievements: false,
     records: false,
+    mapReplay: false,
     graph: false,
     season: false,
     deaths: false,
@@ -248,6 +252,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       badges: collapsed,
       achievements: collapsed,
       records: collapsed,
+      mapReplay: collapsed,
       graph: collapsed,
       season: collapsed,
       deaths: collapsed,
@@ -1292,6 +1297,35 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
         )}
       </CollapsibleSection>
       </>
+      )}
+
+      {/* Arena Map Movement Replay & Sector Kill Markers */}
+      {(resultsTab === 'overview' || resultsTab === 'events' || resultsTab === 'all') &&
+        pages.some((p) => p.kind !== 'training' && p.kind !== 'fallen' && p.kind !== 'results') && (
+        <CollapsibleSection
+          title={
+            <>
+              <MapPin className="w-5 h-5 text-[#D4AF37]" />
+              <span>Arena Map Movement Replay &amp; Kill Markers</span>
+            </>
+          }
+          meta={`${pages.filter((p) => p.kind !== 'training' && p.kind !== 'fallen' && p.kind !== 'results').length} Phases · ${deaths.length} Fallen`}
+          isCollapsed={collapsedSections.mapReplay}
+          onToggle={() => toggleSection('mapReplay')}
+        >
+          <LiveArenaMap
+            roster={page.rosterSnapshot}
+            teams={page.teamsSnapshot ?? []}
+            arenaThemeId={page.arenaThemeId}
+            kaijuMapState={page.kaijuMapState}
+            biomeMapOverlay={page.biomeMapOverlay}
+            selectedRegion="all"
+            onSelectRegion={() => {}}
+            onInspectTribute={(id) => setTimelineTributeId(id)}
+            allPages={pages}
+            replayOnlyMode
+          />
+        </CollapsibleSection>
       )}
 
       {/* Visual Relationship & Kill Graph */}
