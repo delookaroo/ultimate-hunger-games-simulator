@@ -233,6 +233,18 @@ function pickMostPopulatedLocation(state: EngineState): LocationId {
   return pickRandom(tied);
 }
 
+function pickPhaseBannerLocation(state: EngineState): LocationId {
+  if (
+    state.config.arenaThemeId === 'godzilla_tokyo' &&
+    !state.finalEventOccurred &&
+    state.godzillaAlive &&
+    state.godzillaLocation
+  ) {
+    return state.godzillaLocation;
+  }
+  return pickMostPopulatedLocation(state);
+}
+
 function rollCornucopiaWeapon(biomeId?: ArenaThemeId): string {
   const r = Math.random() * 100;
   let base: string;
@@ -2168,93 +2180,108 @@ function runArenaDisasterOrRestock(
   const logs: LogEntry[] = createTrackedLogs(state);
   const healingEnabled = state.config.healingCriticalInjuriesEnabled;
 
-  // Godzilla biome bespoke Arena Events: Feast (20% unforced or forced) OR one of the 9 Kaiju Arrival Events!
-  // Kaiju Arrivals NEVER clear out tributes from the arrival district and NEVER spawn in Godzilla's sector.
-  if (
-    state.config.arenaThemeId === 'godzilla_tokyo' &&
-    forcedEvent !== 'feast' &&
-    (Boolean(forcedEvent?.startsWith('kaiju_')) || !rollChance(0.22))
-  ) {
-    const forcedKaijuId = forcedEvent?.startsWith('kaiju_')
-      ? forcedEvent.replace(/^kaiju_/, '')
-      : null;
-    const arrival = pickGodzillaKaijuArrival(
-      state,
-      Math.random,
-      forcedKaijuId,
-      `${isNight ? 'Night' : 'Day'} ${dayNumber}`
-    );
-    if (!arrival) return null;
-
-    const { kaiju, spawnLoc } = arrival;
-    const theme = getArenaTheme('godzilla_tokyo');
-    const locDisplay = theme.locationLabels[spawnLoc];
-    const startBiomeMapOverlay = buildBiomeMapOverlay(state);
-    const witnesses = state.tributeOrder
-      .map((id) => state.tributes[id])
-      .filter((t) => t && t.alive && t.location === spawnLoc);
-
-    logs.push({
-      id: nextId('log'),
-      category: 'arena',
-      text: `KAIJU ALERT — ${kaiju.arrivalText} ${kaiju.name} descends upon ${locDisplay}!`,
-      involvedIds: witnesses.map((w) => w.id),
-    });
-
-    if (witnesses.length > 0) {
-      logs.push({
-        id: nextId('log'),
-        category: 'arena',
-        text: `${formatTributeNames(witnesses)} ${pv(witnesses, 'freezes', 'freeze')} in awe beneath the towering silhouette of ${kaiju.name}, diving into the shadows of ${locDisplay} as the titan claims the district.`,
-        involvedIds: witnesses.map((w) => w.id),
-      });
+  // Godzilla biome bespoke Arena Events: ONLY The Feast OR one of the 9 live Kaiju Arrival Events!
+  // Kaiju Arrivals NEVER clear out tributes, NEVER spawn in Godzilla's sector, NEVER respawn a dead Kaiju,
+  // and NEVER fall through to generic static disasters.
+  let godzillaChoseFeast = false;
+  if (state.config.arenaThemeId === 'godzilla_tokyo') {
+    if (forcedEvent === 'feast') {
+      godzillaChoseFeast = true;
     } else {
-      logs.push({
-        id: nextId('log'),
-        category: 'arena',
-        text: `${locDisplay} falls under ${kaiju.name}’s shadow while civil defense sirens wail across Tokyo. No other arena events can trigger while ${kaiju.name} stalks the city!`,
-      });
+      const isForcedKaiju = Boolean(forcedEvent?.startsWith('kaiju_'));
+      const shouldRunFeast = !isForcedKaiju && rollChance(0.22);
+      if (shouldRunFeast) {
+        godzillaChoseFeast = true;
+      } else {
+        const forcedKaijuId = isForcedKaiju
+          ? forcedEvent!.replace(/^kaiju_/, '')
+          : null;
+        const arrival = pickGodzillaKaijuArrival(
+          state,
+          Math.random,
+          forcedKaijuId,
+          `${isNight ? 'Night' : 'Day'} ${dayNumber}`
+        );
+        if (!arrival) {
+          // If all 9 Kaiju have already spawned/died (or forced Kaiju is already dead), never fall through
+          if (!isForcedKaiju && rollChance(0.35)) {
+            godzillaChoseFeast = true;
+          } else {
+            return null;
+          }
+        } else {
+          const { kaiju, spawnLoc } = arrival;
+          const theme = getArenaTheme('godzilla_tokyo');
+          const locDisplay = theme.locationLabels[spawnLoc];
+          const startBiomeMapOverlay = buildBiomeMapOverlay(state);
+          const witnesses = state.tributeOrder
+            .map((id) => state.tributes[id])
+            .filter((t) => t && t.alive && t.location === spawnLoc);
+
+          logs.push({
+            id: nextId('log'),
+            category: 'arena',
+            text: `KAIJU ALERT — ${kaiju.arrivalText} ${kaiju.name} descends upon ${locDisplay}!`,
+            involvedIds: witnesses.map((w) => w.id),
+          });
+
+          if (witnesses.length > 0) {
+            logs.push({
+              id: nextId('log'),
+              category: 'arena',
+              text: `${formatTributeNames(witnesses)} ${pv(witnesses, 'freezes', 'freeze')} in awe beneath the towering silhouette of ${kaiju.name}, diving into the shadows of ${locDisplay} as the titan claims the district.`,
+              involvedIds: witnesses.map((w) => w.id),
+            });
+          } else {
+            logs.push({
+              id: nextId('log'),
+              category: 'arena',
+              text: `${locDisplay} falls under ${kaiju.name}’s shadow while civil defense sirens wail across Tokyo. No other arena events can trigger while ${kaiju.name} stalks the city!`,
+            });
+          }
+
+          state.arenaEventHistory.push({
+            id: nextId('evt'),
+            name: `Kaiju Arrival: ${kaiju.name}`,
+            phaseLabel: `${isNight ? 'Night' : 'Day'} ${dayNumber}`,
+            locationLabel: locDisplay,
+            deathsCount: 0,
+            deadTributeNames: [],
+          });
+
+          return {
+            id: nextId('page'),
+            kind: 'event',
+            title: `Arena Event — Kaiju Arrival: ${kaiju.name}`,
+            subtitle: `${isNight ? 'Night' : 'Day'} ${dayNumber} Event`,
+            dayNumber,
+            arenaThemeId: 'godzilla_tokyo',
+            activeWeather: {
+              hazardLocation: spawnLoc,
+              hazardName: `Kaiju Arrival: ${kaiju.name}`,
+              hazardEventId: `mb_godzilla_tokyo_ev_arrival_${kaiju.id}`,
+            },
+            entries: logs,
+            rosterSnapshot: buildRosterSnapshot(state),
+            teamsSnapshot: buildTeamsSnapshot(state),
+            romancesSnapshot: buildCurrentRomancesSnapshot(state),
+            startRosterSnapshot,
+            startTeamsSnapshot,
+            startRomancesSnapshot,
+            startOrangeEventTributeIds: [],
+            storylinesSnapshot: buildStorylinesSnapshot(state),
+            victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
+            kaijuMapState: buildKaijuMapStateSnapshot(state),
+            kaijuLedgerSnapshot: buildKaijuLedgerSnapshot(state),
+            biomeMapOverlay: buildBiomeMapOverlay(state),
+            startBiomeMapOverlay,
+          };
+        }
+      }
     }
-
-    state.arenaEventHistory.push({
-      id: nextId('evt'),
-      name: `Kaiju Arrival: ${kaiju.name}`,
-      phaseLabel: `${isNight ? 'Night' : 'Day'} ${dayNumber}`,
-      locationLabel: locDisplay,
-      deathsCount: 0,
-      deadTributeNames: [],
-    });
-
-    return {
-      id: nextId('page'),
-      kind: 'event',
-      title: `Arena Event — Kaiju Arrival: ${kaiju.name}`,
-      subtitle: `${isNight ? 'Night' : 'Day'} ${dayNumber} Event`,
-      dayNumber,
-      arenaThemeId: 'godzilla_tokyo',
-      activeWeather: {
-        hazardLocation: spawnLoc,
-        hazardName: `Kaiju Arrival: ${kaiju.name}`,
-        hazardEventId: `mb_godzilla_tokyo_ev_arrival_${kaiju.id}`,
-      },
-      entries: logs,
-      rosterSnapshot: buildRosterSnapshot(state),
-      teamsSnapshot: buildTeamsSnapshot(state),
-      romancesSnapshot: buildCurrentRomancesSnapshot(state),
-      startRosterSnapshot,
-      startTeamsSnapshot,
-      startRomancesSnapshot,
-      startOrangeEventTributeIds: [],
-      storylinesSnapshot: buildStorylinesSnapshot(state),
-      victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
-      kaijuMapState: buildKaijuMapStateSnapshot(state),
-      kaijuLedgerSnapshot: buildKaijuLedgerSnapshot(state),
-      biomeMapOverlay: buildBiomeMapOverlay(state),
-      startBiomeMapOverlay,
-    };
   }
 
-  if (forcedEvent === 'feast' || (!forcedEvent && rollChance(0.25))) {
+  if (godzillaChoseFeast || forcedEvent === 'feast' || (!forcedEvent && rollChance(0.25))) {
     // THE FEAST (Cornucopia Restock)
     resetPhaseTransientFlags(state);
     state.isFoggy = false;
@@ -2860,7 +2887,14 @@ function runArenaDisasterOrRestock(
       startOrangeEventTributeIds: [],
       storylinesSnapshot: buildStorylinesSnapshot(state),
       victorIds: state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined,
+      kaijuMapState: buildKaijuMapStateSnapshot(state),
+      kaijuLedgerSnapshot: buildKaijuLedgerSnapshot(state),
     };
+  }
+
+  // Hard guard: Godzilla biome only runs Kaiju Arrivals or The Feast (never generic disasters or Godzilla Rampage)
+  if (state.config.arenaThemeId === 'godzilla_tokyo') {
+    return null;
   }
 
   // DISASTER EVENT — Biome-specific hazards (2 unique hazards per outer region!)
@@ -5726,7 +5760,7 @@ export function advanceSimulation(prevState: EngineState): {
     resetPhaseTransientFlags(state);
     state.isNightPhase = false;
     state.nightGoodDeedsThisPhase = [];
-    const startBannerLocation = pickMostPopulatedLocation(state);
+    const startBannerLocation = pickPhaseBannerLocation(state);
     const introLogs: LogEntry[] = createTrackedLogs(state);
     const outroLogs: LogEntry[] = createTrackedLogs(state);
     const locationSections: LocationLogSection[] = [];
@@ -7420,7 +7454,7 @@ export function advanceSimulation(prevState: EngineState): {
   resetPhaseTransientFlags(state);
   state.isNightPhase = true;
   state.nightGoodDeedsThisPhase = [];
-  const startBannerLocation = pickMostPopulatedLocation(state);
+  const startBannerLocation = pickPhaseBannerLocation(state);
   const introLogs: LogEntry[] = createTrackedLogs(state);
   const outroLogs: LogEntry[] = createTrackedLogs(state);
   const locationSections: LocationLogSection[] = [];

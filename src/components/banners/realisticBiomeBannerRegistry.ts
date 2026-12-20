@@ -66,7 +66,7 @@ import cavernFinalEchoStalkersImg from '../../assets/images/cavern_echo_stalkers
 import cavernFinalCrystalDomeImg from '../../assets/images/cavern_crystal_dome_1797722096328.jpg';
 import cavernFinalBatCycloneImg from '../../assets/images/cavern_bat_cyclone_1797722095511.jpg';
 
-// Biome #10: High-Altitude Alpine Peaks (8 / 14 — Locations 4/4, Arena Events 4/6, Finals 0/4)
+// Biome #10: High-Altitude Alpine Peaks (14 / 14 COMPLETE — Locations 4/4, Arena Events 6/6, Finals 4/4)
 import alpineSummitAltarImg from '../../assets/images/alpine_summit_altar_1797722097360.jpg';
 import alpinePineCliffsideImg from '../../assets/images/alpine_pine_cliffside_1797722096881.jpg';
 import alpineWindRidgeImg from '../../assets/images/alpine_wind_ridge_1797722702805.jpg';
@@ -75,6 +75,12 @@ import alpineGraniteRockslideImg from '../../assets/images/alpine_granite_rocksl
 import alpineSnowAvalancheImg from '../../assets/images/alpine_snow_avalanche_1797722705396.jpg';
 import alpineSummitWhiteoutImg from '../../assets/images/alpine_summit_whiteout_1797722707298.jpg';
 import alpineDamBurstImg from '../../assets/images/alpine_dam_burst_1797722707401.jpg';
+import alpineLightningRidgeStormImg from '../../assets/images/alpine_lightning_ridge_storm_1797724274095.jpg';
+import alpineRazorHailSquallImg from '../../assets/images/alpine_razor_hail_squall_1797724273740.jpg';
+import alpineFinalSummitGaleImg from '../../assets/images/alpine_final_summit_gale_1797724273371.jpg';
+import alpineFinalCondorFlockImg from '../../assets/images/alpine_final_condor_flock_1797724274766.jpg';
+import alpineFinalGlacialIceWallImg from '../../assets/images/alpine_final_glacial_ice_wall_1797724275881.jpg';
+import alpineFinalFrostYetisImg from '../../assets/images/alpine_final_frost_yetis_1797724276407.jpg';
 
 // Priority Biome: Godzilla: Tokyo Kaiju Zone (26 / 26 COMPLETE — Locations 4/4, Kaiju Events 18/18, Finals 4/4)
 import godzillaImperialBunkerImg from '../../assets/images/godzilla_imperial_bunker_1797719100320.jpg';
@@ -175,7 +181,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   cavern_final_crystal_dome: { src: cavernFinalCrystalDomeImg },
   cavern_final_bat_swarm: { src: cavernFinalBatCycloneImg },
 
-  // High-Altitude Alpine Peaks — Locations (4/4), Arena Events (4/6), Finals (0/4)
+  // High-Altitude Alpine Peaks — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
   theme_alpine: { src: alpineSummitAltarImg, nightVeilClass: 'bg-[#091322]/48' },
   alpine_cliffside: { src: alpinePineCliffsideImg, nightVeilClass: 'bg-[#091322]/50' },
   alpine_ridge: { src: alpineWindRidgeImg, nightVeilClass: 'bg-[#091322]/46' },
@@ -184,6 +190,12 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   alpine_avalanche: { src: alpineSnowAvalancheImg },
   alpine_whiteout: { src: alpineSummitWhiteoutImg },
   alpine_dam_burst: { src: alpineDamBurstImg },
+  alpine_lightning: { src: alpineLightningRidgeStormImg },
+  alpine_hail_squall: { src: alpineRazorHailSquallImg },
+  alpine_final_gale: { src: alpineFinalSummitGaleImg },
+  alpine_final_condors: { src: alpineFinalCondorFlockImg },
+  alpine_final_ice_wall: { src: alpineFinalGlacialIceWallImg },
+  alpine_final_yetis: { src: alpineFinalFrostYetisImg },
 
   // Godzilla: Tokyo Kaiju Zone — Locations (4/4), Kaiju Events (18/18), Finals (4/4) — COMPLETE
   mb_godzilla_tokyo_imperial_bunker: { src: godzillaImperialBunkerImg, nightVeilClass: 'bg-[#050B16]/46' },

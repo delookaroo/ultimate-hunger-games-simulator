@@ -1430,9 +1430,9 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   return (
     <div className="space-y-8">
       {/* Hero Banner */}
-      <section className="relative rounded-xl overflow-hidden border border-[#2A3441] bg-[#181F26]">
+      <section className="relative rounded-xl border border-[#2A3441] bg-[#181F26]">
         <div
-          className={`relative w-full transition-[height] duration-300 ease-out ${
+          className={`relative w-full overflow-hidden rounded-t-xl transition-[height] duration-300 ease-out ${
             bannerExpanded
               ? 'h-80 sm:h-[26rem] md:h-[32rem] lg:h-[37rem] max-h-[75vh]'
               : 'h-64 sm:h-72'
@@ -1610,7 +1610,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
         </div>
 
         {/* Active Tab Workspace Toolbar / Panel */}
-        <div className="px-4 sm:px-6 py-4 bg-[#181F26] border-t border-[#2A3441] space-y-4">
+        <div className="px-4 sm:px-6 py-4 bg-[#181F26] border-t border-[#2A3441] rounded-b-xl space-y-4">
           {setupTab === 'roster' && (
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
               {/* Left: Per District & Readiness */}
@@ -1700,7 +1700,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   </button>
 
                   {openToolbarMenu === 'tools' && (
-                    <div className="absolute right-0 mt-1.5 w-60 rounded-xl bg-[#131920] border border-[#2A3441] shadow-2xl p-1.5 z-30 space-y-1">
+                    <div className="absolute right-0 mt-1.5 w-60 rounded-xl bg-[#131920] border border-[#2A3441] shadow-2xl p-1.5 z-40 space-y-1">
                       <button
                         type="button"
                         onClick={() => {
@@ -1837,7 +1837,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   </button>
 
                   {openToolbarMenu === 'import_export' && (
-                    <div className="absolute right-0 mt-1.5 w-56 rounded-xl bg-[#131920] border border-[#2A3441] shadow-2xl p-1.5 z-30 space-y-1">
+                    <div className="absolute right-0 mt-1.5 w-56 rounded-xl bg-[#131920] border border-[#2A3441] shadow-2xl p-1.5 z-40 space-y-1">
                       <button
                         type="button"
                         onClick={() => {

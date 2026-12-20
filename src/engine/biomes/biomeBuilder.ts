@@ -346,14 +346,7 @@ export interface MegaBiomeSpec {
   };
   hazards: CompactHazardsSpec;
   uniqueMechanics: CompactUniqueMechanicsSpec;
-  events: [
-    CompactEventSpec,
-    CompactEventSpec,
-    CompactEventSpec,
-    CompactEventSpec,
-    CompactEventSpec,
-    CompactEventSpec,
-  ];
+  events: CompactEventSpec[];
   finalEvents: [CompactFinalSpec, CompactFinalSpec, CompactFinalSpec, CompactFinalSpec];
   weaponOverrides: Partial<Record<string, string | string[]>>;
   armorOverrides: Partial<Record<string, string>>;

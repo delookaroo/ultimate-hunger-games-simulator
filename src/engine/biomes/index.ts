@@ -64,21 +64,7 @@ export const GODZILLA_KAIJU_BANNER_META: Array<{ id: string; name: string; accen
 
 const gzConfig = MEGA_BANNER_CONFIGS['godzilla_tokyo'];
 if (gzConfig) {
-  const extraGodzillaScenes: MegaBannerSceneSpec[] = [
-    {
-      key: 'mb_godzilla_tokyo_ev_godzilla_rampage',
-      label: 'Godzilla Atomic Rampage',
-      category: 'event',
-      motif: 'fire_blaze',
-      skyTop: '#040914',
-      skyMid: '#0F2242',
-      skyBot: '#1E3A6E',
-      accent: '#38BDF8',
-      accent2: '#F97316',
-      ground: '#111827',
-      seed: 901,
-    },
-  ];
+  const extraGodzillaScenes: MegaBannerSceneSpec[] = [];
   GODZILLA_KAIJU_BANNER_META.forEach((k, idx) => {
     extraGodzillaScenes.push({
       key: `mb_godzilla_tokyo_ev_arrival_${k.id}`,
