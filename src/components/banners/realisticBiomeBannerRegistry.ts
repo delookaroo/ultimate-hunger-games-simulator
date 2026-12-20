@@ -142,11 +142,25 @@ import moorFinalRavensImg from '../../assets/images/moor_final_ravens_1797780025
 import moorFinalWraithMistImg from '../../assets/images/moor_final_wraith_mist_1797780499864.jpg';
 import moorFinalBrambleRingImg from '../../assets/images/moor_final_bramble_ring_1797780499900.jpg';
 
-// Biome #13: Golden Savanna (4 / 14 — Locations 4/4)
+// Biome #13: Golden Savanna (14 / 14 — Locations 4/4, Arena Events 6/6, Finals 4/4 — COMPLETE)
 import savannaSunstoneMesaImg from '../../assets/images/savanna_sunstone_mesa_1797780500818.jpg';
 import savannaAcaciaThicketImg from '../../assets/images/savanna_acacia_thicket_1797780501229.jpg';
 import savannaTallgrassPlainsImg from '../../assets/images/savanna_tallgrass_plains_1797780504032.jpg';
 import savannaWateringHoleImg from '../../assets/images/savanna_watering_hole_1797780506295.jpg';
+import savannaBrushfireImg from '../../assets/images/savanna_brushfire_1797781699284.jpg';
+import savannaBeeSwarmImg from '../../assets/images/savanna_bee_swarm_1797781700137.jpg';
+import savannaDroughtImg from '../../assets/images/savanna_drought_1797781702603.jpg';
+import savannaFlashFloodImg from '../../assets/images/savanna_flash_flood_1797781699697.jpg';
+import savannaStampedeImg from '../../assets/images/savanna_stampede_1797781702674.jpg';
+import savannaHaboobImg from '../../assets/images/savanna_haboob_1797781700737.jpg';
+import savannaFinalWildfireImg from '../../assets/images/savanna_final_wildfire_1797782798497.jpg';
+import savannaFinalLionsImg from '../../assets/images/savanna_final_lions_1797782800121.jpg';
+import savannaFinalVultureSwarmImg from '../../assets/images/savanna_final_vulture_swarm_1797782799673.jpg';
+import savannaFinalHyenaPackImg from '../../assets/images/savanna_final_hyena_pack_1797782799892.jpg';
+
+// Biome #14: Pleistocene Ice-Age Steppe (2 / 14 — Locations 2/4)
+import iceAgeTuskCircleImg from '../../assets/images/ice_age_tusk_circle_1797782803633.jpg';
+import iceAgeSteppeTaigaImg from '../../assets/images/ice_age_steppe_taiga_1797782800613.jpg';
 
 // Special Exception Biome: The Simpsons: Springfield (14 / 14 — Iconic Cartoon Style: COMPLETE)
 import springfieldTownSquareImg from '../../assets/images/springfield_town_square_1797778701127.jpg';
@@ -311,11 +325,25 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   moor_final_wraith_mist: { src: moorFinalWraithMistImg },
   moor_final_bramble_ring: { src: moorFinalBrambleRingImg },
 
-  // Golden Savanna — Locations (4/4)
+  // Golden Savanna — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
   theme_savanna: { src: savannaSunstoneMesaImg, nightVeilClass: 'bg-[#1A1006]/52' },
   savanna_acacia: { src: savannaAcaciaThicketImg, nightVeilClass: 'bg-[#1A1006]/54' },
   savanna_plains: { src: savannaTallgrassPlainsImg, nightVeilClass: 'bg-[#1A1006]/52' },
   savanna_watering_hole: { src: savannaWateringHoleImg, nightVeilClass: 'bg-[#1A1006]/54' },
+  savanna_brushfire: { src: savannaBrushfireImg },
+  savanna_bee_swarm: { src: savannaBeeSwarmImg },
+  savanna_drought: { src: savannaDroughtImg },
+  savanna_flash_flood: { src: savannaFlashFloodImg },
+  savanna_stampede: { src: savannaStampedeImg },
+  savanna_haboob: { src: savannaHaboobImg },
+  savanna_final_wildfire: { src: savannaFinalWildfireImg },
+  savanna_final_lions: { src: savannaFinalLionsImg },
+  savanna_final_vulture_swarm: { src: savannaFinalVultureSwarmImg },
+  savanna_final_hyena_pack: { src: savannaFinalHyenaPackImg },
+
+  // Pleistocene Ice-Age Steppe — Locations (2/4)
+  mb_ice_age_tusk_circle: { src: iceAgeTuskCircleImg, nightVeilClass: 'bg-[#071426]/50' },
+  mb_ice_age_steppe_taiga: { src: iceAgeSteppeTaigaImg, nightVeilClass: 'bg-[#071426]/52' },
 
   // The Simpsons: Springfield — Cartoon Show Style (Locations 4/4, Arena Events 6/6, Finals 4/4) — COMPLETE
   mb_springfield_town_square: { src: springfieldTownSquareImg, nightVeilClass: 'bg-[#081326]/52' },

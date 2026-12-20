@@ -21,6 +21,7 @@ import {
   Newspaper,
   RefreshCw,
   RotateCcw,
+  Shield,
   Skull,
   SlidersHorizontal,
   Trash2,
@@ -112,7 +113,8 @@ type ResultsSectionKey =
   | 'betrayals'
   | 'romances'
   | 'revenge'
-  | 'events';
+  | 'events'
+  | 'crisisBosses';
 
 interface CollapsibleSectionProps {
   title: React.ReactNode;
@@ -200,6 +202,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     Record<ResultsSectionKey, boolean>
   >({
     kaijuKills: false,
+    crisisBosses: false,
     standings: false,
     trophies: false,
     badges: false,
@@ -247,6 +250,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   const setAllSectionsCollapsed = (collapsed: boolean) => {
     setCollapsedSections({
       kaijuKills: collapsed,
+      crisisBosses: collapsed,
       standings: collapsed,
       trophies: collapsed,
       badges: collapsed,
@@ -918,6 +922,110 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                   );
                 }
               )}
+            </div>
+          </div>
+        </CollapsibleSection>
+      )}
+
+      {/* Comic Biomes (Marvel, DC, X-Men, Spider-Man): Roaming Crisis Bosses Encountered */}
+      {(resultsTab === 'overview' || resultsTab === 'events' || resultsTab === 'all') &&
+        page.comicCrisisBossReport &&
+        page.comicCrisisBossReport.length > 0 && (
+        <CollapsibleSection
+          title={
+            <>
+              <Shield className="w-5 h-5 text-[#EF4444]" />
+              <span>Crisis Bosses Encountered</span>
+            </>
+          }
+          meta={`${page.comicCrisisBossReport.length} ${
+            page.comicCrisisBossReport.length === 1 ? 'Crisis Threat' : 'Crisis Threats'
+          } · ${page.comicCrisisBossReport.reduce((s, b) => s + b.kills, 0)} Tribute ${
+            page.comicCrisisBossReport.reduce((s, b) => s + b.kills, 0) === 1 ? 'Kill' : 'Kills'
+          }`}
+          isCollapsed={collapsedSections.crisisBosses}
+          onToggle={() => toggleSection('crisisBosses')}
+        >
+          <div className="space-y-4">
+            <p className="text-xs text-[#94A3B8]">
+              Every roaming supervillain or Crisis-level threat that entered the arena during this Games, showing who toppled them and any tributes claimed during their rampage.
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {page.comicCrisisBossReport.map((boss) => {
+                const defeated = !boss.alive;
+                const borderStyle = defeated
+                  ? 'border-[#D4AF37]/35 bg-[#171611]'
+                  : 'border-[#EF4444]/40 bg-[#1B1012]';
+                const statusLine = defeated
+                  ? boss.slayerNames && boss.slayerNames.length > 0
+                    ? `Defeated by ${boss.slayerNames.join(' & ')}`
+                    : 'Defeated in Combat'
+                  : `Still Active (${boss.hp}/${boss.maxHp} HP left)`;
+
+                return (
+                  <div
+                    key={boss.id}
+                    className={`rounded-xl border p-4 space-y-3 ${borderStyle}`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="text-base font-bold text-[#F8FAFC] truncate">
+                          {boss.name}
+                        </h3>
+                        <p className="text-[11px] text-[#94A3B8] mt-0.5">
+                          {boss.title} ·{' '}
+                          <span className={defeated ? 'text-[#D4AF37]' : 'text-[#FCA5A5]'}>
+                            {statusLine}
+                          </span>
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="text-xl font-bold font-mono tabular-nums text-[#F8FAFC] leading-none">
+                          {boss.kills}
+                        </div>
+                        <div className="text-[10px] font-mono uppercase tracking-wider text-[#94A3B8] mt-1">
+                          {boss.kills === 1 ? 'Kill' : 'Kills'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {boss.killedNames.length > 0 ? (
+                      <div className="space-y-1.5">
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8] flex items-center gap-1.5">
+                          <Skull className="w-3.5 h-3.5 text-[#EF4444]" />
+                          <span>Tributes Claimed</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {boss.killedNames.map((kName, idx) => {
+                            const snap = page.rosterSnapshot.find((r) => r.name === kName);
+                            return snap ? (
+                              <button
+                                key={`${boss.id}_${kName}_${idx}`}
+                                type="button"
+                                onClick={() => setTimelineTributeId(snap.id)}
+                                className="text-xs font-semibold px-2 py-0.5 rounded bg-[#0F1419]/80 border border-white/10 text-[#F8FAFC] hover:border-[#D4AF37] hover:text-[#D4AF37] transition-colors cursor-pointer"
+                              >
+                                {kName} (D{snap.district})
+                              </button>
+                            ) : (
+                              <span
+                                key={`${boss.id}_${kName}_${idx}`}
+                                className="text-xs font-semibold px-2 py-0.5 rounded bg-[#0F1419]/80 border border-white/10 text-[#F8FAFC]"
+                              >
+                                {kName}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-[#64748B] italic">
+                        No tributes killed during this Crisis threat.
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </CollapsibleSection>

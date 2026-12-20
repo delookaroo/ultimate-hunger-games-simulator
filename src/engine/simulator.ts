@@ -60,7 +60,10 @@ import {
   runGodzillaSectorHazards,
   tryEvolveSuperpowersForPhase,
 } from './specialBiomeSystems';
-import { processComicUniversePhase } from './comicSystems';
+import {
+  buildComicCrisisBossReport,
+  processComicUniversePhase,
+} from './comicSystems';
 import {
   assignInitialSecretAgendas,
   runDynamicDramaPhaseEvents,
@@ -462,7 +465,10 @@ export function createInitialSimulation(
     const allThemeIds = Object.keys(ARENA_THEMES) as ArenaThemeId[];
     resolvedConfig.arenaThemeId = pickRandom(allThemeIds);
     const pickedMeta = getBiomeCatalogMeta(resolvedConfig.arenaThemeId);
-    if (pickedMeta.defaultNoWeaponsOrArmor) {
+    if (
+      pickedMeta.defaultNoWeaponsOrArmor ||
+      getSuperpowerModeForBiome(resolvedConfig.arenaThemeId)
+    ) {
       resolvedConfig.noWeaponsOrArmor = true;
     }
     if (pickedMeta.defaultBiomeWeaponsOnly) {
@@ -470,8 +476,7 @@ export function createInitialSimulation(
     }
   } else if (
     resolvedConfig.arenaThemeId === 'dragon_rider_peaks' ||
-    (getSuperpowerModeForBiome(resolvedConfig.arenaThemeId ?? 'classic') &&
-      configOverrides?.noWeaponsOrArmor === undefined)
+    Boolean(getSuperpowerModeForBiome(resolvedConfig.arenaThemeId ?? 'classic'))
   ) {
     resolvedConfig.noWeaponsOrArmor = true;
   }
@@ -4316,28 +4321,30 @@ function handlePartyMovement(
     for (const m of ordered) {
       m.treatedWater = 2;
       m.untreatedWater = 0;
-      const wRes = chooseBestWeaponFromPool(m, state.cornucopiaWeapons, true);
-      if (wRes.chosenId !== m.weaponId) {
-        m.weaponId = wRes.chosenId;
-        m.weaponPoisoned = false;
-        state.cornucopiaWeapons = wRes.remainingPool;
-        destLogs.push({
-          id: nextId('log'),
-          category: 'supply',
-          text: `${m.name} picks up ${formatWeaponWithArticle(m.weaponId)} left at ${locText(state, 'cornucopia')}.`,
-          involvedIds: [m.id],
-        });
-      }
-      const aRes = chooseBestArmorFromPool(m, state.cornucopiaArmors);
-      if (aRes.chosenId !== m.armorId) {
-        m.armorId = aRes.chosenId;
-        state.cornucopiaArmors = aRes.remainingPool;
-        destLogs.push({
-          id: nextId('log'),
-          category: 'supply',
-          text: `${m.name} equips ${ARMORS[m.armorId].name.toLowerCase()} found at ${locText(state, 'cornucopia')}.`,
-          involvedIds: [m.id],
-        });
+      if (!state.config.noWeaponsOrArmor) {
+        const wRes = chooseBestWeaponFromPool(m, state.cornucopiaWeapons, true);
+        if (wRes.chosenId !== m.weaponId) {
+          m.weaponId = wRes.chosenId;
+          m.weaponPoisoned = false;
+          state.cornucopiaWeapons = wRes.remainingPool;
+          destLogs.push({
+            id: nextId('log'),
+            category: 'supply',
+            text: `${m.name} picks up ${formatWeaponWithArticle(m.weaponId)} left at ${locText(state, 'cornucopia')}.`,
+            involvedIds: [m.id],
+          });
+        }
+        const aRes = chooseBestArmorFromPool(m, state.cornucopiaArmors);
+        if (aRes.chosenId !== m.armorId) {
+          m.armorId = aRes.chosenId;
+          state.cornucopiaArmors = aRes.remainingPool;
+          destLogs.push({
+            id: nextId('log'),
+            category: 'supply',
+            text: `${m.name} equips ${ARMORS[m.armorId].name.toLowerCase()} found at ${locText(state, 'cornucopia')}.`,
+            involvedIds: [m.id],
+          });
+        }
       }
     }
     destLogs.push({
@@ -5624,6 +5631,7 @@ export function advanceSimulation(prevState: EngineState): {
       godzillaEpilogueText: state.godzillaEpilogueText,
       godzillaResultBannerKey: state.godzillaResultBannerKey,
       kaijuLedgerSnapshot: buildKaijuLedgerSnapshot(state),
+      comicCrisisBossReport: buildComicCrisisBossReport(state),
     };
     return { engineState: state, page };
   }

@@ -192,6 +192,21 @@ const XMEN_POWERS: PowerTemplate[] = [
   { name: 'Liquid Mercury Morphing', category: 'Fluid Metal', description: 'Reshapes a flowing metallic body into razor silver whips and shields.', flavorVerb: 'whips flowing blades of liquid mercury across', attackNoun: 'liquid mercury blades', damageKind: 'slash', minLevel: 5, maxLevel: 10 },
   { name: 'Pheromone Panic Mist', category: 'Empathic Mutant', description: 'Exhales hallucinogenic floral pheromones that send targets reeling in terror.', flavorVerb: 'chokes the air with disorienting toxic pheromones around', attackNoun: 'disorienting toxic pheromones', damageKind: 'toxic', isRanged: true, minLevel: 4, maxLevel: 9 },
   { name: 'Tactile Time-Bomb Plasmas', category: 'Volatile Energy', description: 'Conjures hovering plasma time-bombs that detonate in blinding chain blasts.', flavorVerb: 'plants sizzling golden plasma time-bombs beside', attackNoun: 'detonating plasma time-bombs', damageKind: 'burn', isRanged: true, minLevel: 5, maxLevel: 10 },
+  // --- Low-Tier / Joke / Minor X-Men Mutations (Lv 0–4) ---
+  { name: 'Beak Avian Hollow-Bones', category: 'Minor Mutant', description: 'Fragile hollow bird bones, a small beak, and stubby feathers that can barely flutter—all heart, almost zero punch.', flavorVerb: 'flaps frantically and pecks clumsily at', attackNoun: 'frantic avian wing-slaps', damageKind: 'blunt', minLevel: 0, maxLevel: 1, mechanicId: 'joke_mishap' },
+  { name: 'Longneck Elongated Neck', category: 'Minor Mutant', description: 'A fragile three-foot giraffe-like neck—great for peeking over hedges, hilariously terrible in combat.', flavorVerb: 'swings an awkward elongated headbutt toward', attackNoun: 'wobbly elongated headbutts', damageKind: 'blunt', minLevel: 0, maxLevel: 1, mechanicId: 'joke_mishap' },
+  { name: 'Jazz Cobalt-Blue Skin', category: 'Cosmetic Mutant', description: 'Purely cosmetic bright-blue skin with zero extra strength or powers—just pure street grit and swagger.', flavorVerb: 'scraps desperately with unpowered blue-skinned grit against', attackNoun: 'unpowered street scraps', damageKind: 'blunt', minLevel: 0, maxLevel: 1, mechanicId: 'joke_mishap' },
+  { name: 'Soft Serve Confectionary Mutation', category: 'Joke Mutant', description: 'Conjures fresh soft-serve ice cream cones out of nowhere; zero combat punch, beloved for camp morale.', flavorVerb: 'flings a lukewarm waffle-cone scoop toward', attackNoun: 'flying soft-serve cones', damageKind: 'blunt', minLevel: 0, maxLevel: 1, mechanicId: 'joke_mishap' },
+  { name: 'Eye-Scream Ice Cream Morphing', category: 'Joke Mutant', description: 'Transforms into melting flavors of ice cream—harmless in brawls and terrified of sunny days.', flavorVerb: 'flops awkwardly as melting swirl-flavor ice cream onto', attackNoun: 'melting ice-cream splashes', damageKind: 'frost', minLevel: 0, maxLevel: 1, mechanicId: 'joke_mishap' },
+  { name: 'ForgetMeNot Imperceptibility', category: 'Forgotten Mutant', description: 'Everyone immediately forgets they exist the instant eye contact breaks; zero fighting punch, uncanny stealth.', flavorVerb: 'startles an utterly bewildered', attackNoun: 'forgotten blindside shoves', damageKind: 'blunt', minLevel: 0, maxLevel: 2, mechanicId: 'stealth_vanish' },
+  { name: 'Cypher Omnilingual Translation', category: 'Linguist Mutant', description: 'Instantly decodes every language, computer code, and combat tell—weak raw power, sharp tactical reads.', flavorVerb: 'reads body-language tells to counter-strike', attackNoun: 'omnilingual combat-pattern reads', damageKind: 'blunt', minLevel: 0, maxLevel: 3, mechanicId: 'tactician_prep' },
+  { name: 'Glob Herman Translucent Bio-Wax', category: 'Minor Mutant', description: 'Translucent pink flammable paraffin body exposing a visible skeleton—awkward yet surprisingly tough.', flavorVerb: 'flings burning globs of translucent bio-wax at', attackNoun: 'flaming bio-wax globs', damageKind: 'burn', minLevel: 1, maxLevel: 3, mechanicId: 'joke_mishap' },
+  { name: 'Eye-Boy 57-Eye Vision', category: 'Sensory Mutant', description: 'Covered head-to-toe in fifty-seven eyes spotting every ambush, weak point, and hidden trap.', flavorVerb: 'spots a microscopic opening with 57-eye vision and strikes', attackNoun: '57-eye precision counters', damageKind: 'blunt', minLevel: 1, maxLevel: 4, mechanicId: 'telepathy_read' },
+  { name: 'Toad Elastic Tongue & Acid Mucus', category: 'Brotherhood Rogue', description: 'Wild spring-loaded leaping, a twenty-foot prehensile tongue, and sticky corrosive mucus.', flavorVerb: 'lashes a twenty-foot prehensile tongue and acid mucus at', attackNoun: 'elastic tongue-lashes and acid mucus', damageKind: 'toxic', isRanged: true, minLevel: 2, maxLevel: 5, mechanicId: 'comic_gadget_wild' },
+  // --- Additional Omega-Level X-Men Titans (Lv 9–12) ---
+  { name: 'Omega Reality Warping (Legion)', category: 'Omega Mutant', description: 'Fractures battlefield physics with chaotic Omega-class psionic reality warps and splintered voices.', flavorVerb: 'warps local reality in a blinding psionic fracture around', attackNoun: 'Omega reality-warping fractures', damageKind: 'psychic', isRanged: true, minLevel: 10, maxLevel: 12, mechanicId: 'mystic_portal' },
+  { name: 'Celestial Molecular Biomorphing', category: 'First Mutant', description: 'Reshapes Celestial-enhanced limbs into towering shields, razor blades, and searing energy cannons.', flavorVerb: 'morphs massive Celestial steel-blades and blasts', attackNoun: 'Celestial molecular weapons', damageKind: 'energy', isRanged: true, minLevel: 10, maxLevel: 12, mechanicId: 'vibranium_reflect' },
+  { name: 'Omega Biokinesis (Elixir)', category: 'Omega Healer', description: 'Golden-skinned cellular mastery capable of knitting fatal wounds instantly or halting rival biology.', flavorVerb: 'channels lethal dark-gold cellular biokinesis into', attackNoun: 'Omega biokinetic touch', damageKind: 'toxic', minLevel: 8, maxLevel: 12, mechanicId: 'healing_factor' },
 ];
 
 const MARVEL_POWERS: PowerTemplate[] = [
@@ -315,14 +330,45 @@ const ELEMENTAL_POWERS: PowerTemplate[] = [
 ];
 
 const SPIDERMAN_POWERS: PowerTemplate[] = [
+  // --- Low-Tier / Joke / C-List NYC Rogues (Lv 0–4) ---
+  { name: 'The Wall Sentient Brick Body', category: 'Joke NYC Rogue', description: 'Literally a grumpy living brick wall with stubby limbs; glacial speed, occasionally topples onto careless rivals.', flavorVerb: 'shuffles painfully slowly and tips brick-first onto', attackNoun: 'toppling sentient brick slams', damageKind: 'blunt', minLevel: 0, maxLevel: 2, mechanicId: 'joke_mishap' },
+  { name: 'Big Wheel Motorized Hamster-Wheel', category: 'Joke NYC Rogue', description: 'Pilots a squeaking giant motorized wheel that keeps getting wedged in alleyways—yet occasionally bowls foes over.', flavorVerb: 'careens wildly in a giant motorized Big Wheel toward', attackNoun: 'runaway Big Wheel collisions', damageKind: 'blunt', minLevel: 0, maxLevel: 2, mechanicId: 'joke_mishap' },
+  { name: 'Typeface Metal Letter Shurikens', category: 'Joke NYC Rogue', description: 'Disgruntled sign-maker flinging giant serrated steel alphabet letters with dramatic typography puns.', flavorVerb: 'hurls jagged steel capital-letter shurikens at', attackNoun: 'serrated steel alphabet shurikens', damageKind: 'slash', isRanged: true, minLevel: 0, maxLevel: 2, mechanicId: 'joke_mishap' },
+  { name: 'Hypno-Hustler Disco Boots', category: 'Joke NYC Rogue', description: 'Mirrored hypnosis goggles and knife-toed disco platform boots blasting funky 70s basslines.', flavorVerb: 'flashes hypnotic disco goggles and kicks with platform blades at', attackNoun: 'hypnotic disco-boot kicks', damageKind: 'psychic', minLevel: 0, maxLevel: 3, mechanicId: 'joke_mishap' },
+  { name: 'Stilt-Man Hydraulic Stilts', category: 'Joke NYC Rogue', description: 'Towering telescoping hydraulic stilt-legs offering an awkward 20-foot height advantage and constant tripping hazards.', flavorVerb: 'teeters twenty feet overhead swinging a wobbly hydraulic stilt at', attackNoun: 'wobbly hydraulic stilt-kicks', damageKind: 'blunt', minLevel: 0, maxLevel: 3, mechanicId: 'joke_mishap' },
+  { name: 'Slyde Non-Stick Teflon Suit', category: 'D-List Rogue', description: 'Coated in frictionless non-stick Teflon—weak punches, practically impossible to grab or pin down.', flavorVerb: 'skids across asphalt in a frictionless Teflon slide into', attackNoun: 'high-speed Teflon tackles', damageKind: 'blunt', minLevel: 1, maxLevel: 3, mechanicId: 'stealth_vanish' },
+  { name: 'White Rabbit Umbrella Gadgets', category: 'D-List Rogue', description: 'Fires explosive carrot-bombs and glides wildly on an oversized jet-propelled rabbit-ear umbrella.', flavorVerb: 'fires explosive carrot-bombs from a spinning umbrella at', attackNoun: 'explosive carrot-umbrella gadgets', damageKind: 'burn', isRanged: true, minLevel: 1, maxLevel: 3, mechanicId: 'comic_gadget_wild' },
+  { name: 'Kangaroo Super-Spring Bounce', category: 'D-List Rogue', description: 'Cyber-boosted kangaroo-kick legs with chaotic vertical bounce and questionable landing accuracy.', flavorVerb: 'launches a wild thirty-foot kangaroo dropkick at', attackNoun: 'spring-loaded kangaroo kicks', damageKind: 'blunt', minLevel: 1, maxLevel: 3, mechanicId: 'joke_mishap' },
+  { name: 'Paste-Pot Pete Adhesive Blaster', category: 'D-List Rogue', description: 'Fires super-industrial paste that glues rivals to curbs—and occasionally glues the user’s own boots.', flavorVerb: 'blasts thick industrial super-paste across', attackNoun: 'industrial super-paste blobs', damageKind: 'blunt', isRanged: true, minLevel: 1, maxLevel: 4, mechanicId: 'comic_gadget_wild' },
+  { name: 'Daily Bugle Street Survivor', category: 'Street-Level', description: 'Unpowered New Yorker with fire-escape savvy, gritty brawling, and sharp street timing.', flavorVerb: 'scraps with gritty NYC street-fighting combos against', attackNoun: 'gritty street-survivor strikes', damageKind: 'blunt', minLevel: 2, maxLevel: 5 },
+  // --- Mid-Tier Classic NYC Rogues & Street Vigilantes (Lv 4–9) ---
+  { name: 'Chameleon Master Disguise Mask', category: 'Espionage Rogue', description: 'Flawless voice and face mimicry paired with hidden close-quarters sabotage strikes.', flavorVerb: 'drops a flawless disguise mid-stride to blindside', attackNoun: 'master-disguise ambush strikes', damageKind: 'slash', minLevel: 3, maxLevel: 7, mechanicId: 'stealth_vanish' },
+  { name: 'Black Cat Bad-Luck Aura', category: 'NYC Vigilante', description: 'Acrobatic grapple-claws and probability-warping bad luck that causes rivals to stumble and misfire.', flavorVerb: 'slashes with grapple-claws while triggering freak bad luck on', attackNoun: 'bad-luck grapple-claw strikes', damageKind: 'slash', minLevel: 4, maxLevel: 8, mechanicId: 'comic_gadget_wild' },
+  { name: 'Prowler Kinetic Claws & Glider', category: 'NYC Vigilante', description: 'Silent rooftop glider cloak armed with vibro-kinetic gauntlets and blinding flash-darts.', flavorVerb: 'swoops off the rooftops slashing with vibro-kinetic gauntlets at', attackNoun: 'vibro-kinetic Prowler gauntlets', damageKind: 'slash', minLevel: 4, maxLevel: 8, mechanicId: 'stealth_vanish' },
+  { name: 'Vulture Electromagnetic Wings', category: 'Aerial Rogue', description: 'Razor-edged feathered turbine wings built for silent high-speed dives off Manhattan spires.', flavorVerb: 'dives from skyscraper altitude with razor turbine wings at', attackNoun: 'razor Vulture wing-dives', damageKind: 'slash', minLevel: 4, maxLevel: 8 },
+  { name: 'Shocker Vibro-Shock Gauntlets', category: 'Acoustic Rogue', description: 'Quilted shock-suit firing bone-rattling concussive air-blasts that violently disrupt symbiotes.', flavorVerb: 'fires bone-rattling seismic vibro-shockwaves at', attackNoun: 'seismic vibro-shock gauntlets', damageKind: 'energy', isRanged: true, minLevel: 4, maxLevel: 8, mechanicId: 'sonic_disruptor' },
+  { name: 'Mysterio Illusion Drones & Mist', category: 'Illusionist', description: 'Holographic phantom swarms, hallucinogenic smoke, and deadly hidden drone crossfire.', flavorVerb: 'engulfs in emerald illusion mist and drone fire around', attackNoun: 'holographic Mysterio drone salvos', damageKind: 'psychic', isRanged: true, minLevel: 4, maxLevel: 9, mechanicId: 'stealth_vanish' },
+  { name: 'Tombstone Unbreakable Marble Skin', category: 'Crime Enforcer', description: 'Bulletproof granite-hard albino skin and crushing underworld brawler strength.', flavorVerb: 'shrugs off blows and slams marble-hard fists into', attackNoun: 'unbreakable marble-skin blows', damageKind: 'blunt', minLevel: 5, maxLevel: 8, mechanicId: 'vibranium_reflect' },
+  { name: 'Kraven Hunter Herbal Elixirs', category: 'Apex Hunter', description: 'Jungle-elixir superhuman reflexes, tracking mastery, and electrified trophy-hunter snares.', flavorVerb: 'pounces from ambush with electrified hunter snares and blades on', attackNoun: 'Kraven apex-hunter strikes', damageKind: 'puncture', minLevel: 5, maxLevel: 9, mechanicId: 'tactician_prep' },
+  { name: 'Scorpion Cybernetic Acid Tail', category: 'Oscorp Cyber', description: 'Bonded emerald exo-armor armed with a whipping plasma-and-acid mechanical stinger.', flavorVerb: 'whips an acid-spitting cybernetic Scorpion tail into', attackNoun: 'cybernetic Scorpion acid-tail', damageKind: 'toxic', isRanged: true, minLevel: 5, maxLevel: 9 },
+  { name: 'Rhino Polymer Horn Charge', category: 'Heavy Bruiser', description: 'Near-impenetrable armored rhinoceros hide built to smash straight through steel and concrete.', flavorVerb: 'lowers an armored horn and charges like a freight train into', attackNoun: 'freight-train Rhino horn charges', damageKind: 'blunt', minLevel: 5, maxLevel: 9, mechanicId: 'gamma_rage' },
+  { name: 'Lizard Reptilian Regeneration', category: 'Bio-Mutant', description: 'Apex reptilian fangs, whipping scaly tail, and rapid cellular limb regeneration.', flavorVerb: 'mauls with razor reptilian fangs and a crushing tail-whip at', attackNoun: 'feral Lizard fangs and claws', damageKind: 'slash', minLevel: 5, maxLevel: 9, mechanicId: 'healing_factor' },
+  { name: 'Mister Negative Darkforce Blade', category: 'Negative Energy', description: 'Channels inverted black-and-white Darkforce energy into corrupting katana shockwaves.', flavorVerb: 'cleaves with blinding black-and-white Darkforce katana waves at', attackNoun: 'inverted Darkforce katana waves', damageKind: 'energy', isRanged: true, minLevel: 6, maxLevel: 10, mechanicId: 'mystic_portal' },
+  // --- High-Tier & Apex Spider-Verse / Sinister Heavyweights (Lv 6–12) ---
+  { name: 'Goblin Formula & Pumpkin Bombs', category: 'Oscorp Serum', description: 'Maniacal strength, razor reflexes, and whistling incendiary pumpkin bombs.', flavorVerb: 'swoops in hurling explosive Goblin pumpkin bombs at', attackNoun: 'explosive Goblin pumpkin bombs', damageKind: 'burn', isRanged: true, minLevel: 6, maxLevel: 10 },
+  { name: 'Mechanical Tentacle Harness', category: 'Oscorp Tech', description: 'Four neural-linked titanium actuator arms crush concrete and rip through cover.', flavorVerb: 'whips four crushing titanium mechanical tentacles at', attackNoun: 'titanium mechanical tentacles', damageKind: 'blunt', isRanged: true, minLevel: 6, maxLevel: 10, mechanicId: 'tactician_prep' },
+  { name: 'Sand-Particle Morphing', category: 'Elemental Rogue', description: 'Dissolves into swirling grit and forms colossal hardened sandstone hammers.', flavorVerb: 'slams a massive morphing sandstone hammer into', attackNoun: 'morphing sandstone hammers', damageKind: 'blunt', minLevel: 6, maxLevel: 10 },
+  { name: 'Hydro-Man Torrential Form', category: 'Elemental Rogue', description: 'Liquefies into roaring pressurized water cannons and crushing tidal surges.', flavorVerb: 'blasts a high-pressure tidal water cannon straight into', attackNoun: 'pressurized Hydro-Man torrents', damageKind: 'blunt', isRanged: true, minLevel: 6, maxLevel: 10 },
+  { name: 'The Spot Interdimensional Portals', category: 'Portal Anomaly', description: 'Opens floating black ink-spot wormholes across space to redirect attacks and strike from anywhere.', flavorVerb: 'punches straight through floating black wormhole spots to blindside', attackNoun: 'interdimensional Spot wormhole strikes', damageKind: 'energy', isRanged: true, minLevel: 5, maxLevel: 11, mechanicId: 'mystic_portal' },
+  { name: 'Electro-Static Surge', category: 'High-Voltage', description: 'Rides NYC power grids and arcs blinding transformer-level lightning bolts.', flavorVerb: 'discharges a blinding high-voltage lightning arc into', attackNoun: 'high-voltage Electro-Static arcs', damageKind: 'electric', isRanged: true, minLevel: 6, maxLevel: 11 },
   { name: 'Radioactive Spider-Sense & Web-Shooters', category: 'Spider-Totem', description: 'Precognitive danger tingles, proportional spider strength, and high-tensile web-shooters.', flavorVerb: 'vaults off walls firing web-lines and spider-strength strikes at', attackNoun: 'spider-strength strikes and web-shooters', damageKind: 'blunt', isRanged: true, minLevel: 7, maxLevel: 11, mechanicId: 'telepathy_read' },
+  { name: 'Scarlet Spider Impact Webbing & Stingers', category: 'Spider-Clone', description: 'Ruthless clone-born spider strength, retractable wrist bone-stingers, and explosive impact webbing.', flavorVerb: 'unleashes explosive impact webbing and razor wrist-stingers at', attackNoun: 'impact webbing and spider-stingers', damageKind: 'puncture', isRanged: true, minLevel: 7, maxLevel: 11 },
+  { name: 'Spider-2099 Talons & Speed Decoy', category: 'Future Spider', description: 'Futuristic venomous talons, laser-webs, and supersonic holographic speed-decoys.', flavorVerb: 'leaves a speed-decoy behind while slicing with futuristic talons at', attackNoun: '2099 venomous spider-talons', damageKind: 'slash', minLevel: 7, maxLevel: 11, mechanicId: 'speedster_blur' },
   { name: 'Bio-Electric Venom Blast & Camouflage', category: 'Spider-Totem', description: 'Turns invisibly translucent and discharges paralyzing bio-electricity.', flavorVerb: 'uncloaks and delivers a crackling bio-electric Venom Blast to', attackNoun: 'bio-electric Venom Blasts', damageKind: 'electric', minLevel: 7, maxLevel: 12, mechanicId: 'stealth_vanish' },
   { name: 'Black Symbiote Suit', category: 'Symbiote', description: 'Living alien suit amplifying aggression, razor tendrils, and brutal durability.', flavorVerb: 'slams writhing razor-edged symbiote coils into', attackNoun: 'black symbiote tendrils', damageKind: 'slash', minLevel: 8, maxLevel: 12, mechanicId: 'symbiote_hunger' },
-  { name: 'Goblin Formula & Pumpkin Bombs', category: 'Oscorp Serum', description: 'Maniacal strength, razor reflexes, and whistling incendiary pumpkin bombs.', flavorVerb: 'swoops in hurling explosive Goblin pumpkin bombs at', attackNoun: 'explosive Goblin pumpkin bombs', damageKind: 'burn', isRanged: true, minLevel: 6, maxLevel: 10 },
-  { name: 'Mechanical Tentacle Harness', category: 'Oscorp Tech', description: 'Four neural-linked titanium actuator arms crush concrete and rip through cover.', flavorVerb: 'whips four crushing titanium mechanical tentacles at', attackNoun: 'titanium mechanical tentacles', damageKind: 'blunt', isRanged: true, minLevel: 6, maxLevel: 10 },
-  { name: 'Electro-Static Surge', category: 'High-Voltage', description: 'Rides NYC power grids and arcs blinding transformer-level lightning bolts.', flavorVerb: 'discharges a blinding high-voltage lightning arc into', attackNoun: 'high-voltage Electro-Static arcs', damageKind: 'electric', isRanged: true, minLevel: 6, maxLevel: 11 },
-  { name: 'Sand-Particle Morphing', category: 'Elemental Rogue', description: 'Dissolves into swirling grit and forms colossal hardened sandstone hammers.', flavorVerb: 'slams a massive morphing sandstone hammer into', attackNoun: 'morphing sandstone hammers', damageKind: 'blunt', minLevel: 6, maxLevel: 10 },
-  { name: 'Daily Bugle Street Survivor', category: 'Street-Level', description: 'Unpowered New Yorker with fire-escape savvy, gritty brawling, and sharp timing.', flavorVerb: 'scraps with gritty NYC street-fighting combos against', attackNoun: 'gritty street-survivor strikes', damageKind: 'blunt', minLevel: 2, maxLevel: 6 },
+  { name: 'Anti-Venom Purifying Symbiote', category: 'Healing Symbiote', description: 'Alabaster bio-symbiote that instantly knits fatal injuries and sears hostile toxins.', flavorVerb: 'lashes purifying alabaster Anti-Venom tendrils across', attackNoun: 'purifying Anti-Venom tendrils', damageKind: 'energy', minLevel: 8, maxLevel: 12, mechanicId: 'healing_factor' },
+  { name: 'Carnage Maximum Crimson Symbiote', category: 'Apex Symbiote', description: 'Manic blood-red symbiote morphing into whirlwind axes, barbed spears, and unstoppable tendrils.', flavorVerb: 'erupts in a tornado of razor crimson Carnage symbiote blades onto', attackNoun: 'crimson Carnage symbiote axes', damageKind: 'slash', minLevel: 9, maxLevel: 12, mechanicId: 'symbiote_hunger' },
+  { name: 'Cosmic Enigma Force (Captain Universe)', category: 'Cosmic Spider', description: 'Bonded with the cosmic Uni-Power—granting flight, molecular blasts, and radiant cosmic armor.', flavorVerb: 'unleashes a blinding beam of Cosmic Enigma Force light at', attackNoun: 'Cosmic Enigma Force blasts', damageKind: 'energy', isRanged: true, minLevel: 10, maxLevel: 12, mechanicId: 'vibranium_reflect' },
 ];
 
 const BATMAN_POWERS: PowerTemplate[] = [
@@ -757,10 +803,11 @@ export function assignSuperpowersAndBuildPage(
   ];
 
   const pool = getPoolForMode(mode);
-  const deck =
-    mode === 'marvel' || mode === 'dc'
-      ? buildStratifiedPowerDeck(pool, state.tributeOrder.length, rng)
-      : [...pool].sort(() => rng() - 0.5);
+  const isComicUniverseMode =
+    mode === 'marvel' || mode === 'dc' || mode === 'xmen' || mode === 'spiderman';
+  const deck = isComicUniverseMode
+    ? buildStratifiedPowerDeck(pool, state.tributeOrder.length, rng)
+    : [...pool].sort(() => rng() - 0.5);
   let poolCursor = 0;
 
   for (const tid of state.tributeOrder) {
@@ -789,6 +836,7 @@ export function assignSuperpowersAndBuildPage(
       t.pendingPowerEvoEvents = [];
       t.lanternColor = ring.color;
       t.powerEvolutions = [];
+      t.powerEvoCount = 0;
       entries.push({
         id: makeEntryId(),
         category: 'gamemaker',
@@ -799,7 +847,7 @@ export function assignSuperpowersAndBuildPage(
       const tpl = deck[poolCursor % deck.length];
       poolCursor++;
       const statAvg = (t.str + t.dex + t.int + t.cha) / 4;
-      const statTilt = statAvg >= 7.5 ? 1 : statAvg <= 3.5 ? -1 : 0;
+      const statTilt = statAvg >= 3.75 ? 1 : statAvg <= 2.25 ? -1 : 0;
       const rawLv =
         tpl.minLevel +
         Math.floor(rng() * (tpl.maxLevel - tpl.minLevel + 1)) +
@@ -819,24 +867,48 @@ export function assignSuperpowersAndBuildPage(
       t.pendingPowerEvoEvents = [];
       if (tpl.elementType) t.elementType = tpl.elementType;
       t.powerEvolutions = [];
+      t.powerEvoCount = 0;
 
       const mechBadge = tpl.mechanicId ? ` · Trait: ${POWER_MECHANIC_META[tpl.mechanicId].label}` : '';
-      if (mode === 'marvel' || mode === 'dc') {
+      if (isComicUniverseMode) {
         t.comicAlignment =
           t.morality === 'good' ? 'hero' : t.morality === 'evil' ? 'villain' : 'antihero';
+        t.comicAlignmentShifts = 0;
         t.comicClashCounts = {};
       }
       const alignTag = t.comicAlignment ? ` · ${formatComicAlignmentLabel(t.comicAlignment)}` : '';
+      let extraTag = '';
+      if (mode === 'xmen') {
+        t.mutantFaction =
+          t.comicAlignment === 'hero'
+            ? 'xavier'
+            : t.comicAlignment === 'villain'
+            ? 'brotherhood'
+            : rng() < 0.5
+            ? 'xavier'
+            : 'brotherhood';
+        extraTag =
+          t.mutantFaction === 'xavier' ? ' · Xavier’s School' : ' · Brotherhood of Mutants';
+      } else if (mode === 'spiderman') {
+        if (t.comicAlignment === 'hero' || t.comicAlignment === 'antihero') {
+          t.secretIdentityStatus = 'protected';
+          extraTag += ' · Secret ID';
+        }
+        if (/spider|web|vulture|goblin|prowler|black cat|captain universe|spot|venom|carnage|symbiote/i.test(tpl.name)) {
+          t.hasRooftopMobility = true;
+          extraTag += ' · Rooftop Agile';
+        }
+      }
       entries.push({
         id: makeEntryId(),
         category: 'gamemaker',
-        text: `${t.name} (District ${t.district}${alignTag}) awakens ${tpl.name} [${tpl.category} · Power Lv ${level}/12${mechBadge}] — ${tpl.description}`,
+        text: `${t.name} (District ${t.district}${alignTag}${extraTag}) awakens ${tpl.name} [${tpl.category} · Power Lv ${level}/12${mechBadge}] — ${tpl.description}`,
         involvedIds: [t.id],
       });
     }
   }
 
-  if (mode === 'marvel' || mode === 'dc') {
+  if (isComicUniverseMode) {
     initComicUniverseState(state);
   }
 
@@ -871,6 +943,9 @@ export function getSuperpowerCombatBonus(
   isNightPhase = false,
   dragonEnv?: DragonCombatEnvContext
 ): number {
+  if (t.mutantCured || (t.powerDampenedTurns ?? 0) > 0) {
+    return 0;
+  }
   let bonus = 0;
   if (t.powerLevel !== undefined && t.powerLevel > 0) {
     bonus += t.powerLevel * 0.6;
@@ -992,6 +1067,7 @@ export function trySuperpowerPreventDeath(
 ): boolean {
   const mode = getSuperpowerModeForBiome(state.config.arenaThemeId ?? 'classic');
   if (!mode || !victim.alive || victim.powerCheatDeathUsed) return false;
+  if (victim.mutantCured || (victim.powerDampenedTurns ?? 0) > 0) return false;
   if (mode === 'dragon_rider') {
     return tryDragonPreventDeath(
       victim,
@@ -1015,15 +1091,27 @@ export function trySuperpowerPreventDeath(
       victim.location = otherLocs[Math.floor(rng() * otherLocs.length)];
     }
   };
+  // Sanitize raw kill/causeOfDeath clauses so near-death saves and evolution logs always read naturally!
+  const cleanThreat = (() => {
+    const raw = (causeOfDeath || '').trim();
+    if (/poison|venom|toxin|acid/i.test(raw)) return 'deadly toxin';
+    if (/burn|fire|flame|lava|plasma|incinerat/i.test(raw)) return 'a searing blast';
+    if (/electr|lightn|shock/i.test(raw)) return 'a high-voltage surge';
+    if (/frost|freez|ice|cryo/i.test(raw)) return 'a flash-freeze strike';
+    if (/trap|snare|pit|net/i.test(raw)) return 'a lethal arena trap';
+    if (/mutt|wolf|beast|swarm|boss|sentinel|ultron|doomsday|darkseid|thanos|carnage|morlun/i.test(raw))
+      return 'a monstrous ambush';
+    return 'a lethal strike';
+  })();
 
   if (hasPowerMechanic(victim, 'healing_factor') && rng() < 0.72) {
     victim.powerCheatDeathUsed = true;
     if (victim.criticalInjuries.length > 0) victim.criticalInjuries.shift();
-    recordPowerEvolutionTrigger(state, victim, 'survived_wound', `regenerating through ${causeOfDeath}`);
+    recordPowerEvolutionTrigger(state, victim, 'survived_wound', `regenerating through ${cleanThreat}`);
     logs.push({
       id: makeEntryId(),
       category: 'medical',
-      text: `HEALING FACTOR! ${victim.name} should have been killed (${causeOfDeath}), but ${p.poss} hyper-accelerated regeneration knits bone and flesh back together in seconds!`,
+      text: `HEALING FACTOR! ${victim.name} takes ${cleanThreat} that should have been fatal, but ${p.poss} hyper-accelerated regeneration knits bone and flesh back together in seconds!`,
       involvedIds: [victim.id],
     });
     return true;
@@ -1033,11 +1121,11 @@ export function trySuperpowerPreventDeath(
     victim.powerCheatDeathUsed = true;
     relocate();
     const locName = getArenaTheme(state.config.arenaThemeId).locationLabels[victim.location];
-    recordPowerEvolutionTrigger(state, victim, 'survived_wound', `phasing out of ${causeOfDeath} at superspeed`);
+    recordPowerEvolutionTrigger(state, victim, 'survived_wound', `phasing out of ${cleanThreat} at superspeed`);
     logs.push({
       id: makeEntryId(),
       category: 'movement',
-      text: `SPEEDSTER PHASE! Milliseconds before ${causeOfDeath} lands, ${victim.name} vibrates at relativistic speed, phasing straight through the fatal blow and blurring all the way to ${locName}!`,
+      text: `SPEEDSTER PHASE! Milliseconds before ${cleanThreat} lands, ${victim.name} vibrates at relativistic speed, phasing straight through the blow and blurring all the way to ${locName}!`,
       involvedIds: [victim.id],
     });
     return true;
@@ -1047,11 +1135,11 @@ export function trySuperpowerPreventDeath(
     victim.powerCheatDeathUsed = true;
     relocate();
     const locName = getArenaTheme(state.config.arenaThemeId).locationLabels[victim.location];
-    recordPowerEvolutionTrigger(state, victim, 'survived_wound', `escaping ${causeOfDeath} through an emergency portal`);
+    recordPowerEvolutionTrigger(state, victim, 'survived_wound', `escaping ${cleanThreat} through an emergency portal`);
     logs.push({
       id: makeEntryId(),
       category: 'gamemaker',
-      text: `ARCANE PORTAL SAVE! ${victim.name} slashes open a shimmering portal an inch from ${causeOfDeath}, tumbling out unscathed in ${locName}!`,
+      text: `ARCANE PORTAL SAVE! ${victim.name} slashes open a shimmering portal an inch from ${cleanThreat}, tumbling out unscathed in ${locName}!`,
       involvedIds: [victim.id],
     });
     return true;
@@ -1066,13 +1154,15 @@ export function trySuperpowerPreventDeath(
     if (/ForgetMeNot/i.test(pName)) {
       text = `IMPERCEPTIBILITY! Mid-strike, the lethal threat abruptly forgets ${victim.name} was even standing there—letting ${victim.name} casually stroll away to ${locName}!`;
     } else if (/Doorman/i.test(pName)) {
-      text = `DARKFORCE DOORWAY! Cornered by ${causeOfDeath}, ${victim.name} flattens against solid rubble and steps cleanly through the wall into ${locName}!`;
+      text = `DARKFORCE DOORWAY! Cornered by ${cleanThreat}, ${victim.name} flattens against solid rubble and steps cleanly through the wall into ${locName}!`;
+    } else if (/Slyde/i.test(pName)) {
+      text = `NON-STICK ESCAPE! ${cleanThreat} slides completely off ${victim.name}’s frictionless Teflon suit as ${p.subj} skids safely across the pavement into ${locName}!`;
     } else if (/Shrinking|Pym|Wasp/i.test(pName)) {
-      text = `MICRO-SCALE EVASION! ${victim.name} shrinks to subatomic scale an instant before ${causeOfDeath}, vanishing beneath the dust and escaping to ${locName}!`;
+      text = `MICRO-SCALE EVASION! ${victim.name} shrinks to subatomic scale an instant before ${cleanThreat}, vanishing beneath the dust and escaping to ${locName}!`;
     } else {
-      text = `UNSEEN ESCAPE! ${victim.name} slips out of sight mid-clash, narrowly evading ${causeOfDeath} and retreating to ${locName}!`;
+      text = `UNSEEN ESCAPE! ${victim.name} slips out of sight mid-clash, narrowly evading ${cleanThreat} and retreating to ${locName}!`;
     }
-    recordPowerEvolutionTrigger(state, victim, 'survived_wound', `slipping away from ${causeOfDeath}`);
+    recordPowerEvolutionTrigger(state, victim, 'survived_wound', `slipping away from ${cleanThreat}`);
     logs.push({
       id: makeEntryId(),
       category: 'movement',
@@ -1089,17 +1179,19 @@ export function trySuperpowerPreventDeath(
     const pName = victim.powerName ?? '';
     let text: string;
     if (/Kite Man/i.test(pName)) {
-      text = `KITE MAN, HELL YEAH! Seconds before ${causeOfDeath}, a freak updraft catches ${victim.name}’s giant fabric glider and yanks ${p.obj} dramatically into the sky toward ${locName}!`;
+      text = `KITE MAN, HELL YEAH! Seconds before ${cleanThreat}, a freak updraft catches ${victim.name}’s giant fabric glider and yanks ${p.obj} dramatically into the sky toward ${locName}!`;
     } else if (/Condiment King/i.test(pName)) {
-      text = `DIJON EMERGENCY! ${victim.name} panic-fires a blinding jet of extra-spicy mustard and slippery ketchup to foil ${causeOfDeath}, scrambling safely into ${locName}!`;
-    } else if (/Bouncing Boy|Frog-Man/i.test(pName)) {
-      text = `COMEDIC RICOCHET! ${victim.name} violently boings off the ground at the exact wrong—yet somehow right—angle, bouncing clear of ${causeOfDeath} straight into ${locName}!`;
+      text = `DIJON EMERGENCY! ${victim.name} panic-fires a blinding jet of extra-spicy mustard and slippery ketchup to foil ${cleanThreat}, scrambling safely into ${locName}!`;
+    } else if (/Bouncing Boy|Frog-Man|Kangaroo/i.test(pName)) {
+      text = `COMEDIC RICOCHET! ${victim.name} violently boings off the ground at the exact wrong—yet somehow right—angle, bouncing clear of ${cleanThreat} straight into ${locName}!`;
     } else if (/Stilt-Man/i.test(pName)) {
-      text = `HYDRAULIC EJECT! ${victim.name}’s stilts misfire at maximum extension, launching ${p.obj} clumsily over ${causeOfDeath} into a bush in ${locName}!`;
+      text = `HYDRAULIC EJECT! ${victim.name}’s stilts misfire at maximum extension, launching ${p.obj} clumsily over ${cleanThreat} into a bush in ${locName}!`;
+    } else if (/The Wall/i.test(pName)) {
+      text = `BRICK-WALL DUMB LUCK! ${cleanThreat} chips off two loose bricks from ${victim.name}’s mortar—causing ${p.obj} to tumble downhill into ${locName} completely intact!`;
     } else {
-      text = `ABSURD UNDERDOG ESCAPE! Through sheer comic-relief luck with ${pName}, ${victim.name} miraculously fumbles right out of the path of ${causeOfDeath} into ${locName}!`;
+      text = `ABSURD UNDERDOG ESCAPE! Through sheer comic-relief luck with ${pName}, ${victim.name} miraculously fumbles right out of the path of ${cleanThreat} into ${locName}!`;
     }
-    recordPowerEvolutionTrigger(state, victim, 'underdog_clash', `miraculously escaping ${causeOfDeath}`);
+    recordPowerEvolutionTrigger(state, victim, 'underdog_clash', `miraculously escaping ${cleanThreat}`);
     logs.push({
       id: makeEntryId(),
       category: 'movement',
@@ -1313,8 +1405,21 @@ export function processSuperpowerPhaseMechanics(
         beatText = `${t.name} detaches ${p.poss} own left arm in ${locName} to scratch an unreachable spot on ${p.poss} back, deeply unsettling nearby scavengers.`;
       } else if (/Paste-Pot Pete/i.test(pName)) {
         beatText = `${t.name} tries to reload ${p.poss} Paste-Pot Pete glue gun in ${locName} and accidentally glues ${p.poss} own boot to the pavement for twenty minutes.`;
-      } else if (/Frog-Man|Bouncing Boy/i.test(pName)) {
+      } else if (/Frog-Man|Bouncing Boy|Kangaroo/i.test(pName)) {
         beatText = `${t.name} attempts a heroic leap across ${locName} with ${pName} and ricochets off three walls like a pinball before landing in a heap.`;
+      } else if (/The Wall/i.test(pName)) {
+        beatText = `${t.name} (The Wall) stands perfectly still against an alleyway in ${locName}, successfully disguising ${p.refl} as an ordinary masonry wall while rivals walk right past.`;
+      } else if (/Typeface/i.test(pName)) {
+        beatText = `${t.name} painstakingly sharpens a giant metallic "Q" and a bold-italic "Z" in ${locName}, muttering angrily about kerning and serif fonts.`;
+      } else if (/Hypno-Hustler/i.test(pName)) {
+        t.spotlightPopularityBonus = (t.spotlightPopularityBonus ?? 0) + 1;
+        beatText = `${t.name} drops an impromptu 1970s funk bassline in ${locName} with ${p.poss} Hypno-Hustler disco boots, baffling nearby tributes and winning amused sponsor applause.`;
+      } else if (/Beak/i.test(pName)) {
+        beatText = `${t.name} tries gliding off a low rooftop in ${locName} with stubby Beak feathers, drops straight into a dumpster, and stubbornly refuses to quit.`;
+      } else if (/Glob Herman/i.test(pName)) {
+        beatText = `${t.name}’s translucent pink bio-wax body glows eerily beside the campfire in ${locName}, startling passing scavengers into giving ${p.obj} a wide berth.`;
+      } else if (/Longneck|Jazz/i.test(pName)) {
+        beatText = `${t.name} quietly scouts ${locName} using ${pName}—painfully aware ${p.subj} got the short end of the mutant genetic lottery, yet staying alive through sheer hustle.`;
       } else if (/Squirrel/i.test(pName)) {
         t.hunger = Math.max(0, t.hunger - 1);
         beatText = `A loyal scurry of park squirrels brings ${t.name} scavenged acorns and berries in ${locName}—and ominously chatters toward the arena’s strongest titans.`;
@@ -1366,30 +1471,33 @@ export function tryEvolveSuperpowersForPhase(
     t.pendingPowerEvoEvents = [];
 
     const oldLv = t.powerLevel ?? 0;
+    const evoCount = t.powerEvoCount ?? 0;
     const canGainSecondary =
       !t.secondaryPowerName &&
       mode !== 'green_lantern' &&
       pool.length > 1;
-    if (oldLv >= 12 && !canGainSecondary) continue;
+    const canGainLevel = oldLv < 12 && evoCount < 2;
+    if (!canGainLevel && !canGainSecondary) continue;
 
     const priorityOrder: Record<string, number> = {
       underdog_clash: 5,
+      ally_loss: 5,
       survived_wound: 4,
       arena_event: 3,
-      ally_loss: 2,
       kill: 1,
     };
     const bestTrigger = [...triggers].sort(
       (a, b) => (priorityOrder[b.kind] ?? 0) - (priorityOrder[a.kind] ?? 0)
     )[0];
 
-    let odds = 0.35;
+    let odds = 0.34;
     if (bestTrigger.kind === 'underdog_clash') odds = 0.72;
-    else if (bestTrigger.kind === 'survived_wound') odds = 0.56;
-    else if (bestTrigger.kind === 'arena_event') odds = 0.48;
-    else if (bestTrigger.kind === 'ally_loss') odds = 0.46;
-    else if (bestTrigger.kind === 'kill') odds = 0.36;
-    if (oldLv <= 2) odds += 0.14;
+    else if (bestTrigger.kind === 'ally_loss') odds = 0.36;
+    else if (bestTrigger.kind === 'survived_wound') odds = 0.54;
+    else if (bestTrigger.kind === 'arena_event') odds = 0.44;
+    else if (bestTrigger.kind === 'kill') odds = 0.32;
+    if (oldLv <= 4) odds += 0.16;
+    else if (oldLv >= 10) odds *= 0.62;
     if (rng() > odds) continue;
 
     const triggerClause = (() => {
@@ -1399,7 +1507,7 @@ export function tryEvolveSuperpowersForPhase(
         case 'survived_wound':
           return `Pushed to the edge by ${bestTrigger.detail}`;
         case 'ally_loss':
-          return `Consumed by grief over ${bestTrigger.detail}`;
+          return `Consumed by grief and rage over ${bestTrigger.detail}`;
         case 'underdog_clash':
           return `Against impossible odds after ${bestTrigger.detail}`;
         case 'kill':
@@ -1411,13 +1519,15 @@ export function tryEvolveSuperpowersForPhase(
     const secondaryChance =
       !canGainSecondary
         ? 0
+        : !canGainLevel
+        ? 0.8
         : oldLv >= 10
-        ? 0.75
-        : bestTrigger.kind === 'arena_event' || bestTrigger.kind === 'underdog_clash'
+        ? 0.68
+        : bestTrigger.kind === 'arena_event' || bestTrigger.kind === 'underdog_clash' || bestTrigger.kind === 'ally_loss'
         ? 0.48
         : bestTrigger.kind === 'survived_wound'
         ? 0.42
-        : 0.32;
+        : 0.3;
 
     if (canGainSecondary && rng() < secondaryChance) {
       const candidates = pool.filter(
@@ -1433,7 +1543,7 @@ export function tryEvolveSuperpowersForPhase(
         t.secondaryPowerCategory = sec.category;
         t.secondaryPowerDescription = sec.description;
         t.secondaryPowerMechanicId = sec.mechanicId;
-        const lvBump = oldLv <= 2 ? 2 : oldLv < 12 ? 1 : 0;
+        const lvBump = oldLv <= 4 ? 3 : oldLv < 12 ? 1 : 0;
         const newLv = Math.min(12, oldLv + lvBump);
         t.powerLevel = newLv;
         const mechNote = sec.mechanicId ? ` (${POWER_MECHANIC_META[sec.mechanicId].label})` : '';
@@ -1449,6 +1559,8 @@ export function tryEvolveSuperpowersForPhase(
             ? 'DUAL-ORIGIN AWAKENING!'
             : mode === 'dc'
             ? 'METAGENE BREAKTHROUGH!'
+            : mode === 'spiderman'
+            ? 'BIO-MUTATION BREAKTHROUGH!'
             : 'SECONDARY POWER AWAKENED!';
 
         logs.push({
@@ -1461,10 +1573,16 @@ export function tryEvolveSuperpowersForPhase(
       }
     }
 
-    if (oldLv >= 12) continue;
-    const gain = oldLv <= 3 && rng() < 0.65 ? 2 : 1;
+    if (!canGainLevel) continue;
+    const gain =
+      oldLv <= 4
+        ? bestTrigger.kind === 'underdog_clash' || bestTrigger.kind === 'ally_loss'
+          ? 3
+          : 2
+        : 1;
     const newLv = Math.min(12, oldLv + gain);
     t.powerLevel = newLv;
+    t.powerEvoCount = evoCount + 1;
     const note = `Lv ${oldLv} → Lv ${newLv} (${bestTrigger.detail})`;
     t.powerEvolutions = [...(t.powerEvolutions ?? []), note];
 

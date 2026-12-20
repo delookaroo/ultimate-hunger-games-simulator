@@ -597,13 +597,15 @@ export interface TributeState {
   lanternColor?: string;
   elementType?: string;
   powerEvolutions?: string[];
+  powerEvoCount?: number;
   // Dragon-Riding Biome (Dragonspire Aerie) bonded dragon metadata
   dragonName?: string;
   dragonClass?: string;
   dragonStrengths?: string;
   dragonWeaknesses?: string;
-  // Marvel & DC Comic Universe Systems (Alignment, Iconic Relics, Arch-Nemeses, Secret Weaknesses)
+  // Marvel, DC, X-Men & Spider-Man Comic Universe Systems (Alignment, Iconic Relics, Arch-Nemeses, Secret Weaknesses)
   comicAlignment?: 'hero' | 'antihero' | 'villain';
+  comicAlignmentShifts?: number;
   comicArtifactId?: string | null;
   comicArtifactName?: string | null;
   comicArtifactDesc?: string | null;
@@ -612,6 +614,16 @@ export interface TributeState {
   discoveredWeaknessTargetId?: string | null;
   discoveredWeaknessLabel?: string | null;
   comicClashCounts?: Record<string, number>;
+  // X-Men Unique Systems (Schism, Dampener Collars, Mutant Cure, Krakoa Resurrection)
+  mutantFaction?: 'xavier' | 'brotherhood';
+  powerDampenedTurns?: number;
+  mutantCured?: boolean;
+  krakoaResurrected?: boolean;
+  // Spider-Man Unique Systems (Daily Bugle, Secret Identity, Sinister Six, Rooftop Verticality)
+  secretIdentityStatus?: 'protected' | 'exposed';
+  hasRooftopMobility?: boolean;
+  bugleMenaceMarked?: boolean;
+  sinisterSixTargetId?: string | null;
   biomeState?: BiomeTributeState;
   biomeTags?: string[];
 
@@ -1826,6 +1838,19 @@ export interface SimulationPage {
   godzillaEpilogueText?: string;
   godzillaResultBannerKey?: string;
   kaijuLedgerSnapshot?: KaijuLedgerSnapshot;
+  comicCrisisBossReport?: {
+    id: string;
+    name: string;
+    title: string;
+    universe: 'marvel' | 'dc' | 'xmen' | 'spiderman';
+    location: LocationId;
+    hp: number;
+    maxHp: number;
+    alive: boolean;
+    kills: number;
+    killedNames: string[];
+    slayerNames?: string[];
+  }[];
   biomeMapOverlay?: BiomeMapOverlayState;
   startBiomeMapOverlay?: BiomeMapOverlayState;
 }
@@ -1947,21 +1972,22 @@ export interface EngineState {
   decoyTraps?: DecoyTrapState[];
   // Arctic Horror "The Thing" State
   arcticThingInitialized?: boolean;
-  // Marvel & DC Comic Universe World State (Dropped Relics & Roaming Crisis Bosses)
+  // Marvel, DC, X-Men & Spider-Man Comic Universe World State (Dropped Relics & Roaming Crisis Bosses)
   comicWorldState?: {
     spawnedArtifactIds: string[];
+    weaknessDiscoveriesCount?: number;
     groundArtifacts: {
       id: string;
       name: string;
       shortDesc: string;
       location: LocationId;
-      universe: 'marvel' | 'dc';
+      universe: 'marvel' | 'dc' | 'xmen' | 'spiderman';
     }[];
     activeCrisisBoss: {
       id: string;
       name: string;
       title: string;
-      universe: 'marvel' | 'dc';
+      universe: 'marvel' | 'dc' | 'xmen' | 'spiderman';
       location: LocationId;
       hp: number;
       maxHp: number;
@@ -1975,7 +2001,7 @@ export interface EngineState {
       id: string;
       name: string;
       title: string;
-      universe: 'marvel' | 'dc';
+      universe: 'marvel' | 'dc' | 'xmen' | 'spiderman';
       location: LocationId;
       hp: number;
       maxHp: number;
@@ -1984,6 +2010,15 @@ export interface EngineState {
       killedNames: string[];
       slayerNames?: string[];
     }[];
+    // X-Men world state
+    mutantCureUsed?: boolean;
+    krakoaGateUsed?: boolean;
+    dangerRoomSector?: LocationId | null;
+    dangerRoomHazardName?: string | null;
+    // Spider-Man world state
+    latestBugleHeadline?: string | null;
+    sinisterSixTargetId?: string | null;
+    sinisterSixMemberIds?: string[];
   };
   // All 34 Deep Biome Mechanics State
   biomeSystemState?: ArenaBiomeSystemState;

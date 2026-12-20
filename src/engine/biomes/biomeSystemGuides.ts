@@ -26,29 +26,53 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
   marvel_universe: {
     systemTitle: 'Marvel Superpowers, Iconic Relics, Team Combos & Roaming Crisis Threats',
     summary:
-      'Every tribute receives a unique Marvel power or gimmick rated Power Level 0–12—spanning C-list joke mutations to Omega-level titans—inside a living comic world of Hero/Villain arcs, contested relics, team-up combos, Arch-Nemeses, and roaming supervillain bosses.',
+      'Every tribute receives a unique Marvel power or gimmick rated Power Level 0–12—replacing mundane weapons completely—inside a living comic world of Hero/Villain arcs, contested relics, team-up combos, Arch-Nemeses, and 8 roaming Crisis bosses.',
     mechanics: [
-      'Balanced Power Tiers (Lv 0–12): Rosters mix Lv 0–4 joke/C-list gimmicks (Eye-Scream, Soft Serve, Big Wheel, Stilt-Man, Frog-Man, Paste-Pot Pete, ForgetMeNot, Doorman, Squirrel-Swarm) with street-level heroes and cosmic powerhouses.',
-      'Strictly Event-Driven Evolutions & Secondary Mutations: Powers evolve only from real arena events (kills, surviving wounds, Arena Events, losing allies, underdog clashes) and can awaken a second superpower alongside the original (+1.5 synergy).',
+      'Balanced Power Tiers (Lv 0–12) & Pure Superpower Combat: Rosters mix Lv 0–4 joke/C-list gimmicks (Eye-Scream, Soft Serve, Big Wheel, Stilt-Man, Frog-Man, Paste-Pot Pete, ForgetMeNot, Doorman, Squirrel-Swarm) with street-level heroes and cosmic powerhouses. Mundane swords, armor, and slingshots never spawn—sponsors drop Stark Power Amplifier Serums (+1 Power Lv) instead.',
+      'Strictly Event-Driven Evolutions & Secondary Mutations: Powers evolve only from real arena events (kills, surviving wounds, Arena Events, losing allies/district partners, underdog clashes) and can awaken a second superpower alongside the original (+1.5 synergy). Lv 0–4 underdogs make steeper breakthrough leaps (+2 to +3 Lv).',
       'Signature Power Mechanics: Healing Factors auto-mend injuries and cheat death once; Gamma Rage scales with injuries; Vibranium reflects higher-level foes; Symbiotes feed on kills yet take +3 from Sonic attacks; Telepaths unmask spies; and Squirrel-Swarm gains +4.5 vs Lv 9+ titans.',
       'Iconic Artifacts & World Drops: Mid-game cosmic drops spawn the Infinity Stone, Mjolnir (Worthiness check — only Heroes/Good tributes can lift it!), Cosmic Cube (once-per-game reality warp save), and Ultimate Nullifier (+3.5 vs Lv 8+ titans).',
-      'Hero vs. Villain Alignments & Civil War Friction: Tributes begin as Heroes, Anti-Heroes, or Villains and can undergo Corruption or Redemption arcs—with Civil War tension sparking when a Hero and Villain share a team.',
-      'Team Power Combos, Arch-Nemeses & Secret Weaknesses: Compatible allies trigger named combos (Fastball Special, Speed-Blitz Volley, Psychic Tactical Ambush, Portal Flank, Comic Chaos Distraction) for up to +2.0 combat; repeat clashes crown Arch-Nemeses (+1.5); and high-INT/Prep/Telepath tributes unlock Secret Weakness contingency files (+3.5 counter).',
-      'Roaming Crisis Bosses: Mid-game threats (Ultron Prime Squadron, Master Mold Sentinel Patrol, Terrax the Herald) patrol outer sectors on the Live Arena Map—forcing tributes to flee or rally together across factions to topple them for a +2 Power Level Surge!',
+      'Hero vs. Villain Alignments & Civil War Friction: Tributes begin as Heroes, Anti-Heroes, or Villains and can undergo up to 2 meaningful Corruption or Redemption arcs—with Civil War tension sparking when a Hero and Villain share a team.',
+      'Team Power Combos, Arch-Nemeses & Contingency Files: Compatible allies trigger named combos (Fastball Special, Speed-Blitz Volley, Psychic Tactical Ambush, Portal Flank, Comic Chaos Distraction) for up to +2.0 combat; repeat clashes crown Arch-Nemeses (+1.5); and high-INT/Prep/Telepath tributes unlock Secret Weakness contingency files (+3.5 one-shot counter).',
+      '8 Roaming Crisis Bosses: Mid-game threats (Ultron Prime Squadron, Master Mold Sentinel Patrol, Terrax the Herald, Thanos & the Black Order, Doctor Doom’s Doombot Legion, Kang the Conqueror, Dormammu’s Dark Avatar, and Annihilus & the Annihilation Wave) patrol outer sectors on the Live Arena Map—tracked with full kills & slayers on the Results screen!',
     ],
   },
   dc_universe: {
     systemTitle: 'DC Metahuman Powers, Relics, Contingency Files & Roaming Crisis Bosses',
     summary:
-      'Every tribute awakens a DC metahuman power or D-list gimmick rated Power Level 0–12 inside a living DC universe featuring Kryptonian solar shifts, iconic relics, Hero/Villain arcs, team-up combos, Arch-Nemeses, and roaming Crisis threats.',
+      'Every tribute awakens a DC metahuman power or D-list gimmick rated Power Level 0–12—replacing mundane weapons completely—inside a living DC universe featuring Kryptonian solar shifts, iconic relics, Hero/Villain arcs, team-up combos, Arch-Nemeses, and 8 roaming Crisis threats.',
     mechanics: [
-      'Balanced Power Tiers (Lv 0–12): Rosters blend famously weak or eccentric DC gimmicks (Arm-Fall-Off-Boy, Condiment King, Kite Man, Matter-Eater Lad, Color Kid, Calendar Man, Dogwelder, Polka-Dot Man, Bouncing Boy, Penny Plunderer) with Gotham vigilantes, Justice icons, and Apokoliptian threats.',
-      'Strictly Event-Driven Evolutions & Dual-Origin Awakenings: Powers evolve only through real events (kills, surviving wounds, Arena Events, ally loss, underdog clashes) and can unlock a second DC superpower (+1.5 synergy).',
+      'Balanced Power Tiers (Lv 0–12) & Pure Metahuman Combat: Rosters blend famously weak or eccentric DC gimmicks (Arm-Fall-Off-Boy, Condiment King, Kite Man, Matter-Eater Lad, Color Kid, Calendar Man, Dogwelder, Polka-Dot Man, Bouncing Boy, Penny Plunderer) with Gotham vigilantes, Justice icons, and Apokoliptian threats. Mundane weapons/armor never spawn—sponsors drop WayneTech Metagene Boosters (+1 Power Lv) instead.',
+      'Strictly Event-Driven Evolutions & Dual-Origin Awakenings: Powers evolve only through real events (kills, surviving wounds, Arena Events, ally/partner loss, underdog clashes) and can unlock a second DC superpower (+1.5 synergy). Lv 0–4 underdogs make steeper breakthrough leaps (+2 to +3 Lv).',
       'Signature Power Mechanics: Kryptonian Solar Cells surge +2.0 by Day and dip −1.5 at Night (while Kryptonite deals +4.5 vs Kryptonians); Speed Force phases through lethal blows once; Bat-Utility Prep-Time gains +2.5 vs Lv 8+ titans; and joke gimmicks spark bespoke comedy/survival moments.',
       'Iconic DC Relics: Mid-game drops spawn the Kryptonite Shard (+4.5 vs Kryptonians), Mother Box (Boom-Tube lethal save + auto-heal), Lasso of Truth (spy unmasking), and Phantom Zone Projector (+3.5 vs Lv 8+ titans).',
-      'Hero vs. Villain Alignments & Justice/Legion Team-Ups: Tributes dynamically shift between Hero, Anti-Hero, and Villain based on deeds, triggering Justice-style or Legion of Doom team-ups and Civil War clashes.',
-      'Power Combos, Arch-Nemeses & Batman-Grade Contingencies: Allies unleash Fastball Specials, Speed-Blitz Volleys, Psychic Ambushes, and Portal Flanks; repeated clashes declare sworn Arch-Nemeses (+1.5); and high-INT/Prep/Telepath fighters uncover rival Secret Weaknesses (+3.5 counter).',
-      'Roaming Crisis Bosses: Mid-game threats (Doomsday, Brainiac Collector Ship, Apokolips Parademon War-Swarm) prowl outer sectors on the Live Arena Map—rallying Heroes and Villains together to defeat them for a +2 Power Level Surge!',
+      'Hero vs. Villain Alignments & Justice/Legion Team-Ups: Tributes shift meaningfully (max 2 arcs) between Hero, Anti-Hero, and Villain based on deeds, triggering Justice-style or Legion of Doom team-ups and Civil War clashes.',
+      'Power Combos, Arch-Nemeses & Watchtower Contingencies: Allies unleash Fastball Specials, Speed-Blitz Volleys, Psychic Ambushes, and Portal Flanks; repeated clashes declare sworn Arch-Nemeses (+1.5); and high-INT/Prep/Telepath fighters uncover rival Secret Weaknesses (+3.5 one-shot counter).',
+      '8 Roaming Crisis Bosses: Mid-game threats (Doomsday, Brainiac Collector Ship, Apokolips Parademon War-Swarm, Darkseid & the Omega Elite, Trigon the Terrible, Parallax, Starro the Conqueror, and General Zod’s Phantom Squad) prowl outer sectors on the Live Arena Map—tracked with full kills & slayers on the Results screen!',
+    ],
+  },
+  xmen_mansion: {
+    systemTitle: 'X-Gene Mutations (Lv 0–12), Xavier vs. Brotherhood Schism, Collars, Krakoa & Danger Room',
+    summary:
+      'Every tribute awakens one of 47 X-Gene mutations spanning Power Levels 0–12—from joke mutations like Beak, Soft Serve, and ForgetMeNot up to Omega titans like Phoenix Force and Legion—inside a live ideological schism.',
+    mechanics: [
+      'Xavier vs. Magneto Ideological Schism: Mutants align with Xavier’s School (healing, steady morale & sponsor favor) or the Brotherhood of Mutants (+1.0 combat aggression), with dramatic ideological clashes and mid-game defections.',
+      'Power-Dampener Collars & Mutant Cure: Sentinel drones and rivals can lock blinking Power-Dampener Collars onto mutants (clamping powers to Lv 0 until an ally frees them or high-INT overrides it), while a rare once-per-game Mutant Cure permanently depowers a dominant Lv 9+ titan!',
+      'Krakoa Resurrection Gate (Once-Per-Game): Mid-game, living Krakoan vines bloom in an outer sector to resurrect ONE fallen mutant with full powers and burning memories of their killer—immediately sparking an Arch-Nemesis vendetta!',
+      'Danger Room Overclock Events: Random phases shift an outer sector into a holographic Laser Grid, Zero-G Flip, or Sentinel Gauntlet on the Live Arena Map—survivors earn +1 Power Level XP while failures suffer wounds or flee.',
+      'Iconic Relics & 4 Roaming Crisis Bosses: Contested drops spawn Cerebro, Crimson Gem of Cyttorak, Phoenix Force Ember Shard, and Muramasa Blade while Master Mold, Apocalypse, Juggernaut, and Mister Sinister’s Marauders prowl the Mansion.',
+    ],
+  },
+  spiderman_nyc: {
+    systemTitle: 'Spider-Verse & NYC Rogues (Lv 0–12), Daily Bugle, Secret IDs, Sinister Six & Rooftops',
+    summary:
+      'Every tribute gains one of 36 Spider-Verse & NYC powers spanning Power Levels 0–12—from absurd D-list villains like The Wall and Big Wheel up to Spider-Totems, Symbiotes, and Captain Universe—amid Manhattan’s rooftop chaos.',
+    mechanics: [
+      'Daily Bugle Headlines & J. Jonah Jameson Smear Campaigns: Front-page headlines periodically blast leading Heroes as a "MENACE!" (slashing sponsor popularity by -3) or spotlight gritty underdogs (+2.5), updating live on the Arena Map.',
+      'Secret Identity Leaks: Masked Heroes & Anti-Heroes start with a protected Secret Identity (+12% stealth evasion); if a rival or Bugle scoop unmasks them, villains gain +1.0 hunting ferocity while allies rally to defend them.',
+      'Dynamic Sinister Six Coalition: Villain-aligned rogues unite dynamically against NYC’s top Hero or Menace-marked target, recruiting up to 6 members for +1.5 coordinated strike synergy against their sworn target!',
+      'NYC Rooftop Verticality & Storm Grounding: Web-slingers and aerial rogues (Spider-Totems, Vulture, Goblin, Symbiotes, Prowler, Black Cat) gain +1.5 skyline combat edge & rooftop escapes in clear skies, but Thunderstorms ground them (-1.0 penalty)!',
+      'Iconic NYC Relics & 4 Roaming Crisis Bosses: Contested drops spawn Iron Spider Armor, Oscorp Symbiote Canister, Goblin Glider, and Web of Life Totem while Carnage, Sinister Six, Morlun, and Kingpin’s Enforcers prowl Manhattan.',
     ],
   },
   arctic_station: {

@@ -30,6 +30,7 @@ import {
 } from './dynamicDramaEngine';
 import { recordPowerEvolutionTrigger } from './specialBiomeSystems';
 import {
+  consumeComicWeaknessExploit,
   evaluateComicTeamCombo,
   recordComicClashAndNemesis,
 } from './comicSystems';
@@ -3493,6 +3494,8 @@ export function resolveOneOnOneExchange(
     getCombatScore(tA) + getMatchupWeaponTraitBonus(tA, tB) + oathBonusA + comicComboBonusA;
   const scoreB =
     getCombatScore(tB) + getMatchupWeaponTraitBonus(tB, tA) + oathBonusB + comicComboBonusB;
+  consumeComicWeaknessExploit(tA, tB, logs, () => nextId('log'));
+  consumeComicWeaknessExploit(tB, tA, logs, () => nextId('log'));
   const diff = scoreA - scoreB;
   const aWins = rollChance(getWinProbability(diff));
 
@@ -3835,6 +3838,8 @@ export function resolveOutnumberedExchange(
       getMatchupWeaponTraitBonus(attacker, defender);
     const defenderScore =
       getCombatScore(defender) + getMatchupWeaponTraitBonus(defender, attacker);
+    consumeComicWeaknessExploit(attacker, defender, logs, () => nextId('log'));
+    consumeComicWeaknessExploit(defender, attacker, logs, () => nextId('log'));
 
     const diff = attackerScore - defenderScore;
     const attackerWins = rollChance(getWinProbability(diff));

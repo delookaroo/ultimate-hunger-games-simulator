@@ -72,11 +72,24 @@ function addPopularity(t: TributeState, delta: number): void {
  */
 export function refreshTributeBiomeTags(t: TributeState): string[] {
   const bs = t.biomeState;
-  if (!bs) {
-    t.biomeTags = undefined;
-    return [];
-  }
   const tags: string[] = [];
+
+  // X-Men & Spider-Man Comic Universe Tags
+  if (t.mutantFaction === 'xavier' && t.alive) tags.push('Xavier’s School');
+  else if (t.mutantFaction === 'brotherhood' && t.alive) tags.push('Brotherhood');
+  if ((t.powerDampenedTurns ?? 0) > 0 && t.alive) tags.push('Dampener Collar');
+  if (t.mutantCured && t.alive) tags.push('Cured (Lv 0)');
+  if (t.krakoaResurrected && t.alive) tags.push('Krakoa Reborn');
+  if (t.secretIdentityStatus === 'protected' && t.alive) tags.push('Secret ID');
+  else if (t.secretIdentityStatus === 'exposed' && t.alive) tags.push('ID Exposed!');
+  if (t.bugleMenaceMarked && t.alive) tags.push('Bugle Menace');
+  if (t.sinisterSixTargetId && t.alive) tags.push('Sinister Six');
+  if (t.hasRooftopMobility && t.alive) tags.push('Rooftop Agile');
+
+  if (!bs) {
+    t.biomeTags = tags.length > 0 ? tags : undefined;
+    return tags;
+  }
   if (bs.hasHolo) tags.push('Holo Scanner');
   if (bs.forceAlignment === 'light') tags.push('Light Side');
   if (bs.forceAlignment === 'dark') tags.push('Dark Side');
@@ -2614,7 +2627,11 @@ export function processBiomePhaseEffects(
 export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState | undefined {
   const biomeId = state.config.arenaThemeId ?? 'classic';
   const sys = state.biomeSystemState;
-  const isComicBiome = biomeId === 'marvel_universe' || biomeId === 'dc_universe';
+  const isComicBiome =
+    biomeId === 'marvel_universe' ||
+    biomeId === 'dc_universe' ||
+    biomeId === 'xmen_mansion' ||
+    biomeId === 'spiderman_nyc';
   if (!sys && !isComicBiome) return undefined;
 
   const entities: BiomeMapEntity[] = [];
@@ -2640,14 +2657,73 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
     const world = state.comicWorldState;
     const boss = world?.activeCrisisBoss?.alive ? world.activeCrisisBoss : null;
 
-    bannerTitle = boss
-      ? `CRISIS ALERT: ${boss.name} (${boss.hp}/${boss.maxHp} HP)`
-      : biomeId === 'marvel_universe'
-      ? `Marvel Universe — ${heroes} Heroes · ${antiheroes} Anti-Heroes · ${villains} Villains`
-      : `DC Universe — ${heroes} Heroes · ${antiheroes} Anti-Heroes · ${villains} Villains`;
-    bannerDetail = boss
-      ? `${boss.title} prowls ${getArenaTheme(biomeId).locationLabels[boss.location]} — rivals can rally together to topple it for a +2 Power Surge!`
-      : `Iconic Relics Held: ${heldRelics} · Watch for dropped artifacts, team-up combos, Arch-Nemeses & Crisis Bosses.`;
+    const universeLabel =
+      biomeId === 'marvel_universe'
+        ? 'Marvel Universe'
+        : biomeId === 'dc_universe'
+        ? 'DC Universe'
+        : biomeId === 'xmen_mansion'
+        ? 'X-Men: Xavier Institute'
+        : 'Spider-Man: New York';
+
+    if (biomeId === 'xmen_mansion') {
+      const xavierCount = living.filter((t) => t.mutantFaction === 'xavier').length;
+      const brotherCount = living.filter((t) => t.mutantFaction === 'brotherhood').length;
+      const collaredCount = living.filter((t) => (t.powerDampenedTurns ?? 0) > 0).length;
+      bannerTitle = boss
+        ? `MUTANT CRISIS: ${boss.name} (${boss.hp}/${boss.maxHp} HP)`
+        : `X-Men Schism — Xavier’s School: ${xavierCount} · Brotherhood: ${brotherCount}`;
+      const xExtras: string[] = [];
+      if (world?.dangerRoomSector && world?.dangerRoomHazardName) {
+        xExtras.push(`Danger Room: ${world.dangerRoomHazardName}`);
+        pushSectorBadge(
+          world.dangerRoomSector,
+          `DANGER ROOM: ${world.dangerRoomHazardName}`,
+          'warn'
+        );
+      }
+      if (collaredCount > 0) xExtras.push(`Collared: ${collaredCount}`);
+      if (world?.krakoaGateUsed) xExtras.push('Krakoa Gate: Activated');
+      if (world?.mutantCureUsed) xExtras.push('Mutant Cure: Deployed');
+      bannerDetail = boss
+        ? `${boss.title} prowls ${getArenaTheme(biomeId).locationLabels[boss.location]} — Xavier & Brotherhood mutants can rally together (+2 Power Surge)!`
+        : xExtras.length > 0
+        ? `${xExtras.join(' · ')} · Relics Held: ${heldRelics}`
+        : `Relics Held: ${heldRelics} · Watch for Danger Room Overclocks, Dampener Collars, Mutant Cure & the Krakoa Resurrection Gate.`;
+    } else if (biomeId === 'spiderman_nyc') {
+      const s6Target = world?.sinisterSixTargetId
+        ? state.tributes[world.sinisterSixTargetId]
+        : null;
+      const s6Count = world?.sinisterSixMemberIds?.filter((id) => state.tributes[id]?.alive).length ?? 0;
+      const exposedCount = living.filter((t) => t.secretIdentityStatus === 'exposed').length;
+      bannerTitle = boss
+        ? `NYC CRISIS: ${boss.name} (${boss.hp}/${boss.maxHp} HP)`
+        : world?.latestBugleHeadline
+        ? `DAILY BUGLE: ${world.latestBugleHeadline}`
+        : `Spider-Man NYC — ${heroes} Heroes · ${antiheroes} Anti-Heroes · ${villains} Villains`;
+      const spExtras: string[] = [];
+      if (s6Target && s6Target.alive && s6Count >= 2) {
+        spExtras.push(`Sinister Six (${s6Count}/6) hunting ${s6Target.name}`);
+        pushSectorBadge(s6Target.location, `SINISTER SIX TARGET`, 'danger');
+      }
+      if (exposedCount > 0) spExtras.push(`Exposed IDs: ${exposedCount}`);
+      if (state.isThunderstormPhase) {
+        spExtras.push('STORM GROUNDING AERIAL FIGHTERS (-1.0)');
+        pushSectorBadge('cornucopia', 'HIGH WINDS: AERIAL GROUNDED', 'warn');
+      }
+      bannerDetail = boss
+        ? `${boss.title} tears through ${getArenaTheme(biomeId).locationLabels[boss.location]} — Heroes & Rogues can rally together (+2 Power Surge)!`
+        : spExtras.length > 0
+        ? `${spExtras.join(' · ')} · Relics Held: ${heldRelics}`
+        : `Relics Held: ${heldRelics} · Watch for Daily Bugle smears, Secret Identity leaks, Sinister Six coalitions & NYC Rooftop Verticality.`;
+    } else {
+      bannerTitle = boss
+        ? `CRISIS ALERT: ${boss.name} (${boss.hp}/${boss.maxHp} HP)`
+        : `${universeLabel} — ${heroes} Heroes · ${antiheroes} Anti-Heroes · ${villains} Villains`;
+      bannerDetail = boss
+        ? `${boss.title} prowls ${getArenaTheme(biomeId).locationLabels[boss.location]} — rivals can rally together to topple it for a +2 Power Surge!`
+        : `Iconic Relics Held: ${heldRelics} · Watch for dropped artifacts, team-up combos, Arch-Nemeses & Crisis Bosses.`;
+    }
 
     if (boss) {
       entities.push({

@@ -20,6 +20,7 @@ import {
   resolveBiomeArmorId,
   resolveBiomeWeaponId,
 } from './arenaThemes';
+import { getSuperpowerModeForBiome } from './biomes/biomeCatalog';
 import {
   isThingCausedDeath,
   recordPowerEvolutionTrigger,
@@ -1811,6 +1812,19 @@ export function killTribute(
   }
   if (victim.loverId) grievingIds.add(victim.loverId);
   if (victim.bloodOathPartnerId) grievingIds.add(victim.bloodOathPartnerId);
+  // Also allow same-district partners (who don't hate the fallen) to trigger grief/rage power awakenings
+  for (const tid of state.tributeOrder) {
+    const other = state.tributes[tid];
+    if (
+      other &&
+      other.alive &&
+      other.id !== victim.id &&
+      other.district === victim.district &&
+      !other.hatedTributes.some((h) => h.targetId === victim.id)
+    ) {
+      grievingIds.add(other.id);
+    }
+  }
   for (const gid of grievingIds) {
     const ally = state.tributes[gid];
     if (ally && ally.alive && ally.id !== killerTribute?.id) {
@@ -5687,7 +5701,8 @@ export interface DonationPackage {
     | 'weapon'
     | 'armor'
     | 'water_filter'
-    | 'trap';
+    | 'trap'
+    | 'power_amp';
   weaponId?: string;
   armorId?: string;
   trapType?: TrapType;
@@ -6039,6 +6054,28 @@ export function planNightDonation(
           itemCost: tridentCost,
         });
       }
+    } else if (
+      state.config.noWeaponsOrArmor &&
+      getSuperpowerModeForBiome(biomeId) &&
+      (t.powerLevel ?? 0) < 12
+    ) {
+      const ampCost = threshold * 1.5;
+      if (t.donationFund >= ampCost) {
+        const spMode = getSuperpowerModeForBiome(biomeId);
+        const ampLabel =
+          spMode === 'marvel'
+            ? 'a Stark Power Amplifier Serum (+1 Power Lv)'
+            : spMode === 'dc'
+            ? 'a WayneTech Metagene Booster (+1 Power Lv)'
+            : spMode === 'xmen'
+            ? 'a Mutant X-Gene Catalyst Vial (+1 Power Lv)'
+            : spMode === 'spiderman'
+            ? 'an Oscorp Bio-Enhancer Serum (+1 Power Lv)'
+            : spMode === 'dragon_rider'
+            ? 'an Enchanted Draconic War-Brew (+1 Dragon Bond Lv)'
+            : 'a Power Catalyst Ampoule (+1 Power Lv)';
+        pkg = makePkg('power_amp', ampLabel, { itemCost: ampCost });
+      }
     }
   }
 
@@ -6225,6 +6262,17 @@ export function deliverDonationPackage(
           assignTrapToOwner(state, receiver, pkg.trapType);
           deedLabel = `handing them ${pkg.shortLabel}`;
         }
+      }
+      break;
+    case 'power_amp':
+      if ((receiver.powerLevel ?? 0) < 12) {
+        const oldLv = receiver.powerLevel ?? 0;
+        receiver.powerLevel = Math.min(12, oldLv + 1);
+        receiver.powerEvolutions = [
+          ...(receiver.powerEvolutions ?? []),
+          `Lv ${oldLv} → Lv ${receiver.powerLevel} (sponsor ${pkg.shortLabel.replace(/\s*\([^)]*\)/, '')})`,
+        ];
+        deedLabel = `sharing ${pkg.shortLabel}`;
       }
       break;
   }

@@ -20,6 +20,7 @@ import { getBiomeCombatBonus } from './biomeMechanicsEngine';
 import {
   getComicArtifactCombatBonus,
   getComicMatchupBonus,
+  getComicTributeCombatBonus,
 } from './comicSystems';
 import {
   DragonCombatEnvContext,
@@ -278,6 +279,10 @@ export function getCombatScore(t: TributeState): number {
     activeDragonCombatEnv
   );
   const comicArtifactBonus = getComicArtifactCombatBonus(t);
+  const comicTributeBonus = getComicTributeCombatBonus(
+    t,
+    Boolean(activeDragonCombatEnv.isThunderstorm)
+  );
   const biomeSystemBonus = getBiomeCombatBonus(t);
   let evolvingTraitsBonus = 0;
   if (t.evolvingTraits?.includes('battle_hardened')) evolvingTraitsBonus += 1;
@@ -293,6 +298,7 @@ export function getCombatScore(t: TributeState): number {
     biomeEdgeBonus +
     superpowerBonus +
     comicArtifactBonus +
+    comicTributeBonus +
     biomeSystemBonus +
     evolvingTraitsBonus
   );
@@ -529,7 +535,16 @@ export function getEffectiveStealthProbability(
   observer: TributeState,
   multiplier = 1
 ): number {
-  const base = Math.max(0, Math.min(1, getStealthProbability(sneaker.dex, observer.int) + activeArenaStealthBonus));
+  const secretIdStealthBonus = sneaker.secretIdentityStatus === 'protected' ? 0.12 : 0;
+  const base = Math.max(
+    0,
+    Math.min(
+      1,
+      getStealthProbability(sneaker.dex, observer.int) +
+        activeArenaStealthBonus +
+        secretIdStealthBonus
+    )
+  );
   let prob = Math.max(0, Math.min(1, base * multiplier));
   if (observer.hasConcussionHearingLoss) {
     // Concussion & partial hearing loss makes observer half as likely to succeed against stealth checks
