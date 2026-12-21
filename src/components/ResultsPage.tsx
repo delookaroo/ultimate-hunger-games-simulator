@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { BannerPreviewByKey } from './PhaseBannerVisual';
 import { KaijuIcon, MonsterElementIcon, getElementVisual } from './MonsterAndKaijuIcons';
+import { getMonsterById } from '../engine/monsterTamerCatalog';
 import { useBannerExpanded } from '../engine/bannerStyle';
 import { downloadChronicleTxt } from '../engine/chronicleExport';
 import {
@@ -115,7 +116,8 @@ type ResultsSectionKey =
   | 'romances'
   | 'revenge'
   | 'events'
-  | 'crisisBosses';
+  | 'crisisBosses'
+  | 'monsterRosters';
 
 interface CollapsibleSectionProps {
   title: React.ReactNode;
@@ -204,6 +206,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   >({
     kaijuKills: false,
     crisisBosses: false,
+    monsterRosters: false,
     standings: false,
     trophies: false,
     badges: false,
@@ -252,6 +255,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     setCollapsedSections({
       kaijuKills: collapsed,
       crisisBosses: collapsed,
+      monsterRosters: collapsed,
       standings: collapsed,
       trophies: collapsed,
       badges: collapsed,
@@ -455,9 +459,16 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       const finalEventKills =
         entry.finalEventKills ??
         victims.filter((v) => v.context === 'final_event').length;
+      const militaryKills = victims.filter((v) => v.context === 'military').length;
+      const militaryEncounters =
+        entry.militaryEncounters && entry.militaryEncounters.length > 0
+          ? entry.militaryEncounters
+          : (ledger.militaryHistory ?? []).filter(
+              (m) => m.kaijuId === entry.kaijuId
+            );
       const totalKills = Math.max(
         victims.length,
-        rampageKills + crossfireKills + finalEventKills
+        rampageKills + crossfireKills + finalEventKills + militaryKills
       );
 
       return {
@@ -466,19 +477,27 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
         rampageKills,
         crossfireKills,
         finalEventKills,
+        militaryKills,
+        militaryEncounters,
         totalKills,
       };
     });
 
     const uniqueTotalKills = Math.max(
       uniqueVictimIds.size,
-      ledger.totalRampageKills + ledger.totalCrossfireKilled
+      ledger.totalRampageKills +
+        ledger.totalCrossfireKilled +
+        (ledger.totalMilitaryKills ?? 0)
     );
+    const totalMilitaryEncounters =
+      ledger.totalMilitaryEncounters ??
+      (ledger.militaryHistory ?? []).length;
 
     return {
       entries,
       uniqueTotalKills,
       crossfireCount: ledger.crossfireHistory.length,
+      totalMilitaryEncounters,
     };
   }, [page.arenaThemeId, page.kaijuLedgerSnapshot, page.rosterSnapshot]);
 
@@ -1015,17 +1034,17 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
               <span>Kaiju Kill Counts &amp; Casualties</span>
             </>
           }
-          meta={`${kaijuKillReport.entries.length} ${
-            kaijuKillReport.entries.length === 1 ? 'Kaiju' : 'Kaiju'
-          } Appeared · ${kaijuKillReport.uniqueTotalKills} Tribute ${
+          meta={`${kaijuKillReport.entries.length} Kaiju Appeared · ${kaijuKillReport.uniqueTotalKills} Tribute ${
             kaijuKillReport.uniqueTotalKills === 1 ? 'Kill' : 'Kills'
+          } · ${kaijuKillReport.totalMilitaryEncounters} JSDF ${
+            kaijuKillReport.totalMilitaryEncounters === 1 ? 'Assault' : 'Assaults'
           }`}
           isCollapsed={collapsedSections.kaijuKills}
           onToggle={() => toggleSection('kaijuKills')}
         >
           <div className="space-y-4">
             <p className="text-xs text-[#94A3B8]">
-              Every titan that entered Tokyo during this Games, showing total kills and every tribute claimed in rampages, Titan Clash crossfires, or Final Events. Click any fallen tribute to view their story recap.
+              Every titan that entered Tokyo during this Games, showing total kills, JSDF/Monarch military engagements, and every tribute claimed in rampages, Titan Clash crossfires, military barrages, or Final Events. Click any fallen tribute to view their story recap.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {kaijuKillReport.entries.map(
@@ -1035,6 +1054,8 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                   rampageKills,
                   crossfireKills,
                   finalEventKills,
+                  militaryKills,
+                  militaryEncounters,
                   totalKills,
                 }) => {
                   const isGodzilla = entry.kaijuId === 'godzilla';
@@ -1102,6 +1123,12 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                             <strong className="text-[#FDBA74]">{crossfireKills}</strong>
                           </span>
                         )}
+                        {militaryKills > 0 && (
+                          <span>
+                            JSDF Crossfire:{' '}
+                            <strong className="text-[#7DD3FC]">{militaryKills}</strong>
+                          </span>
+                        )}
                         {finalEventKills > 0 && (
                           <span>
                             Final Event:{' '}
@@ -1112,6 +1139,12 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                           Injuries:{' '}
                           <strong className="text-[#CBD5E1]">
                             {entry.rampageInjuries}
+                          </strong>
+                        </span>
+                        <span>
+                          JSDF Assaults:{' '}
+                          <strong className="text-[#38BDF8]">
+                            {militaryEncounters.length}
                           </strong>
                         </span>
                       </div>
@@ -1157,6 +1190,9 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                                     {v.context === 'crossfire' && (
                                       <span className="text-[#FDBA74]">Crossfire</span>
                                     )}
+                                    {v.context === 'military' && (
+                                      <span className="text-[#7DD3FC]">JSDF Barrage</span>
+                                    )}
                                     {v.context === 'final_event' && (
                                       <span className="text-[#FCA5A5]">Final Event</span>
                                     )}
@@ -1171,6 +1207,46 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                         <p className="text-xs text-[#64748B] italic">
                           No tributes killed during its time in Tokyo.
                         </p>
+                      )}
+
+                      {militaryEncounters.length > 0 && (
+                        <div className="space-y-1.5 pt-1 border-t border-white/10">
+                          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8] flex items-center gap-1.5">
+                            <Shield className="w-3.5 h-3.5 text-[#38BDF8]" />
+                            <span>
+                              JSDF &amp; Monarch Military Encounters ({militaryEncounters.length})
+                            </span>
+                          </div>
+                          <ul className="space-y-1">
+                            {militaryEncounters.map((m) => (
+                              <li
+                                key={m.id}
+                                className="text-xs py-1.5 px-2 rounded bg-[#0F1419]/75 border border-white/5 space-y-0.5"
+                              >
+                                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                  <span className="font-semibold text-[#E2E8F0]">
+                                    {m.assaultName}{' '}
+                                    <span className="text-[10px] font-mono uppercase text-[#7DD3FC]">
+                                      (Tier {m.tier})
+                                    </span>
+                                  </span>
+                                  <span className="text-[11px] font-mono tabular-nums text-[#94A3B8]">
+                                    {m.locationLabel} · {m.phaseLabel}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] font-mono tabular-nums text-[#94A3B8]">
+                                  +{m.areaDamage}% rubble
+                                  {m.nuclearChargeAdded > 0
+                                    ? ` · +${m.nuclearChargeAdded}% charge`
+                                    : ''}
+                                  {m.tributesCaught > 0
+                                    ? ` · ${m.tributesEscaped} escaped, ${m.tributesInjured} hurt, ${m.tributesKilled} killed`
+                                    : ' · no tributes caught'}
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
                       )}
                     </div>
                   );
@@ -1280,6 +1356,204 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                   </div>
                 );
               })}
+            </div>
+          </div>
+        </CollapsibleSection>
+      )}
+
+      {/* Monster-Tamer Wilderness: Every Tribute's Monster Roster, Stats & Looting Ledger */}
+      {(resultsTab === 'overview' || resultsTab === 'events' || resultsTab === 'all') &&
+        page.arenaThemeId === 'monster_tamer' &&
+        page.rosterSnapshot.some((r) => (r.monsterParty?.length ?? 0) > 0) && (
+        <CollapsibleSection
+          title={
+            <>
+              <KaijuIcon className="w-5 h-5 text-[#F59E0B]" />
+              <span>Monster-Tamer Squads, Stats &amp; Looting Ledger</span>
+            </>
+          }
+          meta={`${page.rosterSnapshot.reduce(
+            (sum, r) => sum + (r.monsterParty?.length ?? 0),
+            0
+          )} Monsters Tracked · ${
+            page.rosterSnapshot.filter((r) => (r.monsterParty?.length ?? 0) > 0).length
+          } Tamers`}
+          isCollapsed={collapsedSections.monsterRosters}
+          onToggle={() => toggleSection('monsterRosters')}
+        >
+          <div className="space-y-4">
+            <p className="text-xs text-[#94A3B8]">
+              Complete record of every tribute&apos;s monster roster, combat stats, kills, origin, and looting transfers if their monsters were claimed by a victor after defeat.
+            </p>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {[...page.rosterSnapshot]
+                .filter((r) => (r.monsterParty?.length ?? 0) > 0)
+                .sort((a, b) => {
+                  const aWin = page.victors?.ids.includes(a.id) ? 2 : a.alive ? 1 : 0;
+                  const bWin = page.victors?.ids.includes(b.id) ? 2 : b.alive ? 1 : 0;
+                  if (bWin !== aWin) return bWin - aWin;
+                  if (b.kills !== a.kills) return b.kills - a.kills;
+                  return a.district - b.district;
+                })
+                .map((r) => {
+                  const isVictor = Boolean(page.victors?.ids.includes(r.id));
+                  const party = r.monsterParty ?? [];
+                  return (
+                    <div
+                      key={r.id}
+                      className={`rounded-xl border p-4 space-y-3 ${
+                        isVictor
+                          ? 'border-[#D4AF37]/50 bg-[#1B1912]'
+                          : r.alive
+                          ? 'border-[#10B981]/35 bg-[#0E1816]'
+                          : 'border-[#2A3441] bg-[#0F1419]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setTimelineTributeId(r.id)}
+                          className="flex items-center gap-2.5 text-left group cursor-pointer min-w-0"
+                        >
+                          <TributeAvatar
+                            src={r.avatarUrl}
+                            name={r.name}
+                            size="sm"
+                            grayscale={!r.alive && !isVictor}
+                          />
+                          <div className="min-w-0">
+                            <div className="font-semibold text-sm text-[#F8FAFC] group-hover:text-[#D4AF37] transition-colors truncate">
+                              {r.name}
+                              <span className="ml-1.5 text-[11px] font-mono font-normal text-[#94A3B8]">
+                                D{r.district}
+                              </span>
+                            </div>
+                            <div className="text-[11px] font-mono tabular-nums text-[#94A3B8]">
+                              {isVictor ? (
+                                <span className="text-[#D4AF37] font-semibold">Victor</span>
+                              ) : r.alive ? (
+                                <span className="text-[#10B981]">Survived</span>
+                              ) : (
+                                <span className="text-[#F87171]">Fallen</span>
+                              )}
+                              {' · '}
+                              {party.length} {party.length === 1 ? 'monster' : 'monsters'}
+                              {(r.bloodBadges?.length ?? 0) > 0
+                                ? ` · ${r.bloodBadges?.length} ${r.bloodBadges?.length === 1 ? 'badge' : 'badges'}`
+                                : ''}
+                            </div>
+                          </div>
+                        </button>
+                        <div className="text-right text-[11px] font-mono tabular-nums text-[#CBD5E1] shrink-0">
+                          <div>{r.kills} kills</div>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        {party.map((m, idx) => {
+                          const species = getMonsterById(m.speciesId);
+                          const baseStats = species?.stats ?? {
+                            atk: 6,
+                            def: 6,
+                            spd: 6,
+                            spec: 6,
+                          };
+                          const lvlScale = 1 + Math.max(0, m.level - 1) * 0.08;
+                          const atk = Math.round(baseStats.atk * lvlScale);
+                          const def = Math.round(baseStats.def * lvlScale);
+                          const spd = Math.round(baseStats.spd * lvlScale);
+                          const spc = Math.round(baseStats.spec * lvlScale);
+                          const elemVis = getElementVisual(m.element);
+                          const rarityLabel = m.rarity ?? species?.rarity ?? 'Common';
+                          const rarityColor =
+                            rarityLabel === 'Legendary'
+                              ? 'text-[#FDE047] border-[#FDE047]/40 bg-[#FDE047]/10'
+                              : rarityLabel === 'Apex'
+                              ? 'text-[#E879F9] border-[#E879F9]/40 bg-[#E879F9]/10'
+                              : rarityLabel === 'Rare'
+                              ? 'text-[#38BDF8] border-[#38BDF8]/40 bg-[#38BDF8]/10'
+                              : rarityLabel === 'Uncommon'
+                              ? 'text-[#34D399] border-[#34D399]/40 bg-[#34D399]/10'
+                              : 'text-[#CBD5E1] border-white/15 bg-white/5';
+
+                          return (
+                            <div
+                              key={`${r.id}_${m.uid}_${idx}`}
+                              className="rounded-lg bg-[#161D26] border border-white/10 px-3 py-2 space-y-1.5"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <MonsterElementIcon
+                                    element={m.element}
+                                    className="w-3.5 h-3.5 shrink-0"
+                                  />
+                                  <span className="text-xs font-bold text-[#F8FAFC] truncate">
+                                    {m.name}
+                                  </span>
+                                  {idx === 0 && (
+                                    <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#FDE68A] border border-[#D4AF37]/30">
+                                      Lead
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`text-[10px] font-mono uppercase px-1.5 py-0.5 rounded border ${rarityColor}`}
+                                  >
+                                    {rarityLabel}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] font-mono tabular-nums text-[#CBD5E1]">
+                                  Lv.{m.level} · Stage {m.stage}/{m.maxStage}
+                                  {m.kills > 0 ? ` · ${m.kills} KOs` : ''}
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-[#94A3B8]">
+                                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                                  <span className={elemVis.textClass}>
+                                    {m.element}
+                                    {m.secondaryElement ? ` / ${m.secondaryElement}` : ''}
+                                  </span>
+                                  <span>
+                                    ATK <strong className="text-[#F8FAFC]">{atk}</strong>
+                                  </span>
+                                  <span>
+                                    DEF <strong className="text-[#F8FAFC]">{def}</strong>
+                                  </span>
+                                  <span>
+                                    SPD <strong className="text-[#F8FAFC]">{spd}</strong>
+                                  </span>
+                                  <span>
+                                    SPC <strong className="text-[#F8FAFC]">{spc}</strong>
+                                  </span>
+                                  <span>
+                                    LOY <strong className="text-[#CBD5E1]">{m.loyalty}%</strong>
+                                  </span>
+                                </div>
+                                <div className="text-[10px] uppercase tracking-wide text-[#94A3B8]">
+                                  {m.lootedFromName
+                                    ? `Looted from ${m.lootedFromName}${m.lootedWhen ? ` (${m.lootedWhen})` : ''}`
+                                    : m.origin === 'starter'
+                                    ? 'Starter'
+                                    : m.origin === 'stolen'
+                                    ? 'Stolen'
+                                    : 'Wild Caught'}
+                                </div>
+                              </div>
+
+                              {m.lootedByName && (
+                                <div className="text-[11px] font-semibold text-[#FBBF24] bg-[#F59E0B]/10 border border-[#F59E0B]/30 rounded px-2 py-1">
+                                  Looted after defeat — taken by{' '}
+                                  <span className="text-[#FDE68A]">{m.lootedByName}</span>
+                                  {m.lootedWhen ? ` (${m.lootedWhen})` : ''}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
             </div>
           </div>
         </CollapsibleSection>

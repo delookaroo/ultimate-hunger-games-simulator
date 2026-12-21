@@ -2177,9 +2177,11 @@ export function generateMonsterDownedMessage(params: {
   attackerMonName: string;
   attackerSpecies: DarkMonsterSpecies | null;
   attackerOwner: string;
+  attackerIsWild?: boolean;
   defenderMonName: string;
   defenderSpecies: DarkMonsterSpecies | null;
   defenderOwner: string;
+  defenderIsWild?: boolean;
   moveName: string;
   attackElement: MonsterElement;
   effectiveness?: 'super_effective' | 'resisted' | 'neutral';
@@ -2189,9 +2191,11 @@ export function generateMonsterDownedMessage(params: {
     attackerMonName,
     attackerSpecies,
     attackerOwner,
+    attackerIsWild = false,
     defenderMonName,
     defenderSpecies,
     defenderOwner,
+    defenderIsWild = false,
     moveName,
     attackElement,
     effectiveness = 'neutral',
@@ -2206,10 +2210,22 @@ export function generateMonsterDownedMessage(params: {
       ? ` (breaking past ${defenderSpecies.element} resistance!)`
       : '';
 
-  const base = pickFrom(tpl.monsterDowned)
-    .replace(/\{aOwner\}/g, attackerOwner)
+  const attackerSubject = attackerIsWild
+    ? `The wild ${attackerMonName}`
+    : `${attackerOwner}'s ${attackerMonName}`;
+  const defenderObject = defenderIsWild
+    ? `the wild ${defenderMonName}`
+    : `${defenderOwner}'s ${defenderMonName}`;
+
+  const rawTemplate = pickFrom(tpl.monsterDowned);
+  let base = rawTemplate
+    .replace(/\{aOwner\}'s \{aMon\}/g, attackerSubject)
+    .replace(/\{aOwner\}’s \{aMon\}/g, attackerSubject)
+    .replace(/\{dOwner\}'s \{dMon\}/g, defenderObject)
+    .replace(/\{dOwner\}’s \{dMon\}/g, defenderObject)
+    .replace(/\{aOwner\}/g, attackerIsWild ? 'The wild beast' : attackerOwner)
     .replace(/\{aMon\}/g, attackerMonName)
-    .replace(/\{dOwner\}/g, defenderOwner)
+    .replace(/\{dOwner\}/g, defenderIsWild ? 'the wild beast' : defenderOwner)
     .replace(/\{dMon\}/g, defenderMonName)
     .replace(/\{move\}/g, moveName)
     .replace(/\{eff\}/g, eff);
@@ -2221,13 +2237,18 @@ export function generateMonsterDownedMessage(params: {
     Math.random() < 0.32
   ) {
     const killClause = attackerSpecies.monsterKillVerb.includes('{target}')
-      ? attackerSpecies.monsterKillVerb.replace(/\{target\}/g, `${defenderOwner}'s ${defenderMonName}`)
-      : `${attackerSpecies.monsterKillVerb} ${defenderOwner}'s ${defenderMonName}`;
-    const tail =
-      remainingDefenderMonsters > 0
-        ? ` (${defenderOwner} has ${remainingDefenderMonsters} standing monster${remainingDefenderMonsters === 1 ? '' : 's'} left!)`
-        : ` (${defenderOwner} is OUT of standing monsters!)`;
-    return `${attackerOwner}'s ${attackerMonName} unleashes ${moveName}${eff} and ${killClause}!${tail}`;
+      ? attackerSpecies.monsterKillVerb.replace(/\{target\}/g, defenderObject)
+      : `${attackerSpecies.monsterKillVerb} ${defenderObject}`;
+    base = `${attackerSubject} unleashes ${moveName}${eff} and ${killClause}!`;
+  }
+
+  if (defenderIsWild) {
+    const wildEndings = [
+      ' The wild monster collapses to the dirt, defeated!',
+      ' The wild beast crashes down unconscious!',
+      ' The wild creature is knocked out cold!',
+    ];
+    return `${base}${pickFrom(wildEndings)}`;
   }
 
   const tail =

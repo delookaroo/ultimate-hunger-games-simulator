@@ -773,7 +773,25 @@ export interface KaijuVictimRecord {
   district: number;
   phaseLabel: string;
   cause: string;
-  context: 'rampage' | 'crossfire' | 'final_event';
+  context: 'rampage' | 'crossfire' | 'final_event' | 'military';
+}
+
+export interface KaijuMilitaryEncounterRecord {
+  id: string;
+  phaseLabel: string;
+  kaijuId: string;
+  kaijuName: string;
+  location: LocationId;
+  locationLabel: string;
+  tier: 1 | 2 | 3 | 4;
+  assaultName: string;
+  areaDamage: number;
+  nuclearChargeAdded: number;
+  tributesCaught: number;
+  tributesEscaped: number;
+  tributesInjured: number;
+  tributesKilled: number;
+  casualtyNames: string[];
 }
 
 export interface KaijuRampageEntry {
@@ -793,6 +811,7 @@ export interface KaijuRampageEntry {
   crossfireKills?: number;
   finalEventKills?: number;
   killedTributes?: KaijuVictimRecord[];
+  militaryEncounters?: KaijuMilitaryEncounterRecord[];
 }
 
 export interface KaijuCrossfireRecord {
@@ -832,6 +851,10 @@ export interface KaijuLedgerState {
   activeGuestKaiju: { id: string; name: string; location: LocationId; threatLevel?: KaijuThreatLevel } | null;
   kaijuEntries: KaijuRampageEntry[];
   crossfireHistory: KaijuCrossfireRecord[];
+  militaryHistory?: KaijuMilitaryEncounterRecord[];
+  totalMilitaryEncounters?: number;
+  totalMilitaryKills?: number;
+  totalMilitaryInjuries?: number;
   totalRampageChecks: number;
   totalRampageKills: number;
   totalRampageInjuries: number;
@@ -1026,6 +1049,9 @@ export interface BiomeSectorOverlay {
 export interface BiomeMapOverlayState {
   bannerTitle?: string;
   bannerDetail?: string;
+  meterLabel?: string;
+  meterPct?: number;
+  meterTone?: 'ok' | 'warn' | 'danger';
   entities: BiomeMapEntity[];
   sectorOverlays: Partial<Record<LocationId, BiomeSectorOverlay>>;
 }
@@ -1145,6 +1171,10 @@ export interface OwnedMonster {
   moves: string[]; // Up to 4 active moves (elemental, shared, unique signature)
   kills: number;
   origin?: 'starter' | 'wild' | 'looted' | 'stolen';
+  originalOwnerName?: string;
+  lootedFromName?: string;
+  lootedByName?: string;
+  lootedWhen?: string;
 }
 
 export type HateReasonKind =

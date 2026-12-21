@@ -3,6 +3,7 @@ import {
   Activity,
   Crosshair,
   MapPin,
+  ShieldAlert,
   ShieldCheck,
   Skull,
   Swords,
@@ -63,6 +64,11 @@ export const KaijuLedgerPanel: React.FC<KaijuLedgerPanelProps> = ({
   const slainCount = ledger.kaijuEntries.filter(
     (e) => e.kaijuId !== 'godzilla' && e.status === 'slain'
   ).length;
+  const militaryHistory = ledger.militaryHistory ?? [];
+  const totalMilitaryEncounters =
+    ledger.totalMilitaryEncounters ?? militaryHistory.length;
+  const totalMilitaryKills = ledger.totalMilitaryKills ?? 0;
+  const totalMilitaryInjuries = ledger.totalMilitaryInjuries ?? 0;
 
   return (
     <div className="space-y-5">
@@ -127,7 +133,7 @@ export const KaijuLedgerPanel: React.FC<KaijuLedgerPanelProps> = ({
       </div>
 
       {/* 2. Summary KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         <div className="p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441]">
           <div className="text-[11px] text-[#94A3B8] font-medium">Rampage Checks</div>
           <div className="mt-1 text-xl font-mono tabular-nums font-bold text-[#F8FAFC]">
@@ -145,6 +151,16 @@ export const KaijuLedgerPanel: React.FC<KaijuLedgerPanelProps> = ({
           </div>
           <div className="mt-0.5 text-[11px] font-mono tabular-nums text-[#94A3B8]">
             {ledger.totalCrossfireCaught} caught in crossfire
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-lg bg-[#0F1419] border border-[#2A3441]">
+          <div className="text-[11px] text-[#94A3B8] font-medium">JSDF Assaults</div>
+          <div className="mt-1 text-xl font-mono tabular-nums font-bold text-[#38BDF8]">
+            {totalMilitaryEncounters}
+          </div>
+          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-[#94A3B8]">
+            {totalMilitaryInjuries} hurt · {totalMilitaryKills} killed
           </div>
         </div>
 
@@ -190,6 +206,7 @@ export const KaijuLedgerPanel: React.FC<KaijuLedgerPanelProps> = ({
                 <th className="py-2.5 px-4 font-medium">Titan</th>
                 <th className="py-2.5 px-3 font-medium">Location / Fate</th>
                 <th className="py-2.5 px-3 font-medium text-right">Moves</th>
+                <th className="py-2.5 px-3 font-medium text-right">JSDF</th>
                 <th className="py-2.5 px-3 font-medium text-right">Checks</th>
                 <th className="py-2.5 px-3 font-medium text-right">Escaped</th>
                 <th className="py-2.5 px-3 font-medium text-right">Injured</th>
@@ -218,6 +235,9 @@ export const KaijuLedgerPanel: React.FC<KaijuLedgerPanelProps> = ({
                   </td>
                   <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#CBD5E1]">
                     {entry.movesCount}
+                  </td>
+                  <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#38BDF8] font-medium">
+                    {(entry.militaryEncounters ?? []).length}
                   </td>
                   <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#F8FAFC] font-medium">
                     {entry.rampageChecks}
@@ -293,6 +313,56 @@ export const KaijuLedgerPanel: React.FC<KaijuLedgerPanelProps> = ({
                 </div>
               );
             })}
+          </div>
+        )}
+      </div>
+
+      {/* 4B. JSDF / Monarch Military Encounters by Kaiju */}
+      <div className="rounded-lg bg-[#0F1419] border border-[#2A3441] p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#F8FAFC]">
+            <ShieldAlert className="w-3.5 h-3.5 text-[#38BDF8]" />
+            JSDF &amp; Monarch Military Encounters
+          </div>
+          <span className="text-[11px] font-mono tabular-nums text-[#94A3B8]">
+            {militaryHistory.length} {militaryHistory.length === 1 ? 'assault' : 'assaults'} logged
+          </span>
+        </div>
+
+        {militaryHistory.length === 0 ? (
+          <p className="text-xs text-[#64748B]">
+            No JSDF or Monarch military strikes have engaged a Kaiju yet. Tank convoys, fighter wings, Maser cannons, and experimental warhead barrages will be logged per titan here.
+          </p>
+        ) : (
+          <div className="divide-y divide-[#1E293B]">
+            {militaryHistory.map((m) => (
+              <div key={m.id} className="py-3 first:pt-0 last:pb-0 space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-[#F8FAFC]">
+                    <span className="text-[#38BDF8]">{m.assaultName}</span>
+                    <span className="text-[#CBD5E1]"> vs. {m.kaijuName}</span>
+                    <span className="text-[#94A3B8] font-normal">
+                      {' '}· {m.locationLabel} · {m.phaseLabel}
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-mono tabular-nums uppercase text-[#94A3B8]">
+                    Tier {m.tier} · +{m.areaDamage}% rubble
+                    {m.nuclearChargeAdded > 0 ? ` · +${m.nuclearChargeAdded}% charge` : ''}
+                  </span>
+                </div>
+                <div className="text-[11px] font-mono tabular-nums text-[#94A3B8]">
+                  {m.tributesCaught > 0
+                    ? `${m.tributesCaught} caught · ${m.tributesEscaped} escaped · ${m.tributesInjured} injured · ${m.tributesKilled} killed`
+                    : 'No tributes caught in barrage'}
+                </div>
+                {m.casualtyNames.length > 0 && (
+                  <div className="text-[11px] text-[#FCA5A5]">
+                    <span className="text-[#F87171] font-medium">Military Crossfire Losses: </span>
+                    {m.casualtyNames.join(', ')}
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
         )}
       </div>

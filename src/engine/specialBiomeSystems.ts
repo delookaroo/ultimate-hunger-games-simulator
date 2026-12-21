@@ -1918,12 +1918,27 @@ export function initArcticThingIfNeeded(
     .filter((t) => t && t.alive && !t.isAssimilatedThing);
   if (living.length < 3) return;
 
+  const patientZeroScenarios = [
+    'was secretly assimilated in the kennel dog-pen after a stray sled dog broke loose',
+    'was quietly assimilated in the darkroom wet lab while examining a thawing ice-core specimen',
+    'was ambushed and assimilated alone in the sub-level generator corridor during a routine power check',
+    'was assimilated outside in the whiteout while unloading a distressed supply helicopter',
+    'was replaced in the frozen radio shack while inspecting a dead Norwegian distress beacon',
+    'was silently assimilated in the medical cryo-vault when a thawed tissue sample ruptured',
+  ];
+  const scenarioPool = [...patientZeroScenarios];
+
   const targetCount = living.length >= 48 ? 3 : living.length >= 16 ? 2 : 1;
   const pool = [...living];
   for (let i = 0; i < targetCount && pool.length > 0; i++) {
     const pickIdx = Math.floor(rng() * pool.length);
     const patientZero = pool.splice(pickIdx, 1)[0];
     if (!patientZero) break;
+    const scIdx = scenarioPool.length > 0 ? Math.floor(rng() * scenarioPool.length) : 0;
+    const howText =
+      scenarioPool.length > 0
+        ? scenarioPool.splice(scIdx, 1)[0]
+        : 'infiltrated Outpost 31 before lockdown as Patient Zero';
     patientZero.isAssimilatedThing = true;
     patientZero.isInfiltratorThing = true;
     patientZero.thingRevealed = true;
@@ -1931,7 +1946,7 @@ export function initArcticThingIfNeeded(
     patientZero.thingUntracked = false;
     patientZero.thingIsPatientZero = true;
     patientZero.thingAssimilatedWhen = 'Pre-Game (Patient Zero)';
-    patientZero.thingAssimilatedHow = 'Infiltrated Outpost 31 before lockdown as Patient Zero';
+    patientZero.thingAssimilatedHow = howText;
     patientZero.thingAssimilatedByName = null;
     patientZero.thingAssimilationCount = 0;
     patientZero.thingKillsCount = 0;
@@ -3858,6 +3873,7 @@ export function ensureKaijuLedger(state: EngineState): KaijuLedgerState {
       activeGuestKaiju: state.activeGuestKaiju ? { ...state.activeGuestKaiju } : null,
       kaijuEntries: [],
       crossfireHistory: [],
+      militaryHistory: [],
       totalRampageChecks: 0,
       totalRampageKills: 0,
       totalRampageInjuries: 0,
@@ -3866,10 +3882,17 @@ export function ensureKaijuLedger(state: EngineState): KaijuLedgerState {
       totalCrossfireSurvived: 0,
       totalCrossfireInjured: 0,
       totalCrossfireKilled: 0,
+      totalMilitaryEncounters: 0,
+      totalMilitaryKills: 0,
+      totalMilitaryInjuries: 0,
       tributeSurvivalStats: [],
     };
   }
   const ledger = state.kaijuLedger;
+  if (!ledger.militaryHistory) ledger.militaryHistory = [];
+  if (ledger.totalMilitaryEncounters === undefined) ledger.totalMilitaryEncounters = 0;
+  if (ledger.totalMilitaryKills === undefined) ledger.totalMilitaryKills = 0;
+  if (ledger.totalMilitaryInjuries === undefined) ledger.totalMilitaryInjuries = 0;
   if (!ledger.kaijuEntries.some((e) => e.kaijuId === 'godzilla')) {
     ledger.kaijuEntries.unshift({
       kaijuId: 'godzilla',
@@ -3888,6 +3911,7 @@ export function ensureKaijuLedger(state: EngineState): KaijuLedgerState {
       crossfireKills: 0,
       finalEventKills: 0,
       killedTributes: [],
+      militaryEncounters: [],
     });
   }
   ledger.godzillaLocation = state.godzillaLocation ?? null;
@@ -3945,10 +3969,12 @@ function getOrCreateKaijuEntry(
       crossfireKills: 0,
       finalEventKills: 0,
       killedTributes: [],
+      militaryEncounters: [],
     };
     ledger.kaijuEntries.push(entry);
   }
   if (!entry.killedTributes) entry.killedTributes = [];
+  if (!entry.militaryEncounters) entry.militaryEncounters = [];
   if (entry.crossfireKills === undefined) entry.crossfireKills = 0;
   if (entry.finalEventKills === undefined) entry.finalEventKills = 0;
   return entry;
@@ -4102,11 +4128,19 @@ export function buildKaijuLedgerSnapshot(
     kaijuEntries: ledger.kaijuEntries.map((e) => ({
       ...e,
       killedTributes: (e.killedTributes ?? []).map((v) => ({ ...v })),
+      militaryEncounters: (e.militaryEncounters ?? []).map((m) => ({
+        ...m,
+        casualtyNames: [...m.casualtyNames],
+      })),
     })),
     crossfireHistory: ledger.crossfireHistory.map((c) => ({
       ...c,
       survivorNames: [...c.survivorNames],
       casualtyNames: [...c.casualtyNames],
+    })),
+    militaryHistory: (ledger.militaryHistory ?? []).map((m) => ({
+      ...m,
+      casualtyNames: [...m.casualtyNames],
     })),
     totalRampageChecks: ledger.totalRampageChecks,
     totalRampageKills: ledger.totalRampageKills,
@@ -4116,6 +4150,9 @@ export function buildKaijuLedgerSnapshot(
     totalCrossfireSurvived: ledger.totalCrossfireSurvived,
     totalCrossfireInjured: ledger.totalCrossfireInjured,
     totalCrossfireKilled: ledger.totalCrossfireKilled,
+    totalMilitaryEncounters: ledger.totalMilitaryEncounters ?? 0,
+    totalMilitaryKills: ledger.totalMilitaryKills ?? 0,
+    totalMilitaryInjuries: ledger.totalMilitaryInjuries ?? 0,
     tributeSurvivalStats: syncedTributeStats,
   };
 }
@@ -4910,13 +4947,19 @@ export function runGodzillaSectorHazards(
   // Randomly strikes a sector currently occupied by Godzilla or the active Guest Kaiju.
   // Bigger assaults deal more area damage, build more nuclear charge on Godzilla, and pose higher crossfire risk
   // (though Kaiju vs. Kaiju fights remain by far the largest source of nuclear charge, area damage, and crossfire deaths!).
-  const assaultTargets: { loc: LocationId; kaijuName: string; isGodzilla: boolean }[] = [];
+  const assaultTargets: { loc: LocationId; kaijuId: string; kaijuName: string; isGodzilla: boolean }[] = [];
   if (state.godzillaLocation) {
-    assaultTargets.push({ loc: state.godzillaLocation, kaijuName: 'Godzilla', isGodzilla: true });
+    assaultTargets.push({
+      loc: state.godzillaLocation,
+      kaijuId: 'godzilla',
+      kaijuName: 'Godzilla',
+      isGodzilla: true,
+    });
   }
   if (state.activeGuestKaiju && state.activeGuestKaiju.location !== state.godzillaLocation) {
     assaultTargets.push({
       loc: state.activeGuestKaiju.location,
+      kaijuId: state.activeGuestKaiju.id,
       kaijuName: state.activeGuestKaiju.name,
       isGodzilla: false,
     });
@@ -4947,6 +4990,7 @@ export function runGodzillaSectorHazards(
       makeEntryId
     );
 
+    const nuclearAdded = picked.isGodzilla ? tier.nuclearCharge : 0;
     if (picked.isGodzilla) {
       addGodzillaNuclearCharge(
         state,
@@ -4957,20 +5001,51 @@ export function runGodzillaSectorHazards(
       );
     }
 
+    const targetKaijuEntry = getOrCreateKaijuEntry(
+      ledger,
+      picked.kaijuId,
+      picked.kaijuName,
+      picked.loc,
+      picked.isGodzilla ? 'Game Start' : phaseLabel
+    );
+
+    let milCaught = 0;
+    let milEscaped = 0;
+    let milInjured = 0;
+    let milKilled = 0;
+    const milCasualtyNames: string[] = [];
+
     for (const t of inAssaultLoc) {
       const stillAliveCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
       if (stillAliveCount <= 1) break;
       const prot = getProtectionMultiplier(t);
       if (rng() > tier.caughtChance * Math.min(1.15, Math.max(0.45, prot))) continue;
 
+      milCaught += 1;
       const d = Math.max(-4, Math.min(4, t.dex));
       const deathChance = Math.max(0.02, (tier.deathBase - d * 0.02) * prot);
       const injuryChance = Math.max(0.06, (tier.injuryBase - d * 0.025) * prot);
       const roll = rng();
       const tp = getPronouns(t);
+      const tStat = getOrCreateTributeKaijuStat(ledger, t);
 
       if (roll < deathChance) {
         const cause = tier.deathCause(picked.kaijuName);
+        milKilled += 1;
+        milCasualtyNames.push(t.name);
+        tStat.alive = false;
+        tStat.killedByKaiju = `${tier.name} (vs. ${picked.kaijuName})`;
+        targetKaijuEntry.killedTributes = [
+          ...(targetKaijuEntry.killedTributes ?? []),
+          {
+            tributeId: t.id,
+            tributeName: t.name,
+            district: t.district,
+            phaseLabel,
+            cause,
+            context: 'military',
+          },
+        ];
         targetLogs.push({
           id: makeEntryId(),
           category: 'arena',
@@ -4982,10 +5057,13 @@ export function runGodzillaSectorHazards(
         });
         cb.kill(t, cause);
       } else if (roll < deathChance + injuryChance) {
+        milInjured += 1;
+        tStat.kaijuInjuries += 1;
         cb.injure(t, tier.injuryKind, (partLabel) =>
           tier.injuryText(t.name, tp.poss, partLabel, picked.kaijuName)
         );
       } else {
+        milEscaped += 1;
         targetLogs.push({
           id: makeEntryId(),
           category: 'arena',
@@ -4996,6 +5074,32 @@ export function runGodzillaSectorHazards(
         });
       }
     }
+
+    const militaryRecord = {
+      id: makeEntryId(),
+      phaseLabel,
+      kaijuId: picked.kaijuId,
+      kaijuName: picked.kaijuName,
+      tier: tier.tier,
+      assaultName: tier.name,
+      location: picked.loc,
+      locationLabel: locLabel,
+      areaDamage: tier.areaDamage,
+      nuclearChargeAdded: nuclearAdded,
+      tributesCaught: milCaught,
+      tributesEscaped: milEscaped,
+      tributesInjured: milInjured,
+      tributesKilled: milKilled,
+      casualtyNames: milCasualtyNames,
+    };
+    targetKaijuEntry.militaryEncounters = [
+      ...(targetKaijuEntry.militaryEncounters ?? []),
+      militaryRecord,
+    ];
+    ledger.militaryHistory = [...(ledger.militaryHistory ?? []), militaryRecord];
+    ledger.totalMilitaryEncounters = (ledger.totalMilitaryEncounters ?? 0) + 1;
+    ledger.totalMilitaryKills = (ledger.totalMilitaryKills ?? 0) + milKilled;
+    ledger.totalMilitaryInjuries = (ledger.totalMilitaryInjuries ?? 0) + milInjured;
   }
 
   // --- D. UNIQUE PER-KAIJU SECTOR AURAS & LINGERING AFTERMATH ---

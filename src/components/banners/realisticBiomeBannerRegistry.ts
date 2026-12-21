@@ -318,9 +318,21 @@ import chinaFinJadeMistWallImg from '../../assets/images/china_fin_jade_mist_wal
 import chinaFinStoneLionsImg from '../../assets/images/china_fin_stone_lions_1797863613869.jpg';
 import chinaFinCloudSeaSurgeImg from '../../assets/images/china_fin_cloud_sea_surge_1797863615050.jpg';
 
-// Biome #23: Feudal Shogunate & Cherry Keep (2 / 14 — Locations 2/4, Arena Events 0/6, Finals 0/4)
+// Biome #23: Feudal Shogunate & Cherry Keep (8 / 14 — Locations 4/4, Arena Events 4/6, Finals 0/4)
 import japanShogunKeepImg from '../../assets/images/japan_shogun_keep_1797863613840.jpg';
 import japanSakuraWoodImg from '../../assets/images/japan_sakura_wood_1797863613428.jpg';
+import japanMistTerracesImg from '../../assets/images/japan_mist_terraces_1797865348422.jpg';
+import japanVolcanicOnsenImg from '../../assets/images/japan_volcanic_onsen_1797865351741.jpg';
+import japanEvFoxfireBlazeImg from '../../assets/images/japan_foxfire_blaze_1797865350569.jpg';
+import japanEvShinobiAmbushImg from '../../assets/images/japan_shinobi_ambush_1797865349710.jpg';
+import japanEvTerraceMudslideImg from '../../assets/images/japan_terrace_mudslide_1797865352419.jpg';
+import japanEvSakuraGaleImg from '../../assets/images/japan_sakura_gale_1797865351645.jpg';
+
+// Future Victory Banner Art Direction — Arctic Horror Station (arctic_station):
+// - Solo Human Victor: lone survivor standing in the blowing snow
+// - Duo Human Victors: two survivors sitting next to each other in the snow (inspired by The Thing ending)
+// - No Victor: powerless arctic outpost facility at night with fire burning outside in the snow
+// - Thing Victor: silhouetted hooded parka figure in snow with blinding light shining out through its head (inspired by The Thing poster)
 
 export interface RealisticBannerEntry {
   src: string;
@@ -645,7 +657,13 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_mystical_china_fin_stone_lions: { src: chinaFinStoneLionsImg },
   mb_mystical_china_fin_cloud_sea_surge: { src: chinaFinCloudSeaSurgeImg },
 
-  // Feudal Shogunate & Cherry Keep — Locations (2/4), Arena Events (0/6), Finals (0/4)
+  // Feudal Shogunate & Cherry Keep — Locations (4/4), Arena Events (4/6), Finals (0/4)
   mb_feudal_japan_shogun_keep: { src: japanShogunKeepImg, nightVeilClass: 'bg-[#120A14]/50' },
   mb_feudal_japan_sakura_wood: { src: japanSakuraWoodImg, nightVeilClass: 'bg-[#140B16]/52' },
+  mb_feudal_japan_terraces: { src: japanMistTerracesImg, nightVeilClass: 'bg-[#140B18]/50' },
+  mb_feudal_japan_onsen: { src: japanVolcanicOnsenImg, nightVeilClass: 'bg-[#0C141A]/50' },
+  mb_feudal_japan_ev_foxfire_blaze: { src: japanEvFoxfireBlazeImg },
+  mb_feudal_japan_ev_shinobi_ambush: { src: japanEvShinobiAmbushImg },
+  mb_feudal_japan_ev_terrace_mudslide: { src: japanEvTerraceMudslideImg },
+  mb_feudal_japan_ev_sakura_gale: { src: japanEvSakuraGaleImg },
 };

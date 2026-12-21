@@ -1933,7 +1933,8 @@ export function killTribute(
         victim.biomeState?.captureOrbs,
         victim.name,
         logs,
-        makeBioLogId
+        makeBioLogId,
+        `Day ${state.dayNumber}${state.isNightPhase ? ' (Night)' : ''}`
       );
     }
 

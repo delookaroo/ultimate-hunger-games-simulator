@@ -2890,12 +2890,16 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
     biomeId === 'green_lantern_oa' ||
     biomeId === 'batman_gotham';
   const isGodzillaBiome = biomeId === 'godzilla_tokyo';
-  if (!sys && !isComicBiome && !isGodzillaBiome) return undefined;
+  const isArcticBiome = biomeId === 'arctic_station';
+  if (!sys && !isComicBiome && !isGodzillaBiome && !isArcticBiome) return undefined;
 
   const entities: BiomeMapEntity[] = [];
   const sectorOverlays: Partial<Record<LocationId, BiomeSectorOverlay>> = {};
   let bannerTitle: string | undefined;
   let bannerDetail: string | undefined;
+  let meterLabel: string | undefined;
+  let meterPct: number | undefined;
+  let meterTone: 'ok' | 'warn' | 'danger' | undefined;
 
   const pushSectorBadge = (
     loc: LocationId,
@@ -3566,6 +3570,59 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
     }
   }
 
+  if (isArcticBiome) {
+    const aSys = state.arcticStationSystems;
+    const fuelPct = Math.min(100, Math.max(0, Math.round(aSys?.generatorFuel ?? 100)));
+    const powerOut = Boolean(state.arcticPowerOutage || fuelPct <= 0);
+    meterLabel = 'Generator Fuel';
+    meterPct = fuelPct;
+    meterTone = powerOut || fuelPct <= 25 ? 'danger' : fuelPct <= 55 ? 'warn' : 'ok';
+    bannerTitle = powerOut
+      ? 'OUTPOST 31 · GENERATOR FAILED (0% FUEL — BLACKOUT!)'
+      : `Outpost 31 · Generator Fuel: ${fuelPct}%${aSys?.generatorSabotaged ? ' (SABOTAGED — DRAINING)' : ''}`;
+    const details: string[] = [
+      `Blood Bank: ${aSys?.bloodBankIntact === false ? 'DESTROYED' : 'Intact'}`,
+      `Comms: ${aSys?.commsIntact === false ? 'SEVERED' : 'Online'}`,
+    ];
+    if (aSys?.escapedThings && aSys.escapedThings.length > 0) {
+      details.push(
+        `Escaped Things Prowling: ${aSys.escapedThings.length}`
+      );
+      for (const esc of aSys.escapedThings) {
+        entities.push({
+          id: `escaped_thing_${esc.id}`,
+          name: `${esc.name}-Thing (Escaped)`,
+          location: esc.location,
+          colorHex: '#E879F9',
+          icon: 'ghost',
+          detail: `Roaming Exposed Organism · ${esc.kills} kill${esc.kills === 1 ? '' : 's'}`,
+        });
+        pushSectorBadge(esc.location, 'ESCAPED THING SIGHTED', 'danger');
+      }
+    }
+    if (aSys?.unheatedSectors && aSys.unheatedSectors.length > 0) {
+      for (const u of aSys.unheatedSectors) {
+        pushSectorBadge(u.loc, `NO HEAT (${u.phasesLeft}p)`, 'danger');
+      }
+    }
+    if (aSys?.evidenceClues && aSys.evidenceClues.length > 0) {
+      for (const clue of aSys.evidenceClues) {
+        pushSectorBadge(clue.loc, 'THING CLUE', 'magic');
+      }
+    }
+    const living = getLiving(state);
+    const quarantinedLocs = new Set(
+      living.filter((t) => (t.arcticQuarantinedPhases ?? 0) > 0).map((t) => t.location)
+    );
+    for (const qLoc of quarantinedLocs) {
+      pushSectorBadge(qLoc, 'QUARANTINE', 'warn');
+    }
+    if (powerOut) {
+      pushSectorBadge('cornucopia', 'POWER OUTAGE', 'danger');
+    }
+    bannerDetail = details.join(' · ');
+  }
+
   if (!bannerTitle && entities.length === 0 && Object.keys(sectorOverlays).length === 0) {
     return undefined;
   }
@@ -3573,6 +3630,9 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
   return {
     bannerTitle,
     bannerDetail,
+    meterLabel,
+    meterPct,
+    meterTone,
     entities,
     sectorOverlays,
   };

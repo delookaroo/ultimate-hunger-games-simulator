@@ -833,7 +833,8 @@ export function lootMonstersFromDefeated(
   defeatedOrbs: CaptureOrbInventory | undefined,
   sourceLabel: string,
   logs: LogEntry[],
-  makeLogId: () => string
+  makeLogId: () => string,
+  phaseLabel?: string
 ): { keptNewCount: number; droppedCount: number } {
   const party = ensureTributeMonsterParty(winner);
 
@@ -870,6 +871,7 @@ export function lootMonstersFromDefeated(
   }
 
   // Convert defeated monsters into looted clones (revived at low loyalty when taken from a fallen foe!)
+  const sourceByCloneUid = new Map<string, OwnedMonster>();
   const incoming: OwnedMonster[] = defeatedMonsters.map((m) => {
     const sp = getMonsterById(m.speciesId);
     const aff = sp ? getTributeElementAffinity(winner, sp.element, sp.secondaryElement) : null;
@@ -877,12 +879,18 @@ export function lootMonstersFromDefeated(
       25,
       Math.min(82, 48 + (winner.cha - 2) * 5 + (aff?.loyaltyBonus ?? 0) - (m.rarity === 'Legendary' ? 14 : m.rarity === 'Apex' ? 8 : 0))
     );
+    const cloneUid = nextMonUid(`loot_${m.speciesId}`);
+    sourceByCloneUid.set(cloneUid, m);
     return {
       ...m,
-      uid: nextMonUid(`loot_${m.speciesId}`),
+      uid: cloneUid,
       alive: false, // Defeated in battle; will revive inside its orb at the end of the Night!
       loyalty: baseLoy,
       origin: 'looted',
+      originalOwnerName: m.originalOwnerName ?? sourceLabel,
+      lootedFromName: sourceLabel,
+      lootedByName: undefined,
+      lootedWhen: phaseLabel,
       moves: [...m.moves],
     };
   });
@@ -894,6 +902,15 @@ export function lootMonstersFromDefeated(
   const kept = combined.slice(0, MAX_MONSTER_PARTY_SIZE);
   const keptNew = kept.filter((m) => !existingUids.has(m.uid));
   const droppedCount = combined.length - kept.length;
+
+  // Stamp the defeated tribute's original monster records with who looted them & when!
+  for (const claimed of keptNew) {
+    const src = sourceByCloneUid.get(claimed.uid);
+    if (src) {
+      src.lootedByName = winner.name;
+      if (phaseLabel) src.lootedWhen = phaseLabel;
+    }
+  }
 
   winner.biomeState!.monsterParty = kept;
   syncLeadPartnerFields(winner);
@@ -936,7 +953,8 @@ export function resolveSequentialPvEBattle(
   weather: WeatherType,
   logs: LogEntry[],
   makeLogId: () => string,
-  enemyStrengthScale = 1.0
+  enemyStrengthScale = 1.0,
+  isWildEncounter = false
 ): {
   tributeWon: boolean;
   mutinyDeath: boolean;
@@ -1073,9 +1091,11 @@ export function resolveSequentialPvEBattle(
           attackerMonName: `${tMon.name} (Lv.${tMon.level})`,
           attackerSpecies: tSp,
           attackerOwner: t.name,
+          attackerIsWild: false,
           defenderMonName: `${eMon.name} (Lv.${eMon.level})`,
           defenderSpecies: eSp,
           defenderOwner: enemyLabel,
+          defenderIsWild: isWildEncounter,
           moveName: picked.moveName,
           attackElement: picked.element,
           effectiveness: tMatch.label,
@@ -1088,7 +1108,7 @@ export function resolveSequentialPvEBattle(
           involvedIds: [t.id],
           locationId: t.location,
         });
-        if (nextEIdx >= 0) {
+        if (!isWildEncounter && nextEIdx >= 0) {
           const nextE = enemyParty[nextEIdx];
           logs.push({
             id: makeLogId(),
@@ -1118,9 +1138,11 @@ export function resolveSequentialPvEBattle(
           attackerMonName: `${eMon.name} (Lv.${eMon.level})`,
           attackerSpecies: eSp,
           attackerOwner: enemyLabel,
+          attackerIsWild: isWildEncounter,
           defenderMonName: `${tMon.name} (Lv.${tMon.level})`,
           defenderSpecies: tSp,
           defenderOwner: t.name,
+          defenderIsWild: false,
           moveName: picked.moveName,
           attackElement: picked.element,
           effectiveness: eMatch.label,
@@ -1152,7 +1174,7 @@ export function resolveSequentialPvEBattle(
   if (disobedienceHappened && tributeWon) {
     logs.push({
       id: makeLogId(),
-      text: `${t.name}'s unruly monster hesitated mid-fight against ${enemyLabel}, nearly costing the clash before ${t.name} forced compliance.`,
+      text: `${t.name}'s unruly monster hesitated mid-fight against ${isWildEncounter ? `the ${enemyLabel}` : enemyLabel}, nearly costing the clash before ${t.name} forced compliance.`,
       category: 'combat',
       involvedIds: [t.id],
       locationId: t.location,
@@ -1384,7 +1406,8 @@ export function runWildMonsterEncounter(
     getEngineWeather(state),
     logs,
     makeLogId,
-    wildScale
+    wildScale,
+    true
   );
 
   if (battleRes.mutinyDeath) {

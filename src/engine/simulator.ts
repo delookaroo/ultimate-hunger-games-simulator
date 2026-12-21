@@ -868,6 +868,27 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
   formInitialTeams(state);
   spawnCornucopiaLoot(state);
 
+  // Arctic Horror Station: announce pre-lockdown Patient Zero assimilations at the start of the Bloodbath
+  if (state.config.arenaThemeId === 'arctic_station') {
+    const patientZeros = state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter((t) => t && t.alive && t.isAssimilatedThing && t.thingIsPatientZero);
+    for (const pz of patientZeros) {
+      const how =
+        pz.thingAssimilatedHow ??
+        'was secretly assimilated before Outpost 31 sealed its blast doors';
+      const detail = how.charAt(0).toLowerCase() + how.slice(1);
+      logs.push({
+        id: nextId('log'),
+        category: 'hazard',
+        locationId: 'cornucopia',
+        text: `PATIENT ZERO — Before Outpost 31 locked down, ${pz.name} ${detail}. The Thing now walks among the crew wearing ${pz.name}'s face.`,
+        involvedIds: [pz.id],
+        assimilatedIds: [pz.id],
+      });
+    }
+  }
+
   // Announce initial alliances
   const teamList = Object.values(state.teams);
   if (teamList.length > 0) {

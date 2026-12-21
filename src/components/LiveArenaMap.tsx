@@ -916,15 +916,49 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
             </div>
           )}
           {activeBiomeOverlay?.bannerTitle && (
-            <div className="rounded-lg border border-[#D4AF37]/40 bg-[#D4AF37]/[0.08] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-1.5 font-semibold text-[#FDE68A]">
-                <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                <span>{activeBiomeOverlay.bannerTitle}</span>
+            <div className="rounded-lg border border-[#D4AF37]/40 bg-[#D4AF37]/[0.08] px-3 py-2 space-y-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-semibold text-[#FDE68A]">
+                  <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                  <span>{activeBiomeOverlay.bannerTitle}</span>
+                </div>
+                {activeBiomeOverlay.bannerDetail && (
+                  <span className="text-[11px] text-[#CBD5E1]">
+                    {activeBiomeOverlay.bannerDetail}
+                  </span>
+                )}
               </div>
-              {activeBiomeOverlay.bannerDetail && (
-                <span className="text-[11px] text-[#CBD5E1]">
-                  {activeBiomeOverlay.bannerDetail}
-                </span>
+              {activeBiomeOverlay.meterPct !== undefined && (
+                <div className="flex items-center gap-2.5 pt-0.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#E2E8F0] shrink-0">
+                    {activeBiomeOverlay.meterLabel ?? 'Fuel'}
+                  </span>
+                  <div className="flex-1 h-2 rounded-full bg-[#0F1419] border border-white/10 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        activeBiomeOverlay.meterTone === 'danger'
+                          ? 'bg-[#EF4444]'
+                          : activeBiomeOverlay.meterTone === 'warn'
+                          ? 'bg-[#F59E0B]'
+                          : 'bg-[#10B981]'
+                      }`}
+                      style={{
+                        width: `${Math.max(0, Math.min(100, activeBiomeOverlay.meterPct))}%`,
+                      }}
+                    />
+                  </div>
+                  <span
+                    className={`text-xs font-mono tabular-nums font-bold shrink-0 ${
+                      activeBiomeOverlay.meterTone === 'danger'
+                        ? 'text-[#FCA5A5]'
+                        : activeBiomeOverlay.meterTone === 'warn'
+                        ? 'text-[#FDE68A]'
+                        : 'text-[#6EE7B7]'
+                    }`}
+                  >
+                    {Math.round(activeBiomeOverlay.meterPct)}%
+                  </span>
+                </div>
               )}
             </div>
           )}
