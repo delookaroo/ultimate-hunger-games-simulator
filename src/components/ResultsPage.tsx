@@ -282,8 +282,26 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   const revenges = page.allRevenges ?? [];
   const trophies = page.allTrophies ?? [];
 
+  const arcticOutcome =
+    page.arcticStationOutcome ??
+    (page.arenaThemeId === 'arctic_station'
+      ? victors.ids.length === 2
+        ? 'two_victors'
+        : victors.ids.length === 1
+        ? 'one_victor'
+        : 'no_victor'
+      : undefined);
+
   const victorHeadline = page.blackLanternCorpsVictory
     ? 'Black Lantern Corps Victory'
+    : arcticOutcome === 'thing_victory'
+    ? 'The Thing Claims Outpost 31'
+    : arcticOutcome === 'two_victors'
+    ? `Two Human Victors Extracted: ${victors.names.join(' & ')}`
+    : arcticOutcome === 'one_victor'
+    ? `Sole Human Victor Extracted: ${victors.names[0]}`
+    : arcticOutcome === 'no_victor'
+    ? 'No Victor — Outpost 31 Lost to the Ice'
     : victors.ids.length === 2
     ? `Co-Victors: ${victors.names.join(' & ')}`
     : victors.ids.length === 1
@@ -292,6 +310,14 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
 
   const resultBannerKey = page.blackLanternCorpsVictory
     ? 'black_lantern_victory'
+    : arcticOutcome === 'thing_victory'
+    ? 'arctic_res_thing_victory'
+    : arcticOutcome === 'two_victors'
+    ? 'arctic_res_two_victors'
+    : arcticOutcome === 'one_victor'
+    ? 'arctic_res_one_victor'
+    : arcticOutcome === 'no_victor'
+    ? 'arctic_res_no_victor'
     : page.godzillaResultBannerKey ??
       (victors.ids.length === 1
         ? 'victor_one'
@@ -587,6 +613,55 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                       ? ` (dealt the final blow by ${page.blackestNightSummary.nekronSlayers.join(', ')})`
                       : ''
                   } after enduring ${page.blackestNightSummary.nekronKills} Nekron and ${page.blackestNightSummary.blackLanternKills} Black Lantern casualties (${page.blackestNightSummary.blackLanternNames.join(', ') || 'undead revenants'}).`}
+            </p>
+          </div>
+        )}
+        {page.arcticStationSummary && (
+          <div className="px-6 py-4 bg-[#0B0D17] border-t border-[#E879F9]/35 flex items-start gap-3">
+            <span
+              className={`px-2 py-0.5 rounded border text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 mt-0.5 ${
+                arcticOutcome === 'thing_victory'
+                  ? 'bg-[#D946EF]/25 border-[#E879F9]/70 text-[#F5D0FE]'
+                  : arcticOutcome === 'two_victors' || arcticOutcome === 'one_victor'
+                  ? 'bg-[#0284C7]/25 border-[#38BDF8]/60 text-[#BAE6FD]'
+                  : 'bg-[#1E293B] border-[#64748B]/60 text-[#CBD5E1]'
+              }`}
+            >
+              {arcticOutcome === 'thing_victory'
+                ? 'Outpost 31 · Assimilated'
+                : 'Outpost 31 · Incident Log'}
+            </span>
+            <p className="text-xs sm:text-sm text-[#CBD5E1] leading-relaxed">
+              {page.arcticStationSummary.totalAssimilated} total organism host
+              {page.arcticStationSummary.totalAssimilated === 1 ? '' : 's'} tracked ·{' '}
+              {page.arcticStationSummary.bloodTestsRun} blood test
+              {page.arcticStationSummary.bloodTestsRun === 1 ? '' : 's'} ·{' '}
+              {page.arcticStationSummary.exposedThingsSlain} exposed Thing
+              {page.arcticStationSummary.exposedThingsSlain === 1 ? '' : 's'} incinerated ·{' '}
+              {page.arcticStationSummary.exposedThingsEscaped} escaped into the ice
+              {(page.arcticStationSummary.escapedThingsKilledLater ?? 0) > 0
+                ? ` (${page.arcticStationSummary.escapedThingsKilledLater} later burned out)`
+                : ''}
+              {(page.arcticStationSummary.sabotagesCommitted ?? 0) > 0
+                ? ` · ${page.arcticStationSummary.sabotagesCommitted} sabotage${page.arcticStationSummary.sabotagesCommitted === 1 ? '' : 's'}`
+                : ''}
+              {(page.arcticStationSummary.quarantinesEnacted ?? 0) > 0
+                ? ` · ${page.arcticStationSummary.quarantinesEnacted} quarantine${page.arcticStationSummary.quarantinesEnacted === 1 ? '' : 's'}`
+                : ''}
+              {(page.arcticStationSummary.cluesDiscovered ?? 0) > 0
+                ? ` · ${page.arcticStationSummary.cluesDiscovered} clue${page.arcticStationSummary.cluesDiscovered === 1 ? '' : 's'} uncovered`
+                : ''}
+              {(page.arcticStationSummary.escapedThingAmbushes ?? 0) > 0
+                ? ` · ${page.arcticStationSummary.escapedThingAmbushes} escaped-Thing ambush${page.arcticStationSummary.escapedThingAmbushes === 1 ? '' : 'es'}`
+                : ''}.
+              {page.arcticStationSummary.survivingThingNames.length > 0
+                ? ` Surviving organism host${
+                    page.arcticStationSummary.survivingThingNames.length === 1 ? '' : 's'
+                  }: ${page.arcticStationSummary.survivingThingNames.join(', ')}.`
+                : ''}
+              {page.arcticStationSummary.powerOutage
+                ? ' Station generators failed in the finale — extraction required Gamemaker intervention.'
+                : ''}
             </p>
           </div>
         )}

@@ -1809,8 +1809,30 @@ export function tryEvolveSuperpowersForPhase(
 }
 
 // ============================================================================
-// 2. ARCTIC HORROR STATION ("THE THING") ASSIMILATION MECHANIC
+// 2. ARCTIC HORROR STATION ("THE THING") ASSIMILATION & PARANOIA MECHANIC
 // ============================================================================
+
+export function isUnexposedThing(t: TributeState | null | undefined): boolean {
+  return Boolean(
+    t &&
+      t.alive &&
+      t.isAssimilatedThing &&
+      t.isInfiltratorThing &&
+      !t.thingExposed &&
+      !t.thingUntracked
+  );
+}
+
+export function isSoloUnexposedThing(t: TributeState | null | undefined): boolean {
+  return isUnexposedThing(t) && !t?.teamId;
+}
+
+export function getEffectiveTeamSizeCap(state: EngineState): number {
+  if (state.config.arenaThemeId === 'arctic_station') {
+    return 9999;
+  }
+  return state.config.teamSizeCap;
+}
 
 /**
  * Checks whether a death cause in `arctic_station` was caused by a Thing entity.
@@ -1827,163 +1849,1405 @@ export function isThingCausedDeath(
   );
 }
 
+function ensureArcticSystems(state: EngineState): {
+  stats: NonNullable<EngineState['arcticStats']>;
+  systems: NonNullable<EngineState['arcticStationSystems']>;
+} {
+  if (!state.arcticStats) {
+    state.arcticStats = {
+      exposedThingsSlain: 0,
+      exposedThingsEscaped: 0,
+      totalAssimilated: 0,
+      bloodTestsRun: 0,
+      sabotagesCommitted: 0,
+      quarantinesEnacted: 0,
+      cluesDiscovered: 0,
+      escapedThingAmbushes: 0,
+      escapedThingsKilledLater: 0,
+    };
+  } else {
+    state.arcticStats.sabotagesCommitted ??= 0;
+    state.arcticStats.quarantinesEnacted ??= 0;
+    state.arcticStats.cluesDiscovered ??= 0;
+    state.arcticStats.escapedThingAmbushes ??= 0;
+    state.arcticStats.escapedThingsKilledLater ??= 0;
+  }
+  if (!state.arcticStationSystems) {
+    state.arcticStationSystems = {
+      generatorFuel: 100,
+      generatorSabotaged: false,
+      bloodBankIntact: true,
+      commsIntact: true,
+      lastBloodTestDayByTeam: {},
+      unheatedSectors: [],
+      evidenceClues: [],
+      escapedThings: [],
+    };
+  } else {
+    state.arcticStationSystems.generatorSabotaged ??= false;
+    state.arcticStationSystems.lastBloodTestDayByTeam ??= {};
+  }
+  return { stats: state.arcticStats, systems: state.arcticStationSystems };
+}
+
+export function isArcticClearedHuman(t: TributeState, dayNumber: number): boolean {
+  return Boolean(
+    t.alive &&
+      t.arcticClearedUntilDay !== undefined &&
+      t.arcticClearedUntilDay >= dayNumber
+  );
+}
+
 /**
  * Initializes the Arctic Horror Station "Thing" ecosystem:
- * ensures Outpost 31 paranoia is active and seeds covert infection readiness.
+ * seeds covert Patient Zero infiltrator(s) who operate as normal living tributes
+ * while unexposed (tracked with a permanent magenta glow on the Live Arena Map)
+ * and initializes Outpost 31 station subsystems.
  */
-export function initArcticThingIfNeeded(state: EngineState): void {
+export function initArcticThingIfNeeded(
+  state: EngineState,
+  rng: () => number = Math.random
+): void {
   if (state.config.arenaThemeId !== 'arctic_station') return;
+  const { stats } = ensureArcticSystems(state);
   if (state.arcticThingInitialized) return;
   state.arcticThingInitialized = true;
+
+  const living = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => t && t.alive && !t.isAssimilatedThing);
+  if (living.length < 3) return;
+
+  const targetCount = living.length >= 72 ? 3 : living.length >= 36 ? 2 : 1;
+  const pool = [...living];
+  for (let i = 0; i < targetCount && pool.length > 0; i++) {
+    const pickIdx = Math.floor(rng() * pool.length);
+    const patientZero = pool.splice(pickIdx, 1)[0];
+    if (!patientZero) break;
+    patientZero.isAssimilatedThing = true;
+    patientZero.isInfiltratorThing = true;
+    patientZero.thingRevealed = true;
+    patientZero.thingExposed = false;
+    patientZero.thingUntracked = false;
+    state.arcticOutbreakOccurred = true;
+    stats.totalAssimilated += 1;
+  }
 }
 
-/**
- * Assimilates a victim into a Thing:
- * - They are dead (`alive = false`, cannot win, counted as dead/assimilated)
- * - Marked `isAssimilatedThing = true`, `thingRevealed = true` (magenta card glow!)
- * - They continue infiltrating/operating alongside their team until destroyed by fire/combat.
- */
-export function markTributeAssimilated(
-  t: TributeState,
-  sourceDesc: string
-): void {
-  t.isAssimilatedThing = true;
-  t.thingRevealed = true;
-  t.causeOfDeath = `Assimilated by The Thing (${sourceDesc})`;
+export function buildArcticStationSummary(
+  state: EngineState
+): SimulationPage['arcticStationSummary'] | undefined {
+  if (state.config.arenaThemeId !== 'arctic_station') return undefined;
+  const { stats, systems } = ensureArcticSystems(state);
+  const survivingThings = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => t && t.alive && t.isAssimilatedThing);
+  return {
+    survivingThingNames: survivingThings.map((t) => t.name),
+    exposedThingsSlain: stats.exposedThingsSlain,
+    exposedThingsEscaped: stats.exposedThingsEscaped,
+    totalAssimilated: stats.totalAssimilated,
+    bloodTestsRun: stats.bloodTestsRun,
+    sabotagesCommitted: stats.sabotagesCommitted ?? 0,
+    quarantinesEnacted: stats.quarantinesEnacted ?? 0,
+    cluesDiscovered: stats.cluesDiscovered ?? 0,
+    escapedThingAmbushes: stats.escapedThingAmbushes ?? 0,
+    escapedThingsKilledLater: stats.escapedThingsKilledLater ?? 0,
+    generatorFuelRemaining: systems.generatorFuel,
+    bloodBankIntact: systems.bloodBankIntact,
+    commsIntact: systems.commsIntact,
+    powerOutage: Boolean(state.arcticPowerOutage || state.finalEventOccurred),
+  };
 }
 
-/**
- * Runs once per Day/Night phase in `arctic_station`:
- * 1. If no Thing tribute exists yet after Day 1, an isolated tribute can be ambushed & assimilated by the Outpost Organism.
- * 2. Active assimilated Things (`isAssimilatedThing && !thingDestroyed`) continue stalking alongside their former teammates
- *    or nearby tributes—attempting to secretly assimilate an isolated victim OR triggering a tense Copper-Wire Blood Test!
- */
-export function processArcticThingPhase(
-  state: EngineState,
-  phaseLabel: string,
-  rng: () => number,
-  makeEntryId: () => string,
+export interface ArcticThingPhaseCallbacks {
   killAndRecord: (
     victim: TributeState,
     cause: string,
     killer: TributeState | null,
+    phaseLabel: string,
+    targetLogs: LogEntry[]
+  ) => void;
+  untrackExposedThing: (
+    thing: TributeState,
+    reason: string,
     phaseLabel: string
-  ) => void
-): LogEntry[] {
-  if (state.config.arenaThemeId !== 'arctic_station') return [];
-  initArcticThingIfNeeded(state);
+  ) => void;
+  joinTeam: (
+    soloThing: TributeState,
+    targetParty: TributeState[],
+    phaseLabel: string,
+    reason: string
+  ) => boolean;
+  removeFromTeam: (
+    tribute: TributeState,
+    phaseLabel: string,
+    reason: string
+  ) => void;
+  addParanoiaGrudge?: (accuser: TributeState, target: TributeState) => void;
+}
 
-  const logs: LogEntry[] = [];
-  const allTributes = state.tributeOrder.map((id) => state.tributes[id]).filter(Boolean);
-  const livingHumans = allTributes.filter((t) => t.alive && !t.isAssimilatedThing);
-  if (livingHumans.length <= 1) return [];
+function hasFireWeapon(t: TributeState): boolean {
+  return t.weaponId === 'flamethrower' || t.weaponId === 'cryo_flare_gun';
+}
 
-  // Active assimilated Things that have NOT been permanently incinerated yet
-  // (We use `isInfiltratorThing` as the "still active / not yet incinerated" flag!)
-  const activeThings = allTributes.filter((t) => t.isAssimilatedThing && t.isInfiltratorThing);
+function hasBloodTestKit(t: TributeState): boolean {
+  return Boolean(
+    t.biomeCraftedItemName &&
+      /blood-test|flare kit/i.test(t.biomeCraftedItemName)
+  );
+}
 
-  // Move active Things along with their former team (or roam randomly)
-  for (const thing of activeThings) {
-    if (thing.teamId && state.teams[thing.teamId]) {
-      const team = state.teams[thing.teamId];
-      const liveMate = team.memberIds
-        .map((id) => state.tributes[id])
-        .find((m) => m && m.alive);
-      if (liveMate) {
-        thing.location = liveMate.location;
-      }
+/**
+ * Runs a heated-wire blood test by `tester` on `target` (used by both routine INT tests,
+ * evidence-triggered group test sessions, and quarantine release checks).
+ */
+function runHeatedWireBloodTest(
+  state: EngineState,
+  tester: TributeState,
+  target: TributeState,
+  witnesses: TributeState[],
+  phaseLabel: string,
+  rng: () => number,
+  makeEntryId: () => string,
+  callbacks: ArcticThingPhaseCallbacks,
+  logs: LogEntry[],
+  detectBonus = 0,
+  fromQuarantine = false
+): 'exposed' | 'cleared' | 'false_accusation' | 'missed_thing' {
+  const { stats, systems } = ensureArcticSystems(state);
+  stats.bloodTestsRun += 1;
+  const bloodBankPenalty = systems.bloodBankIntact ? 0 : 0.15;
+
+  if (isUnexposedThing(target)) {
+    const detectChance = Math.max(
+      0.18,
+      Math.min(
+        0.92,
+        0.30 +
+          Math.max(0, tester.int) * 0.14 +
+          (hasBloodTestKit(tester) ? 0.15 : 0) +
+          detectBonus -
+          bloodBankPenalty
+      )
+    );
+    if (rng() < detectChance) {
+      const exposers = [tester, ...witnesses.slice(0, 3)];
+      const triggerDesc = fromQuarantine
+        ? `${tester.name} presses a red-hot copper wire into quarantined captive ${target.name}'s blood sample—and the petri dish shrieks and leaps onto the floor as ${target.name} snaps the restraints!`
+        : `${tester.name} presses a red-hot copper wire into ${target.name}'s blood sample—and the petri dish shrieks and leaps onto the floor!`;
+      target.arcticQuarantinedPhases = 0;
+      resolveExposedThingFight(
+        state,
+        target,
+        exposers,
+        triggerDesc,
+        phaseLabel,
+        rng,
+        makeEntryId,
+        callbacks,
+        logs
+      );
+      return 'exposed';
     } else {
-      const locs: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
-      thing.location = locs[Math.floor(rng() * locs.length)];
+      logs.push({
+        id: makeEntryId(),
+        category: 'social',
+        locationId: tester.location,
+        text: systems.bloodBankIntact
+          ? `Suspicious of ${target.name}, ${tester.name} insists on a heated-wire blood test—but the freezing draft cools the copper wire too fast, and ${target.name} slips past undetected.`
+          : `With Outpost 31's blood bank sabotaged, ${tester.name}'s improvised blood test on ${target.name} misfires in the freezing draft—allowing ${target.name} to slip past undetected.`,
+        involvedIds: [tester.id, target.id],
+        assimilatedIds: [target.id],
+      });
+      return 'missed_thing';
+    }
+  } else {
+    const falseAccusationChance =
+      (tester.int <= 1 ? 0.20 : tester.int === 2 ? 0.11 : 0.04) +
+      (systems.bloodBankIntact ? 0 : 0.08);
+    if (rng() < falseAccusationChance) {
+      callbacks.addParanoiaGrudge?.(tester, target);
+      logs.push({
+        id: makeEntryId(),
+        category: 'social',
+        locationId: tester.location,
+        text: `Gripped by polar paranoia${systems.bloodBankIntact ? '' : ' and degraded blood-test gear'}, ${tester.name} botches a blood test on ${target.name} and accuses the terrified human of being a Thing—shattering trust between them!`,
+        involvedIds: [tester.id, target.id],
+      });
+      return 'false_accusation';
+    } else {
+      target.arcticClearedUntilDay = state.dayNumber + 2;
+      if (fromQuarantine) {
+        target.arcticQuarantinedPhases = 0;
+      }
+      logs.push({
+        id: makeEntryId(),
+        category: 'social',
+        locationId: tester.location,
+        text: fromQuarantine
+          ? `${tester.name} tests quarantined captive ${target.name}'s blood with a red-hot copper wire—it hisses normally! Untied and logged as Verified Human for the next 2 days, ${target.name} rejoins the group.`
+          : `${tester.name} heats a copper wire and tests ${target.name}'s blood sample—it hisses normally without reacting, logging ${target.name} as Verified Human for the next 2 days.`,
+        involvedIds: [tester.id, target.id],
+      });
+      return 'cleared';
+    }
+  }
+}
+
+/**
+ * Resolves the immediate monster fight when a Thing is exposed (caught mid-assimilation,
+ * detected by an INT blood test, or bursting out of quarantine restraints).
+ * - If humans incinerate/kill it, it dies normally.
+ * - If the Thing wins, it stops being tracked as a tribute (`untrackExposedThing`) AND
+ *   is added to `systems.escapedThings` as a wandering environmental horror hazard.
+ */
+export function resolveExposedThingFight(
+  state: EngineState,
+  thing: TributeState,
+  exposers: TributeState[],
+  triggerDesc: string,
+  phaseLabel: string,
+  rng: () => number,
+  makeEntryId: () => string,
+  callbacks: ArcticThingPhaseCallbacks,
+  logs: LogEntry[]
+): void {
+  const loc = thing.location;
+  const { stats, systems } = ensureArcticSystems(state);
+
+  // Expose the Thing and strip it out of its team / quarantine immediately
+  thing.isInfiltratorThing = false;
+  thing.thingExposed = true;
+  thing.arcticQuarantinedPhases = 0;
+  if (thing.teamId) {
+    callbacks.removeFromTeam(thing, phaseLabel, 'exposed as a Thing');
+  }
+
+  // Cap the immediate skirmish to at most 4 witnesses so giant alliances never dogpile an exposed Thing
+  const fighterSet = new Map<string, TributeState>();
+  for (const e of exposers) {
+    if (e && e.alive && !isUnexposedThing(e) && e.id !== thing.id && (e.arcticQuarantinedPhases ?? 0) <= 0) {
+      fighterSet.set(e.id, e);
+      if (fighterSet.size >= 4) break;
+    }
+  }
+  const fighters = Array.from(fighterSet.values());
+  const locLabel = getArenaTheme('arctic_station').locationLabels[loc];
+
+  if (fighters.length === 0) {
+    callbacks.untrackExposedThing(
+      thing,
+      'Exposed as a Thing and vanished into the polar dark (no longer tracked)',
+      phaseLabel
+    );
+    stats.exposedThingsEscaped += 1;
+    systems.escapedThings.push({
+      id: thing.id,
+      name: thing.name,
+      location: loc,
+      hp: 18,
+      kills: 0,
+    });
+    logs.push({
+      id: makeEntryId(),
+      category: 'combat',
+      locationId: loc,
+      text: `${triggerDesc} Exposed in ${locLabel}, the monstrous ${thing.name}-Thing erupts into whipping tendrils and vanishes into the freezing storm—no longer tracked as a tribute, now prowling the outer vents.`,
+      involvedIds: [thing.id],
+      assimilatedIds: [thing.id],
+    });
+    return;
+  }
+
+  const fighterNames = fighters.map((f) => f.name).join(', ');
+  logs.push({
+    id: makeEntryId(),
+    category: 'combat',
+    locationId: loc,
+    text: `THING EXPOSED! ${triggerDesc} Dropping its human disguise in ${locLabel}, the ${thing.name}-Thing splits into a shrieking mass of fangs and tendrils—forcing ${fighterNames} into a desperate fight for survival!`,
+    involvedIds: [thing.id, ...fighters.map((f) => f.id)],
+    assimilatedIds: [thing.id],
+  });
+
+  // Resolve up to 4 lethal exchanges between the immediate witnesses and the exposed Thing monster.
+  // Non-fire weapons struggle to destroy the cellular organism, whereas flamethrowers & cryo-flares shred it.
+  let thingHp = 24 + Math.max(0, thing.str) * 2 + Math.min(8, fighters.length * 2);
+  let aliveFighters = fighters.filter((f) => f.alive);
+  let burstAwayEscaped = false;
+
+  for (let round = 1; round <= 4 && thingHp > 0 && aliveFighters.length > 0; round++) {
+    const anyFireWeapon = aliveFighters.some(hasFireWeapon);
+    let humanDamage = 0;
+    let topContributor: TributeState = aliveFighters[0];
+    let topScore = -1;
+    for (const h of aliveFighters) {
+      const fireBonus = hasFireWeapon(h) ? 8 : hasBloodTestKit(h) ? 2.5 : 0;
+      const rawContrib =
+        Math.max(1, h.str + 1.5) +
+        Math.max(0, h.dex) * 0.45 +
+        (h.weaponId && h.weaponId !== 'fists' ? 2.5 : 0) +
+        fireBonus +
+        rng() * 3.5;
+      const contrib = anyFireWeapon ? rawContrib : rawContrib * 0.6;
+      humanDamage += contrib;
+      if (contrib > topScore) {
+        topScore = contrib;
+        topContributor = h;
+      }
+    }
+    thingHp -= humanDamage;
+
+    if (thingHp <= 0) {
+      stats.exposedThingsSlain += 1;
+      const slayerNames = aliveFighters.map((f) => f.name).join(' and ');
+      const killVerb = anyFireWeapon
+        ? 'torches the shrieking organism to ash with blazing fuel'
+        : 'hacks apart and scorches the writhing organism with improvised fuel until it stops moving';
+      logs.push({
+        id: makeEntryId(),
+        category: 'combat',
+        locationId: loc,
+        text: `${slayerNames} ${aliveFighters.length === 1 ? killVerb : killVerb.replace('torches', 'torch').replace('hacks apart and scorches', 'hack apart and scorch')}—permanently destroying the exposed ${thing.name}-Thing!`,
+        involvedIds: [...aliveFighters.map((f) => f.id), thing.id],
+        diedIds: [thing.id],
+        assimilatedIds: [thing.id],
+      });
+      callbacks.killAndRecord(
+        thing,
+        `exposed as a Thing and incinerated by ${topContributor.name}`,
+        topContributor,
+        phaseLabel,
+        logs
+      );
+      return;
+    }
+
+    const target = aliveFighters[Math.floor(rng() * aliveFighters.length)];
+    const dodgeScore = target.dex + target.str * 0.5 + (hasFireWeapon(target) ? 2.5 : 0) + rng() * 6;
+    const monsterPower = 9.5 + rng() * 6;
+    if (monsterPower > dodgeScore) {
+      const tp = getPronouns(target);
+      logs.push({
+        id: makeEntryId(),
+        category: 'combat',
+        locationId: loc,
+        text: `The exposed ${thing.name}-Thing whips razor tendrils through ${locLabel} and tears ${target.name} apart before ${tp.subj} can pull back!`,
+        involvedIds: [thing.id, target.id],
+        diedIds: [target.id],
+        assimilatedIds: [thing.id],
+      });
+      callbacks.killAndRecord(
+        target,
+        `torn apart by the exposed ${thing.name}-Thing`,
+        null,
+        phaseLabel,
+        logs
+      );
+      aliveFighters = aliveFighters.filter((f) => f.alive);
+    }
+
+    // Without fire weapons pinning it down, an injured exposed Thing can smash through a bulkhead and escape!
+    if (round >= 2 && thingHp > 0 && aliveFighters.length > 0 && !anyFireWeapon && rng() < 0.36) {
+      burstAwayEscaped = true;
+      break;
     }
   }
 
-  // Case A: First outbreak — if no active Thing exists yet and Day >= 1, 28% chance the Outpost Organism strikes a lone tribute
-  if (activeThings.length === 0 && state.dayNumber >= 1 && rng() < 0.32) {
-    // Prefer solo tributes or someone separated
-    const candidates = livingHumans.filter((t) => !t.teamId);
-    const pool = candidates.length > 0 ? candidates : livingHumans;
-    const victim = pool[Math.floor(rng() * pool.length)];
-    if (victim && livingHumans.length > 1) {
-      victim.isAssimilatedThing = true;
-      victim.thingRevealed = true;
-      victim.isInfiltratorThing = true;
-      killAndRecord(victim, 'Assimilated by The Thing in the snowdrifts', null, phaseLabel);
+  if (thingHp > 0) {
+    stats.exposedThingsEscaped += 1;
+    systems.escapedThings.push({
+      id: thing.id,
+      name: thing.name,
+      location: loc,
+      hp: Math.max(12, Math.round(thingHp)),
+      kills: 0,
+    });
+    const survivorsText =
+      aliveFighters.length > 0
+        ? burstAwayEscaped
+          ? `shrugging off non-fire weapons, hurling ${aliveFighters.map((f) => f.name).join(' and ')} aside, and tearing straight through a ceiling vent`
+          : `overwhelming ${aliveFighters.map((f) => f.name).join(' and ')} and smashing through the wall`
+        : 'having slaughtered everyone who exposed it';
+    logs.push({
+      id: makeEntryId(),
+      category: 'combat',
+      locationId: loc,
+      text: `The exposed ${thing.name}-Thing breaks free, ${survivorsText} before vanishing into the polar dark! Because it is no longer masquerading as a tribute, the station stops tracking it—though it still stalks the outer corridors.`,
+      involvedIds: [thing.id, ...aliveFighters.map((f) => f.id)],
+      assimilatedIds: [thing.id],
+    });
+    callbacks.untrackExposedThing(
+      thing,
+      'Exposed as a Thing — broke free and vanished into the polar dark (no longer tracked)',
+      phaseLabel
+    );
+  }
+}
+
+/**
+ * Called from `killTribute`: when a human lands a lethal ordinary combat blow against a covert
+ * unexposed Thing (non-fire weapon, sleep murder, choking, stabbing, etc.), the Thing's cells
+ * violently erupt and expose it into a real monster clash against the attacker + immediate
+ * nearby witnesses instead of letting it die quietly like a human.
+ */
+export function tryArcticThingCombatEruption(
+  state: EngineState,
+  victim: TributeState,
+  causeOfDeath: string,
+  killer: TributeState | null,
+  phaseLabel: string,
+  logs: LogEntry[],
+  rng: () => number,
+  makeEntryId: () => string,
+  callbacks: ArcticThingPhaseCallbacks
+): boolean {
+  if (state.config.arenaThemeId !== 'arctic_station') return false;
+  if (state.finalEventOccurred) return false;
+  if (!isUnexposedThing(victim) || victim.thingExposed) return false;
+  if (!killer || !killer.alive || killer.id === victim.id || killer.isAssimilatedThing) return false;
+  if (
+    /exposed|heated-wire|blood test|restraints|incinerated|torched|burned|flamethrower|flare|landmine|perimeter barrier|final|blackout|whiteout|blizzard|avalanche|crevasse|storm|starv|dehydr|hypotherm|poison|infect/i.test(
+      causeOfDeath
+    )
+  ) {
+    return false;
+  }
+
+  const eruptChance = hasFireWeapon(killer) ? 0.24 : 0.78;
+  if (rng() >= eruptChance) return false;
+
+  // Gather attacker + up to 2–3 immediate human witnesses in the same sector (max 4 fighters)
+  const localWitnesses = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter(
+      (t) =>
+        t &&
+        t.alive &&
+        t.id !== killer.id &&
+        t.id !== victim.id &&
+        t.location === victim.location &&
+        !t.isAssimilatedThing &&
+        (t.arcticQuarantinedPhases ?? 0) <= 0
+    )
+    .sort((a, b) => {
+      const aAlly = killer.teamId && a.teamId === killer.teamId ? 1 : 0;
+      const bAlly = killer.teamId && b.teamId === killer.teamId ? 1 : 0;
+      return bAlly - aAlly;
+    })
+    .slice(0, 3);
+
+  const triggerDesc = `What should have been a killing blow from ${killer.name} fails to stop ${victim.name}—instead, ${victim.name}'s chest tears wide open in a spray of black bile and snapping ribs!`;
+  resolveExposedThingFight(
+    state,
+    victim,
+    [killer, ...localWitnesses],
+    triggerDesc,
+    phaseLabel,
+    rng,
+    makeEntryId,
+    callbacks,
+    logs
+  );
+  return true;
+}
+
+/**
+ * Runs once per Day/Night phase in `arctic_station`:
+ * 0. Ticks unheated sectors & clears quarantines once Final Event begins.
+ * 1. Solo unexposed Things constantly seek teams to join (zero "blending in" logs while solo).
+ * 2. Teamed unexposed Things look for assimilation openings (leaving shredded-parka / cold-breath evidence).
+ * 3. Covert Station Sabotage (Blood Bank, Comms Array, Sector Heat Cutoff, Generator Fuel Drain).
+ * 4. Evidence Trail Discovery by high-INT humans -> sparks organized group blood-test sessions.
+ * 5. Quarantine Lockdowns & Tie-Up Scenes (resolutions + new tie-ups by 3+ teams).
+ * 6. Routine Paranoid INT-based Blood Tests (Verified-Human Blood-Test Ledger, prioritizing uncleared suspects).
+ * 7. Wandering Escaped Exposed Things as Environmental Hazards (straggler/captive ambushes & flush-out burns).
+ */
+export function processArcticThingPhase(
+  state: EngineState,
+  phaseLabel: string,
+  isNight: boolean,
+  rng: () => number,
+  makeEntryId: () => string,
+  callbacks: ArcticThingPhaseCallbacks
+): LogEntry[] {
+  if (state.config.arenaThemeId !== 'arctic_station') return [];
+  initArcticThingIfNeeded(state, rng);
+
+  const logs: LogEntry[] = [];
+  const { stats, systems } = ensureArcticSystems(state);
+  const locLabels = getArenaTheme('arctic_station').locationLabels;
+  const allLocs: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
+
+  // -------------------------------------------------------------------------
+  // STEP 0: Tick unheated sectors, bleed sabotaged generator manifold, & release quarantines on Final Event
+  // -------------------------------------------------------------------------
+  systems.unheatedSectors = systems.unheatedSectors
+    .map((u) => ({ ...u, phasesLeft: u.phasesLeft - 1 }))
+    .filter((u) => u.phasesLeft > 0);
+
+  if (systems.generatorSabotaged && systems.generatorFuel > 0 && !state.finalEventOccurred) {
+    const prevFuel = systems.generatorFuel;
+    systems.generatorFuel = Math.max(0, systems.generatorFuel - 6);
+    if (systems.generatorFuel <= 0) {
+      state.arcticPowerOutage = true;
       logs.push({
         id: makeEntryId(),
         category: 'hazard',
-        text: `In the howling whiteout near Outpost 31, ${victim.name} is cornered by a grotesque shape-shifting Thing and assimilated! Though ${victim.name} is dead and can no longer win, the Thing now wears ${victim.name}'s exact form and continues moving through the station.`,
-        involvedIds: [victim.id],
-        diedIds: [victim.id],
-        assimilatedIds: [victim.id],
+        locationId: 'cornucopia',
+        text: `GENERATOR FUEL EXHAUSTED! The sabotaged diesel manifold finally bleeds dry (0% fuel remaining)—Outpost 31's lights flicker out as an early station-wide blackout begins!`,
       });
-      return logs;
+    } else if (prevFuel > 25 && systems.generatorFuel <= 25) {
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        locationId: 'cornucopia',
+        text: `OUTPOST 31 FUEL WARNING: Diesel continues pouring from the sabotaged generator lines—station reserves have dropped to ${systems.generatorFuel}%!`,
+      });
     }
   }
 
-  // Case B: Each active Thing operates alongside teammates / nearby tributes
-  for (const thing of activeThings) {
-    const nearbyHumans = livingHumans.filter(
-      (h) => h.alive && h.location === thing.location
-    );
-    if (nearbyHumans.length === 0) continue;
+  if (state.finalEventOccurred) {
+    for (const id of state.tributeOrder) {
+      const t = state.tributes[id];
+      if (t) t.arcticQuarantinedPhases = 0;
+    }
+  }
 
-    // Prefer former teammates first (since Things continue operating as members of their team!)
-    const teammates = nearbyHumans.filter((h) => thing.teamId && h.teamId === thing.teamId);
-    const targetPool = teammates.length > 0 ? teammates : nearbyHumans;
-    const target = targetPool[Math.floor(rng() * targetPool.length)];
-    if (!target) continue;
+  const allLiving = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => t && t.alive);
+  const livingHumans = allLiving.filter((t) => !t.isAssimilatedThing);
+  if (livingHumans.length === 0) return [];
 
-    const roll = rng();
-    if (roll < 0.34 && livingHumans.length > 1) {
-      // Thing ambushes & assimilates target!
-      const resistScore = target.str + target.dex + (target.weaponId ? 3 : 0) + rng() * 6;
-      const thingPower = 11 + rng() * 6;
-      if (resistScore > thingPower) {
-        // Human fights off & incinerates the Thing!
-        thing.isInfiltratorThing = false; // Permanently destroyed!
-        logs.push({
+  let unexposedThings = allLiving.filter((t) => isUnexposedThing(t));
+
+  // Fallback: if Patient Zero died in Bloodbath before Day 1 ever ran, seed one early outbreak on Day 1
+  if (
+    unexposedThings.length === 0 &&
+    !state.arcticOutbreakOccurred &&
+    state.dayNumber === 1 &&
+    livingHumans.length >= 3
+  ) {
+    const soloCandidates = livingHumans.filter((t) => !t.teamId);
+    const pool = soloCandidates.length > 0 ? soloCandidates : livingHumans;
+    const victim = pool[Math.floor(rng() * pool.length)];
+    if (victim) {
+      victim.isAssimilatedThing = true;
+      victim.isInfiltratorThing = true;
+      victim.thingRevealed = true;
+      victim.thingExposed = false;
+      victim.thingUntracked = false;
+      state.arcticOutbreakOccurred = true;
+      stats.totalAssimilated += 1;
+      unexposedThings = [victim];
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        locationId: victim.location,
+        text: `Out in the howling whiteout near ${locLabels[victim.location]}, ${victim.name} is ambushed alone and secretly assimilated by an Outpost 31 Thing—now walking and acting as ${victim.name} while hunting for a group to infiltrate.`,
+        involvedIds: [victim.id],
+        assimilatedIds: [victim.id],
+      });
+    }
+  }
+
+  const actedThingIds = new Set<string>();
+
+  // -------------------------------------------------------------------------
+  // STEP 1: Solo unexposed Things CONSTANTLY try to join teams!
+  // -------------------------------------------------------------------------
+  if (!state.finalEventOccurred) {
+    for (const thing of unexposedThings) {
+      if (!isSoloUnexposedThing(thing) || (thing.arcticQuarantinedPhases ?? 0) > 0) continue;
+
+      const findTargetsInLoc = (loc: LocationId): TributeState[][] => {
+        const seenTeams = new Set<string>();
+        const teamsHere: TributeState[][] = [];
+        const solosHere: TributeState[][] = [];
+        for (const other of allLiving) {
+          if (!other.alive || other.id === thing.id || other.location !== loc) continue;
+          if (other.teamId && state.teams[other.teamId]) {
+            if (!seenTeams.has(other.teamId)) {
+              seenTeams.add(other.teamId);
+              const members = state.teams[other.teamId].memberIds
+                .map((id) => state.tributes[id])
+                .filter((m) => m && m.alive);
+              if (members.length > 0) teamsHere.push(members);
+            }
+          } else {
+            solosHere.push([other]);
+          }
+        }
+        return teamsHere.length > 0 ? teamsHere : solosHere;
+      };
+
+      let candidates = findTargetsInLoc(thing.location);
+
+      if (candidates.length === 0) {
+        const locsWithTeams: LocationId[] = [];
+        const locsWithAny: LocationId[] = [];
+        for (const loc of allLocs) {
+          if (loc === thing.location) continue;
+          const others = allLiving.filter((o) => o.alive && o.id !== thing.id && o.location === loc);
+          if (others.some((o) => Boolean(o.teamId))) locsWithTeams.push(loc);
+          else if (others.length > 0) locsWithAny.push(loc);
+        }
+        const destPool = locsWithTeams.length > 0 ? locsWithTeams : locsWithAny;
+        if (destPool.length > 0) {
+          const dest = destPool[Math.floor(rng() * destPool.length)];
+          thing.location = dest;
+          candidates = findTargetsInLoc(dest);
+        }
+      }
+
+      if (candidates.length > 0) {
+        const targetParty = candidates[Math.floor(rng() * candidates.length)];
+        const targetNames =
+          targetParty.length === 1
+            ? targetParty[0].name
+            : `Team ${state.tributes[state.teams[targetParty[0].teamId ?? '']?.leaderId ?? targetParty[0].id]?.name ?? targetParty[0].name}`;
+        if (rng() < 0.78) {
+          const joined = callbacks.joinTeam(
+            thing,
+            targetParty,
+            phaseLabel,
+            'sought shelter with the group'
+          );
+          if (joined) {
+            actedThingIds.add(thing.id);
+            logs.push({
+              id: makeEntryId(),
+              category: 'social',
+              locationId: thing.location,
+              text: `${thing.name} approaches ${targetNames} in ${locLabels[thing.location]}, urging them to stick together against the freezing dark—and is welcomed into the alliance.`,
+              involvedIds: [thing.id, ...targetParty.map((m) => m.id)],
+              assimilatedIds: [thing.id],
+            });
+          }
+        }
+      }
+    }
+  }
+
+  unexposedThings = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => isUnexposedThing(t));
+
+  // -------------------------------------------------------------------------
+  // STEP 2: Teamed unexposed Things look for opportunities to kill & assimilate
+  // (leaves shredded-parka / cold-breath evidence trails!)
+  // -------------------------------------------------------------------------
+  for (const thing of unexposedThings) {
+    if (!isUnexposedThing(thing) || actedThingIds.has(thing.id)) continue;
+    if ((thing.arcticQuarantinedPhases ?? 0) > 0) continue;
+    if (!thing.teamId || !state.teams[thing.teamId]) continue;
+
+    const teamMembers = state.teams[thing.teamId].memberIds
+      .map((id) => state.tributes[id])
+      .filter((m) => m && m.alive && m.id !== thing.id && m.location === thing.location);
+    const humanTeammates = teamMembers.filter((m) => !m.isAssimilatedThing);
+    if (humanTeammates.length === 0) continue;
+
+    const sectorUnheated = systems.unheatedSectors.some((u) => u.loc === thing.location);
+    const assimilateAttemptChance =
+      (isNight ? 0.48 : 0.30) + (sectorUnheated ? 0.14 : 0);
+
+    if (rng() >= assimilateAttemptChance) {
+      // Even when not assimilating, a Thing in a freezing sector can accidentally leave a cold-breath clue
+      if ((sectorUnheated || isNight) && rng() < 0.12 && systems.evidenceClues.length < 6) {
+        systems.evidenceClues.push({
           id: makeEntryId(),
-          category: 'combat',
-          text: `${target.name} catches the assimilated ${thing.name}-Thing sprouting grotesque tendrils mid-camp and torch-destroys the imitation permanently!`,
-          involvedIds: [target.id, thing.id],
-          assimilatedIds: [thing.id],
-        });
-      } else {
-        target.isAssimilatedThing = true;
-        target.thingRevealed = true;
-        target.isInfiltratorThing = true;
-        killAndRecord(target, `Assimilated by the ${thing.name}-Thing`, thing, phaseLabel);
-        logs.push({
-          id: makeEntryId(),
-          category: 'combat',
-          text: `Operating seamlessly alongside ${teammates.length > 0 ? 'their team' : 'the survivors'}, the assimilated ${thing.name}-Thing splits open and assimilates ${target.name}! ${target.name} is dead and now walks as a Thing too.`,
-          involvedIds: [thing.id, target.id],
-          diedIds: [target.id],
-          assimilatedIds: [thing.id, target.id],
+          loc: thing.location,
+          kind: 'cold_breath',
+          createdDay: state.dayNumber,
+          suspectId: thing.id,
+          suspectName: thing.name,
         });
       }
-    } else if (roll < 0.56) {
-      // Copper-wire blood test encounter!
-      const passesTest = target.int + rng() * 6 >= 9;
-      if (passesTest) {
-        thing.isInfiltratorThing = false; // Exposed and torched!
+      continue;
+    }
+
+    actedThingIds.add(thing.id);
+    // Big Arctic teams operate in smaller 2–4 person watch/corridor squads so Things aren't spotted by 15 teammates at once!
+    const quarantinedTarget = humanTeammates.find((m) => (m.arcticQuarantinedPhases ?? 0) > 0);
+    const localSquad =
+      humanTeammates.length > 4
+        ? [...humanTeammates].sort(() => rng() - 0.5).slice(0, 3)
+        : humanTeammates;
+    if (quarantinedTarget && !localSquad.some((m) => m.id === quarantinedTarget.id)) {
+      localSquad[0] = quarantinedTarget;
+    }
+    const victim =
+      quarantinedTarget ?? localSquad[Math.floor(rng() * localSquad.length)];
+    const otherHumanWitnesses = localSquad.filter(
+      (m) => m.id !== victim.id && (m.arcticQuarantinedPhases ?? 0) <= 0
+    );
+    const maxWitnessInt = otherHumanWitnesses.reduce((mx, w) => Math.max(mx, w.int), 0);
+    const victimAlertBonus =
+      (victim.arcticQuarantinedPhases ?? 0) > 0
+        ? -0.08
+        : Math.max(0, victim.int - 4) * 0.025 + (hasBloodTestKit(victim) ? 0.06 : 0);
+    const caughtChance = Math.max(
+      0.08,
+      Math.min(
+        0.38,
+        0.09 +
+          Math.min(2, otherHumanWitnesses.length) * 0.065 +
+          Math.max(0, maxWitnessInt - 4) * 0.025 +
+          victimAlertBonus -
+          (sectorUnheated ? 0.06 : 0)
+      )
+    );
+
+    if (rng() < caughtChance) {
+      const exposers = [
+        ...((victim.arcticQuarantinedPhases ?? 0) > 0 ? [] : [victim]),
+        ...otherHumanWitnesses.slice(0, 2),
+      ];
+      const witnessNote =
+        otherHumanWitnesses.length > 0
+          ? `${otherHumanWitnesses.map((w) => w.name).join(' and ')} burst in just as ${thing.name}'s jaw unhinges over ${victim.name}!`
+          : `${victim.name} catches ${thing.name}'s torso splitting open mid-ambush and shouts the alarm!`;
+      resolveExposedThingFight(
+        state,
+        thing,
+        exposers.length > 0 ? exposers : [victim],
+        witnessNote,
+        phaseLabel,
+        rng,
+        makeEntryId,
+        callbacks,
+        logs
+      );
+    } else {
+      victim.isAssimilatedThing = true;
+      victim.isInfiltratorThing = true;
+      victim.thingRevealed = true;
+      victim.thingExposed = false;
+      victim.thingUntracked = false;
+      victim.arcticQuarantinedPhases = 0;
+      stats.totalAssimilated += 1;
+      actedThingIds.add(victim.id);
+      // Often leaves torn bloody parka scraps behind in the sector (not 100%, so cautious Things can sometimes cover their tracks)
+      if (rng() < 0.55) {
+        systems.evidenceClues.push({
+          id: makeEntryId(),
+          loc: thing.location,
+          kind: 'torn_clothes',
+          createdDay: state.dayNumber,
+          suspectId: victim.id,
+          suspectName: victim.name,
+        });
+      }
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        locationId: thing.location,
+        text: `${
+          quarantinedTarget
+            ? `Slipping into the quarantine room of ${locLabels[thing.location]}, the ${thing.name}-Thing quietly kills and assimilates tied-up captive ${victim.name} without raising an alarm!`
+            : `Alone together in a dark corridor of ${locLabels[thing.location]}, the ${thing.name}-Thing quietly ambushes, kills, and assimilates teammate ${victim.name} without raising an alarm!`
+        } A newly imitated ${victim.name}-Thing now walks among the team, leaving shredded clothing hidden in the vents.`,
+        involvedIds: [thing.id, victim.id],
+        assimilatedIds: [thing.id, victim.id],
+      });
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // STEP 3: Covert Station Sabotage (Blood Bank, Comms, Sector Heat, Generator Fuel)
+  // -------------------------------------------------------------------------
+  if (!state.finalEventOccurred) {
+    const saboteurCandidates = state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter(
+        (t) =>
+          isUnexposedThing(t) &&
+          !actedThingIds.has(t.id) &&
+          (t.arcticQuarantinedPhases ?? 0) <= 0
+      )
+      .sort(() => rng() - 0.5);
+
+    let sabotagesThisPhase = 0;
+    let didFuelSabotageThisPhase = false;
+    const maxSabotagesThisPhase = saboteurCandidates.length >= 2 ? 2 : 1;
+
+    for (const saboteur of saboteurCandidates) {
+      if (sabotagesThisPhase >= maxSabotagesThisPhase) break;
+      const loc = saboteur.location;
+      const humansInSector = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter((t) => t && t.alive && !t.isAssimilatedThing && t.location === loc).length;
+      const quietBonus = !saboteur.teamId || humansInSector <= 2 ? 0.14 : 0;
+      const sabotageChance = (isNight ? 0.50 : 0.30) + quietBonus;
+      if (rng() >= sabotageChance) continue;
+
+      const options: Array<'blood_bank' | 'comms' | 'sector_heat' | 'generator_fuel'> = [];
+      if (systems.bloodBankIntact) options.push('blood_bank');
+      if (systems.commsIntact) options.push('comms');
+      if (!systems.unheatedSectors.some((u) => u.loc === loc)) options.push('sector_heat');
+      if (systems.generatorFuel > 0 && !didFuelSabotageThisPhase) {
+        options.push('generator_fuel');
+        if (state.dayNumber >= 3 || !systems.bloodBankIntact || !systems.commsIntact) {
+          options.push('generator_fuel'); // prioritize bleeding fuel as the outbreak escalates
+        }
+      }
+
+      if (options.length === 0) continue;
+
+      const chosenSabotage = options[Math.floor(rng() * options.length)];
+      actedThingIds.add(saboteur.id);
+      sabotagesThisPhase += 1;
+      stats.sabotagesCommitted = (stats.sabotagesCommitted ?? 0) + 1;
+      systems.evidenceClues.push({
+        id: makeEntryId(),
+        loc,
+        kind: 'sabotage_marks',
+        createdDay: state.dayNumber,
+        suspectId: saboteur.id,
+        suspectName: saboteur.name,
+      });
+
+      if (chosenSabotage === 'blood_bank') {
+        systems.bloodBankIntact = false;
         logs.push({
           id: makeEntryId(),
           category: 'hazard',
-          text: `${target.name} heats a copper wire and performs a tense blood test—${thing.name}'s blood sample shrieks and leaps from the petri dish! ${target.name} torches the exposed ${thing.name}-Thing before it can strike.`,
-          involvedIds: [target.id, thing.id],
-          assimilatedIds: [thing.id],
+          locationId: loc,
+          text: `SABOTAGE AT OUTPOST 31! Under cover of ${isNight ? 'darkness' : 'the storm'} in ${locLabels[loc]}, someone slashes every frozen plasma pouch in the Blood Bank—degrading future heated-wire blood tests across the station!`,
+          involvedIds: [saboteur.id],
+          assimilatedIds: [saboteur.id],
         });
-      } else {
+      } else if (chosenSabotage === 'comms') {
+        systems.commsIntact = false;
         logs.push({
           id: makeEntryId(),
-          category: 'social',
-          text: `Paranoia grips the outpost as the assimilated ${thing.name}-Thing continues posing calmly beside ${target.name}, blending in without arousing suspicion.`,
-          involvedIds: [thing.id, target.id],
-          assimilatedIds: [thing.id],
+          category: 'hazard',
+          locationId: loc,
+          text: `SABOTAGE AT OUTPOST 31! Sparks shower the console in ${locLabels[loc]} as someone secretly smashes the station's radio & snowcat ignition—cutting off all hope of rescue and spiking paranoia across every team!`,
+          involvedIds: [saboteur.id],
+          assimilatedIds: [saboteur.id],
+        });
+        const humanTargets = state.tributeOrder
+          .map((id) => state.tributes[id])
+          .filter((t) => t && t.alive && !t.isAssimilatedThing)
+          .sort(() => rng() - 0.5)
+          .slice(0, 2);
+        for (const h of humanTargets) {
+          h.insanityPoints = Math.min(h.insanityThreshold, h.insanityPoints + 1);
+        }
+      } else if (chosenSabotage === 'sector_heat') {
+        systems.unheatedSectors.push({ loc, phasesLeft: 2 });
+        const warmLocs = allLocs.filter(
+          (l) => l !== loc && !systems.unheatedSectors.some((u) => u.loc === l)
+        );
+        const humansInLoc = state.tributeOrder
+          .map((id) => state.tributes[id])
+          .filter(
+            (t) =>
+              t &&
+              t.alive &&
+              !t.isAssimilatedThing &&
+              t.location === loc &&
+              (t.arcticQuarantinedPhases ?? 0) <= 0
+          );
+        const displaced: TributeState[] = [];
+        if (warmLocs.length > 0 && humansInLoc.length >= 2) {
+          const dest = warmLocs[Math.floor(rng() * warmLocs.length)];
+          for (const h of humansInLoc.slice(0, 2)) {
+            if (h.teamId) {
+              const hasCaptiveHere = state.tributeOrder.some((id) => {
+                const m = state.tributes[id];
+                return m && m.alive && m.teamId === h.teamId && m.location === loc && (m.arcticQuarantinedPhases ?? 0) > 0;
+              });
+              if (hasCaptiveHere) {
+                const otherAbleGuardsHere = state.tributeOrder.filter((id) => {
+                  const m = state.tributes[id];
+                  return m && m.alive && m.id !== h.id && m.teamId === h.teamId && m.location === loc && (m.arcticQuarantinedPhases ?? 0) <= 0;
+                }).length;
+                if (otherAbleGuardsHere < 1) continue;
+              }
+            }
+            if (rng() < 0.65) {
+              h.location = dest;
+              displaced.push(h);
+            }
+          }
+        }
+        const scatterNote =
+          displaced.length > 0
+            ? ` ${displaced.map((d) => d.name).join(' and ')} scramble out toward ${locLabels[displaced[0].location]} to avoid freezing, splitting up the sector!`
+            : ' Temperatures plunge below -65°C inside the unheated walls!';
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: loc,
+          text: `HEATING SABOTAGED! Someone secretly severs the diesel radiator lines in ${locLabels[loc]}, plunging the sector into lethal darkness.${scatterNote}`,
+          involvedIds: [saboteur.id, ...displaced.map((d) => d.id)],
+          assimilatedIds: [saboteur.id],
+        });
+      } else {
+        didFuelSabotageThisPhase = true;
+        systems.generatorSabotaged = true;
+        const drain = 28 + Math.floor(rng() * 11); // 28..38%
+        systems.generatorFuel = Math.max(0, systems.generatorFuel - drain);
+        const criticalFuel = systems.generatorFuel <= 0;
+        if (criticalFuel) {
+          state.arcticPowerOutage = true;
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: loc,
+          text: criticalFuel
+            ? `CRITICAL GENERATOR SABOTAGE! Someone bleeds the last diesel reserves dry (0% fuel remaining)—Outpost 31's generators begin coughing out, triggering an early station-wide blackout!`
+            : `GENERATOR SABOTAGE! Someone covertly slashes Outpost 31's fuel manifold in ${locLabels[loc]} (${systems.generatorFuel}% generator fuel remaining, leaking steadily).`,
+          involvedIds: [saboteur.id],
+          assimilatedIds: [saboteur.id],
         });
       }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // STEP 4: Evidence Trails Discovery -> Organized Group Blood-Test Sessions
+  // -------------------------------------------------------------------------
+  const testedIds = new Set<string>();
+  if (systems.evidenceClues.length > 0) {
+    const aliveNow = state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter((t) => t && t.alive);
+    const clueFinders = aliveNow
+      .filter((t) => !t.isAssimilatedThing && t.int >= 1 && (t.arcticQuarantinedPhases ?? 0) <= 0)
+      .sort(() => rng() - 0.5);
+
+    for (const finder of clueFinders) {
+      const clueIdx = systems.evidenceClues.findIndex((c) => c.loc === finder.location);
+      if (clueIdx === -1) continue;
+      const findChance = Math.min(0.55, 0.20 + Math.max(0, finder.int - 3) * 0.07);
+      if (rng() >= findChance) continue;
+
+      const [clue] = systems.evidenceClues.splice(clueIdx, 1);
+      stats.cluesDiscovered = (stats.cluesDiscovered ?? 0) + 1;
+
+      const clueDesc =
+        clue.kind === 'torn_clothes'
+          ? `discovers a shredded, blood-caked parka stuffed behind the boiler pipes in ${locLabels[clue.loc]}`
+          : clue.kind === 'cold_breath'
+          ? `realizes someone in ${locLabels[clue.loc]} wasn't exhaling warm vapor in the -50°C air`
+          : `finds fresh tool gouges and frozen sabotage marks left in ${locLabels[clue.loc]}`;
+
+      // Gather up to 2 uncleared teammates/nearby tributes for an immediate organized group blood-test session!
+      const localOthers = aliveNow.filter(
+        (o) =>
+          o.alive &&
+          o.id !== finder.id &&
+          o.location === finder.location &&
+          !testedIds.has(o.id)
+      );
+      const unclearedFirst = [
+        ...localOthers.filter((o) => !isArcticClearedHuman(o, state.dayNumber)),
+        ...localOthers.filter((o) => isArcticClearedHuman(o, state.dayNumber)),
+      ];
+      const sessionTargets = unclearedFirst.slice(0, 2);
+
+      logs.push({
+        id: makeEntryId(),
+        category: 'social',
+        locationId: finder.location,
+        text: `EVIDENCE UNCOVERED! ${finder.name} ${clueDesc}${
+          sessionTargets.length > 0
+            ? `—immediately rallying everyone nearby for an emergency heated-wire blood-test session!`
+            : `—sending a jolt of ice-cold dread through the station!`
+        }`,
+        involvedIds: [finder.id, ...sessionTargets.map((s) => s.id)],
+      });
+
+      for (const target of sessionTargets) {
+        if (!finder.alive || !target.alive) break;
+        testedIds.add(target.id);
+        const witnesses = localOthers.filter(
+          (o) => o.alive && !o.isAssimilatedThing && o.id !== target.id
+        );
+        runHeatedWireBloodTest(
+          state,
+          finder,
+          target,
+          witnesses,
+          phaseLabel,
+          rng,
+          makeEntryId,
+          callbacks,
+          logs,
+          0.12, // +12% evidence-alerted detection bonus!
+          false
+        );
+      }
+      break; // max 1 major evidence discovery session per phase
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // STEP 5: Quarantine Lockdowns & Tie-Up Scenes
+  // -------------------------------------------------------------------------
+  const aliveForQuarantine = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => t && t.alive);
+
+  // 5A. Resolve existing quarantined captives
+  for (const captive of aliveForQuarantine) {
+    if (!captive.alive || (captive.arcticQuarantinedPhases ?? 0) <= 0) continue;
+
+    const localTeammates = aliveForQuarantine.filter(
+      (m) =>
+        m.alive &&
+        m.id !== captive.id &&
+        m.location === captive.location &&
+        captive.teamId &&
+        m.teamId === captive.teamId &&
+        (m.arcticQuarantinedPhases ?? 0) <= 0
+    );
+    const localHumans = localTeammates.filter((m) => !m.isAssimilatedThing);
+    const sectorUnheated = systems.unheatedSectors.some((u) => u.loc === captive.location);
+
+    if (isUnexposedThing(captive)) {
+      if (rng() < 0.55) {
+        // Thing bursts violently out of its quarantine restraints!
+        const triggerDesc = `Tied to a steel bench in Quarantine inside ${locLabels[captive.location]}, ${captive.name} suddenly convulses—snapping the nylon ropes as jagged limbs burst through its ribs!`;
+        resolveExposedThingFight(
+          state,
+          captive,
+          localHumans.length > 0
+            ? localHumans.slice(0, 4)
+            : aliveForQuarantine
+                .filter((o) => o.alive && !o.isAssimilatedThing && o.location === captive.location)
+                .slice(0, 3),
+          triggerDesc,
+          phaseLabel,
+          rng,
+          makeEntryId,
+          callbacks,
+          logs
+        );
+        continue;
+      }
+    } else if (localHumans.length > 0 && !sectorUnheated && rng() < 0.55) {
+      // Teammates run a decisive blood test on the tied-up human captive to verify and release them
+      const tester = localHumans.sort((a, b) => b.int - a.int)[0];
+      testedIds.add(captive.id);
+      runHeatedWireBloodTest(
+        state,
+        tester,
+        captive,
+        localHumans.filter((h) => h.id !== tester.id),
+        phaseLabel,
+        rng,
+        makeEntryId,
+        callbacks,
+        logs,
+        0.08,
+        true
+      );
+      continue;
+    } else if (sectorUnheated) {
+      captive.insanityPoints = Math.min(captive.insanityThreshold, captive.insanityPoints + 1);
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        locationId: captive.location,
+        text: `Left tied up in the unheated quarantine bay of ${locLabels[captive.location]}, ${captive.name} shivers violently in the dark as frost creeps across ${getPronouns(captive).poss} restraints.`,
+        involvedIds: [captive.id],
+      });
+    }
+
+    captive.arcticQuarantinedPhases = Math.max(0, (captive.arcticQuarantinedPhases ?? 1) - 1);
+    if (captive.arcticQuarantinedPhases === 0 && captive.alive) {
+      logs.push({
+        id: makeEntryId(),
+        category: 'social',
+        locationId: captive.location,
+        text: `With no further proof against ${captive.name}, the group reluctantly unties ${captive.name} from quarantine in ${locLabels[captive.location]}.`,
+        involvedIds: [captive.id],
+      });
+    }
+  }
+
+  // 5B. Enact a new Quarantine Lockdown (teams of 3+ with an INT >= 2 human & an uncleared suspect)
+  if (!state.finalEventOccurred) {
+    const teamIds = Object.keys(state.teams).sort(() => rng() - 0.5);
+    let enactedThisPhase = false;
+    for (const tid of teamIds) {
+      if (enactedThisPhase) break;
+      const team = state.teams[tid];
+      if (!team) continue;
+      const members = team.memberIds
+        .map((id) => state.tributes[id])
+        .filter((m) => m && m.alive);
+      if (members.length < 3) continue;
+
+      const highIntHumans = members.filter(
+        (m) =>
+          !m.isAssimilatedThing &&
+          m.int >= 2 &&
+          (m.arcticQuarantinedPhases ?? 0) <= 0
+      );
+      if (highIntHumans.length === 0) continue;
+
+      const warden = highIntHumans[Math.floor(rng() * highIntHumans.length)];
+      const suspects = members.filter(
+        (m) =>
+          m.id !== warden.id &&
+          m.location === warden.location &&
+          (m.arcticQuarantinedPhases ?? 0) <= 0 &&
+          !isArcticClearedHuman(m, state.dayNumber)
+      );
+      if (suspects.length === 0) continue;
+
+      const quarantineChance =
+        0.16 +
+        (!systems.commsIntact ? 0.10 : 0) +
+        (systems.evidenceClues.some((c) => c.loc === warden.location) ? 0.10 : 0);
+      if (rng() >= quarantineChance) continue;
+
+      const suspect = suspects[Math.floor(rng() * suspects.length)];
+      suspect.arcticQuarantinedPhases = 2;
+      stats.quarantinesEnacted = (stats.quarantinesEnacted ?? 0) + 1;
+      enactedThisPhase = true;
+      logs.push({
+        id: makeEntryId(),
+        category: 'social',
+        locationId: warden.location,
+        text: `QUARANTINE LOCKDOWN! Rather than open fire blindly, ${warden.name} convinces the team in ${locLabels[warden.location]} to disarm and tie up uncleared suspect ${suspect.name} in quarantine until a blood test can prove who is human.`,
+        involvedIds: [warden.id, suspect.id],
+        ...(suspect.isAssimilatedThing ? { assimilatedIds: [suspect.id] } : {}),
+      });
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // STEP 6: Routine Paranoid INT-based Blood Tests (Throttled with Per-Team Daily Cooldown)
+  // -------------------------------------------------------------------------
+  const remainingLiving = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => t && t.alive);
+  const potentialTesters = remainingLiving
+    .filter((t) => !t.isAssimilatedThing && (t.arcticQuarantinedPhases ?? 0) <= 0)
+    .sort(() => rng() - 0.5);
+
+  let testsThisPhase = 0;
+  const maxTestsPerPhase = 1;
+  systems.lastBloodTestDayByTeam ??= {};
+
+  for (const tester of potentialTesters) {
+    if (testsThisPhase >= maxTestsPerPhase) break;
+    if (!tester.alive || tester.isAssimilatedThing) continue;
+
+    // Enforce per-team daily cooldown so routine tests don't clear the whole roster every phase
+    const cooldownKey = tester.teamId ?? `solo_${tester.id}`;
+    if ((systems.lastBloodTestDayByTeam[cooldownKey] ?? 0) >= state.dayNumber) {
+      continue;
+    }
+
+    const nearbyOthers = remainingLiving.filter(
+      (o) =>
+        o.alive &&
+        o.id !== tester.id &&
+        o.location === tester.location &&
+        !testedIds.has(o.id)
+    );
+    if (nearbyOthers.length === 0) continue;
+
+    // Strongly prioritize UNCLEARED teammates first, then uncleared non-teammates
+    const teammates = nearbyOthers.filter((o) => tester.teamId && o.teamId === tester.teamId);
+    const unclearedTeammates = teammates.filter(
+      (o) => !isArcticClearedHuman(o, state.dayNumber)
+    );
+    const unclearedNearby = nearbyOthers.filter(
+      (o) => !isArcticClearedHuman(o, state.dayNumber)
+    );
+    const targetPool =
+      unclearedTeammates.length > 0
+        ? unclearedTeammates
+        : unclearedNearby.length > 0
+        ? unclearedNearby
+        : [];
+    if (targetPool.length === 0) continue;
+
+    const testInitiateChance = Math.min(
+      0.42,
+      0.04 +
+        Math.max(0, tester.int) * 0.045 +
+        (hasBloodTestKit(tester) ? 0.08 : 0) +
+        (!systems.commsIntact ? 0.06 : 0)
+    );
+    if (rng() >= testInitiateChance) continue;
+
+    const target = targetPool[Math.floor(rng() * targetPool.length)];
+    if (!target || !target.alive) continue;
+
+    testsThisPhase += 1;
+    testedIds.add(target.id);
+    systems.lastBloodTestDayByTeam[cooldownKey] = state.dayNumber;
+
+    const witnesses = nearbyOthers
+      .filter(
+        (o) =>
+          o.alive &&
+          !o.isAssimilatedThing &&
+          o.id !== target.id &&
+          (o.arcticQuarantinedPhases ?? 0) <= 0 &&
+          (tester.teamId ? o.teamId === tester.teamId : false)
+      )
+      .slice(0, 3);
+    runHeatedWireBloodTest(
+      state,
+      tester,
+      target,
+      witnesses,
+      phaseLabel,
+      rng,
+      makeEntryId,
+      callbacks,
+      logs,
+      0,
+      false
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // STEP 7: Escaped Exposed Things as Wandering Environmental Horror Hazards
+  // -------------------------------------------------------------------------
+  if (systems.escapedThings.length > 0 && !state.finalEventOccurred) {
+    const aliveAfterTests = state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter((t) => t && t.alive && !t.isAssimilatedThing);
+
+    if (aliveAfterTests.length > 0) {
+      const survivorsList: typeof systems.escapedThings = [];
+
+      for (const escaped of systems.escapedThings) {
+        // Roam toward a sector with vulnerable stragglers or quarantined captives (or random outer sector)
+        const vulnerableTargets = aliveAfterTests.filter(
+          (h) => !h.teamId || (h.arcticQuarantinedPhases ?? 0) > 0
+        );
+        if (vulnerableTargets.length > 0 && rng() < 0.65) {
+          escaped.location =
+            vulnerableTargets[Math.floor(rng() * vulnerableTargets.length)].location;
+        } else {
+          escaped.location = allLocs[Math.floor(rng() * allLocs.length)];
+        }
+
+        const strikeChance = isNight ? 0.38 : 0.24;
+        if (rng() >= strikeChance) {
+          survivorsList.push(escaped);
+          continue;
+        }
+
+        const humansHere = aliveAfterTests.filter(
+          (h) => h.alive && h.location === escaped.location
+        );
+        if (humansHere.length === 0) {
+          survivorsList.push(escaped);
+          continue;
+        }
+
+        stats.escapedThingAmbushes = (stats.escapedThingAmbushes ?? 0) + 1;
+        const fireArmed = humansHere.filter(
+          (h) => hasFireWeapon(h) && (h.arcticQuarantinedPhases ?? 0) <= 0
+        );
+
+        // Flush-Out Burn Event when fire-armed humans spot the escaped monster skulking in the vents!
+        if (fireArmed.length > 0 && rng() < 0.58) {
+          const burner = fireArmed[0];
+          const killChance = Math.min(0.82, 0.42 + fireArmed.length * 0.2);
+          if (rng() < killChance) {
+            stats.escapedThingsKilledLater = (stats.escapedThingsKilledLater ?? 0) + 1;
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: escaped.location,
+              text: `FLUSH-OUT BURN! Spotting the escaped ${escaped.name}-Thing skulking in the ceiling ducts of ${locLabels[escaped.location]}, ${burner.name} floods the corridor in roaring flame—finally incinerating the roaming horror for good!`,
+              involvedIds: [burner.id],
+            });
+            continue; // destroyed permanently!
+          } else {
+            const otherLocs = allLocs.filter((l) => l !== escaped.location);
+            const fallbackLoc = otherLocs[Math.floor(rng() * otherLocs.length)];
+            for (const h of humansHere) {
+              if ((h.arcticQuarantinedPhases ?? 0) <= 0) h.location = fallbackLoc;
+            }
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: escaped.location,
+              text: `FLUSH-OUT BURN! Desperate to drive the escaped ${escaped.name}-Thing out of ${locLabels[escaped.location]}, ${burner.name} torches the whole corridor—forcing the monster back into the blizzard and driving the survivors out toward ${locLabels[fallbackLoc]}!`,
+              involvedIds: humansHere.map((h) => h.id),
+            });
+            survivorsList.push(escaped);
+            continue;
+          }
+        }
+
+        // Straggler / Captive Ambush!
+        const victimPool = humansHere.filter(
+          (h) => (h.arcticQuarantinedPhases ?? 0) > 0 || !h.teamId
+        );
+        const target =
+          (victimPool.length > 0
+            ? victimPool[Math.floor(rng() * victimPool.length)]
+            : humansHere[Math.floor(rng() * humansHere.length)])!;
+        const isBound = (target.arcticQuarantinedPhases ?? 0) > 0;
+
+        const defenseScore = isBound
+          ? -3
+          : target.str + target.dex * 0.7 + (hasFireWeapon(target) ? 5 : 0) + rng() * 6;
+        const ambushPower = 8.5 + rng() * 6;
+
+        if (!isBound && hasFireWeapon(target) && defenseScore >= ambushPower + 2) {
+          stats.escapedThingsKilledLater = (stats.escapedThingsKilledLater ?? 0) + 1;
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: escaped.location,
+            text: `The escaped ${escaped.name}-Thing lunges out of the snowdrifts in ${locLabels[escaped.location]} at ${target.name}—but ${target.name} blasts it point-blank with blazing fire, reducing the wandering horror to ash!`,
+            involvedIds: [target.id],
+          });
+          continue; // permanently slain!
+        } else if (ambushPower > defenseScore) {
+          escaped.kills += 1;
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: escaped.location,
+            text: isBound
+              ? `NIGHTMARE IN QUARANTINE! The escaped ${escaped.name}-Thing bursts through the vents of ${locLabels[escaped.location]} and slaughters helpless tied-up captive ${target.name} before vanishing back into the blizzard!`
+              : `AMBUSH FROM THE SNOWDRIFTS! The escaped ${escaped.name}-Thing drops onto ${target.name} in ${locLabels[escaped.location]} and tears ${getPronouns(target).obj} apart before slithering back into the whiteout!`,
+            involvedIds: [target.id],
+            diedIds: [target.id],
+          });
+          callbacks.killAndRecord(
+            target,
+            `ambushed and killed by the escaped ${escaped.name}-Thing`,
+            null,
+            phaseLabel,
+            logs
+          );
+        } else {
+          target.insanityPoints = Math.min(target.insanityThreshold, target.insanityPoints + 1);
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: escaped.location,
+            text: `The escaped ${escaped.name}-Thing lunges at ${target.name} through the frost fog of ${locLabels[escaped.location]}, but ${target.name} slams a steel bulkhead shut just in time to escape!`,
+            involvedIds: [target.id],
+          });
+        }
+
+        survivorsList.push(escaped);
+      }
+
+      systems.escapedThings = survivorsList;
     }
   }
 

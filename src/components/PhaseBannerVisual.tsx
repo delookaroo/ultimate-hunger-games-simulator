@@ -120,6 +120,10 @@ type BannerKind =
   | 'godzilla_res_ocean'
   | 'blackest_night_rising'
   | 'black_lantern_victory'
+  | 'arctic_res_thing_victory'
+  | 'arctic_res_no_victor'
+  | 'arctic_res_one_victor'
+  | 'arctic_res_two_victors'
   | 'cornucopia_day'
   | 'cornucopia_night'
   | 'forest_day'
@@ -202,6 +206,10 @@ const DIRECT_BANNER_KEYS: ReadonlySet<string> = new Set<string>([
   'godzilla_res_ocean',
   'blackest_night_rising',
   'black_lantern_victory',
+  'arctic_res_thing_victory',
+  'arctic_res_no_victor',
+  'arctic_res_one_victor',
+  'arctic_res_two_victors',
   'fire_storm',
   'monkey_mutts',
   'acidic_fog',
@@ -281,6 +289,14 @@ function resolveBannerKind(page: SimulationPage): BannerKind {
   }
   if (eventKey === 'black_lantern_victory') {
     return 'black_lantern_victory';
+  }
+  if (
+    eventKey === 'arctic_res_thing_victory' ||
+    eventKey === 'arctic_res_no_victor' ||
+    eventKey === 'arctic_res_one_victor' ||
+    eventKey === 'arctic_res_two_victors'
+  ) {
+    return eventKey as BannerKind;
   }
 
   if (page.kind === 'event' || page.kind === 'final_event') {
@@ -733,6 +749,261 @@ function renderBannerGraphic(
               r={2 + (i % 3)}
               fill="#CBD5E1"
               opacity={0.35 + (i % 4) * 0.12}
+            />
+          ))}
+        </svg>
+      );
+    case 'arctic_res_thing_victory':
+      return (
+        <svg
+          viewBox="0 0 1200 420"
+          preserveAspectRatio="xMidYMid slice"
+          className="w-full h-full object-cover select-none"
+          role="img"
+          aria-label={alt}
+        >
+          <defs>
+            <linearGradient id="atvSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#07040F" />
+              <stop offset="55%" stopColor="#1B0A2A" />
+              <stop offset="100%" stopColor="#0D0814" />
+            </linearGradient>
+            <radialGradient id="atvCore" cx="50%" cy="56%" r="48%">
+              <stop offset="0%" stopColor="#E879F9" stopOpacity="0.48" />
+              <stop offset="45%" stopColor="#A21CAF" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#07040F" stopOpacity="0" />
+            </radialGradient>
+            <filter id="atvGlow">
+              <feGaussianBlur stdDeviation="5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <rect width="1200" height="420" fill="url(#atvSky)" />
+          <rect width="1200" height="420" fill="url(#atvCore)" />
+          {/* Frozen mountain horizon & dead Outpost 31 silhouette */}
+          <polygon points="0,335 190,235 370,295 570,220 790,285 990,230 1200,300 1200,420 0,420" fill="#0B0A14" />
+          {/* Blacked-out Main Generator Compound ruins */}
+          <g fill="#12101F" stroke="#4C1D95" strokeWidth="1.5" opacity="0.95">
+            <rect x="330" y="218" width="540" height="120" rx="4" />
+            <rect x="415" y="168" width="42" height="50" />
+            <rect x="745" y="162" width="44" height="56" />
+            <line x1="255" y1="335" x2="295" y2="145" stroke="#6B21A8" strokeWidth="3" />
+            <path d="M270,152 Q295,120 326,154" fill="none" stroke="#86198F" strokeWidth="2.5" />
+          </g>
+          {/* Dead dark windows shattered by magenta organic mass */}
+          <g fill="#050308">
+            <rect x="380" y="246" width="56" height="30" rx="2" />
+            <rect x="470" y="246" width="56" height="30" rx="2" />
+            <rect x="674" y="246" width="56" height="30" rx="2" />
+            <rect x="764" y="246" width="56" height="30" rx="2" />
+          </g>
+          {/* Glowing alien Thing biomass & tendrils erupting from the powerless compound */}
+          <g filter="url(#atvGlow)" fill="none" strokeLinecap="round">
+            <path d="M600,335 C590,265 540,220 465,172" stroke="#E879F9" strokeWidth="6" />
+            <path d="M600,335 C612,260 662,212 738,164" stroke="#E879F9" strokeWidth="6" />
+            <path d="M600,335 C565,288 492,292 405,274" stroke="#D946EF" strokeWidth="5" />
+            <path d="M600,335 C638,288 710,295 798,270" stroke="#D946EF" strokeWidth="5" />
+            <path d="M600,335 C598,248 595,185 600,118" stroke="#F0ABFC" strokeWidth="5.5" />
+            <path d="M555,335 C520,250 475,212 430,130" stroke="#A21CAF" strokeWidth="3.5" />
+            <path d="M645,335 C684,252 726,208 775,134" stroke="#A21CAF" strokeWidth="3.5" />
+            <ellipse cx="600" cy="318" rx="74" ry="32" fill="#86198F" fillOpacity="0.55" stroke="#F0ABFC" strokeWidth="2.5" />
+          </g>
+          {/* Snowdrifts & glowing alien spores */}
+          <path d="M0,348 Q280,315 600,346 T1200,340 L1200,420 L0,420 Z" fill="#0F0B1A" />
+          {[95, 190, 290, 385, 505, 625, 735, 845, 955, 1085].map((x, idx) => (
+            <circle
+              key={x}
+              cx={x}
+              cy={58 + ((idx * 61) % 245)}
+              r={2 + (idx % 3)}
+              fill={idx % 2 === 0 ? '#F0ABFC' : '#C084FC'}
+              opacity={0.45 + (idx % 3) * 0.16}
+            />
+          ))}
+        </svg>
+      );
+    case 'arctic_res_no_victor':
+      return (
+        <svg
+          viewBox="0 0 1200 420"
+          preserveAspectRatio="xMidYMid slice"
+          className="w-full h-full object-cover select-none"
+          role="img"
+          aria-label={alt}
+        >
+          <defs>
+            <linearGradient id="anvSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#030712" />
+              <stop offset="60%" stopColor="#0F172A" />
+              <stop offset="100%" stopColor="#1E293B" />
+            </linearGradient>
+            <radialGradient id="anvFlare" cx="50%" cy="76%" r="24%">
+              <stop offset="0%" stopColor="#FB7185" stopOpacity="0.55" />
+              <stop offset="45%" stopColor="#991B1B" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#0F172A" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#anvSky)" />
+          {/* Frozen blizzard ridges */}
+          <polygon points="0,315 210,215 440,290 660,205 900,285 1090,225 1200,280 1200,420 0,420" fill="#0A101D" />
+          {/* Dead blacked-out Outpost 31 Generator Compound */}
+          <g fill="#0D1422" stroke="#334155" strokeWidth="1.4">
+            <rect x="350" y="210" width="500" height="115" rx="3" />
+            <rect x="430" y="158" width="38" height="52" />
+            <rect x="720" y="166" width="38" height="44" />
+            <rect x="395" y="240" width="52" height="26" fill="#030712" />
+            <rect x="485" y="240" width="52" height="26" fill="#030712" />
+            <rect x="665" y="240" width="52" height="26" fill="#030712" />
+            <rect x="755" y="240" width="52" height="26" fill="#030712" />
+          </g>
+          {/* Sweeping snowbanks */}
+          <path d="M0,330 Q300,295 600,326 T1200,318 L1200,420 L0,420 Z" fill="#162234" />
+          <path d="M0,362 Q360,338 720,364 T1200,354 L1200,420 L0,420 Z" fill="#1E2D42" />
+          {/* Single dying red flare sputtering in the snow */}
+          <rect width="1200" height="420" fill="url(#anvFlare)" />
+          <line x1="582" y1="334" x2="614" y2="328" stroke="#64748B" strokeWidth="4" strokeLinecap="round" />
+          <circle cx="614" cy="328" r="6" fill="#FDA4AF" />
+          <circle cx="614" cy="328" r="14" fill="#F43F5E" opacity="0.45" />
+          {/* Blowing polar blizzard streaks */}
+          {[70, 180, 310, 440, 560, 710, 840, 970, 1090].map((x, idx) => (
+            <line
+              key={x}
+              x1={x}
+              y1={55 + ((idx * 47) % 230)}
+              x2={x + 65}
+              y2={72 + ((idx * 47) % 230)}
+              stroke="#94A3B8"
+              strokeWidth="1.5"
+              opacity="0.28"
+            />
+          ))}
+        </svg>
+      );
+    case 'arctic_res_one_victor':
+      return (
+        <svg
+          viewBox="0 0 1200 420"
+          preserveAspectRatio="xMidYMid slice"
+          className="w-full h-full object-cover select-none"
+          role="img"
+          aria-label={alt}
+        >
+          <defs>
+            <linearGradient id="aovSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#040B16" />
+              <stop offset="55%" stopColor="#0F1F36" />
+              <stop offset="100%" stopColor="#162944" />
+            </linearGradient>
+            <linearGradient id="aovBeam" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.62" />
+              <stop offset="60%" stopColor="#38BDF8" stopOpacity="0.24" />
+              <stop offset="100%" stopColor="#E0F2FE" stopOpacity="0.06" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#aovSky)" />
+          {/* Dead Outpost 31 dark silhouette behind the rescue beam */}
+          <polygon points="0,320 220,225 460,295 740,218 980,288 1200,245 1200,420 0,420" fill="#0B1526" />
+          <g fill="#0E1A2E" stroke="#334155" strokeWidth="1.4">
+            <rect x="255" y="220" width="230" height="98" rx="3" />
+            <rect x="735" y="216" width="215" height="104" rx="3" />
+            <rect x="295" y="176" width="30" height="44" />
+            <rect x="872" y="172" width="30" height="44" />
+          </g>
+          {/* Hovering Gamemaker Extraction Craft & Single Rescue Spotlight */}
+          <g transform="translate(600,66)">
+            <ellipse cx="0" cy="0" rx="74" ry="16" fill="#1E293B" stroke="#94A3B8" strokeWidth="2" />
+            <ellipse cx="0" cy="10" rx="22" ry="6" fill="#FEF08A" />
+            <circle cx="-54" cy="0" r="4" fill="#38BDF8" />
+            <circle cx="54" cy="0" r="4" fill="#38BDF8" />
+          </g>
+          <polygon points="578,76 622,76 740,368 460,368" fill="url(#aovBeam)" />
+          {/* Snowfield illuminated at the base of the beam */}
+          <path d="M0,336 Q300,310 600,334 T1200,328 L1200,420 L0,420 Z" fill="#162840" />
+          <ellipse cx="600" cy="356" rx="138" ry="22" fill="#BAE6FD" opacity="0.28" />
+          {/* Lone frost-caked human survivor standing in the extraction beam */}
+          <g transform="translate(600,316)" fill="#0B1320" stroke="#E0F2FE" strokeWidth="1.8">
+            <circle cx="0" cy="-34" r="10" />
+            <path d="M-14,-22 L14,-22 L19,28 L-19,28 Z" />
+            <line x1="12" y1="-14" x2="28" y2="-40" stroke="#FEF08A" strokeWidth="3" strokeLinecap="round" />
+          </g>
+          {/* Swirling snow particles caught in the rescue beam */}
+          {[500, 540, 575, 622, 665, 705, 520, 645, 590, 680].map((x, idx) => (
+            <circle
+              key={`${x}_${idx}`}
+              cx={x}
+              cy={110 + ((idx * 37) % 225)}
+              r={1.8 + (idx % 2)}
+              fill="#F8FAFC"
+              opacity={0.45 + (idx % 3) * 0.18}
+            />
+          ))}
+        </svg>
+      );
+    case 'arctic_res_two_victors':
+      return (
+        <svg
+          viewBox="0 0 1200 420"
+          preserveAspectRatio="xMidYMid slice"
+          className="w-full h-full object-cover select-none"
+          role="img"
+          aria-label={alt}
+        >
+          <defs>
+            <linearGradient id="atv2Sky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#050C18" />
+              <stop offset="55%" stopColor="#10213A" />
+              <stop offset="100%" stopColor="#1B304D" />
+            </linearGradient>
+            <linearGradient id="atv2Beam" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FDE68A" stopOpacity="0.58" />
+              <stop offset="58%" stopColor="#38BDF8" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#E0F2FE" stopOpacity="0.06" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#atv2Sky)" />
+          {/* Frozen skyline & powerless Outpost 31 */}
+          <polygon points="0,322 200,226 430,292 670,214 930,286 1200,242 1200,420 0,420" fill="#0C1728" />
+          <g fill="#0E1B2F" stroke="#334155" strokeWidth="1.4">
+            <rect x="210" y="218" width="220" height="100" rx="3" />
+            <rect x="770" y="218" width="220" height="100" rx="3" />
+          </g>
+          {/* Gamemaker Extraction Craft & Twin Rescue Searchlights */}
+          <g transform="translate(600,62)">
+            <ellipse cx="0" cy="0" rx="92" ry="18" fill="#1E293B" stroke="#CBD5E1" strokeWidth="2" />
+            <ellipse cx="-40" cy="11" rx="18" ry="5" fill="#FDE68A" />
+            <ellipse cx="40" cy="11" rx="18" ry="5" fill="#FDE68A" />
+          </g>
+          <polygon points="544,72 580,72 645,368 415,368" fill="url(#atv2Beam)" />
+          <polygon points="620,72 656,72 785,368 555,368" fill="url(#atv2Beam)" />
+          {/* Illuminated snowbank */}
+          <path d="M0,336 Q300,310 600,334 T1200,328 L1200,420 L0,420 Z" fill="#172A43" />
+          <ellipse cx="600" cy="356" rx="185" ry="24" fill="#BAE6FD" opacity="0.3" />
+          {/* Two exhausted human survivors sitting side by side in the snow, waiting out the cold together */}
+          <g transform="translate(546,326)" fill="#0B1320" stroke="#E0F2FE" strokeWidth="1.8">
+            <circle cx="0" cy="-28" r="9.5" />
+            <path d="M-13,-16 L13,-16 L18,22 L-18,22 Z" />
+            <ellipse cx="14" cy="-34" rx="10" ry="4.5" fill="#E0F2FE" fillOpacity="0.35" stroke="none" />
+          </g>
+          <g transform="translate(654,326)" fill="#0B1320" stroke="#E0F2FE" strokeWidth="1.8">
+            <circle cx="0" cy="-28" r="9.5" />
+            <path d="M-13,-16 L13,-16 L18,22 L-18,22 Z" />
+            <ellipse cx="-14" cy="-34" rx="10" ry="4.5" fill="#E0F2FE" fillOpacity="0.35" stroke="none" />
+          </g>
+          {/* Warm shared lantern / dying ember between the two survivors */}
+          <circle cx="600" cy="344" r="5" fill="#FDE047" />
+          <circle cx="600" cy="344" r="14" fill="#F59E0B" opacity="0.32" />
+          {/* Snowflakes caught in the twin rescue spotlights */}
+          {[460, 505, 545, 585, 615, 655, 695, 740, 520, 680].map((x, idx) => (
+            <circle
+              key={`${x}_${idx}`}
+              cx={x}
+              cy={102 + ((idx * 41) % 230)}
+              r={1.8 + (idx % 2)}
+              fill="#F8FAFC"
+              opacity={0.42 + (idx % 3) * 0.18}
             />
           ))}
         </svg>

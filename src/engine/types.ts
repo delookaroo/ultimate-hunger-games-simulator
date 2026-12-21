@@ -581,6 +581,12 @@ export interface TributeState {
   isAssimilatedThing?: boolean;
   thingRevealed?: boolean;
   isInfiltratorThing?: boolean;
+  thingExposed?: boolean;
+  thingUntracked?: boolean;
+  /** Outpost 31 Blood-Test Ledger: day number until which this tribute is verified human */
+  arcticClearedUntilDay?: number;
+  /** Outpost 31 Quarantine: remaining phases this suspect is tied up / locked in quarantine */
+  arcticQuarantinedPhases?: number;
   powerName?: string;
   powerCategory?: string;
   powerDescription?: string;
@@ -1568,6 +1574,10 @@ export interface TributeSnapshot {
   isAssimilatedThing?: boolean;
   thingRevealed?: boolean;
   isInfiltratorThing?: boolean;
+  thingExposed?: boolean;
+  thingUntracked?: boolean;
+  arcticClearedHuman?: boolean;
+  arcticQuarantined?: boolean;
   powerName?: string;
   powerCategory?: string;
   powerDescription?: string;
@@ -1915,6 +1925,23 @@ export interface SimulationPage {
     nekronSlayers?: string[];
     defeated: boolean;
   };
+  arcticStationOutcome?: 'thing_victory' | 'no_victor' | 'one_victor' | 'two_victors';
+  arcticStationSummary?: {
+    survivingThingNames: string[];
+    exposedThingsSlain: number;
+    exposedThingsEscaped: number;
+    totalAssimilated: number;
+    bloodTestsRun: number;
+    sabotagesCommitted?: number;
+    quarantinesEnacted?: number;
+    cluesDiscovered?: number;
+    escapedThingAmbushes?: number;
+    escapedThingsKilledLater?: number;
+    generatorFuelRemaining?: number;
+    bloodBankIntact?: boolean;
+    commsIntact?: boolean;
+    powerOutage: boolean;
+  };
   biomeMapOverlay?: BiomeMapOverlayState;
   startBiomeMapOverlay?: BiomeMapOverlayState;
 }
@@ -2065,6 +2092,43 @@ export interface EngineState {
   decoyTraps?: DecoyTrapState[];
   // Arctic Horror "The Thing" State
   arcticThingInitialized?: boolean;
+  arcticOutbreakOccurred?: boolean;
+  arcticStationOutcome?: 'thing_victory' | 'no_victor' | 'one_victor' | 'two_victors';
+  arcticPowerOutage?: boolean;
+  arcticStats?: {
+    exposedThingsSlain: number;
+    exposedThingsEscaped: number;
+    totalAssimilated: number;
+    bloodTestsRun: number;
+    sabotagesCommitted?: number;
+    quarantinesEnacted?: number;
+    cluesDiscovered?: number;
+    escapedThingAmbushes?: number;
+    escapedThingsKilledLater?: number;
+  };
+  arcticStationSystems?: {
+    generatorFuel: number; // 0..100; hitting 0 cuts power early and triggers early Final Event
+    generatorSabotaged?: boolean; // once sabotaged, damaged fuel manifold continues bleeding fuel each phase
+    bloodBankIntact: boolean;
+    commsIntact: boolean;
+    lastBloodTestDayByTeam?: Record<string, number>;
+    unheatedSectors: { loc: LocationId; phasesLeft: number }[];
+    evidenceClues: {
+      id: string;
+      loc: LocationId;
+      kind: 'torn_clothes' | 'cold_breath' | 'sabotage_marks';
+      createdDay: number;
+      suspectId?: string;
+      suspectName?: string;
+    }[];
+    escapedThings: {
+      id: string;
+      name: string;
+      location: LocationId;
+      hp: number;
+      kills: number;
+    }[];
+  };
   // Marvel, DC, X-Men & Spider-Man Comic Universe World State (Dropped Relics & Roaming Crisis Bosses)
   comicWorldState?: {
     spawnedArtifactIds: string[];

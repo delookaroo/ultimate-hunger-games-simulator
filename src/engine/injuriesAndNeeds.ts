@@ -24,6 +24,7 @@ import { getSuperpowerModeForBiome } from './biomes/biomeCatalog';
 import {
   isThingCausedDeath,
   recordPowerEvolutionTrigger,
+  tryArcticThingCombatEruption,
   trySuperpowerPreventDeath,
 } from './specialBiomeSystems';
 import {
@@ -1732,6 +1733,74 @@ export function killTribute(
     return;
   }
 
+  const eruptionKiller = killerId ? state.tributes[killerId] ?? null : null;
+  if (
+    tryArcticThingCombatEruption(
+      state,
+      victim,
+      causeOfDeath,
+      eruptionKiller,
+      phaseLabel,
+      logs,
+      Math.random,
+      makeBioLogId,
+      {
+        killAndRecord: (v, c, k, pl, targetLogs) => {
+          killTribute(state, v, c, pl, targetLogs, k?.id);
+        },
+        untrackExposedThing: (thing) => {
+          if (thing.teamId && state.teams[thing.teamId]) {
+            const tm = state.teams[thing.teamId];
+            tm.memberIds = tm.memberIds.filter((id) => id !== thing.id);
+            if (tm.memberIds.length === 0) {
+              delete state.teams[thing.teamId];
+            } else if (tm.leaderId === thing.id) {
+              tm.leaderId = tm.memberIds[0];
+            }
+          }
+          thing.teamId = null;
+          thing.inTreeStandoffId = null;
+          thing.watchingTreeStandoffId = null;
+          const oldLovers = Array.from(
+            new Set([...(thing.loverIds ?? []), ...(thing.loverId ? [thing.loverId] : [])])
+          );
+          for (const partnerId of oldLovers) {
+            const partner = state.tributes[partnerId];
+            if (partner) {
+              partner.loverIds = (partner.loverIds ?? []).filter((id) => id !== thing.id);
+              if (partner.loverId === thing.id) {
+                partner.loverId = partner.loverIds[0] ?? null;
+              }
+            }
+          }
+          thing.loverIds = [];
+          thing.loverId = null;
+          thing.alive = false;
+          thing.isInfiltratorThing = false;
+          thing.thingExposed = true;
+          thing.thingUntracked = true;
+          thing.pendingCriticalDeath = false;
+          thing.pendingCriticalDeathIsSuicide = false;
+        },
+        joinTeam: () => false,
+        removeFromTeam: (tribute) => {
+          if (tribute.teamId && state.teams[tribute.teamId]) {
+            const tm = state.teams[tribute.teamId];
+            tm.memberIds = tm.memberIds.filter((id) => id !== tribute.id);
+            if (tm.memberIds.length === 0) {
+              delete state.teams[tribute.teamId];
+            } else if (tm.leaderId === tribute.id) {
+              tm.leaderId = tm.memberIds[0];
+            }
+          }
+          tribute.teamId = null;
+        },
+      }
+    )
+  ) {
+    return;
+  }
+
   const arkhamCapture = tryGothamNoKillArkhamCapture(state, victim, killerId);
   if (arkhamCapture) {
     skipKillerInsanity = true;
@@ -1769,15 +1838,16 @@ export function killTribute(
   state.deathLog.push(record);
   state.deathsThisCycle.push(record);
 
-  // Arctic Horror Station: anyone killed by a Thing is assimilated into a Thing!
+  // Arctic Horror Station: if an unexposed Thing is killed, it is no longer an active infiltrator!
   const killerTribute = killerId ? state.tributes[killerId] ?? null : null;
-  if (
-    !victim.isAssimilatedThing &&
+  if (victim.isAssimilatedThing) {
+    victim.isInfiltratorThing = false;
+  } else if (
     isThingCausedDeath(state.config.arenaThemeId ?? 'classic', formattedCause, killerTribute)
   ) {
     victim.isAssimilatedThing = true;
     victim.thingRevealed = true;
-    victim.isInfiltratorThing = true;
+    victim.isInfiltratorThing = false;
   }
 
   // Deep Biome Death Hooks (One Ring drop, Borg/Flood/Walker conversion, Bounties, Killstreaks, Hades Bargain)
@@ -5380,6 +5450,12 @@ export function eatAndDrinkForTribute(
   _isHeatwave = false
 ): void {
   if (!t.alive) return;
+  // Unexposed Things mimic humans when teamed, and never starve or dehydrate when solo (since solo Things skip food/water hunting)
+  if (t.isAssimilatedThing && t.isInfiltratorThing) {
+    t.hunger = 0;
+    t.thirst = 0;
+    return;
+  }
   // Tributes on the brink of suicide at 3 critical injuries don't bother eating or drinking
   if (t.pendingCriticalDeath && t.pendingCriticalDeathIsSuicide) return;
   // Critically incapacitated tributes cannot voluntarily forage/ration unless they have a starvation/dehydration injury that food/water can save them from

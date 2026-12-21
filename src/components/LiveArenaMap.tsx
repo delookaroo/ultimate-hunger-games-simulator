@@ -51,6 +51,7 @@ import {
   getThemeLocationLabel,
 } from '../engine/arenaThemes';
 import { TributeAvatar } from './TributeAvatar';
+import { getTributeInkStyle } from '../engine/tributeColors';
 import { WeatherOverlay } from './WeatherOverlay';
 import {
   GLOW_PALETTE,
@@ -1215,7 +1216,11 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                   {inRegion.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {displayedTributes.map((t) => {
-                        const glowColors = activeGlowsById?.get(t.id) ?? [];
+                        const baseGlowColors = activeGlowsById?.get(t.id) ?? [];
+                        const glowColors: TributeGlowColor[] =
+                          t.isAssimilatedThing && t.alive && !baseGlowColors.includes('thing')
+                            ? ['thing', ...baseGlowColors]
+                            : baseGlowColors;
                         const activeColor = t.teamColor ?? t.nameColor;
                         const movedFrom = movedFromById.get(t.id);
                         const movedFromLabel = movedFrom
@@ -1276,9 +1281,13 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                             />
                             <span
                               className={`truncate font-semibold ${
-                                showAllTributes ? 'max-w-[140px]' : 'max-w-[92px]'
-                              }`}
-                              style={activeColor ? { color: activeColor } : undefined}
+                                activeColor ? 'tribute-ink' : ''
+                              } ${showAllTributes ? 'max-w-[140px]' : 'max-w-[92px]'}`}
+                              style={
+                                activeColor
+                                  ? (getTributeInkStyle(activeColor) as React.CSSProperties)
+                                  : undefined
+                              }
                             >
                               {t.name}
                             </span>

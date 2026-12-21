@@ -657,12 +657,24 @@ export function getEffectiveEncounterDecisionOdds(
   courage: TributeState['courage'],
   allowRun: boolean,
   allowPersuade: boolean,
-  persuadeScale = 1
+  persuadeScale = 1,
+  options?: { arcticCoop?: boolean; isSoloThing?: boolean }
 ): EncounterDecisionOdds {
   const base = getEncounterDecisionOdds(diffMembers, courage);
-  const run = allowRun ? base.run : 0;
-  const persuade = allowPersuade ? base.persuade * persuadeScale : 0;
-  const fight = base.fight;
+  let run = allowRun ? base.run : 0;
+  let persuade = allowPersuade ? base.persuade * persuadeScale : 0;
+  let fight = base.fight;
+  if (options?.isSoloThing && allowPersuade) {
+    // Solo unexposed Things constantly try to infiltrate & join teams!
+    persuade = Math.max(persuade, 0.25) * 14;
+    run *= 0.12;
+    fight *= 0.12;
+  } else if (options?.arcticCoop && allowPersuade) {
+    // Arctic Horror Station: tributes are much less likely to fight or run and much more likely to persuade & band together
+    persuade = Math.max(persuade, 0.22) * 4.5;
+    run *= 0.25;
+    fight *= 0.25;
+  }
   const total = run + persuade + fight;
   if (total <= 0) {
     if (allowPersuade && base.fight === 0) {
@@ -682,14 +694,16 @@ export function chooseEncounterDecision(
   courage: TributeState['courage'],
   allowRun: boolean,
   allowPersuade: boolean,
-  persuadeScale = 1
+  persuadeScale = 1,
+  options?: { arcticCoop?: boolean; isSoloThing?: boolean }
 ): EncounterDecision {
   const odds = getEffectiveEncounterDecisionOdds(
     diffMembers,
     courage,
     allowRun,
     allowPersuade,
-    persuadeScale
+    persuadeScale,
+    options
   );
   const r = Math.random();
   if (r < odds.run) return 'run';

@@ -254,7 +254,7 @@ import warzoneFinAttackChoppersImg from '../../assets/images/warzone_fin_attack_
 import warzoneFinArmoredK9Img from '../../assets/images/warzone_fin_armored_k9_1797849594383.jpg';
 import warzoneFinNapalmRingImg from '../../assets/images/warzone_fin_napalm_ring_1797849595400.jpg';
 
-// Biome #19: Kingdom of Camelot (10 / 14 — Locations 4/4, Arena Events 6/6, Finals 0/4)
+// Biome #19: Kingdom of Camelot (14 / 14 — COMPLETE: Locations 4/4, Arena Events 6/6, Finals 4/4)
 import camelotRoundTableImg from '../../assets/images/camelot_round_table_1797849596139.jpg';
 import camelotSherwoodWoodsImg from '../../assets/images/camelot_sherwood_woods_1797849596193.jpg';
 import camelotJoustingListsImg from '../../assets/images/camelot_jousting_lists_1797849597812.jpg';
@@ -265,6 +265,26 @@ import camelotEvMorganaBriarsImg from '../../assets/images/camelot_ev_morgana_br
 import camelotEvFeySlumberImg from '../../assets/images/camelot_ev_fey_slumber_1797850414977.jpg';
 import camelotEvLadyDelugeImg from '../../assets/images/camelot_ev_lady_deluge_1797850415058.jpg';
 import camelotEvExcaliburStormImg from '../../assets/images/camelot_ev_excalibur_storm_1797850415833.jpg';
+import camelotFinDragonSiegeImg from '../../assets/images/camelot_fin_dragon_siege_1797850949639.jpg';
+import camelotFinBlackKnightsImg from '../../assets/images/camelot_fin_black_knights_1797850948533.jpg';
+import camelotFinMerlinBarrierImg from '../../assets/images/camelot_fin_merlin_barrier_1797850949335.jpg';
+import camelotFinAvalonMistFloodImg from '../../assets/images/camelot_fin_avalon_mist_flood_1797850950843.jpg';
+
+// Biome #20: Red Planet Ares Colony (14 / 14 — COMPLETE: Locations 4/4, Arena Events 6/6, Finals 4/4)
+import marsLanderHubImg from '../../assets/images/mars_lander_hub_1797850952798.jpg';
+import marsBiotubesImg from '../../assets/images/mars_biotubes_1797850950604.jpg';
+import marsRustFlatsImg from '../../assets/images/mars_rust_flats_1797853159153.jpg';
+import marsIceTrenchImg from '../../assets/images/mars_ice_trench_1797853158947.jpg';
+import marsEvGlobalDustWallImg from '../../assets/images/mars_ev_global_dust_wall_1797853158995.jpg';
+import marsEvMeteorCraterImg from '../../assets/images/mars_ev_meteor_crater_1797853161329.jpg';
+import marsEvBiotubeRuptureImg from '../../assets/images/mars_ev_biotube_rupture_1797853162317.jpg';
+import marsEvAlgaeBloomImg from '../../assets/images/mars_ev_algae_bloom_1797853162224.jpg';
+import marsEvCo2GeyserImg from '../../assets/images/mars_ev_co2_geyser_1797854760051.jpg';
+import marsEvPermafrostCrackImg from '../../assets/images/mars_ev_permafrost_crack_1797854761564.jpg';
+import marsFinSolarRadiationImg from '../../assets/images/mars_fin_solar_radiation_1797854761703.jpg';
+import marsFinPolarFreezeImg from '../../assets/images/mars_fin_polar_freeze_1797854762845.jpg';
+import marsFinRoverSiegeImg from '../../assets/images/mars_fin_rover_siege_1797854762541.jpg';
+import marsFinReconGlidersImg from '../../assets/images/mars_fin_recon_gliders_1797854763825.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -525,7 +545,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_warzone_fin_armored_k9: { src: warzoneFinArmoredK9Img },
   mb_warzone_fin_napalm_ring: { src: warzoneFinNapalmRingImg },
 
-  // Kingdom of Camelot — Locations (4/4), Arena Events (6/6), Finals (0/4)
+  // Kingdom of Camelot — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
   mb_camelot_round_table: { src: camelotRoundTableImg, nightVeilClass: 'bg-[#0A1328]/48' },
   mb_camelot_sherwood: { src: camelotSherwoodWoodsImg, nightVeilClass: 'bg-[#071510]/52' },
   mb_camelot_jousting: { src: camelotJoustingListsImg, nightVeilClass: 'bg-[#0B1426]/48' },
@@ -536,4 +556,24 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_camelot_ev_fey_slumber: { src: camelotEvFeySlumberImg },
   mb_camelot_ev_lady_deluge: { src: camelotEvLadyDelugeImg },
   mb_camelot_ev_excalibur_storm: { src: camelotEvExcaliburStormImg },
+  mb_camelot_fin_dragon_siege: { src: camelotFinDragonSiegeImg },
+  mb_camelot_fin_black_knights: { src: camelotFinBlackKnightsImg },
+  mb_camelot_fin_merlin_barrier: { src: camelotFinMerlinBarrierImg },
+  mb_camelot_fin_avalon_mist_flood: { src: camelotFinAvalonMistFloodImg },
+
+  // Red Planet Ares Colony — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
+  mb_mars_lander_hub: { src: marsLanderHubImg, nightVeilClass: 'bg-[#160805]/52' },
+  mb_mars_biotubes: { src: marsBiotubesImg, nightVeilClass: 'bg-[#0A1410]/52' },
+  mb_mars_rust_flats: { src: marsRustFlatsImg, nightVeilClass: 'bg-[#160805]/52' },
+  mb_mars_ice_trench: { src: marsIceTrenchImg, nightVeilClass: 'bg-[#07121E]/50' },
+  mb_mars_ev_global_dust_wall: { src: marsEvGlobalDustWallImg },
+  mb_mars_ev_meteor_crater: { src: marsEvMeteorCraterImg },
+  mb_mars_ev_biotube_rupture: { src: marsEvBiotubeRuptureImg },
+  mb_mars_ev_algae_bloom: { src: marsEvAlgaeBloomImg },
+  mb_mars_ev_co2_geyser: { src: marsEvCo2GeyserImg },
+  mb_mars_ev_permafrost_crack: { src: marsEvPermafrostCrackImg },
+  mb_mars_fin_solar_radiation: { src: marsFinSolarRadiationImg },
+  mb_mars_fin_polar_freeze: { src: marsFinPolarFreezeImg },
+  mb_mars_fin_rover_siege: { src: marsFinRoverSiegeImg },
+  mb_mars_fin_recon_gliders: { src: marsFinReconGlidersImg },
 };

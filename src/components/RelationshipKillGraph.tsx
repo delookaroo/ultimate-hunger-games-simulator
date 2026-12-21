@@ -351,8 +351,20 @@ export const RelationshipKillGraph: React.FC<RelationshipKillGraphProps> = ({
                       cx={pos.x}
                       cy={pos.y}
                       r={isFocused ? 8 : isVictor ? 7 : 5.5}
-                      fill={isVictor ? '#D4AF37' : isFocused ? '#38BDF8' : '#1E293B'}
-                      stroke={isVictor ? '#FEF08A' : isFocused ? '#7DD3FC' : '#94A3B8'}
+                      fill={
+                        isVictor
+                          ? 'var(--theme-accent, #D4AF37)'
+                          : isFocused
+                          ? '#0EA5E9'
+                          : 'var(--theme-surface-elevated, #1E293B)'
+                      }
+                      stroke={
+                        isVictor
+                          ? 'var(--theme-accent-soft-text, #FEF08A)'
+                          : isFocused
+                          ? '#7DD3FC'
+                          : 'var(--theme-text-muted, #94A3B8)'
+                      }
                       strokeWidth={isFocused || isVictor ? 2 : 1.2}
                     />
                     <text
@@ -360,7 +372,13 @@ export const RelationshipKillGraph: React.FC<RelationshipKillGraphProps> = ({
                       y={ly + 3}
                       textAnchor={anchor}
                       fontSize={activeNodes.length > 36 ? 8.5 : 10.5}
-                      fill={isFocused ? '#D4AF37' : isVictor ? '#FDE68A' : '#CBD5E1'}
+                      fill={
+                        isFocused
+                          ? 'var(--theme-accent, #D4AF37)'
+                          : isVictor
+                          ? 'var(--theme-accent-soft-text, #FDE68A)'
+                          : 'var(--theme-text-secondary, #CBD5E1)'
+                      }
                       fontWeight={isFocused || isVictor ? '700' : '500'}
                     >
                       {node.name}

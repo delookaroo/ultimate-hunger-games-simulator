@@ -173,3 +173,60 @@ export function hexToRgba(hex: string, alpha: number): string {
   const [r, g, b] = hexToRgb(hex);
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
+
+/**
+ * Returns a darkened jewel-tone variant of a bright hex color so tribute names
+ * remain crisp and legible on light themes while keeping their exact hue.
+ */
+export function darkenHexForLightTheme(hex: string): string {
+  const norm = normalizeTributeColor(hex);
+  if (!norm) return '#1E293B';
+  let [r, g, b] = hexToRgb(norm);
+  const toLin = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  const lum = (rr: number, gg: number, bb: number) =>
+    0.2126 * toLin(rr) + 0.7152 * toLin(gg) + 0.0722 * toLin(bb);
+
+  // Target relative luminance <= 0.165 (>= 5.2:1 on white, >= 3.9:1 on warm parchment/Win95 grey)
+  const currentLum = lum(r, g, b);
+  if (currentLum <= 0.165) return norm;
+
+  // Binary-search a saturation-preserving scale factor so hue stays vivid instead of muddy grey
+  let lo = 0.15;
+  let hi = 0.96;
+  for (let i = 0; i < 10; i++) {
+    const mid = (lo + hi) / 2;
+    const sr = Math.round(r * mid);
+    const sg = Math.round(g * mid);
+    const sb = Math.round(b * mid);
+    if (lum(sr, sg, sb) > 0.165) {
+      hi = mid;
+    } else {
+      lo = mid;
+    }
+  }
+  r = Math.max(0, Math.min(255, Math.round(r * lo)));
+  g = Math.max(0, Math.min(255, Math.round(g * lo)));
+  b = Math.max(0, Math.min(255, Math.round(b * lo)));
+  const toHex = (v: number) => v.toString(16).padStart(2, '0').toUpperCase();
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+/**
+ * Returns CSS custom properties consumed by the `.tribute-ink` class so tribute names
+ * keep their exact luminous color on dark themes and automatically deepen for crisp
+ * readability on light themes.
+ */
+export function getTributeInkStyle(
+  hex?: string | null
+): Record<string, string> | undefined {
+  const norm = normalizeTributeColor(hex);
+  if (!norm) return undefined;
+  return {
+    '--tribute-ink-dark': norm,
+    '--tribute-ink-light': darkenHexForLightTheme(norm),
+  };
+}
+

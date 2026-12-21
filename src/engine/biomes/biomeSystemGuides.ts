@@ -104,14 +104,15 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   arctic_station: {
-    systemTitle: 'The Thing — Hidden Assimilation & Blood-Test Paranoia',
+    systemTitle: 'The Thing — Infiltration, Blood-Test Ledger, Sabotage, Quarantine & Blackout Endgame',
     summary:
-      'A shape-shifting alien organism silently replaces fallen or ambushed tributes at the Antarctic outpost, fueling mounting paranoia.',
+      'Shapeshifting Things secretly operate like normal tributes with a persistent magenta glow on the Live Arena Map while paranoid survivors band together with no team size cap, run blood-test ledgers, guard station subsystems, quarantine suspects, and hunt escaped monsters until a power-killing Final Event.',
     mechanics: [
-      'One tribute starts secretly infected (or becomes Patient Zero early), blending into alliances while waiting for isolated targets.',
-      'Assimilated tributes can secretly ambush and convert lone targets or sabotage camps while maintaining normal appearances until exposed.',
-      'Survivors with high Intelligence can run heated-wire Blood Tests to unmask a hidden Thing, triggering desperate flamethrower showdowns.',
-      'Assimilated tributes are highlighted with a distinct magenta indicator on live map/log views when revealed.',
+      'Covert Infiltrators & Persistent Map Glow: Unexposed Things act like normal tributes—affected by events and drawn to the Generator Compound in the Final Event—except solo Things skip random encounters and food/water hunting while constantly seeking teams to join.',
+      'Unlimited Alliances & Verified-Human Blood-Test Ledger: Tributes are far less likely to fight or flee and can form uncapped alliances (even uniting all living survivors until the Final Event). Passing a heated-wire blood test marks a tribute Verified Human for 2 days, lowering paranoia against them while spotlighting uncleared stragglers.',
+      'Station Subsystems & Covert Sabotage: Hidden Things can sabotage the Blood Bank (degrading blood-test accuracy), Comms Array (spiking station-wide paranoia), Sector Heat (freezing sectors to force teams to split up), or Generator Fuel (triggering an early blackout Final Event if drained to 0%).',
+      'Evidence Trails, Quarantine Lockdowns & Escaped Thing Hazards: Assimilation and sabotage leave physical clues (shredded parkas, frost-free breath, slashed blood bags) that high-INT tributes can uncover to trigger group blood tests. Large teams can tie up suspects in Quarantine—risking a violent Thing breakout or leaving innocent captives exposed. Exposed Things that win their fight stop being tracked as tributes yet roam outer sectors as wandering ambush hazards.',
+      'Total Blackout & Final-Two Cold Standoff: Every Final Event kills outpost power and fractures any unified team (except at most one bonded pair). When two remain, they decide whether to attack out of paranoia or sit in the freezing dark—granting two human survivors Gamemaker extraction, or handing victory to a hidden Thing waiting for the last human to freeze.',
     ],
   },
   capitol_city: {

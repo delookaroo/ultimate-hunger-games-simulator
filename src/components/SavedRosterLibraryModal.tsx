@@ -25,6 +25,7 @@ import {
   TributesPerDistrict,
 } from '../engine/types';
 import { TributeAvatar } from './TributeAvatar';
+import { getTributeInkStyle } from '../engine/tributeColors';
 
 interface SavedRosterLibraryModalProps {
   open: boolean;
@@ -435,8 +436,14 @@ export const SavedRosterLibraryModal: React.FC<SavedRosterLibraryModalProps> = (
                               showFallback
                             />
                             <span
-                              className="truncate max-w-[110px]"
-                              style={t.nameColor ? { color: t.nameColor } : undefined}
+                              className={`truncate max-w-[110px] ${
+                                t.nameColor ? 'tribute-ink' : ''
+                              }`}
+                              style={
+                                t.nameColor
+                                  ? (getTributeInkStyle(t.nameColor) as React.CSSProperties)
+                                  : undefined
+                              }
                             >
                               {t.name}
                             </span>

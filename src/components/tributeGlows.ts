@@ -117,7 +117,7 @@ export const GLOW_PALETTE: Record<TributeGlowColor, GlowPaletteDef> = {
   },
   thing: {
     id: 'thing',
-    label: 'Assimilated by The Thing',
+    label: 'Assimilated Thing',
     shortLabel: 'Thing',
     hex: '#D946EF',
     brightHex: '#E879F9',
@@ -666,14 +666,33 @@ export function buildPageTributeGlowMap(
 
 /**
  * Builds the Start-of-Phase glow map: NO activity highlights except orange (`arena_event`)
- * for tributes who are immediately caught in an arena event at the start of the page.
+ * for tributes who are immediately caught in an arena event at the start of the page,
+ * plus persistent magenta (`thing`) for living unexposed Things so they always glow on the Arena Map.
  */
 export function buildStartOfPhaseGlowMap(
   page: SimulationPage
 ): Map<string, TributeGlowColor[]> {
-  const result = new Map<string, TributeGlowColor[]>();
+  const byId = new Map<string, Set<TributeGlowColor>>();
+  const addColor = (tid: string, color: TributeGlowColor) => {
+    let set = byId.get(tid);
+    if (!set) {
+      set = new Set<TributeGlowColor>();
+      byId.set(tid, set);
+    }
+    set.add(color);
+  };
   for (const tid of page.startOrangeEventTributeIds ?? []) {
-    result.set(tid, ['arena_event']);
+    addColor(tid, 'arena_event');
+  }
+  const startRoster = page.startRosterSnapshot ?? page.rosterSnapshot;
+  for (const snap of startRoster) {
+    if (snap.isAssimilatedThing && snap.alive) {
+      addColor(snap.id, 'thing');
+    }
+  }
+  const result = new Map<string, TributeGlowColor[]>();
+  for (const [tid, set] of byId.entries()) {
+    result.set(tid, GLOW_ORDER.filter((c) => set.has(c)));
   }
   return result;
 }
@@ -730,7 +749,7 @@ export function getCardGlowPresentation(
   const tintStops = colors
     .map((c) =>
       c === 'death'
-        ? 'rgba(0, 0, 0, 0.42)'
+        ? 'rgba(15, 23, 42, 0.24)'
         : `rgba(${GLOW_PALETTE[c].rgb}, 0.14)`
     )
     .join(', ');

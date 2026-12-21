@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { getTributeInkStyle } from '../engine/tributeColors';
 
 interface TributeAvatarProps {
   src?: string;
@@ -52,9 +53,10 @@ export const TributeAvatar: React.FC<TributeAvatarProps> = ({
   }, [src]);
 
   const effectiveColor = !grayscale && nameColor ? nameColor : undefined;
+  const inkStyle = effectiveColor ? getTributeInkStyle(effectiveColor) : undefined;
   const fallbackStyle: React.CSSProperties = {
     ...(effectiveColor
-      ? { color: effectiveColor, borderColor: effectiveColor }
+      ? { borderColor: effectiveColor, ...(inkStyle as React.CSSProperties) }
       : {}),
     ...style,
   };
@@ -70,8 +72,8 @@ export const TributeAvatar: React.FC<TributeAvatarProps> = ({
         aria-hidden="true"
         style={fallbackStyle}
         className={`${SIZE_CLASSES[size]} ${FALLBACK_TEXT_CLASSES[size]} rounded-full inline-flex items-center justify-center font-mono font-bold tracking-tight border border-[#2A3441] shrink-0 bg-[#131920] text-[#CBD5E1] select-none ${
-          grayscale ? 'grayscale opacity-65' : ''
-        } ${className}`}
+          inkStyle ? 'tribute-ink' : ''
+        } ${grayscale ? 'grayscale opacity-65' : ''} ${className}`}
       >
         {getInitials(name)}
       </span>

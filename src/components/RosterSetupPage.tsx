@@ -95,6 +95,7 @@ import {
 } from '../engine/tributeFile';
 import { TributeAvatar } from './TributeAvatar';
 import { TributeMasteryIcons } from './TributeMasteryIcons';
+import { getTributeInkStyle } from '../engine/tributeColors';
 import { generateBalancedStats } from './TributeModal';
 import {
   TRIBUTE_BADGE_MAP,
@@ -4523,10 +4524,12 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-1.5 min-w-0">
                                 <span
-                                  className="text-sm font-semibold text-[#F8FAFC] truncate"
+                                  className={`text-sm font-semibold text-[#F8FAFC] truncate ${
+                                    t.isEdited && t.nameColor ? 'tribute-ink' : ''
+                                  }`}
                                   style={
                                     t.isEdited && t.nameColor
-                                      ? { color: t.nameColor }
+                                      ? (getTributeInkStyle(t.nameColor) as React.CSSProperties)
                                       : undefined
                                   }
                                 >

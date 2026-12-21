@@ -22,6 +22,10 @@ import {
   isBloodOathPair,
 } from './dynamicDramaEngine';
 import {
+  getEffectiveTeamSizeCap,
+  isUnexposedThing,
+} from './specialBiomeSystems';
+import {
   addFoodToTribute,
   addWaterToTribute,
   dissolveTeamIfSingle,
@@ -945,7 +949,7 @@ export function applyPreGameRelationships(
   if (relations.length === 0) return;
   state.preGameRelationsApplied = true;
 
-  const teamCap = state.config.teamSizeCap;
+  const teamCap = getEffectiveTeamSizeCap(state);
 
   // 1. Apply rivals first so allies/couples checks can respect hatreds
   const rivalPairs: string[] = [];
@@ -1106,7 +1110,7 @@ export function formInitialTeams(state: EngineState): void {
   }
 
   const teamMult = state.config.teamOddsMultiplier;
-  const teamCap = state.config.teamSizeCap;
+  const teamCap = getEffectiveTeamSizeCap(state);
   if (teamMult <= 0 || teamCap <= 1) return;
 
   const allTributes = state.tributeOrder.map((id) => state.tributes[id]);
@@ -1124,10 +1128,11 @@ export function formInitialTeams(state: EngineState): void {
       : 1 / 4;
 
   // Odds of being on a team based on charisma: 0->20%, 1->35%, 2->50%, 3->65%, 4->80% (scaled by multiplier)
+  const arcticInitialBoost = state.config.arenaThemeId === 'arctic_station' ? 1.45 : 1;
   const teamPoolIds: string[] = [];
   for (const t of allTributes) {
     if (t.teamId) continue; // Already placed in a pre-game team
-    const chance = Math.min(1, (0.2 + t.initialCha * 0.15) * teamMult);
+    const chance = Math.min(1, (0.2 + t.initialCha * 0.15) * teamMult * arcticInitialBoost);
     if (rollChance(chance)) {
       teamPoolIds.push(t.id);
     }
@@ -1935,16 +1940,19 @@ export function canFormAlliance(
     allowFinalTwoSpareAlly?: boolean;
   }
 ): boolean {
-  if (state.config.teamOddsMultiplier <= 0 || state.config.teamSizeCap <= 1) {
+  const effectiveCap = getEffectiveTeamSizeCap(state);
+  if (state.config.teamOddsMultiplier <= 0 || effectiveCap <= 1) {
     return false;
   }
+  const allowAllSameTeamArctic =
+    state.config.arenaThemeId === 'arctic_station' && !state.finalEventOccurred;
   const livingIds = new Set(
     state.tributeOrder.filter((id) => state.tributes[id]?.alive)
   );
   const allowFinalTwoSpare = Boolean(
     options?.allowFinalTwoSpareAlly && livingIds.size === 2
   );
-  if (livingIds.size <= 2 && !allowFinalTwoSpare) return false;
+  if (livingIds.size <= 2 && !allowFinalTwoSpare && !allowAllSameTeamArctic) return false;
 
   // Expand any tribute belonging to an existing team (including 1-person camp/hunting subgroups)
   // so merging won't violate teamSizeCap or accidentally put all 3+ living tributes on one team.
@@ -1965,7 +1973,7 @@ export function canFormAlliance(
   const fullA = expandFullTeamIfMember(partyA, false);
   const fullB = expandFullTeamIfMember(partyB, Boolean(options?.detachSingleB));
 
-  if (fullA.length + fullB.length > state.config.teamSizeCap) return false;
+  if (fullA.length + fullB.length > effectiveCap) return false;
 
   const combinedLivingIds = new Set<string>();
   for (const a of fullA) {
@@ -1974,7 +1982,9 @@ export function canFormAlliance(
   for (const b of fullB) {
     if (b.alive) combinedLivingIds.add(b.id);
   }
-  if (!allowFinalTwoSpare && combinedLivingIds.size >= livingIds.size) return false;
+  if (!allowFinalTwoSpare && !allowAllSameTeamArctic && combinedLivingIds.size >= livingIds.size) {
+    return false;
+  }
 
   if (options?.allowHatedPersuasion) {
     return true;
@@ -2036,17 +2046,20 @@ export function canAttemptAllianceOffer(
     : getExpandedTeamParty(state, offeringParty);
   const expandedTarget = getExpandedTeamParty(state, targetParty);
   if (expandedOffering.length === 0 || expandedTarget.length === 0) return false;
-  if (expandedOffering.length + expandedTarget.length > state.config.teamSizeCap) {
+  const effectiveCap = getEffectiveTeamSizeCap(state);
+  const allowAllSameTeamArctic =
+    state.config.arenaThemeId === 'arctic_station' && !state.finalEventOccurred;
+  if (expandedOffering.length + expandedTarget.length > effectiveCap) {
     return false;
   }
   const livingIds = new Set(
     state.tributeOrder.filter((id) => state.tributes[id]?.alive)
   );
-  if (livingIds.size <= 2) return false;
+  if (livingIds.size <= 2 && !allowAllSameTeamArctic) return false;
   const combinedIds = new Set<string>();
   for (const m of expandedOffering) combinedIds.add(m.id);
   for (const m of expandedTarget) combinedIds.add(m.id);
-  if (combinedIds.size >= livingIds.size) return false;
+  if (!allowAllSameTeamArctic && combinedIds.size >= livingIds.size) return false;
 
   if (state.config.hatePersuasionPenaltiesEnabled === false) {
     return true;
@@ -3983,7 +3996,7 @@ function resolveSecretAffairStealthCheck(
       logs.push({
         id: nextId('log'),
         category: 'social',
-        text: `${witnessNames} ${pv(exposedBy, 'catches', 'catch')} ${partnerA.name} and ${partnerB.name} in a secret affair and ${pv(exposedBy, 'tries', 'try')} to expose them to ${unconvincedNames}, but ${pv(exposedBy, 'fails', 'fail')} to convince ${unconvincedPartners.length > 1 ? 'them' : getPronouns(unconvincedPartners[0]).obj}! ${unconvincedNames} now ${pv(unconvincedPartners, 'hates', 'hate')} ${witnessNames} for the accusation, while ${partnerA.name} and ${partnerB.name} despise ${witnessNames} for tattling.`,
+        text: `${witnessNames} ${pv(exposedBy, 'catches', 'catch')} ${partnerA.name} and ${partnerB.name} in a secret affair and ${pv(exposedBy, 'tries', 'try')} to expose them to ${unconvincedNames || 'their partners'}, but ${pv(exposedBy, 'fails', 'fail')} to convince ${unconvincedPartners.length === 1 ? getPronouns(unconvincedPartners[0]).obj : 'them'}! ${unconvincedNames || 'Their partners'} now ${pv(unconvincedPartners, 'hates', 'hate')} ${witnessNames} for the accusation, while ${partnerA.name} and ${partnerB.name} despise ${witnessNames} for tattling.`,
         involvedIds: [
           partnerA.id,
           partnerB.id,
@@ -6973,6 +6986,9 @@ export function getNightBetrayalChance(
   state?: EngineState
 ): number {
   if (betrayalMult <= 0) return 0;
+  // Unexposed Things infiltrate & assimilate rather than snapping out of human Thing-paranoia;
+  // quarantined captives cannot initiate a night betrayal while tied up
+  if (isUnexposedThing(actor) || (actor.arcticQuarantinedPhases ?? 0) > 0) return 0;
   const hateBetrayalBonusOn = state?.config.hateBetrayalBonusEnabled !== false;
   // Guaranteed night betrayal if on a team with someone who killed their romantic partner
   if (hateBetrayalBonusOn && getLoverKillersOnTeam(actor, teamMembers).length > 0) {
@@ -6985,9 +7001,11 @@ export function getNightBetrayalChance(
   ) {
     return 0;
   }
+  const isArcticParanoia = state?.config.arenaThemeId === 'arctic_station';
   const profile = getBetrayalProfile(actor, teamMembers, leaderId, state);
 
   if (
+    !isArcticParanoia &&
     profile.eff === 'good' &&
     !profile.fullBetrayalAllowed &&
     !profile.goodHasEvilLeader &&
@@ -7000,19 +7018,40 @@ export function getNightBetrayalChance(
   const neutralNormalBase = Math.max(0, (dayNumber - 1) * 0.005) * betrayalMult;
   let baseRaw: number;
   if (profile.eff === 'good') {
-    // When a Good tribute hates allies, scale betrayal odds by the fraction of hated allies
-    // relative to a Neutral tribute's normal betrayal odds (e.g., 50% hated => 0.5x neutral,
-    // 10% hated => 0.1x neutral). Keep neutral normal odds when motivated by an evil leader or cheater.
     baseRaw =
       profile.goodHasEvilLeader || profile.isOnTeamWithCheater
         ? neutralNormalBase
         : neutralNormalBase * profile.hatedRatio;
+    if (isArcticParanoia) {
+      baseRaw = Math.max(baseRaw, Math.max(0.025, dayNumber * 0.012) * betrayalMult);
+    }
   } else {
     const chancePerNight = profile.eff === 'neutral' ? 0.005 : 0.01;
     baseRaw =
       Math.max(0, (dayNumber - 1) * chancePerNight) *
       betrayalMult *
       profile.hatredScale;
+    if (isArcticParanoia) {
+      baseRaw = Math.max(baseRaw * 2.2, (profile.eff === 'evil' ? 0.075 : 0.045) * betrayalMult);
+    }
+  }
+  if (isArcticParanoia && state) {
+    const othersOnTeam = teamMembers.filter((m) => m.id !== actor.id && m.alive);
+    const clearedRatio =
+      othersOnTeam.length > 0
+        ? othersOnTeam.filter(
+            (m) =>
+              m.arcticClearedUntilDay !== undefined &&
+              m.arcticClearedUntilDay >= dayNumber
+          ).length / othersOnTeam.length
+        : 0;
+    // Verified-Human Blood-Test Ledger calms paranoia against cleared teammates!
+    baseRaw *= 1 - clearedRatio * 0.65;
+    const sys = state.arcticStationSystems;
+    if (sys) {
+      if (!sys.commsIntact) baseRaw *= 1.35;
+      if (sys.unheatedSectors.some((u) => u.loc === actor.location)) baseRaw *= 1.2;
+    }
   }
   const adjustedBase =
     profile.isOnTeamWithCheater && profile.eff !== 'good' ? baseRaw * 2 : baseRaw;
@@ -7886,6 +7925,21 @@ export function processNightBetrayalForTeam(
             state
           );
       if (betrayalChance <= 0 || !rollChance(betrayalChance)) continue;
+
+      if (state.config.arenaThemeId === 'arctic_station' && !isUnexposedThing(actor)) {
+        const suspectNames = currentMembers
+          .filter((m) => m.id !== actor.id)
+          .slice(0, 2)
+          .map((m) => m.name)
+          .join(' or ');
+        logs.push({
+          id: nextId('log'),
+          category: 'betrayal',
+          text: `Consumed by Outpost 31 paranoia in the dark, ${actor.name} snaps—convinced ${suspectNames || 'a teammate'} has been replaced by a Thing and deciding to strike first!`,
+          involvedIds: [actor.id],
+          betrayerIds: [actor.id],
+        });
+      }
 
       const actorLogStartIdx = logs.length;
       const actorBetrayalStartIdx = state.betrayalHistory.length;

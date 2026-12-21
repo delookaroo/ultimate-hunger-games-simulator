@@ -121,6 +121,10 @@ import {
   removeTributeFromActiveRomance,
 } from './teamsAndSocial';
 import {
+  getEffectiveTeamSizeCap,
+  isSoloUnexposedThing,
+} from './specialBiomeSystems';
+import {
   EncounterDecision,
   EncounterDecisionOdds,
   canUseWeapon,
@@ -1213,12 +1217,15 @@ export function getAlliancePersuasionProbability(
   const livingPersuaders = getFullTeamSize(persuaderParty, presentOnly);
   const livingTargets = getFullTeamSize(targetParty, false);
   const totalLiving = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
+  const effectiveCap = getEffectiveTeamSizeCap(state);
+  const allowAllSameTeamArctic =
+    state.config.arenaThemeId === 'arctic_station' && !state.finalEventOccurred;
   if (
     livingPersuaders === 0 ||
     livingTargets === 0 ||
-    totalLiving <= 2 ||
-    livingPersuaders + livingTargets > state.config.teamSizeCap ||
-    livingPersuaders + livingTargets >= totalLiving
+    (totalLiving <= 2 && !allowAllSameTeamArctic) ||
+    livingPersuaders + livingTargets > effectiveCap ||
+    (!allowAllSameTeamArctic && livingPersuaders + livingTargets >= totalLiving)
   ) {
     return 0;
   }
@@ -1241,10 +1248,14 @@ export function getAlliancePersuasionProbability(
     findLifeDebtBetweenParties(targetParty, persuaderParty) !== null ||
     findLifeDebtBetweenParties(persuaderParty, targetParty) !== null;
   const effectiveCha = persuaderLeader.cha + sizeAdvantage + (hasLifeDebt ? 3 : 0);
-  const baseProb = getPersuasionProbability(
+  let baseProb = getPersuasionProbability(
     effectiveCha,
     state.config.persuasionRateMultiplier
   );
+  if (allowAllSameTeamArctic) {
+    // Arctic Horror Station: survivors are much more likely to accept alliances against the cold & Things
+    baseProb = Math.min(0.95, Math.max(0.68, baseProb * 2.2));
+  }
   const itemOffer = findOfferableCriticalItemForAlliance(
     state,
     persuaderParty,
@@ -3043,7 +3054,7 @@ export function resolvePendingSpares(
           ? getTeamMembers(state, decider.teamId)
           : [decider];
       const canAlly =
-        winnerGroup.length < state.config.teamSizeCap &&
+        winnerGroup.length < getEffectiveTeamSizeCap(state) &&
         canFormAlliance(state, winnerGroup, [loser], {
           detachSingleB: true,
           allowFinalTwoSpareAlly: winnerGroup.length === 1,
@@ -3248,7 +3259,7 @@ export function resolvePendingSpares(
       } else {
         const spareHateConflict =
           !canAlly &&
-          winnerGroup.length < state.config.teamSizeCap &&
+          winnerGroup.length < getEffectiveTeamSizeCap(state) &&
           canFormAlliance(state, winnerGroup, [loser], {
             detachSingleB: true,
             ignoreHate: true,
@@ -4701,10 +4712,13 @@ function tryPreCombatDefection(
     );
     const enemyHater = pickPriorityHater([...biggerFullTeam, ...acceptedDefectors], defector);
     const enemyTeamCount = biggerFullTeam.length + acceptedDefectors.length;
+    const effectiveCap = getEffectiveTeamSizeCap(state);
+    const allowAllSameTeamArctic =
+      state.config.arenaThemeId === 'arctic_station' && !state.finalEventOccurred;
     const capAllows =
-      state.config.teamSizeCap > 1 &&
-      enemyTeamCount + 1 <= state.config.teamSizeCap &&
-      enemyTeamCount + 1 < livingCount;
+      effectiveCap > 1 &&
+      enemyTeamCount + 1 <= effectiveCap &&
+      (allowAllSameTeamArctic || enemyTeamCount + 1 < livingCount);
 
     if (defectHateStatus.blockedByAbsentLeaderLoverMurder) {
       const regularLeader = defectHateStatus.targetTeamLeader;
@@ -5354,7 +5368,11 @@ export function resolveTeamVsTeamCombat(
           getEffectiveEncounterCourage(selfLead),
           canRun,
           canPersuade,
-          hateAttemptMult
+          hateAttemptMult,
+          {
+            arcticCoop: state.config.arenaThemeId === 'arctic_station' && !state.finalEventOccurred,
+            isSoloThing: selfSide.length === 1 && isSoloUnexposedThing(selfSide[0]),
+          }
         );
         if (decision === 'run' && vendettaCtx?.highStakesVendetta && rollChance(0.6)) {
           return 'fight';
@@ -7040,7 +7058,11 @@ export function resolveCornucopiaFight(
           getEffectiveEncounterCourage(selfLeader),
           canRun,
           partyCanPersuade,
-          grudgeScale
+          grudgeScale,
+          {
+            arcticCoop: state.config.arenaThemeId === 'arctic_station' && !state.finalEventOccurred,
+            isSoloThing: selfSide.length === 1 && isSoloUnexposedThing(selfSide[0]),
+          }
         );
         if (
           decision === 'fight' &&
@@ -7825,6 +7847,11 @@ export function preRollRandomEncounter(
         gamemakerForced: true,
       };
     }
+  }
+
+  // Solo unexposed Things do NOT do random encounters (only when on a team to keep up appearances)
+  if (party.length === 1 && isSoloUnexposedThing(party[0])) {
+    return { occurred: false, isGood: false };
   }
 
   const theme = getArenaTheme(state.config.arenaThemeId);
@@ -13242,7 +13269,11 @@ export function resolveTributeEncounterForParty(
         getEffectiveEncounterCourage(leaderA),
         !noRunAllowed && !aHasVendetta,
         canPersuade,
-        aGrudgeScale
+        aGrudgeScale,
+        {
+          arcticCoop: state.config.arenaThemeId === 'arctic_station' && !state.finalEventOccurred,
+          isSoloThing: livingParty.length === 1 && isSoloUnexposedThing(livingParty[0]),
+        }
       );
       if (
         sneakDecision === 'fight' &&
@@ -13939,7 +13970,11 @@ export function resolveTributeEncounterForParty(
           getEffectiveEncounterCourage(selfLeader),
           canRun,
           partyCanPersuade,
-          grudgeScale
+          grudgeScale,
+          {
+            arcticCoop: state.config.arenaThemeId === 'arctic_station' && !state.finalEventOccurred,
+            isSoloThing: selfParty.length === 1 && isSoloUnexposedThing(selfParty[0]),
+          }
         );
         if (
           decision === 'fight' &&

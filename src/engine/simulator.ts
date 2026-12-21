@@ -43,18 +43,21 @@ import {
 } from './arenaThemes';
 import { getBiomeCatalogMeta, getSuperpowerModeForBiome } from './biomes/biomeCatalog';
 import {
+  ArcticThingPhaseCallbacks,
   GuestKaijuDef,
   KAIJU_THREAT_LABEL,
   addGodzillaNuclearCharge,
   applyGodzillaFinalEventOutcome,
   applyTokyoDistrictDestruction,
   assignSuperpowersAndBuildPage,
+  buildArcticStationSummary,
   buildKaijuLedgerSnapshot,
   dropKaijuClashRelic,
   ensureGodzillaResultsEpilogue,
   getKaijuClashConfig,
   initArcticThingIfNeeded,
   initGodzillaEcosystem,
+  isSoloUnexposedThing,
   moveGodzillaAndGuestKaiju,
   pickGodzillaKaijuArrival,
   processArcticThingPhase,
@@ -125,6 +128,7 @@ import {
   dissolveTeamIfSingle,
   distributeMeatLbsToParty,
   eatAndDrinkForTribute,
+  electNewTeamLeader,
   endDeferredRespectsAndFlush,
   endTeamRecord,
   finalizePendingCriticalDeaths,
@@ -147,6 +151,7 @@ import {
   processNightDonations,
   purifyPartyWaterIfFiltered,
   recordGoodDeed,
+  recordTeamMembershipEvent,
   resolvePendingMineExplosionsForLoc,
   resolveSoleSurvivorCriticalInjury,
   shareNightFoodAndWaterForTeam,
@@ -159,9 +164,11 @@ import {
   attemptDayCampSupplyTheftBetrayal,
   buildBetrayalContextNote,
   buildBetrayalTeamAftermath,
+  canFormAlliance,
   finalizeBetrayalAllyKillBadDeeds,
   formInitialTeams,
   isInRomanceWith,
+  mergePartiesIntoTeam,
   processNightApologiesForTeam,
   processNightBetrayalForTeam,
   processNightBreakupsForTributes,
@@ -461,15 +468,18 @@ function getCornucopiaMoveChance(
 }
 
 function getActiveParties(state: EngineState): TributeState[][] {
-  const seenTeams = new Set<string>();
+  const seenTeamLocs = new Set<string>();
   const parties: TributeState[][] = [];
   for (const id of state.tributeOrder) {
     const t = state.tributes[id];
     if (!t.alive) continue;
     if (t.teamId && state.teams[t.teamId]) {
-      if (!seenTeams.has(t.teamId)) {
-        seenTeams.add(t.teamId);
-        const members = getTeamMembers(state, t.teamId);
+      const teamLocKey = `${t.teamId}::${t.location}`;
+      if (!seenTeamLocs.has(teamLocKey)) {
+        seenTeamLocs.add(teamLocKey);
+        const members = getTeamMembers(state, t.teamId).filter(
+          (m) => m.location === t.location
+        );
         if (members.length > 0) parties.push(members);
       }
     } else {
@@ -482,21 +492,31 @@ function getActiveParties(state: EngineState): TributeState[][] {
 function setPartyLocation(
   state: EngineState,
   party: TributeState[],
-  loc: LocationId
+  loc: LocationId,
+  options?: { onlyPartyMembers?: boolean }
 ): void {
   const targetLoc: LocationId = state.finalEventOccurred ? 'cornucopia' : loc;
+  const originLoc = party[0]?.location;
   const teamIds = new Set<string>();
   for (const m of party) {
-    if (m.alive) setTributeLocation(m, targetLoc);
+    if (m.alive) {
+      if (!state.finalEventOccurred && (m.arcticQuarantinedPhases ?? 0) > 0) continue;
+      setTributeLocation(m, targetLoc);
+    }
     if (m.teamId) teamIds.add(m.teamId);
   }
+  if (options?.onlyPartyMembers) return;
   for (const teamId of teamIds) {
     const team = state.teams[teamId];
     if (team) {
       team.location = targetLoc;
       for (const memberId of team.memberIds) {
         const mem = state.tributes[memberId];
-        if (mem && mem.alive) setTributeLocation(mem, targetLoc);
+        if (!mem || !mem.alive) continue;
+        if (!state.finalEventOccurred && (mem.arcticQuarantinedPhases ?? 0) > 0) continue;
+        // Only relocate teammates who were actually in the same starting location as the moving party
+        if (!state.finalEventOccurred && originLoc && mem.location !== originLoc) continue;
+        setTributeLocation(mem, targetLoc);
       }
     }
   }
@@ -852,7 +872,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
   const earlyPodiumAfterOne: TributeState[] = [];
   for (const id of state.tributeOrder) {
     const t = state.tributes[id];
-    if (t && t.alive && rollChance(0.005)) {
+    if (t && t.alive && !(t.isAssimilatedThing && !t.thingExposed) && rollChance(0.005)) {
       if (rollChance(0.5)) {
         earlyPodiumBeforeOne.push(t);
       } else {
@@ -1440,6 +1460,294 @@ function ensureVictorAnnouncementLogged(
   });
 }
 
+function buildArcticThingCallbacks(state: EngineState): ArcticThingPhaseCallbacks {
+  const detachTributeCleanly = (
+    tribute: TributeState,
+    phaseLabel: string,
+    reason: string
+  ): void => {
+    const teamId = tribute.teamId;
+    if (!teamId || !state.teams[teamId]) {
+      tribute.teamId = null;
+      return;
+    }
+    const team = state.teams[teamId];
+    const others = getTeamMembers(state, teamId).filter((m) => m.id !== tribute.id);
+    team.memberIds = team.memberIds.filter((id) => id !== tribute.id);
+    tribute.teamId = null;
+    recordTeamMembershipEvent(state, teamId, 'left', [tribute], phaseLabel, reason);
+    if (others.length === 0) {
+      delete state.teams[teamId];
+      endTeamRecord(state, teamId, phaseLabel, reason);
+    } else {
+      if (team.leaderId === tribute.id && others.length >= 2) {
+        electNewTeamLeader(state, team);
+      }
+      dissolveTeamIfSingle(state, teamId, phaseLabel, reason);
+    }
+  };
+
+  return {
+    killAndRecord: (victim, cause, killer, pl, targetLogs) =>
+      killTribute(state, victim, cause, pl, targetLogs, killer?.id),
+    untrackExposedThing: (thing, reason, pl) => {
+      detachTributeCleanly(thing, pl, 'exposed as a Thing and broke away from the roster');
+      if (thing.inTreeStandoffId) {
+        clearTreeStandoff(state, thing.inTreeStandoffId);
+      }
+      // Clear any active romances referencing this untracked monster
+      const oldLovers = Array.from(
+        new Set([...(thing.loverIds ?? []), ...(thing.loverId ? [thing.loverId] : [])])
+      );
+      for (const partnerId of oldLovers) {
+        const partner = state.tributes[partnerId];
+        if (partner) {
+          partner.loverIds = (partner.loverIds ?? []).filter((id) => id !== thing.id);
+          if (partner.loverId === thing.id) {
+            partner.loverId = partner.loverIds[0] ?? null;
+          }
+        }
+      }
+      thing.loverIds = [];
+      thing.loverId = null;
+      thing.alive = false;
+      thing.isInfiltratorThing = false;
+      thing.thingExposed = true;
+      thing.thingUntracked = true;
+      thing.pendingCriticalDeath = false;
+      thing.pendingCriticalDeathIsSuicide = false;
+      thing.pendingMineExplosion = false;
+      const order = state.deathLog.length + 1;
+      thing.deathOrder = order;
+      thing.causeOfDeath = reason;
+      thing.deathPhaseLabel = pl;
+      thing.killedById = null;
+      thing.bodyInaccessible = true;
+      state.deathLog.push({
+        tributeId: thing.id,
+        name: thing.name,
+        district: thing.district,
+        avatarUrl: thing.avatarUrl,
+        causeOfDeath: reason,
+        phaseLabel: pl,
+        order,
+        location: thing.location,
+        criticalInjuries: [],
+        killerId: null,
+        killerName: null,
+      });
+    },
+    joinTeam: (soloThing, targetParty, pl, reason) => {
+      const livingTarget = targetParty.filter((t) => t.alive && t.id !== soloThing.id);
+      if (!soloThing.alive || livingTarget.length === 0) return false;
+      if (!canFormAlliance(state, livingTarget, [soloThing])) return false;
+      setTributeLocation(soloThing, livingTarget[0].location);
+      mergePartiesIntoTeam(state, livingTarget, [soloThing], undefined, pl, reason);
+      return true;
+    },
+    removeFromTeam: (tribute, pl, reason) => {
+      detachTributeCleanly(tribute, pl, reason);
+    },
+    addParanoiaGrudge: (accuser, target) => {
+      addHate(accuser, target, 'unbelieved_accusation', 'suspecting them of being a Thing');
+      addHate(target, accuser, 'unbelieved_accusation', 'being falsely accused of being a Thing');
+    },
+  };
+}
+
+function resolveArcticFinalTwo(
+  state: EngineState,
+  tA: TributeState,
+  tB: TributeState,
+  logs: LogEntry[],
+  phaseLabel: string
+): boolean {
+  const aIsThing = Boolean(tA.isAssimilatedThing);
+  const bIsThing = Boolean(tB.isAssimilatedThing);
+
+  if (aIsThing && bIsThing) {
+    state.gameOver = true;
+    state.victorIds = [];
+    state.arcticStationOutcome = 'thing_victory';
+    state.victoryMessage =
+      `THE THING WINS! Only assimilated organisms (${tA.name} and ${tB.name}) remain amid the dead, powerless ruins of Outpost 31. No human survived to be extracted.`;
+    logs.push({
+      id: nextId('log'),
+      category: 'arena',
+      text: `THE THING CLAIMS OUTPOST 31! Only assimilated imitations (${tA.name} and ${tB.name}) remain in the dark, powerless compound — humanity has been completely eradicated.`,
+      involvedIds: [tA.id, tB.id],
+    });
+    return true;
+  }
+
+  // Break any remaining shared team before the standoff decision
+  if (tA.teamId && tA.teamId === tB.teamId && state.teams[tA.teamId]) {
+    const oldId = tA.teamId;
+    delete state.teams[oldId];
+    endTeamRecord(state, oldId, phaseLabel, 'dissolved in the powerless final standoff');
+  }
+  tA.teamId = null;
+  tB.teamId = null;
+
+  const badBloodReasons = getFinalTwoBadBloodReasons(state, tA, tB);
+  const hasBadBlood = badBloodReasons.length > 0;
+  const areLovers = isInRomanceWith(tA, tB);
+  const areBloodOath =
+    (tA.bloodOathPartnerId === tB.id || tB.bloodOathPartnerId === tA.id) && !hasBadBlood;
+
+  // Decide for each survivor whether they choose to sit down in the cold and wait, or snap out of paranoia and attack.
+  // An unexposed Thing ALWAYS calmly chooses to sit in the cold and wait for the human to freeze (only fighting back if attacked).
+  const decideSitOut = (self: TributeState): boolean => {
+    if (self.isAssimilatedThing) return true;
+    if (areLovers && !hasBadBlood) return rollChance(0.84);
+    if (areBloodOath) return rollChance(0.78);
+    if (hasBadBlood) return rollChance(0.14);
+    const effM = getEffectiveMorality(self);
+    let sitChance = effM === 'good' ? 0.68 : effM === 'neutral' ? 0.56 : 0.3;
+    if (self.insanityPoints >= Math.max(2, self.insanityThreshold - 1)) {
+      sitChance -= 0.14;
+    }
+    return rollChance(Math.max(0.1, Math.min(0.88, sitChance)));
+  };
+
+  const aSits = decideSitOut(tA);
+  const bSits = decideSitOut(tB);
+
+  logs.push({
+    id: nextId('log'),
+    category: 'arena',
+    text: `FINAL TWO IN THE DARK — With the generators dead and Outpost 31 plunging toward -90°C, ${tA.name} and ${tB.name} face each other through drifting frost, forced to decide whether to attack out of paranoia or lower their weapons and wait out the cold together.`,
+    involvedIds: [tA.id, tB.id],
+  });
+
+  if (aSits && bSits) {
+    if (!aIsThing && !bIsThing) {
+      logs.push({
+        id: nextId('log'),
+        category: 'romance',
+        text: `Neither ${tA.name} nor ${tB.name} pulls the trigger. Exhausted and shivering in the pitch-black ruins of the Main Generator Compound, they sit down in the freezing snow side by side to wait for the end — both fully human. Detecting no Thing left among them, Gamemaker extraction hovercrafts pierce the storm just in time to pull BOTH survivors from the dead outpost!`,
+        involvedIds: [tA.id, tB.id],
+      });
+      state.gameOver = true;
+      state.victorIds = [tA.id, tB.id];
+      state.arcticStationOutcome = 'two_victors';
+      state.victoryMessage = `TWO HUMAN VICTORS! ${tA.name} (District ${tA.district}) and ${tB.name} (District ${tB.district}) refused to kill each other in the dead dark of Outpost 31 and were extracted together by the Gamemakers!`;
+      return true;
+    } else {
+      const human = aIsThing ? tB : tA;
+      const thing = aIsThing ? tA : tB;
+      const hp = getPronouns(human);
+      const tp = getPronouns(thing);
+      logs.push({
+        id: nextId('log'),
+        category: 'arena',
+        text: `${human.name} lowers ${hp.poss} weapon and sits down in the freezing dark beside ${thing.name}, choosing to wait out the end rather than give in to paranoia. ${thing.name} sits motionless across from ${hp.obj}, breath never fogging in the subzero air — silently waiting as ${human.name} slowly freezes to death before claiming the dead outpost alone.`,
+        involvedIds: [human.id, thing.id],
+      });
+      killTribute(
+        state,
+        human,
+        `froze to death waiting in the dark beside an unexposed Thing (${thing.name})`,
+        phaseLabel,
+        logs,
+        thing.id
+      );
+      state.gameOver = true;
+      state.victorIds = [];
+      state.arcticStationOutcome = 'thing_victory';
+      state.victoryMessage = `THE THING WINS! ${human.name} chose to sit out the cold beside ${thing.name}, never realizing ${tp.subj} was an unexposed Thing. The organism simply waited for the last human to freeze to death.`;
+      return true;
+    }
+  }
+
+  // At least one human snaps out of paranoia and attacks!
+  const attackers = [
+    ...(!aSits ? [tA] : []),
+    ...(!bSits ? [tB] : []),
+  ];
+  const attackerNames = formatTributeNames(attackers);
+  logs.push({
+    id: nextId('log'),
+    category: 'combat',
+    text:
+      attackers.length === 2
+        ? `Paranoia wins out in the freezing dark — ${tA.name} and ${tB.name} both lunge at each other, certain the other cannot be human!`
+        : `Paranoia overwhelms ${attackerNames} in the pitch-black ruins — refusing to sit beside a possible monster, ${attackerNames} ${attackers.length === 1 ? 'attacks' : 'attack'}!`,
+    involvedIds: [tA.id, tB.id],
+  });
+
+  // If either combatant is an unexposed Thing, its cover breaks in the desperate final duel!
+  if (aIsThing || bIsThing) {
+    const thing = aIsThing ? tA : tB;
+    thing.isInfiltratorThing = false;
+    thing.thingExposed = true;
+    logs.push({
+      id: nextId('log'),
+      category: 'arena',
+      text: `THE MASK SPLITS! Under attack in the blacked-out compound, ${thing.name}'s human disguise tears open into a shrieking mass of alien tendrils for the final duel!`,
+      involvedIds: [tA.id, tB.id],
+    });
+  }
+
+  let duelRounds = 0;
+  while (tA.alive && tB.alive && duelRounds < 25) {
+    duelRounds += 1;
+    resolveTeamVsTeamCombat(state, [tA], [tB], logs, phaseLabel, {
+      skipEatingUnrecognizedNightlock: true,
+      disableSpares: true,
+    });
+    finalizePendingCriticalDeaths(state, logs, phaseLabel);
+  }
+
+  const remaining = [tA, tB].filter((t) => t.alive);
+  if (remaining.length === 0) {
+    state.gameOver = true;
+    state.victorIds = [];
+    state.arcticStationOutcome = 'no_victor';
+    state.victoryMessage =
+      'NO VICTOR — Both final survivors perished in the blacked-out ruins of Outpost 31. Only frozen silence remains.';
+    return true;
+  }
+
+  const sole = remaining[0];
+  if (sole.isAssimilatedThing) {
+    state.gameOver = true;
+    state.victorIds = [];
+    state.arcticStationOutcome = 'thing_victory';
+    state.victoryMessage = `THE THING WINS! ${sole.name} slaughtered the final human survivor amid the dead, powerless ruins of Outpost 31.`;
+    return true;
+  }
+
+  const injLimit = state.config.criticalInjuryLimit;
+  if (
+    injLimit !== null &&
+    sole.pendingCriticalDeath &&
+    sole.criticalInjuries.length >= injLimit
+  ) {
+    const saved = resolveSoleSurvivorCriticalInjury(state, sole, logs, phaseLabel);
+    if (!saved || !sole.alive) {
+      state.gameOver = true;
+      state.victorIds = [];
+      state.arcticStationOutcome = 'no_victor';
+      state.victoryMessage =
+        'NO VICTOR — The last human survivor succumbed to fatal injuries in the freezing dark of Outpost 31 before extraction could arrive.';
+      return true;
+    }
+  }
+
+  state.gameOver = true;
+  state.victorIds = [sole.id];
+  state.arcticStationOutcome = 'one_victor';
+  state.victoryMessage = `SOLE HUMAN VICTOR! ${sole.name} of District ${sole.district} survived the Outpost 31 nightmare and was extracted by Gamemaker hovercraft before the -90°C blackout claimed ${getPronouns(sole).obj}.`;
+  logs.push({
+    id: nextId('log'),
+    category: 'arena',
+    text: `GAMEMAKER EXTRACTION — With Outpost 31's power dead and temperatures plummeting toward -90°C, a Gamemaker rescue craft descends through the blizzard to extract sole human survivor ${sole.name} from the frozen ruins.`,
+    involvedIds: [sole.id],
+  });
+  return true;
+}
+
 function checkSameTeamOrEndgame(
   state: EngineState,
   logs: LogEntry[],
@@ -1465,6 +1773,219 @@ function checkSameTeamOrEndgame(
       return true;
     }
     return false;
+  }
+
+  // Arctic Horror Station (The Thing): dedicated endgame rules!
+  if (state.config.arenaThemeId === 'arctic_station') {
+    if (living.length === 0) {
+      state.gameOver = true;
+      state.victorIds = [];
+      state.arcticStationOutcome = 'no_victor';
+      state.victoryMessage =
+        'NO VICTOR — Every tribute at Outpost 31 has perished beneath the polar blackout. Only silence remains on the ice.';
+      return true;
+    }
+
+    // If ONLY Things remain alive (1 or more), the Thing wins immediately!
+    if (living.every((t) => t.isAssimilatedThing)) {
+      state.gameOver = true;
+      state.victorIds = [];
+      state.arcticStationOutcome = 'thing_victory';
+      const thingNames = formatTributeNames(living);
+      state.victoryMessage = `THE THING WINS! Every human at Outpost 31 has been eliminated — only assimilated organism${living.length === 1 ? '' : 's'} (${thingNames}) remain.`;
+      logs.push({
+        id: nextId('log'),
+        category: 'arena',
+        text: `TOTAL ASSIMILATION — No human tributes remain alive at Outpost 31! Only ${thingNames} walk the ice in stolen flesh. THE THING WINS!`,
+        involvedIds: living.map((t) => t.id),
+      });
+      return true;
+    }
+
+    // Exactly 1 living tribute (guaranteed human since all-Thing check passed above)
+    if (living.length === 1) {
+      const sole = living[0];
+      const injLimit = state.config.criticalInjuryLimit;
+      if (
+        injLimit !== null &&
+        sole.pendingCriticalDeath &&
+        sole.criticalInjuries.length >= injLimit
+      ) {
+        const saved = resolveSoleSurvivorCriticalInjury(state, sole, logs, phaseLabel);
+        if (!saved || !sole.alive) {
+          state.gameOver = true;
+          state.victorIds = [];
+          state.arcticStationOutcome = 'no_victor';
+          state.victoryMessage =
+            'NO VICTOR — The last human survivor succumbed before extraction could reach Outpost 31.';
+          return true;
+        }
+      }
+      state.gameOver = true;
+      state.victorIds = [sole.id];
+      state.arcticStationOutcome = 'one_victor';
+      state.victoryMessage = state.arcticPowerOutage || state.finalEventOccurred
+        ? `SOLE HUMAN VICTOR! ${sole.name} of District ${sole.district} outlasted the Outpost 31 outbreak and was extracted by Gamemaker intervention from the powerless station!`
+        : `SOLE HUMAN VICTOR! ${sole.name} of District ${sole.district} is the sole human survivor and Victor of Outpost 31!`;
+      return true;
+    }
+
+    // Before the Final Event: all remaining tributes being on the same team (or 2 tributes remaining)
+    // does NOT end the game — the game keeps going because of the Thing threat!
+    if (!state.finalEventOccurred) {
+      return false;
+    }
+
+    // During / after the Final Event:
+    if (living.length === 2) {
+      return resolveArcticFinalTwo(state, living[0], living[1], logs, phaseLabel);
+    }
+
+    // 3+ living tributes during the Final Battle: if all are on one team (or same romance),
+    // paranoia shatters the alliance! At most ONE bonded pair (lovers or blood-oath allies) may stick together.
+    const arcticFirstTeam = living[0].teamId;
+    const arcticAllSameTeam =
+      arcticFirstTeam !== null && living.every((t) => t.teamId === arcticFirstTeam);
+    const arcticAllSameRomance =
+      living.length >= 2 &&
+      living.every((a) => living.every((b) => a.id === b.id || isInRomanceWith(a, b)));
+
+    if (!arcticAllSameTeam && !arcticAllSameRomance) return false;
+
+    state.inFinalePhase = true;
+    state.finalFightFormerAllyIds = living.map((t) => t.id);
+
+    // Find at most one bonded pair (lovers or blood-oath/protective-pact pair) who may stick together
+    let bondedPairIds: [string, string] | null = null;
+    if (!arcticAllSameRomance && rollChance(0.55)) {
+      const candidatePairs: Array<[TributeState, TributeState]> = [];
+      for (let i = 0; i < living.length; i++) {
+        for (let j = i + 1; j < living.length; j++) {
+          const a = living[i];
+          const b = living[j];
+          const isLoverPair = isInRomanceWith(a, b);
+          const isOathPair = a.bloodOathPartnerId === b.id || b.bloodOathPartnerId === a.id;
+          if (isLoverPair || isOathPair) {
+            candidatePairs.push([a, b]);
+          }
+        }
+      }
+      if (candidatePairs.length > 0) {
+        const picked = pickRandom(candidatePairs);
+        bondedPairIds = [picked[0].id, picked[1].id];
+      }
+    }
+
+    const bondedPairNames = bondedPairIds
+      ? `${state.tributes[bondedPairIds[0]].name} and ${state.tributes[bondedPairIds[1]].name}`
+      : null;
+
+    logs.push({
+      id: nextId('log'),
+      category: 'combat',
+      text: bondedPairNames
+        ? `PARANOIA SHATTERS THE ALLIANCE! Trapped in the blacked-out Main Generator Compound with the power dead, the final ${living.length} survivors (${formatTributeNames(living)}) fracture in terror — everyone turns on everyone else, with only ${bondedPairNames} refusing to abandon each other!`
+        : `PARANOIA SHATTERS THE ALLIANCE! Trapped in the pitch-black ruins of the Main Generator Compound with no power and no way to know who is still human, the final ${living.length} allies (${formatTributeNames(living)}) snap and turn on one another in a frantic every-tribute-for-themselves bloodbath!`,
+      involvedIds: living.map((l) => l.id),
+    });
+
+    if (arcticAllSameTeam && arcticFirstTeam && state.teams[arcticFirstTeam]) {
+      delete state.teams[arcticFirstTeam];
+      endTeamRecord(
+        state,
+        arcticFirstTeam,
+        phaseLabel,
+        'shattered by Outpost 31 final-battle paranoia'
+      );
+    }
+    for (const m of living) m.teamId = null;
+
+    const buildArcticBreakupFactions = (pool: TributeState[]): TributeState[][] => {
+      const used = new Set<string>();
+      const factions: TributeState[][] = [];
+      if (bondedPairIds) {
+        const p1 = pool.find((t) => t.id === bondedPairIds![0] && t.alive);
+        const p2 = pool.find((t) => t.id === bondedPairIds![1] && t.alive);
+        if (p1 && p2 && pool.length >= 3) {
+          factions.push([p1, p2]);
+          used.add(p1.id);
+          used.add(p2.id);
+        }
+      }
+      for (const t of pool) {
+        if (!t.alive || used.has(t.id)) continue;
+        used.add(t.id);
+        factions.push([t]);
+      }
+      return factions;
+    };
+
+    let remaining = [...living];
+    let rounds = 0;
+    while (remaining.length >= 3 && rounds < 40) {
+      rounds += 1;
+      if (remaining.every((t) => t.isAssimilatedThing)) break;
+      const activeRemaining = remaining.filter((t) => !isCriticallyIncapacitated(state, t));
+      const activeFactions = buildArcticBreakupFactions(activeRemaining);
+      if (activeFactions.length < 2) {
+        finalizePendingCriticalDeaths(state, logs, phaseLabel);
+        remaining = remaining.filter((t) => t.alive);
+        if (remaining.length >= 3 && remaining.every((t) => isCriticallyIncapacitated(state, t))) {
+          break;
+        }
+        continue;
+      }
+      const shuffledFactions = shuffle(activeFactions);
+      resolveTeamVsTeamCombat(state, shuffledFactions[0], shuffledFactions[1], logs, phaseLabel, {
+        skipEatingUnrecognizedNightlock: true,
+        disableSpares: rounds >= 8,
+      });
+      remaining = remaining.filter((t) => t.alive);
+    }
+
+    finalizePendingCriticalDeaths(state, logs, phaseLabel);
+    remaining = remaining.filter((t) => t.alive);
+
+    if (remaining.length === 0) {
+      state.gameOver = true;
+      state.victorIds = [];
+      state.arcticStationOutcome = 'no_victor';
+      state.victoryMessage =
+        'NO VICTOR — Paranoia consumed every last survivor in the powerless ruins of Outpost 31.';
+      return true;
+    }
+    if (remaining.every((t) => t.isAssimilatedThing)) {
+      state.gameOver = true;
+      state.victorIds = [];
+      state.arcticStationOutcome = 'thing_victory';
+      state.victoryMessage = `THE THING WINS! Only assimilated organism${remaining.length === 1 ? '' : 's'} (${formatTributeNames(remaining)}) survived the paranoid final collapse of Outpost 31.`;
+      return true;
+    }
+    if (remaining.length === 1) {
+      const sole = remaining[0];
+      const injLimit = state.config.criticalInjuryLimit;
+      if (
+        injLimit !== null &&
+        sole.pendingCriticalDeath &&
+        sole.criticalInjuries.length >= injLimit
+      ) {
+        const saved = resolveSoleSurvivorCriticalInjury(state, sole, logs, phaseLabel);
+        if (!saved || !sole.alive) {
+          state.gameOver = true;
+          state.victorIds = [];
+          state.arcticStationOutcome = 'no_victor';
+          state.victoryMessage =
+            'NO VICTOR — The last human survivor bled out in the freezing dark of Outpost 31 before Gamemaker extraction could arrive.';
+          return true;
+        }
+      }
+      state.gameOver = true;
+      state.victorIds = [sole.id];
+      state.arcticStationOutcome = 'one_victor';
+      state.victoryMessage = `SOLE HUMAN VICTOR! ${sole.name} of District ${sole.district} survived the paranoid final clash in the dead ruins of Outpost 31 and was extracted by Gamemaker hovercraft!`;
+      return true;
+    }
+    return resolveArcticFinalTwo(state, remaining[0], remaining[1], logs, phaseLabel);
   }
 
   if (living.length === 0) {
@@ -3964,6 +4485,14 @@ function runFinalEventAndBattle(
       category: 'arena',
       text: chosen.intro,
     });
+    if (state.config.arenaThemeId === 'arctic_station') {
+      state.arcticPowerOutage = true;
+      logs.push({
+        id: nextId('log'),
+        category: 'arena',
+        text: `TOTAL STATION BLACKOUT — Outpost 31's diesel generators sputter and die, plunging every corridor and the Main Generator Compound into -90°C pitch-blackness. Every survivor left in the dead station is doomed to freeze unless Gamemakers intervene to extract the final human victor(s).`,
+      });
+    }
     if (godzillaFinalFateLog) {
       logs.push({
         id: nextId('log'),
@@ -4127,7 +4656,11 @@ function runFinalEventAndBattle(
         .map((id) => state.tributes[id])
         .filter((t) => t.alive);
 
-      if (living.length <= 1) {
+      if (
+        living.length <= 1 ||
+        (state.config.arenaThemeId === 'arctic_station' &&
+          living.every((t) => t.isAssimilatedThing))
+      ) {
         tryFinalEventMercyKill();
         checkSameTeamOrEndgame(state, logs, 'The Final Battle');
         break;
@@ -4164,6 +4697,11 @@ function runFinalEventAndBattle(
 
       if (living.length === 2) {
         const [tA, tB] = living;
+        if (state.config.arenaThemeId === 'arctic_station') {
+          tryFinalEventMercyKill();
+          resolveArcticFinalTwo(state, tA, tB, logs, 'The Final Battle');
+          break;
+        }
         if (checkSameDistrictRuleForFinalTwo(state, tA, tB, logs)) {
           break;
         }
@@ -4459,6 +4997,88 @@ function handlePartyMovement(
         dest = pickRandom(fallbackOuter);
       }
     }
+  }
+
+  // Handle quarantined captives in Arctic Outpost 31:
+  // One guard group MUST stay behind with quarantined captives. If the group is large enough
+  // (4+ non-quarantined members), split off smaller patrol squads to relocate to other sectors;
+  // otherwise the whole group stays put until quarantine resolves.
+  const quarantinedMembers = living.filter((p) => (p.arcticQuarantinedPhases ?? 0) > 0);
+  if (quarantinedMembers.length > 0) {
+    const ableMembers = living.filter((p) => (p.arcticQuarantinedPhases ?? 0) <= 0);
+    if (ableMembers.length < 4) {
+      return false;
+    }
+    const guardCount = ableMembers.length >= 7 ? 3 : 2;
+    const sortedAble = [...ableMembers].sort((a, b) => b.int - a.int);
+    const guards = sortedAble.slice(0, guardCount);
+    const movers = shuffle(sortedAble.slice(guardCount));
+
+    const otherLocsForSplit = (['cornucopia', 'forest', 'field', 'lake'] as LocationId[]).filter(
+      (l) => l !== currentLoc && !lockedDownLocs.has(l)
+    );
+    const destPool = otherLocsForSplit.length > 0 ? otherLocsForSplit : [dest];
+    const squads: { members: TributeState[]; targetLoc: LocationId }[] = [];
+    if (movers.length >= 6 && destPool.length >= 2) {
+      const half = Math.ceil(movers.length / 2);
+      const shuffledDests = shuffle(destPool);
+      squads.push({ members: movers.slice(0, half), targetLoc: shuffledDests[0] });
+      squads.push({ members: movers.slice(half), targetLoc: shuffledDests[1] });
+    } else {
+      squads.push({ members: movers, targetLoc: dest });
+    }
+
+    const guardNames = formatTributeNames(guards);
+    const captiveNames = formatTributeNames(quarantinedMembers);
+    for (const sq of squads) {
+      setPartyLocation(state, sq.members, sq.targetLoc, { onlyPartyMembers: true });
+      const sqNames = formatTributeNames(sq.members);
+      arrivalLogsByLoc[sq.targetLoc].push({
+        id: nextId('log'),
+        category: 'movement',
+        text: `Leaving ${guardNames} behind in ${locText(state, currentLoc)} to watch over quarantined captive ${captiveNames}, ${sqNames} ${pv(sq.members, 'splits', 'split')} off into a smaller patrol group and ${pv(sq.members, 'moves', 'move')} into ${locText(state, sq.targetLoc)}.`,
+        involvedIds: [...sq.members.map((m) => m.id), ...guards.map((g) => g.id), ...quarantinedMembers.map((q) => q.id)],
+      });
+    }
+    return true;
+  }
+
+  // In Arctic Outpost 31, large teams (6+ in one sector) regularly split into smaller 2–4 person
+  // patrol squads across multiple sectors instead of roaming as one giant herd.
+  if (
+    state.config.arenaThemeId === 'arctic_station' &&
+    living.length >= 6 &&
+    !state.finalEventOccurred &&
+    rollChance(0.65)
+  ) {
+    const shuffledMembers = shuffle([...living]);
+    const stayCount = Math.max(2, Math.min(4, Math.floor(shuffledMembers.length * 0.4)));
+    const stayers = shuffledMembers.slice(0, stayCount);
+    const movers = shuffledMembers.slice(stayCount);
+    const otherOpenLocs = (['cornucopia', 'forest', 'field', 'lake'] as LocationId[]).filter(
+      (l) => l !== currentLoc && !lockedDownLocs.has(l)
+    );
+    const squads: { members: TributeState[]; targetLoc: LocationId }[] = [];
+    if (movers.length >= 6 && otherOpenLocs.length >= 2) {
+      const half = Math.ceil(movers.length / 2);
+      const shuffledDests = shuffle(otherOpenLocs);
+      squads.push({ members: movers.slice(0, half), targetLoc: shuffledDests[0] });
+      squads.push({ members: movers.slice(half), targetLoc: shuffledDests[1] });
+    } else {
+      squads.push({ members: movers, targetLoc: dest });
+    }
+    const stayNames = formatTributeNames(stayers);
+    for (const sq of squads) {
+      setPartyLocation(state, sq.members, sq.targetLoc, { onlyPartyMembers: true });
+      const sqNames = formatTributeNames(sq.members);
+      arrivalLogsByLoc[sq.targetLoc].push({
+        id: nextId('log'),
+        category: 'movement',
+        text: `Splitting into smaller Outpost 31 patrol groups while ${stayNames} ${pv(stayers, 'holds', 'hold')} ${locText(state, currentLoc)}, ${sqNames} ${pv(sq.members, 'moves', 'move')} into ${locText(state, sq.targetLoc)}.`,
+        involvedIds: [...sq.members.map((m) => m.id), ...stayers.map((s) => s.id)],
+      });
+    }
+    return true;
   }
 
   setPartyLocation(state, living, dest);
@@ -5095,11 +5715,15 @@ function splitPartyIntoCampAndHuntingGroups(
   const hunters = living.filter((m) => !campIds.has(m.id));
 
   // 4. Split large hunting forces into subgroups (keeping romantic partners together)
+  // In Arctic Outpost 31, teams of 5+ operate in smaller 2–4 person squads so Things aren't overwhelmed
+  const isArcticSmallSquads = state.config.arenaThemeId === 'arctic_station';
+  const splitThreshold = isArcticSmallSquads ? 5 : 8;
   const huntingGroups: TributeState[][] = [];
   if (hunters.length > 0) {
-    const minGroupSize =
-      hunters.length >= 24 ? 6 : hunters.length >= 15 ? 5 : hunters.length >= 8 ? 4 : hunters.length;
-    if (hunters.length < 8) {
+    const minGroupSize = isArcticSmallSquads
+      ? hunters.length >= 16 ? 4 : 3
+      : hunters.length >= 24 ? 6 : hunters.length >= 15 ? 5 : hunters.length >= 8 ? 4 : hunters.length;
+    if (hunters.length < splitThreshold) {
       huntingGroups.push(hunters);
     } else {
       const numGroups = Math.max(2, Math.floor(hunters.length / minGroupSize));
@@ -5230,7 +5854,9 @@ function splitTeamIntoNightSubgroups(
   active: TributeState[]
 ): TributeState[][] {
   const team = state.teams[teamId];
-  if (!team || state.finalEventOccurred || active.length < 8) {
+  const isArcticSmallSquads = state.config.arenaThemeId === 'arctic_station';
+  const nightSplitThreshold = isArcticSmallSquads ? 5 : 8;
+  if (!team || state.finalEventOccurred || active.length < nightSplitThreshold) {
     for (const m of active) {
       m.currentSubgroupId = undefined;
       m.separatedFromTeam = false;
@@ -5239,7 +5865,9 @@ function splitTeamIntoNightSubgroups(
     return active.length > 0 ? [active] : [];
   }
 
-  const minGroupSize = active.length >= 24 ? 6 : active.length >= 15 ? 5 : 4;
+  const minGroupSize = isArcticSmallSquads
+    ? active.length >= 16 ? 4 : 3
+    : active.length >= 24 ? 6 : active.length >= 15 ? 5 : 4;
   const numGroups = Math.max(2, Math.floor(active.length / minGroupSize));
   const buckets: TributeState[][] = Array.from({ length: numGroups }, () => []);
   const pairedIds = new Set<string>();
@@ -5340,9 +5968,14 @@ function handleDayFoodHunting(
   isTundraSnow = false
 ): void {
   const allLiving = party.filter(
-    (p) => p.alive && !p.inTreeStandoffId && !p.watchingTreeStandoffId
+    (p) =>
+      p.alive &&
+      !p.inTreeStandoffId &&
+      !p.watchingTreeStandoffId &&
+      (p.arcticQuarantinedPhases ?? 0) <= 0
   );
   if (allLiving.length === 0) return;
+  if (allLiving.length === 1 && isSoloUnexposedThing(allLiving[0])) return;
 
   // Choose not to hunt if the team is already at full food carry capacity
   if (isPartyAtFoodCapacity(allLiving)) return;
@@ -5580,8 +6213,13 @@ function handleDayWaterHunting(
   logs: LogEntry[]
 ): void {
   const allLiving = party.filter(
-    (p) => p.alive && !p.inTreeStandoffId && !p.watchingTreeStandoffId
+    (p) =>
+      p.alive &&
+      !p.inTreeStandoffId &&
+      !p.watchingTreeStandoffId &&
+      (p.arcticQuarantinedPhases ?? 0) <= 0
   );
+  if (allLiving.length === 1 && isSoloUnexposedThing(allLiving[0])) return;
   const searchers = allLiving.filter((p) => !isCriticallyIncapacitated(state, p));
   if (searchers.length === 0) return;
 
@@ -5815,6 +6453,8 @@ export function advanceSimulation(prevState: EngineState): {
       comicCrisisBossReport: buildComicCrisisBossReport(state),
       blackLanternCorpsVictory: Boolean(state.comicWorldState?.blackestNightVictory),
       blackestNightSummary: buildBlackestNightSummary(state),
+      arcticStationOutcome: state.arcticStationOutcome,
+      arcticStationSummary: buildArcticStationSummary(state),
     };
     return { engineState: state, page };
   }
@@ -6816,7 +7456,8 @@ export function advanceSimulation(prevState: EngineState): {
               p.alive &&
               !isCriticallyIncapacitated(state, p) &&
               !p.inTreeStandoffId &&
-              !p.watchingTreeStandoffId
+              !p.watchingTreeStandoffId &&
+              (p.arcticQuarantinedPhases ?? 0) <= 0
           );
           if (aliveParty.length === 0) continue;
 
@@ -6973,7 +7614,8 @@ export function advanceSimulation(prevState: EngineState): {
                 !isCriticallyIncapacitated(state, m) &&
                 !tempWanderedOffIds.has(m.id) &&
                 !m.inTreeStandoffId &&
-                !m.watchingTreeStandoffId
+                !m.watchingTreeStandoffId &&
+                (m.arcticQuarantinedPhases ?? 0) <= 0
             );
             const teamMemberIds = new Set(teamMembersInLoc.map((m) => m.id));
 
@@ -7177,7 +7819,8 @@ export function advanceSimulation(prevState: EngineState): {
                 m.alive &&
                 m.location === loc &&
                 !m.inTreeStandoffId &&
-                !m.watchingTreeStandoffId
+                !m.watchingTreeStandoffId &&
+                (m.arcticQuarantinedPhases ?? 0) <= 0
             );
             if (aliveInLoc.length === 0) continue;
 
@@ -7528,11 +8171,12 @@ export function advanceSimulation(prevState: EngineState): {
         const thingLogs = processArcticThingPhase(
           state,
           phaseLabel,
+          false,
           Math.random,
           () => nextId('log'),
-          (v, cause, killer, pl) => killTribute(state, v, cause, pl, outroLogs, killer?.id)
+          buildArcticThingCallbacks(state)
         );
-        if (thingLogs.length > 0) outroLogs.push(...thingLogs);
+        routeLogsToLocationBuckets(state, thingLogs, dayLocLogsByLoc, outroLogs);
       }
 
       if (!state.gameOver) {
@@ -7736,10 +8380,36 @@ export function advanceSimulation(prevState: EngineState): {
     Boolean(state.godzillaMeltdownTriggered) &&
     state.godzillaAlive !== false;
 
+  const livingForArcticCheck =
+    state.config.arenaThemeId === 'arctic_station'
+      ? state.tributeOrder.map((id) => state.tributes[id]).filter((t) => t?.alive)
+      : [];
+  const arcticAllOnOneTeam =
+    livingForArcticCheck.length >= 2 &&
+    livingForArcticCheck[0].teamId !== null &&
+    livingForArcticCheck.every((t) => t.teamId === livingForArcticCheck[0].teamId);
+  const arcticGeneratorEmpty =
+    state.config.arenaThemeId === 'arctic_station' &&
+    !state.finalEventOccurred &&
+    (state.arcticStationSystems?.generatorFuel ?? 100) <= 0;
+  const arcticStalemateFinalTrigger =
+    state.config.arenaThemeId === 'arctic_station' &&
+    !state.finalEventOccurred &&
+    dayNum >= 3 &&
+    (arcticGeneratorEmpty ||
+      livingCountForFinal === 2 ||
+      (arcticAllOnOneTeam &&
+        ((dayNum >= Math.min(finalWindowStart, 5) && rollChance(0.32)) ||
+          dayNum >= Math.min(finalWindowStart, 8))));
+
   if (
     !state.finalEventOccurred &&
     !state.comicWorldState?.blackestNightActive &&
-    (forcedNightFinal || earlyGodzillaMeltdown || tributeCountTriggered || dayWindowTriggered)
+    (forcedNightFinal ||
+      earlyGodzillaMeltdown ||
+      arcticStalemateFinalTrigger ||
+      tributeCountTriggered ||
+      dayWindowTriggered)
   ) {
     if (forcedNightFinal && state.gamemakerOverrides) {
       state.gamemakerOverrides.forceFinalEvent = null;
@@ -8269,10 +8939,12 @@ export function advanceSimulation(prevState: EngineState): {
             p.location === loc &&
             !isCriticallyIncapacitated(state, p) &&
             !p.inTreeStandoffId &&
-            !p.watchingTreeStandoffId
+            !p.watchingTreeStandoffId &&
+            (p.arcticQuarantinedPhases ?? 0) <= 0
         );
         const partyTeamId = active[0]?.teamId ?? null;
-        if (!state.finalEventOccurred && partyTeamId && state.teams[partyTeamId] && active.length >= 8) {
+        const nightSplitMin = state.config.arenaThemeId === 'arctic_station' ? 5 : 8;
+        if (!state.finalEventOccurred && partyTeamId && state.teams[partyTeamId] && active.length >= nightSplitMin) {
           const subgroups = splitTeamIntoNightSubgroups(state, partyTeamId, active);
           for (const grp of subgroups) encounterPartiesInLoc.push(grp);
         } else if (active.length > 0) {
@@ -8291,7 +8963,8 @@ export function advanceSimulation(prevState: EngineState): {
               !isCriticallyIncapacitated(state, m) &&
               !tempWanderedOffIds.has(m.id) &&
               !m.inTreeStandoffId &&
-              !m.watchingTreeStandoffId
+              !m.watchingTreeStandoffId &&
+              (m.arcticQuarantinedPhases ?? 0) <= 0
           );
           if (teamMembersInLoc.length === 0) continue;
           const newSubgroups = splitTeamIntoNightSubgroups(state, teamId, teamMembersInLoc);
@@ -8315,7 +8988,8 @@ export function advanceSimulation(prevState: EngineState): {
               p.location === loc &&
               !isCriticallyIncapacitated(state, p) &&
               !p.inTreeStandoffId &&
-              !p.watchingTreeStandoffId
+              !p.watchingTreeStandoffId &&
+              (p.arcticQuarantinedPhases ?? 0) <= 0
           );
           if (party.length === 0) continue;
           const beforeSnap = snapshotTeamMembershipsInLoc(state, loc);
@@ -8360,7 +9034,8 @@ export function advanceSimulation(prevState: EngineState): {
             p.location === loc &&
             !isCriticallyIncapacitated(state, p) &&
             !p.inTreeStandoffId &&
-            !p.watchingTreeStandoffId
+            !p.watchingTreeStandoffId &&
+            (p.arcticQuarantinedPhases ?? 0) <= 0
         );
         if (activeRefreshed.length === 0) continue;
         // If any member of this unified subgroup already acted tonight (e.g. merged with an acting party),
@@ -8825,11 +9500,12 @@ export function advanceSimulation(prevState: EngineState): {
       const thingLogs = processArcticThingPhase(
         state,
         phaseLabel,
+        true,
         Math.random,
         () => nextId('log'),
-        (v, cause, killer, pl) => killTribute(state, v, cause, pl, outroLogs, killer?.id)
+        buildArcticThingCallbacks(state)
       );
-      if (thingLogs.length > 0) outroLogs.push(...thingLogs);
+      routeLogsToLocationBuckets(state, thingLogs, nightLocLogsByLoc, outroLogs);
     }
 
     if (!state.gameOver) {

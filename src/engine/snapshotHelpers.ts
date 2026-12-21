@@ -250,6 +250,14 @@ export function buildSingleTributeSnapshot(
     isAssimilatedThing: t.isAssimilatedThing,
     thingRevealed: t.thingRevealed,
     isInfiltratorThing: t.isInfiltratorThing,
+    thingExposed: t.thingExposed,
+    thingUntracked: t.thingUntracked,
+    arcticClearedHuman: Boolean(
+      t.alive &&
+        t.arcticClearedUntilDay !== undefined &&
+        t.arcticClearedUntilDay >= state.dayNumber
+    ),
+    arcticQuarantined: Boolean(t.alive && (t.arcticQuarantinedPhases ?? 0) > 0),
     powerName: t.powerName,
     powerCategory: t.powerCategory,
     powerDescription: t.powerDescription,

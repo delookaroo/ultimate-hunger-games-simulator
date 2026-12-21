@@ -49,7 +49,7 @@ import { GamemakerAction } from '../engine/simulator';
 import { getThemeLocationLabel } from '../engine/arenaThemes';
 import { useBannerExpanded } from '../engine/bannerStyle';
 import { soundEngine } from '../engine/soundEffects';
-import { hexToRgba } from '../engine/tributeColors';
+import { getTributeInkStyle, hexToRgba } from '../engine/tributeColors';
 import { GamemakerPanel } from './GamemakerPanel';
 import { KaijuLedgerPanel } from './KaijuLedgerPanel';
 import { LiveArenaMap } from './LiveArenaMap';
@@ -308,9 +308,9 @@ function StandingsTributeChip({
       )}
       <span
         className={`truncate max-w-[116px] font-semibold ${
-          !tribute.alive ? 'line-through opacity-80' : ''
-        }`}
-        style={activeColor ? { color: activeColor } : undefined}
+          activeColor ? 'tribute-ink' : ''
+        } ${!tribute.alive ? 'line-through opacity-80' : ''}`}
+        style={activeColor ? (getTributeInkStyle(activeColor) as React.CSSProperties) : undefined}
       >
         {tribute.name}
       </span>
@@ -558,9 +558,13 @@ function LogEntryRow({
         />
         <span
           className={`truncate max-w-[116px] font-semibold ${
-            previouslyDead || revealedDead ? 'line-through opacity-80' : ''
-          }`}
-          style={!previouslyDead && cardColor ? { color: cardColor } : undefined}
+            !previouslyDead && cardColor ? 'tribute-ink' : ''
+          } ${previouslyDead || revealedDead ? 'line-through opacity-80' : ''}`}
+          style={
+            !previouslyDead && cardColor
+              ? (getTributeInkStyle(cardColor) as React.CSSProperties)
+              : undefined
+          }
         >
           {t.name}
         </span>
@@ -1626,8 +1630,14 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center gap-1.5 text-xs font-semibold">
                         <span
-                          className={`truncate ${!t.alive ? 'line-through text-[#94A3B8]' : 'text-[#F8FAFC]'}`}
-                          style={liveColor ? { color: liveColor } : undefined}
+                          className={`truncate ${liveColor ? 'tribute-ink' : ''} ${
+                            !t.alive ? 'line-through text-[#94A3B8]' : 'text-[#F8FAFC]'
+                          }`}
+                          style={
+                            liveColor
+                              ? (getTributeInkStyle(liveColor) as React.CSSProperties)
+                              : undefined
+                          }
                         >
                           {t.name}
                         </span>
@@ -2687,11 +2697,15 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                                   }
                                   style={
                                     !isSpotlit && activeColor
-                                      ? { color: activeColor }
+                                      ? (getTributeInkStyle(activeColor) as React.CSSProperties)
                                       : undefined
                                   }
                                   className={`font-semibold truncate text-left hover:underline transition-colors cursor-pointer ${
-                                    isSpotlit ? 'text-[#D4AF37]' : ''
+                                    isSpotlit
+                                      ? 'text-[#D4AF37]'
+                                      : activeColor
+                                      ? 'tribute-ink'
+                                      : ''
                                   }`}
                                   title="Click to spotlight in chronicle"
                                 >
@@ -2729,9 +2743,31 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                                 {r.isAssimilatedThing && (
                                   <span
                                     className="px-1.5 py-0.5 rounded bg-[#D946EF]/20 border border-[#E879F9]/70 text-[9px] font-mono font-bold uppercase tracking-wider text-[#F0ABFC] shrink-0"
-                                    title="Assimilated by The Thing — dead (cannot win) yet continues operating among the tributes"
+                                    title={
+                                      r.alive
+                                        ? 'Unexposed Thing — masquerading as a living tribute (magenta glow on Arena Map)'
+                                        : r.thingUntracked
+                                        ? 'Exposed Thing that won its fight and escaped into the ice — no longer tracked as a tribute'
+                                        : 'Exposed Thing — incinerated / eliminated'
+                                    }
                                   >
-                                    Thing
+                                    {r.thingUntracked ? 'Escaped Thing' : 'Thing'}
+                                  </span>
+                                )}
+                                {r.alive && r.arcticClearedHuman && (
+                                  <span
+                                    className="px-1.5 py-0.5 rounded bg-[#10B981]/15 border border-[#34D399]/55 text-[9px] font-mono font-bold uppercase tracking-wider text-[#6EE7B7] shrink-0"
+                                    title="Verified Human via heated-wire blood test (reduced paranoia suspicion)"
+                                  >
+                                    Cleared
+                                  </span>
+                                )}
+                                {r.alive && r.arcticQuarantined && (
+                                  <span
+                                    className="px-1.5 py-0.5 rounded bg-[#F59E0B]/20 border border-[#FBBF24]/65 text-[9px] font-mono font-bold uppercase tracking-wider text-[#FDE68A] shrink-0"
+                                    title="Tied up in Outpost 31 Quarantine awaiting blood test"
+                                  >
+                                    Quarantined
                                   </span>
                                 )}
                                 {r.powerName && (
@@ -2788,8 +2824,10 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                               <div className="text-[#94A3B8] mt-0.5 truncate">
                                 {r.alive
                                   ? `${getThemeLocationLabel(page.arenaThemeId, r.location)}${r.powerName ? ` · ${r.powerName}${r.secondaryPowerName ? ` + ${r.secondaryPowerName}` : ''}` : ''}${r.weaponName !== 'Fists' && r.weaponName !== r.powerName ? ` · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}` : r.powerName ? '' : ` · ${r.weaponName}`}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.teamLeaderName ? ` · Team ${r.teamLeaderName}` : ''}`
+                                  : r.thingUntracked
+                                  ? `Escaped Thing · No longer tracked as a tribute`
                                   : r.isAssimilatedThing
-                                  ? `Assimilated Thing · ${r.causeOfDeath ?? 'Assimilated'}`
+                                  ? `Exposed Thing · ${r.causeOfDeath ?? 'Eliminated'}`
                                   : `Deceased · ${r.causeOfDeath ?? 'Killed'}`}
                               </div>
                               {r.alive && r.injuryCount > 0 && (
@@ -2891,8 +2929,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span
-                                className="font-bold truncate"
-                                style={{ color: teamColor }}
+                                className="font-bold truncate tribute-ink"
+                                style={getTributeInkStyle(teamColor) as React.CSSProperties}
                               >
                                 Team {team.leaderName}
                               </span>
