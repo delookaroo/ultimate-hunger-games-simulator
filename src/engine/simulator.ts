@@ -554,6 +554,7 @@ export function createInitialSimulation(
     }
   } else if (
     resolvedConfig.arenaThemeId === 'dragon_rider_peaks' ||
+    resolvedConfig.arenaThemeId === 'monster_tamer' ||
     Boolean(getSuperpowerModeForBiome(resolvedConfig.arenaThemeId ?? 'classic'))
   ) {
     resolvedConfig.noWeaponsOrArmor = true;
@@ -792,6 +793,9 @@ export function createInitialSimulation(
         trainingPage.entries = [...originPage.entries, ...trainingPage.entries];
         trainingPage.title = `${originPage.title} & ${trainingPage.title}`;
         trainingPage.isOriginStoriesPage = true;
+        if (originPage.isMonsterStarterPage) {
+          trainingPage.isMonsterStarterPage = true;
+        }
       }
       trainingPage.biomeMapOverlay = buildBiomeMapOverlay(state);
       trainingPage.startBiomeMapOverlay = buildBiomeMapOverlay(state);

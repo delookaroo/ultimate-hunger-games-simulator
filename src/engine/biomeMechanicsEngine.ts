@@ -14,6 +14,13 @@ import {
   TributeState,
 } from './types';
 import { getArenaTheme } from './arenaThemes';
+import {
+  getMonsterById,
+  getMonsterStageName,
+  MONSTER_MECHANICS,
+  MonsterMechanicId,
+  pickStarterMonsterForTribute,
+} from './monsterTamerCatalog';
 
 const OUTER_LOCATIONS: LocationId[] = ['forest', 'field', 'lake'];
 const ALL_LOCATIONS: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
@@ -193,8 +200,9 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if ((bs.heartContainers ?? 0) > 0 && t.alive) tags.push(`Hearts +${bs.heartContainers}`);
   if (bs.championBlessing && t.alive) tags.push(bs.championBlessing);
   if (bs.partnerMonster && t.alive) {
-    const stageLbl = bs.partnerStage === 3 ? 'Apex' : bs.partnerStage === 2 ? 'Lv.2' : 'Lv.1';
-    tags.push(`${bs.partnerMonster} (${stageLbl})`);
+    const stageLbl = bs.partnerStage === 3 ? 'Apex' : bs.partnerStage === 2 ? 'Stg 2' : 'Stg 1';
+    const elLbl = bs.partnerMonsterElement ? ` · ${bs.partnerMonsterElement}` : '';
+    tags.push(`${bs.partnerMonster}${elLbl} (${stageLbl})`);
   }
   if (bs.immuneMarked && t.alive) tags.push('Immune-Marked');
   if (bs.hasLifejacket && t.alive) tags.push('Lifejacket');
@@ -376,16 +384,7 @@ export function initBiomeMechanics(
       if (rng() < 0.3) ensureTributeBiome(t).heartContainers = 1;
     }
   }
-  if (biomeId === 'monster_tamer') {
-    const starters = ['Embercub', 'Tidalfin', 'Voltwing', 'Thornpaw', 'Shadewisp'] as const;
-    for (const t of living) {
-      if (rng() < 0.5) {
-        const bs = ensureTributeBiome(t);
-        bs.partnerMonster = pick(starters, rng);
-        bs.partnerStage = 1;
-      }
-    }
-  }
+  // Monster-Tamer Wilderness starter assignment happens in the dedicated Opening Ceremony block below.
   if (biomeId === 'living_leviathan') {
     sys.leviathanImmuneAlert = 15;
     sys.macrophageLocation = pick(OUTER_LOCATIONS, rng);
@@ -465,6 +464,65 @@ export function initBiomeMechanics(
     };
   }
 
+  // 15. Monster-Tamer Wilderness: Opening Starter Monster Selection Ceremony Page!
+  if (biomeId === 'monster_tamer') {
+    const entries: LogEntry[] = [
+      {
+        id: makeEntryId(),
+        category: 'gamemaker',
+        text: 'Before the stadium gates rise, every tribute is marched into the iron-barred Containment Sanctuary to choose a bonded starter monster. Out here, battles are fought tooth-and-claw between monsters—and if your monster dies in the ring, the victor’s beast comes for you next.',
+      },
+    ];
+    const usedIds = new Set<string>();
+    for (const t of living) {
+      const { species, reason } = pickStarterMonsterForTribute(t, usedIds, rng);
+      usedIds.add(species.id);
+      const mech = MONSTER_MECHANICS[species.mechanicId];
+      const bs = ensureTributeBiome(t);
+      bs.partnerMonsterId = species.id;
+      bs.partnerMonster = species.name;
+      bs.partnerMonsterElement = species.element;
+      bs.partnerMonsterMechanicId = species.mechanicId;
+      bs.partnerMonsterKills = 0;
+      bs.partnerStage = 1;
+
+      // Mirror key details into standard power fields for seamless inspector & badge compatibility
+      const statTotal =
+        species.stats.atk + species.stats.def + species.stats.spd + species.stats.spec;
+      t.powerName = species.name;
+      t.powerCategory = `${species.element} · ${species.archetype}`;
+      t.powerDescription = `${species.epithet} — Signature: ${species.signatureMove}. Passive (${mech.name}): ${mech.shortDesc}`;
+      t.powerLevel = Math.min(12, Math.max(4, Math.round(statTotal / 3.2)));
+      refreshTributeBiomeTags(t);
+
+      const blurb = species.selectionBlurb.replace(/\{name\}/g, t.name);
+      entries.push({
+        id: makeEntryId(),
+        category: 'wildlife',
+        text: `${t.name} bonds with ${species.name} (${species.element} — ${species.epithet}), ${reason}. ${blurb} [ATK ${species.stats.atk} · DEF ${species.stats.def} · SPD ${species.stats.spd} · SPEC ${species.stats.spec} | Passive: ${mech.name}]`,
+        involvedIds: [t.id],
+      });
+    }
+
+    const snap = buildRosterSnapshot(state);
+    return {
+      id: `page_starter_monster_selection`,
+      kind: 'training',
+      title: 'The Containment Sanctuary — Starter Monster Selection',
+      subtitle: 'Every tribute claims a bonded killer before the stadium gates open',
+      dayNumber: 0,
+      arenaThemeId: 'monster_tamer',
+      bannerLocation: 'cornucopia',
+      entries,
+      rosterSnapshot: snap,
+      startRosterSnapshot: snap,
+      isOriginStoriesPage: true,
+      isMonsterStarterPage: true,
+      biomeMapOverlay: buildBiomeMapOverlay(state),
+      startBiomeMapOverlay: buildBiomeMapOverlay(state),
+    };
+  }
+
   for (const t of living) refreshTributeBiomeTags(t);
   return null;
 }
@@ -520,7 +578,7 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   if (bs.championBlessing === 'Urbosa’s Fury') bonus += 2.5;
   else if (bs.championBlessing === 'Daruk’s Protection') bonus += 1.5;
   else if (bs.championBlessing) bonus += 1.0;
-  if (bs.partnerMonster) {
+  if (bs.partnerMonster && !bs.partnerMonsterId) {
     bonus += bs.partnerStage === 3 ? 3.8 : bs.partnerStage === 2 ? 2.4 : 1.2;
   }
   if ((bs.atpCharges ?? 0) > 0) bonus += Math.min(2.5, (bs.atpCharges ?? 0) * 1.1);
@@ -671,15 +729,20 @@ export function tryBiomePreventDeath(
     return true;
   }
 
-  // Monster-Tamer: Evolved Partner Monster intercepts a fatal attack
-  if (bs.partnerMonster && (bs.partnerStage ?? 1) >= 2 && rng() < 0.65) {
-    const partner = bs.partnerMonster;
-    bs.partnerStage = Math.max(1, (bs.partnerStage ?? 2) - 1);
-    refreshTributeBiomeTags(victim);
+  // Monster-Tamer: Only Carapace Bulwark / Spore Suture can buffer NON-COMBAT environmental hazards.
+  // In monster combat, if your monster falls, the dark twist applies—no safe blackouts!
+  if (
+    state.config.arenaThemeId === 'monster_tamer' &&
+    bs.partnerMonsterId &&
+    (bs.partnerMonsterMechanicId === 'chitin_aegis' || bs.partnerMonsterMechanicId === 'mycelial_tether') &&
+    !/killed by|monster|battle|duel|slaughter|execution|combat|ambush/i.test(lowerCause) &&
+    rng() < 0.35
+  ) {
+    const monName = bs.partnerMonster ?? 'companion monster';
     logs.push({
       id: makeEntryId(),
       category: 'wildlife',
-      text: `${victim.name}’s bonded companion ${partner} leaps heroically in front of ${victim.name}, absorbing the lethal strike (${cause}) so ${victim.name} can escape!`,
+      text: `${victim.name}’s ${monName} braces its body against the environmental hazard (${cause}), absorbing the worst of the shock so ${victim.name} escapes!`,
       involvedIds: [victim.id],
     });
     return true;
@@ -2320,46 +2383,181 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 36. MONSTER-TAMER WILDERNESS — Companion Capture, Bonding & Evolution ---
+  // --- 36. MONSTER-TAMER WILDERNESS — Dark Evolutions & Unique Monster Tribute Synergies ---
   if (biomeId === 'monster_tamer') {
-    const species = ['Embercub', 'Tidalfin', 'Voltwing', 'Thornpaw', 'Shadewisp', 'Dracokid', 'Frostfang'] as const;
-    const evolvedNames: Record<string, [string, string]> = {
-      Embercub: ['Pyrolynx', 'Solarion'],
-      Tidalfin: ['Riptideus', 'Leviathor'],
-      Voltwing: ['Stormtalon', 'Thundergryph'],
-      Thornpaw: ['Brambleclaw', 'Sylvanrex'],
-      Shadewisp: ['Phantomveil', 'Umbrafiend'],
-      Dracokid: ['Wyvernscale', 'Astraldrake'],
-      Frostfang: ['Glacierwolf', 'Cryofenrir'],
-    };
-    if (rng() < 0.62) {
-      const t = pick(living, rng);
+    // 1. Evolution surges (Stage 1 -> Stage 2 -> Stage 3 Apex)
+    const evolvable = living.filter(
+      (t) => t.biomeState?.partnerMonsterId && (t.biomeState.partnerStage ?? 1) < 3
+    );
+    if (evolvable.length > 0 && rng() < 0.58) {
+      // Prioritize battle-hardened monsters with kills
+      const weighted = [...evolvable].sort(
+        (a, b) =>
+          (b.biomeState?.partnerMonsterKills ?? 0) + b.kills -
+          ((a.biomeState?.partnerMonsterKills ?? 0) + a.kills)
+      );
+      const t = rng() < 0.6 ? weighted[0] : pick(evolvable, rng);
       const bs = ensureTributeBiome(t);
-      if (!bs.partnerMonster) {
-        bs.partnerMonster = pick(species, rng);
-        bs.partnerStage = 1;
-        logs.push({
-          id: makeEntryId(),
-          category: 'wildlife',
-          text: `${t.name} tosses a Prism Orb into the tall grass of ${locLabel(state, t.location)} and bonds with a wild ${bs.partnerMonster}!`,
-          involvedIds: [t.id],
-        });
-      } else if ((bs.partnerStage ?? 1) < 3) {
-        const prev = bs.partnerMonster;
-        const nextStage = (bs.partnerStage ?? 1) + 1;
-        const baseKey = Object.keys(evolvedNames).find(
-          (k) => k === prev || evolvedNames[k][0] === prev || evolvedNames[k][1] === prev
-        );
-        const nextName = baseKey ? evolvedNames[baseKey][nextStage - 2] : `${prev} Apex`;
-        bs.partnerMonster = nextName;
+      const sp = getMonsterById(bs.partnerMonsterId);
+      if (sp) {
+        const prev = getMonsterStageName(sp, bs.partnerStage ?? 1);
+        const nextStage = Math.min(3, (bs.partnerStage ?? 1) + 1);
+        const nextName = getMonsterStageName(sp, nextStage);
         bs.partnerStage = nextStage;
+        bs.partnerMonster = nextName;
+        t.powerName = nextName;
+        t.powerLevel = Math.min(12, (t.powerLevel ?? 6) + 2);
         addPopularity(t, 6);
+        refreshTributeBiomeTags(t);
         logs.push({
           id: makeEntryId(),
           category: 'arena',
-          text: `EVOLUTION! Blinding prismatic light envelops ${t.name}’s companion — ${prev} evolves into ${nextName} (Stage ${nextStage})!`,
+          text: `DARK EVOLUTION! Bones crack and ${sp.element} energy erupts around ${t.name}’s monster—${prev} mutates into ${nextName} (Stage ${nextStage} ${nextStage === 3 ? 'Apex' : 'Evolved'})!`,
           involvedIds: [t.id],
         });
+      }
+    }
+
+    // 2. Active unique monster-tribute mechanics triggering in the wild
+    const activeMonsterTamers = living.filter((t) => Boolean(t.biomeState?.partnerMonsterId));
+    const triggers = Math.min(2, activeMonsterTamers.length);
+    const chosenIds = new Set<string>();
+    for (let i = 0; i < triggers; i++) {
+      if (rng() > 0.68) continue;
+      const pool = activeMonsterTamers.filter((t) => !chosenIds.has(t.id));
+      if (pool.length === 0) break;
+      const t = pick(pool, rng);
+      chosenIds.add(t.id);
+      const bs = ensureTributeBiome(t);
+      const sp = getMonsterById(bs.partnerMonsterId);
+      if (!sp) continue;
+      const monName = getMonsterStageName(sp, bs.partnerStage ?? 1);
+      const mechId = sp.mechanicId as MonsterMechanicId;
+      const mech = MONSTER_MECHANICS[mechId];
+
+      if (mechId === 'carrion_forager') {
+        t.treatedFood += 1;
+        t.treatedWater += 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          text: `[${mech.name}] ${t.name}’s ${monName} sniffs out a buried ration cache in ${locLabel(state, t.location)}, dragging fresh food and clean water back to ${t.name}.`,
+          involvedIds: [t.id],
+        });
+      } else if (mechId === 'blood_siphon' || mechId === 'mycelial_tether') {
+        if (t.criticalInjuries.length > 0) {
+          const cured = t.criticalInjuries.shift();
+          logs.push({
+            id: makeEntryId(),
+            category: 'medical',
+            text: `[${mech.name}] ${t.name}’s ${monName} ${mechId === 'mycelial_tether' ? 'weaves living spore-sutures into' : 'transfers siphoned vitality into'} ${t.name}, curing ${t.name}’s ${cured?.kind ?? 'injury'}!`,
+            involvedIds: [t.id],
+          });
+        } else {
+          t.bandages += 1;
+          logs.push({
+            id: makeEntryId(),
+            category: 'wildlife',
+            text: `[${mech.name}] ${t.name}’s ${monName} secretes coagulating salve onto ${t.name}’s pack, leaving ${t.name} with an extra bandage.`,
+            involvedIds: [t.id],
+          });
+        }
+      } else if (mechId === 'furnace_hearth') {
+        if (t.criticalInjuries.some((inj) => inj.kind === 'infection' || inj.kind === 'illness')) {
+          const idx = t.criticalInjuries.findIndex((inj) => inj.kind === 'infection' || inj.kind === 'illness');
+          t.criticalInjuries.splice(idx, 1);
+          logs.push({
+            id: makeEntryId(),
+            category: 'medical',
+            text: `[${mech.name}] ${t.name}’s ${monName} radiates dry kiln-heat over ${t.name}, burning away ${t.name}’s fever and infection.`,
+            involvedIds: [t.id],
+          });
+        } else if (t.untreatedFood > 0) {
+          t.untreatedFood -= 1;
+          t.treatedFood += 1;
+          logs.push({
+            id: makeEntryId(),
+            category: 'wildlife',
+            text: `[${mech.name}] ${t.name} roasts raw scraps over ${monName}’s smoldering hide, turning them into safe cooked rations.`,
+            involvedIds: [t.id],
+          });
+        }
+      } else if (mechId === 'cryo_shell') {
+        if (t.untreatedFood > 0) {
+          t.untreatedFood -= 1;
+          t.treatedFood += 1;
+          logs.push({
+            id: makeEntryId(),
+            category: 'wildlife',
+            text: `[${mech.name}] ${t.name}’s ${monName} flash-freezes spoiled meat clean of parasites, preserving safe rations for ${t.name}.`,
+            involvedIds: [t.id],
+          });
+        } else {
+          t.treatedWater += 1;
+          logs.push({
+            id: makeEntryId(),
+            category: 'wildlife',
+            text: `[${mech.name}] ${t.name} melts pure glacial rime shed from ${monName}’s hide into a canteen of clean water.`,
+            involvedIds: [t.id],
+          });
+        }
+      } else if (mechId === 'dread_whisper') {
+        const rivals = living.filter((o) => o.id !== t.id && o.location === t.location && o.teamId !== t.teamId);
+        if (rivals.length > 0) {
+          const target = pick(rivals, rng);
+          target.insanityPoints = Math.min(target.insanityThreshold, target.insanityPoints + 1);
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `[${mech.name}] ${t.name}’s ${monName} broadcasts a bone-chilling subsonic dread through ${locLabel(state, t.location)}, rattling ${target.name}’s sanity!`,
+            involvedIds: [t.id, target.id],
+          });
+        }
+      } else if (mechId === 'apex_command') {
+        addPopularity(t, 4);
+        t.donationFund += 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          text: `[${mech.name}] ${t.name}’s ${monName} lets out a terrifying stadium-shaking roar in ${locLabel(state, t.location)}, thrilling ruthless Capitol sponsors (+popularity & sponsor fund)!`,
+          involvedIds: [t.id],
+        });
+      } else if (mechId === 'predator_cloak') {
+        t.hasCamoShelter = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          text: `[${mech.name}] ${t.name}’s ${monName} masks their scent and silhouette across ${locLabel(state, t.location)}, concealing ${t.name}’s camp from rival scouts.`,
+          involvedIds: [t.id],
+        });
+      } else if (mechId === 'trophy_reaper') {
+        t.treatedFood += 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'wildlife',
+          text: `[${mech.name}] ${t.name}’s ${monName} scavenges a discarded tamer pack in ${locLabel(state, t.location)} and drops extra rations at ${t.name}’s boots.`,
+          involvedIds: [t.id],
+        });
+      } else if (mechId === 'venom_glands') {
+        const rivals = living.filter((o) => o.id !== t.id && o.location === t.location && o.teamId !== t.teamId);
+        if (rivals.length > 0 && rng() < 0.45) {
+          const target = pick(rivals, rng);
+          if (!target.criticalInjuries.some((inj) => inj.kind === 'poison')) {
+            target.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'poison',
+              daysRemaining: 3,
+              isBandaged: false,
+              causedByName: `${t.name}’s ${monName}`,
+            });
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              text: `[${mech.name}] ${target.name} brushes past caustic venom spoor left by ${t.name}’s ${monName} in ${locLabel(state, t.location)} and suffers neurotoxic poisoning!`,
+              involvedIds: [t.id, target.id],
+            });
+          }
+        }
       }
     }
   }

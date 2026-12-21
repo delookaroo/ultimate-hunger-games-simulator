@@ -32,6 +32,11 @@ import {
   tryBiomePreventDeath,
 } from './biomeMechanicsEngine';
 import {
+  getMonsterById,
+  getMonsterStageName,
+  MONSTER_MECHANICS,
+} from './monsterTamerCatalog';
+import {
   handleComicDeathHook,
   tryComicArtifactPreventDeath,
   tryGothamNoKillArkhamCapture,
@@ -1880,6 +1885,58 @@ export function killTribute(
       isUnderdogUpset ? 'underdog_clash' : 'kill',
       `defeating ${victim.name}`
     );
+
+    // Monster-Tamer Wilderness: Battle-XP Evolutions & Post-Kill Monster Passive Triggers
+    if (
+      state.config.arenaThemeId === 'monster_tamer' &&
+      killerTribute.alive &&
+      killerTribute.biomeState?.partnerMonsterId
+    ) {
+      const kbs = killerTribute.biomeState;
+      const sp = getMonsterById(kbs.partnerMonsterId);
+      if (sp) {
+        kbs.partnerMonsterKills = (kbs.partnerMonsterKills ?? 0) + 1;
+        const curStage = kbs.partnerStage ?? 1;
+        const curName = getMonsterStageName(sp, curStage);
+
+        // Post-kill monster unique passives
+        if (sp.mechanicId === 'blood_siphon' && killerTribute.criticalInjuries.length > 0) {
+          const healed = killerTribute.criticalInjuries.shift();
+          logs.push({
+            id: makeBioLogId(),
+            category: 'medical',
+            text: `[${MONSTER_MECHANICS.blood_siphon.name}] Feasting on the aftermath, ${killerTribute.name}’s ${curName} siphons vitality back into ${killerTribute.name}, healing ${killerTribute.name}’s ${healed?.kind ?? 'injury'}!`,
+            involvedIds: [killerTribute.id],
+          });
+        } else if (sp.mechanicId === 'trophy_reaper') {
+          killerTribute.treatedFood += 1;
+          killerTribute.treatedWater += 1;
+          killerTribute.bandages += 1;
+          logs.push({
+            id: makeBioLogId(),
+            category: 'wildlife',
+            text: `[${MONSTER_MECHANICS.trophy_reaper.name}] ${killerTribute.name}’s ${curName} rips the fallen tamer’s pack apart and drops bonus food, clean water, and bandages at ${killerTribute.name}’s feet.`,
+            involvedIds: [killerTribute.id],
+          });
+        }
+
+        // Kill-threshold evolution (2 kills -> Stage 2, 4 kills -> Stage 3 Apex)
+        if ((kbs.partnerMonsterKills >= 2 && curStage === 1) || (kbs.partnerMonsterKills >= 4 && curStage === 2)) {
+          const nextStage = curStage + 1;
+          const nextName = getMonsterStageName(sp, nextStage);
+          kbs.partnerStage = nextStage;
+          kbs.partnerMonster = nextName;
+          killerTribute.powerName = nextName;
+          killerTribute.powerLevel = Math.min(12, (killerTribute.powerLevel ?? 6) + 2);
+          logs.push({
+            id: makeBioLogId(),
+            category: 'arena',
+            text: `BATTLE EVOLUTION! Blood-soaked from victory, ${killerTribute.name}’s ${curName} violently mutates into ${nextName} (Stage ${nextStage} ${nextStage === 3 ? 'Apex' : 'Evolved'})!`,
+            involvedIds: [killerTribute.id],
+          });
+        }
+      }
+    }
   }
   const grievingIds = new Set<string>();
   if (victim.teamId && state.teams[victim.teamId]) {

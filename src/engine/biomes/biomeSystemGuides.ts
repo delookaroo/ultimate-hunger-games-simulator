@@ -256,12 +256,14 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   monster_tamer: {
-    systemTitle: 'Creature Partners & Mid-Game Evolutions',
+    systemTitle: 'Containment Sanctuary, 48 Dark Monsters & Lethal Monster Duels',
     summary:
-      'Every tribute bonds with an elemental creature partner that fights beside them and evolves through battle experience.',
+      'A darkly twisted monster-tamer arena: before the Bloodbath, every tribute visits the Containment Sanctuary to bond with a starter chosen from 48 original dark monsters across 12 elements, weighted by the tribute’s stats and traits.',
     mechanics: [
-      'Tributes start with or capture creature companions that boost combat power and trigger unique tandem battle logs.',
-      'Surviving fights and exploring habitats allows partners to evolve into stronger mid- and final-stage forms.',
+      'Starter Selection Opening Page: Tribute STR, DEX, INT, CHA, Morality, and Courage steer which of the 48 original species bonds with each tribute—each monster brings unique ATK/DEF/SPD/SPEC stats, strengths, weaknesses, and a signature move.',
+      'Monster-vs-Monster Combat & Elemental Matchups: Monsters replace standard weapons and fight all duels directly using their stats, Stage 1→2→3 dark evolutions, and a 12-element super-effective/resisted advantage matrix.',
+      'No Safe Blackouts (Dark Twist): When a tribute’s monster is killed in battle, there is no healing center or prize-money handshake—the victorious monster immediately kills the defeated tribute too.',
+      '12 Unique Tribute Synergies: Every monster carries a dedicated passive mechanic with its tribute (e.g., Hemovore Siphon healing after kills, Grim Harvester looting slain tamers, Carrion Sniffer rations, Psionic Dread sanity attacks, Seeping Venom, Kiln Heart, Spore Suture, and more).',
     ],
   },
   living_leviathan: {

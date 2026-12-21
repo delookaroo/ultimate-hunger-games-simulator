@@ -22,6 +22,12 @@ import {
   computeTributeSexCounts,
 } from './trophies';
 import { getPowerCombatProfile } from './specialBiomeSystems';
+import {
+  getMonsterById,
+  getMonsterStageName,
+  MONSTER_MECHANICS,
+  MonsterMechanicId,
+} from './monsterTamerCatalog';
 
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -188,7 +194,9 @@ export function buildSingleTributeSnapshot(
     killedNames: [...(t.killedNames ?? [])],
     location: t.location,
     weaponName:
-      t.dragonName && t.powerName
+      t.biomeState?.partnerMonsterId && getMonsterById(t.biomeState.partnerMonsterId)
+        ? `${getMonsterStageName(getMonsterById(t.biomeState.partnerMonsterId)!, t.biomeState.partnerStage ?? 1)} (${getMonsterById(t.biomeState.partnerMonsterId)!.element})`
+        : t.dragonName && t.powerName
         ? `${t.dragonName} (${t.powerName})`
         : t.weaponId === 'fists' && getPowerCombatProfile(t)
         ? t.powerName!
@@ -274,6 +282,26 @@ export function buildSingleTributeSnapshot(
     dragonClass: t.dragonClass,
     dragonStrengths: t.dragonStrengths,
     dragonWeaknesses: t.dragonWeaknesses,
+    ...(() => {
+      const mId = t.biomeState?.partnerMonsterId;
+      const sp = getMonsterById(mId);
+      if (!sp) return {};
+      const stg = t.biomeState?.partnerStage ?? 1;
+      const mech = MONSTER_MECHANICS[sp.mechanicId as MonsterMechanicId];
+      return {
+        partnerMonsterId: sp.id,
+        partnerMonsterName: getMonsterStageName(sp, stg),
+        partnerMonsterStage: stg,
+        partnerMonsterElement: sp.element,
+        partnerMonsterEpithet: sp.epithet,
+        partnerMonsterStats: { ...sp.stats },
+        partnerMonsterStrengths: sp.strengths,
+        partnerMonsterWeaknesses: sp.weaknesses,
+        partnerMonsterSignatureMove: sp.signatureMove,
+        partnerMonsterMechanicName: mech?.name,
+        partnerMonsterMechanicDesc: mech?.shortDesc,
+      };
+    })(),
     comicAlignment: t.comicAlignment,
     comicArtifactId: t.comicArtifactId ?? null,
     comicArtifactName: t.comicArtifactName ?? null,

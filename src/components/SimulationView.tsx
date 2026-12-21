@@ -1712,20 +1712,24 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
         />
       )}
 
-      {/* Superpower / Lantern Ring / Elemental Origin Stories / Dragon Taming Roster Cards */}
-      {page.isOriginStoriesPage && page.rosterSnapshot.some((r) => r.powerName) && (
+      {/* Superpower / Lantern Ring / Elemental Origin Stories / Dragon Taming / Starter Monster Manifest */}
+      {page.isOriginStoriesPage && page.rosterSnapshot.some((r) => r.powerName || r.partnerMonsterName) && (
         <section className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden">
           <div className="px-6 py-4 border-b border-[#2A3441] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#D4AF37]" />
               <h2 className="text-base font-bold text-[#F8FAFC]">
-                {page.arenaThemeId === 'dragon_rider_peaks'
+                {page.arenaThemeId === 'monster_tamer' || page.isMonsterStarterPage
+                  ? 'Containment Sanctuary — Starter Monster Manifest'
+                  : page.arenaThemeId === 'dragon_rider_peaks'
                   ? 'Bonded Dragons & Taming Manifest'
                   : 'Tribute Powers & Origin Manifest'}
               </h2>
             </div>
             <span className="text-xs text-[#94A3B8]">
-              {page.arenaThemeId === 'dragon_rider_peaks'
+              {page.arenaThemeId === 'monster_tamer' || page.isMonsterStarterPage
+                ? 'Starters are matched to tribute stats & traits — monsters fight all battles, evolve to Stage 3 Apex, and winners execute defeated tamers'
+                : page.arenaThemeId === 'dragon_rider_peaks'
                 ? 'Bonded dragons replace standard weapons, feature unique strengths & weaknesses, and evolve through battle'
                 : 'Power Levels (0–12) bolster combat and can awaken or evolve mid-game'}
             </span>
@@ -1745,7 +1749,9 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       <div className="text-xs font-bold text-[#F8FAFC] truncate">{r.name}</div>
                       <div className="text-[10px] font-mono text-[#94A3B8]">
                         District {r.district}
-                        {r.dragonClass
+                        {r.partnerMonsterElement
+                          ? ` · ${r.partnerMonsterElement}`
+                          : r.dragonClass
                           ? ` · ${r.dragonClass}`
                           : r.comicAlignment
                           ? ` · ${r.comicAlignment === 'hero' ? 'Hero' : r.comicAlignment === 'villain' ? 'Villain' : 'Anti-Hero'}`
@@ -1754,11 +1760,20 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     </div>
                   </div>
                   <span className="px-2 py-0.5 rounded bg-[#D4AF37]/15 border border-[#D4AF37]/50 text-[11px] font-mono font-bold text-[#F5D76E] shrink-0">
-                    Lv {r.powerLevel ?? 0}/12
+                    {r.partnerMonsterName
+                      ? `Stg ${r.partnerMonsterStage ?? 1}`
+                      : `Lv ${r.powerLevel ?? 0}/12`}
                   </span>
                 </div>
                 <div className="text-xs font-semibold text-[#38BDF8]">
-                  {r.dragonName ? (
+                  {r.partnerMonsterName ? (
+                    <>
+                      <span className="text-[#F87171]">{r.partnerMonsterName}</span>
+                      {r.partnerMonsterEpithet && (
+                        <span className="text-[#94A3B8] font-normal"> — {r.partnerMonsterEpithet}</span>
+                      )}
+                    </>
+                  ) : r.dragonName ? (
                     <>
                       <span className="text-[#F59E0B]">{r.dragonName}</span>
                       <span className="text-[#94A3B8] font-normal"> — {r.powerName}</span>
@@ -1772,7 +1787,36 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     </>
                   )}
                 </div>
-                {r.dragonStrengths ? (
+                {r.partnerMonsterStats ? (
+                  <div className="space-y-1 text-[10.5px] leading-snug">
+                    <div className="flex flex-wrap gap-1 font-mono text-[10px]">
+                      <span className="px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#FCA5A5]">ATK {r.partnerMonsterStats.atk}</span>
+                      <span className="px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#93C5FD]">DEF {r.partnerMonsterStats.def}</span>
+                      <span className="px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#6EE7B7]">SPD {r.partnerMonsterStats.spd}</span>
+                      <span className="px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#C4B5FD]">SPEC {r.partnerMonsterStats.spec}</span>
+                    </div>
+                    {r.partnerMonsterSignatureMove && (
+                      <p className="text-[#FDE68A]">
+                        <span className="font-semibold">Signature:</span> {r.partnerMonsterSignatureMove}
+                      </p>
+                    )}
+                    {r.partnerMonsterMechanicName && (
+                      <p className="text-[#CBD5E1] line-clamp-2">
+                        <span className="font-semibold text-[#38BDF8]">{r.partnerMonsterMechanicName}:</span> {r.partnerMonsterMechanicDesc}
+                      </p>
+                    )}
+                    {r.partnerMonsterStrengths && (
+                      <p className="text-[#6EE7B7] line-clamp-1">
+                        <span className="font-semibold">+</span> {r.partnerMonsterStrengths}
+                      </p>
+                    )}
+                    {r.partnerMonsterWeaknesses && (
+                      <p className="text-[#FCA5A5] line-clamp-1">
+                        <span className="font-semibold">−</span> {r.partnerMonsterWeaknesses}
+                      </p>
+                    )}
+                  </div>
+                ) : r.dragonStrengths ? (
                   <div className="space-y-0.5 text-[10.5px] leading-snug">
                     <p className="text-[#6EE7B7] line-clamp-2">
                       <span className="font-semibold">Strengths:</span> {r.dragonStrengths}

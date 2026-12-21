@@ -27,6 +27,13 @@ import {
   generateDragonKillBlowMessage,
   generateDragonWoundMessage,
 } from './dragonRiderSystem';
+import {
+  generateMonsterKillBlowMessage,
+  generateMonsterWoundMessage,
+  getMonsterCombatRating,
+  getMonsterMatchupBonus,
+  getTributeMonsterContext,
+} from './monsterTamerCatalog';
 
 export function randInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -288,6 +295,7 @@ export function getCombatScore(t: TributeState): number {
     activeCombatThemeId === 'batman_gotham'
   );
   const biomeSystemBonus = getBiomeCombatBonus(t);
+  const monsterRatingBonus = getMonsterCombatRating(t);
   let evolvingTraitsBonus = 0;
   if (t.evolvingTraits?.includes('battle_hardened')) evolvingTraitsBonus += 1;
   if (t.evolvingTraits?.includes('unbreakable_resolve')) evolvingTraitsBonus += 1;
@@ -304,6 +312,7 @@ export function getCombatScore(t: TributeState): number {
     comicArtifactBonus +
     comicTributeBonus +
     biomeSystemBonus +
+    monsterRatingBonus +
     evolvingTraitsBonus
   );
 }
@@ -346,6 +355,7 @@ export function getMatchupWeaponTraitBonus(
 
   bonus += getSuperpowerMatchupBonus(attacker, defender);
   bonus += getComicMatchupBonus(attacker, defender);
+  bonus += getMonsterMatchupBonus(attacker, defender);
 
   return bonus;
 }
@@ -848,6 +858,16 @@ export function generateKillBlowMessage(
   }
 
   const effMorality = getEffectiveMorality(attacker);
+
+  // Monster-Tamer Wilderness: Monster-vs-monster lethal duels + dark twist where the victorious monster kills the defeated tamer too
+  if (attacker.biomeState?.partnerMonsterId || options?.arenaThemeId === 'monster_tamer') {
+    const aCtx = getTributeMonsterContext(attacker);
+    const vCtx = getTributeMonsterContext(victim);
+    return {
+      message: generateMonsterKillBlowMessage(attacker, victim),
+      causeOfDeath: `killed by ${attacker.name}'s ${aCtx.displayName} right after ${vCtx.displayName} was slain`,
+    };
+  }
 
   // Dragonspire Aerie: Overhauled aerial dragon-riding combat kills
   if (attacker.dragonName || options?.arenaThemeId === 'dragon_rider_peaks') {
@@ -1902,6 +1922,28 @@ export function generateWoundMessage(
   const activeTheme = getArenaTheme(arenaThemeId);
   const impactProp = activeTheme.terrain.bluntImpactProp;
   const poisonShort = activeTheme.hazards.poisonShortName;
+
+  if (attacker.biomeState?.partnerMonsterId || arenaThemeId === 'monster_tamer') {
+    const aCtx = getTributeMonsterContext(attacker);
+    const el = aCtx.element;
+    const woundType =
+      el === 'Pyroclast'
+        ? 'severe burn'
+        : el === 'Volt-Wraith'
+        ? 'electrical burn'
+        : el === 'Frostbite'
+        ? 'frostbite gash'
+        : el === 'Blight'
+        ? 'corrosive burn'
+        : el === 'Ironclad' || el === 'Ossuary'
+        ? 'fractured bone'
+        : 'deep gash';
+    return {
+      message: generateMonsterWoundMessage(attacker, victim, bodyPart),
+      woundType,
+      isBlunt: el === 'Ironclad' || el === 'Ossuary' || el === 'Astral',
+    };
+  }
 
   if (attacker.dragonName || arenaThemeId === 'dragon_rider_peaks') {
     return generateDragonWoundMessage(attacker, victim, bodyPart);

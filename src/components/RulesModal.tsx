@@ -18,6 +18,14 @@ import {
   getComicUniverseForTheme,
 } from '../engine/comicSystems';
 import { ARMORS, ArenaThemeId, WEAPONS } from '../engine/types';
+import {
+  DARK_MONSTER_CATALOG,
+  ELEMENT_SUPER_EFFECTIVE,
+  ELEMENT_WEAK_TO,
+  MONSTER_ELEMENTS,
+  MONSTER_MECHANICS,
+  MonsterElement,
+} from '../engine/monsterTamerCatalog';
 import { AssetGalleryTab } from './AssetGalleryTab';
 
 interface RulesModalProps {
@@ -214,6 +222,27 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
     () => getBiomeSuperpowerPool(selectedBiomeId),
     [selectedBiomeId]
   );
+
+  const [monsterElementFilter, setMonsterElementFilter] = useState<'ALL' | MonsterElement>('ALL');
+  const [monsterSearch, setMonsterSearch] = useState('');
+
+  const filteredDarkMonsters = useMemo(() => {
+    const q = monsterSearch.trim().toLowerCase();
+    return DARK_MONSTER_CATALOG.filter((m) => {
+      if (monsterElementFilter !== 'ALL' && m.element !== monsterElementFilter) return false;
+      if (!q) return true;
+      const mech = MONSTER_MECHANICS[m.mechanicId];
+      return (
+        m.name.toLowerCase().includes(q) ||
+        m.stage2Name.toLowerCase().includes(q) ||
+        m.stage3Name.toLowerCase().includes(q) ||
+        m.epithet.toLowerCase().includes(q) ||
+        m.element.toLowerCase().includes(q) ||
+        m.signatureMove.toLowerCase().includes(q) ||
+        mech.name.toLowerCase().includes(q)
+      );
+    });
+  }, [monsterElementFilter, monsterSearch]);
 
   useEffect(() => {
     if (!open) return;
@@ -598,6 +627,151 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                         )}
                       </div>
                     ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Monster-Tamer Wilderness: Full 48-Species Dark Monster Compendium */}
+              {selectedBiomeId === 'monster_tamer' && (
+                <div className="rounded-xl border border-[#EF4444]/40 bg-[#131920] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-bold text-[#FCA5A5]">
+                      <Flame className="w-4 h-4 text-[#EF4444] shrink-0" />
+                      <span>Dark Monster Compendium ({DARK_MONSTER_CATALOG.length} Original Species)</span>
+                    </div>
+                    <span className="text-[11px] font-mono tabular-nums text-[#94A3B8]">
+                      12 Elements · 12 Tribute Synergy Mechanics · Stage 1 → 2 → 3 Evolutions
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-[#CBD5E1] leading-relaxed">
+                    Every tribute claims one starter from this 48-monster sanctuary based on their stats and traits.
+                    Monsters fight all arena battles directly—and if your monster dies in combat, the winning monster immediately kills you too.
+                  </p>
+
+                  {/* Search & Element Filter Bar */}
+                  <div className="flex flex-col gap-2">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={monsterSearch}
+                        onChange={(e) => setMonsterSearch(e.target.value)}
+                        placeholder="Search monsters, evolutions, elements, moves, or passive mechanics..."
+                        className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#0F1419] border border-[#2A3441] text-xs text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none focus:border-[#EF4444]/60"
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setMonsterElementFilter('ALL')}
+                        className={`px-2 py-1 rounded text-[10px] font-mono font-semibold border transition-colors cursor-pointer ${
+                          monsterElementFilter === 'ALL'
+                            ? 'bg-[#EF4444]/20 border-[#EF4444]/60 text-[#FCA5A5]'
+                            : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC]'
+                        }`}
+                      >
+                        All ({DARK_MONSTER_CATALOG.length})
+                      </button>
+                      {MONSTER_ELEMENTS.map((el) => (
+                        <button
+                          key={el}
+                          type="button"
+                          onClick={() => setMonsterElementFilter(el)}
+                          className={`px-2 py-1 rounded text-[10px] font-mono font-semibold border transition-colors cursor-pointer ${
+                            monsterElementFilter === el
+                              ? 'bg-[#EF4444]/20 border-[#EF4444]/60 text-[#FCA5A5]'
+                              : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC]'
+                          }`}
+                        >
+                          {el}
+                        </button>
+                      ))}
+                    </div>
+
+                    {monsterElementFilter !== 'ALL' && (
+                      <div className="rounded-lg bg-[#0F1419] border border-[#2A3441] px-3 py-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+                        <span className="text-[#6EE7B7]">
+                          <strong className="font-semibold">Super Effective vs:</strong>{' '}
+                          {ELEMENT_SUPER_EFFECTIVE[monsterElementFilter].join(', ')}
+                        </span>
+                        <span className="text-[#FCA5A5]">
+                          <strong className="font-semibold">Weak to:</strong>{' '}
+                          {ELEMENT_WEAK_TO[monsterElementFilter].join(', ')}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Full Scrollable Monster Grid */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[28rem] overflow-y-auto pr-1">
+                    {filteredDarkMonsters.map((m) => {
+                      const mech = MONSTER_MECHANICS[m.mechanicId];
+                      return (
+                        <div
+                          key={m.id}
+                          className="rounded-lg border border-[#2A3441] bg-[#0F1419] px-3 py-2.5 space-y-1.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-[#F8FAFC]">
+                                {m.name}{' '}
+                                <span className="text-[10px] font-normal text-[#94A3B8]">
+                                  → {m.stage2Name} → {m.stage3Name}
+                                </span>
+                              </div>
+                              <div className="text-[10px] font-mono text-[#94A3B8]">
+                                {m.epithet} · {m.archetype}
+                              </div>
+                            </div>
+                            <span className="px-1.5 py-0.5 rounded bg-[#EF4444]/15 border border-[#EF4444]/40 text-[10px] font-mono font-bold text-[#FCA5A5] shrink-0">
+                              {m.element}
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap gap-1 font-mono text-[10px]">
+                            <span className="px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#FCA5A5]">
+                              ATK {m.stats.atk}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#93C5FD]">
+                              DEF {m.stats.def}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#6EE7B7]">
+                              SPD {m.stats.spd}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#C4B5FD]">
+                              SPEC {m.stats.spec}
+                            </span>
+                          </div>
+
+                          <div className="text-[10.5px] text-[#FDE68A]">
+                            <span className="font-semibold">Signature Move:</span>{' '}
+                            <span className="text-[#CBD5E1]">{m.signatureMove}</span>
+                          </div>
+
+                          <div className="text-[10px] leading-snug text-[#6EE7B7]">
+                            <span className="font-semibold">Strengths:</span>{' '}
+                            <span className="text-[#CBD5E1]">{m.strengths}</span>
+                          </div>
+                          <div className="text-[10px] leading-snug text-[#FCA5A5]">
+                            <span className="font-semibold">Weaknesses:</span>{' '}
+                            <span className="text-[#CBD5E1]">{m.weaknesses}</span>
+                          </div>
+
+                          <div className="pt-1 border-t border-[#2A3441] text-[10px] leading-snug">
+                            <span className="font-semibold text-[#38BDF8]">
+                              {mech.name}:
+                            </span>{' '}
+                            <span className="text-[#CBD5E1]">{mech.tributeEffect}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {filteredDarkMonsters.length === 0 && (
+                      <div className="col-span-full text-center py-6 text-xs text-[#94A3B8]">
+                        No monsters match "{monsterSearch}".
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

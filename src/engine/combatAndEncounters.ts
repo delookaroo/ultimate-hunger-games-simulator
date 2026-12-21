@@ -34,6 +34,11 @@ import {
   evaluateComicTeamCombo,
   recordComicClashAndNemesis,
 } from './comicSystems';
+import {
+  generateMonsterChaseKillMessage,
+  generateMonsterExecutionMessage,
+  getTributeMonsterContext,
+} from './monsterTamerCatalog';
 
 function locText(state: EngineState, loc: LocationId): string {
   return getThemeLocationNarrative(state.config.arenaThemeId, loc);
@@ -1496,7 +1501,12 @@ export function resolveCaughtRunnersBackstab(
       const ap = getPronouns(attacker);
       const wepArt = formatWeaponWithArticle(attacker.weaponId);
       const isRangedWeapon = powerProfile ? powerProfile.isRanged : attackerWeapon.style === 'ranged';
-      const lethalText = powerProfile
+      const isMonsterTamer =
+        state.config.arenaThemeId === 'monster_tamer' || Boolean(attacker.biomeState?.partnerMonsterId);
+      const aMonCtx = isMonsterTamer ? getTributeMonsterContext(attacker) : null;
+      const lethalText = isMonsterTamer
+        ? generateMonsterChaseKillMessage(attacker, runner)
+        : powerProfile
         ? pickRandom([
             `Caught trying to flee, ${runner.name} is struck down from behind as ${attacker.name} ${powerProfile.flavorVerb} ${runner.name}, killing ${rp.obj} instantly!`,
             `${attacker.name} overtakes the fleeing ${runner.name} and finishes ${rp.obj} with ${ap.poss} ${powerProfile.attackNoun}!`,
@@ -1523,7 +1533,9 @@ export function resolveCaughtRunnersBackstab(
             `As ${runner.name} tries to bolt, ${attacker.name} cuts ${rp.obj} down with ${wepArt}!`,
             `${runner.name} never makes it out of reach—${attacker.name} strikes ${rp.obj} down fatally with ${wepArt}!`,
           ]);
-      const causeOfDeath = powerProfile
+      const causeOfDeath = isMonsterTamer
+        ? `hunted down and killed by ${attacker.name}'s ${aMonCtx?.displayName ?? 'monster'} while trying to flee`
+        : powerProfile
         ? `struck down by ${attacker.name}'s ${powerProfile.attackNoun} while trying to flee`
         : attacker.weaponId === 'fists'
         ? `killed by ${attacker.name} while trying to flee`
@@ -3333,10 +3345,16 @@ export function resolvePendingSpares(
         : decider;
 
       const wep = WEAPONS[executioner.weaponId] || WEAPONS.fists;
-      const blow = generateKillBlowMessage(executioner, loser, wep, {
-        finalEventType: state.finalEventType,
-        arenaThemeId: state.config.arenaThemeId,
-      });
+      const blow =
+        state.config.arenaThemeId === 'monster_tamer' || executioner.biomeState?.partnerMonsterId
+          ? {
+              message: generateMonsterExecutionMessage(executioner, loser),
+              causeOfDeath: `executed by ${executioner.name}'s ${getTributeMonsterContext(executioner).displayName} after ${getTributeMonsterContext(loser).displayName} fell`,
+            }
+          : generateKillBlowMessage(executioner, loser, wep, {
+              finalEventType: state.finalEventType,
+              arenaThemeId: state.config.arenaThemeId,
+            });
       maybeRecordGruesomeKillBadDeed(executioner, loser, blow);
       const executionerHatesLoser =
         avengingWidow?.id === executioner.id ||

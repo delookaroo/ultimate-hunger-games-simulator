@@ -286,6 +286,14 @@ import marsFinPolarFreezeImg from '../../assets/images/mars_fin_polar_freeze_179
 import marsFinRoverSiegeImg from '../../assets/images/mars_fin_rover_siege_1797854762541.jpg';
 import marsFinReconGlidersImg from '../../assets/images/mars_fin_recon_gliders_1797854763825.jpg';
 
+// Biome #21: Ancient Egypt & Valley of Kings (6 / 14 — Locations 4/4, Arena Events 2/6, Finals 0/4)
+import egyptPyramidPlazaImg from '../../assets/images/egypt_pyramid_plaza_1797856129772.jpg';
+import egyptPalmGroveImg from '../../assets/images/egypt_palm_grove_1797856129571.jpg';
+import egyptValleyDunesImg from '../../assets/images/egypt_valley_dunes_1797856133312.jpg';
+import egyptNileDeltaImg from '../../assets/images/egypt_nile_delta_1797856133606.jpg';
+import egyptEvScarabTideImg from '../../assets/images/egypt_ev_scarab_tide_1797856134183.jpg';
+import egyptEvKhamsinSandstormImg from '../../assets/images/egypt_ev_khamsin_sandstorm_1797856134617.jpg';
+
 export interface RealisticBannerEntry {
   src: string;
   /** Optional dark veil applied during Night phases (used for location banners, omitted for events) */
@@ -576,4 +584,12 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_mars_fin_polar_freeze: { src: marsFinPolarFreezeImg },
   mb_mars_fin_rover_siege: { src: marsFinRoverSiegeImg },
   mb_mars_fin_recon_gliders: { src: marsFinReconGlidersImg },
+
+  // Ancient Egypt & Valley of Kings — Locations (4/4), Arena Events (2/6)
+  mb_ancient_egypt_pyramid: { src: egyptPyramidPlazaImg, nightVeilClass: 'bg-[#160F05]/52' },
+  mb_ancient_egypt_palm_grove: { src: egyptPalmGroveImg, nightVeilClass: 'bg-[#0C150A]/52' },
+  mb_ancient_egypt_dunes: { src: egyptValleyDunesImg, nightVeilClass: 'bg-[#181006]/52' },
+  mb_ancient_egypt_nile: { src: egyptNileDeltaImg, nightVeilClass: 'bg-[#08131A]/50' },
+  mb_ancient_egypt_ev_scarab_tide: { src: egyptEvScarabTideImg },
+  mb_ancient_egypt_ev_khamsin_sandstorm: { src: egyptEvKhamsinSandstormImg },
 };

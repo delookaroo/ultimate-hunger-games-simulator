@@ -933,6 +933,10 @@ export interface BiomeTributeState {
   championBlessing?: 'Mipha’s Grace' | 'Daruk’s Protection' | 'Urbosa’s Fury' | 'Revali’s Gale';
   // Monster-Tamer Wilderness
   partnerMonster?: string;
+  partnerMonsterId?: string;
+  partnerMonsterElement?: string;
+  partnerMonsterMechanicId?: string;
+  partnerMonsterKills?: number;
   partnerStage?: number; // 1 = Rookie, 2 = Evolved, 3 = Apex
   // Inside a Living Leviathan
   immuneMarked?: boolean;
@@ -1594,6 +1598,17 @@ export interface TributeSnapshot {
   dragonClass?: string;
   dragonStrengths?: string;
   dragonWeaknesses?: string;
+  partnerMonsterId?: string;
+  partnerMonsterName?: string;
+  partnerMonsterStage?: number;
+  partnerMonsterElement?: string;
+  partnerMonsterEpithet?: string;
+  partnerMonsterStats?: { atk: number; def: number; spd: number; spec: number };
+  partnerMonsterStrengths?: string;
+  partnerMonsterWeaknesses?: string;
+  partnerMonsterSignatureMove?: string;
+  partnerMonsterMechanicName?: string;
+  partnerMonsterMechanicDesc?: string;
   comicAlignment?: 'hero' | 'antihero' | 'villain';
   comicArtifactId?: string | null;
   comicArtifactName?: string | null;
@@ -1894,6 +1909,7 @@ export interface SimulationPage {
   direWolvesSlain?: number;
   isFullVictorQuell?: boolean;
   isOriginStoriesPage?: boolean;
+  isMonsterStarterPage?: boolean;
   kaijuMapState?: {
     godzillaLocation: LocationId | null;
     godzillaAlive: boolean;

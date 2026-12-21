@@ -202,12 +202,17 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
             </div>
           </div>
 
-          {/* Superpowers, Secondary Mutations & Event-Driven Evolutions */}
-          {tribute.powerName && (
+          {/* Superpowers, Bonded Dragon, or Bonded Dark Monster Profile */}
+          {(tribute.powerName || tribute.partnerMonsterName) && (
             <div className="p-4 rounded-lg bg-[#0D1622] border border-[#38BDF8]/40 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#7DD3FC]">
-                  {tribute.dragonName ? (
+                  {tribute.partnerMonsterName ? (
+                    <>
+                      <Flame className="w-3.5 h-3.5 text-[#EF4444]" />
+                      <span className="text-[#FCA5A5]">Bonded Monster Profile</span>
+                    </>
+                  ) : tribute.dragonName ? (
                     <>
                       <Flame className="w-3.5 h-3.5 text-[#F59E0B]" />
                       <span className="text-[#FDE68A]">Bonded Dragon Profile</span>
@@ -220,6 +225,11 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
                   )}
                 </div>
                 <div className="flex items-center gap-1.5">
+                  {tribute.partnerMonsterElement && (
+                    <span className="px-2 py-0.5 rounded bg-[#EF4444]/15 border border-[#EF4444]/40 text-[10px] font-mono font-bold uppercase tracking-wider text-[#FCA5A5]">
+                      {tribute.partnerMonsterElement}
+                    </span>
+                  )}
                   {tribute.comicAlignment && (
                     <span
                       className={`px-2 py-0.5 rounded border text-[10px] font-mono font-bold uppercase tracking-wider ${
@@ -238,23 +248,69 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
                     </span>
                   )}
                   <span className="px-2 py-0.5 rounded bg-[#38BDF8]/15 border border-[#38BDF8]/50 text-[11px] font-mono tabular-nums font-bold text-[#7DD3FC]">
-                    Power Lv {tribute.powerLevel ?? 0}/12
+                    {tribute.partnerMonsterName
+                      ? `Stage ${tribute.partnerMonsterStage ?? 1} / 3`
+                      : `Power Lv ${tribute.powerLevel ?? 0}/12`}
                   </span>
                 </div>
               </div>
 
-              <div className="space-y-1">
+              <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-bold text-[#F8FAFC]">
-                    {tribute.dragonName ? `${tribute.dragonName} — ${tribute.powerName}` : tribute.powerName}
+                    {tribute.partnerMonsterName
+                      ? `${tribute.partnerMonsterName}${tribute.partnerMonsterEpithet ? ` — ${tribute.partnerMonsterEpithet}` : ''}`
+                      : tribute.dragonName
+                      ? `${tribute.dragonName} — ${tribute.powerName}`
+                      : tribute.powerName}
                   </span>
-                  {tribute.powerCategory && (
+                  {tribute.powerCategory && !tribute.partnerMonsterName && (
                     <span className="text-[11px] font-mono text-[#94A3B8]">
                       · {tribute.powerCategory}
                     </span>
                   )}
                 </div>
-                {tribute.powerDescription && (
+                {tribute.partnerMonsterStats && (
+                  <div className="flex flex-wrap gap-1.5 pt-0.5 font-mono text-[11px]">
+                    <span className="px-2 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#FCA5A5]">
+                      ATK {tribute.partnerMonsterStats.atk}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#93C5FD]">
+                      DEF {tribute.partnerMonsterStats.def}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#6EE7B7]">
+                      SPD {tribute.partnerMonsterStats.spd}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#C4B5FD]">
+                      SPEC {tribute.partnerMonsterStats.spec}
+                    </span>
+                  </div>
+                )}
+                {tribute.partnerMonsterSignatureMove && (
+                  <div className="text-[11px] text-[#FDE68A] leading-snug">
+                    <span className="font-semibold">Signature Move:</span>{' '}
+                    <span className="text-[#CBD5E1]">{tribute.partnerMonsterSignatureMove}</span>
+                  </div>
+                )}
+                {tribute.partnerMonsterMechanicName && (
+                  <div className="text-[11px] text-[#7DD3FC] leading-snug">
+                    <span className="font-semibold">Unique Tribute Synergy ({tribute.partnerMonsterMechanicName}):</span>{' '}
+                    <span className="text-[#CBD5E1]">{tribute.partnerMonsterMechanicDesc}</span>
+                  </div>
+                )}
+                {tribute.partnerMonsterStrengths && (
+                  <div className="text-[11px] text-[#6EE7B7] leading-snug">
+                    <span className="font-semibold">Strengths:</span>{' '}
+                    <span className="text-[#CBD5E1]">{tribute.partnerMonsterStrengths}</span>
+                  </div>
+                )}
+                {tribute.partnerMonsterWeaknesses && (
+                  <div className="text-[11px] text-[#FCA5A5] leading-snug">
+                    <span className="font-semibold">Weaknesses:</span>{' '}
+                    <span className="text-[#CBD5E1]">{tribute.partnerMonsterWeaknesses}</span>
+                  </div>
+                )}
+                {!tribute.partnerMonsterName && tribute.powerDescription && (
                   <p className="text-xs text-[#CBD5E1] leading-relaxed">
                     {tribute.powerDescription}
                   </p>
