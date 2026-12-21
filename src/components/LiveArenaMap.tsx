@@ -980,7 +980,11 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
               const isTitanClashZone = hasGodzilla && hasGuestKaiju;
               const hasComicCrisisBoss = Boolean(
                 activeBiomeOverlay?.entities?.some(
-                  (ent) => ent.id === 'comic_crisis_boss' && ent.location === reg.id
+                  (ent) =>
+                    (ent.id === 'comic_crisis_boss' ||
+                      ent.id === 'nekron_boss' ||
+                      ent.id.startsWith('black_lantern_')) &&
+                    ent.location === reg.id
                 )
               );
               const hasPulsatingThreat = hasKaijuThreat || hasComicCrisisBoss;

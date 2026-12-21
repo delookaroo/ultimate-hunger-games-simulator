@@ -7799,6 +7799,7 @@ export function processNightBetrayalForTeam(
   onLootBodies?: (winners: TributeState[], losers: TributeState[]) => void,
   onChaseTrigger?: (runners: TributeState[], fighters: TributeState[]) => void
 ): void {
+  if (state.comicWorldState?.blackestNightActive || team.id === 'coalition_of_light') return;
   const betrayalMult =
     state.config.betrayalRateMultiplier * (state.isBloodMoon ? 2 : 1);
   if (betrayalMult <= 0) return;
@@ -11643,6 +11644,9 @@ export function attemptDayCampSupplyTheftBetrayal(
   onCombatTrigger: (partyA: TributeState[], partyB: TributeState[]) => void,
   onCaughtChase?: (thieves: TributeState[], chasers: TributeState[]) => void
 ): { betrayed: boolean; thiefIds: string[] } {
+  if (state.comicWorldState?.blackestNightActive || team.id === 'coalition_of_light') {
+    return { betrayed: false, thiefIds: [] };
+  }
   const betrayalMult =
     state.config.betrayalRateMultiplier * (state.isBloodMoon ? 2 : 1);
   if (betrayalMult <= 0) return { betrayed: false, thiefIds: [] };

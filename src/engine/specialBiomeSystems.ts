@@ -7,6 +7,7 @@ import {
   KaijuLedgerSnapshot,
   KaijuLedgerState,
   KaijuRampageEntry,
+  KaijuThreatLevel,
   KaijuTributeSurvivalStat,
   LocationId,
   LogEntry,
@@ -372,14 +373,51 @@ const SPIDERMAN_POWERS: PowerTemplate[] = [
 ];
 
 const BATMAN_POWERS: PowerTemplate[] = [
-  { name: 'League of Shadows Ninjutsu', category: 'Vigilante Master', description: 'Silent rooftop ambushes, smoke bombs, and surgical shadow-assassin takedowns.', flavorVerb: 'drops from Gotham shadows with lethal League of Shadows ninjutsu onto', attackNoun: 'League of Shadows ninjutsu strikes', damageKind: 'slash', minLevel: 6, maxLevel: 10, mechanicId: 'stealth_vanish' },
-  { name: 'WayneTech Utility Arsenal', category: 'Gadgeteer', description: 'Grapple lines, explosive gel, and razor-edged electrified batarangs.', flavorVerb: 'whips electrified WayneTech batarangs and grapple lines at', attackNoun: 'electrified WayneTech batarangs', damageKind: 'slash', isRanged: true, minLevel: 6, maxLevel: 10, mechanicId: 'tactician_prep' },
-  { name: 'Venom-Pump Super Strength', category: 'Chem-Enhanced', description: 'Emerald combat serum surges raw bone-breaking, spine-shattering strength.', flavorVerb: 'triggers a surge of emerald Venom strength to crush', attackNoun: 'Venom-juiced bone-crushing strength', damageKind: 'blunt', minLevel: 7, maxLevel: 11, mechanicId: 'gamma_rage' },
-  { name: 'Fear-Toxin Alchemy', category: 'Rogue Chemist', description: 'Releases nightmare gas and scythe-like injectors that paralyze victims in terror.', flavorVerb: 'blasts choking clouds of nightmare Fear-Toxin into', attackNoun: 'nightmare Fear-Toxin gas', damageKind: 'toxic', isRanged: true, minLevel: 5, maxLevel: 9 },
-  { name: 'Botanical Pheromone Control', category: 'Bio-Rogue', description: 'Summons strangling thorny Gotham vines and lethal botanical toxins.', flavorVerb: 'commands razor-thorned Gotham vines to lash and choke', attackNoun: 'strangling thorny Gotham vines', damageKind: 'toxic', isRanged: true, minLevel: 6, maxLevel: 10 },
-  { name: 'Sub-Zero Cryo Engineering', category: 'Cryo-Tech', description: 'Reinforced thermal suit paired with a devastating flash-freeze cryo-cannon.', flavorVerb: 'fires a shattering sub-zero cryo-cannon blast at', attackNoun: 'sub-zero cryo-cannon blasts', damageKind: 'frost', isRanged: true, minLevel: 5, maxLevel: 9 },
-  { name: 'Lazarus Pit Resilience', category: 'Al Ghul', description: 'Supernatural poise, master Al Ghul blade-work, and rapid recovery.', flavorVerb: 'strikes with ancient Lazarus-forged assassin precision at', attackNoun: 'Al Ghul assassin blade-strikes', damageKind: 'slash', minLevel: 6, maxLevel: 10, mechanicId: 'healing_factor' },
-  { name: 'Gotham Alley Brawler', category: 'Street-Level', description: 'Pure Crime Alley toughness, brass-knuckle grit, and ruthless survival instinct.', flavorVerb: 'unleashes ruthless Crime Alley brawling combos on', attackNoun: 'Crime Alley brawling strikes', damageKind: 'blunt', minLevel: 2, maxLevel: 6 },
+  // --- TIER 0–2: Weak / Amateur / Silver-Age Joke Gotham Gimmicks ---
+  { name: 'Condiment King Sauce-Pack', category: 'Joke Rogue', description: 'Pressurized ketchup and mustard hoses that mostly sting eyes and ruin dry-cleaning.', flavorVerb: 'squirts pressurized mustard and spicy relish wildly at', attackNoun: 'pressurized condiment blasts', damageKind: 'toxic', isRanged: true, minLevel: 0, maxLevel: 1, mechanicId: 'joke_mishap' },
+  { name: 'Kite-Man Glider Rig', category: 'Joke Rogue', description: 'Oversized canvas kite-harness—awkward on rooftops, occasionally catches a lucky Gotham updraft.', flavorVerb: 'swoops clumsily on an oversized canvas kite-rig into', attackNoun: 'clumsy kite-glider swoops', damageKind: 'blunt', minLevel: 0, maxLevel: 2, mechanicId: 'joke_mishap' },
+  { name: 'Calendar Man Almanac Obsession', category: 'Joke Rogue', description: 'Obsessive holiday trivia and novelty holiday props that rarely rattle seasoned Gotham fighters.', flavorVerb: 'hurls gimmicky holiday-themed props and rants at', attackNoun: 'novelty holiday-themed props', damageKind: 'blunt', isRanged: true, minLevel: 0, maxLevel: 2, mechanicId: 'joke_mishap' },
+  { name: 'Penny Plunderer Coin-Sling', category: 'Joke Rogue', description: 'Fires oversized copper pennies and clumsy coin-rolling street traps down wet alleys.', flavorVerb: 'slings heavy novelty copper pennies at', attackNoun: 'oversized copper coin-slings', damageKind: 'blunt', isRanged: true, minLevel: 0, maxLevel: 1, mechanicId: 'joke_mishap' },
+  { name: 'Polka-Dot Man Costume Dots', category: 'C-List Rogue', description: 'Unpredictable detachable costume dots that occasionally pop into buzzing blades or smoke puffs.', flavorVerb: 'flings erratic detachable polka-dot gadgets at', attackNoun: 'erratic detachable polka-dots', damageKind: 'energy', isRanged: true, minLevel: 1, maxLevel: 3, mechanicId: 'joke_mishap' },
+  { name: 'Rookie Gotham Beat-Cop Gear', category: 'GCPD Rookie', description: 'Standard-issue nightstick, heavy flashlight, and patrol Kevlar—gritty nerve, zero WayneTech budget.', flavorVerb: 'swings a heavy GCPD nightstick and patrol cuffs at', attackNoun: 'GCPD nightstick strikes', damageKind: 'blunt', minLevel: 1, maxLevel: 3 },
+  { name: 'Low-Level Falcone Street Thug', category: 'Mob Foot-Soldier', description: 'Crowbar, brass knuckles, and back-alley intimidation picked up running the Gotham Docks.', flavorVerb: 'lunges with a rusty crowbar and brass knuckles at', attackNoun: 'back-alley crowbar swings', damageKind: 'blunt', minLevel: 1, maxLevel: 3 },
+
+  // --- TIER 2–7: Grounded Vigilantes, Detectives, SWAT, Acrobats, Snipers & Underworld Specialists (NON-SUPERPOWERED!) ---
+  { name: 'Gotham Alley Brawler', category: 'Street Vigilante', description: 'Pure Crime Alley boxing grit, dirty-fighting counters, and iron-jawed street toughness.', flavorVerb: 'unleashes ruthless Crime Alley boxing combos on', attackNoun: 'Crime Alley brawling strikes', damageKind: 'blunt', minLevel: 2, maxLevel: 6 },
+  { name: 'GCPD SWAT Breacher & Riot Tactics', category: 'GCPD Tactical', description: 'Flashbangs, ballistic riot shield, shotgun breaching, and disciplined urban suppression.', flavorVerb: 'blinds with a flashbang and breaches straight through', attackNoun: 'SWAT flashbang & riot-shield charges', damageKind: 'blunt', isRanged: true, minLevel: 3, maxLevel: 7 },
+  { name: 'Master Detective & Forensics Mind', category: 'Vigilante Detective', description: 'World-class deductive profiling, crime-scene forensics, and clinical weak-point takedowns.', flavorVerb: 'exploits a fatal stance opening with surgical detective precision against', attackNoun: 'surgical detective counter-strikes', damageKind: 'blunt', minLevel: 4, maxLevel: 8, mechanicId: 'tactician_prep' },
+  { name: 'Gotham Rooftop Acrobats & Escrima', category: 'Vigilante Acrobat', description: 'Circus trapeze agility, dual electrified escrima sticks, and effortless gargoyle parkour.', flavorVerb: 'flips off a rooftop ledge whipping crackling escrima sticks into', attackNoun: 'electrified escrima acrobatics', damageKind: 'electric', minLevel: 4, maxLevel: 8, mechanicId: 'stealth_vanish' },
+  { name: 'Master Cat-Burglar & Whipcraft', category: 'Vigilante Thief', description: 'Razor retractable claws, braided bullwhip disarms, and ghost-quiet vault infiltration.', flavorVerb: 'snaps a braided bullwhip and rakes razor burglar-claws across', attackNoun: 'bullwhip disarms & razor claws', damageKind: 'slash', minLevel: 4, maxLevel: 8, mechanicId: 'stealth_vanish' },
+  { name: 'Crossbow Vigilante & Street Vendetta', category: 'Street Vigilante', description: 'Tactical hand-crossbow bolts, collapsible bo-staff strikes, and relentless Narrows ambush discipline.', flavorVerb: 'looses rapid-fire hand-crossbow bolts and bo-staff strikes at', attackNoun: 'tactical crossbow bolts & bo-staff', damageKind: 'puncture', isRanged: true, minLevel: 4, maxLevel: 7 },
+  { name: 'Gotham Crime Boss & Syndicate Enforcer', category: 'Crime Boss', description: 'Trick weaponized umbrellas, black-market caches, and ruthless Iceberg Lounge syndicate leverage.', flavorVerb: 'fires a concealed trick-umbrella shotgun and brass knuckles at', attackNoun: 'syndicate trick-umbrella firepower', damageKind: 'puncture', isRanged: true, minLevel: 4, maxLevel: 8, mechanicId: 'tactician_prep' },
+  { name: 'Riddler Puzzle-Trap Engineering', category: 'Mastermind Rogue', description: 'Electrified pressure plates, logic-lock snares, and lethal intellect traps rigged across Gotham blocks.', flavorVerb: 'springs an electrified neon puzzle-trap right beneath', attackNoun: 'electrified Riddler puzzle-traps', damageKind: 'electric', isRanged: true, minLevel: 4, maxLevel: 8, mechanicId: 'tactician_prep' },
+  { name: 'Two-Face Dual-Coin Gunfighting', category: 'Crime Syndicate', description: 'Cold-blooded dual-pistol marksmanship and fifty-fifty ambush ruthlessness decided by a scarred silver dollar.', flavorVerb: 'flips a scarred silver dollar and unloads dual heavy pistols into', attackNoun: 'dual-pistol syndicate fusillades', damageKind: 'puncture', isRanged: true, minLevel: 4, maxLevel: 7 },
+  { name: 'Master Disguise & Counterfeit Espionage', category: 'Rogue Assassin', description: 'Surgical prosthetics, flawless voice mimicry, and deadly close-quarters scalpel ambushes.', flavorVerb: 'drops a flawless disguise mid-stride and slashes with twin scalpels at', attackNoun: 'disguised close-quarters scalpel strikes', damageKind: 'slash', minLevel: 3, maxLevel: 7, mechanicId: 'stealth_vanish' },
+  { name: 'Pyromaniac Jetpack & Napalm Rig', category: 'Arson Rogue', description: 'Winged thruster pack and industrial napalm flamethrower scorching Gotham’s rain-slick roofs.', flavorVerb: 'ignites a rooftop jetpack and sweeps a torrent of napalm fire over', attackNoun: 'jetpack napalm flamethrower torrents', damageKind: 'burn', isRanged: true, minLevel: 5, maxLevel: 8 },
+  { name: 'Fear-Toxin Alchemy', category: 'Rogue Chemist', description: 'Releases nightmare gas canisters and scythe-like injectors that paralyze victims in sheer terror.', flavorVerb: 'blasts choking clouds of nightmare Fear-Toxin into', attackNoun: 'nightmare Fear-Toxin gas', damageKind: 'toxic', isRanged: true, minLevel: 5, maxLevel: 9 },
+  { name: 'Sub-Zero Cryo Engineering', category: 'Cryo-Tech Rogue', description: 'Reinforced thermal exo-suit paired with a devastating diamond-powered flash-freeze cryo-cannon.', flavorVerb: 'fires a shattering sub-zero cryo-cannon blast at', attackNoun: 'sub-zero cryo-cannon blasts', damageKind: 'frost', isRanged: true, minLevel: 5, maxLevel: 9 },
+
+  // --- TIER 6–10: Elite Vigilantes, Snipers, Mercenaries, Grandmaster Martial Artists & Iconic Rogues ---
+  { name: 'WayneTech Utility Arsenal', category: 'Vigilante Gadgeteer', description: 'Grapple lines, explosive gel, EMP disruptors, smoke pellets, and razor-edged electrified batarangs.', flavorVerb: 'whips electrified WayneTech batarangs and explosive gel at', attackNoun: 'electrified WayneTech batarangs', damageKind: 'slash', isRanged: true, minLevel: 6, maxLevel: 10, mechanicId: 'tactician_prep' },
+  { name: 'League of Shadows Ninjutsu', category: 'Master Assassin', description: 'Silent rooftop ambushes, smoke bombs, pressure-point strikes, and surgical shadow-assassin takedowns.', flavorVerb: 'drops from Gotham shadows with lethal League of Shadows ninjutsu onto', attackNoun: 'League of Shadows ninjutsu strikes', damageKind: 'slash', minLevel: 6, maxLevel: 10, mechanicId: 'stealth_vanish' },
+  { name: 'Deadshot-Grade Ballistic Sniper', category: 'Contract Sniper', description: 'Wrist-mounted magnums, cybernetic targeting eyepiece, and impossible bank-shot sniper rounds that never miss.', flavorVerb: 'locks a cybernetic eyepiece and threads a ricochet sniper round through', attackNoun: 'Deadshot-grade ricochet sniper rounds', damageKind: 'puncture', isRanged: true, minLevel: 6, maxLevel: 10, mechanicId: 'tactician_prep' },
+  { name: 'Red Hood Gun-Fu & Tactical Explosives', category: 'Lethal Anti-Hero', description: 'Close-quarters dual-pistol gun-fu, shock-knives, and ruthless C4 trap ambushes across Crime Alley.', flavorVerb: 'unleashes blistering dual-pistol gun-fu and rigged C4 blasts on', attackNoun: 'tactical gun-fu & C4 charges', damageKind: 'puncture', isRanged: true, minLevel: 6, maxLevel: 10, mechanicId: 'hellfire_vengeance' },
+  { name: 'Grandmaster Martial Arts & Body-Reading', category: 'Martial Master', description: 'Peak-human combat mastery capable of reading muscle micro-twitches to counter strikes before they happen.', flavorVerb: 'reads every telegraph and dismantles with lightning nerve-strikes', attackNoun: 'grandmaster body-reading martial arts', damageKind: 'blunt', minLevel: 7, maxLevel: 11, mechanicId: 'telepathy_read' },
+  { name: 'Master Mercenary & Promethium Arsenal', category: 'Elite Mercenary', description: 'Cold-blooded tactical swordcraft, high-caliber sniper rifle, blasting staff, and contract warfare brilliance.', flavorVerb: 'closes with a Promethium broadsword and mercenary blasting-staff against', attackNoun: 'Promethium mercenary sword & blasting staff', damageKind: 'slash', minLevel: 7, maxLevel: 11, mechanicId: 'tactician_prep' },
+  { name: 'Oracle Cyber-Warfare & Bat-Drone Network', category: 'Vigilante Hacker', description: 'Hijacks Gotham CCTV grids, deploys stun-armed Bat-drones, and jams rival tech in real time.', flavorVerb: 'swarms with autonomous Bat-drones and EMP grid overrides onto', attackNoun: 'Oracle Bat-drone swarms & EMP strikes', damageKind: 'electric', isRanged: true, minLevel: 6, maxLevel: 10, mechanicId: 'tactician_prep' },
+  { name: 'Joker Chaos-Chemistry & Acid Gadgets', category: 'Chaos Rogue', description: 'Razor playing cards, lethal joy-buzzers, Smilex laughing gas, and utterly unpredictable clown-prince mayhem.', flavorVerb: 'hurls razor playing cards and blasts Smilex acid-flower spray at', attackNoun: 'Smilex gas & razor Joker cards', damageKind: 'toxic', isRanged: true, minLevel: 6, maxLevel: 10, mechanicId: 'hellfire_vengeance' },
+  { name: 'Lazarus Pit Assassin Mastery', category: 'Al Ghul Assassin', description: 'Centuries of Al Ghul dueling blade-work paired with supernatural emerald Lazarus vitality.', flavorVerb: 'strikes with ancient Lazarus-forged assassin precision at', attackNoun: 'Al Ghul assassin blade-strikes', damageKind: 'slash', minLevel: 6, maxLevel: 10, mechanicId: 'healing_factor' },
+  { name: 'Botanical Pheromone Control', category: 'Bio-Rogue', description: 'Summons strangling thorny Gotham vines and intoxicating lethal botanical pheromones.', flavorVerb: 'commands razor-thorned Gotham vines to lash and choke', attackNoun: 'strangling thorny Gotham vines', damageKind: 'toxic', isRanged: true, minLevel: 6, maxLevel: 10 },
+
+  // --- TIER 8–12: Peak Gotham Legends, Heavy Exo-Tech & Apex Rogues ---
+  { name: 'Dark Knight Prep-Time & Shadow Mastery', category: 'Apex Vigilante', description: 'Peak-human martial mastery, total gargoyle stealth, and Batcomputer contingencies prepared for every foe.', flavorVerb: 'vanishes into pitch-black cape-shadows and neutralizes with master-planned precision', attackNoun: 'Dark Knight prep-time & shadow takedowns', damageKind: 'blunt', minLevel: 9, maxLevel: 12, mechanicId: 'tactician_prep' },
+  { name: 'Venom-Pump Super Strength', category: 'Master Tactician Brute', description: 'Emerald combat serum surges spine-shattering strength paired with ruthless battlefield strategy.', flavorVerb: 'triggers a surge of emerald Venom strength to crush', attackNoun: 'Venom-juiced bone-crushing strength', damageKind: 'blunt', minLevel: 7, maxLevel: 11, mechanicId: 'gamma_rage' },
+  { name: 'Court of Owls Undead Talon', category: 'Labyrinth Assassin', description: 'Electrum-infused undead assassin wielding twin owl-knives and relentless regenerative endurance.', flavorVerb: 'strikes silently with twin Electrum Talon blades at', attackNoun: 'Court of Owls Electrum knives', damageKind: 'slash', minLevel: 8, maxLevel: 11, mechanicId: 'healing_factor' },
+  { name: 'Man-Bat Acoustic Sonar & Winged Fury', category: 'Bio-Rogue', description: 'Mutagenic chiropteran wings, razor talons, and ear-splitting ultrasonic screeches across Gotham’s spires.', flavorVerb: 'dives on leathery wings unleashing an ultrasonic shriek and claws at', attackNoun: 'Man-Bat ultrasonic screeches & talons', damageKind: 'slash', minLevel: 6, maxLevel: 10, mechanicId: 'sonic_disruptor' },
+  { name: 'Gotham Hellbat Prototype Exo-Suit', category: 'Apex WayneTech', description: 'Stealth-capable kinetic exo-armor forged for impossible odds, absorbing colossal blows and firing chest-beams.', flavorVerb: 'ignites the Hellbat Prototype Exo-Suit and unleashes a kinetic surge into', attackNoun: 'Hellbat Exo-Suit kinetic surges', damageKind: 'energy', minLevel: 9, maxLevel: 12, mechanicId: 'vibranium_reflect' },
+  { name: 'Clayface Shapeshifting Bio-Mud', category: 'Apex Bio-Rogue', description: 'Hulking malleable clay physiology morphing into sledgehammers, axes, and flawless living decoys.', flavorVerb: 'morphs colossal bio-mud arms into crashing clay sledgehammers onto', attackNoun: 'shapeshifting Clayface sledgehammers', damageKind: 'blunt', minLevel: 8, maxLevel: 11, mechanicId: 'healing_factor' },
+  { name: 'Killer Croc Sewer Apex Predator', category: 'Bio-Rogue Monster', description: 'Armored reptilian hide, bone-crushing jaws, and terrifying ambush strength lurking beneath Gotham’s waterways.', flavorVerb: 'lunges out of Gotham’s storm drains with armored reptilian jaws at', attackNoun: 'armored Killer Croc jaws & claws', damageKind: 'slash', minLevel: 7, maxLevel: 11, mechanicId: 'gamma_rage' },
+  { name: 'Solomon Grundy Undead Swamp Resilience', category: 'Undead Meta-Rogue', description: 'Slaughter Swamp revenant of staggering superhuman strength who shrugs off mortal blows like rain.', flavorVerb: 'roars an eerie nursery rhyme and brings undead swamp fists crashing onto', attackNoun: 'Solomon Grundy undead juggernaut slams', damageKind: 'blunt', minLevel: 9, maxLevel: 12, mechanicId: 'healing_factor' },
 ];
 
 const MORTAL_KOMBAT_POWERS: PowerTemplate[] = [
@@ -403,6 +441,8 @@ interface LanternRingDef {
   damageKind: PowerDamageKind;
   minLevel: number;
   maxLevel: number;
+  mechanicId?: PowerMechanicId;
+  isUnderdogRookie?: boolean;
 }
 
 const LANTERN_RINGS: Record<string, LanternRingDef> = {
@@ -414,8 +454,9 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     flavorVerb: 'slams a blazing emerald hard-light construct into',
     attackNoun: 'emerald hard-light constructs',
     damageKind: 'energy',
-    minLevel: 7,
-    maxLevel: 12,
+    minLevel: 5,
+    maxLevel: 11,
+    mechanicId: 'vibranium_reflect',
   },
   yellow: {
     color: 'Yellow',
@@ -425,8 +466,9 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     flavorVerb: 'hurls terrifying yellow fear-constructs at',
     attackNoun: 'amber fear-light constructs',
     damageKind: 'energy',
-    minLevel: 7,
-    maxLevel: 12,
+    minLevel: 5,
+    maxLevel: 11,
+    mechanicId: 'hellfire_vengeance',
   },
   red: {
     color: 'Red',
@@ -436,74 +478,134 @@ const LANTERN_RINGS: Record<string, LanternRingDef> = {
     flavorVerb: 'spews scorching crimson rage-plasma across',
     attackNoun: 'boiling crimson rage-plasma',
     damageKind: 'burn',
-    minLevel: 7,
-    maxLevel: 12,
+    minLevel: 5,
+    maxLevel: 11,
+    mechanicId: 'gamma_rage',
   },
   blue: {
     color: 'Blue',
     corpsName: 'Blue Lantern Ring (Hope)',
     emotion: 'Hope',
-    description: 'Radiates serene sapphire light that shields allies and bolsters resolve.',
+    description: 'Radiates serene sapphire light that heals allies, shields from death once, and bolsters resolve.',
     flavorVerb: 'blasts purifying sapphire hope-light at',
     attackNoun: 'sapphire hope-light blasts',
     damageKind: 'energy',
-    minLevel: 6,
-    maxLevel: 11,
+    minLevel: 4,
+    maxLevel: 10,
+    mechanicId: 'healing_factor',
   },
   violet: {
     color: 'Violet',
     corpsName: 'Star Sapphire Ring (Love)',
     emotion: 'Love',
-    description: 'Crystallizes fierce violet passion into lethal amethyst tether-constructs.',
+    description: 'Crystallizes fierce violet passion into lethal amethyst tethers that sense hidden betrayal.',
     flavorVerb: 'slashes with razor-sharp violet crystal constructs at',
     attackNoun: 'violet Star Sapphire crystal constructs',
     damageKind: 'slash',
-    minLevel: 6,
-    maxLevel: 11,
+    minLevel: 4,
+    maxLevel: 10,
+    mechanicId: 'telepathy_read',
   },
   orange: {
     color: 'Orange',
     corpsName: 'Orange Lantern Ring (Avarice)',
     emotion: 'Greed',
-    description: 'Manifests ravenous orange constructs bent on claiming every weapon and life.',
+    description: 'Manifests ravenous orange constructs that grow deadlier with every rival claimed.',
     flavorVerb: 'unleashes ravenous orange avarice-constructs at',
     attackNoun: 'orange avarice-light constructs',
     damageKind: 'energy',
-    minLevel: 7,
-    maxLevel: 12,
+    minLevel: 5,
+    maxLevel: 11,
+    mechanicId: 'symbiote_hunger',
   },
   indigo: {
     color: 'Indigo',
     corpsName: 'Indigo Tribe Staff & Ring (Compassion)',
     emotion: 'Compassion',
-    description: 'Teleports in indigo flares and channels the light of rival rings nearby.',
+    description: 'Teleports in indigo flares across sectors and channels the light of rival rings nearby.',
     flavorVerb: 'blinks in an indigo flare discharging staff-light into',
     attackNoun: 'indigo light-staff blasts',
     damageKind: 'energy',
-    minLevel: 6,
-    maxLevel: 11,
+    minLevel: 4,
+    maxLevel: 10,
+    mechanicId: 'mystic_portal',
   },
   white: {
     color: 'White',
     corpsName: 'White Lantern Ring (Life)',
     emotion: 'Life',
-    description: 'An extraordinarily rare incandescent ring commanding the full emotional spectrum.',
+    description: 'An extraordinarily rare incandescent ring commanding the full emotional spectrum and defying death once.',
     flavorVerb: 'unleashes blinding prismatic White-Light energy at',
     attackNoun: 'prismatic White Lantern light',
     damageKind: 'energy',
-    minLevel: 10,
+    minLevel: 9,
     maxLevel: 12,
+    mechanicId: 'healing_factor',
   },
   black: {
     color: 'Black',
     corpsName: 'Black Lantern Ring (Death)',
     emotion: 'Death',
-    description: 'Pulses with cold necrotic blackness that drains warmth from living hearts.',
+    description: 'Pulses with cold necrotic blackness that drains warmth from living hearts and feeds on bloodshed.',
     flavorVerb: 'lashes with chilling Black-Lantern necrotic tendrils at',
     attackNoun: 'Black Lantern necrotic tendrils',
     damageKind: 'psychic',
-    minLevel: 9,
+    minLevel: 8,
     maxLevel: 12,
+    mechanicId: 'symbiote_hunger',
+  },
+  // Low-Tier / Rookie / Underdog Lantern Rings (Lv 0–4)
+  gnort_rookie: {
+    color: 'Green',
+    corpsName: 'G’nort’s Malfunctioning Training Ring',
+    emotion: 'Willpower (Glitched)',
+    description: 'A hilariously defective Sector-68 ring that sputters squeaky mallets and leaky umbrellas—yet lucks out of doom!',
+    flavorVerb: 'accidentally blasts a wobbly cartoon mallet construct at',
+    attackNoun: 'glitched cartoon hard-light constructs',
+    damageKind: 'blunt',
+    minLevel: 0,
+    maxLevel: 2,
+    mechanicId: 'joke_mishap',
+    isUnderdogRookie: true,
+  },
+  cadet_low_charge: {
+    color: 'Green',
+    corpsName: 'Uncharged Sector-2814 Cadet Ring',
+    emotion: 'Willpower (4% Charge)',
+    description: 'A rookie band stuck at 4% battery, forcing clever tactical ambushes against overpowered cosmic heavyweights.',
+    flavorVerb: 'flickers a razor-thin low-battery emerald beam at',
+    attackNoun: 'low-battery emerald slivers',
+    damageKind: 'energy',
+    minLevel: 1,
+    maxLevel: 3,
+    mechanicId: 'tactician_prep',
+    isUnderdogRookie: true,
+  },
+  chp_acorn: {
+    color: 'Green',
+    corpsName: 'Ch’p’s Squirrel-Lantern Acorn Ring',
+    emotion: 'Willpower (H’lven)',
+    description: 'Tiny H’lvenite emerald acorn constructs that somehow rattle towering Lv 9+ cosmic titans off balance.',
+    flavorVerb: 'pelts a frantic swarm of giant emerald acorns at',
+    attackNoun: 'emerald acorn constructs',
+    damageKind: 'blunt',
+    minLevel: 2,
+    maxLevel: 4,
+    mechanicId: 'underdog_squirrel',
+    isUnderdogRookie: true,
+  },
+  manhunter_proto: {
+    color: 'Blue',
+    corpsName: 'Salvaged Manhunter Prototype Band',
+    emotion: 'Ancient Oan Charge',
+    description: 'A cracked pre-Corps Oan test ring that absorbs incoming hard-light momentum from stronger foes.',
+    flavorVerb: 'discharges a sputtering prototype Oan pulse at',
+    attackNoun: 'sputtering Manhunter energy arcs',
+    damageKind: 'electric',
+    minLevel: 2,
+    maxLevel: 4,
+    mechanicId: 'vibranium_reflect',
+    isUnderdogRookie: true,
   },
 };
 
@@ -537,6 +639,7 @@ const POWER_PROFILE_BY_NAME: Record<string, Omit<PowerCombatProfile, 'level'>> =
       attackNoun: ring.attackNoun,
       damageKind: ring.damageKind,
       isRanged: true,
+      mechanicId: ring.mechanicId,
     };
   }
   return map;
@@ -568,7 +671,17 @@ export function getPowerCombatProfile(t: TributeState): PowerCombatProfile | nul
 }
 
 function pickLanternRing(t: TributeState, rng: () => number): LanternRingDef {
-  // Rare White or Black ring (4% each for extreme personalities)
+  // ~24% chance of a Lv 0–4 Rookie / Glitched / Underdog Lantern Ring so rosters span the full 0–12 curve!
+  if (rng() < 0.24) {
+    const underdogPool = [
+      LANTERN_RINGS.gnort_rookie,
+      LANTERN_RINGS.cadet_low_charge,
+      LANTERN_RINGS.chp_acorn,
+      LANTERN_RINGS.manhunter_proto,
+    ];
+    return underdogPool[Math.floor(rng() * underdogPool.length)];
+  }
+  // Rare White or Black ring (8% each for extreme personalities)
   if (t.morality === 'good' && t.courage === 'brave' && rng() < 0.08) return LANTERN_RINGS.white;
   if (t.morality === 'evil' && t.courage === 'cowardly' && rng() < 0.08) return LANTERN_RINGS.black;
 
@@ -654,14 +767,19 @@ export function getBiomeSuperpowerPool(
     return {
       mode,
       ...meta,
-      powers: Object.values(LANTERN_RINGS).map((ring) => ({
-        name: ring.corpsName,
-        category: `${ring.emotion} Spectrum`,
-        description: ring.description,
-        minLevel: ring.minLevel,
-        maxLevel: ring.maxLevel,
-        isRanged: true,
-      })),
+      powers: Object.values(LANTERN_RINGS).map((ring) => {
+        const mMeta = ring.mechanicId ? POWER_MECHANIC_META[ring.mechanicId] : undefined;
+        return {
+          name: ring.corpsName,
+          category: `${ring.emotion} Spectrum`,
+          description: ring.description,
+          minLevel: ring.minLevel,
+          maxLevel: ring.maxLevel,
+          isRanged: true,
+          mechanicLabel: mMeta?.label,
+          mechanicSummary: mMeta?.summary,
+        };
+      }),
     };
   }
   const pool = getPoolForMode(mode);
@@ -726,8 +844,8 @@ export function getOriginStoryTitle(mode: SuperpowerMode): { title: string; subt
     case 'batman':
       return {
         title: 'Gotham Dossiers',
-        subtitle: 'Batcomputer Vigilante & Rogue Profiles',
-        intro: 'Inside the Batcave, every tribute’s signature Gotham combat specialty, rogue serum, or WayneTech edge is cataloged.',
+        subtitle: 'Batcomputer Vigilante, Underworld & Rogue Profiles',
+        intro: 'Inside the Batcave, every tribute’s Gotham dossier—from grounded vigilante gadgets, detective mastery, snipers, assassins, and crime-boss syndicates to C-list street gimmicks and apex rogues (Power Lv 0–12)—is cataloged.',
       };
     case 'mortal_kombat':
       return {
@@ -804,11 +922,22 @@ export function assignSuperpowersAndBuildPage(
 
   const pool = getPoolForMode(mode);
   const isComicUniverseMode =
-    mode === 'marvel' || mode === 'dc' || mode === 'xmen' || mode === 'spiderman';
+    mode === 'marvel' ||
+    mode === 'dc' ||
+    mode === 'xmen' ||
+    mode === 'spiderman' ||
+    mode === 'batman';
   const deck = isComicUniverseMode
     ? buildStratifiedPowerDeck(pool, state.tributeOrder.length, rng)
     : [...pool].sort(() => rng() - 0.5);
   let poolCursor = 0;
+
+  // For Batman: match drawn stratified deck cards to tribute morality so Heroes lean vigilante/detective/martial & Villains lean assassin/sniper/mercenary/crime-boss/rogue!
+  const remainingBatmanDeck = mode === 'batman' ? [...deck] : [];
+  const isGothamVillainGimmick = (p: PowerTemplate) =>
+    /Rogue|Assassin|Sniper|Mercenary|Crime Boss|Syndicate|Foot-Soldier|Brute|Monster/i.test(p.category);
+  const isGothamHeroGimmick = (p: PowerTemplate) =>
+    /Vigilante|GCPD|Martial|WayneTech|Detective|Acrobat|Hacker/i.test(p.category);
 
   for (const tid of state.tributeOrder) {
     const t = state.tributes[tid];
@@ -827,7 +956,7 @@ export function assignSuperpowersAndBuildPage(
       t.powerCategory = `${ring.emotion} Spectrum`;
       t.powerDescription = ring.description;
       t.powerLevel = level;
-      t.powerMechanicId = undefined;
+      t.powerMechanicId = ring.mechanicId;
       t.secondaryPowerName = undefined;
       t.secondaryPowerCategory = undefined;
       t.secondaryPowerDescription = undefined;
@@ -837,15 +966,32 @@ export function assignSuperpowersAndBuildPage(
       t.lanternColor = ring.color;
       t.powerEvolutions = [];
       t.powerEvoCount = 0;
+      const mechTag = ring.mechanicId
+        ? ` · ${POWER_MECHANIC_META[ring.mechanicId].label}`
+        : '';
       entries.push({
         id: makeEntryId(),
         category: 'gamemaker',
-        text: `A blazing ${ring.color} ring streaks across Oa and locks onto ${t.name}'s hand: "${t.name} of District ${t.district}—you have the capacity for great ${ring.emotion.toLowerCase()}." (${ring.corpsName} · Power Lv ${level}/12 — ${ring.description})`,
+        text: ring.isUnderdogRookie
+          ? `A sputtering ${ring.color.toLowerCase()} band clatters onto ${t.name}'s finger on Oa: ${ring.corpsName} (Power Lv ${level}/12${mechTag} — ${ring.description})`
+          : `A blazing ${ring.color} ring streaks across Oa and locks onto ${t.name}'s hand: "${t.name} of District ${t.district}—you have the capacity for great ${ring.emotion.toLowerCase()}." (${ring.corpsName} · Power Lv ${level}/12${mechTag} — ${ring.description})`,
         involvedIds: [t.id],
       });
     } else {
-      const tpl = deck[poolCursor % deck.length];
-      poolCursor++;
+      let tpl: PowerTemplate;
+      if (mode === 'batman' && remainingBatmanDeck.length > 0) {
+        let pickIdx = -1;
+        if (t.morality === 'good' && rng() < 0.78) {
+          pickIdx = remainingBatmanDeck.findIndex(isGothamHeroGimmick);
+        } else if (t.morality === 'evil' && rng() < 0.80) {
+          pickIdx = remainingBatmanDeck.findIndex(isGothamVillainGimmick);
+        }
+        if (pickIdx === -1) pickIdx = 0;
+        tpl = remainingBatmanDeck.splice(pickIdx, 1)[0];
+      } else {
+        tpl = deck[poolCursor % deck.length];
+        poolCursor++;
+      }
       const statAvg = (t.str + t.dex + t.int + t.cha) / 4;
       const statTilt = statAvg >= 3.75 ? 1 : statAvg <= 2.25 ? -1 : 0;
       const rawLv =
@@ -898,11 +1044,21 @@ export function assignSuperpowersAndBuildPage(
           t.hasRooftopMobility = true;
           extraTag += ' · Rooftop Agile';
         }
+      } else if (mode === 'batman') {
+        if (t.comicAlignment === 'hero' || t.comicAlignment === 'antihero') {
+          t.secretIdentityStatus = 'protected';
+          extraTag += ' · Secret ID';
+        }
+        if (/waynetech|grapple|league of shadows|acrobat|cat-burglar|dark knight|jetpack|hellbat|talon|kite-man|man-bat/i.test(tpl.name)) {
+          t.hasRooftopMobility = true;
+          extraTag += ' · Gargoyle Agile';
+        }
       }
+      const dossierVerb = mode === 'batman' ? 'operates with' : 'awakens';
       entries.push({
         id: makeEntryId(),
         category: 'gamemaker',
-        text: `${t.name} (District ${t.district}${alignTag}${extraTag}) awakens ${tpl.name} [${tpl.category} · Power Lv ${level}/12${mechBadge}] — ${tpl.description}`,
+        text: `${t.name} (District ${t.district}${alignTag}${extraTag}) ${dossierVerb} ${tpl.name} [${tpl.category} · Power Lv ${level}/12${mechBadge}] — ${tpl.description}`,
         involvedIds: [t.id],
       });
     }
@@ -1188,6 +1344,8 @@ export function trySuperpowerPreventDeath(
       text = `HYDRAULIC EJECT! ${victim.name}’s stilts misfire at maximum extension, launching ${p.obj} clumsily over ${cleanThreat} into a bush in ${locName}!`;
     } else if (/The Wall/i.test(pName)) {
       text = `BRICK-WALL DUMB LUCK! ${cleanThreat} chips off two loose bricks from ${victim.name}’s mortar—causing ${p.obj} to tumble downhill into ${locName} completely intact!`;
+    } else if (/G’nort/i.test(pName)) {
+      text = `G’NORT’S RING MISFIRE! ${victim.name}’s glitched training ring accidentally summons a giant emerald bouncy-castle that launches ${p.obj} clear of ${cleanThreat} all the way into ${locName}!`;
     } else {
       text = `ABSURD UNDERDOG ESCAPE! Through sheer comic-relief luck with ${pName}, ${victim.name} miraculously fumbles right out of the path of ${cleanThreat} into ${locName}!`;
     }
@@ -1474,8 +1632,7 @@ export function tryEvolveSuperpowersForPhase(
     const evoCount = t.powerEvoCount ?? 0;
     const canGainSecondary =
       !t.secondaryPowerName &&
-      mode !== 'green_lantern' &&
-      pool.length > 1;
+      (mode === 'green_lantern' || pool.length > 1);
     const canGainLevel = oldLv < 12 && evoCount < 2;
     if (!canGainLevel && !canGainSecondary) continue;
 
@@ -1530,6 +1687,40 @@ export function tryEvolveSuperpowersForPhase(
         : 0.3;
 
     if (canGainSecondary && rng() < secondaryChance) {
+      if (mode === 'green_lantern') {
+        const LIVING_SPECTRUM_COLORS = new Set(['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Indigo', 'Violet']);
+        const coreRings = Object.values(LANTERN_RINGS).filter(
+          (r) =>
+            !r.isUnderdogRookie &&
+            LIVING_SPECTRUM_COLORS.has(r.color) &&
+            r.corpsName !== t.powerName &&
+            r.color !== t.lanternColor
+        );
+        const secRing = coreRings[Math.floor(rng() * coreRings.length)];
+        if (secRing) {
+          t.secondaryPowerName = secRing.corpsName;
+          t.secondaryPowerCategory = `${secRing.emotion} Spectrum`;
+          t.secondaryPowerDescription = secRing.description;
+          t.secondaryPowerMechanicId = secRing.mechanicId;
+          const lvBump = oldLv <= 4 ? 3 : oldLv < 12 ? 1 : 0;
+          const newLv = Math.min(12, oldLv + lvBump);
+          t.powerLevel = newLv;
+          const mechNote = secRing.mechanicId
+            ? ` (${POWER_MECHANIC_META[secRing.mechanicId].label})`
+            : '';
+          t.powerEvolutions = [
+            ...(t.powerEvolutions ?? []),
+            `Dual-Ring Awakening: ${secRing.corpsName}${mechNote} (${bestTrigger.detail})`,
+          ];
+          logs.push({
+            id: makeEntryId(),
+            category: 'gamemaker',
+            text: `DUAL-SPECTRUM AWAKENING! ${triggerClause}, a stray ${secRing.color} Power Ring streaks across Oa and locks onto ${t.name}’s other hand—dual-wielding ${secRing.corpsName}${mechNote} alongside ${t.powerName} (Power Lv ${newLv}/12)!`,
+            involvedIds: [t.id],
+          });
+          continue;
+        }
+      }
       const candidates = pool.filter(
         (p) =>
           p.name !== t.powerName &&
@@ -1561,12 +1752,20 @@ export function tryEvolveSuperpowersForPhase(
             ? 'METAGENE BREAKTHROUGH!'
             : mode === 'spiderman'
             ? 'BIO-MUTATION BREAKTHROUGH!'
+            : mode === 'batman'
+            ? 'GOTHAM UPGRADE!'
             : 'SECONDARY POWER AWAKENED!';
+
+        const secVerb =
+          mode === 'batman'
+            ? 'masters an additional Gotham specialty'
+            : 'manifests an additional superpower';
 
         logs.push({
           id: makeEntryId(),
           category: 'gamemaker',
-          text: `${secHeadline} ${triggerClause}, ${t.name} manifests an additional superpower—gaining ${sec.name}${mechNote} alongside ${t.powerName} (Power Lv ${newLv}/12)!`,
+          locationId: t.location,
+          text: `${secHeadline} ${triggerClause}, ${t.name} ${secVerb}—gaining ${sec.name}${mechNote} alongside ${t.powerName} (Power Lv ${newLv}/12)!`,
           involvedIds: [t.id],
         });
         continue;
@@ -1793,10 +1992,26 @@ export function processArcticThingPhase(
 // 3. GODZILLA (TOKYO) LIVING KAIJU ECOSYSTEM & CUSTOM EPILOGUES
 // ============================================================================
 
+export type GodzillaAuraKind =
+  | 'fallout'
+  | 'mothra_scales'
+  | 'ghidorah_storm'
+  | 'hedorah_smog'
+  | 'biollante_spores'
+  | 'rodan_heat'
+  | 'orbital_scan'
+  | 'seismic_tremor'
+  | 'alpha_roar';
+
 export interface GuestKaijuDef {
   id: string;
   name: string;
   title: string;
+  /** Threat tier against Godzilla (drives Nuclear Charge gain, District Destruction & Titan Clash lethality) */
+  threatLevel: KaijuThreatLevel;
+  /** Threat tier against tributes sharing its sector (Hedorah is High for Godzilla, Extreme for tributes!) */
+  tributeThreatLevel: KaijuThreatLevel;
+  auraKind: GodzillaAuraKind;
   arrivalText: string;
   roamMoveVerb: string;
   rampageDeathVerb: string;
@@ -1809,11 +2024,85 @@ export interface GuestKaijuDef {
   godzillaWinText: string;
 }
 
+export const KAIJU_THREAT_LABEL: Record<KaijuThreatLevel, string> = {
+  low: 'Low Threat',
+  moderate: 'Moderate Threat',
+  high: 'High Threat',
+  extreme: 'Extreme Threat',
+};
+
+export interface KaijuClashThreatTuning {
+  caughtChance: number;
+  deathBase: number;
+  injuryBase: number;
+  nuclearChargeGain: number;
+  clashDestruction: number;
+}
+
+export function getKaijuClashConfig(kaiju: GuestKaijuDef): KaijuClashThreatTuning {
+  switch (kaiju.threatLevel) {
+    case 'low':
+      return {
+        caughtChance: 0.40,
+        deathBase: 0.16,
+        injuryBase: 0.28,
+        nuclearChargeGain: 6,
+        clashDestruction: 16,
+      };
+    case 'moderate':
+      return {
+        caughtChance: 0.52,
+        deathBase: 0.24,
+        injuryBase: 0.34,
+        nuclearChargeGain: 12,
+        clashDestruction: 26,
+      };
+    case 'high':
+      return {
+        caughtChance: 0.64,
+        deathBase: 0.34,
+        injuryBase: 0.38,
+        nuclearChargeGain: 20,
+        clashDestruction: 38,
+      };
+    case 'extreme':
+      return {
+        caughtChance: 0.76,
+        deathBase: 0.44,
+        injuryBase: 0.40,
+        nuclearChargeGain: 30,
+        clashDestruction: 52,
+      };
+  }
+}
+
+export function getKaijuRoamDestruction(level: KaijuThreatLevel): number {
+  switch (level) {
+    case 'low':
+      return 6;
+    case 'moderate':
+      return 11;
+    case 'high':
+      return 17;
+    case 'extreme':
+      return 24;
+  }
+}
+
+export function getDistrictDestructionTier(val: number): 'Intact' | 'Damaged' | 'Ruined' {
+  if (val >= 75) return 'Ruined';
+  if (val >= 35) return 'Damaged';
+  return 'Intact';
+}
+
 export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
   {
     id: 'ghidorah',
     name: 'King Ghidorah',
     title: 'The Three-Headed Golden Terror',
+    threatLevel: 'extreme',
+    tributeThreatLevel: 'extreme',
+    auraKind: 'ghidorah_storm',
     arrivalText: 'Golden gravity beams split the storm clouds as King Ghidorah descends from the upper atmosphere over Tokyo!',
     roamMoveVerb: 'soars on hurricane-force golden wings into',
     rampageDeathVerb: 'vaporized by King Ghidorah’s golden gravity beams',
@@ -1829,6 +2118,9 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     id: 'mothra',
     name: 'Mothra',
     title: 'Queen of the Monsters',
+    threatLevel: 'moderate',
+    tributeThreatLevel: 'moderate',
+    auraKind: 'mothra_scales',
     arrivalText: 'Twin divine melodies echo across Tokyo as Mothra unfurls luminous golden wings above the shattered skyline!',
     roamMoveVerb: 'glides on shimmering luminous wings into',
     rampageDeathVerb: 'swept into collapsing rubble by Mothra’s hurricane wing-gusts',
@@ -1844,6 +2136,9 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     id: 'mechagodzilla',
     name: 'Mechagodzilla',
     title: 'Cybernetic Apex Titan',
+    threatLevel: 'extreme',
+    tributeThreatLevel: 'extreme',
+    auraKind: 'orbital_scan',
     arrivalText: 'Steel thrusters roar from the horizon as Mechagodzilla lands, locking crimson optical lasers onto the city!',
     roamMoveVerb: 'stomps with earth-shaking titanium thrusters into',
     rampageDeathVerb: 'obliterated by Mechagodzilla’s full-salvo finger missiles',
@@ -1859,6 +2154,9 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     id: 'rodan',
     name: 'Rodan',
     title: 'The Fire Demon',
+    threatLevel: 'moderate',
+    tributeThreatLevel: 'moderate',
+    auraKind: 'rodan_heat',
     arrivalText: 'A sonic boom shatters every remaining window in Tokyo as volcanic demon Rodan screams low over the district!',
     roamMoveVerb: 'screeches overhead at supersonic speed into',
     rampageDeathVerb: 'incinerated by the superheated shockwave of Rodan’s sonic flyby',
@@ -1874,6 +2172,9 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     id: 'anguirus',
     name: 'Anguirus',
     title: 'The Spiked Burrower',
+    threatLevel: 'low',
+    tributeThreatLevel: 'low',
+    auraKind: 'seismic_tremor',
     arrivalText: 'Asphalt buckles and bursts skyward as the armored ankylosaur Kaiju Anguirus charges into the sector!',
     roamMoveVerb: 'barrels through crumbling avenues into',
     rampageDeathVerb: 'crushed beneath Anguirus’s rolling spiked-carapace charge',
@@ -1889,6 +2190,9 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     id: 'gigan',
     name: 'Gigan',
     title: 'Cyborg Space Hunter',
+    threatLevel: 'high',
+    tributeThreatLevel: 'high',
+    auraKind: 'orbital_scan',
     arrivalText: 'A crimson visor flashes through the smoke as the scythe-armed cyborg Kaiju Gigan drops from orbit!',
     roamMoveVerb: 'jets on shrieking alien thrusters into',
     rampageDeathVerb: 'bisected by Gigan’s spinning chest buzzsaw and razor hooks',
@@ -1904,6 +2208,9 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     id: 'king_kong',
     name: 'King Kong',
     title: 'Ruler of Skull Island',
+    threatLevel: 'moderate',
+    tributeThreatLevel: 'moderate',
+    auraKind: 'alpha_roar',
     arrivalText: 'A thunderous chest-beat rattles Tokyo’s foundations as King Kong leaps from the bay onto the shattered highway!',
     roamMoveVerb: 'bounds across shattered rooftops into',
     rampageDeathVerb: 'flattened beneath a concrete highway overpass hurled by King Kong',
@@ -1919,6 +2226,9 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     id: 'hedorah',
     name: 'Hedorah',
     title: 'The Smog Monster',
+    threatLevel: 'high',
+    tributeThreatLevel: 'extreme',
+    auraKind: 'hedorah_smog',
     arrivalText: 'Choking sulfuric sludge rains from the clouds as the towering crimson-eyed Smog Monster Hedorah oozes across Tokyo!',
     roamMoveVerb: 'oozes in a billowing tide of toxic smog into',
     rampageDeathVerb: 'dissolved by Hedorah’s corrosive sulfuric smog-mist',
@@ -1934,6 +2244,9 @@ export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
     id: 'biollante',
     name: 'Biollante',
     title: 'Rose-Cell Bio-Titan',
+    threatLevel: 'extreme',
+    tributeThreatLevel: 'extreme',
+    auraKind: 'biollante_spores',
     arrivalText: 'Colossal fanged vines erupt through the subway grates as the gargantuan botanical Kaiju Biollante blooms over the ruins!',
     roamMoveVerb: 'burrows and erupts in towering fanged vines inside',
     rampageDeathVerb: 'impaled by Biollante’s razor-fanged acid tendrils',
@@ -1992,6 +2305,7 @@ export function ensureKaijuLedger(state: EngineState): KaijuLedgerState {
   }
   ledger.godzillaLocation = state.godzillaLocation ?? null;
   ledger.godzillaAlive = state.godzillaAlive !== false;
+  ledger.godzillaNuclearCharge = Math.min(100, Math.max(0, Math.round(state.godzillaNuclearCharge ?? 0)));
   ledger.activeGuestKaiju = state.activeGuestKaiju ? { ...state.activeGuestKaiju } : null;
   return ledger;
 }
@@ -2196,6 +2510,7 @@ export function buildKaijuLedgerSnapshot(
     godzillaLocation: state.godzillaLocation ?? null,
     godzillaAlive: state.godzillaAlive !== false,
     godzillaStatusNote: ledger.godzillaStatusNote,
+    godzillaNuclearCharge: Math.min(100, Math.max(0, Math.round(state.godzillaNuclearCharge ?? 0))),
     activeGuestKaiju: state.activeGuestKaiju ? { ...state.activeGuestKaiju } : null,
     kaijuEntries: ledger.kaijuEntries.map((e) => ({
       ...e,
@@ -2220,6 +2535,18 @@ export function buildKaijuLedgerSnapshot(
 
 export function initGodzillaEcosystem(state: EngineState, rng: () => number): void {
   if (state.config.arenaThemeId !== 'godzilla_tokyo') return;
+  if (!state.tokyoDistrictDestruction) {
+    state.tokyoDistrictDestruction = { forest: 0, field: 0, lake: 0 };
+  }
+  if (!state.godzillaSectorAftermath) {
+    state.godzillaSectorAftermath = {};
+  }
+  if (!state.tokyoGroundRelics) {
+    state.tokyoGroundRelics = [];
+  }
+  if (state.godzillaNuclearCharge === undefined) {
+    state.godzillaNuclearCharge = 0;
+  }
   if (state.godzillaLocation) {
     ensureKaijuLedger(state);
     return;
@@ -2230,9 +2557,187 @@ export function initGodzillaEcosystem(state: EngineState, rng: () => number): vo
   state.godzillaKaijuSpawnedIds = [];
   state.godzillaKilledKaijuIds = [];
   state.godzillaKaijuJustArrived = false;
+  state.godzillaMeltdownTriggered = false;
+  state.godzillaOrcasSpawned = 0;
   const ledger = ensureKaijuLedger(state);
   const gz = ledger.kaijuEntries.find((e) => e.kaijuId === 'godzilla');
   if (gz) gz.currentLocation = state.godzillaLocation;
+}
+
+/**
+ * Adds nuclear charge to Godzilla's reactor core (0..100).
+ * Reaching 100 triggers the rare early Burning Godzilla Meltdown state!
+ */
+export function addGodzillaNuclearCharge(
+  state: EngineState,
+  amount: number,
+  logs?: LogEntry[],
+  makeEntryId?: () => string,
+  reasonLabel?: string
+): boolean {
+  if (state.config.arenaThemeId !== 'godzilla_tokyo' || state.godzillaAlive === false || state.finalEventOccurred) {
+    return false;
+  }
+  const prev = Math.round(state.godzillaNuclearCharge ?? 0);
+  const next = Math.min(100, Math.max(0, prev + Math.round(amount)));
+  state.godzillaNuclearCharge = next;
+  const ledger = ensureKaijuLedger(state);
+  ledger.godzillaNuclearCharge = next;
+
+  if (next >= 100 && !state.godzillaMeltdownTriggered) {
+    state.godzillaMeltdownTriggered = true;
+    ledger.godzillaStatusNote = 'CRITICAL MELTDOWN (100% — Burning Godzilla Imminent!)';
+    if (logs && makeEntryId) {
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: state.godzillaLocation ?? 'cornucopia',
+        text: `THERMONUCLEAR CRITICALITY (100%)!! ${reasonLabel ? `${reasonLabel} pushes ` : ''}Godzilla’s dorsal plates blaze molten crimson as his nuclear heart enters runaway MELTDOWN—Burning Godzilla is imminent!`,
+      });
+    }
+    return true;
+  }
+  if (next >= 70 && prev < 70 && logs && makeEntryId) {
+    ledger.godzillaStatusNote = `Overcharged (${next}% Nuclear Charge)`;
+    logs.push({
+      id: makeEntryId(),
+      category: 'arena',
+      locationId: state.godzillaLocation ?? 'cornucopia',
+      text: `REACTOR WARNING (${next}%): Cracks of glowing orange magma flare across Godzilla’s hide as his nuclear charge surges dangerously close to meltdown!`,
+    });
+  }
+  return false;
+}
+
+/**
+ * Applies Kaiju destruction points to an outer Tokyo district (Intact 0-34 -> Damaged 35-74 -> Ruined 75-100).
+ */
+export function applyTokyoDistrictDestruction(
+  state: EngineState,
+  loc: LocationId,
+  amount: number,
+  sourceName: string,
+  logs?: LogEntry[],
+  makeEntryId?: () => string
+): void {
+  if (state.config.arenaThemeId !== 'godzilla_tokyo') return;
+  if (loc !== 'forest' && loc !== 'field' && loc !== 'lake') return;
+  if (!state.tokyoDistrictDestruction) {
+    state.tokyoDistrictDestruction = { forest: 0, field: 0, lake: 0 };
+  }
+  const prev = state.tokyoDistrictDestruction[loc] ?? 0;
+  const prevTier = getDistrictDestructionTier(prev);
+  const next = Math.min(100, Math.max(0, prev + Math.round(amount)));
+  state.tokyoDistrictDestruction[loc] = next;
+  const nextTier = getDistrictDestructionTier(next);
+
+  if (logs && makeEntryId && prevTier !== nextTier) {
+    const arena = getArenaTheme('godzilla_tokyo');
+    const locLabel = arena.locationLabels[loc];
+    if (nextTier === 'Damaged') {
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: loc,
+        text: `DISTRICT DAMAGED (${next}%): ${sourceName}’s rampage shatters skyscrapers and power grids across ${locLabel}, turning avenues into treacherous rubble!`,
+      });
+    } else if (nextTier === 'Ruined') {
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: loc,
+        text: `DISTRICT RUINED (${next}%): ${sourceName} levels ${locLabel} into smoking ash and exposed steel—wiping out rooftop hiding spots and local caches!`,
+      });
+    }
+  }
+}
+
+/**
+ * Drops a harvestable Kaiju Clash Relic in the smoking aftermath of a Godzilla vs. Kaiju Clash!
+ */
+export function dropKaijuClashRelic(
+  state: EngineState,
+  kaiju: GuestKaijuDef,
+  loc: LocationId,
+  logs: LogEntry[],
+  makeEntryId: () => string
+): void {
+  if (state.config.arenaThemeId !== 'godzilla_tokyo') return;
+  if (!state.tokyoGroundRelics) state.tokyoGroundRelics = [];
+  // Avoid cluttering a district with more than 2 ground relics
+  if (state.tokyoGroundRelics.length >= 3) return;
+
+  const relicByKaiju: Record<
+    string,
+    { id: 'g_cell_regen' | 'dorsal_bone_axe' | 'mechagodzilla_plating' | 'mothra_silk_cloak'; name: string; shortDesc: string }
+  > = {
+    king_kong: {
+      id: 'dorsal_bone_axe',
+      name: 'Charged Dorsal-Bone Axe',
+      shortDesc: '+3.0 combat power charged with atomic energy',
+    },
+    mechagodzilla: {
+      id: 'mechagodzilla_plating',
+      name: 'Mechagodzilla Titanium Plating',
+      shortDesc: '+2.5 combat defense & nearly halves Kaiju rampage death risk',
+    },
+    gigan: {
+      id: 'mechagodzilla_plating',
+      name: 'Mechagodzilla Titanium Plating',
+      shortDesc: '+2.5 combat defense & nearly halves Kaiju rampage death risk',
+    },
+    anguirus: {
+      id: 'mechagodzilla_plating',
+      name: 'Mechagodzilla Titanium Plating',
+      shortDesc: '+2.5 combat defense & nearly halves Kaiju rampage death risk',
+    },
+    mothra: {
+      id: 'mothra_silk_cloak',
+      name: 'Mothra Luminous Silk Cloak',
+      shortDesc: '+1.5 combat & wards off atomic fallout and Kaiju hazards',
+    },
+    rodan: {
+      id: 'mothra_silk_cloak',
+      name: 'Mothra Luminous Silk Cloak',
+      shortDesc: '+1.5 combat & wards off atomic fallout and Kaiju hazards',
+    },
+    biollante: {
+      id: 'g_cell_regen',
+      name: 'G-Cell Bio-Regen Sample',
+      shortDesc: '+1.5 combat & auto-mends critical injuries (slight radiation flare risk)',
+    },
+    hedorah: {
+      id: 'g_cell_regen',
+      name: 'G-Cell Bio-Regen Sample',
+      shortDesc: '+1.5 combat & auto-mends critical injuries (slight radiation flare risk)',
+    },
+    ghidorah: {
+      id: 'dorsal_bone_axe',
+      name: 'Charged Dorsal-Bone Axe',
+      shortDesc: '+3.0 combat power charged with atomic energy',
+    },
+  };
+
+  const chosen = relicByKaiju[kaiju.id] ?? {
+    id: 'g_cell_regen' as const,
+    name: 'G-Cell Bio-Regen Sample',
+    shortDesc: '+1.5 combat & auto-mends critical injuries (slight radiation flare risk)',
+  };
+
+  // Skip if same relic already lying on ground
+  if (state.tokyoGroundRelics.some((r) => r.id === chosen.id)) return;
+
+  state.tokyoGroundRelics.push({
+    ...chosen,
+    location: loc,
+  });
+  const arena = getArenaTheme('godzilla_tokyo');
+  logs.push({
+    id: makeEntryId(),
+    category: 'supply',
+    locationId: loc,
+    text: `CLASH AFTERMATH SALVAGE! Amid the smoking craters of ${arena.locationLabels[loc]}, a glowing ${chosen.name} (${chosen.shortDesc}) lies ready to be harvested by any brave tribute!`,
+  });
 }
 
 /**
@@ -2277,9 +2782,19 @@ export function pickGodzillaKaijuArrival(
     id: chosen.id,
     name: chosen.name,
     location: spawnLoc,
+    threatLevel: chosen.threatLevel,
   };
   state.godzillaKaijuSpawnedIds = [...(state.godzillaKaijuSpawnedIds ?? []), chosen.id];
   state.godzillaKaijuJustArrived = true;
+
+  // Immediate arrival destruction + aura stamp
+  applyTokyoDistrictDestruction(state, spawnLoc, Math.round(getKaijuRoamDestruction(chosen.threatLevel) * 0.75), chosen.name);
+  if (!state.godzillaSectorAftermath) state.godzillaSectorAftermath = {};
+  state.godzillaSectorAftermath[spawnLoc] = {
+    kind: chosen.auraKind,
+    sourceName: chosen.name,
+    turnsLeft: 2,
+  };
 
   const ledger = ensureKaijuLedger(state);
   const entry = getOrCreateKaijuEntry(ledger, chosen.id, chosen.name, spawnLoc, arrivalPhaseLabel);
@@ -2319,17 +2834,53 @@ export function moveGodzillaAndGuestKaiju(
   const gzEntry = getOrCreateKaijuEntry(ledger, 'godzilla', 'Godzilla', state.godzillaLocation, 'Game Start');
   gzEntry.phasesActive += 1;
 
+  // If Godzilla and the active Guest Kaiju are ALREADY in the same sector (e.g., drawn together by an ORCA lure),
+  // immediately erupt into a full Titan Clash instead of wandering apart!
+  if (state.activeGuestKaiju && state.activeGuestKaiju.location === state.godzillaLocation) {
+    const guestDef =
+      GODZILLA_GUEST_KAIJU.find((k) => k.id === state.activeGuestKaiju!.id) ??
+      GODZILLA_GUEST_KAIJU[0];
+    logs.push({
+      id: makeEntryId(),
+      category: 'arena',
+      locationId: state.godzillaLocation,
+      text: `Lured onto a collision course inside ${arena.locationLabels[state.godzillaLocation]}, Godzilla and ${guestDef.name} (${KAIJU_THREAT_LABEL[guestDef.threatLevel]}) lock eyes and unleash a shattering roar!`,
+    });
+    return {
+      logs,
+      clashKaiju: guestDef,
+      clashLocation: state.godzillaLocation,
+    };
+  }
+
+  // Tick lingering sector aftermath timers before stamping fresh Kaiju occupancy
+  if (!state.godzillaSectorAftermath) state.godzillaSectorAftermath = {};
+  for (const locKey of GODZILLA_OUTER_LOCS) {
+    const af = state.godzillaSectorAftermath[locKey];
+    if (af) {
+      af.turnsLeft -= 1;
+      if (af.turnsLeft <= 0) delete state.godzillaSectorAftermath[locKey];
+    }
+  }
+
   // 1. Godzilla movement roll (outer sectors only, never Cornucopia)
   const prevGzLoc = state.godzillaLocation;
   if (rng() < KAIJU_MOVE_CHANCE) {
     const otherOuter = GODZILLA_OUTER_LOCS.filter((l) => l !== prevGzLoc);
     const nextGzLoc = otherOuter[Math.floor(rng() * otherOuter.length)];
+    // Leave 1-phase lingering atomic fallout in previous district
+    state.godzillaSectorAftermath[prevGzLoc] = {
+      kind: 'fallout',
+      sourceName: 'Godzilla',
+      turnsLeft: 1,
+    };
     state.godzillaLocation = nextGzLoc;
     gzEntry.currentLocation = nextGzLoc;
     gzEntry.movesCount += 1;
     logs.push({
       id: makeEntryId(),
       category: 'arena',
+      locationId: nextGzLoc,
       text: `Seismic footsteps rattle Tokyo as Godzilla marches from ${arena.locationLabels[prevGzLoc]} into ${arena.locationLabels[nextGzLoc]}, dorsal spines crackling with blue Cherenkov radiation!`,
     });
   } else {
@@ -2337,10 +2888,19 @@ export function moveGodzillaAndGuestKaiju(
     logs.push({
       id: makeEntryId(),
       category: 'arena',
+      locationId: prevGzLoc,
       text: `Godzilla continues prowling through ${arena.locationLabels[prevGzLoc]}, his haunting roar echoing off the shattered skyscrapers.`,
     });
   }
   ledger.godzillaLocation = state.godzillaLocation;
+  state.godzillaSectorAftermath[state.godzillaLocation] = {
+    kind: 'fallout',
+    sourceName: 'Godzilla',
+    turnsLeft: 2,
+  };
+  applyTokyoDistrictDestruction(state, state.godzillaLocation, 12, 'Godzilla', logs, makeEntryId);
+  // Godzilla's nuclear heart slowly builds ambient charge while prowling Tokyo
+  addGodzillaNuclearCharge(state, 1, logs, makeEntryId);
 
   // 2. Active Guest Kaiju movement roll (holds its arrival zone on the exact phase it arrived)
   if (state.activeGuestKaiju) {
@@ -2357,31 +2917,70 @@ export function moveGodzillaAndGuestKaiju(
       logs.push({
         id: makeEntryId(),
         category: 'arena',
-        text: `${guestDef.name} looms over ${arena.locationLabels[prevKLoc]}, claiming the shattered district as its territory.`,
+        locationId: prevKLoc,
+        text: `${guestDef.name} (${KAIJU_THREAT_LABEL[guestDef.threatLevel]}) looms over ${arena.locationLabels[prevKLoc]}, claiming the shattered district as its territory.`,
       });
     } else if (rng() < KAIJU_MOVE_CHANCE) {
       const otherOuter = GODZILLA_OUTER_LOCS.filter((l) => l !== prevKLoc);
       const nextKLoc = otherOuter[Math.floor(rng() * otherOuter.length)];
+      // Leave 1-phase lingering aura aftermath in previous sector
+      state.godzillaSectorAftermath[prevKLoc] = {
+        kind: guestDef.auraKind,
+        sourceName: guestDef.name,
+        turnsLeft: 1,
+      };
       state.activeGuestKaiju = {
         ...state.activeGuestKaiju,
         location: nextKLoc,
+        threatLevel: guestDef.threatLevel,
       };
       guestEntry.currentLocation = nextKLoc;
       guestEntry.movesCount += 1;
       logs.push({
         id: makeEntryId(),
         category: 'arena',
-        text: `${guestDef.name} ${guestDef.roamMoveVerb} ${arena.locationLabels[nextKLoc]}!`,
+        locationId: nextKLoc,
+        text: `${guestDef.name} (${KAIJU_THREAT_LABEL[guestDef.threatLevel]}) ${guestDef.roamMoveVerb} ${arena.locationLabels[nextKLoc]}!`,
       });
     } else {
       guestEntry.currentLocation = prevKLoc;
       logs.push({
         id: makeEntryId(),
         category: 'arena',
-        text: `${guestDef.name} continues stalking amid the ruins of ${arena.locationLabels[prevKLoc]}.`,
+        locationId: prevKLoc,
+        text: `${guestDef.name} (${KAIJU_THREAT_LABEL[guestDef.threatLevel]}) continues stalking amid the ruins of ${arena.locationLabels[prevKLoc]}.`,
       });
     }
     ledger.activeGuestKaiju = { ...state.activeGuestKaiju };
+    state.godzillaSectorAftermath[state.activeGuestKaiju.location] = {
+      kind: guestDef.auraKind,
+      sourceName: guestDef.name,
+      turnsLeft: 2,
+    };
+    applyTokyoDistrictDestruction(
+      state,
+      state.activeGuestKaiju.location,
+      getKaijuRoamDestruction(guestDef.threatLevel),
+      guestDef.name,
+      logs,
+      makeEntryId
+    );
+    // Rival Kaiju presence agitates Godzilla's nuclear heart proportional to threat level
+    const rivalChargePerPhase =
+      guestDef.threatLevel === 'extreme'
+        ? 6
+        : guestDef.threatLevel === 'high'
+        ? 4
+        : guestDef.threatLevel === 'moderate'
+        ? 2
+        : 1;
+    addGodzillaNuclearCharge(
+      state,
+      rivalChargePerPhase,
+      logs,
+      makeEntryId,
+      `Sensing ${guestDef.name} (${KAIJU_THREAT_LABEL[guestDef.threatLevel]}) in Tokyo`
+    );
 
     // Check if Godzilla and the Guest Kaiju are now in the SAME location!
     if (state.activeGuestKaiju.location === state.godzillaLocation) {
@@ -2405,11 +3004,27 @@ export interface KaijuSurvivalCallbacks {
   ) => void;
 }
 
+function getGuestTributeRampageOdds(tributeThreat: KaijuThreatLevel): {
+  checkChance: number;
+  deathBase: number;
+  injuryBase: number;
+} {
+  switch (tributeThreat) {
+    case 'low':
+      return { checkChance: 0.17, deathBase: 0.13, injuryBase: 0.24 };
+    case 'moderate':
+      return { checkChance: 0.23, deathBase: 0.20, injuryBase: 0.32 };
+    case 'high':
+      return { checkChance: 0.29, deathBase: 0.28, injuryBase: 0.38 };
+    case 'extreme':
+      return { checkChance: 0.35, deathBase: 0.36, injuryBase: 0.42 };
+  }
+}
+
 /**
- * Runs optional-chance survival checks for tributes sharing a sector with Godzilla or the active
- * Guest Kaiju during Day/Night. NOT everyone in the sector has to roll a check — each tribute has
- * a ~25% chance to cross the Kaiju's path and face a DEX-based check that can result in death,
- * critical injury, or narrow escape.
+ * Runs Tokyo Subway Shelters, threat-scaled Kaiju survival checks, Per-Kaiju Sector Auras & Aftermath,
+ * Destructible District hazards, Kaiju Bio-Harvesting & JSDF Air-Drops, and the Monarch ORCA Bio-Acoustic Lure.
+ * Returns any ORCA-lured Kaiju Clash so the simulator can immediately run the Titan Clash event!
  */
 export function runGodzillaSectorHazards(
   state: EngineState,
@@ -2418,11 +3033,12 @@ export function runGodzillaSectorHazards(
   targetLogs: LogEntry[],
   cb: KaijuSurvivalCallbacks,
   phaseLabel = 'Arena Phase'
-): void {
+): { orcaClashKaiju?: GuestKaijuDef; orcaClashLocation?: LocationId } {
   if (state.config.arenaThemeId !== 'godzilla_tokyo' || state.finalEventOccurred) {
-    return;
+    return {};
   }
-  if (!state.godzillaAlive) return;
+  initGodzillaEcosystem(state, rng);
+  if (!state.godzillaAlive) return {};
 
   const arena = getArenaTheme('godzilla_tokyo');
   const ledger = ensureKaijuLedger(state);
@@ -2430,31 +3046,128 @@ export function runGodzillaSectorHazards(
     .map((id) => state.tributes[id])
     .filter((t) => t && t.alive);
 
-  // 1. Tributes sharing Godzilla's sector (partial chance per tribute to face a survival check)
+  const ensureBs = (t: TributeState) => {
+    if (!t.biomeState) t.biomeState = {};
+    return t.biomeState;
+  };
+
+  // Clear per-phase subway shelter flag & tick temporary Godzilla buffs/debuffs
+  for (const t of living) {
+    const bs = ensureBs(t);
+    bs.inSubwayShelter = false;
+    if ((bs.radiationSicknessTurns ?? 0) > 0) bs.radiationSicknessTurns = (bs.radiationSicknessTurns ?? 1) - 1;
+    if ((bs.mothraBlessingTurns ?? 0) > 0) bs.mothraBlessingTurns = (bs.mothraBlessingTurns ?? 1) - 1;
+    if ((bs.biollanteTangledTurns ?? 0) > 0) bs.biollanteTangledTurns = (bs.biollanteTangledTurns ?? 1) - 1;
+    if ((bs.kongAdrenalineTurns ?? 0) > 0) bs.kongAdrenalineTurns = (bs.kongAdrenalineTurns ?? 1) - 1;
+  }
+
+  // --- A. TOKYO SUBWAY SHELTERS & FOXHOLE TRUCES ---
+  const kaijuLocs = new Set<LocationId>();
+  if (state.godzillaLocation) kaijuLocs.add(state.godzillaLocation);
+  if (state.activeGuestKaiju) kaijuLocs.add(state.activeGuestKaiju.location);
+
+  for (const kLoc of kaijuLocs) {
+    const residents = living.filter((t) => t.alive && t.location === kLoc);
+    const sheltered: TributeState[] = [];
+    for (const t of residents) {
+      const shelterChance = t.courage === 'cowardly' ? 0.52 : t.int >= 2 ? 0.42 : 0.24;
+      if (rng() < shelterChance) {
+        ensureBs(t).inSubwayShelter = true;
+        sheltered.push(t);
+      }
+    }
+    if (sheltered.length >= 2) {
+      // Find two non-allied tributes sheltering together in the same subway tunnel!
+      const pairA = sheltered[0];
+      const pairB = sheltered.find(
+        (o) =>
+          o.id !== pairA.id &&
+          !(pairA.teamId && pairA.teamId === o.teamId)
+      );
+      if (pairB) {
+        const kName =
+          state.godzillaLocation === kLoc
+            ? 'Godzilla'
+            : state.activeGuestKaiju?.name ?? 'a Kaiju';
+        const hostile =
+          pairA.hatedTributes.some((h) => h.targetId === pairB.id) ||
+          pairB.hatedTributes.some((h) => h.targetId === pairA.id) ||
+          (pairA.morality === 'evil' && pairB.morality === 'evil');
+        if (!hostile && rng() < 0.65) {
+          pairA.treatedWater = Math.min(2, pairA.treatedWater + 0.5);
+          pairB.treatedWater = Math.min(2, pairB.treatedWater + 0.5);
+          targetLogs.push({
+            id: makeEntryId(),
+            category: 'social',
+            locationId: kLoc,
+            text: `SUBWAY FOXHOLE TRUCE! Huddled inside a shaking ${arena.locationLabels[kLoc]} metro tunnel while ${kName} stomps overhead, rivals ${pairA.name} and ${pairB.name} lower their weapons, share emergency water, and hold a tense truce until the titan passes.`,
+            involvedIds: [pairA.id, pairB.id],
+          });
+        } else {
+          // Claustrophobic subway tunnel standoff forces one back to the surface!
+          const pushed = pairA.str >= pairB.str ? pairB : pairA;
+          const pusher = pushed.id === pairA.id ? pairB : pairA;
+          ensureBs(pushed).inSubwayShelter = false;
+          targetLogs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: kLoc,
+            text: `SUBWAY TUNNEL STANDOFF! Cornered in a dark ${arena.locationLabels[kLoc]} metro shelter while ${kName} roars above, ${pusher.name} shoves rival ${pushed.name} back up the stairwell into the open rubble!`,
+            involvedIds: [pusher.id, pushed.id],
+          });
+        }
+      }
+    } else if (sheltered.length === 1 && rng() < 0.55) {
+      const s = sheltered[0];
+      targetLogs.push({
+        id: makeEntryId(),
+        category: 'movement',
+        locationId: kLoc,
+        text: `SUBWAY SHELTER: Hearing civil-defense sirens wail over ${arena.locationLabels[kLoc]}, ${s.name} ducks into an underground metro platform for cover against the Kaiju overhead.`,
+        involvedIds: [s.id],
+      });
+    }
+  }
+
+  const getProtectionMultiplier = (t: TributeState): number => {
+    const bs = t.biomeState;
+    let mult = 1.0;
+    if (bs?.inSubwayShelter) mult *= 0.35;
+    if (bs?.hasSeismicBeacon) mult *= 0.52;
+    if (bs?.kaijuRelicId === 'mechagodzilla_plating') mult *= 0.55;
+    if (bs?.kaijuRelicId === 'mothra_silk_cloak') mult *= 0.62;
+    if ((bs?.mothraBlessingTurns ?? 0) > 0) mult *= 0.65;
+    if (t.hasBiomeCraftedItem) mult *= 0.78;
+    if ((bs?.biollanteTangledTurns ?? 0) > 0) mult *= 1.25;
+    return Math.max(0.18, Math.min(1.4, mult));
+  };
+
+  // --- B. GODZILLA SECTOR RAMPAGE CHECKS ---
   if (state.godzillaLocation) {
-    const gzEntry = getOrCreateKaijuEntry(ledger, 'godzilla', 'Godzilla', state.godzillaLocation, 'Game Start');
-    const gzLocLabel = arena.locationLabels[state.godzillaLocation];
-    const inGzSector = living.filter((t) => t.alive && t.location === state.godzillaLocation);
+    const gzLoc = state.godzillaLocation;
+    const gzEntry = getOrCreateKaijuEntry(ledger, 'godzilla', 'Godzilla', gzLoc, 'Game Start');
+    const gzLocLabel = arena.locationLabels[gzLoc];
+    const inGzSector = living.filter((t) => t.alive && t.location === gzLoc);
     for (const t of inGzSector) {
       const stillAliveCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
       if (stillAliveCount <= 1) break;
-      // Only a ~26% chance each Day/Night that this tribute crosses Godzilla's direct path
-      if (rng() > 0.26) continue;
+      const prot = getProtectionMultiplier(t);
+      if (rng() > 0.26 * Math.min(1.15, Math.max(0.45, prot))) continue;
 
       gzEntry.rampageChecks += 1;
       ledger.totalRampageChecks += 1;
       const tStat = getOrCreateTributeKaijuStat(ledger, t);
 
       const d = Math.max(-4, Math.min(4, t.dex));
-      const deathChance = 0.24 - d * 0.035; // -4 -> 38%, 0 -> 24%, +4 -> 10%
-      const injuryChance = 0.36 - d * 0.035; // -4 -> 50%, 0 -> 36%, +4 -> 22%
+      const deathChance = Math.max(0.04, (0.24 - d * 0.035) * prot);
+      const injuryChance = Math.max(0.08, (0.36 - d * 0.035) * prot);
       const roll = rng();
 
       if (roll < deathChance) {
-        const cause =
-          rng() < 0.55
-            ? 'incinerated by Godzilla’s atomic breath'
-            : 'crushed beneath Godzilla’s colossal footsteps';
+        const isAtomic = rng() < 0.55;
+        const cause = isAtomic
+          ? 'incinerated by Godzilla’s atomic breath'
+          : 'crushed beneath Godzilla’s colossal footsteps';
         gzEntry.rampageKills += 1;
         gzEntry.killedTributes = [
           ...(gzEntry.killedTributes ?? []),
@@ -2473,12 +3186,16 @@ export function runGodzillaSectorHazards(
         targetLogs.push({
           id: makeEntryId(),
           category: 'arena',
+          locationId: gzLoc,
           text: `Godzilla sweeps ${gzLocLabel}—${t.name} fails to evade his path and is ${cause}!`,
           involvedIds: [t.id],
           diedIds: [t.id],
           orangeEventIds: [t.id],
         });
         cb.kill(t, cause);
+        if (isAtomic) {
+          addGodzillaNuclearCharge(state, 2, targetLogs, makeEntryId, 'Unleashing atomic fire');
+        }
       } else if (roll < deathChance + injuryChance) {
         gzEntry.rampageInjuries += 1;
         ledger.totalRampageInjuries += 1;
@@ -2491,6 +3208,9 @@ export function runGodzillaSectorHazards(
             ? `Godzilla’s atomic heat-wave sweeps ${gzLocLabel}—${t.name} barely scrambles behind a concrete retaining wall, suffering severe radiation burns across ${tp.poss} ${partLabel}!`
             : `Godzilla’s thunderous footsteps collapse a storefront in ${gzLocLabel}—${t.name} dives clear of the rubble but suffers a crushing blow to ${tp.poss} ${partLabel}!`
         );
+        if (isBurn && rng() < 0.35) {
+          addGodzillaNuclearCharge(state, 1, targetLogs, makeEntryId);
+        }
       } else {
         gzEntry.rampageEscapes += 1;
         ledger.totalRampageEscapes += 1;
@@ -2498,7 +3218,10 @@ export function runGodzillaSectorHazards(
         targetLogs.push({
           id: makeEntryId(),
           category: 'arena',
-          text: `Godzilla’s blazing blue atomic beam scorches ${gzLocLabel}, forcing ${t.name} to dive behind a collapsed overpass just in time without a scratch.`,
+          locationId: gzLoc,
+          text: t.biomeState?.inSubwayShelter
+            ? `Godzilla’s blazing blue atomic beam scorches ${gzLocLabel} overhead, but ${t.name} rides out the shockwave unscathed inside the underground subway shelter!`
+            : `Godzilla’s blazing blue atomic beam scorches ${gzLocLabel}, forcing ${t.name} to dive behind a collapsed overpass just in time without a scratch.`,
           involvedIds: [t.id],
           orangeEventIds: [t.id],
         });
@@ -2506,7 +3229,7 @@ export function runGodzillaSectorHazards(
     }
   }
 
-  // 2. Tributes sharing the active Guest Kaiju's sector (partial chance per tribute)
+  // --- C. ACTIVE GUEST KAIJU SECTOR RAMPAGE CHECKS (SCALED BY TRIBUTE THREAT LEVEL; HEDORAH = EXTREME!) ---
   if (state.activeGuestKaiju) {
     const guestDef = GODZILLA_GUEST_KAIJU.find((k) => k.id === state.activeGuestKaiju!.id);
     const kLoc = state.activeGuestKaiju.location;
@@ -2514,19 +3237,43 @@ export function runGodzillaSectorHazards(
       const kEntry = getOrCreateKaijuEntry(ledger, guestDef.id, guestDef.name, kLoc, 'Arena Event');
       const kLocLabel = arena.locationLabels[kLoc];
       const inGuestSector = living.filter((t) => t.alive && t.location === kLoc);
+      const odds = getGuestTributeRampageOdds(guestDef.tributeThreatLevel);
+
       for (const t of inGuestSector) {
         const stillAliveCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
         if (stillAliveCount <= 1) break;
-        // Only a ~24% chance each Day/Night that this tribute has to make a survival check
-        if (rng() > 0.24) continue;
+
+        // Mothra's benevolent Divine Scales: spares Good tributes and blesses them instead of killing them!
+        if (guestDef.id === 'mothra' && t.morality === 'good') {
+          if (rng() < 0.45) {
+            const bs = ensureBs(t);
+            bs.mothraBlessingTurns = 2;
+            let healNote = '';
+            if (t.criticalInjuries.length > 0) {
+              t.criticalInjuries.shift();
+              healNote = ' sealing a critical injury and';
+            }
+            targetLogs.push({
+              id: makeEntryId(),
+              category: 'gamemaker',
+              locationId: kLoc,
+              text: `MOTHRA’S DIVINE SCALES! Gliding gently above ${kLocLabel}, Mothra showers kind-hearted ${t.name} in shimmering golden dust—${healNote} granting Mothra’s Blessing (+1.5 defense & Kaiju ward for 2 phases)!`,
+              involvedIds: [t.id],
+            });
+          }
+          continue;
+        }
+
+        const prot = getProtectionMultiplier(t);
+        if (rng() > odds.checkChance * Math.min(1.2, Math.max(0.45, prot))) continue;
 
         kEntry.rampageChecks += 1;
         ledger.totalRampageChecks += 1;
         const tStat = getOrCreateTributeKaijuStat(ledger, t);
 
         const d = Math.max(-4, Math.min(4, t.dex));
-        const deathChance = 0.22 - d * 0.03; // -4 -> 34%, 0 -> 22%, +4 -> 10%
-        const injuryChance = 0.35 - d * 0.035; // -4 -> 49%, 0 -> 35%, +4 -> 21%
+        const deathChance = Math.max(0.03, (odds.deathBase - d * 0.03) * prot);
+        const injuryChance = Math.max(0.08, (odds.injuryBase - d * 0.032) * prot);
         const roll = rng();
 
         if (roll < deathChance) {
@@ -2548,6 +3295,7 @@ export function runGodzillaSectorHazards(
           targetLogs.push({
             id: makeEntryId(),
             category: 'arena',
+            locationId: kLoc,
             text: `${guestDef.name} tears through ${kLocLabel}—${t.name} is ${guestDef.rampageDeathVerb}!`,
             involvedIds: [t.id],
             diedIds: [t.id],
@@ -2575,7 +3323,10 @@ export function runGodzillaSectorHazards(
           targetLogs.push({
             id: makeEntryId(),
             category: 'arena',
-            text: `${guestDef.name} sweeps across ${kLocLabel}—${t.name} ${escapeText}!`,
+            locationId: kLoc,
+            text: t.biomeState?.inSubwayShelter
+              ? `${guestDef.name} sweeps across ${kLocLabel}, but ${t.name} stays safely sheltered inside the underground metro tunnel!`
+              : `${guestDef.name} sweeps across ${kLocLabel}—${t.name} ${escapeText}!`,
             involvedIds: [t.id],
             orangeEventIds: [t.id],
           });
@@ -2583,6 +3334,379 @@ export function runGodzillaSectorHazards(
       }
     }
   }
+
+  // --- D. UNIQUE PER-KAIJU SECTOR AURAS & LINGERING AFTERMATH ---
+  const stillLiving = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => t && t.alive);
+
+  for (const loc of GODZILLA_OUTER_LOCS) {
+    const aura = state.godzillaSectorAftermath?.[loc];
+    if (!aura) continue;
+    const targets = stillLiving.filter((t) => t.alive && t.location === loc);
+    if (targets.length === 0) continue;
+    const locLabel = arena.locationLabels[loc];
+
+    if (aura.kind === 'fallout') {
+      const exposed = targets.filter(
+        (t) => !t.hasBiomeCraftedItem && t.biomeState?.kaijuRelicId !== 'mothra_silk_cloak' && !t.biomeState?.inSubwayShelter
+      );
+      if (exposed.length > 0 && rng() < 0.28) {
+        const victim = exposed[Math.floor(rng() * exposed.length)];
+        const bs = ensureBs(victim);
+        if (bs.hasAnebSyringe) {
+          bs.hasAnebSyringe = false;
+          bs.radiationSicknessTurns = 0;
+          targetLogs.push({
+            id: makeEntryId(),
+            category: 'medical',
+            locationId: loc,
+            text: `ANEB COUNTERMEASURE! As Godzilla’s atomic fallout sweeps ${locLabel}, ${victim.name} injects a JSDF Anti-Nuclear Energy Bacteria syringe, neutralizing the radiation instantly!`,
+            involvedIds: [victim.id],
+          });
+        } else {
+          bs.radiationSicknessTurns = 2;
+          targetLogs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: loc,
+            text: `ATOMIC FALLOUT! Lingering blue Cherenkov dust from Godzilla blankets ${locLabel}—unshielded ${victim.name} develops Radiation Sickness (−1.2 combat for 2 phases)!`,
+            involvedIds: [victim.id],
+          });
+        }
+      }
+    } else if (aura.kind === 'mothra_scales') {
+      const blessedPool = targets.filter((t) => t.morality !== 'evil');
+      const evilPool = targets.filter((t) => t.morality === 'evil' && t.isCamouflaged);
+      if (blessedPool.length > 0 && rng() < 0.35) {
+        const lucky = blessedPool[Math.floor(rng() * blessedPool.length)];
+        const bs = ensureBs(lucky);
+        bs.mothraBlessingTurns = 2;
+        if (lucky.criticalInjuries.length > 0) lucky.criticalInjuries.shift();
+        lucky.insanityPoints = Math.max(0, (lucky.insanityPoints ?? 0) - 1);
+        targetLogs.push({
+          id: makeEntryId(),
+          category: 'medical',
+          locationId: loc,
+          text: `MOTHRA’S SHIMMERING SCALES! Drifting golden pollen across ${locLabel} calms ${lucky.name}’s nerves and bathes ${getPronouns(lucky).obj} in Mothra’s Blessing (+1.5 defense for 2 phases)!`,
+          involvedIds: [lucky.id],
+        });
+      } else if (evilPool.length > 0) {
+        const dazzled = evilPool[0];
+        dazzled.isCamouflaged = false;
+        targetLogs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: loc,
+          text: `BLINDING DIVINE SCALES! Mothra’s luminous mist in ${locLabel} dazzles ruthless ambusher ${dazzled.name}, blowing ${getPronouns(dazzled).poss} cover!`,
+          involvedIds: [dazzled.id],
+        });
+      }
+    } else if (aura.kind === 'ghidorah_storm') {
+      for (const t of targets) {
+        if (t.isCamouflaged) t.isCamouflaged = false;
+      }
+      if (rng() < 0.32) {
+        const zapped = targets[Math.floor(rng() * targets.length)];
+        zapped.insanityPoints = (zapped.insanityPoints ?? 0) + 1;
+        targetLogs.push({
+          id: makeEntryId(),
+          category: 'weather',
+          locationId: loc,
+          text: `GHIDORAH’S GOLDEN HURRICANE! Supercell gravity-lightning howls across ${locLabel}, shredding all camouflage and rattling ${zapped.name} beneath roaring golden thunder!`,
+          involvedIds: [zapped.id],
+        });
+      }
+    } else if (aura.kind === 'hedorah_smog') {
+      if (rng() < 0.38) {
+        const choked = targets[Math.floor(rng() * targets.length)];
+        choked.untreatedWater = 0;
+        choked.thirst = Math.min(choked.thirstThreshold, choked.thirst + 1);
+        ensureBs(choked).radiationSicknessTurns = Math.max(ensureBs(choked).radiationSicknessTurns ?? 0, 1);
+        targetLogs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: loc,
+          text: `HEDORAH’S CORROSIVE SMOG! Bilious yellow acid-fog lingers over ${locLabel}, fouling ${choked.name}’s water supplies and searing ${getPronouns(choked).poss} lungs!`,
+          involvedIds: [choked.id],
+        });
+      }
+    } else if (aura.kind === 'biollante_spores') {
+      if (rng() < 0.35) {
+        const snared = targets[Math.floor(rng() * targets.length)];
+        ensureBs(snared).biollanteTangledTurns = 2;
+        targetLogs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: loc,
+          text: `BIOLLANTE SPORE OVERGROWTH! Thorny rose-vines burst through the cracked pavement of ${locLabel}, tangling ${snared.name}’s footing (−1.0 agility for 2 phases)!`,
+          involvedIds: [snared.id],
+        });
+      }
+    } else if (aura.kind === 'rodan_heat') {
+      if (rng() < 0.35) {
+        const scorched = targets[Math.floor(rng() * targets.length)];
+        scorched.thirst = Math.min(scorched.thirstThreshold, scorched.thirst + 1);
+        targetLogs.push({
+          id: makeEntryId(),
+          category: 'weather',
+          locationId: loc,
+          text: `RODAN’S VOLCANIC UPDRAFT! Blistering ash-winds sweep ${locLabel}, parching ${scorched.name} with scorching heat!`,
+          involvedIds: [scorched.id],
+        });
+      }
+    } else if (aura.kind === 'orbital_scan') {
+      const hidden = targets.filter((t) => t.isCamouflaged || t.spyTargetTeamId);
+      if (hidden.length > 0) {
+        const exposed = hidden[0];
+        exposed.isCamouflaged = false;
+        const wasSpy = Boolean(exposed.spyTargetTeamId);
+        if (wasSpy) exposed.spyTargetTeamId = null;
+        targetLogs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: loc,
+          text: wasSpy
+            ? `ORBITAL TARGET-LOCK! ${aura.sourceName}’s crimson scanner sweeps ${locLabel}, blowing double-agent ${exposed.name}’s secret cover wide open!`
+            : `ORBITAL TARGET-LOCK! ${aura.sourceName}’s crimson optical sensors sweep ${locLabel}, painting hidden ${exposed.name} and stripping ${getPronouns(exposed).poss} camouflage!`,
+          involvedIds: [exposed.id],
+        });
+      }
+    } else if (aura.kind === 'alpha_roar') {
+      const braveTarget = targets.find((t) => t.courage === 'brave');
+      if (braveTarget && rng() < 0.35) {
+        ensureBs(braveTarget).kongAdrenalineTurns = 2;
+        targetLogs.push({
+          id: makeEntryId(),
+          category: 'social',
+          locationId: loc,
+          text: `KONG’S ALPHA ROAR! King Kong’s thunderous chest-beat over ${locLabel} ignites primal defiance in ${braveTarget.name} (+1.0 combat adrenaline for 2 phases)!`,
+          involvedIds: [braveTarget.id],
+        });
+      }
+    }
+  }
+
+  // --- E. DESTRUCTIBLE TOKYO DISTRICT EFFECTS ---
+  for (const loc of ['forest', 'field', 'lake'] as const) {
+    const destr = state.tokyoDistrictDestruction?.[loc] ?? 0;
+    const tier = getDistrictDestructionTier(destr);
+    const locTributes = stillLiving.filter((t) => t.alive && t.location === loc);
+    if (locTributes.length === 0) continue;
+    const locLabel = arena.locationLabels[loc];
+
+    if (tier === 'Intact' && rng() < 0.14) {
+      const finder = locTributes[Math.floor(rng() * locTributes.length)];
+      finder.treatedFood = Math.min(15, finder.treatedFood + 2);
+      finder.treatedWater = Math.min(2, finder.treatedWater + 1);
+      targetLogs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        locationId: loc,
+        text: `INTACT DISTRICT CACHE: Searching an undamaged convenience bunker in ${locLabel}, ${finder.name} salvages sealed rations and clean bottled water!`,
+        involvedIds: [finder.id],
+      });
+    } else if (tier === 'Ruined') {
+      for (const t of locTributes) {
+        if (t.isCamouflaged) t.isCamouflaged = false;
+      }
+      if (rng() < 0.16) {
+        const choked = locTributes[Math.floor(rng() * locTributes.length)];
+        choked.thirst = Math.min(choked.thirstThreshold, choked.thirst + 1);
+        targetLogs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: loc,
+          text: `SMOKING TOKYO RUINS: With ${locLabel} leveled to ash (${destr}% ruined), ${choked.name} finds zero intact cover and struggles through blistering smoke!`,
+          involvedIds: [choked.id],
+        });
+      }
+    }
+  }
+
+  // --- F. KAIJU CLASH RELIC HARVESTING, G-CELL PASSIVE & JSDF EMERGENCY AIR-DROPS ---
+  if (state.tokyoGroundRelics && state.tokyoGroundRelics.length > 0) {
+    const remainingRelics: typeof state.tokyoGroundRelics = [];
+    for (const relic of state.tokyoGroundRelics) {
+      const claimers = stillLiving.filter(
+        (t) => t.alive && t.location === relic.location && !t.biomeState?.kaijuRelicId
+      );
+      if (claimers.length > 0 && rng() < 0.72) {
+        const claimer = claimers[Math.floor(rng() * claimers.length)];
+        const bs = ensureBs(claimer);
+        bs.kaijuRelicId = relic.id;
+        bs.kaijuRelicName = relic.name;
+        targetLogs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: relic.location,
+          text: `KAIJU BIO-HARVEST! Braving the smoking debris of ${arena.locationLabels[relic.location]}, ${claimer.name} recovers the ${relic.name} (${relic.shortDesc})!`,
+          involvedIds: [claimer.id],
+        });
+      } else {
+        remainingRelics.push(relic);
+      }
+    }
+    state.tokyoGroundRelics = remainingRelics;
+  }
+
+  // G-Cell Regeneration passive healing
+  for (const t of stillLiving) {
+    const bs = t.biomeState;
+    if (bs?.kaijuRelicId === 'g_cell_regen' && t.criticalInjuries.length > 0 && rng() < 0.55) {
+      t.criticalInjuries.shift();
+      let flareNote = '';
+      if (rng() < 0.18) {
+        bs.radiationSicknessTurns = 1;
+        flareNote = '—though a brief cellular radiation flare rattles them';
+      }
+      targetLogs.push({
+        id: makeEntryId(),
+        category: 'medical',
+        locationId: t.location,
+        text: `G-CELL REGENERATION! Infused Godzilla bio-cells surge through ${t.name}’s veins, rapidly knitting shut a critical injury${flareNote}!`,
+        involvedIds: [t.id],
+      });
+    }
+  }
+
+  // JSDF Emergency Air-Drop (~15% per phase in outer districts)
+  if (state.dayNumber >= 2 && rng() < 0.15) {
+    const outerPool = stillLiving.filter((t) => t.location !== 'cornucopia');
+    if (outerPool.length > 0) {
+      const finder = outerPool[Math.floor(rng() * outerPool.length)];
+      const bs = ensureBs(finder);
+      const dropRoll = rng();
+      if (dropRoll < 0.36 && !bs.hasSeismicBeacon) {
+        bs.hasSeismicBeacon = true;
+        targetLogs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: finder.location,
+          text: `JSDF AIR-DROP! ${finder.name} cracks open a parachuted Monarch supply crate in ${arena.locationLabels[finder.location]} and equips a Seismic Early-Warning Beacon (halves Kaiju rampage risk)!`,
+          involvedIds: [finder.id],
+        });
+      } else if (dropRoll < 0.70 && !bs.hasAnebSyringe) {
+        bs.hasAnebSyringe = true;
+        if (finder.criticalInjuries.length > 0) {
+          finder.criticalInjuries.shift();
+          bs.radiationSicknessTurns = 0;
+        }
+        targetLogs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: finder.location,
+          text: `JSDF AIR-DROP! Recovering a medical canister in ${arena.locationLabels[finder.location]}, ${finder.name} secures an Anti-Nuclear Energy Bacteria (ANEB) Syringe against atomic fallout!`,
+          involvedIds: [finder.id],
+        });
+      } else if (finder.weaponId !== 'gz_maser_cannon') {
+        finder.weaponId = 'gz_maser_cannon';
+        targetLogs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: finder.location,
+          text: `JSDF AIR-DROP! ${finder.name} uncrates a military-grade Super-X Maser Cannon dropped into ${arena.locationLabels[finder.location]}!`,
+          involvedIds: [finder.id],
+        });
+      }
+    }
+  }
+
+  // --- G. MONARCH ORCA BIO-ACOUSTIC LURE (SALVAGE/CRAFT & WEAPONIZE THE KAIJU!) ---
+  const orcasSpawned = state.godzillaOrcasSpawned ?? 0;
+  if (state.dayNumber >= 2 && orcasSpawned < 2 && rng() < 0.11) {
+    let savvy = stillLiving.filter((t) => t.int >= 2 && !t.biomeState?.hasOrcaEmitter);
+    if (savvy.length === 0) {
+      savvy = stillLiving.filter((t) => t.int >= 1 && !t.biomeState?.hasOrcaEmitter);
+    }
+    if (savvy.length > 0) {
+      const builder = savvy[Math.floor(rng() * savvy.length)];
+      const bs = ensureBs(builder);
+      bs.hasOrcaEmitter = true;
+      bs.orcaCharges = 1;
+      state.godzillaOrcasSpawned = orcasSpawned + 1;
+      targetLogs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        locationId: builder.location,
+        text: `MONARCH ORCA ACQUIRED!! Salvaging acoustic transponders in ${arena.locationLabels[builder.location]}, ${builder.name} assembles a working Monarch ORCA Bio-Acoustic Emitter—capable of luring a Kaiju straight into a rival’s district!`,
+        involvedIds: [builder.id],
+      });
+    }
+  }
+
+  // Activate ORCA if a living tribute holds one!
+  const orcaHolder = stillLiving.find(
+    (t) => t.biomeState?.hasOrcaEmitter && (t.biomeState.orcaCharges ?? 0) > 0
+  );
+  if (orcaHolder && rng() < 0.45) {
+    const bs = ensureBs(orcaHolder);
+    const inHolderSectorGz = state.godzillaLocation === orcaHolder.location;
+    const inHolderSectorGuest = state.activeGuestKaiju?.location === orcaHolder.location;
+
+    // Pick a target outer sector occupied by hated rivals or non-allies!
+    const targetSectorScores = GODZILLA_OUTER_LOCS.filter((l) => l !== orcaHolder.location).map((loc) => {
+      const enemies = stillLiving.filter(
+        (o) =>
+          o.location === loc &&
+          o.id !== orcaHolder.id &&
+          !(orcaHolder.teamId && orcaHolder.teamId === o.teamId)
+      );
+      const hatedBonus = enemies.some((e) => orcaHolder.hatedTributes.some((h) => h.targetId === e.id)) ? 3 : 0;
+      return { loc, score: enemies.length + hatedBonus, enemies };
+    });
+    targetSectorScores.sort((a, b) => b.score - a.score);
+    const bestTarget = targetSectorScores[0];
+
+    if (bestTarget && (bestTarget.score > 0 || inHolderSectorGz || inHolderSectorGuest)) {
+      bs.orcaCharges = 0;
+      bs.hasOrcaEmitter = false;
+      const targetLoc = bestTarget.loc;
+      const lureGuest =
+        Boolean(state.activeGuestKaiju) &&
+        (inHolderSectorGuest || (!inHolderSectorGz && state.activeGuestKaiju!.location !== targetLoc && rng() < 0.55));
+
+      if (lureGuest && state.activeGuestKaiju) {
+        const guestDef =
+          GODZILLA_GUEST_KAIJU.find((k) => k.id === state.activeGuestKaiju!.id) ?? GODZILLA_GUEST_KAIJU[0];
+        state.activeGuestKaiju = {
+          ...state.activeGuestKaiju,
+          location: targetLoc,
+          threatLevel: guestDef.threatLevel,
+        };
+        ledger.activeGuestKaiju = { ...state.activeGuestKaiju };
+        targetLogs.push({
+          id: makeEntryId(),
+          category: 'gamemaker',
+          locationId: orcaHolder.location,
+          text: `ORCA BIO-ACOUSTIC LURE!! ${orcaHolder.name} broadcasts a piercing Alpha frequency from ${arena.locationLabels[orcaHolder.location]}—luring ${guestDef.name} directly into ${arena.locationLabels[targetLoc]}${bestTarget.enemies.length > 0 ? ` right onto ${bestTarget.enemies[0].name}’s position` : ''}!`,
+          involvedIds: [orcaHolder.id, ...bestTarget.enemies.slice(0, 2).map((e) => e.id)],
+        });
+        if (state.godzillaLocation === targetLoc) {
+          return { orcaClashKaiju: guestDef, orcaClashLocation: targetLoc };
+        }
+      } else if (state.godzillaLocation && state.godzillaLocation !== targetLoc) {
+        state.godzillaLocation = targetLoc;
+        ledger.godzillaLocation = targetLoc;
+        const gzE = ledger.kaijuEntries.find((e) => e.kaijuId === 'godzilla');
+        if (gzE) gzE.currentLocation = targetLoc;
+        targetLogs.push({
+          id: makeEntryId(),
+          category: 'gamemaker',
+          locationId: orcaHolder.location,
+          text: `ORCA BIO-ACOUSTIC LURE!! ${orcaHolder.name} transmits a roaring titan sonar ping from ${arena.locationLabels[orcaHolder.location]}—drawing Godzilla straight into ${arena.locationLabels[targetLoc]}${bestTarget.enemies.length > 0 ? ` to crush rival ${bestTarget.enemies[0].name}` : ''}!`,
+          involvedIds: [orcaHolder.id, ...bestTarget.enemies.slice(0, 2).map((e) => e.id)],
+        });
+        if (state.activeGuestKaiju && state.activeGuestKaiju.location === targetLoc) {
+          const guestDef =
+            GODZILLA_GUEST_KAIJU.find((k) => k.id === state.activeGuestKaiju!.id) ?? GODZILLA_GUEST_KAIJU[0];
+          return { orcaClashKaiju: guestDef, orcaClashLocation: targetLoc };
+        }
+      }
+    }
+  }
+
+  return {};
 }
 
 /**

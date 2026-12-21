@@ -44,10 +44,15 @@ import {
 import { getBiomeCatalogMeta, getSuperpowerModeForBiome } from './biomes/biomeCatalog';
 import {
   GuestKaijuDef,
+  KAIJU_THREAT_LABEL,
+  addGodzillaNuclearCharge,
   applyGodzillaFinalEventOutcome,
+  applyTokyoDistrictDestruction,
   assignSuperpowersAndBuildPage,
   buildKaijuLedgerSnapshot,
+  dropKaijuClashRelic,
   ensureGodzillaResultsEpilogue,
+  getKaijuClashConfig,
   initArcticThingIfNeeded,
   initGodzillaEcosystem,
   moveGodzillaAndGuestKaiju,
@@ -61,8 +66,13 @@ import {
   tryEvolveSuperpowersForPhase,
 } from './specialBiomeSystems';
 import {
+  buildBlackestNightSummary,
   buildComicCrisisBossReport,
   processComicUniversePhase,
+  startBlackestNightEvent,
+  syncBatmanGothamPhaseState,
+  syncGreenLanternPhaseState,
+  syncXavierTeamworkFlags,
 } from './comicSystems';
 import {
   assignInitialSecretAgendas,
@@ -73,6 +83,7 @@ import {
   buildBiomeMapOverlay,
   initBiomeMechanics,
   processBiomePhaseEffects,
+  refreshTributeBiomeTags,
 } from './biomeMechanicsEngine';
 import {
   overrideTributeTrainingScore,
@@ -211,6 +222,7 @@ import {
   rollChance,
   setActiveArenaStealthBonus,
   setActiveCombatNightPhase,
+  setActiveComicCombatContext,
   setActiveDragonCombatEnv,
   setBloodMoonActive,
   shuffle,
@@ -222,6 +234,51 @@ function deepCloneState(state: EngineState): EngineState {
 }
 
 const ALL_LOCATIONS: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
+
+/**
+ * Routes phase event entries (superpower mechanics, comic universe events, evolutions)
+ * into the Arena Chronicle area section where they occurred instead of dumping them at the end.
+ */
+function routeLogsToLocationBuckets(
+  state: EngineState,
+  entries: LogEntry[],
+  locLogsByLoc: Record<LocationId, LogEntry[]>,
+  fallbackOutroLogs: LogEntry[]
+): void {
+  if (entries.length === 0) return;
+  const theme = getArenaTheme(state.config.arenaThemeId);
+  const labelPairs: Array<{ loc: LocationId; labelLower: string }> = ALL_LOCATIONS.map((loc) => ({
+    loc,
+    labelLower: (theme.locationLabels[loc] ?? '').toLowerCase(),
+  })).sort((a, b) => b.labelLower.length - a.labelLower.length);
+
+  for (const entry of entries) {
+    let targetLoc: LocationId | undefined = entry.locationId;
+    if (!targetLoc && entry.text) {
+      const lowerText = entry.text.toLowerCase();
+      for (const pair of labelPairs) {
+        if (pair.labelLower && lowerText.includes(pair.labelLower)) {
+          targetLoc = pair.loc;
+          break;
+        }
+      }
+    }
+    if (!targetLoc && entry.involvedIds && entry.involvedIds.length > 0) {
+      for (const tid of entry.involvedIds) {
+        const trib = state.tributes[tid];
+        if (trib?.location && locLogsByLoc[trib.location]) {
+          targetLoc = trib.location;
+          break;
+        }
+      }
+    }
+    if (targetLoc && locLogsByLoc[targetLoc]) {
+      locLogsByLoc[targetLoc].push(entry);
+    } else {
+      fallbackOutroLogs.push(entry);
+    }
+  }
+}
 
 function hubShortName(state: EngineState): string {
   return getArenaTheme(state.config.arenaThemeId).locationLabels.cornucopia.replace(
@@ -750,6 +807,14 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
   const logs: LogEntry[] = createTrackedLogs(state);
   const phaseLabel = 'The Bloodbath';
 
+  setActiveComicCombatContext(
+    state.config.arenaThemeId,
+    false,
+    state.comicWorldState?.lanternDecree?.id ?? null
+  );
+  syncXavierTeamworkFlags(state);
+  syncGreenLanternPhaseState(state);
+  syncBatmanGothamPhaseState(state);
   applyPreGameRelationships(state, logs);
   formInitialTeams(state);
   spawnCornucopiaLoot(state);
@@ -1386,6 +1451,20 @@ function checkSameTeamOrEndgame(
   const living = state.tributeOrder
     .map((id) => state.tributes[id])
     .filter((t) => t.alive);
+
+  // During active Blackest Night, all living tributes fight together in Coalition of Light until Nekron falls (or all living perish!)
+  if (state.comicWorldState?.blackestNightActive) {
+    if (living.length === 0) {
+      state.comicWorldState.blackestNightVictory = true;
+      state.comicWorldState.blackestNightActive = false;
+      state.gameOver = true;
+      state.victorIds = [];
+      state.victoryMessage =
+        'THE BLACKEST NIGHT TRIUMPHS! Nekron and the Black Lantern Corps extinguish every living light across Oa. Death claims total victory.';
+      return true;
+    }
+    return false;
+  }
 
   if (living.length === 0) {
     state.gameOver = true;
@@ -2031,10 +2110,12 @@ function runGodzillaVsKaijuEvent(
     .map((id) => state.tributes[id])
     .filter((t) => t && t.alive && t.location === clashLoc);
 
+  const clashCfg = getKaijuClashConfig(clashKaiju);
+
   logs.push({
     id: nextId('log'),
     category: 'arena',
-    text: `TITAN CLASH IN ${locDisplay.toUpperCase()} — ${clashKaiju.clashIntro}`,
+    text: `TITAN CLASH IN ${locDisplay.toUpperCase()} [${KAIJU_THREAT_LABEL[clashKaiju.threatLevel].toUpperCase()}] — ${clashKaiju.clashIntro}`,
     involvedIds: tributesInSector.map((t) => t.id),
     orangeEventIds: tributesInSector.map((t) => t.id),
   });
@@ -2055,13 +2136,14 @@ function runGodzillaVsKaijuEvent(
   for (const t of tributesInSector) {
     const stillAliveCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
     if (stillAliveCount <= 1) break;
-    // Each tribute in the clash zone has a 55% chance to get caught in the titanic crossfire
-    if (!rollChance(0.55)) continue;
+    // Higher-threat Kaiju clashes are far more likely to catch & kill fleeing tributes in the crossfire!
+    if (!rollChance(clashCfg.caughtChance)) continue;
     caughtInCrossfire += 1;
     recordHazardEncounter(t);
     const d = Math.max(-4, Math.min(4, t.dex));
-    const deathChance = 0.28 - d * 0.04; // -4 -> 44%, 0 -> 28%, +4 -> 12%
-    const injuryChance = 0.36 - d * 0.035; // -4 -> 50%, 0 -> 36%, +4 -> 22%
+    const shelterMod = t.biomeState?.inSubwayShelter ? 0.55 : 1.0;
+    const deathChance = Math.max(0.05, (clashCfg.deathBase - d * 0.038) * shelterMod);
+    const injuryChance = Math.max(0.10, (clashCfg.injuryBase - d * 0.032) * shelterMod);
     const roll = Math.random();
     if (roll < deathChance) {
       killedInCrossfire += 1;
@@ -2119,6 +2201,24 @@ function runGodzillaVsKaijuEvent(
     category: 'arena',
     text: clashKaiju.godzillaWinText,
   });
+
+  // Apply threat-scaled district destruction, drop salvageable Clash Relic, and raise Godzilla's Nuclear Charge!
+  applyTokyoDistrictDestruction(
+    state,
+    clashLoc,
+    clashCfg.clashDestruction,
+    `Godzilla vs. ${clashKaiju.name}`,
+    logs,
+    () => nextId('log')
+  );
+  dropKaijuClashRelic(state, clashKaiju, clashLoc, logs, () => nextId('log'));
+  addGodzillaNuclearCharge(
+    state,
+    clashCfg.nuclearChargeGain,
+    logs,
+    () => nextId('log'),
+    `Defeating ${clashKaiju.name} (${KAIJU_THREAT_LABEL[clashKaiju.threatLevel]})`
+  );
 
   // Guest Kaiju is killed by Godzilla and can never appear again during this game
   const killedKaijuSet = new Set(state.godzillaKilledKaijuIds ?? []);
@@ -3829,11 +3929,28 @@ function runFinalEventAndBattle(
   const biomeFinalTypes = finalTheme.finalEvents;
   const classicFinalTypes = getArenaTheme('classic').finalEvents;
 
+  let eligibleBiomeFinals =
+    state.comicWorldState?.blackestNightTriggered && biomeFinalTypes.length > 1
+      ? biomeFinalTypes.filter((ft) => !ft.bannerKey.includes('blackest_night'))
+      : biomeFinalTypes;
+
+  // Godzilla Biome: Burning Godzilla Final Event ONLY occurs if Godzilla reached Meltdown (100% nuclear charge)!
+  // Otherwise, only Destoroyah, SpaceGodzilla, or Oxygen Destroyer may occur.
+  if (state.config.arenaThemeId === 'godzilla_tokyo' && biomeFinalTypes.length > 1) {
+    if (state.godzillaMeltdownTriggered) {
+      const burningOpt = biomeFinalTypes.filter((ft) => ft.bannerKey.includes('burning_godzilla'));
+      if (burningOpt.length > 0) eligibleBiomeFinals = burningOpt;
+    } else {
+      const nonBurning = eligibleBiomeFinals.filter((ft) => !ft.bannerKey.includes('burning_godzilla'));
+      if (nonBurning.length > 0) eligibleBiomeFinals = nonBurning;
+    }
+  }
+
   const chosen =
     (forcedFinalEvent
       ? biomeFinalTypes.find((ft) => ft.id === forcedFinalEvent) ??
         classicFinalTypes.find((ft) => ft.id === forcedFinalEvent)
-      : undefined) ?? pickRandom([...biomeFinalTypes]);
+      : undefined) ?? pickRandom([...(eligibleBiomeFinals.length > 0 ? eligibleBiomeFinals : biomeFinalTypes)]);
   state.finalEventType = chosen.id;
   state.finalEventDisplayName = chosen.title;
   state.activeArenaEventSuicideContext = chosen.id;
@@ -4239,7 +4356,25 @@ function handlePartyMovement(
   }
 
   const currentLoc = living[0].location;
-  const leaveChance = currentLoc === 'cornucopia' ? 0.5 : 0.2;
+  const leader = getPartyLeader(state, living);
+
+  // In Godzilla: Tokyo Kaiju Zone, tributes sharing a district with Godzilla or an active Guest Kaiju
+  // are far more likely to evacuate to another sector (scaled by courage: 78% cowardly, 62% neutral, 48% brave).
+  let kaijuInSectorName: string | null = null;
+  if (state.config.arenaThemeId === 'godzilla_tokyo') {
+    if (state.godzillaAlive !== false && state.godzillaLocation === currentLoc) {
+      kaijuInSectorName = 'Godzilla';
+    } else if (state.activeGuestKaiju && state.activeGuestKaiju.location === currentLoc) {
+      kaijuInSectorName = state.activeGuestKaiju.name;
+    }
+  }
+
+  let leaveChance = currentLoc === 'cornucopia' ? 0.5 : 0.2;
+  if (kaijuInSectorName) {
+    leaveChance =
+      leader.courage === 'cowardly' ? 0.78 : leader.courage === 'brave' ? 0.48 : 0.62;
+  }
+
   const rivalTrack = getRivalTrackingMoveTarget(state, living);
   const normalMove = rollChance(leaveChance);
   const proactiveRivalMove =
@@ -4271,24 +4406,39 @@ function handlePartyMovement(
     }
   }
 
-  const leader = getPartyLeader(state, living);
   let dest: LocationId;
   let usedRivalTrack = false;
 
-  if (rivalTrack && (proactiveRivalMove || rollChance(rivalTrack.steerChance))) {
+  if (rivalTrack && !kaijuInSectorName && (proactiveRivalMove || rollChance(rivalTrack.steerChance))) {
     dest = rivalTrack.dest;
     usedRivalTrack = true;
   } else if (currentLoc === 'cornucopia') {
     dest = pickRandom(['forest', 'field', 'lake'] as LocationId[]);
   } else {
-    const cornucopiaChance = getCornucopiaMoveChance(living.length, leader.courage);
+    const baseCornucopiaChance = getCornucopiaMoveChance(living.length, leader.courage);
+    const cornucopiaChance = kaijuInSectorName
+      ? Math.min(0.58, baseCornucopiaChance + 0.18)
+      : baseCornucopiaChance;
     if (rollChance(cornucopiaChance)) {
       dest = 'cornucopia';
     } else {
       const otherOuter = (['forest', 'field', 'lake'] as LocationId[]).filter(
         (l) => l !== currentLoc
       );
-      dest = pickRandom(otherOuter);
+      if (kaijuInSectorName) {
+        // Prefer outer sectors without another active Kaiju when evacuating
+        const kaijuOccupied = new Set<LocationId>();
+        if (state.godzillaAlive !== false && state.godzillaLocation) {
+          kaijuOccupied.add(state.godzillaLocation);
+        }
+        if (state.activeGuestKaiju) {
+          kaijuOccupied.add(state.activeGuestKaiju.location);
+        }
+        const safeOuter = otherOuter.filter((l) => !kaijuOccupied.has(l));
+        dest = safeOuter.length > 0 ? pickRandom(safeOuter) : pickRandom(otherOuter);
+      } else {
+        dest = pickRandom(otherOuter);
+      }
     }
   }
 
@@ -4296,6 +4446,18 @@ function handlePartyMovement(
   const destLogs = arrivalLogsByLoc[dest];
   if (usedRivalTrack && rivalTrack) {
     recordRivalTrackingMove(state, rivalTrack, living, destLogs, currentLoc, phaseLabel);
+  } else if (kaijuInSectorName) {
+    const mNames = formatTributeNames(living);
+    destLogs.push({
+      id: nextId('log'),
+      category: 'movement',
+      text: pickRandom([
+        `Fleeing ${kaijuInSectorName}’s shadow in ${locText(state, currentLoc)}, ${mNames} ${pv(living, 'evacuates', 'evacuate')} into ${locText(state, dest)}!`,
+        `With ${kaijuInSectorName} tearing through ${locText(state, currentLoc)}, ${mNames} ${pv(living, 'scrambles', 'scramble')} clear into ${locText(state, dest)}.`,
+        `Refusing to stay underfoot as ${kaijuInSectorName} prowls ${locText(state, currentLoc)}, ${mNames} ${pv(living, 'bolts', 'bolt')} into ${locText(state, dest)}!`,
+      ]),
+      involvedIds: living.map((m) => m.id),
+    });
   } else {
     const mNames = formatTributeNames(living);
     const mPoss = living.length === 1 ? getPronouns(living[0]).poss : 'their';
@@ -5632,6 +5794,8 @@ export function advanceSimulation(prevState: EngineState): {
       godzillaResultBannerKey: state.godzillaResultBannerKey,
       kaijuLedgerSnapshot: buildKaijuLedgerSnapshot(state),
       comicCrisisBossReport: buildComicCrisisBossReport(state),
+      blackLanternCorpsVictory: Boolean(state.comicWorldState?.blackestNightVictory),
+      blackestNightSummary: buildBlackestNightSummary(state),
     };
     return { engineState: state, page };
   }
@@ -5686,11 +5850,59 @@ export function advanceSimulation(prevState: EngineState): {
   if (state.pendingPhase.type === 'day') {
     const dayNum = state.pendingPhase.dayNumber;
 
+    // Dedicated Event Page when the Blackest Night meter hits 100%!
+    if (state.comicWorldState?.blackestNightPendingEvent && !state.gameOver) {
+      const startRosterSnapshot = buildRosterSnapshot(state);
+      const startTeamsSnapshot = buildTeamsSnapshot(state);
+      const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
+      const startBiomeMapOverlay = buildBiomeMapOverlay(state);
+      const bnLogs = startBlackestNightEvent(state, () => nextId('log'));
+      const bnPage: SimulationPage = {
+        id: nextId('page'),
+        kind: 'event',
+        title: 'The Blackest Night Rising',
+        subtitle: `Day ${dayNum} · Nekron & the Black Lantern Corps descend upon Oa — All Living Tributes Form the Coalition of Light`,
+        dayNumber: dayNum,
+        arenaThemeId: state.config.arenaThemeId ?? 'green_lantern_oa',
+        bannerLocation: 'cornucopia',
+        activeWeather: {
+          hazardName: 'The Blackest Night Rising',
+          hazardEventId: 'blackest_night_rising',
+          hazardLocation: 'cornucopia',
+          hazardLocations: ['cornucopia', 'forest', 'field', 'lake'],
+        },
+        entries: bnLogs,
+        rosterSnapshot: buildRosterSnapshot(state),
+        teamsSnapshot: buildTeamsSnapshot(state),
+        romancesSnapshot: buildCurrentRomancesSnapshot(state),
+        startRosterSnapshot,
+        startTeamsSnapshot,
+        startRomancesSnapshot,
+        startOrangeEventTributeIds: [],
+        storylinesSnapshot: buildStorylinesSnapshot(state),
+        biomeMapOverlay: buildBiomeMapOverlay(state),
+        startBiomeMapOverlay,
+      };
+      state.pendingPhase = { type: 'day', dayNumber: dayNum, skipRandomEvent: true };
+      return { engineState: state, page: bnPage };
+    }
+
     // Gamemaker Forced Final Event override
-    if (!state.finalEventOccurred && state.gamemakerOverrides?.forceFinalEvent) {
+    if (!state.finalEventOccurred && !state.comicWorldState?.blackestNightActive && state.gamemakerOverrides?.forceFinalEvent) {
       const forcedFinal = state.gamemakerOverrides.forceFinalEvent;
       state.gamemakerOverrides.forceFinalEvent = null;
       const finalPage = runFinalEventAndBattle(state, dayNum, forcedFinal);
+      return { engineState: state, page: finalPage };
+    }
+
+    // Godzilla Biome: Rare EARLY Burning Godzilla Final Event when Godzilla's nuclear meltdown meter hits 100%!
+    if (
+      state.config.arenaThemeId === 'godzilla_tokyo' &&
+      !state.finalEventOccurred &&
+      state.godzillaMeltdownTriggered &&
+      state.godzillaAlive !== false
+    ) {
+      const finalPage = runFinalEventAndBattle(state, dayNum, 'blizzard');
       return { engineState: state, page: finalPage };
     }
 
@@ -5796,6 +6008,7 @@ export function advanceSimulation(prevState: EngineState): {
             state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined;
           clashPage.kaijuMapState = buildKaijuMapStateSnapshot(state);
           clashPage.kaijuLedgerSnapshot = buildKaijuLedgerSnapshot(state);
+          clashPage.biomeMapOverlay = buildBiomeMapOverlay(state);
           return { engineState: state, page: clashPage };
         }
       } else {
@@ -5895,6 +6108,11 @@ export function advanceSimulation(prevState: EngineState): {
       isFreezing: false,
       isFog: state.isFoggy,
     });
+    setActiveComicCombatContext(
+      state.config.arenaThemeId,
+      Boolean(state.comicWorldState?.hudsonStormGaleActive),
+      state.comicWorldState?.lanternDecree?.id ?? null
+    );
 
     if (isThunderstorm) {
       introLogs.push({
@@ -6465,6 +6683,9 @@ export function advanceSimulation(prevState: EngineState): {
 
     const camoLogsByLoc = createLocationLogBuckets(state);
     syncSleepingSyrupAndCamouflage(state, camoLogsByLoc);
+    syncXavierTeamworkFlags(state);
+    syncGreenLanternPhaseState(state);
+    syncBatmanGothamPhaseState(state);
 
     const actedTributeIds = new Set<string>();
     const dayMainProcessedIds = new Set<string>();
@@ -7237,22 +7458,23 @@ export function advanceSimulation(prevState: EngineState): {
     }
 
     if (!state.gameOver) {
-      const beforeGzHazardLen = outroLogs.length;
+      const gzHazardLogs: LogEntry[] = [];
       state.deferImmediateMedicalTreatment = true;
       runGodzillaSectorHazards(
         state,
         Math.random,
         () => nextId('log'),
-        outroLogs,
+        gzHazardLogs,
         {
-          kill: (v, cause) => killTribute(state, v, cause, phaseLabel, outroLogs),
+          kill: (v, cause) => killTribute(state, v, cause, phaseLabel, dayLocLogsByLoc[v.location] ?? outroLogs),
           injure: (v, kind, textFn) =>
-            applyKaijuCriticalInjury(state, v, kind, textFn, outroLogs, phaseLabel),
+            applyKaijuCriticalInjury(state, v, kind, textFn, dayLocLogsByLoc[v.location] ?? outroLogs, phaseLabel),
         },
         phaseLabel
       );
       state.deferImmediateMedicalTreatment = false;
-      if (outroLogs.length > beforeGzHazardLen) {
+      if (gzHazardLogs.length > 0) {
+        routeLogsToLocationBuckets(state, gzHazardLogs, dayLocLogsByLoc, outroLogs);
         finalizePendingCriticalDeaths(state, outroLogs, phaseLabel);
         tryTreatAllCriticalInjuriesImmediate(
           state,
@@ -7260,6 +7482,12 @@ export function advanceSimulation(prevState: EngineState): {
           outroLogs,
           phaseLabel
         );
+      }
+      if (state.config.arenaThemeId === 'godzilla_tokyo') {
+        for (const id of state.tributeOrder) {
+          const t = state.tributes[id];
+          if (t) refreshTributeBiomeTags(t);
+        }
       }
 
       if (!state.gameOver) {
@@ -7280,17 +7508,24 @@ export function advanceSimulation(prevState: EngineState): {
           Math.random,
           () => nextId('log')
         );
-        if (pwMechLogs.length > 0) outroLogs.push(...pwMechLogs);
+        routeLogsToLocationBuckets(state, pwMechLogs, dayLocLogsByLoc, outroLogs);
         const comicLogs = processComicUniversePhase(
           state,
           false,
           Math.random,
           () => nextId('log'),
-          (v, cause) => killTribute(state, v, cause, phaseLabel, outroLogs)
+          (v, cause) =>
+            killTribute(
+              state,
+              v,
+              cause,
+              phaseLabel,
+              dayLocLogsByLoc[v.location] ?? outroLogs
+            )
         );
-        if (comicLogs.length > 0) outroLogs.push(...comicLogs);
+        routeLogsToLocationBuckets(state, comicLogs, dayLocLogsByLoc, outroLogs);
         const evoLogs = tryEvolveSuperpowersForPhase(state, Math.random, () => nextId('log'));
-        if (evoLogs.length > 0) outroLogs.push(...evoLogs);
+        routeLogsToLocationBuckets(state, evoLogs, dayLocLogsByLoc, outroLogs);
       }
 
       if (!state.gameOver) {
@@ -7424,14 +7659,62 @@ export function advanceSimulation(prevState: EngineState): {
   const forcedNightFinal = !state.finalEventOccurred
     ? state.gamemakerOverrides?.forceFinalEvent ?? null
     : null;
+  // Dedicated Event Page when the Blackest Night meter hits 100% before Night!
+  if (state.comicWorldState?.blackestNightPendingEvent && !state.gameOver) {
+    const startRosterSnapshot = buildRosterSnapshot(state);
+    const startTeamsSnapshot = buildTeamsSnapshot(state);
+    const startRomancesSnapshot = buildCurrentRomancesSnapshot(state);
+    const startBiomeMapOverlay = buildBiomeMapOverlay(state);
+    const bnLogs = startBlackestNightEvent(state, () => nextId('log'));
+    const bnPage: SimulationPage = {
+      id: nextId('page'),
+      kind: 'event',
+      title: 'The Blackest Night Rising',
+      subtitle: `Night ${dayNum} · Nekron & the Black Lantern Corps descend upon Oa — All Living Tributes Form the Coalition of Light`,
+      dayNumber: dayNum,
+      arenaThemeId: state.config.arenaThemeId ?? 'green_lantern_oa',
+      bannerLocation: 'cornucopia',
+      activeWeather: {
+        hazardName: 'The Blackest Night Rising',
+        hazardEventId: 'blackest_night_rising',
+        hazardLocation: 'cornucopia',
+        hazardLocations: ['cornucopia', 'forest', 'field', 'lake'],
+      },
+      entries: bnLogs,
+      rosterSnapshot: buildRosterSnapshot(state),
+      teamsSnapshot: buildTeamsSnapshot(state),
+      romancesSnapshot: buildCurrentRomancesSnapshot(state),
+      startRosterSnapshot,
+      startTeamsSnapshot,
+      startRomancesSnapshot,
+      startOrangeEventTributeIds: [],
+      storylinesSnapshot: buildStorylinesSnapshot(state),
+      biomeMapOverlay: buildBiomeMapOverlay(state),
+      startBiomeMapOverlay,
+    };
+    state.pendingPhase = { type: 'night', dayNumber: dayNum, skipRandomEvent: true };
+    return { engineState: state, page: bnPage };
+  }
+
+  const earlyGodzillaMeltdown =
+    state.config.arenaThemeId === 'godzilla_tokyo' &&
+    !state.finalEventOccurred &&
+    Boolean(state.godzillaMeltdownTriggered) &&
+    state.godzillaAlive !== false;
+
   if (
     !state.finalEventOccurred &&
-    (forcedNightFinal || tributeCountTriggered || dayWindowTriggered)
+    !state.comicWorldState?.blackestNightActive &&
+    (forcedNightFinal || earlyGodzillaMeltdown || tributeCountTriggered || dayWindowTriggered)
   ) {
     if (forcedNightFinal && state.gamemakerOverrides) {
       state.gamemakerOverrides.forceFinalEvent = null;
     }
-    const finalPage = runFinalEventAndBattle(state, dayNum, forcedNightFinal);
+    const finalPage = runFinalEventAndBattle(
+      state,
+      dayNum,
+      forcedNightFinal ?? (earlyGodzillaMeltdown ? 'blizzard' : undefined)
+    );
     return { engineState: state, page: finalPage };
   }
 
@@ -7528,6 +7811,7 @@ export function advanceSimulation(prevState: EngineState): {
           state.gameOver && state.victorIds.length > 0 ? [...state.victorIds] : undefined;
         clashPage.kaijuMapState = buildKaijuMapStateSnapshot(state);
         clashPage.kaijuLedgerSnapshot = buildKaijuLedgerSnapshot(state);
+        clashPage.biomeMapOverlay = buildBiomeMapOverlay(state);
         return { engineState: state, page: clashPage };
       }
     } else {
@@ -7616,6 +7900,11 @@ export function advanceSimulation(prevState: EngineState): {
     isFreezing: isFreezingNight,
     isFog: isFoggy,
   });
+  setActiveComicCombatContext(
+    state.config.arenaThemeId,
+    Boolean(state.comicWorldState?.hudsonStormGaleActive),
+    state.comicWorldState?.lanternDecree?.id ?? null
+  );
 
   if (isBloodMoon) {
     state.achievementFlags.bloodMoonOccurred = true;
@@ -7804,6 +8093,9 @@ export function advanceSimulation(prevState: EngineState): {
     return { packages, recipientNames };
   };
 
+  syncXavierTeamworkFlags(state);
+  syncGreenLanternPhaseState(state);
+  syncBatmanGothamPhaseState(state);
   const nightLocLogsByLoc = createLocationLogBuckets(state);
   // Pass 1: Process nocturnal campfires, hypothermia, random encounters, & tribute encounters without double-acting on relocation
   for (const loc of PHASE_LOCATION_ORDER) {
@@ -8452,22 +8744,23 @@ export function advanceSimulation(prevState: EngineState): {
   }
 
   if (!state.gameOver) {
-    const beforeGzHazardLen = outroLogs.length;
+    const gzHazardLogs: LogEntry[] = [];
     state.deferImmediateMedicalTreatment = true;
     runGodzillaSectorHazards(
       state,
       Math.random,
       () => nextId('log'),
-      outroLogs,
+      gzHazardLogs,
       {
-        kill: (v, cause) => killTribute(state, v, cause, phaseLabel, outroLogs),
+        kill: (v, cause) => killTribute(state, v, cause, phaseLabel, nightLocLogsByLoc[v.location] ?? outroLogs),
         injure: (v, kind, textFn) =>
-          applyKaijuCriticalInjury(state, v, kind, textFn, outroLogs, phaseLabel),
+          applyKaijuCriticalInjury(state, v, kind, textFn, nightLocLogsByLoc[v.location] ?? outroLogs, phaseLabel),
       },
       phaseLabel
     );
     state.deferImmediateMedicalTreatment = false;
-    if (outroLogs.length > beforeGzHazardLen) {
+    if (gzHazardLogs.length > 0) {
+      routeLogsToLocationBuckets(state, gzHazardLogs, nightLocLogsByLoc, outroLogs);
       finalizePendingCriticalDeaths(state, outroLogs, phaseLabel);
       tryTreatAllCriticalInjuriesImmediate(
         state,
@@ -8475,6 +8768,12 @@ export function advanceSimulation(prevState: EngineState): {
         outroLogs,
         phaseLabel
       );
+    }
+    if (state.config.arenaThemeId === 'godzilla_tokyo') {
+      for (const id of state.tributeOrder) {
+        const t = state.tributes[id];
+        if (t) refreshTributeBiomeTags(t);
+      }
     }
 
     if (!state.gameOver) {
@@ -8495,17 +8794,24 @@ export function advanceSimulation(prevState: EngineState): {
         Math.random,
         () => nextId('log')
       );
-      if (pwMechLogs.length > 0) outroLogs.push(...pwMechLogs);
+      routeLogsToLocationBuckets(state, pwMechLogs, nightLocLogsByLoc, outroLogs);
       const comicLogs = processComicUniversePhase(
         state,
         true,
         Math.random,
         () => nextId('log'),
-        (v, cause) => killTribute(state, v, cause, phaseLabel, outroLogs)
+        (v, cause) =>
+          killTribute(
+            state,
+            v,
+            cause,
+            phaseLabel,
+            nightLocLogsByLoc[v.location] ?? outroLogs
+          )
       );
-      if (comicLogs.length > 0) outroLogs.push(...comicLogs);
+      routeLogsToLocationBuckets(state, comicLogs, nightLocLogsByLoc, outroLogs);
       const evoLogs = tryEvolveSuperpowersForPhase(state, Math.random, () => nextId('log'));
-      if (evoLogs.length > 0) outroLogs.push(...evoLogs);
+      routeLogsToLocationBuckets(state, evoLogs, nightLocLogsByLoc, outroLogs);
     }
 
     if (!state.gameOver) {

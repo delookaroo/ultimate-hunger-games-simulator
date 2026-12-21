@@ -80,11 +80,46 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if ((t.powerDampenedTurns ?? 0) > 0 && t.alive) tags.push('Dampener Collar');
   if (t.mutantCured && t.alive) tags.push('Cured (Lv 0)');
   if (t.krakoaResurrected && t.alive) tags.push('Krakoa Reborn');
+  if ((t.dangerRoomFocusTurns ?? 0) > 0 && t.alive) tags.push('Danger Room Focus');
   if (t.secretIdentityStatus === 'protected' && t.alive) tags.push('Secret ID');
   else if (t.secretIdentityStatus === 'exposed' && t.alive) tags.push('ID Exposed!');
   if (t.bugleMenaceMarked && t.alive) tags.push('Bugle Menace');
   if (t.sinisterSixTargetId && t.alive) tags.push('Sinister Six');
+  if (t.webWarriorsRallyActive && t.alive) tags.push('Web-Warriors');
   if (t.hasRooftopMobility && t.alive) tags.push('Rooftop Agile');
+  if (t.isArkhamInmate && !t.alive) tags.push('Arkham Inmate');
+  if (t.lazarusMadnessActive && t.alive) tags.push('Lazarus Madness');
+  if ((t.fearToxinTurns ?? 0) > 0 && t.alive) tags.push('Fear-Toxined');
+  if (t.gothamPredatorAuraActive && t.alive) tags.push('Predator Aura');
+  if ((t.crimeAlleyGritTurns ?? 0) > 0 && t.alive) tags.push('Crime Alley Grit');
+  if (t.carryingBodyForLazarusId && t.alive) tags.push('Hauling Ally to Lazarus Pit');
+  if (t.lanternColor && t.alive) {
+    tags.push(t.secondaryPowerName ? `${t.lanternColor} · Dual-Ring` : `${t.lanternColor} Ring`);
+  }
+  if (t.ringCharge !== undefined && t.alive) {
+    if (t.blueHopeOvercharged && t.ringCharge >= 150) {
+      tags.push('200% Hope Overcharge');
+    } else if (t.ringCharge < 20) {
+      tags.push(`Ring ${t.ringCharge}% LOW`);
+    } else {
+      tags.push(`Ring ${t.ringCharge}%`);
+    }
+  }
+  if (t.emotionalEntityName && t.alive) {
+    tags.push(`Entity: ${t.emotionalEntityName}`);
+  }
+  if ((t.compassionPacifiedTurns ?? 0) > 0 && t.alive) {
+    tags.push('Indigo Pacified');
+  }
+  if ((t.willpowerSurgeTurns ?? 0) > 0 && t.alive) {
+    tags.push('Willpower Surge');
+  }
+  if ((t.orangePhantomTurns ?? 0) > 0 && t.orangePhantomName && t.alive) {
+    tags.push(`Phantom: ${t.orangePhantomName}`);
+  }
+  if (t.whiteLanternAscended && t.alive) {
+    tags.push('White Lantern Ascended');
+  }
 
   if (!bs) {
     t.biomeTags = tags.length > 0 ? tags : undefined;
@@ -169,6 +204,19 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if ((bs.escapeRaftParts ?? 0) > 0 && t.alive) tags.push(`Raft ${bs.escapeRaftParts}/3`);
   if ((bs.coconutCaches ?? 0) > 0 && t.alive) tags.push(`Coconuts x${bs.coconutCaches}`);
   if (bs.hasFlareGun && t.alive) tags.push('Flare Gun');
+
+  // Godzilla: Tokyo Kaiju Zone Tags
+  if (bs.hasOrcaEmitter && (bs.orcaCharges ?? 0) > 0 && t.alive) {
+    tags.push(`ORCA Emitter (${bs.orcaCharges})`);
+  }
+  if (bs.kaijuRelicName && t.alive) tags.push(bs.kaijuRelicName);
+  if (bs.hasSeismicBeacon && t.alive) tags.push('Seismic Beacon');
+  if (bs.hasAnebSyringe && t.alive) tags.push('ANEB Syringe');
+  if ((bs.radiationSicknessTurns ?? 0) > 0 && t.alive) tags.push('Radiation Sickness');
+  if ((bs.mothraBlessingTurns ?? 0) > 0 && t.alive) tags.push('Mothra’s Blessing');
+  if ((bs.biollanteTangledTurns ?? 0) > 0 && t.alive) tags.push('Vine-Tangled');
+  if ((bs.kongAdrenalineTurns ?? 0) > 0 && t.alive) tags.push('Alpha Surge');
+  if (bs.inSubwayShelter && t.alive) tags.push('Subway Shelter');
 
   t.biomeTags = tags.length > 0 ? tags : undefined;
   return tags;
@@ -479,6 +527,17 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   if ((bs.escapeRaftParts ?? 0) >= 3) bonus += 2.0;
   if (bs.hasFlareGun) bonus += 1.6;
   if ((bs.coconutCaches ?? 0) >= 2) bonus += 0.9;
+
+  // Godzilla: Tokyo Kaiju Zone Combat Modifiers
+  if (bs.kaijuRelicId === 'dorsal_bone_axe') bonus += 3.0;
+  else if (bs.kaijuRelicId === 'mechagodzilla_plating') bonus += 2.5;
+  else if (bs.kaijuRelicId === 'mothra_silk_cloak' || bs.kaijuRelicId === 'g_cell_regen') {
+    bonus += 1.5;
+  }
+  if ((bs.mothraBlessingTurns ?? 0) > 0) bonus += 1.5;
+  if ((bs.kongAdrenalineTurns ?? 0) > 0) bonus += 1.0;
+  if ((bs.radiationSicknessTurns ?? 0) > 0) bonus -= 1.2;
+  if ((bs.biollanteTangledTurns ?? 0) > 0) bonus -= 1.0;
 
   return bonus;
 }
@@ -2631,8 +2690,11 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
     biomeId === 'marvel_universe' ||
     biomeId === 'dc_universe' ||
     biomeId === 'xmen_mansion' ||
-    biomeId === 'spiderman_nyc';
-  if (!sys && !isComicBiome) return undefined;
+    biomeId === 'spiderman_nyc' ||
+    biomeId === 'green_lantern_oa' ||
+    biomeId === 'batman_gotham';
+  const isGodzillaBiome = biomeId === 'godzilla_tokyo';
+  if (!sys && !isComicBiome && !isGodzillaBiome) return undefined;
 
   const entities: BiomeMapEntity[] = [];
   const sectorOverlays: Partial<Record<LocationId, BiomeSectorOverlay>> = {};
@@ -2664,6 +2726,10 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
         ? 'DC Universe'
         : biomeId === 'xmen_mansion'
         ? 'X-Men: Xavier Institute'
+        : biomeId === 'green_lantern_oa'
+        ? 'Green Lantern: Oa & Emotional Spectrum'
+        : biomeId === 'batman_gotham'
+        ? 'Batman: Gotham City'
         : 'Spider-Man: New York';
 
     if (biomeId === 'xmen_mansion') {
@@ -2706,9 +2772,12 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
         spExtras.push(`Sinister Six (${s6Count}/6) hunting ${s6Target.name}`);
         pushSectorBadge(s6Target.location, `SINISTER SIX TARGET`, 'danger');
       }
+      if (world?.webWarriorsRallyActive) {
+        spExtras.push('Web-Warriors Counter-Rally (+1.25 vs Sinister Six)');
+      }
       if (exposedCount > 0) spExtras.push(`Exposed IDs: ${exposedCount}`);
-      if (state.isThunderstormPhase) {
-        spExtras.push('STORM GROUNDING AERIAL FIGHTERS (-1.0)');
+      if (state.isThunderstormPhase || world?.hudsonStormGaleActive) {
+        spExtras.push('HIGH-WIND GALE: AERIAL GROUNDED (-1.0) · STREET BRUISERS +1.0');
         pushSectorBadge('cornucopia', 'HIGH WINDS: AERIAL GROUNDED', 'warn');
       }
       bannerDetail = boss
@@ -2716,6 +2785,116 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
         : spExtras.length > 0
         ? `${spExtras.join(' · ')} · Relics Held: ${heldRelics}`
         : `Relics Held: ${heldRelics} · Watch for Daily Bugle smears, Secret Identity leaks, Sinister Six coalitions & NYC Rooftop Verticality.`;
+    } else if (biomeId === 'green_lantern_oa') {
+      const greenBlue = living.filter((t) => t.lanternColor === 'Green' || t.lanternColor === 'Blue' || t.lanternColor === 'White' || t.lanternColor === 'Indigo').length;
+      const yellowRed = living.filter((t) => t.lanternColor === 'Yellow' || t.lanternColor === 'Red' || t.lanternColor === 'Orange' || t.lanternColor === 'Black').length;
+      const dualBearers = living.filter((t) => Boolean(t.lanternColor && t.secondaryPowerName)).length;
+      const bnActive = Boolean(world?.blackestNightActive);
+      const nekron = world?.nekronState?.alive ? world.nekronState : null;
+      const activeBLs = (world?.blackLanterns ?? []).filter((bl) => bl.alive);
+      const bnMeter = Math.round(world?.blackestNightMeter ?? 0);
+      const entityHost = living.find((t) => Boolean(t.emotionalEntityName));
+
+      if (bnActive && nekron) {
+        bannerTitle = `BLACKEST NIGHT ACTIVE — Nekron (${nekron.hp}/${nekron.maxHp} HP) · ${activeBLs.length} Black Lantern${activeBLs.length === 1 ? '' : 's'}`;
+        bannerDetail = `COALITION OF LIGHT TRUCE: All ${living.length} living tributes stand united! Defeat Nekron at ${getArenaTheme(biomeId).locationLabels.cornucopia} to shatter the Black Lantern Corps and resume the Games.`;
+        entities.push({
+          id: 'nekron_boss',
+          name: 'Nekron, Lord of the Unliving',
+          location: nekron.location,
+          colorHex: '#0F172A',
+          icon: 'ghost',
+          detail: `${nekron.hp}/${nekron.maxHp} HP · Avatar of Death`,
+        });
+        pushSectorBadge(nekron.location, `NEKRON: ${nekron.hp}/${nekron.maxHp} HP`, 'danger');
+
+        for (const bl of activeBLs) {
+          const primaryTarget = bl.targetIds
+            .map((tid) => state.tributes[tid])
+            .find((t) => t && t.alive);
+          entities.push({
+            id: `black_lantern_${bl.tributeId}`,
+            name: `Black Lantern ${bl.name}`,
+            location: bl.location,
+            colorHex: '#334155',
+            icon: 'ghost',
+            detail: primaryTarget
+              ? `${bl.hp}/${bl.maxHp} HP · Hunting ${primaryTarget.name}`
+              : `${bl.hp}/${bl.maxHp} HP · Revenant`,
+          });
+          pushSectorBadge(bl.location, `BLACK LANTERN: ${bl.name}`, 'danger');
+        }
+      } else {
+        bannerTitle = boss
+          ? `SPECTRUM CRISIS: ${boss.name} (${boss.hp}/${boss.maxHp} HP)`
+          : `Oa Emotional Spectrum — Light Corps: ${greenBlue} · Dark Corps: ${yellowRed} · Blackest Night: ${bnMeter}%`;
+        const glExtras: string[] = [];
+        if (world?.lanternDecree) {
+          glExtras.push(`Oan Decree: ${world.lanternDecree.name} (${world.lanternDecree.turnsRemaining}t)`);
+          pushSectorBadge('cornucopia', `DECREE: ${world.lanternDecree.name}`, 'warn');
+        }
+        if ((world?.centralBatterySabotagedTurns ?? 0) > 0) {
+          glExtras.push(`Central Battery Sabotaged (${world?.centralBatterySabotagedTurns}t)`);
+          pushSectorBadge('cornucopia', 'BATTERY SABOTAGED', 'danger');
+        }
+        if (entityHost && entityHost.emotionalEntityName) {
+          glExtras.push(`Entity Host: ${entityHost.emotionalEntityName} (${entityHost.name})`);
+          pushSectorBadge(
+            entityHost.location,
+            `ENTITY: ${entityHost.emotionalEntityName.toUpperCase()}`,
+            'magic'
+          );
+        }
+        if (dualBearers > 0) glExtras.push(`Dual-Ring: ${dualBearers}`);
+        if (world?.blackestNightTriggered && !bnActive) glExtras.push('Blackest Night: Defeated');
+        glExtras.push(`Relics Held: ${heldRelics}`);
+        bannerDetail = boss
+          ? `${boss.title} prowls ${getArenaTheme(biomeId).locationLabels[boss.location]} — rival Corps can rally together (+2 Power Surge)!`
+          : `${glExtras.join(' · ')} · Recharge rings at the Central Battery; beware Blackest Night rising at 100%!`;
+      }
+    } else if (biomeId === 'batman_gotham') {
+      const exposedCount = living.filter((t) => t.secretIdentityStatus === 'exposed').length;
+      const rooftopCount = living.filter((t) => t.hasRooftopMobility).length;
+      const arkhamCount = (world?.arkhamInmateIds ?? []).filter(
+        (id) => state.tributes[id] && !state.tributes[id].alive && state.tributes[id].isArkhamInmate
+      ).length;
+      const breakoutPct = Math.min(100, Math.round(world?.arkhamBreakoutMeter ?? 0));
+      const lazarusMadCount = living.filter((t) => t.lazarusMadnessActive).length;
+      const riddlerCount = world?.riddlerTrophiesSolved ?? 0;
+      const bounty = world?.gothamBounty?.active ? world.gothamBounty : null;
+
+      bannerTitle = boss
+        ? `GOTHAM CRISIS: ${boss.name} (${boss.hp}/${boss.maxHp} HP)`
+        : `Gotham City — ${heroes} Vigilantes · ${antiheroes} Anti-Heroes · ${villains} Rogues`;
+      const batExtras: string[] = [];
+      batExtras.push(state.isNightPhase ? 'Bat-Signal Lit (Predator Aura +1.25)' : 'Daylight Ops (Syndicate/SWAT +1.0)');
+      if (arkhamCount > 0) batExtras.push(`Arkham Inmates: ${arkhamCount} (Breakout ${breakoutPct}%)`);
+      if (bounty) batExtras.push(`Bounty: ${bounty.targetName}`);
+      if (riddlerCount > 0) batExtras.push(`Riddler Clues: ${riddlerCount}`);
+      if (world?.lazarusPitDiscovered) batExtras.push('Lazarus Pit Discovered');
+      if (lazarusMadCount > 0) batExtras.push(`Lazarus Madness: ${lazarusMadCount}`);
+      if (rooftopCount > 0) batExtras.push(`Gargoyle Agile: ${rooftopCount}`);
+      if (exposedCount > 0) batExtras.push(`Exposed IDs: ${exposedCount}`);
+      if (state.isThunderstormPhase || world?.hudsonStormGaleActive) {
+        batExtras.push('Gotham Storm Gale (Rooftops −1.0 / Alley Grit +1.0)');
+      }
+      batExtras.push(`Relics: ${heldRelics}`);
+      bannerDetail = boss
+        ? `${boss.title} terrorizes ${getArenaTheme(biomeId).locationLabels[boss.location]} — vigilantes and rogues can rally together (+2 Power Surge)!`
+        : `${batExtras.join(' · ')}`;
+
+      if (state.isNightPhase) {
+        pushSectorBadge('cornucopia', 'Bat-Signal Lit', 'info');
+      }
+      if (arkhamCount > 0) {
+        pushSectorBadge('forest', `Arkham: ${arkhamCount} (${breakoutPct}%)`, breakoutPct >= 75 ? 'danger' : 'warn');
+      }
+      if (world?.lazarusPitDiscovered && world?.lazarusPitLocation) {
+        pushSectorBadge(world.lazarusPitLocation, 'Lazarus Pit Discovered', 'magic');
+      }
+      if (bounty && state.tributes[bounty.targetId]?.alive) {
+        pushSectorBadge(state.tributes[bounty.targetId].location, `Bounty: ${bounty.targetName}`, 'danger');
+      }
     } else {
       bannerTitle = boss
         ? `CRISIS ALERT: ${boss.name} (${boss.hp}/${boss.maxHp} HP)`
@@ -3064,6 +3243,71 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
     } else if (tide === 'Monsoon Surge') {
       pushSectorBadge('field', 'MONSOON SURGE', 'danger');
       pushSectorBadge('lake', 'RIPTIDE DANGER', 'danger');
+    }
+  }
+
+  if (isGodzillaBiome) {
+    const charge = Math.min(100, Math.max(0, Math.round(state.godzillaNuclearCharge ?? 0)));
+    const meltdown = Boolean(state.godzillaMeltdownTriggered || charge >= 100);
+    const activeGuest = state.activeGuestKaiju;
+    const threatText =
+      activeGuest?.threatLevel === 'extreme'
+        ? 'EXTREME THREAT'
+        : activeGuest?.threatLevel === 'high'
+        ? 'HIGH THREAT'
+        : activeGuest?.threatLevel === 'moderate'
+        ? 'MODERATE THREAT'
+        : activeGuest?.threatLevel === 'low'
+        ? 'LOW THREAT'
+        : undefined;
+    bannerTitle = meltdown
+      ? `CRITICAL NUCLEAR MELTDOWN (100%) — BURNING GODZILLA IMMINENT!`
+      : activeGuest
+      ? `Godzilla Meltdown: ${charge}% · Active Rival: ${activeGuest.name}${threatText ? ` (${threatText})` : ''}`
+      : `Godzilla Nuclear Meltdown Meter: ${charge}%`;
+
+    const dist = state.tokyoDistrictDestruction ?? { forest: 0, field: 0, lake: 0 };
+    const tierLbl = (v: number) => (v >= 75 ? 'Ruined' : v >= 35 ? 'Damaged' : 'Intact');
+    const living = getLiving(state);
+    const orcaHolders = living.filter((t) => t.biomeState?.hasOrcaEmitter && (t.biomeState.orcaCharges ?? 0) > 0).length;
+    const relicHolders = living.filter((t) => Boolean(t.biomeState?.kaijuRelicId)).length;
+    const extras: string[] = [
+      `Shinjuku: ${tierLbl(dist.forest ?? 0)} (${Math.round(dist.forest ?? 0)}%)`,
+      `Shibuya: ${tierLbl(dist.field ?? 0)} (${Math.round(dist.field ?? 0)}%)`,
+      `Harbor: ${tierLbl(dist.lake ?? 0)} (${Math.round(dist.lake ?? 0)}%)`,
+    ];
+    if (orcaHolders > 0) extras.push(`ORCA Emitters: ${orcaHolders}`);
+    if (relicHolders > 0) extras.push(`Kaiju Relics: ${relicHolders}`);
+    bannerDetail = extras.join(' · ');
+
+    const outerLocs = ['forest', 'field', 'lake'] as const;
+    for (const loc of outerLocs) {
+      const dmg = Math.round(dist[loc] ?? 0);
+      if (dmg >= 75) {
+        pushSectorBadge(loc, `RUINED (${dmg}%)`, 'danger');
+      } else if (dmg >= 35) {
+        pushSectorBadge(loc, `DAMAGED (${dmg}%)`, 'warn');
+      }
+      const aura = state.godzillaSectorAftermath?.[loc];
+      if (aura) {
+        const auraMap: Record<string, { label: string; tone: 'danger' | 'warn' | 'info' | 'magic' }> = {
+          fallout: { label: 'ATOMIC FALLOUT', tone: 'danger' },
+          mothra_scales: { label: 'MOTHRA SCALES', tone: 'magic' },
+          ghidorah_storm: { label: 'GHIDORAH STORM', tone: 'danger' },
+          hedorah_smog: { label: 'TOXIC SMOG (EXTREME)', tone: 'danger' },
+          biollante_spores: { label: 'BIOLLANTE VINES', tone: 'warn' },
+          rodan_heat: { label: 'VOLCANIC HEAT', tone: 'warn' },
+          orbital_scan: { label: 'ORBITAL SCAN', tone: 'info' },
+          seismic_tremor: { label: 'SEISMIC TREMORS', tone: 'warn' },
+          alpha_roar: { label: 'ALPHA ROAR', tone: 'info' },
+        };
+        const badge = auraMap[aura.kind];
+        if (badge) pushSectorBadge(loc, badge.label, badge.tone);
+      }
+      const relic = state.tokyoGroundRelics?.find((r) => r.location === loc);
+      if (relic) {
+        pushSectorBadge(loc, `RELIC: ${relic.name}`, 'magic');
+      }
     }
   }
 

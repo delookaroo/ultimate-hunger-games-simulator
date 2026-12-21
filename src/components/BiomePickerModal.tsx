@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ChevronDown,
+  ChevronUp,
   Clock,
   Compass,
   Dices,
@@ -40,6 +42,16 @@ export const BiomePickerModal: React.FC<BiomePickerModalProps> = ({
   const [category, setCategory] = useState<ModalBiomeTab>('all');
   const [search, setSearch] = useState('');
   const [showDetails, setShowDetails] = useState(false);
+  const [expandedBiomeIds, setExpandedBiomeIds] = useState<Set<ArenaThemeId>>(() => new Set());
+
+  const toggleCardExpanded = (id: ArenaThemeId) => {
+    setExpandedBiomeIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -295,6 +307,7 @@ export const BiomePickerModal: React.FC<BiomePickerModalProps> = ({
               {displayedBiomes.map((theme) => {
                 const active = !isRandomSelected && selectedBiomeId === theme.id;
                 const isFav = favoriteSet.has(theme.id);
+                const isExpanded = showDetails || expandedBiomeIds.has(theme.id);
                 const meta = getBiomeCatalogMeta(theme.id);
                 return (
                   <div
@@ -320,36 +333,64 @@ export const BiomePickerModal: React.FC<BiomePickerModalProps> = ({
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2 w-full">
-                      <div className="flex items-center gap-1.5 min-w-0">
+                      <div className={`flex ${isExpanded ? 'items-start' : 'items-center'} gap-1.5 min-w-0`}>
                         <span
-                          className="w-2 h-2 rounded-full shrink-0"
+                          className={`w-2 h-2 rounded-full shrink-0 ${isExpanded ? 'mt-1' : ''}`}
                           style={{
                             backgroundColor: theme.accentHex,
                             opacity: active ? 1 : 0.75,
                           }}
                         />
-                        <span className="text-xs font-semibold truncate">{theme.name}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleFavorite(theme.id);
-                        }}
-                        aria-label={isFav ? `Unpin ${theme.name} from favorites` : `Pin ${theme.name} to favorites`}
-                        title={isFav ? 'Remove from favorites' : 'Pin to favorites'}
-                        className="p-0.5 rounded text-[#64748B] hover:text-[#D4AF37] transition-colors shrink-0 cursor-pointer"
-                      >
-                        <Star
-                          className={`w-3.5 h-3.5 ${
-                            isFav ? 'fill-[#D4AF37] text-[#D4AF37]' : ''
+                        <span
+                          title={theme.name}
+                          className={`text-xs font-semibold ${
+                            isExpanded ? 'leading-snug break-words whitespace-normal' : 'truncate'
                           }`}
-                        />
-                      </button>
+                        >
+                          {theme.name}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        {!showDetails && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleCardExpanded(theme.id);
+                            }}
+                            aria-expanded={isExpanded}
+                            aria-label={isExpanded ? `Collapse full description for ${theme.name}` : `Expand full description for ${theme.name}`}
+                            title={isExpanded ? 'Hide full description' : 'Show full name & description'}
+                            className="p-0.5 rounded text-[#64748B] hover:text-[#F8FAFC] transition-colors shrink-0 cursor-pointer"
+                          >
+                            {isExpanded ? (
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleFavorite(theme.id);
+                          }}
+                          aria-label={isFav ? `Unpin ${theme.name} from favorites` : `Pin ${theme.name} to favorites`}
+                          title={isFav ? 'Remove from favorites' : 'Pin to favorites'}
+                          className="p-0.5 rounded text-[#64748B] hover:text-[#D4AF37] transition-colors shrink-0 cursor-pointer"
+                        >
+                          <Star
+                            className={`w-3.5 h-3.5 ${
+                              isFav ? 'fill-[#D4AF37] text-[#D4AF37]' : ''
+                            }`}
+                          />
+                        </button>
+                      </div>
                     </div>
                     <p
                       className={`text-[11px] text-[#94A3B8] ${
-                        showDetails ? 'leading-snug' : 'truncate'
+                        isExpanded ? 'leading-snug' : 'truncate'
                       }`}
                     >
                       {theme.tagline}
@@ -359,7 +400,7 @@ export const BiomePickerModal: React.FC<BiomePickerModalProps> = ({
                         {meta.specialTag}
                       </span>
                     )}
-                    {showDetails && (
+                    {isExpanded && (
                       <div className="mt-1.5 pt-1.5 border-t border-[#2A3441]/70 space-y-1">
                         <p className="text-[11px] text-[#CBD5E1] leading-snug">
                           {theme.description}

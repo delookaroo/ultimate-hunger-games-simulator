@@ -146,6 +146,7 @@ export interface ActiveGuestKaijuState {
   id: string;
   name: string;
   location: LocationId;
+  threatLevel?: KaijuThreatLevel;
 }
 
 export type ArenaThemeSelection = ArenaThemeId | 'random';
@@ -614,16 +615,51 @@ export interface TributeState {
   discoveredWeaknessTargetId?: string | null;
   discoveredWeaknessLabel?: string | null;
   comicClashCounts?: Record<string, number>;
-  // X-Men Unique Systems (Schism, Dampener Collars, Mutant Cure, Krakoa Resurrection)
+  // X-Men Unique Systems (Schism, Dampener Collars, Mutant Cure, Krakoa Resurrection, Danger Room Focus)
   mutantFaction?: 'xavier' | 'brotherhood';
+  schismDefected?: boolean;
+  xavierTeamworkActive?: boolean;
   powerDampenedTurns?: number;
   mutantCured?: boolean;
+  mutantCuredDay?: number | null;
   krakoaResurrected?: boolean;
-  // Spider-Man Unique Systems (Daily Bugle, Secret Identity, Sinister Six, Rooftop Verticality)
+  krakoaVendettaTargetId?: string | null;
+  dangerRoomFocusTurns?: number;
+  // Spider-Man Unique Systems (Daily Bugle, Secret Identity, Sinister Six, Web-Warriors, Rooftop Verticality)
   secretIdentityStatus?: 'protected' | 'exposed';
+  secretIdDecoyUsed?: boolean;
   hasRooftopMobility?: boolean;
   bugleMenaceMarked?: boolean;
+  bugleSmearCount?: number;
   sinisterSixTargetId?: string | null;
+  webWarriorsRallyActive?: boolean;
+  // Green Lantern Unique Systems (Ring Battery Charge, Blue Hope Overcharge, Emotional Entities, Compassion Pacification)
+  ringCharge?: number; // 0..200 (normal max 100%, Blue Hope Overcharge up to 200%)
+  blueHopeOvercharged?: boolean;
+  emotionalEntityName?: string | null;
+  emotionalEntityColor?: string | null;
+  emotionalEntityTurns?: number;
+  compassionPacifiedTurns?: number;
+  willpowerSurgeTurns?: number;
+  orangePhantomName?: string | null;
+  orangePhantomTurns?: number;
+  whiteLanternAscended?: boolean;
+  whiteLanternAscendedTurns?: number;
+  // Batman: Gotham City Unique Systems (No-Kill Code/Arkham, Predator Fear Aura, Underworld Bounties, Riddler Case-Board, Turf, Fear-Toxin & Lazarus Madness)
+  isArkhamInmate?: boolean;
+  arkhamCaptorId?: string | null;
+  arkhamEscapedDay?: number | null;
+  gothamPredatorAuraActive?: boolean;
+  gothamBountyTargetId?: string | null;
+  riddlerCluesSolved?: number;
+  gothamPrepBoostTurns?: number;
+  gothamTurfBuffTurns?: number;
+  crimeAlleyGritTurns?: number;
+  fearToxinTurns?: number;
+  lazarusRevived?: boolean;
+  lazarusMadnessActive?: boolean;
+  lazarusResurrectedById?: string | null;
+  carryingBodyForLazarusId?: string | null;
   biomeState?: BiomeTributeState;
   biomeTags?: string[];
 
@@ -768,11 +804,14 @@ export interface KaijuTributeSurvivalStat {
   killedByKaiju?: string | null;
 }
 
+export type KaijuThreatLevel = 'low' | 'moderate' | 'high' | 'extreme';
+
 export interface KaijuLedgerState {
   godzillaLocation: LocationId | null;
   godzillaAlive: boolean;
   godzillaStatusNote: string;
-  activeGuestKaiju: { id: string; name: string; location: LocationId } | null;
+  godzillaNuclearCharge?: number; // 0..100 (100 = Meltdown!)
+  activeGuestKaiju: { id: string; name: string; location: LocationId; threatLevel?: KaijuThreatLevel } | null;
   kaijuEntries: KaijuRampageEntry[];
   crossfireHistory: KaijuCrossfireRecord[];
   totalRampageChecks: number;
@@ -904,6 +943,18 @@ export interface BiomeTributeState {
   // Tropical Island Paradise
   coconutCaches?: number; // fresh coconut hydration/stamina reserves
   hasFlareGun?: boolean; // salvaged shipwreck flare gun
+  // Godzilla: Tokyo Kaiju Zone
+  hasOrcaEmitter?: boolean;
+  orcaCharges?: number;
+  kaijuRelicId?: 'g_cell_regen' | 'dorsal_bone_axe' | 'mechagodzilla_plating' | 'mothra_silk_cloak';
+  kaijuRelicName?: string;
+  hasSeismicBeacon?: boolean;
+  hasAnebSyringe?: boolean;
+  radiationSicknessTurns?: number;
+  mothraBlessingTurns?: number;
+  biollanteTangledTurns?: number;
+  kongAdrenalineTurns?: number;
+  inSubwayShelter?: boolean;
 }
 
 export interface BiomeMapEntity {
@@ -1396,6 +1447,7 @@ export interface LogEntry {
     | 'sponsor'
     | 'system';
   text: string;
+  locationId?: LocationId;
   involvedIds?: string[];
   diedIds?: string[];
   victorIds?: string[];
@@ -1539,6 +1591,9 @@ export interface TributeSnapshot {
   archNemesisName?: string | null;
   discoveredWeaknessTargetName?: string | null;
   discoveredWeaknessLabel?: string | null;
+  ringCharge?: number;
+  blueHopeOvercharged?: boolean;
+  emotionalEntityName?: string | null;
   biomeState?: BiomeTributeState;
   biomeTags?: string[];
   bloodOathPartnerName?: string | null;
@@ -1842,7 +1897,7 @@ export interface SimulationPage {
     id: string;
     name: string;
     title: string;
-    universe: 'marvel' | 'dc' | 'xmen' | 'spiderman';
+    universe: 'marvel' | 'dc' | 'xmen' | 'spiderman' | 'green_lantern' | 'batman';
     location: LocationId;
     hp: number;
     maxHp: number;
@@ -1851,6 +1906,15 @@ export interface SimulationPage {
     killedNames: string[];
     slayerNames?: string[];
   }[];
+  blackLanternCorpsVictory?: boolean;
+  blackestNightSummary?: {
+    nekronKills: number;
+    nekronKilledNames: string[];
+    blackLanternKills: number;
+    blackLanternNames: string[];
+    nekronSlayers?: string[];
+    defeated: boolean;
+  };
   biomeMapOverlay?: BiomeMapOverlayState;
   startBiomeMapOverlay?: BiomeMapOverlayState;
 }
@@ -1957,6 +2021,35 @@ export interface EngineState {
   // Godzilla Kaiju Ecosystem State
   godzillaLocation?: LocationId | null;
   godzillaAlive?: boolean;
+  godzillaNuclearCharge?: number; // 0..100; hitting 100 triggers rare early Burning Godzilla Meltdown!
+  godzillaMeltdownTriggered?: boolean;
+  tokyoDistrictDestruction?: Record<'forest' | 'field' | 'lake', number>; // 0..100 (0-34 Intact, 35-74 Damaged, 75-100 Ruined)
+  godzillaSectorAftermath?: Partial<
+    Record<
+      LocationId,
+      {
+        kind:
+          | 'fallout'
+          | 'mothra_scales'
+          | 'ghidorah_storm'
+          | 'hedorah_smog'
+          | 'biollante_spores'
+          | 'rodan_heat'
+          | 'orbital_scan'
+          | 'seismic_tremor'
+          | 'alpha_roar';
+        sourceName: string;
+        turnsLeft: number;
+      }
+    >
+  >;
+  tokyoGroundRelics?: {
+    id: 'g_cell_regen' | 'dorsal_bone_axe' | 'mechagodzilla_plating' | 'mothra_silk_cloak';
+    name: string;
+    shortDesc: string;
+    location: LocationId;
+  }[];
+  godzillaOrcasSpawned?: number;
   activeGuestKaiju?: ActiveGuestKaijuState | null;
   godzillaFinalEventId?: GodzillaFinalEventId | null;
   godzillaEpilogueText?: string;
@@ -1981,13 +2074,13 @@ export interface EngineState {
       name: string;
       shortDesc: string;
       location: LocationId;
-      universe: 'marvel' | 'dc' | 'xmen' | 'spiderman';
+      universe: 'marvel' | 'dc' | 'xmen' | 'spiderman' | 'green_lantern' | 'batman';
     }[];
     activeCrisisBoss: {
       id: string;
       name: string;
       title: string;
-      universe: 'marvel' | 'dc' | 'xmen' | 'spiderman';
+      universe: 'marvel' | 'dc' | 'xmen' | 'spiderman' | 'green_lantern' | 'batman';
       location: LocationId;
       hp: number;
       maxHp: number;
@@ -2001,7 +2094,7 @@ export interface EngineState {
       id: string;
       name: string;
       title: string;
-      universe: 'marvel' | 'dc' | 'xmen' | 'spiderman';
+      universe: 'marvel' | 'dc' | 'xmen' | 'spiderman' | 'green_lantern' | 'batman';
       location: LocationId;
       hp: number;
       maxHp: number;
@@ -2019,6 +2112,70 @@ export interface EngineState {
     latestBugleHeadline?: string | null;
     sinisterSixTargetId?: string | null;
     sinisterSixMemberIds?: string[];
+    sinisterSixCooldownUntilDay?: number;
+    secretIdLeaksCount?: number;
+    webWarriorsRallyActive?: boolean;
+    hudsonStormGaleActive?: boolean;
+    // Green Lantern: Oa Unique World State (Guardian Decrees, Emotional Entities, Rising Blackest Night)
+    lanternDecree?: {
+      id: 'lethal_force' | 'yellow_impurity' | 'manhunter_lockdown' | 'alpha_audit';
+      name: string;
+      detail: string;
+      turnsRemaining: number;
+    } | null;
+    spawnedEntityNames?: string[];
+    blackestNightMeter?: number; // 0..100
+    blackestNightTargetDeaths?: number;
+    blackestNightTriggered?: boolean;
+    blackestNightPendingEvent?: boolean;
+    blackestNightActive?: boolean;
+    blackestNightVictory?: boolean;
+    nekronState?: {
+      location: LocationId;
+      hp: number;
+      maxHp: number;
+      alive: boolean;
+      kills: number;
+      killedNames: string[];
+      slayerNames?: string[];
+    } | null;
+    blackLanterns?: {
+      tributeId: string;
+      name: string;
+      district: number;
+      location: LocationId;
+      spawnLocation: LocationId;
+      hp: number;
+      maxHp: number;
+      alive: boolean;
+      powerLevel: number;
+      kills: number;
+      killedNames: string[];
+      targetIds: string[];
+    }[];
+    preBlackestNightTeams?: Record<string, TeamState>;
+    preBlackestNightTributeTeamIds?: Record<string, string | null>;
+    centralBatterySabotagedTurns?: number;
+    centralBatterySabotageCount?: number;
+    brightestDayAscended?: boolean;
+    // Batman: Gotham City Unique World State (Arkham Containment/Breakouts, Bat-Signal, Underworld Bounties, Riddler Trophies, Lazarus Pit)
+    arkhamInmateIds?: string[];
+    arkhamBreakoutMeter?: number; // 0..100
+    arkhamBreakoutCount?: number;
+    batSignalActive?: boolean;
+    gothamBounty?: {
+      targetId: string;
+      targetName: string;
+      postedById: string;
+      postedByName: string;
+      reason: string;
+      active: boolean;
+    } | null;
+    riddlerTrophiesSolved?: number;
+    lazarusPitLocation?: LocationId;
+    lazarusPitDiscovered?: boolean;
+    lazarusPitDiscovererName?: string | null;
+    lazarusResurrectionsCount?: number;
   };
   // All 34 Deep Biome Mechanics State
   biomeSystemState?: ArenaBiomeSystemState;

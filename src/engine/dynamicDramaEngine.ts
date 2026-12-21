@@ -817,8 +817,13 @@ export function runDynamicDramaPhaseEvents(
     (t) => t.spyTargetTeamId && t.teamId === t.spyTargetTeamId && state.teams[t.spyTargetTeamId]
   );
   for (const spy of activeSpies) {
+    if (!spy.alive || !spy.spyTargetTeamId) continue;
     if (!rollChance(0.42)) continue;
-    const tm = state.teams[spy.spyTargetTeamId!];
+    const tm = state.teams[spy.spyTargetTeamId];
+    if (!tm) {
+      spy.spyTargetTeamId = null;
+      continue;
+    }
     const teammates = tm.memberIds
       .map((id) => state.tributes[id])
       .filter((m) => m && m.alive && m.id !== spy.id && !isBloodOathPair(spy, m));

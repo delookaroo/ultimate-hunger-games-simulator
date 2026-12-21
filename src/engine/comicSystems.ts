@@ -8,13 +8,15 @@ import { getArenaTheme } from './arenaThemes';
 import { getPronouns } from './weaponsAndText';
 import { recordPowerEvolutionTrigger } from './specialBiomeSystems';
 
-export type ComicUniverseKind = 'marvel' | 'dc' | 'xmen' | 'spiderman';
+export type ComicUniverseKind = 'marvel' | 'dc' | 'xmen' | 'spiderman' | 'green_lantern' | 'batman';
 
 export function getComicUniverseForTheme(themeId?: string): ComicUniverseKind | null {
   if (themeId === 'marvel_universe') return 'marvel';
   if (themeId === 'dc_universe') return 'dc';
   if (themeId === 'xmen_mansion') return 'xmen';
   if (themeId === 'spiderman_nyc') return 'spiderman';
+  if (themeId === 'green_lantern_oa') return 'green_lantern';
+  if (themeId === 'batman_gotham') return 'batman';
   return null;
 }
 
@@ -162,6 +164,72 @@ export const COMIC_ARTIFACTS: ComicArtifactDef[] = [
     universe: 'spiderman',
     shortDesc: '+1.5 combat power, +3.5 Spider-Verse counter vs Level 8+ heavyweights',
     combatBonus: 1.5,
+    heavyweightBonus: 3.5,
+  },
+  // Green Lantern Relics
+  {
+    id: 'book_of_oa',
+    name: 'The Book of Oa',
+    universe: 'green_lantern',
+    shortDesc: '+2.5 combat power, unmasks spies & steadies cosmic sanity',
+    combatBonus: 2.5,
+    unmasksSpies: true,
+  },
+  {
+    id: 'phantom_ring',
+    name: 'The Phantom Ring',
+    universe: 'green_lantern',
+    shortDesc: '+3.5 unstable full-spectrum combat power & instant +1 Ring Power Level surge',
+    combatBonus: 3.5,
+  },
+  {
+    id: 'blue_battery_core',
+    name: 'Blue Power Battery Core',
+    universe: 'green_lantern',
+    shortDesc: '+3.0 combat power, auto-mends wounds & bends Hope-light once to escape death',
+    combatBonus: 3.0,
+    grantsLethalSave: true,
+    autoHeals: true,
+  },
+  {
+    id: 'starheart_shard',
+    name: 'Starheart Emerald Shard',
+    universe: 'green_lantern',
+    shortDesc: '+2.0 base combat, +3.5 wild-magic counter vs Level 8+ cosmic titans',
+    combatBonus: 2.0,
+    heavyweightBonus: 3.5,
+  },
+  // Batman: Gotham City Relics
+  {
+    id: 'hellbat_gauntlets',
+    name: 'WayneTech Hellbat Prototype Gauntlets',
+    universe: 'batman',
+    shortDesc: '+3.5 combat power & instant +1 Power Level kinetic WayneTech surge',
+    combatBonus: 3.5,
+  },
+  {
+    id: 'lazarus_vial',
+    name: 'Ra’s al Ghul’s Lazarus Pit Vial',
+    universe: 'batman',
+    shortDesc: '+3.0 combat power, auto-mends wounds & stabilizes one mortal blow before death (cannot revive the dead)',
+    combatBonus: 3.0,
+    grantsLethalSave: true,
+    autoHeals: true,
+  },
+  {
+    id: 'batcomputer_uplink',
+    name: 'Oracle Batcomputer Uplink',
+    universe: 'batman',
+    shortDesc: '+2.5 combat power, unmasks spies via Gotham CCTV & sharpens tactical planning',
+    combatBonus: 2.5,
+    unmasksSpies: true,
+  },
+  {
+    id: 'court_electrum_daggers',
+    name: 'Court of Owls Electrum Daggers',
+    universe: 'batman',
+    shortDesc: '+2.0 base combat, +3.5 lethal assassin counter vs Level 8+ heavyweights',
+    combatBonus: 2.0,
     heavyweightBonus: 3.5,
   },
 ];
@@ -360,7 +428,7 @@ export const COMIC_CRISIS_BOSSES: CrisisBossTemplate[] = [
     killCause: 'executed by General Zod’s Phantom Zone Squad',
     defeatHeadline: 'GENERAL ZOD’S SQUAD ROUTED!',
   },
-  // X-Men Roaming Bosses (4)
+  // X-Men Roaming Bosses (8)
   {
     id: 'xmen_master_mold',
     name: 'Master Mold Sentinel Task Force',
@@ -405,7 +473,51 @@ export const COMIC_CRISIS_BOSSES: CrisisBossTemplate[] = [
     killCause: 'eliminated by Mister Sinister’s Marauders',
     defeatHeadline: 'SINISTER’S MARAUDERS WIPED OUT!',
   },
-  // Spider-Man Roaming Bosses (4)
+  {
+    id: 'xmen_nimrod',
+    name: 'Nimrod the Hunter-Sentinel',
+    title: 'Adaptive Future Exterminator',
+    universe: 'xmen',
+    maxHp: 6,
+    arrivalIntro: (loc) =>
+      `FUTURE CRISIS! A sleek white-and-magenta Nimrod Sentinel drops from a temporal rift into ${loc}, adapting instantaneously to every mutant signature!`,
+    killCause: 'terminated by Nimrod the Hunter-Sentinel',
+    defeatHeadline: 'NIMROD SENTINEL SHATTERED!',
+  },
+  {
+    id: 'xmen_onslaught',
+    name: 'Onslaught (Psionic Entity)',
+    title: 'Dark Fusion of Xavier & Magneto',
+    universe: 'xmen',
+    maxHp: 6,
+    arrivalIntro: (loc) =>
+      `PSIONIC CRISIS! Towering violet armor crackles with magnetic lightning over ${loc}—Onslaught manifests to crush mind and metal alike!`,
+    killCause: 'obliterated by Onslaught’s psionic tempest',
+    defeatHeadline: 'ONSLAUGHT DISPERSED!',
+  },
+  {
+    id: 'xmen_mojo_warwolves',
+    name: 'Mojo & the Mojoworld Warwolves',
+    title: 'Interdimensional Ratings Tyrant',
+    universe: 'xmen',
+    maxHp: 5,
+    arrivalIntro: (loc) =>
+      `BROADCAST CRISIS! Floating hover-cameras flood ${loc} as spider-legged tyrant Mojo unleashes silver-furred Warwolves for prime-time ratings!`,
+    killCause: 'hunted live on-air by Mojo’s Warwolves',
+    defeatHeadline: 'MOJO’S BROADCAST CANCELLED!',
+  },
+  {
+    id: 'xmen_brood_queen',
+    name: 'The Brood Queen Swarm',
+    title: 'Alien Parasite Hive-Matriarch',
+    universe: 'xmen',
+    maxHp: 5,
+    arrivalIntro: (loc) =>
+      `ALIEN CRISIS! Winged chitinous horrors descend over ${loc} as a towering Brood Queen leads a shrieking interstellar hive-swarm!`,
+    killCause: 'overrun by the Brood Queen Swarm',
+    defeatHeadline: 'BROOD QUEEN HIVE EXTERMINATED!',
+  },
+  // Spider-Man Roaming Bosses (8)
   {
     id: 'spidey_carnage',
     name: 'Carnage Crimson Rampage',
@@ -450,12 +562,235 @@ export const COMIC_CRISIS_BOSSES: CrisisBossTemplate[] = [
     killCause: 'gunned down by Kingpin’s Armored Enforcers',
     defeatHeadline: 'KINGPIN’S ENFORCERS DISMANTLED!',
   },
+  {
+    id: 'spidey_doc_ock_armada',
+    name: 'Doctor Octopus’s Superior Octobots',
+    title: 'Titanium Tentacle Drone Armada',
+    universe: 'spiderman',
+    maxHp: 5,
+    arrivalIntro: (loc) =>
+      `NYC CRISIS! Four gleaming adamantium arms tear through the skyline of ${loc} as Doctor Octopus unleashes a swarm of Superior Octobot attack drones!`,
+    killCause: 'crushed by Doctor Octopus’s Superior Octobot Armada',
+    defeatHeadline: 'OCTOBOT ARMADA SHORT-CIRCUITED!',
+  },
+  {
+    id: 'spidey_green_goblin_raid',
+    name: 'Green Goblin’s Pumpkin-Bomb Raid',
+    title: 'Oscorp Aerial Terror Squadron',
+    universe: 'spiderman',
+    maxHp: 5,
+    arrivalIntro: (loc) =>
+      `SKYLINE CRISIS! Cackling echoes across ${loc} as the Green Goblin swoops low on a blazing Oscorp Glider, carpet-bombing the block with razor bats and Pumpkin Bombs!`,
+    killCause: 'incinerated in the Green Goblin’s Pumpkin-Bomb Raid',
+    defeatHeadline: 'GOBLIN GLIDER SHOT DOWN!',
+  },
+  {
+    id: 'spidey_kraven_last_hunt',
+    name: 'Kraven’s Last Hunt Ambush',
+    title: 'Master Apex Tracker & Trap-Network',
+    universe: 'spiderman',
+    maxHp: 5,
+    arrivalIntro: (loc) =>
+      `HUNTER CRISIS! Electrified jungle nets snap across ${loc} as Kraven the Hunter stalks out of the shadows with poison-laced spears, declaring the ultimate hunt!`,
+    killCause: 'impaled in Kraven’s Last Hunt Ambush',
+    defeatHeadline: 'KRAVEN’S HUNT BROKEN!',
+  },
+  {
+    id: 'spidey_knull_symbiote_hive',
+    name: 'Knull’s Symbiote Dragon Hive',
+    title: 'King in Black Abyssal Invasion',
+    universe: 'spiderman',
+    maxHp: 6,
+    arrivalIntro: (loc) =>
+      `ABYSSAL CRISIS! Living black tar rains over ${loc} as a roaring Symbiote Dragon heralding Knull coils around the skyscrapers!`,
+    killCause: 'devoured by Knull’s Symbiote Dragon Hive',
+    defeatHeadline: 'SYMBIOTE DRAGON VAPORIZED!',
+  },
+  // Green Lantern Roaming Bosses (8)
+  {
+    id: 'gl_sinestro_corps',
+    name: 'Sinestro & the Sinestro Corps Elite',
+    title: 'Master of Yellow Fear-Light',
+    universe: 'green_lantern',
+    maxHp: 5,
+    arrivalIntro: (loc) =>
+      `SPECTRUM CRISIS! Blinding yellow fear-lightning splits the sky above ${loc} as Thaal Sinestro leads a ruthless Sinestro Corps strike wing!`,
+    killCause: 'executed by Sinestro & the Sinestro Corps Elite',
+    defeatHeadline: 'SINESTRO CORPS STRIKE WING BROKEN!',
+  },
+  {
+    id: 'gl_atrocitus_pack',
+    name: 'Atrocitus & the Red Lantern Butcher Pack',
+    title: 'Blood-Ocean Rage Vanguard',
+    universe: 'green_lantern',
+    maxHp: 5,
+    arrivalIntro: (loc) =>
+      `RAGE CRISIS! Boiling crimson napalm rains down on ${loc} as Atrocitus and his snarling Red Lantern Butcher Pack tear through the sector!`,
+    killCause: 'incinerated by Atrocitus’s Red Lantern Butcher Pack',
+    defeatHeadline: 'RED LANTERN PACK EXTINGUISHED!',
+  },
+  {
+    id: 'gl_larfleeze_army',
+    name: 'Larfleeze’s Orange Construct Army',
+    title: 'Agent Orange — Sole Bearer of Avarice',
+    universe: 'green_lantern',
+    maxHp: 5,
+    arrivalIntro: (loc) =>
+      `AVARICE CRISIS! Shrieking “MINE!!” across ${loc}, Larfleeze unleashes a ravenous horde of glowing Orange Lantern soul-constructs!`,
+    killCause: 'devoured by Larfleeze’s Orange Construct Army',
+    defeatHeadline: 'AGENT ORANGE’S HORDE SCATTERED!',
+  },
+  {
+    id: 'gl_krona_guardian',
+    name: 'Krona the Renegade Guardian',
+    title: 'Gauntlet-Wielding Rogue Oan Immortal',
+    universe: 'green_lantern',
+    maxHp: 6,
+    arrivalIntro: (loc) =>
+      `OAN CRISIS! Ancient blue-skinned rogue Guardian Krona descends over ${loc} wearing all seven spectrum rings at once, bending space around the sector!`,
+    killCause: 'erased by Krona the Renegade Guardian',
+    defeatHeadline: 'RENEGADE GUARDIAN KRONA TOPPLED!',
+  },
+  {
+    id: 'gl_black_hand',
+    name: 'Black Hand & the Black Lantern Vanguard',
+    title: 'Herald of Nekron & the Blackest Night',
+    universe: 'green_lantern',
+    maxHp: 5,
+    arrivalIntro: (loc) =>
+      `BLACKEST NIGHT CRISIS! A freezing eclipse swallows ${loc} as Black Hand raises a chilling phalanx of undead Black Lanterns chanting “RISE!”`,
+    killCause: 'claimed by Black Hand’s Black Lantern Vanguard',
+    defeatHeadline: 'BLACK LANTERN VANGUARD BANISHED!',
+  },
+  {
+    id: 'gl_cyborg_superman',
+    name: 'Cyborg Superman’s Manhunter Armada',
+    title: 'Grandmaster of the Rogue Android Legions',
+    universe: 'green_lantern',
+    maxHp: 5,
+    arrivalIntro: (loc) =>
+      `MANHUNTER CRISIS! Crimson ocular beams lock onto ${loc} as Cyborg Superman Hank Henshaw leads a marching armada of upgraded Manhunter Androids!`,
+    killCause: 'vaporized by Cyborg Superman’s Manhunter Armada',
+    defeatHeadline: 'MANHUNTER ARMADA SHATTERED!',
+  },
+  {
+    id: 'gl_volthoom',
+    name: 'Volthoom the First Lantern',
+    title: 'Reality-Warping Spectrum God',
+    universe: 'green_lantern',
+    maxHp: 6,
+    arrivalIntro: (loc) =>
+      `COSMIC CRISIS! All seven colors of the Emotional Spectrum fracture across ${loc} as Volthoom the First Lantern steps through reality to feed on raw emotion!`,
+    killCause: 'unmade by Volthoom the First Lantern',
+    defeatHeadline: 'THE FIRST LANTERN SHATTERED!',
+  },
+  {
+    id: 'gl_relic_titan',
+    name: 'Relic the Lightsmith Titan',
+    title: 'Colossal Light-Draining Monolith',
+    universe: 'green_lantern',
+    maxHp: 6,
+    arrivalIntro: (loc) =>
+      `SPECTRUM CRISIS! A towering cosmic titan from the prior universe crashes into ${loc}—Relic activates his siphon engines to drain every Power Ring dry!`,
+    killCause: 'drained dry by Relic the Lightsmith Titan',
+    defeatHeadline: 'RELIC THE LIGHTSMITH FELLED!',
+  },
+  // Batman: Gotham City Roaming Bosses (8)
+  {
+    id: 'batman_joker_breakout',
+    name: 'The Joker’s Arkham Breakout Mob',
+    title: 'Clown Prince of Crime Riot Vanguard',
+    universe: 'batman',
+    maxHp: 5,
+    arrivalIntro: (loc) =>
+      `GOTHAM CRISIS! Maniacal cackling blasts from loudspeakers across ${loc} as the Joker leads an armed Arkham breakout mob hurling Smilex gas and rigged carnival bombs!`,
+    killCause: 'slaughtered by the Joker’s Arkham Breakout Mob',
+    defeatHeadline: 'JOKER’S ARKHAM MOB CRUSHED!',
+  },
+  {
+    id: 'batman_bane_league',
+    name: 'Bane & the League of Assassins',
+    title: 'Venom-Enhanced Knightfall Tactician',
+    universe: 'batman',
+    maxHp: 6,
+    arrivalIntro: (loc) =>
+      `GOTHAM CRISIS! Emerald Venom tubes hiss in the rain over ${loc} as Bane marches in at the head of a ruthless League of Assassins strike force!`,
+    killCause: 'broken by Bane & the League of Assassins',
+    defeatHeadline: 'BANE’S ASSAULT FORCE BROKEN!',
+  },
+  {
+    id: 'batman_scarecrow_militia',
+    name: 'Scarecrow’s Fear-Toxin Militia',
+    title: 'Nightmare Gas Tactical Division',
+    universe: 'batman',
+    maxHp: 5,
+    arrivalIntro: (loc) =>
+      `GOTHAM CRISIS! Amber fear-gas canisters rain across ${loc} as Scarecrow and an armored Arkham militia sweep the streets under nightmare fog!`,
+    killCause: 'overrun by Scarecrow’s Fear-Toxin Militia',
+    defeatHeadline: 'SCARECROW’S MILITIA DISPERSED!',
+  },
+  {
+    id: 'batman_court_owls',
+    name: 'Court of Owls Talon Death-Squad',
+    title: 'Immortal Labyrinth Assassins',
+    universe: 'batman',
+    maxHp: 5,
+    arrivalIntro: (loc) =>
+      `GOTHAM CRISIS! White owl-masks emerge silently from every shadow in ${loc}—a Court of Owls Talon Death-Squad closes in with twin Electrum blades!`,
+    killCause: 'executed by the Court of Owls Talon Death-Squad',
+    defeatHeadline: 'TALON DEATH-SQUAD SHATTERED!',
+  },
+  {
+    id: 'batman_ras_al_ghul',
+    name: 'Ra’s al Ghul’s Demon’s Head Vanguard',
+    title: 'Immortal Master of the League of Shadows',
+    universe: 'batman',
+    maxHp: 6,
+    arrivalIntro: (loc) =>
+      `GOTHAM CRISIS! Green smoke-flares engulf ${loc} as Ra’s al Ghul steps forward scimitar drawn, ordering his Demon’s Head assassins to purge Gotham!`,
+    killCause: 'cut down by Ra’s al Ghul’s Demon’s Head Vanguard',
+    defeatHeadline: 'DEMON’S HEAD VANGUARD REPELLED!',
+  },
+  {
+    id: 'batman_deathstroke_contract',
+    name: 'Deathstroke’s Hired Mercenary Contract',
+    title: 'World’s Deadliest Tactical Assassin',
+    universe: 'batman',
+    maxHp: 5,
+    arrivalIntro: (loc) =>
+      `CONTRACT CRISIS! Laser sights crisscross ${loc} as Deathstroke drops from a black chopper with Promethium steel and a heavy mercenary kill-team!`,
+    killCause: 'eliminated by Deathstroke’s Mercenary Contract',
+    defeatHeadline: 'DEATHSTROKE’S CONTRACT TERMINATED!',
+  },
+  {
+    id: 'batman_mr_freeze_siege',
+    name: 'Mr. Freeze’s Armored Cryo-Siege',
+    title: 'Sub-Zero Gotham Lockdown Tank',
+    universe: 'batman',
+    maxHp: 5,
+    arrivalIntro: (loc) =>
+      `CRYO CRISIS! Frost spiders across the asphalt of ${loc} as Mr. Freeze advances in heavy cryo-mech armor backed by automated freeze-turrets!`,
+    killCause: 'shattered in Mr. Freeze’s Armored Cryo-Siege',
+    defeatHeadline: 'MR. FREEZE’S CRYO-SIEGE MELTED!',
+  },
+  {
+    id: 'batman_who_laughs',
+    name: 'The Batman Who Laughs & Rabid Robins',
+    title: 'Dark Multiverse Nightmare Tactician',
+    universe: 'batman',
+    maxHp: 6,
+    arrivalIntro: (loc) =>
+      `DARK MULTIVERSE CRISIS! Chains rattle across ${loc} as the spiked-visor Batman Who Laughs unleashes snarling Rabid Robins and twisted Bat-traps!`,
+    killCause: 'butchered by the Batman Who Laughs',
+    defeatHeadline: 'THE BATMAN WHO LAUGHS BANISHED!',
+  },
 ];
 
 const OUTER_LOCATIONS: LocationId[] = ['forest', 'field', 'lake'];
 
 export function ensureComicWorldState(state: EngineState): NonNullable<EngineState['comicWorldState']> {
   if (!state.comicWorldState) {
+    const totalRoster = Math.max(8, state.tributeOrder?.length ?? 24);
     state.comicWorldState = {
       spawnedArtifactIds: [],
       weaknessDiscoveriesCount: 0,
@@ -470,6 +805,32 @@ export function ensureComicWorldState(state: EngineState): NonNullable<EngineSta
       latestBugleHeadline: null,
       sinisterSixTargetId: null,
       sinisterSixMemberIds: [],
+      sinisterSixCooldownUntilDay: 0,
+      secretIdLeaksCount: 0,
+      webWarriorsRallyActive: false,
+      hudsonStormGaleActive: false,
+      lanternDecree: null,
+      spawnedEntityNames: [],
+      blackestNightMeter: 0,
+      blackestNightTargetDeaths: Math.max(5, Math.round(totalRoster * 0.56)),
+      blackestNightTriggered: false,
+      blackestNightPendingEvent: false,
+      blackestNightActive: false,
+      blackestNightVictory: false,
+      nekronState: null,
+      blackLanterns: [],
+      preBlackestNightTeams: undefined,
+      preBlackestNightTributeTeamIds: undefined,
+      arkhamInmateIds: [],
+      arkhamBreakoutMeter: 0,
+      arkhamBreakoutCount: 0,
+      batSignalActive: false,
+      gothamBounty: null,
+      riddlerTrophiesSolved: 0,
+      lazarusPitLocation: OUTER_LOCATIONS[Math.floor(Math.random() * OUTER_LOCATIONS.length)],
+      lazarusPitDiscovered: false,
+      lazarusPitDiscovererName: null,
+      lazarusResurrectionsCount: 0,
     };
   }
   return state.comicWorldState;
@@ -498,12 +859,48 @@ export function buildComicCrisisBossReport(
         : undefined,
     });
   }
+  if (world.nekronState && !list.some((b) => b.id === 'nekron_lord_of_unliving')) {
+    list.push({
+      id: 'nekron_lord_of_unliving',
+      name: 'Nekron, Lord of the Unliving',
+      title: 'Avatar of Death & Master of the Black Lantern Corps',
+      universe: 'green_lantern',
+      location: world.nekronState.location,
+      hp: world.nekronState.hp,
+      maxHp: world.nekronState.maxHp,
+      alive: world.nekronState.alive,
+      kills: world.nekronState.kills,
+      killedNames: [...world.nekronState.killedNames],
+      slayerNames: world.nekronState.slayerNames ? [...world.nekronState.slayerNames] : undefined,
+    });
+  }
   return list.length > 0 ? list : undefined;
+}
+
+export function buildBlackestNightSummary(state: EngineState): {
+  nekronKills: number;
+  nekronKilledNames: string[];
+  blackLanternKills: number;
+  blackLanternNames: string[];
+  nekronSlayers?: string[];
+  defeated: boolean;
+} | undefined {
+  const world = state.comicWorldState;
+  if (!world || !world.blackestNightTriggered || !world.nekronState) return undefined;
+  const bls = world.blackLanterns ?? [];
+  return {
+    nekronKills: world.nekronState.kills,
+    nekronKilledNames: [...world.nekronState.killedNames],
+    blackLanternKills: bls.reduce((sum, bl) => sum + bl.kills, 0),
+    blackLanternNames: bls.map((bl) => bl.name),
+    nekronSlayers: world.nekronState.slayerNames ? [...world.nekronState.slayerNames] : undefined,
+    defeated: !world.nekronState.alive,
+  };
 }
 
 export function hasRooftopMobilityPower(t: TributeState): boolean {
   const combined = `${t.powerName ?? ''} ${t.secondaryPowerName ?? ''}`;
-  return /spider|web|vulture|goblin|prowler|black cat|captain universe|spot|venom|carnage|symbiote|shrieker/i.test(
+  return /spider|web|vulture|goblin|prowler|black cat|captain universe|spot|venom|carnage|symbiote|shrieker|waynetech|grapple|league of shadows|acrobat|cat-burglar|dark knight|jetpack|hellbat|talon|kite-man|man-bat/i.test(
     combined
   );
 }
@@ -538,19 +935,62 @@ export function initComicUniverseState(state: EngineState): void {
             ? 'xavier'
             : 'brotherhood';
       }
+      t.schismDefected = false;
+      t.xavierTeamworkActive = false;
       t.powerDampenedTurns = 0;
       t.mutantCured = false;
+      t.mutantCuredDay = null;
       t.krakoaResurrected = false;
+      t.krakoaVendettaTargetId = null;
+      t.dangerRoomFocusTurns = 0;
     }
 
-    if (universe === 'spiderman') {
+    if (universe === 'spiderman' || universe === 'batman') {
       t.secretIdentityStatus =
         t.comicAlignment === 'hero' || t.comicAlignment === 'antihero'
           ? 'protected'
           : undefined;
+      t.secretIdDecoyUsed = false;
       t.hasRooftopMobility = hasRooftopMobilityPower(t);
       t.bugleMenaceMarked = false;
+      t.bugleSmearCount = 0;
       t.sinisterSixTargetId = null;
+      t.webWarriorsRallyActive = false;
+      if (universe === 'batman') {
+        t.isArkhamInmate = false;
+        t.arkhamCaptorId = null;
+        t.arkhamEscapedDay = null;
+        t.gothamPredatorAuraActive = false;
+        t.gothamBountyTargetId = null;
+        t.riddlerCluesSolved = 0;
+        t.gothamPrepBoostTurns = 0;
+        t.gothamTurfBuffTurns = 0;
+        t.crimeAlleyGritTurns = 0;
+        t.fearToxinTurns = 0;
+        t.lazarusRevived = false;
+        t.lazarusMadnessActive = false;
+        t.lazarusResurrectedById = null;
+        t.carryingBodyForLazarusId = null;
+      }
+    }
+
+    if (universe === 'green_lantern') {
+      const isLowChargeCadet = /4%-Charge|Cadet/i.test(t.powerName ?? '');
+      t.ringCharge = isLowChargeCadet ? 35 : 100;
+      t.blueHopeOvercharged = false;
+      t.emotionalEntityName = null;
+      t.emotionalEntityColor = null;
+      t.emotionalEntityTurns = 0;
+      t.compassionPacifiedTurns = 0;
+      if (t.lanternColor) {
+        if (t.lanternColor === 'Green' || t.lanternColor === 'Blue' || t.lanternColor === 'Indigo' || t.lanternColor === 'White') {
+          t.comicAlignment = 'hero';
+        } else if (t.lanternColor === 'Violet') {
+          t.comicAlignment = 'antihero';
+        } else if (t.lanternColor === 'Yellow' || t.lanternColor === 'Red' || t.lanternColor === 'Orange' || t.lanternColor === 'Black') {
+          t.comicAlignment = 'villain';
+        }
+      }
     }
   }
 }
@@ -579,23 +1019,324 @@ export function getComicArtifactCombatBonus(t: TributeState): number {
 }
 
 /**
- * Flat combat modifiers from X-Men Brotherhood aggression and Spider-Man NYC Rooftop Verticality
- * (boosted in clear skies, grounded during thunderstorms).
+ * Refreshes Xavier's School Teamwork combat flag for living X-Men tributes who share a sector
+ * with at least one fellow Xavier mutant (call right after movement before combat begins).
  */
-export function getComicTributeCombatBonus(t: TributeState, isThunderstorm = false): number {
+export function syncXavierTeamworkFlags(state: EngineState): void {
+  if (state.config.arenaThemeId !== 'xmen_mansion') return;
+  const living = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => t && t.alive);
+  for (const t of living) {
+    if (t.mutantFaction === 'xavier') {
+      t.xavierTeamworkActive = living.some(
+        (other) => other.id !== t.id && other.location === t.location && other.mutantFaction === 'xavier'
+      );
+    } else {
+      t.xavierTeamworkActive = false;
+    }
+  }
+}
+
+export function hasLanternColor(t: TributeState, color: string): boolean {
+  if (color === 'White' && t.whiteLanternAscended) return true;
+  if (t.lanternColor === color) return true;
+  if (t.secondaryPowerName && new RegExp(`\\b${color}\\b`, 'i').test(t.secondaryPowerName)) return true;
+  return false;
+}
+
+/**
+ * Refreshes Blue Hope 200% Overcharge for living Green Lanterns who share a sector with a Blue Lantern.
+ */
+export function syncGreenLanternPhaseState(state: EngineState): void {
+  if (state.config.arenaThemeId !== 'green_lantern_oa') return;
+  const living = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => t && t.alive);
+  for (const t of living) {
+    if (t.ringCharge === undefined) {
+      t.ringCharge = 100;
+    }
+    const isGreen = hasLanternColor(t, 'Green');
+    const blueNearby =
+      isGreen &&
+      living.some(
+        (other) => other.id !== t.id && other.location === t.location && hasLanternColor(other, 'Blue')
+      );
+    if (blueNearby) {
+      t.blueHopeOvercharged = true;
+      t.ringCharge = Math.max(t.ringCharge, 200);
+    } else {
+      t.blueHopeOvercharged = false;
+      if (t.ringCharge > 100) {
+        t.ringCharge = 100;
+      }
+    }
+  }
+}
+
+export function isGothamPredatorSpecialist(t: TributeState): boolean {
+  const combined = `${t.powerName ?? ''} ${t.secondaryPowerName ?? ''}`;
+  return (
+    t.comicAlignment === 'hero' ||
+    t.powerMechanicId === 'stealth_vanish' ||
+    /dark knight|waynetech|league of shadows|acrobat|cat-burglar|detective|talon|man-bat|oracle/i.test(
+      combined
+    )
+  );
+}
+
+export function isGothamDaytimeSpecialist(t: TributeState): boolean {
+  const combined = `${t.powerName ?? ''} ${t.secondaryPowerName ?? ''}`;
+  return /crime boss|syndicate|two-face|sniper|deadshot|mercenary|swat|beat-cop|falcone|red hood/i.test(
+    combined
+  );
+}
+
+export function isGothamContractHunter(t: TributeState): boolean {
+  const combined = `${t.powerName ?? ''} ${t.secondaryPowerName ?? ''}`;
+  return (
+    t.comicAlignment === 'villain' ||
+    /mercenary|sniper|deadshot|assassin|league of shadows|talon|red hood|crime boss|two-face|thug|disguise|lazarus/i.test(
+      combined
+    )
+  );
+}
+
+/**
+ * Applies Lazarus Pit personality & sanity warping whenever a tribute is revived by a Lazarus Pit or Vial.
+ */
+export function applyLazarusPersonalityWarp(t: TributeState): string {
+  t.lazarusMadnessActive = true;
+  t.insanityPoints = Math.min((t.insanityThreshold ?? 4) + 6, (t.insanityPoints ?? 0) + 3);
+  const shifts: string[] = [];
+
+  if (t.morality === 'good') {
+    t.morality = 'neutral';
+    t.comicAlignment = 'antihero';
+    t.comicAlignmentShifts = (t.comicAlignmentShifts ?? 0) + 1;
+    shifts.push('Good → Neutral Anti-Hero (Red Hood snap — No-Kill Code shattered)');
+  } else if (t.morality === 'neutral') {
+    t.morality = 'evil';
+    t.comicAlignment = 'villain';
+    t.comicAlignmentShifts = (t.comicAlignmentShifts ?? 0) + 1;
+    shifts.push('Neutral → Ruthless Villain');
+  } else {
+    t.comicAlignment = 'villain';
+    if ((t.powerLevel ?? 0) < 12) {
+      t.powerLevel = Math.min(12, (t.powerLevel ?? 0) + 1);
+      shifts.push('Manic Villain fury (+1 Power Lv)');
+    } else {
+      shifts.push('Manic Villain bloodlust');
+    }
+  }
+
+  if (t.courage === 'cowardly') {
+    t.courage = 'neutral';
+    shifts.push('Courage hardened to Neutral');
+  } else if (t.courage === 'neutral') {
+    t.courage = 'brave';
+    shifts.push('Fearless recklessness (Brave)');
+  }
+
+  shifts.push('Sanity fractured (+3 Insanity, +1.0 berserk Lazarus fury)');
+  return shifts.join('; ');
+}
+
+/**
+ * Syncs Batman: Gotham City per-phase combat flags (Bat-Signal Night Predator Fear Aura & Underworld Bounty contracts)
+ * right before movement/combat begins.
+ */
+export function syncBatmanGothamPhaseState(state: EngineState): void {
+  if (state.config.arenaThemeId !== 'batman_gotham') return;
+  const world = ensureComicWorldState(state);
+  const isNight = Boolean(state.isNightPhase);
+  world.batSignalActive = isNight;
+
+  if (world.gothamBounty && (!world.gothamBounty.active || !state.tributes[world.gothamBounty.targetId]?.alive)) {
+    world.gothamBounty = null;
+  }
+
+  const living = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => t && t.alive);
+
+  for (const t of living) {
+    t.gothamPredatorAuraActive = isNight && isGothamPredatorSpecialist(t);
+
+    if (
+      world.gothamBounty?.active &&
+      world.gothamBounty.targetId !== t.id &&
+      (!t.teamId || state.tributes[world.gothamBounty.targetId]?.teamId !== t.teamId) &&
+      isGothamContractHunter(t)
+    ) {
+      t.gothamBountyTargetId = world.gothamBounty.targetId;
+    } else {
+      t.gothamBountyTargetId = null;
+    }
+
+    if (t.carryingBodyForLazarusId) {
+      const fallen = state.tributes[t.carryingBodyForLazarusId];
+      if (!fallen || fallen.alive || fallen.isArkhamInmate || fallen.lazarusRevived) {
+        t.carryingBodyForLazarusId = null;
+      }
+    }
+  }
+}
+
+/**
+ * Checks whether a heroic Gotham vigilante invokes the "No-Kill Code" to incapacitate and lock
+ * a defeated foe inside Arkham Asylum instead of killing them.
+ */
+export function tryGothamNoKillArkhamCapture(
+  state: EngineState,
+  victim: TributeState,
+  killerId?: string
+): { captured: boolean; causeOfDeath: string; breakoutMeter: number; captorName: string } | null {
+  if (state.config.arenaThemeId !== 'batman_gotham') return null;
+  if (!killerId || killerId === victim.id) return null;
+  const killer = state.tributes[killerId];
+  if (!killer || !killer.alive) return null;
+  if (killer.comicAlignment !== 'hero') return null;
+  // Lazarus Madness or lethal/syndicate kits break the No-Kill Code
+  if (killer.lazarusMadnessActive || killer.lazarusRevived) return null;
+  if (/red hood|assassin|mercenary|sniper|deadshot|joker|crime boss|two-face|talon|killer croc|clayface|venom|grundy|man-bat|thug/i.test(killer.powerName ?? '')) {
+    return null;
+  }
+  // Don't immediately recapture someone who just broke out of Arkham on the same day
+  if (victim.arkhamEscapedDay === state.dayNumber) return null;
+
+  const chance = state.inBloodbathPhase ? 0.50 : 0.72;
+  if (Math.random() >= chance) return null;
+
+  const world = ensureComicWorldState(state);
+  victim.isArkhamInmate = true;
+  victim.arkhamCaptorId = killer.id;
+  if (!world.arkhamInmateIds) world.arkhamInmateIds = [];
+  if (!world.arkhamInmateIds.includes(victim.id)) {
+    world.arkhamInmateIds.push(victim.id);
+  }
+  const nextMeter = Math.min(100, (world.arkhamBreakoutMeter ?? 0) + 24);
+  world.arkhamBreakoutMeter = nextMeter;
+
+  // Reward upholding Gotham's No-Kill Code with steadied sanity, Good Deed credit & Bat-Family tactical resolve
+  killer.insanityPoints = Math.max(0, (killer.insanityPoints ?? 0) - 1);
+  killer.gothamPrepBoostTurns = Math.max(killer.gothamPrepBoostTurns ?? 0, 2);
+  killer.hunger = Math.max(0, killer.hunger - 1);
+  if (killer.stats) {
+    killer.stats.goodDeedsPerformed = (killer.stats.goodDeedsPerformed ?? 0) + 1;
+    if ((killer.stats.badDeedsCommitted ?? 0) > 0) {
+      killer.stats.badDeedsCommitted = Math.max(0, killer.stats.badDeedsCommitted - 1);
+    }
+  }
+
+  return {
+    captured: true,
+    causeOfDeath: `incapacitated & locked in Arkham Asylum by ${killer.name} (No-Kill Code)`,
+    breakoutMeter: nextMeter,
+    captorName: killer.name,
+  };
+}
+
+/**
+ * Flat combat modifiers from X-Men Schism (Brotherhood aggression, Xavier Teamwork, Danger Room Focus),
+ * Spider-Man NYC Rooftop Verticality vs. Street-Level Concrete Jungle Counter,
+ * Green Lantern Ring Charge / Blue Overcharge / Emotional Entities / Guardians of Oa Law Decrees,
+ * and Batman: Gotham City Nighttime Bat-Signal Predator Aura / Daytime Syndicate-SWAT / Turf / Fear-Toxin / Lazarus Madness!
+ */
+export function getComicTributeCombatBonus(
+  t: TributeState,
+  isThunderstorm = false,
+  isSpiderManOrBatmanBiome = false,
+  activeLanternDecreeId: string | null = null,
+  isNightPhase = false,
+  isBatmanBiome = false
+): number {
   let bonus = 0;
   if (t.mutantFaction === 'brotherhood') {
-    bonus += 1.0;
+    bonus += 0.75;
+  } else if (t.mutantFaction === 'xavier' && t.xavierTeamworkActive) {
+    bonus += 1.25;
+  }
+  if ((t.dangerRoomFocusTurns ?? 0) > 0 && !t.mutantCured && (t.powerDampenedTurns ?? 0) <= 0) {
+    bonus += 1.5;
   }
   if (t.hasRooftopMobility && !t.mutantCured && (t.powerDampenedTurns ?? 0) <= 0) {
-    bonus += isThunderstorm ? -1.0 : 1.5;
+    bonus += isThunderstorm ? -1.0 : 0.9;
+  } else if (isSpiderManOrBatmanBiome && !t.hasRooftopMobility) {
+    // Street-Level Bruiser ("Concrete Jungle / Alley Grit") grit bonus during storms or close-quarters Cornucopia brawls
+    if (isThunderstorm || t.location === 'cornucopia') {
+      bonus += 1.0;
+    }
+  }
+  // Batman: Gotham City Unique Modifiers
+  if (isBatmanBiome) {
+    if (isNightPhase) {
+      if (isGothamPredatorSpecialist(t)) {
+        bonus += 1.25; // Bat-Signal Nighttime Predator Edge
+      }
+      if (t.courage === 'cowardly' || t.secretIdentityStatus === 'exposed') {
+        bonus -= 0.75; // Rattled in Gotham's shadowed night
+      }
+    } else if (isGothamDaytimeSpecialist(t)) {
+      bonus += 1.0; // Daytime Syndicate / Sniper / SWAT tactical leverage
+    }
+    if ((t.gothamPrepBoostTurns ?? 0) > 0) bonus += 1.25;
+    if ((t.gothamTurfBuffTurns ?? 0) > 0) bonus += 1.0;
+    if ((t.crimeAlleyGritTurns ?? 0) > 0) bonus += 1.5;
+    if ((t.fearToxinTurns ?? 0) > 0) bonus -= 1.5;
+    if (t.lazarusMadnessActive) bonus += 1.0;
+  }
+  // Green Lantern Ring Battery Charge, Blue Hope Overcharge, Emotional Entities & Guardian Decrees
+  if (t.ringCharge !== undefined) {
+    if (t.ringCharge < 20) {
+      bonus -= 2.0;
+    } else if (t.blueHopeOvercharged && t.ringCharge >= 150) {
+      bonus += 1.5;
+    }
+  }
+  if ((t.emotionalEntityTurns ?? 0) > 0 && t.emotionalEntityName) {
+    bonus += 2.5;
+  }
+  if ((t.compassionPacifiedTurns ?? 0) > 0) {
+    bonus -= 1.0;
+  }
+  // Green Lantern "Overcome Great Fear" Willpower Grit (+1.0 when wounded or fighting solo, +1.5 Willpower Surge after surviving Yellow Fear)
+  if (hasLanternColor(t, 'Green')) {
+    if (t.criticalInjuries.length > 0 || !t.teamId) {
+      bonus += 1.0;
+    }
+    if ((t.willpowerSurgeTurns ?? 0) > 0) {
+      bonus += 1.5;
+    }
+  }
+  // Orange Lantern (Avarice) Construct Phantom from slain foe (+1.5 for 3 phases)
+  if ((t.orangePhantomTurns ?? 0) > 0 && t.orangePhantomName) {
+    bonus += 1.5;
+  }
+  // Brightest Day temporary White Lantern Ascension (+2.0 Life-Light radiance)
+  if (t.whiteLanternAscended && (t.whiteLanternAscendedTurns ?? 0) > 0) {
+    bonus += 2.0;
+  }
+  if (activeLanternDecreeId === 'lethal_force') {
+    bonus += 1.0;
+  } else if (activeLanternDecreeId === 'yellow_impurity') {
+    if (hasLanternColor(t, 'Green')) bonus -= 1.0;
+    if (hasLanternColor(t, 'Yellow')) bonus += 1.0;
+  } else if (activeLanternDecreeId === 'alpha_audit') {
+    if (t.comicAlignment === 'villain' || hasLanternColor(t, 'Red') || hasLanternColor(t, 'Yellow') || hasLanternColor(t, 'Orange')) {
+      bonus -= 1.0;
+    } else if (t.comicAlignment === 'hero') {
+      bonus += 0.75;
+    }
   }
   return bonus;
 }
 
 /**
  * Matchup-specific combat bonuses from Comic relics, Arch-Nemesis ferocity,
- * Discovered Secret Weaknesses, Dynamic Sinister Six Coalition, and Exposed Secret Identities.
+ * Discovered Secret Weaknesses, Dynamic Sinister Six Coalition, Web-Warriors Counter-Rally,
+ * Exposed Secret Identities, and the Green Lantern Emotional Spectrum Counter-Wheel!
  */
 export function getComicMatchupBonus(attacker: TributeState, defender: TributeState): number {
   let bonus = 0;
@@ -633,9 +1374,59 @@ export function getComicMatchupBonus(attacker: TributeState, defender: TributeSt
     bonus += 1.5;
   }
 
-  // Spider-Man: Exposed Secret Identity draws ruthless villain heat (+1.0 targeting edge)
+  // Spider-Man: Web-Warriors Assemble counter-rally (+1.25 vs active Sinister Six members!)
+  if (attacker.webWarriorsRallyActive && defender.sinisterSixTargetId) {
+    bonus += 1.25;
+  }
+
+  // Spider-Man & Batman: Exposed Secret Identity draws ruthless villain heat (+1.0 targeting edge)
   if (defender.secretIdentityStatus === 'exposed' && attacker.comicAlignment === 'villain') {
     bonus += 1.0;
+  }
+
+  // Batman: Nighttime Predator Fear Aura (+1.0 ambush edge vs cowardly, exposed, or Fear-Toxined foes)
+  if (
+    attacker.gothamPredatorAuraActive &&
+    (defender.courage === 'cowardly' ||
+      defender.secretIdentityStatus === 'exposed' ||
+      (defender.fearToxinTurns ?? 0) > 0)
+  ) {
+    bonus += 1.0;
+  }
+
+  // Batman: Underworld Bounty Contract (+1.5 contract-hunting edge for Mercenaries, Snipers, Assassins & Villains)
+  if (attacker.gothamBountyTargetId && attacker.gothamBountyTargetId === defender.id) {
+    bonus += 1.5;
+  }
+
+  // Green Lantern: Emotional Spectrum Counter-Wheel
+  if (attacker.lanternColor || attacker.secondaryPowerName) {
+    // Blue (Hope) drains Yellow (Fear) and purges Red (Rage)
+    if (hasLanternColor(attacker, 'Blue')) {
+      if (hasLanternColor(defender, 'Yellow')) bonus += 1.5;
+      if (hasLanternColor(defender, 'Red')) bonus += 1.5;
+    }
+    // Yellow (Fear) preys on low-charge/rookie Green Lanterns or cowardly tributes
+    if (hasLanternColor(attacker, 'Yellow')) {
+      if (
+        (hasLanternColor(defender, 'Green') && ((defender.ringCharge ?? 100) < 40 || (defender.powerLevel ?? 0) <= 4)) ||
+        defender.courage === 'cowardly'
+      ) {
+        bonus += 1.5;
+      }
+    }
+    // Orange (Avarice) overwhelms non-Blue rings (Blue Hope is immune to Greed!)
+    if (hasLanternColor(attacker, 'Orange') && !hasLanternColor(defender, 'Blue')) {
+      bonus += 1.0;
+    }
+    // Indigo (Compassion) channels & mirrors notably stronger foes (+1.0 when trailing by 2+ Power Levels)
+    if (hasLanternColor(attacker, 'Indigo') && (defender.powerLevel ?? 0) >= (attacker.powerLevel ?? 0) + 2) {
+      bonus += 1.0;
+    }
+    // White (Life) deals massive purifying light vs Black (Death)
+    if (hasLanternColor(attacker, 'White') && hasLanternColor(defender, 'Black')) {
+      bonus += 3.5;
+    }
   }
 
   return bonus;
@@ -662,6 +1453,7 @@ export function consumeComicWeaknessExploit(
   logs.push({
     id: makeEntryId(),
     category: 'combat',
+    locationId: attacker.location,
     text: `WEAKNESS EXPLOITED! ${attacker.name} springs ${p.poss} contingency file against ${defender.name} (${label}), seizing a decisive +3.5 counter edge!`,
     involvedIds: [attacker.id, defender.id],
   });
@@ -685,6 +1477,21 @@ export function evaluateComicTeamCombo(
 
   const hasMech = (t: TributeState, m: string) =>
     t.powerMechanicId === m || t.secondaryPowerMechanicId === m;
+
+  // 0. Green Lantern Spectrum Synergies (Blue Hope supercharging Green Willpower!)
+  if (universe === 'green_lantern') {
+    const blueL = living.find((a) => a.lanternColor === 'Blue' || /Blue Lantern/i.test(a.secondaryPowerName ?? ''));
+    const greenL = living.find(
+      (a) => a.id !== blueL?.id && (a.lanternColor === 'Green' || /Green Lantern/i.test(a.secondaryPowerName ?? ''))
+    );
+    if (blueL && greenL) {
+      return {
+        bonus: 2.0,
+        logText: `SPECTRUM OVERCHARGE — HOPE & WILL! ${blueL.name}’s sapphire Hope light supercharges ${greenL.name}’s Green Ring to 200%, unleashing a colossal emerald barrage at ${targetName} (+2.0 combo)!`,
+        involvedIds: [blueL.id, greenL.id],
+      };
+    }
+  }
 
   // 1. Fastball Special (Heavy thrower + Claw/Regen/Brawler)
   const thrower = living.find(
@@ -773,6 +1580,8 @@ export function evaluateComicTeamCombo(
         ? 'Justice-style'
         : universe === 'xmen'
         ? 'X-Men strike-team'
+        : universe === 'green_lantern'
+        ? 'Lantern Corps hard-light'
         : 'Spider-Verse';
     return {
       bonus: 1.0,
@@ -788,6 +1597,8 @@ export function evaluateComicTeamCombo(
         ? 'Legion of Doom'
         : universe === 'xmen'
         ? 'Brotherhood of Mutants'
+        : universe === 'green_lantern'
+        ? 'Sinestro & Red Spectrum'
         : 'Sinister Syndicate';
     return {
       bonus: 1.0,
@@ -813,6 +1624,98 @@ export function recordComicClashAndNemesis(
   const universe = getComicUniverseForTheme(state.config.arenaThemeId);
   if (!universe || !tA || !tB || tA.id === tB.id) return;
 
+  // Green Lantern: Ring Charge combat drain & Spectrum Counter-Wheel after-effects
+  if (universe === 'green_lantern') {
+    const world = ensureComicWorldState(state);
+    const lockdownMult = world.lanternDecree?.id === 'manhunter_lockdown' ? 1.6 : 1;
+    for (const fighter of [tA, tB]) {
+      if (!fighter.alive) continue;
+      if (fighter.ringCharge === undefined) fighter.ringCharge = 100;
+      const drain = Math.round((10 + Math.random() * 8) * lockdownMult);
+      fighter.ringCharge = Math.max(0, fighter.ringCharge - drain);
+    }
+    // Orange (Avarice) charge siphon vs non-Blue rings
+    const applyOrangeSiphon = (orange: TributeState, foe: TributeState) => {
+      if (orange.alive && hasLanternColor(orange, 'Orange') && !hasLanternColor(foe, 'Blue')) {
+        const stolen = Math.min(20, foe.ringCharge ?? 0);
+        if (stolen > 0) {
+          foe.ringCharge = Math.max(0, (foe.ringCharge ?? 0) - stolen);
+          orange.ringCharge = Math.min(120, (orange.ringCharge ?? 0) + stolen);
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: orange.location,
+            text: `AVARICE SIPHON! ${orange.name}’s Orange Ring greedily drains ${stolen}% charge straight out of ${foe.name}’s ring!`,
+            involvedIds: [orange.id, foe.id],
+          });
+        }
+      }
+    };
+    applyOrangeSiphon(tA, tB);
+    applyOrangeSiphon(tB, tA);
+
+    // Blue (Hope) drains Yellow (Fear) ring battery on contact
+    const applyBlueDrain = (blue: TributeState, yellow: TributeState) => {
+      if (blue.alive && yellow.alive && hasLanternColor(blue, 'Blue') && hasLanternColor(yellow, 'Yellow')) {
+        yellow.ringCharge = Math.max(0, (yellow.ringCharge ?? 100) - 20);
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          locationId: blue.location,
+          text: `HOPE EXTINGUISHES FEAR! ${blue.name}’s serene Blue Light saps 20% charge from ${yellow.name}’s Yellow Fear Ring (down to ${yellow.ringCharge}%)!`,
+          involvedIds: [blue.id, yellow.id],
+        });
+      }
+    };
+    applyBlueDrain(tA, tB);
+    applyBlueDrain(tB, tA);
+
+    // Indigo (Compassion) temporarily compels surviving Villains into merciful pacification
+    const applyIndigoCompassion = (indigo: TributeState, foe: TributeState) => {
+      if (
+        indigo.alive &&
+        foe.alive &&
+        hasLanternColor(indigo, 'Indigo') &&
+        foe.comicAlignment === 'villain' &&
+        (foe.compassionPacifiedTurns ?? 0) <= 0 &&
+        Math.random() < 0.28
+      ) {
+        foe.compassionPacifiedTurns = 2;
+        logs.push({
+          id: makeEntryId(),
+          category: 'social',
+          locationId: indigo.location,
+          text: `NOK — INDIGO COMPASSION! ${indigo.name}’s Indigo Light floods ${foe.name}’s mind with overwhelming empathy, temporarily dulling ${foe.name}’s ruthless fury (−1.0 aggression for 2 phases)!`,
+          involvedIds: [indigo.id, foe.id],
+        });
+      }
+    };
+    applyIndigoCompassion(tA, tB);
+    applyIndigoCompassion(tB, tA);
+
+    // Green Lantern "Overcome Great Fear" Willpower Surge after surviving a clash with Yellow Fear!
+    const applyGreenOvercomeFear = (green: TributeState, yellow: TributeState) => {
+      if (
+        green.alive &&
+        hasLanternColor(green, 'Green') &&
+        hasLanternColor(yellow, 'Yellow') &&
+        (green.willpowerSurgeTurns ?? 0) <= 0
+      ) {
+        green.willpowerSurgeTurns = 2;
+        green.ringCharge = Math.min(100, (green.ringCharge ?? 80) + 15);
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          locationId: green.location,
+          text: `OVERCOME GREAT FEAR! Standing unbroken against ${yellow.name}’s Sinestro Fear constructs, ${green.name}’s Emerald Willpower flares brightly (+15% ring charge & +1.5 Willpower Surge for 2 phases)!`,
+          involvedIds: [green.id, yellow.id],
+        });
+      }
+    };
+    applyGreenOvercomeFear(tA, tB);
+    applyGreenOvercomeFear(tB, tA);
+  }
+
   if (!tA.comicClashCounts) tA.comicClashCounts = {};
   if (!tB.comicClashCounts) tB.comicClashCounts = {};
   tA.comicClashCounts[tB.id] = (tA.comicClashCounts[tB.id] ?? 0) + 1;
@@ -823,6 +1726,7 @@ export function recordComicClashAndNemesis(
     logs.push({
       id: makeEntryId(),
       category: 'combat',
+      locationId: tA.location,
       text: `ARCH-NEMESIS SHOWDOWN! ${tA.name} and ${tB.name} lock eyes with lethal fury—their legendary comic rivalry burns hotter than ever!`,
       involvedIds: [tA.id, tB.id],
     });
@@ -847,6 +1751,7 @@ export function recordComicClashAndNemesis(
     logs.push({
       id: makeEntryId(),
       category: 'social',
+      locationId: tA.location,
       text: `ARCH-NEMESIS DECLARED! After surviving each other’s wrath, ${tA.name} (${formatComicAlignmentLabel(tA.comicAlignment) || 'Fighter'}) and ${tB.name} (${formatComicAlignmentLabel(tB.comicAlignment) || 'Fighter'}) swear eternal enmity as sworn Arch-Nemeses (+1.5 clash ferocity in rematches)!`,
       involvedIds: [tA.id, tB.id],
     });
@@ -902,6 +1807,27 @@ export function tryComicArtifactPreventDeath(
       text: `IRON SPIDER EMERGENCY EJECT! Four titanium Stark waldoes lock down to deflect the lethal strike and catapult ${victim.name} safely across the rooftops into ${locName}!`,
       involvedIds: [victim.id],
     });
+  } else if (def.id === 'blue_battery_core') {
+    logs.push({
+      id: makeEntryId(),
+      category: 'gamemaker',
+      locationId: victim.location,
+      text: `BLUE HOPE AEGIS! Radiant sapphire light erupts from ${victim.name}’s Blue Power Battery Core, shattering the lethal blow and whisking ${p.obj} alive to ${locName}!`,
+      involvedIds: [victim.id],
+    });
+  } else if (def.id === 'lazarus_vial') {
+    const warpSummary = applyLazarusPersonalityWarp(victim);
+    // Shattering the vial consumes it permanently so it cannot infinitely transfer & save
+    victim.comicArtifactId = null;
+    victim.comicArtifactName = null;
+    victim.comicArtifactDesc = null;
+    logs.push({
+      id: makeEntryId(),
+      category: 'gamemaker',
+      locationId: victim.location,
+      text: `LAZARUS ELIXIR EMERGENCY SAVE! Crushing Ra’s al Ghul’s Lazarus Pit Vial just before the strike turns fatal, ${victim.name} seals the mortal wound in a flash of emerald vapor and escapes to ${locName}—though the volatile elixir warps ${p.poss} mind and temperament (${warpSummary})!`,
+      involvedIds: [victim.id],
+    });
   } else {
     logs.push({
       id: makeEntryId(),
@@ -933,6 +1859,7 @@ export function handleComicDeathHook(
     logs.push({
       id: makeEntryId(),
       category: 'combat',
+      locationId: victim.location,
       text: `NEMESIS VANQUISHED! ${killer.name} finally ends ${getPronouns(killer).poss} bitter rivalry by striking down Arch-Nemesis ${victim.name}!`,
       involvedIds: [killer.id, victim.id],
     });
@@ -949,18 +1876,54 @@ export function handleComicDeathHook(
       logs.push({
         id: makeEntryId(),
         category: 'combat',
+        locationId: victim.location,
         text: `SINISTER SIX TRIUMPH! ${killer.name} brings down the syndicate’s sworn target ${victim.name}, shattering their heroic reign over New York!`,
         involvedIds: [killer.id, victim.id],
       });
     }
     world.sinisterSixTargetId = null;
     world.sinisterSixMemberIds = [];
+    world.sinisterSixCooldownUntilDay = state.dayNumber + 3;
+    world.webWarriorsRallyActive = false;
     for (const id of state.tributeOrder) {
       const m = state.tributes[id];
-      if (m) m.sinisterSixTargetId = null;
+      if (m) {
+        m.sinisterSixTargetId = null;
+        m.webWarriorsRallyActive = false;
+      }
     }
   }
 
+  // Batman: Underworld Bounty Payout when marked target is eliminated or captured!
+  if (universe === 'batman' && world.gothamBounty?.active && world.gothamBounty.targetId === victim.id) {
+    const locName = getArenaTheme(state.config.arenaThemeId).locationLabels[victim.location];
+    if (killer && killer.alive && killer.id !== victim.id) {
+      let payoutDesc = 'a black-market WayneTech / Penguin supply cache (+1.25 combat focus & healed wounds)';
+      if ((killer.powerLevel ?? 0) < 12) {
+        killer.powerLevel = Math.min(12, (killer.powerLevel ?? 0) + 1);
+        payoutDesc = `a black-market syndicate upgrade (+1 Power Lv → Lv ${killer.powerLevel} & +1.25 prep focus)`;
+      } else if (killer.criticalInjuries.length > 0) {
+        killer.criticalInjuries.pop();
+      }
+      killer.gothamPrepBoostTurns = Math.max(killer.gothamPrepBoostTurns ?? 0, 3);
+      killer.spotlightPopularityBonus = (killer.spotlightPopularityBonus ?? 0) + 3;
+      killer.hunger = Math.max(0, killer.hunger - 2);
+      logs.push({
+        id: makeEntryId(),
+        category: 'combat',
+        locationId: victim.location,
+        text: `UNDERWORLD BOUNTY CLAIMED!! Taking down marked target ${victim.name} in ${locName}, ${killer.name} cashes in ${world.gothamBounty.postedByName}’s Gotham contract for ${payoutDesc}!`,
+        involvedIds: [killer.id, victim.id],
+      });
+    }
+    world.gothamBounty = null;
+    for (const id of state.tributeOrder) {
+      const m = state.tributes[id];
+      if (m) m.gothamBountyTargetId = null;
+    }
+  }
+
+  victim.carryingBodyForLazarusId = null;
   for (const id of state.tributeOrder) {
     const t = state.tributes[id];
     if (!t) continue;
@@ -970,6 +1933,9 @@ export function handleComicDeathHook(
     }
     if (t.archNemesisId === victim.id && t.id !== killer?.id) {
       t.archNemesisId = null;
+    }
+    if (t.carryingBodyForLazarusId === victim.id) {
+      t.carryingBodyForLazarusId = null;
     }
   }
 
@@ -994,6 +1960,7 @@ export function handleComicDeathHook(
           logs.push({
             id: makeEntryId(),
             category: 'supply',
+            locationId: victim.location,
             text: `UNWORTHY! ${killer.name} tries to wrench ${def.name} from fallen ${victim.name}’s grip in ${locName}, but the enchanted hammer refuses to budge a single millimeter!`,
             involvedIds: [killer.id, victim.id],
           });
@@ -1005,6 +1972,7 @@ export function handleComicDeathHook(
           logs.push({
             id: makeEntryId(),
             category: 'supply',
+            locationId: victim.location,
             text: `RELIC CLAIMED! Standing over ${victim.name}, ${killer.name} seizes ${def.name} (${def.shortDesc})!`,
             involvedIds: [killer.id, victim.id],
           });
@@ -1020,9 +1988,105 @@ export function handleComicDeathHook(
         logs.push({
           id: makeEntryId(),
           category: 'supply',
+          locationId: victim.location,
           text: `${def.name} falls unclaimed onto the ground in ${locName}, radiating power for any tribute bold enough to seize it!`,
           involvedIds: [victim.id],
         });
+      }
+    }
+  }
+
+  // Green Lantern: Clear Emotional Entity host if host died, Probabilistic Ring Succession, & Blackest Night Meter
+  if (universe === 'green_lantern') {
+    if (victim.emotionalEntityName) {
+      const entityName = victim.emotionalEntityName;
+      victim.emotionalEntityName = null;
+      victim.emotionalEntityColor = null;
+      victim.emotionalEntityTurns = 0;
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: victim.location,
+        text: `ENTITY UNBOUND! With ${victim.name}’s fall, ${entityName} erupts in blinding spectrum fire and streaks back toward the Oan Central Battery!`,
+        involvedIds: [victim.id],
+      });
+    }
+
+    // Orange Lantern (Avarice) Greed Hoarding: ensnare slain foe as an Orange Construct Phantom (+1.5 combat for 3 phases)!
+    if (killer && killer.alive && hasLanternColor(killer, 'Orange') && killer.id !== victim.id) {
+      killer.orangePhantomName = victim.name;
+      killer.orangePhantomTurns = 3;
+      killer.ringCharge = Math.min(120, (killer.ringCharge ?? 80) + 15);
+      logs.push({
+        id: makeEntryId(),
+        category: 'combat',
+        locationId: killer.location,
+        text: `“MINE!!” Consuming fallen ${victim.name}’s fading spark, ${killer.name}’s Orange Ring projects an Orange Construct Phantom of ${victim.name} to fight at ${getPronouns(killer).poss} side (+1.5 combat for 3 phases)!`,
+        involvedIds: [killer.id, victim.id],
+      });
+    }
+
+    const livingNow = state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter((t) => t && t.alive);
+
+    // Ring Succession ("Ring Seeks a New Bearer") — happens SOMETIMES (~32%), strictly for living-spectrum rings!
+    const LIVING_SUCCESSION_COLORS = new Set(['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Indigo', 'Violet']);
+    if (
+      victim.lanternColor &&
+      LIVING_SUCCESSION_COLORS.has(victim.lanternColor) &&
+      (victim.powerLevel ?? 0) >= 3 &&
+      livingNow.length >= 2 &&
+      Math.random() < 0.32
+    ) {
+      const rookies = livingNow
+        .filter((t) => (t.powerLevel ?? 0) <= 4 && !t.secondaryPowerName)
+        .sort((a, b) => (a.powerLevel ?? 0) - (b.powerLevel ?? 0));
+      const dualCandidates = livingNow
+        .filter((t) => !t.secondaryPowerName && t.lanternColor !== victim.lanternColor)
+        .sort(() => Math.random() - 0.5);
+      const theme = getArenaTheme(state.config.arenaThemeId);
+      if (rookies.length > 0) {
+        const heir = rookies[0];
+        const prevName = heir.powerName ?? 'Rookie Ring';
+        const upgradedLv = Math.min(10, Math.max((heir.powerLevel ?? 0) + 3, Math.round((victim.powerLevel ?? 5) * 0.8)));
+        heir.lanternColor = victim.lanternColor;
+        heir.powerName = `${victim.lanternColor} Lantern Ring (Inherited)`;
+        heir.powerLevel = upgradedLv;
+        heir.ringCharge = 100;
+        logs.push({
+          id: makeEntryId(),
+          category: 'gamemaker',
+          locationId: heir.location,
+          text: `RING SUCCESSION! Slipping off fallen ${victim.name}’s hand, the ${victim.lanternColor} Power Ring streaks across Oa to ${theme.locationLabels[heir.location]} and chooses underdog ${heir.name}—replacing ${prevName} and surging to Power Lv ${upgradedLv} (100% Charge)!`,
+          involvedIds: [victim.id, heir.id],
+        });
+      } else if (dualCandidates.length > 0) {
+        const heir = dualCandidates[0];
+        heir.secondaryPowerName = `${victim.lanternColor} Lantern Ring (Succession)`;
+        heir.secondaryPowerCategory = `${victim.lanternColor} Spectrum`;
+        heir.secondaryPowerDescription = `Inherited ${victim.lanternColor} Lantern ring wielding dual-spectrum constructs (+1.5 synergy).`;
+        heir.ringCharge = Math.max(heir.ringCharge ?? 100, 100);
+        logs.push({
+          id: makeEntryId(),
+          category: 'gamemaker',
+          locationId: heir.location,
+          text: `RING SUCCESSION — DUAL-RING BEARER! Seeking a worthy replacement for fallen ${victim.name}, the ${victim.lanternColor} Power Ring streaks to ${theme.locationLabels[heir.location]} and locks onto ${heir.name}’s off-hand (+1.5 Dual-Spectrum synergy)!`,
+          involvedIds: [victim.id, heir.id],
+        });
+      }
+    }
+
+    // Dynamic Blackest Night Meter scaled to starting tribute count!
+    if (!world.blackestNightTriggered && !world.blackestNightPendingEvent && !state.finalEventOccurred) {
+      const totalRoster = Math.max(8, state.tributeOrder.length);
+      const targetDeaths = Math.max(5, Math.round(totalRoster * 0.56));
+      world.blackestNightTargetDeaths = targetDeaths;
+      const totalDead = state.tributeOrder.filter((id) => state.tributes[id] && !state.tributes[id].alive).length;
+      const nextMeter = Math.min(100, Math.round((totalDead / targetDeaths) * 100));
+      world.blackestNightMeter = nextMeter;
+      if (nextMeter >= 100 && livingNow.length >= 3) {
+        world.blackestNightPendingEvent = true;
       }
     }
   }
@@ -1056,6 +2120,12 @@ function getWeaknessNameForTarget(target: TributeState, universe: ComicUniverseK
     return 'energy-siphon frequency nullifier';
   if (universe === 'xmen') return 'mutant power-dampener collar frequency';
   if (universe === 'spiderman') return 'Oscorp counter-serum & snare timing';
+  if (universe === 'batman') {
+    if (/venom|bane/.test(pName)) return 'Venom pump tube severing maneuver';
+    if (/fear|toxin|scarecrow/.test(pName)) return 'WayneTech rebreather & antidote dart';
+    if (/clayface|mud/.test(pName)) return 'cryo-polymer molecular stabilizer';
+    return 'a Batcomputer contingency protocol';
+  }
   if (universe === 'dc') return 'a Watchtower-grade contingency protocol';
   return 'a S.H.I.E.L.D. tactical counter-protocol';
 }
@@ -1084,7 +2154,7 @@ export function processComicUniversePhase(
     .map((id) => state.tributes[id])
     .filter((t) => t && t.alive);
 
-  if (living.length <= 1) return logs;
+  if (living.length === 0 || (living.length <= 1 && !world.blackestNightActive)) return logs;
 
   // --- 1. HERO / ANTI-HERO / VILLAIN ALIGNMENT SHIFTS & CIVIL WAR TENSION ---
   // Capped at max 2 alignment shifts per tribute per game so arcs feel meaningful instead of flip-flopping!
@@ -1105,6 +2175,7 @@ export function processComicUniversePhase(
       logs.push({
         id: makeEntryId(),
         category: 'social',
+        locationId: t.location,
         text:
           t.comicAlignment === 'villain'
             ? `CORRUPTION ARC! Haunted by ruthless bloodshed in the arena, former Hero ${t.name} crosses the line and embraces life as a full-fledged Villain!`
@@ -1117,6 +2188,7 @@ export function processComicUniversePhase(
       logs.push({
         id: makeEntryId(),
         category: 'social',
+        locationId: t.location,
         text: `VILLAIN ASCENSION! Embracing total ruthlessness, ${t.name} sheds ${p.poss} Anti-Hero code and turns Villain!`,
         involvedIds: [t.id],
       });
@@ -1131,6 +2203,7 @@ export function processComicUniversePhase(
       logs.push({
         id: makeEntryId(),
         category: 'social',
+        locationId: t.location,
         text: `REDEMPTION SPARK! After repeatedly defending and sparing others, former Villain ${t.name} breaks from pure cruelty and walks the path of an Anti-Hero!`,
         involvedIds: [t.id],
       });
@@ -1145,6 +2218,7 @@ export function processComicUniversePhase(
       logs.push({
         id: makeEntryId(),
         category: 'social',
+        locationId: t.location,
         text: `REDEMPTION ARC! After repeatedly defending and sparing others, former Anti-Hero ${t.name} earns the mantle of a true Hero!`,
         involvedIds: [t.id],
       });
@@ -1182,10 +2256,21 @@ export function processComicUniversePhase(
     if (!def) continue;
     if (def.autoHeals && t.criticalInjuries.length > 0 && rng() < 0.65) {
       t.criticalInjuries.shift();
+      const healLog =
+        def.id === 'blue_battery_core'
+          ? `HOPE LIGHT RESTORATION! ${t.name}’s Blue Power Battery Core bathes ${getPronouns(t).obj} in serene sapphire light, knitting away a critical injury!`
+          : def.id === 'lazarus_vial'
+          ? `LAZARUS ELIXIR MEND! A drop from ${t.name}’s Lazarus Pit Vial surges emerald warmth through ${getPronouns(t).poss} veins, sealing a critical injury!`
+          : def.id === 'phoenix_shard'
+          ? `PHOENIX EMBER MEND! Warm golden fire from ${t.name}’s Phoenix Force Ember Shard seals a critical injury cleanly!`
+          : def.id === 'goblin_glider_pack'
+          ? `OSCORP COMBAT STIMS! ${t.name}’s Goblin Glider satchel auto-injects rapid restorative serum, clearing a critical injury!`
+          : `MOTHER BOX PING! ${t.name}’s Mother Box hums with New Genesis energy and instantly knits away a critical injury!`;
       logs.push({
         id: makeEntryId(),
         category: 'medical',
-        text: `MOTHER BOX PING! ${t.name}’s Mother Box hums with New Genesis energy and instantly knits away a critical injury!`,
+        locationId: t.location,
+        text: healLog,
         involvedIds: [t.id],
       });
     }
@@ -1199,10 +2284,19 @@ export function processComicUniversePhase(
       );
       if (spy) {
         spy.spyTargetTeamId = null;
+        const unmaskLog =
+          def.id === 'batcomputer_uplink'
+            ? `BATCOMPUTER CCTV LOCK! ${t.name}’s Oracle Batcomputer Uplink cross-matches encrypted Gotham burner pings, exposing ${spy.name} as a double-agent spy on the spot!`
+            : def.id === 'book_of_oa'
+            ? `BOOK OF OA REVELATION! Glowing Oan runes blaze across ${t.name}’s Book of Oa, exposing ${spy.name} as a double-agent spy on the spot!`
+            : def.id === 'cerebro_helmet'
+            ? `CEREBRO LOCK-ON! ${t.name}’s Cerebro Amplifier Helmet pierces ${spy.name}’s mental shields, unmasking ${spy.name} as a double-agent spy!`
+            : `LASSO OF TRUTH! Wrapping the golden lasso around ${spy.name}, ${t.name} compels ${spy.name} to confess to being a double-agent spy on the spot!`;
         logs.push({
           id: makeEntryId(),
           category: 'social',
-          text: `LASSO OF TRUTH! Wrapping the golden lasso around ${spy.name}, ${t.name} compels ${spy.name} to confess to being a double-agent spy on the spot!`,
+          locationId: t.location,
+          text: unmaskLog,
           involvedIds: [t.id, spy.id],
         });
       }
@@ -1233,7 +2327,11 @@ export function processComicUniversePhase(
     logs.push({
       id: makeEntryId(),
       category: 'supply',
-      text: `COSMIC ARTIFACT DROP! A blinding beam splits ${theme.locationLabels[dropLoc]}—leaving ${relic.name} (${relic.shortDesc}) waiting to be claimed!`,
+      locationId: dropLoc,
+      text:
+        universe === 'batman'
+          ? `WAYNETECH / GOTHAM CACHE DROP! An unmarked Batwing cargo pod impacts ${theme.locationLabels[dropLoc]}—leaving ${relic.name} (${relic.shortDesc}) waiting to be claimed!`
+          : `COSMIC ARTIFACT DROP! A blinding beam splits ${theme.locationLabels[dropLoc]}—leaving ${relic.name} (${relic.shortDesc}) waiting to be claimed!`,
       involvedIds: [],
     });
   }
@@ -1258,6 +2356,7 @@ export function processComicUniversePhase(
           logs.push({
             id: makeEntryId(),
             category: 'gamemaker',
+            locationId: drop.location,
             text: `UNWORTHY! ${finder.name} discovers ${def.name} half-buried in ${locName}, strains with both hands until ${getPronouns(finder).poss} face turns purple, and fails to lift it an inch!`,
             involvedIds: [finder.id],
           });
@@ -1271,7 +2370,9 @@ export function processComicUniversePhase(
         if (
           (def.id === 'infinity_stone' ||
             def.id === 'crimson_gem_cyttorak' ||
-            def.id === 'symbiote_canister') &&
+            def.id === 'symbiote_canister' ||
+            def.id === 'phantom_ring' ||
+            def.id === 'hellbat_gauntlets') &&
           (finder.powerLevel ?? 0) < 12
         ) {
           finder.powerLevel = Math.min(12, (finder.powerLevel ?? 0) + 1);
@@ -1283,6 +2384,7 @@ export function processComicUniversePhase(
         logs.push({
           id: makeEntryId(),
           category: 'supply',
+          locationId: drop.location,
           text:
             def.id === 'mjolnir'
               ? `WORTHY!! Thunder shatters the sky over ${locName} as ${finder.name} lifts ${def.name} effortlessly${underdogTag} (${def.shortDesc})!`
@@ -1336,6 +2438,7 @@ export function processComicUniversePhase(
       logs.push({
         id: makeEntryId(),
         category: 'gamemaker',
+        locationId: inv.location,
         text: `CONTINGENCY FILE UNLOCKED! Analyzing combat telemetry in ${theme.locationLabels[inv.location]}, ${inv.name} discovers ${target.name}’s secret weakness (${weakness})—gaining a massive +3.5 counter edge in their next clash!`,
         involvedIds: [inv.id, target.id],
       });
@@ -1343,8 +2446,29 @@ export function processComicUniversePhase(
     }
   }
 
+  // Active Contingency File Pursuit: hunters holding a Secret Weakness close in on their target's sector!
+  for (const hunter of living) {
+    if (!hunter.discoveredWeaknessTargetId) continue;
+    const target = state.tributes[hunter.discoveredWeaknessTargetId];
+    if (!target || !target.alive) {
+      hunter.discoveredWeaknessTargetId = null;
+      hunter.discoveredWeaknessLabel = null;
+      continue;
+    }
+    if (hunter.location !== target.location && rng() < 0.58) {
+      hunter.location = target.location;
+      logs.push({
+        id: makeEntryId(),
+        category: 'movement',
+        locationId: target.location,
+        text: `CONTINGENCY PURSUIT! Armed with ${target.name}’s secret weakness (${hunter.discoveredWeaknessLabel ?? 'tactical counter'}), ${hunter.name} tracks ${target.name} straight into ${theme.locationLabels[target.location]}!`,
+        involvedIds: [hunter.id, target.id],
+      });
+    }
+  }
+
   // --- 4. ROAMING SUPERVILLAIN CAMEOS / CRISIS BOSSES ---
-  if (!world.activeCrisisBoss) {
+  if (!world.activeCrisisBoss && !world.blackestNightActive) {
     const availableBosses = COMIC_CRISIS_BOSSES.filter(
       (b) => b.universe === universe && !world.defeatedBossIds.includes(b.id)
     );
@@ -1373,11 +2497,12 @@ export function processComicUniversePhase(
       logs.push({
         id: makeEntryId(),
         category: 'arena',
+        locationId: spawnLoc,
         text: tpl.arrivalIntro(theme.locationLabels[spawnLoc]),
         involvedIds: [],
       });
     }
-  } else if (world.activeCrisisBoss.alive) {
+  } else if (world.activeCrisisBoss?.alive && !world.blackestNightActive) {
     const boss = world.activeCrisisBoss;
     const tpl = COMIC_CRISIS_BOSSES.find((b) => b.id === boss.id);
 
@@ -1389,6 +2514,7 @@ export function processComicUniversePhase(
       logs.push({
         id: makeEntryId(),
         category: 'arena',
+        locationId: nextLoc,
         text: `CRISIS PATROL: ${boss.name} (${boss.hp}/${boss.maxHp} HP) sweeps into ${theme.locationLabels[nextLoc]}, triggering red-alert threat beacons!`,
         involvedIds: [],
       });
@@ -1434,6 +2560,7 @@ export function processComicUniversePhase(
         logs.push({
           id: makeEntryId(),
           category: 'arena',
+          locationId: boss.location,
           text: `${tpl?.defeatHeadline ?? 'CRISIS THREAT DEFEATED!'} ${
             hasMixedAlignments ? 'Setting aside Hero vs. Villain grudges, ' : ''
           }${fighterNames} combine powers in ${theme.locationLabels[boss.location]} to destroy ${boss.name}—earning a massive +2 Power Level Surge!`,
@@ -1443,6 +2570,7 @@ export function processComicUniversePhase(
         logs.push({
           id: makeEntryId(),
           category: 'arena',
+          locationId: boss.location,
           text:
             dmg === 0
               ? `CRISIS REPULSE! ${fighterNames} throw everything at ${boss.name} in ${theme.locationLabels[boss.location]}, barely scratching its defenses (${boss.hp}/${boss.maxHp} HP left) before a brutal counter-blast erupts!`
@@ -1462,6 +2590,7 @@ export function processComicUniversePhase(
             logs.push({
               id: makeEntryId(),
               category: 'arena',
+              locationId: boss.location,
               text: `CRISIS COUNTER-STRIKE! ${boss.name} unleashes a devastating barrage straight through ${weakest.name}’s guard!`,
               involvedIds: [weakest.id],
             });
@@ -1486,6 +2615,7 @@ export function processComicUniversePhase(
             logs.push({
               id: makeEntryId(),
               category: 'medical',
+              locationId: boss.location,
               text: `${weakest.name} survives ${boss.name}’s retaliatory shockwave in ${theme.locationLabels[boss.location]}, thrown clear with severely crushed ribs!`,
               involvedIds: [weakest.id],
             });
@@ -1501,6 +2631,7 @@ export function processComicUniversePhase(
         logs.push({
           id: makeEntryId(),
           category: 'arena',
+          locationId: boss.location,
           text: `CRISIS CASUALTY! Caught alone in ${theme.locationLabels[boss.location]}, ${solo.name} cannot outrun ${boss.name} and is overwhelmed!`,
           involvedIds: [solo.id],
         });
@@ -1523,6 +2654,7 @@ export function processComicUniversePhase(
           logs.push({
             id: makeEntryId(),
             category: 'arena',
+            locationId: boss.location,
             text: `SOLO LEGEND! ${tpl?.defeatHeadline ?? 'CRISIS DEFEATED!'} ${solo.name} stands alone in ${theme.locationLabels[boss.location]} and obliterates ${boss.name} with ${solo.powerName} (+2 Power Level Surge)!`,
             involvedIds: [solo.id],
           });
@@ -1530,6 +2662,7 @@ export function processComicUniversePhase(
           logs.push({
             id: makeEntryId(),
             category: 'arena',
+            locationId: boss.location,
             text: `${solo.name} trades blistering blows with ${boss.name} in ${theme.locationLabels[boss.location]} (${boss.hp}/${boss.maxHp} HP left) before falling back!`,
             involvedIds: [solo.id],
           });
@@ -1541,6 +2674,7 @@ export function processComicUniversePhase(
         logs.push({
           id: makeEntryId(),
           category: 'movement',
+          locationId: dest,
           text: `Spotting ${boss.name} tearing through ${theme.locationLabels[boss.location]}, ${solo.name} dives for cover and retreats to ${theme.locationLabels[dest]}!`,
           involvedIds: [solo.id],
         });
@@ -1552,6 +2686,7 @@ export function processComicUniversePhase(
       logs.push({
         id: makeEntryId(),
         category: 'arena',
+        locationId: boss.location,
         text: `CRISIS SHOCKWAVE! Left unchallenged in ${theme.locationLabels[boss.location]}, ${boss.name} fires a stray bombardment across the horizon—rattling ${unlucky.name} and every survivor nearby!`,
         involvedIds: [unlucky.id],
       });
@@ -1577,9 +2712,21 @@ export function processComicUniversePhase(
             ? 'xavier'
             : 'brotherhood';
       }
+      if ((m.dangerRoomFocusTurns ?? 0) > 0) {
+        m.dangerRoomFocusTurns = Math.max(0, (m.dangerRoomFocusTurns ?? 1) - 1);
+      }
     }
 
-    // 5A. Xavier vs. Magneto Ideological Schism (Xavier healing/morale + Defections)
+    // Refresh Xavier's School Teamwork (+1.25 combat synergy when sharing a sector with another Xavier mutant!)
+    for (const m of currentLiving) {
+      m.xavierTeamworkActive =
+        m.mutantFaction === 'xavier' &&
+        currentLiving.some(
+          (o) => o.id !== m.id && o.mutantFaction === 'xavier' && o.location === m.location
+        );
+    }
+
+    // 5A. Xavier vs. Magneto Ideological Schism (Xavier healing/morale + Max-1 Defections per tribute)
     const xavierMembers = currentLiving.filter((m) => m.mutantFaction === 'xavier');
     const brotherhoodMembers = currentLiving.filter((m) => m.mutantFaction === 'brotherhood');
 
@@ -1594,6 +2741,7 @@ export function processComicUniversePhase(
         logs.push({
           id: makeEntryId(),
           category: 'medical',
+          locationId: patient.location,
           text: `XAVIER’S SCHOOL RESOLVE! Drawing strength from Professor X’s dream of coexistence, ${patient.name} rallies in ${theme.locationLabels[patient.location]}, tending a critical injury and winning warm sponsor admiration!`,
           involvedIds: [patient.id],
         });
@@ -1603,41 +2751,49 @@ export function processComicUniversePhase(
         logs.push({
           id: makeEntryId(),
           category: 'social',
+          locationId: patient.location,
           text: `XAVIER’S SCHOOL IDEALS! ${patient.name} inspires fellow survivors in ${theme.locationLabels[patient.location]} with calm mutant solidarity—steadying nerves and earning Capitol sponsor favor!`,
           involvedIds: [patient.id],
         });
       }
     }
 
-    if (xavierMembers.length > 0 && brotherhoodMembers.length > 0 && rng() < 0.28) {
+    if (xavierMembers.length > 0 && brotherhoodMembers.length > 0 && rng() < 0.22) {
       const defectorToBrotherhood = xavierMembers.find(
         (m) =>
-          (m.kills >= 2 || (m.stats?.badDeedsCommitted ?? 0) >= 2 || m.comicAlignment !== 'hero') &&
-          rng() < 0.65
+          !m.schismDefected &&
+          (m.kills >= 2 || (m.stats?.badDeedsCommitted ?? 0) >= 2 || m.comicAlignment === 'villain') &&
+          rng() < 0.5
       );
       const defectorToXavier = brotherhoodMembers.find(
         (m) =>
+          !m.schismDefected &&
           ((m.stats?.goodDeedsPerformed ?? 0) >= 1 || m.comicAlignment !== 'villain') &&
-          rng() < 0.6
+          rng() < 0.55
       );
       if (defectorToBrotherhood) {
         const recruiter = brotherhoodMembers[Math.floor(rng() * brotherhoodMembers.length)];
         defectorToBrotherhood.mutantFaction = 'brotherhood';
+        defectorToBrotherhood.schismDefected = true;
+        defectorToBrotherhood.xavierTeamworkActive = false;
         logs.push({
           id: makeEntryId(),
           category: 'social',
-          text: `MUTANT SCHISM DEFECTION! Disillusioned by the bloodshed, ${defectorToBrotherhood.name} abandons Xavier’s School after a fiery debate with ${recruiter.name} and joins the Brotherhood of Mutants (+1.0 combat aggression)!`,
+          locationId: defectorToBrotherhood.location,
+          text: `MUTANT SCHISM DEFECTION! Disillusioned by the bloodshed, ${defectorToBrotherhood.name} abandons Xavier’s School after a fiery debate with ${recruiter.name} and joins the Brotherhood of Mutants (+0.75 combat aggression)!`,
           involvedIds: [defectorToBrotherhood.id, recruiter.id],
         });
       } else if (defectorToXavier) {
         const mentor = xavierMembers[Math.floor(rng() * xavierMembers.length)];
         defectorToXavier.mutantFaction = 'xavier';
+        defectorToXavier.schismDefected = true;
         defectorToXavier.spotlightPopularityBonus =
           (defectorToXavier.spotlightPopularityBonus ?? 0) + 1.5;
         logs.push({
           id: makeEntryId(),
           category: 'social',
-          text: `MUTANT SCHISM DEFECTION! Rejecting Magneto’s ruthless creed, ${defectorToXavier.name} breaks from the Brotherhood and pledges loyalty to ${mentor.name} and Xavier’s School!`,
+          locationId: defectorToXavier.location,
+          text: `MUTANT SCHISM DEFECTION! Rejecting Magneto’s ruthless creed, ${defectorToXavier.name} breaks from the Brotherhood and pledges loyalty to ${mentor.name} and Xavier’s School (+1.25 teamwork alongside Xavier allies)!`,
           involvedIds: [defectorToXavier.id, mentor.id],
         });
       } else {
@@ -1646,14 +2802,35 @@ export function processComicUniversePhase(
         logs.push({
           id: makeEntryId(),
           category: 'social',
+          locationId: x.location,
           text: `IDEOLOGICAL CLASH! ${x.name} (Xavier’s School) and ${b.name} (Brotherhood of Mutants) trade bitter words over mutant survival vs. supremacy—deepening the schism across the Mansion grounds!`,
           involvedIds: [x.id, b.id],
         });
       }
     }
 
-    // 5B. Power-Dampener Collars & Once-Per-Game Mutant Cure Vial
+    // 5B. Power-Dampener Collars, Once-Per-Game Mutant Cure & Rare X-Gene Re-Ignition
     for (const m of currentLiving) {
+      // Rare X-Gene Re-Ignition for a Cured mutant who survives 3+ days!
+      if (
+        m.mutantCured &&
+        typeof m.mutantCuredDay === 'number' &&
+        state.dayNumber - m.mutantCuredDay >= 3 &&
+        rng() < 0.28
+      ) {
+        m.mutantCured = false;
+        m.mutantCuredDay = null;
+        m.powerLevel = rng() < 0.5 ? 3 : 4;
+        recordPowerEvolutionTrigger(state, m, 'survived_wound', 're-igniting a latent X-Gene after the Mutant Cure');
+        logs.push({
+          id: makeEntryId(),
+          category: 'gamemaker',
+          locationId: m.location,
+          text: `X-GENE RE-IGNITION!! Defying the Worthington Mutant Cure after days of pure grit, ${m.name}’s suppressed X-Gene sparks back to life in ${theme.locationLabels[m.location]} (Power Lv ${m.powerLevel})!`,
+          involvedIds: [m.id],
+        });
+      }
+
       if ((m.powerDampenedTurns ?? 0) <= 0) continue;
       const allyHere = currentLiving.find(
         (o) => o.id !== m.id && o.teamId && o.teamId === m.teamId && o.location === m.location
@@ -1663,6 +2840,7 @@ export function processComicUniversePhase(
         logs.push({
           id: makeEntryId(),
           category: 'social',
+          locationId: m.location,
           text: `COLLAR PRIED OPEN! ${allyHere.name} shorts out the blinking Power-Dampener Collar around ${m.name}’s neck in ${theme.locationLabels[m.location]}—restoring ${m.name}’s full X-Gene powers!`,
           involvedIds: [allyHere.id, m.id],
         });
@@ -1673,6 +2851,7 @@ export function processComicUniversePhase(
         logs.push({
           id: makeEntryId(),
           category: 'gamemaker',
+          locationId: m.location,
           text: `COLLAR HACKED! Using sheer technical brilliance, ${m.name} overrides the locking circuit on ${getPronouns(m).poss} Power-Dampener Collar and snaps it off—powers back online!`,
           involvedIds: [m.id],
         });
@@ -1683,6 +2862,7 @@ export function processComicUniversePhase(
         logs.push({
           id: makeEntryId(),
           category: 'gamemaker',
+          locationId: m.location,
           text: `DAMPENER DEPLETED! The Power-Dampener Collar around ${m.name}’s neck sparks out and falls away—${m.name}’s ${m.powerName ?? 'X-Gene'} roars back to full strength!`,
           involvedIds: [m.id],
         });
@@ -1690,7 +2870,7 @@ export function processComicUniversePhase(
     }
 
     const currentlyCollared = currentLiving.filter((m) => (m.powerDampenedTurns ?? 0) > 0).length;
-    if (currentlyCollared < 2 && currentLiving.length >= 4 && rng() < 0.26) {
+    if (currentlyCollared < 2 && currentLiving.length >= 4 && rng() < 0.24) {
       const targets = currentLiving
         .filter((m) => !m.mutantCured && (m.powerDampenedTurns ?? 0) <= 0 && (m.powerLevel ?? 0) >= 4)
         .sort(() => rng() - 0.5);
@@ -1703,6 +2883,7 @@ export function processComicUniversePhase(
         logs.push({
           id: makeEntryId(),
           category: 'hazard',
+          locationId: victim.location,
           text: rival
             ? `POWER-DAMPENER COLLAR! During a frantic ambush in ${theme.locationLabels[victim.location]}, ${rival.name} slaps a blinking Trask Power-Dampener Collar onto ${victim.name}—clamping ${victim.name}’s mutant powers to Level 0!`
             : `SENTINEL COLLAR SNARE! A roving Trask containment drone locks a blinking Power-Dampener Collar onto ${victim.name} in ${theme.locationLabels[victim.location]}—suppressing ${victim.name}’s X-Gene to Level 0!`,
@@ -1711,7 +2892,7 @@ export function processComicUniversePhase(
       }
     }
 
-    if (!world.mutantCureUsed && state.dayNumber >= 2 && currentLiving.length >= 4 && rng() < 0.22) {
+    if (!world.mutantCureUsed && state.dayNumber >= 2 && currentLiving.length >= 4 && rng() < 0.16) {
       const titans = currentLiving
         .filter((m) => !m.mutantCured && (m.powerLevel ?? 0) >= 9)
         .sort((a, b) => (b.powerLevel ?? 0) - (a.powerLevel ?? 0));
@@ -1724,8 +2905,10 @@ export function processComicUniversePhase(
         const prevLv = titan.powerLevel ?? 9;
         world.mutantCureUsed = true;
         titan.mutantCured = true;
+        titan.mutantCuredDay = state.dayNumber;
         titan.powerLevel = 0;
         titan.powerDampenedTurns = 0;
+        titan.dangerRoomFocusTurns = 0;
         titan.secondaryPowerName = undefined;
         titan.secondaryPowerCategory = undefined;
         titan.secondaryPowerDescription = undefined;
@@ -1733,21 +2916,43 @@ export function processComicUniversePhase(
         logs.push({
           id: makeEntryId(),
           category: 'gamemaker',
+          locationId: titan.location,
           text: shooter
-            ? `MUTANT CURE INJECTED!! Obtaining a forbidden Worthington Cure dart, ${shooter.name} fires it straight into ${titan.name} in ${theme.locationLabels[titan.location]}—permanently stripping ${prevPower} (Lv ${prevLv}) down to Power Level 0!`
-            : `MUTANT CURE STRIKE!! A rogue Trask suppression turret hits ${titan.name} in ${theme.locationLabels[titan.location]} with a forbidden Mutant Cure vial—permanently stripping ${prevPower} (Lv ${prevLv}) down to Power Level 0!`,
+            ? `MUTANT CURE INJECTED!! Obtaining a forbidden Worthington Cure dart, ${shooter.name} fires it straight into ${titan.name} in ${theme.locationLabels[titan.location]}—stripping ${prevPower} (Lv ${prevLv}) down to Power Level 0!`
+            : `MUTANT CURE STRIKE!! A rogue Trask suppression turret hits ${titan.name} in ${theme.locationLabels[titan.location]} with a forbidden Mutant Cure vial—stripping ${prevPower} (Lv ${prevLv}) down to Power Level 0!`,
           involvedIds: shooter ? [shooter.id, titan.id] : [titan.id],
         });
       }
     }
 
-    // 5C. Krakoa Resurrection Gate (Once-Per-Game)
+    // 5C. Krakoa Resurrection Gate (Once-Per-Game) + Active Vendetta Pursuit!
+    for (const rebornHunter of currentLiving) {
+      if (!rebornHunter.krakoaVendettaTargetId) continue;
+      const killerTarget = state.tributes[rebornHunter.krakoaVendettaTargetId];
+      if (!killerTarget || !killerTarget.alive) {
+        rebornHunter.krakoaVendettaTargetId = null;
+        continue;
+      }
+      if (rebornHunter.location !== killerTarget.location) {
+        rebornHunter.location = killerTarget.location;
+        rebornHunter.krakoaVendettaTargetId = null;
+        logs.push({
+          id: makeEntryId(),
+          category: 'movement',
+          locationId: killerTarget.location,
+          text: `KRAKOA VENDETTA PURSUIT! Driven by searing memories of ${getPronouns(rebornHunter).poss} own death, ${rebornHunter.name} hunts ${killerTarget.name} straight into ${theme.locationLabels[killerTarget.location]} for a lethal Arch-Nemesis rematch!`,
+          involvedIds: [rebornHunter.id, killerTarget.id],
+        });
+      } else {
+        rebornHunter.krakoaVendettaTargetId = null;
+      }
+    }
+
     if (!world.krakoaGateUsed && state.dayNumber >= 2 && currentLiving.length >= 4) {
       const fallen = state.tributeOrder
         .map((id) => state.tributes[id])
         .filter((t) => t && !t.alive && !t.krakoaResurrected);
       if (fallen.length >= 3 && rng() < 0.35) {
-        // Prefer a fallen mutant whose killer is still alive for maximum vendetta drama!
         const vendettaCandidates = fallen.filter(
           (f) => f.killedById && state.tributes[f.killedById]?.alive
         );
@@ -1776,13 +2981,13 @@ export function processComicUniversePhase(
           reborn.location = gateLoc;
           reborn.spotlightPopularityBonus = (reborn.spotlightPopularityBonus ?? 0) + 3;
 
-          // Keep death tracking consistent with live roster so final standings & victor checks stay exact
           state.deathsThisCycle = state.deathsThisCycle.filter((d) => d.tributeId !== reborn.id);
           state.deathLog = state.deathLog.filter((d) => d.tributeId !== reborn.id);
 
           if (prevKiller && prevKiller.alive && prevKiller.id !== reborn.id) {
             reborn.archNemesisId = prevKiller.id;
             prevKiller.archNemesisId = reborn.id;
+            reborn.krakoaVendettaTargetId = prevKiller.id;
             if (!reborn.hatedTributes.some((h) => h.targetId === prevKiller.id)) {
               reborn.hatedTributes.push({
                 targetId: prevKiller.id,
@@ -1793,6 +2998,7 @@ export function processComicUniversePhase(
             logs.push({
               id: makeEntryId(),
               category: 'gamemaker',
+              locationId: gateLoc,
               text: `KRAKOA RESURRECTION GATE!! Living golden vines erupt in ${theme.locationLabels[gateLoc]} as a Krakoan resurrection egg cracks open—${reborn.name} steps back among the living with full X-Gene power and burning memories of ${prevKiller.name}, swearing immediate Arch-Nemesis vengeance!`,
               involvedIds: [reborn.id, prevKiller.id],
             });
@@ -1800,6 +3006,7 @@ export function processComicUniversePhase(
             logs.push({
               id: makeEntryId(),
               category: 'gamemaker',
+              locationId: gateLoc,
               text: `KRAKOA RESURRECTION GATE!! Living golden vines bloom across ${theme.locationLabels[gateLoc]}—a Krakoan pod bursts open and ${reborn.name} returns from death with full X-Gene power to rejoin the fight!`,
               involvedIds: [reborn.id],
             });
@@ -1808,13 +3015,13 @@ export function processComicUniversePhase(
       }
     }
 
-    // 5D. Danger Room Overclock Events
+    // 5D. Danger Room Overclock Events (19% cadence; +1 Power XP below Lv 9, Danger Room Focus for Lv 9+)
     world.dangerRoomSector = null;
     world.dangerRoomHazardName = null;
     const postKrakoaLiving = state.tributeOrder
       .map((id) => state.tributes[id])
       .filter((t) => t && t.alive);
-    if (postKrakoaLiving.length >= 3 && rng() < 0.38) {
+    if (postKrakoaLiving.length >= 3 && rng() < 0.19) {
       const populatedOuter = OUTER_LOCATIONS.filter((loc) =>
         postKrakoaLiving.some((t) => t.location === loc)
       );
@@ -1835,6 +3042,7 @@ export function processComicUniversePhase(
       logs.push({
         id: makeEntryId(),
         category: 'arena',
+        locationId: drSector,
         text: `DANGER ROOM OVERCLOCK!! Hard-light projectors shimmer across ${theme.locationLabels[drSector]}, locking the entire sector into a lethal "${hazardName}" training drill!`,
         involvedIds: [],
       });
@@ -1845,24 +3053,34 @@ export function processComicUniversePhase(
           fighter.mutantCured || (fighter.powerDampenedTurns ?? 0) > 0
             ? 0
             : fighter.powerLevel ?? 0;
-        const passChance = Math.min(0.86, Math.max(0.28, 0.42 + fighter.dex * 0.08 + effectiveLv * 0.025));
+        const passChance = Math.min(0.84, Math.max(0.28, 0.40 + fighter.dex * 0.08 + effectiveLv * 0.025));
         if (rng() < passChance) {
-          if (!fighter.mutantCured && (fighter.powerLevel ?? 0) < 12) {
-            fighter.powerLevel = Math.min(12, (fighter.powerLevel ?? 0) + 1);
-          }
           recordPowerEvolutionTrigger(
             state,
             fighter,
             'arena_event',
             `conquering Danger Room Overclock (${hazardName})`
           );
-          logs.push({
-            id: makeEntryId(),
-            category: 'gamemaker',
-            text: `DANGER ROOM MASTERED! ${fighter.name} clears the ${hazardName} in ${theme.locationLabels[drSector]}—sharpening combat instincts for +1 Power Level XP (now Lv ${fighter.powerLevel ?? 0})!`,
-            involvedIds: [fighter.id],
-          });
-        } else if (rng() < 0.52) {
+          if (!fighter.mutantCured && (fighter.powerLevel ?? 0) < 9) {
+            fighter.powerLevel = Math.min(9, (fighter.powerLevel ?? 0) + 1);
+            logs.push({
+              id: makeEntryId(),
+              category: 'gamemaker',
+              locationId: drSector,
+              text: `DANGER ROOM MASTERED! ${fighter.name} clears the ${hazardName} in ${theme.locationLabels[drSector]}—sharpening combat instincts for +1 Power Level XP (now Lv ${fighter.powerLevel ?? 0})!`,
+              involvedIds: [fighter.id],
+            });
+          } else {
+            fighter.dangerRoomFocusTurns = 2;
+            logs.push({
+              id: makeEntryId(),
+              category: 'gamemaker',
+              locationId: drSector,
+              text: `DANGER ROOM MASTERED! ${fighter.name} dismantles the ${hazardName} in ${theme.locationLabels[drSector]}—entering tactical Danger Room Focus (+1.5 combat edge for 2 phases)!`,
+              involvedIds: [fighter.id],
+            });
+          }
+        } else if (rng() < 0.55) {
           fighter.criticalInjuries.push({
             id: makeEntryId(),
             kind: 'wound',
@@ -1883,6 +3101,7 @@ export function processComicUniversePhase(
           logs.push({
             id: makeEntryId(),
             category: 'medical',
+            locationId: drSector,
             text: `DANGER ROOM HAZARD! Caught off-guard by the ${hazardName} in ${theme.locationLabels[drSector]}, ${fighter.name} takes a searing hard-light wound before diving clear!`,
             involvedIds: [fighter.id],
           });
@@ -1893,6 +3112,7 @@ export function processComicUniversePhase(
           logs.push({
             id: makeEntryId(),
             category: 'movement',
+            locationId: drSector,
             text: `Overwhelmed by the ${hazardName} overclock, ${fighter.name} blasts through a hologram bulkhead and flees into ${theme.locationLabels[escapeDest]}!`,
             involvedIds: [fighter.id],
           });
@@ -1909,23 +3129,40 @@ export function processComicUniversePhase(
       .map((id) => state.tributes[id])
       .filter((t) => t && t.alive);
 
-    // Ensure rooftop flags stay synced if someone evolved a secondary Spider/Goblin/Symbiote power!
     for (const m of currentLiving) {
       if (!m.hasRooftopMobility && hasRooftopMobilityPower(m)) {
         m.hasRooftopMobility = true;
       }
     }
 
-    // 6A. Daily Bugle Headlines & J. Jonah Jameson Smear Campaigns
-    if (currentLiving.length >= 2 && rng() < 0.48) {
+    // 6A. Daily Bugle Headlines (24% cadence, capped smears + Friendly Neighborhood Rescue counter-event)
+    const smearedHeroes = currentLiving.filter((m) => m.bugleMenaceMarked);
+    if (smearedHeroes.length > 0 && rng() < 0.22) {
+      const redeemed = smearedHeroes[Math.floor(rng() * smearedHeroes.length)];
+      redeemed.bugleMenaceMarked = false;
+      redeemed.spotlightPopularityBonus = (redeemed.spotlightPopularityBonus ?? 0) + 3;
+      const headline = `HERO OF NEW YORK! ${redeemed.name.toUpperCase()} WINS BACK MANHATTAN AFTER DARING STREET RESCUE!`;
+      world.latestBugleHeadline = headline;
+      logs.push({
+        id: makeEntryId(),
+        category: 'sponsor',
+        locationId: redeemed.location,
+        text: `FRIENDLY NEIGHBORHOOD RESCUE! Shrugging off Jameson’s smears in ${theme.locationLabels[redeemed.location]}, ${redeemed.name} wins back NYC crowds—clearing Menace status and surging +3 sponsor favor!`,
+        involvedIds: [redeemed.id],
+      });
+    } else if (currentLiving.length >= 2 && rng() < 0.24) {
       const heroes = currentLiving
-        .filter((m) => m.comicAlignment === 'hero' || m.comicAlignment === 'antihero')
+        .filter(
+          (m) =>
+            (m.comicAlignment === 'hero' || m.comicAlignment === 'antihero') &&
+            (m.bugleSmearCount ?? 0) < 2
+        )
         .sort((a, b) => b.kills * 2 + (b.powerLevel ?? 0) - (a.kills * 2 + (a.powerLevel ?? 0)));
       const underdogs = currentLiving
         .filter((m) => (m.powerLevel ?? 0) <= 5 || m.criticalInjuries.length > 0)
         .sort(() => rng() - 0.5);
 
-      if (heroes.length > 0 && (underdogs.length === 0 || rng() < 0.65)) {
+      if (heroes.length > 0 && (underdogs.length === 0 || rng() < 0.58)) {
         const smearTarget = heroes[0];
         const locTitle = theme.locationLabels[smearTarget.location].toUpperCase();
         const headlines = [
@@ -1936,11 +3173,13 @@ export function processComicUniversePhase(
         const headline = headlines[Math.floor(rng() * headlines.length)];
         world.latestBugleHeadline = headline;
         smearTarget.bugleMenaceMarked = true;
+        smearTarget.bugleSmearCount = (smearTarget.bugleSmearCount ?? 0) + 1;
         smearTarget.spotlightPopularityBonus = (smearTarget.spotlightPopularityBonus ?? 0) - 3;
         logs.push({
           id: makeEntryId(),
           category: 'sponsor',
-          text: `DAILY BUGLE FRONT PAGE: "${headline}" — J. Jonah Jameson’s ruthless smear campaign slashes ${smearTarget.name}’s sponsor popularity (-3)!`,
+          locationId: smearTarget.location,
+          text: `DAILY BUGLE FRONT PAGE: "${headline}" — J. Jonah Jameson’s smear campaign slashes ${smearTarget.name}’s sponsor popularity (-3)!`,
           involvedIds: [smearTarget.id],
         });
       } else if (underdogs.length > 0) {
@@ -1951,15 +3190,33 @@ export function processComicUniversePhase(
         logs.push({
           id: makeEntryId(),
           category: 'sponsor',
+          locationId: praised.location,
           text: `DAILY BUGLE FRONT PAGE: "${headline}" — New Yorkers rally behind ${praised.name}, boosting sponsor favor (+2.5)!`,
           involvedIds: [praised.id],
         });
       }
     }
 
-    // 6B. Secret Identity Leaks
+    // 6B. Secret Identity Leaks (max 2 per game, 10% roll) + High-INT Body Double Decoy!
+    const exposedTechHeroes = currentLiving.filter(
+      (m) => m.secretIdentityStatus === 'exposed' && !m.secretIdDecoyUsed && m.int >= 3
+    );
+    if (exposedTechHeroes.length > 0 && rng() < 0.24) {
+      const decoyHero = exposedTechHeroes[0];
+      decoyHero.secretIdentityStatus = 'protected';
+      decoyHero.secretIdDecoyUsed = true;
+      logs.push({
+        id: makeEntryId(),
+        category: 'social',
+        locationId: decoyHero.location,
+        text: `BODY DOUBLE DECOY! Staging a clever holographic decoy in ${theme.locationLabels[decoyHero.location]}, ${decoyHero.name} debunks the Bugle unmasking—restoring ${getPronouns(decoyHero).poss} protected Secret Identity (+12% stealth)!`,
+        involvedIds: [decoyHero.id],
+      });
+    }
+
+    const leaksSoFar = world.secretIdLeaksCount ?? 0;
     const protectedHeroes = currentLiving.filter((m) => m.secretIdentityStatus === 'protected');
-    if (protectedHeroes.length > 0 && rng() < 0.24) {
+    if (leaksSoFar < 2 && protectedHeroes.length > 0 && rng() < 0.10) {
       const target = protectedHeroes[Math.floor(rng() * protectedHeroes.length)];
       const leaker = currentLiving.find(
         (o) =>
@@ -1968,6 +3225,7 @@ export function processComicUniversePhase(
           (o.comicAlignment === 'villain' || o.int >= 3)
       );
       target.secretIdentityStatus = 'exposed';
+      world.secretIdLeaksCount = leaksSoFar + 1;
       world.latestBugleHeadline = `BREAKING SCOOP! ${target.name.toUpperCase()}’S SECRET IDENTITY UNMASKED LIVE ACROSS NYC!`;
 
       const allies = currentLiving.filter(
@@ -1981,6 +3239,7 @@ export function processComicUniversePhase(
       logs.push({
         id: makeEntryId(),
         category: 'social',
+        locationId: target.location,
         text: leaker
           ? `SECRET IDENTITY LEAKED!! ${leaker.name} rips away ${target.name}’s mask and broadcasts ${target.name}’s civilian identity to every rooftop screen in Manhattan—villains gain +1.0 hunting ferocity${allies.length > 0 ? `, while ${allies.map((a) => a.name).join(' and ')} rally fiercely to defend ${getPronouns(target).obj}` : ''}!`
           : `SECRET IDENTITY LEAKED!! A Daily Bugle telephoto lens catches ${target.name} unmasked in ${theme.locationLabels[target.location]}—ending ${getPronouns(target).poss} stealth edge and drawing ruthless villain heat (+1.0)!`,
@@ -1988,12 +3247,16 @@ export function processComicUniversePhase(
       });
     }
 
-    // 6C. Dynamic Sinister Six Coalition
-    // Prune dead members or dead target
+    // 6C. Dynamic Sinister Six Coalition (3-day cooldown after collapse) + Web-Warriors Counter-Rally!
     if (world.sinisterSixTargetId && !state.tributes[world.sinisterSixTargetId]?.alive) {
       world.sinisterSixTargetId = null;
       world.sinisterSixMemberIds = [];
-      for (const m of currentLiving) m.sinisterSixTargetId = null;
+      world.sinisterSixCooldownUntilDay = state.dayNumber + 3;
+      world.webWarriorsRallyActive = false;
+      for (const m of currentLiving) {
+        m.sinisterSixTargetId = null;
+        m.webWarriorsRallyActive = false;
+      }
     }
     if (world.sinisterSixMemberIds) {
       world.sinisterSixMemberIds = world.sinisterSixMemberIds.filter(
@@ -2002,7 +3265,8 @@ export function processComicUniversePhase(
     }
 
     const livingVillains = currentLiving.filter((m) => m.comicAlignment === 'villain');
-    if (!world.sinisterSixTargetId && livingVillains.length >= 2) {
+    const canFormSix = state.dayNumber >= (world.sinisterSixCooldownUntilDay ?? 0);
+    if (!world.sinisterSixTargetId && canFormSix && livingVillains.length >= 2) {
       const heroTargets = currentLiving
         .filter((m) => m.comicAlignment !== 'villain')
         .sort((a, b) => {
@@ -2030,7 +3294,7 @@ export function processComicUniversePhase(
         const foundingPool =
           motivatedVillains.length >= 2
             ? motivatedVillains.slice(0, 6)
-            : state.dayNumber >= 2 && rng() < 0.42
+            : state.dayNumber >= 2 && rng() < 0.34
             ? livingVillains.slice(0, Math.min(4, livingVillains.length))
             : [];
 
@@ -2043,6 +3307,7 @@ export function processComicUniversePhase(
           logs.push({
             id: makeEntryId(),
             category: 'social',
+            locationId: target.location,
             text: `SINISTER SIX ASSEMBLED!! Fed up with ${target.name} dominating Manhattan, ${foundingPool.map((v) => v.name).join(', ')} forge a live Sinister Six Coalition—gaining +1.5 coordinated strike power whenever they clash with ${target.name}!`,
             involvedIds: [...foundingPool.map((v) => v.id), target.id],
           });
@@ -2051,7 +3316,7 @@ export function processComicUniversePhase(
     } else if (
       world.sinisterSixTargetId &&
       (world.sinisterSixMemberIds?.length ?? 0) < 6 &&
-      rng() < 0.35
+      rng() < 0.30
     ) {
       const target = state.tributes[world.sinisterSixTargetId];
       const recruit = livingVillains.find(
@@ -2064,41 +3329,1705 @@ export function processComicUniversePhase(
         logs.push({
           id: makeEntryId(),
           category: 'social',
+          locationId: recruit.location,
           text: `SINISTER SIX RECRUIT! ${recruit.name} joins the Sinister Six Coalition (${world.sinisterSixMemberIds.length}/6 strong) to hunt down ${target.name} (+1.5 syndicate combat edge)!`,
           involvedIds: [recruit.id, target.id],
         });
       }
     }
 
-    // 6D. NYC Rooftop Verticality & Thunderstorm Grounding
+    // Trigger "WEB-WARRIORS ASSEMBLE!" counter-rally whenever 4+ villains unite in the Sinister Six!
+    if (
+      world.sinisterSixTargetId &&
+      (world.sinisterSixMemberIds?.length ?? 0) >= 4 &&
+      !world.webWarriorsRallyActive
+    ) {
+      const defenders = currentLiving.filter((m) => m.comicAlignment !== 'villain');
+      if (defenders.length >= 2) {
+        world.webWarriorsRallyActive = true;
+        for (const d of defenders) {
+          d.webWarriorsRallyActive = true;
+        }
+        const leadDefender = defenders[0];
+        logs.push({
+          id: makeEntryId(),
+          category: 'social',
+          locationId: leadDefender.location,
+          text: `WEB-WARRIORS ASSEMBLE!! Answering the Sinister Six threat, ${defenders.slice(0, 4).map((d) => d.name).join(', ')} unite across the Manhattan skyline—gaining +1.25 heroic counter-synergy against every Sinister Six member!`,
+          involvedIds: defenders.slice(0, 4).map((d) => d.id),
+        });
+      }
+    }
+
+    // 6D. NYC Rooftop Verticality, Hudson River High-Wind Gales & Street-Level Counter
     const rooftopFighters = currentLiving.filter(
       (m) => m.hasRooftopMobility && !m.mutantCured && (m.powerDampenedTurns ?? 0) <= 0
     );
-    const isStorm = Boolean(state.isThunderstormPhase);
+    const hudsonGale = Boolean(state.isThunderstormPhase) || rng() < 0.16;
+    world.hudsonStormGaleActive = hudsonGale;
     if (rooftopFighters.length > 0) {
-      if (isStorm && rng() < 0.72) {
+      if (hudsonGale && rng() < 0.78) {
         const grounded = rooftopFighters.slice(0, 3);
+        const primaryLoc = grounded[0]?.location ?? 'field';
         logs.push({
           id: makeEntryId(),
           category: 'weather',
-          text: `STORM-GROUNDED IN MANHATTAN! Screaming thunderstorm crosswinds and lightning snap web-lines and destabilize gliders—grounding ${grounded.map((g) => g.name).join(', ')} to street level (-1.0 aerial combat penalty this phase)!`,
+          locationId: primaryLoc,
+          text: `STORM-GROUNDED IN MANHATTAN! Fierce Hudson River thunderstorm gales whip across the skyscrapers—snapping web-lines and grounding ${grounded.map((g) => g.name).join(', ')} to street level (-1.0 aerial penalty; Street-Level Bruisers gain +1.0 Concrete Jungle grit)!`,
           involvedIds: grounded.map((g) => g.id),
         });
-      } else if (!isStorm && rng() < 0.38) {
+      } else if (!hudsonGale && rng() < 0.22) {
         const swinger = rooftopFighters[Math.floor(rng() * rooftopFighters.length)];
         const altLocs = OUTER_LOCATIONS.filter((l) => l !== swinger.location);
         const nextLoc = altLocs[Math.floor(rng() * altLocs.length)];
         swinger.location = nextLoc;
-        swinger.hunger = Math.max(0, swinger.hunger - 1);
         logs.push({
           id: makeEntryId(),
           category: 'movement',
-          text: `ROOFTOP VERTICALITY! Soaring high above NYC traffic under clear skies, ${swinger.name} swings across the skyline into ${theme.locationLabels[nextLoc]}, seizing high-ground ambush advantage (+1.5 aerial combat edge) and snagging a rooftop stash!`,
+          locationId: nextLoc,
+          text: `ROOFTOP VERTICALITY! Soaring high above NYC traffic under clear skies, ${swinger.name} swings across the skyline into ${theme.locationLabels[nextLoc]}, seizing high-ground ambush advantage (+0.9 aerial combat edge)!`,
           involvedIds: [swinger.id],
         });
       }
     }
   }
 
+  // =========================================================================
+  // --- 7. GREEN LANTERN: OA UNIQUE SYSTEMS (Ring Charge & Oaths, Entities,
+  //        Guardians of Oa Decrees, & Persistent Blackest Night Invasion)
+  // =========================================================================
+  if (universe === 'green_lantern') {
+    const currentLiving = state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter((t) => t && t.alive);
+
+    // 7A. Tick down Compassion Pacification, Willpower Surge, Orange Phantoms, White Ascension, Entity timers, Battery Sabotage & Decrees
+    for (const m of currentLiving) {
+      if ((m.compassionPacifiedTurns ?? 0) > 0) {
+        m.compassionPacifiedTurns = Math.max(0, (m.compassionPacifiedTurns ?? 1) - 1);
+      }
+      if ((m.willpowerSurgeTurns ?? 0) > 0) {
+        m.willpowerSurgeTurns = Math.max(0, (m.willpowerSurgeTurns ?? 1) - 1);
+      }
+      if ((m.orangePhantomTurns ?? 0) > 0) {
+        m.orangePhantomTurns = Math.max(0, (m.orangePhantomTurns ?? 1) - 1);
+        if (m.orangePhantomTurns === 0) m.orangePhantomName = null;
+      }
+      if (m.whiteLanternAscended && (m.whiteLanternAscendedTurns ?? 0) > 0) {
+        m.whiteLanternAscendedTurns = Math.max(0, (m.whiteLanternAscendedTurns ?? 1) - 1);
+        if (m.whiteLanternAscendedTurns === 0 && !world.blackestNightActive) {
+          m.whiteLanternAscended = false;
+        }
+      }
+      if ((m.emotionalEntityTurns ?? 0) > 0 && m.emotionalEntityName) {
+        m.emotionalEntityTurns = Math.max(0, (m.emotionalEntityTurns ?? 1) - 1);
+        if (m.emotionalEntityTurns === 0) {
+          const departingEntity = m.emotionalEntityName;
+          m.emotionalEntityName = null;
+          m.emotionalEntityColor = null;
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: m.location,
+            text: `ENTITY DEPARTS! Its cosmic surge spent, ${departingEntity} detaches from ${m.name} in ${theme.locationLabels[m.location]} and streaks back into Oa’s Central Power Battery!`,
+            involvedIds: [m.id],
+          });
+        }
+      }
+    }
+
+    if ((world.centralBatterySabotagedTurns ?? 0) > 0) {
+      // A Green or Blue Lantern at Cornucopia can accelerate Battery repairs!
+      const repairer = currentLiving.find(
+        (m) => m.location === 'cornucopia' && (hasLanternColor(m, 'Green') || hasLanternColor(m, 'Blue'))
+      );
+      world.centralBatterySabotagedTurns = repairer
+        ? 0
+        : Math.max(0, (world.centralBatterySabotagedTurns ?? 1) - 1);
+      if (world.centralBatterySabotagedTurns === 0) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: 'cornucopia',
+          text: repairer
+            ? `CENTRAL BATTERY RESTORED! Channeling pure Will and Hope at ${theme.locationLabels.cornucopia}, ${repairer.name} seals the cracked Oan Battery—restoring Plaza ring recharges!`
+            : `CENTRAL BATTERY STABILIZED! Oan Citadel engineers seal the cracked Central Power Battery, restoring ring recharges across ${theme.locationLabels.cornucopia}.`,
+          involvedIds: repairer ? [repairer.id] : [],
+        });
+      }
+    } else if (
+      !world.blackestNightActive &&
+      (world.centralBatterySabotageCount ?? 0) < 2 &&
+      currentLiving.length >= 4 &&
+      rng() < 0.14
+    ) {
+      const saboteur = currentLiving.find(
+        (m) =>
+          (hasLanternColor(m, 'Yellow') || hasLanternColor(m, 'Red')) &&
+          (m.comicAlignment === 'villain' || m.comicAlignment === 'antihero')
+      );
+      if (saboteur) {
+        saboteur.location = 'cornucopia';
+        world.centralBatterySabotagedTurns = 2;
+        world.centralBatterySabotageCount = (world.centralBatterySabotageCount ?? 0) + 1;
+        const greenVictims = currentLiving.filter((m) => hasLanternColor(m, 'Green'));
+        for (const g of greenVictims) {
+          g.ringCharge = Math.max(5, (g.ringCharge ?? 100) - 25);
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: 'cornucopia',
+          text: `CENTRAL POWER BATTERY SABOTAGE!! Storming ${theme.locationLabels.cornucopia}, ${saboteur.name} blasts a fracture into Oa’s Central Power Battery—draining 25% charge from ${greenVictims.length > 0 ? `${greenVictims.length} Green Lantern${greenVictims.length === 1 ? '' : 's'}` : 'Emerald rings'} and disabling Plaza recharges for 2 phases!`,
+          involvedIds: [saboteur.id],
+        });
+      }
+    }
+
+    if (world.lanternDecree) {
+      world.lanternDecree.turnsRemaining -= 1;
+      if (world.lanternDecree.turnsRemaining <= 0) {
+        const expired = world.lanternDecree.name;
+        world.lanternDecree = null;
+        logs.push({
+          id: makeEntryId(),
+          category: 'gamemaker',
+          locationId: 'cornucopia',
+          text: `GUARDIANS OF OA REVOKE DECREE: "${expired}" concludes as the Citadel recalibrates standard Power Ring protocols.`,
+          involvedIds: [],
+        });
+      }
+    }
+
+    // 7B. Ring Battery Charge Decay & Corps Oath Recharging
+    const lockdownDrainMult = world.lanternDecree?.id === 'manhunter_lockdown' ? 1.85 : 1;
+    const batterySabotaged = (world.centralBatterySabotagedTurns ?? 0) > 0;
+    let rechargedThisPhase = 0;
+    for (const m of currentLiving) {
+      if (m.ringCharge === undefined) m.ringCharge = 100;
+      const baseDecay =
+        hasLanternColor(m, 'Blue') || hasLanternColor(m, 'White')
+          ? 3
+          : Math.round((6 + rng() * 5) * lockdownDrainMult);
+      m.ringCharge = Math.max(0, m.ringCharge - baseDecay);
+
+      const canRechargeHere =
+        (!batterySabotaged && m.location === 'cornucopia') || m.biomeCraftedPerk === 'combat_edge';
+      if (m.ringCharge <= 35 && canRechargeHere) {
+        m.ringCharge = 100;
+        if (rechargedThisPhase < 2) {
+          rechargedThisPhase += 1;
+          const oath = getLanternOathForColor(m.lanternColor);
+          const sourceLabel =
+            !batterySabotaged && m.location === 'cornucopia'
+              ? theme.locationLabels.cornucopia
+              : `${getPronouns(m).poss} Portable Power Battery`;
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            locationId: m.location,
+            text: `RING RECHARGED (100%)! Raising ${getPronouns(m).poss} ring to ${sourceLabel}, ${m.name} recites the ${m.lanternColor ?? 'Lantern'} Oath—"${oath}"—restoring full Spectrum power!`,
+            involvedIds: [m.id],
+          });
+        }
+      } else if (
+        m.ringCharge <= 22 &&
+        !canRechargeHere &&
+        !batterySabotaged &&
+        !world.blackestNightActive &&
+        rng() < 0.48
+      ) {
+        m.location = 'cornucopia';
+        m.ringCharge = 100;
+        if (rechargedThisPhase < 2) {
+          rechargedThisPhase += 1;
+          const oath = getLanternOathForColor(m.lanternColor);
+          logs.push({
+            id: makeEntryId(),
+            category: 'movement',
+            locationId: 'cornucopia',
+            text: `EMERGENCY RECHARGE! With ${getPronouns(m).poss} ring sputtering below 20%, ${m.name} streaks back to ${theme.locationLabels.cornucopia}, recites "${oath}", and surges back to 100% charge!`,
+            involvedIds: [m.id],
+          });
+        }
+      }
+    }
+    syncGreenLanternPhaseState(state);
+
+    // 7C. Guardians of Oa Law Decrees (periodic 2-phase rules shifts when Blackest Night is inactive)
+    if (!world.blackestNightActive && !world.lanternDecree && currentLiving.length >= 4 && rng() < 0.24) {
+      const decrees: {
+        id: 'lethal_force' | 'yellow_impurity' | 'manhunter_lockdown' | 'alpha_audit';
+        name: string;
+        detail: string;
+      }[] = [
+        {
+          id: 'lethal_force',
+          name: 'Lethal Force Authorized',
+          detail: 'All ring safeties disabled — +1.0 combat power to every Lantern across Oa!',
+        },
+        {
+          id: 'yellow_impurity',
+          name: 'Yellow Impurity Interference',
+          detail: 'Parallax static weakens Green Willpower (−1.5) while boosting Yellow Fear (+1.0)!',
+        },
+        {
+          id: 'manhunter_lockdown',
+          name: 'Manhunter Lockdown Protocol',
+          detail: 'Rogue Manhunter dampeners nearly double Ring Battery drain in every sector!',
+        },
+        {
+          id: 'alpha_audit',
+          name: 'Alpha Lantern Audit',
+          detail: 'Oan enforcers sanction Villain/Red/Yellow/Orange Corps (−1.0) and bolster Heroic Corps (+0.75)!',
+        },
+      ];
+      const chosen = decrees[Math.floor(rng() * decrees.length)];
+      world.lanternDecree = {
+        id: chosen.id,
+        name: chosen.name,
+        detail: chosen.detail,
+        turnsRemaining: 2,
+      };
+      logs.push({
+        id: makeEntryId(),
+        category: 'gamemaker',
+        locationId: 'cornucopia',
+        text: `GUARDIANS OF OA DECREE — ${chosen.name.toUpperCase()}! ${chosen.detail}`,
+        involvedIds: [],
+      });
+    }
+
+    // 7D. Emotional Entities Possession (Ion, Parallax, The Butcher, Adara, Ophidian, The Predator, Proselyte — max 2/game)
+    const activeEntityHost = currentLiving.find((m) => Boolean(m.emotionalEntityName));
+    const spawnedEntities = world.spawnedEntityNames ?? [];
+    if (
+      !world.blackestNightActive &&
+      !activeEntityHost &&
+      state.dayNumber >= 2 &&
+      currentLiving.length >= 4 &&
+      spawnedEntities.length < 2 &&
+      rng() < 0.24
+    ) {
+      const entityDefs = [
+        { name: 'Ion', color: 'Green', domain: 'Willpower' },
+        { name: 'Parallax', color: 'Yellow', domain: 'Fear' },
+        { name: 'The Butcher', color: 'Red', domain: 'Rage' },
+        { name: 'Adara', color: 'Blue', domain: 'Hope' },
+        { name: 'Ophidian', color: 'Orange', domain: 'Avarice' },
+        { name: 'The Predator', color: 'Violet', domain: 'Love' },
+        { name: 'Proselyte', color: 'Indigo', domain: 'Compassion' },
+      ].filter((e) => !spawnedEntities.includes(e.name));
+
+      const matchedPairs = entityDefs
+        .map((ent) => ({
+          ent,
+          hosts: currentLiving.filter((m) => hasLanternColor(m, ent.color)),
+        }))
+        .filter((pair) => pair.hosts.length > 0);
+
+      let chosenEnt = entityDefs[0];
+      let host: TributeState | undefined;
+      if (matchedPairs.length > 0) {
+        const pick = matchedPairs[Math.floor(rng() * matchedPairs.length)];
+        chosenEnt = pick.ent;
+        host = pick.hosts[Math.floor(rng() * pick.hosts.length)];
+      } else if (entityDefs.length > 0 && currentLiving.length > 0) {
+        chosenEnt = entityDefs[Math.floor(rng() * entityDefs.length)];
+        host = currentLiving[Math.floor(rng() * currentLiving.length)];
+      }
+
+      if (chosenEnt && host) {
+        world.spawnedEntityNames = [...spawnedEntities, chosenEnt.name];
+        host.emotionalEntityName = chosenEnt.name;
+        host.emotionalEntityColor = chosenEnt.color;
+        host.emotionalEntityTurns = 3;
+        host.ringCharge = Math.max(host.ringCharge ?? 100, 100);
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: host.location,
+          text: `EMOTIONAL ENTITY POSSESSION!! Breaking free of Oa’s Central Battery, ${chosenEnt.name} (Living Entity of ${chosenEnt.domain}) surges into ${theme.locationLabels[host.location]} and bonds with ${host.name}—granting +2.5 cosmic combat power for 3 phases!`,
+          involvedIds: [host.id],
+        });
+      }
+    }
+
+    // 7E. Persistent Blackest Night Resolution (Black Lanterns seek relationships; Coalition of Light battles to topple Nekron)
+    if (world.blackestNightActive && world.nekronState) {
+      const nekron = world.nekronState;
+      const blackLanterns = world.blackLanterns ?? [];
+
+      // Keep temporary Coalition of Light alliance synced to all currently living tributes
+      const liveIds = currentLiving.map((t) => t.id);
+      if (liveIds.length > 0) {
+        const leader =
+          [...currentLiving].sort(
+            (a, b) =>
+              (b.comicAlignment === 'hero' ? 3 : 0) +
+              (b.powerLevel ?? 0) -
+              ((a.comicAlignment === 'hero' ? 3 : 0) + (a.powerLevel ?? 0))
+          )[0] ?? currentLiving[0];
+        state.teams = {
+          coalition_of_light: {
+            id: 'coalition_of_light',
+            leaderId: leader.id,
+            memberIds: liveIds,
+            location: leader.location,
+            trap: null,
+          },
+        };
+        for (const t of currentLiving) {
+          t.teamId = 'coalition_of_light';
+        }
+      }
+
+      // Step 1: Each living Black Lantern hunts a living tribute from its relationships (killer, ally, lover, district partner, enemy)
+      const activeBLs = blackLanterns.filter((bl) => bl.alive);
+      for (const bl of activeBLs) {
+        const currentAliveNow = state.tributeOrder
+          .map((id) => state.tributes[id])
+          .filter((t) => t && t.alive);
+        if (currentAliveNow.length === 0) break;
+
+        const livingRelTargets = bl.targetIds
+          .map((tid) => state.tributes[tid])
+          .filter((t): t is TributeState => Boolean(t && t.alive));
+        const prey =
+          livingRelTargets.length > 0
+            ? livingRelTargets[0]
+            : currentAliveNow[Math.floor(rng() * currentAliveNow.length)];
+
+        if (prey && bl.location !== prey.location) {
+          bl.location = prey.location;
+          const deadSrc = state.tributes[bl.tributeId];
+          const relNote = describeBlackLanternRelationship(deadSrc, prey);
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: bl.location,
+            text: `BLACK LANTERN HUNT! Chanting “FLESH…”, Black Lantern ${bl.name} streaks into ${theme.locationLabels[bl.location]}, locking cold undead eyes onto ${prey.name} (${relNote})!`,
+            involvedIds: [bl.tributeId, prey.id],
+          });
+        }
+      }
+
+      // Step 2: Coalition tributes confront active Black Lanterns in their sectors
+      for (const bl of blackLanterns) {
+        if (!bl.alive) continue;
+        const aliveList = state.tributeOrder
+          .map((id) => state.tributes[id])
+          .filter((t) => t && t.alive);
+        if (aliveList.length === 0) break;
+
+        let defenders = aliveList.filter((t) => t.location === bl.location);
+        if (defenders.length === 0 && aliveList.length >= 2) {
+          // Coalition scout intercepts an uncontested Black Lantern
+          const scout = aliveList[Math.floor(rng() * aliveList.length)];
+          scout.location = bl.location;
+          defenders = [scout];
+        }
+        if (defenders.length === 0) continue;
+
+        const squad = defenders.slice(0, 4);
+        const hasWhite = squad.some((d) => hasLanternColor(d, 'White'));
+        const hasBlueGreen =
+          squad.some((d) => hasLanternColor(d, 'Blue')) &&
+          squad.some((d) => hasLanternColor(d, 'Green'));
+        const squadPower = squad.reduce(
+          (sum, d) =>
+            sum +
+            (d.powerLevel ?? 2) +
+            (d.secondaryPowerName ? 2 : 0) +
+            (d.comicArtifactId ? 2 : 0) +
+            (d.blueHopeOvercharged ? 2 : 0),
+          0
+        );
+        const blDmg =
+          (hasWhite ? 3 : 0) +
+          (hasBlueGreen ? 2 : 0) +
+          (squadPower >= 22 ? 2 : squadPower >= 10 || rng() < 0.72 ? 1 : 0);
+
+        bl.hp = Math.max(0, bl.hp - blDmg);
+        const squadNames = squad.map((d) => d.name).join(', ');
+
+        if (bl.hp <= 0) {
+          bl.alive = false;
+          for (const d of squad) {
+            d.spotlightPopularityBonus = (d.spotlightPopularityBonus ?? 0) + 1.5;
+          }
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: bl.location,
+            text: `BLACK LANTERN SHATTERED! Uniting their rings in ${theme.locationLabels[bl.location]}, ${squadNames} blast Black Lantern ${bl.name} with ${hasWhite ? 'purifying White Light' : hasBlueGreen ? '200% Hope-and-Will light' : 'combined Spectrum fire'}, turning its Black Ring to ash!`,
+            involvedIds: [...squad.map((d) => d.id), bl.tributeId],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: bl.location,
+            text: `COALITION SKIRMISH! ${squadNames} cross beams against Black Lantern ${bl.name} in ${theme.locationLabels[bl.location]} (${bl.hp}/${bl.maxHp} HP left)!`,
+            involvedIds: [...squad.map((d) => d.id), bl.tributeId],
+          });
+
+          // Balanced counter-strike: meaningful threat, yet favors living tributes so Black Lantern wins stay RARE!
+          const targetDef =
+            squad.find((d) => bl.targetIds.includes(d.id)) ??
+            [...squad].sort((a, b) => (a.powerLevel ?? 0) - (b.powerLevel ?? 0))[0];
+          if (targetDef && targetDef.alive) {
+            const groupSafety = squad.length >= 3 ? 0.22 : squad.length === 2 ? 0.30 : 0.42;
+            const whiteShield = hasWhite ? 0.45 : hasBlueGreen ? 0.68 : 1;
+            const killChance = Math.max(0.08, groupSafety * whiteShield);
+            if (rng() < killChance) {
+              logs.push({
+                id: makeEntryId(),
+                category: 'combat',
+                locationId: bl.location,
+                text: `BLACK RING HARVEST! Black Lantern ${bl.name} lunges through the fray in ${theme.locationLabels[bl.location]} and tears the light straight from ${targetDef.name}!`,
+                involvedIds: [bl.tributeId, targetDef.id],
+              });
+              killFn(targetDef, `slain by Black Lantern ${bl.name} during the Blackest Night`);
+              if (!targetDef.alive) {
+                bl.kills += 1;
+                bl.killedNames.push(targetDef.name);
+                // Fallen Coalition member may rise right where they died as a new Black Lantern!
+                const maxActiveBLs = state.tributeOrder.length >= 36 ? 7 : 6;
+                if (blackLanterns.filter((x) => x.alive).length < maxActiveBLs && rng() < 0.45) {
+                  blackLanterns.push(createBlackLanternFromDead(state, targetDef));
+                  logs.push({
+                    id: makeEntryId(),
+                    category: 'arena',
+                    locationId: targetDef.location,
+                    text: `“${targetDef.name.toUpperCase()} — RISE!” A new Black Power Ring snaps onto fallen ${targetDef.name} right in ${theme.locationLabels[targetDef.location]}, adding another revenant to Nekron’s legion!`,
+                    involvedIds: [targetDef.id],
+                  });
+                }
+              }
+            } else if (rng() < 0.35) {
+              targetDef.criticalInjuries.push({
+                id: makeEntryId(),
+                kind: 'wound',
+                bodyPart: 'stomach',
+                woundType: 'necrotic claw gash',
+                isBlunt: false,
+                isBandaged: false,
+                halfDaysUnbandaged: 0,
+                daysRemaining: 2,
+                causedByName: `Black Lantern ${bl.name}`,
+              });
+              logs.push({
+                id: makeEntryId(),
+                category: 'medical',
+                locationId: bl.location,
+                text: `Black Lantern ${bl.name} slashes ${targetDef.name} across the ribs in ${theme.locationLabels[bl.location]} before Coalition allies drive the revenant back!`,
+                involvedIds: [targetDef.id, bl.tributeId],
+              });
+            }
+          }
+        }
+      }
+
+      // Step 3: Coalition of Light Assault on Nekron at the Central Power Battery Plaza ('cornucopia')
+      const remainingAlive = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter((t) => t && t.alive);
+
+      if (remainingAlive.length > 0 && nekron.alive) {
+        // Rare "BRIGHTEST DAY" White Lantern Ascension when the Coalition is pushed to the absolute brink!
+        const brinkThreshold = state.tributeOrder.length >= 36 ? 4 : 2;
+        const alreadyHasWhite = remainingAlive.some((t) => hasLanternColor(t, 'White'));
+        if (
+          !world.brightestDayAscended &&
+          !alreadyHasWhite &&
+          remainingAlive.length <= brinkThreshold &&
+          rng() < 0.22
+        ) {
+          const champion = [...remainingAlive].sort((a, b) => {
+            const scoreA =
+              (a.comicAlignment === 'hero' ? 4 : a.comicAlignment === 'antihero' ? 1 : 0) +
+              (hasLanternColor(a, 'Green') || hasLanternColor(a, 'Blue') ? 3 : 0) +
+              (a.powerLevel ?? 0);
+            const scoreB =
+              (b.comicAlignment === 'hero' ? 4 : b.comicAlignment === 'antihero' ? 1 : 0) +
+              (hasLanternColor(b, 'Green') || hasLanternColor(b, 'Blue') ? 3 : 0) +
+              (b.powerLevel ?? 0);
+            return scoreB - scoreA;
+          })[0];
+          if (champion) {
+            world.brightestDayAscended = true;
+            champion.whiteLanternAscended = true;
+            champion.whiteLanternAscendedTurns = 3;
+            champion.ringCharge = 200;
+            champion.location = 'cornucopia';
+            champion.powerLevel = Math.min(12, Math.max(champion.powerLevel ?? 6, 10));
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              locationId: 'cornucopia',
+              text: `BRIGHTEST DAY ASCENSION!! With the Coalition pushed to the brink, the Entity of Life answers ${champion.name}’s unbreakable resolve—forging a blinding WHITE LANTERN RING OF LIFE (200% Life-Light, +3.5 vs Black) as ${champion.name} rockets into ${theme.locationLabels.cornucopia} to challenge Nekron!`,
+              involvedIds: [champion.id],
+            });
+          }
+        }
+
+        const remainingBLCount = blackLanterns.filter((bl) => bl.alive).length;
+        // Pull Coalition strike force toward Cornucopia to battle Nekron (stronger rally once outer BLs fall!)
+        const alreadyAtPlaza = remainingAlive.filter((t) => t.location === 'cornucopia');
+        const rallyTarget = remainingBLCount === 0 ? Math.min(5, remainingAlive.length) : Math.min(3, remainingAlive.length);
+        if (alreadyAtPlaza.length < rallyTarget) {
+          const reinforcements = remainingAlive
+            .filter((t) => t.location !== 'cornucopia')
+            .sort((a, b) => (b.powerLevel ?? 0) - (a.powerLevel ?? 0))
+            .slice(0, rallyTarget - alreadyAtPlaza.length);
+          for (const r of reinforcements) {
+            r.location = 'cornucopia';
+            alreadyAtPlaza.push(r);
+          }
+        }
+
+        const strikeTeam = alreadyAtPlaza.slice(0, 5);
+        if (strikeTeam.length > 0) {
+          const hasWhite = strikeTeam.some((d) => hasLanternColor(d, 'White'));
+          const hasBlueGreen =
+            strikeTeam.some((d) => hasLanternColor(d, 'Blue')) &&
+            strikeTeam.some((d) => hasLanternColor(d, 'Green'));
+          const hasEntity = strikeTeam.some((d) => Boolean(d.emotionalEntityName));
+          const teamPower = strikeTeam.reduce(
+            (sum, d) =>
+              sum +
+              (d.powerLevel ?? 2) +
+              (d.secondaryPowerName ? 2 : 0) +
+              (d.comicArtifactId ? 2 : 0) +
+              (d.emotionalEntityName ? 3 : 0),
+            0
+          );
+
+          // Living tributes deal strong coordinated Spectrum damage — though active Black Lanterns tether Nekron's shield!
+          let dmgToNekron =
+            (teamPower >= 32 ? 3 : teamPower >= 16 ? 2 : teamPower >= 7 || rng() < 0.72 ? 1 : 0) +
+            (hasWhite ? 2 : 0) +
+            (hasBlueGreen ? 1 : 0) +
+            (hasEntity ? 1 : 0);
+          if (remainingBLCount >= 2 && dmgToNekron > 1) {
+            dmgToNekron = Math.max(1, Math.floor(dmgToNekron * 0.5));
+          }
+
+          nekron.hp = Math.max(0, nekron.hp - dmgToNekron);
+          const teamNames = strikeTeam.map((d) => d.name).join(', ');
+
+          if (nekron.hp <= 0) {
+            nekron.alive = false;
+            nekron.slayerNames = strikeTeam.map((d) => d.name);
+            // Shatter all remaining Black Lanterns immediately!
+            for (const bl of blackLanterns) {
+              bl.alive = false;
+              bl.hp = 0;
+            }
+            for (const hero of strikeTeam) {
+              hero.powerLevel = Math.min(12, (hero.powerLevel ?? 0) + 1);
+              hero.spotlightPopularityBonus = (hero.spotlightPopularityBonus ?? 0) + 3;
+              recordPowerEvolutionTrigger(
+                state,
+                hero,
+                'arena_event',
+                'vanquishing Nekron to end the Blackest Night'
+              );
+            }
+            endBlackestNightAndRestoreAlliances(state);
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              locationId: 'cornucopia',
+              text: `BRIGHTEST DAY!! Combining every hue of the Emotional Spectrum at ${theme.locationLabels.cornucopia}, ${teamNames} unleash a blinding White-Light surge that SHATTERS NEKRON! Every Black Lantern crumbles to dust, the Blackest Night ends, and the temporary Coalition of Light dissolves—the Games resume!`,
+              involvedIds: strikeTeam.map((d) => d.id),
+            });
+          } else {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              locationId: 'cornucopia',
+              text: `COALITION OF LIGHT ASSAULT! ${teamNames} converge on ${theme.locationLabels.cornucopia}, searing Nekron with ${hasWhite ? 'White Life-Light' : hasBlueGreen ? '200% Hope-charged Emerald constructs' : 'united Spectrum beams'}${remainingBLCount >= 2 ? ' (partially absorbed by active Black Lantern tethers)' : ''} (${nekron.hp}/${nekron.maxHp} HP left)!`,
+              involvedIds: strikeTeam.map((d) => d.id),
+            });
+
+            // Nekron Death Scythe counter-strike: dangerous enough to claim casualties and enable rare Black Lantern wins!
+            const sortedStrike = [...strikeTeam].sort(
+              (a, b) => (a.powerLevel ?? 0) + a.dex - ((b.powerLevel ?? 0) + b.dex)
+            );
+            const victimCandidate = sortedStrike[0];
+            if (victimCandidate && victimCandidate.alive) {
+              const baseNekronKill =
+                strikeTeam.length <= 1 ? 0.56 : strikeTeam.length === 2 ? 0.44 : 0.34;
+              const tetherBoost = remainingBLCount >= 2 ? 1.15 : 1.0;
+              const protectionMult = hasWhite ? 0.55 : hasBlueGreen ? 0.72 : 1.0;
+              if (rng() < Math.min(0.75, baseNekronKill * tetherBoost * protectionMult)) {
+                logs.push({
+                  id: makeEntryId(),
+                  category: 'arena',
+                  locationId: 'cornucopia',
+                  text: `NEKRON’S DEATH SCYTHE! Swinging his obsidian scythe across ${theme.locationLabels.cornucopia}, Nekron extinguishes ${victimCandidate.name}’s light in a flash of void-black fire!`,
+                  involvedIds: [victimCandidate.id],
+                });
+                killFn(victimCandidate, 'reaped by Nekron’s Death Scythe during the Blackest Night');
+                if (!victimCandidate.alive) {
+                  nekron.kills += 1;
+                  nekron.killedNames.push(victimCandidate.name);
+                  if (blackLanterns.filter((x) => x.alive).length < 6 && rng() < 0.38) {
+                    blackLanterns.push(createBlackLanternFromDead(state, victimCandidate));
+                    logs.push({
+                      id: makeEntryId(),
+                      category: 'arena',
+                      locationId: victimCandidate.location,
+                      text: `“${victimCandidate.name.toUpperCase()} — RISE!” Nekron’s Black Ring reanimates ${victimCandidate.name} on the spot at ${theme.locationLabels[victimCandidate.location]}!`,
+                      involvedIds: [victimCandidate.id],
+                    });
+                  }
+                }
+              } else if (rng() < 0.38) {
+                victimCandidate.criticalInjuries.push({
+                  id: makeEntryId(),
+                  kind: 'wound',
+                  bodyPart: 'stomach',
+                  woundType: 'void-scythe frostburn',
+                  isBlunt: false,
+                  isBandaged: false,
+                  halfDaysUnbandaged: 0,
+                  daysRemaining: 2,
+                  causedByName: 'Nekron, Lord of the Unliving',
+                });
+                logs.push({
+                  id: makeEntryId(),
+                  category: 'medical',
+                  locationId: 'cornucopia',
+                  text: `Nekron’s sweeping Death Scythe grazes ${victimCandidate.name} in ${theme.locationLabels.cornucopia}, leaving a chilling void-frostburn as Coalition shields hold!`,
+                  involvedIds: [victimCandidate.id],
+                });
+              }
+            }
+            // Secondary sweep if Nekron is enraged (<50% HP, or <65% vs large 4+ strike squads) and no White Light shields the plaza
+            const secondCandidate = sortedStrike[1];
+            const sweepEnragedThreshold =
+              state.tributeOrder.length >= 36 && strikeTeam.length >= 4 ? 0.68 : 0.5;
+            const sweepChance = state.tributeOrder.length >= 36 ? 0.34 : 0.24;
+            if (
+              secondCandidate &&
+              secondCandidate.alive &&
+              nekron.hp <= Math.ceil(nekron.maxHp * sweepEnragedThreshold) &&
+              !hasWhite &&
+              rng() < sweepChance
+            ) {
+              logs.push({
+                id: makeEntryId(),
+                category: 'arena',
+                locationId: 'cornucopia',
+                text: `VOID ECLIPSE SWEEP! Enraged as his armor cracks, Nekron unleashes a shockwave of pitch-black rings that consumes ${secondCandidate.name}!`,
+                involvedIds: [secondCandidate.id],
+              });
+              killFn(secondCandidate, 'consumed by Nekron’s Void Eclipse Sweep');
+              if (!secondCandidate.alive) {
+                nekron.kills += 1;
+                nekron.killedNames.push(secondCandidate.name);
+              }
+            }
+          }
+        }
+      }
+
+      // Check if ALL living tributes fell during Blackest Night -> Rare Black Lantern Corps Victory!
+      const finalAliveCheck = state.tributeOrder
+        .map((id) => state.tributes[id])
+        .filter((t) => t && t.alive);
+      if (finalAliveCheck.length === 0 && world.blackestNightActive) {
+        world.blackestNightVictory = true;
+        world.blackestNightActive = false;
+        state.gameOver = true;
+        state.victorIds = [];
+        state.victoryMessage =
+          'THE BLACKEST NIGHT TRIUMPHS! Nekron and the Black Lantern Corps extinguish every living light across Oa. Death claims total victory.';
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: 'cornucopia',
+          text: `BLACK LANTERN CORPS VICTORY!! With the last spark of living light snuffed out across Oa, Nekron raises his obsidian scythe over a silent arena—the Blackest Night claims total dominion!`,
+          involvedIds: [],
+        });
+      }
+    }
+  }
+
+  // =========================================================================
+  // --- 8. BATMAN: GOTHAM CITY UNIQUE & PORTED SYSTEMS
+  //        8A. Secret Identities & Matches Malone Decoys
+  //        8B. Gargoyle Rooftop Verticality vs. Gotham Rainstorm Alley Grit
+  //        8C. The Bat-Signal & Nighttime Predator Fear Aura vs. Daytime Sweeps
+  //        8D. Arkham Asylum Containment Meter & Breakout Riots
+  //        8E. Underworld Bounties & Assassin Contracts
+  //        8F. Riddler Trophies & Detective Case-Board
+  //        8G. Gotham Turf Control & Syndicate Perks
+  //        8H. Fear-Toxin & Lazarus Madness Sanity Twists
+  //        8I. Ally Lazarus Pit Body Recovery & Resurrection
+  // =========================================================================
+  if (universe === 'batman') {
+    let currentLiving = state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter((t) => t && t.alive);
+
+    // Tick down temporary Gotham buffs / Fear-Toxin turns & refresh rooftop mobility
+    for (const m of currentLiving) {
+      if (!m.hasRooftopMobility && hasRooftopMobilityPower(m)) {
+        m.hasRooftopMobility = true;
+      }
+      if ((m.gothamPrepBoostTurns ?? 0) > 0) m.gothamPrepBoostTurns = (m.gothamPrepBoostTurns ?? 1) - 1;
+      if ((m.gothamTurfBuffTurns ?? 0) > 0) m.gothamTurfBuffTurns = (m.gothamTurfBuffTurns ?? 1) - 1;
+      if ((m.crimeAlleyGritTurns ?? 0) > 0) m.crimeAlleyGritTurns = (m.crimeAlleyGritTurns ?? 1) - 1;
+      if ((m.fearToxinTurns ?? 0) > 0) m.fearToxinTurns = (m.fearToxinTurns ?? 1) - 1;
+    }
+
+    // 8A. Gotham Secret Identity Leaks (max 2/game) + High-INT Matches Malone / Body Double Decoy!
+    const exposedDetectives = currentLiving.filter(
+      (m) => m.secretIdentityStatus === 'exposed' && !m.secretIdDecoyUsed && m.int >= 3
+    );
+    if (exposedDetectives.length > 0 && rng() < 0.26) {
+      const decoyVigilante = exposedDetectives[0];
+      decoyVigilante.secretIdentityStatus = 'protected';
+      decoyVigilante.secretIdDecoyUsed = true;
+      logs.push({
+        id: makeEntryId(),
+        category: 'social',
+        locationId: decoyVigilante.location,
+        text: `MATCHES MALONE DECOY! Planting forged GCPD CCTV footage and a staged body double in ${theme.locationLabels[decoyVigilante.location]}, ${decoyVigilante.name} discredits the Gotham unmasking—restoring ${getPronouns(decoyVigilante).poss} Protected Secret Identity (+12% stealth)!`,
+        involvedIds: [decoyVigilante.id],
+      });
+    }
+
+    const leaksSoFar = world.secretIdLeaksCount ?? 0;
+    const protectedVigilantes = currentLiving.filter((m) => m.secretIdentityStatus === 'protected');
+    if (leaksSoFar < 2 && protectedVigilantes.length > 0 && rng() < 0.11) {
+      const target = protectedVigilantes[Math.floor(rng() * protectedVigilantes.length)];
+      const leaker = currentLiving.find(
+        (o) =>
+          o.id !== target.id &&
+          (!target.teamId || o.teamId !== target.teamId) &&
+          (o.comicAlignment === 'villain' || o.int >= 3)
+      );
+      target.secretIdentityStatus = 'exposed';
+      world.secretIdLeaksCount = leaksSoFar + 1;
+      logs.push({
+        id: makeEntryId(),
+        category: 'social',
+        locationId: target.location,
+        text: leaker
+          ? `GOTHAM IDENTITY UNMASKED!! Hacking Arkham’s broadcast tower, ${leaker.name} leaks ${target.name}’s civilian identity across every billboard in ${theme.locationLabels[target.location]}—ending ${getPronouns(target).poss} stealth edge and drawing +1.0 rogue hunter heat!`
+          : `GOTHAM IDENTITY UNMASKED!! A Gotham Gazette drone snaps ${target.name} without a cowl in ${theme.locationLabels[target.location]}—ending ${getPronouns(target).poss} stealth edge and drawing +1.0 rogue hunter heat!`,
+        involvedIds: leaker ? [leaker.id, target.id] : [target.id],
+      });
+    }
+
+    // 8B. Gargoyle Rooftop Verticality vs. Gotham Rainstorm Alley Grit
+    const rooftopFighters = currentLiving.filter((m) => m.hasRooftopMobility);
+    const gothamStormGale = Boolean(state.isThunderstormPhase) || rng() < 0.18;
+    world.hudsonStormGaleActive = gothamStormGale;
+    if (rooftopFighters.length > 0) {
+      if (gothamStormGale && rng() < 0.72) {
+        const grounded = rooftopFighters.slice(0, 3);
+        const primaryLoc = grounded[0]?.location ?? 'field';
+        logs.push({
+          id: makeEntryId(),
+          category: 'weather',
+          locationId: primaryLoc,
+          text: `GOTHAM STORM GALE! Howling rainstorms whip across Gotham’s spires—forcing ${grounded.map((g) => g.name).join(', ')} off the gargoyles to street level (−1.0 rooftop penalty; grounded brawlers, snipers & crime bosses surge with +1.0 Alley Grit)!`,
+          involvedIds: grounded.map((g) => g.id),
+        });
+      } else if (!gothamStormGale && rng() < 0.24) {
+        const grappler = rooftopFighters[Math.floor(rng() * rooftopFighters.length)];
+        const altLocs = OUTER_LOCATIONS.filter((l) => l !== grappler.location);
+        const nextLoc = altLocs[Math.floor(rng() * altLocs.length)];
+        grappler.location = nextLoc;
+        logs.push({
+          id: makeEntryId(),
+          category: 'movement',
+          locationId: nextLoc,
+          text: `GARGOYLE PERCH! Firing a grapple line through the Gotham mist, ${grappler.name} vaults into ${theme.locationLabels[nextLoc]}, seizing high-ground ambush advantage (+0.9 rooftop combat edge)!`,
+          involvedIds: [grappler.id],
+        });
+      }
+    }
+
+    // 8C. The Bat-Signal & Nighttime Predator Fear Aura vs. Daytime Syndicate/SWAT Leverage
+    world.batSignalActive = isNight;
+    if (isNight && currentLiving.length >= 2) {
+      const nightPredators = currentLiving.filter(isGothamPredatorSpecialist);
+      const rattledFoes = currentLiving.filter(
+        (m) =>
+          !isGothamPredatorSpecialist(m) &&
+          (m.courage === 'cowardly' || m.secretIdentityStatus === 'exposed' || m.comicAlignment === 'villain')
+      );
+      if (nightPredators.length > 0 && (state.dayNumber === 1 || rng() < 0.26)) {
+        const stalker = nightPredators[Math.floor(rng() * nightPredators.length)];
+        const nearbyRattled =
+          rattledFoes.find((f) => f.location === stalker.location && (!stalker.teamId || f.teamId !== stalker.teamId)) ??
+          rattledFoes[0];
+        if (nearbyRattled) {
+          nearbyRattled.insanityPoints = Math.min(
+            (nearbyRattled.insanityThreshold ?? 4) + 5,
+            (nearbyRattled.insanityPoints ?? 0) + 1
+          );
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: stalker.location,
+            text: `THE BAT-SIGNAL & PREDATOR FEAR AURA! As the Bat-Signal pierces the rainclouds over ${theme.locationLabels.cornucopia}, ${stalker.name}’s shadow-prowl rattles ${nearbyRattled.name} in ${theme.locationLabels[stalker.location]} (+1.25 Night Predator Aura; +1.0 ambush edge against shaken/exposed foes)!`,
+            involvedIds: [stalker.id, nearbyRattled.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: 'cornucopia',
+            text: `THE BAT-SIGNAL IGNITES! A blazing golden silhouette cuts through Gotham’s storm clouds atop ${theme.locationLabels.cornucopia}—vigilantes and shadow assassins surge with +1.25 Nighttime Predator Fear Aura!`,
+            involvedIds: nightPredators.slice(0, 3).map((p) => p.id),
+          });
+        }
+      }
+    } else if (!isNight && currentLiving.length >= 3 && rng() < 0.20) {
+      const daySpecs = currentLiving.filter(isGothamDaytimeSpecialist);
+      if (daySpecs.length > 0) {
+        const rep = daySpecs[Math.floor(rng() * daySpecs.length)];
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: rep.location,
+          text: `GOTHAM DAYLIGHT OPERATIONS! With the Bat-Signal dark overhead, ${rep.name} coordinates street-level sightlines across ${theme.locationLabels[rep.location]} (Crime Bosses, Snipers, Mercenaries & SWAT gain +1.0 Daytime tactical leverage)!`,
+          involvedIds: [rep.id],
+        });
+      }
+    }
+
+    // 8D. Arkham Asylum Containment Meter & Breakout Riots (1 breakout for ≤24 rosters, up to 2 for 36+ rosters)
+    const inmates = (world.arkhamInmateIds ?? [])
+      .map((id) => state.tributes[id])
+      .filter((t): t is TributeState => Boolean(t && !t.alive && t.isArkhamInmate));
+    world.arkhamInmateIds = inmates.map((i) => i.id);
+    const maxArkhamBreakouts = state.tributeOrder.length >= 36 ? 2 : 1;
+
+    if (inmates.length > 0 && currentLiving.length >= 3 && (world.arkhamBreakoutCount ?? 0) < maxArkhamBreakouts) {
+      const bossPressure = world.activeCrisisBoss?.alive ? 20 : 0;
+      const tickGain = 8 + inmates.length * 5 + bossPressure;
+      world.arkhamBreakoutMeter = Math.min(100, (world.arkhamBreakoutMeter ?? 0) + tickGain);
+
+      if (world.arkhamBreakoutMeter >= 100) {
+        const releaseCount = Math.min(2, inmates.length);
+        const escaped = inmates.slice(0, releaseCount);
+        const escapedNames: string[] = [];
+        const involvedBreakout: string[] = [];
+
+        for (const rogue of escaped) {
+          const captorId = rogue.arkhamCaptorId;
+          const captor = captorId ? state.tributes[captorId] : null;
+          rogue.alive = true;
+          rogue.isArkhamInmate = false;
+          rogue.arkhamEscapedDay = state.dayNumber;
+          rogue.causeOfDeath = null;
+          rogue.killedById = null;
+          rogue.bodyInaccessible = false;
+          rogue.criticalInjuries = [];
+          rogue.hunger = 0;
+          rogue.thirst = 0;
+          rogue.location = 'forest'; // Arkham Asylum Grounds!
+          state.deathsThisCycle = state.deathsThisCycle.filter((d) => d.tributeId !== rogue.id);
+          state.deathLog = state.deathLog.filter((d) => d.tributeId !== rogue.id);
+          world.arkhamInmateIds = world.arkhamInmateIds.filter((id) => id !== rogue.id);
+          escapedNames.push(rogue.name);
+          involvedBreakout.push(rogue.id);
+
+          if (captor && captor.alive && captor.id !== rogue.id) {
+            rogue.archNemesisId = captor.id;
+            captor.archNemesisId = rogue.id;
+            if (!rogue.hatedTributes.some((h) => h.targetId === captor.id)) {
+              rogue.hatedTributes.push({
+                targetId: captor.id,
+                kind: 'pre_game_rival',
+                reason: `locking ${getPronouns(rogue).obj} inside Arkham Asylum`,
+              });
+            }
+            involvedBreakout.push(captor.id);
+          }
+        }
+
+        world.arkhamBreakoutMeter = 0;
+        world.arkhamBreakoutCount = (world.arkhamBreakoutCount ?? 0) + 1;
+        const triggerPhrase = world.activeCrisisBoss?.alive
+          ? `Exploiting the chaos unleashed by ${world.activeCrisisBoss.name}`
+          : 'Short-circuiting the cellblock security grid during a Gotham storm surge';
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: 'forest',
+          text: `ARKHAM ASYLUM BREAKOUT!! ${triggerPhrase}, ${escapedNames.join(' & ')} smash out of their padded cells in ${theme.locationLabels.forest} and storm back into the Games with blazing Arch-Nemesis vendettas!`,
+          involvedIds: Array.from(new Set(involvedBreakout)),
+        });
+
+        currentLiving = state.tributeOrder
+          .map((id) => state.tributes[id])
+          .filter((t) => t && t.alive);
+      }
+    }
+
+    // 8E. Underworld Bounties & Assassin Contracts (Black Mask / Penguin Contracts)
+    if (world.gothamBounty && (!world.gothamBounty.active || !state.tributes[world.gothamBounty.targetId]?.alive)) {
+      world.gothamBounty = null;
+    }
+    if (!world.gothamBounty && currentLiving.length >= 4 && rng() < 0.30) {
+      const posters = currentLiving.filter(
+        (m) =>
+          m.comicAlignment === 'villain' ||
+          /crime boss|two-face|joker|riddler|falcone|mercenary/i.test(m.powerName ?? '')
+      );
+      if (posters.length > 0) {
+        const poster = posters[Math.floor(rng() * posters.length)];
+        const candidates = currentLiving
+          .filter((m) => m.id !== poster.id && (!poster.teamId || m.teamId !== poster.teamId))
+          .sort((a, b) => {
+            const sa =
+              (a.secretIdentityStatus === 'exposed' ? 10 : 0) +
+              (a.kills ?? 0) * 4 +
+              (a.powerLevel ?? 0);
+            const sb =
+              (b.secretIdentityStatus === 'exposed' ? 10 : 0) +
+              (b.kills ?? 0) * 4 +
+              (b.powerLevel ?? 0);
+            return sb - sa;
+          });
+        const mark = candidates[0];
+        if (mark) {
+          const reason =
+            mark.secretIdentityStatus === 'exposed'
+              ? 'unmasked vigilante identity'
+              : (mark.kills ?? 0) >= 2
+              ? `leading Gotham threat (${mark.kills} takedowns)`
+              : `high-priority Power Lv ${mark.powerLevel ?? 5} rival`;
+          world.gothamBounty = {
+            targetId: mark.id,
+            targetName: mark.name,
+            postedById: poster.id,
+            postedByName: poster.name,
+            reason,
+            active: true,
+          };
+          logs.push({
+            id: makeEntryId(),
+            category: 'social',
+            locationId: poster.location,
+            text: `UNDERWORLD BOUNTY POSTED!! Broadcasting across Gotham’s encrypted crime-net from ${theme.locationLabels[poster.location]}, ${poster.name} places a Black Mask / Penguin contract on ${mark.name} (${reason}) — Mercenaries, Snipers & Assassins surge with +1.5 contract-hunting power!`,
+            involvedIds: [poster.id, mark.id],
+          });
+        }
+      }
+    } else if (world.gothamBounty?.active && rng() < 0.25) {
+      const mark = state.tributes[world.gothamBounty.targetId];
+      if (mark && mark.alive) {
+        const hunters = currentLiving.filter(
+          (m) =>
+            m.id !== mark.id &&
+            m.location !== mark.location &&
+            (!m.teamId || m.teamId !== mark.teamId) &&
+            isGothamContractHunter(m)
+        );
+        if (hunters.length > 0) {
+          const hunter = hunters[Math.floor(rng() * hunters.length)];
+          hunter.location = mark.location;
+          hunter.gothamBountyTargetId = mark.id;
+          logs.push({
+            id: makeEntryId(),
+            category: 'movement',
+            locationId: mark.location,
+            text: `ASSASSIN CONTRACT TRACKING! Locking onto ${world.gothamBounty.postedByName}’s underworld bounty ping, ${hunter.name} slips into ${theme.locationLabels[mark.location]} to hunt ${mark.name} (+1.5 contract bonus)!`,
+            involvedIds: [hunter.id, mark.id],
+          });
+        }
+      }
+    }
+
+    // 8F. Riddler Trophies & Detective Case-Board
+    const detectives = currentLiving.filter(
+      (m) =>
+        m.int >= 3 ||
+        /detective|oracle|dark knight|riddler|waynetech|batcomputer/i.test(m.powerName ?? '')
+    );
+    if (detectives.length > 0 && rng() < 0.22) {
+      const sleuth = detectives[Math.floor(rng() * detectives.length)];
+      sleuth.riddlerCluesSolved = (sleuth.riddlerCluesSolved ?? 0) + 1;
+      world.riddlerTrophiesSolved = (world.riddlerTrophiesSolved ?? 0) + 1;
+      const p = getPronouns(sleuth);
+
+      const strongestRival = currentLiving
+        .filter((o) => o.id !== sleuth.id && (!sleuth.teamId || o.teamId !== sleuth.teamId))
+        .sort((a, b) => (b.powerLevel ?? 0) - (a.powerLevel ?? 0))[0];
+
+      if (!sleuth.discoveredWeaknessTargetId && strongestRival) {
+        const wLabel = getWeaknessNameForTarget(strongestRival, 'batman');
+        sleuth.discoveredWeaknessTargetId = strongestRival.id;
+        sleuth.discoveredWeaknessLabel = wLabel;
+        world.weaknessDiscoveriesCount = (world.weaknessDiscoveriesCount ?? 0) + 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: sleuth.location,
+          text: `RIDDLER CASE-BOARD SOLVED! Cracking a glowing emerald Riddler Trophy cipher in ${theme.locationLabels[sleuth.location]}, ${sleuth.name} unlocks a complete Batcomputer Contingency File on ${strongestRival.name} (${wLabel} — +3.5 counter edge)!`,
+          involvedIds: [sleuth.id, strongestRival.id],
+        });
+      } else if (sleuth.criticalInjuries.length > 0 || sleuth.hunger >= 2) {
+        if (sleuth.criticalInjuries.length > 0) sleuth.criticalInjuries.pop();
+        sleuth.hunger = Math.max(0, sleuth.hunger - 2);
+        sleuth.thirst = Math.max(0, sleuth.thirst - 2);
+        sleuth.gothamPrepBoostTurns = Math.max(sleuth.gothamPrepBoostTurns ?? 0, 2);
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: sleuth.location,
+          text: `WAYNETECH BAT-DROP UNLOCKED! Solving a hidden Riddler Trophy puzzle in ${theme.locationLabels[sleuth.location]}, ${sleuth.name} pops a concealed rooftop WayneTech cache—mending wounds, restocking rations, and gaining +1.25 tactical prep!`,
+          involvedIds: [sleuth.id],
+        });
+      } else {
+        sleuth.gothamPrepBoostTurns = Math.max(sleuth.gothamPrepBoostTurns ?? 0, 2);
+        if ((sleuth.powerLevel ?? 0) < 10 && rng() < 0.45) {
+          sleuth.powerLevel = Math.min(10, (sleuth.powerLevel ?? 0) + 1);
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            locationId: sleuth.location,
+            text: `RIDDLER TRAP DISARMED! Following neon crime-scene clues through ${theme.locationLabels[sleuth.location]}, ${sleuth.name} neutralizes a lethal Riddler pressure-snare and salvages its hardware (+1 Power Lv → Lv ${sleuth.powerLevel} & +1.25 prep)!`,
+            involvedIds: [sleuth.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            locationId: sleuth.location,
+            text: `DETECTIVE CASE-BOARD BREAKTHROUGH! Piecing together Riddler clues and crime-scene forensics in ${theme.locationLabels[sleuth.location]}, ${sleuth.name} maps enemy patrol routes—gaining +1.25 tactical prep for ${p.poss} next clash!`,
+            involvedIds: [sleuth.id],
+          });
+        }
+      }
+    }
+
+    // 8G. Gotham Turf Control & Syndicate Perks (Wayne Tower, Arkham, Crime Alley, Ace Chemicals)
+    if (currentLiving.length >= 2 && rng() < 0.22) {
+      const holder = currentLiving[Math.floor(rng() * currentLiving.length)];
+      const loc = holder.location;
+      const locLabel = theme.locationLabels[loc];
+      if (loc === 'cornucopia') {
+        holder.gothamTurfBuffTurns = Math.max(holder.gothamTurfBuffTurns ?? 0, 2);
+        holder.hunger = Math.max(0, holder.hunger - 1);
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: loc,
+          text: `GOTHAM TURF — WAYNE TOWER RECON! Holding the rooftop consoles at ${locLabel}, ${holder.name} taps WayneTech Bat-drone telemetry and emergency rations (+1.0 tactical turf edge)!`,
+          involvedIds: [holder.id],
+        });
+      } else if (loc === 'forest') {
+        if (holder.comicAlignment === 'villain') {
+          holder.gothamTurfBuffTurns = Math.max(holder.gothamTurfBuffTurns ?? 0, 2);
+          if (inmates.length > 0) {
+            world.arkhamBreakoutMeter = Math.min(100, (world.arkhamBreakoutMeter ?? 0) + 12);
+          }
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            locationId: loc,
+            text: `GOTHAM TURF — ARKHAM CONTRABAND! Raiding a locked evidence locker in ${locLabel}, ${holder.name} arms up with confiscated rogue gear (+1.0 turf edge${inmates.length > 0 ? ' & agitates Arkham inmates +12%' : ''})!`,
+            involvedIds: [holder.id],
+          });
+        } else {
+          holder.insanityPoints = Math.max(0, (holder.insanityPoints ?? 0) - 1);
+          holder.gothamTurfBuffTurns = Math.max(holder.gothamTurfBuffTurns ?? 0, 2);
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            locationId: loc,
+            text: `GOTHAM TURF — ARKHAM PATIENT DOSSIERS! Studying rogue psychological profiles in ${locLabel}, ${holder.name} steels ${getPronouns(holder).poss} composure and gains +1.0 tactical counter-edge!`,
+            involvedIds: [holder.id],
+          });
+        }
+      } else if (loc === 'field') {
+        if ((holder.powerLevel ?? 0) <= 5) {
+          holder.crimeAlleyGritTurns = Math.max(holder.crimeAlleyGritTurns ?? 0, 2);
+          logs.push({
+            id: makeEntryId(),
+            category: 'social',
+            locationId: loc,
+            text: `GOTHAM TURF — CRIME ALLEY GRIT! Fighting with back-to-the-wall desperation in ${locLabel}, underdog ${holder.name} channels gritty street resilience (+1.5 Crime Alley comeback edge)!`,
+            involvedIds: [holder.id],
+          });
+        } else {
+          holder.gothamTurfBuffTurns = Math.max(holder.gothamTurfBuffTurns ?? 0, 2);
+          holder.hunger = Math.max(0, holder.hunger - 1);
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            locationId: loc,
+            text: `GOTHAM TURF — NARROWS SYNDICATE STASH! Shaking down an abandoned black-market drop in ${locLabel}, ${holder.name} claims extra supplies and +1.0 street-turf leverage!`,
+            involvedIds: [holder.id],
+          });
+        }
+      } else if (loc === 'lake') {
+        holder.gothamTurfBuffTurns = Math.max(holder.gothamTurfBuffTurns ?? 0, 2);
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: loc,
+          text: `GOTHAM TURF — ACE CHEMICALS PREP! Salvaging volatile reagent canisters along ${locLabel}, ${holder.name} rigs blinding chemical flash-bombs (+1.0 ambush turf edge)!`,
+          involvedIds: [holder.id],
+        });
+      }
+    }
+
+    // 8H. Fear-Toxin & Lazarus Madness Sanity Twists
+    // 1) Fear-Toxin exposure from Scarecrow Boss or Fear-Toxin Chemist sharing a sector
+    const fearChemist = currentLiving.find((m) => /fear-toxin|scarecrow/i.test(m.powerName ?? ''));
+    const scarecrowBossActive = world.activeCrisisBoss?.alive && world.activeCrisisBoss.id === 'batman_scarecrow_militia';
+    if ((fearChemist || scarecrowBossActive) && rng() < 0.28) {
+      const sourceLoc = scarecrowBossActive ? world.activeCrisisBoss!.location : fearChemist!.location;
+      const victim = currentLiving.find(
+        (m) =>
+          m.location === sourceLoc &&
+          m.id !== fearChemist?.id &&
+          (!fearChemist?.teamId || m.teamId !== fearChemist.teamId) &&
+          (m.fearToxinTurns ?? 0) <= 0
+      );
+      if (victim) {
+        victim.fearToxinTurns = 2;
+        victim.insanityPoints = Math.min((victim.insanityThreshold ?? 4) + 6, (victim.insanityPoints ?? 0) + 2);
+        const canKnightfallSnap =
+          victim.comicAlignment === 'hero' && (victim.comicAlignmentShifts ?? 0) < 2 && rng() < 0.38;
+        if (canKnightfallSnap) {
+          victim.comicAlignment = 'antihero';
+          victim.morality = 'neutral';
+          victim.comicAlignmentShifts = (victim.comicAlignmentShifts ?? 0) + 1;
+          victim.crimeAlleyGritTurns = Math.max(victim.crimeAlleyGritTurns ?? 0, 2);
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: sourceLoc,
+            text: `FEAR-TOXIN KNIGHTFALL SNAP!! Choking on drifting amber Fear-Toxin in ${theme.locationLabels[sourceLoc]}, ${victim.name} fights through nightmare hallucinations—snapping into a ruthless Anti-Hero (+2 Insanity, abandons restraint for +1.5 Knightfall edge)!`,
+            involvedIds: fearChemist ? [fearChemist.id, victim.id] : [victim.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            locationId: sourceLoc,
+            text: `FEAR-TOXIN HALLUCINATION! Swirling orange Fear-Toxin engulfs ${victim.name} in ${theme.locationLabels[sourceLoc]}, rattling ${getPronouns(victim).poss} mind (+2 Insanity & −1.5 combat focus for 2 phases)!`,
+            involvedIds: fearChemist ? [fearChemist.id, victim.id] : [victim.id],
+          });
+        }
+      }
+    }
+
+    // 2) Ongoing Lazarus Madness Sanity Episodes for resurrected tributes
+    const lazarusMadTributes = currentLiving.filter((m) => m.lazarusMadnessActive);
+    if (lazarusMadTributes.length > 0 && rng() < 0.30) {
+      const mad = lazarusMadTributes[Math.floor(rng() * lazarusMadTributes.length)];
+      const p = getPronouns(mad);
+      const nearbyAlly = currentLiving.find(
+        (o) =>
+          o.id !== mad.id &&
+          o.location === mad.location &&
+          ((mad.teamId && o.teamId === mad.teamId) || o.id === mad.lazarusResurrectedById)
+      );
+      if (nearbyAlly && rng() < 0.55) {
+        mad.insanityPoints = Math.min((mad.insanityThreshold ?? 4) + 6, (mad.insanityPoints ?? 0) + 1);
+        if (!mad.hatedTributes.some((h) => h.targetId === nearbyAlly.id)) {
+          mad.hatedTributes.push({
+            targetId: nearbyAlly.id,
+            kind: 'pre_game_rival',
+            reason: 'Lazarus Pit paranoid delirium',
+          });
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'social',
+          locationId: mad.location,
+          text: `LAZARUS MADNESS EPISODE!! Emerald-eyed paranoia surges through ${mad.name} in ${theme.locationLabels[mad.location]}—${p.subj} turns wildly on ally ${nearbyAlly.name} with snarling distrust, shattering their bond!`,
+          involvedIds: [mad.id, nearbyAlly.id],
+        });
+      } else {
+        mad.insanityPoints = Math.min((mad.insanityThreshold ?? 4) + 6, (mad.insanityPoints ?? 0) + 1);
+        logs.push({
+          id: makeEntryId(),
+          category: 'social',
+          locationId: mad.location,
+          text: `LAZARUS BLOOD-FURY! Haunted by visions from beyond death in ${theme.locationLabels[mad.location]}, ${mad.name} laughs bitterly through the rain—fighting with terrifying +1.0 Lazarus berserk intensity!`,
+          involvedIds: [mad.id],
+        });
+      }
+    }
+
+    // 8I. RARE HIDDEN LAZARUS PIT DISCOVERY & ALLY LAZARUS PIT RESURRECTION
+    // Bringing a dead tribute back to life is ONLY possible with an actual subterranean Lazarus Pit—never a Lazarus Vial—and the Pit itself is rare to find!
+    const pitLoc: LocationId = world.lazarusPitLocation ?? 'forest';
+    world.lazarusPitLocation = pitLoc;
+
+    // Step 0: Rare subterranean discovery roll while the Lazarus Pit remains hidden
+    if (!world.lazarusPitDiscovered && state.dayNumber >= 2 && currentLiving.length >= 2) {
+      const explorersAtPit = currentLiving.filter((m) => m.location === pitLoc);
+      if (explorersAtPit.length > 0) {
+        const isLazarusSavvy = (t: TributeState): boolean => {
+          const pName = (t.powerName ?? '').toLowerCase();
+          return (
+            t.int >= 4 ||
+            pName.includes('league of shadows') ||
+            pName.includes('detective') ||
+            pName.includes('oracle') ||
+            pName.includes('riddler') ||
+            pName.includes('talon') ||
+            pName.includes('court of owls') ||
+            pName.includes('dark knight')
+          );
+        };
+        // Prioritize savvy explorers when rolling once per phase for the sector
+        const sortedExplorers = [...explorersAtPit].sort(
+          (a, b) => (isLazarusSavvy(b) ? 1 : 0) - (isLazarusSavvy(a) ? 1 : 0)
+        );
+        const explorer = sortedExplorers[0];
+        const rasPresentOrDefeated =
+          (world.activeCrisisBoss?.id === 'ras_al_ghul' && world.activeCrisisBoss.location === pitLoc) ||
+          world.crisisBossHistory.some((b) => b.id === 'ras_al_ghul' && !b.alive);
+        let discoverChance = 0.008;
+        if (isLazarusSavvy(explorer)) discoverChance += 0.012;
+        if (rasPresentOrDefeated) discoverChance += 0.025;
+
+        if (rng() < discoverChance) {
+          world.lazarusPitDiscovered = true;
+          world.lazarusPitDiscovererName = explorer.name;
+          explorer.spotlightPopularityBonus = (explorer.spotlightPopularityBonus ?? 0) + 2;
+          let healNote = '';
+          if (explorer.criticalInjuries.length > 0) {
+            explorer.criticalInjuries.shift();
+            healNote = ` Emerald steam wafting from the cavern seals one of ${getPronouns(explorer).poss} critical wounds!`;
+          }
+          logs.push({
+            id: makeEntryId(),
+            category: 'gamemaker',
+            locationId: pitLoc,
+            text: `HIDDEN LAZARUS PIT DISCOVERED!! Pushing past collapsed League of Shadows seals beneath ${theme.locationLabels[pitLoc]}, ${explorer.name} unearths a boiling emerald subterranean Lazarus Pit—rumored capable of dragging a fallen ally back from the dead at the cost of their sanity!${healNote}`,
+            involvedIds: [explorer.id],
+          });
+        }
+      }
+    }
+
+    const revivalsSoFar = world.lazarusResurrectionsCount ?? 0;
+    const maxLazarusRevivals = state.tributeOrder.length >= 36 ? 2 : 1;
+
+    if (world.lazarusPitDiscovered && revivalsSoFar < maxLazarusRevivals && currentLiving.length >= 2) {
+      const performLazarusResurrection = (
+        ally: TributeState,
+        dead: TributeState
+      ) => {
+        const prevKillerId = dead.killedById;
+        const prevKiller = prevKillerId ? state.tributes[prevKillerId] : null;
+        const reviveLoc = pitLoc;
+
+        dead.alive = true;
+        dead.lazarusRevived = true;
+        dead.lazarusResurrectedById = ally.id;
+        dead.causeOfDeath = null;
+        dead.killedById = null;
+        dead.bodyInaccessible = false;
+        dead.criticalInjuries = [];
+        dead.hunger = 0;
+        dead.thirst = 0;
+        dead.location = reviveLoc;
+        dead.spotlightPopularityBonus = (dead.spotlightPopularityBonus ?? 0) + 3;
+        ally.carryingBodyForLazarusId = null;
+
+        state.deathsThisCycle = state.deathsThisCycle.filter((d) => d.tributeId !== dead.id);
+        state.deathLog = state.deathLog.filter((d) => d.tributeId !== dead.id);
+
+        const warpSummary = applyLazarusPersonalityWarp(dead);
+        world.lazarusResurrectionsCount = (world.lazarusResurrectionsCount ?? 0) + 1;
+
+        // Rejoin ally's team if applicable
+        if (ally.teamId && state.teams[ally.teamId] && !state.teams[ally.teamId].memberIds.includes(dead.id)) {
+          state.teams[ally.teamId].memberIds.push(dead.id);
+          dead.teamId = ally.teamId;
+        }
+
+        const vendettaNote =
+          prevKiller && prevKiller.alive && prevKiller.id !== dead.id && prevKiller.id !== ally.id
+            ? (() => {
+                dead.archNemesisId = prevKiller.id;
+                prevKiller.archNemesisId = dead.id;
+                if (!dead.hatedTributes.some((h) => h.targetId === prevKiller.id)) {
+                  dead.hatedTributes.push({
+                    targetId: prevKiller.id,
+                    kind: 'pre_game_rival',
+                    reason: `killing ${getPronouns(dead).obj} before the Lazarus Pit revival`,
+                  });
+                }
+                return `—and swearing immediate blood-vengeance on ${prevKiller.name}`;
+              })()
+            : '';
+
+        logs.push({
+          id: makeEntryId(),
+          category: 'gamemaker',
+          locationId: reviveLoc,
+          text: `LAZARUS PIT RESURRECTION!! ${ally.name} defies death by lowering fallen ally ${dead.name}’s body into the boiling emerald Lazarus Pit hidden beneath ${theme.locationLabels[reviveLoc]}! Gasping in glowing green steam, ${dead.name} claws back from the dead—forever changed in mind and temperament (${warpSummary})${vendettaNote}!`,
+          involvedIds: prevKiller && prevKiller.alive ? [ally.id, dead.id, prevKiller.id] : [ally.id, dead.id],
+        });
+      };
+
+      // Step 1: Any ally already carrying a fallen friend's body who reaches (or moves into) the discovered Lazarus Pit completes the ritual!
+      let didReviveThisPhase = false;
+      const bodyCarrier = currentLiving.find((m) => m.carryingBodyForLazarusId);
+      if (bodyCarrier && bodyCarrier.carryingBodyForLazarusId) {
+        const fallenFriend = state.tributes[bodyCarrier.carryingBodyForLazarusId];
+        if (fallenFriend && !fallenFriend.alive && !fallenFriend.isArkhamInmate && !fallenFriend.lazarusRevived) {
+          bodyCarrier.location = pitLoc;
+          performLazarusResurrection(bodyCarrier, fallenFriend);
+          didReviveThisPhase = true;
+        } else {
+          bodyCarrier.carryingBodyForLazarusId = null;
+        }
+      }
+
+      // Step 2: Check living allies who have direct access to an eligible fallen ally's body
+      if (!didReviveThisPhase) {
+        const eligibleFallen = state.tributeOrder
+          .map((id) => state.tributes[id])
+          .filter(
+            (t) =>
+              t &&
+              !t.alive &&
+              !t.isArkhamInmate &&
+              !t.bodyInaccessible &&
+              !t.lazarusRevived
+          );
+
+        const isTrustedAllyOfFallen = (ally: TributeState, dead: TributeState): boolean => {
+          if (ally.id === dead.id) return false;
+          if (dead.killedById === ally.id) return false;
+          if (ally.hatedTributes.some((h) => h.targetId === dead.id)) return false;
+          if (dead.teammateIdsAtDeath?.includes(ally.id)) return true;
+          if (dead.loverId === ally.id || dead.loverIds?.includes(ally.id)) return true;
+          if (dead.bloodOathPartnerId === ally.id) return true;
+          if (dead.district === ally.district && !dead.hatedTributes.some((h) => h.targetId === ally.id)) {
+            return true;
+          }
+          return false;
+        };
+
+        for (const dead of eligibleFallen) {
+          // Ally must have access to the body (same sector where the fallen ally died!)
+          const presentAllies = currentLiving.filter(
+            (a) => a.location === dead.location && !a.carryingBodyForLazarusId && isTrustedAllyOfFallen(a, dead)
+          );
+          if (presentAllies.length === 0) continue;
+
+          if (dead.location === pitLoc && rng() < 0.38) {
+            performLazarusResurrection(presentAllies[0], dead);
+            break;
+          }
+          if (dead.location !== pitLoc && rng() < 0.18) {
+            // Ally recovers the body and hauls it toward the discovered subterranean Lazarus Pit!
+            const rescuer = presentAllies[0];
+            rescuer.carryingBodyForLazarusId = dead.id;
+            logs.push({
+              id: makeEntryId(),
+              category: 'movement',
+              locationId: rescuer.location,
+              text: `LAZARUS BODY RECOVERY! Refusing to leave fallen ally ${dead.name} behind in ${theme.locationLabels[dead.location]}, ${rescuer.name} lifts ${dead.name}’s body and sets out through Gotham’s storm tunnels toward the discovered Lazarus Pit beneath ${theme.locationLabels[pitLoc]}!`,
+              involvedIds: [rescuer.id, dead.id],
+            });
+            break;
+          }
+        }
+      }
+    }
+  }
+
   return logs;
 }
+
+function getLanternOathForColor(color?: string): string {
+  switch (color) {
+    case 'Yellow':
+      return 'In blackest day, in brightest night, beware your fears made into light!';
+    case 'Red':
+      return 'With blood and rage of crimson red, we burn you all—that is your fate!';
+    case 'Blue':
+      return 'In fearful day, in raging night, with strong hearts full, our souls ignite—all will be well!';
+    case 'Violet':
+      return 'For hearts long lost and full of fright, accept our ring and join our fight—love conquers all!';
+    case 'Orange':
+      return 'What’s mine is mine and mine and mine, not yours!';
+    case 'Indigo':
+      return 'Tor lorek san, bor nakka mur—Nok! Compassion guides our light!';
+    case 'White':
+      return 'In brightest day there will be light, to cleanse the soul and set wrongs right!';
+    case 'Black':
+      return 'The Blackest Night falls from the skies; the darkness grows as all light dies!';
+    default:
+      return 'In brightest day, in blackest night, no evil shall escape my sight—beware my power, Green Lantern’s light!';
+  }
+}
+
+function describeBlackLanternRelationship(
+  deadTribute: TributeState | undefined,
+  target: TributeState
+): string {
+  if (!deadTribute) return 'drawn to living emotion';
+  if (deadTribute.killedById === target.id) return 'seeking vengeance on their killer';
+  if (deadTribute.loverIds?.includes(target.id) || deadTribute.loverId === target.id) {
+    return 'haunting their former lover';
+  }
+  if (deadTribute.teammateIdsAtDeath?.includes(target.id)) {
+    return 'hunting a former ally';
+  }
+  if (deadTribute.hatedTributes?.some((h) => h.targetId === target.id) || deadTribute.archNemesisId === target.id) {
+    return 'stalking a sworn enemy';
+  }
+  if (deadTribute.district === target.district) {
+    return `calling out to District ${target.district} partner`;
+  }
+  return 'drawn to bright living emotion';
+}
+
+function collectBlackLanternTargetIds(state: EngineState, dead: TributeState): string[] {
+  const ordered: string[] = [];
+  const push = (id?: string | null) => {
+    if (!id || id === dead.id || ordered.includes(id)) return;
+    if (state.tributes[id]?.alive) ordered.push(id);
+  };
+  // Priority: Killer -> Lovers -> Former Allies/Teammates -> Arch-Nemesis & Hated Enemies -> District Partner
+  push(dead.killedById);
+  push(dead.loverId);
+  for (const lid of dead.loverIds ?? []) push(lid);
+  for (const tid of dead.teammateIdsAtDeath ?? []) push(tid);
+  push(dead.archNemesisId);
+  for (const h of dead.hatedTributes ?? []) push(h.targetId);
+  for (const id of state.tributeOrder) {
+    const other = state.tributes[id];
+    if (other && other.alive && other.district === dead.district) {
+      push(other.id);
+    }
+  }
+  return ordered;
+}
+
+function createBlackLanternFromDead(
+  state: EngineState,
+  dead: TributeState
+): NonNullable<NonNullable<EngineState['comicWorldState']>['blackLanterns']>[number] {
+  return {
+    tributeId: dead.id,
+    name: dead.name,
+    district: dead.district,
+    location: dead.location,
+    spawnLocation: dead.location,
+    hp: 3,
+    maxHp: 3,
+    alive: true,
+    powerLevel: Math.max(4, Math.min(10, (dead.powerLevel ?? 4) + 1)),
+    kills: 0,
+    killedNames: [],
+    targetIds: collectBlackLanternTargetIds(state, dead),
+  };
+}
+
+/**
+ * Triggers The Blackest Night Rising event:
+ *  - Spawns Nekron at 'cornucopia' (Central Power Battery Plaza)
+ *  - Reanimates 2–4 fallen tributes as Black Lanterns in the exact location where each tribute died
+ *  - Links each Black Lantern to living tributes they had relationships with (killer, allies, lovers, enemies)
+ *  - Saves prior alliances and unites ALL living tributes into the temporary Coalition of Light alliance
+ */
+export function startBlackestNightEvent(
+  state: EngineState,
+  makeEntryId: () => string
+): LogEntry[] {
+  const world = ensureComicWorldState(state);
+  const theme = getArenaTheme(state.config.arenaThemeId);
+  const logs: LogEntry[] = [];
+
+  world.blackestNightPendingEvent = false;
+  world.blackestNightTriggered = true;
+  world.blackestNightActive = true;
+  world.blackestNightMeter = 100;
+
+  // Pause/clear any roaming standard Crisis Boss so Nekron commands the stage
+  if (world.activeCrisisBoss && world.activeCrisisBoss.alive) {
+    const retreating = world.activeCrisisBoss.name;
+    world.activeCrisisBoss = null;
+    logs.push({
+      id: makeEntryId(),
+      category: 'arena',
+      locationId: 'cornucopia',
+      text: `Even ${retreating} recoils in terror and retreats into deep space as a cold eclipse swallows Oa!`,
+      involvedIds: [],
+    });
+  }
+
+  const living = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => t && t.alive);
+  const dead = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => t && !t.alive);
+
+  // Save prior alliances so they can be cleanly restored once Nekron falls!
+  const savedTeams: Record<string, (typeof state.teams)[string]> = {};
+  for (const [tid, tm] of Object.entries(state.teams)) {
+    savedTeams[tid] = {
+      ...tm,
+      memberIds: [...tm.memberIds],
+    };
+  }
+  const savedTributeTeamIds: Record<string, string | null> = {};
+  for (const id of state.tributeOrder) {
+    const t = state.tributes[id];
+    if (t) savedTributeTeamIds[id] = t.teamId;
+  }
+  world.preBlackestNightTeams = savedTeams;
+  world.preBlackestNightTributeTeamIds = savedTributeTeamIds;
+
+  // Unite ALL living tributes in the temporary Coalition of Light alliance
+  if (living.length > 0) {
+    const commander =
+      [...living].sort(
+        (a, b) =>
+          (b.comicAlignment === 'hero' ? 3 : 0) +
+          (b.powerLevel ?? 0) -
+          ((a.comicAlignment === 'hero' ? 3 : 0) + (a.powerLevel ?? 0))
+      )[0] ?? living[0];
+    state.teams = {
+      coalition_of_light: {
+        id: 'coalition_of_light',
+        leaderId: commander.id,
+        memberIds: living.map((t) => t.id),
+        location: commander.location,
+        trap: null,
+      },
+    };
+    for (const t of living) {
+      t.teamId = 'coalition_of_light';
+      t.ringCharge = Math.max(t.ringCharge ?? 100, 85); // Emergency surge as rings detect the Blackest Night
+    }
+  }
+
+  // Spawn Nekron at the Central Power Battery Plaza ('cornucopia') — scaled higher for 36+ tribute rosters!
+  const isLargeRoster = state.tributeOrder.length >= 36;
+  const nekronMaxHp = isLargeRoster
+    ? Math.max(18, Math.min(28, Math.round(living.length * 1.15) + 7))
+    : Math.max(8, Math.min(18, Math.round(living.length * 0.78) + 5));
+  world.nekronState = {
+    location: 'cornucopia',
+    hp: nekronMaxHp,
+    maxHp: nekronMaxHp,
+    alive: true,
+    kills: 0,
+    killedNames: [],
+    slayerNames: [],
+  };
+
+  logs.push({
+    id: makeEntryId(),
+    category: 'arena',
+    locationId: 'cornucopia',
+    text: `THE BLACKEST NIGHT RISES!! The sky above Oa fractures into pitch-black void—NEKRON, LORD OF THE UNLIVING (${nekronMaxHp}/${nekronMaxHp} HP), tears out of the ground at ${theme.locationLabels.cornucopia}, driving his obsidian Death Scythe into the plaza!`,
+    involvedIds: [],
+  });
+
+  // Spawn 2–4 Black Lantern Revenants (4–6 for 36+ tribute rosters) in the EXACT location where each tribute died
+  const desiredCount = isLargeRoster
+    ? Math.min(dead.length, Math.max(4, Math.min(6, Math.ceil(living.length / 3))))
+    : Math.min(dead.length, Math.max(2, Math.min(4, Math.ceil(living.length / 4))));
+  const rankedDead = [...dead].sort((a, b) => {
+    const scoreA = collectBlackLanternTargetIds(state, a).length * 3 + (a.powerLevel ?? 0);
+    const scoreB = collectBlackLanternTargetIds(state, b).length * 3 + (b.powerLevel ?? 0);
+    return scoreB - scoreA;
+  });
+  const chosenDead = rankedDead.slice(0, desiredCount);
+  const spawnedBLs = chosenDead.map((d) => createBlackLanternFromDead(state, d));
+  world.blackLanterns = spawnedBLs;
+
+  for (const bl of spawnedBLs) {
+    const primaryTarget = bl.targetIds[0] ? state.tributes[bl.targetIds[0]] : null;
+    const deadObj = state.tributes[bl.tributeId];
+    const targetPhrase = primaryTarget
+      ? `—immediately fixing glowing black eyes on ${primaryTarget.name} (${describeBlackLanternRelationship(deadObj, primaryTarget)})`
+      : '—scanning the arena for living hearts';
+    logs.push({
+      id: makeEntryId(),
+      category: 'arena',
+      locationId: bl.location,
+      text: `“${bl.name.toUpperCase()} OF DISTRICT ${bl.district} — RISE!” A Black Power Ring slams onto ${bl.name}’s corpse in ${theme.locationLabels[bl.location]}, reanimating them as a Black Lantern Revenant${targetPhrase}!`,
+      involvedIds: primaryTarget ? [bl.tributeId, primaryTarget.id] : [bl.tributeId],
+    });
+  }
+
+  logs.push({
+    id: makeEntryId(),
+    category: 'social',
+    locationId: 'cornucopia',
+    text: `COALITION OF LIGHT FORMED! Setting aside every Spectrum war and District grudge, ALL ${living.length} living tributes unite in a temporary arena-wide alliance to destroy the Black Lanterns and vanquish Nekron at ${theme.locationLabels.cornucopia}!`,
+    involvedIds: living.map((t) => t.id),
+  });
+
+  return logs;
+}
+
+/**
+ * Ends Blackest Night and cleanly restores pre-Blackest Night alliances (pruning dead members and 1-person ghost teams).
+ */
+export function endBlackestNightAndRestoreAlliances(state: EngineState): void {
+  const world = ensureComicWorldState(state);
+  world.blackestNightActive = false;
+
+  const savedTeams = world.preBlackestNightTeams ?? {};
+  const savedTeamIds = world.preBlackestNightTributeTeamIds ?? {};
+
+  const restoredTeams: Record<string, (typeof state.teams)[string]> = {};
+  for (const [tid, tm] of Object.entries(savedTeams)) {
+    if (tid === 'coalition_of_light') continue;
+    const aliveMembers = tm.memberIds.filter((mid) => state.tributes[mid]?.alive);
+    if (aliveMembers.length >= 2) {
+      const nextLeader = aliveMembers.includes(tm.leaderId) ? tm.leaderId : aliveMembers[0];
+      restoredTeams[tid] = {
+        ...tm,
+        leaderId: nextLeader,
+        memberIds: aliveMembers,
+        location: state.tributes[nextLeader]?.location ?? tm.location,
+      };
+    }
+  }
+
+  state.teams = restoredTeams;
+  for (const id of state.tributeOrder) {
+    const t = state.tributes[id];
+    if (!t) continue;
+    if (!t.alive) {
+      t.teamId = null;
+      continue;
+    }
+    const prevTid = savedTeamIds[id] ?? null;
+    if (prevTid && restoredTeams[prevTid] && restoredTeams[prevTid].memberIds.includes(id)) {
+      t.teamId = prevTid;
+    } else {
+      t.teamId = null;
+    }
+    if (t.whiteLanternAscended) {
+      t.whiteLanternAscended = false;
+      t.whiteLanternAscendedTurns = 0;
+    }
+  }
+
+  world.preBlackestNightTeams = undefined;
+  world.preBlackestNightTributeTeamIds = undefined;
+}
+

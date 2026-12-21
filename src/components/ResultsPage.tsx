@@ -282,20 +282,22 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   const revenges = page.allRevenges ?? [];
   const trophies = page.allTrophies ?? [];
 
-  const victorHeadline =
-    victors.ids.length === 2
-      ? `Co-Victors: ${victors.names.join(' & ')}`
-      : victors.ids.length === 1
-      ? `Victor: ${victors.names[0]}`
-      : 'No Victor Emerges';
+  const victorHeadline = page.blackLanternCorpsVictory
+    ? 'Black Lantern Corps Victory'
+    : victors.ids.length === 2
+    ? `Co-Victors: ${victors.names.join(' & ')}`
+    : victors.ids.length === 1
+    ? `Victor: ${victors.names[0]}`
+    : 'No Victor Emerges';
 
-  const resultBannerKey =
-    page.godzillaResultBannerKey ??
-    (victors.ids.length === 1
-      ? 'victor_one'
-      : victors.ids.length === 2
-      ? 'victor_two'
-      : 'victor_none');
+  const resultBannerKey = page.blackLanternCorpsVictory
+    ? 'black_lantern_victory'
+    : page.godzillaResultBannerKey ??
+      (victors.ids.length === 1
+        ? 'victor_one'
+        : victors.ids.length === 2
+        ? 'victor_two'
+        : 'victor_none');
 
   const victorSnapshots = useMemo(
     () => page.rosterSnapshot.filter((r) => victors.ids.includes(r.id)),
@@ -563,6 +565,28 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             </span>
             <p className="text-xs sm:text-sm text-[#CBD5E1] leading-relaxed">
               {page.godzillaEpilogueText}
+            </p>
+          </div>
+        )}
+        {page.blackestNightSummary && (
+          <div className="px-6 py-4 bg-[#090B12] border-t border-[#64748B]/40 flex items-start gap-3">
+            <span
+              className={`px-2 py-0.5 rounded border text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 mt-0.5 ${
+                page.blackLanternCorpsVictory
+                  ? 'bg-[#1E293B] border-[#CBD5E1]/60 text-[#F8FAFC]'
+                  : 'bg-[#0F172A] border-[#38BDF8]/50 text-[#BAE6FD]'
+              }`}
+            >
+              {page.blackLanternCorpsVictory ? 'Black Lantern Corps' : 'Blackest Night Report'}
+            </span>
+            <p className="text-xs sm:text-sm text-[#CBD5E1] leading-relaxed">
+              {page.blackLanternCorpsVictory
+                ? `Nekron (${page.blackestNightSummary.nekronKills} reaped) and Black Lantern revenants (${page.blackestNightSummary.blackLanternNames.join(', ') || 'undead horde'} — ${page.blackestNightSummary.blackLanternKills} slain) extinguished every living light on Oa.`
+                : `The Coalition of Light vanquished Nekron${
+                    page.blackestNightSummary.nekronSlayers?.length
+                      ? ` (dealt the final blow by ${page.blackestNightSummary.nekronSlayers.join(', ')})`
+                      : ''
+                  } after enduring ${page.blackestNightSummary.nekronKills} Nekron and ${page.blackestNightSummary.blackLanternKills} Black Lantern casualties (${page.blackestNightSummary.blackLanternNames.join(', ') || 'undead revenants'}).`}
             </p>
           </div>
         )}

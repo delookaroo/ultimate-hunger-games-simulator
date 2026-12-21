@@ -158,9 +158,21 @@ import savannaFinalLionsImg from '../../assets/images/savanna_final_lions_179778
 import savannaFinalVultureSwarmImg from '../../assets/images/savanna_final_vulture_swarm_1797782799673.jpg';
 import savannaFinalHyenaPackImg from '../../assets/images/savanna_final_hyena_pack_1797782799892.jpg';
 
-// Biome #14: Pleistocene Ice-Age Steppe (2 / 14 — Locations 2/4)
+// Biome #14: Pleistocene Ice-Age Steppe (14 / 14 — Locations 4/4, Arena Events 6/6, Finals 4/4 — COMPLETE)
 import iceAgeTuskCircleImg from '../../assets/images/ice_age_tusk_circle_1797782803633.jpg';
 import iceAgeSteppeTaigaImg from '../../assets/images/ice_age_steppe_taiga_1797782800613.jpg';
+import iceAgeGlacierWallImg from '../../assets/images/ice_age_glacier_wall_1797783602593.jpg';
+import iceAgeTarPondImg from '../../assets/images/ice_age_tar_pond_1797783603953.jpg';
+import iceAgeMammothStampedeImg from '../../assets/images/ice_age_mammoth_stampede_1797783605624.jpg';
+import iceAgeGlacierCalvingImg from '../../assets/images/ice_age_glacier_calving_1797783606365.jpg';
+import iceAgeSabertoothAmbushImg from '../../assets/images/ice_age_sabertooth_ambush_1797783607234.jpg';
+import iceAgePolarVortexImg from '../../assets/images/ice_age_polar_vortex_1797783607592.jpg';
+import iceAgeTarThawSinkImg from '../../assets/images/ice_age_tar_thaw_sink_1797784239240.jpg';
+import iceAgeGlacialDamBurstImg from '../../assets/images/ice_age_glacial_dam_burst_1797784240276.jpg';
+import iceAgeClosingGlacierImg from '../../assets/images/ice_age_closing_glacier_1797784242604.jpg';
+import iceAgeDirewolfPackImg from '../../assets/images/ice_age_direwolf_pack_1797784241938.jpg';
+import iceAgeTeratornFlockImg from '../../assets/images/ice_age_teratorn_flock_1797784242745.jpg';
+import iceAgeVolcanicAshWinterImg from '../../assets/images/ice_age_volcanic_ash_winter_1797784244776.jpg';
 
 // Special Exception Biome: The Simpsons: Springfield (14 / 14 — Iconic Cartoon Style: COMPLETE)
 import springfieldTownSquareImg from '../../assets/images/springfield_town_square_1797778701127.jpg';
@@ -177,6 +189,48 @@ import springfieldEpaGlassDomeImg from '../../assets/images/springfield_epa_glas
 import springfieldNuclearMeltdownImg from '../../assets/images/springfield_nuclear_meltdown_1797780042320.jpg';
 import springfieldKangKodosUfoImg from '../../assets/images/springfield_kang_kodos_ufo_1797780046142.jpg';
 import springfieldGiantMascotsImg from '../../assets/images/springfield_giant_mascots_1797780045016.jpg';
+
+// Biome #15: Primeval Dino-Era Caldera (14 / 14 — Locations 4/4, Arena Events 6/6, Finals 4/4 — COMPLETE)
+import jurassicRexSkullMoundImg from '../../assets/images/jurassic_rex_skull_mound_1797785181370.jpg';
+import jurassicFernCanopyImg from '../../assets/images/jurassic_fern_canopy_1797785182185.jpg';
+import jurassicTarFlatsImg from '../../assets/images/jurassic_tar_flats_1797785184257.jpg';
+import jurassicPlesiosaurLagoonImg from '../../assets/images/jurassic_plesiosaur_lagoon_1797785185697.jpg';
+import jurassicRaptorPackHuntImg from '../../assets/images/jurassic_raptor_pack_hunt_1797785187288.jpg';
+import jurassicCompyFrenzyImg from '../../assets/images/jurassic_compy_frenzy_1797785187457.jpg';
+import jurassicSauropodStampedeImg from '../../assets/images/jurassic_sauropod_stampede_1797786297211.jpg';
+import jurassicTarEruptionImg from '../../assets/images/jurassic_tar_eruption_1797786298019.jpg';
+import jurassicMosasaurBreachImg from '../../assets/images/jurassic_mosasaur_breach_1797786301647.jpg';
+import jurassicSulfurBoilImg from '../../assets/images/jurassic_sulfur_boil_1797786299219.jpg';
+import jurassicFinalRexPackImg from '../../assets/images/jurassic_final_rex_pack_1797786301197.jpg';
+import jurassicFinalPterosaurSkyImg from '../../assets/images/jurassic_final_pterosaur_sky_1797786300074.jpg';
+import jurassicFinalMeteorImpactImg from '../../assets/images/jurassic_final_meteor_impact_1797786962281.jpg';
+import jurassicFinalTarFloodImg from '../../assets/images/jurassic_final_tar_flood_1797786965253.jpg';
+
+// Biome #16: Escher's Impossible Mirror Citadel (14 / 14 — Locations 4/4, Arena Events 6/6, Finals 4/4 — COMPLETE)
+import mirrorTessellationHallImg from '../../assets/images/mirror_tessellation_hall_1797786964643.jpg';
+import mirrorPillarColonnadeImg from '../../assets/images/mirror_pillar_colonnade_1797786965778.jpg';
+import mirrorStaircaseAtriumImg from '../../assets/images/mirror_staircase_atrium_1797786965858.jpg';
+import mirrorParadoxWaterfallImg from '../../assets/images/mirror_paradox_waterfall_1797786971870.jpg';
+import mirrorEvShatterImg from '../../assets/images/mirror_ev_shatter_1797788727354.jpg';
+import mirrorEvFogImg from '../../assets/images/mirror_ev_fog_1797788728332.jpg';
+import mirrorEvGravityImg from '../../assets/images/mirror_ev_gravity_1797788728628.jpg';
+import mirrorEvStairsImg from '../../assets/images/mirror_ev_stairs_1797788729981.jpg';
+import mirrorEvDelugeImg from '../../assets/images/mirror_ev_deluge_1797788730777.jpg';
+import mirrorEvMercuryImg from '../../assets/images/mirror_ev_mercury_1797788732747.jpg';
+import mirrorFinTesseractImg from '../../assets/images/mirror_fin_tesseract_1797789305928.jpg';
+import mirrorFinDoublesImg from '../../assets/images/mirror_fin_doubles_1797789306955.jpg';
+import mirrorFinBirdsImg from '../../assets/images/mirror_fin_birds_1797789308167.jpg';
+import mirrorFinFloodImg from '../../assets/images/mirror_fin_flood_1797789309564.jpg';
+
+// Biome #17: Transylvanian Haunted Castle (8 / 14 — Locations 4/4, Arena Events 4/6, Finals 0/4)
+import castleBelfryKeepImg from '../../assets/images/castle_belfry_keep_1797789310547.jpg';
+import castleBlackwoodForestImg from '../../assets/images/castle_blackwood_forest_1797789310842.jpg';
+import castleBattlementsImg from '../../assets/images/castle_battlements_1797790794926.jpg';
+import castleCatacombsImg from '../../assets/images/castle_catacombs_1797790792792.jpg';
+import castleEvWerewolfImg from '../../assets/images/castle_ev_werewolf_1797790796633.jpg';
+import castleEvVampireMistImg from '../../assets/images/castle_ev_vampire_mist_1797790796989.jpg';
+import castleEvFrankensteinImg from '../../assets/images/castle_ev_frankenstein_1797790796791.jpg';
+import castleEvBellDropImg from '../../assets/images/castle_ev_bell_drop_1797790797212.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -341,9 +395,21 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   savanna_final_vulture_swarm: { src: savannaFinalVultureSwarmImg },
   savanna_final_hyena_pack: { src: savannaFinalHyenaPackImg },
 
-  // Pleistocene Ice-Age Steppe — Locations (2/4)
+  // Pleistocene Ice-Age Steppe — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
   mb_ice_age_tusk_circle: { src: iceAgeTuskCircleImg, nightVeilClass: 'bg-[#071426]/50' },
   mb_ice_age_steppe_taiga: { src: iceAgeSteppeTaigaImg, nightVeilClass: 'bg-[#071426]/52' },
+  mb_ice_age_glacier_wall: { src: iceAgeGlacierWallImg, nightVeilClass: 'bg-[#071426]/48' },
+  mb_ice_age_tar_pond: { src: iceAgeTarPondImg, nightVeilClass: 'bg-[#071426]/52' },
+  mb_ice_age_ev_mammoth_stampede: { src: iceAgeMammothStampedeImg },
+  mb_ice_age_ev_glacier_calving: { src: iceAgeGlacierCalvingImg },
+  mb_ice_age_ev_sabertooth_ambush: { src: iceAgeSabertoothAmbushImg },
+  mb_ice_age_ev_ice_age_whiteout: { src: iceAgePolarVortexImg },
+  mb_ice_age_ev_tar_thaw_sink: { src: iceAgeTarThawSinkImg },
+  mb_ice_age_ev_glacial_dam_burst: { src: iceAgeGlacialDamBurstImg },
+  mb_ice_age_fin_ice_sheet_advance: { src: iceAgeClosingGlacierImg },
+  mb_ice_age_fin_direwolf_legion: { src: iceAgeDirewolfPackImg },
+  mb_ice_age_fin_teratorn_flock: { src: iceAgeTeratornFlockImg },
+  mb_ice_age_fin_volcanic_ash_winter: { src: iceAgeVolcanicAshWinterImg },
 
   // The Simpsons: Springfield — Cartoon Show Style (Locations 4/4, Arena Events 6/6, Finals 4/4) — COMPLETE
   mb_springfield_town_square: { src: springfieldTownSquareImg, nightVeilClass: 'bg-[#081326]/52' },
@@ -360,4 +426,46 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_springfield_fin_springfield_meltdown: { src: springfieldNuclearMeltdownImg },
   mb_springfield_fin_kang_kodos: { src: springfieldKangKodosUfoImg },
   mb_springfield_fin_giant_mascots: { src: springfieldGiantMascotsImg },
+
+  // Primeval Dino-Era Caldera — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
+  mb_jurassic_caldera_rex_mound: { src: jurassicRexSkullMoundImg, nightVeilClass: 'bg-[#0C1208]/54' },
+  mb_jurassic_caldera_fern_canopy: { src: jurassicFernCanopyImg, nightVeilClass: 'bg-[#08140B]/54' },
+  mb_jurassic_caldera_tar_flats: { src: jurassicTarFlatsImg, nightVeilClass: 'bg-[#140A06]/54' },
+  mb_jurassic_caldera_dino_lagoon: { src: jurassicPlesiosaurLagoonImg, nightVeilClass: 'bg-[#071418]/52' },
+  mb_jurassic_caldera_ev_raptor_pack_hunt: { src: jurassicRaptorPackHuntImg },
+  mb_jurassic_caldera_ev_compy_frenzy: { src: jurassicCompyFrenzyImg },
+  mb_jurassic_caldera_ev_sauropod_stampede: { src: jurassicSauropodStampedeImg },
+  mb_jurassic_caldera_ev_tar_eruption: { src: jurassicTarEruptionImg },
+  mb_jurassic_caldera_ev_mosasaur_breach: { src: jurassicMosasaurBreachImg },
+  mb_jurassic_caldera_ev_sulfur_boil: { src: jurassicSulfurBoilImg },
+  mb_jurassic_caldera_fin_rex_pack: { src: jurassicFinalRexPackImg },
+  mb_jurassic_caldera_fin_pterosaur_sky: { src: jurassicFinalPterosaurSkyImg },
+  mb_jurassic_caldera_fin_meteor_impact: { src: jurassicFinalMeteorImpactImg },
+  mb_jurassic_caldera_fin_boiling_tar_flood: { src: jurassicFinalTarFloodImg },
+
+  // Escher's Impossible Mirror Citadel — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
+  mb_mirror_citadel_tessellation: { src: mirrorTessellationHallImg, nightVeilClass: 'bg-[#0E0A20]/50' },
+  mb_mirror_citadel_colonnade: { src: mirrorPillarColonnadeImg, nightVeilClass: 'bg-[#0E0A20]/52' },
+  mb_mirror_citadel_staircases: { src: mirrorStaircaseAtriumImg, nightVeilClass: 'bg-[#0E0A20]/52' },
+  mb_mirror_citadel_waterfall: { src: mirrorParadoxWaterfallImg, nightVeilClass: 'bg-[#0E0A20]/48' },
+  mb_mirror_citadel_ev_mirror_shatter: { src: mirrorEvShatterImg },
+  mb_mirror_citadel_ev_illusion_fog: { src: mirrorEvFogImg },
+  mb_mirror_citadel_ev_gravity_flip: { src: mirrorEvGravityImg },
+  mb_mirror_citadel_ev_stair_shift: { src: mirrorEvStairsImg },
+  mb_mirror_citadel_ev_paradox_deluge: { src: mirrorEvDelugeImg },
+  mb_mirror_citadel_ev_quicksilver_arc: { src: mirrorEvMercuryImg },
+  mb_mirror_citadel_fin_tesseract_fold: { src: mirrorFinTesseractImg },
+  mb_mirror_citadel_fin_mirror_doubles: { src: mirrorFinDoublesImg },
+  mb_mirror_citadel_fin_origami_flock: { src: mirrorFinBirdsImg },
+  mb_mirror_citadel_fin_quicksilver_tide: { src: mirrorFinFloodImg },
+
+  // Transylvanian Haunted Castle — Locations (4/4), Arena Events (4/6), Finals (0/4)
+  mb_haunted_castle_belfry: { src: castleBelfryKeepImg, nightVeilClass: 'bg-[#12060D]/52' },
+  mb_haunted_castle_blackwood: { src: castleBlackwoodForestImg, nightVeilClass: 'bg-[#0E0614]/54' },
+  mb_haunted_castle_battlements: { src: castleBattlementsImg, nightVeilClass: 'bg-[#0A0816]/52' },
+  mb_haunted_castle_catacombs: { src: castleCatacombsImg, nightVeilClass: 'bg-[#071112]/54' },
+  mb_haunted_castle_ev_werewolf_pack: { src: castleEvWerewolfImg },
+  mb_haunted_castle_ev_vampire_mist: { src: castleEvVampireMistImg },
+  mb_haunted_castle_ev_frankenstein_storm: { src: castleEvFrankensteinImg },
+  mb_haunted_castle_ev_clocktower_gears: { src: castleEvBellDropImg },
 };

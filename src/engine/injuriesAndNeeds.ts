@@ -33,6 +33,7 @@ import {
 import {
   handleComicDeathHook,
   tryComicArtifactPreventDeath,
+  tryGothamNoKillArkhamCapture,
 } from './comicSystems';
 import {
   cap,
@@ -1731,7 +1732,13 @@ export function killTribute(
     return;
   }
 
-  const formattedCause = cap(causeOfDeath);
+  const arkhamCapture = tryGothamNoKillArkhamCapture(state, victim, killerId);
+  if (arkhamCapture) {
+    skipKillerInsanity = true;
+  }
+
+  const effectiveCauseOfDeath = arkhamCapture ? arkhamCapture.causeOfDeath : causeOfDeath;
+  const formattedCause = cap(effectiveCauseOfDeath);
   victim.alive = false;
   victim.pendingCriticalDeath = false;
   victim.pendingCriticalDeathIsSuicide = false;
@@ -1741,7 +1748,7 @@ export function killTribute(
   victim.causeOfDeath = formattedCause;
   victim.deathPhaseLabel = phaseLabel;
   victim.killedById = killerId ?? null;
-  victim.bodyInaccessible = isBodyInaccessibleFromCause(causeOfDeath);
+  victim.bodyInaccessible = arkhamCapture ? true : isBodyInaccessibleFromCause(effectiveCauseOfDeath);
 
   const killerName = killerId ? (state.tributes[killerId]?.name ?? null) : null;
   const record: DeathRecord = {
@@ -1840,6 +1847,12 @@ export function killTribute(
       entry.involvedIds?.includes(victim.id) ||
       entry.text.includes(victim.name);
     if (!mentionsVictim) continue;
+    if (arkhamCapture) {
+      const locLabel = getArenaTheme(state.config.arenaThemeId).locationLabels[victim.location];
+      const vp = getPronouns(victim);
+      entry.text = `NO-KILL CODE — ARKHAM CONTAINMENT! Mid-clash in ${locLabel}, ${arkhamCapture.captorName} pulls the lethal strike at the last second, subdues ${victim.name} non-lethally, and locks ${vp.obj} inside a reinforced cell at Arkham Asylum! (Arkham Breakout Meter: ${arkhamCapture.breakoutMeter}%)`;
+      entry.locationId = victim.location;
+    }
     if (!entry.diedIds) entry.diedIds = [];
     if (!entry.diedIds.includes(victim.id)) {
       entry.diedIds.push(victim.id);
@@ -6071,6 +6084,8 @@ export function planNightDonation(
             ? 'a Mutant X-Gene Catalyst Vial (+1 Power Lv)'
             : spMode === 'spiderman'
             ? 'an Oscorp Bio-Enhancer Serum (+1 Power Lv)'
+            : spMode === 'green_lantern'
+            ? 'an Oa Portable Power Battery (+1 Ring Power Lv)'
             : spMode === 'dragon_rider'
             ? 'an Enchanted Draconic War-Brew (+1 Dragon Bond Lv)'
             : 'a Power Catalyst Ampoule (+1 Power Lv)';

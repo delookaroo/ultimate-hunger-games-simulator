@@ -279,6 +279,9 @@ export function buildSingleTributeSnapshot(
         ? state.tributes[t.discoveredWeaknessTargetId].name
         : null,
     discoveredWeaknessLabel: t.discoveredWeaknessLabel ?? null,
+    ringCharge: t.ringCharge,
+    blueHopeOvercharged: Boolean(t.blueHopeOvercharged),
+    emotionalEntityName: t.emotionalEntityName ?? null,
     biomeState: t.biomeState ? { ...t.biomeState } : undefined,
     biomeTags: t.biomeTags ? [...t.biomeTags] : undefined,
     bloodOathPartnerName:

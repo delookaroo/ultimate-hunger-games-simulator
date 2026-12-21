@@ -118,6 +118,8 @@ type BannerKind =
   | 'godzilla_res_spacegodzilla'
   | 'godzilla_res_oxygen'
   | 'godzilla_res_ocean'
+  | 'blackest_night_rising'
+  | 'black_lantern_victory'
   | 'cornucopia_day'
   | 'cornucopia_night'
   | 'forest_day'
@@ -198,6 +200,8 @@ const DIRECT_BANNER_KEYS: ReadonlySet<string> = new Set<string>([
   'godzilla_res_spacegodzilla',
   'godzilla_res_oxygen',
   'godzilla_res_ocean',
+  'blackest_night_rising',
+  'black_lantern_victory',
   'fire_storm',
   'monkey_mutts',
   'acidic_fog',
@@ -271,6 +275,12 @@ function resolveBannerKind(page: SimulationPage): BannerKind {
   // Direct Godzilla Kaiju event banner resolution (arrivals, clashes, rampage)
   if (eventKey.startsWith('mb_godzilla_tokyo_') || eventKey.startsWith('godzilla_tokyo_')) {
     return eventKey as BannerKind;
+  }
+  if (eventKey === 'blackest_night_rising' || titleLower.includes('the blackest night rising')) {
+    return 'blackest_night_rising';
+  }
+  if (eventKey === 'black_lantern_victory') {
+    return 'black_lantern_victory';
   }
 
   if (page.kind === 'event' || page.kind === 'final_event') {
@@ -580,6 +590,153 @@ function renderBannerGraphic(
       return <PhotoBanner src={classicBirdsImg} alt={alt} />;
     case 'blizzard':
       return <PhotoBanner src={classicBlizzardImg} alt={alt} />;
+    case 'blackest_night_rising':
+      return (
+        <svg
+          viewBox="0 0 1200 420"
+          preserveAspectRatio="xMidYMid slice"
+          className="w-full h-full object-cover select-none"
+          role="img"
+          aria-label={alt}
+        >
+          <defs>
+            <radialGradient id="bnSky" cx="50%" cy="32%" r="72%">
+              <stop offset="0%" stopColor="#1E293B" />
+              <stop offset="38%" stopColor="#090D16" />
+              <stop offset="100%" stopColor="#020308" />
+            </radialGradient>
+            <radialGradient id="bnEclipse" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#000000" />
+              <stop offset="72%" stopColor="#05070D" />
+              <stop offset="88%" stopColor="#94A3B8" stopOpacity="0.85" />
+              <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id="bnPlaza" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0F172A" />
+              <stop offset="100%" stopColor="#020409" />
+            </linearGradient>
+            <filter id="bnGlow">
+              <feGaussianBlur stdDeviation="5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <rect width="1200" height="420" fill="url(#bnSky)" />
+          {/* Fractured obsidian sky rift & eclipsed Oan moon */}
+          <circle cx="600" cy="145" r="118" fill="url(#bnEclipse)" />
+          <circle cx="600" cy="145" r="88" fill="#03050A" stroke="#CBD5E1" strokeWidth="2.5" opacity="0.9" />
+          {/* Black Lantern Corps emblem blazing inside the eclipse */}
+          <g transform="translate(600,145)" filter="url(#bnGlow)">
+            <polygon points="-46,-30 46,-30 0,52" fill="none" stroke="#E2E8F0" strokeWidth="5.5" />
+            <line x1="-54" y1="-44" x2="54" y2="-44" stroke="#E2E8F0" strokeWidth="5.5" />
+            <line x1="-30" y1="-44" x2="-30" y2="-62" stroke="#E2E8F0" strokeWidth="4.5" />
+            <line x1="-10" y1="-44" x2="-10" y2="-66" stroke="#E2E8F0" strokeWidth="4.5" />
+            <line x1="10" y1="-44" x2="10" y2="-66" stroke="#E2E8F0" strokeWidth="4.5" />
+            <line x1="30" y1="-44" x2="30" y2="-62" stroke="#E2E8F0" strokeWidth="4.5" />
+            <circle cx="0" cy="54" r="7" fill="#E2E8F0" />
+          </g>
+          {/* Spectrum Coalition beams converging from all 7 hues toward the Central Battery */}
+          <g opacity="0.65" filter="url(#bnGlow)">
+            <line x1="40" y1="395" x2="545" y2="235" stroke="#22C55E" strokeWidth="4" />
+            <line x1="130" y1="410" x2="560" y2="245" stroke="#38BDF8" strokeWidth="3.5" />
+            <line x1="250" y1="415" x2="575" y2="255" stroke="#FACC15" strokeWidth="3" />
+            <line x1="1160" y1="395" x2="655" y2="235" stroke="#EF4444" strokeWidth="4" />
+            <line x1="1070" y1="410" x2="640" y2="245" stroke="#A855F7" strokeWidth="3.5" />
+            <line x1="950" y1="415" x2="625" y2="255" stroke="#F97316" strokeWidth="3" />
+          </g>
+          {/* Oa Citadel spires & fractured Central Power Battery */}
+          <polygon points="0,420 0,295 140,260 220,310 380,275 495,315 600,295 705,315 820,275 980,310 1060,260 1200,295 1200,420" fill="url(#bnPlaza)" />
+          {/* Nekron silhouette & obsidian Death Scythe at Cornucopia */}
+          <g transform="translate(600,290)">
+            <path d="M-38,110 L-22,22 L0,-26 L22,22 L38,110 Z" fill="#05070D" stroke="#64748B" strokeWidth="2" />
+            <path d="M-16,-14 L0,-34 L16,-14 L10,8 L-10,8 Z" fill="#0F172A" stroke="#CBD5E1" strokeWidth="1.5" />
+            <circle cx="-5" cy="-14" r="2.2" fill="#E2E8F0" />
+            <circle cx="5" cy="-14" r="2.2" fill="#E2E8F0" />
+            {/* Scythe shaft and crescent blade */}
+            <line x1="34" y1="105" x2="62" y2="-56" stroke="#94A3B8" strokeWidth="4" />
+            <path d="M60,-54 C96,-72 130,-48 136,-10 C112,-34 84,-40 58,-34 Z" fill="#CBD5E1" opacity="0.92" />
+          </g>
+          {/* Swarming Black Power Rings ascending from outer sectors */}
+          {[
+            { x: 185, y: 170 }, { x: 270, y: 225 }, { x: 355, y: 140 },
+            { x: 845, y: 145 }, { x: 930, y: 220 }, { x: 1020, y: 165 },
+          ].map((pt, idx) => (
+            <g key={idx} transform={`translate(${pt.x},${pt.y})`} opacity="0.88">
+              <circle r="11" fill="#020409" stroke="#E2E8F0" strokeWidth="2.4" />
+              <line x1="0" y1="14" x2="0" y2="56" stroke="#94A3B8" strokeWidth="1.5" strokeDasharray="3 4" opacity="0.6" />
+            </g>
+          ))}
+        </svg>
+      );
+    case 'black_lantern_victory':
+      return (
+        <svg
+          viewBox="0 0 1200 420"
+          preserveAspectRatio="xMidYMid slice"
+          className="w-full h-full object-cover select-none"
+          role="img"
+          aria-label={alt}
+        >
+          <defs>
+            <radialGradient id="blvVoid" cx="50%" cy="38%" r="72%">
+              <stop offset="0%" stopColor="#1E1B4B" stopOpacity="0.65" />
+              <stop offset="45%" stopColor="#070910" />
+              <stop offset="100%" stopColor="#000000" />
+            </radialGradient>
+            <radialGradient id="blvHalo" cx="50%" cy="46%" r="36%">
+              <stop offset="0%" stopColor="#E2E8F0" stopOpacity="0.32" />
+              <stop offset="55%" stopColor="#475569" stopOpacity="0.14" />
+              <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+            </radialGradient>
+            <filter id="blvGlow">
+              <feGaussianBlur stdDeviation="6" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <rect width="1200" height="420" fill="url(#blvVoid)" />
+          <rect width="1200" height="420" fill="url(#blvHalo)" />
+          {/* Extinguished shards of the Oan Central Power Battery */}
+          <g fill="#0A0E17" stroke="#334155" strokeWidth="1.5" opacity="0.9">
+            <polygon points="120,420 190,260 250,420" />
+            <polygon points="950,420 1015,250 1085,420" />
+            <polygon points="340,420 390,315 445,420" />
+            <polygon points="755,420 810,315 860,420" />
+          </g>
+          {/* Monumental Black Lantern Corps Emblem dominating the silent sky */}
+          <g transform="translate(600,190)" filter="url(#blvGlow)">
+            <circle r="118" fill="#03050A" fillOpacity="0.86" stroke="#CBD5E1" strokeWidth="4" />
+            <circle r="102" fill="none" stroke="#64748B" strokeWidth="1.5" strokeDasharray="6 6" />
+            <polygon points="-58,-28 58,-28 0,72" fill="none" stroke="#F8FAFC" strokeWidth="7" />
+            <line x1="-68" y1="-44" x2="68" y2="-44" stroke="#F8FAFC" strokeWidth="7" />
+            <line x1="-42" y1="-44" x2="-42" y2="-70" stroke="#F8FAFC" strokeWidth="6" />
+            <line x1="-14" y1="-44" x2="-14" y2="-76" stroke="#F8FAFC" strokeWidth="6" />
+            <line x1="14" y1="-44" x2="14" y2="-76" stroke="#F8FAFC" strokeWidth="6" />
+            <line x1="42" y1="-44" x2="42" y2="-70" stroke="#F8FAFC" strokeWidth="6" />
+            <circle cx="0" cy="76" r="9" fill="#F8FAFC" />
+          </g>
+          {/* Crossed obsidian scythes flanking the fallen plaza */}
+          <g stroke="#94A3B8" strokeWidth="3.5" fill="none" opacity="0.72">
+            <path d="M355,355 L465,125 C430,105 388,118 372,154" />
+            <path d="M845,355 L735,125 C770,105 812,118 828,154" />
+          </g>
+          {/* Drifting ash & dead spectrum sparks */}
+          {[140, 260, 410, 520, 680, 790, 940, 1060].map((x, i) => (
+            <circle
+              key={x}
+              cx={x}
+              cy={80 + ((i * 53) % 240)}
+              r={2 + (i % 3)}
+              fill="#CBD5E1"
+              opacity={0.35 + (i % 4) * 0.12}
+            />
+          ))}
+        </svg>
+      );
     default: {
       if (bannerStyle === 'realistic') {
         const realisticEntry = REALISTIC_BIOME_BANNER_MAP[kind];

@@ -1942,7 +1942,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                               backgroundColor: isRandomSelected ? '#D4AF37' : activeBiomeDef.accentHex,
                             }}
                           />
-                          <h2 className="text-lg font-bold text-[#F8FAFC] truncate">
+                          <h2 className="text-lg font-bold text-[#F8FAFC] leading-snug break-words">
                             {isRandomSelected ? 'Random Arena Biome' : activeBiomeDef.name}
                           </h2>
                           {!isRandomSelected && (

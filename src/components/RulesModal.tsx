@@ -12,6 +12,11 @@ import {
   GODZILLA_GUEST_KAIJU,
   getBiomeSuperpowerPool,
 } from '../engine/specialBiomeSystems';
+import {
+  COMIC_ARTIFACTS,
+  COMIC_CRISIS_BOSSES,
+  getComicUniverseForTheme,
+} from '../engine/comicSystems';
 import { ARMORS, ArenaThemeId, WEAPONS } from '../engine/types';
 import { AssetGalleryTab } from './AssetGalleryTab';
 
@@ -596,6 +601,84 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                   </div>
                 </div>
               )}
+
+              {/* Superhero Biomes Dedicated Roaming Crisis Bosses & Iconic Relics Box */}
+              {(() => {
+                const comicUniverse = getComicUniverseForTheme(selectedBiomeId);
+                if (!comicUniverse) return null;
+                const bosses = COMIC_CRISIS_BOSSES.filter((b) => b.universe === comicUniverse);
+                const artifacts = COMIC_ARTIFACTS.filter((a) => a.universe === comicUniverse);
+                return (
+                  <div className="rounded-xl border border-[#F43F5E]/40 bg-[#170E14] p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-sm font-bold text-[#FDA4AF]">
+                        <Flame className="w-4 h-4 text-[#F43F5E] shrink-0" />
+                        <span>Roaming Crisis Bosses &amp; Iconic Relics</span>
+                      </div>
+                      <span className="text-[11px] font-mono tabular-nums text-[#94A3B8]">
+                        {bosses.length} Crisis Bosses · {artifacts.length} Contested Relics
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-[#CBD5E1] leading-relaxed">
+                      Mid-game Crisis Bosses descend into outer sectors and patrol live on the Arena Map. Tributes sharing a sector with an active Crisis Boss can clash against it—and even bitter rivals can rally together to topple it for a permanent <strong className="text-[#FDE68A]">+2 Power Surge</strong> and a spot on the Results screen Crisis Boss report.
+                    </p>
+
+                    {/* Crisis Boss Roster */}
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FDA4AF]">
+                        Possible Roaming Crisis Bosses ({bosses.length})
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                        {bosses.map((boss) => (
+                          <div
+                            key={boss.id}
+                            className="rounded-lg border border-[#3B1F2B] bg-[#0F1419]/90 p-2.5 space-y-0.5"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-xs font-bold text-[#F8FAFC] leading-snug">
+                                {boss.name}
+                              </span>
+                              <span className="text-[10px] font-mono tabular-nums text-[#FCA5A5] shrink-0">
+                                {boss.maxHp} HP
+                              </span>
+                            </div>
+                            <div className="text-[10px] font-mono text-[#FB7185]">{boss.title}</div>
+                            <p className="text-[11px] text-[#94A3B8] leading-snug pt-0.5">
+                              Threat: {boss.killCause}.
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Iconic Relics Roster */}
+                    <div className="space-y-1.5 pt-2 border-t border-white/10">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
+                        Contested Iconic Relics ({artifacts.length})
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {artifacts.map((art) => (
+                          <div
+                            key={art.id}
+                            className="rounded-lg border border-[#D4AF37]/30 bg-[#0F1419]/90 p-2.5 space-y-0.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-[#FDE68A]">{art.name}</span>
+                              <span className="text-[10px] font-mono tabular-nums text-[#38BDF8] shrink-0">
+                                +{art.combatBonus.toFixed(1)} Combat
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#CBD5E1] leading-snug">
+                              {art.shortDesc}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Godzilla Biome Dedicated Kaiju Roster Box */}
               {selectedBiomeId === 'godzilla_tokyo' && (

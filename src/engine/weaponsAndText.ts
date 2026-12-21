@@ -281,7 +281,11 @@ export function getCombatScore(t: TributeState): number {
   const comicArtifactBonus = getComicArtifactCombatBonus(t);
   const comicTributeBonus = getComicTributeCombatBonus(
     t,
-    Boolean(activeDragonCombatEnv.isThunderstorm)
+    Boolean(activeDragonCombatEnv.isThunderstorm || activeCombatHudsonGale),
+    activeCombatThemeId === 'spiderman_nyc' || activeCombatThemeId === 'batman_gotham',
+    activeLanternDecreeId,
+    activeCombatNightPhase,
+    activeCombatThemeId === 'batman_gotham'
   );
   const biomeSystemBonus = getBiomeCombatBonus(t);
   let evolvingTraitsBonus = 0;
@@ -429,8 +433,22 @@ export function setActiveCombatNightPhase(isNight: boolean): void {
   activeCombatNightPhase = isNight;
 }
 
+let activeCombatThemeId: string | undefined;
+let activeCombatHudsonGale = false;
+let activeLanternDecreeId: string | null = null;
+
 export function setActiveDragonCombatEnv(env: DragonCombatEnvContext): void {
   activeDragonCombatEnv = env;
+}
+
+export function setActiveComicCombatContext(
+  themeId: string | undefined,
+  isHudsonGale: boolean,
+  lanternDecreeId: string | null = null
+): void {
+  activeCombatThemeId = themeId;
+  activeCombatHudsonGale = isHudsonGale;
+  activeLanternDecreeId = lanternDecreeId;
 }
 
 export function getBaseEffectiveMorality(t: TributeState): Morality {
