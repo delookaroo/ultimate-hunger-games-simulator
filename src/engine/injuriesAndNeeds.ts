@@ -1849,15 +1849,13 @@ export function killTribute(
   state.deathsThisCycle.push(record);
 
   // Arctic Horror Station: if an unexposed Thing is killed, it is no longer an active infiltrator!
+  // Do NOT retroactively mark human victims killed/torn apart by a Thing as assimilated Things.
   const killerTribute = killerId ? state.tributes[killerId] ?? null : null;
   if (victim.isAssimilatedThing) {
     victim.isInfiltratorThing = false;
-  } else if (
-    isThingCausedDeath(state.config.arenaThemeId ?? 'classic', formattedCause, killerTribute)
-  ) {
-    victim.isAssimilatedThing = true;
-    victim.thingRevealed = true;
-    victim.isInfiltratorThing = false;
+  }
+  if (victim.biomeState?.haloOffhandWeaponId) {
+    victim.biomeState.haloOffhandWeaponId = null;
   }
 
   // Deep Biome Death Hooks (One Ring drop, Borg/Flood/Walker conversion, Bounties, Killstreaks, Hades Bargain)

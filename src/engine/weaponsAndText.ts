@@ -1920,7 +1920,89 @@ export function generateKillBlowMessage(
 
   // Vivid fallback templates for biome-specific weapons based on damage type & style
   if (pool.length === 0) {
-    if (weapon.style === 'thrown') {
+    const isFlamer = weapon.id === 'halo_flamethrower' || /flamethrower/i.test(weapon.name);
+    const isExplosive =
+      weapon.style === 'ranged' &&
+      (/rocket|fuel rod|grenade launcher|brute shot|missile pod|plasma launcher|concussion/i.test(
+        weapon.name
+      ) ||
+        weapon.id === 'halo_fuel_rod_gun' ||
+        weapon.id === 'halo_rocket_launcher' ||
+        weapon.id === 'halo_brute_shot' ||
+        weapon.id === 'halo_grenade_launcher' ||
+        weapon.id === 'halo_plasma_launcher' ||
+        weapon.id === 'halo_missile_pod' ||
+        weapon.id === 'halo_concussion_rifle');
+    const isBeamOrPlasma =
+      weapon.style === 'ranged' &&
+      (/plasma|laser|beam|focus rifle|needler|needle rifle|spiker/i.test(weapon.name) ||
+        weapon.id === 'halo_spartan_laser' ||
+        weapon.id === 'halo_sentinel_beam' ||
+        weapon.id === 'halo_eliminator_beam' ||
+        weapon.id === 'halo_beam_rifle' ||
+        weapon.id === 'halo_focus_rifle');
+
+    if (isFlamer) {
+      pool = toTagged([
+        [
+          `${a} unleashes a roaring torrent of white-hot napalm from ${wepPhrase}, incinerating ${vName} on the spot.`,
+          `incinerated by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} engulfs ${vName} in liquid flame from ${wepPhrase}, burning ${vp.obj} to ash.`,
+          `burned alive by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} sweeps a blazing jet from ${wepPhrase} across ${vName}, ending the fight in scorching fire.`,
+          `torched to death by ${a}'s ${wepName}`,
+        ],
+      ]);
+    } else if (isExplosive) {
+      pool = toTagged([
+        [
+          `${a} fires a direct salvo from ${wepPhrase}, detonating right at ${vName}'s feet and blowing ${vp.obj} apart.`,
+          `blown apart by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} locks on with ${wepPhrase} and obliterates ${vName} in a concussive blast of fire and shrapnel.`,
+          `obliterated by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} launches an explosive round from ${wepPhrase} straight into ${vName}'s chest, killing ${vp.obj} instantly.`,
+          `blasted to pieces by ${a}'s ${wepName}`,
+        ],
+      ]);
+    } else if (isBeamOrPlasma) {
+      pool = toTagged([
+        [
+          `${a} sears straight through ${vName}'s armor with a lethal burst from ${wepPhrase}, dropping ${vp.obj} dead.`,
+          `vaporized by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} pours superheated fire from ${wepPhrase} into ${vName}, cutting ${vp.obj} down in a flash of energy.`,
+          `gunned down by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} scores a direct energy strike with ${wepPhrase}, scorching through ${vName}'s chest and killing ${vp.obj} immediately.`,
+          `eliminated by ${a}'s ${wepName}`,
+        ],
+      ]);
+    } else if (weapon.style === 'ranged') {
+      pool = toTagged([
+        [
+          `${a} opens fire with ${wepPhrase}, riddling ${vName} with a lethal burst and dropping ${vp.obj} dead.`,
+          `gunned down by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} lines up a clean shot with ${wepPhrase} and puts a fatal round straight through ${vName}.`,
+          `shot dead by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} catches ${vName} out of cover and shreds ${vp.obj} with sustained fire from ${wepPhrase}.`,
+          `killed by gunfire from ${a}'s ${wepName}`,
+        ],
+      ]);
+    } else if (weapon.style === 'thrown') {
       pool = toTagged([
         [
           `${a} whips ${wepPhrase} through the air, catching ${vName} cleanly in the chest and dropping ${vp.obj} dead.`,
@@ -2549,21 +2631,41 @@ export function generateWoundMessage(
 
   const options = templates[weapon.id]?.[zone];
   const wepLower = weapon.name.toLowerCase();
-  const fallbackPool =
-    weapon.damageType === 'blunt'
-      ? [
-          `${a} smashes ${ap.poss} ${wepLower} into ${vName}'s ${partLabel}, leaving a ${woundType}.`,
-          `${a} lands a heavy strike against ${vName}'s ${partLabel} with ${ap.poss} ${wepLower}, fracturing it.`,
-        ]
-      : weapon.damageType === 'slash'
-      ? [
-          `${a} slashes a ${woundType} across ${vName}'s ${partLabel} with ${ap.poss} ${wepLower}.`,
-          `${a} carves deeply into ${vName}'s ${partLabel} with a fierce sweep of ${ap.poss} ${wepLower}.`,
-        ]
-      : [
-          `${a} drives ${ap.poss} ${wepLower} into ${vName}'s ${partLabel}, leaving a ${woundType}.`,
-          `${a} punctures ${vName}'s ${partLabel} with a sharp thrust of ${ap.poss} ${wepLower}.`,
-        ];
+  const isExplosive =
+    weapon.style === 'ranged' &&
+    /rocket|fuel rod|grenade launcher|brute shot|missile pod|plasma launcher|concussion/i.test(weapon.name);
+  const isBeamOrPlasma =
+    weapon.style === 'ranged' &&
+    /plasma|laser|beam|focus rifle|needler|needle rifle|spiker|flamethrower/i.test(weapon.name);
+  const fallbackPool = isExplosive
+    ? [
+        `${a} blasts ${vName}'s ${partLabel} with splash shrapnel from ${ap.poss} ${wepLower}, leaving a ${woundType}.`,
+        `${a} clips ${vName}'s ${partLabel} with a concussive round from ${ap.poss} ${wepLower}.`,
+      ]
+    : isBeamOrPlasma
+    ? [
+        `${a} sears ${vName}'s ${partLabel} with superheated fire from ${ap.poss} ${wepLower}, inflicting a ${woundType}.`,
+        `${a} scorches across ${vName}'s ${partLabel} with a burst from ${ap.poss} ${wepLower}.`,
+      ]
+    : weapon.style === 'ranged'
+    ? [
+        `${a} shoots ${vName} in the ${partLabel} with ${ap.poss} ${wepLower}, leaving a ${woundType}.`,
+        `${a} tags ${vName}'s ${partLabel} with a burst from ${ap.poss} ${wepLower}.`,
+      ]
+    : weapon.damageType === 'blunt'
+    ? [
+        `${a} smashes ${ap.poss} ${wepLower} into ${vName}'s ${partLabel}, leaving a ${woundType}.`,
+        `${a} lands a heavy strike against ${vName}'s ${partLabel} with ${ap.poss} ${wepLower}, fracturing it.`,
+      ]
+    : weapon.damageType === 'slash'
+    ? [
+        `${a} slashes a ${woundType} across ${vName}'s ${partLabel} with ${ap.poss} ${wepLower}.`,
+        `${a} carves deeply into ${vName}'s ${partLabel} with a fierce sweep of ${ap.poss} ${wepLower}.`,
+      ]
+    : [
+        `${a} drives ${ap.poss} ${wepLower} into ${vName}'s ${partLabel}, leaving a ${woundType}.`,
+        `${a} punctures ${vName}'s ${partLabel} with a sharp thrust of ${ap.poss} ${wepLower}.`,
+      ];
 
   const message = options ? pickRandom(options) : pickRandom(fallbackPool);
 

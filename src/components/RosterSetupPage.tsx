@@ -61,6 +61,7 @@ import {
   CapitolBountyOdds,
   Courage,
   CustomStartingTeam,
+  HaloSkullId,
   Morality,
   PreGameRelation,
   PreGameRelationType,
@@ -75,6 +76,7 @@ import {
   getDefaultTeamSizeCap,
   getDefaultWeaponSpawns,
 } from '../engine/types';
+import { HALO_SKULL_LIST } from '../engine/haloCatalog';
 import {
   SEASON_SORT_COLUMNS,
   SeasonSortKey,
@@ -2008,6 +2010,92 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                         </button>
                       </div>
                     </div>
+
+                    {/* Halo Skulls Selector (Active when Halo: Installation 04 is selected) */}
+                    {!isRandomSelected && activeBiomeId === 'halo_ring' && (() => {
+                      const activeSkulls: HaloSkullId[] = simConfig.haloSkulls ?? [];
+                      const toggleSkull = (id: HaloSkullId) => {
+                        const next = activeSkulls.includes(id)
+                          ? activeSkulls.filter((s) => s !== id)
+                          : [...activeSkulls, id];
+                        onChangeSimConfig({ ...simConfig, haloSkulls: next });
+                      };
+                      const allActive = activeSkulls.length === HALO_SKULL_LIST.length;
+                      return (
+                        <div className="rounded-xl bg-[#0F1419] border border-[#38BDF8]/40 p-3.5 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <Sparkles className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                              <span className="text-xs font-bold text-[#F8FAFC]">
+                                Halo Skulls (Game Modifiers)
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[10px] font-mono tabular-nums text-[#7DD3FC]">
+                                {activeSkulls.length}/{HALO_SKULL_LIST.length} Active
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeSimConfig({
+                                    ...simConfig,
+                                    haloSkulls: allActive
+                                      ? []
+                                      : HALO_SKULL_LIST.map((s) => s.id),
+                                  })
+                                }
+                                className="px-2.5 py-1 rounded-md text-[11px] font-medium bg-[#181F26] border border-[#2A3441] text-[#CBD5E1] hover:border-[#38BDF8]/60 transition-colors cursor-pointer"
+                              >
+                                {allActive ? 'Clear All' : 'Activate All (LASO)'}
+                              </button>
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                            {HALO_SKULL_LIST.map((skull) => {
+                              const enabled = activeSkulls.includes(skull.id);
+                              const toneBadge =
+                                skull.tone === 'fun'
+                                  ? 'text-[#FDE68A]'
+                                  : skull.tone === 'combat'
+                                  ? 'text-[#7DD3FC]'
+                                  : 'text-[#FCA5A5]';
+                              return (
+                                <button
+                                  key={skull.id}
+                                  type="button"
+                                  onClick={() => toggleSkull(skull.id)}
+                                  aria-pressed={enabled}
+                                  className={`text-left p-2.5 rounded-lg border transition-colors cursor-pointer space-y-1 ${
+                                    enabled
+                                      ? 'bg-[#38BDF8]/15 border-[#38BDF8] shadow-sm'
+                                      : 'bg-[#181F26] border-[#2A3441] hover:border-[#38BDF8]/50'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-1.5">
+                                    <span className="text-xs font-bold text-[#F8FAFC]">
+                                      {skull.name}
+                                    </span>
+                                    <span
+                                      className={`text-[9.5px] font-mono font-bold uppercase ${
+                                        enabled ? 'text-[#38BDF8]' : 'text-[#64748B]'
+                                      }`}
+                                    >
+                                      {enabled ? 'ON' : 'OFF'}
+                                    </span>
+                                  </div>
+                                  <div className={`text-[10px] font-semibold ${toneBadge}`}>
+                                    {skull.tagline}
+                                  </div>
+                                  <div className="text-[10.5px] text-[#94A3B8] leading-snug">
+                                    {skull.description}
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* Pinned Favorites & Recently Played Quick Strip */}
                     {(favDefs.length > 0 || recentDefs.length > 0) && (

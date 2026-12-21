@@ -302,7 +302,7 @@ import egyptFinAnubisLegionImg from '../../assets/images/egypt_fin_anubis_legion
 import egyptFinSinkingSandImg from '../../assets/images/egypt_fin_sinking_sand_1797860361940.jpg';
 import egyptFinHorusHawksImg from '../../assets/images/egypt_fin_horus_hawks_1797860365282.jpg';
 
-// Biome #22: Mystical Jade Peaks of China (10 / 14 — Locations 4/4, Arena Events 6/6, Finals 0/4)
+// Biome #22: Mystical Jade Peaks of China (14 / 14 — COMPLETE: Locations 4/4, Arena Events 6/6, Finals 4/4)
 import chinaCrimsonPagodaImg from '../../assets/images/china_crimson_pagoda_1797860363284.jpg';
 import chinaBambooSeaImg from '../../assets/images/china_bamboo_sea_1797860366069.jpg';
 import chinaTerracottaCliffsImg from '../../assets/images/china_terracotta_cliffs_1797860366084.jpg';
@@ -313,6 +313,14 @@ import chinaEvTerracottaMarchImg from '../../assets/images/china_terracotta_marc
 import chinaEvKarstRockslideImg from '../../assets/images/china_karst_rockslide_1797862566232.jpg';
 import chinaEvDragonLightningImg from '../../assets/images/china_dragon_lightning_1797862567403.jpg';
 import chinaEvKoiWhirlpoolImg from '../../assets/images/china_koi_whirlpool_1797862567901.jpg';
+import chinaFinPhoenixFlockImg from '../../assets/images/china_fin_phoenix_flock_1797863609867.jpg';
+import chinaFinJadeMistWallImg from '../../assets/images/china_fin_jade_mist_wall_1797863611554.jpg';
+import chinaFinStoneLionsImg from '../../assets/images/china_fin_stone_lions_1797863613869.jpg';
+import chinaFinCloudSeaSurgeImg from '../../assets/images/china_fin_cloud_sea_surge_1797863615050.jpg';
+
+// Biome #23: Feudal Shogunate & Cherry Keep (2 / 14 — Locations 2/4, Arena Events 0/6, Finals 0/4)
+import japanShogunKeepImg from '../../assets/images/japan_shogun_keep_1797863613840.jpg';
+import japanSakuraWoodImg from '../../assets/images/japan_sakura_wood_1797863613428.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -621,7 +629,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_ancient_egypt_fin_sinking_sand_tide: { src: egyptFinSinkingSandImg },
   mb_ancient_egypt_fin_horus_hawks: { src: egyptFinHorusHawksImg },
 
-  // Mystical Jade Peaks of China — Locations (4/4), Arena Events (6/6), Finals (0/4)
+  // Mystical Jade Peaks of China — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
   mb_mystical_china_pagoda: { src: chinaCrimsonPagodaImg, nightVeilClass: 'bg-[#08181A]/50' },
   mb_mystical_china_bamboo_sea: { src: chinaBambooSeaImg, nightVeilClass: 'bg-[#071812]/52' },
   mb_mystical_china_terracotta_cliffs: { src: chinaTerracottaCliffsImg, nightVeilClass: 'bg-[#0B171A]/52' },
@@ -632,4 +640,12 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_mystical_china_ev_karst_rockslide: { src: chinaEvKarstRockslideImg },
   mb_mystical_china_ev_dragon_lightning: { src: chinaEvDragonLightningImg },
   mb_mystical_china_ev_koi_whirlpool: { src: chinaEvKoiWhirlpoolImg },
+  mb_mystical_china_fin_phoenix_flock: { src: chinaFinPhoenixFlockImg },
+  mb_mystical_china_fin_jade_mist_wall: { src: chinaFinJadeMistWallImg },
+  mb_mystical_china_fin_stone_lions: { src: chinaFinStoneLionsImg },
+  mb_mystical_china_fin_cloud_sea_surge: { src: chinaFinCloudSeaSurgeImg },
+
+  // Feudal Shogunate & Cherry Keep — Locations (2/4), Arena Events (0/6), Finals (0/4)
+  mb_feudal_japan_shogun_keep: { src: japanShogunKeepImg, nightVeilClass: 'bg-[#120A14]/50' },
+  mb_feudal_japan_sakura_wood: { src: japanSakuraWoodImg, nightVeilClass: 'bg-[#140B16]/52' },
 };

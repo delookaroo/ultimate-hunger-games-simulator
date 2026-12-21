@@ -6001,27 +6001,44 @@ export function processPhaseInsanityEvents(
   const weatherInsanityMult =
     state.isFoggy || state.isThunderstormPhase ? 2 : 1;
 
+  const isArctic = state.config.arenaThemeId === 'arctic_station';
+  const arcticSys = state.arcticStationSystems;
+  const arcticExposureHappened = Boolean(
+    state.arcticStats &&
+      (state.arcticStats.exposedThingsSlain > 0 || state.arcticStats.exposedThingsEscaped > 0)
+  );
+
   for (const t of tributesInArea) {
     if (!t.alive || isCriticallyIncapacitated(state, t)) continue;
     const insanityLevel = t.criticalInjuries.filter((c) => c.kind === 'insanity').length;
-    if (insanityLevel <= 0) continue;
+    const arcticHumanParanoia =
+      isArctic && !isUnexposedThing(t) && (t.arcticQuarantinedPhases ?? 0) <= 0 && Boolean(t.teamId);
+    if (insanityLevel <= 0 && !arcticHumanParanoia) continue;
 
     const eventChance = Math.min(
       1,
-      (insanityLevel >= 2 ? 0.2 : 0.1) * weatherInsanityMult
+      (insanityLevel >= 2 ? 0.2 : insanityLevel === 1 ? 0.1 : 0) * weatherInsanityMult
     );
-    const wanderChance = Math.min(
+    let wanderChance = Math.min(
       1,
-      (insanityLevel >= 2 ? 0.1 : 0.05) * weatherInsanityMult
+      (insanityLevel >= 2 ? 0.1 : insanityLevel === 1 ? 0.05 : 0) * weatherInsanityMult
     );
+    if (arcticHumanParanoia) {
+      let arcticLeaveBase = 0.075 + (insanityLevel >= 1 ? 0.06 : 0);
+      if (arcticSys && !arcticSys.commsIntact) arcticLeaveBase += 0.05;
+      if (arcticSys && arcticSys.generatorFuel < 60) arcticLeaveBase += 0.04;
+      if (arcticExposureHappened) arcticLeaveBase += 0.05;
+      if (isNight) arcticLeaveBase += 0.03;
+      wanderChance = Math.min(0.45, Math.max(wanderChance, arcticLeaveBase));
+    }
     const tp = getPronouns(t);
 
-    // 1. Wandering off in paranoia (only when on a team)
+    // 1. Wandering off / abandoning team in paranoia (only when on a team)
     if (t.teamId && state.teams[t.teamId] && rollChance(wanderChance)) {
       const teamId = t.teamId;
       const team = state.teams[teamId];
-      if (rollChance(0.25)) {
-        // 25% permanent departure from team
+      const permanentLeaveProb = arcticHumanParanoia ? 0.62 : 0.25;
+      if (rollChance(permanentLeaveProb)) {
         team.memberIds = team.memberIds.filter((id) => id !== t.id);
         t.teamId = null;
         recordTeamMembershipEvent(
@@ -6030,7 +6047,9 @@ export function processPhaseInsanityEvents(
           'left',
           [t],
           phaseLabel,
-          'wandered off permanently in paranoia'
+          arcticHumanParanoia
+            ? 'abandoned the team in Outpost 31 paranoia'
+            : 'wandered off permanently in paranoia'
         );
         dissolveTeamIfSingle(
           state,
@@ -6041,14 +6060,20 @@ export function processPhaseInsanityEvents(
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: pickRandom([
-            `Overwhelmed by paranoia, ${t.name} convinces ${tp.refl} that ${tp.poss} allies are plotting against ${tp.obj} and leaves the team for good.`,
-            `In a spiral of paranoid delusion, ${t.name} slips away from camp and abandons ${tp.poss} alliance permanently.`,
-          ]),
+          text: pickRandom(
+            arcticHumanParanoia
+              ? [
+                  `Consumed by Outpost 31 paranoia, ${t.name} refuses to trust anyone left on the team and bolts out into the snow alone!`,
+                  `Convinced one of ${tp.poss} teammates is a Thing, ${t.name} grabs ${tp.poss} gear and permanently abandons the alliance!`,
+                ]
+              : [
+                  `Overwhelmed by paranoia, ${t.name} convinces ${tp.refl} that ${tp.poss} allies are plotting against ${tp.obj} and leaves the team for good.`,
+                  `In a spiral of paranoid delusion, ${t.name} slips away from camp and abandons ${tp.poss} alliance permanently.`,
+                ]
+          ),
           involvedIds: [t.id],
         });
       } else {
-        // 75% temporary: wanders away from camp for this phase (can still be encountered solo by other parties)
         tempWanderedOffIds.add(t.id);
         t.wanderedOffThisPhase = true;
         t.separatedFromTeam = true;
@@ -6066,7 +6091,7 @@ export function processPhaseInsanityEvents(
     }
 
     // 2. Muttering loudly (makes them 2x as likely to be encountered this phase)
-    if (!tempWanderedOffIds.has(t.id) && rollChance(eventChance)) {
+    if (eventChance > 0 && !tempWanderedOffIds.has(t.id) && rollChance(eventChance)) {
       mutteringIds.add(t.id);
       t.mutteredThisPhase = true;
       logs.push({
@@ -7023,7 +7048,7 @@ export function getNightBetrayalChance(
         ? neutralNormalBase
         : neutralNormalBase * profile.hatedRatio;
     if (isArcticParanoia) {
-      baseRaw = Math.max(baseRaw, Math.max(0.025, dayNumber * 0.012) * betrayalMult);
+      baseRaw = Math.max(baseRaw, Math.max(0.055, 0.04 + dayNumber * 0.018) * betrayalMult);
     }
   } else {
     const chancePerNight = profile.eff === 'neutral' ? 0.005 : 0.01;
@@ -7032,7 +7057,7 @@ export function getNightBetrayalChance(
       betrayalMult *
       profile.hatredScale;
     if (isArcticParanoia) {
-      baseRaw = Math.max(baseRaw * 2.2, (profile.eff === 'evil' ? 0.075 : 0.045) * betrayalMult);
+      baseRaw = Math.max(baseRaw * 3.0, (profile.eff === 'evil' ? 0.14 : 0.09) * betrayalMult);
     }
   }
   if (isArcticParanoia && state) {
@@ -7045,12 +7070,19 @@ export function getNightBetrayalChance(
               m.arcticClearedUntilDay >= dayNumber
           ).length / othersOnTeam.length
         : 0;
-    // Verified-Human Blood-Test Ledger calms paranoia against cleared teammates!
-    baseRaw *= 1 - clearedRatio * 0.65;
+    // Verified-Human Blood-Test Ledger calms paranoia partially, though polar dread never fades fully!
+    baseRaw *= 1 - clearedRatio * 0.42;
     const sys = state.arcticStationSystems;
     if (sys) {
-      if (!sys.commsIntact) baseRaw *= 1.35;
-      if (sys.unheatedSectors.some((u) => u.loc === actor.location)) baseRaw *= 1.2;
+      if (!sys.commsIntact) baseRaw *= 1.4;
+      if (sys.generatorFuel < 60) baseRaw *= 1.3;
+      if (sys.unheatedSectors.some((u) => u.loc === actor.location)) baseRaw *= 1.25;
+    }
+    if (
+      state.arcticStats &&
+      (state.arcticStats.exposedThingsSlain > 0 || state.arcticStats.exposedThingsEscaped > 0)
+    ) {
+      baseRaw *= 1.3;
     }
   }
   const adjustedBase =

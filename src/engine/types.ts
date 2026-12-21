@@ -585,6 +585,16 @@ export interface TributeState {
   isInfiltratorThing?: boolean;
   thingExposed?: boolean;
   thingUntracked?: boolean;
+  thingIsPatientZero?: boolean;
+  thingAssimilatedWhen?: string;
+  thingAssimilatedHow?: string;
+  thingAssimilatedByName?: string | null;
+  thingAssimilationCount?: number;
+  thingKillsCount?: number;
+  thingExposedWhen?: string | null;
+  thingExposedHow?: string | null;
+  thingFinalStatus?: 'won' | 'slain' | 'escaped' | 'alive_unexposed' | 'died_unexposed';
+  arcticSuspicion?: number;
   /** Outpost 31 Blood-Test Ledger: day number until which this tribute is verified human */
   arcticClearedUntilDay?: number;
   /** Outpost 31 Quarantine: remaining phases this suspect is tied up / locked in quarantine */
@@ -976,9 +986,10 @@ export interface BiomeTributeState {
   biollanteTangledTurns?: number;
   kongAdrenalineTurns?: number;
   inSubwayShelter?: boolean;
-  // Halo: Installation 04 Extended Gear, Dual-Wield, Grenades, Vehicles & Power-Ups
+  // Halo: Installation 04 Extended Gear, Dual-Wield, Grenades, Equipment, Vehicles & Power-Ups
   haloOffhandWeaponId?: string | null;
   haloGrenades?: string[]; // Single-use grenades kept alongside primary weapon
+  haloEquipment?: HaloEquipmentId[]; // Single-use Halo tactical equipment (Bubble Shield, Regenerator, Power Drain, Jetpack)
   haloVehicleUid?: string | null;
   haloOvershield?: boolean;
   haloActiveCamoTurns?: number;
@@ -986,6 +997,18 @@ export interface BiomeTributeState {
   haloBossesKilled?: number;
   haloVehiclesHijacked?: number;
 }
+
+export type HaloEquipmentId = 'bubble_shield' | 'regenerator' | 'power_drain' | 'jetpack';
+
+export type HaloSkullId =
+  | 'grunt_birthday'
+  | 'catch'
+  | 'mythic'
+  | 'famine'
+  | 'black_eye'
+  | 'iwhbyd'
+  | 'iron'
+  | 'thunderstorm';
 
 export interface BiomeMapEntity {
   id: string;
@@ -1060,11 +1083,13 @@ export interface ArenaBiomeSystemState {
   gymLeadersDefeated?: string[];
   legendariesEncounteredIds?: string[];
   legendariesCaughtIds?: string[];
-  // Halo: Installation 04 Vehicles, Bosses & Flood Infestation
+  // Halo: Installation 04 Vehicles, Bosses & Flood Outbreak Escalation
   haloVehicles?: Record<string, HaloVehicleInstance>;
   haloActiveBosses?: HaloActiveBoss[];
   haloSpawnedBossIds?: string[];
   haloFloodInfestation?: Partial<Record<LocationId, number>>;
+  haloFloodOutbreakStage?: 0 | 1 | 2 | 3;
+  haloFloodInfectionCount?: number;
   haloInfectedTributeForms?: {
     id: string;
     tributeName: string;
@@ -1421,6 +1446,7 @@ export interface SimulationConfig {
   customStartingTeams?: CustomStartingTeam[];
   victorQuellEnabled?: boolean; // default false — when on, all tributes must be previous victors
   activePresetId?: string; // optional selected rules preset ID
+  haloSkulls?: HaloSkullId[]; // Halo: Installation 04 gameplay modifier skulls
 }
 
 export type TributesPerDistrict = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -1506,6 +1532,7 @@ export function getDefaultSimulationConfig(
     preGameRelations: [],
     customStartingTeamsEnabled: false,
     customStartingTeams: [],
+    haloSkulls: [],
   };
 }
 
@@ -1664,6 +1691,15 @@ export interface TributeSnapshot {
   isInfiltratorThing?: boolean;
   thingExposed?: boolean;
   thingUntracked?: boolean;
+  thingIsPatientZero?: boolean;
+  thingAssimilatedWhen?: string;
+  thingAssimilatedHow?: string;
+  thingAssimilatedByName?: string | null;
+  thingAssimilationCount?: number;
+  thingKillsCount?: number;
+  thingExposedWhen?: string | null;
+  thingExposedHow?: string | null;
+  thingFinalStatus?: 'won' | 'slain' | 'escaped' | 'alive_unexposed' | 'died_unexposed';
   arcticClearedHuman?: boolean;
   arcticQuarantined?: boolean;
   powerName?: string;
@@ -1727,6 +1763,8 @@ export interface TributeSnapshot {
   hasCamoShelter?: boolean;
   haloOffhandWeaponName?: string | null;
   haloGrenades?: string[];
+  haloEquipment?: string[];
+  haloEnergyShieldUp?: boolean;
   haloVehicleName?: string | null;
   haloVehicleDamage?: number;
   haloOvershield?: boolean;
@@ -2058,6 +2096,20 @@ export interface SimulationPage {
     bloodBankIntact?: boolean;
     commsIntact?: boolean;
     powerOutage: boolean;
+    thingDossiers?: {
+      id: string;
+      name: string;
+      isPatientZero: boolean;
+      assimilatedWhen: string;
+      assimilatedHow: string;
+      assimilatedByName: string | null;
+      assimilations: number;
+      kills: number;
+      exposed: boolean;
+      exposedWhen: string | null;
+      exposedHow: string | null;
+      finalStatus: 'won' | 'slain' | 'escaped' | 'alive_unexposed' | 'died_unexposed';
+    }[];
   };
   biomeMapOverlay?: BiomeMapOverlayState;
   startBiomeMapOverlay?: BiomeMapOverlayState;

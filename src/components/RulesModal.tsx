@@ -36,7 +36,9 @@ import {
   HALO_ARMOR_META,
   HALO_BOSSES,
   HALO_ENEMIES,
+  HALO_EQUIPMENT,
   HALO_GRENADES,
+  HALO_SKULL_LIST,
   HALO_VEHICLES,
   HALO_WEAPONS,
 } from '../engine/haloCatalog';
@@ -693,6 +695,50 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                       {Object.values(HALO_GRENADES).map((g) => (
                         <div key={g.id} className="text-[10.5px] text-[#CBD5E1]">
                           <strong className="text-[#F8FAFC]">{g.name}</strong> — Tier {g.tier} ({g.rarity.replace('_', ' ')}) · Multi-target splash + friendly-fire risk
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Single-Use Equipment & Flood Escalation / Drop Pods */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    <div className="rounded-lg bg-[#0F1419] border border-[#2A3441] p-3 space-y-1">
+                      <div className="text-[11px] font-bold text-[#6EE7B7] uppercase tracking-wider">
+                        4 Single-Use Tactical Equipment Pickups
+                      </div>
+                      {Object.values(HALO_EQUIPMENT).map((eq) => (
+                        <div key={eq.id} className="text-[10.5px] text-[#CBD5E1]">
+                          <strong className="text-[#F8FAFC]">{eq.name}</strong> ({eq.rarity.replace('_', ' ')}) — {eq.description}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="rounded-lg bg-[#0F1419] border border-[#2A3441] p-3 space-y-1.5 text-[10.5px] text-[#CBD5E1]">
+                      <div className="text-[11px] font-bold text-[#C084FC] uppercase tracking-wider">
+                        Flood Outbreak Escalation, Drop Pods &amp; Faction Battles
+                      </div>
+                      <div>
+                        <strong className="text-[#F8FAFC]">Outbreak Arc (Stages 0–3):</strong> Days 1–2 feature Covenant patrols only (zero Flood or Sentinels). Containment breaches on Day 3–4, and by Day 5+ Flood hordes &amp; Sentinel legions dominate spawns.
+                      </div>
+                      <div>
+                        <strong className="text-[#F8FAFC]">UNSC Drop Pods &amp; Ordnance:</strong> Orbital resupply pods slam into sectors mid-game, sparking scrambles for heavy weapons, grenades, MJOLNIR armor, and tactical equipment.
+                      </div>
+                      <div>
+                        <strong className="text-[#F8FAFC]">2-Way &amp; 3-Way Faction Battles:</strong> Once the outbreak begins, Covenant, Flood, and Sentinels clash directly in chaotic multi-faction firefights that tributes can exploit or survive.
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 8 Activatable Halo Skulls */}
+                  <div className="rounded-lg bg-[#0F1419] border border-[#2A3441] p-3 space-y-1.5">
+                    <div className="text-[11px] font-bold text-[#38BDF8] uppercase tracking-wider">
+                      8 Activatable Halo Skulls (Configure in Arena Setup)
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5">
+                      {HALO_SKULL_LIST.map((skull) => (
+                        <div key={skull.id} className="rounded border border-[#2A3441] bg-[#181F26] p-2 space-y-0.5 text-[10px]">
+                          <div className="font-bold text-[#F8FAFC]">{skull.name}</div>
+                          <div className="text-[#7DD3FC] font-medium">{skull.tagline}</div>
+                          <div className="text-[#94A3B8] leading-snug">{skull.description}</div>
                         </div>
                       ))}
                     </div>

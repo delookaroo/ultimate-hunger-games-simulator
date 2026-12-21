@@ -12736,18 +12736,30 @@ export function resolveRandomEncounterForParty(
         : [theme.hostileWildlife.snake];
     const snakeDef = pickRandom(snakePool);
     const ambushStyle = snakeDef.ambushStyle ?? 'venom';
-    for (const m of activeParty) recordHazardEncounter(m);
+    const isArcticThingEncounter = state.config.arenaThemeId === 'arctic_station';
+    const targetableParty = isArcticThingEncounter
+      ? activeParty.filter((m) => !m.isAssimilatedThing)
+      : activeParty;
+    if (isArcticThingEncounter && targetableParty.length === 0) {
+      logs.push({
+        id: nextId('log'),
+        category: 'wildlife',
+        text: `${withIndefArticle(snakeDef.name, true)} skitters out of the frost toward ${formatTributeNames(activeParty)}, pauses as it senses identical cellular tissue, and slinks silently back into the vents.`,
+        involvedIds: activeParty.map((m) => m.id),
+      });
+    } else {
+    for (const m of targetableParty) recordHazardEncounter(m);
     const failedMembers = state.isBloodMoon
-      ? [...activeParty]
-      : activeParty.filter(
+      ? [...targetableParty]
+      : targetableParty.filter(
           (m) => !rollChance(getAnimalOrPerceptionCheckProbability(m.int))
         );
     if (failedMembers.length === 0) {
       logs.push({
         id: nextId('log'),
         category: 'wildlife',
-        text: `${formatTributeNames(activeParty)} ${pv(activeParty, 'spots', 'spot')} ${snakeDef.encounterIntro} and ${pv(activeParty, 'gives', 'give')} it a wide berth.`,
-        involvedIds: activeParty.map((m) => m.id),
+        text: `${formatTributeNames(targetableParty)} ${pv(targetableParty, 'spots', 'spot')} ${snakeDef.encounterIntro} and ${pv(targetableParty, 'gives', 'give')} it a wide berth.`,
+        involvedIds: targetableParty.map((m) => m.id),
       });
     } else {
       const victim = pickRandom(failedMembers);
@@ -12883,6 +12895,7 @@ export function resolveRandomEncounterForParty(
         );
       }
     }
+    }
     if (state.config.arenaThemeId === 'jungle') {
       for (const m of activeParty) {
         if (m.alive) m.stats.junglePredatorsSurvived = (m.stats.junglePredatorsSurvived ?? 0) + 1;
@@ -12895,39 +12908,52 @@ export function resolveRandomEncounterForParty(
         : [theme.hostileWildlife.boar];
     const boarDef = pickRandom(boarPool);
     const aBoar = withIndefArticle(boarDef.name);
-    for (const m of activeParty) recordHazardEncounter(m);
-    const isSoloCoward =
-      activeParty.length === 1 && activeParty[0].courage === 'cowardly';
-    if (
-      !state.isBloodMoon &&
-      isSoloCoward &&
-      rollChance(getAnimalOrPerceptionCheckProbability(activeParty[0].int))
-    ) {
-      const c = activeParty[0];
+    const isArcticThingEncounter = state.config.arenaThemeId === 'arctic_station';
+    const boarParty = isArcticThingEncounter
+      ? activeParty.filter((m) => !m.isAssimilatedThing)
+      : activeParty;
+    if (isArcticThingEncounter && boarParty.length === 0) {
       logs.push({
         id: nextId('log'),
         category: 'wildlife',
-        text: `${c.name} hears ${aBoar} prowling nearby and quietly slips away before it notices ${getPronouns(c).obj}.`,
-        involvedIds: [c.id],
-      });
-    } else {
-      logs.push({
-        id: nextId('log'),
-        category: 'wildlife',
-        text: state.isBloodMoon
-          ? `Driven rabid by the Blood Moon, ${aBoar} charges straight at ${formatTributeNames(activeParty)} with no chance to slip away!`
-          : `${formatTributeNames(activeParty)} ${pv(activeParty, 'crosses', 'cross')} paths with an aggressive ${boarDef.name} and ${pv(activeParty, 'moves', 'move')} in to take it down!`,
+        text: `${withIndefArticle(boarDef.name, true)} prowls out of the snowdrift near ${formatTributeNames(activeParty)}, recognizes its own kind, and vanishes into the blizzard without attacking.`,
         involvedIds: activeParty.map((m) => m.id),
       });
-      resolveWildlifeCombat(
-        state,
-        activeParty,
-        'boar',
-        boarDef.combatScore ?? 3,
-        logs,
-        phaseLabel,
-        boarDef
-      );
+    } else {
+      for (const m of boarParty) recordHazardEncounter(m);
+      const isSoloCoward =
+        boarParty.length === 1 && boarParty[0].courage === 'cowardly';
+      if (
+        !state.isBloodMoon &&
+        isSoloCoward &&
+        rollChance(getAnimalOrPerceptionCheckProbability(boarParty[0].int))
+      ) {
+        const c = boarParty[0];
+        logs.push({
+          id: nextId('log'),
+          category: 'wildlife',
+          text: `${c.name} hears ${aBoar} prowling nearby and quietly slips away before it notices ${getPronouns(c).obj}.`,
+          involvedIds: [c.id],
+        });
+      } else {
+        logs.push({
+          id: nextId('log'),
+          category: 'wildlife',
+          text: state.isBloodMoon
+            ? `Driven rabid by the Blood Moon, ${aBoar} charges straight at ${formatTributeNames(boarParty)} with no chance to slip away!`
+            : `${formatTributeNames(boarParty)} ${pv(boarParty, 'crosses', 'cross')} paths with an aggressive ${boarDef.name} and ${pv(boarParty, 'moves', 'move')} in to take it down!`,
+          involvedIds: boarParty.map((m) => m.id),
+        });
+        resolveWildlifeCombat(
+          state,
+          boarParty,
+          'boar',
+          boarDef.combatScore ?? 3,
+          logs,
+          phaseLabel,
+          boarDef
+        );
+      }
     }
     if (state.config.arenaThemeId === 'jungle') {
       for (const m of activeParty) {
@@ -12942,66 +12968,79 @@ export function resolveRandomEncounterForParty(
     const bearDef = pickRandom(bearPool);
     const aBear = withIndefArticle(bearDef.name);
     const ABear = withIndefArticle(bearDef.name, true);
-    for (const m of activeParty) recordHazardEncounter(m);
-    const failedMembers = state.isBloodMoon
-      ? [...activeParty]
-      : activeParty.filter(
-          (m) => !rollChance(getAnimalOrPerceptionCheckProbability(m.int))
-        );
-    if (failedMembers.length === 0) {
+    const isArcticThingEncounter = state.config.arenaThemeId === 'arctic_station';
+    const bearParty = isArcticThingEncounter
+      ? activeParty.filter((m) => !m.isAssimilatedThing)
+      : activeParty;
+    if (isArcticThingEncounter && bearParty.length === 0) {
       logs.push({
         id: nextId('log'),
         category: 'wildlife',
-        text: `${formatTributeNames(activeParty)} ${pv(activeParty, 'spots', 'spot')} ${aBear} prowling nearby and ${pv(activeParty, 'backs', 'back')} away quietly.`,
+        text: `${ABear} looms out of the whiteout near ${formatTributeNames(activeParty)}, senses familiar cellular biomass, and lumbers past without attacking.`,
         involvedIds: activeParty.map((m) => m.id),
       });
     } else {
-      const leader = getPartyLeader(state, activeParty);
-      const decision = chooseEncounterDecision(
-        activeParty.length - 5,
-        getEffectiveEncounterCourage(leader),
-        true,
-        false
-      );
-      if (decision === 'fight') {
+      for (const m of bearParty) recordHazardEncounter(m);
+      const failedMembers = state.isBloodMoon
+        ? [...bearParty]
+        : bearParty.filter(
+            (m) => !rollChance(getAnimalOrPerceptionCheckProbability(m.int))
+          );
+      if (failedMembers.length === 0) {
         logs.push({
           id: nextId('log'),
           category: 'wildlife',
-          text: state.isBloodMoon
-            ? `${ABear} crazed by the Blood Moon bursts from the shadows straight at ${formatTributeNames(activeParty)}, forcing ${pv(activeParty, 'them', 'them')} to stand and fight!`
-            : `${formatTributeNames(activeParty)} ${pv(activeParty, 'stumbles', 'stumble')} right into ${aBear} and ${pv(activeParty, 'decides', 'decide')} to stand and fight it!`,
-          involvedIds: activeParty.map((m) => m.id),
+          text: `${formatTributeNames(bearParty)} ${pv(bearParty, 'spots', 'spot')} ${aBear} prowling nearby and ${pv(bearParty, 'backs', 'back')} away quietly.`,
+          involvedIds: bearParty.map((m) => m.id),
         });
-        resolveWildlifeCombat(
-          state,
-          activeParty,
-          'bear',
-          bearDef.combatScore ?? 15,
-          logs,
-          phaseLabel,
-          bearDef
-        );
       } else {
-        const minDex = Math.min(...failedMembers.map((m) => m.dex));
-        const slowest = pickRandom(failedMembers.filter((m) => m.dex === minDex));
-        const sp = getPronouns(slowest);
-        const others = activeParty.filter((m) => m.id !== slowest.id);
-        logs.push({
-          id: nextId('log'),
-          category: 'wildlife',
-          text:
-            others.length > 0
-              ? `${formatTributeNames(activeParty)} ${pv(activeParty, 'stumbles', 'stumble')} into ${aBear} and ${pv(activeParty, 'bolts', 'bolt')} in terror! ${slowest.name} falls behind and is killed while ${formatTributeNames(others)} ${pv(others, 'escapes', 'escape')}.`
-              : `${slowest.name} stumbles straight into ${aBear} and tries to run, but it overtakes ${sp.obj} and kills ${sp.obj}!`,
-          involvedIds: activeParty.map((m) => m.id),
-        });
-        killTribute(
-          state,
-          slowest,
-          `${bearDef.deathCause} while trying to flee`,
-          phaseLabel,
-          logs
+        const leader = getPartyLeader(state, bearParty);
+        const decision = chooseEncounterDecision(
+          bearParty.length - 5,
+          getEffectiveEncounterCourage(leader),
+          true,
+          false
         );
+        if (decision === 'fight') {
+          logs.push({
+            id: nextId('log'),
+            category: 'wildlife',
+            text: state.isBloodMoon
+              ? `${ABear} crazed by the Blood Moon bursts from the shadows straight at ${formatTributeNames(bearParty)}, forcing ${pv(bearParty, 'them', 'them')} to stand and fight!`
+              : `${formatTributeNames(bearParty)} ${pv(bearParty, 'stumbles', 'stumble')} right into ${aBear} and ${pv(bearParty, 'decides', 'decide')} to stand and fight it!`,
+            involvedIds: bearParty.map((m) => m.id),
+          });
+          resolveWildlifeCombat(
+            state,
+            bearParty,
+            'bear',
+            bearDef.combatScore ?? 15,
+            logs,
+            phaseLabel,
+            bearDef
+          );
+        } else {
+          const minDex = Math.min(...failedMembers.map((m) => m.dex));
+          const slowest = pickRandom(failedMembers.filter((m) => m.dex === minDex));
+          const sp = getPronouns(slowest);
+          const others = bearParty.filter((m) => m.id !== slowest.id);
+          logs.push({
+            id: nextId('log'),
+            category: 'wildlife',
+            text:
+              others.length > 0
+                ? `${formatTributeNames(bearParty)} ${pv(bearParty, 'stumbles', 'stumble')} into ${aBear} and ${pv(bearParty, 'bolts', 'bolt')} in terror! ${slowest.name} falls behind and is killed while ${formatTributeNames(others)} ${pv(others, 'escapes', 'escape')}.`
+                : `${slowest.name} stumbles straight into ${aBear} and tries to run, but it overtakes ${sp.obj} and kills ${sp.obj}!`,
+            involvedIds: bearParty.map((m) => m.id),
+          });
+          killTribute(
+            state,
+            slowest,
+            `${bearDef.deathCause} while trying to flee`,
+            phaseLabel,
+            logs
+          );
+        }
       }
     }
     if (state.config.arenaThemeId === 'jungle') {
@@ -13061,53 +13100,64 @@ export function resolveRandomEncounterForParty(
       );
     }
   } else if (preRoll.kind === 'dire_wolf') {
-    for (const m of activeParty) recordHazardEncounter(m);
     const apex = theme.hostileWildlife.bloodMoonApex;
-    // Blood Moon apex beasts (Dire Wolf / Dire Jackal / Shadow Panther) are always fully aggressive (0% avoidance check)
-    const failedMembers = [...activeParty];
-    const leader = getPartyLeader(state, activeParty);
-    // Tributes treat the Blood Moon apex predator like a party of 3 when deciding whether to run or fight
-    const decision = chooseEncounterDecision(
-      activeParty.length - 3,
-      getEffectiveEncounterCourage(leader),
-      true,
-      false
-    );
-    const introPrefix = state.isBloodMoon
-      ? 'Under the crimson glow of the Blood Moon'
-      : 'Released from a hidden Gamemaker pen';
-    const chargePrefix = state.isBloodMoon
-      ? 'Under the Blood Moon'
-      : 'Bursting from a concealed Gamemaker chute';
-    if (decision === 'fight') {
+    const isArcticThingEncounter = state.config.arenaThemeId === 'arctic_station';
+    const apexParty = isArcticThingEncounter
+      ? activeParty.filter((m) => !m.isAssimilatedThing)
+      : activeParty;
+    if (isArcticThingEncounter && apexParty.length === 0) {
       logs.push({
         id: nextId('log'),
         category: 'wildlife',
-        text: `${introPrefix}, ${apex.leapIntro} at ${formatTributeNames(activeParty)}, who ${pv(activeParty, 'stands', 'stand')} ${activeParty.length === 1 ? getPronouns(activeParty[0]).poss : 'their'} ground to fight!`,
+        text: `${apex.bloodCrazedLabel} erupts through the frost near ${formatTributeNames(activeParty)}, recognizes its assimilated kin, and vanishes back into the polar storm.`,
         involvedIds: activeParty.map((m) => m.id),
       });
-      resolveWildlifeCombat(state, activeParty, 'dire_wolf', apex.combatScore, logs, phaseLabel);
     } else {
-      const minDex = Math.min(...failedMembers.map((m) => m.dex));
-      const slowest = pickRandom(failedMembers.filter((m) => m.dex === minDex));
-      const sp = getPronouns(slowest);
-      const others = activeParty.filter((m) => m.id !== slowest.id);
-      logs.push({
-        id: nextId('log'),
-        category: 'wildlife',
-        text:
-          others.length > 0
-            ? `${chargePrefix}, a ${apex.bloodCrazedLabel} charges ${formatTributeNames(activeParty)} and ${pv(activeParty, 'they scatter', 'they bolt')} in terror! ${slowest.name} falls behind and is torn apart while ${formatTributeNames(others)} ${pv(others, 'escapes', 'escape')}.`
-            : `${chargePrefix}, a ${apex.bloodCrazedLabel} charges ${slowest.name}! ${slowest.name} tries to sprint away, but the beast runs ${sp.obj} down and tears ${sp.obj} apart!`,
-        involvedIds: activeParty.map((m) => m.id),
-      });
-      killTribute(
-        state,
-        slowest,
-        apex.fleeDeathCause,
-        phaseLabel,
-        logs
+      for (const m of apexParty) recordHazardEncounter(m);
+      const failedMembers = [...apexParty];
+      const leader = getPartyLeader(state, apexParty);
+      const decision = chooseEncounterDecision(
+        apexParty.length - 3,
+        getEffectiveEncounterCourage(leader),
+        true,
+        false
       );
+      const introPrefix = state.isBloodMoon
+        ? 'Under the crimson glow of the Blood Moon'
+        : 'Released from a hidden Gamemaker pen';
+      const chargePrefix = state.isBloodMoon
+        ? 'Under the Blood Moon'
+        : 'Bursting from a concealed Gamemaker chute';
+      if (decision === 'fight') {
+        logs.push({
+          id: nextId('log'),
+          category: 'wildlife',
+          text: `${introPrefix}, ${apex.leapIntro} at ${formatTributeNames(apexParty)}, who ${pv(apexParty, 'stands', 'stand')} ${apexParty.length === 1 ? getPronouns(apexParty[0]).poss : 'their'} ground to fight!`,
+          involvedIds: apexParty.map((m) => m.id),
+        });
+        resolveWildlifeCombat(state, apexParty, 'dire_wolf', apex.combatScore, logs, phaseLabel);
+      } else {
+        const minDex = Math.min(...failedMembers.map((m) => m.dex));
+        const slowest = pickRandom(failedMembers.filter((m) => m.dex === minDex));
+        const sp = getPronouns(slowest);
+        const others = apexParty.filter((m) => m.id !== slowest.id);
+        logs.push({
+          id: nextId('log'),
+          category: 'wildlife',
+          text:
+            others.length > 0
+              ? `${chargePrefix}, a ${apex.bloodCrazedLabel} charges ${formatTributeNames(apexParty)} and ${pv(apexParty, 'they scatter', 'they bolt')} in terror! ${slowest.name} falls behind and is torn apart while ${formatTributeNames(others)} ${pv(others, 'escapes', 'escape')}.`
+              : `${chargePrefix}, a ${apex.bloodCrazedLabel} charges ${slowest.name}! ${slowest.name} tries to sprint away, but the beast runs ${sp.obj} down and tears ${sp.obj} apart!`,
+          involvedIds: apexParty.map((m) => m.id),
+        });
+        killTribute(
+          state,
+          slowest,
+          apex.fleeDeathCause,
+          phaseLabel,
+          logs
+        );
+      }
     }
     if (state.config.arenaThemeId === 'jungle') {
       for (const m of activeParty) {

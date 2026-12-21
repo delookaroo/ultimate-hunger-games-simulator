@@ -203,6 +203,69 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
             </div>
           </div>
 
+          {/* Arctic Horror Station: Assimilated Thing Dossier */}
+          {tribute.isAssimilatedThing && (
+            <div className="p-4 rounded-lg bg-[#181F26] border border-[#E879F9]/55 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-[#F5D0FE]">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#E879F9] shrink-0" />
+                  <span>Outpost 31 · Assimilated Thing Dossier</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {tribute.thingIsPatientZero && (
+                    <span className="px-2 py-0.5 rounded bg-[#D946EF]/25 border border-[#E879F9]/70 text-[10px] font-mono font-bold uppercase tracking-wider text-[#F5D0FE]">
+                      Patient Zero
+                    </span>
+                  )}
+                  <span className="px-2 py-0.5 rounded bg-[#0F1419] border border-[#E879F9]/50 text-[10px] font-mono font-bold uppercase tracking-wider text-[#F0ABFC]">
+                    {tribute.thingUntracked
+                      ? 'Escaped Into Ice'
+                      : tribute.thingExposed
+                      ? 'Exposed Monster'
+                      : 'Covert Imitation'}
+                  </span>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <div className="p-2.5 rounded bg-[#0F1419] border border-[#2A3441] space-y-0.5">
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
+                    Assimilated When
+                  </div>
+                  <div className="text-[#F8FAFC] font-medium">
+                    {tribute.thingAssimilatedWhen ?? 'Pre-Game (Patient Zero)'}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded bg-[#0F1419] border border-[#2A3441] space-y-0.5">
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
+                    Organism Record
+                  </div>
+                  <div className="text-[#F8FAFC] font-mono tabular-nums font-medium">
+                    {tribute.thingAssimilationCount ?? 0} assimilation
+                    {(tribute.thingAssimilationCount ?? 0) === 1 ? '' : 's'} ·{' '}
+                    {tribute.thingKillsCount ?? tribute.kills} total kill
+                    {(tribute.thingKillsCount ?? tribute.kills) === 1 ? '' : 's'}
+                  </div>
+                </div>
+              </div>
+              <div className="p-2.5 rounded bg-[#0F1419] border border-[#2A3441] text-xs space-y-1">
+                <div className="text-[#CBD5E1]">
+                  <span className="font-semibold text-[#F8FAFC]">How Assimilated: </span>
+                  {tribute.thingAssimilatedHow ?? 'Infiltrated Outpost 31 before lockdown'}
+                  {tribute.thingAssimilatedByName
+                    ? ` (by ${tribute.thingAssimilatedByName})`
+                    : ''}
+                </div>
+                {tribute.thingExposed && (
+                  <div className="text-[#FCA5A5]">
+                    <span className="font-semibold text-[#F8FAFC]">Exposed: </span>
+                    {tribute.thingExposedWhen ?? 'During simulation'}
+                    {tribute.thingExposedHow ? ` — ${tribute.thingExposedHow}` : ''}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Superpowers, Bonded Dragon, or Bonded Dark Monster Profile */}
           {(tribute.powerName || tribute.partnerMonsterName) && (
             <div className="p-4 rounded-lg bg-[#0D1622] border border-[#38BDF8]/40 space-y-3">
@@ -605,11 +668,31 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
                     </span>
                   </div>
                 )}
+                {tribute.haloEnergyShieldUp !== undefined && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#94A3B8]">MJOLNIR Shield</span>
+                    <span
+                      className={`font-medium text-right ${
+                        tribute.haloEnergyShieldUp ? 'text-[#38BDF8]' : 'text-[#F59E0B]'
+                      }`}
+                    >
+                      {tribute.haloEnergyShieldUp ? 'Charged (Active)' : 'Depleted (Recharging)'}
+                    </span>
+                  </div>
+                )}
                 {tribute.haloGrenades && tribute.haloGrenades.length > 0 && (
                   <div className="flex justify-between gap-2">
                     <span className="text-[#94A3B8]">Grenades</span>
                     <span className="text-[#F5D76E] font-medium text-right">
                       {tribute.haloGrenades.join(', ')}
+                    </span>
+                  </div>
+                )}
+                {tribute.haloEquipment && tribute.haloEquipment.length > 0 && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#94A3B8]">Equipment</span>
+                    <span className="text-[#6EE7B7] font-medium text-right">
+                      {tribute.haloEquipment.join(', ')}
                     </span>
                   </div>
                 )}

@@ -99,12 +99,24 @@ import {
   recordRivalTrackingMove,
   syncStorylinesAfterPhase,
 } from './storylines';
-import { rollHaloGrenadeId } from './haloCatalog';
 import {
+  HALO_ARMOR_META,
+  HALO_EQUIPMENT,
+  HALO_GRENADES,
+  rollHaloArmorId,
+  rollHaloEquipmentId,
+  rollHaloGrenadeId,
+  rollHaloWeaponId,
+} from './haloCatalog';
+import {
+  addHaloEquipment,
   addHaloGrenade,
   ensureHaloTributeState,
+  equipOptimalHaloWeapons,
   getHaloVehicleHuntingBonus,
   getHaloVehicleTravelBonus,
+  hasHaloSkull,
+  sanitizeHaloDualWield,
   syncHaloVehicleLocationForParty,
 } from './haloSystem';
 
@@ -1281,11 +1293,20 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
       w.armorId = aRes.chosenId;
       state.cornucopiaArmors = aRes.remainingPool;
       if (state.config.arenaThemeId === 'halo_ring') {
+        if (w.weaponId === 'fists' && !state.config.noWeaponsOrArmor) {
+          equipOptimalHaloWeapons(w, [rollHaloWeaponId()]);
+        }
+        sanitizeHaloDualWield(w);
         if (w.armorId === 'halo_mjolnir_plate') {
           ensureHaloTributeState(w).energyShieldUp = true;
         }
         addHaloGrenade(w, rollHaloGrenadeId());
-        if (rollChance(0.5)) addHaloGrenade(w, rollHaloGrenadeId());
+        if (rollChance(hasHaloSkull(state, 'catch') ? 0.9 : 0.55)) {
+          addHaloGrenade(w, rollHaloGrenadeId());
+        }
+        if (rollChance(0.65)) {
+          addHaloEquipment(w, rollHaloEquipmentId());
+        }
       }
 
       w.bandages += 2;
@@ -5196,6 +5217,73 @@ function handleDayCrafting(
   for (const t of party) {
     if (!t.alive || isCriticallyIncapacitated(state, t)) continue;
     const curTier = WEAPONS[t.weaponId]?.tier ?? 0;
+
+    // Halo: Installation 04 — replace primitive rocks/bows/spears/slingshots with authentic UNSC/Covenant field salvage!
+    if (state.config.arenaThemeId === 'halo_ring') {
+      sanitizeHaloDualWield(t);
+      if (bareKnuckle) continue;
+      const famineActive = hasHaloSkull(state, 'famine');
+      // Unarmed or weak-armed tributes scavenge UNSC/Covenant hardware from crashed pods & supply crates!
+      if ((t.weaponId === 'fists' || curTier <= 4) && rollChance(famineActive ? 0.45 : 0.78)) {
+        const salvagedWep = rollHaloWeaponId();
+        const eq = equipOptimalHaloWeapons(t, [salvagedWep]);
+        if (eq.changed) {
+          t.craftedWeaponToday = true;
+          craftedIds.add(t.id);
+          logs.push({
+            id: nextId('log'),
+            category: 'supply',
+            text: `${t.name} salvages a working ${eq.equippedLabel} from a scattered UNSC supply locker.`,
+            involvedIds: [t.id],
+          });
+          continue;
+        }
+      }
+      // Armed tributes without armor or equipment can salvage Marine/ODST/Spartan armor, grenades, or Equipment!
+      if (t.armorId === 'none' && rollChance(famineActive ? 0.22 : 0.42)) {
+        const armId = rollHaloArmorId();
+        const armMeta = HALO_ARMOR_META[armId];
+        if (armMeta) {
+          t.armorId = armId;
+          if (armMeta.grantsEnergyShield) ensureHaloTributeState(t).energyShieldUp = true;
+          craftedIds.add(t.id);
+          logs.push({
+            id: nextId('log'),
+            category: 'supply',
+            text: `${t.name} strips intact ${armMeta.name} from a downed Marine drop rack and straps it on.`,
+            involvedIds: [t.id],
+          });
+          continue;
+        }
+      }
+      if ((t.biomeState?.haloEquipment?.length ?? 0) === 0 && rollChance(0.28)) {
+        const eqId = rollHaloEquipmentId();
+        if (addHaloEquipment(t, eqId)) {
+          craftedIds.add(t.id);
+          logs.push({
+            id: nextId('log'),
+            category: 'supply',
+            text: `${t.name} pries a deployable ${HALO_EQUIPMENT[eqId].name} out of a Forerunner alcove.`,
+            involvedIds: [t.id],
+          });
+          continue;
+        }
+      }
+      if ((t.biomeState?.haloGrenades?.length ?? 0) < 2 && rollChance(hasHaloSkull(state, 'catch') ? 0.55 : 0.28)) {
+        const gId = rollHaloGrenadeId();
+        if (addHaloGrenade(t, gId)) {
+          craftedIds.add(t.id);
+          logs.push({
+            id: nextId('log'),
+            category: 'supply',
+            text: `${t.name} recovers a live ${HALO_GRENADES[gId].name} from a shattered munitions crate.`,
+            involvedIds: [t.id],
+          });
+          continue;
+        }
+      }
+      continue;
+    }
 
     // Int >= 1 free rock if strength-preferred (or either) and fists
     if (

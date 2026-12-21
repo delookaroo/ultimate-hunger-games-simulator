@@ -695,52 +695,129 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
           </div>
         )}
         {page.arcticStationSummary && (
-          <div className="px-6 py-4 bg-[#0B0D17] border-t border-[#E879F9]/35 flex items-start gap-3">
-            <span
-              className={`px-2 py-0.5 rounded border text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 mt-0.5 ${
-                arcticOutcome === 'thing_victory'
-                  ? 'bg-[#D946EF]/25 border-[#E879F9]/70 text-[#F5D0FE]'
-                  : arcticOutcome === 'two_victors' || arcticOutcome === 'one_victor'
-                  ? 'bg-[#0284C7]/25 border-[#38BDF8]/60 text-[#BAE6FD]'
-                  : 'bg-[#1E293B] border-[#64748B]/60 text-[#CBD5E1]'
-              }`}
-            >
-              {arcticOutcome === 'thing_victory'
-                ? 'Outpost 31 · Assimilated'
-                : 'Outpost 31 · Incident Log'}
-            </span>
-            <p className="text-xs sm:text-sm text-[#CBD5E1] leading-relaxed">
-              {page.arcticStationSummary.totalAssimilated} total organism host
-              {page.arcticStationSummary.totalAssimilated === 1 ? '' : 's'} tracked ·{' '}
-              {page.arcticStationSummary.bloodTestsRun} blood test
-              {page.arcticStationSummary.bloodTestsRun === 1 ? '' : 's'} ·{' '}
-              {page.arcticStationSummary.exposedThingsSlain} exposed Thing
-              {page.arcticStationSummary.exposedThingsSlain === 1 ? '' : 's'} incinerated ·{' '}
-              {page.arcticStationSummary.exposedThingsEscaped} escaped into the ice
-              {(page.arcticStationSummary.escapedThingsKilledLater ?? 0) > 0
-                ? ` (${page.arcticStationSummary.escapedThingsKilledLater} later burned out)`
-                : ''}
-              {(page.arcticStationSummary.sabotagesCommitted ?? 0) > 0
-                ? ` · ${page.arcticStationSummary.sabotagesCommitted} sabotage${page.arcticStationSummary.sabotagesCommitted === 1 ? '' : 's'}`
-                : ''}
-              {(page.arcticStationSummary.quarantinesEnacted ?? 0) > 0
-                ? ` · ${page.arcticStationSummary.quarantinesEnacted} quarantine${page.arcticStationSummary.quarantinesEnacted === 1 ? '' : 's'}`
-                : ''}
-              {(page.arcticStationSummary.cluesDiscovered ?? 0) > 0
-                ? ` · ${page.arcticStationSummary.cluesDiscovered} clue${page.arcticStationSummary.cluesDiscovered === 1 ? '' : 's'} uncovered`
-                : ''}
-              {(page.arcticStationSummary.escapedThingAmbushes ?? 0) > 0
-                ? ` · ${page.arcticStationSummary.escapedThingAmbushes} escaped-Thing ambush${page.arcticStationSummary.escapedThingAmbushes === 1 ? '' : 'es'}`
-                : ''}.
-              {page.arcticStationSummary.survivingThingNames.length > 0
-                ? ` Surviving organism host${
-                    page.arcticStationSummary.survivingThingNames.length === 1 ? '' : 's'
-                  }: ${page.arcticStationSummary.survivingThingNames.join(', ')}.`
-                : ''}
-              {page.arcticStationSummary.powerOutage
-                ? ' Station generators failed in the finale — extraction required Gamemaker intervention.'
-                : ''}
-            </p>
+          <div className="px-6 py-4 bg-[#0B0D17] border-t border-[#E879F9]/35 space-y-3.5">
+            <div className="flex items-start gap-3">
+              <span
+                className={`px-2 py-0.5 rounded border text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 mt-0.5 ${
+                  arcticOutcome === 'thing_victory'
+                    ? 'bg-[#D946EF]/25 border-[#E879F9]/70 text-[#F5D0FE]'
+                    : arcticOutcome === 'two_victors' || arcticOutcome === 'one_victor'
+                    ? 'bg-[#0284C7]/25 border-[#38BDF8]/60 text-[#BAE6FD]'
+                    : 'bg-[#1E293B] border-[#64748B]/60 text-[#CBD5E1]'
+                }`}
+              >
+                {arcticOutcome === 'thing_victory'
+                  ? 'Outpost 31 · Assimilated'
+                  : 'Outpost 31 · Incident Log'}
+              </span>
+              <p className="text-xs sm:text-sm text-[#CBD5E1] leading-relaxed">
+                {page.arcticStationSummary.totalAssimilated} total organism host
+                {page.arcticStationSummary.totalAssimilated === 1 ? '' : 's'} tracked ·{' '}
+                {page.arcticStationSummary.bloodTestsRun} blood test
+                {page.arcticStationSummary.bloodTestsRun === 1 ? '' : 's'} ·{' '}
+                {page.arcticStationSummary.exposedThingsSlain} exposed Thing
+                {page.arcticStationSummary.exposedThingsSlain === 1 ? '' : 's'} incinerated ·{' '}
+                {page.arcticStationSummary.exposedThingsEscaped} escaped into the ice
+                {(page.arcticStationSummary.escapedThingsKilledLater ?? 0) > 0
+                  ? ` (${page.arcticStationSummary.escapedThingsKilledLater} later burned out)`
+                  : ''}
+                {(page.arcticStationSummary.sabotagesCommitted ?? 0) > 0
+                  ? ` · ${page.arcticStationSummary.sabotagesCommitted} sabotage${page.arcticStationSummary.sabotagesCommitted === 1 ? '' : 's'}`
+                  : ''}
+                {(page.arcticStationSummary.quarantinesEnacted ?? 0) > 0
+                  ? ` · ${page.arcticStationSummary.quarantinesEnacted} quarantine${page.arcticStationSummary.quarantinesEnacted === 1 ? '' : 's'}`
+                  : ''}
+                {(page.arcticStationSummary.cluesDiscovered ?? 0) > 0
+                  ? ` · ${page.arcticStationSummary.cluesDiscovered} clue${page.arcticStationSummary.cluesDiscovered === 1 ? '' : 's'} uncovered`
+                  : ''}
+                {(page.arcticStationSummary.escapedThingAmbushes ?? 0) > 0
+                  ? ` · ${page.arcticStationSummary.escapedThingAmbushes} escaped-Thing ambush${page.arcticStationSummary.escapedThingAmbushes === 1 ? '' : 'es'}`
+                  : ''}.
+                {page.arcticStationSummary.survivingThingNames.length > 0
+                  ? ` Surviving organism host${
+                      page.arcticStationSummary.survivingThingNames.length === 1 ? '' : 's'
+                    }: ${page.arcticStationSummary.survivingThingNames.join(', ')}.`
+                  : ''}
+                {page.arcticStationSummary.powerOutage
+                  ? ' Station generators failed in the finale — extraction required Gamemaker intervention.'
+                  : ''}
+              </p>
+            </div>
+
+            {page.arcticStationSummary.thingDossiers &&
+              page.arcticStationSummary.thingDossiers.length > 0 && (
+                <div className="pt-3 border-t border-[#E879F9]/25 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#F0ABFC]">
+                      &ldquo;The Things&rdquo; Outbreak Dossier ({page.arcticStationSummary.thingDossiers.length} Host
+                      {page.arcticStationSummary.thingDossiers.length === 1 ? '' : 's'})
+                    </div>
+                    <span className="text-[11px] text-[#94A3B8]">
+                      Assimilation timeline, kills, exposures &amp; final fates
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    {page.arcticStationSummary.thingDossiers.map((d) => {
+                      const statusLabel =
+                        d.finalStatus === 'won'
+                          ? 'Things Won'
+                          : d.finalStatus === 'slain'
+                          ? 'Incinerated'
+                          : d.finalStatus === 'escaped'
+                          ? 'Escaped Into Ice'
+                          : d.finalStatus === 'alive_unexposed'
+                          ? 'Survived Unexposed'
+                          : 'Died Unexposed';
+                      const statusStyle =
+                        d.finalStatus === 'won' || d.finalStatus === 'alive_unexposed'
+                          ? 'bg-[#D946EF]/25 border-[#E879F9]/70 text-[#F5D0FE]'
+                          : d.finalStatus === 'escaped'
+                          ? 'bg-[#F59E0B]/20 border-[#F59E0B]/60 text-[#FDE68A]'
+                          : 'bg-[#EF4444]/15 border-[#EF4444]/50 text-[#FCA5A5]';
+                      return (
+                        <div
+                          key={d.id}
+                          className="p-3 rounded-lg bg-[#131920] border border-[#2A3441] space-y-1.5 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-bold text-[#F8FAFC]">{d.name}</span>
+                              {d.isPatientZero && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#D946EF]/20 border border-[#E879F9]/60 text-[10px] font-mono font-bold uppercase text-[#F5D0FE]">
+                                  Patient Zero
+                                </span>
+                              )}
+                            </div>
+                            <span
+                              className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold uppercase ${statusStyle}`}
+                            >
+                              {statusLabel}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-[#CBD5E1]">
+                            <span className="text-[#94A3B8]">Assimilated: </span>
+                            <span className="text-[#F8FAFC] font-medium">{d.assimilatedWhen}</span>
+                            {' — '}
+                            {d.assimilatedHow}
+                            {d.assimilatedByName ? ` (by ${d.assimilatedByName})` : ''}
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums pt-0.5">
+                            <span className="text-[#F0ABFC]">
+                              {d.assimilations} assimilation{d.assimilations === 1 ? '' : 's'} · {d.kills} kill
+                              {d.kills === 1 ? '' : 's'}
+                            </span>
+                            <span className={d.exposed ? 'text-[#FCA5A5]' : 'text-[#6EE7B7]'}>
+                              {d.exposed
+                                ? `Exposed ${d.exposedWhen ?? ''}${d.exposedHow ? ` (${d.exposedHow})` : ''}`
+                                : 'Never Exposed'}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
           </div>
         )}
       </section>

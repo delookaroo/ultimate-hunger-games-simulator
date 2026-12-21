@@ -1,4 +1,4 @@
-import type { ArmorDef, LocationId, WeaponDef, WeaponStatType } from './types';
+import type { ArmorDef, HaloEquipmentId, HaloSkullId, LocationId, WeaponDef, WeaponStatType } from './types';
 
 export type HaloRarity =
   | 'common'
@@ -247,6 +247,120 @@ export const HALO_GRENADES: Record<HaloGrenadeId, HaloGrenadeDef> = {
     description: 'Brute firebomb bursting into clinging white-hot gel—devastating against Flood biomass.',
   },
 };
+
+// ============================================================================
+// 2B. HALO SINGLE-USE TACTICAL EQUIPMENT (Bubble Shield, Regenerator, Power Drain, Jetpack)
+// ============================================================================
+export interface HaloEquipmentDef {
+  id: HaloEquipmentId;
+  name: string;
+  rarity: HaloRarity;
+  shortTag: string;
+  description: string;
+}
+
+export const HALO_EQUIPMENT: Record<HaloEquipmentId, HaloEquipmentDef> = {
+  bubble_shield: {
+    id: 'bubble_shield',
+    name: 'Bubble Shield',
+    rarity: 'less_common',
+    shortTag: 'Blocks Ranged / Grenade',
+    description: 'Deployable hexagonal energy dome that absorbs an incoming grenade, sniper shot, or boss blast.',
+  },
+  regenerator: {
+    id: 'regenerator',
+    name: 'Regenerator',
+    rarity: 'uncommon',
+    shortTag: 'Heals Squad Wounds',
+    description: 'Golden field emitter that mends critical wounds for the bearer and a nearby teammate.',
+  },
+  power_drain: {
+    id: 'power_drain',
+    name: 'Power Drain',
+    rarity: 'uncommon',
+    shortTag: 'AoE EMP & Shield Strip',
+    description: 'Arcing cyan orb that strips Spartan/Overshield barriers and EMP-stalls enemy vehicles for hijacking.',
+  },
+  jetpack: {
+    id: 'jetpack',
+    name: 'Jetpack / Thruster Pack',
+    rarity: 'rare',
+    shortTag: 'Dodge Splatters & Evade',
+    description: 'High-thrust jump pack letting the bearer vault clear of vehicle splatters and lethal ambushes.',
+  },
+};
+
+// ============================================================================
+// 2C. HALO SKULLS (User-Activatable Gameplay Modifiers)
+// ============================================================================
+export interface HaloSkullDef {
+  id: HaloSkullId;
+  name: string;
+  tagline: string;
+  description: string;
+  tone: 'fun' | 'combat' | 'hardcore';
+}
+
+export const HALO_SKULLS: Record<HaloSkullId, HaloSkullDef> = {
+  grunt_birthday: {
+    id: 'grunt_birthday',
+    name: 'Grunt Birthday Party',
+    tagline: 'Confetti AoE & Crowd Cheer',
+    description: 'Slaying a Grunt triggers a festive confetti detonation that damages nearby enemies and boosts popularity (+3).',
+    tone: 'fun',
+  },
+  iwhbyd: {
+    id: 'iwhbyd',
+    name: 'IWHBYD',
+    tagline: 'Rare Halo Combat Chatter',
+    description: 'Unlocks rare, irreverent Marine, Grunt, and Elite battle banter across firefights and drop pod scrambles.',
+    tone: 'fun',
+  },
+  catch: {
+    id: 'catch',
+    name: 'Catch',
+    tagline: '2× Grenades Everywhere',
+    description: 'Doubles grenade drops in Ordnance Pods and drastically increases PvP and PvE grenade throws.',
+    tone: 'combat',
+  },
+  black_eye: {
+    id: 'black_eye',
+    name: 'Black Eye',
+    tagline: 'Melee-Only Shield Recharge',
+    description: 'Spartan MJOLNIR Energy Shields no longer recharge passively—only scoring a close-quarters/melee kill restores them.',
+    tone: 'hardcore',
+  },
+  famine: {
+    id: 'famine',
+    name: 'Famine',
+    tagline: 'Scarce Ordnance & Drops',
+    description: 'Cuts UNSC Drop Pod frequency and enemy weapon drop rates in half, forcing desperate scavenging.',
+    tone: 'hardcore',
+  },
+  thunderstorm: {
+    id: 'thunderstorm',
+    name: 'Thunderstorm',
+    tagline: 'Promoted Enemy Ranks',
+    description: 'Upgrades Covenant, Flood, and Sentinel squads to higher-rank variants (Majors, Ultras, Zealots, Pure Forms, Enforcers).',
+    tone: 'hardcore',
+  },
+  mythic: {
+    id: 'mythic',
+    name: 'Mythic',
+    tagline: 'Tougher Foes, Richer Loot',
+    description: 'Enemies (+2.5) and Bosses (+4 Score, +1 HP) hit far harder—but defeating them awards bonus ordnance & equipment.',
+    tone: 'hardcore',
+  },
+  iron: {
+    id: 'iron',
+    name: 'Iron',
+    tagline: 'Brutal Lethality',
+    description: 'Reduces escape odds against bosses and heavy firefights while making splash blasts and ambushes deadlier.',
+    tone: 'hardcore',
+  },
+};
+
+export const HALO_SKULL_LIST: HaloSkullDef[] = Object.values(HALO_SKULLS);
 
 // ============================================================================
 // 3. ALL 39 HALO WEAPONS (38 spawnable + Fist of Rukt boss drop)
@@ -936,7 +1050,7 @@ export const HALO_VEHICLES: Record<HaloVehicleId, HaloVehicleDef> = {
     id: 'wraith',
     name: 'Wraith',
     tier: 31,
-    rarity: 'very_rare',
+    rarity: 'rare',
     minCrewToUse: 1,
     minCrewForCombat: 1,
     maxCrew: 2,
@@ -1571,7 +1685,7 @@ export const HALO_ENEMIES: Record<string, HaloEnemyDef> = {
     id: 'cov_veh_wraith',
     name: 'Covenant Wraith',
     faction: 'covenant',
-    rarity: 'extremely_rare',
+    rarity: 'rare',
     baseCombatScore: 30,
     splashDamage: true,
     vehicleId: 'wraith',
@@ -1944,13 +2058,13 @@ export const HALO_BOSSES: Record<HaloBossDef['id'], HaloBossDef> = {
   prophet_of_regret: {
     id: 'prophet_of_regret',
     name: 'Prophet of Regret',
-    title: 'High Prophet of the Covenant',
+    title: 'High Prophet & Honor Guard Escort',
     faction: 'covenant',
-    combatScore: 24,
+    combatScore: 29,
     flying: true,
     colorHex: '#A855F7',
-    dropNote: 'Drops royal Covenant Plasma Rifle & 2 Plasma Grenades',
-    description: 'Hovers aboard a shielded gravity throne firing searing focused plasma beams.',
+    dropNote: 'Drops royal Covenant Plasma armament, Energy Sword & 2 Plasma Grenades',
+    description: 'Hovers aboard a heavily shielded gravity throne flanked by Honor Guards, firing searing focused plasma cannons.',
   },
   guilty_spark: {
     id: 'guilty_spark',
@@ -2031,6 +2145,7 @@ const SPAWNABLE_HALO_WEAPONS = Object.values(HALO_WEAPONS).filter((w) => !w.boss
 const SPAWNABLE_COVENANT_WEAPONS = SPAWNABLE_HALO_WEAPONS.filter((w) => w.isCovenantWeapon);
 const ALL_HALO_ARMORS = Object.values(HALO_ARMOR_META);
 const ALL_HALO_GRENADES = Object.values(HALO_GRENADES);
+const ALL_HALO_EQUIPMENT = Object.values(HALO_EQUIPMENT);
 const ALL_HALO_VEHICLES = Object.values(HALO_VEHICLES);
 
 export function rollHaloWeaponId(rng: () => number = Math.random): string {
@@ -2047,6 +2162,10 @@ export function rollHaloArmorId(rng: () => number = Math.random): string {
 
 export function rollHaloGrenadeId(rng: () => number = Math.random): HaloGrenadeId {
   return pickWeightedHaloItem(ALL_HALO_GRENADES, rng).id;
+}
+
+export function rollHaloEquipmentId(rng: () => number = Math.random): HaloEquipmentId {
+  return pickWeightedHaloItem(ALL_HALO_EQUIPMENT, rng).id;
 }
 
 export function rollHaloVehicleId(rng: () => number = Math.random): HaloVehicleId {

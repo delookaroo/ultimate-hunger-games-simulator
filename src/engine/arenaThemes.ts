@@ -2603,8 +2603,6 @@ export function resolveBiomeArmorId(
 ): string {
   const biome = themeId ?? 'classic';
   if (biome === 'halo_ring') {
-    if (baseArmorId === 'kevlar') return 'halo_mjolnir_plate';
-    if (baseArmorId === 'chainmail') return 'halo_odst_armor';
     return rollHaloArmorId();
   }
   return BIOME_ARMOR_OVERRIDES[biome]?.[baseArmorId] ?? baseArmorId;

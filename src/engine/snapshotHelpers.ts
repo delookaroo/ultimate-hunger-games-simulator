@@ -30,11 +30,13 @@ import {
 } from './monsterTamerCatalog';
 import {
   canDualWieldPair,
+  HALO_EQUIPMENT,
   HALO_GRENADES,
   HALO_VEHICLES,
   HaloGrenadeId,
   HaloVehicleId,
 } from './haloCatalog';
+import type { HaloEquipmentId } from './types';
 
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -279,6 +281,15 @@ export function buildSingleTributeSnapshot(
     isInfiltratorThing: t.isInfiltratorThing,
     thingExposed: t.thingExposed,
     thingUntracked: t.thingUntracked,
+    thingIsPatientZero: t.thingIsPatientZero,
+    thingAssimilatedWhen: t.thingAssimilatedWhen,
+    thingAssimilatedHow: t.thingAssimilatedHow,
+    thingAssimilatedByName: t.thingAssimilatedByName,
+    thingAssimilationCount: t.thingAssimilationCount ?? 0,
+    thingKillsCount: (t.thingKillsCount ?? 0) + (t.kills ?? 0),
+    thingExposedWhen: t.thingExposedWhen,
+    thingExposedHow: t.thingExposedHow,
+    thingFinalStatus: t.thingFinalStatus,
     arcticClearedHuman: Boolean(
       t.alive &&
         t.arcticClearedUntilDay !== undefined &&
@@ -373,9 +384,21 @@ export function buildSingleTributeSnapshot(
         ? HALO_VEHICLES[activeVeh.vehicleId as HaloVehicleId]?.name ?? activeVeh.vehicleId
         : null;
       const haloVehicleDamage = activeVeh ? activeVeh.damagePoints : undefined;
+      const haloEquipment =
+        bs.haloEquipment && bs.haloEquipment.length > 0
+          ? bs.haloEquipment.map(
+              (eid) => HALO_EQUIPMENT[eid as HaloEquipmentId]?.name ?? eid
+            )
+          : undefined;
+      const haloEnergyShieldUp =
+        t.armorId === 'halo_mjolnir_plate'
+          ? bs.energyShieldUp !== false
+          : undefined;
       return {
         haloOffhandWeaponName,
         haloGrenades,
+        haloEquipment,
+        haloEnergyShieldUp,
         haloVehicleName,
         haloVehicleDamage,
         haloOvershield: Boolean(bs.haloOvershield),

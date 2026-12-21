@@ -146,15 +146,16 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   halo_ring: {
-    systemTitle: 'UNSC & Covenant Arsenal, Vehicles, Faction Squads & Map Bosses',
+    systemTitle: 'UNSC & Covenant Arsenal, Equipment, Vehicles, Outbreak Escalation & Halo Skulls',
     summary:
-      'High-tier sci-fi firearms, dual-wielding, splash grenades, hijacking, armored vehicles, escalating single-faction Covenant/Flood/Sentinel waves, and 6 roaming Halo bosses clash across Installation 04.',
+      'High-tier sci-fi firearms, dual-wielding, splash grenades, single-use tactical equipment, rechargeable MJOLNIR energy shields, UNSC ordnance drop pods, vehicles, 2-way & 3-way faction battles, Flood outbreak escalation, 6 roaming Halo bosses, and 8 activatable Skulls.',
     mechanics: [
       '39 tiered Halo weapons with rarities & stat flexibility: tributes automatically equip a weapon using their weaker combat stat if its higher tier raises their total score. Dual-wielding combines two eligible weapons at (tier1 + tier2) × 0.75 (using the weaker required stat; Energy Swords only dual-wield with another Energy Sword; grenades cannot be thrown while dual-wielding).',
-      '3 UNSC/Spartan Armors: Marine Armor (Tier 4), ODST Armor (Tier 5), and Spartan MJOLNIR Armor (Tier 7 — raises unarmed fists to Tier 2 STR close-range & provides a recharging Energy Shield). Plus 4 single-use splash grenades (Frag, Plasma, Spike, Incendiary) capable of multi-kills/wounds with friendly-fire risk in one-sided fights.',
-      '14 Halo Vehicles (Mongoose through Scorpion Tank, Wraith, Banshee, Hornet, Falcon & Chopper): drivers use INT (no driver weapon/armor tier), crew opt out if it lowers their score, flying vehicles ignore close-range attacks unless splattering, EMP & splatter openings boost hijacking, and 3 hull hits trigger an explosion DEX saving throw.',
-      'Escalating Single-Faction Random Encounters (71 enemies across Covenant, Flood & Sentinels): teams roll once per member and fight the entire wave at once, including Hunter Pairs, Drone Swarms, Engineer +3 shield auras, Stealth Elite/Brute Stalker ambushes, Flood Infection Swarms turning slain tributes into Combat Forms, Carrier detonations, and morphing Pure Forms.',
-      '6 Map-Tracked Halo Bosses (Prophet of Regret, 343 Guilty Spark, Tartarus dropping Fist of Rukt, Elite Spartan Killer dropping Dual Energy Swords, Covenant Phantom dropping 12 weapons, and Scarab dropping 16 weapons), plus Overshield pedestals, Active Camo prisms, and UNSC/Covenant drop pods.',
+      '3 UNSC/Spartan Armors & Rechargeable Energy Shields: Marine Armor (Tier 4), ODST Armor (Tier 5), and Spartan MJOLNIR Armor (Tier 7 — raises unarmed fists to Tier 2 STR and grants a rechargeable Energy Shield that absorbs a lethal/wounding blow before recharging next phase, stripped fastest by plasma weapons or Power Drains). Plus 4 single-use splash grenades (Frag, Plasma, Spike, Incendiary).',
+      '4 Single-Use Tactical Equipment & UNSC Drop Pods: Bubble Shield (absorbs incoming grenades/ranged shots), Regenerator (heals wounds for bearer & ally), Power Drain (AoE EMP & shield strip for hijacks), and Jetpack (dodges vehicle splatters & ambushes). Orbital UNSC Drop Pods deliver contested ordnance caches mid-game.',
+      'Flood Outbreak Escalation & Multi-Faction Battles (71 enemies): Days 1–2 spawn Covenant patrols exclusively (zero Flood or Sentinels). Containment breaches on Days 3–4, and by Day 5+ Flood hordes & Sentinel legions dominate spawns, triggering chaotic 2-way and 3-way faction battles alongside single-faction squad waves.',
+      '14 Halo Vehicles & 6 Map-Tracked Bosses: Drivers use INT, flying craft ignore melee unless splattering, EMP/splatters open hijacks, and 3 hull hits trigger an explosion DEX save. Roaming bosses include Prophet of Regret (with Honor Guard escort), 343 Guilty Spark (awakens once Flood breaks out), Tartarus, Elite Spartan Killer, Covenant Phantom, and Scarab.',
+      '8 Activatable Halo Skulls: Configure Grunt Birthday Party, IWHBYD, Catch, Black Eye, Famine, Thunderstorm, Mythic, and Iron directly on the Arena Setup screen to remix combat, loot, and lethality.',
     ],
   },
   matrix_construct: {
