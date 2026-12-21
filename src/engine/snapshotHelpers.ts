@@ -289,7 +289,7 @@ export function buildSingleTributeSnapshot(
         ? state.tributes[t.bloodOathPartnerId].name
         : null,
     bloodOathKind: t.bloodOathKind,
-    isDoubleAgentSpy: Boolean(t.spyTargetTeamId && t.teamId === t.spyTargetTeamId),
+    isDoubleAgentSpy: false,
     hostageCaptorName:
       t.isHostageOfId && state.tributes[t.isHostageOfId]
         ? state.tributes[t.isHostageOfId].name

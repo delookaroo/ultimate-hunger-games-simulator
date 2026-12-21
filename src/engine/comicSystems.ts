@@ -2275,29 +2275,29 @@ export function processComicUniversePhase(
       });
     }
     if (def.unmasksSpies && rng() < 0.45) {
-      const spy = living.find(
+      const hiddenFoe = living.find(
         (o) =>
           o.id !== t.id &&
           o.location === t.location &&
-          o.spyTargetTeamId &&
-          o.spyTargetTeamId === t.teamId
+          o.isCamouflaged &&
+          (!t.teamId || o.teamId !== t.teamId)
       );
-      if (spy) {
-        spy.spyTargetTeamId = null;
+      if (hiddenFoe) {
+        hiddenFoe.isCamouflaged = false;
         const unmaskLog =
           def.id === 'batcomputer_uplink'
-            ? `BATCOMPUTER CCTV LOCK! ${t.name}’s Oracle Batcomputer Uplink cross-matches encrypted Gotham burner pings, exposing ${spy.name} as a double-agent spy on the spot!`
+            ? `BATCOMPUTER CCTV LOCK! ${t.name}’s Oracle Batcomputer Uplink cross-matches thermal Gotham feeds, exposing camouflaged ambusher ${hiddenFoe.name} on the spot!`
             : def.id === 'book_of_oa'
-            ? `BOOK OF OA REVELATION! Glowing Oan runes blaze across ${t.name}’s Book of Oa, exposing ${spy.name} as a double-agent spy on the spot!`
+            ? `BOOK OF OA REVELATION! Glowing Oan runes blaze across ${t.name}’s Book of Oa, stripping away ${hiddenFoe.name}’s hidden camouflage on the spot!`
             : def.id === 'cerebro_helmet'
-            ? `CEREBRO LOCK-ON! ${t.name}’s Cerebro Amplifier Helmet pierces ${spy.name}’s mental shields, unmasking ${spy.name} as a double-agent spy!`
-            : `LASSO OF TRUTH! Wrapping the golden lasso around ${spy.name}, ${t.name} compels ${spy.name} to confess to being a double-agent spy on the spot!`;
+            ? `CEREBRO LOCK-ON! ${t.name}’s Cerebro Amplifier Helmet pinpoints ${hiddenFoe.name}’s brainwaves in the shadows, blowing ${getPronouns(hiddenFoe).poss} ambush cover!`
+            : `LASSO OF TRUTH! Flaring with golden light, ${t.name}’s Lasso of Truth pierces the shadows and exposes hidden ambusher ${hiddenFoe.name}!`;
         logs.push({
           id: makeEntryId(),
           category: 'social',
           locationId: t.location,
           text: unmaskLog,
-          involvedIds: [t.id, spy.id],
+          involvedIds: [t.id, hiddenFoe.id],
         });
       }
     }

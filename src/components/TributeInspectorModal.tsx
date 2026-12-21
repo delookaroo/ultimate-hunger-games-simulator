@@ -537,14 +537,6 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
                     </span>
                   </div>
                 )}
-                {tribute.isDoubleAgentSpy && (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-[#94A3B8]">Covert Role</span>
-                    <span className="text-[#F87171] font-medium text-right">
-                      Double-Agent Spy
-                    </span>
-                  </div>
-                )}
                 {tribute.hostageCaptorName && (
                   <div className="flex justify-between gap-2">
                     <span className="text-[#94A3B8]">Status</span>

@@ -12,6 +12,7 @@ import {
   SectorMutationKind,
   TeamState,
   TributeState,
+  WeaponDef,
   WEAPONS,
 } from './types';
 import { getArenaTheme } from './arenaThemes';
@@ -171,7 +172,68 @@ export function tryDynamicLethalSave(
 }
 
 /**
- * Checks for weapon shattering / disarming during intense 1v1 clashes (System #8).
+ * Only crafted weapons (excluding solid rocks) and genuinely fragile, wooden, brittle,
+ * or makeshift weapons (wooden bows, slingshots, blowguns, wooden bats/clubs/staves,
+ * glass/ice/crystal/candy/obsidian/flint/bone blades, prison shivs) can break in combat.
+ * Solid forged weapons like swords, maces, axes, tridents, daggers, and firearms cannot break—
+ * they can only be disarmed.
+ */
+const BREAKABLE_BIOME_WEAPON_IDS = new Set<string>([
+  'bow',
+  'thornwood_longbow',
+  'english_longbow',
+  'reindeer_bow',
+  'odysseus_bow',
+  'composite_nomad_bow',
+  'xeno_bio_bow',
+  'lotr_elven_longbow',
+  'giant_rubber_band_bow',
+  'leprechaun_sling',
+  'simp_bart_slingshot',
+  'bog_venom_blowpipe',
+  'trop_bamboo_blowgun',
+  'war_club',
+  'shillelagh_club',
+  'shrek_ogre_club',
+  'knobkerrie',
+  'barbed_bat',
+  'park_neon_bat',
+  'sw_gaffi_stick',
+  'mycelium_staff',
+  'elder_wand',
+  'spellbook_staff',
+  'lotr_wizard_staff',
+  'shrek_gingy_spatula',
+  'petri_glass_shard',
+  'prism_blade',
+  'glass_claymore',
+  'crystal_rapier',
+  'crystal_kunai',
+  'spore_lance',
+  'volcanic_kris',
+  'icicle_daggers',
+  'frost_stiletto',
+  'rock_candy_claymore',
+  'peppermint_halberd',
+  'licorice_whip',
+  'alc_prison_shiv',
+  'trop_obsidian_macuahuitl',
+  'obsidian_club',
+  'macuahuitl',
+  'flint_handaxe',
+  'shark_tooth_club',
+  'bone_harpoon',
+  'lev_bone_glaive',
+]);
+
+export function canWeaponBreak(wDef: WeaponDef | undefined): boolean {
+  if (!wDef || wDef.id === 'fists' || wDef.id === 'rock') return false;
+  if (wDef.isCrafted) return true;
+  return BREAKABLE_BIOME_WEAPON_IDS.has(wDef.id);
+}
+
+/**
+ * Checks for weapon breaking (crafted/fragile weapons only) or disarming during intense 1v1 clashes (System #8).
  */
 export function maybeTriggerWeaponDisarmOrBreak(
   state: EngineState,
@@ -194,16 +256,26 @@ export function maybeTriggerWeaponDisarmOrBreak(
   const wDef = WEAPONS[candidate.weaponId];
   if (!wDef || wDef.id === 'fists') return;
 
-  const isShatter = wDef.isCrafted || rollChance(0.45);
+  const breakable = canWeaponBreak(wDef);
+  // Sturdy metal/forged weapons cannot break; keep their disarm rate unchanged instead of converting old shatter rolls into extra disarms.
+  if (!breakable && !rollChance(0.55)) return;
+
+  const isBreak = breakable && (wDef.isCrafted ? rollChance(0.8) : rollChance(0.55));
   candidate.weaponId = 'fists';
   candidate.weaponPoisoned = false;
   candidate.weaponBrokenCount = (candidate.weaponBrokenCount ?? 0) + 1;
 
-  if (isShatter) {
+  if (isBreak) {
+    const breakVerb =
+      wDef.style === 'ranged'
+        ? 'snaps under the strain'
+        : /glass|crystal|icicle|frost|candy|peppermint|obsidian|flint|prism|neon/i.test(wDef.id)
+        ? 'shatters under the brutal impact'
+        : 'splinters and breaks under the brutal impact';
     logs.push({
       id: nextId('log'),
       category: 'combat',
-      text: `Mid-clash, ${candidate.name}'s ${wDef.name} splinters under the brutal impact against ${opponent.name}, leaving ${candidate.name} forced back to bare hands!`,
+      text: `Mid-clash, ${candidate.name}'s ${wDef.name} ${breakVerb} against ${opponent.name}, leaving ${candidate.name} forced back to bare hands!`,
       involvedIds: [candidate.id, opponent.id],
     });
   } else {
@@ -490,7 +562,108 @@ export interface DynamicDramaCallbacks {
 }
 
 /**
- * Runs all 15 dynamic engagement & variety mechanics cleanly across Day and Night phases,
+ * SYSTEM #14 (Day-Start Trigger): Arena Mutation / Shifting Map Phases (Day 3+, outer sectors).
+ * Runs BEFORE Day movement and location sections so announcements and Sector Lockdown
+ * evacuations in `introLogs` chronologically precede all location activities (preventing
+ * tributes from appearing inside a sector right after being driven out of it).
+ * Returns the set of tribute IDs evacuated by a Sector Lockdown this morning so they
+ * do not immediately take a second voluntary movement step on the same phase.
+ */
+export function triggerArenaMutationAtDayStart(
+  state: EngineState,
+  dayNumber: number,
+  introLogs: LogEntry[]
+): Set<string> {
+  const evacuatedIds = new Set<string>();
+  if (state.gameOver) return evacuatedIds;
+  const living = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t): t is TributeState => Boolean(t && t.alive));
+  if (living.length <= 1) return evacuatedIds;
+
+  if (!state.mutatedSectors) state.mutatedSectors = [];
+  state.mutatedSectors = state.mutatedSectors.filter((m) => dayNumber <= m.expiresOnDay);
+
+  if (state.finalEventOccurred || dayNumber < 3) return evacuatedIds;
+  if (state.mutatedSectors.length > 0 || !rollChance(0.24)) return evacuatedIds;
+
+  const theme = getArenaTheme(state.config.arenaThemeId);
+  const locName = (loc: LocationId) => theme.locationLabels[loc] ?? loc;
+  const targetLoc = pickRandom(OUTER_LOCATIONS);
+  const mutationOptions: { kind: SectorMutationKind; label: string; announce: string }[] = [
+    {
+      kind: 'flooded',
+      label: 'Flash-Flooded Terrain',
+      announce: `ARENA MUTATION: Gamemakers trigger subterranean sluice gates—${locName(targetLoc)} rapidly floods with surging waist-deep water for the next 2 days!`,
+    },
+    {
+      kind: 'scorched',
+      label: 'Scorched Wildfire Ruins',
+      announce: `ARENA MUTATION: Incendiary vents ignite across ${locName(targetLoc)}, turning the sector into smoldering Wildfire Ruins with choking smoke!`,
+    },
+    {
+      kind: 'toxic_miasma',
+      label: 'Toxic Miasma Cloud',
+      announce: `ARENA MUTATION: Heavy greenish Toxic Miasma creeps over ${locName(targetLoc)}, forcing tributes inside to fight for clean air!`,
+    },
+    {
+      kind: 'sector_lockdown',
+      label: 'Gamemaker Sector Lockdown',
+      announce: `ARENA MUTATION: Blaring sirens announce a temporary Sector Lockdown in ${locName(targetLoc)}—electric perimeter pylons force everyone out into neighboring zones!`,
+    },
+  ];
+  const chosenMut = pickRandom(mutationOptions);
+  state.mutatedSectors.push({
+    location: targetLoc,
+    kind: chosenMut.kind,
+    label: chosenMut.label,
+    startedDay: dayNumber,
+    expiresOnDay: dayNumber + 1,
+  });
+  introLogs.push({
+    id: nextId('log'),
+    category: 'arena',
+    text: chosenMut.announce,
+  });
+
+  // Sector Lockdown immediately evacuates tributes (keeping teams intact) BEFORE Day activities run
+  if (chosenMut.kind === 'sector_lockdown') {
+    const evacuees = living.filter((t) => t.location === targetLoc);
+    const altLocs = OUTER_LOCATIONS.filter((l) => l !== targetLoc);
+    const movedTeamIds = new Set<string>();
+    for (const t of evacuees) {
+      evacuatedIds.add(t.id);
+      if (t.teamId && state.teams[t.teamId]) {
+        if (movedTeamIds.has(t.teamId)) continue;
+        movedTeamIds.add(t.teamId);
+        const dest = pickRandom(altLocs);
+        state.teams[t.teamId].location = dest;
+        for (const mid of state.teams[t.teamId].memberIds) {
+          const member = state.tributes[mid];
+          if (member?.alive) {
+            member.location = dest;
+            evacuatedIds.add(member.id);
+          }
+        }
+      } else {
+        t.location = pickRandom(altLocs);
+      }
+    }
+    if (evacuees.length > 0) {
+      introLogs.push({
+        id: nextId('log'),
+        category: 'movement',
+        text: `Driven out by the lockdown barrier in ${locName(targetLoc)}, ${evacuees.map((e) => e.name).join(', ')} scramble into neighboring sectors.`,
+        involvedIds: evacuees.map((e) => e.id),
+      });
+    }
+  }
+
+  return evacuatedIds;
+}
+
+/**
+ * Runs all dynamic engagement & variety mechanics cleanly across Day and Night phases,
  * scaled with tasteful odds so every game feels alive, dramatic, and surprising without log bloat.
  */
 export function runDynamicDramaPhaseEvents(
@@ -499,7 +672,7 @@ export function runDynamicDramaPhaseEvents(
   dayNumber: number,
   phaseLabel: string,
   locLogsByLoc: Record<LocationId, LogEntry[]>,
-  introLogs: LogEntry[],
+  _introLogs: LogEntry[],
   outroLogs: LogEntry[],
   cb: DynamicDramaCallbacks
 ): void {
@@ -515,79 +688,13 @@ export function runDynamicDramaPhaseEvents(
   };
 
   // =========================================================================
-  // SYSTEM #14: Arena Mutation / Shifting Map Phases (Day 3+, outer sectors)
+  // SYSTEM #14: Arena Mutation expiration & ongoing non-lockdown attrition
+  // (New mutations & Sector Lockdown evacuations trigger at Day start in triggerArenaMutationAtDayStart)
   // =========================================================================
   if (!state.mutatedSectors) state.mutatedSectors = [];
-  // Clear expired mutations
   state.mutatedSectors = state.mutatedSectors.filter((m) => dayNumber <= m.expiresOnDay);
 
   if (!isNight && !state.finalEventOccurred && dayNumber >= 3) {
-    // Chance to trigger a new sector mutation if < 1 active
-    if (state.mutatedSectors.length === 0 && rollChance(0.24)) {
-      const targetLoc = pickRandom(OUTER_LOCATIONS);
-      const mutationOptions: { kind: SectorMutationKind; label: string; announce: string }[] = [
-        {
-          kind: 'flooded',
-          label: 'Flash-Flooded Terrain',
-          announce: `ARENA MUTATION: Gamemakers trigger subterranean sluice gates—${locName(targetLoc)} rapidly floods with surging waist-deep water for the next 2 days!`,
-        },
-        {
-          kind: 'scorched',
-          label: 'Scorched Wildfire Ruins',
-          announce: `ARENA MUTATION: Incendiary vents ignite across ${locName(targetLoc)}, turning the sector into smoldering Wildfire Ruins with choking smoke!`,
-        },
-        {
-          kind: 'toxic_miasma',
-          label: 'Toxic Miasma Cloud',
-          announce: `ARENA MUTATION: Heavy greenish Toxic Miasma creeps over ${locName(targetLoc)}, forcing tributes inside to fight for clean air!`,
-        },
-        {
-          kind: 'sector_lockdown',
-          label: 'Gamemaker Sector Lockdown',
-          announce: `ARENA MUTATION: Blaring sirens announce a temporary Sector Lockdown in ${locName(targetLoc)}—electric perimeter pylons force everyone out into neighboring zones!`,
-        },
-      ];
-      const chosenMut = pickRandom(mutationOptions);
-      state.mutatedSectors.push({
-        location: targetLoc,
-        kind: chosenMut.kind,
-        label: chosenMut.label,
-        startedDay: dayNumber,
-        expiresOnDay: dayNumber + 1,
-      });
-      introLogs.push({
-        id: nextId('log'),
-        category: 'arena',
-        text: chosenMut.announce,
-      });
-
-      // Sector Lockdown immediately evacuates tributes out of that sector
-      if (chosenMut.kind === 'sector_lockdown') {
-        const evacuees = living().filter((t) => t.location === targetLoc);
-        const altLocs = OUTER_LOCATIONS.filter((l) => l !== targetLoc);
-        const movedTeamIds = new Set<string>();
-        for (const t of evacuees) {
-          const dest = pickRandom(altLocs);
-          t.location = dest;
-          if (t.teamId && state.teams[t.teamId] && !movedTeamIds.has(t.teamId)) {
-            movedTeamIds.add(t.teamId);
-            state.teams[t.teamId].location = dest;
-            for (const mid of state.teams[t.teamId].memberIds) {
-              if (state.tributes[mid]?.alive) state.tributes[mid].location = dest;
-            }
-          }
-        }
-        if (evacuees.length > 0) {
-          introLogs.push({
-            id: nextId('log'),
-            category: 'movement',
-            text: `Driven out by the lockdown barrier in ${locName(targetLoc)}, ${evacuees.map((e) => e.name).join(', ')} scramble into neighboring sectors.`,
-            involvedIds: evacuees.map((e) => e.id),
-          });
-        }
-      }
-    }
-
     // Apply light mutation attrition to 1 random tribute remaining inside a mutated non-lockdown sector
     for (const mut of state.mutatedSectors) {
       if (mut.kind === 'sector_lockdown') continue;
@@ -748,7 +855,7 @@ export function runDynamicDramaPhaseEvents(
       const tm = pickRandom(eligibleTeams);
       const aliveM = tm.memberIds
         .map((id) => state.tributes[id])
-        .filter((t) => t && t.alive && !t.bloodOathPartnerId && t.spyTargetTeamId !== tm.id);
+        .filter((t) => t && t.alive && !t.bloodOathPartnerId);
       if (aliveM.length >= 2) {
         const a = aliveM[0];
         const b = aliveM[1];
@@ -774,139 +881,7 @@ export function runDynamicDramaPhaseEvents(
     }
   }
 
-  // =========================================================================
-  // SYSTEM #1: Fake Alliances & Double-Agent Spies
-  // =========================================================================
-  // (a) Recruit a covert spy inside an existing 3+ team
-  if (rollChance(0.18)) {
-    const multiTeams = teamsList.filter((tm) => {
-      const aliveM = tm.memberIds.map((id) => state.tributes[id]).filter((t) => t && t.alive);
-      return aliveM.length >= 3;
-    });
-    if (multiTeams.length > 0) {
-      const tm = pickRandom(multiTeams);
-      const candidates = tm.memberIds
-        .map((id) => state.tributes[id])
-        .filter(
-          (t) =>
-            t &&
-            t.alive &&
-            t.id !== tm.leaderId &&
-            !t.spyTargetTeamId &&
-            (t.morality === 'evil' || t.cha >= 2) &&
-            !isBloodOathPair(t, state.tributes[tm.leaderId])
-        );
-      if (candidates.length > 0) {
-        const spy = pickRandom(candidates);
-        spy.spyTargetTeamId = tm.id;
-        spy.spySabotageCount = 0;
-        const leader = state.tributes[tm.leaderId];
-        pushToLoc(spy.location, {
-          id: nextId('log'),
-          category: 'betrayal',
-          text: `DOUBLE-AGENT INFILTRATION: Smiling warmly around camp, ${spy.name} is secretly operating as a double-agent spy inside ${leader ? `${leader.name}'s` : 'the'} alliance, biding ${getPronouns(spy).poss} time to sabotage their supplies.`,
-          involvedIds: leader ? [spy.id, leader.id] : [spy.id],
-          betrayerIds: [spy.id],
-        });
-      }
-    }
-  }
-
-  // (b) Active double-agent spy executes sabotage / intel leak / inside strike
-  const activeSpies = living().filter(
-    (t) => t.spyTargetTeamId && t.teamId === t.spyTargetTeamId && state.teams[t.spyTargetTeamId]
-  );
-  for (const spy of activeSpies) {
-    if (!spy.alive || !spy.spyTargetTeamId) continue;
-    if (!rollChance(0.42)) continue;
-    const tm = state.teams[spy.spyTargetTeamId];
-    if (!tm) {
-      spy.spyTargetTeamId = null;
-      continue;
-    }
-    const teammates = tm.memberIds
-      .map((id) => state.tributes[id])
-      .filter((m) => m && m.alive && m.id !== spy.id && !isBloodOathPair(spy, m));
-    if (teammates.length === 0) {
-      spy.spyTargetTeamId = null;
-      continue;
-    }
-    const target = pickRandom(teammates);
-    spy.spySabotageCount = (spy.spySabotageCount ?? 0) + 1;
-    const detected = rollChance(0.32 + Math.max(0, target.int - spy.cha) * 0.06);
-
-    if (!detected) {
-      // Covert sabotage or camp coordinate leak
-      if (rollChance(0.55)) {
-        if (target.treatedFood > 0) target.treatedFood -= 1;
-        else if (target.treatedWater > 0) target.treatedWater -= 1;
-        else target.hunger += 1;
-        pushToLoc(spy.location, {
-          id: nextId('log'),
-          category: 'betrayal',
-          text: `COVERT SABOTAGE: Double-agent ${spy.name} secretly slashes ${target.name}'s canteen and spoils ${getPronouns(target).poss} rations while on watch, escaping suspicion.`,
-          involvedIds: [spy.id, target.id],
-          betrayerIds: [spy.id],
-        });
-      } else {
-        // Leak camp coordinates to rival solo/team in same sector
-        const outsider = living().find(
-          (o) => o.teamId !== tm.id && o.location === spy.location
-        );
-        pushToLoc(spy.location, {
-          id: nextId('log'),
-          category: 'betrayal',
-          text: outsider
-            ? `COVERT INTEL LEAK: Double-agent ${spy.name} leaves coded blaze marks leading ${outsider.name} straight toward ${target.name}'s unguarded camp!`
-            : `COVERT INTEL LEAK: Double-agent ${spy.name} intentionally builds a smoky signal fire to broadcast ${target.name}'s camp location across ${locName(spy.location)}.`,
-          involvedIds: outsider ? [spy.id, target.id, outsider.id] : [spy.id, target.id],
-          betrayerIds: [spy.id],
-        });
-      }
-    } else {
-      // Spy cover blown! Expelled and hated
-      spy.spyTargetTeamId = null;
-      tm.memberIds = tm.memberIds.filter((id) => id !== spy.id);
-      spy.teamId = null;
-      if (!target.hatedTributes.some((h) => h.targetId === spy.id)) {
-        target.hatedTributes.push({
-          targetId: spy.id,
-          kind: 'betrayed_team',
-          reason: 'infiltrating the alliance as a double-agent spy',
-        });
-      }
-      // Check if spy's Blood Oath partner is on the team -> VERY likely (88%) to defect with them!
-      const oathPartner = getLivingBloodOathPartnerOnTeam(state, spy, tm.memberIds.map((id) => state.tributes[id]).filter(Boolean));
-      let defectText = '';
-      if (oathPartner && rollChance(BLOOD_OATH_ACCOMPLICE_JOIN_CHANCE)) {
-        tm.memberIds = tm.memberIds.filter((id) => id !== oathPartner.id);
-        const newTeamId = nextId('team');
-        state.teams[newTeamId] = {
-          id: newTeamId,
-          leaderId: spy.id,
-          memberIds: [spy.id, oathPartner.id],
-          location: spy.location,
-          trap: null,
-        };
-        spy.teamId = newTeamId;
-        oathPartner.teamId = newTeamId;
-        defectText = ` Honoring their blood oath, ${oathPartner.name} immediately turns on the rest of the team and defects alongside ${spy.name}!`;
-      }
-      if (tm.memberIds.length <= 1) {
-        for (const remId of tm.memberIds) {
-          if (state.tributes[remId]) state.tributes[remId].teamId = null;
-        }
-        delete state.teams[tm.id];
-      }
-      pushToLoc(spy.location, {
-        id: nextId('log'),
-        category: 'betrayal',
-        text: `SPY EXPOSED: ${target.name} catches ${spy.name} red-handed sabotaging the camp supplies and unmasks ${getPronouns(spy).obj} as a double-agent! ${spy.name} bolts from camp amid shouts of fury.${defectText}`,
-        involvedIds: oathPartner ? [target.id, spy.id, oathPartner.id] : [target.id, spy.id],
-        betrayerIds: [spy.id],
-      });
-    }
-  }
+  // (Fake Alliances & Double-Agent Spies removed per user preference)
 
   // =========================================================================
   // SYSTEM #4: Rumor-Mongering & Paranoia Inside Alliances
@@ -1036,8 +1011,8 @@ export function runDynamicDramaPhaseEvents(
   );
   if (
     !state.finalEventOccurred &&
-    state.activeTruces.length < 2 &&
-    rollChance(harshConditions ? 0.34 : 0.14)
+    state.activeTruces.length < 1 &&
+    rollChance(harshConditions ? 0.09 : 0.04)
   ) {
     const aliveList = living();
     const candidates = aliveList.filter(
@@ -1073,63 +1048,7 @@ export function runDynamicDramaPhaseEvents(
     }
   }
 
-  // =========================================================================
-  // SYSTEM #6: Three-Way Battles & Third-Party Ambushes
-  // =========================================================================
-  if (living().length >= 4 && rollChance(isNight ? 0.16 : 0.22)) {
-    for (const loc of [ ...OUTER_LOCATIONS, 'cornucopia' as LocationId ]) {
-      const inLoc = living().filter((t) => t.location === loc && !t.isHostageOfId);
-      // Need 3 tributes from 3 distinct teams/solos
-      const distinctSides: TributeState[] = [];
-      const seenKeys = new Set<string>();
-      for (const t of inLoc) {
-        const k = t.teamId ? `team:${t.teamId}` : `solo:${t.id}`;
-        if (!seenKeys.has(k)) {
-          seenKeys.add(k);
-          distinctSides.push(t);
-        }
-      }
-      if (distinctSides.length >= 3) {
-        const fighterA = distinctSides[0];
-        const fighterB = distinctSides[1];
-        const thirdParty = distinctSides.slice(2).sort((x, y) => y.dex - x.dex)[0];
-        const ambusherWins = rollChance(0.58 + (thirdParty.dex - Math.min(fighterA.dex, fighterB.dex)) * 0.05);
-        if (ambusherWins) {
-          const weakenedVictim = fighterA.str + fighterA.dex <= fighterB.str + fighterB.dex ? fighterA : fighterB;
-          const survivor = weakenedVictim.id === fighterA.id ? fighterB : fighterA;
-          const lethal = living().length > 2 && rollChance(0.55);
-          if (lethal) {
-            pushToLoc(loc, {
-              id: nextId('log'),
-              category: 'combat',
-              text: `THIRD-PARTY AMBUSH: Lurking silently as ${fighterA.name} and ${fighterB.name} wear each other down in ${locName(loc)}, ${thirdParty.name} swoops in at the decisive moment—finishing off an exhausted ${weakenedVictim.name} and forcing ${survivor.name} to retreat!`,
-              involvedIds: [thirdParty.id, fighterA.id, fighterB.id],
-              diedIds: [weakenedVictim.id],
-            });
-            cb.kill(weakenedVictim, `third-party ambushed by ${thirdParty.name}`, thirdParty.id);
-            thirdParty.treatedFood += 1;
-            evaluateEvolvingTraitsAfterCombat(state, thirdParty, weakenedVictim, true, locLogsByLoc[loc] ?? outroLogs);
-          } else {
-            cb.injure(
-              weakenedVictim,
-              'claw_gash',
-              (part) =>
-                `THREE-WAY CLASH: Waiting for ${fighterA.name} and ${fighterB.name} to trade blows in ${locName(loc)}, ${thirdParty.name} darts in from cover—slashing ${weakenedVictim.name}'s ${part} and snatching a supply pouch before vanishing!`
-            );
-            thirdParty.treatedFood += 1;
-          }
-        } else {
-          pushToLoc(loc, {
-            id: nextId('log'),
-            category: 'combat',
-            text: `THREE-WAY STANDOFF: ${thirdParty.name} tries to third-party a fierce skirmish between ${fighterA.name} and ${fighterB.name} in ${locName(loc)}, but both combatants spot the ambush and drive ${thirdParty.name} back into cover!`,
-            involvedIds: [thirdParty.id, fighterA.id, fighterB.id],
-          });
-        }
-        break; // At most one 3-way ambush per phase
-      }
-    }
-  }
+  // (Three-Way Battles & Third-Party Ambushes removed per user preference)
 
   // =========================================================================
   // SYSTEM #7: Environmental Kills & Improvised Ambush Spots
@@ -1338,24 +1257,26 @@ export function runDynamicDramaPhaseEvents(
   }
 
   // =========================================================================
-  // SYSTEM #11: Unbreakable Resolve Turning Point Check
+  // SYSTEM #11: Unbreakable Resolve Turning Point Check (reduced frequency)
   // =========================================================================
-  for (const t of living()) {
-    if (
-      !hasEvolvingTrait(t, 'unbreakable_resolve') &&
-      ((t.arenaEventsSurvivedCount ?? 0) >= 2 ||
-        (t.stats.receivedCriticalInjuries?.length ?? 0) >= 2) &&
-      rollChance(0.35)
-    ) {
-      grantEvolvingTrait(t, 'unbreakable_resolve');
-      t.spotlightPopularityBonus = (t.spotlightPopularityBonus ?? 0) + 2;
-      outroLogs.push({
-        id: nextId('log'),
-        category: 'social',
-        text: `TURNING POINT: Having defied death through repeated arena disasters and critical wounds, ${t.name} unlocks Unbreakable Resolve (+1 combat grit & Capitol spotlight)!`,
-        involvedIds: [t.id],
-        orangeEventIds: [t.id],
-      });
+  if (!isNight) {
+    for (const t of living()) {
+      if (
+        !hasEvolvingTrait(t, 'unbreakable_resolve') &&
+        ((t.arenaEventsSurvivedCount ?? 0) >= 2 ||
+          (t.stats.receivedCriticalInjuries?.length ?? 0) >= 2) &&
+        rollChance(0.08)
+      ) {
+        grantEvolvingTrait(t, 'unbreakable_resolve');
+        t.spotlightPopularityBonus = (t.spotlightPopularityBonus ?? 0) + 2;
+        outroLogs.push({
+          id: nextId('log'),
+          category: 'social',
+          text: `TURNING POINT: Having defied death through repeated arena disasters and critical wounds, ${t.name} unlocks Unbreakable Resolve (+1 combat grit & Capitol spotlight)!`,
+          involvedIds: [t.id],
+          orangeEventIds: [t.id],
+        });
+      }
     }
   }
 

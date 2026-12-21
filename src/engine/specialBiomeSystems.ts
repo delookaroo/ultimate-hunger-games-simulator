@@ -109,7 +109,7 @@ export const POWER_MECHANIC_META: Record<PowerMechanicId, { label: string; summa
   },
   telepathy_read: {
     label: 'Psychic Scan',
-    summary: 'Reads nearby minds to unmask double-agent spies, sense ambushes, and steady composure.',
+    summary: 'Reads nearby minds to expose camouflaged foes, sense ambushes, and steady composure.',
   },
   tactician_prep: {
     label: 'Prep-Time Counter',
@@ -1417,14 +1417,16 @@ export function processSuperpowerPhaseMechanics(
     const nearby = living.filter((o) => o.id !== t.id && o.location === t.location);
 
     if (hasPowerMechanic(t, 'telepathy_read') && nearby.length > 0 && rng() < 0.34) {
-      const spy = nearby.find((o) => o.spyTargetTeamId && o.spyTargetTeamId === t.teamId);
-      if (spy) {
-        spy.spyTargetTeamId = null;
+      const hiddenFoe = nearby.find(
+        (o) => o.isCamouflaged && (!t.teamId || o.teamId !== t.teamId)
+      );
+      if (hiddenFoe) {
+        hiddenFoe.isCamouflaged = false;
         logs.push({
           id: makeEntryId(),
           category: 'social',
-          text: `PSYCHIC SCAN: Using ${pName}, ${t.name} reads ${spy.name}’s surface thoughts in ${locName} and exposes ${spy.name} as a double-agent spy before sabotage can strike!`,
-          involvedIds: [t.id, spy.id],
+          text: `PSYCHIC SCAN: Using ${pName}, ${t.name} locks onto ${hiddenFoe.name}’s thoughts in ${locName} and blows ${getPronouns(hiddenFoe).poss} camouflage before an ambush can strike!`,
+          involvedIds: [t.id, hiddenFoe.id],
         });
         emitted++;
         continue;
@@ -2039,39 +2041,42 @@ export interface KaijuClashThreatTuning {
   clashDestruction: number;
 }
 
+export const TOKYO_DISTRICT_MAX_DAMAGE = 200;
+
 export function getKaijuClashConfig(kaiju: GuestKaijuDef): KaijuClashThreatTuning {
+  // Kaiju vs. Kaiju fights are BY FAR the biggest source of nuclear charge, district damage, and crossfire lethality!
   switch (kaiju.threatLevel) {
     case 'low':
       return {
-        caughtChance: 0.40,
-        deathBase: 0.16,
-        injuryBase: 0.28,
-        nuclearChargeGain: 6,
-        clashDestruction: 16,
+        caughtChance: 0.48,
+        deathBase: 0.26,
+        injuryBase: 0.30,
+        nuclearChargeGain: 18,
+        clashDestruction: 50,
       };
     case 'moderate':
       return {
-        caughtChance: 0.52,
-        deathBase: 0.24,
+        caughtChance: 0.60,
+        deathBase: 0.34,
         injuryBase: 0.34,
-        nuclearChargeGain: 12,
-        clashDestruction: 26,
+        nuclearChargeGain: 28,
+        clashDestruction: 75,
       };
     case 'high':
       return {
-        caughtChance: 0.64,
-        deathBase: 0.34,
-        injuryBase: 0.38,
-        nuclearChargeGain: 20,
-        clashDestruction: 38,
+        caughtChance: 0.72,
+        deathBase: 0.44,
+        injuryBase: 0.36,
+        nuclearChargeGain: 40,
+        clashDestruction: 100,
       };
     case 'extreme':
       return {
-        caughtChance: 0.76,
-        deathBase: 0.44,
-        injuryBase: 0.40,
-        nuclearChargeGain: 30,
-        clashDestruction: 52,
+        caughtChance: 0.84,
+        deathBase: 0.54,
+        injuryBase: 0.38,
+        nuclearChargeGain: 54,
+        clashDestruction: 130,
       };
   }
 }
@@ -2079,20 +2084,138 @@ export function getKaijuClashConfig(kaiju: GuestKaijuDef): KaijuClashThreatTunin
 export function getKaijuRoamDestruction(level: KaijuThreatLevel): number {
   switch (level) {
     case 'low':
-      return 6;
+      return 3;
     case 'moderate':
-      return 11;
+      return 6;
     case 'high':
-      return 17;
+      return 9;
     case 'extreme':
-      return 24;
+      return 13;
   }
 }
 
 export function getDistrictDestructionTier(val: number): 'Intact' | 'Damaged' | 'Ruined' {
-  if (val >= 75) return 'Ruined';
-  if (val >= 35) return 'Damaged';
+  if (val >= 150) return 'Ruined';
+  if (val >= 70) return 'Damaged';
   return 'Intact';
+}
+
+export function getDistrictDestructionPercent(val: number): number {
+  return Math.min(100, Math.max(0, Math.round((val / TOKYO_DISTRICT_MAX_DAMAGE) * 100)));
+}
+
+interface MilitaryAssaultTierDef {
+  tier: 1 | 2 | 3 | 4;
+  tierLabel: string;
+  name: string;
+  weight: number;
+  areaDamage: number;
+  nuclearCharge: number;
+  caughtChance: number;
+  deathBase: number;
+  injuryBase: number;
+  injuryKind: 'burn' | 'blunt';
+  introText: (kaijuName: string, locLabel: string) => string;
+  deathCause: (kaijuName: string) => string;
+  injuryText: (name: string, poss: string, partLabel: string, kaijuName: string) => string;
+  escapeText: (name: string, kaijuName: string, sheltered: boolean) => string;
+}
+
+const MILITARY_ASSAULT_TIERS: MilitaryAssaultTierDef[] = [
+  {
+    tier: 1,
+    tierLabel: 'Tier 1 — Light Assault',
+    name: 'JSDF Apache Recon Strike',
+    weight: 35,
+    areaDamage: 6,
+    nuclearCharge: 3,
+    caughtChance: 0.16,
+    deathBase: 0.06,
+    injuryBase: 0.16,
+    injuryKind: 'blunt',
+    introText: (k, loc) =>
+      `JSDF MILITARY ASSAULT [TIER 1 — LIGHT]: A flight of JSDF Apache attack helicopters swoops low over ${loc}, peppering ${k} with autocannon bursts and light rockets!`,
+    deathCause: (k) => `killed in the crossfire of a JSDF Apache Recon Strike against ${k}`,
+    injuryText: (n, poss, part, k) =>
+      `${n} is peppered across ${poss} ${part} by ricocheting autocannon shrapnel during the JSDF Apache strike on ${k}!`,
+    escapeText: (n, k, sh) =>
+      sh
+        ? `${n} rides out the rattling JSDF helicopter strafe safely inside the underground subway platform while gunships harass ${k} overhead.`
+        : `${n} ducks beneath a concrete arcade awning as JSDF helicopters strafe ${k} down the boulevard.`,
+  },
+  {
+    tier: 2,
+    tierLabel: 'Tier 2 — Moderate Assault',
+    name: 'JSDF Type-90 Tank & Maser Battery',
+    weight: 33,
+    areaDamage: 11,
+    nuclearCharge: 6,
+    caughtChance: 0.24,
+    deathBase: 0.10,
+    injuryBase: 0.22,
+    injuryKind: 'burn',
+    introText: (k, loc) =>
+      `JSDF MILITARY ASSAULT [TIER 2 — MODERATE]: Armored Type-90 tank columns and mobile Maser cannons roll into ${loc}, lighting up ${k} with crackling electrical beams and heavy artillery shells!`,
+    deathCause: (k) => `caught in a JSDF Type-90 Tank & Maser Battery barrage against ${k}`,
+    injuryText: (n, poss, part, k) =>
+      `${n} suffers scorching electrical burns across ${poss} ${part} from a stray JSDF Maser discharge aimed at ${k}!`,
+    escapeText: (n, k, sh) =>
+      sh
+        ? `Thunderous JSDF tank volleys rattle the subway ceiling, but ${n} stays safely sheltered underground as Maser beams hammer ${k}!`
+        : `${n} sprints behind a steel transit barrier as JSDF Maser cannons and tank shells rock ${k} nearby!`,
+  },
+  {
+    tier: 3,
+    tierLabel: 'Tier 3 — Heavy Assault',
+    name: 'Super-X Aerial Gunship & Cruise Missile Salvo',
+    weight: 22,
+    areaDamage: 17,
+    nuclearCharge: 10,
+    caughtChance: 0.34,
+    deathBase: 0.15,
+    injuryBase: 0.28,
+    injuryKind: 'burn',
+    introText: (k, loc) =>
+      `JSDF MILITARY ASSAULT [TIER 3 — HEAVY]: The armored Super-X gunship descends through the clouds over ${loc} backed by F-15 cruise missile salvos, engulfing ${k} in deafening cadmium-flare explosions!`,
+    deathCause: (k) => `blasted apart in a JSDF Super-X & Cruise Missile Salvo against ${k}`,
+    injuryText: (n, poss, part, k) =>
+      `${n} is blasted backward by a Super-X missile shockwave aimed at ${k}, scorching ${poss} ${part}!`,
+    escapeText: (n, k, sh) =>
+      sh
+        ? `Even as Super-X cruise missiles shake the streets above, ${n} hunkers unscathed inside the reinforced subway vault while ${k} roars in fury!`
+        : `${n} dives into a sunken parking garage just as Super-X cruise missiles detonate all around ${k}!`,
+  },
+  {
+    tier: 4,
+    tierLabel: 'Tier 4 — Massive Assault',
+    name: 'Full JSDF/Monarch Defense Protocol',
+    weight: 10,
+    areaDamage: 25,
+    nuclearCharge: 15,
+    caughtChance: 0.44,
+    deathBase: 0.22,
+    injuryBase: 0.32,
+    injuryKind: 'burn',
+    introText: (k, loc) =>
+      `JSDF MILITARY ASSAULT [TIER 4 — MASSIVE]: Emergency sirens shriek across ${loc} as the FULL JSDF/Monarch Defense Protocol unleashes Super-X2 mirror-cannons, stealth bombers, and heavy Maser divisions in an all-out bombardment against ${k}!`,
+    deathCause: (k) => `obliterated in the Full JSDF/Monarch Defense Protocol bombardment of ${k}`,
+    injuryText: (n, poss, part, k) =>
+      `${n} is torn across ${poss} ${part} by white-hot shrapnel and reflected energy fire during the all-out JSDF bombardment of ${k}!`,
+    escapeText: (n, k, sh) =>
+      sh
+        ? `Concrete dust rains from the subway ceiling, yet ${n} survives the full-scale JSDF/Monarch bombardment of ${k} intact underground!`
+        : `${n} miraculously weaves through falling steel and blinding flare-smoke as the full JSDF/Monarch fleet hammers ${k}!`,
+  },
+];
+
+function pickMilitaryAssaultTier(rng: () => number): MilitaryAssaultTierDef {
+  const total = MILITARY_ASSAULT_TIERS.reduce((s, t) => s + t.weight, 0);
+  let r = rng() * total;
+  for (const t of MILITARY_ASSAULT_TIERS) {
+    r -= t.weight;
+    if (r <= 0) return t;
+  }
+  return MILITARY_ASSAULT_TIERS[0];
 }
 
 export const GODZILLA_GUEST_KAIJU: GuestKaijuDef[] = [
@@ -2610,7 +2733,7 @@ export function addGodzillaNuclearCharge(
 }
 
 /**
- * Applies Kaiju destruction points to an outer Tokyo district (Intact 0-34 -> Damaged 35-74 -> Ruined 75-100).
+ * Applies Kaiju destruction points to an outer Tokyo district (0..200 scale: Intact 0-69 -> Damaged 70-149 -> Ruined 150-200).
  */
 export function applyTokyoDistrictDestruction(
   state: EngineState,
@@ -2627,9 +2750,10 @@ export function applyTokyoDistrictDestruction(
   }
   const prev = state.tokyoDistrictDestruction[loc] ?? 0;
   const prevTier = getDistrictDestructionTier(prev);
-  const next = Math.min(100, Math.max(0, prev + Math.round(amount)));
+  const next = Math.min(TOKYO_DISTRICT_MAX_DAMAGE, Math.max(0, prev + Math.round(amount)));
   state.tokyoDistrictDestruction[loc] = next;
   const nextTier = getDistrictDestructionTier(next);
+  const pct = getDistrictDestructionPercent(next);
 
   if (logs && makeEntryId && prevTier !== nextTier) {
     const arena = getArenaTheme('godzilla_tokyo');
@@ -2639,14 +2763,14 @@ export function applyTokyoDistrictDestruction(
         id: makeEntryId(),
         category: 'arena',
         locationId: loc,
-        text: `DISTRICT DAMAGED (${next}%): ${sourceName}’s rampage shatters skyscrapers and power grids across ${locLabel}, turning avenues into treacherous rubble!`,
+        text: `DISTRICT DAMAGED (${pct}%): ${sourceName}’s rampage shatters skyscrapers and power grids across ${locLabel}, turning avenues into treacherous rubble!`,
       });
     } else if (nextTier === 'Ruined') {
       logs.push({
         id: makeEntryId(),
         category: 'arena',
         locationId: loc,
-        text: `DISTRICT RUINED (${next}%): ${sourceName} levels ${locLabel} into smoking ash and exposed steel—wiping out rooftop hiding spots and local caches!`,
+        text: `DISTRICT RUINED (${pct}%): ${sourceName} levels ${locLabel} into smoking ash and exposed steel—wiping out rooftop hiding spots and local caches!`,
       });
     }
   }
@@ -2898,9 +3022,7 @@ export function moveGodzillaAndGuestKaiju(
     sourceName: 'Godzilla',
     turnsLeft: 2,
   };
-  applyTokyoDistrictDestruction(state, state.godzillaLocation, 12, 'Godzilla', logs, makeEntryId);
-  // Godzilla's nuclear heart slowly builds ambient charge while prowling Tokyo
-  addGodzillaNuclearCharge(state, 1, logs, makeEntryId);
+  applyTokyoDistrictDestruction(state, state.godzillaLocation, 6, 'Godzilla', logs, makeEntryId);
 
   // 2. Active Guest Kaiju movement roll (holds its arrival zone on the exact phase it arrived)
   if (state.activeGuestKaiju) {
@@ -2964,22 +3086,6 @@ export function moveGodzillaAndGuestKaiju(
       guestDef.name,
       logs,
       makeEntryId
-    );
-    // Rival Kaiju presence agitates Godzilla's nuclear heart proportional to threat level
-    const rivalChargePerPhase =
-      guestDef.threatLevel === 'extreme'
-        ? 6
-        : guestDef.threatLevel === 'high'
-        ? 4
-        : guestDef.threatLevel === 'moderate'
-        ? 2
-        : 1;
-    addGodzillaNuclearCharge(
-      state,
-      rivalChargePerPhase,
-      logs,
-      makeEntryId,
-      `Sensing ${guestDef.name} (${KAIJU_THREAT_LABEL[guestDef.threatLevel]}) in Tokyo`
     );
 
     // Check if Godzilla and the Guest Kaiju are now in the SAME location!
@@ -3142,25 +3248,26 @@ export function runGodzillaSectorHazards(
     return Math.max(0.18, Math.min(1.4, mult));
   };
 
-  // --- B. GODZILLA SECTOR RAMPAGE CHECKS ---
+  // --- B. GODZILLA SECTOR RAMPAGE CHECKS (EQUIVALENT TO MODERATE THREAT KAIJU) ---
   if (state.godzillaLocation) {
     const gzLoc = state.godzillaLocation;
     const gzEntry = getOrCreateKaijuEntry(ledger, 'godzilla', 'Godzilla', gzLoc, 'Game Start');
     const gzLocLabel = arena.locationLabels[gzLoc];
     const inGzSector = living.filter((t) => t.alive && t.location === gzLoc);
+    const gzOdds = getGuestTributeRampageOdds('moderate');
     for (const t of inGzSector) {
       const stillAliveCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
       if (stillAliveCount <= 1) break;
       const prot = getProtectionMultiplier(t);
-      if (rng() > 0.26 * Math.min(1.15, Math.max(0.45, prot))) continue;
+      if (rng() > gzOdds.checkChance * Math.min(1.2, Math.max(0.45, prot))) continue;
 
       gzEntry.rampageChecks += 1;
       ledger.totalRampageChecks += 1;
       const tStat = getOrCreateTributeKaijuStat(ledger, t);
 
       const d = Math.max(-4, Math.min(4, t.dex));
-      const deathChance = Math.max(0.04, (0.24 - d * 0.035) * prot);
-      const injuryChance = Math.max(0.08, (0.36 - d * 0.035) * prot);
+      const deathChance = Math.max(0.03, (gzOdds.deathBase - d * 0.03) * prot);
+      const injuryChance = Math.max(0.08, (gzOdds.injuryBase - d * 0.032) * prot);
       const roll = rng();
 
       if (roll < deathChance) {
@@ -3335,6 +3442,98 @@ export function runGodzillaSectorHazards(
     }
   }
 
+  // --- C2. MULTI-TIER JSDF / MONARCH MILITARY ASSAULTS ON KAIJU SECTORS ---
+  // Randomly strikes a sector currently occupied by Godzilla or the active Guest Kaiju.
+  // Bigger assaults deal more area damage, build more nuclear charge on Godzilla, and pose higher crossfire risk
+  // (though Kaiju vs. Kaiju fights remain by far the largest source of nuclear charge, area damage, and crossfire deaths!).
+  const assaultTargets: { loc: LocationId; kaijuName: string; isGodzilla: boolean }[] = [];
+  if (state.godzillaLocation) {
+    assaultTargets.push({ loc: state.godzillaLocation, kaijuName: 'Godzilla', isGodzilla: true });
+  }
+  if (state.activeGuestKaiju && state.activeGuestKaiju.location !== state.godzillaLocation) {
+    assaultTargets.push({
+      loc: state.activeGuestKaiju.location,
+      kaijuName: state.activeGuestKaiju.name,
+      isGodzilla: false,
+    });
+  }
+  if (assaultTargets.length > 0 && rng() < 0.15) {
+    const picked = assaultTargets[Math.floor(rng() * assaultTargets.length)];
+    const tier = pickMilitaryAssaultTier(rng);
+    const locLabel = arena.locationLabels[picked.loc];
+    const inAssaultLoc = state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter((t) => t && t.alive && t.location === picked.loc);
+
+    targetLogs.push({
+      id: makeEntryId(),
+      category: 'arena',
+      locationId: picked.loc,
+      text: tier.introText(picked.kaijuName, locLabel),
+      involvedIds: inAssaultLoc.map((t) => t.id),
+      orangeEventIds: inAssaultLoc.map((t) => t.id),
+    });
+
+    applyTokyoDistrictDestruction(
+      state,
+      picked.loc,
+      tier.areaDamage,
+      tier.name,
+      targetLogs,
+      makeEntryId
+    );
+
+    if (picked.isGodzilla) {
+      addGodzillaNuclearCharge(
+        state,
+        tier.nuclearCharge,
+        targetLogs,
+        makeEntryId,
+        `${tier.name} bombarding Godzilla`
+      );
+    }
+
+    for (const t of inAssaultLoc) {
+      const stillAliveCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
+      if (stillAliveCount <= 1) break;
+      const prot = getProtectionMultiplier(t);
+      if (rng() > tier.caughtChance * Math.min(1.15, Math.max(0.45, prot))) continue;
+
+      const d = Math.max(-4, Math.min(4, t.dex));
+      const deathChance = Math.max(0.02, (tier.deathBase - d * 0.02) * prot);
+      const injuryChance = Math.max(0.06, (tier.injuryBase - d * 0.025) * prot);
+      const roll = rng();
+      const tp = getPronouns(t);
+
+      if (roll < deathChance) {
+        const cause = tier.deathCause(picked.kaijuName);
+        targetLogs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: picked.loc,
+          text: `MILITARY CROSSFIRE! ${t.name} is ${cause} in ${locLabel}!`,
+          involvedIds: [t.id],
+          diedIds: [t.id],
+          orangeEventIds: [t.id],
+        });
+        cb.kill(t, cause);
+      } else if (roll < deathChance + injuryChance) {
+        cb.injure(t, tier.injuryKind, (partLabel) =>
+          tier.injuryText(t.name, tp.poss, partLabel, picked.kaijuName)
+        );
+      } else {
+        targetLogs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: picked.loc,
+          text: tier.escapeText(t.name, picked.kaijuName, Boolean(t.biomeState?.inSubwayShelter)),
+          involvedIds: [t.id],
+          orangeEventIds: [t.id],
+        });
+      }
+    }
+  }
+
   // --- D. UNIQUE PER-KAIJU SECTOR AURAS & LINGERING AFTERMATH ---
   const stillLiving = state.tributeOrder
     .map((id) => state.tributes[id])
@@ -3456,19 +3655,15 @@ export function runGodzillaSectorHazards(
         });
       }
     } else if (aura.kind === 'orbital_scan') {
-      const hidden = targets.filter((t) => t.isCamouflaged || t.spyTargetTeamId);
+      const hidden = targets.filter((t) => t.isCamouflaged);
       if (hidden.length > 0) {
         const exposed = hidden[0];
         exposed.isCamouflaged = false;
-        const wasSpy = Boolean(exposed.spyTargetTeamId);
-        if (wasSpy) exposed.spyTargetTeamId = null;
         targetLogs.push({
           id: makeEntryId(),
           category: 'arena',
           locationId: loc,
-          text: wasSpy
-            ? `ORBITAL TARGET-LOCK! ${aura.sourceName}’s crimson scanner sweeps ${locLabel}, blowing double-agent ${exposed.name}’s secret cover wide open!`
-            : `ORBITAL TARGET-LOCK! ${aura.sourceName}’s crimson optical sensors sweep ${locLabel}, painting hidden ${exposed.name} and stripping ${getPronouns(exposed).poss} camouflage!`,
+          text: `ORBITAL TARGET-LOCK! ${aura.sourceName}’s crimson optical sensors sweep ${locLabel}, painting hidden ${exposed.name} and stripping ${getPronouns(exposed).poss} camouflage!`,
           involvedIds: [exposed.id],
         });
       }
@@ -3513,11 +3708,12 @@ export function runGodzillaSectorHazards(
       if (rng() < 0.16) {
         const choked = locTributes[Math.floor(rng() * locTributes.length)];
         choked.thirst = Math.min(choked.thirstThreshold, choked.thirst + 1);
+        const destrPct = getDistrictDestructionPercent(destr);
         targetLogs.push({
           id: makeEntryId(),
           category: 'hazard',
           locationId: loc,
-          text: `SMOKING TOKYO RUINS: With ${locLabel} leveled to ash (${destr}% ruined), ${choked.name} finds zero intact cover and struggles through blistering smoke!`,
+          text: `SMOKING TOKYO RUINS: With ${locLabel} leveled to ash (${destrPct}% ruined), ${choked.name} finds zero intact cover and struggles through blistering smoke!`,
           involvedIds: [choked.id],
         });
       }

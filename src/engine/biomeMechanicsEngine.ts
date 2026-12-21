@@ -3267,14 +3267,15 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
       : `Godzilla Nuclear Meltdown Meter: ${charge}%`;
 
     const dist = state.tokyoDistrictDestruction ?? { forest: 0, field: 0, lake: 0 };
-    const tierLbl = (v: number) => (v >= 75 ? 'Ruined' : v >= 35 ? 'Damaged' : 'Intact');
+    const toPct = (v: number) => Math.min(100, Math.max(0, Math.round((v / 200) * 100)));
+    const tierLbl = (v: number) => (v >= 150 ? 'Ruined' : v >= 70 ? 'Damaged' : 'Intact');
     const living = getLiving(state);
     const orcaHolders = living.filter((t) => t.biomeState?.hasOrcaEmitter && (t.biomeState.orcaCharges ?? 0) > 0).length;
     const relicHolders = living.filter((t) => Boolean(t.biomeState?.kaijuRelicId)).length;
     const extras: string[] = [
-      `Shinjuku: ${tierLbl(dist.forest ?? 0)} (${Math.round(dist.forest ?? 0)}%)`,
-      `Shibuya: ${tierLbl(dist.field ?? 0)} (${Math.round(dist.field ?? 0)}%)`,
-      `Harbor: ${tierLbl(dist.lake ?? 0)} (${Math.round(dist.lake ?? 0)}%)`,
+      `Shinjuku: ${tierLbl(dist.forest ?? 0)} (${toPct(dist.forest ?? 0)}%)`,
+      `Shibuya: ${tierLbl(dist.field ?? 0)} (${toPct(dist.field ?? 0)}%)`,
+      `Harbor: ${tierLbl(dist.lake ?? 0)} (${toPct(dist.lake ?? 0)}%)`,
     ];
     if (orcaHolders > 0) extras.push(`ORCA Emitters: ${orcaHolders}`);
     if (relicHolders > 0) extras.push(`Kaiju Relics: ${relicHolders}`);
@@ -3283,10 +3284,11 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
     const outerLocs = ['forest', 'field', 'lake'] as const;
     for (const loc of outerLocs) {
       const dmg = Math.round(dist[loc] ?? 0);
-      if (dmg >= 75) {
-        pushSectorBadge(loc, `RUINED (${dmg}%)`, 'danger');
-      } else if (dmg >= 35) {
-        pushSectorBadge(loc, `DAMAGED (${dmg}%)`, 'warn');
+      const pct = toPct(dmg);
+      if (dmg >= 150) {
+        pushSectorBadge(loc, `RUINED (${pct}%)`, 'danger');
+      } else if (dmg >= 70) {
+        pushSectorBadge(loc, `DAMAGED (${pct}%)`, 'warn');
       }
       const aura = state.godzillaSectorAftermath?.[loc];
       if (aura) {

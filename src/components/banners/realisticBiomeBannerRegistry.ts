@@ -222,7 +222,7 @@ import mirrorFinDoublesImg from '../../assets/images/mirror_fin_doubles_17977893
 import mirrorFinBirdsImg from '../../assets/images/mirror_fin_birds_1797789308167.jpg';
 import mirrorFinFloodImg from '../../assets/images/mirror_fin_flood_1797789309564.jpg';
 
-// Biome #17: Transylvanian Haunted Castle (8 / 14 — Locations 4/4, Arena Events 4/6, Finals 0/4)
+// Biome #17: Transylvanian Haunted Castle (14 / 14 — COMPLETE: Locations 4/4, Arena Events 6/6, Finals 4/4)
 import castleBelfryKeepImg from '../../assets/images/castle_belfry_keep_1797789310547.jpg';
 import castleBlackwoodForestImg from '../../assets/images/castle_blackwood_forest_1797789310842.jpg';
 import castleBattlementsImg from '../../assets/images/castle_battlements_1797790794926.jpg';
@@ -231,6 +231,40 @@ import castleEvWerewolfImg from '../../assets/images/castle_ev_werewolf_17977907
 import castleEvVampireMistImg from '../../assets/images/castle_ev_vampire_mist_1797790796989.jpg';
 import castleEvFrankensteinImg from '../../assets/images/castle_ev_frankenstein_1797790796791.jpg';
 import castleEvBellDropImg from '../../assets/images/castle_ev_bell_drop_1797790797212.jpg';
+import castleEvLagoonSurgeImg from '../../assets/images/castle_ev_lagoon_surge_1797848009667.jpg';
+import castleEvBatFrenzyImg from '../../assets/images/castle_ev_bat_frenzy_1797848010875.jpg';
+import castleFinBloodBatsImg from '../../assets/images/castle_fin_blood_bats_1797848012632.jpg';
+import castleFinMonsterSiegeImg from '../../assets/images/castle_fin_monster_siege_1797848012519.jpg';
+import castleFinBlueHellfireImg from '../../assets/images/castle_fin_blue_hellfire_1797848013712.jpg';
+import castleFinDawnCollapseImg from '../../assets/images/castle_fin_dawn_collapse_1797848015205.jpg';
+
+// Biome #18: Active Frontline Warzone (14 / 14 — COMPLETE: Locations 4/4, Arena Events 6/6, Finals 4/4)
+import warzoneArmoryBunkerImg from '../../assets/images/warzone_armory_bunker_1797848723557.jpg';
+import warzoneShatteredWoodsImg from '../../assets/images/warzone_shattered_woods_1797848723599.jpg';
+import warzoneTrenchesFieldImg from '../../assets/images/warzone_trenches_field_1797848725830.jpg';
+import warzoneBridgeheadRiverImg from '../../assets/images/warzone_bridgehead_river_1797848725215.jpg';
+import warzoneEvArtilleryImg from '../../assets/images/warzone_ev_artillery_1797848727568.jpg';
+import warzoneEvChemicalGasImg from '../../assets/images/warzone_ev_chemical_gas_1797848744372.jpg';
+import warzoneEvWhitePhosphorusImg from '../../assets/images/warzone_ev_white_phosphorus_1797849154816.jpg';
+import warzoneEvGunshipStrafeImg from '../../assets/images/warzone_ev_gunship_strafe_1797849155694.jpg';
+import warzoneEvBridgeDemolitionImg from '../../assets/images/warzone_ev_bridge_demolition_1797849154470.jpg';
+import warzoneEvDepthChargeImg from '../../assets/images/warzone_ev_depth_charge_1797849154582.jpg';
+import warzoneFinCarpetBombImg from '../../assets/images/warzone_fin_carpet_bomb_1797849154613.jpg';
+import warzoneFinAttackChoppersImg from '../../assets/images/warzone_fin_attack_choppers_1797849155478.jpg';
+import warzoneFinArmoredK9Img from '../../assets/images/warzone_fin_armored_k9_1797849594383.jpg';
+import warzoneFinNapalmRingImg from '../../assets/images/warzone_fin_napalm_ring_1797849595400.jpg';
+
+// Biome #19: Kingdom of Camelot (10 / 14 — Locations 4/4, Arena Events 6/6, Finals 0/4)
+import camelotRoundTableImg from '../../assets/images/camelot_round_table_1797849596139.jpg';
+import camelotSherwoodWoodsImg from '../../assets/images/camelot_sherwood_woods_1797849596193.jpg';
+import camelotJoustingListsImg from '../../assets/images/camelot_jousting_lists_1797849597812.jpg';
+import camelotLakeAvalonImg from '../../assets/images/camelot_lake_avalon_1797849597505.jpg';
+import camelotEvDragonStrafeImg from '../../assets/images/camelot_ev_dragon_strafe_1797850411214.jpg';
+import camelotEvPhantomJoustImg from '../../assets/images/camelot_ev_phantom_joust_1797850415208.jpg';
+import camelotEvMorganaBriarsImg from '../../assets/images/camelot_ev_morgana_briars_1797850413082.jpg';
+import camelotEvFeySlumberImg from '../../assets/images/camelot_ev_fey_slumber_1797850414977.jpg';
+import camelotEvLadyDelugeImg from '../../assets/images/camelot_ev_lady_deluge_1797850415058.jpg';
+import camelotEvExcaliburStormImg from '../../assets/images/camelot_ev_excalibur_storm_1797850415833.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -459,7 +493,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_mirror_citadel_fin_origami_flock: { src: mirrorFinBirdsImg },
   mb_mirror_citadel_fin_quicksilver_tide: { src: mirrorFinFloodImg },
 
-  // Transylvanian Haunted Castle — Locations (4/4), Arena Events (4/6), Finals (0/4)
+  // Transylvanian Haunted Castle — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
   mb_haunted_castle_belfry: { src: castleBelfryKeepImg, nightVeilClass: 'bg-[#12060D]/52' },
   mb_haunted_castle_blackwood: { src: castleBlackwoodForestImg, nightVeilClass: 'bg-[#0E0614]/54' },
   mb_haunted_castle_battlements: { src: castleBattlementsImg, nightVeilClass: 'bg-[#0A0816]/52' },
@@ -468,4 +502,38 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_haunted_castle_ev_vampire_mist: { src: castleEvVampireMistImg },
   mb_haunted_castle_ev_frankenstein_storm: { src: castleEvFrankensteinImg },
   mb_haunted_castle_ev_clocktower_gears: { src: castleEvBellDropImg },
+  mb_haunted_castle_ev_black_lagoon_ambush: { src: castleEvLagoonSurgeImg },
+  mb_haunted_castle_ev_swarm_bats: { src: castleEvBatFrenzyImg },
+  mb_haunted_castle_fin_blood_moon_bats: { src: castleFinBloodBatsImg },
+  mb_haunted_castle_fin_monster_legion: { src: castleFinMonsterSiegeImg },
+  mb_haunted_castle_fin_hellfire_ring: { src: castleFinBlueHellfireImg },
+  mb_haunted_castle_fin_castle_collapse: { src: castleFinDawnCollapseImg },
+
+  // Active Frontline Warzone — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
+  mb_warzone_armory: { src: warzoneArmoryBunkerImg, nightVeilClass: 'bg-[#0A0E18]/50' },
+  mb_warzone_shattered_woods: { src: warzoneShatteredWoodsImg, nightVeilClass: 'bg-[#0C0F14]/52' },
+  mb_warzone_trenches: { src: warzoneTrenchesFieldImg, nightVeilClass: 'bg-[#0B0E14]/54' },
+  mb_warzone_bridgehead: { src: warzoneBridgeheadRiverImg, nightVeilClass: 'bg-[#090F18]/50' },
+  mb_warzone_ev_artillery_barrage: { src: warzoneEvArtilleryImg },
+  mb_warzone_ev_mustard_gas: { src: warzoneEvChemicalGasImg },
+  mb_warzone_ev_white_phosphorus: { src: warzoneEvWhitePhosphorusImg },
+  mb_warzone_ev_gunship_strafe: { src: warzoneEvGunshipStrafeImg },
+  mb_warzone_ev_bridge_demolition: { src: warzoneEvBridgeDemolitionImg },
+  mb_warzone_ev_depth_charge: { src: warzoneEvDepthChargeImg },
+  mb_warzone_fin_carpet_bomb: { src: warzoneFinCarpetBombImg },
+  mb_warzone_fin_attack_choppers: { src: warzoneFinAttackChoppersImg },
+  mb_warzone_fin_armored_k9: { src: warzoneFinArmoredK9Img },
+  mb_warzone_fin_napalm_ring: { src: warzoneFinNapalmRingImg },
+
+  // Kingdom of Camelot — Locations (4/4), Arena Events (6/6), Finals (0/4)
+  mb_camelot_round_table: { src: camelotRoundTableImg, nightVeilClass: 'bg-[#0A1328]/48' },
+  mb_camelot_sherwood: { src: camelotSherwoodWoodsImg, nightVeilClass: 'bg-[#071510]/52' },
+  mb_camelot_jousting: { src: camelotJoustingListsImg, nightVeilClass: 'bg-[#0B1426]/48' },
+  mb_camelot_avalon: { src: camelotLakeAvalonImg, nightVeilClass: 'bg-[#081224]/48' },
+  mb_camelot_ev_dragon_strafe: { src: camelotEvDragonStrafeImg },
+  mb_camelot_ev_phantom_joust: { src: camelotEvPhantomJoustImg },
+  mb_camelot_ev_morgana_briars: { src: camelotEvMorganaBriarsImg },
+  mb_camelot_ev_fey_slumber: { src: camelotEvFeySlumberImg },
+  mb_camelot_ev_lady_deluge: { src: camelotEvLadyDelugeImg },
+  mb_camelot_ev_excalibur_storm: { src: camelotEvExcaliburStormImg },
 };

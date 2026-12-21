@@ -78,6 +78,7 @@ import {
   assignInitialSecretAgendas,
   runDynamicDramaPhaseEvents,
   runFallenTributeBroadcastReactions,
+  triggerArenaMutationAtDayStart,
 } from './dynamicDramaEngine';
 import {
   buildBiomeMapOverlay,
@@ -4406,14 +4407,30 @@ function handlePartyMovement(
     }
   }
 
+  const lockedDownLocs = new Set<LocationId>(
+    (state.mutatedSectors ?? [])
+      .filter((m) => m.kind === 'sector_lockdown' && state.dayNumber <= m.expiresOnDay)
+      .map((m) => m.location)
+  );
+  const openOuterLocs = (['forest', 'field', 'lake'] as LocationId[]).filter(
+    (l) => !lockedDownLocs.has(l)
+  );
+  const availableOuterPool =
+    openOuterLocs.length > 0 ? openOuterLocs : (['forest', 'field', 'lake'] as LocationId[]);
+
   let dest: LocationId;
   let usedRivalTrack = false;
 
-  if (rivalTrack && !kaijuInSectorName && (proactiveRivalMove || rollChance(rivalTrack.steerChance))) {
+  if (
+    rivalTrack &&
+    !kaijuInSectorName &&
+    !lockedDownLocs.has(rivalTrack.dest) &&
+    (proactiveRivalMove || rollChance(rivalTrack.steerChance))
+  ) {
     dest = rivalTrack.dest;
     usedRivalTrack = true;
   } else if (currentLoc === 'cornucopia') {
-    dest = pickRandom(['forest', 'field', 'lake'] as LocationId[]);
+    dest = pickRandom(availableOuterPool);
   } else {
     const baseCornucopiaChance = getCornucopiaMoveChance(living.length, leader.courage);
     const cornucopiaChance = kaijuInSectorName
@@ -4422,9 +4439,11 @@ function handlePartyMovement(
     if (rollChance(cornucopiaChance)) {
       dest = 'cornucopia';
     } else {
-      const otherOuter = (['forest', 'field', 'lake'] as LocationId[]).filter(
-        (l) => l !== currentLoc
-      );
+      const otherOuter = availableOuterPool.filter((l) => l !== currentLoc);
+      const fallbackOuter =
+        otherOuter.length > 0
+          ? otherOuter
+          : (['forest', 'field', 'lake'] as LocationId[]).filter((l) => l !== currentLoc);
       if (kaijuInSectorName) {
         // Prefer outer sectors without another active Kaiju when evacuating
         const kaijuOccupied = new Set<LocationId>();
@@ -4434,10 +4453,10 @@ function handlePartyMovement(
         if (state.activeGuestKaiju) {
           kaijuOccupied.add(state.activeGuestKaiju.location);
         }
-        const safeOuter = otherOuter.filter((l) => !kaijuOccupied.has(l));
-        dest = safeOuter.length > 0 ? pickRandom(safeOuter) : pickRandom(otherOuter);
+        const safeOuter = fallbackOuter.filter((l) => !kaijuOccupied.has(l));
+        dest = safeOuter.length > 0 ? pickRandom(safeOuter) : pickRandom(fallbackOuter);
       } else {
-        dest = pickRandom(otherOuter);
+        dest = pickRandom(fallbackOuter);
       }
     }
   }
@@ -6667,11 +6686,15 @@ export function advanceSimulation(prevState: EngineState): {
       }
     }
 
+    // Beginning of Day: trigger any Arena Mutation / Sector Lockdown BEFORE party movement and location logs
+    const lockdownEvacuatedIds = triggerArenaMutationAtDayStart(state, dayNum, introLogs);
+
     // Beginning of Day: determine location changes for all parties first
     const arrivalLogsByLoc = createLocationLogBuckets(state);
     const barrierLogsByLoc = createLocationLogBuckets(state);
     for (const movingParty of shuffle(getActiveParties(state))) {
       if (state.gameOver) break;
+      if (movingParty.some((m) => lockdownEvacuatedIds.has(m.id))) continue;
       handlePartyMovement(
         state,
         movingParty,
@@ -7466,9 +7489,20 @@ export function advanceSimulation(prevState: EngineState): {
         () => nextId('log'),
         gzHazardLogs,
         {
-          kill: (v, cause) => killTribute(state, v, cause, phaseLabel, dayLocLogsByLoc[v.location] ?? outroLogs),
-          injure: (v, kind, textFn) =>
-            applyKaijuCriticalInjury(state, v, kind, textFn, dayLocLogsByLoc[v.location] ?? outroLogs, phaseLabel),
+          kill: (v, cause) => {
+            const startIdx = gzHazardLogs.length;
+            killTribute(state, v, cause, phaseLabel, gzHazardLogs);
+            for (let i = startIdx; i < gzHazardLogs.length; i++) {
+              if (!gzHazardLogs[i].locationId) gzHazardLogs[i].locationId = v.location;
+            }
+          },
+          injure: (v, kind, textFn) => {
+            const startIdx = gzHazardLogs.length;
+            applyKaijuCriticalInjury(state, v, kind, textFn, gzHazardLogs, phaseLabel);
+            for (let i = startIdx; i < gzHazardLogs.length; i++) {
+              if (!gzHazardLogs[i].locationId) gzHazardLogs[i].locationId = v.location;
+            }
+          },
         },
         phaseLabel
       );
@@ -8752,9 +8786,20 @@ export function advanceSimulation(prevState: EngineState): {
       () => nextId('log'),
       gzHazardLogs,
       {
-        kill: (v, cause) => killTribute(state, v, cause, phaseLabel, nightLocLogsByLoc[v.location] ?? outroLogs),
-        injure: (v, kind, textFn) =>
-          applyKaijuCriticalInjury(state, v, kind, textFn, nightLocLogsByLoc[v.location] ?? outroLogs, phaseLabel),
+        kill: (v, cause) => {
+          const startIdx = gzHazardLogs.length;
+          killTribute(state, v, cause, phaseLabel, gzHazardLogs);
+          for (let i = startIdx; i < gzHazardLogs.length; i++) {
+            if (!gzHazardLogs[i].locationId) gzHazardLogs[i].locationId = v.location;
+          }
+        },
+        injure: (v, kind, textFn) => {
+          const startIdx = gzHazardLogs.length;
+          applyKaijuCriticalInjury(state, v, kind, textFn, gzHazardLogs, phaseLabel);
+          for (let i = startIdx; i < gzHazardLogs.length; i++) {
+            if (!gzHazardLogs[i].locationId) gzHazardLogs[i].locationId = v.location;
+          }
+        },
       },
       phaseLabel
     );
