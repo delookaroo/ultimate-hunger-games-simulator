@@ -286,7 +286,7 @@ import marsFinPolarFreezeImg from '../../assets/images/mars_fin_polar_freeze_179
 import marsFinRoverSiegeImg from '../../assets/images/mars_fin_rover_siege_1797854762541.jpg';
 import marsFinReconGlidersImg from '../../assets/images/mars_fin_recon_gliders_1797854763825.jpg';
 
-// Biome #21: Ancient Egypt & Valley of Kings (12 / 14 — Locations 4/4, Arena Events 6/6, Finals 2/4)
+// Biome #21: Ancient Egypt & Valley of Kings (14 / 14 — COMPLETE: Locations 4/4, Arena Events 6/6, Finals 4/4)
 import egyptPyramidPlazaImg from '../../assets/images/egypt_pyramid_plaza_1797856129772.jpg';
 import egyptPalmGroveImg from '../../assets/images/egypt_palm_grove_1797856129571.jpg';
 import egyptValleyDunesImg from '../../assets/images/egypt_valley_dunes_1797856133312.jpg';
@@ -299,6 +299,20 @@ import egyptEvNileBloodFloodImg from '../../assets/images/egypt_ev_nile_blood_fl
 import egyptEvMummyCurseMistImg from '../../assets/images/egypt_ev_mummy_curse_mist_1797858936216.jpg';
 import egyptFinRaSunbeamImg from '../../assets/images/egypt_fin_ra_sunbeam_1797858936964.jpg';
 import egyptFinAnubisLegionImg from '../../assets/images/egypt_fin_anubis_legion_1797858936264.jpg';
+import egyptFinSinkingSandImg from '../../assets/images/egypt_fin_sinking_sand_1797860361940.jpg';
+import egyptFinHorusHawksImg from '../../assets/images/egypt_fin_horus_hawks_1797860365282.jpg';
+
+// Biome #22: Mystical Jade Peaks of China (10 / 14 — Locations 4/4, Arena Events 6/6, Finals 0/4)
+import chinaCrimsonPagodaImg from '../../assets/images/china_crimson_pagoda_1797860363284.jpg';
+import chinaBambooSeaImg from '../../assets/images/china_bamboo_sea_1797860366069.jpg';
+import chinaTerracottaCliffsImg from '../../assets/images/china_terracotta_cliffs_1797860366084.jpg';
+import chinaLotusLakeImg from '../../assets/images/china_lotus_lake_1797860367218.jpg';
+import chinaEvBambooTyphoonImg from '../../assets/images/china_bamboo_typhoon_1797862563817.jpg';
+import chinaEvLanternWildfireImg from '../../assets/images/china_lantern_wildfire_1797862563370.jpg';
+import chinaEvTerracottaMarchImg from '../../assets/images/china_terracotta_march_1797862565314.jpg';
+import chinaEvKarstRockslideImg from '../../assets/images/china_karst_rockslide_1797862566232.jpg';
+import chinaEvDragonLightningImg from '../../assets/images/china_dragon_lightning_1797862567403.jpg';
+import chinaEvKoiWhirlpoolImg from '../../assets/images/china_koi_whirlpool_1797862567901.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -591,7 +605,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_mars_fin_rover_siege: { src: marsFinRoverSiegeImg },
   mb_mars_fin_recon_gliders: { src: marsFinReconGlidersImg },
 
-  // Ancient Egypt & Valley of Kings — Locations (4/4), Arena Events (6/6), Finals (2/4)
+  // Ancient Egypt & Valley of Kings — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
   mb_ancient_egypt_pyramid: { src: egyptPyramidPlazaImg, nightVeilClass: 'bg-[#160F05]/52' },
   mb_ancient_egypt_palm_grove: { src: egyptPalmGroveImg, nightVeilClass: 'bg-[#0C150A]/52' },
   mb_ancient_egypt_dunes: { src: egyptValleyDunesImg, nightVeilClass: 'bg-[#181006]/52' },
@@ -604,4 +618,18 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_ancient_egypt_ev_mummy_curse_mist: { src: egyptEvMummyCurseMistImg },
   mb_ancient_egypt_fin_ra_sunbeam: { src: egyptFinRaSunbeamImg },
   mb_ancient_egypt_fin_anubis_legion: { src: egyptFinAnubisLegionImg },
+  mb_ancient_egypt_fin_sinking_sand_tide: { src: egyptFinSinkingSandImg },
+  mb_ancient_egypt_fin_horus_hawks: { src: egyptFinHorusHawksImg },
+
+  // Mystical Jade Peaks of China — Locations (4/4), Arena Events (6/6), Finals (0/4)
+  mb_mystical_china_pagoda: { src: chinaCrimsonPagodaImg, nightVeilClass: 'bg-[#08181A]/50' },
+  mb_mystical_china_bamboo_sea: { src: chinaBambooSeaImg, nightVeilClass: 'bg-[#071812]/52' },
+  mb_mystical_china_terracotta_cliffs: { src: chinaTerracottaCliffsImg, nightVeilClass: 'bg-[#0B171A]/52' },
+  mb_mystical_china_lotus_lake: { src: chinaLotusLakeImg, nightVeilClass: 'bg-[#07161B]/48' },
+  mb_mystical_china_ev_bamboo_typhoon: { src: chinaEvBambooTyphoonImg },
+  mb_mystical_china_ev_lantern_wildfire: { src: chinaEvLanternWildfireImg },
+  mb_mystical_china_ev_terracotta_march: { src: chinaEvTerracottaMarchImg },
+  mb_mystical_china_ev_karst_rockslide: { src: chinaEvKarstRockslideImg },
+  mb_mystical_china_ev_dragon_lightning: { src: chinaEvDragonLightningImg },
+  mb_mystical_china_ev_koi_whirlpool: { src: chinaEvKoiWhirlpoolImg },
 };

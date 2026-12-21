@@ -11,6 +11,7 @@ import {
   MEGA_ARMOR_OVERRIDES,
   MEGA_WEAPON_OVERRIDES,
 } from './biomes';
+import { rollHaloArmorId, rollHaloWeaponId } from './haloCatalog';
 
 export type BiomeLocationIconId =
   | 'cornucopia'
@@ -2529,6 +2530,9 @@ export function resolveBiomeWeaponId(
   biomeWeaponsOnly?: boolean
 ): string {
   const biome = themeId ?? 'classic';
+  if (biome === 'halo_ring') {
+    return rollHaloWeaponId();
+  }
   const overrides = BIOME_WEAPON_OVERRIDES[biome];
   const entry =
     overrides?.[baseWeaponId] ??
@@ -2598,6 +2602,11 @@ export function resolveBiomeArmorId(
   themeId?: ArenaThemeId
 ): string {
   const biome = themeId ?? 'classic';
+  if (biome === 'halo_ring') {
+    if (baseArmorId === 'kevlar') return 'halo_mjolnir_plate';
+    if (baseArmorId === 'chainmail') return 'halo_odst_armor';
+    return rollHaloArmorId();
+  }
   return BIOME_ARMOR_OVERRIDES[biome]?.[baseArmorId] ?? baseArmorId;
 }
 

@@ -1,4 +1,5 @@
 import type { ArmorDef, WeaponDef } from '../types';
+import { HALO_ARMOR_DEFS, HALO_WEAPON_DEFS } from '../haloCatalog';
 
 export const FRANCHISE_BIOME_WEAPONS: Record<string, WeaponDef> = {
   // The Capitol (Mockingjay)
@@ -19,11 +20,8 @@ export const FRANCHISE_BIOME_WEAPONS: Record<string, WeaponDef> = {
   st_lirpa: { id: 'st_lirpa', name: 'Vulcan Lirpa', tier: 3, statType: 'either', damageType: 'slash', style: 'melee', biomeTrait: 'reach', traitLabel: 'Kal-if-fee Polearm', traitDescription: 'Fan-bladed staff with lethal counter-reach' },
   st_hand_phaser: { id: 'st_hand_phaser', name: 'Type-2 Hand Phaser', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'shock', traitLabel: 'Heavy Stun', traitDescription: 'Disrupts nervous systems on impact' },
 
-  // Halo (Installation 04)
-  halo_energy_sword: { id: 'halo_energy_sword', name: 'Covenant Energy Sword', tier: 4, statType: 'dex', damageType: 'slash', style: 'melee', biomeTrait: 'armor_pierce', traitLabel: 'Plasma Lunge', traitDescription: 'Twin plasma blades slice through shields' },
-  halo_ma5b_rifle: { id: 'halo_ma5b_rifle', name: 'MA5B Assault Rifle', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'bleed', traitLabel: 'UNSC Burst', traitDescription: 'High-cadence 7.62mm armor rounds' },
-  halo_needler: { id: 'halo_needler', name: 'Type-33 Needler', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Supercombine', traitDescription: 'Homing crystal shards detonate inside targets' },
-  halo_gravity_hammer: { id: 'halo_gravity_hammer', name: 'Brute Gravity Hammer', tier: 4, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'stagger', traitLabel: 'Kinetic Pulse', traitDescription: 'Crushes foes with localized gravity shockwaves' },
+  // Halo (Installation 04) — All 39 Halo Weapons (High-Tier Arsenal + Fist of Rukt)
+  ...HALO_WEAPON_DEFS,
 
   // Shrek's Swamp
   shrek_ogre_club: { id: 'shrek_ogre_club', name: 'Swamp-Oak Ogre Club', tier: 3, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'stagger', traitLabel: 'Ogre Smash', traitDescription: 'Massive mossy timber club' },
@@ -172,8 +170,7 @@ export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
   sw_trooper_plastoid: { id: 'sw_trooper_plastoid', name: 'Stormtrooper Plastoid Armor', tier: 3 },
   st_starfleet_vest: { id: 'st_starfleet_vest', name: 'Starfleet Tactical Field Suit', tier: 3 },
   st_klingon_mail: { id: 'st_klingon_mail', name: 'Klingon Warrior Plate', tier: 4 },
-  halo_mjolnir_plate: { id: 'halo_mjolnir_plate', name: 'MJOLNIR Mark V Shield-Plate', tier: 4 },
-  halo_marine_bdu: { id: 'halo_marine_bdu', name: 'UNSC Marine Titanium Vest', tier: 3 },
+  ...HALO_ARMOR_DEFS,
   shrek_knight_plate: { id: 'shrek_knight_plate', name: 'Duloc Tourney Plate', tier: 3 },
   mk_outworld_plate: { id: 'mk_outworld_plate', name: 'Outworld Warlord Armor', tier: 4 },
   simp_hazmat_suit: { id: 'simp_hazmat_suit', name: 'Springfield Nuclear Hazmat Suit', tier: 3 },

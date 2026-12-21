@@ -11,6 +11,9 @@ import {
 import {
   DARK_MONSTER_CATALOG,
   DarkMonsterSpecies,
+  generateMonsterDownedMessage,
+  generateMonsterElementWoundMessage,
+  generateMonsterTrainerKillMessage,
   getDualElementMatchup,
   getInitialMovesForSpecies,
   getMonsterById,
@@ -23,6 +26,7 @@ import {
   LEGENDARY_MONSTERS,
   MonsterElement,
   MonsterRarity,
+  pickMonsterCombatMove,
   RARITY_CATCH_DIFFICULTY,
   RARITY_POWER_MULTIPLIER,
 } from './monsterTamerCatalog';
@@ -67,79 +71,262 @@ export interface GymLeaderDef {
   title: string;
   badgeName: string;
   location: LocationId;
-  difficultyRank: 1 | 2 | 3 | 4;
+  specialtyElement: MonsterElement | null; // null = varied multi-type Apex "Red" Champion
+  isApexChampion?: boolean;
+  difficultyRank: 1 | 2 | 3 | 4 | 5;
+  legendaryChance: number; // Chance for an ace slot to be a Legendary
   roster: { speciesId: string; level: number; stage: number }[];
   introBlurb: string;
 }
 
 /**
- * 4 Blood-Pit Gym Leaders guarding the 4 sectors:
- * Scales from 3 monsters (easiest) -> 4 -> 5 -> 6 monsters (Champion Warden).
+ * 12 Type-Themed Blood-Pit Gym Leaders (1 per Element, 3 per Sector) +
+ * 1 Ultra-Rare "Red"-Inspired Silent Apex Champion (6 varied-type monsters, high Legendary odds!).
  */
 export const GYM_LEADERS: GymLeaderDef[] = [
+  // ---- FOREST (Briarfang Hunting Wilds): Verdant, Blight, Umbral ----
   {
-    id: 'gym_briarfang',
+    id: 'gym_verdant',
     name: 'Warden Vex',
-    title: 'Thicket Blood-Warden',
-    badgeName: 'Blight-Thorn Badge',
+    title: 'Verdant Thicket-Master',
+    badgeName: 'Briar-Thorn Badge',
     location: 'forest',
+    specialtyElement: 'Verdant',
     difficultyRank: 1,
+    legendaryChance: 0.14,
     roster: [
-      { speciesId: 'briarfang', level: 2, stage: 1 },
-      { speciesId: 'rotmaw', level: 3, stage: 1 },
-      { speciesId: 'thornstag', level: 4, stage: 2 },
+      { speciesId: 'burrtoad', level: 3, stage: 1 },
+      { speciesId: 'briarfang', level: 4, stage: 2 },
+      { speciesId: 'gallwood', level: 5, stage: 2 },
     ],
-    introBlurb: 'Warden Vex steps out of a ring of hung skulls in Briarfang Hunting Wilds, tossing three barbed orbs across the moss.',
+    introBlurb: 'Warden Vex steps out of a living thorn archway in Briarfang Hunting Wilds, gripping three Verdant iron orbs.',
   },
   {
-    id: 'gym_lagoon',
+    id: 'gym_blight',
+    name: 'Warden Morv',
+    title: 'Blight Plague-Alchemist',
+    badgeName: 'Plague-Spore Badge',
+    location: 'forest',
+    specialtyElement: 'Blight',
+    difficultyRank: 1,
+    legendaryChance: 0.14,
+    roster: [
+      { speciesId: 'pustulek', level: 3, stage: 1 },
+      { speciesId: 'rotmaw', level: 4, stage: 2 },
+      { speciesId: 'biletoad', level: 5, stage: 2 },
+    ],
+    introBlurb: 'Warden Morv exhales a greenish cloud of rot-spores across the clearing, rattling three dripping Blight orbs.',
+  },
+  {
+    id: 'gym_umbral',
+    name: 'Warden Umbra',
+    title: 'Umbral Shadow-Stalker',
+    badgeName: 'Dusk-Hollow Badge',
+    location: 'forest',
+    specialtyElement: 'Umbral',
+    difficultyRank: 2,
+    legendaryChance: 0.15,
+    roster: [
+      { speciesId: 'duskling', level: 4, stage: 1 },
+      { speciesId: 'gloomkit', level: 5, stage: 2 },
+      { speciesId: 'grinmoth', level: 5, stage: 2 },
+      { speciesId: 'bellshade', level: 6, stage: 2 },
+    ],
+    introBlurb: 'Warden Umbra peels silently away from a pitch-black tree trunk, fanning out four Umbral shadow-orbs.',
+  },
+
+  // ---- LAKE (Crystal Lagoon): Abyssal, Frostbite, Sanguine ----
+  {
+    id: 'gym_abyssal',
     name: 'Warden Korrath',
     title: 'Abyssal Trench-Master',
-    badgeName: 'Trench-Frost Badge',
+    badgeName: 'Trench-Depth Badge',
     location: 'lake',
+    specialtyElement: 'Abyssal',
     difficultyRank: 2,
+    legendaryChance: 0.14,
     roster: [
-      { speciesId: 'gulperon', level: 3, stage: 1 },
-      { speciesId: 'rimewolf', level: 4, stage: 2 },
-      { speciesId: 'kralken', level: 5, stage: 2 },
-      { speciesId: 'cryoscarab', level: 5, stage: 2 },
+      { speciesId: 'kelpslug', level: 4, stage: 1 },
+      { speciesId: 'gulperon', level: 5, stage: 2 },
+      { speciesId: 'barnaclux', level: 5, stage: 2 },
+      { speciesId: 'mirenip', level: 6, stage: 2 },
     ],
-    introBlurb: 'Warden Korrath blocks the misty causeway at the Crystal Lagoon, rattling four frost-rimmed iron orbs.',
+    introBlurb: 'Warden Korrath blocks the misty causeway at the Crystal Lagoon, unclasping four brine-crusted Abyssal orbs.',
   },
   {
-    id: 'gym_voltridge',
-    name: 'Warden Nyx',
-    title: 'Storm-Eclipse Executioner',
-    badgeName: 'Volt-Eclipse Badge',
-    location: 'field',
+    id: 'gym_frostbite',
+    name: 'Warden Rime',
+    title: 'Frostbite Glacier-Warden',
+    badgeName: 'Permafrost Badge',
+    location: 'lake',
+    specialtyElement: 'Frostbite',
+    difficultyRank: 2,
+    legendaryChance: 0.14,
+    roster: [
+      { speciesId: 'sleetshrew', level: 4, stage: 1 },
+      { speciesId: 'rimewolf', level: 5, stage: 2 },
+      { speciesId: 'tuskglace', level: 5, stage: 2 },
+      { speciesId: 'iciclem', level: 6, stage: 2 },
+    ],
+    introBlurb: 'Warden Rime steps across frozen black water in a swirl of sleet, raising four frost-rimmed Frostbite orbs.',
+  },
+  {
+    id: 'gym_sanguine',
+    name: 'Warden Carmine',
+    title: 'Sanguine Blood-Hound',
+    badgeName: 'Crimson-Vein Badge',
+    location: 'lake',
+    specialtyElement: 'Sanguine',
     difficultyRank: 3,
+    legendaryChance: 0.15,
     roster: [
-      { speciesId: 'galvanix', level: 5, stage: 2 },
-      { speciesId: 'coilgeist', level: 5, stage: 2 },
-      { speciesId: 'squallram', level: 6, stage: 2 },
-      { speciesId: 'noctowl', level: 6, stage: 2 },
-      { speciesId: 'fulgurax', level: 7, stage: 2 },
+      { speciesId: 'clotmoth', level: 5, stage: 1 },
+      { speciesId: 'leechhound', level: 5, stage: 2 },
+      { speciesId: 'clotgolem', level: 6, stage: 2 },
+      { speciesId: 'needlefly', level: 6, stage: 2 },
     ],
-    introBlurb: 'Warden Nyx crackles atop a scorched pylon on Volt-Ridge Power Plains with a five-monster execution squad.',
+    introBlurb: 'Warden Carmine grins beside a blood-slick dock at the lagoon, rolling four pulsing Sanguine orbs.',
+  },
+
+  // ---- FIELD (Volt-Ridge Power Plains): Volt-Wraith, Tempest, Pyroclast ----
+  {
+    id: 'gym_voltwraith',
+    name: 'Warden Nyx',
+    title: 'Volt-Wraith Arc-Executioner',
+    badgeName: 'Kilovolt Badge',
+    location: 'field',
+    specialtyElement: 'Volt-Wraith',
+    difficultyRank: 3,
+    legendaryChance: 0.15,
+    roster: [
+      { speciesId: 'sparkmidge', level: 5, stage: 1 },
+      { speciesId: 'galvanix', level: 6, stage: 2 },
+      { speciesId: 'staticrow', level: 6, stage: 2 },
+      { speciesId: 'faradusk', level: 7, stage: 2 },
+    ],
+    introBlurb: 'Warden Nyx crackles atop a scorched pylon on Volt-Ridge Power Plains, raising four Volt-Wraith storm-orbs.',
   },
   {
-    id: 'gym_champion',
-    name: 'Champion Malakor',
-    title: 'Grand Coliseum Sovereign',
-    badgeName: 'Coliseum Sovereign Badge',
-    location: 'cornucopia',
-    difficultyRank: 4,
+    id: 'gym_tempest',
+    name: 'Warden Gale',
+    title: 'Tempest Cyclone-Hunter',
+    badgeName: 'Cyclone-Edge Badge',
+    location: 'field',
+    specialtyElement: 'Tempest',
+    difficultyRank: 3,
+    legendaryChance: 0.15,
     roster: [
-      { speciesId: 'slagback', level: 6, stage: 2 },
-      { speciesId: 'ironmaiden', level: 7, stage: 2 },
-      { speciesId: 'bellshade', level: 7, stage: 2 },
-      { speciesId: 'hemoraptor', level: 8, stage: 2 },
-      { speciesId: 'bastionox', level: 8, stage: 2 },
-      { speciesId: 'sepulchrex', level: 9, stage: 1 },
+      { speciesId: 'gustflea', level: 5, stage: 1 },
+      { speciesId: 'galeraptor', level: 6, stage: 2 },
+      { speciesId: 'squallram', level: 6, stage: 2 },
+      { speciesId: 'whirlshrike', level: 7, stage: 2 },
     ],
-    introBlurb: 'Grand Champion Malakor descends into the Shattered Champion Stadium, unclipping a full belt of six apex blood-orbs!',
+    introBlurb: 'Warden Gale drops out of a howling updraft on the plains, spinning four razor-etched Tempest orbs.',
+  },
+  {
+    id: 'gym_pyroclast',
+    name: 'Warden Scorch',
+    title: 'Pyroclast Furnace-Lord',
+    badgeName: 'Caldera-Ash Badge',
+    location: 'field',
+    specialtyElement: 'Pyroclast',
+    difficultyRank: 3,
+    legendaryChance: 0.16,
+    roster: [
+      { speciesId: 'sootrat', level: 5, stage: 1 },
+      { speciesId: 'cinderjaw', level: 6, stage: 2 },
+      { speciesId: 'slagback', level: 6, stage: 2 },
+      { speciesId: 'wickfiend', level: 7, stage: 2 },
+    ],
+    introBlurb: 'Warden Scorch marches through glowing cinder grass, hefting four heat-warped Pyroclast orbs.',
+  },
+
+  // ---- CORNUCOPIA (Shattered Champion Stadium): Ironclad, Ossuary, Astral ----
+  {
+    id: 'gym_ironclad',
+    name: 'Warden Crucible',
+    title: 'Ironclad Siege-Forger',
+    badgeName: 'Siege-Iron Badge',
+    location: 'cornucopia',
+    specialtyElement: 'Ironclad',
+    difficultyRank: 4,
+    legendaryChance: 0.16,
+    roster: [
+      { speciesId: 'nailmite', level: 6, stage: 1 },
+      { speciesId: 'rivetjaw', level: 6, stage: 2 },
+      { speciesId: 'ironmaiden', level: 7, stage: 2 },
+      { speciesId: 'clockhound', level: 7, stage: 2 },
+      { speciesId: 'slagback', level: 8, stage: 3 },
+    ],
+    introBlurb: 'Warden Crucible slams an iron gate shut across the Stadium pit, unbolting five heavy Ironclad orbs.',
+  },
+  {
+    id: 'gym_ossuary',
+    name: 'Warden Sepulcher',
+    title: 'Ossuary Crypt-Keeper',
+    badgeName: 'Catacomb-Bone Badge',
+    location: 'cornucopia',
+    specialtyElement: 'Ossuary',
+    difficultyRank: 4,
+    legendaryChance: 0.16,
+    roster: [
+      { speciesId: 'knucklerat', level: 6, stage: 1 },
+      { speciesId: 'marrowpup', level: 6, stage: 2 },
+      { speciesId: 'knuckleox', level: 7, stage: 2 },
+      { speciesId: 'spineweaver', level: 7, stage: 2 },
+      { speciesId: 'gallwood', level: 8, stage: 3 },
+    ],
+    introBlurb: 'Warden Sepulcher rises from a ring of bleached arena skulls, tapping five bone-carved Ossuary orbs.',
+  },
+  {
+    id: 'gym_astral',
+    name: 'Warden Vesper',
+    title: 'Astral Rift-Seer',
+    badgeName: 'Singularity Badge',
+    location: 'cornucopia',
+    specialtyElement: 'Astral',
+    difficultyRank: 4,
+    legendaryChance: 0.16,
+    roster: [
+      { speciesId: 'starlouse', level: 6, stage: 1 },
+      { speciesId: 'oculith', level: 6, stage: 2 },
+      { speciesId: 'gravimoth', level: 7, stage: 2 },
+      { speciesId: 'cometsnake', level: 7, stage: 2 },
+      { speciesId: 'bellshade', level: 8, stage: 3 },
+    ],
+    introBlurb: 'Warden Vesper hovers three inches above the cracked marble floor, orbiting five violet Astral orbs.',
+  },
+
+  // ---- ULTRA-RARE #13: "RED"-INSPIRED SILENT APEX CHAMPION (6 VARIED MONSTERS + HIGH LEGENDARY ODDS) ----
+  {
+    id: 'gym_apex_red',
+    name: 'Silent Champion Crimson',
+    title: 'Mythic Silent Champion',
+    badgeName: 'Apex Summit Crown Badge',
+    location: 'cornucopia',
+    specialtyElement: null,
+    isApexChampion: true,
+    difficultyRank: 5,
+    legendaryChance: 0.88,
+    roster: [
+      { speciesId: 'galvanix', level: 8, stage: 3 },
+      { speciesId: 'cinderjaw', level: 8, stage: 3 },
+      { speciesId: 'gulperon', level: 8, stage: 3 },
+      { speciesId: 'briarfang', level: 8, stage: 3 },
+      { speciesId: 'rimewolf', level: 9, stage: 3 },
+      { speciesId: 'oculith', level: 10, stage: 3 },
+    ],
+    introBlurb: 'A weathered red-capped figure steps silently out of the mist—Silent Champion Crimson says nothing, only pulls a battered brim low and unclips a full belt of six Apex battle-orbs!',
   },
 ];
+
+// Tracks losers whose multi-monster sequential PvP combat was ALREADY fully resolved in combatAndEncounters.ts
+// so killTribute's post-kill hook does not double-KO or overwrite monster outcomes.
+const sequentialPvpResolvedLosers = new WeakSet<TributeState>();
+
+export function markMonsterPvPSequentialResolved(loser: TributeState): void {
+  sequentialPvpResolvedLosers.add(loser);
+}
 
 const ROCKETEER_NAMES = [
   'Rocketeer Grift',
@@ -755,6 +942,10 @@ export function resolveSequentialPvEBattle(
   mutinyDeath: boolean;
   mutinyMonsterName?: string;
   killerMonsterName: string;
+  killerSpecies: DarkMonsterSpecies | null;
+  killerMoveName: string;
+  killerElement: MonsterElement;
+  lastDefenderMonsterName: string;
   tributeMonstersKOd: number;
   enemyMonstersDefeated: number;
   winningTributeMonster?: OwnedMonster;
@@ -779,7 +970,14 @@ export function resolveSequentialPvEBattle(
   let eIdx = enemyParty.findIndex((m, idx) => m.alive && eHp[idx] > 0);
   let lastEnemyWinner: OwnedMonster = enemyParty[0];
   let lastTributeWinner: OwnedMonster | undefined = tParty[tIdx >= 0 ? tIdx : 0];
+  let lastEnemyMoveName = 'Savage Rend';
+  let lastEnemyElement: MonsterElement = 'Sanguine';
+  let lastDefenderMonsterName = tParty[tIdx >= 0 ? tIdx : 0]?.name ?? 'partner';
   let disobedienceHappened = false;
+
+  // For multi-monster battles (Rocketeers, Gym Leaders, or tribute with multiple standing beasts), log each downed monster & release!
+  const logEveryDown =
+    enemyParty.length > 1 || tParty.filter((m) => m.alive).length > 1;
 
   while (tIdx >= 0 && eIdx >= 0) {
     const tMon = tParty[tIdx];
@@ -809,6 +1007,10 @@ export function resolveSequentialPvEBattle(
             mutinyDeath: true,
             mutinyMonsterName: tMon.name,
             killerMonsterName: tMon.name,
+            killerSpecies: tSp,
+            killerMoveName: tSp?.signatureMove ?? 'Savage Rend',
+            killerElement: tSp?.element ?? 'Sanguine',
+            lastDefenderMonsterName: tMon.name,
             tributeMonstersKOd,
             enemyMonstersDefeated,
           };
@@ -863,7 +1065,41 @@ export function resolveSequentialPvEBattle(
       enemyMonstersDefeated += 1;
       tMon.kills += 1;
       lastTributeWinner = tMon;
-      eIdx = enemyParty.findIndex((m, idx) => m.alive && eHp[idx] > 0);
+      const remEnemy = enemyParty.filter((m, idx) => m.alive && eHp[idx] > 0).length;
+      const nextEIdx = enemyParty.findIndex((m, idx) => m.alive && eHp[idx] > 0);
+      if (logEveryDown) {
+        const picked = pickMonsterCombatMove(tSp, tMon.moves);
+        const downMsg = generateMonsterDownedMessage({
+          attackerMonName: `${tMon.name} (Lv.${tMon.level})`,
+          attackerSpecies: tSp,
+          attackerOwner: t.name,
+          defenderMonName: `${eMon.name} (Lv.${eMon.level})`,
+          defenderSpecies: eSp,
+          defenderOwner: enemyLabel,
+          moveName: picked.moveName,
+          attackElement: picked.element,
+          effectiveness: tMatch.label,
+          remainingDefenderMonsters: remEnemy,
+        });
+        logs.push({
+          id: makeLogId(),
+          text: downMsg,
+          category: 'combat',
+          involvedIds: [t.id],
+          locationId: t.location,
+        });
+        if (nextEIdx >= 0) {
+          const nextE = enemyParty[nextEIdx];
+          logs.push({
+            id: makeLogId(),
+            text: `${enemyLabel} recalls the downed ${eMon.name} and hurls out ${nextE.name} (Lv.${nextE.level}${nextE.rarity === 'Legendary' ? ' · LEGENDARY' : ''})!`,
+            category: 'combat',
+            involvedIds: [t.id],
+            locationId: t.location,
+          });
+        }
+      }
+      eIdx = nextEIdx;
     } else {
       tMon.alive = false;
       tributeMonstersKOd += 1;
@@ -871,7 +1107,44 @@ export function resolveSequentialPvEBattle(
         tMon.loyalty = Math.max(8, tMon.loyalty - 6);
       }
       lastEnemyWinner = eMon;
-      tIdx = tParty.findIndex((m, idx) => m.alive && tHp[idx] > 0);
+      lastDefenderMonsterName = tMon.name;
+      const picked = pickMonsterCombatMove(eSp, eMon.moves);
+      lastEnemyMoveName = picked.moveName;
+      lastEnemyElement = picked.element;
+      const remTrib = tParty.filter((m, idx) => m.alive && tHp[idx] > 0).length;
+      const nextTIdx = tParty.findIndex((m, idx) => m.alive && tHp[idx] > 0);
+      if (logEveryDown) {
+        const downMsg = generateMonsterDownedMessage({
+          attackerMonName: `${eMon.name} (Lv.${eMon.level})`,
+          attackerSpecies: eSp,
+          attackerOwner: enemyLabel,
+          defenderMonName: `${tMon.name} (Lv.${tMon.level})`,
+          defenderSpecies: tSp,
+          defenderOwner: t.name,
+          moveName: picked.moveName,
+          attackElement: picked.element,
+          effectiveness: eMatch.label,
+          remainingDefenderMonsters: remTrib,
+        });
+        logs.push({
+          id: makeLogId(),
+          text: downMsg,
+          category: 'combat',
+          involvedIds: [t.id],
+          locationId: t.location,
+        });
+        if (nextTIdx >= 0) {
+          const nextT = tParty[nextTIdx];
+          logs.push({
+            id: makeLogId(),
+            text: `${t.name} recalls the fallen ${tMon.name} and releases ${nextT.name} (Lv.${nextT.level}) to keep fighting!`,
+            category: 'combat',
+            involvedIds: [t.id],
+            locationId: t.location,
+          });
+        }
+      }
+      tIdx = nextTIdx;
     }
   }
 
@@ -891,6 +1164,10 @@ export function resolveSequentialPvEBattle(
     tributeWon,
     mutinyDeath: false,
     killerMonsterName: lastEnemyWinner?.name ?? 'feral monster',
+    killerSpecies: getMonsterById(lastEnemyWinner?.speciesId),
+    killerMoveName: lastEnemyMoveName,
+    killerElement: lastEnemyElement,
+    lastDefenderMonsterName,
     tributeMonstersKOd,
     enemyMonstersDefeated,
     winningTributeMonster: lastTributeWinner,
@@ -1181,8 +1458,12 @@ export function runRocketeerEncounter(
     ROCKETEER_NAMES[Math.floor(Math.random() * ROCKETEER_NAMES.length)];
   const maxRocketeerMons = state.dayNumber <= 1 ? 1 : state.dayNumber === 2 ? 2 : 3;
   const count = 1 + Math.floor(Math.random() * maxRocketeerMons); // Scales 1..3 with day
+  // Syndicate Rocketeers NEVER carry Legendary (or Apex) monsters!
   const pool = DARK_MONSTER_CATALOG.filter(
-    (m) => m.rarity === 'Common' || m.rarity === 'Uncommon' || (state.dayNumber >= 2 && m.rarity === 'Rare')
+    (m) =>
+      m.rarity !== 'Legendary' &&
+      m.rarity !== 'Apex' &&
+      (m.rarity === 'Common' || m.rarity === 'Uncommon' || (state.dayNumber >= 2 && m.rarity === 'Rare'))
   );
   const rocketeerParty: OwnedMonster[] = [];
   for (let i = 0; i < count; i++) {
@@ -1207,6 +1488,14 @@ export function runRocketeerEncounter(
     return;
   }
 
+  logs.push({
+    id: makeLogId(),
+    text: `SYNDICATE AMBUSH: ${rocketeerName} blocks ${t.name}'s path with ${count} poached monster${count > 1 ? 's' : ''} (${rosterSummary}) and throws out ${rocketeerParty[0].name} (Lv.${rocketeerParty[0].level}) against ${t.name}'s ${standing[0].name} (Lv.${standing[0].level})!`,
+    category: 'combat',
+    involvedIds: [t.id],
+    locationId: t.location,
+  });
+
   const battleRes = resolveSequentialPvEBattle(
     t,
     rocketeerParty,
@@ -1226,7 +1515,7 @@ export function runRocketeerEncounter(
     const winMon = battleRes.winningTributeMonster ?? party[0];
     logs.push({
       id: makeLogId(),
-      text: `SYNDICATE AMBUSH: ${rocketeerName} ambushes ${t.name} with ${count} monster${count > 1 ? 's' : ''} (${rosterSummary})—${t.name}'s ${winMon.name} cuts through every last one and kills ${rocketeerName}!`,
+      text: `SYNDICATE ROUTED: With ${rocketeerName}'s last monster beaten, ${t.name}'s ${winMon.name} lunges past the rubble and kills ${rocketeerName}!`,
       category: 'combat',
       involvedIds: [t.id],
       locationId: t.location,
@@ -1242,9 +1531,18 @@ export function runRocketeerEncounter(
     lootMonstersFromDefeated(t, rocketeerParty, stolenOrbs, rocketeerName, logs, makeLogId);
   } else {
     const cause = `ambushed and killed by ${rocketeerName}'s ${battleRes.killerMonsterName}`;
+    const killMsg = generateMonsterTrainerKillMessage({
+      attackerMonName: battleRes.killerMonsterName,
+      attackerSpecies: battleRes.killerSpecies,
+      attackerOwner: rocketeerName,
+      defenderMonName: battleRes.lastDefenderMonsterName,
+      victim: t,
+      moveName: battleRes.killerMoveName,
+      attackElement: battleRes.killerElement,
+    });
     logs.push({
       id: makeLogId(),
-      text: `SYNDICATE AMBUSH: ${rocketeerName} ambushes ${t.name} with ${count} poached monster${count > 1 ? 's' : ''} (${rosterSummary}). ${rocketeerName}'s ${battleRes.killerMonsterName} wipes out ${t.name}'s squad and executes ${t.name} for ${t.pronouns === 'he/him' ? 'his' : t.pronouns === 'she/her' ? 'her' : 'their'} orbs!`,
+      text: `SYNDICATE EXECUTION: ${killMsg}`,
       category: 'combat',
       involvedIds: [t.id],
       locationId: t.location,
@@ -1254,9 +1552,103 @@ export function runRocketeerEncounter(
 }
 
 /**
- * Runs a Blood-Pit Gym Leader Challenge in the tribute's current sector (3 to 6 monsters!).
- * Defeating the Warden grants a Blood Badge, Mutagen Catalyst, Dread/Apex Orbs & huge XP.
- * Losing kills the tribute!
+ * Builds a Gym Leader's active monster squad:
+ * - Type-themed Gym Leaders strictly use monsters matching their specialtyElement,
+ *   with a small chance (gym.legendaryChance) of fielding that type's Legendary!
+ * - Silent Champion Crimson ("Red"-inspired) fields a varied multi-type squad of 6
+ *   with high odds of 1 (or even 2!) Legendary monsters!
+ */
+function buildGymLeaderParty(gym: GymLeaderDef, dayNumber: number): {
+  party: OwnedMonster[];
+  legendaryNames: string[];
+} {
+  const party: OwnedMonster[] = [];
+  const legendaryNames: string[] = [];
+
+  if (gym.isApexChampion) {
+    // Varied multi-type 6-monster squad for Silent Champion Crimson ("Red"-inspired)
+    const usedIds = new Set<string>();
+    const usedPrimaryElements = new Set<MonsterElement>();
+    const baseLevel = Math.max(7, Math.min(13, 6 + dayNumber));
+
+    // Likely 1 Legendary (~88%) and possible 2nd Legendary (~28%)!
+    const numLegendaries =
+      Math.random() < gym.legendaryChance ? (Math.random() < 0.28 ? 2 : 1) : 0;
+
+    // Fill non-legendary high-tier varied-type slots first (strong Rare/Apex/Common-3-stage masters)
+    const strongPool = DARK_MONSTER_CATALOG.filter(
+      (m) => m.rarity !== 'Legendary' && (m.rarity === 'Apex' || m.rarity === 'Rare' || m.maxStage === 3)
+    );
+    const nonLegCount = 6 - numLegendaries;
+    for (let i = 0; i < nonLegCount; i++) {
+      const fresh = strongPool.filter(
+        (m) => !usedIds.has(m.id) && !usedPrimaryElements.has(m.element)
+      );
+      const pickPool = fresh.length > 0 ? fresh : strongPool.filter((m) => !usedIds.has(m.id));
+      const sp = pickPool[Math.floor(Math.random() * pickPool.length)];
+      if (!sp) continue;
+      usedIds.add(sp.id);
+      usedPrimaryElements.add(sp.element);
+      const lvl = Math.min(14, baseLevel + Math.floor(i / 2));
+      party.push(createOwnedMonster(sp, lvl, sp.maxStage, 'wild'));
+    }
+
+    // Add Legendary ace(s) at the end of Crimson's 6-monster belt!
+    for (let i = 0; i < numLegendaries; i++) {
+      const legCandidates = LEGENDARY_MONSTERS.filter(
+        (m) => !usedIds.has(m.id) && !usedPrimaryElements.has(m.element)
+      );
+      const pool = legCandidates.length > 0 ? legCandidates : LEGENDARY_MONSTERS.filter((m) => !usedIds.has(m.id));
+      const sp = pool[Math.floor(Math.random() * pool.length)];
+      if (!sp) continue;
+      usedIds.add(sp.id);
+      usedPrimaryElements.add(sp.element);
+      const mon = createOwnedMonster(sp, Math.min(15, baseLevel + 2), 1, 'wild');
+      party.push(mon);
+      legendaryNames.push(mon.name);
+    }
+    return { party, legendaryNames };
+  }
+
+  // Type-themed Gym Leader: strictly matches specialtyElement (primary or secondary)
+  const el = gym.specialtyElement;
+  const themedNonLeg = el
+    ? DARK_MONSTER_CATALOG.filter(
+        (m) => m.rarity !== 'Legendary' && (m.element === el || m.secondaryElement === el)
+      )
+    : [];
+  const themedLegendary = el
+    ? LEGENDARY_MONSTERS.find((m) => m.element === el) ?? null
+    : null;
+  const hasLegendary = Boolean(themedLegendary && Math.random() < gym.legendaryChance);
+
+  for (let i = 0; i < gym.roster.length; i++) {
+    const isLastSlot = i === gym.roster.length - 1;
+    const slot = gym.roster[i];
+    if (isLastSlot && hasLegendary && themedLegendary) {
+      const mon = createOwnedMonster(themedLegendary, Math.max(slot.level, 6 + Math.floor(dayNumber / 2)), 1, 'wild');
+      party.push(mon);
+      legendaryNames.push(mon.name);
+      continue;
+    }
+    let sp = getMonsterById(slot.speciesId);
+    // Guarantee strict type theming
+    if (el && sp && sp.element !== el && sp.secondaryElement !== el && themedNonLeg.length > 0) {
+      sp = themedNonLeg[Math.floor(Math.random() * themedNonLeg.length)];
+    }
+    if (!sp) continue;
+    const scaledLvl = Math.max(slot.level, slot.level + Math.max(0, Math.floor((dayNumber - 2) / 2)));
+    party.push(createOwnedMonster(sp, scaledLvl, Math.min(sp.maxStage, slot.stage), 'wild'));
+  }
+
+  return { party, legendaryNames };
+}
+
+/**
+ * Runs a Blood-Pit Gym Leader Challenge in the tribute's current sector:
+ * - 12 Type-Themed Gym Leaders (3 per sector, 3–5 monsters matching their element, small Legendary chance)
+ * - Ultra-rare Silent Champion Crimson ("Red"-inspired: 6 varied-type monsters, likely 1+ Legendary)
+ * Every downed monster & replacement release is logged individually; tributes/leaders only fall after their LAST monster is beaten!
  */
 export function runGymLeaderEncounter(
   state: EngineState,
@@ -1269,28 +1661,45 @@ export function runGymLeaderEncounter(
     killerId?: string | null
   ) => void
 ): boolean {
-  const gym = GYM_LEADERS.find((g) => g.location === t.location);
-  if (!gym) return false;
   const party = ensureTributeMonsterParty(t);
   const standing = party.filter((m) => m.alive);
   if (standing.length === 0) return false;
-  if (t.biomeState?.bloodBadges?.includes(gym.badgeName)) return false;
+  const earnedBadges = t.biomeState?.bloodBadges ?? [];
 
-  const gymParty: OwnedMonster[] = gym.roster
-    .map((slot) => {
-      const sp = getMonsterById(slot.speciesId);
-      if (!sp) return null;
-      return createOwnedMonster(sp, slot.level, slot.stage, 'wild');
-    })
-    .filter((m): m is OwnedMonster => Boolean(m));
+  // Ultra-rare spawn check for Silent Champion Crimson ("Red"-inspired, rarest & hardest Gym Leader!)
+  const apexRed = GYM_LEADERS.find((g) => g.isApexChampion) ?? null;
+  const redSpawnChance = state.dayNumber >= 3 ? 0.11 : 0.05;
+  let gym: GymLeaderDef | null = null;
+  if (apexRed && !earnedBadges.includes(apexRed.badgeName) && Math.random() < redSpawnChance) {
+    gym = apexRed;
+  } else {
+    const sectorGyms = GYM_LEADERS.filter(
+      (g) => !g.isApexChampion && g.location === t.location && !earnedBadges.includes(g.badgeName)
+    );
+    const anyTypedGyms = GYM_LEADERS.filter(
+      (g) => !g.isApexChampion && !earnedBadges.includes(g.badgeName)
+    );
+    const candidates = sectorGyms.length > 0 ? sectorGyms : anyTypedGyms;
+    if (candidates.length === 0) return false;
+    gym = candidates[Math.floor(Math.random() * candidates.length)];
+  }
+  if (!gym) return false;
+
+  const { party: gymParty, legendaryNames } = buildGymLeaderParty(gym, state.dayNumber);
+  if (gymParty.length === 0) return false;
 
   const tPower = getPartyTotalPower(standing, t, getEngineWeather(state), t.location);
   const gymPower = getPartyTotalPower(gymParty, undefined, getEngineWeather(state), t.location);
+  const themeTag = gym.specialtyElement
+    ? `${gym.specialtyElement}-Type Specialist`
+    : 'Varied 6-Monster Apex Champion';
 
-  // Tributes only challenge a Gym if they have reasonable confidence or courage (avoid blind suicide on Day 1 with 1 Lv.1 starter vs 6-monster Champion!)
+  // Tributes only challenge a Gym if they have reasonable confidence or courage
   if (gymPower > tPower * 1.25 || standing.length < Math.max(2, gymParty.length - 2)) {
     const challengeChance =
-      standing.length === 1 && gymParty.length >= 4
+      gym.isApexChampion && standing.length < 4
+        ? 0.06
+        : standing.length === 1 && gymParty.length >= 4
         ? 0.04
         : t.courage === 'brave'
         ? 0.36
@@ -1300,7 +1709,7 @@ export function runGymLeaderEncounter(
     if (Math.random() > challengeChance) {
       logs.push({
         id: makeLogId(),
-        text: `GYM WARDEN SIGHTED: ${t.name} spots ${gym.name} (${gym.title}, ${gymParty.length} monsters) holding the Blood-Pit ring, judges the odds too steep, and backs away to train further.`,
+        text: `GYM WARDEN SIGHTED: ${t.name} spots ${gym.name} (${gym.title} · ${themeTag}, ${gymParty.length} monsters) holding the Blood-Pit ring, judges the odds too steep, and backs away to train further.`,
         category: 'arena',
         involvedIds: [t.id],
         locationId: t.location,
@@ -1309,10 +1718,22 @@ export function runGymLeaderEncounter(
     }
   }
 
+  const legWarning =
+    legendaryNames.length > 0
+      ? ` Rumor whispers a Legendary beast lurks on ${gym.name}'s belt!`
+      : '';
+  logs.push({
+    id: makeLogId(),
+    text: `BLOOD-PIT GYM CHALLENGE: ${gym.introBlurb} (${themeTag} · ${gymParty.length} monsters).${legWarning} ${t.name} steps into the pit and sends out ${standing[0].name} (Lv.${standing[0].level}) against ${gym.name}'s lead ${gymParty[0].name} (Lv.${gymParty[0].level})!`,
+    category: 'combat',
+    involvedIds: [t.id],
+    locationId: t.location,
+  });
+
   const battleRes = resolveSequentialPvEBattle(
     t,
     gymParty,
-    `${gym.name} (${gym.title})`,
+    gym.name,
     getEngineWeather(state),
     logs,
     makeLogId
@@ -1328,10 +1749,10 @@ export function runGymLeaderEncounter(
     if (!bs.bloodBadges) bs.bloodBadges = [];
     bs.bloodBadges.push(gym.badgeName);
     bs.gymsDefeated = (bs.gymsDefeated ?? 0) + 1;
-    bs.mutagenCatalysts = (bs.mutagenCatalysts ?? 0) + 1;
-    bs.captureOrbs!.dread += 2;
-    bs.captureOrbs!.apex += 1;
-    t.spotlightPopularityBonus = (t.spotlightPopularityBonus ?? 0) + 12;
+    bs.mutagenCatalysts = (bs.mutagenCatalysts ?? 0) + (gym.isApexChampion ? 2 : 1);
+    bs.captureOrbs!.dread += gym.isApexChampion ? 3 : 2;
+    bs.captureOrbs!.apex += gym.isApexChampion ? 2 : 1;
+    t.spotlightPopularityBonus = (t.spotlightPopularityBonus ?? 0) + (gym.isApexChampion ? 24 : 12);
 
     if (!state.biomeSystemState) state.biomeSystemState = {};
     if (!state.biomeSystemState.gymLeadersDefeated) state.biomeSystemState.gymLeadersDefeated = [];
@@ -1342,17 +1763,28 @@ export function runGymLeaderEncounter(
     const winMon = battleRes.winningTributeMonster ?? party[0];
     logs.push({
       id: makeLogId(),
-      text: `BLOOD-PIT VICTORY! ${t.name} challenges ${gym.name} (${gymParty.length}-monster gauntlet) and triumphs with ${winMon.name}! ${t.name} claims the ${gym.badgeName}, 1 Mutagen Catalyst, 2 Dread Orbs, and 1 Apex Vault Orb!`,
+      text: gym.isApexChampion
+        ? `LEGENDARY SUMMIT VICTORY! ${t.name} defeats Silent Champion Crimson's entire 6-monster gauntlet—standing victorious with ${winMon.name}! Crimson nods once in silence, tossing ${t.name} the ${gym.badgeName}, 2 Mutagen Catalysts, 3 Dread Orbs, and 2 Apex Vault Orbs before vanishing into the mist!`
+        : `BLOOD-PIT VICTORY! With ${gym.name}'s final monster downed, ${t.name} triumphs with ${winMon.name}! ${t.name} claims the ${gym.badgeName}, 1 Mutagen Catalyst, 2 Dread Orbs, and 1 Apex Vault Orb!`,
       category: 'arena',
       involvedIds: [t.id],
       locationId: t.location,
     });
-    awardMonsterXp(t, winMon, 65 + gym.difficultyRank * 20, logs, makeLogId);
+    awardMonsterXp(t, winMon, 65 + gym.difficultyRank * 22, logs, makeLogId);
   } else {
     const cause = `executed in ${gym.name}'s Blood-Pit by ${battleRes.killerMonsterName}`;
+    const killMsg = generateMonsterTrainerKillMessage({
+      attackerMonName: battleRes.killerMonsterName,
+      attackerSpecies: battleRes.killerSpecies,
+      attackerOwner: gym.name,
+      defenderMonName: battleRes.lastDefenderMonsterName,
+      victim: t,
+      moveName: battleRes.killerMoveName,
+      attackElement: battleRes.killerElement,
+    });
     logs.push({
       id: makeLogId(),
-      text: `BLOOD-PIT EXECUTION: ${t.name} dares to challenge ${gym.name}'s ${gymParty.length}-monster gauntlet, takes down ${battleRes.enemyMonstersDefeated}/${gymParty.length}, but ${gym.name}'s ${battleRes.killerMonsterName} crushes ${t.name}'s final monster and slaughters ${t.name} before the roaring stands!`,
+      text: `BLOOD-PIT EXECUTION: After knocking out ${battleRes.enemyMonstersDefeated}/${gymParty.length} of ${gym.name}'s squad, ${t.name} runs out of monsters—${killMsg}`,
       category: 'combat',
       involvedIds: [t.id],
       locationId: t.location,
@@ -1567,12 +1999,546 @@ export function stealStrongestMonsterOnSpare(
   return true;
 }
 
+export interface MonsterPvP1v1Outcome {
+  winner: TributeState;
+  loser: TributeState;
+  winningMonName: string;
+  winningSpecies: DarkMonsterSpecies | null;
+  losingLastMonName: string;
+  finishingMoveName: string;
+  finishingElement: MonsterElement;
+  winnerMonstersLost: number;
+  loserMonstersLost: number;
+  powerDiff: number;
+}
+
 /**
- * Applies realistic sequential one-at-a-time monster attrition in a Tribute-vs-Tribute duel!
- * When Winner beats Loser in PvP:
- * - Loser's monsters all fall (so the dark twist kills Loser!),
- * - Winner may have 0–2 of their frontline monsters knocked out during the multi-monster clash (which revive at end of Night!),
- * - Winner's surviving ace gains XP (level-ups, new moves, evolutions!).
+ * Full Sequential 1v1 Monster-Tamer PvP Combat:
+ * - Each tribute fields 1 monster at a time.
+ * - Whenever any monster is downed, logs a unique per-element/attack-type downed message
+ *   and has its trainer send out their next non-downed monster!
+ * - A tribute is ONLY defeated after their LAST standing monster falls!
+ */
+export function resolveMonsterTamerPvP1v1Battle(
+  state: EngineState,
+  tA: TributeState,
+  tB: TributeState,
+  logs: LogEntry[],
+  makeLogId: () => string,
+  oathBonusA = 0,
+  oathBonusB = 0
+): MonsterPvP1v1Outcome {
+  const weather = getEngineWeather(state);
+  const partyA = ensureTributeMonsterParty(tA);
+  const partyB = ensureTributeMonsterParty(tB);
+  const standA = partyA.filter((m) => m.alive);
+  const standB = partyB.filter((m) => m.alive);
+
+  // Edge fallback if one tribute somehow has 0 standing monsters left
+  if (standA.length === 0 && standB.length > 0) {
+    const aceB = standB[0];
+    const spB = getMonsterById(aceB.speciesId);
+    const picked = pickMonsterCombatMove(spB, aceB.moves);
+    markMonsterPvPSequentialResolved(tA);
+    return {
+      winner: tB,
+      loser: tA,
+      winningMonName: aceB.name,
+      winningSpecies: spB,
+      losingLastMonName: partyA[0]?.name ?? 'downed partner',
+      finishingMoveName: picked.moveName,
+      finishingElement: picked.element,
+      winnerMonstersLost: 0,
+      loserMonstersLost: 0,
+      powerDiff: 12,
+    };
+  }
+  if (standB.length === 0 && standA.length > 0) {
+    const aceA = standA[0];
+    const spA = getMonsterById(aceA.speciesId);
+    const picked = pickMonsterCombatMove(spA, aceA.moves);
+    markMonsterPvPSequentialResolved(tB);
+    return {
+      winner: tA,
+      loser: tB,
+      winningMonName: aceA.name,
+      winningSpecies: spA,
+      losingLastMonName: partyB[0]?.name ?? 'downed partner',
+      finishingMoveName: picked.moveName,
+      finishingElement: picked.element,
+      winnerMonstersLost: 0,
+      loserMonstersLost: 0,
+      powerDiff: 12,
+    };
+  }
+
+  const hpA = partyA.map((m) =>
+    m.alive ? Math.round((getOwnedMonsterPower(m, tA, weather, tA.location) + oathBonusA * 0.5) * 3.4 + 14) : 0
+  );
+  const hpB = partyB.map((m) =>
+    m.alive ? Math.round((getOwnedMonsterPower(m, tB, weather, tB.location) + oathBonusB * 0.5) * 3.4 + 14) : 0
+  );
+
+  let idxA = partyA.findIndex((m, idx) => m.alive && hpA[idx] > 0);
+  let idxB = partyB.findIndex((m, idx) => m.alive && hpB[idx] > 0);
+  let lostA = 0;
+  let lostB = 0;
+  let lastWinMon: OwnedMonster = partyA[idxA >= 0 ? idxA : 0];
+  let lastLoseMon: OwnedMonster = partyB[idxB >= 0 ? idxB : 0];
+  let lastMoveName = 'Savage Rend';
+  let lastElement: MonsterElement = 'Sanguine';
+
+  // Announce opening matchup if either side has >1 standing monster
+  if (standA.length > 1 || standB.length > 1) {
+    logs.push({
+      id: makeLogId(),
+      text: `MONSTER DUEL: ${tA.name} (${standA.length} monster${standA.length === 1 ? '' : 's'}, lead ${partyA[idxA].name} Lv.${partyA[idxA].level}) clashes with ${tB.name} (${standB.length} monster${standB.length === 1 ? '' : 's'}, lead ${partyB[idxB].name} Lv.${partyB[idxB].level})!`,
+      category: 'combat',
+      involvedIds: [tA.id, tB.id],
+      locationId: tA.location,
+    });
+  }
+
+  while (idxA >= 0 && idxB >= 0) {
+    const monA = partyA[idxA];
+    const monB = partyB[idxB];
+    const spA = getMonsterById(monA.speciesId);
+    const spB = getMonsterById(monB.speciesId);
+
+    const powA = getOwnedMonsterPower(monA, tA, weather, tA.location) + oathBonusA * 0.6;
+    const powB = getOwnedMonsterPower(monB, tB, weather, tB.location) + oathBonusB * 0.6;
+    const matchA =
+      spA && spB
+        ? getDualElementMatchup(spA.element, spA.secondaryElement, spB.element, spB.secondaryElement)
+        : { multiplier: 1, label: 'neutral' as const, bestAttackElement: 'Pyroclast' as MonsterElement };
+    const matchB =
+      spA && spB
+        ? getDualElementMatchup(spB.element, spB.secondaryElement, spA.element, spA.secondaryElement)
+        : { multiplier: 1, label: 'neutral' as const, bestAttackElement: 'Pyroclast' as MonsterElement };
+
+    const spdA = spA?.stats.spd ?? 5;
+    const spdB = spB?.stats.spd ?? 5;
+    let aFirst = spdA > spdB ? true : spdB > spdA ? false : Math.random() < 0.5;
+
+    let guard = 0;
+    while (hpA[idxA] > 0 && hpB[idxB] > 0 && guard < 24) {
+      guard += 1;
+      const dmgA = Math.max(3, Math.round(powA * matchA.multiplier * (0.72 + Math.random() * 0.42)));
+      const dmgB = Math.max(3, Math.round(powB * matchB.multiplier * (0.72 + Math.random() * 0.42)));
+      if (aFirst) {
+        hpB[idxB] -= dmgA;
+        if (hpB[idxB] > 0) hpA[idxA] -= dmgB;
+      } else {
+        hpA[idxA] -= dmgB;
+        if (hpA[idxA] > 0) hpB[idxB] -= dmgA;
+      }
+      aFirst = !aFirst;
+    }
+
+    if (hpB[idxB] <= 0) {
+      monB.alive = false;
+      lostB += 1;
+      monA.kills += 1;
+      lastWinMon = monA;
+      lastLoseMon = monB;
+      const picked = pickMonsterCombatMove(spA, monA.moves);
+      lastMoveName = picked.moveName;
+      lastElement = picked.element;
+      const remB = partyB.filter((m, i) => m.alive && hpB[i] > 0).length;
+      const nextB = partyB.findIndex((m, i) => m.alive && hpB[i] > 0);
+
+      logs.push({
+        id: makeLogId(),
+        text: generateMonsterDownedMessage({
+          attackerMonName: `${monA.name} (Lv.${monA.level})`,
+          attackerSpecies: spA,
+          attackerOwner: tA.name,
+          defenderMonName: `${monB.name} (Lv.${monB.level})`,
+          defenderSpecies: spB,
+          defenderOwner: tB.name,
+          moveName: picked.moveName,
+          attackElement: picked.element,
+          effectiveness: matchA.label,
+          remainingDefenderMonsters: remB,
+        }),
+        category: 'combat',
+        involvedIds: [tA.id, tB.id],
+        locationId: tA.location,
+      });
+
+      awardMonsterXp(tA, monA, 28 + monB.level * 5, logs, makeLogId);
+
+      if (nextB >= 0) {
+        const nextMon = partyB[nextB];
+        logs.push({
+          id: makeLogId(),
+          text: `${tB.name} recalls the downed ${monB.name} and hurls out ${nextMon.name} (Lv.${nextMon.level})!`,
+          category: 'combat',
+          involvedIds: [tA.id, tB.id],
+          locationId: tA.location,
+        });
+      }
+      idxB = nextB;
+    } else {
+      monA.alive = false;
+      lostA += 1;
+      monB.kills += 1;
+      lastWinMon = monB;
+      lastLoseMon = monA;
+      const picked = pickMonsterCombatMove(spB, monB.moves);
+      lastMoveName = picked.moveName;
+      lastElement = picked.element;
+      const remA = partyA.filter((m, i) => m.alive && hpA[i] > 0).length;
+      const nextA = partyA.findIndex((m, i) => m.alive && hpA[i] > 0);
+
+      logs.push({
+        id: makeLogId(),
+        text: generateMonsterDownedMessage({
+          attackerMonName: `${monB.name} (Lv.${monB.level})`,
+          attackerSpecies: spB,
+          attackerOwner: tB.name,
+          defenderMonName: `${monA.name} (Lv.${monA.level})`,
+          defenderSpecies: spA,
+          defenderOwner: tA.name,
+          moveName: picked.moveName,
+          attackElement: picked.element,
+          effectiveness: matchB.label,
+          remainingDefenderMonsters: remA,
+        }),
+        category: 'combat',
+        involvedIds: [tA.id, tB.id],
+        locationId: tA.location,
+      });
+
+      awardMonsterXp(tB, monB, 28 + monA.level * 5, logs, makeLogId);
+
+      if (nextA >= 0) {
+        const nextMon = partyA[nextA];
+        logs.push({
+          id: makeLogId(),
+          text: `${tA.name} recalls the downed ${monA.name} and hurls out ${nextMon.name} (Lv.${nextMon.level})!`,
+          category: 'combat',
+          involvedIds: [tA.id, tB.id],
+          locationId: tA.location,
+        });
+      }
+      idxA = nextA;
+    }
+  }
+
+  const aWon = partyB.every((m) => !m.alive);
+  const winner = aWon ? tA : tB;
+  const loser = aWon ? tB : tA;
+  const winnerLost = aWon ? lostA : lostB;
+  const loserLost = aWon ? lostB : lostA;
+  const winnerRemaining = (aWon ? partyA : partyB).filter((m) => m.alive).length;
+  const powerDiff = Math.max(0, winnerRemaining * 3.5 - winnerLost * 1.5);
+
+  syncLeadPartnerFields(tA);
+  syncLeadPartnerFields(tB);
+  markMonsterPvPSequentialResolved(loser);
+
+  return {
+    winner,
+    loser,
+    winningMonName: lastWinMon.name,
+    winningSpecies: getMonsterById(lastWinMon.speciesId),
+    losingLastMonName: lastLoseMon.name,
+    finishingMoveName: lastMoveName,
+    finishingElement: lastElement,
+    winnerMonstersLost: winnerLost,
+    loserMonstersLost: loserLost,
+    powerDiff,
+  };
+}
+
+export interface MonsterOutnumberedDefeat {
+  victim: TributeState;
+  killer: TributeState;
+  killerMonName: string;
+  killerSpecies: DarkMonsterSpecies | null;
+  victimLastMonName: string;
+  moveName: string;
+  element: MonsterElement;
+  powerDiff: number;
+}
+
+/**
+ * Full Sequential Outnumbered Monster-Tamer PvP Combat (2v1, 3v1, etc.):
+ * - EVERY tribute on the majority side fields 1 active monster at a time SIMULTANEOUSLY
+ *   against the solo defender's 1 active monster!
+ * - Whenever ANY monster on either side is downed, logs a unique per-element downed message
+ *   and has its owner immediately send out their next non-downed monster!
+ * - A tribute is ONLY defeated after their own LAST standing monster falls!
+ */
+export function resolveMonsterTamerPvPOutnumberedBattle(
+  state: EngineState,
+  majoritySide: TributeState[],
+  defender: TributeState,
+  logs: LogEntry[],
+  makeLogId: () => string
+): {
+  defenderDefeated: boolean;
+  defenderDefeatInfo?: MonsterOutnumberedDefeat;
+  defeatedMajority: MonsterOutnumberedDefeat[];
+  survivingMajority: TributeState[];
+} {
+  const weather = getEngineWeather(state);
+  const defParty = ensureTributeMonsterParty(defender);
+  const defHp = defParty.map((m) =>
+    m.alive ? Math.round(getOwnedMonsterPower(m, defender, weather, defender.location) * 3.5 + 15) : 0
+  );
+  let defIdx = defParty.findIndex((m, i) => m.alive && defHp[i] > 0);
+
+  interface ActiveMajorityTracker {
+    tribute: TributeState;
+    party: OwnedMonster[];
+    hp: number[];
+    activeIdx: number;
+    defeated: boolean;
+  }
+
+  const majTrackers: ActiveMajorityTracker[] = majoritySide
+    .filter((t) => t.alive)
+    .map((t) => {
+      const party = ensureTributeMonsterParty(t);
+      const hp = party.map((m) =>
+        m.alive ? Math.round(getOwnedMonsterPower(m, t, weather, t.location) * 3.3 + 13) : 0
+      );
+      const activeIdx = party.findIndex((m, i) => m.alive && hp[i] > 0);
+      return {
+        tribute: t,
+        party,
+        hp,
+        activeIdx,
+        defeated: activeIdx < 0,
+      };
+    });
+
+  const activeNow = () => majTrackers.filter((tr) => !tr.defeated && tr.activeIdx >= 0);
+  const defeatedMajority: MonsterOutnumberedDefeat[] = [];
+  let defenderDefeatInfo: MonsterOutnumberedDefeat | undefined;
+
+  const startActive = activeNow();
+  if (startActive.length > 0 && defIdx >= 0) {
+    const majIntro = startActive
+      .map((tr) => `${tr.tribute.name}'s ${tr.party[tr.activeIdx].name} (Lv.${tr.party[tr.activeIdx].level})`)
+      .join(' & ');
+    logs.push({
+      id: makeLogId(),
+      text: `${startActive.length}v1 MONSTER CLASH: ${majIntro} surround ${defender.name}'s ${defParty[defIdx].name} (Lv.${defParty[defIdx].level})—each tamer fielding one beast at a time!`,
+      category: 'combat',
+      involvedIds: [defender.id, ...startActive.map((tr) => tr.tribute.id)],
+      locationId: defender.location,
+    });
+  }
+
+  let safety = 0;
+  while (defIdx >= 0 && activeNow().length > 0 && safety < 100) {
+    safety += 1;
+    const defMon = defParty[defIdx];
+    const defSp = getMonsterById(defMon.speciesId);
+    const activeMaj = activeNow();
+
+    // Defender chooses which active majority monster to focus (preferring type advantage or lowest HP)
+    let focusTracker = activeMaj[0];
+    let bestFocusScore = -999;
+    for (const tr of activeMaj) {
+      const m = tr.party[tr.activeIdx];
+      const mSp = getMonsterById(m.speciesId);
+      const match =
+        defSp && mSp
+          ? getDualElementMatchup(defSp.element, defSp.secondaryElement, mSp.element, mSp.secondaryElement).multiplier
+          : 1;
+      const score = match * 10 - tr.hp[tr.activeIdx] * 0.08 + Math.random() * 2;
+      if (score > bestFocusScore) {
+        bestFocusScore = score;
+        focusTracker = tr;
+      }
+    }
+
+    // Exchange blows: ALL active majority monsters strike defender's monster together, while defender strikes focusTracker's monster!
+    let roundGuard = 0;
+    let finishingMajorityTracker: ActiveMajorityTracker = activeMaj[0];
+    while (defHp[defIdx] > 0 && focusTracker.hp[focusTracker.activeIdx] > 0 && roundGuard < 24) {
+      roundGuard += 1;
+
+      // Majority side combined attacks (each tribute's 1 active monster attacks!)
+      for (const tr of activeMaj) {
+        if (defHp[defIdx] <= 0) break;
+        const m = tr.party[tr.activeIdx];
+        const mSp = getMonsterById(m.speciesId);
+        const mPow = getOwnedMonsterPower(m, tr.tribute, weather, tr.tribute.location);
+        const mMatch =
+          mSp && defSp
+            ? getDualElementMatchup(mSp.element, mSp.secondaryElement, defSp.element, defSp.secondaryElement)
+            : { multiplier: 1, label: 'neutral' as const };
+        // Slight coordination dampening in 2v1/3v1 so a stronger ace monster still has a fighting chance to drop enemies
+        const scale = activeMaj.length >= 3 ? 0.62 : 0.72;
+        const dmg = Math.max(
+          2,
+          Math.round(mPow * mMatch.multiplier * scale * (0.72 + Math.random() * 0.42))
+        );
+        defHp[defIdx] -= dmg;
+        finishingMajorityTracker = tr;
+      }
+
+      // Solo defender's active monster counter-strikes its focused target if still standing
+      if (defHp[defIdx] > 0) {
+        const fMon = focusTracker.party[focusTracker.activeIdx];
+        const fSp = getMonsterById(fMon.speciesId);
+        const dPow = getOwnedMonsterPower(defMon, defender, weather, defender.location);
+        const dMatch =
+          defSp && fSp
+            ? getDualElementMatchup(defSp.element, defSp.secondaryElement, fSp.element, fSp.secondaryElement)
+            : { multiplier: 1, label: 'neutral' as const };
+        const dmg = Math.max(
+          3,
+          Math.round(dPow * dMatch.multiplier * (0.8 + Math.random() * 0.44))
+        );
+        focusTracker.hp[focusTracker.activeIdx] -= dmg;
+      }
+    }
+
+    if (defHp[defIdx] <= 0) {
+      // Majority side downed defender's active monster!
+      defMon.alive = false;
+      const killerTr = finishingMajorityTracker;
+      const killerMon = killerTr.party[killerTr.activeIdx];
+      const killerSp = getMonsterById(killerMon.speciesId);
+      killerMon.kills += 1;
+      const picked = pickMonsterCombatMove(killerSp, killerMon.moves);
+      const mMatch =
+        killerSp && defSp
+          ? getDualElementMatchup(killerSp.element, killerSp.secondaryElement, defSp.element, defSp.secondaryElement)
+          : { label: 'neutral' as const };
+      const remDef = defParty.filter((m, i) => m.alive && defHp[i] > 0).length;
+      const nextDef = defParty.findIndex((m, i) => m.alive && defHp[i] > 0);
+
+      logs.push({
+        id: makeLogId(),
+        text: generateMonsterDownedMessage({
+          attackerMonName: `${killerMon.name} (Lv.${killerMon.level})`,
+          attackerSpecies: killerSp,
+          attackerOwner: killerTr.tribute.name,
+          defenderMonName: `${defMon.name} (Lv.${defMon.level})`,
+          defenderSpecies: defSp,
+          defenderOwner: defender.name,
+          moveName: picked.moveName,
+          attackElement: picked.element,
+          effectiveness: mMatch.label,
+          remainingDefenderMonsters: remDef,
+        }),
+        category: 'combat',
+        involvedIds: [defender.id, killerTr.tribute.id],
+        locationId: defender.location,
+      });
+
+      awardMonsterXp(killerTr.tribute, killerMon, 26 + defMon.level * 5, logs, makeLogId);
+
+      if (nextDef >= 0) {
+        const nextM = defParty[nextDef];
+        logs.push({
+          id: makeLogId(),
+          text: `${defender.name} recalls the fallen ${defMon.name} and hurls out ${nextM.name} (Lv.${nextM.level}) to hold off the ${activeMaj.length}-on-1 assault!`,
+          category: 'combat',
+          involvedIds: [defender.id, ...activeMaj.map((tr) => tr.tribute.id)],
+          locationId: defender.location,
+        });
+      } else {
+        markMonsterPvPSequentialResolved(defender);
+        defenderDefeatInfo = {
+          victim: defender,
+          killer: killerTr.tribute,
+          killerMonName: killerMon.name,
+          killerSpecies: killerSp,
+          victimLastMonName: defMon.name,
+          moveName: picked.moveName,
+          element: picked.element,
+          powerDiff: activeMaj.length * 4,
+        };
+      }
+      defIdx = nextDef;
+    } else {
+      // Solo defender downed focusTracker's active monster!
+      const fMon = focusTracker.party[focusTracker.activeIdx];
+      const fSp = getMonsterById(fMon.speciesId);
+      fMon.alive = false;
+      defMon.kills += 1;
+      const picked = pickMonsterCombatMove(defSp, defMon.moves);
+      const dMatch =
+        defSp && fSp
+          ? getDualElementMatchup(defSp.element, defSp.secondaryElement, fSp.element, fSp.secondaryElement)
+          : { label: 'neutral' as const };
+      const remF = focusTracker.party.filter((m, i) => m.alive && focusTracker.hp[i] > 0).length;
+      const nextF = focusTracker.party.findIndex((m, i) => m.alive && focusTracker.hp[i] > 0);
+
+      logs.push({
+        id: makeLogId(),
+        text: generateMonsterDownedMessage({
+          attackerMonName: `${defMon.name} (Lv.${defMon.level})`,
+          attackerSpecies: defSp,
+          attackerOwner: defender.name,
+          defenderMonName: `${fMon.name} (Lv.${fMon.level})`,
+          defenderSpecies: fSp,
+          defenderOwner: focusTracker.tribute.name,
+          moveName: picked.moveName,
+          attackElement: picked.element,
+          effectiveness: dMatch.label,
+          remainingDefenderMonsters: remF,
+        }),
+        category: 'combat',
+        involvedIds: [defender.id, focusTracker.tribute.id],
+        locationId: defender.location,
+      });
+
+      awardMonsterXp(defender, defMon, 30 + fMon.level * 5, logs, makeLogId);
+
+      if (nextF >= 0) {
+        const nextM = focusTracker.party[nextF];
+        focusTracker.activeIdx = nextF;
+        logs.push({
+          id: makeLogId(),
+          text: `${focusTracker.tribute.name} recalls the downed ${fMon.name} and releases ${nextM.name} (Lv.${nextM.level}) back into the fray!`,
+          category: 'combat',
+          involvedIds: [defender.id, focusTracker.tribute.id],
+          locationId: defender.location,
+        });
+      } else {
+        focusTracker.defeated = true;
+        focusTracker.activeIdx = -1;
+        markMonsterPvPSequentialResolved(focusTracker.tribute);
+        defeatedMajority.push({
+          victim: focusTracker.tribute,
+          killer: defender,
+          killerMonName: defMon.name,
+          killerSpecies: defSp,
+          victimLastMonName: fMon.name,
+          moveName: picked.moveName,
+          element: picked.element,
+          powerDiff: 4,
+        });
+      }
+    }
+  }
+
+  syncLeadPartnerFields(defender);
+  for (const tr of majTrackers) {
+    syncLeadPartnerFields(tr.tribute);
+  }
+
+  return {
+    defenderDefeated: defIdx < 0,
+    defenderDefeatInfo,
+    defeatedMajority,
+    survivingMajority: majTrackers.filter((tr) => !tr.defeated).map((tr) => tr.tribute),
+  };
+}
+
+/**
+ * Post-kill PvP hook in injuriesAndNeeds.ts:
+ * - If sequential PvP already ran in combatAndEncounters.ts, just record kill stats & sync lead fields!
+ * - Otherwise (e.g., assassination/trap/chase kill), mark loser's monsters defeated and award ace XP.
  */
 export function applyPvPMonsterBattleOutcomes(
   winner: TributeState,
@@ -1583,10 +2549,19 @@ export function applyPvPMonsterBattleOutcomes(
   const wParty = ensureTributeMonsterParty(winner);
   const lParty = ensureTributeMonsterParty(loser);
 
+  if (sequentialPvpResolvedLosers.has(loser)) {
+    for (const m of lParty) {
+      m.alive = false;
+    }
+    winner.biomeState!.partnerMonsterKills = (winner.biomeState!.partnerMonsterKills ?? 0) + 1;
+    syncLeadPartnerFields(winner);
+    return;
+  }
+
   const lStanding = lParty.filter((m) => m.alive).length;
   const wStanding = wParty.filter((m) => m.alive);
 
-  // If loser had multiple monsters, simulate attrition on winner's frontline (never KO winner's very last standing monster)
+  // Fallback attrition only for non-sequential kills (e.g., chase kills)
   if (lStanding >= 2 && wStanding.length >= 2) {
     const potentialKOs = Math.min(wStanding.length - 1, Math.floor(Math.random() * Math.min(3, lStanding)));
     for (let i = 0; i < potentialKOs; i++) {
@@ -1594,12 +2569,10 @@ export function applyPvPMonsterBattleOutcomes(
     }
   }
 
-  // Mark loser's monsters defeated
   for (const m of lParty) {
     m.alive = false;
   }
 
-  // Award XP to winner's surviving champion monster
   const ace = wParty.find((m) => m.alive) ?? wParty[0];
   if (ace) {
     ace.kills += 1;
@@ -1609,3 +2582,4 @@ export function applyPvPMonsterBattleOutcomes(
 
   syncLeadPartnerFields(winner);
 }
+

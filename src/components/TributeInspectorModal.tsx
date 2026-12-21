@@ -597,6 +597,37 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
                     {tribute.hasWaterFilter ? 'Yes' : 'No'}
                   </span>
                 </div>
+                {tribute.haloVehicleName && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#94A3B8]">Vehicle</span>
+                    <span className="text-[#38BDF8] font-medium text-right">
+                      {tribute.haloVehicleName} ({tribute.haloVehicleDamage ?? 0}/3 Hull Dmg)
+                    </span>
+                  </div>
+                )}
+                {tribute.haloGrenades && tribute.haloGrenades.length > 0 && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#94A3B8]">Grenades</span>
+                    <span className="text-[#F5D76E] font-medium text-right">
+                      {tribute.haloGrenades.join(', ')}
+                    </span>
+                  </div>
+                )}
+                {(tribute.haloOvershield || (tribute.haloActiveCamoTurns ?? 0) > 0) && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#94A3B8]">Forerunner Tech</span>
+                    <span className="text-[#C084FC] font-medium text-right">
+                      {[
+                        tribute.haloOvershield ? 'Overshield (+4)' : null,
+                        (tribute.haloActiveCamoTurns ?? 0) > 0
+                          ? `Active Camo (${tribute.haloActiveCamoTurns}t)`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 

@@ -976,6 +976,15 @@ export interface BiomeTributeState {
   biollanteTangledTurns?: number;
   kongAdrenalineTurns?: number;
   inSubwayShelter?: boolean;
+  // Halo: Installation 04 Extended Gear, Dual-Wield, Grenades, Vehicles & Power-Ups
+  haloOffhandWeaponId?: string | null;
+  haloGrenades?: string[]; // Single-use grenades kept alongside primary weapon
+  haloVehicleUid?: string | null;
+  haloOvershield?: boolean;
+  haloActiveCamoTurns?: number;
+  haloEnemiesKilled?: number;
+  haloBossesKilled?: number;
+  haloVehiclesHijacked?: number;
 }
 
 export interface BiomeMapEntity {
@@ -1051,6 +1060,39 @@ export interface ArenaBiomeSystemState {
   gymLeadersDefeated?: string[];
   legendariesEncounteredIds?: string[];
   legendariesCaughtIds?: string[];
+  // Halo: Installation 04 Vehicles, Bosses & Flood Infestation
+  haloVehicles?: Record<string, HaloVehicleInstance>;
+  haloActiveBosses?: HaloActiveBoss[];
+  haloSpawnedBossIds?: string[];
+  haloFloodInfestation?: Partial<Record<LocationId, number>>;
+  haloInfectedTributeForms?: {
+    id: string;
+    tributeName: string;
+    location: LocationId;
+    weaponId: string;
+    vehicleId?: string;
+    combatScore: number;
+  }[];
+}
+
+export interface HaloVehicleInstance {
+  uid: string;
+  vehicleId: string;
+  location: LocationId;
+  crewIds: string[];
+  damagePoints: number; // 0..2; 3 destroys the vehicle
+  destroyed?: boolean;
+}
+
+export interface HaloActiveBoss {
+  uid: string;
+  bossId: 'prophet_of_regret' | 'guilty_spark' | 'tartarus' | 'elite_spartan_killer' | 'phantom' | 'scarab';
+  name: string;
+  location: LocationId;
+  combatScore: number;
+  alive: boolean;
+  hp: number;
+  maxHp: number;
 }
 
 export type CaptureOrbTier = 'snare' | 'dread' | 'apex';
@@ -1683,6 +1725,12 @@ export interface TributeSnapshot {
   secretAgendaFulfilled?: boolean;
   bondedCompanionName?: string | null;
   hasCamoShelter?: boolean;
+  haloOffhandWeaponName?: string | null;
+  haloGrenades?: string[];
+  haloVehicleName?: string | null;
+  haloVehicleDamage?: number;
+  haloOvershield?: boolean;
+  haloActiveCamoTurns?: number;
   gameBadgeStats?: TributeGameBadgeStats;
   earnedBadgesThisGame?: TributeBadgeId[];
 }

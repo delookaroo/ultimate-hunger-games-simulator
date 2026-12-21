@@ -2,6 +2,7 @@ import {
   ArenaThemeId,
   ARMORS,
   BodyPart,
+  EngineState,
   HateEntry,
   Morality,
   TributeState,
@@ -34,6 +35,20 @@ import {
   getMonsterMatchupBonus,
   getTributeMonsterContext,
 } from './monsterTamerCatalog';
+import { canDualWieldPair, HALO_WEAPONS } from './haloCatalog';
+import {
+  equipOptimalHaloWeapons,
+  getHaloFootWeaponAndStatScore,
+  getHaloLoadoutFlags,
+  getSoloHaloVehicleScoreOverride,
+  getStatForWeapon,
+  getTributeHaloVehicle,
+} from './haloSystem';
+
+let activeHaloStateRef: EngineState | null = null;
+export function setActiveHaloStateRef(state: EngineState | null): void {
+  activeHaloStateRef = state;
+}
 
 export function randInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -259,23 +274,26 @@ export function canUseWeapon(t: TributeState, weaponId: string): boolean {
   if (!w) return false;
   if (w.statType === 'either') return true;
   if (t.combatStatPreference === 'either') return true;
-  return w.statType === t.combatStatPreference;
+  if (w.statType === t.combatStatPreference) return true;
+  // Stat-flexible rule: a tribute CAN use a weapon of their lower combat stat whenever
+  // (lowerStat + weaponTier) produces a strictly higher combat score than their current weapon!
+  const candidateScore = getStatForWeapon(t, weaponId) + w.tier;
+  const currentScore = getHaloFootWeaponAndStatScore(t).total;
+  if (candidateScore > currentScore) return true;
+  // In Halo Ring, dual-wield pairings may also combine a cross-stat weapon profitably
+  if (HALO_WEAPONS[weaponId]?.dualWield && t.weaponId && canDualWieldPair(t.weaponId, weaponId)) {
+    const dualScore = getHaloFootWeaponAndStatScore(t, t.weaponId, weaponId).total;
+    if (dualScore > currentScore) return true;
+  }
+  return false;
 }
 
 export function getCombatStatValue(t: TributeState): number {
-  const w = WEAPONS[t.weaponId] || WEAPONS.fists;
-  if (t.combatStatPreference === 'strength') return t.str;
-  if (t.combatStatPreference === 'dex') return t.dex;
-  // initial str === initial dex
-  if (w.statType === 'strength') return t.str;
-  if (w.statType === 'dex') return t.dex;
-  return Math.max(t.str, t.dex);
+  return getHaloFootWeaponAndStatScore(t).statUsed;
 }
 
 export function getCombatScore(t: TributeState): number {
-  const stat = getCombatStatValue(t);
   const w = WEAPONS[t.weaponId];
-  const wTier = w?.tier ?? 0;
   const aTier = ARMORS[t.armorId]?.tier ?? 0;
   const honingBonus =
     t.hasObsidianHoning && w && w.id !== 'fists' && w.style === 'melee' ? 1 : 0;
@@ -302,10 +320,31 @@ export function getCombatScore(t: TributeState): number {
   if (t.evolvingTraits?.includes('haunted_by_guilt') && t.kills <= 2) {
     evolvingTraitsBonus -= 1;
   }
+
+  // Halo Vehicle Combat Score Override (for solo tributes whose vehicle raises their score:
+  // vehicle tier + driver INT, NO driver weapon or armor tier!)
+  if (activeHaloStateRef && activeHaloStateRef.config.arenaThemeId === 'halo_ring') {
+    const vehOverride = getSoloHaloVehicleScoreOverride(activeHaloStateRef, t);
+    if (vehOverride !== null) {
+      return (
+        vehOverride +
+        biomeEdgeBonus +
+        superpowerBonus +
+        biomeSystemBonus +
+        evolvingTraitsBonus
+      );
+    }
+  }
+
+  // Foot weapon + stat score (handles Dual-Wield (t1+t2)*0.75 + weaker-stat rule,
+  // Spartan MJOLNIR Tier-2 STR fists, and stat-flexible lower-stat weapon scoring!)
+  const foot = getHaloFootWeaponAndStatScore(t);
+  const haloOvershieldBonus = t.biomeState?.haloOvershield ? 4 : 0;
+
   return (
-    stat +
-    wTier +
+    foot.total +
     aTier +
+    haloOvershieldBonus +
     honingBonus +
     biomeEdgeBonus +
     superpowerBonus +
@@ -353,6 +392,36 @@ export function getMatchupWeaponTraitBonus(
     bonus += 1;
   }
 
+  // Halo matchup modifiers: Flying vehicle immunity to close-range weapons, Anti-Vehicle / Anti-Air, EMP, Supercombine, Active Camo
+  if (
+    activeCombatThemeId === 'halo_ring' ||
+    Boolean(HALO_WEAPONS[attacker.weaponId]) ||
+    Boolean(attacker.biomeState?.haloVehicleUid) ||
+    Boolean(defender.biomeState?.haloVehicleUid)
+  ) {
+    const attFlags = getHaloLoadoutFlags(attacker);
+    const defVeh = activeHaloStateRef ? getTributeHaloVehicle(activeHaloStateRef, defender) : null;
+    const attVeh = activeHaloStateRef ? getTributeHaloVehicle(activeHaloStateRef, attacker) : null;
+
+    if (defVeh && !attVeh) {
+      if (defVeh.def.flying) {
+        if (attFlags.allCloseRange) bonus -= 8;
+        else if (attFlags.goodAgainstFlyingVehicles) bonus += 3;
+        else if (attFlags.badAgainstVehicles) bonus -= 3;
+      } else {
+        if (attFlags.goodAgainstVehicles) bonus += 2.5;
+        else if (attFlags.badAgainstVehicles) bonus -= 2.5;
+      }
+      if (attFlags.canEmp) bonus += 2;
+    }
+    if (attFlags.canSupercombine && !attVeh) {
+      bonus += 1.5;
+    }
+    if ((attacker.biomeState?.haloActiveCamoTurns ?? 0) > 0) {
+      bonus += 2;
+    }
+  }
+
   bonus += getSuperpowerMatchupBonus(attacker, defender);
   bonus += getComicMatchupBonus(attacker, defender);
   bonus += getMonsterMatchupBonus(attacker, defender);
@@ -365,19 +434,34 @@ export function chooseBestWeaponFromPool(
   pool: string[],
   stickToCurrentIfTied = true
 ): { chosenId: string; remainingPool: string[] } {
-  const currentTier = WEAPONS[t.weaponId]?.tier ?? 0;
+  if (pool.length === 0) {
+    return { chosenId: t.weaponId, remainingPool: pool };
+  }
+
+  // In Halo Ring (or whenever Halo weapons are in the pool), evaluate single weapons
+  // AND all valid dual-wield pairs, plus cross-stat higher-tier upgrades!
+  if (activeCombatThemeId === 'halo_ring' || pool.some((id) => Boolean(HALO_WEAPONS[id]))) {
+    const res = equipOptimalHaloWeapons(t, pool);
+    return { chosenId: t.weaponId, remainingPool: res.droppedIds };
+  }
+
+  const currentScore = getHaloFootWeaponAndStatScore(t).total;
   const usable = pool.filter((id) => canUseWeapon(t, id));
   if (usable.length === 0) {
     return { chosenId: t.weaponId, remainingPool: pool };
   }
-  const bestPoolTier = Math.max(...usable.map((id) => WEAPONS[id].tier));
-  if (bestPoolTier < currentTier) {
+  const scored = usable.map((id) => ({
+    id,
+    score: getStatForWeapon(t, id) + (WEAPONS[id]?.tier ?? 0),
+  }));
+  const bestPoolScore = Math.max(...scored.map((s) => s.score));
+  if (bestPoolScore < currentScore) {
     return { chosenId: t.weaponId, remainingPool: pool };
   }
-  if (bestPoolTier === currentTier && stickToCurrentIfTied && t.weaponId !== 'fists') {
+  if (bestPoolScore === currentScore && stickToCurrentIfTied && t.weaponId !== 'fists') {
     return { chosenId: t.weaponId, remainingPool: pool };
   }
-  const topChoices = usable.filter((id) => WEAPONS[id].tier === bestPoolTier);
+  const topChoices = scored.filter((s) => s.score === bestPoolScore).map((s) => s.id);
   const chosenId = pickRandom(topChoices);
   const idx = pool.indexOf(chosenId);
   const nextPool = [...pool];

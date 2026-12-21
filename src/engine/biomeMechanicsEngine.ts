@@ -29,6 +29,17 @@ import {
   reviveMonstersAtEndOfNight,
   syncLeadPartnerFields,
 } from './monsterTamerSystem';
+import {
+  HALO_BOSSES,
+  HALO_VEHICLES,
+  HaloVehicleId,
+  rollHaloGrenadeId,
+} from './haloCatalog';
+import {
+  addHaloGrenade,
+  ensureHaloSystemState,
+  processHaloPhaseMechanics,
+} from './haloSystem';
 
 const OUTER_LOCATIONS: LocationId[] = ['forest', 'field', 'lake'];
 const ALL_LOCATIONS: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
@@ -146,6 +157,16 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if (bs.isRedshirt && t.alive) tags.push('Redshirt');
   if (bs.isBorgAssimilated) tags.push('Borg Collective');
   if (bs.energyShieldUp && t.alive) tags.push('Energy Shield');
+  if (bs.haloOvershield && t.alive) tags.push('Overshield');
+  if ((bs.haloActiveCamoTurns ?? 0) > 0 && t.alive) tags.push('Active Camo');
+  if (bs.haloOffhandWeaponId && t.alive) tags.push('Dual-Wield');
+  if ((bs.haloGrenades?.length ?? 0) > 0 && t.alive) {
+    tags.push(
+      bs.haloGrenades!.length === 1
+        ? '1 Grenade'
+        : `${bs.haloGrenades!.length} Grenades`
+    );
+  }
   if (bs.isFloodInfected) tags.push('Flood Form');
   if (bs.isRedPillAwakened) tags.push('Red Pill');
   if (bs.possessedByAgent) tags.push('Agent Smith');
@@ -284,11 +305,12 @@ export function initBiomeMechanics(
     }
   }
 
-  // 3. Halo Ring: Starting shields on high-STR/DEX combatants
+  // 3. Halo Ring: Initialize vehicle/boss/Flood registries & sparse starter grenades
   if (biomeId === 'halo_ring') {
+    ensureHaloSystemState(state);
     for (const t of living) {
-      if (t.str + t.dex >= 5 || rng() < 0.35) {
-        ensureTributeBiome(t).energyShieldUp = true;
+      if (rng() < 0.16) {
+        addHaloGrenade(t, rollHaloGrenadeId());
       }
     }
   }
@@ -966,20 +988,27 @@ export function handleBiomeDeathHook(
     });
   }
 
-  // 9. Halo Ring: Flood infection if Flood outbreak is active or killed by Flood
-  if (
-    biomeId === 'halo_ring' &&
-    (sys.floodOutbreakActive || /flood/i.test(cause) || killer?.biomeState?.isFloodInfected)
-  ) {
-    const tState = ensureTributeBiome(victim);
-    tState.isFloodInfected = true;
-    sys.floodOutbreakActive = true;
-    logs.push({
-      id: makeEntryId(),
-      category: 'arena',
-      text: `Flood infection forms burrow into ${victim.name}’s remains, twisting the body into a mutated Flood Combat Form stalking ${locLabel(state, victim.location)}!`,
-      involvedIds: [victim.id],
-    });
+  // 9. Halo Ring: Disembark slain crew cleanly & reanimate Flood kills
+  if (biomeId === 'halo_ring') {
+    const vUid = victim.biomeState?.haloVehicleUid;
+    if (vUid && state.biomeSystemState?.haloVehicles?.[vUid]) {
+      const vInst = state.biomeSystemState.haloVehicles[vUid];
+      vInst.crewIds = vInst.crewIds.filter((id) => id !== victim.id);
+    }
+    if (
+      (/flood/i.test(cause) || killer?.biomeState?.isFloodInfected) &&
+      !victim.biomeState?.isFloodInfected
+    ) {
+      const tState = ensureTributeBiome(victim);
+      tState.isFloodInfected = true;
+      sys.floodOutbreakActive = true;
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text: `Flood infection forms burrow into ${victim.name}’s remains, twisting the body into a mutated Flood Combat Form stalking ${locLabel(state, victim.location)}!`,
+        involvedIds: [victim.id],
+      });
+    }
   }
 
   // 10. Zombie Apocalypse: Killed by zombie rises as Walker
@@ -1182,52 +1211,15 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 4. HALO RING: Shield Recharge & Flood Containment Breach ---
+  // --- 4. HALO RING: MJOLNIR Shields, Vehicles, Drop Pods, Flood Infestation & Roaming Halo Bosses ---
   if (biomeId === 'halo_ring') {
-    // Recharge shields each phase for shielded armor bearers
-    for (const t of living) {
-      if (t.biomeState && t.biomeState.energyShieldUp === false && rng() < 0.65) {
-        t.biomeState.energyShieldUp = true;
-      }
-    }
-    if (dayNumber >= 2 && !sys.floodOutbreakActive && rng() < 0.5) {
-      sys.floodOutbreakActive = true;
-      const target = pick(living, rng);
-      logs.push({
-        id: makeEntryId(),
-        category: 'arena',
-        text: `FLOOD CONTAINMENT BREACH! Spores pour from the Forerunner vents of ${locLabel(state, target.location)}, swarming ${target.name}!`,
-        involvedIds: [target.id],
-      });
-      if (target.dex < 3 || rng() < 0.5) {
-        killTributeCb(target, 'Flood infection swarm', null, logs);
-      }
-    } else if (sys.floodOutbreakActive && rng() < 0.45) {
-      const floodForms = state.tributeOrder
-        .map((id) => state.tributes[id])
-        .filter((t) => t && !t.alive && t.biomeState?.isFloodInfected);
-      if (floodForms.length > 0 && living.length > 1) {
-        const form = pick(floodForms, rng);
-        const prey = pick(living, rng);
-        form.location = prey.location;
-        if (prey.str + prey.dex >= 6 && rng() < 0.55) {
-          logs.push({
-            id: makeEntryId(),
-            category: 'combat',
-            text: `${prey.name} blasts back the mutated Flood Combat Form of ${form.name} in ${locLabel(state, prey.location)}!`,
-            involvedIds: [prey.id, form.id],
-          });
-        } else {
-          logs.push({
-            id: makeEntryId(),
-            category: 'combat',
-            text: `The Flood Combat Form of ${form.name} leaps across ${locLabel(state, prey.location)} and overwhelms ${prey.name}!`,
-            involvedIds: [form.id, prey.id],
-          });
-          killTributeCb(prey, `Flood Combat Form (${form.name})`, form.id, logs);
-        }
-      }
-    }
+    processHaloPhaseMechanics(
+      state,
+      isNight,
+      logs,
+      makeEntryId,
+      (v, c, k) => killTributeCb(v, c, k ?? null, logs)
+    );
   }
 
   // --- 5. MATRIX CONSTRUCT: Red Pill Awakening & Agent Smith Possession ---
@@ -3363,6 +3355,63 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
     const blessed = getLiving(state).filter((t) => t.biomeState?.championBlessing).length;
     bannerTitle = `Hyrule Shrines & Blood Moons (${sys.hyruleBloodMoonCount ?? 0})`;
     bannerDetail = `Tributes with Champion Blessings: ${blessed}`;
+  }
+  if (biomeId === 'halo_ring') {
+    const activeBosses = (sys.haloActiveBosses ?? []).filter((b) => b.alive);
+    const activeVehicles = Object.values(sys.haloVehicles ?? {}).filter(
+      (v) => !v.destroyed && v.crewIds.some((id) => state.tributes[id]?.alive)
+    );
+    const floodMap = sys.haloFloodInfestation ?? {};
+    const infectedForms = sys.haloInfectedTributeForms ?? [];
+
+    for (const boss of activeBosses) {
+      const def = HALO_BOSSES[boss.bossId];
+      if (!def) continue;
+      entities.push({
+        id: `halo_boss_${boss.uid}`,
+        name: def.name,
+        location: boss.location,
+        colorHex: def.colorHex,
+        icon: def.isVehicleBoss ? 'army' : 'beast',
+        detail: `Boss · Score ${def.combatScore} · HP ${boss.hp}/${boss.maxHp}`,
+      });
+      pushSectorBadge(boss.location, `BOSS: ${def.name} (${boss.hp}/${boss.maxHp})`, 'danger');
+    }
+
+    for (const loc of ALL_LOCATIONS) {
+      const fLvl = floodMap[loc] ?? 0;
+      if (fLvl >= 2) {
+        pushSectorBadge(loc, `FLOOD BIOMASS Lv.${fLvl}`, fLvl >= 4 ? 'danger' : 'warn');
+      }
+      const formsHere = infectedForms.filter((f) => f.location === loc);
+      if (formsHere.length > 0) {
+        pushSectorBadge(
+          loc,
+          `INFECTED TRIBUTE${formsHere.length > 1 ? ` x${formsHere.length}` : ''}`,
+          'danger'
+        );
+      }
+      const vehsHere = activeVehicles.filter((v) => v.location === loc);
+      if (vehsHere.length > 0) {
+        const names = vehsHere
+          .slice(0, 2)
+          .map((v) => HALO_VEHICLES[v.vehicleId as HaloVehicleId]?.name ?? v.vehicleId);
+        pushSectorBadge(loc, `VEHICLE: ${names.join(', ')}`, 'info');
+      }
+    }
+
+    const living = getLiving(state);
+    const spartanCount = living.filter((t) => t.armorId === 'halo_mjolnir_plate').length;
+    const dualCount = living.filter((t) => Boolean(t.biomeState?.haloOffhandWeaponId)).length;
+    bannerTitle =
+      activeBosses.length > 0
+        ? `INSTALLATION 04 ALERT — ACTIVE BOSS${activeBosses.length > 1 ? 'ES' : ''}: ${activeBosses
+            .map((b) => HALO_BOSSES[b.bossId]?.name ?? b.bossId)
+            .join(', ')}`
+        : `Halo: Installation 04 — Covenant, Flood & Sentinel Sectors Active`;
+    bannerDetail = `Vehicles Deployed: ${activeVehicles.length} · Dual-Wielders: ${dualCount} · MJOLNIR Spartans: ${spartanCount}${
+      sys.floodOutbreakActive ? ' · FLOOD CONTAINMENT BREACH' : ''
+    }`;
   }
   if (biomeId === 'monster_tamer') {
     const bonded = getLiving(state).filter((t) => t.biomeState?.partnerMonster).length;

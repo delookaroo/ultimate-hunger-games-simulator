@@ -24,6 +24,7 @@ import {
   ELEMENT_TRIBUTE_AFFINITIES,
   ELEMENT_WEAK_TO,
   getEvolutionLineLabel,
+  MONSTER_ELEMENT_DESCRIPTIONS,
   MONSTER_ELEMENTS,
   MONSTER_MECHANICS,
   MONSTER_RARITIES,
@@ -31,6 +32,14 @@ import {
   MonsterRarity,
 } from '../engine/monsterTamerCatalog';
 import { CAPTURE_ORB_DEFS, GYM_LEADERS } from '../engine/monsterTamerSystem';
+import {
+  HALO_ARMOR_META,
+  HALO_BOSSES,
+  HALO_ENEMIES,
+  HALO_GRENADES,
+  HALO_VEHICLES,
+  HALO_WEAPONS,
+} from '../engine/haloCatalog';
 import { MonsterElementIcon, getElementVisual } from './MonsterAndKaijuIcons';
 import { AssetGalleryTab } from './AssetGalleryTab';
 
@@ -649,6 +658,158 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                 </div>
               )}
 
+              {/* Halo: Installation 04 Full Arsenal, Vehicles, Faction Enemies & Map Bosses */}
+              {selectedBiomeId === 'halo_ring' && (
+                <div className="rounded-xl border border-[#38BDF8]/40 bg-[#131920] p-4 space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-bold text-[#7DD3FC]">
+                      <Shield className="w-4 h-4 text-[#38BDF8] shrink-0" />
+                      <span>
+                        Installation 04 Armory &amp; Threat Database ({Object.keys(HALO_WEAPONS).length} Weapons · {Object.keys(HALO_VEHICLES).length} Vehicles · {Object.keys(HALO_ENEMIES).length} Enemies · {Object.keys(HALO_BOSSES).length} Bosses)
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-mono tabular-nums text-[#94A3B8]">
+                      Dual-Wield (0.75×) · Splash Grenades · Hijacking &amp; EMP
+                    </span>
+                  </div>
+
+                  {/* Armors & Grenades */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    <div className="rounded-lg bg-[#0F1419] border border-[#2A3441] p-3 space-y-1">
+                      <div className="text-[11px] font-bold text-[#7DD3FC] uppercase tracking-wider">
+                        UNSC &amp; Spartan Armor (3 Tiers)
+                      </div>
+                      {Object.values(HALO_ARMOR_META).map((arm) => (
+                        <div key={arm.id} className="text-[10.5px] text-[#CBD5E1]">
+                          <strong className="text-[#F8FAFC]">{arm.name}</strong> — Tier {arm.tier} ({arm.rarity.replace('_', ' ')})
+                          {arm.id === 'halo_mjolnir_plate' ? ' · Raises Fists to Tier 2 STR + Energy Shield' : ''}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="rounded-lg bg-[#0F1419] border border-[#2A3441] p-3 space-y-1">
+                      <div className="text-[11px] font-bold text-[#F5D76E] uppercase tracking-wider">
+                        Single-Use Splash Grenades (STR/DEX · No Dual-Wield)
+                      </div>
+                      {Object.values(HALO_GRENADES).map((g) => (
+                        <div key={g.id} className="text-[10.5px] text-[#CBD5E1]">
+                          <strong className="text-[#F8FAFC]">{g.name}</strong> — Tier {g.tier} ({g.rarity.replace('_', ' ')}) · Multi-target splash + friendly-fire risk
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 6 Map-Tracked Halo Bosses */}
+                  <div className="rounded-lg bg-[#0F1419] border border-[#2A3441] p-3 space-y-1.5">
+                    <div className="text-[11px] font-bold text-[#FCA5A5] uppercase tracking-wider">
+                      6 Map-Tracked Halo Bosses
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                      {Object.values(HALO_BOSSES).map((boss) => (
+                        <div key={boss.id} className="rounded border border-[#2A3441] bg-[#181F26] p-2 space-y-0.5">
+                          <div className="flex items-center justify-between gap-1 text-[11px] font-bold text-[#F8FAFC]">
+                            <span>{boss.name}</span>
+                            <span className="font-mono text-[#FCA5A5]">Score {boss.combatScore}</span>
+                          </div>
+                          <div className="text-[10px] text-[#94A3B8]">{boss.title}</div>
+                          <div className="text-[10px] text-[#CBD5E1]">{boss.dropNote}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 14 Vehicles */}
+                  <div className="rounded-lg bg-[#0F1419] border border-[#2A3441] p-3 space-y-1.5">
+                    <div className="text-[11px] font-bold text-[#6EE7B7] uppercase tracking-wider">
+                      14 Halo Vehicles (3 Hull Damage · Driver Uses INT · Hijack &amp; Splatter)
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                      {Object.values(HALO_VEHICLES).map((v) => (
+                        <div key={v.id} className="rounded border border-[#2A3441] bg-[#181F26] px-2 py-1.5 text-[10px] text-[#CBD5E1]">
+                          <div className="flex items-center justify-between gap-1 font-bold text-[#F8FAFC]">
+                            <span>{v.name}</span>
+                            <span className="font-mono text-[#6EE7B7]">
+                              {v.id === 'falcon' ? 'T0/22/25' : `Tier ${v.tier}`}
+                            </span>
+                          </div>
+                          <div className="text-[#94A3B8]">
+                            Crew {v.minCrewToUse}–{v.maxCrew} · {v.rarity.replace('_', ' ')}
+                            {v.flying ? ' · Flying' : ''}
+                            {v.canSplatter ? ' · Splatter' : ''}
+                            {v.splashDamage ? ' · Splash' : ''}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 39 Weapons */}
+                  <div className="rounded-lg bg-[#0F1419] border border-[#2A3441] p-3 space-y-1.5">
+                    <div className="text-[11px] font-bold text-[#F5D76E] uppercase tracking-wider">
+                      39 Halo Weapons (Tiers, Rarities &amp; Tactical Flags)
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-56 overflow-y-auto pr-1">
+                      {Object.values(HALO_WEAPONS)
+                        .sort((a, b) => a.tier - b.tier)
+                        .map((w) => {
+                          const flags = [
+                            w.dualWield ? (w.dualWieldOnlyWithSelf ? 'Dual (Same Only)' : 'Dual-Wield') : null,
+                            w.closeRange ? 'Close' : null,
+                            w.splashDamage ? 'Splash' : null,
+                            w.canSupercombine ? 'Supercombine' : null,
+                            w.canEmp ? 'EMP' : null,
+                            w.goodAgainstFlyingVehicles ? 'Anti-Air' : w.goodAgainstVehicles ? 'Anti-Veh' : null,
+                            w.badAgainstVehicles ? 'Weak vs Veh' : null,
+                          ].filter(Boolean);
+                          return (
+                            <div key={w.id} className="rounded border border-[#2A3441] bg-[#181F26] px-2 py-1.5 text-[10px] text-[#CBD5E1]">
+                              <div className="flex items-center justify-between gap-1 font-bold text-[#F8FAFC]">
+                                <span className="truncate">{w.name}</span>
+                                <span className="font-mono text-[#F5D76E] shrink-0">T{w.tier}</span>
+                              </div>
+                              <div className="text-[#94A3B8]">
+                                {w.statType === 'either' ? 'STR/DEX' : w.statType.toUpperCase()} · {w.rarity.replace('_', ' ')}
+                                {flags.length > 0 ? ` · ${flags.join(', ')}` : ''}
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  </div>
+
+                  {/* Enemy Faction Roster Summary */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                    {(['covenant', 'flood', 'sentinel'] as const).map((fac) => {
+                      const list = Object.values(HALO_ENEMIES).filter((e) => e.faction === fac);
+                      const getEnemyScore = (en: (typeof list)[number]) => {
+                        if (typeof en.baseCombatScore === 'number') return en.baseCombatScore;
+                        const scores = (en.weaponVariants ?? [])
+                          .map((v) => v.combatScore)
+                          .filter((s): s is number => typeof s === 'number');
+                        if (scores.length > 0) return Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+                        return 12 + (en.shieldScoreBonus ?? 0);
+                      };
+                      return (
+                        <div key={fac} className="rounded-lg bg-[#0F1419] border border-[#2A3441] p-2.5 space-y-1">
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-[#F8FAFC]">
+                            {fac} ({list.length} Units)
+                          </div>
+                          <div className="text-[10px] text-[#94A3B8] max-h-32 overflow-y-auto space-y-0.5 pr-1">
+                            {list
+                              .sort((a, b) => getEnemyScore(a) - getEnemyScore(b))
+                              .map((en) => (
+                                <div key={en.id} className="flex justify-between gap-1">
+                                  <span className="truncate text-[#CBD5E1]">{en.name}</span>
+                                  <span className="font-mono text-[#F5D76E] shrink-0">~{getEnemyScore(en)}</span>
+                                </div>
+                              ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Monster-Tamer Wilderness: Full 96-Species Dark Monster Compendium + Gyms + Capture Orbs */}
               {selectedBiomeId === 'monster_tamer' && (
                 <div className="rounded-xl border border-[#EF4444]/40 bg-[#131920] p-4 space-y-3.5">
@@ -664,8 +825,55 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
 
                   <p className="text-xs text-[#CBD5E1] leading-relaxed">
                     Every tribute starts with a Common/Uncommon starter weighted by stats, traits &amp; element affinity,
-                    and can carry up to <strong>6 monsters</strong> deployed one at a time. Wild monsters require <strong>3 tiers of Capture Orbs</strong> (stronger beasts break free and may flee); defeated tributes &amp; Syndicate Rocketeers are looted directly without orbs (keeping up to 6 strongest). Knocked-out monsters revive inside their orbs at the end of each Night—but if all of your standing monsters fall, the winner&apos;s beast kills you too.
+                    and can carry up to <strong>6 monsters</strong> deployed one at a time (in 2v1/3v1 outnumbered clashes, each tribute fields one active monster simultaneously). Whenever a monster is downed, its trainer releases their next standing beast—tributes, Gym Leaders, and Rocketeers are only defeated after their <strong>last</strong> standing monster falls. Wild captures require <strong>3 tiers of Capture Orbs</strong>; defeated tributes &amp; rare Syndicate Rocketeers (never Legendaries) are looted directly without orbs. Knocked-out monsters revive inside their orbs at the end of each Night.
                   </p>
+
+                  {/* 12 Monster Element Types & Themes Guide */}
+                  <div className="rounded-lg bg-[#0F1419] border border-[#2A3441] p-3 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-[11px] font-bold text-[#FCA5A5] uppercase tracking-wider">
+                        12 Monster Types &amp; Elemental Themes
+                      </div>
+                      <span className="text-[10px] font-mono text-[#94A3B8]">
+                        Each type has unique attack kill &amp; wound messaging + 3 strengths / 3 weaknesses
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {MONSTER_ELEMENTS.map((el) => {
+                        const vis = getElementVisual(el);
+                        const desc = MONSTER_ELEMENT_DESCRIPTIONS[el];
+                        return (
+                          <div
+                            key={el}
+                            className="rounded-md bg-[#131920] border border-[#2A3441]/90 p-2.5 space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${vis.pillClass}`}
+                              >
+                                <MonsterElementIcon element={el} className="w-3 h-3" />
+                                <span>{el}</span>
+                              </span>
+                              <span className="text-[10px] font-semibold text-[#F5D76E] text-right">
+                                {desc.basedOn}
+                              </span>
+                            </div>
+                            <p className="text-[10.5px] text-[#CBD5E1] leading-snug">
+                              {desc.description}
+                            </p>
+                            <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[9.5px] font-mono pt-0.5">
+                              <span className="text-[#6EE7B7]">
+                                Strong vs: {ELEMENT_SUPER_EFFECTIVE[el].join(', ')}
+                              </span>
+                              <span className="text-[#FCA5A5]">
+                                Weak to: {ELEMENT_WEAK_TO[el].join(', ')}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
 
                   {/* Capture Orb Tiers & Blood-Pit Gym Leaders quick reference */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
@@ -679,13 +887,27 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                         </div>
                       ))}
                     </div>
-                    <div className="rounded-lg bg-[#0F1419] border border-[#2A3441] p-3 space-y-1.5">
+                    <div className="rounded-lg bg-[#0F1419] border border-[#2A3441] p-3 space-y-1.5 max-h-56 overflow-y-auto">
                       <div className="text-[11px] font-bold text-[#FCA5A5] uppercase tracking-wider">
-                        Blood-Pit Gym Leaders (3–6 Monsters)
+                        Blood-Pit Gym Leaders (12 Type Specialists + 1 Rare Apex Champion)
+                      </div>
+                      <div className="text-[10px] text-[#94A3B8]">
+                        Type-themed Wardens field 3–5 monsters matching their element with a small chance of that type&apos;s Legendary. Silent Champion Crimson is the rarest &amp; hardest encounter: 6 varied-type monsters with high odds of 1–2 Legendaries!
                       </div>
                       {GYM_LEADERS.map((gym) => (
-                        <div key={gym.id} className="text-[10.5px] text-[#CBD5E1]">
-                          <strong className="text-[#F8FAFC]">{gym.name}</strong> ({gym.roster.length} monsters · {gym.location}) — <em>{gym.badgeName}</em>
+                        <div
+                          key={gym.id}
+                          className={`text-[10.5px] ${
+                            gym.isApexChampion
+                              ? 'text-[#FDE68A] bg-[#EF4444]/10 border border-[#EF4444]/35 rounded px-2 py-1 mt-1'
+                              : 'text-[#CBD5E1]'
+                          }`}
+                        >
+                          <strong className={gym.isApexChampion ? 'text-[#FEF08A]' : 'text-[#F8FAFC]'}>
+                            {gym.name}
+                          </strong>{' '}
+                          ({gym.specialtyElement ? `${gym.specialtyElement} · ` : 'Varied 6-Monster Champion · '}
+                          {gym.roster.length} monsters · {gym.isApexChampion ? 'any sector, ultra-rare' : gym.location}) — <em>{gym.badgeName}</em>
                         </div>
                       ))}
                     </div>
@@ -699,7 +921,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                         type="text"
                         value={monsterSearch}
                         onChange={(e) => setMonsterSearch(e.target.value)}
-                        placeholder="Search 96 monsters, evolutions, dual-types, rarities, moves, or passives..."
+                        placeholder={`Search ${DARK_MONSTER_CATALOG.length} monsters, evolutions, dual-types, rarities, moves, or passives...`}
                         className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#0F1419] border border-[#2A3441] text-xs text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none focus:border-[#EF4444]/60"
                       />
                     </div>
@@ -768,6 +990,15 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
 
                     {monsterElementFilter !== 'ALL' && (
                       <div className="rounded-lg bg-[#0F1419] border border-[#2A3441] px-3 py-2 space-y-1 text-[11px]">
+                        <div className="text-[#F8FAFC] font-semibold">
+                          {monsterElementFilter} — {MONSTER_ELEMENT_DESCRIPTIONS[monsterElementFilter].themeLabel}{' '}
+                          <span className="text-[#F5D76E] font-normal">
+                            ({MONSTER_ELEMENT_DESCRIPTIONS[monsterElementFilter].basedOn})
+                          </span>
+                        </div>
+                        <p className="text-[10.5px] text-[#CBD5E1] leading-snug">
+                          {MONSTER_ELEMENT_DESCRIPTIONS[monsterElementFilter].description}
+                        </p>
                         <div className="flex flex-wrap gap-x-4 gap-y-1">
                           <span className="text-[#6EE7B7]">
                             <strong className="font-semibold">Super Effective vs:</strong>{' '}

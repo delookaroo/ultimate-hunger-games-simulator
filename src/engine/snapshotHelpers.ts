@@ -28,6 +28,13 @@ import {
   MONSTER_MECHANICS,
   MonsterMechanicId,
 } from './monsterTamerCatalog';
+import {
+  canDualWieldPair,
+  HALO_GRENADES,
+  HALO_VEHICLES,
+  HaloGrenadeId,
+  HaloVehicleId,
+} from './haloCatalog';
 
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -193,14 +200,26 @@ export function buildSingleTributeSnapshot(
     kills: t.kills,
     killedNames: [...(t.killedNames ?? [])],
     location: t.location,
-    weaponName:
-      t.biomeState?.partnerMonsterId && getMonsterById(t.biomeState.partnerMonsterId)
-        ? `${getMonsterStageName(getMonsterById(t.biomeState.partnerMonsterId)!, t.biomeState.partnerStage ?? 1)} (${getMonsterById(t.biomeState.partnerMonsterId)!.element})`
-        : t.dragonName && t.powerName
-        ? `${t.dragonName} (${t.powerName})`
-        : t.weaponId === 'fists' && getPowerCombatProfile(t)
-        ? t.powerName!
-        : WEAPONS[t.weaponId]?.name ?? 'Fists',
+    weaponName: (() => {
+      if (t.biomeState?.partnerMonsterId && getMonsterById(t.biomeState.partnerMonsterId)) {
+        const mon = getMonsterById(t.biomeState.partnerMonsterId)!;
+        return `${getMonsterStageName(mon, t.biomeState.partnerStage ?? 1)} (${mon.element})`;
+      }
+      if (t.dragonName && t.powerName) return `${t.dragonName} (${t.powerName})`;
+      if (t.weaponId === 'fists' && getPowerCombatProfile(t)) return t.powerName!;
+      if (t.weaponId === 'fists' && t.armorId === 'halo_mjolnir_plate') {
+        return 'MJOLNIR Power-Fists (Tier 2 STR)';
+      }
+      const primaryName = WEAPONS[t.weaponId]?.name ?? 'Fists';
+      const offId = t.biomeState?.haloOffhandWeaponId;
+      if (offId && canDualWieldPair(t.weaponId, offId)) {
+        const offName = WEAPONS[offId]?.name ?? offId;
+        return offId === t.weaponId
+          ? `Dual ${primaryName}s`
+          : `${primaryName} + ${offName}`;
+      }
+      return primaryName;
+    })(),
     weaponPoisoned: t.weaponPoisoned,
     armorName: ARMORS[t.armorId]?.name ?? 'None',
     hasWaterFilter: t.hasWaterFilter,
@@ -333,6 +352,36 @@ export function buildSingleTributeSnapshot(
     emotionalEntityName: t.emotionalEntityName ?? null,
     biomeState: t.biomeState ? { ...t.biomeState } : undefined,
     biomeTags: t.biomeTags ? [...t.biomeTags] : undefined,
+    ...(() => {
+      const bs = t.biomeState;
+      if (!bs) return {};
+      const offId = bs.haloOffhandWeaponId;
+      const haloOffhandWeaponName =
+        offId && WEAPONS[offId] ? WEAPONS[offId].name : null;
+      const haloGrenades =
+        bs.haloGrenades && bs.haloGrenades.length > 0
+          ? bs.haloGrenades.map(
+              (gid) => HALO_GRENADES[gid as HaloGrenadeId]?.name ?? gid
+            )
+          : undefined;
+      const vInst =
+        bs.haloVehicleUid && state.biomeSystemState?.haloVehicles?.[bs.haloVehicleUid]
+          ? state.biomeSystemState.haloVehicles[bs.haloVehicleUid]
+          : null;
+      const activeVeh = vInst && !vInst.destroyed ? vInst : null;
+      const haloVehicleName = activeVeh
+        ? HALO_VEHICLES[activeVeh.vehicleId as HaloVehicleId]?.name ?? activeVeh.vehicleId
+        : null;
+      const haloVehicleDamage = activeVeh ? activeVeh.damagePoints : undefined;
+      return {
+        haloOffhandWeaponName,
+        haloGrenades,
+        haloVehicleName,
+        haloVehicleDamage,
+        haloOvershield: Boolean(bs.haloOvershield),
+        haloActiveCamoTurns: bs.haloActiveCamoTurns ?? 0,
+      };
+    })(),
     bloodOathPartnerName:
       t.bloodOathPartnerId && state.tributes[t.bloodOathPartnerId]
         ? state.tributes[t.bloodOathPartnerId].name

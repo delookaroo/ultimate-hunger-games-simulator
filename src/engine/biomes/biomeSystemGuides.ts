@@ -146,13 +146,15 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   halo_ring: {
-    systemTitle: 'MJOLNIR Energy Shields & Flood Infection',
+    systemTitle: 'UNSC & Covenant Arsenal, Vehicles, Faction Squads & Map Bosses',
     summary:
-      'Spartan-grade recharging shields absorb lethal blows while parasitic Flood spores hunt across Installation 04.',
+      'High-tier sci-fi firearms, dual-wielding, splash grenades, hijacking, armored vehicles, escalating single-faction Covenant/Flood/Sentinel waves, and 6 roaming Halo bosses clash across Installation 04.',
     mechanics: [
-      'Tributes with active Energy Shields can deflect a fatal blow or soak heavy damage before their shield breaks and recharges.',
-      'Flood encounters risk infecting wounded tributes—and fallen Flood victims can escalate infestation across their sector.',
-      'UNSC firearms and Covenant plasma weapons spawn natively across the ring.',
+      '39 tiered Halo weapons with rarities & stat flexibility: tributes automatically equip a weapon using their weaker combat stat if its higher tier raises their total score. Dual-wielding combines two eligible weapons at (tier1 + tier2) × 0.75 (using the weaker required stat; Energy Swords only dual-wield with another Energy Sword; grenades cannot be thrown while dual-wielding).',
+      '3 UNSC/Spartan Armors: Marine Armor (Tier 4), ODST Armor (Tier 5), and Spartan MJOLNIR Armor (Tier 7 — raises unarmed fists to Tier 2 STR close-range & provides a recharging Energy Shield). Plus 4 single-use splash grenades (Frag, Plasma, Spike, Incendiary) capable of multi-kills/wounds with friendly-fire risk in one-sided fights.',
+      '14 Halo Vehicles (Mongoose through Scorpion Tank, Wraith, Banshee, Hornet, Falcon & Chopper): drivers use INT (no driver weapon/armor tier), crew opt out if it lowers their score, flying vehicles ignore close-range attacks unless splattering, EMP & splatter openings boost hijacking, and 3 hull hits trigger an explosion DEX saving throw.',
+      'Escalating Single-Faction Random Encounters (71 enemies across Covenant, Flood & Sentinels): teams roll once per member and fight the entire wave at once, including Hunter Pairs, Drone Swarms, Engineer +3 shield auras, Stealth Elite/Brute Stalker ambushes, Flood Infection Swarms turning slain tributes into Combat Forms, Carrier detonations, and morphing Pure Forms.',
+      '6 Map-Tracked Halo Bosses (Prophet of Regret, 343 Guilty Spark, Tartarus dropping Fist of Rukt, Elite Spartan Killer dropping Dual Energy Swords, Covenant Phantom dropping 12 weapons, and Scarab dropping 16 weapons), plus Overshield pedestals, Active Camo prisms, and UNSC/Covenant drop pods.',
     ],
   },
   matrix_construct: {
@@ -256,14 +258,14 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   monster_tamer: {
-    systemTitle: '96 Dark Monsters, 6-Slot Squads, Capture Orbs, Gyms & Syndicate Poachers',
+    systemTitle: '108 Dark Monsters, Sequential 6-Slot Combat, Capture Orbs, Type-Themed Gyms & Rare Poachers',
     summary:
-      'A darkly twisted monster-tamer wilderness: tributes bond with a starter chosen from 96 original dark monsters (including dual-types, 1/2/3-stage evolutions, and 12 conditional Legendaries), build up to 6-monster squads, challenge Blood-Pit Gym Leaders, and fend off Syndicate Rocketeers.',
+      'A darkly twisted monster-tamer wilderness: tributes bond with a starter chosen from 108 original dark monsters across 12 elemental themes (including single-form standalone commons, dual-types, 2/3-stage evolutions, and 12 conditional Legendaries), fight monster-by-monster until their last beast falls, challenge 12 type-themed Blood-Pit Gym Leaders plus the ultra-rare 6-monster Silent Champion Crimson, and fend off rare Syndicate Rocketeers.',
     mechanics: [
-      '6-Slot Squads, Leveling & Moves: Tributes carry up to 6 monsters deployed one at a time in battle. Every monster levels up (Lv. 1–20), learns Elemental, Shared, and Signature moves, and evolves across 1-, 2-, or 3-stage lines (single-form & Legendaries never evolve). Knocked-out monsters revive inside their orbs at the end of each Night.',
-      '3 Capture Orb Tiers & Smart Captures: Wild captures consume Iron Snare, Dread-Lock, or Apex Vault Orbs. Strong/rare monsters can break free multiple times or escape; tributes conserve stronger orbs for Rare, Apex, and conditional Legendary encounters, and replace their weakest monster if a stronger wild beast is caught at 6/6.',
-      'Wild Encounters, Syndicate Rocketeers & Blood-Pit Gyms: Random encounters are heavily boosted and dominated by habitat/weather-weighted wild monsters (with courage-weighted flee checks when outmatched), rare Syndicate Rocketeers (1–3 poached monsters, looted without orbs), and 4 lethal Blood-Pit Gym Leaders (3–6 monsters awarding Blood Badges, Mutagen & Apex Orbs).',
-      'No Safe Blackouts, Corpse Looting & Loyalty/Mutagen: When all standing monsters fall, the victorious beast slaughters the defeated tamer too. Victors loot slain tamers’ belts without needing orbs (keeping the 6 strongest). Illicit Shadow Mutagen spikes power at the cost of Loyalty—and disloyal beasts can disobey or mutiny!',
+      'Sequential Monster-by-Monster Combat (1v1, 2v1/3v1, Gyms & Rocketeers): Tributes carry up to 6 monsters deployed one at a time (in outnumbered 2v1/3v1 clashes, each tribute fields one active monster simultaneously). Every downed monster gets its own element-specific defeat message and its trainer releases their next non-downed monster—tributes, Gym Leaders, and Rocketeers are ONLY defeated/killed after their last standing monster falls.',
+      '108 Species, 12 Elemental Themes & Unique Attack Messaging: Every element (Pyroclast, Abyssal, Volt-Wraith, Blight, Ironclad, Ossuary, Frostbite, Verdant, Umbral, Astral, Sanguine, Tempest) has unique attack-type kill, downing, and wounding messages. Monsters level up (Lv. 1–20), learn Elemental/Shared/Signature moves, and evolve across 1-, 2-, or 3-stage lines; knocked-out monsters revive in their orbs at Night’s end.',
+      'Wild Encounters, Rarer No-Legendary Rocketeers & Type-Themed Gyms: Wild captures consume Iron Snare, Dread-Lock, or Apex Vault Orbs. Syndicate Rocketeers appear rarely and never carry Legendaries (looted directly without orbs). 12 type-themed Blood-Pit Gym Leaders (3–5 monsters matching their specialty element, with a small Legendary chance) guard the sectors—while the ultra-rare Silent Champion Crimson fields 6 varied-type monsters with high Legendary odds!',
+      'No Safe Blackouts, Corpse Looting & Loyalty/Mutagen: When a tribute’s final monster falls, the victorious beast slaughters the tamer too. Victors loot slain tamers’ belts without needing orbs (keeping the 6 strongest). Illicit Shadow Mutagen spikes power at the cost of Loyalty—and disloyal beasts can disobey or mutiny!',
     ],
   },
   living_leviathan: {

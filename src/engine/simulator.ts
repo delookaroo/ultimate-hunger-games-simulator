@@ -99,6 +99,14 @@ import {
   recordRivalTrackingMove,
   syncStorylinesAfterPhase,
 } from './storylines';
+import { rollHaloGrenadeId } from './haloCatalog';
+import {
+  addHaloGrenade,
+  ensureHaloTributeState,
+  getHaloVehicleHuntingBonus,
+  getHaloVehicleTravelBonus,
+  syncHaloVehicleLocationForParty,
+} from './haloSystem';
 
 function buildKaijuMapStateSnapshot(state: EngineState): SimulationPage['kaijuMapState'] {
   if (state.config.arenaThemeId !== 'godzilla_tokyo') return undefined;
@@ -228,6 +236,7 @@ import {
   pickRandom,
   pv,
   rollChance,
+  setActiveHaloStateRef,
   setActiveArenaStealthBonus,
   setActiveCombatNightPhase,
   setActiveComicCombatContext,
@@ -519,6 +528,9 @@ function setPartyLocation(
         setTributeLocation(mem, targetLoc);
       }
     }
+  }
+  if (state.config.arenaThemeId === 'halo_ring') {
+    syncHaloVehicleLocationForParty(state, party, targetLoc);
   }
 }
 
@@ -1268,6 +1280,13 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
       const aRes = chooseBestArmorFromPool(w, state.cornucopiaArmors);
       w.armorId = aRes.chosenId;
       state.cornucopiaArmors = aRes.remainingPool;
+      if (state.config.arenaThemeId === 'halo_ring') {
+        if (w.armorId === 'halo_mjolnir_plate') {
+          ensureHaloTributeState(w).energyShieldUp = true;
+        }
+        addHaloGrenade(w, rollHaloGrenadeId());
+        if (rollChance(0.5)) addHaloGrenade(w, rollHaloGrenadeId());
+      }
 
       w.bandages += 2;
       addFoodToTribute(w, 15, true);
@@ -4917,6 +4936,9 @@ function handlePartyMovement(
     leaveChance =
       leader.courage === 'cowardly' ? 0.78 : leader.courage === 'brave' ? 0.48 : 0.62;
   }
+  if (state.config.arenaThemeId === 'halo_ring') {
+    leaveChance = Math.min(0.88, leaveChance + getHaloVehicleTravelBonus(state, living));
+  }
 
   const rivalTrack = getRivalTrackingMoveTarget(state, living);
   const normalMove = rollChance(leaveChance);
@@ -6012,6 +6034,9 @@ function handleDayFoodHunting(
     }
 
     let huntChance = Math.min(1, (baseChance + weaponBonus) * huntTheme.scarcity.foodHuntMultiplier);
+    if (state.config.arenaThemeId === 'halo_ring') {
+      huntChance = Math.min(1, huntChance + getHaloVehicleHuntingBonus(state, [hunter]));
+    }
     if (isFoggy) {
       huntChance *= 0.5;
     }
@@ -6310,6 +6335,7 @@ export function advanceSimulation(prevState: EngineState): {
   setBloodMoonActive(false);
   setActiveArenaStealthBonus(getArenaTheme(state.config.arenaThemeId).terrain.stealthBonus);
   setActiveBiomeWeaponsOnly(Boolean(state.config.biomeWeaponsOnly));
+  setActiveHaloStateRef(state.config.arenaThemeId === 'halo_ring' ? state : null);
 
   try {
   if (state.pendingPhase.type === 'bloodbath') {

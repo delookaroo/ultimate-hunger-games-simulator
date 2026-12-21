@@ -138,6 +138,87 @@ export const ELEMENT_COLORS: Record<MonsterElement, { bg: string; text: string; 
   Tempest: { bg: 'bg-teal-950/60', text: 'text-teal-300', border: 'border-teal-400/40', hex: '#2DD4BF' },
 };
 
+export interface MonsterElementDescription {
+  themeLabel: string;
+  basedOn: string;
+  description: string;
+}
+
+export const MONSTER_ELEMENT_DESCRIPTIONS: Record<MonsterElement, MonsterElementDescription> = {
+  Pyroclast: {
+    themeLabel: 'Volcanic Fire & Molten Slag',
+    basedOn: 'Fire, Magma, Cinders & Scorched Ash',
+    description:
+      'Smoldering furnace-beasts forged from lava, glowing charcoal, and choking ash. They incinerate flora, shatter ice, and warp forged armor through sheer thermal fury.',
+  },
+  Abyssal: {
+    themeLabel: 'Deep-Sea Trenches & Dark Tides',
+    basedOn: 'Water, Ocean Pressure, Brine & Crushing Depths',
+    description:
+      'Lurking benthic horrors drawn from lightless ocean trenches, oil-black brine, and drowning undertows. They snuff out flames and crush bone under suffocating hydraulic weight.',
+  },
+  'Volt-Wraith': {
+    themeLabel: 'High-Voltage Lightning & Phantom Plasma',
+    basedOn: 'Electricity, Static Arcs, Coils & Haunted Storms',
+    description:
+      'Crackling spectral conductors pulsing with lethal kilovolts and snapping arc-coils. Blindingly fast ambushers that fry wet hides, storm flyers, and conductive metal plating.',
+  },
+  Blight: {
+    themeLabel: 'Plague Rot, Acid & Paralytic Venom',
+    basedOn: 'Poison, Toxic Spores, Necrotic Bile & Decay',
+    description:
+      'Festering scavengers dripping with caustic saliva, blister-spores, and flesh-melting bile. They corrupt living roots, taint blood-drinkers, and dissolve psychic defenses.',
+  },
+  Ironclad: {
+    themeLabel: 'Riveted Steel, Scrap & Siege Armor',
+    basedOn: 'Metal, Forged Iron, Shrapnel & Industrial Machinery',
+    description:
+      'Bolted mechanical predators and steel-plated juggernauts built like living battering rams. They shrug off frost, bone spurs, and cosmic rays while shearing enemies apart.',
+  },
+  Ossuary: {
+    themeLabel: 'Skeletal Crypts, Fossils & Grave-Earth',
+    basedOn: 'Bone, Earth, Fossils & Undead Carcasses',
+    description:
+      'Burrowing marrow-beasts and ivory-armored horrors assembled from ancient crypts and grave-stone. Dense bone plates ground lightning and smash through flame and shadow.',
+  },
+  Frostbite: {
+    themeLabel: 'Glacial Ice, Permafrost & Black Snow',
+    basedOn: 'Ice, Subzero Cold, Blizzards & Rime',
+    description:
+      'Hypothermic stalkers coated in jagged black glacier ice and freezing sleet. They turn tempest winds brittle, snap living vines, and freeze toxic rot solid.',
+  },
+  Verdant: {
+    themeLabel: 'Carnivorous Flora, Briar & Razor Roots',
+    basedOn: 'Nature, Predatory Plants, Thorns & Parasitic Vines',
+    description:
+      'Blood-fed bramble beasts, snapping pitcher-maws, and strangler-root hunters. They drink deep from ocean tides, crack bone crypts, and ground electrical surges.',
+  },
+  Umbral: {
+    themeLabel: 'Living Shadow, Dusk & Nightmares',
+    basedOn: 'Darkness, Shadows, Fear & Nocturnal Stalking',
+    description:
+      'Soundless nocturnal predators woven from ink-black gloom and creeping dread. They blindside cosmic seers, eclipse blood-beasts, and slip straight past rushing gales.',
+  },
+  Astral: {
+    themeLabel: 'Cosmic Void, Starlight & Gravity',
+    basedOn: 'Space, Psychic Energy, Meteors & Singularity Rifts',
+    description:
+      'Eldritch star-touched entities that bend localized gravity and lance piercing psychic needles. They purge plague rot, compress blood-beasts, and snuff out wildfire.',
+  },
+  Sanguine: {
+    themeLabel: 'Blood Magic, Hemovores & Crimson Gore',
+    basedOn: 'Blood, Vampiric Siphoning, Arteries & Flesh',
+    description:
+      'Ravenous crimson predators that rip arteries open and siphon stolen vitality back into themselves and their tamers. Their boiling blood melts frost, rends shadow, and strips flora.',
+  },
+  Tempest: {
+    themeLabel: 'Razor Gales, Cyclones & Supersonic Skies',
+    basedOn: 'Wind, Hurricanes, Vacuum Blades & Air Pressure',
+    description:
+      'Sky-rending predators riding screaming updrafts and razor-edged air funnels. They starve volcanic fires, disperse shadow-cloaks, and churn abyssal waters into mist.',
+  },
+};
+
 // Balanced elemental advantage graph: every element counters 3 elements and is countered by 3 elements
 export const ELEMENT_SUPER_EFFECTIVE: Record<MonsterElement, MonsterElement[]> = {
   Pyroclast: ['Verdant', 'Frostbite', 'Ironclad'],
@@ -1821,9 +1902,432 @@ const DARK_TWIST_ADDONS = [
   'So much for sportsmanship in the tall grass.',
 ];
 
+// ============================================================================
+// PER-ELEMENT / ATTACK-TYPE COMBAT MESSAGE BANKS (ALL 12 ELEMENTS)
+// Every monster attack type has distinct monster-downing, trainer-kill & wound text!
+// ============================================================================
+interface ElementCombatTemplates {
+  monsterDowned: string[];
+  trainerKill: string[];
+  wound: string[];
+  woundType: string;
+  isBlunt: boolean;
+}
+
+const ELEMENT_COMBAT_TEMPLATES: Record<MonsterElement, ElementCombatTemplates> = {
+  Pyroclast: {
+    monsterDowned: [
+      '{aOwner}\'s {aMon} erupts with {move}{eff} and blasts {dOwner}\'s {dMon} in a torrent of white-hot slag, dropping {dMon} in a smoking heap!',
+      '{aOwner}\'s {aMon} unleashes {move}{eff}, scorching clean through {dOwner}\'s {dMon}\'s guard until {dMon} collapses charred and motionless!',
+      'Blazing embers flare as {aOwner}\'s {aMon} slams {move}{eff} into {dOwner}\'s {dMon}, roasting {dMon} out of the fight in a cloud of ash!',
+    ],
+    trainerKill: [
+      'With {victim}\'s last beast charred to ash by {move}, {aOwner}\'s {aMon} turns its glowing furnace-jaws on {victim} and incinerates {vObj} where {vSub} stands!',
+      '{aOwner}\'s {aMon} finishes {victim}\'s last {dMon} in a blinding volcanic burst of {move}—then engulfs the defenseless {victim} in molten slag!',
+    ],
+    wound: [
+      '{aOwner}\'s {aMon} fires {move}{eff} into {victim}\'s {dMon}; stray molten cinders spray across {victim}\'s {bodyPart}, blistering flesh to the bone!',
+      'Searing slag from {aOwner}\'s {aMon}\'s {move}{eff} splashes past {victim}\'s {dMon} and scorches a deep burn across {victim}\'s {bodyPart}!',
+    ],
+    woundType: 'volcanic slag burn',
+    isBlunt: false,
+  },
+  Abyssal: {
+    monsterDowned: [
+      '{aOwner}\'s {aMon} unleashes {move}{eff}, battering {dOwner}\'s {dMon} under crushing trench-water pressure until {dMon} goes limp in a pool of dark brine!',
+      '{aOwner}\'s {aMon} drags {dOwner}\'s {dMon} into a choking surge of {move}{eff}, drowning {dMon}\'s resistance and slamming it down for the count!',
+      'A scalding geyser of black ocean brine from {aOwner}\'s {aMon}\'s {move}{eff} folds {dOwner}\'s {dMon} backward and knocks {dMon} cold!',
+    ],
+    trainerKill: [
+      'After crushing {victim}\'s final {dMon} beneath {move}, {aOwner}\'s {aMon} drags {victim} into a choking black undertow and drowns {vObj} on dry ground!',
+      '{aOwner}\'s {aMon} swamps {victim}\'s last {dMon} with {move}, then whips a pressurized jet of trench-brine straight through {victim}\'s chest!',
+    ],
+    wound: [
+      '{aOwner}\'s {aMon} blasts {move}{eff} against {victim}\'s {dMon}, and the high-pressure brine shockwave tears open {victim}\'s {bodyPart}!',
+      'Crushing abyssal spray from {aOwner}\'s {aMon}\'s {move}{eff} slips past {victim}\'s {dMon} and batters {victim}\'s {bodyPart} raw!',
+    ],
+    woundType: 'high-pressure brine laceration',
+    isBlunt: true,
+  },
+  'Volt-Wraith': {
+    monsterDowned: [
+      '{aOwner}\'s {aMon} discharges {move}{eff}, coursing blinding blue lightning through {dOwner}\'s {dMon} until {dMon} spasms and crashes down smoking!',
+      'Crackling arc-coils snap as {aOwner}\'s {aMon} strikes {dOwner}\'s {dMon} with {move}{eff}, short-circuiting {dMon}\'s nerves and dropping it flat!',
+      '{aOwner}\'s {aMon} zips behind {dOwner}\'s {dMon} in a flash of phantom voltage, detonating {move}{eff} and knocking {dMon} out cold!',
+    ],
+    trainerKill: [
+      'With {victim}\'s last {dMon} fried lifeless by {move}, {aOwner}\'s {aMon} arcs a roaring pillar of phantom voltage straight through {victim}\'s heart!',
+      '{aOwner}\'s {aMon} electrocutes {victim}\'s final {dMon} with {move}—and lets the chaining lightning bolt leap directly into {victim}, stopping {vObj} dead!',
+    ],
+    wound: [
+      'Forked lightning from {aOwner}\'s {aMon}\'s {move}{eff} jumps off {victim}\'s {dMon} and sears jagged Lichtenberg burns across {victim}\'s {bodyPart}!',
+      '{aOwner}\'s {aMon} unleashes {move}{eff} in a blinding spark-burst; stray kilovolts jolt {victim}\'s {bodyPart}, leaving it numb and blackened!',
+    ],
+    woundType: 'high-voltage arc burn',
+    isBlunt: false,
+  },
+  Blight: {
+    monsterDowned: [
+      '{aOwner}\'s {aMon} drenches {dOwner}\'s {dMon} in {move}{eff}, melting through its guard with caustic rot-bile until {dMon} collapses wheezing!',
+      'A blistering cloud of toxic spores erupts from {aOwner}\'s {aMon}\'s {move}{eff}, liquefying {dOwner}\'s {dMon}\'s footing and dropping {dMon} unconscious!',
+      '{aOwner}\'s {aMon} saturates {dOwner}\'s {dMon} with virulent {move}{eff}; frothing venom locks {dMon}\'s muscles and puts it down hard!',
+    ],
+    trainerKill: [
+      'Once {move} reduces {victim}\'s final {dMon} to a quivering husk, {aOwner}\'s {aMon} hoses the horrified {victim} down in flesh-melting septic bile!',
+      '{aOwner}\'s {aMon} finishes {victim}\'s last {dMon} in a billowing shroud of {move}—then floods {victim}\'s lungs with lethal necrotic spores!',
+    ],
+    wound: [
+      'Caustic bile from {aOwner}\'s {aMon}\'s {move}{eff} splashes off {victim}\'s {dMon} and eats a blistering trench into {victim}\'s {bodyPart}!',
+      'Necrotic mist from {aOwner}\'s {aMon}\'s {move}{eff} washes past {victim}\'s {dMon}, burning toxic welts across {victim}\'s {bodyPart}!',
+    ],
+    woundType: 'caustic blight burn',
+    isBlunt: false,
+  },
+  Ironclad: {
+    monsterDowned: [
+      '{aOwner}\'s {aMon} brings {move}{eff} crashing down with fortress-shattering steel force, crumpling {dOwner}\'s {dMon} into the dirt!',
+      'Riveted iron shrieks as {aOwner}\'s {aMon} fires {move}{eff} through {dOwner}\'s {dMon}\'s stance, hurling {dMon} broken and downed across the ground!',
+      '{aOwner}\'s {aMon} shears straight through {dOwner}\'s {dMon} with {move}{eff}, leaving {dMon} battered and unable to rise!',
+    ],
+    trainerKill: [
+      'With {victim}\'s last {dMon} flattened by {move}, {aOwner}\'s {aMon} pistons forward like a runaway locomotive and crushes {victim} into the earth!',
+      '{aOwner}\'s {aMon} demolishes {victim}\'s final {dMon} with {move}, then vents a volley of jagged steel shrapnel straight through {victim}!',
+    ],
+    wound: [
+      'Flying iron shrapnel from {aOwner}\'s {aMon}\'s {move}{eff} ricochets off {victim}\'s {dMon} and slices deep into {victim}\'s {bodyPart}!',
+      'The heavy metallic shockwave of {aOwner}\'s {aMon}\'s {move}{eff} knocks {victim} backward, bruising and splitting {victim}\'s {bodyPart}!',
+    ],
+    woundType: 'jagged steel shrapnel gash',
+    isBlunt: false,
+  },
+  Ossuary: {
+    monsterDowned: [
+      '{aOwner}\'s {aMon} drives {move}{eff} straight through {dOwner}\'s {dMon} in a hail of splintered ivory spurs, pinning {dMon} down for good!',
+      'Grave-earth explodes upward as {aOwner}\'s {aMon} clamps {move}{eff} onto {dOwner}\'s {dMon}, snapping its defense and knocking {dMon} out of the battle!',
+      '{aOwner}\'s {aMon} batters {dOwner}\'s {dMon} with dense fossil force using {move}{eff} until {dMon} collapses in a rattle of cracked bone!',
+    ],
+    trainerKill: [
+      'After shattering {victim}\'s final {dMon} with {move}, {aOwner}\'s {aMon} erupts beneath {victim}\'s boots and skewers {vObj} on jagged ivory ribs!',
+      '{aOwner}\'s {aMon} buries {victim}\'s last {dMon} under {move}—then drags {victim} face-first into a splintering bone vise!',
+    ],
+    wound: [
+      'Splintered bone shards from {aOwner}\'s {aMon}\'s {move}{eff} burst past {victim}\'s {dMon} and stab deep into {victim}\'s {bodyPart}!',
+      'A shockwave of grave-stone and serrated bone from {aOwner}\'s {aMon}\'s {move}{eff} rakes open {victim}\'s {bodyPart}!',
+    ],
+    woundType: 'splintered bone puncture',
+    isBlunt: false,
+  },
+  Frostbite: {
+    monsterDowned: [
+      '{aOwner}\'s {aMon} unleashes {move}{eff}, encasing {dOwner}\'s {dMon} in jagged black glacier ice until {dMon} topples frozen stiff!',
+      'A howling subzero blast from {aOwner}\'s {aMon}\'s {move}{eff} flash-freezes {dOwner}\'s {dMon}\'s limbs, dropping {dMon} motionless in the frost!',
+      '{aOwner}\'s {aMon} drives razor permafrost lances through {dOwner}\'s {dMon} with {move}{eff}, leaving {dMon} shivering and downed!',
+    ],
+    trainerKill: [
+      'With {victim}\'s final {dMon} frozen solid by {move}, {aOwner}\'s {aMon} exhales an absolute-zero coffin over {victim} and shatters {vObj} like glass!',
+      '{aOwner}\'s {aMon} puts {victim}\'s last {dMon} down in a blizzard of {move}—then impales the frost-numbed {victim} on a lance of black ice!',
+    ],
+    wound: [
+      'Razor sleet from {aOwner}\'s {aMon}\'s {move}{eff} whips past {victim}\'s {dMon}, carving frostbitten lacerations across {victim}\'s {bodyPart}!',
+      'A subzero shockwave from {aOwner}\'s {aMon}\'s {move}{eff} flash-chills {victim}\'s {bodyPart}, cracking the skin black with frostbite!',
+    ],
+    woundType: 'black-ice frostbite gash',
+    isBlunt: false,
+  },
+  Verdant: {
+    monsterDowned: [
+      '{aOwner}\'s {aMon} erupts barbed ironwood roots with {move}{eff}, ensnaring and crushing {dOwner}\'s {dMon} until {dMon} goes limp!',
+      'Hooked briars whip forward from {aOwner}\'s {aMon}\'s {move}{eff}, flaying {dOwner}\'s {dMon} and slamming it downed into the undergrowth!',
+      '{aOwner}\'s {aMon} drags {dOwner}\'s {dMon} into a snapping tangle of predatory vines via {move}{eff}, knocking {dMon} completely out of the fight!',
+    ],
+    trainerKill: [
+      'Once {move} strangles {victim}\'s last {dMon} into stillness, {aOwner}\'s {aMon} erupts ironwood thorns under {victim}\'s heels and impales {vObj} skyward!',
+      '{aOwner}\'s {aMon} drags {victim}\'s final {dMon} down with {move}—then coils razor-barbed strangler roots tight around {victim}\'s throat!',
+    ],
+    wound: [
+      'Whip-fast thorns from {aOwner}\'s {aMon}\'s {move}{eff} lash past {victim}\'s {dMon} and rip ragged trenches across {victim}\'s {bodyPart}!',
+      'Barbed subterranean vines from {aOwner}\'s {aMon}\'s {move}{eff} burst beneath {victim}, gashing {victim}\'s {bodyPart} before {dMon} rips them loose!',
+    ],
+    woundType: 'barbed briar laceration',
+    isBlunt: false,
+  },
+  Umbral: {
+    monsterDowned: [
+      '{aOwner}\'s {aMon} melts into the gloom and executes {move}{eff}, slicing {dOwner}\'s {dMon} from its own blind spot until {dMon} drops lifelessly!',
+      'Pitch-black tendrils erupt from {aOwner}\'s {aMon}\'s {move}{eff}, ripping through {dOwner}\'s {dMon}\'s silhouette and putting {dMon} down cold!',
+      'The light dims around {dOwner}\'s {dMon} as {aOwner}\'s {aMon} delivers {move}{eff}, severing {dMon}\'s stance and collapsing it into the shadows!',
+    ],
+    trainerKill: [
+      'With {victim}\'s final {dMon} butchered in the dark by {move}, {aOwner}\'s {aMon} rises straight out of {victim}\'s own shadow and opens {vPos} throat!',
+      '{aOwner}\'s {aMon} snuffs out {victim}\'s last {dMon} with {move}—then drags the screaming {victim} pitch-black into the shadows for good!',
+    ],
+    wound: [
+      'Ink-black shadow claws from {aOwner}\'s {aMon}\'s {move}{eff} rake past {victim}\'s {dMon} and leave freezing dark gashes across {victim}\'s {bodyPart}!',
+      'A nightmare tendril from {aOwner}\'s {aMon}\'s {move}{eff} whips out of {victim}\'s blind spot, tearing open {victim}\'s {bodyPart}!',
+    ],
+    woundType: 'shadow-claw laceration',
+    isBlunt: false,
+  },
+  Astral: {
+    monsterDowned: [
+      '{aOwner}\'s {aMon} folds space with {move}{eff}, slamming {dOwner}\'s {dMon} into the ground under crushing starlight gravity until {dMon} stops moving!',
+      'A howling violet rift tears open from {aOwner}\'s {aMon}\'s {move}{eff}, blasting {dOwner}\'s {dMon} senseless and knocking it out of battle!',
+      '{aOwner}\'s {aMon} lances warped cosmic beams through {dOwner}\'s {dMon} via {move}{eff}, shattering its balance and dropping {dMon} flat!',
+    ],
+    trainerKill: [
+      'After imploding {victim}\'s last {dMon} with {move}, {aOwner}\'s {aMon} opens a miniature gravity rift directly over {victim} and crushes {vObj} flat!',
+      '{aOwner}\'s {aMon} obliterates {victim}\'s final {dMon} with {move}—then fires a blinding cosmic lance straight through {victim}\'s chest!',
+    ],
+    wound: [
+      'A warped gravity shockwave from {aOwner}\'s {aMon}\'s {move}{eff} slams past {victim}\'s {dMon}, wrenching and battering {victim}\'s {bodyPart}!',
+      'Stray cosmic shear from {aOwner}\'s {aMon}\'s {move}{eff} sears a glowing violet burn straight across {victim}\'s {bodyPart}!',
+    ],
+    woundType: 'cosmic radiation sear',
+    isBlunt: false,
+  },
+  Sanguine: {
+    monsterDowned: [
+      '{aOwner}\'s {aMon} lunges in a crimson blur with {move}{eff}, tearing into {dOwner}\'s {dMon} and siphoning its strength until {dMon} collapses drained!',
+      'Pressurized blood-clots burst from {aOwner}\'s {aMon}\'s {move}{eff}, shredding {dOwner}\'s {dMon}\'s guard and dropping {dMon} in a red spray!',
+      '{aOwner}\'s {aMon} sinks its fangs deep with {move}{eff}, leaving {dOwner}\'s {dMon} pale, staggered, and knocked cleanly out of the duel!',
+    ],
+    trainerKill: [
+      'With {victim}\'s last {dMon} bled dry by {move}, {aOwner}\'s {aMon} leaps straight onto {victim}\'s chest and rips {vPos} jugular open!',
+      '{aOwner}\'s {aMon} slaughters {victim}\'s final {dMon} in a crimson surge of {move}—then drains the helpless {victim} empty on the grass!',
+    ],
+    wound: [
+      'Razor blood-shards from {aOwner}\'s {aMon}\'s {move}{eff} spray past {victim}\'s {dMon}, slicing deep bleeding cuts into {victim}\'s {bodyPart}!',
+      'In a ferocious crimson clash, {aOwner}\'s {aMon}\'s {move}{eff} clips {victim}\'s {bodyPart} before {victim}\'s {dMon} pulls {victim} back!',
+    ],
+    woundType: 'hemovore arterial slash',
+    isBlunt: false,
+  },
+  Tempest: {
+    monsterDowned: [
+      '{aOwner}\'s {aMon} whips up {move}{eff}, launching razor wind-blades that slice {dOwner}\'s {dMon} off its feet and slam it downed into the dirt!',
+      'A screaming air-vortex erupts from {aOwner}\'s {aMon}\'s {move}{eff}, flinging {dOwner}\'s {dMon} tumbling end-over-end until {dMon} lies motionless!',
+      '{aOwner}\'s {aMon} dives at supersonic speed with {move}{eff}, blasting {dOwner}\'s {dMon} backward in a deafening sonic boom and knocking it cold!',
+    ],
+    trainerKill: [
+      'With {victim}\'s final {dMon} shredded midair by {move}, {aOwner}\'s {aMon} drops a razor-filled hurricane vortex right onto {victim}!',
+      '{aOwner}\'s {aMon} smashes {victim}\'s last {dMon} down with {move}—then snaps a lethal vacuum shockwave straight through {victim}\'s ribcage!',
+    ],
+    wound: [
+      'Razor wind-shears from {aOwner}\'s {aMon}\'s {move}{eff} whip past {victim}\'s {dMon}, slicing clean surgical gashes across {victim}\'s {bodyPart}!',
+      'A violent cyclonic backdraft from {aOwner}\'s {aMon}\'s {move}{eff} flings debris into {victim}\'s {bodyPart}, tearing skin and muscle!',
+    ],
+    woundType: 'supersonic wind-shear gash',
+    isBlunt: false,
+  },
+};
+
+function pickFrom<T>(arr: T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+/**
+ * Picks an attack move from a monster's known move list (or species pool) and returns
+ * its display name, attack element (supporting dual-type & elemental moves!), effect, and verb.
+ */
+export function pickMonsterCombatMove(
+  species: DarkMonsterSpecies | null,
+  knownMoves?: string[]
+): {
+  moveName: string;
+  element: MonsterElement;
+  effect?: MoveEffectKind;
+  verb: string;
+} {
+  if (!species) {
+    return {
+      moveName: 'Savage Rend',
+      element: 'Sanguine',
+      verb: 'lunges viciously at',
+    };
+  }
+  const pool = getSpeciesMovePool(species);
+  const candidates =
+    knownMoves && knownMoves.length > 0
+      ? pool.filter((m) => knownMoves.includes(m.name))
+      : pool;
+  const chosen =
+    candidates.length > 0
+      ? pickFrom(candidates)
+      : pool[pool.length - 1];
+
+  const attackElement: MonsterElement =
+    chosen.element ??
+    (species.secondaryElement && Math.random() < 0.35
+      ? species.secondaryElement
+      : species.element);
+
+  return {
+    moveName: chosen.name,
+    element: attackElement,
+    effect: chosen.effect,
+    verb: chosen.verb,
+  };
+}
+
+/**
+ * Unique per-element/attack-type message whenever a monster is knocked out/downed
+ * (in 1v1 PvP, outnumbered PvP, Gym Leader battles, Rocketeer ambushes, or Wild clashes).
+ */
+export function generateMonsterDownedMessage(params: {
+  attackerMonName: string;
+  attackerSpecies: DarkMonsterSpecies | null;
+  attackerOwner: string;
+  defenderMonName: string;
+  defenderSpecies: DarkMonsterSpecies | null;
+  defenderOwner: string;
+  moveName: string;
+  attackElement: MonsterElement;
+  effectiveness?: 'super_effective' | 'resisted' | 'neutral';
+  remainingDefenderMonsters: number;
+}): string {
+  const {
+    attackerMonName,
+    attackerSpecies,
+    attackerOwner,
+    defenderMonName,
+    defenderSpecies,
+    defenderOwner,
+    moveName,
+    attackElement,
+    effectiveness = 'neutral',
+    remainingDefenderMonsters,
+  } = params;
+
+  const tpl = ELEMENT_COMBAT_TEMPLATES[attackElement] ?? ELEMENT_COMBAT_TEMPLATES.Sanguine;
+  const eff =
+    effectiveness === 'super_effective' && defenderSpecies
+      ? ` (SUPER EFFECTIVE ${attackElement} vs. ${defenderSpecies.element}!)`
+      : effectiveness === 'resisted' && defenderSpecies
+      ? ` (breaking past ${defenderSpecies.element} resistance!)`
+      : '';
+
+  const base = pickFrom(tpl.monsterDowned)
+    .replace(/\{aOwner\}/g, attackerOwner)
+    .replace(/\{aMon\}/g, attackerMonName)
+    .replace(/\{dOwner\}/g, defenderOwner)
+    .replace(/\{dMon\}/g, defenderMonName)
+    .replace(/\{move\}/g, moveName)
+    .replace(/\{eff\}/g, eff);
+
+  // Occasionally blend in the species' own bespoke monsterKillVerb when using signature move
+  if (
+    attackerSpecies &&
+    moveName === attackerSpecies.signatureMove &&
+    Math.random() < 0.32
+  ) {
+    const killClause = attackerSpecies.monsterKillVerb.includes('{target}')
+      ? attackerSpecies.monsterKillVerb.replace(/\{target\}/g, `${defenderOwner}'s ${defenderMonName}`)
+      : `${attackerSpecies.monsterKillVerb} ${defenderOwner}'s ${defenderMonName}`;
+    const tail =
+      remainingDefenderMonsters > 0
+        ? ` (${defenderOwner} has ${remainingDefenderMonsters} standing monster${remainingDefenderMonsters === 1 ? '' : 's'} left!)`
+        : ` (${defenderOwner} is OUT of standing monsters!)`;
+    return `${attackerOwner}'s ${attackerMonName} unleashes ${moveName}${eff} and ${killClause}!${tail}`;
+  }
+
+  const tail =
+    remainingDefenderMonsters > 0
+      ? ` (${defenderOwner} still has ${remainingDefenderMonsters} standing monster${remainingDefenderMonsters === 1 ? '' : 's'} left!)`
+      : ` (${defenderOwner}'s last standing monster is DOWN!)`;
+  return `${base}${tail}`;
+}
+
+/**
+ * Unique per-element/attack-type dark-twist trainer kill message fired ONLY AFTER
+ * a tribute's final standing monster is beaten!
+ */
+export function generateMonsterTrainerKillMessage(params: {
+  attackerMonName: string;
+  attackerSpecies: DarkMonsterSpecies | null;
+  attackerOwner: string;
+  defenderMonName: string;
+  victim: TributeState;
+  moveName: string;
+  attackElement: MonsterElement;
+}): string {
+  const {
+    attackerMonName,
+    attackerSpecies,
+    attackerOwner,
+    defenderMonName,
+    victim,
+    moveName,
+    attackElement,
+  } = params;
+  const tpl = ELEMENT_COMBAT_TEMPLATES[attackElement] ?? ELEMENT_COMBAT_TEMPLATES.Sanguine;
+  const quip = pickFrom(DARK_TWIST_ADDONS);
+
+  // Mix bespoke species dark-twist with element-specific lethal finish!
+  if (attackerSpecies && Math.random() < 0.45) {
+    const twist = formatTwist(attackerSpecies.trainerKillTwist, victim);
+    return `With ${victim.name}'s last monster (${defenderMonName}) downed by ${moveName}, ${attackerOwner}'s ${attackerMonName} closes in—${twist}! ${quip}`;
+  }
+
+  const vp = getPronouns(victim);
+  const msg = pickFrom(tpl.trainerKill)
+    .replace(/\{aOwner\}/g, attackerOwner)
+    .replace(/\{aMon\}/g, attackerMonName)
+    .replace(/\{dMon\}/g, defenderMonName)
+    .replace(/\{victim\}/g, victim.name)
+    .replace(/\{vSub\}/g, vp.sub)
+    .replace(/\{vObj\}/g, vp.obj)
+    .replace(/\{vPos\}/g, vp.pos)
+    .replace(/\{move\}/g, moveName);
+  return `${msg} ${quip}`;
+}
+
+/**
+ * Unique per-element/attack-type wounding message (and accurate woundType/isBlunt metadata).
+ */
+export function generateMonsterElementWoundMessage(params: {
+  attackerMonName: string;
+  attackerSpecies: DarkMonsterSpecies | null;
+  attackerOwner: string;
+  defenderMonName: string;
+  victim: TributeState;
+  bodyPart: string;
+  moveName: string;
+  attackElement: MonsterElement;
+  effectiveness?: 'super_effective' | 'resisted' | 'neutral';
+}): { message: string; woundType: string; isBlunt: boolean } {
+  const {
+    attackerMonName,
+    attackerOwner,
+    defenderMonName,
+    victim,
+    bodyPart,
+    moveName,
+    attackElement,
+    effectiveness = 'neutral',
+  } = params;
+  const tpl = ELEMENT_COMBAT_TEMPLATES[attackElement] ?? ELEMENT_COMBAT_TEMPLATES.Sanguine;
+  const eff =
+    effectiveness === 'super_effective'
+      ? ` with super-effective ${attackElement} force`
+      : '';
+  const message = pickFrom(tpl.wound)
+    .replace(/\{aOwner\}/g, attackerOwner)
+    .replace(/\{aMon\}/g, attackerMonName)
+    .replace(/\{dMon\}/g, defenderMonName)
+    .replace(/\{victim\}/g, victim.name)
+    .replace(/\{bodyPart\}/g, bodyPart)
+    .replace(/\{move\}/g, moveName)
+    .replace(/\{eff\}/g, eff);
+  return {
+    message,
+    woundType: tpl.woundType,
+    isBlunt: tpl.isBlunt,
+  };
+}
+
 /**
  * Overhauled Monster-vs-Monster Kill Message WITH the Dark Twist:
- * Attacker's monster kills Victim's monster in battle, and then immediately kills Victim too!
+ * Uses the attacker monster's actual move & element for unique per-type lethality!
  */
 export function generateMonsterKillBlowMessage(
   attacker: TributeState,
@@ -1838,34 +2342,22 @@ export function generateMonsterKillBlowMessage(
     return `${attacker.name}'s ${aMon} slaughters ${victim.name}'s ${vMon} in a savage monster clash—and immediately turns to rip ${victim.name} apart as well!`;
   }
 
-  const matchup =
-    vCtx.species ? getElementMatchup(aCtx.species.element, vCtx.species.element) : 'neutral';
-  const effectivenessTag =
-    matchup === 'super_effective'
-      ? ` (SUPER EFFECTIVE ${aCtx.species.element} vs. ${vCtx.species!.element}!)`
-      : matchup === 'resisted'
-      ? ` (brute-forcing past ${vCtx.species!.element} resistance!)`
-      : '';
-
-  const twist = formatTwist(aCtx.species.trainerKillTwist, victim);
-  const quip = DARK_TWIST_ADDONS[Math.floor(Math.random() * DARK_TWIST_ADDONS.length)];
-  const killClause = aCtx.species.monsterKillVerb.includes('{target}')
-    ? aCtx.species.monsterKillVerb.replace(/\{target\}/g, `${victim.name}'s ${vMon}`)
-    : `${aCtx.species.monsterKillVerb} ${victim.name}'s ${vMon}`;
-  const roll = Math.random();
-
-  if (roll < 0.42) {
-    return `${attacker.name}'s ${aMon} unleashes ${aCtx.species.signatureMove}${effectivenessTag} and ${killClause}—${twist}. ${quip}`;
-  }
-  if (roll < 0.76) {
-    return `In a brutal monster duel, ${attacker.name}'s ${aMon} overpowers ${victim.name}'s ${vMon} with ${aCtx.species.signatureMove}${effectivenessTag}, killing ${vMon} on the spot—${twist}!`;
-  }
-  return `${attacker.name} commands ${aMon} to finish the duel: ${aMon} ${killClause}${effectivenessTag}, ${twist}. ${quip}`;
+  const leadInst = attacker.biomeState?.monsterParty?.find((m) => m.alive);
+  const picked = pickMonsterCombatMove(aCtx.species, leadInst?.moves);
+  return generateMonsterTrainerKillMessage({
+    attackerMonName: aMon,
+    attackerSpecies: aCtx.species,
+    attackerOwner: attacker.name,
+    defenderMonName: vMon,
+    victim,
+    moveName: picked.moveName,
+    attackElement: picked.element,
+  });
 }
 
 /**
  * Overhauled Monster-vs-Monster Wound Message:
- * The two monsters clash violently and the defending monster takes the brunt while collateral force wounds the tamer.
+ * Uses unique per-element/attack-type wounding descriptions for all 12 monster types.
  */
 export function generateMonsterWoundMessage(
   attacker: TributeState,
@@ -1881,19 +2373,23 @@ export function generateMonsterWoundMessage(
     return `${attacker.name}'s ${aMon} batters ${victim.name}'s ${vMon} back, catching ${victim.name}'s ${bodyPart} in the collateral blast!`;
   }
 
-  const matchup =
-    vCtx.species ? getElementMatchup(aCtx.species.element, vCtx.species.element) : 'neutral';
-  const effNote =
-    matchup === 'super_effective' ? ` with super-effective ${aCtx.species.element} force` : '';
+  const leadInst = attacker.biomeState?.monsterParty?.find((m) => m.alive);
+  const picked = pickMonsterCombatMove(aCtx.species, leadInst?.moves);
+  const matchup = vCtx.species
+    ? getElementMatchup(picked.element, vCtx.species.element)
+    : 'neutral';
 
-  const roll = Math.random();
-  if (roll < 0.45) {
-    return `${attacker.name}'s ${aMon} uses ${aCtx.species.signatureMove} and ${aCtx.species.attackVerb} ${victim.name}'s ${vMon}${effNote}; the shockwave tears open ${victim.name}'s ${bodyPart} as ${vMon} barely drags ${victim.name} clear!`;
-  }
-  if (roll < 0.78) {
-    return `${attacker.name}'s ${aMon} overwhelms ${victim.name}'s ${vMon} in a savage clash${effNote}, clipping ${victim.name}'s ${bodyPart} in the crossfire before ${vMon} forces a retreat!`;
-  }
-  return `${victim.name}'s ${vMon} tries to counter ${attacker.name}'s ${aMon}, but ${aMon}'s ${aCtx.species.signatureMove} blasts past ${vMon}'s guard and mangles ${victim.name}'s ${bodyPart}!`;
+  return generateMonsterElementWoundMessage({
+    attackerMonName: aMon,
+    attackerSpecies: aCtx.species,
+    attackerOwner: attacker.name,
+    defenderMonName: vMon,
+    victim,
+    bodyPart,
+    moveName: picked.moveName,
+    attackElement: picked.element,
+    effectiveness: matchup,
+  }).message;
 }
 
 /**
@@ -1911,8 +2407,20 @@ export function generateMonsterChaseKillMessage(
   if (!aCtx.species) {
     return `${attacker.name}'s ${aMon} runs down ${runner.name}'s ${rMon}, kills the fleeing monster, and finishes ${runner.name} off on the trail!`;
   }
-  const twist = formatTwist(aCtx.species.trainerKillTwist, runner);
-  return `${attacker.name}'s ${aMon} outruns the retreating pair, cuts down ${runner.name}'s ${rMon} with ${aCtx.species.signatureMove}—${twist}!`;
+  const leadInst = attacker.biomeState?.monsterParty?.find((m) => m.alive);
+  const picked = pickMonsterCombatMove(aCtx.species, leadInst?.moves);
+  const tpl = ELEMENT_COMBAT_TEMPLATES[picked.element] ?? ELEMENT_COMBAT_TEMPLATES.Sanguine;
+  const vp = getPronouns(runner);
+  const finish = pickFrom(tpl.trainerKill)
+    .replace(/\{aOwner\}/g, attacker.name)
+    .replace(/\{aMon\}/g, aMon)
+    .replace(/\{dMon\}/g, rMon)
+    .replace(/\{victim\}/g, runner.name)
+    .replace(/\{vSub\}/g, vp.sub)
+    .replace(/\{vObj\}/g, vp.obj)
+    .replace(/\{vPos\}/g, vp.pos)
+    .replace(/\{move\}/g, picked.moveName);
+  return `${attacker.name}'s ${aMon} runs down the retreating ${runner.name}! ${finish}`;
 }
 
 /**
@@ -1930,9 +2438,16 @@ export function generateMonsterExecutionMessage(
   if (!eCtx.species) {
     return `${executioner.name} signals ${eMon} to show no mercy—it slaughters ${loser.name}'s crippled ${lMon} and finishes ${loser.name} seconds later!`;
   }
-  const twist = formatTwist(eCtx.species.trainerKillTwist, loser);
-  const execClause = eCtx.species.monsterKillVerb.includes('{target}')
-    ? eCtx.species.monsterKillVerb.replace(/\{target\}/g, `${loser.name}'s downed ${lMon}`)
-    : `${eCtx.species.monsterKillVerb} ${loser.name}'s downed ${lMon}`;
-  return `${executioner.name} gives the kill-order: ${eMon} ${execClause} with ${eCtx.species.signatureMove}—${twist}!`;
+  const leadInst = executioner.biomeState?.monsterParty?.find((m) => m.alive);
+  const picked = pickMonsterCombatMove(eCtx.species, leadInst?.moves);
+  return generateMonsterTrainerKillMessage({
+    attackerMonName: eMon,
+    attackerSpecies: eCtx.species,
+    attackerOwner: executioner.name,
+    defenderMonName: lMon,
+    victim: loser,
+    moveName: picked.moveName,
+    attackElement: picked.element,
+  });
 }
+

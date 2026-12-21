@@ -36,7 +36,9 @@ import {
 } from './comicSystems';
 import {
   generateMonsterChaseKillMessage,
+  generateMonsterElementWoundMessage,
   generateMonsterExecutionMessage,
+  generateMonsterTrainerKillMessage,
   getTributeMonsterContext,
 } from './monsterTamerCatalog';
 
@@ -130,11 +132,19 @@ import {
   isSoloUnexposedThing,
 } from './specialBiomeSystems';
 import {
+  resolveMonsterTamerPvP1v1Battle,
+  resolveMonsterTamerPvPOutnumberedBattle,
   runGymLeaderEncounter,
   runRocketeerEncounter,
   runWildMonsterEncounter,
   stealStrongestMonsterOnSpare,
 } from './monsterTamerSystem';
+import {
+  applyHaloVehicleDamage,
+  getTributeHaloVehicle,
+  runHaloEnemyEncounterForParty,
+  runHaloPrePvpSpecialExchange,
+} from './haloSystem';
 import {
   EncounterDecision,
   EncounterDecisionOdds,
@@ -3534,6 +3544,107 @@ export function resolveOneOnOneExchange(
       });
     }
   }
+  if (state.config.arenaThemeId === 'monster_tamer') {
+    const seq = resolveMonsterTamerPvP1v1Battle(
+      state,
+      tA,
+      tB,
+      logs,
+      () => nextId('log'),
+      oathBonusA,
+      oathBonusB
+    );
+    const winner = seq.winner;
+    const loser = seq.loser;
+    const loserAllyPool = winner.id === tA.id ? allyPoolB : allyPoolA;
+    const woundProb = getWoundProbability(seq.powerDiff);
+    const loserSurvivesWounded = woundProb > 0 && rollChance(woundProb * 0.75);
+    let loserActuallySurvivedWounded = loserSurvivesWounded;
+
+    if (!loserSurvivesWounded) {
+      if (tryDynamicLethalSave(state, winner, loser, loserAllyPool, logs)) {
+        loserActuallySurvivedWounded = true;
+      } else if (
+        !trySelfSacrificeIntercept(
+          state,
+          winner,
+          loser,
+          loserAllyPool,
+          logs,
+          phaseLabel,
+          deadLosersCollector,
+          'combat'
+        )
+      ) {
+        const killText = generateMonsterTrainerKillMessage({
+          attackerMonName: seq.winningMonName,
+          attackerSpecies: seq.winningSpecies,
+          attackerOwner: winner.name,
+          defenderMonName: seq.losingLastMonName,
+          victim: loser,
+          moveName: seq.finishingMoveName,
+          attackElement: seq.finishingElement,
+        });
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: killText,
+          involvedIds: [winner.id, loser.id],
+        });
+        const causeOfDeath = `killed by ${winner.name}'s ${seq.winningMonName} (${seq.finishingMoveName}) after losing their last monster`;
+        killTribute(state, loser, causeOfDeath, phaseLabel, logs, winner.id);
+        deadLosersCollector.push(loser);
+      }
+    } else {
+      const bodyPart = chooseWoundBodyPart(loser);
+      const wInfo = generateMonsterElementWoundMessage({
+        attackerMonName: seq.winningMonName,
+        attackerSpecies: seq.winningSpecies,
+        attackerOwner: winner.name,
+        defenderMonName: seq.losingLastMonName,
+        victim: loser,
+        bodyPart,
+        moveName: seq.finishingMoveName,
+        attackElement: seq.finishingElement,
+      });
+      logs.push({
+        id: nextId('log'),
+        category: 'combat',
+        text: `${wInfo.message} Out of standing monsters and badly injured, ${loser.name} collapses at ${winner.name}'s mercy!`,
+        involvedIds: [winner.id, loser.id],
+      });
+      const inj: CriticalInjury = {
+        id: nextId('inj'),
+        kind: 'wound',
+        bodyPart,
+        woundType: wInfo.woundType,
+        isBlunt: wInfo.isBlunt,
+        isBandaged: false,
+        halfDaysUnbandaged: 0,
+        daysRemaining: getWoundDuration(loser.initialStr),
+        causedById: winner.id,
+      };
+      applyCriticalInjury(state, loser, inj, logs, phaseLabel, undefined, true);
+      if (loser.alive) {
+        pendingSpares.push({
+          loser,
+          winner,
+          winnerTeamIdAtFight: winner.teamId,
+          winnerPartyMemberIdsAtFight:
+            winner.teamId && state.teams[winner.teamId]
+              ? [...state.teams[winner.teamId].memberIds]
+              : [winner.id],
+          weaponId: winner.weaponId,
+        });
+      } else {
+        deadLosersCollector.push(loser);
+      }
+    }
+
+    evaluateEvolvingTraitsAfterCombat(state, winner, loser, !loser.alive, logs);
+    return { winner, loser, loserSurvivedWounded: loserActuallySurvivedWounded };
+  }
+
   const scoreA =
     getCombatScore(tA) + getMatchupWeaponTraitBonus(tA, tB) + oathBonusA + comicComboBonusA;
   const scoreB =
@@ -3578,7 +3689,47 @@ export function resolveOneOnOneExchange(
   let loserActuallySurvivedWounded = loserSurvivesWounded;
 
   if (!loserSurvivesWounded) {
-    if (tryDynamicLethalSave(state, winner, loser, loserAllyPool, logs)) {
+    const loserHaloVeh =
+      state.config.arenaThemeId === 'halo_ring'
+        ? getTributeHaloVehicle(state, loser)
+        : null;
+    if (loserHaloVeh) {
+      const dmgRes = applyHaloVehicleDamage(
+        state,
+        loserHaloVeh.instance,
+        1,
+        true,
+        `${winner.name}'s ${winnerWeapon.name}`,
+        logs,
+        () => nextId('log'),
+        (v, c, k) => {
+          killTribute(state, v, c, phaseLabel, logs, k ?? winner.id);
+          deadLosersCollector.push(v);
+        },
+        (v, wDesc, isSev) => {
+          const bp = chooseWoundBodyPart(v);
+          applyCriticalInjury(
+            state,
+            v,
+            {
+              id: nextId('inj'),
+              kind: 'wound',
+              woundType: isSev ? 'deep blast wound' : 'shrapnel wound',
+              bodyPart: bp,
+              daysRemaining: getWoundDuration(v.initialStr),
+              causedByName: wDesc,
+            },
+            logs,
+            phaseLabel
+          );
+        }
+      );
+      if (loser.alive) {
+        loserActuallySurvivedWounded = true;
+      } else if (!dmgRes.exploded) {
+        deadLosersCollector.push(loser);
+      }
+    } else if (tryDynamicLethalSave(state, winner, loser, loserAllyPool, logs)) {
       loserActuallySurvivedWounded = true;
     } else if (
       !trySelfSacrificeIntercept(
@@ -3820,6 +3971,120 @@ export function resolveOutnumberedExchange(
       pendingSpares,
       deadLosersCollector
     );
+    return;
+  }
+
+  // Monster-Tamer Wilderness: Outnumbered fights (2v1, 3v1, etc.) deploy 1 monster per tribute simultaneously!
+  // Each monster downed is logged individually and replaced by its owner's next non-downed monster;
+  // a tribute is ONLY defeated/killed after their OWN last standing monster falls.
+  if (state.config.arenaThemeId === 'monster_tamer') {
+    const outRes = resolveMonsterTamerPvPOutnumberedBattle(
+      state,
+      remainingMajority,
+      defender,
+      logs,
+      () => nextId('log')
+    );
+
+    const resolveDefeatedTamer = (
+      defeat: NonNullable<typeof outRes.defenderDefeatInfo>,
+      allyPoolForVictim?: TributeState[]
+    ) => {
+      const { victim, killer, killerMonName, killerSpecies, victimLastMonName, moveName, element, powerDiff } = defeat;
+      if (!victim.alive) return;
+      const woundProb = getWoundProbability(powerDiff);
+      const survivesWounded = woundProb > 0 && rollChance(woundProb * 0.65);
+
+      if (!survivesWounded) {
+        if (tryDynamicLethalSave(state, killer, victim, allyPoolForVictim, logs)) {
+          return;
+        }
+        if (
+          trySelfSacrificeIntercept(
+            state,
+            killer,
+            victim,
+            allyPoolForVictim,
+            logs,
+            phaseLabel,
+            deadLosersCollector,
+            'combat'
+          )
+        ) {
+          return;
+        }
+        const killText = generateMonsterTrainerKillMessage({
+          attackerMonName: killerMonName,
+          attackerSpecies: killerSpecies,
+          attackerOwner: killer.name,
+          defenderMonName: victimLastMonName,
+          victim,
+          moveName,
+          attackElement: element,
+        });
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: killText,
+          involvedIds: [killer.id, victim.id],
+        });
+        const causeOfDeath = `killed by ${killer.name}'s ${killerMonName} (${moveName}) after losing their last monster`;
+        killTribute(state, victim, causeOfDeath, phaseLabel, logs, killer.id);
+        deadLosersCollector.push(victim);
+      } else {
+        const bodyPart = chooseWoundBodyPart(victim);
+        const wInfo = generateMonsterElementWoundMessage({
+          attackerMonName: killerMonName,
+          attackerSpecies: killerSpecies,
+          attackerOwner: killer.name,
+          defenderMonName: victimLastMonName,
+          victim,
+          bodyPart,
+          moveName,
+          attackElement: element,
+        });
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: `${wInfo.message} Out of standing monsters and badly hurt, ${victim.name} drops to the ground at ${killer.name}'s mercy!`,
+          involvedIds: [killer.id, victim.id],
+        });
+        const inj: CriticalInjury = {
+          id: nextId('inj'),
+          kind: 'wound',
+          bodyPart,
+          woundType: wInfo.woundType,
+          isBlunt: wInfo.isBlunt,
+          isBandaged: false,
+          halfDaysUnbandaged: 0,
+          daysRemaining: getWoundDuration(victim.initialStr),
+          causedById: killer.id,
+        };
+        applyCriticalInjury(state, victim, inj, logs, phaseLabel, undefined, true);
+        if (victim.alive) {
+          pendingSpares.push({
+            loser: victim,
+            winner: killer,
+            winnerTeamIdAtFight: killer.teamId,
+            winnerPartyMemberIdsAtFight:
+              killer.teamId && state.teams[killer.teamId]
+                ? [...state.teams[killer.teamId].memberIds]
+                : [killer.id],
+            weaponId: killer.weaponId,
+          });
+        } else {
+          deadLosersCollector.push(victim);
+        }
+      }
+      evaluateEvolvingTraitsAfterCombat(state, killer, victim, !victim.alive, logs);
+    };
+
+    for (const majDef of outRes.defeatedMajority) {
+      resolveDefeatedTamer(majDef, outRes.survivingMajority);
+    }
+    if (outRes.defenderDefeated && outRes.defenderDefeatInfo) {
+      resolveDefeatedTamer(outRes.defenderDefeatInfo, undefined);
+    }
     return;
   }
 
@@ -4979,6 +5244,40 @@ export function resolveTeamVsTeamCombat(
   const pendingSpares: PendingSpareDecision[] = [];
   let sideAWork = [...partyA];
   let sideBWork = [...partyB];
+
+  // Halo Ring: Pre-clash single-use Splash Grenades (with friendly-fire risk in one-sided fights) & EMP/Vehicle Hijacks!
+  if (state.config.arenaThemeId === 'halo_ring') {
+    runHaloPrePvpSpecialExchange(
+      state,
+      sideAWork,
+      sideBWork,
+      logs,
+      () => nextId('log'),
+      (v, c, k) => killTribute(state, v, c, phaseLabel, logs, k ?? undefined),
+      (v, wDesc, isSev) => {
+        const bp = chooseWoundBodyPart(v);
+        applyCriticalInjury(
+          state,
+          v,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: isSev ? 'severe blast wound' : 'shrapnel wound',
+            bodyPart: bp,
+            daysRemaining: getWoundDuration(v.initialStr),
+            causedByName: wDesc,
+          },
+          logs,
+          phaseLabel
+        );
+      }
+    );
+    sideAWork = sideAWork.filter((m) => m.alive);
+    sideBWork = sideBWork.filter((m) => m.alive);
+    if (sideAWork.length === 0 || sideBWork.length === 0 || state.gameOver) {
+      return;
+    }
+  }
 
   // Low-INT (<= 0) camp defenders have a 5% chance to accidentally trigger their own camp trap when combat starts!
   if (options?.campDefenseSide) {
@@ -7771,7 +8070,8 @@ export interface RandomEncounterPreRoll {
     | 'quicksand'
     | 'monster_wild'
     | 'monster_rocketeer'
-    | 'monster_gym';
+    | 'monster_gym'
+    | 'halo_enemy';
   targetEnemyParty?: TributeState[];
   targetCamp?: RandomEncounterCampTarget;
   gamemakerForced?: boolean;
@@ -7907,16 +8207,36 @@ export function preRollRandomEncounter(
       return { occurred: false, isGood: false };
     }
     const mtRoll = Math.random();
-    if (mtRoll < 0.75) {
+    if (mtRoll < 0.78) {
       return { occurred: true, isGood: false, kind: 'monster_wild' };
     }
-    if (mtRoll < 0.82) {
+    if (mtRoll < 0.805) {
       return { occurred: true, isGood: false, kind: 'monster_rocketeer' };
     }
     if (mtRoll < 0.92) {
       return { occurred: true, isGood: false, kind: 'monster_gym' };
     }
     // Remaining ~8% falls through to classic supply/camp encounters so tributes still find springs/berries/drops
+  } else if (theme.id === 'halo_ring') {
+    if (state.config.randomEncounterChance <= 0) {
+      return { occurred: false, isGood: false };
+    }
+    // Halo Ring: Escalating encounter frequency over days, heavily weighted toward Covenant/Flood/Sentinel squads!
+    const dayScale = 2.4 + Math.min(3.5, Math.max(0, state.dayNumber - 1) * 0.38);
+    const haloProb = Math.min(
+      0.92,
+      Math.max(
+        0.46,
+        (state.config.randomEncounterChance / 100) * dayScale * (state.isBloodMoon ? 1.4 : 1)
+      )
+    );
+    if (!rollChance(haloProb)) {
+      return { occurred: false, isGood: false };
+    }
+    if (Math.random() < 0.86) {
+      return { occurred: true, isGood: false, kind: 'halo_enemy' };
+    }
+    // Remaining ~14% falls through to classic supply/camp encounters
   } else {
     const randomEncounterProb = Math.min(
       1,
@@ -11017,6 +11337,39 @@ export function resolveRandomEncounterForParty(
     } else {
       runWildMonsterEncounter(state, actor, logs, () => nextId('log'), killCb);
     }
+    return { skipFoodHunting, forcedMutualSpot, hasTrackerJackers, avoidTargetIds };
+  }
+
+  // Halo Ring: Single-Faction Covenant / Flood / Sentinel Squad Encounters (every member rolls; full group fights together!)
+  if (preRoll.kind === 'halo_enemy') {
+    const killCb = (victim: TributeState, cause: string, killerId?: string | null) => {
+      killTribute(state, victim, cause, phaseLabel, logs, killerId ?? undefined);
+    };
+    const woundCb = (victim: TributeState, woundDesc: string, isSevere: boolean) => {
+      const bp = chooseWoundBodyPart(victim);
+      applyCriticalInjury(
+        state,
+        victim,
+        {
+          id: nextId('inj'),
+          kind: 'wound',
+          woundType: isSevere ? 'plasma burn' : 'battle wound',
+          bodyPart: bp,
+          daysRemaining: getWoundDuration(victim.initialStr),
+          causedByName: woundDesc,
+        },
+        logs,
+        phaseLabel
+      );
+    };
+    runHaloEnemyEncounterForParty(
+      state,
+      activeParty,
+      logs,
+      () => nextId('log'),
+      killCb,
+      woundCb
+    );
     return { skipFoodHunting, forcedMutualSpot, hasTrackerJackers, avoidTargetIds };
   }
 

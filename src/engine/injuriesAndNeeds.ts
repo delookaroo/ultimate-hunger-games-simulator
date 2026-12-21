@@ -40,6 +40,7 @@ import {
   applyPvPMonsterBattleOutcomes,
   lootMonstersFromDefeated,
 } from './monsterTamerSystem';
+import { handleHaloPvpPostKillLoot } from './haloSystem';
 import {
   handleComicDeathHook,
   tryComicArtifactPreventDeath,
@@ -1936,6 +1937,11 @@ export function killTribute(
         logs,
         makeBioLogId
       );
+    }
+
+    // Halo Ring: Loot dual-wield / superior Halo weapons, grenades & intact vehicles on PvP kills!
+    if (state.config.arenaThemeId === 'halo_ring' && killerTribute.alive) {
+      handleHaloPvpPostKillLoot(state, killerTribute, victim, logs, makeBioLogId);
     }
   }
   const grievingIds = new Set<string>();
