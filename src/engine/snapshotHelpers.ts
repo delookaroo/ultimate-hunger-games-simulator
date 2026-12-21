@@ -283,16 +283,21 @@ export function buildSingleTributeSnapshot(
     dragonStrengths: t.dragonStrengths,
     dragonWeaknesses: t.dragonWeaknesses,
     ...(() => {
-      const mId = t.biomeState?.partnerMonsterId;
+      const party = t.biomeState?.monsterParty;
+      const lead = party && party.length > 0 ? (party.find((m) => m.alive) ?? party[0]) : null;
+      const mId = lead?.speciesId ?? t.biomeState?.partnerMonsterId;
       const sp = getMonsterById(mId);
       if (!sp) return {};
-      const stg = t.biomeState?.partnerStage ?? 1;
+      const stg = lead?.stage ?? t.biomeState?.partnerStage ?? 1;
       const mech = MONSTER_MECHANICS[sp.mechanicId as MonsterMechanicId];
       return {
         partnerMonsterId: sp.id,
         partnerMonsterName: getMonsterStageName(sp, stg),
         partnerMonsterStage: stg,
         partnerMonsterElement: sp.element,
+        partnerMonsterSecondaryElement: sp.secondaryElement,
+        partnerMonsterRarity: sp.rarity,
+        partnerMonsterLevel: lead?.level ?? 1,
         partnerMonsterEpithet: sp.epithet,
         partnerMonsterStats: { ...sp.stats },
         partnerMonsterStrengths: sp.strengths,
@@ -300,6 +305,14 @@ export function buildSingleTributeSnapshot(
         partnerMonsterSignatureMove: sp.signatureMove,
         partnerMonsterMechanicName: mech?.name,
         partnerMonsterMechanicDesc: mech?.shortDesc,
+        monsterParty: party ? party.map((m) => ({ ...m, moves: [...m.moves] })) : undefined,
+        captureOrbs: t.biomeState?.captureOrbs ? { ...t.biomeState.captureOrbs } : undefined,
+        bloodBadges: t.biomeState?.bloodBadges ? [...t.biomeState.bloodBadges] : undefined,
+        mutagenCatalysts: t.biomeState?.mutagenCatalysts ?? 0,
+        wildMonstersCaught: t.biomeState?.wildMonstersCaught ?? 0,
+        legendariesCaught: t.biomeState?.legendariesCaught ?? 0,
+        gymsDefeated: t.biomeState?.gymsDefeated ?? 0,
+        rocketeersDefeated: t.biomeState?.rocketeersDefeated ?? 0,
       };
     })(),
     comicAlignment: t.comicAlignment,

@@ -37,6 +37,10 @@ import {
   MONSTER_MECHANICS,
 } from './monsterTamerCatalog';
 import {
+  applyPvPMonsterBattleOutcomes,
+  lootMonstersFromDefeated,
+} from './monsterTamerSystem';
+import {
   handleComicDeathHook,
   tryComicArtifactPreventDeath,
   tryGothamNoKillArkhamCapture,
@@ -1886,7 +1890,7 @@ export function killTribute(
       `defeating ${victim.name}`
     );
 
-    // Monster-Tamer Wilderness: Battle-XP Evolutions & Post-Kill Monster Passive Triggers
+    // Monster-Tamer Wilderness: Sequential PvP Battle Outcomes, XP/Evolutions, Post-Kill Passives & Corpse Monster Looting (No Orbs Needed!)
     if (
       state.config.arenaThemeId === 'monster_tamer' &&
       killerTribute.alive &&
@@ -1895,7 +1899,6 @@ export function killTribute(
       const kbs = killerTribute.biomeState;
       const sp = getMonsterById(kbs.partnerMonsterId);
       if (sp) {
-        kbs.partnerMonsterKills = (kbs.partnerMonsterKills ?? 0) + 1;
         const curStage = kbs.partnerStage ?? 1;
         const curName = getMonsterStageName(sp, curStage);
 
@@ -1919,23 +1922,20 @@ export function killTribute(
             involvedIds: [killerTribute.id],
           });
         }
-
-        // Kill-threshold evolution (2 kills -> Stage 2, 4 kills -> Stage 3 Apex)
-        if ((kbs.partnerMonsterKills >= 2 && curStage === 1) || (kbs.partnerMonsterKills >= 4 && curStage === 2)) {
-          const nextStage = curStage + 1;
-          const nextName = getMonsterStageName(sp, nextStage);
-          kbs.partnerStage = nextStage;
-          kbs.partnerMonster = nextName;
-          killerTribute.powerName = nextName;
-          killerTribute.powerLevel = Math.min(12, (killerTribute.powerLevel ?? 6) + 2);
-          logs.push({
-            id: makeBioLogId(),
-            category: 'arena',
-            text: `BATTLE EVOLUTION! Blood-soaked from victory, ${killerTribute.name}’s ${curName} violently mutates into ${nextName} (Stage ${nextStage} ${nextStage === 3 ? 'Apex' : 'Evolved'})!`,
-            involvedIds: [killerTribute.id],
-          });
-        }
       }
+
+      // Sequential multi-monster attrition, XP gain, level-ups, new moves & maxStage-respecting evolutions!
+      applyPvPMonsterBattleOutcomes(killerTribute, victim, logs, makeBioLogId);
+
+      // Loot slain rival's monsters (without needing capture orbs!) keeping up to 6 strongest + loot remaining orbs!
+      lootMonstersFromDefeated(
+        killerTribute,
+        victim.biomeState?.monsterParty ?? [],
+        victim.biomeState?.captureOrbs,
+        victim.name,
+        logs,
+        makeBioLogId
+      );
     }
   }
   const grievingIds = new Set<string>();

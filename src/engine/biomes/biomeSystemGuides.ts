@@ -256,14 +256,14 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   monster_tamer: {
-    systemTitle: 'Containment Sanctuary, 48 Dark Monsters & Lethal Monster Duels',
+    systemTitle: '96 Dark Monsters, 6-Slot Squads, Capture Orbs, Gyms & Syndicate Poachers',
     summary:
-      'A darkly twisted monster-tamer arena: before the Bloodbath, every tribute visits the Containment Sanctuary to bond with a starter chosen from 48 original dark monsters across 12 elements, weighted by the tribute’s stats and traits.',
+      'A darkly twisted monster-tamer wilderness: tributes bond with a starter chosen from 96 original dark monsters (including dual-types, 1/2/3-stage evolutions, and 12 conditional Legendaries), build up to 6-monster squads, challenge Blood-Pit Gym Leaders, and fend off Syndicate Rocketeers.',
     mechanics: [
-      'Starter Selection Opening Page: Tribute STR, DEX, INT, CHA, Morality, and Courage steer which of the 48 original species bonds with each tribute—each monster brings unique ATK/DEF/SPD/SPEC stats, strengths, weaknesses, and a signature move.',
-      'Monster-vs-Monster Combat & Elemental Matchups: Monsters replace standard weapons and fight all duels directly using their stats, Stage 1→2→3 dark evolutions, and a 12-element super-effective/resisted advantage matrix.',
-      'No Safe Blackouts (Dark Twist): When a tribute’s monster is killed in battle, there is no healing center or prize-money handshake—the victorious monster immediately kills the defeated tribute too.',
-      '12 Unique Tribute Synergies: Every monster carries a dedicated passive mechanic with its tribute (e.g., Hemovore Siphon healing after kills, Grim Harvester looting slain tamers, Carrion Sniffer rations, Psionic Dread sanity attacks, Seeping Venom, Kiln Heart, Spore Suture, and more).',
+      '6-Slot Squads, Leveling & Moves: Tributes carry up to 6 monsters deployed one at a time in battle. Every monster levels up (Lv. 1–20), learns Elemental, Shared, and Signature moves, and evolves across 1-, 2-, or 3-stage lines (single-form & Legendaries never evolve). Knocked-out monsters revive inside their orbs at the end of each Night.',
+      '3 Capture Orb Tiers & Smart Captures: Wild captures consume Iron Snare, Dread-Lock, or Apex Vault Orbs. Strong/rare monsters can break free multiple times or escape; tributes conserve stronger orbs for Rare, Apex, and conditional Legendary encounters, and replace their weakest monster if a stronger wild beast is caught at 6/6.',
+      'Wild Encounters, Syndicate Rocketeers & Blood-Pit Gyms: Random encounters are heavily boosted and dominated by habitat/weather-weighted wild monsters (with courage-weighted flee checks when outmatched), rare Syndicate Rocketeers (1–3 poached monsters, looted without orbs), and 4 lethal Blood-Pit Gym Leaders (3–6 monsters awarding Blood Badges, Mutagen & Apex Orbs).',
+      'No Safe Blackouts, Corpse Looting & Loyalty/Mutagen: When all standing monsters fall, the victorious beast slaughters the defeated tamer too. Victors loot slain tamers’ belts without needing orbs (keeping the 6 strongest). Illicit Shadow Mutagen spikes power at the cost of Loyalty—and disloyal beasts can disobey or mutiny!',
     ],
   },
   living_leviathan: {

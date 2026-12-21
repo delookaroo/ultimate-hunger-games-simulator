@@ -286,13 +286,19 @@ import marsFinPolarFreezeImg from '../../assets/images/mars_fin_polar_freeze_179
 import marsFinRoverSiegeImg from '../../assets/images/mars_fin_rover_siege_1797854762541.jpg';
 import marsFinReconGlidersImg from '../../assets/images/mars_fin_recon_gliders_1797854763825.jpg';
 
-// Biome #21: Ancient Egypt & Valley of Kings (6 / 14 — Locations 4/4, Arena Events 2/6, Finals 0/4)
+// Biome #21: Ancient Egypt & Valley of Kings (12 / 14 — Locations 4/4, Arena Events 6/6, Finals 2/4)
 import egyptPyramidPlazaImg from '../../assets/images/egypt_pyramid_plaza_1797856129772.jpg';
 import egyptPalmGroveImg from '../../assets/images/egypt_palm_grove_1797856129571.jpg';
 import egyptValleyDunesImg from '../../assets/images/egypt_valley_dunes_1797856133312.jpg';
 import egyptNileDeltaImg from '../../assets/images/egypt_nile_delta_1797856133606.jpg';
 import egyptEvScarabTideImg from '../../assets/images/egypt_ev_scarab_tide_1797856134183.jpg';
 import egyptEvKhamsinSandstormImg from '../../assets/images/egypt_ev_khamsin_sandstorm_1797856134617.jpg';
+import egyptEvTombCollapseImg from '../../assets/images/egypt_ev_tomb_collapse_1797858934615.jpg';
+import egyptEvPlagueLocustsImg from '../../assets/images/egypt_ev_plague_locusts_1797858934935.jpg';
+import egyptEvNileBloodFloodImg from '../../assets/images/egypt_ev_nile_blood_flood_1797858934978.jpg';
+import egyptEvMummyCurseMistImg from '../../assets/images/egypt_ev_mummy_curse_mist_1797858936216.jpg';
+import egyptFinRaSunbeamImg from '../../assets/images/egypt_fin_ra_sunbeam_1797858936964.jpg';
+import egyptFinAnubisLegionImg from '../../assets/images/egypt_fin_anubis_legion_1797858936264.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -585,11 +591,17 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_mars_fin_rover_siege: { src: marsFinRoverSiegeImg },
   mb_mars_fin_recon_gliders: { src: marsFinReconGlidersImg },
 
-  // Ancient Egypt & Valley of Kings — Locations (4/4), Arena Events (2/6)
+  // Ancient Egypt & Valley of Kings — Locations (4/4), Arena Events (6/6), Finals (2/4)
   mb_ancient_egypt_pyramid: { src: egyptPyramidPlazaImg, nightVeilClass: 'bg-[#160F05]/52' },
   mb_ancient_egypt_palm_grove: { src: egyptPalmGroveImg, nightVeilClass: 'bg-[#0C150A]/52' },
   mb_ancient_egypt_dunes: { src: egyptValleyDunesImg, nightVeilClass: 'bg-[#181006]/52' },
   mb_ancient_egypt_nile: { src: egyptNileDeltaImg, nightVeilClass: 'bg-[#08131A]/50' },
   mb_ancient_egypt_ev_scarab_tide: { src: egyptEvScarabTideImg },
   mb_ancient_egypt_ev_khamsin_sandstorm: { src: egyptEvKhamsinSandstormImg },
+  mb_ancient_egypt_ev_tomb_collapse: { src: egyptEvTombCollapseImg },
+  mb_ancient_egypt_ev_plague_locusts: { src: egyptEvPlagueLocustsImg },
+  mb_ancient_egypt_ev_nile_blood_flood: { src: egyptEvNileBloodFloodImg },
+  mb_ancient_egypt_ev_mummy_curse_mist: { src: egyptEvMummyCurseMistImg },
+  mb_ancient_egypt_fin_ra_sunbeam: { src: egyptFinRaSunbeamImg },
+  mb_ancient_egypt_fin_anubis_legion: { src: egyptFinAnubisLegionImg },
 };

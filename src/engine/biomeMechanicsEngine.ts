@@ -15,12 +15,20 @@ import {
 } from './types';
 import { getArenaTheme } from './arenaThemes';
 import {
+  getEvolutionLineLabel,
   getMonsterById,
   getMonsterStageName,
   MONSTER_MECHANICS,
   MonsterMechanicId,
   pickStarterMonsterForTribute,
 } from './monsterTamerCatalog';
+import {
+  awardMonsterXp,
+  ensureTributeMonsterParty,
+  processMonsterTamerPhaseUpkeep,
+  reviveMonstersAtEndOfNight,
+  syncLeadPartnerFields,
+} from './monsterTamerSystem';
 
 const OUTER_LOCATIONS: LocationId[] = ['forest', 'field', 'lake'];
 const ALL_LOCATIONS: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
@@ -482,24 +490,30 @@ export function initBiomeMechanics(
       bs.partnerMonsterId = species.id;
       bs.partnerMonster = species.name;
       bs.partnerMonsterElement = species.element;
+      bs.partnerMonsterSecondaryElement = species.secondaryElement;
       bs.partnerMonsterMechanicId = species.mechanicId;
       bs.partnerMonsterKills = 0;
       bs.partnerStage = 1;
+      const party = ensureTributeMonsterParty(t);
+      const lead = party[0];
 
       // Mirror key details into standard power fields for seamless inspector & badge compatibility
       const statTotal =
         species.stats.atk + species.stats.def + species.stats.spd + species.stats.spec;
       t.powerName = species.name;
-      t.powerCategory = `${species.element} · ${species.archetype}`;
-      t.powerDescription = `${species.epithet} — Signature: ${species.signatureMove}. Passive (${mech.name}): ${mech.shortDesc}`;
+      const typeLabel = species.secondaryElement
+        ? `${species.element}/${species.secondaryElement}`
+        : species.element;
+      t.powerCategory = `${typeLabel} · ${species.rarity} · ${species.archetype}`;
+      t.powerDescription = `${species.epithet} — Evolution: ${getEvolutionLineLabel(species)}. Signature: ${species.signatureMove}. Passive (${mech.name}): ${mech.shortDesc}`;
       t.powerLevel = Math.min(12, Math.max(4, Math.round(statTotal / 3.2)));
-      refreshTributeBiomeTags(t);
+      syncLeadPartnerFields(t);
 
       const blurb = species.selectionBlurb.replace(/\{name\}/g, t.name);
       entries.push({
         id: makeEntryId(),
         category: 'wildlife',
-        text: `${t.name} bonds with ${species.name} (${species.element} — ${species.epithet}), ${reason}. ${blurb} [ATK ${species.stats.atk} · DEF ${species.stats.def} · SPD ${species.stats.spd} · SPEC ${species.stats.spec} | Passive: ${mech.name}]`,
+        text: `${t.name} bonds with ${species.name} (${typeLabel} · ${species.rarity} — ${species.epithet}), ${reason}. ${blurb} [ATK ${species.stats.atk} · DEF ${species.stats.def} · SPD ${species.stats.spd} · SPEC ${species.stats.spec} | Moves: ${lead?.moves.join(', ') || species.signatureMove} | Passive: ${mech.name} | Belt: 4 Snare, 1 Dread Orb]`,
         involvedIds: [t.id],
       });
     }
@@ -2383,42 +2397,34 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 36. MONSTER-TAMER WILDERNESS — Dark Evolutions & Unique Monster Tribute Synergies ---
+  // --- 36. MONSTER-TAMER WILDERNESS — Squad Upkeep, Training XP/Evolutions, Orb Revival & Monster Passives ---
   if (biomeId === 'monster_tamer') {
-    // 1. Evolution surges (Stage 1 -> Stage 2 -> Stage 3 Apex)
-    const evolvable = living.filter(
-      (t) => t.biomeState?.partnerMonsterId && (t.biomeState.partnerStage ?? 1) < 3
-    );
-    if (evolvable.length > 0 && rng() < 0.58) {
-      // Prioritize battle-hardened monsters with kills
-      const weighted = [...evolvable].sort(
-        (a, b) =>
-          (b.biomeState?.partnerMonsterKills ?? 0) + b.kills -
-          ((a.biomeState?.partnerMonsterKills ?? 0) + a.kills)
-      );
-      const t = rng() < 0.6 ? weighted[0] : pick(evolvable, rng);
-      const bs = ensureTributeBiome(t);
-      const sp = getMonsterById(bs.partnerMonsterId);
-      if (sp) {
-        const prev = getMonsterStageName(sp, bs.partnerStage ?? 1);
-        const nextStage = Math.min(3, (bs.partnerStage ?? 1) + 1);
-        const nextName = getMonsterStageName(sp, nextStage);
-        bs.partnerStage = nextStage;
-        bs.partnerMonster = nextName;
-        t.powerName = nextName;
-        t.powerLevel = Math.min(12, (t.powerLevel ?? 6) + 2);
-        addPopularity(t, 6);
-        refreshTributeBiomeTags(t);
-        logs.push({
-          id: makeEntryId(),
-          category: 'arena',
-          text: `DARK EVOLUTION! Bones crack and ${sp.element} energy erupts around ${t.name}’s monster—${prev} mutates into ${nextName} (Stage ${nextStage} ${nextStage === 3 ? 'Apex' : 'Evolved'})!`,
-          involvedIds: [t.id],
-        });
+    // 1. Orb scavenging, Shadow Mutagen injections, loyalty drift & camp mutiny checks
+    processMonsterTamerPhaseUpkeep(state, logs, makeEntryId, (v, c, k) => {
+      killTributeCb(v, c, k ?? null, logs);
+    });
+
+    // 2. Organic Sparring / Training XP (respects 1/2/3-stage maxStage, levels up & learns new moves!)
+    const stillLiving = living.filter((t) => t.alive && t.biomeState?.partnerMonsterId);
+    const trainersCount = Math.min(2, stillLiving.length);
+    for (let i = 0; i < trainersCount; i++) {
+      if (rng() < 0.65) {
+        const t = pick(stillLiving, rng);
+        const party = ensureTributeMonsterParty(t);
+        const standing = party.filter((m) => m.alive);
+        if (standing.length > 0) {
+          const targetMon = pick(standing, rng);
+          awardMonsterXp(t, targetMon, 26 + Math.floor(rng() * 18), logs, makeEntryId);
+        }
       }
     }
 
-    // 2. Active unique monster-tribute mechanics triggering in the wild
+    // 3. End-of-Night Orb Revival: all knocked-out monsters belonging to living tributes heal inside their orbs!
+    if (isNight) {
+      reviveMonstersAtEndOfNight(state, logs, makeEntryId);
+    }
+
+    // 4. Active unique monster-tribute mechanics triggering in the wild
     const activeMonsterTamers = living.filter((t) => Boolean(t.biomeState?.partnerMonsterId));
     const triggers = Math.min(2, activeMonsterTamers.length);
     const chosenIds = new Set<string>();

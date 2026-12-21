@@ -56,6 +56,7 @@ import { LiveArenaMap } from './LiveArenaMap';
 import { StorylinesPanel } from './StorylinesPanel';
 import { PhaseBannerVisual } from './PhaseBannerVisual';
 import { ThemeCategoryIcon } from './ThemeSymbols';
+import { MonsterElementIcon, getElementVisual } from './MonsterAndKaijuIcons';
 import { TributeAvatar } from './TributeAvatar';
 import { TributeInspectorModal } from './TributeInspectorModal';
 import {
@@ -1728,14 +1729,17 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
             </div>
             <span className="text-xs text-[#94A3B8]">
               {page.arenaThemeId === 'monster_tamer' || page.isMonsterStarterPage
-                ? 'Starters are matched to tribute stats & traits — monsters fight all battles, evolve to Stage 3 Apex, and winners execute defeated tamers'
+                ? 'Starters match tribute stats, traits & type affinity — build up to 6 monsters, capture 96 species (incl. 12 Legendaries), challenge 4 Blood-Pit Gyms, and execute defeated tamers'
                 : page.arenaThemeId === 'dragon_rider_peaks'
                 ? 'Bonded dragons replace standard weapons, feature unique strengths & weaknesses, and evolve through battle'
                 : 'Power Levels (0–12) bolster combat and can awaken or evolve mid-game'}
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-5">
-            {page.rosterSnapshot.map((r) => (
+            {page.rosterSnapshot.map((r) => {
+              const elVis = r.partnerMonsterElement ? getElementVisual(r.partnerMonsterElement) : null;
+              const secVis = r.partnerMonsterSecondaryElement ? getElementVisual(r.partnerMonsterSecondaryElement) : null;
+              return (
               <button
                 key={r.id}
                 type="button"
@@ -1749,8 +1753,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       <div className="text-xs font-bold text-[#F8FAFC] truncate">{r.name}</div>
                       <div className="text-[10px] font-mono text-[#94A3B8]">
                         District {r.district}
-                        {r.partnerMonsterElement
-                          ? ` · ${r.partnerMonsterElement}`
+                        {r.partnerMonsterRarity
+                          ? ` · ${r.partnerMonsterRarity}`
                           : r.dragonClass
                           ? ` · ${r.dragonClass}`
                           : r.comicAlignment
@@ -1759,16 +1763,34 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                       </div>
                     </div>
                   </div>
-                  <span className="px-2 py-0.5 rounded bg-[#D4AF37]/15 border border-[#D4AF37]/50 text-[11px] font-mono font-bold text-[#F5D76E] shrink-0">
-                    {r.partnerMonsterName
-                      ? `Stg ${r.partnerMonsterStage ?? 1}`
-                      : `Lv ${r.powerLevel ?? 0}/12`}
-                  </span>
+                  {elVis ? (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <span
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold ${elVis.pillClass}`}
+                        title={r.partnerMonsterElement}
+                      >
+                        <MonsterElementIcon element={r.partnerMonsterElement!} className="w-3 h-3" />
+                        <span>{r.partnerMonsterElement}</span>
+                      </span>
+                      {secVis && (
+                        <span
+                          className={`inline-flex items-center gap-0.5 px-1 py-0.5 rounded border text-[9px] font-mono font-bold ${secVis.pillClass}`}
+                          title={r.partnerMonsterSecondaryElement}
+                        >
+                          <MonsterElementIcon element={r.partnerMonsterSecondaryElement!} className="w-2.5 h-2.5" />
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded bg-[#D4AF37]/15 border border-[#D4AF37]/50 text-[11px] font-mono font-bold text-[#F5D76E] shrink-0">
+                      Lv {r.powerLevel ?? 0}/12
+                    </span>
+                  )}
                 </div>
                 <div className="text-xs font-semibold text-[#38BDF8]">
                   {r.partnerMonsterName ? (
                     <>
-                      <span className="text-[#F87171]">{r.partnerMonsterName}</span>
+                      <span style={{ color: elVis?.color ?? '#F87171' }}>{r.partnerMonsterName}</span>
                       {r.partnerMonsterEpithet && (
                         <span className="text-[#94A3B8] font-normal"> — {r.partnerMonsterEpithet}</span>
                       )}
@@ -1835,7 +1857,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                   )
                 )}
               </button>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
@@ -2814,14 +2837,66 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                                     Quarantined
                                   </span>
                                 )}
-                                {r.powerName && (
+                                {r.partnerMonsterElement ? (() => {
+                                  const leadVis = getElementVisual(r.partnerMonsterElement);
+                                  const party = r.monsterParty ?? [];
+                                  const standingCount = party.filter((m) => m.alive).length;
+                                  const totalOrbs = (r.captureOrbs?.snare ?? 0) + (r.captureOrbs?.dread ?? 0) + (r.captureOrbs?.apex ?? 0);
+                                  return (
+                                    <>
+                                      <span
+                                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] font-mono font-bold shrink-0 ${leadVis.pillClass}`}
+                                        title={`Lead Monster: ${r.partnerMonsterName} (Lv.${r.partnerMonsterLevel ?? 1} ${r.partnerMonsterRarity ?? ''} ${r.partnerMonsterElement}${r.partnerMonsterSecondaryElement ? `/${r.partnerMonsterSecondaryElement}` : ''})`}
+                                      >
+                                        <MonsterElementIcon element={r.partnerMonsterElement} className="w-3 h-3 shrink-0" />
+                                        <span>{r.partnerMonsterName} Lv.{r.partnerMonsterLevel ?? 1}</span>
+                                      </span>
+                                      {party.length > 0 && (
+                                        <span
+                                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#0F1419] border border-[#2A3441] text-[9px] font-mono text-[#CBD5E1] shrink-0"
+                                          title={`Monster Squad (${standingCount}/${party.length} standing, max 6): ${party.map((m) => `${m.name} Lv.${m.level} (${m.element}${m.alive ? '' : ' KO'})`).join(', ')}`}
+                                        >
+                                          {party.map((m) => {
+                                            const mVis = getElementVisual(m.element);
+                                            return (
+                                              <span
+                                                key={m.uid}
+                                                className={`inline-flex items-center ${m.alive ? mVis.textClass : 'opacity-35 text-[#64748B]'}`}
+                                                title={`${m.name} Lv.${m.level} (${m.rarity} ${m.element}${m.secondaryElement ? `/${m.secondaryElement}` : ''})${m.alive ? '' : ' — KO'}`}
+                                              >
+                                                <MonsterElementIcon element={m.element} className="w-2.5 h-2.5" />
+                                              </span>
+                                            );
+                                          })}
+                                          <span className="ml-0.5 text-[#94A3B8]">{party.length}/6</span>
+                                        </span>
+                                      )}
+                                      {r.alive && totalOrbs > 0 && (
+                                        <span
+                                          className="px-1.5 py-0.5 rounded bg-[#1E293B] border border-[#334155] text-[9px] font-mono text-[#CBD5E1] shrink-0"
+                                          title={`Capture Orbs: ${r.captureOrbs?.snare ?? 0} Snare · ${r.captureOrbs?.dread ?? 0} Dread · ${r.captureOrbs?.apex ?? 0} Apex`}
+                                        >
+                                          Orbs {totalOrbs}
+                                        </span>
+                                      )}
+                                      {(r.bloodBadges?.length ?? 0) > 0 && (
+                                        <span
+                                          className="px-1.5 py-0.5 rounded bg-[#DC2626]/20 border border-[#EF4444]/60 text-[9px] font-mono font-bold text-[#FCA5A5] shrink-0"
+                                          title={`Blood-Pit Gym Badges: ${r.bloodBadges!.join(', ')}`}
+                                        >
+                                          {r.bloodBadges!.length} Badge{r.bloodBadges!.length > 1 ? 's' : ''}
+                                        </span>
+                                      )}
+                                    </>
+                                  );
+                                })() : r.powerName ? (
                                   <span
                                     className="px-1.5 py-0.5 rounded bg-[#38BDF8]/15 border border-[#38BDF8]/50 text-[9px] font-mono font-bold text-[#7DD3FC] shrink-0"
                                     title={`${r.powerName}${r.secondaryPowerName ? ` + ${r.secondaryPowerName}` : ''} (Power Lv ${r.powerLevel ?? 0}/12): ${r.powerDescription ?? ''}`}
                                   >
                                     Lv {r.powerLevel ?? 0}{r.secondaryPowerName ? ' · 2×' : ''}
                                   </span>
-                                )}
+                                ) : null}
                                 {r.comicAlignment && (
                                   <span
                                     className={`px-1.5 py-0.5 rounded border text-[9px] font-mono font-bold uppercase tracking-wider shrink-0 ${
@@ -2856,7 +2931,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                                     Bounty
                                   </span>
                                 )}
-                                {r.biomeTags && r.biomeTags.slice(0, 2).map((tag, ti) => (
+                                {!r.partnerMonsterElement && r.biomeTags && r.biomeTags.slice(0, 2).map((tag, ti) => (
                                   <span
                                     key={`btag_${ti}`}
                                     className="px-1.5 py-0.5 rounded bg-[#F59E0B]/15 border border-[#F59E0B]/55 text-[9px] font-mono font-bold text-[#FDE68A] shrink-0"
@@ -2867,7 +2942,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                               </div>
                               <div className="text-[#94A3B8] mt-0.5 truncate">
                                 {r.alive
-                                  ? `${getThemeLocationLabel(page.arenaThemeId, r.location)}${r.powerName ? ` · ${r.powerName}${r.secondaryPowerName ? ` + ${r.secondaryPowerName}` : ''}` : ''}${r.weaponName !== 'Fists' && r.weaponName !== r.powerName ? ` · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}` : r.powerName ? '' : ` · ${r.weaponName}`}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.teamLeaderName ? ` · Team ${r.teamLeaderName}` : ''}`
+                                  ? `${getThemeLocationLabel(page.arenaThemeId, r.location)}${!r.partnerMonsterElement && r.powerName ? ` · ${r.powerName}${r.secondaryPowerName ? ` + ${r.secondaryPowerName}` : ''}` : ''}${!r.partnerMonsterElement && r.weaponName !== 'Fists' && r.weaponName !== r.powerName ? ` · ${r.weaponName}${r.weaponPoisoned ? ' (Poisoned)' : ''}` : r.partnerMonsterElement || r.powerName ? '' : ` · ${r.weaponName}`}${r.hasWaterFilter ? ' · Water Filter' : ''}${r.teamLeaderName ? ` · Team ${r.teamLeaderName}` : ''}`
                                   : r.thingUntracked
                                   ? `Escaped Thing · No longer tracked as a tribute`
                                   : r.isAssimilatedThing

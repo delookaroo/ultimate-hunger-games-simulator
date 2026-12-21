@@ -401,9 +401,9 @@ export const EXPANSION_WAVE_2_BIOMES: BuiltMegaBiome[] = [
   buildMegaBiome({
     id: 'monster_tamer',
     name: 'Monster-Tamer Wilderness',
-    tagline: 'Starter Sanctuary, 48 dark original monsters & lethal monster duels',
+    tagline: '96 dark monsters, 6-slot squads, 12 Legendaries, Blood-Pit Gyms & lethal duels',
     description:
-      'A bleak, blood-soaked archipelago of containment kennels, storm-cracked routes, and ruined Champion battle-courts where every tribute bonds with a ferocious starter monster—and losing a duel means your opponent’s beast comes for you next.',
+      'A bleak, blood-soaked archipelago of containment kennels, storm-cracked routes, and Blood-Pit Gym courts where tributes bond with a starter, hunt and capture up to 6 monsters with tiered orbs, ambush Rocketeer poachers, and challenge lethal Wardens—where losing your final monster means the victor’s beast comes for you next.',
     backdrop: 'elven_canopy',
     accentHex: '#EF4444',
     accent2Hex: '#3B82F6',
@@ -425,8 +425,8 @@ export const EXPANSION_WAVE_2_BIOMES: BuiltMegaBiome[] = [
       scavengeWeaponSpot: 'beside a fractured mutagenic catalyst pedestal',
       craftingNote: 'Bitter-Root Combat Salves & reinforced Tether-Snare harnesses',
     },
-    randomEncounterMultiplier: 1.3,
-    predatorEncounterWeightMultiplier: 1.35,
+    randomEncounterMultiplier: 2.5,
+    predatorEncounterWeightMultiplier: 1.5,
     weatherMultipliers: { ...STD_WEATHER, thunderstorm: 1.5, rain: 1.25 },
     scarcity: { ...STD_SCARCITY, forageFindMult: 1.35 },
     huntingGame: {
@@ -452,8 +452,8 @@ export const EXPANSION_WAVE_2_BIOMES: BuiltMegaBiome[] = [
       craftingItemName: 'Bitter-Root Vital Salve',
       craftingPerk: 'heal_boost',
       craftingLogDesc: 'patching up both tamer and scarred monster after bloody duels',
-      twistTitle: 'Starter Sanctuary, 48 Dark Monsters & Lethal Duels',
-      twistSummary: 'Every tribute selects a starter from 48 original dark monsters weighted by their stats and traits. Monsters fight all battles with unique stats, elements, and tribute synergies—and when a monster dies, the winner’s beast kills its defeated tamer too.',
+      twistTitle: '96 Dark Monsters, 6-Slot Squads, 12 Legendaries & Blood-Pit Gyms',
+      twistSummary: 'Every tribute picks a starter from Common/Uncommon species weighted by stats, traits & type affinity, then hunts wild monsters across 96 original species (including 12 conditional Legendaries) with 3 tiers of Capture Orbs, up to 6 monsters per belt, nightly orb revival, 4 Blood-Pit Gym Leaders (3–6 monsters), Rocketeer ambushes, loyalty/mutiny, and lethal monster-vs-monster duels.',
       environmentalTwistOdds: 0.25,
       environmentalTwistKind: 'mist_cloak',
       environmentalTwistText: 'A fractured Mutagen Pillar pulses above the Stadium, supercharging feral elemental instincts across every route.',

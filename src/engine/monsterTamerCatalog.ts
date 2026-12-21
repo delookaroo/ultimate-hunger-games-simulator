@@ -1,4 +1,33 @@
-import { Courage, Morality, TributeState } from './types';
+import { Courage, LocationId, Morality, TributeState, WeatherType } from './types';
+import {
+  BASE_SPECIES_ENRICHMENT,
+  ELEMENT_MOVE_POOLS,
+  ELEMENT_TRIBUTE_AFFINITIES,
+  EXPANSION_MONSTER_SPECIES,
+  LegendarySpawnCondition,
+  MONSTER_RARITIES,
+  MonsterMoveDef,
+  MonsterRarity,
+  MoveEffectKind,
+  RARITY_CATCH_DIFFICULTY,
+  RARITY_POWER_MULTIPLIER,
+  SHARED_MOVE_POOL,
+} from './monsterTamerExpansionData';
+
+export {
+  ELEMENT_MOVE_POOLS,
+  ELEMENT_TRIBUTE_AFFINITIES,
+  MONSTER_RARITIES,
+  RARITY_CATCH_DIFFICULTY,
+  RARITY_POWER_MULTIPLIER,
+  SHARED_MOVE_POOL,
+};
+export type {
+  LegendarySpawnCondition,
+  MonsterMoveDef,
+  MonsterRarity,
+  MoveEffectKind,
+};
 
 export type MonsterElement =
   | 'Pyroclast'
@@ -42,7 +71,7 @@ export interface MonsterMechanicDef {
   tributeEffect: string;
 }
 
-export interface DarkMonsterSpecies {
+export interface BaseDarkMonsterSpecies {
   id: string;
   name: string;
   stage2Name: string;
@@ -67,6 +96,16 @@ export interface DarkMonsterSpecies {
     courageBias?: Courage;
   };
   selectionBlurb: string;
+}
+
+export interface DarkMonsterSpecies extends BaseDarkMonsterSpecies {
+  rarity: MonsterRarity;
+  maxStage: 1 | 2 | 3;
+  secondaryElement?: MonsterElement;
+  preferredLocations: LocationId[];
+  preferredWeathers?: WeatherType[];
+  sharedMoveIds: string[];
+  legendaryCondition?: LegendarySpawnCondition;
 }
 
 export const MONSTER_ELEMENTS: MonsterElement[] = [
@@ -201,9 +240,9 @@ export const MONSTER_MECHANICS: Record<MonsterMechanicId, MonsterMechanicDef> = 
   },
 };
 
-export const DARK_MONSTER_CATALOG: DarkMonsterSpecies[] = [
+const BASE_DARK_MONSTER_CATALOG: BaseDarkMonsterSpecies[] = [
   // =========================================================================
-  // 1. PYROCLAST (4 species)
+  // 1. PYROCLAST (4 base species + 4 expansion = 8 total)
   // =========================================================================
   {
     id: 'cinderjaw',
@@ -1163,8 +1202,34 @@ export const DARK_MONSTER_CATALOG: DarkMonsterSpecies[] = [
   },
 ];
 
+export const DARK_MONSTER_CATALOG: DarkMonsterSpecies[] = [
+  ...BASE_DARK_MONSTER_CATALOG.map((base): DarkMonsterSpecies => {
+    const enrich = BASE_SPECIES_ENRICHMENT[base.id] ?? {
+      rarity: 'Common' as MonsterRarity,
+      maxStage: 3 as const,
+      preferredLocations: ['forest', 'field'] as LocationId[],
+      sharedMoveIds: ['tendon_rip', 'throat_clamp'],
+    };
+    return {
+      ...base,
+      rarity: enrich.rarity,
+      maxStage: enrich.maxStage,
+      secondaryElement: enrich.secondaryElement,
+      preferredLocations: enrich.preferredLocations,
+      preferredWeathers: enrich.preferredWeathers,
+      sharedMoveIds: enrich.sharedMoveIds,
+      legendaryCondition: enrich.legendaryCondition,
+    };
+  }),
+  ...EXPANSION_MONSTER_SPECIES,
+];
+
 const MONSTER_BY_ID: Record<string, DarkMonsterSpecies> = Object.fromEntries(
   DARK_MONSTER_CATALOG.map((m) => [m.id, m])
+);
+
+export const LEGENDARY_MONSTERS: DarkMonsterSpecies[] = DARK_MONSTER_CATALOG.filter(
+  (m) => m.rarity === 'Legendary'
 );
 
 export function getMonsterById(id?: string | null): DarkMonsterSpecies | null {
@@ -1173,15 +1238,27 @@ export function getMonsterById(id?: string | null): DarkMonsterSpecies | null {
 }
 
 export function getMonsterStageName(species: DarkMonsterSpecies, stage: number): string {
-  if (stage >= 3) return species.stage3Name;
-  if (stage === 2) return species.stage2Name;
+  const clamped = Math.min(species.maxStage, Math.max(1, stage));
+  if (clamped >= 3) return species.stage3Name;
+  if (clamped === 2) return species.stage2Name;
   return species.name;
 }
 
-export function getMonsterStageLabel(stage: number): string {
-  if (stage >= 3) return 'Stage 3 Apex';
-  if (stage === 2) return 'Stage 2 Evolved';
-  return 'Stage 1 Starter';
+export function getMonsterStageLabel(stage: number, maxStage: number = 3): string {
+  if (maxStage <= 1) return 'Single-Form';
+  if (stage >= 3) return 'Stage 3 Final';
+  if (stage === 2) return maxStage === 2 ? 'Stage 2 Final' : 'Stage 2 Evolved';
+  return 'Stage 1 Base';
+}
+
+export function getEvolutionLineLabel(species: DarkMonsterSpecies): string {
+  if (species.maxStage <= 1) {
+    return `${species.name} (No Evolution)`;
+  }
+  if (species.maxStage === 2) {
+    return `${species.name} → ${species.stage2Name}`;
+  }
+  return `${species.name} → ${species.stage2Name} → ${species.stage3Name}`;
 }
 
 export function getElementMatchup(
@@ -1197,50 +1274,326 @@ export function getElementMatchup(
   return 'neutral';
 }
 
+/**
+ * Dual-type matchup evaluation: checks attacker's primary & secondary elements
+ * against defender's primary & secondary elements, returning a net effectiveness multiplier.
+ */
+export function getDualElementMatchup(
+  atkPrimary: MonsterElement,
+  atkSecondary: MonsterElement | undefined,
+  defPrimary: MonsterElement,
+  defSecondary: MonsterElement | undefined
+): {
+  multiplier: number;
+  label: 'super_effective' | 'resisted' | 'neutral';
+  bestAttackElement: MonsterElement;
+} {
+  const atkTypes: MonsterElement[] = atkSecondary ? [atkPrimary, atkSecondary] : [atkPrimary];
+  const defTypes: MonsterElement[] = defSecondary ? [defPrimary, defSecondary] : [defPrimary];
+
+  let bestMult = 0;
+  let bestEl: MonsterElement = atkPrimary;
+
+  for (const aEl of atkTypes) {
+    let mult = 1.0;
+    for (const dEl of defTypes) {
+      const m = getElementMatchup(aEl, dEl);
+      if (m === 'super_effective') mult *= 1.32;
+      else if (m === 'resisted') mult *= 0.78;
+    }
+    if (mult > bestMult) {
+      bestMult = mult;
+      bestEl = aEl;
+    }
+  }
+
+  const label: 'super_effective' | 'resisted' | 'neutral' =
+    bestMult >= 1.18 ? 'super_effective' : bestMult <= 0.88 ? 'resisted' : 'neutral';
+  return { multiplier: bestMult, label, bestAttackElement: bestEl };
+}
+
+/**
+ * Tribute Stat & Trait Affinity for commanding/training a monster's element(s).
+ * Tributes whose stats/morality/courage align with an element train faster, maintain
+ * higher loyalty, and get a real command bonus in battle.
+ */
+export function getTributeElementAffinity(
+  tribute: Pick<TributeState, 'str' | 'dex' | 'int' | 'cha' | 'morality' | 'courage'>,
+  primary: MonsterElement,
+  secondary?: MonsterElement
+): {
+  score: number; // -2 .. +6
+  combatBonus: number;
+  xpMultiplier: number;
+  loyaltyBonus: number;
+  tierLabel: 'Master Affinity' | 'Strong Affinity' | 'Neutral' | 'Clashing';
+} {
+  const evalOne = (el: MonsterElement): number => {
+    const aff = ELEMENT_TRIBUTE_AFFINITIES[el];
+    let s = 0;
+    for (const statKey of aff.favoredStats) {
+      const val = tribute[statKey];
+      // Stats are 0..4 in setup (or scaled up in some variants); handle both 0..4 and 0..10 gracefully
+      const highThresh = val > 4 ? 7 : 3;
+      const midThresh = val > 4 ? 5 : 2;
+      if (val >= highThresh) s += 1.6;
+      else if (val >= midThresh) s += 0.6;
+      else s -= 0.4;
+    }
+    if (aff.favoredMorality) {
+      if (tribute.morality === aff.favoredMorality) s += 1.4;
+      else if (
+        (aff.favoredMorality === 'good' && tribute.morality === 'evil') ||
+        (aff.favoredMorality === 'evil' && tribute.morality === 'good')
+      ) {
+        s -= 0.9;
+      }
+    }
+    if (aff.favoredCourage) {
+      if (tribute.courage === aff.favoredCourage) s += 1.1;
+      else if (aff.favoredCourage === 'brave' && tribute.courage === 'cowardly') {
+        s -= 0.7;
+      }
+    }
+    return s;
+  };
+
+  const score = secondary ? Math.max(evalOne(primary), evalOne(secondary) * 0.9) : evalOne(primary);
+  const clamped = Math.max(-2, Math.min(5.5, score));
+  const tierLabel =
+    clamped >= 3.2
+      ? 'Master Affinity'
+      : clamped >= 1.5
+      ? 'Strong Affinity'
+      : clamped <= -0.5
+      ? 'Clashing'
+      : 'Neutral';
+
+  return {
+    score: clamped,
+    combatBonus: clamped >= 3.2 ? 1.5 : clamped >= 1.5 ? 0.75 : clamped <= -0.5 ? -0.6 : 0,
+    xpMultiplier: clamped >= 3.2 ? 1.28 : clamped >= 1.5 ? 1.14 : clamped <= -0.5 ? 0.88 : 1.0,
+    loyaltyBonus: clamped >= 3.2 ? 14 : clamped >= 1.5 ? 7 : clamped <= -0.5 ? -10 : 0,
+    tierLabel,
+  };
+}
+
+/**
+ * Elemental Weather Resonance bonus: matching weather empowers specific monster types.
+ */
+export function getWeatherElementResonance(
+  weather: WeatherType | undefined,
+  primary: MonsterElement,
+  secondary?: MonsterElement
+): { bonus: number; note: string | null } {
+  if (!weather || weather === 'clear') return { bonus: 0, note: null };
+  const types: MonsterElement[] = secondary ? [primary, secondary] : [primary];
+  const has = (el: MonsterElement) => types.includes(el);
+
+  if (weather === 'thunderstorm') {
+    if (has('Volt-Wraith') || has('Tempest') || has('Abyssal')) {
+      return { bonus: 1.4, note: 'supercharged by the thunderstorm' };
+    }
+    if (has('Pyroclast')) return { bonus: -0.7, note: 'dampened by the storm' };
+  } else if (weather === 'rain') {
+    if (has('Abyssal') || has('Verdant') || has('Blight')) {
+      return { bonus: 1.1, note: 'empowered by the downpour' };
+    }
+    if (has('Pyroclast')) return { bonus: -0.8, note: 'hissing weakly in the rain' };
+  } else if (weather === 'heatwave') {
+    if (has('Pyroclast') || has('Astral')) {
+      return { bonus: 1.4, note: 'blazing in the scorching heatwave' };
+    }
+    if (has('Frostbite')) return { bonus: -1.0, note: 'melting in the heatwave' };
+  } else if (weather === 'freezing') {
+    if (has('Frostbite') || has('Ossuary')) {
+      return { bonus: 1.4, note: 'empowered by the freezing cold' };
+    }
+    if (has('Verdant') || has('Blight')) return { bonus: -0.8, note: 'sluggish in the frost' };
+  } else if (weather === 'fog') {
+    if (has('Umbral') || has('Blight') || has('Ossuary')) {
+      return { bonus: 1.2, note: 'cloaked in the eerie fog' };
+    }
+  } else if (weather === 'blood_moon') {
+    if (has('Sanguine') || has('Umbral') || has('Astral')) {
+      return { bonus: 1.7, note: 'frenzied beneath the Blood Moon' };
+    }
+  }
+  return { bonus: 0, note: null };
+}
+
+/**
+ * Sector Habitat Resonance bonus: fighting in a preferred territory gives a home-turf edge.
+ */
+export function getSectorElementResonance(
+  location: LocationId | undefined,
+  species: DarkMonsterSpecies
+): number {
+  if (!location) return 0;
+  return species.preferredLocations.includes(location) ? 0.7 : 0;
+}
+
+/**
+ * Returns the full learnable move pool for a species (elemental + shared + unique signature).
+ */
+export function getSpeciesMovePool(species: DarkMonsterSpecies): MonsterMoveDef[] {
+  const primaryPool = ELEMENT_MOVE_POOLS[species.element] ?? [];
+  const secondaryPool = species.secondaryElement
+    ? (ELEMENT_MOVE_POOLS[species.secondaryElement] ?? []).slice(0, 2)
+    : [];
+  const sharedPool = species.sharedMoveIds
+    .map((id) => SHARED_MOVE_POOL[id])
+    .filter((m): m is MonsterMoveDef => Boolean(m));
+  const uniqueMove: MonsterMoveDef = {
+    id: `sig_${species.id}`,
+    name: species.signatureMove,
+    scope: 'unique',
+    element: species.element,
+    power: species.rarity === 'Legendary' ? 10 : species.rarity === 'Apex' ? 9 : 8,
+    minLevel: species.rarity === 'Legendary' || species.rarity === 'Apex' ? 1 : 4,
+    verb: species.attackVerb,
+  };
+  return [...primaryPool, ...secondaryPool, ...sharedPool, uniqueMove];
+}
+
+/**
+ * Initial known moves when a monster is bonded or captured at a given level & stage.
+ */
+export function getInitialMovesForSpecies(
+  species: DarkMonsterSpecies,
+  level: number,
+  stage: number
+): string[] {
+  const pool = getSpeciesMovePool(species);
+  const eligible = pool.filter((m) => m.minLevel <= level || (m.scope === 'unique' && stage >= 2));
+  // Always ensure at least the tier-1 elemental move + shared or signature move
+  const picked: string[] = [];
+  const pushUnique = (name: string) => {
+    if (!picked.includes(name)) picked.push(name);
+  };
+  if (species.rarity === 'Legendary' || species.rarity === 'Apex' || stage >= 2) {
+    pushUnique(species.signatureMove);
+  }
+  const sorted = [...eligible].sort((a, b) => b.power - a.power);
+  for (const m of sorted) {
+    if (picked.length >= 4) break;
+    pushUnique(m.name);
+  }
+  if (picked.length === 0 && pool.length > 0) {
+    pushUnique(pool[0].name);
+  }
+  if (picked.length < 2 && species.sharedMoveIds.length > 0) {
+    const sh = SHARED_MOVE_POOL[species.sharedMoveIds[0]];
+    if (sh) pushUnique(sh.name);
+  }
+  return picked.slice(0, 4);
+}
+
+/**
+ * Computes any newly learned moves after leveling up or evolving, updating the 4-move list.
+ */
+export function learnNewMovesForMonster(
+  species: DarkMonsterSpecies,
+  newLevel: number,
+  newStage: number,
+  currentMoves: string[]
+): { moves: string[]; newlyLearned: string[] } {
+  const pool = getSpeciesMovePool(species);
+  const moves = [...currentMoves];
+  const newlyLearned: string[] = [];
+
+  const unlocked = pool.filter((m) => {
+    if (moves.includes(m.name)) return false;
+    if (m.scope === 'unique') {
+      return newStage >= 2 || newLevel >= m.minLevel;
+    }
+    return newLevel >= m.minLevel;
+  });
+
+  // Prioritize unique signature move, then highest power newly unlocked move
+  unlocked.sort((a, b) => {
+    if (a.scope === 'unique' && b.scope !== 'unique') return -1;
+    if (b.scope === 'unique' && a.scope !== 'unique') return 1;
+    return b.power - a.power;
+  });
+
+  for (const move of unlocked) {
+    if (moves.length < 4) {
+      moves.push(move.name);
+      newlyLearned.push(move.name);
+    } else {
+      // Replace weakest non-signature move if new move is stronger
+      let weakestIdx = -1;
+      let weakestPower = move.power;
+      for (let i = 0; i < moves.length; i++) {
+        if (moves[i] === species.signatureMove) continue;
+        const found = pool.find((p) => p.name === moves[i]);
+        const pwr = found?.power ?? 4;
+        if (pwr < weakestPower) {
+          weakestPower = pwr;
+          weakestIdx = i;
+        }
+      }
+      if (weakestIdx >= 0) {
+        moves[weakestIdx] = move.name;
+        newlyLearned.push(move.name);
+      }
+    }
+    if (newlyLearned.length >= 1) break; // Learn at most 1 new move per milestone for crisp logs
+  }
+
+  return { moves, newlyLearned };
+}
+
 export function pickStarterMonsterForTribute(
   tribute: TributeState,
   usedIds: Set<string>,
   rng: () => number
 ): { species: DarkMonsterSpecies; reason: string } {
-  const scored = DARK_MONSTER_CATALOG.map((m) => {
-    let score = 4.0; // Base weight so every species remains possible
-    score += (tribute.str - 5) * m.statWeights.str * 0.65;
-    score += (tribute.dex - 5) * m.statWeights.dex * 0.65;
-    score += (tribute.int - 5) * m.statWeights.int * 0.65;
-    score += (tribute.cha - 5) * m.statWeights.cha * 0.65;
+  // Starters come exclusively from Common & Uncommon species (Rare/Apex/Legendary must be hunted in the wild!)
+  const starterPool = DARK_MONSTER_CATALOG.filter(
+    (m) => m.rarity === 'Common' || m.rarity === 'Uncommon'
+  );
+
+  const scored = starterPool.map((m) => {
+    let score = 4.0;
+    const aff = getTributeElementAffinity(tribute, m.element, m.secondaryElement);
+    score += aff.score * 1.15;
+    score += (tribute.str - 2) * m.statWeights.str * 0.75;
+    score += (tribute.dex - 2) * m.statWeights.dex * 0.75;
+    score += (tribute.int - 2) * m.statWeights.int * 0.75;
+    score += (tribute.cha - 2) * m.statWeights.cha * 0.75;
 
     if (m.statWeights.moralityBias && tribute.morality === m.statWeights.moralityBias) {
-      score += 3.2;
+      score += 2.8;
     }
     if (m.statWeights.courageBias && tribute.courage === m.statWeights.courageBias) {
-      score += 2.6;
+      score += 2.2;
     }
-    // Soft uniqueness bonus so rosters showcase a huge variety of the 48 species
     if (!usedIds.has(m.id)) {
       score += 4.5;
     } else {
       score *= 0.28;
     }
 
-    // Controlled randomness so stats/traits clearly steer picks without becoming rigid
-    const jitter = rng() * 6.5;
-    return { species: m, total: Math.max(0.5, score) + jitter };
+    const jitter = rng() * 6.0;
+    return { species: m, total: Math.max(0.5, score) + jitter, aff };
   });
 
   scored.sort((a, b) => b.total - a.total);
   const topPool = scored.slice(0, Math.min(5, scored.length));
   const sum = topPool.reduce((acc, item) => acc + item.total, 0);
   let roll = rng() * sum;
-  let picked = topPool[0].species;
+  let pickedEntry = topPool[0];
   for (const cand of topPool) {
     roll -= cand.total;
     if (roll <= 0) {
-      picked = cand.species;
+      pickedEntry = cand;
       break;
     }
   }
+  const picked = pickedEntry.species;
 
-  // Build concise human-readable reason showing how stats/traits influenced the bond
   const reasons: string[] = [];
   const topStat = (
     [
@@ -1250,11 +1603,14 @@ export function pickStarterMonsterForTribute(
       { key: 'CHA', val: tribute.cha, w: picked.statWeights.cha },
     ] as const
   )
-    .filter((s) => s.w >= 2 && s.val >= 6)
+    .filter((s) => s.w >= 2 && s.val >= 3)
     .sort((a, b) => b.val * b.w - a.val * a.w)[0];
 
   if (topStat) {
     reasons.push(`high ${topStat.key} (${topStat.val})`);
+  }
+  if (pickedEntry.aff.tierLabel === 'Master Affinity' || pickedEntry.aff.tierLabel === 'Strong Affinity') {
+    reasons.push(`${picked.element} affinity`);
   }
   if (picked.statWeights.moralityBias && tribute.morality === picked.statWeights.moralityBias) {
     reasons.push(`${tribute.morality} alignment`);
@@ -1272,16 +1628,44 @@ export function pickStarterMonsterForTribute(
 }
 
 /**
- * Returns the tribute's active dark monster species + current display name + stage.
+ * Returns the tribute's active lead dark monster species + current display name + stage + level.
  */
 export function getTributeMonsterContext(t: TributeState): {
   species: DarkMonsterSpecies | null;
   displayName: string;
   stage: number;
+  level: number;
   element: MonsterElement | null;
+  secondaryElement?: MonsterElement;
   mechanic: MonsterMechanicDef | null;
+  partyAliveCount: number;
+  partyTotalCount: number;
+  corrupted: boolean;
+  loyalty: number;
 } {
   const bs = t.biomeState;
+  const party = bs?.monsterParty;
+  if (party && party.length > 0) {
+    const lead = party.find((m) => m.alive) ?? party[0];
+    const species = getMonsterById(lead.speciesId);
+    const aliveCount = party.filter((m) => m.alive).length;
+    if (species) {
+      return {
+        species,
+        displayName: getMonsterStageName(species, lead.stage),
+        stage: lead.stage,
+        level: lead.level,
+        element: species.element,
+        secondaryElement: species.secondaryElement,
+        mechanic: MONSTER_MECHANICS[species.mechanicId],
+        partyAliveCount: aliveCount,
+        partyTotalCount: party.length,
+        corrupted: Boolean(lead.corrupted),
+        loyalty: lead.loyalty,
+      };
+    }
+  }
+
   const stage = bs?.partnerStage ?? 1;
   const species = getMonsterById(bs?.partnerMonsterId);
   if (species) {
@@ -1289,41 +1673,98 @@ export function getTributeMonsterContext(t: TributeState): {
       species,
       displayName: getMonsterStageName(species, stage),
       stage,
+      level: 1,
       element: species.element,
+      secondaryElement: species.secondaryElement,
       mechanic: MONSTER_MECHANICS[species.mechanicId],
+      partyAliveCount: 1,
+      partyTotalCount: 1,
+      corrupted: false,
+      loyalty: 80,
     };
   }
   return {
     species: null,
     displayName: bs?.partnerMonster ?? 'Wild Companion',
     stage,
+    level: 1,
     element: null,
     mechanic: null,
+    partyAliveCount: 0,
+    partyTotalCount: 0,
+    corrupted: false,
+    loyalty: 75,
   };
 }
 
 /**
- * Monster-driven base combat score contribution in Monster-Tamer Wilderness.
- * Factors monster ATK/DEF/SPD/SPEC, evolution Stage 1->3, and tamer tactical leadership (INT/CHA).
+ * Monster-driven combat rating for a single tribute's standing party in Monster-Tamer Wilderness.
+ * Factors lead + backup squad depth, species rarity, level (1..20), evolution stage,
+ * tribute element affinity, Blood Badges, Shadow Mutagen corruption, weather & sector resonance.
  */
-export function getMonsterCombatRating(t: TributeState): number {
+export function getMonsterCombatRating(
+  t: TributeState,
+  weather?: WeatherType
+): number {
   const ctx = getTributeMonsterContext(t);
   if (!ctx.species) return 0;
-  const { atk, def, spd, spec } = ctx.species.stats;
-  const stageBonus = ctx.stage >= 3 ? 4.2 : ctx.stage === 2 ? 2.1 : 0;
-  const statAvg = atk * 0.34 + spec * 0.30 + def * 0.20 + spd * 0.16;
-  // Tamer's command skill (INT/CHA) subtly amplifies monster coordination
-  const tamerCommand = (t.int * 0.14 + t.cha * 0.10);
-  let passiveBonus = 0;
-  if (ctx.species.mechanicId === 'chitin_aegis') passiveBonus += 0.9;
-  if (ctx.species.mechanicId === 'volt_overcharge') passiveBonus += 0.8;
-  if (ctx.species.mechanicId === 'predator_cloak') passiveBonus += 0.7;
-  if (ctx.species.mechanicId === 'apex_command') passiveBonus += 0.8;
-  return statAvg * 0.85 + stageBonus + tamerCommand + passiveBonus;
+
+  const party = t.biomeState?.monsterParty;
+  const standing = party && party.length > 0 ? party.filter((m) => m.alive) : [];
+
+  const calcOne = (
+    species: DarkMonsterSpecies,
+    stage: number,
+    level: number,
+    corrupted: boolean,
+    loyalty: number
+  ): number => {
+    const { atk, def, spd, spec } = species.stats;
+    const rarityMult = RARITY_POWER_MULTIPLIER[species.rarity] ?? 1.0;
+    const stageBonus = stage >= 3 ? 3.8 : stage === 2 ? 1.9 : 0;
+    const levelBonus = (Math.max(1, level) - 1) * 0.42;
+    const statAvg = (atk * 0.34 + spec * 0.30 + def * 0.20 + spd * 0.16) * rarityMult;
+    const aff = getTributeElementAffinity(t, species.element, species.secondaryElement);
+    const weatherRes = getWeatherElementResonance(weather, species.element, species.secondaryElement);
+    const sectorRes = getSectorElementResonance(t.location, species);
+    const corruptBonus = corrupted ? 1.85 : 0;
+    const loyaltyPenalty = loyalty < 35 ? -1.4 : loyalty < 55 ? -0.5 : 0;
+    let passiveBonus = 0;
+    if (species.mechanicId === 'chitin_aegis') passiveBonus += 0.9;
+    if (species.mechanicId === 'volt_overcharge') passiveBonus += 0.8;
+    if (species.mechanicId === 'predator_cloak') passiveBonus += 0.7;
+    if (species.mechanicId === 'apex_command') passiveBonus += 0.9;
+    return Math.max(
+      1,
+      statAvg * 0.82 +
+        stageBonus +
+        levelBonus +
+        aff.combatBonus +
+        weatherRes.bonus +
+        sectorRes +
+        corruptBonus +
+        loyaltyPenalty +
+        passiveBonus
+    );
+  };
+
+  const leadPower = calcOne(ctx.species, ctx.stage, ctx.level, ctx.corrupted, ctx.loyalty);
+  // Squad depth: each additional standing monster adds meaningful staying power (up to 6 monsters!)
+  let backupPower = 0;
+  if (standing.length > 1) {
+    for (let i = 1; i < standing.length; i++) {
+      const sp = getMonsterById(standing[i].speciesId);
+      if (!sp) continue;
+      backupPower += calcOne(sp, standing[i].stage, standing[i].level, Boolean(standing[i].corrupted), standing[i].loyalty) * 0.36;
+    }
+  }
+  const badgeBonus = (t.biomeState?.bloodBadges?.length ?? 0) * 0.85;
+  const tamerCommand = t.int * 0.25 + t.cha * 0.2;
+  return leadPower + backupPower + badgeBonus + tamerCommand;
 }
 
 /**
- * Head-to-head Monster-vs-Monster matchup bonus (elemental effectiveness + stat edge).
+ * Head-to-head Monster-vs-Monster matchup bonus (dual-type effectiveness + stat edge).
  */
 export function getMonsterMatchupBonus(attacker: TributeState, defender: TributeState): number {
   const aCtx = getTributeMonsterContext(attacker);
@@ -1331,14 +1772,22 @@ export function getMonsterMatchupBonus(attacker: TributeState, defender: Tribute
   if (!aCtx.species || !dCtx.species) return 0;
 
   let bonus = 0;
-  const matchup = getElementMatchup(aCtx.species.element, dCtx.species.element);
-  if (matchup === 'super_effective') {
-    bonus += 2.6;
-  } else if (matchup === 'resisted') {
-    bonus -= 1.8;
+  const matchup = getDualElementMatchup(
+    aCtx.species.element,
+    aCtx.species.secondaryElement,
+    dCtx.species.element,
+    dCtx.species.secondaryElement
+  );
+  if (matchup.multiplier >= 1.5) {
+    bonus += 3.6; // Double super-effective against dual-type!
+  } else if (matchup.label === 'super_effective') {
+    bonus += 2.4;
+  } else if (matchup.multiplier <= 0.65) {
+    bonus -= 2.5;
+  } else if (matchup.label === 'resisted') {
+    bonus -= 1.6;
   }
 
-  // Speed initiative & burst penetration edge
   if (aCtx.species.stats.spd >= dCtx.species.stats.spd + 3) {
     bonus += 0.7;
   }

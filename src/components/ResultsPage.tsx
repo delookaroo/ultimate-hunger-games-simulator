@@ -30,6 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import { BannerPreviewByKey } from './PhaseBannerVisual';
+import { KaijuIcon, MonsterElementIcon, getElementVisual } from './MonsterAndKaijuIcons';
 import { useBannerExpanded } from '../engine/bannerStyle';
 import { downloadChronicleTxt } from '../engine/chronicleExport';
 import {
@@ -586,12 +587,89 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
         </div>
         {page.godzillaEpilogueText && (
           <div className="px-6 py-4 bg-[#0B1220] border-t border-[#38BDF8]/30 flex items-start gap-3">
-            <span className="px-2 py-0.5 rounded bg-[#0284C7]/25 border border-[#38BDF8]/50 text-[10px] font-mono font-bold uppercase tracking-wider text-[#7DD3FC] shrink-0 mt-0.5">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0284C7]/25 border border-[#38BDF8]/50 text-[10px] font-mono font-bold uppercase tracking-wider text-[#7DD3FC] shrink-0 mt-0.5">
+              <KaijuIcon className="w-3.5 h-3.5" />
               Kaiju Epilogue
             </span>
             <p className="text-xs sm:text-sm text-[#CBD5E1] leading-relaxed">
               {page.godzillaEpilogueText}
             </p>
+          </div>
+        )}
+        {page.arenaThemeId === 'monster_tamer' && victorSnapshots.length > 0 && (
+          <div className="px-6 py-4 bg-[#120F16] border-t border-[#EF4444]/40 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-[#EF4444]/20 border border-[#EF4444]/55 text-[10px] font-mono font-bold uppercase tracking-wider text-[#FCA5A5]">
+                  <MonsterElementIcon element={victorSnapshots[0]?.partnerMonsterElement ?? 'Pyroclast'} className="w-3.5 h-3.5" />
+                  Champion Tamer Hall of Fame
+                </span>
+                <span className="text-xs font-semibold text-[#F8FAFC]">
+                  {victorSnapshots.map((v) => v.name).join(' & ')}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-[#CBD5E1]">
+                <span>
+                  Wild Caught: <strong className="text-[#F8FAFC]">{victorSnapshots.reduce((s, v) => s + (v.wildMonstersCaught ?? 0), 0)}</strong>
+                </span>
+                <span>
+                  Blood Badges: <strong className="text-[#FCA5A5]">{victorSnapshots.reduce((s, v) => s + (v.bloodBadges?.length ?? 0), 0)}</strong>
+                </span>
+                {victorSnapshots.some((v) => (v.legendariesCaught ?? 0) > 0) && (
+                  <span className="text-[#F5D76E] font-bold">
+                    Legendaries Claimed: {victorSnapshots.reduce((s, v) => s + (v.legendariesCaught ?? 0), 0)}
+                  </span>
+                )}
+                {victorSnapshots.some((v) => (v.rocketeersDefeated ?? 0) > 0) && (
+                  <span>
+                    Rocketeers Slain: <strong className="text-[#F8FAFC]">{victorSnapshots.reduce((s, v) => s + (v.rocketeersDefeated ?? 0), 0)}</strong>
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {victorSnapshots.flatMap((v) =>
+                (v.monsterParty ?? []).map((mon) => {
+                  const vis = getElementVisual(mon.element);
+                  const secVis = mon.secondaryElement ? getElementVisual(mon.secondaryElement) : null;
+                  return (
+                    <div
+                      key={`${v.id}_${mon.uid}`}
+                      className={`rounded-lg border px-3 py-2 flex items-center justify-between gap-2 ${
+                        mon.rarity === 'Legendary'
+                          ? 'bg-[#1A150B] border-[#D4AF37]/60'
+                          : 'bg-[#0F1419] border-[#2A3441]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-[#F8FAFC]">
+                          <span className={vis.textClass}>
+                            <MonsterElementIcon element={mon.element} className="w-3.5 h-3.5 shrink-0" />
+                          </span>
+                          {secVis && (
+                            <span className={secVis.textClass}>
+                              <MonsterElementIcon element={mon.secondaryElement!} className="w-3 h-3 shrink-0" />
+                            </span>
+                          )}
+                          <span className="truncate">{mon.name}</span>
+                          {mon.corrupted && (
+                            <span className="text-[9px] font-mono px-1 rounded bg-purple-500/20 text-purple-300 border border-purple-500/40">
+                              Shadow
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[10px] font-mono text-[#94A3B8] truncate">
+                          {mon.rarity} · {mon.element}{mon.secondaryElement ? `/${mon.secondaryElement}` : ''} · {mon.kills} KO{mon.kills === 1 ? '' : 's'}
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-mono font-bold text-[#F5D76E] shrink-0">
+                        Lv.{mon.level}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
         )}
         {page.blackestNightSummary && (

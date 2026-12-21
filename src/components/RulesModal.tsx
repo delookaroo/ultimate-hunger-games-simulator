@@ -21,11 +21,17 @@ import { ARMORS, ArenaThemeId, WEAPONS } from '../engine/types';
 import {
   DARK_MONSTER_CATALOG,
   ELEMENT_SUPER_EFFECTIVE,
+  ELEMENT_TRIBUTE_AFFINITIES,
   ELEMENT_WEAK_TO,
+  getEvolutionLineLabel,
   MONSTER_ELEMENTS,
   MONSTER_MECHANICS,
+  MONSTER_RARITIES,
   MonsterElement,
+  MonsterRarity,
 } from '../engine/monsterTamerCatalog';
+import { CAPTURE_ORB_DEFS, GYM_LEADERS } from '../engine/monsterTamerSystem';
+import { MonsterElementIcon, getElementVisual } from './MonsterAndKaijuIcons';
 import { AssetGalleryTab } from './AssetGalleryTab';
 
 interface RulesModalProps {
@@ -224,12 +230,22 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
   );
 
   const [monsterElementFilter, setMonsterElementFilter] = useState<'ALL' | MonsterElement>('ALL');
+  const [monsterRarityFilter, setMonsterRarityFilter] = useState<'ALL' | MonsterRarity>('ALL');
   const [monsterSearch, setMonsterSearch] = useState('');
 
   const filteredDarkMonsters = useMemo(() => {
     const q = monsterSearch.trim().toLowerCase();
     return DARK_MONSTER_CATALOG.filter((m) => {
-      if (monsterElementFilter !== 'ALL' && m.element !== monsterElementFilter) return false;
+      if (
+        monsterElementFilter !== 'ALL' &&
+        m.element !== monsterElementFilter &&
+        m.secondaryElement !== monsterElementFilter
+      ) {
+        return false;
+      }
+      if (monsterRarityFilter !== 'ALL' && m.rarity !== monsterRarityFilter) {
+        return false;
+      }
       if (!q) return true;
       const mech = MONSTER_MECHANICS[m.mechanicId];
       return (
@@ -238,11 +254,13 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
         m.stage3Name.toLowerCase().includes(q) ||
         m.epithet.toLowerCase().includes(q) ||
         m.element.toLowerCase().includes(q) ||
+        (m.secondaryElement?.toLowerCase().includes(q) ?? false) ||
+        m.rarity.toLowerCase().includes(q) ||
         m.signatureMove.toLowerCase().includes(q) ||
         mech.name.toLowerCase().includes(q)
       );
     });
-  }, [monsterElementFilter, monsterSearch]);
+  }, [monsterElementFilter, monsterRarityFilter, monsterSearch]);
 
   useEffect(() => {
     if (!open) return;
@@ -631,25 +649,49 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                 </div>
               )}
 
-              {/* Monster-Tamer Wilderness: Full 48-Species Dark Monster Compendium */}
+              {/* Monster-Tamer Wilderness: Full 96-Species Dark Monster Compendium + Gyms + Capture Orbs */}
               {selectedBiomeId === 'monster_tamer' && (
-                <div className="rounded-xl border border-[#EF4444]/40 bg-[#131920] p-4 space-y-3">
+                <div className="rounded-xl border border-[#EF4444]/40 bg-[#131920] p-4 space-y-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-sm font-bold text-[#FCA5A5]">
-                      <Flame className="w-4 h-4 text-[#EF4444] shrink-0" />
+                      <MonsterElementIcon element="Sanguine" className="w-4 h-4 text-[#F43F5E] shrink-0" />
                       <span>Dark Monster Compendium ({DARK_MONSTER_CATALOG.length} Original Species)</span>
                     </div>
                     <span className="text-[11px] font-mono tabular-nums text-[#94A3B8]">
-                      12 Elements · 12 Tribute Synergy Mechanics · Stage 1 → 2 → 3 Evolutions
+                      12 Elements · Dual-Types · 1/2/3-Stage Lines · 12 Conditional Legendaries
                     </span>
                   </div>
 
                   <p className="text-xs text-[#CBD5E1] leading-relaxed">
-                    Every tribute claims one starter from this 48-monster sanctuary based on their stats and traits.
-                    Monsters fight all arena battles directly—and if your monster dies in combat, the winning monster immediately kills you too.
+                    Every tribute starts with a Common/Uncommon starter weighted by stats, traits &amp; element affinity,
+                    and can carry up to <strong>6 monsters</strong> deployed one at a time. Wild monsters require <strong>3 tiers of Capture Orbs</strong> (stronger beasts break free and may flee); defeated tributes &amp; Syndicate Rocketeers are looted directly without orbs (keeping up to 6 strongest). Knocked-out monsters revive inside their orbs at the end of each Night—but if all of your standing monsters fall, the winner&apos;s beast kills you too.
                   </p>
 
-                  {/* Search & Element Filter Bar */}
+                  {/* Capture Orb Tiers & Blood-Pit Gym Leaders quick reference */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    <div className="rounded-lg bg-[#0F1419] border border-[#2A3441] p-3 space-y-1.5">
+                      <div className="text-[11px] font-bold text-[#F5D76E] uppercase tracking-wider">
+                        Capture Orb Tiers
+                      </div>
+                      {Object.values(CAPTURE_ORB_DEFS).map((orb) => (
+                        <div key={orb.tier} className="text-[10.5px] text-[#CBD5E1]">
+                          <strong className="text-[#F8FAFC]">{orb.name}</strong> ({orb.catchMultiplier}× catch): {orb.description}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="rounded-lg bg-[#0F1419] border border-[#2A3441] p-3 space-y-1.5">
+                      <div className="text-[11px] font-bold text-[#FCA5A5] uppercase tracking-wider">
+                        Blood-Pit Gym Leaders (3–6 Monsters)
+                      </div>
+                      {GYM_LEADERS.map((gym) => (
+                        <div key={gym.id} className="text-[10.5px] text-[#CBD5E1]">
+                          <strong className="text-[#F8FAFC]">{gym.name}</strong> ({gym.roster.length} monsters · {gym.location}) — <em>{gym.badgeName}</em>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Search, Rarity & Element Filter Bar */}
                   <div className="flex flex-col gap-2">
                     <div className="relative">
                       <Search className="w-3.5 h-3.5 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -657,10 +699,40 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                         type="text"
                         value={monsterSearch}
                         onChange={(e) => setMonsterSearch(e.target.value)}
-                        placeholder="Search monsters, evolutions, elements, moves, or passive mechanics..."
+                        placeholder="Search 96 monsters, evolutions, dual-types, rarities, moves, or passives..."
                         className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#0F1419] border border-[#2A3441] text-xs text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none focus:border-[#EF4444]/60"
                       />
                     </div>
+                    {/* Rarity filter pills */}
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setMonsterRarityFilter('ALL')}
+                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold border transition-colors cursor-pointer ${
+                          monsterRarityFilter === 'ALL'
+                            ? 'bg-[#D4AF37]/20 border-[#D4AF37]/60 text-[#F5D76E]'
+                            : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC]'
+                        }`}
+                      >
+                        All Rarities
+                      </button>
+                      {MONSTER_RARITIES.map((rar) => (
+                        <button
+                          key={rar}
+                          type="button"
+                          onClick={() => setMonsterRarityFilter(rar)}
+                          className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold border transition-colors cursor-pointer ${
+                            monsterRarityFilter === rar
+                              ? 'bg-[#D4AF37]/20 border-[#D4AF37]/60 text-[#F5D76E]'
+                              : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC]'
+                          }`}
+                        >
+                          {rar} ({DARK_MONSTER_CATALOG.filter((m) => m.rarity === rar).length})
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Element filter pills with unique SVG symbols & colors */}
                     <div className="flex flex-wrap gap-1.5">
                       <button
                         type="button"
@@ -671,34 +743,45 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                             : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC]'
                         }`}
                       >
-                        All ({DARK_MONSTER_CATALOG.length})
+                        All ({filteredDarkMonsters.length})
                       </button>
-                      {MONSTER_ELEMENTS.map((el) => (
-                        <button
-                          key={el}
-                          type="button"
-                          onClick={() => setMonsterElementFilter(el)}
-                          className={`px-2 py-1 rounded text-[10px] font-mono font-semibold border transition-colors cursor-pointer ${
-                            monsterElementFilter === el
-                              ? 'bg-[#EF4444]/20 border-[#EF4444]/60 text-[#FCA5A5]'
-                              : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC]'
-                          }`}
-                        >
-                          {el}
-                        </button>
-                      ))}
+                      {MONSTER_ELEMENTS.map((el) => {
+                        const vis = getElementVisual(el);
+                        const active = monsterElementFilter === el;
+                        return (
+                          <button
+                            key={el}
+                            type="button"
+                            onClick={() => setMonsterElementFilter(el)}
+                            className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[10px] font-mono font-semibold border transition-colors cursor-pointer ${
+                              active
+                                ? vis.pillClass
+                                : 'bg-[#0F1419] border-[#2A3441] text-[#94A3B8] hover:text-[#F8FAFC]'
+                            }`}
+                          >
+                            <MonsterElementIcon element={el} className="w-3 h-3" />
+                            <span>{el}</span>
+                          </button>
+                        );
+                      })}
                     </div>
 
                     {monsterElementFilter !== 'ALL' && (
-                      <div className="rounded-lg bg-[#0F1419] border border-[#2A3441] px-3 py-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
-                        <span className="text-[#6EE7B7]">
-                          <strong className="font-semibold">Super Effective vs:</strong>{' '}
-                          {ELEMENT_SUPER_EFFECTIVE[monsterElementFilter].join(', ')}
-                        </span>
-                        <span className="text-[#FCA5A5]">
-                          <strong className="font-semibold">Weak to:</strong>{' '}
-                          {ELEMENT_WEAK_TO[monsterElementFilter].join(', ')}
-                        </span>
+                      <div className="rounded-lg bg-[#0F1419] border border-[#2A3441] px-3 py-2 space-y-1 text-[11px]">
+                        <div className="flex flex-wrap gap-x-4 gap-y-1">
+                          <span className="text-[#6EE7B7]">
+                            <strong className="font-semibold">Super Effective vs:</strong>{' '}
+                            {ELEMENT_SUPER_EFFECTIVE[monsterElementFilter].join(', ')}
+                          </span>
+                          <span className="text-[#FCA5A5]">
+                            <strong className="font-semibold">Weak to:</strong>{' '}
+                            {ELEMENT_WEAK_TO[monsterElementFilter].join(', ')}
+                          </span>
+                        </div>
+                        <div className="text-[#93C5FD] text-[10.5px]">
+                          <strong className="font-semibold">Tribute Training Affinity:</strong>{' '}
+                          {ELEMENT_TRIBUTE_AFFINITIES[monsterElementFilter].summary}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -707,26 +790,54 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[28rem] overflow-y-auto pr-1">
                     {filteredDarkMonsters.map((m) => {
                       const mech = MONSTER_MECHANICS[m.mechanicId];
+                      const pVis = getElementVisual(m.element);
+                      const sVis = m.secondaryElement ? getElementVisual(m.secondaryElement) : null;
                       return (
                         <div
                           key={m.id}
-                          className="rounded-lg border border-[#2A3441] bg-[#0F1419] px-3 py-2.5 space-y-1.5"
+                          className={`rounded-lg border px-3 py-2.5 space-y-1.5 ${
+                            m.rarity === 'Legendary'
+                              ? 'border-[#D4AF37]/60 bg-[#17140D]'
+                              : 'border-[#2A3441] bg-[#0F1419]'
+                          }`}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <div className="text-xs font-bold text-[#F8FAFC]">
-                                {m.name}{' '}
-                                <span className="text-[10px] font-normal text-[#94A3B8]">
-                                  → {m.stage2Name} → {m.stage3Name}
+                              <div className="text-xs font-bold text-[#F8FAFC] flex flex-wrap items-center gap-1.5">
+                                <span>{m.name}</span>
+                                <span
+                                  className={`px-1.5 py-0.2 rounded text-[9px] font-mono font-bold border ${
+                                    m.rarity === 'Legendary'
+                                      ? 'bg-[#D4AF37]/20 border-[#D4AF37]/60 text-[#F5D76E]'
+                                      : m.rarity === 'Apex'
+                                      ? 'bg-purple-500/15 border-purple-500/45 text-purple-300'
+                                      : m.rarity === 'Rare'
+                                      ? 'bg-sky-500/15 border-sky-500/45 text-sky-300'
+                                      : 'bg-[#181F26] border-[#2A3441] text-[#94A3B8]'
+                                  }`}
+                                >
+                                  {m.rarity}
                                 </span>
                               </div>
                               <div className="text-[10px] font-mono text-[#94A3B8]">
+                                {getEvolutionLineLabel(m)}
+                              </div>
+                              <div className="text-[10px] text-[#94A3B8]">
                                 {m.epithet} · {m.archetype}
                               </div>
                             </div>
-                            <span className="px-1.5 py-0.5 rounded bg-[#EF4444]/15 border border-[#EF4444]/40 text-[10px] font-mono font-bold text-[#FCA5A5] shrink-0">
-                              {m.element}
-                            </span>
+                            <div className="flex flex-col items-end gap-1 shrink-0">
+                              <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9.5px] font-mono font-bold ${pVis.pillClass}`}>
+                                <MonsterElementIcon element={m.element} className="w-3 h-3" />
+                                {m.element}
+                              </span>
+                              {sVis && (
+                                <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9.5px] font-mono font-bold ${sVis.pillClass}`}>
+                                  <MonsterElementIcon element={m.secondaryElement!} className="w-3 h-3" />
+                                  {m.secondaryElement}
+                                </span>
+                              )}
+                            </div>
                           </div>
 
                           <div className="flex flex-wrap gap-1 font-mono text-[10px]">
@@ -743,6 +854,19 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                               SPEC {m.stats.spec}
                             </span>
                           </div>
+
+                          <div className="text-[10px] text-[#94A3B8] font-mono">
+                            Habitats: <span className="text-[#CBD5E1]">{m.preferredLocations.join(', ')}</span>
+                            {m.preferredWeathers && m.preferredWeathers.length > 0 && (
+                              <> · Weather: <span className="text-[#CBD5E1]">{m.preferredWeathers.join(', ')}</span></>
+                            )}
+                          </div>
+
+                          {m.legendaryCondition && (
+                            <div className="text-[10px] text-[#F5D76E] bg-[#D4AF37]/10 border border-[#D4AF37]/30 rounded px-2 py-1">
+                              <strong>Legendary Spawn Condition:</strong> {m.legendaryCondition.conditionLabel}
+                            </div>
+                          )}
 
                           <div className="text-[10.5px] text-[#FDE68A]">
                             <span className="font-semibold">Signature Move:</span>{' '}

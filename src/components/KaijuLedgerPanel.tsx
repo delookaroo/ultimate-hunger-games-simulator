@@ -2,7 +2,6 @@ import React from 'react';
 import {
   Activity,
   Crosshair,
-  Flame,
   MapPin,
   ShieldCheck,
   Skull,
@@ -10,6 +9,7 @@ import {
 } from 'lucide-react';
 import { KaijuLedgerSnapshot, LocationId } from '../engine/types';
 import { getThemeLocationLabel } from '../engine/arenaThemes';
+import { KaijuIcon } from './MonsterAndKaijuIcons';
 
 interface KaijuLedgerPanelProps {
   ledger: KaijuLedgerSnapshot | undefined;
@@ -28,7 +28,7 @@ export const KaijuLedgerPanel: React.FC<KaijuLedgerPanelProps> = ({
   if (!ledger) {
     return (
       <div className="p-8 rounded-lg bg-[#0F1419] border border-[#2A3441] text-center space-y-2">
-        <Flame className="w-6 h-6 text-[#38BDF8] mx-auto" />
+        <KaijuIcon className="w-6 h-6 text-[#38BDF8] mx-auto" />
         <p className="text-sm font-semibold text-[#F8FAFC]">
           Kaiju Ledger Initializing
         </p>
@@ -71,7 +71,7 @@ export const KaijuLedgerPanel: React.FC<KaijuLedgerPanelProps> = ({
         <div className="p-4 rounded-lg bg-[#0F1419] border border-[#2A3441] space-y-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-[#38BDF8] uppercase tracking-wider">
-              <Flame className="w-3.5 h-3.5" />
+              <KaijuIcon className="w-4 h-4" />
               King of the Monsters
             </div>
             <span

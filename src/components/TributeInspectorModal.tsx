@@ -15,6 +15,7 @@ import {
 import { LOCATION_NAMES, TributeSnapshot } from '../engine/types';
 import { POWER_MECHANIC_META, PowerMechanicId } from '../engine/specialBiomeSystems';
 import { DRAGON_MECHANIC_META, DragonMechanicId } from '../engine/dragonRiderSystem';
+import { MonsterElementIcon, getElementVisual } from './MonsterAndKaijuIcons';
 import { TributeAvatar } from './TributeAvatar';
 
 interface TributeInspectorModalProps {
@@ -209,8 +210,10 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#7DD3FC]">
                   {tribute.partnerMonsterName ? (
                     <>
-                      <Flame className="w-3.5 h-3.5 text-[#EF4444]" />
-                      <span className="text-[#FCA5A5]">Bonded Monster Profile</span>
+                      <span className={getElementVisual(tribute.partnerMonsterElement ?? 'Pyroclast').textClass}>
+                        <MonsterElementIcon element={tribute.partnerMonsterElement ?? 'Pyroclast'} className="w-4 h-4" />
+                      </span>
+                      <span className="text-[#F8FAFC]">Tamer Monster Squad ({tribute.monsterParty?.length ?? 1}/6)</span>
                     </>
                   ) : tribute.dragonName ? (
                     <>
@@ -224,10 +227,30 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
                     </>
                   )}
                 </div>
-                <div className="flex items-center gap-1.5">
-                  {tribute.partnerMonsterElement && (
-                    <span className="px-2 py-0.5 rounded bg-[#EF4444]/15 border border-[#EF4444]/40 text-[10px] font-mono font-bold uppercase tracking-wider text-[#FCA5A5]">
-                      {tribute.partnerMonsterElement}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {tribute.partnerMonsterElement && (() => {
+                    const elVis = getElementVisual(tribute.partnerMonsterElement);
+                    const secVis = tribute.partnerMonsterSecondaryElement
+                      ? getElementVisual(tribute.partnerMonsterSecondaryElement)
+                      : null;
+                    return (
+                      <>
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-mono font-bold uppercase tracking-wider ${elVis.pillClass}`}>
+                          <MonsterElementIcon element={tribute.partnerMonsterElement} className="w-3 h-3" />
+                          {tribute.partnerMonsterElement}
+                        </span>
+                        {secVis && (
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-mono font-bold uppercase tracking-wider ${secVis.pillClass}`}>
+                            <MonsterElementIcon element={tribute.partnerMonsterSecondaryElement!} className="w-3 h-3" />
+                            {tribute.partnerMonsterSecondaryElement}
+                          </span>
+                        )}
+                      </>
+                    );
+                  })()}
+                  {tribute.partnerMonsterRarity && (
+                    <span className="px-2 py-0.5 rounded bg-[#D4AF37]/15 border border-[#D4AF37]/50 text-[10px] font-mono font-bold text-[#F5D76E]">
+                      {tribute.partnerMonsterRarity}
                     </span>
                   )}
                   {tribute.comicAlignment && (
@@ -249,7 +272,7 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
                   )}
                   <span className="px-2 py-0.5 rounded bg-[#38BDF8]/15 border border-[#38BDF8]/50 text-[11px] font-mono tabular-nums font-bold text-[#7DD3FC]">
                     {tribute.partnerMonsterName
-                      ? `Stage ${tribute.partnerMonsterStage ?? 1} / 3`
+                      ? `Lv.${tribute.partnerMonsterLevel ?? 1} · Stg ${tribute.partnerMonsterStage ?? 1}`
                       : `Power Lv ${tribute.powerLevel ?? 0}/12`}
                   </span>
                 </div>
@@ -308,6 +331,116 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
                   <div className="text-[11px] text-[#FCA5A5] leading-snug">
                     <span className="font-semibold">Weaknesses:</span>{' '}
                     <span className="text-[#CBD5E1]">{tribute.partnerMonsterWeaknesses}</span>
+                  </div>
+                )}
+
+                {/* Full 6-Slot Monster Squad + Capture Orb Belt + Blood Badges */}
+                {tribute.monsterParty && tribute.monsterParty.length > 0 && (
+                  <div className="pt-2 border-t border-[#2A3441] space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-[#F8FAFC]">
+                        Active Belt Roster ({tribute.monsterParty.filter((m) => m.alive).length}/{tribute.monsterParty.length} Ready · Max 6)
+                      </span>
+                      {tribute.captureOrbs && (
+                        <span className="font-mono text-[10px] text-[#CBD5E1]">
+                          Snare: <strong className="text-[#F8FAFC]">{tribute.captureOrbs.snare}</strong> · Dread:{' '}
+                          <strong className="text-[#F59E0B]">{tribute.captureOrbs.dread}</strong> · Apex:{' '}
+                          <strong className="text-[#C084FC]">{tribute.captureOrbs.apex}</strong>
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {tribute.monsterParty.map((mon, idx) => {
+                        const vis = getElementVisual(mon.element);
+                        const secVis = mon.secondaryElement ? getElementVisual(mon.secondaryElement) : null;
+                        return (
+                          <div
+                            key={mon.uid}
+                            className={`rounded-lg border p-2.5 space-y-1 ${
+                              mon.alive
+                                ? 'bg-[#0F1419] border-[#2A3441]'
+                                : 'bg-[#0F1419]/60 border-[#2A3441]/60 opacity-75'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1.5">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className={`shrink-0 ${vis.textClass}`}>
+                                  <MonsterElementIcon element={mon.element} className="w-3.5 h-3.5" />
+                                </span>
+                                {secVis && (
+                                  <span className={`shrink-0 ${secVis.textClass}`}>
+                                    <MonsterElementIcon element={mon.secondaryElement!} className="w-3 h-3" />
+                                  </span>
+                                )}
+                                <span className="text-xs font-bold text-[#F8FAFC] truncate">
+                                  {idx === 0 ? '★ ' : ''}
+                                  {mon.name}
+                                </span>
+                              </div>
+                              <span className="text-[10px] font-mono text-[#CBD5E1] shrink-0">
+                                Lv.{mon.level}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1 text-[9.5px] font-mono">
+                              <span className={`px-1 py-0.2 rounded border ${vis.pillClass}`}>
+                                {mon.element}{mon.secondaryElement ? `/${mon.secondaryElement}` : ''}
+                              </span>
+                              <span className="px-1 py-0.2 rounded bg-[#181F26] border border-[#2A3441] text-[#F5D76E]">
+                                {mon.rarity}
+                              </span>
+                              <span className="px-1 py-0.2 rounded bg-[#181F26] border border-[#2A3441] text-[#94A3B8]">
+                                {mon.maxStage <= 1 ? '1-Form' : `Stg ${mon.stage}/${mon.maxStage}`}
+                              </span>
+                              <span
+                                className={`px-1 py-0.2 rounded border ${
+                                  mon.loyalty >= 65
+                                    ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-300'
+                                    : mon.loyalty >= 38
+                                    ? 'bg-amber-500/10 border-amber-500/35 text-amber-300'
+                                    : 'bg-rose-500/15 border-rose-500/45 text-rose-300'
+                                }`}
+                              >
+                                Loy {mon.loyalty}%
+                              </span>
+                              {mon.corrupted && (
+                                <span className="px-1 py-0.2 rounded bg-purple-500/20 border border-purple-500/50 text-purple-300 font-bold">
+                                  Shadow
+                                </span>
+                              )}
+                              {!mon.alive && (
+                                <span className="px-1 py-0.2 rounded bg-rose-500/15 border border-rose-500/40 text-rose-300">
+                                  KO (Revives Night)
+                                </span>
+                              )}
+                            </div>
+                            {mon.moves.length > 0 && (
+                              <div className="text-[10px] text-[#94A3B8] truncate" title={mon.moves.join(' · ')}>
+                                Moves: <span className="text-[#CBD5E1]">{mon.moves.join(' · ')}</span>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {( (tribute.bloodBadges?.length ?? 0) > 0 || (tribute.wildMonstersCaught ?? 0) > 0 || (tribute.rocketeersDefeated ?? 0) > 0 ) && (
+                      <div className="flex flex-wrap items-center gap-2 text-[10.5px] font-mono text-[#CBD5E1] pt-1">
+                        {(tribute.bloodBadges?.length ?? 0) > 0 && (
+                          <span className="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/45 text-rose-300 font-semibold">
+                            Badges: {tribute.bloodBadges!.join(', ')}
+                          </span>
+                        )}
+                        {(tribute.wildMonstersCaught ?? 0) > 0 && (
+                          <span className="text-[#94A3B8]">Caught: {tribute.wildMonstersCaught}</span>
+                        )}
+                        {(tribute.legendariesCaught ?? 0) > 0 && (
+                          <span className="text-[#F5D76E] font-bold">Legendaries: {tribute.legendariesCaught}</span>
+                        )}
+                        {(tribute.rocketeersDefeated ?? 0) > 0 && (
+                          <span className="text-[#94A3B8]">Rocketeers Slain: {tribute.rocketeersDefeated}</span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
                 {!tribute.partnerMonsterName && tribute.powerDescription && (

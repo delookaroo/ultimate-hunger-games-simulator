@@ -130,6 +130,12 @@ import {
   isSoloUnexposedThing,
 } from './specialBiomeSystems';
 import {
+  runGymLeaderEncounter,
+  runRocketeerEncounter,
+  runWildMonsterEncounter,
+  stealStrongestMonsterOnSpare,
+} from './monsterTamerSystem';
+import {
   EncounterDecision,
   EncounterDecisionOdds,
   canUseWeapon,
@@ -3329,6 +3335,15 @@ export function resolvePendingSpares(
             ])
           ),
         });
+        // Monster-Tamer Wilderness: sparing a defeated rival lets the victor confiscate their strongest monster!
+        if (
+          state.config.arenaThemeId === 'monster_tamer' &&
+          decider.alive &&
+          loser.alive &&
+          rollChance(decider.morality === 'good' ? 0.25 : 0.6)
+        ) {
+          stealStrongestMonsterOnSpare(decider, loser, logs, () => nextId('log'));
+        }
       }
     } else {
       // Leader decides spare vs kill, but the teammate who downed the enemy executes them
@@ -7753,7 +7768,10 @@ export interface RandomEncounterPreRoll {
     | 'boar'
     | 'bear'
     | 'dire_wolf'
-    | 'quicksand';
+    | 'quicksand'
+    | 'monster_wild'
+    | 'monster_rocketeer'
+    | 'monster_gym';
   targetEnemyParty?: TributeState[];
   targetCamp?: RandomEncounterCampTarget;
   gamemakerForced?: boolean;
@@ -7873,14 +7891,42 @@ export function preRollRandomEncounter(
   }
 
   const theme = getArenaTheme(state.config.arenaThemeId);
-  const randomEncounterProb = Math.min(
-    1,
-    (state.config.randomEncounterChance / 100) *
-      theme.randomEncounterMultiplier *
-      (state.isBloodMoon ? 4 : 1)
-  );
-  if (!rollChance(randomEncounterProb)) {
-    return { occurred: false, isGood: false };
+  // Monster-Tamer Wilderness: greatly boosted random encounter frequency dominated by Wild Monsters, Gyms & rare Rocketeers!
+  if (theme.id === 'monster_tamer') {
+    if (state.config.randomEncounterChance <= 0) {
+      return { occurred: false, isGood: false };
+    }
+    const mtProb = Math.min(
+      0.88,
+      Math.max(
+        0.48,
+        (state.config.randomEncounterChance / 100) * 3.8 * (state.isBloodMoon ? 1.5 : 1)
+      )
+    );
+    if (!rollChance(mtProb)) {
+      return { occurred: false, isGood: false };
+    }
+    const mtRoll = Math.random();
+    if (mtRoll < 0.75) {
+      return { occurred: true, isGood: false, kind: 'monster_wild' };
+    }
+    if (mtRoll < 0.82) {
+      return { occurred: true, isGood: false, kind: 'monster_rocketeer' };
+    }
+    if (mtRoll < 0.92) {
+      return { occurred: true, isGood: false, kind: 'monster_gym' };
+    }
+    // Remaining ~8% falls through to classic supply/camp encounters so tributes still find springs/berries/drops
+  } else {
+    const randomEncounterProb = Math.min(
+      1,
+      (state.config.randomEncounterChance / 100) *
+        theme.randomEncounterMultiplier *
+        (state.isBloodMoon ? 4 : 1)
+    );
+    if (!rollChance(randomEncounterProb)) {
+      return { occurred: false, isGood: false };
+    }
   }
 
   const avgKarmaLuck = Math.round(
@@ -10949,6 +10995,31 @@ export function resolveRandomEncounterForParty(
 
   const theme = getArenaTheme(state.config.arenaThemeId);
   const biomeId = theme.id;
+
+  // Monster-Tamer Wilderness: Wild Monsters, Rare Syndicate Rocketeers, and Blood-Pit Gym Leaders!
+  if (
+    preRoll.kind === 'monster_wild' ||
+    preRoll.kind === 'monster_rocketeer' ||
+    preRoll.kind === 'monster_gym'
+  ) {
+    const actor = pickRandom(activeParty);
+    const killCb = (victim: TributeState, cause: string, killerId?: string | null) => {
+      killTribute(state, victim, cause, phaseLabel, logs, killerId ?? undefined);
+    };
+    if (preRoll.kind === 'monster_gym') {
+      const gymTriggered = runGymLeaderEncounter(state, actor, logs, () => nextId('log'), killCb);
+      if (!gymTriggered) {
+        // Already beat this sector's Gym Leader -> fall back to a wild monster encounter!
+        runWildMonsterEncounter(state, actor, logs, () => nextId('log'), killCb);
+      }
+    } else if (preRoll.kind === 'monster_rocketeer') {
+      runRocketeerEncounter(state, actor, logs, () => nextId('log'), killCb);
+    } else {
+      runWildMonsterEncounter(state, actor, logs, () => nextId('log'), killCb);
+    }
+    return { skipFoodHunting, forcedMutualSpot, hasTrackerJackers, avoidTargetIds };
+  }
+
   if (preRoll.kind === 'jabber_jays') {
     const pNames = formatTributeNames(activeParty);
     const prevDeferMed = state.deferImmediateMedicalTreatment;

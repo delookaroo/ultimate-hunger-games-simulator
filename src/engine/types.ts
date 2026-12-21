@@ -161,6 +161,8 @@ export type GamemakerForcedWeather =
   | 'heatwave'
   | 'freezing'
   | 'blood_moon';
+
+export type WeatherType = GamemakerForcedWeather;
 export type GamemakerForcedEvent =
   | 'feast'
   | 'fire_storm'
@@ -935,9 +937,18 @@ export interface BiomeTributeState {
   partnerMonster?: string;
   partnerMonsterId?: string;
   partnerMonsterElement?: string;
+  partnerMonsterSecondaryElement?: string;
   partnerMonsterMechanicId?: string;
   partnerMonsterKills?: number;
-  partnerStage?: number; // 1 = Rookie, 2 = Evolved, 3 = Apex
+  partnerStage?: number; // 1 = Base, 2 = Evolved, 3 = Final
+  monsterParty?: OwnedMonster[]; // Up to 6 monsters, deployed one at a time
+  captureOrbs?: CaptureOrbInventory;
+  bloodBadges?: string[];
+  mutagenCatalysts?: number;
+  wildMonstersCaught?: number;
+  legendariesCaught?: number;
+  gymsDefeated?: number;
+  rocketeersDefeated?: number;
   // Inside a Living Leviathan
   immuneMarked?: boolean;
   // Sinking Luxury Ocean Liner
@@ -1036,6 +1047,37 @@ export interface ArenaBiomeSystemState {
   // Tropical Island Paradise
   islandTidePhase?: 'Low Tide' | 'Rising Tide' | 'High Tide' | 'Monsoon Surge';
   shipwreckLooted?: boolean;
+  // Monster-Tamer Wilderness Arena Tracking
+  gymLeadersDefeated?: string[];
+  legendariesEncounteredIds?: string[];
+  legendariesCaughtIds?: string[];
+}
+
+export type CaptureOrbTier = 'snare' | 'dread' | 'apex';
+
+export interface CaptureOrbInventory {
+  snare: number; // Tier 1: Iron Snare Orb
+  dread: number; // Tier 2: Dread-Lock Orb
+  apex: number;  // Tier 3: Apex Vault Orb
+}
+
+export interface OwnedMonster {
+  uid: string;
+  speciesId: string;
+  name: string;
+  stage: number; // 1..species.maxStage
+  maxStage: number; // 1 | 2 | 3
+  level: number; // 1..20
+  xp: number;
+  rarity: 'Common' | 'Uncommon' | 'Rare' | 'Apex' | 'Legendary';
+  element: string;
+  secondaryElement?: string;
+  alive: boolean; // Knocked out monsters revive inside their orb at the end of each Night
+  loyalty: number; // 0..100
+  corrupted?: boolean; // Shadow/Mutagen enhanced (+power, lower loyalty)
+  moves: string[]; // Up to 4 active moves (elemental, shared, unique signature)
+  kills: number;
+  origin?: 'starter' | 'wild' | 'looted' | 'stolen';
 }
 
 export type HateReasonKind =
@@ -1602,6 +1644,9 @@ export interface TributeSnapshot {
   partnerMonsterName?: string;
   partnerMonsterStage?: number;
   partnerMonsterElement?: string;
+  partnerMonsterSecondaryElement?: string;
+  partnerMonsterRarity?: string;
+  partnerMonsterLevel?: number;
   partnerMonsterEpithet?: string;
   partnerMonsterStats?: { atk: number; def: number; spd: number; spec: number };
   partnerMonsterStrengths?: string;
@@ -1609,6 +1654,14 @@ export interface TributeSnapshot {
   partnerMonsterSignatureMove?: string;
   partnerMonsterMechanicName?: string;
   partnerMonsterMechanicDesc?: string;
+  monsterParty?: OwnedMonster[];
+  captureOrbs?: CaptureOrbInventory;
+  bloodBadges?: string[];
+  mutagenCatalysts?: number;
+  wildMonstersCaught?: number;
+  legendariesCaught?: number;
+  gymsDefeated?: number;
+  rocketeersDefeated?: number;
   comicAlignment?: 'hero' | 'antihero' | 'villain';
   comicArtifactId?: string | null;
   comicArtifactName?: string | null;
