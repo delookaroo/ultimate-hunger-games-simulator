@@ -376,10 +376,10 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       { id: 'blizzard', slug: 'pillar_of_autumn', title: 'Pillar of Autumn Reactor Meltdown', motif: 'fire_blaze', intro: 'A distant fusion detonation cracks the Halo ring apart, sending shockwaves toward the central Control Spire!', failText: 'is lost as the fractured ringworld tears apart', cause: 'the Halo Ring Fracture', useStr: false },
     ],
     weaponOverrides: {
-      daggers: ['halo_combat_knife', 'halo_m6c_magnum', 'halo_plasma_pistol', 'halo_m7_smg', 'halo_spiker'],
+      daggers: ['halo_m6c_magnum', 'halo_plasma_pistol', 'halo_m7_smg', 'halo_spiker'],
       shortsword: ['halo_m6g_magnum', 'halo_m6c_socom', 'halo_plasma_rifle', 'halo_needler', 'halo_mauler'],
       mace: ['halo_ma5b_rifle', 'halo_spiker', 'halo_shotgun', 'halo_brute_plasma_rifle', 'halo_mg_turret'],
-      sickle: ['halo_combat_knife', 'halo_plasma_pistol', 'halo_m6c_magnum'],
+      sickle: ['halo_plasma_pistol', 'halo_m6c_magnum', 'halo_m7_smg'],
       javelin: ['halo_m6d_magnum', 'halo_suppressed_smg', 'halo_needle_rifle', 'halo_focus_rifle'],
       throwing_axes: ['halo_brute_shot', 'halo_concussion_rifle', 'halo_grenade_launcher', 'halo_plasma_launcher'],
       spear: ['halo_battle_rifle', 'halo_covenant_carbine', 'halo_dmr', 'halo_sentinel_beam'],

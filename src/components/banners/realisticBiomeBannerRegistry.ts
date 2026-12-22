@@ -318,7 +318,7 @@ import chinaFinJadeMistWallImg from '../../assets/images/china_fin_jade_mist_wal
 import chinaFinStoneLionsImg from '../../assets/images/china_fin_stone_lions_1797863613869.jpg';
 import chinaFinCloudSeaSurgeImg from '../../assets/images/china_fin_cloud_sea_surge_1797863615050.jpg';
 
-// Biome #23: Feudal Shogunate & Cherry Keep (8 / 14 — Locations 4/4, Arena Events 4/6, Finals 0/4)
+// Biome #23: Feudal Shogunate & Cherry Keep (14 / 14 — COMPLETE: Locations 4/4, Arena Events 6/6, Finals 4/4)
 import japanShogunKeepImg from '../../assets/images/japan_shogun_keep_1797863613840.jpg';
 import japanSakuraWoodImg from '../../assets/images/japan_sakura_wood_1797863613428.jpg';
 import japanMistTerracesImg from '../../assets/images/japan_mist_terraces_1797865348422.jpg';
@@ -327,6 +327,20 @@ import japanEvFoxfireBlazeImg from '../../assets/images/japan_foxfire_blaze_1797
 import japanEvShinobiAmbushImg from '../../assets/images/japan_shinobi_ambush_1797865349710.jpg';
 import japanEvTerraceMudslideImg from '../../assets/images/japan_terrace_mudslide_1797865352419.jpg';
 import japanEvSakuraGaleImg from '../../assets/images/japan_sakura_gale_1797865351645.jpg';
+import japanEvSulfurOnsenImg from '../../assets/images/japan_sulfur_onsen_1797939227503.jpg';
+import japanEvShogunQuakeImg from '../../assets/images/japan_shogun_quake_1797939225263.jpg';
+import japanFinOniHordeImg from '../../assets/images/japan_fin_oni_1797939226262.jpg';
+import japanFinTenguTempestImg from '../../assets/images/japan_fin_tengu_1797939223914.jpg';
+import japanFinSiegeArrowsImg from '../../assets/images/japan_fin_arrows_1797939226033.jpg';
+import japanFinYukiOnnaImg from '../../assets/images/japan_fin_yuki_1797939227127.jpg';
+
+// Biome #24: Outbreak Quarantine Zone (6 / 14 — Locations 4/4, Arena Events 2/6, Finals 0/4)
+import zombieMegamallImg from '../../assets/images/zombie_megamall_1797944364482.jpg';
+import zombieSuburbiaImg from '../../assets/images/zombie_suburbia_1797944366341.jpg';
+import zombieInterstateImg from '../../assets/images/zombie_interstate_1797944364093.jpg';
+import zombieQuarantineDockImg from '../../assets/images/zombie_quarantine_dock_1797944366338.jpg';
+import zombieEvMegaHerdImg from '../../assets/images/zombie_ev_mega_herd_1797944366353.jpg';
+import zombieEvNapalmQuarantineImg from '../../assets/images/zombie_ev_napalm_quarantine_1797944369845.jpg';
 
 // Future Victory Banner Art Direction — Arctic Horror Station (arctic_station):
 // - Solo Human Victor: lone survivor standing in the blowing snow
@@ -657,7 +671,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_mystical_china_fin_stone_lions: { src: chinaFinStoneLionsImg },
   mb_mystical_china_fin_cloud_sea_surge: { src: chinaFinCloudSeaSurgeImg },
 
-  // Feudal Shogunate & Cherry Keep — Locations (4/4), Arena Events (4/6), Finals (0/4)
+  // Feudal Shogunate & Cherry Keep — Locations (4/4), Arena Events (6/6), Final Events (4/4) — COMPLETE
   mb_feudal_japan_shogun_keep: { src: japanShogunKeepImg, nightVeilClass: 'bg-[#120A14]/50' },
   mb_feudal_japan_sakura_wood: { src: japanSakuraWoodImg, nightVeilClass: 'bg-[#140B16]/52' },
   mb_feudal_japan_terraces: { src: japanMistTerracesImg, nightVeilClass: 'bg-[#140B18]/50' },
@@ -666,4 +680,18 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_feudal_japan_ev_shinobi_ambush: { src: japanEvShinobiAmbushImg },
   mb_feudal_japan_ev_terrace_mudslide: { src: japanEvTerraceMudslideImg },
   mb_feudal_japan_ev_sakura_gale: { src: japanEvSakuraGaleImg },
+  mb_feudal_japan_ev_sulfur_onsen_boil: { src: japanEvSulfurOnsenImg },
+  mb_feudal_japan_ev_shogun_quake: { src: japanEvShogunQuakeImg },
+  mb_feudal_japan_fin_oni_horde: { src: japanFinOniHordeImg },
+  mb_feudal_japan_fin_tengu_tempest: { src: japanFinTenguTempestImg },
+  mb_feudal_japan_fin_siege_arrows: { src: japanFinSiegeArrowsImg },
+  mb_feudal_japan_fin_yuki_onna: { src: japanFinYukiOnnaImg },
+
+  // Outbreak Quarantine Zone — Locations (4/4), Arena Events (2/6), Finals (0/4)
+  mb_zombie_apocalypse_megamall: { src: zombieMegamallImg, nightVeilClass: 'bg-[#0C120C]/54' },
+  mb_zombie_apocalypse_suburbia: { src: zombieSuburbiaImg, nightVeilClass: 'bg-[#0A110C]/54' },
+  mb_zombie_apocalypse_interstate: { src: zombieInterstateImg, nightVeilClass: 'bg-[#0B100B]/52' },
+  mb_zombie_apocalypse_quarantine_dock: { src: zombieQuarantineDockImg, nightVeilClass: 'bg-[#07110F]/52' },
+  mb_zombie_apocalypse_ev_interstate_mega_herd: { src: zombieEvMegaHerdImg },
+  mb_zombie_apocalypse_ev_napalm_quarantine: { src: zombieEvNapalmQuarantineImg },
 };

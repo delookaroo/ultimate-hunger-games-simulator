@@ -390,9 +390,17 @@ function spawnCornucopiaLoot(
   overrides?: { weapons?: number; armors?: number }
 ): void {
   if (state.config.noWeaponsOrArmor) return;
-  const weaponCount = overrides?.weapons ?? state.config.weaponSpawns;
-  const armorCount = overrides?.armors ?? state.config.armorSpawns;
   const biomeId = state.config.arenaThemeId ?? 'classic';
+  const baseWeapons = overrides?.weapons ?? state.config.weaponSpawns;
+  const baseArmors = overrides?.armors ?? state.config.armorSpawns;
+  const weaponCount =
+    biomeId === 'halo_ring' && overrides?.weapons === undefined
+      ? Math.max(baseWeapons + 8, Math.round(baseWeapons * 1.55))
+      : baseWeapons;
+  const armorCount =
+    biomeId === 'halo_ring' && overrides?.armors === undefined
+      ? Math.max(baseArmors + 6, Math.round(baseArmors * 1.8))
+      : baseArmors;
   for (let i = 0; i < weaponCount; i++) {
     state.cornucopiaWeapons.push(rollCornucopiaWeapon(biomeId));
   }
@@ -627,6 +635,8 @@ export function createInitialSimulation(
       alive: true,
       kills: 0,
       killedNames: [],
+      randomEnemyKills: 0,
+      randomEnemyKillsByType: {},
       deathOrder: null,
       causeOfDeath: null,
       deathPhaseLabel: null,
@@ -634,9 +644,15 @@ export function createInitialSimulation(
       location: 'cornucopia',
       teamId: null,
       formerBetrayedIds: [],
-      weaponId: 'fists',
+      weaponId:
+        resolvedConfig.arenaThemeId === 'halo_ring' && !resolvedConfig.noWeaponsOrArmor
+          ? 'halo_combat_knife'
+          : 'fists',
       weaponPoisoned: false,
-      armorId: 'none',
+      armorId:
+        resolvedConfig.arenaThemeId === 'halo_ring' && !resolvedConfig.noWeaponsOrArmor
+          ? 'halo_unsc_uniform'
+          : 'none',
       hasWaterFilter: false,
       treatedFood: 0,
       untreatedFood: 0,
@@ -1036,7 +1052,25 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
 
   for (const party of parties) {
     const leader = getPartyLeader(state, party);
-    const dec = getBloodbathDecision(party.length, leader.courage);
+    let dec = getBloodbathDecision(party.length, leader.courage);
+    if (state.config.arenaThemeId === 'arctic_station') {
+      // Arctic Horror: Outpost 31 lockdown starts with tense scrambling, not a mass slaughter.
+      // Vast majority scatter or swipe gear and run; very few stay to fight!
+      const rArc = Math.random();
+      if (dec === 'fight') {
+        dec = rArc < 0.1 ? 'fight' : rArc < 0.52 ? 'swipe' : 'run';
+      } else if (dec === 'swipe' && rArc < 0.22) {
+        dec = 'run';
+      }
+    } else if (state.config.arenaThemeId === 'godzilla_tokyo') {
+      // Godzilla Tokyo: giant Kaiju roar overhead—tributes prioritize fleeing & grabbing gear over Bloodbath slaughter
+      const rGz = Math.random();
+      if (dec === 'fight') {
+        dec = rGz < 0.25 ? 'fight' : rGz < 0.62 ? 'swipe' : 'run';
+      } else if (dec === 'swipe' && rGz < 0.18) {
+        dec = 'run';
+      }
+    }
     if (dec === 'run') {
       runners.push(party);
     } else if (dec === 'swipe') {
@@ -1098,16 +1132,19 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     string,
     {
       weaponText: string;
+      armorText: string;
       hasMed: boolean;
       tributes: TributeState[];
     }
   >();
   const medOnlySwipers: TributeState[] = [];
   const emptyHandedSwipers: TributeState[] = [];
+  const isHaloBloodbath = state.config.arenaThemeId === 'halo_ring';
 
   for (const sw of orderedSwipers) {
     let grabbedWeaponText = '';
-    if (!state.config.noWeaponsOrArmor && rollChance(0.75)) {
+    let grabbedArmorText = '';
+    if (!state.config.noWeaponsOrArmor && rollChance(isHaloBloodbath ? 0.84 : 0.75)) {
       const usable = state.cornucopiaWeapons.filter((wId) => canUseWeapon(sw, wId));
       if (usable.length > 0) {
         const picked = pickRandom(usable);
@@ -1118,19 +1155,42 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
       }
     }
 
+    if (
+      isHaloBloodbath &&
+      !state.config.noWeaponsOrArmor &&
+      state.cornucopiaArmors.length > 0 &&
+      rollChance(0.52)
+    ) {
+      const currentArmorTier = ARMORS[sw.armorId]?.tier ?? 0;
+      const upgrades = state.cornucopiaArmors.filter(
+        (aId) => (ARMORS[aId]?.tier ?? 0) > currentArmorTier
+      );
+      if (upgrades.length > 0) {
+        const pickedArmor = pickRandom(upgrades);
+        const aIdx = state.cornucopiaArmors.indexOf(pickedArmor);
+        if (aIdx >= 0) state.cornucopiaArmors.splice(aIdx, 1);
+        sw.armorId = pickedArmor;
+        if (pickedArmor === 'halo_mjolnir_plate') {
+          ensureHaloTributeState(sw).energyShieldUp = true;
+        }
+        grabbedArmorText = ARMORS[pickedArmor]?.name ?? 'armor';
+      }
+    }
+
     const grabbedMed = rollChance(0.25);
     if (grabbedMed) {
       sw.bandages += 1;
     }
 
-    if (grabbedWeaponText) {
-      const key = `${grabbedWeaponText}|${grabbedMed ? 'med' : 'nomed'}`;
+    if (grabbedWeaponText || grabbedArmorText) {
+      const key = `${grabbedWeaponText}|${grabbedArmorText}|${grabbedMed ? 'med' : 'nomed'}`;
       const existing = grabGroups.get(key);
       if (existing) {
         existing.tributes.push(sw);
       } else {
         grabGroups.set(key, {
           weaponText: grabbedWeaponText,
+          armorText: grabbedArmorText,
           hasMed: grabbedMed,
           tributes: [sw],
         });
@@ -1146,12 +1206,20 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
     const names = formatTributeNames(grp.tributes);
     const eachStr = grp.tributes.length > 1 ? 'each ' : '';
     const verb = pv(grp.tributes, 'snatches', 'snatch');
+    const lootItems: string[] = [];
+    if (grp.weaponText) lootItems.push(grp.weaponText);
+    if (grp.armorText) lootItems.push(grp.armorText);
+    if (grp.hasMed) lootItems.push('bandages');
+    const lootPhrase =
+      lootItems.length === 1
+        ? lootItems[0]
+        : lootItems.length === 2
+        ? `${lootItems[0]} and ${lootItems[1]}`
+        : `${lootItems[0]}, ${lootItems[1]}, and ${lootItems[2]}`;
     logs.push({
       id: nextId('log'),
       category: 'supply',
-      text: grp.hasMed
-        ? `${names} ${eachStr}${verb} ${grp.weaponText} and bandages from ${locText(state, 'cornucopia')}.`
-        : `${names} ${eachStr}${verb} ${grp.weaponText} from the ${hubShortName(state)} cache.`,
+      text: `${names} ${eachStr}${verb} ${lootPhrase} from ${locText(state, 'cornucopia')}.`,
       involvedIds: grp.tributes.map((t) => t.id),
     });
   }
@@ -2728,9 +2796,9 @@ function runGodzillaVsKaijuEvent(
     caughtInCrossfire += 1;
     recordHazardEncounter(t);
     const d = Math.max(-4, Math.min(4, t.dex));
-    const shelterMod = t.biomeState?.inSubwayShelter ? 0.55 : 1.0;
-    const deathChance = Math.max(0.05, (clashCfg.deathBase - d * 0.038) * shelterMod);
-    const injuryChance = Math.max(0.10, (clashCfg.injuryBase - d * 0.032) * shelterMod);
+    const shelterMod = t.biomeState?.inSubwayShelter ? 0.78 : 1.0;
+    const deathChance = Math.max(0.12, (clashCfg.deathBase - d * 0.025) * shelterMod);
+    const injuryChance = Math.max(0.08, (clashCfg.injuryBase - d * 0.02) * shelterMod);
     const roll = Math.random();
     if (roll < deathChance) {
       killedInCrossfire += 1;
@@ -2885,7 +2953,11 @@ function runArenaDisasterOrRestock(
     return null;
   }
 
-  const eventChance = state.config.eventChance / 100;
+  const baseEventChance = state.config.eventChance / 100;
+  const eventChance =
+    state.config.arenaThemeId === 'godzilla_tokyo'
+      ? Math.min(0.95, baseEventChance * 2)
+      : baseEventChance;
   if (!forcedEvent && !rollChance(eventChance)) return null;
 
   const phaseLabel = `Arena Event (${isNight ? 'Night' : 'Day'} ${dayNumber})`;
@@ -5024,6 +5096,32 @@ function handlePartyMovement(
   const availableOuterPool =
     openOuterLocs.length > 0 ? openOuterLocs : (['forest', 'field', 'lake'] as LocationId[]);
 
+  const kaijuOccupied = new Set<LocationId>();
+  if (state.config.arenaThemeId === 'godzilla_tokyo') {
+    if (state.godzillaAlive !== false && state.godzillaLocation) {
+      kaijuOccupied.add(state.godzillaLocation);
+    }
+    if (state.activeGuestKaiju) {
+      kaijuOccupied.add(state.activeGuestKaiju.location);
+    }
+  }
+  const pickKaijuAwareDest = (pool: LocationId[]): LocationId => {
+    if (pool.length <= 1 || kaijuOccupied.size === 0) {
+      return pickRandom(pool);
+    }
+    const weighted = pool.map((loc) => ({
+      loc,
+      weight: kaijuOccupied.has(loc) ? 0.16 : 1.0,
+    }));
+    const totalW = weighted.reduce((s, w) => s + w.weight, 0);
+    let roll = Math.random() * totalW;
+    for (const w of weighted) {
+      roll -= w.weight;
+      if (roll <= 0) return w.loc;
+    }
+    return weighted[weighted.length - 1].loc;
+  };
+
   let dest: LocationId;
   let usedRivalTrack = false;
 
@@ -5031,16 +5129,19 @@ function handlePartyMovement(
     rivalTrack &&
     !kaijuInSectorName &&
     !lockedDownLocs.has(rivalTrack.dest) &&
+    (!kaijuOccupied.has(rivalTrack.dest) || rollChance(0.18)) &&
     (proactiveRivalMove || rollChance(rivalTrack.steerChance))
   ) {
     dest = rivalTrack.dest;
     usedRivalTrack = true;
   } else if (currentLoc === 'cornucopia') {
-    dest = pickRandom(availableOuterPool);
+    dest = pickKaijuAwareDest(availableOuterPool);
   } else {
     const baseCornucopiaChance = getCornucopiaMoveChance(living.length, leader.courage);
     const cornucopiaChance = kaijuInSectorName
       ? Math.min(0.58, baseCornucopiaChance + 0.18)
+      : kaijuOccupied.has('cornucopia')
+      ? baseCornucopiaChance * 0.16
       : baseCornucopiaChance;
     if (rollChance(cornucopiaChance)) {
       dest = 'cornucopia';
@@ -5050,20 +5151,7 @@ function handlePartyMovement(
         otherOuter.length > 0
           ? otherOuter
           : (['forest', 'field', 'lake'] as LocationId[]).filter((l) => l !== currentLoc);
-      if (kaijuInSectorName) {
-        // Prefer outer sectors without another active Kaiju when evacuating
-        const kaijuOccupied = new Set<LocationId>();
-        if (state.godzillaAlive !== false && state.godzillaLocation) {
-          kaijuOccupied.add(state.godzillaLocation);
-        }
-        if (state.activeGuestKaiju) {
-          kaijuOccupied.add(state.activeGuestKaiju.location);
-        }
-        const safeOuter = fallbackOuter.filter((l) => !kaijuOccupied.has(l));
-        dest = safeOuter.length > 0 ? pickRandom(safeOuter) : pickRandom(fallbackOuter);
-      } else {
-        dest = pickRandom(fallbackOuter);
-      }
+      dest = pickKaijuAwareDest(fallbackOuter);
     }
   }
 

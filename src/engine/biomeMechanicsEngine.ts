@@ -248,6 +248,28 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   }
   if (bs.kaijuRelicName && t.alive) tags.push(bs.kaijuRelicName);
   if (bs.hasSeismicBeacon && t.alive) tags.push('Seismic Beacon');
+
+  // Original 4 Biomes (Desert, Tundra, Jungle, Ruins)
+  if ((bs.desertHeatstrokeTurns ?? 0) > 0 && t.alive) tags.push('Heatstroke');
+  if ((bs.desertOasisControlTurns ?? 0) > 0 && t.alive) tags.push('Oasis Control');
+  if (bs.desertShadeSheltered && t.alive) tags.push('Canyon Shade');
+  if (bs.tundraFrostbitten && t.alive) tags.push('Frostbitten');
+  else if (typeof bs.tundraWarmth === 'number' && bs.tundraWarmth <= 50 && t.alive) {
+    tags.push(`Warmth ${Math.round(bs.tundraWarmth)}%`);
+  }
+  if ((bs.tundraSnowShelterTurns ?? 0) > 0 && t.alive) tags.push('Snow Shelter');
+  if (bs.tundraSnowAmbushReady && t.alive) tags.push('Snow Ambush');
+  if ((bs.tundraTrackHunterTurns ?? 0) > 0 && t.alive) tags.push('Tracking Prey');
+  if (bs.jungleInCanopy && t.alive) tags.push('In Canopy');
+  if (bs.jungleVenomStage === 2 && t.alive) tags.push('Neurotoxin!');
+  else if (bs.jungleVenomStage === 1 && t.alive) tags.push('Jungle Fever');
+  if ((bs.jungleAntivenomCount ?? 0) > 0 && t.alive) {
+    tags.push(`Antivenom x${bs.jungleAntivenomCount}`);
+  }
+  if ((bs.jungleBiolumBlessingTurns ?? 0) > 0 && t.alive) tags.push('Biolum Glow');
+  if (bs.ruinsHighGround && t.alive) tags.push('Sniper Perch');
+  if (bs.ruinsGasMask && t.alive) tags.push('Gas Mask');
+  if (bs.ruinsTripwireSet && t.alive) tags.push('Tripwire Rigged');
   if (bs.hasAnebSyringe && t.alive) tags.push('ANEB Syringe');
   if ((bs.radiationSicknessTurns ?? 0) > 0 && t.alive) tags.push('Radiation Sickness');
   if ((bs.mothraBlessingTurns ?? 0) > 0 && t.alive) tags.push('Mothra’s Blessing');
@@ -632,6 +654,20 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   if ((bs.kongAdrenalineTurns ?? 0) > 0) bonus += 1.0;
   if ((bs.radiationSicknessTurns ?? 0) > 0) bonus -= 1.2;
   if ((bs.biollanteTangledTurns ?? 0) > 0) bonus -= 1.0;
+
+  // Original 4 Biomes Combat Modifiers (Desert, Tundra, Jungle, Ruins)
+  if ((bs.desertHeatstrokeTurns ?? 0) > 0) bonus -= 1.5;
+  if ((bs.desertOasisControlTurns ?? 0) > 0) bonus += 1.3;
+  if (bs.tundraFrostbitten) bonus -= 1.6;
+  if ((bs.tundraTrackHunterTurns ?? 0) > 0) bonus += 1.4;
+  if (bs.tundraSnowAmbushReady) bonus += 1.2;
+  if (bs.jungleInCanopy) bonus += 1.6;
+  if (bs.jungleVenomStage === 2) bonus -= 2.2;
+  else if (bs.jungleVenomStage === 1) bonus -= 1.2;
+  if ((bs.jungleBiolumBlessingTurns ?? 0) > 0) bonus += 1.2;
+  if (bs.ruinsHighGround) bonus += 1.8;
+  if (bs.ruinsTripwireSet) bonus += 1.1;
+  if (bs.ruinsVaultGearBonus) bonus += 1.0;
 
   return bonus;
 }
@@ -2866,6 +2902,970 @@ export function processBiomePhaseEffects(
     }
   }
 
+  // --- 43. SCORCHING DESERT — Shifting Oasis, Mirages, Sand-Buried Relics & Thermal Swing ---
+  if (biomeId === 'desert') {
+    if (sys.desertOasisLevel === undefined) sys.desertOasisLevel = 90;
+    const isHeatwave = Boolean(state.isHeatwaveDay);
+    const isRain = Boolean(state.isThunderstormPhase);
+
+    if (isRain) {
+      sys.desertOasisLevel = Math.min(100, (sys.desertOasisLevel ?? 60) + 35);
+      if (sys.desertOasisPoisoned) {
+        sys.desertOasisPoisoned = false;
+        logs.push({
+          id: makeEntryId(),
+          category: 'weather',
+          locationId: 'lake',
+          text: `DESERT SQUALL: A sudden flash rainstorm refills ${locLabel(state, 'lake')} to ${sys.desertOasisLevel}% and flushes out the tainted water!`,
+        });
+      } else {
+        logs.push({
+          id: makeEntryId(),
+          category: 'weather',
+          locationId: 'lake',
+          text: `DESERT SQUALL: Rare desert rain replenishes ${locLabel(state, 'lake')} up to ${sys.desertOasisLevel}% capacity!`,
+        });
+      }
+    } else if (!isNight) {
+      const drain = isHeatwave ? 22 : 13;
+      const prevLvl = sys.desertOasisLevel ?? 90;
+      sys.desertOasisLevel = Math.max(0, prevLvl - drain);
+      if (sys.desertOasisLevel <= 20 && prevLvl > 20) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'weather',
+          locationId: 'lake',
+          text: `DRYING OASIS (${sys.desertOasisLevel}%): Relentless sun evaporates ${locLabel(state, 'lake')} down to shallow muddy puddles—tributes desperate for water must fight over every drop!`,
+        });
+      }
+    }
+
+    // High-frequency Sandstorm / Solar Glare weather disruption
+    sys.desertSandstormActive = false;
+    if (!isRain && rng() < (isHeatwave ? 0.52 : 0.36)) {
+      sys.desertSandstormActive = true;
+      const isGlare = !isNight && rng() < 0.45;
+      const exposed = living.filter((t) => !t.biomeState?.desertShadeSheltered && t.location !== 'forest');
+      if (isGlare) {
+        const dazzled = exposed.length > 0 ? pick(exposed, rng) : null;
+        if (dazzled) {
+          const dbs = ensureTributeBiome(dazzled);
+          dbs.desertHeatstrokeTurns = Math.max(dbs.desertHeatstrokeTurns ?? 0, 1);
+          dazzled.thirst = Math.min(dazzled.thirstThreshold, dazzled.thirst + 1);
+          logs.push({
+            id: makeEntryId(),
+            category: 'weather',
+            locationId: dazzled.location,
+            text: `SOLAR GLARE: Blinding desert sun reflects off the salt flats in ${locLabel(state, dazzled.location)}, scorching ${dazzled.name}'s vision and sapping hydration (-1.5 combat)!`,
+            involvedIds: [dazzled.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'weather',
+            text: `SOLAR GLARE: Blinding heat shimmer sweeps across the open dunes, forcing tributes into the canyon shadows!`,
+          });
+        }
+      } else {
+        const displaced: TributeState[] = [];
+        for (const t of exposed) {
+          if (rng() < 0.35 && !state.finalEventOccurred) {
+            const dest = pick(OUTER_LOCATIONS.filter((l) => l !== t.location), rng);
+            t.location = dest;
+            displaced.push(t);
+          }
+        }
+        const scatterNote =
+          displaced.length > 0
+            ? ` Zero-visibility gusts drive ${displaced.slice(0, 3).map((d) => d.name).join(', ')} off course into ${locLabel(state, displaced[0].location)}!`
+            : ' Blinding grit cuts visibility across every open dune!';
+        logs.push({
+          id: makeEntryId(),
+          category: 'weather',
+          text: `SANDSTORM SQUALL: A wall of stinging red sand barrels across the desert arena!${scatterNote}`,
+          involvedIds: displaced.map((d) => d.id),
+        });
+      }
+    }
+
+    // Clear old shade/heatstroke/oasis timers & apply Day/Night Thermal Swing
+    for (const t of living) {
+      const bs = ensureTributeBiome(t);
+      if ((bs.desertHeatstrokeTurns ?? 0) > 0) bs.desertHeatstrokeTurns = Math.max(0, (bs.desertHeatstrokeTurns ?? 0) - 1);
+      if ((bs.desertOasisControlTurns ?? 0) > 0) bs.desertOasisControlTurns = Math.max(0, (bs.desertOasisControlTurns ?? 0) - 1);
+      bs.desertShadeSheltered = false;
+      if (!isNight) {
+        const heavyArmor = t.armorId !== 'none' && /chain|kevlar|plate|steel|riot|iron|knight/i.test(t.armorId);
+        if (t.location === 'forest' && (t.courage !== 'brave' || t.int >= 1)) {
+          bs.desertShadeSheltered = true;
+        } else if ((isHeatwave || heavyArmor) && !t.hasWaterCatchTarp && rng() < (heavyArmor ? 0.24 : 0.14)) {
+          bs.desertHeatstrokeTurns = 2;
+          t.thirst = Math.min(t.thirstThreshold, t.thirst + 1);
+          logs.push({
+            id: makeEntryId(),
+            category: 'weather',
+            locationId: t.location,
+            text: heavyArmor
+              ? `DESERT HEATSTROKE: Baking inside heavy armor beneath the blistering sun in ${locLabel(state, t.location)}, ${t.name} suffers severe heat exhaustion (-1.5 combat).`
+              : `DESERT HEATSTROKE: The searing midday glare across ${locLabel(state, t.location)} leaves ${t.name} dizzy and sun-baked (-1.5 combat).`,
+            involvedIds: [t.id],
+          });
+        }
+      } else {
+        // Freezing desert night thermal swing
+        if (!t.hasFurCloak && !t.hasWaterCatchTarp && t.biomeCraftedPerk !== 'weather_shield' && rng() < 0.14) {
+          t.hunger = Math.min(t.hungerThreshold, t.hunger + 1);
+          logs.push({
+            id: makeEntryId(),
+            category: 'weather',
+            locationId: t.location,
+            text: `FREEZING DESERT NIGHT: Temperatures plunge below freezing across ${locLabel(state, t.location)}; without a campfire or tarp, ${t.name} shivers violently through the night.`,
+            involvedIds: [t.id],
+          });
+        }
+      }
+    }
+
+    // Oasis Territorial Control, Water Toll / Blockade, Poison & Purify
+    const atOasis = living.filter((t) => t.location === 'lake');
+    // Validate existing controller is still alive at the oasis
+    const existingController = sys.desertOasisControllerId ? state.tributes[sys.desertOasisControllerId] : null;
+    if (!existingController || !existingController.alive || existingController.location !== 'lake') {
+      const teamHolder = sys.desertOasisControllerTeamId
+        ? atOasis.find((t) => t.teamId === sys.desertOasisControllerTeamId)
+        : null;
+      if (teamHolder) {
+        sys.desertOasisControllerId = teamHolder.id;
+      } else {
+        sys.desertOasisControllerId = null;
+        sys.desertOasisControllerTeamId = null;
+      }
+    }
+
+    if (atOasis.length > 0 && (sys.desertOasisLevel ?? 0) > 10) {
+      // Establish Oasis Control if uncontested or dominant holder present
+      if (!sys.desertOasisControllerId && !sys.desertOasisPoisoned && rng() < 0.65) {
+        const claimant = [...atOasis].sort((a, b) => (b.str + b.dex) - (a.str + a.dex))[0];
+        sys.desertOasisControllerId = claimant.id;
+        sys.desertOasisControllerTeamId = claimant.teamId ?? null;
+        const cbs = ensureTributeBiome(claimant);
+        cbs.desertOasisControlTurns = 2;
+        claimant.thirst = 0;
+        claimant.treatedWater = Math.min(2, +(claimant.treatedWater + 0.5).toFixed(1));
+        for (const ally of atOasis) {
+          if (claimant.teamId && ally.teamId === claimant.teamId) {
+            ensureTributeBiome(ally).desertOasisControlTurns = 2;
+            ally.thirst = 0;
+          }
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: 'lake',
+          text: `OASIS CONTROL: ${claimant.name}${claimant.teamId ? "'s faction" : ''} secures the high palm banks of ${locLabel(state, 'lake')}, claiming free hydration and a territorial defense bonus (+1.3 combat)!`,
+          involvedIds: [claimant.id],
+        });
+      } else if (sys.desertOasisControllerId) {
+        const holder = state.tributes[sys.desertOasisControllerId];
+        if (holder && holder.alive && holder.location === 'lake') {
+          ensureTributeBiome(holder).desertOasisControlTurns = 2;
+          holder.thirst = 0;
+          const rivalsHere = atOasis.filter(
+            (t) => t.id !== holder.id && (!holder.teamId || t.teamId !== holder.teamId)
+          );
+          if (rivalsHere.length > 0 && rng() < 0.68) {
+            const rival = pick(rivalsHere, rng);
+            if (rival.treatedFood >= 1 && rng() < 0.55) {
+              rival.treatedFood = Math.max(0, rival.treatedFood - 1);
+              holder.treatedFood = Math.min(15, holder.treatedFood + 1);
+              rival.thirst = Math.max(0, rival.thirst - 1);
+              logs.push({
+                id: makeEntryId(),
+                category: 'supply',
+                locationId: 'lake',
+                text: `OASIS WATER TOLL: Controlling ${locLabel(state, 'lake')}, ${holder.name} forces ${rival.name} to hand over a ration pack in exchange for a single canteen refill!`,
+                involvedIds: [holder.id, rival.id],
+              });
+            } else {
+              rival.thirst = Math.min(rival.thirstThreshold, rival.thirst + 1);
+              if (!state.finalEventOccurred && rng() < 0.55) {
+                const pushedDest = pick(OUTER_LOCATIONS.filter((l) => l !== 'lake'), rng);
+                rival.location = pushedDest;
+              }
+              logs.push({
+                id: makeEntryId(),
+                category: 'hazard',
+                locationId: 'lake',
+                text: `OASIS BLOCKADE: ${holder.name} holds the shoreline of ${locLabel(state, 'lake')} at weapon-point, driving ${rival.name} away from the water parched and empty-handed!`,
+                involvedIds: [holder.id, rival.id],
+              });
+            }
+          }
+        }
+      }
+
+      const actor = pick(atOasis, rng);
+      if (sys.desertOasisPoisoned && actor.int >= 2 && rng() < 0.5) {
+        sys.desertOasisPoisoned = false;
+        actor.treatedWater = Math.min(2, +(actor.treatedWater + 0.75).toFixed(1));
+        actor.thirst = 0;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: 'lake',
+          text: `OASIS PURIFIED: Using charcoal and desert sand layers, ${actor.name} filters the tainted pools at ${locLabel(state, 'lake')} and refills ${actor.name}'s water supply!`,
+          involvedIds: [actor.id],
+        });
+      } else if (!sys.desertOasisPoisoned && actor.morality === 'evil' && rng() < 0.28) {
+        sys.desertOasisPoisoned = true;
+        sys.desertOasisGuardianId = actor.id;
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: 'lake',
+          text: `OASIS SABOTAGE! ${actor.name} crushes desert nightshade and scorpion venom into ${locLabel(state, 'lake')}, poisoning the shrinking water table for rival survivors!`,
+          involvedIds: [actor.id],
+        });
+      } else if (sys.desertOasisPoisoned && actor.id !== sys.desertOasisGuardianId && rng() < 0.32) {
+        actor.thirst = Math.min(actor.thirstThreshold, actor.thirst + 1);
+        addInsanity(actor, 14);
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: 'lake',
+          text: `POISONED OASIS: ${actor.name} drinks desperately from ${locLabel(state, 'lake')} before realizing it was tainted, retching violently in the sand!`,
+          involvedIds: [actor.id],
+        });
+      }
+    }
+
+    // Mirage hallucinations for thirsty/heatstruck tributes
+    const mirageCandidates = living.filter(
+      (t) => t.thirst >= 2 || (t.biomeState?.desertHeatstrokeTurns ?? 0) > 0
+    );
+    if (!isNight && mirageCandidates.length > 0 && rng() < 0.42) {
+      const mTribute = pick(mirageCandidates, rng);
+      const mirageRoll = rng();
+      if (mirageRoll < 0.42) {
+        const dest = pick(OUTER_LOCATIONS.filter((l) => l !== mTribute.location), rng);
+        mTribute.location = dest;
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: dest,
+          text: `DESERT MIRAGE: Delirious from thirst, ${mTribute.name} chases a shimmering phantom shoreline across the dunes and wanders off course into ${locLabel(state, dest)}!`,
+          involvedIds: [mTribute.id],
+        });
+      } else if (mirageRoll < 0.72) {
+        addInsanity(mTribute, 16);
+        mTribute.thirst = Math.min(mTribute.thirstThreshold, mTribute.thirst + 1);
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: mTribute.location,
+          text: `DESERT MIRAGE: ${mTribute.name} lunges at a heat-haze phantom in ${locLabel(state, mTribute.location)}, wasting precious energy swinging at empty air!`,
+          involvedIds: [mTribute.id],
+        });
+      } else if (mTribute.dex <= 0 && rng() < 0.35) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: mTribute.location,
+          text: `FATAL MIRAGE! Chasing a glittering mirage pool across ${locLabel(state, mTribute.location)}, ${mTribute.name} stumbles headlong into sinking quicksand and is swallowed beneath the dunes!`,
+          involvedIds: [mTribute.id],
+        });
+        killTributeCb(mTribute, 'walking into quicksand while chasing a desert mirage', null, logs);
+      }
+    }
+
+    // Sand-buried relic cache uncovered by shifting dunes
+    if (!sys.desertBuriedCacheLoc && rng() < 0.22) {
+      sys.desertBuriedCacheLoc = pick(OUTER_LOCATIONS, rng);
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        locationId: sys.desertBuriedCacheLoc,
+        text: `SHIFTING DUNES: Howling desert winds sweep the sand off a buried relic cache in ${locLabel(state, sys.desertBuriedCacheLoc)}!`,
+      });
+    } else if (sys.desertBuriedCacheLoc) {
+      const finders = living.filter((t) => t.location === sys.desertBuriedCacheLoc);
+      if (finders.length > 0 && rng() < 0.65) {
+        const lucky = pick(finders, rng);
+        const cacheLoc = sys.desertBuriedCacheLoc;
+        sys.desertBuriedCacheLoc = null;
+        lucky.treatedWater = Math.min(2, +(lucky.treatedWater + 1).toFixed(1));
+        lucky.treatedFood = Math.min(15, lucky.treatedFood + 2);
+        lucky.thirst = 0;
+        if (lucky.armorId === 'none') lucky.armorId = 'leather';
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: cacheLoc,
+          text: `SAND-BURIED CACHE CLAIMED: ${lucky.name} digs open the uncovered vault in ${locLabel(state, cacheLoc)}, claiming sealed desert canteens, rations, and sun-hardened gear!`,
+          involvedIds: [lucky.id],
+        });
+      }
+    }
+  }
+
+  // --- 44. FROZEN TUNDRA — Frostbite/Warmth Meter, Cracking Ice, Snow Footprints & Geothermal Vents ---
+  if (biomeId === 'tundra') {
+    if (!sys.tundraGeothermalLoc) {
+      sys.tundraGeothermalLoc = pick(OUTER_LOCATIONS, rng);
+    } else if (rng() < 0.18) {
+      sys.tundraGeothermalLoc = pick(OUTER_LOCATIONS, rng);
+      logs.push({
+        id: makeEntryId(),
+        category: 'weather',
+        locationId: sys.tundraGeothermalLoc,
+        text: `GEOTHERMAL SHIFT: Sub-glacial vents erupt with warm mineral steam in ${locLabel(state, sys.tundraGeothermalLoc)}, creating a glowing oasis of warmth across the snowfield!`,
+      });
+    }
+    sys.tundraAuroraActive = isNight && rng() < 0.45;
+    if (sys.tundraAuroraActive) {
+      logs.push({
+        id: makeEntryId(),
+        category: 'weather',
+        text: `AURORA BOREALIS: Ribbons of emerald and violet light ripple across the polar sky, illuminating tracks and distant silhouettes across every snow ridge!`,
+      });
+    }
+
+    // Body warmth, Snow Shelter & Fire (INT >= 2), & frostbite progression
+    for (const t of living) {
+      const bs = ensureTributeBiome(t);
+      if (bs.tundraWarmth === undefined) bs.tundraWarmth = 100;
+      if ((bs.tundraTrackHunterTurns ?? 0) > 0) {
+        bs.tundraTrackHunterTurns = Math.max(0, (bs.tundraTrackHunterTurns ?? 0) - 1);
+      }
+      if ((bs.tundraSnowShelterTurns ?? 0) > 0) {
+        bs.tundraSnowShelterTurns = Math.max(0, (bs.tundraSnowShelterTurns ?? 0) - 1);
+      }
+      const atGeo = t.location === sys.tundraGeothermalLoc;
+      const inShelter = (bs.tundraSnowShelterTurns ?? 0) > 0;
+      if (atGeo || t.biomeCraftedPerk === 'weather_shield' || inShelter) {
+        bs.tundraWarmth = Math.min(100, bs.tundraWarmth + (atGeo ? 34 : inShelter ? 18 : 24));
+      } else {
+        const chill =
+          (isNight ? 14 : 7) +
+          (state.finalEventType === 'blizzard' ? 8 : 0) -
+          (t.hasFurCloak ? 9 : 0);
+        bs.tundraWarmth = Math.max(0, bs.tundraWarmth - Math.max(3, chill));
+      }
+      // High-INT (INT >= 2) tributes can dig a Snow Shelter & Campfire outside geothermal vents to actively recover warmth
+      if (!atGeo && !inShelter && t.int >= 2 && bs.tundraWarmth <= 78 && rng() < (bs.tundraWarmth <= 45 ? 0.55 : 0.34)) {
+        bs.tundraSnowShelterTurns = 2;
+        bs.tundraWarmth = Math.min(100, bs.tundraWarmth + 24);
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: t.location,
+          text: `SNOW SHELTER & FIRE: ${t.name} carves a wind-proof snow trench and kindles a sheltered campfire in ${locLabel(state, t.location)}, actively restoring core body heat (Warmth ${Math.round(bs.tundraWarmth)}%)!`,
+          involvedIds: [t.id],
+        });
+      }
+      const wasFrost = Boolean(bs.tundraFrostbitten);
+      bs.tundraFrostbitten = bs.tundraWarmth <= 35;
+      if (bs.tundraFrostbitten && !wasFrost) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'weather',
+          locationId: t.location,
+          text: `FROSTBITE SETS IN: ${t.name}'s fingers turn numb in the subzero wind of ${locLabel(state, t.location)} (Warmth ${Math.round(bs.tundraWarmth)}% · -1.6 combat)!`,
+          involvedIds: [t.id],
+        });
+      } else if (bs.tundraWarmth <= 0 && !t.hasFurCloak && rng() < 0.14) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'weather',
+          locationId: t.location,
+          text: `HYPOTHERMIA COLLAPSE! With zero core warmth left in ${locLabel(state, t.location)}, ${t.name} sinks into the snowdrift and freezes to death.`,
+          involvedIds: [t.id],
+        });
+        killTributeCb(t, 'severe tundra hypothermia', null, logs);
+      }
+    }
+
+    // Cracking Glacial Ice on the Frozen Lake
+    const onLake = living.filter((t) => t.alive && t.location === 'lake');
+    if (onLake.length >= 2 && !sys.tundraIceCracked && rng() < 0.34) {
+      sys.tundraIceCracked = true;
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        locationId: 'lake',
+        text: `CRACKING GLACIAL ICE! A thunderous fracture splits the frozen surface of ${locLabel(state, 'lake')} under the weight of multiple tributes!`,
+        involvedIds: onLake.map((x) => x.id),
+      });
+    } else if (sys.tundraIceCracked && onLake.length > 0 && rng() < 0.45) {
+      const victim = pick(onLake, rng);
+      const bs = ensureTributeBiome(victim);
+      if (victim.dex >= 2) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: 'lake',
+          text: `CRACKING ICE: The ice shelf gives way beneath ${victim.name} at ${locLabel(state, 'lake')}, but ${victim.name} dives flat and scrambles across to solid snow!`,
+          involvedIds: [victim.id],
+        });
+      } else if (rng() < 0.30) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: 'lake',
+          text: `ICE BREAKTHROUGH! ${victim.name} plunges through cracked glacial ice at ${locLabel(state, 'lake')} and is dragged beneath the black freezing water!`,
+          involvedIds: [victim.id],
+        });
+        killTributeCb(victim, 'plunging through cracked glacial ice', null, logs);
+      } else {
+        bs.tundraWarmth = Math.max(5, (bs.tundraWarmth ?? 60) - 35);
+        bs.tundraFrostbitten = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: 'lake',
+          text: `FREEZING PLUNGE: ${victim.name} breaks waist-deep through cracked ice at ${locLabel(state, 'lake')} before hauling out soaked and frostbitten (Warmth ${Math.round(bs.tundraWarmth)}%)!`,
+          involvedIds: [victim.id],
+        });
+      }
+    } else if (sys.tundraIceCracked && rng() < 0.25) {
+      sys.tundraIceCracked = false;
+    }
+
+    // Active Snow-Tracking Pursuit: redirect active hunters into their tracked target's sector
+    const livingNow = living.filter((t) => t.alive);
+    if (sys.tundraTrackedTarget && !state.finalEventOccurred) {
+      const trackedPrey = state.tributes[sys.tundraTrackedTarget.tributeId];
+      if (trackedPrey && trackedPrey.alive) {
+        const activePursuers = livingNow.filter(
+          (t) =>
+            (t.biomeState?.tundraTrackHunterTurns ?? 0) > 0 &&
+            t.id !== trackedPrey.id &&
+            (!t.teamId || t.teamId !== trackedPrey.teamId) &&
+            t.location !== trackedPrey.location
+        );
+        if (activePursuers.length > 0 && rng() < 0.78) {
+          const pursuer = pick(activePursuers, rng);
+          const prevLoc = pursuer.location;
+          pursuer.location = trackedPrey.location;
+          sys.tundraTrackedTarget.loc = trackedPrey.location;
+          logs.push({
+            id: makeEntryId(),
+            category: 'movement',
+            locationId: trackedPrey.location,
+            text: `SNOW-TRACKING PURSUIT: Following fresh bootprints out of ${locLabel(state, prevLoc)}, ${pursuer.name} closes directly into ${locLabel(state, trackedPrey.location)} on ${trackedPrey.name}'s trail!`,
+            involvedIds: [pursuer.id, trackedPrey.id],
+          });
+        }
+      } else {
+        sys.tundraTrackedTarget = null;
+      }
+    }
+
+    // Tracking footprints in snow & snow-drift ambushes
+    const hunters = livingNow.filter((t) => t.int >= 1 || t.dex >= 2);
+    if (hunters.length > 0 && livingNow.length >= 2 && rng() < 0.55) {
+      const hunter = pick(hunters, rng);
+      const preyPool = livingNow.filter((t) => t.id !== hunter.id && (!hunter.teamId || t.teamId !== hunter.teamId));
+      if (preyPool.length > 0) {
+        const prey = pick(preyPool, rng);
+        const hbs = ensureTributeBiome(hunter);
+        sys.tundraTrackedTarget = { tributeId: prey.id, tributeName: prey.name, loc: prey.location };
+        if (rng() < 0.65) {
+          hbs.tundraTrackHunterTurns = 2;
+          logs.push({
+            id: makeEntryId(),
+            category: 'movement',
+            locationId: hunter.location,
+            text: `SNOW TRACKING: ${hunter.name} reads fresh bootprints in the powder leading toward ${prey.name} in ${locLabel(state, prey.location)}, gaining a lethal stalking edge (+1.4 combat)!`,
+            involvedIds: [hunter.id, prey.id],
+          });
+        } else {
+          hbs.tundraSnowAmbushReady = true;
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: hunter.location,
+            text: `SNOW-DRIFT AMBUSH: ${hunter.name} masks ${hunter.name}'s tracks and buries into a white snow-drift in ${locLabel(state, hunter.location)}, waiting to blindside passing rivals (+1.2 combat)!`,
+            involvedIds: [hunter.id],
+          });
+        }
+      }
+    }
+  }
+
+  // --- 45. TROPICAL JUNGLE — Canopy Verticality, Venom/Antivenom Economy, Monsoon Floods & Apex Stalker ---
+  if (biomeId === 'jungle') {
+    // Territorial Apex Stalker (Shadow Jaguar or Titan Anaconda)
+    if (!sys.jungleApexLocation && rng() < 0.55) {
+      sys.jungleApexLocation = pick(OUTER_LOCATIONS, rng);
+      sys.jungleApexName = rng() < 0.5 ? 'Shadow Jaguar' : 'Titan Anaconda';
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        locationId: sys.jungleApexLocation,
+        text: `APEX TERRITORY: A massive ${sys.jungleApexName} claims hunting dominion over ${locLabel(state, sys.jungleApexLocation)}, driving smaller wildlife out of the undergrowth!`,
+      });
+    } else if (sys.jungleApexLocation && rng() < 0.30) {
+      sys.jungleApexLocation = pick(OUTER_LOCATIONS, rng);
+    }
+
+    // Monsoon flooding & river rapids
+    if ((Boolean(state.isThunderstormPhase) || rng() < 0.24) && !sys.jungleFloodedLoc) {
+      sys.jungleFloodedLoc = rng() < 0.65 ? 'lake' : 'field';
+      const swept = living.filter((t) => t.location === sys.jungleFloodedLoc && !t.biomeState?.jungleInCanopy);
+      logs.push({
+        id: makeEntryId(),
+        category: 'weather',
+        locationId: sys.jungleFloodedLoc,
+        text: `MONSOON FLOODING: Torrential jungle downpours swell ${locLabel(state, sys.jungleFloodedLoc)} into raging muddy rapids!`,
+        involvedIds: swept.map((x) => x.id),
+      });
+      if (swept.length > 0) {
+        const target = pick(swept, rng);
+        const newLoc: LocationId = sys.jungleFloodedLoc === 'lake' ? 'forest' : 'cornucopia';
+        target.location = newLoc;
+        target.treatedFood = Math.max(0, target.treatedFood - 1);
+        logs.push({
+          id: makeEntryId(),
+          category: 'weather',
+          locationId: newLoc,
+          text: `RIVER RAPIDS: Floodwaters wash away ${target.name}'s camp in ${locLabel(state, sys.jungleFloodedLoc)}, sweeping ${target.name} downstream into ${locLabel(state, newLoc)}!`,
+          involvedIds: [target.id],
+        });
+      }
+    } else if (sys.jungleFloodedLoc && rng() < 0.45) {
+      sys.jungleFloodedLoc = null;
+    }
+
+    // Bioluminescent Night Flora
+    if (isNight && rng() < 0.45) {
+      sys.jungleBiolumLoc = pick(OUTER_LOCATIONS, rng);
+      const present = living.filter((t) => t.location === sys.jungleBiolumLoc);
+      if (present.length > 0) {
+        const finder = pick(present, rng);
+        const fbs = ensureTributeBiome(finder);
+        fbs.jungleBiolumBlessingTurns = 2;
+        if (finder.criticalInjuries.length > 0) finder.criticalInjuries.shift();
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: sys.jungleBiolumLoc,
+          text: `BIOLUMINESCENT BLOOM: Glowing azure orchids open across ${locLabel(state, sys.jungleBiolumLoc)}! ${finder.name} harvests their luminous nectar, soothing wounds and sharpening nocturnal instincts (+1.2 combat)!`,
+          involvedIds: [finder.id],
+        });
+      }
+    } else {
+      sys.jungleBiolumLoc = null;
+    }
+
+    // Canopy climbing, venom progression, antivenom brewing & apex encounters
+    for (const t of living) {
+      const bs = ensureTributeBiome(t);
+      if ((bs.jungleBiolumBlessingTurns ?? 0) > 0) {
+        bs.jungleBiolumBlessingTurns = Math.max(0, (bs.jungleBiolumBlessingTurns ?? 0) - 1);
+      }
+
+      // Canopy climb / wind drop
+      if (!bs.jungleInCanopy && (t.location === 'forest' || t.location === 'field') && t.dex >= 1 && rng() < 0.24) {
+        bs.jungleInCanopy = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'movement',
+          locationId: t.location,
+          text: `UPPER CANOPY: ${t.name} scales the towering vines of ${locLabel(state, t.location)} into the upper canopy, evading floor predators and setting up drop-ambushes (+1.6 combat).`,
+          involvedIds: [t.id],
+        });
+      } else if (bs.jungleInCanopy && rng() < 0.22) {
+        bs.jungleInCanopy = false;
+        if (Boolean(state.isThunderstormPhase) && rng() < 0.4) {
+          t.criticalInjuries.push({
+            id: makeEntryId(),
+            kind: 'wound',
+            bodyPart: 'right leg',
+            woundType: 'twisted ankle from a wet canopy branch',
+            isBlunt: true,
+            isBandaged: false,
+            halfDaysUnbandaged: 0,
+            daysRemaining: 2,
+          });
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: t.location,
+            text: `CANOPY SLIP: Slick monsoon gusts knock ${t.name} down from the upper branches in ${locLabel(state, t.location)}, bruising ${t.name} on the jungle floor.`,
+            involvedIds: [t.id],
+          });
+        }
+      }
+
+      // Active Canopy Drop-Ambush on floor patrols in the same sector
+      if (bs.jungleInCanopy && rng() < 0.24) {
+        const floorRivals = living.filter(
+          (r) =>
+            r.alive &&
+            r.id !== t.id &&
+            r.location === t.location &&
+            !r.biomeState?.jungleInCanopy &&
+            (!t.teamId || r.teamId !== t.teamId)
+        );
+        if (floorRivals.length > 0) {
+          const victim = pick(floorRivals, rng);
+          bs.jungleInCanopy = false;
+          victim.criticalInjuries.push({
+            id: makeEntryId(),
+            kind: 'wound',
+            bodyPart: 'right arm',
+            woundType: `bleeding gash from ${t.name}'s canopy drop-ambush`,
+            isBlunt: false,
+            isBandaged: false,
+            halfDaysUnbandaged: 0,
+            daysRemaining: 2,
+          });
+          if (victim.treatedFood > 0) {
+            victim.treatedFood = Math.max(0, victim.treatedFood - 1);
+            t.treatedFood = Math.min(15, t.treatedFood + 1);
+          }
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: t.location,
+            text: `CANOPY DROP-AMBUSH! Leaping silently from the upper boughs of ${locLabel(state, t.location)}, ${t.name} slashes ${victim.name} from above and snatches supplies before vanishing back into the ferns!`,
+            involvedIds: [t.id, victim.id],
+          });
+        }
+      }
+
+      // High-INT antivenom brewing (lowered idle rate; heightened when self or teammate is envenomed)
+      const poisonedTeammateHere = t.teamId
+        ? living.find(
+            (ally) =>
+              ally.alive &&
+              ally.id !== t.id &&
+              ally.teamId === t.teamId &&
+              ally.location === t.location &&
+              (ally.biomeState?.jungleVenomStage ?? 0) > 0 &&
+              (ally.biomeState?.jungleAntivenomCount ?? 0) === 0
+          )
+        : undefined;
+      const antivenomCap = (bs.jungleVenomStage ?? 0) > 0 || poisonedTeammateHere ? 2 : 1;
+      const brewOdds =
+        (bs.jungleVenomStage ?? 0) > 0 || poisonedTeammateHere ? 0.28 : 0.035;
+      if (t.int >= 1 && (bs.jungleAntivenomCount ?? 0) < antivenomCap && rng() < brewOdds) {
+        bs.jungleAntivenomCount = (bs.jungleAntivenomCount ?? 0) + 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: t.location,
+          text: `ANTIVENOM BREWED: ${t.name} crushes medicinal jungle orchids and bromeliad sap into a potent Antivenom Vial (x${bs.jungleAntivenomCount}).`,
+          involvedIds: [t.id],
+        });
+      }
+
+      // Share brewed Antivenom Vial with a poisoned teammate in the same sector
+      if ((bs.jungleAntivenomCount ?? 0) > 0 && (bs.jungleVenomStage ?? 0) === 0 && poisonedTeammateHere) {
+        const allyBs = ensureTributeBiome(poisonedTeammateHere);
+        bs.jungleAntivenomCount = Math.max(0, (bs.jungleAntivenomCount ?? 0) - 1);
+        allyBs.jungleVenomStage = 0;
+        logs.push({
+          id: makeEntryId(),
+          category: 'medical',
+          locationId: t.location,
+          text: `ANTIVENOM SHARED: Seeing ${poisonedTeammateHere.name} trembling from jungle venom in ${locLabel(state, t.location)}, ${t.name} hands over a brewed Antivenom Vial, purging the toxin!`,
+          involvedIds: [t.id, poisonedTeammateHere.id],
+        });
+      }
+
+      // Venom escalation or antivenom cure
+      if ((bs.jungleVenomStage ?? 0) > 0) {
+        if ((bs.jungleAntivenomCount ?? 0) > 0) {
+          bs.jungleAntivenomCount = Math.max(0, (bs.jungleAntivenomCount ?? 0) - 1);
+          bs.jungleVenomStage = 0;
+          logs.push({
+            id: makeEntryId(),
+            category: 'medical',
+            locationId: t.location,
+            text: `ANTIVENOM CURE: ${t.name} drinks a bitter vial of orchid Antivenom, purging the jungle toxin cleanly from ${t.name}'s bloodstream!`,
+            involvedIds: [t.id],
+          });
+        } else if (bs.jungleVenomStage === 1 && rng() < 0.35) {
+          bs.jungleVenomStage = 2;
+          logs.push({
+            id: makeEntryId(),
+            category: 'medical',
+            locationId: t.location,
+            text: `NEUROTOXIN ESCALATION! Untreated jungle fever worsens inside ${t.name}, advancing to Stage 2 Neurotoxin (-2.2 combat)!`,
+            involvedIds: [t.id],
+          });
+        } else if (bs.jungleVenomStage === 2 && rng() < 0.28) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'medical',
+            locationId: t.location,
+            text: `FATAL NEUROTOXIN! Paralytic jungle venom shuts down ${t.name}'s lungs in ${locLabel(state, t.location)}.`,
+            involvedIds: [t.id],
+          });
+          killTributeCb(t, 'untreated tropical jungle neurotoxin', null, logs);
+        }
+      } else if (rng() < 0.08) {
+        bs.jungleVenomStage = 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: t.location,
+          text: `JUNGLE FEVER: Bitten by venomous canopy insects in ${locLabel(state, t.location)}, ${t.name} contracts Stage 1 Jungle Fever (-1.2 combat until cured with Antivenom).`,
+          involvedIds: [t.id],
+        });
+      }
+    }
+
+    // Apex Stalker clash on the jungle floor
+    if (sys.jungleApexLocation && sys.jungleApexName) {
+      const floorPrey = living.filter(
+        (t) => t.alive && t.location === sys.jungleApexLocation && !t.biomeState?.jungleInCanopy
+      );
+      if (floorPrey.length > 0 && rng() < 0.34) {
+        const prey = pick(floorPrey, rng);
+        const apexName = sys.jungleApexName;
+        if (prey.str >= 2 || prey.dex >= 3) {
+          sys.jungleApexLocation = null;
+          prey.treatedFood = Math.min(15, prey.treatedFood + 4);
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: prey.location,
+            text: `APEX SLAIN! The territorial ${apexName} lunges out of the ferns in ${locLabel(state, prey.location)}, but ${prey.name} kills the beast and claims fresh meat!`,
+            involvedIds: [prey.id],
+          });
+        } else if (rng() < 0.35) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: prey.location,
+            text: `APEX PREDATOR! The territorial ${apexName} ambushes ${prey.name} on the floor of ${locLabel(state, prey.location)} and drags ${prey.name} into the dense thicket!`,
+            involvedIds: [prey.id],
+          });
+          killTributeCb(prey, `ambushed by the territorial ${apexName}`, null, logs);
+        } else {
+          prey.criticalInjuries.push({
+            id: makeEntryId(),
+            kind: 'wound',
+            bodyPart: 'left arm',
+            woundType: `deep claw gashes from the ${apexName}`,
+            isBlunt: false,
+            isBandaged: false,
+            halfDaysUnbandaged: 0,
+            daysRemaining: 2,
+          });
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: prey.location,
+            text: `APEX AMBUSH: The ${apexName} slashes ${prey.name} in ${locLabel(state, prey.location)} before ${prey.name} scrambles away into the vines!`,
+            involvedIds: [prey.id],
+          });
+        }
+      }
+    }
+  }
+
+  // --- 46. URBAN RUINS — Sniper Perches, Structural Collapse, Vaults/Power Grid, Acoustics & Drifting Smog ---
+  if (biomeId === 'ruins') {
+    if (!sys.ruinsInstability) {
+      sys.ruinsInstability = { cornucopia: 10, forest: 20, field: 20, lake: 15 };
+    }
+    if (!sys.ruinsSmogLoc) {
+      sys.ruinsSmogLoc = pick(OUTER_LOCATIONS, rng);
+    } else if (rng() < 0.45) {
+      sys.ruinsSmogLoc = pick(OUTER_LOCATIONS, rng);
+    }
+    if (!sys.ruinsVaultLoc && rng() < 0.35) {
+      sys.ruinsVaultLoc = pick(OUTER_LOCATIONS, rng);
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        locationId: sys.ruinsVaultLoc,
+        text: `SEALED SUBWAY VAULT: A half-buried armored emergency vault is spotted beneath the rubble of ${locLabel(state, sys.ruinsVaultLoc)}!`,
+      });
+    }
+
+    // Escalate structural instability in occupied sectors & trigger collapses at 80%+
+    const occupiedCounts: Record<LocationId, number> = { cornucopia: 0, forest: 0, field: 0, lake: 0 };
+    for (const t of living) occupiedCounts[t.location] = (occupiedCounts[t.location] ?? 0) + 1;
+    for (const loc of ALL_LOCATIONS) {
+      if (occupiedCounts[loc] > 0) {
+        sys.ruinsInstability[loc] = Math.min(
+          100,
+          (sys.ruinsInstability[loc] ?? 15) + 6 + occupiedCounts[loc] * 3
+        );
+      }
+      if ((sys.ruinsInstability[loc] ?? 0) >= 85 && rng() < 0.55) {
+        sys.ruinsInstability[loc] = 25;
+        sys.ruinsNoiseSector = loc;
+        const inLoc = living.filter((t) => t.alive && t.location === loc);
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: loc,
+          text: `STRUCTURAL COLLAPSE! Weakened concrete towers shear apart in ${locLabel(state, loc)}, burying upper perches in thunderous rubble whose echoes boom across nearby blocks!`,
+          involvedIds: inLoc.map((x) => x.id),
+        });
+        for (const m of inLoc) {
+          if (m.biomeState) m.biomeState.ruinsHighGround = false;
+        }
+        if (inLoc.length > 0 && rng() < 0.42) {
+          const crushed = pick(inLoc, rng);
+          if (crushed.dex >= 2) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: loc,
+              text: `${crushed.name} sprints out of a crumbling doorway in ${locLabel(state, loc)} seconds before the roof caves in!`,
+              involvedIds: [crushed.id],
+            });
+          } else if (rng() < 0.35) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: loc,
+              text: `CRUSHED IN RUBBLE! Falling masonry seals ${crushed.name} beneath tons of collapsed concrete in ${locLabel(state, loc)}!`,
+              involvedIds: [crushed.id],
+            });
+            killTributeCb(crushed, 'a collapsing urban ruins structure', null, logs);
+          } else {
+            crushed.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'wound',
+              bodyPart: 'stomach',
+              woundType: 'battered ribs from falling ruins concrete',
+              isBlunt: true,
+              isBandaged: false,
+              halfDaysUnbandaged: 0,
+              daysRemaining: 2,
+            });
+          }
+        }
+      }
+    }
+
+    // Echoing acoustics: pull a scavenger into noisy sector
+    if (sys.ruinsNoiseSector && rng() < 0.45) {
+      const listeners = living.filter(
+        (t) => t.alive && t.location !== sys.ruinsNoiseSector && (t.courage === 'brave' || t.morality === 'evil')
+      );
+      if (listeners.length > 0) {
+        const hunter = pick(listeners, rng);
+        const dest = sys.ruinsNoiseSector;
+        hunter.location = dest;
+        logs.push({
+          id: makeEntryId(),
+          category: 'movement',
+          locationId: dest,
+          text: `ECHOING ACOUSTICS: Hearing gunfire and collapsing stone echo from ${locLabel(state, dest)}, ${hunter.name} moves in to scavenge the chaos!`,
+          involvedIds: [hunter.id],
+        });
+      }
+      sys.ruinsNoiseSector = null;
+    }
+
+    // Per-tribute Ruins actions: Sniper perches, Gas Masks, Substation Power, Vault breaching, Tripwires, Smog
+    for (const t of living) {
+      if (!t.alive) continue;
+      const bs = ensureTributeBiome(t);
+
+      // Salvage Gas Mask
+      if (!bs.ruinsGasMask && rng() < 0.14) {
+        bs.ruinsGasMask = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: t.location,
+          text: `URBAN SALVAGE: ${t.name} pulls an intact civil-defense Gas Mask from an abandoned fire truck in ${locLabel(state, t.location)}.`,
+          involvedIds: [t.id],
+        });
+      }
+
+      // High-Ground Sniper Perch
+      if (!bs.ruinsHighGround && t.dex >= 1 && rng() < 0.18) {
+        bs.ruinsHighGround = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          locationId: t.location,
+          text: `HIGH-GROUND PERCH: ${t.name} fortifies a shattered rooftop sniper perch overlooking ${locLabel(state, t.location)} (+1.8 combat & above street smog).`,
+          involvedIds: [t.id],
+        });
+      }
+
+      // Restore Substation Power Grid
+      if (!sys.ruinsPowerRestored && t.int >= 2 && rng() < 0.16) {
+        sys.ruinsPowerRestored = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: t.location,
+          text: `POWER GRID RESTORED! ${t.name} hotwires an auxiliary substation in ${locLabel(state, t.location)}—floodlights and electronic vault locks flicker back online across the ruins!`,
+          involvedIds: [t.id],
+        });
+      }
+
+      // Breach Sealed Vault
+      if (sys.ruinsVaultLoc && t.location === sys.ruinsVaultLoc && (t.int >= 1 || sys.ruinsPowerRestored) && rng() < 0.55) {
+        const vLoc = sys.ruinsVaultLoc;
+        sys.ruinsVaultLoc = null;
+        bs.ruinsVaultGearBonus = true;
+        bs.ruinsGasMask = true;
+        t.bandages = Math.min(5, t.bandages + 2);
+        if (t.armorId === 'none' || t.armorId === 'padded' || t.armorId === 'leather') {
+          t.armorId = 'kevlar';
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: vLoc,
+          text: `VAULT BREACHED: ${t.name} cracks open the armored subway vault in ${locLabel(state, vLoc)}, claiming tactical Kevlar armor, medkits, a Gas Mask, and military gear (+1.0 combat)!`,
+          involvedIds: [t.id],
+        });
+      }
+
+      // Wire doorway tripwire (stored with sector so combat trips ambushing enemies!)
+      if (!bs.ruinsTripwireSet && t.int >= 1 && rng() < 0.20) {
+        bs.ruinsTripwireSet = true;
+        bs.ruinsTripwireLoc = t.location;
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          locationId: t.location,
+          text: `BOOBY-TRAPPED STAIRWELL: ${t.name} rigs a salvage wire trap across the stairwell leading into ${t.name}'s hideout in ${locLabel(state, t.location)} (wounds ambushing enemies pre-combat).`,
+          involvedIds: [t.id],
+        });
+      }
+
+      // Drifting Chemical Smog Pocket check
+      if (sys.ruinsSmogLoc === t.location && !bs.ruinsGasMask && !bs.ruinsHighGround && rng() < 0.30) {
+        t.hunger = Math.min(t.hungerThreshold, t.hunger + 1);
+        addInsanity(t, 12);
+        if (rng() < 0.22) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: t.location,
+            text: `TOXIC CHEMICAL SMOG! A dense pocket of yellow industrial smog engulfs street level in ${locLabel(state, t.location)}, fatally choking ${t.name}!`,
+            involvedIds: [t.id],
+          });
+          killTributeCb(t, 'choking in a drifting urban chemical smog pocket', null, logs);
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: t.location,
+            text: `CHEMICAL SMOG POCKET: Acrid yellow smog rolls down the avenues of ${locLabel(state, t.location)}, forcing ${t.name} coughing and wheezing out of street-level cover!`,
+            involvedIds: [t.id],
+          });
+        }
+      }
+    }
+  }
+
   // Refresh tags for all tributes
   for (const id of state.tributeOrder) {
     const t = state.tributes[id];
@@ -2891,7 +3891,12 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
     biomeId === 'batman_gotham';
   const isGodzillaBiome = biomeId === 'godzilla_tokyo';
   const isArcticBiome = biomeId === 'arctic_station';
-  if (!sys && !isComicBiome && !isGodzillaBiome && !isArcticBiome) return undefined;
+  const isOriginalFour =
+    biomeId === 'desert' ||
+    biomeId === 'tundra' ||
+    biomeId === 'jungle' ||
+    biomeId === 'ruins';
+  if (!sys && !isComicBiome && !isGodzillaBiome && !isArcticBiome && !isOriginalFour) return undefined;
 
   const entities: BiomeMapEntity[] = [];
   const sectorOverlays: Partial<Record<LocationId, BiomeSectorOverlay>> = {};
@@ -3504,7 +4509,7 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
   }
 
   if (isGodzillaBiome) {
-    const charge = Math.min(100, Math.max(0, Math.round(state.godzillaNuclearCharge ?? 0)));
+    const charge = Math.min(100, Math.max(0, Math.round(((state.godzillaNuclearCharge ?? 0) / 140) * 100)));
     const meltdown = Boolean(state.godzillaMeltdownTriggered || charge >= 100);
     const activeGuest = state.activeGuestKaiju;
     const threatText =
@@ -3524,8 +4529,8 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
       : `Godzilla Nuclear Meltdown Meter: ${charge}%`;
 
     const dist = state.tokyoDistrictDestruction ?? { forest: 0, field: 0, lake: 0 };
-    const toPct = (v: number) => Math.min(100, Math.max(0, Math.round((v / 200) * 100)));
-    const tierLbl = (v: number) => (v >= 150 ? 'Ruined' : v >= 70 ? 'Damaged' : 'Intact');
+    const toPct = (v: number) => Math.min(100, Math.max(0, Math.round((v / 150) * 100)));
+    const tierLbl = (v: number) => (v >= 112 ? 'Ruined' : v >= 52 ? 'Damaged' : 'Intact');
     const living = getLiving(state);
     const orcaHolders = living.filter((t) => t.biomeState?.hasOrcaEmitter && (t.biomeState.orcaCharges ?? 0) > 0).length;
     const relicHolders = living.filter((t) => Boolean(t.biomeState?.kaijuRelicId)).length;
@@ -3542,9 +4547,9 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
     for (const loc of outerLocs) {
       const dmg = Math.round(dist[loc] ?? 0);
       const pct = toPct(dmg);
-      if (dmg >= 150) {
+      if (dmg >= 112) {
         pushSectorBadge(loc, `RUINED (${pct}%)`, 'danger');
-      } else if (dmg >= 70) {
+      } else if (dmg >= 52) {
         pushSectorBadge(loc, `DAMAGED (${pct}%)`, 'warn');
       }
       const aura = state.godzillaSectorAftermath?.[loc];
@@ -3621,6 +4626,111 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
       pushSectorBadge('cornucopia', 'POWER OUTAGE', 'danger');
     }
     bannerDetail = details.join(' · ');
+  }
+
+  if (biomeId === 'desert') {
+    const oasisPct = Math.min(100, Math.max(0, Math.round(sys?.desertOasisLevel ?? 90)));
+    meterLabel = 'Oasis Water';
+    meterPct = oasisPct;
+    meterTone = oasisPct <= 25 ? 'danger' : oasisPct <= 55 ? 'warn' : 'ok';
+    bannerTitle = `Scorching Desert · Oasis Water: ${oasisPct}%${sys?.desertOasisPoisoned ? ' (TAINTED!)' : ''}`;
+    const controller = sys?.desertOasisControllerId ? state.tributes[sys.desertOasisControllerId] : null;
+    const dExtras: string[] = [
+      sys?.desertOasisPoisoned ? 'Oasis Poisoned' : 'Oasis Fresh',
+      ...(controller && controller.alive ? [`Oasis Held by ${controller.name}`] : []),
+      ...(sys?.desertSandstormActive ? ['Sandstorm Active'] : []),
+      sys?.desertBuriedCacheLoc
+        ? `Buried Cache: ${locLabel(state, sys.desertBuriedCacheLoc)}`
+        : 'Shifting Dunes',
+    ];
+    bannerDetail = dExtras.join(' · ');
+    if (sys?.desertOasisPoisoned) pushSectorBadge('lake', 'POISONED OASIS', 'danger');
+    else if (controller && controller.alive) pushSectorBadge('lake', `CONTROLLED: ${controller.name.toUpperCase()}`, 'info');
+    else if (oasisPct <= 25) pushSectorBadge('lake', 'OASIS DRYING', 'warn');
+    if (sys?.desertSandstormActive) pushSectorBadge('field', 'SANDSTORM', 'warn');
+    if (sys?.desertBuriedCacheLoc) pushSectorBadge(sys.desertBuriedCacheLoc, 'BURIED CACHE', 'magic');
+  }
+
+  if (biomeId === 'tundra') {
+    const living = getLiving(state);
+    const frostCount = living.filter((t) => t.biomeState?.tundraFrostbitten).length;
+    const avgWarmth =
+      living.length > 0
+        ? Math.round(
+            living.reduce((s, t) => s + (t.biomeState?.tundraWarmth ?? 100), 0) / living.length
+          )
+        : 100;
+    meterLabel = 'Avg Crew Warmth';
+    meterPct = avgWarmth;
+    meterTone = avgWarmth <= 40 ? 'danger' : avgWarmth <= 65 ? 'warn' : 'ok';
+    bannerTitle = `Frozen Tundra · ${sys?.tundraAuroraActive ? 'Aurora Borealis Active' : 'Subzero Winds'}`;
+    const tExtras: string[] = [];
+    if (sys?.tundraGeothermalLoc) {
+      tExtras.push(`Geothermal Vent: ${locLabel(state, sys.tundraGeothermalLoc)}`);
+      pushSectorBadge(sys.tundraGeothermalLoc, 'GEOTHERMAL VENT', 'magic');
+    }
+    if (sys?.tundraIceCracked) {
+      tExtras.push('Frozen Lake Ice Cracked');
+      pushSectorBadge('lake', 'CRACKED ICE', 'danger');
+    }
+    if (frostCount > 0) tExtras.push(`Frostbitten: ${frostCount}`);
+    bannerDetail = tExtras.join(' · ') || 'Snow footprints reveal movement across sectors.';
+  }
+
+  if (biomeId === 'jungle') {
+    const living = getLiving(state);
+    const canopyCount = living.filter((t) => t.biomeState?.jungleInCanopy).length;
+    const poisonedCount = living.filter((t) => (t.biomeState?.jungleVenomStage ?? 0) > 0).length;
+    bannerTitle = `Tropical Jungle · Canopy & Venom Ecology`;
+    const jExtras: string[] = [`In Canopy: ${canopyCount}`];
+    if (poisonedCount > 0) jExtras.push(`Envenomed: ${poisonedCount}`);
+    if (sys?.jungleFloodedLoc) {
+      jExtras.push(`Monsoon Flood: ${locLabel(state, sys.jungleFloodedLoc)}`);
+      pushSectorBadge(sys.jungleFloodedLoc, 'MONSOON FLOOD', 'warn');
+    }
+    if (sys?.jungleBiolumLoc) {
+      jExtras.push(`Biolum Bloom: ${locLabel(state, sys.jungleBiolumLoc)}`);
+      pushSectorBadge(sys.jungleBiolumLoc, 'BIOLUM FLORA', 'magic');
+    }
+    if (sys?.jungleApexLocation && sys.jungleApexName) {
+      entities.push({
+        id: 'jungle_apex',
+        name: sys.jungleApexName,
+        location: sys.jungleApexLocation,
+        colorHex: '#10B981',
+        icon: 'beast',
+        detail: 'Territorial Apex Stalker',
+      });
+      pushSectorBadge(sys.jungleApexLocation, `APEX: ${sys.jungleApexName.toUpperCase()}`, 'danger');
+    }
+    bannerDetail = jExtras.join(' · ');
+  }
+
+  if (biomeId === 'ruins') {
+    const living = getLiving(state);
+    const perches = living.filter((t) => t.biomeState?.ruinsHighGround).length;
+    const masks = living.filter((t) => t.biomeState?.ruinsGasMask).length;
+    bannerTitle = `Urban Ruins · ${sys?.ruinsPowerRestored ? 'Power Grid Online' : 'Blackout Ruins'}`;
+    const rExtras: string[] = [`Sniper Perches: ${perches}`, `Gas Masks: ${masks}`];
+    if (sys?.ruinsSmogLoc) {
+      rExtras.push(`Smog: ${locLabel(state, sys.ruinsSmogLoc)}`);
+      pushSectorBadge(sys.ruinsSmogLoc, 'CHEMICAL SMOG', 'danger');
+    }
+    if (sys?.ruinsVaultLoc) {
+      rExtras.push(`Vault: ${locLabel(state, sys.ruinsVaultLoc)}`);
+      pushSectorBadge(sys.ruinsVaultLoc, 'SEALED VAULT', 'magic');
+    }
+    if (sys?.ruinsNoiseSector) {
+      pushSectorBadge(sys.ruinsNoiseSector, 'ECHOING NOISE', 'warn');
+    }
+    const instab = sys?.ruinsInstability;
+    if (instab) {
+      for (const loc of ALL_LOCATIONS) {
+        const v = Math.round(instab[loc] ?? 0);
+        if (v >= 65) pushSectorBadge(loc, `UNSTABLE (${v}%)`, 'warn');
+      }
+    }
+    bannerDetail = rExtras.join(' · ');
   }
 
   if (!bannerTitle && entities.length === 0 && Object.keys(sectorOverlays).length === 0) {

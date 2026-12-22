@@ -1095,8 +1095,9 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <h3 className={`text-base font-bold ${nameColor} truncate`}>
-                            {entry.name}
+                          <h3 className={`text-base font-bold ${nameColor} flex items-center gap-2 truncate`}>
+                            <KaijuIcon kaijuId={entry.kaijuId} className="w-4 h-4 shrink-0" />
+                            <span className="truncate">{entry.name}</span>
                           </h3>
                           <p className="text-[11px] text-[#94A3B8] mt-0.5">
                             {entry.arrivalPhase} · {statusSummary}
@@ -1364,30 +1365,37 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       {/* Monster-Tamer Wilderness: Every Tribute's Monster Roster, Stats & Looting Ledger */}
       {(resultsTab === 'overview' || resultsTab === 'events' || resultsTab === 'all') &&
         page.arenaThemeId === 'monster_tamer' &&
-        page.rosterSnapshot.some((r) => (r.monsterParty?.length ?? 0) > 0) && (
+        page.rosterSnapshot.some(
+          (r) => (r.monsterParty?.length ?? 0) > 0 || (r.monsterHistory?.length ?? 0) > 0
+        ) && (
         <CollapsibleSection
           title={
             <>
               <KaijuIcon className="w-5 h-5 text-[#F59E0B]" />
-              <span>Monster-Tamer Squads, Stats &amp; Looting Ledger</span>
+              <span>Monster-Tamer Complete Squads, History &amp; Looting Ledger</span>
             </>
           }
           meta={`${page.rosterSnapshot.reduce(
-            (sum, r) => sum + (r.monsterParty?.length ?? 0),
+            (sum, r) =>
+              sum + Math.max(r.monsterParty?.length ?? 0, r.monsterHistory?.length ?? 0),
             0
-          )} Monsters Tracked · ${
-            page.rosterSnapshot.filter((r) => (r.monsterParty?.length ?? 0) > 0).length
+          )} Total Monsters Owned · ${
+            page.rosterSnapshot.filter(
+              (r) => (r.monsterParty?.length ?? 0) > 0 || (r.monsterHistory?.length ?? 0) > 0
+            ).length
           } Tamers`}
           isCollapsed={collapsedSections.monsterRosters}
           onToggle={() => toggleSection('monsterRosters')}
         >
           <div className="space-y-4">
             <p className="text-xs text-[#94A3B8]">
-              Complete record of every tribute&apos;s monster roster, combat stats, kills, origin, and looting transfers if their monsters were claimed by a victor after defeat.
+              Complete record of every monster each tribute ever owned—including final squads, combat stats, kills, looting transfers, and any monsters discarded to make room for stronger captures (with when and what replaced them).
             </p>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {[...page.rosterSnapshot]
-                .filter((r) => (r.monsterParty?.length ?? 0) > 0)
+                .filter(
+                  (r) => (r.monsterParty?.length ?? 0) > 0 || (r.monsterHistory?.length ?? 0) > 0
+                )
                 .sort((a, b) => {
                   const aWin = page.victors?.ids.includes(a.id) ? 2 : a.alive ? 1 : 0;
                   const bWin = page.victors?.ids.includes(b.id) ? 2 : b.alive ? 1 : 0;
@@ -1398,6 +1406,11 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                 .map((r) => {
                   const isVictor = Boolean(page.victors?.ids.includes(r.id));
                   const party = r.monsterParty ?? [];
+                  const activeUids = new Set(party.map((m) => m.uid));
+                  const formerMonsters = (r.monsterHistory ?? []).filter(
+                    (h) => !activeUids.has(h.uid)
+                  );
+                  const totalEverOwned = party.length + formerMonsters.length;
                   return (
                     <div
                       key={r.id}
@@ -1437,7 +1450,12 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                                 <span className="text-[#F87171]">Fallen</span>
                               )}
                               {' · '}
-                              {party.length} {party.length === 1 ? 'monster' : 'monsters'}
+                              {party.length} final
+                              {formerMonsters.length > 0
+                                ? ` · ${totalEverOwned} total owned`
+                                : party.length === 1
+                                ? ' monster'
+                                : ' monsters'}
                               {(r.bloodBadges?.length ?? 0) > 0
                                 ? ` · ${r.bloodBadges?.length} ${r.bloodBadges?.length === 1 ? 'badge' : 'badges'}`
                                 : ''}
@@ -1550,6 +1568,106 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                             </div>
                           );
                         })}
+
+                        {formerMonsters.length > 0 && (
+                          <div className="pt-2.5 mt-2 border-t border-[#2A3441] space-y-1.5">
+                            <div className="text-[10px] font-mono uppercase tracking-wider text-[#94A3B8]">
+                              Previously Owned Monsters ({formerMonsters.length})
+                            </div>
+                            {formerMonsters.map((h) => {
+                              const elemVis = getElementVisual(h.element);
+                              const statusBadge =
+                                h.status === 'discarded'
+                                  ? 'bg-[#F59E0B]/15 border-[#F59E0B]/40 text-[#FDE68A]'
+                                  : h.status === 'stolen'
+                                  ? 'bg-[#EF4444]/15 border-[#EF4444]/40 text-[#FCA5A5]'
+                                  : 'bg-[#A855F7]/15 border-[#A855F7]/40 text-[#E9D5FF]';
+                              return (
+                                <div
+                                  key={h.uid}
+                                  className="rounded-lg border border-[#242D3B] bg-[#0B1017] px-2.5 py-2 space-y-1"
+                                >
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <span
+                                        className="w-5 h-5 rounded-full flex items-center justify-center shrink-0"
+                                        style={{
+                                          backgroundColor: `${elemVis.color}22`,
+                                          border: `1px solid ${elemVis.color}55`,
+                                        }}
+                                      >
+                                        <MonsterElementIcon element={h.element} className="w-3 h-3" />
+                                      </span>
+                                      <span className="text-xs font-semibold text-[#E2E8F0] truncate">
+                                        {h.name}
+                                      </span>
+                                      <span className="text-[10px] font-mono text-[#94A3B8]">
+                                        Lv.{h.level} · {h.rarity} · {h.element}
+                                        {h.secondaryElement ? `/${h.secondaryElement}` : ''}
+                                      </span>
+                                      {h.isStarter && (
+                                        <span className="px-1.5 py-0.2 rounded bg-[#38BDF8]/15 border border-[#38BDF8]/40 text-[9px] font-mono text-[#7DD3FC]">
+                                          Starter
+                                        </span>
+                                      )}
+                                    </div>
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded border text-[9px] font-mono uppercase tracking-wider ${statusBadge}`}
+                                    >
+                                      {h.status === 'discarded'
+                                        ? 'Discarded'
+                                        : h.status === 'stolen'
+                                        ? 'Confiscated'
+                                        : 'Looted'}
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] text-[#94A3B8] flex items-center justify-between gap-2 flex-wrap">
+                                    <span>
+                                      {h.status === 'discarded' ? (
+                                        <>
+                                          Discarded
+                                          {h.discardedWhen ? (
+                                            <>
+                                              {' '}
+                                              on <strong className="text-[#CBD5E1]">{h.discardedWhen}</strong>
+                                            </>
+                                          ) : null}
+                                          {h.discardedFor ? (
+                                            <>
+                                              {' '}
+                                              for <strong className="text-[#FDE68A]">{h.discardedFor}</strong>
+                                            </>
+                                          ) : null}
+                                        </>
+                                      ) : (
+                                        <>
+                                          {h.status === 'stolen' ? 'Confiscated' : 'Taken'}
+                                          {h.discardedWhen ? (
+                                            <>
+                                              {' '}
+                                              on <strong className="text-[#CBD5E1]">{h.discardedWhen}</strong>
+                                            </>
+                                          ) : null}
+                                          {h.discardedFor ? (
+                                            <>
+                                              {' '}
+                                              — <strong className="text-[#FCA5A5]">{h.discardedFor}</strong>
+                                            </>
+                                          ) : null}
+                                        </>
+                                      )}
+                                    </span>
+                                    {h.kills > 0 && (
+                                      <span className="font-mono text-[10px] text-[#CBD5E1]">
+                                        {h.kills} {h.kills === 1 ? 'kill' : 'kills'}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     </div>
                   );
@@ -1646,12 +1764,33 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                         <span className="text-[#E6ECF2]">
                           {r.killedNames.join(', ')}
                         </span>
-                      ) : (
+                      ) : (r.randomEnemyKills ?? 0) === 0 ? (
                         '—'
+                      ) : null}
+                      {(r.randomEnemyKills ?? 0) > 0 && (
+                        <div className={r.killedNames && r.killedNames.length > 0 ? 'mt-1 text-[11px] text-[#38BDF8]' : 'text-[11px] text-[#38BDF8]'}>
+                          <span className="font-semibold">
+                            Enemies Slain ({r.randomEnemyKills}):
+                          </span>{' '}
+                          {r.randomEnemyKillsByType && Object.keys(r.randomEnemyKillsByType).length > 0
+                            ? Object.entries(r.randomEnemyKillsByType)
+                                .sort((a, b) => b[1] - a[1])
+                                .map(([name, cnt]) => `${name} ×${cnt}`)
+                                .join(', ')
+                            : `${r.randomEnemyKills} hostiles`}
+                        </div>
                       )}
                     </td>
                     <td className="py-3 px-4 font-mono tabular-nums text-right font-semibold whitespace-nowrap">
-                      {r.kills}
+                      <div>{r.kills}</div>
+                      {(r.randomEnemyKills ?? 0) > 0 && (
+                        <div
+                          className="text-[10px] font-normal text-[#38BDF8]"
+                          title="Random enemies killed"
+                        >
+                          +{r.randomEnemyKills} PvE
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-5 text-right whitespace-nowrap">
                       <button

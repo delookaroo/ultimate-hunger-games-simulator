@@ -32,6 +32,7 @@ import { recordPowerEvolutionTrigger } from './specialBiomeSystems';
 import {
   consumeComicWeaknessExploit,
   evaluateComicTeamCombo,
+  getTruthDetectionRelic,
   recordComicClashAndNemesis,
 } from './comicSystems';
 import {
@@ -60,6 +61,7 @@ import {
   areTeammatesTogether,
   assignTrapToOwner,
   beginDeferredRespects,
+  canCoatWeaponWithPoison,
   chooseWoundBodyPart,
   destroyHalfItemsFromMineBlast,
   dissolveTeamIfSingle,
@@ -88,6 +90,7 @@ import {
   recalculateStats,
   recordBadDeed,
   recordGoodDeed,
+  recordRandomEnemyKill,
   recordTeamLeaderChange,
   recordTeamMembershipEvent,
   stealFoodAndWaterFromCamp,
@@ -141,6 +144,7 @@ import {
 } from './monsterTamerSystem';
 import {
   applyHaloVehicleDamage,
+  ensureHaloTributeState,
   getTributeHaloVehicle,
   runHaloEnemyEncounterForParty,
   runHaloPrePvpSpecialExchange,
@@ -820,6 +824,17 @@ export function tryEvilFakeNightlockFinalTwoPersuasion(
 
   const poisonShort = getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName;
   const poisonArticle = /^[aeiou]/i.test(poisonShort) ? 'an' : 'a';
+
+  const victimTruthRelic = getTruthDetectionRelic(victim);
+  if (victimTruthRelic) {
+    logs.push({
+      id: nextId('log'),
+      category: 'combat',
+      text: `${evil.name} proposes ${poisonArticle} ${poisonShort} double-suicide pact to ${victim.name}, but ${victim.name}'s ${victimTruthRelic} instantly exposes ${evil.name}'s lie—${victim.name} refuses to be tricked and attacks!`,
+      involvedIds: [evil.id, victim.id],
+    });
+    return false;
+  }
 
   // Romantic partners roll INT vs evil partner's CHA to realize they are about to be betrayed
   if (relationship === 'romance') {
@@ -3352,7 +3367,7 @@ export function resolvePendingSpares(
           loser.alive &&
           rollChance(decider.morality === 'good' ? 0.25 : 0.6)
         ) {
-          stealStrongestMonsterOnSpare(decider, loser, logs, () => nextId('log'));
+          stealStrongestMonsterOnSpare(decider, loser, logs, () => nextId('log'), phaseLabel);
         }
       }
     } else {
@@ -3495,6 +3510,37 @@ export function resolvePendingSpares(
   }
 }
 
+function tryConsumeCombatEnergyShield(
+  winner: TributeState,
+  loser: TributeState,
+  winnerWeapon: { id: string; name: string },
+  logs: LogEntry[]
+): boolean {
+  const hasMjolnir = loser.armorId === 'halo_mjolnir_plate';
+  const bs = loser.biomeState ?? (hasMjolnir ? ensureHaloTributeState(loser) : undefined);
+  if (!bs) return false;
+  let shieldLabel: string | null = null;
+  if (bs.haloOvershield) {
+    bs.haloOvershield = false;
+    shieldLabel = 'Halo Overshield';
+  } else if (bs.energyShieldUp || (hasMjolnir && bs.energyShieldUp !== false)) {
+    bs.energyShieldUp = false;
+    shieldLabel = hasMjolnir ? 'MJOLNIR Energy Shield' : 'Energy Shield';
+  }
+  if (!shieldLabel) return false;
+  const atkDesc =
+    winnerWeapon.id === 'fists'
+      ? 'a devastating blow'
+      : formatWeaponWithArticle(winnerWeapon.id);
+  logs.push({
+    id: nextId('log'),
+    category: 'combat',
+    text: `ENERGY SHIELD FLARES! ${winner.name} lands a lethal strike with ${atkDesc}, but ${loser.name}'s ${shieldLabel} flares brilliantly and absorbs the hit, shattering into recharge—the fight rages on!`,
+    involvedIds: [winner.id, loser.id],
+  });
+  return true;
+}
+
 export function resolveOneOnOneExchange(
   state: EngineState,
   tA: TributeState,
@@ -3506,6 +3552,19 @@ export function resolveOneOnOneExchange(
   allyPoolA?: TributeState[],
   allyPoolB?: TributeState[]
 ): { winner: TributeState; loser: TributeState; loserSurvivedWounded: boolean } {
+  if (
+    state.config.arenaThemeId === 'arctic_station' &&
+    tA.isAssimilatedThing &&
+    tB.isAssimilatedThing
+  ) {
+    logs.push({
+      id: nextId('log'),
+      category: 'combat',
+      text: `${tA.name} and ${tB.name} lock eyes in the freezing gloom—an unnatural instant of recognition passes between the two Things, and they quietly break away without harming one another.`,
+      involvedIds: [tA.id, tB.id],
+    });
+    return { winner: tA, loser: tB, loserSurvivedWounded: true };
+  }
   if (!state.inFinalePhase) {
     tA.stats.foughtBeforeFinale = true;
     tB.stats.foughtBeforeFinale = true;
@@ -3645,26 +3704,37 @@ export function resolveOneOnOneExchange(
     return { winner, loser, loserSurvivedWounded: loserActuallySurvivedWounded };
   }
 
-  const scoreA =
-    getCombatScore(tA) + getMatchupWeaponTraitBonus(tA, tB) + oathBonusA + comicComboBonusA;
-  const scoreB =
-    getCombatScore(tB) + getMatchupWeaponTraitBonus(tB, tA) + oathBonusB + comicComboBonusB;
-  consumeComicWeaknessExploit(tA, tB, logs, () => nextId('log'));
-  consumeComicWeaknessExploit(tB, tA, logs, () => nextId('log'));
-  const diff = scoreA - scoreB;
-  const aWins = rollChance(getWinProbability(diff));
+  for (let exchangeRound = 0; exchangeRound < 4; exchangeRound++) {
+    const scoreA =
+      getCombatScore(tA) + getMatchupWeaponTraitBonus(tA, tB) + oathBonusA + comicComboBonusA;
+    const scoreB =
+      getCombatScore(tB) + getMatchupWeaponTraitBonus(tB, tA) + oathBonusB + comicComboBonusB;
+    if (exchangeRound === 0) {
+      consumeComicWeaknessExploit(tA, tB, logs, () => nextId('log'));
+      consumeComicWeaknessExploit(tB, tA, logs, () => nextId('log'));
+    }
+    const diff = scoreA - scoreB;
+    const aWins = rollChance(getWinProbability(diff));
 
-  const winner = aWins ? tA : tB;
-  const loser = aWins ? tB : tA;
-  const loserAllyPool = aWins ? allyPoolB : allyPoolA;
-  const winnerDiff = aWins ? diff : -diff;
-  const woundProb = getWoundProbability(winnerDiff);
+    const winner = aWins ? tA : tB;
+    const loser = aWins ? tB : tA;
+    const loserAllyPool = aWins ? allyPoolB : allyPoolA;
+    const winnerDiff = aWins ? diff : -diff;
+    const woundProb = getWoundProbability(winnerDiff);
 
-  const winnerWeapon = WEAPONS[winner.weaponId] || WEAPONS.fists;
-  const loserWeapon = WEAPONS[loser.weaponId] || WEAPONS.fists;
+    const winnerWeapon = WEAPONS[winner.weaponId] || WEAPONS.fists;
+    const loserWeapon = WEAPONS[loser.weaponId] || WEAPONS.fists;
 
-  const loserSurvivesWounded = woundProb > 0 && rollChance(woundProb);
-  const winnerWounded = woundProb > 0 && rollChance(woundProb);
+    const loserSurvivesWounded = woundProb > 0 && rollChance(woundProb);
+    const winnerWounded = woundProb > 0 && rollChance(woundProb);
+
+    if (
+      !loserSurvivesWounded &&
+      exchangeRound < 3 &&
+      tryConsumeCombatEnergyShield(winner, loser, winnerWeapon, logs)
+    ) {
+      continue;
+    }
 
   // Pre-build counter-wound info so it can be combined into the SAME message in logical order
   const counterWound = winnerWounded
@@ -3764,7 +3834,11 @@ export function resolveOneOnOneExchange(
         involvedIds: [winner.id, loser.id],
       });
       killTribute(state, loser, blow.causeOfDeath, phaseLabel, logs, winner.id);
-      deadLosersCollector.push(loser);
+      if (!loser.alive) {
+        deadLosersCollector.push(loser);
+      } else {
+        loserActuallySurvivedWounded = true;
+      }
     } else if (counterWound) {
       // Self-sacrifice intercepted the kill, so log the counter-wound cleanly
       logs.push({
@@ -3939,7 +4013,9 @@ export function resolveOneOnOneExchange(
   evaluateEvolvingTraitsAfterCombat(state, winner, loser, !loser.alive, logs);
   recordComicClashAndNemesis(state, winner, loser, logs, () => nextId('log'));
 
-  return { winner, loser, loserSurvivedWounded: loserActuallySurvivedWounded };
+    return { winner, loser, loserSurvivedWounded: loserActuallySurvivedWounded };
+  }
+  return { winner: tA, loser: tB, loserSurvivedWounded: true };
 }
 
 export function resolveOutnumberedExchange(
@@ -4155,6 +4231,20 @@ export function resolveOutnumberedExchange(
 
     const winner = attackerWins ? attacker : defender;
     const loser = attackerWins ? defender : attacker;
+    if (
+      state.config.arenaThemeId === 'arctic_station' &&
+      winner.isAssimilatedThing &&
+      loser.isAssimilatedThing
+    ) {
+      if (attacker.isAssimilatedThing && defender.isAssimilatedThing) {
+        const idxToDrop = remainingMajority.findIndex((m) => m.id === attacker.id);
+        if (idxToDrop >= 0) remainingMajority.splice(idxToDrop, 1);
+      }
+      if (remainingMajority.every((m) => m.isAssimilatedThing) && defender.isAssimilatedThing) {
+        break;
+      }
+      continue;
+    }
     const winnerDiff = attackerWins ? diff : -diff;
     const woundProb = getWoundProbability(winnerDiff);
 
@@ -4163,6 +4253,13 @@ export function resolveOutnumberedExchange(
 
     const loserSurvivesWounded = woundProb > 0 && rollChance(woundProb);
     const winnerWounded = woundProb > 0 && rollChance(woundProb);
+
+    if (
+      !loserSurvivesWounded &&
+      tryConsumeCombatEnergyShield(winner, loser, winnerWeapon, logs)
+    ) {
+      continue;
+    }
 
     const aliveMajorityNow = remainingMajority.filter((m) => m.alive);
     const woundedTarget = winnerWounded
@@ -4246,7 +4343,9 @@ export function resolveOutnumberedExchange(
           involvedIds,
         });
         killTribute(state, loser, blow.causeOfDeath, phaseLabel, logs, winner.id);
-        deadLosersCollector.push(loser);
+        if (!loser.alive) {
+          deadLosersCollector.push(loser);
+        }
       } else {
         savedBySacrifice = true;
         if (counterWound) {
@@ -5279,6 +5378,63 @@ export function resolveTeamVsTeamCombat(
     }
   }
 
+  // Urban Ruins: Rigged Stairwell Tripwire actively springs on ambushing enemies pre-combat!
+  if (state.config.arenaThemeId === 'ruins') {
+    const checkRuinsTripwire = (defenders: TributeState[], attackers: TributeState[]) => {
+      const rigger = defenders.find(
+        (d) =>
+          d.alive &&
+          d.biomeState?.ruinsTripwireSet &&
+          (!d.biomeState.ruinsTripwireLoc || d.biomeState.ruinsTripwireLoc === d.location)
+      );
+      if (!rigger || !rigger.biomeState) return;
+      const liveAttackers = attackers.filter((a) => a.alive);
+      if (liveAttackers.length === 0) return;
+      rigger.biomeState.ruinsTripwireSet = false;
+      rigger.biomeState.ruinsTripwireLoc = null;
+      const victim = pickRandom(liveAttackers);
+      const bp = chooseWoundBodyPart(victim);
+      const isLethal = victim.criticalInjuries.length >= 2 && rollChance(0.35);
+      if (isLethal) {
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text: `RUINS TRIPWIRE SPRUNG! Charging into ${rigger.name}'s stairwell, ${victim.name} snags a razor-tensioned salvage wire—collapsing masonry and rebar fatally impale ${victim.name} before the fight even begins!`,
+          involvedIds: [rigger.id, victim.id],
+        });
+        killTribute(state, victim, `${rigger.name}'s rigged urban ruins stairwell tripwire`, phaseLabel, logs, rigger.id);
+      } else {
+        applyCriticalInjury(
+          state,
+          victim,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: 'deep laceration from a stairwell tripwire',
+            bodyPart: bp,
+            daysRemaining: getWoundDuration(victim.initialStr),
+            causedByName: rigger.name,
+          },
+          logs,
+          phaseLabel
+        );
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text: `RUINS TRIPWIRE SPRUNG! ${victim.name} catches ${rigger.name}'s booby-trapped stairwell wire in the rubble, suffering a bleeding gash and staggering into combat off-balance!`,
+          involvedIds: [rigger.id, victim.id],
+        });
+      }
+    };
+    checkRuinsTripwire(sideAWork, sideBWork);
+    checkRuinsTripwire(sideBWork, sideAWork);
+    sideAWork = sideAWork.filter((m) => m.alive);
+    sideBWork = sideBWork.filter((m) => m.alive);
+    if (sideAWork.length === 0 || sideBWork.length === 0 || state.gameOver) {
+      return;
+    }
+  }
+
   // Low-INT (<= 0) camp defenders have a 5% chance to accidentally trigger their own camp trap when combat starts!
   if (options?.campDefenseSide) {
     const defSide = options.campDefenseSide === 'A' ? sideAWork : sideBWork;
@@ -5703,6 +5859,7 @@ export function resolveTeamVsTeamCombat(
           hateAttemptMult,
           {
             arcticCoop: state.config.arenaThemeId === 'arctic_station' && !state.finalEventOccurred,
+            godzillaCoop: state.config.arenaThemeId === 'godzilla_tokyo' && !state.finalEventOccurred,
             isSoloThing: selfSide.length === 1 && isSoloUnexposedThing(selfSide[0]),
           }
         );
@@ -6245,6 +6402,9 @@ export function resolveChaoticFight(
         if (aPick.chosenId !== extra.armorId) {
           extra.armorId = aPick.chosenId;
           state.cornucopiaArmors = aPick.remainingPool;
+          if (aPick.chosenId === 'halo_mjolnir_plate') {
+            ensureHaloTributeState(extra).energyShieldUp = true;
+          }
         }
         logs.push({
           id: nextId('log'),
@@ -6425,6 +6585,9 @@ function claimCornucopiaMidLoot(
     if (aPick.chosenId !== t.armorId) {
       t.armorId = aPick.chosenId;
       state.cornucopiaArmors = aPick.remainingPool;
+      if (aPick.chosenId === 'halo_mjolnir_plate') {
+        ensureHaloTributeState(t).energyShieldUp = true;
+      }
       claimedArmor = true;
     }
   }
@@ -7057,23 +7220,50 @@ export function resolveCornucopiaFight(
       f: TributeState,
       reason: 'before_clash' | 'after_clash' | 'after_chase' = 'before_clash'
     ): void => {
-      if (!f.alive || f.weaponId !== 'fists') return;
-      const usable = state.cornucopiaWeapons.filter((wId) => canUseWeapon(f, wId));
-      if (usable.length === 0) return;
-      const picked = pickRandom(usable);
-      const idx = state.cornucopiaWeapons.indexOf(picked);
-      if (idx >= 0) state.cornucopiaWeapons.splice(idx, 1);
-      f.weaponId = picked;
+      if (!f.alive) return;
+      const isHalo = state.config.arenaThemeId === 'halo_ring';
+      const needsWeapon =
+        f.weaponId === 'fists' || (isHalo && f.weaponId === 'halo_combat_knife');
+      let grabbedWeaponId: string | null = null;
+      if (needsWeapon) {
+        const usable = state.cornucopiaWeapons.filter((wId) => canUseWeapon(f, wId));
+        if (usable.length > 0) {
+          const picked = pickRandom(usable);
+          const idx = state.cornucopiaWeapons.indexOf(picked);
+          if (idx >= 0) state.cornucopiaWeapons.splice(idx, 1);
+          f.weaponId = picked;
+          grabbedWeaponId = picked;
+        }
+      }
+      let grabbedArmorId: string | null = null;
+      if (isHalo && state.cornucopiaArmors.length > 0) {
+        const aPick = chooseBestArmorFromPool(f, state.cornucopiaArmors);
+        if (aPick.chosenId !== f.armorId) {
+          f.armorId = aPick.chosenId;
+          state.cornucopiaArmors = aPick.remainingPool;
+          if (aPick.chosenId === 'halo_mjolnir_plate') {
+            ensureHaloTributeState(f).energyShieldUp = true;
+          }
+          grabbedArmorId = aPick.chosenId;
+        }
+      }
+      if (!grabbedWeaponId && !grabbedArmorId) return;
       updateTributePeaks(state, f);
+      const gearText =
+        grabbedWeaponId && grabbedArmorId
+          ? `${formatWeaponWithArticle(grabbedWeaponId)} and ${ARMORS[grabbedArmorId]?.name ?? 'armor'}`
+          : grabbedWeaponId
+          ? formatWeaponWithArticle(grabbedWeaponId)
+          : ARMORS[grabbedArmorId!]?.name ?? 'armor';
       logs.push({
         id: nextId('log'),
         category: 'supply',
         text:
           reason === 'after_chase'
-            ? `${f.name} returns from the failed chase and grabs ${formatWeaponWithArticle(picked)} from ${locText(state, 'cornucopia')}.`
+            ? `${f.name} returns from the failed chase and grabs ${gearText} from ${locText(state, 'cornucopia')}.`
             : reason === 'after_clash'
-            ? `${f.name} breaks clear after the first clash and grabs ${formatWeaponWithArticle(picked)} from ${locText(state, 'cornucopia')}.`
-            : `${f.name} grabs ${formatWeaponWithArticle(picked)} from ${locText(state, 'cornucopia')} before clashing.`,
+            ? `${f.name} breaks clear after the first clash and grabs ${gearText} from ${locText(state, 'cornucopia')}.`
+            : `${f.name} grabs ${gearText} from ${locText(state, 'cornucopia')} before clashing.`,
         involvedIds: [f.id],
       });
     };
@@ -7393,6 +7583,7 @@ export function resolveCornucopiaFight(
           grudgeScale,
           {
             arcticCoop: state.config.arenaThemeId === 'arctic_station' && !state.finalEventOccurred,
+            godzillaCoop: state.config.arenaThemeId === 'godzilla_tokyo' && !state.finalEventOccurred,
             isSoloThing: selfSide.length === 1 && isSoloUnexposedThing(selfSide[0]),
           }
         );
@@ -7431,10 +7622,13 @@ export function resolveCornucopiaFight(
           tLeader
         );
 
+        const evilFakeTruthRelic = evilFake ? getTruthDetectionRelic(evilFake.target) : null;
         const persuadeProb = bothPickedPersuade && !evilFake
           ? 1
           : evilFake
-          ? evilFake.isRomance
+          ? evilFakeTruthRelic
+            ? 0
+            : evilFake.isRomance
             ? 1 - getFinalTwoRomanceBetrayalDetectChance(evilFake.target, evilFake.evil)
             : getSpareProbability(
                 getEffectiveMorality(tLeader),
@@ -7590,6 +7784,9 @@ export function resolveCornucopiaFight(
               ? (() => {
                   const pShort = getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName;
                   const pArt = /^[aeiou]/i.test(pShort) ? 'an' : 'a';
+                  if (evilFakeTruthRelic) {
+                    return `${pLeader.name} proposes ${pArt} ${pShort} double-suicide pact to ${tLeader.name}, but ${tLeader.name}'s ${evilFakeTruthRelic} instantly exposes the lie and ${tLeader.name} attacks!`;
+                  }
                   return evilFake.isRomance
                     ? `${pLeader.name} proposes ${pArt} ${pShort} double-suicide pact to ${getPronouns(pLeader).poss} romantic partner ${tLeader.name}, but ${tLeader.name} realizes ${pLeader.name} plans to betray and kill ${getPronouns(tLeader).obj} and opts to fight!`
                     : `${pLeader.name} proposes ${pArt} ${pShort} double-suicide pact to ${tLeader.name}, but ${tLeader.name} sees through the deception and attacks!`;
@@ -11134,6 +11331,7 @@ function resolveWildlifeCombat(
 
     if (tributeWins) {
       animalAlive = false;
+      recordRandomEnemyKill(fighter, animalLabel, 1);
       if (animalKind === 'bear') {
         fighter.stats.killedBear = true;
       }
@@ -12072,7 +12270,9 @@ export function resolveRandomEncounterForParty(
       if (recognized) {
         for (const p of activeParty) p.knowsNightlock = true;
         activeParty[0].nightlockBerries += 1;
-        const coater = activeParty.find((p) => p.weaponId !== 'fists' && !p.weaponPoisoned);
+        const coater = activeParty.find(
+          (p) => canCoatWeaponWithPoison(p.weaponId) && !p.weaponPoisoned
+        );
         if (coater) {
           coater.weaponPoisoned = true;
           const wepName = WEAPONS[coater.weaponId]?.name.toLowerCase() ?? 'weapon';
@@ -12521,11 +12721,26 @@ export function resolveRandomEncounterForParty(
             return true;
           };
 
+          const ruinsFloodlightBlocked =
+            state.config.arenaThemeId === 'ruins' &&
+            Boolean(state.biomeSystemState?.ruinsPowerRestored);
+
           if (canSneakAttack && rollChance(sneakAttackChance)) {
             for (const atk of liveRaiders) {
               recordBadDeed(atk, liveSleepers, `Attempted a sneak attack on ${vNames}`);
             }
-            if (runSleepingStealthCheck()) {
+            if (ruinsFloodlightBlocked) {
+              logs.push({
+                id: nextId('log'),
+                category: 'combat',
+                text: `RUINS FLOODLIGHTS: Restored substation floodlights sweep across the rubble, exposing ${rNames} creeping toward ${vNames}'s sleeping camp and ruining the ambush!`,
+                involvedIds: [...liveRaiders.map((r) => r.id), ...liveSleepers.map((s) => s.id)],
+              });
+              resolveTeamVsTeamCombat(state, liveRaiders, liveSleepers, logs, phaseLabel, {
+                campDefenseSide: 'B',
+                campTeamId,
+              });
+            } else if (runSleepingStealthCheck()) {
               beginDeferredRespects(state);
               try {
                 const ambushKills = Math.min(liveRaiders.length, liveSleepers.length);
@@ -13652,6 +13867,36 @@ export function resolveTributeEncounterForParty(
       }
     }
 
+    // Tropical Jungle: Canopy tributes can silently evade ground patrols or gain unnoticed canopy vantage!
+    let jungleCanopyVantage = false;
+    if (state.config.arenaThemeId === 'jungle' && !state.finalEventOccurred) {
+      const aCanopy = actingParty.some((m) => m.biomeState?.jungleInCanopy);
+      const bCanopy = targetParty.some((m) => m.biomeState?.jungleInCanopy);
+      if (aCanopy !== bCanopy) {
+        const canopyParty = aCanopy ? actingParty : targetParty;
+        const groundParty = aCanopy ? targetParty : actingParty;
+        const canopyLeader = getPartyLeader(state, canopyParty);
+        const wantsEvade =
+          canopyParty.length < groundParty.length ||
+          canopyLeader.courage === 'cowardly' ||
+          canopyLeader.courage === 'neutral';
+        if (wantsEvade && rollChance(0.58)) {
+          logs.push({
+            id: nextId('log'),
+            category: 'movement',
+            text: `CANOPY EVASION: Perched high in the tangled treetops, ${formatTributeNames(canopyParty)} silently ${pv(canopyParty, 'lets', 'let')} ${formatTributeNames(groundParty)} pass beneath on the jungle floor undetected.`,
+            involvedIds: [...canopyParty.map((p) => p.id), ...groundParty.map((p) => p.id)],
+          });
+          return { ranIntoAnotherParty: false };
+        }
+        if (rollChance(0.68)) {
+          actingParty = canopyParty;
+          targetParty = groundParty;
+          jungleCanopyVantage = true;
+        }
+      }
+    }
+
     const activeLivingParty = actingParty;
     const activeFoundParty = targetParty;
 
@@ -13659,7 +13904,19 @@ export function resolveTributeEncounterForParty(
       const aliveGrp = group.filter((m) => m.alive);
       if (state.finalEventOccurred || aliveGrp.length === 0) return null;
       if (aliveGrp[0].location !== 'cornucopia') return null;
-      const dest = pickRandom<LocationId>(['forest', 'field', 'lake']);
+      const candidates: LocationId[] = ['forest', 'field', 'lake'];
+      let dest: LocationId = pickRandom<LocationId>(candidates);
+      if (state.config.arenaThemeId === 'godzilla_tokyo') {
+        const kaijuLocs = new Set<LocationId>();
+        if (state.godzillaLocation) kaijuLocs.add(state.godzillaLocation);
+        if (state.activeGuestKaiju) {
+          kaijuLocs.add(state.activeGuestKaiju.location);
+        }
+        const safeLocs = candidates.filter((c) => !kaijuLocs.has(c));
+        if (safeLocs.length > 0 && rollChance(0.88)) {
+          dest = pickRandom<LocationId>(safeLocs);
+        }
+      }
       for (const m of aliveGrp) setTributeLocation(m, dest);
       const tId = aliveGrp[0].teamId;
       if (tId && state.teams[tId]) {
@@ -13671,9 +13928,22 @@ export function resolveTributeEncounterForParty(
       return dest;
     };
 
-    // 50% unnoticed spot vs 50% mutual spot (jabber jays force mutual spot; camouflage forces unnoticed)
-    const forcedMutualSpot = Boolean(options.forcedMutualSpot) && !camoUnnoticed;
-    const isSpotted = camoUnnoticed ? false : forcedMutualSpot ? true : rollChance(0.5);
+    // Urban Ruins: Restored Power Grid floodlights expose silhouettes and block unseen ambushes!
+    const ruinsFloodlightActive =
+      state.config.arenaThemeId === 'ruins' &&
+      Boolean(state.biomeSystemState?.ruinsPowerRestored);
+
+    // 50% unnoticed spot vs 50% mutual spot (jabber jays & restored ruins floodlights force mutual spot; camouflage/canopy vantage grants unnoticed)
+    const forcedMutualSpot =
+      (Boolean(options.forcedMutualSpot) || ruinsFloodlightActive) &&
+      !camoUnnoticed &&
+      !jungleCanopyVantage;
+    const isSpotted =
+      camoUnnoticed || jungleCanopyVantage
+        ? false
+        : forcedMutualSpot
+        ? true
+        : rollChance(0.5);
     const canSneak = !isSpotted;
 
     const spotActorNames = formatTributeNames(activeLivingParty);
@@ -13694,6 +13964,8 @@ export function resolveTributeEncounterForParty(
     if (camoUnnoticed) {
       // Deferred until sneakDecision is known so hiding vs ambushing/parleying text matches what happens next
       spotText = null;
+    } else if (jungleCanopyVantage) {
+      spotText = `CANOPY VANTAGE: From high in the vine canopy, ${spotActorNames} ${pv(activeLivingParty, 'spots', 'spot')} ${spotFoundNames} moving along the jungle floor below without being noticed!`;
     } else if (isCampEncounter) {
       const campOwnerLabel =
         campTeamId && state.teams[campTeamId]
@@ -13707,6 +13979,10 @@ export function resolveTributeEncounterForParty(
         mutteringInFound.length > 0
           ? `${spotActorNames} ${pv(activeLivingParty, 'hears', 'hear')} ${formatTributeNames(mutteringInFound)} muttering aloud and ${pv(activeLivingParty, 'spots', 'spot')} ${spotFoundNames} without being noticed.`
           : `${spotActorNames} ${pv(activeLivingParty, 'spots', 'spot')} ${spotFoundNames} without being noticed.`;
+    } else if (ruinsFloodlightActive && !options.forcedMutualSpot) {
+      spotText = eitherMultiSpot
+        ? `FLOODLIGHT EXPOSURE: Glaring substation floodlights sweep across the ruins, exposing ${spotActorNames} and ${spotFoundNames} to each other at the exact same moment!`
+        : `FLOODLIGHT EXPOSURE: Restored substation floodlights cast stark shadows across the ruins, revealing ${spotActorNames} and ${spotFoundNames} to each other simultaneously!`;
     } else if (forcedMutualSpot) {
       spotText = eitherMultiSpot
         ? `Drawn by the commotion of the jabber jays, ${spotActorNames} ${pv(activeLivingParty, 'runs', 'run')} into ${spotFoundNames}—both sides spot each other at the same time!`
@@ -13764,6 +14040,7 @@ export function resolveTributeEncounterForParty(
         aGrudgeScale,
         {
           arcticCoop: state.config.arenaThemeId === 'arctic_station' && !state.finalEventOccurred,
+          godzillaCoop: state.config.arenaThemeId === 'godzilla_tokyo' && !state.finalEventOccurred,
           isSoloThing: livingParty.length === 1 && isSoloUnexposedThing(livingParty[0]),
         }
       );
@@ -13835,8 +14112,13 @@ export function resolveTributeEncounterForParty(
             foundParty,
             leaderB
           );
+          const sneakEvilTruthRelic = evilFakeFromA
+            ? getTruthDetectionRelic(evilFakeFromA.target)
+            : null;
           const persuadeProb = evilFakeFromA
-            ? evilFakeFromA.isRomance
+            ? sneakEvilTruthRelic
+              ? 0
+              : evilFakeFromA.isRomance
               ? 1 - getFinalTwoRomanceBetrayalDetectChance(evilFakeFromA.target, evilFakeFromA.evil)
               : getSpareProbability(
                   getEffectiveMorality(leaderB),
@@ -14008,7 +14290,9 @@ export function resolveTributeEncounterForParty(
               text: isFinalTwoGood
                 ? `${leaderA.name} tries to persuade ${leaderB.name} to refuse the final duel, but ${leaderB.name} steels ${getPronouns(leaderB).refl} and attacks!`
                 : evilFakeFromA
-                ? evilFakeFromA.isRomance
+                ? sneakEvilTruthRelic
+                  ? `${leaderA.name} proposes a ${getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName} double-suicide pact to ${leaderB.name}, but ${leaderB.name}'s ${sneakEvilTruthRelic} instantly exposes the lie and ${leaderB.name} attacks!`
+                  : evilFakeFromA.isRomance
                   ? `${leaderA.name} proposes a ${getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName} double-suicide pact to ${getPronouns(leaderA).poss} romantic partner ${leaderB.name}, but ${leaderB.name} realizes ${leaderA.name} plans to betray and kill ${getPronouns(leaderB).obj} and opts to fight!`
                   : `${leaderA.name} proposes a ${getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName} double-suicide pact to ${leaderB.name}, but ${leaderB.name} sees through the deception and attacks!`
                 : hateRefusal
@@ -14173,15 +14457,17 @@ export function resolveTributeEncounterForParty(
           trapTriggered = !avoidedTrap;
         }
         if (!trapTriggered) {
-          let sneakOk = true;
-          for (const atk of livingParty) {
-            for (const obs of foundParty) {
-              if (!rollChance(getEffectiveStealthProbability(atk, obs))) {
-                sneakOk = false;
-                break;
+          let sneakOk = !ruinsFloodlightActive;
+          if (sneakOk) {
+            for (const atk of livingParty) {
+              for (const obs of foundParty) {
+                if (!rollChance(getEffectiveStealthProbability(atk, obs))) {
+                  sneakOk = false;
+                  break;
+                }
               }
+              if (!sneakOk) break;
             }
-            if (!sneakOk) break;
           }
 
           if (sneakOk) {
@@ -14465,6 +14751,7 @@ export function resolveTributeEncounterForParty(
           grudgeScale,
           {
             arcticCoop: state.config.arenaThemeId === 'arctic_station' && !state.finalEventOccurred,
+            godzillaCoop: state.config.arenaThemeId === 'godzilla_tokyo' && !state.finalEventOccurred,
             isSoloThing: selfParty.length === 1 && isSoloUnexposedThing(selfParty[0]),
           }
         );
@@ -14501,11 +14788,14 @@ export function resolveTributeEncounterForParty(
           tLeader
         );
 
+        const encEvilTruthRelic = evilFake ? getTruthDetectionRelic(evilFake.target) : null;
         const persuadeProb =
           bothPickedPersuade && !evilFake
             ? 1
             : evilFake
-            ? evilFake.isRomance
+            ? encEvilTruthRelic
+              ? 0
+              : evilFake.isRomance
               ? 1 - getFinalTwoRomanceBetrayalDetectChance(evilFake.target, evilFake.evil)
               : getSpareProbability(
                   getEffectiveMorality(tLeader),
@@ -14738,7 +15028,9 @@ export function resolveTributeEncounterForParty(
               text: finalTwoGood
                 ? `${pLeader.name} tries to persuade ${tLeader.name} to stand down, but ${tLeader.name} refuses to yield${willRun ? '!' : ' and attacks!'}`
                 : evilFake
-                ? evilFake.isRomance
+                ? encEvilTruthRelic
+                  ? `${pLeader.name} proposes a ${getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName} double-suicide pact to ${tLeader.name}, but ${tLeader.name}'s ${encEvilTruthRelic} instantly exposes the lie and ${tLeader.name} attacks!`
+                  : evilFake.isRomance
                   ? `${pLeader.name} proposes a ${getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName} double-suicide pact to ${getPronouns(pLeader).poss} romantic partner ${tLeader.name}, but ${tLeader.name} realizes ${pLeader.name} plans to betray and kill ${getPronouns(tLeader).obj} and opts to fight!`
                   : `${pLeader.name} proposes a ${getArenaTheme(state.config.arenaThemeId).hazards.poisonShortName} double-suicide pact to ${tLeader.name}, but ${tLeader.name} sees through the deception and attacks!`
                 : hateRefusal

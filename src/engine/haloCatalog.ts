@@ -48,6 +48,7 @@ export interface HaloWeaponMeta {
   canEmp?: boolean; // Plasma Pistol & Grenade Launcher
   isCovenantWeapon?: boolean;
   bossOnly?: boolean; // Fist of Rukt
+  starterOnly?: boolean; // Combat Knife (given to all tributes at start, excluded from Cornucopia/drops)
   /** Matchup modifiers vs Halo enemy factions */
   factionBonus?: Partial<Record<HaloFaction, number>>;
   damageType: 'slash' | 'puncture' | 'blunt';
@@ -78,6 +79,7 @@ export interface HaloArmorMeta {
   name: string;
   tier: number;
   rarity: HaloRarity;
+  starterOnly?: boolean; // UNSC Uniform (given to all tributes at start, excluded from Cornucopia/drops)
   grantsEnergyShield?: boolean;
   unarmedFistTier?: number; // Spartan armor raises bare fists to Tier 2 strength close-range
 }
@@ -152,7 +154,8 @@ export interface HaloEnemyDef {
   isCarrierForm?: boolean; // Self-detonates splash & spawns Infection Swarm on death!
   isPureForm?: 'stalker' | 'ranged' | 'tank'; // Morphs between combat rounds!
   strongAgainstGroundVehicles?: boolean; // Enforcer Sentinel
-  canDropPlasmaGrenade?: boolean; // Elites
+  canDropPlasmaGrenade?: boolean; // Elites & Grunts
+  canThrowPlasmaGrenade?: boolean; // Grunts & Elites throwing plasma grenades in combat
   bruteGrenadeTier?: 'basic' | 'high'; // basic: spike/plasma; high: spike/plasma/rare incendiary
   vehicleId?: HaloVehicleId; // Vehicle encounter!
   vehicleCrewCount?: number;
@@ -179,6 +182,13 @@ export interface HaloBossDef {
 // 1. HALO ARMORS (3 tiers with rarities)
 // ============================================================================
 export const HALO_ARMOR_META: Record<string, HaloArmorMeta> = {
+  halo_unsc_uniform: {
+    id: 'halo_unsc_uniform',
+    name: 'UNSC Uniform',
+    tier: 2,
+    rarity: 'common',
+    starterOnly: true,
+  },
   halo_marine_bdu: {
     id: 'halo_marine_bdu',
     name: 'UNSC Marine Armor',
@@ -375,10 +385,11 @@ export const HALO_WEAPONS: Record<string, HaloWeaponMeta> = {
     dualWield: true,
     closeRange: true,
     badAgainstVehicles: true,
+    starterOnly: true,
     damageType: 'slash',
     style: 'melee',
     traitLabel: 'CQC Utility Blade',
-    traitDescription: 'Dual-wieldable UNSC titanium combat knife; useless against armored vehicles.',
+    traitDescription: 'Standard-issue UNSC titanium combat knife; useless against armored vehicles.',
   },
   halo_m6c_magnum: {
     id: 'halo_m6c_magnum',
@@ -1174,6 +1185,8 @@ export const HALO_ENEMIES: Record<string, HaloEnemyDef> = {
     faction: 'covenant',
     rarity: 'common',
     dropsWeapon: true,
+    canDropPlasmaGrenade: true,
+    canThrowPlasmaGrenade: true,
     weaponVariants: [{ weaponIds: ['halo_plasma_pistol'], combatScore: 5 }],
   },
   cov_grunt_major: {
@@ -1182,6 +1195,8 @@ export const HALO_ENEMIES: Record<string, HaloEnemyDef> = {
     faction: 'covenant',
     rarity: 'less_common',
     dropsWeapon: true,
+    canDropPlasmaGrenade: true,
+    canThrowPlasmaGrenade: true,
     weaponVariants: [
       { weaponIds: ['halo_plasma_pistol'], combatScore: 6, weight: 55 },
       { weaponIds: ['halo_needler'], combatScore: 7, weight: 45 },
@@ -1193,6 +1208,8 @@ export const HALO_ENEMIES: Record<string, HaloEnemyDef> = {
     faction: 'covenant',
     rarity: 'uncommon',
     dropsWeapon: true,
+    canDropPlasmaGrenade: true,
+    canThrowPlasmaGrenade: true,
     weaponVariants: [
       { weaponIds: ['halo_plasma_pistol'], combatScore: 7, weight: 50 },
       { weaponIds: ['halo_needler'], combatScore: 8, weight: 50 },
@@ -1204,6 +1221,8 @@ export const HALO_ENEMIES: Record<string, HaloEnemyDef> = {
     faction: 'covenant',
     rarity: 'rare',
     dropsWeapon: true,
+    canDropPlasmaGrenade: true,
+    canThrowPlasmaGrenade: true,
     weaponVariants: [
       { weaponIds: ['halo_fuel_rod_gun'], combatScore: 11, weight: 85 },
       { weaponIds: ['halo_plasma_launcher'], combatScore: 9, weight: 15 },
@@ -1215,6 +1234,8 @@ export const HALO_ENEMIES: Record<string, HaloEnemyDef> = {
     faction: 'covenant',
     rarity: 'very_rare',
     dropsWeapon: true,
+    canDropPlasmaGrenade: true,
+    canThrowPlasmaGrenade: true,
     weaponVariants: [
       { weaponIds: ['halo_plasma_pistol'], combatScore: 8, weight: 35 },
       { weaponIds: ['halo_needler'], combatScore: 9, weight: 35 },
@@ -2141,9 +2162,11 @@ export function pickWeightedHaloItem<T extends { rarity: HaloRarity }>(
   return items[0];
 }
 
-const SPAWNABLE_HALO_WEAPONS = Object.values(HALO_WEAPONS).filter((w) => !w.bossOnly);
+const SPAWNABLE_HALO_WEAPONS = Object.values(HALO_WEAPONS).filter(
+  (w) => !w.bossOnly && !w.starterOnly
+);
 const SPAWNABLE_COVENANT_WEAPONS = SPAWNABLE_HALO_WEAPONS.filter((w) => w.isCovenantWeapon);
-const ALL_HALO_ARMORS = Object.values(HALO_ARMOR_META);
+const ALL_HALO_ARMORS = Object.values(HALO_ARMOR_META).filter((a) => !a.starterOnly);
 const ALL_HALO_GRENADES = Object.values(HALO_GRENADES);
 const ALL_HALO_EQUIPMENT = Object.values(HALO_EQUIPMENT);
 const ALL_HALO_VEHICLES = Object.values(HALO_VEHICLES);

@@ -25,6 +25,7 @@ import {
   getEffectiveTeamSizeCap,
   isUnexposedThing,
 } from './specialBiomeSystems';
+import { getTruthDetectionRelic } from './comicSystems';
 import {
   addFoodToTribute,
   addWaterToTribute,
@@ -5062,7 +5063,10 @@ export function processNightEvilAffairLiesForTeam(
         : allClaimCandidates
     );
 
+    const victimTruthRelic =
+      getTruthDetectionRelic(victim) ?? getTruthDetectionRelic(accused);
     const convinced =
+      !victimTruthRelic &&
       !distrustsForUnbelievedAffair(victim, liar.id) &&
       rollChance(
         getPersuasionProbability(liar.cha, state.config.persuasionRateMultiplier)
@@ -5206,7 +5210,9 @@ export function processNightEvilAffairLiesForTeam(
       logs.push({
         id: nextId('log'),
         category: 'social',
-        text: `${liar.name} tries to lie to ${victim.name} that ${accused.name} is having an affair with ${claimedSelf ? lp.obj : claimedPartner.name}, but ${victim.name} doesn't buy it—leaving both ${victim.name} and ${accused.name} hating ${liar.name} for the attempted sabotage.`,
+        text: victimTruthRelic
+          ? `${liar.name} tries to lie to ${victim.name} that ${accused.name} is having an affair with ${claimedSelf ? lp.obj : claimedPartner.name}, but the ${victimTruthRelic} immediately exposes the lie—leaving both ${victim.name} and ${accused.name} hating ${liar.name} for the attempted sabotage!`
+          : `${liar.name} tries to lie to ${victim.name} that ${accused.name} is having an affair with ${claimedSelf ? lp.obj : claimedPartner.name}, but ${victim.name} doesn't buy it—leaving both ${victim.name} and ${accused.name} hating ${liar.name} for the attempted sabotage.`,
         involvedIds: claimedSelf
           ? [liar.id, victim.id, accused.id]
           : [liar.id, victim.id, accused.id, claimedPartner.id],
@@ -12127,7 +12133,8 @@ export function processNightApologiesForTeam(
       }
       acceptChance = Math.max(0, Math.min(1, acceptChance));
 
-      const accepted = rollChance(acceptChance);
+      const haterTruthRelic = !isGenuine ? getTruthDetectionRelic(hater) : null;
+      const accepted = !haterTruthRelic && rollChance(acceptChance);
       const reasonSuffix = formatHateReasonSuffix(hater, apologizer.id);
 
       const attemptPhrase = isGenuine
@@ -12223,7 +12230,9 @@ export function processNightApologiesForTeam(
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `${attemptPhrase}, but ${hater.name} refuses to forgive ${apPron.obj}.`,
+          text: haterTruthRelic
+            ? `${attemptPhrase}, but ${hater.name}'s ${haterTruthRelic} instantly exposes the insincere lie—${hater.name} refuses to forgive ${apPron.obj}!`
+            : `${attemptPhrase}, but ${hater.name} refuses to forgive ${apPron.obj}.`,
           involvedIds: [apologizer.id, hater.id],
         });
       }

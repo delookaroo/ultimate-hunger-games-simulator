@@ -2871,12 +2871,12 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                                           <span className="ml-0.5 text-[#94A3B8]">{party.length}/6</span>
                                         </span>
                                       )}
-                                      {r.alive && totalOrbs > 0 && (
+                                      {r.captureOrbs && (
                                         <span
                                           className="px-1.5 py-0.5 rounded bg-[#1E293B] border border-[#334155] text-[9px] font-mono text-[#CBD5E1] shrink-0"
-                                          title={`Capture Orbs: ${r.captureOrbs?.snare ?? 0} Snare · ${r.captureOrbs?.dread ?? 0} Dread · ${r.captureOrbs?.apex ?? 0} Apex`}
+                                          title={`Capture Orbs: ${r.captureOrbs.snare ?? 0} Snare · ${r.captureOrbs.dread ?? 0} Dread · ${r.captureOrbs.apex ?? 0} Apex (${totalOrbs} total)`}
                                         >
-                                          Orbs {totalOrbs}
+                                          Orbs {r.captureOrbs.snare ?? 0}S/{r.captureOrbs.dread ?? 0}D/{r.captureOrbs.apex ?? 0}A
                                         </span>
                                       )}
                                       {(r.bloodBadges?.length ?? 0) > 0 && (
@@ -2931,6 +2931,15 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                                     Bounty
                                   </span>
                                 )}
+                                {!r.partnerMonsterElement && r.biomeUniqueItems && r.biomeUniqueItems.slice(0, 2).map((item, ui) => (
+                                  <span
+                                    key={`bitem_${ui}`}
+                                    className="px-1.5 py-0.5 rounded bg-[#38BDF8]/15 border border-[#38BDF8]/50 text-[9px] font-mono font-bold text-[#7DD3FC] shrink-0"
+                                    title={item.detail ? `${item.label} (${item.detail})` : item.label}
+                                  >
+                                    {item.label}{item.detail ? ` (${item.detail})` : ''}
+                                  </span>
+                                ))}
                                 {!r.partnerMonsterElement && r.biomeTags && r.biomeTags.slice(0, 2).map((tag, ti) => (
                                   <span
                                     key={`btag_${ti}`}

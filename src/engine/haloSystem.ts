@@ -35,6 +35,7 @@ import {
   rollHaloVehicleId,
   rollHaloWeaponId,
 } from './haloCatalog';
+import { recordRandomEnemyKill } from './injuriesAndNeeds';
 
 export type HaloKillCallback = (
   victim: TributeState,
@@ -433,7 +434,8 @@ export function equipOptimalHaloWeapons(
   }
 
   const flags = getHaloLoadoutFlags(t);
-  return { changed, equippedLabel: flags.label, droppedIds: remaining };
+  const droppedIds = remaining.filter((id) => id !== 'halo_combat_knife');
+  return { changed, equippedLabel: flags.label, droppedIds };
 }
 
 export function addHaloGrenade(t: TributeState, grenadeId: HaloGrenadeId): boolean {
@@ -1272,8 +1274,15 @@ export function runHaloMultiFactionBattleEncounter(
         lootNotes.push(`claims a battle-scarred ${HALO_VEHICLES[pickedVeh].name} (1/3 hull dmg)`);
       }
     }
+    const factionSlainLabel =
+      winningFaction === 'covenant'
+        ? 'Covenant Remnant'
+        : winningFaction === 'flood'
+        ? 'Flood Remnant'
+        : 'Forerunner Sentinel';
     for (const m of livingParty) {
       ensureHaloTributeState(m).haloEnemiesKilled = (m.biomeState?.haloEnemiesKilled ?? 0) + 2;
+      recordRandomEnemyKill(m, factionSlainLabel, 2);
     }
     logs.push({
       id: makeLogId(),
@@ -1591,6 +1600,7 @@ export function runHaloEnemyEncounterForParty(
           if (roll >= en.combatScore + 1) {
             en.alive = false;
             killedNames.push(en.name);
+            recordRandomEnemyKill(m, en.name, 1);
             collectHaloEnemyDrops(
               en,
               droppedWeaponIds,
@@ -1611,20 +1621,30 @@ export function runHaloEnemyEncounterForParty(
         const resBits: string[] = [];
         if (killedNames.length > 0) resBits.push(`obliterating ${killedNames.join(', ')}`);
         if (weakenedNames.length > 0) resBits.push(`wounding ${weakenedNames.join(', ')}`);
+        const targetPhrase =
+          aliveEnemies.length === 1
+            ? `at the lone ${aliveEnemies[0].name}`
+            : `into the ${factionLabel} squad`;
+        const missPhrase =
+          aliveEnemies.length === 1
+            ? ', rattling the enemy'
+            : ', scattering the enemies';
         logs.push({
           id: makeLogId(),
           category: 'combat',
           locationId: location,
           involvedIds: [m.id],
-          text: `${m.name} hurls a ${gren.def.name} into the ${factionLabel} squad${resBits.length ? `, ${resBits.join(' and ')}` : ', scattering the enemies'}!`,
+          text: `${m.name} hurls a ${gren.def.name} ${targetPhrase}${resBits.length ? `, ${resBits.join(' and ')}` : missPhrase}!`,
         });
       }
     }
   }
 
   // 4. Main Combat Rounds
+  const initialEnemyCount = enemies.length;
   let round = 0;
   let totalTributeKills = 0;
+  let enemyPlasmaGrenadesThrown = 0;
 
   while (
     activeParty.some((m) => m.alive) &&
@@ -1718,12 +1738,82 @@ export function runHaloEnemyEncounterForParty(
       Math.min(5, (aliveEnemies.length - 1) * 1.25) +
       (ironActive ? 1.8 : 0);
 
+    // Grunts (and plasma-grenade Covenant units) have a chance to lob a glowing Plasma Grenade at the start of the exchange!
+    if (
+      faction === 'covenant' &&
+      enemyPlasmaGrenadesThrown < 2 &&
+      activeParty.some((m) => m.alive)
+    ) {
+      const grenThrower = enemies.find((e) => e.alive && e.def.canThrowPlasmaGrenade);
+      const gruntThrowOdds = catchActive ? 0.42 : 0.22;
+      if (grenThrower && Math.random() < gruntThrowOdds) {
+        enemyPlasmaGrenadesThrown += 1;
+        const aliveTargets = activeParty.filter((m) => m.alive);
+        const primaryTarget = aliveTargets[Math.floor(Math.random() * aliveTargets.length)];
+        if (primaryTarget) {
+          if (consumeHaloEquipment(primaryTarget, 'bubble_shield')) {
+            logs.push({
+              id: makeLogId(),
+              category: 'combat',
+              locationId: location,
+              involvedIds: [primaryTarget.id],
+              text: `PLASMA GRENADE! ${grenThrower.name} hurls a glowing Plasma Grenade at ${primaryTarget.name}, but ${primaryTarget.name} slams down a Bubble Shield that bounces the sticky charge safely away!`,
+            });
+          } else if (consumeHaloEquipment(primaryTarget, 'jetpack')) {
+            logs.push({
+              id: makeLogId(),
+              category: 'combat',
+              locationId: location,
+              involvedIds: [primaryTarget.id],
+              text: `PLASMA GRENADE! ${grenThrower.name} tosses a sticky Plasma Grenade, but ${primaryTarget.name} fires ${poss(primaryTarget)} Jetpack and blasts clear of the blue detonation!`,
+            });
+          } else {
+            const shieldRes = tryConsumeHaloShieldProtection(
+              primaryTarget,
+              true,
+              `${grenThrower.name}'s Plasma Grenade`,
+              logs,
+              makeLogId
+            );
+            if (!shieldRes.absorbed) {
+              const dodgeRoll = primaryTarget.dex + Math.random() * 5;
+              if (dodgeRoll < 5.0) {
+                logs.push({
+                  id: makeLogId(),
+                  category: 'combat',
+                  locationId: location,
+                  involvedIds: [primaryTarget.id],
+                  text: `STUCK! ${grenThrower.name} panics and sticks a glowing Plasma Grenade right onto ${primaryTarget.name}—detonating in a blinding flash of blue plasma!`,
+                });
+                killCb(primaryTarget, `stuck by a Plasma Grenade thrown by ${grenThrower.name}`, null);
+                const splashAlly = aliveTargets.find((a) => a.alive && a.id !== primaryTarget.id);
+                if (splashAlly && woundCb && Math.random() < 0.45) {
+                  woundCb(splashAlly, `plasma grenade splash from ${grenThrower.name}`, false);
+                }
+              } else if (woundCb) {
+                logs.push({
+                  id: makeLogId(),
+                  category: 'combat',
+                  locationId: location,
+                  involvedIds: [primaryTarget.id],
+                  text: `PLASMA GRENADE! ${grenThrower.name} hurls a Plasma Grenade into the fight—${primaryTarget.name} dives away just in time, taking scorching splash burns!`,
+                });
+                woundCb(primaryTarget, `plasma grenade thrown by ${grenThrower.name}`, false);
+              }
+            }
+          }
+        }
+      }
+    }
+
     const pRoll = partyTurnScore + (Math.random() * 8 - 4);
     const eRoll = enemyBaseScore + (Math.random() * 8 - 4);
 
     if (pRoll >= eRoll) {
       targetEnemy.alive = false;
       totalTributeKills += 1;
+      const slayer = activeFighters[Math.floor(Math.random() * activeFighters.length)] ?? activeFighters[0];
+      recordRandomEnemyKill(slayer, targetEnemy.name, 1);
       collectHaloEnemyDrops(
         targetEnemy,
         droppedWeaponIds,
@@ -1732,7 +1822,7 @@ export function runHaloEnemyEncounterForParty(
         famineActive,
         catchActive
       );
-      maybeTriggerGruntBirthday(targetEnemy, activeFighters[0]);
+      maybeTriggerGruntBirthday(targetEnemy, slayer);
 
       // Black Eye Skull: Spartan melee kills instantly recharge MJOLNIR Energy Shield!
       if (blackEyeActive && !usingVehTurn) {
@@ -1780,6 +1870,7 @@ export function runHaloEnemyEncounterForParty(
           if (partyTurnScore >= extraTarget.combatScore - 1) {
             extraTarget.alive = false;
             totalTributeKills += 1;
+            recordRandomEnemyKill(activeFighters[0], extraTarget.name, 1);
             collectHaloEnemyDrops(
               extraTarget,
               droppedWeaponIds,
@@ -2022,12 +2113,15 @@ export function runHaloEnemyEncounterForParty(
 
     const lootStr = lootNotes.length > 0 ? ` Loot: ${lootNotes.join('; ')}.` : '';
     const survLabel = survivors.map((s) => s.name).join(', ');
+    const isSingleEnemy = initialEnemyCount === 1 && enemies.length === 1;
     logs.push({
       id: makeLogId(),
       category: 'combat',
       locationId: location,
       involvedIds: survivors.map((s) => s.id),
-      text: `${factionLabel.toUpperCase()} CONTACT! ${survLabel} ${grpVerb(survivors, 'clashes', 'clash')} with ${enemySummary} and ${grpVerb(survivors, 'wipes', 'wipe')} out the entire ${factionLabel} force!${lootStr}`,
+      text: isSingleEnemy
+        ? `${factionLabel.toUpperCase()} CONTACT! ${survLabel} ${grpVerb(survivors, 'clashes', 'clash')} with a lone ${enemies[0].name} and ${grpVerb(survivors, 'takes', 'take')} it down!${lootStr}`
+        : `${factionLabel.toUpperCase()} CONTACT! ${survLabel} ${grpVerb(survivors, 'clashes', 'clash')} with ${enemySummary} and ${grpVerb(survivors, 'wipes', 'wipe')} out the entire ${factionLabel} force!${lootStr}`,
     });
   }
 }
@@ -2478,6 +2572,7 @@ function handleHaloBossDefeated(
   const lead = squad[0];
   for (const m of squad) {
     ensureHaloTributeState(m).haloBossesKilled = (m.biomeState?.haloBossesKilled ?? 0) + 1;
+    recordRandomEnemyKill(m, `${bossDef.name} (Boss)`, 1);
   }
 
   let dropSummary = '';

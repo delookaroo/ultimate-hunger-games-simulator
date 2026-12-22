@@ -5031,3 +5031,31 @@ export function endBlackestNightAndRestoreAlliances(state: EngineState): void {
   world.preBlackestNightTributeTeamIds = undefined;
 }
 
+/**
+ * Returns the name of a truth/telepathy relic held by a tribute (Lasso of Truth or Cerebro)
+ * that automatically exposes lies and deception attempts during persuasion.
+ */
+export function getTruthDetectionRelic(
+  t: TributeState | null | undefined
+): 'Lasso of Truth' | 'Cerebro' | null {
+  if (!t || !t.alive) return null;
+  if (t.comicArtifactId === 'lasso_of_truth') return 'Lasso of Truth';
+  if (t.comicArtifactId === 'cerebro_helmet') return 'Cerebro';
+  if (t.comicArtifactName && /lasso of truth/i.test(t.comicArtifactName)) return 'Lasso of Truth';
+  if (t.comicArtifactName && /cerebro/i.test(t.comicArtifactName)) return 'Cerebro';
+  if (t.biomeTags?.some((tag) => /lasso of truth/i.test(tag))) return 'Lasso of Truth';
+  if (t.biomeTags?.some((tag) => /cerebro/i.test(tag))) return 'Cerebro';
+  return null;
+}
+
+export function findTruthDetectionRelicInParty(
+  party: TributeState[]
+): { holder: TributeState; relicName: 'Lasso of Truth' | 'Cerebro' } | null {
+  for (const m of party) {
+    const relicName = getTruthDetectionRelic(m);
+    if (relicName) return { holder: m, relicName };
+  }
+  return null;
+}
+
+

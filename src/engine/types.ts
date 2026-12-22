@@ -431,6 +431,8 @@ export interface TributeState {
   alive: boolean;
   kills: number;
   killedNames: string[];
+  randomEnemyKills?: number;
+  randomEnemyKillsByType?: Record<string, number>;
   deathOrder: number | null;
   causeOfDeath: string | null;
   deathPhaseLabel: string | null;
@@ -975,6 +977,7 @@ export interface BiomeTributeState {
   partnerMonsterKills?: number;
   partnerStage?: number; // 1 = Base, 2 = Evolved, 3 = Final
   monsterParty?: OwnedMonster[]; // Up to 6 monsters, deployed one at a time
+  monsterHistory?: MonsterHistoryEntry[]; // Complete log of every monster ever owned (including discarded/stolen/looted)
   captureOrbs?: CaptureOrbInventory;
   bloodBadges?: string[];
   mutagenCatalysts?: number;
@@ -1019,6 +1022,47 @@ export interface BiomeTributeState {
   haloEnemiesKilled?: number;
   haloBossesKilled?: number;
   haloVehiclesHijacked?: number;
+  // Original 4 Biomes: Desert, Tundra, Jungle, Ruins
+  desertHeatstrokeTurns?: number;
+  desertShadeSheltered?: boolean;
+  desertOasisControlTurns?: number;
+  tundraWarmth?: number; // 0..100 body warmth
+  tundraFrostbitten?: boolean;
+  tundraSnowAmbushReady?: boolean;
+  tundraTrackHunterTurns?: number;
+  tundraSnowShelterTurns?: number;
+  jungleInCanopy?: boolean;
+  jungleVenomStage?: 0 | 1 | 2;
+  jungleAntivenomCount?: number;
+  jungleBiolumBlessingTurns?: number;
+  ruinsHighGround?: boolean;
+  ruinsGasMask?: boolean;
+  ruinsTripwireSet?: boolean;
+  ruinsTripwireLoc?: LocationId | null;
+  ruinsVaultGearBonus?: boolean;
+}
+
+export interface MonsterHistoryEntry {
+  uid: string;
+  speciesId: string;
+  name: string;
+  element: string;
+  secondaryElement?: string;
+  rarity: string;
+  stage: 1 | 2 | 3;
+  level: number;
+  isStarter?: boolean;
+  kills: number;
+  status: 'active' | 'discarded' | 'stolen' | 'looted';
+  acquiredWhen?: string;
+  discardedWhen?: string;
+  discardedFor?: string;
+}
+
+export interface BiomeUniqueItemBadge {
+  label: string;
+  detail?: string;
+  tone?: 'amber' | 'emerald' | 'sky' | 'purple' | 'rose' | 'slate';
 }
 
 export type HaloEquipmentId = 'bubble_shield' | 'regenerator' | 'power_drain' | 'jetpack';
@@ -1124,6 +1168,30 @@ export interface ArenaBiomeSystemState {
     vehicleId?: string;
     combatScore: number;
   }[];
+  // Scorching Desert
+  desertOasisLevel?: number; // 0..100
+  desertOasisPoisoned?: boolean;
+  desertOasisGuardianId?: string | null;
+  desertOasisControllerId?: string | null;
+  desertOasisControllerTeamId?: string | null;
+  desertSandstormActive?: boolean;
+  desertBuriedCacheLoc?: LocationId | null;
+  // Frozen Tundra
+  tundraGeothermalLoc?: LocationId;
+  tundraIceCracked?: boolean;
+  tundraAuroraActive?: boolean;
+  tundraTrackedTarget?: { tributeId: string; tributeName: string; loc: LocationId } | null;
+  // Tropical Jungle
+  jungleFloodedLoc?: LocationId | null;
+  jungleApexLocation?: LocationId | null;
+  jungleApexName?: string | null;
+  jungleBiolumLoc?: LocationId | null;
+  // Urban Ruins
+  ruinsInstability?: Record<LocationId, number>; // 0..100 per sector
+  ruinsPowerRestored?: boolean;
+  ruinsVaultLoc?: LocationId | null;
+  ruinsSmogLoc?: LocationId | null;
+  ruinsNoiseSector?: LocationId | null;
 }
 
 export interface HaloVehicleInstance {
@@ -1666,6 +1734,8 @@ export interface TributeSnapshot {
   alive: boolean;
   kills: number;
   killedNames: string[];
+  randomEnemyKills?: number;
+  randomEnemyKillsByType?: Record<string, number>;
   location: LocationId;
   weaponName: string;
   weaponPoisoned?: boolean;
@@ -1763,6 +1833,7 @@ export interface TributeSnapshot {
   partnerMonsterMechanicName?: string;
   partnerMonsterMechanicDesc?: string;
   monsterParty?: OwnedMonster[];
+  monsterHistory?: MonsterHistoryEntry[];
   captureOrbs?: CaptureOrbInventory;
   bloodBadges?: string[];
   mutagenCatalysts?: number;
@@ -1782,6 +1853,8 @@ export interface TributeSnapshot {
   emotionalEntityName?: string | null;
   biomeState?: BiomeTributeState;
   biomeTags?: string[];
+  biomeCraftedItemName?: string | null;
+  biomeUniqueItems?: BiomeUniqueItemBadge[];
   bloodOathPartnerName?: string | null;
   bloodOathKind?: 'blood_oath' | 'protective_pact';
   isDoubleAgentSpy?: boolean;

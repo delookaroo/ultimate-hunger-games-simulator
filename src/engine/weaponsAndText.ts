@@ -752,7 +752,7 @@ export function getEffectiveEncounterDecisionOdds(
   allowRun: boolean,
   allowPersuade: boolean,
   persuadeScale = 1,
-  options?: { arcticCoop?: boolean; isSoloThing?: boolean }
+  options?: { arcticCoop?: boolean; godzillaCoop?: boolean; isSoloThing?: boolean }
 ): EncounterDecisionOdds {
   const base = getEncounterDecisionOdds(diffMembers, courage);
   let run = allowRun ? base.run : 0;
@@ -763,11 +763,26 @@ export function getEffectiveEncounterDecisionOdds(
     persuade = Math.max(persuade, 0.25) * 14;
     run *= 0.12;
     fight *= 0.12;
-  } else if (options?.arcticCoop && allowPersuade) {
-    // Arctic Horror Station: tributes are much less likely to fight or run and much more likely to persuade & band together
-    persuade = Math.max(persuade, 0.22) * 4.5;
-    run *= 0.25;
-    fight *= 0.25;
+  } else if (options?.arcticCoop) {
+    // Arctic Horror Station: strongly suppress normal tribute-vs-tribute fighting so
+    // gameplay focuses on joining/leaving teams, paranoia, Things, and investigations
+    if (allowPersuade) {
+      persuade = Math.max(persuade, 0.28) * 6.0;
+    }
+    if (allowRun) {
+      run = Math.max(run, 0.24) * 1.8;
+    }
+    fight *= 0.14;
+  } else if (options?.godzillaCoop) {
+    // Godzilla: Tokyo Kaiju Zone — desperate survival against giant Kaiju encourages
+    // cooperation/alliances and fleeing rather than senseless PvP skirmishes
+    if (allowPersuade) {
+      persuade = Math.max(persuade, 0.26) * 3.8;
+    }
+    if (allowRun) {
+      run = Math.max(run, 0.24) * 2.4;
+    }
+    fight *= 0.26;
   }
   const total = run + persuade + fight;
   if (total <= 0) {
@@ -789,7 +804,7 @@ export function chooseEncounterDecision(
   allowRun: boolean,
   allowPersuade: boolean,
   persuadeScale = 1,
-  options?: { arcticCoop?: boolean; isSoloThing?: boolean }
+  options?: { arcticCoop?: boolean; godzillaCoop?: boolean; isSoloThing?: boolean }
 ): EncounterDecision {
   const odds = getEffectiveEncounterDecisionOdds(
     diffMembers,

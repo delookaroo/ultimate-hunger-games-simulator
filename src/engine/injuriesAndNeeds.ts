@@ -1301,8 +1301,60 @@ export function rollPoisonStatPenalties(): [StatKey, StatKey] {
 }
 
 export function canCoatWeaponWithPoison(weaponId: string): boolean {
+  if (!weaponId || weaponId === 'fists') return false;
   const def = WEAPONS[weaponId];
-  return Boolean(def && def.damageType !== 'blunt');
+  if (!def) return false;
+  // Blunt weapons (hammers, maces, clubs, staves, etc.) cannot hold a poisoned edge
+  if (def.damageType === 'blunt') return false;
+
+  const idAndName = `${weaponId} ${def.name}`.toLowerCase();
+
+  // Energy blades / lightsabers / plasma blades / beams cannot be coated with poison
+  if (
+    /\b(energy\s*sword|lightsaber|light\s*saber|darksaber|plasma\s*(sword|blade|cutter)|beam\s*saber|laser\s*(sword|blade)|photon|proton|phaser|pulse|plasma|laser|beam|ion|tesla|sonic|cryo|flame|flamethrower|incinerator|emp|taser|stun|wand|staff|orb|grimoire|spell|magic|relic|ring|gauntlet)\b/i.test(
+      idAndName
+    )
+  ) {
+    return false;
+  }
+
+  // Guns, firearms, launchers, turrets, and mechanical ballistic weapons cannot be poisoned
+  if (
+    /\b(gun|rifle|pistol|revolver|magnum|shotgun|smg|submachine|carbine|dmr|sniper|cannon|launcher|mortar|turret|minigun|gatling|machine\s*gun|assault|blaster|needler|spiker|mauler|brute\s*shot|fuel\s*rod|missile|rocket|grenade|bomb|musket|flintlock|blunderbuss|derringer|glock|ak|m4|m16|m6[cdg]|m7|ma5b|mp5|uzi|bazooka|rpg|railgun|gauss|scattergun|sidearm|firearm|socom|hand\s*cannon|repeater|concussion)\b/i.test(
+      idAndName
+    )
+  ) {
+    return false;
+  }
+
+  // Additional blunt keywords in case a blunt weapon was tagged differently
+  if (/\b(hammer|mace|club|bat|baton|flail|maul|cudgel|knuckles|crowbar|wrench|shovel|frying\s*pan|guitar|mallet|kanabo|tetsubo|fist)\b/i.test(idAndName)) {
+    return false;
+  }
+
+  // Ranged weapons are only poisonable if they fire physical arrows/bolts/darts/harpoons (not firearms/energy)
+  if (def.style === 'ranged') {
+    const isPoisonableRanged =
+      /\b(bow|longbow|shortbow|recurve|compound|crossbow|blowgun|dart|harpoon|spear\s*gun|sling\s*dart|needle\s*gun)\b/i.test(
+        idAndName
+      ) && !/\b(needler|needle\s*rifle)\b/i.test(idAndName);
+    return isPoisonableRanged;
+  }
+
+  return true;
+}
+
+export function recordRandomEnemyKill(
+  t: TributeState | null | undefined,
+  enemyName: string,
+  count = 1
+): void {
+  if (!t || !enemyName || count <= 0) return;
+  const cleanName = enemyName.trim();
+  if (!cleanName) return;
+  t.randomEnemyKills = (t.randomEnemyKills ?? 0) + count;
+  if (!t.randomEnemyKillsByType) t.randomEnemyKillsByType = {};
+  t.randomEnemyKillsByType[cleanName] = (t.randomEnemyKillsByType[cleanName] ?? 0) + count;
 }
 
 export function partyHasWaterFilter(party: TributeState[]): boolean {
@@ -1744,6 +1796,82 @@ export function killTribute(
   }
 
   const eruptionKiller = killerId ? state.tributes[killerId] ?? null : null;
+
+  // Arctic Horror: Things NEVER kill each other (even on separate teams)
+  if (
+    state.config.arenaThemeId === 'arctic_station' &&
+    victim.isAssimilatedThing &&
+    eruptionKiller?.isAssimilatedThing
+  ) {
+    return;
+  }
+
+  // Arctic Horror: Dying to a Thing random encounter or Thing-themed arena event assimilates the tribute!
+  if (
+    state.config.arenaThemeId === 'arctic_station' &&
+    !victim.isAssimilatedThing &&
+    !eruptionKiller &&
+    /spider-head|hound-thing|assimilated polar beast|apex shapeshifter|kennel breakout|assimilated by|polar things/i.test(
+      causeOfDeath
+    ) &&
+    !/exposed as a thing|incinerated|restraints|heated-wire/i.test(causeOfDeath)
+  ) {
+    victim.isAssimilatedThing = true;
+    victim.isInfiltratorThing = true;
+    victim.thingRevealed = true;
+    victim.thingExposed = false;
+    victim.thingUntracked = false;
+    victim.thingIsPatientZero = false;
+    victim.thingAssimilatedWhen = phaseLabel;
+    victim.thingAssimilatedHow = `Assimilated during ${causeOfDeath}`;
+    victim.thingAssimilatedByName = null;
+    victim.thingAssimilationCount = 0;
+    victim.thingKillsCount = 0;
+    victim.arcticSuspicion = 1;
+    victim.pendingCriticalDeath = false;
+    victim.pendingCriticalDeathIsSuicide = false;
+    victim.criticalInjuries = [];
+    if (state.arcticStats) {
+      state.arcticStats.totalAssimilated = (state.arcticStats.totalAssimilated ?? 0) + 1;
+    }
+    const locWitnesses = state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter(
+        (o) =>
+          o &&
+          o.alive &&
+          o.id !== victim.id &&
+          !o.isAssimilatedThing &&
+          o.location === victim.location &&
+          (o.arcticQuarantinedPhases ?? 0) <= 0
+      );
+    const witnessed = locWitnesses.length > 0 && Math.random() < Math.min(0.55, 0.22 + locWitnesses.length * 0.1);
+    if (witnessed) {
+      victim.thingExposed = true;
+      victim.isInfiltratorThing = false;
+      victim.thingExposedWhen = phaseLabel;
+      victim.thingExposedHow = `Witnessed being assimilated (${causeOfDeath})`;
+      logs.push({
+        id: makeBioLogId(),
+        category: 'hazard',
+        locationId: victim.location,
+        text: `ASSIMILATION WITNESSED! ${victim.name} is overwhelmed (${causeOfDeath})—and right before ${locWitnesses.slice(0, 2).map((w) => w.name).join(' and ')}'s horrified eyes, ${victim.name}'s body twists into an exposed Thing!`,
+        involvedIds: [victim.id, ...locWitnesses.slice(0, 2).map((w) => w.id)],
+        assimilatedIds: [victim.id],
+      });
+    } else {
+      logs.push({
+        id: makeBioLogId(),
+        category: 'hazard',
+        locationId: victim.location,
+        text: `SECRET ASSIMILATION! What looked like a fatal encounter (${causeOfDeath}) instead leaves ${victim.name} silently assimilated—a newly imitated ${victim.name}-Thing now walks back into the outpost!`,
+        involvedIds: [victim.id],
+        assimilatedIds: [victim.id],
+      });
+    }
+    return;
+  }
+
   if (
     tryArcticThingCombatEruption(
       state,
@@ -1934,7 +2062,8 @@ export function killTribute(
         victim.name,
         logs,
         makeBioLogId,
-        `Day ${state.dayNumber}${state.isNightPhase ? ' (Night)' : ''}`
+        `Day ${state.dayNumber}${state.isNightPhase ? ' (Night)' : ''}`,
+        victim
       );
     }
 

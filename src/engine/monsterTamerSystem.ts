@@ -4,6 +4,7 @@ import {
   EngineState,
   LocationId,
   LogEntry,
+  MonsterHistoryEntry,
   OwnedMonster,
   TributeState,
   WeatherType,
@@ -447,6 +448,62 @@ export function getPartyTotalPower(
  * Ensures a monster_tamer tribute has an initialized monsterParty + starter captureOrbs,
  * and syncs legacy partnerMonster* fields to the lead monster.
  */
+function upsertMonsterHistoryEntry(
+  t: TributeState,
+  mon: OwnedMonster,
+  status: MonsterHistoryEntry['status'] = 'active',
+  acquiredWhen?: string
+): void {
+  if (!t.biomeState) t.biomeState = {};
+  if (!t.biomeState.monsterHistory) t.biomeState.monsterHistory = [];
+  const hist = t.biomeState.monsterHistory;
+  const existing = hist.find((h) => h.uid === mon.uid);
+  const safeStage = Math.min(3, Math.max(1, mon.stage)) as 1 | 2 | 3;
+  if (existing) {
+    existing.name = mon.name;
+    existing.stage = safeStage;
+    existing.level = mon.level;
+    existing.kills = mon.kills;
+    if (status !== 'active' || existing.status === 'active') {
+      existing.status = status;
+    }
+    return;
+  }
+  hist.push({
+    uid: mon.uid,
+    speciesId: mon.speciesId,
+    name: mon.name,
+    element: mon.element,
+    secondaryElement: mon.secondaryElement,
+    rarity: mon.rarity,
+    stage: safeStage,
+    level: mon.level,
+    isStarter: mon.origin === 'starter',
+    kills: mon.kills,
+    status,
+    acquiredWhen: acquiredWhen ?? (mon.origin === 'starter' ? 'Starter Bond' : undefined),
+  });
+}
+
+function markMonsterHistoryRemoved(
+  t: TributeState,
+  mon: OwnedMonster,
+  status: 'discarded' | 'stolen' | 'looted',
+  whenLabel?: string,
+  reasonOrReplacement?: string
+): void {
+  upsertMonsterHistoryEntry(t, mon, status);
+  const entry = t.biomeState?.monsterHistory?.find((h) => h.uid === mon.uid);
+  if (!entry) return;
+  entry.status = status;
+  entry.name = mon.name;
+  entry.stage = Math.min(3, Math.max(1, mon.stage)) as 1 | 2 | 3;
+  entry.level = mon.level;
+  entry.kills = mon.kills;
+  if (whenLabel) entry.discardedWhen = whenLabel;
+  if (reasonOrReplacement) entry.discardedFor = reasonOrReplacement;
+}
+
 export function ensureTributeMonsterParty(t: TributeState): OwnedMonster[] {
   if (!t.biomeState) t.biomeState = {};
   if (!t.biomeState.captureOrbs) {
@@ -464,8 +521,13 @@ export function ensureTributeMonsterParty(t: TributeState): OwnedMonster[] {
     if (sp) {
       const starter = createOwnedMonster(sp, 1, t.biomeState.partnerStage ?? 1, 'starter', t);
       t.biomeState.monsterParty = [starter];
+      upsertMonsterHistoryEntry(t, starter, 'active', 'Starter Bond');
     } else {
       t.biomeState.monsterParty = [];
+    }
+  } else {
+    for (const m of t.biomeState.monsterParty) {
+      upsertMonsterHistoryEntry(t, m, 'active');
     }
   }
   syncLeadPartnerFields(t);
@@ -476,6 +538,10 @@ export function syncLeadPartnerFields(t: TributeState): void {
   if (!t.biomeState) return;
   const party = t.biomeState.monsterParty;
   if (!party || party.length === 0) return;
+
+  for (const m of party) {
+    upsertMonsterHistoryEntry(t, m, 'active');
+  }
 
   // Sort standing monsters strongest-first (preserving defeated monsters at the back so lead is always ready!)
   party.sort((a, b) => {
@@ -738,14 +804,23 @@ export function attemptWildCapture(
       let replacedWeakest = false;
       let swapNote = '';
 
+      const whenLabel = `Day ${state.dayNumber}${state.isNightPhase ? ' (Night)' : ''}`;
       if (party.length >= MAX_MONSTER_PARTY_SIZE && weakestIdx >= 0) {
         const dropped = party[weakestIdx];
         party[weakestIdx] = caughtMon;
         replacedWeakest = true;
+        markMonsterHistoryRemoved(
+          t,
+          dropped,
+          'discarded',
+          whenLabel,
+          `${caughtMon.name} (Lv.${caughtMon.level} ${sp.rarity})`
+        );
         swapNote = ` Because ${t.name} already carried 6 monsters, ${t.name} releases ${dropped.name} (Lv.${dropped.level}) to make room!`;
       } else {
         party.push(caughtMon);
       }
+      upsertMonsterHistoryEntry(t, caughtMon, 'active', whenLabel);
 
       t.biomeState!.wildMonstersCaught = (t.biomeState!.wildMonstersCaught ?? 0) + 1;
       if (sp.rarity === 'Legendary') {
@@ -834,7 +909,8 @@ export function lootMonstersFromDefeated(
   sourceLabel: string,
   logs: LogEntry[],
   makeLogId: () => string,
-  phaseLabel?: string
+  phaseLabel?: string,
+  victimTribute?: TributeState
 ): { keptNewCount: number; droppedCount: number } {
   const party = ensureTributeMonsterParty(winner);
 
@@ -900,15 +976,44 @@ export function lootMonstersFromDefeated(
   combined.sort((a, b) => getOwnedMonsterPower(b, winner) - getOwnedMonsterPower(a, winner));
 
   const kept = combined.slice(0, MAX_MONSTER_PARTY_SIZE);
+  const keptUids = new Set(kept.map((m) => m.uid));
   const keptNew = kept.filter((m) => !existingUids.has(m.uid));
+  const droppedOwn = party.filter((m) => !keptUids.has(m.uid));
   const droppedCount = combined.length - kept.length;
+  const replacementLabel =
+    keptNew.length > 0
+      ? keptNew.map((m) => `${m.name} (Lv.${m.level} ${m.rarity})`).join(', ')
+      : `stronger looted monsters from ${sourceLabel}`;
 
-  // Stamp the defeated tribute's original monster records with who looted them & when!
+  // Record discarded monsters on the winner's history with when & what replaced them!
+  for (const dropped of droppedOwn) {
+    markMonsterHistoryRemoved(
+      winner,
+      dropped,
+      'discarded',
+      phaseLabel ?? 'During battle looting',
+      replacementLabel
+    );
+  }
+  for (const claimed of keptNew) {
+    upsertMonsterHistoryEntry(winner, claimed, 'active', phaseLabel);
+  }
+
+  // Stamp the defeated tribute's original monster records & history with who looted them & when!
   for (const claimed of keptNew) {
     const src = sourceByCloneUid.get(claimed.uid);
     if (src) {
       src.lootedByName = winner.name;
       if (phaseLabel) src.lootedWhen = phaseLabel;
+      if (victimTribute) {
+        markMonsterHistoryRemoved(
+          victimTribute,
+          src,
+          'looted',
+          phaseLabel,
+          `looted by ${winner.name}`
+        );
+      }
     }
   }
 
@@ -1551,7 +1656,8 @@ export function runRocketeerEncounter(
       dread: Math.random() < 0.65 ? 1 : 0,
       apex: Math.random() < 0.18 ? 1 : 0,
     };
-    lootMonstersFromDefeated(t, rocketeerParty, stolenOrbs, rocketeerName, logs, makeLogId);
+    const rockPhaseLabel = `Day ${state.dayNumber}${state.isNightPhase ? ' (Night)' : ''}`;
+    lootMonstersFromDefeated(t, rocketeerParty, stolenOrbs, rocketeerName, logs, makeLogId, rockPhaseLabel);
   } else {
     const cause = `ambushed and killed by ${rocketeerName}'s ${battleRes.killerMonsterName}`;
     const killMsg = generateMonsterTrainerKillMessage({
@@ -1974,7 +2080,8 @@ export function stealStrongestMonsterOnSpare(
   winner: TributeState,
   sparedLoser: TributeState,
   logs: LogEntry[],
-  makeLogId: () => string
+  makeLogId: () => string,
+  phaseLabel?: string
 ): boolean {
   const wParty = ensureTributeMonsterParty(winner);
   const lParty = ensureTributeMonsterParty(sparedLoser);
@@ -1992,6 +2099,12 @@ export function stealStrongestMonsterOnSpare(
   }
 
   const stolen = lParty[bestIdx];
+  const stolenClone: OwnedMonster = {
+    ...stolen,
+    uid: nextMonUid(`steal_${stolen.speciesId}`),
+    loyalty: Math.max(22, stolen.loyalty - 18),
+    origin: 'stolen',
+  };
   if (wParty.length >= MAX_MONSTER_PARTY_SIZE) {
     let weakIdx = 0;
     let weakPow = Infinity;
@@ -2003,11 +2116,27 @@ export function stealStrongestMonsterOnSpare(
       }
     }
     if (getOwnedMonsterPower(stolen, winner) <= weakPow) return false;
-    wParty[weakIdx] = { ...stolen, uid: nextMonUid(`steal_${stolen.speciesId}`), loyalty: Math.max(22, stolen.loyalty - 18), origin: 'stolen' };
+    const dropped = wParty[weakIdx];
+    wParty[weakIdx] = stolenClone;
+    markMonsterHistoryRemoved(
+      winner,
+      dropped,
+      'discarded',
+      phaseLabel ?? 'Mercy tribute swap',
+      `${stolenClone.name} (Lv.${stolenClone.level} ${stolenClone.rarity})`
+    );
   } else {
-    wParty.push({ ...stolen, uid: nextMonUid(`steal_${stolen.speciesId}`), loyalty: Math.max(22, stolen.loyalty - 18), origin: 'stolen' });
+    wParty.push(stolenClone);
   }
 
+  upsertMonsterHistoryEntry(winner, stolenClone, 'active', phaseLabel);
+  markMonsterHistoryRemoved(
+    sparedLoser,
+    stolen,
+    'stolen',
+    phaseLabel ?? 'Spared in combat',
+    `confiscated by ${winner.name}`
+  );
   lParty.splice(bestIdx, 1);
   syncLeadPartnerFields(winner);
   syncLeadPartnerFields(sparedLoser);

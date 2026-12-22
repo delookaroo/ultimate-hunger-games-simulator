@@ -18,6 +18,7 @@ import {
 import { getArenaTheme } from './arenaThemes';
 import { nextId } from './injuriesAndNeeds';
 import { getPronouns, pickRandom, rollChance } from './weaponsAndText';
+import { getTruthDetectionRelic } from './comicSystems';
 
 const OUTER_LOCATIONS: LocationId[] = ['forest', 'field', 'lake'];
 
@@ -910,7 +911,8 @@ export function runDynamicDramaPhaseEvents(
       }
       if (validSetups.length > 0) {
         const { schemer, dupe, framed } = pickRandom(validSetups);
-        const paranoiaWorked = rollChance(0.5 + (schemer.cha - dupe.int) * 0.06);
+        const truthRelic = getTruthDetectionRelic(dupe);
+        const paranoiaWorked = !truthRelic && rollChance(0.5 + (schemer.cha - dupe.int) * 0.06);
         if (paranoiaWorked) {
           if (!dupe.hatedTributes.some((h) => h.targetId === framed.id)) {
             dupe.hatedTributes.push({
@@ -933,7 +935,9 @@ export function runDynamicDramaPhaseEvents(
           pushToLoc(dupe.location, {
             id: nextId('log'),
             category: 'social',
-            text: `${schemer.name} tries to stir paranoia inside ${dupe.name}'s alliance by framing ${framed.name} for stolen supplies, but ${dupe.name} sees right through the clumsy rumor.`,
+            text: truthRelic
+              ? `${schemer.name} tries to stir paranoia inside ${dupe.name}'s alliance by framing ${framed.name} for stolen supplies, but ${dupe.name}'s ${truthRelic} instantly exposes the lie!`
+              : `${schemer.name} tries to stir paranoia inside ${dupe.name}'s alliance by framing ${framed.name} for stolen supplies, but ${dupe.name} sees right through the clumsy rumor.`,
             involvedIds: [schemer.id, dupe.id, framed.id],
           });
         }

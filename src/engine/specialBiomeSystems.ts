@@ -2077,12 +2077,12 @@ function runHeatedWireBloodTest(
 
   if (isUnexposedThing(target)) {
     const detectChance = Math.max(
-      0.14,
+      0.24,
       Math.min(
-        0.82,
-        0.22 +
-          Math.max(0, tester.int) * 0.11 +
-          (hasBloodTestKit(tester) ? 0.14 : 0) +
+        0.92,
+        0.36 +
+          Math.max(0, tester.int) * 0.12 +
+          (hasBloodTestKit(tester) ? 0.18 : 0) +
           detectBonus -
           bloodBankPenalty
       )
@@ -2237,8 +2237,8 @@ export function resolveExposedThingFight(
     assimilatedIds: [thing.id],
   });
 
-  // Formidable exposed Thing monster fight: non-fire weapons struggle badly (0.40x) while flamethrowers/flares shred it!
-  let thingHp = 38 + Math.max(0, thing.str) * 2.8 + Math.min(14, fighters.length * 3.5);
+  // Exposed Thing combat: survivors with fire shred it, and even armed non-fire squads can bring it down!
+  let thingHp = 15 + Math.max(0, thing.str) * 1.2 + Math.min(5, fighters.length * 1.4);
   let aliveFighters = fighters.filter((f) => f.alive);
   let burstAwayEscaped = false;
 
@@ -2248,14 +2248,14 @@ export function resolveExposedThingFight(
     let topContributor: TributeState = aliveFighters[0];
     let topScore = -1;
     for (const h of aliveFighters) {
-      const fireBonus = hasFireWeapon(h) ? 7.5 : hasBloodTestKit(h) ? 2.0 : 0;
+      const fireBonus = hasFireWeapon(h) ? 10.5 : hasBloodTestKit(h) ? 3.2 : 0;
       const rawContrib =
-        Math.max(1, h.str + 1.2) +
-        Math.max(0, h.dex) * 0.4 +
-        (h.weaponId && h.weaponId !== 'fists' ? 2.2 : 0) +
+        Math.max(1.8, h.str + 2.0) +
+        Math.max(0, h.dex) * 0.6 +
+        (h.weaponId && h.weaponId !== 'fists' ? 3.2 : 0) +
         fireBonus +
-        rng() * 3.2;
-      const contrib = anyFireWeapon ? rawContrib : rawContrib * 0.40;
+        rng() * 3.5;
+      const contrib = anyFireWeapon ? rawContrib : rawContrib * 0.78;
       humanDamage += contrib;
       if (contrib > topScore) {
         topScore = contrib;
@@ -2291,32 +2291,76 @@ export function resolveExposedThingFight(
     }
 
     const target = aliveFighters[Math.floor(rng() * aliveFighters.length)];
-    const dodgeScore = target.dex + target.str * 0.45 + (hasFireWeapon(target) ? 2.0 : 0) + rng() * 5.2;
-    const monsterPower = 13.8 + rng() * 6.8;
+    const dodgeScore = target.dex + target.str * 0.6 + (hasFireWeapon(target) ? 3.0 : 0) + rng() * 5.8;
+    const monsterPower = 7.4 + rng() * 4.4;
     if (monsterPower > dodgeScore) {
       const tp = getPronouns(target);
       thing.thingKillsCount = (thing.thingKillsCount ?? 0) + 1;
-      logs.push({
-        id: makeEntryId(),
-        category: 'combat',
-        locationId: loc,
-        text: `The exposed ${thing.name}-Thing whips razor tendrils through ${locLabel} and tears ${target.name} apart before ${tp.subj} can pull back!`,
-        involvedIds: [thing.id, target.id],
-        diedIds: [target.id],
-        assimilatedIds: [thing.id],
-      });
-      callbacks.killAndRecord(
-        target,
-        `torn apart by the exposed ${thing.name}-Thing`,
-        null,
-        phaseLabel,
-        logs
-      );
-      aliveFighters = aliveFighters.filter((f) => f.alive);
+      // Exposed Thing kill assimilates the victim; if other survivors witness it, the newly assimilated Thing is immediately exposed!
+      const remainingWitnesses = aliveFighters.filter((f) => f.alive && f.id !== target.id);
+      target.isAssimilatedThing = true;
+      target.thingRevealed = true;
+      target.thingIsPatientZero = false;
+      target.thingAssimilatedWhen = phaseLabel;
+      target.thingAssimilatedByName = thing.name;
+      target.thingAssimilatedHow = `Killed and assimilated in combat by the exposed ${thing.name}-Thing in ${locLabel}`;
+      target.thingAssimilationCount = 0;
+      target.thingKillsCount = 0;
+      target.arcticQuarantinedPhases = 0;
+      thing.thingAssimilationCount = (thing.thingAssimilationCount ?? 0) + 1;
+      stats.totalAssimilated += 1;
+
+      if (remainingWitnesses.length > 0) {
+        // Witnessed! Newly assimilated tribute is immediately exposed and breaks away into the snow as an exposed Thing!
+        target.isInfiltratorThing = false;
+        target.thingExposed = true;
+        target.thingExposedWhen = phaseLabel;
+        target.thingExposedHow = `Witnessed being assimilated by the exposed ${thing.name}-Thing`;
+        target.thingFinalStatus = 'escaped';
+        if (target.teamId) {
+          callbacks.removeFromTeam(target, phaseLabel, 'assimilated in front of witnesses');
+        }
+        stats.exposedThingsEscaped += 1;
+        systems.escapedThings.push({
+          id: target.id,
+          name: target.name,
+          location: loc,
+          hp: 16,
+          kills: 0,
+        });
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          locationId: loc,
+          text: `HORRIFIC ASSIMILATION! The exposed ${thing.name}-Thing envelops ${target.name} in razor tendrils right in front of ${remainingWitnesses.map((w) => w.name).join(' and ')}—rapidly assimilating ${tp.obj}! Immediately exposed by the witnesses, the newly mutated ${target.name}-Thing tears into the dark vents!`,
+          involvedIds: [thing.id, target.id, ...remainingWitnesses.map((w) => w.id)],
+          assimilatedIds: [thing.id, target.id],
+        });
+        callbacks.untrackExposedThing(
+          target,
+          `Assimilated in front of witnesses by ${thing.name}-Thing — fled exposed into the dark`,
+          phaseLabel
+        );
+      } else {
+        // No witnesses left — newly assimilated Thing stays hidden as an infiltrator!
+        target.isInfiltratorThing = true;
+        target.thingExposed = false;
+        target.thingUntracked = false;
+        target.arcticSuspicion = 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          locationId: loc,
+          text: `UNWITNESSED ASSIMILATION! With no other humans left watching in ${locLabel}, the exposed ${thing.name}-Thing overwhelms and assimilates ${target.name}—leaving a newly imitated ${target.name}-Thing to walk back among the survivors!`,
+          involvedIds: [thing.id, target.id],
+          assimilatedIds: [thing.id, target.id],
+        });
+      }
+      aliveFighters = aliveFighters.filter((f) => f.alive && !f.isAssimilatedThing);
     }
 
     // Without fire weapons pinning it down, an injured exposed Thing can smash through a bulkhead and escape!
-    if (round >= 2 && thingHp > 0 && aliveFighters.length > 0 && !anyFireWeapon && rng() < 0.45) {
+    if (round >= 2 && thingHp > 0 && aliveFighters.length > 0 && !anyFireWeapon && rng() < 0.22) {
       burstAwayEscaped = true;
       break;
     }
@@ -2329,15 +2373,15 @@ export function resolveExposedThingFight(
       id: thing.id,
       name: thing.name,
       location: loc,
-      hp: Math.max(16, Math.round(thingHp)),
+      hp: Math.max(12, Math.round(thingHp)),
       kills: 0,
     });
     const survivorsText =
       aliveFighters.length > 0
         ? burstAwayEscaped
           ? `shrugging off non-fire weapons, hurling ${aliveFighters.map((f) => f.name).join(' and ')} aside, and tearing straight through a ceiling vent`
-          : `overwhelming ${aliveFighters.map((f) => f.name).join(' and ')} and smashing through the wall`
-        : 'having slaughtered everyone who exposed it';
+          : `breaking past ${aliveFighters.map((f) => f.name).join(' and ')} and smashing through the wall`
+        : 'having assimilated everyone who exposed it';
     logs.push({
       id: makeEntryId(),
       category: 'combat',
@@ -2454,9 +2498,12 @@ export function processArcticThingPhase(
     .map((u) => ({ ...u, phasesLeft: u.phasesLeft - 1 }))
     .filter((u) => u.phasesLeft > 0);
 
+  const arcticFuelScale = Math.max(1, state.tributeOrder.length / 24);
   if (systems.generatorSabotaged && systems.generatorFuel > 0 && !state.finalEventOccurred) {
     const prevFuel = systems.generatorFuel;
-    systems.generatorFuel = Math.max(0, systems.generatorFuel - 8);
+    const scaledBleed = Math.max(0.8, Math.round((4 / arcticFuelScale) * 10) / 10);
+    systems.generatorFuel = Math.max(0, Math.round((systems.generatorFuel - scaledBleed) * 10) / 10);
+    const fuelDisplay = Math.round(systems.generatorFuel);
     if (systems.generatorFuel <= 0) {
       state.arcticPowerOutage = true;
       logs.push({
@@ -2470,7 +2517,7 @@ export function processArcticThingPhase(
         id: makeEntryId(),
         category: 'hazard',
         locationId: 'cornucopia',
-        text: `OUTPOST 31 FUEL WARNING: Diesel continues pouring from the sabotaged generator lines—station reserves have dropped to ${systems.generatorFuel}%!`,
+        text: `OUTPOST 31 FUEL WARNING: Diesel continues pouring from the sabotaged generator lines—station reserves have dropped to ${fuelDisplay}%!`,
       });
     }
   }
@@ -2665,6 +2712,7 @@ export function processArcticThingPhase(
   // -------------------------------------------------------------------------
   // STEP 2: Opportunistic & Manipulative Things — Assimilate Allies OR Enemies, or Frame Innocents!
   // -------------------------------------------------------------------------
+  let covertAssimilationsThisPhase = 0;
   for (const thing of unexposedThings) {
     if (!isUnexposedThing(thing) || actedThingIds.has(thing.id)) continue;
     if ((thing.arcticQuarantinedPhases ?? 0) > 0) continue;
@@ -2680,18 +2728,23 @@ export function processArcticThingPhase(
     const enemyHumans = sectorHumans.filter((m) => !thing.teamId || m.teamId !== thing.teamId);
 
     // Choose between assimilating an ally OR opportunistically assimilating an isolated enemy!
+    // Tuned so Things win roughly ~40% of games while giving witnesses real chances to catch/stop them.
     const sectorUnheated = systems.unheatedSectors.some((u) => u.loc === thing.location);
-    const assimilateAttemptChance = Math.min(
-      0.92,
-      (isNight ? 0.76 : 0.56) +
-        (sectorUnheated ? 0.14 : 0) +
-        (!systems.commsIntact ? 0.08 : 0)
-    );
+    const assimilateAttemptChance =
+      covertAssimilationsThisPhase >= 1
+        ? 0
+        : Math.min(
+            0.38,
+            (isNight ? 0.24 : 0.15) +
+              (sectorUnheated ? 0.06 : 0) +
+              (!systems.commsIntact ? 0.04 : 0)
+          );
 
     if (rng() < assimilateAttemptChance) {
+      covertAssimilationsThisPhase += 1;
       actedThingIds.add(thing.id);
       const targetingEnemy =
-        humanTeammates.length === 0 || (enemyHumans.length > 0 && rng() < 0.38);
+        humanTeammates.length === 0 || (enemyHumans.length > 0 && rng() < 0.34);
       const candidatePool = targetingEnemy ? enemyHumans : humanTeammates;
 
       const quarantinedTarget = candidatePool.find((m) => (m.arcticQuarantinedPhases ?? 0) > 0);
@@ -2704,48 +2757,115 @@ export function processArcticThingPhase(
       }
       const victim =
         quarantinedTarget ?? localSquad[Math.floor(rng() * localSquad.length)];
-      const otherHumanWitnesses = localSquad.filter(
+      const otherHumanWitnesses = sectorHumans.filter(
         (m) => m.id !== victim.id && (m.arcticQuarantinedPhases ?? 0) <= 0
       );
       const maxWitnessInt = otherHumanWitnesses.reduce((mx, w) => Math.max(mx, w.int), 0);
       const victimAlertBonus =
         (victim.arcticQuarantinedPhases ?? 0) > 0
-          ? -0.08
-          : Math.max(0, victim.int - 4) * 0.015 + (hasBloodTestKit(victim) ? 0.04 : 0);
-      const caughtChance = Math.max(
-        0.04,
+          ? -0.06
+          : Math.max(0, victim.int - 1) * 0.03 + (hasBloodTestKit(victim) ? 0.06 : 0);
+      const witnessedChance = Math.max(
+        0.22,
         Math.min(
-          0.20,
-          0.04 +
-            Math.min(2, otherHumanWitnesses.length) * 0.035 +
-            Math.max(0, maxWitnessInt - 4) * 0.015 +
+          0.66,
+          0.22 +
+            Math.min(3, otherHumanWitnesses.length) * 0.10 +
+            Math.max(0, maxWitnessInt - 1) * 0.03 +
             victimAlertBonus -
-            (sectorUnheated ? 0.04 : 0) -
-            (targetingEnemy && !victim.teamId ? 0.03 : 0)
+            (sectorUnheated ? 0.05 : 0) -
+            (targetingEnemy && !victim.teamId ? 0.04 : 0)
         )
       );
 
-      if (rng() < caughtChance) {
-        const exposers = [
-          ...((victim.arcticQuarantinedPhases ?? 0) > 0 ? [] : [victim]),
-          ...otherHumanWitnesses.slice(0, 2),
-        ];
-        const witnessNote =
-          otherHumanWitnesses.length > 0
-            ? `${otherHumanWitnesses.map((w) => w.name).join(' and ')} burst in just as ${thing.name}'s jaw unhinges over ${victim.name}!`
-            : `${victim.name} catches ${thing.name}'s torso splitting open mid-ambush and shouts the alarm!`;
-        resolveExposedThingFight(
-          state,
-          thing,
-          exposers.length > 0 ? exposers : [victim],
-          witnessNote,
-          phaseLabel,
-          rng,
-          makeEntryId,
-          callbacks,
-          logs,
-          `Caught mid-assimilation attacking ${victim.name}`
-        );
+      if (rng() < witnessedChance) {
+        const witnessSquad = otherHumanWitnesses.slice(0, 3);
+        const anyWitnessFire = witnessSquad.some(hasFireWeapon);
+        const stoppedInTime =
+          witnessSquad.length === 0 ||
+          rng() < Math.min(0.84, 0.58 + (anyWitnessFire ? 0.16 : 0));
+
+        if (stoppedInTime) {
+          // Witnesses or victim interrupt the assimilation in time — victim stays human, Thing is exposed!
+          const exposers = [
+            ...((victim.arcticQuarantinedPhases ?? 0) > 0 ? [] : [victim]),
+            ...witnessSquad.slice(0, 3),
+          ];
+          const witnessNote =
+            witnessSquad.length > 0
+              ? `ASSIMILATION STOPPED! ${witnessSquad.map((w) => w.name).join(' and ')} burst in and stop the assimilation just as ${thing.name}'s jaw unhinges over ${victim.name}, saving ${victim.name}!`
+              : `ASSIMILATION STOPPED! ${victim.name} catches ${thing.name}'s torso splitting open mid-ambush and shouts the alarm before it can assimilate ${getPronouns(victim).obj}!`;
+          resolveExposedThingFight(
+            state,
+            thing,
+            exposers.length > 0 ? exposers : [victim],
+            witnessNote,
+            phaseLabel,
+            rng,
+            makeEntryId,
+            callbacks,
+            logs,
+            `Caught and stopped mid-assimilation attacking ${victim.name}`
+          );
+        } else {
+          // Witnessed TOO LATE — assimilation completes, and BOTH the assimilator and newly assimilated Thing are EXPOSED!
+          victim.isAssimilatedThing = true;
+          victim.isInfiltratorThing = false;
+          victim.thingRevealed = true;
+          victim.thingExposed = true;
+          victim.thingExposedWhen = phaseLabel;
+          victim.thingExposedHow = `Witnessed being assimilated by ${thing.name}-Thing`;
+          victim.thingIsPatientZero = false;
+          victim.thingAssimilatedWhen = phaseLabel;
+          victim.thingAssimilatedByName = thing.name;
+          victim.thingAssimilatedHow = `Assimilated by ${thing.name}-Thing in ${locLabels[thing.location]} right as witnesses arrived`;
+          victim.thingAssimilationCount = 0;
+          victim.thingKillsCount = 0;
+          victim.arcticQuarantinedPhases = 0;
+          thing.thingAssimilationCount = (thing.thingAssimilationCount ?? 0) + 1;
+          stats.totalAssimilated += 1;
+          actedThingIds.add(victim.id);
+          if (victim.teamId) {
+            callbacks.removeFromTeam(victim, phaseLabel, 'witnessed being assimilated');
+          }
+
+          const witnessNames = witnessSquad.map((w) => w.name).join(' and ');
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: thing.location,
+            text: `ASSIMILATION WITNESSED TOO LATE! ${witnessNames} ${witnessSquad.length === 1 ? 'kicks' : 'kick'} open the door in ${locLabels[thing.location]} seconds too late—watching in horror as ${thing.name}-Thing finishes assimilating ${victim.name}! Both ${thing.name} and the newly mutated ${victim.name}-Thing are instantly EXPOSED!`,
+            involvedIds: [thing.id, victim.id, ...witnessSquad.map((w) => w.id)],
+            assimilatedIds: [thing.id, victim.id],
+          });
+
+          // Both exposed Things face the witnesses (or scatter into the snow if they survive)
+          resolveExposedThingFight(
+            state,
+            thing,
+            witnessSquad,
+            `Caught finishing the assimilation of ${victim.name}`,
+            phaseLabel,
+            rng,
+            makeEntryId,
+            callbacks,
+            logs,
+            `Exposed while finishing assimilation of ${victim.name}`
+          );
+          const remainingWitnesses = witnessSquad.filter((w) => w.alive && !w.isAssimilatedThing);
+          resolveExposedThingFight(
+            state,
+            victim,
+            remainingWitnesses,
+            `The newly assimilated ${victim.name}-Thing lunges out of the gore`,
+            phaseLabel,
+            rng,
+            makeEntryId,
+            callbacks,
+            logs,
+            `Exposed immediately upon assimilation by ${thing.name}-Thing`
+          );
+        }
       } else {
         victim.isAssimilatedThing = true;
         victim.isInfiltratorThing = true;
@@ -2768,11 +2888,11 @@ export function processArcticThingPhase(
         victim.thingAssimilatedHow = howText;
 
         thing.thingAssimilationCount = (thing.thingAssimilationCount ?? 0) + 1;
-        thing.arcticSuspicion = (thing.arcticSuspicion ?? 0) + (rng() < 0.45 ? 1 : 0);
+        thing.arcticSuspicion = (thing.arcticSuspicion ?? 0) + (rng() < 0.55 ? 1 : 0);
         stats.totalAssimilated += 1;
         actedThingIds.add(victim.id);
 
-        if (rng() < 0.42) {
+        if (rng() < 0.52) {
           systems.evidenceClues.push({
             id: makeEntryId(),
             loc: thing.location,
@@ -2801,7 +2921,7 @@ export function processArcticThingPhase(
     }
 
     // STEP 2B: Manipulative Paranoia Framing — sow distrust between innocent humans on the team!
-    if (humanTeammates.length >= 2 && rng() < 0.48) {
+    if (humanTeammates.length >= 2 && rng() < 0.26) {
       actedThingIds.add(thing.id);
       const shuffledHumans = [...humanTeammates].sort(() => rng() - 0.5);
       const dupe = shuffledHumans[0];
@@ -2857,20 +2977,28 @@ export function processArcticThingPhase(
 
     let sabotagesThisPhase = 0;
     let didFuelSabotageThisPhase = false;
-    const maxSabotagesThisPhase = saboteurCandidates.length >= 2 ? 2 : 1;
+    const maxSabotagesThisPhase = 1;
 
     for (const saboteur of saboteurCandidates) {
       if (sabotagesThisPhase >= maxSabotagesThisPhase) break;
       const loc = saboteur.location;
       const isSoloThing = !saboteur.teamId;
-      const humansInSector = state.tributeOrder
+      const sectorHumanWatchers = state.tributeOrder
         .map((id) => state.tributes[id])
-        .filter((t) => t && t.alive && !t.isAssimilatedThing && t.location === loc).length;
+        .filter(
+          (t) =>
+            t &&
+            t.alive &&
+            !t.isAssimilatedThing &&
+            t.location === loc &&
+            (t.arcticQuarantinedPhases ?? 0) <= 0
+        );
+      const humansInSector = sectorHumanWatchers.length;
       const sabotageChance = isSoloThing
         ? isNight
-          ? 0.80
-          : 0.62
-        : (isNight ? 0.50 : 0.32) + (humansInSector <= 2 ? 0.14 : 0);
+          ? 0.44
+          : 0.28
+        : (isNight ? 0.24 : 0.14) + (humansInSector <= 1 ? 0.08 : 0);
       if (rng() >= sabotageChance) continue;
 
       const options: Array<'blood_bank' | 'comms' | 'sector_heat' | 'generator_fuel'> = [];
@@ -2878,14 +3006,11 @@ export function processArcticThingPhase(
       if (systems.commsIntact) options.push('comms');
       if (!systems.unheatedSectors.some((u) => u.loc === loc)) {
         options.push('sector_heat');
-        if (isSoloThing) options.push('sector_heat');
       }
       if (systems.generatorFuel > 0 && !didFuelSabotageThisPhase) {
         options.push('generator_fuel');
         if (isSoloThing) {
-          options.push('generator_fuel', 'generator_fuel'); // Solo Things heavily prioritize tampering with the power!
-        } else if (state.dayNumber >= 3 || !systems.bloodBankIntact || !systems.commsIntact) {
-          options.push('generator_fuel');
+          options.push('generator_fuel'); // Solo Things prioritize tampering with power, at a measured pace
         }
       }
 
@@ -2894,6 +3019,40 @@ export function processArcticThingPhase(
       const chosenSabotage = options[Math.floor(rng() * options.length)];
       actedThingIds.add(saboteur.id);
       sabotagesThisPhase += 1;
+
+      // Nearby humans have a real chance to CATCH the Thing sabotaging -> foils sabotage & immediately exposes it!
+      if (sectorHumanWatchers.length > 0) {
+        const maxWatcherInt = sectorHumanWatchers.reduce((mx, h) => Math.max(mx, h.int), 0);
+        const catchSabotageChance = Math.min(
+          0.48,
+          0.16 + Math.min(3, sectorHumanWatchers.length) * 0.075 + Math.max(0, maxWatcherInt - 2) * 0.025
+        );
+        if (rng() < catchSabotageChance) {
+          const catchers = sectorHumanWatchers.slice(0, 3);
+          const sabotageLabel =
+            chosenSabotage === 'blood_bank'
+              ? 'slashing the frozen plasma bags in the Blood Bank'
+              : chosenSabotage === 'comms'
+              ? 'smashing the radio & snowcat console'
+              : chosenSabotage === 'sector_heat'
+              ? 'ripping out the sector radiator relays'
+              : 'sabotaging the main diesel generator manifold';
+          resolveExposedThingFight(
+            state,
+            saboteur,
+            catchers,
+            `CAUGHT SABOTAGING! ${catchers.map((c) => c.name).join(' and ')} ${catchers.length === 1 ? 'catches' : 'catch'} ${saboteur.name} red-handed ${sabotageLabel} in ${locLabels[loc]}—foiling the sabotage as ${saboteur.name} erupts!`,
+            phaseLabel,
+            rng,
+            makeEntryId,
+            callbacks,
+            logs,
+            `Caught red-handed ${sabotageLabel}`
+          );
+          continue;
+        }
+      }
+
       stats.sabotagesCommitted = (stats.sabotagesCommitted ?? 0) + 1;
       saboteur.arcticSuspicion = (saboteur.arcticSuspicion ?? 0) + (isSoloThing ? 0 : 1);
       systems.evidenceClues.push({
@@ -2986,8 +3145,10 @@ export function processArcticThingPhase(
       } else {
         didFuelSabotageThisPhase = true;
         systems.generatorSabotaged = true;
-        const drain = (isSoloThing ? 32 : 26) + Math.floor(rng() * 11);
-        systems.generatorFuel = Math.max(0, systems.generatorFuel - drain);
+        const rawDrain = (isSoloThing ? 14 : 11) + Math.floor(rng() * 6);
+        const drain = Math.max(2, Math.round(rawDrain / arcticFuelScale));
+        systems.generatorFuel = Math.max(0, Math.round((systems.generatorFuel - drain) * 10) / 10);
+        const fuelDisplay = Math.round(systems.generatorFuel);
         const criticalFuel = systems.generatorFuel <= 0;
         if (criticalFuel) {
           state.arcticPowerOutage = true;
@@ -2998,7 +3159,7 @@ export function processArcticThingPhase(
           locationId: loc,
           text: criticalFuel
             ? `CRITICAL POWER SABOTAGE! ${isSoloThing ? 'Operating alone in the dark, a solo Thing' : 'Someone'} bleeds the last diesel reserves dry (0% fuel remaining)—Outpost 31's generators cough out, triggering an early station-wide blackout!`
-            : `GENERATOR POWER TAMPERED! ${isSoloThing ? 'Operating solo in the shadows, a rogue Thing' : 'Someone'} covertly tampers with Outpost 31's main generator manifold in ${locLabels[loc]} (${systems.generatorFuel}% generator fuel remaining, leaking steadily).`,
+            : `GENERATOR POWER TAMPERED! ${isSoloThing ? 'Operating solo in the shadows, a rogue Thing' : 'Someone'} covertly tampers with Outpost 31's main generator manifold in ${locLabels[loc]} (${fuelDisplay}% generator fuel remaining, leaking steadily).`,
           involvedIds: [saboteur.id],
           assimilatedIds: [saboteur.id],
         });
@@ -3228,7 +3389,7 @@ export function processArcticThingPhase(
   }
 
   // -------------------------------------------------------------------------
-  // STEP 6: Routine Paranoid INT-based Blood Tests (Throttled with Per-Team Daily Cooldown)
+  // STEP 6: Routine Paranoid INT Blood Tests OR Ally Interrogations (INT + Allies' CHA vs Thing's CHA)
   // -------------------------------------------------------------------------
   const remainingLiving = state.tributeOrder
     .map((id) => state.tributes[id])
@@ -3238,7 +3399,7 @@ export function processArcticThingPhase(
     .sort(() => rng() - 0.5);
 
   let testsThisPhase = 0;
-  const maxTestsPerPhase = 1;
+  const maxTestsPerPhase = 2;
   systems.lastBloodTestDayByTeam ??= {};
 
   for (const tester of potentialTesters) {
@@ -3275,11 +3436,11 @@ export function processArcticThingPhase(
     if (targetPool.length === 0) continue;
 
     const testInitiateChance = Math.min(
-      0.26,
-      0.03 +
-        Math.max(0, tester.int) * 0.03 +
-        (hasBloodTestKit(tester) ? 0.05 : 0) +
-        (!systems.commsIntact ? 0.04 : 0)
+      0.42,
+      0.12 +
+        Math.max(0, tester.int) * 0.04 +
+        (hasBloodTestKit(tester) ? 0.08 : 0) +
+        (!systems.commsIntact ? 0.05 : 0)
     );
     if (rng() >= testInitiateChance) continue;
 
@@ -3310,19 +3471,93 @@ export function processArcticThingPhase(
           (tester.teamId ? o.teamId === tester.teamId : false)
       )
       .slice(0, 3);
-    runHeatedWireBloodTest(
-      state,
-      tester,
-      target,
-      witnesses,
-      phaseLabel,
-      rng,
-      makeEntryId,
-      callbacks,
-      logs,
-      0,
-      false
-    );
+
+    // Can only run a heated-wire blood test with enough INT (2+) and fire/kit; otherwise INTERROGATE!
+    const canRunBloodTest =
+      tester.int >= 2 && (hasFireWeapon(tester) || hasBloodTestKit(tester) || witnesses.some(hasFireWeapon));
+
+    if (canRunBloodTest) {
+      runHeatedWireBloodTest(
+        state,
+        tester,
+        target,
+        witnesses,
+        phaseLabel,
+        rng,
+        makeEntryId,
+        callbacks,
+        logs,
+        0,
+        false
+      );
+    } else {
+      // Ally Interrogation: interrogator's INT + allies' CHA vs. the suspect's CHA!
+      const supportingAllies = witnesses.slice(0, 3);
+      const alliesChaBonus = supportingAllies.reduce((sum, a) => sum + Math.max(0, a.cha), 0);
+      const interrogatorScore = tester.int + alliesChaBonus * 0.5 + (target.arcticSuspicion ?? 0) * 0.5;
+      const suspectDeception = Math.max(0, target.cha) * 1.2 + 1.0;
+      const susOutChance = Math.max(
+        0.14,
+        Math.min(0.84, 0.34 + (interrogatorScore - suspectDeception) * 0.09)
+      );
+      const allyClause =
+        supportingAllies.length > 0
+          ? ` backed by ${supportingAllies.map((a) => a.name).join(' and ')}`
+          : '';
+
+      if (isUnexposedThing(target)) {
+        if (rng() < susOutChance) {
+          const triggerDesc = `INTERROGATION BREAKTHROUGH! Lacking blood-test gear in ${locLabels[tester.location]}, ${tester.name}${allyClause} corners ${target.name} with rapid-fire questions about missing hours and station logs—spotting a chilling slip in ${target.name}'s story right before ${target.name}'s face splits open!`;
+          resolveExposedThingFight(
+            state,
+            target,
+            [tester, ...supportingAllies],
+            triggerDesc,
+            phaseLabel,
+            rng,
+            makeEntryId,
+            callbacks,
+            logs,
+            `Cracked under interrogation by ${tester.name}`
+          );
+        } else {
+          target.arcticSuspicion = (target.arcticSuspicion ?? 0) + 1;
+          logs.push({
+            id: makeEntryId(),
+            category: 'social',
+            locationId: tester.location,
+            text: `INTERROGATION! Without a flamethrower or blood-test kit, ${tester.name}${allyClause} grills ${target.name} in ${locLabels[tester.location]}—but ${target.name} smoothly talks ${getPronouns(target).refl} out of suspicion, keeping the Thing's cover intact.`,
+            involvedIds: [tester.id, target.id, ...supportingAllies.map((a) => a.id)],
+            assimilatedIds: [target.id],
+          });
+        }
+      } else {
+        const paranoidMisreadChance = Math.max(
+          0.08,
+          Math.min(0.32, 0.24 - Math.max(0, tester.int) * 0.03 - alliesChaBonus * 0.015)
+        );
+        if (rng() < paranoidMisreadChance) {
+          callbacks.addParanoiaGrudge?.(tester, target);
+          target.arcticSuspicion = (target.arcticSuspicion ?? 0) + 1;
+          logs.push({
+            id: makeEntryId(),
+            category: 'social',
+            locationId: tester.location,
+            text: `HEATED INTERROGATION! ${tester.name}${allyClause} grills ${target.name} over missing gear in ${locLabels[tester.location]}—${target.name}'s panicked stammering only convinces ${tester.name} that ${target.name} is hiding something, fracturing trust!`,
+            involvedIds: [tester.id, target.id, ...supportingAllies.map((a) => a.id)],
+          });
+        } else {
+          target.arcticSuspicion = Math.max(0, (target.arcticSuspicion ?? 0) - 1);
+          logs.push({
+            id: makeEntryId(),
+            category: 'social',
+            locationId: tester.location,
+            text: `INTERROGATION! ${tester.name}${allyClause} questions ${target.name} hard about ${getPronouns(target).poss} whereabouts in ${locLabels[tester.location]}—${target.name}'s answers check out cleanly, easing paranoia for now.`,
+            involvedIds: [tester.id, target.id, ...supportingAllies.map((a) => a.id)],
+          });
+        }
+      }
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -3347,7 +3582,7 @@ export function processArcticThingPhase(
           escaped.location = allLocs[Math.floor(rng() * allLocs.length)];
         }
 
-        const strikeChance = isNight ? 0.46 : 0.30;
+        const strikeChance = isNight ? 0.25 : 0.15;
         if (rng() >= strikeChance) {
           survivorsList.push(escaped);
           continue;
@@ -3366,9 +3601,9 @@ export function processArcticThingPhase(
           (h) => hasFireWeapon(h) && (h.arcticQuarantinedPhases ?? 0) <= 0
         );
 
-        if (fireArmed.length > 0 && rng() < 0.50) {
+        if (fireArmed.length > 0 && rng() < 0.62) {
           const burner = fireArmed[0];
-          const killChance = Math.min(0.75, 0.36 + fireArmed.length * 0.18);
+          const killChance = Math.min(0.82, 0.52 + fireArmed.length * 0.18);
           if (rng() < killChance) {
             stats.escapedThingsKilledLater = (stats.escapedThingsKilledLater ?? 0) + 1;
             const origThing = state.tributes[escaped.id];
@@ -3410,10 +3645,10 @@ export function processArcticThingPhase(
 
         const defenseScore = isBound
           ? -3
-          : target.str + target.dex * 0.65 + (hasFireWeapon(target) ? 4.5 : 0) + rng() * 5.5;
-        const ambushPower = 10.5 + rng() * 6.5;
+          : target.str + target.dex * 0.75 + (target.weaponId && target.weaponId !== 'fists' ? 2.0 : 0) + (hasFireWeapon(target) ? 5.6 : 0) + rng() * 6.0;
+        const ambushPower = 6.8 + rng() * 4.2;
 
-        if (!isBound && hasFireWeapon(target) && defenseScore >= ambushPower + 2.5) {
+        if (!isBound && defenseScore >= ambushPower + (hasFireWeapon(target) ? 1.0 : 2.8)) {
           stats.escapedThingsKilledLater = (stats.escapedThingsKilledLater ?? 0) + 1;
           const origThing = state.tributes[escaped.id];
           if (origThing) origThing.thingFinalStatus = 'slain';
@@ -3421,7 +3656,9 @@ export function processArcticThingPhase(
             id: makeEntryId(),
             category: 'combat',
             locationId: escaped.location,
-            text: `The escaped ${escaped.name}-Thing lunges out of the snowdrifts in ${locLabels[escaped.location]} at ${target.name}—but ${target.name} blasts it point-blank with blazing fire, reducing the wandering horror to ash!`,
+            text: hasFireWeapon(target)
+              ? `The escaped ${escaped.name}-Thing lunges out of the snowdrifts in ${locLabels[escaped.location]} at ${target.name}—but ${target.name} blasts it point-blank with blazing fire, reducing the wandering horror to ash!`
+              : `The escaped ${escaped.name}-Thing ambushes ${target.name} in ${locLabels[escaped.location]}—but ${target.name} hacks the weakened creature apart and torches the remains with a spare flare!`,
             involvedIds: [target.id],
           });
           continue;
@@ -3430,24 +3667,71 @@ export function processArcticThingPhase(
           const origThing = state.tributes[escaped.id];
           if (origThing) {
             origThing.thingKillsCount = (origThing.thingKillsCount ?? 0) + 1;
+            origThing.thingAssimilationCount = (origThing.thingAssimilationCount ?? 0) + 1;
           }
-          logs.push({
-            id: makeEntryId(),
-            category: 'combat',
-            locationId: escaped.location,
-            text: isBound
-              ? `NIGHTMARE IN QUARANTINE! The escaped ${escaped.name}-Thing bursts through the vents of ${locLabels[escaped.location]} and slaughters helpless tied-up captive ${target.name} before vanishing back into the blizzard!`
-              : `AMBUSH FROM THE SNOWDRIFTS! The escaped ${escaped.name}-Thing drops onto ${target.name} in ${locLabels[escaped.location]} and tears ${getPronouns(target).obj} apart before slithering back into the whiteout!`,
-            involvedIds: [target.id],
-            diedIds: [target.id],
-          });
-          callbacks.killAndRecord(
-            target,
-            `ambushed and killed by the escaped ${escaped.name}-Thing`,
-            null,
-            phaseLabel,
-            logs
+          // Exposed/escaped Thing kill assimilates the victim; if other humans witness it, the newly assimilated tribute is immediately exposed!
+          const otherWitnesses = humansHere.filter(
+            (h) => h.alive && h.id !== target.id && (h.arcticQuarantinedPhases ?? 0) <= 0
           );
+          target.isAssimilatedThing = true;
+          target.thingRevealed = true;
+          target.thingIsPatientZero = false;
+          target.thingAssimilatedWhen = phaseLabel;
+          target.thingAssimilatedByName = escaped.name;
+          target.thingAssimilatedHow = isBound
+            ? `Ambushed and assimilated in quarantine by the escaped ${escaped.name}-Thing`
+            : `Ambushed and assimilated in ${locLabels[escaped.location]} by the escaped ${escaped.name}-Thing`;
+          target.thingAssimilationCount = 0;
+          target.thingKillsCount = 0;
+          target.arcticQuarantinedPhases = 0;
+          stats.totalAssimilated += 1;
+
+          if (otherWitnesses.length > 0) {
+            target.isInfiltratorThing = false;
+            target.thingExposed = true;
+            target.thingExposedWhen = phaseLabel;
+            target.thingExposedHow = `Witnessed being assimilated by the escaped ${escaped.name}-Thing`;
+            target.thingFinalStatus = 'escaped';
+            if (target.teamId) {
+              callbacks.removeFromTeam(target, phaseLabel, 'witnessed being assimilated by escaped Thing');
+            }
+            stats.exposedThingsEscaped += 1;
+            survivorsList.push({
+              id: target.id,
+              name: target.name,
+              location: escaped.location,
+              hp: 15,
+              kills: 0,
+            });
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: escaped.location,
+              text: `WITNESSED ASSIMILATION! The escaped ${escaped.name}-Thing drops onto ${target.name} in ${locLabels[escaped.location]} and assimilates ${getPronouns(target).obj} right before ${otherWitnesses.slice(0, 2).map((w) => w.name).join(' and ')}—immediately exposing the newly mutated ${target.name}-Thing as both horrors vanish into the storm!`,
+              involvedIds: [target.id, ...otherWitnesses.slice(0, 2).map((w) => w.id)],
+              assimilatedIds: [target.id],
+            });
+            callbacks.untrackExposedThing(
+              target,
+              `Witnessed being assimilated by escaped ${escaped.name}-Thing — fled exposed into the storm`,
+              phaseLabel
+            );
+          } else {
+            target.isInfiltratorThing = true;
+            target.thingExposed = false;
+            target.thingUntracked = false;
+            target.arcticSuspicion = 1;
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: escaped.location,
+              text: isBound
+                ? `NIGHTMARE IN QUARANTINE! Alone in the locked bay of ${locLabels[escaped.location]}, the escaped ${escaped.name}-Thing slips through the vents and assimilates tied-up captive ${target.name}—leaving a newly imitated ${target.name}-Thing behind!`
+                : `AMBUSH FROM THE SNOWDRIFTS! Catching ${target.name} alone in ${locLabels[escaped.location]}, the escaped ${escaped.name}-Thing assimilates ${getPronouns(target).obj} unseen—a newly imitated ${target.name}-Thing now walks back toward the outpost!`,
+              involvedIds: [target.id],
+              assimilatedIds: [target.id],
+            });
+          }
         } else {
           target.insanityPoints = Math.min(target.insanityThreshold, target.insanityPoints + 1);
           logs.push({
@@ -3520,41 +3804,47 @@ export interface KaijuClashThreatTuning {
   clashDestruction: number;
 }
 
-export const TOKYO_DISTRICT_MAX_DAMAGE = 200;
+export const TOKYO_DISTRICT_MAX_DAMAGE = 150;
+export const GODZILLA_NUCLEAR_THRESHOLD = 131;
+
+export function getGodzillaNuclearPercent(rawCharge?: number): number {
+  const raw = Math.max(0, rawCharge ?? 0);
+  return Math.min(100, Math.round((raw / GODZILLA_NUCLEAR_THRESHOLD) * 100));
+}
 
 export function getKaijuClashConfig(kaiju: GuestKaijuDef): KaijuClashThreatTuning {
   // Kaiju vs. Kaiju fights are BY FAR the biggest source of nuclear charge, district damage, and crossfire lethality!
   switch (kaiju.threatLevel) {
     case 'low':
       return {
-        caughtChance: 0.48,
-        deathBase: 0.26,
+        caughtChance: 0.72,
+        deathBase: 0.50,
         injuryBase: 0.30,
-        nuclearChargeGain: 18,
+        nuclearChargeGain: 14,
         clashDestruction: 50,
       };
     case 'moderate':
       return {
-        caughtChance: 0.60,
-        deathBase: 0.34,
-        injuryBase: 0.34,
-        nuclearChargeGain: 28,
+        caughtChance: 0.82,
+        deathBase: 0.64,
+        injuryBase: 0.26,
+        nuclearChargeGain: 22,
         clashDestruction: 75,
       };
     case 'high':
       return {
-        caughtChance: 0.72,
-        deathBase: 0.44,
-        injuryBase: 0.36,
-        nuclearChargeGain: 40,
+        caughtChance: 0.90,
+        deathBase: 0.76,
+        injuryBase: 0.18,
+        nuclearChargeGain: 30,
         clashDestruction: 100,
       };
     case 'extreme':
       return {
-        caughtChance: 0.84,
-        deathBase: 0.54,
-        injuryBase: 0.38,
-        nuclearChargeGain: 54,
+        caughtChance: 0.96,
+        deathBase: 0.88,
+        injuryBase: 0.10,
+        nuclearChargeGain: 40,
         clashDestruction: 130,
       };
   }
@@ -3574,8 +3864,8 @@ export function getKaijuRoamDestruction(level: KaijuThreatLevel): number {
 }
 
 export function getDistrictDestructionTier(val: number): 'Intact' | 'Damaged' | 'Ruined' {
-  if (val >= 150) return 'Ruined';
-  if (val >= 70) return 'Damaged';
+  if (val >= 112) return 'Ruined';
+  if (val >= 52) return 'Damaged';
   return 'Intact';
 }
 
@@ -3608,9 +3898,9 @@ const MILITARY_ASSAULT_TIERS: MilitaryAssaultTierDef[] = [
     weight: 35,
     areaDamage: 6,
     nuclearCharge: 3,
-    caughtChance: 0.16,
-    deathBase: 0.06,
-    injuryBase: 0.16,
+    caughtChance: 0.34,
+    deathBase: 0.20,
+    injuryBase: 0.26,
     injuryKind: 'blunt',
     introText: (k, loc) =>
       `JSDF MILITARY ASSAULT [TIER 1 — LIGHT]: A flight of JSDF Apache attack helicopters swoops low over ${loc}, peppering ${k} with autocannon bursts and light rockets!`,
@@ -3628,10 +3918,10 @@ const MILITARY_ASSAULT_TIERS: MilitaryAssaultTierDef[] = [
     name: 'JSDF Type-90 Tank & Maser Battery',
     weight: 33,
     areaDamage: 11,
-    nuclearCharge: 6,
-    caughtChance: 0.24,
-    deathBase: 0.10,
-    injuryBase: 0.22,
+    nuclearCharge: 5,
+    caughtChance: 0.48,
+    deathBase: 0.32,
+    injuryBase: 0.30,
     injuryKind: 'burn',
     introText: (k, loc) =>
       `JSDF MILITARY ASSAULT [TIER 2 — MODERATE]: Armored Type-90 tank columns and mobile Maser cannons roll into ${loc}, lighting up ${k} with crackling electrical beams and heavy artillery shells!`,
@@ -3649,10 +3939,10 @@ const MILITARY_ASSAULT_TIERS: MilitaryAssaultTierDef[] = [
     name: 'Super-X Aerial Gunship & Cruise Missile Salvo',
     weight: 22,
     areaDamage: 17,
-    nuclearCharge: 10,
-    caughtChance: 0.34,
-    deathBase: 0.15,
-    injuryBase: 0.28,
+    nuclearCharge: 8,
+    caughtChance: 0.62,
+    deathBase: 0.46,
+    injuryBase: 0.32,
     injuryKind: 'burn',
     introText: (k, loc) =>
       `JSDF MILITARY ASSAULT [TIER 3 — HEAVY]: The armored Super-X gunship descends through the clouds over ${loc} backed by F-15 cruise missile salvos, engulfing ${k} in deafening cadmium-flare explosions!`,
@@ -3670,10 +3960,10 @@ const MILITARY_ASSAULT_TIERS: MilitaryAssaultTierDef[] = [
     name: 'Full JSDF/Monarch Defense Protocol',
     weight: 10,
     areaDamage: 25,
-    nuclearCharge: 15,
-    caughtChance: 0.44,
-    deathBase: 0.22,
-    injuryBase: 0.32,
+    nuclearCharge: 12,
+    caughtChance: 0.76,
+    deathBase: 0.62,
+    injuryBase: 0.28,
     injuryKind: 'burn',
     introText: (k, loc) =>
       `JSDF MILITARY ASSAULT [TIER 4 — MASSIVE]: Emergency sirens shriek across ${loc} as the FULL JSDF/Monarch Defense Protocol unleashes Super-X2 mirror-cannons, stealth bombers, and heavy Maser divisions in an all-out bombardment against ${k}!`,
@@ -3916,7 +4206,7 @@ export function ensureKaijuLedger(state: EngineState): KaijuLedgerState {
   }
   ledger.godzillaLocation = state.godzillaLocation ?? null;
   ledger.godzillaAlive = state.godzillaAlive !== false;
-  ledger.godzillaNuclearCharge = Math.min(100, Math.max(0, Math.round(state.godzillaNuclearCharge ?? 0)));
+  ledger.godzillaNuclearCharge = getGodzillaNuclearPercent(state.godzillaNuclearCharge);
   ledger.activeGuestKaiju = state.activeGuestKaiju ? { ...state.activeGuestKaiju } : null;
   return ledger;
 }
@@ -4123,7 +4413,7 @@ export function buildKaijuLedgerSnapshot(
     godzillaLocation: state.godzillaLocation ?? null,
     godzillaAlive: state.godzillaAlive !== false,
     godzillaStatusNote: ledger.godzillaStatusNote,
-    godzillaNuclearCharge: Math.min(100, Math.max(0, Math.round(state.godzillaNuclearCharge ?? 0))),
+    godzillaNuclearCharge: getGodzillaNuclearPercent(state.godzillaNuclearCharge),
     activeGuestKaiju: state.activeGuestKaiju ? { ...state.activeGuestKaiju } : null,
     kaijuEntries: ledger.kaijuEntries.map((e) => ({
       ...e,
@@ -4189,8 +4479,8 @@ export function initGodzillaEcosystem(state: EngineState, rng: () => number): vo
 }
 
 /**
- * Adds nuclear charge to Godzilla's reactor core (0..100).
- * Reaching 100 triggers the rare early Burning Godzilla Meltdown state!
+ * Adds nuclear energy to Godzilla's reactor core (0..GODZILLA_NUCLEAR_THRESHOLD, displayed as 0..100%).
+ * Reaching 100% triggers the early Burning Godzilla Meltdown state!
  */
 export function addGodzillaNuclearCharge(
   state: EngineState,
@@ -4202,13 +4492,15 @@ export function addGodzillaNuclearCharge(
   if (state.config.arenaThemeId !== 'godzilla_tokyo' || state.godzillaAlive === false || state.finalEventOccurred) {
     return false;
   }
-  const prev = Math.round(state.godzillaNuclearCharge ?? 0);
-  const next = Math.min(100, Math.max(0, prev + Math.round(amount)));
-  state.godzillaNuclearCharge = next;
+  const prevRaw = Math.max(0, Math.round(state.godzillaNuclearCharge ?? 0));
+  const prevPct = getGodzillaNuclearPercent(prevRaw);
+  const nextRaw = Math.min(GODZILLA_NUCLEAR_THRESHOLD, Math.max(0, prevRaw + Math.round(amount)));
+  const nextPct = getGodzillaNuclearPercent(nextRaw);
+  state.godzillaNuclearCharge = nextRaw;
   const ledger = ensureKaijuLedger(state);
-  ledger.godzillaNuclearCharge = next;
+  ledger.godzillaNuclearCharge = nextPct;
 
-  if (next >= 100 && !state.godzillaMeltdownTriggered) {
+  if (nextRaw >= GODZILLA_NUCLEAR_THRESHOLD && !state.godzillaMeltdownTriggered) {
     state.godzillaMeltdownTriggered = true;
     ledger.godzillaStatusNote = 'CRITICAL MELTDOWN (100% — Burning Godzilla Imminent!)';
     if (logs && makeEntryId) {
@@ -4221,13 +4513,13 @@ export function addGodzillaNuclearCharge(
     }
     return true;
   }
-  if (next >= 70 && prev < 70 && logs && makeEntryId) {
-    ledger.godzillaStatusNote = `Overcharged (${next}% Nuclear Charge)`;
+  if (nextPct >= 70 && prevPct < 70 && logs && makeEntryId) {
+    ledger.godzillaStatusNote = `Overcharged (${nextPct}% Nuclear Charge)`;
     logs.push({
       id: makeEntryId(),
       category: 'arena',
       locationId: state.godzillaLocation ?? 'cornucopia',
-      text: `REACTOR WARNING (${next}%): Cracks of glowing orange magma flare across Godzilla’s hide as his nuclear charge surges dangerously close to meltdown!`,
+      text: `REACTOR WARNING (${nextPct}%): Cracks of glowing orange magma flare across Godzilla’s hide as his nuclear charge surges dangerously close to meltdown!`,
     });
   }
   return false;
@@ -4618,13 +4910,13 @@ function getGuestTributeRampageOdds(tributeThreat: KaijuThreatLevel): {
 } {
   switch (tributeThreat) {
     case 'low':
-      return { checkChance: 0.17, deathBase: 0.13, injuryBase: 0.24 };
+      return { checkChance: 0.30, deathBase: 0.26, injuryBase: 0.28 };
     case 'moderate':
-      return { checkChance: 0.23, deathBase: 0.20, injuryBase: 0.32 };
+      return { checkChance: 0.40, deathBase: 0.38, injuryBase: 0.32 };
     case 'high':
-      return { checkChance: 0.29, deathBase: 0.28, injuryBase: 0.38 };
+      return { checkChance: 0.50, deathBase: 0.50, injuryBase: 0.34 };
     case 'extreme':
-      return { checkChance: 0.35, deathBase: 0.36, injuryBase: 0.42 };
+      return { checkChance: 0.62, deathBase: 0.64, injuryBase: 0.30 };
   }
 }
 
@@ -4739,14 +5031,14 @@ export function runGodzillaSectorHazards(
   const getProtectionMultiplier = (t: TributeState): number => {
     const bs = t.biomeState;
     let mult = 1.0;
-    if (bs?.inSubwayShelter) mult *= 0.35;
-    if (bs?.hasSeismicBeacon) mult *= 0.52;
-    if (bs?.kaijuRelicId === 'mechagodzilla_plating') mult *= 0.55;
-    if (bs?.kaijuRelicId === 'mothra_silk_cloak') mult *= 0.62;
-    if ((bs?.mothraBlessingTurns ?? 0) > 0) mult *= 0.65;
-    if (t.hasBiomeCraftedItem) mult *= 0.78;
+    if (bs?.inSubwayShelter) mult *= 0.50;
+    if (bs?.hasSeismicBeacon) mult *= 0.60;
+    if (bs?.kaijuRelicId === 'mechagodzilla_plating') mult *= 0.62;
+    if (bs?.kaijuRelicId === 'mothra_silk_cloak') mult *= 0.68;
+    if ((bs?.mothraBlessingTurns ?? 0) > 0) mult *= 0.70;
+    if (t.hasBiomeCraftedItem) mult *= 0.82;
     if ((bs?.biollanteTangledTurns ?? 0) > 0) mult *= 1.25;
-    return Math.max(0.18, Math.min(1.4, mult));
+    return Math.max(0.30, Math.min(1.4, mult));
   };
 
   // --- B. GODZILLA SECTOR RAMPAGE CHECKS (EQUIVALENT TO MODERATE THREAT KAIJU) ---
@@ -4964,7 +5256,7 @@ export function runGodzillaSectorHazards(
       isGodzilla: false,
     });
   }
-  if (assaultTargets.length > 0 && rng() < 0.15) {
+  if (assaultTargets.length > 0 && rng() < 0.38) {
     const picked = assaultTargets[Math.floor(rng() * assaultTargets.length)];
     const tier = pickMilitaryAssaultTier(rng);
     const locLabel = arena.locationLabels[picked.loc];
@@ -5018,13 +5310,13 @@ export function runGodzillaSectorHazards(
     for (const t of inAssaultLoc) {
       const stillAliveCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
       if (stillAliveCount <= 1) break;
-      const prot = getProtectionMultiplier(t);
-      if (rng() > tier.caughtChance * Math.min(1.15, Math.max(0.45, prot))) continue;
+      const prot = Math.max(0.55, getProtectionMultiplier(t));
+      if (rng() > tier.caughtChance * Math.min(1.2, prot)) continue;
 
       milCaught += 1;
       const d = Math.max(-4, Math.min(4, t.dex));
-      const deathChance = Math.max(0.02, (tier.deathBase - d * 0.02) * prot);
-      const injuryChance = Math.max(0.06, (tier.injuryBase - d * 0.025) * prot);
+      const deathChance = Math.max(0.06, (tier.deathBase - d * 0.022) * prot);
+      const injuryChance = Math.max(0.08, (tier.injuryBase - d * 0.022) * prot);
       const roll = rng();
       const tp = getPronouns(t);
       const tStat = getOrCreateTributeKaijuStat(ledger, t);

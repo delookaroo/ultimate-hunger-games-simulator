@@ -108,8 +108,9 @@ export const KaijuLedgerPanel: React.FC<KaijuLedgerPanelProps> = ({
           </div>
           {ledger.activeGuestKaiju ? (
             <>
-              <div className="text-base font-bold text-[#F8FAFC]">
-                {ledger.activeGuestKaiju.name}
+              <div className="flex items-center gap-2 text-base font-bold text-[#F8FAFC]">
+                <KaijuIcon kaijuId={ledger.activeGuestKaiju.id} className="w-4 h-4 text-[#F59E0B] shrink-0" />
+                <span>{ledger.activeGuestKaiju.name}</span>
               </div>
               <div className="flex items-center gap-1.5 text-xs text-[#CBD5E1]">
                 <MapPin className="w-3.5 h-3.5 text-[#F59E0B] shrink-0" />
@@ -217,7 +218,15 @@ export const KaijuLedgerPanel: React.FC<KaijuLedgerPanelProps> = ({
               {ledger.kaijuEntries.map((entry) => (
                 <tr key={entry.kaijuId} className="hover:bg-[#181F26]/70">
                   <td className="py-2.5 px-4">
-                    <div className="font-semibold text-[#F8FAFC]">{entry.name}</div>
+                    <div className="flex items-center gap-2 font-semibold text-[#F8FAFC]">
+                      <KaijuIcon
+                        kaijuId={entry.kaijuId}
+                        className={`w-4 h-4 shrink-0 ${
+                          entry.kaijuId === 'godzilla' ? 'text-[#38BDF8]' : 'text-[#FB923C]'
+                        }`}
+                      />
+                      <span>{entry.name}</span>
+                    </div>
                     <div className="text-[11px] text-[#94A3B8]">
                       {entry.status === 'active'
                         ? `Active · ${entry.phasesActive}p`

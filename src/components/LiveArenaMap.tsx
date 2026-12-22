@@ -1142,7 +1142,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                               <span className="kaiju-beacon-ping absolute inline-flex h-full w-full rounded-full bg-[#38BDF8]" />
                               <span className="relative inline-flex rounded-full h-2 w-2 bg-[#7DD3FC]" />
                             </span>
-                            <KaijuIcon className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                            <KaijuIcon kaijuId="godzilla" className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
                             <span>
                               GODZILLA{godzillaMovedFrom ? ` ← ${godzillaMovedFrom}` : ' · SEISMIC ZONE'}
                             </span>
@@ -1162,7 +1162,7 @@ export const LiveArenaMap: React.FC<LiveArenaMapProps> = ({
                               <span className="kaiju-beacon-ping absolute inline-flex h-full w-full rounded-full bg-[#FB923C]" />
                               <span className="relative inline-flex rounded-full h-2 w-2 bg-[#FDBA74]" />
                             </span>
-                            <KaijuIcon className="w-3.5 h-3.5 text-[#FB923C] shrink-0" />
+                            <KaijuIcon kaijuId={effectiveKaijuState.guestKaiju.id} className="w-3.5 h-3.5 text-[#FB923C] shrink-0" />
                             <span>
                               KAIJU: {effectiveKaijuState.guestKaiju.name.toUpperCase()}
                               {guestKaijuMovedFrom ? ` ← ${guestKaijuMovedFrom}` : ''}

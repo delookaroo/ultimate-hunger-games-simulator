@@ -1,5 +1,6 @@
 import {
   ARMORS,
+  BiomeUniqueItemBadge,
   CriticalInjury,
   EngineState,
   LogEntry,
@@ -96,6 +97,186 @@ export function getLiveTributeColor(state: EngineState, tributeId: string): stri
     }
   }
   return getTributeOwnColor(t);
+}
+
+function buildBiomeUniqueItems(
+  state: EngineState,
+  t: TributeState
+): BiomeUniqueItemBadge[] {
+  const items: BiomeUniqueItemBadge[] = [];
+  const bs = t.biomeState;
+
+  // Crafted biome-specific item (across all biomes with unique crafting)
+  if (t.biomeCraftedItemName) {
+    items.push({ label: t.biomeCraftedItemName, detail: 'Crafted', tone: 'emerald' });
+  }
+
+  // Comic Universes iconic artifact & Lantern Ring
+  if (t.comicArtifactName) {
+    items.push({ label: t.comicArtifactName, detail: 'Relic', tone: 'purple' });
+  }
+  if (t.lanternColor && t.ringCharge !== undefined) {
+    items.push({
+      label: `${t.lanternColor} Power Ring`,
+      detail: `${Math.round(t.ringCharge)}%`,
+      tone: 'sky',
+    });
+  }
+
+  if (!bs) return items;
+
+  // Monster-Tamer Wilderness: Capture Orbs, Blood Badges, Mutagen Catalysts
+  if (bs.captureOrbs) {
+    const s = bs.captureOrbs.snare ?? 0;
+    const d = bs.captureOrbs.dread ?? 0;
+    const a = bs.captureOrbs.apex ?? 0;
+    items.push({
+      label: 'Capture Orbs',
+      detail: `${s} Snare · ${d} Dread · ${a} Apex`,
+      tone: 'purple',
+    });
+  }
+  if ((bs.bloodBadges?.length ?? 0) > 0) {
+    items.push({
+      label: `Blood Badges x${bs.bloodBadges!.length}`,
+      detail: bs.bloodBadges!.slice(0, 3).join(', '),
+      tone: 'rose',
+    });
+  }
+  if ((bs.mutagenCatalysts ?? 0) > 0) {
+    items.push({
+      label: `Mutagen Catalyst x${bs.mutagenCatalysts}`,
+      tone: 'emerald',
+    });
+  }
+
+  // Halo: Installation 04 unique gear
+  if (bs.haloGrenades && bs.haloGrenades.length > 0) {
+    const counts = new Map<string, number>();
+    for (const gid of bs.haloGrenades) {
+      const nm = HALO_GRENADES[gid as HaloGrenadeId]?.name ?? gid;
+      counts.set(nm, (counts.get(nm) ?? 0) + 1);
+    }
+    const summary = Array.from(counts.entries())
+      .map(([nm, c]) => (c > 1 ? `${nm} x${c}` : nm))
+      .join(', ');
+    items.push({ label: 'Grenades', detail: summary, tone: 'amber' });
+  }
+  if (bs.haloEquipment && bs.haloEquipment.length > 0) {
+    const eqNames = bs.haloEquipment.map(
+      (eid) => HALO_EQUIPMENT[eid as HaloEquipmentId]?.name ?? eid
+    );
+    items.push({ label: 'Tactical Equipment', detail: eqNames.join(', '), tone: 'sky' });
+  }
+  if (bs.haloOvershield) {
+    items.push({ label: 'Overshield Active', tone: 'sky' });
+  }
+  if ((bs.haloActiveCamoTurns ?? 0) > 0) {
+    items.push({ label: 'Active Camo', detail: `${bs.haloActiveCamoTurns}t`, tone: 'purple' });
+  }
+
+  // Godzilla: Tokyo Kaiju Zone
+  if (bs.hasOrcaEmitter && (bs.orcaCharges ?? 0) > 0) {
+    items.push({ label: 'ORCA Bio-Acoustic Emitter', detail: `${bs.orcaCharges} charges`, tone: 'sky' });
+  }
+  if (bs.kaijuRelicName) {
+    items.push({ label: bs.kaijuRelicName, detail: 'Kaiju Relic', tone: 'amber' });
+  }
+  if (bs.hasSeismicBeacon) {
+    items.push({ label: 'Seismic Lure Beacon', tone: 'rose' });
+  }
+  if (bs.hasAnebSyringe) {
+    items.push({ label: 'ANEB Anti-Nuclear Syringe', tone: 'emerald' });
+  }
+
+  // Original 4 Biomes (Desert, Tundra, Jungle, Ruins)
+  if ((bs.jungleAntivenomCount ?? 0) > 0) {
+    items.push({ label: `Antivenom Vial x${bs.jungleAntivenomCount}`, tone: 'emerald' });
+  }
+  if (bs.ruinsGasMask) {
+    items.push({ label: 'Civil-Defense Gas Mask', tone: 'slate' });
+  }
+  if (bs.ruinsTripwireSet) {
+    items.push({ label: 'Rigged Stairwell Tripwire', tone: 'amber' });
+  }
+  if (bs.ruinsVaultGearBonus) {
+    items.push({ label: 'Armored Vault Tactical Kit', tone: 'sky' });
+  }
+  if ((bs.tundraSnowShelterTurns ?? 0) > 0) {
+    items.push({ label: 'Snow Shelter & Campfire', tone: 'sky' });
+  }
+
+  // Other Biomes' Unique Items
+  if (bs.hasHolo) items.push({ label: 'Capitol Holo Pod-Scanner', tone: 'sky' });
+  if (bs.hasEvaSuit) items.push({ label: 'Pressurized EVA Suit', tone: 'sky' });
+  if (bs.hasOneRing) {
+    items.push({
+      label: 'The One Ring',
+      detail: `${Math.round(bs.ringCorruption ?? 0)}% Corruption`,
+      tone: 'amber',
+    });
+  }
+  if (bs.hasPalantir) items.push({ label: 'Palantír Seeing-Stone', tone: 'purple' });
+  if (bs.elvenGift) items.push({ label: bs.elvenGift, detail: 'Elven Gift', tone: 'emerald' });
+  if ((bs.forbiddenTomes ?? 0) > 0) {
+    items.push({ label: `Forbidden Tomes x${bs.forbiddenTomes}`, tone: 'purple' });
+  }
+  if (bs.cyberware && bs.cyberware.length > 0) {
+    items.push({ label: 'Cyberware Chrome', detail: bs.cyberware.join(', '), tone: 'sky' });
+  }
+  if (bs.cursedAztecGold) {
+    items.push({ label: 'Cursed Aztec Gold Medallion', tone: 'amber' });
+  } else if ((bs.treasureMapPieces ?? 0) > 0) {
+    items.push({ label: `Treasure Map (${bs.treasureMapPieces}/3)`, tone: 'amber' });
+  }
+  if ((bs.carnivalTickets ?? 0) > 0) {
+    items.push({ label: `Carnival Tickets x${bs.carnivalTickets}`, tone: 'amber' });
+  }
+  if (bs.cursedMask) items.push({ label: 'Cursed Carnival Mask', tone: 'purple' });
+  if ((bs.wishesRemaining ?? 0) > 0) {
+    items.push({ label: `Leprechaun Wishes x${bs.wishesRemaining}`, tone: 'emerald' });
+  }
+  if (bs.hasStillsuit) items.push({ label: 'Fremen Stillsuit', tone: 'amber' });
+  if ((bs.spiceLevel ?? 0) >= 20) {
+    items.push({ label: 'Spice Melange', detail: `${Math.round(bs.spiceLevel ?? 0)}%`, tone: 'amber' });
+  }
+  if (bs.hasPowerArmor) items.push({ label: 'T-60 Power Armor', tone: 'slate' });
+  if (bs.vatsReady) items.push({ label: 'Pip-Boy V.A.T.S.', tone: 'emerald' });
+  if ((bs.almondWaterCount ?? 0) > 0) {
+    items.push({ label: `Almond Water x${bs.almondWaterCount}`, tone: 'sky' });
+  }
+  if ((bs.heartContainers ?? 0) > 0) {
+    items.push({ label: `Heart Containers +${bs.heartContainers}`, tone: 'rose' });
+  }
+  if (bs.championBlessing) {
+    items.push({ label: bs.championBlessing, detail: 'Champion Blessing', tone: 'sky' });
+  }
+  if (bs.hasLifejacket) items.push({ label: 'Cork Lifejacket', tone: 'amber' });
+  if (bs.biofilmArmor) items.push({ label: 'Biofilm Coat', tone: 'emerald' });
+  if ((bs.atpCharges ?? 0) > 0) {
+    items.push({ label: `ATP Charges x${bs.atpCharges}`, tone: 'emerald' });
+  }
+  if ((bs.arcadeTokens ?? 0) > 0) {
+    items.push({ label: `Arcade Tokens x${bs.arcadeTokens}`, tone: 'amber' });
+  }
+  if ((bs.escapeRaftParts ?? 0) > 0) {
+    items.push({ label: `Escape Raft Parts (${bs.escapeRaftParts}/3)`, tone: 'slate' });
+  }
+  if (bs.contrabandItem) {
+    items.push({ label: bs.contrabandItem, detail: 'Contraband', tone: 'rose' });
+  }
+  if ((bs.coconutCaches ?? 0) > 0) {
+    items.push({ label: `Coconut Caches x${bs.coconutCaches}`, tone: 'emerald' });
+  }
+  if (bs.hasFlareGun) items.push({ label: 'Shipwreck Flare Gun', tone: 'rose' });
+  if ((bs.royalJellyBoost ?? 0) > 0) {
+    items.push({ label: `Royal Jelly (+${bs.royalJellyBoost})`, tone: 'amber' });
+  }
+  if (bs.pheromoneDisguise) items.push({ label: 'Colony Pheromone Vial', tone: 'emerald' });
+
+  // Reference state so TS never flags unused if future biomes read arena state
+  void state;
+  return items;
 }
 
 export function buildSingleTributeSnapshot(
@@ -201,6 +382,8 @@ export function buildSingleTributeSnapshot(
     alive: t.alive,
     kills: t.kills,
     killedNames: [...(t.killedNames ?? [])],
+    randomEnemyKills: t.randomEnemyKills ?? 0,
+    randomEnemyKillsByType: t.randomEnemyKillsByType ? { ...t.randomEnemyKillsByType } : undefined,
     location: t.location,
     weaponName: (() => {
       if (t.biomeState?.partnerMonsterId && getMonsterById(t.biomeState.partnerMonsterId)) {
@@ -336,6 +519,9 @@ export function buildSingleTributeSnapshot(
         partnerMonsterMechanicName: mech?.name,
         partnerMonsterMechanicDesc: mech?.shortDesc,
         monsterParty: party ? party.map((m) => ({ ...m, moves: [...m.moves] })) : undefined,
+        monsterHistory: t.biomeState?.monsterHistory
+          ? t.biomeState.monsterHistory.map((h) => ({ ...h }))
+          : undefined,
         captureOrbs: t.biomeState?.captureOrbs ? { ...t.biomeState.captureOrbs } : undefined,
         bloodBadges: t.biomeState?.bloodBadges ? [...t.biomeState.bloodBadges] : undefined,
         mutagenCatalysts: t.biomeState?.mutagenCatalysts ?? 0,
@@ -363,6 +549,11 @@ export function buildSingleTributeSnapshot(
     emotionalEntityName: t.emotionalEntityName ?? null,
     biomeState: t.biomeState ? { ...t.biomeState } : undefined,
     biomeTags: t.biomeTags ? [...t.biomeTags] : undefined,
+    biomeCraftedItemName: t.biomeCraftedItemName ?? null,
+    biomeUniqueItems: (() => {
+      const list = buildBiomeUniqueItems(state, t);
+      return list.length > 0 ? list : undefined;
+    })(),
     ...(() => {
       const bs = t.biomeState;
       if (!bs) return {};

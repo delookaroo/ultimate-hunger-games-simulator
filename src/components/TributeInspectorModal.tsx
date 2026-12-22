@@ -7,6 +7,7 @@ import {
   Package,
   Shield,
   Skull,
+  Sparkles,
   Swords,
   Users,
   X,
@@ -924,6 +925,44 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
               )}
             </div>
 
+            {tribute.biomeUniqueItems && tribute.biomeUniqueItems.length > 0 && (
+              <div className="p-4 rounded-lg bg-[#0F1419] border border-[#2A3441] space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#F59E0B]">
+                  <Sparkles className="w-3.5 h-3.5 text-[#F59E0B]" />
+                  Biome Unique Items &amp; Gear
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {tribute.biomeUniqueItems.map((item, idx) => {
+                    const toneCls =
+                      item.tone === 'emerald'
+                        ? 'bg-[#10B981]/12 border-[#10B981]/40 text-[#6EE7B7]'
+                        : item.tone === 'sky'
+                        ? 'bg-[#38BDF8]/12 border-[#38BDF8]/40 text-[#7DD3FC]'
+                        : item.tone === 'purple'
+                        ? 'bg-[#A855F7]/14 border-[#C084FC]/45 text-[#E9D5FF]'
+                        : item.tone === 'rose'
+                        ? 'bg-[#F43F5E]/14 border-[#FB7185]/45 text-[#FDA4AF]'
+                        : item.tone === 'slate'
+                        ? 'bg-[#334155]/35 border-[#64748B]/45 text-[#E2E8F0]'
+                        : 'bg-[#F59E0B]/14 border-[#FBBF24]/45 text-[#FDE68A]';
+                    return (
+                      <span
+                        key={`${item.label}_${idx}`}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium ${toneCls}`}
+                      >
+                        <span className="font-semibold">{item.label}</span>
+                        {item.detail && (
+                          <span className="font-mono text-[10px] opacity-90">
+                            · {item.detail}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="p-4 rounded-lg bg-[#0F1419] border border-[#2A3441] space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#F8FAFC]">
@@ -947,6 +986,33 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
                     </li>
                   ))}
                 </ul>
+              )}
+              {(tribute.randomEnemyKills ?? 0) > 0 && (
+                <div className="pt-2.5 mt-2.5 border-t border-[#2A3441] space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#38BDF8]">
+                      Random Enemies Slain
+                    </span>
+                    <span className="text-xs font-mono tabular-nums font-bold text-[#38BDF8]">
+                      {tribute.randomEnemyKills}
+                    </span>
+                  </div>
+                  {tribute.randomEnemyKillsByType &&
+                    Object.keys(tribute.randomEnemyKillsByType).length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {Object.entries(tribute.randomEnemyKillsByType)
+                          .sort((a, b) => b[1] - a[1])
+                          .map(([enemyType, count]) => (
+                            <span
+                              key={enemyType}
+                              className="px-2 py-0.5 rounded bg-[#161E2B] border border-[#2A3441] text-[11px] text-[#CBD5E1]"
+                            >
+                              {enemyType} ×{count}
+                            </span>
+                          ))}
+                      </div>
+                    )}
+                </div>
               )}
             </div>
           </div>
