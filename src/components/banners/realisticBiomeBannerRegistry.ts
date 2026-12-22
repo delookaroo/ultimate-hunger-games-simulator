@@ -350,7 +350,7 @@ import zombieFinPurgeFirebombImg from '../../assets/images/zombie_purge_firebomb
 import zombieFinInfectedCrowsImg from '../../assets/images/zombie_infected_crows_1797946652275.jpg';
 import zombieFinTyrantStalkersImg from '../../assets/images/zombie_tyrant_stalkers_1797946650476.jpg';
 
-// Biome #25: Mythic Greece & Trojan Shores (10 / 14 — Locations 4/4, Arena Events 6/6, Finals 0/4)
+// Biome #25: Mythic Greece & Trojan Shores (14 / 14 — COMPLETE)
 import greeceTrojanHorseImg from '../../assets/images/greece_trojan_horse_1797946655758.jpg';
 import greeceOliveGroveImg from '../../assets/images/greece_olive_grove_1797946651373.jpg';
 import greeceChariotPlainImg from '../../assets/images/greece_chariot_plain_1797946659030.jpg';
@@ -361,6 +361,14 @@ import greeceEvCyclopsBouldersImg from '../../assets/images/greece_cyclops_bould
 import greeceEvCirceMistImg from '../../assets/images/greece_circe_mist_1797947778687.jpg';
 import greeceEvScyllaCharybdisImg from '../../assets/images/greece_scylla_charybdis_1797947784589.jpg';
 import greeceEvPoseidonGaleImg from '../../assets/images/greece_poseidon_gale_1797947780349.jpg';
+import greeceFinZeusThunderImg from '../../assets/images/greece_fin_zeus_thunder_1797949913177.jpg';
+import greeceFinStymphalianImg from '../../assets/images/greece_fin_stymphalian_1797949915725.jpg';
+import greeceFinSpartoiImg from '../../assets/images/greece_fin_spartoi_1797949918111.jpg';
+import greeceFinAegeanDelugeImg from '../../assets/images/greece_fin_aegean_deluge_1797949915703.jpg';
+
+// Biome #26: Norse Fjords of Midgard (2 / 14 — Locations 2/4, Arena Events 0/6, Finals 0/4)
+import norseMeadHallImg from '../../assets/images/norse_mead_hall_1797949918778.jpg';
+import norseYggdrasilWoodImg from '../../assets/images/norse_yggdrasil_wood_1797949919372.jpg';
 
 // Future Victory Banner Art Direction — Arctic Horror Station (arctic_station):
 // - Solo Human Victor: lone survivor standing in the blowing snow
@@ -723,7 +731,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_zombie_apocalypse_fin_infected_crows: { src: zombieFinInfectedCrowsImg },
   mb_zombie_apocalypse_fin_apex_hunters: { src: zombieFinTyrantStalkersImg },
 
-  // Mythic Greece & Trojan Shores — Locations (4/4), Arena Events (6/6), Finals (0/4)
+  // Mythic Greece & Trojan Shores — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
   mb_ancient_greece_trojan_horse: { src: greeceTrojanHorseImg, nightVeilClass: 'bg-[#08162C]/50' },
   mb_ancient_greece_olive_grove: { src: greeceOliveGroveImg, nightVeilClass: 'bg-[#091820]/50' },
   mb_ancient_greece_chariot_plain: { src: greeceChariotPlainImg, nightVeilClass: 'bg-[#121218]/50' },
@@ -734,4 +742,12 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_ancient_greece_ev_circe_mist: { src: greeceEvCirceMistImg },
   mb_ancient_greece_ev_scylla_charybdis: { src: greeceEvScyllaCharybdisImg },
   mb_ancient_greece_ev_poseidon_gale: { src: greeceEvPoseidonGaleImg },
+  mb_ancient_greece_fin_zeus_thunderbolts: { src: greeceFinZeusThunderImg },
+  mb_ancient_greece_fin_stymphalian_swarm: { src: greeceFinStymphalianImg },
+  mb_ancient_greece_fin_spartoi_warriors: { src: greeceFinSpartoiImg },
+  mb_ancient_greece_fin_aegean_deluge: { src: greeceFinAegeanDelugeImg },
+
+  // Norse Fjords of Midgard — Locations (2/4), Arena Events (0/6), Finals (0/4)
+  mb_norse_myth_mead_hall: { src: norseMeadHallImg, nightVeilClass: 'bg-[#061020]/50' },
+  mb_norse_myth_yggdrasil: { src: norseYggdrasilWoodImg, nightVeilClass: 'bg-[#071324]/52' },
 };
