@@ -57,6 +57,7 @@ import { StorylinesPanel } from './StorylinesPanel';
 import { PhaseBannerVisual } from './PhaseBannerVisual';
 import { ThemeCategoryIcon } from './ThemeSymbols';
 import { MonsterElementIcon, getElementVisual } from './MonsterAndKaijuIcons';
+import { getMonsterStageDescription } from '../engine/monsterTamerCatalog';
 import { TributeAvatar } from './TributeAvatar';
 import { TributeInspectorModal } from './TributeInspectorModal';
 import {
@@ -1811,6 +1812,13 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                 </div>
                 {r.partnerMonsterStats ? (
                   <div className="space-y-1 text-[10.5px] leading-snug">
+                    {(() => {
+                      const lead = r.monsterParty?.[0];
+                      const desc = lead ? getMonsterStageDescription(lead.speciesId, lead.stage) : null;
+                      return desc ? (
+                        <p className="text-[#94A3B8] italic line-clamp-2">{desc}</p>
+                      ) : null;
+                    })()}
                     <div className="flex flex-wrap gap-1 font-mono text-[10px]">
                       <span className="px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#FCA5A5]">ATK {r.partnerMonsterStats.atk}</span>
                       <span className="px-1.5 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#93C5FD]">DEF {r.partnerMonsterStats.def}</span>
@@ -2858,11 +2866,12 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                                         >
                                           {party.map((m) => {
                                             const mVis = getElementVisual(m.element);
+                                            const mDesc = getMonsterStageDescription(m.speciesId, m.stage);
                                             return (
                                               <span
                                                 key={m.uid}
                                                 className={`inline-flex items-center ${m.alive ? mVis.textClass : 'opacity-35 text-[#64748B]'}`}
-                                                title={`${m.name} Lv.${m.level} (${m.rarity} ${m.element}${m.secondaryElement ? `/${m.secondaryElement}` : ''})${m.alive ? '' : ' — KO'}`}
+                                                title={`${m.name} Lv.${m.level} (${m.rarity} ${m.element}${m.secondaryElement ? `/${m.secondaryElement}` : ''})${m.alive ? '' : ' — KO'}${mDesc ? ` — ${mDesc}` : ''}`}
                                               >
                                                 <MonsterElementIcon element={m.element} className="w-2.5 h-2.5" />
                                               </span>

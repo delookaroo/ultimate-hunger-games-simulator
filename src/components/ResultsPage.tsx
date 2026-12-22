@@ -822,7 +822,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                           </div>
                           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums pt-0.5">
                             <span className="text-[#F0ABFC]">
-                              {d.assimilations} assimilation{d.assimilations === 1 ? '' : 's'} · {d.kills} kill
+                              {d.assimilations} assimilation{d.assimilations === 1 ? '' : 's'} · {d.kills} Thing kill
                               {d.kills === 1 ? '' : 's'}
                             </span>
                             <span className={d.exposed ? 'text-[#FCA5A5]' : 'text-[#6EE7B7]'}>

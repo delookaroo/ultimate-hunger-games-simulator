@@ -22,6 +22,8 @@ import {
 } from './arenaThemes';
 import { getSuperpowerModeForBiome } from './biomes/biomeCatalog';
 import {
+  addStationSuspicion,
+  clearArcticSuspicionOnExposer,
   isThingCausedDeath,
   recordPowerEvolutionTrigger,
   tryArcticThingCombatEruption,
@@ -1845,26 +1847,41 @@ export function killTribute(
           o.location === victim.location &&
           (o.arcticQuarantinedPhases ?? 0) <= 0
       );
-    const witnessed = locWitnesses.length > 0 && Math.random() < Math.min(0.55, 0.22 + locWitnesses.length * 0.1);
+    const witnessed = locWitnesses.length > 0 && Math.random() < Math.min(0.28, 0.10 + locWitnesses.length * 0.05);
     if (witnessed) {
       victim.thingExposed = true;
       victim.isInfiltratorThing = false;
       victim.thingExposedWhen = phaseLabel;
       victim.thingExposedHow = `Witnessed being assimilated (${causeOfDeath})`;
+      // Permanently strip an exposed Thing out of any human alliance
+      if (victim.teamId && state.teams[victim.teamId]) {
+        const tm = state.teams[victim.teamId];
+        tm.memberIds = tm.memberIds.filter((id) => id !== victim.id);
+        if (tm.memberIds.length === 0) {
+          delete state.teams[victim.teamId];
+        } else if (tm.leaderId === victim.id) {
+          tm.leaderId = tm.memberIds[0];
+        }
+        victim.teamId = null;
+      }
+      for (const w of locWitnesses.slice(0, 2)) {
+        clearArcticSuspicionOnExposer(state, w);
+      }
       logs.push({
         id: makeBioLogId(),
         category: 'hazard',
         locationId: victim.location,
-        text: `ASSIMILATION WITNESSED! ${victim.name} is overwhelmed (${causeOfDeath})—and right before ${locWitnesses.slice(0, 2).map((w) => w.name).join(' and ')}'s horrified eyes, ${victim.name}'s body twists into an exposed Thing!`,
+        text: `ASSIMILATION WITNESSED! ${victim.name} is overwhelmed (${causeOfDeath})—and right before ${locWitnesses.slice(0, 2).map((w) => w.name).join(' and ')}'s horrified eyes, ${victim.name}'s body twists permanently into an exposed Thing!`,
         involvedIds: [victim.id, ...locWitnesses.slice(0, 2).map((w) => w.id)],
         assimilatedIds: [victim.id],
       });
     } else {
+      addStationSuspicion(state, victim, 2, { sameSectorOnly: true });
       logs.push({
         id: makeBioLogId(),
         category: 'hazard',
         locationId: victim.location,
-        text: `SECRET ASSIMILATION! What looked like a fatal encounter (${causeOfDeath}) instead leaves ${victim.name} silently assimilated—a newly imitated ${victim.name}-Thing now walks back into the outpost!`,
+        text: `SECRET ASSIMILATION! What looked like a fatal encounter (${causeOfDeath}) instead leaves ${victim.name} silently assimilated—a newly imitated ${victim.name}-Thing now walks back into the outpost, leaving survivors uneasy over ${getPronouns(victim).poss} sudden return!`,
         involvedIds: [victim.id],
         assimilatedIds: [victim.id],
       });
@@ -1947,6 +1964,9 @@ export function killTribute(
   const effectiveCauseOfDeath = arkhamCapture ? arkhamCapture.causeOfDeath : causeOfDeath;
   const formattedCause = cap(effectiveCauseOfDeath);
   victim.alive = false;
+  if (state.config.arenaThemeId === 'savanna' && state.biomeSystemState) {
+    state.biomeSystemState.savannaVultureLoc = victim.location;
+  }
   victim.pendingCriticalDeath = false;
   victim.pendingCriticalDeathIsSuicide = false;
   victim.pendingMineExplosion = false;
@@ -2745,6 +2765,9 @@ export function killTribute(
     const killer = state.tributes[killerId];
     if (killer) {
       killer.kills += 1;
+      if (state.config.arenaThemeId === 'arctic_station' && killer.isAssimilatedThing) {
+        killer.thingKillsCount = (killer.thingKillsCount ?? 0) + 1;
+      }
       killer.killedNames.push(victim.name);
       if (state.inBloodbathPhase) {
         killer.stats.bloodbathKills = (killer.stats.bloodbathKills ?? 0) + 1;

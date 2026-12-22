@@ -1814,10 +1814,14 @@ function resolveArcticFinalTwo(
     const thing = aIsThing ? tA : tB;
     thing.isInfiltratorThing = false;
     thing.thingExposed = true;
+    if (!thing.thingExposedWhen) thing.thingExposedWhen = phaseLabel;
+    if (!thing.thingExposedHow) {
+      thing.thingExposedHow = 'Exposed in the blacked-out Final Two standoff';
+    }
     logs.push({
       id: nextId('log'),
       category: 'arena',
-      text: `THE MASK SPLITS! Under attack in the blacked-out compound, ${thing.name}'s human disguise tears open into a shrieking mass of alien tendrils for the final duel!`,
+      text: `THE MASK SPLITS! Under attack in the blacked-out compound, ${thing.name}'s human disguise tears open permanently into a shrieking mass of alien tendrils for the final duel!`,
       involvedIds: [tA.id, tB.id],
     });
   }

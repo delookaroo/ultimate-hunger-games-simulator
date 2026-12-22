@@ -17,6 +17,10 @@ import { LOCATION_NAMES, TributeSnapshot } from '../engine/types';
 import { POWER_MECHANIC_META, PowerMechanicId } from '../engine/specialBiomeSystems';
 import { DRAGON_MECHANIC_META, DragonMechanicId } from '../engine/dragonRiderSystem';
 import { MonsterElementIcon, getElementVisual } from './MonsterAndKaijuIcons';
+import {
+  getMonsterStageDescription,
+  getMoveElementByName,
+} from '../engine/monsterTamerCatalog';
 import { TributeAvatar } from './TributeAvatar';
 
 interface TributeInspectorModalProps {
@@ -243,8 +247,8 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
                   <div className="text-[#F8FAFC] font-mono tabular-nums font-medium">
                     {tribute.thingAssimilationCount ?? 0} assimilation
                     {(tribute.thingAssimilationCount ?? 0) === 1 ? '' : 's'} ·{' '}
-                    {tribute.thingKillsCount ?? tribute.kills} total kill
-                    {(tribute.thingKillsCount ?? tribute.kills) === 1 ? '' : 's'}
+                    {tribute.thingKillsCount ?? 0} kill
+                    {(tribute.thingKillsCount ?? 0) === 1 ? '' : 's'} as a Thing
                   </div>
                 </div>
               </div>
@@ -357,6 +361,11 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
                     </span>
                   )}
                 </div>
+                {tribute.partnerMonsterId && (
+                  <p className="text-[11px] text-[#CBD5E1] leading-snug italic">
+                    {getMonsterStageDescription(tribute.partnerMonsterId, tribute.partnerMonsterStage ?? 1)}
+                  </p>
+                )}
                 {tribute.partnerMonsterStats && (
                   <div className="flex flex-wrap gap-1.5 pt-0.5 font-mono text-[11px]">
                     <span className="px-2 py-0.5 rounded bg-[#181F26] border border-[#2A3441] text-[#FCA5A5]">
@@ -477,9 +486,22 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
                                 </span>
                               )}
                             </div>
+                            <p className="text-[10px] text-[#CBD5E1] leading-snug">
+                              {getMonsterStageDescription(mon.speciesId, mon.stage)}
+                            </p>
                             {mon.moves.length > 0 && (
-                              <div className="text-[10px] text-[#94A3B8] truncate" title={mon.moves.join(' · ')}>
-                                Moves: <span className="text-[#CBD5E1]">{mon.moves.join(' · ')}</span>
+                              <div className="text-[10px] text-[#94A3B8] leading-snug">
+                                <span>Moves: </span>
+                                {mon.moves.map((mv, mIdx) => {
+                                  const mvEl = getMoveElementByName(mv, mon.speciesId);
+                                  const mvClass = mvEl ? getElementVisual(mvEl).textClass : 'text-white';
+                                  return (
+                                    <React.Fragment key={`${mon.uid}_mv_${mIdx}`}>
+                                      {mIdx > 0 && <span className="text-[#475569]"> · </span>}
+                                      <span className={`font-medium ${mvClass}`}>{mv}</span>
+                                    </React.Fragment>
+                                  );
+                                })}
                               </div>
                             )}
                           </div>

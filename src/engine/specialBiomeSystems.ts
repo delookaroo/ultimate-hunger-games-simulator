@@ -1823,8 +1823,109 @@ export function isUnexposedThing(t: TributeState | null | undefined): boolean {
   );
 }
 
+export function isExposedThing(t: TributeState | null | undefined): boolean {
+  return Boolean(t && t.isAssimilatedThing && t.thingExposed);
+}
+
 export function isSoloUnexposedThing(t: TributeState | null | undefined): boolean {
   return isUnexposedThing(t) && !t?.teamId;
+}
+
+export function getDirectedArcticSuspicion(
+  accuser: TributeState,
+  target: TributeState
+): number {
+  const direct = target.arcticSuspicionBy?.[accuser.id] ?? 0;
+  const globalSusp = target.arcticSuspicion ?? 0;
+  const soloFactor = (target.arcticSoloActions ?? 0) * 0.85;
+  return direct * 1.55 + globalSusp * 0.65 + soloFactor;
+}
+
+export function addArcticSuspicion(
+  accuser: TributeState,
+  target: TributeState,
+  amount: number
+): void {
+  if (!accuser || !target || accuser.id === target.id || amount <= 0) return;
+  if (!target.arcticSuspicionBy) target.arcticSuspicionBy = {};
+  target.arcticSuspicionBy[accuser.id] = Math.min(
+    12,
+    (target.arcticSuspicionBy[accuser.id] ?? 0) + amount
+  );
+  target.arcticSuspicion = Math.min(
+    20,
+    (target.arcticSuspicion ?? 0) + Math.max(1, Math.round(amount * 0.7))
+  );
+}
+
+export function addStationSuspicion(
+  state: EngineState,
+  target: TributeState,
+  amount: number,
+  options?: { sameSectorOnly?: boolean; teamIdOnly?: string | null; excludeIds?: string[] }
+): void {
+  if (!target || amount <= 0) return;
+  const exclude = new Set(options?.excludeIds ?? []);
+  target.arcticSuspicion = Math.min(20, (target.arcticSuspicion ?? 0) + amount);
+  if (!target.arcticSuspicionBy) target.arcticSuspicionBy = {};
+  for (const id of state.tributeOrder) {
+    const o = state.tributes[id];
+    if (!o || !o.alive || o.id === target.id || exclude.has(o.id)) continue;
+    if (options?.sameSectorOnly && o.location !== target.location) continue;
+    if (options?.teamIdOnly && o.teamId !== options.teamIdOnly) continue;
+    target.arcticSuspicionBy[o.id] = Math.min(
+      12,
+      (target.arcticSuspicionBy[o.id] ?? 0) + Math.max(1, Math.round(amount * 0.75))
+    );
+  }
+}
+
+/**
+ * Records a suspicion accusation in Outpost 31:
+ * raises the accuser's suspicion of the target AND immediately makes the target
+ * suspicious of the accuser ("Why are you pointing fingers at me?!").
+ */
+export function recordArcticAccusation(
+  state: EngineState,
+  accuser: TributeState,
+  target: TributeState,
+  amount = 2
+): void {
+  const { stats } = ensureArcticSystems(state);
+  stats.accusationsMade = (stats.accusationsMade ?? 0) + 1;
+  addArcticSuspicion(accuser, target, amount);
+  // Mutual suspicion: being accused makes the accused strongly suspicious of their accuser!
+  addArcticSuspicion(target, accuser, Math.max(2, amount));
+}
+
+/**
+ * Clears all Outpost 31 suspicion on a human tribute who successfully exposed a real Thing!
+ */
+export function clearArcticSuspicionOnExposer(
+  state: EngineState,
+  exposer: TributeState
+): void {
+  if (!exposer || !exposer.alive || exposer.isAssimilatedThing) return;
+  const hadSuspicion =
+    (exposer.arcticSuspicion ?? 0) > 0 ||
+    Object.keys(exposer.arcticSuspicionBy ?? {}).length > 0;
+  exposer.arcticSuspicion = 0;
+  exposer.arcticSuspicionBy = {};
+  exposer.arcticSoloActions = 0;
+  exposer.arcticQuarantinedPhases = 0;
+  exposer.arcticClearedUntilDay = Math.max(
+    exposer.arcticClearedUntilDay ?? 0,
+    state.dayNumber + 3
+  );
+  if (state.arcticStationSystems?.evidenceClues) {
+    state.arcticStationSystems.evidenceClues =
+      state.arcticStationSystems.evidenceClues.filter(
+        (c) => c.suspectId !== exposer.id
+      );
+  }
+  if (hadSuspicion && state.arcticStats) {
+    state.arcticStats.suspicionClears = (state.arcticStats.suspicionClears ?? 0) + 1;
+  }
 }
 
 export function getEffectiveTeamSizeCap(state: EngineState): number {
@@ -1864,6 +1965,12 @@ function ensureArcticSystems(state: EngineState): {
       cluesDiscovered: 0,
       escapedThingAmbushes: 0,
       escapedThingsKilledLater: 0,
+      accusationsMade: 0,
+      confrontationsTriggered: 0,
+      paranoiaBetrayalsOnThings: 0,
+      paranoiaBetrayalsOnHumans: 0,
+      suspicionClears: 0,
+      blackoutsTriggered: 0,
     };
   } else {
     state.arcticStats.sabotagesCommitted ??= 0;
@@ -1871,11 +1978,18 @@ function ensureArcticSystems(state: EngineState): {
     state.arcticStats.cluesDiscovered ??= 0;
     state.arcticStats.escapedThingAmbushes ??= 0;
     state.arcticStats.escapedThingsKilledLater ??= 0;
+    state.arcticStats.accusationsMade ??= 0;
+    state.arcticStats.confrontationsTriggered ??= 0;
+    state.arcticStats.paranoiaBetrayalsOnThings ??= 0;
+    state.arcticStats.paranoiaBetrayalsOnHumans ??= 0;
+    state.arcticStats.suspicionClears ??= 0;
+    state.arcticStats.blackoutsTriggered ??= 0;
   }
   if (!state.arcticStationSystems) {
     state.arcticStationSystems = {
       generatorFuel: 100,
       generatorSabotaged: false,
+      generatorSabotageStacks: 0,
       bloodBankIntact: true,
       commsIntact: true,
       lastBloodTestDayByTeam: {},
@@ -1885,6 +1999,7 @@ function ensureArcticSystems(state: EngineState): {
     };
   } else {
     state.arcticStationSystems.generatorSabotaged ??= false;
+    state.arcticStationSystems.generatorSabotageStacks ??= 0;
     state.arcticStationSystems.lastBloodTestDayByTeam ??= {};
   }
   return { stats: state.arcticStats, systems: state.arcticStationSystems };
@@ -1893,6 +2008,7 @@ function ensureArcticSystems(state: EngineState): {
 export function isArcticClearedHuman(t: TributeState, dayNumber: number): boolean {
   return Boolean(
     t.alive &&
+      !t.isAssimilatedThing &&
       t.arcticClearedUntilDay !== undefined &&
       t.arcticClearedUntilDay >= dayNumber
   );
@@ -1928,7 +2044,8 @@ export function initArcticThingIfNeeded(
   ];
   const scenarioPool = [...patientZeroScenarios];
 
-  const targetCount = living.length >= 48 ? 3 : living.length >= 16 ? 2 : 1;
+  const targetCount =
+    living.length >= 80 ? 5 : living.length >= 48 ? 4 : living.length >= 16 ? 2 : 1;
   const pool = [...living];
   for (let i = 0; i < targetCount && pool.length > 0; i++) {
     const pickIdx = Math.floor(rng() * pool.length);
@@ -1951,6 +2068,8 @@ export function initArcticThingIfNeeded(
     patientZero.thingAssimilationCount = 0;
     patientZero.thingKillsCount = 0;
     patientZero.arcticSuspicion = 0;
+    patientZero.arcticSuspicionBy = {};
+    patientZero.arcticSoloActions = 0;
     state.arcticOutbreakOccurred = true;
     stats.totalAssimilated += 1;
   }
@@ -1989,7 +2108,7 @@ export function buildArcticStationSummary(
       assimilatedHow: t.thingAssimilatedHow ?? 'Assimilated inside Outpost 31',
       assimilatedByName: t.thingAssimilatedByName ?? null,
       assimilations: t.thingAssimilationCount ?? 0,
-      kills: (t.thingKillsCount ?? 0) + (t.kills ?? 0),
+      kills: t.thingKillsCount ?? 0,
       exposed: Boolean(t.thingExposed),
       exposedWhen: t.thingExposedWhen ?? null,
       exposedHow: t.thingExposedHow ?? null,
@@ -2077,12 +2196,12 @@ function runHeatedWireBloodTest(
 
   if (isUnexposedThing(target)) {
     const detectChance = Math.max(
-      0.24,
+      0.20,
       Math.min(
-        0.92,
-        0.36 +
-          Math.max(0, tester.int) * 0.12 +
-          (hasBloodTestKit(tester) ? 0.18 : 0) +
+        0.78,
+        0.26 +
+          Math.max(0, tester.int) * 0.09 +
+          (hasBloodTestKit(tester) ? 0.14 : 0) +
           detectBonus -
           bloodBankPenalty
       )
@@ -2128,17 +2247,19 @@ function runHeatedWireBloodTest(
       (systems.bloodBankIntact ? 0 : 0.10);
     if (rng() < falseAccusationChance) {
       callbacks.addParanoiaGrudge?.(tester, target);
-      target.arcticSuspicion = (target.arcticSuspicion ?? 0) + 1;
+      recordArcticAccusation(state, tester, target, 2);
       logs.push({
         id: makeEntryId(),
         category: 'social',
         locationId: tester.location,
-        text: `Gripped by polar paranoia${systems.bloodBankIntact ? '' : ' and degraded blood-test gear'}, ${tester.name} botches a blood test on ${target.name} and accuses the terrified human of being a Thing—shattering trust between them!`,
+        text: `Gripped by polar paranoia${systems.bloodBankIntact ? '' : ' and degraded blood-test gear'}, ${tester.name} botches a blood test on ${target.name} and accuses the terrified human of being a Thing—shattering trust and leaving ${target.name} fiercely suspicious of ${tester.name} in return!`,
         involvedIds: [tester.id, target.id],
       });
       return 'false_accusation';
     } else {
       target.arcticClearedUntilDay = state.dayNumber + 2;
+      target.arcticSuspicion = Math.max(0, (target.arcticSuspicion ?? 0) - 3);
+      if (target.arcticSuspicionBy) delete target.arcticSuspicionBy[tester.id];
       if (fromQuarantine) {
         target.arcticQuarantinedPhases = 0;
       }
@@ -2178,7 +2299,7 @@ export function resolveExposedThingFight(
   const loc = thing.location;
   const { stats, systems } = ensureArcticSystems(state);
 
-  // Expose the Thing, record dossier exposure metadata, and strip it out of its team / quarantine immediately
+  // Permanently expose the Thing (never reverts to disguise), record dossier metadata, and strip it out of its team/quarantine
   thing.isInfiltratorThing = false;
   thing.thingExposed = true;
   if (!thing.thingExposedWhen) thing.thingExposedWhen = phaseLabel;
@@ -2201,6 +2322,16 @@ export function resolveExposedThingFight(
   const fighters = Array.from(fighterSet.values());
   const locLabel = getArenaTheme('arctic_station').locationLabels[loc];
 
+  // Clear ALL Outpost 31 suspicion on every human who successfully exposed this real Thing!
+  const clearedNames: string[] = [];
+  for (const f of fighters) {
+    if (!f.isAssimilatedThing) {
+      const hadSusp = (f.arcticSuspicion ?? 0) > 0 || Object.keys(f.arcticSuspicionBy ?? {}).length > 0;
+      clearArcticSuspicionOnExposer(state, f);
+      if (hadSusp) clearedNames.push(f.name);
+    }
+  }
+
   if (fighters.length === 0) {
     thing.thingFinalStatus = 'escaped';
     callbacks.untrackExposedThing(
@@ -2213,14 +2344,14 @@ export function resolveExposedThingFight(
       id: thing.id,
       name: thing.name,
       location: loc,
-      hp: 24,
+      hp: 16,
       kills: 0,
     });
     logs.push({
       id: makeEntryId(),
       category: 'combat',
       locationId: loc,
-      text: `${triggerDesc} Exposed in ${locLabel}, the monstrous ${thing.name}-Thing erupts into whipping tendrils and vanishes into the freezing storm—no longer tracked as a tribute, now prowling the outer vents.`,
+      text: `${triggerDesc} Exposed in ${locLabel}, the monstrous ${thing.name}-Thing erupts into whipping tendrils and vanishes into the freezing storm—permanently stripped of its human disguise and now prowling the outer vents.`,
       involvedIds: [thing.id],
       assimilatedIds: [thing.id],
     });
@@ -2228,19 +2359,35 @@ export function resolveExposedThingFight(
   }
 
   const fighterNames = fighters.map((f) => f.name).join(', ');
+  const clearedClause =
+    clearedNames.length > 0
+      ? ` Having exposed a real Thing, all suspicion against ${clearedNames.join(' and ')} immediately clears!`
+      : '';
   logs.push({
     id: makeEntryId(),
     category: 'combat',
     locationId: loc,
-    text: `THING EXPOSED! ${triggerDesc} Dropping its human disguise in ${locLabel}, the ${thing.name}-Thing splits into a shrieking mass of fangs and tendrils—forcing ${fighterNames} into a desperate fight for survival!`,
+    text: `THING EXPOSED! ${triggerDesc} Permanently shedding its disguise in ${locLabel}, the ${thing.name}-Thing splits into a shrieking mass of barbed tendrils and bone-jaws—forcing ${fighterNames} into a desperate fight!${clearedClause}`,
     involvedIds: [thing.id, ...fighters.map((f) => f.id)],
     assimilatedIds: [thing.id],
   });
 
-  // Exposed Thing combat: survivors with fire shred it, and even armed non-fire squads can bring it down!
-  let thingHp = 15 + Math.max(0, thing.str) * 1.2 + Math.min(5, fighters.length * 1.4);
+  // Exposed Thing combat: NO weapon/armor benefits for the Thing; significant combat disadvantage
+  // so living tributes are clearly favored to bring it down, while the Thing still has a lethal threat!
+  let thingHp = 13.0 + Math.max(0, thing.str) * 0.8 + Math.min(3.5, fighters.length * 1.0);
   let aliveFighters = fighters.filter((f) => f.alive);
   let burstAwayEscaped = false;
+
+  const exposedAttackPhrases = [
+    (tName: string, poss: string) =>
+      `whips barbed flesh-tendrils out of its ruptured chest, wrapping around ${tName} and tearing straight through ${poss} throat`,
+    (tName: string) =>
+      `splits its ribcage open like tooth-lined jaws and clamps violently around ${tName}`,
+    (tName: string) =>
+      `unhinges its skull and sprays blistering corrosive bile across ${tName}, overwhelming ${tName} in a heartbeat`,
+    (tName: string) =>
+      `drives twin bone-blades erupted from its elongated forearms through ${tName}`,
+  ];
 
   for (let round = 1; round <= 5 && thingHp > 0 && aliveFighters.length > 0; round++) {
     const anyFireWeapon = aliveFighters.some(hasFireWeapon);
@@ -2248,14 +2395,15 @@ export function resolveExposedThingFight(
     let topContributor: TributeState = aliveFighters[0];
     let topScore = -1;
     for (const h of aliveFighters) {
-      const fireBonus = hasFireWeapon(h) ? 10.5 : hasBloodTestKit(h) ? 3.2 : 0;
+      const fireBonus = hasFireWeapon(h) ? 10.5 : hasBloodTestKit(h) ? 3.5 : 0;
+      const weaponBonus = h.weaponId && h.weaponId !== 'fists' ? 4.2 : 0.8;
       const rawContrib =
-        Math.max(1.8, h.str + 2.0) +
-        Math.max(0, h.dex) * 0.6 +
-        (h.weaponId && h.weaponId !== 'fists' ? 3.2 : 0) +
+        Math.max(2.4, h.str + 2.4) +
+        Math.max(0, h.dex) * 0.75 +
+        weaponBonus +
         fireBonus +
-        rng() * 3.5;
-      const contrib = anyFireWeapon ? rawContrib : rawContrib * 0.78;
+        rng() * 3.8;
+      const contrib = anyFireWeapon ? rawContrib : rawContrib * 0.88;
       humanDamage += contrib;
       if (contrib > topScore) {
         topScore = contrib;
@@ -2290,13 +2438,25 @@ export function resolveExposedThingFight(
       return;
     }
 
+    // Exposed Thing fights at a significant disadvantage: humans dodge/fend off most strikes,
+    // but an isolated or unlucky human can still be killed/assimilated!
     const target = aliveFighters[Math.floor(rng() * aliveFighters.length)];
-    const dodgeScore = target.dex + target.str * 0.6 + (hasFireWeapon(target) ? 3.0 : 0) + rng() * 5.8;
-    const monsterPower = 7.4 + rng() * 4.4;
+    const dodgeScore =
+      target.dex * 1.05 +
+      target.str * 0.68 +
+      (target.weaponId && target.weaponId !== 'fists' ? 1.8 : 0) +
+      (hasFireWeapon(target) ? 3.2 : 0) +
+      rng() * 6.2;
+    const monsterPower = 5.9 + rng() * 4.0;
     if (monsterPower > dodgeScore) {
       const tp = getPronouns(target);
+      const attackPhrase =
+        exposedAttackPhrases[Math.floor(rng() * exposedAttackPhrases.length)](
+          target.name,
+          tp.poss
+        );
       thing.thingKillsCount = (thing.thingKillsCount ?? 0) + 1;
-      // Exposed Thing kill assimilates the victim; if other survivors witness it, the newly assimilated Thing is immediately exposed!
+      // Exposed Thing kill assimilates the victim; if other survivors witness it, the newly assimilated Thing is immediately & permanently exposed!
       const remainingWitnesses = aliveFighters.filter((f) => f.alive && f.id !== target.id);
       target.isAssimilatedThing = true;
       target.thingRevealed = true;
@@ -2311,7 +2471,6 @@ export function resolveExposedThingFight(
       stats.totalAssimilated += 1;
 
       if (remainingWitnesses.length > 0) {
-        // Witnessed! Newly assimilated tribute is immediately exposed and breaks away into the snow as an exposed Thing!
         target.isInfiltratorThing = false;
         target.thingExposed = true;
         target.thingExposedWhen = phaseLabel;
@@ -2325,14 +2484,14 @@ export function resolveExposedThingFight(
           id: target.id,
           name: target.name,
           location: loc,
-          hp: 16,
+          hp: 12,
           kills: 0,
         });
         logs.push({
           id: makeEntryId(),
           category: 'combat',
           locationId: loc,
-          text: `HORRIFIC ASSIMILATION! The exposed ${thing.name}-Thing envelops ${target.name} in razor tendrils right in front of ${remainingWitnesses.map((w) => w.name).join(' and ')}—rapidly assimilating ${tp.obj}! Immediately exposed by the witnesses, the newly mutated ${target.name}-Thing tears into the dark vents!`,
+          text: `HORRIFIC ASSIMILATION! The exposed ${thing.name}-Thing ${attackPhrase} right in front of ${remainingWitnesses.map((w) => w.name).join(' and ')}—rapidly assimilating ${tp.obj}! Permanently exposed by the witnesses, the newly mutated ${target.name}-Thing tears into the dark vents!`,
           involvedIds: [thing.id, target.id, ...remainingWitnesses.map((w) => w.id)],
           assimilatedIds: [thing.id, target.id],
         });
@@ -2342,16 +2501,15 @@ export function resolveExposedThingFight(
           phaseLabel
         );
       } else {
-        // No witnesses left — newly assimilated Thing stays hidden as an infiltrator!
         target.isInfiltratorThing = true;
         target.thingExposed = false;
         target.thingUntracked = false;
-        target.arcticSuspicion = 1;
+        target.arcticSuspicion = 2;
         logs.push({
           id: makeEntryId(),
           category: 'combat',
           locationId: loc,
-          text: `UNWITNESSED ASSIMILATION! With no other humans left watching in ${locLabel}, the exposed ${thing.name}-Thing overwhelms and assimilates ${target.name}—leaving a newly imitated ${target.name}-Thing to walk back among the survivors!`,
+          text: `UNWITNESSED ASSIMILATION! With no other humans left watching in ${locLabel}, the exposed ${thing.name}-Thing ${attackPhrase} and assimilates ${tp.obj}—leaving a newly imitated ${target.name}-Thing to walk back among the survivors!`,
           involvedIds: [thing.id, target.id],
           assimilatedIds: [thing.id, target.id],
         });
@@ -2359,8 +2517,7 @@ export function resolveExposedThingFight(
       aliveFighters = aliveFighters.filter((f) => f.alive && !f.isAssimilatedThing);
     }
 
-    // Without fire weapons pinning it down, an injured exposed Thing can smash through a bulkhead and escape!
-    if (round >= 2 && thingHp > 0 && aliveFighters.length > 0 && !anyFireWeapon && rng() < 0.22) {
+    if (round >= 2 && thingHp > 0 && aliveFighters.length > 0 && !anyFireWeapon && rng() < 0.16) {
       burstAwayEscaped = true;
       break;
     }
@@ -2373,20 +2530,20 @@ export function resolveExposedThingFight(
       id: thing.id,
       name: thing.name,
       location: loc,
-      hp: Math.max(12, Math.round(thingHp)),
+      hp: Math.max(10, Math.round(thingHp)),
       kills: 0,
     });
     const survivorsText =
       aliveFighters.length > 0
         ? burstAwayEscaped
-          ? `shrugging off non-fire weapons, hurling ${aliveFighters.map((f) => f.name).join(' and ')} aside, and tearing straight through a ceiling vent`
+          ? `shrugging off non-fire blows, hurling ${aliveFighters.map((f) => f.name).join(' and ')} aside, and tearing straight through a ceiling vent`
           : `breaking past ${aliveFighters.map((f) => f.name).join(' and ')} and smashing through the wall`
         : 'having assimilated everyone who exposed it';
     logs.push({
       id: makeEntryId(),
       category: 'combat',
       locationId: loc,
-      text: `The exposed ${thing.name}-Thing breaks free, ${survivorsText} before vanishing into the polar dark! Because it is no longer masquerading as a tribute, the station stops tracking it—though it still stalks the outer corridors.`,
+      text: `The exposed ${thing.name}-Thing breaks free, ${survivorsText} before vanishing into the polar dark! Permanently stripped of its disguise, it can never blend back in—though it still stalks the outer corridors.`,
       involvedIds: [thing.id, ...aliveFighters.map((f) => f.id)],
       assimilatedIds: [thing.id],
     });
@@ -2498,26 +2655,41 @@ export function processArcticThingPhase(
     .map((u) => ({ ...u, phasesLeft: u.phasesLeft - 1 }))
     .filter((u) => u.phasesLeft > 0);
 
-  const arcticFuelScale = Math.max(1, state.tributeOrder.length / 24);
+  // Gentle square-root scaling so 104-tribute games run longer than 24-tribute games
+  // WITHOUT making generator sabotage and blackouts too rare!
+  const arcticFuelScale = Math.max(1, Math.sqrt(state.tributeOrder.length / 24));
   if (systems.generatorSabotaged && systems.generatorFuel > 0 && !state.finalEventOccurred) {
     const prevFuel = systems.generatorFuel;
-    const scaledBleed = Math.max(0.8, Math.round((4 / arcticFuelScale) * 10) / 10);
+    const stacks = Math.max(1, systems.generatorSabotageStacks ?? 1);
+    const scaledBleed = Math.max(
+      2.4,
+      Math.round(((5.2 + (stacks - 1) * 1.8) / arcticFuelScale) * 10) / 10
+    );
     systems.generatorFuel = Math.max(0, Math.round((systems.generatorFuel - scaledBleed) * 10) / 10);
     const fuelDisplay = Math.round(systems.generatorFuel);
     if (systems.generatorFuel <= 0) {
       state.arcticPowerOutage = true;
+      stats.blackoutsTriggered = (stats.blackoutsTriggered ?? 0) + 1;
       logs.push({
         id: makeEntryId(),
         category: 'hazard',
         locationId: 'cornucopia',
-        text: `GENERATOR FUEL EXHAUSTED! The sabotaged diesel manifold finally bleeds dry (0% fuel remaining)—Outpost 31's lights flicker out as an early station-wide blackout begins!`,
+        text: `GENERATOR FUEL EXHAUSTED! The sabotaged diesel manifold finally bleeds dry (0% fuel remaining)—Outpost 31's lights flicker out as a station-wide blackout begins!`,
       });
-    } else if (prevFuel > 25 && systems.generatorFuel <= 25) {
+    } else if (prevFuel > 35 && systems.generatorFuel <= 35) {
+      stats.blackoutsTriggered = (stats.blackoutsTriggered ?? 0) + 1;
       logs.push({
         id: makeEntryId(),
         category: 'hazard',
         locationId: 'cornucopia',
-        text: `OUTPOST 31 FUEL WARNING: Diesel continues pouring from the sabotaged generator lines—station reserves have dropped to ${fuelDisplay}%!`,
+        text: `EMERGENCY BROWNOUT AT OUTPOST 31! Diesel continues pouring from the sabotaged generator lines (${fuelDisplay}% fuel remaining)—the main overheads die, leaving survivors fumbling by red emergency lamps and flashlights!`,
+      });
+    } else if (prevFuel > 18 && systems.generatorFuel <= 18) {
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        locationId: 'cornucopia',
+        text: `CRITICAL FUEL ALARM: Outpost 31's generators sputter violently at ${fuelDisplay}% fuel—total station blackout is imminent!`,
       });
     }
   }
@@ -2600,13 +2772,17 @@ export function processArcticThingPhase(
       if (suspScore >= 2) {
         const fleeToSoloChance = Math.min(0.75, 0.28 + (suspScore - 2) * 0.18);
         if (rng() < fleeToSoloChance) {
+          const oldTeamId = thing.teamId;
           callbacks.removeFromTeam(
             thing,
             phaseLabel,
             'slipped away to go solo as suspicion mounted'
           );
           justDefectedToSoloIds.add(thing.id);
-          // Move to another sector to operate covertly & tamper with power
+          thing.arcticSoloActions = (thing.arcticSoloActions ?? 0) + 1;
+          // Leaving the group to go solo immediately spikes heavy suspicion among former teammates & nearby survivors!
+          addStationSuspicion(state, thing, 3, { teamIdOnly: oldTeamId });
+          addStationSuspicion(state, thing, 2, { sameSectorOnly: true });
           const otherLocs = allLocs.filter((l) => l !== thing.location);
           const dest = otherLocs[Math.floor(rng() * otherLocs.length)];
           thing.location = dest;
@@ -2614,11 +2790,34 @@ export function processArcticThingPhase(
             id: makeEntryId(),
             category: 'social',
             locationId: dest,
-            text: `Sensing mounting suspicion and impending blood tests among ${getPronouns(thing).poss} allies, the ${thing.name}-Thing quietly slips away from the team and vanishes toward ${locLabels[dest]} to operate solo.`,
+            text: `Sensing mounting suspicion among ${getPronouns(thing).poss} allies, ${thing.name} slips away from the group to operate solo toward ${locLabels[dest]}—spiking immediate station-wide suspicion ("Nobody goes off alone!").`,
             involvedIds: [thing.id],
             assimilatedIds: [thing.id],
           });
         }
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // STEP 1C: Solo-Action Suspicion — anyone operating solo draws intense Outpost 31 suspicion!
+  // -------------------------------------------------------------------------
+  if (!state.finalEventOccurred && state.dayNumber >= 1) {
+    const soloLiving = allLiving.filter(
+      (t) =>
+        t.alive &&
+        !t.teamId &&
+        !justDefectedToSoloIds.has(t.id) &&
+        !isArcticClearedHuman(t, state.dayNumber) &&
+        (t.arcticQuarantinedPhases ?? 0) <= 0
+    );
+    for (const loner of soloLiving) {
+      const lonerSuspChance = isUnexposedThing(loner) ? 0.58 : 0.34;
+      if (rng() < lonerSuspChance) {
+        loner.arcticSoloActions = (loner.arcticSoloActions ?? 0) + 1;
+        addStationSuspicion(state, loner, isUnexposedThing(loner) ? 2 : 1, {
+          sameSectorOnly: true,
+        });
       }
     }
   }
@@ -2710,9 +2909,13 @@ export function processArcticThingPhase(
     .filter((t) => isUnexposedThing(t));
 
   // -------------------------------------------------------------------------
-  // STEP 2: Opportunistic & Manipulative Things — Assimilate Allies OR Enemies, or Frame Innocents!
+  // STEP 2: Opportunistic & Manipulative Things — Less Frequent Assimilations & Rare Caught-in-the-Act,
+  // Feeding Heavy Unaccounted-Absence Suspicion & Paranoia Framing!
   // -------------------------------------------------------------------------
   let covertAssimilationsThisPhase = 0;
+  const maxAssimilationsThisPhase =
+    state.tributeOrder.length >= 72 && isNight ? 2 : 1;
+
   for (const thing of unexposedThings) {
     if (!isUnexposedThing(thing) || actedThingIds.has(thing.id)) continue;
     if ((thing.arcticQuarantinedPhases ?? 0) > 0) continue;
@@ -2727,17 +2930,16 @@ export function processArcticThingPhase(
       : [];
     const enemyHumans = sectorHumans.filter((m) => !thing.teamId || m.teamId !== thing.teamId);
 
-    // Choose between assimilating an ally OR opportunistically assimilating an isolated enemy!
-    // Tuned so Things win roughly ~40% of games while giving witnesses real chances to catch/stop them.
+    // Decreased assimilation frequency so tension builds through suspicion, accusations & confrontations
     const sectorUnheated = systems.unheatedSectors.some((u) => u.loc === thing.location);
     const assimilateAttemptChance =
-      covertAssimilationsThisPhase >= 1
+      covertAssimilationsThisPhase >= maxAssimilationsThisPhase
         ? 0
         : Math.min(
-            0.38,
-            (isNight ? 0.24 : 0.15) +
-              (sectorUnheated ? 0.06 : 0) +
-              (!systems.commsIntact ? 0.04 : 0)
+            0.24,
+            (isNight ? 0.14 : 0.08) +
+              (sectorUnheated ? 0.04 : 0) +
+              (!systems.commsIntact ? 0.03 : 0)
           );
 
     if (rng() < assimilateAttemptChance) {
@@ -2763,18 +2965,19 @@ export function processArcticThingPhase(
       const maxWitnessInt = otherHumanWitnesses.reduce((mx, w) => Math.max(mx, w.int), 0);
       const victimAlertBonus =
         (victim.arcticQuarantinedPhases ?? 0) > 0
-          ? -0.06
-          : Math.max(0, victim.int - 1) * 0.03 + (hasBloodTestKit(victim) ? 0.06 : 0);
+          ? -0.04
+          : Math.max(0, victim.int - 2) * 0.02 + (hasBloodTestKit(victim) ? 0.03 : 0);
+      // Decreased caught-in-the-act frequency — most assimilations happen unseen & fuel intense suspicion!
       const witnessedChance = Math.max(
-        0.22,
+        0.08,
         Math.min(
-          0.66,
-          0.22 +
-            Math.min(3, otherHumanWitnesses.length) * 0.10 +
-            Math.max(0, maxWitnessInt - 1) * 0.03 +
+          0.28,
+          0.08 +
+            Math.min(3, otherHumanWitnesses.length) * 0.045 +
+            Math.max(0, maxWitnessInt - 2) * 0.018 +
             victimAlertBonus -
-            (sectorUnheated ? 0.05 : 0) -
-            (targetingEnemy && !victim.teamId ? 0.04 : 0)
+            (sectorUnheated ? 0.03 : 0) -
+            (targetingEnemy && !victim.teamId ? 0.03 : 0)
         )
       );
 
@@ -2786,7 +2989,6 @@ export function processArcticThingPhase(
           rng() < Math.min(0.84, 0.58 + (anyWitnessFire ? 0.16 : 0));
 
         if (stoppedInTime) {
-          // Witnesses or victim interrupt the assimilation in time — victim stays human, Thing is exposed!
           const exposers = [
             ...((victim.arcticQuarantinedPhases ?? 0) > 0 ? [] : [victim]),
             ...witnessSquad.slice(0, 3),
@@ -2808,7 +3010,6 @@ export function processArcticThingPhase(
             `Caught and stopped mid-assimilation attacking ${victim.name}`
           );
         } else {
-          // Witnessed TOO LATE — assimilation completes, and BOTH the assimilator and newly assimilated Thing are EXPOSED!
           victim.isAssimilatedThing = true;
           victim.isInfiltratorThing = false;
           victim.thingRevealed = true;
@@ -2834,12 +3035,11 @@ export function processArcticThingPhase(
             id: makeEntryId(),
             category: 'combat',
             locationId: thing.location,
-            text: `ASSIMILATION WITNESSED TOO LATE! ${witnessNames} ${witnessSquad.length === 1 ? 'kicks' : 'kick'} open the door in ${locLabels[thing.location]} seconds too late—watching in horror as ${thing.name}-Thing finishes assimilating ${victim.name}! Both ${thing.name} and the newly mutated ${victim.name}-Thing are instantly EXPOSED!`,
+            text: `ASSIMILATION WITNESSED TOO LATE! ${witnessNames} ${witnessSquad.length === 1 ? 'kicks' : 'kick'} open the door in ${locLabels[thing.location]} seconds too late—watching in horror as ${thing.name}-Thing finishes assimilating ${victim.name}! Both ${thing.name} and the newly mutated ${victim.name}-Thing are permanently EXPOSED!`,
             involvedIds: [thing.id, victim.id, ...witnessSquad.map((w) => w.id)],
             assimilatedIds: [thing.id, victim.id],
           });
 
-          // Both exposed Things face the witnesses (or scatter into the snow if they survive)
           resolveExposedThingFight(
             state,
             thing,
@@ -2877,7 +3077,8 @@ export function processArcticThingPhase(
         victim.thingAssimilatedByName = thing.name;
         victim.thingAssimilationCount = 0;
         victim.thingKillsCount = 0;
-        victim.arcticSuspicion = 0;
+        victim.arcticSuspicion = 1;
+        victim.arcticSuspicionBy = {};
         victim.arcticQuarantinedPhases = 0;
 
         const howText = quarantinedTarget
@@ -2888,18 +3089,26 @@ export function processArcticThingPhase(
         victim.thingAssimilatedHow = howText;
 
         thing.thingAssimilationCount = (thing.thingAssimilationCount ?? 0) + 1;
-        thing.arcticSuspicion = (thing.arcticSuspicion ?? 0) + (rng() < 0.55 ? 1 : 0);
+        // Unseen assimilation leaves unaccounted time & behavioral tells -> spikes high suspicion!
+        addStationSuspicion(state, thing, 3, {
+          sameSectorOnly: true,
+          excludeIds: [victim.id],
+        });
+        addStationSuspicion(state, victim, 2, {
+          sameSectorOnly: true,
+          excludeIds: [thing.id],
+        });
         stats.totalAssimilated += 1;
         actedThingIds.add(victim.id);
 
-        if (rng() < 0.52) {
+        if (rng() < 0.65) {
           systems.evidenceClues.push({
             id: makeEntryId(),
             loc: thing.location,
             kind: 'torn_clothes',
             createdDay: state.dayNumber,
-            suspectId: victim.id,
-            suspectName: victim.name,
+            suspectId: rng() < 0.55 ? thing.id : victim.id,
+            suspectName: rng() < 0.55 ? thing.name : victim.name,
           });
         }
         logs.push({
@@ -2908,11 +3117,11 @@ export function processArcticThingPhase(
           locationId: thing.location,
           text: `${
             quarantinedTarget
-              ? `Slipping into the quarantine room of ${locLabels[thing.location]}, the ${thing.name}-Thing quietly kills and assimilates tied-up captive ${victim.name} without raising an alarm!`
+              ? `Slipping into the quarantine room of ${locLabels[thing.location]}, the ${thing.name}-Thing quietly kills and assimilates tied-up captive ${victim.name} unseen!`
               : targetingEnemy
-              ? `Seizing an isolated opening in ${locLabels[thing.location]}, the ${thing.name}-Thing lures rival ${victim.name} into the shadows, kills, and assimilates ${getPronouns(victim).obj} without a sound!`
-              : `Alone together in a dark corridor of ${locLabels[thing.location]}, the ${thing.name}-Thing manipulates teammate ${victim.name} out of sight, quietly killing and assimilating ${getPronouns(victim).obj}!`
-          } A newly imitated ${victim.name}-Thing now walks among the survivors.`,
+              ? `Seizing an isolated opening in ${locLabels[thing.location]}, the ${thing.name}-Thing lures rival ${victim.name} out of sight, kills, and assimilates ${getPronouns(victim).obj} unseen!`
+              : `Alone together in a dark corridor of ${locLabels[thing.location]}, the ${thing.name}-Thing manipulates teammate ${victim.name} away from the group, quietly killing and assimilating ${getPronouns(victim).obj} unseen!`
+          } Their unaccounted absence leaves nearby survivors uneasy as a newly imitated ${victim.name}-Thing walks back into the outpost.`,
           involvedIds: [thing.id, victim.id],
           assimilatedIds: [thing.id, victim.id],
         });
@@ -2920,22 +3129,22 @@ export function processArcticThingPhase(
       continue;
     }
 
-    // STEP 2B: Manipulative Paranoia Framing — sow distrust between innocent humans on the team!
-    if (humanTeammates.length >= 2 && rng() < 0.26) {
+    // STEP 2B: Manipulative Paranoia Framing — sow distrust & mutual suspicion between innocent humans!
+    if (humanTeammates.length >= 2 && rng() < 0.30) {
       actedThingIds.add(thing.id);
       const shuffledHumans = [...humanTeammates].sort(() => rng() - 0.5);
       const dupe = shuffledHumans[0];
       const framed = shuffledHumans[1];
       callbacks.addParanoiaGrudge?.(dupe, framed);
+      recordArcticAccusation(state, dupe, framed, 2);
       dupe.insanityPoints = Math.min(dupe.insanityThreshold, dupe.insanityPoints + 1);
       framed.insanityPoints = Math.min(framed.insanityThreshold, framed.insanityPoints + 1);
-      framed.arcticSuspicion = (framed.arcticSuspicion ?? 0) + 1;
       thing.arcticSuspicion = Math.max(0, (thing.arcticSuspicion ?? 0) - 1);
       logs.push({
         id: makeEntryId(),
         category: 'social',
         locationId: thing.location,
-        text: `MANIPULATION! The ${thing.name}-Thing quietly plants shredded parka cloth near ${framed.name}'s bunk and whispers doubts into ${dupe.name}'s ear in ${locLabels[thing.location]}—deflecting suspicion and turning ${dupe.name} violently paranoid against ${framed.name}!`,
+        text: `MANIPULATION! The ${thing.name}-Thing quietly plants shredded long-johns near ${framed.name}'s bunk and whispers doubts into ${dupe.name}'s ear in ${locLabels[thing.location]}—igniting mutual suspicion between ${dupe.name} and ${framed.name}!`,
         involvedIds: [thing.id, dupe.id, framed.id],
         assimilatedIds: [thing.id],
       });
@@ -2943,8 +3152,8 @@ export function processArcticThingPhase(
     }
 
     // Cold-breath clue chance in unheated/night sectors
-    if ((sectorUnheated || isNight) && rng() < 0.10 && systems.evidenceClues.length < 6) {
-      thing.arcticSuspicion = (thing.arcticSuspicion ?? 0) + 1;
+    if ((sectorUnheated || isNight) && rng() < 0.14 && systems.evidenceClues.length < 7) {
+      addStationSuspicion(state, thing, 2, { sameSectorOnly: true });
       systems.evidenceClues.push({
         id: makeEntryId(),
         loc: thing.location,
@@ -2957,7 +3166,7 @@ export function processArcticThingPhase(
   }
 
   // -------------------------------------------------------------------------
-  // STEP 3: Covert Station Sabotage (Solo Things aggressively tamper with Power & Heat!)
+  // STEP 3: Covert Station Sabotage (Scaled for 24- and 104-tribute games so Generator Sabotage & Blackouts hit reliably!)
   // -------------------------------------------------------------------------
   if (!state.finalEventOccurred) {
     const saboteurCandidates = state.tributeOrder
@@ -2969,15 +3178,16 @@ export function processArcticThingPhase(
           (t.arcticQuarantinedPhases ?? 0) <= 0
       )
       .sort((a, b) => {
-        // Prioritize solo Things so they reliably tamper with Outpost 31 power!
         const aSolo = !a.teamId ? 1 : 0;
         const bSolo = !b.teamId ? 1 : 0;
         return bSolo - aSolo || rng() - 0.5;
       });
 
     let sabotagesThisPhase = 0;
-    let didFuelSabotageThisPhase = false;
-    const maxSabotagesThisPhase = 1;
+    let fuelSabotagesThisPhase = 0;
+    const maxSabotagesThisPhase =
+      state.tributeOrder.length >= 72 ? 3 : state.tributeOrder.length >= 40 ? 2 : 1;
+    const maxFuelSabotagesThisPhase = state.tributeOrder.length >= 72 ? 2 : 1;
 
     for (const saboteur of saboteurCandidates) {
       if (sabotagesThisPhase >= maxSabotagesThisPhase) break;
@@ -2996,9 +3206,9 @@ export function processArcticThingPhase(
       const humansInSector = sectorHumanWatchers.length;
       const sabotageChance = isSoloThing
         ? isNight
-          ? 0.44
-          : 0.28
-        : (isNight ? 0.24 : 0.14) + (humansInSector <= 1 ? 0.08 : 0);
+          ? 0.62
+          : 0.44
+        : (isNight ? 0.34 : 0.22) + (humansInSector <= 2 ? 0.10 : 0);
       if (rng() >= sabotageChance) continue;
 
       const options: Array<'blood_bank' | 'comms' | 'sector_heat' | 'generator_fuel'> = [];
@@ -3007,10 +3217,10 @@ export function processArcticThingPhase(
       if (!systems.unheatedSectors.some((u) => u.loc === loc)) {
         options.push('sector_heat');
       }
-      if (systems.generatorFuel > 0 && !didFuelSabotageThisPhase) {
-        options.push('generator_fuel');
-        if (isSoloThing) {
-          options.push('generator_fuel'); // Solo Things prioritize tampering with power, at a measured pace
+      if (systems.generatorFuel > 0 && fuelSabotagesThisPhase < maxFuelSabotagesThisPhase) {
+        options.push('generator_fuel', 'generator_fuel');
+        if (isSoloThing || state.tributeOrder.length >= 72) {
+          options.push('generator_fuel', 'generator_fuel');
         }
       }
 
@@ -3020,12 +3230,12 @@ export function processArcticThingPhase(
       actedThingIds.add(saboteur.id);
       sabotagesThisPhase += 1;
 
-      // Nearby humans have a real chance to CATCH the Thing sabotaging -> foils sabotage & immediately exposes it!
+      // Reduced caught-red-handed chance — unseen sabotage fuels paranoia & accusations instead!
       if (sectorHumanWatchers.length > 0) {
         const maxWatcherInt = sectorHumanWatchers.reduce((mx, h) => Math.max(mx, h.int), 0);
         const catchSabotageChance = Math.min(
-          0.48,
-          0.16 + Math.min(3, sectorHumanWatchers.length) * 0.075 + Math.max(0, maxWatcherInt - 2) * 0.025
+          0.22,
+          0.07 + Math.min(3, sectorHumanWatchers.length) * 0.035 + Math.max(0, maxWatcherInt - 2) * 0.015
         );
         if (rng() < catchSabotageChance) {
           const catchers = sectorHumanWatchers.slice(0, 3);
@@ -3054,7 +3264,8 @@ export function processArcticThingPhase(
       }
 
       stats.sabotagesCommitted = (stats.sabotagesCommitted ?? 0) + 1;
-      saboteur.arcticSuspicion = (saboteur.arcticSuspicion ?? 0) + (isSoloThing ? 0 : 1);
+      // Unseen sabotage spikes suspicion on the saboteur (unaccounted whereabouts!) & nearby solos
+      addStationSuspicion(state, saboteur, isSoloThing ? 2 : 3, { sameSectorOnly: true });
       systems.evidenceClues.push({
         id: makeEntryId(),
         loc,
@@ -3070,7 +3281,7 @@ export function processArcticThingPhase(
           id: makeEntryId(),
           category: 'hazard',
           locationId: loc,
-          text: `SABOTAGE AT OUTPOST 31! Under cover of ${isNight ? 'darkness' : 'the storm'} in ${locLabels[loc]}, someone slashes every frozen plasma pouch in the Blood Bank—degrading future heated-wire blood tests across the station!`,
+          text: `SABOTAGE AT OUTPOST 31! Under cover of ${isNight ? 'darkness' : 'the storm'} in ${locLabels[loc]}, someone gets to the Blood Bank and slashes every frozen plasma pouch—degrading blood tests and igniting frantic finger-pointing over who had the keys!`,
           involvedIds: [saboteur.id],
           assimilatedIds: [saboteur.id],
         });
@@ -3088,7 +3299,7 @@ export function processArcticThingPhase(
           .map((id) => state.tributes[id])
           .filter((t) => t && t.alive && !t.isAssimilatedThing)
           .sort(() => rng() - 0.5)
-          .slice(0, 3);
+          .slice(0, 4);
         for (const h of humanTargets) {
           h.insanityPoints = Math.min(h.insanityThreshold, h.insanityPoints + 1);
         }
@@ -3138,28 +3349,32 @@ export function processArcticThingPhase(
           id: makeEntryId(),
           category: 'hazard',
           locationId: loc,
-          text: `POWER & HEATING SABOTAGED! ${isSoloThing ? 'Skulking solo through the dark maintenance tunnels, a rogue infiltrator' : 'Someone'} severs the power relays and diesel radiator lines in ${locLabels[loc]}, plunging the sector into lethal darkness.${scatterNote}`,
+          text: `SECTOR BLACKOUT & HEATING SABOTAGED! ${isSoloThing ? 'Skulking solo through the dark maintenance tunnels, a rogue infiltrator' : 'Someone'} severs the power relays and diesel radiator lines in ${locLabels[loc]}, plunging the sector into flashlight-only darkness.${scatterNote}`,
           involvedIds: [saboteur.id, ...displaced.map((d) => d.id)],
           assimilatedIds: [saboteur.id],
         });
       } else {
-        didFuelSabotageThisPhase = true;
+        fuelSabotagesThisPhase += 1;
         systems.generatorSabotaged = true;
-        const rawDrain = (isSoloThing ? 14 : 11) + Math.floor(rng() * 6);
-        const drain = Math.max(2, Math.round(rawDrain / arcticFuelScale));
+        systems.generatorSabotageStacks = (systems.generatorSabotageStacks ?? 0) + 1;
+        const rawDrain = (isSoloThing ? 20 : 14) + Math.floor(rng() * 7);
+        const drain = Math.max(6, Math.round(rawDrain / arcticFuelScale));
         systems.generatorFuel = Math.max(0, Math.round((systems.generatorFuel - drain) * 10) / 10);
         const fuelDisplay = Math.round(systems.generatorFuel);
         const criticalFuel = systems.generatorFuel <= 0;
         if (criticalFuel) {
           state.arcticPowerOutage = true;
+          stats.blackoutsTriggered = (stats.blackoutsTriggered ?? 0) + 1;
+        } else if (systems.generatorFuel <= 40 && rng() < 0.45) {
+          stats.blackoutsTriggered = (stats.blackoutsTriggered ?? 0) + 1;
         }
         logs.push({
           id: makeEntryId(),
           category: 'hazard',
           locationId: loc,
           text: criticalFuel
-            ? `CRITICAL POWER SABOTAGE! ${isSoloThing ? 'Operating alone in the dark, a solo Thing' : 'Someone'} bleeds the last diesel reserves dry (0% fuel remaining)—Outpost 31's generators cough out, triggering an early station-wide blackout!`
-            : `GENERATOR POWER TAMPERED! ${isSoloThing ? 'Operating solo in the shadows, a rogue Thing' : 'Someone'} covertly tampers with Outpost 31's main generator manifold in ${locLabels[loc]} (${fuelDisplay}% generator fuel remaining, leaking steadily).`,
+            ? `CRITICAL POWER BLACKOUT! ${isSoloThing ? 'Operating alone in the dark, a solo Thing' : 'Someone'} bleeds the last diesel reserves dry (0% fuel remaining)—Outpost 31's generators cough out, plunging the entire station into total blackout!`
+            : `GENERATOR POWER SABOTAGED! ${isSoloThing ? 'Operating solo in the shadows, a rogue infiltrator' : 'Someone'} covertly blows a valve on Outpost 31's main diesel generator manifold in ${locLabels[loc]} (${fuelDisplay}% generator fuel remaining, bleeding rapidly).`,
           involvedIds: [saboteur.id],
           assimilatedIds: [saboteur.id],
         });
@@ -3168,7 +3383,7 @@ export function processArcticThingPhase(
   }
 
   // -------------------------------------------------------------------------
-  // STEP 4: Evidence Trails Discovery -> Organized Group Blood-Test Sessions
+  // STEP 4: Evidence Trails Discovery -> Spikes Heavy Suspicion (Feeds into Confrontations!)
   // -------------------------------------------------------------------------
   const testedIds = new Set<string>();
   if (systems.evidenceClues.length > 0) {
@@ -3182,23 +3397,24 @@ export function processArcticThingPhase(
     for (const finder of clueFinders) {
       const clueIdx = systems.evidenceClues.findIndex((c) => c.loc === finder.location);
       if (clueIdx === -1) continue;
-      const findChance = Math.min(0.48, 0.16 + Math.max(0, finder.int - 3) * 0.06);
+      const findChance = Math.min(0.36, 0.14 + Math.max(0, finder.int - 3) * 0.05);
       if (rng() >= findChance) continue;
 
       const [clue] = systems.evidenceClues.splice(clueIdx, 1);
       stats.cluesDiscovered = (stats.cluesDiscovered ?? 0) + 1;
 
       if (clue.suspectId && state.tributes[clue.suspectId]?.alive) {
-        state.tributes[clue.suspectId].arcticSuspicion =
-          (state.tributes[clue.suspectId].arcticSuspicion ?? 0) + 2;
+        addStationSuspicion(state, state.tributes[clue.suspectId], 3, {
+          sameSectorOnly: true,
+        });
       }
 
       const clueDesc =
         clue.kind === 'torn_clothes'
-          ? `discovers a shredded, blood-caked parka stuffed behind the boiler pipes in ${locLabels[clue.loc]}`
+          ? `pulls a pair of shredded, blood-caked long-johns out from behind the stove in ${locLabels[clue.loc]}`
           : clue.kind === 'cold_breath'
-          ? `realizes someone in ${locLabels[clue.loc]} wasn't exhaling warm vapor in the -50°C air`
-          : `finds fresh tool gouges and frozen power-tampering marks left in ${locLabels[clue.loc]}`;
+          ? `notices someone standing in ${locLabels[clue.loc]} wasn't exhaling warm vapor in the -50°C chill`
+          : `finds fresh bolt-cutter gouges and diesel smears left on the sabotaged panel in ${locLabels[clue.loc]}`;
 
       const localOthers = aliveNow.filter(
         (o) =>
@@ -3207,33 +3423,159 @@ export function processArcticThingPhase(
           o.location === finder.location &&
           !testedIds.has(o.id)
       );
-      const unclearedFirst = [
-        ...localOthers.filter((o) => !isArcticClearedHuman(o, state.dayNumber)),
-        ...localOthers.filter((o) => isArcticClearedHuman(o, state.dayNumber)),
-      ];
-      const sessionTargets = unclearedFirst.slice(0, 2);
 
       logs.push({
         id: makeEntryId(),
         category: 'social',
         locationId: finder.location,
-        text: `EVIDENCE UNCOVERED! ${finder.name} ${clueDesc}${
-          sessionTargets.length > 0
-            ? `—immediately rallying everyone nearby for an emergency heated-wire blood-test session!`
-            : `—sending a jolt of ice-cold dread through the station!`
+        text: `CHILLING EVIDENCE! ${finder.name} ${clueDesc}${
+          clue.suspectName && rng() < 0.55
+            ? `—and the stitched name tag points suspicion straight toward ${clue.suspectName}!`
+            : `—sending a jolt of raw paranoia through everyone in ${locLabels[finder.location]}!`
         }`,
-        involvedIds: [finder.id, ...sessionTargets.map((s) => s.id)],
+        involvedIds: [
+          finder.id,
+          ...(clue.suspectId && state.tributes[clue.suspectId]?.alive ? [clue.suspectId] : []),
+        ],
       });
 
-      for (const target of sessionTargets) {
-        if (!finder.alive || !target.alive) break;
+      // Only run an immediate blood test if finder actually holds fire/blood-test gear; otherwise suspicion fuels STEP 4B confrontations!
+      if ((hasFireWeapon(finder) || hasBloodTestKit(finder)) && localOthers.length > 0 && rng() < 0.45) {
+        const sorted = [...localOthers]
+          .filter((o) => !isArcticClearedHuman(o, state.dayNumber))
+          .sort((a, b) => getDirectedArcticSuspicion(finder, b) - getDirectedArcticSuspicion(finder, a));
+        const target = sorted[0];
+        if (target && target.alive) {
+          testedIds.add(target.id);
+          const witnesses = localOthers.filter(
+            (o) => o.alive && !o.isAssimilatedThing && o.id !== target.id
+          );
+          runHeatedWireBloodTest(
+            state,
+            finder,
+            target,
+            witnesses,
+            phaseLabel,
+            rng,
+            makeEntryId,
+            callbacks,
+            logs,
+            0.08,
+            false
+          );
+        }
+      }
+      break;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // STEP 4B: "THE THING" SUSPICION CONFRONTATIONS & MUTUAL ACCUSATIONS!
+  // Frequent high-tension standoffs over solo trips, missing keys, sabotaged blood banks,
+  // and mutual finger-pointing. Accusing someone makes them suspicious of the accuser!
+  // -------------------------------------------------------------------------
+  if (!state.finalEventOccurred) {
+    const aliveConfront = state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter((t) => t && t.alive);
+    const potentialAccusers = aliveConfront
+      .filter((t) => !t.isAssimilatedThing && (t.arcticQuarantinedPhases ?? 0) <= 0)
+      .sort(() => rng() - 0.5);
+
+    const maxConfrontations =
+      state.tributeOrder.length >= 72 ? 4 : state.tributeOrder.length >= 40 ? 3 : 2;
+    let confrontationsDone = 0;
+    const confrontedPairKeys = new Set<string>();
+
+    for (const accuser of potentialAccusers) {
+      if (confrontationsDone >= maxConfrontations) break;
+      if (!accuser.alive || accuser.isAssimilatedThing) continue;
+
+      const nearbyCandidates = aliveConfront.filter(
+        (o) =>
+          o.alive &&
+          o.id !== accuser.id &&
+          o.location === accuser.location &&
+          !testedIds.has(o.id) &&
+          (o.arcticQuarantinedPhases ?? 0) <= 0
+      );
+      if (nearbyCandidates.length === 0) continue;
+
+      // Score candidates by directed suspicion + solo actions + subtle uncanny Thing tells (cleared humans strongly deprioritized)
+      const scored = nearbyCandidates
+        .map((cand) => {
+          const baseSusp = getDirectedArcticSuspicion(accuser, cand);
+          const clearedPenalty = isArcticClearedHuman(cand, state.dayNumber) ? -4.5 : 0;
+          const soloBonus = !cand.teamId ? 1.4 : 0;
+          const uncannyTell = isUnexposedThing(cand) ? 1.35 : 0;
+          const score = baseSusp + soloBonus + uncannyTell + clearedPenalty + rng() * 1.4;
+          return { cand, baseSusp, score };
+        })
+        .sort((a, b) => b.score - a.score);
+
+      const top = scored[0];
+      if (!top) continue;
+      const target = top.cand;
+      const pairKey = [accuser.id, target.id].sort().join('_');
+      if (confrontedPairKeys.has(pairKey)) continue;
+
+      // High-tension trigger: fires reliably once suspicion >= 1.2, sabotage/clues happened, or paranoia escalates!
+      const tensionBonus =
+        (!systems.bloodBankIntact ? 0.16 : 0) +
+        (!systems.commsIntact ? 0.12 : 0) +
+        (systems.generatorSabotaged ? 0.14 : 0) +
+        (systems.generatorFuel < 65 ? 0.10 : 0) +
+        (isNight ? 0.08 : 0);
+      const confrontChance = Math.min(
+        0.88,
+        0.24 + Math.max(0, top.score) * 0.11 + tensionBonus
+      );
+      if (rng() >= confrontChance) continue;
+
+      confrontationsDone += 1;
+      confrontedPairKeys.add(pairKey);
+      stats.confrontationsTriggered = (stats.confrontationsTriggered ?? 0) + 1;
+
+      // Record mutual suspicion: accusing target immediately makes target deeply suspicious of accuser!
+      recordArcticAccusation(state, accuser, target, 2);
+      callbacks.addParanoiaGrudge?.(accuser, target);
+
+      const witnesses = nearbyCandidates
+        .filter((o) => o.alive && o.id !== target.id && !o.isAssimilatedThing)
+        .slice(0, 3);
+      const locName = locLabels[accuser.location];
+
+      // Build authentic John Carpenter's "The Thing" confrontation trigger reason
+      const suspicionReason =
+        (target.arcticSoloActions ?? 0) >= 1 || !target.teamId
+          ? `slipping off alone through ${locName} with no alibi`
+          : !systems.bloodBankIntact
+          ? `having access to the keys before the Blood Bank was slashed`
+          : systems.generatorSabotaged
+          ? `disappearing near the diesel generator right before the fuel lines blew`
+          : (target.arcticSuspicionBy?.[accuser.id] ?? 0) >= 2
+          ? `trying to deflect suspicion onto ${accuser.name} earlier`
+          : `acting eerily calm while everyone else is freezing in ${locName}`;
+
+      const anyFireHere =
+        hasFireWeapon(accuser) ||
+        hasBloodTestKit(accuser) ||
+        witnesses.some((w) => hasFireWeapon(w) || hasBloodTestKit(w));
+
+      const outcomeRoll = rng();
+      if (anyFireHere && outcomeRoll < 0.11) {
+        // Dramatic Couch/Bench Hot-Wire Blood-Test Standoff!
         testedIds.add(target.id);
-        const witnesses = localOthers.filter(
-          (o) => o.alive && !o.isAssimilatedThing && o.id !== target.id
-        );
+        logs.push({
+          id: makeEntryId(),
+          category: 'social',
+          locationId: accuser.location,
+          text: `PARANOIA CONFRONTATION! Holding a flare over ${target.name} in ${locName}, ${accuser.name} publicly accuses ${target.name} of ${suspicionReason}—forcing an immediate heated-wire blood test while ${target.name} snarls back that ${accuser.name} is the real Thing!`,
+          involvedIds: [accuser.id, target.id, ...witnesses.map((w) => w.id)],
+        });
         runHeatedWireBloodTest(
           state,
-          finder,
+          accuser,
           target,
           witnesses,
           phaseLabel,
@@ -3241,11 +3583,77 @@ export function processArcticThingPhase(
           makeEntryId,
           callbacks,
           logs,
-          0.10,
+          0.02,
           false
         );
+      } else if (top.score >= 5.5 && outcomeRoll < 0.25) {
+        // Boiling-Point Standoff — Accuser snaps & strikes or forces a showdown!
+        if (isUnexposedThing(target)) {
+          const triggerDesc = `ACCUSATION SHOWDOWN! Cornering ${target.name} in ${locName} over ${suspicionReason}, ${accuser.name} refuses to back down as ${target.name} turns the accusation back—until ${accuser.name} lunges and forces ${target.name}'s disguise to rip wide open!`;
+          resolveExposedThingFight(
+            state,
+            target,
+            [accuser, ...witnesses],
+            triggerDesc,
+            phaseLabel,
+            rng,
+            makeEntryId,
+            callbacks,
+            logs,
+            `Exposed during heated suspicion confrontation by ${accuser.name}`
+          );
+        } else {
+          // Innocent human confronted — fierce mutual distrust & possible lockout/team break!
+          accuser.insanityPoints = Math.min(accuser.insanityThreshold, accuser.insanityPoints + 1);
+          target.insanityPoints = Math.min(target.insanityThreshold, target.insanityPoints + 1);
+          if (accuser.teamId && accuser.teamId === target.teamId && rng() < 0.42) {
+            callbacks.removeFromTeam(
+              target,
+              phaseLabel,
+              `locked out after a heated Thing-accusation standoff with ${accuser.name}`
+            );
+            target.arcticSoloActions = (target.arcticSoloActions ?? 0) + 1;
+            const otherLocs = allLocs.filter((l) => l !== target.location);
+            target.location = otherLocs[Math.floor(rng() * otherLocs.length)];
+            logs.push({
+              id: makeEntryId(),
+              category: 'social',
+              locationId: accuser.location,
+              text: `RADIO-ROOM LOCKOUT! Accusing ${target.name} of ${suspicionReason} in ${locName}, ${accuser.name} bars the bulkhead door and forces ${target.name} out of the group into the blizzard—leaving ${target.name} convinced ${accuser.name} is an infiltrator trying to pick them off!`,
+              involvedIds: [accuser.id, target.id],
+            });
+          } else {
+            logs.push({
+              id: makeEntryId(),
+              category: 'social',
+              locationId: accuser.location,
+              text: `FLASHLIGHT STANDOFF! Weapons raised in the flickering dark of ${locName}, ${accuser.name} accuses ${target.name} of ${suspicionReason}—${target.name} whips ${getPronouns(target).poss} weapon right back onto ${accuser.name}, shouting that only a Thing would try to divide the room!`,
+              involvedIds: [accuser.id, target.id, ...witnesses.map((w) => w.id)],
+            });
+          }
+        }
+      } else if (witnesses.length >= 1 && outcomeRoll < 0.80) {
+        // Tie-Up Couch Quarantine Standoff
+        target.arcticQuarantinedPhases = 2;
+        stats.quarantinesEnacted = (stats.quarantinesEnacted ?? 0) + 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'social',
+          locationId: accuser.location,
+          text: `COUCH TIE-UP CONFRONTATION! Shouting over ${suspicionReason} in ${locName}, ${accuser.name} and ${witnesses[0].name} overpower ${target.name} and lash ${getPronouns(target).obj} to the rec-room bench with copper cable—while ${target.name} vows ${accuser.name} is the real monster!`,
+          involvedIds: [accuser.id, target.id, witnesses[0].id],
+          ...(target.isAssimilatedThing ? { assimilatedIds: [target.id] } : {}),
+        });
+      } else {
+        // Verbal Accusation & Mutual Suspicion Spiral
+        logs.push({
+          id: makeEntryId(),
+          category: 'social',
+          locationId: accuser.location,
+          text: `MUTUAL ACCUSATION! In the freezing quiet of ${locName}, ${accuser.name} confronts ${target.name} over ${suspicionReason}. ${target.name} fires back immediately—now both are watching each other's every move with razor-sharp suspicion!`,
+          involvedIds: [accuser.id, target.id],
+        });
       }
-      break;
     }
   }
 
@@ -3399,7 +3807,7 @@ export function processArcticThingPhase(
     .sort(() => rng() - 0.5);
 
   let testsThisPhase = 0;
-  const maxTestsPerPhase = 2;
+  const maxTestsPerPhase = 1;
   systems.lastBloodTestDayByTeam ??= {};
 
   for (const tester of potentialTesters) {
@@ -3436,11 +3844,11 @@ export function processArcticThingPhase(
     if (targetPool.length === 0) continue;
 
     const testInitiateChance = Math.min(
-      0.42,
-      0.12 +
-        Math.max(0, tester.int) * 0.04 +
-        (hasBloodTestKit(tester) ? 0.08 : 0) +
-        (!systems.commsIntact ? 0.05 : 0)
+      0.26,
+      0.07 +
+        Math.max(0, tester.int) * 0.025 +
+        (hasBloodTestKit(tester) ? 0.06 : 0) +
+        (!systems.commsIntact ? 0.03 : 0)
     );
     if (rng() >= testInitiateChance) continue;
 
@@ -3645,13 +4053,18 @@ export function processArcticThingPhase(
 
         const defenseScore = isBound
           ? -3
-          : target.str + target.dex * 0.75 + (target.weaponId && target.weaponId !== 'fists' ? 2.0 : 0) + (hasFireWeapon(target) ? 5.6 : 0) + rng() * 6.0;
-        const ambushPower = 6.8 + rng() * 4.2;
+          : target.str * 1.05 +
+            target.dex * 0.85 +
+            (target.weaponId && target.weaponId !== 'fists' ? 2.8 : 0) +
+            (hasFireWeapon(target) ? 5.8 : 0) +
+            rng() * 6.4;
+        const ambushPower = 5.4 + rng() * 3.8;
 
-        if (!isBound && defenseScore >= ambushPower + (hasFireWeapon(target) ? 1.0 : 2.8)) {
+        if (!isBound && defenseScore >= ambushPower + (hasFireWeapon(target) ? 0.5 : 1.6)) {
           stats.escapedThingsKilledLater = (stats.escapedThingsKilledLater ?? 0) + 1;
           const origThing = state.tributes[escaped.id];
           if (origThing) origThing.thingFinalStatus = 'slain';
+          clearArcticSuspicionOnExposer(state, target);
           logs.push({
             id: makeEntryId(),
             category: 'combat',

@@ -24,6 +24,8 @@ import {
   ELEMENT_TRIBUTE_AFFINITIES,
   ELEMENT_WEAK_TO,
   getEvolutionLineLabel,
+  getMonsterAllStageDescriptions,
+  getSpeciesMovePool,
   MONSTER_ELEMENT_DESCRIPTIONS,
   MONSTER_ELEMENTS,
   MONSTER_MECHANICS,
@@ -1145,10 +1147,59 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
                             </div>
                           )}
 
-                          <div className="text-[10.5px] text-[#FDE68A]">
-                            <span className="font-semibold">Signature Move:</span>{' '}
-                            <span className="text-[#CBD5E1]">{m.signatureMove}</span>
+                          {/* Evolution Stage Descriptions */}
+                          <div className="rounded-md bg-[#131920] border border-[#2A3441]/80 px-2.5 py-2 space-y-1">
+                            {getMonsterAllStageDescriptions(m).map((evo) => (
+                              <div key={`${m.id}_st_${evo.stage}`} className="text-[10px] leading-snug text-[#CBD5E1]">
+                                <span className="font-semibold text-[#F8FAFC]">
+                                  {m.maxStage > 1 ? `Stg ${evo.stage} · ${evo.name}:` : `${evo.name}:`}
+                                </span>{' '}
+                                {evo.description}
+                              </div>
+                            ))}
                           </div>
+
+                          {/* All Learnable Moves — Color-Coded by Type (White = Any-Type Universal) */}
+                          {(() => {
+                            const movePool = getSpeciesMovePool(m);
+                            const seen = new Set<string>();
+                            const uniqueMoves = movePool.filter((mv) => {
+                              if (seen.has(mv.name)) return false;
+                              seen.add(mv.name);
+                              return true;
+                            });
+                            return (
+                              <div className="space-y-1">
+                                <div className="flex items-center justify-between gap-2 text-[10px]">
+                                  <span className="font-semibold text-[#FDE68A]">
+                                    Moves ({uniqueMoves.length})
+                                  </span>
+                                  <span className="text-[9px] font-mono text-[#94A3B8]">
+                                    Colored = Type · <span className="text-white">White</span> = Any Type
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap gap-1">
+                                  {uniqueMoves.map((mv) => {
+                                    const mvEl = mv.element;
+                                    const mvColorClass = mvEl ? getElementVisual(mvEl).textClass : 'text-white';
+                                    const isSig = mv.scope === 'unique';
+                                    return (
+                                      <span
+                                        key={`${m.id}_mv_${mv.id}`}
+                                        className={`px-1.5 py-0.5 rounded bg-[#181F26] border text-[9.5px] font-medium ${
+                                          isSig ? 'border-[#D4AF37]/55' : 'border-[#2A3441]'
+                                        } ${mvColorClass}`}
+                                        title={`${mv.name} (${mvEl ?? 'Universal / Any Type'} · Power ${mv.power}${isSig ? ' · Signature Move' : ''})`}
+                                      >
+                                        {isSig ? '★ ' : ''}
+                                        {mv.name}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            );
+                          })()}
 
                           <div className="text-[10px] leading-snug text-[#6EE7B7]">
                             <span className="font-semibold">Strengths:</span>{' '}

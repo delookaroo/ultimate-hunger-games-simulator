@@ -293,6 +293,15 @@ export function getCombatStatValue(t: TributeState): number {
 }
 
 export function getCombatScore(t: TributeState): number {
+  // Arctic Horror: Once a Thing is exposed and transformed, none of its pre-exposure weapons
+  // or armor contribute to combat score, and it fights at a significant disadvantage vs armed humans.
+  if (t.isAssimilatedThing && t.thingExposed) {
+    return Math.max(
+      0.5,
+      Math.round((Math.max(0, t.str) * 0.55 + Math.max(0, t.dex) * 0.35 + 1.0) * 10) / 10
+    );
+  }
+
   const w = WEAPONS[t.weaponId];
   const aTier = ARMORS[t.armorId]?.tier ?? 0;
   const honingBonus =
@@ -364,10 +373,19 @@ export function getMatchupWeaponTraitBonus(
   attacker: TributeState,
   defender: TributeState
 ): number {
+  // Exposed Things never benefit from pre-exposure weapon traits
+  if (attacker.isAssimilatedThing && attacker.thingExposed) {
+    return 0;
+  }
   const attWep = WEAPONS[attacker.weaponId];
   const defWep = WEAPONS[defender.weaponId];
-  const defArmorTier = ARMORS[defender.armorId]?.tier ?? 0;
+  const defIsExposedThing = Boolean(defender.isAssimilatedThing && defender.thingExposed);
+  const defArmorTier = defIsExposedThing ? 0 : (ARMORS[defender.armorId]?.tier ?? 0);
   let bonus = 0;
+
+  if (defIsExposedThing && (attacker.weaponId === 'flamethrower' || attacker.weaponId === 'cryo_flare_gun')) {
+    bonus += 2.5;
+  }
 
   const trait = attWep?.biomeTrait;
   if (trait === 'armor_pierce' || trait === 'sunder') {
@@ -850,6 +868,47 @@ export function generateKillBlowMessage(
   const vName = victim.name;
   const ap = getPronouns(attacker);
   const vp = getPronouns(victim);
+
+  // Arctic Horror: Exposed Things fight exclusively with horrific shifting anatomy — NEVER with pre-exposure weapons!
+  if (attacker.isAssimilatedThing && attacker.thingExposed) {
+    const thingKills: [string, string][] = [
+      [
+        `The exposed ${a}-Thing's chest splits lengthwise into tooth-lined ribs that clamp around ${vName}, crushing ${vp.obj} in a spray of crimson frost.`,
+        `torn apart by the exposed ${a}-Thing`,
+      ],
+      [
+        `With an ear-splitting metallic shriek, the exposed ${a}-Thing whips barbed flesh-tendrils out of its ruptured forearm, skewering ${vName} straight through the chest.`,
+        `impaled by the exposed ${a}-Thing's flesh-tendrils`,
+      ],
+      [
+        `The exposed ${a}-Thing's jaw unhinges past its collarbone and blasts scalding corrosive bile across ${vName}, dissolving ${vp.obj} into the snow.`,
+        `dissolved by the exposed ${a}-Thing's corrosive bile`,
+      ],
+      [
+        `Spidery tendon-legs erupt from the exposed ${a}-Thing's neck as its split skull leaps onto ${vName}, tearing out ${vp.poss} throat before ${vp.subj} can scream.`,
+        `mauled by the exposed ${a}-Thing`,
+      ],
+      [
+        `Jagged bone-blades burst through the exposed ${a}-Thing's elongated fingers, slashing deep across ${vName}'s torso and dragging ${vp.obj} down into the blood-soaked ice.`,
+        `slashed apart by the exposed ${a}-Thing's bone-blades`,
+      ],
+      [
+        `The exposed ${a}-Thing's torso blooms into a writhing cluster of crab-like claws that seize ${vName} by the shoulders and snap ${vp.poss} spine.`,
+        `crushed by the exposed ${a}-Thing`,
+      ],
+      [
+        `Thick muscular tendrils lash out from the exposed ${a}-Thing's split abdomen, coiling around ${vName}'s neck and slamming ${vp.obj} fatally against the frozen steel bulkhead.`,
+        `strangled and slammed by the exposed ${a}-Thing`,
+      ],
+      [
+        `The exposed ${a}-Thing lunges on inverted joints, driving twin hardened marrow-spikes straight through ${vName}'s ribcage.`,
+        `skewered by the exposed ${a}-Thing`,
+      ],
+    ];
+    const picked = pickRandom(thingKills);
+    return { message: picked[0], causeOfDeath: picked[1], isGruesomeEvil: true };
+  }
+
   const powerProfile = resolveActivePowerProfile(attacker, weapon, options?.arenaThemeId);
   const wepName = powerProfile ? powerProfile.attackNoun : weapon.name.toLowerCase();
   const wepPhrase =
@@ -2103,6 +2162,39 @@ export function generateWoundMessage(
   const activeTheme = getArenaTheme(arenaThemeId);
   const impactProp = activeTheme.terrain.bluntImpactProp;
   const poisonShort = activeTheme.hazards.poisonShortName;
+
+  // Arctic Horror: Exposed Things wound using alien flesh-tendrils, acid bile & bone-spurs — never pre-exposure weapons!
+  if (attacker.isAssimilatedThing && attacker.thingExposed) {
+    const partText = bodyPart;
+    const thingWounds: { message: string; woundType: string; isBlunt: boolean }[] = [
+      {
+        message: `The exposed ${a}-Thing lashes out with barbed flesh-tendrils, tearing a jagged gash across ${vName}'s ${partText}.`,
+        woundType: 'deep gash',
+        isBlunt: false,
+      },
+      {
+        message: `Splitting its jaw wide, the exposed ${a}-Thing sprays blistering corrosive bile over ${vName}'s ${partText}, searing straight through ${vp.poss} parka.`,
+        woundType: 'corrosive burn',
+        isBlunt: false,
+      },
+      {
+        message: `Razor bone-spurs erupt from the exposed ${a}-Thing's deformed arm, slicing deep into ${vName}'s ${partText} before ${vName} tears free.`,
+        woundType: 'deep gash',
+        isBlunt: false,
+      },
+      {
+        message: `A snarling crab-claw bursts from the exposed ${a}-Thing's chest and clamps down on ${vName}'s ${partText}, cracking bone before ${vName} wrenches loose.`,
+        woundType: 'fractured bone',
+        isBlunt: true,
+      },
+      {
+        message: `Spidery appendages shoot from the exposed ${a}-Thing's neck and rake viciously across ${vName}'s ${partText}.`,
+        woundType: 'deep gash',
+        isBlunt: false,
+      },
+    ];
+    return pickRandom(thingWounds);
+  }
 
   if (attacker.biomeState?.partnerMonsterId || arenaThemeId === 'monster_tamer') {
     const aCtx = getTributeMonsterContext(attacker);

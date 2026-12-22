@@ -1,4 +1,5 @@
 import {
+  ARMORS,
   ArenaBiomeSystemState,
   ArenaThemeId,
   BiomeMapEntity,
@@ -277,6 +278,32 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if ((bs.kongAdrenalineTurns ?? 0) > 0 && t.alive) tags.push('Alpha Surge');
   if (bs.inSubwayShelter && t.alive) tags.push('Subway Shelter');
 
+  // 6 Natural Biomes: Volcano, Bayou, Cavern, Alpine, Savanna, Tropical Island (Expanded)
+  if ((bs.volcanoSuperheatedTurns ?? 0) > 0 && t.alive) tags.push('Superheated Blade');
+  if (bs.volcanoHasAshRespirator && t.alive) tags.push('Ash Respirator');
+  if ((bs.volcanoSulfurChokedTurns ?? 0) > 0 && t.alive) tags.push('Sulfur-Choked');
+  if (bs.bayouHasSkiff && t.alive) tags.push('Dugout Skiff');
+  if (bs.bayouInMossBlind && t.alive) tags.push('Moss Blind');
+  if ((bs.bayouSwampFeverTurns ?? 0) > 0 && t.alive) tags.push('Swamp Fever');
+  if (bs.bayouBoggedDown && t.alive) tags.push('Mud-Bogged');
+  if (bs.cavernLanternDoused && t.alive) tags.push('Lantern Doused');
+  else if (bs.cavernInDarkness && t.alive) tags.push('Pitch-Black');
+  if (bs.cavernFlashBlindReady && t.alive) tags.push('Prismatic Flash');
+  if ((bs.cavernSporeBombs ?? 0) > 0 && t.alive) tags.push(`Spore-Bomb x${bs.cavernSporeBombs}`);
+  if (bs.cavernCaltropsLoc && t.alive) tags.push('Quartz Caltrops');
+  if ((bs.alpineHypoxia ?? 0) > 0 && t.alive) tags.push(`Hypoxia Lv.${bs.alpineHypoxia}`);
+  else if (bs.alpineAcclimatized && t.alive) tags.push('Acclimatized');
+  if ((bs.alpineOxygenCanisters ?? 0) > 0 && t.alive) tags.push(`O2 Canister x${bs.alpineOxygenCanisters}`);
+  if ((bs.alpineOxygenBoostTurns ?? 0) > 0 && t.alive) tags.push('O2 Boost');
+  if (bs.alpineHasRopeAnchor && t.alive) tags.push('Rope Anchor');
+  if (bs.alpineHighGround && t.alive) tags.push('Ridge High-Ground');
+  if (bs.savannaStalking && t.alive) tags.push('Tallgrass Stalk');
+  if ((bs.savannaScoutedTurns ?? 0) > 0 && t.alive) tags.push('Mesa Scout');
+  if (bs.islandHasRainCatcher && t.alive) tags.push('Rain Catcher');
+  if (bs.islandHasOutrigger && t.alive) tags.push('Outrigger Raft');
+  if (bs.islandSpyglass && t.alive) tags.push('Spyglass');
+  if ((bs.islandFireCoralTurns ?? 0) > 0 && t.alive) tags.push('Fire-Coral Cuts');
+
   t.biomeTags = tags.length > 0 ? tags : undefined;
   return tags;
 }
@@ -462,6 +489,44 @@ export function initBiomeMechanics(
   if (biomeId === 'tropical_island') {
     sys.islandTidePhase = 'Low Tide';
     sys.shipwreckLooted = false;
+    sys.islandSponsorBeaconLoc = null;
+    // Seed a handful of waterproof Castaway Signal Flare Guns at the Coral Cove Bloodbath!
+    const flareSeedCount = Math.max(2, Math.min(5, Math.round(living.length * 0.14)));
+    const shuffledIslanders = [...living].sort(() => rng() - 0.5);
+    for (let i = 0; i < Math.min(flareSeedCount, shuffledIslanders.length); i++) {
+      ensureTributeBiome(shuffledIslanders[i]).hasFlareGun = true;
+    }
+  }
+  if (biomeId === 'volcano') {
+    sys.volcanoMagmaPressure = 25;
+    sys.volcanoActiveLavaLoc = null;
+    sys.volcanoSulfurLoc = 'field';
+  }
+  if (biomeId === 'bayou') {
+    sys.bayouWaterTable = 40;
+    sys.bayouWispLoc = null;
+    sys.bayouMarshGasLoc = 'field';
+  }
+  if (biomeId === 'cavern') {
+    sys.cavernResonance = 15;
+    sys.cavernEchoSector = null;
+    for (const t of living) {
+      ensureTributeBiome(t).cavernInDarkness = !t.hasGlowLantern;
+    }
+  }
+  if (biomeId === 'alpine') {
+    sys.alpineAvalancheRisk = 20;
+    sys.alpineWhiteoutActive = false;
+    sys.alpineIceCaveLoc = 'field';
+    for (const t of living) {
+      if (rng() < 0.14) ensureTributeBiome(t).alpineOxygenCanisters = 1;
+    }
+  }
+  if (biomeId === 'savanna') {
+    sys.savannaWaterHoleLevel = 85;
+    sys.savannaHerdLoc = 'field';
+    sys.savannaVultureLoc = null;
+    sys.savannaBrushfireLoc = null;
   }
 
   // 14. Wizard School: Opening Sorting Ceremony Page!
@@ -668,6 +733,25 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   if (bs.ruinsHighGround) bonus += 1.8;
   if (bs.ruinsTripwireSet) bonus += 1.1;
   if (bs.ruinsVaultGearBonus) bonus += 1.0;
+
+  // 6 Natural Biomes Combat Modifiers
+  if ((bs.volcanoSuperheatedTurns ?? 0) > 0) bonus += 1.6;
+  if ((bs.volcanoSulfurChokedTurns ?? 0) > 0) bonus -= 1.4;
+  if (bs.bayouHasSkiff) bonus += 1.2;
+  if (bs.bayouInMossBlind) bonus += 1.1;
+  if ((bs.bayouSwampFeverTurns ?? 0) > 0) bonus -= 1.3;
+  if (bs.bayouBoggedDown) bonus -= 1.0;
+  if (bs.cavernFlashBlindReady) bonus += 1.4;
+  if (bs.cavernInDarkness) bonus -= 1.1;
+  else if (bs.cavernLanternDoused) bonus -= 0.5;
+  if ((bs.alpineHypoxia ?? 0) > 0) bonus -= (bs.alpineHypoxia ?? 0) * 0.7;
+  if ((bs.alpineOxygenBoostTurns ?? 0) > 0) bonus += 1.5;
+  if (bs.alpineHighGround) bonus += 1.3;
+  if (bs.savannaStalking) bonus += 1.3;
+  if ((bs.savannaScoutedTurns ?? 0) > 0) bonus += 0.9;
+  if (bs.islandSpyglass) bonus += 0.8;
+  if (bs.islandHasOutrigger) bonus += 0.7;
+  if ((bs.islandFireCoralTurns ?? 0) > 0) bonus -= 0.9;
 
   return bonus;
 }
@@ -2812,7 +2896,7 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 42. TROPICAL ISLAND PARADISE — Dynamic Tide Cycle, Shipwreck Flare Guns & Coconut Caches ---
+  // --- 42. TROPICAL ISLAND PARADISE — Dynamic Tide Cycle, Shipwreck Diving, Active Flare Guns, Rain Catchers, Outriggers & Fire-Coral ---
   if (biomeId === 'tropical_island') {
     const tideOrder: Array<'Low Tide' | 'Rising Tide' | 'High Tide' | 'Monsoon Surge'> = [
       'Low Tide',
@@ -2823,21 +2907,94 @@ export function processBiomePhaseEffects(
     const currentIdx = tideOrder.indexOf(sys.islandTidePhase ?? 'Low Tide');
     const nextPhase = tideOrder[(currentIdx + 1) % tideOrder.length];
     sys.islandTidePhase = nextPhase;
+    sys.islandSponsorBeaconLoc = null;
 
-    if (nextPhase === 'Low Tide') {
-      const reefTributes = living.filter((t) => t.location === 'field' || t.location === 'lake' || t.location === 'cornucopia');
-      if (reefTributes.length > 0 && rng() < 0.65) {
-        const finder = pick(reefTributes, rng);
-        const bs = ensureTributeBiome(finder);
-        if (!bs.hasFlareGun && rng() < 0.55) {
-          bs.hasFlareGun = true;
-          sys.shipwreckLooted = true;
+    // Tick Fire-Coral cuts (flushed immediately if holding coconuts or at waterfall canopy)
+    for (const t of living) {
+      if (!t.alive) continue;
+      const bs = ensureTributeBiome(t);
+      if ((bs.islandFireCoralTurns ?? 0) > 0) {
+        if (t.location === 'forest' || (bs.coconutCaches ?? 0) > 0 || t.treatedWater >= 0.5) {
+          bs.islandFireCoralTurns = 0;
           logs.push({
             id: makeEntryId(),
-            category: 'supply',
-            text: `LOW TIDE SALVAGE: Receding turquoise water unveils a sunken lifeboat chest in ${locLabel(state, finder.location)} — ${finder.name} salvages a waterproof Castaway Signal Flare Gun!`,
-            involvedIds: [finder.id],
+            category: 'medical',
+            locationId: t.location,
+            text: `CORAL WOUND FLUSHED: ${t.name} rinses stinging fire-coral cuts with fresh water, soothing the burn and restoring full agility.`,
+            involvedIds: [t.id],
           });
+        } else {
+          bs.islandFireCoralTurns = Math.max(0, (bs.islandFireCoralTurns ?? 1) - 1);
+        }
+      }
+      // Saltwater scarcity outside the Waterfall Canopy unless holding Coconuts or a Rain Catcher
+      if (t.location !== 'forest' && (bs.coconutCaches ?? 0) === 0 && !bs.islandHasRainCatcher && rng() < 0.24) {
+        t.thirst = Math.min(t.thirstThreshold, t.thirst + 1);
+      }
+    }
+
+    if (nextPhase === 'Low Tide') {
+      const reefTributes = living
+        .filter((t) => t.location === 'field' || t.location === 'lake' || t.location === 'cornucopia')
+        .sort(() => rng() - 0.5);
+      // Up to 3 coastal divers can scavenge the receding wreck & tidepools during Low Tide!
+      const diverCount = Math.min(reefTributes.length, rng() < 0.55 ? 3 : 2);
+      for (let dIdx = 0; dIdx < diverCount; dIdx++) {
+        const finder = reefTributes[dIdx];
+        if (!finder || !finder.alive) continue;
+        const bs = ensureTributeBiome(finder);
+        // Low-Tide Shipwreck Diving
+        if ((finder.location === 'cornucopia' || finder.location === 'lake' || finder.location === 'field') && rng() < 0.72) {
+          if (rng() < 0.14 && finder.dex < 2) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: finder.location,
+              text: `SHIPWRECK DIVE AMBUSH: While diving inside the submerged hull at ${locLabel(state, finder.location)}, a reef shark corners ${finder.name} beneath the ribs—${finder.name} barely escapes with a jagged gash!`,
+              involvedIds: [finder.id],
+            });
+            finder.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'wound',
+              bodyPart: 'left leg',
+              woundType: 'reef-shark bite from a shipwreck dive',
+              isBlunt: false,
+              isBandaged: false,
+              halfDaysUnbandaged: 0,
+              daysRemaining: 2,
+            });
+          } else if (!bs.hasFlareGun && rng() < 0.62) {
+            bs.hasFlareGun = true;
+            sys.shipwreckLooted = true;
+            logs.push({
+              id: makeEntryId(),
+              category: 'supply',
+              locationId: finder.location,
+              text: `SHIPWRECK DIVE: Receding low-tide water exposes a flooded captain's locker in ${locLabel(state, finder.location)} — ${finder.name} dives in and salvages a waterproof Castaway Signal Flare Gun!`,
+              involvedIds: [finder.id],
+            });
+          } else if (!bs.islandSpyglass) {
+            bs.islandSpyglass = true;
+            finder.treatedFood = Math.min(15, finder.treatedFood + 2);
+            logs.push({
+              id: makeEntryId(),
+              category: 'supply',
+              locationId: finder.location,
+              text: `SHIPWRECK DIVE: ${finder.name} plunges into the exposed wreck at ${locLabel(state, finder.location)}, recovering a Brass Nautical Spyglass (+0.8 combat/scouting) and sealed hardtack rations!`,
+              involvedIds: [finder.id],
+            });
+          } else {
+            finder.treatedFood = Math.min(15, finder.treatedFood + 2);
+            finder.treatedWater = Math.min(2, +(finder.treatedWater + 0.5).toFixed(1));
+            finder.bandages = Math.min(5, finder.bandages + 1);
+            logs.push({
+              id: makeEntryId(),
+              category: 'supply',
+              locationId: finder.location,
+              text: `LOW TIDE HARVEST: Exposed coral tidepools and cargo crates in ${locLabel(state, finder.location)} yield fresh shellfish, bandages, and sealed shipwreck rations for ${finder.name}.`,
+              involvedIds: [finder.id],
+            });
+          }
         } else {
           finder.treatedFood = Math.min(15, finder.treatedFood + 2);
           finder.treatedWater = Math.min(2, +(finder.treatedWater + 0.5).toFixed(1));
@@ -2846,37 +3003,84 @@ export function processBiomePhaseEffects(
           logs.push({
             id: makeEntryId(),
             category: 'supply',
+            locationId: finder.location,
             text: `LOW TIDE HARVEST: Exposed coral tidepools in ${locLabel(state, finder.location)} yield fresh shellfish and sealed shipwreck rations for ${finder.name}.`,
             involvedIds: [finder.id],
           });
         }
       }
+    } else if (nextPhase === 'Rising Tide') {
+      // Risk of shipwreck diver getting caught by rising surge
+      const wreckLingering = living.filter((t) => (t.location === 'lake' || t.location === 'field') && !t.biomeState?.islandHasOutrigger);
+      if (wreckLingering.length > 0 && rng() < 0.25) {
+        const diver = pick(wreckLingering, rng);
+        const bs = ensureTributeBiome(diver);
+        bs.islandFireCoralTurns = 2;
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: diver.location,
+          text: `RISING TIDE SCRAPE: Surging surf knocks ${diver.name} across razor-sharp fire coral in ${locLabel(state, diver.location)}, leaving stinging Fire-Coral Cuts (-0.9 combat until flushed with fresh water)!`,
+          involvedIds: [diver.id],
+        });
+      }
     } else if (nextPhase === 'High Tide' || nextPhase === 'Monsoon Surge') {
+      // Rain catchers fill up cleanly during Monsoon Surge!
+      if (nextPhase === 'Monsoon Surge') {
+        for (const t of living) {
+          if (!t.alive) continue;
+          const bs = ensureTributeBiome(t);
+          if (bs.islandHasRainCatcher) {
+            t.treatedWater = Math.min(2, +(t.treatedWater + 1).toFixed(1));
+            t.thirst = 0;
+            logs.push({
+              id: makeEntryId(),
+              category: 'supply',
+              locationId: t.location,
+              text: `RAIN CATCHER FILLED: Tropical downpours during the Monsoon Surge fill ${t.name}'s Palm-Frond Rain Catcher with crisp freshwater!`,
+              involvedIds: [t.id],
+            });
+          }
+        }
+      }
       const coastal = living.filter((t) => t.location === 'field' || t.location === 'lake');
-      if (coastal.length > 0 && rng() < (nextPhase === 'Monsoon Surge' ? 0.52 : 0.36)) {
+      if (coastal.length > 0 && rng() < (nextPhase === 'Monsoon Surge' ? 0.56 : 0.40)) {
         const caught = pick(coastal, rng);
         const bs = ensureTributeBiome(caught);
-        if (caught.dex >= 3 || bs.hasFlareGun) {
+        if (bs.islandHasOutrigger) {
+          const otherCoast: LocationId = caught.location === 'lake' ? 'cornucopia' : 'lake';
+          caught.location = otherCoast;
+          logs.push({
+            id: makeEntryId(),
+            category: 'movement',
+            locationId: otherCoast,
+            text: `OUTRIGGER CROSSING: Riding a lashed Driftwood Outrigger Raft cleanly over the ${nextPhase.toLowerCase()}, ${caught.name} glides safely to ${locLabel(state, otherCoast)}!`,
+            involvedIds: [caught.id],
+          });
+        } else if (caught.dex >= 3) {
           logs.push({
             id: makeEntryId(),
             category: 'weather',
+            locationId: caught.location,
             text: `${nextPhase.toUpperCase()}: Foaming turquoise breakers swallow the reef flats in ${locLabel(state, caught.location)}, but ${caught.name} scrambles cleanly onto higher volcanic rock!`,
             involvedIds: [caught.id],
           });
-        } else if (nextPhase === 'Monsoon Surge' && rng() < 0.3) {
+        } else if (nextPhase === 'Monsoon Surge' && rng() < 0.30) {
           logs.push({
             id: makeEntryId(),
             category: 'hazard',
+            locationId: caught.location,
             text: `MONSOON SURGE! A violent coral undertow sweeps ${caught.name} off the flooded reef in ${locLabel(state, caught.location)} straight into circling tiger sharks!`,
             involvedIds: [caught.id],
           });
           killTributeCb(caught, 'a Monsoon Reef Undertow & Tiger Sharks', null, logs);
         } else {
           caught.hunger = Math.min(caught.hungerThreshold, caught.hunger + 1);
-          addInsanity(caught, 10);
+          addInsanity(caught, 8);
           logs.push({
             id: makeEntryId(),
             category: 'weather',
+            locationId: caught.location,
             text: `${nextPhase.toUpperCase()} floods the shoreline of ${locLabel(state, caught.location)}, exhausting ${caught.name} as they battle waist-deep surf back to dry sand.`,
             involvedIds: [caught.id],
           });
@@ -2884,8 +3088,89 @@ export function processBiomePhaseEffects(
       }
     }
 
+    // Active Signal Flare Gun tactics (Sponsor Beacon or Decoy Distress Trap; Incendiary Shot fires in combat!)
+    const flareHolders = living.filter((t) => t.alive && t.biomeState?.hasFlareGun);
+    for (const fh of flareHolders) {
+      const bs = ensureTributeBiome(fh);
+      const needsSupplies = fh.treatedFood <= 1 || fh.criticalInjuries.length > 0 || fh.thirst >= 2;
+      if (needsSupplies && rng() < 0.36) {
+        bs.hasFlareGun = false;
+        sys.islandSponsorBeaconLoc = fh.location;
+        fh.treatedFood = Math.min(15, fh.treatedFood + 3);
+        fh.treatedWater = Math.min(2, +(fh.treatedWater + 1).toFixed(1));
+        fh.bandages = Math.min(5, fh.bandages + 2);
+        fh.hunger = 0;
+        fh.thirst = 0;
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          locationId: fh.location,
+          text: `FLARE SPONSOR BEACON: ${fh.name} fires a blinding crimson distress flare over ${locLabel(state, fh.location)}—a silver sponsor parachute drops rich supplies immediately, though every rival on the island spots the smoke trail!`,
+          involvedIds: [fh.id],
+        });
+        // Nearby hungry rival moves to investigate the flare!
+        const hunters = living.filter(
+          (r) => r.alive && r.id !== fh.id && r.location !== fh.location && (!fh.teamId || r.teamId !== fh.teamId)
+        );
+        if (hunters.length > 0 && rng() < 0.65) {
+          const chaser = pick(hunters, rng);
+          chaser.location = fh.location;
+          logs.push({
+            id: makeEntryId(),
+            category: 'movement',
+            locationId: fh.location,
+            text: `FLARE PURSUIT: Spotting the crimson smoke column over ${locLabel(state, fh.location)}, ${chaser.name} rushes in to hunt the flare's shooter!`,
+            involvedIds: [chaser.id, fh.id],
+          });
+        }
+      } else if (fh.int >= 1 && rng() < 0.24) {
+        bs.hasFlareGun = false;
+        const decoyLoc = pick(OUTER_LOCATIONS.filter((l) => l !== fh.location), rng);
+        bs.islandFlareDecoyLoc = decoyLoc;
+        const fooled = living.filter(
+          (r) => r.alive && r.id !== fh.id && r.location !== decoyLoc && (!fh.teamId || r.teamId !== fh.teamId)
+        );
+        if (fooled.length > 0) {
+          const dupe = pick(fooled, rng);
+          dupe.location = decoyLoc;
+          logs.push({
+            id: makeEntryId(),
+            category: 'movement',
+            locationId: decoyLoc,
+            text: `DECOY DISTRESS FLARE: ${fh.name} arcs a fake distress flare over ${locLabel(state, decoyLoc)}, luring ${dupe.name} straight into an empty false trail!`,
+            involvedIds: [fh.id, dupe.id],
+          });
+        }
+      }
+    }
+
+    // Craft Palm-Frond Rain Catcher or Driftwood Outrigger Raft (rarer so saltwater scarcity & High Tides bite!)
+    for (const t of living) {
+      if (!t.alive) continue;
+      const bs = ensureTributeBiome(t);
+      if (!bs.islandHasRainCatcher && (t.int >= 2 || (t.int >= 1 && t.location === 'forest')) && rng() < 0.06) {
+        bs.islandHasRainCatcher = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: t.location,
+          text: `PALM-FROND RAIN CATCHER: ${t.name} weaves broad palm fronds and bamboo gutters into a freshwater Rain Catcher in ${locLabel(state, t.location)}.`,
+          involvedIds: [t.id],
+        });
+      } else if (!bs.islandHasOutrigger && t.int >= 1 && (t.location === 'cornucopia' || t.location === 'field' || t.location === 'lake') && rng() < 0.06) {
+        bs.islandHasOutrigger = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: t.location,
+          text: `DRIFTWOOD OUTRIGGER: ${t.name} lashes buoyant driftwood and vine cordage into a nimble Outrigger Raft (+0.7 combat & safe High-Tide crossings).`,
+          involvedIds: [t.id],
+        });
+      }
+    }
+
     // Coconut palm harvesting & hydration boost
-    const groveTributes = living.filter((t) => t.location === 'forest' || rng() < 0.35);
+    const groveTributes = living.filter((t) => t.alive && (t.location === 'forest' || rng() < 0.30));
     if (groveTributes.length > 0 && rng() < 0.5) {
       const forager = pick(groveTributes, rng);
       const bs = ensureTributeBiome(forager);
@@ -2896,6 +3181,7 @@ export function processBiomePhaseEffects(
       logs.push({
         id: makeEntryId(),
         category: 'supply',
+        locationId: forager.location,
         text: `${forager.name} cracks open fresh green coconuts under the swaying palms (Coconuts x${bs.coconutCaches}), restoring hydration and equatorial stamina!`,
         involvedIds: [forager.id],
       });
@@ -3866,6 +4152,1059 @@ export function processBiomePhaseEffects(
     }
   }
 
+  // --- 47. VOLCANIC CALDERA — Magma Pressure, Active Lava Channels, Superheated Tempering, Sulfur Pockets & Thermal Recovery ---
+  if (biomeId === 'volcano') {
+    const prevPressure = sys.volcanoMagmaPressure ?? 25;
+    let nextPressure = Math.min(100, prevPressure + 7 + Math.floor(rng() * 7));
+    sys.volcanoMagmaPressure = nextPressure;
+
+    // Shift Sulfur Gas Pocket (favors Ash Flats / outer sectors)
+    if (!sys.volcanoSulfurLoc || rng() < 0.42) {
+      sys.volcanoSulfurLoc = rng() < 0.55 ? 'field' : pick(OUTER_LOCATIONS, rng);
+    }
+
+    // Above 55% pressure, crack open an active lava fissure (stays active across several phases for lava combat!)
+    if (nextPressure >= 55 && !sys.volcanoActiveLavaLoc) {
+      sys.volcanoActiveLavaLoc = pick(OUTER_LOCATIONS, rng);
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        locationId: sys.volcanoActiveLavaLoc,
+        text: `MAGMA FISSURE CRACKS OPEN! Caldera pressure hits ${nextPressure}%, splitting glowing rivers of molten lava across ${locLabel(state, sys.volcanoActiveLavaLoc)}!`,
+      });
+    }
+
+    // Venting eruption at 100% pressure
+    if (nextPressure >= 100) {
+      const eruptLoc = sys.volcanoActiveLavaLoc ?? pick(OUTER_LOCATIONS, rng);
+      const caught = living.filter((t) => t.alive && t.location === eruptLoc);
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        locationId: eruptLoc,
+        text: `CALDERA VENT ERUPTION! Pressure peaks at 100% and blasts roaring magma jets across ${locLabel(state, eruptLoc)}, forcing everyone to scramble for high basalt ground as caldera pressure vents!`,
+        involvedIds: caught.map((c) => c.id),
+      });
+      for (const c of caught) {
+        if (c.dex >= 2 || rng() < 0.55) {
+          const safeDest = pick(ALL_LOCATIONS.filter((l) => l !== eruptLoc), rng);
+          c.location = safeDest;
+        } else if (rng() < 0.35) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: eruptLoc,
+            text: `CONSUMED BY MAGMA! A surging molten wave overtakes ${c.name} in ${locLabel(state, eruptLoc)}!`,
+            involvedIds: [c.id],
+          });
+          killTributeCb(c, 'an erupting caldera magma fissure', null, logs);
+        } else {
+          c.criticalInjuries.push({
+            id: makeEntryId(),
+            kind: 'wound',
+            bodyPart: 'right leg',
+            woundType: 'searing caldera lava-splatter burns',
+            isBlunt: false,
+            isBandaged: false,
+            halfDaysUnbandaged: 0,
+            daysRemaining: 3,
+          });
+        }
+      }
+      sys.volcanoMagmaPressure = 20;
+      sys.volcanoActiveLavaLoc = null;
+    }
+
+    for (const t of living) {
+      if (!t.alive) continue;
+      const bs = ensureTributeBiome(t);
+      if ((bs.volcanoSuperheatedTurns ?? 0) > 0) {
+        bs.volcanoSuperheatedTurns = Math.max(0, (bs.volcanoSuperheatedTurns ?? 1) - 1);
+      }
+      if ((bs.volcanoSulfurChokedTurns ?? 0) > 0) {
+        bs.volcanoSulfurChokedTurns = Math.max(0, (bs.volcanoSulfurChokedTurns ?? 1) - 1);
+      }
+
+      // Active Lava Channel hazard (force occasional evacuation while leaving enough fighters for lava combat!)
+      if (sys.volcanoActiveLavaLoc === t.location && rng() < 0.18) {
+        const escapeLoc = pick(ALL_LOCATIONS.filter((l) => l !== t.location), rng);
+        t.location = escapeLoc;
+        logs.push({
+          id: makeEntryId(),
+          category: 'movement',
+          locationId: escapeLoc,
+          text: `LAVA EVACUATION: Crawling rivers of magma cut off ${locLabel(state, sys.volcanoActiveLavaLoc)}, forcing ${t.name} to retreat to ${locLabel(state, escapeLoc)}.`,
+          involvedIds: [t.id],
+        });
+      }
+
+      // Craft Wet-Cloth Ash Respirator at Thermal Springs (trimmed rate)
+      if (!bs.volcanoHasAshRespirator && (t.location === 'lake' || t.int >= 2) && rng() < 0.11) {
+        bs.volcanoHasAshRespirator = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: t.location,
+          text: `ASH RESPIRATOR CRAFTED: ${t.name} soaks cloth strips in mineral water from ${locLabel(state, t.location)} to fashion a Wet-Cloth Ash Respirator against toxic sulfur fumes.`,
+          involvedIds: [t.id],
+        });
+      }
+
+      // Sulfur Gas Pocket asphyxiation (trimmed rate)
+      if (sys.volcanoSulfurLoc === t.location && !bs.volcanoHasAshRespirator && rng() < 0.20) {
+        bs.volcanoSulfurChokedTurns = 2;
+        t.hunger = Math.min(t.hungerThreshold, t.hunger + 1);
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: t.location,
+          text: `SULFUR GAS POCKET: Yellow volcanic fumes pool across ${locLabel(state, t.location)}, leaving ${t.name} hacking and gasping (-1.4 combat & ruined stealth without an Ash Respirator)!`,
+          involvedIds: [t.id],
+        });
+      }
+
+      // Superheated Weapon Tempering near Thermal Springs or Obsidian Spire (trimmed rate)
+      if (
+        (t.location === 'lake' || t.location === 'cornucopia') &&
+        t.weaponId !== 'fists' &&
+        (bs.volcanoSuperheatedTurns ?? 0) === 0 &&
+        rng() < 0.12
+      ) {
+        bs.volcanoSuperheatedTurns = 3;
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          locationId: t.location,
+          text: `VOLCANIC FORGE TEMPERING: Holding ${t.name}'s weapon over a glowing thermal vent in ${locLabel(state, t.location)}, ${t.name} tempers a Superheated Blade (+1.6 combat & searing burn wounds)!`,
+          involvedIds: [t.id],
+        });
+      }
+
+      // Thermal Spring Recovery (heals wounds faster) — paired with active Steam-Veil Ambush risk in encounters!
+      if (t.location === 'lake' && t.criticalInjuries.length > 0 && rng() < 0.34) {
+        const inj = t.criticalInjuries[0];
+        inj.daysRemaining = Math.max(0, (inj.daysRemaining ?? 1) - 1);
+        if (inj.daysRemaining <= 0) t.criticalInjuries.shift();
+        logs.push({
+          id: makeEntryId(),
+          category: 'medical',
+          locationId: 'lake',
+          text: `THERMAL SPRING SOAK: Steaming mineral pools at ${locLabel(state, 'lake')} soothe ${t.name}'s wounds, accelerating recovery—though dense steam masks approaching rivals.`,
+          involvedIds: [t.id],
+        });
+      }
+    }
+  }
+
+  // --- 48. FLOODED BAYOU — Water Table & Dugout Skiffs, Mud Bogging, Gator-Bait Ambushes, Wisps, Marsh-Gas & Swamp Fever ---
+  if (biomeId === 'bayou') {
+    const isRain = Boolean(state.isThunderstormPhase);
+    const prevWater = sys.bayouWaterTable ?? 40;
+    sys.bayouWaterTable = Math.max(
+      20,
+      Math.min(100, prevWater + (isRain ? 22 : rng() < 0.55 ? 8 : -5))
+    );
+    sys.bayouWispLoc = isNight ? pick(OUTER_LOCATIONS, rng) : null;
+    if (!sys.bayouMarshGasLoc || rng() < 0.4) {
+      sys.bayouMarshGasLoc = rng() < 0.6 ? 'field' : 'lake';
+    }
+
+    for (const t of living) {
+      if (!t.alive) continue;
+      const bs = ensureTributeBiome(t);
+
+      // Mud Bogging in Sinking Marsh for Tier 3+ heavy armor (checks actual ARMORS tier so Bayou custom armors trigger!)
+      const armorTier = ARMORS[t.armorId]?.tier ?? 0;
+      const nowBogged = t.location === 'field' && armorTier >= 3 && !bs.bayouHasSkiff && (sys.bayouWaterTable ?? 40) >= 40;
+      if (nowBogged && !bs.bayouBoggedDown) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: 'field',
+          text: `MUD-BOGGED: Heavy ${ARMORS[t.armorId]?.name ?? 'armor'} drags ${t.name} thigh-deep into the flooded mire of ${locLabel(state, 'field')} (-1.0 combat & sluggish retreats without a Dugout Skiff)!`,
+          involvedIds: [t.id],
+        });
+      }
+      bs.bayouBoggedDown = nowBogged;
+
+      // Build Dugout Skiff / Pole-Raft (more selective so Skiffs are prized and Skiff Evasion shines!)
+      if (!bs.bayouHasSkiff && (t.location === 'forest' || (t.location === 'lake' && t.int >= 1)) && rng() < 0.08) {
+        bs.bayouHasSkiff = true;
+        bs.bayouBoggedDown = false;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: t.location,
+          text: `DUGOUT SKIFF BUILT: ${t.name} lashes hollow cypress logs into a silent Pole-Raft Skiff (+1.2 flooded combat edge & effortless water escapes)!`,
+          involvedIds: [t.id],
+        });
+      }
+
+      // Spanish-Moss Canopy Blinds in Cypress Canopy
+      if (t.location === 'forest' && !bs.bayouInMossBlind && rng() < 0.22) {
+        bs.bayouInMossBlind = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'movement',
+          locationId: 'forest',
+          text: `MOSS-CURTAIN BLIND: ${t.name} weaves hanging Spanish moss high in ${locLabel(state, 'forest')} into a concealed canopy blind (+1.1 ambush edge & weighted snare-nets).`,
+          involvedIds: [t.id],
+        });
+      } else if (t.location !== 'forest') {
+        bs.bayouInMossBlind = false;
+      }
+
+      // Swamp Fever (cured by self OR teammate sharing Cypress Poultice / medicinal herbs!)
+      if ((bs.bayouSwampFeverTurns ?? 0) > 0) {
+        const poulticeAlly = t.teamId
+          ? living.find(
+              (a) =>
+                a.alive &&
+                a.id !== t.id &&
+                a.teamId === t.teamId &&
+                a.location === t.location &&
+                (a.hasCypressPoultice || a.medicinalHerbs > 0)
+            )
+          : undefined;
+        if (t.hasCypressPoultice || t.medicinalHerbs > 0) {
+          if (!t.hasCypressPoultice) t.medicinalHerbs = Math.max(0, t.medicinalHerbs - 1);
+          bs.bayouSwampFeverTurns = 0;
+          logs.push({
+            id: makeEntryId(),
+            category: 'medical',
+            locationId: t.location,
+            text: `SWAMP FEVER CURED: ${t.name} applies a bitter Cypress Poultice, breaking the bayou fever cleanly!`,
+            involvedIds: [t.id],
+          });
+        } else if (poulticeAlly) {
+          if (!poulticeAlly.hasCypressPoultice) {
+            poulticeAlly.medicinalHerbs = Math.max(0, poulticeAlly.medicinalHerbs - 1);
+          }
+          bs.bayouSwampFeverTurns = 0;
+          logs.push({
+            id: makeEntryId(),
+            category: 'medical',
+            locationId: t.location,
+            text: `SWAMP FEVER CURED: Seeing ${t.name} shaking in ${locLabel(state, t.location)}, ${poulticeAlly.name} shares a bitter Cypress Poultice, breaking ${t.name}'s bayou fever!`,
+            involvedIds: [poulticeAlly.id, t.id],
+          });
+        } else if (t.location === 'forest' && t.int >= 1 && rng() < 0.28) {
+          bs.bayouSwampFeverTurns = 0;
+          logs.push({
+            id: makeEntryId(),
+            category: 'medical',
+            locationId: t.location,
+            text: `SWAMP FEVER CURED: ${t.name} strips cypress bark and crushed moss in ${locLabel(state, 'forest')} to brew an emergency poultice, breaking the swamp fever!`,
+            involvedIds: [t.id],
+          });
+        } else {
+          bs.bayouSwampFeverTurns = Math.max(0, (bs.bayouSwampFeverTurns ?? 1) - 1);
+        }
+      } else if (!t.hasCypressPoultice && (t.location === 'field' || t.location === 'lake') && rng() < 0.11) {
+        bs.bayouSwampFeverTurns = 3;
+        logs.push({
+          id: makeEntryId(),
+          category: 'medical',
+          locationId: t.location,
+          text: `SWAMP FEVER: Stagnant bog water and biting mosquitoes in ${locLabel(state, t.location)} saddle ${t.name} with shaking Swamp Fever (-1.3 combat until cured by a Cypress Poultice)!`,
+          involvedIds: [t.id],
+        });
+      }
+
+      // Nighttime Will-o'-the-Wisp Lure
+      if (isNight && sys.bayouWispLoc === t.location && t.int <= 1 && rng() < 0.24) {
+        const lureLoc = pick(OUTER_LOCATIONS, rng);
+        t.location = lureLoc;
+        addInsanity(t, 10);
+        if (rng() < 0.25) {
+          t.criticalInjuries.push({
+            id: makeEntryId(),
+            kind: 'wound',
+            bodyPart: 'right leg',
+            woundType: 'cypress-root snare gash after chasing marsh wisps',
+            isBlunt: false,
+            isBandaged: false,
+            halfDaysUnbandaged: 0,
+            daysRemaining: 2,
+          });
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: lureLoc,
+            text: `WILL-O'-THE-WISP LURE: Hypnotized by drifting blue marsh-gas lights in the dark, ${t.name} stumbles into submerged cypress snags in ${locLabel(state, lureLoc)} and slices a leg open!`,
+            involvedIds: [t.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: lureLoc,
+            text: `WILL-O'-THE-WISP LURE: Ghostly marsh lights draw ${t.name} off-trail through waist-deep blackwater into ${locLabel(state, lureLoc)}.`,
+            involvedIds: [t.id],
+          });
+        }
+      }
+
+      // Gator-Bait Ambush (cunning tribute tosses meat to lure gators onto a rival!)
+      if (
+        (t.location === 'lake' || t.location === 'field') &&
+        (t.treatedFood >= 1 || t.untreatedFood >= 1) &&
+        (t.int >= 1 || t.morality === 'evil') &&
+        rng() < 0.16
+      ) {
+        const targets = living.filter(
+          (r) => r.alive && r.id !== t.id && r.location === t.location && (!t.teamId || r.teamId !== t.teamId)
+        );
+        if (targets.length > 0) {
+          const vic = pick(targets, rng);
+          if (t.untreatedFood > 0) t.untreatedFood -= 1;
+          else t.treatedFood = Math.max(0, t.treatedFood - 1);
+          if (vic.dex >= 3 || vic.biomeState?.bayouHasSkiff) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: t.location,
+              text: `GATOR-BAIT AMBUSH: ${t.name} flings bloody bait toward ${vic.name}'s camp in ${locLabel(state, t.location)}—a massive bull alligator lunges from the reeds, but ${vic.name} vaults clear just in time!`,
+              involvedIds: [t.id, vic.id],
+            });
+          } else if (rng() < 0.30) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: t.location,
+              text: `GATOR-BAIT AMBUSH! ${t.name} baits a monstrous bayou gator straight into ${vic.name}'s camp in ${locLabel(state, t.location)}, dragging ${vic.name} beneath the blackwater!`,
+              involvedIds: [t.id, vic.id],
+            });
+            killTributeCb(vic, `a bayou alligator lured by ${t.name}`, t.id, logs);
+          } else {
+            vic.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'wound',
+              bodyPart: 'left leg',
+              woundType: 'crushing alligator bite from a gator-bait ambush',
+              isBlunt: false,
+              isBandaged: false,
+              halfDaysUnbandaged: 0,
+              daysRemaining: 3,
+            });
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: t.location,
+              text: `GATOR-BAIT AMBUSH! ${t.name} tosses raw meat near ${vic.name} in ${locLabel(state, t.location)}, drawing a snapping bull gator that clamps onto ${vic.name}'s leg before breaking off!`,
+              involvedIds: [t.id, vic.id],
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // --- 49. SUBTERRANEAN CRYSTAL CAVERN — Darkness/Lantern Tradeoff, Acoustic Resonance, Prismatic Flash, Quartz Caltrops & Spore Harvest ---
+  if (biomeId === 'cavern') {
+    const prevRes = sys.cavernResonance ?? 15;
+    sys.cavernResonance = Math.min(100, prevRes + 4 + Math.floor(rng() * 5));
+
+    // Echoing combat/noise pulls nearby scavengers BEFORE shatter clears cavernEchoSector!
+    if (sys.cavernEchoSector && rng() < 0.60) {
+      const listeners = living.filter(
+        (t) => t.alive && t.location !== sys.cavernEchoSector && (t.courage === 'brave' || t.morality === 'evil' || t.int >= 2)
+      );
+      if (listeners.length > 0) {
+        const stalker = pick(listeners, rng);
+        const dest = sys.cavernEchoSector;
+        stalker.location = dest;
+        logs.push({
+          id: makeEntryId(),
+          category: 'movement',
+          locationId: dest,
+          text: `CAVERN ECHOES: Bouncing tunnel acoustics carry sounds of battle from ${locLabel(state, dest)}, drawing ${stalker.name} toward the commotion!`,
+          involvedIds: [stalker.id],
+        });
+      }
+      sys.cavernEchoSector = null;
+    }
+
+    // Peak Resonance -> Ceiling Quartz Shatter!
+    if ((sys.cavernResonance ?? 0) >= 88) {
+      const shatterLoc = sys.cavernEchoSector ?? pick(OUTER_LOCATIONS, rng);
+      const under = living.filter((t) => t.alive && t.location === shatterLoc);
+      logs.push({
+        id: makeEntryId(),
+        category: 'hazard',
+        locationId: shatterLoc,
+        text: `CRYSTAL RESONANCE SHATTER! Reverberating echoes peak at ${sys.cavernResonance}%—razor-sharp quartz stalactites shear off the ceiling across ${locLabel(state, shatterLoc)}!`,
+        involvedIds: under.map((u) => u.id),
+      });
+      for (const u of under) {
+        if (u.dex >= 2 || rng() < 0.52) continue;
+        if (rng() < 0.30) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: shatterLoc,
+            text: `IMPALED BY QUARTZ! A tumbling spire of crystal crushes ${u.name} in ${locLabel(state, shatterLoc)}!`,
+            involvedIds: [u.id],
+          });
+          killTributeCb(u, 'shattering overhead cavern quartz stalactites', null, logs);
+        } else {
+          u.criticalInjuries.push({
+            id: makeEntryId(),
+            kind: 'wound',
+            bodyPart: 'left arm',
+            woundType: 'razor-sharp crystal shrapnel lacerations',
+            isBlunt: false,
+            isBandaged: false,
+            halfDaysUnbandaged: 0,
+            daysRemaining: 2,
+          });
+        }
+      }
+      sys.cavernResonance = 18;
+      sys.cavernEchoSector = null;
+    }
+
+    for (const t of living) {
+      if (!t.alive) continue;
+      const bs = ensureTributeBiome(t);
+
+      // Scavenge a Bioluminescent Lantern at Quartz Pillar (cornucopia) or Underground River (lake)
+      if (!t.hasGlowLantern && (t.location === 'cornucopia' || t.location === 'lake') && rng() < 0.14) {
+        t.hasGlowLantern = true;
+        bs.cavernLanternDoused = false;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: t.location,
+          text: `BIOLUMINESCENT LANTERN SCAVENGED: ${t.name} pries a glowing cave-crystal Lantern from a luminous seam in ${locLabel(state, t.location)}, banishing pitch darkness!`,
+          involvedIds: [t.id],
+        });
+      }
+
+      bs.cavernInDarkness = !t.hasGlowLantern;
+
+      // Lantern Douse toggle or Glowing Crystal Decoy toss
+      if (t.hasGlowLantern) {
+        if (!bs.cavernLanternDoused && t.int >= 2 && rng() < 0.14) {
+          const decoyDest = pick(OUTER_LOCATIONS.filter((l) => l !== t.location), rng);
+          const dupes = living.filter(
+            (r) => r.alive && r.id !== t.id && r.location !== decoyDest && (!t.teamId || r.teamId !== t.teamId)
+          );
+          if (dupes.length > 0) {
+            const lured = pick(dupes, rng);
+            lured.location = decoyDest;
+            logs.push({
+              id: makeEntryId(),
+              category: 'movement',
+              locationId: decoyDest,
+              text: `GLOWING CRYSTAL DECOY: ${t.name} chips a bright phosphor shard off ${t.name}'s lantern and skims it down a side shaft into ${locLabel(state, decoyDest)}, luring ${lured.name} onto a false trail!`,
+              involvedIds: [t.id, lured.id],
+            });
+          }
+        } else if (!bs.cavernLanternDoused && (t.courage === 'cowardly' || t.int >= 2) && rng() < 0.20) {
+          bs.cavernLanternDoused = true;
+          logs.push({
+            id: makeEntryId(),
+            category: 'movement',
+            locationId: t.location,
+            text: `LANTERN DOUSED: ${t.name} shutters ${t.name}'s Bioluminescent Lantern, vanishing into the pitch-black stalagmites to avoid giving away position.`,
+            involvedIds: [t.id],
+          });
+        } else if (bs.cavernLanternDoused && rng() < 0.35) {
+          bs.cavernLanternDoused = false;
+        }
+      }
+
+      // Prismatic Flash-Blind setup (INT >= 1 with lit lantern near quartz spires)
+      if (t.hasGlowLantern && !bs.cavernLanternDoused && !bs.cavernFlashBlindReady && t.int >= 1 && rng() < 0.24) {
+        bs.cavernFlashBlindReady = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          locationId: t.location,
+          text: `PRISMATIC REFRACTION: ${t.name} angles a Bioluminescent Lantern against faceted quartz mirrors in ${locLabel(state, t.location)}, priming a dazzling Prismatic Flash-Blind (+1.4 opening strike)!`,
+          involvedIds: [t.id],
+        });
+      }
+
+      // Rig Quartz Caltrops in Stalagmite Labyrinth or current tunnel
+      if (!bs.cavernCaltropsLoc && t.int >= 1 && rng() < 0.18) {
+        bs.cavernCaltropsLoc = t.location;
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          locationId: t.location,
+          text: `QUARTZ CALTROPS: ${t.name} scatters needle-sharp crystal splinters across a dark tunnel chokepoint in ${locLabel(state, t.location)} (wounds incoming foes pre-combat).`,
+          involvedIds: [t.id],
+        });
+      }
+
+      // Bioluminescent Spore Harvest in Fungus Grove (field)
+      if (t.location === 'field' && rng() < 0.32) {
+        if (t.criticalInjuries.length > 0 || t.hunger >= 2) {
+          t.hunger = Math.max(0, t.hunger - 2);
+          if (t.criticalInjuries.length > 0) t.criticalInjuries.shift();
+          logs.push({
+            id: makeEntryId(),
+            category: 'medical',
+            locationId: 'field',
+            text: `LUMINOUS HEALING SPORES: ${t.name} harvests glowing blue mycelia in ${locLabel(state, 'field')}, soothing wounds and banishing hunger!`,
+            involvedIds: [t.id],
+          });
+        } else if ((bs.cavernSporeBombs ?? 0) < 2) {
+          bs.cavernSporeBombs = (bs.cavernSporeBombs ?? 0) + 1;
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            locationId: 'field',
+            text: `HALLUCINOGENIC SPORE-BOMB: ${t.name} seals violet psychoactive cave spores inside a brittle fungal sac (Spore-Bombs x${bs.cavernSporeBombs}) to throw mid-combat!`,
+            involvedIds: [t.id],
+          });
+        }
+      }
+    }
+  }
+
+  // --- 50. HIGH-ALTITUDE ALPINE PEAKS — Hypoxia/Acclimatization, Oxygen Canisters, Avalanche Risk, Ridge High-Ground & Whiteout Ice-Caves ---
+  if (biomeId === 'alpine') {
+    const isBlizzard = Boolean(state.isThunderstormPhase || state.isFoggy);
+    sys.alpineWhiteoutActive = isBlizzard || rng() < 0.28;
+    const prevRisk = sys.alpineAvalancheRisk ?? 20;
+    sys.alpineAvalancheRisk = Math.min(100, prevRisk + (sys.alpineWhiteoutActive ? 18 : 9));
+    sys.alpineIceCaveLoc = sys.alpineWhiteoutActive ? pick(['forest', 'field'] as LocationId[], rng) : null;
+
+    // Whiteout Ice-Cave Forced Shelter (pulls nearby Wind Ridge tributes into shared ice-cave!)
+    if (sys.alpineWhiteoutActive && sys.alpineIceCaveLoc && rng() < 0.45) {
+      const exposed = living.filter((t) => t.alive && (t.location === 'field' || t.location === 'cornucopia'));
+      if (exposed.length >= 2) {
+        const sheltered = exposed.slice(0, Math.min(3, exposed.length));
+        for (const s of sheltered) s.location = sys.alpineIceCaveLoc;
+        logs.push({
+          id: makeEntryId(),
+          category: 'weather',
+          locationId: sys.alpineIceCaveLoc,
+          text: `WHITEOUT ICE-CAVE SHELTER: Howling ridge windchill snuffs out fires and forces ${sheltered.map((s) => s.name).join(', ')} into the same narrow ice-cave in ${locLabel(state, sys.alpineIceCaveLoc)}!`,
+          involvedIds: sheltered.map((s) => s.id),
+        });
+      }
+    }
+
+    // Triggered Controlled Avalanche (INT >= 2 or Climbing Crampons when risk >= 55%)
+    if ((sys.alpineAvalancheRisk ?? 0) >= 55 && rng() < 0.42) {
+      const triggers = living.filter(
+        (t) => t.alive && (t.int >= 2 || t.hasClimbingCrampons) && (t.location === 'field' || t.location === 'cornucopia')
+      );
+      const lowerTargets = living.filter((t) => t.alive && (t.location === 'forest' || t.location === 'lake'));
+      if (triggers.length > 0 && lowerTargets.length > 0) {
+        const saboteur = pick(triggers, rng);
+        const victims = lowerTargets.filter((v) => !saboteur.teamId || v.teamId !== saboteur.teamId);
+        if (victims.length > 0) {
+          const hit = pick(victims, rng);
+          sys.alpineAvalancheRisk = 20;
+          const ropeRescuer = hit.teamId
+            ? living.find(
+                (a) =>
+                  a.alive &&
+                  a.id !== hit.id &&
+                  a.teamId === hit.teamId &&
+                  a.location === hit.location &&
+                  a.biomeState?.alpineHasRopeAnchor
+              )
+            : undefined;
+          if (hit.hasClimbingCrampons || hit.biomeState?.alpineHasRopeAnchor) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: hit.location,
+              text: `TRIGGERED AVALANCHE! ${saboteur.name} dislodges an unstable snow cornice above ${locLabel(state, hit.location)}, sending a roaring wall of snow down—but ${hit.name}'s Crampons & Rope Anchor hold fast!`,
+              involvedIds: [saboteur.id, hit.id],
+            });
+          } else if (ropeRescuer) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: hit.location,
+              text: `ROPE ANCHOR TEAM RESCUE! ${saboteur.name} triggers a roaring avalanche into ${locLabel(state, hit.location)}, but ${ropeRescuer.name} belays ${hit.name} on an anchored climbing rope, hauling ${hit.name} above the snowslide!`,
+              involvedIds: [saboteur.id, ropeRescuer.id, hit.id],
+            });
+          } else if (rng() < 0.34) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: hit.location,
+              text: `TRIGGERED AVALANCHE! ${saboteur.name} deliberately sets off a thundering avalanche from the upper ridge, burying ${hit.name} beneath tons of crushing snow in ${locLabel(state, hit.location)}!`,
+              involvedIds: [saboteur.id, hit.id],
+            });
+            killTributeCb(hit, `a controlled avalanche triggered by ${saboteur.name}`, saboteur.id, logs);
+          } else {
+            hit.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'wound',
+              bodyPart: 'stomach',
+              woundType: 'crushed ribs from a triggered alpine avalanche',
+              isBlunt: true,
+              isBandaged: false,
+              halfDaysUnbandaged: 0,
+              daysRemaining: 2,
+            });
+            const scatterLoc = pick(ALL_LOCATIONS.filter((l) => l !== hit.location), rng);
+            hit.location = scatterLoc;
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: scatterLoc,
+              text: `TRIGGERED AVALANCHE! ${saboteur.name} drops an unstable snowpack onto ${hit.name}, battering and sweeping ${hit.name} downslope into ${locLabel(state, scatterLoc)}!`,
+              involvedIds: [saboteur.id, hit.id],
+            });
+          }
+        }
+      }
+    }
+
+    for (const t of living) {
+      if (!t.alive) continue;
+      const bs = ensureTributeBiome(t);
+      if ((bs.alpineOxygenBoostTurns ?? 0) > 0) {
+        bs.alpineOxygenBoostTurns = Math.max(0, (bs.alpineOxygenBoostTurns ?? 1) - 1);
+      }
+
+      // Hypoxia / Altitude Acclimatization on high sectors (trimmed hypoxia tick rate)
+      const isHighAltitude = t.location === 'cornucopia' || t.location === 'field';
+      if (isHighAltitude) {
+        if (!bs.alpineAcclimatized) {
+          bs.alpineAcclimProgress = (bs.alpineAcclimProgress ?? 0) + (t.str >= 2 || t.courage === 'brave' ? 2 : 1);
+          if (bs.alpineAcclimProgress >= 4) {
+            bs.alpineAcclimatized = true;
+            bs.alpineHypoxia = 0;
+            logs.push({
+              id: makeEntryId(),
+              category: 'medical',
+              locationId: t.location,
+              text: `ALTITUDE ACCLIMATIZED: ${t.name}'s lungs adapt to the thin mountain air atop ${locLabel(state, t.location)}, permanently shrugging off Hypoxia!`,
+              involvedIds: [t.id],
+            });
+          } else if (rng() < 0.28) {
+            bs.alpineHypoxia = Math.min(3, (bs.alpineHypoxia ?? 0) + 1);
+            if ((bs.alpineOxygenCanisters ?? 0) > 0) {
+              bs.alpineOxygenCanisters = Math.max(0, (bs.alpineOxygenCanisters ?? 1) - 1);
+              bs.alpineHypoxia = 0;
+              bs.alpineOxygenBoostTurns = 2;
+              logs.push({
+                id: makeEntryId(),
+                category: 'medical',
+                locationId: t.location,
+                text: `OXYGEN CANISTER USED: ${t.name} cracks a pressurized Oxygen Canister on ${locLabel(state, t.location)}, instantly clearing Hypoxia and surging with crisp mountain stamina (+1.5 combat)!`,
+                involvedIds: [t.id],
+              });
+            } else if (bs.alpineHypoxia === 1) {
+              logs.push({
+                id: makeEntryId(),
+                category: 'medical',
+                locationId: t.location,
+                text: `ALTITUDE HYPOXIA: Thin freezing air on ${locLabel(state, t.location)} leaves ${t.name} dizzy and breathless (Hypoxia Lv.1, -0.7 combat until acclimatized or descending).`,
+                involvedIds: [t.id],
+              });
+            }
+          }
+        }
+      } else if ((bs.alpineHypoxia ?? 0) > 0) {
+        bs.alpineHypoxia = Math.max(0, (bs.alpineHypoxia ?? 1) - 1);
+      }
+
+      // Scavenge Oxygen Canister or rig Rope Anchor & High-Ground Ledge
+      if ((bs.alpineOxygenCanisters ?? 0) === 0 && t.location === 'cornucopia' && rng() < 0.22) {
+        bs.alpineOxygenCanisters = 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: 'cornucopia',
+          text: `OXYGEN CANISTER FOUND: ${t.name} salvages a pressurized mountaineering Oxygen Canister from a supply crate at ${locLabel(state, 'cornucopia')}!`,
+          involvedIds: [t.id],
+        });
+      }
+      if (!bs.alpineHasRopeAnchor && (t.hasClimbingCrampons || t.int >= 1) && rng() < 0.18) {
+        bs.alpineHasRopeAnchor = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: t.location,
+          text: `ROPE ANCHOR RIGGED: ${t.name} drives iron pitons and alpine climbing rope into a harness, guarding against cliff falls and unlocking ridge shortcuts!`,
+          involvedIds: [t.id],
+        });
+      }
+      // Active Rope-Anchor Ridge Shortcut movement (reposition rapidly across cliffs to safer or vantage sectors)
+      if (bs.alpineHasRopeAnchor && !state.finalEventOccurred && rng() < 0.14) {
+        const shortcutDest: LocationId =
+          t.location === 'lake' || t.location === 'forest'
+            ? 'field'
+            : (bs.alpineHypoxia ?? 0) > 0
+            ? 'lake'
+            : 'forest';
+        if (shortcutDest !== t.location) {
+          t.location = shortcutDest;
+          bs.alpineHighGround = shortcutDest === 'field' || shortcutDest === 'forest';
+          logs.push({
+            id: makeEntryId(),
+            category: 'movement',
+            locationId: shortcutDest,
+            text: `RIDGE SHORTCUT: Clipping ${t.name}'s Rope Anchor across a sheer granite drop, ${t.name} rappels rapidly into ${locLabel(state, shortcutDest)} ahead of ground patrols!`,
+            involvedIds: [t.id],
+          });
+        }
+      }
+      if ((t.location === 'forest' || t.location === 'field') && !bs.alpineHighGround && (t.hasClimbingCrampons || bs.alpineHasRopeAnchor || t.dex >= 2) && rng() < 0.16) {
+        bs.alpineHighGround = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'movement',
+          locationId: t.location,
+          text: `RIDGE HIGH-GROUND: ${t.name} climbs onto a sheer granite ledge overlooking ${locLabel(state, t.location)} (+1.3 combat advantage & drop-off leverage).`,
+          involvedIds: [t.id],
+        });
+      } else if (t.location !== 'forest' && t.location !== 'field') {
+        bs.alpineHighGround = false;
+      }
+    }
+  }
+
+  // --- 51. GOLDEN SAVANNA — Drought & Watering Hole Truces/Snaps, Tallgrass Stalking, Spreading Brushfires, Migrating Herds & Vultures/Hyenas ---
+  if (biomeId === 'savanna') {
+    const isHeat = Boolean(state.isHeatwaveDay);
+    const isRain = Boolean(state.isThunderstormPhase);
+    const prevPool = sys.savannaWaterHoleLevel ?? 85;
+    sys.savannaWaterHoleLevel = isRain
+      ? Math.min(100, prevPool + 30)
+      : Math.max(15, prevPool - (isHeat ? 14 : 7));
+
+    // Migrate Megafauna Herd across outer sectors
+    sys.savannaHerdLoc = pick(OUTER_LOCATIONS, rng);
+
+    // Spreading Brushfire continuation (can jump across dry sectors and burn/kill trapped tributes!)
+    if (sys.savannaBrushfireLoc && !isRain) {
+      const fireLoc = sys.savannaBrushfireLoc;
+      const trapped = living.filter((t) => t.alive && t.location === fireLoc);
+      if (trapped.length > 0 && rng() < 0.65) {
+        const victim = pick(trapped, rng);
+        if (victim.biomeState) victim.biomeState.savannaStalking = false;
+        if ((victim.dex <= 1 || victim.criticalInjuries.length > 0) && rng() < 0.36) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: fireLoc,
+            text: `RAGING SAVANNA WILDFIRE! Shifting trade winds whip the brushfire in ${locLabel(state, fireLoc)} into a towering inferno that overtakes and consumes ${victim.name}!`,
+            involvedIds: [victim.id],
+          });
+          killTributeCb(victim, 'a roaring wind-driven savanna brushfire', null, logs);
+        } else {
+          const safeDest = pick(ALL_LOCATIONS.filter((l) => l !== fireLoc), rng);
+          victim.location = safeDest;
+          victim.criticalInjuries.push({
+            id: makeEntryId(),
+            kind: 'wound',
+            bodyPart: 'left arm',
+            woundType: 'blistering savanna wildfire burns',
+            isBlunt: false,
+            isBandaged: false,
+            halfDaysUnbandaged: 0,
+            daysRemaining: 2,
+          });
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: safeDest,
+            text: `SPREADING BRUSHFIRE: Choking smoke and leaping sparks force ${victim.name} out of ${locLabel(state, fireLoc)} into ${locLabel(state, safeDest)} with blistering burns!`,
+            involvedIds: [victim.id],
+          });
+        }
+      }
+      if (rng() < 0.48) {
+        const nextBurn: LocationId = fireLoc === 'field' ? 'forest' : 'field';
+        sys.savannaBrushfireLoc = nextBurn;
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: nextBurn,
+          text: `BRUSHFIRE SPREADS! Dry gale winds carry glowing embers straight into ${locLabel(state, nextBurn)}, igniting another wall of golden flames!`,
+        });
+      } else {
+        sys.savannaBrushfireLoc = null;
+      }
+    } else if (isRain) {
+      sys.savannaBrushfireLoc = null;
+    }
+
+    // Circling Vultures tip off nearby scavengers AND draw hungry Spotted Hyenas!
+    if (sys.savannaVultureLoc && rng() < 0.62) {
+      const vLoc = sys.savannaVultureLoc;
+      const scavengers = living.filter((t) => t.alive && t.location !== vLoc);
+      let drawnScav: TributeState | null = null;
+      if (scavengers.length > 0) {
+        drawnScav = pick(scavengers, rng);
+        drawnScav.location = vLoc;
+        logs.push({
+          id: makeEntryId(),
+          category: 'movement',
+          locationId: vLoc,
+          text: `CIRCLING VULTURES: Spotting a wheeling funnel of vultures spiraling above ${locLabel(state, vLoc)}, ${drawnScav.name} heads straight there to scavenge the fallen's supplies!`,
+          involvedIds: [drawnScav.id],
+        });
+      }
+      // Hyena pack drawn by the same circling vultures!
+      const atCarcass = living.filter((t) => t.alive && t.location === vLoc);
+      if (atCarcass.length > 0 && rng() < 0.50) {
+        const prey = drawnScav && drawnScav.alive ? drawnScav : pick(atCarcass, rng);
+        if (prey.str >= 2 || prey.dex >= 3) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: vLoc,
+            text: `HYENA SCAVENGER CLASH: A cackling pack of Spotted Hyenas charges in beneath the circling vultures in ${locLabel(state, vLoc)}, but ${prey.name} beats them back and keeps the loot!`,
+            involvedIds: [prey.id],
+          });
+        } else if (rng() < 0.34) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: vLoc,
+            text: `HYENA PACK AMBUSH! Drawn by the circling vultures over ${locLabel(state, vLoc)}, a ferocious pack of Spotted Hyenas surrounds and tears down ${prey.name}!`,
+            involvedIds: [prey.id],
+          });
+          killTributeCb(prey, 'a pack of scavenging spotted hyenas drawn by circling vultures', null, logs);
+        } else {
+          prey.criticalInjuries.push({
+            id: makeEntryId(),
+            kind: 'wound',
+            bodyPart: 'right leg',
+            woundType: 'crushing hyena-pack bite wounds',
+            isBlunt: false,
+            isBandaged: false,
+            halfDaysUnbandaged: 0,
+            daysRemaining: 2,
+          });
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: vLoc,
+            text: `HYENA PACK CLASH: Cackling Spotted Hyenas burst into ${locLabel(state, vLoc)} beneath the vultures, mauling ${prey.name}'s leg before ${prey.name} breaks free!`,
+            involvedIds: [prey.id],
+          });
+        }
+      }
+      sys.savannaVultureLoc = null;
+    }
+
+    // Shrinking Watering Hole Truce, Ambush Snap, or Predator Crash!
+    const atWaterHole = living.filter((t) => t.alive && t.location === 'lake');
+    if (atWaterHole.length >= 2 && (sys.savannaWaterHoleLevel ?? 85) <= 72 && rng() < 0.48) {
+      const a = atWaterHole[0];
+      const b = atWaterHole.find((x) => !a.teamId || x.teamId !== a.teamId);
+      if (b) {
+        const roll = rng();
+        const ruthless = a.morality === 'evil' ? a : b.morality === 'evil' ? b : null;
+        if (ruthless && roll < 0.32) {
+          const target = ruthless.id === a.id ? b : a;
+          ruthless.thirst = 0;
+          if (rng() < 0.32 && target.dex <= 1) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: 'lake',
+              text: `WATERING HOLE BETRAYAL! Feigning an uneasy truce at the shrinking ${locLabel(state, 'lake')}, ${ruthless.name} lunges while ${target.name} kneels to drink and slays ${target.name} on the mudbank!`,
+              involvedIds: [ruthless.id, target.id],
+            });
+            killTributeCb(target, `ambushed during a watering hole truce by ${ruthless.name}`, ruthless.id, logs);
+          } else {
+            target.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'wound',
+              bodyPart: 'left arm',
+              woundType: 'treacherous watering-hole ambush slash',
+              isBlunt: false,
+              isBandaged: false,
+              halfDaysUnbandaged: 0,
+              daysRemaining: 2,
+            });
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: 'lake',
+              text: `WATERING HOLE TRUCE SHATTERED! ${ruthless.name} breaks the silent ceasefire at ${locLabel(state, 'lake')}, slashing ${target.name} across the bank before ${target.name} scrambles back!`,
+              involvedIds: [ruthless.id, target.id],
+            });
+          }
+        } else if (roll < 0.56) {
+          const target = rng() < 0.5 ? a : b;
+          const beast = rng() < 0.5 ? 'Nile Crocodile' : 'Savanna Lioness';
+          if (target.dex <= 1 && rng() < 0.36) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: 'lake',
+              text: `WATERING HOLE PREDATOR CRASH! A massive ${beast} erupts from the reeds during the tense standoff at ${locLabel(state, 'lake')}, dragging ${target.name} down in a spray of mud!`,
+              involvedIds: [a.id, b.id],
+            });
+            killTributeCb(target, `a ${beast.toLowerCase()} ambushing the shrinking watering hole`, null, logs);
+          } else {
+            target.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'wound',
+              bodyPart: 'right leg',
+              woundType: `savage ${beast.toLowerCase()} mauling at the watering hole`,
+              isBlunt: false,
+              isBandaged: false,
+              halfDaysUnbandaged: 0,
+              daysRemaining: 2,
+            });
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: 'lake',
+              text: `WATERING HOLE PREDATOR CRASH! A lurking ${beast} shatters the fragile truce between ${a.name} and ${b.name} at ${locLabel(state, 'lake')}, mauling ${target.name} as both scatter!`,
+              involvedIds: [a.id, b.id],
+            });
+          }
+        } else {
+          a.thirst = 0;
+          b.thirst = 0;
+          logs.push({
+            id: makeEntryId(),
+            category: 'social',
+            locationId: 'lake',
+            text: `WATERING HOLE TRUCE: With ${locLabel(state, 'lake')} shrinking to ${sys.savannaWaterHoleLevel}%, ${a.name} and ${b.name} hold an uneasy weapon-drawn standoff while drinking from opposite banks before backing away.`,
+            involvedIds: [a.id, b.id],
+          });
+        }
+      }
+    }
+
+    // Migrating Herd hunting windfall
+    if (sys.savannaHerdLoc) {
+      const hunters = living.filter((t) => t.alive && t.location === sys.savannaHerdLoc);
+      if (hunters.length > 0 && rng() < 0.36) {
+        const h = pick(hunters, rng);
+        h.treatedFood = Math.min(15, h.treatedFood + 3);
+        h.hunger = 0;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: sys.savannaHerdLoc,
+          text: `MIGRATING HERD HUNT: A thundering herd of wildebeest and zebra sweeps through ${locLabel(state, sys.savannaHerdLoc)}—${h.name} brings down a straggler for rich savanna rations!`,
+          involvedIds: [h.id],
+        });
+      }
+    }
+
+    for (const t of living) {
+      if (!t.alive) continue;
+      const bs = ensureTributeBiome(t);
+      if ((bs.savannaScoutedTurns ?? 0) > 0) {
+        bs.savannaScoutedTurns = Math.max(0, (bs.savannaScoutedTurns ?? 1) - 1);
+      }
+
+      // Tallgrass Stalking in Tallgrass Plains (field)
+      if (t.location === 'field' && (t.hasAcaciaCloak || t.dex >= 2) && !bs.savannaStalking && rng() < 0.32) {
+        bs.savannaStalking = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'movement',
+          locationId: 'field',
+          text: `TALLGRASS STALK: Vanishing low into the golden reeds of ${locLabel(state, 'field')}, ${t.name} lies silently in wait (+1.3 ambush combat & stealth vantage).`,
+          involvedIds: [t.id],
+        });
+      } else if (t.location !== 'field') {
+        bs.savannaStalking = false;
+      }
+
+      // Wind-Driven Brushfire Ignition (ruthless or clever tributes flush or burn rivals out of Tallgrass!)
+      if (
+        t.location === 'field' &&
+        !sys.savannaBrushfireLoc &&
+        (t.morality === 'evil' || t.int >= 2) &&
+        rng() < 0.22
+      ) {
+        const rivalsInGrass = living.filter(
+          (r) => r.alive && r.id !== t.id && r.location === 'field' && (!t.teamId || r.teamId !== t.teamId)
+        );
+        if (rivalsInGrass.length > 0) {
+          sys.savannaBrushfireLoc = 'field';
+          const flushed = pick(rivalsInGrass, rng);
+          if (flushed.biomeState) flushed.biomeState.savannaStalking = false;
+          if (flushed.dex <= 0 && rng() < 0.38) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: 'field',
+              text: `WIND-DRIVEN BRUSHFIRE! ${t.name} sparks the dry tallgrass upwind in ${locLabel(state, 'field')}, trapping ${flushed.name} inside a roaring wall of golden flame!`,
+              involvedIds: [t.id, flushed.id],
+            });
+            killTributeCb(flushed, `a wind-driven savanna brushfire ignited by ${t.name}`, t.id, logs);
+          } else {
+            const fleeLoc = pick(['forest', 'lake'] as LocationId[], rng);
+            flushed.location = fleeLoc;
+            flushed.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'wound',
+              bodyPart: 'right arm',
+              woundType: 'scorched brushfire burns',
+              isBlunt: false,
+              isBandaged: false,
+              halfDaysUnbandaged: 0,
+              daysRemaining: 2,
+            });
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: 'field',
+              text: `WIND-DRIVEN BRUSHFIRE! ${t.name} sparks the dry tallgrass upwind in ${locLabel(state, 'field')}, sending a roaring wall of flame that scorches and flushes ${flushed.name} out of cover toward ${locLabel(state, fleeLoc)}!`,
+              involvedIds: [t.id, flushed.id],
+            });
+          }
+        }
+      }
+
+      // Sunstone Outcrop Scouting (with cooldown + active tactical steering toward herds/water or away from fires!)
+      if ((t.location === 'cornucopia' || t.location === 'forest') && (bs.savannaScoutedTurns ?? 0) === 0 && rng() < 0.08) {
+        bs.savannaScoutedTurns = 4;
+        const steerTarget: LocationId | null =
+          !state.finalEventOccurred && t.thirst >= 2
+            ? 'lake'
+            : !state.finalEventOccurred && sys.savannaHerdLoc && sys.savannaHerdLoc !== sys.savannaBrushfireLoc
+            ? sys.savannaHerdLoc
+            : null;
+        if (steerTarget && steerTarget !== t.location && rng() < 0.6) {
+          t.location = steerTarget;
+          logs.push({
+            id: makeEntryId(),
+            category: 'movement',
+            locationId: steerTarget,
+            text: `SUNSTONE OUTCROP SCOUTING: Surveying the plains from the red rock ledges, ${t.name} spots clear ground and steers straight toward ${locLabel(state, steerTarget)} (+0.9 tactical combat).`,
+            involvedIds: [t.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'movement',
+            locationId: t.location,
+            text: `SUNSTONE OUTCROP SCOUTING: Climbing high atop the red rock ledges of ${locLabel(state, t.location)}, ${t.name} surveys rival movements across the golden plains (+0.9 tactical combat).`,
+            involvedIds: [t.id],
+          });
+        }
+      }
+      if (t.location === 'forest' && (t.thirst >= 1 || (sys.savannaWaterHoleLevel ?? 85) <= 50) && !bs.savannaBaobabTapped && rng() < 0.28) {
+        bs.savannaBaobabTapped = true;
+        t.treatedWater = Math.min(2, +(t.treatedWater + 1).toFixed(1));
+        t.thirst = 0;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: 'forest',
+          text: `BAOBAB WATER TAP: During the dry heat, ${t.name} carves into a swollen baobab trunk in ${locLabel(state, 'forest')}, tapping gallons of cool stored rainwater!`,
+          involvedIds: [t.id],
+        });
+      }
+    }
+  }
+
   // Refresh tags for all tributes
   for (const id of state.tributeOrder) {
     const t = state.tributes[id];
@@ -4731,6 +6070,108 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
       }
     }
     bannerDetail = rExtras.join(' · ');
+  }
+
+  if (biomeId === 'volcano') {
+    const press = Math.min(100, Math.max(0, Math.round(sys?.volcanoMagmaPressure ?? 25)));
+    meterLabel = 'Magma Pressure';
+    meterPct = press;
+    meterTone = press >= 75 ? 'danger' : press >= 50 ? 'warn' : 'ok';
+    bannerTitle = `Volcanic Caldera · Magma Pressure: ${press}%`;
+    const vExtras: string[] = [];
+    if (sys?.volcanoActiveLavaLoc) {
+      vExtras.push(`Lava Fissure: ${locLabel(state, sys.volcanoActiveLavaLoc)}`);
+      pushSectorBadge(sys.volcanoActiveLavaLoc, 'ACTIVE LAVA', 'danger');
+    }
+    if (sys?.volcanoSulfurLoc) {
+      vExtras.push(`Sulfur Pocket: ${locLabel(state, sys.volcanoSulfurLoc)}`);
+      pushSectorBadge(sys.volcanoSulfurLoc, 'SULFUR GAS', 'warn');
+    }
+    pushSectorBadge('lake', 'THERMAL SPRINGS', 'info');
+    bannerDetail = vExtras.join(' · ') || 'Temper blades over vents and watch caldera pressure.';
+  }
+
+  if (biomeId === 'bayou') {
+    const water = Math.min(100, Math.max(0, Math.round(sys?.bayouWaterTable ?? 40)));
+    meterLabel = 'Bayou Water Level';
+    meterPct = water;
+    meterTone = water >= 75 ? 'danger' : water >= 55 ? 'warn' : 'ok';
+    bannerTitle = `Flooded Bayou · Water Table: ${water}%`;
+    const bExtras: string[] = [];
+    if (sys?.bayouWispLoc) {
+      bExtras.push(`Wisps: ${locLabel(state, sys.bayouWispLoc)}`);
+      pushSectorBadge(sys.bayouWispLoc, 'MARSH WISPS', 'magic');
+    }
+    if (sys?.bayouMarshGasLoc) {
+      bExtras.push(`Marsh Gas: ${locLabel(state, sys.bayouMarshGasLoc)}`);
+      pushSectorBadge(sys.bayouMarshGasLoc, 'FLAMMABLE GAS', 'warn');
+    }
+    bannerDetail = bExtras.join(' · ') || 'Build Dugout Skiffs to evade mud bogging and gators.';
+  }
+
+  if (biomeId === 'cavern') {
+    const res = Math.min(100, Math.max(0, Math.round(sys?.cavernResonance ?? 15)));
+    meterLabel = 'Crystal Resonance';
+    meterPct = res;
+    meterTone = res >= 75 ? 'danger' : res >= 50 ? 'warn' : 'ok';
+    bannerTitle = `Subterranean Crystal Cavern · Resonance: ${res}%`;
+    const cExtras: string[] = [];
+    if (sys?.cavernEchoSector) {
+      cExtras.push(`Echoes: ${locLabel(state, sys.cavernEchoSector)}`);
+      pushSectorBadge(sys.cavernEchoSector, 'LOUD ECHOES', 'warn');
+    }
+    pushSectorBadge('field', 'BIOLUM SPORES', 'magic');
+    bannerDetail = cExtras.join(' · ') || 'Lantern light aids sight but exposes position in the dark.';
+  }
+
+  if (biomeId === 'alpine') {
+    const risk = Math.min(100, Math.max(0, Math.round(sys?.alpineAvalancheRisk ?? 20)));
+    meterLabel = 'Avalanche Risk';
+    meterPct = risk;
+    meterTone = risk >= 70 ? 'danger' : risk >= 45 ? 'warn' : 'ok';
+    bannerTitle = `Alpine Peaks · Avalanche Risk: ${risk}%${sys?.alpineWhiteoutActive ? ' (WHITEOUT)' : ''}`;
+    const aExtras: string[] = [];
+    if (sys?.alpineIceCaveLoc) {
+      aExtras.push(`Ice-Cave Shelter: ${locLabel(state, sys.alpineIceCaveLoc)}`);
+      pushSectorBadge(sys.alpineIceCaveLoc, 'ICE-CAVE SHELTER', 'info');
+    }
+    pushSectorBadge('field', 'HIGH ALTITUDE', 'warn');
+    pushSectorBadge('cornucopia', 'THIN AIR', 'warn');
+    bannerDetail = aExtras.join(' · ') || 'Acclimatize to thin air or carry Oxygen Canisters.';
+  }
+
+  if (biomeId === 'savanna') {
+    const pool = Math.min(100, Math.max(0, Math.round(sys?.savannaWaterHoleLevel ?? 85)));
+    meterLabel = 'Watering Hole';
+    meterPct = pool;
+    meterTone = pool <= 30 ? 'danger' : pool <= 55 ? 'warn' : 'ok';
+    bannerTitle = `Golden Savanna · Watering Hole: ${pool}%`;
+    const sExtras: string[] = [];
+    if (sys?.savannaHerdLoc) {
+      sExtras.push(`Herd: ${locLabel(state, sys.savannaHerdLoc)}`);
+      entities.push({
+        id: 'savanna_herd',
+        name: 'Migrating Herd',
+        location: sys.savannaHerdLoc,
+        colorHex: '#F59E0B',
+        icon: 'beast',
+        detail: 'Wildebeest & Zebra Herd',
+      });
+      pushSectorBadge(sys.savannaHerdLoc, 'MIGRATING HERD', 'info');
+    }
+    if (sys?.savannaVultureLoc) {
+      sExtras.push(`Vultures: ${locLabel(state, sys.savannaVultureLoc)}`);
+      pushSectorBadge(sys.savannaVultureLoc, 'CIRCLING VULTURES', 'warn');
+    }
+    if (sys?.savannaBrushfireLoc) {
+      sExtras.push(`Brushfire: ${locLabel(state, sys.savannaBrushfireLoc)}`);
+      pushSectorBadge(sys.savannaBrushfireLoc, 'BRUSHFIRE', 'danger');
+    }
+    bannerDetail = sExtras.join(' · ') || 'Watch for watering hole truces and tallgrass ambushes.';
+  }
+
+  if (biomeId === 'tropical_island' && sys?.islandSponsorBeaconLoc) {
+    pushSectorBadge(sys.islandSponsorBeaconLoc, 'FLARE BEACON', 'magic');
   }
 
   if (!bannerTitle && entities.length === 0 && Object.keys(sectorOverlays).length === 0) {

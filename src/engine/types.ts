@@ -597,6 +597,10 @@ export interface TributeState {
   thingExposedHow?: string | null;
   thingFinalStatus?: 'won' | 'slain' | 'escaped' | 'alive_unexposed' | 'died_unexposed';
   arcticSuspicion?: number;
+  /** Outpost 31 directed suspicion: map of accuserId -> suspicion score held toward this tribute */
+  arcticSuspicionBy?: Record<string, number>;
+  /** Count of solo trips / leaving-group incidents that raise Outpost 31 suspicion */
+  arcticSoloActions?: number;
   /** Outpost 31 Blood-Test Ledger: day number until which this tribute is verified human */
   arcticClearedUntilDay?: number;
   /** Outpost 31 Quarantine: remaining phases this suspect is tied up / locked in quarantine */
@@ -1040,6 +1044,40 @@ export interface BiomeTributeState {
   ruinsTripwireSet?: boolean;
   ruinsTripwireLoc?: LocationId | null;
   ruinsVaultGearBonus?: boolean;
+  // Volcanic Caldera
+  volcanoSuperheatedTurns?: number; // temporary tempered weapon buff
+  volcanoHasAshRespirator?: boolean;
+  volcanoSulfurChokedTurns?: number;
+  volcanoObsidianDurability?: number; // chips after heavy combat unless re-knapped
+  // Flooded Bayou
+  bayouHasSkiff?: boolean; // dugout skiff / pole-raft
+  bayouSwampFeverTurns?: number;
+  bayouInMossBlind?: boolean; // Spanish-moss canopy blind
+  bayouBoggedDown?: boolean; // heavy armor penalty in sinking marsh
+  // Subterranean Crystal Cavern
+  cavernLanternDoused?: boolean; // intentionally doused lantern to hide in pitch-black
+  cavernInDarkness?: boolean; // no lit lantern in pitch-black cavern
+  cavernSporeBombs?: number; // hallucinogenic spore bombs
+  cavernCaltropsLoc?: LocationId | null; // quartz caltrops rigged at chokepoint
+  cavernFlashBlindReady?: boolean; // prismatic refraction opening strike
+  // High-Altitude Alpine Peaks
+  alpineHypoxia?: number; // 0..3 altitude fatigue stacks
+  alpineAcclimatized?: boolean;
+  alpineAcclimProgress?: number; // phases spent at high altitude
+  alpineOxygenCanisters?: number;
+  alpineOxygenBoostTurns?: number;
+  alpineHasRopeAnchor?: boolean;
+  alpineHighGround?: boolean;
+  // Golden Savanna
+  savannaStalking?: boolean; // crouched in tallgrass plains
+  savannaScoutedTurns?: number; // climbed Sunstone Mesa / baobab lookout
+  savannaBaobabTapped?: boolean;
+  // Tropical Island Paradise (expanded)
+  islandHasRainCatcher?: boolean;
+  islandHasOutrigger?: boolean;
+  islandFireCoralTurns?: number;
+  islandFlareDecoyLoc?: LocationId | null;
+  islandSpyglass?: boolean;
 }
 
 export interface MonsterHistoryEntry {
@@ -1192,6 +1230,28 @@ export interface ArenaBiomeSystemState {
   ruinsVaultLoc?: LocationId | null;
   ruinsSmogLoc?: LocationId | null;
   ruinsNoiseSector?: LocationId | null;
+  // Volcanic Caldera
+  volcanoMagmaPressure?: number; // 0..100
+  volcanoActiveLavaLoc?: LocationId | null;
+  volcanoSulfurLoc?: LocationId | null;
+  // Flooded Bayou
+  bayouWaterTable?: number; // 0..100
+  bayouWispLoc?: LocationId | null;
+  bayouMarshGasLoc?: LocationId | null;
+  // Subterranean Crystal Cavern
+  cavernResonance?: number; // 0..100 acoustic shatter buildup
+  cavernEchoSector?: LocationId | null;
+  // High-Altitude Alpine Peaks
+  alpineAvalancheRisk?: number; // 0..100
+  alpineWhiteoutActive?: boolean;
+  alpineIceCaveLoc?: LocationId | null;
+  // Golden Savanna
+  savannaWaterHoleLevel?: number; // 0..100
+  savannaHerdLoc?: LocationId | null;
+  savannaVultureLoc?: LocationId | null;
+  savannaBrushfireLoc?: LocationId | null;
+  // Tropical Island Paradise (expanded)
+  islandSponsorBeaconLoc?: LocationId | null;
 }
 
 export interface HaloVehicleInstance {
@@ -2377,10 +2437,17 @@ export interface EngineState {
     cluesDiscovered?: number;
     escapedThingAmbushes?: number;
     escapedThingsKilledLater?: number;
+    accusationsMade?: number;
+    confrontationsTriggered?: number;
+    paranoiaBetrayalsOnThings?: number;
+    paranoiaBetrayalsOnHumans?: number;
+    suspicionClears?: number;
+    blackoutsTriggered?: number;
   };
   arcticStationSystems?: {
     generatorFuel: number; // 0..100; hitting 0 cuts power early and triggers early Final Event
     generatorSabotaged?: boolean; // once sabotaged, damaged fuel manifold continues bleeding fuel each phase
+    generatorSabotageStacks?: number; // repeated generator sabotages compound fuel bleed
     bloodBankIntact: boolean;
     commsIntact: boolean;
     lastBloodTestDayByTeam?: Record<string, number>;

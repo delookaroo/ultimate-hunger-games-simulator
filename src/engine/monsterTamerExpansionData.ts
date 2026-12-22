@@ -255,30 +255,33 @@ export const ELEMENT_MOVE_POOLS: Record<MonsterElement, MonsterMoveDef[]> = {
 // SHARED MULTI-SPECIES MOVES (24 moves usable by multiple archetypes/species)
 // ============================================================================
 export const SHARED_MOVE_POOL: Record<string, MonsterMoveDef> = {
+  // Universal any-type moves (rendered in white text in the Mechanics Guide & Tribute Cards)
   tendon_rip: { id: 'tendon_rip', name: 'Tendon Rip', scope: 'shared', power: 5, minLevel: 2, verb: 'snaps low to shred the hamstrings of', effect: 'crit' },
   throat_clamp: { id: 'throat_clamp', name: 'Throat Clamp', scope: 'shared', power: 6, minLevel: 4, verb: 'latches mercilessly onto the windpipe of', effect: 'crit' },
   carapace_ram: { id: 'carapace_ram', name: 'Carapace Ram', scope: 'shared', power: 6, minLevel: 3, verb: 'charges horns-first like a battering ram into', effect: 'armor_break' },
-  venom_fang: { id: 'venom_fang', name: 'Venom Fang', scope: 'shared', power: 5, minLevel: 2, verb: 'sinks dripping paralytic fangs into', effect: 'poison' },
   dread_howl: { id: 'dread_howl', name: 'Dread Howl', scope: 'shared', power: 5, minLevel: 3, verb: 'unleashes a marrow-curdling shriek that rattles', effect: 'dread' },
-  shadow_pounce: { id: 'shadow_pounce', name: 'Shadow Pounce', scope: 'shared', power: 6, minLevel: 4, verb: 'vanishes into a blind spot and pounces onto', effect: 'crit' },
-  blood_frenzy: { id: 'blood_frenzy', name: 'Blood Frenzy', scope: 'shared', power: 7, minLevel: 6, verb: 'flies into a foaming crimson berserk barrage against', effect: 'drain' },
-  bone_crunch: { id: 'bone_crunch', name: 'Bone Crunch', scope: 'shared', power: 7, minLevel: 6, verb: 'clamps down with rib-splintering jaw pressure on', effect: 'armor_break' },
-  screech_dive: { id: 'screech_dive', name: 'Screech Dive', scope: 'shared', power: 6, minLevel: 4, verb: 'dives out of the glare with talons extended at', effect: 'stun' },
-  acid_gnaw: { id: 'acid_gnaw', name: 'Acid Gnaw', scope: 'shared', power: 6, minLevel: 4, verb: 'chews through hide with sizzling digestive saliva on', effect: 'poison' },
-  grave_ambush: { id: 'grave_ambush', name: 'Grave Ambush', scope: 'shared', power: 7, minLevel: 5, verb: 'bursts upward from shattered dirt directly beneath', effect: 'crit' },
-  iron_gore: { id: 'iron_gore', name: 'Iron Gore', scope: 'shared', power: 7, minLevel: 6, verb: 'skewers forward with jagged metallic horns into', effect: 'armor_break' },
-  frost_maul: { id: 'frost_maul', name: 'Frost Maul', scope: 'shared', power: 7, minLevel: 6, verb: 'swipes glacier-encrusted claws across', effect: 'stun' },
-  ember_maul: { id: 'ember_maul', name: 'Ember Maul', scope: 'shared', power: 7, minLevel: 6, verb: 'rakes superheated glowing claws across', effect: 'burn' },
-  leech_coil: { id: 'leech_coil', name: 'Leech Coil', scope: 'shared', power: 6, minLevel: 5, verb: 'constricts tightly while draining warmth from', effect: 'drain' },
-  thunder_charge: { id: 'thunder_charge', name: 'Thunder Charge', scope: 'shared', power: 7, minLevel: 6, verb: 'crackles into a blinding sprint and slams into', effect: 'stun' },
-  mind_spike: { id: 'mind_spike', name: 'Mind Spike', scope: 'shared', power: 7, minLevel: 5, verb: 'lances a migraine-inducing psychic needle into', effect: 'dread' },
-  razor_wing: { id: 'razor_wing', name: 'Razor Wing', scope: 'shared', power: 6, minLevel: 3, verb: 'sweeps bladed pinions straight across', effect: 'crit' },
-  trench_drag: { id: 'trench_drag', name: 'Trench Drag', scope: 'shared', power: 7, minLevel: 6, verb: 'hooks barbed limbs to yank and slam', effect: 'armor_break' },
-  thorn_impale: { id: 'thorn_impale', name: 'Thorn Impale', scope: 'shared', power: 6, minLevel: 4, verb: 'punches hardened briar-spikes right through', effect: 'drain' },
   carrion_feast: { id: 'carrion_feast', name: 'Carrion Feast', scope: 'shared', power: 6, minLevel: 5, verb: 'tears chunks free to revitalize itself off', effect: 'drain' },
   juggernaut_stomp: { id: 'juggernaut_stomp', name: 'Juggernaut Stomp', scope: 'shared', power: 8, minLevel: 8, verb: 'brings colossal weight crashing down to flatten', effect: 'armor_break' },
-  eclipse_fang: { id: 'eclipse_fang', name: 'Eclipse Fang', scope: 'shared', power: 8, minLevel: 8, verb: 'bites with void-chilled jaws that dim the light around', effect: 'dread' },
   cataclysm_roar: { id: 'cataclysm_roar', name: 'Cataclysm Roar', scope: 'shared', power: 8, minLevel: 8, verb: 'unleashes a shockwave bellow that shakes the teeth of', effect: 'dread' },
+
+  // Type-aligned shared moves (color-coded by their aligned element)
+  venom_fang: { id: 'venom_fang', name: 'Venom Fang', scope: 'shared', element: 'Blight', power: 5, minLevel: 2, verb: 'sinks dripping paralytic fangs into', effect: 'poison' },
+  shadow_pounce: { id: 'shadow_pounce', name: 'Shadow Pounce', scope: 'shared', element: 'Umbral', power: 6, minLevel: 4, verb: 'vanishes into a blind spot and pounces onto', effect: 'crit' },
+  blood_frenzy: { id: 'blood_frenzy', name: 'Blood Frenzy', scope: 'shared', element: 'Sanguine', power: 7, minLevel: 6, verb: 'flies into a foaming crimson berserk barrage against', effect: 'drain' },
+  bone_crunch: { id: 'bone_crunch', name: 'Bone Crunch', scope: 'shared', element: 'Ossuary', power: 7, minLevel: 6, verb: 'clamps down with rib-splintering jaw pressure on', effect: 'armor_break' },
+  screech_dive: { id: 'screech_dive', name: 'Screech Dive', scope: 'shared', element: 'Tempest', power: 6, minLevel: 4, verb: 'dives out of the glare with talons extended at', effect: 'stun' },
+  acid_gnaw: { id: 'acid_gnaw', name: 'Acid Gnaw', scope: 'shared', element: 'Blight', power: 6, minLevel: 4, verb: 'chews through hide with sizzling digestive saliva on', effect: 'poison' },
+  grave_ambush: { id: 'grave_ambush', name: 'Grave Ambush', scope: 'shared', element: 'Ossuary', power: 7, minLevel: 5, verb: 'bursts upward from shattered dirt directly beneath', effect: 'crit' },
+  iron_gore: { id: 'iron_gore', name: 'Iron Gore', scope: 'shared', element: 'Ironclad', power: 7, minLevel: 6, verb: 'skewers forward with jagged metallic horns into', effect: 'armor_break' },
+  frost_maul: { id: 'frost_maul', name: 'Frost Maul', scope: 'shared', element: 'Frostbite', power: 7, minLevel: 6, verb: 'swipes glacier-encrusted claws across', effect: 'stun' },
+  ember_maul: { id: 'ember_maul', name: 'Ember Maul', scope: 'shared', element: 'Pyroclast', power: 7, minLevel: 6, verb: 'rakes superheated glowing claws across', effect: 'burn' },
+  leech_coil: { id: 'leech_coil', name: 'Leech Coil', scope: 'shared', element: 'Sanguine', power: 6, minLevel: 5, verb: 'constricts tightly while draining warmth from', effect: 'drain' },
+  thunder_charge: { id: 'thunder_charge', name: 'Thunder Charge', scope: 'shared', element: 'Volt-Wraith', power: 7, minLevel: 6, verb: 'crackles into a blinding sprint and slams into', effect: 'stun' },
+  mind_spike: { id: 'mind_spike', name: 'Mind Spike', scope: 'shared', element: 'Astral', power: 7, minLevel: 5, verb: 'lances a migraine-inducing psychic needle into', effect: 'dread' },
+  razor_wing: { id: 'razor_wing', name: 'Razor Wing', scope: 'shared', element: 'Tempest', power: 6, minLevel: 3, verb: 'sweeps bladed pinions straight across', effect: 'crit' },
+  trench_drag: { id: 'trench_drag', name: 'Trench Drag', scope: 'shared', element: 'Abyssal', power: 7, minLevel: 6, verb: 'hooks barbed limbs to yank and slam', effect: 'armor_break' },
+  thorn_impale: { id: 'thorn_impale', name: 'Thorn Impale', scope: 'shared', element: 'Verdant', power: 6, minLevel: 4, verb: 'punches hardened briar-spikes right through', effect: 'drain' },
+  eclipse_fang: { id: 'eclipse_fang', name: 'Eclipse Fang', scope: 'shared', element: 'Umbral', power: 8, minLevel: 8, verb: 'bites with void-chilled jaws that dim the light around', effect: 'dread' },
 };
 
 // ============================================================================

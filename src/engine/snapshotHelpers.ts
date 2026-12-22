@@ -269,6 +269,38 @@ function buildBiomeUniqueItems(
     items.push({ label: `Coconut Caches x${bs.coconutCaches}`, tone: 'emerald' });
   }
   if (bs.hasFlareGun) items.push({ label: 'Shipwreck Flare Gun', tone: 'rose' });
+  if (bs.islandHasRainCatcher) items.push({ label: 'Palm-Frond Rain Catcher', tone: 'sky' });
+  if (bs.islandHasOutrigger) items.push({ label: 'Driftwood Outrigger Raft', tone: 'amber' });
+  if (bs.islandSpyglass) items.push({ label: 'Brass Nautical Spyglass', tone: 'amber' });
+
+  // Volcanic Caldera, Flooded Bayou, Crystal Cavern, Alpine Peaks, Golden Savanna
+  if (t.hasObsidianHoning) items.push({ label: 'Obsidian-Honed Edge', detail: '+1 Melee', tone: 'rose' });
+  if ((bs.volcanoSuperheatedTurns ?? 0) > 0) {
+    items.push({ label: 'Superheated Blade', detail: `${bs.volcanoSuperheatedTurns}t`, tone: 'rose' });
+  }
+  if (bs.volcanoHasAshRespirator) items.push({ label: 'Wet-Cloth Ash Respirator', tone: 'slate' });
+  if (t.hasCypressPoultice) items.push({ label: 'Cypress Poultice', detail: 'Anti-Infection', tone: 'emerald' });
+  if (bs.bayouHasSkiff) items.push({ label: 'Dugout Pole-Skiff', tone: 'amber' });
+  if (bs.bayouInMossBlind) items.push({ label: 'Spanish-Moss Blind', tone: 'emerald' });
+  if (t.hasGlowLantern) {
+    items.push({
+      label: 'Bioluminescent Lantern',
+      detail: bs.cavernLanternDoused ? 'Doused' : 'Lit',
+      tone: 'purple',
+    });
+  }
+  if ((bs.cavernSporeBombs ?? 0) > 0) {
+    items.push({ label: `Spore-Bombs x${bs.cavernSporeBombs}`, tone: 'purple' });
+  }
+  if (bs.cavernCaltropsLoc) items.push({ label: 'Quartz Caltrops Rigged', tone: 'sky' });
+  if (bs.cavernFlashBlindReady) items.push({ label: 'Prismatic Flash Primed', tone: 'purple' });
+  if (t.hasClimbingCrampons) items.push({ label: 'Alpine Climbing Crampons', tone: 'sky' });
+  if ((bs.alpineOxygenCanisters ?? 0) > 0) {
+    items.push({ label: `Oxygen Canister x${bs.alpineOxygenCanisters}`, tone: 'sky' });
+  }
+  if (bs.alpineHasRopeAnchor) items.push({ label: 'Alpine Rope Anchor', tone: 'slate' });
+  if (t.hasAcaciaCloak) items.push({ label: 'Acacia Camo-Cloak', tone: 'amber' });
+
   if ((bs.royalJellyBoost ?? 0) > 0) {
     items.push({ label: `Royal Jelly (+${bs.royalJellyBoost})`, tone: 'amber' });
   }
@@ -469,7 +501,7 @@ export function buildSingleTributeSnapshot(
     thingAssimilatedHow: t.thingAssimilatedHow,
     thingAssimilatedByName: t.thingAssimilatedByName,
     thingAssimilationCount: t.thingAssimilationCount ?? 0,
-    thingKillsCount: (t.thingKillsCount ?? 0) + (t.kills ?? 0),
+    thingKillsCount: t.thingKillsCount ?? 0,
     thingExposedWhen: t.thingExposedWhen,
     thingExposedHow: t.thingExposedHow,
     thingFinalStatus: t.thingFinalStatus,

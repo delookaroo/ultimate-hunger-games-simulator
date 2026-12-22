@@ -334,7 +334,7 @@ import japanFinTenguTempestImg from '../../assets/images/japan_fin_tengu_1797939
 import japanFinSiegeArrowsImg from '../../assets/images/japan_fin_arrows_1797939226033.jpg';
 import japanFinYukiOnnaImg from '../../assets/images/japan_fin_yuki_1797939227127.jpg';
 
-// Biome #24: Outbreak Quarantine Zone (12 / 14 — Locations 4/4, Arena Events 6/6, Finals 2/4)
+// Biome #24: Outbreak Quarantine Zone (14 / 14 — COMPLETE: Locations 4/4, Arena Events 6/6, Finals 4/4)
 import zombieMegamallImg from '../../assets/images/zombie_megamall_1797944364482.jpg';
 import zombieSuburbiaImg from '../../assets/images/zombie_suburbia_1797944366341.jpg';
 import zombieInterstateImg from '../../assets/images/zombie_interstate_1797944364093.jpg';
@@ -347,6 +347,20 @@ import zombieEvBioFogImg from '../../assets/images/zombie_bio_fog_1797946257649.
 import zombieEvBloaterTideImg from '../../assets/images/zombie_bloater_tide_1797946260612.jpg';
 import zombieFinMallSiegeImg from '../../assets/images/zombie_mall_siege_1797946262986.jpg';
 import zombieFinPurgeFirebombImg from '../../assets/images/zombie_purge_firebomb_1797946261440.jpg';
+import zombieFinInfectedCrowsImg from '../../assets/images/zombie_infected_crows_1797946652275.jpg';
+import zombieFinTyrantStalkersImg from '../../assets/images/zombie_tyrant_stalkers_1797946650476.jpg';
+
+// Biome #25: Mythic Greece & Trojan Shores (10 / 14 — Locations 4/4, Arena Events 6/6, Finals 0/4)
+import greeceTrojanHorseImg from '../../assets/images/greece_trojan_horse_1797946655758.jpg';
+import greeceOliveGroveImg from '../../assets/images/greece_olive_grove_1797946651373.jpg';
+import greeceChariotPlainImg from '../../assets/images/greece_chariot_plain_1797946659030.jpg';
+import greeceSirenStraitImg from '../../assets/images/greece_siren_strait_1797946656124.jpg';
+import greeceEvGreekFireImg from '../../assets/images/greece_greek_fire_1797947776800.jpg';
+import greeceEvChariotChargeImg from '../../assets/images/greece_chariot_charge_1797947779002.jpg';
+import greeceEvCyclopsBouldersImg from '../../assets/images/greece_cyclops_boulders_1797947779290.jpg';
+import greeceEvCirceMistImg from '../../assets/images/greece_circe_mist_1797947778687.jpg';
+import greeceEvScyllaCharybdisImg from '../../assets/images/greece_scylla_charybdis_1797947784589.jpg';
+import greeceEvPoseidonGaleImg from '../../assets/images/greece_poseidon_gale_1797947780349.jpg';
 
 // Future Victory Banner Art Direction — Arctic Horror Station (arctic_station):
 // - Solo Human Victor: lone survivor standing in the blowing snow
@@ -693,7 +707,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_feudal_japan_fin_siege_arrows: { src: japanFinSiegeArrowsImg },
   mb_feudal_japan_fin_yuki_onna: { src: japanFinYukiOnnaImg },
 
-  // Outbreak Quarantine Zone — Locations (4/4), Arena Events (6/6), Finals (2/4)
+  // Outbreak Quarantine Zone — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
   mb_zombie_apocalypse_megamall: { src: zombieMegamallImg, nightVeilClass: 'bg-[#0C120C]/54' },
   mb_zombie_apocalypse_suburbia: { src: zombieSuburbiaImg, nightVeilClass: 'bg-[#0A110C]/54' },
   mb_zombie_apocalypse_interstate: { src: zombieInterstateImg, nightVeilClass: 'bg-[#0B100B]/52' },
@@ -706,4 +720,18 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_zombie_apocalypse_ev_bloater_tide: { src: zombieEvBloaterTideImg },
   mb_zombie_apocalypse_fin_mall_siege: { src: zombieFinMallSiegeImg },
   mb_zombie_apocalypse_fin_purge_firebomb: { src: zombieFinPurgeFirebombImg },
+  mb_zombie_apocalypse_fin_infected_crows: { src: zombieFinInfectedCrowsImg },
+  mb_zombie_apocalypse_fin_apex_hunters: { src: zombieFinTyrantStalkersImg },
+
+  // Mythic Greece & Trojan Shores — Locations (4/4), Arena Events (6/6), Finals (0/4)
+  mb_ancient_greece_trojan_horse: { src: greeceTrojanHorseImg, nightVeilClass: 'bg-[#08162C]/50' },
+  mb_ancient_greece_olive_grove: { src: greeceOliveGroveImg, nightVeilClass: 'bg-[#091820]/50' },
+  mb_ancient_greece_chariot_plain: { src: greeceChariotPlainImg, nightVeilClass: 'bg-[#121218]/50' },
+  mb_ancient_greece_siren_strait: { src: greeceSirenStraitImg, nightVeilClass: 'bg-[#061826]/48' },
+  mb_ancient_greece_ev_greek_fire: { src: greeceEvGreekFireImg },
+  mb_ancient_greece_ev_chariot_charge: { src: greeceEvChariotChargeImg },
+  mb_ancient_greece_ev_cyclops_boulders: { src: greeceEvCyclopsBouldersImg },
+  mb_ancient_greece_ev_circe_mist: { src: greeceEvCirceMistImg },
+  mb_ancient_greece_ev_scylla_charybdis: { src: greeceEvScyllaCharybdisImg },
+  mb_ancient_greece_ev_poseidon_gale: { src: greeceEvPoseidonGaleImg },
 };

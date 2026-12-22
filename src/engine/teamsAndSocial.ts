@@ -22,7 +22,10 @@ import {
   isBloodOathPair,
 } from './dynamicDramaEngine';
 import {
+  addStationSuspicion,
+  getDirectedArcticSuspicion,
   getEffectiveTeamSizeCap,
+  isArcticClearedHuman,
   isUnexposedThing,
 } from './specialBiomeSystems';
 import { getTruthDetectionRelic } from './comicSystems';
@@ -6047,6 +6050,11 @@ export function processPhaseInsanityEvents(
       if (rollChance(permanentLeaveProb)) {
         team.memberIds = team.memberIds.filter((id) => id !== t.id);
         t.teamId = null;
+        if (isArctic) {
+          t.arcticSoloActions = (t.arcticSoloActions ?? 0) + 1;
+          addStationSuspicion(state, t, 3, { teamIdOnly: teamId });
+          addStationSuspicion(state, t, 2, { sameSectorOnly: true });
+        }
         recordTeamMembershipEvent(
           state,
           teamId,
@@ -6069,8 +6077,8 @@ export function processPhaseInsanityEvents(
           text: pickRandom(
             arcticHumanParanoia
               ? [
-                  `Consumed by Outpost 31 paranoia, ${t.name} refuses to trust anyone left on the team and bolts out into the snow alone!`,
-                  `Convinced one of ${tp.poss} teammates is a Thing, ${t.name} grabs ${tp.poss} gear and permanently abandons the alliance!`,
+                  `Consumed by Outpost 31 paranoia, ${t.name} refuses to trust anyone left on the team and bolts out into the snow alone—instantly making former allies suspicious of ${tp.poss} solo departure!`,
+                  `Convinced one of ${tp.poss} teammates is a Thing, ${t.name} grabs ${tp.poss} gear and permanently abandons the alliance to go solo—raising dark suspicion among everyone left behind!`,
                 ]
               : [
                   `Overwhelmed by paranoia, ${t.name} convinces ${tp.refl} that ${tp.poss} allies are plotting against ${tp.obj} and leaves the team for good.`,
@@ -6084,13 +6092,24 @@ export function processPhaseInsanityEvents(
         t.wanderedOffThisPhase = true;
         t.separatedFromTeam = true;
         t.currentSubgroupId = `wandered_${t.id}`;
+        if (isArctic) {
+          t.arcticSoloActions = (t.arcticSoloActions ?? 0) + 1;
+          addStationSuspicion(state, t, 2, { teamIdOnly: teamId });
+        }
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: pickRandom([
-            `Gripped by paranoia, ${t.name} wanders off alone from ${tp.poss} team for the ${isNight ? 'night' : 'day'}, leaving ${tp.refl} separated from camp.`,
-            `${t.name} grows suspicious of shadows and drifts away from camp on ${tp.poss} own for the ${isNight ? 'night' : 'day'}.`,
-          ]),
+          text: pickRandom(
+            isArctic
+              ? [
+                  `Gripped by Outpost 31 paranoia, ${t.name} slips off alone from ${tp.poss} team for the ${isNight ? 'night' : 'day'}—immediately drawing heavy suspicion from ${tp.poss} uneasy teammates!`,
+                  `${t.name} drifts away from the group to check the dark corridors alone for the ${isNight ? 'night' : 'day'}, leaving ${tp.poss} allies deeply suspicious of where ${tp.subj} went.`,
+                ]
+              : [
+                  `Gripped by paranoia, ${t.name} wanders off alone from ${tp.poss} team for the ${isNight ? 'night' : 'day'}, leaving ${tp.refl} separated from camp.`,
+                  `${t.name} grows suspicious of shadows and drifts away from camp on ${tp.poss} own for the ${isNight ? 'night' : 'day'}.`,
+                ]
+          ),
           involvedIds: [t.id],
         });
       }
@@ -7070,25 +7089,36 @@ export function getNightBetrayalChance(
     const othersOnTeam = teamMembers.filter((m) => m.id !== actor.id && m.alive);
     const clearedRatio =
       othersOnTeam.length > 0
-        ? othersOnTeam.filter(
-            (m) =>
-              m.arcticClearedUntilDay !== undefined &&
-              m.arcticClearedUntilDay >= dayNumber
-          ).length / othersOnTeam.length
+        ? othersOnTeam.filter((m) => isArcticClearedHuman(m, dayNumber)).length /
+          othersOnTeam.length
         : 0;
-    // Verified-Human Blood-Test Ledger calms paranoia partially, though polar dread never fades fully!
-    baseRaw *= 1 - clearedRatio * 0.42;
+    const hasThingOnTeam = othersOnTeam.some((m) => isUnexposedThing(m));
+    const maxSuspicionOnTeam = othersOnTeam.reduce(
+      (mx, m) => Math.max(mx, getDirectedArcticSuspicion(actor, m)),
+      0
+    );
+    // Verified-Human Blood-Test Ledger calms paranoia strongly; real Things on the team sharply escalate paranoia
+    // so paranoia betrayals are more likely to expose an actual Thing than hit an innocent human!
+    baseRaw *= 1 - clearedRatio * 0.78;
+    if (hasThingOnTeam) {
+      baseRaw *= 4.2;
+    } else {
+      baseRaw *= 0.015;
+    }
+    if (hasThingOnTeam && maxSuspicionOnTeam >= 3) {
+      baseRaw *= 1.35;
+    }
     const sys = state.arcticStationSystems;
     if (sys) {
-      if (!sys.commsIntact) baseRaw *= 1.4;
-      if (sys.generatorFuel < 60) baseRaw *= 1.3;
-      if (sys.unheatedSectors.some((u) => u.loc === actor.location)) baseRaw *= 1.25;
+      if (!sys.commsIntact) baseRaw *= 1.35;
+      if (sys.generatorFuel < 60) baseRaw *= 1.25;
+      if (sys.unheatedSectors.some((u) => u.loc === actor.location)) baseRaw *= 1.2;
     }
     if (
       state.arcticStats &&
       (state.arcticStats.exposedThingsSlain > 0 || state.arcticStats.exposedThingsEscaped > 0)
     ) {
-      baseRaw *= 1.3;
+      baseRaw *= 1.25;
     }
   }
   const adjustedBase =
@@ -7965,8 +7995,30 @@ export function processNightBetrayalForTeam(
       if (betrayalChance <= 0 || !rollChance(betrayalChance)) continue;
 
       if (state.config.arenaThemeId === 'arctic_station' && !isUnexposedThing(actor)) {
-        const suspectNames = currentMembers
+        const sortedSuspects = currentMembers
           .filter((m) => m.id !== actor.id)
+          .sort((a, b) => {
+            const scoreA =
+              getDirectedArcticSuspicion(actor, a) +
+              (isUnexposedThing(a) ? 4.0 : 0) -
+              (isArcticClearedHuman(a, dayNumber) ? 5.0 : 0);
+            const scoreB =
+              getDirectedArcticSuspicion(actor, b) +
+              (isUnexposedThing(b) ? 4.0 : 0) -
+              (isArcticClearedHuman(b, dayNumber) ? 5.0 : 0);
+            return scoreB - scoreA;
+          });
+        const topSuspect = sortedSuspects[0];
+        if (state.arcticStats && topSuspect) {
+          if (isUnexposedThing(topSuspect)) {
+            state.arcticStats.paranoiaBetrayalsOnThings =
+              (state.arcticStats.paranoiaBetrayalsOnThings ?? 0) + 1;
+          } else {
+            state.arcticStats.paranoiaBetrayalsOnHumans =
+              (state.arcticStats.paranoiaBetrayalsOnHumans ?? 0) + 1;
+          }
+        }
+        const suspectNames = sortedSuspects
           .slice(0, 2)
           .map((m) => m.name)
           .join(' or ');
@@ -7974,7 +8026,7 @@ export function processNightBetrayalForTeam(
           id: nextId('log'),
           category: 'betrayal',
           text: `Consumed by Outpost 31 paranoia in the dark, ${actor.name} snaps—convinced ${suspectNames || 'a teammate'} has been replaced by a Thing and deciding to strike first!`,
-          involvedIds: [actor.id],
+          involvedIds: [actor.id, ...(topSuspect ? [topSuspect.id] : [])],
           betrayerIds: [actor.id],
         });
       }
@@ -8517,11 +8569,30 @@ export function processNightBetrayalForTeam(
       }
     }
 
-    // Helper for choosing target (lover's killer mandatory if present; otherwise cheaters, exes, & hated tributes prioritized)
+    // Helper for choosing target (lover's killer mandatory if present; in Arctic Horror strongly prioritize
+    // suspected & actual unexposed Things over cleared humans; otherwise cheaters, exes, & hated tributes)
     const pickTarget = (pool: TributeState[]): TributeState => {
       if (hasLoverKillerOnTeam) {
         const loverKillerPool = pool.filter((m) => loverKillerIds.has(m.id));
         if (loverKillerPool.length > 0) return pickRandom(loverKillerPool);
+      }
+      if (state.config.arenaThemeId === 'arctic_station' && !isUnexposedThing(actor)) {
+        const weighted = pool.map((m) => {
+          const base =
+            1.0 +
+            getDirectedArcticSuspicion(actor, m) * 1.4 +
+            (isUnexposedThing(m) ? 9.5 : 0) +
+            (doesHate(actor, m.id) ? 2.0 : 0) -
+            (isArcticClearedHuman(m, dayNumber) ? 8.0 : 0);
+          return { m, w: Math.max(0.25, base) };
+        });
+        const sumW = weighted.reduce((s, item) => s + item.w, 0);
+        let roll = Math.random() * sumW;
+        for (const item of weighted) {
+          roll -= item.w;
+          if (roll <= 0) return item.m;
+        }
+        return weighted[0].m;
       }
       const priorityTargets = pool.filter(
         (m) =>

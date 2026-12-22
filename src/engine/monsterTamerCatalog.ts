@@ -22,6 +22,11 @@ export {
   RARITY_POWER_MULTIPLIER,
   SHARED_MOVE_POOL,
 };
+export {
+  getMonsterAllStageDescriptions,
+  getMonsterStageDescription,
+  MONSTER_EVOLUTION_DESCRIPTIONS,
+} from './monsterTamerDescriptions';
 export type {
   LegendarySpawnCondition,
   MonsterMoveDef,
@@ -1535,6 +1540,30 @@ export function getSpeciesMovePool(species: DarkMonsterSpecies): MonsterMoveDef[
     verb: species.attackVerb,
   };
   return [...primaryPool, ...secondaryPool, ...sharedPool, uniqueMove];
+}
+
+/**
+ * Resolves the aligned MonsterElement for any move name (or null if it is a universal any-type move).
+ */
+export function getMoveElementByName(
+  moveName: string,
+  speciesId?: string | null
+): MonsterElement | null {
+  const sp = speciesId ? getMonsterById(speciesId) : null;
+  if (sp) {
+    if (sp.signatureMove === moveName) return sp.element;
+    const found = getSpeciesMovePool(sp).find((m) => m.name === moveName);
+    if (found) return found.element ?? null;
+  }
+  for (const el of MONSTER_ELEMENTS) {
+    const hit = ELEMENT_MOVE_POOLS[el]?.find((m) => m.name === moveName);
+    if (hit) return el;
+  }
+  for (const m of Object.values(SHARED_MOVE_POOL)) {
+    if (m.name === moveName) return m.element ?? null;
+  }
+  const sigOwner = DARK_MONSTER_CATALOG.find((s) => s.signatureMove === moveName);
+  return sigOwner ? sigOwner.element : null;
 }
 
 /**

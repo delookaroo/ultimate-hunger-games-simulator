@@ -5435,6 +5435,406 @@ export function resolveTeamVsTeamCombat(
     }
   }
 
+  // 6 Natural Biomes: Pre-Combat Tactical & Environmental Hooks
+  const fightLoc: LocationId = sideAWork[0]?.location ?? sideBWork[0]?.location ?? 'field';
+  const themeId = state.config.arenaThemeId;
+  const fightLocLabel = getArenaTheme(themeId).locationLabels[fightLoc] ?? fightLoc;
+  const bSys = state.biomeSystemState;
+
+  if (themeId === 'volcano') {
+    // Superheated Blade opening sear & Obsidian Edge chipping risk
+    const applyVolcanoEdge = (attackers: TributeState[], defenders: TributeState[]) => {
+      const superHeated = attackers.find((a) => a.alive && (a.biomeState?.volcanoSuperheatedTurns ?? 0) > 0);
+      const liveDefs = defenders.filter((d) => d.alive);
+      if (superHeated && liveDefs.length > 0 && rollChance(0.45)) {
+        const vic = pickRandom(liveDefs);
+        applyCriticalInjury(
+          state,
+          vic,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: 'searing burn from a superheated volcanic blade',
+            bodyPart: chooseWoundBodyPart(vic),
+            daysRemaining: getWoundDuration(vic.initialStr) + 1,
+            causedByName: superHeated.name,
+          },
+          logs,
+          phaseLabel
+        );
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: `SUPERHEATED BLADE! ${superHeated.name}'s vent-tempered weapon sizzles through ${vic.name}'s guard, searing a slow-healing burn wound!`,
+          involvedIds: [superHeated.id, vic.id],
+        });
+      }
+      for (const a of attackers) {
+        if (a.alive && a.hasObsidianHoning && rollChance(0.18)) {
+          a.hasObsidianHoning = false;
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `OBSIDIAN EDGE CHIPPED: Clashing metal shatters the volcanic glass edge on ${a.name}'s weapon—it will need to be re-knapped on the basalt ridges!`,
+            involvedIds: [a.id],
+          });
+        }
+      }
+    };
+    applyVolcanoEdge(sideAWork, sideBWork);
+    applyVolcanoEdge(sideBWork, sideAWork);
+
+    // Active Lava Fissure knockback peril
+    if (bSys?.volcanoActiveLavaLoc === fightLoc && rollChance(0.26)) {
+      const allFighters = [...sideAWork, ...sideBWork].filter((m) => m.alive);
+      if (allFighters.length >= 2) {
+        const victim = pickRandom(allFighters);
+        const foes = (sideAWork.includes(victim) ? sideBWork : sideAWork).filter((m) => m.alive);
+        const shover = foes.length > 0 ? pickRandom(foes) : null;
+        if (victim.dex <= 0 && rollChance(0.45)) {
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `MAGMA FISSURE KNOCKBACK! ${shover ? `${shover.name} shoves` : 'A desperate scramble sends'} ${victim.name} tumbling backward over the crusted lip straight into a glowing lava channel in ${fightLocLabel}!`,
+            involvedIds: shover ? [shover.id, victim.id] : [victim.id],
+          });
+          killTribute(state, victim, shover ? `shoved into molten lava by ${shover.name}` : 'falling into an active magma fissure', phaseLabel, logs, shover?.id);
+        } else {
+          applyCriticalInjury(
+            state,
+            victim,
+            {
+              id: nextId('inj'),
+              kind: 'wound',
+              woundType: 'blistering magma-edge scorch burns',
+              bodyPart: chooseWoundBodyPart(victim),
+              daysRemaining: 2,
+              causedByName: shover?.name,
+            },
+            logs,
+            phaseLabel
+          );
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `LAVA EDGE SCORCH: ${victim.name} barely catches footing at the rim of a glowing magma fissure during the clash, suffering blistering radiant burns!`,
+            involvedIds: shover ? [shover.id, victim.id] : [victim.id],
+          });
+        }
+      }
+    }
+  } else if (themeId === 'bayou') {
+    // Moss-Curtain Blind weighted snare-net drop
+    const checkMossSnare = (ambushers: TributeState[], foes: TributeState[]) => {
+      const blindHolder = ambushers.find((m) => m.alive && m.biomeState?.bayouInMossBlind);
+      const liveFoes = foes.filter((f) => f.alive);
+      if (blindHolder && blindHolder.biomeState && liveFoes.length > 0 && rollChance(0.45)) {
+        blindHolder.biomeState.bayouInMossBlind = false;
+        const vic = pickRandom(liveFoes);
+        applyCriticalInjury(
+          state,
+          vic,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: 'bruised ribs from a weighted canopy snare-net drop',
+            bodyPart: 'stomach',
+            isBlunt: true,
+            daysRemaining: 2,
+            causedByName: blindHolder.name,
+          },
+          logs,
+          phaseLabel
+        );
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: `MOSS-BLIND SNARE! Dropping a weighted vine net from ${blindHolder.name}'s Spanish-moss canopy blind, ${blindHolder.name} slams ${vic.name} flat into the cypress roots!`,
+          involvedIds: [blindHolder.id, vic.id],
+        });
+      }
+    };
+    checkMossSnare(sideAWork, sideBWork);
+    checkMossSnare(sideBWork, sideAWork);
+
+    // Flammable Marsh-Gas Ignition mid-fight (INT >= 2)
+    if (bSys?.bayouMarshGasLoc === fightLoc && rollChance(0.32)) {
+      const allFighters = [...sideAWork, ...sideBWork].filter((m) => m.alive);
+      const sparker = allFighters.find((m) => m.int >= 2);
+      if (sparker) {
+        const enemies = (sideAWork.includes(sparker) ? sideBWork : sideAWork).filter((m) => m.alive);
+        if (enemies.length > 0) {
+          const vic = pickRandom(enemies);
+          if (vic.criticalInjuries.length >= 2 && rollChance(0.35)) {
+            logs.push({
+              id: nextId('log'),
+              category: 'combat',
+              text: `MARSH-GAS IGNITION! ${sparker.name} strikes a spark into a bubbling swamp-gas pocket—an explosive blue flash engulfs ${vic.name} in ${fightLocLabel}!`,
+              involvedIds: [sparker.id, vic.id],
+            });
+            killTribute(state, vic, `a marsh-gas flash explosion ignited by ${sparker.name}`, phaseLabel, logs, sparker.id);
+          } else {
+            applyCriticalInjury(
+              state,
+              vic,
+              {
+                id: nextId('inj'),
+                kind: 'wound',
+                woundType: 'flash-burn blisters from ignited marsh gas',
+                bodyPart: chooseWoundBodyPart(vic),
+                daysRemaining: 2,
+                causedByName: sparker.name,
+              },
+              logs,
+              phaseLabel
+            );
+            logs.push({
+              id: nextId('log'),
+              category: 'combat',
+              text: `MARSH-GAS IGNITION! ${sparker.name} ignites a pocket of swamp methane mid-clash, scorching ${vic.name} in a blinding blue fireball!`,
+              involvedIds: [sparker.id, vic.id],
+            });
+          }
+        }
+      }
+    }
+  } else if (themeId === 'cavern') {
+    // Loud combat amplifies acoustic Cavern Resonance & sets echo sector
+    if (bSys) {
+      bSys.cavernResonance = Math.min(100, (bSys.cavernResonance ?? 15) + 10);
+      bSys.cavernEchoSector = fightLoc;
+    }
+    const checkCavernTricks = (users: TributeState[], foes: TributeState[]) => {
+      const liveFoes = foes.filter((f) => f.alive);
+      if (liveFoes.length === 0) return;
+      // Quartz Caltrops
+      const rigger = users.find((u) => u.alive && u.biomeState?.cavernCaltropsLoc === fightLoc);
+      if (rigger && rigger.biomeState) {
+        rigger.biomeState.cavernCaltropsLoc = null;
+        const vic = pickRandom(liveFoes);
+        applyCriticalInjury(
+          state,
+          vic,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: 'deep punctures from razor-sharp quartz caltrops',
+            bodyPart: 'left leg',
+            daysRemaining: 2,
+            causedByName: rigger.name,
+          },
+          logs,
+          phaseLabel
+        );
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text: `QUARTZ CALTROPS SPRUNG! Charging through the gloom, ${vic.name} treads straight onto ${rigger.name}'s scattered crystal splinters, hobbling into the fight bleeding!`,
+          involvedIds: [rigger.id, vic.id],
+        });
+      }
+      // Prismatic Flash-Blind
+      const flasher = users.find((u) => u.alive && u.biomeState?.cavernFlashBlindReady);
+      if (flasher && flasher.biomeState) {
+        flasher.biomeState.cavernFlashBlindReady = false;
+        const vic = pickRandom(liveFoes);
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: `PRISMATIC FLASH-BLIND! ${flasher.name} bounces blinding lantern rays off a towering quartz facet straight into ${vic.name}'s eyes, seizing the opening strike!`,
+          involvedIds: [flasher.id, vic.id],
+        });
+      }
+      // Hallucinogenic Spore-Bomb
+      const bomber = users.find((u) => u.alive && (u.biomeState?.cavernSporeBombs ?? 0) > 0);
+      if (bomber && bomber.biomeState && rollChance(0.65)) {
+        bomber.biomeState.cavernSporeBombs = Math.max(0, (bomber.biomeState.cavernSporeBombs ?? 1) - 1);
+        for (const f of liveFoes) {
+          addInsanityPoints(
+            state,
+            f,
+            2,
+            `${f.name} hallucinates wildly from cavern spore-bomb fumes`,
+            logs,
+            phaseLabel,
+            undefined,
+            true
+          );
+        }
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: `SPORE-BOMB DETONATED! ${bomber.name} hurls a brittle violet fungal sac that bursts in a swirling hallucinogenic cloud, disorienting ${formatTributeNames(liveFoes)}!`,
+          involvedIds: [bomber.id, ...liveFoes.map((f) => f.id)],
+        });
+      }
+    };
+    checkCavernTricks(sideAWork, sideBWork);
+    checkCavernTricks(sideBWork, sideAWork);
+  } else if (themeId === 'alpine') {
+    if (bSys) {
+      bSys.alpineAvalancheRisk = Math.min(100, (bSys.alpineAvalancheRisk ?? 20) + 12);
+    }
+    const checkLedgeShove = (holders: TributeState[], foes: TributeState[]) => {
+      const high = holders.find((h) => h.alive && h.biomeState?.alpineHighGround);
+      const liveFoes = foes.filter((f) => f.alive);
+      if (high && liveFoes.length > 0 && rollChance(0.28)) {
+        const vic = pickRandom(liveFoes);
+        const ropeAlly = liveFoes.find(
+          (ally) => ally.id !== vic.id && ally.alive && ally.biomeState?.alpineHasRopeAnchor
+        );
+        if (vic.hasClimbingCrampons || vic.biomeState?.alpineHasRopeAnchor) {
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `ROPE ANCHOR SAVE! ${high.name} drives ${vic.name} backward off a snowy granite ledge, but ${vic.name}'s Climbing Crampons & Rope Anchor catch the rock face and haul ${vic.name} back up!`,
+            involvedIds: [high.id, vic.id],
+          });
+        } else if (ropeAlly) {
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `ROPE ANCHOR TEAM SAVE! ${high.name} shoves ${vic.name} over a sheer precipice, but ${ropeAlly.name} catches ${vic.name} on a belayed climbing rope and hauls ${vic.name} back onto the ridge!`,
+            involvedIds: [high.id, ropeAlly.id, vic.id],
+          });
+        } else if (rollChance(0.32)) {
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `RIDGE DROP-OFF! Fighting from high ground on ${fightLocLabel}, ${high.name} shoves ${vic.name} off the sheer icy precipice into the abyss below!`,
+            involvedIds: [high.id, vic.id],
+          });
+          killTribute(state, vic, `shoved off an alpine ridge cliff by ${high.name}`, phaseLabel, logs, high.id);
+        } else {
+          applyCriticalInjury(
+            state,
+            vic,
+            {
+              id: nextId('inj'),
+              kind: 'wound',
+              woundType: 'cracked ribs from sliding down a jagged alpine cliff ledge',
+              bodyPart: 'stomach',
+              isBlunt: true,
+              daysRemaining: 2,
+              causedByName: high.name,
+            },
+            logs,
+            phaseLabel
+          );
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `CLIFF LEDGE SLIP: ${high.name} leverages ridge high-ground to knock ${vic.name} tumbling onto a lower rocky outcrop!`,
+            involvedIds: [high.id, vic.id],
+          });
+        }
+      }
+    };
+    checkLedgeShove(sideAWork, sideBWork);
+    checkLedgeShove(sideBWork, sideAWork);
+  } else if (themeId === 'savanna') {
+    if (bSys?.savannaHerdLoc === fightLoc && rollChance(0.26)) {
+      const allFighters = [...sideAWork, ...sideBWork].filter((m) => m.alive);
+      if (allFighters.length > 0) {
+        const trampled = pickRandom(allFighters);
+        if (trampled.dex <= 0 && rollChance(0.30)) {
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `HERD STAMPEDE! The clash spooks the migrating wildebeest herd in ${fightLocLabel}, trampling ${trampled.name} beneath hundreds of thundering hooves!`,
+            involvedIds: [trampled.id],
+          });
+          killTribute(state, trampled, 'trampled by a panicked savanna wildebeest stampede', phaseLabel, logs);
+        } else {
+          applyCriticalInjury(
+            state,
+            trampled,
+            {
+              id: nextId('inj'),
+              kind: 'wound',
+              woundType: 'hoof bruises from a startled savanna herd stampede',
+              bodyPart: 'right leg',
+              isBlunt: true,
+              daysRemaining: 2,
+            },
+            logs,
+            phaseLabel
+          );
+          logs.push({
+            id: nextId('log'),
+            category: 'hazard',
+            text: `HERD STAMPEDE! Startled by the clash in ${fightLocLabel}, galloping zebra and wildebeest scatter the fighters and clip ${trampled.name}!`,
+            involvedIds: [trampled.id],
+          });
+        }
+      }
+    }
+  } else if (themeId === 'tropical_island') {
+    // Active Signal Flare Gun Incendiary Opening Shot!
+    const checkFlareShot = (shooters: TributeState[], foes: TributeState[]) => {
+      const shooter = shooters.find((s) => s.alive && s.biomeState?.hasFlareGun);
+      const liveFoes = foes.filter((f) => f.alive);
+      if (shooter && shooter.biomeState && liveFoes.length > 0 && rollChance(0.84)) {
+        shooter.biomeState.hasFlareGun = false;
+        const vic = pickRandom(liveFoes);
+        if (vic.criticalInjuries.length >= 1 && rollChance(0.35)) {
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `INCENDIARY FLARE SHOT! ${shooter.name} levels the Castaway Signal Flare Gun point-blank and fires a blazing magnesium bolt straight through ${vic.name}'s chest!`,
+            involvedIds: [shooter.id, vic.id],
+          });
+          killTribute(state, vic, `an incendiary signal flare fired by ${shooter.name}`, phaseLabel, logs, shooter.id);
+        } else {
+          applyCriticalInjury(
+            state,
+            vic,
+            {
+              id: nextId('inj'),
+              kind: 'wound',
+              woundType: 'blistering magnesium burns from a signal flare shot',
+              bodyPart: chooseWoundBodyPart(vic),
+              daysRemaining: 3,
+              causedByName: shooter.name,
+            },
+            logs,
+            phaseLabel
+          );
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `INCENDIARY FLARE SHOT! Opening the fight, ${shooter.name} fires a blinding crimson flare into ${vic.name}, scorching and dazzling ${vic.name} before blades even cross!`,
+            involvedIds: [shooter.id, vic.id],
+          });
+        }
+      }
+    };
+    checkFlareShot(sideAWork, sideBWork);
+    checkFlareShot(sideBWork, sideAWork);
+
+    // Fire-Coral Cuts peril when clashing on Sun-Bleached Atoll (field)
+    if (fightLoc === 'field' && rollChance(0.34)) {
+      const allFighters = [...sideAWork, ...sideBWork].filter((m) => m.alive);
+      if (allFighters.length > 0) {
+        const scraped = pickRandom(allFighters);
+        if (!scraped.biomeState) scraped.biomeState = {};
+        scraped.biomeState.islandFireCoralTurns = 2;
+        logs.push({
+          id: nextId('log'),
+          category: 'hazard',
+          text: `FIRE-CORAL CUTS! Rolling across the jagged reef flats during the fight, ${scraped.name} slices skin on venomous fire coral (-0.9 combat until flushed with fresh water)!`,
+          involvedIds: [scraped.id],
+        });
+      }
+    }
+  }
+
+  sideAWork = sideAWork.filter((m) => m.alive);
+  sideBWork = sideBWork.filter((m) => m.alive);
+  if (sideAWork.length === 0 || sideBWork.length === 0 || state.gameOver) {
+    return;
+  }
+
   // Low-INT (<= 0) camp defenders have a 5% chance to accidentally trigger their own camp trap when combat starts!
   if (options?.campDefenseSide) {
     const defSide = options.campDefenseSide === 'A' ? sideAWork : sideBWork;
@@ -13897,6 +14297,81 @@ export function resolveTributeEncounterForParty(
       }
     }
 
+    // 6 Natural Biomes: Encounter Stealth, Lantern Beacon, Skiff Evasion & Ambush Vantage
+    let naturalBiomeVantage = false;
+    let naturalBiomeExposedMutual = false;
+    const encTheme = state.config.arenaThemeId;
+    if (!state.finalEventOccurred) {
+      if (encTheme === 'bayou') {
+        const aSkiff = actingParty.some((m) => m.biomeState?.bayouHasSkiff);
+        const bSkiff = targetParty.some((m) => m.biomeState?.bayouHasSkiff);
+        if (aSkiff !== bSkiff) {
+          const skiffParty = aSkiff ? actingParty : targetParty;
+          const wadeParty = aSkiff ? targetParty : actingParty;
+          if (skiffParty.length <= wadeParty.length && rollChance(0.62)) {
+            logs.push({
+              id: nextId('log'),
+              category: 'movement',
+              text: `SKIFF EVASION: Poling silently through flooded cypress channels, ${formatTributeNames(skiffParty)} ${pv(skiffParty, 'glides', 'glide')} cleanly past wading ${formatTributeNames(wadeParty)} without raising a ripple.`,
+              involvedIds: [...skiffParty.map((p) => p.id), ...wadeParty.map((p) => p.id)],
+            });
+            return { ranIntoAnotherParty: false };
+          }
+        }
+        const aBlind = actingParty.some((m) => m.biomeState?.bayouInMossBlind);
+        const bBlind = targetParty.some((m) => m.biomeState?.bayouInMossBlind);
+        if (aBlind !== bBlind && rollChance(0.72)) {
+          actingParty = aBlind ? actingParty : targetParty;
+          targetParty = aBlind ? targetParty : actingParty;
+          naturalBiomeVantage = true;
+        }
+      } else if (encTheme === 'cavern') {
+        const aLit = actingParty.some((m) => m.hasGlowLantern && !m.biomeState?.cavernLanternDoused);
+        const bLit = targetParty.some((m) => m.hasGlowLantern && !m.biomeState?.cavernLanternDoused);
+        if (aLit !== bLit && rollChance(0.72)) {
+          // The party in the dark spots the glowing lantern beacon first!
+          const shadowParty = aLit ? targetParty : actingParty;
+          const beaconParty = aLit ? actingParty : targetParty;
+          logs.push({
+            id: nextId('log'),
+            category: 'movement',
+            text: `CAVERN BEACON SPOTTED: Glowing lantern light betrays ${formatTributeNames(beaconParty)} down the dark tunnel—${formatTributeNames(shadowParty)} ${pv(shadowParty, 'spots', 'spot')} ${beaconParty.length === 1 ? getPronouns(beaconParty[0]).obj : 'them'} first from the shadows!`,
+            involvedIds: [...shadowParty.map((p) => p.id), ...beaconParty.map((p) => p.id)],
+          });
+          actingParty = shadowParty;
+          targetParty = beaconParty;
+          naturalBiomeVantage = true;
+        }
+      } else if (encTheme === 'savanna') {
+        const aStalk = actingParty.some((m) => m.biomeState?.savannaStalking);
+        const bStalk = targetParty.some((m) => m.biomeState?.savannaStalking);
+        if (aStalk !== bStalk && rollChance(0.72)) {
+          actingParty = aStalk ? actingParty : targetParty;
+          targetParty = aStalk ? targetParty : actingParty;
+          naturalBiomeVantage = true;
+        }
+      } else if (encTheme === 'volcano') {
+        const anyChoked = [...actingParty, ...targetParty].some((m) => (m.biomeState?.volcanoSulfurChokedTurns ?? 0) > 0);
+        if (anyChoked) naturalBiomeExposedMutual = true;
+        // Thermal Spring Steam-Cover Ambush risk at Thermal Springs (lake)
+        if (actingParty[0]?.location === 'lake' && rollChance(0.45)) {
+          const aWounded = actingParty.some((m) => m.criticalInjuries.length > 0);
+          const bWounded = targetParty.some((m) => m.criticalInjuries.length > 0);
+          const ambusher = bWounded && !aWounded ? actingParty : aWounded && !bWounded ? targetParty : actingParty;
+          const prey = ambusher === actingParty ? targetParty : actingParty;
+          logs.push({
+            id: nextId('log'),
+            category: 'movement',
+            text: `STEAM-VEIL AMBUSH: Creeping through billowing geothermal mist at the Thermal Springs, ${formatTributeNames(ambusher)} ${pv(ambusher, 'closes', 'close')} right up on ${formatTributeNames(prey)} before the steam parts!`,
+            involvedIds: [...ambusher.map((p) => p.id), ...prey.map((p) => p.id)],
+          });
+          actingParty = ambusher;
+          targetParty = prey;
+          naturalBiomeVantage = true;
+        }
+      }
+    }
+
     const activeLivingParty = actingParty;
     const activeFoundParty = targetParty;
 
@@ -13933,13 +14408,14 @@ export function resolveTributeEncounterForParty(
       state.config.arenaThemeId === 'ruins' &&
       Boolean(state.biomeSystemState?.ruinsPowerRestored);
 
-    // 50% unnoticed spot vs 50% mutual spot (jabber jays & restored ruins floodlights force mutual spot; camouflage/canopy vantage grants unnoticed)
+    // 50% unnoticed spot vs 50% mutual spot (jabber jays, sulfur coughing & restored ruins floodlights force mutual spot; camouflage/canopy/biome vantage grants unnoticed)
     const forcedMutualSpot =
-      (Boolean(options.forcedMutualSpot) || ruinsFloodlightActive) &&
+      (Boolean(options.forcedMutualSpot) || ruinsFloodlightActive || naturalBiomeExposedMutual) &&
       !camoUnnoticed &&
-      !jungleCanopyVantage;
+      !jungleCanopyVantage &&
+      !naturalBiomeVantage;
     const isSpotted =
-      camoUnnoticed || jungleCanopyVantage
+      camoUnnoticed || jungleCanopyVantage || naturalBiomeVantage
         ? false
         : forcedMutualSpot
         ? true
