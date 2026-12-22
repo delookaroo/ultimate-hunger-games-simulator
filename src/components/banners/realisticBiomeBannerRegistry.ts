@@ -366,9 +366,15 @@ import greeceFinStymphalianImg from '../../assets/images/greece_fin_stymphalian_
 import greeceFinSpartoiImg from '../../assets/images/greece_fin_spartoi_1797949918111.jpg';
 import greeceFinAegeanDelugeImg from '../../assets/images/greece_fin_aegean_deluge_1797949915703.jpg';
 
-// Biome #26: Norse Fjords of Midgard (2 / 14 — Locations 2/4, Arena Events 0/6, Finals 0/4)
+// Biome #26: Norse Fjords of Midgard (8 / 14 — Locations 4/4, Arena Events 4/6, Finals 0/4)
 import norseMeadHallImg from '../../assets/images/norse_mead_hall_1797949918778.jpg';
 import norseYggdrasilWoodImg from '../../assets/images/norse_yggdrasil_wood_1797949919372.jpg';
+import norseBifrostRidgeImg from '../../assets/images/norse_bifrost_ridge_1797952181306.jpg';
+import norseIceFjordImg from '../../assets/images/norse_ice_fjord_1797952183930.jpg';
+import norseEvFimbulwinterImg from '../../assets/images/norse_ev_fimbulwinter_1797952189467.jpg';
+import norseEvDraugrImg from '../../assets/images/norse_ev_draugr_1797952184802.jpg';
+import norseEvThorStormImg from '../../assets/images/norse_ev_thor_storm_1797952183782.jpg';
+import norseEvBifrostFallImg from '../../assets/images/norse_ev_bifrost_fall_1797952185658.jpg';
 
 // Future Victory Banner Art Direction — Arctic Horror Station (arctic_station):
 // - Solo Human Victor: lone survivor standing in the blowing snow
@@ -747,7 +753,13 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_ancient_greece_fin_spartoi_warriors: { src: greeceFinSpartoiImg },
   mb_ancient_greece_fin_aegean_deluge: { src: greeceFinAegeanDelugeImg },
 
-  // Norse Fjords of Midgard — Locations (2/4), Arena Events (0/6), Finals (0/4)
+  // Norse Fjords of Midgard — Locations (4/4), Arena Events (4/6), Finals (0/4)
   mb_norse_myth_mead_hall: { src: norseMeadHallImg, nightVeilClass: 'bg-[#061020]/50' },
   mb_norse_myth_yggdrasil: { src: norseYggdrasilWoodImg, nightVeilClass: 'bg-[#071324]/52' },
+  mb_norse_myth_bifrost: { src: norseBifrostRidgeImg, nightVeilClass: 'bg-[#071022]/52' },
+  mb_norse_myth_ice_fjord: { src: norseIceFjordImg, nightVeilClass: 'bg-[#05121C]/52' },
+  mb_norse_myth_ev_fimbulwinter_squall: { src: norseEvFimbulwinterImg },
+  mb_norse_myth_ev_draugr_rising: { src: norseEvDraugrImg },
+  mb_norse_myth_ev_thor_thunderstorm: { src: norseEvThorStormImg },
+  mb_norse_myth_ev_bifrost_shatter: { src: norseEvBifrostFallImg },
 };

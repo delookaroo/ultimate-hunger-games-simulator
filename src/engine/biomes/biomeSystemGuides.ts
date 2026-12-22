@@ -467,28 +467,80 @@ export function getBiomeSystemGuide(biomeId: ArenaThemeId): BiomeSystemGuide | n
     const isShadow = biomeId === 'lotr_mordor' || biomeId === 'lotr_isengard';
     const isElven = biomeId === 'lotr_lothlorien' || biomeId === 'lotr_rivendell';
     const mechanics: string[] = [
-      'The One Ring can be discovered in the arena—granting stealth invisibility and formidable power while slowly tempting its bearer toward corruption and betrayal.',
-      'Rivals who spot or suspect the Ring-bearer become intensely motivated to hunt and claim the Ring.',
+      'The One Ring can be discovered in the arena—granting stealth and combat power while steadily tempting its bearer toward corruption and drawing the Nazgûl.',
+      'Third Age Supplies: Tributes across Middle-Earth can discover Athelas (Kingsfoil, curing wounds, poison, insanity & Black Breath), Lembas Waybread (restoring hunger), and Miruvor Cordial (banishing chill & granting a combat surge).',
     ];
+    if (biomeId === 'lotr_minas_tirith') {
+      mechanics.push(
+        'Great Gate Siege Progression: Mordor catapults and Grond batter the Great Gate (tracked on the Live Arena Map). Once breached (0%), Olog-hai trolls and Orcs surge through the Lower Tiers and Pelennor Fields.',
+        'Lighting the Beacons of Gondor: A tribute at the Court of the White Tree can ignite the Great Beacon once per match—summoning a Rohirrim Relief Charge across Pelennor on the next phase to stabilize the Gate and scatter supplies.',
+        'Witch-king, Black Breath & White Tree: Late in the siege, the Witch-king of Angmar patrols on his Fell Beast, inflicting debilitating Black Breath (curable with Athelas; counterable with a Westernesse Barrow-Blade). Tributes at the Citadel can also claim a Gondor Tower-Shield or a Blossom of the White Tree to ward off Steward’s Despair.'
+      );
+      return {
+        systemTitle: 'Minas Tirith — Siege of Gondor & The Beacons',
+        summary:
+          'Hold the seven tiers against Grond and the Witch-king, ignite the Beacons for Rohan’s relief, and wield authentic Gondorian steel.',
+        mechanics,
+      };
+    }
+    if (biomeId === 'lotr_edoras') {
+      mechanics.push(
+        'Rohan Warhorses & Mearas Mounts: Tributes in Meduseld Stables or the Westfold Plains can saddle a Rohirrim Warhorse or rare silver Mearas steed—gaining superior escapes and strong cavalry charge bonuses on the open plains (though steeds spook and dismount inside Dunharrow’s cliffs).',
+        'Wormtongue’s Whispers: Tributes lingering inside Meduseld Hall face court intrigue and paranoia checks that can strain or fracture alliances unless resisted by high INT (3+).',
+        'Oathbreaker Pact at Dunharrow: A brave tribute or wielder of a kingly blade entering the Dark Door of Dunharrow can bind the Dead Men of Dunharrow once per match—summoning spectral warriors to turn aside a fatal blow.'
+      );
+      return {
+        systemTitle: 'Edoras & Rohan — Riders of the Mark & Dunharrow',
+        summary:
+          'Command cavalry charges across the Westfold, resist Wormtongue’s court paranoia, and dare the Paths of the Dead.',
+        mechanics,
+      };
+    }
+    if (biomeId === 'lotr_helms_deep') {
+      mechanics.push(
+        '5-Stage Night Siege: Battle escalates across five live map stages—Storm Skirmish, Siege Ladders on the Deeping Wall, Culvert Breach, Last Stand at the Hornburg, and Dawn of the Fifth Day (Gandalf & Éomer’s relief charge).',
+        'Deeping-Stream Culvert & Blasting-Fire: Before Stage 3, tributes at the Deeping-Stream can fortify the iron grate (delaying the breach for sponsor favor) or scavenge Isengard Blasting-Fire satchels for explosive combat/escape power.',
+        'Horn of Helm Hammerhand & Glittering Caves: Blowing the Great Horn atop the Hornburg rallies allies (+combat & sanity) once per match. The Glittering Caves shelter tributes from rain and cold (and hide rare Galadhrim Vanguard caches), though Stage 3 blasting-fire shakes loose ceiling crystals.'
+      );
+      return {
+        systemTitle: "Helm's Deep — The Long Night of the Hornburg",
+        summary:
+          'Survive five escalating siege waves, contest the Deeping-Stream culvert, and rally beneath the Horn of Helm Hammerhand.',
+        mechanics,
+      };
+    }
+    if (biomeId === 'lotr_laketown') {
+      mechanics.push(
+        'Timber Integrity & Spreading Canal Fires: Every outer sector tracks live wooden Timber Integrity on the Arena Map. Fires spread across dry walkways in wind, and charred pilings (≤30%) collapse into freezing Long Lake unless escaped by Skiff or buffered by a Fur-Lined Lake-Guard Coat.',
+        'Smaug’s Fury & The Belltower Windlance: Smaug periodically strafes and ignites outer sectors—unless a tribute discovers or buys a Dwarven Black Arrow and fires the Belltower Windlance atop the Belltower Roofs to slay Smaug permanently and earn the Dragonslayer title.',
+        'Lake Skiffs & Master’s Black Market: Tributes can commandeer wooden Skiffs to evade fires/water plunges and salvage sunken Mirkwood barrels for Gold, then trade Gold at Great Town Hall’s Black Market for coats, weapons, Athelas, or a contraband Black Arrow.'
+      );
+      return {
+        systemTitle: 'Lake-town (Esgaroth) — Burning Stilts & The Black Arrow',
+        summary:
+          'Navigate spreading canal fires by Skiff, trade at the Master’s Black Market, and load the Belltower Windlance before Smaug burns Esgaroth to the waterline.',
+        mechanics,
+      };
+    }
     if (hasBoss) {
       mechanics.push(
-        `A legendary roaming boss (${bossName}) stalks the caverns on the Live Arena Map, forcing perilous evasion checks in its sector.`
+        `A legendary roaming boss (${bossName}) stalks the caverns on the Live Arena Map once the Deep Noise Meter hits 100%, forcing perilous evasion checks in its sector.`
       );
     }
     if (isShadow) {
       mechanics.push(
-        'The Shadow’s oppressive gaze steadily tests sanity and fuels ruthless aggression across outer sectors.'
+        'Palantír Surveillance: Clever tributes (INT 2+) may uncover a black Palantír seeing-stone—gaining awareness while dark whispers twist their morality.'
       );
     }
     if (isElven) {
       mechanics.push(
-        'Lingering Elven sanctuary grace occasionally mends wounds and calms madness for virtuous survivors.'
+        'Elven Sanctuary Gifts: Noble tributes may be gifted Lembas Bread, an Elven Cloak, or the Phial of Galadriel.'
       );
     }
     return {
       systemTitle: 'Middle-Earth — The One Ring & Third Age Relics',
       summary:
-        'Tolkien’s Third Age brings the corrupting temptation of the One Ring, legendary elven/dwarven steel, and realm-specific threats.',
+        'Tolkien’s Third Age brings the corrupting temptation of the One Ring, Third Age supplies (Athelas, Lembas, Miruvor), legendary steel, and realm-specific threats.',
       mechanics,
     };
   }

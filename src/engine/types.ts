@@ -904,11 +904,28 @@ export interface BiomeTributeState {
   isZombieWalker?: boolean;
   // Orbital Station
   hasEvaSuit?: boolean;
-  // Middle-Earth
+  // Middle-Earth (Shared Third Age Items & Kingdoms of Men)
   hasOneRing?: boolean;
   ringCorruption?: number; // 0..100
   hasPalantir?: boolean;
   elvenGift?: 'Lembas Bread' | 'Elven Cloak' | 'Phial of Galadriel';
+  athelasCount?: number; // Kingsfoil healing herb (cures wounds, poison, Black Breath, sanity)
+  lembasCount?: number; // Elven waybread (restores hunger/stamina)
+  miruvorCount?: number; // Elven cordial (warmth & combat surge)
+  lotrMiruvorSurgeTurns?: number;
+  lotrBlackBreathTurns?: number; // Witch-king dread debuff (Minas Tirith)
+  lotrWhiteTreeBlossom?: boolean; // Minas Tirith Citadel relic
+  lotrTowerShield?: boolean; // Minas Tirith crafted/found shield
+  lotrBeaconsLitBy?: boolean; // Lit the Beacons of Gondor
+  rohanMount?: 'warhorse' | 'mearas'; // Edoras & Rohan mounted status
+  hasOathbreakerPact?: boolean; // Edoras Dunharrow spectral protection
+  lotrWormtongueSuspicion?: number; // Edoras court intrigue paranoia
+  blastingFireCount?: number; // Helm's Deep / Isengard explosive satchels
+  lotrHornRallyTurns?: number; // Helm's Deep Horn of Helm Hammerhand rally buff
+  hasBlackArrow?: boolean; // Lake-town Dwarven Black Arrow (for Windlance / Smaug)
+  hasLakeSkiff?: boolean; // Lake-town wooden canal skiff
+  laketownGold?: number; // Lake-town trade gold for Master's Black Market
+  smaugSlayer?: boolean; // Slew Smaug with the Windlance!
   // Haunted Castle
   isVampire?: boolean;
   isWerewolf?: boolean;
@@ -1144,13 +1161,32 @@ export interface ArenaBiomeSystemState {
   capitolPods?: Record<LocationId, { hidden: string[]; triggered: string[] }>;
   // Orbital Station Oxygen (0..100)
   sectorOxygen?: Record<LocationId, number>;
-  // Middle-Earth One Ring & Deep Noise
+  // Middle-Earth One Ring, Deep Noise & Kingdoms of Men
   oneRingLocation?: LocationId | null;
   oneRingHolderId?: string | null;
   nazgulLocation?: LocationId | null;
   deepNoiseMeter?: number; // 0..100 (Moria Balrog / Erebor Smaug)
   awakenedBossName?: string | null;
   awakenedBossLocation?: LocationId | null;
+  // Minas Tirith: Great Gate siege, Beacons of Gondor, Witch-king
+  greatGateIntegrity?: number; // 0..100 (100 intact -> 0 breached)
+  beaconsLit?: boolean;
+  rohirrimReliefTriggered?: boolean;
+  witchKingLocation?: LocationId | null;
+  // Edoras & Rohan: Dunharrow Oathbreaker pact availability
+  oathbreakerPactClaimed?: boolean;
+  // Helm's Deep: Escalating Night Siege & Culvert
+  helmsDeepStage?: 1 | 2 | 3 | 4 | 5; // 1 Skirmish, 2 Ladders, 3 Breach, 4 Hornburg Last Stand, 5 Dawn Charge
+  culvertFortified?: boolean;
+  culvertBreached?: boolean;
+  hornOfHelmSounded?: boolean;
+  // Lake-town (Esgaroth): Timber integrity, spreading canal fires, Smaug & Windlance
+  laketownTimberIntegrity?: Partial<Record<LocationId, number>>; // 0..100 for forest, field, lake
+  laketownBurningSectors?: LocationId[];
+  smaugFury?: number; // 0..100
+  smaugLocation?: LocationId | null;
+  smaugSlain?: boolean;
+  smaugSlayerName?: string | null;
   // Roaming Biome Entities
   shrekLocation?: LocationId | null;
   giantLocation?: LocationId | null;

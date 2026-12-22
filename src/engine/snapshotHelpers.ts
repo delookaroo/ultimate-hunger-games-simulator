@@ -218,6 +218,19 @@ function buildBiomeUniqueItems(
   }
   if (bs.hasPalantir) items.push({ label: 'Palantír Seeing-Stone', tone: 'purple' });
   if (bs.elvenGift) items.push({ label: bs.elvenGift, detail: 'Elven Gift', tone: 'emerald' });
+  if ((bs.athelasCount ?? 0) > 0) items.push({ label: `Athelas (Kingsfoil) x${bs.athelasCount}`, tone: 'emerald' });
+  if ((bs.lembasCount ?? 0) > 0) items.push({ label: `Lembas Waybread x${bs.lembasCount}`, tone: 'amber' });
+  if ((bs.miruvorCount ?? 0) > 0) items.push({ label: `Miruvor Cordial x${bs.miruvorCount}`, tone: 'sky' });
+  if (bs.lotrWhiteTreeBlossom) items.push({ label: 'Blossom of the White Tree', detail: 'Sanity Ward', tone: 'sky' });
+  if (bs.lotrTowerShield) items.push({ label: 'Gondor Tower-Shield', detail: '+Combat / Block', tone: 'slate' });
+  if (bs.rohanMount === 'mearas') items.push({ label: 'Silver Mearas Steed', detail: 'Cavalry Mount', tone: 'sky' });
+  else if (bs.rohanMount === 'warhorse') items.push({ label: 'Rohirrim Warhorse', detail: 'Cavalry Mount', tone: 'amber' });
+  if (bs.hasOathbreakerPact) items.push({ label: 'Oathbreaker Pact', detail: 'Dunharrow Ward', tone: 'emerald' });
+  if ((bs.blastingFireCount ?? 0) > 0) items.push({ label: `Isengard Blasting-Fire x${bs.blastingFireCount}`, tone: 'rose' });
+  if (bs.hasBlackArrow) items.push({ label: 'Dwarven Black Arrow', detail: 'Windlance Bolt', tone: 'rose' });
+  if (bs.hasLakeSkiff) items.push({ label: 'Lake-town Skiff', detail: 'Canal Boat', tone: 'sky' });
+  if ((bs.laketownGold ?? 0) > 0) items.push({ label: `Lake-town Gold x${bs.laketownGold}`, detail: 'Black Market', tone: 'amber' });
+  if (bs.smaugSlayer) items.push({ label: 'Dragonslayer of Esgaroth', tone: 'amber' });
   if ((bs.forbiddenTomes ?? 0) > 0) {
     items.push({ label: `Forbidden Tomes x${bs.forbiddenTomes}`, tone: 'purple' });
   }
