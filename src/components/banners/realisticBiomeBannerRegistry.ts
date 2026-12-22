@@ -334,13 +334,19 @@ import japanFinTenguTempestImg from '../../assets/images/japan_fin_tengu_1797939
 import japanFinSiegeArrowsImg from '../../assets/images/japan_fin_arrows_1797939226033.jpg';
 import japanFinYukiOnnaImg from '../../assets/images/japan_fin_yuki_1797939227127.jpg';
 
-// Biome #24: Outbreak Quarantine Zone (6 / 14 — Locations 4/4, Arena Events 2/6, Finals 0/4)
+// Biome #24: Outbreak Quarantine Zone (12 / 14 — Locations 4/4, Arena Events 6/6, Finals 2/4)
 import zombieMegamallImg from '../../assets/images/zombie_megamall_1797944364482.jpg';
 import zombieSuburbiaImg from '../../assets/images/zombie_suburbia_1797944366341.jpg';
 import zombieInterstateImg from '../../assets/images/zombie_interstate_1797944364093.jpg';
 import zombieQuarantineDockImg from '../../assets/images/zombie_quarantine_dock_1797944366338.jpg';
 import zombieEvMegaHerdImg from '../../assets/images/zombie_ev_mega_herd_1797944366353.jpg';
 import zombieEvNapalmQuarantineImg from '../../assets/images/zombie_ev_napalm_quarantine_1797944369845.jpg';
+import zombieEvSuburbBreachImg from '../../assets/images/zombie_suburb_breach_1797946256908.jpg';
+import zombieEvGasBlastImg from '../../assets/images/zombie_gas_blast_1797946259071.jpg';
+import zombieEvBioFogImg from '../../assets/images/zombie_bio_fog_1797946257649.jpg';
+import zombieEvBloaterTideImg from '../../assets/images/zombie_bloater_tide_1797946260612.jpg';
+import zombieFinMallSiegeImg from '../../assets/images/zombie_mall_siege_1797946262986.jpg';
+import zombieFinPurgeFirebombImg from '../../assets/images/zombie_purge_firebomb_1797946261440.jpg';
 
 // Future Victory Banner Art Direction — Arctic Horror Station (arctic_station):
 // - Solo Human Victor: lone survivor standing in the blowing snow
@@ -687,11 +693,17 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_feudal_japan_fin_siege_arrows: { src: japanFinSiegeArrowsImg },
   mb_feudal_japan_fin_yuki_onna: { src: japanFinYukiOnnaImg },
 
-  // Outbreak Quarantine Zone — Locations (4/4), Arena Events (2/6), Finals (0/4)
+  // Outbreak Quarantine Zone — Locations (4/4), Arena Events (6/6), Finals (2/4)
   mb_zombie_apocalypse_megamall: { src: zombieMegamallImg, nightVeilClass: 'bg-[#0C120C]/54' },
   mb_zombie_apocalypse_suburbia: { src: zombieSuburbiaImg, nightVeilClass: 'bg-[#0A110C]/54' },
   mb_zombie_apocalypse_interstate: { src: zombieInterstateImg, nightVeilClass: 'bg-[#0B100B]/52' },
   mb_zombie_apocalypse_quarantine_dock: { src: zombieQuarantineDockImg, nightVeilClass: 'bg-[#07110F]/52' },
   mb_zombie_apocalypse_ev_interstate_mega_herd: { src: zombieEvMegaHerdImg },
   mb_zombie_apocalypse_ev_napalm_quarantine: { src: zombieEvNapalmQuarantineImg },
+  mb_zombie_apocalypse_ev_suburb_breach: { src: zombieEvSuburbBreachImg },
+  mb_zombie_apocalypse_ev_gas_main_blast: { src: zombieEvGasBlastImg },
+  mb_zombie_apocalypse_ev_bio_fog: { src: zombieEvBioFogImg },
+  mb_zombie_apocalypse_ev_bloater_tide: { src: zombieEvBloaterTideImg },
+  mb_zombie_apocalypse_fin_mall_siege: { src: zombieFinMallSiegeImg },
+  mb_zombie_apocalypse_fin_purge_firebomb: { src: zombieFinPurgeFirebombImg },
 };
