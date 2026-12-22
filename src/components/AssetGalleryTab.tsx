@@ -441,7 +441,7 @@ export const AssetGalleryTab: React.FC = () => {
             title: ev.eventName,
             subtitle: `Arena Event · ${theme.locationLabels[loc]}`,
             section: 'event',
-            eventId: ev.id,
+            eventId: ev.bannerKey,
           });
         }
       }
@@ -453,7 +453,7 @@ export const AssetGalleryTab: React.FC = () => {
         title: fe.title,
         subtitle: 'Final Event',
         section: 'final',
-        eventId: fe.id,
+        eventId: fe.bannerKey,
       });
     }
 

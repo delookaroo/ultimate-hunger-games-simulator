@@ -141,7 +141,7 @@ export const MIDDLE_EARTH_BIOMES: BuiltMegaBiome[] = [
       bear: { name: 'Olog-hai siege troll', plural: 'Olog-hai trolls', combatScore: 11, meatLbs: 0, attackVerb: 'smashes' },
       bloodMoonApex: { singular: 'Haradrim Mûmakil Oliphaunt', plural: 'Mûmakil Oliphaunts', baseCombatScore: 13, attackVerb: 'tramples' },
     },
-    hazards: { insectName: 'Mordor carrion-flies', insectSingular: 'carrion-fly', insectVenomLabel: 'battlefield fever', quicksandName: 'collapsed sapper-trench', poisonPlantName: 'black-breath ash', mimicBirdName: 'screeching Fell Beast echoes' },
+    hazards: { insectName: 'Mordor carrion-flies', insectSingular: 'carrion-fly', insectVenomLabel: 'battlefield fever', quicksandName: 'collapsed sapper-trench', poisonPlantName: 'black-breath ash', mimicBirdName: 'crows of Gorgoroth' },
     uniqueMechanics: { craftingItemName: 'Gondor Tower-Shield', craftingPerk: 'combat_edge', craftingLogDesc: 'blocking trebuchet shrapnel and orcish arrows', twistTitle: 'Siege of Gondor', twistSummary: 'Flaming trebuchet stones and war-horns constantly reshape the seven tiers.', environmentalTwistOdds: 0.24, environmentalTwistKind: 'sensor_ping', environmentalTwistText: 'The Beacons of Gondor blaze high while war-horns thunder across Pelennor!' },
     events: [
       { id: 'fire_storm', loc: 'forest', slug: 'trebuchet_barrage', eventName: 'Mordor Catapult Barrage', effectKind: 'fire', motif: 'artillery_barrage', verbDeath: 'crushed by flaming boulders smashing the lower tiers', failPhrase: 'is caught in cascading white-stone rubble', introText: 'Flaming boulders arc out of the sky, shattering the lower tiers of Minas Tirith!', injuryKind: 'blunt', escapePhrase: 'dives beneath a vaulted Gondor archway' },
@@ -265,7 +265,7 @@ export const MIDDLE_EARTH_BIOMES: BuiltMegaBiome[] = [
       bear: { name: 'Uruk-hai captain', plural: 'Uruk-hai captains', combatScore: 11, meatLbs: 0, attackVerb: 'hacks' },
       bloodMoonApex: { singular: 'Torch-Bearing Uruk Berserker', plural: 'Uruk Berserkers', baseCombatScore: 13, attackVerb: 'detonates beside' },
     },
-    hazards: { insectName: 'storm-gnats', insectSingular: 'storm-gnat', insectVenomLabel: 'biting welts', quicksandName: 'muddy siege-trench', poisonPlantName: 'Isengard black-powder fumes', mimicBirdName: 'Horn of Helm echoes' },
+    hazards: { insectName: 'storm-gnats', insectSingular: 'storm-gnat', insectVenomLabel: 'biting welts', quicksandName: 'muddy siege-trench', poisonPlantName: 'Isengard black-powder fumes', mimicBirdName: 'carrion ravens' },
     uniqueMechanics: { craftingItemName: 'Rohirrim Shield', craftingPerk: 'combat_edge', craftingLogDesc: 'deflecting Uruk-hai bolts on slick walls', twistTitle: 'Long Night of the Hornburg', twistSummary: 'Torrential rain, exploding culverts, and siege ladders test endurance.', environmentalTwistOdds: 0.24, environmentalTwistKind: 'sensor_ping', environmentalTwistText: 'The Horn of Helm Hammerhand echoes off the gorge cliffs.' },
     events: [
       { id: 'fire_storm', loc: 'field', slug: 'culvert_blast', eventName: 'Saruman’s Blasting-Fire Breach', effectKind: 'fire', motif: 'artillery_barrage', verbDeath: 'obliterated when fire-mines blew the Deeping Wall', failPhrase: 'is hurled skyward as the rampart shatters', introText: 'A torch-bearing berserker dives into the drain—a colossal detonation blows the Deeping Wall sky-high!', injuryKind: 'burn', escapePhrase: 'dives behind a thick stone buttress' },
@@ -306,7 +306,7 @@ export const MIDDLE_EARTH_BIOMES: BuiltMegaBiome[] = [
       bear: { name: 'Isengard Warg-rider', plural: 'Warg-riders', combatScore: 10, meatLbs: 20, attackVerb: 'tears into' },
       bloodMoonApex: { singular: 'King of the Dead', plural: 'Oathbreaker Phantoms', baseCombatScore: 13, attackVerb: 'freezes' },
     },
-    hazards: { insectName: 'steppe horse-flies', insectSingular: 'horse-fly', insectVenomLabel: 'welting bites', quicksandName: 'Snowbourn silt shoal', poisonPlantName: 'Gríma’s whispered poison', mimicBirdName: 'Saruman’s Crebain flocks' },
+    hazards: { insectName: 'steppe horse-flies', insectSingular: 'horse-fly', insectVenomLabel: 'welting bites', quicksandName: 'Snowbourn silt shoal', poisonPlantName: 'Gríma’s whispered poison', mimicBirdName: 'Saruman’s Crebain' },
     uniqueMechanics: { craftingItemName: 'Riddermark Riding Cloak', craftingPerk: 'weather_shield', craftingLogDesc: 'shielding against biting steppe gales', twistTitle: 'Riders of the Mark', twistSummary: 'Open plains favor spears and horse stampedes while Dunharrow harbors ghosts.', environmentalTwistOdds: 0.2, environmentalTwistKind: 'sensor_ping', environmentalTwistText: 'The golden banner of Rohan snaps violently in the mountain wind.' },
     events: [
       { id: 'fire_storm', loc: 'field', slug: 'westfold_burning', eventName: 'Burning of the Westfold', effectKind: 'fire', motif: 'fire_blaze', verbDeath: 'trapped in fast-moving Westfold grassfires', failPhrase: 'is overtaken by wind-whipped steppe fire', introText: 'Dunland raiders torch the dry grass—wildfire races across the Westfold!', injuryKind: 'burn', escapePhrase: 'outruns the fireline toward Edoras' },
@@ -473,7 +473,7 @@ export const MIDDLE_EARTH_BIOMES: BuiltMegaBiome[] = [
       bear: { name: 'Orc barge-raider', plural: 'Orc raiders', combatScore: 10, meatLbs: 0, attackVerb: 'hacks' },
       bloodMoonApex: { singular: 'Smaug Over Esgaroth', plural: 'Fire-Drakes', baseCombatScore: 14, attackVerb: 'scorches' },
     },
-    hazards: { insectName: 'marsh blood-flies', insectSingular: 'marsh fly', insectVenomLabel: 'blistering bites', quicksandName: 'rotted stilt-pier', poisonPlantName: 'dock-fungi', mimicBirdName: 'clanging fog-bells' },
+    hazards: { insectName: 'marsh blood-flies', insectSingular: 'marsh fly', insectVenomLabel: 'blistering bites', quicksandName: 'rotted stilt-pier', poisonPlantName: 'dock-fungi', mimicBirdName: 'lake gulls' },
     uniqueMechanics: { craftingItemName: 'Black-Arrow Bolt', craftingPerk: 'combat_edge', craftingLogDesc: 'piercing thick scales and armor', twistTitle: 'City on Timber Stilts', twistSummary: 'Fire spreads fast across wooden piers while icy water threatens falls.', environmentalTwistOdds: 0.22, environmentalTwistKind: 'sensor_ping', environmentalTwistText: 'Harbor warning bells clang through frost fog as stilts groan.' },
     events: [
       { id: 'fire_storm', loc: 'forest', slug: 'canal_inferno', eventName: 'Stilt-Canal Firestorm', effectKind: 'fire', motif: 'fire_blaze', verbDeath: 'trapped between burning timber canals', failPhrase: 'is cut off by roaring wooden bridges', introText: 'Sparks ignite tarred pilings—a firestorm leaps across the Stilt-Canals!', injuryKind: 'burn', escapePhrase: 'poles a skiff clear of the flames' },

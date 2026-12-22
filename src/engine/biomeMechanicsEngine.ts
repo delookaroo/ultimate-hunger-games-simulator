@@ -405,9 +405,16 @@ export function initBiomeMechanics(
 
   // 6. Middle-Earth (all 12): Spawn The One Ring & Nazgûl + Deep Noise + Kingdoms of Men
   if (isMiddleEarth(biomeId)) {
-    sys.oneRingLocation = pick(OUTER_LOCATIONS, rng);
+    const isKingdomOfMen =
+      biomeId === 'lotr_minas_tirith' ||
+      biomeId === 'lotr_edoras' ||
+      biomeId === 'lotr_helms_deep' ||
+      biomeId === 'lotr_laketown';
+    // In Kingdoms of Men realms with their own centerpiece threats (Smaug, Witch-king, Helm's Deep siege),
+    // keep the One Ring a rarer ~35% surprise so it doesn't overshadow the realm's signature crisis every match.
+    sys.oneRingLocation = !isKingdomOfMen || rng() < 0.35 ? pick(OUTER_LOCATIONS, rng) : null;
     sys.oneRingHolderId = null;
-    sys.nazgulLocation = pick(OUTER_LOCATIONS, rng);
+    sys.nazgulLocation = sys.oneRingLocation ? pick(OUTER_LOCATIONS, rng) : null;
     if (biomeId === 'lotr_moria' || biomeId === 'lotr_erebor') {
       sys.deepNoiseMeter = 10;
       sys.awakenedBossName = null;
@@ -1977,8 +1984,8 @@ export function processBiomePhaseEffects(
         });
       }
 
-      // Smart auto-use of Lembas Waybread
-      if (t.hunger >= Math.max(3, Math.floor(t.hungerThreshold * 0.45)) && (tbs.lembasCount ?? 0) > 0) {
+      // Smart auto-use of Lembas Waybread (triggers reliably once moderately hungry)
+      if (t.hunger >= Math.max(2, Math.floor(t.hungerThreshold * 0.25)) && (tbs.lembasCount ?? 0) > 0) {
         tbs.lembasCount = (tbs.lembasCount ?? 1) - 1;
         t.hunger = 0;
         t.thirst = Math.max(0, t.thirst - 1);
@@ -2073,14 +2080,26 @@ export function processBiomePhaseEffects(
       }
 
       // Lighting the Beacons of Gondor (once per match) -> Rohirrim Relief Charge on the following phase
+      if ((sys.rohirrimReliefGateHoldTurns ?? 0) > 0) {
+        sys.rohirrimReliefGateHoldTurns = (sys.rohirrimReliefGateHoldTurns ?? 1) - 1;
+      }
       if (sys.beaconsLit && !sys.rohirrimReliefTriggered) {
         sys.rohirrimReliefTriggered = true;
-        sys.greatGateIntegrity = Math.min(100, (sys.greatGateIntegrity ?? 0) + 25);
+        const gateWasBreached = (sys.greatGateIntegrity ?? 100) <= 0;
+        if (gateWasBreached) {
+          // Never "un-breach" a smashed gate — instead drive back Olog-hai assaults for 3 phases!
+          sys.greatGateIntegrity = 0;
+          sys.rohirrimReliefGateHoldTurns = 3;
+        } else {
+          sys.greatGateIntegrity = Math.min(100, (sys.greatGateIntegrity ?? 0) + 25);
+        }
         const pelennorTributes = getLiving(state).filter((t) => t.location === 'field');
         logs.push({
           id: makeEntryId(),
           category: 'arena',
-          text: `ROHAN HAS ANSWERED! Six thousand horns shatter the dawn over Pelennor Fields — the Rohirrim charge smashes Mordor’s siege lines, scattering supplies and relieving pressure on the Great Gate (${sys.greatGateIntegrity}%)!`,
+          text: gateWasBreached
+            ? `ROHAN HAS ANSWERED! Six thousand horns shatter the dawn over Pelennor Fields — the Rohirrim charge smashes into Mordor’s flanks, driving the Olog-hai siege trolls back from the shattered Great Gate!`
+            : `ROHAN HAS ANSWERED! Six thousand horns shatter the dawn over Pelennor Fields — the Rohirrim charge smashes Mordor’s siege lines, scattering supplies and relieving pressure on the Great Gate (${sys.greatGateIntegrity}%)!`,
           involvedIds: pelennorTributes.slice(0, 4).map((t) => t.id),
         });
         for (const t of pelennorTributes.slice(0, 2)) {
@@ -2134,6 +2153,27 @@ export function processBiomePhaseEffects(
         }
       }
 
+      // Westernesse Barrow-Blade discovery at Citadel Armory or Pelennor (genuine counter to the Witch-king)
+      const barrowHolders = getLiving(state).filter((t) => t.weaponId === 'lotr_barrow_blade').length;
+      if (barrowHolders < 2) {
+        const bladeSeekers = getLiving(state).filter(
+          (t) =>
+            (t.location === 'cornucopia' || t.location === 'field') &&
+            t.weaponId !== 'lotr_barrow_blade' &&
+            t.weaponId !== 'lotr_anduril_sword'
+        );
+        if (bladeSeekers.length > 0 && rng() < 0.24) {
+          const finder = pick(bladeSeekers, rng);
+          finder.weaponId = 'lotr_barrow_blade';
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            text: `WESTERNESSE RELIC: Searching a fallen Dúnedain knight’s gear in ${locLabel(state, finder.location)}, ${finder.name} draws a rune-etched Westernesse Barrow-Blade — ancient steel forged to break the spells of Angmar!`,
+            involvedIds: [finder.id],
+          });
+        }
+      }
+
       // Steward's Dread during heavy siege
       if ((sys.greatGateIntegrity ?? 100) <= 50) {
         const dreadTargets = getLiving(state).filter(
@@ -2151,13 +2191,13 @@ export function processBiomePhaseEffects(
         }
       }
 
-      // Breached Gate: Mordor Orc & Olog-hai surge in Lower Tiers / Pelennor
-      if ((sys.greatGateIntegrity ?? 100) <= 0) {
+      // Breached Gate: Mordor Orc & Olog-hai surge in Lower Tiers / Pelennor (suppressed while Rohirrim hold the breach)
+      if ((sys.greatGateIntegrity ?? 100) <= 0 && (sys.rohirrimReliefGateHoldTurns ?? 0) <= 0) {
         const exposed = getLiving(state).filter((t) => t.location === 'forest' || t.location === 'field');
-        if (exposed.length > 0 && rng() < 0.55) {
+        if (exposed.length > 0 && rng() < 0.45) {
           const target = pick(exposed, rng);
           const power = target.str + target.dex + (target.biomeState?.lotrTowerShield ? 2 : 0);
-          if (power >= 5 || rng() < 0.58) {
+          if (power >= 5 || rng() < 0.62) {
             target.location = 'cornucopia';
             logs.push({
               id: makeEntryId(),
@@ -2177,24 +2217,29 @@ export function processBiomePhaseEffects(
         }
       }
 
-      // Witch-king of Angmar roaming threat on late siege or Blood Moon
-      if ((sys.greatGateIntegrity ?? 100) <= 48 || isBloodMoon) {
+      // Witch-king of Angmar roaming threat with cooldown pacing (scary apex boss without constant spam)
+      if ((sys.witchKingCooldown ?? 0) > 0) {
+        sys.witchKingCooldown = (sys.witchKingCooldown ?? 1) - 1;
+      }
+      if (((sys.greatGateIntegrity ?? 100) <= 38 || isBloodMoon) && (sys.witchKingCooldown ?? 0) <= 0) {
         sys.witchKingLocation = pick(OUTER_LOCATIONS, rng);
         const present = getLiving(state).filter((t) => t.location === sys.witchKingLocation);
-        if (present.length > 0 && rng() < 0.52) {
+        if (present.length > 0 && rng() < (isBloodMoon ? 0.48 : 0.3)) {
+          sys.witchKingCooldown = 2;
           const target = pick(present, rng);
           const tbs = ensureTributeBiome(target);
           const hasBarrowBlade = target.weaponId === 'lotr_barrow_blade';
           const hasPhial = tbs.elvenGift === 'Phial of Galadriel';
           if (hasBarrowBlade) {
             addPopularity(target, 2.5);
+            sys.witchKingCooldown = 3;
             logs.push({
               id: makeEntryId(),
               category: 'arena',
               text: `THE WITCH-KING DESCENDS! Swooping into ${locLabel(state, sys.witchKingLocation)}, the Lord of the Nazgûl strikes at ${target.name} — but ${target.name} slashes back with a runed Westernesse Barrow-Blade, forcing the shrieking wraith skyward!`,
               involvedIds: [target.id],
             });
-          } else if (hasPhial || (target.dex + target.int >= 5 && rng() < 0.55)) {
+          } else if (hasPhial || (target.dex + target.int >= 5 && rng() < 0.62)) {
             tbs.lotrBlackBreathTurns = 2;
             logs.push({
               id: makeEntryId(),
@@ -2217,15 +2262,17 @@ export function processBiomePhaseEffects(
 
     // 13g. EDORAS & ROHAN: Warhorses / Mearas Mounts, Wormtongue's Whispers & Dunharrow Oathbreakers
     if (biomeId === 'lotr_edoras') {
-      // Claiming Rohirrim Warhorses & rare Mearas steeds in Meduseld Stables or Westfold Plains
+      // Claiming Rohirrim Warhorses & unique legendary Mearas steed (max 1 Mearas per match)
       const unmounted = getLiving(state).filter(
         (t) => !t.biomeState?.rohanMount && (t.location === 'cornucopia' || t.location === 'field')
       );
-      if (unmounted.length > 0 && rng() < 0.62) {
+      if (unmounted.length > 0 && rng() < 0.58) {
         const rider = pick(unmounted, rng);
         const rbs = ensureTributeBiome(rider);
-        const isMearas = (rider.cha >= 3 || rider.morality === 'good') && rng() < 0.28;
+        const isMearas = !sys.mearasClaimed && (rider.cha >= 3 || rider.morality === 'good') && rng() < 0.24;
+        if (isMearas) sys.mearasClaimed = true;
         rbs.rohanMount = isMearas ? 'mearas' : 'warhorse';
+        rbs.lotrDismountedAtDunharrow = false;
         logs.push({
           id: makeEntryId(),
           category: 'supply',
@@ -2236,24 +2283,30 @@ export function processBiomePhaseEffects(
         });
       }
 
-      // Mounted tributes entering Dunharrow Cliffs must dismount / leave mount at the switchbacks
+      // Mounted tributes entering Dunharrow Cliffs dismount once on arrival (no repeat log spam)
       for (const t of getLiving(state)) {
-        if (t.biomeState?.rohanMount && t.location === 'forest' && rng() < 0.35) {
-          logs.push({
-            id: makeEntryId(),
-            category: 'arena',
-            text: `The narrow, ghost-lit cliffs of Dunharrow spook ${t.name}’s ${t.biomeState.rohanMount === 'mearas' ? 'Mearas steed' : 'warhorse'}, forcing ${t.name} to fight on foot until returning to the plains.`,
-            involvedIds: [t.id],
-          });
+        if (!t.biomeState?.rohanMount) continue;
+        if (t.location === 'forest') {
+          if (!t.biomeState.lotrDismountedAtDunharrow) {
+            t.biomeState.lotrDismountedAtDunharrow = true;
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `The narrow, ghost-lit switchbacks of Dunharrow spook ${t.name}’s ${t.biomeState.rohanMount === 'mearas' ? 'Mearas steed' : 'warhorse'}, forcing ${t.name} to dismount and proceed on foot until returning to the plains.`,
+              involvedIds: [t.id],
+            });
+          }
+        } else if (t.biomeState.lotrDismountedAtDunharrow) {
+          t.biomeState.lotrDismountedAtDunharrow = false;
         }
       }
 
-      // Wormtongue's Whispers inside Meduseld Hall (court paranoia & alliance strain)
+      // Wormtongue's Whispers inside Meduseld Hall (court paranoia that carries over & splits alliances)
       const hallTributes = getLiving(state).filter((t) => t.location === 'cornucopia');
-      if (hallTributes.length > 0 && rng() < 0.45) {
+      if (hallTributes.length > 0 && rng() < 0.52) {
         const target = pick(hallTributes, rng);
         const tbs = ensureTributeBiome(target);
-        if (target.int >= 3) {
+        if (target.int >= 4 && rng() < 0.45) {
           tbs.lotrWormtongueSuspicion = 0;
           logs.push({
             id: makeEntryId(),
@@ -2264,13 +2317,15 @@ export function processBiomePhaseEffects(
         } else {
           tbs.lotrWormtongueSuspicion = (tbs.lotrWormtongueSuspicion ?? 0) + 1;
           addInsanity(target, 14);
-          if (target.teamId && (tbs.lotrWormtongueSuspicion ?? 0) >= 2 && rng() < 0.5) {
+          const breakChance = (tbs.lotrWormtongueSuspicion ?? 0) >= 2 ? 0.72 : 0.36;
+          if (target.teamId && rng() < breakChance) {
             const oldTeam = state.teams[target.teamId];
             if (oldTeam && oldTeam.memberIds.length > 1) {
               const leaderName = state.tributes[oldTeam.leaderId]?.name;
               const teamLabel = leaderName && oldTeam.leaderId !== target.id ? `${leaderName}’s alliance` : 'their alliance';
               oldTeam.memberIds = oldTeam.memberIds.filter((id) => id !== target.id);
               target.teamId = null;
+              tbs.lotrWormtongueSuspicion = 0;
               logs.push({
                 id: makeEntryId(),
                 category: 'social',
@@ -2289,28 +2344,55 @@ export function processBiomePhaseEffects(
         }
       }
 
-      // Oathbreaker Pact at Dunharrow (Paths of the Dead)
+      // Lingering Wormtongue paranoia can also fracture alliances outside Meduseld Hall
+      const paranoidTeammates = getLiving(state).filter(
+        (t) =>
+          t.location !== 'cornucopia' &&
+          t.teamId &&
+          (t.biomeState?.lotrWormtongueSuspicion ?? 0) >= 1 &&
+          (state.teams[t.teamId]?.memberIds.length ?? 0) > 1
+      );
+      if (paranoidTeammates.length > 0 && rng() < 0.34) {
+        const snapper = pick(paranoidTeammates, rng);
+        const oldTeam = snapper.teamId ? state.teams[snapper.teamId] : null;
+        if (oldTeam && oldTeam.memberIds.length > 1) {
+          const leaderName = state.tributes[oldTeam.leaderId]?.name;
+          const teamLabel = leaderName && oldTeam.leaderId !== snapper.id ? `${leaderName}’s alliance` : 'their alliance';
+          oldTeam.memberIds = oldTeam.memberIds.filter((id) => id !== snapper.id);
+          snapper.teamId = null;
+          ensureTributeBiome(snapper).lotrWormtongueSuspicion = 0;
+          logs.push({
+            id: makeEntryId(),
+            category: 'social',
+            text: `POISONED COUNSEL: Still haunted by Wormtongue’s Meduseld whispers, ${snapper.name} accuses ${teamLabel} of treachery and splits off on their own!`,
+            involvedIds: [snapper.id],
+          });
+        }
+      }
+
+      // Oathbreaker Pact at Dunharrow (Paths of the Dead) — rarer & favors kingly blades / true leaders
       if (!sys.oathbreakerPactClaimed) {
         const dunharrowSeekers = getLiving(state).filter((t) => t.location === 'forest');
-        if (dunharrowSeekers.length > 0 && rng() < 0.48) {
+        if (dunharrowSeekers.length > 0 && rng() < 0.24) {
           const seeker = pick(dunharrowSeekers, rng);
           const hasKinglyBlade =
             seeker.weaponId === 'lotr_anduril_sword' ||
             seeker.weaponId === 'lotr_herugrim_sword' ||
             seeker.weaponId === 'lotr_gondor_sword' ||
             seeker.weaponId === 'lotr_glamdring_sword';
-          if (hasKinglyBlade || seeker.courage === 'brave' || seeker.cha >= 3) {
+          const worthy = hasKinglyBlade || (seeker.courage === 'brave' && seeker.cha >= 3) || seeker.cha >= 4;
+          if (worthy && rng() < (hasKinglyBlade ? 0.85 : 0.45)) {
             sys.oathbreakerPactClaimed = true;
             ensureTributeBiome(seeker).hasOathbreakerPact = true;
             addPopularity(seeker, 1.8);
             logs.push({
               id: makeEntryId(),
               category: 'arena',
-              text: `THE WAY IS SHUT — YET THEY OBEY: Stepping boldly through the Dark Door of Dunharrow${hasKinglyBlade ? ' with steel raised high' : ''}, ${seeker.name} binds the Dead Men of Dunharrow to an Oathbreaker Pact!`,
+              text: `THE WAY IS SHUT — YET THEY OBEY: Stepping boldly through the Dark Door of Dunharrow${hasKinglyBlade ? ' with kingly steel raised high' : ''}, ${seeker.name} binds the Dead Men of Dunharrow to an Oathbreaker Pact!`,
               involvedIds: [seeker.id],
             });
           } else {
-            addInsanity(seeker, 16);
+            addInsanity(seeker, 14);
             logs.push({
               id: makeEntryId(),
               category: 'arena',
@@ -2326,13 +2408,13 @@ export function processBiomePhaseEffects(
     if (biomeId === 'lotr_helms_deep') {
       const stage = sys.helmsDeepStage ?? 1;
 
-      // Deeping-Stream Culvert actions before Stage 3 breach
-      if (stage <= 2 && !sys.culvertBreached) {
+      // Deeping-Stream Culvert actions (Stages 1-2 fortify/sapper loot; Stage 3 breach wreckage salvage)
+      if (stage <= 3) {
         const streamTributes = getLiving(state).filter((t) => t.location === 'lake');
-        if (streamTributes.length > 0 && rng() < 0.58) {
+        if (streamTributes.length > 0 && rng() < 0.62) {
           const actor = pick(streamTributes, rng);
           const abs = ensureTributeBiome(actor);
-          if (!sys.culvertFortified && (actor.morality === 'good' || rng() < 0.42)) {
+          if (stage <= 2 && !sys.culvertBreached && !sys.culvertFortified && (actor.morality === 'good' || rng() < 0.42)) {
             sys.culvertFortified = true;
             addPopularity(actor, 1.8);
             actor.donationFund = (actor.donationFund ?? 0) + 10;
@@ -2347,20 +2429,20 @@ export function processBiomePhaseEffects(
             logs.push({
               id: makeEntryId(),
               category: 'supply',
-              text: `${actor.name} wrenches a waterproof iron sphere of Isengard Blasting-Fire from a downed sapper along the Deeping-Stream!`,
+              text: `${actor.name} wrenches a waterproof iron sphere of Isengard Blasting-Fire from ${stage === 3 ? 'the breached culvert wreckage' : 'a downed sapper'} along the Deeping-Stream!`,
               involvedIds: [actor.id],
             });
           }
         }
       }
 
-      // Stage advancement logic
+      // Day-milestone anchored 5-Stage Siege progression (Dawn of the Fifth Day truly arrives Day 5+!)
       let nextStage = stage;
       const shouldAdvance =
-        (stage === 1 && (dayNumber >= 1 && (isNight || rng() < 0.55))) ||
-        (stage === 2 && (sys.culvertFortified ? rng() < 0.42 : rng() < 0.68)) ||
-        (stage === 3 && rng() < 0.62) ||
-        (stage === 4 && !isNight && rng() < 0.72);
+        (stage === 1 && ((dayNumber === 1 && isNight) || dayNumber >= 2) && rng() < 0.75) ||
+        (stage === 2 && dayNumber >= 3 && (sys.culvertFortified ? rng() < 0.48 : rng() < 0.78)) ||
+        (stage === 3 && dayNumber >= 4 && rng() < 0.76) ||
+        (stage === 4 && dayNumber >= 5 && !isNight && rng() < 0.85);
       if (shouldAdvance && stage < 5) {
         nextStage = (stage + 1) as 1 | 2 | 3 | 4 | 5;
         sys.helmsDeepStage = nextStage;
@@ -2381,7 +2463,7 @@ export function processBiomePhaseEffects(
           // Shake Glittering Caves & Deeping Wall tributes
           const wallVictims = getLiving(state).filter((t) => t.location === 'field');
           for (const wv of wallVictims.slice(0, 2)) {
-            if (wv.dex >= 3 || rng() < 0.58) {
+            if (wv.dex >= 3 || rng() < 0.52) {
               wv.location = 'cornucopia';
               logs.push({
                 id: makeEntryId(),
@@ -2426,13 +2508,13 @@ export function processBiomePhaseEffects(
         }
       }
 
-      // Active siege hazards by stage (Stages 2-4)
+      // Active siege hazards by stage (Stages 2-4 sustained intensity)
       const activeStage = sys.helmsDeepStage ?? 1;
       if (activeStage >= 2 && activeStage <= 4) {
-        const wallExposed = getLiving(state).filter((t) => t.location === 'field' || (activeStage === 4 && t.location === 'lake'));
-        if (wallExposed.length > 0 && rng() < 0.45) {
+        const wallExposed = getLiving(state).filter((t) => t.location === 'field' || (activeStage >= 3 && t.location === 'lake'));
+        if (wallExposed.length > 0 && rng() < 0.56) {
           const target = pick(wallExposed, rng);
-          if (target.str + target.dex >= 5 || rng() < 0.62) {
+          if (target.str + target.dex >= 6 || rng() < 0.55) {
             logs.push({
               id: makeEntryId(),
               category: 'arena',
@@ -2534,17 +2616,17 @@ export function processBiomePhaseEffects(
         }
       }
 
-      // 2) Collapsed stilts plunge tributes into freezing Long Lake unless they have a Skiff or Fur-Lined Coat
+      // 2) Collapsed stilts plunge tributes into freezing Long Lake (balanced so Smaug stays the #1 apex danger)
       for (const sec of OUTER_LOCATIONS) {
         const integrity = sys.laketownTimberIntegrity[sec] ?? 100;
         if (integrity <= 30) {
           const onWalkway = getLiving(state).filter((t) => t.location === sec && !t.biomeState?.hasLakeSkiff);
-          if (onWalkway.length > 0 && rng() < 0.48) {
+          if (onWalkway.length > 0 && rng() < 0.24) {
             const victim = pick(onWalkway, rng);
             const hasFurCoat = victim.armorId === 'lotr_laketown_coat';
-            if (hasFurCoat || (victim.dex >= 3 && rng() < 0.6)) {
+            if (hasFurCoat || victim.dex >= 2 || rng() < 0.65) {
               victim.location = 'cornucopia';
-              if (!hasFurCoat && !victim.criticalInjuries.some((ci) => ci.kind === 'illness' && ci.illnessSubtype === 'hypothermia')) {
+              if (!hasFurCoat && !victim.criticalInjuries.some((ci) => ci.kind === 'illness' && ci.illnessSubtype === 'hypothermia') && rng() < 0.55) {
                 victim.criticalInjuries.push({
                   id: makeEntryId(),
                   kind: 'illness',
@@ -2608,7 +2690,7 @@ export function processBiomePhaseEffects(
         (t) => !t.biomeState?.hasBlackArrow && !sys.smaugSlain && (t.location === 'cornucopia' || t.location === 'forest')
       );
       const anyHasBlackArrow = getLiving(state).some((t) => t.biomeState?.hasBlackArrow);
-      if (!anyHasBlackArrow && blackArrowSeekers.length > 0 && rng() < 0.48) {
+      if (!anyHasBlackArrow && blackArrowSeekers.length > 0 && rng() < 0.34) {
         const finder = pick(blackArrowSeekers, rng);
         ensureTributeBiome(finder).hasBlackArrow = true;
         logs.push({
@@ -2622,11 +2704,11 @@ export function processBiomePhaseEffects(
       const marketBuyers = getLiving(state).filter(
         (t) => t.location === 'cornucopia' && (t.biomeState?.laketownGold ?? 0) >= 3
       );
-      if (marketBuyers.length > 0 && rng() < 0.65) {
+      if (marketBuyers.length > 0 && rng() < 0.68) {
         const buyer = pick(marketBuyers, rng);
         const bbs = ensureTributeBiome(buyer);
         bbs.laketownGold = Math.max(0, (bbs.laketownGold ?? 3) - 3);
-        if (!bbs.hasBlackArrow && !sys.smaugSlain && rng() < 0.42) {
+        if (!bbs.hasBlackArrow && !sys.smaugSlain && rng() < 0.34) {
           bbs.hasBlackArrow = true;
           logs.push({
             id: makeEntryId(),
@@ -2634,7 +2716,7 @@ export function processBiomePhaseEffects(
             text: `MASTER’S BLACK MARKET: ${buyer.name} bribes a shadowy Town Hall smuggler (3 Gold) for a contraband Dwarven Black Arrow!`,
             involvedIds: [buyer.id],
           });
-        } else if (buyer.armorId === 'none') {
+        } else if (buyer.armorId === 'none' || buyer.armorId === 'lotr_rangers_leather') {
           buyer.armorId = 'lotr_laketown_coat';
           logs.push({
             id: makeEntryId(),
@@ -2642,30 +2724,40 @@ export function processBiomePhaseEffects(
             text: `MASTER’S BLACK MARKET: ${buyer.name} trades 3 Gold at Great Town Hall for a warm Fur-Lined Lake-Guard Coat.`,
             involvedIds: [buyer.id],
           });
+        } else if (rng() < 0.5) {
+          bbs.miruvorCount = (bbs.miruvorCount ?? 0) + 1;
+          bbs.athelasCount = (bbs.athelasCount ?? 0) + 1;
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            text: `MASTER’S BLACK MARKET: ${buyer.name} exchanges 3 Gold at Great Town Hall for contraband Rivendell Miruvor cordial and fresh Athelas leaves.`,
+            involvedIds: [buyer.id],
+          });
         } else {
           bbs.athelasCount = (bbs.athelasCount ?? 0) + 1;
-          if (buyer.weaponId === 'fists' || buyer.weaponId === 'lotr_orc_scimitar') {
+          if (buyer.weaponId === 'fists' || buyer.weaponId === 'lotr_orc_scimitar' || buyer.weaponId === 'lotr_lake_harpoon') {
             buyer.weaponId = 'lotr_bard_greatbow';
           }
           logs.push({
             id: makeEntryId(),
             category: 'supply',
-            text: `MASTER’S BLACK MARKET: ${buyer.name} exchanges 3 Gold at Great Town Hall for smuggled Athelas herbs and Lake-town ranger gear.`,
+            text: `MASTER’S BLACK MARKET: ${buyer.name} exchanges 3 Gold at Great Town Hall for smuggled Athelas herbs and a masterwork Yew Greatbow.`,
             involvedIds: [buyer.id],
           });
         }
       }
 
-      // 5) Belltower Windlance Showdown vs Smaug!
+      // 5) Belltower Windlance Showdown vs Smaug (heroic ~35-45% kill rate; missed shot provokes Smaug retaliation!)
       if (!sys.smaugSlain) {
         const windlanceHero = getLiving(state).find(
           (t) => t.location === 'field' && t.biomeState?.hasBlackArrow
         );
-        if (windlanceHero && (sys.smaugFury ?? 0) >= 40) {
+        if (windlanceHero && (sys.smaugFury ?? 0) >= 55) {
           const hbs = ensureTributeBiome(windlanceHero);
           hbs.hasBlackArrow = false;
           const aimScore = windlanceHero.dex + windlanceHero.int + (windlanceHero.weaponId === 'lotr_bard_greatbow' ? 2 : 0);
-          if (aimScore >= 4 || rng() < 0.65) {
+          const hitChance = aimScore >= 9 ? 0.56 : aimScore >= 7 ? 0.40 : aimScore >= 5 ? 0.28 : 0.16;
+          if (rng() < hitChance) {
             sys.smaugSlain = true;
             sys.smaugSlayerName = windlanceHero.name;
             sys.smaugLocation = null;
@@ -2680,29 +2772,37 @@ export function processBiomePhaseEffects(
               involvedIds: [windlanceHero.id],
             });
           } else {
+            // Missed shot provokes Smaug's fiery retaliation against the Belltower!
+            if (!sys.laketownBurningSectors.includes('field')) sys.laketownBurningSectors.push('field');
+            sys.laketownTimberIntegrity.field = Math.max(0, (sys.laketownTimberIntegrity.field ?? 100) - 22);
             logs.push({
               id: makeEntryId(),
               category: 'arena',
-              text: `${windlanceHero.name} looses the Black Arrow from the Belltower Windlance, but gale winds deflect the shot off Smaug’s jeweled scales!`,
+              text: `${windlanceHero.name} looses the Black Arrow from the Belltower Windlance, but gale winds deflect the iron shaft off Smaug’s jeweled scales — the enraged dragon banks hard and unleashes roaring fire across the Belltower Roofs!`,
               involvedIds: [windlanceHero.id],
             });
+            if (windlanceHero.dex >= 3 || rng() < 0.65) {
+              windlanceHero.location = 'cornucopia';
+            } else {
+              killTributeCb(windlanceHero, 'Smaug’s retaliatory dragonfire atop the Belltower Roofs', null, logs);
+            }
           }
         }
       }
 
-      // 6) Smaug's Escalating Approach & Strafing Runs (while alive)
+      // 6) Smaug's Escalating Approach & Strafing Runs (apex threat of Esgaroth while alive)
       if (!sys.smaugSlain) {
-        sys.smaugFury = Math.min(100, (sys.smaugFury ?? 12) + 18 + Math.floor(rng() * 12));
+        sys.smaugFury = Math.min(100, (sys.smaugFury ?? 15) + 20 + Math.floor(rng() * 14));
         if (sys.smaugFury >= 100) {
           const strikeLoc = pick(OUTER_LOCATIONS, rng);
           sys.smaugLocation = strikeLoc;
-          sys.smaugFury = 42;
+          sys.smaugFury = 48;
           if (!sys.laketownBurningSectors.includes(strikeLoc)) {
             sys.laketownBurningSectors.push(strikeLoc);
           }
           sys.laketownTimberIntegrity[strikeLoc] = Math.max(
             0,
-            (sys.laketownTimberIntegrity[strikeLoc] ?? 100) - 26
+            (sys.laketownTimberIntegrity[strikeLoc] ?? 100) - 24
           );
           logs.push({
             id: makeEntryId(),
@@ -2710,9 +2810,9 @@ export function processBiomePhaseEffects(
             text: `SMAUG’S WRATH OVER ESGAROTH! Swooping out of the northern sky, Smaug strafes ${locLabel(state, strikeLoc)} in blinding golden fire — setting the pilings ablaze (Timber: ${sys.laketownTimberIntegrity[strikeLoc]}%)!`,
           });
           const struck = getLiving(state).filter((t) => t.location === strikeLoc);
-          if (struck.length > 0 && rng() < 0.62) {
+          if (struck.length > 0 && rng() < 0.78) {
             const target = pick(struck, rng);
-            if (target.dex >= 3 && rng() < 0.6) {
+            if (target.dex >= 4 && rng() < 0.55) {
               logs.push({
                 id: makeEntryId(),
                 category: 'arena',

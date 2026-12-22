@@ -223,7 +223,7 @@ import mirrorFinBirdsImg from '../../assets/images/mirror_fin_birds_179778930816
 import mirrorFinFloodImg from '../../assets/images/mirror_fin_flood_1797789309564.jpg';
 
 // Biome #17: Transylvanian Haunted Castle (14 / 14 — COMPLETE: Locations 4/4, Arena Events 6/6, Finals 4/4)
-import castleBelfryKeepImg from '../../assets/images/castle_belfry_keep_1797789310547.jpg';
+import castleBelfryKeepImg from '../../assets/images/castle_belfry_single_1797953897153.jpg';
 import castleBlackwoodForestImg from '../../assets/images/castle_blackwood_forest_1797789310842.jpg';
 import castleBattlementsImg from '../../assets/images/castle_battlements_1797790794926.jpg';
 import castleCatacombsImg from '../../assets/images/castle_catacombs_1797790792792.jpg';
@@ -251,7 +251,7 @@ import warzoneEvBridgeDemolitionImg from '../../assets/images/warzone_ev_bridge_
 import warzoneEvDepthChargeImg from '../../assets/images/warzone_ev_depth_charge_1797849154582.jpg';
 import warzoneFinCarpetBombImg from '../../assets/images/warzone_fin_carpet_bomb_1797849154613.jpg';
 import warzoneFinAttackChoppersImg from '../../assets/images/warzone_fin_attack_choppers_1797849155478.jpg';
-import warzoneFinArmoredK9Img from '../../assets/images/warzone_fin_armored_k9_1797849594383.jpg';
+import warzoneFinTankColumnImg from '../../assets/images/warzone_fin_tank_column_1797953895244.jpg';
 import warzoneFinNapalmRingImg from '../../assets/images/warzone_fin_napalm_ring_1797849595400.jpg';
 
 // Biome #19: Kingdom of Camelot (14 / 14 — COMPLETE: Locations 4/4, Arena Events 6/6, Finals 4/4)
@@ -308,7 +308,7 @@ import chinaBambooSeaImg from '../../assets/images/china_bamboo_sea_179786036606
 import chinaTerracottaCliffsImg from '../../assets/images/china_terracotta_cliffs_1797860366084.jpg';
 import chinaLotusLakeImg from '../../assets/images/china_lotus_lake_1797860367218.jpg';
 import chinaEvBambooTyphoonImg from '../../assets/images/china_bamboo_typhoon_1797862563817.jpg';
-import chinaEvLanternWildfireImg from '../../assets/images/china_lantern_wildfire_1797862563370.jpg';
+import chinaEvLanternWildfireImg from '../../assets/images/china_ev_lantern_wildfire_1797953893493.jpg';
 import chinaEvTerracottaMarchImg from '../../assets/images/china_terracotta_march_1797862565314.jpg';
 import chinaEvKarstRockslideImg from '../../assets/images/china_karst_rockslide_1797862566232.jpg';
 import chinaEvDragonLightningImg from '../../assets/images/china_dragon_lightning_1797862567403.jpg';
@@ -366,7 +366,7 @@ import greeceFinStymphalianImg from '../../assets/images/greece_fin_stymphalian_
 import greeceFinSpartoiImg from '../../assets/images/greece_fin_spartoi_1797949918111.jpg';
 import greeceFinAegeanDelugeImg from '../../assets/images/greece_fin_aegean_deluge_1797949915703.jpg';
 
-// Biome #26: Norse Fjords of Midgard (8 / 14 — Locations 4/4, Arena Events 4/6, Finals 0/4)
+// Biome #26: Norse Fjords of Midgard (11 / 14 — Locations 4/4, Arena Events 6/6, Finals 1/4)
 import norseMeadHallImg from '../../assets/images/norse_mead_hall_1797949918778.jpg';
 import norseYggdrasilWoodImg from '../../assets/images/norse_yggdrasil_wood_1797949919372.jpg';
 import norseBifrostRidgeImg from '../../assets/images/norse_bifrost_ridge_1797952181306.jpg';
@@ -375,6 +375,9 @@ import norseEvFimbulwinterImg from '../../assets/images/norse_ev_fimbulwinter_17
 import norseEvDraugrImg from '../../assets/images/norse_ev_draugr_1797952184802.jpg';
 import norseEvThorStormImg from '../../assets/images/norse_ev_thor_storm_1797952183782.jpg';
 import norseEvBifrostFallImg from '../../assets/images/norse_ev_bifrost_fall_1797952185658.jpg';
+import norseEvJormungandrWaveImg from '../../assets/images/norse_ev_jormungandr_wave_1797953895613.jpg';
+import norseEvNiflheimMistImg from '../../assets/images/norse_ev_niflheim_mist_1797953897183.jpg';
+import norseFinSurtrFlamesImg from '../../assets/images/norse_fin_surtr_flames_1797953897698.jpg';
 
 // Future Victory Banner Art Direction — Arctic Horror Station (arctic_station):
 // - Solo Human Victor: lone survivor standing in the blowing snow
@@ -638,7 +641,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_warzone_ev_depth_charge: { src: warzoneEvDepthChargeImg },
   mb_warzone_fin_carpet_bomb: { src: warzoneFinCarpetBombImg },
   mb_warzone_fin_attack_choppers: { src: warzoneFinAttackChoppersImg },
-  mb_warzone_fin_armored_k9: { src: warzoneFinArmoredK9Img },
+  mb_warzone_fin_tank_column: { src: warzoneFinTankColumnImg },
   mb_warzone_fin_napalm_ring: { src: warzoneFinNapalmRingImg },
 
   // Kingdom of Camelot — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
@@ -753,7 +756,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_ancient_greece_fin_spartoi_warriors: { src: greeceFinSpartoiImg },
   mb_ancient_greece_fin_aegean_deluge: { src: greeceFinAegeanDelugeImg },
 
-  // Norse Fjords of Midgard — Locations (4/4), Arena Events (4/6), Finals (0/4)
+  // Norse Fjords of Midgard — Locations (4/4), Arena Events (6/6), Finals (1/4)
   mb_norse_myth_mead_hall: { src: norseMeadHallImg, nightVeilClass: 'bg-[#061020]/50' },
   mb_norse_myth_yggdrasil: { src: norseYggdrasilWoodImg, nightVeilClass: 'bg-[#071324]/52' },
   mb_norse_myth_bifrost: { src: norseBifrostRidgeImg, nightVeilClass: 'bg-[#071022]/52' },
@@ -762,4 +765,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_norse_myth_ev_draugr_rising: { src: norseEvDraugrImg },
   mb_norse_myth_ev_thor_thunderstorm: { src: norseEvThorStormImg },
   mb_norse_myth_ev_bifrost_shatter: { src: norseEvBifrostFallImg },
+  mb_norse_myth_ev_jormungandr_wave: { src: norseEvJormungandrWaveImg },
+  mb_norse_myth_ev_niflheim_mist: { src: norseEvNiflheimMistImg },
+  mb_norse_myth_fin_surtr_flames: { src: norseFinSurtrFlamesImg },
 };

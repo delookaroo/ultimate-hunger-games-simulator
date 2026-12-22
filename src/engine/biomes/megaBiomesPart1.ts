@@ -1287,13 +1287,13 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
     },
   }),
 
-  // 12. HAUNTED CASTLE (CASTLEVANIA + UNIVERSAL MONSTERS)
+  // 12. HAUNTED CASTLE (DRACULA & CLASSIC MONSTERS)
   buildMegaBiome({
     id: 'haunted_castle',
     name: 'Transylvanian Haunted Castle',
-    tagline: 'Gothic spires, vampire crypts, and Universal monster hunts',
+    tagline: 'Gothic spires, vampire crypts, and classic monster hunts',
     description:
-      'A lightning-lashed gothic citadel straight out of Castlevania and classic monster lore. Vampires, werewolves, Frankenstein flesh-golems, and mummies stalk the halls; Blood Moons are terrifying; INT 2+ tributes forge Silver-Blessed Amulets.',
+      'A lightning-lashed gothic citadel steeped in Dracula and classic monster lore. Vampires, werewolves, Frankenstein flesh-golems, and mummies stalk the halls; Blood Moons are terrifying; INT 2+ tributes forge Silver-Blessed Amulets.',
     backdrop: 'gothic_castle',
     accentHex: '#DC2626',
     accent2Hex: '#CBD5E1',
@@ -1317,7 +1317,7 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
       perchWatchTarget: 'the gargoyle eaves above',
       bluntImpactProp: 'a heavy oak sarcophagus',
       scavengeStashSpot: 'behind a hinged library bookcase',
-      scavengeWeaponSpot: 'inside a fallen Belmont hunter\'s trunk',
+      scavengeWeaponSpot: 'inside a fallen vampire hunter\'s trunk',
       stealthBonus: 0.08,
       sponsorPriority: 'antidote',
       craftingNote: 'INT 2+ tributes consecrate Silver Garlic-Amulets to repel vampires and night terrors.',
@@ -1384,7 +1384,7 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
       { id: 'birds', slug: 'blood_moon_bats', title: 'Dracula\'s Crimson Bat Tempest', motif: 'sky_flock', intro: 'A swirling hurricane of glowing red-eyed vampire bats engulfs the outer castle grounds, forcing every survivor up into the Grand Belfry!', failText: 'is torn apart and drained by Dracula\'s crimson bat tempest', cause: 'drained by Dracula\'s Crimson Bat Tempest', useStr: false, palette: ['#21050A', '#991B1B', '#110306', '#FCA5A5'] },
       { id: 'mutts', slug: 'monster_legion', title: 'Siege of the Universal Monsters', motif: 'apex_pack', intro: 'Werewolves, Flesh-Golems, and Crypt Mummies converge up every gothic staircase, trapping all survivors atop the Grand Belfry!', failText: 'is overwhelmed and torn apart by the Universal Monster legion', cause: 'slain by the Universal Monster legion', useStr: true, edgeHazard: { noun: 'the roaring monsters climbing the keep below', causeNoun: 'the Castle Monster Legion', slipVerb: 'claws and fangs tear {obj} apart on the cobblestones', mercyKill: true }, palette: ['#140B1C', '#4C1D95', '#09050F', '#EF4444'] },
       { id: 'dome', slug: 'hellfire_ring', title: 'Closing Ring of Blue Necromancer Fire', motif: 'fire_blaze', intro: 'Pillars of cursed blue hellfire erupt around the castle walls and march inward until only the Grand Belfry remains!', failText: 'is incinerated by the closing ring of blue hellfire', cause: 'incinerated in the Ring of Blue Hellfire', useStr: false, palette: ['#09122B', '#2563EB', '#050917', '#60A5FA'] },
-      { id: 'blizzard', slug: 'castle_collapse', title: 'Dawn Collapse of Castlevania', motif: 'collapse_quake', intro: 'The cursed citadel begins crumbling into the chasm room by room—every surviving tribute must fight to the last standing spire of the Grand Belfry!', failText: 'plummets into the chasm as the outer towers collapse', cause: 'killed in the Dawn Collapse of Castlevania', useStr: true, palette: ['#1C0C14', '#7F1D1D', '#0D060A', '#FBBF24'] },
+      { id: 'blizzard', slug: 'castle_collapse', title: 'Dracula\'s Castle Collapse', motif: 'collapse_quake', intro: 'Dracula\'s cursed citadel begins crumbling into the chasm room by room—every surviving tribute must fight to the last standing spire of the Grand Belfry!', failText: 'plummets into the chasm as the outer towers collapse', cause: 'killed in Dracula\'s Castle Collapse', useStr: true, palette: ['#1C0C14', '#7F1D1D', '#0D060A', '#FBBF24'] },
     ],
     weaponOverrides: {
       longsword: ['vampire_whip', 'silver_rapier'],
@@ -1450,7 +1450,7 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
     wildlife: {
       snake: { name: 'Concealed Bouncing-Betty Mine', encounterIntro: 'clicks loudly under a boot and pops upward in a shower of shrapnel', deathCause: 'killed by a concealed trench mine', ambushStyle: 'bleed' },
       boar: { name: 'Armored K-9 Attack Hound', encounterVerb: 'vaults a sandbag wall wearing Kevlar barding', deathCause: 'mauled by an Armored K-9 Hound', meatLbs: 35, combatScore: 7 },
-      bear: { name: 'Autonomous Sentry Tankette', encounterVerb: 'rumbles out of the smoke traversing twin autocannons', deathCause: 'gunned down by an Autonomous Sentry Tankette', meatLbs: 0, combatScore: 11 },
+      bear: { name: 'Armored Recon Half-Track', encounterVerb: 'rumbles out of the smoke traversing heavy mounted machine guns', deathCause: 'gunned down by an Armored Recon Half-Track', meatLbs: 0, combatScore: 11 },
       bloodMoonApex: {
         name: 'Black-Ops Juggernaut Commando',
         plural: 'Black-Ops Juggernauts',
@@ -1499,7 +1499,7 @@ export const MEGA_BIOMES_PART_1: BuiltMegaBiome[] = [
     finalEvents: [
       { id: 'dome', slug: 'carpet_bomb', title: 'Closing Ring of Carpet Bombardment', motif: 'artillery_barrage', intro: 'Squadrons of heavy bombers drop a tightening circle of deafening explosives around the front, driving every survivor into the Forward Armory Bunker!', failText: 'is obliterated by the closing carpet bombardment', cause: 'obliterated in the Closing Carpet Bombardment', useStr: false, palette: ['#260A08', '#DC2626', '#140605', '#FDE047'] },
       { id: 'birds', slug: 'attack_choppers', title: 'Attack Helicopter Gunship Siege', motif: 'laser_drones', intro: 'Roaring twin-rotor attack helicopters close in from all compass points, herding every surviving tribute into the Forward Armory Bunker!', failText: 'is cut down by rotary cannon fire from attack helicopters', cause: 'killed by Attack Helicopter gunships', useStr: false, palette: ['#0F172A', '#1E3A8A', '#070B14', '#EF4444'] },
-      { id: 'mutts', slug: 'armored_k9', title: 'Breach of the Armored K-9 & Mech Squad', motif: 'apex_pack', intro: 'Kevlar-armored war-hounds and gun-mounted sentry bots storm every trench simultaneously, pinning survivors atop the Forward Armory Bunker!', failText: 'is flanked and gunned down by the Armored Assault Squad', cause: 'eliminated by the Armored Assault Squad', useStr: true, edgeHazard: { noun: 'the armed sentry units encircling the bunker below', causeNoun: 'the Armored Assault Squad', slipVerb: 'crossfire and armored jaws finish {obj}', mercyKill: false }, palette: ['#1A1614', '#7F1D1D', '#0D0B0A', '#F59E0B'] },
+      { id: 'mutts', slug: 'tank_column', title: 'Advance of the Armored Tank & Shock-Troop Column', motif: 'apex_pack', intro: 'Heavy main battle tanks and tactical infantry shock-troops breach every trench line simultaneously, pinning survivors around the Forward Armory Bunker!', failText: 'is flanked and gunned down by the advancing Armored Tank Column', cause: 'eliminated by the Armored Tank Column', useStr: true, edgeHazard: { noun: 'the armored tank column and shock-troops encircling the bunker below', causeNoun: 'the Armored Tank Column', slipVerb: 'heavy turret crossfire and shock-troops finish {obj}', mercyKill: false }, palette: ['#1A1614', '#7F1D1D', '#0D0B0A', '#F59E0B'] },
       { id: 'blizzard', slug: 'napalm_ring', title: 'Closing Star-Spangled Napalm Wall', motif: 'fire_blaze', intro: 'Blazing red, white, and blue incendiary shells ignite a contracting wall of fire around the warzone until only the Forward Armory Bunker stands clear!', failText: 'is consumed by the closing incendiary fire wall', cause: 'incinerated by the Closing Napalm Wall', useStr: false, palette: ['#1D102E', '#B91C1C', '#0D0814', '#3B82F6'] },
     ],
     weaponOverrides: {

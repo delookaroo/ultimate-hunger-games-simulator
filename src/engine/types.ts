@@ -918,6 +918,7 @@ export interface BiomeTributeState {
   lotrTowerShield?: boolean; // Minas Tirith crafted/found shield
   lotrBeaconsLitBy?: boolean; // Lit the Beacons of Gondor
   rohanMount?: 'warhorse' | 'mearas'; // Edoras & Rohan mounted status
+  lotrDismountedAtDunharrow?: boolean; // Prevents repeat dismount logs while in Dunharrow cliffs
   hasOathbreakerPact?: boolean; // Edoras Dunharrow spectral protection
   lotrWormtongueSuspicion?: number; // Edoras court intrigue paranoia
   blastingFireCount?: number; // Helm's Deep / Isengard explosive satchels
@@ -1172,9 +1173,12 @@ export interface ArenaBiomeSystemState {
   greatGateIntegrity?: number; // 0..100 (100 intact -> 0 breached)
   beaconsLit?: boolean;
   rohirrimReliefTriggered?: boolean;
+  rohirrimReliefGateHoldTurns?: number; // Suppresses Olog-hai surge when relief arrives post-breach
   witchKingLocation?: LocationId | null;
-  // Edoras & Rohan: Dunharrow Oathbreaker pact availability
+  witchKingCooldown?: number; // Phases before Witch-king can strike again
+  // Edoras & Rohan: Dunharrow Oathbreaker pact & Mearas cap
   oathbreakerPactClaimed?: boolean;
+  mearasClaimed?: boolean;
   // Helm's Deep: Escalating Night Siege & Culvert
   helmsDeepStage?: 1 | 2 | 3 | 4 | 5; // 1 Skirmish, 2 Ladders, 3 Breach, 4 Hornburg Last Stand, 5 Dawn Charge
   culvertFortified?: boolean;

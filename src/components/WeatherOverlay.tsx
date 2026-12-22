@@ -140,125 +140,120 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
 
   const hazardLower = (activeWeather.hazardName ?? '').toLowerCase();
   const eventIdLower = (activeWeather.hazardEventId ?? '').toLowerCase();
-  const hTag = `${hazardLower} ${eventIdLower}`;
+  // Match strictly against the event's actual title when available, ignoring generic engine slot IDs
+  // (like 'blizzard', 'birds', 'dome', 'mutts', 'flood') that are reused for unrelated themes
+  // (e.g., Closing Star-Spangled Napalm Wall uses slot 'blizzard', Attack Helicopters uses 'birds').
+  const title = hazardLower || eventIdLower;
 
   const isFeast =
-    hTag.includes('feast') ||
-    hTag.includes('restock') ||
-    hTag.includes('cornucopia_restock') ||
-    hTag.includes('bloodbath');
-  const isSolarFlare = hTag.includes('solar');
-  const isGeyserHazard = hTag.includes('geyser');
-  const isScorpionHazard = hTag.includes('scorpion');
-  const isIceCrackHazard =
-    hTag.includes('ice_shelf') || hTag.includes('ice shelf') || hTag.includes('ice_crack');
-  const isCryoMistHazard = hTag.includes('cryo');
-  const isChemicalSmog =
-    hTag.includes('chlorine') || hTag.includes('chemical') || hTag.includes('smog');
+    /\b(feast|restock|bloodbath)\b/.test(title) ||
+    eventIdLower === 'bloodbath' ||
+    eventIdLower === 'cornucopia_restock';
 
-  const isVinesHazard =
-    hTag.includes('vine') || hTag.includes('strangler') || hTag.includes('overgrowth');
+  const isSolarFlare = /\bsolar\b/.test(title);
+  const isGeyserHazard = /\bgeysers?\b/.test(title) && !/\bco2\b/.test(title);
+  const isScorpionHazard = /\bscorpions?\b/.test(title);
+  const isIceCrackHazard = /\b(ice shelf|ice-shelf|ice crack|iceberg)\b/.test(title);
+  const isCryoMistHazard = /\bcryo\b/.test(title);
+  const isChemicalSmog = /\b(chlorine|chemical|mustard|smog|bio-fog|bio fog)\b/.test(title);
+
+  const isVinesHazard = /\b(strangler vines?|vines?|brambles?|briars?)\b/.test(title);
   const isArcStormHazard =
-    hTag.includes('arc_storm') || hTag.includes('arc storm') || hTag.includes('power_grid') || hTag.includes('power grid');
-  const isCrevasseHazard =
-    hTag.includes('crevasse') || hTag.includes('chasm') || hTag.includes('fissure');
-  const isSinkholeHazard =
-    hTag.includes('sinkhole') || hTag.includes('quicksand') || hTag.includes('sand_pit');
-  const isDemolitionHazard =
-    hTag.includes('demolition') || hTag.includes('detonation') || hTag.includes('blast');
+    /\b(arc storm|power grid|lightning conduit|short circuit)\b/.test(title);
+  const isCrevasseHazard = /\b(glacial crevasse|crevasse)\b/.test(title);
+  const isSinkholeHazard = /\b(quicksand|sand pit|sinking sand)\b/.test(title);
+  const isDemolitionHazard = /\b(demolition|detonation)\b/.test(title);
 
   const isFireHazard =
-    hTag.includes('fire') ||
-    isSolarFlare ||
-    isDemolitionHazard ||
-    hTag.includes('wildfire') ||
-    hTag.includes('inferno') ||
-    hTag.includes('burn');
+    !isFeast &&
+    (/\b(wildfire|brushfire|firestorm|firebomb|hellfire|napalm|inferno|magma|lava|pyroclastic|phosphorus|foxfire|greek fire|sword-fire|surtr|flames?|fire)\b/.test(title) ||
+      isSolarFlare ||
+      isDemolitionHazard) &&
+    !/\b(ceasefire|crossfire|gunfire|firearm)\b/.test(title);
+
   const isAcidOrSpore =
-    hTag.includes('acid') ||
-    hTag.includes('spore') ||
-    hTag.includes('miasma') ||
-    hTag.includes('toxic') ||
-    hTag.includes('venom') ||
-    isChemicalSmog;
+    !isFeast &&
+    (/\b(acid|acidic|spores?|miasma|toxic|venom|poison|sulfur|bog gas|niflheim)\b/.test(title) ||
+      isChemicalSmog) &&
+    !/\b(vampire mist|jade mist|avalon mist|illusion fog|barrow fog)\b/.test(title);
+
   const isWaterHazard =
-    hTag.includes('tidal') ||
-    hTag.includes('flood') ||
-    hTag.includes('monsoon') ||
-    isGeyserHazard ||
-    isIceCrackHazard ||
-    hTag.includes('river');
+    !isFeast &&
+    (/\b(tidal|tsunami|deluge|whirlpool|monsoon|waterspout|dam burst|flash flood|vault flood|piranha|river flood|flood)\b/.test(title) ||
+      isGeyserHazard ||
+      isIceCrackHazard) &&
+    !/\b(flood outbreak|flood spore|tar flood|lava flood|magma flood|quicksilver|sand tide|cloud-sea)\b/.test(title);
+
   const isDustHazard =
-    hTag.includes('dust') || hTag.includes('sandstorm') || hTag.includes('haboob') || isSinkholeHazard;
+    !isFeast &&
+    (/\b(dust storm|dust wall|sandstorm|haboob|khamsin)\b/.test(title) || isSinkholeHazard);
+
   const isTornadoHazard =
-    hTag.includes('tornado') || hTag.includes('cyclone') || hTag.includes('vortex') || hTag.includes('whirlwind');
+    !isFeast &&
+    /\b(tornado|cyclone|typhoon|whirlwind|waterspout)\b/.test(title) &&
+    !/\b(bat cyclone|polar vortex)\b/.test(title);
+
   const isAvalancheOrCollapse =
-    hTag.includes('avalanche') ||
-    hTag.includes('collapse') ||
-    hTag.includes('rubble') ||
-    hTag.includes('landslide') ||
-    hTag.includes('rockslide') ||
-    hTag.includes('shrapnel') ||
-    isDemolitionHazard;
+    !isFeast &&
+    (/\b(avalanche|collapse|rubble|landslide|rockslide|cave-in|bell-drop)\b/.test(title) ||
+      isDemolitionHazard);
+
+  // Bird/winged silhouettes ONLY for literal flying birds, bats, or winged flyers — never bees, hornets,
+  // locusts, scarabs, stampedes, helicopters, or drones.
   const isFlyingSwarmHazard =
     !isScorpionHazard &&
     !isFeast &&
-    (hTag.includes('bird') ||
-      hTag.includes('vulture') ||
-      hTag.includes('hornet') ||
-      hTag.includes('locust') ||
-      /\bbats?\b/.test(hTag) ||
-      (hTag.includes('swarm') && !hTag.includes('ant')));
-  const isAuroraHazard = hTag.includes('aurora') || hTag.includes('magnetic');
-  const isDroneHazard = hTag.includes('drone') || hTag.includes('peacekeeper');
-  const isGlassStormHazard =
-    hTag.includes('glass_lightning') ||
-    hTag.includes('glass-lightning') ||
-    hTag.includes('glass_downdraft') ||
-    hTag.includes('glass downdraft') ||
-    hTag.includes('obsidian glass');
-  const isAntSwarmHazard = hTag.includes('army_ant') || hTag.includes('army ant');
-  const isMirageHazard = hTag.includes('mirage') && (hTag.includes('poison') || hTag.includes('oasis'));
+    !/\b(bees?|wasps?|hornets?|locusts?|insects?|scarabs?|ants?|drones?|helicopters?|choppers?|gunships?|stampedes?)\b/.test(title) &&
+    /\b(birds?|ravens?|crows?|vultures?|hawks?|condors?|gulls?|owls?|phoenix(?:es)?|bats?|pterosaurs?|teratorns?|stymphalian|tengu|flock)\b/.test(title);
 
+  const isAuroraHazard = /\b(aurora|magnetic)\b/.test(title);
+  const isDroneHazard = /\b(peacekeeper|drones?|turret sweep|gunship)\b/.test(title);
+  const isGlassStormHazard =
+    /\b(glass-lightning|glass lightning|glass downdraft|obsidian glass|obsidian hail|crystal collapse|mirror shatter)\b/.test(title);
+  const isAntSwarmHazard = /\b(army ant|army-ant)\b/.test(title);
+  const isMirageHazard = /\bmirage\b/.test(title) && /\b(poison|oasis)\b/.test(title);
+
+  // Sci-fi / energy barrier dome ONLY for literal energy/forcefield domes, EMPs, or power grids —
+  // never ash domes, carpet bombardments, fire rings, or natural walls.
   const isDomeOrEmp =
     !isDroneHazard &&
-    (hTag.includes('dome') ||
-      hTag.includes('barrier') ||
-      hTag.includes('emp') ||
-      hTag.includes('grid') ||
+    !isFireHazard &&
+    (/\b(barrier dome|energy dome|forcefield|emp|power grid)\b/.test(title) ||
+      (/\bdome\b/.test(title) && !/\b(ash dome|glass dome|crystal dome)\b/.test(title)) ||
       isArcStormHazard);
-  const isPredatorMutts =
-    hTag.includes('mutt') ||
-    hTag.includes('hound') ||
-    hTag.includes('panther') ||
-    hTag.includes('sandworm') ||
-    hTag.includes('wolf') ||
-    hTag.includes('wolves') ||
-    hTag.includes('stalker') ||
-    hTag.includes('lizard') ||
-    hTag.includes('hyena');
-  const isBlizzard =
-    hTag.includes('blizzard') ||
-    hTag.includes('whiteout') ||
-    hTag.includes('polar vortex') ||
-    isCryoMistHazard ||
-    hTag.includes('frost');
 
-  const isSnowBiome = arenaThemeId === 'tundra' || arenaThemeId === 'alpine';
+  // Crimson predator vignette ONLY for literal beast/mutt/hound/wolf hunts.
+  const isPredatorMutts =
+    !isFeast &&
+    /\b(mutts?|hounds?|hellhounds?|panthers?|sandworms?|wolfs?|wolves|werewol(?:f|ves)|direwol(?:f|ves)|stalkers?|hyenas?|lions?|raptors?|rex pack|fenrir)\b/.test(title);
+
+  // Snowfall / blizzard ONLY for literal snow, blizzard, whiteout, or glacial freeze events —
+  // never fire/napalm walls, castle collapses, or unrelated events that happen to share the 'blizzard' slot.
+  const isBlizzard =
+    !isFireHazard &&
+    !isAvalancheOrCollapse &&
+    (/\b(blizzard|whiteout|snowfall|snowstorm|polar vortex|fimbulwinter|polar freeze|glacial wall|ice sheet|jotunheim|yuki-onna)\b/.test(title) ||
+      isCryoMistHazard);
+
+  const isSnowBiome =
+    arenaThemeId === 'tundra' ||
+    arenaThemeId === 'alpine' ||
+    arenaThemeId === 'arctic_station' ||
+    arenaThemeId === 'ice_age' ||
+    arenaThemeId === 'norse_myth';
   const isTundraHail = Boolean(isSnowBiome && activeWeather.isThunderstorm);
   const isTundraSnow = Boolean(isSnowBiome && activeWeather.isRaining && !activeWeather.isThunderstorm);
 
   const isRain = Boolean(
-    (!isSnowBiome && (activeWeather.isRaining || activeWeather.isThunderstorm)) || hTag.includes('monsoon')
+    (!isSnowBiome && (activeWeather.isRaining || activeWeather.isThunderstorm)) ||
+      /\bmonsoon\b/.test(title)
   );
   const isStorm = Boolean(
-    (!isSnowBiome && activeWeather.isThunderstorm) || hTag.includes('monsoon')
+    (!isSnowBiome && activeWeather.isThunderstorm) || /\bmonsoon\b/.test(title)
   );
   const isFog = Boolean(activeWeather.isFoggy);
   const isHeat = Boolean(activeWeather.isHeatwave || isSolarFlare);
-  const isCold = Boolean(
-    activeWeather.isFreezingNight || isBlizzard || isCrevasseHazard || isTundraSnow
-  );
+  const isCold = Boolean(activeWeather.isFreezingNight || isBlizzard || isTundraSnow);
   const isBloodMoon = Boolean(activeWeather.isBloodMoon);
 
   if (
@@ -580,7 +575,7 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
           <div
             className="weather-fog-band absolute -inset-x-12 bottom-0 h-1/2"
             style={{
-              background: hTag.includes('avalanche')
+              background: (/\bavalanche\b/.test(title) && !/\b(karst|rock|stone|boulder)\b/.test(title))
                 ? 'linear-gradient(0deg, rgba(241,245,249,0.42), transparent)'
                 : 'linear-gradient(0deg, rgba(120,113,108,0.44), transparent)',
             }}
@@ -589,7 +584,7 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
             <span
               key={`deb-${i}`}
               className={`weather-debris-shard absolute top-0 rounded-xs ${
-                hTag.includes('avalanche')
+                (/\bavalanche\b/.test(title) && !/\b(karst|rock|stone|boulder)\b/.test(title))
                   ? 'bg-slate-100/85 shadow-[0_0_6px_rgba(226,232,240,0.75)]'
                   : 'bg-stone-400/80 shadow-[0_0_4px_rgba(28,25,23,0.7)]'
               }`}
@@ -1023,7 +1018,7 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
       {/* Desert Glass-Lightning Dry Storm & Ruins Shattered Glass Downdraft gleaming shards */}
       {isGlassStormHazard && (
         <div className="absolute inset-0">
-          {(hTag.includes('lightning') || hTag.includes('obsidian')) && (
+          {(title.includes('lightning') || title.includes('obsidian')) && (
             <svg
               viewBox="0 0 600 220"
               preserveAspectRatio="none"
@@ -1052,7 +1047,7 @@ export const WeatherOverlay: React.FC<WeatherOverlayProps> = ({
             <span
               key={`glass-${i}`}
               className={`weather-debris-shard absolute top-0 rotate-45 ${
-                hTag.includes('lightning')
+                title.includes('lightning')
                   ? 'bg-purple-200/90 shadow-[0_0_8px_rgba(192,132,252,0.9)]'
                   : 'bg-sky-100/90 shadow-[0_0_8px_rgba(224,242,254,0.95)]'
               }`}

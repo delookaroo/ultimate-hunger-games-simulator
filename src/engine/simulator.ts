@@ -584,12 +584,19 @@ export function createInitialSimulation(
     if (pickedMeta.defaultBiomeWeaponsOnly) {
       resolvedConfig.biomeWeaponsOnly = true;
     }
-  } else if (
-    resolvedConfig.arenaThemeId === 'dragon_rider_peaks' ||
-    resolvedConfig.arenaThemeId === 'monster_tamer' ||
-    Boolean(getSuperpowerModeForBiome(resolvedConfig.arenaThemeId ?? 'classic'))
-  ) {
-    resolvedConfig.noWeaponsOrArmor = true;
+  } else {
+    const pickedMeta = getBiomeCatalogMeta(resolvedConfig.arenaThemeId ?? 'classic');
+    if (
+      resolvedConfig.arenaThemeId === 'dragon_rider_peaks' ||
+      resolvedConfig.arenaThemeId === 'monster_tamer' ||
+      pickedMeta.defaultNoWeaponsOrArmor ||
+      Boolean(getSuperpowerModeForBiome(resolvedConfig.arenaThemeId ?? 'classic'))
+    ) {
+      resolvedConfig.noWeaponsOrArmor = true;
+    }
+    if (pickedMeta.defaultBiomeWeaponsOnly && configOverrides?.biomeWeaponsOnly === undefined) {
+      resolvedConfig.biomeWeaponsOnly = true;
+    }
   }
   if (resolvedConfig.preGameTrainingEnabled && configOverrides?.donationThreshold === undefined) {
     resolvedConfig.donationThreshold = getDefaultDonationThreshold(tributesPerDistrict, true);
