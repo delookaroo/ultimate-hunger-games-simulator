@@ -38,6 +38,7 @@ import {
 import { canDualWieldPair, HALO_WEAPONS } from './haloCatalog';
 import {
   equipOptimalHaloWeapons,
+  getActiveCombatHaloVehicle,
   getHaloFootWeaponAndStatScore,
   getHaloLoadoutFlags,
   getSoloHaloVehicleScoreOverride,
@@ -907,6 +908,167 @@ export function generateKillBlowMessage(
     ];
     const picked = pickRandom(thingKills);
     return { message: picked[0], causeOfDeath: picked[1], isGruesomeEvil: true };
+  }
+
+  // Halo Ring: bespoke vehicle kill messages when the attacker is actively fighting in a Halo vehicle
+  if (
+    (options?.arenaThemeId === 'halo_ring' ||
+      activeHaloStateRef?.config.arenaThemeId === 'halo_ring') &&
+    activeHaloStateRef
+  ) {
+    const activeVeh = getActiveCombatHaloVehicle(activeHaloStateRef, attacker);
+    if (activeVeh) {
+      const vehKillsMap: Record<string, [string, string][]> = {
+        scorpion: [
+          [
+            `${a} traverses ${ap.poss} Scorpion Tank's 90mm cannon onto ${vName} and fires a point-blank high-explosive shell, obliterating ${vp.obj} in a thunderous crater.`,
+            `blasted apart by ${a}'s Scorpion Tank`,
+          ],
+          [
+            `${a} rumbles forward in ${ap.poss} Scorpion Tank, shredding ${vName}'s cover with coaxial machine-gun fire before crushing ${vp.obj} under the armored treads.`,
+            `crushed beneath ${a}'s Scorpion Tank`,
+          ],
+        ],
+        wraith: [
+          [
+            `${a} arcs a blinding blue plasma mortar from ${ap.poss} Wraith straight onto ${vName}, vaporizing ${vp.obj} in a searing Covenant fireball.`,
+            `incinerated by ${a}'s Wraith plasma mortar`,
+          ],
+          [
+            `${a} kicks ${ap.poss} Wraith into full boost and splatters ${vName} across the Forerunner stone with a deafening crunch.`,
+            `splattered by ${a}'s Wraith`,
+          ],
+        ],
+        warthog: [
+          [
+            `${a} drifts ${ap.poss} Warthog through a dusty arc as the LAAG chain gun rips into ${vName}, cutting ${vp.obj} down in a hail of .50-caliber rounds.`,
+            `gunned down by ${a}'s Warthog`,
+          ],
+          [
+            `${a} floors ${ap.poss} Warthog straight across the ridge, splattering ${vName} across the reinforced bull-bar.`,
+            `splattered by ${a}'s Warthog`,
+          ],
+        ],
+        gauss_warthog: [
+          [
+            `${a} lines up ${ap.poss} Gauss Warthog and fires a hypersonic magnetic slug straight through ${vName}, leaving a crackling sonic trail in the air.`,
+            `obliterated by ${a}'s Gauss Warthog`,
+          ],
+          [
+            `${a} whips ${ap.poss} Gauss Warthog around a boulder and punches a rail-accelerated shell cleanly through ${vName}'s defenses.`,
+            `punched through by ${a}'s Gauss Warthog`,
+          ],
+        ],
+        rocket_warthog: [
+          [
+            `${a} unleashes a howling salvo from ${ap.poss} Rocket Warthog, blanketing ${vName}'s position in overlapping concussive blasts.`,
+            `blown apart by ${a}'s Rocket Warthog`,
+          ],
+          [
+            `${a} locks onto ${vName} from ${ap.poss} Rocket Warthog and sends twin high-explosive rockets screaming straight into ${vp.obj}.`,
+            `killed by ${a}'s Rocket Warthog salvo`,
+          ],
+        ],
+        ghost: [
+          [
+            `${a} triggers the plasma boost on ${ap.poss} Ghost and slams into ${vName} at breakneck speed, splattering ${vp.obj} across the ring's terrain.`,
+            `splattered by ${a}'s Ghost`,
+          ],
+          [
+            `${a} strafes around ${vName} in ${ap.poss} Ghost, pinning ${vp.obj} down with twin rapid-fire plasma cannons until ${vp.subj} collapses.`,
+            `gunned down by ${a}'s Ghost`,
+          ],
+        ],
+        banshee: [
+          [
+            `${a} screams out of the sky in ${ap.poss} Banshee and drops a glowing fuel-rod bomb directly onto ${vName}, blowing ${vp.obj} apart.`,
+            `bombed from above by ${a}'s Banshee`,
+          ],
+          [
+            `${a} banks low in ${ap.poss} Banshee, raking ${vName} with twin plasma bolts before clipping ${vp.obj} fatally with a swooping wing.`,
+            `strafed by ${a}'s Banshee`,
+          ],
+        ],
+        chopper: [
+          [
+            `${a} revs the roaring furnace of ${ap.poss} Brute Chopper and rams headlong through ${vName}, chewing ${vp.obj} to pieces under the spiked forward wheel.`,
+            `mowed down by ${a}'s Chopper`,
+          ],
+          [
+            `${a} blasts ${vName} with twin autocannon bursts from ${ap.poss} Chopper before finishing ${vp.obj} with a brutal boosted splatter.`,
+            `shredded by ${a}'s Chopper`,
+          ],
+        ],
+        hornet: [
+          [
+            `${a} hovers above the treeline in ${ap.poss} Hornet, cutting ${vName} down with twin rotary autocannons and a pair of guided air-to-ground missiles.`,
+            `strafed by ${a}'s Hornet`,
+          ],
+          [
+            `${a} swoops low in ${ap.poss} Hornet and unleashes a relentless burst of nose-mounted minigun fire that tears straight through ${vName}.`,
+            `gunned down by ${a}'s Hornet`,
+          ],
+        ],
+        falcon: [
+          [
+            `${a} circles overhead in ${ap.poss} Falcon as the side-mounted heavy machine guns stitch a lethal line across ${vName}.`,
+            `cut down by ${a}'s Falcon gunship`,
+          ],
+          [
+            `${a} flares ${ap.poss} Falcon low over the clearing, pouring devastating rotary cannon fire down onto ${vName} until ${vp.subj} falls.`,
+            `gunned down by ${a}'s Falcon`,
+          ],
+        ],
+        revenant: [
+          [
+            `${a} boosts ${ap.poss} Revenant around the flank and lobs a blistering light plasma mortar straight onto ${vName}'s chest.`,
+            `blasted by ${a}'s Revenant`,
+          ],
+          [
+            `${a} whips ${ap.poss} Revenant across the slope and splatters ${vName} with a blinding purple-white hover-charge.`,
+            `splattered by ${a}'s Revenant`,
+          ],
+        ],
+        prowler: [
+          [
+            `${a} swings ${ap.poss} Brute Prowler around as its heavy plasma turret shreds ${vName} in a storm of superheated bolts.`,
+            `gunned down by ${a}'s Prowler`,
+          ],
+          [
+            `${a} rams ${ap.poss} spiked Prowler straight into ${vName}, flattening ${vp.obj} beneath the armored Covenant hull.`,
+            `rammed by ${a}'s Prowler`,
+          ],
+        ],
+        spectre: [
+          [
+            `${a} pivots ${ap.poss} Spectre across the ridge, sweeping ${vName} off ${vp.poss} feet with sustained Covenant plasma-turret fire.`,
+            `gunned down by ${a}'s Spectre`,
+          ],
+          [
+            `${a} accelerates ${ap.poss} Spectre straight through ${vName}'s guard, splattering ${vp.obj} across the dirt.`,
+            `splattered by ${a}'s Spectre`,
+          ],
+        ],
+        mongoose: [
+          [
+            `${a} guns ${ap.poss} Mongoose straight into ${vName} at full throttle, splattering ${vp.obj} in a frantic high-speed collision.`,
+            `splattered by ${a}'s Mongoose`,
+          ],
+          [
+            `${a} whips ${ap.poss} Mongoose in a tight circle around ${vName}, running ${vp.obj} down before ${vp.subj} can dive clear.`,
+            `run down by ${a}'s Mongoose`,
+          ],
+        ],
+      };
+      const choices = vehKillsMap[activeVeh.id] ?? [
+        [
+          `${a} tears straight through ${vName}'s defenses with ${ap.poss} ${activeVeh.name}, leaving ${vp.obj} lifeless on the ring.`,
+          `killed by ${a}'s ${activeVeh.name}`,
+        ],
+      ];
+      const picked = pickRandom(choices);
+      return { message: picked[0], causeOfDeath: picked[1] };
+    }
   }
 
   const powerProfile = resolveActivePowerProfile(attacker, weapon, options?.arenaThemeId);
@@ -2059,6 +2221,42 @@ export function generateKillBlowMessage(
         [
           `${a} scores a direct energy strike with ${wepPhrase}, scorching through ${vName}'s chest and killing ${vp.obj} immediately.`,
           `eliminated by ${a}'s ${wepName}`,
+        ],
+      ]);
+    } else if (
+      weapon.style === 'ranged' &&
+      /bow|crossbow|sling|blowgun|windlance|dart/i.test(weapon.name)
+    ) {
+      pool = toTagged([
+        [
+          `${a} draws ${wepPhrase} to full tension and looses a lethal shaft straight through ${vName}'s chest.`,
+          `pierced by an arrow from ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} sights calmly along ${wepPhrase} and drives a deadly shot cleanly through ${vName}'s throat.`,
+          `shot through by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} catches ${vName} breaking cover and drops ${vp.obj} dead with a swift volley from ${wepPhrase}.`,
+          `felled by ${a}'s ${wepName}`,
+        ],
+      ]);
+    } else if (
+      weapon.style === 'ranged' &&
+      /staff|wand|scepter|rod|tome|grimoire|orb|amulet|ring|phial/i.test(weapon.name)
+    ) {
+      pool = toTagged([
+        [
+          `${a} channels a blinding arcane surge through ${wepPhrase}, blasting ${vName} off ${vp.poss} feet and ending ${vp.poss} life.`,
+          `struck down by arcane fire from ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} raises ${wepPhrase} and unleashes a searing bolt of light that pierces straight through ${vName}.`,
+          `slain by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} smites ${vName} with a thunderous concussive blast from ${wepPhrase}, leaving ${vp.obj} motionless.`,
+          `obliterated by ${a}'s ${wepName}`,
         ],
       ]);
     } else if (weapon.style === 'ranged') {

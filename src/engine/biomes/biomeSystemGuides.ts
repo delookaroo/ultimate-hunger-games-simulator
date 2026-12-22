@@ -150,11 +150,11 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     summary:
       'High-tier sci-fi firearms, dual-wielding, splash grenades, single-use tactical equipment, rechargeable MJOLNIR energy shields, UNSC ordnance drop pods, vehicles, 2-way & 3-way faction battles, Flood outbreak escalation, 6 roaming Halo bosses, and 8 activatable Skulls.',
     mechanics: [
-      '39 tiered Halo weapons with rarities & stat flexibility: tributes automatically equip a weapon using their weaker combat stat if its higher tier raises their total score. Dual-wielding combines two eligible weapons at (tier1 + tier2) × 0.75 (using the weaker required stat; Energy Swords only dual-wield with another Energy Sword; grenades cannot be thrown while dual-wielding).',
-      '3 UNSC/Spartan Armors & Rechargeable Energy Shields: Marine Armor (Tier 4), ODST Armor (Tier 5), and Spartan MJOLNIR Armor (Tier 7 — raises unarmed fists to Tier 2 STR and grants a rechargeable Energy Shield that absorbs a lethal/wounding blow before recharging next phase, stripped fastest by plasma weapons or Power Drains). Plus 4 single-use splash grenades (Frag, Plasma, Spike, Incendiary).',
+      'UNSC Starter Kit & 39 Tiered Halo Weapons: Every tribute starts with a Combat Knife and a Tier 2 UNSC Uniform. Tributes automatically equip weapons using their weaker stat if higher tier raises total score. Dual-wielding combines eligible weapons at (tier1 + tier2) × 0.75 (Combat Knives only dual-wield with another Combat Knife, Energy Swords only with another Energy Sword; grenades cannot be thrown while dual-wielding).',
+      '4 UNSC/Spartan Armors & Rechargeable Energy Shields: UNSC Uniform (Tier 2), Marine Armor (Tier 4), ODST Armor (Tier 5), and Spartan MJOLNIR Armor (Tier 7 — raises unarmed fists to Tier 2 STR and grants a rechargeable Energy Shield that absorbs a lethal blow while combat continues, stripped fastest by plasma or Power Drains). Plus 4 single-use splash grenades (Frag, Plasma, Spike, Incendiary).',
       '4 Single-Use Tactical Equipment & UNSC Drop Pods: Bubble Shield (absorbs incoming grenades/ranged shots), Regenerator (heals wounds for bearer & ally), Power Drain (AoE EMP & shield strip for hijacks), and Jetpack (dodges vehicle splatters & ambushes). Orbital UNSC Drop Pods deliver contested ordnance caches mid-game.',
-      'Flood Outbreak Escalation & Multi-Faction Battles (71 enemies): Days 1–2 spawn Covenant patrols exclusively (zero Flood or Sentinels). Containment breaches on Days 3–4, and by Day 5+ Flood hordes & Sentinel legions dominate spawns, triggering chaotic 2-way and 3-way faction battles alongside single-faction squad waves.',
-      '14 Halo Vehicles & 6 Map-Tracked Bosses: Drivers use INT, flying craft ignore melee unless splattering, EMP/splatters open hijacks, and 3 hull hits trigger an explosion DEX save. Roaming bosses include Prophet of Regret (with Honor Guard escort), 343 Guilty Spark (awakens once Flood breaks out), Tartarus, Elite Spartan Killer, Covenant Phantom, and Scarab.',
+      'Flood Outbreak Escalation & Rare Multi-Faction Battles (71 enemies): Days 1–6 (daytime) spawn Covenant forces exclusively. On Night 6 the Flood breaks containment (80% Covenant / 20% Flood); on Night 7 Sentinels awaken (65% Covenant / 30% Flood / 5% Sentinel); by Day 10 Flood matches Covenant (45% / 45% / 10%); and from Night 15 onward Flood dominates (20% Covenant / 65% Flood / 15% Sentinel). Multi-faction clashes remain rare and only begin once Flood/Sentinels emerge.',
+      '14 Halo Vehicles, Cornucopia Staging Pad & 6 Bosses: Vehicles spawn at the Cornucopia (1 per tribute-per-district) and can be claimed when sitting out a round, winning the Bloodbath, or returning later. Tributes who fight better on foot hand unused vehicles to teammates who will use them. Roaming bosses include Prophet of Regret, 343 Guilty Spark (awakens Night 7+), Tartarus, Elite Spartan Killer, Covenant Phantom, and Scarab.',
       '8 Activatable Halo Skulls: Configure Grunt Birthday Party, IWHBYD, Catch, Black Eye, Famine, Thunderstorm, Mythic, and Iron directly on the Arena Setup screen to remix combat, loot, and lethality.',
     ],
   },
@@ -519,6 +519,58 @@ export function getBiomeSystemGuide(biomeId: ArenaThemeId): BiomeSystemGuide | n
         systemTitle: 'Lake-town (Esgaroth) — Burning Stilts & The Black Arrow',
         summary:
           'Navigate spreading canal fires by Skiff, trade at the Master’s Black Market, and load the Belltower Windlance before Smaug burns Esgaroth to the waterline.',
+        mechanics,
+      };
+    }
+    if (biomeId === 'lotr_shire') {
+      mechanics.push(
+        'Second Breakfast & Old Toby Pipe-Weed: Tributes at Bag End or Farmer Maggot’s Fields can feast on Hobbit pantries (clearing hunger, thirst & stress) and gather Old Toby Pipe-Weed (calming insanity and halving betrayal risk)—though noisy feasting and Ring use raise Black Rider Alert.',
+        'Black Rider Scent & Bucklebury Ferry: As Rider Alert reaches 85%, a patrolling Nazgûl sweeps the Shire. Crossing the Brandywine Ferry grants a Ferry Ward that shakes pursuit, while Barrow-Blades and the Phial drive Black Riders back.',
+        'Old Man Willow, Tom Bombadil & Farmer Maggot’s Fields: Wandering the Old Forest risks drowsy willow root-snares—unless allies cut them free or Tom Bombadil arrives singing to rescue them and gift a Westernesse Barrow-Blade. Good tributes in Maggot’s Fields earn mushrooms & a ferry ride, while hostile trespassers face his guard hounds.'
+      );
+      return {
+        systemTitle: 'The Shire — Second Breakfast, Old Forest & Black Riders',
+        summary:
+          'Feast in Hobbiton, soothe nerves with Old Toby, brave Old Man Willow, and race across Bucklebury Ferry ahead of the Nine.',
+        mechanics,
+      };
+    }
+    if (biomeId === 'lotr_rivendell') {
+      mechanics.push(
+        'Council of Elrond & Fellowship Oath: Good or charismatic tributes at the Council Pavilion can swear a Fellowship Oath—uniting allies with strong betrayal resistance, shared Elven rations, and +1.2 combat synergy.',
+        'Reforging the Shards of Narsil: Across a two-stage quest at Rivendell’s smithy, a clever or noble tribute can reforge Narsil into Andúril, Flame of the West—gaining legendary combat power, prestige, and anti-Nazgûl immunity.',
+        'House of Healing, Ford of Bruinen & High Pass: Resting in the Beech Groves or Council Pavilion receives Elrond’s healing (curing wounds, poison & Black Breath). Defenders at the Ford of Bruinen can unleash Elrond’s enchanted flood to sweep away rivals and Nazgûl, while High Pass Cliffs risk mountain rockfalls.'
+      );
+      return {
+        systemTitle: 'Rivendell (Imladris) — The Council, Andúril & The Bruinen',
+        summary:
+          'Forge a Fellowship Oath, reforge the Shards of Narsil into Andúril, heal in Elrond’s halls, and unleash the enchanted waters of Bruinen.',
+        mechanics,
+      };
+    }
+    if (biomeId === 'lotr_lothlorien') {
+      mechanics.push(
+        'Mirror of Galadriel: Tributes visiting the Mirror Basin can peer into the silver water—Good/uncorrupted tributes earn Mirror Foresight (+2.0 combat & ambush/hazard evasion), while Evil or Ring-corrupted tributes suffer terrifying visions.',
+        'Galadhrim Trial of the Heart: Hidden border sentries in the Golden Mallorn Canopy test newcomers—noble tributes earn Galadhrim Favor, Elven Longbows, Cloaks, and Lembas, while ruthless or Ring-corrupted intruders draw silent warning volleys.',
+        'Mallorn Treetop Flets, Nenya & Dol Guldur: Archers perched in the Mallorn Canopy gain high-ground flet bonuses (+1.6), Nenya’s timelessness slows hunger/thirst in Caras Galadhon & Cerin Amroth, and rising Dol Guldur incursions probe the borders unless repelled with the Phial of Galadriel or Elven Cloaks.'
+      );
+      return {
+        systemTitle: 'Lothlórien — Mirror of Galadriel & The Golden Wood',
+        summary:
+          'Earn Galadhrim favor in the mallorn treetops, seek foresight in Galadriel’s Mirror, and repel encroaching shadows from Dol Guldur.',
+        mechanics,
+      };
+    }
+    if (biomeId === 'lotr_mirkwood') {
+      mechanics.push(
+        'Never Leave the Elf-Path: Chasing vanishing Woodland Feast-Lights or straying off the Elf-Path inflicts disorientation and diverts tributes straight into Spider Web-Thickets unless guided by high INT (3+), a Torch-Lantern, or the Phial.',
+        'Enchanted Black Stream Slumber & Spider Cocoons: Drinking or crossing the Enchanted Stream risks bewitched sleep (broken by allies or Miruvor). Giant spiders can web and cocoon victims—giving allies or wielders of Sting, Glamdring, Andúril, or Mirkwood Knives a chance to slash them free before the brood returns.',
+        'Thranduil’s Dungeons & Barrel-Rider Escape: Trespassers at Thranduil’s Halls risk capture by Wood-Elf guards into the cellar dungeons; nimble or clever captives (DEX/INT 2+) can escape down the Forest River inside floating wine barrels with stolen provisions.'
+      );
+      return {
+        systemTitle: 'Mirkwood — The Stray Elf-Path, Spider Broods & Barrel-Riders',
+        summary:
+          'Hold the Elf-Path against feast-light illusions, wake allies from the Enchanted Stream, cut free from spider cocoons, and ride wine barrels out of Thranduil’s Halls.',
         mechanics,
       };
     }

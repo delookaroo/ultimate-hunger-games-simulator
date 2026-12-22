@@ -1808,15 +1808,20 @@ export function killTribute(
     return;
   }
 
-  // Arctic Horror: Dying to a Thing random encounter or Thing-themed arena event assimilates the tribute!
+  // Arctic Horror: Dying to a pre-final-event Thing random encounter or Kennel Breakout assimilates the tribute
+  // (NEVER convert tributes who die during a Final Event!)
   if (
     state.config.arenaThemeId === 'arctic_station' &&
+    !state.finalEventOccurred &&
+    phaseLabel !== 'The Final Battle' &&
     !victim.isAssimilatedThing &&
     !eruptionKiller &&
-    /spider-head|hound-thing|assimilated polar beast|apex shapeshifter|kennel breakout|assimilated by|polar things/i.test(
+    /spider-head|hound-thing|assimilated polar beast|apex shapeshifter|kennel breakout/i.test(
       causeOfDeath
     ) &&
-    !/exposed as a thing|incinerated|restraints|heated-wire/i.test(causeOfDeath)
+    !/exposed as a thing|incinerated|restraints|heated-wire|polar things|assimilated things|final battle/i.test(
+      causeOfDeath
+    )
   ) {
     victim.isAssimilatedThing = true;
     victim.isInfiltratorThing = true;

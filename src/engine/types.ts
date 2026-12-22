@@ -908,7 +908,7 @@ export interface BiomeTributeState {
   hasOneRing?: boolean;
   ringCorruption?: number; // 0..100
   hasPalantir?: boolean;
-  elvenGift?: 'Lembas Bread' | 'Elven Cloak' | 'Phial of Galadriel';
+  elvenGift?: 'Lembas Bread' | 'Elven Cloak' | 'Phial of Galadriel' | 'Miruvor Cordial';
   athelasCount?: number; // Kingsfoil healing herb (cures wounds, poison, Black Breath, sanity)
   lembasCount?: number; // Elven waybread (restores hunger/stamina)
   miruvorCount?: number; // Elven cordial (warmth & combat surge)
@@ -927,6 +927,20 @@ export interface BiomeTributeState {
   hasLakeSkiff?: boolean; // Lake-town wooden canal skiff
   laketownGold?: number; // Lake-town trade gold for Master's Black Market
   smaugSlayer?: boolean; // Slew Smaug with the Windlance!
+  // Middle-Earth: Shire, Rivendell, Lothlórien & Mirkwood
+  pipeWeedCount?: number; // Old Toby pipe-weed (calms paranoia/insanity & betrayal risk)
+  lotrPipeWeedCalmTurns?: number;
+  lotrFerryWardTurns?: number; // Brandywine Ferry river-crossing pursuit ward
+  lotrFellowshipOath?: boolean; // Council of Elrond Fellowship Oath alliance bond
+  lotrAndurilForged?: boolean; // Reforged Narsil into Andúril, Flame of the West
+  lotrMirrorForesightTurns?: number; // Mirror of Galadriel foresight buff
+  lotrMirrorGazedDay?: number;
+  lotrGaladhrimTested?: boolean;
+  lotrGaladhrimFavor?: boolean; // Passed the Galadhrim Trial of the Heart
+  lotrLostOffPathTurns?: number; // Mirkwood lost off the Elf-Path disorientation
+  lotrEnchantedSleepTurns?: number; // Mirkwood Enchanted Black Stream slumber
+  lotrSpiderCocoonedTurns?: number; // Mirkwood giant spider silk cocoon
+  lotrThranduilCaptive?: boolean; // Imprisoned in Thranduil's wine-cellar dungeons
   // Haunted Castle
   isVampire?: boolean;
   isWerewolf?: boolean;
@@ -1191,6 +1205,19 @@ export interface ArenaBiomeSystemState {
   smaugLocation?: LocationId | null;
   smaugSlain?: boolean;
   smaugSlayerName?: string | null;
+  // The Shire: Black Rider pursuit alert, Tom Bombadil rescue tracking
+  shireRiderAlert?: number; // 0..100
+  shireBlackRiderLocation?: LocationId | null;
+  shireTomBombadilCount?: number;
+  // Rivendell: Reforging Narsil & Ford of Bruinen ward
+  narsilReforgeStage?: 0 | 1 | 2; // 0 = shards rest, 1 = forge kindled, 2 = Andúril reforged
+  narsilReforgerName?: string | null;
+  bruinenWardCooldown?: number; // 0 = ready to flood
+  // Lothlórien: Dol Guldur border incursion pressure
+  dolGuldurPressure?: number; // 0..100
+  dolGuldurRaidLocation?: LocationId | null;
+  // Mirkwood: Elf-Path feast lights & barrel escape counter
+  mirkwoodBarrelEscapes?: number;
   // Roaming Biome Entities
   shrekLocation?: LocationId | null;
   giantLocation?: LocationId | null;
@@ -1233,6 +1260,7 @@ export interface ArenaBiomeSystemState {
   legendariesCaughtIds?: string[];
   // Halo: Installation 04 Vehicles, Bosses & Flood Outbreak Escalation
   haloVehicles?: Record<string, HaloVehicleInstance>;
+  cornucopiaHaloVehicles?: string[];
   haloActiveBosses?: HaloActiveBoss[];
   haloSpawnedBossIds?: string[];
   haloFloodInfestation?: Partial<Record<LocationId, number>>;

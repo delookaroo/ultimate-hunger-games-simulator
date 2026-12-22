@@ -61,8 +61,7 @@ function poss(t: TributeState): string {
 }
 
 function grpVerb(group: TributeState[], singular: string, plural: string): string {
-  if (group.length !== 1) return plural;
-  return group[0].pronouns === 'they/them' ? plural : singular;
+  return group.length === 1 ? singular : plural;
 }
 
 const IWHBYD_QUIPS = [
@@ -201,35 +200,93 @@ export function tryConsumeHaloShieldProtection(
 }
 
 /**
- * Computes & updates the ring-wide Flood Outbreak Escalation stage (0..3):
- * - Stage 0 (Days 1–2): Containment Intact — COVENANT ONLY (0% Flood, 0% Sentinels!)
- * - Stage 1 (Days 3–4): Initial Containment Breach — Flood & Sentinels awaken
- * - Stage 2 (Days 5–6 or >= 3 Flood infections on Day 4+): Active Infestation & Sterilization — Flood & Sentinels overtake Covenant
- * - Stage 3 (Day 7+ or >= 6 Flood infections on Day 5+): Full Breach / Gravemind Protocol — Flood & Sentinels dominate ~88% of all spawns!
+ * Exact phase index for Halo Ring:
+ * Day 1 = 0, Night 1 = 1, ..., Day 6 = 10, Night 6 = 11, Day 7 = 12, Night 7 = 13,
+ * Day 10 = 18, ..., Night 15 = 29.
+ */
+export function getHaloPhaseIndex(state: EngineState): number {
+  const day = Math.max(1, state.dayNumber || 1);
+  const isNight = state.pendingPhase?.type === 'night';
+  return (day - 1) * 2 + (isNight ? 1 : 0);
+}
+
+/**
+ * Exact Day/Night Faction Encounter Probability Schedule (sums to 100):
+ * - Day 1 -> Day 6 (daytime): Covenant 100%, Flood 0%, Sentinel 0%
+ * - Night 6: Covenant 80%, Flood 20%, Sentinel 0%
+ * - Day 7: Covenant 72.5%, Flood 27.5%, Sentinel 0%
+ * - Night 7: Covenant 65%, Flood 30%, Sentinel 5%
+ * - Day 8 -> Night 9: Smooth daily & nightly step from (65/30/5) toward (45/45/10)
+ * - Day 10: Covenant 45%, Flood 45%, Sentinel 10%
+ * - Night 10 -> Day 15: Smooth daily & nightly step from (45/45/10) toward (20/65/15)
+ * - Night 15+: Covenant 20%, Flood 65%, Sentinel 15% (held for rest of game)
+ */
+export function getHaloFactionEncounterWeights(
+  state: EngineState
+): { covenant: number; flood: number; sentinel: number } {
+  const idx = getHaloPhaseIndex(state);
+  if (idx <= 10) {
+    // Day 1 through Day 6 (daytime): strictly Covenant only
+    return { covenant: 100, flood: 0, sentinel: 0 };
+  }
+  if (idx === 11) {
+    // Night 6: Flood emerges
+    return { covenant: 80, flood: 20, sentinel: 0 };
+  }
+  if (idx === 12) {
+    // Day 7: Flood continues climbing before Sentinels awaken on Night 7
+    return { covenant: 72.5, flood: 27.5, sentinel: 0 };
+  }
+  if (idx <= 18) {
+    // Night 7 (idx 13: 65/30/5) -> Day 10 (idx 18: 45/45/10)
+    const t = (idx - 13) / 5;
+    return {
+      covenant: Number((65 - 20 * t).toFixed(2)),
+      flood: Number((30 + 15 * t).toFixed(2)),
+      sentinel: Number((5 + 5 * t).toFixed(2)),
+    };
+  }
+  if (idx < 29) {
+    // Night 10 (idx 19) -> Day 15 (idx 28) interpolating toward Night 15 (idx 29: 20/65/15)
+    const t = (idx - 18) / 11;
+    return {
+      covenant: Number((45 - 25 * t).toFixed(2)),
+      flood: Number((45 + 20 * t).toFixed(2)),
+      sentinel: Number((10 + 5 * t).toFixed(2)),
+    };
+  }
+  // Night 15 and onward: Covenant 20%, Flood 65%, Sentinels 15%
+  return { covenant: 20, flood: 65, sentinel: 15 };
+}
+
+/**
+ * Computes & updates the ring-wide Flood Outbreak Escalation stage (0..3) aligned with the Day/Night schedule:
+ * - Stage 0 (Day 1 – Day 6 daytime): Containment Intact — COVENANT ONLY (0% Flood, 0% Sentinels)
+ * - Stage 1 (Night 6 – Day 7 daytime): Containment Breach — Flood enters (20–27.5%), NO Sentinels yet
+ * - Stage 2 (Night 7 – Night 9): Sentinel Response — Sentinels awaken (5–9%), Flood climbs (30–42%)
+ * - Stage 3 (Day 10+): Full Outbreak — Flood matches & overtakes Covenant up to 65% by Night 15
  */
 export function getHaloFloodOutbreakStage(state: EngineState): 0 | 1 | 2 | 3 {
   const sys = ensureHaloSystemState(state);
-  const day = state.dayNumber;
-  const inf = sys.haloFloodInfectionCount ?? 0;
+  const idx = getHaloPhaseIndex(state);
   let stage: 0 | 1 | 2 | 3 = 0;
-  if (day <= 2) {
+  if (idx <= 10) {
     stage = 0;
-  } else if (day >= 7 || (day >= 5 && inf >= 6)) {
-    stage = 3;
-  } else if (day >= 5 || (day >= 4 && inf >= 3)) {
+  } else if (idx <= 12) {
+    stage = 1;
+  } else if (idx <= 17) {
     stage = 2;
   } else {
-    stage = 1;
+    stage = 3;
   }
-  if ((sys.haloFloodOutbreakStage ?? 0) < stage) {
-    sys.haloFloodOutbreakStage = stage;
-  }
-  return sys.haloFloodOutbreakStage ?? stage;
+  sys.haloFloodOutbreakStage = stage;
+  return stage;
 }
 
 export function ensureHaloSystemState(state: EngineState) {
   if (!state.biomeSystemState) state.biomeSystemState = {};
   if (!state.biomeSystemState.haloVehicles) state.biomeSystemState.haloVehicles = {};
+  if (!state.biomeSystemState.cornucopiaHaloVehicles) state.biomeSystemState.cornucopiaHaloVehicles = [];
   if (!state.biomeSystemState.haloActiveBosses) state.biomeSystemState.haloActiveBosses = [];
   if (!state.biomeSystemState.haloSpawnedBossIds) state.biomeSystemState.haloSpawnedBossIds = [];
   if (!state.biomeSystemState.haloFloodInfestation) state.biomeSystemState.haloFloodInfestation = {};
@@ -654,6 +711,272 @@ export function getSoloHaloVehicleScoreOverride(
 }
 
 /**
+ * Returns the Halo vehicle definition if `t` is actively fighting inside a combat-viable vehicle
+ * (i.e., the vehicle gives a higher or equal combat score than fighting on foot).
+ */
+export function getActiveCombatHaloVehicle(
+  state: EngineState,
+  t: TributeState
+): HaloVehicleDef | null {
+  const vh = getTributeHaloVehicle(state, t);
+  if (!vh || vh.instance.destroyed) return null;
+  const evalRes = computeHaloVehicleCombatScore(state, vh.instance, false);
+  return evalRes.canFightInVehicle ? evalRes.def : null;
+}
+
+/**
+ * Populates the Cornucopia's initial Halo vehicle staging pad at the start of the game:
+ * 1 vehicle per tribute-per-district (e.g. 12 tributes -> 1 vehicle, 96 tributes -> 8 vehicles).
+ */
+export function initCornucopiaHaloVehicles(state: EngineState): void {
+  if (state.config.arenaThemeId !== 'halo_ring' || state.config.noWeaponsOrArmor) return;
+  const sys = ensureHaloSystemState(state);
+  const districtSet = new Set(Object.values(state.tributes).map((t) => t.district));
+  const districtCount = Math.max(1, districtSet.size || 12);
+  const perDistrict = Math.max(1, Math.round(state.tributeOrder.length / districtCount));
+  const pool: HaloVehicleId[] = [];
+  for (let i = 0; i < perDistrict; i++) {
+    pool.push(rollHaloVehicleId());
+  }
+  sys.cornucopiaHaloVehicles = pool;
+}
+
+/**
+ * Allows a party at the Cornucopia (after sitting out a round of fighting, winning the Bloodbath,
+ * or returning later) to claim a parked Halo vehicle if they have the crew to run it and it benefits them.
+ */
+export function tryClaimCornucopiaHaloVehicle(
+  state: EngineState,
+  party: TributeState[],
+  logs: LogEntry[],
+  makeLogId: () => string,
+  contextLabel?: string
+): HaloVehicleInstance | null {
+  if (state.config.arenaThemeId !== 'halo_ring' || state.config.noWeaponsOrArmor) return null;
+  const sys = ensureHaloSystemState(state);
+  const parked = (sys.cornucopiaHaloVehicles ?? []) as HaloVehicleId[];
+  if (parked.length === 0) return null;
+  const living = party.filter((m) => m.alive);
+  if (living.length === 0) return null;
+
+  // Evaluate parked vehicles the party can legally crew and pick the strongest upgrade
+  let bestIdx = -1;
+  let bestScore = -1;
+  for (let i = 0; i < parked.length; i++) {
+    const vId = parked[i];
+    const def = HALO_VEHICLES[vId];
+    if (!def || living.length < def.minCrewToUse) continue;
+    const score = def.tier + (def.minCrewForCombat <= living.length ? 4 : 0);
+    if (score > bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+  }
+  if (bestIdx < 0) return null;
+
+  const chosenId = parked[bestIdx];
+  const def = HALO_VEHICLES[chosenId];
+  const boarded = spawnAndBoardHaloVehicle(state, living, chosenId, 0);
+  if (!boarded) return null;
+
+  parked.splice(bestIdx, 1);
+  sys.cornucopiaHaloVehicles = parked;
+  const crewArr = getVehicleCrewTributes(state, boarded);
+  const crewNames = crewArr.map((m) => m.name).join(' & ');
+  logs.push({
+    id: makeLogId(),
+    category: 'supply',
+    locationId: 'cornucopia',
+    involvedIds: boarded.crewIds,
+    text: `CORNUCOPIA VEHICLE CLAIMED! ${crewNames} ${grpVerb(crewArr, 'commandeers', 'commandeer')} a parked ${def.name} (Tier ${def.tier})${contextLabel ? ` ${contextLabel}` : ' from the staging pad'}!`,
+  });
+  return boarded;
+}
+
+/**
+ * If a tribute holds a vehicle they aren't using in combat (because their weapons yield a higher combat score),
+ * and a same-sector living teammate WILL use the vehicle (its score >= that teammate's on-foot score),
+ * hands the vehicle over to that teammate!
+ */
+export function rebalanceUnusedHaloVehiclesForTeams(
+  state: EngineState,
+  logs: LogEntry[],
+  makeLogId: () => string
+): void {
+  if (state.config.arenaThemeId !== 'halo_ring') return;
+  const sys = state.biomeSystemState;
+  if (!sys?.haloVehicles) return;
+
+  for (const inst of Object.values(sys.haloVehicles)) {
+    if (!inst || inst.destroyed) continue;
+    const def = HALO_VEHICLES[inst.vehicleId as HaloVehicleId];
+    if (!def || def.minCrewForCombat > 1) continue;
+    const crew = getVehicleCrewTributes(state, inst);
+    if (crew.length !== 1) continue;
+    const holder = crew[0];
+    if (!holder.teamId) continue;
+
+    const evalHolder = computeHaloVehicleCombatScore(state, inst, false);
+    if (evalHolder.canFightInVehicle) continue; // Holder IS actively using this vehicle!
+
+    // Find a living same-sector teammate who would actively fight in this vehicle
+    const mates = Object.values(state.tributes).filter(
+      (m) =>
+        m.alive &&
+        m.id !== holder.id &&
+        m.teamId === holder.teamId &&
+        m.location === holder.location
+    );
+    let bestMate: TributeState | null = null;
+    let bestGain = -Infinity;
+    for (const mate of mates) {
+      const mateExisting = getTributeHaloVehicle(state, mate);
+      const mateFoot = getHaloFootCombatScore(mate);
+      const mateVehScore = def.tier + mate.int;
+      if (mateVehScore < mateFoot) continue; // Teammate also wouldn't use it over their weapons
+      if (mateExisting) {
+        const curEval = computeHaloVehicleCombatScore(state, mateExisting.instance, false);
+        if (curEval.canFightInVehicle && curEval.vehicleScore >= mateVehScore) continue;
+      }
+      const gain = mateVehScore - mateFoot;
+      if (gain > bestGain) {
+        bestGain = gain;
+        bestMate = mate;
+      }
+    }
+    if (!bestMate) continue;
+
+    // Transfer vehicle cleanly from holder -> bestMate
+    const oldMateVeh = getTributeHaloVehicle(state, bestMate);
+    if (oldMateVeh) {
+      disembarkVehicle(state, oldMateVeh.instance);
+    }
+    if (holder.biomeState) holder.biomeState.haloVehicleUid = null;
+    ensureHaloTributeState(bestMate).haloVehicleUid = inst.uid;
+    inst.crewIds = [bestMate.id];
+    inst.location = bestMate.location;
+
+    const holderGear = getHaloLoadoutFlags(holder).label;
+    logs.push({
+      id: makeLogId(),
+      category: 'supply',
+      locationId: holder.location,
+      involvedIds: [holder.id, bestMate.id],
+      text: `VEHICLE HAND-OFF: Preferring to fight on foot with ${holderGear}, ${holder.name} hands the keys to ${poss(holder)} ${def.name} over to teammate ${bestMate.name}!`,
+    });
+  }
+}
+
+/**
+ * Generates a unique, weapon- or vehicle-specific kill description for Halo enemy encounters!
+ */
+export function formatHaloEnemyKillAction(
+  slayer: TributeState,
+  enemyName: string,
+  vehDef?: HaloVehicleDef | null
+): string {
+  const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+  if (vehDef) {
+    switch (vehDef.id) {
+      case 'scorpion':
+        return pick([
+          `obliterates ${enemyName} with a thunderous 90mm Scorpion tank shell`,
+          `tracks straight over ${enemyName} beneath the Scorpion's armored treads`,
+        ]);
+      case 'wraith':
+        return pick([
+          `vaporizes ${enemyName} beneath a roaring arc of Wraith plasma mortar fire`,
+          `boosts the Wraith forward and crushes ${enemyName} against the stone`,
+        ]);
+      case 'gauss_warthog':
+        return `punches a supersonic Gauss Warthog slug clean through ${enemyName}`;
+      case 'rocket_warthog':
+        return `blasts ${enemyName} apart with a twin Rocket Warthog salvo`;
+      case 'warthog':
+        return `shreds ${enemyName} with a sustained burst from the Warthog's LAAG chain-gun`;
+      case 'ghost':
+        return pick([
+          `burns down ${enemyName} with twin Ghost plasma cannons`,
+          `boosts the Ghost at full throttle and splatters ${enemyName}`,
+        ]);
+      case 'banshee':
+        return pick([
+          `dive-bombs ${enemyName} with a scorching Banshee fuel-rod blast`,
+          `strafes ${enemyName} from overhead with twin Banshee plasma fire`,
+        ]);
+      case 'chopper':
+        return `revs the Brute Chopper's spinning razor-wheels straight through ${enemyName}`;
+      case 'hornet':
+        return `rakes ${enemyName} from the air with Hornet autocannons and twin missiles`;
+      case 'falcon':
+        return `chews through ${enemyName} with overlapping Falcon door-mounted grenade and chin-gun fire`;
+      case 'revenant':
+        return `shells ${enemyName} into glowing ash with the Revenant's rapid plasma mortar`;
+      case 'prowler':
+        return `mows down ${enemyName} with the Prowler's heavy brute-plasma turret`;
+      case 'spectre':
+        return `cuts down ${enemyName} with sweeping purple fire from the Spectre's plasma turret`;
+      default:
+        return `rams ${enemyName} at breakneck speed aboard the ${vehDef.name}`;
+    }
+  }
+
+  const wId = slayer.weaponId;
+  const label = getHaloLoadoutFlags(slayer).label;
+  switch (wId) {
+    case 'halo_energy_sword':
+      return `lunges in a blinding cyan arc, bisecting ${enemyName} with ${label}`;
+    case 'halo_gravity_hammer':
+    case 'halo_fist_of_rukt':
+      return `slams ${label} down in a seismic gravity shockwave, launching ${enemyName} broken across the field`;
+    case 'halo_sniper_rifle':
+    case 'halo_beam_rifle':
+      return `lines up a crisp ${label} shot and drops ${enemyName} with a lethal headshot`;
+    case 'halo_rocket_launcher':
+    case 'halo_fuel_rod_gun':
+    case 'halo_plasma_launcher':
+      return `blows ${enemyName} to pieces with a direct ${label} blast`;
+    case 'halo_spartan_laser':
+      return `locks the targeting beam and slices a searing crimson Spartan Laser straight through ${enemyName}`;
+    case 'halo_shotgun':
+    case 'halo_mauler':
+      return `blasts ${enemyName} backward at point-blank range with ${label}`;
+    case 'halo_needler':
+    case 'halo_needle_rifle':
+      return `buries crystalline pink shards into ${enemyName} until they supercombine in a violent violet detonation`;
+    case 'halo_flamethrower':
+      return `engulfs ${enemyName} in a roaring jet of UNSC Flamethrower napalm`;
+    case 'halo_sentinel_beam':
+    case 'halo_eliminator_beam':
+      return `carves straight through ${enemyName} with a white-hot ${label}`;
+    case 'halo_battle_rifle':
+    case 'halo_dmr':
+    case 'halo_covenant_carbine':
+    case 'halo_m6c_magnum':
+    case 'halo_m6d_magnum':
+      return `puts down ${enemyName} with disciplined ${label} precision bursts`;
+    case 'halo_combat_knife':
+      return `closes the gap and drives ${poss(slayer)} ${label} cleanly through ${enemyName}'s weak spot`;
+    case 'halo_plasma_rifle':
+    case 'halo_brute_plasma_rifle':
+    case 'halo_plasma_repeater':
+    case 'halo_plasma_pistol':
+      return `melts straight through ${enemyName} with searing ${label} plasma bolts`;
+    case 'halo_spiker':
+    case 'halo_brute_shot':
+      return `impales and batters ${enemyName} down with brutal ${label} fire`;
+    case 'halo_assault_rifle':
+    case 'halo_smg':
+    case 'halo_saw':
+    case 'halo_machine_gun_turret':
+    case 'halo_plasma_turret':
+      return `riddles ${enemyName} with sustained automatic fire from ${label}`;
+    default:
+      return `takes down ${enemyName} with ${label}`;
+  }
+}
+
+/**
  * Spawns a new Halo vehicle at a sector and boards eligible party members if it improves their mobility/power.
  */
 export function spawnAndBoardHaloVehicle(
@@ -1048,28 +1371,22 @@ export function generateHaloFactionEncounterWave(
   forcedFaction?: HaloFaction
 ): { faction: HaloFaction; enemies: SpawnedHaloEnemy[] } {
   const sys = ensureHaloSystemState(state);
-  const floodLevel = sys.haloFloodInfestation?.[location] ?? 0;
   const stage = getHaloFloodOutbreakStage(state);
   const day = state.dayNumber;
 
   let faction: HaloFaction;
   if (forcedFaction) {
     faction = forcedFaction;
-  } else if (stage === 0) {
-    // Days 1–2: Containment intact — STRICTLY Covenant only!
-    faction = 'covenant';
   } else {
-    let covWeight = stage === 1 ? 48 : stage === 2 ? 22 : 12;
-    let floodWeight =
-      (stage === 1 ? 32 : stage === 2 ? 44 : 48) +
-      floodLevel * 8 +
-      (location === 'forest' ? 12 : 0);
-    let sentWeight =
-      (stage === 1 ? 20 : stage === 2 ? 34 : 40) +
-      (location === 'cornucopia' ? 10 : 0);
-    const fRoll = rng() * (covWeight + floodWeight + sentWeight);
+    const w = getHaloFactionEncounterWeights(state);
+    const total = w.covenant + w.flood + w.sentinel;
+    const fRoll = rng() * total;
     faction =
-      fRoll < covWeight ? 'covenant' : fRoll < covWeight + floodWeight ? 'flood' : 'sentinel';
+      fRoll < w.covenant
+        ? 'covenant'
+        : fRoll < w.covenant + w.flood
+        ? 'flood'
+        : 'sentinel';
   }
 
   // Each member of the team/hunting group rolls for enemies; gentler on Day 1, escalates late!
@@ -1182,19 +1499,25 @@ export function runHaloMultiFactionBattleEncounter(
   killCb: HaloKillCallback,
   woundCb?: HaloWoundCallback
 ): boolean {
-  const stage = getHaloFloodOutbreakStage(state);
-  if (stage < 1) return false;
+  const weights = getHaloFactionEncounterWeights(state);
+  const floodActive = weights.flood > 0;
+  const sentinelActive = weights.sentinel > 0;
+  // Two-faction & three-faction fights CANNOT happen until Flood / Sentinels start spawning!
+  if (!floodActive) return false;
 
   const livingParty = party.filter((m) => m.alive);
   if (livingParty.length === 0) return false;
   const location = livingParty[0].location;
 
-  const isThreeWay = stage >= 2 && Math.random() < 0.42;
-  const factionPairs: [HaloFaction, HaloFaction][] = [
-    ['covenant', 'flood'],
-    ['covenant', 'sentinel'],
-    ['flood', 'sentinel'],
-  ];
+  const isThreeWay = sentinelActive && Math.random() < 0.25;
+  const factionPairs: [HaloFaction, HaloFaction][] = sentinelActive
+    ? [
+        ['covenant', 'flood'],
+        ['covenant', 'flood'],
+        ['flood', 'sentinel'],
+        ['covenant', 'sentinel'],
+      ]
+    : [['covenant', 'flood']];
   const factions: HaloFaction[] = isThreeWay
     ? ['covenant', 'flood', 'sentinel']
     : factionPairs[Math.floor(Math.random() * factionPairs.length)];
@@ -1370,8 +1693,8 @@ export function runHaloEnemyEncounterForParty(
   const blackEyeActive = hasHaloSkull(state, 'black_eye');
   const mythicActive = hasHaloSkull(state, 'mythic');
 
-  // At Stage 1+ (Day 3+), ~28% chance of a Two-Way or Three-Way Faction Crossfire Battle!
-  if (stage >= 1 && Math.random() < 0.28) {
+  // Multi-faction crossfires are strictly gated behind Night 6+ (Flood spawn) and kept VERY rare (~4.5%)!
+  if (stage >= 1 && Math.random() < 0.045) {
     const ranMulti = runHaloMultiFactionBattleEncounter(
       state,
       livingParty,
@@ -1645,6 +1968,7 @@ export function runHaloEnemyEncounterForParty(
   let round = 0;
   let totalTributeKills = 0;
   let enemyPlasmaGrenadesThrown = 0;
+  const standoutKills: string[] = [];
 
   while (
     activeParty.some((m) => m.alive) &&
@@ -1738,14 +2062,14 @@ export function runHaloEnemyEncounterForParty(
       Math.min(5, (aliveEnemies.length - 1) * 1.25) +
       (ironActive ? 1.8 : 0);
 
-    // Grunts (and plasma-grenade Covenant units) have a chance to lob a glowing Plasma Grenade at the start of the exchange!
+    // Grunts (and plasma-grenade Covenant units) have a low chance to lob a glowing Plasma Grenade (max 1 per fight!)
     if (
       faction === 'covenant' &&
-      enemyPlasmaGrenadesThrown < 2 &&
+      enemyPlasmaGrenadesThrown < 1 &&
       activeParty.some((m) => m.alive)
     ) {
       const grenThrower = enemies.find((e) => e.alive && e.def.canThrowPlasmaGrenade);
-      const gruntThrowOdds = catchActive ? 0.42 : 0.22;
+      const gruntThrowOdds = catchActive ? 0.16 : 0.06;
       if (grenThrower && Math.random() < gruntThrowOdds) {
         enemyPlasmaGrenadesThrown += 1;
         const aliveTargets = activeParty.filter((m) => m.alive);
@@ -1814,6 +2138,11 @@ export function runHaloEnemyEncounterForParty(
       totalTributeKills += 1;
       const slayer = activeFighters[Math.floor(Math.random() * activeFighters.length)] ?? activeFighters[0];
       recordRandomEnemyKill(slayer, targetEnemy.name, 1);
+      if (standoutKills.length < 2 && !usedSplatter) {
+        standoutKills.push(
+          `${slayer.name} ${formatHaloEnemyKillAction(slayer, targetEnemy.name, usingVehTurn ? vehEval?.def : null)}`
+        );
+      }
       collectHaloEnemyDrops(
         targetEnemy,
         droppedWeaponIds,
@@ -2114,15 +2443,26 @@ export function runHaloEnemyEncounterForParty(
     const lootStr = lootNotes.length > 0 ? ` Loot: ${lootNotes.join('; ')}.` : '';
     const survLabel = survivors.map((s) => s.name).join(', ');
     const isSingleEnemy = initialEnemyCount === 1 && enemies.length === 1;
+    const singleKillClause =
+      isSingleEnemy && standoutKills.length > 0
+        ? standoutKills[0]
+        : isSingleEnemy
+        ? `${survLabel} ${formatHaloEnemyKillAction(survivors[0], enemies[0].name, fightingInVehicle ? vehEval?.def : null)}`
+        : '';
+    const highlightNote =
+      !isSingleEnemy && standoutKills.length > 0
+        ? ` (${standoutKills.join('; ')}.)`
+        : '';
     logs.push({
       id: makeLogId(),
       category: 'combat',
       locationId: location,
       involvedIds: survivors.map((s) => s.id),
       text: isSingleEnemy
-        ? `${factionLabel.toUpperCase()} CONTACT! ${survLabel} ${grpVerb(survivors, 'clashes', 'clash')} with a lone ${enemies[0].name} and ${grpVerb(survivors, 'takes', 'take')} it down!${lootStr}`
-        : `${factionLabel.toUpperCase()} CONTACT! ${survLabel} ${grpVerb(survivors, 'clashes', 'clash')} with ${enemySummary} and ${grpVerb(survivors, 'wipes', 'wipe')} out the entire ${factionLabel} force!${lootStr}`,
+        ? `${factionLabel.toUpperCase()} CONTACT! ${singleKillClause}!${lootStr}`
+        : `${factionLabel.toUpperCase()} CONTACT! ${survLabel} ${grpVerb(survivors, 'clashes', 'clash')} with ${enemySummary} and ${grpVerb(survivors, 'wipes', 'wipe')} out the entire ${factionLabel} force!${highlightNote}${lootStr}`,
     });
+    rebalanceUnusedHaloVehiclesForTeams(state, logs, makeLogId);
   }
 }
 
@@ -2135,7 +2475,7 @@ function collectHaloEnemyDrops(
   catchActive = false
 ): void {
   if (en.def.dropsWeapon && en.weaponIds.length > 0) {
-    if (!famineActive || Math.random() < 0.5) {
+    if (Math.random() < (famineActive ? 0.3 : 0.55)) {
       for (const wId of en.weaponIds) {
         if (WEAPONS[wId]) droppedWeaponIds.push(wId);
       }
@@ -2184,20 +2524,21 @@ export function processHaloPhaseMechanics(
   const mythicActive = hasHaloSkull(state, 'mythic');
   const ironActive = hasHaloSkull(state, 'iron');
 
-  // 0. Sanitize Dual-Wield invariant on every living tribute!
+  // 0. Sanitize Dual-Wield invariant & hand off unused vehicles to teammates who will use them!
   for (const t of living) sanitizeHaloDualWield(t);
+  rebalanceUnusedHaloVehiclesForTeams(state, logs, makeLogId);
 
-  // 0b. Flood Outbreak Escalation Stage Transitions (Stage 0 Days 1-2 -> Stage 1 Day 3 -> Stage 2 Day 5 -> Stage 3 Day 7+)
+  // 0b. Flood Outbreak Escalation Stage Transitions (Night 6 Flood -> Night 7 Sentinels -> Day 10+ Escalation)
   const prevStage = sys.haloFloodOutbreakStage ?? 0;
   const stage = getHaloFloodOutbreakStage(state);
   if (stage > prevStage) {
     sys.haloFloodOutbreakStage = stage;
     const stageBanner =
       stage === 1
-        ? `FLOOD CONTAINMENT BREACH! Sealed Forerunner vaults crack open across Installation 04—early Flood tendrils and Sentinel response patrols are entering the ring!`
+        ? `FLOOD CONTAINMENT BREACH! Sealed Forerunner vaults crack open across Installation 04—early Flood forms have begun emerging into the ring!`
         : stage === 2
-        ? `FLOOD OUTBREAK ESCALATION! Spore clouds choke the atmosphere as Flood Combat Forms and Enforcer Sentinels begin overtaking Covenant patrols!`
-        : `PARASITE CRITICAL MASS! Installation 04 enters full Containment Protocol—Flood swarms and Forerunner Sentinels now dominate nearly every sector of the ring!`;
+        ? `SENTINEL CONTAINMENT PROTOCOL! Forerunner Sentinels have begun deploying to sterilize the spreading Flood infestation!`
+        : `PARASITE ESCALATION! Flood swarms now rival Covenant forces across Installation 04 and will continue surging each day and night!`;
     logs.push({
       id: makeLogId(),
       category: 'arena',
@@ -2254,8 +2595,8 @@ export function processHaloPhaseMechanics(
     }
   }
 
-  // 2. UNSC Drop Pods & Weapon Ordnance Drops (1-2 per phase; halved by Famine Skull)
-  const dropPodChance = famineActive ? 0.45 : 0.88;
+  // 2. UNSC Drop Pods & Weapon Ordnance Drops (tuned down now that tributes start with UNSC uniform & combat knife)
+  const dropPodChance = famineActive ? 0.26 : 0.52;
   if (Math.random() < dropPodChance) {
     // Pick an occupied sector so tributes actually scramble for the Drop Pod!
     const occupiedLocs = Array.from(new Set(living.map((t) => t.location)));
@@ -2274,7 +2615,7 @@ export function processHaloPhaseMechanics(
       const podContents: string[] = [];
       // Weapon ordnance (guarantees unarmed/low-tier tributes gear up!)
       const wep1 = rollHaloWeaponId();
-      const wep2 = Math.random() < 0.55 ? rollHaloWeaponId() : null;
+      const wep2 = Math.random() < 0.25 ? rollHaloWeaponId() : null;
       const wepPool = wep2 ? [wep1, wep2] : [wep1];
       let rem = [...wepPool];
       for (const m of winSquad) {
@@ -2404,12 +2745,12 @@ export function processHaloPhaseMechanics(
     }
   }
 
-  // 5. Rare Halo Boss Spawning (Day 2+, max 1 active boss at a time; Guilty Spark gated behind Stage 1+!)
+  // 5. Rare Halo Boss Spawning (Day 2+, max 1 active boss at a time; Guilty Spark gated behind Night 7+ Sentinels!)
   const activeBosses = sys.haloActiveBosses!.filter((b) => b.alive);
   if (activeBosses.length === 0 && state.dayNumber >= 2 && Math.random() < (isNight ? 0.16 : 0.25)) {
     const allBossIds = Object.keys(HALO_BOSSES) as HaloBossDef['id'][];
     const unspawned = allBossIds.filter(
-      (id) => !sys.haloSpawnedBossIds!.includes(id) && (stage >= 1 || id !== 'guilty_spark')
+      (id) => !sys.haloSpawnedBossIds!.includes(id) && (stage >= 2 || id !== 'guilty_spark')
     );
     if (unspawned.length > 0) {
       const chosenId = unspawned[Math.floor(Math.random() * unspawned.length)];
@@ -3003,6 +3344,7 @@ export function handleHaloPvpPostKillLoot(
         involvedIds: [killer.id, victim.id],
         text: `${killer.name} loots ${victim.name}'s Halo arsenal and switches to ${eq.equippedLabel}!`,
       });
+      rebalanceUnusedHaloVehiclesForTeams(state, logs, makeLogId);
     }
   }
 

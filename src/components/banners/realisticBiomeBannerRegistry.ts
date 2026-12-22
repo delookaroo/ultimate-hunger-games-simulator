@@ -366,7 +366,7 @@ import greeceFinStymphalianImg from '../../assets/images/greece_fin_stymphalian_
 import greeceFinSpartoiImg from '../../assets/images/greece_fin_spartoi_1797949918111.jpg';
 import greeceFinAegeanDelugeImg from '../../assets/images/greece_fin_aegean_deluge_1797949915703.jpg';
 
-// Biome #26: Norse Fjords of Midgard (11 / 14 — Locations 4/4, Arena Events 6/6, Finals 1/4)
+// Biome #26: Norse Fjords of Midgard (14 / 14 — COMPLETE)
 import norseMeadHallImg from '../../assets/images/norse_mead_hall_1797949918778.jpg';
 import norseYggdrasilWoodImg from '../../assets/images/norse_yggdrasil_wood_1797949919372.jpg';
 import norseBifrostRidgeImg from '../../assets/images/norse_bifrost_ridge_1797952181306.jpg';
@@ -378,6 +378,20 @@ import norseEvBifrostFallImg from '../../assets/images/norse_ev_bifrost_fall_179
 import norseEvJormungandrWaveImg from '../../assets/images/norse_ev_jormungandr_wave_1797953895613.jpg';
 import norseEvNiflheimMistImg from '../../assets/images/norse_ev_niflheim_mist_1797953897183.jpg';
 import norseFinSurtrFlamesImg from '../../assets/images/norse_fin_surtr_flames_1797953897698.jpg';
+import norseFinFenrirPackImg from '../../assets/images/norse_fin_fenrir_pack_1797954832339.jpg';
+import norseFinValkyrieRavensImg from '../../assets/images/norse_fin_valkyrie_ravens_1797954832021.jpg';
+import norseFinJotunheimFreezeImg from '../../assets/images/norse_fin_jotunheim_freeze_1797954835238.jpg';
+
+// Biome #27: Lost City of Atlantis (9 / 14 — Locations 4/4, Events 5/6)
+import atlantisSunSpireImg from '../../assets/images/atlantis_sun_spire_1797954833120.jpg';
+import atlantisCoralGardensImg from '../../assets/images/atlantis_coral_gardens_1797954835219.jpg';
+import atlantisAqueductsImg from '../../assets/images/atlantis_aqueducts_1797954835025.jpg';
+import atlantisMoonPoolImg from '../../assets/images/atlantis_moon_pool_1797958392597.jpg';
+import atlantisEvAnemoneToxinsImg from '../../assets/images/atlantis_ev_anemone_toxins_1797958393354.jpg';
+import atlantisEvJellyDriftImg from '../../assets/images/atlantis_ev_jelly_drift_1797958394868.jpg';
+import atlantisEvOrichalcumSurgeImg from '../../assets/images/atlantis_ev_orichalcum_surge_1797958398177.jpg';
+import atlantisEvAqueductQuakeImg from '../../assets/images/atlantis_ev_aqueduct_quake_1797958396045.jpg';
+import atlantisEvDomePressureWaveImg from '../../assets/images/atlantis_ev_dome_pressure_wave_1797958398486.jpg';
 
 // Future Victory Banner Art Direction — Arctic Horror Station (arctic_station):
 // - Solo Human Victor: lone survivor standing in the blowing snow
@@ -756,7 +770,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_ancient_greece_fin_spartoi_warriors: { src: greeceFinSpartoiImg },
   mb_ancient_greece_fin_aegean_deluge: { src: greeceFinAegeanDelugeImg },
 
-  // Norse Fjords of Midgard — Locations (4/4), Arena Events (6/6), Finals (1/4)
+  // Norse Fjords of Midgard — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
   mb_norse_myth_mead_hall: { src: norseMeadHallImg, nightVeilClass: 'bg-[#061020]/50' },
   mb_norse_myth_yggdrasil: { src: norseYggdrasilWoodImg, nightVeilClass: 'bg-[#071324]/52' },
   mb_norse_myth_bifrost: { src: norseBifrostRidgeImg, nightVeilClass: 'bg-[#071022]/52' },
@@ -768,4 +782,18 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_norse_myth_ev_jormungandr_wave: { src: norseEvJormungandrWaveImg },
   mb_norse_myth_ev_niflheim_mist: { src: norseEvNiflheimMistImg },
   mb_norse_myth_fin_surtr_flames: { src: norseFinSurtrFlamesImg },
+  mb_norse_myth_fin_fenrir_pack: { src: norseFinFenrirPackImg },
+  mb_norse_myth_fin_valkyrie_ravens: { src: norseFinValkyrieRavensImg },
+  mb_norse_myth_fin_jotunheim_freeze: { src: norseFinJotunheimFreezeImg },
+
+  // Lost City of Atlantis — Locations (4/4), Arena Events (5/6)
+  mb_atlantis_sun_spire: { src: atlantisSunSpireImg, nightVeilClass: 'bg-[#02121C]/48' },
+  mb_atlantis_coral_gardens: { src: atlantisCoralGardensImg, nightVeilClass: 'bg-[#02141C]/50' },
+  mb_atlantis_aqueducts: { src: atlantisAqueductsImg, nightVeilClass: 'bg-[#03131E]/50' },
+  mb_atlantis_moon_pool: { src: atlantisMoonPoolImg, nightVeilClass: 'bg-[#02111D]/50' },
+  mb_atlantis_ev_anemone_toxins: { src: atlantisEvAnemoneToxinsImg },
+  mb_atlantis_ev_jelly_drift: { src: atlantisEvJellyDriftImg },
+  mb_atlantis_ev_orichalcum_surge: { src: atlantisEvOrichalcumSurgeImg },
+  mb_atlantis_ev_aqueduct_quake: { src: atlantisEvAqueductQuakeImg },
+  mb_atlantis_ev_dome_pressure_wave: { src: atlantisEvDomePressureWaveImg },
 };

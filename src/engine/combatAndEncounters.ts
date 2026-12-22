@@ -148,6 +148,7 @@ import {
   getTributeHaloVehicle,
   runHaloEnemyEncounterForParty,
   runHaloPrePvpSpecialExchange,
+  tryClaimCornucopiaHaloVehicle,
 } from './haloSystem';
 import {
   EncounterDecision,
@@ -6812,6 +6813,15 @@ export function resolveChaoticFight(
           text: `${extra.name} has no available opponent this round and grabs the best gear left at ${locText(state, 'cornucopia')}.`,
           involvedIds: [extra.id],
         });
+        if (state.config.arenaThemeId === 'halo_ring') {
+          tryClaimCornucopiaHaloVehicle(
+            state,
+            [extra],
+            logs,
+            () => nextId('log'),
+            'while sitting out the round'
+          );
+        }
       }
     }
 
@@ -7008,6 +7018,15 @@ function claimCornucopiaMidLoot(
       text: `${formatTributeNames(ordered)} ${pv(ordered, 'has', 'have')} no opponent this round and ${pv(ordered, 'claims', 'claim')} ${lootDesc} from ${locText(state, 'cornucopia')}.`,
       involvedIds: ordered.map((t) => t.id),
     });
+  }
+  if (state.config.arenaThemeId === 'halo_ring') {
+    tryClaimCornucopiaHaloVehicle(
+      state,
+      ordered,
+      logs,
+      () => nextId('log'),
+      'while sitting out the round'
+    );
   }
 }
 
@@ -13373,7 +13392,7 @@ export function resolveRandomEncounterForParty(
       logs.push({
         id: nextId('log'),
         category: 'wildlife',
-        text: `${formatTributeNames(targetableParty)} ${pv(targetableParty, 'spots', 'spot')} ${snakeDef.encounterIntro} and ${pv(targetableParty, 'gives', 'give')} it a wide berth.`,
+        text: `${formatTributeNames(targetableParty)} ${pv(targetableParty, 'spots', 'spot')} ${withIndefArticle(snakeDef.name)} and ${pv(targetableParty, 'gives', 'give')} it a wide berth.`,
         involvedIds: targetableParty.map((m) => m.id),
       });
     } else {

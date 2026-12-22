@@ -199,6 +199,17 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if (bs.hasLakeSkiff && t.alive) tags.push('Lake Skiff');
   if ((bs.laketownGold ?? 0) > 0 && t.alive) tags.push(`${bs.laketownGold} Gold`);
   if (bs.smaugSlayer && t.alive) tags.push('Dragonslayer');
+  if ((bs.pipeWeedCount ?? 0) > 0 && t.alive) tags.push(`Pipe-Weed x${bs.pipeWeedCount}`);
+  if ((bs.lotrPipeWeedCalmTurns ?? 0) > 0 && t.alive) tags.push('Old Toby Calm');
+  if ((bs.lotrFerryWardTurns ?? 0) > 0 && t.alive) tags.push('Ferry Ward');
+  if (bs.lotrFellowshipOath && t.alive) tags.push('Fellowship Oath');
+  if (bs.lotrAndurilForged && t.alive) tags.push('Andúril');
+  if ((bs.lotrMirrorForesightTurns ?? 0) > 0 && t.alive) tags.push('Mirror Foresight');
+  if (bs.lotrGaladhrimFavor && t.alive) tags.push('Galadhrim Favor');
+  if ((bs.lotrLostOffPathTurns ?? 0) > 0 && t.alive) tags.push('Off Elf-Path');
+  if ((bs.lotrEnchantedSleepTurns ?? 0) > 0 && t.alive) tags.push('Enchanted Slumber!');
+  if ((bs.lotrSpiderCocoonedTurns ?? 0) > 0 && t.alive) tags.push('Web-Cocooned!');
+  if (bs.lotrThranduilCaptive && t.alive) tags.push('Thranduil Captive');
   if (bs.isVampire) tags.push('Vampire');
   if (bs.werewolfTransformed) tags.push('Werewolf!');
   else if (bs.isWerewolf) tags.push('Lycanthrope');
@@ -410,9 +421,13 @@ export function initBiomeMechanics(
       biomeId === 'lotr_edoras' ||
       biomeId === 'lotr_helms_deep' ||
       biomeId === 'lotr_laketown';
-    // In Kingdoms of Men realms with their own centerpiece threats (Smaug, Witch-king, Helm's Deep siege),
-    // keep the One Ring a rarer ~35% surprise so it doesn't overshadow the realm's signature crisis every match.
-    sys.oneRingLocation = !isKingdomOfMen || rng() < 0.35 ? pick(OUTER_LOCATIONS, rng) : null;
+    const isElvenOrWoodland =
+      biomeId === 'lotr_rivendell' ||
+      biomeId === 'lotr_lothlorien' ||
+      biomeId === 'lotr_mirkwood';
+    const oneRingSpawnOdds =
+      isKingdomOfMen || isElvenOrWoodland ? 0.35 : biomeId === 'lotr_shire' ? 0.55 : 1;
+    sys.oneRingLocation = rng() < oneRingSpawnOdds ? pick(OUTER_LOCATIONS, rng) : null;
     sys.oneRingHolderId = null;
     sys.nazgulLocation = sys.oneRingLocation ? pick(OUTER_LOCATIONS, rng) : null;
     if (biomeId === 'lotr_moria' || biomeId === 'lotr_erebor') {
@@ -439,6 +454,19 @@ export function initBiomeMechanics(
       sys.smaugLocation = null;
       sys.smaugSlain = false;
       sys.smaugSlayerName = null;
+    } else if (biomeId === 'lotr_shire') {
+      sys.shireRiderAlert = 15;
+      sys.shireBlackRiderLocation = null;
+      sys.shireTomBombadilCount = 0;
+    } else if (biomeId === 'lotr_rivendell') {
+      sys.narsilReforgeStage = 0;
+      sys.narsilReforgerName = null;
+      sys.bruinenWardCooldown = 0;
+    } else if (biomeId === 'lotr_lothlorien') {
+      sys.dolGuldurPressure = 14;
+      sys.dolGuldurRaidLocation = null;
+    } else if (biomeId === 'lotr_mirkwood') {
+      sys.mirkwoodBarrelEscapes = 0;
     }
   }
 
@@ -715,6 +743,7 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   if (bs.isCyberpsycho) bonus += 2.0;
   if (bs.isTerminator) bonus += 2.5;
   if (bs.hasOneRing) bonus += 1.5;
+  if (bs.elvenGift === 'Phial of Galadriel') bonus += isNight ? 1.8 : 1.0;
   if ((bs.lotrMiruvorSurgeTurns ?? 0) > 0) bonus += 1.4;
   if ((bs.lotrBlackBreathTurns ?? 0) > 0) bonus -= 2.0;
   if (bs.lotrTowerShield) bonus += 1.2;
@@ -734,6 +763,20 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   if ((bs.blastingFireCount ?? 0) > 0) bonus += 1.5;
   if (bs.hasLakeSkiff) bonus += 0.8;
   if (bs.smaugSlayer) bonus += 1.5;
+  if (bs.lotrFellowshipOath && t.teamId) bonus += 1.2;
+  if (bs.lotrAndurilForged && t.weaponId === 'lotr_anduril_sword') bonus += 1.5;
+  if ((bs.lotrMirrorForesightTurns ?? 0) > 0) bonus += 2.0;
+  if (bs.lotrGaladhrimFavor && t.location === 'forest') bonus += 1.0;
+  if (
+    t.location === 'forest' &&
+    (t.weaponId === 'lotr_elven_longbow' || t.weaponId === 'lotr_ithilien_bow' || t.weaponId === 'bow') &&
+    (bs.lotrGaladhrimFavor || bs.elvenGift === 'Elven Cloak')
+  ) {
+    bonus += 1.2;
+  }
+  if ((bs.lotrLostOffPathTurns ?? 0) > 0) bonus -= 1.2;
+  if ((bs.lotrEnchantedSleepTurns ?? 0) > 0) bonus -= 4.0;
+  if ((bs.lotrSpiderCocoonedTurns ?? 0) > 0) bonus -= 3.5;
   if (bs.isVampire) bonus += isNight ? 3.5 : -1.5;
   if (bs.werewolfTransformed) bonus += 4.5;
   if ((bs.forbiddenTomes ?? 0) > 0) bonus += Math.min(3, bs.forbiddenTomes ?? 0);
@@ -1187,6 +1230,16 @@ export function handleBiomeDeathHook(
       kbs.lembasCount = Math.min(4, (kbs.lembasCount ?? 0) + (vbs.lembasCount ?? 0));
       vbs.lembasCount = 0;
       looted.push('Lembas Waybread');
+    }
+    if ((vbs.miruvorCount ?? 0) > 0) {
+      kbs.miruvorCount = Math.min(4, (kbs.miruvorCount ?? 0) + (vbs.miruvorCount ?? 0));
+      vbs.miruvorCount = 0;
+      looted.push('Miruvor Cordial');
+    }
+    if ((vbs.pipeWeedCount ?? 0) > 0) {
+      kbs.pipeWeedCount = Math.min(4, (kbs.pipeWeedCount ?? 0) + (vbs.pipeWeedCount ?? 0));
+      vbs.pipeWeedCount = 0;
+      looted.push('a pouch of Old Toby pipe-weed');
     }
     if ((vbs.laketownGold ?? 0) > 0) {
       kbs.laketownGold = (kbs.laketownGold ?? 0) + (vbs.laketownGold ?? 0);
@@ -1862,14 +1915,36 @@ export function processBiomePhaseEffects(
         sys.nazgulLocation = bearer.location;
         addInsanity(bearer, 10);
         if (bearer.biomeState.ringCorruption >= 70 && rng() < 0.5) {
-          logs.push({
-            id: makeEntryId(),
-            category: 'arena',
-            text: `A Nazgûl swoops straight into ${locLabel(state, bearer.location)}, drawn by the One Ring (${bearer.biomeState.ringCorruption}% corruption) on ${bearer.name}’s hand!`,
-            involvedIds: [bearer.id],
-          });
-          if (bearer.dex + bearer.str < 5 && rng() < 0.4) {
-            killTributeCb(bearer, 'a Nazgûl Morgul-blade drawn to the One Ring', null, logs);
+          const hasShadowCounter =
+            bearer.weaponId === 'lotr_barrow_blade' ||
+            bearer.weaponId === 'lotr_anduril_sword' ||
+            bearer.biomeState.elvenGift === 'Phial of Galadriel' ||
+            (bearer.biomeState.lotrMirrorForesightTurns ?? 0) > 0;
+          if (hasShadowCounter) {
+            const counterName =
+              bearer.biomeState.elvenGift === 'Phial of Galadriel'
+                ? 'the starlight Phial of Galadriel'
+                : bearer.weaponId === 'lotr_anduril_sword'
+                ? 'the blazing Flame of Andúril'
+                : bearer.weaponId === 'lotr_barrow_blade'
+                ? 'a rune-carved Westernesse Barrow-Blade'
+                : 'the foresight of Galadriel’s Mirror';
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `A Nazgûl swoops into ${locLabel(state, bearer.location)} after the One Ring, but ${bearer.name} turns it aside with ${counterName} and drives the Ringwraith screeching back into the mist!`,
+              involvedIds: [bearer.id],
+            });
+          } else {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `A Nazgûl swoops straight into ${locLabel(state, bearer.location)}, drawn by the One Ring (${bearer.biomeState.ringCorruption}% corruption) on ${bearer.name}’s hand!`,
+              involvedIds: [bearer.id],
+            });
+            if (bearer.dex + bearer.str < 5 && rng() < 0.4) {
+              killTributeCb(bearer, 'a Nazgûl Morgul-blade drawn to the One Ring', null, logs);
+            }
           }
         }
       }
@@ -1929,20 +2004,94 @@ export function processBiomePhaseEffects(
       }
     }
 
-    // 13d. Lothlórien & Rivendell: Elven Gifts
+    // 13d. Lothlórien, Rivendell, The Shire & Mirkwood: Elven Gifts, Barrow-Blades & Woodland Caches
     if (biomeId === 'lotr_lothlorien' || biomeId === 'lotr_rivendell') {
       const noble = getLiving(state).filter((t) => t.morality === 'good' && !t.biomeState?.elvenGift);
       if (noble.length > 0 && rng() < 0.55) {
         const t = pick(noble, rng);
-        const gift = pick(['Lembas Bread', 'Elven Cloak', 'Phial of Galadriel'] as const, rng);
-        ensureTributeBiome(t).elvenGift = gift;
-        if (gift === 'Lembas Bread') t.hunger = 0;
+        const tbs = ensureTributeBiome(t);
+        const giftPool =
+          biomeId === 'lotr_rivendell'
+            ? (['Miruvor Cordial', 'Lembas Bread', 'Elven Cloak', 'Phial of Galadriel'] as const)
+            : (['Lembas Bread', 'Elven Cloak', 'Phial of Galadriel'] as const);
+        const gift = pick(giftPool, rng);
+        tbs.elvenGift = gift;
+        let giftEffect = '';
+        if (gift === 'Lembas Bread') {
+          t.hunger = 0;
+          tbs.lembasCount = (tbs.lembasCount ?? 0) + 2;
+          giftEffect = ' (restoring hunger and packing 2 Lembas Waybread rations)';
+        } else if (gift === 'Miruvor Cordial') {
+          tbs.miruvorCount = (tbs.miruvorCount ?? 0) + 2;
+          giftEffect = ' (packing 2 flasks of revitalizing Rivendell Miruvor)';
+        } else if (gift === 'Elven Cloak') {
+          if (t.armorId === 'none' || t.armorId === 'padded' || t.armorId === 'leather' || t.armorId === 'lotr_rangers_leather') {
+            t.armorId = 'lotr_elven_cloak';
+          }
+          giftEffect = ' (donning a woven Galadhrim stealth cloak)';
+        } else {
+          tbs.lotrBlackBreathTurns = 0;
+          addSanity(t, 25);
+          giftEffect = ' (warding off Ringwraith terror and lighting the dark)';
+        }
         logs.push({
           id: makeEntryId(),
           category: 'sponsor',
-          text: `Recognizing ${t.name}’s noble spirit, the Elves bestow ${gift} upon ${t.name}!`,
+          text: `Recognizing ${t.name}’s noble spirit, the Elves of ${biomeId === 'lotr_rivendell' ? 'Imladris' : 'Lothlórien'} bestow ${gift} upon ${t.name}${giftEffect}!`,
           involvedIds: [t.id],
         });
+      }
+    }
+
+    if (biomeId === 'lotr_shire') {
+      // Westernesse Barrow-Blade discovery along the Old Forest & Barrow-Downs (max 2 in play)
+      const barrowHolders = getLiving(state).filter((t) => t.weaponId === 'lotr_barrow_blade').length;
+      if (barrowHolders < 2 && rng() < 0.24) {
+        const seekers = getLiving(state).filter(
+          (t) =>
+            t.location === 'forest' &&
+            t.weaponId !== 'lotr_barrow_blade' &&
+            t.weaponId !== 'lotr_sting_blade' &&
+            t.weaponId !== 'lotr_anduril_sword'
+        );
+        if (seekers.length > 0) {
+          const finder = pick(seekers, rng);
+          finder.weaponId = 'lotr_barrow_blade';
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            text: `Inside a mist-shrouded stone cairn bordering the Old Forest, ${finder.name} uncovers a rune-carved Westernesse Barrow-Blade — ancient steel forged to break Nazgûl spells!`,
+            involvedIds: [finder.id],
+          });
+        }
+      }
+    }
+
+    if (biomeId === 'lotr_mirkwood') {
+      // Wood-Elf hidden patrol caches granting Elven Cloak or Lembas Waybread
+      const cacheSeekers = getLiving(state).filter(
+        (t) => t.location === 'cornucopia' || t.location === 'field'
+      );
+      if (cacheSeekers.length > 0 && rng() < 0.22) {
+        const lucky = pick(cacheSeekers, rng);
+        const lbs = ensureTributeBiome(lucky);
+        if (lucky.armorId === 'none' || lucky.armorId === 'padded' || lucky.armorId === 'leather') {
+          lucky.armorId = 'lotr_elven_cloak';
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            text: `Hidden inside a hollow oak along ${locLabel(state, lucky.location)}, ${lucky.name} claims a Wood-Elf Camo Cloak left by Thranduil’s scouts!`,
+            involvedIds: [lucky.id],
+          });
+        } else {
+          lbs.lembasCount = (lbs.lembasCount ?? 0) + 1;
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            text: `Along ${locLabel(state, lucky.location)}, ${lucky.name} discovers a dry Wood-Elf supply satchel holding Elven Lembas Waybread!`,
+            involvedIds: [lucky.id],
+          });
+        }
       }
     }
 
@@ -1952,6 +2101,10 @@ export function processBiomePhaseEffects(
       const tbs = ensureTributeBiome(t);
       if ((tbs.lotrMiruvorSurgeTurns ?? 0) > 0) tbs.lotrMiruvorSurgeTurns = (tbs.lotrMiruvorSurgeTurns ?? 1) - 1;
       if ((tbs.lotrHornRallyTurns ?? 0) > 0) tbs.lotrHornRallyTurns = (tbs.lotrHornRallyTurns ?? 1) - 1;
+      if ((tbs.lotrPipeWeedCalmTurns ?? 0) > 0) tbs.lotrPipeWeedCalmTurns = (tbs.lotrPipeWeedCalmTurns ?? 1) - 1;
+      if ((tbs.lotrFerryWardTurns ?? 0) > 0) tbs.lotrFerryWardTurns = (tbs.lotrFerryWardTurns ?? 1) - 1;
+      if ((tbs.lotrMirrorForesightTurns ?? 0) > 0) tbs.lotrMirrorForesightTurns = (tbs.lotrMirrorForesightTurns ?? 1) - 1;
+      if ((tbs.lotrLostOffPathTurns ?? 0) > 0) tbs.lotrLostOffPathTurns = (tbs.lotrLostOffPathTurns ?? 1) - 1;
       if ((tbs.lotrBlackBreathTurns ?? 0) > 0) {
         tbs.lotrBlackBreathTurns = (tbs.lotrBlackBreathTurns ?? 1) - 1;
         addInsanity(t, 12);
@@ -2826,6 +2979,783 @@ export function processBiomePhaseEffects(
         } else {
           sys.smaugLocation = null;
         }
+      }
+    }
+
+    // 13j. THE SHIRE: Second Breakfast Feasts, Old Toby Pipe-Weed, Old Man Willow & Tom Bombadil,
+    //      Black Rider Pursuit & Bucklebury Ferry, Farmer Maggot's Hounds & Ruffian Stashes
+    if (biomeId === 'lotr_shire') {
+      // 1) Second Breakfast & Hobbit Pantry Feasts (Bag End / Farmer Maggot's Fields)
+      const pantryCandidates = getLiving(state).filter(
+        (t) =>
+          (t.location === 'cornucopia' || t.location === 'field') &&
+          (t.hunger >= Math.max(1, Math.floor(t.hungerThreshold * 0.25)) || (t.insanityPoints ?? 0) >= 1)
+      );
+      if (pantryCandidates.length > 0 && rng() < 0.56) {
+        const feaster = pick(pantryCandidates, rng);
+        const fbs = ensureTributeBiome(feaster);
+        feaster.hunger = 0;
+        feaster.thirst = 0;
+        addSanity(feaster, 25);
+        const gotWeed = (fbs.pipeWeedCount ?? 0) < 3 && rng() < 0.55;
+        if (gotWeed) fbs.pipeWeedCount = (fbs.pipeWeedCount ?? 0) + 1;
+        sys.shireRiderAlert = Math.min(100, (sys.shireRiderAlert ?? 15) + 16 + Math.floor(rng() * 10));
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `SECOND BREAKFAST: Raiding a cozy pantry in ${locLabel(state, feaster.location)}, ${feaster.name} feasts on seed-cakes, bacon, and warm cider (clearing hunger, thirst & dread${gotWeed ? ' and pocketing Old Toby pipe-weed' : ''}) — though drifting chimney smoke draws Black Rider attention! (Rider Alert: ${Math.round(sys.shireRiderAlert)}%)`,
+          involvedIds: [feaster.id],
+        });
+      }
+
+      // 2) Old Toby Pipe-Weed discovery & calming smoke
+      const pipeSeekers = getLiving(state).filter((t) => (t.biomeState?.pipeWeedCount ?? 0) < 2);
+      if (pipeSeekers.length > 0 && rng() < 0.34) {
+        const finder = pick(pipeSeekers, rng);
+        const fbs = ensureTributeBiome(finder);
+        fbs.pipeWeedCount = (fbs.pipeWeedCount ?? 0) + 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `Inside a carved wooden keg at ${locLabel(state, finder.location)}, ${finder.name} finds a pouch of Southfarthing Old Toby pipe-weed.`,
+          involvedIds: [finder.id],
+        });
+      }
+      for (const t of getLiving(state)) {
+        const tbs = ensureTributeBiome(t);
+        const stressed =
+          (t.insanityPoints ?? 0) >= Math.max(1, Math.floor(t.insanityThreshold * 0.35)) ||
+          (tbs.lotrBlackBreathTurns ?? 0) > 0;
+        if (stressed && (tbs.pipeWeedCount ?? 0) > 0 && !(tbs.lotrPipeWeedCalmTurns ?? 0)) {
+          tbs.pipeWeedCount = (tbs.pipeWeedCount ?? 1) - 1;
+          tbs.lotrPipeWeedCalmTurns = 2;
+          addSanity(t, 35);
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            text: `${t.name} packs a clay pipe with Old Toby pipe-weed and blows steady smoke rings — banishing rising paranoia and steadying ${t.name}’s nerves.`,
+            involvedIds: [t.id],
+          });
+        }
+      }
+
+      // 3) Old Man Willow's Drowsy Snare & Tom Bombadil's Rescue (Old Forest Border)
+      const oldForestTributes = getLiving(state).filter((t) => t.location === 'forest');
+      if (oldForestTributes.length > 0 && rng() < 0.38) {
+        const snared = pick(oldForestTributes, rng);
+        const sbs = ensureTributeBiome(snared);
+        const allyRescuer = oldForestTributes.find((m) => m.id !== snared.id && m.teamId && m.teamId === snared.teamId);
+        if (allyRescuer) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `OLD MAN WILLOW: Drowsy whispering roots snap shut around ${snared.name} in the Old Forest, but ${allyRescuer.name} hacks the gnarled bark apart and hauls ${snared.name} free!`,
+            involvedIds: [snared.id, allyRescuer.id],
+          });
+        } else if (rng() < 0.42) {
+          sys.shireTomBombadilCount = (sys.shireTomBombadilCount ?? 0) + 1;
+          sbs.lotrBlackBreathTurns = 0;
+          addSanity(snared, 40);
+          const giftBlade =
+            snared.weaponId !== 'lotr_barrow_blade' &&
+            snared.weaponId !== 'lotr_sting_blade' &&
+            snared.weaponId !== 'lotr_anduril_sword';
+          if (giftBlade) snared.weaponId = 'lotr_barrow_blade';
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            text: `TOM BOMBADIL’S RESCUE! As Old Man Willow swallows ${snared.name} in the Old Forest, a bright blue jacket and yellow boots bound down the trail singing “Hey dol! merry dol!” — Tom Bombadil commands the willow to release ${snared.name}, banishes all dread${giftBlade ? ', and gifts a rune-carved Westernesse Barrow-Blade' : ''}!`,
+            involvedIds: [snared.id],
+          });
+        } else if (snared.str >= 3 && rng() < 0.65) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `Old Man Willow’s drowsy roots close around ${snared.name} in the Old Forest, but ${snared.name} wrenches free through sheer strength before the trunk seals shut!`,
+            involvedIds: [snared.id],
+          });
+        } else if (rng() < 0.35) {
+          killTributeCb(snared, 'crushed inside Old Man Willow’s ancient trunk', null, logs);
+        } else {
+          snared.criticalInjuries.push({
+            id: makeEntryId(),
+            kind: 'wound',
+            bodyPart: 'stomach',
+            woundType: 'crushed ribs',
+            isBlunt: true,
+            daysRemaining: 2,
+            phaseLabel: isNight ? `Night ${dayNumber}` : `Day ${dayNumber}`,
+          });
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `Old Man Willow’s roots slam across ${snared.name} in the Old Forest, bruising ${snared.name} badly before they scramble clear!`,
+            involvedIds: [snared.id],
+          });
+        }
+      }
+
+      // 4) Farmer Maggot's Hounds & Friendly Wagon Ride (Farmer Maggot's Fields) + Scouring Ruffian Stashes
+      const maggotVisitors = getLiving(state).filter((t) => t.location === 'field');
+      if (maggotVisitors.length > 0 && rng() < 0.34) {
+        const visitor = pick(maggotVisitors, rng);
+        if (visitor.morality === 'evil' || (visitor.cha <= 1 && rng() < 0.65)) {
+          visitor.location = 'lake';
+          if (visitor.dex < 3 && rng() < 0.55) {
+            visitor.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'wound',
+              bodyPart: 'right leg',
+              woundType: 'deep hound bites',
+              daysRemaining: 2,
+              phaseLabel: isNight ? `Night ${dayNumber}` : `Day ${dayNumber}`,
+            });
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              text: `FARMER MAGGOT’S HOUNDS! Catching ${visitor.name} skulking through his mushrooms, Farmer Maggot looses Grip, Fang, and Wolf — the hounds maul ${visitor.name} and chase them all the way to Brandywine Ferry!`,
+              involvedIds: [visitor.id],
+            });
+          } else {
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              text: `Farmer Maggot’s hounds Grip, Fang, and Wolf bark furiously at ${visitor.name}, driving ${visitor.name} out of the crop fields toward Brandywine Ferry!`,
+              involvedIds: [visitor.id],
+            });
+          }
+        } else {
+          visitor.hunger = 0;
+          visitor.treatedFood = Math.min(15, (visitor.treatedFood ?? 0) + 3);
+          visitor.location = 'lake';
+          ensureTributeBiome(visitor).lotrFerryWardTurns = 2;
+          logs.push({
+            id: makeEntryId(),
+            category: 'sponsor',
+            text: `FARMER MAGGOT’S WAGON: Recognizing ${visitor.name}’s honest nature, Farmer Maggot hands over a covered basket of mushrooms and drives ${visitor.name} safely through the mist to Brandywine Ferry!`,
+            involvedIds: [visitor.id],
+          });
+        }
+      }
+      if (dayNumber >= 3 && rng() < 0.28) {
+        const scav = pick(getLiving(state), rng);
+        if (scav) {
+          const sbs = ensureTributeBiome(scav);
+          if (scav.weaponId === 'fists' || scav.weaponId === 'lotr_hobbit_pan') {
+            scav.weaponId = rng() < 0.5 ? 'lotr_ithilien_bow' : 'lotr_gondor_sword';
+            logs.push({
+              id: makeEntryId(),
+              category: 'supply',
+              text: `SCOURING RUFFIAN STASH: Breaking open a lockbox hidden by Sharkey’s ruffians in ${locLabel(state, scav.location)}, ${scav.name} arms up with smuggled war-steel!`,
+              involvedIds: [scav.id],
+            });
+          } else {
+            scav.treatedFood = Math.min(15, (scav.treatedFood ?? 0) + 3);
+            sbs.pipeWeedCount = Math.min(3, (sbs.pipeWeedCount ?? 0) + 1);
+            logs.push({
+              id: makeEntryId(),
+              category: 'supply',
+              text: `SCOURING RUFFIAN STASH: ${scav.name} raids a contraband barrel left by Sharkey’s ruffians in ${locLabel(state, scav.location)}, claiming rations and Longbottom Leaf!`,
+              involvedIds: [scav.id],
+            });
+          }
+        }
+      }
+
+      // 5) Bucklebury Ferry Crossing Ward & Escalating Black Rider Scent Patrol
+      const ferryTributes = getLiving(state).filter(
+        (t) => t.location === 'lake' && !(t.biomeState?.lotrFerryWardTurns ?? 0)
+      );
+      if (ferryTributes.length > 0 && rng() < 0.42) {
+        const crosser = pick(ferryTributes, rng);
+        ensureTributeBiome(crosser).lotrFerryWardTurns = 2;
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `BUCKLEBURY FERRY: ${crosser.name} poles the heavy timber raft across the misty Brandywine — putting deep running water between ${crosser.name} and pursuing Black Riders!`,
+          involvedIds: [crosser.id],
+        });
+      }
+
+      const ringActive = Boolean(sys.oneRingHolderId && state.tributes[sys.oneRingHolderId]?.alive);
+      sys.shireRiderAlert = Math.min(
+        100,
+        (sys.shireRiderAlert ?? 15) + 11 + (ringActive ? 16 : 0) + (isNight ? 8 : 0)
+      );
+      if (sys.shireRiderAlert >= 85) {
+        const huntLoc = pick(OUTER_LOCATIONS, rng);
+        sys.shireBlackRiderLocation = huntLoc;
+        sys.shireRiderAlert = 35;
+        const targets = getLiving(state).filter(
+          (t) => t.location === huntLoc && !(t.biomeState?.lotrFerryWardTurns ?? 0)
+        );
+        if (targets.length > 0) {
+          const prey = pick(targets, rng);
+          const pbs = ensureTributeBiome(prey);
+          if (prey.weaponId === 'lotr_barrow_blade' || prey.weaponId === 'lotr_anduril_sword' || pbs.elvenGift === 'Phial of Galadriel') {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `BLACK RIDER HUNT: A cloaked Nazgûl gallops into ${locLabel(state, huntLoc)}, sniffing for the Ring — but ${prey.name} raises ${pbs.elvenGift === 'Phial of Galadriel' ? 'the Phial of Galadriel' : 'ancient Westernesse steel'} and drives the Black Rider back into the dark!`,
+              involvedIds: [prey.id],
+            });
+          } else if (prey.dex >= 3 && rng() < 0.58) {
+            prey.location = 'lake';
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `BLACK RIDER HUNT: Hoofbeats thunder through ${locLabel(state, huntLoc)} as a shrieking Nazgûl nearly overtakes ${prey.name} — ${prey.name} dives beneath a mossy tree-root and races toward Brandywine Ferry!`,
+              involvedIds: [prey.id],
+            });
+          } else if (rng() < 0.42) {
+            killTributeCb(prey, 'run down by a shrieking Nazgûl Black Rider on the Shire road', null, logs);
+          } else {
+            pbs.lotrBlackBreathTurns = 2;
+            addInsanity(prey, 22);
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `BLACK RIDER HUNT: A Nazgûl sweeps past ${prey.name} in ${locLabel(state, huntLoc)}, chilling ${prey.name} to the bone with the icy terror of the Black Breath!`,
+              involvedIds: [prey.id],
+            });
+          }
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            text: `BLACK RIDER PATROL: A hooded Nazgûl prowls ${locLabel(state, huntLoc)} with a cold hiss before galloping down the lane—finding all prey safely across the Brandywine Ferry.`,
+          });
+        }
+      } else {
+        sys.shireBlackRiderLocation = null;
+      }
+    }
+
+    // 13k. RIVENDELL: Council of Elrond Fellowship Oath, Reforging Narsil (Andúril),
+    //      Elrond's House of Healing, Enchanted Flood of Bruinen & High Pass Treachery
+    if (biomeId === 'lotr_rivendell') {
+      if ((sys.bruinenWardCooldown ?? 0) > 0) {
+        sys.bruinenWardCooldown = (sys.bruinenWardCooldown ?? 1) - 1;
+      }
+
+      // 1) Council of Elrond & Fellowship Oath (Council Pavilion)
+      const councilEligible = getLiving(state).filter(
+        (t) =>
+          t.location === 'cornucopia' &&
+          !t.biomeState?.lotrFellowshipOath &&
+          (t.morality === 'good' || t.cha >= 3)
+      );
+      if (councilEligible.length >= 2 && rng() < 0.52) {
+        const a = councilEligible[0];
+        const b = councilEligible.find((m) => m.id !== a.id && (!a.teamId || m.teamId === a.teamId)) ?? councilEligible[1];
+        const abs = ensureTributeBiome(a);
+        const bbs = ensureTributeBiome(b);
+        abs.lotrFellowshipOath = true;
+        bbs.lotrFellowshipOath = true;
+        abs.lembasCount = Math.min(4, (abs.lembasCount ?? 0) + 1);
+        bbs.miruvorCount = Math.min(4, (bbs.miruvorCount ?? 0) + 1);
+        addSanity(a, 20);
+        addSanity(b, 20);
+        logs.push({
+          id: makeEntryId(),
+          category: 'social',
+          text: `COUNCIL OF ELROND — FELLOWSHIP OATH! Beneath the autumn arches of Imladris, ${a.name} and ${b.name} swear a solemn Fellowship Oath — resisting betrayal, sharing Elven provisions, and gaining battle synergy!`,
+          involvedIds: [a.id, b.id],
+        });
+      }
+
+      // 2) Reforging the Shards of Narsil -> Andúril, Flame of the West (2-stage quest)
+      const stage = sys.narsilReforgeStage ?? 0;
+      if (stage < 2) {
+        const smiths = getLiving(state).filter(
+          (t) => t.location === 'cornucopia' && (t.int >= 2 || t.cha >= 3 || t.morality === 'good')
+        );
+        if (smiths.length > 0 && rng() < (stage === 0 ? 0.42 : 0.55)) {
+          const smith = pick(smiths, rng);
+          if (stage === 0) {
+            sys.narsilReforgeStage = 1;
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `SHARDS OF NARSIL KINDLED! At Rivendell’s ancient forge, ${smith.name} gathers the broken Shards of Narsil and stokes the Elven bellows to reforge the sword that was broken!`,
+              involvedIds: [smith.id],
+            });
+          } else {
+            sys.narsilReforgeStage = 2;
+            sys.narsilReforgerName = smith.name;
+            smith.weaponId = 'lotr_anduril_sword';
+            ensureTributeBiome(smith).lotrAndurilForged = true;
+            addPopularity(smith, 2.8);
+            smith.donationFund = (smith.donationFund ?? 0) + 15;
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `ANDÚRIL, FLAME OF THE WEST! Sparks ring through the Council Pavilion as ${smith.name} quenches the newly reforged Andúril — wielding legendary royal steel that strikes terror into Nazgûl and foes alike!`,
+              involvedIds: [smith.id],
+            });
+          }
+        }
+      }
+
+      // 3) Elrond's House of Healing (Golden Beech Terraces & Council Pavilion)
+      const patients = getLiving(state).filter(
+        (t) =>
+          (t.location === 'forest' || t.location === 'cornucopia') &&
+          (t.criticalInjuries.length > 0 || (t.biomeState?.lotrBlackBreathTurns ?? 0) > 0 || (t.insanityPoints ?? 0) >= Math.max(2, Math.floor(t.insanityThreshold * 0.5)))
+      );
+      if (patients.length > 0 && rng() < 0.65) {
+        const healed = pick(patients, rng);
+        const hbs = ensureTributeBiome(healed);
+        const hadBlackBreath = (hbs.lotrBlackBreathTurns ?? 0) > 0;
+        hbs.lotrBlackBreathTurns = 0;
+        const hasAthelas = (hbs.athelasCount ?? 0) > 0;
+        if (healed.criticalInjuries.length > 0) {
+          healed.criticalInjuries.shift();
+          if (hasAthelas && healed.criticalInjuries.length > 0) healed.criticalInjuries.shift();
+        }
+        addSanity(healed, hasAthelas ? 40 : 28);
+        logs.push({
+          id: makeEntryId(),
+          category: 'medical',
+          text: `ELROND’S HOUSE OF HEALING: Resting in ${locLabel(state, healed.location)}, ${healed.name} receives Elven lore and cool valley draughts${hasAthelas ? ' steeped with fragrant Athelas' : ''} — ${hadBlackBreath ? 'banishing the Black Breath and knitting grievous wounds' : 'mending critical wounds and restoring peace of mind'}!`,
+          involvedIds: [healed.id],
+        });
+      }
+
+      // 4) Enchanted Flood of the Ford of Bruinen (lake)
+      const bruinenTributes = getLiving(state).filter((t) => t.location === 'lake');
+      if (bruinenTributes.length >= 2 && (sys.bruinenWardCooldown ?? 0) <= 0 && rng() < 0.45) {
+        const warder =
+          bruinenTributes.find((t) => t.morality === 'good' || t.int >= 3 || t.biomeState?.lotrFellowshipOath) ??
+          pick(bruinenTributes, rng);
+        const rivals = bruinenTributes.filter(
+          (m) => m.id !== warder.id && (!warder.teamId || m.teamId !== warder.teamId)
+        );
+        if (rivals.length > 0) {
+          sys.bruinenWardCooldown = 3;
+          const sweptNames: string[] = [];
+          for (const foe of rivals.slice(0, 3)) {
+            if (foe.str + foe.dex <= 3 && rng() < 0.35) {
+              killTributeCb(foe, 'swept under by the roaring white-horse floodwaters of the Bruinen', warder.id, logs);
+              sweptNames.push(`${foe.name} (swept away!)`);
+            } else {
+              foe.location = 'forest';
+              foe.criticalInjuries.push({
+                id: makeEntryId(),
+                kind: 'wound',
+                bodyPart: 'stomach',
+                woundType: 'bruised by flood-rapids',
+                isBlunt: true,
+                daysRemaining: 1,
+                phaseLabel: isNight ? `Night ${dayNumber}` : `Day ${dayNumber}`,
+              });
+              sweptNames.push(foe.name);
+            }
+          }
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            text: `FLOOD OF THE FORD OF BRUINEN! Holding the river bank, ${warder.name} triggers Elrond’s enchanted water-ward — roaring white-foam horses crash down the gorge, sweeping ${sweptNames.join(', ')} downstream while sparing ${warder.name}!`,
+            involvedIds: [warder.id, ...rivals.slice(0, 3).map((r) => r.id)],
+          });
+        }
+      }
+
+      // 5) High Pass Treachery (field — Stone-Giant Rockfalls & Alpine Blizzards)
+      const highPassTributes = getLiving(state).filter((t) => t.location === 'field');
+      if (highPassTributes.length > 0 && rng() < 0.34) {
+        const climber = pick(highPassTributes, rng);
+        const wellEquipped = climber.armorId !== 'none' && climber.armorId !== 'padded';
+        if (climber.dex >= 3 || wellEquipped && rng() < 0.65) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `HIGH PASS TREACHERY: Distant stone-giants hurl thunderous boulders down the High Pass Cliffs, but ${climber.name} ducks into a carved Elven ledge and avoids the rockslide!`,
+            involvedIds: [climber.id],
+          });
+        } else if (rng() < 0.28) {
+          killTributeCb(climber, 'crushed by a High Pass stone-giant rockfall', null, logs);
+        } else {
+          climber.criticalInjuries.push({
+            id: makeEntryId(),
+            kind: isNight ? 'illness' : 'wound',
+            illnessSubtype: isNight ? 'hypothermia' : undefined,
+            bodyPart: isNight ? undefined : 'left arm',
+            woundType: isNight ? undefined : 'shattered shoulder',
+            isBlunt: !isNight,
+            daysRemaining: 2,
+            phaseLabel: isNight ? `Night ${dayNumber}` : `Day ${dayNumber}`,
+          });
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `HIGH PASS TREACHERY: ${isNight ? 'Bitter mountain gusts sweep the High Pass Cliffs, afflicting' : 'Jagged granite boulders crash across the High Pass, battering'} under-equipped ${climber.name}!`,
+            involvedIds: [climber.id],
+          });
+        }
+      }
+    }
+
+    // 13l. LOTHLÓRIEN: Mirror of Galadriel, Galadhrim Trial of the Heart,
+    //      Mallorn Treetop Flets & Nenya's Timelessness, Dol Guldur Border Incursions
+    if (biomeId === 'lotr_lothlorien') {
+      // 1) Gazing into the Mirror of Galadriel (lake)
+      const mirrorVisitors = getLiving(state).filter(
+        (t) => t.location === 'lake' && (t.biomeState?.lotrMirrorGazedDay ?? -1) !== dayNumber
+      );
+      if (mirrorVisitors.length > 0 && rng() < 0.58) {
+        const gazer = pick(mirrorVisitors, rng);
+        const gbs = ensureTributeBiome(gazer);
+        gbs.lotrMirrorGazedDay = dayNumber;
+        const tainted = gazer.morality === 'evil' || (gbs.ringCorruption ?? 0) >= 45;
+        if (tainted) {
+          addInsanity(gazer, 30);
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            text: `MIRROR OF GALADRIEL: Peering into the silver basin, ${gazer.name} sees the Lidless Eye wreathed in emerald fire — staggering back shaken by terrifying visions of ruin!`,
+            involvedIds: [gazer.id],
+          });
+        } else {
+          gbs.lotrMirrorForesightTurns = 3;
+          addSanity(gazer, 25);
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            text: `MIRROR OF GALADRIEL: Gazing into Galadriel’s silver basin, ${gazer.name} glimpses shifting paths of things that may yet be — gaining Mirror Foresight (+2.0 combat precision & ambush evasion)!`,
+            involvedIds: [gazer.id],
+          });
+        }
+      }
+
+      // 2) Galadhrim Border Blindfold & Trial of the Heart (forest — Golden Mallorn Canopy)
+      const untested = getLiving(state).filter(
+        (t) => t.location === 'forest' && !t.biomeState?.lotrGaladhrimTested
+      );
+      if (untested.length > 0 && rng() < 0.56) {
+        const entrant = pick(untested, rng);
+        const ebs = ensureTributeBiome(entrant);
+        ebs.lotrGaladhrimTested = true;
+        const corrupted = entrant.morality === 'evil' || (ebs.ringCorruption ?? 0) >= 35;
+        if (!corrupted && (entrant.morality === 'good' || entrant.cha >= 2)) {
+          ebs.lotrGaladhrimFavor = true;
+          ebs.lembasCount = Math.min(4, (ebs.lembasCount ?? 0) + 1);
+          let gearNote = 'and Lembas Waybread';
+          if (entrant.weaponId === 'fists' || entrant.weaponId === 'lotr_mirkwood_knives' || entrant.dex >= entrant.str) {
+            entrant.weaponId = 'lotr_elven_longbow';
+            gearNote = 'a Galadhrim Longbow, and Lembas Waybread';
+          }
+          if (entrant.armorId === 'none' || entrant.armorId === 'padded' || entrant.armorId === 'leather') {
+            entrant.armorId = 'lotr_elven_cloak';
+          }
+          logs.push({
+            id: makeEntryId(),
+            category: 'sponsor',
+            text: `GALADHRIM TRIAL OF THE HEART: Silent treetop wardens blindfold and test ${entrant.name} in the Golden Mallorn Canopy — finding a steadfast heart, they grant Galadhrim Favor, ${gearNote}!`,
+            involvedIds: [entrant.id],
+          });
+        } else if (corrupted) {
+          if (entrant.dex >= 3 && rng() < 0.55) {
+            entrant.location = 'field';
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              text: `GALADHRIM BORDER VOLLEY! Unseen silver arrows hiss inches past ${entrant.name}’s boots in the Mallorn Canopy — driving the shadow-tainted intruder out onto Cerin Amroth!`,
+              involvedIds: [entrant.id],
+            });
+          } else if (rng() < 0.25) {
+            killTributeCb(entrant, 'felled by unseen Galadhrim border archers in the Mallorn Canopy', null, logs);
+          } else {
+            entrant.location = 'field';
+            entrant.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'wound',
+              bodyPart: 'right arm',
+              woundType: 'arrow graze',
+              daysRemaining: 1,
+              phaseLabel: isNight ? `Night ${dayNumber}` : `Day ${dayNumber}`,
+            });
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              text: `GALADHRIM BORDER VOLLEY! Sensing dark intent, unseen Galadhrim archers wing ${entrant.name} and force ${entrant.name} down from the Mallorn Canopy!`,
+              involvedIds: [entrant.id],
+            });
+          }
+        }
+      }
+
+      // 3) Nenya's Timeless Preservation (Caras Galadhon & Cerin Amroth) + Mallorn Flet high ground
+      let nenyaBlessedCount = 0;
+      for (const t of getLiving(state)) {
+        if (t.location === 'cornucopia' || t.location === 'field') {
+          if (t.hunger > 0 && rng() < 0.55) t.hunger = Math.max(0, t.hunger - 1);
+          if (t.thirst > 0 && rng() < 0.55) t.thirst = Math.max(0, t.thirst - 1);
+          if (t.criticalInjuries.length > 0 && rng() < 0.22) {
+            t.criticalInjuries[0].daysRemaining = Math.max(0, (t.criticalInjuries[0].daysRemaining ?? 1) - 1);
+          }
+          nenyaBlessedCount += 1;
+        }
+      }
+      if (nenyaBlessedCount > 0 && dayNumber % 2 === 1 && !isNight && rng() < 0.45) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `TIMELESSNESS OF NENYA: Silver starlight drifts across Caras Galadhon and Cerin Amroth — slowing hunger, thirst, and weary decay for all who linger beneath the Ring of Adamant.`,
+        });
+      }
+
+      // 4) Dol Guldur Border Incursions (escalates across days)
+      sys.dolGuldurPressure = Math.min(100, (sys.dolGuldurPressure ?? 14) + 12 + dayNumber * 3 + (isNight ? 8 : 0));
+      if (sys.dolGuldurPressure >= 80) {
+        const raidLoc = pick(OUTER_LOCATIONS, rng);
+        sys.dolGuldurRaidLocation = raidLoc;
+        sys.dolGuldurPressure = 30;
+        const present = getLiving(state).filter((t) => t.location === raidLoc);
+        if (present.length > 0) {
+          const target = pick(present, rng);
+          const tbs = ensureTributeBiome(target);
+          const hasWard =
+            tbs.elvenGift === 'Phial of Galadriel' ||
+            target.armorId === 'lotr_elven_cloak' ||
+            (tbs.lotrMirrorForesightTurns ?? 0) > 0;
+          if (hasWard) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `DOL GULDUR INCURSION REPELLED: Shadow-spiders and fell wraiths creep across the Anduin into ${locLabel(state, raidLoc)}, but ${target.name}’s ${tbs.elvenGift === 'Phial of Galadriel' ? 'starlight Phial of Galadriel' : target.armorId === 'lotr_elven_cloak' ? 'woven Elven Cloak' : 'Mirror Foresight'} turns the dark raiders aside!`,
+              involvedIds: [target.id],
+            });
+          } else if (rng() < 0.36) {
+            killTributeCb(target, 'slain by Dol Guldur shadow-raiders across the eastern border', null, logs);
+          } else {
+            target.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'poison',
+              daysRemaining: 2,
+              phaseLabel: isNight ? `Night ${dayNumber}` : `Day ${dayNumber}`,
+            });
+            addInsanity(target, 18);
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `DOL GULDUR INCURSION! Shadow-spiders and Orc scouts from across the Anduin ambush ${target.name} in ${locLabel(state, raidLoc)}, leaving ${target.name} poisoned and reeling!`,
+              involvedIds: [target.id],
+            });
+          }
+        }
+      } else {
+        sys.dolGuldurRaidLocation = null;
+      }
+    }
+
+    // 13m. MIRKWOOD: Never Leave the Elf-Path (Feast-Lights), Enchanted Black Stream Slumber,
+    //      Giant Spider Cocooning & Blade Rescue, Thranduil's Dungeons & Barrel-Rider Escape
+    if (biomeId === 'lotr_mirkwood') {
+      // 1) Resolve existing Giant Spider Cocoons FIRST (blade escape, ally rescue, or broodmother kill!)
+      for (const t of getLiving(state)) {
+        const tbs = ensureTributeBiome(t);
+        if ((tbs.lotrSpiderCocoonedTurns ?? 0) > 0) {
+          const hasElvenBlade =
+            t.weaponId === 'lotr_sting_blade' ||
+            t.weaponId === 'lotr_glamdring_sword' ||
+            t.weaponId === 'lotr_anduril_sword' ||
+            t.weaponId === 'lotr_mirkwood_knives';
+          const ally = getLiving(state).find(
+            (m) => m.id !== t.id && m.teamId && m.teamId === t.teamId && m.location === t.location && !(m.biomeState?.lotrSpiderCocoonedTurns ?? 0)
+          );
+          if (hasElvenBlade) {
+            tbs.lotrSpiderCocoonedTurns = 0;
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `SILK SLASHED FREE! Trapped in thick Mirkwood webbing, ${t.name} draws ${t.weaponId === 'lotr_sting_blade' ? 'Sting' : 'an Elven blade'} and shears straight through the spider cocoon before the brood returns!`,
+              involvedIds: [t.id],
+            });
+          } else if (ally) {
+            tbs.lotrSpiderCocoonedTurns = 0;
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `COCOON RESCUE! ${ally.name} climbs into the Spider Web-Thickets and cuts ${t.name} loose from choking silk before the giant spiders close in!`,
+              involvedIds: [ally.id, t.id],
+            });
+          } else {
+            tbs.lotrSpiderCocoonedTurns = (tbs.lotrSpiderCocoonedTurns ?? 1) - 1;
+            if (tbs.lotrSpiderCocoonedTurns <= 0) {
+              if (t.str >= 3 && rng() < 0.45) {
+                logs.push({
+                  id: makeEntryId(),
+                  category: 'hazard',
+                  text: `With a desperate burst of strength, ${t.name} rips through the spider-silk cocoon and drops to the forest floor alive!`,
+                  involvedIds: [t.id],
+                });
+              } else {
+                killTributeCb(t, 'drained inside a giant Mirkwood spider cocoon', null, logs);
+              }
+            }
+          }
+        }
+      }
+
+      // 2) Resolve existing Enchanted Black Stream Slumber (ally wake, Miruvor cure, or vulnerable slumber)
+      for (const t of getLiving(state)) {
+        const tbs = ensureTributeBiome(t);
+        if ((tbs.lotrEnchantedSleepTurns ?? 0) > 0) {
+          const ally = getLiving(state).find(
+            (m) => m.id !== t.id && m.teamId && m.teamId === t.teamId && m.location === t.location && !(m.biomeState?.lotrEnchantedSleepTurns ?? 0)
+          );
+          if ((tbs.miruvorCount ?? 0) > 0) {
+            tbs.miruvorCount = (tbs.miruvorCount ?? 1) - 1;
+            tbs.lotrEnchantedSleepTurns = 0;
+            logs.push({
+              id: makeEntryId(),
+              category: 'medical',
+              text: `A sip of fiery Miruvor cordial shatters the Enchanted Black Stream’s spell, jolting ${t.name} wide awake!`,
+              involvedIds: [t.id],
+            });
+          } else if (ally) {
+            tbs.lotrEnchantedSleepTurns = 0;
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `${ally.name} drags ${t.name} away from the bewitched bank of the Enchanted Stream and shakes ${t.name} awake before prowling spiders arrive!`,
+              involvedIds: [ally.id, t.id],
+            });
+          } else {
+            tbs.lotrEnchantedSleepTurns = (tbs.lotrEnchantedSleepTurns ?? 1) - 1;
+            if (rng() < 0.22) {
+              killTributeCb(t, 'carried off by giant spiders while trapped in Enchanted Stream slumber', null, logs);
+            }
+          }
+        }
+      }
+
+      // 3) Resolve Thranduil's Cellar Captives -> Barrel-Rider Escape!
+      for (const t of getLiving(state)) {
+        const tbs = ensureTributeBiome(t);
+        if (tbs.lotrThranduilCaptive) {
+          if (t.dex >= 2 || t.int >= 2 || rng() < 0.45) {
+            tbs.lotrThranduilCaptive = false;
+            t.location = 'lake';
+            t.hunger = 0;
+            t.treatedFood = Math.min(15, (t.treatedFood ?? 0) + 3);
+            sys.mirkwoodBarrelEscapes = (sys.mirkwoodBarrelEscapes ?? 0) + 1;
+            addPopularity(t, 1.5);
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `BARREL-RIDER ESCAPE! While Thranduil’s cellar guards doze over Dorwinion wine, ${t.name} seals into an empty oak barrel and rides the foaming Forest River sluice out of Thranduil’s Halls — shaking pursuers and snagging cellar provisions!`,
+              involvedIds: [t.id],
+            });
+          } else {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `Still locked beneath Thranduil’s Halls, ${t.name} bides their time listening for the cellar barrel-hatch to open.`,
+              involvedIds: [t.id],
+            });
+          }
+        }
+      }
+
+      // 4) Never Leave the Elf-Path (Woodland Feast-Lights -> disorientation & diversion to Spider Web-Thickets)
+      const pathWalkers = getLiving(state).filter(
+        (t) => t.location === 'field' && !(t.biomeState?.lotrLostOffPathTurns ?? 0)
+      );
+      if (pathWalkers.length > 0 && rng() < 0.44) {
+        const walker = pick(pathWalkers, rng);
+        const wbs = ensureTributeBiome(walker);
+        const hasGuidance =
+          walker.int >= 3 ||
+          Boolean(walker.hasBiomeCraftedItem) ||
+          wbs.elvenGift === 'Phial of Galadriel';
+        if (hasGuidance) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            text: `WOODLAND FEAST-LIGHTS: Enchanting music and golden lanterns flicker off the Elf-Path, but ${walker.name} resists the illusion and keeps firmly to the mossy stones!`,
+            involvedIds: [walker.id],
+          });
+        } else {
+          wbs.lotrLostOffPathTurns = 2;
+          walker.location = 'forest';
+          addInsanity(walker, 20);
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `STRAYED OFF THE ELF-PATH! Lured toward vanishing Woodland Elf feast-lights, ${walker.name} stumbles into pitch-black darkness — disoriented and diverted straight into the Spider Web-Thickets!`,
+            involvedIds: [walker.id],
+          });
+        }
+      }
+
+      // 5) Enchanted Black Stream Slumber trigger (lake)
+      const streamCrossers = getLiving(state).filter(
+        (t) => t.location === 'lake' && !(t.biomeState?.lotrEnchantedSleepTurns ?? 0)
+      );
+      if (streamCrossers.length > 0 && rng() < 0.36) {
+        const crosser = pick(streamCrossers, rng);
+        if (crosser.dex >= 3 && rng() < 0.55) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `${crosser.name} vaults cleanly across the Enchanted Black Stream without letting a single bewitched drop touch their skin!`,
+            involvedIds: [crosser.id],
+          });
+        } else {
+          ensureTributeBiome(crosser).lotrEnchantedSleepTurns = 2;
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `ENCHANTED BLACK STREAM SLUMBER! Splashed by bewitched dark water while crossing the stream, ${crosser.name} collapses into a deep magical sleep on the mossy bank!`,
+            involvedIds: [crosser.id],
+          });
+        }
+      }
+
+      // 6) Giant Spider Cocooning trigger (forest — Spider Web-Thickets)
+      const webTargets = getLiving(state).filter(
+        (t) => t.location === 'forest' && !(t.biomeState?.lotrSpiderCocoonedTurns ?? 0)
+      );
+      if (webTargets.length > 0 && rng() < 0.42) {
+        const victim = pick(webTargets, rng);
+        const vbs = ensureTributeBiome(victim);
+        if (victim.weaponId === 'lotr_sting_blade' || victim.hasBiomeCraftedItem) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `Giant Mirkwood spiders descend from the black canopy toward ${victim.name}, but ${victim.weaponId === 'lotr_sting_blade' ? 'Sting’s blue Elven gleam' : 'a blazing Wood-Elf Torch-Lantern'} drives the brood skittering back!`,
+            involvedIds: [victim.id],
+          });
+        } else {
+          vbs.lotrSpiderCocoonedTurns = 2;
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            text: `SPIDER COCOON! Rappelling down on thick silk lines in the Spider Web-Thickets, giant Mirkwood spiders bind ${victim.name} in sticky webs — leaving ${victim.name} helpless unless cut free before the broodmother returns!`,
+            involvedIds: [victim.id],
+          });
+        }
+      }
+
+      // 7) Thranduil's Halls Patrol Capture (cornucopia)
+      const hallsIntruders = getLiving(state).filter(
+        (t) =>
+          t.location === 'cornucopia' &&
+          !t.biomeState?.lotrThranduilCaptive &&
+          !t.biomeState?.elvenGift &&
+          t.armorId !== 'lotr_elven_cloak'
+      );
+      if (hallsIntruders.length > 0 && rng() < 0.30) {
+        const captive = pick(hallsIntruders, rng);
+        ensureTributeBiome(captive).lotrThranduilCaptive = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `CAPTURED BY THRANDUIL’S GUARD! Wood-Elf spearmen surround ${captive.name} near the carved gates of Thranduil’s Halls and march ${captive.name} down into the wine-cellar dungeons!`,
+          involvedIds: [captive.id],
+        });
       }
     }
   }
@@ -6667,6 +7597,71 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
           detail: 'Strafing Run!',
         });
       }
+    } else if (biomeId === 'lotr_shire') {
+      const alert = Math.round(sys.shireRiderAlert ?? 15);
+      bannerDetail = `Black Rider Alert: ${alert}% · Tom Bombadil Rescues: ${sys.shireTomBombadilCount ?? 0}`;
+      pushSectorBadge('cornucopia', 'Hobbit Pantries', 'info');
+      pushSectorBadge('forest', 'Old Man Willow', 'warn');
+      pushSectorBadge('field', 'Maggot’s Hounds', 'warn');
+      pushSectorBadge('lake', 'Ferry Crossing', 'magic');
+      if (sys.shireBlackRiderLocation) {
+        entities.push({
+          id: 'shire_black_rider',
+          name: 'Nazgûl Black Rider',
+          location: sys.shireBlackRiderLocation,
+          colorHex: '#DC2626',
+          icon: 'ghost',
+          detail: 'Hunting the Road',
+        });
+      }
+    } else if (biomeId === 'lotr_rivendell') {
+      const st = sys.narsilReforgeStage ?? 0;
+      const narsilLabel =
+        st === 2
+          ? `Andúril Forged (${sys.narsilReforgerName ?? 'Hero'})`
+          : st === 1
+          ? 'Narsil Forge Kindled'
+          : 'Shards of Narsil Rest';
+      const fellowshipCount = Object.values(state.tributes).filter(
+        (t) => t.alive && t.biomeState?.lotrFellowshipOath
+      ).length;
+      bannerDetail = `${narsilLabel} · Fellowship Oath: ${fellowshipCount} · Bruinen Ward: ${(sys.bruinenWardCooldown ?? 0) <= 0 ? 'Ready' : `CD ${sys.bruinenWardCooldown}`}`;
+      pushSectorBadge('cornucopia', st === 2 ? 'Andúril Forged' : 'Council & Forge', st === 2 ? 'magic' : 'info');
+      pushSectorBadge('forest', 'House of Healing', 'info');
+      pushSectorBadge('field', 'High Pass Rocks', 'warn');
+      pushSectorBadge('lake', (sys.bruinenWardCooldown ?? 0) <= 0 ? 'Bruinen Ward Ready' : 'Flood Recharging', (sys.bruinenWardCooldown ?? 0) <= 0 ? 'magic' : 'info');
+    } else if (biomeId === 'lotr_lothlorien') {
+      const pressure = Math.round(sys.dolGuldurPressure ?? 14);
+      const favorCount = Object.values(state.tributes).filter(
+        (t) => t.alive && t.biomeState?.lotrGaladhrimFavor
+      ).length;
+      bannerDetail = `Dol Guldur Pressure: ${pressure}% · Galadhrim Favored: ${favorCount}`;
+      pushSectorBadge('cornucopia', 'Nenya Timeless', 'magic');
+      pushSectorBadge('forest', 'Galadhrim Flets', 'info');
+      pushSectorBadge('field', 'Cerin Amroth', 'info');
+      pushSectorBadge('lake', 'Galadriel’s Mirror', 'magic');
+      if (sys.dolGuldurRaidLocation) {
+        entities.push({
+          id: 'dol_guldur_raiders',
+          name: 'Dol Guldur Shadow-Raiders',
+          location: sys.dolGuldurRaidLocation,
+          colorHex: '#9333EA',
+          icon: 'ghost',
+          detail: 'Border Incursion',
+        });
+      }
+    } else if (biomeId === 'lotr_mirkwood') {
+      const cocooned = Object.values(state.tributes).filter(
+        (t) => t.alive && (t.biomeState?.lotrSpiderCocoonedTurns ?? 0) > 0
+      ).length;
+      const sleeping = Object.values(state.tributes).filter(
+        (t) => t.alive && (t.biomeState?.lotrEnchantedSleepTurns ?? 0) > 0
+      ).length;
+      bannerDetail = `Web-Cocooned: ${cocooned} · Enchanted Slumber: ${sleeping} · Barrel Escapes: ${sys.mirkwoodBarrelEscapes ?? 0}`;
+      pushSectorBadge('cornucopia', 'Cellar Dungeons', 'warn');
+      pushSectorBadge('forest', cocooned > 0 ? `${cocooned} Cocooned!` : 'Spider Broods', cocooned > 0 ? 'danger' : 'warn');
+      pushSectorBadge('field', 'Feast-Lights', 'magic');
+      pushSectorBadge('lake', sleeping > 0 ? `${sleeping} Sleeping!` : 'Slumber Stream', sleeping > 0 ? 'danger' : 'warn');
     }
     if (!holder && sys.oneRingLocation) {
       entities.push({

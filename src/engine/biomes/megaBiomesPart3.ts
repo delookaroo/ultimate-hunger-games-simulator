@@ -36,8 +36,8 @@ export const MEGA_BIOMES_PART_3: BuiltMegaBiome[] = [
       sponsorPriority: 'warmth',
       craftingNote: 'INT 2+ tributes heat Copper Blood-Testers & Kerosene Torches to survive cold and expose hidden Things.',
     },
-    randomEncounterMultiplier: 1.12,
-    predatorEncounterWeightMultiplier: 1.3,
+    randomEncounterMultiplier: 0.72,
+    predatorEncounterWeightMultiplier: 0.58,
     weatherMultipliers: { rain: 0.05, heatwave: 0.02, freezing: 2.4, fog: 1.9 },
     scarcity: { foodHuntMultiplier: 0.7, waterSearchMultiplier: 0.9, lakeWaterSource: 'melted glacier core-ice from the Ice-Crater', otherWaterSource: 'emergency station water tanks & melted clean snow' },
     huntingGame: {

@@ -2192,16 +2192,16 @@ function runHeatedWireBloodTest(
 ): 'exposed' | 'cleared' | 'false_accusation' | 'missed_thing' {
   const { stats, systems } = ensureArcticSystems(state);
   stats.bloodTestsRun += 1;
-  const bloodBankPenalty = systems.bloodBankIntact ? 0 : 0.16;
+  const bloodBankPenalty = systems.bloodBankIntact ? 0 : 0.20;
 
   if (isUnexposedThing(target)) {
     const detectChance = Math.max(
-      0.20,
+      0.14,
       Math.min(
-        0.78,
-        0.26 +
-          Math.max(0, tester.int) * 0.09 +
-          (hasBloodTestKit(tester) ? 0.14 : 0) +
+        0.54,
+        0.18 +
+          Math.max(0, tester.int) * 0.06 +
+          (hasBloodTestKit(tester) ? 0.10 : 0) +
           detectBonus -
           bloodBankPenalty
       )
@@ -2243,8 +2243,8 @@ function runHeatedWireBloodTest(
     }
   } else {
     const falseAccusationChance =
-      (tester.int <= 1 ? 0.24 : tester.int === 2 ? 0.14 : 0.06) +
-      (systems.bloodBankIntact ? 0 : 0.10);
+      (tester.int <= 1 ? 0.28 : tester.int === 2 ? 0.18 : 0.10) +
+      (systems.bloodBankIntact ? 0 : 0.12);
     if (rng() < falseAccusationChance) {
       callbacks.addParanoiaGrudge?.(tester, target);
       recordArcticAccusation(state, tester, target, 2);
@@ -2655,15 +2655,15 @@ export function processArcticThingPhase(
     .map((u) => ({ ...u, phasesLeft: u.phasesLeft - 1 }))
     .filter((u) => u.phasesLeft > 0);
 
-  // Gentle square-root scaling so 104-tribute games run longer than 24-tribute games
-  // WITHOUT making generator sabotage and blackouts too rare!
-  const arcticFuelScale = Math.max(1, Math.sqrt(state.tributeOrder.length / 24));
+  // Mild tribute-count scaling so larger games need somewhat more sabotage than 24-tribute games
+  // while hitting full station blackouts in roughly 1/3 of 104-tribute matches!
+  const arcticFuelScale = Math.max(1, 1 + Math.max(0, state.tributeOrder.length - 24) / 172);
   if (systems.generatorSabotaged && systems.generatorFuel > 0 && !state.finalEventOccurred) {
     const prevFuel = systems.generatorFuel;
     const stacks = Math.max(1, systems.generatorSabotageStacks ?? 1);
     const scaledBleed = Math.max(
-      2.4,
-      Math.round(((5.2 + (stacks - 1) * 1.8) / arcticFuelScale) * 10) / 10
+      2.9,
+      Math.round(((4.5 + (stacks - 1) * 1.6) / arcticFuelScale) * 10) / 10
     );
     systems.generatorFuel = Math.max(0, Math.round((systems.generatorFuel - scaledBleed) * 10) / 10);
     const fuelDisplay = Math.round(systems.generatorFuel);
@@ -2914,7 +2914,17 @@ export function processArcticThingPhase(
   // -------------------------------------------------------------------------
   let covertAssimilationsThisPhase = 0;
   const maxAssimilationsThisPhase =
-    state.tributeOrder.length >= 72 && isNight ? 2 : 1;
+    state.tributeOrder.length >= 72
+      ? isNight
+        ? 4
+        : 2
+      : state.tributeOrder.length >= 40
+      ? isNight
+        ? 3
+        : 2
+      : isNight
+      ? 2
+      : 1;
 
   for (const thing of unexposedThings) {
     if (!isUnexposedThing(thing) || actedThingIds.has(thing.id)) continue;
@@ -2930,23 +2940,25 @@ export function processArcticThingPhase(
       : [];
     const enemyHumans = sectorHumans.filter((m) => !thing.teamId || m.teamId !== thing.teamId);
 
-    // Decreased assimilation frequency so tension builds through suspicion, accusations & confrontations
+    // Things actively lure teammates alone and seize darkened corridors to assimilate unseen
     const sectorUnheated = systems.unheatedSectors.some((u) => u.loc === thing.location);
     const assimilateAttemptChance =
       covertAssimilationsThisPhase >= maxAssimilationsThisPhase
         ? 0
         : Math.min(
-            0.24,
-            (isNight ? 0.14 : 0.08) +
-              (sectorUnheated ? 0.04 : 0) +
-              (!systems.commsIntact ? 0.03 : 0)
+            0.60,
+            (isNight ? 0.41 : 0.28) +
+              (humanTeammates.length > 0 ? 0.08 : 0) +
+              (sectorUnheated ? 0.07 : 0) +
+              (!systems.commsIntact ? 0.05 : 0) +
+              (state.arcticPowerOutage ? 0.10 : 0)
           );
 
     if (rng() < assimilateAttemptChance) {
       covertAssimilationsThisPhase += 1;
       actedThingIds.add(thing.id);
       const targetingEnemy =
-        humanTeammates.length === 0 || (enemyHumans.length > 0 && rng() < 0.34);
+        humanTeammates.length === 0 || (enemyHumans.length > 0 && rng() < 0.16);
       const candidatePool = targetingEnemy ? enemyHumans : humanTeammates;
 
       const quarantinedTarget = candidatePool.find((m) => (m.arcticQuarantinedPhases ?? 0) > 0);
@@ -2965,19 +2977,22 @@ export function processArcticThingPhase(
       const maxWitnessInt = otherHumanWitnesses.reduce((mx, w) => Math.max(mx, w.int), 0);
       const victimAlertBonus =
         (victim.arcticQuarantinedPhases ?? 0) > 0
-          ? -0.04
-          : Math.max(0, victim.int - 2) * 0.02 + (hasBloodTestKit(victim) ? 0.03 : 0);
-      // Decreased caught-in-the-act frequency — most assimilations happen unseen & fuel intense suspicion!
+          ? -0.03
+          : Math.max(0, victim.int - 3) * 0.012 + (hasBloodTestKit(victim) ? 0.015 : 0);
+      // Things are skilled at luring trusting allies away from witnesses — catching them is rare!
       const witnessedChance = Math.max(
-        0.08,
+        0.02,
         Math.min(
-          0.28,
-          0.08 +
-            Math.min(3, otherHumanWitnesses.length) * 0.045 +
-            Math.max(0, maxWitnessInt - 2) * 0.018 +
+          0.11,
+          0.025 +
+            Math.min(3, otherHumanWitnesses.length) * 0.016 +
+            Math.max(0, maxWitnessInt - 3) * 0.01 +
             victimAlertBonus -
-            (sectorUnheated ? 0.03 : 0) -
-            (targetingEnemy && !victim.teamId ? 0.03 : 0)
+            (!targetingEnemy ? 0.02 : 0) -
+            (sectorUnheated ? 0.02 : 0) -
+            (isNight ? 0.015 : 0) -
+            (state.arcticPowerOutage ? 0.03 : 0) -
+            (targetingEnemy && !victim.teamId ? 0.02 : 0)
         )
       );
 
@@ -2986,7 +3001,7 @@ export function processArcticThingPhase(
         const anyWitnessFire = witnessSquad.some(hasFireWeapon);
         const stoppedInTime =
           witnessSquad.length === 0 ||
-          rng() < Math.min(0.84, 0.58 + (anyWitnessFire ? 0.16 : 0));
+          rng() < Math.min(0.65, 0.42 + (anyWitnessFire ? 0.14 : 0));
 
         if (stoppedInTime) {
           const exposers = [
@@ -3089,26 +3104,31 @@ export function processArcticThingPhase(
         victim.thingAssimilatedHow = howText;
 
         thing.thingAssimilationCount = (thing.thingAssimilationCount ?? 0) + 1;
-        // Unseen assimilation leaves unaccounted time & behavioral tells -> spikes high suspicion!
-        addStationSuspicion(state, thing, 3, {
-          sameSectorOnly: true,
-          excludeIds: [victim.id],
-        });
-        addStationSuspicion(state, victim, 2, {
-          sameSectorOnly: true,
-          excludeIds: [thing.id],
-        });
+        // Unseen assimilation leaves subtle unaccounted time — fuels ambient unease without immediately outing the Thing
+        if (rng() < 0.55) {
+          addStationSuspicion(state, thing, 1, {
+            sameSectorOnly: true,
+            excludeIds: [victim.id],
+          });
+        }
+        if (rng() < 0.45) {
+          addStationSuspicion(state, victim, 1, {
+            sameSectorOnly: true,
+            excludeIds: [thing.id],
+          });
+        }
         stats.totalAssimilated += 1;
         actedThingIds.add(victim.id);
 
-        if (rng() < 0.65) {
+        if (rng() < 0.34) {
+          const cluePointsToThing = rng() < 0.35;
           systems.evidenceClues.push({
             id: makeEntryId(),
             loc: thing.location,
             kind: 'torn_clothes',
             createdDay: state.dayNumber,
-            suspectId: rng() < 0.55 ? thing.id : victim.id,
-            suspectName: rng() < 0.55 ? thing.name : victim.name,
+            suspectId: cluePointsToThing ? thing.id : victim.id,
+            suspectName: cluePointsToThing ? thing.name : victim.name,
           });
         }
         logs.push({
@@ -3186,8 +3206,8 @@ export function processArcticThingPhase(
     let sabotagesThisPhase = 0;
     let fuelSabotagesThisPhase = 0;
     const maxSabotagesThisPhase =
-      state.tributeOrder.length >= 72 ? 3 : state.tributeOrder.length >= 40 ? 2 : 1;
-    const maxFuelSabotagesThisPhase = state.tributeOrder.length >= 72 ? 2 : 1;
+      state.tributeOrder.length >= 72 ? 2 : 1;
+    const maxFuelSabotagesThisPhase = 1;
 
     for (const saboteur of saboteurCandidates) {
       if (sabotagesThisPhase >= maxSabotagesThisPhase) break;
@@ -3206,21 +3226,21 @@ export function processArcticThingPhase(
       const humansInSector = sectorHumanWatchers.length;
       const sabotageChance = isSoloThing
         ? isNight
-          ? 0.62
-          : 0.44
-        : (isNight ? 0.34 : 0.22) + (humansInSector <= 2 ? 0.10 : 0);
+          ? 0.40
+          : 0.24
+        : (isNight ? 0.19 : 0.11) + (humansInSector <= 2 ? 0.06 : 0);
       if (rng() >= sabotageChance) continue;
 
       const options: Array<'blood_bank' | 'comms' | 'sector_heat' | 'generator_fuel'> = [];
       if (systems.bloodBankIntact) options.push('blood_bank');
       if (systems.commsIntact) options.push('comms');
       if (!systems.unheatedSectors.some((u) => u.loc === loc)) {
-        options.push('sector_heat');
+        options.push('sector_heat', 'sector_heat');
       }
       if (systems.generatorFuel > 0 && fuelSabotagesThisPhase < maxFuelSabotagesThisPhase) {
-        options.push('generator_fuel', 'generator_fuel');
-        if (isSoloThing || state.tributeOrder.length >= 72) {
-          options.push('generator_fuel', 'generator_fuel');
+        options.push('generator_fuel');
+        if (isSoloThing) {
+          options.push('generator_fuel');
         }
       }
 
@@ -3234,8 +3254,8 @@ export function processArcticThingPhase(
       if (sectorHumanWatchers.length > 0) {
         const maxWatcherInt = sectorHumanWatchers.reduce((mx, h) => Math.max(mx, h.int), 0);
         const catchSabotageChance = Math.min(
-          0.22,
-          0.07 + Math.min(3, sectorHumanWatchers.length) * 0.035 + Math.max(0, maxWatcherInt - 2) * 0.015
+          0.10,
+          0.025 + Math.min(3, sectorHumanWatchers.length) * 0.015 + Math.max(0, maxWatcherInt - 3) * 0.01
         );
         if (rng() < catchSabotageChance) {
           const catchers = sectorHumanWatchers.slice(0, 3);
@@ -3357,8 +3377,8 @@ export function processArcticThingPhase(
         fuelSabotagesThisPhase += 1;
         systems.generatorSabotaged = true;
         systems.generatorSabotageStacks = (systems.generatorSabotageStacks ?? 0) + 1;
-        const rawDrain = (isSoloThing ? 20 : 14) + Math.floor(rng() * 7);
-        const drain = Math.max(6, Math.round(rawDrain / arcticFuelScale));
+        const rawDrain = (isSoloThing ? 18 : 13) + Math.floor(rng() * 5);
+        const drain = Math.max(7, Math.round(rawDrain / arcticFuelScale));
         systems.generatorFuel = Math.max(0, Math.round((systems.generatorFuel - drain) * 10) / 10);
         const fuelDisplay = Math.round(systems.generatorFuel);
         const criticalFuel = systems.generatorFuel <= 0;
@@ -3501,14 +3521,14 @@ export function processArcticThingPhase(
       );
       if (nearbyCandidates.length === 0) continue;
 
-      // Score candidates by directed suspicion + solo actions + subtle uncanny Thing tells (cleared humans strongly deprioritized)
+      // Score candidates by directed suspicion + solo actions + heavy paranoid noise (humans rarely know for sure!)
       const scored = nearbyCandidates
         .map((cand) => {
           const baseSusp = getDirectedArcticSuspicion(accuser, cand);
-          const clearedPenalty = isArcticClearedHuman(cand, state.dayNumber) ? -4.5 : 0;
-          const soloBonus = !cand.teamId ? 1.4 : 0;
-          const uncannyTell = isUnexposedThing(cand) ? 1.35 : 0;
-          const score = baseSusp + soloBonus + uncannyTell + clearedPenalty + rng() * 1.4;
+          const clearedPenalty = isArcticClearedHuman(cand, state.dayNumber) ? -4.0 : 0;
+          const soloBonus = !cand.teamId ? 1.2 : 0;
+          const uncannyTell = isUnexposedThing(cand) ? 0.25 : 0;
+          const score = baseSusp + soloBonus + uncannyTell + clearedPenalty + rng() * 3.0;
           return { cand, baseSusp, score };
         })
         .sort((a, b) => b.score - a.score);
@@ -3586,7 +3606,7 @@ export function processArcticThingPhase(
           0.02,
           false
         );
-      } else if (top.score >= 5.5 && outcomeRoll < 0.25) {
+      } else if (top.score >= 6.8 && outcomeRoll < 0.16) {
         // Boiling-Point Standoff — Accuser snaps & strikes or forces a showdown!
         if (isUnexposedThing(target)) {
           const triggerDesc = `ACCUSATION SHOWDOWN! Cornering ${target.name} in ${locName} over ${suspicionReason}, ${accuser.name} refuses to back down as ${target.name} turns the accusation back—until ${accuser.name} lunges and forces ${target.name}'s disguise to rip wide open!`;
@@ -3606,7 +3626,7 @@ export function processArcticThingPhase(
           // Innocent human confronted — fierce mutual distrust & possible lockout/team break!
           accuser.insanityPoints = Math.min(accuser.insanityThreshold, accuser.insanityPoints + 1);
           target.insanityPoints = Math.min(target.insanityThreshold, target.insanityPoints + 1);
-          if (accuser.teamId && accuser.teamId === target.teamId && rng() < 0.42) {
+          if (accuser.teamId && accuser.teamId === target.teamId && rng() < 0.55) {
             callbacks.removeFromTeam(
               target,
               phaseLabel,
@@ -3681,7 +3701,7 @@ export function processArcticThingPhase(
     const sectorUnheated = systems.unheatedSectors.some((u) => u.loc === captive.location);
 
     if (isUnexposedThing(captive)) {
-      if (rng() < 0.58) {
+      if (rng() < 0.24) {
         const triggerDesc = `Tied to a steel bench in Quarantine inside ${locLabels[captive.location]}, ${captive.name} suddenly convulses—snapping the nylon ropes as jagged limbs burst through its ribs!`;
         resolveExposedThingFight(
           state,
@@ -3905,8 +3925,8 @@ export function processArcticThingPhase(
       const interrogatorScore = tester.int + alliesChaBonus * 0.5 + (target.arcticSuspicion ?? 0) * 0.5;
       const suspectDeception = Math.max(0, target.cha) * 1.2 + 1.0;
       const susOutChance = Math.max(
-        0.14,
-        Math.min(0.84, 0.34 + (interrogatorScore - suspectDeception) * 0.09)
+        0.10,
+        Math.min(0.48, 0.18 + (interrogatorScore - suspectDeception) * 0.06)
       );
       const allyClause =
         supportingAllies.length > 0
@@ -3941,8 +3961,8 @@ export function processArcticThingPhase(
         }
       } else {
         const paranoidMisreadChance = Math.max(
-          0.08,
-          Math.min(0.32, 0.24 - Math.max(0, tester.int) * 0.03 - alliesChaBonus * 0.015)
+          0.14,
+          Math.min(0.42, 0.32 - Math.max(0, tester.int) * 0.025 - alliesChaBonus * 0.01)
         );
         if (rng() < paranoidMisreadChance) {
           callbacks.addParanoiaGrudge?.(tester, target);
@@ -3990,7 +4010,7 @@ export function processArcticThingPhase(
           escaped.location = allLocs[Math.floor(rng() * allLocs.length)];
         }
 
-        const strikeChance = isNight ? 0.25 : 0.15;
+        const strikeChance = isNight ? 0.14 : 0.07;
         if (rng() >= strikeChance) {
           survivorsList.push(escaped);
           continue;

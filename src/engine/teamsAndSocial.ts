@@ -7097,16 +7097,16 @@ export function getNightBetrayalChance(
       (mx, m) => Math.max(mx, getDirectedArcticSuspicion(actor, m)),
       0
     );
-    // Verified-Human Blood-Test Ledger calms paranoia strongly; real Things on the team sharply escalate paranoia
-    // so paranoia betrayals are more likely to expose an actual Thing than hit an innocent human!
-    baseRaw *= 1 - clearedRatio * 0.78;
+    // Verified-Human Blood-Test Ledger calms paranoia; otherwise paranoia strikes BOTH
+    // mixed teams and all-human teams almost equally so humans frequently turn on each other!
+    baseRaw *= 1 - clearedRatio * 0.72;
     if (hasThingOnTeam) {
-      baseRaw *= 4.2;
+      baseRaw *= 1.05;
     } else {
-      baseRaw *= 0.015;
+      baseRaw *= 1.0;
     }
-    if (hasThingOnTeam && maxSuspicionOnTeam >= 3) {
-      baseRaw *= 1.35;
+    if (maxSuspicionOnTeam >= 2) {
+      baseRaw *= 1.3;
     }
     const sys = state.arcticStationSystems;
     if (sys) {
@@ -7134,6 +7134,12 @@ export function getNightBetrayalChance(
   let finalChance = isRomanticDuo ? adjustedBase / 6 : adjustedBase;
   if (isBloodOathDuo) {
     finalChance *= BLOOD_OATH_BETRAYAL_MULTIPLIER;
+  }
+  if (actor.biomeState?.lotrFellowshipOath && teamMembers.some((m) => m.id !== actor.id && m.biomeState?.lotrFellowshipOath)) {
+    finalChance *= 0.22;
+  }
+  if ((actor.biomeState?.lotrPipeWeedCalmTurns ?? 0) > 0) {
+    finalChance *= 0.45;
   }
   return Math.min(1, finalChance);
 }
@@ -8000,12 +8006,16 @@ export function processNightBetrayalForTeam(
           .sort((a, b) => {
             const scoreA =
               getDirectedArcticSuspicion(actor, a) +
-              (isUnexposedThing(a) ? 4.0 : 0) -
-              (isArcticClearedHuman(a, dayNumber) ? 5.0 : 0);
+              (isUnexposedThing(a) ? 0.8 : 0) +
+              (doesHate(actor, a.id) ? 1.5 : 0) -
+              (isArcticClearedHuman(a, dayNumber) ? 4.5 : 0) +
+              (Math.random() - 0.5) * 2.4;
             const scoreB =
               getDirectedArcticSuspicion(actor, b) +
-              (isUnexposedThing(b) ? 4.0 : 0) -
-              (isArcticClearedHuman(b, dayNumber) ? 5.0 : 0);
+              (isUnexposedThing(b) ? 0.8 : 0) +
+              (doesHate(actor, b.id) ? 1.5 : 0) -
+              (isArcticClearedHuman(b, dayNumber) ? 4.5 : 0) +
+              (Math.random() - 0.5) * 2.4;
             return scoreB - scoreA;
           });
         const topSuspect = sortedSuspects[0];
@@ -8579,12 +8589,12 @@ export function processNightBetrayalForTeam(
       if (state.config.arenaThemeId === 'arctic_station' && !isUnexposedThing(actor)) {
         const weighted = pool.map((m) => {
           const base =
-            1.0 +
-            getDirectedArcticSuspicion(actor, m) * 1.4 +
-            (isUnexposedThing(m) ? 9.5 : 0) +
-            (doesHate(actor, m.id) ? 2.0 : 0) -
-            (isArcticClearedHuman(m, dayNumber) ? 8.0 : 0);
-          return { m, w: Math.max(0.25, base) };
+            1.6 +
+            getDirectedArcticSuspicion(actor, m) * 0.75 +
+            (isUnexposedThing(m) ? 0.45 : 0) +
+            (doesHate(actor, m.id) ? 2.6 : 0) -
+            (isArcticClearedHuman(m, dayNumber) ? 5.0 : 0);
+          return { m, w: Math.max(0.4, base) };
         });
         const sumW = weighted.reduce((s, item) => s + item.w, 0);
         let roll = Math.random() * sumW;

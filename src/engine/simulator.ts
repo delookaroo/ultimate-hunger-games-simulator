@@ -116,8 +116,10 @@ import {
   getHaloVehicleHuntingBonus,
   getHaloVehicleTravelBonus,
   hasHaloSkull,
+  initCornucopiaHaloVehicles,
   sanitizeHaloDualWield,
   syncHaloVehicleLocationForParty,
+  tryClaimCornucopiaHaloVehicle,
 } from './haloSystem';
 
 function buildKaijuMapStateSnapshot(state: EngineState): SimulationPage['kaijuMapState'] {
@@ -890,6 +892,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
   applyPreGameRelationships(state, logs);
   formInitialTeams(state);
   spawnCornucopiaLoot(state);
+  initCornucopiaHaloVehicles(state);
 
   // Arctic Horror Station: announce pre-lockdown Patient Zero assimilations at the start of the Bloodbath
   if (state.config.arenaThemeId === 'arctic_station') {
@@ -1409,6 +1412,16 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
       addFoodToTribute(w, 15, true);
       w.treatedWater = 2;
       w.untreatedWater = 0;
+    }
+
+    if (state.config.arenaThemeId === 'halo_ring') {
+      tryClaimCornucopiaHaloVehicle(
+        state,
+        ordered,
+        logs,
+        () => nextId('log'),
+        'after winning the Bloodbath'
+      );
     }
 
     const mineHolder = [...ordered].sort((a, b) => b.int - a.int)[0];
@@ -3545,6 +3558,15 @@ function runArenaDisasterOrRestock(
         involvedIds: ordered.map((w) => w.id),
       });
       tryTreatAllCriticalInjuriesImmediate(state, ordered, logs, phaseLabel);
+      if (state.config.arenaThemeId === 'halo_ring') {
+        tryClaimCornucopiaHaloVehicle(
+          state,
+          ordered,
+          logs,
+          () => nextId('log'),
+          'after claiming the Feast'
+        );
+      }
     }
 
     // Tag orangeEventIds ONLY for active Feast participants on Feast action entries (never non-participants, medical, sponsor, or social respects/takeovers)
@@ -5314,6 +5336,15 @@ function handlePartyMovement(
           });
         }
       }
+      if (state.config.arenaThemeId === 'halo_ring') {
+        tryClaimCornucopiaHaloVehicle(
+          state,
+          ordered,
+          destLogs,
+          () => nextId('log'),
+          'from the Cornucopia staging pad'
+        );
+      }
     }
     destLogs.push({
       id: nextId('log'),
@@ -5343,8 +5374,11 @@ function handleDayCrafting(
       sanitizeHaloDualWield(t);
       if (bareKnuckle) continue;
       const famineActive = hasHaloSkull(state, 'famine');
-      // Unarmed or weak-armed tributes scavenge UNSC/Covenant hardware from crashed pods & supply crates!
-      if ((t.weaponId === 'fists' || curTier <= 4) && rollChance(famineActive ? 0.45 : 0.78)) {
+      // Tuned-down field salvage since every tribute starts with a Combat Knife + UNSC Uniform
+      if (
+        (t.weaponId === 'fists' || t.weaponId === 'halo_combat_knife' || curTier <= 3) &&
+        rollChance(famineActive ? 0.18 : 0.36)
+      ) {
         const salvagedWep = rollHaloWeaponId();
         const eq = equipOptimalHaloWeapons(t, [salvagedWep]);
         if (eq.changed) {
