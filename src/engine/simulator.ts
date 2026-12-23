@@ -250,6 +250,7 @@ import {
   pickRandom,
   pv,
   rollChance,
+  setActiveCombatStateRef,
   setActiveHaloStateRef,
   setActiveArenaStealthBonus,
   setActiveCombatNightPhase,
@@ -1748,8 +1749,8 @@ function resolveArcticFinalTwo(
   // An unexposed Thing ALWAYS calmly chooses to sit in the cold and wait for the human to freeze (only fighting back if attacked).
   const decideSitOut = (self: TributeState): boolean => {
     if (self.isAssimilatedThing) return true;
+    if (areBloodOath) return rollChance(0.92);
     if (areLovers && !hasBadBlood) return rollChance(0.84);
-    if (areBloodOath) return rollChance(0.78);
     if (hasBadBlood) return rollChance(0.14);
     const effM = getEffectiveMorality(self);
     let sitChance = effM === 'good' ? 0.68 : effM === 'neutral' ? 0.56 : 0.3;
@@ -2510,6 +2511,15 @@ function resolveFinalTwoTributes(
     );
   }
 
+  const areBloodOath =
+    (tA.bloodOathPartnerId === tB.id && tB.bloodOathPartnerId === tA.id);
+  const oathBondLabel =
+    (tA.bloodOathKind ?? tB.bloodOathKind) === 'whirlwind_romance'
+      ? 'Whirlwind Romance'
+      : (tA.bloodOathKind ?? tB.bloodOathKind) === 'protective_pact'
+      ? 'Protective Pact'
+      : 'Blood Oath';
+
   if (inRomance) {
     const resolveEvilPartnerFinaleBetrayal = (
       evil: TributeState,
@@ -2604,6 +2614,21 @@ function resolveFinalTwoTributes(
       return true;
     };
 
+    // Whirlwind Romance / Blood Oath dramatically reduces the odds of killing a romantic partner in the final 2—even if Evil!
+    if (areBloodOath && (effA === 'evil' || effB === 'evil')) {
+      const sparePartnerOdds = effA === 'evil' && effB === 'evil' ? 0.78 : 0.84;
+      if (rollChance(sparePartnerOdds)) {
+        logs.push({
+          id: nextId('log'),
+          category: 'romance',
+          text: `Even with the crown within reach, the unbreakable ${oathBondLabel} between ${tA.name} and ${tB.name} stays their blades—neither can bring themselves to strike down the one person they swore to protect.`,
+          involvedIds: [tA.id, tB.id],
+          orangeEventIds: [tA.id, tB.id],
+        });
+        return resolveNightlockOrStandoff(state, tA, tB, logs, phaseLabel, 'romance');
+      }
+    }
+
     if (effA === 'evil' && effB !== 'evil') {
       return resolveEvilPartnerFinaleBetrayal(tA, tB);
     }
@@ -2621,6 +2646,26 @@ function resolveFinalTwoTributes(
 
     // Both good or neutral in romance
     return resolveNightlockOrStandoff(state, tA, tB, logs, phaseLabel, 'romance');
+  }
+
+  // Blood Oath / Protective Pact partners in Final Two: drastically lower odds of killing each other (even if Neutral or Evil!)
+  if (areBloodOath && !killedEachOthersLover) {
+    const spareOathOdds =
+      effA === 'good' && effB === 'good'
+        ? 0.96
+        : effA === 'evil' || effB === 'evil'
+        ? 0.75
+        : 0.88;
+    if (rollChance(spareOathOdds)) {
+      logs.push({
+        id: nextId('log'),
+        category: 'social',
+        text: `Bound by their ${oathBondLabel}, ${tA.name} and ${tB.name} lower their weapons—refusing to break their vow and kill one another for the Gamemakers' entertainment.`,
+        involvedIds: [tA.id, tB.id],
+        orangeEventIds: [tA.id, tB.id],
+      });
+      return resolveNightlockOrStandoff(state, tA, tB, logs, phaseLabel, 'allies');
+    }
   }
 
   // Not in romance, same team
@@ -2854,6 +2899,7 @@ function runGodzillaVsKaijuEvent(
       survivorNames.push(t.name);
       crossfireTributeOutcomes.push({ tribute: t, outcome: 'escaped' });
       t.arenaEventsSurvivedCount = (t.arenaEventsSurvivedCount ?? 0) + 1;
+      t.survivedEventOrInjuryThisPhase = true;
       logs.push({
         id: nextId('log'),
         category: 'arena',
@@ -4527,6 +4573,7 @@ function runArenaDisasterOrRestock(
     for (const vic of victims) {
       if (vic.alive) {
         vic.arenaEventsSurvivedCount = (vic.arenaEventsSurvivedCount ?? 0) + 1;
+        vic.survivedEventOrInjuryThisPhase = true;
         recordPowerEvolutionTrigger(
           state,
           vic,
@@ -4956,6 +5003,7 @@ function runFinalEventAndBattle(
       const t = state.tributes[id];
       if (t && t.alive) {
         t.arenaEventsSurvivedCount = (t.arenaEventsSurvivedCount ?? 0) + 1;
+        t.survivedEventOrInjuryThisPhase = true;
         if (t.arenaEventsSurvivedCount >= 3) {
           state.achievementFlags.againstTheElements = true;
         }
@@ -6566,6 +6614,7 @@ export function advanceSimulation(prevState: EngineState): {
   setBloodMoonActive(false);
   setActiveArenaStealthBonus(getArenaTheme(state.config.arenaThemeId).terrain.stealthBonus);
   setActiveBiomeWeaponsOnly(Boolean(state.config.biomeWeaponsOnly));
+  setActiveCombatStateRef(state);
   setActiveHaloStateRef(state.config.arenaThemeId === 'halo_ring' ? state : null);
 
   try {

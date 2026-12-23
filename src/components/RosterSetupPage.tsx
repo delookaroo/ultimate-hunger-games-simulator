@@ -56,6 +56,7 @@ import { BiomePickerModal } from './BiomePickerModal';
 import { SavedRosterLibraryModal } from './SavedRosterLibraryModal';
 import { loadSavedRosters, type SavedRosterEntry } from '../engine/savedRosters';
 import { useBannerExpanded } from '../engine/bannerStyle';
+import { PRE_GAME_RELATION_BACKSTORIES } from '../engine/preGameRelBackstories';
 import {
   ArenaThemeId,
   CapitolBountyOdds,
@@ -829,6 +830,10 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   const [relAId, setRelAId] = useState<string>('');
   const [relBId, setRelBId] = useState<string>('');
   const [relType, setRelType] = useState<PreGameRelationType>('ally');
+  const [relBackstory, setRelBackstory] = useState<string>('');
+  const [relAssignBloodOath, setRelAssignBloodOath] = useState<boolean>(false);
+  const [relVengefulA, setRelVengefulA] = useState<boolean>(false);
+  const [relVengefulB, setRelVengefulB] = useState<boolean>(false);
   const [bulkStr, setBulkStr] = useState(2);
   const [bulkDex, setBulkDex] = useState(2);
   const [bulkInt, setBulkInt] = useState(2);
@@ -1199,8 +1204,16 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
       tributeAId: relAId,
       tributeBId: relBId,
       type: relType,
+      ...(relBackstory ? { backstory: relBackstory } : {}),
+      ...(relType !== 'rival' && relAssignBloodOath ? { assignBloodOath: true } : {}),
+      ...(relType === 'rival' && relVengefulA ? { vengefulA: true } : {}),
+      ...(relType === 'rival' && relVengefulB ? { vengefulB: true } : {}),
     };
     const nextRelations = [...preGameRelations, next];
+    setRelBackstory('');
+    setRelAssignBloodOath(false);
+    setRelVengefulA(false);
+    setRelVengefulB(false);
     if (customTeamsEnabled && (relType === 'ally' || relType === 'couple')) {
       // Automatically keep newly linked allies/couples together on a custom team
       const teamA = customTeams.find((ct) => ct.memberIds.includes(relAId));
@@ -2887,7 +2900,14 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 <span className="block text-xs font-medium text-[#CBD5E1]">Relationship Type</span>
                 <select
                   value={relType}
-                  onChange={(e) => setRelType(e.target.value as PreGameRelationType)}
+                  onChange={(e) => {
+                    const nextType = e.target.value as PreGameRelationType;
+                    setRelType(nextType);
+                    setRelBackstory('');
+                    setRelAssignBloodOath(false);
+                    setRelVengefulA(false);
+                    setRelVengefulB(false);
+                  }}
                   className="w-full px-3 py-2 text-xs bg-[#0F1419] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
                 >
                   <option value="ally">Loyal Allies (Start on same team + good deed)</option>
@@ -2925,6 +2945,113 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
               </button>
             </div>
 
+            {(() => {
+              const selA = relAId ? tributeById.get(relAId) : undefined;
+              const selB = relBId ? tributeById.get(relBId) : undefined;
+              const nameA = selA
+                ? selA.isEdited && selA.name
+                  ? selA.name
+                  : `Tribute ${selA.slot}`
+                : 'Tribute A';
+              const nameB = selB
+                ? selB.isEdited && selB.name
+                  ? selB.name
+                  : `Tribute ${selB.slot}`
+                : 'Tribute B';
+              const backstoryOptions = PRE_GAME_RELATION_BACKSTORIES[relType];
+              return (
+                <div className="bg-[#0F1419]/70 border border-[#2A3441] rounded-lg px-4 py-3 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+                  <label className="block space-y-1.5">
+                    <span className="block text-xs font-medium text-[#CBD5E1]">
+                      Origin / Nature of Relationship
+                    </span>
+                    <select
+                      value={relBackstory}
+                      onChange={(e) => setRelBackstory(e.target.value)}
+                      className="w-full px-3 py-2 text-xs bg-[#181F26] border border-[#2A3441] rounded-lg text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]"
+                    >
+                      <option value="">Default (General pre-game history)</option>
+                      {backstoryOptions.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <div className="space-y-2">
+                    <span className="block text-xs font-medium text-[#CBD5E1]">
+                      Starting Bond / Trait Options
+                    </span>
+                    {relType === 'ally' && (
+                      <label className="flex items-start gap-2.5 text-xs text-[#CBD5E1] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={relAssignBloodOath}
+                          onChange={(e) => setRelAssignBloodOath(e.target.checked)}
+                          className="mt-0.5 accent-[#D4AF37] cursor-pointer"
+                        />
+                        <span>
+                          <span className="font-semibold text-[#F8FAFC]">
+                            Assign Blood Oath / Protective Pact
+                          </span>
+                          <span className="block text-[11px] text-[#94A3B8]">
+                            They enter the arena sworn to shield each other from lethal danger and resist turning on one another.
+                          </span>
+                        </span>
+                      </label>
+                    )}
+                    {relType === 'couple' && (
+                      <label className="flex items-start gap-2.5 text-xs text-[#CBD5E1] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={relAssignBloodOath}
+                          onChange={(e) => setRelAssignBloodOath(e.target.checked)}
+                          className="mt-0.5 accent-[#F472B6] cursor-pointer"
+                        />
+                        <span>
+                          <span className="font-semibold text-[#F472B6]">
+                            Assign Whirlwind Romance
+                          </span>
+                          <span className="block text-[11px] text-[#94A3B8]">
+                            Deeply devoted pair — fiercely protective, far less likely to cheat, and reluctant to kill each other even in Final 2.
+                          </span>
+                        </span>
+                      </label>
+                    )}
+                    {relType === 'rival' && (
+                      <div className="space-y-1.5">
+                        <label className="flex items-center gap-2.5 text-xs text-[#CBD5E1] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={relVengefulA}
+                            onChange={(e) => setRelVengefulA(e.target.checked)}
+                            className="accent-[#F87171] cursor-pointer"
+                          />
+                          <span>
+                            Assign <span className="font-semibold text-[#FCA5A5]">Vengeful</span> to{' '}
+                            <span className="font-semibold text-[#F8FAFC]">{nameA}</span> (against {nameB})
+                          </span>
+                        </label>
+                        <label className="flex items-center gap-2.5 text-xs text-[#CBD5E1] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={relVengefulB}
+                            onChange={(e) => setRelVengefulB(e.target.checked)}
+                            className="accent-[#F87171] cursor-pointer"
+                          />
+                          <span>
+                            Assign <span className="font-semibold text-[#FCA5A5]">Vengeful</span> to{' '}
+                            <span className="font-semibold text-[#F8FAFC]">{nameB}</span> (against {nameA})
+                          </span>
+                        </label>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
             {preGameRelations.length === 0 ? (
               <p className="text-xs text-[#64748B]">
                 No pre-game relationships added yet. Pick two tributes above to create an alliance, romance, or rivalry.
@@ -2934,31 +3061,73 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                 {preGameRelations.map((rel) => {
                   const tA = tributeById.get(rel.tributeAId);
                   const tB = tributeById.get(rel.tributeBId);
-                  const labelA = tA
-                    ? `${tA.isEdited && tA.name ? tA.name : `Tribute ${tA.slot}`} (D${tA.district})`
+                  const shortA = tA
+                    ? tA.isEdited && tA.name
+                      ? tA.name
+                      : `Tribute ${tA.slot}`
                     : rel.tributeAId;
-                  const labelB = tB
-                    ? `${tB.isEdited && tB.name ? tB.name : `Tribute ${tB.slot}`} (D${tB.district})`
+                  const shortB = tB
+                    ? tB.isEdited && tB.name
+                      ? tB.name
+                      : `Tribute ${tB.slot}`
                     : rel.tributeBId;
+                  const labelA = tA ? `${shortA} (D${tA.district})` : rel.tributeAId;
+                  const labelB = tB ? `${shortB} (D${tB.district})` : rel.tributeBId;
+                  const extraParts: string[] = [];
+                  if (rel.assignBloodOath) {
+                    extraParts.push(
+                      rel.type === 'couple'
+                        ? 'Whirlwind Romance'
+                        : 'Blood Oath / Protective Pact'
+                    );
+                  }
+                  if (rel.type === 'rival') {
+                    const vengefulNames: string[] = [];
+                    if (rel.vengefulA) vengefulNames.push(shortA);
+                    if (rel.vengefulB) vengefulNames.push(shortB);
+                    if (vengefulNames.length > 0) {
+                      extraParts.push(`Vengeful: ${vengefulNames.join(', ')}`);
+                    }
+                  }
                   return (
                     <div
                       key={rel.id}
                       className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        {rel.type === 'couple' ? (
-                          <Heart className="w-3.5 h-3.5 text-[#F472B6] shrink-0" />
-                        ) : rel.type === 'ally' ? (
-                          <Shield className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
-                        ) : (
-                          <Swords className="w-3.5 h-3.5 text-[#F87171] shrink-0" />
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                          {rel.type === 'couple' ? (
+                            <Heart className="w-3.5 h-3.5 text-[#F472B6] shrink-0" />
+                          ) : rel.type === 'ally' ? (
+                            <Shield className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                          ) : (
+                            <Swords className="w-3.5 h-3.5 text-[#F87171] shrink-0" />
+                          )}
+                          <span className="font-semibold text-[#F8FAFC] truncate">{labelA}</span>
+                          <span className="text-[#64748B]">↔</span>
+                          <span className="font-semibold text-[#F8FAFC] truncate">{labelB}</span>
+                          <span className="text-[#94A3B8]">
+                            · {rel.type === 'couple' ? 'Romantic Couple' : rel.type === 'ally' ? 'Loyal Allies' : 'Bitter Rivals'}
+                          </span>
+                          {extraParts.length > 0 && (
+                            <span
+                              className={
+                                rel.type === 'couple'
+                                  ? 'text-[#F472B6] font-medium'
+                                  : rel.type === 'rival'
+                                    ? 'text-[#FCA5A5] font-medium'
+                                    : 'text-[#D4AF37] font-medium'
+                              }
+                            >
+                              · {extraParts.join(' · ')}
+                            </span>
+                          )}
+                        </div>
+                        {rel.backstory && (
+                          <p className="text-[11px] text-[#94A3B8] pl-5.5 italic">
+                            “{rel.backstory}”
+                          </p>
                         )}
-                        <span className="font-semibold text-[#F8FAFC] truncate">{labelA}</span>
-                        <span className="text-[#64748B]">↔</span>
-                        <span className="font-semibold text-[#F8FAFC] truncate">{labelB}</span>
-                        <span className="text-[#94A3B8] capitalize">
-                          · {rel.type === 'couple' ? 'Romantic Couple' : rel.type === 'ally' ? 'Loyal Allies' : 'Bitter Rivals'}
-                        </span>
                       </div>
                       <button
                         type="button"

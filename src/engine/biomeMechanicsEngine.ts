@@ -1990,57 +1990,280 @@ export function processBiomePhaseEffects(
       }
     }
 
-    // 13b. Moria & Erebor: Deep Noise Meter -> Durin's Bane (Balrog) or Smaug!
+    // 13b. Moria & Erebor: Deep Noise Meter -> Durin's Bane (Balrog) or Smaug + Shared Middle-Earth Relics & Horn/Black Arrow
     if (biomeId === 'lotr_moria' || biomeId === 'lotr_erebor') {
       const bossName = biomeId === 'lotr_moria' ? 'Durin’s Bane (The Balrog)' : 'Smaug the Golden';
-      if (!sys.awakenedBossName) {
-        sys.deepNoiseMeter = Math.min(100, (sys.deepNoiseMeter ?? 10) + 22 + Math.floor(rng() * 18));
-        if (sys.deepNoiseMeter >= 100) {
-          sys.awakenedBossName = bossName;
-          sys.awakenedBossLocation = pick(OUTER_LOCATIONS, rng);
+
+      // Rare Dwarven Vault / Deep Hall relic discovery: Mithril-Mail Shirt or Elven Orc-cleaver (Sting / Glamdring)
+      const mithrilCount = getLiving(state).filter((t) => t.armorId === 'lotr_mithril_shirt').length;
+      if (mithrilCount === 0 && rng() < 0.14) {
+        const seekers = getLiving(state).filter(
+          (t) => t.armorId !== 'lotr_mithril_shirt' && (t.location === 'cornucopia' || t.location === 'forest')
+        );
+        if (seekers.length > 0) {
+          const finder = pick(seekers, rng);
+          finder.armorId = 'lotr_mithril_shirt';
           logs.push({
             id: makeEntryId(),
-            category: 'arena',
-            text: `DUG TOO DEEP! The arena’s Deep Noise Meter hits 100% — ${bossName} awakens in roaring flame inside ${locLabel(state, sys.awakenedBossLocation)}!`,
+            category: 'supply',
+            text: `DWARVEN TREASURE VAULT: Sifting through a collapsed stone coffer in ${locLabel(state, finder.location)}, ${finder.name} claims a gleaming Mithril-Mail Shirt — light as linen yet harder than dragon-scales!`,
+            involvedIds: [finder.id],
           });
         }
-      } else {
-        sys.awakenedBossLocation = pick(OUTER_LOCATIONS, rng);
-        const present = getLiving(state).filter((t) => t.location === sys.awakenedBossLocation);
-        if (present.length > 0 && rng() < 0.6) {
-          const target = pick(present, rng);
-          if (target.dex >= 3 && rng() < 0.6) {
+      }
+      const elvenBladeHolders = getLiving(state).filter(
+        (t) => t.weaponId === 'lotr_sting_blade' || t.weaponId === 'lotr_glamdring_sword'
+      ).length;
+      if (elvenBladeHolders === 0 && rng() < 0.14) {
+        const bladeSeekers = getLiving(state).filter(
+          (t) => t.weaponId !== 'lotr_anduril_sword' && t.weaponId !== 'lotr_barrow_blade'
+        );
+        if (bladeSeekers.length > 0) {
+          const finder = pick(bladeSeekers, rng);
+          const foundGlamdring = rng() < 0.5;
+          finder.weaponId = foundGlamdring ? 'lotr_glamdring_sword' : 'lotr_sting_blade';
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            text: `GONDOLIN STEEL: Uncovering a dusty alcove in ${locLabel(state, finder.location)}, ${finder.name} draws ${foundGlamdring ? 'Glamdring, the Foe-Hammer' : 'Sting'} — its pale Elven edge already shimmering blue with warning!`,
+            involvedIds: [finder.id],
+          });
+        }
+      }
+
+      // Erebor: Shared Dwarven Black Arrow discovery (to slay Smaug once awakened) & Great Horn of Erebor rally
+      if (biomeId === 'lotr_erebor') {
+        const anyHasBlackArrow = getLiving(state).some((t) => t.biomeState?.hasBlackArrow);
+        if (!sys.smaugSlain && !anyHasBlackArrow && rng() < 0.24) {
+          const arrowSeekers = getLiving(state).filter(
+            (t) => t.location === 'cornucopia' || t.location === 'field'
+          );
+          if (arrowSeekers.length > 0) {
+            const finder = pick(arrowSeekers, rng);
+            ensureTributeBiome(finder).hasBlackArrow = true;
+            logs.push({
+              id: makeEntryId(),
+              category: 'supply',
+              text: `DWARVEN BLACK ARROW: Inside an ancient forged rack at ${locLabel(state, finder.location)}, ${finder.name} recovers a heavy iron Dwarven Black Arrow — capable of piercing Smaug’s bare chest hollow!`,
+              involvedIds: [finder.id],
+            });
+          }
+        }
+
+        // Great Horn of Erebor (shared Horn Rally mechanic from Helm's Deep, once per match)
+        if (!sys.hornOfHelmSounded && ((sys.deepNoiseMeter ?? 0) >= 50 || Boolean(sys.awakenedBossName))) {
+          const hallTributes = getLiving(state).filter((t) => t.location === 'cornucopia');
+          if (hallTributes.length > 0 && rng() < 0.42) {
+            const blower = pick(hallTributes, rng);
+            sys.hornOfHelmSounded = true;
+            const rallied = hallTributes.filter(
+              (t) => t.id === blower.id || (blower.teamId && t.teamId === blower.teamId)
+            );
+            for (const r of rallied) {
+              ensureTributeBiome(r).lotrHornRallyTurns = 2;
+              addSanity(r, 25);
+            }
+            addPopularity(blower, 2.0);
             logs.push({
               id: makeEntryId(),
               category: 'arena',
-              text: `${bossName} sweeps across ${locLabel(state, sys.awakenedBossLocation)}, scorching the pillars as ${target.name} dives for cover!`,
-              involvedIds: [target.id],
+              text: `THE GREAT HORN OF EREBOR! Sounding the bronze war-horn beneath the Lonely Mountain, ${blower.name} sends booming echoes down the golden halls — rallying ${rallied.length > 1 ? `${blower.name} and their allies` : blower.name} (+combat resolve)!`,
+              involvedIds: rallied.map((r) => r.id),
             });
-          } else {
+          }
+        }
+      }
+
+      if (!(biomeId === 'lotr_erebor' && sys.smaugSlain)) {
+        if (!sys.awakenedBossName) {
+          sys.deepNoiseMeter = Math.min(100, (sys.deepNoiseMeter ?? 10) + 22 + Math.floor(rng() * 18));
+          if (sys.deepNoiseMeter >= 100) {
+            sys.awakenedBossName = bossName;
+            sys.awakenedBossLocation = pick(OUTER_LOCATIONS, rng);
             logs.push({
               id: makeEntryId(),
               category: 'arena',
-              text: `${bossName} engulfs ${target.name} in shadow and dragonfire across ${locLabel(state, sys.awakenedBossLocation)}!`,
-              involvedIds: [target.id],
+              text: `DUG TOO DEEP! The arena’s Deep Noise Meter hits 100% — ${bossName} awakens in roaring flame inside ${locLabel(state, sys.awakenedBossLocation)}!`,
             });
-            killTributeCb(target, bossName, null, logs);
+          }
+        } else {
+          sys.awakenedBossLocation = pick(OUTER_LOCATIONS, rng);
+
+          // Erebor: If a tribute holds the Dwarven Black Arrow when Smaug is awake, they can take the dragonslayer shot!
+          if (biomeId === 'lotr_erebor' && !sys.smaugSlain) {
+            const arrowHero = getLiving(state).find(
+              (t) =>
+                t.biomeState?.hasBlackArrow &&
+                (t.location === sys.awakenedBossLocation || t.location === 'cornucopia')
+            );
+            if (arrowHero) {
+              const hbs = ensureTributeBiome(arrowHero);
+              hbs.hasBlackArrow = false;
+              const aimScore =
+                arrowHero.dex +
+                arrowHero.int +
+                (arrowHero.weaponId === 'lotr_bard_greatbow' ? 2 : 0);
+              const hitChance =
+                aimScore >= 9 ? 0.56 : aimScore >= 7 ? 0.40 : aimScore >= 5 ? 0.28 : 0.16;
+              if (rng() < hitChance) {
+                sys.smaugSlain = true;
+                sys.smaugSlayerName = arrowHero.name;
+                sys.awakenedBossName = null;
+                sys.awakenedBossLocation = null;
+                hbs.smaugSlayer = true;
+                addPopularity(arrowHero, 3.2);
+                arrowHero.donationFund = (arrowHero.donationFund ?? 0) + 20;
+                logs.push({
+                  id: makeEntryId(),
+                  category: 'arena',
+                  text: `DRAGONSLAYER OF EREBOR! As Smaug banks across ${locLabel(state, arrowHero.location)}, ${arrowHero.name} looses the Dwarven Black Arrow straight into the bare patch of the wyrm’s chest — Smaug crashes lifeless into the treasure vaults, ending the dragon’s reign forever!`,
+                  involvedIds: [arrowHero.id],
+                });
+              } else {
+                logs.push({
+                  id: makeEntryId(),
+                  category: 'arena',
+                  text: `${arrowHero.name} looses the Dwarven Black Arrow at Smaug inside ${locLabel(state, arrowHero.location)}, but the shaft glances off jeweled armor — forcing ${arrowHero.name} to dive behind a stone pillar as dragonfire roars overhead!`,
+                  involvedIds: [arrowHero.id],
+                });
+              }
+            }
+          }
+
+          if (sys.awakenedBossName && sys.awakenedBossLocation) {
+            const present = getLiving(state).filter((t) => t.location === sys.awakenedBossLocation);
+            if (present.length > 0 && rng() < 0.6) {
+              const target = pick(present, rng);
+              const hasElvenWarning =
+                target.weaponId === 'lotr_sting_blade' ||
+                target.weaponId === 'lotr_glamdring_sword' ||
+                target.biomeState?.elvenGift === 'Phial of Galadriel';
+              if (target.dex >= 3 || (hasElvenWarning && rng() < 0.78) || rng() < 0.35) {
+                logs.push({
+                  id: makeEntryId(),
+                  category: 'arena',
+                  text: `${bossName} sweeps across ${locLabel(state, sys.awakenedBossLocation)}, scorching the pillars as ${target.name}${hasElvenWarning ? ' (forewarned by glowing Elven light)' : ''} dives for cover!`,
+                  involvedIds: [target.id],
+                });
+              } else {
+                logs.push({
+                  id: makeEntryId(),
+                  category: 'arena',
+                  text: `${bossName} engulfs ${target.name} in shadow and flame across ${locLabel(state, sys.awakenedBossLocation)}!`,
+                  involvedIds: [target.id],
+                });
+                killTributeCb(target, bossName, null, logs);
+              }
+            }
           }
         }
       }
     }
 
-    // 13c. Mordor & Isengard: Palantír Surveillance
-    if (biomeId === 'lotr_mordor' || biomeId === 'lotr_isengard') {
-      const candidate = getLiving(state).find((t) => t.int >= 2 && !t.biomeState?.hasPalantir);
-      if (candidate && rng() < 0.4) {
+    // 13c. Mordor, Isengard & Minas Tirith: Palantír Surveillance + Shared Blasting-Fire, Nazgûl Black Breath & Cirith Ungol Webs
+    if (biomeId === 'lotr_mordor' || biomeId === 'lotr_isengard' || biomeId === 'lotr_minas_tirith') {
+      const palantirChance = biomeId === 'lotr_minas_tirith' ? 0.24 : 0.4;
+      const candidate = getLiving(state).find(
+        (t) =>
+          t.int >= 2 &&
+          !t.biomeState?.hasPalantir &&
+          (biomeId !== 'lotr_minas_tirith' || t.location === 'cornucopia')
+      );
+      if (candidate && rng() < palantirChance) {
         ensureTributeBiome(candidate).hasPalantir = true;
         if (candidate.morality !== 'evil' && rng() < 0.5) candidate.morality = 'evil';
         logs.push({
           id: makeEntryId(),
           category: 'arena',
-          text: `${candidate.name} gazes into a black Palantír seeing-stone — gaining omniscience over enemy movements as dark whispers twist ${candidate.name}’s heart!`,
+          text:
+            biomeId === 'lotr_minas_tirith'
+              ? `Atop the White Tower, ${candidate.name} uncovers the Stone of Anor (a Palantír seeing-stone) — gaining omniscience over enemy movements as Sauron’s dark visions twist ${candidate.name}’s heart!`
+              : `${candidate.name} gazes into a black Palantír seeing-stone — gaining omniscience over enemy movements as dark whispers twist ${candidate.name}’s heart!`,
           involvedIds: [candidate.id],
         });
+      }
+    }
+
+    // Shared Isengard Blasting-Fire satchels & Nazgûl Black Breath sweeps in Mordor and Isengard
+    if (biomeId === 'lotr_isengard' || biomeId === 'lotr_mordor') {
+      const blastSeekers = getLiving(state).filter(
+        (t) => (t.biomeState?.blastingFireCount ?? 0) < 2
+      );
+      if (blastSeekers.length > 0 && rng() < (biomeId === 'lotr_isengard' ? 0.34 : 0.22)) {
+        const finder = pick(blastSeekers, rng);
+        const fbs = ensureTributeBiome(finder);
+        fbs.blastingFireCount = (fbs.blastingFireCount ?? 0) + 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `${finder.name} scavenges an iron sphere of Isengard Blasting-Fire from ${biomeId === 'lotr_isengard' ? 'Saruman’s subterranean foundry pits' : 'an Orc siege munitions cart'} in ${locLabel(state, finder.location)}!`,
+          involvedIds: [finder.id],
+        });
+      }
+
+      // Patrolling Nazgûl Black Breath sweep (shared mechanic from Minas Tirith & Shire)
+      if ((dayNumber >= 2 || isNight) && rng() < (biomeId === 'lotr_mordor' ? 0.36 : 0.22)) {
+        const sweepLoc = pick(OUTER_LOCATIONS, rng);
+        const exposed = getLiving(state).filter((t) => t.location === sweepLoc);
+        if (exposed.length > 0) {
+          const target = pick(exposed, rng);
+          const tbs = ensureTributeBiome(target);
+          const hasWard =
+            target.weaponId === 'lotr_barrow_blade' ||
+            target.weaponId === 'lotr_anduril_sword' ||
+            tbs.elvenGift === 'Phial of Galadriel';
+          if (hasWard) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `NAZGÛL PATROL REPELLED: A Fell Beast dives over ${locLabel(state, sweepLoc)}, but ${target.name} flashes ${tbs.elvenGift === 'Phial of Galadriel' ? 'the starlight Phial of Galadriel' : target.weaponId === 'lotr_anduril_sword' ? 'Andúril, Flame of the West' : 'a rune-carved Westernesse Barrow-Blade'}, driving the Ringwraith back into the ash clouds!`,
+              involvedIds: [target.id],
+            });
+          } else {
+            tbs.lotrBlackBreathTurns = 2;
+            addInsanity(target, 16);
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `THE BLACK BREATH! A screeching Nazgûl sweeps low across ${locLabel(state, sweepLoc)} — enveloping ${target.name} in freezing shadow-dread (-2.0 combat until cleansed with Athelas)!`,
+              involvedIds: [target.id],
+            });
+          }
+        }
+      }
+
+      // Mordor: Cirith Ungol Giant Spider-Web snare (shares Mirkwood's spider cocoon & Elven-blade slash mechanic!)
+      if (biomeId === 'lotr_mordor' && rng() < 0.22) {
+        const tunnelTributes = getLiving(state).filter(
+          (t) =>
+            (t.location === 'forest' || t.location === 'lake') &&
+            !(t.biomeState?.lotrSpiderCocoonedTurns ?? 0)
+        );
+        if (tunnelTributes.length > 0) {
+          const snared = pick(tunnelTributes, rng);
+          const sbs = ensureTributeBiome(snared);
+          const hasElvenCounter =
+            snared.weaponId === 'lotr_sting_blade' ||
+            snared.weaponId === 'lotr_glamdring_sword' ||
+            snared.weaponId === 'lotr_anduril_sword' ||
+            sbs.elvenGift === 'Phial of Galadriel';
+          if (hasElvenCounter) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `CIRITH UNGOL WEBS SHATTERED: Sticky tunnel-webs drop over ${snared.name} in ${locLabel(state, snared.location)}, but ${snared.name} slashes straight through the silk with ${sbs.elvenGift === 'Phial of Galadriel' ? 'the blazing Phial of Galadriel' : snared.weaponId === 'lotr_sting_blade' ? 'Sting' : 'shining Elven steel'}!`,
+              involvedIds: [snared.id],
+            });
+          } else {
+            sbs.lotrSpiderCocoonedTurns = 2;
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              text: `SHELOB’S LAIR WEBBING! Blinded in the dark clefts of ${locLabel(state, snared.location)}, ${snared.name} blunders straight into thick Cirith Ungol spider-silk and is cocooned!`,
+              involvedIds: [snared.id],
+            });
+          }
+        }
       }
     }
 
@@ -2208,17 +2431,51 @@ export function processBiomePhaseEffects(
           involvedIds: [t.id],
         });
       }
+
+      // Smart auto-use of Old Toby / Longbottom Leaf Pipe-Weed across ALL Middle-Earth realms
+      const stressedForPipe =
+        (t.insanityPoints ?? 0) >= Math.max(1, Math.floor(t.insanityThreshold * 0.35)) ||
+        (tbs.lotrBlackBreathTurns ?? 0) > 0;
+      if (stressedForPipe && (tbs.pipeWeedCount ?? 0) > 0 && !(tbs.lotrPipeWeedCalmTurns ?? 0)) {
+        tbs.pipeWeedCount = (tbs.pipeWeedCount ?? 1) - 1;
+        tbs.lotrPipeWeedCalmTurns = 2;
+        addSanity(t, 35);
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `${t.name} packs a clay pipe with Southfarthing pipe-weed and blows steady smoke rings — banishing rising paranoia and steadying ${t.name}’s nerves.`,
+          involvedIds: [t.id],
+        });
+      }
     }
 
-    // Periodic Third Age supply discovery (up to 1-2 tributes per phase across all 12 LOTR realms)
+    // Periodic Third Age supply discovery (Athelas, Lembas, Miruvor, plus lore-fitting Pipe-Weed caches!)
     const supplyFinders = getLiving(state).filter(
       (t) => ((t.biomeState?.athelasCount ?? 0) + (t.biomeState?.lembasCount ?? 0) + (t.biomeState?.miruvorCount ?? 0)) < 2
     );
     if (supplyFinders.length > 0 && rng() < 0.58) {
       const finder = pick(supplyFinders, rng);
       const fbs = ensureTributeBiome(finder);
+      const pipeWeedRealm =
+        biomeId === 'lotr_isengard' ||
+        biomeId === 'lotr_erebor' ||
+        biomeId === 'lotr_laketown' ||
+        biomeId === 'lotr_edoras' ||
+        biomeId === 'lotr_rivendell' ||
+        biomeId === 'lotr_minas_tirith';
       const roll = rng();
-      if (roll < 0.42) {
+      if (pipeWeedRealm && (fbs.pipeWeedCount ?? 0) < 2 && roll < (biomeId === 'lotr_isengard' ? 0.24 : 0.14)) {
+        fbs.pipeWeedCount = (fbs.pipeWeedCount ?? 0) + 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text:
+            biomeId === 'lotr_isengard'
+              ? `Inside Saruman’s flooded storerooms at ${locLabel(state, finder.location)}, ${finder.name} cracks open a sealed Southfarthing barrel of Longbottom Leaf pipe-weed!`
+              : `In a quiet supply nook at ${locLabel(state, finder.location)}, ${finder.name} uncovers a dry pouch of Shire Old Toby pipe-weed.`,
+          involvedIds: [finder.id],
+        });
+      } else if (roll < 0.45) {
         fbs.athelasCount = (fbs.athelasCount ?? 0) + 1;
         logs.push({
           id: makeEntryId(),
@@ -2226,7 +2483,7 @@ export function processBiomePhaseEffects(
           text: `Searching the stone borders of ${locLabel(state, finder.location)}, ${finder.name} gathers wild Athelas (Kingsfoil) — a potent healer of wounds, poison, and Ringwraith dread.`,
           involvedIds: [finder.id],
         });
-      } else if (roll < 0.74) {
+      } else if (roll < 0.76) {
         fbs.lembasCount = (fbs.lembasCount ?? 0) + 1;
         logs.push({
           id: makeEntryId(),
@@ -2314,6 +2571,29 @@ export function processBiomePhaseEffects(
             category: 'sponsor',
             text: `THE BEACONS ARE LIT! Climbing the watch-pyre above the Court of the White Tree, ${lighter.name} ignites the Great Beacon of Minas Tirith — mountain fire leaps toward Rohan as sponsors shower ${lighter.name} with favor!`,
             involvedIds: [lighter.id],
+          });
+        }
+      }
+
+      // Horn of Gondor rally (shared Horn Rally mechanic, once per match when Great Gate <= 65%)
+      if (!sys.hornOfHelmSounded && (sys.greatGateIntegrity ?? 100) <= 65) {
+        const citadelTributes = getLiving(state).filter((t) => t.location === 'cornucopia');
+        if (citadelTributes.length > 0 && rng() < 0.36) {
+          const blower = pick(citadelTributes, rng);
+          sys.hornOfHelmSounded = true;
+          const rallied = citadelTributes.filter(
+            (t) => t.id === blower.id || (blower.teamId && t.teamId === blower.teamId)
+          );
+          for (const r of rallied) {
+            ensureTributeBiome(r).lotrHornRallyTurns = 2;
+            addSanity(r, 25);
+          }
+          addPopularity(blower, 2.0);
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            text: `THE HORN OF GONDOR! Sounding the cloven silver war-horn across the seven tiers, ${blower.name} rallies ${rallied.length > 1 ? `${blower.name} and their allies` : blower.name} (+combat resolve) against Mordor’s siege!`,
+            involvedIds: rallied.map((r) => r.id),
           });
         }
       }
@@ -3048,7 +3328,7 @@ export function processBiomePhaseEffects(
         });
       }
 
-      // 2) Old Toby Pipe-Weed discovery & calming smoke
+      // 2) Old Toby Pipe-Weed discovery (auto-use runs globally in 13e across all LOTR realms)
       const pipeSeekers = getLiving(state).filter((t) => (t.biomeState?.pipeWeedCount ?? 0) < 2);
       if (pipeSeekers.length > 0 && rng() < 0.34) {
         const finder = pick(pipeSeekers, rng);
@@ -3060,23 +3340,6 @@ export function processBiomePhaseEffects(
           text: `Inside a carved wooden keg at ${locLabel(state, finder.location)}, ${finder.name} finds a pouch of Southfarthing Old Toby pipe-weed.`,
           involvedIds: [finder.id],
         });
-      }
-      for (const t of getLiving(state)) {
-        const tbs = ensureTributeBiome(t);
-        const stressed =
-          (t.insanityPoints ?? 0) >= Math.max(1, Math.floor(t.insanityThreshold * 0.35)) ||
-          (tbs.lotrBlackBreathTurns ?? 0) > 0;
-        if (stressed && (tbs.pipeWeedCount ?? 0) > 0 && !(tbs.lotrPipeWeedCalmTurns ?? 0)) {
-          tbs.pipeWeedCount = (tbs.pipeWeedCount ?? 1) - 1;
-          tbs.lotrPipeWeedCalmTurns = 2;
-          addSanity(t, 35);
-          logs.push({
-            id: makeEntryId(),
-            category: 'supply',
-            text: `${t.name} packs a clay pipe with Old Toby pipe-weed and blows steady smoke rings — banishing rising paranoia and steadying ${t.name}’s nerves.`,
-            involvedIds: [t.id],
-          });
-        }
       }
 
       // 3) Old Man Willow's Drowsy Snare & Tom Bombadil's Rescue (Old Forest Border)
@@ -3606,10 +3869,8 @@ export function processBiomePhaseEffects(
       }
     }
 
-    // 13m. MIRKWOOD: Never Leave the Elf-Path (Feast-Lights), Enchanted Black Stream Slumber,
-    //      Giant Spider Cocooning & Blade Rescue, Thranduil's Dungeons & Barrel-Rider Escape
-    if (biomeId === 'lotr_mirkwood') {
-      // 1) Resolve existing Giant Spider Cocoons FIRST (blade escape, ally rescue, or broodmother kill!)
+    // Shared Giant Spider Cocoon resolution (Mirkwood & Mordor's Cirith Ungol)
+    if (biomeId === 'lotr_mirkwood' || biomeId === 'lotr_mordor') {
       for (const t of getLiving(state)) {
         const tbs = ensureTributeBiome(t);
         if ((tbs.lotrSpiderCocoonedTurns ?? 0) > 0) {
@@ -3626,7 +3887,7 @@ export function processBiomePhaseEffects(
             logs.push({
               id: makeEntryId(),
               category: 'arena',
-              text: `SILK SLASHED FREE! Trapped in thick Mirkwood webbing, ${t.name} draws ${t.weaponId === 'lotr_sting_blade' ? 'Sting' : 'an Elven blade'} and shears straight through the spider cocoon before the brood returns!`,
+              text: `SILK SLASHED FREE! Trapped in thick ${biomeId === 'lotr_mordor' ? 'Cirith Ungol' : 'Mirkwood'} webbing, ${t.name} draws ${t.weaponId === 'lotr_sting_blade' ? 'Sting' : 'an Elven blade'} and shears straight through the spider cocoon before the brood returns!`,
               involvedIds: [t.id],
             });
           } else if (ally) {
@@ -3634,7 +3895,7 @@ export function processBiomePhaseEffects(
             logs.push({
               id: makeEntryId(),
               category: 'arena',
-              text: `COCOON RESCUE! ${ally.name} climbs into the Spider Web-Thickets and cuts ${t.name} loose from choking silk before the giant spiders close in!`,
+              text: `COCOON RESCUE! ${ally.name} hacks into the spider webbing and cuts ${t.name} loose from choking silk before the giant spiders close in!`,
               involvedIds: [ally.id, t.id],
             });
           } else {
@@ -3644,16 +3905,28 @@ export function processBiomePhaseEffects(
                 logs.push({
                   id: makeEntryId(),
                   category: 'hazard',
-                  text: `With a desperate burst of strength, ${t.name} rips through the spider-silk cocoon and drops to the forest floor alive!`,
+                  text: `With a desperate burst of strength, ${t.name} rips through the spider-silk cocoon and drops free alive!`,
                   involvedIds: [t.id],
                 });
               } else {
-                killTributeCb(t, 'drained inside a giant Mirkwood spider cocoon', null, logs);
+                killTributeCb(
+                  t,
+                  biomeId === 'lotr_mordor'
+                    ? 'drained inside a Cirith Ungol spider cocoon'
+                    : 'drained inside a giant Mirkwood spider cocoon',
+                  null,
+                  logs
+                );
               }
             }
           }
         }
       }
+    }
+
+    // 13m. MIRKWOOD: Never Leave the Elf-Path (Feast-Lights), Enchanted Black Stream Slumber,
+    //      Giant Spider Cocooning & Blade Rescue, Thranduil's Dungeons & Barrel-Rider Escape
+    if (biomeId === 'lotr_mirkwood') {
 
       // 2) Resolve existing Enchanted Black Stream Slumber (ally wake, Miruvor cure, or vulnerable slumber)
       for (const t of getLiving(state)) {
@@ -4725,11 +4998,11 @@ export function processBiomePhaseEffects(
           involvedIds: [t.id],
         });
       } else if (mechId === 'predator_cloak') {
-        t.hasCamoShelter = true;
+        t.isCamouflaged = true;
         logs.push({
           id: makeEntryId(),
           category: 'wildlife',
-          text: `[${mech.name}] ${t.name}’s ${monName} masks their scent and silhouette across ${locLabel(state, t.location)}, concealing ${t.name}’s camp from rival scouts.`,
+          text: `[${mech.name}] ${t.name}’s ${monName} masks their scent and silhouette across ${locLabel(state, t.location)}, camouflaging ${t.name} from rival scouts.`,
           involvedIds: [t.id],
         });
       } else if (mechId === 'trophy_reaper') {

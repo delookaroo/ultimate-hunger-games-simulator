@@ -336,6 +336,12 @@ export function buildSingleTributeSnapshot(
   const team = t.teamId ? state.teams[t.teamId] : null;
   const leader = team && state.tributes[team.leaderId] ? state.tributes[team.leaderId] : null;
   const leaderName = leader ? leader.name : null;
+  const currentAllyNames =
+    t.alive && team
+      ? team.memberIds
+          .filter((mid) => mid !== t.id && Boolean(state.tributes[mid]?.alive))
+          .map((mid) => state.tributes[mid].name)
+      : [];
   const ownColor = getTributeOwnColor(t);
   const teamColor = t.alive && leader ? getTributeOwnColor(leader) : null;
 
@@ -483,6 +489,7 @@ export function buildSingleTributeSnapshot(
       causedByName: inj.causedByName,
     })),
     teamLeaderName: leaderName,
+    currentAllyNames,
     loverName,
     secretAffairNames,
     hatedEntries,
@@ -669,6 +676,10 @@ export function buildSingleTributeSnapshot(
         ? state.tributes[t.isHostageOfId].name
         : null,
     evolvingTraits: t.evolvingTraits ? [...t.evolvingTraits] : undefined,
+    vengefulTargetNames:
+      t.vengefulTargets && t.vengefulTargets.length > 0
+        ? t.vengefulTargets.map((vt) => vt.targetName)
+        : undefined,
     secretAgendaLabel: null,
     secretAgendaFulfilled: false,
     bondedCompanions: (() => {
@@ -691,7 +702,6 @@ export function buildSingleTributeSnapshot(
       if (activeComps.length === 0) return null;
       return activeComps.map((c) => `${c.name} (${c.species})`).join(', ');
     })(),
-    hasCamoShelter: Boolean(t.hasCamoShelter),
     gameBadgeStats: {
       criticalInjuriesReceived: t.stats.receivedCriticalInjuries?.length ?? 0,
       timesSpared: t.stats.sparedByNames?.length ?? 0,
@@ -1039,6 +1049,36 @@ export function refreshLogEntrySnapshot(
   if (!entry.tributeColorAtMessage) entry.tributeColorAtMessage = {};
   if (!entry.tributeColorAtMessage[tributeId]) {
     entry.tributeColorAtMessage[tributeId] = getLiveTributeColor(state, tributeId);
+  }
+}
+
+/**
+ * Walks backward through the last `lookback` log entries and refreshes the point-in-time snapshot
+ * of each specified tribute on the most recent entry mentioning them.
+ * Fixes lag where `logs.push(...)` runs immediately before mutating injuries, items, or gear.
+ */
+export function refreshRecentLogSnapshots(
+  state: EngineState,
+  logs: LogEntry[],
+  tributeIds: string[],
+  lookback = 4
+): void {
+  if (!logs || logs.length === 0 || tributeIds.length === 0) return;
+  const startIdx = Math.max(0, logs.length - lookback);
+  for (const tid of tributeIds) {
+    const t = state.tributes[tid];
+    if (!t) continue;
+    for (let li = logs.length - 1; li >= startIdx; li--) {
+      const entry = logs[li];
+      if (!entry) continue;
+      const mentions =
+        entry.involvedIds?.includes(tid) ||
+        Boolean(entry.pointInTimeSnapshots?.[tid]) ||
+        entry.text.includes(t.name);
+      if (!mentions) continue;
+      refreshLogEntrySnapshot(state, entry, tid);
+      break;
+    }
   }
 }
 

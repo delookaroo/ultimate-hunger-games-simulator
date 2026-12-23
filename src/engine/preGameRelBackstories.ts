@@ -1,0 +1,40 @@
+import { PreGameRelationType } from './types';
+
+export const PRE_GAME_RELATION_BACKSTORIES: Record<PreGameRelationType, string[]> = {
+  ally: [
+    'childhood best friends from the same neighborhood',
+    'siblings bound by an unbreakable family promise',
+    'saved each other’s lives back in the district',
+    'trained side-by-side at the district academy',
+    'co-workers who survived a deadly district accident together',
+    'swore an alliance pact on the train ride to the Capitol',
+    'former rivals who earned each other’s fierce respect',
+    'grew up under the same roof as foster family',
+    'partners-in-crime in the district black market',
+    'bonded over keeping each other’s younger siblings safe',
+  ],
+  couple: [
+    'secret district sweethearts torn apart by the Reaping',
+    'childhood best friends who fell deeply in love',
+    'betrothed to be married back home before the Games',
+    'star-crossed lovers from feuding district families',
+    'met on the Capitol train and fell hard overnight',
+    'reunited former flames who realized they still love each other',
+    'volunteered so the other wouldn’t face the arena alone',
+    'quiet devotion forged through years of shared hardship',
+    'forbidden romance kept hidden from the Peacekeepers',
+    'whirlwind spark ignited during pre-Games training week',
+  ],
+  rival: [
+    'a bitter generational blood feud between their families',
+    'blaming the other for a devastating tragedy back home',
+    'a stolen sweetheart that sparked a lifelong vendetta',
+    'betraying each other during a district black-market scheme',
+    'a brutal public humiliation during pre-Games training',
+    'fierce academy rivalry competing for top honors',
+    'turning the other’s family in to the Peacekeepers',
+    'stealing vital rations during a harsh district winter',
+    'bad blood over a shattered former friendship',
+    'a violent pre-Reaping brawl that left lasting scars',
+  ],
+};

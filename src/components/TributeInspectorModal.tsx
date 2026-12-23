@@ -769,6 +769,14 @@ export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribut
                     {tribute.teamLeaderName ? `Team ${tribute.teamLeaderName}` : 'Solo'}
                   </span>
                 </div>
+                {tribute.currentAllyNames && tribute.currentAllyNames.length > 0 && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#94A3B8]">Current Allies</span>
+                    <span className="text-[#CBD5E1] text-right">
+                      {tribute.currentAllyNames.join(', ')}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between gap-2">
                   <span className="text-[#94A3B8] inline-flex items-center gap-1">
                     <Heart className="w-3 h-3 text-[#F472B6]" />
@@ -789,11 +797,19 @@ export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribut
                 {tribute.bloodOathPartnerName && (
                   <div className="flex justify-between gap-2">
                     <span className="text-[#94A3B8]">
-                      {tribute.bloodOathKind === 'protective_pact'
+                      {tribute.bloodOathKind === 'whirlwind_romance'
+                        ? 'Whirlwind Romance'
+                        : tribute.bloodOathKind === 'protective_pact'
                         ? 'Protective Pact'
                         : 'Blood Oath'}
                     </span>
-                    <span className="text-[#F59E0B] font-medium text-right">
+                    <span
+                      className={`font-medium text-right ${
+                        tribute.bloodOathKind === 'whirlwind_romance'
+                          ? 'text-[#F472B6]'
+                          : 'text-[#F59E0B]'
+                      }`}
+                    >
                       {tribute.bloodOathPartnerName}
                     </span>
                   </div>
@@ -837,14 +853,6 @@ export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribut
                     </span>
                   </div>
                 ) : null}
-                {tribute.hasCamoShelter && (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-[#94A3B8]">Shelter</span>
-                    <span className="text-[#10B981] font-medium text-right">
-                      Camouflaged Hideout
-                    </span>
-                  </div>
-                )}
                 {tribute.evolvingTraits && tribute.evolvingTraits.length > 0 && (
                   <div className="flex justify-between gap-2">
                     <span className="text-[#94A3B8]">Traits</span>
@@ -854,7 +862,9 @@ export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribut
                           tr === 'battle_hardened'
                             ? 'Battle-Hardened'
                             : tr === 'vengeful_ruthless'
-                            ? 'Vengeful'
+                            ? tribute.vengefulTargetNames && tribute.vengefulTargetNames.length > 0
+                              ? `Vengeful (vs ${tribute.vengefulTargetNames.join(', ')})`
+                              : 'Vengeful'
                             : tr === 'haunted_by_guilt'
                             ? 'Haunted by Guilt'
                             : 'Unbreakable Resolve'

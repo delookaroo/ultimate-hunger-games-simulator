@@ -4734,6 +4734,7 @@ export function resolveOutnumberedExchange(
       }
     }
     recordComicClashAndNemesis(state, winner, loser, logs, () => nextId('log'));
+    evaluateEvolvingTraitsAfterCombat(state, winner, loser, !loser.alive, logs);
 
     // Friendly fire check immediately after the combat exchange message (N vs 1, N >= 2):
     // Base (N - 1)% per tribute on the larger side, doubled for each insanity critical injury.
@@ -13483,17 +13484,6 @@ export function resolveRandomEncounterForParty(
       recipient.weaponId = newWep.id;
       recipient.weaponPoisoned = false;
       updateTributePeaks(state, recipient);
-      const wepArt = formatWeaponWithArticle(newWep.id);
-      logs.push({
-        id: nextId('log'),
-        category: 'supply',
-        text: pickRandom([
-          `${recipient.name} uncovers ${wepArt} hidden in the terrain.`,
-          `${recipient.name} stumbles across ${wepArt} stashed ${scavTerrain.scavengeWeaponSpot} and claims it.`,
-          `${recipient.name} finds ${wepArt} left behind in a rocky crevice and equips it immediately.`,
-        ]),
-        involvedIds: [recipient.id],
-      });
       if (oldWepId !== 'fists') {
         let pool = [oldWepId];
         let passedPoisoned = oldWepPoisoned;
@@ -13509,22 +13499,22 @@ export function resolveRandomEncounterForParty(
           }
         }
       }
+      const wepArt = formatWeaponWithArticle(newWep.id);
+      logs.push({
+        id: nextId('log'),
+        category: 'supply',
+        text: pickRandom([
+          `${recipient.name} uncovers ${wepArt} hidden in the terrain.`,
+          `${recipient.name} stumbles across ${wepArt} stashed ${scavTerrain.scavengeWeaponSpot} and claims it.`,
+          `${recipient.name} finds ${wepArt} left behind in a rocky crevice and equips it immediately.`,
+        ]),
+        involvedIds: [recipient.id],
+      });
     } else if (chosen === 'armor') {
       const newArm = pickRandom(betterArmors);
       const oldArmId = recipient.armorId;
       recipient.armorId = newArm.id;
       updateTributePeaks(state, recipient);
-      const armLower = newArm.name.toLowerCase();
-      logs.push({
-        id: nextId('log'),
-        category: 'supply',
-        text: pickRandom([
-          `${recipient.name} finds ${armLower} stashed inside an abandoned pack.`,
-          `${recipient.name} uncovers ${armLower} concealed in the undergrowth and straps it on.`,
-          `${recipient.name} salvages ${armLower} from a hidden Capitol cache.`,
-        ]),
-        involvedIds: [recipient.id],
-      });
       if (oldArmId !== 'none') {
         let pool = [oldArmId];
         for (const ally of activeParty) {
@@ -13537,6 +13527,17 @@ export function resolveRandomEncounterForParty(
           }
         }
       }
+      const armLower = newArm.name.toLowerCase();
+      logs.push({
+        id: nextId('log'),
+        category: 'supply',
+        text: pickRandom([
+          `${recipient.name} finds ${armLower} stashed inside an abandoned pack.`,
+          `${recipient.name} uncovers ${armLower} concealed in the undergrowth and straps it on.`,
+          `${recipient.name} salvages ${armLower} from a hidden Capitol cache.`,
+        ]),
+        involvedIds: [recipient.id],
+      });
     } else {
       const trapType = chosen as TrapType;
       assignTrapToOwner(state, recipient, trapType);

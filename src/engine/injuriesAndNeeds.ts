@@ -74,8 +74,11 @@ import {
   recordSuccessfulPersuasion,
   updateTributePeaks,
 } from './trophies';
-import { refreshLogEntrySnapshot } from './snapshotHelpers';
+import { refreshLogEntrySnapshot, refreshRecentLogSnapshots } from './snapshotHelpers';
 import {
+  addVengefulTarget,
+  formatBloodOathLabel,
+  freezeVengefulTargetAlliesOnDeath,
   getActiveCompanions,
   handleOrphanedCompanionsAfterOwnerDeath,
 } from './dynamicDramaEngine';
@@ -2081,6 +2084,15 @@ export function killTribute(
 
   const effectiveCauseOfDeath = arkhamCapture ? arkhamCapture.causeOfDeath : causeOfDeath;
   const formattedCause = cap(effectiveCauseOfDeath);
+  // Capture victim's living teammates BEFORE team removal so Vengeful tributes keep +2 against them
+  const victimAliveTeammateIdsBeforeDeath =
+    victim.teamId && state.teams[victim.teamId]
+      ? state.teams[victim.teamId].memberIds.filter(
+          (id) => id !== victim.id && Boolean(state.tributes[id]?.alive)
+        )
+      : [];
+  freezeVengefulTargetAlliesOnDeath(state, victim, victimAliveTeammateIdsBeforeDeath);
+
   victim.alive = false;
   if (state.config.arenaThemeId === 'savanna' && state.biomeSystemState) {
     state.biomeSystemState.savannaVultureLoc = victim.location;
@@ -2094,6 +2106,43 @@ export function killTribute(
   victim.deathPhaseLabel = phaseLabel;
   victim.killedById = killerId ?? null;
   victim.bodyInaccessible = arkhamCapture ? true : isBodyInaccessibleFromCause(effectiveCauseOfDeath);
+
+  // If victim had a living Blood Oath / Protective Pact / Whirlwind Romance partner and was killed by another tribute,
+  // turn the surviving partner Vengeful toward the killer (handles outnumbered, ambush, trap, and biome kills too!)
+  if (victim.bloodOathPartnerId && killerId && killerId !== victim.id) {
+    const oathPartner = state.tributes[victim.bloodOathPartnerId];
+    const killerObj = state.tributes[killerId];
+    if (oathPartner && oathPartner.alive && killerObj && oathPartner.id !== killerObj.id) {
+      const bondLabel = formatBloodOathLabel(
+        victim.bloodOathKind ?? oathPartner.bloodOathKind
+      ).toLowerCase();
+      oathPartner.bloodOathPartnerId = null;
+      oathPartner.bloodOathKind = undefined;
+      victim.bloodOathPartnerId = null;
+      const gainedVengeful = addVengefulTarget(state, oathPartner, killerObj);
+      if (oathPartner.morality === 'good') {
+        oathPartner.morality = 'neutral';
+      } else if (oathPartner.morality === 'neutral') {
+        oathPartner.morality = 'evil';
+      }
+      if (!oathPartner.hatedTributes.some((h) => h.targetId === killerObj.id)) {
+        oathPartner.hatedTributes.push({
+          targetId: killerObj.id,
+          kind: 'killed_ally',
+          reason: `killing ${getPronouns(oathPartner).poss} ${bondLabel} partner ${victim.name}`,
+        });
+      }
+      if (gainedVengeful) {
+        logs.push({
+          id: nextId('log'),
+          category: 'social',
+          text: `Word of ${victim.name}'s death shatters ${oathPartner.name}'s restraint—bound by their broken ${bondLabel}, ${oathPartner.name} turns Vengeful and swears to hunt down ${killerObj.name}!`,
+          involvedIds: [oathPartner.id, victim.id, killerObj.id],
+          orangeEventIds: [oathPartner.id],
+        });
+      }
+    }
+  }
 
   const killerName = killerId ? (state.tributes[killerId]?.name ?? null) : null;
   const record: DeathRecord = {
@@ -3808,6 +3857,7 @@ export function addInsanityPoints(
     }
 
     t.criticalInjuries.push(newInsanity);
+    t.survivedEventOrInjuryThisPhase = true;
     recalculateStats(state, t);
     const level = t.criticalInjuries.filter((c) => c.kind === 'insanity').length;
 
@@ -4702,7 +4752,10 @@ export function applyCriticalInjury(
 
   const wasAlreadyPendingCriticalDeath = Boolean(victim.pendingCriticalDeath);
   victim.criticalInjuries.push(injury);
+  victim.survivedEventOrInjuryThisPhase = true;
   recalculateStats(state, victim);
+  // Immediately refresh the most recent log entry announcing this injury so the Tribute Card shows it right away!
+  refreshRecentLogSnapshots(state, logs, [victim.id], 4);
 
   const deferImmediate =
     skipImmediateTreatment || Boolean(state.deferImmediateMedicalTreatment);

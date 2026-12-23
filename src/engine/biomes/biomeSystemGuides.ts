@@ -574,6 +574,55 @@ export function getBiomeSystemGuide(biomeId: ArenaThemeId): BiomeSystemGuide | n
         mechanics,
       };
     }
+    if (biomeId === 'lotr_erebor') {
+      mechanics.push(
+        'Deep Noise Meter & Smaug the Golden: Escalating cavern noise awakens Smaug on the Live Arena Map, forcing perilous evasion checks in his sector unless forewarned by glowing Elven blades.',
+        'Dwarven Black Arrow & Great Horn of Erebor: Tributes exploring Erebor’s vaults can uncover a Dwarven Black Arrow to slay Smaug permanently (earning the Dragonslayer title) or sound the Great Horn of Erebor once per match to rally allies (+1.6 combat & sanity).',
+        'Vault Relics & Longbottom Leaf: Rare treasure coffers yield Mithril-Mail Shirts, Gondolin steel (Sting or Glamdring), and pouches of calming Southfarthing pipe-weed.'
+      );
+      return {
+        systemTitle: 'Erebor (The Lonely Mountain) — Smaug, Vaults & The Great Horn',
+        summary:
+          'Ransack the golden halls under the Lonely Mountain, claim Mithril or a Dwarven Black Arrow, sound the Great Horn of Erebor, and survive Smaug’s awakening.',
+        mechanics,
+      };
+    }
+    if (biomeId === 'lotr_moria') {
+      mechanics.push(
+        'Deep Noise Meter & Durin’s Bane: Echoing clashes across Khazad-dûm fill the Deep Noise Meter—awakening Durin’s Bane (the Balrog) to roam the outer halls on the Live Arena Map.',
+        'Mithril-Mail & Gondolin Steel: Rare deep-hall alcoves hide a gleaming Mithril-Mail Shirt or Elven orc-cleavers (Sting and Glamdring), whose pale blue glow helps warn bearers away from lurking horrors.'
+      );
+      return {
+        systemTitle: 'Mines of Moria (Khazad-dûm) — The Deep Noise & Durin’s Bane',
+        summary:
+          'Cross the dark abyss of Khazad-dûm, recover ancient Mithril and Gondolin blades, and outrun the Balrog once you dig too deep.',
+        mechanics,
+      };
+    }
+    if (biomeId === 'lotr_mordor') {
+      mechanics.push(
+        'Palantír Seeing-Stone & Nazgûl Black Breath: Clever tributes (INT 2+) can gaze into a black Palantír for awareness at the risk of dark corruption, while patrolling Fell Beasts sweep outer sectors with debilitating Black Breath (curable with Athelas; repelled by Andúril, Barrow-Blades, or the Phial).',
+        'Cirith Ungol Spider Webs & Blasting-Fire: Wandering the dark clefts risks giant spider-silk cocoons (slashable by Sting, Glamdring, or Andúril, or cut free by allies), while Orc siege caches yield explosive Isengard Blasting-Fire satchels (+1.5 combat & emergency blast escape).'
+      );
+      return {
+        systemTitle: 'Mordor — Mount Doom, Cirith Ungol & The Shadow',
+        summary:
+          'Survive patrolling Ringwraiths, Cirith Ungol spider webs, black Palantíri, and Orc munitions beneath the Eye of Sauron.',
+        mechanics,
+      };
+    }
+    if (biomeId === 'lotr_isengard') {
+      mechanics.push(
+        'Palantír of Orthanc & Nazgûl Patrols: Clever tributes (INT 2+) may seize Orthanc’s Palantír seeing-stone (risking dark corruption), while late-game Ringwraith sweeps inflict Black Breath unless repelled by Westernesse steel or Elven light.',
+        'Isengard Blasting-Fire & Saruman’s Storerooms: Subterranean foundry pits yield explosive Isengard Blasting-Fire satchels (+1.5 combat & last-ditch blast escape), and Saruman’s flooded storerooms still hide barrels of calming Southfarthing Longbottom Leaf pipe-weed.'
+      );
+      return {
+        systemTitle: 'Isengard (Orthanc) — Blasting-Fire, The Palantír & War-Pits',
+        summary:
+          'Raid Saruman’s foundry pits for Blasting-Fire and secret Longbottom Leaf, claim the Palantír of Orthanc, and brace against creeping Ringwraith patrols.',
+        mechanics,
+      };
+    }
     if (hasBoss) {
       mechanics.push(
         `A legendary roaming boss (${bossName}) stalks the caverns on the Live Arena Map once the Deep Noise Meter hits 100%, forcing perilous evasion checks in its sector.`
@@ -592,7 +641,7 @@ export function getBiomeSystemGuide(biomeId: ArenaThemeId): BiomeSystemGuide | n
     return {
       systemTitle: 'Middle-Earth — The One Ring & Third Age Relics',
       summary:
-        'Tolkien’s Third Age brings the corrupting temptation of the One Ring, Third Age supplies (Athelas, Lembas, Miruvor), legendary steel, and realm-specific threats.',
+        'Tolkien’s Third Age brings the corrupting temptation of the One Ring, Third Age supplies (Athelas, Lembas, Miruvor, Pipe-Weed), legendary steel, and realm-specific threats.',
       mechanics,
     };
   }

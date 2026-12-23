@@ -16,8 +16,11 @@ import {
 } from './types';
 import { getArenaTheme, getThemeLocationNarrative } from './arenaThemes';
 import {
+  addVengefulTarget,
   BLOOD_OATH_ACCOMPLICE_JOIN_CHANCE,
   BLOOD_OATH_BETRAYAL_MULTIPLIER,
+  formatBloodOathLabel,
+  getLivingBloodOathPartner,
   getLivingBloodOathPartnerOnTeam,
   isBloodOathPair,
 } from './dynamicDramaEngine';
@@ -139,6 +142,11 @@ export function addRomanticLink(a: TributeState, b: TributeState): void {
   syncLoverId(b);
   a.wasEverInRomance = true;
   b.wasEverInRomance = true;
+  // If they already share a Blood Oath / Protective Pact, rename the romantic bond to Whirlwind Romance!
+  if (a.bloodOathPartnerId === b.id && b.bloodOathPartnerId === a.id) {
+    a.bloodOathKind = 'whirlwind_romance';
+    b.bloodOathKind = 'whirlwind_romance';
+  }
 }
 
 export function removeRomanticLink(a: TributeState, b: TributeState): void {
@@ -962,9 +970,26 @@ export function applyPreGameRelationships(
     const a = state.tributes[rel.tributeAId];
     const b = state.tributes[rel.tributeBId];
     if (!a || !b || a.id === b.id) continue;
-    addHate(a, b, 'pre_game_rival', 'a bitter pre-existing rivalry from before the Games');
-    addHate(b, a, 'pre_game_rival', 'a bitter pre-existing rivalry from before the Games');
-    rivalPairs.push(`${a.name} & ${b.name}`);
+    const rivalReason = rel.backstory?.trim() || 'a bitter pre-existing rivalry from before the Games';
+    addHate(a, b, 'pre_game_rival', rivalReason);
+    addHate(b, a, 'pre_game_rival', rivalReason);
+    const vengefulNotes: string[] = [];
+    if (rel.vengefulA) {
+      addVengefulTarget(state, a, b);
+      vengefulNotes.push(`${a.name} is Vengeful`);
+    }
+    if (rel.vengefulB) {
+      addVengefulTarget(state, b, a);
+      vengefulNotes.push(`${b.name} is Vengeful`);
+    }
+    const detailBits: string[] = [];
+    if (rel.backstory?.trim()) detailBits.push(rel.backstory.trim());
+    if (vengefulNotes.length > 0) detailBits.push(vengefulNotes.join(' & '));
+    rivalPairs.push(
+      detailBits.length > 0
+        ? `${a.name} & ${b.name} (${detailBits.join('; ')})`
+        : `${a.name} & ${b.name}`
+    );
   }
   if (rivalPairs.length > 0) {
     logs.push({
@@ -990,6 +1015,7 @@ export function applyPreGameRelationships(
       for (const mId of teamB.memberIds) {
         teamA.memberIds.push(mId);
         state.tributes[mId].teamId = teamA.id;
+        state.tributes[mId].joinedTeamDay = 1;
       }
       delete state.teams[teamB.id];
       return;
@@ -999,6 +1025,7 @@ export function applyPreGameRelationships(
       if (teamA.memberIds.some((mId) => hasHate(state.tributes[mId], b.id) || hasHate(b, mId))) return;
       teamA.memberIds.push(b.id);
       b.teamId = teamA.id;
+      b.joinedTeamDay = 1;
       return;
     }
     if (!teamA && teamB) {
@@ -1006,6 +1033,7 @@ export function applyPreGameRelationships(
       if (teamB.memberIds.some((mId) => hasHate(state.tributes[mId], a.id) || hasHate(a, mId))) return;
       teamB.memberIds.push(a.id);
       a.teamId = teamB.id;
+      a.joinedTeamDay = 1;
       return;
     }
     const leaderId = a.initialCha >= b.initialCha ? a.id : b.id;
@@ -1020,6 +1048,8 @@ export function applyPreGameRelationships(
     state.teams[teamId] = team;
     a.teamId = teamId;
     b.teamId = teamId;
+    a.joinedTeamDay = 1;
+    b.joinedTeamDay = 1;
     recordTeamFormed(state, team, 'Before the Games', formedNote);
   };
 
@@ -1034,20 +1064,32 @@ export function applyPreGameRelationships(
     if (!a || !b || a.id === b.id) continue;
     if (a.loverId || b.loverId) continue;
     addRomanticLink(a, b);
-    state.romanceHistory.push(
-      createOfficialRomanceRecord(a, b, 'Before the Games', 0)
-    );
+    const romRec = createOfficialRomanceRecord(a, b, 'Before the Games', 0);
+    state.romanceHistory.push(romRec);
+    const detailBits: string[] = [];
+    if (rel.backstory?.trim()) detailBits.push(rel.backstory.trim());
+    if (rel.assignBloodOath && !a.bloodOathPartnerId && !b.bloodOathPartnerId) {
+      a.bloodOathPartnerId = b.id;
+      b.bloodOathPartnerId = a.id;
+      a.bloodOathKind = 'whirlwind_romance';
+      b.bloodOathKind = 'whirlwind_romance';
+      detailBits.push('Whirlwind Romance');
+    }
     if (!customTeamsMode) {
-      linkIntoTeam(a, b, 'Pre-game romantic couple');
+      linkIntoTeam(a, b, rel.backstory?.trim() ? `Pre-game couple (${rel.backstory.trim()})` : 'Pre-game romantic couple');
     }
     updateTributePeaks(state, a);
     updateTributePeaks(state, b);
-    couplePairs.push(`${a.name} & ${b.name}`);
+    couplePairs.push(
+      detailBits.length > 0
+        ? `${a.name} & ${b.name} (${detailBits.join(' · ')})`
+        : `${a.name} & ${b.name}`
+    );
   }
   if (couplePairs.length > 0) {
     logs.push({
       id: nextId('log'),
-      category: 'social',
+      category: 'romance',
       text: `Entering the arena already in love: ${formatNameList(couplePairs)}.`,
     });
   }
@@ -1059,10 +1101,30 @@ export function applyPreGameRelationships(
     const a = state.tributes[rel.tributeAId];
     const b = state.tributes[rel.tributeBId];
     if (!a || !b || a.id === b.id) continue;
-    if (!customTeamsMode) {
-      linkIntoTeam(a, b, 'Pre-game alliance');
+    // Pre-game loyal allies start with a mutual good deed toward each other
+    a.goodDeedsToward[b.id] = (a.goodDeedsToward[b.id] ?? 0) + 1;
+    b.goodDeedsToward[a.id] = (b.goodDeedsToward[a.id] ?? 0) + 1;
+    a.permanentGoodDeedsToward[b.id] = (a.permanentGoodDeedsToward[b.id] ?? 0) + 1;
+    b.permanentGoodDeedsToward[a.id] = (b.permanentGoodDeedsToward[a.id] ?? 0) + 1;
+    const detailBits: string[] = [];
+    if (rel.backstory?.trim()) detailBits.push(rel.backstory.trim());
+    if (rel.assignBloodOath && !a.bloodOathPartnerId && !b.bloodOathPartnerId) {
+      const kind: 'blood_oath' | 'protective_pact' =
+        a.morality === 'good' || b.morality === 'good' ? 'protective_pact' : 'blood_oath';
+      a.bloodOathPartnerId = b.id;
+      b.bloodOathPartnerId = a.id;
+      a.bloodOathKind = kind;
+      b.bloodOathKind = kind;
+      detailBits.push(formatBloodOathLabel(kind));
     }
-    allyPairs.push(`${a.name} & ${b.name}`);
+    if (!customTeamsMode) {
+      linkIntoTeam(a, b, rel.backstory?.trim() ? `Pre-game allies (${rel.backstory.trim()})` : 'Pre-game alliance');
+    }
+    allyPairs.push(
+      detailBits.length > 0
+        ? `${a.name} & ${b.name} (${detailBits.join(' · ')})`
+        : `${a.name} & ${b.name}`
+    );
   }
   if (allyPairs.length > 0) {
     logs.push({
@@ -1226,6 +1288,7 @@ export function formInitialTeams(state: EngineState): void {
       state.teams[teamId] = team;
       for (const mId of memberIds) {
         state.tributes[mId].teamId = teamId;
+        state.tributes[mId].joinedTeamDay = Math.max(1, state.dayNumber || 1);
       }
       recordTeamFormed(state, team, 'The Bloodbath');
       if (state.tributes[team.leaderId]) {
@@ -2277,6 +2340,7 @@ export function mergePartiesIntoTeam(
         hostTeam.trapDormant = j.trapDormant;
       }
       j.teamId = hostTeamId;
+      j.joinedTeamDay = Math.max(1, state.dayNumber || 1);
       j.trap = null;
       j.trapDormant = false;
       hostTeam.memberIds.push(j.id);
@@ -2356,8 +2420,10 @@ export function mergePartiesIntoTeam(
     trapDormant: inheritedTrapDormant,
   };
   state.teams[teamId] = team;
+  const mergeDay = Math.max(1, state.dayNumber || 1);
   for (const m of allMembers) {
     m.teamId = teamId;
+    if (!m.joinedTeamDay) m.joinedTeamDay = mergeDay;
     m.trap = null;
     m.trapDormant = false;
   }
@@ -4867,9 +4933,30 @@ export function getSeductionProbabilityForPair(
     if (seducerHasPartner) {
       if (eff === 'neutral') seduceBase *= 0.5;
       else if (eff === 'good') seduceBase *= 0.25; // half of neutral's 0.5x
+      // Whirlwind Romance / Blood Oath / Protective Pact with a living romantic partner dramatically decreases cheating odds!
+      const seducerOathPartner = getLivingBloodOathPartner(state, seducer);
+      if (
+        seducerOathPartner &&
+        seducerOathPartner.id !== target.id &&
+        isInRomanceWith(seducer, seducerOathPartner)
+      ) {
+        seduceBase *= 0.12;
+      }
     } else if (targetHasPartner || options?.forSecretAffairJoin) {
       // Good single tribute initiating/participating in an affair has half of neutral's odds
       if (eff === 'good') seduceBase *= 0.5;
+    }
+
+    // If the target has a Whirlwind Romance / Blood Oath with their romantic partner, they are also far less likely to cheat!
+    if (targetHasPartner) {
+      const targetOathPartner = getLivingBloodOathPartner(state, target);
+      if (
+        targetOathPartner &&
+        targetOathPartner.id !== seducer.id &&
+        isInRomanceWith(target, targetOathPartner)
+      ) {
+        seduceBase *= 0.15;
+      }
     }
 
     if (options?.forSecretAffairJoin) {

@@ -52,6 +52,11 @@ export function setActiveHaloStateRef(state: EngineState | null): void {
   activeHaloStateRef = state;
 }
 
+let activeCombatStateRef: EngineState | null = null;
+export function setActiveCombatStateRef(state: EngineState | null): void {
+  activeCombatStateRef = state;
+}
+
 export function randInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
@@ -379,7 +384,8 @@ export function getCombatScore(t: TributeState): number {
  */
 export function getMatchupWeaponTraitBonus(
   attacker: TributeState,
-  defender: TributeState
+  defender: TributeState,
+  explicitState?: EngineState | null
 ): number {
   // Exposed Things never benefit from pre-exposure weapon traits
   if (attacker.isAssimilatedThing && attacker.thingExposed) {
@@ -445,6 +451,30 @@ export function getMatchupWeaponTraitBonus(
     }
     if ((attacker.biomeState?.haloActiveCamoTurns ?? 0) > 0) {
       bonus += 2;
+    }
+  }
+
+  // Vengeful matchup bonus: +3 vs vengeance target, +2 vs target's allies (current or at target's death), +1 vs anyone else
+  if (attacker.evolvingTraits?.includes('vengeful_ruthless')) {
+    const refState = explicitState ?? activeCombatStateRef ?? activeHaloStateRef;
+    const targets = attacker.vengefulTargets ?? [];
+    if (targets.some((vt) => vt.targetId === defender.id)) {
+      bonus += 3;
+    } else {
+      let isTargetAlly = false;
+      for (const vt of targets) {
+        const target = refState?.tributes?.[vt.targetId];
+        if (target && target.alive) {
+          if (target.teamId && defender.teamId && target.teamId === defender.teamId) {
+            isTargetAlly = true;
+            break;
+          }
+        } else if (vt.allyIdsAtDeath && vt.allyIdsAtDeath.includes(defender.id)) {
+          isTargetAlly = true;
+          break;
+        }
+      }
+      bonus += isTargetAlly ? 2 : 1;
     }
   }
 

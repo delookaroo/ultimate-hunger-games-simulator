@@ -10,6 +10,7 @@ import {
 import { getArenaTheme } from './arenaThemes';
 import {
   nextId,
+  recordGoodDeed,
   recordTeamFormed,
 } from './injuriesAndNeeds';
 import {
@@ -18,6 +19,7 @@ import {
   createOfficialRomanceRecord,
   hasHate,
 } from './teamsAndSocial';
+import { addVengefulTarget } from './dynamicDramaEngine';
 import {
   formatNameList,
   getPronouns,
@@ -830,32 +832,35 @@ export function runPreGameTrainingPhase(
       const b = state.tributes[rel.tributeBId];
       if (!a || !b || a.id === b.id || !a.alive || !b.alive) continue;
       const isQuellFeud = rel.origin === 'victor_quell';
-      addHate(
-        a,
-        b,
-        'pre_game_rival',
-        isQuellFeud
-          ? 'a fierce champions’ rivalry carried into the Victor Quell'
-          : 'a bitter rivalry ignited in the Training Center'
-      );
-      addHate(
-        b,
-        a,
-        'pre_game_rival',
-        isQuellFeud
-          ? 'a fierce champions’ rivalry carried into the Victor Quell'
-          : 'a bitter rivalry ignited in the Training Center'
-      );
+      const customReason = rel.backstory
+        ? rel.backstory
+        : isQuellFeud
+        ? 'a fierce champions’ rivalry carried into the Victor Quell'
+        : 'a bitter rivalry ignited in the Training Center';
+      addHate(a, b, 'pre_game_rival', customReason);
+      addHate(b, a, 'pre_game_rival', customReason);
+      const vengefulNote: string[] = [];
+      if (rel.vengefulA) {
+        addVengefulTarget(state, a, b);
+        vengefulNote.push(`${a.name} enters Vengeful`);
+      }
+      if (rel.vengefulB) {
+        addVengefulTarget(state, b, a);
+        vengefulNote.push(`${b.name} enters Vengeful`);
+      }
       grantTrainingSpotlight(a, 1);
       grantTrainingSpotlight(b, 1);
+      const vengefulSuffix = vengefulNote.length > 0 ? ` (${vengefulNote.join(' & ')})` : '';
       logs.push({
         id: nextId('log'),
         category: 'social',
-        text: isQuellFeud
-          ? `Victor Quell Rivalry Spotlight: Past champions ${a.name} (D${a.district}) and ${b.name} (D${b.district}) lock glares across the Training Center floor, renewing a legendary feud for Capitol cameras (+1 popularity each)!`
+        text: rel.backstory
+          ? `Training Center Rivalry Spotlight: ${a.name} (D${a.district}) and ${b.name} (D${b.district}) clash on the training floor — bitter rivals (${rel.backstory})${vengefulSuffix}, electrifying Capitol cameras (+1 popularity each)!`
+          : isQuellFeud
+          ? `Victor Quell Rivalry Spotlight: Past champions ${a.name} (D${a.district}) and ${b.name} (D${b.district}) lock glares across the Training Center floor, renewing a legendary feud for Capitol cameras${vengefulSuffix} (+1 popularity each)!`
           : pickRandom([
-              `Training Center Rivalry Spotlight: Sparks fly at the sparring mats as ${a.name} (D${a.district}) and ${b.name} (D${b.district}) clash furiously, locking in a bitter rivalry that has Capitol cameras zooming in (+1 popularity each)!`,
-              `Training Center Rivalry Spotlight: ${a.name} (D${a.district}) and ${b.name} (D${b.district}) nearly come to blows over a weapons rack before Peacekeepers step in—audiences love the bad blood (+1 popularity each)!`,
+              `Training Center Rivalry Spotlight: Sparks fly at the sparring mats as ${a.name} (D${a.district}) and ${b.name} (D${b.district}) clash furiously, locking in a bitter rivalry${vengefulSuffix} that has Capitol cameras zooming in (+1 popularity each)!`,
+              `Training Center Rivalry Spotlight: ${a.name} (D${a.district}) and ${b.name} (D${b.district}) nearly come to blows over a weapons rack before Peacekeepers step in${vengefulSuffix}—audiences love the bad blood (+1 popularity each)!`,
             ]),
         involvedIds: [a.id, b.id],
       });
@@ -869,21 +874,32 @@ export function runPreGameTrainingPhase(
       if (!a || !b || a.id === b.id || !a.alive || !b.alive) continue;
       if (a.loverId || b.loverId) continue;
       addRomanticLink(a, b);
+      if (rel.assignBloodOath && !a.bloodOathPartnerId && !b.bloodOathPartnerId) {
+        a.bloodOathPartnerId = b.id;
+        b.bloodOathPartnerId = a.id;
+        a.bloodOathKind = 'whirlwind_romance';
+        b.bloodOathKind = 'whirlwind_romance';
+      }
       const rec = createOfficialRomanceRecord(a, b, 'Pre-Game Training', 0);
       rec.formedInTraining = true;
       state.romanceHistory.push(rec);
       if (!customTeamsMode) {
         linkTrainingTeam(state, a, b, 'Pre-game romantic couple');
+        a.joinedTeamDay = 1;
+        b.joinedTeamDay = 1;
       }
       grantTrainingSpotlight(a, 1);
       grantTrainingSpotlight(b, 1);
+      const bondSuffix = rel.assignBloodOath ? ' — sealed as an unbreakable Whirlwind Romance' : '';
       logs.push({
         id: nextId('log'),
         category: 'romance',
-        text: pickRandom([
-          `Training Center Romance Spotlight: Cameras catch ${a.name} (D${a.district}) and ${b.name} (D${b.district}) sharing a stolen, tender moment on the rooftop garden—setting Capitol hearts ablaze (+1 popularity each)!`,
-          `Training Center Romance Spotlight: Inseparable throughout training, ${a.name} (D${a.district}) and ${b.name} (D${b.district}) enter the arena as star-crossed lovers, thrilling Capitol viewers (+1 popularity each)!`,
-        ]),
+        text: rel.backstory
+          ? `Training Center Romance Spotlight: ${a.name} (D${a.district}) and ${b.name} (D${b.district}) enter the Games deeply in love (${rel.backstory})${bondSuffix}, setting Capitol hearts ablaze (+1 popularity each)!`
+          : pickRandom([
+              `Training Center Romance Spotlight: Cameras catch ${a.name} (D${a.district}) and ${b.name} (D${b.district}) sharing a stolen, tender moment on the rooftop garden${bondSuffix}—setting Capitol hearts ablaze (+1 popularity each)!`,
+              `Training Center Romance Spotlight: Inseparable throughout training, ${a.name} (D${a.district}) and ${b.name} (D${b.district}) enter the arena as star-crossed lovers${bondSuffix}, thrilling Capitol viewers (+1 popularity each)!`,
+            ]),
         involvedIds: [a.id, b.id],
       });
     }
@@ -894,18 +910,34 @@ export function runPreGameTrainingPhase(
       const a = state.tributes[rel.tributeAId];
       const b = state.tributes[rel.tributeBId];
       if (!a || !b || a.id === b.id || !a.alive || !b.alive) continue;
+      recordGoodDeed(a, b, state, rel.backstory || 'Pre-game loyal alliance');
+      recordGoodDeed(b, a, state, rel.backstory || 'Pre-game loyal alliance');
+      let bondLabel = '';
+      if (rel.assignBloodOath && !a.bloodOathPartnerId && !b.bloodOathPartnerId) {
+        const kind: 'blood_oath' | 'protective_pact' =
+          a.morality === 'good' || b.morality === 'good' ? 'protective_pact' : 'blood_oath';
+        a.bloodOathPartnerId = b.id;
+        b.bloodOathPartnerId = a.id;
+        a.bloodOathKind = kind;
+        b.bloodOathKind = kind;
+        bondLabel = kind === 'protective_pact' ? ' (Protective Pact)' : ' (Blood Oath)';
+      }
       if (!customTeamsMode) {
         linkTrainingTeam(state, a, b, 'Pre-game alliance');
+        a.joinedTeamDay = 1;
+        b.joinedTeamDay = 1;
       }
       grantTrainingSpotlight(a, 1);
       grantTrainingSpotlight(b, 1);
       logs.push({
         id: nextId('log'),
         category: 'social',
-        text: pickRandom([
-          `Training Center Alliance Spotlight: ${a.name} (D${a.district}) and ${b.name} (D${b.district}) train shoulder to shoulder and seal a loyal alliance before the gong (+1 popularity each)!`,
-          `Training Center Alliance Spotlight: Whispering quietly beside the knot-tying station, ${a.name} (D${a.district}) and ${b.name} (D${b.district}) forge a sworn pact that catches sponsors' eyes (+1 popularity each)!`,
-        ]),
+        text: rel.backstory
+          ? `Training Center Alliance Spotlight: ${a.name} (D${a.district}) and ${b.name} (D${b.district}) seal a loyal pre-game alliance${bondLabel} (${rel.backstory}), catching Capitol sponsors' eyes (+1 popularity each)!`
+          : pickRandom([
+              `Training Center Alliance Spotlight: ${a.name} (D${a.district}) and ${b.name} (D${b.district}) train shoulder to shoulder and seal a loyal alliance${bondLabel} before the gong (+1 popularity each)!`,
+              `Training Center Alliance Spotlight: Whispering quietly beside the knot-tying station, ${a.name} (D${a.district}) and ${b.name} (D${b.district}) forge a sworn pact${bondLabel} that catches sponsors' eyes (+1 popularity each)!`,
+            ]),
         involvedIds: [a.id, b.id],
       });
     }

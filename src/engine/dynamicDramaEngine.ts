@@ -87,6 +87,101 @@ export function grantEvolvingTrait(
   return true;
 }
 
+export function formatBloodOathLabel(
+  kind?: 'blood_oath' | 'protective_pact' | 'whirlwind_romance'
+): string {
+  if (kind === 'whirlwind_romance') return 'Whirlwind Romance';
+  if (kind === 'protective_pact') return 'Protective Pact';
+  return 'Blood Oath';
+}
+
+function areRomanticPartnersLocal(
+  a: Pick<TributeState, 'id' | 'loverId' | 'loverIds'>,
+  b: Pick<TributeState, 'id' | 'loverId' | 'loverIds'>
+): boolean {
+  if (a.id === b.id) return false;
+  return (
+    a.loverId === b.id ||
+    b.loverId === a.id ||
+    Boolean(a.loverIds?.includes(b.id)) ||
+    Boolean(b.loverIds?.includes(a.id))
+  );
+}
+
+export function addVengefulTarget(
+  state: EngineState,
+  holder: TributeState,
+  target: TributeState
+): boolean {
+  if (!holder || !target || holder.id === target.id) return false;
+  const newlyGainedTrait = grantEvolvingTrait(holder, 'vengeful_ruthless');
+  if (!holder.vengefulTargets) holder.vengefulTargets = [];
+  const existing = holder.vengefulTargets.find((vt) => vt.targetId === target.id);
+  if (!existing) {
+    let allyIdsAtDeath: string[] | undefined;
+    if (!target.alive && target.teamId && state.teams[target.teamId]) {
+      allyIdsAtDeath = state.teams[target.teamId].memberIds.filter(
+        (id) => id !== target.id && Boolean(state.tributes[id]?.alive)
+      );
+    }
+    holder.vengefulTargets.push({
+      targetId: target.id,
+      targetName: target.name,
+      ...(allyIdsAtDeath ? { allyIdsAtDeath } : {}),
+    });
+  }
+  return newlyGainedTrait;
+}
+
+/**
+ * Freeze ally lists for any living Vengeful tribute whose vengeance target just died,
+ * so the +2 combat bonus persists against those allies from the time of the target's death.
+ */
+export function freezeVengefulTargetAlliesOnDeath(
+  state: EngineState,
+  victim: TributeState,
+  victimAliveTeammateIdsBeforeDeath: string[]
+): void {
+  for (const tid of state.tributeOrder) {
+    const holder = state.tributes[tid];
+    if (!holder || !holder.vengefulTargets || holder.vengefulTargets.length === 0) continue;
+    for (const vt of holder.vengefulTargets) {
+      if (vt.targetId === victim.id && !vt.allyIdsAtDeath) {
+        vt.allyIdsAtDeath = [...victimAliveTeammateIdsBeforeDeath];
+      }
+    }
+  }
+}
+
+/**
+ * Matchup combat bonus for Vengeful tributes:
+ * - +3 vs the tribute they hold the vengeance grudge against
+ * - +2 vs that target's current allies (if alive) OR allies at the time of target's death (if dead)
+ * - +1 vs any other tribute
+ */
+export function getVengefulMatchupBonus(
+  state: EngineState | null | undefined,
+  attacker: TributeState,
+  defender: TributeState
+): number {
+  if (!hasEvolvingTrait(attacker, 'vengeful_ruthless')) return 0;
+  const targets = attacker.vengefulTargets ?? [];
+  if (targets.some((vt) => vt.targetId === defender.id)) {
+    return 3;
+  }
+  for (const vt of targets) {
+    const target = state?.tributes?.[vt.targetId];
+    if (target && target.alive) {
+      if (target.teamId && defender.teamId && target.teamId === defender.teamId) {
+        return 2;
+      }
+    } else if (vt.allyIdsAtDeath && vt.allyIdsAtDeath.includes(defender.id)) {
+      return 2;
+    }
+  }
+  return 1;
+}
+
 export function formatEvolvingTraitLabel(trait: EvolvingTraitId): string {
   switch (trait) {
     case 'battle_hardened':
@@ -738,8 +833,7 @@ export function tryDynamicLethalSave(
       (a) => a.alive && a.id === defender.bloodOathPartnerId
     );
     if (oathPartner && rollChance(0.32)) {
-      const pactLabel =
-        defender.bloodOathKind === 'protective_pact' ? 'protective pact' : 'blood oath';
+      const pactLabel = formatBloodOathLabel(defender.bloodOathKind).toLowerCase();
       logs.push({
         id: nextId('log'),
         category: 'combat',
@@ -974,31 +1068,46 @@ export function evaluateEvolvingTraitsAfterCombat(
   loserDied: boolean,
   logs: LogEntry[]
 ): void {
-  // 1. Haunted by Guilt: Good tribute gets their very first kill
+  // Record surviving combat while critically injured for Battle-Hardened eligibility
+  if (winner.alive && winner.criticalInjuries.length >= 1) {
+    winner.survivedCriticallyInjuredCombat = true;
+  }
+  if (loser.alive && loser.criticalInjuries.length >= 1) {
+    loser.survivedCriticallyInjuredCombat = true;
+  }
+
+  // 1. Haunted by Guilt: 1/4 (25%) for Good tributes, 1/8 (12.5%) for Neutral tributes on their very first kill
   if (
     loserDied &&
     winner.alive &&
-    winner.morality === 'good' &&
     winner.kills === 1 &&
-    !hasEvolvingTrait(winner, 'haunted_by_guilt') &&
-    rollChance(0.48)
+    !hasEvolvingTrait(winner, 'haunted_by_guilt')
   ) {
-    grantEvolvingTrait(winner, 'haunted_by_guilt');
-    winner.insanityPoints = Math.min(winner.insanityThreshold - 1, winner.insanityPoints + 1);
-    logs.push({
-      id: nextId('log'),
-      category: 'social',
-      text: `Staring at ${loser.name}'s lifeless body, ${winner.name} shudders with remorse—becoming Haunted by Guilt after taking ${getPronouns(winner).poss} first life.`,
-      involvedIds: [winner.id, loser.id],
-    });
+    const guiltOdds =
+      winner.morality === 'good'
+        ? 0.25
+        : winner.morality === 'neutral'
+        ? 0.125
+        : 0;
+    if (guiltOdds > 0 && rollChance(guiltOdds)) {
+      grantEvolvingTrait(winner, 'haunted_by_guilt');
+      winner.insanityPoints = Math.min(winner.insanityThreshold - 1, winner.insanityPoints + 1);
+      logs.push({
+        id: nextId('log'),
+        category: 'social',
+        text: `Staring at ${loser.name}'s lifeless body, ${winner.name} shudders with remorse—becoming Haunted by Guilt after taking ${getPronouns(winner).poss} first life.`,
+        involvedIds: [winner.id, loser.id],
+      });
+    }
   }
 
-  // 2. Battle-Hardened: Winning 2+ kills or surviving a fight while critically injured
+  // 2. Battle-Hardened: Rare! Requires BOTH 3+ kills AND surviving combat while critically injured at some point
   if (
     winner.alive &&
-    (winner.kills >= 2 || winner.criticalInjuries.length >= 1) &&
+    winner.kills >= 3 &&
+    Boolean(winner.survivedCriticallyInjuredCombat) &&
     !hasEvolvingTrait(winner, 'battle_hardened') &&
-    rollChance(0.32)
+    rollChance(0.16)
   ) {
     grantEvolvingTrait(winner, 'battle_hardened');
     if (winner.courage === 'cowardly') {
@@ -1009,17 +1118,19 @@ export function evaluateEvolvingTraitsAfterCombat(
     logs.push({
       id: nextId('log'),
       category: 'social',
-      text: `Forged in blood and adrenaline, ${winner.name} hardens ${getPronouns(winner).poss} nerves—gaining the Battle-Hardened trait (+1 combat grit and heightened courage).`,
+      text: `Forged in blood and pain after surviving combat while critically wounded, ${winner.name} hardens ${getPronouns(winner).poss} nerves—gaining the Battle-Hardened trait (+1 combat grit and heightened courage).`,
       involvedIds: [winner.id],
     });
   }
 
-  // 3. Blood Oath Vengeance if loser died and had a living Blood Oath partner!
+  // 3. Blood Oath / Protective Pact / Whirlwind Romance Vengeance when partner dies
   if (loserDied && loser.bloodOathPartnerId) {
     const partner = state.tributes[loser.bloodOathPartnerId];
     if (partner && partner.alive && partner.id !== winner.id) {
+      const bondLabel = formatBloodOathLabel(loser.bloodOathKind ?? partner.bloodOathKind).toLowerCase();
       partner.bloodOathPartnerId = null;
-      const gainedVengeful = grantEvolvingTrait(partner, 'vengeful_ruthless');
+      partner.bloodOathKind = undefined;
+      const gainedVengeful = addVengefulTarget(state, partner, winner);
       if (partner.morality === 'good') {
         partner.morality = 'neutral';
       } else if (partner.morality === 'neutral') {
@@ -1029,14 +1140,14 @@ export function evaluateEvolvingTraitsAfterCombat(
         partner.hatedTributes.push({
           targetId: winner.id,
           kind: 'killed_ally',
-          reason: `killing ${getPronouns(partner).poss} blood-oath ally ${loser.name}`,
+          reason: `killing ${getPronouns(partner).poss} ${bondLabel} partner ${loser.name}`,
         });
       }
       if (gainedVengeful) {
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `Word of ${loser.name}'s death shatters ${partner.name}'s restraint—bound by their broken blood oath, ${partner.name} turns Vengeful and swears to hunt down ${winner.name}!`,
+          text: `Word of ${loser.name}'s death shatters ${partner.name}'s restraint—bound by their broken ${bondLabel}, ${partner.name} turns Vengeful and swears to hunt down ${winner.name}!`,
           involvedIds: [partner.id, loser.id, winner.id],
           orangeEventIds: [partner.id],
         });
@@ -1280,24 +1391,66 @@ export function runDynamicDramaPhaseEvents(
   }
 
   // =========================================================================
-  // SYSTEM #3: Blood Oaths & Protective Pacts Formation
+  // SYSTEM #3: Blood Oaths, Protective Pacts & Whirlwind Romances (Rare, Bond-Scaled)
   // =========================================================================
+  // Odds scale up with mutual good deeds, romantic involvement, and days spent on the same team,
+  // while staying rare overall (~2-4 formed across a full 104-tribute game on average).
   const teamsList = Object.values(state.teams);
-  if (teamsList.length > 0 && rollChance(isNight ? 0.30 : 0.16)) {
-    const eligibleTeams = teamsList.filter((tm) => {
-      const aliveM = tm.memberIds.map((id) => state.tributes[id]).filter((t) => t && t.alive);
-      return aliveM.length >= 2;
-    });
-    if (eligibleTeams.length > 0) {
-      const tm = pickRandom(eligibleTeams);
-      const aliveM = tm.memberIds
+  if (teamsList.length > 0) {
+    const candidatePairs: { a: TributeState; b: TributeState; strength: number; isRomantic: boolean }[] = [];
+    for (const tm of teamsList) {
+      const unbonded = tm.memberIds
         .map((id) => state.tributes[id])
-        .filter((t) => t && t.alive && !t.bloodOathPartnerId);
-      if (aliveM.length >= 2) {
-        const a = aliveM[0];
-        const b = aliveM[1];
+        .filter((t): t is TributeState => Boolean(t && t.alive && !t.bloodOathPartnerId));
+      for (let i = 0; i < unbonded.length; i++) {
+        for (let j = i + 1; j < unbonded.length; j++) {
+          const a = unbonded[i];
+          const b = unbonded[j];
+          const hatesEachOther =
+            a.hatedTributes.some((h) => h.targetId === b.id) ||
+            b.hatedTributes.some((h) => h.targetId === a.id);
+          if (hatesEachOther) continue;
+
+          const deedsA = Math.max(a.permanentGoodDeedsToward?.[b.id] ?? 0, a.goodDeedsToward?.[b.id] ?? 0);
+          const deedsB = Math.max(b.permanentGoodDeedsToward?.[a.id] ?? 0, b.goodDeedsToward?.[a.id] ?? 0);
+          const mutualGoodDeeds = deedsA + deedsB;
+          const isRomantic = areRomanticPartnersLocal(a, b);
+          const sharedStartDay = Math.max(a.joinedTeamDay ?? 1, b.joinedTeamDay ?? 1);
+          const daysTogether = Math.max(0, dayNumber - sharedStartDay);
+
+          const deedFactor = 0.25 + Math.min(2.2, mutualGoodDeeds * 0.55);
+          const romanceFactor = isRomantic ? 2.6 : 1.0;
+          const tenureFactor = 1.0 + Math.min(2.4, daysTogether * 0.35);
+          const strength = deedFactor * romanceFactor * tenureFactor;
+
+          candidatePairs.push({ a, b, strength, isRomantic });
+        }
+      }
+    }
+
+    if (candidatePairs.length > 0) {
+      const totalStrength = candidatePairs.reduce((s, p) => s + p.strength, 0);
+      const bestStrength = candidatePairs.reduce((m, p) => Math.max(m, p.strength), 0);
+      // Scale phase trigger chance modestly by strongest eligible bond (not linearly with roster size!)
+      const phaseBase = isNight ? 0.10 : 0.055;
+      const bondScale = Math.min(3.0, 0.55 + bestStrength * 0.35);
+      const formationChance = Math.min(0.28, phaseBase * bondScale);
+
+      if (rollChance(formationChance)) {
+        let pickR = Math.random() * totalStrength;
+        let chosen = candidatePairs[0];
+        for (const cand of candidatePairs) {
+          pickR -= cand.strength;
+          if (pickR <= 0) {
+            chosen = cand;
+            break;
+          }
+        }
+        const { a, b, isRomantic } = chosen;
         const isGoodPair = a.morality === 'good' || b.morality === 'good';
-        const kind: 'blood_oath' | 'protective_pact' = isGoodPair
+        const kind: 'blood_oath' | 'protective_pact' | 'whirlwind_romance' = isRomantic
+          ? 'whirlwind_romance'
+          : isGoodPair
           ? 'protective_pact'
           : 'blood_oath';
         a.bloodOathPartnerId = b.id;
@@ -1306,9 +1459,11 @@ export function runDynamicDramaPhaseEvents(
         b.bloodOathKind = kind;
         pushToLoc(a.location, {
           id: nextId('log'),
-          category: 'social',
+          category: isRomantic ? 'romance' : 'social',
           text:
-            kind === 'protective_pact'
+            kind === 'whirlwind_romance'
+              ? `WHIRLWIND ROMANCE: Swept up in fierce devotion beneath ${locName(a.location)}, ${a.name} and ${b.name} forge an unbreakable Whirlwind Romance—vowing to stay true to each other and stand united against the entire arena.`
+              : kind === 'protective_pact'
               ? `PROTECTIVE PACT: Beneath the shelter of ${locName(a.location)}, ${a.name} and ${b.name} swear an unbreakable Protective Pact—vowing to shield each other in battle and stand united above every other alliance.`
               : `BLOOD OATH: ${a.name} and ${b.name} press palms in a solemn Blood Oath in ${locName(a.location)}, swearing ironclad loyalty to each other—even if it means turning on the rest of their alliance together.`,
           involvedIds: [a.id, b.id],
@@ -1489,47 +1644,33 @@ export function runDynamicDramaPhaseEvents(
   }
   state.decoyTraps = state.decoyTraps.filter((t) => t.armed);
 
-  // (b) High-INT tribute builds camo shelter or (more rarely) rigs a booby-trapped decoy camp (max 1 per tribute/team!)
-  if (!state.finalEventOccurred && rollChance(0.14)) {
-    const clever = living().filter((t) => t.int >= 1);
+  // (b) High-INT tribute rarely rigs a booby-trapped decoy camp (max 1 per tribute/team; Secret Shelters removed)
+  if (!state.finalEventOccurred && rollChance(0.055)) {
+    const clever = living().filter(
+      (t) => t.int >= 1 && !hasArmedBoobyTrapForTributeOrTeam(state, t)
+    );
     if (clever.length > 0) {
       const actor = pickRandom(clever);
-      const roll = Math.random();
-      if (roll < 0.58 && !actor.hasCamoShelter) {
-        actor.hasCamoShelter = true;
-        actor.camoShelterLocation = actor.location;
-        pushToLoc(actor.location, {
-          id: nextId('log'),
-          category: 'supply',
-          text: `SECRET SHELTER: ${actor.name} weaves a clever camouflaged shelter deep inside ${locName(actor.location)}.`,
-          involvedIds: [actor.id],
-        });
-      } else if (
-        roll >= 0.58 &&
-        !hasArmedBoobyTrapForTributeOrTeam(state, actor) &&
-        rollChance(0.65)
-      ) {
-        const desc = pickRandom([
-          'rigged decoy backpack',
-          'booby-trapped abandoned campfire',
-          'false supply crate',
-        ]);
-        state.decoyTraps.push({
-          id: nextId('decoy'),
-          ownerId: actor.id,
-          ownerName: actor.name,
-          teamId: actor.teamId ?? null,
-          location: actor.location,
-          description: desc,
-          armed: true,
-        });
-        pushToLoc(actor.location, {
-          id: nextId('log'),
-          category: 'hazard',
-          text: `DECOY CAMP RIGGED: ${actor.name} leaves behind a ${desc} wired with spring-loaded snares in ${locName(actor.location)} to punish any greedy scavenger.`,
-          involvedIds: [actor.id],
-        });
-      }
+      const desc = pickRandom([
+        'rigged decoy backpack',
+        'booby-trapped abandoned campfire',
+        'false supply crate',
+      ]);
+      state.decoyTraps.push({
+        id: nextId('decoy'),
+        ownerId: actor.id,
+        ownerName: actor.name,
+        teamId: actor.teamId ?? null,
+        location: actor.location,
+        description: desc,
+        armed: true,
+      });
+      pushToLoc(actor.location, {
+        id: nextId('log'),
+        category: 'hazard',
+        text: `DECOY CAMP RIGGED: ${actor.name} leaves behind a ${desc} wired with spring-loaded snares in ${locName(actor.location)} to punish any greedy scavenger.`,
+        involvedIds: [actor.id],
+      });
     }
   }
 
@@ -1607,27 +1748,30 @@ export function runDynamicDramaPhaseEvents(
   processCompanionsHalfDayAndNight(state, isNight, locLogsByLoc, outroLogs);
 
   // =========================================================================
-  // SYSTEM #11: Unbreakable Resolve Turning Point Check
+  // SYSTEM #11: Unbreakable Resolve Turning Point Check (Day & Night)
+  // Requires 3+ total combined Arena Events + Critical Injuries endured,
+  // and ONLY rolls on a Day or Night where the tribute actually survived an event or critical injury,
+  // with odds starting low at 3 and increasing for each additional event/injury beyond 3.
   // =========================================================================
-  if (!isNight) {
-    for (const t of living()) {
-      if (
-        !hasEvolvingTrait(t, 'unbreakable_resolve') &&
-        ((t.arenaEventsSurvivedCount ?? 0) >= 2 ||
-          (t.stats.receivedCriticalInjuries?.length ?? 0) >= 2) &&
-        rollChance(0.08)
-      ) {
+  for (const t of living()) {
+    if (!t.survivedEventOrInjuryThisPhase) continue;
+    const totalEndured =
+      (t.arenaEventsSurvivedCount ?? 0) + (t.stats.receivedCriticalInjuries?.length ?? 0);
+    if (!hasEvolvingTrait(t, 'unbreakable_resolve') && totalEndured >= 3) {
+      const resolveOdds = Math.min(0.32, 0.045 + (totalEndured - 3) * 0.045);
+      if (rollChance(resolveOdds)) {
         grantEvolvingTrait(t, 'unbreakable_resolve');
         t.spotlightPopularityBonus = (t.spotlightPopularityBonus ?? 0) + 2;
         outroLogs.push({
           id: nextId('log'),
           category: 'social',
-          text: `TURNING POINT: Having defied death through repeated arena disasters and critical wounds, ${t.name} unlocks Unbreakable Resolve (+1 combat grit & Capitol spotlight)!`,
+          text: `TURNING POINT: Having defied death through ${totalEndured} arena disasters and critical wounds, ${t.name} unlocks Unbreakable Resolve (+1 combat grit & Capitol spotlight)!`,
           involvedIds: [t.id],
           orangeEventIds: [t.id],
         });
       }
     }
+    t.survivedEventOrInjuryThisPhase = false;
   }
 
   // (Secret Agendas #12, Sponsor Bidding Wars & Sabotage #13, and Arena Mutations #14 removed!)

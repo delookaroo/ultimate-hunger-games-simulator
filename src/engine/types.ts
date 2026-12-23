@@ -372,6 +372,21 @@ export interface PreGameRelation {
   tributeBId: string;
   type: PreGameRelationType;
   origin?: 'setup' | 'training' | 'victor_quell';
+  /** Curated or custom origin description of how the tributes became allies, lovers, or rivals */
+  backstory?: string;
+  /** For allies -> Blood Oath / Protective Pact; for couples -> Whirlwind Romance */
+  assignBloodOath?: boolean;
+  /** For rivals -> assign Vengeful trait to Tribute A targeting Tribute B */
+  vengefulA?: boolean;
+  /** For rivals -> assign Vengeful trait to Tribute B targeting Tribute A */
+  vengefulB?: boolean;
+}
+
+export interface VengefulTargetEntry {
+  targetId: string;
+  targetName: string;
+  /** Frozen ally IDs captured at the moment the target dies so +2 persists against those allies */
+  allyIdsAtDeath?: string[];
 }
 
 export interface CustomStartingTeam {
@@ -690,13 +705,17 @@ export interface TributeState {
   biomeState?: BiomeTributeState;
   biomeTags?: string[];
 
-  // Engagement & Variety Systems (Blood Oaths, Spies, Hostages, Traits, Agendas, Companions, Shelters)
+  // Engagement & Variety Systems (Blood Oaths, Whirlwind Romance, Hostages, Traits, Companions)
   bloodOathPartnerId?: string | null;
-  bloodOathKind?: 'blood_oath' | 'protective_pact';
+  bloodOathKind?: 'blood_oath' | 'protective_pact' | 'whirlwind_romance';
+  joinedTeamDay?: number;
   spyTargetTeamId?: string | null;
   spySabotageCount?: number;
   isHostageOfId?: string | null;
   evolvingTraits?: EvolvingTraitId[];
+  vengefulTargets?: VengefulTargetEntry[];
+  survivedCriticallyInjuredCombat?: boolean;
+  survivedEventOrInjuryThisPhase?: boolean;
   secretAgenda?: {
     id: SecretAgendaId;
     label: string;
@@ -705,8 +724,6 @@ export interface TributeState {
   } | null;
   bondedCompanion?: BondedCompanionState | null;
   bondedCompanions?: BondedCompanionState[];
-  hasCamoShelter?: boolean;
-  camoShelterLocation?: LocationId | null;
   weaponBrokenCount?: number;
   trackingBeaconDays?: number;
   // Booby-trap awareness & grudge encounter weight
@@ -1944,6 +1961,7 @@ export interface TributeSnapshot {
   injuryLabels: string[];
   injuryDetails: TributeInjurySnapshot[];
   teamLeaderName: string | null;
+  currentAllyNames: string[];
   loverName: string | null;
   secretAffairNames: string[];
   hatedEntries: { targetName: string; reason: string }[];
@@ -2037,10 +2055,11 @@ export interface TributeSnapshot {
   biomeCraftedItemName?: string | null;
   biomeUniqueItems?: BiomeUniqueItemBadge[];
   bloodOathPartnerName?: string | null;
-  bloodOathKind?: 'blood_oath' | 'protective_pact';
+  bloodOathKind?: 'blood_oath' | 'protective_pact' | 'whirlwind_romance';
   isDoubleAgentSpy?: boolean;
   hostageCaptorName?: string | null;
   evolvingTraits?: EvolvingTraitId[];
+  vengefulTargetNames?: string[];
   secretAgendaLabel?: string | null;
   secretAgendaFulfilled?: boolean;
   bondedCompanionName?: string | null;
@@ -2051,7 +2070,6 @@ export interface TributeSnapshot {
     nightsUnfed: number;
     needsFood: boolean;
   }[];
-  hasCamoShelter?: boolean;
   haloOffhandWeaponName?: string | null;
   haloGrenades?: string[];
   haloEquipment?: string[];
