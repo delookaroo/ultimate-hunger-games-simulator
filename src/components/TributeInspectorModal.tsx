@@ -29,22 +29,7 @@ interface TributeInspectorModalProps {
   onSpotlight?: (tributeId: string) => void;
 }
 
-export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
-  tribute,
-  onClose,
-  onSpotlight,
-}) => {
-  useEffect(() => {
-    if (!tribute) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [tribute, onClose]);
-
-  if (!tribute) return null;
-
+export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribute }) => {
   const totalFood = Math.round((tribute.treatedFood + tribute.untreatedFood) * 10) / 10;
   const totalWater = Math.round((tribute.treatedWater + tribute.untreatedWater) * 10) / 10;
 
@@ -64,83 +49,8 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
   ].filter((item) => item.count > 0);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="tribute-inspector-title"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-2xl bg-[#181F26] border border-[#2A3441] rounded-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-[#2A3441] flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <TributeAvatar
-              src={tribute.avatarUrl}
-              name={tribute.name}
-              nameColor={tribute.alive ? (tribute.teamColor ?? tribute.nameColor) : undefined}
-              size="lg"
-              grayscale={!tribute.alive}
-            />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2
-                  id="tribute-inspector-title"
-                  style={
-                    tribute.alive && (tribute.teamColor ?? tribute.nameColor)
-                      ? { color: tribute.teamColor ?? tribute.nameColor }
-                      : undefined
-                  }
-                  className="text-xl font-bold text-[#F8FAFC] truncate"
-                >
-                  {tribute.name}
-                </h2>
-                <span
-                  className={`text-xs font-semibold ${
-                    tribute.alive ? 'text-[#10B981]' : 'text-[#EF4444]'
-                  }`}
-                >
-                  {tribute.alive ? 'Alive' : 'Deceased'}
-                </span>
-              </div>
-              <p className="text-xs text-[#94A3B8] mt-0.5">
-                District {tribute.district} · {tribute.pronouns} ·{' '}
-                <span className="capitalize">{tribute.morality}</span> ·{' '}
-                <span className="capitalize">{tribute.courage}</span>
-                {tribute.alive ? ` · ${LOCATION_NAMES[tribute.location]}` : ''}
-              </p>
-            </div>
-          </div>
+    <div className="space-y-5 text-sm">
 
-          <div className="flex items-center gap-2 shrink-0">
-            {onSpotlight && (
-              <button
-                type="button"
-                onClick={() => {
-                  onSpotlight(tribute.id);
-                  onClose();
-                }}
-                className="px-3 py-1.5 text-xs font-medium text-[#D4AF37] bg-[#0F1419] border border-[#D4AF37]/40 rounded-lg hover:bg-[#D4AF37]/10 transition-colors whitespace-nowrap cursor-pointer"
-              >
-                Spotlight in Log
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close tribute inspector"
-              className="p-2 text-[#94A3B8] hover:text-[#F8FAFC] rounded-lg hover:bg-[#0F1419] transition-colors cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Body */}
-        <div className="p-6 overflow-y-auto space-y-5 text-sm">
           {tribute.alive && tribute.hasCapitolBounty && (
             <div className="p-3.5 rounded-lg bg-[#EF4444]/15 border border-[#EF4444]/50 text-xs text-[#FECACA] flex items-start gap-2.5">
               <Skull className="w-4 h-4 text-[#F87171] shrink-0 mt-0.5" />
@@ -684,12 +594,37 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
                   </span>
                 </div>
                 {tribute.haloVehicleName && (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-[#94A3B8]">Vehicle</span>
-                    <span className="text-[#38BDF8] font-medium text-right">
-                      {tribute.haloVehicleName} ({tribute.haloVehicleDamage ?? 0}/3 Hull Dmg)
-                    </span>
-                  </div>
+                  <>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#94A3B8]">Vehicle</span>
+                      <span className="text-[#38BDF8] font-medium text-right">
+                        {tribute.haloVehicleName} ({tribute.haloVehicleDamage ?? 0}/3 Hull Dmg)
+                      </span>
+                    </div>
+                    {(tribute.haloVehicleMaxCrew ?? 1) > 1 &&
+                      tribute.haloVehicleCrew &&
+                      tribute.haloVehicleCrew.length > 0 && (
+                        <div className="flex flex-col gap-1 pl-2.5 border-l border-[#38BDF8]/35 my-0.5">
+                          <span className="text-[11px] uppercase tracking-wider text-[#94A3B8]">
+                            Vehicle Crew ({tribute.haloVehicleCrew.length}/{tribute.haloVehicleMaxCrew})
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {tribute.haloVehicleCrew.map((member) => (
+                              <span
+                                key={member.id}
+                                className={`text-xs px-1.5 py-0.5 rounded border ${
+                                  member.isSelf
+                                    ? 'bg-[#38BDF8]/15 border-[#38BDF8]/50 text-[#E0F2FE] font-semibold'
+                                    : 'bg-[#0F172A]/80 border-[#334155] text-[#CBD5E1]'
+                                }`}
+                              >
+                                {member.name} — {member.role}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                  </>
                 )}
                 {tribute.haloEnergyShieldUp !== undefined && (
                   <div className="flex justify-between gap-2">
@@ -871,14 +806,37 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
                     </span>
                   </div>
                 )}
-                {tribute.bondedCompanionName && (
+                {tribute.bondedCompanions && tribute.bondedCompanions.length > 0 ? (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#94A3B8]">
+                      {tribute.bondedCompanions.length === 1 ? 'Companion' : 'Companions'}
+                    </span>
+                    <div className="text-right space-y-0.5">
+                      {tribute.bondedCompanions.map((comp, idx) => (
+                        <div key={`${comp.name}_${idx}`} className="text-[#38BDF8] font-medium">
+                          {comp.name} ({comp.species})
+                          {comp.injuries && comp.injuries.length > 0 && (
+                            <span className="text-[#FCA5A5] text-[10px] ml-1">
+                              [{comp.injuries.join(', ')}]
+                            </span>
+                          )}
+                          {comp.needsFood !== false && (comp.nightsUnfed ?? 0) > 0 && (
+                            <span className="text-[#F59E0B] text-[10px] ml-1">
+                              (unfed {comp.nightsUnfed}n)
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : tribute.bondedCompanionName ? (
                   <div className="flex justify-between gap-2">
                     <span className="text-[#94A3B8]">Companion</span>
                     <span className="text-[#38BDF8] font-medium text-right">
                       {tribute.bondedCompanionName}
                     </span>
                   </div>
-                )}
+                ) : null}
                 {tribute.hasCamoShelter && (
                   <div className="flex justify-between gap-2">
                     <span className="text-[#94A3B8]">Shelter</span>
@@ -902,21 +860,6 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
                             : 'Unbreakable Resolve'
                         )
                         .join(', ')}
-                    </span>
-                  </div>
-                )}
-                {tribute.secretAgendaLabel && (
-                  <div className="flex justify-between gap-2">
-                    <span className="text-[#94A3B8]">Secret Agenda</span>
-                    <span
-                      className={`text-right ${
-                        tribute.secretAgendaFulfilled
-                          ? 'text-[#10B981] font-medium'
-                          : 'text-[#CBD5E1]'
-                      }`}
-                    >
-                      {tribute.secretAgendaLabel}
-                      {tribute.secretAgendaFulfilled ? ' (Fulfilled)' : ''}
                     </span>
                   </div>
                 )}
@@ -1038,6 +981,105 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
               )}
             </div>
           </div>
+    </div>
+  );
+};
+
+export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
+  tribute,
+  onClose,
+  onSpotlight,
+}) => {
+  useEffect(() => {
+    if (!tribute) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [tribute, onClose]);
+
+  if (!tribute) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="tribute-inspector-title"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-2xl bg-[#181F26] border border-[#2A3441] rounded-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="px-6 py-4 border-b border-[#2A3441] flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <TributeAvatar
+              src={tribute.avatarUrl}
+              name={tribute.name}
+              nameColor={tribute.alive ? (tribute.teamColor ?? tribute.nameColor) : undefined}
+              size="lg"
+              grayscale={!tribute.alive}
+            />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2
+                  id="tribute-inspector-title"
+                  style={
+                    tribute.alive && (tribute.teamColor ?? tribute.nameColor)
+                      ? { color: tribute.teamColor ?? tribute.nameColor }
+                      : undefined
+                  }
+                  className="text-xl font-bold text-[#F8FAFC] truncate"
+                >
+                  {tribute.name}
+                </h2>
+                <span
+                  className={`text-xs font-semibold ${
+                    tribute.alive ? 'text-[#10B981]' : 'text-[#EF4444]'
+                  }`}
+                >
+                  {tribute.alive ? 'Alive' : 'Deceased'}
+                </span>
+              </div>
+              <p className="text-xs text-[#94A3B8] mt-0.5">
+                District {tribute.district} · {tribute.pronouns} ·{' '}
+                <span className="capitalize">{tribute.morality}</span> ·{' '}
+                <span className="capitalize">{tribute.courage}</span>
+                {tribute.alive ? ` · ${LOCATION_NAMES[tribute.location]}` : ''}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {onSpotlight && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSpotlight(tribute.id);
+                  onClose();
+                }}
+                className="px-3 py-1.5 text-xs font-medium text-[#D4AF37] bg-[#0F1419] border border-[#D4AF37]/40 rounded-lg hover:bg-[#D4AF37]/10 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Spotlight in Log
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close tribute inspector"
+              className="p-2 text-[#94A3B8] hover:text-[#F8FAFC] rounded-lg hover:bg-[#0F1419] transition-colors cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="p-6 overflow-y-auto">
+          <TributeCardBody tribute={tribute} />
         </div>
       </div>
     </div>

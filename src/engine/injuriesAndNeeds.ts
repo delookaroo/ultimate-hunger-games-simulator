@@ -75,6 +75,10 @@ import {
   updateTributePeaks,
 } from './trophies';
 import { refreshLogEntrySnapshot } from './snapshotHelpers';
+import {
+  getActiveCompanions,
+  handleOrphanedCompanionsAfterOwnerDeath,
+} from './dynamicDramaEngine';
 
 export function getAccidentalInjuryHateChance(t: TributeState): number {
   const eff = getEffectiveMorality(t);
@@ -82,6 +86,97 @@ export function getAccidentalInjuryHateChance(t: TributeState): number {
   if (eff === 'neutral') return 2 / 3;
   return 1;
 }
+
+export interface DonationTheftHandlers {
+  wantsToFight: (
+    state: EngineState,
+    selfParty: TributeState[],
+    enemyParty: TributeState[]
+  ) => boolean;
+  resolveFight: (
+    state: EngineState,
+    origParty: TributeState[],
+    thiefParty: TributeState[],
+    logs: LogEntry[],
+    phaseLabel: string
+  ) => void;
+  resolveChase: (
+    state: EngineState,
+    runners: TributeState[],
+    chasers: TributeState[],
+    logs: LogEntry[],
+    phaseLabel: string
+  ) => void;
+}
+
+let registeredDonationTheftHandlers: DonationTheftHandlers | null = null;
+
+export function registerDonationTheftHandlers(handlers: DonationTheftHandlers): void {
+  registeredDonationTheftHandlers = handlers;
+}
+
+function applyFriendlyFireDeathGrudges(
+  state: EngineState,
+  victim: TributeState,
+  killerId?: string
+): void {
+  if (!killerId || killerId === victim.id) return;
+  const attacker = state.tributes[killerId];
+  if (!attacker) return;
+  const teammateIds = new Set<string>([
+    ...(victim.teammateIdsAtDeath ?? []),
+    ...(victim.teamId && state.teams[victim.teamId] ? state.teams[victim.teamId].memberIds : []),
+  ]);
+  const victimLoverIds = new Set<string>([
+    ...(victim.loverIds ?? []),
+    ...(victim.loverId ? [victim.loverId] : []),
+  ]);
+  for (const tid of teammateIds) {
+    if (tid === victim.id || tid === killerId) continue;
+    const tm = state.tributes[tid];
+    if (!tm || !tm.alive) continue;
+    if (victimLoverIds.has(tm.id)) continue;
+    if (rollChance(getAccidentalInjuryHateChance(tm))) {
+      if (!tm.hatedTributes) tm.hatedTributes = [];
+      const reason = `accidentally inflicting the wound that killed teammate ${victim.name}`;
+      if (!tm.hatedTributes.some((h) => h.targetId === killerId && h.reason === reason)) {
+        tm.hatedTributes.push({
+          targetId: killerId,
+          kind: 'friendly_fire_kill',
+          reason,
+        });
+      }
+    }
+  }
+  for (const lid of victimLoverIds) {
+    if (lid === victim.id || lid === killerId) continue;
+    const lover = state.tributes[lid];
+    if (!lover || !lover.alive) continue;
+    if (rollChance(getAccidentalInjuryHateChance(lover))) {
+      if (!lover.hatedTributes) lover.hatedTributes = [];
+      const reason = `accidentally inflicting the wound that killed ${getPronouns(lover).poss} partner ${victim.name}`;
+      if (!lover.hatedTributes.some((h) => h.targetId === killerId && h.reason === reason)) {
+        lover.hatedTributes.push({
+          targetId: killerId,
+          kind: 'friendly_fire_kill',
+          reason,
+        });
+      }
+    }
+  }
+}
+
+interface PendingOrphanedCompanionEntry {
+  victimId: string;
+  killerId?: string | null;
+  allyIds: string[];
+  location: LocationId;
+}
+
+const pendingOrphanedCompanionDeaths = new WeakMap<
+  EngineState,
+  PendingOrphanedCompanionEntry[]
+>();
 
 interface DeferredRespectsFrame {
   startIndex: number;
@@ -446,6 +541,24 @@ export function endDeferredRespectsAndFlush(
       entryExcluded,
       logsByLocation,
       honoredPairs
+    );
+  }
+
+  const orphanedEntries = pendingOrphanedCompanionDeaths.get(state) ?? [];
+  pendingOrphanedCompanionDeaths.delete(state);
+  for (const oe of orphanedEntries) {
+    const victim = state.tributes[oe.victimId];
+    if (!victim) continue;
+    const targetLogs = logsByLocation?.[oe.location] ?? logs;
+    const allies = oe.allyIds
+      .map((id) => state.tributes[id])
+      .filter((t): t is TributeState => Boolean(t && t.alive));
+    handleOrphanedCompanionsAfterOwnerDeath(
+      state,
+      victim,
+      oe.killerId ?? undefined,
+      targetLogs,
+      allies
     );
   }
 }
@@ -2301,6 +2414,40 @@ export function killTribute(
     victim.teammateIdsAtDeath = state.teams[victimTeamId].memberIds.filter(
       (id) => id !== victim.id
     );
+    // Nightlock team awareness: if a teammate dies carrying nightlock berries, living teammates
+    // automatically know those berries are poisonous nightlock!
+    if (victim.nightlockBerries > 0) {
+      for (const ally of victimAllies) {
+        if (!ally.alive) continue;
+        ally.knowsNightlock = true;
+        if (!ally.knownNightlockOwnerIds) ally.knownNightlockOwnerIds = [];
+        if (!ally.knownNightlockOwnerIds.includes(victim.id)) {
+          ally.knownNightlockOwnerIds.push(victim.id);
+        }
+      }
+    }
+  }
+  // Animal companions: during active combat (deferred respects), keep companions fighting until
+  // combat finishes; outside active combat, resolve rebonding/leaving right away.
+  if (getActiveCompanions(victim).length > 0) {
+    if ((state.respectsDeferralDepth ?? 0) > 0) {
+      const list = pendingOrphanedCompanionDeaths.get(state) ?? [];
+      list.push({
+        victimId: victim.id,
+        killerId: killerId ?? null,
+        allyIds: victimAllies.filter((a) => a.alive).map((a) => a.id),
+        location: victim.location,
+      });
+      pendingOrphanedCompanionDeaths.set(state, list);
+    } else {
+      handleOrphanedCompanionsAfterOwnerDeath(
+        state,
+        victim,
+        killerId ?? undefined,
+        logs,
+        victimAllies
+      );
+    }
   }
   const victimLoverIds =
     victim.loverIds && victim.loverIds.length > 0
@@ -3654,6 +3801,9 @@ export function addInsanityPoints(
         deathReason.killerId,
         deathReason.skipKillerInsanity
       );
+      if (deathReason.isFriendlyFire && deathReason.killerId) {
+        applyFriendlyFireDeathGrudges(state, t, deathReason.killerId);
+      }
       return;
     }
 
@@ -3870,6 +4020,7 @@ export function resolveLastInjuryDeath(
   skipKillerInsanity: boolean;
   returnLocation?: LocationId;
   returnedToArenaEvent?: boolean;
+  isFriendlyFire?: boolean;
 } {
   const tp = getPronouns(t);
 
@@ -3891,6 +4042,7 @@ export function resolveLastInjuryDeath(
         fullLogSentence: `mental anguish intensifies ${t.name}'s ${trig.woundType ?? 'wound'}, sending ${tp.obj} into fatal shock as ${tp.subj} ${v(t, 'bleeds', 'bleed')} out.`,
         killerId: trig.causedById,
         skipKillerInsanity: true,
+        isFriendlyFire: Boolean(trig.isFriendlyFire),
       };
     }
     if (trig.kind === 'poison') {
@@ -3912,6 +4064,7 @@ export function resolveLastInjuryDeath(
         fullLogSentence: `delirium and shock overwhelm ${t.name} as ${tp.poss} wound infection turns fatal.`,
         killerId: trig.causedById,
         skipKillerInsanity: true,
+        isFriendlyFire: Boolean(trig.isFriendlyFire),
       };
     }
     if (trig.kind === 'illness') {
@@ -3955,6 +4108,7 @@ export function resolveLastInjuryDeath(
         : `${t.name} bleeds out fatally from ${tp.poss} ${lastInjury.woundType ?? 'wound'}.`,
       killerId: lastInjury.causedById,
       skipKillerInsanity: false,
+      isFriendlyFire: Boolean(lastInjury.isFriendlyFire),
     };
   }
 
@@ -3980,6 +4134,7 @@ export function resolveLastInjuryDeath(
       fullLogSentence: `${t.name} succumbs to a fatal wound infection.`,
       killerId: lastInjury.causedById,
       skipKillerInsanity: true,
+      isFriendlyFire: Boolean(lastInjury.isFriendlyFire),
     };
   }
 
@@ -4182,6 +4337,9 @@ export function resolveSoleSurvivorCriticalInjury(
     resolved.killerId,
     resolved.skipKillerInsanity
   );
+  if (resolved.isFriendlyFire && resolved.killerId) {
+    applyFriendlyFireDeathGrudges(state, sole, resolved.killerId);
+  }
   return false;
 }
 
@@ -4258,6 +4416,9 @@ export function finalizePendingCriticalDeaths(
         resolved.killerId,
         resolved.skipKillerInsanity
       );
+      if (resolved.isFriendlyFire && resolved.killerId) {
+        applyFriendlyFireDeathGrudges(state, t, resolved.killerId);
+      }
     }
     return;
   }
@@ -4329,6 +4490,9 @@ export function finalizePendingCriticalDeaths(
           resolved.killerId,
           resolved.skipKillerInsanity
         );
+        if (resolved.isFriendlyFire && resolved.killerId) {
+          applyFriendlyFireDeathGrudges(state, t, resolved.killerId);
+        }
         const aliveAllies = survivingAllies.filter((a) => a.alive);
         if (aliveAllies.length > 0 && onAlliesLoot && !resolved.returnedToArenaEvent) {
           onAlliesLoot(aliveAllies, [t], targetLogs);
@@ -4359,6 +4523,9 @@ export function finalizePendingCriticalDeaths(
       resolved.killerId,
       resolved.skipKillerInsanity
     );
+    if (resolved.isFriendlyFire && resolved.killerId) {
+      applyFriendlyFireDeathGrudges(state, t, resolved.killerId);
+    }
 
     const aliveAllies = survivingAllies.filter((a) => a.alive);
     if (aliveAllies.length > 0 && onAlliesLoot && !resolved.returnedToArenaEvent) {
@@ -4527,6 +4694,9 @@ export function applyCriticalInjury(
       resolved.killerId,
       resolved.skipKillerInsanity
     );
+    if (resolved.isFriendlyFire && resolved.killerId) {
+      applyFriendlyFireDeathGrudges(state, victim, resolved.killerId);
+    }
     return false;
   }
 
@@ -4634,6 +4804,7 @@ export function applyCriticalInjury(
             isBlunt: injury.isBlunt,
             causedById: injury.causedById,
             causedByName: injury.causedByName,
+            isFriendlyFire: injury.isFriendlyFire,
           }
         : undefined;
       addInsanityPoints(
@@ -4919,6 +5090,7 @@ export function processHealingHalfDay(
                   causedByName:
                     inj.causedByName ??
                     (inj.causedById ? state.tributes[inj.causedById]?.name : undefined),
+                  isFriendlyFire: inj.isFriendlyFire,
                   phaseLabel,
                   daysRemaining: getInfectionDurationAfterHeal(t.initialStr),
                 });
@@ -4942,6 +5114,7 @@ export function processHealingHalfDay(
               causedByName:
                 inj.causedByName ??
                 (inj.causedById ? state.tributes[inj.causedById]?.name : undefined),
+              isFriendlyFire: inj.isFriendlyFire,
               phaseLabel,
               daysRemaining: getInfectionDurationAfterHeal(t.initialStr),
             });
@@ -6433,10 +6606,21 @@ export function deliverDonationPackage(
         Math.max(0.2, getEffectiveStealthProbability(rival, origT) + 0.15)
       );
       if (rollChance(stealChance)) {
+        const thiefParty =
+          rival.teamId && state.teams[rival.teamId]
+            ? getTeamMembers(state, rival.teamId).filter(
+                (m) =>
+                  m.alive &&
+                  m.location === rival.location &&
+                  !isCriticallyIncapacitated(state, m)
+              )
+            : [rival];
+        if (!thiefParty.some((m) => m.id === rival.id)) thiefParty.unshift(rival);
+
         logs.push({
           id: nextId('log'),
           category: 'sponsor',
-          text: `Spotting the silver parachute drifting down for ${origT.name}, bitter rival ${rival.name} darts out of cover, snatches ${pkg.shortLabel} mid-landing, and vanishes before ${origT.name} can reach it!`,
+          text: `Spotting the silver parachute drifting down for ${origT.name}, bitter rival ${rival.name} darts out of cover and snatches ${pkg.shortLabel} mid-landing!`,
           involvedIds: [rival.id, origT.id],
         });
         recordBadDeedCommitted(rival, `Stole ${origT.name}'s sponsor parachute`);
@@ -6452,9 +6636,80 @@ export function deliverDonationPackage(
             kind: 'pre_game_rival',
           });
         }
-        deliverDonationPackage(state, pkg, [rival], logs, phaseLabel, true);
-        // Subtle popularity bump for bold rival heist
         rival.spotlightPopularityBonus = (rival.spotlightPopularityBonus ?? 0) + 1;
+
+        const origReady = aliveParty.filter((m) => m.alive && !isCriticallyIncapacitated(state, m));
+        const victimWantsChase =
+          origReady.length > 0 &&
+          (registeredDonationTheftHandlers
+            ? registeredDonationTheftHandlers.wantsToFight(state, origReady, thiefParty)
+            : rollChance(0.55));
+
+        if (!victimWantsChase) {
+          logs.push({
+            id: nextId('log'),
+            category: 'sponsor',
+            text: `Weighing the odds against ${formatTributeNames(thiefParty)}, ${formatTributeNames(aliveParty)} ${pv(aliveParty, 'decides', 'decide')} not to risk a fight and ${pv(aliveParty, 'lets', 'let')} ${rival.name} escape with ${pkg.shortLabel}.`,
+            involvedIds: [...aliveParty.map((m) => m.id), ...thiefParty.map((m) => m.id)],
+          });
+          deliverDonationPackage(state, pkg, thiefParty, logs, phaseLabel, true);
+          return;
+        }
+
+        const effectivePhase = phaseLabel ?? `Day ${state.dayNumber}`;
+        const thiefStandsAndFights = registeredDonationTheftHandlers
+          ? registeredDonationTheftHandlers.wantsToFight(state, thiefParty, origReady)
+          : rollChance(0.45);
+
+        if (thiefStandsAndFights && registeredDonationTheftHandlers) {
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `${formatTributeNames(origReady)} ${pv(origReady, 'charges', 'charge')} after ${rival.name} to reclaim ${pkg.shortLabel}—and ${formatTributeNames(thiefParty)} ${pv(thiefParty, 'wheels', 'wheel')} around to stand and fight for the stolen drop!`,
+            involvedIds: [...origReady.map((m) => m.id), ...thiefParty.map((m) => m.id)],
+          });
+          registeredDonationTheftHandlers.resolveFight(
+            state,
+            origReady,
+            thiefParty,
+            logs,
+            effectivePhase
+          );
+          const aliveOrig = aliveParty.filter((m) => m.alive);
+          const aliveThief = thiefParty.filter((m) => m.alive);
+          if (aliveOrig.length > 0 && aliveThief.length === 0) {
+            deliverDonationPackage(state, pkg, aliveOrig, logs, phaseLabel, false);
+          } else if (aliveThief.length > 0) {
+            deliverDonationPackage(state, pkg, aliveThief, logs, phaseLabel, true);
+          }
+          return;
+        }
+
+        if (registeredDonationTheftHandlers) {
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            text: `${formatTributeNames(origReady)} ${pv(origReady, 'sprints', 'sprint')} after ${rival.name} to take back ${pkg.shortLabel}, forcing ${formatTributeNames(thiefParty)} to bolt into a desperate chase!`,
+            involvedIds: [...origReady.map((m) => m.id), ...thiefParty.map((m) => m.id)],
+          });
+          registeredDonationTheftHandlers.resolveChase(
+            state,
+            thiefParty,
+            origReady,
+            logs,
+            effectivePhase
+          );
+          const aliveOrig = aliveParty.filter((m) => m.alive);
+          const aliveThief = thiefParty.filter((m) => m.alive);
+          if (aliveThief.length > 0) {
+            deliverDonationPackage(state, pkg, aliveThief, logs, phaseLabel, true);
+          } else if (aliveOrig.length > 0) {
+            deliverDonationPackage(state, pkg, aliveOrig, logs, phaseLabel, false);
+          }
+          return;
+        }
+
+        deliverDonationPackage(state, pkg, thiefParty, logs, phaseLabel, true);
         return;
       }
     }

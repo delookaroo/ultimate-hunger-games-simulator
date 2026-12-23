@@ -1,6 +1,8 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
+  ClipboardList,
   Heart,
   Package,
   Shield,
@@ -18,6 +20,7 @@ import {
   TributeSnapshot,
 } from '../engine/types';
 import { TributeAvatar } from './TributeAvatar';
+import { TributeCardBody } from './TributeInspectorModal';
 
 interface TributeTimelineModalProps {
   tribute: TributeSnapshot | null;
@@ -58,6 +61,12 @@ export const TributeTimelineModal: React.FC<TributeTimelineModalProps> = ({
   pages,
   onClose,
 }) => {
+  const [activeTab, setActiveTab] = useState<'story' | 'stats'>('story');
+
+  useEffect(() => {
+    setActiveTab('story');
+  }, [tribute?.id]);
+
   useEffect(() => {
     if (!tribute) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -121,7 +130,7 @@ export const TributeTimelineModal: React.FC<TributeTimelineModalProps> = ({
                   id="tribute-timeline-title"
                   className="text-xl font-bold text-[#F8FAFC] truncate"
                 >
-                  {tribute.name} — Story Recap
+                  {tribute.name} — {activeTab === 'story' ? 'Story Recap' : 'End of Game Stats'}
                 </h2>
                 {isVictor ? (
                   <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#D4AF37]">
@@ -150,59 +159,93 @@ export const TributeTimelineModal: React.FC<TributeTimelineModalProps> = ({
           </button>
         </div>
 
+        {/* Tabs */}
+        <div className="px-6 pt-3 border-b border-[#2A3441] flex items-center gap-2 bg-[#131920]">
+          <button
+            type="button"
+            onClick={() => setActiveTab('story')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+              activeTab === 'story'
+                ? 'border-[#D4AF37] text-[#F8FAFC]'
+                : 'border-transparent text-[#94A3B8] hover:text-[#E2E8F0]'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            Story Recap
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('stats')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+              activeTab === 'stats'
+                ? 'border-[#D4AF37] text-[#F8FAFC]'
+                : 'border-transparent text-[#94A3B8] hover:text-[#E2E8F0]'
+            }`}
+          >
+            <ClipboardList className="w-3.5 h-3.5" />
+            End of Game Stats
+          </button>
+        </div>
+
         {/* Body */}
         <div className="p-6 overflow-y-auto space-y-5">
-          {deathRecord ? (
-            <div className="p-3.5 rounded-lg bg-[#EF4444]/10 border border-[#EF4444]/30 text-xs text-[#FECACA] flex items-start gap-2.5">
-              <Skull className="w-4 h-4 text-[#F87171] shrink-0 mt-0.5" />
-              <div>
-                <span className="font-semibold text-[#F8FAFC]">Final Fate ({deathRecord.phaseLabel}): </span>
-                {deathRecord.causeOfDeath}
-              </div>
-            </div>
-          ) : isVictor ? (
-            <div className="p-3.5 rounded-lg bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-xs text-[#FDE68A] flex items-start gap-2.5">
-              <Trophy className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
-              <div>
-                <span className="font-semibold text-[#F8FAFC]">Crowned Victor</span> — Survived the entire Hunger Games.
-              </div>
-            </div>
-          ) : null}
-
-          {phaseGroups.length === 0 ? (
-            <p className="text-sm text-[#94A3B8] py-4 text-center">
-              No major logged moments found for {tribute.name}.
-            </p>
+          {activeTab === 'stats' ? (
+            <TributeCardBody tribute={tribute} />
           ) : (
-            <div className="space-y-4">
-              {phaseGroups.map((group) => (
-                <div
-                  key={group.pageId}
-                  className="rounded-lg border border-[#2A3441] bg-[#0F1419]/70 overflow-hidden"
-                >
-                  <div className="px-4 py-2 bg-[#131920] border-b border-[#2A3441] flex items-center justify-between">
-                    <h3 className="text-xs font-bold text-[#D4AF37] uppercase tracking-wide">
-                      {group.title}
-                    </h3>
-                    <span className="text-[11px] font-mono tabular-nums text-[#64748B]">
-                      {group.entries.length} {group.entries.length === 1 ? 'event' : 'events'}
-                    </span>
-                  </div>
-                  <div className="px-4 py-2 divide-y divide-[#2A3441]/70">
-                    {group.entries.map((entry) => (
-                      <div key={entry.id} className="py-2.5 flex items-start gap-2.5">
-                        <div className="mt-0.5">
-                          <SmallCatIcon cat={entry.category} />
-                        </div>
-                        <p className="text-xs sm:text-sm text-[#E6ECF2] leading-relaxed">
-                          {entry.text}
-                        </p>
-                      </div>
-                    ))}
+            <>
+              {deathRecord ? (
+                <div className="p-3.5 rounded-lg bg-[#EF4444]/10 border border-[#EF4444]/30 text-xs text-[#FECACA] flex items-start gap-2.5">
+                  <Skull className="w-4 h-4 text-[#F87171] shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-semibold text-[#F8FAFC]">Final Fate ({deathRecord.phaseLabel}): </span>
+                    {deathRecord.causeOfDeath}
                   </div>
                 </div>
-              ))}
-            </div>
+              ) : isVictor ? (
+                <div className="p-3.5 rounded-lg bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-xs text-[#FDE68A] flex items-start gap-2.5">
+                  <Trophy className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-semibold text-[#F8FAFC]">Crowned Victor</span> — Survived the entire Hunger Games.
+                  </div>
+                </div>
+              ) : null}
+
+              {phaseGroups.length === 0 ? (
+                <p className="text-sm text-[#94A3B8] py-4 text-center">
+                  No major logged moments found for {tribute.name}.
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  {phaseGroups.map((group) => (
+                    <div
+                      key={group.pageId}
+                      className="rounded-lg border border-[#2A3441] bg-[#0F1419]/70 overflow-hidden"
+                    >
+                      <div className="px-4 py-2 bg-[#131920] border-b border-[#2A3441] flex items-center justify-between">
+                        <h3 className="text-xs font-bold text-[#D4AF37] uppercase tracking-wide">
+                          {group.title}
+                        </h3>
+                        <span className="text-[11px] font-mono tabular-nums text-[#64748B]">
+                          {group.entries.length} {group.entries.length === 1 ? 'event' : 'events'}
+                        </span>
+                      </div>
+                      <div className="px-4 py-2 divide-y divide-[#2A3441]/70">
+                        {group.entries.map((entry) => (
+                          <div key={entry.id} className="py-2.5 flex items-start gap-2.5">
+                            <div className="mt-0.5">
+                              <SmallCatIcon cat={entry.category} />
+                            </div>
+                            <p className="text-xs sm:text-sm text-[#E6ECF2] leading-relaxed">
+                              {entry.text}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>

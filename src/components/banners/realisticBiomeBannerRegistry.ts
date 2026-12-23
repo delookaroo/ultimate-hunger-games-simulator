@@ -382,7 +382,7 @@ import norseFinFenrirPackImg from '../../assets/images/norse_fin_fenrir_pack_179
 import norseFinValkyrieRavensImg from '../../assets/images/norse_fin_valkyrie_ravens_1797954832021.jpg';
 import norseFinJotunheimFreezeImg from '../../assets/images/norse_fin_jotunheim_freeze_1797954835238.jpg';
 
-// Biome #27: Lost City of Atlantis (9 / 14 — Locations 4/4, Events 5/6)
+// Biome #27: Lost City of Atlantis (14 / 14 — Locations 4/4, Events 6/6, Finals 4/4 — COMPLETE)
 import atlantisSunSpireImg from '../../assets/images/atlantis_sun_spire_1797954833120.jpg';
 import atlantisCoralGardensImg from '../../assets/images/atlantis_coral_gardens_1797954835219.jpg';
 import atlantisAqueductsImg from '../../assets/images/atlantis_aqueducts_1797954835025.jpg';
@@ -392,6 +392,14 @@ import atlantisEvJellyDriftImg from '../../assets/images/atlantis_ev_jelly_drift
 import atlantisEvOrichalcumSurgeImg from '../../assets/images/atlantis_ev_orichalcum_surge_1797958398177.jpg';
 import atlantisEvAqueductQuakeImg from '../../assets/images/atlantis_ev_aqueduct_quake_1797958396045.jpg';
 import atlantisEvDomePressureWaveImg from '../../assets/images/atlantis_ev_dome_pressure_wave_1797958398486.jpg';
+import atlantisEvMegalodonBreachImg from '../../assets/images/atlantis_ev_megalodon_breach_1797959940193.jpg';
+import atlantisFinSinkingAtlantisImg from '../../assets/images/atlantis_fin_sinking_atlantis_1797959941746.jpg';
+import atlantisFinKrakenArmadaImg from '../../assets/images/atlantis_fin_kraken_armada_1797959942290.jpg';
+import atlantisFinCrystalOverdriveImg from '../../assets/images/atlantis_fin_crystal_overdrive_1797959942145.jpg';
+import atlantisFinMantaSwarmImg from '../../assets/images/atlantis_fin_manta_swarm_1797959943688.jpg';
+
+// Biome #28: Arabian Nights Starlight Bazaar (1 / 14 — Locations 1/4)
+import arabianSultanDomeImg from '../../assets/images/arabian_sultan_dome_1797959945180.jpg';
 
 // Future Victory Banner Art Direction — Arctic Horror Station (arctic_station):
 // - Solo Human Victor: lone survivor standing in the blowing snow
@@ -786,7 +794,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_norse_myth_fin_valkyrie_ravens: { src: norseFinValkyrieRavensImg },
   mb_norse_myth_fin_jotunheim_freeze: { src: norseFinJotunheimFreezeImg },
 
-  // Lost City of Atlantis — Locations (4/4), Arena Events (5/6)
+  // Lost City of Atlantis — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
   mb_atlantis_sun_spire: { src: atlantisSunSpireImg, nightVeilClass: 'bg-[#02121C]/48' },
   mb_atlantis_coral_gardens: { src: atlantisCoralGardensImg, nightVeilClass: 'bg-[#02141C]/50' },
   mb_atlantis_aqueducts: { src: atlantisAqueductsImg, nightVeilClass: 'bg-[#03131E]/50' },
@@ -796,4 +804,12 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_atlantis_ev_orichalcum_surge: { src: atlantisEvOrichalcumSurgeImg },
   mb_atlantis_ev_aqueduct_quake: { src: atlantisEvAqueductQuakeImg },
   mb_atlantis_ev_dome_pressure_wave: { src: atlantisEvDomePressureWaveImg },
+  mb_atlantis_ev_megalodon_breach: { src: atlantisEvMegalodonBreachImg },
+  mb_atlantis_fin_sinking_atlantis: { src: atlantisFinSinkingAtlantisImg },
+  mb_atlantis_fin_kraken_armada: { src: atlantisFinKrakenArmadaImg },
+  mb_atlantis_fin_crystal_overdrive: { src: atlantisFinCrystalOverdriveImg },
+  mb_atlantis_fin_manta_swarm: { src: atlantisFinMantaSwarmImg },
+
+  // Arabian Nights Starlight Bazaar — Locations (1/4)
+  mb_arabian_nights_sultan_dome: { src: arabianSultanDomeImg, nightVeilClass: 'bg-[#0B0820]/46' },
 };

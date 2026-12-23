@@ -78,10 +78,9 @@ import {
   syncXavierTeamworkFlags,
 } from './comicSystems';
 import {
-  assignInitialSecretAgendas,
+  hasActiveCompanion,
   runDynamicDramaPhaseEvents,
   runFallenTributeBroadcastReactions,
-  triggerArenaMutationAtDayStart,
 } from './dynamicDramaEngine';
 import {
   buildBiomeMapOverlay,
@@ -220,6 +219,7 @@ import {
   resolveRandomEncounterForParty,
   resolveTeamVsTeamCombat,
   resolveTributeEncounterForParty,
+  syncAllTeamsNightlockAwareness,
   tryEvilFakeNightlockFinalTwoPersuasion,
   tryFinalTwoSpottedEncounter,
 } from './combatAndEncounters';
@@ -395,13 +395,10 @@ function spawnCornucopiaLoot(
   const biomeId = state.config.arenaThemeId ?? 'classic';
   const baseWeapons = overrides?.weapons ?? state.config.weaponSpawns;
   const baseArmors = overrides?.armors ?? state.config.armorSpawns;
-  const weaponCount =
-    biomeId === 'halo_ring' && overrides?.weapons === undefined
-      ? Math.max(baseWeapons + 8, Math.round(baseWeapons * 1.55))
-      : baseWeapons;
+  const weaponCount = baseWeapons;
   const armorCount =
     biomeId === 'halo_ring' && overrides?.armors === undefined
-      ? Math.max(baseArmors + 6, Math.round(baseArmors * 1.8))
+      ? Math.round(baseArmors * 1.5)
       : baseArmors;
   for (let i = 0; i < weaponCount; i++) {
     state.cornucopiaWeapons.push(rollCornucopiaWeapon(biomeId));
@@ -816,7 +813,6 @@ export function createInitialSimulation(
   setActiveBiomeWeaponsOnly(Boolean(resolvedConfig.biomeWeaponsOnly));
   initGodzillaEcosystem(state, Math.random);
   initArcticThingIfNeeded(state);
-  assignInitialSecretAgendas(state);
   try {
     const biomeCeremonyPage = initBiomeMechanics(
       state,
@@ -5118,16 +5114,7 @@ function handlePartyMovement(
     }
   }
 
-  const lockedDownLocs = new Set<LocationId>(
-    (state.mutatedSectors ?? [])
-      .filter((m) => m.kind === 'sector_lockdown' && state.dayNumber <= m.expiresOnDay)
-      .map((m) => m.location)
-  );
-  const openOuterLocs = (['forest', 'field', 'lake'] as LocationId[]).filter(
-    (l) => !lockedDownLocs.has(l)
-  );
-  const availableOuterPool =
-    openOuterLocs.length > 0 ? openOuterLocs : (['forest', 'field', 'lake'] as LocationId[]);
+  const availableOuterPool: LocationId[] = ['forest', 'field', 'lake'];
 
   const kaijuOccupied = new Set<LocationId>();
   if (state.config.arenaThemeId === 'godzilla_tokyo') {
@@ -5161,7 +5148,6 @@ function handlePartyMovement(
   if (
     rivalTrack &&
     !kaijuInSectorName &&
-    !lockedDownLocs.has(rivalTrack.dest) &&
     (!kaijuOccupied.has(rivalTrack.dest) || rollChance(0.18)) &&
     (proactiveRivalMove || rollChance(rivalTrack.steerChance))
   ) {
@@ -5204,7 +5190,7 @@ function handlePartyMovement(
     const movers = shuffle(sortedAble.slice(guardCount));
 
     const otherLocsForSplit = (['cornucopia', 'forest', 'field', 'lake'] as LocationId[]).filter(
-      (l) => l !== currentLoc && !lockedDownLocs.has(l)
+      (l) => l !== currentLoc
     );
     const destPool = otherLocsForSplit.length > 0 ? otherLocsForSplit : [dest];
     const squads: { members: TributeState[]; targetLoc: LocationId }[] = [];
@@ -5245,7 +5231,7 @@ function handlePartyMovement(
     const stayers = shuffledMembers.slice(0, stayCount);
     const movers = shuffledMembers.slice(stayCount);
     const otherOpenLocs = (['cornucopia', 'forest', 'field', 'lake'] as LocationId[]).filter(
-      (l) => l !== currentLoc && !lockedDownLocs.has(l)
+      (l) => l !== currentLoc
     );
     const squads: { members: TributeState[]; targetLoc: LocationId }[] = [];
     if (movers.length >= 6 && otherOpenLocs.length >= 2) {
@@ -6276,6 +6262,9 @@ function handleDayFoodHunting(
     }
 
     let huntChance = Math.min(1, (baseChance + weaponBonus) * huntTheme.scarcity.foodHuntMultiplier);
+    if (hasActiveCompanion(hunter)) {
+      huntChance = Math.min(1, huntChance + 0.16);
+    }
     if (state.config.arenaThemeId === 'halo_ring') {
       huntChance = Math.min(1, huntChance + getHaloVehicleHuntingBonus(state, [hunter]));
     }
@@ -7598,15 +7587,15 @@ export function advanceSimulation(prevState: EngineState): {
       }
     }
 
-    // Beginning of Day: trigger any Arena Mutation / Sector Lockdown BEFORE party movement and location logs
-    const lockdownEvacuatedIds = triggerArenaMutationAtDayStart(state, dayNum, introLogs);
+    // Beginning of Day: reset same-cycle Capitol highlight buffer and sync team nightlock awareness
+    state.currentCycleHighlights = [];
+    syncAllTeamsNightlockAwareness(state);
 
     // Beginning of Day: determine location changes for all parties first
     const arrivalLogsByLoc = createLocationLogBuckets(state);
     const barrierLogsByLoc = createLocationLogBuckets(state);
     for (const movingParty of shuffle(getActiveParties(state))) {
       if (state.gameOver) break;
-      if (movingParty.some((m) => lockdownEvacuatedIds.has(m.id))) continue;
       handlePartyMovement(
         state,
         movingParty,
@@ -7618,6 +7607,7 @@ export function advanceSimulation(prevState: EngineState): {
 
     const camoLogsByLoc = createLocationLogBuckets(state);
     syncSleepingSyrupAndCamouflage(state, camoLogsByLoc);
+    syncAllTeamsNightlockAwareness(state);
     syncXavierTeamworkFlags(state);
     syncGreenLanternPhaseState(state);
     syncBatmanGothamPhaseState(state);
@@ -8388,6 +8378,12 @@ export function advanceSimulation(prevState: EngineState): {
               dayLocLogsByLoc[v.location] ?? outroLogs,
               phaseLabel
             ),
+          resolveHostageAmbushCombat: (captorParty, allyParty, _hostage, locLogs) => {
+            resolveTeamVsTeamCombat(state, captorParty, allyParty, locLogs, phaseLabel, {
+              skipDefection: true,
+              skipRivalDuel: true,
+            });
+          },
         }
       );
       if (!state.gameOver) {
@@ -9046,6 +9042,7 @@ export function advanceSimulation(prevState: EngineState): {
 
   const camoLogsByLoc = createLocationLogBuckets(state);
   syncSleepingSyrupAndCamouflage(state, camoLogsByLoc);
+  syncAllTeamsNightlockAwareness(state);
 
   const actedTributeIds = new Set<string>();
   const nightMainProcessedIds = new Set<string>();
@@ -9717,6 +9714,12 @@ export function advanceSimulation(prevState: EngineState): {
             nightLocLogsByLoc[v.location] ?? outroLogs,
             phaseLabel
           ),
+        resolveHostageAmbushCombat: (captorParty, allyParty, _hostage, locLogs) => {
+          resolveTeamVsTeamCombat(state, captorParty, allyParty, locLogs, phaseLabel, {
+            skipDefection: true,
+            skipRivalDuel: true,
+          });
+        },
       }
     );
     if (!state.gameOver) {

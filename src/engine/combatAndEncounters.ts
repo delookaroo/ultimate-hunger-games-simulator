@@ -1,5 +1,6 @@
 import {
   ARMORS,
+  BondedCompanionState,
   Courage,
   CriticalInjury,
   EngineState,
@@ -23,9 +24,15 @@ import {
   resolveVendettaClashAftermath,
 } from './storylines';
 import {
+  applyCompanionCombatHit,
   evaluateEvolvingTraitsAfterCombat,
+  getActiveCompanions,
+  getCompanionCombatScore,
+  hasActiveCompanion,
   maybeTriggerSurrenderOrHostageCapture,
   maybeTriggerWeaponDisarmOrBreak,
+  recordCycleHighlight,
+  resolveDownedCompanionSpareDecision,
   tryDynamicLethalSave,
 } from './dynamicDramaEngine';
 import { recordPowerEvolutionTrigger } from './specialBiomeSystems';
@@ -93,6 +100,7 @@ import {
   recordRandomEnemyKill,
   recordTeamLeaderChange,
   recordTeamMembershipEvent,
+  registerDonationTheftHandlers,
   stealFoodAndWaterFromCamp,
   syncPendingCriticalDeath,
   syncTrapOnStatChange,
@@ -144,8 +152,11 @@ import {
 } from './monsterTamerSystem';
 import {
   applyHaloVehicleDamage,
+  collapsePartyHaloVehicleUnits,
   ensureHaloTributeState,
+  formatHaloCombatEntityName,
   getTributeHaloVehicle,
+  isTributeFightingInHaloVehicle,
   runHaloEnemyEncounterForParty,
   runHaloPrePvpSpecialExchange,
   tryClaimCornucopiaHaloVehicle,
@@ -396,27 +407,63 @@ export function getFinalTwoBadBloodReasons(
 ): string[] {
   const reasons: string[] = [];
   const checkOneWay = (holder: TributeState, other: TributeState) => {
-    if (other.killedLoverOfIds.includes(holder.id)) {
+    const hatesAgainstOther = holder.hatedTributes.filter((h) => h.targetId === other.id);
+    const combinedHateText = hatesAgainstOther.map((h) => h.reason.toLowerCase()).join(' | ');
+    const hasHateKind = (kinds: string[]) =>
+      hatesAgainstOther.some((h) => h.kind && kinds.includes(h.kind));
+
+    const firstHate = hatesAgainstOther[0];
+    if (firstHate) {
+      reasons.push(`${holder.name} holds a grudge against ${other.name} (${firstHate.reason})`);
+    }
+
+    if (
+      other.killedLoverOfIds.includes(holder.id) &&
+      !hasHateKind(['killed_lover']) &&
+      !combinedHateText.includes('partner') &&
+      !combinedHateText.includes('lover')
+    ) {
       reasons.push(`${other.name} killed ${holder.name}'s romantic partner`);
     }
-    const hate = holder.hatedTributes.find((h) => h.targetId === other.id);
-    if (hate) {
-      reasons.push(`${holder.name} holds a grudge against ${other.name} (${hate.reason})`);
-    }
+
     const allyGrudges = (holder.killedAllyGrudges ?? []).filter(
       (g) => g.killerId === other.id
     );
     if (allyGrudges.length > 0) {
-      const names = Array.from(new Set(allyGrudges.map((g) => g.allyName)));
-      reasons.push(`${other.name} murdered ${holder.name}'s former ally ${formatNameList(names)}`);
+      // Only mention murdered allies that are NOT already named in the grudge reason above!
+      const unmentionedNames = Array.from(new Set(allyGrudges.map((g) => g.allyName))).filter(
+        (allyName) => !combinedHateText.includes(allyName.toLowerCase())
+      );
+      if (unmentionedNames.length > 0) {
+        reasons.push(
+          `${other.name} murdered ${holder.name}'s former ally ${formatNameList(unmentionedNames)}`
+        );
+      }
     }
-    if (isInvolvedInAffairAgainst(holder, other.id)) {
+
+    if (
+      isInvolvedInAffairAgainst(holder, other.id) &&
+      !hasHateKind(['affair']) &&
+      !combinedHateText.includes('cheat') &&
+      !combinedHateText.includes('affair')
+    ) {
       reasons.push(`${other.name} was involved in cheating on ${holder.name}`);
     }
-    if (holder.dumpedByIds.includes(other.id)) {
+
+    if (
+      holder.dumpedByIds.includes(other.id) &&
+      !hasHateKind(['dumped']) &&
+      !combinedHateText.includes('broke up') &&
+      !combinedHateText.includes('dumped')
+    ) {
       reasons.push(`${other.name} broke up with ${holder.name}`);
     }
-    if (other.formerBetrayedIds.includes(holder.id)) {
+
+    if (
+      other.formerBetrayedIds.includes(holder.id) &&
+      !hasHateKind(['betrayal']) &&
+      !combinedHateText.includes('betray')
+    ) {
       reasons.push(`${other.name} previously betrayed ${holder.name}`);
     }
   };
@@ -1478,6 +1525,17 @@ function awardOutnumberedWinSpotlight(
       ? `${heroNames} beats outnumbered odds (${winnerInitialCount} vs ${loserInitialCount}) and ${outcomeVerbSingular}!`
       : `${heroNames} beat outnumbered odds (${winnerInitialCount} vs ${loserInitialCount}) together and ${outcomeVerbPlural}!`;
   awardCombinedSponsorSpotlight(state, livingHeroes, momentText, logs, [], outnumberedBonus);
+  for (const hero of livingHeroes) {
+    recordCycleHighlight(state, {
+      key: `outnumbered_win:${state.dayNumber}:${hero.id}:${winnerInitialCount}v${loserInitialCount}`,
+      tributeId: hero.id,
+      tributeName: hero.name,
+      kind: 'outnumbered_win',
+      summary: `defying ${winnerInitialCount}-on-${loserInitialCount} odds`,
+      rewardFunds: winnerInitialCount === 1 && loserInitialCount >= 3 ? 25 : 20,
+      dayNumber: state.dayNumber,
+    });
+  }
 }
 
 export interface ChaseSacrificeSave {
@@ -1815,6 +1873,31 @@ function distributeFoodAndWater(
   distributeHalfGallonWater(untreatedWater, false);
 }
 
+/**
+ * Synchronizes team nightlock awareness: whenever a tribute carries nightlock berries
+ * while on a team, every living teammate learns that tribute's berries are poisonous nightlock
+ * (remembered even if the team later splits or the berry holder dies).
+ */
+export function syncAllTeamsNightlockAwareness(state: EngineState): void {
+  for (const team of Object.values(state.teams)) {
+    const livingMembers = team.memberIds
+      .map((id) => state.tributes[id])
+      .filter((m): m is TributeState => Boolean(m && m.alive));
+    if (livingMembers.length < 2) continue;
+    const holders = livingMembers.filter((m) => m.nightlockBerries > 0);
+    if (holders.length === 0) continue;
+    for (const member of livingMembers) {
+      for (const holder of holders) {
+        if (holder.id === member.id) continue;
+        if (!member.knownNightlockOwnerIds) member.knownNightlockOwnerIds = [];
+        if (!member.knownNightlockOwnerIds.includes(holder.id)) {
+          member.knownNightlockOwnerIds.push(holder.id);
+        }
+      }
+    }
+  }
+}
+
 export function handleLootedNightlockBerries(
   state: EngineState,
   looters: TributeState[],
@@ -2010,6 +2093,7 @@ export function lootFullTeamCampSupplies(
   let totalPills = 0;
   let totalBerries = 0;
   let totalWaterFilters = 0;
+  const knownBerryOwnerNames: string[] = [];
 
   for (const o of campOwners) {
     totalBandages += o.bandages;
@@ -2017,6 +2101,12 @@ export function lootFullTeamCampSupplies(
     totalOintment += o.ointment ?? 0;
     totalAntibiotics += o.antibiotics ?? 0;
     totalPills += o.antipsychotics;
+    if (
+      o.nightlockBerries > 0 &&
+      livingRaiders.some((r) => r.knownNightlockOwnerIds?.includes(o.id))
+    ) {
+      knownBerryOwnerNames.push(o.name);
+    }
     totalBerries += o.nightlockBerries;
     if (o.hasWaterFilter) {
       totalWaterFilters += 1;
@@ -2050,7 +2140,11 @@ export function lootFullTeamCampSupplies(
       'camp',
       logs,
       phaseLabel,
-      { skipEatingUnrecognized: options?.skipEatingUnrecognizedNightlock }
+      {
+        skipEatingUnrecognized: options?.skipEatingUnrecognizedNightlock,
+        knownFromTeammate: knownBerryOwnerNames.length > 0,
+        teammateOwnerNames: knownBerryOwnerNames.length > 0 ? knownBerryOwnerNames : undefined,
+      }
     );
   }
 
@@ -2329,7 +2423,8 @@ export function lootDefeatedLosers(
       Boolean(
         l.teammateIdsAtDeath &&
           livingWinners.some((w) => l.teammateIdsAtDeath!.includes(w.id))
-      );
+      ) ||
+      livingWinners.some((w) => w.knownNightlockOwnerIds?.includes(l.id));
     if (wasTeammateOfLooter) {
       teammateNightlock += l.nightlockBerries;
       teammateBerryOwners.push(l.name);
@@ -3512,11 +3607,20 @@ export function resolvePendingSpares(
 }
 
 function tryConsumeCombatEnergyShield(
+  state: EngineState,
   winner: TributeState,
   loser: TributeState,
   winnerWeapon: { id: string; name: string },
   logs: LogEntry[]
 ): boolean {
+  // Halo Ring rule: Energy shields NEVER flare while a tribute is actively fighting inside a vehicle!
+  // (They only flare on foot, or during a catastrophic vehicle explosion to prevent injury / downgrade death.)
+  if (
+    state.config.arenaThemeId === 'halo_ring' &&
+    isTributeFightingInHaloVehicle(state, loser)
+  ) {
+    return false;
+  }
   const hasMjolnir = loser.armorId === 'halo_mjolnir_plate';
   const bs = loser.biomeState ?? (hasMjolnir ? ensureHaloTributeState(loser) : undefined);
   if (!bs) return false;
@@ -3732,19 +3836,28 @@ export function resolveOneOnOneExchange(
     if (
       !loserSurvivesWounded &&
       exchangeRound < 3 &&
-      tryConsumeCombatEnergyShield(winner, loser, winnerWeapon, logs)
+      tryConsumeCombatEnergyShield(state, winner, loser, winnerWeapon, logs)
     ) {
       continue;
     }
 
+  const winnerInActiveHaloVeh =
+    state.config.arenaThemeId === 'halo_ring' &&
+    isTributeFightingInHaloVehicle(state, winner);
+  const loserInActiveHaloVeh =
+    state.config.arenaThemeId === 'halo_ring' &&
+    isTributeFightingInHaloVehicle(state, loser);
+
   // Pre-build counter-wound info so it can be combined into the SAME message in logical order
-  const counterWound = winnerWounded
-    ? (() => {
-        const bp = chooseWoundBodyPart(winner);
-        const wInfo = generateWoundMessage(loser, winner, loserWeapon, bp, state.config.arenaThemeId);
-        return { bodyPart: bp, wInfo };
-      })()
-    : null;
+  // (Skip personal flesh counter-wounds when the winner is inside a sealed/armored Halo vehicle!)
+  const counterWound =
+    winnerWounded && !winnerInActiveHaloVeh
+      ? (() => {
+          const bp = chooseWoundBodyPart(winner);
+          const wInfo = generateWoundMessage(loser, winner, loserWeapon, bp, state.config.arenaThemeId);
+          return { bodyPart: bp, wInfo };
+        })()
+      : null;
 
   const activeTheme = getArenaTheme(state.config.arenaThemeId);
   const activeFinalDef = state.finalEventType
@@ -3759,48 +3872,62 @@ export function resolveOneOnOneExchange(
         state.finalEventType === 'flood');
   let loserActuallySurvivedWounded = loserSurvivesWounded;
 
-  if (!loserSurvivesWounded) {
-    const loserHaloVeh =
-      state.config.arenaThemeId === 'halo_ring'
-        ? getTributeHaloVehicle(state, loser)
-        : null;
-    if (loserHaloVeh) {
-      const dmgRes = applyHaloVehicleDamage(
-        state,
-        loserHaloVeh.instance,
-        1,
-        true,
-        `${winner.name}'s ${winnerWeapon.name}`,
-        logs,
-        () => nextId('log'),
-        (v, c, k) => {
-          killTribute(state, v, c, phaseLabel, logs, k ?? winner.id);
+  const loserHaloVeh = loserInActiveHaloVeh ? getTributeHaloVehicle(state, loser) : null;
+  if (loserHaloVeh) {
+    const winnerEntityLabel = formatHaloCombatEntityName(state, winner);
+    const dmgRes = applyHaloVehicleDamage(
+      state,
+      loserHaloVeh.instance,
+      1,
+      !loserSurvivesWounded,
+      winnerInActiveHaloVeh ? winnerEntityLabel : `${winner.name}'s ${winnerWeapon.name}`,
+      logs,
+      () => nextId('log'),
+      (v, c, k) => {
+        killTribute(state, v, c, phaseLabel, logs, k ?? winner.id);
+        deadLosersCollector.push(v);
+      },
+      (v, wDesc, isSev) => {
+        const bp = chooseWoundBodyPart(v);
+        applyCriticalInjury(
+          state,
+          v,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: isSev ? 'deep blast wound' : 'shrapnel wound',
+            bodyPart: bp,
+            daysRemaining: getWoundDuration(v.initialStr),
+            causedByName: wDesc,
+          },
+          logs,
+          phaseLabel,
+          undefined,
+          true
+        );
+        if (v.alive && isSev) {
+          pendingSpares.push({
+            loser: v,
+            winner,
+            winnerTeamIdAtFight: winner.teamId,
+            winnerPartyMemberIdsAtFight:
+              winner.teamId && state.teams[winner.teamId]
+                ? [...state.teams[winner.teamId].memberIds]
+                : [winner.id],
+            weaponId: winner.weaponId,
+          });
+        } else if (!v.alive) {
           deadLosersCollector.push(v);
-        },
-        (v, wDesc, isSev) => {
-          const bp = chooseWoundBodyPart(v);
-          applyCriticalInjury(
-            state,
-            v,
-            {
-              id: nextId('inj'),
-              kind: 'wound',
-              woundType: isSev ? 'deep blast wound' : 'shrapnel wound',
-              bodyPart: bp,
-              daysRemaining: getWoundDuration(v.initialStr),
-              causedByName: wDesc,
-            },
-            logs,
-            phaseLabel
-          );
         }
-      );
-      if (loser.alive) {
-        loserActuallySurvivedWounded = true;
-      } else if (!dmgRes.exploded) {
-        deadLosersCollector.push(loser);
       }
-    } else if (tryDynamicLethalSave(state, winner, loser, loserAllyPool, logs)) {
+    );
+    if (loser.alive) {
+      loserActuallySurvivedWounded = true;
+    } else if (!dmgRes.exploded) {
+      deadLosersCollector.push(loser);
+    }
+  } else if (!loserSurvivesWounded) {
+    if (tryDynamicLethalSave(state, winner, loser, loserAllyPool, logs)) {
       loserActuallySurvivedWounded = true;
     } else if (
       !trySelfSacrificeIntercept(
@@ -4009,7 +4136,18 @@ export function resolveOneOnOneExchange(
   // Dynamic drama combat aftermath: disarm/weapon break, surrender/hostage capture, and evolving traits
   maybeTriggerWeaponDisarmOrBreak(state, winner, loser, loser.alive, logs);
   if (loser.alive && winner.alive && phaseLabel !== 'The Bloodbath') {
-    maybeTriggerSurrenderOrHostageCapture(state, winner, loser, phaseLabel, logs);
+    const downedIdsInFight = new Set<string>(pendingSpares.map((ps) => ps.loser.id));
+    for (const m of [...(allyPoolA ?? []), ...(allyPoolB ?? [])]) {
+      if (isCriticallyIncapacitated(state, m)) downedIdsInFight.add(m.id);
+    }
+    maybeTriggerSurrenderOrHostageCapture(
+      state,
+      winner,
+      loser,
+      phaseLabel,
+      logs,
+      downedIdsInFight
+    );
   }
   evaluateEvolvingTraitsAfterCombat(state, winner, loser, !loser.alive, logs);
   recordComicClashAndNemesis(state, winner, loser, logs, () => nextId('log'));
@@ -4178,12 +4316,14 @@ export function resolveOutnumberedExchange(
         state.finalEventType === 'lizard_mutts' ||
         state.finalEventType === 'flood');
 
-  const buildOutnumberedDefenderIntro = (curN: number, majNames: string): string =>
-    pickRandom([
-      `${defender.name} is outnumbered ${curN} to 1 by ${majNames}.`,
-      `${defender.name} is ganged up on ${curN} to 1 by ${majNames}.`,
-      `${defender.name} faces ${curN}-to-1 odds against ${majNames}.`,
+  const buildOutnumberedDefenderIntro = (curN: number, majNames: string): string => {
+    const defLabel = formatHaloCombatEntityName(state, defender);
+    return pickRandom([
+      `${defLabel} is outnumbered ${curN} to 1 by ${majNames}.`,
+      `${defLabel} is ganged up on ${curN} to 1 by ${majNames}.`,
+      `${defLabel} faces ${curN}-to-1 odds against ${majNames}.`,
     ]);
+  };
 
   let outnumberedSafety = 0;
   while (
@@ -4257,13 +4397,20 @@ export function resolveOutnumberedExchange(
 
     if (
       !loserSurvivesWounded &&
-      tryConsumeCombatEnergyShield(winner, loser, winnerWeapon, logs)
+      tryConsumeCombatEnergyShield(state, winner, loser, winnerWeapon, logs)
     ) {
       continue;
     }
 
+    const winnerInActiveHaloVeh =
+      state.config.arenaThemeId === 'halo_ring' &&
+      isTributeFightingInHaloVehicle(state, winner);
+    const loserInActiveHaloVeh =
+      state.config.arenaThemeId === 'halo_ring' &&
+      isTributeFightingInHaloVehicle(state, loser);
+
     const aliveMajorityNow = remainingMajority.filter((m) => m.alive);
-    const woundedTarget = winnerWounded
+    const rawWoundedTarget = winnerWounded
       ? attackerWins
         ? aliveMajorityNow.length > 0
           ? pickRandom(aliveMajorityNow)
@@ -4272,6 +4419,14 @@ export function resolveOutnumberedExchange(
         ? winner
         : null
       : null;
+    const woundedTarget =
+      rawWoundedTarget &&
+      !(
+        state.config.arenaThemeId === 'halo_ring' &&
+        isTributeFightingInHaloVehicle(state, rawWoundedTarget)
+      )
+        ? rawWoundedTarget
+        : null;
 
     const counterWound = woundedTarget
       ? (() => {
@@ -4300,7 +4455,68 @@ export function resolveOutnumberedExchange(
           );
 
     let savedBySacrifice = false;
-    if (!loserSurvivesWounded) {
+    const loserHaloVeh = loserInActiveHaloVeh ? getTributeHaloVehicle(state, loser) : null;
+    if (loserHaloVeh) {
+      const sourceLabel = attackerWins
+        ? curN > 1
+          ? `${majNames} (${curN}v1)`
+          : winnerInActiveHaloVeh
+          ? formatHaloCombatEntityName(state, winner)
+          : `${winner.name}'s ${winnerWeapon.name}`
+        : winnerInActiveHaloVeh
+        ? formatHaloCombatEntityName(state, winner)
+        : `${winner.name}'s ${winnerWeapon.name}`;
+      const dmgRes = applyHaloVehicleDamage(
+        state,
+        loserHaloVeh.instance,
+        1,
+        !loserSurvivesWounded,
+        sourceLabel,
+        logs,
+        () => nextId('log'),
+        (v, c, k) => {
+          killTribute(state, v, c, phaseLabel, logs, k ?? winner.id);
+          deadLosersCollector.push(v);
+        },
+        (v, wDesc, isSev) => {
+          const bp = chooseWoundBodyPart(v);
+          applyCriticalInjury(
+            state,
+            v,
+            {
+              id: nextId('inj'),
+              kind: 'wound',
+              woundType: isSev ? 'deep blast wound' : 'shrapnel wound',
+              bodyPart: bp,
+              daysRemaining: getWoundDuration(v.initialStr),
+              causedByName: wDesc,
+            },
+            logs,
+            phaseLabel,
+            undefined,
+            true
+          );
+          if (v.alive && isSev) {
+            pendingSpares.push({
+              loser: v,
+              winner,
+              winnerTeamIdAtFight: winner.teamId,
+              winnerPartyMemberIdsAtFight:
+                winner.teamId && state.teams[winner.teamId]
+                  ? [...state.teams[winner.teamId].memberIds]
+                  : [winner.id],
+              weaponId: winner.weaponId,
+            });
+          } else if (!v.alive) {
+            deadLosersCollector.push(v);
+          }
+        }
+      );
+      if (!dmgRes.exploded && !dmgRes.ejectedToFoot && !attackerWins) {
+        // Vehicle on majority side stayed operational -> keep it in remainingMajority
+        savedBySacrifice = true;
+      }
+    } else if (!loserSurvivesWounded) {
       const loserAllies = attackerWins ? undefined : remainingMajority;
       if (
         !trySelfSacrificeIntercept(
@@ -4572,6 +4788,7 @@ export function resolveOutnumberedExchange(
               daysRemaining: getWoundDuration(allyVictim.initialStr),
               causedById: m.id,
               causedByName: m.name,
+              isFriendlyFire: true,
             },
             logs,
             phaseLabel
@@ -4737,7 +4954,12 @@ function resolveThreeWayChaoticFight(
     roundNum += 1;
 
     // Build hatred-prioritized cross-side 1v1 pairs, then assign excess to ally fights
-    const allFighters = activeSides.flatMap((s) =>
+    // (In Halo Ring, multi-crew vehicles fight as 1 unified combat entity!)
+    const collapsedSides = activeSides.map((s) => ({
+      id: s.id,
+      active: collapsePartyHaloVehicleUnits(state, s.active),
+    }));
+    const allFighters = collapsedSides.flatMap((s) =>
       s.active.map((t) => ({ sideId: s.id, t }))
     );
     const usedIds = new Set<string>();
@@ -4778,7 +5000,7 @@ function resolveThreeWayChaoticFight(
     }
 
     // Remaining cross-side 1v1 pairs
-    const remBySide = activeSides
+    const remBySide = collapsedSides
       .map((s) => ({
         sideId: s.id,
         free: shuffle(s.active.filter((t) => !usedIds.has(t.id))),
@@ -5344,40 +5566,6 @@ export function resolveTeamVsTeamCombat(
   const pendingSpares: PendingSpareDecision[] = [];
   let sideAWork = [...partyA];
   let sideBWork = [...partyB];
-
-  // Halo Ring: Pre-clash single-use Splash Grenades (with friendly-fire risk in one-sided fights) & EMP/Vehicle Hijacks!
-  if (state.config.arenaThemeId === 'halo_ring') {
-    runHaloPrePvpSpecialExchange(
-      state,
-      sideAWork,
-      sideBWork,
-      logs,
-      () => nextId('log'),
-      (v, c, k) => killTribute(state, v, c, phaseLabel, logs, k ?? undefined),
-      (v, wDesc, isSev) => {
-        const bp = chooseWoundBodyPart(v);
-        applyCriticalInjury(
-          state,
-          v,
-          {
-            id: nextId('inj'),
-            kind: 'wound',
-            woundType: isSev ? 'severe blast wound' : 'shrapnel wound',
-            bodyPart: bp,
-            daysRemaining: getWoundDuration(v.initialStr),
-            causedByName: wDesc,
-          },
-          logs,
-          phaseLabel
-        );
-      }
-    );
-    sideAWork = sideAWork.filter((m) => m.alive);
-    sideBWork = sideBWork.filter((m) => m.alive);
-    if (sideAWork.length === 0 || sideBWork.length === 0 || state.gameOver) {
-      return;
-    }
-  }
 
   // Urban Ruins: Rigged Stairwell Tripwire actively springs on ambushing enemies pre-combat!
   if (state.config.arenaThemeId === 'ruins') {
@@ -6070,12 +6258,48 @@ export function resolveTeamVsTeamCombat(
     }
   }
 
+  // Halo Ring: Opening Splash Grenades & EMP/Vehicle Hijacks run AFTER fight-start / vendetta / duel announcements!
+  if (state.config.arenaThemeId === 'halo_ring' && activeA.length > 0 && activeB.length > 0) {
+    runHaloPrePvpSpecialExchange(
+      state,
+      activeA,
+      activeB,
+      logs,
+      () => nextId('log'),
+      (v, c, k) => killTribute(state, v, c, phaseLabel, logs, k ?? undefined),
+      (v, wDesc, isSev) => {
+        const bp = chooseWoundBodyPart(v);
+        applyCriticalInjury(
+          state,
+          v,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: isSev ? 'severe blast wound' : 'shrapnel wound',
+            bodyPart: bp,
+            daysRemaining: getWoundDuration(v.initialStr),
+            causedByName: wDesc,
+          },
+          logs,
+          phaseLabel
+        );
+      }
+    );
+    sideAWork = sideAWork.filter((m) => m.alive);
+    sideBWork = sideBWork.filter((m) => m.alive);
+    activeA = sideAWork.filter((t) => t.alive && !isWoundedDown(t));
+    activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
+    if (activeA.length === 0 || activeB.length === 0 || state.gameOver) {
+      return;
+    }
+  }
+
   const buildTeamRoundMatchups = (
     sideA: TributeState[],
     sideB: TributeState[]
   ): { aGroup: TributeState[]; bGroup: TributeState[] }[] => {
-    const aPool = shuffle(sideA);
-    const bPool = shuffle(sideB);
+    const aPool = shuffle(collapsePartyHaloVehicleUnits(state, sideA));
+    const bPool = shuffle(collapsePartyHaloVehicleUnits(state, sideB));
     const usedA = new Set<string>();
     const usedB = new Set<string>();
     const basePairs: { a: TributeState; b: TributeState }[] = [];
@@ -6172,50 +6396,263 @@ export function resolveTeamVsTeamCombat(
     !options?.disableMidFightReeval &&
     !state.finalEventOccurred;
 
-  let teamCombatSafety = 0;
-  while (activeA.length > 0 && activeB.length > 0 && teamCombatSafety < 60) {
-    teamCombatSafety += 1;
-    const matchups = buildTeamRoundMatchups(activeA, activeB);
+  const getFightingCompanions = (
+    sideMembers: TributeState[]
+  ): { owner: TributeState; comp: BondedCompanionState }[] => {
+    const list: { owner: TributeState; comp: BondedCompanionState }[] = [];
+    for (const m of sideMembers) {
+      for (const comp of getActiveCompanions(m)) {
+        if (comp.active && !comp.downed) {
+          list.push({ owner: m, comp });
+        }
+      }
+    }
+    return list;
+  };
+  const downedCompanionsInFight: {
+    side: 'A' | 'B';
+    owner: TributeState;
+    comp: BondedCompanionState;
+  }[] = [];
 
-    for (const m of matchups) {
-      const sideALive = m.aGroup.filter((t) => t.alive && !isWoundedDown(t));
-      const sideBLive = m.bGroup.filter((t) => t.alive && !isWoundedDown(t));
-      if (sideALive.length === 0 || sideBLive.length === 0) continue;
-      if (sideALive.length === 1 && sideBLive.length === 1) {
-        resolveOneOnOneExchange(
-          state,
-          sideALive[0],
-          sideBLive[0],
-          logs,
-          phaseLabel,
-          pendingSpares,
-          [],
-          activeA,
-          activeB
-        );
-      } else if (sideALive.length > 1 && sideBLive.length === 1) {
-        resolveOutnumberedExchange(
-          state,
-          sideALive,
-          sideBLive[0],
-          logs,
-          phaseLabel,
-          pendingSpares,
-          []
-        );
-      } else if (sideBLive.length > 1 && sideALive.length === 1) {
-        resolveOutnumberedExchange(
-          state,
-          sideBLive,
-          sideALive[0],
-          logs,
-          phaseLabel,
-          pendingSpares,
-          []
-        );
+  const runCompanionCombatStep = (
+    ownSide: 'A' | 'B',
+    ownMembers: TributeState[],
+    ownHumans: TributeState[],
+    oppMembers: TributeState[],
+    oppHumans: TributeState[]
+  ) => {
+    const ownComps = getFightingCompanions(ownMembers);
+    if (ownComps.length === 0) return;
+
+    for (const { owner, comp } of ownComps) {
+      if (!comp.active || comp.downed) continue;
+      const liveOppHumans = oppHumans.filter((t) => t.alive && !isWoundedDown(t));
+      const liveOppComps = getFightingCompanions(oppMembers);
+      if (liveOppHumans.length === 0 && liveOppComps.length === 0) break;
+
+      const compScore = getCompanionCombatScore(comp);
+
+      if (liveOppHumans.length > 0) {
+        const target = pickRandom(liveOppHumans);
+        const enemyScore = Math.max(1, getCombatScore(target));
+        // Enemies prioritize human combatants first while humans remain standing;
+        // once a companion's human allies are all down/dead, enemies focus directly on the companion!
+        const enemyFocusesCompanion =
+          ownHumans.filter((h) => h.alive && !isWoundedDown(h)).length === 0 ||
+          rollChance(0.22);
+
+        if (!enemyFocusesCompanion) {
+          // Flanking/harassing attack while enemy is busy with human fighters
+          const flankHitChance = Math.min(0.45, Math.max(0.14, compScore / (compScore + enemyScore + 4)));
+          if (rollChance(flankHitChance)) {
+            const bp = chooseWoundBodyPart(target);
+            const woundType = comp.needsFood === false ? 'shock burn' : 'deep bite';
+            logs.push({
+              id: nextId('log'),
+              category: 'combat',
+              text: `${owner.name}'s ${comp.species} ${comp.name} darts past ${target.name}'s guard and inflicts a ${woundType} on ${target.name}'s ${bp}!`,
+              involvedIds: [owner.id, target.id],
+            });
+            applyCriticalInjury(
+              state,
+              target,
+              {
+                id: nextId('inj'),
+                kind: 'wound',
+                bodyPart: bp,
+                woundType,
+                isBandaged: false,
+                halfDaysUnbandaged: 0,
+                daysRemaining: getWoundDuration(target.initialStr),
+                causedById: owner.alive ? owner.id : undefined,
+                causedByName: `${owner.name}'s ${comp.species} ${comp.name}`,
+              },
+              logs,
+              phaseLabel
+            );
+            if (!target.alive && owner.alive) {
+              recordCycleHighlight(state, {
+                key: `companion_heroics:${state.dayNumber}:${owner.id}:${target.id}`,
+                tributeId: owner.id,
+                tributeName: owner.name,
+                kind: 'companion_heroics',
+                summary: `watching ${comp.name} (${comp.species}) take down ${target.name}`,
+                rewardFunds: 15,
+                dayNumber: state.dayNumber,
+              });
+            }
+          }
+          continue;
+        }
+
+        // Direct clash between companion (score 4 or 3) and enemy tribute
+        const compWinProb = compScore / (compScore + enemyScore);
+        if (rollChance(compWinProb)) {
+          const isLethal = target.criticalInjuries.length >= 2 || rollChance(0.22);
+          if (isLethal) {
+            logs.push({
+              id: nextId('log'),
+              category: 'combat',
+              text: `${owner.name}'s ${comp.species} ${comp.name} lunges fiercely and brings down ${target.name}${!owner.alive ? ` even after ${owner.name} fell` : ''}!`,
+              involvedIds: [owner.id, target.id],
+            });
+            killTribute(
+              state,
+              target,
+              `killed in battle by ${owner.name}'s ${comp.species} ${comp.name}`,
+              phaseLabel,
+              logs,
+              owner.alive ? owner.id : undefined
+            );
+            if (owner.alive) {
+              recordCycleHighlight(state, {
+                key: `companion_heroics:${state.dayNumber}:${owner.id}:${target.id}`,
+                tributeId: owner.id,
+                tributeName: owner.name,
+                kind: 'companion_heroics',
+                summary: `fighting beside ${comp.name} (${comp.species}) to defeat ${target.name}`,
+                rewardFunds: 15,
+                dayNumber: state.dayNumber,
+              });
+            }
+          } else {
+            const bp = chooseWoundBodyPart(target);
+            const woundType = comp.needsFood === false ? 'scorch lash' : 'vicious maul wound';
+            logs.push({
+              id: nextId('log'),
+              category: 'combat',
+              text: `${owner.name}'s ${comp.species} ${comp.name} clashes head-on with ${target.name}, tearing a ${woundType} across ${target.name}'s ${bp}!`,
+              involvedIds: [owner.id, target.id],
+            });
+            applyCriticalInjury(
+              state,
+              target,
+              {
+                id: nextId('inj'),
+                kind: 'wound',
+                bodyPart: bp,
+                woundType,
+                isBandaged: false,
+                halfDaysUnbandaged: 0,
+                daysRemaining: getWoundDuration(target.initialStr),
+                causedById: owner.alive ? owner.id : undefined,
+                causedByName: `${owner.name}'s ${comp.species} ${comp.name}`,
+              },
+              logs,
+              phaseLabel
+            );
+          }
+        } else {
+          // Enemy defeats companion in clash -> instant kill or critical wound/downed
+          const isInstantKill = rollChance(enemyScore >= 8 ? 0.5 : 0.32);
+          const hitRes = applyCompanionCombatHit(
+            owner,
+            comp,
+            target,
+            isInstantKill,
+            logs,
+            WEAPONS[target.weaponId]?.damageType === 'blunt' ? 'blunt fracture' : 'deep gash'
+          );
+          if (hitRes.downed && comp.active) {
+            downedCompanionsInFight.push({ side: ownSide, owner, comp });
+          }
+        }
+      } else if (liveOppComps.length > 0) {
+        // Companion vs companion clash when no humans remain on the enemy side
+        const oppEntry = pickRandom(liveOppComps);
+        const oppScore = getCompanionCombatScore(oppEntry.comp);
+        if (rollChance(compScore / (compScore + oppScore))) {
+          const hitRes = applyCompanionCombatHit(
+            oppEntry.owner,
+            oppEntry.comp,
+            owner,
+            rollChance(0.35),
+            logs,
+            'claw wound'
+          );
+          if (hitRes.downed && oppEntry.comp.active) {
+            downedCompanionsInFight.push({
+              side: ownSide === 'A' ? 'B' : 'A',
+              owner: oppEntry.owner,
+              comp: oppEntry.comp,
+            });
+          }
+        } else {
+          const hitRes = applyCompanionCombatHit(
+            owner,
+            comp,
+            oppEntry.owner,
+            rollChance(0.35),
+            logs,
+            'claw wound'
+          );
+          if (hitRes.downed && comp.active) {
+            downedCompanionsInFight.push({ side: ownSide, owner, comp });
+          }
+        }
+      }
+    }
+  };
+
+  let teamCombatSafety = 0;
+  while (
+    (activeA.length > 0 || getFightingCompanions(sideAWork).length > 0) &&
+    (activeB.length > 0 || getFightingCompanions(sideBWork).length > 0) &&
+    teamCombatSafety < 60
+  ) {
+    teamCombatSafety += 1;
+    if (activeA.length > 0 && activeB.length > 0) {
+      const matchups = buildTeamRoundMatchups(activeA, activeB);
+
+      for (const m of matchups) {
+        const sideALive = m.aGroup.filter((t) => t.alive && !isWoundedDown(t));
+        const sideBLive = m.bGroup.filter((t) => t.alive && !isWoundedDown(t));
+        if (sideALive.length === 0 || sideBLive.length === 0) continue;
+        if (sideALive.length === 1 && sideBLive.length === 1) {
+          resolveOneOnOneExchange(
+            state,
+            sideALive[0],
+            sideBLive[0],
+            logs,
+            phaseLabel,
+            pendingSpares,
+            [],
+            activeA,
+            activeB
+          );
+        } else if (sideALive.length > 1 && sideBLive.length === 1) {
+          resolveOutnumberedExchange(
+            state,
+            sideALive,
+            sideBLive[0],
+            logs,
+            phaseLabel,
+            pendingSpares,
+            []
+          );
+        } else if (sideBLive.length > 1 && sideALive.length === 1) {
+          resolveOutnumberedExchange(
+            state,
+            sideBLive,
+            sideALive[0],
+            logs,
+            phaseLabel,
+            pendingSpares,
+            []
+          );
+        }
       }
     }
 
+    activeA = sideAWork.filter((t) => t.alive && !isWoundedDown(t));
+    activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
+
+    // Animal companions fight as allies (and keep fighting even if their owner falls!)
+    runCompanionCombatStep('A', sideAWork, activeA, sideBWork, activeB);
+    activeA = sideAWork.filter((t) => t.alive && !isWoundedDown(t));
+    activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
+    runCompanionCombatStep('B', sideBWork, activeB, sideAWork, activeA);
     activeA = sideAWork.filter((t) => t.alive && !isWoundedDown(t));
     activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
 
@@ -6514,6 +6951,27 @@ export function resolveTeamVsTeamCombat(
     };
     resolvePendingSpares(state, pendingSpares, survivingSet, logs, phaseLabel, undefined, lootOpts);
 
+    // Resolve downed animal companions after combat (winning leader decides whether to spare or kill losing side's downed companions)
+    const winningHumanLeader = aWon
+      ? getPartyLeader(state, activeA)
+      : bWon
+      ? getPartyLeader(state, activeB)
+      : null;
+    for (const dc of downedCompanionsInFight) {
+      if (!dc.comp.active || !dc.comp.downed) continue;
+      const onLosingSide = (aWon && dc.side === 'B') || (bWon && dc.side === 'A');
+      if (onLosingSide && winningHumanLeader && winningHumanLeader.alive) {
+        resolveDownedCompanionSpareDecision(winningHumanLeader, dc.owner, dc.comp, logs);
+      } else {
+        dc.comp.downed = false;
+      }
+    }
+    for (const m of [...sideAWork, ...sideBWork]) {
+      for (const comp of getActiveCompanions(m)) {
+        if (comp.downed) comp.downed = false;
+      }
+    }
+
     // Loot defeated enemies AND any fallen allies from the winning team!
     const deadFromA = sideAWork.filter((t) => !t.alive && aliveAtStartIds.has(t.id));
     const deadFromB = sideBWork.filter((t) => !t.alive && aliveAtStartIds.has(t.id));
@@ -6604,6 +7062,49 @@ export function resolveTeamVsTeamCombat(
     logs,
     phaseLabel
   );
+  // Record same-cycle Capitol highlights for vendetta kills & clutch wounded survivals
+  if (vendettaCtx) {
+    const rA = vendettaCtx.rivalA;
+    const rB = vendettaCtx.rivalB;
+    if (rA.alive && !rB.alive && rB.killedById === rA.id) {
+      recordCycleHighlight(state, {
+        key: `vendetta_kill:${state.dayNumber}:${rA.id}:${rB.id}`,
+        tributeId: rA.id,
+        tributeName: rA.name,
+        kind: 'vendetta_kill',
+        summary: `settling a bitter vendetta by eliminating ${rB.name}`,
+        rewardFunds: 15,
+        dayNumber: state.dayNumber,
+        phaseLabel,
+      });
+    } else if (rB.alive && !rA.alive && rA.killedById === rB.id) {
+      recordCycleHighlight(state, {
+        key: `vendetta_kill:${state.dayNumber}:${rB.id}:${rA.id}`,
+        tributeId: rB.id,
+        tributeName: rB.name,
+        kind: 'vendetta_kill',
+        summary: `settling a bitter vendetta by eliminating ${rA.name}`,
+        rewardFunds: 15,
+        dayNumber: state.dayNumber,
+        phaseLabel,
+      });
+    }
+  }
+  const victoriousSideForHighlight = aWon ? activeA : bWon ? activeB : [];
+  for (const w of victoriousSideForHighlight) {
+    if (w.alive && w.criticalInjuries.length >= 2) {
+      recordCycleHighlight(state, {
+        key: `clutch_survival:${state.dayNumber}:${w.id}`,
+        tributeId: w.id,
+        tributeName: w.name,
+        kind: 'clutch_survival',
+        summary: `fighting through ${w.criticalInjuries.length} critical injuries to emerge victorious`,
+        rewardFunds: 10,
+        dayNumber: state.dayNumber,
+        phaseLabel,
+      });
+    }
+  }
   // Romantic Couple Spotlight: +2 popularity for both partners when they fight on the same side and both survive,
   // only when their side had equal or fewer numbers than their opponents.
   const spottedCoupleKeys = new Set<string>();
@@ -6705,7 +7206,7 @@ export function resolveChaoticFight(
   };
 
   while (hasMultipleParties(roundParticipants) && roundNum <= 60) {
-    const remaining = shuffle(roundParticipants);
+    const remaining = shuffle(collapsePartyHaloVehicleUnits(state, roundParticipants));
     const pairedIds = new Set<string>();
     const activeFights: {
       sideA: TributeState[];
@@ -7040,8 +7541,12 @@ function resolveGroupEngagementRound(
   deadLosers: TributeState[],
   isWoundedDown: (t: TributeState) => boolean
 ): void {
-  const aliveA = shuffle(sideA.filter((t) => t.alive && !isWoundedDown(t)));
-  const aliveB = shuffle(sideB.filter((t) => t.alive && !isWoundedDown(t)));
+  const aliveA = shuffle(
+    collapsePartyHaloVehicleUnits(state, sideA.filter((t) => t.alive && !isWoundedDown(t)))
+  );
+  const aliveB = shuffle(
+    collapsePartyHaloVehicleUnits(state, sideB.filter((t) => t.alive && !isWoundedDown(t)))
+  );
   if (aliveA.length === 0 || aliveB.length === 0) return;
 
   const pairsCount = Math.min(aliveA.length, aliveB.length);
@@ -8868,7 +9373,11 @@ export function preRollRandomEncounter(
   const avgKarmaLuck = Math.round(
     party.reduce((sum, p) => sum + getKarmaLuckScore(p), 0) / party.length
   );
-  const goodChance = Math.max(0, Math.min(0.8, 0.2 + avgKarmaLuck * 0.15));
+  const companionEncounterBonus = party.some((p) => hasActiveCompanion(p)) ? 0.16 : 0;
+  const goodChance = Math.max(
+    0,
+    Math.min(0.9, 0.2 + avgKarmaLuck * 0.15 + companionEncounterBonus)
+  );
   const isGood = state.isBloodMoon ? false : rollChance(goodChance);
 
   if (isGood) {
@@ -13256,13 +13765,19 @@ export function resolveRandomEncounterForParty(
             });
 
             if (stolenBerries > 0) {
+              const knownOwners = liveSleepers
+                .filter((s) => liveRaiders.some((r) => r.knownNightlockOwnerIds?.includes(s.id)))
+                .map((s) => s.name);
               handleLootedNightlockBerries(
                 state,
                 liveRaiders,
                 stolenBerries,
                 'camp',
                 logs,
-                phaseLabel
+                phaseLabel,
+                knownOwners.length > 0
+                  ? { knownFromTeammate: true, teammateOwnerNames: knownOwners }
+                  : undefined
               );
             }
             avoidTargetIds = liveSleepers.map((s) => s.id);
@@ -13330,13 +13845,19 @@ export function resolveRandomEncounterForParty(
         });
 
         if (stolenBerries > 0) {
+          const knownOwners = allOwners
+            .filter((o) => activeParty.some((r) => r.knownNightlockOwnerIds?.includes(o.id)))
+            .map((o) => o.name);
           handleLootedNightlockBerries(
             state,
             activeParty,
             stolenBerries,
             'camp',
             logs,
-            phaseLabel
+            phaseLabel,
+            knownOwners.length > 0
+              ? { knownFromTeammate: true, teammateOwnerNames: knownOwners }
+              : undefined
           );
         }
       }
@@ -14221,13 +14742,41 @@ export function resolveTributeEncounterForParty(
 
   if (!foundParty) {
     const rivalBoost = getRivalEncounterBoost(state, livingParty, otherPartiesInArea);
+    // Booby-trap encounter boost: setting off a trap increases odds of crossing paths with the setter or their team!
+    let trapEncounterBonus = 0;
+    const livingIdSet = new Set(livingParty.map((p) => p.id));
+    const livingTeamIds = new Set(
+      livingParty.map((p) => p.teamId).filter((id): id is string => Boolean(id))
+    );
+    for (let idx = 0; idx < otherPartiesInArea.length; idx++) {
+      const other = otherPartiesInArea[idx];
+      const otherIds = new Set(other.map((o) => o.id));
+      const otherTeamIds = new Set(
+        other.map((o) => o.teamId).filter((id): id is string => Boolean(id))
+      );
+      const aTriggeredB = livingParty.some(
+        (p) =>
+          (p.triggeredTrapByOwnerIds ?? []).some((id) => otherIds.has(id)) ||
+          (p.triggeredTrapByTeamIds ?? []).some((tid) => otherTeamIds.has(tid))
+      );
+      const bTriggeredA = other.some(
+        (o) =>
+          (o.triggeredTrapByOwnerIds ?? []).some((id) => livingIdSet.has(id)) ||
+          (o.triggeredTrapByTeamIds ?? []).some((tid) => livingTeamIds.has(tid))
+      );
+      if (aTriggeredB || bTriggeredA) {
+        trapEncounterBonus = 0.25;
+        rivalBoost.rivalPartyIndices.add(idx);
+      }
+    }
     const baseEncounterProb = Math.min(
       1,
       (state.config.tributeEncounterChance / 100) * (state.isBloodMoon ? 2 : 1)
     );
+    const totalBonus = rivalBoost.bonusEncounterChance + trapEncounterBonus;
     const tributeEncounterProb =
-      rivalBoost.bonusEncounterChance > 0
-        ? Math.min(0.95, baseEncounterProb + rivalBoost.bonusEncounterChance)
+      totalBonus > 0
+        ? Math.min(0.95, baseEncounterProb + totalBonus)
         : baseEncounterProb;
     let effectiveEncounterOpts = encounterOpts;
     if (rivalBoost.rivalPartyIndices.size > 0) {
@@ -14249,6 +14798,29 @@ export function resolveTributeEncounterForParty(
       effectiveEncounterOpts,
       actorCamoMultiplier
     );
+    // Clear matched trap-encounter flags once the two parties actually cross paths
+    if (foundParty) {
+      const fIds = new Set(foundParty.map((f) => f.id));
+      const fTeams = new Set(
+        foundParty.map((f) => f.teamId).filter((id): id is string => Boolean(id))
+      );
+      for (const p of livingParty) {
+        if (p.triggeredTrapByOwnerIds) {
+          p.triggeredTrapByOwnerIds = p.triggeredTrapByOwnerIds.filter((id) => !fIds.has(id));
+        }
+        if (p.triggeredTrapByTeamIds) {
+          p.triggeredTrapByTeamIds = p.triggeredTrapByTeamIds.filter((tid) => !fTeams.has(tid));
+        }
+      }
+      for (const f of foundParty) {
+        if (f.triggeredTrapByOwnerIds) {
+          f.triggeredTrapByOwnerIds = f.triggeredTrapByOwnerIds.filter((id) => !livingIdSet.has(id));
+        }
+        if (f.triggeredTrapByTeamIds) {
+          f.triggeredTrapByTeamIds = f.triggeredTrapByTeamIds.filter((tid) => !livingTeamIds.has(tid));
+        }
+      }
+    }
   }
 
   let trackerJackersUsedInAmbush = false;
@@ -14965,7 +15537,159 @@ export function resolveTributeEncounterForParty(
             }
           }
 
-          if (sneakOk) {
+          const useEnvironmentalAmbush =
+            !state.finalEventOccurred &&
+            livingParty.some((p) => p.int >= 0 || p.dex >= 1) &&
+            rollChance(0.35);
+
+          if (useEnvironmentalAmbush) {
+            const pNames = formatTributeNames(livingParty);
+            const fNames = formatTributeNames(foundParty);
+            const envMethod = pickRandom([
+              {
+                setup: 'dislodge a heavy boulder slide onto',
+                strike: 'unleashes a thundering boulder slide right onto',
+                cause: 'crushed in a triggered rockslide ambush',
+                woundType: 'crushed ribs from falling rock',
+                isBlunt: true,
+              },
+              {
+                setup: 'ignite a dry brushfire ring around',
+                strike: 'ignites a sudden wall of dry brushfire right around',
+                cause: 'incinerated in a triggered brushfire ambush',
+                woundType: 'severe flash burns',
+                isBlunt: false,
+              },
+              {
+                setup: 'drop a deadfall timber overhang onto',
+                strike: 'cuts loose a rigged deadfall timber overhang directly onto',
+                cause: 'killed in a collapsing deadfall ambush',
+                woundType: 'crushing impact trauma',
+                isBlunt: true,
+              },
+            ]);
+            if (sneakOk) {
+              beginDeferredRespects(state);
+              try {
+                const leadAmb = getPartyLeader(state, livingParty);
+                const bestInt = Math.max(...livingParty.map((p) => p.int));
+                const killedVictims: TributeState[] = [];
+                const injuredVictims: TributeState[] = [];
+                for (const vic of foundParty) {
+                  const killProb = Math.min(
+                    0.55,
+                    Math.max(0.22, 0.34 + bestInt * 0.04 - vic.dex * 0.03)
+                  );
+                  if (rollChance(killProb)) {
+                    killedVictims.push(vic);
+                  } else {
+                    injuredVictims.push(vic);
+                  }
+                }
+                const outcomeParts: string[] = [];
+                if (killedVictims.length > 0) {
+                  outcomeParts.push(`killing ${formatTributeNames(killedVictims)} outright`);
+                }
+                if (injuredVictims.length > 0) {
+                  outcomeParts.push(`critically injuring ${formatTributeNames(injuredVictims)}`);
+                }
+                logs.push({
+                  id: nextId('log'),
+                  category: 'combat',
+                  text: `ENVIRONMENTAL AMBUSH! Staying unseen, ${pNames} ${pv(livingParty, envMethod.strike, envMethod.strike.replace(/s\b/, ''))} ${fNames}, ${outcomeParts.join(' and ')}!`,
+                  involvedIds: [...livingParty.map((p) => p.id), ...foundParty.map((f) => f.id)],
+                });
+                for (const vic of killedVictims) {
+                  killTribute(
+                    state,
+                    vic,
+                    `${envMethod.cause} set by ${pNames}`,
+                    phaseLabel,
+                    logs,
+                    leadAmb.id
+                  );
+                }
+                for (const vic of injuredVictims) {
+                  if (!vic.alive) continue;
+                  applyCriticalInjury(
+                    state,
+                    vic,
+                    {
+                      id: nextId('inj'),
+                      kind: 'wound',
+                      bodyPart: chooseWoundBodyPart(vic),
+                      woundType: envMethod.woundType,
+                      isBlunt: envMethod.isBlunt,
+                      isBandaged: false,
+                      halfDaysUnbandaged: 0,
+                      daysRemaining: getWoundDuration(vic.initialStr),
+                      causedById: leadAmb.id,
+                      causedByName: leadAmb.name,
+                    },
+                    logs,
+                    phaseLabel
+                  );
+                  if (!vic.alive && !killedVictims.includes(vic)) {
+                    killedVictims.push(vic);
+                  }
+                }
+                if (killedVictims.length > 0 && leadAmb.alive) {
+                  recordCycleHighlight(state, {
+                    key: `lethal_ambush:${state.dayNumber}:${leadAmb.id}:${killedVictims.map((v) => v.id).join(',')}`,
+                    tributeId: leadAmb.id,
+                    tributeName: leadAmb.name,
+                    kind: 'lethal_ambush',
+                    summary: `eliminating ${formatTributeNames(killedVictims)} with a brutal environmental ambush`,
+                    rewardFunds: killedVictims.length >= 2 ? 20 : 15,
+                    dayNumber: state.dayNumber,
+                    phaseLabel,
+                  });
+                }
+
+                const survivors = foundParty.filter((f) => f.alive);
+                if (survivors.length > 0) {
+                  resolveTeamVsTeamCombat(state, livingParty, survivors, logs, phaseLabel, {
+                    ...campCombatOpts,
+                    extraInitialCountB: killedVictims.length,
+                  });
+                  const aliveAmbushers = livingParty.filter((p) => p.alive);
+                  if (aliveAmbushers.length > 0 && !survivors.some((s) => s.alive) && killedVictims.length > 0) {
+                    lootDefeatedLosers(
+                      state,
+                      aliveAmbushers,
+                      killedVictims,
+                      logs,
+                      phaseLabel,
+                      isCampEncounter
+                        ? { lootMode: 'camp_full_team', campTeamId }
+                        : undefined
+                    );
+                  }
+                } else if (killedVictims.length > 0) {
+                  lootDefeatedLosers(
+                    state,
+                    livingParty,
+                    killedVictims,
+                    logs,
+                    phaseLabel,
+                    isCampEncounter
+                      ? { lootMode: 'camp_full_team', campTeamId }
+                      : undefined
+                  );
+                }
+              } finally {
+                endDeferredRespectsAndFlush(state, logs);
+              }
+            } else {
+              logs.push({
+                id: nextId('log'),
+                category: 'combat',
+                text: `${pNames} ${pv(livingParty, 'tries', 'try')} to ${envMethod.setup} ${fNames} in an environmental ambush, but ${fNames} ${pv(foundParty, 'spots', 'spot')} the setup in time and ${pv(foundParty, 'rushes', 'rush')} them!`,
+                involvedIds: [...livingParty.map((p) => p.id), ...foundParty.map((f) => f.id)],
+              });
+              resolveTeamVsTeamCombat(state, livingParty, foundParty, logs, phaseLabel, campCombatOpts);
+            }
+          } else if (sneakOk) {
             beginDeferredRespects(state);
             try {
               const ambushKills = Math.min(livingParty.length, foundParty.length);
@@ -15762,4 +16486,29 @@ registerSupplyMutinyCombatHandlers(
     });
   }
 );
+
+registerDonationTheftHandlers({
+  wantsToFight: (state, selfParty, enemyParty) => {
+    const aliveSelf = selfParty.filter((m) => m.alive);
+    const aliveEnemy = enemyParty.filter((m) => m.alive);
+    if (aliveSelf.length === 0 || aliveEnemy.length === 0) return false;
+    const lead = getPartyLeader(state, aliveSelf);
+    const diff = aliveSelf.length - aliveEnemy.length;
+    const decision = chooseEncounterDecision(
+      diff,
+      getEffectiveEncounterCourage(lead),
+      true,
+      false,
+      1
+    );
+    return decision === 'fight';
+  },
+  resolveFight: (state, origParty, thiefParty, logs, phaseLabel) => {
+    resolveTeamVsTeamCombat(state, origParty, thiefParty, logs, phaseLabel);
+  },
+  resolveChase: (state, runners, chasers, logs, phaseLabel) => {
+    resolveChaseWithOptionalTrapLure(state, runners, chasers, logs, phaseLabel);
+  },
+});
+
 

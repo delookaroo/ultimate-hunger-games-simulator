@@ -1,4 +1,5 @@
 import { getThemeLocationNarrative } from './arenaThemes';
+import { hasActiveCompanion } from './dynamicDramaEngine';
 import {
   awardCombinedSponsorSpotlight,
   awardSponsorSpotlight,
@@ -303,13 +304,20 @@ export function getRivalTrackingMoveTarget(
     if (score > bestScore) {
       bestScore = score;
       const isObsession = arc.category === 'revenge' || arc.heat >= 75;
+      const hasCompanionTracker = living.some((m) => hasActiveCompanion(m));
       best = {
         dest: target.location,
         hunter,
         target,
         arc,
-        proactiveLeaveChance: isObsession ? 0.34 : 0.18,
-        steerChance: isObsession ? 0.58 : 0.36,
+        proactiveLeaveChance: Math.min(
+          0.75,
+          (isObsession ? 0.34 : 0.18) + (hasCompanionTracker ? 0.16 : 0)
+        ),
+        steerChance: Math.min(
+          0.9,
+          (isObsession ? 0.58 : 0.36) + (hasCompanionTracker ? 0.18 : 0)
+        ),
       };
     }
   }
@@ -407,7 +415,9 @@ export function getRivalEncounterBoost(
     return { bonusEncounterChance: 0, rivalPartyIndices };
   }
 
-  const bonusEncounterChance = maxHeat >= 75 ? 0.24 : maxHeat >= 55 ? 0.18 : 0.12;
+  const hasCompanionTracker = actingParty.some((p) => p.alive && hasActiveCompanion(p));
+  const baseBonus = maxHeat >= 75 ? 0.24 : maxHeat >= 55 ? 0.18 : 0.12;
+  const bonusEncounterChance = Math.min(0.45, baseBonus + (hasCompanionTracker ? 0.14 : 0));
   return { bonusEncounterChance, rivalPartyIndices };
 }
 

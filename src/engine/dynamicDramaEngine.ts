@@ -1,26 +1,27 @@
 import {
   ActiveTruceState,
   ArenaThemeId,
-  DecoyTrapState,
+  BondedCompanionState,
+  CycleHighlightRecord,
   DeathRecord,
   EngineState,
   EvolvingTraitId,
   HostageState,
   LocationId,
   LogEntry,
-  SecretAgendaId,
-  SectorMutationKind,
-  TeamState,
   TributeState,
   WeaponDef,
   WEAPONS,
 } from './types';
 import { getArenaTheme } from './arenaThemes';
-import { nextId } from './injuriesAndNeeds';
+import {
+  getWoundDuration,
+  isCriticallyIncapacitated,
+  nextId,
+} from './injuriesAndNeeds';
 import { getPronouns, pickRandom, rollChance } from './weaponsAndText';
-import { getTruthDetectionRelic } from './comicSystems';
-
-const OUTER_LOCATIONS: LocationId[] = ['forest', 'field', 'lake'];
+import { getComicUniverseForTheme } from './comicSystems';
+import { recordBadDeedCommitted, recordGoodDeedPerformed } from './trophies';
 
 /**
  * Multiplier applied to betrayal odds when the target is a Blood Oath / Protective Pact partner.
@@ -33,6 +34,15 @@ export const BLOOD_OATH_BETRAYAL_MULTIPLIER = 0.1;
  * when they initiate a betrayal against OTHER allies.
  */
 export const BLOOD_OATH_ACCOMPLICE_JOIN_CHANCE = 0.88;
+
+export function isSuperheroBiome(themeId?: ArenaThemeId): boolean {
+  return getComicUniverseForTheme(themeId) !== null;
+}
+
+export function isComicVillain(t: TributeState): boolean {
+  if (t.comicAlignment) return t.comicAlignment === 'villain';
+  return t.morality === 'evil';
+}
 
 export function isBloodOathPair(
   a: Pick<TributeState, 'id' | 'bloodOathPartnerId'> | null | undefined,
@@ -91,7 +101,8 @@ export function formatEvolvingTraitLabel(trait: EvolvingTraitId): string {
 }
 
 /**
- * Combat score bonus from Evolving Traits and Blood Oath protective synergy.
+ * Combat score bonus from Evolving Traits, Blood Oath protective synergy,
+ * and temporary hostage-ambush disadvantage.
  */
 export function getDynamicDramaCombatBonus(
   t: TributeState,
@@ -108,13 +119,610 @@ export function getDynamicDramaCombatBonus(
   ) {
     bonus += 2;
   }
+  if (t.ambushCombatPenalty && t.ambushCombatPenalty > 0) {
+    bonus -= t.ambushCombatPenalty;
+  }
   return bonus;
+}
+
+// ============================================================================
+// CAPITOL HIGHLIGHT BROADCAST TRACKING (SAME-DAY/NIGHT ONLY, ZERO DUPLICATES)
+// ============================================================================
+
+export function recordCycleHighlight(
+  state: EngineState,
+  record: CycleHighlightRecord
+): void {
+  if (state.gameOver) return;
+  if (!state.broadcastedHighlightKeys) state.broadcastedHighlightKeys = [];
+  if (state.broadcastedHighlightKeys.includes(record.key)) return;
+  if (!state.currentCycleHighlights) state.currentCycleHighlights = [];
+  if (state.currentCycleHighlights.some((h) => h.key === record.key)) return;
+  state.currentCycleHighlights.push(record);
+}
+
+// ============================================================================
+// ANIMAL COMPANION SYSTEM (MULTI-COMPANION, UNIQUE NAMES, FEEDING, COMBAT, HEALING)
+// ============================================================================
+
+const TRAIT_COMPANION_NAMES = {
+  strongBrave: [
+    'Fang', 'Titan', 'Brutus', 'Rex', 'Goliath', 'Fenrir', 'Cerberus', 'Ares',
+    'Boulder', 'Grizzly', 'Kodiak', 'Ironjaw', 'Ragnar', 'Bruiser', 'Thor',
+    'Juggernaut', 'Rampart', 'Crag', 'Valor', 'Garrick', 'Samson', 'Brawn',
+  ],
+  agileDex: [
+    'Dash', 'Zephyr', 'Bolt', 'Dart', 'Whisper', 'Fleet', 'Flash', 'Strider',
+    'Flicker', 'Vixen', 'Viper', 'Comet', 'Breeze', 'Scurry', 'Talon', 'Swoop',
+    'Gale', 'Nimble', 'Arrow', 'Swift', 'Sprint', 'Zip',
+  ],
+  cleverInt: [
+    'Sage', 'Cipher', 'Echo', 'Scout', 'Riddle', 'Atlas', 'Merlin', 'Rook',
+    'Sherlock', 'Nova', 'Rune', 'Oracle', 'Quill', 'Scribe', 'Vector', 'Compass',
+    'Gambit', 'Tactic', 'Beacon', 'Vesper', 'Lumen', 'Solstice',
+  ],
+  gentleGood: [
+    'Clover', 'Sunny', 'Maple', 'Biscuit', 'Willow', 'Daisy', 'Pippin', 'Hazel',
+    'Meadow', 'Robin', 'Milo', 'Peach', 'Lucky', 'Barnaby', 'Pepper', 'Teddy',
+    'Buttercup', 'Poppy', 'Sprout', 'Honey', 'Acorn', 'Pebble',
+  ],
+  fierceEvil: [
+    'Malice', 'Shade', 'Cinder', 'Ravager', 'Jinx', 'Nyx', 'Bane', 'Scourge',
+    'Vex', 'Fangor', 'Grim', 'Nocturne', 'Obsidian', 'Dagger', 'Thorn', 'Razor',
+    'Umbra', 'Havoc', 'Dread', 'Crow', 'Venom', 'Wraith',
+  ],
+  wildNeutral: [
+    'Briar', 'Bramble', 'Shadow', 'Ash', 'Flint', 'Moss', 'Cedar', 'Birch',
+    'Slate', 'Rusty', 'Jasper', 'Copper', 'Rowan', 'River', 'Storm', 'Dusk',
+    'Ember', 'Ridge', 'Timber', 'Canyon', 'Oak', 'Kestrel',
+  ],
+};
+
+const ALL_FALLBACK_COMPANION_NAMES: string[] = Array.from(
+  new Set([
+    ...TRAIT_COMPANION_NAMES.strongBrave,
+    ...TRAIT_COMPANION_NAMES.agileDex,
+    ...TRAIT_COMPANION_NAMES.cleverInt,
+    ...TRAIT_COMPANION_NAMES.gentleGood,
+    ...TRAIT_COMPANION_NAMES.fierceEvil,
+    ...TRAIT_COMPANION_NAMES.wildNeutral,
+    'Apollo', 'Athena', 'Bandit', 'Baron', 'Blaze', 'Bruno', 'Cash', 'Chief',
+    'Cobalt', 'Diesel', 'Duke', 'Echoes', 'Falcon', 'Finn', 'Freya', 'Ghost',
+    'Griffin', 'Gunnar', 'Harley', 'Hunter', 'Indigo', 'Juno', 'Koda', 'Loki',
+    'Luna', 'Maverick', 'Moose', 'Nala', 'Odin', 'Onyx', 'Orion', 'Otis',
+    'Ranger', 'Rebel', 'Rocky', 'Rocco', 'Sable', 'Sierra', 'Tango', 'Yuki',
+  ])
+);
+
+function getBiomeCompanionTemplate(themeId: ArenaThemeId | undefined): {
+  species: string;
+  needsFood: boolean;
+  biomeNames: string[];
+} {
+  const id = String(themeId ?? '');
+  if (/tundra|arctic|north_pole|glacier|ice/.test(id)) {
+    return {
+      species: 'snow fox',
+      needsFood: true,
+      biomeNames: ['Frost', 'Drift', 'Wisp', 'Rime', 'Glacier', 'Tundra', 'Boreal', 'Flurry', 'Blizzard', 'Snowy', 'Permafrost', 'Sleet'],
+    };
+  }
+  if (/desert|dune|egypt|oasis|canyon/.test(id)) {
+    return {
+      species: 'fennec scout',
+      needsFood: true,
+      biomeNames: ['Dune', 'Sirocco', 'Amber', 'Mirage', 'Sahara', 'Ochre', 'Khamseen', 'Dusty', 'Oasis', 'Sunburst', 'Sandstorm', 'Jackal'],
+    };
+  }
+  if (/jungle|tropical|pirate|island/.test(id)) {
+    return {
+      species: 'bright-plumed macaw',
+      needsFood: true,
+      biomeNames: ['Squall', 'Mango', 'Kestrel', 'Coral', 'Riptide', 'Lagoon', 'Tropic', 'Calypso', 'Breezy', 'Papaya', 'Monsoon', 'Saffron'],
+    };
+  }
+  if (/cyber|star_wars|orbital|matrix|star_trek|halo|sci_fi|machine|space/.test(id)) {
+    return {
+      species: 'stray recon droid',
+      needsFood: false,
+      biomeNames: ['Bit-7', 'Pip-9', 'Spark', 'BEEP-4', 'K-90', 'Nano', 'Bolt-3', 'Glitch', 'Byte', 'Gizmo', 'Pulse-2', 'Servo', 'Chip-8', 'Zed-5'],
+    };
+  }
+  if (id === 'godzilla_tokyo') {
+    return {
+      species: 'stray Shiba Inu',
+      needsFood: true,
+      biomeNames: ['Hachi', 'Kuro', 'Mochi', 'Sora', 'Haru', 'Kibo', 'Kenji', 'Yuzu', 'Ren', 'Taro', 'Akira', 'Shiro'],
+    };
+  }
+  if (/volcan|hades|lava|hell/.test(id)) {
+    return {
+      species: 'ember salamander',
+      needsFood: true,
+      biomeNames: ['Cinder', 'Pyre', 'Soot', 'Magma', 'Igneous', 'Scorch', 'Brimstone', 'Flare', 'Furnace', 'Char', 'Basalt', 'Sparky'],
+    };
+  }
+  if (/crystal|cavern/.test(id)) {
+    return {
+      species: 'bioluminescent cave bat',
+      needsFood: true,
+      biomeNames: ['Glimmer', 'Quartz', 'Prism', 'Opal', 'Amethyst', 'Beryl', 'Shale', 'Spelunk', 'Sonar', 'Sparkle', 'Crystalline', 'Topaz'],
+    };
+  }
+  if (/bayou|swamp|marsh/.test(id)) {
+    return {
+      species: 'marsh heron',
+      needsFood: true,
+      biomeNames: ['Reed', 'Bayou', 'Cypress', 'Mist', 'Delta', 'Willowisp', 'Bog', 'Mire', 'Cajun', 'Lotus', 'Mossback', 'Marsh'],
+    };
+  }
+  if (/clockwork|steampunk/.test(id)) {
+    return {
+      species: 'brass clockwork owl',
+      needsFood: false,
+      biomeNames: ['Tick', 'Cog', 'Pendulum', 'Aether', 'Sprocket', 'Pinion', 'Ratchet', 'Mainspring', 'Chrono', 'Brass', 'Gears', 'Tock'],
+    };
+  }
+  return {
+    species: 'wild arena hound',
+    needsFood: true,
+    biomeNames: [],
+  };
+}
+
+export function getActiveCompanions(t: TributeState): BondedCompanionState[] {
+  const list = t.bondedCompanions ?? (t.bondedCompanion ? [t.bondedCompanion] : []);
+  return list.filter((c) => c && c.active);
+}
+
+export function hasActiveCompanion(t: TributeState): boolean {
+  return getActiveCompanions(t).length > 0;
+}
+
+export function syncLegacyBondedCompanion(t: TributeState): void {
+  const active = getActiveCompanions(t);
+  t.bondedCompanion = active.length > 0 ? active[0] : null;
+}
+
+export function getCompanionCombatScore(comp: BondedCompanionState): number {
+  return (comp.injuries?.length ?? 0) > 0 ? 3 : 4;
+}
+
+export function pickUniqueCompanionName(
+  state: EngineState,
+  owner: TributeState,
+  themeId?: ArenaThemeId
+): { name: string; species: string; needsFood: boolean } {
+  if (!state.usedCompanionNames) state.usedCompanionNames = [];
+  const used = new Set(state.usedCompanionNames);
+  const template = getBiomeCompanionTemplate(themeId);
+
+  // Build trait- and stat-weighted preferred name pool for this owner
+  const preferred: string[] = [...template.biomeNames];
+  if (owner.initialStr >= 3 || owner.courage === 'brave') {
+    preferred.push(...TRAIT_COMPANION_NAMES.strongBrave);
+  }
+  if (owner.initialDex >= 3) {
+    preferred.push(...TRAIT_COMPANION_NAMES.agileDex);
+  }
+  if (owner.initialInt >= 3) {
+    preferred.push(...TRAIT_COMPANION_NAMES.cleverInt);
+  }
+  if (owner.morality === 'good' || owner.initialCha >= 3) {
+    preferred.push(...TRAIT_COMPANION_NAMES.gentleGood);
+  }
+  if (owner.morality === 'evil') {
+    preferred.push(...TRAIT_COMPANION_NAMES.fierceEvil);
+  }
+  preferred.push(...TRAIT_COMPANION_NAMES.wildNeutral);
+
+  const uniquePreferred = Array.from(new Set(preferred)).filter((n) => !used.has(n));
+  let chosen: string;
+  if (uniquePreferred.length > 0) {
+    chosen = pickRandom(uniquePreferred);
+  } else {
+    const remainingAll = ALL_FALLBACK_COMPANION_NAMES.filter((n) => !used.has(n));
+    if (remainingAll.length > 0) {
+      chosen = pickRandom(remainingAll);
+    } else {
+      // Pool completely exhausted — only now allow repeats!
+      chosen = pickRandom(
+        template.biomeNames.length > 0 ? template.biomeNames : ALL_FALLBACK_COMPANION_NAMES
+      );
+    }
+  }
+
+  state.usedCompanionNames.push(chosen);
+  return { name: chosen, species: template.species, needsFood: template.needsFood };
+}
+
+/**
+ * Inflicts a critical injury (or outright kill) on an animal companion during combat.
+ * Companions heal at a 4-STR tribute rate and die upon reaching 2 critical injuries.
+ * Killing a companion is always recorded as a bad deed for the attacker.
+ */
+export function applyCompanionCombatHit(
+  owner: TributeState,
+  comp: BondedCompanionState,
+  attacker: TributeState,
+  isInstantKill: boolean,
+  logs: LogEntry[],
+  woundDesc = 'gash'
+): { died: boolean; downed: boolean } {
+  if (!comp.active) return { died: true, downed: false };
+  if (!comp.injuries) comp.injuries = [];
+
+  const willDieFromInjuryLimit = comp.injuries.length >= 1;
+  if (isInstantKill || willDieFromInjuryLimit) {
+    comp.active = false;
+    comp.downed = false;
+    syncLegacyBondedCompanion(owner);
+    recordBadDeedCommitted(attacker, `Killed ${owner.name}'s companion ${comp.name}`);
+    logs.push({
+      id: nextId('log'),
+      category: 'combat',
+      text: isInstantKill
+        ? `${attacker.name} strikes down ${owner.name}'s loyal ${comp.species} ${comp.name}, killing it on the spot!`
+        : `${attacker.name} inflicts a second critical wound on ${owner.name}'s ${comp.species} ${comp.name}—overwhelmed by its injuries, ${comp.name} collapses and dies!`,
+      involvedIds: [attacker.id, owner.id],
+    });
+    return { died: true, downed: false };
+  }
+
+  comp.injuries.push({
+    id: nextId('cinj'),
+    kind: 'wound',
+    woundType: woundDesc,
+    isBandaged: false,
+    halfDaysUnbandaged: 0,
+    daysRemaining: getWoundDuration(4), // heals at the same rate as a 4-STR tribute
+    causedById: attacker.id,
+    causedByName: attacker.name,
+  });
+
+  // Chance to be downed in combat (triggering post-combat spare/execute decision)
+  const downed = rollChance(0.45);
+  comp.downed = downed;
+  logs.push({
+    id: nextId('log'),
+    category: 'combat',
+    text: downed
+      ? `${attacker.name} slams into ${owner.name}'s ${comp.species} ${comp.name}, leaving it critically wounded and downed on the battlefield!`
+      : `${attacker.name} lands a harsh blow on ${owner.name}'s ${comp.species} ${comp.name}, leaving it wounded as it snarls and keeps fighting!`,
+    involvedIds: [attacker.id, owner.id],
+  });
+  return { died: false, downed };
+}
+
+/**
+ * Post-combat spare or execute decision for a downed animal companion.
+ * Tributes are much more likely to spare companions (especially good tributes),
+ * though evil tributes still have a strong chance to kill them.
+ * Spared companions do NOT join the enemy team (unless their owner did).
+ */
+export function resolveDownedCompanionSpareDecision(
+  winner: TributeState,
+  owner: TributeState,
+  comp: BondedCompanionState,
+  logs: LogEntry[]
+): void {
+  if (!comp.active || !comp.downed) return;
+  comp.downed = false;
+  const morality = winner.morality;
+  const spareChance =
+    morality === 'good' ? 0.92 : morality === 'neutral' ? 0.72 : 0.35;
+
+  if (rollChance(spareChance)) {
+    recordGoodDeedPerformed(winner, `Spared downed companion ${comp.name}`);
+    logs.push({
+      id: nextId('log'),
+      category: 'social',
+      text: `Standing over ${owner.name}'s downed ${comp.species} ${comp.name}, ${winner.name} lowers ${getPronouns(winner).poss} weapon and spares the wounded animal.`,
+      involvedIds: [winner.id, owner.id],
+    });
+  } else {
+    comp.active = false;
+    syncLegacyBondedCompanion(owner);
+    recordBadDeedCommitted(winner, `Executed downed companion ${comp.name}`);
+    logs.push({
+      id: nextId('log'),
+      category: 'combat',
+      text: `Showing no mercy to the downed creature, ${winner.name} finishes off ${owner.name}'s wounded ${comp.species} ${comp.name}.`,
+      involvedIds: [winner.id, owner.id],
+    });
+  }
+}
+
+/**
+ * When a companion's owner dies, each surviving companion either bonds with a living ally
+ * of the owner (who did NOT kill the owner) or leaves into the wilderness.
+ */
+export function handleOrphanedCompanionsAfterOwnerDeath(
+  state: EngineState,
+  deadOwner: TributeState,
+  killerId: string | undefined,
+  logs: LogEntry[],
+  fallbackAllies?: TributeState[]
+): void {
+  const activeComps = getActiveCompanions(deadOwner);
+  if (activeComps.length === 0) return;
+
+  const teamMemberIds = new Set<string>([
+    ...(deadOwner.teammateIdsAtDeath ?? []),
+    ...(deadOwner.teamId && state.teams[deadOwner.teamId]
+      ? state.teams[deadOwner.teamId].memberIds
+      : []),
+    ...(fallbackAllies ?? []).map((a) => a.id),
+  ]);
+
+  const eligibleAllies = Array.from(teamMemberIds)
+    .map((id) => state.tributes[id])
+    .filter(
+      (ally): ally is TributeState =>
+        Boolean(
+          ally &&
+            ally.alive &&
+            ally.id !== deadOwner.id &&
+            ally.id !== killerId &&
+            ally.id !== deadOwner.killedById &&
+            !isCriticallyIncapacitated(state, ally)
+        )
+    );
+
+  for (const comp of activeComps) {
+    comp.downed = false;
+    const pickedAlly =
+      eligibleAllies.length > 0
+        ? [...eligibleAllies].sort(
+            (a, b) =>
+              (b.morality === 'good' ? 2 : 0) +
+              b.cha -
+              ((a.morality === 'good' ? 2 : 0) + a.cha)
+          )[0]
+        : null;
+
+    const rebondChance = pickedAlly
+      ? Math.min(
+          0.78,
+          0.48 +
+            (pickedAlly.morality === 'good' ? 0.14 : 0) +
+            Math.max(0, pickedAlly.cha) * 0.05
+        )
+      : 0;
+
+    if (pickedAlly && rollChance(rebondChance)) {
+      if (!pickedAlly.bondedCompanions) pickedAlly.bondedCompanions = [];
+      pickedAlly.bondedCompanions.push(comp);
+      syncLegacyBondedCompanion(pickedAlly);
+      logs.push({
+        id: nextId('log'),
+        category: 'wildlife',
+        text: `After ${deadOwner.name}'s death, ${deadOwner.name}'s loyal ${comp.species} ${comp.name} stays close to fallen owner's ally ${pickedAlly.name} and bonds with ${getPronouns(pickedAlly).obj}.`,
+        involvedIds: [deadOwner.id, pickedAlly.id],
+      });
+    } else {
+      comp.active = false;
+      logs.push({
+        id: nextId('log'),
+        category: 'wildlife',
+        text: `Grieving the loss of ${deadOwner.name}, ${comp.name} the ${comp.species} lingers briefly before vanishing back into the wilderness.`,
+        involvedIds: [deadOwner.id],
+      });
+    }
+  }
+
+  deadOwner.bondedCompanions = [];
+  deadOwner.bondedCompanion = null;
+}
+
+/**
+ * Exact nightly abandonment probability curve for going N consecutive nights without food.
+ * Night 1: 0%, Night 2: 5%, Night 3: 15%, Night 4: 30%, Night 5: 50%, Night 6: 75%, Night 7+: 100%.
+ * Bandaging a wounded companion reduces these odds!
+ */
+export function getCompanionUnfedLeaveChance(
+  nightsUnfed: number,
+  bandagedTrustBonus: number
+): number {
+  const baseTable = [0, 0, 0.05, 0.15, 0.30, 0.50, 0.75, 1.0];
+  const base = nightsUnfed >= 7 ? 1.0 : baseTable[Math.max(0, nightsUnfed)] ?? 0;
+  if (base <= 0) return 0;
+  if (bandagedTrustBonus <= 0) return base;
+  const trustMult = Math.max(0.45, 1 - 0.25 * bandagedTrustBonus);
+  return nightsUnfed >= 7 ? Math.min(0.85, base * trustMult + 0.25) : base * trustMult;
+}
+
+/**
+ * Processes companion bandaging, 4-STR wound healing, untreated wound infections (same odds as tributes),
+ * 2-injury death limit, and (on Night) 1 lb meat feeding & abandonment checks.
+ */
+export function processCompanionsHalfDayAndNight(
+  state: EngineState,
+  isNight: boolean,
+  locLogsByLoc: Record<LocationId, LogEntry[]>,
+  outroLogs: LogEntry[]
+): void {
+  if (state.gameOver) return;
+  const living = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t): t is TributeState => Boolean(t && t.alive));
+
+  const pushToLoc = (loc: LocationId, entry: LogEntry) => {
+    (locLogsByLoc[loc] ?? outroLogs).push(entry);
+  };
+
+  const healingEnabled = state.config.healingCriticalInjuriesEnabled;
+
+  for (const owner of living) {
+    const activeComps = getActiveCompanions(owner);
+    if (activeComps.length === 0) continue;
+
+    const sameLocTeammates =
+      owner.teamId && state.teams[owner.teamId]
+        ? state.teams[owner.teamId].memberIds
+            .map((id) => state.tributes[id])
+            .filter(
+              (m): m is TributeState =>
+                Boolean(m && m.alive && m.id !== owner.id && m.location === owner.location)
+            )
+        : [];
+
+    for (const comp of activeComps) {
+      if (!comp.active) continue;
+      if (!comp.injuries) comp.injuries = [];
+
+      // 1. Auto-bandage any unbandaged wound if owner (or same-location ally) has bandages!
+      for (const inj of comp.injuries) {
+        if (inj.kind !== 'wound' || inj.isBandaged) continue;
+        const healer =
+          owner.bandages > 0
+            ? owner
+            : sameLocTeammates.find((tm) => tm.bandages > 0) ?? null;
+        if (healer) {
+          healer.bandages -= 1;
+          inj.isBandaged = true;
+          comp.bandagedTrustBonus = (comp.bandagedTrustBonus ?? 0) + 1;
+          recordGoodDeedPerformed(healer, `Bandaged wounded companion ${comp.name}`);
+          pushToLoc(owner.location, {
+            id: nextId('log'),
+            category: 'medical',
+            text: `${healer.name} gently wraps a bandage around ${owner.id === healer.id ? `${getPronouns(owner).poss} wounded` : `${owner.name}'s wounded`} ${comp.species} ${comp.name}, strengthening its loyalty.`,
+            involvedIds: Array.from(new Set([healer.id, owner.id])),
+          });
+        }
+      }
+
+      // 2. Wound healing (same rate as a 4-STR tribute) & untreated wound infection odds (same as tributes: halfDays * 1%)
+      const newInfections: typeof comp.injuries = [];
+      const healedIds = new Set<string>();
+      for (const inj of comp.injuries) {
+        if (inj.kind === 'wound') {
+          if (healingEnabled) {
+            const step = inj.isBandaged ? 1.0 : 0.5;
+            const remaining = (inj.daysRemaining ?? getWoundDuration(4)) - step;
+            if (remaining <= 0) {
+              healedIds.add(inj.id);
+              pushToLoc(owner.location, {
+                id: nextId('log'),
+                category: 'medical',
+                text: `${owner.name}'s ${comp.species} ${comp.name} fully recovers from its ${inj.woundType ?? 'wound'}.`,
+                involvedIds: [owner.id],
+              });
+            } else {
+              inj.daysRemaining = remaining;
+            }
+          }
+          if (!healedIds.has(inj.id) && !inj.isBandaged) {
+            const halfDays = inj.halfDaysUnbandaged ?? 0;
+            const infectionChance = halfDays * 0.01;
+            const alreadyInfected = comp.injuries.some(
+              (c) => c.kind === 'infection' && c.sourceWoundId === inj.id
+            );
+            if (!alreadyInfected && infectionChance > 0 && rollChance(infectionChance)) {
+              newInfections.push({
+                id: nextId('cinj'),
+                kind: 'infection',
+                woundType: 'wound infection',
+                isBandaged: false,
+                halfDaysUnbandaged: 0,
+                daysRemaining: 3,
+                sourceWoundId: inj.id,
+                causedById: inj.causedById,
+                causedByName: inj.causedByName,
+              });
+            }
+            inj.halfDaysUnbandaged = halfDays + 1;
+          }
+        } else if (inj.kind === 'infection' && healingEnabled) {
+          const remaining = (inj.daysRemaining ?? 3) - 0.5;
+          if (remaining <= 0) {
+            healedIds.add(inj.id);
+          } else {
+            inj.daysRemaining = remaining;
+          }
+        }
+      }
+
+      if (healedIds.size > 0) {
+        comp.injuries = comp.injuries.filter((i) => !healedIds.has(i.id));
+      }
+      if (newInfections.length > 0) {
+        comp.injuries.push(...newInfections);
+        pushToLoc(owner.location, {
+          id: nextId('log'),
+          category: 'medical',
+          text: `${owner.name}'s ${comp.species} ${comp.name} develops a serious infection in its untreated wound!`,
+          involvedIds: [owner.id],
+        });
+      }
+
+      // Companion dies upon reaching 2 critical injuries!
+      if (comp.injuries.length >= 2) {
+        comp.active = false;
+        pushToLoc(owner.location, {
+          id: nextId('log'),
+          category: 'medical',
+          text: `Weakened by severe injuries and infection, ${owner.name}'s loyal ${comp.species} ${comp.name} succumbs and passes away.`,
+          involvedIds: [owner.id],
+        });
+        continue;
+      }
+
+      // 3. Nightly Feeding: 1 lb of meat/food per organic companion
+      if (isNight && comp.needsFood) {
+        const takeOnePound = (donor: TributeState): boolean => {
+          if (donor.treatedFood >= 1) {
+            donor.treatedFood -= 1;
+            return true;
+          }
+          if (donor.untreatedFood >= 1) {
+            donor.untreatedFood -= 1;
+            if (donor.untreatedGrooslingFood > donor.untreatedFood) {
+              donor.untreatedGrooslingFood = donor.untreatedFood;
+            }
+            return true;
+          }
+          return false;
+        };
+
+        let fed = takeOnePound(owner);
+        if (!fed) {
+          const foodHelper = sameLocTeammates.find(
+            (tm) => tm.treatedFood >= 1 || tm.untreatedFood >= 1
+          );
+          if (foodHelper) {
+            fed = takeOnePound(foodHelper);
+          }
+        }
+
+        if (fed) {
+          comp.nightsUnfed = 0;
+        } else {
+          comp.nightsUnfed = (comp.nightsUnfed ?? 0) + 1;
+          const leaveChance = getCompanionUnfedLeaveChance(
+            comp.nightsUnfed,
+            comp.bandagedTrustBonus ?? 0
+          );
+          if (leaveChance > 0 && rollChance(leaveChance)) {
+            comp.active = false;
+            pushToLoc(owner.location, {
+              id: nextId('log'),
+              category: 'wildlife',
+              text: `Hungry after going ${comp.nightsUnfed} ${comp.nightsUnfed === 1 ? 'night' : 'nights'} without food, ${comp.name} the ${comp.species} leaves ${owner.name} behind to hunt in the wild.`,
+              involvedIds: [owner.id],
+            });
+          }
+        }
+      }
+    }
+
+    syncLegacyBondedCompanion(owner);
+  }
 }
 
 /**
  * When a tribute is about to suffer a lethal combat blow, checks if:
- * 1) Their Bonded Companion intervenes once to save their life (System #10), OR
- * 2) Their Blood Oath partner fighting alongside them body-blocks the strike (System #3).
+ * Their Blood Oath / Protective Pact partner fighting alongside them body-blocks the strike (System #3).
  * Returns true if the lethal hit was intercepted and turned into a narrow escape/survival.
  */
 export function tryDynamicLethalSave(
@@ -124,33 +732,7 @@ export function tryDynamicLethalSave(
   defenderAllies: TributeState[] | undefined,
   logs: LogEntry[]
 ): boolean {
-  // 1. Bonded Companion one-time intervention
-  if (
-    defender.bondedCompanion &&
-    defender.bondedCompanion.active &&
-    !defender.bondedCompanion.savedOwnerOnce &&
-    rollChance(0.55)
-  ) {
-    defender.bondedCompanion.savedOwnerOnce = true;
-    const comp = defender.bondedCompanion;
-    const companionSurvives = rollChance(0.55);
-    if (!companionSurvives) {
-      comp.active = false;
-    }
-    const pDef = getPronouns(defender);
-    logs.push({
-      id: nextId('log'),
-      category: 'combat',
-      text: companionSurvives
-        ? `${defender.name}'s bonded ${comp.species} (${comp.name}) lunges fiercely at ${attacker.name}, spoiling the killing blow and buying ${defender.name} precious seconds to scramble free!`
-        : `${defender.name}'s loyal ${comp.species} (${comp.name}) throws itself directly into ${attacker.name}'s lethal strike, sacrificing itself so ${defender.name} can escape with ${pDef.poss} life!`,
-      involvedIds: [defender.id, attacker.id],
-      orangeEventIds: [defender.id],
-    });
-    return true;
-  }
-
-  // 2. Blood Oath / Protective Pact partner body-block deflection (when fighting side-by-side)
+  // Blood Oath / Protective Pact partner body-block deflection (when fighting side-by-side)
   if (defender.bloodOathPartnerId && defenderAllies && defenderAllies.length > 0) {
     const oathPartner = defenderAllies.find(
       (a) => a.alive && a.id === defender.bloodOathPartnerId
@@ -165,6 +747,15 @@ export function tryDynamicLethalSave(
         involvedIds: [oathPartner.id, defender.id, attacker.id],
         orangeEventIds: [oathPartner.id, defender.id],
       });
+      recordCycleHighlight(state, {
+        key: `oath_save_${state.dayNumber}_${oathPartner.id}_${defender.id}`,
+        tributeId: oathPartner.id,
+        tributeName: oathPartner.name,
+        kind: 'heroic_rescue',
+        summary: `leapt into the line of fire to deflect a fatal blow meant for ${defender.name}`,
+        rewardFunds: 15,
+        dayNumber: state.dayNumber,
+      });
       return true;
     }
   }
@@ -174,10 +765,7 @@ export function tryDynamicLethalSave(
 
 /**
  * Only crafted weapons (excluding solid rocks) and genuinely fragile, wooden, brittle,
- * or makeshift weapons (wooden bows, slingshots, blowguns, wooden bats/clubs/staves,
- * glass/ice/crystal/candy/obsidian/flint/bone blades, prison shivs) can break in combat.
- * Solid forged weapons like swords, maces, axes, tridents, daggers, and firearms cannot break—
- * they can only be disarmed.
+ * or makeshift weapons can break in combat. Solid forged weapons can only be disarmed.
  */
 const BREAKABLE_BIOME_WEAPON_IDS = new Set<string>([
   'bow',
@@ -244,7 +832,6 @@ export function maybeTriggerWeaponDisarmOrBreak(
   logs: LogEntry[]
 ): void {
   if (state.config.noWeaponsOrArmor) return;
-  // Power-based biomes use innate powers when weaponId === 'fists'
   const candidate =
     loserSurvived && loser.weaponId !== 'fists' && rollChance(0.14)
       ? loser
@@ -258,7 +845,6 @@ export function maybeTriggerWeaponDisarmOrBreak(
   if (!wDef || wDef.id === 'fists') return;
 
   const breakable = canWeaponBreak(wDef);
-  // Sturdy metal/forged weapons cannot break; keep their disarm rate unchanged instead of converting old shatter rolls into extra disarms.
   if (!breakable && !rollChance(0.55)) return;
 
   const isBreak = breakable && (wDef.isCrafted ? rollChance(0.8) : rollChance(0.55));
@@ -290,71 +876,79 @@ export function maybeTriggerWeaponDisarmOrBreak(
 }
 
 /**
- * Mid-fight surrender or hostage capture check when an outmatched loser survives a clash (System #2 & #8).
+ * Mid-fight surrender or Superhero-only Villain hostage capture check when an outmatched loser survives a clash.
+ * Hostages ONLY exist in superhero biomes, can ONLY be taken by villains, and ONLY when the hostage
+ * is on a team with at least 1 other living, non-downed teammate (solo tributes can NEVER be taken hostage!).
  */
 export function maybeTriggerSurrenderOrHostageCapture(
   state: EngineState,
   winner: TributeState,
   loser: TributeState,
   phaseLabel: string,
-  logs: LogEntry[]
+  logs: LogEntry[],
+  downedIdsInFight?: Set<string>
 ): void {
   if (!winner.alive || !loser.alive || state.finalEventOccurred) return;
   if (loser.isHostageOfId || winner.isHostageOfId) return;
   if (winner.teamId && winner.teamId === loser.teamId) return;
 
-  // Check if loser is severely wounded or disarmed
   const loserDisadvantaged =
     loser.criticalInjuries.length >= 1 || loser.weaponId === 'fists';
-  if (!loserDisadvantaged || !rollChance(0.16)) return;
+  if (!loserDisadvantaged) return;
 
   const pLoser = getPronouns(loser);
   const pWin = getPronouns(winner);
 
-  // Ruthless / Evil or strategic captor takes hostage if loser has living allies (or district partner) who could pay ransom
-  const loserAllies = state.tributeOrder
-    .map((id) => state.tributes[id])
-    .filter(
-      (t) =>
-        t &&
-        t.alive &&
-        t.id !== loser.id &&
-        t.id !== winner.id &&
-        ((loser.teamId && t.teamId === loser.teamId) ||
-          t.district === loser.district ||
-          t.bloodOathPartnerId === loser.id)
-    );
-
+  // Hostages ONLY in Superhero Biomes, ONLY by Villains, ONLY when target has living non-downed TEAMMATES!
   if (
-    loserAllies.length > 0 &&
-    winner.morality !== 'good' &&
-    rollChance(0.55)
+    isSuperheroBiome(state.config.arenaThemeId) &&
+    isComicVillain(winner) &&
+    loser.teamId &&
+    state.teams[loser.teamId]
   ) {
-    if (!state.activeHostages) state.activeHostages = [];
-    // Cap concurrent hostages so drama stays crisp
-    if (state.activeHostages.length < 3) {
-      loser.isHostageOfId = winner.id;
-      loser.weaponId = 'fists';
-      state.activeHostages.push({
-        id: nextId('hostage'),
-        captorId: winner.id,
-        hostageId: loser.id,
-        location: winner.location,
-        capturedPhaseLabel: phaseLabel,
-        ransomRequested: false,
-      });
-      logs.push({
-        id: nextId('log'),
-        category: 'social',
-        text: `Cornered and bleeding, ${loser.name} drops ${pLoser.poss} guard and surrenders—${winner.name} binds ${pLoser.obj} as a hostage, intending to ransom ${pLoser.obj} back to ${loserAllies[0].name} for supplies!`,
-        involvedIds: [winner.id, loser.id, loserAllies[0].id],
-        orangeEventIds: [loser.id],
-      });
-      return;
+    const activeStandingTeammates = state.teams[loser.teamId].memberIds
+      .map((id) => state.tributes[id])
+      .filter(
+        (t): t is TributeState =>
+          Boolean(
+            t &&
+              t.alive &&
+              t.id !== loser.id &&
+              t.id !== winner.id &&
+              !t.isHostageOfId &&
+              !isCriticallyIncapacitated(state, t) &&
+              !(downedIdsInFight && downedIdsInFight.has(t.id))
+          )
+      );
+
+    if (activeStandingTeammates.length > 0 && rollChance(0.32)) {
+      if (!state.activeHostages) state.activeHostages = [];
+      if (state.activeHostages.length < 3) {
+        loser.isHostageOfId = winner.id;
+        loser.weaponId = 'fists';
+        state.activeHostages.push({
+          id: nextId('hostage'),
+          captorId: winner.id,
+          hostageId: loser.id,
+          location: winner.location,
+          capturedPhaseLabel: phaseLabel,
+          ransomRequested: false,
+        });
+        logs.push({
+          id: nextId('log'),
+          category: 'social',
+          text: `VILLAIN HOSTAGE CAPTURE: Cornered and overwhelmed, ${loser.name} is seized as a hostage by ${winner.name} to use as leverage against ${loser.name}'s teammates (${activeStandingTeammates.map((a) => a.name).join(', ')})!`,
+          involvedIds: [winner.id, loser.id, ...activeStandingTeammates.map((a) => a.id)],
+          orangeEventIds: [loser.id],
+        });
+        return;
+      }
     }
   }
 
-  // Otherwise classic mid-fight surrender & morality-driven mercy
+  if (!rollChance(0.18)) return;
+
+  // Classic mid-fight surrender & morality-driven mercy
   if (winner.morality === 'good' || (winner.morality === 'neutral' && rollChance(0.55))) {
     loser.weaponId = 'fists';
     if (!loser.sparedByIds.includes(winner.id)) {
@@ -451,108 +1045,6 @@ export function evaluateEvolvingTraitsAfterCombat(
   }
 }
 
-/**
- * Assigns Hidden Agendas / Secret Objectives to ~35% of tributes at simulation start (System #12).
- */
-export function assignInitialSecretAgendas(state: EngineState): void {
-  const living = state.tributeOrder
-    .map((id) => state.tributes[id])
-    .filter((t): t is TributeState => Boolean(t && t.alive));
-  if (living.length < 4) return;
-
-  // Find #1 training scorer (or highest STR+DEX) for 'hunt_top_scorer'
-  const sortedByThreat = [...living].sort(
-    (a, b) =>
-      (b.trainingScore ?? b.initialStr + b.initialDex + 6) -
-      (a.trainingScore ?? a.initialStr + a.initialDex + 6)
-  );
-  const topThreat = sortedByThreat[0];
-
-  for (const t of living) {
-    if (!rollChance(0.36)) continue;
-
-    const districtPartner = living.find(
-      (other) => other.id !== t.id && other.district === t.district
-    );
-    const candidates: { id: SecretAgendaId; label: string; targetId?: string | null }[] = [];
-
-    if (districtPartner && t.morality !== 'evil') {
-      candidates.push({
-        id: 'protect_district_partner',
-        label: `Protect District Partner (${districtPartner.name})`,
-        targetId: districtPartner.id,
-      });
-    }
-    if (topThreat && topThreat.id !== t.id && t.courage !== 'cowardly') {
-      candidates.push({
-        id: 'hunt_top_scorer',
-        label: `Eliminate Frontrunner (${topThreat.name})`,
-        targetId: topThreat.id,
-      });
-    }
-    if (t.morality === 'good') {
-      candidates.push({
-        id: 'pacifist_victory',
-        label: 'Survive Without Taking a Life',
-      });
-    }
-    candidates.push({
-      id: 'hoard_cornucopia',
-      label: 'Hoard Elite Arena Gear',
-    });
-    if (t.morality === 'evil' || t.initialCha >= 2) {
-      candidates.push({
-        id: 'sow_chaos',
-        label: 'Sow Paranoia & Shatter Rivalries',
-      });
-    }
-    candidates.push({
-      id: 'dismantle_largest_alliance',
-      label: 'Dismantle the Largest Alliance',
-    });
-
-    const chosen = pickRandom(candidates);
-    t.secretAgenda = {
-      id: chosen.id,
-      label: chosen.label,
-      targetId: chosen.targetId ?? null,
-      fulfilled: false,
-    };
-  }
-}
-
-function getBiomeCompanionPool(themeId: ArenaThemeId | undefined): { species: string; names: string[] } {
-  const id = String(themeId ?? '');
-  if (/tundra|arctic|north_pole|glacier|ice/.test(id)) {
-    return { species: 'snow fox', names: ['Frost', 'Drift', 'Wisp', 'Rime'] };
-  }
-  if (/desert|dune|egypt|oasis|canyon/.test(id)) {
-    return { species: 'fennec scout', names: ['Dune', 'Sirocco', 'Amber', 'Mirage'] };
-  }
-  if (/jungle|tropical|pirate|island/.test(id)) {
-    return { species: 'bright-plumed macaw', names: ['Squall', 'Mango', 'Echo', 'Kestrel'] };
-  }
-  if (/cyber|star_wars|orbital|matrix|star_trek|halo|sci_fi|machine|space/.test(id)) {
-    return { species: 'stray recon droid', names: ['Bit-7', 'Vex', 'Spark', 'Pip-9'] };
-  }
-  if (id === 'godzilla_tokyo') {
-    return { species: 'stray Shiba Inu', names: ['Hachi', 'Kuro', 'Mochi', 'Sora'] };
-  }
-  if (/volcan|hades|lava|hell/.test(id)) {
-    return { species: 'ember salamander', names: ['Cinder', 'Ash', 'Pyre', 'Soot'] };
-  }
-  if (/crystal|cavern/.test(id)) {
-    return { species: 'bioluminescent cave bat', names: ['Glimmer', 'Quartz', 'Nyx', 'Prism'] };
-  }
-  if (/bayou|swamp|marsh/.test(id)) {
-    return { species: 'marsh heron', names: ['Reed', 'Bayou', 'Cypress', 'Mist'] };
-  }
-  if (/clockwork|steampunk/.test(id)) {
-    return { species: 'brass clockwork owl', names: ['Tick', 'Cog', 'Pendulum', 'Aether'] };
-  }
-  return { species: 'wild arena hound', names: ['Briar', 'Shadow', 'Bramble', 'Talon'] };
-}
-
 export interface DynamicDramaCallbacks {
   kill: (victim: TributeState, cause: string, killerId?: string) => void;
   injure: (
@@ -560,118 +1052,48 @@ export interface DynamicDramaCallbacks {
     kind: 'burn' | 'blunt' | 'claw_gash' | 'poison',
     customLogText: (partLabel: string) => string
   ) => void;
+  resolveHostageAmbushCombat?: (
+    captorParty: TributeState[],
+    allyParty: TributeState[],
+    hostage: TributeState,
+    locLogs: LogEntry[]
+  ) => void;
 }
 
 /**
- * SYSTEM #14 (Day-Start Trigger): Arena Mutation / Shifting Map Phases (Day 3+, outer sectors).
- * Runs BEFORE Day movement and location sections so announcements and Sector Lockdown
- * evacuations in `introLogs` chronologically precede all location activities (preventing
- * tributes from appearing inside a sector right after being driven out of it).
- * Returns the set of tribute IDs evacuated by a Sector Lockdown this morning so they
- * do not immediately take a second voluntary movement step on the same phase.
+ * Checks whether a tribute or their team already has an armed booby trap active.
  */
-export function triggerArenaMutationAtDayStart(
+function hasArmedBoobyTrapForTributeOrTeam(
   state: EngineState,
-  dayNumber: number,
-  introLogs: LogEntry[]
-): Set<string> {
-  const evacuatedIds = new Set<string>();
-  if (state.gameOver) return evacuatedIds;
-  const living = state.tributeOrder
-    .map((id) => state.tributes[id])
-    .filter((t): t is TributeState => Boolean(t && t.alive));
-  if (living.length <= 1) return evacuatedIds;
-
-  if (!state.mutatedSectors) state.mutatedSectors = [];
-  state.mutatedSectors = state.mutatedSectors.filter((m) => dayNumber <= m.expiresOnDay);
-
-  if (state.finalEventOccurred || dayNumber < 3) return evacuatedIds;
-  if (state.mutatedSectors.length > 0 || !rollChance(0.24)) return evacuatedIds;
-
-  const theme = getArenaTheme(state.config.arenaThemeId);
-  const locName = (loc: LocationId) => theme.locationLabels[loc] ?? loc;
-  const targetLoc = pickRandom(OUTER_LOCATIONS);
-  const mutationOptions: { kind: SectorMutationKind; label: string; announce: string }[] = [
-    {
-      kind: 'flooded',
-      label: 'Flash-Flooded Terrain',
-      announce: `ARENA MUTATION: Gamemakers trigger subterranean sluice gates—${locName(targetLoc)} rapidly floods with surging waist-deep water for the next 2 days!`,
-    },
-    {
-      kind: 'scorched',
-      label: 'Scorched Wildfire Ruins',
-      announce: `ARENA MUTATION: Incendiary vents ignite across ${locName(targetLoc)}, turning the sector into smoldering Wildfire Ruins with choking smoke!`,
-    },
-    {
-      kind: 'toxic_miasma',
-      label: 'Toxic Miasma Cloud',
-      announce: `ARENA MUTATION: Heavy greenish Toxic Miasma creeps over ${locName(targetLoc)}, forcing tributes inside to fight for clean air!`,
-    },
-    {
-      kind: 'sector_lockdown',
-      label: 'Gamemaker Sector Lockdown',
-      announce: `ARENA MUTATION: Blaring sirens announce a temporary Sector Lockdown in ${locName(targetLoc)}—electric perimeter pylons force everyone out into neighboring zones!`,
-    },
-  ];
-  const chosenMut = pickRandom(mutationOptions);
-  state.mutatedSectors.push({
-    location: targetLoc,
-    kind: chosenMut.kind,
-    label: chosenMut.label,
-    startedDay: dayNumber,
-    expiresOnDay: dayNumber + 1,
-  });
-  introLogs.push({
-    id: nextId('log'),
-    category: 'arena',
-    text: chosenMut.announce,
-  });
-
-  // Sector Lockdown immediately evacuates tributes (keeping teams intact) BEFORE Day activities run
-  if (chosenMut.kind === 'sector_lockdown') {
-    const evacuees = living.filter((t) => t.location === targetLoc);
-    const altLocs = OUTER_LOCATIONS.filter((l) => l !== targetLoc);
-    const movedTeamIds = new Set<string>();
-    for (const t of evacuees) {
-      evacuatedIds.add(t.id);
-      if (t.teamId && state.teams[t.teamId]) {
-        if (movedTeamIds.has(t.teamId)) continue;
-        movedTeamIds.add(t.teamId);
-        const dest = pickRandom(altLocs);
-        state.teams[t.teamId].location = dest;
-        for (const mid of state.teams[t.teamId].memberIds) {
-          const member = state.tributes[mid];
-          if (member?.alive) {
-            member.location = dest;
-            evacuatedIds.add(member.id);
-          }
-        }
-      } else {
-        t.location = pickRandom(altLocs);
-      }
+  actor: TributeState
+): boolean {
+  const traps = state.decoyTraps ?? [];
+  return traps.some((trap) => {
+    if (!trap.armed) return false;
+    if (trap.ownerId === actor.id) return true;
+    if (actor.teamId) {
+      if (trap.teamId === actor.teamId) return true;
+      if (state.tributes[trap.ownerId]?.teamId === actor.teamId) return true;
     }
-    if (evacuees.length > 0) {
-      introLogs.push({
-        id: nextId('log'),
-        category: 'movement',
-        text: `Driven out by the lockdown barrier in ${locName(targetLoc)}, ${evacuees.map((e) => e.name).join(', ')} scramble into neighboring sectors.`,
-        involvedIds: evacuees.map((e) => e.id),
-      });
-    }
-  }
-
-  return evacuatedIds;
+    return false;
+  });
 }
 
 /**
- * Runs all dynamic engagement & variety mechanics cleanly across Day and Night phases,
- * scaled with tasteful odds so every game feels alive, dramatic, and surprising without log bloat.
+ * Runs remaining active dynamic drama systems across Day and Night phases:
+ * - Superhero-Only Villain Hostages (Supply Extortion OR Rigged Ambush Combat)
+ * - Blood Oaths & Protective Pacts
+ * - Temporary Ceasefires / Truces
+ * - Secret Shelters & Booby-Trapped Decoys (max 1 per tribute/team, rarer, wounded-victim resistance, encounter weight)
+ * - Overhauled Animal Companion Recruitment (rare, solo-favored, multi-companion, unique names, good deed)
+ * - Companion Healing, Bandaging, Infections & Nightly Feeding
+ * - Unbreakable Resolve Turning Point
  */
 export function runDynamicDramaPhaseEvents(
   state: EngineState,
   isNight: boolean,
   dayNumber: number,
-  phaseLabel: string,
+  _phaseLabel: string,
   locLogsByLoc: Record<LocationId, LogEntry[]>,
   _introLogs: LogEntry[],
   outroLogs: LogEntry[],
@@ -689,52 +1111,14 @@ export function runDynamicDramaPhaseEvents(
   };
 
   // =========================================================================
-  // SYSTEM #14: Arena Mutation expiration & ongoing non-lockdown attrition
-  // (New mutations & Sector Lockdown evacuations trigger at Day start in triggerArenaMutationAtDayStart)
+  // SYSTEM #2 (SUPERHERO BIOMES ONLY): Resolve Pending Villain Hostages
+  // Two villain schemes: (A) Extort supplies from teammates OR (B) Lure teammates into a rigged ambush!
   // =========================================================================
-  if (!state.mutatedSectors) state.mutatedSectors = [];
-  state.mutatedSectors = state.mutatedSectors.filter((m) => dayNumber <= m.expiresOnDay);
-
-  if (!isNight && !state.finalEventOccurred && dayNumber >= 3) {
-    // Apply light mutation attrition to 1 random tribute remaining inside a mutated non-lockdown sector
-    for (const mut of state.mutatedSectors) {
-      if (mut.kind === 'sector_lockdown') continue;
-      const trapped = living().filter(
-        (t) => t.location === mut.location && !t.hasCamoShelter
-      );
-      if (trapped.length > 0 && rollChance(0.35)) {
-        const victim = pickRandom(trapped);
-        if (mut.kind === 'toxic_miasma') {
-          cb.injure(
-            victim,
-            'poison',
-            () =>
-              `Choking on the ${mut.label} blanketing ${locName(mut.location)}, ${victim.name} inhales caustic fumes and suffers acute toxin exposure!`
-          );
-        } else if (mut.kind === 'scorched') {
-          cb.injure(
-            victim,
-            'burn',
-            (part) =>
-              `Superheated embers sweep through the ${mut.label} of ${locName(mut.location)}, searing ${victim.name}'s ${part}!`
-          );
-        } else if (mut.kind === 'flooded') {
-          victim.thirst = Math.max(0, victim.thirst - 1);
-          pushToLoc(mut.location, {
-            id: nextId('log'),
-            category: 'hazard',
-            text: `Wading through the ${mut.label} in ${locName(mut.location)}, ${victim.name} barely keeps ${getPronouns(victim).poss} gear above the rushing current.`,
-            involvedIds: [victim.id],
-          });
-        }
-      }
-    }
-  }
-
-  // =========================================================================
-  // SYSTEM #2: Resolve Pending Hostages & Ransom Negotiations
-  // =========================================================================
-  if (state.activeHostages && state.activeHostages.length > 0) {
+  if (
+    isSuperheroBiome(state.config.arenaThemeId) &&
+    state.activeHostages &&
+    state.activeHostages.length > 0
+  ) {
     const remainingHostages: HostageState[] = [];
     for (const h of state.activeHostages) {
       const captor = state.tributes[h.captorId];
@@ -744,103 +1128,155 @@ export function runDynamicDramaPhaseEvents(
         continue;
       }
 
-      // Find an ally/district partner/blood-oath ally of the hostage to negotiate or rescue
-      const rescuer = living().find(
-        (t) =>
-          t.id !== hostage.id &&
-          t.id !== captor.id &&
-          ((hostage.teamId && t.teamId === hostage.teamId) ||
-            t.district === hostage.district ||
-            t.bloodOathPartnerId === hostage.id)
-      );
+      // Only active, living, non-downed TEAMMATES of the hostage (never solo/non-teammates)
+      const allies =
+        hostage.teamId && state.teams[hostage.teamId]
+          ? state.teams[hostage.teamId].memberIds
+              .map((id) => state.tributes[id])
+              .filter(
+                (t): t is TributeState =>
+                  Boolean(
+                    t &&
+                      t.alive &&
+                      t.id !== hostage.id &&
+                      t.id !== captor.id &&
+                      !t.isHostageOfId &&
+                      !isCriticallyIncapacitated(state, t)
+                  )
+              )
+          : [];
 
-      if (rescuer) {
-        const actionRoll = Math.random();
-        if (actionRoll < 0.4 && (rescuer.treatedFood >= 1 || rescuer.treatedWater >= 1 || rescuer.bandages >= 1)) {
-          // Ransom Paid!
-          if (rescuer.treatedFood >= 1) {
-            rescuer.treatedFood -= 1;
-            captor.treatedFood += 1;
-          } else if (rescuer.treatedWater >= 1) {
-            rescuer.treatedWater -= 1;
+      if (allies.length === 0) {
+        // No standing teammates left -> hostage slips free
+        hostage.isHostageOfId = null;
+        pushToLoc(captor.location, {
+          id: nextId('log'),
+          category: 'social',
+          text: `With none of ${hostage.name}'s teammates left standing to bargain with, ${captor.name} loses interest—${hostage.name} slips ${getPronouns(hostage).poss} restraints and escapes into ${locName(captor.location)}.`,
+          involvedIds: [captor.id, hostage.id],
+        });
+        continue;
+      }
+
+      const leadAlly = allies[0];
+      const useAmbushTrap = rollChance(0.5);
+
+      if (useAmbushTrap) {
+        // Scheme B: Lure the hostage's teammates into a rigged ambush at a combat disadvantage!
+        const captorParty =
+          captor.teamId && state.teams[captor.teamId]
+            ? state.teams[captor.teamId].memberIds
+                .map((id) => state.tributes[id])
+                .filter((m): m is TributeState => Boolean(m && m.alive && !isCriticallyIncapacitated(state, m)))
+            : [captor];
+
+        const locLogs = locLogsByLoc[captor.location] ?? outroLogs;
+        locLogs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: `HOSTAGE AMBUSH TRAP! Villain ${captor.name} broadcasts ${hostage.name}'s distress signal across ${locName(captor.location)}, luring ${allies.map((a) => a.name).join(', ')} straight into a rigged kill-zone where they are forced to fight at a severe disadvantage!`,
+          involvedIds: [captor.id, hostage.id, ...allies.map((a) => a.id)],
+          orangeEventIds: [hostage.id, ...allies.map((a) => a.id)],
+        });
+
+        hostage.isHostageOfId = null;
+        if (cb.resolveHostageAmbushCombat) {
+          for (const ally of allies) {
+            ally.ambushCombatPenalty = 2.5;
+          }
+          try {
+            cb.resolveHostageAmbushCombat(captorParty, allies, hostage, locLogs);
+          } finally {
+            for (const ally of allies) {
+              ally.ambushCombatPenalty = 0;
+            }
+          }
+          if (allies.some((a) => a.alive) && !captor.alive && hostage.alive) {
+            const rescuer = allies.find((a) => a.alive)!;
+            recordCycleHighlight(state, {
+              key: `hostage_rescue_${dayNumber}_${rescuer.id}_${hostage.id}`,
+              tributeId: rescuer.id,
+              tributeName: rescuer.name,
+              kind: 'hostage_rescue',
+              summary: `fought through ${captor.name}'s rigged hostage ambush to rescue teammate ${hostage.name}`,
+              rewardFunds: 20,
+              dayNumber,
+            });
+          }
+        } else {
+          // Fallback if no combat callback provided
+          cb.injure(
+            leadAlly,
+            'blunt',
+            (part) =>
+              `Caught in ${captor.name}'s rigged hostage ambush, ${leadAlly.name} takes a brutal blow to the ${part} while tearing ${hostage.name} free!`
+          );
+        }
+      } else {
+        // Scheme A: Extort supplies from the hostage's teammates!
+        const hasSupplies = allies.some(
+          (a) => a.treatedFood >= 1 || a.treatedWater >= 1 || a.bandages >= 1
+        );
+        const payer =
+          allies.find((a) => a.treatedFood >= 1 || a.treatedWater >= 1 || a.bandages >= 1) ??
+          leadAlly;
+        if (hasSupplies && rollChance(0.68)) {
+          const extortedItems: string[] = [];
+          if (payer.treatedFood >= 1) {
+            const amt = Math.min(2, payer.treatedFood);
+            payer.treatedFood -= amt;
+            captor.treatedFood += amt;
+            extortedItems.push(`${amt} lb food`);
+          }
+          if (payer.treatedWater >= 1) {
+            payer.treatedWater -= 1;
             captor.treatedWater += 1;
-          } else if (rescuer.bandages >= 1) {
-            rescuer.bandages -= 1;
+            extortedItems.push('clean water');
+          }
+          if (payer.bandages >= 1 && extortedItems.length < 2) {
+            payer.bandages -= 1;
             captor.bandages += 1;
+            extortedItems.push('bandages');
           }
           hostage.isHostageOfId = null;
           pushToLoc(captor.location, {
             id: nextId('log'),
             category: 'social',
-            text: `RANSOM NEGOTIATION: ${rescuer.name} meets ${captor.name} at the edge of ${locName(captor.location)} and hands over precious supplies to buy ${hostage.name}'s freedom—${captor.name} cuts ${hostage.name} loose!`,
-            involvedIds: [rescuer.id, captor.id, hostage.id],
+            text: `HOSTAGE EXTORTION: Villain ${captor.name} forces ${payer.name} to hand over ${extortedItems.join(' and ')} at the edge of ${locName(captor.location)} in exchange for teammate ${hostage.name}'s safe release!`,
+            involvedIds: [payer.id, captor.id, hostage.id],
             orangeEventIds: [hostage.id],
           });
-        } else if (actionRoll < 0.78) {
-          // Daring Rescue Ambush!
-          const rescueSuccess = rollChance(0.58 + (rescuer.dex - captor.int) * 0.05);
-          if (rescueSuccess) {
-            hostage.isHostageOfId = null;
-            cb.injure(
-              captor,
-              'blunt',
-              (part) =>
-                `HOSTAGE RESCUE: ${rescuer.name} ambushes ${captor.name}'s camp in ${locName(captor.location)}, battering ${captor.name}'s ${part} and spiriting ${hostage.name} to safety!`
-            );
-          } else {
-            // Rescue fails -> captor uses hostage as leverage or executes them
-            hostage.isHostageOfId = null;
-            if (living().length > 2 && captor.morality === 'evil' && rollChance(0.55)) {
-              pushToLoc(captor.location, {
-                id: nextId('log'),
-                category: 'combat',
-                text: `BOTCHED RESCUE: ${rescuer.name}'s attempt to free ${hostage.name} trips ${captor.name}'s perimeter alarm—${captor.name} ruthlessly executes hostage ${hostage.name} before ${rescuer.name} can intervene!`,
-                involvedIds: [captor.id, hostage.id, rescuer.id],
-                diedIds: [hostage.id],
-              });
-              cb.kill(hostage, `executed as a hostage by ${captor.name}`, captor.id);
-            } else {
-              pushToLoc(captor.location, {
-                id: nextId('log'),
-                category: 'social',
-                text: `${rescuer.name} creates a chaotic distraction in ${locName(captor.location)}; though forced to retreat, ${hostage.name} slips ${getPronouns(hostage).poss} bindings in the confusion and escapes!`,
-                involvedIds: [rescuer.id, captor.id, hostage.id],
-              });
-            }
-          }
         } else {
-          // Allies refuse ransom -> captor either frees them as bait or executes them
+          // Allies refuse extortion -> villain executes hostage or leaves them behind
           hostage.isHostageOfId = null;
-          if (living().length > 2 && captor.morality === 'evil') {
+          if (living().length > 2 && rollChance(0.55)) {
             pushToLoc(captor.location, {
               id: nextId('log'),
               category: 'combat',
-              text: `RANSOM REFUSED: When ${rescuer.name} refuses to pay ${captor.name}'s ransom demand, ${captor.name} executes ${hostage.name} in cold blood and leaves ${getPronouns(hostage).poss} gear as a warning.`,
-              involvedIds: [captor.id, hostage.id, rescuer.id],
+              text: `EXTORTION REFUSED: When ${leadAlly.name} refuses to surrender supplies to ${captor.name}, ${captor.name} ruthlessly executes hostage ${hostage.name} to send a message!`,
+              involvedIds: [captor.id, hostage.id, leadAlly.id],
               diedIds: [hostage.id],
             });
-            cb.kill(hostage, `executed after a refused ransom by ${captor.name}`, captor.id);
+            cb.kill(hostage, `executed as a hostage by ${captor.name}`, captor.id);
           } else {
             pushToLoc(captor.location, {
               id: nextId('log'),
               category: 'social',
-              text: `With no ransom forthcoming from ${rescuer.name}, ${captor.name} strips ${hostage.name} of spare rations and leaves ${getPronouns(hostage).obj} tied up as decoy bait before moving on—${hostage.name} eventually chews free.`,
-              involvedIds: [captor.id, hostage.id],
+              text: `When ${leadAlly.name} refuses ${captor.name}'s extortion demand, ${captor.name} strips ${hostage.name}'s spare gear and vanishes—leaving ${hostage.name} to struggle free and rejoin ${getPronouns(hostage).poss} team.`,
+              involvedIds: [captor.id, hostage.id, leadAlly.id],
             });
           }
         }
-      } else {
-        // No living allies left -> hostage escapes or is released
-        hostage.isHostageOfId = null;
-        pushToLoc(captor.location, {
-          id: nextId('log'),
-          category: 'social',
-          text: `Seeing no allies left to ransom ${hostage.name}, ${captor.name} loses patience—${hostage.name} seizes a distracted moment and slips away into ${locName(captor.location)}.`,
-          involvedIds: [captor.id, hostage.id],
-        });
       }
     }
     state.activeHostages = remainingHostages;
+  } else if (!isSuperheroBiome(state.config.arenaThemeId) && state.activeHostages?.length) {
+    // Safety clear if somehow set outside a superhero biome
+    for (const h of state.activeHostages) {
+      const host = state.tributes[h.hostageId];
+      if (host) host.isHostageOfId = null;
+    }
+    state.activeHostages = [];
   }
 
   // =========================================================================
@@ -882,74 +1318,12 @@ export function runDynamicDramaPhaseEvents(
     }
   }
 
-  // (Fake Alliances & Double-Agent Spies removed per user preference)
-
-  // =========================================================================
-  // SYSTEM #4: Rumor-Mongering & Paranoia Inside Alliances
-  // =========================================================================
-  if (rollChance(0.22)) {
-    const schemers = living().filter((t) => t.cha >= 1 || t.secretAgenda?.id === 'sow_chaos');
-    const multiTeams = Object.values(state.teams).filter((tm) => {
-      const aliveM = tm.memberIds.map((id) => state.tributes[id]).filter((t) => t && t.alive);
-      return aliveM.length >= 3;
-    });
-    if (schemers.length > 0 && multiTeams.length > 0) {
-      const validSetups: { schemer: TributeState; dupe: TributeState; framed: TributeState }[] = [];
-      for (const s of schemers) {
-        for (const tm of multiTeams) {
-          const sameLocM = tm.memberIds
-            .map((id) => state.tributes[id])
-            .filter((m) => m && m.alive && m.id !== s.id && m.location === s.location);
-          if (sameLocM.length >= 2) {
-            const dupe = sameLocM[0];
-            const framed = sameLocM.find((m) => m.id !== dupe.id && !isBloodOathPair(dupe, m));
-            if (framed) {
-              validSetups.push({ schemer: s, dupe, framed });
-            }
-          }
-        }
-      }
-      if (validSetups.length > 0) {
-        const { schemer, dupe, framed } = pickRandom(validSetups);
-        const truthRelic = getTruthDetectionRelic(dupe);
-        const paranoiaWorked = !truthRelic && rollChance(0.5 + (schemer.cha - dupe.int) * 0.06);
-        if (paranoiaWorked) {
-          if (!dupe.hatedTributes.some((h) => h.targetId === framed.id)) {
-            dupe.hatedTributes.push({
-              targetId: framed.id,
-              kind: 'betrayed_team',
-              reason: 'suspected supply tampering and forged betrayal notes',
-            });
-          }
-          dupe.insanityPoints = Math.min(dupe.insanityThreshold - 1, dupe.insanityPoints + 1);
-          if (schemer.secretAgenda?.id === 'sow_chaos') {
-            schemer.secretAgenda.fulfilled = true;
-          }
-          pushToLoc(dupe.location, {
-            id: nextId('log'),
-            category: 'social',
-            text: `PARANOIA & RUMORS: ${schemer.name} plants tampered rations and a forged note framing ${framed.name}—${dupe.name} takes the bait, eyeing ${framed.name} with bitter suspicion across the campfire!`,
-            involvedIds: [schemer.id, dupe.id, framed.id],
-          });
-        } else {
-          pushToLoc(dupe.location, {
-            id: nextId('log'),
-            category: 'social',
-            text: truthRelic
-              ? `${schemer.name} tries to stir paranoia inside ${dupe.name}'s alliance by framing ${framed.name} for stolen supplies, but ${dupe.name}'s ${truthRelic} instantly exposes the lie!`
-              : `${schemer.name} tries to stir paranoia inside ${dupe.name}'s alliance by framing ${framed.name} for stolen supplies, but ${dupe.name} sees right through the clumsy rumor.`,
-            involvedIds: [schemer.id, dupe.id, framed.id],
-          });
-        }
-      }
-    }
-  }
+  // (Paranoia & Rumor Events removed from core game; Arctic Horror Thing paranoia remains in arcticHorrorSystem.ts)
 
   // =========================================================================
   // SYSTEM #5: Mercy, Truces & Ceasefires
   // =========================================================================
   if (!state.activeTruces) state.activeTruces = [];
-  // Resolve expired truces from earlier phase
   const nextTruces: ActiveTruceState[] = [];
   for (const tr of state.activeTruces) {
     const a = state.tributes[tr.tributeAId];
@@ -975,7 +1349,6 @@ export function runDynamicDramaPhaseEvents(
         };
         a.teamId = teamId;
         b.teamId = teamId;
-        // Clear grudges between them
         a.hatedTributes = a.hatedTributes.filter((h) => h.targetId !== b.id);
         b.hatedTributes = b.hatedTributes.filter((h) => h.targetId !== a.id);
         pushToLoc(a.location, {
@@ -1005,13 +1378,11 @@ export function runDynamicDramaPhaseEvents(
   }
   state.activeTruces = nextTruces;
 
-  // Trigger a new temporary ceasefire during harsh weather or exhaustion
   const harshConditions = Boolean(
     state.isHeatwaveDay ||
       state.isThunderstormPhase ||
       state.isFoggy ||
-      state.isBloodMoon ||
-      (state.mutatedSectors && state.mutatedSectors.length > 0)
+      state.isBloodMoon
   );
   if (
     !state.finalEventOccurred &&
@@ -1052,144 +1423,92 @@ export function runDynamicDramaPhaseEvents(
     }
   }
 
-  // (Three-Way Battles & Third-Party Ambushes removed per user preference)
+  // (Random Environmental Ambushes removed here — now integrated as an alternative to sneak attacks in combatAndEncounters.ts!)
 
   // =========================================================================
-  // SYSTEM #7: Environmental Kills & Improvised Ambush Spots
-  // =========================================================================
-  if (living().length >= 3 && !state.finalEventOccurred && rollChance(0.18)) {
-    const aliveList = living();
-    const attacker = pickRandom(
-      aliveList.filter((t) => t.int >= 0 || t.dex >= 1).length > 0
-        ? aliveList.filter((t) => t.int >= 0 || t.dex >= 1)
-        : aliveList
-    );
-    const victim = aliveList.find(
-      (t) =>
-        t.id !== attacker.id &&
-        t.location === attacker.location &&
-        (!attacker.teamId || t.teamId !== attacker.teamId) &&
-        !isBloodOathPair(attacker, t)
-    );
-    if (victim) {
-      const envTactics = [
-        {
-          kill: `ENVIRONMENTAL AMBUSH: Luring ${victim.name} onto an unstable ledge in ${locName(attacker.location)}, ${attacker.name} shoves ${getPronouns(victim).obj} plummeting onto the jagged terrain below!`,
-          wound: (part: string) =>
-            `ENVIRONMENTAL AMBUSH: ${attacker.name} shoves ${victim.name} down a steep rocky embankment in ${locName(attacker.location)}, bruising ${getPronouns(victim).poss} ${part} badly before ${victim.name} scrambles away!`,
-          cause: `pushed off a cliff ledge by ${attacker.name}`,
-          kind: 'blunt' as const,
-        },
-        {
-          kill: `COLLAPSED ARCHWAY: Timing ${getPronouns(attacker).poss} strike perfectly in ${locName(attacker.location)}, ${attacker.name} triggers a loose stone overhang that crushes ${victim.name} underneath!`,
-          wound: (part: string) =>
-            `IMPROVISED COLLAPSE: ${attacker.name} drops loose debris from an overhang in ${locName(attacker.location)} onto ${victim.name}, battering ${getPronouns(victim).poss} ${part}!`,
-          cause: `crushed under a collapsing overhang triggered by ${attacker.name}`,
-          kind: 'blunt' as const,
-        },
-        {
-          kill: `BRUSHFIRE SMOKE-OUT: ${attacker.name} ignites dry brush upwind of ${victim.name}'s hideout in ${locName(attacker.location)}—the roaring blaze traps ${victim.name} in the flames!`,
-          wound: (part: string) =>
-            `BRUSHFIRE SMOKE-OUT: ${attacker.name} torches the brush around ${victim.name}'s camp in ${locName(attacker.location)}, smoking ${getPronouns(victim).obj} out with searing burns across ${getPronouns(victim).poss} ${part}!`,
-          cause: `trapped in a brushfire ignited by ${attacker.name}`,
-          kind: 'burn' as const,
-        },
-      ];
-      const tactic = pickRandom(envTactics);
-      const successRoll = Math.random();
-      if (successRoll < 0.34 && living().length > 2) {
-        pushToLoc(attacker.location, {
-          id: nextId('log'),
-          category: 'combat',
-          text: tactic.kill,
-          involvedIds: [attacker.id, victim.id],
-          diedIds: [victim.id],
-        });
-        cb.kill(victim, tactic.cause, attacker.id);
-        evaluateEvolvingTraitsAfterCombat(state, attacker, victim, true, locLogsByLoc[attacker.location] ?? outroLogs);
-      } else if (successRoll < 0.78) {
-        cb.injure(victim, tactic.kind, tactic.wound);
-      } else {
-        pushToLoc(attacker.location, {
-          id: nextId('log'),
-          category: 'hazard',
-          text: `${attacker.name} rigs an improvised environmental ambush in ${locName(attacker.location)}, but ${victim.name} spots the disturbance at the last instant and vaults clear!`,
-          involvedIds: [attacker.id, victim.id],
-        });
-      }
-    }
-  }
-
-  // =========================================================================
-  // SYSTEM #9: Hidden Caches, Secret Shelters & Booby-Trapped Decoy Camps
+  // SYSTEM #9: Secret Shelters & Booby-Trapped Decoy Camps (Hidden Caches REMOVED)
   // =========================================================================
   if (!state.decoyTraps) state.decoyTraps = [];
 
   // (a) Trigger existing armed decoy traps if a scavenger enters that location
   for (const trap of state.decoyTraps) {
     if (!trap.armed) continue;
+    const owner = state.tributes[trap.ownerId];
+    const ownerTeamId = trap.teamId ?? owner?.teamId ?? null;
     const victim = living().find(
       (t) =>
         t.location === trap.location &&
         t.id !== trap.ownerId &&
-        (!state.tributes[trap.ownerId]?.teamId ||
-          t.teamId !== state.tributes[trap.ownerId]?.teamId)
+        (!ownerTeamId || t.teamId !== ownerTeamId)
     );
-    if (victim && rollChance(0.45)) {
-      trap.armed = false;
-      const spotted = rollChance(0.25 + victim.int * 0.08);
-      if (spotted) {
-        victim.treatedFood += 1;
-        pushToLoc(trap.location, {
-          id: nextId('log'),
-          category: 'supply',
-          text: `DECOY TRAP DISARMED: ${victim.name} spots the tripwire hidden inside ${trap.ownerName}'s ${trap.description} in ${locName(trap.location)}, disarms it cleanly, and salvages the bait rations!`,
-          involvedIds: [victim.id, trap.ownerId],
-        });
-      } else {
-        cb.injure(
-          victim,
-          'claw_gash',
-          (part) =>
-            `BOOBY-TRAPPED DECOY: Greedy for loot, ${victim.name} rummages through ${trap.ownerName}'s ${trap.description} in ${locName(trap.location)}—springing a concealed blade trap that gashes ${getPronouns(victim).poss} ${part}!`
-        );
+    if (!victim) continue;
+
+    // Tributes previously wounded by a booby trap are MUCH less likely to fall for another!
+    const priorWounds = victim.boobyTrapWoundedCount ?? 0;
+    const approachChance = priorWounds > 0 ? 0.18 : 0.42;
+    if (!rollChance(approachChance)) continue;
+
+    trap.armed = false;
+    const spotChance =
+      priorWounds > 0
+        ? Math.min(0.95, 0.78 + victim.int * 0.04 + (priorWounds - 1) * 0.05)
+        : Math.min(0.75, 0.25 + victim.int * 0.08);
+
+    // After a booby trap is set off, encounters with the trap-setter or their team become more likely!
+    if (!victim.triggeredTrapByOwnerIds) victim.triggeredTrapByOwnerIds = [];
+    if (!victim.triggeredTrapByOwnerIds.includes(trap.ownerId)) {
+      victim.triggeredTrapByOwnerIds.push(trap.ownerId);
+    }
+    if (ownerTeamId) {
+      if (!victim.triggeredTrapByTeamIds) victim.triggeredTrapByTeamIds = [];
+      if (!victim.triggeredTrapByTeamIds.includes(ownerTeamId)) {
+        victim.triggeredTrapByTeamIds.push(ownerTeamId);
       }
+    }
+
+    if (rollChance(spotChance)) {
+      victim.treatedFood += 1;
+      pushToLoc(trap.location, {
+        id: nextId('log'),
+        category: 'supply',
+        text:
+          priorWounds > 0
+            ? `DECOY TRAP DISARMED: Wary after being burned by a booby trap before, ${victim.name} immediately spots the wire hidden inside ${trap.ownerName}'s ${trap.description} in ${locName(trap.location)}, disarms it, and claims the bait rations!`
+            : `DECOY TRAP DISARMED: ${victim.name} spots the tripwire hidden inside ${trap.ownerName}'s ${trap.description} in ${locName(trap.location)}, disarms it cleanly, and salvages the bait rations!`,
+        involvedIds: [victim.id, trap.ownerId],
+      });
+    } else {
+      victim.boobyTrapWoundedCount = priorWounds + 1;
+      cb.injure(
+        victim,
+        'claw_gash',
+        (part) =>
+          `BOOBY-TRAPPED DECOY: Greedy for loot, ${victim.name} rummages through ${trap.ownerName}'s ${trap.description} in ${locName(trap.location)}—springing a concealed blade trap that gashes ${getPronouns(victim).poss} ${part}!`
+      );
     }
   }
   state.decoyTraps = state.decoyTraps.filter((t) => t.armed);
 
-  // (b) High-INT tribute discovers hidden cache, builds camo shelter, or rigs decoy camp
-  if (!state.finalEventOccurred && rollChance(0.26)) {
+  // (b) High-INT tribute builds camo shelter or (more rarely) rigs a booby-trapped decoy camp (max 1 per tribute/team!)
+  if (!state.finalEventOccurred && rollChance(0.14)) {
     const clever = living().filter((t) => t.int >= 1);
     if (clever.length > 0) {
       const actor = pickRandom(clever);
       const roll = Math.random();
-      if (roll < 0.36) {
-        // Hidden Bunker Cache
-        actor.treatedFood += 2;
-        actor.treatedWater += 2;
-        actor.bandages += 1;
-        if (actor.secretAgenda?.id === 'hoard_cornucopia') {
-          actor.secretAgenda.fulfilled = true;
-        }
-        pushToLoc(actor.location, {
-          id: nextId('log'),
-          category: 'supply',
-          text: `HIDDEN CACHE DISCOVERED: Using keen deduction in ${locName(actor.location)}, ${actor.name} unearths a concealed Gamemaker bunker hatch stocked with sealed rations, clean water, and fresh bandages!`,
-          involvedIds: [actor.id],
-        });
-      } else if (roll < 0.68 && !actor.hasCamoShelter) {
-        // Camouflaged Secret Shelter
+      if (roll < 0.58 && !actor.hasCamoShelter) {
         actor.hasCamoShelter = true;
         actor.camoShelterLocation = actor.location;
         pushToLoc(actor.location, {
           id: nextId('log'),
           category: 'supply',
-          text: `SECRET SHELTER: ${actor.name} weaves a clever camouflaged shelter deep inside ${locName(actor.location)}, shielding ${getPronouns(actor).refl} from harsh weather and prowling raiders.`,
+          text: `SECRET SHELTER: ${actor.name} weaves a clever camouflaged shelter deep inside ${locName(actor.location)}.`,
           involvedIds: [actor.id],
         });
-      } else if (state.decoyTraps.length < 3) {
-        // Booby-Trapped Decoy Camp / Backpack
+      } else if (
+        roll >= 0.58 &&
+        !hasArmedBoobyTrapForTributeOrTeam(state, actor) &&
+        rollChance(0.65)
+      ) {
         const desc = pickRandom([
           'rigged decoy backpack',
           'booby-trapped abandoned campfire',
@@ -1199,6 +1518,7 @@ export function runDynamicDramaPhaseEvents(
           id: nextId('decoy'),
           ownerId: actor.id,
           ownerName: actor.name,
+          teamId: actor.teamId ?? null,
           location: actor.location,
           description: desc,
           armed: true,
@@ -1214,54 +1534,80 @@ export function runDynamicDramaPhaseEvents(
   }
 
   // =========================================================================
-  // SYSTEM #10: Tamed / Bonded Companions
+  // SYSTEM #10: Animal Companion Recruitment (Rarer, Solo-Favored, Multi-Companion, Unique Names, Good Deed)
   // =========================================================================
-  if (!state.finalEventOccurred && rollChance(0.16)) {
-    const eligible = living().filter(
-      (t) => !t.bondedCompanion && (t.cha >= 1 || t.morality === 'good')
-    );
+  if (!state.finalEventOccurred && rollChance(0.11)) {
+    const eligible = living().filter((t) => t.cha >= 0 || t.morality === 'good');
     if (eligible.length > 0) {
-      const actor = pickRandom(eligible);
-      const pool = getBiomeCompanionPool(state.config.arenaThemeId);
-      const compName = pickRandom(pool.names);
-      actor.bondedCompanion = {
-        name: compName,
-        species: pool.species,
-        active: true,
-        warnedAmbushes: 0,
-        savedOwnerOnce: false,
-      };
-      actor.spotlightPopularityBonus = (actor.spotlightPopularityBonus ?? 0) + 1;
-      const hasFood = actor.treatedFood + actor.untreatedFood > 0;
-      const bondLead = hasFood
-        ? `Sharing scraps of food in ${locName(actor.location)}`
-        : `Offering quiet shelter in ${locName(actor.location)}`;
-      pushToLoc(actor.location, {
-        id: nextId('log'),
-        category: 'wildlife',
-        text: `BONDED COMPANION: ${bondLead}, ${actor.name} befriends a stray ${pool.species} and names it ${compName}—the loyal creature now shadows ${actor.name} to warn against ambushes!`,
-        involvedIds: [actor.id],
-        orangeEventIds: [actor.id],
+      // Weight strongly toward solo tributes; lower weight the more allies a tribute has (and per existing companion)
+      const weighted = eligible.map((t) => {
+        const teamSize =
+          t.teamId && state.teams[t.teamId]
+            ? state.teams[t.teamId].memberIds.filter((id) => state.tributes[id]?.alive).length
+            : 1;
+        const allyCount = Math.max(0, teamSize - 1);
+        const teamWeight =
+          allyCount === 0 ? 1.0 : allyCount === 1 ? 0.42 : allyCount === 2 ? 0.2 : 0.08;
+        const existingCount = getActiveCompanions(t).length;
+        const multiWeight = Math.pow(0.45, existingCount);
+        const personalityWeight = t.morality === 'good' ? 1.25 : t.cha >= 2 ? 1.1 : 0.8;
+        return { t, weight: teamWeight * multiWeight * personalityWeight };
       });
+      const totalWeight = weighted.reduce((s, w) => s + w.weight, 0);
+      if (totalWeight > 0) {
+        let r = Math.random() * totalWeight;
+        let actor = weighted[0].t;
+        for (const item of weighted) {
+          r -= item.weight;
+          if (r <= 0) {
+            actor = item.t;
+            break;
+          }
+        }
+        const picked = pickUniqueCompanionName(state, actor, state.config.arenaThemeId);
+        const newComp: BondedCompanionState = {
+          id: nextId('comp'),
+          name: picked.name,
+          species: picked.species,
+          active: true,
+          needsFood: picked.needsFood,
+          nightsUnfed: 0,
+          bandagedTrustBonus: 0,
+          injuries: [],
+          downed: false,
+          warnedAmbushes: 0,
+          savedOwnerOnce: false,
+        };
+        if (!actor.bondedCompanions) actor.bondedCompanions = [];
+        actor.bondedCompanions.push(newComp);
+        syncLegacyBondedCompanion(actor);
+        actor.spotlightPopularityBonus = (actor.spotlightPopularityBonus ?? 0) + 1;
+        recordGoodDeedPerformed(actor, `Befriended a stray ${picked.species} named ${picked.name}`);
+
+        const hasFood = actor.treatedFood + actor.untreatedFood > 0;
+        const bondLead = hasFood
+          ? `Sharing scraps of food in ${locName(actor.location)}`
+          : `Offering quiet shelter in ${locName(actor.location)}`;
+        const multiNote =
+          getActiveCompanions(actor).length > 1
+            ? ` (joining ${actor.name}'s pack)`
+            : '';
+        pushToLoc(actor.location, {
+          id: nextId('log'),
+          category: 'wildlife',
+          text: `ANIMAL COMPANION: ${bondLead}, ${actor.name} befriends a stray ${picked.species} and names it ${picked.name}${multiNote}—the loyal companion now travels, hunts, and fights beside ${actor.name}!`,
+          involvedIds: [actor.id],
+          orangeEventIds: [actor.id],
+        });
+      }
     }
   }
 
-  // Active companion ambush warning moment
-  const withCompanions = living().filter((t) => t.bondedCompanion?.active);
-  for (const owner of withCompanions) {
-    if (rollChance(0.18)) {
-      owner.bondedCompanion!.warnedAmbushes += 1;
-      pushToLoc(owner.location, {
-        id: nextId('log'),
-        category: 'wildlife',
-        text: `COMPANION WARNING: ${owner.name}'s ${owner.bondedCompanion!.species} (${owner.bondedCompanion!.name}) bristles and sounds a sharp warning in ${locName(owner.location)}, alerting ${owner.name} to a hidden stalker in time to slip away safely.`,
-        involvedIds: [owner.id],
-      });
-    }
-  }
+  // Companion Healing, Bandaging, Infections & Nightly Feeding
+  processCompanionsHalfDayAndNight(state, isNight, locLogsByLoc, outroLogs);
 
   // =========================================================================
-  // SYSTEM #11: Unbreakable Resolve Turning Point Check (reduced frequency)
+  // SYSTEM #11: Unbreakable Resolve Turning Point Check
   // =========================================================================
   if (!isNight) {
     for (const t of living()) {
@@ -1284,113 +1630,13 @@ export function runDynamicDramaPhaseEvents(
     }
   }
 
-  // =========================================================================
-  // SYSTEM #12: Hidden Agendas / Secret Objectives Progress & Fulfillment
-  // =========================================================================
-  for (const t of living()) {
-    const ag = t.secretAgenda;
-    if (!ag || ag.fulfilled) continue;
-    if (ag.id === 'hunt_top_scorer' && ag.targetId) {
-      const target = state.tributes[ag.targetId];
-      if (target && !target.alive && target.killedById === t.id) {
-        ag.fulfilled = true;
-        t.spotlightPopularityBonus = (t.spotlightPopularityBonus ?? 0) + 3;
-        outroLogs.push({
-          id: nextId('log'),
-          category: 'social',
-          text: `SECRET AGENDA FULFILLED: ${t.name} has completed ${getPronouns(t).poss} hidden objective—eliminating arena frontrunner ${target.name}—drawing thunderous applause from Capitol bettors!`,
-          involvedIds: [t.id, target.id],
-          orangeEventIds: [t.id],
-        });
-      }
-    } else if (ag.id === 'hoard_cornucopia' && t.weaponId !== 'fists' && t.armorId !== 'none') {
-      ag.fulfilled = true;
-      outroLogs.push({
-        id: nextId('log'),
-        category: 'supply',
-        text: `SECRET AGENDA FULFILLED: Armed and armored to the teeth, ${t.name} completes ${getPronouns(t).poss} hidden objective to hoard elite arena gear!`,
-        involvedIds: [t.id],
-      });
-    } else if (ag.id === 'protect_district_partner' && ag.targetId && dayNumber >= 4) {
-      const dp = state.tributes[ag.targetId];
-      if (dp && dp.alive && rollChance(0.25)) {
-        ag.fulfilled = true;
-        t.spotlightPopularityBonus = (t.spotlightPopularityBonus ?? 0) + 2;
-        outroLogs.push({
-          id: nextId('log'),
-          category: 'social',
-          text: `SECRET AGENDA FULFILLED: Against all odds, ${t.name} has kept District ${t.district} partner ${dp.name} alive deep into the Games—earning admiration across the Capitol!`,
-          involvedIds: [t.id, dp.id],
-        });
-      }
-    }
-  }
-
-  // =========================================================================
-  // SYSTEM #13: Interactive Sponsor Auctions & Rival Sponsor Sabotage Drops
-  // =========================================================================
-  if (dayNumber >= 2 && rollChance(isNight ? 0.28 : 0.16)) {
-    const sortedByPop = [...living()].sort(
-      (a, b) =>
-        (b.spotlightPopularityBonus + b.kills * 2 + b.cha) -
-        (a.spotlightPopularityBonus + a.kills * 2 + a.cha)
-    );
-    const frontrunner = sortedByPop[0];
-    if (frontrunner) {
-      if (rollChance(0.58)) {
-        // Capitol Sponsor Bidding War -> Luxury Care Package!
-        frontrunner.treatedFood += 2;
-        frontrunner.treatedWater += 2;
-        frontrunner.bandages += 1;
-        frontrunner.antibiotics += 1;
-        frontrunner.spotlightPopularityBonus = (frontrunner.spotlightPopularityBonus ?? 0) + 1;
-        outroLogs.push({
-          id: nextId('log'),
-          category: 'sponsor',
-          text: `CAPITOL SPONSOR BIDDING WAR: Wealthy patrons clash in a frantic live auction over fan-favorite ${frontrunner.name}, parachuting down a silver luxury care package packed with hot meals, pure water, bandages, and antibiotics!`,
-          involvedIds: [frontrunner.id],
-          donationRecipientIds: [frontrunner.id],
-        });
-      } else {
-        // Rival Sponsor Sabotage Drop -> Tracking Beacon or Tainted Luxury Parcel!
-        const isBeacon = rollChance(0.55);
-        if (isBeacon) {
-          frontrunner.trackingBeaconDays = 2;
-          outroLogs.push({
-            id: nextId('log'),
-            category: 'sponsor',
-            text: `RIVAL SPONSOR SABOTAGE DROP: A sleek parachute drifts down to ${frontrunner.name}—but cracking it open triggers a shrieking Capitol tracking beacon, broadcasting ${frontrunner.name}'s coordinates across ${locName(frontrunner.location)} to every hunter nearby!`,
-            involvedIds: [frontrunner.id],
-            orangeEventIds: [frontrunner.id],
-          });
-        } else {
-          const spotted = rollChance(0.35 + frontrunner.int * 0.08);
-          if (spotted) {
-            outroLogs.push({
-              id: nextId('log'),
-              category: 'sponsor',
-              text: `RIVAL SPONSOR SABOTAGE FOILED: ${frontrunner.name} sniffs a lavish anonymous sponsor pastry, detects the bitter tang of sedative laced by rival bettors, and hurls it away untouched!`,
-              involvedIds: [frontrunner.id],
-            });
-          } else {
-            cb.injure(
-              frontrunner,
-              'poison',
-              () =>
-                `RIVAL SPONSOR SABOTAGE DROP: ${frontrunner.name} eagerly devours an anonymous luxury parcel—only to double over in agony from tainted sedative-laced delicacies financed by rival bettors!`
-            );
-          }
-        }
-      }
-    }
-  }
+  // (Secret Agendas #12, Sponsor Bidding Wars & Sabotage #13, and Arena Mutations #14 removed!)
 }
 
 /**
- * SYSTEM #15: Mid-Game Broadcasts & Fallen Tribute Reactions
- * Runs during the Fallen Tributes sky projection phase so living tributes react
- * specifically to who died—celebrating rivals, mourning allies/Blood Oath partners/district
- * partners, or panicking when the #1 Training Scorer or kill leader falls.
+ * SYSTEM #15: Fallen Tribute Reactions & Capitol Highlight Broadcasts
+ * Highlights MUST be actual events that occurred on THIS day or night, NEVER repeated,
+ * and directly award +5, +10, +15, +20, or +25 sponsor funds to the highlighted tribute!
  */
 export function runFallenTributeBroadcastReactions(
   state: EngineState,
@@ -1398,100 +1644,156 @@ export function runFallenTributeBroadcastReactions(
   dayNum: number,
   logs: LogEntry[]
 ): void {
-  if (deaths.length === 0 || state.gameOver) return;
+  if (state.gameOver) return;
   const living = state.tributeOrder
     .map((id) => state.tributes[id])
     .filter((t) => t && t.alive);
-  if (living.length === 0) return;
+  if (living.length === 0) {
+    state.currentCycleHighlights = [];
+    return;
+  }
 
-  const reactionBudget = Math.min(3, Math.max(1, Math.min(deaths.length, living.length)));
-  const usedReactors = new Set<string>();
-  let added = 0;
+  if (deaths.length > 0) {
+    const reactionBudget = Math.min(3, Math.max(1, Math.min(deaths.length, living.length)));
+    const usedReactors = new Set<string>();
+    let added = 0;
 
-  // Determine highest training score / kill leader among fallen
-  const topFallen = [...deaths].sort((a, b) => {
-    const ta = state.tributes[a.tributeId];
-    const tb = state.tributes[b.tributeId];
-    return (
-      ((tb?.kills ?? 0) * 3 + (tb?.trainingScore ?? 0)) -
-      ((ta?.kills ?? 0) * 3 + (ta?.trainingScore ?? 0))
-    );
-  })[0];
+    const topFallen = [...deaths].sort((a, b) => {
+      const ta = state.tributes[a.tributeId];
+      const tb = state.tributes[b.tributeId];
+      return (
+        ((tb?.kills ?? 0) * 3 + (tb?.trainingScore ?? 0)) -
+        ((ta?.kills ?? 0) * 3 + (ta?.trainingScore ?? 0))
+      );
+    })[0];
 
-  for (const d of deaths) {
-    if (added >= reactionBudget) break;
-    const deadT = state.tributes[d.tributeId];
-    if (!deadT) continue;
+    for (const d of deaths) {
+      if (added >= reactionBudget) break;
+      const deadT = state.tributes[d.tributeId];
+      if (!deadT) continue;
 
-    // 1. Check if a living tribute hated this fallen tribute (celebration!)
-    const hater = living.find(
-      (t) =>
-        !usedReactors.has(t.id) &&
-        t.hatedTributes.some((h) => h.targetId === d.tributeId)
-    );
-    if (hater) {
-      usedReactors.add(hater.id);
-      added++;
-      logs.push({
-        id: nextId('log'),
-        category: 'social',
-        text: `SKY PROJECTION REACTION: Seeing ${d.name}'s portrait illuminate the night sky, ${hater.name} exhales a bitter laugh of relief—glad ${getPronouns(hater).poss} rival is finally gone.`,
-        involvedIds: [hater.id, d.tributeId],
-      });
-      continue;
-    }
-
-    // 2. Check if a living District partner mourns them
-    const distPartner = living.find(
-      (t) => !usedReactors.has(t.id) && t.district === d.district
-    );
-    if (distPartner) {
-      usedReactors.add(distPartner.id);
-      added++;
-      logs.push({
-        id: nextId('log'),
-        category: 'social',
-        text: `SKY PROJECTION REACTION: Watching District ${d.district} partner ${d.name} appear in the night sky, ${distPartner.name} bows ${getPronouns(distPartner).poss} head in quiet grief and vows to carry their district home.`,
-        involvedIds: [distPartner.id, d.tributeId],
-      });
-      continue;
-    }
-
-    // 3. Shock when a major threat (top training scorer or 2+ kills) falls
-    if (
-      d.tributeId === topFallen?.tributeId &&
-      ((deadT.trainingScore ?? 0) >= 9 || deadT.kills >= 2)
-    ) {
-      const shocked = living.find((t) => !usedReactors.has(t.id));
-      if (shocked) {
-        usedReactors.add(shocked.id);
+      const hater = living.find(
+        (t) =>
+          !usedReactors.has(t.id) &&
+          t.hatedTributes.some((h) => h.targetId === d.tributeId)
+      );
+      if (hater) {
+        usedReactors.add(hater.id);
         added++;
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `SKY PROJECTION SHOCK: A ripple of disbelief sweeps the arena as powerhouse ${d.name} (${deadT.kills} ${deadT.kills === 1 ? 'kill' : 'kills'}) flashes across the sky—${shocked.name} realizes no one in this arena is untouchable.`,
-          involvedIds: [shocked.id, d.tributeId],
+          text: `SKY PROJECTION REACTION: Seeing ${d.name}'s portrait illuminate the night sky, ${hater.name} exhales a bitter laugh of relief—glad ${getPronouns(hater).poss} rival is finally gone.`,
+          involvedIds: [hater.id, d.tributeId],
         });
+        continue;
+      }
+
+      const distPartner = living.find(
+        (t) => !usedReactors.has(t.id) && t.district === d.district
+      );
+      if (distPartner) {
+        usedReactors.add(distPartner.id);
+        added++;
+        logs.push({
+          id: nextId('log'),
+          category: 'social',
+          text: `SKY PROJECTION REACTION: Watching District ${d.district} partner ${d.name} appear in the night sky, ${distPartner.name} bows ${getPronouns(distPartner).poss} head in quiet grief and vows to carry their district home.`,
+          involvedIds: [distPartner.id, d.tributeId],
+        });
+        continue;
+      }
+
+      if (
+        d.tributeId === topFallen?.tributeId &&
+        ((deadT.trainingScore ?? 0) >= 9 || deadT.kills >= 2)
+      ) {
+        const shocked = living.find((t) => !usedReactors.has(t.id));
+        if (shocked) {
+          usedReactors.add(shocked.id);
+          added++;
+          logs.push({
+            id: nextId('log'),
+            category: 'social',
+            text: `SKY PROJECTION SHOCK: A ripple of disbelief sweeps the arena as powerhouse ${d.name} (${deadT.kills} ${deadT.kills === 1 ? 'kill' : 'kills'}) flashes across the sky—${shocked.name} realizes no one in this arena is untouchable.`,
+            involvedIds: [shocked.id, d.tributeId],
+          });
+        }
       }
     }
   }
 
-  // Occasional Capitol Highlight Broadcast Commentary
-  if (dayNum >= 2 && rollChance(0.65)) {
-    const killLeader = [...living].sort((a, b) => b.kills - a.kills)[0];
-    if (killLeader && killLeader.kills >= 2) {
-      logs.push({
-        id: nextId('log'),
-        category: 'gamemaker',
-        text: `CAPITOL HIGHLIGHT BROADCAST: Between anthem chimes, Capitol commentators replay ${killLeader.name}'s ruthless streak (${killLeader.kills} eliminations), sending sponsor odds surging ahead of Day ${dayNum + 1}!`,
-        involvedIds: [killLeader.id],
+  // Also synthesize same-cycle multi-kill highlights directly from THIS cycle's deaths
+  const killsByTributeThisCycle = new Map<string, string[]>();
+  for (const d of deaths) {
+    if (!d.killerId) continue;
+    const killer = state.tributes[d.killerId];
+    if (!killer || !killer.alive) continue;
+    const arr = killsByTributeThisCycle.get(d.killerId) ?? [];
+    arr.push(d.name);
+    killsByTributeThisCycle.set(d.killerId, arr);
+  }
+  for (const [kId, vicNames] of killsByTributeThisCycle.entries()) {
+    const killer = state.tributes[kId];
+    if (!killer || !killer.alive) continue;
+    if (vicNames.length >= 3) {
+      recordCycleHighlight(state, {
+        key: `cycle_multikill_${dayNum}_${kId}`,
+        tributeId: kId,
+        tributeName: killer.name,
+        kind: 'multi_kill',
+        summary: `eliminated ${vicNames.length} tributes (${vicNames.join(', ')}) in a single ruthless cycle`,
+        rewardFunds: 25,
+        dayNumber: dayNum,
       });
-    } else if (deaths.length >= 3) {
-      logs.push({
-        id: nextId('log'),
-        category: 'gamemaker',
-        text: `CAPITOL HIGHLIGHT BROADCAST: With ${deaths.length} tributes falling in a single brutal cycle, Capitol analysts warn the remaining ${living.length} survivors that the Gamemakers are only getting started.`,
+    } else if (vicNames.length === 2) {
+      recordCycleHighlight(state, {
+        key: `cycle_multikill_${dayNum}_${kId}`,
+        tributeId: kId,
+        tributeName: killer.name,
+        kind: 'multi_kill',
+        summary: `took down both ${vicNames[0]} and ${vicNames[1]} over the course of Day/Night ${dayNum}`,
+        rewardFunds: 15,
+        dayNumber: dayNum,
+      });
+    } else if (vicNames.length === 1) {
+      recordCycleHighlight(state, {
+        key: `cycle_kill_${dayNum}_${kId}_${vicNames[0]}`,
+        tributeId: kId,
+        tributeName: killer.name,
+        kind: 'clutch_survival',
+        summary: `defeated ${vicNames[0]} in a decisive clash`,
+        rewardFunds: 5,
+        dayNumber: dayNum,
       });
     }
   }
+
+  // Capitol Highlight Broadcast: strictly from THIS day/night, NEVER repeated, rewards +5/+10/+15/+20/+25 sponsor funds!
+  if (!state.broadcastedHighlightKeys) state.broadcastedHighlightKeys = [];
+  const broadcastedSet = new Set(state.broadcastedHighlightKeys);
+  const eligibleHighlights = (state.currentCycleHighlights ?? []).filter((h) => {
+    const t = state.tributes[h.tributeId];
+    return Boolean(t && t.alive && !broadcastedSet.has(h.key));
+  });
+
+  if (eligibleHighlights.length > 0) {
+    eligibleHighlights.sort((a, b) => b.rewardFunds - a.rewardFunds);
+    const chosen = eligibleHighlights[0];
+    const t = state.tributes[chosen.tributeId];
+    if (t && t.alive) {
+      state.broadcastedHighlightKeys.push(chosen.key);
+      t.donationFund = (t.donationFund ?? 0) + chosen.rewardFunds;
+      const phaseRef = chosen.phaseLabel ? ` during ${chosen.phaseLabel}` : ` on Day ${dayNum}`;
+      logs.push({
+        id: nextId('log'),
+        category: 'gamemaker',
+        text: `CAPITOL HIGHLIGHT BROADCAST: Between anthem chimes, Capitol commentators replay ${t.name}'s standout moment${phaseRef}—${chosen.summary}—inspiring viewers to award ${t.name} +${chosen.rewardFunds} sponsor funds!`,
+        involvedIds: [t.id],
+      });
+    }
+  }
+
+  // Clear this cycle's highlights so they can never leak into a future day
+  state.currentCycleHighlights = [];
 }

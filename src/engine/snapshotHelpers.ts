@@ -10,6 +10,7 @@ import {
   TributeState,
   WEAPONS,
 } from './types';
+import { getActiveCompanions } from './dynamicDramaEngine';
 import {
   TRIBUTE_COLOR_PALETTE,
   normalizeTributeColor,
@@ -37,6 +38,7 @@ import {
   HaloGrenadeId,
   HaloVehicleId,
 } from './haloCatalog';
+import { getHaloVehicleCrewRoles } from './haloSystem';
 import type { HaloEquipmentId } from './types';
 
 function escapeRegex(s: string): string {
@@ -616,10 +618,23 @@ export function buildSingleTributeSnapshot(
           ? state.biomeSystemState.haloVehicles[bs.haloVehicleUid]
           : null;
       const activeVeh = vInst && !vInst.destroyed ? vInst : null;
+      const activeVehDef = activeVeh
+        ? HALO_VEHICLES[activeVeh.vehicleId as HaloVehicleId] ?? null
+        : null;
       const haloVehicleName = activeVeh
-        ? HALO_VEHICLES[activeVeh.vehicleId as HaloVehicleId]?.name ?? activeVeh.vehicleId
+        ? activeVehDef?.name ?? activeVeh.vehicleId
         : null;
       const haloVehicleDamage = activeVeh ? activeVeh.damagePoints : undefined;
+      const haloVehicleMaxCrew = activeVehDef ? activeVehDef.maxCrew : undefined;
+      const haloVehicleCrew =
+        activeVeh && activeVehDef && activeVehDef.maxCrew > 1
+          ? getHaloVehicleCrewRoles(state, activeVeh).map((seat) => ({
+              id: seat.tribute.id,
+              name: seat.tribute.name,
+              role: seat.role,
+              isSelf: seat.tribute.id === t.id,
+            }))
+          : undefined;
       const haloEquipment =
         bs.haloEquipment && bs.haloEquipment.length > 0
           ? bs.haloEquipment.map(
@@ -637,6 +652,8 @@ export function buildSingleTributeSnapshot(
         haloEnergyShieldUp,
         haloVehicleName,
         haloVehicleDamage,
+        haloVehicleMaxCrew,
+        haloVehicleCrew,
         haloOvershield: Boolean(bs.haloOvershield),
         haloActiveCamoTurns: bs.haloActiveCamoTurns ?? 0,
       };
@@ -652,12 +669,28 @@ export function buildSingleTributeSnapshot(
         ? state.tributes[t.isHostageOfId].name
         : null,
     evolvingTraits: t.evolvingTraits ? [...t.evolvingTraits] : undefined,
-    secretAgendaLabel: t.secretAgenda?.label ?? null,
-    secretAgendaFulfilled: Boolean(t.secretAgenda?.fulfilled),
-    bondedCompanionName:
-      t.bondedCompanion?.active
-        ? `${t.bondedCompanion.name} (${t.bondedCompanion.species})`
-        : null,
+    secretAgendaLabel: null,
+    secretAgendaFulfilled: false,
+    bondedCompanions: (() => {
+      const activeComps = getActiveCompanions(t);
+      if (activeComps.length === 0) return undefined;
+      return activeComps.map((c) => ({
+        name: c.name,
+        species: c.species,
+        injuries: (c.injuries ?? []).map((inj) =>
+          inj.kind === 'infection'
+            ? 'infected wound'
+            : `${inj.woundType ?? 'wound'}${inj.isBandaged ? ' (bandaged)' : ''}`
+        ),
+        nightsUnfed: c.nightsUnfed ?? 0,
+        needsFood: c.needsFood !== false,
+      }));
+    })(),
+    bondedCompanionName: (() => {
+      const activeComps = getActiveCompanions(t);
+      if (activeComps.length === 0) return null;
+      return activeComps.map((c) => `${c.name} (${c.species})`).join(', ');
+    })(),
     hasCamoShelter: Boolean(t.hasCamoShelter),
     gameBadgeStats: {
       criticalInjuriesReceived: t.stats.receivedCriticalInjuries?.length ?? 0,

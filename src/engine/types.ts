@@ -322,6 +322,8 @@ export interface CriticalInjury {
   // Who caused this injury (for kill credit on bleed out / infection death)
   causedById?: string;
   causedByName?: string;
+  // True if inflicted accidentally by a teammate during outnumbered friendly fire
+  isFriendlyFire?: boolean;
   // When the critical injury happened (e.g., 'Bloodbath', 'Day 2', 'Night 3')
   phaseLabel?: string;
   // Which wound ID caused an infection (optional link)
@@ -338,6 +340,7 @@ export interface CriticalInjury {
     isBlunt?: boolean;
     causedById?: string;
     causedByName?: string;
+    isFriendlyFire?: boolean;
   };
 }
 
@@ -701,10 +704,19 @@ export interface TributeState {
     fulfilled?: boolean;
   } | null;
   bondedCompanion?: BondedCompanionState | null;
+  bondedCompanions?: BondedCompanionState[];
   hasCamoShelter?: boolean;
   camoShelterLocation?: LocationId | null;
   weaponBrokenCount?: number;
   trackingBeaconDays?: number;
+  // Booby-trap awareness & grudge encounter weight
+  boobyTrapWoundedCount?: number;
+  triggeredTrapByOwnerIds?: string[];
+  triggeredTrapByTeamIds?: string[];
+  // Teammates / former teammates whose nightlock berries this tribute saw while on the same team
+  knownNightlockOwnerIds?: string[];
+  // Temporary combat penalty when lured into a villain's hostage ambush
+  ambushCombatPenalty?: number;
 
   // Cumulative career stats for end-of-game trophies
   stats: TributeCareerStats;
@@ -724,12 +736,52 @@ export type EvolvingTraitId =
   | 'haunted_by_guilt'
   | 'unbreakable_resolve';
 
+export interface CompanionInjury {
+  id: string;
+  kind: 'wound' | 'infection';
+  woundType?: string;
+  isBandaged: boolean;
+  halfDaysUnbandaged: number;
+  daysRemaining: number;
+  sourceWoundId?: string;
+  causedById?: string;
+  causedByName?: string;
+}
+
 export interface BondedCompanionState {
+  id: string;
   name: string;
   species: string;
   active: boolean;
+  needsFood: boolean;
+  nightsUnfed: number;
+  bandagedTrustBonus: number;
+  injuries: CompanionInjury[];
+  downed?: boolean;
   warnedAmbushes: number;
   savedOwnerOnce: boolean;
+}
+
+export interface CycleHighlightRecord {
+  key: string;
+  tributeId: string;
+  tributeName: string;
+  kind:
+    | 'outnumbered_win'
+    | 'multi_kill'
+    | 'boss_kill'
+    | 'heroic_rescue'
+    | 'lethal_ambush'
+    | 'vendetta_kill'
+    | 'vehicle_kill'
+    | 'clutch_survival'
+    | 'hostage_rescue'
+    | 'companion_heroics'
+    | 'feast_dominance';
+  summary: string;
+  rewardFunds: 5 | 10 | 15 | 20 | 25;
+  dayNumber: number;
+  phaseLabel?: string;
 }
 
 export interface ActiveTruceState {
@@ -768,6 +820,7 @@ export interface DecoyTrapState {
   id: string;
   ownerId: string;
   ownerName: string;
+  teamId?: string | null;
   location: LocationId;
   description: string;
   armed: boolean;
@@ -1991,6 +2044,13 @@ export interface TributeSnapshot {
   secretAgendaLabel?: string | null;
   secretAgendaFulfilled?: boolean;
   bondedCompanionName?: string | null;
+  bondedCompanions?: {
+    name: string;
+    species: string;
+    injuries: string[];
+    nightsUnfed: number;
+    needsFood: boolean;
+  }[];
   hasCamoShelter?: boolean;
   haloOffhandWeaponName?: string | null;
   haloGrenades?: string[];
@@ -1998,6 +2058,13 @@ export interface TributeSnapshot {
   haloEnergyShieldUp?: boolean;
   haloVehicleName?: string | null;
   haloVehicleDamage?: number;
+  haloVehicleMaxCrew?: number;
+  haloVehicleCrew?: {
+    id: string;
+    name: string;
+    role: 'Driver' | 'Gunner' | 'Passenger';
+    isSelf?: boolean;
+  }[];
   haloOvershield?: boolean;
   haloActiveCamoTurns?: number;
   gameBadgeStats?: TributeGameBadgeStats;
@@ -2490,6 +2557,9 @@ export interface EngineState {
   activeHostages?: HostageState[];
   mutatedSectors?: SectorMutationState[];
   decoyTraps?: DecoyTrapState[];
+  usedCompanionNames?: string[];
+  currentCycleHighlights?: CycleHighlightRecord[];
+  broadcastedHighlightKeys?: string[];
   // Arctic Horror "The Thing" State
   arcticThingInitialized?: boolean;
   arcticOutbreakOccurred?: boolean;

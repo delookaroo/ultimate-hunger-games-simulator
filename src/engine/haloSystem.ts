@@ -147,14 +147,20 @@ export function isPlasmaWeapon(weaponId: string): boolean {
 /**
  * Checks if a Spartan's rechargeable Energy Shield or Forerunner Overshield absorbs a lethal/heavy strike.
  * Returns { absorbed: true, kind } if the shield took the hit!
+ * NOTE: Energy shields NEVER flare while a tribute is actively fighting inside a Halo vehicle
+ * (they only flare on foot, or during a catastrophic vehicle explosion to prevent injury / downgrade death!).
  */
 export function tryConsumeHaloShieldProtection(
   t: TributeState,
   incomingPlasma = false,
   threatLabel?: string,
   logs?: LogEntry[],
-  makeLogId?: () => string
+  makeLogId?: () => string,
+  state?: EngineState
 ): { absorbed: boolean; kind: 'overshield' | 'energy_shield' | null; plasmaBreakWound?: boolean } {
+  if (state && isTributeFightingInHaloVehicle(state, t)) {
+    return { absorbed: false, kind: null, plasmaBreakWound: false };
+  }
   const bs = ensureHaloTributeState(t);
   if (bs.haloOvershield) {
     bs.haloOvershield = false;
@@ -586,6 +592,74 @@ export function getVehicleCrewTributes(
     .filter((m): m is TributeState => Boolean(m && m.alive));
 }
 
+export type HaloVehicleSeatRole = 'Driver' | 'Gunner' | 'Passenger';
+
+export interface HaloVehicleCrewSeat {
+  tribute: TributeState;
+  role: HaloVehicleSeatRole;
+}
+
+/**
+ * Canonical seat assignment for every Halo vehicle (matches computeHaloVehicleCombatScore):
+ * - Driver: highest INT occupant
+ * - Gunner: highest DEX remaining occupant(s) for turret-equipped vehicles (Warthog/Spectre/Prowler/Scorpion/Wraith/Falcon)
+ * - Passenger: remaining occupants (Mongoose rear seat, Warthog/Spectre/Prowler side seats, Hornet/Revenant riders)
+ */
+export function getHaloVehicleCrewRoles(
+  state: EngineState,
+  inst: HaloVehicleInstance
+): HaloVehicleCrewSeat[] {
+  const def = HALO_VEHICLES[inst.vehicleId as HaloVehicleId];
+  const crew = getVehicleCrewTributes(state, inst);
+  if (!def || inst.destroyed || crew.length === 0) return [];
+
+  const sortedByInt = [...crew].sort((a, b) => b.int - a.int);
+  const driver = sortedByInt[0];
+  const rest = crew.filter((m) => m.id !== driver.id);
+  const sortedRestByDex = [...rest].sort((a, b) => b.dex - a.dex);
+
+  const seats: HaloVehicleCrewSeat[] = [{ tribute: driver, role: 'Driver' }];
+
+  switch (def.crewFormula) {
+    case 'solo_int':
+      break;
+    case 'mongoose':
+    case 'hornet_revenant':
+      for (const p of rest) {
+        seats.push({ tribute: p, role: 'Passenger' });
+      }
+      break;
+    case 'warthog_like':
+    case 'tank_like':
+      if (sortedRestByDex[0]) {
+        seats.push({ tribute: sortedRestByDex[0], role: 'Gunner' });
+      }
+      for (const p of sortedRestByDex.slice(1)) {
+        seats.push({ tribute: p, role: 'Passenger' });
+      }
+      break;
+    case 'falcon':
+      for (const g of sortedRestByDex) {
+        seats.push({ tribute: g, role: 'Gunner' });
+      }
+      break;
+  }
+  return seats;
+}
+
+/**
+ * Returns the tribute's seat role ('Driver' | 'Gunner' | 'Passenger') inside their current vehicle, or null.
+ */
+export function getTributeHaloVehicleRole(
+  state: EngineState,
+  t: TributeState
+): HaloVehicleSeatRole | null {
+  const vh = getTributeHaloVehicle(state, t);
+  if (!vh || vh.instance.destroyed) return null;
+  const seats = getHaloVehicleCrewRoles(state, vh.instance);
+  return seats.find((s) => s.tribute.id === t.id)?.role ?? null;
+}
+
 /**
  * Exact combat score calculation for ALL 14 Halo vehicles per crew roster!
  * Vehicles use INT for the driver (no driver weapon or armor tier).
@@ -695,19 +769,27 @@ export function computeHaloVehicleCombatScore(
 }
 
 /**
- * Returns the effective combat score of a single tribute (used in getCombatScore when in halo_ring):
- * If the tribute is solo in a combat-viable vehicle that beats their foot score, returns vehicleScore!
+ * Returns the effective combat score of a tribute fighting inside a Halo vehicle (solo OR multi-crew!):
+ * When tributes ride together in a combat-viable vehicle, the vehicle fights as ONE unified entity
+ * with the full combined vehicle combat score (tier + driver INT + gunner/passenger bonuses).
  */
-export function getSoloHaloVehicleScoreOverride(
+export function getActiveHaloVehicleScoreOverride(
   state: EngineState,
   t: TributeState
 ): number | null {
   const vh = getTributeHaloVehicle(state, t);
-  if (!vh) return null;
-  if (vh.instance.crewIds.length !== 1) return null;
+  if (!vh || vh.instance.destroyed) return null;
   const evalRes = computeHaloVehicleCombatScore(state, vh.instance, false);
   if (!evalRes.canFightInVehicle) return null;
   return evalRes.vehicleScore;
+}
+
+/** Backwards-compatible alias forwarding to unified vehicle override. */
+export function getSoloHaloVehicleScoreOverride(
+  state: EngineState,
+  t: TributeState
+): number | null {
+  return getActiveHaloVehicleScoreOverride(state, t);
 }
 
 /**
@@ -722,6 +804,133 @@ export function getActiveCombatHaloVehicle(
   if (!vh || vh.instance.destroyed) return null;
   const evalRes = computeHaloVehicleCombatScore(state, vh.instance, false);
   return evalRes.canFightInVehicle ? evalRes.def : null;
+}
+
+/**
+ * True when `t` is actively fighting inside a combat-viable Halo vehicle (not opted out onto foot).
+ */
+export function isTributeFightingInHaloVehicle(
+  state: EngineState,
+  t: TributeState
+): boolean {
+  if (state.config.arenaThemeId !== 'halo_ring') return false;
+  return getActiveCombatHaloVehicle(state, t) !== null;
+}
+
+/**
+ * Drivers and turret Gunners CANNOT use grenades or Halo equipment while actively fighting in a vehicle.
+ * Only Passengers (and tributes fighting on foot) can use grenades or equipment!
+ */
+export function canTributeUseHaloGrenadeOrEquipmentInCombat(
+  state: EngineState,
+  t: TributeState
+): boolean {
+  if (!isTributeFightingInHaloVehicle(state, t)) return true;
+  return getTributeHaloVehicleRole(state, t) === 'Passenger';
+}
+
+/**
+ * Collapses a list of combat participants so that every multi-crew Halo vehicle fighting mounted
+ * enters matchup pairing as ONE single combat entity (represented by its Driver).
+ * Non-driver crewmates do NOT pair separately or take separate combat turns!
+ */
+export function collapsePartyHaloVehicleUnits(
+  state: EngineState,
+  party: TributeState[]
+): TributeState[] {
+  if (state.config.arenaThemeId !== 'halo_ring' || party.length <= 1) return party;
+  const partyIdSet = new Set(party.map((m) => m.id));
+  const seenActiveVehUids = new Set<string>();
+  const collapsed: TributeState[] = [];
+
+  for (const m of party) {
+    const vh = getTributeHaloVehicle(state, m);
+    if (vh && !vh.instance.destroyed) {
+      const evalRes = computeHaloVehicleCombatScore(state, vh.instance, false);
+      if (evalRes.canFightInVehicle) {
+        if (seenActiveVehUids.has(vh.instance.uid)) continue;
+        seenActiveVehUids.add(vh.instance.uid);
+        const seats = getHaloVehicleCrewRoles(state, vh.instance);
+        const driverInParty = seats.find((s) => partyIdSet.has(s.tribute.id))?.tribute ?? m;
+        collapsed.push(driverInParty);
+        continue;
+      }
+    }
+    collapsed.push(m);
+  }
+  return collapsed;
+}
+
+/**
+ * Returns a narrative label for a combatant—naming the full vehicle & crew when fighting mounted
+ * in a multi-seat Halo vehicle (e.g., "Alice's Warthog crew (Alice, Bob, Cara)").
+ */
+export function formatHaloCombatEntityName(
+  state: EngineState,
+  t: TributeState
+): string {
+  if (state.config.arenaThemeId !== 'halo_ring') return t.name;
+  const vh = getTributeHaloVehicle(state, t);
+  if (!vh || vh.instance.destroyed) return t.name;
+  const evalRes = computeHaloVehicleCombatScore(state, vh.instance, false);
+  if (!evalRes.canFightInVehicle || !evalRes.def || evalRes.crew.length <= 1) return t.name;
+  const seats = getHaloVehicleCrewRoles(state, vh.instance);
+  const driverName = seats[0]?.tribute.name ?? t.name;
+  const crewNames = seats.map((s) => s.tribute.name).join(', ');
+  return `${driverName}'s ${evalRes.def.name} crew (${crewNames})`;
+}
+
+/**
+ * Logs an explicit opening message at the start of combat whenever a tribute or crew owns a Halo
+ * vehicle but chooses to fight on foot because their personal weapons yield a stronger combat score
+ * (or they lack the minimum crew to fight in it).
+ */
+export function logHaloVehicleFootOptOuts(
+  state: EngineState,
+  participants: TributeState[],
+  logs: LogEntry[],
+  makeLogId: () => string
+): void {
+  if (state.config.arenaThemeId !== 'halo_ring') return;
+  const seenVehUids = new Set<string>();
+  for (const m of participants) {
+    if (!m.alive) continue;
+    const vh = getTributeHaloVehicle(state, m);
+    if (!vh || vh.instance.destroyed || seenVehUids.has(vh.instance.uid)) continue;
+    seenVehUids.add(vh.instance.uid);
+    const evalRes = computeHaloVehicleCombatScore(state, vh.instance, false);
+    if (evalRes.canFightInVehicle || !evalRes.def || evalRes.crew.length === 0) continue;
+
+    const crew = evalRes.crew;
+    const crewNames = crew.map((c) => c.name).join(' & ');
+    if (crew.length < evalRes.def.minCrewForCombat) {
+      logs.push({
+        id: makeLogId(),
+        category: 'combat',
+        locationId: m.location,
+        involvedIds: crew.map((c) => c.id),
+        text: `FIGHTING ON FOOT: ${crewNames} ${grpVerb(crew, 'leaves', 'leave')} the ${evalRes.def.name} parked—needing ${evalRes.def.minCrewForCombat} crew to operate its weapons in combat—and ${grpVerb(crew, 'engages', 'engage')} on foot!`,
+      });
+    } else if (crew.length === 1) {
+      const solo = crew[0];
+      const gearLabel = getHaloLoadoutFlags(solo).label;
+      logs.push({
+        id: makeLogId(),
+        category: 'combat',
+        locationId: solo.location,
+        involvedIds: [solo.id],
+        text: `FIGHTING ON FOOT: ${solo.name} decides not to use ${poss(solo)} ${evalRes.def.name} and fights on foot instead—stronger with ${gearLabel} (Foot Score ${evalRes.footScoreSum} vs Vehicle ${evalRes.vehicleScore})!`,
+      });
+    } else {
+      logs.push({
+        id: makeLogId(),
+        category: 'combat',
+        locationId: crew[0].location,
+        involvedIds: crew.map((c) => c.id),
+        text: `FIGHTING ON FOOT: ${crewNames} decide not to fight inside their ${evalRes.def.name} and dismount to fight on foot—their personal weapons give a stronger combined combat score (${evalRes.footScoreSum} vs Vehicle ${evalRes.vehicleScore})!`,
+      });
+    }
+  }
 }
 
 /**
@@ -1070,7 +1279,22 @@ export function applyHaloVehicleDamage(
     const killedNames: string[] = [];
     const injuredNames: string[] = [];
     const unscathedNames: string[] = [];
+    const shieldPreventedInjuryNames: string[] = [];
+    const shieldDowngradedDeathNames: string[] = [];
     const survivingFootCrew: TributeState[] = [];
+
+    const consumeExplosionShield = (m: TributeState): string | null => {
+      const bs = m.biomeState;
+      if (bs?.haloOvershield) {
+        bs.haloOvershield = false;
+        return 'Overshield';
+      }
+      if (m.armorId === 'halo_mjolnir_plate' && bs?.energyShieldUp !== false) {
+        ensureHaloTributeState(m).energyShieldUp = false;
+        return 'MJOLNIR Energy Shield';
+      }
+      return null;
+    };
 
     for (const m of crew) {
       if (m.biomeState) m.biomeState.haloVehicleUid = null;
@@ -1078,6 +1302,9 @@ export function applyHaloVehicleDamage(
       // Unscathed (least likely, boosted by DEX): 10% + dex * 5% (10%..30%)
       // Escapes injured & downed: 26% + dex * 2% (26%..34%)
       // Blows up and dies (most likely): remainder (~64% at DEX 0 down to ~36% at DEX 4)
+      // Energy Shield / Overshield Explosion Save:
+      // - If they were going to be injured -> shield flares to PREVENT the injury!
+      // - If they were going to die -> shield flares to DOWNGRADE death into being downed with an injury!
       const roll = Math.random();
       const unscathedProb = 0.1 + m.dex * 0.05;
       const injuredProb = 0.26 + m.dex * 0.02;
@@ -1085,21 +1312,51 @@ export function applyHaloVehicleDamage(
         unscathedNames.push(m.name);
         survivingFootCrew.push(m);
       } else if (roll < unscathedProb + injuredProb) {
-        injuredNames.push(m.name);
-        survivingFootCrew.push(m);
-        if (woundCb) {
-          woundCb(m, `blast shrapnel from the exploding ${def?.name ?? 'vehicle'}`, true);
+        const shieldUsed = consumeExplosionShield(m);
+        if (shieldUsed) {
+          shieldPreventedInjuryNames.push(`${m.name} (${shieldUsed} flares, preventing injury)`);
+          survivingFootCrew.push(m);
+        } else {
+          injuredNames.push(m.name);
+          survivingFootCrew.push(m);
+          if (woundCb) {
+            woundCb(m, `blast shrapnel from the exploding ${def?.name ?? 'vehicle'}`, true);
+          }
         }
       } else {
-        killedNames.push(m.name);
-        killCb(m, `incinerated when ${poss(m)} ${def?.name ?? 'vehicle'} exploded against ${sourceLabel}`, null);
+        const shieldUsed = consumeExplosionShield(m);
+        if (shieldUsed) {
+          shieldDowngradedDeathNames.push(
+            `${m.name} (${shieldUsed} flares to save them from death—downed with an injury instead)`
+          );
+          survivingFootCrew.push(m);
+          if (woundCb) {
+            woundCb(m, `catastrophic blast from the exploding ${def?.name ?? 'vehicle'}`, true);
+          } else {
+            m.criticalInjuries.push({
+              id: nextHaloUid('inj'),
+              kind: 'wound',
+              woundType: 'severe blast wound',
+              bodyPart: 'stomach',
+              isBandaged: false,
+              halfDaysUnbandaged: 0,
+              daysRemaining: 2,
+              causedByName: `exploding ${def?.name ?? 'vehicle'}`,
+            });
+          }
+        } else {
+          killedNames.push(m.name);
+          killCb(m, `incinerated when ${poss(m)} ${def?.name ?? 'vehicle'} exploded against ${sourceLabel}`, null);
+        }
       }
     }
     inst.crewIds = [];
 
     const outcomeBits: string[] = [];
     if (killedNames.length > 0) outcomeBits.push(`${killedNames.join(', ')} blown apart inside the wreckage`);
+    if (shieldDowngradedDeathNames.length > 0) outcomeBits.push(shieldDowngradedDeathNames.join('; '));
     if (injuredNames.length > 0) outcomeBits.push(`${injuredNames.join(', ')} thrown clear injured and downed`);
+    if (shieldPreventedInjuryNames.length > 0) outcomeBits.push(shieldPreventedInjuryNames.join('; '));
     if (unscathedNames.length > 0) outcomeBits.push(`${unscathedNames.join(', ')} bail out unscathed with holstered weapons`);
 
     logs.push({
@@ -1617,7 +1874,7 @@ export function runHaloMultiFactionBattleEncounter(
   } else {
     // Caught in crossfire!
     const victim = livingParty[Math.floor(Math.random() * livingParty.length)];
-    if (consumeHaloEquipment(victim, 'bubble_shield')) {
+    if (canTributeUseHaloGrenadeOrEquipmentInCombat(state, victim) && consumeHaloEquipment(victim, 'bubble_shield')) {
       logs.push({
         id: makeLogId(),
         category: 'combat',
@@ -1625,7 +1882,7 @@ export function runHaloMultiFactionBattleEncounter(
         involvedIds: [victim.id],
         text: `${battleTitle}! Caught inside a brutal ${clashLine} crossfire, ${victim.name} slams down a Bubble Shield—blocking a volley of stray plasma and sentinel beams before escaping!`,
       });
-    } else if (consumeHaloEquipment(victim, 'jetpack')) {
+    } else if (canTributeUseHaloGrenadeOrEquipmentInCombat(state, victim) && consumeHaloEquipment(victim, 'jetpack')) {
       logs.push({
         id: makeLogId(),
         category: 'combat',
@@ -1634,7 +1891,7 @@ export function runHaloMultiFactionBattleEncounter(
         text: `${battleTitle}! Caught between ${clashLine}, ${victim.name} fires ${poss(victim)} Jetpack and vaults clean over the crossfire!`,
       });
     } else {
-      const shieldRes = tryConsumeHaloShieldProtection(victim, true);
+      const shieldRes = tryConsumeHaloShieldProtection(victim, true, undefined, undefined, undefined, state);
       if (shieldRes.absorbed) {
         logs.push({
           id: makeLogId(),
@@ -1715,9 +1972,23 @@ export function runHaloEnemyEncounterForParty(
       : 'Forerunner Sentinel';
 
   const enemySummary = enemies.map((e) => e.name).join(', ');
+  const initialPartyNames = livingParty.map((m) => m.name).join(', ');
   const droppedWeaponIds: string[] = [];
   const droppedGrenades: HaloGrenadeId[] = [];
   const claimableVehicles: { vehicleId: HaloVehicleId; damage: number }[] = [];
+  const allEnemyKillLogs: string[] = [];
+
+  // 0. Announce the fight occurring FIRST (so hijackings, stealth ambushes, and grenades always appear AFTER contact!)
+  logs.push({
+    id: makeLogId(),
+    category: 'combat',
+    locationId: location,
+    involvedIds: livingParty.map((m) => m.id),
+    text: `${factionLabel.toUpperCase()} CONTACT! ${initialPartyNames} ${grpVerb(livingParty, 'clashes', 'clash')} with ${enemySummary}!`,
+  });
+
+  // Explicitly announce when any combatant owns a vehicle but opts to fight on foot with stronger weapons
+  logHaloVehicleFootOptOuts(state, livingParty, logs, makeLogId);
 
   const maybeTriggerGruntBirthday = (
     slainEnemy: SpawnedHaloEnemy,
@@ -1732,6 +2003,7 @@ export function runHaloEnemyEncounterForParty(
     if (splashVictim) {
       if (splashVictim.combatScore <= 11 || Math.random() < 0.55) {
         splashVictim.alive = false;
+        allEnemyKillLogs.push(`${splashVictim.name} is obliterated by the Grunt Birthday Party blast`);
         collectHaloEnemyDrops(
           splashVictim,
           droppedWeaponIds,
@@ -1767,7 +2039,7 @@ export function runHaloEnemyEncounterForParty(
     const spotProb = Math.max(0.15, baseSpot - (ironActive ? 0.12 : 0));
     if (Math.random() >= spotProb) {
       // Failed perception check -> lethal stealth sneak attack (check Equipment & Shields first!)
-      if (consumeHaloEquipment(target, 'bubble_shield')) {
+      if (canTributeUseHaloGrenadeOrEquipmentInCombat(state, target) && consumeHaloEquipment(target, 'bubble_shield')) {
         logs.push({
           id: makeLogId(),
           category: 'combat',
@@ -1775,7 +2047,7 @@ export function runHaloEnemyEncounterForParty(
           involvedIds: [target.id],
           text: `BUBBLE SHIELD! A cloaked ${en.name} lunges at ${target.name}, but ${target.name} slams down a Bubble Shield at the last millisecond, deflecting the assassination!`,
         });
-      } else if (consumeHaloEquipment(target, 'jetpack')) {
+      } else if (canTributeUseHaloGrenadeOrEquipmentInCombat(state, target) && consumeHaloEquipment(target, 'jetpack')) {
         logs.push({
           id: makeLogId(),
           category: 'combat',
@@ -1789,7 +2061,8 @@ export function runHaloEnemyEncounterForParty(
           Boolean(en.def.id.includes('elite')),
           `cloaked ${en.name}`,
           logs,
-          makeLogId
+          makeLogId,
+          state
         );
         if (shieldRes.absorbed) {
           if (shieldRes.plasmaBreakWound && woundCb) {
@@ -1820,22 +2093,19 @@ export function runHaloEnemyEncounterForParty(
   let activeParty = livingParty.filter((m) => m.alive);
   if (activeParty.length === 0) return;
 
-  // Check if party has a vehicle & decide whether to fight mounted
-  const primaryVehWrap = getTributeHaloVehicle(state, activeParty[0]);
-  let activeVeh = primaryVehWrap?.instance ?? null;
-  let vehEval = activeVeh
-    ? computeHaloVehicleCombatScore(state, activeVeh, activeVeh.vehicleId === 'mongoose' && Math.random() < 0.25)
-    : null;
-  let fightingInVehicle = Boolean(activeVeh && vehEval?.canFightInVehicle);
-
-  // 2. Check EMP / Power Drain & Hijack against enemy vehicle encounters!
+  // 2. Check EMP / Power Drain & Hijack against enemy vehicle encounters (now AFTER contact announcement!)
   for (let ei = 0; ei < enemies.length; ei++) {
     const en = enemies[ei];
     if (!en.alive || !en.vehicleDef) continue;
     const footFighters = activeParty.filter(
-      (m) => m.alive && (!fightingInVehicle || m.biomeState?.haloVehicleUid !== activeVeh?.uid)
+      (m) => m.alive && !isTributeFightingInHaloVehicle(state, m)
     );
-    const pdUser = footFighters.find((m) => (m.biomeState?.haloEquipment ?? []).includes('power_drain'));
+    const pdUser = activeParty.find(
+      (m) =>
+        m.alive &&
+        canTributeUseHaloGrenadeOrEquipmentInCombat(state, m) &&
+        (m.biomeState?.haloEquipment ?? []).includes('power_drain')
+    );
     const empUser = footFighters.find((m) => getHaloLoadoutFlags(m).canEmp);
     let wasEmpd = false;
     if (pdUser && consumeHaloEquipment(pdUser, 'power_drain')) {
@@ -1881,12 +2151,7 @@ export function runHaloEnemyEncounterForParty(
             text: `VEHICLE HIJACK! ${hijacker.name} vaults onto the ${en.name} and rips the hatch open—forcing its ${ejectedCrew.length}-unit crew (${ejectedCrew.map((c) => c.name).join(', ')}) out onto foot to fight!`,
           });
         } else {
-          const spawned = spawnAndBoardHaloVehicle(state, [hijacker], en.vehicleDef.id, en.vehicleDamage ?? 0);
-          if (spawned) {
-            activeVeh = spawned;
-            vehEval = computeHaloVehicleCombatScore(state, activeVeh, false);
-            fightingInVehicle = Boolean(vehEval.canFightInVehicle);
-          }
+          spawnAndBoardHaloVehicle(state, [hijacker], en.vehicleDef.id, en.vehicleDamage ?? 0);
           logs.push({
             id: makeLogId(),
             category: 'combat',
@@ -1899,11 +2164,11 @@ export function runHaloEnemyEncounterForParty(
     }
   }
 
-  // 3. Opening Splash Grenade Throw (for foot tributes NOT dual-wielding! Catch Skull boosts chance to 92%)
+  // 3. Opening Splash Grenade Throw (foot fighters OR vehicle Passengers only; Drivers & Gunners blocked! Catch Skull -> 92%)
   const grenThrowChance = catchActive ? 0.92 : 0.68;
   for (const m of activeParty) {
     if (!m.alive) continue;
-    if (fightingInVehicle && m.biomeState?.haloVehicleUid === activeVeh?.uid) continue;
+    if (!canTributeUseHaloGrenadeOrEquipmentInCombat(state, m)) continue;
     const aliveEnemies = enemies.filter((e) => e.alive);
     if (aliveEnemies.length === 0) break;
     const toughOrGroup = catchActive || aliveEnemies.length >= 2 || aliveEnemies.some((e) => e.combatScore >= 9);
@@ -1923,6 +2188,7 @@ export function runHaloEnemyEncounterForParty(
           if (roll >= en.combatScore + 1) {
             en.alive = false;
             killedNames.push(en.name);
+            allEnemyKillLogs.push(`${m.name} obliterates ${en.name} with a ${gren.def.name}`);
             recordRandomEnemyKill(m, en.name, 1);
             collectHaloEnemyDrops(
               en,
@@ -1963,106 +2229,92 @@ export function runHaloEnemyEncounterForParty(
     }
   }
 
-  // 4. Main Combat Rounds
-  const initialEnemyCount = enemies.length;
+  // Helper: build unified tribute combat entities (each combat-active vehicle is 1 entity; each foot fighter is 1 entity)
+  interface TributeCombatUnit {
+    isVehicle: boolean;
+    vehicle?: HaloVehicleInstance;
+    vehDef?: HaloVehicleDef;
+    members: TributeState[];
+    lead: TributeState;
+  }
+
+  const buildTributeUnits = (partySlice: TributeState[]): TributeCombatUnit[] => {
+    const alive = partySlice.filter((m) => m.alive);
+    const seenVeh = new Set<string>();
+    const units: TributeCombatUnit[] = [];
+    for (const m of alive) {
+      const vw = getTributeHaloVehicle(state, m);
+      if (vw && !vw.instance.destroyed) {
+        const evalRes = computeHaloVehicleCombatScore(state, vw.instance, false);
+        if (evalRes.canFightInVehicle && evalRes.def) {
+          if (seenVeh.has(vw.instance.uid)) continue;
+          seenVeh.add(vw.instance.uid);
+          const crewInParty = evalRes.crew.filter((c) => c.alive && alive.some((a) => a.id === c.id));
+          if (crewInParty.length > 0) {
+            units.push({
+              isVehicle: true,
+              vehicle: vw.instance,
+              vehDef: evalRes.def,
+              members: crewInParty,
+              lead: crewInParty[0],
+            });
+            continue;
+          }
+        }
+      }
+      units.push({
+        isVehicle: false,
+        members: [m],
+        lead: m,
+      });
+    }
+    return units;
+  };
+
+  const shuffleCopy = <T,>(arr: T[]): T[] => {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  };
+
+  // 4. Main Paired Combat Rounds (like normal fights: 1v1 pairings + extra numbers joining other fights!)
   let round = 0;
   let totalTributeKills = 0;
   let enemyPlasmaGrenadesThrown = 0;
-  const standoutKills: string[] = [];
+  const fallenTributeNames: string[] = [];
 
   while (
     activeParty.some((m) => m.alive) &&
-    enemies.some((e) => e.alive) &&
+    enemies.some((e) => e.alive && !e.def.isEngineer) &&
     round < 10
   ) {
     round += 1;
-    const aliveEnemies = enemies.filter((e) => e.alive);
+    const aliveCombatEnemies = enemies.filter((e) => e.alive && !e.def.isEngineer);
     const engineerAlive =
-      faction === 'covenant' && aliveEnemies.some((e) => e.def.isEngineer);
+      faction === 'covenant' && enemies.some((e) => e.alive && e.def.isEngineer);
     const engineerAura = engineerAlive ? 3 : 0;
 
-    const targetEnemy =
-      aliveEnemies.find((e) => !e.def.isEngineer) ?? aliveEnemies[0];
+    const tUnitsAll = shuffleCopy(buildTributeUnits(activeParty));
+    const eUnitsAll = shuffleCopy(aliveCombatEnemies);
+    if (tUnitsAll.length === 0 || eUnitsAll.length === 0) break;
 
-    let partyTurnScore = 0;
-    let usedSplatter = false;
-    let usingVehTurn = false;
-    let activeFighters: TributeState[] = activeParty.filter((m) => m.alive);
-
-    if (fightingInVehicle && activeVeh && !activeVeh.destroyed) {
-      vehEval = computeHaloVehicleCombatScore(state, activeVeh, activeVeh.vehicleId === 'mongoose');
-      if (vehEval.canFightInVehicle && vehEval.def) {
-        usingVehTurn = true;
-        activeFighters = vehEval.crew;
-        partyTurnScore = vehEval.vehicleScore;
-
-        const canSplatterThisTarget =
-          vehEval.def.canSplatter &&
-          (!vehEval.def.canSplatterOnlyWhenSolo || vehEval.crew.length === 1) &&
-          (!targetEnemy.vehicleDef ||
-            Boolean(vehEval.def.canSplatterVehicles?.includes(targetEnemy.vehicleDef.id)));
-
-        if (canSplatterThisTarget && (vehEval.def.id === 'mongoose' || Math.random() < 0.3)) {
-          usedSplatter = true;
-          if (targetEnemy.vehicleDef && vehEval.def.canSplatterVehicles?.includes(targetEnemy.vehicleDef.id)) {
-            partyTurnScore += 4;
-          } else {
-            partyTurnScore += 1.5;
-          }
-        }
-
-        if (targetEnemy.vehicleDef || targetEnemy.def.flying) {
-          if (targetEnemy.def.flying || targetEnemy.vehicleDef?.flying) {
-            if (vehEval.def.goodAgainstFlyingVehicles) partyTurnScore += 3;
-            else if (vehEval.def.badAgainstFlyingVehicles) partyTurnScore -= 3.5;
-          } else if (vehEval.def.goodAgainstVehicles) {
-            partyTurnScore += 3;
-          }
-        }
-
-        if (targetEnemy.def.strongAgainstGroundVehicles && !vehEval.def.flying) {
-          partyTurnScore -= 4;
-        }
-      } else {
-        fightingInVehicle = false;
-      }
+    // Pair up units 1-to-1, and assign any extra numbers on the larger side to join existing matchups!
+    const pairCount = Math.min(tUnitsAll.length, eUnitsAll.length);
+    const matchups: { tUnits: TributeCombatUnit[]; eUnits: SpawnedHaloEnemy[] }[] = [];
+    for (let i = 0; i < pairCount; i++) {
+      matchups.push({ tUnits: [tUnitsAll[i]], eUnits: [eUnitsAll[i]] });
+    }
+    for (let i = pairCount; i < tUnitsAll.length; i++) {
+      matchups[i % pairCount].tUnits.push(tUnitsAll[i]);
+    }
+    for (let i = pairCount; i < eUnitsAll.length; i++) {
+      matchups[i % pairCount].eUnits.push(eUnitsAll[i]);
     }
 
-    if (!usingVehTurn) {
-      let footTotal = 0;
-      for (let i = 0; i < activeFighters.length; i++) {
-        const m = activeFighters[i];
-        const loadout = getHaloLoadoutFlags(m);
-        let mScore = getHaloFootCombatScore(m) + loadout.factionBonus(faction);
-
-        if (targetEnemy.vehicleDef?.flying && loadout.allCloseRange) {
-          mScore = 0;
-        } else if (targetEnemy.vehicleDef) {
-          if (targetEnemy.vehicleDef.flying && loadout.goodAgainstFlyingVehicles) mScore += 3.5;
-          else if (!targetEnemy.vehicleDef.flying && loadout.goodAgainstVehicles) mScore += 3;
-          else if (loadout.badAgainstVehicles) mScore -= 3;
-        }
-
-        if (loadout.canSupercombine && !targetEnemy.vehicleDef && Math.random() < 0.28) {
-          mScore += 3.5;
-        }
-
-        if ((m.biomeState?.haloActiveCamoTurns ?? 0) > 0) {
-          mScore += 2.5;
-        }
-
-        footTotal += i === 0 ? mScore : mScore * 0.55;
-      }
-      partyTurnScore = footTotal;
-    }
-
-    const enemyBaseScore =
-      targetEnemy.combatScore +
-      (targetEnemy.def.isEngineer ? 0 : engineerAura) +
-      Math.min(5, (aliveEnemies.length - 1) * 1.25) +
-      (ironActive ? 1.8 : 0);
-
-    // Grunts (and plasma-grenade Covenant units) have a low chance to lob a glowing Plasma Grenade (max 1 per fight!)
+    // Rare enemy Plasma Grenade throw (max 1 per fight!)
     if (
       faction === 'covenant' &&
       enemyPlasmaGrenadesThrown < 1 &&
@@ -2072,57 +2324,91 @@ export function runHaloEnemyEncounterForParty(
       const gruntThrowOdds = catchActive ? 0.16 : 0.06;
       if (grenThrower && Math.random() < gruntThrowOdds) {
         enemyPlasmaGrenadesThrown += 1;
-        const aliveTargets = activeParty.filter((m) => m.alive);
-        const primaryTarget = aliveTargets[Math.floor(Math.random() * aliveTargets.length)];
-        if (primaryTarget) {
-          if (consumeHaloEquipment(primaryTarget, 'bubble_shield')) {
+        const targetUnit = tUnitsAll[Math.floor(Math.random() * tUnitsAll.length)];
+        if (targetUnit.isVehicle && targetUnit.vehicle && !targetUnit.vehicle.destroyed) {
+          const passengerShielder = targetUnit.members.find(
+            (m) =>
+              m.alive &&
+              canTributeUseHaloGrenadeOrEquipmentInCombat(state, m) &&
+              (m.biomeState?.haloEquipment ?? []).includes('bubble_shield')
+          );
+          if (passengerShielder && consumeHaloEquipment(passengerShielder, 'bubble_shield')) {
             logs.push({
               id: makeLogId(),
               category: 'combat',
               locationId: location,
-              involvedIds: [primaryTarget.id],
-              text: `PLASMA GRENADE! ${grenThrower.name} hurls a glowing Plasma Grenade at ${primaryTarget.name}, but ${primaryTarget.name} slams down a Bubble Shield that bounces the sticky charge safely away!`,
-            });
-          } else if (consumeHaloEquipment(primaryTarget, 'jetpack')) {
-            logs.push({
-              id: makeLogId(),
-              category: 'combat',
-              locationId: location,
-              involvedIds: [primaryTarget.id],
-              text: `PLASMA GRENADE! ${grenThrower.name} tosses a sticky Plasma Grenade, but ${primaryTarget.name} fires ${poss(primaryTarget)} Jetpack and blasts clear of the blue detonation!`,
+              involvedIds: [passengerShielder.id],
+              text: `PLASMA GRENADE! ${grenThrower.name} hurls a Plasma Grenade at the ${targetUnit.vehDef?.name ?? 'vehicle'}, but passenger ${passengerShielder.name} pops a Bubble Shield that deflects the sticky charge!`,
             });
           } else {
-            const shieldRes = tryConsumeHaloShieldProtection(
-              primaryTarget,
-              true,
+            applyHaloVehicleDamage(
+              state,
+              targetUnit.vehicle,
+              1,
+              false,
               `${grenThrower.name}'s Plasma Grenade`,
               logs,
-              makeLogId
+              makeLogId,
+              killCb,
+              woundCb
             );
-            if (!shieldRes.absorbed) {
-              const dodgeRoll = primaryTarget.dex + Math.random() * 5;
-              if (dodgeRoll < 5.0) {
-                logs.push({
-                  id: makeLogId(),
-                  category: 'combat',
-                  locationId: location,
-                  involvedIds: [primaryTarget.id],
-                  text: `STUCK! ${grenThrower.name} panics and sticks a glowing Plasma Grenade right onto ${primaryTarget.name}—detonating in a blinding flash of blue plasma!`,
-                });
-                killCb(primaryTarget, `stuck by a Plasma Grenade thrown by ${grenThrower.name}`, null);
-                const splashAlly = aliveTargets.find((a) => a.alive && a.id !== primaryTarget.id);
-                if (splashAlly && woundCb && Math.random() < 0.45) {
-                  woundCb(splashAlly, `plasma grenade splash from ${grenThrower.name}`, false);
+          }
+        } else {
+          const primaryTarget = targetUnit.lead;
+          if (primaryTarget && primaryTarget.alive) {
+            if (
+              canTributeUseHaloGrenadeOrEquipmentInCombat(state, primaryTarget) &&
+              consumeHaloEquipment(primaryTarget, 'bubble_shield')
+            ) {
+              logs.push({
+                id: makeLogId(),
+                category: 'combat',
+                locationId: location,
+                involvedIds: [primaryTarget.id],
+                text: `PLASMA GRENADE! ${grenThrower.name} hurls a glowing Plasma Grenade at ${primaryTarget.name}, but ${primaryTarget.name} slams down a Bubble Shield that bounces the sticky charge safely away!`,
+              });
+            } else if (
+              canTributeUseHaloGrenadeOrEquipmentInCombat(state, primaryTarget) &&
+              consumeHaloEquipment(primaryTarget, 'jetpack')
+            ) {
+              logs.push({
+                id: makeLogId(),
+                category: 'combat',
+                locationId: location,
+                involvedIds: [primaryTarget.id],
+                text: `PLASMA GRENADE! ${grenThrower.name} tosses a sticky Plasma Grenade, but ${primaryTarget.name} fires ${poss(primaryTarget)} Jetpack and blasts clear of the blue detonation!`,
+              });
+            } else {
+              const shieldRes = tryConsumeHaloShieldProtection(
+                primaryTarget,
+                true,
+                `${grenThrower.name}'s Plasma Grenade`,
+                logs,
+                makeLogId,
+                state
+              );
+              if (!shieldRes.absorbed) {
+                const dodgeRoll = primaryTarget.dex + Math.random() * 5;
+                if (dodgeRoll < 5.0) {
+                  logs.push({
+                    id: makeLogId(),
+                    category: 'combat',
+                    locationId: location,
+                    involvedIds: [primaryTarget.id],
+                    text: `STUCK! ${grenThrower.name} panics and sticks a glowing Plasma Grenade right onto ${primaryTarget.name}—detonating in a blinding flash of blue plasma!`,
+                  });
+                  fallenTributeNames.push(primaryTarget.name);
+                  killCb(primaryTarget, `stuck by a Plasma Grenade thrown by ${grenThrower.name}`, null);
+                } else if (woundCb) {
+                  logs.push({
+                    id: makeLogId(),
+                    category: 'combat',
+                    locationId: location,
+                    involvedIds: [primaryTarget.id],
+                    text: `PLASMA GRENADE! ${grenThrower.name} hurls a Plasma Grenade into the fight—${primaryTarget.name} dives away just in time, taking scorching splash burns!`,
+                  });
+                  woundCb(primaryTarget, `plasma grenade thrown by ${grenThrower.name}`, false);
                 }
-              } else if (woundCb) {
-                logs.push({
-                  id: makeLogId(),
-                  category: 'combat',
-                  locationId: location,
-                  involvedIds: [primaryTarget.id],
-                  text: `PLASMA GRENADE! ${grenThrower.name} hurls a Plasma Grenade into the fight—${primaryTarget.name} dives away just in time, taking scorching splash burns!`,
-                });
-                woundCb(primaryTarget, `plasma grenade thrown by ${grenThrower.name}`, false);
               }
             }
           }
@@ -2130,226 +2416,361 @@ export function runHaloEnemyEncounterForParty(
       }
     }
 
-    const pRoll = partyTurnScore + (Math.random() * 8 - 4);
-    const eRoll = enemyBaseScore + (Math.random() * 8 - 4);
+    // Resolve each paired matchup independently (allowing partial victories & partial casualties!)
+    for (const { tUnits, eUnits } of matchups) {
+      const liveTUnits = tUnits.filter((u) => u.members.some((m) => m.alive));
+      const liveEUnits = eUnits.filter((e) => e.alive);
+      if (liveTUnits.length === 0 || liveEUnits.length === 0) continue;
 
-    if (pRoll >= eRoll) {
-      targetEnemy.alive = false;
-      totalTributeKills += 1;
-      const slayer = activeFighters[Math.floor(Math.random() * activeFighters.length)] ?? activeFighters[0];
-      recordRandomEnemyKill(slayer, targetEnemy.name, 1);
-      if (standoutKills.length < 2 && !usedSplatter) {
-        standoutKills.push(
-          `${slayer.name} ${formatHaloEnemyKillAction(slayer, targetEnemy.name, usingVehTurn ? vehEval?.def : null)}`
-        );
+      const targetEnemy = liveEUnits[0];
+
+      // Compute tribute side score for this matchup
+      let matchupTScore = 0;
+      let leadUnitUsedSplatter = false;
+      const scoredTUnits: { unit: TributeCombatUnit; score: number; usedSplatter: boolean }[] = [];
+
+      for (let idx = 0; idx < liveTUnits.length; idx++) {
+        const u = liveTUnits[idx];
+        let uScore = 0;
+        let usedSplatter = false;
+
+        if (u.isVehicle && u.vehicle && !u.vehicle.destroyed && u.vehDef) {
+          const evalRes = computeHaloVehicleCombatScore(state, u.vehicle, u.vehicle.vehicleId === 'mongoose');
+          if (evalRes.canFightInVehicle && evalRes.def) {
+            uScore = evalRes.vehicleScore;
+            const canSplatterThisTarget =
+              evalRes.def.canSplatter &&
+              (!evalRes.def.canSplatterOnlyWhenSolo || evalRes.crew.length === 1) &&
+              (!targetEnemy.vehicleDef ||
+                Boolean(evalRes.def.canSplatterVehicles?.includes(targetEnemy.vehicleDef.id)));
+            if (canSplatterThisTarget && (evalRes.def.id === 'mongoose' || Math.random() < 0.3)) {
+              usedSplatter = true;
+              uScore +=
+                targetEnemy.vehicleDef && evalRes.def.canSplatterVehicles?.includes(targetEnemy.vehicleDef.id)
+                  ? 4
+                  : 1.5;
+            }
+            if (targetEnemy.vehicleDef || targetEnemy.def.flying) {
+              if (targetEnemy.def.flying || targetEnemy.vehicleDef?.flying) {
+                if (evalRes.def.goodAgainstFlyingVehicles) uScore += 3;
+                else if (evalRes.def.badAgainstFlyingVehicles) uScore -= 3.5;
+              } else if (evalRes.def.goodAgainstVehicles) {
+                uScore += 3;
+              }
+            }
+            if (targetEnemy.def.strongAgainstGroundVehicles && !evalRes.def.flying) {
+              uScore -= 4;
+            }
+          }
+        }
+
+        if (uScore === 0 && !u.isVehicle) {
+          const m = u.lead;
+          const loadout = getHaloLoadoutFlags(m);
+          uScore = getHaloFootCombatScore(m) + loadout.factionBonus(faction);
+          if (targetEnemy.vehicleDef?.flying && loadout.allCloseRange) {
+            uScore = 0;
+          } else if (targetEnemy.vehicleDef) {
+            if (targetEnemy.vehicleDef.flying && loadout.goodAgainstFlyingVehicles) uScore += 3.5;
+            else if (!targetEnemy.vehicleDef.flying && loadout.goodAgainstVehicles) uScore += 3;
+            else if (loadout.badAgainstVehicles) uScore -= 3;
+          }
+          if (loadout.canSupercombine && !targetEnemy.vehicleDef && Math.random() < 0.28) {
+            uScore += 3.5;
+          }
+          if ((m.biomeState?.haloActiveCamoTurns ?? 0) > 0) {
+            uScore += 2.5;
+          }
+        }
+
+        scoredTUnits.push({ unit: u, score: uScore, usedSplatter });
+        matchupTScore += idx === 0 ? uScore : Math.max(1.5, uScore * 0.45);
       }
-      collectHaloEnemyDrops(
-        targetEnemy,
-        droppedWeaponIds,
-        droppedGrenades,
-        claimableVehicles,
-        famineActive,
-        catchActive
-      );
-      maybeTriggerGruntBirthday(targetEnemy, slayer);
 
-      // Black Eye Skull: Spartan melee kills instantly recharge MJOLNIR Energy Shield!
-      if (blackEyeActive && !usingVehTurn) {
-        for (const f of activeFighters) {
-          if (f.armorId === 'halo_mjolnir_plate' && getHaloLoadoutFlags(f).allCloseRange) {
-            const fbs = ensureHaloTributeState(f);
+      scoredTUnits.sort((a, b) => b.score - a.score);
+      const leadEntry = scoredTUnits[0];
+      leadUnitUsedSplatter = leadEntry.usedSplatter;
+      const leadUnit = leadEntry.unit;
+
+      // Compute enemy side score for this matchup
+      let matchupEScore = targetEnemy.combatScore + engineerAura + (ironActive ? 1.8 : 0);
+      for (let ei = 1; ei < liveEUnits.length; ei++) {
+        matchupEScore += Math.max(1.5, liveEUnits[ei].combatScore * 0.4);
+      }
+
+      const tRoll = matchupTScore + (Math.random() * 8 - 4);
+      const eRoll = matchupEScore + (Math.random() * 8 - 4);
+
+      if (tRoll >= eRoll) {
+        // Tribute unit(s) win this matchup -> kill targetEnemy and log EVERY kill!
+        targetEnemy.alive = false;
+        totalTributeKills += 1;
+        const slayer = leadUnit.members.find((m) => m.alive) ?? leadUnit.lead;
+        recordRandomEnemyKill(slayer, targetEnemy.name, 1);
+
+        const helperNames = liveTUnits
+          .filter((u) => u !== leadUnit)
+          .map((u) => u.lead.name);
+        const assistSuffix =
+          helperNames.length > 0 ? ` with backup from ${helperNames.join(' & ')}` : '';
+
+        if (leadUnitUsedSplatter && leadUnit.isVehicle && leadUnit.vehDef) {
+          const vehSplatter = Boolean(targetEnemy.vehicleDef);
+          const splatterLine = vehSplatter
+            ? `VEHICLE SPLATTER! ${slayer.name} boosts the ${leadUnit.vehDef.name} straight through the enemy ${targetEnemy.name}, shredding it on impact${assistSuffix}!`
+            : `VEHICLE SPLATTER! ${slayer.name} slams the ${leadUnit.vehDef.name} at full boost right over ${targetEnemy.name}${assistSuffix}!`;
+          allEnemyKillLogs.push(splatterLine);
+          logs.push({
+            id: makeLogId(),
+            category: 'combat',
+            locationId: location,
+            involvedIds: liveTUnits.flatMap((u) => u.members.map((m) => m.id)),
+            text: splatterLine,
+          });
+        } else {
+          const killAction = `${slayer.name} ${formatHaloEnemyKillAction(
+            slayer,
+            targetEnemy.name,
+            leadUnit.isVehicle ? leadUnit.vehDef : null
+          )}${assistSuffix}`;
+          allEnemyKillLogs.push(killAction);
+          logs.push({
+            id: makeLogId(),
+            category: 'combat',
+            locationId: location,
+            involvedIds: liveTUnits.flatMap((u) => u.members.map((m) => m.id)),
+            text: `${killAction}.`,
+          });
+        }
+
+        collectHaloEnemyDrops(
+          targetEnemy,
+          droppedWeaponIds,
+          droppedGrenades,
+          claimableVehicles,
+          famineActive,
+          catchActive
+        );
+        maybeTriggerGruntBirthday(targetEnemy, slayer);
+
+        // Black Eye Skull: Spartan melee kills instantly recharge MJOLNIR Energy Shield!
+        if (blackEyeActive && !leadUnit.isVehicle) {
+          if (slayer.armorId === 'halo_mjolnir_plate' && getHaloLoadoutFlags(slayer).allCloseRange) {
+            const fbs = ensureHaloTributeState(slayer);
             if (!fbs.energyShieldUp) {
               fbs.energyShieldUp = true;
               logs.push({
                 id: makeLogId(),
                 category: 'combat',
                 locationId: location,
-                involvedIds: [f.id],
-                text: `BLACK EYE! ${f.name}'s close-quarters takedown of ${targetEnemy.name} instantly recharges ${poss(f)} MJOLNIR Energy Shield!`,
+                involvedIds: [slayer.id],
+                text: `BLACK EYE! ${slayer.name}'s close-quarters takedown of ${targetEnemy.name} instantly recharges ${poss(slayer)} MJOLNIR Energy Shield!`,
               });
             }
           }
         }
-      }
 
-      if (usedSplatter && vehEval?.def && activeFighters.length > 0) {
-        const driver = vehEval.crew[0] ?? activeFighters[0];
-        const vehSplatter = Boolean(targetEnemy.vehicleDef);
-        logs.push({
-          id: makeLogId(),
-          category: 'combat',
-          locationId: location,
-          involvedIds: vehEval.crew.map((c) => c.id),
-          text: vehSplatter
-            ? `VEHICLE SPLATTER! ${driver.name} boosts the ${vehEval.def.name} straight through the enemy ${targetEnemy.name}, shredding it on impact!`
-            : `VEHICLE SPLATTER! ${driver.name} slams the ${vehEval.def.name} at full boost right over ${targetEnemy.name}!`,
-        });
-      }
+        if (targetEnemy.def.isCarrierForm) {
+          enemies.push(instantiateHaloEnemy(HALO_ENEMIES.flood_infection_swarm));
+        }
 
-      if (targetEnemy.def.isCarrierForm) {
-        enemies.push(instantiateHaloEnemy(HALO_ENEMIES.flood_infection_swarm));
-      }
-
-      const hasSplashNow = usingVehTurn
-        ? Boolean(vehEval?.def?.splashDamage && !usedSplatter)
-        : activeFighters.some((m) => getHaloLoadoutFlags(m).hasSplash || getHaloLoadoutFlags(m).canSupercombine);
-      if (hasSplashNow) {
-        const extraTarget = enemies.find((e) => e.alive && e.uid !== targetEnemy.uid);
-        if (extraTarget && Math.random() < 0.55) {
-          if (partyTurnScore >= extraTarget.combatScore - 1) {
-            extraTarget.alive = false;
-            totalTributeKills += 1;
-            recordRandomEnemyKill(activeFighters[0], extraTarget.name, 1);
-            collectHaloEnemyDrops(
-              extraTarget,
-              droppedWeaponIds,
-              droppedGrenades,
-              claimableVehicles,
-              famineActive,
-              catchActive
-            );
-            maybeTriggerGruntBirthday(extraTarget, activeFighters[0]);
-            if (extraTarget.def.isCarrierForm) {
-              enemies.push(instantiateHaloEnemy(HALO_ENEMIES.flood_infection_swarm));
+        // Splash / Supercombine bonus kill (logged explicitly too so no enemy death is missed!)
+        const hasSplashNow = leadUnit.isVehicle
+          ? Boolean(leadUnit.vehDef?.splashDamage && !leadUnitUsedSplatter)
+          : getHaloLoadoutFlags(slayer).hasSplash || getHaloLoadoutFlags(slayer).canSupercombine;
+        if (hasSplashNow) {
+          const extraTarget =
+            liveEUnits.find((e) => e.alive && e.uid !== targetEnemy.uid) ??
+            enemies.find((e) => e.alive && !e.def.isEngineer && e.uid !== targetEnemy.uid);
+          if (extraTarget && Math.random() < 0.45) {
+            if (matchupTScore >= extraTarget.combatScore - 1) {
+              extraTarget.alive = false;
+              totalTributeKills += 1;
+              recordRandomEnemyKill(slayer, extraTarget.name, 1);
+              const splashKillLine = `${slayer.name}'s splash blast also wipes out ${extraTarget.name}!`;
+              allEnemyKillLogs.push(splashKillLine);
+              logs.push({
+                id: makeLogId(),
+                category: 'combat',
+                locationId: location,
+                involvedIds: [slayer.id],
+                text: splashKillLine,
+              });
+              collectHaloEnemyDrops(
+                extraTarget,
+                droppedWeaponIds,
+                droppedGrenades,
+                claimableVehicles,
+                famineActive,
+                catchActive
+              );
+              maybeTriggerGruntBirthday(extraTarget, slayer);
+              if (extraTarget.def.isCarrierForm) {
+                enemies.push(instantiateHaloEnemy(HALO_ENEMIES.flood_infection_swarm));
+              }
+            } else {
+              extraTarget.combatScore = Math.max(2, extraTarget.combatScore - 3);
             }
-          } else {
-            extraTarget.combatScore = Math.max(2, extraTarget.combatScore - 3);
           }
         }
-      }
 
-      if (usingVehTurn && activeVeh && pRoll - eRoll < 2.5 && Math.random() < 0.35) {
-        const dmgRes = applyHaloVehicleDamage(
-          state,
-          activeVeh,
-          1,
-          false,
-          targetEnemy.name,
-          logs,
-          makeLogId,
-          killCb,
-          woundCb
-        );
-        if (dmgRes.exploded) {
-          fightingInVehicle = false;
-          activeVeh = null;
-        }
-      }
-    } else {
-      // Enemy wins this round!
-      if (usingVehTurn && activeVeh && !activeVeh.destroyed) {
-        const severeHit = eRoll - pRoll >= 6 ? 2 : 1;
-        const dmgRes = applyHaloVehicleDamage(
-          state,
-          activeVeh,
-          severeHit,
-          true,
-          targetEnemy.name,
-          logs,
-          makeLogId,
-          killCb,
-          woundCb
-        );
-        fightingInVehicle = false;
-        if (dmgRes.exploded) {
-          activeVeh = null;
-        } else {
-          claimableVehicles.push({
-            vehicleId: activeVeh.vehicleId as HaloVehicleId,
-            damage: activeVeh.damagePoints,
-          });
-          activeVeh = null;
-        }
-      } else {
-        const victim = activeFighters[Math.floor(Math.random() * activeFighters.length)];
-        const enemyUsesPlasma =
-          faction === 'covenant' ||
-          targetEnemy.weaponIds.some((w) => isPlasmaWeapon(w)) ||
-          targetEnemy.def.id.includes('sentinel');
-
-        // Check Equipment (Bubble Shield / Jetpack) & Rechargeable Shields before lethal hit!
-        if (consumeHaloEquipment(victim, 'bubble_shield')) {
-          logs.push({
-            id: makeLogId(),
-            category: 'combat',
-            locationId: location,
-            involvedIds: activeFighters.map((f) => f.id),
-            text: `BUBBLE SHIELD! ${victim.name} deploys a shimmering hexagonal Bubble Shield, blocking ${targetEnemy.name}'s lethal volley!`,
-          });
-        } else if (consumeHaloEquipment(victim, 'jetpack')) {
-          logs.push({
-            id: makeLogId(),
-            category: 'combat',
-            locationId: location,
-            involvedIds: [victim.id],
-            text: `JETPACK BOOST! ${victim.name} fires ${poss(victim)} Jetpack to vault over ${targetEnemy.name}'s killing strike!`,
-          });
-        } else {
-          const shieldRes = tryConsumeHaloShieldProtection(
-            victim,
-            enemyUsesPlasma,
+        if (leadUnit.isVehicle && leadUnit.vehicle && !leadUnit.vehicle.destroyed && tRoll - eRoll < 2.2 && Math.random() < 0.32) {
+          applyHaloVehicleDamage(
+            state,
+            leadUnit.vehicle,
+            1,
+            false,
             targetEnemy.name,
             logs,
-            makeLogId
+            makeLogId,
+            killCb,
+            woundCb
           );
-          if (shieldRes.absorbed) {
-            if (shieldRes.plasmaBreakWound && woundCb) {
-              woundCb(victim, `plasma burn from ${targetEnemy.name}`, false);
-            }
-          } else {
-            if (targetEnemy.def.isCarrierForm) {
-              targetEnemy.alive = false;
-              enemies.push(instantiateHaloEnemy(HALO_ENEMIES.flood_infection_swarm));
-              sys.haloFloodInfectionCount = (sys.haloFloodInfectionCount ?? 0) + 1;
-              logs.push({
-                id: makeLogId(),
-                category: 'combat',
-                locationId: location,
-                involvedIds: [victim.id],
-                text: `CARRIER DETONATION! The ${targetEnemy.name} self-detonates in a splash blast, killing ${victim.name} and bursting open into a Flood Infection Form Swarm!`,
-              });
-              killCb(victim, `blown apart by a self-detonating ${targetEnemy.name}`, null);
-            } else if (targetEnemy.def.isInfectionSwarm) {
-              const formScore = Math.max(4, WEAPONS[victim.weaponId]?.tier ?? 4);
-              sys.haloInfectedTributeForms!.push({
-                id: nextHaloUid('inf_trib'),
-                tributeName: victim.name,
-                location,
-                weaponId: victim.weaponId,
-                combatScore: formScore,
-              });
-              sys.haloFloodInfestation![location] = Math.min(
-                5,
-                (sys.haloFloodInfestation![location] ?? 0) + 1
-              );
-              sys.haloFloodInfectionCount = (sys.haloFloodInfectionCount ?? 0) + 2;
-              logs.push({
-                id: makeLogId(),
-                category: 'combat',
-                locationId: location,
-                involvedIds: [victim.id],
-                text: `FLOOD INFECTION! A ${targetEnemy.name} overwhelms ${victim.name}, mutating ${victim.name} into a shambling Human Combat Form still clutching ${poss(victim)} ${WEAPONS[victim.weaponId]?.name ?? 'fists'}!`,
-              });
-              killCb(victim, `consumed and mutated by a Flood Infection Form Swarm`, null);
-            } else {
-              if (faction === 'flood') {
-                sys.haloFloodInfectionCount = (sys.haloFloodInfectionCount ?? 0) + 1;
-              }
-              const deathCause = `gunned down by ${targetEnemy.name}`;
-              killCb(victim, deathCause, null);
-              logs.push({
-                id: makeLogId(),
-                category: 'combat',
-                locationId: location,
-                involvedIds: [victim.id],
-                text: `${targetEnemy.name} overwhelms ${victim.name} during the ${factionLabel} firefight, cutting ${victim.pronouns === 'he/him' ? 'him' : victim.pronouns === 'she/her' ? 'her' : 'them'} down!`,
-              });
-            }
+        }
+      } else {
+        // Enemy side wins this matchup!
+        const hitUnit = liveTUnits[Math.floor(Math.random() * liveTUnits.length)];
+        const outnumberedText =
+          liveEUnits.length > 1
+            ? ` (outnumbered by ${liveEUnits.map((e) => e.name).join(' & ')})`
+            : '';
 
-            if (targetEnemy.def.splashDamage && activeFighters.length > 1 && woundCb) {
-              const ally = activeFighters.find((m) => m.alive && m.id !== victim.id);
-              if (ally && Math.random() < 0.45) {
-                woundCb(ally, `splash blasts from ${targetEnemy.name}`, false);
+        if (hitUnit.isVehicle && hitUnit.vehicle && !hitUnit.vehicle.destroyed) {
+          const severeHit = eRoll - tRoll >= 6 ? 2 : 1;
+          const crewBefore = hitUnit.members.filter((m) => m.alive);
+          const dmgRes = applyHaloVehicleDamage(
+            state,
+            hitUnit.vehicle,
+            severeHit,
+            true,
+            targetEnemy.name,
+            logs,
+            makeLogId,
+            killCb,
+            woundCb
+          );
+          for (const c of crewBefore) {
+            if (!c.alive) fallenTributeNames.push(c.name);
+          }
+          if (!dmgRes.exploded) {
+            claimableVehicles.push({
+              vehicleId: hitUnit.vehicle.vehicleId as HaloVehicleId,
+              damage: hitUnit.vehicle.damagePoints,
+            });
+          }
+        } else {
+          const victim = hitUnit.members.find((m) => m.alive) ?? hitUnit.lead;
+          if (victim && victim.alive) {
+            const enemyUsesPlasma =
+              faction === 'covenant' ||
+              targetEnemy.weaponIds.some((w) => isPlasmaWeapon(w)) ||
+              targetEnemy.def.id.includes('sentinel');
+
+            if (canTributeUseHaloGrenadeOrEquipmentInCombat(state, victim) && consumeHaloEquipment(victim, 'bubble_shield')) {
+              logs.push({
+                id: makeLogId(),
+                category: 'combat',
+                locationId: location,
+                involvedIds: [victim.id],
+                text: `BUBBLE SHIELD! ${victim.name} deploys a shimmering hexagonal Bubble Shield, blocking ${targetEnemy.name}'s lethal volley!`,
+              });
+            } else if (canTributeUseHaloGrenadeOrEquipmentInCombat(state, victim) && consumeHaloEquipment(victim, 'jetpack')) {
+              logs.push({
+                id: makeLogId(),
+                category: 'combat',
+                locationId: location,
+                involvedIds: [victim.id],
+                text: `JETPACK BOOST! ${victim.name} fires ${poss(victim)} Jetpack to vault over ${targetEnemy.name}'s killing strike!`,
+              });
+            } else {
+              const shieldRes = tryConsumeHaloShieldProtection(
+                victim,
+                enemyUsesPlasma,
+                targetEnemy.name,
+                logs,
+                makeLogId,
+                state
+              );
+              if (shieldRes.absorbed) {
+                if (shieldRes.plasmaBreakWound && woundCb) {
+                  woundCb(victim, `plasma burn from ${targetEnemy.name}`, false);
+                }
+              } else {
+                const isFatalHit =
+                  targetEnemy.def.isCarrierForm ||
+                  targetEnemy.def.isInfectionSwarm ||
+                  eRoll - tRoll >= 2.2 ||
+                  liveEUnits.length > liveTUnits.length ||
+                  !woundCb ||
+                  Math.random() < 0.62;
+
+                if (targetEnemy.def.isCarrierForm) {
+                  targetEnemy.alive = false;
+                  enemies.push(instantiateHaloEnemy(HALO_ENEMIES.flood_infection_swarm));
+                  sys.haloFloodInfectionCount = (sys.haloFloodInfectionCount ?? 0) + 1;
+                  logs.push({
+                    id: makeLogId(),
+                    category: 'combat',
+                    locationId: location,
+                    involvedIds: [victim.id],
+                    text: `CARRIER DETONATION! The ${targetEnemy.name} self-detonates in a splash blast, killing ${victim.name} and bursting open into a Flood Infection Form Swarm!`,
+                  });
+                  fallenTributeNames.push(victim.name);
+                  killCb(victim, `blown apart by a self-detonating ${targetEnemy.name}`, null);
+                } else if (targetEnemy.def.isInfectionSwarm) {
+                  const formScore = Math.max(4, WEAPONS[victim.weaponId]?.tier ?? 4);
+                  sys.haloInfectedTributeForms!.push({
+                    id: nextHaloUid('inf_trib'),
+                    tributeName: victim.name,
+                    location,
+                    weaponId: victim.weaponId,
+                    combatScore: formScore,
+                  });
+                  sys.haloFloodInfestation![location] = Math.min(
+                    5,
+                    (sys.haloFloodInfestation![location] ?? 0) + 1
+                  );
+                  sys.haloFloodInfectionCount = (sys.haloFloodInfectionCount ?? 0) + 2;
+                  logs.push({
+                    id: makeLogId(),
+                    category: 'combat',
+                    locationId: location,
+                    involvedIds: [victim.id],
+                    text: `FLOOD INFECTION! A ${targetEnemy.name} overwhelms ${victim.name}, mutating ${victim.name} into a shambling Human Combat Form still clutching ${poss(victim)} ${WEAPONS[victim.weaponId]?.name ?? 'fists'}!`,
+                  });
+                  fallenTributeNames.push(victim.name);
+                  killCb(victim, `consumed and mutated by a Flood Infection Form Swarm`, null);
+                } else if (isFatalHit) {
+                  if (faction === 'flood') {
+                    sys.haloFloodInfectionCount = (sys.haloFloodInfectionCount ?? 0) + 1;
+                  }
+                  const deathCause = `gunned down by ${targetEnemy.name}`;
+                  fallenTributeNames.push(victim.name);
+                  logs.push({
+                    id: makeLogId(),
+                    category: 'combat',
+                    locationId: location,
+                    involvedIds: [victim.id],
+                    text: `${targetEnemy.name} overwhelms ${victim.name}${outnumberedText} during the ${factionLabel} firefight, cutting ${victim.pronouns === 'he/him' ? 'him' : victim.pronouns === 'she/her' ? 'her' : 'them'} down!`,
+                  });
+                  killCb(victim, deathCause, null);
+                } else if (woundCb) {
+                  logs.push({
+                    id: makeLogId(),
+                    category: 'combat',
+                    locationId: location,
+                    involvedIds: [victim.id],
+                    text: `${targetEnemy.name} catches ${victim.name} with a burst of fire${outnumberedText}, wounding ${victim.name} as the battle rages on!`,
+                  });
+                  woundCb(victim, `heavy fire from ${targetEnemy.name}`, false);
+                }
+
+                if (targetEnemy.def.splashDamage && liveTUnits.length > 1 && woundCb) {
+                  const allyUnit = liveTUnits.find((u) => u !== hitUnit && u.lead.alive);
+                  if (allyUnit && Math.random() < 0.45) {
+                    woundCb(allyUnit.lead, `splash blasts from ${targetEnemy.name}`, false);
+                  }
+                }
               }
             }
           }
@@ -2389,12 +2810,21 @@ export function runHaloEnemyEncounterForParty(
     activeParty = activeParty.filter((m) => m.alive);
     if (enemies.every((e) => !e.alive || e.def.isEngineer)) {
       for (const eng of enemies) {
-        if (eng.alive && eng.def.isEngineer) eng.alive = false;
+        if (eng.alive && eng.def.isEngineer) {
+          eng.alive = false;
+          logs.push({
+            id: makeLogId(),
+            category: 'combat',
+            locationId: location,
+            involvedIds: activeParty.map((m) => m.id),
+            text: `Left unprotected after its escorts fall, the ${eng.name} bursts apart in a flash of Covenant plasma.`,
+          });
+        }
       }
     }
   }
 
-  // 5. Victory Summary & Loot Distribution
+  // 5. Post-Battle Outcome Summary & Loot Distribution
   const survivors = livingParty.filter((m) => m.alive);
   if (survivors.length > 0 && enemies.every((e) => !e.alive)) {
     for (const s of survivors) {
@@ -2442,27 +2872,34 @@ export function runHaloEnemyEncounterForParty(
 
     const lootStr = lootNotes.length > 0 ? ` Loot: ${lootNotes.join('; ')}.` : '';
     const survLabel = survivors.map((s) => s.name).join(', ');
-    const isSingleEnemy = initialEnemyCount === 1 && enemies.length === 1;
-    const singleKillClause =
-      isSingleEnemy && standoutKills.length > 0
-        ? standoutKills[0]
-        : isSingleEnemy
-        ? `${survLabel} ${formatHaloEnemyKillAction(survivors[0], enemies[0].name, fightingInVehicle ? vehEval?.def : null)}`
-        : '';
-    const highlightNote =
-      !isSingleEnemy && standoutKills.length > 0
-        ? ` (${standoutKills.join('; ')}.)`
-        : '';
+    const uniqueFallen = Array.from(new Set(fallenTributeNames));
+    const casualtyClause =
+      uniqueFallen.length > 0 ? ` despite losing ${uniqueFallen.join(', ')}` : '';
     logs.push({
       id: makeLogId(),
       category: 'combat',
       locationId: location,
       involvedIds: survivors.map((s) => s.id),
-      text: isSingleEnemy
-        ? `${factionLabel.toUpperCase()} CONTACT! ${singleKillClause}!${lootStr}`
-        : `${factionLabel.toUpperCase()} CONTACT! ${survLabel} ${grpVerb(survivors, 'clashes', 'clash')} with ${enemySummary} and ${grpVerb(survivors, 'wipes', 'wipe')} out the entire ${factionLabel} force!${highlightNote}${lootStr}`,
+      text: `${survLabel} ${grpVerb(survivors, 'clears', 'clear')} the ${factionLabel} force${casualtyClause}!${lootStr}`,
     });
     rebalanceUnusedHaloVehiclesForTeams(state, logs, makeLogId);
+  } else if (survivors.length === 0) {
+    logs.push({
+      id: makeLogId(),
+      category: 'combat',
+      locationId: location,
+      involvedIds: livingParty.map((m) => m.id),
+      text: `The ${factionLabel} force overwhelms and wipes out ${initialPartyNames}.`,
+    });
+  } else if (survivors.length > 0 && enemies.some((e) => e.alive)) {
+    const remainingNames = enemies.filter((e) => e.alive).map((e) => e.name).join(', ');
+    logs.push({
+      id: makeLogId(),
+      category: 'combat',
+      locationId: location,
+      involvedIds: survivors.map((s) => s.id),
+      text: `Battered by the drawn-out firefight, ${survivors.map((s) => s.name).join(', ')} ${grpVerb(survivors, 'breaks', 'break')} contact from the remaining ${factionLabel} units (${remainingNames})!`,
+    });
   }
 }
 
@@ -2803,6 +3240,9 @@ export function processHaloPhaseMechanics(
       if (bossDef.flying && vehEval.def.goodAgainstFlyingVehicles) squadScore += 4;
       else if (bossDef.isVehicleBoss && vehEval.def.goodAgainstVehicles) squadScore += 4;
     } else {
+      if (vehWrap) {
+        logHaloVehicleFootOptOuts(state, squad, logs, makeLogId);
+      }
       for (let i = 0; i < squad.length; i++) {
         const m = squad[i];
         const loadout = getHaloLoadoutFlags(m);
@@ -2862,7 +3302,7 @@ export function processHaloPhaseMechanics(
         );
       } else {
         const victim = squad[Math.floor(Math.random() * squad.length)];
-        if (consumeHaloEquipment(victim, 'bubble_shield')) {
+        if (canTributeUseHaloGrenadeOrEquipmentInCombat(state, victim) && consumeHaloEquipment(victim, 'bubble_shield')) {
           logs.push({
             id: makeLogId(),
             category: 'combat',
@@ -2870,7 +3310,7 @@ export function processHaloPhaseMechanics(
             involvedIds: squad.map((s) => s.id),
             text: `BUBBLE SHIELD! ${victim.name} drops a Bubble Shield right as ${boss.name} fires, deflecting the lethal boss barrage!`,
           });
-        } else if (consumeHaloEquipment(victim, 'jetpack')) {
+        } else if (canTributeUseHaloGrenadeOrEquipmentInCombat(state, victim) && consumeHaloEquipment(victim, 'jetpack')) {
           logs.push({
             id: makeLogId(),
             category: 'combat',
@@ -2884,7 +3324,8 @@ export function processHaloPhaseMechanics(
             true,
             boss.name,
             logs,
-            makeLogId
+            makeLogId,
+            state
           );
           if (!shieldRes.absorbed) {
             logs.push({
@@ -2984,24 +3425,35 @@ export function runHaloPrePvpSpecialExchange(
     if (m.alive) sanitizeHaloDualWield(m);
   }
 
+  // Announce explicitly when any combatant owns a vehicle but opts to fight on foot with stronger weapons!
+  logHaloVehicleFootOptOuts(state, [...sideA, ...sideB], logs, makeLogId);
+
   const catchActive = hasHaloSkull(state, 'catch');
   const ironActive = hasHaloSkull(state, 'iron');
 
   // 1. Power Drain Equipment Exchange (strips Spartan Energy Shields / Overshields & EMP-stalls vehicles!)
+  // Drivers & Gunners cannot use equipment while fighting inside a vehicle; only foot fighters & Passengers can!
   const tryPowerDrain = (attackers: TributeState[], defenders: TributeState[]) => {
     const aliveAtt = attackers.filter((a) => a.alive);
     const aliveDef = defenders.filter((d) => d.alive);
     if (aliveAtt.length === 0 || aliveDef.length === 0) return;
 
-    const pdHolder = aliveAtt.find((a) => (a.biomeState?.haloEquipment ?? []).includes('power_drain'));
+    const pdHolder = aliveAtt.find(
+      (a) =>
+        canTributeUseHaloGrenadeOrEquipmentInCombat(state, a) &&
+        (a.biomeState?.haloEquipment ?? []).includes('power_drain')
+    );
     if (!pdHolder) return;
 
     const shieldedDefs = aliveDef.filter(
       (d) =>
-        d.biomeState?.haloOvershield ||
-        (d.armorId === 'halo_mjolnir_plate' && d.biomeState?.energyShieldUp !== false)
+        !isTributeFightingInHaloVehicle(state, d) &&
+        (d.biomeState?.haloOvershield ||
+          (d.armorId === 'halo_mjolnir_plate' && d.biomeState?.energyShieldUp !== false))
     );
-    const defVeh = getTributeHaloVehicle(state, aliveDef[0]);
+    const defVeh = aliveDef
+      .map((d) => getTributeHaloVehicle(state, d))
+      .find((vh) => vh && !vh.instance.destroyed && computeHaloVehicleCombatScore(state, vh.instance, false).canFightInVehicle);
     if (shieldedDefs.length === 0 && !defVeh) return;
 
     if (consumeHaloEquipment(pdHolder, 'power_drain')) {
@@ -3039,7 +3491,7 @@ export function runHaloPrePvpSpecialExchange(
   tryPowerDrain(sideA, sideB);
   tryPowerDrain(sideB, sideA);
 
-  // 2. PvP Splash Grenade Exchange (real multi-kills/multi-wounds, honors Bubble Shield & Spartan Shields, NO empty whiffs!)
+  // 2. PvP Splash Grenade Exchange (only foot fighters & vehicle Passengers can throw; Drivers & Gunners blocked!)
   const trySideGrenade = (attackers: TributeState[], defenders: TributeState[]) => {
     const aliveAtt = attackers.filter((a) => a.alive);
     const aliveDef = defenders.filter((d) => d.alive);
@@ -3047,6 +3499,7 @@ export function runHaloPrePvpSpecialExchange(
 
     const thrower = aliveAtt.find(
       (a) =>
+        canTributeUseHaloGrenadeOrEquipmentInCombat(state, a) &&
         (a.biomeState?.haloGrenades?.length ?? 0) > 0 &&
         !(a.biomeState?.haloOffhandWeaponId && canDualWieldPair(a.weaponId, a.biomeState.haloOffhandWeaponId))
     );
@@ -3056,8 +3509,12 @@ export function runHaloPrePvpSpecialExchange(
     const gren = popBestUsableGrenade(thrower);
     if (!gren) return;
 
-    // Defender Bubble Shield intercepts the entire grenade blast!
-    const bubbleDef = aliveDef.find((d) => (d.biomeState?.haloEquipment ?? []).includes('bubble_shield'));
+    // Defender Bubble Shield intercepts the entire grenade blast (only foot fighters & Passengers can deploy)!
+    const bubbleDef = aliveDef.find(
+      (d) =>
+        canTributeUseHaloGrenadeOrEquipmentInCombat(state, d) &&
+        (d.biomeState?.haloEquipment ?? []).includes('bubble_shield')
+    );
     if (bubbleDef && consumeHaloEquipment(bubbleDef, 'bubble_shield')) {
       logs.push({
         id: makeLogId(),
@@ -3066,6 +3523,32 @@ export function runHaloPrePvpSpecialExchange(
         involvedIds: [thrower.id, bubbleDef.id],
         text: `BUBBLE SHIELD BLOCK! ${thrower.name} lobs a ${gren.def.name}, but ${bubbleDef.name} slams down a Bubble Shield that absorbs the entire blast!`,
       });
+      return;
+    }
+
+    // If defenders are actively riding inside a vehicle, the grenade blasts the vehicle hull instead of flaring personal shields!
+    const targetVehWrap = aliveDef
+      .map((d) => getTributeHaloVehicle(state, d))
+      .find((vh) => vh && !vh.instance.destroyed && computeHaloVehicleCombatScore(state, vh.instance, false).canFightInVehicle);
+    if (targetVehWrap) {
+      logs.push({
+        id: makeLogId(),
+        category: 'combat',
+        locationId: thrower.location,
+        involvedIds: [thrower.id, ...targetVehWrap.instance.crewIds],
+        text: `GRENADE OUT! ${thrower.name} hurls a ${gren.def.name} straight at the enemy ${targetVehWrap.def.name}!`,
+      });
+      applyHaloVehicleDamage(
+        state,
+        targetVehWrap.instance,
+        gren.def.goodAgainstVehicles ? 2 : 1,
+        false,
+        `${thrower.name}'s ${gren.def.name}`,
+        logs,
+        makeLogId,
+        killCb,
+        woundCb
+      );
       return;
     }
 
@@ -3085,7 +3568,8 @@ export function runHaloPrePvpSpecialExchange(
           gren.id === 'halo_plasma_grenade',
           `${thrower.name}'s ${gren.def.name}`,
           logs,
-          makeLogId
+          makeLogId,
+          state
         );
         if (shieldRes.absorbed) {
           shieldPopped.push(def.name);
@@ -3154,17 +3638,41 @@ export function runHaloPrePvpSpecialExchange(
     const aliveDef = defenders.filter((d) => d.alive);
     if (aliveAtt.length === 0 || aliveDef.length === 0) return;
 
-    const attVehWrap = getTributeHaloVehicle(state, aliveAtt[0]);
+    const attVehWrap = aliveAtt
+      .map((a) => getTributeHaloVehicle(state, a))
+      .find((vh) => vh && !vh.instance.destroyed && computeHaloVehicleCombatScore(state, vh.instance, false).canFightInVehicle);
     if (!attVehWrap || attVehWrap.instance.destroyed) return;
     const attVehEval = computeHaloVehicleCombatScore(state, attVehWrap.instance, false);
     if (!attVehEval.canFightInVehicle || !attVehEval.def) return;
     if (Math.random() >= 0.52) return;
 
-    const driver = attVehEval.crew[0] ?? aliveAtt[0];
+    const driver = getHaloVehicleCrewRoles(state, attVehWrap.instance)[0]?.tribute ?? attVehEval.crew[0] ?? aliveAtt[0];
     const target = aliveDef[Math.floor(Math.random() * aliveDef.length)];
 
-    // Jetpack dodges a vehicle splatter/salvo!
-    if (consumeHaloEquipment(target, 'jetpack')) {
+    // If the target is ALSO inside a combat-active vehicle, clash vehicle-vs-vehicle (hull damage, no personal shield flare!)
+    const targetVehWrap = getTributeHaloVehicle(state, target);
+    const targetVehEval = targetVehWrap ? computeHaloVehicleCombatScore(state, targetVehWrap.instance, false) : null;
+    if (targetVehWrap && targetVehEval?.canFightInVehicle) {
+      const attRoll = attVehEval.vehicleScore + (Math.random() * 6 - 2);
+      const defVehRoll = targetVehEval.vehicleScore + (Math.random() * 6 - 3);
+      if (attRoll >= defVehRoll) {
+        applyHaloVehicleDamage(
+          state,
+          targetVehWrap.instance,
+          1,
+          false,
+          `${driver.name}'s ${attVehEval.def.name}`,
+          logs,
+          makeLogId,
+          killCb,
+          woundCb
+        );
+      }
+      return;
+    }
+
+    // Jetpack dodges a vehicle splatter/salvo (foot fighters & Passengers only)!
+    if (canTributeUseHaloGrenadeOrEquipmentInCombat(state, target) && consumeHaloEquipment(target, 'jetpack')) {
       logs.push({
         id: makeLogId(),
         category: 'combat',
@@ -3192,7 +3700,8 @@ export function runHaloPrePvpSpecialExchange(
         attVehEval.def.id === 'wraith' || attVehEval.def.id === 'ghost' || attVehEval.def.id === 'banshee',
         `${driver.name}'s ${attVehEval.def.name}`,
         logs,
-        makeLogId
+        makeLogId,
+        state
       );
       if (!shieldRes.absorbed) {
         logs.push({
