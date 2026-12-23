@@ -336,6 +336,9 @@ export function getCombatScore(t: TributeState): number {
   if (t.evolvingTraits?.includes('haunted_by_guilt') && t.kills <= 2) {
     evolvingTraitsBonus -= 1;
   }
+  if (t.openingAmbushBonusActive && t.evolvingTraits?.includes('arena_stalker')) {
+    evolvingTraitsBonus += 1.5;
+  }
 
   const ambushPenalty = t.ambushCombatPenalty ?? 0;
 
@@ -476,6 +479,14 @@ export function getMatchupWeaponTraitBonus(
       }
       bonus += isTargetAlly ? 2 : 1;
     }
+  }
+
+  // Cold-Blooded: +1 matchup bonus against critically wounded targets
+  if (
+    attacker.evolvingTraits?.includes('cold_blooded') &&
+    defender.criticalInjuries.length >= 1
+  ) {
+    bonus += 1;
   }
 
   bonus += getSuperpowerMatchupBonus(attacker, defender);
@@ -681,6 +692,17 @@ export function getPersuasionProbability(cha: number, multiplier = 1): number {
   return Math.max(0, Math.min(1, base * mult));
 }
 
+export function getTributePersuasionProbability(
+  actor: Pick<TributeState, 'cha' | 'evolvingTraits'>,
+  multiplier = 1
+): number {
+  const base = getPersuasionProbability(actor.cha, multiplier);
+  if (actor.evolvingTraits?.includes('silver_tongued')) {
+    return Math.max(0, Math.min(0.98, base + 0.18));
+  }
+  return base;
+}
+
 export function getPerceptionProbability(intScore: number): number {
   if (intScore <= -2) return 0;
   if (intScore === -1) return 0.05;
@@ -703,14 +725,23 @@ export function getEffectiveStealthProbability(
   observer: TributeState,
   multiplier = 1
 ): number {
+  if ((sneaker.biomeState?.lidlessEyeMarkedTurns ?? 0) > 0) {
+    return 0;
+  }
   const secretIdStealthBonus = sneaker.secretIdentityStatus === 'protected' ? 0.12 : 0;
+  const stalkerBonus = sneaker.evolvingTraits?.includes('arena_stalker') ? 0.18 : 0;
+  const observerInstinctPenalty =
+    (observer.evolvingTraits?.includes('survivors_instinct') ? 0.12 : 0) +
+    (observer.evolvingTraits?.includes('arena_stalker') ? 0.08 : 0);
   const base = Math.max(
     0,
     Math.min(
       1,
       getStealthProbability(sneaker.dex, observer.int) +
         activeArenaStealthBonus +
-        secretIdStealthBonus
+        secretIdStealthBonus +
+        stalkerBonus -
+        observerInstinctPenalty
     )
   );
   let prob = Math.max(0, Math.min(1, base * multiplier));

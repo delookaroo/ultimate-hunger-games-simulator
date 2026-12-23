@@ -939,6 +939,10 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
       : page.romancesSnapshot ?? [];
 
   const aliveCount = page.rosterSnapshot.filter((r) => r.alive).length;
+  const assimilatedAliveCount =
+    page.arenaThemeId === 'arctic_station'
+      ? page.rosterSnapshot.filter((r) => r.alive && r.isAssimilatedThing).length
+      : 0;
   const standingsAliveCount = standingsRoster.filter((r) => r.alive).length;
   const standingsDeadCount = standingsRoster.length - standingsAliveCount;
   const visibleStandings = hideDeadTributes
@@ -1214,6 +1218,11 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
             </button>
             <div className="text-xs text-[#D4AF37] font-medium mb-1 font-mono tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0.5 pr-36 sm:pr-0">
               <span>Page {currentIndex + 1} · {aliveCount} of {page.rosterSnapshot.length} Tributes Remaining</span>
+              {page.arenaThemeId === 'arctic_station' && (
+                <span className="text-[#F472B6] font-semibold">
+                  · {assimilatedAliveCount} Assimilated
+                </span>
+              )}
               {page.isFullVictorQuell && (
                 <span className="inline-flex items-center gap-1 text-[#FDE68A] font-sans font-semibold">
                   <span aria-hidden="true">·</span>
@@ -1270,8 +1279,13 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
               ))}
             </select>
 
-            <span className="hidden xl:inline-flex items-center text-[11px] font-mono tabular-nums text-[#94A3B8] pl-1">
-              {aliveCount}/{page.rosterSnapshot.length} alive
+            <span className="hidden xl:inline-flex items-center gap-1.5 text-[11px] font-mono tabular-nums text-[#94A3B8] pl-1">
+              <span>{aliveCount}/{page.rosterSnapshot.length} alive</span>
+              {page.arenaThemeId === 'arctic_station' && (
+                <span className="text-[#F472B6] font-semibold">
+                  · {assimilatedAliveCount} assimilated
+                </span>
+              )}
             </span>
           </div>
 

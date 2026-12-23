@@ -182,6 +182,70 @@ export function getVengefulMatchupBonus(
   return 1;
 }
 
+export interface EarnableTraitMeta {
+  id: EvolvingTraitId;
+  label: string;
+  shortDesc: string;
+}
+
+export const ALL_EARNABLE_TRAIT_META: EarnableTraitMeta[] = [
+  {
+    id: 'battle_hardened',
+    label: 'Battle-Hardened',
+    shortDesc: '+1 combat score & heightened courage.',
+  },
+  {
+    id: 'vengeful_ruthless',
+    label: 'Vengeful',
+    shortDesc: '+3 vs vengeance target, +2 vs their allies, +1 vs others.',
+  },
+  {
+    id: 'haunted_by_guilt',
+    label: 'Haunted by Guilt',
+    shortDesc: '-1 combat score while at 2 or fewer kills.',
+  },
+  {
+    id: 'unbreakable_resolve',
+    label: 'Unbreakable Resolve',
+    shortDesc: '+1 combat grit after defying near-fatal odds.',
+  },
+  {
+    id: 'cold_blooded',
+    label: 'Cold-Blooded',
+    shortDesc: '+1 combat vs wounded or outnumbered foes; immune to kill sanity loss; half mercy spotlight; Good allies distrust them.',
+  },
+  {
+    id: 'arena_stalker',
+    label: 'Arena Stalker',
+    shortDesc: 'Stronger stealth, ambushes, and trap craft/detection; +1.5 combat on opening ambush strikes.',
+  },
+  {
+    id: 'field_medic',
+    label: 'Field Medic',
+    shortDesc: 'Treated wounds heal faster with half infection risk; may craft bandages while foraging; boosts ally loyalty.',
+  },
+  {
+    id: 'silver_tongued',
+    label: 'Silver-Tongued',
+    shortDesc: 'Higher persuasion, recruitment, and talk-down odds; harder to betray; allies more likely to side with them in betrayal votes.',
+  },
+  {
+    id: 'capitol_darling',
+    label: 'Capitol Darling',
+    shortDesc: 'Slightly lower sponsor donation cost; harder to betray; allies more likely to side with them in betrayal votes.',
+  },
+  {
+    id: 'survivors_instinct',
+    label: "Survivor's Instinct",
+    shortDesc: 'Better flee/escape odds when outnumbered or wounded; sharper trap & hazard spotting.',
+  },
+  {
+    id: 'shieldbearer',
+    label: 'Shieldbearer',
+    shortDesc: '+1.5 combat when fighting beside a critically injured ally or bonded partner; extra spotlight favor.',
+  },
+];
+
 export function formatEvolvingTraitLabel(trait: EvolvingTraitId): string {
   switch (trait) {
     case 'battle_hardened':
@@ -192,12 +256,26 @@ export function formatEvolvingTraitLabel(trait: EvolvingTraitId): string {
       return 'Haunted by Guilt';
     case 'unbreakable_resolve':
       return 'Unbreakable Resolve';
+    case 'cold_blooded':
+      return 'Cold-Blooded';
+    case 'arena_stalker':
+      return 'Arena Stalker';
+    case 'field_medic':
+      return 'Field Medic';
+    case 'silver_tongued':
+      return 'Silver-Tongued';
+    case 'capitol_darling':
+      return 'Capitol Darling';
+    case 'survivors_instinct':
+      return "Survivor's Instinct";
+    case 'shieldbearer':
+      return 'Shieldbearer';
   }
 }
 
 /**
  * Combat score bonus from Evolving Traits, Blood Oath protective synergy,
- * and temporary hostage-ambush disadvantage.
+ * Shieldbearer ally-protection synergy, and temporary hostage-ambush disadvantage.
  */
 export function getDynamicDramaCombatBonus(
   t: TributeState,
@@ -214,10 +292,216 @@ export function getDynamicDramaCombatBonus(
   ) {
     bonus += 2;
   }
+  if (
+    hasEvolvingTrait(t, 'shieldbearer') &&
+    alliesInFight &&
+    alliesInFight.some(
+      (a) =>
+        a.alive &&
+        a.id !== t.id &&
+        (a.criticalInjuries.length >= 1 ||
+          a.id === t.bloodOathPartnerId ||
+          areRomanticPartnersLocal(t, a))
+    )
+  ) {
+    bonus += 1.5;
+  }
   if (t.ambushCombatPenalty && t.ambushCombatPenalty > 0) {
     bonus -= t.ambushCombatPenalty;
   }
   return bonus;
+}
+
+// ============================================================================
+// RARE EARNABLE TRAIT UNLOCK HELPERS
+// ============================================================================
+
+export function recordBeggingExecution(
+  _state: EngineState,
+  killer: TributeState,
+  victim: TributeState,
+  logs: LogEntry[]
+): void {
+  if (!killer.alive) return;
+  killer.executedBeggingCount = (killer.executedBeggingCount ?? 0) + 1;
+  if (
+    killer.executedBeggingCount >= 2 &&
+    !hasEvolvingTrait(killer, 'cold_blooded') &&
+    rollChance(0.45)
+  ) {
+    grantEvolvingTrait(killer, 'cold_blooded');
+    logs.push({
+      id: nextId('log'),
+      category: 'social',
+      text: `After executing ${victim.name} without flinching as ${getPronouns(victim).subj} pleaded, ${killer.name}'s heart turns to ice—gaining the Cold-Blooded trait.`,
+      involvedIds: [killer.id, victim.id],
+    });
+  }
+}
+
+export function recordBetrayalPersonalKill(
+  _state: EngineState,
+  killer: TributeState,
+  victim: TributeState,
+  logs: LogEntry[]
+): void {
+  if (!killer.alive) return;
+  killer.betrayalPersonalKills = (killer.betrayalPersonalKills ?? 0) + 1;
+  if (
+    killer.betrayalPersonalKills >= 1 &&
+    !hasEvolvingTrait(killer, 'cold_blooded') &&
+    rollChance(0.32)
+  ) {
+    grantEvolvingTrait(killer, 'cold_blooded');
+    logs.push({
+      id: nextId('log'),
+      category: 'social',
+      text: `Staring calmly over the former ally ${getPronouns(killer).subj} just murdered, ${killer.name} sheds all remorse—gaining the Cold-Blooded trait.`,
+      involvedIds: [killer.id, victim.id],
+    });
+  }
+}
+
+export function recordStealthOrTrapKill(
+  _state: EngineState,
+  killer: TributeState,
+  victim: TributeState,
+  killerScore: number,
+  victimScore: number,
+  logs: LogEntry[]
+): void {
+  if (!killer.alive) return;
+  killer.stealthAmbushTrapKills = (killer.stealthAmbushTrapKills ?? 0) + 1;
+  if (victimScore > killerScore) {
+    killer.stealthKilledStrongerEnemy = true;
+  }
+  if (
+    killer.stealthAmbushTrapKills >= 2 &&
+    killer.stealthKilledStrongerEnemy &&
+    !hasEvolvingTrait(killer, 'arena_stalker') &&
+    rollChance(0.55)
+  ) {
+    grantEvolvingTrait(killer, 'arena_stalker');
+    logs.push({
+      id: nextId('log'),
+      category: 'social',
+      text: `Having felled stronger prey from the shadows, ${killer.name} becomes a phantom of the arena—gaining the Arena Stalker trait!`,
+      involvedIds: [killer.id, victim.id],
+    });
+  }
+}
+
+export function recordBandageApplied(
+  _state: EngineState,
+  healer: TributeState,
+  logs: LogEntry[]
+): void {
+  if (!healer.alive) return;
+  healer.bandagesAppliedCount = (healer.bandagesAppliedCount ?? 0) + 1;
+  if (
+    healer.bandagesAppliedCount >= 3 &&
+    !hasEvolvingTrait(healer, 'field_medic') &&
+    rollChance(0.45)
+  ) {
+    grantEvolvingTrait(healer, 'field_medic');
+    logs.push({
+      id: nextId('log'),
+      category: 'medical',
+      text: `Steady-handed after dressing wounds across the arena, ${healer.name} earns the Field Medic trait—treating wounds faster and preventing infections.`,
+      involvedIds: [healer.id],
+    });
+  }
+}
+
+export function recordPersuasionSuccess(
+  _state: EngineState,
+  actor: TributeState,
+  logs?: LogEntry[]
+): void {
+  if (!actor.alive) return;
+  actor.persuasionChecksPassed = (actor.persuasionChecksPassed ?? 0) + 1;
+  if (
+    actor.persuasionChecksPassed >= 2 &&
+    !hasEvolvingTrait(actor, 'silver_tongued') &&
+    rollChance(0.32)
+  ) {
+    grantEvolvingTrait(actor, 'silver_tongued');
+    if (logs) {
+      logs.push({
+        id: nextId('log'),
+        category: 'social',
+        text: `Effortlessly swaying rivals and allies alike, ${actor.name} earns the Silver-Tongued trait!`,
+        involvedIds: [actor.id],
+      });
+    }
+  }
+}
+
+export function recordSponsorParachuteReceived(
+  _state: EngineState,
+  recipient: TributeState,
+  logs: LogEntry[]
+): void {
+  if (!recipient.alive) return;
+  recipient.sponsorParachutesReceived = (recipient.sponsorParachutesReceived ?? 0) + 1;
+  if (
+    recipient.sponsorParachutesReceived >= 3 &&
+    !hasEvolvingTrait(recipient, 'capitol_darling') &&
+    rollChance(0.42)
+  ) {
+    grantEvolvingTrait(recipient, 'capitol_darling');
+    logs.push({
+      id: nextId('log'),
+      category: 'sponsor',
+      text: `Adored by the Capitol audience after receiving repeated sponsor gifts, ${recipient.name} becomes a Capitol Darling—drawing cheaper sponsor parachutes and fierce loyalty from allies!`,
+      involvedIds: [recipient.id],
+      orangeEventIds: [recipient.id],
+    });
+  }
+}
+
+export function recordCleanEscape(
+  _state: EngineState,
+  escaper: TributeState,
+  logs: LogEntry[]
+): void {
+  if (!escaper.alive) return;
+  escaper.cleanEscapesCount = (escaper.cleanEscapesCount ?? 0) + 1;
+  if (
+    escaper.cleanEscapesCount >= 2 &&
+    !hasEvolvingTrait(escaper, 'survivors_instinct') &&
+    rollChance(0.45)
+  ) {
+    grantEvolvingTrait(escaper, 'survivors_instinct');
+    logs.push({
+      id: nextId('log'),
+      category: 'social',
+      text: `Slipping away unscathed time and again, ${escaper.name} hones a razor-sharp Survivor's Instinct—spotting traps and escaping danger with uncanny speed.`,
+      involvedIds: [escaper.id],
+    });
+  }
+}
+
+export function recordShieldbearerMoment(
+  _state: EngineState,
+  protector: TributeState,
+  protectedAlly: TributeState,
+  logs: LogEntry[],
+  viaLethalSave = false
+): void {
+  if (!protector.alive || protector.id === protectedAlly.id) return;
+  if (hasEvolvingTrait(protector, 'shieldbearer')) return;
+  if (rollChance(viaLethalSave ? 0.55 : 0.28)) {
+    grantEvolvingTrait(protector, 'shieldbearer');
+    protector.spotlightPopularityBonus = (protector.spotlightPopularityBonus ?? 0) + 2;
+    logs.push({
+      id: nextId('log'),
+      category: 'social',
+      text: `Standing firm to shield ${protectedAlly.name} from harm, ${protector.name} earns the Shieldbearer trait (+1.5 combat beside wounded or bonded allies, +2 spotlight popularity)!`,
+      involvedIds: [protector.id, protectedAlly.id],
+      orangeEventIds: [protector.id],
+    });
+  }
 }
 
 // ============================================================================
@@ -850,6 +1134,7 @@ export function tryDynamicLethalSave(
         rewardFunds: 15,
         dayNumber: state.dayNumber,
       });
+      recordShieldbearerMoment(state, oathPartner, defender, logs, true);
       return true;
     }
   }
@@ -858,65 +1143,17 @@ export function tryDynamicLethalSave(
 }
 
 /**
- * Only crafted weapons (excluding solid rocks) and genuinely fragile, wooden, brittle,
- * or makeshift weapons can break in combat. Solid forged weapons can only be disarmed.
+ * Only crafted weapons (excluding solid rocks) can break in combat.
+ * Non-crafted weapons never break—they can only be knocked loose via a STR-vs-STR disarm.
  */
-const BREAKABLE_BIOME_WEAPON_IDS = new Set<string>([
-  'bow',
-  'thornwood_longbow',
-  'english_longbow',
-  'reindeer_bow',
-  'odysseus_bow',
-  'composite_nomad_bow',
-  'xeno_bio_bow',
-  'lotr_elven_longbow',
-  'giant_rubber_band_bow',
-  'leprechaun_sling',
-  'simp_bart_slingshot',
-  'bog_venom_blowpipe',
-  'trop_bamboo_blowgun',
-  'war_club',
-  'shillelagh_club',
-  'shrek_ogre_club',
-  'knobkerrie',
-  'barbed_bat',
-  'park_neon_bat',
-  'sw_gaffi_stick',
-  'mycelium_staff',
-  'elder_wand',
-  'spellbook_staff',
-  'lotr_wizard_staff',
-  'shrek_gingy_spatula',
-  'petri_glass_shard',
-  'prism_blade',
-  'glass_claymore',
-  'crystal_rapier',
-  'crystal_kunai',
-  'spore_lance',
-  'volcanic_kris',
-  'icicle_daggers',
-  'frost_stiletto',
-  'rock_candy_claymore',
-  'peppermint_halberd',
-  'licorice_whip',
-  'alc_prison_shiv',
-  'trop_obsidian_macuahuitl',
-  'obsidian_club',
-  'macuahuitl',
-  'flint_handaxe',
-  'shark_tooth_club',
-  'bone_harpoon',
-  'lev_bone_glaive',
-]);
-
 export function canWeaponBreak(wDef: WeaponDef | undefined): boolean {
   if (!wDef || wDef.id === 'fists' || wDef.id === 'rock') return false;
-  if (wDef.isCrafted) return true;
-  return BREAKABLE_BIOME_WEAPON_IDS.has(wDef.id);
+  return Boolean(wDef.isCrafted);
 }
 
 /**
- * Checks for weapon breaking (crafted/fragile weapons only) or disarming during intense 1v1 clashes (System #8).
+ * Checks for crafted-weapon breaking OR a rare STR-vs-STR disarm during 1v1 clashes.
+ * Disarmed weapons are added to `state.pendingDisarmedWeapons` so survivors can loot them once the fight concludes.
  */
 export function maybeTriggerWeaponDisarmOrBreak(
   state: EngineState,
@@ -926,47 +1163,72 @@ export function maybeTriggerWeaponDisarmOrBreak(
   logs: LogEntry[]
 ): void {
   if (state.config.noWeaponsOrArmor) return;
-  const candidate =
-    loserSurvived && loser.weaponId !== 'fists' && rollChance(0.14)
+
+  // 1. Crafted-weapon break check (ONLY crafted weapons can break)
+  const breakCandidate =
+    loserSurvived && canWeaponBreak(WEAPONS[loser.weaponId]) && rollChance(0.11)
       ? loser
-      : winner.weaponId !== 'fists' && rollChance(0.06)
+      : canWeaponBreak(WEAPONS[winner.weaponId]) && rollChance(0.05)
       ? winner
       : null;
-  if (!candidate) return;
 
-  const opponent = candidate.id === winner.id ? loser : winner;
-  const wDef = WEAPONS[candidate.weaponId];
-  if (!wDef || wDef.id === 'fists') return;
-
-  const breakable = canWeaponBreak(wDef);
-  if (!breakable && !rollChance(0.55)) return;
-
-  const isBreak = breakable && (wDef.isCrafted ? rollChance(0.8) : rollChance(0.55));
-  candidate.weaponId = 'fists';
-  candidate.weaponPoisoned = false;
-  candidate.weaponBrokenCount = (candidate.weaponBrokenCount ?? 0) + 1;
-
-  if (isBreak) {
+  if (breakCandidate) {
+    const opponent = breakCandidate.id === winner.id ? loser : winner;
+    const wDef = WEAPONS[breakCandidate.weaponId];
+    breakCandidate.weaponId = 'fists';
+    breakCandidate.weaponPoisoned = false;
+    breakCandidate.weaponBrokenCount = (breakCandidate.weaponBrokenCount ?? 0) + 1;
     const breakVerb =
       wDef.style === 'ranged'
         ? 'snaps under the strain'
-        : /glass|crystal|icicle|frost|candy|peppermint|obsidian|flint|prism|neon/i.test(wDef.id)
-        ? 'shatters under the brutal impact'
         : 'splinters and breaks under the brutal impact';
     logs.push({
       id: nextId('log'),
       category: 'combat',
-      text: `Mid-clash, ${candidate.name}'s ${wDef.name} ${breakVerb} against ${opponent.name}, leaving ${candidate.name} forced back to bare hands!`,
-      involvedIds: [candidate.id, opponent.id],
+      text: `Mid-clash, ${breakCandidate.name}'s crafted ${wDef.name.toLowerCase()} ${breakVerb} against ${opponent.name}, leaving ${breakCandidate.name} forced back to bare hands!`,
+      involvedIds: [breakCandidate.id, opponent.id],
     });
-  } else {
-    logs.push({
-      id: nextId('log'),
-      category: 'combat',
-      text: `${opponent.name} wrenches the ${wDef.name} clean out of ${candidate.name}'s grip and sends it skittering into the brush, disarming ${getPronouns(candidate).obj}!`,
-      involvedIds: [opponent.id, candidate.id],
-    });
+    return;
   }
+
+  // 2. Rare STR-vs-STR disarm check (disarmed weapon becomes lootable after the fight concludes)
+  const disarmTarget =
+    loserSurvived && loser.weaponId !== 'fists' && rollChance(0.045)
+      ? loser
+      : winner.weaponId !== 'fists' && rollChance(0.022)
+      ? winner
+      : null;
+  if (!disarmTarget) return;
+
+  const disarmer = disarmTarget.id === winner.id ? loser : winner;
+  const wDef = WEAPONS[disarmTarget.weaponId];
+  if (!wDef || wDef.id === 'fists') return;
+
+  // STR vs STR contest: stronger disarmer has significantly better odds of wrenching the weapon free
+  const strDiff = disarmer.str - disarmTarget.str;
+  const disarmSuccessChance = Math.max(0.08, Math.min(0.84, 0.36 + strDiff * 0.11));
+  if (!rollChance(disarmSuccessChance)) return;
+
+  const droppedWeaponId = disarmTarget.weaponId;
+  const droppedPoisoned = Boolean(disarmTarget.weaponPoisoned);
+  disarmTarget.weaponId = 'fists';
+  disarmTarget.weaponPoisoned = false;
+  disarmTarget.weaponBrokenCount = (disarmTarget.weaponBrokenCount ?? 0) + 1;
+
+  if (!state.pendingDisarmedWeapons) state.pendingDisarmedWeapons = [];
+  state.pendingDisarmedWeapons.push({
+    weaponId: droppedWeaponId,
+    poisoned: droppedPoisoned,
+    ownerId: disarmTarget.id,
+    ownerName: disarmTarget.name,
+  });
+
+  logs.push({
+    id: nextId('log'),
+    category: 'combat',
+    text: `Overpowering ${disarmTarget.name} in a test of strength, ${disarmer.name} wrenches the ${wDef.name} clean out of ${disarmTarget.name}'s grip and sends it clattering to the ground, disarming ${getPronouns(disarmTarget).obj}!`,
+    involvedIds: [disarmer.id, disarmTarget.id],
+  });
 }
 
 /**
@@ -1604,10 +1866,15 @@ export function runDynamicDramaPhaseEvents(
     if (!rollChance(approachChance)) continue;
 
     trap.armed = false;
-    const spotChance =
+    const trapSpotTraitBonus =
+      (hasEvolvingTrait(victim, 'survivors_instinct') ? 0.22 : 0) +
+      (hasEvolvingTrait(victim, 'arena_stalker') ? 0.16 : 0) -
+      (owner && hasEvolvingTrait(owner, 'arena_stalker') ? 0.14 : 0);
+    const baseSpotChance =
       priorWounds > 0
         ? Math.min(0.95, 0.78 + victim.int * 0.04 + (priorWounds - 1) * 0.05)
         : Math.min(0.75, 0.25 + victim.int * 0.08);
+    const spotChance = Math.max(0.1, Math.min(0.96, baseSpotChance + trapSpotTraitBonus));
 
     // After a booby trap is set off, encounters with the trap-setter or their team become more likely!
     if (!victim.triggeredTrapByOwnerIds) victim.triggeredTrapByOwnerIds = [];
@@ -1632,6 +1899,7 @@ export function runDynamicDramaPhaseEvents(
             : `DECOY TRAP DISARMED: ${victim.name} spots the tripwire hidden inside ${trap.ownerName}'s ${trap.description} in ${locName(trap.location)}, disarms it cleanly, and salvages the bait rations!`,
         involvedIds: [victim.id, trap.ownerId],
       });
+      recordCleanEscape(state, victim, locLogsByLoc[trap.location] ?? outroLogs);
     } else {
       victim.boobyTrapWoundedCount = priorWounds + 1;
       cb.injure(
@@ -1644,13 +1912,17 @@ export function runDynamicDramaPhaseEvents(
   }
   state.decoyTraps = state.decoyTraps.filter((t) => t.armed);
 
-  // (b) High-INT tribute rarely rigs a booby-trapped decoy camp (max 1 per tribute/team; Secret Shelters removed)
-  if (!state.finalEventOccurred && rollChance(0.055)) {
+  // (b) High-INT tribute or Arena Stalker rarely rigs a booby-trapped decoy camp (max 1 per tribute/team; Secret Shelters removed)
+  const hasArenaStalkerAlive = living().some((t) => hasEvolvingTrait(t, 'arena_stalker'));
+  if (!state.finalEventOccurred && rollChance(hasArenaStalkerAlive ? 0.085 : 0.055)) {
     const clever = living().filter(
-      (t) => t.int >= 1 && !hasArmedBoobyTrapForTributeOrTeam(state, t)
+      (t) =>
+        (t.int >= 1 || hasEvolvingTrait(t, 'arena_stalker')) &&
+        !hasArmedBoobyTrapForTributeOrTeam(state, t)
     );
     if (clever.length > 0) {
-      const actor = pickRandom(clever);
+      const stalkers = clever.filter((t) => hasEvolvingTrait(t, 'arena_stalker'));
+      const actor = stalkers.length > 0 && rollChance(0.55) ? pickRandom(stalkers) : pickRandom(clever);
       const desc = pickRandom([
         'rigged decoy backpack',
         'booby-trapped abandoned campfire',

@@ -21,6 +21,7 @@ import {
   getMonsterStageDescription,
   getMoveElementByName,
 } from '../engine/monsterTamerCatalog';
+import { formatEvolvingTraitLabel } from '../engine/dynamicDramaEngine';
 import { TributeAvatar } from './TributeAvatar';
 
 interface TributeInspectorModalProps {
@@ -859,15 +860,11 @@ export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribut
                     <span className="text-[#D4AF37] font-medium text-right">
                       {tribute.evolvingTraits
                         .map((tr) =>
-                          tr === 'battle_hardened'
-                            ? 'Battle-Hardened'
-                            : tr === 'vengeful_ruthless'
-                            ? tribute.vengefulTargetNames && tribute.vengefulTargetNames.length > 0
-                              ? `Vengeful (vs ${tribute.vengefulTargetNames.join(', ')})`
-                              : 'Vengeful'
-                            : tr === 'haunted_by_guilt'
-                            ? 'Haunted by Guilt'
-                            : 'Unbreakable Resolve'
+                          tr === 'vengeful_ruthless' &&
+                          tribute.vengefulTargetNames &&
+                          tribute.vengefulTargetNames.length > 0
+                            ? `Vengeful (vs ${tribute.vengefulTargetNames.join(', ')})`
+                            : formatEvolvingTraitLabel(tr)
                         )
                         .join(', ')}
                     </span>

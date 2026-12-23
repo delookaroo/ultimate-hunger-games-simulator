@@ -54,6 +54,7 @@ import {
   buildKaijuLedgerSnapshot,
   dropKaijuClashRelic,
   ensureGodzillaResultsEpilogue,
+  getDirectedArcticSuspicion,
   getKaijuClashConfig,
   initArcticThingIfNeeded,
   initGodzillaEcosystem,
@@ -65,6 +66,7 @@ import {
   recordGodzillaFinalEventKill,
   recordKaijuCrossfireInLedger,
   recordPowerEvolutionTrigger,
+  runArcticFinalEventExposedThingCoalition,
   runGodzillaSectorHazards,
   tryEvolveSuperpowersForPhase,
 } from './specialBiomeSystems';
@@ -720,6 +722,10 @@ export function createInitialSimulation(
       pastWinningBiomes: s.pastWinningBiomes ? [...s.pastWinningBiomes] : undefined,
       hasFurCloak: false,
       hasWaterCatchTarp: false,
+      evolvingTraits:
+        resolvedConfig.preGameTributeTraits?.[s.id]?.length
+          ? Array.from(new Set(resolvedConfig.preGameTributeTraits[s.id]))
+          : undefined,
       stats: createInitialCareerStats(
         Math.max(s.str, s.dex),
         (s.cha + 1) * (resolvedConfig.preGameTrainingEnabled ? 2 : 1)
@@ -2078,7 +2084,18 @@ function checkSameTeamOrEndgame(
     let rounds = 0;
     while (remaining.length >= 3 && rounds < 40) {
       rounds += 1;
-      if (remaining.every((t) => t.isAssimilatedThing)) break;
+      // If any exposed Thing exists mid-final-fight, ALL living humans immediately unite to kill it first!
+      runArcticFinalEventExposedThingCoalition(
+        state,
+        phaseLabel,
+        logs,
+        Math.random,
+        () => nextId('log'),
+        buildArcticThingCallbacks(state)
+      );
+      remaining = remaining.filter((t) => t.alive);
+      if (remaining.length < 3 || remaining.every((t) => t.isAssimilatedThing)) break;
+
       const activeRemaining = remaining.filter((t) => !isCriticallyIncapacitated(state, t));
       const activeFactions = buildArcticBreakupFactions(activeRemaining);
       if (activeFactions.length < 2) {
@@ -2089,8 +2106,37 @@ function checkSameTeamOrEndgame(
         }
         continue;
       }
+      // Prioritize fighting whichever faction a living human is most suspicious of first!
+      let bestPair: [TributeState[], TributeState[]] | null = null;
+      let bestSusp = 0;
       const shuffledFactions = shuffle(activeFactions);
-      resolveTeamVsTeamCombat(state, shuffledFactions[0], shuffledFactions[1], logs, phaseLabel, {
+      for (let i = 0; i < shuffledFactions.length; i++) {
+        for (let j = i + 1; j < shuffledFactions.length; j++) {
+          const fA = shuffledFactions[i];
+          const fB = shuffledFactions[j];
+          let pairSusp = 0;
+          for (const a of fA) {
+            if (!a.isAssimilatedThing) {
+              for (const b of fB) {
+                pairSusp = Math.max(pairSusp, getDirectedArcticSuspicion(a, b));
+              }
+            }
+          }
+          for (const b of fB) {
+            if (!b.isAssimilatedThing) {
+              for (const a of fA) {
+                pairSusp = Math.max(pairSusp, getDirectedArcticSuspicion(b, a));
+              }
+            }
+          }
+          if (pairSusp > bestSusp) {
+            bestSusp = pairSusp;
+            bestPair = [fA, fB];
+          }
+        }
+      }
+      const [sideA, sideB] = bestPair ?? [shuffledFactions[0], shuffledFactions[1]];
+      resolveTeamVsTeamCombat(state, sideA, sideB, logs, phaseLabel, {
         skipEatingUnrecognizedNightlock: true,
         disableSpares: rounds >= 8,
       });
@@ -4796,6 +4842,19 @@ function runFinalEventAndBattle(
     // Pre-showdown deaths before reaching the Cornucopia are not Cornucopia edge-fall mercy-kill candidates
     state.lastFallenIntoMuttsOrFish = null;
 
+    // Arctic Horror Station: bring ALL still-living exposed Things to the Cornucopia first;
+    // all living humans unite to destroy every exposed Thing before any other fighting begins!
+    if (state.config.arenaThemeId === 'arctic_station') {
+      runArcticFinalEventExposedThingCoalition(
+        state,
+        phaseLabel,
+        logs,
+        Math.random,
+        () => nextId('log'),
+        buildArcticThingCallbacks(state)
+      );
+    }
+
     const tryFinalEventMercyKill = () => {
       if (!state.lastFallenIntoMuttsOrFish || !chosen.mercyKillEnabled) {
         state.lastFallenIntoMuttsOrFish = null;
@@ -4865,6 +4924,16 @@ function runFinalEventAndBattle(
 
     while (!state.gameOver && showdownSafety < 40) {
       showdownSafety += 1;
+      if (state.config.arenaThemeId === 'arctic_station') {
+        runArcticFinalEventExposedThingCoalition(
+          state,
+          'The Final Battle',
+          logs,
+          Math.random,
+          () => nextId('log'),
+          buildArcticThingCallbacks(state)
+        );
+      }
       const living = state.tributeOrder
         .map((id) => state.tributes[id])
         .filter((t) => t.alive);
@@ -5076,6 +5145,116 @@ function runFinalEventAndBattle(
 }
 
 const PHASE_LOCATION_ORDER: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
+
+/**
+ * Whenever a tribute changes locations during a Day or Night phase (so their logs span
+ * 2+ location sections on the same page), append clear cross-reference notes:
+ * - On the leaving message in the earlier location: direct the reader to their arrival in the destination.
+ * - On the arriving/first message in the destination: direct the reader to their prior events in the earlier location.
+ */
+function annotateCrossLocationTransitions(
+  state: EngineState,
+  locLogsByLoc: Record<LocationId, LogEntry[]>
+): void {
+  const theme = getArenaTheme(state.config.arenaThemeId);
+  const labelOf = (loc: LocationId) => theme.locationLabels[loc] ?? loc;
+  const parseSeq = (id: string): number => {
+    const idx = id.lastIndexOf('_');
+    const n = idx >= 0 ? Number(id.slice(idx + 1)) : Number(id);
+    return Number.isFinite(n) ? n : 0;
+  };
+
+  const timelineByTribute = new Map<
+    string,
+    { loc: LocationId; entry: LogEntry; seq: number; order: number }[]
+  >();
+  let orderCounter = 0;
+  for (const loc of PHASE_LOCATION_ORDER) {
+    for (const entry of locLogsByLoc[loc]) {
+      const ids = entry.involvedIds;
+      if (!ids || ids.length === 0) continue;
+      const seq = parseSeq(entry.id);
+      const ord = orderCounter++;
+      for (const tid of ids) {
+        let arr = timelineByTribute.get(tid);
+        if (!arr) {
+          arr = [];
+          timelineByTribute.set(tid, arr);
+        }
+        arr.push({ loc, entry, seq, order: ord });
+      }
+    }
+  }
+
+  // Group annotations per entry so parties moving together receive one clean note per transition
+  const leaveNotes = new Map<LogEntry, Map<LocationId, Set<string>>>();
+  const arriveNotes = new Map<LogEntry, Map<LocationId, Set<string>>>();
+
+  for (const [tid, items] of timelineByTribute.entries()) {
+    if (items.length < 2) continue;
+    const distinctLocs = new Set(items.map((x) => x.loc));
+    if (distinctLocs.size < 2) continue;
+    const tributeName = state.tributes[tid]?.name;
+    if (!tributeName) continue;
+
+    items.sort((a, b) => a.seq - b.seq || a.order - b.order);
+    for (let i = 0; i < items.length - 1; i++) {
+      const prev = items[i];
+      const curr = items[i + 1];
+      if (prev.loc === curr.loc) continue;
+
+      let lMap = leaveNotes.get(prev.entry);
+      if (!lMap) {
+        lMap = new Map();
+        leaveNotes.set(prev.entry, lMap);
+      }
+      let lNames = lMap.get(curr.loc);
+      if (!lNames) {
+        lNames = new Set();
+        lMap.set(curr.loc, lNames);
+      }
+      lNames.add(tributeName);
+
+      let aMap = arriveNotes.get(curr.entry);
+      if (!aMap) {
+        aMap = new Map();
+        arriveNotes.set(curr.entry, aMap);
+      }
+      let aNames = aMap.get(prev.loc);
+      if (!aNames) {
+        aNames = new Set();
+        aMap.set(prev.loc, aNames);
+      }
+      aNames.add(tributeName);
+    }
+  }
+
+  for (const [entry, toMap] of leaveNotes.entries()) {
+    const parts: string[] = [];
+    for (const [toLoc, names] of toMap.entries()) {
+      const toLabel = labelOf(toLoc);
+      const who =
+        names.size <= 2 ? `${Array.from(names).join(' & ')}'s` : 'their';
+      parts.push(`Continue ${who} narrative in ${toLabel} (see arrival there).`);
+    }
+    if (parts.length > 0 && !entry.text.includes('Continue ')) {
+      entry.text = `${entry.text} [${parts.join(' ')}]`;
+    }
+  }
+
+  for (const [entry, fromMap] of arriveNotes.entries()) {
+    const parts: string[] = [];
+    for (const [fromLoc, names] of fromMap.entries()) {
+      const fromLabel = labelOf(fromLoc);
+      const who =
+        names.size <= 2 ? `${Array.from(names).join(' & ')}'s` : 'their';
+      parts.push(`Arrived from ${fromLabel} — see ${fromLabel} for ${who} earlier events.`);
+    }
+    if (parts.length > 0 && !entry.text.includes('Arrived from ')) {
+      entry.text = `${entry.text} [${parts.join(' ')}]`;
+    }
+  }
+}
 
 function createLocationLogBuckets(state: EngineState): Record<LocationId, LogEntry[]> {
   return {
@@ -8405,6 +8584,21 @@ export function advanceSimulation(prevState: EngineState): {
     const dayKaijuBannerKey: string | undefined = undefined;
     const dayKaijuTitle: string | undefined = undefined;
     if (!state.gameOver) {
+      // Field Medic passive: small chance during daytime foraging to craft an improvised bandage
+      for (const tid of state.tributeOrder) {
+        const med = state.tributes[tid];
+        if (!med || !med.alive || !med.evolvingTraits?.includes('field_medic')) continue;
+        if (rollChance(0.10)) {
+          med.bandages += 1;
+          (dayLocLogsByLoc[med.location] ?? outroLogs).push({
+            id: nextId('log'),
+            category: 'medical',
+            text: `Field Medic: While foraging in ${locText(state, med.location)}, ${med.name} gathers clean cloth and antiseptic leaves to craft an improvised bandage.`,
+            involvedIds: [med.id],
+          });
+        }
+      }
+
       // Run location-scoped dynamic drama events first so all dayLocLogsByLoc entries
       // conclude before any outroLogs hazards (Kaiju, Arctic Thing, biome effects) execute.
       runDynamicDramaPhaseEvents(
@@ -8545,6 +8739,7 @@ export function advanceSimulation(prevState: EngineState): {
       outroLogs.length > 0 ? undefined : dayLocLogsByLoc
     );
 
+    annotateCrossLocationTransitions(state, dayLocLogsByLoc);
     for (const loc of PHASE_LOCATION_ORDER) {
       if (dayLocLogsByLoc[loc].length > 0) {
         consolidateFallenLootLogs(dayLocLogsByLoc[loc]);
@@ -9892,6 +10087,7 @@ export function advanceSimulation(prevState: EngineState): {
     state.achievementFlags.coldBloodedSurvivor = true;
   }
 
+  annotateCrossLocationTransitions(state, nightLocLogsByLoc);
   for (const loc of PHASE_LOCATION_ORDER) {
     if (nightLocLogsByLoc[loc].length > 0) {
       consolidateFallenLootLogs(nightLocLogsByLoc[loc]);

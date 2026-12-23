@@ -207,7 +207,10 @@ export function awardSponsorSpotlight(
   popularityBonus = 3
 ): void {
   if (!tribute.alive) return;
-  const popGain = Math.max(1, Math.round(popularityBonus));
+  const isColdBlooded = Boolean(tribute.evolvingTraits?.includes('cold_blooded'));
+  const popGain = isColdBlooded
+    ? Math.max(1, Math.floor(popularityBonus / 2))
+    : Math.max(1, Math.round(popularityBonus));
   tribute.spotlightPopularityBonus = (tribute.spotlightPopularityBonus ?? 0) + popGain;
   tribute.donationFund = (tribute.donationFund ?? 0) + 3;
   tribute.stats.totalDonationFunds = (tribute.stats.totalDonationFunds ?? 0) + 3;
@@ -244,7 +247,10 @@ export function awardCombinedSponsorSpotlight(
   }
   const popGain = Math.max(1, Math.round(popularityBonus));
   for (const t of uniqueAlive) {
-    t.spotlightPopularityBonus = (t.spotlightPopularityBonus ?? 0) + popGain;
+    const tPopGain = t.evolvingTraits?.includes('cold_blooded')
+      ? Math.max(1, Math.floor(popularityBonus / 2))
+      : popGain;
+    t.spotlightPopularityBonus = (t.spotlightPopularityBonus ?? 0) + tPopGain;
     t.donationFund = (t.donationFund ?? 0) + 3;
     t.stats.totalDonationFunds = (t.stats.totalDonationFunds ?? 0) + 3;
     updateTributePeaks(state, t);

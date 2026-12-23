@@ -398,7 +398,7 @@ import atlantisFinKrakenArmadaImg from '../../assets/images/atlantis_fin_kraken_
 import atlantisFinCrystalOverdriveImg from '../../assets/images/atlantis_fin_crystal_overdrive_1797959942145.jpg';
 import atlantisFinMantaSwarmImg from '../../assets/images/atlantis_fin_manta_swarm_1797959943688.jpg';
 
-// Biome #28: Arabian Nights Starlight Bazaar (7 / 14 — Locations 4/4, Events 3/6)
+// Biome #28: Arabian Nights Starlight Bazaar (13 / 14 — Locations 4/4, Events 6/6, Finals 3/4)
 import arabianSultanDomeImg from '../../assets/images/arabian_sultan_dome_1797959945180.jpg';
 import arabianSilkBazaarImg from '../../assets/images/arabian_silk_bazaar_1798046064259.jpg';
 import arabianSingingDunesImg from '../../assets/images/arabian_singing_dunes_1798046063773.jpg';
@@ -406,6 +406,12 @@ import arabianMirageOasisImg from '../../assets/images/arabian_mirage_oasis_1798
 import arabianEvBazaarFireImg from '../../assets/images/arabian_ev_bazaar_fire_1798046067103.jpg';
 import arabianEvMirageIncenseImg from '../../assets/images/arabian_ev_mirage_incense_1798046068308.jpg';
 import arabianEvDjinnCycloneImg from '../../assets/images/arabian_ev_djinn_cyclone_1798046067041.jpg';
+import arabianEvStarlightGlassImg from '../../assets/images/arabian_ev_starlight_glass_1798048589802.jpg';
+import arabianEvOasisBoilImg from '../../assets/images/arabian_ev_oasis_boil_1798048610010.jpg';
+import arabianEvCaveWondersImg from '../../assets/images/arabian_ev_cave_wonders_1798048590568.jpg';
+import arabianFinIfritInfernoImg from '../../assets/images/arabian_fin_ifrit_inferno_1798048593186.jpg';
+import arabianFinRocFlockImg from '../../assets/images/arabian_fin_roc_flock_1798048593219.jpg';
+import arabianFinFortyAutomataImg from '../../assets/images/arabian_fin_forty_automata_1798048593309.jpg';
 
 // Future Victory Banner Art Direction — Arctic Horror Station (arctic_station):
 // - Solo Human Victor: lone survivor standing in the blowing snow
@@ -816,7 +822,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_atlantis_fin_crystal_overdrive: { src: atlantisFinCrystalOverdriveImg },
   mb_atlantis_fin_manta_swarm: { src: atlantisFinMantaSwarmImg },
 
-  // Arabian Nights Starlight Bazaar — Locations (4/4), Arena Events (3/6)
+  // Arabian Nights Starlight Bazaar — Locations (4/4), Arena Events (6/6), Finals (3/4)
   mb_arabian_nights_sultan_dome: { src: arabianSultanDomeImg, nightVeilClass: 'bg-[#0B0820]/46' },
   mb_arabian_nights_silk_bazaar: { src: arabianSilkBazaarImg, nightVeilClass: 'bg-[#0E091E]/46' },
   mb_arabian_nights_singing_dunes: { src: arabianSingingDunesImg, nightVeilClass: 'bg-[#0A081E]/46' },
@@ -824,4 +830,10 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_arabian_nights_ev_bazaar_lantern_fire: { src: arabianEvBazaarFireImg },
   mb_arabian_nights_ev_opium_incense_cloud: { src: arabianEvMirageIncenseImg },
   mb_arabian_nights_ev_djinn_cyclone: { src: arabianEvDjinnCycloneImg },
+  mb_arabian_nights_ev_starlight_glass_storm: { src: arabianEvStarlightGlassImg },
+  mb_arabian_nights_ev_oasis_boil: { src: arabianEvOasisBoilImg },
+  mb_arabian_nights_ev_cave_of_wonders: { src: arabianEvCaveWondersImg },
+  mb_arabian_nights_fin_ifrit_inferno: { src: arabianFinIfritInfernoImg },
+  mb_arabian_nights_fin_roc_flock: { src: arabianFinRocFlockImg },
+  mb_arabian_nights_fin_forty_automata: { src: arabianFinFortyAutomataImg },
 };

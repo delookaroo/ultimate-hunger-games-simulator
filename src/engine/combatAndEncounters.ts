@@ -29,9 +29,15 @@ import {
   getActiveCompanions,
   getCompanionCombatScore,
   hasActiveCompanion,
+  hasEvolvingTrait,
   maybeTriggerSurrenderOrHostageCapture,
   maybeTriggerWeaponDisarmOrBreak,
+  recordBeggingExecution,
+  recordCleanEscape,
   recordCycleHighlight,
+  recordPersuasionSuccess,
+  recordShieldbearerMoment,
+  recordStealthOrTrapKill,
   resolveDownedCompanionSpareDecision,
   tryDynamicLethalSave,
 } from './dynamicDramaEngine';
@@ -139,6 +145,7 @@ import {
   removeTributeFromActiveRomance,
 } from './teamsAndSocial';
 import {
+  getDirectedArcticSuspicion,
   getEffectiveTeamSizeCap,
   isSoloUnexposedThing,
 } from './specialBiomeSystems';
@@ -187,6 +194,7 @@ import {
   getPronouns,
   getQuicksandStrengthCheckProbability,
   getSpareProbability,
+  getTributePersuasionProbability,
   getWinProbability,
   getWoundProbability,
   isSuperEvil,
@@ -1332,8 +1340,8 @@ export function getAlliancePersuasionProbability(
     findLifeDebtBetweenParties(targetParty, persuaderParty) !== null ||
     findLifeDebtBetweenParties(persuaderParty, targetParty) !== null;
   const effectiveCha = persuaderLeader.cha + sizeAdvantage + (hasLifeDebt ? 3 : 0);
-  let baseProb = getPersuasionProbability(
-    effectiveCha,
+  let baseProb = getTributePersuasionProbability(
+    { cha: effectiveCha, evolvingTraits: persuaderLeader.evolvingTraits },
     state.config.persuasionRateMultiplier
   );
   if (allowAllSameTeamArctic) {
@@ -2255,7 +2263,14 @@ export function lootDefeatedLosers(
   }
 ): void {
   const livingWinners = winners.filter((w) => w.alive);
-  if (livingWinners.length === 0 || losers.length === 0) return;
+  const disarmedWeapons = state.pendingDisarmedWeapons?.length
+    ? [...state.pendingDisarmedWeapons]
+    : [];
+  if (livingWinners.length === 0 || (losers.length === 0 && disarmedWeapons.length === 0)) {
+    state.pendingDisarmedWeapons = [];
+    return;
+  }
+  state.pendingDisarmedWeapons = [];
 
   // When only 1 tribute remains alive in the entire arena, the Games are over—
   // the lone victor won't bother looting downed enemies or allies.
@@ -2483,6 +2498,20 @@ export function lootDefeatedLosers(
   let totalPills = 0;
   let totalWaterFilters = 0;
 
+  const disarmedWeaponIds = new Set<string>();
+  for (const dw of disarmedWeapons) {
+    if (dw.weaponId !== 'fists') {
+      weaponPool.push(dw.weaponId);
+      disarmedWeaponIds.add(dw.weaponId);
+      if (dw.poisoned) {
+        poisonedWeaponCounts.set(
+          dw.weaponId,
+          (poisonedWeaponCounts.get(dw.weaponId) ?? 0) + 1
+        );
+      }
+    }
+  }
+
   // Loot everything EXCEPT traps (l.trap is intentionally never looted)
   for (const l of uniqueLosers) {
     if (l.weaponId !== 'fists') {
@@ -2549,10 +2578,14 @@ export function lootDefeatedLosers(
       }
       curWeapons = wChoice.remainingPool;
       updateTributePeaks(state, w);
+      const lootSource =
+        uniqueLosers.length === 0 || disarmedWeaponIds.has(w.weaponId)
+          ? 'from the battlefield'
+          : 'from the fallen';
       logs.push({
         id: nextId('log'),
         category: 'supply',
-        text: `${w.name} claims ${w.weaponPoisoned ? 'a poison-coated ' + WEAPONS[w.weaponId].name.toLowerCase() : formatWeaponWithArticle(w.weaponId)} from the fallen.`,
+        text: `${w.name} claims ${w.weaponPoisoned ? 'a poison-coated ' + WEAPONS[w.weaponId].name.toLowerCase() : formatWeaponWithArticle(w.weaponId)} ${lootSource}.`,
         involvedIds: [w.id],
       });
     }
@@ -3574,6 +3607,13 @@ export function resolvePendingSpares(
         recordBadDeed(executioner, loser, `Executed helpless ${loser.name}`);
       }
       killTribute(state, loser, blow.causeOfDeath, phaseLabel, logs, executioner.id);
+      if (
+        isBeggingForDeath ||
+        loser.criticalInjuries.length >= 2 ||
+        isCriticallyIncapacitated(state, loser)
+      ) {
+        recordBeggingExecution(state, executioner, loser, logs);
+      }
       executedForLooting.push({ decider: executioner, loser });
     }
   }
@@ -3674,14 +3714,27 @@ export function resolveOneOnOneExchange(
     tA.stats.foughtBeforeFinale = true;
     tB.stats.foughtBeforeFinale = true;
   }
+  const hasShieldbearerTarget = (t: TributeState, allies?: TributeState[]): boolean =>
+    Boolean(
+      hasEvolvingTrait(t, 'shieldbearer') &&
+        allies &&
+        allies.some(
+          (a) =>
+            a.alive &&
+            a.id !== t.id &&
+            (a.criticalInjuries.length >= 1 ||
+              a.id === t.bloodOathPartnerId ||
+              isInRomanceWith(t, a))
+        )
+    );
   const oathBonusA =
-    tA.bloodOathPartnerId && allyPoolA?.some((a) => a.alive && a.id === tA.bloodOathPartnerId)
+    (tA.bloodOathPartnerId && allyPoolA?.some((a) => a.alive && a.id === tA.bloodOathPartnerId)
       ? 2
-      : 0;
+      : 0) + (hasShieldbearerTarget(tA, allyPoolA) ? 1.5 : 0);
   const oathBonusB =
-    tB.bloodOathPartnerId && allyPoolB?.some((a) => a.alive && a.id === tB.bloodOathPartnerId)
+    (tB.bloodOathPartnerId && allyPoolB?.some((a) => a.alive && a.id === tB.bloodOathPartnerId)
       ? 2
-      : 0;
+      : 0) + (hasShieldbearerTarget(tB, allyPoolB) ? 1.5 : 0);
   let comicComboBonusA = 0;
   let comicComboBonusB = 0;
   if (allyPoolA && allyPoolA.filter((a) => a.alive).length >= 2 && rollChance(0.5)) {
@@ -4357,10 +4410,26 @@ export function resolveOutnumberedExchange(
         });
       }
     }
+    const coldBloodedOutnumberBonus =
+      activeCurN > 1 && hasEvolvingTrait(attacker, 'cold_blooded') ? 1 : 0;
+    const shieldbearerOutnumberBonus =
+      hasEvolvingTrait(attacker, 'shieldbearer') &&
+      remainingMajority.some(
+        (a) =>
+          a.alive &&
+          a.id !== attacker.id &&
+          (a.criticalInjuries.length >= 1 ||
+            a.id === attacker.bloodOathPartnerId ||
+            isInRomanceWith(attacker, a))
+      )
+        ? 1.5
+        : 0;
     const attackerScore =
       baseScores[attackerIdx] +
       allyBonus +
       comboBonus +
+      coldBloodedOutnumberBonus +
+      shieldbearerOutnumberBonus +
       getMatchupWeaponTraitBonus(attacker, defender);
     const defenderScore =
       getCombatScore(defender) + getMatchupWeaponTraitBonus(defender, attacker);
@@ -5175,7 +5244,8 @@ function resolveThreeWayChaoticFight(
   );
 
   const allDead = allStart.filter((t) => !t.alive && aliveAtStartIds.has(t.id));
-  if (activeSides.length === 1 && allDead.length > 0) {
+  const hasPendingDisarmed = Boolean(state.pendingDisarmedWeapons?.length);
+  if (activeSides.length === 1 && (allDead.length > 0 || hasPendingDisarmed)) {
     lootDefeatedLosers(
       state,
       activeSides[0].active.filter((t) => t.alive),
@@ -5184,6 +5254,8 @@ function resolveThreeWayChaoticFight(
       phaseLabel,
       lootOpts
     );
+  } else if (hasPendingDisarmed) {
+    state.pendingDisarmedWeapons = [];
   }
 
   if (!options?.deferPostCombatBandage) {
@@ -5388,7 +5460,7 @@ function tryPreCombatDefection(
       const persuadeOdds =
         Math.min(
           1,
-          getPersuasionProbability(defector.cha, state.config.persuasionRateMultiplier) * 1.5
+          getTributePersuasionProbability(defector, state.config.persuasionRateMultiplier) * 1.5
         ) * defectHateStatus.persuasionMultiplier;
       if (rollChance(persuadeOdds)) {
         acceptedDefectors.push(defector);
@@ -5397,6 +5469,7 @@ function tryPreCombatDefection(
           defector,
           `Defected to ${biggerLeaderBefore.name}'s team before combat`
         );
+        recordPersuasionSuccess(state, defector, logs);
         const biggerSideBeforeJoin = [...biggerSide];
         mergePartiesIntoTeam(
           state,
@@ -6973,6 +7046,21 @@ export function resolveTeamVsTeamCombat(
       }
     }
 
+    // Shieldbearer trait unlock check: surviving teammates who stood beside a critically injured ally
+    for (const side of [sideAWork, sideBWork]) {
+      const aliveSide = side.filter((m) => m.alive);
+      if (aliveSide.length >= 2) {
+        const woundedAlly = aliveSide.find((m) => m.criticalInjuries.length >= 1);
+        if (woundedAlly) {
+          for (const protector of aliveSide) {
+            if (protector.id !== woundedAlly.id && protector.criticalInjuries.length === 0) {
+              recordShieldbearerMoment(state, protector, woundedAlly, logs, false);
+            }
+          }
+        }
+      }
+    }
+
     // Loot defeated enemies AND any fallen allies from the winning team!
     const deadFromA = sideAWork.filter((t) => !t.alive && aliveAtStartIds.has(t.id));
     const deadFromB = sideBWork.filter((t) => !t.alive && aliveAtStartIds.has(t.id));
@@ -7216,7 +7304,15 @@ export function resolveChaoticFight(
       groupB: string;
     }[] = [];
 
-    // Pair opponents from different groups, prioritizing hatreds first
+    // Pair opponents from different groups, prioritizing Arctic Horror suspicion first during Final Battle, then hatreds
+    const isArcticFinalSuspicionMode =
+      state.config.arenaThemeId === 'arctic_station' && Boolean(state.finalEventOccurred);
+    const getArcticSuspicionPriority = (actor: TributeState, target: TributeState): number => {
+      if (!isArcticFinalSuspicionMode || actor.isAssimilatedThing) return 0;
+      const susp = getDirectedArcticSuspicion(actor, target);
+      return susp > 0 ? 100 + susp * 12 : 0;
+    };
+
     const hateCrossPairs: { a: TributeState; b: TributeState; score: number }[] = [];
     for (let i = 0; i < remaining.length; i++) {
       const a = remaining[i];
@@ -7224,7 +7320,12 @@ export function resolveChaoticFight(
       for (let j = i + 1; j < remaining.length; j++) {
         const b = remaining[j];
         if (getGroupKey(b) === gA) continue;
-        const score = Math.max(getHatePriority(a, b), getHatePriority(b, a));
+        const suspScore = Math.max(
+          getArcticSuspicionPriority(a, b),
+          getArcticSuspicionPriority(b, a)
+        );
+        const hateScore = Math.max(getHatePriority(a, b), getHatePriority(b, a));
+        const score = Math.max(suspScore, hateScore);
         if (score > 0) {
           hateCrossPairs.push({ a, b, score });
         }
@@ -7264,7 +7365,7 @@ export function resolveChaoticFight(
     }
 
     // Remaining unpaired belong to a single team/group (capped at 6v1 in Final Battle / chaotic fights)
-    // Prioritize joining ally fights against opponents they hate most
+    // Prioritize joining ally fights against suspects (Arctic Final Battle) or opponents they hate most
     const unpaired = remaining.filter((t) => !pairedIds.has(t.id));
     for (const extra of unpaired) {
       const gE = getGroupKey(extra);
@@ -7280,7 +7381,10 @@ export function resolveChaoticFight(
           const opponents = f.groupA === gE ? f.sideB : f.sideA;
           let fightPrio = 0;
           for (const opp of opponents) {
-            const p = getHatePriority(extra, opp);
+            const p = Math.max(
+              getArcticSuspicionPriority(extra, opp),
+              getHatePriority(extra, opp)
+            );
             if (p > fightPrio) fightPrio = p;
           }
           if (fightPrio > bestPrio) {
@@ -7446,7 +7550,8 @@ export function resolveChaoticFight(
     ...deadLosers,
     ...fighters.filter((t) => !t.alive && aliveAtStartIds.has(t.id)),
   ];
-  if (finalWinners.length > 0 && allFallenInChaotic.length > 0) {
+  const hasPendingDisarmedChaotic = Boolean(state.pendingDisarmedWeapons?.length);
+  if (finalWinners.length > 0 && (allFallenInChaotic.length > 0 || hasPendingDisarmedChaotic)) {
     lootDefeatedLosers(
       state,
       finalWinners,
@@ -7455,6 +7560,8 @@ export function resolveChaoticFight(
       phaseLabel,
       chaoticLootOpts
     );
+  } else if (hasPendingDisarmedChaotic) {
+    state.pendingDisarmedWeapons = [];
   }
 
   treatUnbandagedWoundsForSurvivors(state, [...fighters, ...swipers], logs, phaseLabel);
@@ -7997,15 +8104,20 @@ export function resolveCornucopiaFight(
 
           for (const sw of eng.enemies) {
             const assigned = chasersBySwiper.get(sw.id) ?? [];
+            const swInstinctBoost = hasEvolvingTrait(sw, 'survivors_instinct') ? 0.16 : 0;
             let gotAway = true;
             for (const atk of assigned) {
-              if (!rollChance(getChaseEscapeProbability(sw.dex, atk.dex))) {
+              if (!rollChance(Math.min(0.96, getChaseEscapeProbability(sw.dex, atk.dex) + swInstinctBoost))) {
                 gotAway = false;
                 break;
               }
             }
-            if (gotAway) escaped.push(sw);
-            else caught.push(sw);
+            if (gotAway) {
+              escaped.push(sw);
+              recordCleanEscape(state, sw, logs);
+            } else {
+              caught.push(sw);
+            }
           }
 
           if (caught.length === 0) {
@@ -8830,15 +8942,20 @@ export function resolveCornucopiaFight(
 
         for (const r of runners) {
           const assigned = chasersByRunner.get(r.id) ?? [];
+          const rInstinctBoost = hasEvolvingTrait(r, 'survivors_instinct') ? 0.16 : 0;
           let gotAway = true;
           for (const c of assigned) {
-            if (!rollChance(getChaseEscapeProbability(r.dex, c.dex))) {
+            if (!rollChance(Math.min(0.96, getChaseEscapeProbability(r.dex, c.dex) + rInstinctBoost))) {
               gotAway = false;
               break;
             }
           }
-          if (gotAway) escaped.push(r);
-          else caught.push(r);
+          if (gotAway) {
+            escaped.push(r);
+            recordCleanEscape(state, r, logs);
+          } else {
+            caught.push(r);
+          }
         }
 
         const handleMidFightSacrificeFollowUp = (
@@ -9513,13 +9630,24 @@ function triggerTrapOnParty(
 
   const approachPrefix = approachLabel ? `${approachLabel}, ` : '';
 
-  // Each victim rolls perception
-  const noticed = livingVictims.some((v) => rollChance(getPerceptionProbability(v.int)));
+  // Each victim rolls perception (Survivor's Instinct & Arena Stalker spot traps more reliably)
+  const trapOwnerPreview = getPartyTrapOwner(state, owners);
+  const ownerStalkerPenalty = hasEvolvingTrait(trapOwnerPreview, 'arena_stalker') ? 0.12 : 0;
+  const noticed = livingVictims.some((v) => {
+    const traitBonus =
+      (hasEvolvingTrait(v, 'survivors_instinct') ? 0.22 : 0) +
+      (hasEvolvingTrait(v, 'arena_stalker') ? 0.15 : 0) -
+      ownerStalkerPenalty;
+    const prob = Math.max(0.05, Math.min(0.96, getPerceptionProbability(v.int) + traitBonus));
+    return rollChance(prob);
+  });
   let clumsySpottedVictim: TributeState | null = null;
   if (noticed) {
-    // Even if the trap is spotted, raiders with INT <= 0 have a 5% chance to step into it anyway
+    // Even if the trap is spotted, raiders with INT <= 0 (without Survivor's Instinct) have a 5% chance to step into it anyway
     clumsySpottedVictim =
-      livingVictims.find((v) => v.int <= 0 && rollChance(0.05)) ?? null;
+      livingVictims.find(
+        (v) => v.int <= 0 && !hasEvolvingTrait(v, 'survivors_instinct') && rollChance(0.05)
+      ) ?? null;
     if (!clumsySpottedVictim) {
       logs.push({
         id: nextId('log'),
@@ -9527,6 +9655,9 @@ function triggerTrapOnParty(
         text: `${approachPrefix}${formatTributeNames(livingVictims)} ${pv(livingVictims, 'spots', 'spot')} a hidden ${trap} trap just in time and ${pv(livingVictims, 'steers', 'steer')} clear of it.`,
         involvedIds: livingVictims.map((v) => v.id),
       });
+      for (const v of livingVictims) {
+        recordCleanEscape(state, v, logs);
+      }
       if (!skipCombat && !skipCombatOnAvoid) {
         resolveTeamVsTeamCombat(
           state,
@@ -9547,6 +9678,8 @@ function triggerTrapOnParty(
   clearPartyTrap(state, owners);
 
   if (trap === 'mines') {
+    const trapOwnerScore = getCombatScore(trapOwner);
+    const unluckyScore = getCombatScore(unlucky);
     logs.push({
       id: nextId('log'),
       category: 'hazard',
@@ -9564,6 +9697,9 @@ function triggerTrapOnParty(
       logs,
       trapOwner.id
     );
+    if (!unlucky.alive && trapOwner.alive) {
+      recordStealthOrTrapKill(state, trapOwner, unlucky, trapOwnerScore, unluckyScore, logs);
+    }
     const remaining = livingVictims.filter((v) => v.alive);
     if (!skipCombat && remaining.length > 0 && owners.some((o) => o.alive)) {
       resolveTeamVsTeamCombat(state, remaining, owners, logs, phaseLabel, campCombatOpts);
@@ -9963,8 +10099,16 @@ export function resolveChaseWithOptionalTrapLure(
       continue;
     }
     let gotAway = true;
+    const isOutnumberedOrWounded =
+      livingFighters.length > livingRunners.length || r.criticalInjuries.length >= 1;
+    const survivorEscapeBoost = hasEvolvingTrait(r, 'survivors_instinct')
+      ? isOutnumberedOrWounded
+        ? 0.22
+        : 0.12
+      : 0;
     for (const f of assignedChasers) {
-      if (!rollChance(getChaseEscapeProbability(r.dex, f.dex))) {
+      const escProb = Math.min(0.96, getChaseEscapeProbability(r.dex, f.dex) + survivorEscapeBoost);
+      if (!rollChance(escProb)) {
         gotAway = false;
         break;
       }
@@ -9973,7 +10117,10 @@ export function resolveChaseWithOptionalTrapLure(
     else caughtEntries.push({ runner: r, chasers: assignedChasers });
   }
 
-  for (const r of escaped) recordCombatFlee(r);
+  for (const r of escaped) {
+    recordCombatFlee(r);
+    recordCleanEscape(state, r, logs);
+  }
 
   if (caughtEntries.length === 0 && forcedStandByHazard.length === 0) {
     if (escaped.length > 0) {
@@ -13680,6 +13827,8 @@ export function resolveRandomEncounterForParty(
                 for (let i = 0; i < killedSleepers.length; i++) {
                   const atk = liveRaiders[i];
                   const vic = killedSleepers[i];
+                  const atkScore = getCombatScore(atk);
+                  const vicScore = getCombatScore(vic);
                   const vp = getPronouns(vic);
                   const wep = WEAPONS[atk.weaponId] || WEAPONS.fists;
                   const blow = generateKillBlowMessage(atk, vic, wep, {
@@ -13697,14 +13846,22 @@ export function resolveRandomEncounterForParty(
                     involvedIds: [atk.id, vic.id],
                   });
                   killTribute(state, vic, blow.causeOfDeath, phaseLabel, logs, atk.id);
+                  if (!vic.alive) {
+                    recordStealthOrTrapKill(state, atk, vic, atkScore, vicScore, logs);
+                  }
                 }
 
                 if (survivingSleepers.length > 0) {
-                  resolveTeamVsTeamCombat(state, liveRaiders, survivingSleepers, logs, phaseLabel, {
-                    campDefenseSide: 'B',
-                    campTeamId,
-                    extraInitialCountB: killedSleepers.length,
-                  });
+                  for (const r of liveRaiders) r.openingAmbushBonusActive = true;
+                  try {
+                    resolveTeamVsTeamCombat(state, liveRaiders, survivingSleepers, logs, phaseLabel, {
+                      campDefenseSide: 'B',
+                      campTeamId,
+                      extraInitialCountB: killedSleepers.length,
+                    });
+                  } finally {
+                    for (const r of liveRaiders) r.openingAmbushBonusActive = false;
+                  }
                 }
                 const aliveAmbushers = liveRaiders.filter((p) => p.alive);
                 if (aliveAmbushers.length > 0 && !liveSleepers.some((s) => s.alive)) {
@@ -15214,6 +15371,7 @@ export function resolveTributeEncounterForParty(
               : null;
           if (rollChance(persuadeProb)) {
             recordSuccessfulPersuasion(leaderA, `Persuaded ${leaderB.name} into an alliance`);
+            recordPersuasionSuccess(state, leaderA, logs);
             if (isFinalTwoGood) {
               recordGoodDeed(leaderB, leaderA, state, 'accepting their alliance offer');
               logs.push({
@@ -15601,6 +15759,8 @@ export function resolveTributeEncounterForParty(
                   involvedIds: [...livingParty.map((p) => p.id), ...foundParty.map((f) => f.id)],
                 });
                 for (const vic of killedVictims) {
+                  const leadScore = getCombatScore(leadAmb);
+                  const vicScore = getCombatScore(vic);
                   killTribute(
                     state,
                     vic,
@@ -15609,6 +15769,9 @@ export function resolveTributeEncounterForParty(
                     logs,
                     leadAmb.id
                   );
+                  if (!vic.alive && leadAmb.alive) {
+                    recordStealthOrTrapKill(state, leadAmb, vic, leadScore, vicScore, logs);
+                  }
                 }
                 for (const vic of injuredVictims) {
                   if (!vic.alive) continue;
@@ -15701,6 +15864,8 @@ export function resolveTributeEncounterForParty(
               for (let i = 0; i < killedVictims.length; i++) {
                 const atk = livingParty[i];
                 const vic = killedVictims[i];
+                const atkScore = getCombatScore(atk);
+                const vicScore = getCombatScore(vic);
                 const wep = WEAPONS[atk.weaponId] || WEAPONS.fists;
                 const blow = generateKillBlowMessage(atk, vic, wep, {
                   finalEventType: state.finalEventType,
@@ -15720,13 +15885,21 @@ export function resolveTributeEncounterForParty(
                   involvedIds: [atk.id, vic.id],
                 });
                 killTribute(state, vic, blow.causeOfDeath, phaseLabel, logs, atk.id);
+                if (!vic.alive && atk.alive) {
+                  recordStealthOrTrapKill(state, atk, vic, atkScore, vicScore, logs);
+                }
               }
 
               if (survivors.length > 0) {
-                resolveTeamVsTeamCombat(state, livingParty, survivors, logs, phaseLabel, {
-                  ...campCombatOpts,
-                  extraInitialCountB: killedVictims.length,
-                });
+                for (const p of livingParty) p.openingAmbushBonusActive = true;
+                try {
+                  resolveTeamVsTeamCombat(state, livingParty, survivors, logs, phaseLabel, {
+                    ...campCombatOpts,
+                    extraInitialCountB: killedVictims.length,
+                  });
+                } finally {
+                  for (const p of livingParty) p.openingAmbushBonusActive = false;
+                }
                 const aliveAmbushers = livingParty.filter((p) => p.alive);
                 if (aliveAmbushers.length > 0 && !survivors.some((s) => s.alive)) {
                   lootDefeatedLosers(

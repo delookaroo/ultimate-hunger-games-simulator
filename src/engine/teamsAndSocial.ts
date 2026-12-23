@@ -22,7 +22,10 @@ import {
   formatBloodOathLabel,
   getLivingBloodOathPartner,
   getLivingBloodOathPartnerOnTeam,
+  hasEvolvingTrait,
   isBloodOathPair,
+  recordBetrayalPersonalKill,
+  recordPersuasionSuccess,
 } from './dynamicDramaEngine';
 import {
   addStationSuspicion,
@@ -68,6 +71,7 @@ import {
   getPersuasionProbability,
   getPronouns,
   getSpareProbability,
+  getTributePersuasionProbability,
   isSuperEvil,
   pickRandom,
   pv,
@@ -7228,6 +7232,37 @@ export function getNightBetrayalChance(
   if ((actor.biomeState?.lotrPipeWeedCalmTurns ?? 0) > 0) {
     finalChance *= 0.45;
   }
+  if ((actor.biomeState?.dragonSickness ?? 0) >= 40) {
+    finalChance = Math.max(finalChance, neutralNormalBase * 0.8) * (actor.biomeState!.dragonSickness! >= 75 ? 1.85 : 1.4);
+  }
+  if ((actor.biomeState?.sarumanBewitchedTurns ?? 0) > 0) {
+    finalChance = Math.max(finalChance, neutralNormalBase * 0.9) * 1.65;
+  }
+  const otherTeammates = teamMembers.filter((m) => m.id !== actor.id && m.alive);
+  if (otherTeammates.length > 0) {
+    // Good allies distrust Cold-Blooded teammates and are more willing to turn on them
+    if (
+      profile.eff === 'good' &&
+      otherTeammates.some((m) => hasEvolvingTrait(m, 'cold_blooded'))
+    ) {
+      finalChance = Math.max(finalChance, neutralNormalBase * 0.75) * 1.45;
+    }
+    // Silver-Tongued and Capitol Darling teammates are significantly less likely to be betrayed
+    const silverCount = otherTeammates.filter((m) =>
+      hasEvolvingTrait(m, 'silver_tongued')
+    ).length;
+    const darlingCount = otherTeammates.filter((m) =>
+      hasEvolvingTrait(m, 'capitol_darling')
+    ).length;
+    if (silverCount > 0) {
+      const ratio = silverCount / otherTeammates.length;
+      finalChance *= 1 - ratio * 0.35;
+    }
+    if (darlingCount > 0) {
+      const ratio = darlingCount / otherTeammates.length;
+      finalChance *= 1 - ratio * 0.28;
+    }
+  }
   return Math.min(1, finalChance);
 }
 
@@ -8412,6 +8447,7 @@ export function processNightBetrayalForTeam(
             undefined,
             poisonBlockedMournerIds
           );
+          recordBetrayalPersonalKill(state, actor, victim, logs);
         }
         const poisonLooters = poisoners.filter((t) => t.alive);
         onLootBodies?.(poisonLooters, targets);
@@ -8948,6 +8984,7 @@ export function processNightBetrayalForTeam(
         hasRemainingTeammates ? betrayerGroupIds : undefined,
         betrayerGroupIds
       );
+      recordBetrayalPersonalKill(state, actor, victim, logs);
 
       const fleeingMembers = [
         actor,
@@ -9514,15 +9551,21 @@ export function processNightBetrayalForTeam(
         !leaderProtectedWithTarget &&
         (isLeader || protectedPartnerIds.has(leader.id));
       if (!leaderOnBoard && !leaderProtectedWithTarget) {
+        const leaderVoteProb = Math.max(
+          0.03,
+          Math.min(
+            0.97,
+            getTributePersuasionProbability(actor, state.config.persuasionRateMultiplier) +
+              (hasEvolvingTrait(actor, 'silver_tongued') ? 0.08 : 0) +
+              (hasEvolvingTrait(actor, 'capitol_darling') ? 0.15 : 0) -
+              (hasEvolvingTrait(target, 'silver_tongued') ? 0.2 : 0) -
+              (hasEvolvingTrait(target, 'capitol_darling') ? 0.15 : 0)
+          )
+        );
         leaderOnBoard =
           doesHate(leader, target.id) ||
           (!distrustsForUnbelievedAffair(leader, actor.id) &&
-            rollChance(
-              getPersuasionProbability(
-                actor.cha,
-                state.config.persuasionRateMultiplier
-              )
-            ));
+            rollChance(leaderVoteProb));
       }
 
       if (!leaderOnBoard) {
@@ -9556,7 +9599,19 @@ export function processNightBetrayalForTeam(
 
       if (!isLeader) {
         recordSuccessfulPersuasion(actor, `Convinced leader ${leader.name} to vote on kicking ${target.name}`);
+        recordPersuasionSuccess(state, actor, logs);
       }
+      const kickVoterProb = Math.max(
+        0.03,
+        Math.min(
+          0.97,
+          getTributePersuasionProbability(leader, state.config.persuasionRateMultiplier) +
+            (hasEvolvingTrait(leader, 'silver_tongued') ? 0.08 : 0) +
+            (hasEvolvingTrait(leader, 'capitol_darling') ? 0.15 : 0) -
+            (hasEvolvingTrait(target, 'silver_tongued') ? 0.2 : 0) -
+            (hasEvolvingTrait(target, 'capitol_darling') ? 0.15 : 0)
+        )
+      );
       for (const voter of voters) {
         if (isActiveRomanticPartner(voter, target)) {
           againstMembers.push(voter);
@@ -9567,16 +9622,12 @@ export function processNightBetrayalForTeam(
           !isSameDistrictCoVictorProtected(state, voter, target, currentMembers) &&
           (doesHate(voter, target.id) ||
             (!distrustsForUnbelievedAffair(voter, leader.id) &&
-              rollChance(
-                getPersuasionProbability(
-                  leader.cha,
-                  state.config.persuasionRateMultiplier
-                )
-              )))
+              rollChance(kickVoterProb)))
         ) {
           inFavorMembers.push(voter);
           convincedVoters.push(voter);
           recordSuccessfulPersuasion(leader, `Persuaded ${voter.name} to vote to kick ${target.name}`);
+          recordPersuasionSuccess(state, leader, logs);
         } else {
           againstMembers.push(voter);
           opposedVoters.push(voter);
@@ -10009,15 +10060,21 @@ export function processNightBetrayalForTeam(
         !leaderProtectedWithTarget &&
         (isLeader || protectedPartnerIds.has(leader.id));
       if (!leaderOnBoard && !leaderProtectedWithTarget) {
+        const leaderKillVoteProb = Math.max(
+          0.03,
+          Math.min(
+            0.97,
+            getTributePersuasionProbability(actor, state.config.persuasionRateMultiplier) +
+              (hasEvolvingTrait(actor, 'silver_tongued') ? 0.08 : 0) +
+              (hasEvolvingTrait(actor, 'capitol_darling') ? 0.15 : 0) -
+              (hasEvolvingTrait(target, 'silver_tongued') ? 0.2 : 0) -
+              (hasEvolvingTrait(target, 'capitol_darling') ? 0.15 : 0)
+          )
+        );
         leaderOnBoard =
           doesHate(leader, target.id) ||
           (!distrustsForUnbelievedAffair(leader, actor.id) &&
-            rollChance(
-              getPersuasionProbability(
-                actor.cha,
-                state.config.persuasionRateMultiplier
-              )
-            ));
+            rollChance(leaderKillVoteProb));
       }
 
       if (!leaderOnBoard) {
@@ -10209,7 +10266,19 @@ export function processNightBetrayalForTeam(
 
       if (!isLeader) {
         recordSuccessfulPersuasion(actor, `Convinced leader ${leader.name} to turn on ${target.name}`);
+        recordPersuasionSuccess(state, actor, logs);
       }
+      const killVoterProb = Math.max(
+        0.03,
+        Math.min(
+          0.97,
+          getTributePersuasionProbability(leader, state.config.persuasionRateMultiplier) +
+            (hasEvolvingTrait(leader, 'silver_tongued') ? 0.08 : 0) +
+            (hasEvolvingTrait(leader, 'capitol_darling') ? 0.15 : 0) -
+            (hasEvolvingTrait(target, 'silver_tongued') ? 0.2 : 0) -
+            (hasEvolvingTrait(target, 'capitol_darling') ? 0.15 : 0)
+        )
+      );
       for (const voter of voters) {
         if (
           isActiveRomanticPartner(voter, target) ||
@@ -10223,16 +10292,12 @@ export function processNightBetrayalForTeam(
           !isSameDistrictCoVictorProtected(state, voter, target, currentMembers) &&
           (doesHate(voter, target.id) ||
             (!distrustsForUnbelievedAffair(voter, leader.id) &&
-              rollChance(
-                getPersuasionProbability(
-                  leader.cha,
-                  state.config.persuasionRateMultiplier
-                )
-              )))
+              rollChance(killVoterProb)))
         ) {
           inFavorMembers.push(voter);
           convincedVoters.push(voter);
           recordSuccessfulPersuasion(leader, `Persuaded ${voter.name} to vote against ${target.name}`);
+          recordPersuasionSuccess(state, leader, logs);
         } else {
           againstMembers.push(voter);
           opposedVoters.push(voter);

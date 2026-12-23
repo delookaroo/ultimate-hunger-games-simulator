@@ -342,6 +342,8 @@ export interface MegaBiomeSpec {
     boar: CompactFighterSpec;
     bear: CompactFighterSpec;
     extraBoar?: CompactFighterSpec;
+    extraBoars?: CompactFighterSpec[];
+    extraBears?: CompactFighterSpec[];
     bloodMoonApex: CompactBloodMoonApexSpec;
   };
   hazards: CompactHazardsSpec;
@@ -750,7 +752,23 @@ export function buildMegaBiome(spec: MegaBiomeSpec): BuiltMegaBiome {
       boar: normalizedBoar,
       bear: normalizeFighter(spec.wildlife.bear),
       bloodMoonApex: normalizeBloodMoonApex(spec.wildlife.bloodMoonApex),
-      ...(normalizedExtraBoar ? { boars: [normalizedBoar, normalizedExtraBoar] } : {}),
+      ...(normalizedExtraBoar || (spec.wildlife.extraBoars && spec.wildlife.extraBoars.length > 0)
+        ? {
+            boars: [
+              normalizedBoar,
+              ...(normalizedExtraBoar ? [normalizedExtraBoar] : []),
+              ...(spec.wildlife.extraBoars ?? []).map(normalizeFighter),
+            ],
+          }
+        : {}),
+      ...(spec.wildlife.extraBears && spec.wildlife.extraBears.length > 0
+        ? {
+            bears: [
+              normalizeFighter(spec.wildlife.bear),
+              ...spec.wildlife.extraBears.map(normalizeFighter),
+            ],
+          }
+        : {}),
     },
     hazards: normalizeHazards(spec.hazards),
     arenaEvents,

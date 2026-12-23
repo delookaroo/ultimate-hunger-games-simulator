@@ -81,6 +81,9 @@ import {
   freezeVengefulTargetAlliesOnDeath,
   getActiveCompanions,
   handleOrphanedCompanionsAfterOwnerDeath,
+  hasEvolvingTrait,
+  recordBandageApplied,
+  recordSponsorParachuteReceived,
 } from './dynamicDramaEngine';
 
 export function getAccidentalInjuryHateChance(t: TributeState): number {
@@ -3223,14 +3226,16 @@ export function killTribute(
                   teamDeathReason
                 )
               : `${killer.name} struggles with the psychological weight of killing ${victim.name}`;
-          addInsanityPoints(
-            state,
-            killer,
-            1,
-            killerInsanityReason,
-            logs,
-            phaseLabel
-          );
+          if (!hasEvolvingTrait(killer, 'cold_blooded')) {
+            addInsanityPoints(
+              state,
+              killer,
+              1,
+              killerInsanityReason,
+              logs,
+              phaseLabel
+            );
+          }
         }
 
         const isMineOrTrapCause =
@@ -4597,6 +4602,7 @@ export function tryBandageWound(
   if (t.bandages > 0) {
     t.bandages -= 1;
     wound.isBandaged = true;
+    if (hasEvolvingTrait(t, 'field_medic')) wound.treatedByFieldMedic = true;
     const baseText = `${t.name} wraps ${tpPoss} ${partName} wound with bandages.`;
     const alreadyLoggedSame = logs.some((l) => l.text === baseText);
     logs.push({
@@ -4607,11 +4613,13 @@ export function tryBandageWound(
         : baseText,
       involvedIds: [t.id],
     });
+    recordBandageApplied(state, t, logs);
     return true;
   }
   if (t.medicinalHerbs > 0) {
     t.medicinalHerbs -= 1;
     wound.isBandaged = true;
+    if (hasEvolvingTrait(t, 'field_medic')) wound.treatedByFieldMedic = true;
     const baseHerbText = `${t.name} applies medicinal herbs to dress ${tpPoss} ${partName} wound.`;
     const alreadyLoggedSameHerb = logs.some((l) => l.text === baseHerbText);
     logs.push({
@@ -4622,6 +4630,7 @@ export function tryBandageWound(
         : baseHerbText,
       involvedIds: [t.id],
     });
+    recordBandageApplied(state, t, logs);
     return true;
   }
   const teammateNeedsBandages = (m: TributeState): boolean =>
@@ -4643,6 +4652,9 @@ export function tryBandageWound(
     if (usedBandage) req.helper.bandages -= 1;
     else req.helper.medicinalHerbs -= 1;
     wound.isBandaged = true;
+    if (hasEvolvingTrait(req.helper, 'field_medic')) {
+      wound.treatedByFieldMedic = true;
+    }
     if (req.wasVoluntary) {
       recordGoodDeed(
         req.helper,
@@ -4650,6 +4662,12 @@ export function tryBandageWound(
         state,
         `bandaging ${getPronouns(t).poss} ${partName} wound`
       );
+      if (hasEvolvingTrait(req.helper, 'field_medic')) {
+        // Field Medic builds extra ally loyalty when dressing teammates' wounds
+        req.helper.goodDeedsToward[t.id] = (req.helper.goodDeedsToward[t.id] ?? 0) + 1;
+        req.helper.permanentGoodDeedsToward[t.id] =
+          (req.helper.permanentGoodDeedsToward[t.id] ?? 0) + 1;
+      }
     }
     logs.push({
       id: nextId('log'),
@@ -4661,6 +4679,7 @@ export function tryBandageWound(
         : `${req.helper.name} applies ${getPronouns(req.helper).poss} spare medicinal herbs to dress ${t.name}'s ${partName} wound.`,
       involvedIds: [req.helper.id, t.id],
     });
+    recordBandageApplied(state, req.helper, logs);
     if (req.helper.loverId === t.id && t.loverId === req.helper.id && req.helper.alive) {
       awardSponsorSpotlight(
         state,
@@ -5100,10 +5119,18 @@ export function processHealingHalfDay(
     const newInfections: CriticalInjury[] = [];
     const healingEnabled = state.config.healingCriticalInjuriesEnabled;
 
+    const hasFieldMedicSupport =
+      hasEvolvingTrait(t, 'field_medic') ||
+      getTeamMembers(state, t.teamId).some((m) => m.alive && hasEvolvingTrait(m, 'field_medic'));
+
     for (const inj of t.criticalInjuries) {
       if (inj.kind === 'wound') {
         if (healingEnabled) {
-          const healStep = inj.isBandaged ? 1.0 : 0.5;
+          const healStep = inj.isBandaged
+            ? inj.treatedByFieldMedic || hasEvolvingTrait(t, 'field_medic')
+              ? 1.5
+              : 1.0
+            : 0.5;
           const remaining = (inj.daysRemaining ?? getWoundDuration(t.initialStr)) - healStep;
           if (remaining <= 0) {
             // Wound heals on this half-day -> NO infection roll on the half-day it finishes healing
@@ -5130,7 +5157,7 @@ export function processHealingHalfDay(
             inj.daysRemaining = remaining;
             if (!inj.isBandaged) {
               const halfDays = inj.halfDaysUnbandaged ?? 0;
-              const infectionChance = halfDays * 0.01;
+              const infectionChance = halfDays * 0.01 * (hasFieldMedicSupport ? 0.5 : 1);
               const alreadyInfected = t.criticalInjuries.some(
                 (c) => c.kind === 'infection' && c.sourceWoundId === inj.id
               );
@@ -5154,7 +5181,7 @@ export function processHealingHalfDay(
         } else if (!inj.isBandaged) {
           // Healing disabled: wounds never heal, but unbandaged wounds still risk infection
           const halfDays = inj.halfDaysUnbandaged ?? 0;
-          const infectionChance = halfDays * 0.01;
+          const infectionChance = halfDays * 0.01 * (hasFieldMedicSupport ? 0.5 : 1);
           const alreadyInfected = t.criticalInjuries.some(
             (c) => c.kind === 'infection' && c.sourceWoundId === inj.id
           );
@@ -6251,8 +6278,11 @@ export function planNightDonation(
 ): DonationPackage | null {
   if (!t.alive) return null;
 
-  const threshold = state.config.donationThreshold;
-  if (threshold === null) return null;
+  const rawThreshold = state.config.donationThreshold;
+  if (rawThreshold === null) return null;
+  const threshold = hasEvolvingTrait(t, 'capitol_darling')
+    ? Math.max(10, Math.round(rawThreshold * 0.85))
+    : rawThreshold;
 
   const pop = calculatePopularity(state, t);
   t.donationFund += pop;
@@ -6930,6 +6960,9 @@ export function deliverDonationPackage(
       involvedIds: recipients,
       donationRecipientIds: recipients,
     });
+    if (origT && origT.alive) {
+      recordSponsorParachuteReceived(state, origT, logs);
+    }
   }
 
   // Immediately apply any newly acquired medical supplies if needed (bandages, ointment, antibiotics, antipsychotics)

@@ -312,6 +312,7 @@ export interface CriticalInjury {
   woundType?: string; // e.g., 'cut', 'puncture', 'broken bone', 'burn'
   isBlunt?: boolean;
   isBandaged?: boolean;
+  treatedByFieldMedic?: boolean;
   halfDaysUnbandaged?: number;
   // Illness details
   illnessSubtype?: IllnessSubtype;
@@ -716,6 +717,15 @@ export interface TributeState {
   vengefulTargets?: VengefulTargetEntry[];
   survivedCriticallyInjuredCombat?: boolean;
   survivedEventOrInjuryThisPhase?: boolean;
+  executedBeggingCount?: number;
+  betrayalPersonalKills?: number;
+  stealthAmbushTrapKills?: number;
+  stealthKilledStrongerEnemy?: boolean;
+  bandagesAppliedCount?: number;
+  persuasionChecksPassed?: number;
+  sponsorParachutesReceived?: number;
+  cleanEscapesCount?: number;
+  openingAmbushBonusActive?: boolean;
   secretAgenda?: {
     id: SecretAgendaId;
     label: string;
@@ -751,7 +761,14 @@ export type EvolvingTraitId =
   | 'battle_hardened'
   | 'vengeful_ruthless'
   | 'haunted_by_guilt'
-  | 'unbreakable_resolve';
+  | 'unbreakable_resolve'
+  | 'cold_blooded'
+  | 'arena_stalker'
+  | 'field_medic'
+  | 'silver_tongued'
+  | 'capitol_darling'
+  | 'survivors_instinct'
+  | 'shieldbearer';
 
 export interface CompanionInjury {
   id: string;
@@ -1009,8 +1026,18 @@ export interface BiomeTributeState {
   lotrGaladhrimFavor?: boolean; // Passed the Galadhrim Trial of the Heart
   lotrLostOffPathTurns?: number; // Mirkwood lost off the Elf-Path disorientation
   lotrEnchantedSleepTurns?: number; // Mirkwood Enchanted Black Stream slumber
-  lotrSpiderCocoonedTurns?: number; // Mirkwood giant spider silk cocoon
+  lotrSpiderCocoonedTurns?: number; // Mirkwood & Mordor giant spider silk cocoon
   lotrThranduilCaptive?: boolean; // Imprisoned in Thranduil's wine-cellar dungeons
+  // Middle-Earth: Erebor, Moria, Mordor & Isengard
+  hasArkenstone?: boolean; // Heart of the Mountain (Erebor)
+  dragonSickness?: number; // 0..100 Arkenstone gold-paranoia
+  dwarvenForgedWeapon?: boolean; // Tempered at the Great Forges of Thrór (+1.2 combat)
+  hasBackDoorKey?: boolean; // Erebor Hidden Back Door / Thrush's Knock
+  ringClaimedDarkLord?: boolean; // Claimed the One Ring at Mount Doom (+3.0 combat, Evil)
+  destroyedOneRing?: boolean; // Cast the One Ring into Mount Doom (+1.5 combat & fame)
+  lidlessEyeMarkedTurns?: number; // Caught in the Eye of Sauron's gaze (-1.0 combat, no stealth)
+  sarumanBewitchedTurns?: number; // Voice of Saruman thrall/paranoia (-1.2 combat, betrayal risk)
+  whiteHandMark?: boolean; // Uruk-hai pit conscription (+1.3 combat, targeted by Ents)
   // Haunted Castle
   isVampire?: boolean;
   isWerewolf?: boolean;
@@ -1288,6 +1315,21 @@ export interface ArenaBiomeSystemState {
   dolGuldurRaidLocation?: LocationId | null;
   // Mirkwood: Elf-Path feast lights & barrel escape counter
   mirkwoodBarrelEscapes?: number;
+  // Erebor: The Arkenstone & Hidden Back Door
+  arkenstoneHolderId?: string | null;
+  arkenstoneLocation?: LocationId | null;
+  ereborBackDoorFound?: boolean;
+  // Mines of Moria: Bridge of Khazad-dûm & Chamber of Mazarbul
+  khazadBridgeShattered?: boolean;
+  mazarbulAmbushOccurred?: boolean;
+  // Mordor: Mount Doom Ring Fate, Lidless Eye & Shelob
+  oneRingDestroyed?: boolean;
+  oneRingDestroyedByName?: string | null;
+  lidlessEyeLocation?: LocationId | null;
+  shelobSlain?: boolean;
+  // Isengard: March of the Ents & River Isen Dam
+  entsMarching?: boolean;
+  isenDamBroken?: boolean;
   // Roaming Biome Entities
   shrekLocation?: LocationId | null;
   giantLocation?: LocationId | null;
@@ -1738,6 +1780,7 @@ export interface SimulationConfig {
   finalEventTriggerMode?: 'day' | 'tributes_6' | 'tributes_5' | 'tributes_4' | 'tributes_3';
   preGameRelationshipsEnabled?: boolean; // default false
   preGameRelations?: PreGameRelation[];
+  preGameTributeTraits?: Record<string, EvolvingTraitId[]>;
   customStartingTeamsEnabled?: boolean; // default false
   customStartingTeams?: CustomStartingTeam[];
   victorQuellEnabled?: boolean; // default false — when on, all tributes must be previous victors
@@ -1826,6 +1869,7 @@ export function getDefaultSimulationConfig(
     finalEventTriggerMode: 'day',
     preGameRelationshipsEnabled: false,
     preGameRelations: [],
+    preGameTributeTraits: {},
     customStartingTeamsEnabled: false,
     customStartingTeams: [],
     haloSkulls: [],
@@ -2578,6 +2622,12 @@ export interface EngineState {
   usedCompanionNames?: string[];
   currentCycleHighlights?: CycleHighlightRecord[];
   broadcastedHighlightKeys?: string[];
+  pendingDisarmedWeapons?: {
+    weaponId: string;
+    poisoned: boolean;
+    ownerId: string;
+    ownerName: string;
+  }[];
   // Arctic Horror "The Thing" State
   arcticThingInitialized?: boolean;
   arcticOutbreakOccurred?: boolean;

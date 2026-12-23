@@ -210,6 +210,14 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if ((bs.lotrEnchantedSleepTurns ?? 0) > 0 && t.alive) tags.push('Enchanted Slumber!');
   if ((bs.lotrSpiderCocoonedTurns ?? 0) > 0 && t.alive) tags.push('Web-Cocooned!');
   if (bs.lotrThranduilCaptive && t.alive) tags.push('Thranduil Captive');
+  if (bs.hasArkenstone && t.alive) tags.push(`Arkenstone${(bs.dragonSickness ?? 0) >= 40 ? ` (${Math.round(bs.dragonSickness ?? 0)}% Sickness)` : ''}`);
+  if (bs.dwarvenForgedWeapon && t.alive) tags.push('Dwarven-Tempered');
+  if (bs.hasBackDoorKey && t.alive) tags.push('Back-Door Key');
+  if (bs.ringClaimedDarkLord && t.alive) tags.push('Ring-Lord');
+  if (bs.destroyedOneRing && t.alive) tags.push('Ring-Destroyer');
+  if ((bs.lidlessEyeMarkedTurns ?? 0) > 0 && t.alive) tags.push('Eye-Marked!');
+  if ((bs.sarumanBewitchedTurns ?? 0) > 0 && t.alive) tags.push('Bewitched!');
+  if (bs.whiteHandMark && t.alive) tags.push('White Hand');
   if (bs.isVampire) tags.push('Vampire');
   if (bs.werewolfTransformed) tags.push('Werewolf!');
   else if (bs.isWerewolf) tags.push('Lycanthrope');
@@ -434,6 +442,22 @@ export function initBiomeMechanics(
       sys.deepNoiseMeter = 10;
       sys.awakenedBossName = null;
       sys.awakenedBossLocation = null;
+    }
+    if (biomeId === 'lotr_erebor') {
+      sys.arkenstoneHolderId = null;
+      sys.arkenstoneLocation = 'cornucopia';
+      sys.ereborBackDoorFound = false;
+    } else if (biomeId === 'lotr_moria') {
+      sys.khazadBridgeShattered = false;
+      sys.mazarbulAmbushOccurred = false;
+    } else if (biomeId === 'lotr_mordor') {
+      sys.oneRingDestroyed = false;
+      sys.oneRingDestroyedByName = null;
+      sys.lidlessEyeLocation = pick(OUTER_LOCATIONS, rng);
+      sys.shelobSlain = false;
+    } else if (biomeId === 'lotr_isengard') {
+      sys.entsMarching = false;
+      sys.isenDamBroken = false;
     }
     if (biomeId === 'lotr_minas_tirith') {
       sys.greatGateIntegrity = 100;
@@ -777,6 +801,12 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   if ((bs.lotrLostOffPathTurns ?? 0) > 0) bonus -= 1.2;
   if ((bs.lotrEnchantedSleepTurns ?? 0) > 0) bonus -= 4.0;
   if ((bs.lotrSpiderCocoonedTurns ?? 0) > 0) bonus -= 3.5;
+  if (bs.dwarvenForgedWeapon) bonus += 1.2;
+  if (bs.ringClaimedDarkLord) bonus += 3.0;
+  if (bs.destroyedOneRing) bonus += 1.5;
+  if (bs.whiteHandMark) bonus += 1.3;
+  if ((bs.sarumanBewitchedTurns ?? 0) > 0) bonus -= 1.2;
+  if ((bs.lidlessEyeMarkedTurns ?? 0) > 0) bonus -= 1.0;
   if (bs.isVampire) bonus += isNight ? 3.5 : -1.5;
   if (bs.werewolfTransformed) bonus += 4.5;
   if ((bs.forbiddenTomes ?? 0) > 0) bonus += Math.min(3, bs.forbiddenTomes ?? 0);
@@ -1236,6 +1266,35 @@ export function handleBiomeDeathHook(
         id: makeEntryId(),
         category: 'arena',
         text: `The One Ring slips from ${victim.name}’s hand and vanishes into the shadows of ${locLabel(state, victim.location)}, waiting for a new bearer.`,
+        involvedIds: [victim.id],
+      });
+    }
+  }
+
+  // 1a. The Arkenstone transfers or drops if its bearer dies
+  if (vbs?.hasArkenstone) {
+    vbs.hasArkenstone = false;
+    sys.arkenstoneHolderId = null;
+    if (killer && killer.alive) {
+      const kbs = ensureTributeBiome(killer);
+      kbs.hasArkenstone = true;
+      kbs.dragonSickness = Math.max(20, kbs.dragonSickness ?? 20);
+      sys.arkenstoneHolderId = killer.id;
+      sys.arkenstoneLocation = killer.location;
+      addPopularity(killer, 2.0);
+      refreshTributeBiomeTags(killer);
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text: `${killer.name} claims the gleaming Arkenstone from ${victim.name}’s fallen pack — its starlight Heart of the Mountain already whispering greed into ${killer.name}’s mind.`,
+        involvedIds: [killer.id, victim.id],
+      });
+    } else {
+      sys.arkenstoneLocation = victim.location;
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text: `The Arkenstone rolls across the stones of ${locLabel(state, victim.location)}, gleaming like captured starlight for the next seeker.`,
         involvedIds: [victim.id],
       });
     }
@@ -1931,8 +1990,8 @@ export function processBiomePhaseEffects(
 
   // --- 13. MIDDLE-EARTH (ALL 12 BIOMES): The One Ring, Nazgûl, Noise/Balrog/Smaug, Palantír & Elven Gifts ---
   if (isMiddleEarth(biomeId)) {
-    // 13a. One Ring discovery & corruption
-    if (!sys.oneRingHolderId && sys.oneRingLocation) {
+    // 13a. One Ring discovery & corruption (halted permanently if destroyed in Mount Doom!)
+    if (!sys.oneRingDestroyed && !sys.oneRingHolderId && sys.oneRingLocation) {
       const candidates = living.filter((t) => t.location === sys.oneRingLocation);
       if (candidates.length > 0 && rng() < 0.65) {
         const finder = pick(candidates, rng);
@@ -1947,14 +2006,55 @@ export function processBiomePhaseEffects(
           involvedIds: [finder.id],
         });
       }
-    } else if (sys.oneRingHolderId) {
+    } else if (!sys.oneRingDestroyed && sys.oneRingHolderId) {
       const bearer = state.tributes[sys.oneRingHolderId];
       if (bearer && bearer.alive && bearer.biomeState?.hasOneRing) {
         bearer.biomeState.ringCorruption = Math.min(100, (bearer.biomeState.ringCorruption ?? 15) + 18);
         sys.oneRingLocation = bearer.location;
         sys.nazgulLocation = bearer.location;
         addInsanity(bearer, 10);
-        if (bearer.biomeState.ringCorruption >= 70 && rng() < 0.5) {
+
+        // Mordor: Mount Doom (Sammath Naur) — Destroy or Claim the One Ring!
+        if (biomeId === 'lotr_mordor' && bearer.location === 'cornucopia' && !bearer.biomeState.ringClaimedDarkLord) {
+          const corruption = bearer.biomeState.ringCorruption ?? 15;
+          const willChance =
+            (bearer.morality === 'good' ? 0.62 : bearer.morality === 'neutral' ? 0.36 : 0.10) +
+            (bearer.int >= 4 ? 0.16 : bearer.int >= 3 ? 0.08 : 0) -
+            (corruption >= 75 ? 0.18 : corruption >= 50 ? 0.08 : 0);
+          if (rng() < Math.max(0.10, Math.min(0.84, willChance))) {
+            bearer.biomeState.hasOneRing = false;
+            bearer.biomeState.ringCorruption = 0;
+            bearer.biomeState.destroyedOneRing = true;
+            sys.oneRingHolderId = null;
+            sys.oneRingLocation = null;
+            sys.nazgulLocation = null;
+            sys.lidlessEyeLocation = null;
+            sys.oneRingDestroyed = true;
+            sys.oneRingDestroyedByName = bearer.name;
+            addPopularity(bearer, 5.0);
+            bearer.donationFund = (bearer.donationFund ?? 0) + 30;
+            addSanity(bearer, 40);
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `THE ONE RING IS DESTROYED! Standing above the Cracks of Doom in ${locLabel(state, 'cornucopia')}, ${bearer.name} conquers the Ring’s malice and hurls it into the molten chasm — shattering Barad-dûr’s Lidless Eye and banishing the Nazgûl forever (+1.5 combat & huge sponsor acclaim)!`,
+              involvedIds: [bearer.id],
+            });
+          } else {
+            bearer.biomeState.ringClaimedDarkLord = true;
+            bearer.biomeState.ringCorruption = 100;
+            bearer.morality = 'evil';
+            addPopularity(bearer, 2.5);
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `THE RING IS CLAIMED AT MOUNT DOOM! At the edge of the fire in ${locLabel(state, 'cornucopia')}, ${bearer.name} refuses to cast the One Ring away and claims mastery over it as a new Dark Lord (+3.0 combat, Evil alignment, and eternal Nazgûl fixation)!`,
+              involvedIds: [bearer.id],
+            });
+          }
+        }
+
+        if (!sys.oneRingDestroyed && bearer.alive && bearer.biomeState.hasOneRing && bearer.biomeState.ringCorruption >= 70 && rng() < 0.5) {
           const hasShadowCounter =
             bearer.weaponId === 'lotr_barrow_blade' ||
             bearer.weaponId === 'lotr_anduril_sword' ||
@@ -2012,7 +2112,10 @@ export function processBiomePhaseEffects(
         }
       }
       const elvenBladeHolders = getLiving(state).filter(
-        (t) => t.weaponId === 'lotr_sting_blade' || t.weaponId === 'lotr_glamdring_sword'
+        (t) =>
+          t.weaponId === 'lotr_sting_blade' ||
+          t.weaponId === 'lotr_glamdring_sword' ||
+          t.weaponId === 'lotr_orcrist_sword'
       ).length;
       if (elvenBladeHolders === 0 && rng() < 0.14) {
         const bladeSeekers = getLiving(state).filter(
@@ -2020,12 +2123,18 @@ export function processBiomePhaseEffects(
         );
         if (bladeSeekers.length > 0) {
           const finder = pick(bladeSeekers, rng);
-          const foundGlamdring = rng() < 0.5;
-          finder.weaponId = foundGlamdring ? 'lotr_glamdring_sword' : 'lotr_sting_blade';
+          const bladeRoll = rng();
+          const chosenBlade =
+            bladeRoll < 0.34
+              ? { id: 'lotr_orcrist_sword', label: 'Orcrist, the Goblin-Cleaver' }
+              : bladeRoll < 0.67
+              ? { id: 'lotr_glamdring_sword', label: 'Glamdring, the Foe-Hammer' }
+              : { id: 'lotr_sting_blade', label: 'Sting' };
+          finder.weaponId = chosenBlade.id;
           logs.push({
             id: makeEntryId(),
             category: 'supply',
-            text: `GONDOLIN STEEL: Uncovering a dusty alcove in ${locLabel(state, finder.location)}, ${finder.name} draws ${foundGlamdring ? 'Glamdring, the Foe-Hammer' : 'Sting'} — its pale Elven edge already shimmering blue with warning!`,
+            text: `GONDOLIN STEEL: Uncovering a dusty alcove in ${locLabel(state, finder.location)}, ${finder.name} draws ${chosenBlade.label} — its pale Elven edge already shimmering blue with warning!`,
             involvedIds: [finder.id],
           });
         }
@@ -2048,6 +2157,94 @@ export function processBiomePhaseEffects(
               involvedIds: [finder.id],
             });
           }
+        }
+
+        // Erebor: 1) The Arkenstone & Dragon-Sickness
+        if (!sys.arkenstoneHolderId && sys.arkenstoneLocation) {
+          const arkenSeekers = getLiving(state).filter((t) => t.location === sys.arkenstoneLocation);
+          if (arkenSeekers.length > 0 && rng() < 0.46) {
+            const finder = pick(arkenSeekers, rng);
+            const fbs = ensureTributeBiome(finder);
+            fbs.hasArkenstone = true;
+            fbs.dragonSickness = 20;
+            sys.arkenstoneHolderId = finder.id;
+            addPopularity(finder, 3.0);
+            finder.donationFund = (finder.donationFund ?? 0) + 18;
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `THE ARKENSTONE FOUND! Beneath drifts of dwarven gold in ${locLabel(state, finder.location)}, ${finder.name} uncovers the Heart of the Mountain — winning massive sponsor acclaim (+3.0 fame & +18 funds), though gold-fever begins to cloud ${finder.name}’s eyes!`,
+              involvedIds: [finder.id],
+            });
+          }
+        } else if (sys.arkenstoneHolderId) {
+          const arkenBearer = state.tributes[sys.arkenstoneHolderId];
+          if (arkenBearer && arkenBearer.alive && arkenBearer.biomeState?.hasArkenstone) {
+            sys.arkenstoneLocation = arkenBearer.location;
+            const calmed = (arkenBearer.biomeState.lotrPipeWeedCalmTurns ?? 0) > 0;
+            const delta = calmed ? 6 : 20;
+            arkenBearer.biomeState.dragonSickness = Math.min(100, (arkenBearer.biomeState.dragonSickness ?? 20) + delta);
+            if (!calmed) addInsanity(arkenBearer, 10);
+            if (arkenBearer.biomeState.dragonSickness >= 60 && arkenBearer.morality === 'good' && rng() < 0.45) {
+              arkenBearer.morality = 'neutral';
+            } else if (arkenBearer.biomeState.dragonSickness >= 85 && arkenBearer.morality !== 'evil' && rng() < 0.5) {
+              arkenBearer.morality = 'evil';
+              logs.push({
+                id: makeEntryId(),
+                category: 'arena',
+                text: `DRAGON-SICKNESS! Clutching the Arkenstone in ${locLabel(state, arkenBearer.location)}, ${arkenBearer.name} succumbs to gold-mad paranoia — suspecting every ally of plotting theft!`,
+                involvedIds: [arkenBearer.id],
+              });
+            }
+          }
+        }
+
+        // Erebor: 2) Great Forges of Thrór (forest) — Temper weapon (+1.2 combat) or forge Erebor Iron-Plate (+20% Deep Noise!)
+        const forgeCandidates = getLiving(state).filter(
+          (t) =>
+            t.location === 'forest' &&
+            t.int >= 2 &&
+            (!t.biomeState?.dwarvenForgedWeapon || t.armorId !== 'lotr_dwarven_plate')
+        );
+        if (forgeCandidates.length > 0 && rng() < 0.38) {
+          const smith = pick(forgeCandidates, rng);
+          const sbs = ensureTributeBiome(smith);
+          sys.deepNoiseMeter = Math.min(100, (sys.deepNoiseMeter ?? 10) + 20);
+          if (!sbs.dwarvenForgedWeapon && (smith.weaponId || rng() < 0.65)) {
+            sbs.dwarvenForgedWeapon = true;
+            logs.push({
+              id: makeEntryId(),
+              category: 'supply',
+              text: `GREAT FORGES OF THRÓR: Rekindling the ancient bellows in ${locLabel(state, 'forest')}, ${smith.name} tempers ${smith.name}’s weapon in dwarven furnace-fire (+1.2 combat) — the ringing hammer-blows echo deep beneath the mountain (+20% Deep Noise)!`,
+              involvedIds: [smith.id],
+            });
+          } else {
+            smith.armorId = 'lotr_dwarven_plate';
+            logs.push({
+              id: makeEntryId(),
+              category: 'supply',
+              text: `GREAT FORGES OF THRÓR: Working the stone anvils in ${locLabel(state, 'forest')}, ${smith.name} fits gleaming Erebor Forged Iron-Plate armor — ringing steel echoing through the vaults (+20% Deep Noise)!`,
+              involvedIds: [smith.id],
+            });
+          }
+        }
+
+        // Erebor: 3) Hidden Back Door (Thrush's Knock) in field (Ravenhill) or cornucopia
+        const backDoorSeekers = getLiving(state).filter(
+          (t) => (t.location === 'field' || t.location === 'cornucopia') && !t.biomeState?.hasBackDoorKey
+        );
+        if (!sys.ereborBackDoorFound && backDoorSeekers.length > 0 && rng() < 0.3) {
+          const scout = pick(backDoorSeekers, rng);
+          ensureTributeBiome(scout).hasBackDoorKey = true;
+          sys.ereborBackDoorFound = true;
+          scout.hunger = 0;
+          scout.thirst = 0;
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            text: `THE THRUSH’S KNOCK! Following a mountain thrush along the cliffs of ${locLabel(state, scout.location)}, ${scout.name} unlocks Erebor’s Hidden Back Door — slipping inside to raid quiet dwarven stores and securing a secret bolt-hole from Smaug!`,
+            involvedIds: [scout.id],
+          });
         }
 
         // Great Horn of Erebor (shared Horn Rally mechanic from Helm's Deep, once per match)
@@ -2074,6 +2271,115 @@ export function processBiomePhaseEffects(
         }
       }
 
+      // Mines of Moria: 1) Chamber of Mazarbul Ambush (forest = Balin's Tomb) — Mithril-Mail absorbs Cave Troll spear!
+      if (biomeId === 'lotr_moria') {
+        const tombTributes = getLiving(state).filter((t) => t.location === 'forest');
+        if (tombTributes.length > 0 && rng() < (sys.mazarbulAmbushOccurred ? 0.22 : 0.45)) {
+          sys.mazarbulAmbushOccurred = true;
+          sys.deepNoiseMeter = Math.min(100, (sys.deepNoiseMeter ?? 10) + 18);
+          const target = pick(tombTributes, rng);
+          const alliesPresent = tombTributes.filter(
+            (t) => t.id !== target.id && target.teamId && t.teamId === target.teamId
+          );
+          if (target.armorId === 'lotr_mithril_shirt') {
+            addPopularity(target, 2.2);
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `DRUMS IN THE DEEP! Goblins and a massive Cave Troll smash into ${locLabel(state, 'forest')} — the Cave Troll drives a heavy spear straight into ${target.name}’s chest, but ${target.name}’s Mithril-Mail Shirt turns the fatal thrust cleanly aside!`,
+              involvedIds: [target.id],
+            });
+          } else if (target.str + target.dex + alliesPresent.length * 2 >= 8 && rng() < 0.72) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `CHAMBER OF MAZARBUL AMBUSH! Goblins and a Cave Troll burst into ${locLabel(state, 'forest')}, but ${target.name}${alliesPresent.length > 0 ? ` and ${alliesPresent[0].name}` : ''} hold the stone threshold and drive the beast back into the dark (+18% Deep Noise)!`,
+              involvedIds: [target.id, ...alliesPresent.map((a) => a.id)],
+            });
+          } else if (rng() < 0.34) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `CHAMBER OF MAZARBUL! A Cave Troll smashes through the barricaded door of ${locLabel(state, 'forest')} and skewers ${target.name} with an iron-shod spear!`,
+              involvedIds: [target.id],
+            });
+            killTributeCb(target, 'a Moria Cave Troll spear in the Chamber of Mazarbul', null, logs);
+          } else {
+            target.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'wound',
+              bodyPart: 'stomach',
+              woundType: 'Cave Troll spear gash',
+              daysRemaining: 2,
+              phaseLabel: isNight ? `Night ${dayNumber}` : `Day ${dayNumber}`,
+            });
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              text: `DRUMS IN THE DEEP! In ${locLabel(state, 'forest')}, a Moria Cave Troll’s spear grazes ${target.name}’s side before ${target.name} scrambles out through the east stairwell, critically wounded!`,
+              involvedIds: [target.id],
+            });
+          }
+        }
+
+        // Mines of Moria: 2) Watcher in the Water (lake = West-Gate Watcher Pool)
+        const poolTributes = getLiving(state).filter((t) => t.location === 'lake');
+        if (poolTributes.length > 0 && rng() < 0.38) {
+          const victim = pick(poolTributes, rng);
+          const rescuer = poolTributes.find(
+            (t) => t.id !== victim.id && victim.teamId && t.teamId === victim.teamId
+          );
+          const hasSharpBlade =
+            victim.weaponId === 'lotr_sting_blade' ||
+            victim.weaponId === 'lotr_glamdring_sword' ||
+            victim.weaponId === 'lotr_orcrist_sword' ||
+            victim.weaponId === 'lotr_anduril_sword' ||
+            victim.weaponId === 'lotr_dwarven_axe' ||
+            victim.weaponId === 'sword' ||
+            victim.weaponId === 'axe';
+          if (hasSharpBlade || victim.str >= 4) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `THE WATCHER IN THE WATER! Pale tentacles erupt from ${locLabel(state, 'lake')} and wrap around ${victim.name}’s ankle, but ${victim.name} hacks the writhing limb clean through and scrambles onto the West-Gate rocks!`,
+              involvedIds: [victim.id],
+            });
+          } else if (rescuer) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `THE WATCHER IN THE WATER! A monstrous tentacle hauls ${victim.name} toward the black pool at ${locLabel(state, 'lake')}, until ${rescuer.name} strikes the beast’s eyes and yanks ${victim.name} back to shore!`,
+              involvedIds: [victim.id, rescuer.id],
+            });
+          } else if (rng() < 0.32) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `THE WATCHER IN THE WATER! Dozens of thrashing tentacles erupt from ${locLabel(state, 'lake')} and drag ${victim.name} beneath the black surface forever!`,
+              involvedIds: [victim.id],
+            });
+            killTributeCb(victim, 'dragged into the dark depths by the Watcher in the Water', null, logs);
+          } else {
+            victim.criticalInjuries.push({
+              id: makeEntryId(),
+              kind: 'wound',
+              bodyPart: 'left leg',
+              woundType: 'crushed ankle from tentacle grip',
+              isBlunt: true,
+              daysRemaining: 2,
+              phaseLabel: isNight ? `Night ${dayNumber}` : `Day ${dayNumber}`,
+            });
+            victim.location = 'cornucopia';
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              text: `THE WATCHER IN THE WATER! Tentacles lash out from ${locLabel(state, 'lake')}, wrenching ${victim.name}’s leg before ${victim.name} breaks free and limps into ${locLabel(state, 'cornucopia')}!`,
+              involvedIds: [victim.id],
+            });
+          }
+        }
+      }
+
       if (!(biomeId === 'lotr_erebor' && sys.smaugSlain)) {
         if (!sys.awakenedBossName) {
           sys.deepNoiseMeter = Math.min(100, (sys.deepNoiseMeter ?? 10) + 22 + Math.floor(rng() * 18));
@@ -2087,7 +2393,48 @@ export function processBiomePhaseEffects(
             });
           }
         } else {
+          let balrogStalledThisPhase = false;
           sys.awakenedBossLocation = pick(OUTER_LOCATIONS, rng);
+
+          // Mines of Moria: 3) Bridge of Khazad-dûm Choke-Point Stand ("You shall not pass!")
+          if (biomeId === 'lotr_moria' && !sys.khazadBridgeShattered && sys.awakenedBossLocation === 'field') {
+            const bridgeTributes = getLiving(state).filter((t) => t.location === 'field');
+            if (bridgeTributes.length > 0 && rng() < 0.62) {
+              const standHero =
+                bridgeTributes.find((t) => t.weaponId === 'lotr_wizard_staff' || t.weaponId === 'lotr_glamdring_sword' || t.morality === 'good') ??
+                pick(bridgeTributes, rng);
+              const fleeingAllies = bridgeTributes.filter((t) => t.id !== standHero.id);
+              for (const ally of fleeingAllies) {
+                ally.location = 'cornucopia';
+              }
+              sys.khazadBridgeShattered = true;
+              balrogStalledThisPhase = true;
+              addPopularity(standHero, 3.5);
+              const hasStaffOrElven =
+                standHero.weaponId === 'lotr_wizard_staff' ||
+                standHero.weaponId === 'lotr_glamdring_sword' ||
+                standHero.weaponId === 'lotr_orcrist_sword' ||
+                standHero.weaponId === 'lotr_anduril_sword';
+              const survivesStand = hasStaffOrElven ? rng() < 0.72 : standHero.str + standHero.int >= 7 ? rng() < 0.56 : rng() < 0.34;
+              if (survivesStand) {
+                standHero.location = 'cornucopia';
+                logs.push({
+                  id: makeEntryId(),
+                  category: 'arena',
+                  text: `BRIDGE OF KHAZAD-DÛM — "YOU SHALL NOT PASS!" Blocking the narrow stone span in ${locLabel(state, 'field')}${fleeingAllies.length > 0 ? ` so ${fleeingAllies.map((a) => a.name).join(', ')} can escape to ${locLabel(state, 'cornucopia')}` : ''}, ${standHero.name} shatters the bridge beneath Durin’s Bane — plunging the Balrog into the chasm for now while leaping clear!`,
+                  involvedIds: [standHero.id, ...fleeingAllies.map((a) => a.id)],
+                });
+              } else {
+                logs.push({
+                  id: makeEntryId(),
+                  category: 'arena',
+                  text: `BRIDGE OF KHAZAD-DÛM — "FLY, YOU FOOLS!" Holding the narrow span in ${locLabel(state, 'field')}${fleeingAllies.length > 0 ? ` so ${fleeingAllies.map((a) => a.name).join(', ')} reach safety` : ''}, ${standHero.name} cracks the stone arch beneath Durin’s Bane — but the Balrog’s fiery whip coils around ${standHero.name}’s ankle and drags them both into the abyss!`,
+                  involvedIds: [standHero.id, ...fleeingAllies.map((a) => a.id)],
+                });
+                killTributeCb(standHero, 'dragged into the abyss of Khazad-dûm by Durin’s Bane', null, logs);
+              }
+            }
+          }
 
           // Erebor: If a tribute holds the Dwarven Black Arrow when Smaug is awake, they can take the dragonslayer shot!
           if (biomeId === 'lotr_erebor' && !sys.smaugSlain) {
@@ -2130,15 +2477,25 @@ export function processBiomePhaseEffects(
             }
           }
 
-          if (sys.awakenedBossName && sys.awakenedBossLocation) {
+          if (!balrogStalledThisPhase && sys.awakenedBossName && sys.awakenedBossLocation) {
             const present = getLiving(state).filter((t) => t.location === sys.awakenedBossLocation);
             if (present.length > 0 && rng() < 0.6) {
               const target = pick(present, rng);
+              const hasBackDoorEscape = biomeId === 'lotr_erebor' && Boolean(target.biomeState?.hasBackDoorKey);
               const hasElvenWarning =
                 target.weaponId === 'lotr_sting_blade' ||
                 target.weaponId === 'lotr_glamdring_sword' ||
+                target.weaponId === 'lotr_orcrist_sword' ||
                 target.biomeState?.elvenGift === 'Phial of Galadriel';
-              if (target.dex >= 3 || (hasElvenWarning && rng() < 0.78) || rng() < 0.35) {
+              if (hasBackDoorEscape) {
+                target.location = target.location === 'field' ? 'cornucopia' : 'field';
+                logs.push({
+                  id: makeEntryId(),
+                  category: 'arena',
+                  text: `Smaug floods ${locLabel(state, sys.awakenedBossLocation)} with roaring dragonfire, but ${target.name} slips straight through Erebor’s Hidden Back Door completely unscathed!`,
+                  involvedIds: [target.id],
+                });
+              } else if (target.dex >= 3 || (hasElvenWarning && rng() < 0.78) || rng() < 0.35) {
                 logs.push({
                   id: makeEntryId(),
                   category: 'arena',
@@ -2201,8 +2558,8 @@ export function processBiomePhaseEffects(
         });
       }
 
-      // Patrolling Nazgûl Black Breath sweep (shared mechanic from Minas Tirith & Shire)
-      if ((dayNumber >= 2 || isNight) && rng() < (biomeId === 'lotr_mordor' ? 0.36 : 0.22)) {
+      // Patrolling Nazgûl Black Breath sweep (shared mechanic from Minas Tirith & Shire; halted if One Ring destroyed!)
+      if (!sys.oneRingDestroyed && (dayNumber >= 2 || isNight) && rng() < (biomeId === 'lotr_mordor' ? 0.36 : 0.22)) {
         const sweepLoc = pick(OUTER_LOCATIONS, rng);
         const exposed = getLiving(state).filter((t) => t.location === sweepLoc);
         if (exposed.length > 0) {
@@ -2232,36 +2589,256 @@ export function processBiomePhaseEffects(
         }
       }
 
-      // Mordor: Cirith Ungol Giant Spider-Web snare (shares Mirkwood's spider cocoon & Elven-blade slash mechanic!)
-      if (biomeId === 'lotr_mordor' && rng() < 0.22) {
-        const tunnelTributes = getLiving(state).filter(
-          (t) =>
-            (t.location === 'forest' || t.location === 'lake') &&
-            !(t.biomeState?.lotrSpiderCocoonedTurns ?? 0)
-        );
-        if (tunnelTributes.length > 0) {
-          const snared = pick(tunnelTributes, rng);
-          const sbs = ensureTributeBiome(snared);
-          const hasElvenCounter =
-            snared.weaponId === 'lotr_sting_blade' ||
-            snared.weaponId === 'lotr_glamdring_sword' ||
-            snared.weaponId === 'lotr_anduril_sword' ||
-            sbs.elvenGift === 'Phial of Galadriel';
-          if (hasElvenCounter) {
+      // Mordor-Specific Mechanics: Lidless Eye Sweep, Shelob's Lair Ambush & Cirith Ungol Orc Infighting
+      if (biomeId === 'lotr_mordor') {
+        // 1) Gaze of the Lidless Eye (sweeps 1 sector per phase unless One Ring was destroyed)
+        if (!sys.oneRingDestroyed) {
+          const ringHolder = sys.oneRingHolderId ? state.tributes[sys.oneRingHolderId] : null;
+          const eyeLoc: LocationId =
+            ringHolder && ringHolder.alive && rng() < 0.45
+              ? ringHolder.location
+              : pick(['cornucopia', 'forest', 'field', 'lake'] as const, rng);
+          sys.lidlessEyeLocation = eyeLoc;
+          const underEye = getLiving(state).filter((t) => t.location === eyeLoc);
+          if (underEye.length > 0) {
+            const spotted =
+              underEye.find((t) => t.biomeState?.hasOneRing) ?? pick(underEye, rng);
+            const sbs = ensureTributeBiome(spotted);
+            sbs.lidlessEyeMarkedTurns = 2;
+            if (sbs.hasOneRing) {
+              sbs.ringCorruption = Math.min(100, (sbs.ringCorruption ?? 15) + 15);
+            }
+            addInsanity(spotted, 12);
             logs.push({
               id: makeEntryId(),
               category: 'arena',
-              text: `CIRITH UNGOL WEBS SHATTERED: Sticky tunnel-webs drop over ${snared.name} in ${locLabel(state, snared.location)}, but ${snared.name} slashes straight through the silk with ${sbs.elvenGift === 'Phial of Galadriel' ? 'the blazing Phial of Galadriel' : snared.weaponId === 'lotr_sting_blade' ? 'Sting' : 'shining Elven steel'}!`,
-              involvedIds: [snared.id],
+              text: `THE LIDLESS EYE! A burning beam from Barad-dûr sweeps across ${locLabel(state, eyeLoc)}, pinning ${spotted.name} in scorching red glare — stripping all stealth (-1.0 combat)${sbs.hasOneRing ? ' and surging One Ring corruption (+15%)' : ''}!`,
+              involvedIds: [spotted.id],
             });
-          } else {
-            sbs.lotrSpiderCocoonedTurns = 2;
+          }
+        }
+
+        // 2) Shelob's Lair (forest): Full Shelob Ambush + Webbing
+        if (!sys.shelobSlain && rng() < 0.34) {
+          const lairTributes = getLiving(state).filter((t) => t.location === 'forest');
+          if (lairTributes.length > 0) {
+            const prey = pick(lairTributes, rng);
+            const pbs = ensureTributeBiome(prey);
+            const hasLightOrElven =
+              prey.weaponId === 'lotr_sting_blade' ||
+              prey.weaponId === 'lotr_glamdring_sword' ||
+              prey.weaponId === 'lotr_orcrist_sword' ||
+              prey.weaponId === 'lotr_anduril_sword' ||
+              pbs.elvenGift === 'Phial of Galadriel';
+            if (hasLightOrElven) {
+              if (rng() < 0.35) {
+                sys.shelobSlain = true;
+                addPopularity(prey, 3.0);
+                logs.push({
+                  id: makeEntryId(),
+                  category: 'arena',
+                  text: `SHELOB DEFEATED! Lunging from the roof of ${locLabel(state, 'forest')}, the Great Spider impales herself upon ${prey.name}’s ${pbs.elvenGift === 'Phial of Galadriel' ? 'blinding Phial of Galadriel and blade' : prey.weaponId === 'lotr_sting_blade' ? 'gleaming Sting' : 'First-Age Elven steel'} — retreating mortally wounded into the abyss forever!`,
+                  involvedIds: [prey.id],
+                });
+              } else {
+                logs.push({
+                  id: makeEntryId(),
+                  category: 'arena',
+                  text: `SHELOB REPELLED! Shelob drops from the blackness of ${locLabel(state, 'forest')}, but ${prey.name} drives the monstrous spider shrieking backward with ${pbs.elvenGift === 'Phial of Galadriel' ? 'the blazing starlight of Eärendil’s Phial' : 'shining Elven steel'}!`,
+                  involvedIds: [prey.id],
+                });
+              }
+            } else if (!(pbs.lotrSpiderCocoonedTurns ?? 0) && rng() < 0.48) {
+              pbs.lotrSpiderCocoonedTurns = 2;
+              logs.push({
+                id: makeEntryId(),
+                category: 'hazard',
+                text: `SHELOB’S LAIR WEBBING! Blinded in the dark clefts of ${locLabel(state, 'forest')}, ${prey.name} blunders straight into thick Cirith Ungol spider-silk and is cocooned!`,
+                involvedIds: [prey.id],
+              });
+            } else if (rng() < 0.28) {
+              logs.push({
+                id: makeEntryId(),
+                category: 'arena',
+                text: `SHELOB’S STINGER! Striking silently out of the blackness in ${locLabel(state, 'forest')}, Shelob drives her venomous stinger straight through ${prey.name}’s back!`,
+                involvedIds: [prey.id],
+              });
+              killTributeCb(prey, 'Shelob’s venomous stinger in Cirith Ungol', null, logs);
+            } else {
+              prey.criticalInjuries.push({
+                id: makeEntryId(),
+                kind: 'poison',
+                daysRemaining: 2,
+                phaseLabel: isNight ? `Night ${dayNumber}` : `Day ${dayNumber}`,
+              });
+              addInsanity(prey, 15);
+              logs.push({
+                id: makeEntryId(),
+                category: 'hazard',
+                text: `SHELOB’S VENOM! Shelob ambushes ${prey.name} in ${locLabel(state, 'forest')}, nicking ${prey.name} with burning spider venom before ${prey.name} tumbles down a dark crevice to escape!`,
+                involvedIds: [prey.id],
+              });
+            }
+          }
+        }
+
+        // 3) Tower of Cirith Ungol Orc Infighting (free Orc weapons/provisions!)
+        if (rng() < 0.28) {
+          const scavengers = getLiving(state).filter((t) => t.location === 'field' || t.location === 'forest');
+          if (scavengers.length > 0) {
+            const looter = pick(scavengers, rng);
+            const lootRoll = rng();
+            if (lootRoll < 0.45 && !looter.weaponId) {
+              looter.weaponId = pick(['lotr_orc_scimitar', 'lotr_mordor_flail', 'lotr_haradrim_scimitar'] as const, rng);
+            } else if (lootRoll < 0.72 && !looter.armorId) {
+              looter.armorId = 'lotr_uruk_iron';
+            } else {
+              looter.hunger = 0;
+              looter.thirst = 0;
+            }
             logs.push({
               id: makeEntryId(),
-              category: 'hazard',
-              text: `SHELOB’S LAIR WEBBING! Blinded in the dark clefts of ${locLabel(state, snared.location)}, ${snared.name} blunders straight into thick Cirith Ungol spider-silk and is cocooned!`,
-              involvedIds: [snared.id],
+              category: 'supply',
+              text: `CIRITH UNGOL ORC INFIGHTING: Rival Minas Morgul and Cirith Ungol Orc patrols slaughter each other over a shiny shirt in ${locLabel(state, looter.location)} — letting ${looter.name} slip through the carnage and loot abandoned war-gear and rations!`,
+              involvedIds: [looter.id],
             });
+          }
+        }
+      }
+
+      // Isengard-Specific Mechanics: Voice of Saruman, Uruk-hai Breeding Pits & March of the Ents + Breaking the Dam
+      if (biomeId === 'lotr_isengard') {
+        // 1) Voice of Saruman (cornucopia = Tower of Orthanc)
+        const orthancTributes = getLiving(state).filter(
+          (t) => t.location === 'cornucopia' && !(t.biomeState?.sarumanBewitchedTurns ?? 0)
+        );
+        if (orthancTributes.length > 0 && rng() < 0.4) {
+          const listener = pick(orthancTributes, rng);
+          const lbs = ensureTributeBiome(listener);
+          const resisted =
+            listener.int >= 4 ||
+            (lbs.lotrPipeWeedCalmTurns ?? 0) > 0 ||
+            listener.weaponId === 'lotr_wizard_staff';
+          if (resisted) {
+            logs.push({
+              id: makeEntryId(),
+              category: 'arena',
+              text: `VOICE OF SARUMAN RESISTED: Honeyed whispers drift down from ${locLabel(state, 'cornucopia')}, but ${listener.name} sees straight through Saruman’s silver-tongued deceit and holds firm!`,
+              involvedIds: [listener.id],
+            });
+          } else {
+            const allySnapper = orthancTributes.find(
+              (t) => t.id !== listener.id && listener.teamId && t.teamId === listener.teamId && t.cha >= 3
+            );
+            if (allySnapper && rng() < 0.55) {
+              logs.push({
+                id: makeEntryId(),
+                category: 'arena',
+                text: `Saruman’s mellifluous voice nearly entrances ${listener.name} at ${locLabel(state, 'cornucopia')}, until ${allySnapper.name} grabs ${listener.name}’s shoulders and snaps them out of the spell!`,
+                involvedIds: [listener.id, allySnapper.id],
+              });
+            } else {
+              lbs.sarumanBewitchedTurns = 2;
+              addInsanity(listener, 18);
+              logs.push({
+                id: makeEntryId(),
+                category: 'arena',
+                text: `THE VOICE OF SARUMAN! Flowing from the high balcony of ${locLabel(state, 'cornucopia')}, Saruman’s enchanting cadence bewitches ${listener.name} — sapping battle resolve (-1.2 combat) and planting bitter distrust against allies!`,
+                involvedIds: [listener.id],
+              });
+            }
+          }
+        }
+
+        // 2) Uruk-hai Breeding Pits & White Hand Conscription (field = Smelting Caverns & Pits, before dam breaks)
+        if (!sys.isenDamBroken) {
+          const pitRaiders = getLiving(state).filter(
+            (t) => t.location === 'field' && !t.biomeState?.whiteHandMark
+          );
+          if (pitRaiders.length > 0 && rng() < 0.36) {
+            const raider = pick(pitRaiders, rng);
+            const rbs = ensureTributeBiome(raider);
+            rbs.whiteHandMark = true;
+            if (!raider.weaponId || rng() < 0.5) {
+              raider.weaponId = pick(['lotr_uruk_cleaver', 'lotr_uruk_crossbow', 'lotr_uruk_pike'] as const, rng);
+            }
+            if (!raider.armorId) {
+              raider.armorId = 'lotr_uruk_iron';
+            }
+            if (raider.morality === 'good' && rng() < 0.35) raider.morality = 'neutral';
+            logs.push({
+              id: makeEntryId(),
+              category: 'supply',
+              text: `WHITE HAND CONSCRIPTION! Raiding ${locLabel(state, 'field')}, ${raider.name} claims forged Uruk-hai war-gear and daubs the White Hand of Saruman across their brow (+1.3 combat — though Fangorn’s Ents will show no mercy)!`,
+              involvedIds: [raider.id],
+            });
+          }
+        }
+
+        // 3) March of the Ents & Breaking the River Isen Dam!
+        const whiteHandCount = getLiving(state).filter((t) => t.biomeState?.whiteHandMark).length;
+        if (!sys.entsMarching && (dayNumber >= 3 || (dayNumber >= 2 && whiteHandCount >= 2)) && rng() < 0.52) {
+          sys.entsMarching = true;
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            text: `THE LAST MARCH OF THE ENTS! With a thunderous "Hoom-hom!" echoing out of ${locLabel(state, 'forest')}, Treebeard and the enraged Ents stride onto the ring of Isengard — hurling boulders at siege works and hunting anyone bearing the White Hand!`,
+          });
+        } else if (sys.entsMarching && !sys.isenDamBroken && rng() < 0.58) {
+          sys.isenDamBroken = true;
+          const flooded = getLiving(state).filter((t) => t.location === 'field' || t.location === 'lake');
+          const washedOutNames: string[] = [];
+          for (const t of flooded) {
+            const tbs = ensureTributeBiome(t);
+            if ((tbs.blastingFireCount ?? 0) > 0) {
+              tbs.blastingFireCount = 0;
+              washedOutNames.push(t.name);
+            }
+            if (tbs.whiteHandMark && t.dex < 3 && rng() < 0.38) {
+              killTributeCb(t, 'swept away when the Ents broke the Dam of the River Isen', null, logs);
+            } else {
+              t.location = 'cornucopia';
+            }
+          }
+          logs.push({
+            id: makeEntryId(),
+            category: 'arena',
+            text: `RELEASE THE RIVER! The Ents smash open ${locLabel(state, 'lake')} — a roaring tidal wave floods ${locLabel(state, 'field')}, dousing Saruman’s furnaces${washedOutNames.length > 0 ? `, ruining Blasting-Fire carried by ${washedOutNames.join(', ')}` : ''}, and driving survivors up onto the steps of ${locLabel(state, 'cornucopia')}!`,
+            involvedIds: flooded.map((t) => t.id),
+          });
+        } else if (sys.entsMarching && rng() < 0.42) {
+          const markedTargets = getLiving(state).filter(
+            (t) => t.biomeState?.whiteHandMark && t.location !== 'cornucopia'
+          );
+          const forestTargets = getLiving(state).filter((t) => t.location === 'forest');
+          const target = markedTargets.length > 0 ? pick(markedTargets, rng) : forestTargets.length > 0 ? pick(forestTargets, rng) : null;
+          if (target) {
+            const isMarked = Boolean(target.biomeState?.whiteHandMark);
+            if (isMarked && target.dex < 3 && rng() < 0.35) {
+              logs.push({
+                id: makeEntryId(),
+                category: 'arena',
+                text: `ENT WRATH! Spotting the White Hand upon ${target.name} in ${locLabel(state, target.location)}, a towering Ent brings a granite boulder crashing down!`,
+                involvedIds: [target.id],
+              });
+              killTributeCb(target, 'crushed by a marching Ent of Fangorn', null, logs);
+            } else {
+              target.criticalInjuries.push({
+                id: makeEntryId(),
+                kind: 'wound',
+                bodyPart: 'left arm',
+                woundType: 'crushed shoulder from Ent boulder',
+                isBlunt: true,
+                daysRemaining: 2,
+                phaseLabel: isNight ? `Night ${dayNumber}` : `Day ${dayNumber}`,
+              });
+              logs.push({
+                id: makeEntryId(),
+                category: 'hazard',
+                text: `ENT BOMBARDMENT! A marching Ent hurls splintered stone across ${locLabel(state, target.location)}${isMarked ? ` at White-Hand bearer ${target.name}` : ''}, bruising ${target.name} badly as they scramble for shelter!`,
+                involvedIds: [target.id],
+              });
+            }
           }
         }
       }
@@ -2368,6 +2945,8 @@ export function processBiomePhaseEffects(
       if ((tbs.lotrFerryWardTurns ?? 0) > 0) tbs.lotrFerryWardTurns = (tbs.lotrFerryWardTurns ?? 1) - 1;
       if ((tbs.lotrMirrorForesightTurns ?? 0) > 0) tbs.lotrMirrorForesightTurns = (tbs.lotrMirrorForesightTurns ?? 1) - 1;
       if ((tbs.lotrLostOffPathTurns ?? 0) > 0) tbs.lotrLostOffPathTurns = (tbs.lotrLostOffPathTurns ?? 1) - 1;
+      if ((tbs.lidlessEyeMarkedTurns ?? 0) > 0) tbs.lidlessEyeMarkedTurns = (tbs.lidlessEyeMarkedTurns ?? 1) - 1;
+      if ((tbs.sarumanBewitchedTurns ?? 0) > 0) tbs.sarumanBewitchedTurns = (tbs.sarumanBewitchedTurns ?? 1) - 1;
       if ((tbs.lotrBlackBreathTurns ?? 0) > 0) {
         tbs.lotrBlackBreathTurns = (tbs.lotrBlackBreathTurns ?? 1) - 1;
         addInsanity(t, 12);
@@ -7858,13 +8437,54 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
   // Middle-Earth One Ring, Nazgûl, Deep Noise & Kingdoms of Men
   if (isMiddleEarth(biomeId)) {
     const holder = sys.oneRingHolderId ? state.tributes[sys.oneRingHolderId] : null;
-    bannerTitle = holder
+    bannerTitle = sys.oneRingDestroyed
+      ? `One Ring Destroyed by ${sys.oneRingDestroyedByName ?? 'a Hero'}!`
+      : holder
       ? `One Ring Bearer: ${holder.name} (${Math.round(holder.biomeState?.ringCorruption ?? 0)}% Corruption)`
       : 'The One Ring Awaits in Shadow';
-    if (biomeId === 'lotr_moria' || biomeId === 'lotr_erebor') {
-      bannerDetail = sys.awakenedBossName
-        ? `AWAKENED: ${sys.awakenedBossName} is roaming the arena!`
-        : `Deep Noise Meter: ${Math.round(sys.deepNoiseMeter ?? 0)}%`;
+    if (biomeId === 'lotr_erebor') {
+      const arkenHolder = sys.arkenstoneHolderId ? state.tributes[sys.arkenstoneHolderId] : null;
+      const bossStr = sys.smaugSlain
+        ? `Smaug Slain (${sys.smaugSlayerName ?? 'Hero'})`
+        : sys.awakenedBossName
+        ? `AWAKENED: ${sys.awakenedBossName}`
+        : `Deep Noise: ${Math.round(sys.deepNoiseMeter ?? 0)}%`;
+      bannerDetail = `${bossStr} · Arkenstone: ${arkenHolder ? arkenHolder.name : 'Unclaimed'}`;
+      pushSectorBadge('cornucopia', arkenHolder ? 'Treasury Vault' : 'Arkenstone Here', arkenHolder ? 'info' : 'magic');
+      pushSectorBadge('forest', 'Thrór’s Forges', 'warn');
+      pushSectorBadge('field', sys.ereborBackDoorFound ? 'Back Door Open' : 'Ravenhill Cliffs', sys.ereborBackDoorFound ? 'magic' : 'info');
+      pushSectorBadge('lake', 'Running River', 'info');
+    } else if (biomeId === 'lotr_moria') {
+      bannerDetail = `${sys.awakenedBossName ? `AWAKENED: ${sys.awakenedBossName}` : `Deep Noise: ${Math.round(sys.deepNoiseMeter ?? 0)}%`} · Bridge: ${sys.khazadBridgeShattered ? 'SHATTERED' : 'Intact'}`;
+      pushSectorBadge('cornucopia', 'Dwarrowdelf', 'info');
+      pushSectorBadge('forest', sys.mazarbulAmbushOccurred ? 'Tomb Breached' : 'Balin’s Tomb', sys.mazarbulAmbushOccurred ? 'danger' : 'warn');
+      pushSectorBadge('field', sys.khazadBridgeShattered ? 'BRIDGE SHATTERED' : 'Khazad Bridge', sys.khazadBridgeShattered ? 'danger' : 'warn');
+      pushSectorBadge('lake', 'Watcher Pool', 'danger');
+    } else if (biomeId === 'lotr_mordor') {
+      bannerDetail = sys.oneRingDestroyed
+        ? `Mount Doom Victory · Shelob: ${sys.shelobSlain ? 'Defeated' : 'Lurking'}`
+        : `Eye Watching: ${sys.lidlessEyeLocation ? locLabel(state, sys.lidlessEyeLocation) : 'Scanning'} · Shelob: ${sys.shelobSlain ? 'Defeated' : 'Lurking'}`;
+      pushSectorBadge('cornucopia', sys.oneRingDestroyed ? 'Ring Destroyed!' : 'Cracks of Doom', sys.oneRingDestroyed ? 'magic' : 'danger');
+      pushSectorBadge('forest', sys.shelobSlain ? 'Lair Cleared' : 'Shelob’s Lair', sys.shelobSlain ? 'info' : 'danger');
+      pushSectorBadge('field', 'Orc Infighting', 'warn');
+      pushSectorBadge('lake', 'Dead Marshes', 'warn');
+      if (!sys.oneRingDestroyed && sys.lidlessEyeLocation) {
+        entities.push({
+          id: 'lidless_eye',
+          name: 'The Lidless Eye',
+          location: sys.lidlessEyeLocation,
+          colorHex: '#EF4444',
+          icon: 'ghost',
+          detail: 'Stealth Stripped!',
+        });
+      }
+    } else if (biomeId === 'lotr_isengard') {
+      const whiteHandCount = Object.values(state.tributes).filter((t) => t.alive && t.biomeState?.whiteHandMark).length;
+      bannerDetail = `Ents: ${sys.isenDamBroken ? 'DAM BROKEN!' : sys.entsMarching ? 'MARCHING!' : 'Stirring'} · White Hand: ${whiteHandCount}`;
+      pushSectorBadge('cornucopia', 'Saruman’s Voice', 'magic');
+      pushSectorBadge('forest', sys.entsMarching ? 'ENTS MARCHING' : 'Fangorn Border', sys.entsMarching ? 'danger' : 'info');
+      pushSectorBadge('field', sys.isenDamBroken ? 'PITS FLOODED' : 'Uruk War-Pits', sys.isenDamBroken ? 'magic' : 'danger');
+      pushSectorBadge('lake', sys.isenDamBroken ? 'DAM BROKEN' : 'Isen Dam', sys.isenDamBroken ? 'danger' : 'warn');
     } else if (biomeId === 'lotr_minas_tirith') {
       const gate = Math.round(sys.greatGateIntegrity ?? 100);
       const beaconStr = sys.rohirrimReliefTriggered

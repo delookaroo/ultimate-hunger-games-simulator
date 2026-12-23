@@ -58,6 +58,11 @@ import { loadSavedRosters, type SavedRosterEntry } from '../engine/savedRosters'
 import { useBannerExpanded } from '../engine/bannerStyle';
 import { PRE_GAME_RELATION_BACKSTORIES } from '../engine/preGameRelBackstories';
 import {
+  ALL_EARNABLE_TRAIT_META,
+  formatEvolvingTraitLabel,
+} from '../engine/dynamicDramaEngine';
+import {
+  EvolvingTraitId,
   ArenaThemeId,
   CapitolBountyOdds,
   Courage,
@@ -1028,6 +1033,8 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   );
   const preGameEnabled = Boolean(simConfig.preGameRelationshipsEnabled);
   const preGameRelations = simConfig.preGameRelations ?? [];
+  const preGameTributeTraits = simConfig.preGameTributeTraits ?? {};
+  const [traitPickerTributeId, setTraitPickerTributeId] = useState<string>('');
   const customTeamsEnabled = Boolean(simConfig.customStartingTeamsEnabled);
   const customTeams = simConfig.customStartingTeams ?? [];
   const [customTeamPickByTeamId, setCustomTeamPickByTeamId] = useState<
@@ -1035,6 +1042,27 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
   >({});
   const tributeById = new Map(tributes.map((t) => [t.id, t]));
   const activeTributeIds = new Set(tributes.map((t) => t.id));
+  const selectedTraitTributeId =
+    traitPickerTributeId && activeTributeIds.has(traitPickerTributeId)
+      ? traitPickerTributeId
+      : tributes[0]?.id ?? '';
+  const handleTogglePreGameTrait = (tributeId: string, traitId: EvolvingTraitId) => {
+    const current = preGameTributeTraits[tributeId] ?? [];
+    const exists = current.includes(traitId);
+    const nextList = exists
+      ? current.filter((x) => x !== traitId)
+      : [...current, traitId];
+    const nextMap: Record<string, EvolvingTraitId[]> = { ...preGameTributeTraits };
+    if (nextList.length === 0) {
+      delete nextMap[tributeId];
+    } else {
+      nextMap[tributeId] = nextList;
+    }
+    updateConfig('preGameTributeTraits', nextMap);
+  };
+  const assignedTraitEntries = Object.entries(preGameTributeTraits).filter(
+    ([tid, list]) => activeTributeIds.has(tid) && list.length > 0
+  );
 
   // Build connected groups of pre-game allies & couples (must start on the same team)
   const requiredTeamRelations = preGameEnabled
@@ -3133,6 +3161,140 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                         type="button"
                         onClick={() => handleRemovePreGameRelation(rel.id)}
                         aria-label="Remove relationship"
+                        className="p-1 text-[#94A3B8] hover:text-[#FCA5A5] cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Pre-Game Tribute Traits Panel (Relationships & Modes Tab) */}
+      {setupTab === 'social' && tributes.length > 0 && (
+        <section
+          aria-label="Pre-Game Tribute Traits"
+          className="bg-[#181F26] border border-[#2A3441] rounded-xl overflow-hidden"
+        >
+          <div className="px-6 py-4 border-b border-[#2A3441] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <Sparkles className="w-4 h-4 text-[#D4AF37] shrink-0" />
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-[#F8FAFC]">
+                  Pre-Game Tribute Traits
+                </h2>
+                <p className="text-xs text-[#94A3B8]">
+                  Optionally start any tribute with earnable arena traits before the bloodbath begins.
+                </p>
+              </div>
+            </div>
+            {assignedTraitEntries.length > 0 && (
+              <button
+                type="button"
+                onClick={() => updateConfig('preGameTributeTraits', {})}
+                className="text-xs text-[#94A3B8] hover:text-[#FCA5A5] cursor-pointer"
+              >
+                Clear All ({assignedTraitEntries.length})
+              </button>
+            )}
+          </div>
+          <div className="p-5 space-y-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <label
+                htmlFor="pregame-trait-tribute-select"
+                className="text-xs font-semibold text-[#CBD5E1]"
+              >
+                Select Tribute:
+              </label>
+              <select
+                id="pregame-trait-tribute-select"
+                value={selectedTraitTributeId}
+                onChange={(e) => setTraitPickerTributeId(e.target.value)}
+                className="bg-[#0F1419] border border-[#2A3441] rounded-lg px-3 py-1.5 text-xs text-[#F8FAFC] focus:outline-none focus:border-[#D4AF37]/60 cursor-pointer min-w-[220px]"
+              >
+                {tributes.map((t) => {
+                  const displayName =
+                    t.isEdited && t.name ? t.name : `Tribute ${t.slot}`;
+                  const count = (preGameTributeTraits[t.id] ?? []).length;
+                  return (
+                    <option key={t.id} value={t.id}>
+                      D{t.district} · {displayName}
+                      {count > 0 ? ` (${count} ${count === 1 ? 'trait' : 'traits'})` : ''}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            {selectedTraitTributeId && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {ALL_EARNABLE_TRAIT_META.map((trait) => {
+                  const isAssigned = (
+                    preGameTributeTraits[selectedTraitTributeId] ?? []
+                  ).includes(trait.id);
+                  return (
+                    <label
+                      key={trait.id}
+                      className={`flex items-start gap-2.5 p-3 rounded-lg border cursor-pointer select-none transition-colors ${
+                        isAssigned
+                          ? 'bg-[#D4AF37]/10 border-[#D4AF37]/50'
+                          : 'bg-[#0F1419] border-[#2A3441] hover:border-[#D4AF37]/35'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isAssigned}
+                        onChange={() =>
+                          handleTogglePreGameTrait(selectedTraitTributeId, trait.id)
+                        }
+                        className="mt-0.5 w-3.5 h-3.5 rounded border-[#2A3441] bg-[#0F1419] accent-[#D4AF37] cursor-pointer shrink-0"
+                      />
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="text-xs font-semibold text-[#F8FAFC]">
+                          {trait.label}
+                        </div>
+                        <p className="text-[11px] text-[#94A3B8] leading-snug">
+                          {trait.shortDesc}
+                        </p>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+
+            {assignedTraitEntries.length > 0 && (
+              <div className="divide-y divide-[#2A3441] border border-[#2A3441] rounded-lg bg-[#0F1419]">
+                {assignedTraitEntries.map(([tid, list]) => {
+                  const trib = tributeById.get(tid);
+                  const displayName = trib
+                    ? `${trib.isEdited && trib.name ? trib.name : `Tribute ${trib.slot}`} (D${trib.district})`
+                    : tid;
+                  return (
+                    <div
+                      key={tid}
+                      className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="font-semibold text-[#F8FAFC]">
+                          {displayName}
+                        </span>
+                        <span className="text-[#D4AF37]">
+                          · {list.map((tr) => formatEvolvingTraitLabel(tr)).join(', ')}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextMap = { ...preGameTributeTraits };
+                          delete nextMap[tid];
+                          updateConfig('preGameTributeTraits', nextMap);
+                        }}
+                        aria-label={`Clear traits for ${displayName}`}
                         className="p-1 text-[#94A3B8] hover:text-[#FCA5A5] cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />

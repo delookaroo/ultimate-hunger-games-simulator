@@ -576,50 +576,57 @@ export function getBiomeSystemGuide(biomeId: ArenaThemeId): BiomeSystemGuide | n
     }
     if (biomeId === 'lotr_erebor') {
       mechanics.push(
-        'Deep Noise Meter & Smaug the Golden: Escalating cavern noise awakens Smaug on the Live Arena Map, forcing perilous evasion checks in his sector unless forewarned by glowing Elven blades.',
-        'Dwarven Black Arrow & Great Horn of Erebor: Tributes exploring Erebor’s vaults can uncover a Dwarven Black Arrow to slay Smaug permanently (earning the Dragonslayer title) or sound the Great Horn of Erebor once per match to rally allies (+1.6 combat & sanity).',
-        'Vault Relics & Longbottom Leaf: Rare treasure coffers yield Mithril-Mail Shirts, Gondolin steel (Sting or Glamdring), and pouches of calming Southfarthing pipe-weed.'
+        'The Arkenstone & Dragon-Sickness: Hidden in the Treasury Hall of Gold, the Heart of the Mountain grants massive sponsor fame (+3.0 popularity & +18 funds), but steadily inflicts Dragon-Sickness—breeding hoarding paranoia, morality drift, and ally betrayal unless calmed with Southfarthing pipe-weed.',
+        'Great Forges of Thrór: Clever tributes (INT 2+) can rekindle the Dwarven Forges to temper their weapon (+1.2 combat) or forge Erebor Iron-Plate armor, though hammering steel spikes the Deep Noise Meter (+20%).',
+        'Hidden Back Door (Thrush’s Knock): Tributes scouting Ravenhill may uncover the secret keyhole—allowing them to slip cleanly past Smaug’s dragonfire or stage a stealth raid into the Treasury Hall for bonus supplies.',
+        'Deep Noise Meter, Smaug & The Great Horn: Escalating noise awakens Smaug on the Live Arena Map; tributes can recover a Dwarven Black Arrow to slay Smaug permanently or sound the Great Horn of Erebor once per match (+1.6 combat & sanity).'
       );
       return {
-        systemTitle: 'Erebor (The Lonely Mountain) — Smaug, Vaults & The Great Horn',
+        systemTitle: 'Erebor (The Lonely Mountain) — Arkenstone, Forges & Smaug',
         summary:
-          'Ransack the golden halls under the Lonely Mountain, claim Mithril or a Dwarven Black Arrow, sound the Great Horn of Erebor, and survive Smaug’s awakening.',
+          'Claim the Arkenstone without succumbing to Dragon-Sickness, temper steel at the Great Forges of Thrór, uncover the Hidden Back Door, and slay or survive Smaug.',
         mechanics,
       };
     }
     if (biomeId === 'lotr_moria') {
       mechanics.push(
         'Deep Noise Meter & Durin’s Bane: Echoing clashes across Khazad-dûm fill the Deep Noise Meter—awakening Durin’s Bane (the Balrog) to roam the outer halls on the Live Arena Map.',
-        'Mithril-Mail & Gondolin Steel: Rare deep-hall alcoves hide a gleaming Mithril-Mail Shirt or Elven orc-cleavers (Sting and Glamdring), whose pale blue glow helps warn bearers away from lurking horrors.'
+        'Bridge of Khazad-dûm Choke-Point Stand: When Durin’s Bane closes in on the narrow Bridge, a resolute tribute can hold the span so allies flee safely—with a chance to shatter the Bridge and stall the Balrog.',
+        'Chamber of Mazarbul Ambush: Exploring Balin’s Tomb risks a Goblin & Cave Troll siege; wearing a Mithril-Mail Shirt absorbs the Cave Troll’s lethal spear thrust cleanly instead of fatal injury!',
+        'Watcher in the Water & Deep Relics: Tributes at the West-Gate Pool risk erupting tentacles (severable by high STR, sharp blades, or ranged ally cover), while deep alcoves hide Mithril-Mail Shirts and Gondolin blades (Sting or Glamdring).'
       );
       return {
-        systemTitle: 'Mines of Moria (Khazad-dûm) — The Deep Noise & Durin’s Bane',
+        systemTitle: 'Mines of Moria (Khazad-dûm) — Durin’s Bane, Mazarbul & The Watcher',
         summary:
-          'Cross the dark abyss of Khazad-dûm, recover ancient Mithril and Gondolin blades, and outrun the Balrog once you dig too deep.',
+          'Survive the Watcher in the Water and the Chamber of Mazarbul Cave Troll, hold the Bridge of Khazad-dûm against Durin’s Bane, and uncover Mithril and Gondolin steel.',
         mechanics,
       };
     }
     if (biomeId === 'lotr_mordor') {
       mechanics.push(
-        'Palantír Seeing-Stone & Nazgûl Black Breath: Clever tributes (INT 2+) can gaze into a black Palantír for awareness at the risk of dark corruption, while patrolling Fell Beasts sweep outer sectors with debilitating Black Breath (curable with Athelas; repelled by Andúril, Barrow-Blades, or the Phial).',
-        'Cirith Ungol Spider Webs & Blasting-Fire: Wandering the dark clefts risks giant spider-silk cocoons (slashable by Sting, Glamdring, or Andúril, or cut free by allies), while Orc siege caches yield explosive Isengard Blasting-Fire satchels (+1.5 combat & emergency blast escape).'
+        'Mount Doom — Destroy or Claim the One Ring: If the Ring-Bearer reaches Mount Doom, a willpower trial decides the Ring’s fate—casting it into the Cracks of Doom destroys the Ring and banishes the Nazgûl & Lidless Eye forever (+1.5 combat & fame), while claiming it crowns a Dark Lord (+3.0 combat, Evil, permanent Shadow targeting).',
+        'Gaze of the Lidless Eye: Each phase, Sauron’s Eye sweeps across a live sector on the Arena Map—stripping stealth (-1.0 combat), accelerating Ring corruption, and calling down Nazgûl patrols.',
+        'Shelob’s Lair & Cirith Ungol Infighting: Dark clefts conceal both thick spider-webs and Shelob’s venomous ambush (Sting, Andúril, or the Phial of Galadriel can drive back or slay Shelob), while rival Minas Morgul and Cirith Ungol Orcs kill each other and leave free loot.',
+        'Palantír, Blasting-Fire & Black Breath: Clever tributes (INT 2+) can seize a black Palantír, scavenge Isengard Blasting-Fire satchels, and repel patrolling Nazgûl with Westernesse steel or Athelas.'
       );
       return {
-        systemTitle: 'Mordor — Mount Doom, Cirith Ungol & The Shadow',
+        systemTitle: 'Mordor — Mount Doom, The Lidless Eye & Shelob’s Lair',
         summary:
-          'Survive patrolling Ringwraiths, Cirith Ungol spider webs, black Palantíri, and Orc munitions beneath the Eye of Sauron.',
+          'Decide the fate of the One Ring inside Mount Doom, evade the sweeping Lidless Eye on the map, survive Shelob’s Lair, and scavenge Orc war-gear.',
         mechanics,
       };
     }
     if (biomeId === 'lotr_isengard') {
       mechanics.push(
-        'Palantír of Orthanc & Nazgûl Patrols: Clever tributes (INT 2+) may seize Orthanc’s Palantír seeing-stone (risking dark corruption), while late-game Ringwraith sweeps inflict Black Breath unless repelled by Westernesse steel or Elven light.',
-        'Isengard Blasting-Fire & Saruman’s Storerooms: Subterranean foundry pits yield explosive Isengard Blasting-Fire satchels (+1.5 combat & last-ditch blast escape), and Saruman’s flooded storerooms still hide barrels of calming Southfarthing Longbottom Leaf pipe-weed.'
+        'Voice of Saruman: From the Tower of Orthanc, Saruman’s honeyed whispers bewitch low-INT or stressed tributes (-1.2 combat, high betrayal & splinter risk) unless snapped out by a charismatic ally or pipe-weed.',
+        'March of the Ents & Breaking the Dam: As the game escalates, Treebeard and the Ents march from Fangorn—shattering siege works and breaking the Isen Dam to flood the smelting pits, washing away Blasting-Fire and punishing anyone bearing the White Hand.',
+        'Uruk-hai Breeding Pits & White Hand Conscription: Desperate or ruthless tributes raiding the Smelting Caverns can claim Uruk weapons/plate and wear the White Hand (+1.3 combat)—at the cost of immediate Ent wrath once the March begins.',
+        'Palantír of Orthanc, Blasting-Fire & Storerooms: Seize the Palantír (INT 2+), scavenge explosive Blasting-Fire satchels, and raid Saruman’s secret barrels of calming Longbottom Leaf pipe-weed.'
       );
       return {
-        systemTitle: 'Isengard (Orthanc) — Blasting-Fire, The Palantír & War-Pits',
+        systemTitle: 'Isengard (Orthanc) — Voice of Saruman, Ents & Uruk War-Pits',
         summary:
-          'Raid Saruman’s foundry pits for Blasting-Fire and secret Longbottom Leaf, claim the Palantír of Orthanc, and brace against creeping Ringwraith patrols.',
+          'Resist the Voice of Saruman, risk White Hand war-gear in the Uruk-hai Pits, and survive the March of the Ents when the River Isen Dam breaks.',
         mechanics,
       };
     }
