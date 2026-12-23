@@ -414,12 +414,18 @@ import arabianFinRocFlockImg from '../../assets/images/arabian_fin_roc_flock_179
 import arabianFinFortyAutomataImg from '../../assets/images/arabian_fin_forty_automata_1798048593309.jpg';
 import arabianFinSandSeaTideImg from '../../assets/images/arabian_fin_sand_sea_tide_1798051943854.jpg';
 
-// Biome #29: Starlight Elven & Fae Wood (5 / 14 — Locations 4/4, Events 1/6, Finals 0/4)
+// Biome #29: Starlight Elven & Fae Wood (11 / 14 — Locations 4/4, Events 6/6, Finals 1/4)
 import elvenSilverTreeCitadelImg from '../../assets/images/elven_silver_tree_citadel_1798051943833.jpg';
 import elvenFaeRingGladeImg from '../../assets/images/elven_fae_ring_glade_1798051944363.jpg';
 import elvenMoonBlossomMeadowImg from '../../assets/images/elven_moon_blossom_meadow_1798051944890.jpg';
 import elvenMirrorPoolImg from '../../assets/images/elven_mirror_pool_1798051946274.jpg';
 import elvenEvTreantRootsImg from '../../assets/images/elven_ev_treant_roots_1798051947066.jpg';
+import elvenEvPixieFrenzyImg from '../../assets/images/elven_ev_pixie_frenzy_1798055522519.jpg';
+import elvenEvGlamourPollenImg from '../../assets/images/elven_ev_glamour_pollen_1798055523261.jpg';
+import elvenEvStarfallBarrageImg from '../../assets/images/elven_ev_starfall_barrage_1798055524094.jpg';
+import elvenEvKelpieSurgeImg from '../../assets/images/elven_ev_kelpie_surge_1798055524747.jpg';
+import elvenEvUnseelieFrostMistImg from '../../assets/images/elven_ev_unseelie_frost_mist_1798055527693.jpg';
+import elvenFinFaeRingWallImg from '../../assets/images/elven_fin_fae_ring_wall_1798055526417.jpg';
 
 // Future Victory Banner Art Direction — Arctic Horror Station (arctic_station):
 // - Solo Human Victor: lone survivor standing in the blowing snow
@@ -846,10 +852,16 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_arabian_nights_fin_forty_automata: { src: arabianFinFortyAutomataImg },
   mb_arabian_nights_fin_sand_sea_tide: { src: arabianFinSandSeaTideImg },
 
-  // Starlight Elven & Fae Wood — Locations (4/4), Arena Events (1/6), Finals (0/4)
+  // Starlight Elven & Fae Wood — Locations (4/4), Arena Events (6/6), Finals (1/4)
   mb_elven_forest_silver_tree: { src: elvenSilverTreeCitadelImg, nightVeilClass: 'bg-[#041214]/46' },
   mb_elven_forest_fae_glade: { src: elvenFaeRingGladeImg, nightVeilClass: 'bg-[#041410]/46' },
   mb_elven_forest_moon_meadow: { src: elvenMoonBlossomMeadowImg, nightVeilClass: 'bg-[#061020]/46' },
   mb_elven_forest_mirror_pool: { src: elvenMirrorPoolImg, nightVeilClass: 'bg-[#04121A]/46' },
   mb_elven_forest_ev_treant_roots: { src: elvenEvTreantRootsImg },
+  mb_elven_forest_ev_pixie_frenzy: { src: elvenEvPixieFrenzyImg },
+  mb_elven_forest_ev_glamour_pollen: { src: elvenEvGlamourPollenImg },
+  mb_elven_forest_ev_starfall_barrage: { src: elvenEvStarfallBarrageImg },
+  mb_elven_forest_ev_kelpie_surge: { src: elvenEvKelpieSurgeImg },
+  mb_elven_forest_ev_unseelie_frost_mist: { src: elvenEvUnseelieFrostMistImg },
+  mb_elven_forest_fin_fae_ring_wall: { src: elvenFinFaeRingWallImg },
 };
