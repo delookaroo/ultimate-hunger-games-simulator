@@ -38,6 +38,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  CompanionSnapshot,
   GamemakerOverrides,
   LocationId,
   LogEntry,
@@ -60,6 +61,7 @@ import { MonsterElementIcon, getElementVisual } from './MonsterAndKaijuIcons';
 import { getMonsterStageDescription } from '../engine/monsterTamerCatalog';
 import { TributeAvatar } from './TributeAvatar';
 import { TributeInspectorModal } from './TributeInspectorModal';
+import { CompanionInspectorModal } from './CompanionInspectorModal';
 import {
   GLOW_PALETTE,
   PageDeathRevealMap,
@@ -158,31 +160,47 @@ function escapeNameRegex(s: string): string {
 function FormattedChronicleText({
   entry,
   involvedTributes,
+  involvedCompanions,
   deathMap,
   onInspectTribute,
+  onInspectCompanion,
 }: {
   entry: LogEntry;
   involvedTributes: TributeSnapshot[];
+  involvedCompanions?: CompanionSnapshot[];
   deathMap: PageDeathRevealMap;
   onInspectTribute?: (tributeId: string, snapshot?: TributeSnapshot) => void;
+  onInspectCompanion?: (companion: CompanionSnapshot) => void;
 }) {
-  if (!entry.text || involvedTributes.length === 0) {
+  const comps = involvedCompanions ?? [];
+  if (!entry.text || (involvedTributes.length === 0 && comps.length === 0)) {
     return <>{entry.text}</>;
   }
 
-  const candidates = [...involvedTributes]
-    .filter((t) => Boolean(t.name && t.name.length >= 2))
-    .sort((a, b) => b.name.length - a.name.length);
+  type MatchCandidate =
+    | { kind: 'tribute'; name: string; tribute: TributeSnapshot }
+    | { kind: 'companion'; name: string; companion: CompanionSnapshot };
+
+  const candidateMap = new Map<string, MatchCandidate>();
+  for (const t of involvedTributes) {
+    if (t.name && t.name.length >= 2 && !candidateMap.has(t.name)) {
+      candidateMap.set(t.name, { kind: 'tribute', name: t.name, tribute: t });
+    }
+  }
+  for (const c of comps) {
+    if (c.name && c.name.length >= 2 && !candidateMap.has(c.name)) {
+      candidateMap.set(c.name, { kind: 'companion', name: c.name, companion: c });
+    }
+  }
+
+  const candidates = Array.from(candidateMap.values()).sort(
+    (a, b) => b.name.length - a.name.length
+  );
   if (candidates.length === 0) {
     return <>{entry.text}</>;
   }
 
-  const byName = new Map<string, TributeSnapshot>();
-  for (const t of candidates) {
-    if (!byName.has(t.name)) byName.set(t.name, t);
-  }
-
-  const pattern = candidates.map((t) => escapeNameRegex(t.name)).join('|');
+  const pattern = candidates.map((c) => escapeNameRegex(c.name)).join('|');
   const re = new RegExp(`(?<![A-Za-z0-9_])(${pattern})(?![A-Za-z0-9_])`, 'g');
 
   const nodes: React.ReactNode[] = [];
@@ -194,7 +212,7 @@ function FormattedChronicleText({
     const start = match.index;
     const matchedName = match[1];
     const end = start + matchedName.length;
-    const tribute = byName.get(matchedName);
+    const candidate = candidateMap.get(matchedName);
 
     // Guard "Victor" in normal English title phrases ("the Victor of the Hunger Games", "Victor Quell")
     if (matchedName.toLowerCase() === 'victor') {
@@ -212,7 +230,8 @@ function FormattedChronicleText({
       nodes.push(entry.text.slice(lastIdx, start));
     }
 
-    if (tribute) {
+    if (candidate?.kind === 'tribute') {
+      const tribute = candidate.tribute;
       const previouslyDead = isTributePreviouslyDeadAtEntry(tribute, entry, deathMap);
       const revealedDead = isTributeRevealedDeadAtEntry(tribute, entry.id, deathMap);
       const liveColor =
@@ -231,6 +250,24 @@ function FormattedChronicleText({
           className={`inline font-bold hover:underline cursor-pointer align-baseline ${
             previouslyDead ? 'opacity-85' : revealedDead ? 'opacity-90' : ''
           }`}
+        >
+          {matchedName}
+        </button>
+      );
+    } else if (candidate?.kind === 'companion') {
+      const comp = candidate.companion;
+      const compColor =
+        entry.tributeColorAtMessage?.[comp.ownerId] ??
+        comp.ownerColor ??
+        '#34D399';
+      nodes.push(
+        <button
+          key={`cn-${keyIdx++}-${comp.id}`}
+          type="button"
+          onClick={() => onInspectCompanion?.(comp)}
+          title={`Inspect companion ${comp.name} (${comp.species})`}
+          style={{ color: comp.status === 'dead' ? '#94A3B8' : compColor }}
+          className="inline font-bold hover:underline cursor-pointer align-baseline"
         >
           {matchedName}
         </button>
@@ -483,6 +520,7 @@ function LogEntryRow({
   deathMap,
   highlighted = false,
   onInspectTribute,
+  onInspectCompanion,
 }: {
   entry: LogEntry;
   page: SimulationPage;
@@ -493,6 +531,7 @@ function LogEntryRow({
   deathMap: PageDeathRevealMap;
   highlighted?: boolean;
   onInspectTribute?: (tributeId: string, snapshot?: TributeSnapshot) => void;
+  onInspectCompanion?: (companion: CompanionSnapshot) => void;
 }) {
   const involvedTributes = resolveInvolvedTributesForEntry(
     entry,
@@ -500,6 +539,7 @@ function LogEntryRow({
     rosterById,
     sortedRosterByLongestName
   );
+  const involvedCompanions = entry.involvedCompanions ?? [];
   const isVictorAnnouncement = Boolean(
     entry.victorIds && entry.victorIds.length > 0
   );
@@ -592,6 +632,82 @@ function LogEntryRow({
     );
   };
 
+  const renderCompanionCard = (comp: CompanionSnapshot) => {
+    const ownerSnap = rosterById.get(comp.ownerId);
+    const liveOwnerColor =
+      entry.tributeColorAtMessage?.[comp.ownerId] ??
+      comp.ownerColor ??
+      ownerSnap?.teamColor ??
+      ownerSnap?.nameColor ??
+      '#34D399';
+    const isDead = comp.status === 'dead';
+    const isDeparted = comp.status === 'departed';
+    const tooltip = `${comp.name} (${comp.species}) — Companion of ${comp.ownerName}${
+      comp.injuries.length > 0 ? ` · Injured: ${comp.injuries.join(', ')}` : ''
+    }${comp.needsFood && comp.nightsUnfed > 0 ? ` · Unfed ${comp.nightsUnfed}n` : ''}`;
+
+    return (
+      <button
+        key={`comp-${comp.id}`}
+        type="button"
+        onClick={() =>
+          onInspectCompanion?.({
+            ...comp,
+            ownerColor: liveOwnerColor,
+          })
+        }
+        title={tooltip}
+        style={{
+          borderColor: isDead
+            ? 'rgba(100, 116, 139, 0.5)'
+            : hexToRgba(liveOwnerColor, 0.58),
+          backgroundColor: isDead
+            ? 'rgba(15, 20, 25, 0.7)'
+            : 'rgba(14, 24, 22, 0.88)',
+        }}
+        className={`inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-md border border-dashed text-[11px] font-medium transition-colors hover:brightness-115 cursor-pointer ${
+          isDead || isDeparted ? 'text-[#94A3B8]' : 'text-[#D1FAE5]'
+        }`}
+      >
+        <span
+          className="w-5 h-5 rounded flex items-center justify-center shrink-0"
+          style={{
+            backgroundColor: isDead
+              ? 'rgba(51, 65, 85, 0.5)'
+              : hexToRgba(liveOwnerColor, 0.18),
+          }}
+          aria-hidden="true"
+        >
+          <PawPrint
+            className="w-3 h-3"
+            style={{ color: isDead ? '#94A3B8' : liveOwnerColor }}
+          />
+        </span>
+        <span
+          className={`truncate max-w-[112px] font-semibold tribute-ink ${
+            isDead ? 'line-through opacity-75' : ''
+          }`}
+          style={
+            !isDead
+              ? (getTributeInkStyle(liveOwnerColor) as React.CSSProperties)
+              : undefined
+          }
+        >
+          {comp.name}
+        </span>
+        {isDead && (
+          <Skull className="w-2.5 h-2.5 text-[#F87171] shrink-0" aria-label="Companion Fallen" />
+        )}
+        {!isDead && comp.injuries.length > 0 && (
+          <span
+            className="w-1.5 h-1.5 rounded-full bg-[#F87171] shrink-0"
+            title={`Injured: ${comp.injuries.join(', ')}`}
+          />
+        )}
+      </button>
+    );
+  };
+
   // Determine whether to render multi-party team grouping boxes
   const partyGroups = entry.partyGroups ?? [];
   const hasMultiPartyTeams =
@@ -606,6 +722,7 @@ function LogEntryRow({
   const extraTributes = hasMultiPartyTeams
     ? involvedTributes.filter((t) => !groupedIdSet.has(t.id))
     : [];
+  const placedCompanionIds = new Set<string>();
 
   return (
     <div
@@ -649,11 +766,13 @@ function LogEntryRow({
           <FormattedChronicleText
             entry={entry}
             involvedTributes={involvedTributes}
+            involvedCompanions={involvedCompanions}
             deathMap={deathMap}
             onInspectTribute={onInspectTribute}
+            onInspectCompanion={onInspectCompanion}
           />
         </p>
-        {involvedTributes.length > 0 && (
+        {(involvedTributes.length > 0 || involvedCompanions.length > 0) && (
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             {hasMultiPartyTeams ? (
               <>
@@ -662,7 +781,14 @@ function LogEntryRow({
                     .map((id) => rosterById.get(id))
                     .filter((s): s is TributeSnapshot => Boolean(s));
                   if (members.length === 0) return null;
-                  const isTeamBox = Boolean(group.teamId) && members.length >= 2;
+                  const memberIdSet = new Set(members.map((m) => m.id));
+                  const groupCompanions = involvedCompanions.filter(
+                    (c) => memberIdSet.has(c.ownerId) && !placedCompanionIds.has(c.id)
+                  );
+                  for (const gc of groupCompanions) placedCompanionIds.add(gc.id);
+                  const isTeamBox =
+                    Boolean(group.teamId) &&
+                    (members.length >= 2 || (members.length >= 1 && groupCompanions.length >= 1));
                   const boxColor =
                     group.color ??
                     entry.tributeColorAtMessage?.[members[0].id] ??
@@ -681,19 +807,27 @@ function LogEntryRow({
                         className="inline-flex flex-wrap items-center gap-1.5 px-2 py-1 rounded-lg border"
                       >
                         {members.map((m) => renderTributeCard(m))}
+                        {groupCompanions.map((c) => renderCompanionCard(c))}
                       </div>
                     );
                   }
                   return (
                     <React.Fragment key={`pg-${gIdx}-${members[0].id}`}>
                       {members.map((m) => renderTributeCard(m))}
+                      {groupCompanions.map((c) => renderCompanionCard(c))}
                     </React.Fragment>
                   );
                 })}
                 {extraTributes.map((t) => renderTributeCard(t))}
+                {involvedCompanions
+                  .filter((c) => !placedCompanionIds.has(c.id))
+                  .map((c) => renderCompanionCard(c))}
               </>
             ) : (
-              involvedTributes.map((t) => renderTributeCard(t))
+              <>
+                {involvedTributes.map((t) => renderTributeCard(t))}
+                {involvedCompanions.map((c) => renderCompanionCard(c))}
+              </>
             )}
           </div>
         )}
@@ -736,6 +870,8 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     id: string;
     snapshot?: TributeSnapshot;
   } | null>(null);
+  const [inspectedCompanion, setInspectedCompanion] =
+    useState<CompanionSnapshot | null>(null);
   const [gamemakerPanelOpen, setGamemakerPanelOpen] = useState(false);
   const [chronicleTab, setChronicleTab] = useState<'chronicle' | 'storylines' | 'kaiju_ledger'>('chronicle');
   const [focusedStoryline, setFocusedStoryline] = useState<StorylineArc | null>(null);
@@ -758,7 +894,13 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   const firstPageIdRef = useRef<string | null>(pages[0]?.id ?? null);
 
   const handleInspectTribute = (tributeId: string, snapshot?: TributeSnapshot) => {
+    setInspectedCompanion(null);
     setInspectedTarget({ id: tributeId, snapshot });
+  };
+
+  const handleInspectCompanion = (companion: CompanionSnapshot) => {
+    setInspectedTarget(null);
+    setInspectedCompanion(companion);
   };
 
   const toggleWatchedTribute = (tributeId: string) => {
@@ -2046,6 +2188,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     sortedRosterByLongestName={sortedRosterByLongestName}
                     deathMap={deathRevealMap}
                     onInspectTribute={handleInspectTribute}
+                    onInspectCompanion={handleInspectCompanion}
                   />
                 ))}
               </div>
@@ -2491,6 +2634,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                         sortedRosterByLongestName={sortedRosterByLongestName}
                         deathMap={deathRevealMap}
                         onInspectTribute={handleInspectTribute}
+                        onInspectCompanion={handleInspectCompanion}
                         highlighted={
                           Boolean(spotlightTribute) &&
                           spotlightMode === 'highlight' &&
@@ -2530,6 +2674,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                           sortedRosterByLongestName={sortedRosterByLongestName}
                           deathMap={deathRevealMap}
                           onInspectTribute={handleInspectTribute}
+                          onInspectCompanion={handleInspectCompanion}
                           highlighted={
                             Boolean(spotlightTribute) &&
                             spotlightMode === 'highlight' &&
@@ -2554,6 +2699,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                         sortedRosterByLongestName={sortedRosterByLongestName}
                         deathMap={deathRevealMap}
                         onInspectTribute={handleInspectTribute}
+                        onInspectCompanion={handleInspectCompanion}
                         highlighted={
                           Boolean(spotlightTribute) &&
                           spotlightMode === 'highlight' &&
@@ -2577,6 +2723,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                     sortedRosterByLongestName={sortedRosterByLongestName}
                     deathMap={deathRevealMap}
                     onInspectTribute={handleInspectTribute}
+                    onInspectCompanion={handleInspectCompanion}
                     highlighted={
                       Boolean(spotlightTribute) &&
                       spotlightMode === 'highlight' &&
@@ -3259,11 +3406,22 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
       {/* Live Tribute Inspector Modal */}
       <TributeInspectorModal
         tribute={inspectedTribute}
+        roster={page.rosterSnapshot}
         onClose={() => setInspectedTarget(null)}
         onSpotlight={(tid) => {
           setSpotlightTributeId(tid);
           setSpotlightMode('filter');
         }}
+        onInspectTribute={(tid) => handleInspectTribute(tid)}
+        onInspectCompanion={handleInspectCompanion}
+      />
+
+      {/* Companion Animal Inspector Modal */}
+      <CompanionInspectorModal
+        companion={inspectedCompanion}
+        roster={page.rosterSnapshot}
+        onClose={() => setInspectedCompanion(null)}
+        onInspectTribute={(tid) => handleInspectTribute(tid)}
       />
 
       {/* Head Gamemaker Console */}

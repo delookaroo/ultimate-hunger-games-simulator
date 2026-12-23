@@ -39,6 +39,7 @@ import {
 import {
   addHaloGrenade,
   ensureHaloSystemState,
+  isTributeFightingInHaloVehicle,
   processHaloPhaseMechanics,
 } from './haloSystem';
 
@@ -806,6 +807,7 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   if (bs.destroyedOneRing) bonus += 1.5;
   if (bs.whiteHandMark) bonus += 1.3;
   if ((bs.sarumanBewitchedTurns ?? 0) > 0) bonus -= 1.2;
+  if ((bs.floodedPitSlowTurns ?? 0) > 0 && t.location === 'field') bonus -= 1.0;
   if ((bs.lidlessEyeMarkedTurns ?? 0) > 0) bonus -= 1.0;
   if (bs.isVampire) bonus += isNight ? 3.5 : -1.5;
   if (bs.werewolfTransformed) bonus += 4.5;
@@ -908,8 +910,15 @@ export function tryBiomePreventDeath(
   if (!bs || !victim.alive) return false;
   const lowerCause = cause.toLowerCase();
 
-  // Halo Energy Shield absorbs the first lethal blow
-  if (bs.energyShieldUp) {
+  // Halo Energy Shield absorbs the first lethal blow (NEVER while fighting inside a Halo vehicle,
+  // and NEVER on vehicle explosions because applyHaloVehicleDamage already handles explosion shield saves!)
+  if (
+    bs.energyShieldUp &&
+    !(
+      state.config.arenaThemeId === 'halo_ring' &&
+      (isTributeFightingInHaloVehicle(state, victim) || /explod|vehicle/i.test(lowerCause))
+    )
+  ) {
     bs.energyShieldUp = false;
     refreshTributeBiomeTags(victim);
     logs.push({
@@ -2017,11 +2026,24 @@ export function processBiomePhaseEffects(
         // Mordor: Mount Doom (Sammath Naur) — Destroy or Claim the One Ring!
         if (biomeId === 'lotr_mordor' && bearer.location === 'cornucopia' && !bearer.biomeState.ringClaimedDarkLord) {
           const corruption = bearer.biomeState.ringCorruption ?? 15;
+          const mountDoomAlly = living.find(
+            (t) =>
+              t.id !== bearer.id &&
+              t.location === 'cornucopia' &&
+              ((bearer.teamId && t.teamId === bearer.teamId) ||
+                bearer.loverId === t.id ||
+                Boolean(bearer.biomeState?.lotrFellowshipOath && t.biomeState?.lotrFellowshipOath))
+          );
+          const hasFellowshipResolve =
+            bearer.biomeState.elvenGift === 'Phial of Galadriel' ||
+            Boolean(bearer.biomeState.lotrFellowshipOath);
           const willChance =
             (bearer.morality === 'good' ? 0.62 : bearer.morality === 'neutral' ? 0.36 : 0.10) +
-            (bearer.int >= 4 ? 0.16 : bearer.int >= 3 ? 0.08 : 0) -
+            (bearer.int >= 4 ? 0.16 : bearer.int >= 3 ? 0.08 : 0) +
+            (mountDoomAlly ? 0.24 : 0) +
+            (hasFellowshipResolve ? 0.06 : 0) -
             (corruption >= 75 ? 0.18 : corruption >= 50 ? 0.08 : 0);
-          if (rng() < Math.max(0.10, Math.min(0.84, willChance))) {
+          if (rng() < Math.max(0.10, Math.min(mountDoomAlly ? 0.90 : 0.84, willChance))) {
             bearer.biomeState.hasOneRing = false;
             bearer.biomeState.ringCorruption = 0;
             bearer.biomeState.destroyedOneRing = true;
@@ -2034,11 +2056,17 @@ export function processBiomePhaseEffects(
             addPopularity(bearer, 5.0);
             bearer.donationFund = (bearer.donationFund ?? 0) + 30;
             addSanity(bearer, 40);
+            if (mountDoomAlly) {
+              addPopularity(mountDoomAlly, 2.5);
+              addSanity(mountDoomAlly, 25);
+            }
             logs.push({
               id: makeEntryId(),
               category: 'arena',
-              text: `THE ONE RING IS DESTROYED! Standing above the Cracks of Doom in ${locLabel(state, 'cornucopia')}, ${bearer.name} conquers the Ring’s malice and hurls it into the molten chasm — shattering Barad-dûr’s Lidless Eye and banishing the Nazgûl forever (+1.5 combat & huge sponsor acclaim)!`,
-              involvedIds: [bearer.id],
+              text: mountDoomAlly
+                ? `THE ONE RING IS DESTROYED! Standing above the Cracks of Doom in ${locLabel(state, 'cornucopia')}, ${mountDoomAlly.name} steadies ${bearer.name}’s trembling hand against the Ring’s malice — together they cast the One Ring into the molten chasm, shattering Barad-dûr’s Lidless Eye and banishing the Nazgûl forever (+1.5 combat & huge sponsor acclaim)!`
+                : `THE ONE RING IS DESTROYED! Standing above the Cracks of Doom in ${locLabel(state, 'cornucopia')}, ${bearer.name} conquers the Ring’s malice and hurls it into the molten chasm — shattering Barad-dûr’s Lidless Eye and banishing the Nazgûl forever (+1.5 combat & huge sponsor acclaim)!`,
+              involvedIds: mountDoomAlly ? [bearer.id, mountDoomAlly.id] : [bearer.id],
             });
           } else {
             bearer.biomeState.ringClaimedDarkLord = true;
@@ -2185,9 +2213,48 @@ export function processBiomePhaseEffects(
             const delta = calmed ? 6 : 20;
             arkenBearer.biomeState.dragonSickness = Math.min(100, (arkenBearer.biomeState.dragonSickness ?? 20) + delta);
             if (!calmed) addInsanity(arkenBearer, 10);
-            if (arkenBearer.biomeState.dragonSickness >= 60 && arkenBearer.morality === 'good' && rng() < 0.45) {
+
+            // Arkenstone Diplomatic Parley: an ally or nearby tribute can bargain over shares of the hoard to defuse Dragon-Sickness!
+            let parleyDefused = false;
+            if ((arkenBearer.biomeState.dragonSickness ?? 0) >= 50) {
+              const sameLocOthers = getLiving(state).filter(
+                (t) => t.id !== arkenBearer.id && t.location === arkenBearer.location
+              );
+              const negotiator =
+                sameLocOthers.find(
+                  (t) =>
+                    (arkenBearer.teamId && t.teamId === arkenBearer.teamId) ||
+                    arkenBearer.loverId === t.id
+                ) ??
+                sameLocOthers.find((t) => t.cha >= 3) ??
+                (sameLocOthers.length > 0 ? pick(sameLocOthers, rng) : null);
+              if (negotiator) {
+                const isAllyNeg = Boolean(
+                  (arkenBearer.teamId && negotiator.teamId === arkenBearer.teamId) ||
+                    arkenBearer.loverId === negotiator.id
+                );
+                const parleyChance = 0.28 + (isAllyNeg ? 0.16 : 0) + (negotiator.cha >= 3 ? 0.14 : 0);
+                if (rng() < parleyChance) {
+                  parleyDefused = true;
+                  arkenBearer.biomeState.dragonSickness = Math.max(
+                    15,
+                    (arkenBearer.biomeState.dragonSickness ?? 50) - 25
+                  );
+                  addSanity(arkenBearer, 18);
+                  addPopularity(negotiator, 1.2);
+                  logs.push({
+                    id: makeEntryId(),
+                    category: 'arena',
+                    text: `ARKENSTONE PARLEY! Confronting ${arkenBearer.name} amidst the gold of ${locLabel(state, arkenBearer.location)}, ${negotiator.name} bargains calmly over a fair share of Erebor’s hoard — breaking through ${arkenBearer.name}’s Dragon-Sickness and securing a fragile truce!`,
+                    involvedIds: [arkenBearer.id, negotiator.id],
+                  });
+                }
+              }
+            }
+
+            if (!parleyDefused && arkenBearer.biomeState.dragonSickness >= 60 && arkenBearer.morality === 'good' && rng() < 0.45) {
               arkenBearer.morality = 'neutral';
-            } else if (arkenBearer.biomeState.dragonSickness >= 85 && arkenBearer.morality !== 'evil' && rng() < 0.5) {
+            } else if (!parleyDefused && arkenBearer.biomeState.dragonSickness >= 85 && arkenBearer.morality !== 'evil' && rng() < 0.5) {
               arkenBearer.morality = 'evil';
               logs.push({
                 id: makeEntryId(),
@@ -2199,23 +2266,31 @@ export function processBiomePhaseEffects(
           }
         }
 
-        // Erebor: 2) Great Forges of Thrór (forest) — Temper weapon (+1.2 combat) or forge Erebor Iron-Plate (+20% Deep Noise!)
-        const forgeCandidates = getLiving(state).filter(
-          (t) =>
-            t.location === 'forest' &&
-            t.int >= 2 &&
-            (!t.biomeState?.dwarvenForgedWeapon || t.armorId !== 'lotr_dwarven_plate')
-        );
-        if (forgeCandidates.length > 0 && rng() < 0.38) {
+        // Erebor: 2) Great Forges of Thrór (forest) — Capped frequency & paced noise so Smaug doesn't wake prematurely
+        const currentPhaseIdx = dayNumber * 2 + (isNight ? 1 : 0);
+        const canUseGreatForges =
+          (sys.ereborForgeCount ?? 0) < 3 &&
+          (sys.ereborLastForgePhase === undefined || currentPhaseIdx - sys.ereborLastForgePhase >= 2);
+        const forgeCandidates = canUseGreatForges
+          ? getLiving(state).filter(
+              (t) =>
+                t.location === 'forest' &&
+                t.int >= 2 &&
+                (!t.biomeState?.dwarvenForgedWeapon || t.armorId !== 'lotr_dwarven_plate')
+            )
+          : [];
+        if (forgeCandidates.length > 0 && rng() < 0.24) {
           const smith = pick(forgeCandidates, rng);
           const sbs = ensureTributeBiome(smith);
-          sys.deepNoiseMeter = Math.min(100, (sys.deepNoiseMeter ?? 10) + 20);
+          sys.ereborForgeCount = (sys.ereborForgeCount ?? 0) + 1;
+          sys.ereborLastForgePhase = currentPhaseIdx;
+          sys.deepNoiseMeter = Math.min(100, (sys.deepNoiseMeter ?? 10) + 14);
           if (!sbs.dwarvenForgedWeapon && (smith.weaponId || rng() < 0.65)) {
             sbs.dwarvenForgedWeapon = true;
             logs.push({
               id: makeEntryId(),
               category: 'supply',
-              text: `GREAT FORGES OF THRÓR: Rekindling the ancient bellows in ${locLabel(state, 'forest')}, ${smith.name} tempers ${smith.name}’s weapon in dwarven furnace-fire (+1.2 combat) — the ringing hammer-blows echo deep beneath the mountain (+20% Deep Noise)!`,
+              text: `GREAT FORGES OF THRÓR: Rekindling the ancient bellows in ${locLabel(state, 'forest')}, ${smith.name} tempers ${smith.name}’s weapon in dwarven furnace-fire (+1.2 combat) — the ringing hammer-blows echo deep beneath the mountain (+14% Deep Noise)!`,
               involvedIds: [smith.id],
             });
           } else {
@@ -2223,7 +2298,7 @@ export function processBiomePhaseEffects(
             logs.push({
               id: makeEntryId(),
               category: 'supply',
-              text: `GREAT FORGES OF THRÓR: Working the stone anvils in ${locLabel(state, 'forest')}, ${smith.name} fits gleaming Erebor Forged Iron-Plate armor — ringing steel echoing through the vaults (+20% Deep Noise)!`,
+              text: `GREAT FORGES OF THRÓR: Working the stone anvils in ${locLabel(state, 'forest')}, ${smith.name} fits gleaming Erebor Forged Iron-Plate armor — ringing steel echoing through the vaults (+14% Deep Noise)!`,
               involvedIds: [smith.id],
             });
           }
@@ -2376,6 +2451,57 @@ export function processBiomePhaseEffects(
               text: `THE WATCHER IN THE WATER! Tentacles lash out from ${locLabel(state, 'lake')}, wrenching ${victim.name}’s leg before ${victim.name} breaks free and limps into ${locLabel(state, 'cornucopia')}!`,
               involvedIds: [victim.id],
             });
+          }
+        }
+
+        // Mines of Moria: 2b) Shattered Bridge of Khazad-dûm — risky DEX "leap the broken span" hazard
+        if (sys.khazadBridgeShattered) {
+          const brokenSpanTributes = getLiving(state).filter((t) => t.location === 'field');
+          if (brokenSpanTributes.length > 0 && rng() < 0.55) {
+            const leaper = pick(brokenSpanTributes, rng);
+            const hasLightGear =
+              leaper.armorId === 'lotr_mithril_shirt' ||
+              leaper.armorId === 'lotr_elven_cloak' ||
+              leaper.biomeState?.elvenGift === 'Elven Cloak';
+            const leapSuccess =
+              leaper.dex >= 4
+                ? rng() < 0.92
+                : leaper.dex === 3
+                ? rng() < (hasLightGear ? 0.80 : 0.65)
+                : rng() < (hasLightGear ? 0.50 : 0.34);
+            if (leapSuccess) {
+              logs.push({
+                id: makeEntryId(),
+                category: 'arena',
+                text: `SHATTERED BRIDGE OF KHAZAD-DÛM: Reaching the broken chasm in ${locLabel(state, 'field')}, ${leaper.name} sprints across the crumbling ledge and clears the dark gulf in a daring leap!`,
+                involvedIds: [leaper.id],
+              });
+            } else if (leaper.dex <= 2 && rng() < 0.24) {
+              logs.push({
+                id: makeEntryId(),
+                category: 'hazard',
+                text: `SHATTERED BRIDGE OF KHAZAD-DÛM! Attempting to vault the broken span in ${locLabel(state, 'field')}, ${leaper.name} loses footing on crumbling dwarf-stone and plummets into the bottomless abyss!`,
+                involvedIds: [leaper.id],
+              });
+              killTributeCb(leaper, 'plummeted through the shattered Bridge of Khazad-dûm', null, logs);
+            } else {
+              leaper.criticalInjuries.push({
+                id: makeEntryId(),
+                kind: 'wound',
+                bodyPart: 'right leg',
+                woundType: 'sprained leg from shattered bridge slip',
+                isBlunt: true,
+                daysRemaining: 2,
+                phaseLabel: isNight ? `Night ${dayNumber}` : `Day ${dayNumber}`,
+              });
+              leaper.location = 'cornucopia';
+              logs.push({
+                id: makeEntryId(),
+                category: 'hazard',
+                text: `SHATTERED BRIDGE OF KHAZAD-DÛM! ${leaper.name} mistimes the jump across the broken chasm in ${locLabel(state, 'field')}, slams hard against the fractured stone lip, and hauls back injured into ${locLabel(state, 'cornucopia')}!`,
+                involvedIds: [leaper.id],
+              });
+            }
           }
         }
       }
@@ -2544,7 +2670,9 @@ export function processBiomePhaseEffects(
     // Shared Isengard Blasting-Fire satchels & Nazgûl Black Breath sweeps in Mordor and Isengard
     if (biomeId === 'lotr_isengard' || biomeId === 'lotr_mordor') {
       const blastSeekers = getLiving(state).filter(
-        (t) => (t.biomeState?.blastingFireCount ?? 0) < 2
+        (t) =>
+          (t.biomeState?.blastingFireCount ?? 0) < 2 &&
+          !(biomeId === 'lotr_isengard' && sys.isenDamBroken && t.location === 'field')
       );
       if (blastSeekers.length > 0 && rng() < (biomeId === 'lotr_isengard' ? 0.34 : 0.22)) {
         const finder = pick(blastSeekers, rng);
@@ -2773,6 +2901,47 @@ export function processBiomePhaseEffects(
               involvedIds: [raider.id],
             });
           }
+        } else {
+          // Once the Isen Dam breaks, the flooded Smelting Caverns (field) become a water-hazard zone:
+          // dousing Blasting-Fire and slowing wading tributes (-1.0 combat while inside flooded field).
+          const floodedFieldTributes = getLiving(state).filter((t) => t.location === 'field');
+          if (floodedFieldTributes.length > 0) {
+            const soakedBlastNames: string[] = [];
+            for (const ft of floodedFieldTributes) {
+              const ftbs = ensureTributeBiome(ft);
+              ftbs.floodedPitSlowTurns = 1;
+              if ((ftbs.blastingFireCount ?? 0) > 0) {
+                ftbs.blastingFireCount = 0;
+                soakedBlastNames.push(ft.name);
+              }
+            }
+            if (soakedBlastNames.length > 0) {
+              logs.push({
+                id: makeEntryId(),
+                category: 'hazard',
+                text: `FLOODED WAR-PITS: Churning Isen floodwater filling ${locLabel(state, 'field')} drenches and ruins Blasting-Fire carried by ${soakedBlastNames.join(', ')} while bogging down footing (-1.0 combat)!`,
+                involvedIds: floodedFieldTributes.map((t) => t.id),
+              });
+            } else if (rng() < 0.38) {
+              const wader = pick(floodedFieldTributes, rng);
+              if (wader.str + wader.dex < 5 && rng() < 0.45) {
+                wader.location = 'cornucopia';
+                logs.push({
+                  id: makeEntryId(),
+                  category: 'hazard',
+                  text: `FLOODED WAR-PITS: Waist-deep currents surging through ${locLabel(state, 'field')} sweep ${wader.name} off-balance and force ${wader.name} out toward the steps of ${locLabel(state, 'cornucopia')}!`,
+                  involvedIds: [wader.id],
+                });
+              } else {
+                logs.push({
+                  id: makeEntryId(),
+                  category: 'hazard',
+                  text: `FLOODED WAR-PITS: Navigating waist-deep icy river water and steam in ${locLabel(state, 'field')}, ${wader.name} struggles for steady footing (fire suppressed, -1.0 combat while inside the flooded caverns).`,
+                  involvedIds: [wader.id],
+                });
+              }
+            }
+          }
         }
 
         // 3) March of the Ents & Breaking the River Isen Dam!
@@ -2947,6 +3116,7 @@ export function processBiomePhaseEffects(
       if ((tbs.lotrLostOffPathTurns ?? 0) > 0) tbs.lotrLostOffPathTurns = (tbs.lotrLostOffPathTurns ?? 1) - 1;
       if ((tbs.lidlessEyeMarkedTurns ?? 0) > 0) tbs.lidlessEyeMarkedTurns = (tbs.lidlessEyeMarkedTurns ?? 1) - 1;
       if ((tbs.sarumanBewitchedTurns ?? 0) > 0) tbs.sarumanBewitchedTurns = (tbs.sarumanBewitchedTurns ?? 1) - 1;
+      if ((tbs.floodedPitSlowTurns ?? 0) > 0) tbs.floodedPitSlowTurns = (tbs.floodedPitSlowTurns ?? 1) - 1;
       if ((tbs.lotrBlackBreathTurns ?? 0) > 0) {
         tbs.lotrBlackBreathTurns = (tbs.lotrBlackBreathTurns ?? 1) - 1;
         addInsanity(t, 12);

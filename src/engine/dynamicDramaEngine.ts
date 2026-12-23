@@ -726,24 +726,31 @@ export function applyCompanionCombatHit(
   attacker: TributeState,
   isInstantKill: boolean,
   logs: LogEntry[],
-  woundDesc = 'gash'
+  woundDesc = 'gash',
+  attackerLabel?: string,
+  extraInvolvedIds?: string[]
 ): { died: boolean; downed: boolean } {
   if (!comp.active) return { died: true, downed: false };
   if (!comp.injuries) comp.injuries = [];
+
+  const atkName = attackerLabel ?? attacker.name;
+  const involved = Array.from(new Set([attacker.id, owner.id, ...(extraInvolvedIds ?? [])]));
 
   const willDieFromInjuryLimit = comp.injuries.length >= 1;
   if (isInstantKill || willDieFromInjuryLimit) {
     comp.active = false;
     comp.downed = false;
+    comp.status = 'dead';
+    comp.departedReason = `Killed in combat by ${atkName}`;
     syncLegacyBondedCompanion(owner);
     recordBadDeedCommitted(attacker, `Killed ${owner.name}'s companion ${comp.name}`);
     logs.push({
       id: nextId('log'),
       category: 'combat',
       text: isInstantKill
-        ? `${attacker.name} strikes down ${owner.name}'s loyal ${comp.species} ${comp.name}, killing it on the spot!`
-        : `${attacker.name} inflicts a second critical wound on ${owner.name}'s ${comp.species} ${comp.name}—overwhelmed by its injuries, ${comp.name} collapses and dies!`,
-      involvedIds: [attacker.id, owner.id],
+        ? `${atkName} strikes down ${owner.name}'s loyal ${comp.species} ${comp.name}, killing it on the spot!`
+        : `${atkName} inflicts a second critical wound on ${owner.name}'s ${comp.species} ${comp.name}—overwhelmed by its injuries, ${comp.name} collapses and dies!`,
+      involvedIds: involved,
     });
     return { died: true, downed: false };
   }
@@ -756,7 +763,7 @@ export function applyCompanionCombatHit(
     halfDaysUnbandaged: 0,
     daysRemaining: getWoundDuration(4), // heals at the same rate as a 4-STR tribute
     causedById: attacker.id,
-    causedByName: attacker.name,
+    causedByName: atkName,
   });
 
   // Chance to be downed in combat (triggering post-combat spare/execute decision)
@@ -766,9 +773,9 @@ export function applyCompanionCombatHit(
     id: nextId('log'),
     category: 'combat',
     text: downed
-      ? `${attacker.name} slams into ${owner.name}'s ${comp.species} ${comp.name}, leaving it critically wounded and downed on the battlefield!`
-      : `${attacker.name} lands a harsh blow on ${owner.name}'s ${comp.species} ${comp.name}, leaving it wounded as it snarls and keeps fighting!`,
-    involvedIds: [attacker.id, owner.id],
+      ? `${atkName} slams into ${owner.name}'s ${comp.species} ${comp.name}, leaving it critically wounded and downed on the battlefield!`
+      : `${atkName} lands a harsh blow on ${owner.name}'s ${comp.species} ${comp.name}, leaving it wounded as it snarls and keeps fighting!`,
+    involvedIds: involved,
   });
   return { died: false, downed };
 }
@@ -801,6 +808,8 @@ export function resolveDownedCompanionSpareDecision(
     });
   } else {
     comp.active = false;
+    comp.status = 'dead';
+    comp.departedReason = `Executed by ${winner.name}`;
     syncLegacyBondedCompanion(owner);
     recordBadDeedCommitted(winner, `Executed downed companion ${comp.name}`);
     logs.push({
@@ -848,7 +857,21 @@ export function handleOrphanedCompanionsAfterOwnerDeath(
         )
     );
 
-  for (const comp of activeComps) {
+  const seenCompIds = new Set<string>();
+  const uniqueActiveComps = activeComps.filter((c) => {
+    if (!c || !c.active || c.orphanedHandled) return false;
+    if (seenCompIds.has(c.id)) return false;
+    seenCompIds.add(c.id);
+    return true;
+  });
+
+  // Clear owner's companion slots upfront so nested hooks cannot process them twice
+  deadOwner.bondedCompanions = [];
+  deadOwner.bondedCompanion = null;
+
+  if (!state.companionHistory) state.companionHistory = {};
+
+  for (const comp of uniqueActiveComps) {
     comp.downed = false;
     const pickedAlly =
       eligibleAllies.length > 0
@@ -871,27 +894,58 @@ export function handleOrphanedCompanionsAfterOwnerDeath(
 
     if (pickedAlly && rollChance(rebondChance)) {
       if (!pickedAlly.bondedCompanions) pickedAlly.bondedCompanions = [];
-      pickedAlly.bondedCompanions.push(comp);
+      comp.ownerId = pickedAlly.id;
+      comp.status = 'active';
+      if (!pickedAlly.bondedCompanions.some((existing) => existing.id === comp.id)) {
+        pickedAlly.bondedCompanions.push(comp);
+      }
       syncLegacyBondedCompanion(pickedAlly);
-      logs.push({
-        id: nextId('log'),
-        category: 'wildlife',
-        text: `After ${deadOwner.name}'s death, ${deadOwner.name}'s loyal ${comp.species} ${comp.name} stays close to fallen owner's ally ${pickedAlly.name} and bonds with ${getPronouns(pickedAlly).obj}.`,
-        involvedIds: [deadOwner.id, pickedAlly.id],
-      });
+      const rebondText = `After ${deadOwner.name}'s death, ${deadOwner.name}'s loyal ${comp.species} ${comp.name} stays close to fallen owner's ally ${pickedAlly.name} and bonds with ${getPronouns(pickedAlly).obj}.`;
+      if (!logs.some((e) => e.text === rebondText)) {
+        logs.push({
+          id: nextId('log'),
+          category: 'wildlife',
+          text: rebondText,
+          involvedIds: [deadOwner.id, pickedAlly.id],
+        });
+      }
     } else {
       comp.active = false;
-      logs.push({
-        id: nextId('log'),
-        category: 'wildlife',
-        text: `Grieving the loss of ${deadOwner.name}, ${comp.name} the ${comp.species} lingers briefly before vanishing back into the wilderness.`,
-        involvedIds: [deadOwner.id],
-      });
+      comp.orphanedHandled = true;
+      comp.status = 'departed';
+      comp.departedReason = `Vanished into the wilderness after ${deadOwner.name}'s death`;
+      state.companionHistory[comp.id] = {
+        id: comp.id,
+        name: comp.name,
+        species: comp.species,
+        ownerId: deadOwner.id,
+        ownerName: deadOwner.name,
+        ownerColor: deadOwner.nameColor,
+        active: false,
+        status: 'departed',
+        departedReason: comp.departedReason,
+        injuries: (comp.injuries ?? []).map((inj) =>
+          inj.kind === 'infection'
+            ? 'infected wound'
+            : `${inj.woundType ?? 'wound'}${inj.isBandaged ? ' (bandaged)' : ''}`
+        ),
+        nightsUnfed: comp.nightsUnfed ?? 0,
+        needsFood: comp.needsFood !== false,
+        combatScore: getCompanionCombatScore(comp),
+        bandagedTrustBonus: comp.bandagedTrustBonus ?? 0,
+        warnedAmbushes: comp.warnedAmbushes ?? 0,
+      };
+      const leaveText = `Grieving the loss of ${deadOwner.name}, ${comp.name} the ${comp.species} lingers briefly before vanishing back into the wilderness.`;
+      if (!logs.some((e) => e.text === leaveText)) {
+        logs.push({
+          id: nextId('log'),
+          category: 'wildlife',
+          text: leaveText,
+          involvedIds: [deadOwner.id],
+        });
+      }
     }
   }
-
-  deadOwner.bondedCompanions = [];
-  deadOwner.bondedCompanion = null;
 }
 
 /**
@@ -1038,6 +1092,8 @@ export function processCompanionsHalfDayAndNight(
       // Companion dies upon reaching 2 critical injuries!
       if (comp.injuries.length >= 2) {
         comp.active = false;
+        comp.status = 'dead';
+        comp.departedReason = 'Succumbed to severe injuries and infection';
         pushToLoc(owner.location, {
           id: nextId('log'),
           category: 'medical',
@@ -1084,6 +1140,8 @@ export function processCompanionsHalfDayAndNight(
           );
           if (leaveChance > 0 && rollChance(leaveChance)) {
             comp.active = false;
+            comp.status = 'departed';
+            comp.departedReason = `Left to hunt in the wild after ${comp.nightsUnfed} unfed nights`;
             pushToLoc(owner.location, {
               id: nextId('log'),
               category: 'wildlife',
@@ -1990,6 +2048,8 @@ export function runDynamicDramaPhaseEvents(
           downed: false,
           warnedAmbushes: 0,
           savedOwnerOnce: false,
+          ownerId: actor.id,
+          status: 'active',
         };
         if (!actor.bondedCompanions) actor.bondedCompanions = [];
         actor.bondedCompanions.push(newComp);

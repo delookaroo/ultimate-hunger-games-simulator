@@ -147,7 +147,7 @@ export const MIDDLE_EARTH_BIOMES: BuiltMegaBiome[] = [
       field: { label: 'Pelennor Battlefield', narrative: 'the Pelennor Fields', desc: 'Siege towers & oliphaunt tracks', icon: 'wheat', slug: 'pelennor_fields' },
       lake: { label: 'Osgiliath Crossing', narrative: 'Osgiliath River Ruins', desc: 'Shattered stone bridges over the Anduin', icon: 'waves', slug: 'osgiliath' },
     },
-    randomEncounterMultiplier: 1.60, predatorEncounterWeightMultiplier: 1.65,
+    randomEncounterMultiplier: 1.38, predatorEncounterWeightMultiplier: 1.38,
     huntingGame: { large: ['riderless war-steed', 'war-steeds', 'a'], small: ['ruin rabbit', 'rabbits', 'a'], bird: ['citadel falcon', 'falcons', 'a'] },
     wildlife: {
       snake: { name: 'Anduin river-viper', plural: 'river-vipers', venomName: 'mire venom' },
@@ -439,7 +439,7 @@ export const MIDDLE_EARTH_BIOMES: BuiltMegaBiome[] = [
       field: { label: 'Ravenhill & Dale Ruins', narrative: 'Ravenhill & Dale', desc: 'Scorched ruins & icy crags', icon: 'mountain', slug: 'ravenhill' },
       lake: { label: 'Running River Cascades', narrative: 'the Running River', desc: 'Frozen cascade plunging from the Gate', icon: 'waves', slug: 'running_river' },
     },
-    randomEncounterMultiplier: 1.12, predatorEncounterWeightMultiplier: 1.15,
+    randomEncounterMultiplier: 1.22, predatorEncounterWeightMultiplier: 1.22,
     huntingGame: { large: ['mountain ram', 'rams', 'a'], small: ['snow hare', 'hares', 'a'], bird: ['Erebor thrush', 'thrushes', 'a'] },
     wildlife: {
       snake: { name: 'gold-hoard viper', plural: 'hoard vipers', venomName: 'dragon-sickness venom' },
@@ -537,7 +537,7 @@ export const MIDDLE_EARTH_BIOMES: BuiltMegaBiome[] = [
       field: { label: 'Belltower & Windlance Roofs', narrative: 'the Belltower Roofs', desc: 'Frost-slicked gables & dwarven Windlance', icon: 'mountain', slug: 'belltower' },
       lake: { label: 'Frozen Long Lake Piers', narrative: 'Long Lake Piers', desc: 'Icy black water & anchored barges', icon: 'waves', slug: 'long_lake' },
     },
-    randomEncounterMultiplier: 0.92, predatorEncounterWeightMultiplier: 0.90,
+    randomEncounterMultiplier: 1.05, predatorEncounterWeightMultiplier: 1.05,
     huntingGame: { large: ['Long Lake elk', 'elk', 'a'], small: ['lake trout', 'trout', 'a'], bird: ['marsh goose', 'geese', 'a'] },
     wildlife: {
       snake: { name: 'pier water-adder', plural: 'water-adders', venomName: 'marsh venom' },

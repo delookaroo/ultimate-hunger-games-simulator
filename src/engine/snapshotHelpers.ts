@@ -1,6 +1,8 @@
 import {
   ARMORS,
   BiomeUniqueItemBadge,
+  BondedCompanionState,
+  CompanionSnapshot,
   CriticalInjury,
   EngineState,
   LogEntry,
@@ -10,7 +12,7 @@ import {
   TributeState,
   WEAPONS,
 } from './types';
-import { getActiveCompanions } from './dynamicDramaEngine';
+import { getActiveCompanions, getCompanionCombatScore } from './dynamicDramaEngine';
 import {
   TRIBUTE_COLOR_PALETTE,
   normalizeTributeColor,
@@ -686,6 +688,7 @@ export function buildSingleTributeSnapshot(
       const activeComps = getActiveCompanions(t);
       if (activeComps.length === 0) return undefined;
       return activeComps.map((c) => ({
+        id: c.id,
         name: c.name,
         species: c.species,
         injuries: (c.injuries ?? []).map((inj) =>
@@ -695,6 +698,10 @@ export function buildSingleTributeSnapshot(
         ),
         nightsUnfed: c.nightsUnfed ?? 0,
         needsFood: c.needsFood !== false,
+        combatScore: getCompanionCombatScore(c),
+        bandagedTrustBonus: c.bandagedTrustBonus ?? 0,
+        warnedAmbushes: c.warnedAmbushes ?? 0,
+        biomeTraits: getCompanionBiomeTraits(state, c),
       }));
     })(),
     bondedCompanionName: (() => {
@@ -980,6 +987,14 @@ export function enrichLogEntryAtPush(state: EngineState, entry: LogEntry): void 
   entry.tributeColorAtMessage = colorMap;
   entry.pointInTimeSnapshots = snapMap;
 
+  // Detect any animal companions appearing in this log entry so they get their own companion card
+  if (entry.text && !isVictorMessage && entry.category !== 'weather' && entry.category !== 'system') {
+    const detectedCompanions = detectInvolvedCompanionsForEntry(state, entry, colorMap);
+    if (detectedCompanions.length > 0) {
+      entry.involvedCompanions = detectedCompanions;
+    }
+  }
+
   // Compute partyGroups for multi-party interactions where at least one side is a team (2+ teammates)
   if (!entry.partyGroups && explicitIds.length >= 3) {
     const activePartyIds = explicitIds.filter((tid) => {
@@ -1032,6 +1047,239 @@ export function enrichLogEntryAtPush(state: EngineState, entry: LogEntry): void 
       }
     }
   }
+}
+
+export function getCompanionBiomeTraits(
+  state: EngineState,
+  comp: {
+    species: string;
+    needsFood?: boolean;
+    bandagedTrustBonus?: number;
+    warnedAmbushes?: number;
+  }
+): { label: string; detail: string }[] {
+  const traits: { label: string; detail: string }[] = [];
+  const sp = comp.species.toLowerCase();
+
+  if (comp.needsFood === false) {
+    if (sp.includes('clockwork')) {
+      traits.push({
+        label: 'Clockwork Construct',
+        detail: 'Requires no food and inflicts arc-shock burns in combat.',
+      });
+    } else {
+      traits.push({
+        label: 'Synthetic Recon Unit',
+        detail: 'Requires no food, immune to starvation, and deals shock burns in combat.',
+      });
+    }
+  } else if (sp.includes('snow fox')) {
+    traits.push({
+      label: 'Arctic Scout',
+      detail: 'Native tundra coat; tracks ambushes and hunts through bitter cold.',
+    });
+  } else if (sp.includes('fennec')) {
+    traits.push({
+      label: 'Desert Listener',
+      detail: 'Keen desert hearing spots flanking threats across open dunes.',
+    });
+  } else if (sp.includes('macaw')) {
+    traits.push({
+      label: 'Canopy Spotter',
+      detail: 'Scouts high foliage and dives at enemies during chaotic skirmishes.',
+    });
+  } else if (sp.includes('shiba')) {
+    traits.push({
+      label: 'Tokyo Loyal Hound',
+      detail: 'Fiercely devoted street companion navigating rubble and kaiju fallout.',
+    });
+  } else if (sp.includes('salamander')) {
+    traits.push({
+      label: 'Ember-Scaled',
+      detail: 'Heat-adapted volcanic companion unfazed by ash and scorched ground.',
+    });
+  } else if (sp.includes('cave bat')) {
+    traits.push({
+      label: 'Cavern Echolocation',
+      detail: 'Navigates pitch-dark crystal tunnels and warns of lurking foes.',
+    });
+  } else if (sp.includes('heron')) {
+    traits.push({
+      label: 'Marsh Stalker',
+      detail: 'Wades silently through murky waters and strikes swiftly with its spear-beak.',
+    });
+  } else if (sp.includes('mearas') || sp.includes('warhorse') || sp.includes('steed') || sp.includes('horse')) {
+    traits.push({
+      label: 'Swift Steed',
+      detail: 'Battle-trained mount boosting pursuit speed, charge momentum, and open-plain travel.',
+    });
+  } else if (sp.includes('pony')) {
+    traits.push({
+      label: 'Sturdy Shire Pony',
+      detail: 'Sure-footed trail companion carrying extra provisions and steadying camp morale.',
+    });
+  } else if (sp.includes('eagle') || sp.includes('hawk') || sp.includes('falcon')) {
+    traits.push({
+      label: 'Aerial Scout',
+      detail: 'Circles high overhead to spot ambushes early and harry foes from above.',
+    });
+  } else if (sp.includes('raven') || sp.includes('thrush')) {
+    traits.push({
+      label: 'Keen Messenger',
+      detail: 'Sharp-eyed mountain bird that spies hidden paths, weak points, and incoming threats.',
+    });
+  } else if (sp.includes('stag') || sp.includes('elk') || sp.includes('hart')) {
+    traits.push({
+      label: 'Woodland Guardian',
+      detail: 'Swift forest charger that guides its bond-mate through dense thickets.',
+    });
+  } else if (sp.includes('owl')) {
+    traits.push({
+      label: 'Nocturnal Sentinel',
+      detail: 'Silent night-watch lookout that detects prowlers in darkness.',
+    });
+  } else if (sp.includes('wolf') || sp.includes('dire')) {
+    traits.push({
+      label: 'Pack Hunter',
+      detail: 'Relentless tracker that coordinates flanking strikes and hunts game efficiently.',
+    });
+  } else if (sp.includes('bear') || sp.includes('boar')) {
+    traits.push({
+      label: 'Heavy Bruiser',
+      detail: 'Thick-hided powerhouse capable of shrugging off glances and breaking enemy formations.',
+    });
+  }
+
+  if ((comp.bandagedTrustBonus ?? 0) > 0) {
+    traits.push({
+      label: 'Deepened Trust',
+      detail: `Tended wounds (${comp.bandagedTrustBonus}×) strongly reduce unfed abandonment odds.`,
+    });
+  }
+  if ((comp.warnedAmbushes ?? 0) > 0) {
+    traits.push({
+      label: 'Vigilant Lookout',
+      detail: `Warned owner of ${comp.warnedAmbushes} ambush${comp.warnedAmbushes === 1 ? '' : 'es'}.`,
+    });
+  }
+  if (state.config.arenaThemeId === 'arctic_station' && comp.needsFood !== false) {
+    traits.push({
+      label: 'Polar Instinct',
+      detail: 'Remains fiercely loyal to its human handler inside Outpost 31.',
+    });
+  }
+  return traits;
+}
+
+export function buildCompanionSnapshot(
+  state: EngineState,
+  comp: BondedCompanionState,
+  owner: TributeState | undefined,
+  colorOverride?: string
+): CompanionSnapshot {
+  const ownerId = owner?.id ?? comp.ownerId ?? '';
+  const ownerName = owner?.name ?? 'Unknown';
+  const ownerColor =
+    colorOverride ??
+    (ownerId && state.tributes[ownerId]
+      ? getLiveTributeColor(state, ownerId)
+      : owner?.nameColor);
+  const status: 'active' | 'dead' | 'departed' = comp.active
+    ? 'active'
+    : comp.status ?? 'departed';
+  return {
+    id: comp.id,
+    name: comp.name,
+    species: comp.species,
+    ownerId,
+    ownerName,
+    ownerColor,
+    active: Boolean(comp.active),
+    downed: Boolean(comp.downed),
+    status,
+    departedReason: comp.departedReason,
+    injuries: (comp.injuries ?? []).map((inj) =>
+      inj.kind === 'infection'
+        ? 'infected wound'
+        : `${inj.woundType ?? 'wound'}${inj.isBandaged ? ' (bandaged)' : ''}`
+    ),
+    nightsUnfed: comp.nightsUnfed ?? 0,
+    needsFood: comp.needsFood !== false,
+    combatScore: getCompanionCombatScore(comp),
+    bandagedTrustBonus: comp.bandagedTrustBonus ?? 0,
+    warnedAmbushes: comp.warnedAmbushes ?? 0,
+    biomeTraits: getCompanionBiomeTraits(state, comp),
+  };
+}
+
+function detectInvolvedCompanionsForEntry(
+  state: EngineState,
+  entry: LogEntry,
+  colorMap: Record<string, string>
+): CompanionSnapshot[] {
+  const text = entry.text;
+  if (!text) return [];
+  const results: CompanionSnapshot[] = [];
+  const seenCompIds = new Set<string>();
+
+  const matchesCompanionInText = (
+    compName: string,
+    species: string,
+    ownerName: string,
+    ownerId: string
+  ): boolean => {
+    if (!compName) return false;
+    const nameRe = new RegExp(`(?<![A-Za-z0-9])${escapeRegex(compName)}(?![A-Za-z0-9])`);
+    if (!nameRe.test(text)) return false;
+    const lowerText = text.toLowerCase();
+    const speciesHit = Boolean(species && lowerText.includes(species.toLowerCase()));
+    const ownerHit =
+      Boolean(entry.involvedIds?.includes(ownerId)) ||
+      Boolean(ownerName && text.includes(ownerName));
+    // Require either species phrase or owner involvement so common words never false-trigger
+    return speciesHit || ownerHit;
+  };
+
+  // 1. Scan companions attached to tributes (active or recently deactivated on the tribute)
+  for (const tid of state.tributeOrder) {
+    const owner = state.tributes[tid];
+    if (!owner) continue;
+    const list: BondedCompanionState[] = [
+      ...(owner.bondedCompanions ?? []),
+      ...(owner.bondedCompanion ? [owner.bondedCompanion] : []),
+    ];
+    for (const comp of list) {
+      if (!comp || seenCompIds.has(comp.id)) continue;
+      if (matchesCompanionInText(comp.name, comp.species, owner.name, owner.id)) {
+        seenCompIds.add(comp.id);
+        const ownerColor = colorMap[owner.id] ?? getLiveTributeColor(state, owner.id);
+        results.push(buildCompanionSnapshot(state, comp, owner, ownerColor));
+      }
+    }
+  }
+
+  // 2. Scan departed/historical companions (e.g. just vanished after owner's death)
+  if (state.companionHistory) {
+    for (const hist of Object.values(state.companionHistory)) {
+      if (!hist || seenCompIds.has(hist.id)) continue;
+      if (matchesCompanionInText(hist.name, hist.species, hist.ownerName, hist.ownerId)) {
+        seenCompIds.add(hist.id);
+        const ownerColor =
+          colorMap[hist.ownerId] ??
+          hist.ownerColor ??
+          (state.tributes[hist.ownerId]
+            ? getLiveTributeColor(state, hist.ownerId)
+            : undefined);
+        results.push({
+          ...hist,
+          ownerColor,
+          biomeTraits: hist.biomeTraits ?? getCompanionBiomeTraits(state, hist),
+        });
+      }
+    }
+  }
+
+  return results;
 }
 
 /**

@@ -5,6 +5,7 @@ import {
   Flame,
   Heart,
   Package,
+  PawPrint,
   Shield,
   Skull,
   Sparkles,
@@ -13,7 +14,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { LOCATION_NAMES, TributeSnapshot } from '../engine/types';
+import { CompanionSnapshot, LOCATION_NAMES, TributeSnapshot } from '../engine/types';
 import { POWER_MECHANIC_META, PowerMechanicId } from '../engine/specialBiomeSystems';
 import { DRAGON_MECHANIC_META, DragonMechanicId } from '../engine/dragonRiderSystem';
 import { MonsterElementIcon, getElementVisual } from './MonsterAndKaijuIcons';
@@ -24,15 +25,230 @@ import {
 import { formatEvolvingTraitLabel } from '../engine/dynamicDramaEngine';
 import { TributeAvatar } from './TributeAvatar';
 
-interface TributeInspectorModalProps {
-  tribute: TributeSnapshot | null;
-  onClose: () => void;
-  onSpotlight?: (tributeId: string) => void;
+function escapeNameRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribute }) => {
+interface TributeInspectorModalProps {
+  tribute: TributeSnapshot | null;
+  roster?: TributeSnapshot[];
+  onClose: () => void;
+  onSpotlight?: (tributeId: string) => void;
+  onInspectTribute?: (tributeId: string) => void;
+  onInspectCompanion?: (companion: CompanionSnapshot) => void;
+}
+
+export const TributeCardBody: React.FC<{
+  tribute: TributeSnapshot;
+  roster?: TributeSnapshot[];
+  onInspectTribute?: (tributeId: string) => void;
+  onInspectCompanion?: (companion: CompanionSnapshot) => void;
+}> = ({ tribute, roster, onInspectTribute, onInspectCompanion }) => {
   const totalFood = Math.round((tribute.treatedFood + tribute.untreatedFood) * 10) / 10;
   const totalWater = Math.round((tribute.treatedWater + tribute.untreatedWater) * 10) / 10;
+  const ownerColor = tribute.teamColor ?? tribute.nameColor ?? '#38BDF8';
+
+  const rosterByName = React.useMemo(() => {
+    const map = new Map<string, TributeSnapshot>();
+    for (const r of roster ?? []) {
+      if (r.name && !map.has(r.name)) map.set(r.name, r);
+    }
+    return map;
+  }, [roster]);
+
+  const companionByName = React.useMemo(() => {
+    const map = new Map<string, CompanionSnapshot>();
+    const allSources = roster && roster.length > 0 ? roster : [tribute];
+    for (const owner of allSources) {
+      const oColor = owner.teamColor ?? owner.nameColor ?? '#10B981';
+      for (const comp of owner.bondedCompanions ?? []) {
+        if (!comp.name || map.has(comp.name)) continue;
+        map.set(comp.name, {
+          id: comp.id ?? `comp_${owner.id}_${comp.name}`,
+          name: comp.name,
+          species: comp.species,
+          ownerId: owner.id,
+          ownerName: owner.name,
+          ownerColor: oColor,
+          active: true,
+          downed: comp.downed,
+          status: 'active',
+          injuries: comp.injuries ?? [],
+          nightsUnfed: comp.nightsUnfed ?? 0,
+          needsFood: comp.needsFood !== false,
+          combatScore: comp.combatScore ?? ((comp.injuries?.length ?? 0) > 0 ? 3 : 4),
+          bandagedTrustBonus: comp.bandagedTrustBonus,
+          warnedAmbushes: comp.warnedAmbushes,
+          biomeTraits: comp.biomeTraits,
+        });
+      }
+    }
+    return map;
+  }, [roster, tribute]);
+
+  const buildCompanionFromTribute = (
+    comp: NonNullable<TributeSnapshot['bondedCompanions']>[number]
+  ): CompanionSnapshot => ({
+    id: comp.id ?? `comp_${tribute.id}_${comp.name}`,
+    name: comp.name,
+    species: comp.species,
+    ownerId: tribute.id,
+    ownerName: tribute.name,
+    ownerColor,
+    active: true,
+    downed: comp.downed,
+    status: 'active',
+    injuries: comp.injuries ?? [],
+    nightsUnfed: comp.nightsUnfed ?? 0,
+    needsFood: comp.needsFood !== false,
+    combatScore: comp.combatScore ?? ((comp.injuries?.length ?? 0) > 0 ? 3 : 4),
+    bandagedTrustBonus: comp.bandagedTrustBonus,
+    warnedAmbushes: comp.warnedAmbushes,
+    biomeTraits: comp.biomeTraits,
+  });
+
+  const renderTributeLink = (
+    name: string,
+    explicitId?: string,
+    fallbackClassName = 'text-[#F8FAFC] font-medium'
+  ): React.ReactNode => {
+    const trimmed = name.trim();
+    if (!trimmed) return name;
+    const found =
+      (explicitId ? roster?.find((r) => r.id === explicitId) : undefined) ??
+      rosterByName.get(trimmed);
+    if (found && onInspectTribute && found.id !== tribute.id) {
+      const col = found.teamColor ?? found.nameColor;
+      return (
+        <button
+          type="button"
+          onClick={() => onInspectTribute(found.id)}
+          style={col ? { color: col } : undefined}
+          title={`Open ${found.name}'s tribute card`}
+          className="inline font-semibold hover:underline cursor-pointer align-baseline"
+        >
+          {trimmed}
+        </button>
+      );
+    }
+    const foundComp = companionByName.get(trimmed);
+    if (foundComp && onInspectCompanion) {
+      return (
+        <button
+          type="button"
+          onClick={() => onInspectCompanion(foundComp)}
+          style={foundComp.ownerColor ? { color: foundComp.ownerColor } : undefined}
+          title={`Open ${foundComp.name}'s companion card`}
+          className="inline-flex items-center gap-0.5 font-semibold hover:underline cursor-pointer align-baseline"
+        >
+          <PawPrint className="w-2.5 h-2.5 shrink-0" />
+          <span>{trimmed}</span>
+        </button>
+      );
+    }
+    return <span className={fallbackClassName}>{trimmed}</span>;
+  };
+
+  const renderLinkedList = (
+    names: string[],
+    fallbackClassName = 'text-[#CBD5E1]'
+  ): React.ReactNode => (
+    <>
+      {names.map((n, idx) => (
+        <React.Fragment key={`${n}_${idx}`}>
+          {idx > 0 && ', '}
+          {renderTributeLink(n, undefined, fallbackClassName)}
+        </React.Fragment>
+      ))}
+    </>
+  );
+
+  const renderLinkedText = (text: string): React.ReactNode => {
+    if (!text || (!onInspectTribute && !onInspectCompanion)) return text;
+    const tokens: { name: string; kind: 'tribute' | 'companion'; id: string }[] = [];
+    const seen = new Set<string>();
+    for (const r of roster ?? []) {
+      if (r.name && r.name.length >= 2 && !seen.has(r.name)) {
+        seen.add(r.name);
+        tokens.push({ name: r.name, kind: 'tribute', id: r.id });
+      }
+    }
+    for (const [cName, comp] of companionByName.entries()) {
+      if (cName.length >= 2 && !seen.has(cName)) {
+        seen.add(cName);
+        tokens.push({ name: cName, kind: 'companion', id: comp.id });
+      }
+    }
+    if (tokens.length === 0) return text;
+    tokens.sort((a, b) => b.name.length - a.name.length);
+    const byName = new Map(tokens.map((tk) => [tk.name, tk]));
+    const pattern = tokens.map((tk) => escapeNameRegex(tk.name)).join('|');
+    const re = new RegExp(`(?<![A-Za-z0-9_])(${pattern})(?![A-Za-z0-9_])`, 'g');
+    const nodes: React.ReactNode[] = [];
+    let lastIdx = 0;
+    let match: RegExpExecArray | null;
+    let keyIdx = 0;
+    while ((match = re.exec(text)) !== null) {
+      const start = match.index;
+      const matchedName = match[1];
+      const end = start + matchedName.length;
+      const tok = byName.get(matchedName);
+      if (matchedName.toLowerCase() === 'victor') {
+        const before = text.slice(Math.max(0, start - 20), start);
+        const after = text.slice(end, Math.min(text.length, end + 20));
+        if (
+          /(?:the|sole|joint|co-?|returning|fellow|former|past|crowned|a|new)\s+$/i.test(before) ||
+          /^\s+(?:of|quell|from|crowned)\b/i.test(after)
+        ) {
+          continue;
+        }
+      }
+      if (start > lastIdx) nodes.push(text.slice(lastIdx, start));
+      if (tok?.kind === 'tribute' && onInspectTribute) {
+        const found = rosterByName.get(matchedName);
+        if (found && found.id !== tribute.id) {
+          const col = found.teamColor ?? found.nameColor;
+          nodes.push(
+            <button
+              key={`tl-${keyIdx++}-${found.id}`}
+              type="button"
+              onClick={() => onInspectTribute(found.id)}
+              style={col ? { color: col } : undefined}
+              title={`Open ${found.name}'s tribute card`}
+              className="inline font-semibold hover:underline cursor-pointer align-baseline"
+            >
+              {matchedName}
+            </button>
+          );
+        } else {
+          nodes.push(matchedName);
+        }
+      } else if (tok?.kind === 'companion' && onInspectCompanion) {
+        const comp = companionByName.get(matchedName);
+        if (comp) {
+          nodes.push(
+            <button
+              key={`cl-${keyIdx++}-${comp.id}`}
+              type="button"
+              onClick={() => onInspectCompanion(comp)}
+              style={comp.ownerColor ? { color: comp.ownerColor } : undefined}
+              title={`Open ${comp.name}'s companion card`}
+              className="inline font-semibold hover:underline cursor-pointer align-baseline"
+            >
+              {matchedName}
+            </button>
+          );
+        } else {
+          nodes.push(matchedName);
+        }
+      } else {
+        nodes.push(matchedName);
+      }
+      lastIdx = end;
+    }
+    if (lastIdx < text.length) nodes.push(text.slice(lastIdx));
+    return <>{nodes}</>;
+  };
 
   const statRows: { label: string; current: number; base: number }[] = [
     { label: 'STR', current: tribute.str, base: tribute.initialStr },
@@ -70,7 +286,7 @@ export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribut
               <Skull className="w-4 h-4 text-[#F87171] shrink-0 mt-0.5" />
               <div>
                 <span className="font-semibold text-[#F8FAFC]">Cause of Death: </span>
-                {tribute.causeOfDeath}
+                {renderLinkedText(tribute.causeOfDeath)}
               </div>
             </div>
           )}
@@ -166,16 +382,20 @@ export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribut
               <div className="p-2.5 rounded bg-[#0F1419] border border-[#2A3441] text-xs space-y-1">
                 <div className="text-[#CBD5E1]">
                   <span className="font-semibold text-[#F8FAFC]">How Assimilated: </span>
-                  {tribute.thingAssimilatedHow ?? 'Infiltrated Outpost 31 before lockdown'}
-                  {tribute.thingAssimilatedByName
-                    ? ` (by ${tribute.thingAssimilatedByName})`
-                    : ''}
+                  {renderLinkedText(
+                    tribute.thingAssimilatedHow ?? 'Infiltrated Outpost 31 before lockdown'
+                  )}
+                  {tribute.thingAssimilatedByName ? (
+                    <> (by {renderTributeLink(tribute.thingAssimilatedByName)})</>
+                  ) : null}
                 </div>
                 {tribute.thingExposed && (
                   <div className="text-[#FCA5A5]">
                     <span className="font-semibold text-[#F8FAFC]">Exposed: </span>
                     {tribute.thingExposedWhen ?? 'During simulation'}
-                    {tribute.thingExposedHow ? ` — ${tribute.thingExposedHow}` : ''}
+                    {tribute.thingExposedHow ? (
+                      <> — {renderLinkedText(tribute.thingExposedHow)}</>
+                    ) : null}
                   </div>
                 )}
               </div>
@@ -528,16 +748,14 @@ export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribut
                   {tribute.archNemesisName && (
                     <div className="text-[#FCA5A5]">
                       <span className="font-semibold text-[#F87171]">Arch-Nemesis:</span>{' '}
-                      <span className="text-[#F8FAFC] font-medium">{tribute.archNemesisName}</span>{' '}
+                      {renderTributeLink(tribute.archNemesisName)}{' '}
                       <span className="text-[#94A3B8]">(+1.5 rematch ferocity)</span>
                     </div>
                   )}
                   {tribute.discoveredWeaknessTargetName && (
                     <div className="text-[#7DD3FC]">
                       <span className="font-semibold text-[#38BDF8]">Contingency File:</span>{' '}
-                      <span className="text-[#F8FAFC] font-medium">
-                        {tribute.discoveredWeaknessTargetName}
-                      </span>{' '}
+                      {renderTributeLink(tribute.discoveredWeaknessTargetName)}{' '}
                       <span className="text-[#CBD5E1]">
                         ({tribute.discoveredWeaknessLabel ?? 'secret weakness'} · +3.5 counter)
                       </span>
@@ -610,18 +828,31 @@ export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribut
                             Vehicle Crew ({tribute.haloVehicleCrew.length}/{tribute.haloVehicleMaxCrew})
                           </span>
                           <div className="flex flex-wrap gap-1.5">
-                            {tribute.haloVehicleCrew.map((member) => (
-                              <span
-                                key={member.id}
-                                className={`text-xs px-1.5 py-0.5 rounded border ${
-                                  member.isSelf
-                                    ? 'bg-[#38BDF8]/15 border-[#38BDF8]/50 text-[#E0F2FE] font-semibold'
-                                    : 'bg-[#0F172A]/80 border-[#334155] text-[#CBD5E1]'
-                                }`}
-                              >
-                                {member.name} — {member.role}
-                              </span>
-                            ))}
+                            {tribute.haloVehicleCrew.map((member) => {
+                              const canClick = !member.isSelf && Boolean(onInspectTribute);
+                              return canClick ? (
+                                <button
+                                  key={member.id}
+                                  type="button"
+                                  onClick={() => onInspectTribute?.(member.id)}
+                                  title={`Open ${member.name}'s tribute card`}
+                                  className="text-xs px-1.5 py-0.5 rounded border bg-[#0F172A]/80 border-[#334155] text-[#CBD5E1] hover:border-[#38BDF8]/60 hover:text-[#F8FAFC] transition-colors cursor-pointer"
+                                >
+                                  {member.name} — {member.role}
+                                </button>
+                              ) : (
+                                <span
+                                  key={member.id}
+                                  className={`text-xs px-1.5 py-0.5 rounded border ${
+                                    member.isSelf
+                                      ? 'bg-[#38BDF8]/15 border-[#38BDF8]/50 text-[#E0F2FE] font-semibold'
+                                      : 'bg-[#0F172A]/80 border-[#334155] text-[#CBD5E1]'
+                                  }`}
+                                >
+                                  {member.name} — {member.role}
+                                </span>
+                              );
+                            })}
                           </div>
                         </div>
                       )}
@@ -741,7 +972,7 @@ export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribut
                       )}
                       {inj.causedByName && (
                         <span className="ml-2 text-[#94A3B8]">
-                          · Inflicted by {inj.causedByName}
+                          · Inflicted by {renderLinkedText(inj.causedByName)}
                         </span>
                       )}
                     </div>
@@ -767,14 +998,18 @@ export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribut
                 <div className="flex justify-between gap-2">
                   <span className="text-[#94A3B8]">Alliance</span>
                   <span className="text-[#F8FAFC] text-right">
-                    {tribute.teamLeaderName ? `Team ${tribute.teamLeaderName}` : 'Solo'}
+                    {tribute.teamLeaderName ? (
+                      <>Team {renderTributeLink(tribute.teamLeaderName)}</>
+                    ) : (
+                      'Solo'
+                    )}
                   </span>
                 </div>
                 {tribute.currentAllyNames && tribute.currentAllyNames.length > 0 && (
                   <div className="flex justify-between gap-2">
                     <span className="text-[#94A3B8]">Current Allies</span>
                     <span className="text-[#CBD5E1] text-right">
-                      {tribute.currentAllyNames.join(', ')}
+                      {renderLinkedList(tribute.currentAllyNames)}
                     </span>
                   </div>
                 )}
@@ -784,14 +1019,22 @@ export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribut
                     Romance
                   </span>
                   <span className="text-[#F8FAFC] text-right">
-                    {tribute.loverName ?? 'None'}
+                    {tribute.loverName
+                      ? renderLinkedList(
+                          tribute.loverName
+                            .split(/,\s*|\s+&\s+/)
+                            .map((s) => s.trim())
+                            .filter(Boolean),
+                          'text-[#F8FAFC]'
+                        )
+                      : 'None'}
                   </span>
                 </div>
                 {tribute.secretAffairNames.length > 0 && (
                   <div className="flex justify-between gap-2">
                     <span className="text-[#94A3B8]">Secret Affairs</span>
                     <span className="text-[#FBBF24] text-right">
-                      {tribute.secretAffairNames.join(', ')}
+                      {renderLinkedList(tribute.secretAffairNames, 'text-[#FBBF24]')}
                     </span>
                   </div>
                 )}
@@ -811,7 +1054,13 @@ export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribut
                           : 'text-[#F59E0B]'
                       }`}
                     >
-                      {tribute.bloodOathPartnerName}
+                      {renderTributeLink(
+                        tribute.bloodOathPartnerName,
+                        undefined,
+                        tribute.bloodOathKind === 'whirlwind_romance'
+                          ? 'text-[#F472B6] font-medium'
+                          : 'text-[#F59E0B] font-medium'
+                      )}
                     </span>
                   </div>
                 )}
@@ -819,7 +1068,7 @@ export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribut
                   <div className="flex justify-between gap-2">
                     <span className="text-[#94A3B8]">Status</span>
                     <span className="text-[#FCA5A5] font-medium text-right">
-                      Hostage of {tribute.hostageCaptorName}
+                      Hostage of {renderTributeLink(tribute.hostageCaptorName, undefined, 'text-[#FCA5A5] font-medium')}
                     </span>
                   </div>
                 )}
@@ -828,29 +1077,56 @@ export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribut
                     <span className="text-[#94A3B8]">
                       {tribute.bondedCompanions.length === 1 ? 'Companion' : 'Companions'}
                     </span>
-                    <div className="text-right space-y-0.5">
-                      {tribute.bondedCompanions.map((comp, idx) => (
-                        <div key={`${comp.name}_${idx}`} className="text-[#38BDF8] font-medium">
-                          {comp.name} ({comp.species})
-                          {comp.injuries && comp.injuries.length > 0 && (
-                            <span className="text-[#FCA5A5] text-[10px] ml-1">
-                              [{comp.injuries.join(', ')}]
-                            </span>
-                          )}
-                          {comp.needsFood !== false && (comp.nightsUnfed ?? 0) > 0 && (
-                            <span className="text-[#F59E0B] text-[10px] ml-1">
-                              (unfed {comp.nightsUnfed}n)
-                            </span>
-                          )}
-                        </div>
-                      ))}
+                    <div className="text-right space-y-1">
+                      {tribute.bondedCompanions.map((comp, idx) => {
+                        const compSnap = buildCompanionFromTribute(comp);
+                        return (
+                          <div key={`${comp.name}_${idx}`} className="flex items-center justify-end gap-1 flex-wrap">
+                            {onInspectCompanion ? (
+                              <button
+                                type="button"
+                                onClick={() => onInspectCompanion(compSnap)}
+                                style={{ color: ownerColor }}
+                                title={`Open ${comp.name}'s companion card`}
+                                className="inline-flex items-center gap-1 font-semibold hover:underline cursor-pointer"
+                              >
+                                <PawPrint className="w-3 h-3 shrink-0" />
+                                <span>{comp.name}</span>
+                              </button>
+                            ) : (
+                              <span
+                                style={{ color: ownerColor }}
+                                className="inline-flex items-center gap-1 font-semibold"
+                              >
+                                <PawPrint className="w-3 h-3 shrink-0" />
+                                <span>{comp.name}</span>
+                              </span>
+                            )}
+                            <span className="text-[#94A3B8]">({comp.species})</span>
+                            {comp.injuries && comp.injuries.length > 0 && (
+                              <span className="text-[#FCA5A5] text-[10px]">
+                                [{comp.injuries.join(', ')}]
+                              </span>
+                            )}
+                            {comp.needsFood !== false && (comp.nightsUnfed ?? 0) > 0 && (
+                              <span className="text-[#F59E0B] text-[10px]">
+                                (unfed {comp.nightsUnfed}n)
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 ) : tribute.bondedCompanionName ? (
                   <div className="flex justify-between gap-2">
                     <span className="text-[#94A3B8]">Companion</span>
-                    <span className="text-[#38BDF8] font-medium text-right">
-                      {tribute.bondedCompanionName}
+                    <span
+                      style={{ color: ownerColor }}
+                      className="inline-flex items-center gap-1 font-semibold text-right"
+                    >
+                      <PawPrint className="w-3 h-3 shrink-0" />
+                      <span>{tribute.bondedCompanionName}</span>
                     </span>
                   </div>
                 ) : null}
@@ -858,15 +1134,25 @@ export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribut
                   <div className="flex justify-between gap-2">
                     <span className="text-[#94A3B8]">Traits</span>
                     <span className="text-[#D4AF37] font-medium text-right">
-                      {tribute.evolvingTraits
-                        .map((tr) =>
-                          tr === 'vengeful_ruthless' &&
+                      {tribute.evolvingTraits.map((tr, tIdx) => (
+                        <React.Fragment key={`${tr}_${tIdx}`}>
+                          {tIdx > 0 && ', '}
+                          {tr === 'vengeful_ruthless' &&
                           tribute.vengefulTargetNames &&
-                          tribute.vengefulTargetNames.length > 0
-                            ? `Vengeful (vs ${tribute.vengefulTargetNames.join(', ')})`
-                            : formatEvolvingTraitLabel(tr)
-                        )
-                        .join(', ')}
+                          tribute.vengefulTargetNames.length > 0 ? (
+                            <>
+                              Vengeful (vs{' '}
+                              {renderLinkedList(
+                                tribute.vengefulTargetNames,
+                                'text-[#D4AF37] font-medium'
+                              )}
+                              )
+                            </>
+                          ) : (
+                            formatEvolvingTraitLabel(tr)
+                          )}
+                        </React.Fragment>
+                      ))}
                     </span>
                   </div>
                 )}
@@ -889,8 +1175,8 @@ export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribut
                   </div>
                   {tribute.hatedEntries.map((h, i) => (
                     <p key={i} className="text-[11px] text-[#CBD5E1]">
-                      <span className="font-semibold text-[#F8FAFC]">{h.targetName}:</span>{' '}
-                      {h.reason}
+                      {renderTributeLink(h.targetName, undefined, 'font-semibold text-[#F8FAFC]')}:{' '}
+                      {renderLinkedText(h.reason)}
                     </p>
                   ))}
                 </div>
@@ -954,7 +1240,7 @@ export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribut
                       <span className="font-mono tabular-nums text-[#64748B] w-4">
                         {idx + 1}.
                       </span>
-                      <span>{victim}</span>
+                      <span>{renderTributeLink(victim, undefined, 'text-[#CBD5E1]')}</span>
                     </li>
                   ))}
                 </ul>
@@ -994,8 +1280,11 @@ export const TributeCardBody: React.FC<{ tribute: TributeSnapshot }> = ({ tribut
 
 export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
   tribute,
+  roster,
   onClose,
   onSpotlight,
+  onInspectTribute,
+  onInspectCompanion,
 }) => {
   useEffect(() => {
     if (!tribute) return;
@@ -1086,7 +1375,12 @@ export const TributeInspectorModal: React.FC<TributeInspectorModalProps> = ({
 
         {/* Body */}
         <div className="p-6 overflow-y-auto">
-          <TributeCardBody tribute={tribute} />
+          <TributeCardBody
+            tribute={tribute}
+            roster={roster}
+            onInspectTribute={onInspectTribute}
+            onInspectCompanion={onInspectCompanion}
+          />
         </div>
       </div>
     </div>

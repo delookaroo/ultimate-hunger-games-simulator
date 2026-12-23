@@ -435,11 +435,11 @@ export function getMatchupWeaponTraitBonus(
     Boolean(defender.biomeState?.haloVehicleUid)
   ) {
     const attFlags = getHaloLoadoutFlags(attacker);
-    const defVeh = activeHaloStateRef ? getTributeHaloVehicle(activeHaloStateRef, defender) : null;
-    const attVeh = activeHaloStateRef ? getTributeHaloVehicle(activeHaloStateRef, attacker) : null;
+    const defVeh = activeHaloStateRef ? getActiveCombatHaloVehicle(activeHaloStateRef, defender) : null;
+    const attVeh = activeHaloStateRef ? getActiveCombatHaloVehicle(activeHaloStateRef, attacker) : null;
 
     if (defVeh && !attVeh) {
-      if (defVeh.def.flying) {
+      if (defVeh.flying) {
         if (attFlags.allCloseRange) bonus -= 8;
         else if (attFlags.goodAgainstFlyingVehicles) bonus += 3;
         else if (attFlags.badAgainstVehicles) bonus -= 3;
@@ -2497,6 +2497,162 @@ export function generateWoundMessage(
 
   if (attacker.dragonName || arenaThemeId === 'dragon_rider_peaks') {
     return generateDragonWoundMessage(attacker, victim, bodyPart);
+  }
+
+  // Halo Ring: bespoke vehicle wound messages when the attacker is actively fighting inside a Halo vehicle
+  if (
+    (arenaThemeId === 'halo_ring' || activeHaloStateRef?.config.arenaThemeId === 'halo_ring') &&
+    activeHaloStateRef
+  ) {
+    const activeVeh = getActiveCombatHaloVehicle(activeHaloStateRef, attacker);
+    if (activeVeh) {
+      const vhWrap = getTributeHaloVehicle(activeHaloStateRef, attacker);
+      const crewSeats = vhWrap ? getHaloVehicleCrewRoles(activeHaloStateRef, vhWrap.instance) : [];
+      const va =
+        crewSeats.length > 1
+          ? `${crewSeats[0].tribute.name}'s crew (${crewSeats.map((s) => s.tribute.name).join(', ')})`
+          : a;
+      const vPoss = crewSeats.length > 1 ? 'their' : ap.poss;
+      const pLabel = bodyPart === 'stomach' ? 'torso' : bodyPart;
+      const vehWoundsMap: Record<string, { message: string; woundType: string; isBlunt: boolean }[]> = {
+        scorpion: [
+          {
+            message: `${va} fires a glancing 90mm shell from ${vPoss} Scorpion Tank, blasting shrapnel deep into ${vName}'s ${pLabel}.`,
+            woundType: 'shrapnel wound',
+            isBlunt: false,
+          },
+          {
+            message: `${va} rakes ${vName}'s cover with ${vPoss} Scorpion Tank's coaxial machine gun, tearing a jagged wound across ${vp.poss} ${pLabel}.`,
+            woundType: 'gunshot wound',
+            isBlunt: false,
+          },
+        ],
+        wraith: [
+          {
+            message: `${va} lobs a blistering plasma mortar from ${vPoss} Wraith that detonates just beside ${vName}, searing ${vp.poss} ${pLabel} with superheated plasma.`,
+            woundType: 'plasma burn',
+            isBlunt: false,
+          },
+          {
+            message: `${va} clips ${vName} on a boosted Wraith sweep, bruising and cracking ${vp.poss} ${pLabel} hard against the stone.`,
+            woundType: 'fractured bone',
+            isBlunt: true,
+          },
+        ],
+        warthog: [
+          {
+            message: `${va} swings ${vPoss} Warthog around while the LAAG chain gun chews across ${vName}'s ${pLabel}.`,
+            woundType: 'gunshot wound',
+            isBlunt: false,
+          },
+          {
+            message: `${va} sideswipes ${vName} with ${vPoss} Warthog's armored bumper, battering ${vp.poss} ${pLabel}.`,
+            woundType: 'fractured bone',
+            isBlunt: true,
+          },
+        ],
+        gauss_warthog: [
+          {
+            message: `${va} grazes ${vName} with a hypersonic slug from ${vPoss} Gauss Warthog, ripping a ragged gash across ${vp.poss} ${pLabel}.`,
+            woundType: 'deep blast wound',
+            isBlunt: false,
+          },
+        ],
+        rocket_warthog: [
+          {
+            message: `${va} fires a rocket salvo from ${vPoss} Rocket Warthog, peppering ${vName}'s ${pLabel} with concussive shrapnel.`,
+            woundType: 'shrapnel wound',
+            isBlunt: false,
+          },
+        ],
+        ghost: [
+          {
+            message: `${va} strafes ${vName} in ${vPoss} Ghost, scorching a blistering plasma burn across ${vp.poss} ${pLabel}.`,
+            woundType: 'plasma burn',
+            isBlunt: false,
+          },
+          {
+            message: `${va} clips ${vName} with a boosted Ghost flank-pass, slamming ${vp.poss} ${pLabel} violently into the ground.`,
+            woundType: 'fractured bone',
+            isBlunt: true,
+          },
+        ],
+        banshee: [
+          {
+            message: `${va} dives overhead in ${vPoss} Banshee and rakes ${vName}'s ${pLabel} with twin plasma bolts.`,
+            woundType: 'plasma burn',
+            isBlunt: false,
+          },
+          {
+            message: `${va} drops a fuel-rod blast from ${vPoss} Banshee right beside ${vName}, searing ${vp.poss} ${pLabel} with green plasma shrapnel.`,
+            woundType: 'plasma burn',
+            isBlunt: false,
+          },
+        ],
+        chopper: [
+          {
+            message: `${va} blasts ${vName} with ${vPoss} Brute Chopper's twin autocannons, tearing into ${vp.poss} ${pLabel}.`,
+            woundType: 'shrapnel wound',
+            isBlunt: false,
+          },
+          {
+            message: `${va} grazes ${vName} with ${vPoss} Brute Chopper's spiked wheel, mangling ${vp.poss} ${pLabel}.`,
+            woundType: 'deep gash',
+            isBlunt: false,
+          },
+        ],
+        hornet: [
+          {
+            message: `${va} hovers above ${vName} in ${vPoss} Hornet, stitching a burst of rotary autocannon fire across ${vp.poss} ${pLabel}.`,
+            woundType: 'gunshot wound',
+            isBlunt: false,
+          },
+        ],
+        falcon: [
+          {
+            message: `${va} circles overhead in ${vPoss} Falcon as the heavy door guns tear a bloody wound across ${vName}'s ${pLabel}.`,
+            woundType: 'gunshot wound',
+            isBlunt: false,
+          },
+        ],
+        revenant: [
+          {
+            message: `${va} arcs a light plasma mortar from ${vPoss} Revenant near ${vName}, scorching ${vp.poss} ${pLabel}.`,
+            woundType: 'plasma burn',
+            isBlunt: false,
+          },
+        ],
+        prowler: [
+          {
+            message: `${va} sweeps ${vPoss} Brute Prowler across the ridge as its plasma turret burns a nasty wound across ${vName}'s ${pLabel}.`,
+            woundType: 'plasma burn',
+            isBlunt: false,
+          },
+        ],
+        spectre: [
+          {
+            message: `${va} pivots ${vPoss} Spectre around the flank, lashing ${vName}'s ${pLabel} with Covenant plasma-turret fire.`,
+            woundType: 'plasma burn',
+            isBlunt: false,
+          },
+        ],
+        mongoose: [
+          {
+            message: `${va} clips ${vName} hard at high speed on ${vPoss} Mongoose, sending ${vp.obj} tumbling with a badly bruised ${pLabel}.`,
+            woundType: 'fractured bone',
+            isBlunt: true,
+          },
+        ],
+      };
+      const choices = vehWoundsMap[activeVeh.id] ?? [
+        {
+          message: `${va} batters ${vName}'s ${pLabel} with ${vPoss} ${activeVeh.name}.`,
+          woundType: 'deep blast wound',
+          isBlunt: false,
+        },
+      ];
+      return pickRandom(choices);
+    }
   }
 
   const powerProfile = resolveActivePowerProfile(attacker, weapon, arenaThemeId);

@@ -794,6 +794,30 @@ export interface BondedCompanionState {
   downed?: boolean;
   warnedAmbushes: number;
   savedOwnerOnce: boolean;
+  ownerId?: string;
+  status?: 'active' | 'dead' | 'departed';
+  departedReason?: string;
+  orphanedHandled?: boolean;
+}
+
+export interface CompanionSnapshot {
+  id: string;
+  name: string;
+  species: string;
+  ownerId: string;
+  ownerName: string;
+  ownerColor?: string;
+  active: boolean;
+  downed?: boolean;
+  status: 'active' | 'dead' | 'departed';
+  departedReason?: string;
+  injuries: string[];
+  nightsUnfed: number;
+  needsFood: boolean;
+  combatScore: number;
+  bandagedTrustBonus?: number;
+  warnedAmbushes?: number;
+  biomeTraits?: { label: string; detail: string }[];
 }
 
 export interface CycleHighlightRecord {
@@ -1038,6 +1062,7 @@ export interface BiomeTributeState {
   lidlessEyeMarkedTurns?: number; // Caught in the Eye of Sauron's gaze (-1.0 combat, no stealth)
   sarumanBewitchedTurns?: number; // Voice of Saruman thrall/paranoia (-1.2 combat, betrayal risk)
   whiteHandMark?: boolean; // Uruk-hai pit conscription (+1.3 combat, targeted by Ents)
+  floodedPitSlowTurns?: number; // Wading through flooded Isengard Smelting Caverns (-1.0 combat, fire suppressed)
   // Haunted Castle
   isVampire?: boolean;
   isWerewolf?: boolean;
@@ -1319,6 +1344,8 @@ export interface ArenaBiomeSystemState {
   arkenstoneHolderId?: string | null;
   arkenstoneLocation?: LocationId | null;
   ereborBackDoorFound?: boolean;
+  ereborForgeCount?: number;
+  ereborLastForgePhase?: number;
   // Mines of Moria: Bridge of Khazad-dûm & Chamber of Mazarbul
   khazadBridgeShattered?: boolean;
   mazarbulAmbushOccurred?: boolean;
@@ -1927,6 +1954,7 @@ export interface LogEntry {
   }[];
   tributeColorAtMessage?: Record<string, string>;
   pointInTimeSnapshots?: Record<string, TributeSnapshot>;
+  involvedCompanions?: CompanionSnapshot[];
   isRoutineSustenance?: boolean;
   isNegativeSpotlight?: boolean;
 }
@@ -2108,11 +2136,17 @@ export interface TributeSnapshot {
   secretAgendaFulfilled?: boolean;
   bondedCompanionName?: string | null;
   bondedCompanions?: {
+    id?: string;
     name: string;
     species: string;
+    downed?: boolean;
     injuries: string[];
     nightsUnfed: number;
     needsFood: boolean;
+    combatScore?: number;
+    bandagedTrustBonus?: number;
+    warnedAmbushes?: number;
+    biomeTraits?: { label: string; detail: string }[];
   }[];
   haloOffhandWeaponName?: string | null;
   haloGrenades?: string[];
@@ -2810,6 +2844,7 @@ export interface EngineState {
     location: LocationId;
   }[];
   storylines?: StorylineArc[];
+  companionHistory?: Record<string, CompanionSnapshot>;
   gameOver: boolean;
   victorIds: string[];
   victoryMessage: string;

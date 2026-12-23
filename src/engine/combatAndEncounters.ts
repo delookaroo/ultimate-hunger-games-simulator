@@ -162,8 +162,11 @@ import {
   collapsePartyHaloVehicleUnits,
   ensureHaloTributeState,
   formatHaloCombatEntityName,
+  getActiveCombatHaloVehicle,
   getTributeHaloVehicle,
+  getVehicleCrewTributes,
   isTributeFightingInHaloVehicle,
+  logHaloVehicleFootOptOuts,
   runHaloEnemyEncounterForParty,
   runHaloPrePvpSpecialExchange,
   tryClaimCornucopiaHaloVehicle,
@@ -1552,6 +1555,25 @@ export interface ChaseSacrificeSave {
   attacker: TributeState;
 }
 
+function expandHaloVehicleInvolvedIds(
+  state: EngineState,
+  tributes: TributeState[]
+): string[] {
+  const ids = new Set<string>();
+  for (const t of tributes) {
+    ids.add(t.id);
+    if (state.config.arenaThemeId === 'halo_ring' && isTributeFightingInHaloVehicle(state, t)) {
+      const vh = getTributeHaloVehicle(state, t);
+      if (vh) {
+        for (const cm of getVehicleCrewTributes(state, vh.instance)) {
+          ids.add(cm.id);
+        }
+      }
+    }
+  }
+  return Array.from(ids);
+}
+
 export function resolveCaughtRunnersBackstab(
   state: EngineState,
   chasers: TributeState[],
@@ -1563,7 +1585,12 @@ export function resolveCaughtRunnersBackstab(
   allyPool?: TributeState[]
 ): ChaseSacrificeSave[] {
   const savedBySacrifice: ChaseSacrificeSave[] = [];
-  const aliveChasers = shuffle(chasers.filter((c) => c.alive));
+  const rawAliveChasers = chasers.filter((c) => c.alive);
+  if (rawAliveChasers.length === 0) return savedBySacrifice;
+  if (state.config.arenaThemeId === 'halo_ring') {
+    logHaloVehicleFootOptOuts(state, rawAliveChasers, logs, () => nextId('log'));
+  }
+  const aliveChasers = shuffle(collapsePartyHaloVehicleUnits(state, rawAliveChasers));
   if (aliveChasers.length === 0) return savedBySacrifice;
   const isBloodbath = phaseLabel === 'The Bloodbath';
   const sacrificePool = allyPool ?? caught;
@@ -1574,6 +1601,13 @@ export function resolveCaughtRunnersBackstab(
     const attacker = aliveChasers[i % aliveChasers.length];
     const attackerWeapon = WEAPONS[attacker.weaponId] || WEAPONS.fists;
     const rp = getPronouns(runner);
+    const attackerInActiveHaloVeh =
+      state.config.arenaThemeId === 'halo_ring' &&
+      isTributeFightingInHaloVehicle(state, attacker);
+    const attackerLabel = attackerInActiveHaloVeh
+      ? formatHaloCombatEntityName(state, attacker)
+      : attacker.name;
+    const pairInvolvedIds = expandHaloVehicleInvolvedIds(state, [attacker, runner]);
 
     if (rollChance(0.5)) {
       // 50% lethal hit in the back (check teammate self-sacrifice first)
@@ -1589,6 +1623,21 @@ export function resolveCaughtRunnersBackstab(
       );
       if (hero) {
         savedBySacrifice.push({ runner, hero, attacker });
+        continue;
+      }
+      if (attackerInActiveHaloVeh) {
+        const vehBlow = generateKillBlowMessage(attacker, runner, attackerWeapon, {
+          finalEventType: state.finalEventType,
+          arenaThemeId: state.config.arenaThemeId,
+        });
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: `Caught trying to flee, ${lowercaseClauseLead(vehBlow.message)}`,
+          involvedIds: pairInvolvedIds,
+        });
+        killTribute(state, runner, `${vehBlow.causeOfDeath} while trying to flee`, phaseLabel, logs, attacker.id);
+        deadLosersCollector.push(runner);
         continue;
       }
       const powerProfile = resolveActivePowerProfile(
@@ -1644,7 +1693,7 @@ export function resolveCaughtRunnersBackstab(
         id: nextId('log'),
         category: 'combat',
         text: lethalText,
-        involvedIds: [attacker.id, runner.id],
+        involvedIds: pairInvolvedIds,
       });
       killTribute(state, runner, causeOfDeath, phaseLabel, logs, attacker.id);
       deadLosersCollector.push(runner);
@@ -1653,9 +1702,9 @@ export function resolveCaughtRunnersBackstab(
       const bodyPart = chooseWoundBodyPart(runner);
       const wInfo = generateWoundMessage(attacker, runner, attackerWeapon, bodyPart, state.config.arenaThemeId);
       const hitIntro = pickRandom([
-        `Caught trying to flee, ${runner.name} cannot get clear of ${attacker.name}.`,
-        `${attacker.name} overtakes the fleeing ${runner.name} before ${rp.subj} can escape.`,
-        `Before ${runner.name} can get away, ${attacker.name} catches up to ${rp.obj}.`,
+        `Caught trying to flee, ${runner.name} cannot get clear of ${attackerLabel}.`,
+        `${attackerLabel} overtakes the fleeing ${runner.name} before ${rp.subj} can escape.`,
+        `Before ${runner.name} can get away, ${attackerLabel} catches up to ${rp.obj}.`,
       ]);
       const downedTail = isBloodbath
         ? pickRandom([
@@ -1665,7 +1714,7 @@ export function resolveCaughtRunnersBackstab(
           ])
         : pickRandom([
             `${runner.name} collapses wounded and pleads for ${rp.poss} life.`,
-            `Bleeding and cornered, ${runner.name} begs ${attacker.name} for mercy.`,
+            `Bleeding and cornered, ${runner.name} begs ${attackerLabel} for mercy.`,
             `${runner.name} hits the ground injured and frantically pleads to be spared.`,
             `Unable to run any farther, ${runner.name} raises ${rp.poss} hands and pleads for ${rp.poss} life.`,
           ]);
@@ -1673,7 +1722,7 @@ export function resolveCaughtRunnersBackstab(
         id: nextId('log'),
         category: 'combat',
         text: `${hitIntro} ${wInfo.message} ${downedTail}`,
-        involvedIds: [attacker.id, runner.id],
+        involvedIds: pairInvolvedIds,
       });
       let stillAlive: boolean;
       if (attackerWeapon.inflictsPoisonOnly) {
@@ -3673,15 +3722,23 @@ function tryConsumeCombatEnergyShield(
     shieldLabel = hasMjolnir ? 'MJOLNIR Energy Shield' : 'Energy Shield';
   }
   if (!shieldLabel) return false;
-  const atkDesc =
-    winnerWeapon.id === 'fists'
-      ? 'a devastating blow'
-      : formatWeaponWithArticle(winnerWeapon.id);
+  const winnerVeh =
+    state.config.arenaThemeId === 'halo_ring'
+      ? getActiveCombatHaloVehicle(state, winner)
+      : null;
+  const winnerLabel = winnerVeh ? formatHaloCombatEntityName(state, winner) : winner.name;
+  const atkDesc = winnerVeh
+    ? `the ${winnerVeh.name}`
+    : winnerWeapon.id === 'fists'
+    ? 'a devastating blow'
+    : formatWeaponWithArticle(winnerWeapon.id);
   logs.push({
     id: nextId('log'),
     category: 'combat',
-    text: `ENERGY SHIELD FLARES! ${winner.name} lands a lethal strike with ${atkDesc}, but ${loser.name}'s ${shieldLabel} flares brilliantly and absorbs the hit, shattering into recharge—the fight rages on!`,
-    involvedIds: [winner.id, loser.id],
+    text: winnerVeh
+      ? `ENERGY SHIELD FLARES! ${winnerLabel} lands a devastating blast from ${atkDesc}, but ${loser.name}'s ${shieldLabel} flares brilliantly and absorbs the hit, shattering into recharge—the fight rages on!`
+      : `ENERGY SHIELD FLARES! ${winnerLabel} lands a lethal strike with ${atkDesc}, but ${loser.name}'s ${shieldLabel} flares brilliantly and absorbs the hit, shattering into recharge—the fight rages on!`,
+    involvedIds: expandHaloVehicleInvolvedIds(state, [winner, loser]),
   });
   return true;
 }
@@ -4012,7 +4069,7 @@ export function resolveOneOnOneExchange(
         id: nextId('log'),
         category: 'combat',
         text: combinedText,
-        involvedIds: [winner.id, loser.id],
+        involvedIds: expandHaloVehicleInvolvedIds(state, [winner, loser]),
       });
       killTribute(state, loser, blow.causeOfDeath, phaseLabel, logs, winner.id);
       if (!loser.alive) {
@@ -4060,7 +4117,7 @@ export function resolveOneOnOneExchange(
         id: nextId('log'),
         category: 'combat',
         text: combinedText,
-        involvedIds: [winner.id, loser.id],
+        involvedIds: expandHaloVehicleInvolvedIds(state, [winner, loser]),
       });
       const causeOfDeath = !isClassicBiome && activeFinalDef?.edgeHazardCauseNoun
         ? `wounded by ${winner.name} and fell into ${activeFinalDef.edgeHazardCauseNoun}`
@@ -4101,7 +4158,7 @@ export function resolveOneOnOneExchange(
         id: nextId('log'),
         category: 'combat',
         text: combinedText,
-        involvedIds: [winner.id, loser.id],
+        involvedIds: expandHaloVehicleInvolvedIds(state, [winner, loser]),
       });
       if (winnerWeapon.inflictsPoisonOnly) {
         inflictBlowdartPoisonInjury(state, winner, loser, logs, phaseLabel, true);
@@ -4505,23 +4562,22 @@ export function resolveOutnumberedExchange(
         })()
       : null;
 
-    const majNames = formatTributeNames(remainingMajority);
+    const majNames = formatNameList(
+      remainingMajority.map((m) => formatHaloCombatEntityName(state, m))
+    );
+    const defLabel = formatHaloCombatEntityName(state, defender);
     const involvedIds =
       curN > 1
-        ? Array.from(
-            new Set([
-              ...remainingMajority.map((m) => m.id),
-              defender.id,
-              ...(counterWound ? [counterWound.target.id] : []),
-            ])
-          )
-        : Array.from(
-            new Set([
-              winner.id,
-              loser.id,
-              ...(counterWound ? [counterWound.target.id] : []),
-            ])
-          );
+        ? expandHaloVehicleInvolvedIds(state, [
+            ...remainingMajority,
+            defender,
+            ...(counterWound ? [counterWound.target] : []),
+          ])
+        : expandHaloVehicleInvolvedIds(state, [
+            winner,
+            loser,
+            ...(counterWound ? [counterWound.target] : []),
+          ]);
 
     let savedBySacrifice = false;
     const loserHaloVeh = loserInActiveHaloVeh ? getTributeHaloVehicle(state, loser) : null;
@@ -4616,9 +4672,9 @@ export function resolveOutnumberedExchange(
           curN > 1
             ? attackerWins
               ? pickRandom([
-                  `${majNames} overpower ${defender.name} (${curN}v1). ${coreText}`,
-                  `${majNames} swarm ${defender.name} from all sides (${curN}v1). ${coreText}`,
-                  `Cornered ${curN}v1 by ${majNames}, ${defender.name} cannot hold them off. ${coreText}`,
+                  `${majNames} overpower ${defLabel} (${curN}v1). ${coreText}`,
+                  `${majNames} swarm ${defLabel} from all sides (${curN}v1). ${coreText}`,
+                  `Cornered ${curN}v1 by ${majNames}, ${defLabel} cannot hold them off. ${coreText}`,
                 ])
               : `${buildOutnumberedDefenderIntro(curN, majNames)} ${coreText}`
             : coreText;
@@ -4666,7 +4722,7 @@ export function resolveOutnumberedExchange(
         const text =
           curN > 1
             ? attackerWins
-              ? `${majNames} corner ${defender.name} (${curN}v1). ${coreText}`
+              ? `${majNames} corner ${defLabel} (${curN}v1). ${coreText}`
               : `${buildOutnumberedDefenderIntro(curN, majNames)} ${coreText}`
             : coreText;
         logs.push({
@@ -4696,7 +4752,7 @@ export function resolveOutnumberedExchange(
         const text =
           curN > 1
             ? attackerWins
-              ? `${majNames} corner ${defender.name} (${curN}v1). ${coreText}`
+              ? `${majNames} corner ${defLabel} (${curN}v1). ${coreText}`
               : `${buildOutnumberedDefenderIntro(curN, majNames)} ${coreText}`
             : coreText;
         logs.push({
@@ -4810,6 +4866,10 @@ export function resolveOutnumberedExchange(
     if (curN >= 2) {
       for (const m of majoritySnapshot) {
         if (!m.alive) continue;
+        // Halo vehicle crews fight from mounted turrets/hulls and never swing personal weapons into teammates
+        if (state.config.arenaThemeId === 'halo_ring' && isTributeFightingInHaloVehicle(state, m)) {
+          continue;
+        }
         const otherAllies = remainingMajority.filter((x) => x.alive && x.id !== m.id);
         if (otherAllies.length === 0) break;
         const insanityCount = m.criticalInjuries.filter((c) => c.kind === 'insanity').length;
@@ -5016,6 +5076,15 @@ function resolveThreeWayChaoticFight(
         active: s.members.filter((m) => m.alive && !isWoundedDown(m)),
       }))
       .filter((s) => s.active.length > 0);
+
+  if (state.config.arenaThemeId === 'halo_ring') {
+    logHaloVehicleFootOptOuts(
+      state,
+      [...side1Init, ...side2Init, ...side3Init],
+      logs,
+      () => nextId('log')
+    );
+  }
 
   let activeSides = getActiveSides();
   let roundNum = 0;
@@ -6221,7 +6290,20 @@ export function resolveTeamVsTeamCombat(
       }
     }
 
-    if (duelRivalA && duelRivalB) {
+    const isInMultiCrewHaloVehicle = (t: TributeState): boolean => {
+      if (state.config.arenaThemeId !== 'halo_ring' || !isTributeFightingInHaloVehicle(state, t)) {
+        return false;
+      }
+      const vh = getTributeHaloVehicle(state, t);
+      return Boolean(vh && getVehicleCrewTributes(state, vh.instance).length > 1);
+    };
+
+    if (
+      duelRivalA &&
+      duelRivalB &&
+      !isInMultiCrewHaloVehicle(duelRivalA) &&
+      !isInMultiCrewHaloVehicle(duelRivalB)
+    ) {
       const getDuelWillingness = (t: TributeState): number => {
         const effCourage = getEffectiveEncounterCourage(t);
         if (effCourage === 'brave') return 0.65;
@@ -6501,7 +6583,10 @@ export function resolveTeamVsTeamCombat(
 
     for (const { owner, comp } of ownComps) {
       if (!comp.active || comp.downed) continue;
-      const liveOppHumans = oppHumans.filter((t) => t.alive && !isWoundedDown(t));
+      const liveOppHumans = collapsePartyHaloVehicleUnits(
+        state,
+        oppHumans.filter((t) => t.alive && !isWoundedDown(t))
+      );
       const liveOppComps = getFightingCompanions(oppMembers);
       if (liveOppHumans.length === 0 && liveOppComps.length === 0) break;
 
@@ -6510,6 +6595,16 @@ export function resolveTeamVsTeamCombat(
       if (liveOppHumans.length > 0) {
         const target = pickRandom(liveOppHumans);
         const enemyScore = Math.max(1, getCombatScore(target));
+        const targetActiveVeh =
+          state.config.arenaThemeId === 'halo_ring'
+            ? getActiveCombatHaloVehicle(state, target)
+            : null;
+        const targetVehWrap = targetActiveVeh ? getTributeHaloVehicle(state, target) : null;
+        const targetEntityLabel = targetActiveVeh
+          ? formatHaloCombatEntityName(state, target) !== target.name
+            ? formatHaloCombatEntityName(state, target)
+            : `${target.name}'s ${targetActiveVeh.name}`
+          : target.name;
         // Enemies prioritize human combatants first while humans remain standing;
         // once a companion's human allies are all down/dead, enemies focus directly on the companion!
         const enemyFocusesCompanion =
@@ -6520,6 +6615,19 @@ export function resolveTeamVsTeamCombat(
           // Flanking/harassing attack while enemy is busy with human fighters
           const flankHitChance = Math.min(0.45, Math.max(0.14, compScore / (compScore + enemyScore + 4)));
           if (rollChance(flankHitChance)) {
+            if (targetVehWrap) {
+              applyHaloVehicleDamage(
+                state,
+                targetVehWrap.instance,
+                1,
+                false,
+                `${owner.name}'s ${comp.species} ${comp.name}`,
+                logs,
+                () => nextId('log'),
+                (v, c, k) => killTribute(state, v, c, phaseLabel, logs, k ?? (owner.alive ? owner.id : undefined))
+              );
+              continue;
+            }
             const bp = chooseWoundBodyPart(target);
             const woundType = comp.needsFood === false ? 'shock burn' : 'deep bite';
             logs.push({
@@ -6563,6 +6671,19 @@ export function resolveTeamVsTeamCombat(
         // Direct clash between companion (score 4 or 3) and enemy tribute
         const compWinProb = compScore / (compScore + enemyScore);
         if (rollChance(compWinProb)) {
+          if (targetVehWrap) {
+            applyHaloVehicleDamage(
+              state,
+              targetVehWrap.instance,
+              1,
+              false,
+              `${owner.name}'s ${comp.species} ${comp.name}`,
+              logs,
+              () => nextId('log'),
+              (v, c, k) => killTribute(state, v, c, phaseLabel, logs, k ?? (owner.alive ? owner.id : undefined))
+            );
+            continue;
+          }
           const isLethal = target.criticalInjuries.length >= 2 || rollChance(0.22);
           if (isLethal) {
             logs.push({
@@ -6626,7 +6747,13 @@ export function resolveTeamVsTeamCombat(
             target,
             isInstantKill,
             logs,
-            WEAPONS[target.weaponId]?.damageType === 'blunt' ? 'blunt fracture' : 'deep gash'
+            targetActiveVeh
+              ? 'blast trauma'
+              : WEAPONS[target.weaponId]?.damageType === 'blunt'
+              ? 'blunt fracture'
+              : 'deep gash',
+            targetActiveVeh ? targetEntityLabel : undefined,
+            targetActiveVeh ? expandHaloVehicleInvolvedIds(state, [target]) : undefined
           );
           if (hitRes.downed && comp.active) {
             downedCompanionsInFight.push({ side: ownSide, owner, comp });
@@ -7293,6 +7420,10 @@ export function resolveChaoticFight(
     const keys = new Set(list.map(getGroupKey));
     return keys.size > 1;
   };
+
+  if (state.config.arenaThemeId === 'halo_ring' && hasMultipleParties(roundParticipants)) {
+    logHaloVehicleFootOptOuts(state, roundParticipants, logs, () => nextId('log'));
+  }
 
   while (hasMultipleParties(roundParticipants) && roundNum <= 60) {
     const remaining = shuffle(collapsePartyHaloVehicleUnits(state, roundParticipants));
@@ -7991,6 +8122,19 @@ export function resolveCornucopiaFight(
   const midLootedTributeIds = new Set<string>();
   let satOutPrevRoundIds = new Set<string>();
 
+  if (
+    state.config.arenaThemeId === 'halo_ring' &&
+    aliveFightersInit.length > 0 &&
+    hasMultipleParties([...aliveFightersInit, ...aliveSwipersInit])
+  ) {
+    logHaloVehicleFootOptOuts(
+      state,
+      [...aliveFightersInit, ...aliveSwipersInit],
+      logs,
+      () => nextId('log')
+    );
+  }
+
   // Round 1 (Dex-tiered matching: fighters & swipers match within same dex; unpaired fighters carry down to next dex tier).
   // Any fighters already stationed at the Cornucopia (e.g., camped there during a Restock) start in the pool
   // immediately so they engage the first arriving DEX wave regardless of their own DEX.
@@ -8002,8 +8146,23 @@ export function resolveCornucopiaFight(
     const stationedFighters = aliveFightersInit.filter((f) => alreadyPresentIds.has(f.id));
     const incomingFighters = aliveFightersInit.filter((f) => !alreadyPresentIds.has(f.id));
 
+    // Keep all occupants of an active Halo vehicle in the SAME DEX wave (using the driver's DEX)
+    const getWaveDex = (t: TributeState): number => {
+      if (state.config.arenaThemeId === 'halo_ring' && isTributeFightingInHaloVehicle(state, t)) {
+        const vh = getTributeHaloVehicle(state, t);
+        if (vh) {
+          const crew = getVehicleCrewTributes(state, vh.instance);
+          if (crew.length > 1) {
+            const driver = [...crew].sort((a, b) => b.int - a.int)[0];
+            if (driver) return driver.dex;
+          }
+        }
+      }
+      return t.dex;
+    };
+
     const incomingDexLevels = Array.from(
-      new Set([...incomingFighters, ...aliveSwipersInit].map((t) => t.dex))
+      new Set([...incomingFighters, ...aliveSwipersInit].map((t) => getWaveDex(t)))
     ).sort((a, b) => b - a);
     const waveDexLevels: (number | null)[] =
       incomingDexLevels.length > 0 ? incomingDexLevels : [null];
@@ -8036,7 +8195,7 @@ export function resolveCornucopiaFight(
 
       if (dex !== null) {
         for (const f of incomingFighters) {
-          if (f.dex !== dex) continue;
+          if (getWaveDex(f) !== dex) continue;
           const key = getGroupKey(f);
           if (!fighterGroupsMap.has(key)) fighterGroupsMap.set(key, []);
           fighterGroupsMap.get(key)!.push(f);
@@ -8046,7 +8205,7 @@ export function resolveCornucopiaFight(
       const swiperGroupsMap = new Map<string, TributeState[]>();
       if (dex !== null) {
         for (const sw of aliveSwipersInit) {
-          if (sw.dex !== dex) continue;
+          if (getWaveDex(sw) !== dex) continue;
           const key = getGroupKey(sw);
           if (!swiperGroupsMap.has(key)) swiperGroupsMap.set(key, []);
           swiperGroupsMap.get(key)!.push(sw);
@@ -13819,13 +13978,17 @@ export function resolveRandomEncounterForParty(
             } else if (runSleepingStealthCheck()) {
               beginDeferredRespects(state);
               try {
-                const ambushKills = Math.min(liveRaiders.length, liveSleepers.length);
+                if (state.config.arenaThemeId === 'halo_ring') {
+                  logHaloVehicleFootOptOuts(state, liveRaiders, logs, () => nextId('log'));
+                }
+                const ambushRaiders = collapsePartyHaloVehicleUnits(state, liveRaiders);
+                const ambushKills = Math.min(ambushRaiders.length, liveSleepers.length);
                 const shuffledSleepers = shuffle(liveSleepers);
                 const killedSleepers = shuffledSleepers.slice(0, ambushKills);
                 const survivingSleepers = shuffledSleepers.slice(ambushKills);
 
                 for (let i = 0; i < killedSleepers.length; i++) {
-                  const atk = liveRaiders[i];
+                  const atk = ambushRaiders[i];
                   const vic = killedSleepers[i];
                   const atkScore = getCombatScore(atk);
                   const vicScore = getCombatScore(vic);
@@ -13843,7 +14006,7 @@ export function resolveRandomEncounterForParty(
                       `Sneaking into ${vic.name}'s camp while ${vp.subj} ${v(vic, 'sleeps', 'sleep')}, ${blow.message}`,
                       `Slipping silently into ${vic.name}'s darkened camp, ${blow.message}`,
                     ]),
-                    involvedIds: [atk.id, vic.id],
+                    involvedIds: expandHaloVehicleInvolvedIds(state, [atk, vic]),
                   });
                   killTribute(state, vic, blow.causeOfDeath, phaseLabel, logs, atk.id);
                   if (!vic.alive) {
@@ -15856,13 +16019,17 @@ export function resolveTributeEncounterForParty(
           } else if (sneakOk) {
             beginDeferredRespects(state);
             try {
-              const ambushKills = Math.min(livingParty.length, foundParty.length);
+              if (state.config.arenaThemeId === 'halo_ring') {
+                logHaloVehicleFootOptOuts(state, livingParty, logs, () => nextId('log'));
+              }
+              const ambushUnits = collapsePartyHaloVehicleUnits(state, livingParty);
+              const ambushKills = Math.min(ambushUnits.length, foundParty.length);
               const shuffledTargets = shuffle(foundParty);
               const killedVictims = shuffledTargets.slice(0, ambushKills);
               const survivors = shuffledTargets.slice(ambushKills);
 
               for (let i = 0; i < killedVictims.length; i++) {
-                const atk = livingParty[i];
+                const atk = ambushUnits[i];
                 const vic = killedVictims[i];
                 const atkScore = getCombatScore(atk);
                 const vicScore = getCombatScore(vic);
@@ -15882,7 +16049,7 @@ export function resolveTributeEncounterForParty(
                   id: nextId('log'),
                   category: 'combat',
                   text: `${ambushPrefix} ${lowercaseClauseLead(blow.message)}`,
-                  involvedIds: [atk.id, vic.id],
+                  involvedIds: expandHaloVehicleInvolvedIds(state, [atk, vic]),
                 });
                 killTribute(state, vic, blow.causeOfDeath, phaseLabel, logs, atk.id);
                 if (!vic.alive && atk.alive) {

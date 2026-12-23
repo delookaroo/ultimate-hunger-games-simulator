@@ -3172,6 +3172,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
         }
         pages={pages}
         onClose={() => setTimelineTributeId(null)}
+        onInspectTribute={(tid) => setTimelineTributeId(tid)}
       />
 
       {/* Visual Story Recap Broadsheet Modal */}

@@ -552,7 +552,10 @@ export function endDeferredRespectsAndFlush(
 
   const orphanedEntries = pendingOrphanedCompanionDeaths.get(state) ?? [];
   pendingOrphanedCompanionDeaths.delete(state);
+  const flushedOrphanVictimIds = new Set<string>();
   for (const oe of orphanedEntries) {
+    if (flushedOrphanVictimIds.has(oe.victimId)) continue;
+    flushedOrphanVictimIds.add(oe.victimId);
     const victim = state.tributes[oe.victimId];
     if (!victim) continue;
     const targetLogs = logsByLocation?.[oe.location] ?? logs;
@@ -2484,13 +2487,15 @@ export function killTribute(
   if (getActiveCompanions(victim).length > 0) {
     if ((state.respectsDeferralDepth ?? 0) > 0) {
       const list = pendingOrphanedCompanionDeaths.get(state) ?? [];
-      list.push({
-        victimId: victim.id,
-        killerId: killerId ?? null,
-        allyIds: victimAllies.filter((a) => a.alive).map((a) => a.id),
-        location: victim.location,
-      });
-      pendingOrphanedCompanionDeaths.set(state, list);
+      if (!list.some((item) => item.victimId === victim.id)) {
+        list.push({
+          victimId: victim.id,
+          killerId: killerId ?? null,
+          allyIds: victimAllies.filter((a) => a.alive).map((a) => a.id),
+          location: victim.location,
+        });
+        pendingOrphanedCompanionDeaths.set(state, list);
+      }
     } else {
       handleOrphanedCompanionsAfterOwnerDeath(
         state,

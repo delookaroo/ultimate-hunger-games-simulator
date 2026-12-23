@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  CompanionSnapshot,
   DeathRecord,
   LogEntry,
   SimulationPage,
@@ -21,6 +22,7 @@ import {
 } from '../engine/types';
 import { TributeAvatar } from './TributeAvatar';
 import { TributeCardBody } from './TributeInspectorModal';
+import { CompanionInspectorModal } from './CompanionInspectorModal';
 
 interface TributeTimelineModalProps {
   tribute: TributeSnapshot | null;
@@ -29,6 +31,7 @@ interface TributeTimelineModalProps {
   deathRecord?: DeathRecord;
   pages: SimulationPage[];
   onClose: () => void;
+  onInspectTribute?: (tributeId: string) => void;
 }
 
 function SmallCatIcon({ cat }: { cat: LogEntry['category'] }) {
@@ -60,8 +63,12 @@ export const TributeTimelineModal: React.FC<TributeTimelineModalProps> = ({
   deathRecord,
   pages,
   onClose,
+  onInspectTribute,
 }) => {
   const [activeTab, setActiveTab] = useState<'story' | 'stats'>('story');
+  const [inspectedCompanion, setInspectedCompanion] =
+    useState<CompanionSnapshot | null>(null);
+  const latestRoster = pages[pages.length - 1]?.rosterSnapshot ?? [];
 
   useEffect(() => {
     setActiveTab('story');
@@ -190,7 +197,12 @@ export const TributeTimelineModal: React.FC<TributeTimelineModalProps> = ({
         {/* Body */}
         <div className="p-6 overflow-y-auto space-y-5">
           {activeTab === 'stats' ? (
-            <TributeCardBody tribute={tribute} />
+            <TributeCardBody
+              tribute={tribute}
+              roster={latestRoster}
+              onInspectTribute={onInspectTribute}
+              onInspectCompanion={(comp) => setInspectedCompanion(comp)}
+            />
           ) : (
             <>
               {deathRecord ? (
@@ -249,6 +261,15 @@ export const TributeTimelineModal: React.FC<TributeTimelineModalProps> = ({
           )}
         </div>
       </div>
+      <CompanionInspectorModal
+        companion={inspectedCompanion}
+        roster={latestRoster}
+        onClose={() => setInspectedCompanion(null)}
+        onInspectTribute={(tid) => {
+          setInspectedCompanion(null);
+          onInspectTribute?.(tid);
+        }}
+      />
     </div>
   );
 };
