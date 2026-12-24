@@ -426,14 +426,14 @@ import elvenEvStarfallBarrageImg from '../../assets/images/elven_ev_starfall_bar
 import elvenEvKelpieSurgeImg from '../../assets/images/elven_ev_kelpie_surge_1798055524747.jpg';
 import elvenEvUnseelieFrostMistImg from '../../assets/images/elven_ev_unseelie_frost_mist_1798055527693.jpg';
 import elvenFinFaeRingWallImg from '../../assets/images/elven_fin_fae_ring_wall_1798055526417.jpg';
-import elvenFinWildHuntStagsImg from '../../assets/images/elven_fin_wild_hunt_stags_1798056102674.jpg';
-import elvenFinMoonOwlsImg from '../../assets/images/elven_fin_moon_owls_1798056104036.jpg';
-import elvenFinEnchantedDelugeImg from '../../assets/images/elven_fin_enchanted_deluge_1798056104085.jpg';
+import elvenFinWildHuntStagsImg from '../../assets/images/elven_fin_wild_hunt_stags_1798119747920.jpg';
+import elvenFinMoonOwlsImg from '../../assets/images/elven_fin_moon_owls_1798119751275.jpg';
+import elvenFinEnchantedDelugeImg from '../../assets/images/elven_fin_enchanted_deluge_1798119749965.jpg';
 
 // Biome #30: Sun-Temple of Quetzalcoatl (Mesoamerica) (3 / 14 — Locations 3/4)
-import mesoSunTempleImg from '../../assets/images/meso_sun_temple_1798056106812.jpg';
-import mesoJaguarJungleImg from '../../assets/images/meso_jaguar_jungle_1798056106290.jpg';
-import mesoBallcourtImg from '../../assets/images/meso_ballcourt_1798056106446.jpg';
+import mesoSunTempleImg from '../../assets/images/meso_sun_temple_1798119749129.jpg';
+import mesoJaguarJungleImg from '../../assets/images/meso_jaguar_jungle_1798119751997.jpg';
+import mesoBallcourtImg from '../../assets/images/meso_ballcourt_1798119754155.jpg';
 
 // Future Victory Banner Art Direction — Arctic Horror Station (arctic_station):
 // - Solo Human Victor: lone survivor standing in the blowing snow

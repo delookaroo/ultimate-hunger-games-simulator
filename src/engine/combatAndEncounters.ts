@@ -41,7 +41,7 @@ import {
   resolveDownedCompanionSpareDecision,
   tryDynamicLethalSave,
 } from './dynamicDramaEngine';
-import { recordPowerEvolutionTrigger } from './specialBiomeSystems';
+import { isArcticFinalTwoHumans, recordPowerEvolutionTrigger } from './specialBiomeSystems';
 import {
   consumeComicWeaknessExploit,
   evaluateComicTeamCombo,
@@ -15713,6 +15713,7 @@ export function resolveTributeEncounterForParty(
         aGrudgeScale,
         {
           arcticCoop: state.config.arenaThemeId === 'arctic_station' && !state.finalEventOccurred,
+          arcticFinalTwoHumans: isArcticFinalTwoHumans(state, livingParty, foundParty),
           godzillaCoop: state.config.arenaThemeId === 'godzilla_tokyo' && !state.finalEventOccurred,
           isSoloThing: livingParty.length === 1 && isSoloUnexposedThing(livingParty[0]),
         }
@@ -16594,6 +16595,7 @@ export function resolveTributeEncounterForParty(
           grudgeScale,
           {
             arcticCoop: state.config.arenaThemeId === 'arctic_station' && !state.finalEventOccurred,
+            arcticFinalTwoHumans: isArcticFinalTwoHumans(state, selfParty, oppParty),
             godzillaCoop: state.config.arenaThemeId === 'godzilla_tokyo' && !state.finalEventOccurred,
             isSoloThing: selfParty.length === 1 && isSoloUnexposedThing(selfParty[0]),
           }

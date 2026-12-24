@@ -56,8 +56,10 @@ import {
   ensureGodzillaResultsEpilogue,
   getDirectedArcticSuspicion,
   getKaijuClashConfig,
+  getTributeThingHunterBonus,
   initArcticThingIfNeeded,
   initGodzillaEcosystem,
+  isArcticClearedHuman,
   isSoloUnexposedThing,
   moveGodzillaAndGuestKaiju,
   pickGodzillaKaijuArrival,
@@ -1754,23 +1756,54 @@ function resolveArcticFinalTwo(
   const areBloodOath =
     (tA.bloodOathPartnerId === tB.id || tB.bloodOathPartnerId === tA.id) && !hasBadBlood;
 
+  const bothHuman = !aIsThing && !bIsThing;
+  // Distinguish severe personal bad blood (killed lover/ally/betrayal) from routine Outpost 31 paranoia accusations
+  const hasSevereBadBlood =
+    hasBadBlood &&
+    badBloodReasons.some(
+      (r) => !r.toLowerCase().includes('being a thing')
+    );
+
   // Decide for each survivor whether they choose to sit down in the cold and wait, or snap out of paranoia and attack.
   // An unexposed Thing ALWAYS calmly chooses to sit in the cold and wait for the human to freeze (only fighting back if attacked).
-  const decideSitOut = (self: TributeState): boolean => {
+  // When BOTH remaining survivors are human, they are far less likely to fight each other!
+  const decideSitOut = (self: TributeState, other: TributeState): boolean => {
     if (self.isAssimilatedThing) return true;
-    if (areBloodOath) return rollChance(0.92);
-    if (areLovers && !hasBadBlood) return rollChance(0.84);
-    if (hasBadBlood) return rollChance(0.14);
+    if (bothHuman) {
+      if (areBloodOath) return rollChance(0.98);
+      if (areLovers && !hasSevereBadBlood) return rollChance(0.95);
+      if (hasSevereBadBlood) return rollChance(0.58);
+      const effM = getEffectiveMorality(self);
+      let sitChance = effM === 'good' ? 0.92 : effM === 'neutral' ? 0.87 : 0.68;
+      if (
+        isArcticClearedHuman(other, state.dayNumber) ||
+        getDirectedArcticSuspicion(self, other) < 2.0
+      ) {
+        sitChance += 0.04;
+      }
+      if (self.insanityPoints >= Math.max(2, self.insanityThreshold - 1)) {
+        sitChance -= 0.08;
+      }
+      return rollChance(Math.max(0.50, Math.min(0.96, sitChance)));
+    }
+    if (areBloodOath) return rollChance(0.90);
+    if (areLovers && !hasBadBlood) return rollChance(0.82);
+    if (hasBadBlood) return rollChance(0.18);
     const effM = getEffectiveMorality(self);
-    let sitChance = effM === 'good' ? 0.68 : effM === 'neutral' ? 0.56 : 0.3;
+    let sitChance = effM === 'good' ? 0.66 : effM === 'neutral' ? 0.54 : 0.30;
+    // Veteran Thing-hunters are sharper at noticing the silent, frost-free breath of an unexposed Thing
+    const hunterBonus = getTributeThingHunterBonus(self);
+    if (hunterBonus > 0) {
+      sitChance -= Math.min(0.12, hunterBonus * 0.12);
+    }
     if (self.insanityPoints >= Math.max(2, self.insanityThreshold - 1)) {
       sitChance -= 0.14;
     }
-    return rollChance(Math.max(0.1, Math.min(0.88, sitChance)));
+    return rollChance(Math.max(0.12, Math.min(0.86, sitChance)));
   };
 
-  const aSits = decideSitOut(tA);
-  const bSits = decideSitOut(tB);
+  const aSits = decideSitOut(tA, tB);
+  const bSits = decideSitOut(tB, tA);
 
   logs.push({
     id: nextId('log'),

@@ -1838,10 +1838,53 @@ export function areArcticBloodTestsUnlocked(state: EngineState): boolean {
 }
 
 export function getTributeThingHunterBonus(t?: TributeState | null): number {
-  const exposed = t?.arcticThingsExposedCount ?? 0;
-  if (exposed <= 0) return 0;
-  // Meaningful progression: 1 -> +0.18, 2 -> +0.38, 3 -> +0.62, 4 -> +0.86, 5+ -> +1.05
-  return Math.min(1.05, exposed * 0.20 + (exposed >= 3 ? (exposed - 2) * 0.06 : 0));
+  if (!t || t.isAssimilatedThing) return 0;
+  const exposed = t.arcticThingsExposedCount ?? 0;
+  const killed = t.arcticThingsKilledCount ?? 0;
+  if (exposed <= 0 && killed <= 0) return 0;
+  const effectiveExp = exposed + killed * 0.28;
+  // Meaningful progression: 1 -> +0.18, 2 -> +0.36, 3 -> +0.59, 4 -> +0.82, 5+ -> +1.00
+  return Math.min(1.00, effectiveExp * 0.18 + (effectiveExp >= 3 ? (effectiveExp - 2) * 0.05 : 0));
+}
+
+/**
+ * Combat edge earned by human survivors who expose and kill Things in Outpost 31.
+ * Improves their combat effectiveness against BOTH exposed/escaped Things AND living tributes!
+ */
+export function getArcticVeteranCombatBonus(t?: TributeState | null): {
+  vsTributes: number;
+  vsThings: number;
+} {
+  if (!t || t.isAssimilatedThing) return { vsTributes: 0, vsThings: 0 };
+  const exposed = t.arcticThingsExposedCount ?? 0;
+  const killed = t.arcticThingsKilledCount ?? 0;
+  if (exposed <= 0 && killed <= 0) return { vsTributes: 0, vsThings: 0 };
+  const vsTributes = Math.round(Math.min(2.6, exposed * 0.28 + killed * 0.42) * 100) / 100;
+  const vsThings = Math.round(Math.min(4.2, exposed * 0.45 + killed * 0.68) * 100) / 100;
+  return { vsTributes, vsThings };
+}
+
+/**
+ * Returns true when in Outpost 31 (arctic_station) there are exactly 2 living tributes remaining
+ * and BOTH are human (classic MacReady & Childs snow standoff where neither wants to fight).
+ */
+export function isArcticFinalTwoHumans(
+  state: EngineState,
+  partyA?: TributeState[],
+  partyB?: TributeState[]
+): boolean {
+  if (state.config.arenaThemeId !== 'arctic_station') return false;
+  const living = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => t && t.alive);
+  if (living.length !== 2) return false;
+  if (living[0].isAssimilatedThing || living[1].isAssimilatedThing) return false;
+  if (partyA && partyB) {
+    if (partyA.length !== 1 || partyB.length !== 1) return false;
+    const ids = new Set([living[0].id, living[1].id]);
+    return ids.has(partyA[0].id) && ids.has(partyB[0].id) && partyA[0].id !== partyB[0].id;
+  }
+  return true;
 }
 
 export function getArcticThingShare(state: EngineState): {
@@ -1881,14 +1924,14 @@ export function getArcticThingExposureMultiplier(
   const { totalLivingThings, thingShare } = getArcticThingShare(state);
 
   // Percentage-first curve:
-  // 2% Things -> ~0.19x; 15% Things -> ~0.35x; 30% Things -> ~0.58x; 50% Things -> ~1.08x; 71% (5/7) -> ~1.78x
+  // 2% Things -> ~0.17x; 15% Things -> ~0.33x; 30% Things -> ~0.51x; 50% Things -> ~1.05x; 71% (5/7) -> ~1.72x
   const shareCurve =
     0.15 +
-    thingShare * 1.22 +
-    (thingShare > 0.35 ? (thingShare - 0.35) * 2.05 : 0);
-  const mildCountBoost = Math.min(0.16, totalLivingThings * 0.008);
+    thingShare * 1.20 +
+    (thingShare > 0.35 ? (thingShare - 0.35) * 2.00 : 0);
+  const mildCountBoost = Math.min(0.15, totalLivingThings * 0.007);
   const hunterBonus = getTributeThingHunterBonus(exposer);
-  return Math.max(0.18, Math.min(2.85, shareCurve + mildCountBoost + hunterBonus));
+  return Math.max(0.17, Math.min(2.80, shareCurve + mildCountBoost + hunterBonus));
 }
 
 export function getDirectedArcticSuspicion(
@@ -2539,11 +2582,13 @@ export function resolveExposedThingFight(
     for (const h of aliveFighters) {
       const fireBonus = hasFireWeapon(h) ? 10.5 : hasBloodTestKit(h) ? 3.5 : 0;
       const weaponBonus = h.weaponId && h.weaponId !== 'fists' ? 4.2 : 0.8;
+      const vetBonus = getArcticVeteranCombatBonus(h).vsThings * 0.75;
       const rawContrib =
         Math.max(2.4, h.str + 2.4) +
         Math.max(0, h.dex) * 0.75 +
         weaponBonus +
         fireBonus +
+        vetBonus +
         rng() * 3.8;
       const contrib = anyFireWeapon ? rawContrib : rawContrib * 0.88;
       humanDamage += contrib;
@@ -2557,6 +2602,16 @@ export function resolveExposedThingFight(
     if (thingHp <= 0) {
       stats.exposedThingsSlain += 1;
       thing.thingFinalStatus = 'slain';
+      if (!topContributor.isAssimilatedThing) {
+        topContributor.arcticThingsKilledCount = (topContributor.arcticThingsKilledCount ?? 0) + 1;
+      }
+      if (aliveFighters.length === 2) {
+        for (const f of aliveFighters) {
+          if (f.id !== topContributor.id && !f.isAssimilatedThing) {
+            f.arcticThingsKilledCount = (f.arcticThingsKilledCount ?? 0) + 1;
+          }
+        }
+      }
       const slayerNames = aliveFighters.map((f) => f.name).join(' and ');
       const killVerb = anyFireWeapon
         ? 'torches the shrieking organism to ash with blazing fuel'
@@ -2588,6 +2643,7 @@ export function resolveExposedThingFight(
       target.str * 0.68 +
       (target.weaponId && target.weaponId !== 'fists' ? 1.8 : 0) +
       (hasFireWeapon(target) ? 3.2 : 0) +
+      getArcticVeteranCombatBonus(target).vsThings * 0.65 +
       rng() * 6.2;
     const monsterPower = 5.9 + rng() * 4.0;
     if (monsterPower > dodgeScore) {
@@ -2918,11 +2974,13 @@ export function runArcticFinalEventExposedThingCoalition(
       for (const h of aliveHumans) {
         const fireBonus = hasFireWeapon(h) ? 10.5 : hasBloodTestKit(h) ? 3.5 : 0;
         const weaponBonus = h.weaponId && h.weaponId !== 'fists' ? 4.2 : 0.9;
+        const vetBonus = getArcticVeteranCombatBonus(h).vsThings * 0.75;
         const raw =
           Math.max(2.4, h.str + 2.4) +
           Math.max(0, h.dex) * 0.75 +
           weaponBonus +
           fireBonus +
+          vetBonus +
           rng() * 3.8;
         const dmg = anyFire ? raw : raw * 0.88;
         humanDamage += dmg;
@@ -2936,6 +2994,9 @@ export function runArcticFinalEventExposedThingCoalition(
         stats.escapedThingsKilledLater = (stats.escapedThingsKilledLater ?? 0) + 1;
         const origThing = state.tributes[escaped.id];
         if (origThing) origThing.thingFinalStatus = 'slain';
+        if (!topKiller.isAssimilatedThing) {
+          topKiller.arcticThingsKilledCount = (topKiller.arcticThingsKilledCount ?? 0) + 1;
+        }
         const slayerSummary =
           aliveHumans.length <= 3
             ? aliveHumans.map((h) => h.name).join(' and ')
@@ -2960,6 +3021,7 @@ export function runArcticFinalEventExposedThingCoalition(
         target.str * 0.7 +
         (target.weaponId && target.weaponId !== 'fists' ? 1.8 : 0) +
         (hasFireWeapon(target) ? 3.2 : 0) +
+        getArcticVeteranCombatBonus(target).vsThings * 0.65 +
         rng() * 6.4;
       const monsterPower = 5.6 + rng() * 3.9;
       if (monsterPower > dodgeScore) {
@@ -3067,13 +3129,13 @@ export function processArcticThingPhase(
     .filter((u) => u.phasesLeft > 0);
 
   // Tribute-count scaling so 104-tribute matches hit generator-fuel blackouts in roughly 1/3 of games!
-  const arcticFuelScale = Math.max(1, 1 + Math.max(0, state.tributeOrder.length - 24) / 220);
+  const arcticFuelScale = Math.max(1, 1 + Math.max(0, state.tributeOrder.length - 24) / 145);
   if (systems.generatorSabotaged && systems.generatorFuel > 0 && !state.finalEventOccurred) {
     const prevFuel = systems.generatorFuel;
     const stacks = Math.max(1, systems.generatorSabotageStacks ?? 1);
     const scaledBleed = Math.max(
-      2.2,
-      Math.round(((3.4 + (stacks - 1) * 1.1) / arcticFuelScale) * 10) / 10
+      1.5,
+      Math.round(((2.7 + (stacks - 1) * 0.90) / arcticFuelScale) * 10) / 10
     );
     systems.generatorFuel = Math.max(0, Math.round((systems.generatorFuel - scaledBleed) * 10) / 10);
     const fuelDisplay = Math.round(systems.generatorFuel);
@@ -3358,7 +3420,7 @@ export function processArcticThingPhase(
 
     // As the percentage of assimilated tributes increases, smoothly decrease the chance of more assimilations!
     const currentShare = getArcticThingShare(state).thingShare;
-    const shareDampening = Math.max(0.28, 1.0 - Math.max(0, currentShare - 0.14) * 1.15);
+    const shareDampening = Math.max(0.29, 1.0 - Math.max(0, currentShare - 0.14) * 1.15);
 
     const sectorUnheated = systems.unheatedSectors.some((u) => u.loc === thing.location);
     const rawAssimilateChance = Math.min(
@@ -3810,8 +3872,8 @@ export function processArcticThingPhase(
         fuelSabotagesThisPhase += 1;
         systems.generatorSabotaged = true;
         systems.generatorSabotageStacks = (systems.generatorSabotageStacks ?? 0) + 1;
-        const rawDrain = (isSoloThing ? 14 : 10) + Math.floor(rng() * 4);
-        const drain = Math.max(5, Math.round(rawDrain / arcticFuelScale));
+        const rawDrain = (isSoloThing ? 12 : 9) + Math.floor(rng() * 3);
+        const drain = Math.max(4, Math.round(rawDrain / arcticFuelScale));
         systems.generatorFuel = Math.max(0, Math.round((systems.generatorFuel - drain) * 10) / 10);
         const fuelDisplay = Math.round(systems.generatorFuel);
         const criticalFuel = systems.generatorFuel <= 0;
@@ -4002,10 +4064,12 @@ export function processArcticThingPhase(
         (systems.generatorSabotaged ? 0.14 : 0) +
         (systems.generatorFuel < 65 ? 0.10 : 0) +
         (isNight ? 0.08 : 0);
-      const confrontChance = Math.min(
-        0.88,
-        0.24 + Math.max(0, top.score) * 0.11 + tensionBonus + accuserHunterBonus * 0.05
-      );
+      const finalTwoHumanDampen = isArcticFinalTwoHumans(state) ? 0.15 : 1.0;
+      const confrontChance =
+        Math.min(
+          0.88,
+          0.24 + Math.max(0, top.score) * 0.11 + tensionBonus + accuserHunterBonus * 0.05
+        ) * finalTwoHumanDampen;
       if (rng() >= confrontChance) continue;
 
       confrontationsDone += 1;
@@ -4558,12 +4622,16 @@ export function processArcticThingPhase(
 
         if (fireArmed.length > 0 && rng() < 0.65) {
           const burner = fireArmed[0];
-          const killChance = Math.min(0.86, 0.54 + fireArmed.length * 0.18);
+          const killChance = Math.min(
+            0.94,
+            0.54 + fireArmed.length * 0.18 + getArcticVeteranCombatBonus(burner).vsThings * 0.04
+          );
           if (rng() < killChance) {
             stats.escapedThingsKilledLater = (stats.escapedThingsKilledLater ?? 0) + 1;
             const origThing = state.tributes[escaped.id];
             if (origThing) origThing.thingFinalStatus = 'slain';
             burner.arcticThingsExposedCount = (burner.arcticThingsExposedCount ?? 0) + 1;
+            burner.arcticThingsKilledCount = (burner.arcticThingsKilledCount ?? 0) + 1;
             logs.push({
               id: makeEntryId(),
               category: 'combat',
@@ -4605,7 +4673,7 @@ export function processArcticThingPhase(
             target.dex * 0.85 +
             (target.weaponId && target.weaponId !== 'fists' ? 2.8 : 0) +
             (hasFireWeapon(target) ? 5.8 : 0) +
-            getTributeThingHunterBonus(target) * 1.4 +
+            getArcticVeteranCombatBonus(target).vsThings * 0.85 +
             rng() * 6.4;
         const ambushPower = 5.4 + rng() * 3.8;
 
@@ -4615,6 +4683,7 @@ export function processArcticThingPhase(
           if (origThing) origThing.thingFinalStatus = 'slain';
           clearArcticSuspicionOnExposer(state, target);
           target.arcticThingsExposedCount = (target.arcticThingsExposedCount ?? 0) + 1;
+          target.arcticThingsKilledCount = (target.arcticThingsKilledCount ?? 0) + 1;
           logs.push({
             id: makeEntryId(),
             category: 'combat',

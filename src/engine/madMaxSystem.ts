@@ -205,8 +205,8 @@ export function getMadMaxVehicleCrewRoles(
     const member = rawAlive[i];
     const stillAllied =
       Boolean(driver.teamId && member.teamId && driver.teamId === member.teamId) &&
-      !(driver.hates ?? []).some((h) => h.targetId === member.id) &&
-      !(member.hates ?? []).some((h) => h.targetId === driver.id);
+      !(driver.hatedTributes ?? []).some((h) => h.targetId === member.id) &&
+      !(member.hatedTributes ?? []).some((h) => h.targetId === driver.id);
     if (stillAllied) {
       cohesiveCrew.push(member);
     } else {
@@ -782,20 +782,20 @@ export function runMadMaxPrePvpExchange(
     const isPolecat = boarderVeh?.def.id === 'polecat_rig';
     const hasBoom = boarder.weaponId === 'boom_spear' || boarder.weaponId === 'madmax_valhalla_stick';
     const attemptChance =
-      0.16 +
-      (hasHarpoon ? 0.24 : 0) +
-      (isPolecat ? 0.26 : 0) +
-      (hasBoom ? 0.14 : 0) +
-      Math.max(0, boarder.dex - 2) * 0.04;
+      0.24 +
+      (hasHarpoon ? 0.30 : 0) +
+      (isPolecat ? 0.32 : 0) +
+      (hasBoom ? 0.18 : 0) +
+      Math.max(0, boarder.dex - 2) * 0.05;
     if (rng() >= attemptChance) return;
 
     const hijackSuccess =
-      0.24 +
-      (isPolecat ? 0.22 : 0) +
-      (hasHarpoon ? 0.16 : 0) +
+      0.32 +
+      (isPolecat ? 0.24 : 0) +
+      (hasHarpoon ? 0.18 : 0) +
       (boarder.dex - driver.dex) * 0.05;
 
-    if (rng() < Math.max(0.14, Math.min(0.68, hijackSuccess))) {
+    if (rng() < Math.max(0.18, Math.min(0.74, hijackSuccess))) {
       // Hijack succeeds! Rip driver out and seize the rig (or sabotage it if boarder already rides a rig)
       if (!boarderVeh) {
         const oldCrew = target.inst.crewIds
@@ -1079,8 +1079,8 @@ export function processMadMaxPhase(
         if (!m || !m.alive) continue;
         const allied =
           Boolean(driver.teamId && m.teamId && driver.teamId === m.teamId) &&
-          !(driver.hates ?? []).some((h) => h.targetId === m.id) &&
-          !(m.hates ?? []).some((h) => h.targetId === driver.id);
+          !(driver.hatedTributes ?? []).some((h) => h.targetId === m.id) &&
+          !(m.hatedTributes ?? []).some((h) => h.targetId === driver.id);
         if (allied) {
           m.location = driver.location;
           keptIds.push(m.id);
@@ -1587,7 +1587,7 @@ export function processMadMaxPhase(
         wbs.madMaxThunderdomeWins = (wbs.madMaxThunderdomeWins ?? 0) + 1;
         wbs.madMaxGuzzolineCans = Math.min(3, (wbs.madMaxGuzzolineCans ?? 0) + 1);
         wbs.madMaxChromeCans = Math.min(2, (wbs.madMaxChromeCans ?? 0) + 1);
-        winner.popularity = Math.min(20, winner.popularity + 2.5);
+        winner.spotlightPopularityBonus = Math.min(20, (winner.spotlightPopularityBonus ?? 0) + 2.5);
         if ((WEAPONS[winWep]?.tier ?? 0) > (WEAPONS[winner.weaponId]?.tier ?? 0)) {
           winner.weaponId = winWep;
         }

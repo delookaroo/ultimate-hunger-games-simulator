@@ -626,6 +626,8 @@ export interface TributeState {
   arcticQuarantinedPhases?: number;
   /** Count of real Things this human tribute has helped expose (sharper Thing-hunter over time) */
   arcticThingsExposedCount?: number;
+  /** Count of exposed/escaped Things this human tribute has slain (boosts combat vs Things and living tributes) */
+  arcticThingsKilledCount?: number;
   /** Count of heated-wire blood tests this tribute has conducted (higher odds to test again) */
   arcticBloodTestsConducted?: number;
   powerName?: string;

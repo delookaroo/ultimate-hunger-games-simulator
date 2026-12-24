@@ -12,6 +12,7 @@ import {
 import { getArenaTheme, getFinalEventDef } from './arenaThemes';
 import { getSuperpowerModeForBiome } from './biomes/biomeCatalog';
 import {
+  getArcticVeteranCombatBonus,
   getPowerCombatProfile,
   getSuperpowerCombatBonus,
   getSuperpowerMatchupBonus,
@@ -395,6 +396,9 @@ export function getCombatScore(t: TributeState): number {
   // Spartan MJOLNIR Tier-2 STR fists, and stat-flexible lower-stat weapon scoring!)
   const foot = getHaloFootWeaponAndStatScore(t);
   const haloOvershieldBonus = t.biomeState?.haloOvershield ? 4 : 0;
+  const arcticHunterBonus = !t.isAssimilatedThing
+    ? getArcticVeteranCombatBonus(t).vsTributes
+    : 0;
 
   return Math.max(
     0.5,
@@ -408,6 +412,7 @@ export function getCombatScore(t: TributeState): number {
       comicTributeBonus +
       biomeSystemBonus +
       madMaxDustModifier +
+      arcticHunterBonus +
       monsterRatingBonus +
       evolvingTraitsBonus -
       ambushPenalty
@@ -892,7 +897,12 @@ export function getEffectiveEncounterDecisionOdds(
   allowRun: boolean,
   allowPersuade: boolean,
   persuadeScale = 1,
-  options?: { arcticCoop?: boolean; godzillaCoop?: boolean; isSoloThing?: boolean }
+  options?: {
+    arcticCoop?: boolean;
+    arcticFinalTwoHumans?: boolean;
+    godzillaCoop?: boolean;
+    isSoloThing?: boolean;
+  }
 ): EncounterDecisionOdds {
   const base = getEncounterDecisionOdds(diffMembers, courage);
   let run = allowRun ? base.run : 0;
@@ -903,6 +913,15 @@ export function getEffectiveEncounterDecisionOdds(
     persuade = Math.max(persuade, 0.25) * 14;
     run *= 0.12;
     fight *= 0.12;
+  } else if (options?.arcticFinalTwoHumans) {
+    // Outpost 31 Final 2 living humans: strongly reluctant to fight each other
+    if (allowPersuade) {
+      persuade = Math.max(persuade, 0.30) * 8.0;
+    }
+    if (allowRun) {
+      run = Math.max(run, 0.30) * 4.0;
+    }
+    fight *= 0.08;
   } else if (options?.arcticCoop) {
     // Arctic Horror Station: strongly suppress normal tribute-vs-tribute fighting so
     // gameplay focuses on joining/leaving teams, paranoia, Things, and investigations
@@ -944,7 +963,12 @@ export function chooseEncounterDecision(
   allowRun: boolean,
   allowPersuade: boolean,
   persuadeScale = 1,
-  options?: { arcticCoop?: boolean; godzillaCoop?: boolean; isSoloThing?: boolean }
+  options?: {
+    arcticCoop?: boolean;
+    arcticFinalTwoHumans?: boolean;
+    godzillaCoop?: boolean;
+    isSoloThing?: boolean;
+  }
 ): EncounterDecision {
   const odds = getEffectiveEncounterDecisionOdds(
     diffMembers,

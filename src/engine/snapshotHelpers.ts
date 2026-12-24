@@ -246,6 +246,15 @@ function buildBiomeUniqueItems(
   if (bs.cyberware && bs.cyberware.length > 0) {
     items.push({ label: 'Cyberware Chrome', detail: bs.cyberware.join(', '), tone: 'sky' });
   }
+  if ((t.arcticThingsExposedCount ?? 0) + (t.arcticThingsKilledCount ?? 0) > 0 && !t.isAssimilatedThing) {
+    const exp = t.arcticThingsExposedCount ?? 0;
+    const kil = t.arcticThingsKilledCount ?? 0;
+    items.push({
+      label: 'Thing-Hunter',
+      detail: `${exp} exposed${kil > 0 ? `, ${kil} slain` : ''}`,
+      tone: 'rose',
+    });
+  }
   if (bs.cursedAztecGold) {
     items.push({ label: 'Cursed Aztec Gold Medallion', tone: 'amber' });
   } else if ((bs.treasureMapPieces ?? 0) > 0) {
