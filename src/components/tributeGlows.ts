@@ -188,6 +188,9 @@ const DEATH_TEXT_FALLBACK_RE =
 const DONATION_TEXT_FALLBACK_RE =
   /\b(silver (?:sponsor )?parachute|gamemaker drop|covert capitol package|delivering .* donated)\b/i;
 
+const THING_ASSIMILATION_FALLBACK_RE =
+  /\b(assimilat(?:es|ed|ing|ion)|absorbs? and replaces?|perfect biological imitation|replaces? .* with a thing|consumed by .*thing|thing-mimic|cellular assimilation)\b/i;
+
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -292,11 +295,14 @@ export interface PageDeathRevealMap {
   entryOrderIndexById: Map<string, number>;
   deathEntryIndexByTributeId: Map<string, number>;
   deathEntryIdByTributeId: Map<string, string>;
+  assimilatedOnThisPageIds: Set<string>;
+  assimilationEntryIndexByTributeId: Map<string, number>;
 }
 
 /**
- * Computes which tributes died on THIS page and the exact display-order log entry
- * where each tribute's death occurs so earlier messages on the page don't spoil their death.
+ * Computes which tributes died or were newly assimilated by The Thing on THIS page,
+ * along with the exact display-order log entry index where each event occurs so
+ * earlier messages on the page never spoil deaths or assimilations.
  */
 export function buildPageDeathRevealMap(
   page: SimulationPage,
@@ -310,34 +316,58 @@ export function buildPageDeathRevealMap(
   });
 
   const startAliveById = new Map<string, boolean>();
+  const startThingById = new Map<string, boolean>();
   const baselineRoster = page.startRosterSnapshot ?? prevPage?.rosterSnapshot;
   if (baselineRoster) {
     for (const r of baselineRoster) {
       startAliveById.set(r.id, r.alive);
+      startThingById.set(r.id, Boolean(r.isAssimilatedThing));
     }
   }
 
   const diedOnThisPageIds = new Set<string>();
+  const assimilatedOnThisPageIds = new Set<string>();
   if (page.kind !== 'fallen') {
     for (const r of page.rosterSnapshot) {
-      if (r.alive) continue;
-      const wasAliveBefore = baselineRoster ? startAliveById.get(r.id) === true : true;
-      if (wasAliveBefore) {
-        diedOnThisPageIds.add(r.id);
+      if (!r.alive) {
+        const wasAliveBefore = baselineRoster ? startAliveById.get(r.id) === true : true;
+        if (wasAliveBefore) {
+          diedOnThisPageIds.add(r.id);
+        }
+      }
+      if (r.isAssimilatedThing) {
+        const isPreGamePatientZero =
+          !r.thingAssimilatedWhen ||
+          r.thingAssimilatedWhen.toLowerCase().includes('pre-game');
+        const wasThingBefore = baselineRoster
+          ? startThingById.get(r.id) === true
+          : isPreGamePatientZero;
+        if (!wasThingBefore) {
+          assimilatedOnThisPageIds.add(r.id);
+        }
       }
     }
   }
 
   const deathEntryIndexByTributeId = new Map<string, number>();
   const deathEntryIdByTributeId = new Map<string, string>();
+  const assimilationEntryIndexByTributeId = new Map<string, number>();
 
-  // Pass 1: Use exact engine-tagged entry.diedIds
+  // Pass 1: Use exact engine-tagged entry.diedIds and entry.assimilatedIds
   orderedEntries.forEach((entry, idx) => {
     for (const tid of entry.diedIds ?? []) {
       diedOnThisPageIds.add(tid);
       if (!deathEntryIndexByTributeId.has(tid)) {
         deathEntryIndexByTributeId.set(tid, idx);
         deathEntryIdByTributeId.set(tid, entry.id);
+      }
+    }
+    for (const tid of entry.assimilatedIds ?? []) {
+      if (
+        assimilatedOnThisPageIds.has(tid) &&
+        !assimilationEntryIndexByTributeId.has(tid)
+      ) {
+        assimilationEntryIndexByTributeId.set(tid, idx);
       }
     }
   });
@@ -367,12 +397,63 @@ export function buildPageDeathRevealMap(
     }
   }
 
+  // Pass 3: Fallback heuristic for any tribute assimilated on this page without an explicit assimilatedIds tag
+  for (const tid of assimilatedOnThisPageIds) {
+    if (assimilationEntryIndexByTributeId.has(tid)) continue;
+    const snap = rosterById.get(tid);
+    if (!snap) continue;
+    let matchedIdx = -1;
+    for (let idx = 0; idx < orderedEntries.length; idx++) {
+      const entry = orderedEntries[idx];
+      const mentions =
+        entry.involvedIds?.includes(tid) || entry.text.includes(snap.name);
+      if (!mentions) continue;
+      if (THING_ASSIMILATION_FALLBACK_RE.test(entry.text)) {
+        matchedIdx = idx;
+        break;
+      }
+    }
+    if (matchedIdx >= 0) {
+      assimilationEntryIndexByTributeId.set(tid, matchedIdx);
+    }
+  }
+
   return {
     diedOnThisPageIds,
     entryOrderIndexById,
     deathEntryIndexByTributeId,
     deathEntryIdByTributeId,
+    assimilatedOnThisPageIds,
+    assimilationEntryIndexByTributeId,
   };
+}
+
+/**
+ * Returns whether tribute `t` should be displayed as an assimilated Thing inside the
+ * Chronicle log entry `entry`. Tributes assimilated later during THIS phase stay normal
+ * (no magenta Thing glow/indicator) until the exact message where they are assimilated.
+ */
+export function isTributeRevealedThingAtEntry(
+  t: TributeSnapshot | undefined,
+  tributeId: string,
+  entry: LogEntry,
+  deathMap: PageDeathRevealMap
+): boolean {
+  if (entry.assimilatedIds?.includes(tributeId)) {
+    return true;
+  }
+  if (!t?.isAssimilatedThing) {
+    return false;
+  }
+  if (!deathMap.assimilatedOnThisPageIds.has(tributeId)) {
+    return true;
+  }
+  const assimIdx = deathMap.assimilationEntryIndexByTributeId.get(tributeId);
+  const curIdx = deathMap.entryOrderIndexById.get(entry.id);
+  if (assimIdx === undefined || curIdx === undefined) {
+    return false;
+  }
+  return curIdx >= assimIdx;
 }
 
 /**
@@ -452,9 +533,12 @@ export function getEntryGlowsForTribute(
   deathMap: PageDeathRevealMap,
   tributeSnap?: TributeSnapshot
 ): TributeGlowColor[] {
-  const isAssimilatedHere =
-    Boolean(tributeSnap?.isAssimilatedThing) ||
-    Boolean(entry.assimilatedIds?.includes(tributeId));
+  const isAssimilatedHere = isTributeRevealedThingAtEntry(
+    tributeSnap,
+    tributeId,
+    entry,
+    deathMap
+  );
 
   // Previously-dead tributes referenced in later messages (revenge, rejected persuasion, mourning, etc.)
   // are rendered gray with a tombstone icon and NEVER highlighted with active message glows,

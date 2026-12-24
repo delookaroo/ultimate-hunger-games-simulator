@@ -5734,6 +5734,67 @@ function handleDayCrafting(
       continue;
     }
 
+    // Shrek's Swamp & Far Far Away: forage fairytale arms & tunics instead of primitive rocks & generic crafted spears/bows!
+    if (state.config.arenaThemeId === 'shreks_swamp') {
+      if (!bareKnuckle && curTier <= 1) {
+        const prefersStr =
+          t.combatStatPreference === 'strength' ||
+          (t.combatStatPreference === 'either' && t.str >= t.dex);
+        let pickedWep: string | null = null;
+        let flavor = '';
+        if (prefersStr && t.int >= 3 && rollChance(0.55)) {
+          pickedWep = pickRandom(['shrek_ogre_club', 'shrek_muffin_pin']);
+          flavor =
+            pickedWep === 'shrek_ogre_club'
+              ? `hefts a massive Swamp-Oak Ogre Club from fallen bog timber`
+              : `salvages a Muffin Man's Blazing Rolling Pin from a wrecked Drury Lane bakery cart`;
+        } else if (!prefersStr && t.int >= 4 && rollChance(0.55)) {
+          pickedWep = pickRandom(['shrek_merry_longbow', 'shrek_fiona_fan']);
+          flavor =
+            pickedWep === 'shrek_merry_longbow'
+              ? `strings a stolen Robin Hood's Merry Men Longbow from an abandoned Sherwood outlaw camp`
+              : `recovers Fiona's Martial-Arts War Fan from an overturned fairytale carriage`;
+        } else if (t.weaponId === 'fists' && t.int >= 2 && !prefersStr && rollChance(0.65)) {
+          pickedWep = pickRandom(['shrek_rumpel_quill', 'shrek_fiona_fan']);
+          flavor =
+            pickedWep === 'shrek_rumpel_quill'
+              ? `pockets a razor-sharp Rumpelstiltskin's Goose-Quill Dagger from a discarded scroll case`
+              : `claims Fiona's Martial-Arts War Fan from a mossy fairytale trunk`;
+        } else if (t.weaponId === 'fists' && t.int >= 1 && rollChance(0.70)) {
+          pickedWep = 'shrek_swamp_pitchfork';
+          flavor = `yanks an iron-tined Mob Villager Swamp Pitchfork out of a mud-caked haystack`;
+        }
+        if (pickedWep && WEAPONS[pickedWep]) {
+          t.weaponId = pickedWep;
+          t.weaponPoisoned = false;
+          t.craftedWeaponToday = true;
+          craftedIds.add(t.id);
+          logs.push({
+            id: nextId('log'),
+            category: 'supply',
+            text: `${t.name} ${flavor}.`,
+            involvedIds: [t.id],
+          });
+          continue;
+        }
+      }
+      if (!bareKnuckle && t.armorId === 'none' && t.int >= 2 && rollChance(0.24)) {
+        const armId = t.int >= 3 ? 'shrek_merry_jerkin' : 'shrek_ogre_tunic';
+        if (ARMORS[armId]) {
+          t.armorId = armId;
+          craftedIds.add(t.id);
+          logs.push({
+            id: nextId('log'),
+            category: 'supply',
+            text: `${t.name} scavenges ${ARMORS[armId].name.toLowerCase()} from a fairytale refugee pack and straps it on.`,
+            involvedIds: [t.id],
+          });
+          continue;
+        }
+      }
+      continue;
+    }
+
     // Int >= 1 free rock if strength-preferred (or either) and fists
     if (
       !bareKnuckle &&

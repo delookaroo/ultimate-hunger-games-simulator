@@ -476,7 +476,7 @@ import wildWestFinOutlawPosseImg from '../../assets/images/wild_west_fin_outlaw_
 import wildWestFinCanyonVulturesImg from '../../assets/images/wild_west_fin_canyon_vultures_1798129352569.jpg';
 import wildWestFinRedDustHaboobImg from '../../assets/images/wild_west_fin_red_dust_haboob_1798129354012.jpg';
 
-// Biome #33: Outpost 31 Arctic Horror Station (9 / 14 — Locations 4/4 COMPLETE, Events 5/6, Finals 0/4)
+// Biome #33: Outpost 31 Arctic Horror Station (18 / 18 — Locations 4/4, Events 6/6, Finals 4/4, Results 4/4 — COMPLETE)
 import arcticStationGeneratorImg from '../../assets/images/arctic_station_generator_1798129353818.jpg';
 import arcticStationRadioDriftsImg from '../../assets/images/arctic_station_radio_drifts_1798129353634.jpg';
 import arcticStationHelipadImg from '../../assets/images/arctic_station_helipad_1798129355772.jpg';
@@ -486,12 +486,20 @@ import arcticStationEvRadioMastDropImg from '../../assets/images/arctic_station_
 import arcticStationEvChopperKeroseneImg from '../../assets/images/arctic_station_ev_chopper_kerosene_1798130268852.jpg';
 import arcticStationEvKennelBreakoutImg from '../../assets/images/arctic_station_ev_kennel_breakout_1798130269081.jpg';
 import arcticStationEvSaucerTremorImg from '../../assets/images/arctic_station_ev_saucer_tremor_1798130271065.jpg';
+import arcticStationEvThermiteSmokeImg from '../../assets/images/arctic_station_ev_thermite_smoke_1798131776536.jpg';
+import arcticStationFinStationTorchImg from '../../assets/images/arctic_station_fin_station_torch_1798131777190.jpg';
+import arcticStationFinPolarNightFreezeImg from '../../assets/images/arctic_station_fin_polar_night_freeze_1798131782301.jpg';
+import arcticStationFinAssimilationTideImg from '../../assets/images/arctic_station_fin_assimilation_tide_1798131779468.jpg';
+import arcticStationFinOrbitalQuarantineImg from '../../assets/images/arctic_station_fin_orbital_quarantine_1798131778740.jpg';
+import arcticResOneVictorImg from '../../assets/images/arctic_res_one_victor_1798131782036.jpg';
+import arcticResTwoVictorsImg from '../../assets/images/arctic_two_victors_1798132578762.jpg';
+import arcticResNoVictorImg from '../../assets/images/arctic_no_victor_1798132579306.jpg';
+import arcticResThingVictoryImg from '../../assets/images/arctic_thing_victory_1798132579211.jpg';
 
-// Future Victory Banner Art Direction — Arctic Horror Station (arctic_station):
-// - Solo Human Victor: lone survivor standing in the blowing snow
-// - Duo Human Victors: two survivors sitting next to each other in the snow (inspired by The Thing ending)
-// - No Victor: powerless arctic outpost facility at night with fire burning outside in the snow
-// - Thing Victor: silhouetted hooded parka figure in snow with blinding light shining out through its head (inspired by The Thing poster)
+// Biome #34: North Pole & Santa's Workshop (3 / 14 — Locations 3/4, Events 0/6, Finals 0/4)
+import northPoleWorkshopImg from '../../assets/images/north_pole_workshop_1798132580429.jpg';
+import northPolePinewoodImg from '../../assets/images/north_pole_pinewood_1798132581271.jpg';
+import northPoleRunwayImg from '../../assets/images/north_pole_runway_1798132582524.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -976,7 +984,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_wild_west_fin_canyon_vultures: { src: wildWestFinCanyonVulturesImg },
   mb_wild_west_fin_red_dust_haboob: { src: wildWestFinRedDustHaboobImg },
 
-  // Outpost 31 Arctic Horror Station — Locations (4/4 COMPLETE), Events (5/6), Finals (0/4)
+  // Outpost 31 Arctic Horror Station — Locations (4/4), Events (6/6), Finals (4/4), Results (4/4) — COMPLETE
   mb_arctic_station_generator: { src: arcticStationGeneratorImg, nightVeilClass: 'bg-[#040C1C]/48' },
   mb_arctic_station_radio_drifts: { src: arcticStationRadioDriftsImg, nightVeilClass: 'bg-[#040C1C]/48' },
   mb_arctic_station_helipad: { src: arcticStationHelipadImg, nightVeilClass: 'bg-[#040C1C]/48' },
@@ -986,4 +994,18 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_arctic_station_ev_chopper_kerosene: { src: arcticStationEvChopperKeroseneImg },
   mb_arctic_station_ev_kennel_breakout: { src: arcticStationEvKennelBreakoutImg },
   mb_arctic_station_ev_saucer_tremor: { src: arcticStationEvSaucerTremorImg },
+  mb_arctic_station_ev_thermite_smoke: { src: arcticStationEvThermiteSmokeImg },
+  mb_arctic_station_fin_station_torch: { src: arcticStationFinStationTorchImg },
+  mb_arctic_station_fin_polar_night_freeze: { src: arcticStationFinPolarNightFreezeImg },
+  mb_arctic_station_fin_assimilation_tide: { src: arcticStationFinAssimilationTideImg },
+  mb_arctic_station_fin_orbital_quarantine: { src: arcticStationFinOrbitalQuarantineImg },
+  arctic_res_one_victor: { src: arcticResOneVictorImg },
+  arctic_res_two_victors: { src: arcticResTwoVictorsImg },
+  arctic_res_no_victor: { src: arcticResNoVictorImg },
+  arctic_res_thing_victory: { src: arcticResThingVictoryImg },
+
+  // North Pole & Santa's Workshop — Locations (3/4), Events (0/6), Finals (0/4)
+  mb_north_pole_workshop: { src: northPoleWorkshopImg, nightVeilClass: 'bg-[#061224]/48' },
+  mb_north_pole_pinewood: { src: northPolePinewoodImg, nightVeilClass: 'bg-[#061224]/48' },
+  mb_north_pole_runway: { src: northPoleRunwayImg, nightVeilClass: 'bg-[#061224]/48' },
 };

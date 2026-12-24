@@ -25,6 +25,24 @@ export type ShrekSidekickName =
   | 'Three Blind Mice'
   | 'Dronkey Pup';
 
+export const ALL_SHREK_SIDEKICKS: ShrekSidekickName[] = [
+  'Donkey',
+  'Puss in Boots',
+  'Gingy',
+  'Big Bad Wolf',
+  'Three Blind Mice',
+  'Dronkey Pup',
+];
+
+const SIDEKICK_WEIGHTS: Record<ShrekSidekickName, number> = {
+  Donkey: 24,
+  'Puss in Boots': 24,
+  Gingy: 20,
+  'Big Bad Wolf': 14,
+  'Three Blind Mice': 11,
+  'Dronkey Pup': 7,
+};
+
 const SHREK_LOOT_WEAPONS_T2_T3 = [
   'shrek_puss_rapier',
   'shrek_merry_longbow',
@@ -102,21 +120,67 @@ export function maybeEquipBetterShrekArmor(t: TributeState, newArmorId: string):
   return false;
 }
 
+export function getShrekSidekickKindFromSpecies(species: string): ShrekSidekickName | null {
+  const sp = species.toLowerCase();
+  if (sp.includes('dronkey')) return 'Dronkey Pup';
+  if (sp.includes('donkey')) return 'Donkey';
+  if (sp.includes('swashbuckler cat') || sp.includes('puss')) return 'Puss in Boots';
+  if (sp.includes('gingerbread')) return 'Gingy';
+  if (sp.includes('wolf')) return 'Big Bad Wolf';
+  if (sp.includes('blind mice')) return 'Three Blind Mice';
+  return null;
+}
+
+function getActiveCompanionCount(t: TributeState): number {
+  if (t.bondedCompanions && t.bondedCompanions.length > 0) {
+    return t.bondedCompanions.filter((c) => c.active).length;
+  }
+  return t.bondedCompanion && t.bondedCompanion.active ? 1 : 0;
+}
+
+/**
+ * Returns the set of named Shrek fairytale characters currently held by any LIVING tribute
+ * (either via `biomeState.sidekick` or an active bonded companion, even if temporarily downed),
+ * enforcing strict 1-per-game uniqueness. When an owner dies, their character returns to the swamp pool.
+ */
+export function getClaimedShrekSidekicks(state: EngineState): Set<ShrekSidekickName> {
+  const claimed = new Set<ShrekSidekickName>();
+  for (const t of getLiving(state)) {
+    const sk = t.biomeState?.sidekick as ShrekSidekickName | undefined;
+    if (sk && ALL_SHREK_SIDEKICKS.includes(sk)) {
+      claimed.add(sk);
+    }
+    const comps =
+      t.bondedCompanions && t.bondedCompanions.length > 0
+        ? t.bondedCompanions
+        : t.bondedCompanion
+        ? [t.bondedCompanion]
+        : [];
+    for (const comp of comps) {
+      if (!comp || !comp.active) continue;
+      const mapped = getShrekSidekickKindFromSpecies(comp.species);
+      if (mapped) claimed.add(mapped);
+    }
+  }
+  return claimed;
+}
+
 /**
  * Checks whether a tribute has a given fairytale sidekick via either the Shrek sidekick slot
  * or an active bonded companion from the Shrek companion pool.
  */
 export function hasShrekSidekick(t: TributeState, kind: ShrekSidekickName): boolean {
   if (t.biomeState?.sidekick === kind) return true;
-  const comp = t.bondedCompanion;
-  if (!comp || !comp.active || comp.downed) return false;
-  const sp = comp.species.toLowerCase();
-  if (kind === 'Donkey') return sp.includes('donkey');
-  if (kind === 'Puss in Boots') return sp.includes('swashbuckler cat') || sp.includes('puss');
-  if (kind === 'Gingy') return sp.includes('gingerbread');
-  if (kind === 'Big Bad Wolf') return sp.includes('big bad wolf');
-  if (kind === 'Three Blind Mice') return sp.includes('blind mice');
-  if (kind === 'Dronkey Pup') return sp.includes('dronkey');
+  const comps =
+    t.bondedCompanions && t.bondedCompanions.length > 0
+      ? t.bondedCompanions
+      : t.bondedCompanion
+      ? [t.bondedCompanion]
+      : [];
+  for (const comp of comps) {
+    if (!comp || !comp.active || comp.downed) continue;
+    if (getShrekSidekickKindFromSpecies(comp.species) === kind) return true;
+  }
   return false;
 }
 
@@ -131,9 +195,30 @@ export function getShrekRageTierLabel(rage: number): 'Calm' | 'Grumpy' | 'Territ
   return 'Calm';
 }
 
+function isSwampSector(loc: LocationId): boolean {
+  return loc === 'cornucopia' || loc === 'forest';
+}
+
+function formatWoundWithArticle(raw?: string): string {
+  const cleaned = (raw ?? 'wound').replace(/_/g, ' ').trim().toLowerCase();
+  if (!cleaned) return 'a grievous wound';
+  if (cleaned === 'blood loss') return 'severe blood loss';
+  if (cleaned === 'bruising' || cleaned === 'internal bleeding' || cleaned === 'frostbite' || cleaned === 'hypothermia') {
+    return cleaned;
+  }
+  if (cleaned === 'poison') return 'a deadly toxin';
+  if (cleaned === 'illness') return 'a debilitating illness';
+  if (cleaned === 'puncture') return 'a puncture wound';
+  if (cleaned === 'blunt') return 'a blunt-force injury';
+  if (cleaned === 'slash') return 'a deep slash wound';
+  const article = /^[aeiou]/i.test(cleaned) ? 'an' : 'a';
+  return `${article} ${cleaned}`;
+}
+
 export function initShrekSwampState(state: EngineState): void {
   const sys = ensureShrekSys(state);
-  sys.shrekLocation = 'lake';
+  // cornucopia = Shrek's Outhouse Clearing (his actual swamp home!)
+  sys.shrekLocation = 'cornucopia';
   sys.shrekOgreRage = 20;
   sys.shrekFarquaadBountyTargetId = null;
   sys.shrekDragonCalmedPhases = 0;
@@ -152,13 +237,13 @@ export function getShrekCombatBonus(
 
     // Only apply sidekick combat score here if not already represented by an active bonded companion
     // (bondedCompanion already contributes its own combat score inside combatAndEncounters.ts).
-    if (bs.sidekick && !t.bondedCompanion?.active) {
+    if (bs.sidekick && getActiveCompanionCount(t) === 0) {
       if (bs.sidekick === 'Puss in Boots') bonus += 1.5;
       else if (bs.sidekick === 'Dronkey Pup') bonus += 1.6;
       else if (bs.sidekick === 'Big Bad Wolf') bonus += 1.3;
       else if (bs.sidekick === 'Three Blind Mice') bonus += 0.6;
       else if (bs.sidekick === 'Donkey' || bs.sidekick === 'Gingy') bonus += 0.5;
-    } else if (bs.sidekick && t.bondedCompanion?.active) {
+    } else if (bs.sidekick && getActiveCompanionCount(t) > 0) {
       if (bs.sidekick === 'Puss in Boots' || bs.sidekick === 'Dronkey Pup') bonus += 0.3;
     }
   }
@@ -181,7 +266,7 @@ export interface ShrekPrePvpResult {
 
 /**
  * Pre-PvP fairytale openers:
- * - Love Potion No. 9 (mid-encounter truce/infatuation, outside Final Two)
+ * - Love Potion No. 9 (mid-encounter truce/infatuation, grudge-clearing & spark of goodwill, outside Final Two)
  * - Puss in Boots "Cute Eyes" disarm/stun
  * - Pied Piper Enchanted Flute jig stun/opening strike
  * - Frog / Shrink Hex Vial toss (-2.0 combat debuff)
@@ -213,10 +298,48 @@ export function runShrekPrePvpExchange(
         ensureShrekTribute(potionHolder).shrekHasLovePotion = false;
         potionHolder.insanityPoints = Math.max(0, potionHolder.insanityPoints - 1);
         target.insanityPoints = Math.max(0, target.insanityPoints - 1);
+
+        // Clear active grudges / hatedTributes between both sides!
+        const defIds = new Set(aliveDef.map((d) => d.id));
+        const atkIds = new Set(aliveAtk.map((a) => a.id));
+        let clearedGrudge = false;
+        for (const a of aliveAtk) {
+          const before = a.hatedTributes.length;
+          a.hatedTributes = a.hatedTributes.filter((h) => !defIds.has(h.targetId));
+          if (a.hatedTributes.length < before) clearedGrudge = true;
+        }
+        for (const d of aliveDef) {
+          const before = d.hatedTributes.length;
+          d.hatedTributes = d.hatedTributes.filter((h) => !atkIds.has(h.targetId));
+          if (d.hatedTributes.length < before) clearedGrudge = true;
+        }
+
+        // Record mutual goodwill & spared trust so they are less hostile afterward
+        potionHolder.goodDeedsToward[target.id] = (potionHolder.goodDeedsToward[target.id] ?? 0) + 2;
+        target.goodDeedsToward[potionHolder.id] = (target.goodDeedsToward[potionHolder.id] ?? 0) + 2;
+        if (!target.sparedByIds.includes(potionHolder.id)) target.sparedByIds.push(potionHolder.id);
+        if (!potionHolder.sparedByIds.includes(target.id)) potionHolder.sparedByIds.push(target.id);
+
+        // Comedic fairytale swoon / temporary infatuation spark when both are solo
+        const sparkedCrush = !potionHolder.teamId && !target.teamId && rng() < 0.42;
+        if (sparkedCrush) {
+          const pBs = ensureShrekTribute(potionHolder);
+          const tBs = ensureShrekTribute(target);
+          pBs.shrekHappilyEverAfterPhases = Math.max(pBs.shrekHappilyEverAfterPhases ?? 0, 1);
+          tBs.shrekHappilyEverAfterPhases = Math.max(tBs.shrekHappilyEverAfterPhases ?? 0, 1);
+        }
+
+        const grudgeNote = clearedGrudge
+          ? '—melting away every bitter grudge between them'
+          : '';
+        const crushNote = sparkedCrush
+          ? ` and sparking a dizzying fairytale infatuation as they part ways giddily swooning (+1 phase heroic glow)!`
+          : ` as both sides call off the brawl in an awkward fairytale truce!`;
+
         logs.push({
           id: makeLogId(),
           category: 'social',
-          text: `LOVE POTION NO. 9! Before blades clash, ${potionHolder.name} uncorks a shimmering pink Fairy Godmother vial across ${target.name}—leaving ${target.name} dreamily star-struck as both sides call off the brawl in an awkward fairytale truce!`,
+          text: `LOVE POTION NO. 9! Before blades clash, ${potionHolder.name} uncorks a shimmering pink Fairy Godmother vial across ${target.name}—leaving ${target.name} dreamily star-struck${grudgeNote}${crushNote}`,
           involvedIds: [potionHolder.id, target.id],
         });
         result.truceTriggered = true;
@@ -367,16 +490,20 @@ export function processShrekPhaseMechanics(
   }
 
   // 1. SHREK'S SWAMP EVICTION ESCALATION & OGRE RAGE
-  const shrekPatrolPool: LocationId[] = ['lake', 'lake', 'forest', 'forest', 'cornucopia', 'field'];
+  // Swamp-biased patrol: cornucopia = Shrek's Outhouse Clearing, forest = Fairy-Tale Refugee Woods
+  const shrekPatrolPool: LocationId[] = ['cornucopia', 'cornucopia', 'cornucopia', 'forest', 'forest', 'field', 'lake'];
   sys.shrekLocation = pick(shrekPatrolPool, rng);
-  const trespassers = living.filter((t) => t.location === sys.shrekLocation);
+  const shrekLoc = sys.shrekLocation;
+  const inActualSwamp = isSwampSector(shrekLoc);
+  const trespassers = living.filter((t) => t.location === shrekLoc);
 
   if (trespassers.length > 0) {
-    sys.shrekOgreRage = Math.min(100, (sys.shrekOgreRage ?? 20) + 8 + Math.min(18, trespassers.length * 5));
+    sys.shrekOgreRage = Math.min(100, (sys.shrekOgreRage ?? 20) + 9 + Math.min(18, trespassers.length * 5));
+    const rageLevel = sys.shrekOgreRage;
     const appeaser = trespassers.find((t) => t.biomeState?.shrekHasWaffleOffering);
     if (appeaser) {
       ensureShrekTribute(appeaser).shrekHasWaffleOffering = false;
-      sys.shrekOgreRage = Math.max(5, (sys.shrekOgreRage ?? 20) - 42);
+      sys.shrekOgreRage = Math.max(5, rageLevel - 42);
       addSanity(appeaser, 18);
       appeaser.hunger = 0;
       const giftWeap = rng() < 0.35 ? pick(SHREK_LOOT_WEAPONS_T2_T3, rng) : null;
@@ -384,53 +511,84 @@ export function processShrekPhaseMechanics(
       logs.push({
         id: makeEntryId(),
         category: 'social',
-        text: `SWAMP PEACE OFFERING! As Shrek storms into ${locLabel(state, sys.shrekLocation)}, ${appeaser.name} offers a steaming stack of Donkey’s waffles and spiced onion stew—soothing Shrek’s Ogre Rage down to ${sys.shrekOgreRage}%${gotGear && giftWeap ? ` and earning ${WEAPONS[giftWeap].name} from his porch stash` : ' as the ogre grunts in begrudging approval'}!`,
+        text: `SWAMP PEACE OFFERING! As Shrek storms into ${locLabel(state, shrekLoc)}, ${appeaser.name} offers a steaming stack of Donkey’s waffles and spiced onion stew—soothing Shrek’s Ogre Rage down to ${sys.shrekOgreRage}%${gotGear && giftWeap ? ` and earning ${WEAPONS[giftWeap].name} from his satchel` : ' as the ogre grunts in begrudging approval'}!`,
         involvedIds: [appeaser.id],
       });
-    } else if ((sys.shrekOgreRage ?? 0) >= 80 && rng() < 0.78) {
+    } else if (rageLevel >= 80 && rng() < 0.80) {
       const victim = pick(trespassers, rng);
-      const escapeLoc = pick(ALL_LOCATIONS.filter((l) => l !== sys.shrekLocation), rng);
-      sys.shrekOgreRage = Math.max(30, (sys.shrekOgreRage ?? 80) - 32);
+      const escapeLoc = pick(ALL_LOCATIONS.filter((l) => l !== shrekLoc), rng);
+      sys.shrekOgreRage = Math.max(30, rageLevel - 32);
       if (hasShrekSidekick(victim, 'Donkey') && rng() < 0.65) {
         addSanity(victim, 10);
         logs.push({
           id: makeEntryId(),
           category: 'social',
-          text: `OGRE RAGE DEFUSED! Shrek charges into ${locLabel(state, sys.shrekLocation)} at full Ogre Rage, but Donkey chatters nonstop about morning waffles until Shrek sighs, rubs his temples, and lets ${victim.name} slip past unharmed!`,
+          text: `OGRE RAGE DEFUSED! Shrek charges into ${locLabel(state, shrekLoc)} at full Ogre Rage, but Donkey chatters nonstop about morning waffles until Shrek sighs, rubs his temples, and lets ${victim.name} slip past unharmed!`,
           involvedIds: [victim.id],
         });
       } else {
         victim.location = escapeLoc;
         const alreadyCrit = isCriticallyIncapacitated(state, victim);
-        if (alreadyCrit && living.length > 2 && rng() < 0.25) {
+        const isUnarmored = !victim.armorId || victim.armorId === 'none';
+        const lethalChance =
+          living.length > 2
+            ? alreadyCrit
+              ? rageLevel >= 90
+                ? 0.58
+                : 0.32
+              : rageLevel >= 90 && !hasDragonScaleArmor(victim)
+              ? isUnarmored
+                ? victim.dex <= 3
+                  ? 0.38
+                  : 0.24
+                : 0.16
+              : 0
+            : 0;
+
+        if (lethalChance > 0 && rng() < lethalChance) {
+          const killText = inActualSwamp
+            ? `FULL OGRE RAGE! "WHAT ARE YOU DOING IN MY SWAMP?!" Shrek erupts out of ${locLabel(state, shrekLoc)} in an unstoppable frenzy and hurls ${victim.name} headlong into a gnarled cypress trunk in ${locLabel(state, escapeLoc)}!`
+            : shrekLoc === 'field'
+            ? `FULL OGRE RAGE! "TELL FARQUAAD TO STAY OUT OF MY SWAMP!" Shrek barrels straight through ${locLabel(state, shrekLoc)}, smashing a stone tourney barrier and flinging ${victim.name} fatally into ${locLabel(state, escapeLoc)}!`
+            : `FULL OGRE RAGE! "OUT OF MY WAY!" Shrek charges across ${locLabel(state, shrekLoc)} like a green battering ram and slams ${victim.name} violently against the basalt parapet toward ${locLabel(state, escapeLoc)}!`;
           logs.push({
             id: makeEntryId(),
             category: 'wildlife',
-            text: `FULL OGRE RAGE! "WHAT ARE YOU DOING IN MY SWAMP?!" Shrek erupts out of ${locLabel(state, sys.shrekLocation)} and hurls the already-wounded ${victim.name} crashing into a gnarled cypress tree in ${locLabel(state, escapeLoc)}!`,
+            text: killText,
             involvedIds: [victim.id],
           });
-          killTribute(victim, 'hurled into a cypress tree by an enraged Shrek');
+          killTribute(victim, 'crushed by an enraged Shrek during full Ogre Rage');
         } else {
+          const tossText = inActualSwamp
+            ? `FULL OGRE RAGE! "WHAT ARE YOU DOING IN MY SWAMP?!" Shrek roars through ${locLabel(state, shrekLoc)} and launches ${victim.name} bodily into ${locLabel(state, escapeLoc)}, bruising ${victim.name} hard on impact!`
+            : shrekLoc === 'field'
+            ? `FULL OGRE RAGE! "TELL FARQUAAD I WANT MY SWAMP BACK!" Shrek storms through ${locLabel(state, shrekLoc)}, kicking aside manicured topiaries and hurling ${victim.name} clear into ${locLabel(state, escapeLoc)}!`
+            : `FULL OGRE RAGE! "MOVE IT! NOBODY TOUCHES MY SWAMP!" Shrek thunders across ${locLabel(state, shrekLoc)} and shoulders ${victim.name} flying into ${locLabel(state, escapeLoc)}, battering ${victim.name} on the landing!`;
           logs.push({
             id: makeEntryId(),
             category: 'wildlife',
-            text: `FULL OGRE RAGE! "WHAT ARE YOU DOING IN MY SWAMP?!" Shrek roars through ${locLabel(state, sys.shrekLocation)} and launches ${victim.name} bodily into ${locLabel(state, escapeLoc)}, bruising ${victim.name} hard on impact!`,
+            text: tossText,
             involvedIds: [victim.id],
           });
           if (rng() < 0.72 && !hasDragonScaleArmor(victim)) {
-            applyWound(victim, 'Shrek’s full-rage swamp eviction');
+            applyWound(victim, 'Shrek’s full-rage ogre rampage');
           }
         }
       }
     } else if (rng() < 0.62) {
       const victim = pick(trespassers, rng);
-      const escapeLoc = pick(ALL_LOCATIONS.filter((l) => l !== sys.shrekLocation), rng);
+      const escapeLoc = pick(ALL_LOCATIONS.filter((l) => l !== shrekLoc), rng);
       victim.location = escapeLoc;
       if (victim.courage === 'cowardly') addInsanity(victim, 6);
+      const bootText = inActualSwamp
+        ? `"WHAT ARE YOU DOING IN MY SWAMP?!" Shrek bursts out of ${locLabel(state, shrekLoc)} (Ogre Rage: ${rageLevel}%) and boots ${victim.name} clear into ${locLabel(state, escapeLoc)}!`
+        : shrekLoc === 'field'
+        ? `Shrek marches angrily through ${locLabel(state, shrekLoc)} demanding Farquaad clear his swamp (Ogre Rage: ${rageLevel}%) and shoves ${victim.name} sprawling into ${locLabel(state, escapeLoc)}!`
+        : `Shrek lumbers across ${locLabel(state, shrekLoc)} grumbling about meddling knights (Ogre Rage: ${rageLevel}%) and sends ${victim.name} scrambling into ${locLabel(state, escapeLoc)}!`;
       logs.push({
         id: makeEntryId(),
         category: 'wildlife',
-        text: `"WHAT ARE YOU DOING IN MY SWAMP?!" Shrek bursts out of ${locLabel(state, sys.shrekLocation)} (Ogre Rage: ${sys.shrekOgreRage}%) and boots ${victim.name} clear into ${locLabel(state, escapeLoc)}!`,
+        text: bootText,
         involvedIds: [victim.id],
       });
     }
@@ -438,13 +596,13 @@ export function processShrekPhaseMechanics(
     sys.shrekOgreRage = Math.max(10, (sys.shrekOgreRage ?? 20) - 6);
   }
 
-  // 2. WAFFLE / ONION STEW OFFERING PREPARATION
+  // 2. WAFFLE / ONION STEW OFFERING PREPARATION (in actual swamp sectors: Outhouse Clearing & Refugee Woods)
   const livingNow = getLiving(state);
   if (livingNow.length <= 1) return;
   const waffleCandidates = livingNow.filter(
-    (t) => !t.biomeState?.shrekHasWaffleOffering && (t.location === 'lake' || t.location === 'forest')
+    (t) => !t.biomeState?.shrekHasWaffleOffering && isSwampSector(t.location)
   );
-  if (waffleCandidates.length > 0 && rng() < 0.28) {
+  if (waffleCandidates.length > 0 && rng() < 0.26) {
     const cook = pick(waffleCandidates, rng);
     ensureShrekTribute(cook).shrekHasWaffleOffering = true;
     logs.push({
@@ -455,25 +613,24 @@ export function processShrekPhaseMechanics(
     });
   }
 
-  // 3. FAIRYTALE SIDEKICK RECRUITMENT & PASSIVE PERKS
+  // 3. FAIRYTALE SIDEKICK RECRUITMENT (strictly 1-per-game unique across living tributes, zero companion overlap)
+  const claimedSidekicks = getClaimedShrekSidekicks(state);
+  const availableSidekicks = ALL_SHREK_SIDEKICKS.filter((sk) => !claimedSidekicks.has(sk));
   const soloSidekickPool = livingNow.filter(
-    (t) => !t.biomeState?.sidekick && !t.bondedCompanion?.active && (t.cha >= 2 || rng() < 0.35)
+    (t) => !t.biomeState?.sidekick && getActiveCompanionCount(t) === 0 && (t.cha >= 2 || rng() < 0.35)
   );
-  if (soloSidekickPool.length > 0 && rng() < 0.36) {
+  if (availableSidekicks.length > 0 && soloSidekickPool.length > 0 && rng() < 0.24) {
     const t = pick(soloSidekickPool, rng);
-    const roll = rng();
-    const sk: ShrekSidekickName =
-      roll < 0.24
-        ? 'Donkey'
-        : roll < 0.48
-        ? 'Puss in Boots'
-        : roll < 0.68
-        ? 'Gingy'
-        : roll < 0.82
-        ? 'Big Bad Wolf'
-        : roll < 0.93
-        ? 'Three Blind Mice'
-        : 'Dronkey Pup';
+    const totalWeight = availableSidekicks.reduce((sum, sk) => sum + SIDEKICK_WEIGHTS[sk], 0);
+    let r = rng() * totalWeight;
+    let sk: ShrekSidekickName = availableSidekicks[0];
+    for (const candidate of availableSidekicks) {
+      r -= SIDEKICK_WEIGHTS[candidate];
+      if (r <= 0) {
+        sk = candidate;
+        break;
+      }
+    }
     ensureShrekTribute(t).sidekick = sk;
     if (sk === 'Donkey') addSanity(t, 22);
     if (sk === 'Gingy') t.hunger = 0;
@@ -542,8 +699,8 @@ export function processShrekPhaseMechanics(
     }
   }
 
-  // 4. FAIRY GODMOTHER'S POTION FACTORY
-  if (rng() < 0.42) {
+  // 4. FAIRY GODMOTHER'S POTION FACTORY (rebalanced from 0.42 -> 0.27)
+  if (rng() < 0.27) {
     const candidates = livingNow.filter((t) => !isCriticallyIncapacitated(state, t));
     if (candidates.length > 0) {
       const lucky = pick(candidates, rng);
@@ -578,14 +735,14 @@ export function processShrekPhaseMechanics(
     }
   }
 
-  // 5. RUMPELSTILTSKIN'S MAGICAL CONTRACTS & FINE PRINT CURSE
+  // 5. RUMPELSTILTSKIN'S MAGICAL CONTRACTS & FINE PRINT CURSE (expanded with Shrek teleport / weapon repo twist!)
   const cursedVictims = livingNow.filter((t) => t.biomeState?.shrekRumpelCurseActive);
   if (cursedVictims.length > 0 && rng() < 0.36) {
     const victim = pick(cursedVictims, rng);
     const bs = ensureShrekTribute(victim);
     bs.shrekRumpelCurseActive = false;
     const finePrintRoll = rng();
-    if (finePrintRoll < 0.38) {
+    if (finePrintRoll < 0.27) {
       const drained = Math.min(victim.donationFund ?? 0, 28);
       victim.donationFund = Math.max(0, (victim.donationFund ?? 0) - drained);
       addInsanity(victim, 14);
@@ -595,7 +752,7 @@ export function processShrekPhaseMechanics(
         text: `RUMPELSTILTSKIN’S FINE PRINT! With a cackle, Rumpelstiltskin enforces clause 44-B on ${victim.name}’s magical contract—vanishing ${drained > 0 ? `${drained} sponsor funds` : 'stolen provisions'} and leaving ${victim.name} rattled with creeping paranoia!`,
         involvedIds: [victim.id],
       });
-    } else if (finePrintRoll < 0.72 && !sys.shrekFarquaadBountyTargetId && livingNow.length >= 3) {
+    } else if (finePrintRoll < 0.52 && !sys.shrekFarquaadBountyTargetId && livingNow.length >= 3) {
       sys.shrekFarquaadBountyTargetId = victim.id;
       bs.shrekFarquaadBounty = true;
       logs.push({
@@ -604,6 +761,29 @@ export function processShrekPhaseMechanics(
         text: `RUMPELSTILTSKIN’S FINE PRINT! Rumpelstiltskin sells ${victim.name}’s whereabouts straight to Duloc—nailing Lord Farquaad’s Royal Bounty onto ${victim.name}’s back (+1.5 hunter bonus against ${victim.name})!`,
         involvedIds: [victim.id],
       });
+    } else if (finePrintRoll < 0.78) {
+      const curWep = WEAPONS[victim.weaponId];
+      if (curWep && curWep.tier >= 3 && rng() < 0.5) {
+        const lostName = curWep.name;
+        victim.weaponId = 'shrek_swamp_pitchfork';
+        victim.weaponPoisoned = false;
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `RUMPELSTILTSKIN’S FINE PRINT! In a burst of glittering ink, Rumpelstiltskin invokes Clause 99-Z—repossessing ${victim.name}’s ${lostName} and leaving a lowly Mob Villager Swamp Pitchfork in its place!`,
+          involvedIds: [victim.id],
+        });
+      } else {
+        const targetShrekLoc = sys.shrekLocation ?? 'cornucopia';
+        victim.location = targetShrekLoc;
+        sys.shrekOgreRage = Math.min(100, (sys.shrekOgreRage ?? 20) + 18);
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `RUMPELSTILTSKIN’S FINE PRINT! Rumpelstiltskin snaps his fingers and enforces the fine-print relocation clause—warping ${victim.name} straight into ${locLabel(state, targetShrekLoc)} right under Shrek’s nose (Ogre Rage spikes to ${sys.shrekOgreRage}%)!`,
+          involvedIds: [victim.id],
+        });
+      }
     } else {
       addInsanity(victim, 18);
       if (victim.treatedFood > 0) victim.treatedFood = Math.max(0, victim.treatedFood - 1);
@@ -621,17 +801,18 @@ export function processShrekPhaseMechanics(
       !t.biomeState?.shrekRumpelContractUsed &&
       (t.criticalInjuries.length > 0 || (WEAPONS[t.weaponId]?.tier ?? 0) <= 2 || t.hunger >= 2)
   );
-  if (contractCandidates.length > 0 && rng() < 0.24) {
+  if (contractCandidates.length > 0 && rng() < 0.16) {
     const signer = pick(contractCandidates, rng);
     const bs = ensureShrekTribute(signer);
     bs.shrekRumpelContractUsed = true;
     bs.shrekRumpelCurseActive = true;
     if (signer.criticalInjuries.length > 0) {
       const healed = signer.criticalInjuries.shift()!;
+      const healedDesc = formatWoundWithArticle(healed.woundType || healed.kind);
       logs.push({
         id: makeEntryId(),
         category: 'arena',
-        text: `RUMPELSTILTSKIN’S CONTRACT! Desperate in ${locLabel(state, signer.location)}, ${signer.name} signs Rumpelstiltskin’s glowing parchment—instantly mending ${healed.woundType || healed.kind}, though tiny shimmering Fine Print coils at the bottom!`,
+        text: `RUMPELSTILTSKIN’S CONTRACT! Desperate in ${locLabel(state, signer.location)}, ${signer.name} signs Rumpelstiltskin’s glowing parchment—instantly mending ${healedDesc}, though tiny shimmering Fine Print coils at the bottom!`,
         involvedIds: [signer.id],
       });
     } else {
@@ -672,7 +853,8 @@ export function processShrekPhaseMechanics(
     const challenger = pick(livingNow, rng);
     const tierRoll = rng();
     if (tierRoll < 0.45) {
-      const armorPrize = rng() < 0.32 ? 'shrek_dragon_scale' : 'shrek_knight_plate';
+      // Rebalanced: Dragon-Scale Armor is now rare (12% instead of 32%) in Duloc Jousting Gauntlet
+      const armorPrize = rng() < 0.12 ? 'shrek_dragon_scale' : 'shrek_knight_plate';
       const upgraded = maybeEquipBetterShrekArmor(challenger, armorPrize);
       if (upgraded) {
         challenger.donationFund = (challenger.donationFund ?? 0) + 15;
@@ -697,9 +879,10 @@ export function processShrekPhaseMechanics(
     }
   }
 
-  // 7. MAGIC MIRROR INTELLIGENCE
+  // 7. MAGIC MIRROR INTELLIGENCE (unique 1-per-game & rebalanced from 0.22 -> 0.14)
+  const mirrorAlreadyHeld = livingNow.some((t) => t.biomeState?.shrekHasMagicMirror);
   const mirrorPool = livingNow.filter((t) => !t.biomeState?.shrekHasMagicMirror && t.int >= 3);
-  if (mirrorPool.length > 0 && rng() < 0.22) {
+  if (!mirrorAlreadyHeld && mirrorPool.length > 0 && rng() < 0.14) {
     const seer = pick(mirrorPool, rng);
     ensureShrekTribute(seer).shrekHasMagicMirror = true;
     seer.treatedFood = Math.min(15, seer.treatedFood + 1);
@@ -750,19 +933,23 @@ export function processShrekPhaseMechanics(
     }
   }
 
-  // 9. CASTLE DRAGON SWEEP (Calmed by Donkey, blocked by Dragon-Scale Knight Armor!)
-  if ((sys.shrekDragonCalmedPhases ?? 0) === 0 && rng() < 0.18) {
-    const dragonZone = pick(['field', 'cornucopia'] as LocationId[], rng);
+  // 9. CASTLE DRAGON SWEEP (Dragon's Keep Lava Moat = lake, Duloc Courtyard = field; rare Dragon-Scale salvage!)
+  if ((sys.shrekDragonCalmedPhases ?? 0) === 0 && rng() < 0.19) {
+    const dragonZone = pick(['lake', 'lake', 'field'] as LocationId[], rng);
     const inZone = livingNow.filter((t) => t.location === dragonZone);
     if (inZone.length > 0) {
       const donkeyWhisperer = inZone.find((t) => hasShrekSidekick(t, 'Donkey'));
       if (donkeyWhisperer) {
         sys.shrekDragonCalmedPhases = 3;
         addSanity(donkeyWhisperer, 15);
+        const gotScale =
+          !hasDragonScaleArmor(donkeyWhisperer) && rng() < 0.16
+            ? maybeEquipBetterShrekArmor(donkeyWhisperer, 'shrek_dragon_scale')
+            : false;
         logs.push({
           id: makeEntryId(),
           category: 'social',
-          text: `CASTLE DRAGON CHARMED! The crimson Castle Dragon swoops over ${locLabel(state, dragonZone)}, but Donkey bats his eyelashes and sweet-talks her into purring—calming the skies for 3 phases!`,
+          text: `CASTLE DRAGON CHARMED! The crimson Castle Dragon swoops over ${locLabel(state, dragonZone)}, but Donkey bats his eyelashes and sweet-talks her into purring—calming the skies for 3 phases${gotScale ? ` and leaving behind gleaming shed scales that ${donkeyWhisperer.name} straps into Dragon-Scale Knight Armor` : ''}!`,
           involvedIds: [donkeyWhisperer.id],
         });
       } else {
@@ -776,10 +963,14 @@ export function processShrekPhaseMechanics(
             involvedIds: [target.id],
           });
         } else if (target.dex >= 4 && rng() < 0.45) {
+          const salvagedScale =
+            !hasDragonScaleArmor(target) && rng() < 0.18
+              ? maybeEquipBetterShrekArmor(target, 'shrek_dragon_scale')
+              : false;
           logs.push({
             id: makeEntryId(),
             category: 'hazard',
-            text: `DRAGONFIRE SWEEP! The Castle Dragon torches ${locLabel(state, dragonZone)}, forcing ${target.name} to dive behind scorched stone pillars just ahead of the flames!`,
+            text: `DRAGONFIRE SWEEP! The Castle Dragon torches ${locLabel(state, dragonZone)}, forcing ${target.name} to dive behind scorched stone pillars just ahead of the flames${salvagedScale ? `—where ${target.name} salvages shed crimson plates to forge Dragon-Scale Knight Armor` : ''}!`,
             involvedIds: [target.id],
           });
         } else {
@@ -932,7 +1123,7 @@ export function getShrekMapOverlay(state: EngineState): BiomeMapOverlayState | n
     }
   }
   if ((sys?.shrekDragonCalmedPhases ?? 0) > 0) {
-    addBadge('field', 'Dragon Calmed', 'magic');
+    addBadge('lake', 'Dragon Calmed', 'magic');
   }
 
   return {

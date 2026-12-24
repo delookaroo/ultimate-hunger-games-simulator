@@ -5093,7 +5093,10 @@ export function tryApplyPoisonFromWeaponWound(
       logs.push({
         id: nextId('log'),
         category: 'medical',
-        text: `The resonant shockwave from ${attacker.name}'s ${attWep.name.toLowerCase()} rings through ${victim.name}'s skull, leaving ${vp.obj} badly disoriented!`,
+        text:
+          attWep.id === 'shrek_pied_flute'
+            ? `The hypnotic fairy-tale reel from ${attacker.name}'s Pied Piper's Enchanted Flute sends ${victim.name} staggering in a dizzy, muddled trance!`
+            : `The resonant shockwave from ${attacker.name}'s ${attWep.name.toLowerCase()} rings through ${victim.name}'s skull, leaving ${vp.obj} badly disoriented!`,
         involvedIds: [attacker.id, victim.id],
       });
     } else if (trait === 'venom' && !attacker.weaponPoisoned && rollChance(0.30)) {

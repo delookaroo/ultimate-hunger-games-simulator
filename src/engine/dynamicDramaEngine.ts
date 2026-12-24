@@ -23,6 +23,7 @@ import {
 } from './injuriesAndNeeds';
 import { getPronouns, pickRandom, rollChance } from './weaponsAndText';
 import { getComicUniverseForTheme } from './comicSystems';
+import { getClaimedShrekSidekicks, ShrekSidekickName } from './shrekSystem';
 import { recordBadDeedCommitted, recordGoodDeedPerformed } from './trophies';
 
 /**
@@ -812,7 +813,10 @@ export function getCompanionAttackFlavor(
   }
 }
 
-function getBiomeCompanionTemplate(themeId: ArenaThemeId | undefined): CompanionTemplateDef {
+function getBiomeCompanionTemplate(
+  themeId: ArenaThemeId | undefined,
+  excludedShrekSidekicks?: Set<ShrekSidekickName>
+): CompanionTemplateDef {
   const id = String(themeId ?? '');
   if (id === 'arctic_station') {
     return {
@@ -985,65 +989,92 @@ function getBiomeCompanionTemplate(themeId: ArenaThemeId | undefined): Companion
     };
   }
   if (id === 'shreks_swamp') {
-    const r = Math.random();
-    if (r < 0.26) {
-      return {
-        species: 'talking swamp donkey',
-        needsFood: true,
-        baseCombatScore: 3,
-        huntingBonus: 0.26,
-        attackStyle: 'kick',
-        biomeNames: ['Donkey', 'Waffles', 'Parfait', 'Boulder', 'Noble Steed', 'Dragon-Charmer'],
-      };
+    const shrekTemplates: Array<{ kind: ShrekSidekickName; weight: number; def: CompanionTemplateDef }> = [
+      {
+        kind: 'Donkey',
+        weight: 26,
+        def: {
+          species: 'talking swamp donkey',
+          needsFood: true,
+          baseCombatScore: 3,
+          huntingBonus: 0.26,
+          attackStyle: 'kick',
+          biomeNames: ['Donkey', 'Waffles', 'Parfait', 'Noble Steed'],
+        },
+      },
+      {
+        kind: 'Puss in Boots',
+        weight: 24,
+        def: {
+          species: 'swashbuckler cat',
+          needsFood: true,
+          baseCombatScore: 5,
+          huntingBonus: 0.28,
+          attackStyle: 'claw',
+          biomeNames: ['Puss in Boots', 'El Gato', 'Softpaws', 'Swashbuckler'],
+        },
+      },
+      {
+        kind: 'Gingy',
+        weight: 18,
+        def: {
+          species: 'gingerbread scout',
+          needsFood: true,
+          baseCombatScore: 2,
+          huntingBonus: 0.28,
+          attackStyle: 'kick',
+          biomeNames: ['Gingy', 'Gumdrop', 'Drury', 'Crumb'],
+        },
+      },
+      {
+        kind: 'Big Bad Wolf',
+        weight: 14,
+        def: {
+          species: 'fairytale wolf',
+          needsFood: true,
+          baseCombatScore: 5,
+          huntingBonus: 0.28,
+          attackStyle: 'bite',
+          biomeNames: ['Big Bad Wolf', 'Granny', 'Lupin', 'Nightcap'],
+        },
+      },
+      {
+        kind: 'Three Blind Mice',
+        weight: 10,
+        def: {
+          species: 'trio of blind mice',
+          needsFood: true,
+          baseCombatScore: 2,
+          huntingBonus: 0.26,
+          attackStyle: 'bite',
+          biomeNames: ['Three Blind Mice', 'Pip & Squeak', 'Whiskers Trio', 'Cheddar Crew'],
+        },
+      },
+      {
+        kind: 'Dronkey Pup',
+        weight: 8,
+        def: {
+          species: 'Dronkey pup',
+          needsFood: true,
+          baseCombatScore: 5,
+          huntingBonus: 0.26,
+          attackStyle: 'scorch',
+          biomeNames: ['Bananas', 'Coco', 'Peanut', 'Debbie', 'Parfait', 'Eclair', 'Cinder-Hoof'],
+        },
+      },
+    ];
+    const pool =
+      excludedShrekSidekicks && excludedShrekSidekicks.size > 0
+        ? shrekTemplates.filter((entry) => !excludedShrekSidekicks.has(entry.kind))
+        : shrekTemplates;
+    const activePool = pool.length > 0 ? pool : shrekTemplates;
+    const totalW = activePool.reduce((sum, entry) => sum + entry.weight, 0);
+    let r = Math.random() * totalW;
+    for (const entry of activePool) {
+      r -= entry.weight;
+      if (r <= 0) return entry.def;
     }
-    if (r < 0.50) {
-      return {
-        species: 'swashbuckler cat',
-        needsFood: true,
-        baseCombatScore: 5,
-        huntingBonus: 0.28,
-        attackStyle: 'claw',
-        biomeNames: ['Puss in Boots', 'El Gato', 'Softpaws', 'Leche', 'Zorro', 'Swashbuckler'],
-      };
-    }
-    if (r < 0.68) {
-      return {
-        species: 'gingerbread scout',
-        needsFood: false,
-        baseCombatScore: 2,
-        huntingBonus: 0.28,
-        attackStyle: 'kick',
-        biomeNames: ['Gingy', 'Gumdrop', 'Drury', 'Crumb', 'Frosting', 'Mongo-Jr'],
-      };
-    }
-    if (r < 0.82) {
-      return {
-        species: 'fairytale wolf',
-        needsFood: true,
-        baseCombatScore: 5,
-        huntingBonus: 0.28,
-        attackStyle: 'bite',
-        biomeNames: ['Big Bad Wolf', 'Granny', 'Lupin', 'Nightcap', 'Timber', 'Briarfang'],
-      };
-    }
-    if (r < 0.92) {
-      return {
-        species: 'trio of blind mice',
-        needsFood: true,
-        baseCombatScore: 2,
-        huntingBonus: 0.26,
-        attackStyle: 'bite',
-        biomeNames: ['Three Blind Mice', 'Pip & Squeak', 'Whiskers Trio', 'Cheddar Crew'],
-      };
-    }
-    return {
-      species: 'Dronkey pup',
-      needsFood: true,
-      baseCombatScore: 5,
-      huntingBonus: 0.26,
-      attackStyle: 'scorch',
-      biomeNames: ['Bananas', 'Coco', 'Peanut', 'Debbie', 'Parfait', 'Eclair', 'Cinder-Hoof'],
-    };
+    return activePool[0].def;
   }
   if (id === 'batman_gotham') {
     const r = Math.random();
@@ -1750,7 +1781,8 @@ export function pickUniqueCompanionName(
 } {
   if (!state.usedCompanionNames) state.usedCompanionNames = [];
   const used = new Set(state.usedCompanionNames);
-  const template = getBiomeCompanionTemplate(themeId);
+  const claimedShrek = themeId === 'shreks_swamp' ? getClaimedShrekSidekicks(state) : undefined;
+  const template = getBiomeCompanionTemplate(themeId, claimedShrek);
   const isMech = Boolean(template.isMechanical || template.needsFood === false);
 
   // Mechanical companions (droids, automatons) should draw from their biome designations first
@@ -1985,7 +2017,11 @@ export function handleOrphanedCompanionsAfterOwnerDeath(
             ally.id !== deadOwner.id &&
             ally.id !== killerId &&
             ally.id !== deadOwner.killedById &&
-            !isCriticallyIncapacitated(state, ally)
+            !isCriticallyIncapacitated(state, ally) &&
+            !(
+              state.config.arenaThemeId === 'shreks_swamp' &&
+              (ally.biomeState?.sidekick || getActiveCompanions(ally).length > 0)
+            )
         )
     );
 
@@ -3182,7 +3218,17 @@ export function runDynamicDramaPhaseEvents(
   // SYSTEM #10: Animal Companion Recruitment (Rarer, Solo-Favored, Multi-Companion, Unique Names, Good Deed)
   // =========================================================================
   if (!state.finalEventOccurred && rollChance(0.11)) {
-    const eligible = living().filter((t) => t.cha >= 0 || t.morality === 'good');
+    const isShrekBiome = state.config.arenaThemeId === 'shreks_swamp';
+    const claimedShrek = isShrekBiome ? getClaimedShrekSidekicks(state) : null;
+    const eligible =
+      isShrekBiome && claimedShrek && claimedShrek.size >= 6
+        ? []
+        : living().filter((t) => {
+            if (isShrekBiome && (t.biomeState?.sidekick || getActiveCompanions(t).length > 0)) {
+              return false;
+            }
+            return t.cha >= 0 || t.morality === 'good';
+          });
     if (eligible.length > 0) {
       // Weight strongly toward solo tributes; lower weight the more allies a tribute has (and per existing companion)
       const weighted = eligible.map((t) => {

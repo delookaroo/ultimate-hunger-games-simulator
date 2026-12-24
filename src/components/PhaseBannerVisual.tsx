@@ -447,6 +447,16 @@ function renderBannerGraphic(
     </div>
   );
 
+  // Realistic mode: prefer registered photorealistic biome/result banners before legacy inline SVG fallbacks
+  if (bannerStyle === 'realistic') {
+    const realisticEntry = REALISTIC_BIOME_BANNER_MAP[kind];
+    if (realisticEntry) {
+      return realisticEntry.nightVeilClass
+        ? withNightVeil(realisticEntry.src, realisticEntry.nightVeilClass)
+        : <PhotoBanner src={realisticEntry.src} alt={alt} />;
+    }
+  }
+
   switch (kind) {
     // Special & Result Banners
     case 'home_staging':
