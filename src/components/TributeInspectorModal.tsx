@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import {
   Activity,
   Award,
+  Bot,
   Flame,
   Heart,
   Package,
@@ -101,7 +102,9 @@ export const TributeCardBody: React.FC<{
     injuries: comp.injuries ?? [],
     nightsUnfed: comp.nightsUnfed ?? 0,
     needsFood: comp.needsFood !== false,
+    isMechanical: comp.isMechanical ?? comp.needsFood === false,
     combatScore: comp.combatScore ?? ((comp.injuries?.length ?? 0) > 0 ? 3 : 4),
+    huntingBonus: comp.huntingBonus ?? 0.24,
     bandagedTrustBonus: comp.bandagedTrustBonus,
     warnedAmbushes: comp.warnedAmbushes,
     biomeTraits: comp.biomeTraits,
@@ -1080,6 +1083,13 @@ export const TributeCardBody: React.FC<{
                     <div className="text-right space-y-1">
                       {tribute.bondedCompanions.map((comp, idx) => {
                         const compSnap = buildCompanionFromTribute(comp);
+                        const isMech =
+                          comp.isMechanical === true ||
+                          comp.needsFood === false ||
+                          /\b(droid|drone|bot|automaton|clockwork|sentinel|exocomp)\b/i.test(
+                            comp.species ?? ''
+                          );
+                        const CompIcon = isMech ? Bot : PawPrint;
                         return (
                           <div key={`${comp.name}_${idx}`} className="flex items-center justify-end gap-1 flex-wrap">
                             {onInspectCompanion ? (
@@ -1090,7 +1100,7 @@ export const TributeCardBody: React.FC<{
                                 title={`Open ${comp.name}'s companion card`}
                                 className="inline-flex items-center gap-1 font-semibold hover:underline cursor-pointer"
                               >
-                                <PawPrint className="w-3 h-3 shrink-0" />
+                                <CompIcon className="w-3 h-3 shrink-0" />
                                 <span>{comp.name}</span>
                               </button>
                             ) : (
@@ -1098,7 +1108,7 @@ export const TributeCardBody: React.FC<{
                                 style={{ color: ownerColor }}
                                 className="inline-flex items-center gap-1 font-semibold"
                               >
-                                <PawPrint className="w-3 h-3 shrink-0" />
+                                <CompIcon className="w-3 h-3 shrink-0" />
                                 <span>{comp.name}</span>
                               </span>
                             )}

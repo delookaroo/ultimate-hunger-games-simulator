@@ -4782,6 +4782,104 @@ export function processArcticThingPhase(
     }
   }
 
+  // -------------------------------------------------------------------------
+  // STEP 8: Kennel Dog Paranoia Twist (Rare Thing-Mimic Companion + Blood Test!)
+  // -------------------------------------------------------------------------
+  if (state.dayNumber >= 2) {
+    const compOwners = state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter(
+        (t): t is TributeState =>
+          Boolean(
+            t &&
+              t.alive &&
+              !t.isAssimilatedThing &&
+              t.bondedCompanion &&
+              t.bondedCompanion.active &&
+              !t.bondedCompanion.isMechanical
+          )
+      );
+
+    for (const owner of compOwners) {
+      const comp = owner.bondedCompanion!;
+      // Roll hidden mimic status once per organic Outpost 31 companion (~15% chance)
+      if (comp.isThingMimic === undefined) {
+        comp.isThingMimic = rng() < 0.15;
+      }
+
+      // Heated-wire blood test on companion once blood tests are unlocked
+      if (!comp.arcticBloodTestedClean && areArcticBloodTestsUnlocked(state) && owner.int >= 3 && rng() < 0.28) {
+        stats.bloodTestsRun += 1;
+        if (comp.isThingMimic) {
+          comp.active = false;
+          comp.status = 'dead';
+          comp.departedReason = 'Exposed as a Kennel Dog-Thing via copper-wire blood test';
+          owner.insanityPoints = Math.max(0, owner.insanityPoints - 1);
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: owner.location,
+            text: `KENNEL BLOOD-TEST HORROR! Touching heated copper wire to a sample from ${owner.name}’s ${comp.species} ${comp.name} in ${locLabels[owner.location]}, the blood shrieks and leaps from the petri dish—${owner.name} torches the mutating Kennel Dog-Thing before it can strike!`,
+            involvedIds: [owner.id],
+          });
+        } else {
+          comp.arcticBloodTestedClean = true;
+          logs.push({
+            id: makeEntryId(),
+            category: 'social',
+            locationId: owner.location,
+            text: `KENNEL BLOOD TEST CLEARED: In ${locLabels[owner.location]}, ${owner.name} touches hot copper wire to a blood sample from ${comp.name} the ${comp.species}—only a normal hiss of steam. ${comp.name} is 100% genuine and loyal.`,
+            involvedIds: [owner.id],
+          });
+        }
+        break;
+      }
+
+      // Late-game Dog-Thing betrayal reveal if untested mimic!
+      if (
+        comp.isThingMimic &&
+        !comp.arcticBloodTestedClean &&
+        state.dayNumber >= 3 &&
+        (isNight || state.arcticPowerOutage) &&
+        rng() < 0.28
+      ) {
+        comp.active = false;
+        comp.status = 'dead';
+        comp.departedReason = 'Revealed itself as a Dog-Thing in camp';
+        const hasFireWeapon = /flamethrower|blowtorch|flare|molotov|dynamite/i.test(owner.weaponId);
+        const surviveScore = owner.str + owner.dex + (hasFireWeapon ? 5 : 0) + rng() * 5;
+        if (surviveScore >= 11) {
+          owner.insanityPoints = Math.min(owner.insanityThreshold, owner.insanityPoints + 1);
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: owner.location,
+            text: `KENNEL DOG-THING REVEAL! While ${owner.name} rests in ${locLabels[owner.location]}, ${comp.name} the ${comp.species} splits open in a nightmare of snapping tendons—only frantic reflexes${hasFireWeapon ? ' and roaring flames' : ''} let ${owner.name} destroy the mimic and survive!`,
+            involvedIds: [owner.id],
+          });
+        } else {
+          owner.criticalInjuries.push({
+            id: makeEntryId(),
+            kind: 'wound',
+            woundType: 'laceration',
+            bodyPart: 'left arm',
+            daysRemaining: 3,
+            causedByName: `Kennel Dog-Thing (${comp.name})`,
+          });
+          owner.insanityPoints = Math.min(owner.insanityThreshold, owner.insanityPoints + 2);
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: owner.location,
+            text: `KENNEL DOG-THING AMBUSH! In the dark of ${locLabels[owner.location]}, ${owner.name}’s trusted ${comp.species} ${comp.name} peels open into a screeching Dog-Thing, slashing ${owner.name} badly before fleeing into the blizzard!`,
+            involvedIds: [owner.id],
+          });
+        }
+        break;
+      }
+    }
+  }
+
   return logs;
 }
 

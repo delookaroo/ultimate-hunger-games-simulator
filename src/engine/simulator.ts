@@ -82,6 +82,7 @@ import {
   syncXavierTeamworkFlags,
 } from './comicSystems';
 import {
+  getCompanionHuntingBonus,
   hasActiveCompanion,
   runDynamicDramaPhaseEvents,
   runFallenTributeBroadcastReactions,
@@ -6571,7 +6572,7 @@ function handleDayFoodHunting(
 
     let huntChance = Math.min(1, (baseChance + weaponBonus) * huntTheme.scarcity.foodHuntMultiplier);
     if (hasActiveCompanion(hunter)) {
-      huntChance = Math.min(1, huntChance + 0.16);
+      huntChance = Math.min(1, huntChance + getCompanionHuntingBonus(hunter));
     }
     if (state.config.arenaThemeId === 'halo_ring') {
       huntChance = Math.min(1, huntChance + getHaloVehicleHuntingBonus(state, [hunter]));

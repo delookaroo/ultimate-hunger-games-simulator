@@ -19,6 +19,7 @@ import {
   HALO_ENEMIES,
   HALO_EQUIPMENT,
   HALO_GRENADES,
+  HALO_SKULLS,
   HALO_VEHICLES,
   HALO_WEAPONS,
   HaloBossDef,
@@ -80,7 +81,9 @@ function maybeIwhbydQuip(state: EngineState): string {
 }
 
 export function hasHaloSkull(state: EngineState, skull: HaloSkullId): boolean {
-  return Boolean(state.config.haloSkulls?.includes(skull));
+  if (state.config.haloSkulls?.includes(skull)) return true;
+  const sys = state.biomeSystemState;
+  return Boolean(sys?.haloDynamicSkull === skull && (sys.haloDynamicSkullPhases ?? 0) > 0);
 }
 
 export function ensureHaloTributeState(t: TributeState) {
@@ -3183,6 +3186,28 @@ export function processHaloPhaseMechanics(
   const living = Object.values(state.tributes).filter((t) => t.alive);
   if (living.length <= 1) return;
 
+  // Dynamic Halo Skull phase twist (tick down active dynamic skull, or rarely trigger a Forerunner Skull Conduit!)
+  if ((sys.haloDynamicSkullPhases ?? 0) > 0) {
+    sys.haloDynamicSkullPhases = Math.max(0, (sys.haloDynamicSkullPhases ?? 1) - 1);
+    if (sys.haloDynamicSkullPhases === 0) {
+      sys.haloDynamicSkull = null;
+    }
+  } else if (state.dayNumber >= 2 && Math.random() < 0.14) {
+    const twistPool: HaloSkullId[] = ['grunt_birthday', 'catch', 'mythic', 'thunderstorm', 'famine', 'iwhbyd'];
+    const available = twistPool.filter((sk) => !state.config.haloSkulls?.includes(sk));
+    if (available.length > 0) {
+      const chosen = available[Math.floor(Math.random() * available.length)];
+      sys.haloDynamicSkull = chosen;
+      sys.haloDynamicSkullPhases = 2;
+      const skullMeta = HALO_SKULLS[chosen];
+      logs.push({
+        id: makeLogId(),
+        category: 'arena',
+        text: `HALO SKULL ACTIVATED: ${skullMeta.name.toUpperCase()}! A hidden Forerunner Skull plinth chimes across Installation 04 (${skullMeta.tagline}) for the next 2 phases!`,
+      });
+    }
+  }
+
   const blackEyeActive = hasHaloSkull(state, 'black_eye');
   const famineActive = hasHaloSkull(state, 'famine');
   const catchActive = hasHaloSkull(state, 'catch');
@@ -3192,6 +3217,52 @@ export function processHaloPhaseMechanics(
   // 0. Sanitize Dual-Wield invariant & hand off unused vehicles to teammates who will use them!
   for (const t of living) sanitizeHaloDualWield(t);
   rebalanceUnusedHaloVehiclesForTeams(state, logs, makeLogId);
+
+  // 0a. Rare UNSC Pelican / ODST Orbital Supply Drop (heavy UNSC ordnance, equipment & Overshields — uses existing armor tiers only!)
+  if (state.dayNumber >= 2 && living.length >= 4 && Math.random() < (famineActive ? 0.08 : 0.16)) {
+    const occupiedLocs = Array.from(new Set(living.map((t) => t.location)));
+    const dropLoc = occupiedLocs[Math.floor(Math.random() * occupiedLocs.length)];
+    const locals = living.filter((t) => t.alive && t.location === dropLoc);
+    if (locals.length > 0) {
+      const claimer = [...locals].sort(
+        (a, b) => (b.dex + b.str + Math.random() * 4) - (a.dex + a.str + Math.random() * 4)
+      )[0];
+      const heavyUnscPool = [
+        'halo_spartan_laser',
+        'halo_rocket_launcher',
+        'halo_sniper_rifle',
+        'halo_shotgun',
+        'halo_battle_rifle',
+        'halo_dmr',
+      ].filter((id) => Boolean(WEAPONS[id]));
+      const chosenWep =
+        heavyUnscPool.length > 0
+          ? heavyUnscPool[Math.floor(Math.random() * heavyUnscPool.length)]
+          : rollHaloWeaponId();
+      const eqRes = equipOptimalHaloWeapons(claimer, [chosenWep]);
+      const drops: string[] = [];
+      if (eqRes.changed) drops.push(`claims ${eqRes.equippedLabel}`);
+      if (Math.random() < 0.5) {
+        const eqPool: HaloEquipmentId[] = ['bubble_shield', 'regenerator', 'power_drain', 'jetpack'];
+        const eqPick = eqPool[Math.floor(Math.random() * eqPool.length)];
+        if (addHaloEquipment(claimer, eqPick)) {
+          drops.push(`packs a ${HALO_EQUIPMENT[eqPick].name}`);
+        }
+      } else if (!ensureHaloTributeState(claimer).haloOvershield) {
+        ensureHaloTributeState(claimer).haloOvershield = true;
+        drops.push('activates a UNSC Overshield module');
+      }
+      if (drops.length > 0) {
+        logs.push({
+          id: makeLogId(),
+          category: 'supply',
+          locationId: dropLoc,
+          involvedIds: [claimer.id],
+          text: `PELICAN / ODST ORBITAL DROP! Thrusters roar overhead as a heavy UNSC drop-pod slams into the sector—${claimer.name} breaches the canister first and ${drops.join(' and ')}!`,
+        });
+      }
+    }
+  }
 
   // 0b. Flood Outbreak Escalation Stage Transitions (Night 6 Flood -> Night 7 Sentinels -> Day 10+ Escalation)
   const prevStage = sys.haloFloodOutbreakStage ?? 0;

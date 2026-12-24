@@ -68,6 +68,15 @@ import {
   processStarTrekPhase,
   tryStarTrekPreventDeath,
 } from './starTrekSystem';
+import {
+  getShrekCombatBonus,
+  getShrekMapOverlay,
+  getShrekTributeTags,
+  handleShrekKillRewards,
+  hasDragonScaleArmor,
+  initShrekSwampState,
+  processShrekPhaseMechanics,
+} from './shrekSystem';
 
 const OUTER_LOCATIONS: LocationId[] = ['forest', 'field', 'lake'];
 const ALL_LOCATIONS: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
@@ -213,7 +222,7 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if (bs.possessedByAgent) tags.push('Agent Smith');
   if (bs.mutation === 'three_eyes') tags.push('3-Eyed');
   if (bs.mutation === 'glowing_skin') tags.push('Radioactive');
-  if (bs.sidekick) tags.push(`Sidekick: ${bs.sidekick}`);
+  tags.push(...getShrekTributeTags(t));
   if (bs.isCyberpsycho) tags.push('Cyberpsycho');
   else if (bs.cyberware && bs.cyberware.length > 0) tags.push(`Chrome x${bs.cyberware.length}`);
   if (bs.terminatorExposed) tags.push('T-800 Exposed');
@@ -235,6 +244,7 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if (bs.hasOathbreakerPact && t.alive) tags.push('Oathbreaker Pact');
   if ((bs.blastingFireCount ?? 0) > 0 && t.alive) tags.push(`Blasting-Fire x${bs.blastingFireCount}`);
   if ((bs.lotrHornRallyTurns ?? 0) > 0 && t.alive) tags.push('Horn Rally');
+  if (bs.lotrHasHornOfGondor && t.alive) tags.push('Horn of Gondor');
   if (bs.hasBlackArrow && t.alive) tags.push('Black Arrow');
   if (bs.hasLakeSkiff && t.alive) tags.push('Lake Skiff');
   if ((bs.laketownGold ?? 0) > 0 && t.alive) tags.push(`${bs.laketownGold} Gold`);
@@ -567,9 +577,9 @@ export function initBiomeMechanics(
     }
   }
 
-  // 7. Shrek's Swamp: Shrek starts in his Swamp
+  // 7. Shrek's Swamp: Shrek starts in his Swamp with Ogre Rage tracker
   if (biomeId === 'shreks_swamp') {
-    sys.shrekLocation = 'lake';
+    initShrekSwampState(state);
   }
 
   // 8. Giant's House: Giant begins patrolling
@@ -833,7 +843,7 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   if (bs.possessedByAgent) bonus += 3.0;
   if (bs.mutation === 'glowing_skin') bonus += 1.5;
   if (bs.mutation === 'three_eyes') bonus += 1.0;
-  if (bs.sidekick === 'Puss in Boots') bonus += 1.5;
+  bonus += getShrekCombatBonus(t, null);
   if (bs.cyberware && bs.cyberware.length > 0) bonus += Math.min(3.5, bs.cyberware.length * 1.2);
   if (bs.isCyberpsycho) bonus += 2.0;
   if (bs.isTerminator) bonus += 2.5;
@@ -1040,6 +1050,22 @@ export function tryBiomePreventDeath(
       id: makeEntryId(),
       category: 'arena',
       text: `Moonlight strips the flesh from ${victim.name}’s bones — under the Curse of the Aztec Gold, the blade passes harmlessly through ${victim.name}’s skeletal ribs!`,
+      involvedIds: [victim.id],
+    });
+    return true;
+  }
+
+  // Shrek's Swamp: Dragon-Scale Knight Armor shrugs off lethal dragonfire / flames!
+  if (
+    state.config.arenaThemeId === 'shreks_swamp' &&
+    hasDragonScaleArmor(victim) &&
+    /fire|flame|burn|dragon|scorch|inferno/i.test(lowerCause) &&
+    rng() < 0.8
+  ) {
+    logs.push({
+      id: makeEntryId(),
+      category: 'combat',
+      text: `DRAGON-SCALE SHIELDING! Forged from Castle Dragon scales, ${victim.name}’s Dragon-Scale Knight Armor turns aside the lethal flames (${cause}) completely unscathed!`,
       involvedIds: [victim.id],
     });
     return true;
@@ -1564,6 +1590,12 @@ export function handleBiomeDeathHook(
     refreshTributeBiomeTags(killer);
   }
 
+  // 7b. Shrek's Swamp: Royal Bounty payout & Magic Mirror / Potion looting
+  if (biomeId === 'shreks_swamp' && killer && killer.alive) {
+    handleShrekKillRewards(state, killer, victim, logs, makeEntryId);
+    refreshTributeBiomeTags(killer);
+  }
+
   // 8. Star Trek: Borg assimilation if killed by Borg
   if (
     biomeId === 'star_trek_enterprise' &&
@@ -1888,35 +1920,30 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 8. SHREK'S SWAMP: Roaming Shrek & Fairytale Sidekicks ---
+  // --- 8. SHREK'S SWAMP: Ogre Rage, Fairy Godmother Potions, Rumpel Contracts, Farquaad Bounties & Sidekicks ---
   if (biomeId === 'shreks_swamp') {
-    sys.shrekLocation = pick(['cornucopia', 'lake', 'forest'] as LocationId[], rng);
-    const trespassers = living.filter((t) => t.location === sys.shrekLocation);
-    if (trespassers.length > 0 && rng() < 0.6) {
-      const victim = pick(trespassers, rng);
-      const escapeLoc = pick(ALL_LOCATIONS.filter((l) => l !== sys.shrekLocation), rng);
-      victim.location = escapeLoc;
-      logs.push({
-        id: makeEntryId(),
-        category: 'wildlife',
-        text: `"WHAT ARE YOU DOING IN MY SWAMP?!" Shrek bursts out of ${locLabel(state, sys.shrekLocation)} and hurls ${victim.name} clear into ${locLabel(state, escapeLoc)}!`,
-        involvedIds: [victim.id],
-      });
-    }
-    const soloCha = living.filter((t) => !t.biomeState?.sidekick && t.cha >= 2);
-    if (soloCha.length > 0 && rng() < 0.45) {
-      const t = pick(soloCha, rng);
-      const sk = pick(['Donkey', 'Puss in Boots', 'Gingy'] as const, rng);
-      ensureTributeBiome(t).sidekick = sk;
-      if (sk === 'Donkey') addSanity(t, 25);
-      if (sk === 'Gingy') t.hunger = 0;
-      logs.push({
-        id: makeEntryId(),
-        category: 'social',
-        text: `${t.name} befriends ${sk} as a loyal fairytale sidekick (${sk === 'Puss in Boots' ? 'deadly rapier backup' : sk === 'Donkey' ? 'nonstop morale boost' : 'gumdrop rations & sneaky warnings'})!`,
-        involvedIds: [t.id],
-      });
-    }
+    processShrekPhaseMechanics(
+      state,
+      logs,
+      rng,
+      makeEntryId,
+      `${pageKind === 'night' ? 'Night' : 'Day'} ${dayNumber}`,
+      (v, desc) => {
+        if (!v.alive) return;
+        v.criticalInjuries.push({
+          id: makeEntryId(),
+          kind: 'wound',
+          woundType: /dragon|fire/i.test(desc) ? 'burn' : 'laceration',
+          bodyPart: rng() < 0.5 ? 'stomach' : 'left arm',
+          daysRemaining: 3,
+          causedByName: desc,
+        });
+      },
+      (v, cause, killerId) => killTributeCb(v, cause, killerId ?? null, logs),
+      addSanity,
+      addInsanity,
+      isNight
+    );
   }
 
   // --- 9. CYBERPUNK NEON MEGACITY: Cyberware & Cyberpsychosis ---
@@ -2192,6 +2219,105 @@ export function processBiomePhaseEffects(
             }
           }
         }
+      }
+    }
+
+    // 13a-ii. Universal Middle-Earth Utility Relics across ALL 12 lotr_* biomes:
+    // Phial of Galadriel, Lembas Bread, Athelas (Kingsfoil), Horn of Gondor, and Palantír
+    const curLotrLiving = getLiving(state);
+    for (const lt of curLotrLiving) {
+      const lbs = lt.biomeState;
+      if (!lbs) continue;
+      if ((lbs.athelasCount ?? 0) > 0 && (lt.criticalInjuries.length > 0 || (lbs.lotrBlackBreathTurns ?? 0) > 0)) {
+        lbs.athelasCount = Math.max(0, (lbs.athelasCount ?? 1) - 1);
+        if ((lbs.lotrBlackBreathTurns ?? 0) > 0) lbs.lotrBlackBreathTurns = 0;
+        const cured = lt.criticalInjuries.shift();
+        addSanity(lt, 15);
+        logs.push({
+          id: makeEntryId(),
+          category: 'medical',
+          text: `ATHELAS (KINGSFOIL)! Crushing fragrant Kingsfoil leaves in steaming water, ${lt.name} breathes in the clear green scent—cleansing ${cured ? cured.woundType || cured.kind : 'the Shadow’s Black Breath'} and steadying ${lt.name}’s spirit!`,
+          involvedIds: [lt.id],
+        });
+      }
+      if ((lbs.lembasCount ?? 0) > 0 && lt.hunger >= 2) {
+        lbs.lembasCount = Math.max(0, (lbs.lembasCount ?? 1) - 1);
+        lt.hunger = 0;
+        addSanity(lt, 10);
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `LEMBAS WAYBREAD: A single bite of mallorn-wrapped Elven Lembas restores ${lt.name}’s strength and warmth across the long march.`,
+          involvedIds: [lt.id],
+        });
+      }
+      if (lbs.lotrHasHornOfGondor && (lbs.lotrHornRallyTurns ?? 0) === 0 && rng() < 0.28) {
+        lbs.lotrHasHornOfGondor = false;
+        lbs.lotrHornRallyTurns = 2;
+        const rallied: TributeState[] = [lt];
+        for (const ally of curLotrLiving) {
+          if (ally.id !== lt.id && lt.teamId && ally.teamId === lt.teamId && ally.location === lt.location) {
+            ensureTributeBiome(ally).lotrHornRallyTurns = 2;
+            addSanity(ally, 15);
+            rallied.push(ally);
+          }
+        }
+        addSanity(lt, 15);
+        logs.push({
+          id: makeEntryId(),
+          category: 'social',
+          text: `HORN OF GONDOR! ${lt.name} lifts the silver-bound Great Horn in ${locLabel(state, lt.location)}—its booming call echoes across the realm, rallying ${rallied.map((r) => r.name).join(' & ')} (+1.6 Combat for 2 phases)!`,
+          involvedIds: rallied.map((r) => r.id),
+        });
+      }
+    }
+
+    if (curLotrLiving.length >= 2 && rng() < 0.28) {
+      const seeker = pick(curLotrLiving, rng);
+      const sbs = ensureTributeBiome(seeker);
+      const relicRoll = rng();
+      if (relicRoll < 0.24 && (sbs.athelasCount ?? 0) < 2) {
+        sbs.athelasCount = (sbs.athelasCount ?? 0) + 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `KINGSFOIL FOUND: Growing beside weathered stones in ${locLabel(state, seeker.location)}, ${seeker.name} gathers a bundle of healing Athelas leaves!`,
+          involvedIds: [seeker.id],
+        });
+      } else if (relicRoll < 0.48 && (sbs.lembasCount ?? 0) < 2) {
+        sbs.lembasCount = (sbs.lembasCount ?? 0) + 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `ELVEN WAYBREAD: ${seeker.name} uncovers a leaf-wrapped packet of Lembas Bread tucked inside a ranger satchel in ${locLabel(state, seeker.location)}.`,
+          involvedIds: [seeker.id],
+        });
+      } else if (relicRoll < 0.68 && !sbs.elvenGift) {
+        sbs.elvenGift = 'Phial of Galadriel';
+        addSanity(seeker, 14);
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `PHIAL OF GALADRIEL: In ${locLabel(state, seeker.location)}, ${seeker.name} discovers a crystal phial brimming with Eärendil’s starlight—warding off Nazgûl dread and granting +1.8 Night / +1.0 Day Combat!`,
+          involvedIds: [seeker.id],
+        });
+      } else if (relicRoll < 0.85 && !sbs.lotrHasHornOfGondor && !curLotrLiving.some((x) => x.biomeState?.lotrHasHornOfGondor)) {
+        sbs.lotrHasHornOfGondor = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `HORN OF GONDOR: ${seeker.name} recovers the cloven-silver Horn of Gondor in ${locLabel(state, seeker.location)}—ready to sound a rallying blast in battle!`,
+          involvedIds: [seeker.id],
+        });
+      } else if (!sbs.hasPalantir && !curLotrLiving.some((x) => x.biomeState?.hasPalantir)) {
+        sbs.hasPalantir = true;
+        addInsanity(seeker, 10);
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `PALANTÍR OF ORTHANC: Peering into a dark Seeing-Stone in ${locLabel(state, seeker.location)}, ${seeker.name} glimpses rival movements across Middle-Earth—at the eerie price of Sauron’s lingering gaze!`,
+          involvedIds: [seeker.id],
+        });
       }
     }
 
@@ -9550,6 +9676,10 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
 
   if (biomeId === 'star_trek_enterprise') {
     return buildStarTrekMapOverlay(state);
+  }
+
+  if (biomeId === 'shreks_swamp') {
+    return getShrekMapOverlay(state) ?? undefined;
   }
 
   if (!bannerTitle && entities.length === 0 && Object.keys(sectorOverlays).length === 0) {

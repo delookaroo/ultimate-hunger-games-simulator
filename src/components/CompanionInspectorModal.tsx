@@ -1,6 +1,8 @@
 import React, { useEffect } from 'react';
 import {
   Activity,
+  Bot,
+  Compass,
   Heart,
   PawPrint,
   Shield,
@@ -9,6 +11,7 @@ import {
   Swords,
   User,
   Utensils,
+  Wrench,
   X,
 } from 'lucide-react';
 import { CompanionSnapshot, TributeSnapshot } from '../engine/types';
@@ -49,24 +52,29 @@ export const CompanionInspectorModal: React.FC<CompanionInspectorModalProps> = (
     ownerTribute?.nameColor ??
     '#10B981';
 
+  const isMechanical =
+    companion.isMechanical === true ||
+    companion.needsFood === false ||
+    /\b(droid|drone|bot|automaton|clockwork|sentinel|exocomp)\b/i.test(companion.species ?? '');
+
   const statusMeta =
     companion.status === 'dead'
       ? {
-          label: 'Deceased',
+          label: isMechanical ? 'Destroyed' : 'Deceased',
           className: 'text-[#F87171]',
         }
       : companion.status === 'departed'
       ? {
-          label: 'Departed',
+          label: isMechanical ? 'Offline / Adrift' : 'Departed',
           className: 'text-[#F59E0B]',
         }
       : companion.downed
       ? {
-          label: 'Downed',
+          label: isMechanical ? 'Disabled' : 'Downed',
           className: 'text-[#FBBF24]',
         }
       : {
-          label: 'Active Companion',
+          label: isMechanical ? 'Active Unit' : 'Active Companion',
           className: 'text-[#10B981]',
         };
 
@@ -142,6 +150,8 @@ export const CompanionInspectorModal: React.FC<CompanionInspectorModalProps> = (
             >
               {companion.status === 'dead' ? (
                 <Skull className="w-5 h-5 text-[#F87171]" />
+              ) : isMechanical ? (
+                <Bot className="w-5 h-5" style={{ color: ownerColor }} />
               ) : (
                 <PawPrint className="w-5 h-5" style={{ color: ownerColor }} />
               )}
@@ -160,7 +170,11 @@ export const CompanionInspectorModal: React.FC<CompanionInspectorModalProps> = (
                 </span>
               </div>
               <p className="text-xs text-[#94A3B8] capitalize mt-0.5 flex items-center gap-1.5">
-                <PawPrint className="w-3 h-3 text-[#34D399] shrink-0" />
+                {isMechanical ? (
+                  <Bot className="w-3 h-3 text-[#38BDF8] shrink-0" />
+                ) : (
+                  <PawPrint className="w-3 h-3 text-[#34D399] shrink-0" />
+                )}
                 <span className="truncate">{companion.species}</span>
               </p>
             </div>
@@ -215,12 +229,26 @@ export const CompanionInspectorModal: React.FC<CompanionInspectorModalProps> = (
 
             <div className="flex items-center justify-between gap-2">
               <span className="text-[#94A3B8] inline-flex items-center gap-1.5">
-                <Utensils className="w-3.5 h-3.5 text-[#F59E0B]" />
-                Nights Unfed
+                <Compass className="w-3.5 h-3.5 text-[#34D399]" />
+                {isMechanical ? 'Tracking / Foraging Bonus' : 'Hunting Bonus'}
+              </span>
+              <span className="font-mono tabular-nums font-semibold text-[#6EE7B7]">
+                +{Math.round((companion.huntingBonus ?? 0.24) * 100)}%
+              </span>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#94A3B8] inline-flex items-center gap-1.5">
+                {isMechanical ? (
+                  <Wrench className="w-3.5 h-3.5 text-[#38BDF8]" />
+                ) : (
+                  <Utensils className="w-3.5 h-3.5 text-[#F59E0B]" />
+                )}
+                {isMechanical ? 'Power / Rations' : 'Nights Unfed'}
               </span>
               <span
                 className={`font-mono tabular-nums font-medium text-right ${
-                  !companion.needsFood
+                  isMechanical
                     ? 'text-[#7DD3FC]'
                     : companion.nightsUnfed >= 3
                     ? 'text-[#FCA5A5]'
@@ -229,9 +257,9 @@ export const CompanionInspectorModal: React.FC<CompanionInspectorModalProps> = (
                     : 'text-[#6EE7B7]'
                 }`}
               >
-                {companion.needsFood
-                  ? `${companion.nightsUnfed} ${companion.nightsUnfed === 1 ? 'night' : 'nights'}`
-                  : 'Not required'}
+                {isMechanical
+                  ? 'Self-powered (field repairs)'
+                  : `${companion.nightsUnfed} ${companion.nightsUnfed === 1 ? 'night' : 'nights'}`}
               </span>
             </div>
 
@@ -239,7 +267,7 @@ export const CompanionInspectorModal: React.FC<CompanionInspectorModalProps> = (
               <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#1E2D2A]">
                 <span className="text-[#94A3B8] inline-flex items-center gap-1.5">
                   <Heart className="w-3.5 h-3.5 text-[#F472B6]" />
-                  Bond Record
+                  {isMechanical ? 'Service Record' : 'Bond Record'}
                 </span>
                 <span className="text-[#CBD5E1] font-mono tabular-nums text-right">
                   {[
@@ -247,7 +275,9 @@ export const CompanionInspectorModal: React.FC<CompanionInspectorModalProps> = (
                       ? `${companion.warnedAmbushes} ambush${companion.warnedAmbushes === 1 ? '' : 'es'} warned`
                       : null,
                     (companion.bandagedTrustBonus ?? 0) > 0
-                      ? 'tended in battle'
+                      ? isMechanical
+                        ? 'repaired in battle'
+                        : 'tended in battle'
                       : null,
                   ]
                     .filter(Boolean)
@@ -257,11 +287,15 @@ export const CompanionInspectorModal: React.FC<CompanionInspectorModalProps> = (
             )}
           </div>
 
-          {/* Injuries */}
+          {/* Injuries / Chassis Damage */}
           <div className="p-3.5 rounded-lg bg-[#0D1413] border border-[#22322F] space-y-2">
             <div className="flex items-center gap-1.5 font-semibold text-[#F8FAFC]">
-              <Activity className="w-3.5 h-3.5 text-[#F87171]" />
-              Injuries
+              {isMechanical ? (
+                <Wrench className="w-3.5 h-3.5 text-[#F87171]" />
+              ) : (
+                <Activity className="w-3.5 h-3.5 text-[#F87171]" />
+              )}
+              {isMechanical ? 'Chassis Damage' : 'Injuries'}
             </div>
             {companion.injuries && companion.injuries.length > 0 ? (
               <ul className="space-y-1 text-[#FCA5A5]">
@@ -273,7 +307,11 @@ export const CompanionInspectorModal: React.FC<CompanionInspectorModalProps> = (
                 ))}
               </ul>
             ) : (
-              <p className="text-[#6EE7B7]">Healthy — no active injuries.</p>
+              <p className="text-[#6EE7B7]">
+                {isMechanical
+                  ? 'All systems nominal — no active chassis damage.'
+                  : 'Healthy — no active injuries.'}
+              </p>
             )}
           </div>
 

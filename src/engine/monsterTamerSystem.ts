@@ -432,9 +432,15 @@ export function getOwnedMonsterPower(
     : 0;
   const sectorBonus = location ? getSectorElementResonance(location, sp) : 0;
 
+  let heldItemBonus = 0;
+  if (mon.heldItem === 'choice_band') heldItemBonus += 2.0;
+  else if (mon.heldItem === 'eviolite' && mon.stage < mon.maxStage) heldItemBonus += 1.8;
+  else if (mon.heldItem === 'leftovers') heldItemBonus += 0.9;
+  else if (mon.heldItem === 'quick_claw') heldItemBonus += 0.7;
+
   return Math.max(
     2,
-    baseStats + stageBonus + levelBonus + corruptBonus + moveBonus + tamerBonus + weatherBonus + sectorBonus
+    baseStats + stageBonus + levelBonus + corruptBonus + moveBonus + tamerBonus + weatherBonus + sectorBonus + heldItemBonus
   );
 }
 
@@ -3055,6 +3061,75 @@ export function processMonsterTamerPhaseUpkeep(
         break;
       }
     }
+
+    // 4. Monster Held Item Discovery (Focus Sash, Leftovers, Choice Band, Quick Claw, Eviolite)
+    if (t.alive && party.some((m) => m.alive && !m.heldItem) && Math.random() < 0.13) {
+      const heldPool: Array<{
+        id: NonNullable<OwnedMonster['heldItem']>;
+        label: string;
+        desc: string;
+      }> = [
+        { id: 'focus_sash', label: 'Focus Sash', desc: 'survives one lethal hit at 1 HP' },
+        { id: 'leftovers', label: 'Leftovers', desc: 'restores stamina every round of battle' },
+        { id: 'choice_band', label: 'Choice Band', desc: 'surging +2.0 strike power' },
+        { id: 'quick_claw', label: 'Quick Claw', desc: 'lets the holder strike first in duels' },
+        { id: 'eviolite', label: 'Eviolite', desc: 'hardens unevolved monsters (+1.8 defense)' },
+      ];
+      const chosen = heldPool[Math.floor(Math.random() * heldPool.length)];
+      const receiver =
+        chosen.id === 'eviolite'
+          ? party.find((m) => m.alive && !m.heldItem && m.stage < m.maxStage) ??
+            party.find((m) => m.alive && !m.heldItem)
+          : party.find((m) => m.alive && !m.heldItem);
+      if (receiver) {
+        receiver.heldItem = chosen.id;
+        receiver.focusSashUsed = false;
+        logs.push({
+          id: makeLogId(),
+          text: `HELD ITEM FOUND: ${t.name} equips a scavenged ${chosen.label} onto ${receiver.name} (${chosen.desc})!`,
+          category: 'supply',
+          involvedIds: [t.id],
+          locationId: t.location,
+        });
+      }
+    }
+  }
+
+  // 5. Evolution Stone & Wild Berry Orchard Phase Event (up to 1 tribute per phase)
+  const stillAlive = Object.values(state.tributes).filter((t) => t.alive);
+  if (stillAlive.length >= 2 && Math.random() < 0.22) {
+    const lucky = stillAlive[Math.floor(Math.random() * stillAlive.length)];
+    const party = ensureTributeMonsterParty(lucky);
+    const evolvable = party.find((m) => m.alive && m.stage < m.maxStage);
+    if (evolvable && Math.random() < 0.52) {
+      logs.push({
+        id: makeLogId(),
+        text: `EVOLUTION STONE DISCOVERY! Exploring a crystalline outcrop, ${lucky.name} unearths a resonant Evolution Stone and presses it against ${evolvable.name}—channeling radiant evolutionary energy!`,
+        category: 'supply',
+        involvedIds: [lucky.id],
+        locationId: lucky.location,
+      });
+      awardMonsterXp(lucky, evolvable, 65, logs, makeLogId);
+    } else {
+      lucky.hunger = 0;
+      lucky.thirst = 0;
+      let revivedName: string | null = null;
+      for (const m of party) {
+        m.loyalty = Math.min(100, m.loyalty + 10);
+        if (!m.alive && !revivedName) {
+          m.alive = true;
+          revivedName = m.name;
+        }
+      }
+      syncLeadPartnerFields(lucky);
+      logs.push({
+        id: makeLogId(),
+        text: `WILD BERRY ORCHARD! ${lucky.name} stumbles upon a sun-drenched grove of Sitrus and Leppa berries—replenishing food & water, boosting party loyalty${revivedName ? `, and nursing ${revivedName} back to fighting strength` : ''}!`,
+        category: 'supply',
+        involvedIds: [lucky.id],
+        locationId: lucky.location,
+      });
+    }
   }
 }
 
@@ -3265,6 +3340,33 @@ export function resolveMonsterTamerPvP1v1Battle(
     const spdA = spA?.stats.spd ?? 5;
     const spdB = spB?.stats.spd ?? 5;
     let aFirst = spdA > spdB ? true : spdB > spdA ? false : Math.random() < 0.5;
+    if (!aFirst && monA.heldItem === 'quick_claw' && Math.random() < 0.34) {
+      aFirst = true;
+    } else if (aFirst && monB.heldItem === 'quick_claw' && Math.random() < 0.34) {
+      aFirst = false;
+    }
+
+    const applyHitWithSash = (
+      targetMon: OwnedMonster,
+      targetOwner: TributeState,
+      curHp: number,
+      dmg: number
+    ): number => {
+      const nextHp = curHp - dmg;
+      if (nextHp <= 0 && targetMon.heldItem === 'focus_sash' && !targetMon.focusSashUsed) {
+        targetMon.focusSashUsed = true;
+        targetMon.heldItem = undefined;
+        logs.push({
+          id: makeLogId(),
+          text: `FOCUS SASH! ${targetOwner.name}'s ${targetMon.name} clings on by a single thread at 1 HP as its Focus Sash snaps to absorb the lethal blow!`,
+          category: 'combat',
+          involvedIds: [tA.id, tB.id],
+          locationId: tA.location,
+        });
+        return 1;
+      }
+      return nextHp;
+    };
 
     let guard = 0;
     while (hpA[idxA] > 0 && hpB[idxB] > 0 && guard < 24) {
@@ -3272,12 +3374,14 @@ export function resolveMonsterTamerPvP1v1Battle(
       const dmgA = Math.max(3, Math.round(powA * matchA.multiplier * (0.72 + Math.random() * 0.42)));
       const dmgB = Math.max(3, Math.round(powB * matchB.multiplier * (0.72 + Math.random() * 0.42)));
       if (aFirst) {
-        hpB[idxB] -= dmgA;
-        if (hpB[idxB] > 0) hpA[idxA] -= dmgB;
+        hpB[idxB] = applyHitWithSash(monB, tB, hpB[idxB], dmgA);
+        if (hpB[idxB] > 0) hpA[idxA] = applyHitWithSash(monA, tA, hpA[idxA], dmgB);
       } else {
-        hpA[idxA] -= dmgB;
-        if (hpA[idxA] > 0) hpB[idxB] -= dmgA;
+        hpA[idxA] = applyHitWithSash(monA, tA, hpA[idxA], dmgB);
+        if (hpA[idxA] > 0) hpB[idxB] = applyHitWithSash(monB, tB, hpB[idxB], dmgA);
       }
+      if (hpA[idxA] > 0 && monA.heldItem === 'leftovers') hpA[idxA] += 4;
+      if (hpB[idxB] > 0 && monB.heldItem === 'leftovers') hpB[idxB] += 4;
       aFirst = !aFirst;
     }
 

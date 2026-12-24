@@ -27,8 +27,10 @@ import {
   applyCompanionCombatHit,
   evaluateEvolvingTraitsAfterCombat,
   getActiveCompanions,
+  getCompanionAttackFlavor,
   getCompanionCombatScore,
   hasActiveCompanion,
+  isMechanicalCompanion,
   hasEvolvingTrait,
   maybeTriggerSurrenderOrHostageCapture,
   maybeTriggerWeaponDisarmOrBreak,
@@ -204,6 +206,7 @@ import {
   tryStarTrekForcefieldCombatSave,
   tryStarTrekPhaserStun,
 } from './starTrekSystem';
+import { runShrekPrePvpExchange } from './shrekSystem';
 import {
   EncounterDecision,
   EncounterDecisionOdds,
@@ -2429,6 +2432,17 @@ export function lootDefeatedLosers(
   }
   state.pendingDisarmedWeapons = [];
 
+  // Record all living looters as witnesses of each looted fallen tribute's death so they aren't shocked on the Fallen page
+  if (losers.length > 0 && state.deathsThisCycle.length > 0) {
+    const loserIds = new Set(losers.map((l) => l.id));
+    for (const rec of state.deathsThisCycle) {
+      if (!loserIds.has(rec.tributeId)) continue;
+      const wSet = new Set(rec.witnessIds ?? []);
+      for (const lw of livingWinners) wSet.add(lw.id);
+      rec.witnessIds = Array.from(wSet);
+    }
+  }
+
   // When only 1 tribute remains alive in the entire arena, the Games are over—
   // the lone victor won't bother looting downed enemies or allies.
   const allLiving = state.tributeOrder
@@ -4242,11 +4256,78 @@ export function resolveOneOnOneExchange(
     }
   }
 
+  if (
+    state.config.arenaThemeId === 'shreks_swamp' &&
+    tA.alive &&
+    tB.alive
+  ) {
+    const shrekRes = runShrekPrePvpExchange(
+      state,
+      [tA],
+      [tB],
+      logs,
+      () => Math.random(),
+      () => nextId('log'),
+      (v, causeDesc) => {
+        const bp = chooseWoundBodyPart(v);
+        applyCriticalInjury(
+          state,
+          v,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: 'fairytale ambush slash',
+            bodyPart: bp,
+            daysRemaining: getWoundDuration(v.initialStr),
+            causedByName: causeDesc,
+          },
+          logs,
+          phaseLabel,
+          undefined,
+          true
+        );
+      },
+      true
+    );
+    if (shrekRes.truceTriggered) {
+      return { winner: tA, loser: tB, loserSurvivedWounded: true };
+    }
+    if (shrekRes.stunPair) {
+      const { winner: sw, loser: sl } = shrekRes.stunPair;
+      pendingSpares.push({
+        loser: sl,
+        winner: sw,
+        winnerTeamIdAtFight: sw.teamId,
+        winnerPartyMemberIdsAtFight:
+          sw.teamId && state.teams[sw.teamId] ? [...state.teams[sw.teamId].memberIds] : [sw.id],
+        weaponId: sw.weaponId,
+        isStarTrekStunned: true,
+      });
+      evaluateEvolvingTraitsAfterCombat(state, sw, sl, false, logs);
+      return { winner: sw, loser: sl, loserSurvivedWounded: true };
+    }
+    if (!tA.alive || !tB.alive) {
+      const preWinner = tA.alive ? tA : tB;
+      const preLoser = tA.alive ? tB : tA;
+      if (!preLoser.alive && !deadLosersCollector.includes(preLoser)) {
+        deadLosersCollector.push(preLoser);
+      }
+      if (preWinner.alive) {
+        evaluateEvolvingTraitsAfterCombat(state, preWinner, preLoser, !preLoser.alive, logs);
+      }
+      return { winner: preWinner, loser: preLoser, loserSurvivedWounded: false };
+    }
+  }
+
   for (let exchangeRound = 0; exchangeRound < 4; exchangeRound++) {
+    const shrekBountyBonusA =
+      state.config.arenaThemeId === 'shreks_swamp' && tB.biomeState?.shrekFarquaadBounty ? 1.5 : 0;
+    const shrekBountyBonusB =
+      state.config.arenaThemeId === 'shreks_swamp' && tA.biomeState?.shrekFarquaadBounty ? 1.5 : 0;
     const scoreA =
-      getCombatScore(tA) + getMatchupWeaponTraitBonus(tA, tB) + oathBonusA + comicComboBonusA;
+      getCombatScore(tA) + getMatchupWeaponTraitBonus(tA, tB) + oathBonusA + comicComboBonusA + shrekBountyBonusA;
     const scoreB =
-      getCombatScore(tB) + getMatchupWeaponTraitBonus(tB, tA) + oathBonusB + comicComboBonusB;
+      getCombatScore(tB) + getMatchupWeaponTraitBonus(tB, tA) + oathBonusB + comicComboBonusB + shrekBountyBonusB;
     if (exchangeRound === 0) {
       consumeComicWeaknessExploit(tA, tB, logs, () => nextId('log'));
       consumeComicWeaknessExploit(tB, tA, logs, () => nextId('log'));
@@ -7226,6 +7307,47 @@ export function resolveTeamVsTeamCombat(
     if (activeA.length === 0 || activeB.length === 0 || state.gameOver) {
       return;
     }
+  } else if (
+    state.config.arenaThemeId === 'shreks_swamp' &&
+    activeA.length > 0 &&
+    activeB.length > 0
+  ) {
+    const shrekTeamRes = runShrekPrePvpExchange(
+      state,
+      activeA,
+      activeB,
+      logs,
+      () => Math.random(),
+      () => nextId('log'),
+      (v, causeDesc) => {
+        const bp = chooseWoundBodyPart(v);
+        applyCriticalInjury(
+          state,
+          v,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: 'fairytale ambush slash',
+            bodyPart: bp,
+            daysRemaining: getWoundDuration(v.initialStr),
+            causedByName: causeDesc,
+          },
+          logs,
+          phaseLabel
+        );
+      },
+      true
+    );
+    if (shrekTeamRes.truceTriggered) {
+      return;
+    }
+    sideAWork = sideAWork.filter((m) => m.alive);
+    sideBWork = sideBWork.filter((m) => m.alive);
+    activeA = sideAWork.filter((t) => t.alive && !isWoundedDown(t));
+    activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
+    if (activeA.length === 0 || activeB.length === 0 || state.gameOver) {
+      return;
+    }
   }
 
   const buildTeamRoundMatchups = (
@@ -7486,11 +7608,12 @@ export function resolveTeamVsTeamCombat(
               continue;
             }
             const bp = chooseWoundBodyPart(target);
-            const woundType = comp.needsFood === false ? 'shock burn' : 'deep bite';
+            const atkFlavor = getCompanionAttackFlavor(comp, false);
+            const woundType = atkFlavor.flankWound;
             logs.push({
               id: nextId('log'),
               category: 'combat',
-              text: `${owner.name}'s ${comp.species} ${comp.name} darts past ${target.name}'s guard and inflicts a ${woundType} on ${target.name}'s ${bp}!`,
+              text: `${owner.name}'s ${comp.species} ${comp.name} ${atkFlavor.flankLead}, inflicting a ${woundType} on ${target.name}'s ${bp}!`,
               involvedIds: [owner.id, target.id],
             });
             applyCriticalInjury(
@@ -7606,11 +7729,12 @@ export function resolveTeamVsTeamCombat(
             continue;
           }
           const isLethal = target.criticalInjuries.length >= 2 || rollChance(0.22);
+          const atkFlavor = getCompanionAttackFlavor(comp, false);
           if (isLethal) {
             logs.push({
               id: nextId('log'),
               category: 'combat',
-              text: `${owner.name}'s ${comp.species} ${comp.name} lunges fiercely and brings down ${target.name}${!owner.alive ? ` even after ${owner.name} fell` : ''}!`,
+              text: `${owner.name}'s ${comp.species} ${comp.name} ${atkFlavor.lethalPhrase} ${target.name}${!owner.alive ? ` even after ${owner.name} fell` : ''}!`,
               involvedIds: [owner.id, target.id],
             });
             killTribute(
@@ -7634,11 +7758,11 @@ export function resolveTeamVsTeamCombat(
             }
           } else {
             const bp = chooseWoundBodyPart(target);
-            const woundType = comp.needsFood === false ? 'scorch lash' : 'vicious maul wound';
+            const woundType = atkFlavor.clashWound;
             logs.push({
               id: nextId('log'),
               category: 'combat',
-              text: `${owner.name}'s ${comp.species} ${comp.name} clashes head-on with ${target.name}, tearing a ${woundType} across ${target.name}'s ${bp}!`,
+              text: `${owner.name}'s ${comp.species} ${comp.name} ${atkFlavor.clashVerb} ${target.name}, inflicting a ${woundType} on ${target.name}'s ${bp}!`,
               involvedIds: [owner.id, target.id],
             });
             applyCriticalInjury(
@@ -7660,7 +7784,7 @@ export function resolveTeamVsTeamCombat(
             );
           }
         } else {
-          // Enemy defeats companion in clash -> instant kill or critical wound/downed
+          // Enemy defeats companion in clash -> instant kill/destruction or critical wound/chassis damage
           const isInstantKill = rollChance(enemyScore >= 8 ? 0.5 : 0.32);
           const hitRes = applyCompanionCombatHit(
             owner,
@@ -7685,13 +7809,15 @@ export function resolveTeamVsTeamCombat(
         const oppEntry = pickRandom(liveOppComps);
         const oppScore = getCompanionCombatScore(oppEntry.comp);
         if (rollChance(compScore / (compScore + oppScore))) {
+          const ownFlavor = getCompanionAttackFlavor(comp, isMechanicalCompanion(oppEntry.comp));
           const hitRes = applyCompanionCombatHit(
             oppEntry.owner,
             oppEntry.comp,
             owner,
             rollChance(0.35),
             logs,
-            'claw wound'
+            ownFlavor.compVsCompWound,
+            `${owner.name}'s ${comp.species} ${comp.name}`
           );
           if (hitRes.downed && oppEntry.comp.active) {
             downedCompanionsInFight.push({
@@ -7701,13 +7827,15 @@ export function resolveTeamVsTeamCombat(
             });
           }
         } else {
+          const oppFlavor = getCompanionAttackFlavor(oppEntry.comp, isMechanicalCompanion(comp));
           const hitRes = applyCompanionCombatHit(
             owner,
             comp,
             oppEntry.owner,
             rollChance(0.35),
             logs,
-            'claw wound'
+            oppFlavor.compVsCompWound,
+            `${oppEntry.owner.name}'s ${oppEntry.comp.species} ${oppEntry.comp.name}`
           );
           if (hitRes.downed && comp.active) {
             downedCompanionsInFight.push({ side: ownSide, owner, comp });

@@ -870,6 +870,7 @@ export function getMadMaxCombatBonus(state: EngineState | null, t: TributeState)
   if ((bs.madMaxDoofFrenzyTurns ?? 0) > 0) bonus += 1.5;
   if (bs.madMaxBloodBagCaptiveId) bonus += 0.8;
   if (bs.madMaxBloodBagCaptorId) bonus -= 2.0;
+  if ((bs.madMaxNitroBoosters ?? 0) > 0 && bs.madMaxVehicleUid) bonus += 1.2;
 
   if (state?.biomeSystemState?.madMaxDustWallActive) {
     if (hasMadMaxGoggles(t)) bonus += 0.8;
@@ -893,21 +894,27 @@ export function tryMadMaxPreventDeath(
 
   // Active Scrapyard Gyrocopter or Interceptor V8 outruns non-explosion wasteland hazards!
   const wrap = getTributeMadMaxVehicle(state, victim);
+  const hasNitro = (bs.madMaxNitroBoosters ?? 0) > 0;
   if (
     wrap &&
     wrap.instance.fuel > 0 &&
     !/explod|vehicle|starv|dehydrat|bleed|infect|thunderdome/i.test(lowerCause) &&
     /sand|dust|haboob|fire|guzzoline|oil|bog|stampede|derrick|buzzard|convoy|gyro/i.test(lowerCause) &&
-    rng() < (wrap.def.flying ? 0.65 : 0.44)
+    rng() < (hasNitro ? 0.86 : wrap.def.flying ? 0.65 : 0.44)
   ) {
     const dest = ALL_LOCS.filter((l) => l !== victim.location)[Math.floor(rng() * 3)] ?? 'cornucopia';
-    wrap.instance.fuel = Math.max(0, wrap.instance.fuel - 16);
+    if (hasNitro) {
+      bs.madMaxNitroBoosters = Math.max(0, (bs.madMaxNitroBoosters ?? 1) - 1);
+    }
+    wrap.instance.fuel = Math.max(0, wrap.instance.fuel - (hasNitro ? 8 : 16));
     syncMadMaxVehicleLocationForParty(state, [victim], dest);
     logs.push({
       id: makeEntryId(),
       category: 'arena',
       locationId: dest,
-      text: `NITRO ESCAPE! Slamming the supercharger wide open, ${victim.name} blasts ${getPronouns(victim).poss} ${wrap.def.name} straight out of (${cause}) toward ${locLabel(state, dest)}!`,
+      text: hasNitro
+        ? `NITRO-BOOSTER INJECTOR! Punching a pressurized Nitro-Booster canister into the blower, ${victim.name} rockets ${getPronouns(victim).poss} ${wrap.def.name} in blue exhaust flames straight out of (${cause}) toward ${locLabel(state, dest)}!`
+        : `NITRO ESCAPE! Slamming the supercharger wide open, ${victim.name} blasts ${getPronouns(victim).poss} ${wrap.def.name} straight out of (${cause}) toward ${locLabel(state, dest)}!`,
       involvedIds: expandMadMaxVehicleInvolvedIds(state, [victim.id]),
     });
     return true;
@@ -1727,6 +1734,78 @@ export function processMadMaxPhase(
           locationId: nextDoofLoc,
           text: `THE DOOF WAGON ROLLS THROUGH ${locLabel(state, nextDoofLoc).toUpperCase()}! Thunderous war-drums and blazing double-neck flame-guitar riffs shake the dunes—${frenzyText}${exposeText}!`,
           involvedIds: [...frenzied.map((f) => f.id), ...(exposedTarget ? [exposedTarget.id] : [])],
+        });
+      }
+    }
+
+    // 6C. Nitro-Booster Injector Scavenge (vehicle crews boost speed, escape & combat ramming)
+    const crewWithoutNitro = living.filter(
+      (t) => Boolean(getTributeMadMaxVehicle(state, t)) && (t.biomeState?.madMaxNitroBoosters ?? 0) < 2
+    );
+    if (crewWithoutNitro.length > 0 && rng() < 0.24) {
+      const wrench = crewWithoutNitro[Math.floor(rng() * crewWithoutNitro.length)];
+      const wbs = ensureMadMaxTributeState(wrench);
+      wbs.madMaxNitroBoosters = Math.min(2, (wbs.madMaxNitroBoosters ?? 0) + 1);
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        locationId: wrench.location,
+        text: `NITRO-BOOSTER INJECTOR! Stripping a wrecked interceptor in ${locLabel(state, wrench.location)}, ${wrench.name} bolts a pressurized Nitro-Booster Injector onto the supercharger (+1.2 vehicle combat & turbo escape)!`,
+        involvedIds: [wrench.id],
+      });
+    }
+
+    // 6D. Buzzard Spiked-Car Ambush (subterranean scavengers erupt from the dunes!)
+    if (rng() < (isNight ? 0.24 : 0.15)) {
+      const target = living[Math.floor(rng() * living.length)];
+      const veh = getTributeMadMaxVehicle(state, target);
+      const hasNitro = (target.biomeState?.madMaxNitroBoosters ?? 0) > 0;
+      const combatPower =
+        target.str +
+        target.dex +
+        (WEAPONS[target.weaponId]?.tier ?? 0) * 1.5 +
+        (veh ? 3.5 : 0) +
+        (hasNitro ? 2.5 : 0) +
+        rng() * 5;
+      if (combatPower >= 12.5) {
+        const tbs = ensureMadMaxTributeState(target);
+        tbs.madMaxGuzzolineCans = Math.min(3, (tbs.madMaxGuzzolineCans ?? 0) + 1);
+        let lootNote = 'a fresh Guzzoline Jerrycan';
+        if (WEAPONS['madmax_thunderstick_bandolier'] && (WEAPONS[target.weaponId]?.tier ?? 0) < 3) {
+          target.weaponId = 'madmax_thunderstick_bandolier';
+          lootNote = 'a Thunderstick Bandolier and Guzzoline';
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          locationId: target.location,
+          text: `BUZZARD SPIKED-CAR AMBUSH! Barbed Buzzard buggies erupt from buried sand-pits in ${locLabel(state, target.location)}, but ${target.name} shreds the ambushers${veh ? ` in ${getPronouns(target).poss} ${veh.def.name}` : ''} and salvages ${lootNote}!`,
+          involvedIds: [target.id],
+        });
+      } else if (veh && veh.instance.fuel > 0) {
+        veh.instance.damagePoints = Math.min(veh.instance.maxDamage - 1, veh.instance.damagePoints + 1);
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: target.location,
+          text: `BUZZARD SPIKED-CAR AMBUSH! Welded-spike Buzzard buggies scrape sparks across ${target.name}’s ${veh.def.name} in ${locLabel(state, target.location)}, gouging the chassis before ${target.name} fishtails free!`,
+          involvedIds: [target.id],
+        });
+      } else {
+        target.criticalInjuries.push({
+          id: makeEntryId(),
+          kind: 'wound',
+          woundType: 'laceration',
+          bodyPart: rng() < 0.5 ? 'right leg' : 'left arm',
+          daysRemaining: 3,
+          causedByName: 'Buzzard spiked-car ambush',
+        });
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: target.location,
+          text: `BUZZARD SPIKED-CAR AMBUSH! Razor-spiked Buzzard scavengers burst from the dunes of ${locLabel(state, target.location)}, slashing ${target.name} with barbed fender hooks before peeling back into the dust!`,
+          involvedIds: [target.id],
         });
       }
     }

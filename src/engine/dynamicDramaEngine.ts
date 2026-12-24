@@ -2,6 +2,8 @@ import {
   ActiveTruceState,
   ArenaThemeId,
   BondedCompanionState,
+  CompanionAttackStyle,
+  CompanionInjury,
   CycleHighlightRecord,
   DeathRecord,
   EngineState,
@@ -573,101 +575,1060 @@ const ALL_FALLBACK_COMPANION_NAMES: string[] = Array.from(
   ])
 );
 
-function getBiomeCompanionTemplate(themeId: ArenaThemeId | undefined): {
+interface CompanionTemplateDef {
   species: string;
   needsFood: boolean;
+  isMechanical?: boolean;
+  baseCombatScore: number;
+  huntingBonus: number;
+  attackStyle: CompanionAttackStyle;
   biomeNames: string[];
+}
+
+export function isMechanicalCompanion(
+  comp: { needsFood?: boolean; isMechanical?: boolean; species?: string } | null | undefined
+): boolean {
+  if (!comp) return false;
+  if (comp.isMechanical === true) return true;
+  if (comp.needsFood === false) return true;
+  return /\b(droid|drone|bot|automaton|clockwork|sentinel|exocomp)\b/i.test(comp.species ?? '');
+}
+
+function inferCompanionAttackStyle(
+  species: string,
+  mechanical: boolean
+): CompanionAttackStyle {
+  const sp = species.toLowerCase();
+  if (mechanical) {
+    if (sp.includes('astromech')) return 'electro_prod';
+    if (sp.includes('pit droid')) return 'wrench';
+    if (sp.includes('owl') || sp.includes('clockwork')) return 'talon_mech';
+    if (sp.includes('sentinel')) return 'beam';
+    if (sp.includes('combat') || sp.includes('exocomp') || sp.includes('unsc')) return 'laser';
+    return 'shock';
+  }
+  if (sp.includes('macaw') || sp.includes('heron') || sp.includes('raven') || sp.includes('crow')) return 'beak';
+  if (sp.includes('hawk') || sp.includes('eagle') || sp.includes('owl') || sp.includes('falcon')) return 'talon';
+  if (sp.includes('bat')) return 'swoop';
+  if (sp.includes('salamander')) return 'scorch';
+  if (sp.includes('targ') || sp.includes('boar')) return 'tusk';
+  if (sp.includes('moa') || sp.includes('stag')) return 'kick';
+  if (sp.includes('cat') || sp.includes('badger') || sp.includes('lynx') || sp.includes('panther')) return 'claw';
+  return 'bite';
+}
+
+function inferBaseCombatScore(species: string, mechanical: boolean): number {
+  const sp = species.toLowerCase();
+  if (sp.includes('sentinel') || sp.includes('security combat') || sp.includes('massiff') || sp.includes('sehlat') || sp.includes('targ') || sp.includes('husky') || sp.includes('wolf') || sp.includes('war-hound') || sp.includes('dire')) {
+    return 5;
+  }
+  if (sp.includes('hound') || sp.includes('dog') || sp.includes('badger') || sp.includes('salamander') || sp.includes('boar')) {
+    return 4;
+  }
+  if (sp.includes('macaw') || sp.includes('bat') || sp.includes('heron') || sp.includes('pit droid') || sp.includes('raven')) {
+    return 2;
+  }
+  if (mechanical) return 3;
+  return 3;
+}
+
+export function formatCompanionInjuryLabel(
+  comp: { needsFood?: boolean; isMechanical?: boolean; species?: string },
+  inj: CompanionInjury
+): string {
+  const mech = isMechanicalCompanion(comp);
+  if (inj.kind === 'infection') {
+    return mech ? 'system short-circuit' : 'infected wound';
+  }
+  const baseLabel = inj.woundType ?? (mech ? 'chassis damage' : 'wound');
+  return `${baseLabel}${inj.isBandaged ? (mech ? ' (patched)' : ' (bandaged)') : ''}`;
+}
+
+export function normalizeMechanicalDamageDesc(woundDesc: string): string {
+  const lower = woundDesc.toLowerCase();
+  if (/chassis|servo|conduit|hull|actuator|circuit|plating|emitter|core|optic|frame/.test(lower)) {
+    return woundDesc;
+  }
+  if (/blast|plasma|shrapnel|scorch|burn|laser|beam|shock/.test(lower)) {
+    return pickRandom(['scorched chassis breach', 'fused power conduit', 'charred armor plating']);
+  }
+  if (/blunt|fracture|crush|slam|wrench/.test(lower)) {
+    return pickRandom(['dented hull frame', 'bent actuator servo', 'cracked chassis casing']);
+  }
+  return pickRandom([
+    'cracked chassis plating',
+    'severed actuator servo',
+    'short-circuited stabilizer',
+    'ruptured power conduit',
+  ]);
+}
+
+export function getCompanionAttackFlavor(
+  attacker: BondedCompanionState,
+  targetIsMechanical: boolean
+): {
+  flankWound: string;
+  clashWound: string;
+  compVsCompWound: string;
+  flankLead: string;
+  clashVerb: string;
+  lethalPhrase: string;
 } {
+  const mech = isMechanicalCompanion(attacker);
+  const style = attacker.attackStyle ?? inferCompanionAttackStyle(attacker.species, mech);
+
+  if (mech) {
+    switch (style) {
+      case 'electro_prod':
+        return {
+          flankWound: targetIsMechanical ? 'short-circuited stabilizer' : 'arc-shock burn',
+          clashWound: targetIsMechanical ? 'fried circuit array' : 'high-voltage scorch',
+          compVsCompWound: targetIsMechanical ? 'overloaded power conduit' : 'arc-shock burn',
+          flankLead: 'zips in and jabs an electro-shock prod',
+          clashVerb: 'discharges a blinding stun-arc into',
+          lethalPhrase: 'overloads its electro-shock prod and drops',
+        };
+      case 'wrench':
+        return {
+          flankWound: targetIsMechanical ? 'dented hull frame' : 'heavy wrench welt',
+          clashWound: targetIsMechanical ? 'bent actuator servo' : 'crushing hydrospanner blow',
+          compVsCompWound: targetIsMechanical ? 'cracked chassis casing' : 'blunt wrench welt',
+          flankLead: 'darts low and swings a heavy hydrospanner',
+          clashVerb: 'hammers a heavy steel wrench into',
+          lethalPhrase: 'delivers a crushing hydrospanner strike that drops',
+        };
+      case 'beam':
+        return {
+          flankWound: targetIsMechanical ? 'melted armor plating' : 'sentinel beam burn',
+          clashWound: targetIsMechanical ? 'seared core housing' : 'searing beam laceration',
+          compVsCompWound: targetIsMechanical ? 'melted sensor housing' : 'sentinel beam burn',
+          flankLead: 'hovers into flanking position and sweeps a focused beam',
+          clashVerb: 'fires a sustained energy beam straight across',
+          lethalPhrase: 'locks on with a full-power sentinel beam and obliterates',
+        };
+      case 'laser':
+        return {
+          flankWound: targetIsMechanical ? 'scorched chassis breach' : 'precision laser burn',
+          clashWound: targetIsMechanical ? 'ruptured power conduit' : 'deep thermal scorch',
+          compVsCompWound: targetIsMechanical ? 'scorched hull seam' : 'laser scorch',
+          flankLead: 'angles overhead and fires a focused pulse burst',
+          clashVerb: 'unleashes rapid defense-laser pulses into',
+          lethalPhrase: 'overloads its defense emitter and guns down',
+        };
+      case 'talon_mech':
+        return {
+          flankWound: targetIsMechanical ? 'sheared servo linkage' : 'razor brass talon slash',
+          clashWound: targetIsMechanical ? 'pried-open hull seam' : 'clockwork talon gash',
+          compVsCompWound: targetIsMechanical ? 'sheared brass plating' : 'razor talon gash',
+          flankLead: 'stoops silently on brass wings and rakes steel talons',
+          clashVerb: 'dives with whirring brass talons into',
+          lethalPhrase: 'drives its razor clockwork talons straight down into',
+        };
+      default:
+        return {
+          flankWound: targetIsMechanical ? 'short-circuited stabilizer' : 'shock burn',
+          clashWound: targetIsMechanical ? 'fused power conduit' : 'arc-lash scorch',
+          compVsCompWound: targetIsMechanical ? 'shorted actuator' : 'shock burn',
+          flankLead: 'darts in and fires a crackling arc pulse',
+          clashVerb: 'arcs a violent electrical surge across',
+          lethalPhrase: 'overloads its arc emitters and brings down',
+        };
+    }
+  }
+
+  switch (style) {
+    case 'beak':
+      return {
+        flankWound: targetIsMechanical ? 'cracked optic lens' : 'sharp beak puncture',
+        clashWound: targetIsMechanical ? 'torn sensor wiring' : 'frenzied beak laceration',
+        compVsCompWound: targetIsMechanical ? 'shattered optic lens' : 'beak puncture',
+        flankLead: 'swoops in and strikes with its razor beak',
+        clashVerb: 'dives head-on and rips with its sharp beak across',
+        lethalPhrase: 'stoops from above with lethal accuracy and brings down',
+      };
+    case 'talon':
+      return {
+        flankWound: targetIsMechanical ? 'ripped wiring harness' : 'deep talon rake',
+        clashWound: targetIsMechanical ? 'gouged armor plating' : 'vicious talon gash',
+        compVsCompWound: targetIsMechanical ? 'sheared sensor cable' : 'talon gash',
+        flankLead: 'dives from above and rakes with curved talons',
+        clashVerb: 'crashes down talons-first onto',
+        lethalPhrase: 'stoops like a thunderbolt and brings down',
+      };
+    case 'swoop':
+      return {
+        flankWound: targetIsMechanical ? 'snapped aerial antenna' : 'razor wing-claw nick',
+        clashWound: targetIsMechanical ? 'scratched sensor dome' : 'frenzied bite and scratch',
+        compVsCompWound: targetIsMechanical ? 'damaged optic sensor' : 'sharp bite',
+        flankLead: 'flitters through the shadows and darts in',
+        clashVerb: 'screeches and harries',
+        lethalPhrase: 'flanks in a blinding dive and brings down',
+      };
+    case 'scorch':
+      return {
+        flankWound: targetIsMechanical ? 'melted sensor housing' : 'searing ember burn',
+        clashWound: targetIsMechanical ? 'fused chassis seam' : 'blistering cinder bite',
+        compVsCompWound: targetIsMechanical ? 'melted plating' : 'searing ember burn',
+        flankLead: 'skitters forward and spits a gout of hot embers',
+        clashVerb: 'lunges in a flash of white-hot sparks at',
+        lethalPhrase: 'engulfs its foe in blistering embers and brings down',
+      };
+    case 'tusk':
+      return {
+        flankWound: targetIsMechanical ? 'dented hull frame' : 'jagged tusk gore',
+        clashWound: targetIsMechanical ? 'cracked chassis casing' : 'brutal tusk gash',
+        compVsCompWound: targetIsMechanical ? 'crushed frame strut' : 'tusk gore',
+        flankLead: 'charges past the guard and hooks with heavy tusks',
+        clashVerb: 'rams headlong with curling tusks into',
+        lethalPhrase: 'charges with devastating force and gores',
+      };
+    case 'kick':
+      return {
+        flankWound: targetIsMechanical ? 'bent actuator servo' : 'heavy talon kick bruise',
+        clashWound: targetIsMechanical ? 'cracked chassis casing' : 'crushing clawed kick',
+        compVsCompWound: targetIsMechanical ? 'dented hull frame' : 'clawed kick wound',
+        flankLead: 'sprints in and lashes out with a powerful kick',
+        clashVerb: 'slams a thunderous clawed kick into',
+        lethalPhrase: 'drives a crushing kick straight into',
+      };
+    case 'claw':
+      return {
+        flankWound: targetIsMechanical ? 'ripped wiring harness' : 'deep claw slash',
+        clashWound: targetIsMechanical ? 'gouged chassis plating' : 'vicious claw maul',
+        compVsCompWound: targetIsMechanical ? 'torn actuator cable' : 'claw wound',
+        flankLead: 'springs past the guard with unsheathed claws',
+        clashVerb: 'leaps head-on and rakes vicious claws across',
+        lethalPhrase: 'pounces in a blur of fangs and claws and brings down',
+      };
+    default: // 'bite'
+      return {
+        flankWound: targetIsMechanical ? 'crushed servo cable' : 'deep bite',
+        clashWound: targetIsMechanical ? 'chewed actuator housing' : 'vicious maul wound',
+        compVsCompWound: targetIsMechanical ? 'crushed hull casing' : 'deep bite wound',
+        flankLead: 'darts past the guard and clamps down with its jaws',
+        clashVerb: 'lunges head-on and clamps its jaws onto',
+        lethalPhrase: 'lunges fiercely with snapping jaws and brings down',
+      };
+  }
+}
+
+function getBiomeCompanionTemplate(themeId: ArenaThemeId | undefined): CompanionTemplateDef {
   const id = String(themeId ?? '');
-  if (/tundra|arctic|north_pole|glacier|ice/.test(id)) {
+  if (id === 'arctic_station') {
+    return {
+      species: 'sled-kennel husky',
+      needsFood: true,
+      baseCombatScore: 5,
+      huntingBonus: 0.28,
+      attackStyle: 'bite',
+      biomeNames: ['Jed', 'Mac', 'Copper', 'Frost', 'Kodiak', 'Nanook', 'Yukon', 'Sled', 'Boreal', 'Balto', 'Togo', 'Rime'],
+    };
+  }
+  if (id === 'tundra') {
+    const r = Math.random();
+    if (r < 0.36) {
+      return {
+        species: 'snow fox',
+        needsFood: true,
+        baseCombatScore: 3,
+        huntingBonus: 0.28,
+        attackStyle: 'bite',
+        biomeNames: ['Frost', 'Drift', 'Wisp', 'Rime', 'Glacier', 'Tundra', 'Boreal', 'Flurry'],
+      };
+    }
+    if (r < 0.68) {
+      return {
+        species: 'snowy owl',
+        needsFood: true,
+        baseCombatScore: 3,
+        huntingBonus: 0.26,
+        attackStyle: 'talon',
+        biomeNames: ['Boreas', 'Hedwig', 'Sleet', 'Aurora', 'Icicle', 'Permafrost', 'Plume', 'Vesper'],
+      };
+    }
+    return {
+      species: 'arctic wolf',
+      needsFood: true,
+      baseCombatScore: 5,
+      huntingBonus: 0.28,
+      attackStyle: 'bite',
+      biomeNames: ['Blizzard', 'Yukon', 'Fang', 'Nanook', 'Whitefang', 'Glacier', 'Fenrir', 'Rime'],
+    };
+  }
+  if (/arctic|north_pole|glacier|ice/.test(id)) {
     return {
       species: 'snow fox',
       needsFood: true,
+      baseCombatScore: 3,
+      huntingBonus: 0.26,
+      attackStyle: 'bite',
       biomeNames: ['Frost', 'Drift', 'Wisp', 'Rime', 'Glacier', 'Tundra', 'Boreal', 'Flurry', 'Blizzard', 'Snowy', 'Permafrost', 'Sleet'],
-    };
-  }
-  if (/desert|dune|egypt|oasis|canyon/.test(id)) {
-    return {
-      species: 'fennec scout',
-      needsFood: true,
-      biomeNames: ['Dune', 'Sirocco', 'Amber', 'Mirage', 'Sahara', 'Ochre', 'Khamseen', 'Dusty', 'Oasis', 'Sunburst', 'Sandstorm', 'Jackal'],
-    };
-  }
-  if (/jungle|tropical|pirate|island/.test(id)) {
-    return {
-      species: 'bright-plumed macaw',
-      needsFood: true,
-      biomeNames: ['Squall', 'Mango', 'Kestrel', 'Coral', 'Riptide', 'Lagoon', 'Tropic', 'Calypso', 'Breezy', 'Papaya', 'Monsoon', 'Saffron'],
     };
   }
   if (id === 'star_wars_tatooine') {
     const roll = Math.random();
-    if (roll < 0.42) {
+    if (roll < 0.32) {
       return {
         species: 'Astromech Droid',
         needsFood: false,
+        isMechanical: true,
+        baseCombatScore: 3,
+        huntingBonus: 0.24,
+        attackStyle: 'electro_prod',
         biomeNames: ['R2-D9', 'R5-K4', 'BB-7', 'C1-10P', 'R4-P8', 'R3-T2', 'T3-M6', 'R2-Q5', 'BB-9X', 'R6-V1'],
       };
     }
-    if (roll < 0.64) {
+    if (roll < 0.56) {
+      return {
+        species: 'BD-Series Explorer Droid',
+        needsFood: false,
+        isMechanical: true,
+        baseCombatScore: 3,
+        huntingBonus: 0.28,
+        attackStyle: 'shock',
+        biomeNames: ['BD-1', 'BD-7', 'BD-9', 'BD-3X', 'BD-42', 'BD-88', 'BD-5', 'BD-09'],
+      };
+    }
+    if (roll < 0.72) {
       return {
         species: 'Pit Droid',
         needsFood: false,
-        biomeNames: ['DUM-4', 'WAC-7', 'Gonk-9', 'IG-8', 'K-2S', 'BD-3', 'PZ-4', 'L3-R', 'WED-15', 'AP-5'],
+        isMechanical: true,
+        baseCombatScore: 2,
+        huntingBonus: 0.24,
+        attackStyle: 'wrench',
+        biomeNames: ['DUM-4', 'WAC-7', 'Gonk-9', 'IG-8', 'K-2S', 'PZ-4', 'L3-R', 'WED-15', 'AP-5'],
       };
     }
-    if (roll < 0.84) {
+    if (roll < 0.88) {
       return {
         species: 'Massiff Hound',
         needsFood: true,
+        baseCombatScore: 5,
+        huntingBonus: 0.28,
+        attackStyle: 'bite',
         biomeNames: ['Dune', 'Krayt', 'Tusken', 'Fang', 'Jundland', 'Bantha', 'Gaffi', 'Sandspur', 'Rancor', 'Carkoon'],
       };
     }
     return {
       species: 'Loth-Cat',
       needsFood: true,
+      baseCombatScore: 3,
+      huntingBonus: 0.26,
+      attackStyle: 'claw',
       biomeNames: ['Tooka', 'Lothal', 'Kyber', 'Suns', 'Ezra', 'Ahsoka', 'Porg', 'Mynock', 'Sabine', 'Twin-Sun'],
     };
   }
-  if (/cyber|orbital|matrix|star_trek|halo|sci_fi|machine|space/.test(id)) {
+  if (id === 'halo_ring') {
+    const roll = Math.random();
+    if (roll < 0.45) {
+      return {
+        species: 'UNSC recon drone',
+        needsFood: false,
+        isMechanical: true,
+        baseCombatScore: 3,
+        huntingBonus: 0.24,
+        attackStyle: 'laser',
+        biomeNames: ['ECHO-7', 'PIP-9', 'VERGIL-3', 'FOE-4', 'OPTIC-2', 'VALKYRIE-1', 'RECON-6', 'CHIP-8', 'K-90', 'PULSE-2'],
+      };
+    }
+    if (roll < 0.78) {
+      return {
+        species: 'Forerunner sentinel drone',
+        needsFood: false,
+        isMechanical: true,
+        baseCombatScore: 5,
+        huntingBonus: 0.24,
+        attackStyle: 'beam',
+        biomeNames: ['049-SPARK', '343-MOTE', '2401-BIT', 'Aegis-7', 'Lumen-4', 'Monitor-9', 'Glyph-3', 'Index-5', 'Halo-2', 'Relay-8'],
+      };
+    }
     return {
-      species: 'stray recon droid',
+      species: 'Reach moa scout',
+      needsFood: true,
+      baseCombatScore: 3,
+      huntingBonus: 0.24,
+      attackStyle: 'kick',
+      biomeNames: ['Noble', 'Visegrad', 'Reach', 'Strider', 'Dusty', 'Kestrel', 'Jumper', 'Sprint', 'Ridge', 'Plume'],
+    };
+  }
+  if (id === 'star_trek_enterprise') {
+    const roll = Math.random();
+    if (roll < 0.45) {
+      return {
+        species: 'Exocomp utility drone',
+        needsFood: false,
+        isMechanical: true,
+        baseCombatScore: 3,
+        huntingBonus: 0.24,
+        attackStyle: 'laser',
+        biomeNames: ['Peanut-7', 'Exo-4', 'Data-Bit', 'Tri-9', 'Nano-2', 'Isolinear', 'Pulse-6', 'Warp-3', 'Beacon-5', 'Chip-11'],
+      };
+    }
+    if (roll < 0.75) {
+      return {
+        species: 'Vulcan sehlat hound',
+        needsFood: true,
+        baseCombatScore: 5,
+        huntingBonus: 0.28,
+        attackStyle: 'bite',
+        biomeNames: ['I-Chaya', 'ShiKahr', 'T-Pol', 'Sarek', 'Forge', 'Surak', 'Lirpa', 'Vulcan', 'Fang', 'Tiberius'],
+      };
+    }
+    return {
+      species: 'Klingon targ',
+      needsFood: true,
+      baseCombatScore: 5,
+      huntingBonus: 0.26,
+      attackStyle: 'tusk',
+      biomeNames: ['Gowron', 'QoNos', 'Batleth', 'Kahless', 'Worf', 'Targor', 'Martok', 'Barge', 'Gagh', 'Honor'],
+    };
+  }
+  if (id === 'shreks_swamp') {
+    const r = Math.random();
+    if (r < 0.26) {
+      return {
+        species: 'talking swamp donkey',
+        needsFood: true,
+        baseCombatScore: 3,
+        huntingBonus: 0.26,
+        attackStyle: 'kick',
+        biomeNames: ['Donkey', 'Waffles', 'Parfait', 'Boulder', 'Noble Steed', 'Dragon-Charmer'],
+      };
+    }
+    if (r < 0.50) {
+      return {
+        species: 'swashbuckler cat',
+        needsFood: true,
+        baseCombatScore: 5,
+        huntingBonus: 0.28,
+        attackStyle: 'claw',
+        biomeNames: ['Puss in Boots', 'El Gato', 'Softpaws', 'Leche', 'Zorro', 'Swashbuckler'],
+      };
+    }
+    if (r < 0.68) {
+      return {
+        species: 'gingerbread scout',
+        needsFood: false,
+        baseCombatScore: 2,
+        huntingBonus: 0.28,
+        attackStyle: 'kick',
+        biomeNames: ['Gingy', 'Gumdrop', 'Drury', 'Crumb', 'Frosting', 'Mongo-Jr'],
+      };
+    }
+    if (r < 0.82) {
+      return {
+        species: 'fairytale wolf',
+        needsFood: true,
+        baseCombatScore: 5,
+        huntingBonus: 0.28,
+        attackStyle: 'bite',
+        biomeNames: ['Big Bad Wolf', 'Granny', 'Lupin', 'Nightcap', 'Timber', 'Briarfang'],
+      };
+    }
+    if (r < 0.92) {
+      return {
+        species: 'trio of blind mice',
+        needsFood: true,
+        baseCombatScore: 2,
+        huntingBonus: 0.26,
+        attackStyle: 'bite',
+        biomeNames: ['Three Blind Mice', 'Pip & Squeak', 'Whiskers Trio', 'Cheddar Crew'],
+      };
+    }
+    return {
+      species: 'Dronkey pup',
+      needsFood: true,
+      baseCombatScore: 5,
+      huntingBonus: 0.26,
+      attackStyle: 'scorch',
+      biomeNames: ['Bananas', 'Coco', 'Peanut', 'Debbie', 'Parfait', 'Eclair', 'Cinder-Hoof'],
+    };
+  }
+  if (id === 'batman_gotham') {
+    const r = Math.random();
+    if (r < 0.44) {
+      return {
+        species: 'Ace Bat-Hound',
+        needsFood: true,
+        baseCombatScore: 5,
+        huntingBonus: 0.28,
+        attackStyle: 'bite',
+        biomeNames: ['Ace', 'Titus', 'Gotham', 'Shadow', 'Wayne', 'Knight', 'Sentinel', 'Bane-Bane'],
+      };
+    }
+    if (r < 0.72) {
+      return {
+        species: 'Gotham gargoyle raven',
+        needsFood: true,
+        baseCombatScore: 3,
+        huntingBonus: 0.26,
+        attackStyle: 'beak',
+        biomeNames: ['Nevermore', 'Gargoyle', 'Belfry', 'Narrows', 'Arkham', 'Cowl', 'Nocturne', 'Vesper'],
+      };
+    }
+    return {
+      species: 'WayneTech Bat-Drone',
       needsFood: false,
-      biomeNames: ['Bit-7', 'Pip-9', 'Spark', 'BEEP-4', 'K-90', 'Nano', 'Bolt-3', 'Glitch', 'Byte', 'Gizmo', 'Pulse-2', 'Servo', 'Chip-8', 'Zed-5'],
+      isMechanical: true,
+      baseCombatScore: 4,
+      huntingBonus: 0.24,
+      attackStyle: 'shock',
+      biomeNames: ['BAT-01', 'ORACLE-4', 'NIGHTWING-7', 'WAYNE-9', 'SONAR-3', 'SPECTER-6', 'LUCIUS-2'],
     };
   }
   if (id === 'godzilla_tokyo') {
+    const r = Math.random();
+    if (r < 0.42) {
+      return {
+        species: 'Shiba Inu',
+        needsFood: true,
+        baseCombatScore: 3,
+        huntingBonus: 0.26,
+        attackStyle: 'bite',
+        biomeNames: ['Hachi', 'Kuro', 'Mochi', 'Sora', 'Haru', 'Kibo', 'Kenji', 'Yuzu', 'Ren', 'Taro'],
+      };
+    }
+    if (r < 0.72) {
+      return {
+        species: 'Mothra fairy moth',
+        needsFood: true,
+        baseCombatScore: 3,
+        huntingBonus: 0.26,
+        attackStyle: 'swoop',
+        biomeNames: ['Mosura', 'Shobijin', 'Infant-Isle', 'Silkwind', 'Lumen', 'Cosmos', 'Aurelia', 'Zephyr'],
+      };
+    }
     return {
-      species: 'stray Shiba Inu',
+      species: 'JSDF recon drone',
+      needsFood: false,
+      isMechanical: true,
+      baseCombatScore: 4,
+      huntingBonus: 0.24,
+      attackStyle: 'laser',
+      biomeNames: ['KIRYU-1', 'G-FORCE-7', 'SUPERX-3', 'MASER-9', 'TOKYO-4', 'RADAR-6', 'SHINJUKU-2'],
+    };
+  }
+  if (id === 'xmen_mansion') {
+    return Math.random() < 0.65
+      ? {
+          species: 'Lockheed space dragon',
+          needsFood: true,
+          baseCombatScore: 5,
+          huntingBonus: 0.26,
+          attackStyle: 'scorch',
+          biomeNames: ['Lockheed', 'Ember', 'Krakoa', 'Kitty-Wing', 'Spark', 'Xavier-Flame', 'Shiar', 'Brimstone'],
+        }
+      : {
+          species: 'Krakoan timber wolf',
+          needsFood: true,
+          baseCombatScore: 4,
+          huntingBonus: 0.28,
+          attackStyle: 'bite',
+          biomeNames: ['Logan', 'Rahne', 'Fenris', 'Grove', 'Fang', 'Alkali', 'Cerebro', 'Wolverine'],
+        };
+  }
+  if (id === 'marvel_universe') {
+    const r = Math.random();
+    if (r < 0.36) {
+      return {
+        species: 'telepathic spacedog',
+        needsFood: true,
+        baseCombatScore: 4,
+        huntingBonus: 0.26,
+        attackStyle: 'bite',
+        biomeNames: ['Cosmo', 'Knowhere', 'Laika', 'Comet', 'Star-Pup', 'Nova', 'Orbit'],
+      };
+    }
+    if (r < 0.70) {
+      return {
+        species: 'Pizza Dog retriever',
+        needsFood: true,
+        baseCombatScore: 3,
+        huntingBonus: 0.28,
+        attackStyle: 'bite',
+        biomeNames: ['Lucky', 'Arrow', 'Clint', 'Bishop', 'Brooklyn', 'Barton', 'Slice'],
+      };
+    }
+    return {
+      species: 'teleporting bulldog pup',
       needsFood: true,
-      biomeNames: ['Hachi', 'Kuro', 'Mochi', 'Sora', 'Haru', 'Kibo', 'Kenji', 'Yuzu', 'Ren', 'Taro', 'Akira', 'Shiro'],
+      baseCombatScore: 5,
+      huntingBonus: 0.26,
+      attackStyle: 'bite',
+      biomeNames: ['Lockjaw', 'Attilan', 'Terrigen', 'Blink', 'Bifrost', 'Rumble', 'Jaws'],
+    };
+  }
+  if (id === 'green_lantern_oa') {
+    const r = Math.random();
+    if (r < 0.34) {
+      return {
+        species: 'Lantern Corps squirrel',
+        needsFood: true,
+        baseCombatScore: 4,
+        huntingBonus: 0.26,
+        attackStyle: 'laser',
+        biomeNames: ["Ch'p", 'BdG', 'H-lven', 'Acorn', 'Will-Spark', 'Emerald', 'Oa-Scout'],
+      };
+    }
+    if (r < 0.66) {
+      return {
+        species: 'Red-Rage cat',
+        needsFood: true,
+        baseCombatScore: 5,
+        huntingBonus: 0.24,
+        attackStyle: 'scorch',
+        biomeNames: ['Dex-Starr', 'Atrocitus', 'Ysmault', 'Fury', 'Crimson', 'Bleez', 'Rage-Claw'],
+      };
+    }
+    return {
+      species: 'hard-light construct hound',
+      needsFood: false,
+      isMechanical: true,
+      baseCombatScore: 5,
+      huntingBonus: 0.24,
+      attackStyle: 'beam',
+      biomeNames: ['WILL-01', 'PRISM-7', 'OA-HOUND', 'SECTOR-2814', 'ION-4', 'AURA-9', 'CONSTRUCT-3'],
     };
   }
   if (id === 'mad_max') {
+    return Math.random() < 0.65
+      ? {
+          species: 'Blue Heeler road dog',
+          needsFood: true,
+          baseCombatScore: 4,
+          huntingBonus: 0.28,
+          attackStyle: 'bite',
+          biomeNames: ['Dog', 'Dinki-Di', 'Rusty', 'Diesel', 'Nitro', 'Chrome', 'V8', 'Red', 'Outback', 'Scrounger'],
+        }
+      : {
+          species: 'wasteland scrap-hawk',
+          needsFood: true,
+          baseCombatScore: 3,
+          huntingBonus: 0.28,
+          attackStyle: 'talon',
+          biomeNames: ['Raptor-V8', 'Buzzard', 'Talon', 'Sirocco', 'Guzzoline', 'Citadel', 'Screech', 'Ashwing'],
+        };
+  }
+  if (id === 'desert') {
+    const r = Math.random();
+    if (r < 0.36) {
+      return {
+        species: 'fennec scout',
+        needsFood: true,
+        baseCombatScore: 3,
+        huntingBonus: 0.26,
+        attackStyle: 'bite',
+        biomeNames: ['Dune', 'Sirocco', 'Amber', 'Mirage', 'Sahara', 'Ochre', 'Khamseen', 'Dusty'],
+      };
+    }
+    if (r < 0.70) {
+      return {
+        species: 'dune jackal',
+        needsFood: true,
+        baseCombatScore: 4,
+        huntingBonus: 0.28,
+        attackStyle: 'bite',
+        biomeNames: ['Anubis', 'Jackal', 'Sunburst', 'Canyon', 'Sandstorm', 'Redrock', 'Coyote', 'Oasis'],
+      };
+    }
     return {
-      species: 'Blue Heeler road dog',
+      species: 'desert falcon',
       needsFood: true,
-      biomeNames: ['Dog', 'Dinki-Di', 'Rusty', 'Diesel', 'Nitro', 'Chrome', 'V8', 'Red', 'Outback', 'Scrounger', 'Turbo', 'Cinder'],
+      baseCombatScore: 3,
+      huntingBonus: 0.28,
+      attackStyle: 'talon',
+      biomeNames: ['Horus', 'Peregrine', 'Alkali', 'Gorge', 'Kestrel', 'Solaris', 'Mesa', 'Talon'],
+    };
+  }
+  if (/dune|egypt|oasis|canyon|wild_west/.test(id)) {
+    return {
+      species: 'fennec scout',
+      needsFood: true,
+      baseCombatScore: 3,
+      huntingBonus: 0.26,
+      attackStyle: 'bite',
+      biomeNames: ['Dune', 'Sirocco', 'Amber', 'Mirage', 'Sahara', 'Ochre', 'Khamseen', 'Dusty', 'Oasis', 'Sunburst', 'Sandstorm', 'Jackal'],
+    };
+  }
+  if (id === 'jungle') {
+    const r = Math.random();
+    if (r < 0.35) {
+      return {
+        species: 'bright-plumed macaw',
+        needsFood: true,
+        baseCombatScore: 2,
+        huntingBonus: 0.24,
+        attackStyle: 'beak',
+        biomeNames: ['Squall', 'Mango', 'Coral', 'Riptide', 'Tropic', 'Calypso', 'Papaya', 'Saffron'],
+      };
+    }
+    if (r < 0.70) {
+      return {
+        species: 'jaguar cub',
+        needsFood: true,
+        baseCombatScore: 5,
+        huntingBonus: 0.28,
+        attackStyle: 'claw',
+        biomeNames: ['Balam', 'Ocelot', 'Panther', 'Shadow', 'Canopy', 'Tezca', 'Prowler', 'Jade'],
+      };
+    }
+    return {
+      species: 'capuchin monkey',
+      needsFood: true,
+      baseCombatScore: 2,
+      huntingBonus: 0.30,
+      attackStyle: 'claw',
+      biomeNames: ['Bongo', 'Chatter', 'Treetop', 'Liana', 'Piko', 'Rico', 'Zuzu', 'Kiki'],
+    };
+  }
+  if (id === 'tropical_island') {
+    const r = Math.random();
+    if (r < 0.40) {
+      return {
+        species: 'reef hawk',
+        needsFood: true,
+        baseCombatScore: 3,
+        huntingBonus: 0.28,
+        attackStyle: 'talon',
+        biomeNames: ['Kestrel', 'Riptide', 'Atoll', 'Monsoon', 'Lagoon', 'Osprey', 'Tradewind', 'Coral'],
+      };
+    }
+    if (r < 0.75) {
+      return {
+        species: 'island boar',
+        needsFood: true,
+        baseCombatScore: 4,
+        huntingBonus: 0.26,
+        attackStyle: 'tusk',
+        biomeNames: ['Tusk', 'Koa', 'Bristle', 'Pua', 'Taro', 'Caldera', 'Bramble', 'Surf'],
+      };
+    }
+    return {
+      species: 'bright-plumed macaw',
+      needsFood: true,
+      baseCombatScore: 2,
+      huntingBonus: 0.24,
+      attackStyle: 'beak',
+      biomeNames: ['Mango', 'Calypso', 'Papaya', 'Saffron', 'Breezy', 'Squall', 'Hibiscus', 'Tropic'],
+    };
+  }
+  if (/pirate|island|archipelago/.test(id)) {
+    return {
+      species: 'bright-plumed macaw',
+      needsFood: true,
+      baseCombatScore: 2,
+      huntingBonus: 0.24,
+      attackStyle: 'beak',
+      biomeNames: ['Squall', 'Mango', 'Kestrel', 'Coral', 'Riptide', 'Lagoon', 'Tropic', 'Calypso', 'Breezy', 'Papaya', 'Monsoon', 'Saffron'],
+    };
+  }
+  if (id === 'ruins') {
+    return Math.random() < 0.62
+      ? {
+          species: 'stray German Shepherd',
+          needsFood: true,
+          baseCombatScore: 5,
+          huntingBonus: 0.28,
+          attackStyle: 'bite',
+          biomeNames: ['Rex', 'Shep', 'Rubble', 'Scout', 'Diesel', 'Sarge', 'Metro', 'Ashes'],
+        }
+      : {
+          species: 'gutter crow',
+          needsFood: true,
+          baseCombatScore: 2,
+          huntingBonus: 0.26,
+          attackStyle: 'beak',
+          biomeNames: ['Cinder', 'Pigeon', 'Alley', 'Rook', 'Iron', 'Soot', 'Gutter', 'Vesper'],
+        };
+  }
+  if (id === 'classic') {
+    const r = Math.random();
+    if (r < 0.42) {
+      return {
+        species: 'wild arena hound',
+        needsFood: true,
+        baseCombatScore: 4,
+        huntingBonus: 0.26,
+        attackStyle: 'bite',
+        biomeNames: ['Bramble', 'Briar', 'Hunter', 'Scout', 'Meadow', 'Pine', 'Creek', 'Tracker'],
+      };
+    }
+    if (r < 0.72) {
+      return {
+        species: 'mockingjay scout',
+        needsFood: true,
+        baseCombatScore: 2,
+        huntingBonus: 0.28,
+        attackStyle: 'beak',
+        biomeNames: ['Rue-Song', 'Trill', 'Whistle', 'Pinion', 'Meadowlark', 'Echo', 'Quill', 'Plume'],
+      };
+    }
+    return {
+      species: 'wild bobcat',
+      needsFood: true,
+      baseCombatScore: 4,
+      huntingBonus: 0.28,
+      attackStyle: 'claw',
+      biomeNames: ['Lynx', 'Thicket', 'Claw', 'Amber', 'Prowl', 'Timber', 'Bramble', 'Cinder'],
+    };
+  }
+  if (/cyber|orbital|matrix|sci_fi|machine|space/.test(id)) {
+    const heavy = Math.random() < 0.35;
+    return heavy
+      ? {
+          species: 'security combat drone',
+          needsFood: false,
+          isMechanical: true,
+          baseCombatScore: 5,
+          huntingBonus: 0.24,
+          attackStyle: 'laser',
+          biomeNames: ['AEGIS-4', 'VANGUARD-2', 'STRIKER-9', 'HEX-7', 'TITAN-3', 'KESTREL-8', 'WARDEN-5', 'APEX-6'],
+        }
+      : {
+          species: 'recon droid',
+          needsFood: false,
+          isMechanical: true,
+          baseCombatScore: 3,
+          huntingBonus: 0.24,
+          attackStyle: 'shock',
+          biomeNames: ['Bit-7', 'Pip-9', 'Spark', 'BEEP-4', 'K-90', 'Nano', 'Bolt-3', 'Glitch', 'Byte', 'Gizmo', 'Pulse-2', 'Servo', 'Chip-8', 'Zed-5'],
+        };
+  }
+  if (id === 'lotr_rivendell' || id === 'lotr_erebor') {
+    return Math.random() < 0.58
+      ? {
+          species: 'Great Eagle fledgling',
+          needsFood: true,
+          baseCombatScore: 5,
+          huntingBonus: 0.28,
+          attackStyle: 'talon',
+          biomeNames: ['Gwaihir', 'Landroval', 'Meneldor', 'Thorondor', 'Windlord', 'Aerie', 'Peakwing'],
+        }
+      : {
+          species: 'Erebor raven',
+          needsFood: true,
+          baseCombatScore: 2,
+          huntingBonus: 0.26,
+          attackStyle: 'beak',
+          biomeNames: ['Roac', 'Carc', 'Corvus', 'Misty', 'Raven', 'Thrain', 'Durin'],
+        };
+  }
+  if (id === 'lotr_edoras' || id === 'lotr_helms_deep') {
+    return Math.random() < 0.55
+      ? {
+          species: 'Mearas steed',
+          needsFood: true,
+          baseCombatScore: 5,
+          huntingBonus: 0.26,
+          attackStyle: 'kick',
+          biomeNames: ['Shadowfax', 'Brego', 'Hasufel', 'Arod', 'Snowmane', 'Firefoot', 'Felarof'],
+        }
+      : {
+          species: 'war-hound of Rohan',
+          needsFood: true,
+          baseCombatScore: 5,
+          huntingBonus: 0.28,
+          attackStyle: 'bite',
+          biomeNames: ['Huan', 'Fang', 'Aldor', 'Eorl', 'Westfold', 'Helm', 'Strider'],
+        };
+  }
+  if (id === 'lotr_shire') {
+    return Math.random() < 0.52
+      ? {
+          species: 'Shire pony',
+          needsFood: true,
+          baseCombatScore: 3,
+          huntingBonus: 0.26,
+          attackStyle: 'kick',
+          biomeNames: ['Bill', 'Fatty Lumpkin', 'Stybba', 'Bree', 'Clover', 'Brandy', 'Barley'],
+        }
+      : {
+          species: 'Shire farm hound',
+          needsFood: true,
+          baseCombatScore: 4,
+          huntingBonus: 0.28,
+          attackStyle: 'bite',
+          biomeNames: ['Grip', 'Fang', 'Wolf', 'Maggot', 'Gamgee', 'Baggins', 'Tuck'],
+        };
+  }
+  if (id === 'lotr_lothlorien' || id === 'lotr_mirkwood') {
+    return Math.random() < 0.55
+      ? {
+          species: 'Mirkwood owl',
+          needsFood: true,
+          baseCombatScore: 3,
+          huntingBonus: 0.28,
+          attackStyle: 'talon',
+          biomeNames: ['Silvan', 'Mallorn', 'Starlight', 'Thranduil', 'Loth', 'Glade', 'Tauriel'],
+        }
+      : {
+          species: 'white woodland stag',
+          needsFood: true,
+          baseCombatScore: 4,
+          huntingBonus: 0.26,
+          attackStyle: 'tusk',
+          biomeNames: ['Orome', 'Hart', 'Silverhorn', 'Lorian', 'Galad', 'Greenleaf', 'Bough'],
+        };
+  }
+  if (id === 'lotr_mordor' || id === 'lotr_isengard') {
+    return Math.random() < 0.65
+      ? {
+          species: 'Warg pup',
+          needsFood: true,
+          baseCombatScore: 5,
+          huntingBonus: 0.26,
+          attackStyle: 'bite',
+          biomeNames: ['Sharku', 'Snaga', 'Ashfang', 'Gorgoroth', 'Orthanc', 'Grishnakh', 'Cindermaw'],
+        }
+      : {
+          species: 'Crebain spy crow',
+          needsFood: true,
+          baseCombatScore: 2,
+          huntingBonus: 0.26,
+          attackStyle: 'beak',
+          biomeNames: ['Crebain', 'Dunland', 'Saruman', 'Morgul', 'Shadowwing', 'Obsidian'],
+        };
+  }
+  if (/helms_deep|minas_tirith|mordor|moria|shire|lotr|middle_earth|isengard|rivendell/.test(id)) {
+    const r = Math.random();
+    if (r < 0.45) {
+      return {
+        species: 'war-hound of Rohan',
+        needsFood: true,
+        baseCombatScore: 5,
+        huntingBonus: 0.28,
+        attackStyle: 'bite',
+        biomeNames: ['Huan', 'Fang', 'Grip', 'Wolf', 'Aldor', 'Brego', 'Shadow', 'Barrow', 'Strider', 'Eorl'],
+      };
+    }
+    if (r < 0.78) {
+      return {
+        species: 'Erebor raven',
+        needsFood: true,
+        baseCombatScore: 2,
+        huntingBonus: 0.26,
+        attackStyle: 'beak',
+        biomeNames: ['Roac', 'Carc', 'Crebain', 'Corvus', 'Misty', 'Raven', 'Gondor', 'Osgiliath', 'Thrain', 'Durin'],
+      };
+    }
+    return {
+      species: 'Great Eagle fledgling',
+      needsFood: true,
+      baseCombatScore: 5,
+      huntingBonus: 0.28,
+      attackStyle: 'talon',
+      biomeNames: ['Gwaihir', 'Landroval', 'Meneldor', 'Thorondor', 'Windlord', 'Aerie'],
+    };
+  }
+  if (id === 'volcano') {
+    const r = Math.random();
+    if (r < 0.36) {
+      return {
+        species: 'cinder hound',
+        needsFood: true,
+        baseCombatScore: 5,
+        huntingBonus: 0.26,
+        attackStyle: 'scorch',
+        biomeNames: ['Pyre', 'Magma', 'Brimstone', 'Furnace', 'Char', 'Basalt', 'Ember'],
+      };
+    }
+    if (r < 0.68) {
+      return {
+        species: 'ash falcon',
+        needsFood: true,
+        baseCombatScore: 3,
+        huntingBonus: 0.28,
+        attackStyle: 'talon',
+        biomeNames: ['Soot', 'Flare', 'Caldera', 'Cinder', 'Pumice', 'Obsidian', 'Spark'],
+      };
+    }
+    return {
+      species: 'ember salamander',
+      needsFood: true,
+      baseCombatScore: 4,
+      huntingBonus: 0.24,
+      attackStyle: 'scorch',
+      biomeNames: ['Igneous', 'Scorch', 'Lava', 'Slag', 'Sparky', 'Vesper', 'Sulfur'],
     };
   }
   if (/volcan|hades|lava|hell/.test(id)) {
     return {
       species: 'ember salamander',
       needsFood: true,
+      baseCombatScore: 4,
+      huntingBonus: 0.24,
+      attackStyle: 'scorch',
       biomeNames: ['Cinder', 'Pyre', 'Soot', 'Magma', 'Igneous', 'Scorch', 'Brimstone', 'Flare', 'Furnace', 'Char', 'Basalt', 'Sparky'],
     };
+  }
+  if (id === 'cavern') {
+    return Math.random() < 0.55
+      ? {
+          species: 'blind cave lynx',
+          needsFood: true,
+          baseCombatScore: 5,
+          huntingBonus: 0.28,
+          attackStyle: 'claw',
+          biomeNames: ['Echo', 'Quartz', 'Onyx', 'Shale', 'Stalactite', 'Prism', 'Beryl', 'Umbra'],
+        }
+      : {
+          species: 'bioluminescent cave bat',
+          needsFood: true,
+          baseCombatScore: 2,
+          huntingBonus: 0.26,
+          attackStyle: 'swoop',
+          biomeNames: ['Glimmer', 'Opal', 'Amethyst', 'Spelunk', 'Sonar', 'Sparkle', 'Crystalline', 'Topaz'],
+        };
   }
   if (/crystal|cavern/.test(id)) {
     return {
       species: 'bioluminescent cave bat',
       needsFood: true,
+      baseCombatScore: 2,
+      huntingBonus: 0.24,
+      attackStyle: 'swoop',
       biomeNames: ['Glimmer', 'Quartz', 'Prism', 'Opal', 'Amethyst', 'Beryl', 'Shale', 'Spelunk', 'Sonar', 'Sparkle', 'Crystalline', 'Topaz'],
+    };
+  }
+  if (id === 'bayou') {
+    const r = Math.random();
+    if (r < 0.42) {
+      return {
+        species: 'bayou coonhound',
+        needsFood: true,
+        baseCombatScore: 4,
+        huntingBonus: 0.28,
+        attackStyle: 'bite',
+        biomeNames: ['Cajun', 'Cypress', 'Delta', 'Bayou', 'Gumbo', 'Mire', 'Huck', 'Bog'],
+      };
+    }
+    if (r < 0.72) {
+      return {
+        species: 'alligator snapping turtle',
+        needsFood: true,
+        baseCombatScore: 4,
+        huntingBonus: 0.24,
+        attackStyle: 'bite',
+        biomeNames: ['Mossback', 'Snapper', 'Shell', 'Gator-Bait', 'Reed', 'Peat', 'Tide'],
+      };
+    }
+    return {
+      species: 'marsh heron',
+      needsFood: true,
+      baseCombatScore: 2,
+      huntingBonus: 0.26,
+      attackStyle: 'beak',
+      biomeNames: ['Mist', 'Willowisp', 'Lotus', 'Marsh', 'Plume', 'Egret', 'Swamp'],
     };
   }
   if (/bayou|swamp|marsh/.test(id)) {
     return {
       species: 'marsh heron',
       needsFood: true,
+      baseCombatScore: 2,
+      huntingBonus: 0.26,
+      attackStyle: 'beak',
       biomeNames: ['Reed', 'Bayou', 'Cypress', 'Mist', 'Delta', 'Willowisp', 'Bog', 'Mire', 'Cajun', 'Lotus', 'Mossback', 'Marsh'],
     };
   }
@@ -675,12 +1636,69 @@ function getBiomeCompanionTemplate(themeId: ArenaThemeId | undefined): {
     return {
       species: 'brass clockwork owl',
       needsFood: false,
+      isMechanical: true,
+      baseCombatScore: 3,
+      huntingBonus: 0.24,
+      attackStyle: 'talon_mech',
       biomeNames: ['Tick', 'Cog', 'Pendulum', 'Aether', 'Sprocket', 'Pinion', 'Ratchet', 'Mainspring', 'Chrono', 'Brass', 'Gears', 'Tock'],
     };
+  }
+  if (id === 'alpine') {
+    const r = Math.random();
+    if (r < 0.36) {
+      return {
+        species: 'golden eagle',
+        needsFood: true,
+        baseCombatScore: 4,
+        huntingBonus: 0.28,
+        attackStyle: 'talon',
+        biomeNames: ['Aquila', 'Summit', 'Talon', 'Crest', 'Zephyr', 'Gale', 'Peak', 'Aerie'],
+      };
+    }
+    if (r < 0.70) {
+      return {
+        species: 'snow leopard',
+        needsFood: true,
+        baseCombatScore: 5,
+        huntingBonus: 0.28,
+        attackStyle: 'claw',
+        biomeNames: ['Ghost', 'Ridge', 'Avalanche', 'Rime', 'Crag', 'Cairn', 'Silver', 'Alpine'],
+      };
+    }
+    return {
+      species: 'timber wolf',
+      needsFood: true,
+      baseCombatScore: 5,
+      huntingBonus: 0.28,
+      attackStyle: 'bite',
+      biomeNames: ['Fenrir', 'Timber', 'Ash', 'Pine', 'Lupin', 'Skoll', 'Lobo'],
+    };
+  }
+  if (/forest|mountain|elven|viking|norse/.test(id)) {
+    return Math.random() < 0.65
+      ? {
+          species: 'timber wolf',
+          needsFood: true,
+          baseCombatScore: 5,
+          huntingBonus: 0.28,
+          attackStyle: 'bite',
+          biomeNames: ['Fenrir', 'Timber', 'Ash', 'Silver', 'Gale', 'Pine', 'Lupin', 'Skoll', 'Hati', 'Lobo'],
+        }
+      : {
+          species: 'hunting hawk',
+          needsFood: true,
+          baseCombatScore: 3,
+          huntingBonus: 0.28,
+          attackStyle: 'talon',
+          biomeNames: ['Talon', 'Kestrel', 'Peregrine', 'Skye', 'Goshawk', 'Zephyr', 'Arrow', 'Vesper', 'Plume', 'Raptor'],
+        };
   }
   return {
     species: 'wild arena hound',
     needsFood: true,
+    baseCombatScore: 4,
+    huntingBonus: 0.24,
+    attackStyle: 'bite',
     biomeNames: [],
   };
 }
@@ -694,31 +1712,62 @@ export function hasActiveCompanion(t: TributeState): boolean {
   return getActiveCompanions(t).length > 0;
 }
 
+export function getCompanionHuntingBonus(t: TributeState): number {
+  const active = getActiveCompanions(t);
+  if (active.length === 0) return 0;
+  let best = 0.24;
+  for (const c of active) {
+    const b = c.huntingBonus ?? 0.24;
+    if (b > best) best = b;
+  }
+  return best;
+}
+
 export function syncLegacyBondedCompanion(t: TributeState): void {
   const active = getActiveCompanions(t);
   t.bondedCompanion = active.length > 0 ? active[0] : null;
 }
 
 export function getCompanionCombatScore(comp: BondedCompanionState): number {
-  return (comp.injuries?.length ?? 0) > 0 ? 3 : 4;
+  const base =
+    comp.baseCombatScore ??
+    inferBaseCombatScore(comp.species, isMechanicalCompanion(comp));
+  return (comp.injuries?.length ?? 0) > 0 ? Math.max(1, base - 1) : base;
 }
 
 export function pickUniqueCompanionName(
   state: EngineState,
   owner: TributeState,
   themeId?: ArenaThemeId
-): { name: string; species: string; needsFood: boolean } {
+): {
+  name: string;
+  species: string;
+  needsFood: boolean;
+  isMechanical: boolean;
+  baseCombatScore: number;
+  huntingBonus: number;
+  attackStyle: CompanionAttackStyle;
+} {
   if (!state.usedCompanionNames) state.usedCompanionNames = [];
   const used = new Set(state.usedCompanionNames);
   const template = getBiomeCompanionTemplate(themeId);
+  const isMech = Boolean(template.isMechanical || template.needsFood === false);
 
   // Mechanical companions (droids, automatons) should draw from their biome designations first
-  if (template.needsFood === false && template.biomeNames.length > 0) {
+  if (isMech && template.biomeNames.length > 0) {
     const unusedBiome = template.biomeNames.filter((n) => !used.has(n));
     if (unusedBiome.length > 0) {
       const chosenMech = pickRandom(unusedBiome);
       state.usedCompanionNames.push(chosenMech);
-      return { name: chosenMech, species: template.species, needsFood: template.needsFood };
+      return {
+        name: chosenMech,
+        species: template.species,
+        needsFood: template.needsFood,
+        isMechanical: isMech,
+        baseCombatScore: template.baseCombatScore,
+        huntingBonus: template.huntingBonus,
+        attackStyle: template.attackStyle,
+      };
     }
   }
 
@@ -758,13 +1807,21 @@ export function pickUniqueCompanionName(
   }
 
   state.usedCompanionNames.push(chosen);
-  return { name: chosen, species: template.species, needsFood: template.needsFood };
+  return {
+    name: chosen,
+    species: template.species,
+    needsFood: template.needsFood,
+    isMechanical: isMech,
+    baseCombatScore: template.baseCombatScore,
+    huntingBonus: template.huntingBonus,
+    attackStyle: template.attackStyle,
+  };
 }
 
 /**
- * Inflicts a critical injury (or outright kill) on an animal companion during combat.
- * Companions heal at a 4-STR tribute rate and die upon reaching 2 critical injuries.
- * Killing a companion is always recorded as a bad deed for the attacker.
+ * Inflicts a critical injury / chassis breach (or outright kill / destruction) on a companion during combat.
+ * Companions recover at a 4-STR tribute rate and are lost upon reaching 2 critical injuries/faults.
+ * Killing/destroying a companion is always recorded as a bad deed for the attacker.
  */
 export function applyCompanionCombatHit(
   owner: TributeState,
@@ -779,21 +1836,34 @@ export function applyCompanionCombatHit(
   if (!comp.active) return { died: true, downed: false };
   if (!comp.injuries) comp.injuries = [];
 
+  const mech = isMechanicalCompanion(comp);
   const atkName = attackerLabel ?? attacker.name;
   const involved = Array.from(new Set([attacker.id, owner.id, ...(extraInvolvedIds ?? [])]));
+  const resolvedWoundDesc = mech ? normalizeMechanicalDamageDesc(woundDesc) : woundDesc;
 
   const willDieFromInjuryLimit = comp.injuries.length >= 1;
   if (isInstantKill || willDieFromInjuryLimit) {
     comp.active = false;
     comp.downed = false;
     comp.status = 'dead';
-    comp.departedReason = `Killed in combat by ${atkName}`;
+    comp.departedReason = mech
+      ? `Destroyed in combat by ${atkName}`
+      : `Killed in combat by ${atkName}`;
     syncLegacyBondedCompanion(owner);
-    recordBadDeedCommitted(attacker, `Killed ${owner.name}'s companion ${comp.name}`);
+    recordBadDeedCommitted(
+      attacker,
+      mech
+        ? `Destroyed ${owner.name}'s droid ${comp.name}`
+        : `Killed ${owner.name}'s companion ${comp.name}`
+    );
     logs.push({
       id: nextId('log'),
       category: 'combat',
-      text: isInstantKill
+      text: mech
+        ? isInstantKill
+          ? `${atkName} smashes through ${owner.name}'s loyal ${comp.species} ${comp.name}, shattering its core and destroying the unit on the spot!`
+          : `${atkName} tears a second critical breach into ${owner.name}'s ${comp.species} ${comp.name}—sparks erupt from its chassis as ${comp.name} powers down permanently!`
+        : isInstantKill
         ? `${atkName} strikes down ${owner.name}'s loyal ${comp.species} ${comp.name}, killing it on the spot!`
         : `${atkName} inflicts a second critical wound on ${owner.name}'s ${comp.species} ${comp.name}—overwhelmed by its injuries, ${comp.name} collapses and dies!`,
       involvedIds: involved,
@@ -804,21 +1874,25 @@ export function applyCompanionCombatHit(
   comp.injuries.push({
     id: nextId('cinj'),
     kind: 'wound',
-    woundType: woundDesc,
+    woundType: resolvedWoundDesc,
     isBandaged: false,
     halfDaysUnbandaged: 0,
-    daysRemaining: getWoundDuration(4), // heals at the same rate as a 4-STR tribute
+    daysRemaining: getWoundDuration(4), // recovers at the same rate as a 4-STR tribute
     causedById: attacker.id,
     causedByName: atkName,
   });
 
-  // Chance to be downed in combat (triggering post-combat spare/execute decision)
+  // Chance to be downed/disabled in combat (triggering post-combat spare/execute decision)
   const downed = rollChance(0.45);
   comp.downed = downed;
   logs.push({
     id: nextId('log'),
     category: 'combat',
-    text: downed
+    text: mech
+      ? downed
+        ? `${atkName} blasts into ${owner.name}'s ${comp.species} ${comp.name}, leaving the droid sparking and disabled with a ${resolvedWoundDesc}!`
+        : `${atkName} lands a heavy hit on ${owner.name}'s ${comp.species} ${comp.name} (${resolvedWoundDesc}), but its stabilizers hold as it keeps fighting!`
+      : downed
       ? `${atkName} slams into ${owner.name}'s ${comp.species} ${comp.name}, leaving it critically wounded and downed on the battlefield!`
       : `${atkName} lands a harsh blow on ${owner.name}'s ${comp.species} ${comp.name}, leaving it wounded as it snarls and keeps fighting!`,
     involvedIds: involved,
@@ -827,10 +1901,9 @@ export function applyCompanionCombatHit(
 }
 
 /**
- * Post-combat spare or execute decision for a downed animal companion.
+ * Post-combat spare or execute decision for a downed companion (animal or mechanical droid).
  * Tributes are much more likely to spare companions (especially good tributes),
- * though evil tributes still have a strong chance to kill them.
- * Spared companions do NOT join the enemy team (unless their owner did).
+ * though evil tributes still have a strong chance to destroy/kill them.
  */
 export function resolveDownedCompanionSpareDecision(
   winner: TributeState,
@@ -840,28 +1913,41 @@ export function resolveDownedCompanionSpareDecision(
 ): void {
   if (!comp.active || !comp.downed) return;
   comp.downed = false;
+  const mech = isMechanicalCompanion(comp);
   const morality = winner.morality;
   const spareChance =
     morality === 'good' ? 0.92 : morality === 'neutral' ? 0.72 : 0.35;
 
   if (rollChance(spareChance)) {
-    recordGoodDeedPerformed(winner, `Spared downed companion ${comp.name}`);
+    recordGoodDeedPerformed(
+      winner,
+      mech ? `Spared disabled droid ${comp.name}` : `Spared downed companion ${comp.name}`
+    );
     logs.push({
       id: nextId('log'),
       category: 'social',
-      text: `Standing over ${owner.name}'s downed ${comp.species} ${comp.name}, ${winner.name} lowers ${getPronouns(winner).poss} weapon and spares the wounded animal.`,
+      text: mech
+        ? `Standing over ${owner.name}'s sparking ${comp.species} ${comp.name}, ${winner.name} lowers ${getPronouns(winner).poss} weapon and leaves the disabled droid intact.`
+        : `Standing over ${owner.name}'s downed ${comp.species} ${comp.name}, ${winner.name} lowers ${getPronouns(winner).poss} weapon and spares the wounded animal.`,
       involvedIds: [winner.id, owner.id],
     });
   } else {
     comp.active = false;
     comp.status = 'dead';
-    comp.departedReason = `Executed by ${winner.name}`;
+    comp.departedReason = mech
+      ? `Scrapped by ${winner.name}`
+      : `Executed by ${winner.name}`;
     syncLegacyBondedCompanion(owner);
-    recordBadDeedCommitted(winner, `Executed downed companion ${comp.name}`);
+    recordBadDeedCommitted(
+      winner,
+      mech ? `Scrapped disabled droid ${comp.name}` : `Executed downed companion ${comp.name}`
+    );
     logs.push({
       id: nextId('log'),
       category: 'combat',
-      text: `Showing no mercy to the downed creature, ${winner.name} finishes off ${owner.name}'s wounded ${comp.species} ${comp.name}.`,
+      text: mech
+        ? `Showing no mercy to the disabled unit, ${winner.name} smashes ${owner.name}'s damaged ${comp.species} ${comp.name} to scrap.`
+        : `Showing no mercy to the downed creature, ${winner.name} finishes off ${owner.name}'s wounded ${comp.species} ${comp.name}.`,
       involvedIds: [winner.id, owner.id],
     });
   }
@@ -869,7 +1955,7 @@ export function resolveDownedCompanionSpareDecision(
 
 /**
  * When a companion's owner dies, each surviving companion either bonds with a living ally
- * of the owner (who did NOT kill the owner) or leaves into the wilderness.
+ * of the owner (who did NOT kill the owner) or leaves/powers off into the arena.
  */
 export function handleOrphanedCompanionsAfterOwnerDeath(
   state: EngineState,
@@ -918,6 +2004,7 @@ export function handleOrphanedCompanionsAfterOwnerDeath(
   if (!state.companionHistory) state.companionHistory = {};
 
   for (const comp of uniqueActiveComps) {
+    const mech = isMechanicalCompanion(comp);
     comp.downed = false;
     const pickedAlly =
       eligibleAllies.length > 0
@@ -946,7 +2033,9 @@ export function handleOrphanedCompanionsAfterOwnerDeath(
         pickedAlly.bondedCompanions.push(comp);
       }
       syncLegacyBondedCompanion(pickedAlly);
-      const rebondText = `After ${deadOwner.name}'s death, ${deadOwner.name}'s loyal ${comp.species} ${comp.name} stays close to fallen owner's ally ${pickedAlly.name} and bonds with ${getPronouns(pickedAlly).obj}.`;
+      const rebondText = mech
+        ? `After ${deadOwner.name}'s death, ${deadOwner.name}'s loyal ${comp.species} ${comp.name} re-links its homing transponder to fallen handler's ally ${pickedAlly.name} and falls into formation beside ${getPronouns(pickedAlly).obj}.`
+        : `After ${deadOwner.name}'s death, ${deadOwner.name}'s loyal ${comp.species} ${comp.name} stays close to fallen owner's ally ${pickedAlly.name} and bonds with ${getPronouns(pickedAlly).obj}.`;
       if (!logs.some((e) => e.text === rebondText)) {
         logs.push({
           id: nextId('log'),
@@ -959,7 +2048,9 @@ export function handleOrphanedCompanionsAfterOwnerDeath(
       comp.active = false;
       comp.orphanedHandled = true;
       comp.status = 'departed';
-      comp.departedReason = `Vanished into the wilderness after ${deadOwner.name}'s death`;
+      comp.departedReason = mech
+        ? `Drifted off on standby after ${deadOwner.name}'s death`
+        : `Vanished into the wilderness after ${deadOwner.name}'s death`;
       state.companionHistory[comp.id] = {
         id: comp.id,
         name: comp.name,
@@ -970,18 +2061,18 @@ export function handleOrphanedCompanionsAfterOwnerDeath(
         active: false,
         status: 'departed',
         departedReason: comp.departedReason,
-        injuries: (comp.injuries ?? []).map((inj) =>
-          inj.kind === 'infection'
-            ? 'infected wound'
-            : `${inj.woundType ?? 'wound'}${inj.isBandaged ? ' (bandaged)' : ''}`
-        ),
+        injuries: (comp.injuries ?? []).map((inj) => formatCompanionInjuryLabel(comp, inj)),
         nightsUnfed: comp.nightsUnfed ?? 0,
         needsFood: comp.needsFood !== false,
+        isMechanical: mech,
         combatScore: getCompanionCombatScore(comp),
+        huntingBonus: comp.huntingBonus ?? 0.24,
         bandagedTrustBonus: comp.bandagedTrustBonus ?? 0,
         warnedAmbushes: comp.warnedAmbushes ?? 0,
       };
-      const leaveText = `Grieving the loss of ${deadOwner.name}, ${comp.name} the ${comp.species} lingers briefly before vanishing back into the wilderness.`;
+      const leaveText = mech
+        ? `With ${deadOwner.name}'s vitals flatlined, ${comp.name} the ${comp.species} emits a mournful chime before drifting off into the arena on low-power standby.`
+        : `Grieving the loss of ${deadOwner.name}, ${comp.name} the ${comp.species} lingers briefly before vanishing back into the wilderness.`;
       if (!logs.some((e) => e.text === leaveText)) {
         logs.push({
           id: nextId('log'),
@@ -1012,8 +2103,8 @@ export function getCompanionUnfedLeaveChance(
 }
 
 /**
- * Processes companion bandaging, 4-STR wound healing, untreated wound infections (same odds as tributes),
- * 2-injury death limit, and (on Night) 1 lb meat feeding & abandonment checks.
+ * Processes companion bandaging / droid field-repairs, 4-STR recovery, untreated wound infections / short-circuits,
+ * 2-injury death/shutdown limit, and (on Night) 1 lb meat feeding & abandonment checks for organic companions.
  */
 export function processCompanionsHalfDayAndNight(
   state: EngineState,
@@ -1049,29 +2140,48 @@ export function processCompanionsHalfDayAndNight(
     for (const comp of activeComps) {
       if (!comp.active) continue;
       if (!comp.injuries) comp.injuries = [];
+      const mech = isMechanicalCompanion(comp);
 
-      // 1. Auto-bandage any unbandaged wound if owner (or same-location ally) has bandages!
+      // 1. Organic companions: auto-bandage using medical bandages.
+      //    Mechanical droids: INT-based field repair using scavenged wire/scrap (NEVER consumes bandages!).
       for (const inj of comp.injuries) {
         if (inj.kind !== 'wound' || inj.isBandaged) continue;
-        const healer =
-          owner.bandages > 0
-            ? owner
-            : sameLocTeammates.find((tm) => tm.bandages > 0) ?? null;
-        if (healer) {
-          healer.bandages -= 1;
-          inj.isBandaged = true;
-          comp.bandagedTrustBonus = (comp.bandagedTrustBonus ?? 0) + 1;
-          recordGoodDeedPerformed(healer, `Bandaged wounded companion ${comp.name}`);
-          pushToLoc(owner.location, {
-            id: nextId('log'),
-            category: 'medical',
-            text: `${healer.name} gently wraps a bandage around ${owner.id === healer.id ? `${getPronouns(owner).poss} wounded` : `${owner.name}'s wounded`} ${comp.species} ${comp.name}, strengthening its loyalty.`,
-            involvedIds: Array.from(new Set([healer.id, owner.id])),
-          });
+        if (mech) {
+          const repairCandidates = [owner, ...sameLocTeammates].sort((a, b) => b.int - a.int);
+          const repairer = repairCandidates[0];
+          const repairOdds = Math.min(0.95, 0.42 + Math.max(0, repairer.int) * 0.14);
+          if (repairer && rollChance(repairOdds)) {
+            inj.isBandaged = true;
+            comp.bandagedTrustBonus = (comp.bandagedTrustBonus ?? 0) + 1;
+            recordGoodDeedPerformed(repairer, `Repaired damaged droid ${comp.name}`);
+            pushToLoc(owner.location, {
+              id: nextId('log'),
+              category: 'supply',
+              text: `${repairer.name} splices frayed wiring and patches the ${inj.woundType ?? 'chassis damage'} on ${owner.id === repairer.id ? `${getPronouns(owner).poss}` : `${owner.name}'s`} ${comp.species} ${comp.name}, stabilizing its systems.`,
+              involvedIds: Array.from(new Set([repairer.id, owner.id])),
+            });
+          }
+        } else {
+          const healer =
+            owner.bandages > 0
+              ? owner
+              : sameLocTeammates.find((tm) => tm.bandages > 0) ?? null;
+          if (healer) {
+            healer.bandages -= 1;
+            inj.isBandaged = true;
+            comp.bandagedTrustBonus = (comp.bandagedTrustBonus ?? 0) + 1;
+            recordGoodDeedPerformed(healer, `Bandaged wounded companion ${comp.name}`);
+            pushToLoc(owner.location, {
+              id: nextId('log'),
+              category: 'medical',
+              text: `${healer.name} gently wraps a bandage around ${owner.id === healer.id ? `${getPronouns(owner).poss} wounded` : `${owner.name}'s wounded`} ${comp.species} ${comp.name}, strengthening its loyalty.`,
+              involvedIds: Array.from(new Set([healer.id, owner.id])),
+            });
+          }
         }
       }
 
-      // 2. Wound healing (same rate as a 4-STR tribute) & untreated wound infection odds (same as tributes: halfDays * 1%)
+      // 2. Recovery (same rate as a 4-STR tribute) & unpatched fault/infection odds (halfDays * 1%)
       const newInfections: typeof comp.injuries = [];
       const healedIds = new Set<string>();
       for (const inj of comp.injuries) {
@@ -1083,8 +2193,10 @@ export function processCompanionsHalfDayAndNight(
               healedIds.add(inj.id);
               pushToLoc(owner.location, {
                 id: nextId('log'),
-                category: 'medical',
-                text: `${owner.name}'s ${comp.species} ${comp.name} fully recovers from its ${inj.woundType ?? 'wound'}.`,
+                category: mech ? 'supply' : 'medical',
+                text: mech
+                  ? `${owner.name}'s ${comp.species} ${comp.name} completes self-diagnostics and restores full power after its ${inj.woundType ?? 'chassis damage'}.`
+                  : `${owner.name}'s ${comp.species} ${comp.name} fully recovers from its ${inj.woundType ?? 'wound'}.`,
                 involvedIds: [owner.id],
               });
             } else {
@@ -1101,7 +2213,7 @@ export function processCompanionsHalfDayAndNight(
               newInfections.push({
                 id: nextId('cinj'),
                 kind: 'infection',
-                woundType: 'wound infection',
+                woundType: mech ? 'system short-circuit' : 'wound infection',
                 isBandaged: false,
                 halfDaysUnbandaged: 0,
                 daysRemaining: 3,
@@ -1129,21 +2241,27 @@ export function processCompanionsHalfDayAndNight(
         comp.injuries.push(...newInfections);
         pushToLoc(owner.location, {
           id: nextId('log'),
-          category: 'medical',
-          text: `${owner.name}'s ${comp.species} ${comp.name} develops a serious infection in its untreated wound!`,
+          category: mech ? 'hazard' : 'medical',
+          text: mech
+            ? `${owner.name}'s ${comp.species} ${comp.name} develops a cascading system short-circuit from its unpatched chassis damage!`
+            : `${owner.name}'s ${comp.species} ${comp.name} develops a serious infection in its untreated wound!`,
           involvedIds: [owner.id],
         });
       }
 
-      // Companion dies upon reaching 2 critical injuries!
+      // Companion dies / shuts down permanently upon reaching 2 critical injuries/faults!
       if (comp.injuries.length >= 2) {
         comp.active = false;
         comp.status = 'dead';
-        comp.departedReason = 'Succumbed to severe injuries and infection';
+        comp.departedReason = mech
+          ? 'Shut down permanently from severe chassis damage and short-circuits'
+          : 'Succumbed to severe injuries and infection';
         pushToLoc(owner.location, {
           id: nextId('log'),
-          category: 'medical',
-          text: `Weakened by severe injuries and infection, ${owner.name}'s loyal ${comp.species} ${comp.name} succumbs and passes away.`,
+          category: mech ? 'hazard' : 'medical',
+          text: mech
+            ? `Overloaded by critical chassis damage and cascading short-circuits, ${owner.name}'s loyal ${comp.species} ${comp.name} sparks violently and powers down permanently.`
+            : `Weakened by severe injuries and infection, ${owner.name}'s loyal ${comp.species} ${comp.name} succumbs and passes away.`,
           involvedIds: [owner.id],
         });
         continue;
@@ -2092,12 +3210,17 @@ export function runDynamicDramaPhaseEvents(
           }
         }
         const picked = pickUniqueCompanionName(state, actor, state.config.arenaThemeId);
+        const cleanCompanionSpecies = picked.species.replace(/^stray\s+/i, '');
         const newComp: BondedCompanionState = {
           id: nextId('comp'),
           name: picked.name,
-          species: picked.species,
+          species: cleanCompanionSpecies,
           active: true,
           needsFood: picked.needsFood,
+          isMechanical: picked.isMechanical,
+          baseCombatScore: picked.baseCombatScore,
+          huntingBonus: picked.huntingBonus,
+          attackStyle: picked.attackStyle,
           nightsUnfed: 0,
           bandagedTrustBonus: 0,
           injuries: [],
@@ -2111,17 +3234,16 @@ export function runDynamicDramaPhaseEvents(
         actor.bondedCompanions.push(newComp);
         syncLegacyBondedCompanion(actor);
         actor.spotlightPopularityBonus = (actor.spotlightPopularityBonus ?? 0) + 1;
-        const cleanCompanionSpecies = picked.species.replace(/^stray\s+/i, '');
-        const isMechanicalCompanion = picked.needsFood === false;
+        const isMechComp = picked.isMechanical || picked.needsFood === false;
         recordGoodDeedPerformed(
           actor,
-          isMechanicalCompanion
-            ? `Repaired and befriended a stray ${cleanCompanionSpecies} named ${picked.name}`
+          isMechComp
+            ? `Repaired and bonded with a stray ${cleanCompanionSpecies} designated ${picked.name}`
             : `Befriended a stray ${cleanCompanionSpecies} named ${picked.name}`
         );
 
-        const hasFood = !isMechanicalCompanion && actor.treatedFood + actor.untreatedFood > 0;
-        const bondLead = isMechanicalCompanion
+        const hasFood = !isMechComp && actor.treatedFood + actor.untreatedFood > 0;
+        const bondLead = isMechComp
           ? pickRandom([
               `Patching a damaged power cell in ${locName(actor.location)}`,
               `Rebooting a stranded diagnostic core in ${locName(actor.location)}`,
@@ -2132,16 +3254,18 @@ export function runDynamicDramaPhaseEvents(
           : `Offering quiet shelter in ${locName(actor.location)}`;
         const multiNote =
           getActiveCompanions(actor).length > 1
-            ? ` (joining ${actor.name}'s ${isMechanicalCompanion ? 'crew' : 'pack'})`
+            ? ` (joining ${actor.name}'s ${isMechComp ? 'crew' : 'pack'})`
             : '';
-        const companionHeader = isMechanicalCompanion ? 'MECHANICAL COMPANION' : 'ANIMAL COMPANION';
-        const companionActions = isMechanicalCompanion
+        const companionHeader = isMechComp ? 'MECHANICAL COMPANION' : 'ANIMAL COMPANION';
+        const companionActions = isMechComp
           ? 'travels, scouts, and fights'
           : 'travels, hunts, and fights';
         pushToLoc(actor.location, {
           id: nextId('log'),
           category: 'wildlife',
-          text: `${companionHeader}: ${bondLead}, ${actor.name} befriends a stray ${cleanCompanionSpecies} and names it ${picked.name}${multiNote}—the loyal companion now ${companionActions} beside ${actor.name}!`,
+          text: isMechComp
+            ? `${companionHeader}: ${bondLead}, ${actor.name} brings a stray ${cleanCompanionSpecies} online and designates it ${picked.name}${multiNote}—the loyal unit now ${companionActions} beside ${actor.name}!`
+            : `${companionHeader}: ${bondLead}, ${actor.name} befriends a stray ${cleanCompanionSpecies} and names it ${picked.name}${multiNote}—the loyal companion now ${companionActions} beside ${actor.name}!`,
           involvedIds: [actor.id],
           orangeEventIds: [actor.id],
         });
@@ -2216,48 +3340,74 @@ export function runFallenTributeBroadcastReactions(
       );
     })[0];
 
+    const knowsAboutDeath = (t: TributeState, d: DeathRecord): boolean => {
+      if (d.killerId && t.id === d.killerId) return true;
+      if (d.witnessIds && d.witnessIds.includes(t.id)) return true;
+      return false;
+    };
+
     for (const d of deaths) {
       if (added >= reactionBudget) break;
       const deadT = state.tributes[d.tributeId];
       if (!deadT) continue;
 
-      const hater = living.find(
+      // Prefer a hater who did NOT already kill or witness the death
+      const unawareHater = living.find(
         (t) =>
           !usedReactors.has(t.id) &&
+          !knowsAboutDeath(t, d) &&
           t.hatedTributes.some((h) => h.targetId === d.tributeId)
       );
-      if (hater) {
-        usedReactors.add(hater.id);
+      if (unawareHater) {
+        usedReactors.add(unawareHater.id);
         added++;
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `SKY PROJECTION REACTION: Seeing ${d.name}'s portrait illuminate the night sky, ${hater.name} exhales a bitter laugh of relief—glad ${getPronouns(hater).poss} rival is finally gone.`,
-          involvedIds: [hater.id, d.tributeId],
+          text: `SKY PROJECTION REACTION: Seeing ${d.name}'s portrait illuminate the night sky, ${unawareHater.name} exhales a bitter laugh of relief—glad ${getPronouns(unawareHater).poss} rival is finally gone.`,
+          involvedIds: [unawareHater.id, d.tributeId],
         });
         continue;
       }
 
-      const distPartner = living.find(
-        (t) => !usedReactors.has(t.id) && t.district === d.district
-      );
+      // Prefer a district partner who did not kill them; adjust phrasing if they already witnessed the death
+      const distPartner =
+        living.find(
+          (t) =>
+            !usedReactors.has(t.id) &&
+            t.district === d.district &&
+            t.id !== d.killerId &&
+            !knowsAboutDeath(t, d)
+        ) ??
+        living.find(
+          (t) =>
+            !usedReactors.has(t.id) &&
+            t.district === d.district &&
+            t.id !== d.killerId
+        );
       if (distPartner) {
         usedReactors.add(distPartner.id);
         added++;
+        const alreadySaw = knowsAboutDeath(distPartner, d);
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `SKY PROJECTION REACTION: Watching District ${d.district} partner ${d.name} appear in the night sky, ${distPartner.name} bows ${getPronouns(distPartner).poss} head in quiet grief and vows to carry their district home.`,
+          text: alreadySaw
+            ? `SKY PROJECTION REACTION: As District ${d.district} partner ${d.name}'s portrait illuminates the night sky, ${distPartner.name}—still shaken from witnessing ${getPronouns(deadT).poss} fall—bows ${getPronouns(distPartner).poss} head and vows to carry their district home.`
+            : `SKY PROJECTION REACTION: Watching District ${d.district} partner ${d.name} appear in the night sky, ${distPartner.name} bows ${getPronouns(distPartner).poss} head in quiet grief and vows to carry their district home.`,
           involvedIds: [distPartner.id, d.tributeId],
         });
         continue;
       }
 
+      // Only a tribute who did NOT witness or cause the death can be shocked by seeing them in the sky!
       if (
         d.tributeId === topFallen?.tributeId &&
         ((deadT.trainingScore ?? 0) >= 9 || deadT.kills >= 2)
       ) {
-        const shocked = living.find((t) => !usedReactors.has(t.id));
+        const shocked = living.find(
+          (t) => !usedReactors.has(t.id) && !knowsAboutDeath(t, d)
+        );
         if (shocked) {
           usedReactors.add(shocked.id);
           added++;

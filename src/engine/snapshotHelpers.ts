@@ -12,7 +12,12 @@ import {
   TributeState,
   WEAPONS,
 } from './types';
-import { getActiveCompanions, getCompanionCombatScore } from './dynamicDramaEngine';
+import {
+  formatCompanionInjuryLabel,
+  getActiveCompanions,
+  getCompanionCombatScore,
+  isMechanicalCompanion,
+} from './dynamicDramaEngine';
 import {
   TRIBUTE_COLOR_PALETTE,
   normalizeTributeColor,
@@ -54,6 +59,7 @@ import {
   getStarTrekDivisionLabel,
   hasStarTrekRemodulator,
 } from './starTrekSystem';
+import { getShrekUniqueItemBadges } from './shrekSystem';
 import type { HaloEquipmentId } from './types';
 
 function escapeRegex(s: string): string {
@@ -457,6 +463,15 @@ function buildBiomeUniqueItems(
   if (bs.madMaxBloodBagCaptorId) {
     const holdName = state.tributes[bs.madMaxBloodBagCaptorId]?.name ?? 'Captor';
     items.push({ label: `Chained Blood-Bag of ${holdName}`, detail: '-2.0 Combat', tone: 'rose' });
+  }
+  if ((bs.madMaxNitroBoosters ?? 0) > 0) {
+    items.push({ label: `Nitro-Booster x${bs.madMaxNitroBoosters}`, detail: 'Vehicle Turbo Charge', tone: 'amber' });
+  }
+  if (bs.lotrHasHornOfGondor) {
+    items.push({ label: 'Horn of Gondor', detail: 'Rallies Allies', tone: 'amber' });
+  }
+  if (state.config.arenaThemeId === 'shreks_swamp') {
+    items.push(...getShrekUniqueItemBadges(t));
   }
   if ((bs.madMaxThunderdomeWins ?? 0) > 0) {
     items.push({ label: `Thunderdome Champion (${bs.madMaxThunderdomeWins}×)`, tone: 'amber' });
@@ -893,14 +908,12 @@ export function buildSingleTributeSnapshot(
         id: c.id,
         name: c.name,
         species: c.species,
-        injuries: (c.injuries ?? []).map((inj) =>
-          inj.kind === 'infection'
-            ? 'infected wound'
-            : `${inj.woundType ?? 'wound'}${inj.isBandaged ? ' (bandaged)' : ''}`
-        ),
+        injuries: (c.injuries ?? []).map((inj) => formatCompanionInjuryLabel(c, inj)),
         nightsUnfed: c.nightsUnfed ?? 0,
         needsFood: c.needsFood !== false,
+        isMechanical: isMechanicalCompanion(c),
         combatScore: getCompanionCombatScore(c),
+        huntingBonus: c.huntingBonus ?? 0.24,
         bandagedTrustBonus: c.bandagedTrustBonus ?? 0,
         warnedAmbushes: c.warnedAmbushes ?? 0,
         biomeTraits: getCompanionBiomeTraits(state, c),
@@ -1357,11 +1370,24 @@ export function getCompanionBiomeTraits(
     });
   }
 
-  if ((comp.bandagedTrustBonus ?? 0) > 0) {
+  if (isMechanicalCompanion(comp)) {
     traits.push({
-      label: 'Deepened Trust',
-      detail: `Tended wounds (${comp.bandagedTrustBonus}×) strongly reduce unfed abandonment odds.`,
+      label: 'Mechanical Unit',
+      detail: 'Self-powered synthetic companion—requires no food and is stabilized via INT-based field repairs instead of medical bandages.',
     });
+  }
+  if ((comp.bandagedTrustBonus ?? 0) > 0) {
+    traits.push(
+      isMechanicalCompanion(comp)
+        ? {
+            label: 'Field-Repaired',
+            detail: `Chassis faults patched in the field (${comp.bandagedTrustBonus}×) to prevent cascading short-circuits.`,
+          }
+        : {
+            label: 'Deepened Trust',
+            detail: `Tended wounds (${comp.bandagedTrustBonus}×) strongly reduce unfed abandonment odds.`,
+          }
+    );
   }
   if ((comp.warnedAmbushes ?? 0) > 0) {
     traits.push({
@@ -1375,11 +1401,44 @@ export function getCompanionBiomeTraits(
       detail: 'Remains fiercely loyal to its human handler inside Outpost 31.',
     });
   }
+  if (state.config.arenaThemeId === 'shreks_swamp') {
+    if (sp.includes('donkey')) {
+      traits.push({
+        label: 'Talking Noble Steed',
+        detail: 'Boosts owner sanity & morale with relentless chatter and can even calm the Castle Dragon.',
+      });
+    } else if (sp.includes('swashbuckler cat')) {
+      traits.push({
+        label: 'Cute Eyes Disarm',
+        detail: 'Can stun or disarm hostile rivals before combat with irresistibly huge kitten eyes.',
+      });
+    } else if (sp.includes('gingerbread')) {
+      traits.push({
+        label: 'Drury Lane Scout',
+        detail: 'Shares emergency gumdrop rations and warns of Duloc traps and ambushes.',
+      });
+    } else if (sp.includes('dronkey')) {
+      traits.push({
+        label: 'Mini-Dragon Breath',
+        detail: 'Rare fire-breathing hybrid sidekick that scorches enemies in close-quarters brawls.',
+      });
+    } else if (sp.includes('blind mice')) {
+      traits.push({
+        label: 'Swamp Scouts',
+        detail: 'Scurry through brambles to sniff out hidden ambushes and secret stashes.',
+      });
+    }
+  }
   if (state.config.arenaThemeId === 'star_wars_tatooine') {
     if (sp.includes('astromech')) {
       traits.push({
         label: 'Starship Mechanic',
         detail: 'Automatically patches hull damage on its owner’s repulsor craft each phase and requires no food.',
+      });
+    } else if (sp.includes('bd-series')) {
+      traits.push({
+        label: 'Stim-Pack Explorer Droid',
+        detail: 'Scans hidden caches (+28% scavenging/hunting) and requires no food.',
       });
     } else if (sp.includes('pit droid')) {
       traits.push({
@@ -1428,14 +1487,12 @@ export function buildCompanionSnapshot(
     downed: Boolean(comp.downed),
     status,
     departedReason: comp.departedReason,
-    injuries: (comp.injuries ?? []).map((inj) =>
-      inj.kind === 'infection'
-        ? 'infected wound'
-        : `${inj.woundType ?? 'wound'}${inj.isBandaged ? ' (bandaged)' : ''}`
-    ),
+    injuries: (comp.injuries ?? []).map((inj) => formatCompanionInjuryLabel(comp, inj)),
     nightsUnfed: comp.nightsUnfed ?? 0,
     needsFood: comp.needsFood !== false,
+    isMechanical: isMechanicalCompanion(comp),
     combatScore: getCompanionCombatScore(comp),
+    huntingBonus: comp.huntingBonus ?? 0.24,
     bandagedTrustBonus: comp.bandagedTrustBonus ?? 0,
     warnedAmbushes: comp.warnedAmbushes ?? 0,
     biomeTraits: getCompanionBiomeTraits(state, comp),

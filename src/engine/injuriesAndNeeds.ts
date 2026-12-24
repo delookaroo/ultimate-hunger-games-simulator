@@ -2162,6 +2162,42 @@ export function killTribute(
   }
 
   const killerName = killerId ? (state.tributes[killerId]?.name ?? null) : null;
+  const witnessSet = new Set<string>();
+  if (killerId && killerId !== victim.id) witnessSet.add(killerId);
+  // Capture anyone directly involved in the recent log entries depicting this tribute's death
+  for (let li = Math.max(0, logs.length - 6); li < logs.length; li++) {
+    const entry = logs[li];
+    if (entry?.involvedIds && entry.involvedIds.includes(victim.id)) {
+      for (const invId of entry.involvedIds) {
+        if (invId !== victim.id && state.tributes[invId]?.alive) {
+          witnessSet.add(invId);
+        }
+      }
+    }
+  }
+  // Capture living teammates of the victim or killer at the same location (plus everyone at the same location during the Final Event)
+  const victimTeamIds = new Set<string>([
+    ...(victim.teammateIdsAtDeath ?? []),
+    ...(victim.teamId && state.teams[victim.teamId] ? state.teams[victim.teamId].memberIds : []),
+  ]);
+  const killerObjForWitness = killerId ? state.tributes[killerId] : null;
+  const killerTeamIds = new Set<string>(
+    killerObjForWitness?.teamId && state.teams[killerObjForWitness.teamId]
+      ? state.teams[killerObjForWitness.teamId].memberIds
+      : []
+  );
+  for (const tid of state.tributeOrder) {
+    const other = state.tributes[tid];
+    if (!other || !other.alive || other.id === victim.id) continue;
+    if (other.location !== victim.location) continue;
+    if (
+      state.finalEventOccurred ||
+      victimTeamIds.has(other.id) ||
+      killerTeamIds.has(other.id)
+    ) {
+      witnessSet.add(other.id);
+    }
+  }
   const record: DeathRecord = {
     tributeId: victim.id,
     name: victim.name,
@@ -2176,6 +2212,7 @@ export function killTribute(
     ),
     killerId: killerId ?? null,
     killerName,
+    witnessIds: Array.from(witnessSet),
   };
   state.deathLog.push(record);
   state.deathsThisCycle.push(record);

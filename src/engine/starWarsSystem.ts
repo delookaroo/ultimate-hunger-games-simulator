@@ -208,6 +208,10 @@ function grantAstromechDroidCompanion(t: TributeState, rng: () => number): strin
     species: 'Astromech Droid',
     active: true,
     needsFood: false,
+    isMechanical: true,
+    baseCombatScore: 3,
+    huntingBonus: 0.24,
+    attackStyle: 'electro_prod',
     nightsUnfed: 0,
     bandagedTrustBonus: 0,
     injuries: [],
@@ -957,18 +961,25 @@ export function runStarWarsPrePvpExchange(
       }
     }
 
-    // 4. Thermal Detonator (rare, devastating anti-vehicle / anti-squad blast)
+    // 4. Thermal Detonator (rare, devastating anti-vehicle / anti-squad blast — works with both pouch & sw_thermal_detonator weapon)
     const bomber = attackers.find(
       (a) =>
         a.alive &&
-        (a.biomeState?.swThermalDetonators ?? 0) > 0 &&
+        ((a.biomeState?.swThermalDetonators ?? 0) > 0 || a.weaponId === 'sw_thermal_detonator') &&
         !isCriticallyIncapacitated(state, a)
     );
-    if (bomber && (enemyVehTarget || aliveDef.length >= 2 || rng() < 0.16) && rng() < 0.24) {
-      bomber.biomeState!.swThermalDetonators = Math.max(
-        0,
-        (bomber.biomeState!.swThermalDetonators ?? 1) - 1
-      );
+    const bomberHasWeaponDet = bomber?.weaponId === 'sw_thermal_detonator';
+    if (
+      bomber &&
+      (enemyVehTarget || aliveDef.length >= 2 || rng() < (bomberHasWeaponDet ? 0.24 : 0.16)) &&
+      rng() < (bomberHasWeaponDet ? 0.30 : 0.24)
+    ) {
+      if ((bomber.biomeState?.swThermalDetonators ?? 0) > 0) {
+        bomber.biomeState!.swThermalDetonators = Math.max(
+          0,
+          (bomber.biomeState!.swThermalDetonators ?? 1) - 1
+        );
+      }
       const target = enemyVehTarget ?? aliveDef[Math.floor(rng() * aliveDef.length)];
       const targetVeh = getActiveCombatStarWarsVehicle(state, target);
       if (targetVeh) {

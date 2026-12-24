@@ -472,6 +472,20 @@ import wildWestEvTumbleweedFirestormImg from '../../assets/images/wild_west_ev_t
 import wildWestEvCanyonFlashFloodImg from '../../assets/images/wild_west_ev_canyon_flash_flood_1798127340731.jpg';
 import wildWestEvTrestleCollapseImg from '../../assets/images/wild_west_ev_trestle_collapse_1798127340300.jpg';
 import wildWestFinHighNoonBlazeImg from '../../assets/images/wild_west_fin_high_noon_blaze_1798127341329.jpg';
+import wildWestFinOutlawPosseImg from '../../assets/images/wild_west_fin_outlaw_posse_1798129350793.jpg';
+import wildWestFinCanyonVulturesImg from '../../assets/images/wild_west_fin_canyon_vultures_1798129352569.jpg';
+import wildWestFinRedDustHaboobImg from '../../assets/images/wild_west_fin_red_dust_haboob_1798129354012.jpg';
+
+// Biome #33: Outpost 31 Arctic Horror Station (9 / 14 — Locations 4/4 COMPLETE, Events 5/6, Finals 0/4)
+import arcticStationGeneratorImg from '../../assets/images/arctic_station_generator_1798129353818.jpg';
+import arcticStationRadioDriftsImg from '../../assets/images/arctic_station_radio_drifts_1798129353634.jpg';
+import arcticStationHelipadImg from '../../assets/images/arctic_station_helipad_1798129355772.jpg';
+import arcticStationIceCraterImg from '../../assets/images/arctic_station_ice_crater_1798130267522.jpg';
+import arcticStationEvPolarBlackoutImg from '../../assets/images/arctic_station_ev_polar_blackout_1798130268247.jpg';
+import arcticStationEvRadioMastDropImg from '../../assets/images/arctic_station_ev_radio_mast_drop_1798130267839.jpg';
+import arcticStationEvChopperKeroseneImg from '../../assets/images/arctic_station_ev_chopper_kerosene_1798130268852.jpg';
+import arcticStationEvKennelBreakoutImg from '../../assets/images/arctic_station_ev_kennel_breakout_1798130269081.jpg';
+import arcticStationEvSaucerTremorImg from '../../assets/images/arctic_station_ev_saucer_tremor_1798130271065.jpg';
 
 // Future Victory Banner Art Direction — Arctic Horror Station (arctic_station):
 // - Solo Human Victor: lone survivor standing in the blowing snow
@@ -946,7 +960,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_lovecraft_fin_shoggoth_ring: { src: lovecraftFinShoggothRingImg },
   mb_lovecraft_fin_black_abyss_tide: { src: lovecraftFinBlackAbyssTideImg },
 
-  // Red-Rock Frontier Badlands (Wild West) — Locations (4/4), Events (6/6 COMPLETE), Finals (1/4)
+  // Red-Rock Frontier Badlands (Wild West) — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE
   mb_wild_west_saloon_square: { src: wildWestSaloonSquareImg, nightVeilClass: 'bg-[#140A08]/48' },
   mb_wild_west_rattlesnake_gulch: { src: wildWestRattlesnakeGulchImg, nightVeilClass: 'bg-[#140A08]/48' },
   mb_wild_west_railroad_flats: { src: wildWestRailroadFlatsImg, nightVeilClass: 'bg-[#140A08]/48' },
@@ -958,4 +972,18 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_wild_west_ev_canyon_flash_flood: { src: wildWestEvCanyonFlashFloodImg },
   mb_wild_west_ev_trestle_collapse: { src: wildWestEvTrestleCollapseImg },
   mb_wild_west_fin_high_noon_blaze: { src: wildWestFinHighNoonBlazeImg },
+  mb_wild_west_fin_outlaw_posse: { src: wildWestFinOutlawPosseImg },
+  mb_wild_west_fin_canyon_vultures: { src: wildWestFinCanyonVulturesImg },
+  mb_wild_west_fin_red_dust_haboob: { src: wildWestFinRedDustHaboobImg },
+
+  // Outpost 31 Arctic Horror Station — Locations (4/4 COMPLETE), Events (5/6), Finals (0/4)
+  mb_arctic_station_generator: { src: arcticStationGeneratorImg, nightVeilClass: 'bg-[#040C1C]/48' },
+  mb_arctic_station_radio_drifts: { src: arcticStationRadioDriftsImg, nightVeilClass: 'bg-[#040C1C]/48' },
+  mb_arctic_station_helipad: { src: arcticStationHelipadImg, nightVeilClass: 'bg-[#040C1C]/48' },
+  mb_arctic_station_ice_crater: { src: arcticStationIceCraterImg, nightVeilClass: 'bg-[#040C1C]/48' },
+  mb_arctic_station_ev_polar_blackout: { src: arcticStationEvPolarBlackoutImg },
+  mb_arctic_station_ev_radio_mast_drop: { src: arcticStationEvRadioMastDropImg },
+  mb_arctic_station_ev_chopper_kerosene: { src: arcticStationEvChopperKeroseneImg },
+  mb_arctic_station_ev_kennel_breakout: { src: arcticStationEvKennelBreakoutImg },
+  mb_arctic_station_ev_saucer_tremor: { src: arcticStationEvSaucerTremorImg },
 };

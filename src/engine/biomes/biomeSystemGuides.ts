@@ -180,12 +180,15 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   shreks_swamp: {
-    systemTitle: 'Swamp Territorial Roars & Fairytale Sidekicks',
+    systemTitle: 'Ogre Rage, Fairy Godmother Potions, Rumpel Contracts & Sidekicks',
     summary:
-      'Rival tributes battle for dominion over the swamp while iconic fairytale companions can rally to lucky survivors.',
+      'Trespassing builds Shrek’s Ogre Rage while Fairy Godmother potions, Rumpelstiltskin’s Fine Print contracts, Lord Farquaad bounties, and iconic fairytale sidekicks turn every phase into fairy-tale chaos.',
     mechanics: [
-      'Tributes can earn loyal swamp companions (such as Puss in Boots, granting a +1.5 combat boost in duels).',
-      'Ogre roars and mud-bog ambushes disrupt alliances across the outer swamp.',
+      'Shrek patrols the Swamp and builds Ogre Rage (0–100%) as tributes trespass—culminating in bone-rattling evictions unless calmed with Donkey’s Waffles & Onion Stew.',
+      'Fairytale Sidekicks rally to lucky tributes: Donkey boosts sanity and charms the Castle Dragon, Puss in Boots triggers pre-combat "Cute Eyes" disarms, Gingy shares gumdrop rations, Three Blind Mice scout stashes, and rare Dronkey Pups breathe fire.',
+      'Fairy Godmother’s Potion Factory yields Happily Ever After Potions (+2.0 Combat), Love Potion No. 9 (instant mid-encounter truce), and Frog Hex Vials (-2.0 enemy debuff).',
+      'Desperate tributes can sign Rumpelstiltskin’s Contract for instant healing or top knight gear—at the cost of a delayed Fine Print curse (drained funds, paranoia, or Lord Farquaad’s Royal Bounty).',
+      'Duloc Jousting Gauntlets award Tier 3–4 knight gear including fire-proof Dragon-Scale Knight Armor, while Magic Mirrors grant ambush deflection and Poison Apple Tavern thugs lurk in the shadows.',
     ],
   },
   cyberpunk_city: {

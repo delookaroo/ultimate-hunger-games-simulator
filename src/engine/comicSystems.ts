@@ -4751,6 +4751,128 @@ export function processComicUniversePhase(
     }
   }
 
+  // --- RETROACTIVE SUPERHERO BIOME SIGNATURE ENCOUNTERS ---
+  const postLiving = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => t && t.alive);
+
+  if (postLiving.length >= 2 && state.dayNumber >= 2) {
+    // 1. X-Men: Orbital Sentinel Drop-Pod
+    if (state.config.arenaThemeId === 'xmen_mansion' && !world.activeCrisisBoss && rng() < 0.20) {
+      const target = postLiving[Math.floor(rng() * postLiving.length)];
+      const locName = theme.locationLabels[target.location];
+      const mutantPower = (target.powerLevel ?? 4) + target.str + target.dex + rng() * 5;
+      if (mutantPower >= 14) {
+        target.donationFund = (target.donationFund ?? 0) + 16;
+        if ((target.powerDampenedTurns ?? 0) > 0) target.powerDampenedTurns = 0;
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          locationId: target.location,
+          text: `SENTINEL DROP-POD! A Trask orbital pod craters into ${locName} and unfolds a Mark IV Mutant-Hunter Sentinel—${target.name} unleashes ${target.powerName ?? 'mutant fury'} to rip its optical core apart (+16 sponsor funds)!`,
+          involvedIds: [target.id],
+        });
+      } else {
+        target.criticalInjuries.push({
+          id: makeEntryId(),
+          kind: 'wound',
+          woundType: 'burn',
+          bodyPart: rng() < 0.5 ? 'right arm' : 'stomach',
+          daysRemaining: 3,
+          causedByName: 'Trask Sentinel Drop-Pod',
+        });
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: target.location,
+          text: `SENTINEL DROP-POD! "MUTANT DETECTED!" A dropped Trask Mark IV Sentinel blasts ${target.name} with a palm-plasma beam across ${locName} before ${target.name} scrambles into cover!`,
+          involvedIds: [target.id],
+        });
+      }
+    }
+
+    // 2. Marvel Universe: Symbiote Hive Spill
+    if (state.config.arenaThemeId === 'marvel_universe' && rng() < 0.19) {
+      const target = postLiving[Math.floor(rng() * postLiving.length)];
+      const locName = theme.locationLabels[target.location];
+      const symRoll = rng();
+      if (symRoll < 0.55 && (target.powerLevel ?? 5) < 12) {
+        target.powerLevel = Math.min(12, (target.powerLevel ?? 5) + 1);
+        target.insanityPoints = Math.min(target.insanityThreshold, target.insanityPoints + 1);
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: target.location,
+          text: `SYMBIOTE HIVE SPILL! A cracked Klyntar containment cylinder floods ${locName} with writhing obsidian tendrils—a rogue symbiote bonds onto ${target.name}, amplifying ${target.name}’s power to Lv.${target.powerLevel} while whispering violent impulses!`,
+          involvedIds: [target.id],
+        });
+      } else if ((target.powerLevel ?? 4) + target.dex + rng() * 4 >= 12) {
+        target.donationFund = (target.donationFund ?? 0) + 12;
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          locationId: target.location,
+          text: `SYMBIOTE HIVE SPILL! Feral Klyntar spawns erupt across ${locName}, but ${target.name} drives them off with ringing metallic concussion shocks (+12 sponsor funds)!`,
+          involvedIds: [target.id],
+        });
+      } else {
+        target.criticalInjuries.push({
+          id: makeEntryId(),
+          kind: 'wound',
+          woundType: 'laceration',
+          bodyPart: 'left arm',
+          daysRemaining: 3,
+          causedByName: 'feral Klyntar symbiote spawn',
+        });
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: target.location,
+          text: `SYMBIOTE HIVE SPILL! A ruptured Klyntar vat unleashes fanged black tendrils in ${locName}, slashing ${target.name} before recoiling from a sparking conduit!`,
+          involvedIds: [target.id],
+        });
+      }
+    }
+
+    // 3. Green Lantern: Sinestro Yellow-Ring Ambush
+    if (state.config.arenaThemeId === 'green_lantern_oa' && !world.blackestNightActive && rng() < 0.19) {
+      const nonYellow = postLiving.filter((t) => t.lanternColor !== 'Yellow');
+      if (nonYellow.length > 0) {
+        const target = nonYellow[Math.floor(rng() * nonYellow.length)];
+        const locName = theme.locationLabels[target.location];
+        const courageBonus = target.courage === 'brave' ? 4.5 : target.courage === 'neutral' ? 2.5 : 0.5;
+        const resolveScore = (target.powerLevel ?? 5) + courageBonus + rng() * 4;
+        if (resolveScore >= 13) {
+          target.donationFund = (target.donationFund ?? 0) + 18;
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: target.location,
+            text: `SINESTRO YELLOW-RING AMBUSH! Sinestro Corps raiders swoop into ${locName} wielding razor-toothed constructs of pure fear, but ${target.name} holds ${getPronouns(target).poss} nerve and shatters the yellow constructs in a blinding flash (+18 sponsor funds)!`,
+            involvedIds: [target.id],
+          });
+        } else {
+          target.insanityPoints = Math.min(target.insanityThreshold, target.insanityPoints + 1);
+          target.criticalInjuries.push({
+            id: makeEntryId(),
+            kind: 'wound',
+            woundType: 'laceration',
+            bodyPart: rng() < 0.5 ? 'stomach' : 'right arm',
+            daysRemaining: 3,
+            causedByName: 'Sinestro Corps Yellow-Ring ambush',
+          });
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: target.location,
+            text: `SINESTRO YELLOW-RING AMBUSH! Blazing amber fear-constructs strike ${target.name} out of the dark above ${locName}—rattling ${target.name}’s resolve and carving a searing wound before the raiders peel away!`,
+            involvedIds: [target.id],
+          });
+        }
+      }
+    }
+  }
+
   return logs;
 }
 

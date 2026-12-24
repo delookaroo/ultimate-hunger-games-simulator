@@ -788,12 +788,32 @@ export interface CompanionInjury {
   causedByName?: string;
 }
 
+export type CompanionAttackStyle =
+  | 'bite'
+  | 'claw'
+  | 'beak'
+  | 'talon'
+  | 'tusk'
+  | 'kick'
+  | 'scorch'
+  | 'swoop'
+  | 'laser'
+  | 'beam'
+  | 'shock'
+  | 'electro_prod'
+  | 'wrench'
+  | 'talon_mech';
+
 export interface BondedCompanionState {
   id: string;
   name: string;
   species: string;
   active: boolean;
   needsFood: boolean;
+  isMechanical?: boolean;
+  baseCombatScore?: number;
+  huntingBonus?: number;
+  attackStyle?: CompanionAttackStyle;
   nightsUnfed: number;
   bandagedTrustBonus: number;
   injuries: CompanionInjury[];
@@ -804,6 +824,9 @@ export interface BondedCompanionState {
   status?: 'active' | 'dead' | 'departed';
   departedReason?: string;
   orphanedHandled?: boolean;
+  /** Arctic Horror: hidden Dog-Thing mimic awaiting blood test or late-game reveal */
+  isThingMimic?: boolean;
+  arcticBloodTestedClean?: boolean;
 }
 
 export interface CompanionSnapshot {
@@ -820,7 +843,9 @@ export interface CompanionSnapshot {
   injuries: string[];
   nightsUnfed: number;
   needsFood: boolean;
+  isMechanical?: boolean;
   combatScore: number;
+  huntingBonus?: number;
   bandagedTrustBonus?: number;
   warnedAmbushes?: number;
   biomeTraits?: { label: string; detail: string }[];
@@ -1025,8 +1050,18 @@ export interface BiomeTributeState {
   possessedByAgent?: boolean;
   // Springfield
   mutation?: 'three_eyes' | 'glowing_skin';
-  // Shrek
-  sidekick?: 'Donkey' | 'Puss in Boots' | 'Gingy';
+  // Shrek's Swamp
+  sidekick?: 'Donkey' | 'Puss in Boots' | 'Gingy' | 'Big Bad Wolf' | 'Three Blind Mice' | 'Dronkey Pup';
+  shrekHappilyEverAfterPhases?: number;
+  shrekHasLovePotion?: boolean;
+  shrekHasFrogHex?: boolean;
+  shrekFrogHexedPhases?: number;
+  shrekRumpelContractUsed?: boolean;
+  shrekRumpelCurseActive?: boolean;
+  shrekFarquaadBounty?: boolean;
+  shrekHasMagicMirror?: boolean;
+  shrekHasWaffleOffering?: boolean;
+  shrekDragonCalmedPhases?: number;
   // Cyberpunk
   cyberware?: string[];
   cyberpsychosis?: number;
@@ -1057,7 +1092,8 @@ export interface BiomeTributeState {
   hasOathbreakerPact?: boolean; // Edoras Dunharrow spectral protection
   lotrWormtongueSuspicion?: number; // Edoras court intrigue paranoia
   blastingFireCount?: number; // Helm's Deep / Isengard explosive satchels
-  lotrHornRallyTurns?: number; // Helm's Deep Horn of Helm Hammerhand rally buff
+  lotrHornRallyTurns?: number; // Helm's Deep / Horn of Gondor rally buff
+  lotrHasHornOfGondor?: boolean; // Universal Middle-Earth relic: rallies allies & boosts courage/combat
   hasBlackArrow?: boolean; // Lake-town Dwarven Black Arrow (for Windlance / Smaug)
   hasLakeSkiff?: boolean; // Lake-town wooden canal skiff
   laketownGold?: number; // Lake-town trade gold for Master's Black Market
@@ -1269,6 +1305,7 @@ export interface BiomeTributeState {
   madMaxThunderdomeWins?: number;
   madMaxDoofFrenzyTurns?: number;
   madMaxVehiclesHijacked?: number;
+  madMaxNitroBoosters?: number;
   // Star Wars: Tatooine (expanded Force, Bounties, Vehicles & Gear)
   swKyberColor?: 'blue' | 'green' | 'purple' | 'yellow' | 'crimson' | 'white' | null;
   swHasKraytPearl?: boolean;
@@ -1412,6 +1449,9 @@ export interface ArenaBiomeSystemState {
   isenDamBroken?: boolean;
   // Roaming Biome Entities
   shrekLocation?: LocationId | null;
+  shrekOgreRage?: number; // 0..100 escalating swamp eviction rage
+  shrekFarquaadBountyTargetId?: string | null;
+  shrekDragonCalmedPhases?: number;
   giantLocation?: LocationId | null;
   trexLocation?: LocationId | null;
   mouseKingLocation?: LocationId | null;
@@ -1480,6 +1520,8 @@ export interface ArenaBiomeSystemState {
     vehicleId?: string;
     combatScore: number;
   }[];
+  haloDynamicSkull?: HaloSkullId | null;
+  haloDynamicSkullPhases?: number;
   // Scorching Desert
   desertOasisLevel?: number; // 0..100
   desertOasisPoisoned?: boolean;
@@ -1636,6 +1678,8 @@ export interface OwnedMonster {
   lootedFromName?: string;
   lootedByName?: string;
   lootedWhen?: string;
+  heldItem?: 'focus_sash' | 'leftovers' | 'choice_band' | 'quick_claw' | 'eviolite';
+  focusSashUsed?: boolean;
 }
 
 export type HateReasonKind =
@@ -2041,6 +2085,8 @@ export interface DeathRecord {
   criticalInjuries: string[];
   killerId?: string | null;
   killerName?: string | null;
+  /** Living tributes who witnessed or already know about this death (killer, co-combatants, same-location teammates/witnesses, looters) */
+  witnessIds?: string[];
 }
 
 export interface LogEntry {
@@ -2269,7 +2315,9 @@ export interface TributeSnapshot {
     injuries: string[];
     nightsUnfed: number;
     needsFood: boolean;
+    isMechanical?: boolean;
     combatScore?: number;
+    huntingBonus?: number;
     bandagedTrustBonus?: number;
     warnedAmbushes?: number;
     biomeTraits?: { label: string; detail: string }[];
