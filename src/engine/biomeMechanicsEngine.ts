@@ -59,6 +59,15 @@ import {
   processStarWarsPhase,
   tryStarWarsPreventDeath,
 } from './starWarsSystem';
+import {
+  buildStarTrekMapOverlay,
+  getStarTrekCombatBonus,
+  getStarTrekDivisionLabel,
+  hasStarTrekRemodulator,
+  initStarTrekSystem,
+  processStarTrekPhase,
+  tryStarTrekPreventDeath,
+} from './starTrekSystem';
 
 const OUTER_LOCATIONS: LocationId[] = ['forest', 'field', 'lake'];
 const ALL_LOCATIONS: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
@@ -173,8 +182,21 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if (bs.hasHolo) tags.push('Holo Scanner');
   if (bs.forceAlignment === 'light') tags.push('Light Side');
   if (bs.forceAlignment === 'dark') tags.push('Dark Side');
+  if (bs.stDivision && t.alive) tags.push(getStarTrekDivisionLabel(bs.stDivision));
   if (bs.isRedshirt && t.alive) tags.push('Redshirt');
   if (bs.isBorgAssimilated) tags.push('Borg Collective');
+  if (bs.stBorgDeassimilated && t.alive) tags.push('Severed from Borg');
+  if (bs.stCloakingDevice && (bs.stCloakCharges ?? 0) > 0 && t.alive) tags.push('Cloaking Device');
+  if (bs.stHasForcefield && bs.stForcefieldUp && t.alive) tags.push('Forcefield');
+  if (bs.stHasTricorder && t.alive) tags.push('Tricorder');
+  if (bs.stHasHypospray && (bs.stHyposprayCharges ?? 0) > 0 && t.alive) tags.push('Hypospray');
+  if (hasStarTrekRemodulator(t) && t.alive) tags.push('Remodulator');
+  if (bs.stHasTransporterBeacon && t.alive) tags.push('Transporter Beacon');
+  if ((bs.stKlingonHonor ?? 0) > 0 && t.alive) tags.push('Klingon Honor');
+  if ((bs.stRomulanAleTurns ?? 0) > 0 && t.alive) tags.push('Romulan Ale');
+  if ((bs.stTribbleCount ?? 0) > 0 && t.alive) tags.push(`Tribbles x${bs.stTribbleCount}`);
+  if (bs.stQMark === 'blessed' && t.alive) tags.push('Q Blessed');
+  else if (bs.stQMark === 'cursed' && t.alive) tags.push('Q Cursed');
   if (bs.energyShieldUp && t.alive) tags.push('Energy Shield');
   if (bs.haloOvershield && t.alive) tags.push('Overshield');
   if ((bs.haloActiveCamoTurns ?? 0) > 0 && t.alive) tags.push('Active Camo');
@@ -425,13 +447,9 @@ export function initBiomeMechanics(
     };
   }
 
-  // 2. Star Trek: Hidden Redshirt flags
+  // 2. Star Trek: Assign Starfleet Uniform Divisions, Redshirt Curse flags & starter gear
   if (biomeId === 'star_trek_enterprise') {
-    const sorted = [...living].sort((a, b) => a.cha - b.cha);
-    const count = Math.min(3, Math.max(1, Math.floor(living.length / 8)));
-    for (let i = 0; i < count && i < sorted.length; i++) {
-      ensureTributeBiome(sorted[i]).isRedshirt = true;
-    }
+    initStarTrekSystem(state, rng);
   }
 
   // 3. Halo Ring: Initialize vehicle/boss/Flood registries & sparse starter grenades
@@ -948,6 +966,9 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   // Star Wars: Tatooine (base Force, Beskar robes, Krayt Pearl, Sith Rage, Jetpack, Carbonite)
   bonus += getStarWarsCombatBonus(t, null);
 
+  // Star Trek: U.S.S. Enterprise (Divisions, Klingon Honor, Romulan Ale, De-Assimilated, Q Mark)
+  bonus += getStarTrekCombatBonus(t, null);
+
   return bonus;
 }
 
@@ -968,10 +989,12 @@ export function tryBiomePreventDeath(
   if (!bs || !victim.alive) return false;
   const lowerCause = cause.toLowerCase();
 
-  // Halo Energy Shield absorbs the first lethal blow (NEVER while fighting inside a Halo vehicle,
-  // and NEVER on vehicle explosions because applyHaloVehicleDamage already handles explosion shield saves!)
+  // Halo Energy Shield absorbs sudden lethal blows on foot (NEVER while fighting inside a Halo vehicle,
+  // NEVER on vehicle explosions because applyHaloVehicleDamage already handles explosion shield saves,
+  // and NEVER during an execution of an already-downed tribute!).
   if (
     bs.energyShieldUp &&
+    !/execut|finish|no mercy|downed/i.test(lowerCause) &&
     !(
       state.config.arenaThemeId === 'halo_ring' &&
       (isTributeFightingInHaloVehicle(state, victim) || /explod|vehicle/i.test(lowerCause))
@@ -1292,6 +1315,14 @@ export function tryBiomePreventDeath(
   }
 
   if (tryStarWarsPreventDeath(state, victim, cause, null, logs, rng, makeEntryId)) {
+    refreshTributeBiomeTags(victim);
+    return true;
+  }
+
+  if (
+    state.config.arenaThemeId === 'star_trek_enterprise' &&
+    tryStarTrekPreventDeath(victim, cause, state, logs, rng, makeEntryId)
+  ) {
     refreshTributeBiomeTags(victim);
     return true;
   }
@@ -1726,46 +1757,28 @@ export function processBiomePhaseEffects(
     );
   }
 
-  // --- 3. STAR TREK ENTERPRISE: Redshirt Curse & Borg Assimilation ---
+  // --- 3. STAR TREK ENTERPRISE: Starfleet Divisions, Borg Collective, Ship Systems & Faction Encounters ---
   if (biomeId === 'star_trek_enterprise') {
-    // Borg Cube incursion starting Day 2+
-    if (dayNumber >= 2 && !sys.borgOutbreakActive && rng() < 0.45) {
-      sys.borgOutbreakActive = true;
-      const target =
-        living.find((t) => t.biomeState?.isRedshirt) ?? pick(living, rng);
-      logs.push({
-        id: makeEntryId(),
-        category: 'arena',
-        text: `"WE ARE THE BORG. RESISTANCE IS FUTILE." A green transporter beam materializes in ${locLabel(state, target.location)} and Borg drones overwhelm ${target.name}!`,
-        involvedIds: [target.id],
-      });
-      killTributeCb(target, 'Borg assimilation', null, logs);
-    } else if (sys.borgOutbreakActive) {
-      const borgDrones = state.tributeOrder
-        .map((id) => state.tributes[id])
-        .filter((t) => t && !t.alive && t.biomeState?.isBorgAssimilated);
-      if (borgDrones.length > 0 && living.length > 1 && rng() < 0.5) {
-        const target = pick(living, rng);
-        const leadDrone = pick(borgDrones, rng);
-        leadDrone.location = target.location;
-        if (target.int + target.dex >= 6 && rng() < 0.6) {
-          logs.push({
-            id: makeEntryId(),
-            category: 'combat',
-            text: `Borg drone ${leadDrone.name} corners ${target.name} in ${locLabel(state, target.location)}, but ${target.name} remodulates a phaser frequency and escapes assimilation!`,
-            involvedIds: [leadDrone.id, target.id],
-          });
-        } else {
-          logs.push({
-            id: makeEntryId(),
-            category: 'combat',
-            text: `Borg drone ${leadDrone.name} injects assimilation tubules into ${target.name} in ${locLabel(state, target.location)} — adding ${target.name} to the Collective!`,
-            involvedIds: [leadDrone.id, target.id],
-          });
-          killTributeCb(target, `Borg assimilation by ${leadDrone.name}`, leadDrone.id, logs);
-        }
+    processStarTrekPhase(
+      state,
+      pageKind,
+      dayNumber,
+      logs,
+      rng,
+      makeEntryId,
+      (v, cause, killerId, targetLogs) => killTributeCb(v, cause, killerId, targetLogs),
+      (v, desc) => {
+        if (!v.alive) return;
+        v.criticalInjuries.push({
+          id: makeEntryId(),
+          kind: 'wound',
+          woundType: 'plasma burn',
+          bodyPart: rng() < 0.5 ? 'left arm' : 'right arm',
+          daysRemaining: 3,
+          causedByName: desc,
+        });
       }
-    }
+    );
   }
 
   // --- 4. HALO RING: MJOLNIR Shields, Vehicles, Drop Pods, Flood Infestation & Roaming Halo Bosses ---
@@ -9533,6 +9546,10 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
 
   if (biomeId === 'star_wars_tatooine') {
     return buildStarWarsMapOverlay(state) ?? undefined;
+  }
+
+  if (biomeId === 'star_trek_enterprise') {
+    return buildStarTrekMapOverlay(state);
   }
 
   if (!bannerTitle && entities.length === 0 && Object.keys(sectorOverlays).length === 0) {

@@ -42,7 +42,12 @@ import {
   applyPvPMonsterBattleOutcomes,
   lootMonstersFromDefeated,
 } from './monsterTamerSystem';
-import { handleHaloPvpPostKillLoot } from './haloSystem';
+import {
+  ensureHaloTributeState,
+  handleHaloPvpPostKillLoot,
+  isTributeFightingInHaloVehicle,
+} from './haloSystem';
+import { tryStarTrekForcefieldInjuryPrevent } from './starTrekSystem';
 import {
   handleComicDeathHook,
   tryComicArtifactPreventDeath,
@@ -593,6 +598,12 @@ export function isCriticallyIncapacitated(
   t: TributeState | undefined
 ): boolean {
   if (!t || !t.alive) return false;
+  if (
+    state.config.arenaThemeId === 'star_wars_tatooine' &&
+    (t.biomeState?.swCarboniteFrozenTurns ?? 0) > 0
+  ) {
+    return true;
+  }
   const lim = state.config.criticalInjuryLimit;
   if (lim === null) return false;
   return Boolean(t.pendingCriticalDeath && t.criticalInjuries.length >= lim);
@@ -914,7 +925,7 @@ export function destroyHalfItemsFromMineBlast(t: TributeState): void {
     return remaining;
   };
 
-  if (t.weaponId !== 'fists' && rollChance(0.5)) {
+  if (t.weaponId !== 'fists' && t.weaponId !== 'sw_darksaber' && rollChance(0.5)) {
     t.weaponId = 'fists';
     t.weaponPoisoned = false;
   }
@@ -2256,7 +2267,8 @@ export function killTribute(
         logs,
         makeBioLogId,
         `Day ${state.dayNumber}${state.isNightPhase ? ' (Night)' : ''}`,
-        victim
+        victim,
+        state
       );
     }
 
@@ -4710,6 +4722,51 @@ export function applyCriticalInjury(
   skipImmediateTreatment = false
 ): boolean {
   if (!victim.alive) return false;
+
+  // Halo Ring: Energy shields & Overshields shatter to prevent physical wounds in the first place
+  // (never while fighting inside a vehicle, and never double-blocking vehicle explosion downgrade wounds).
+  if (
+    state.config.arenaThemeId === 'halo_ring' &&
+    injury.kind === 'wound' &&
+    !isTributeFightingInHaloVehicle(state, victim) &&
+    !/explod|explosion|wreck|vehicle/i.test(injury.causedByName ?? '')
+  ) {
+    const hasMjolnir = victim.armorId === 'halo_mjolnir_plate';
+    const bs = victim.biomeState ?? (hasMjolnir ? ensureHaloTributeState(victim) : undefined);
+    if (bs) {
+      let shieldLabel: string | null = null;
+      if (bs.haloOvershield) {
+        bs.haloOvershield = false;
+        shieldLabel = 'Halo Overshield';
+      } else if (bs.energyShieldUp || (hasMjolnir && bs.energyShieldUp !== false)) {
+        bs.energyShieldUp = false;
+        shieldLabel = hasMjolnir ? 'MJOLNIR Energy Shield' : 'Energy Shield';
+      }
+      if (shieldLabel) {
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: `ENERGY SHIELD FLARES! ${victim.name}'s ${shieldLabel} flares brilliantly and shatters into recharge, preventing ${injury.woundType ? `a ${injury.woundType}` : 'an injury'}!`,
+          involvedIds: [victim.id],
+        });
+        return false;
+      }
+    }
+  }
+
+  // Star Trek: Personal Forcefield Emitter shatters to prevent physical wounds in the first place!
+  if (
+    state.config.arenaThemeId === 'star_trek_enterprise' &&
+    tryStarTrekForcefieldInjuryPrevent(
+      victim,
+      injury.kind,
+      injury.woundType,
+      logs,
+      () => nextId('log')
+    )
+  ) {
+    return false;
+  }
 
   if (!injury.phaseLabel) {
     injury.phaseLabel = phaseLabel;

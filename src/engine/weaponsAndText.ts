@@ -60,6 +60,7 @@ import {
   getActiveStarWarsVehicleScoreOverride,
   getStarWarsMatchupBonus,
 } from './starWarsSystem';
+import { getStarTrekMatchupBonus } from './starTrekSystem';
 
 let activeHaloStateRef: EngineState | null = null;
 export function setActiveHaloStateRef(state: EngineState | null): void {
@@ -406,7 +407,20 @@ export function getCombatScore(t: TributeState): number {
   ) {
     const partner = activeCombatStateRef.tributes[t.biomeState.swForcePartnerId];
     if (partner && partner.alive && partner.teamId && partner.teamId === t.teamId) {
-      swPartnerSynergy = t.biomeState.forceAlignment === 'dark' ? 1.5 : 1.0;
+      swPartnerSynergy = t.biomeState.forceAlignment === 'dark' ? 0.8 : 0.6;
+    }
+  }
+  if (
+    activeCombatStateRef?.config.arenaThemeId === 'star_trek_enterprise' &&
+    t.biomeState?.stDivision === 'command' &&
+    t.teamId &&
+    activeCombatStateRef.teams[t.teamId]
+  ) {
+    const alliesAlive = activeCombatStateRef.teams[t.teamId].memberIds.filter(
+      (id) => id !== t.id && activeCombatStateRef?.tributes[id]?.alive
+    ).length;
+    if (alliesAlive > 0) {
+      swPartnerSynergy += 0.8;
     }
   }
   if (activeCombatStateRef && activeCombatStateRef.config.arenaThemeId === 'star_wars_tatooine') {
@@ -553,6 +567,11 @@ export function getMatchupWeaponTraitBonus(
   const swRef = explicitState ?? activeCombatStateRef;
   if (swRef && swRef.config.arenaThemeId === 'star_wars_tatooine') {
     bonus += getStarWarsMatchupBonus(attacker, defender, swRef);
+  }
+
+  // Star Trek: U.S.S. Enterprise matchup bonuses (Personal Cloaking Device vs Tricorder, Vulcan discipline)
+  if (swRef && swRef.config.arenaThemeId === 'star_trek_enterprise') {
+    bonus += getStarTrekMatchupBonus(attacker, defender);
   }
 
   // Vengeful matchup bonus: +3 vs vengeance target, +2 vs target's allies (current or at target's death), +1 vs anyone else
@@ -1146,154 +1165,277 @@ export function generateKillBlowMessage(
         crewSeats.length > 1
           ? `${crewSeats.map((s) => s.tribute.name).join(' & ')}'s`
           : `${a}'s`;
-      const vehKillsMap: Record<string, [string, string][]> = {
-        scorpion: [
-          [
-            `${va} traverses ${vPoss} Scorpion Tank's 90mm cannon onto ${vName} and fires a point-blank high-explosive shell, obliterating ${vp.obj} in a thunderous crater.`,
-            `blasted apart by ${causeOwner} Scorpion Tank`,
+      const mongooseFiringPassenger =
+        activeVeh.id === 'mongoose'
+          ? crewSeats.find(
+              (s) =>
+                s.role === 'Passenger' &&
+                s.tribute.weaponId &&
+                s.tribute.weaponId !== 'fists' &&
+                s.tribute.weaponId !== 'halo_energy_sword' &&
+                s.tribute.weaponId !== 'halo_gravity_hammer' &&
+                s.tribute.weaponId !== 'halo_fist_of_rukt'
+            )?.tribute ?? null
+          : null;
+      const vehKillsMap: Record<string, { weapon: [string, string][]; splatter?: [string, string][] }> = {
+        scorpion: {
+          weapon: [
+            [
+              `${va} traverses ${vPoss} Scorpion Tank's 90mm cannon onto ${vName} and fires a point-blank high-explosive shell, obliterating ${vp.obj} in a thunderous crater.`,
+              `blasted apart by ${causeOwner} Scorpion Tank`,
+            ],
+            [
+              `${va} locks ${vPoss} Scorpion Tank's coaxial machine gun onto ${vName}, shredding ${vp.poss} cover and cutting ${vp.obj} down in a storm of heavy fire.`,
+              `gunned down by ${causeOwner} Scorpion Tank`,
+            ],
           ],
-          [
-            `${va} rumbles forward in ${vPoss} Scorpion Tank, shredding ${vName}'s cover with coaxial machine-gun fire before crushing ${vp.obj} under the armored treads.`,
-            `crushed beneath ${causeOwner} Scorpion Tank`,
+          splatter: [
+            [
+              `${va} rumbles forward in ${vPoss} Scorpion Tank, crushing ${vName} beneath the armored treads.`,
+              `crushed beneath ${causeOwner} Scorpion Tank`,
+            ],
           ],
-        ],
-        wraith: [
-          [
-            `${va} arcs a blinding blue plasma mortar from ${vPoss} Wraith straight onto ${vName}, vaporizing ${vp.obj} in a searing Covenant fireball.`,
-            `incinerated by ${causeOwner} Wraith plasma mortar`,
+        },
+        wraith: {
+          weapon: [
+            [
+              `${va} arcs a blinding blue plasma mortar from ${vPoss} Wraith straight onto ${vName}, vaporizing ${vp.obj} in a searing Covenant fireball.`,
+              `incinerated by ${causeOwner} Wraith plasma mortar`,
+            ],
+            [
+              `${va} fires a devastating Wraith mortar salvo at ${vName}, reducing ${vp.poss} position to molten glass.`,
+              `blasted apart by ${causeOwner} Wraith plasma mortar`,
+            ],
           ],
-          [
-            `${va} kicks ${vPoss} Wraith into full boost and splatters ${vName} across the Forerunner stone with a deafening crunch.`,
-            `splattered by ${causeOwner} Wraith`,
+          splatter: [
+            [
+              `${va} kicks ${vPoss} Wraith into full boost and splatters ${vName} across the Forerunner stone with a deafening crunch.`,
+              `splattered by ${causeOwner} Wraith`,
+            ],
           ],
-        ],
-        warthog: [
-          [
-            `${va} drifts ${vPoss} Warthog through a dusty arc as the LAAG chain gun rips into ${vName}, cutting ${vp.obj} down in a hail of .50-caliber rounds.`,
-            `gunned down by ${causeOwner} Warthog`,
+        },
+        warthog: {
+          weapon: [
+            [
+              `${va} drifts ${vPoss} Warthog through a dusty arc as the LAAG chain gun rips into ${vName}, cutting ${vp.obj} down in a hail of .50-caliber rounds.`,
+              `gunned down by ${causeOwner} Warthog`,
+            ],
+            [
+              `${va} circles ${vName} in ${vPoss} Warthog while the turret gunner opens up with a relentless burst of chain-gun fire, mowing ${vp.obj} down.`,
+              `gunned down by ${causeOwner} Warthog`,
+            ],
           ],
-          [
-            `${va} floors ${vPoss} Warthog straight across the ridge, splattering ${vName} across the reinforced bull-bar.`,
-            `splattered by ${causeOwner} Warthog`,
+          splatter: [
+            [
+              `${va} floors ${vPoss} Warthog straight across the ridge, splattering ${vName} across the reinforced bull-bar.`,
+              `splattered by ${causeOwner} Warthog`,
+            ],
           ],
-        ],
-        gauss_warthog: [
-          [
-            `${va} lines up ${vPoss} Gauss Warthog and fires a hypersonic magnetic slug straight through ${vName}, leaving a crackling sonic trail in the air.`,
-            `obliterated by ${causeOwner} Gauss Warthog`,
+        },
+        gauss_warthog: {
+          weapon: [
+            [
+              `${va} lines up ${vPoss} Gauss Warthog and fires a hypersonic magnetic slug straight through ${vName}, leaving a crackling sonic trail in the air.`,
+              `obliterated by ${causeOwner} Gauss Warthog`,
+            ],
+            [
+              `${va} whips ${vPoss} Gauss Warthog around a boulder and punches a rail-accelerated shell cleanly through ${vName}'s defenses.`,
+              `punched through by ${causeOwner} Gauss Warthog`,
+            ],
           ],
-          [
-            `${va} whips ${vPoss} Gauss Warthog around a boulder and punches a rail-accelerated shell cleanly through ${vName}'s defenses.`,
-            `punched through by ${causeOwner} Gauss Warthog`,
+          splatter: [
+            [
+              `${va} guns ${vPoss} Gauss Warthog straight over ${vName}, splattering ${vp.obj} across the armored bumper.`,
+              `splattered by ${causeOwner} Gauss Warthog`,
+            ],
           ],
-        ],
-        rocket_warthog: [
-          [
-            `${va} unleashes a howling salvo from ${vPoss} Rocket Warthog, blanketing ${vName}'s position in overlapping concussive blasts.`,
-            `blown apart by ${causeOwner} Rocket Warthog`,
+        },
+        rocket_warthog: {
+          weapon: [
+            [
+              `${va} unleashes a howling salvo from ${vPoss} Rocket Warthog, blanketing ${vName}'s position in overlapping concussive blasts.`,
+              `blown apart by ${causeOwner} Rocket Warthog`,
+            ],
+            [
+              `${va} locks onto ${vName} from ${vPoss} Rocket Warthog and sends twin high-explosive rockets screaming straight into ${vp.obj}.`,
+              `killed by ${causeOwner} Rocket Warthog salvo`,
+            ],
           ],
-          [
-            `${va} locks onto ${vName} from ${vPoss} Rocket Warthog and sends twin high-explosive rockets screaming straight into ${vp.obj}.`,
-            `killed by ${causeOwner} Rocket Warthog salvo`,
+          splatter: [
+            [
+              `${va} rams ${vPoss} Rocket Warthog headlong through ${vName}, splattering ${vp.obj} against the chassis.`,
+              `splattered by ${causeOwner} Rocket Warthog`,
+            ],
           ],
-        ],
-        ghost: [
-          [
-            `${va} triggers the plasma boost on ${vPoss} Ghost and slams into ${vName} at breakneck speed, splattering ${vp.obj} across the ring's terrain.`,
-            `splattered by ${causeOwner} Ghost`,
+        },
+        ghost: {
+          weapon: [
+            [
+              `${va} strafes around ${vName} in ${vPoss} Ghost, pinning ${vp.obj} down with twin rapid-fire plasma cannons until ${vp.subj} collapses.`,
+              `gunned down by ${causeOwner} Ghost`,
+            ],
+            [
+              `${va} hovers in a tight arc aboard ${vPoss} Ghost and saturates ${vName} with blistering bolts from its twin plasma cannons.`,
+              `gunned down by ${causeOwner} Ghost`,
+            ],
           ],
-          [
-            `${va} strafes around ${vName} in ${vPoss} Ghost, pinning ${vp.obj} down with twin rapid-fire plasma cannons until ${vp.subj} collapses.`,
-            `gunned down by ${causeOwner} Ghost`,
+          splatter: [
+            [
+              `${va} triggers the plasma boost on ${vPoss} Ghost and slams into ${vName} at breakneck speed, splattering ${vp.obj} across the ring's terrain.`,
+              `splattered by ${causeOwner} Ghost`,
+            ],
           ],
-        ],
-        banshee: [
-          [
-            `${va} screams out of the sky in ${vPoss} Banshee and drops a glowing fuel-rod bomb directly onto ${vName}, blowing ${vp.obj} apart.`,
-            `bombed from above by ${causeOwner} Banshee`,
+        },
+        banshee: {
+          weapon: [
+            [
+              `${va} screams out of the sky in ${vPoss} Banshee and drops a glowing fuel-rod bomb directly onto ${vName}, blowing ${vp.obj} apart.`,
+              `bombed from above by ${causeOwner} Banshee`,
+            ],
+            [
+              `${va} banks low in ${vPoss} Banshee, raking ${vName} with a lethal barrage of twin plasma cannon fire.`,
+              `strafed by ${causeOwner} Banshee`,
+            ],
           ],
-          [
-            `${va} banks low in ${vPoss} Banshee, raking ${vName} with twin plasma bolts before clipping ${vp.obj} fatally with a swooping wing.`,
-            `strafed by ${causeOwner} Banshee`,
+          splatter: [
+            [
+              `${va} swoops dangerously low in ${vPoss} Banshee and clips ${vName} fatally at full boost with an armored wing.`,
+              `splattered by ${causeOwner} Banshee`,
+            ],
           ],
-        ],
-        chopper: [
-          [
-            `${va} revs the roaring furnace of ${vPoss} Brute Chopper and rams headlong through ${vName}, chewing ${vp.obj} to pieces under the spiked forward wheel.`,
-            `mowed down by ${causeOwner} Chopper`,
+        },
+        chopper: {
+          weapon: [
+            [
+              `${va} blasts ${vName} apart with heavy twin autocannon bursts from ${vPoss} Brute Chopper.`,
+              `shredded by ${causeOwner} Chopper`,
+            ],
+            [
+              `${va} sweeps ${vPoss} Brute Chopper across the ridge, hammering ${vName} with explosive shrapnel rounds until ${vp.subj} falls.`,
+              `gunned down by ${causeOwner} Chopper`,
+            ],
           ],
-          [
-            `${va} blasts ${vName} with twin autocannon bursts from ${vPoss} Chopper before finishing ${vp.obj} with a brutal boosted splatter.`,
-            `shredded by ${causeOwner} Chopper`,
+          splatter: [
+            [
+              `${va} revs the roaring furnace of ${vPoss} Brute Chopper and rams headlong through ${vName}, chewing ${vp.obj} to pieces under the spiked forward wheel.`,
+              `mowed down by ${causeOwner} Chopper`,
+            ],
           ],
-        ],
-        hornet: [
-          [
-            `${va} hovers above the treeline in ${vPoss} Hornet, cutting ${vName} down with twin rotary autocannons and a pair of guided air-to-ground missiles.`,
-            `strafed by ${causeOwner} Hornet`,
+        },
+        hornet: {
+          weapon: [
+            [
+              `${va} hovers above the treeline in ${vPoss} Hornet, cutting ${vName} down with twin rotary autocannons and a pair of guided air-to-ground missiles.`,
+              `strafed by ${causeOwner} Hornet`,
+            ],
+            [
+              `${va} swoops low in ${vPoss} Hornet and unleashes a relentless burst of nose-mounted minigun fire that tears straight through ${vName}.`,
+              `gunned down by ${causeOwner} Hornet`,
+            ],
           ],
-          [
-            `${va} swoops low in ${vPoss} Hornet and unleashes a relentless burst of nose-mounted minigun fire that tears straight through ${vName}.`,
-            `gunned down by ${causeOwner} Hornet`,
+        },
+        falcon: {
+          weapon: [
+            [
+              `${va} circles overhead in ${vPoss} Falcon as the side-mounted heavy machine guns stitch a lethal line across ${vName}.`,
+              `cut down by ${causeOwner} Falcon gunship`,
+            ],
+            [
+              `${va} flares ${vPoss} Falcon low over the clearing, pouring devastating rotary cannon fire down onto ${vName} until ${vp.subj} falls.`,
+              `gunned down by ${causeOwner} Falcon`,
+            ],
           ],
-        ],
-        falcon: [
-          [
-            `${va} circles overhead in ${vPoss} Falcon as the side-mounted heavy machine guns stitch a lethal line across ${vName}.`,
-            `cut down by ${causeOwner} Falcon gunship`,
+        },
+        revenant: {
+          weapon: [
+            [
+              `${va} boosts ${vPoss} Revenant around the flank and lobs a blistering light plasma mortar straight onto ${vName}'s chest.`,
+              `blasted by ${causeOwner} Revenant`,
+            ],
+            [
+              `${va} fires a rapid plasma mortar volley from ${vPoss} Revenant, incinerating ${vName} in violet fire.`,
+              `blasted by ${causeOwner} Revenant`,
+            ],
           ],
-          [
-            `${va} flares ${vPoss} Falcon low over the clearing, pouring devastating rotary cannon fire down onto ${vName} until ${vp.subj} falls.`,
-            `gunned down by ${causeOwner} Falcon`,
+          splatter: [
+            [
+              `${va} whips ${vPoss} Revenant across the slope and splatters ${vName} with a blinding purple-white hover-charge.`,
+              `splattered by ${causeOwner} Revenant`,
+            ],
           ],
-        ],
-        revenant: [
-          [
-            `${va} boosts ${vPoss} Revenant around the flank and lobs a blistering light plasma mortar straight onto ${vName}'s chest.`,
-            `blasted by ${causeOwner} Revenant`,
+        },
+        prowler: {
+          weapon: [
+            [
+              `${va} swings ${vPoss} Brute Prowler around as its heavy plasma turret shreds ${vName} in a storm of superheated bolts.`,
+              `gunned down by ${causeOwner} Prowler`,
+            ],
+            [
+              `${va} locks ${vPoss} Brute Prowler's turret onto ${vName} and hammers ${vp.obj} down with sustained plasma fire.`,
+              `gunned down by ${causeOwner} Prowler`,
+            ],
           ],
-          [
-            `${va} whips ${vPoss} Revenant across the slope and splatters ${vName} with a blinding purple-white hover-charge.`,
-            `splattered by ${causeOwner} Revenant`,
+          splatter: [
+            [
+              `${va} rams ${vPoss} spiked Prowler straight into ${vName}, flattening ${vp.obj} beneath the armored Covenant hull.`,
+              `rammed by ${causeOwner} Prowler`,
+            ],
           ],
-        ],
-        prowler: [
-          [
-            `${va} swings ${vPoss} Brute Prowler around as its heavy plasma turret shreds ${vName} in a storm of superheated bolts.`,
-            `gunned down by ${causeOwner} Prowler`,
+        },
+        spectre: {
+          weapon: [
+            [
+              `${va} pivots ${vPoss} Spectre across the ridge, sweeping ${vName} off ${vp.poss} feet with sustained Covenant plasma-turret fire.`,
+              `gunned down by ${causeOwner} Spectre`,
+            ],
+            [
+              `${va} circles ${vName} in ${vPoss} Spectre as the plasma turret burns cleanly through ${vp.poss} defenses.`,
+              `gunned down by ${causeOwner} Spectre`,
+            ],
           ],
-          [
-            `${va} rams ${vPoss} spiked Prowler straight into ${vName}, flattening ${vp.obj} beneath the armored Covenant hull.`,
-            `rammed by ${causeOwner} Prowler`,
+          splatter: [
+            [
+              `${va} accelerates ${vPoss} Spectre straight through ${vName}'s guard, splattering ${vp.obj} across the dirt.`,
+              `splattered by ${causeOwner} Spectre`,
+            ],
           ],
-        ],
-        spectre: [
-          [
-            `${va} pivots ${vPoss} Spectre across the ridge, sweeping ${vName} off ${vp.poss} feet with sustained Covenant plasma-turret fire.`,
-            `gunned down by ${causeOwner} Spectre`,
+        },
+        mongoose: {
+          weapon: mongooseFiringPassenger
+            ? [
+                [
+                  `${va} whips ${vPoss} Mongoose past ${vName} while ${mongooseFiringPassenger.name} opens fire from the rear seat with ${getPronouns(mongooseFiringPassenger).poss} ${WEAPONS[mongooseFiringPassenger.weaponId]?.name ?? 'weapon'}, gunning ${vp.obj} down.`,
+                  `gunned down by ${mongooseFiringPassenger.name} from ${causeOwner} Mongoose`,
+                ],
+              ]
+            : [],
+          splatter: [
+            [
+              `${va} guns ${vPoss} Mongoose straight into ${vName} at full throttle, splattering ${vp.obj} in a frantic high-speed collision.`,
+              `splattered by ${causeOwner} Mongoose`,
+            ],
+            [
+              `${va} whips ${vPoss} Mongoose in a tight circle around ${vName}, running ${vp.obj} down before ${vp.subj} can dive clear.`,
+              `run down by ${causeOwner} Mongoose`,
+            ],
           ],
-          [
-            `${va} accelerates ${vPoss} Spectre straight through ${vName}'s guard, splattering ${vp.obj} across the dirt.`,
-            `splattered by ${causeOwner} Spectre`,
-          ],
-        ],
-        mongoose: [
-          [
-            `${va} guns ${vPoss} Mongoose straight into ${vName} at full throttle, splattering ${vp.obj} in a frantic high-speed collision.`,
-            `splattered by ${causeOwner} Mongoose`,
-          ],
-          [
-            `${va} whips ${vPoss} Mongoose in a tight circle around ${vName}, running ${vp.obj} down before ${vp.subj} can dive clear.`,
-            `run down by ${causeOwner} Mongoose`,
-          ],
-        ],
+        },
       };
-      const choices = vehKillsMap[activeVeh.id] ?? [
-        [
-          `${va} tears straight through ${vName}'s defenses with ${vPoss} ${activeVeh.name}, leaving ${vp.obj} lifeless on the ring.`,
-          `killed by ${causeOwner} ${activeVeh.name}`,
-        ],
-      ];
+      const entry = vehKillsMap[activeVeh.id];
+      const useSplatter =
+        entry?.splatter &&
+        entry.splatter.length > 0 &&
+        (entry.weapon.length === 0 || Math.random() < 0.12);
+      const choices = useSplatter
+        ? entry!.splatter!
+        : entry?.weapon && entry.weapon.length > 0
+        ? entry.weapon
+        : [
+            [
+              `${va} tears straight through ${vName}'s defenses with ${vPoss} ${activeVeh.name}, leaving ${vp.obj} lifeless on the ring.`,
+              `killed by ${causeOwner} ${activeVeh.name}`,
+            ] as [string, string],
+          ];
       const picked = pickRandom(choices);
       return { message: picked[0], causeOfDeath: picked[1] };
     }
@@ -2682,143 +2824,210 @@ export function generateWoundMessage(
           : a;
       const vPoss = crewSeats.length > 1 ? 'their' : ap.poss;
       const pLabel = bodyPart === 'stomach' ? 'torso' : bodyPart;
-      const vehWoundsMap: Record<string, { message: string; woundType: string; isBlunt: boolean }[]> = {
-        scorpion: [
-          {
-            message: `${va} fires a glancing 90mm shell from ${vPoss} Scorpion Tank, blasting shrapnel deep into ${vName}'s ${pLabel}.`,
-            woundType: 'shrapnel wound',
-            isBlunt: false,
-          },
-          {
-            message: `${va} rakes ${vName}'s cover with ${vPoss} Scorpion Tank's coaxial machine gun, tearing a jagged wound across ${vp.poss} ${pLabel}.`,
-            woundType: 'gunshot wound',
-            isBlunt: false,
-          },
-        ],
-        wraith: [
-          {
-            message: `${va} lobs a blistering plasma mortar from ${vPoss} Wraith that detonates just beside ${vName}, searing ${vp.poss} ${pLabel} with superheated plasma.`,
-            woundType: 'plasma burn',
-            isBlunt: false,
-          },
-          {
-            message: `${va} clips ${vName} on a boosted Wraith sweep, bruising and cracking ${vp.poss} ${pLabel} hard against the stone.`,
-            woundType: 'fractured bone',
-            isBlunt: true,
-          },
-        ],
-        warthog: [
-          {
-            message: `${va} swings ${vPoss} Warthog around while the LAAG chain gun chews across ${vName}'s ${pLabel}.`,
-            woundType: 'gunshot wound',
-            isBlunt: false,
-          },
-          {
-            message: `${va} sideswipes ${vName} with ${vPoss} Warthog's armored bumper, battering ${vp.poss} ${pLabel}.`,
-            woundType: 'fractured bone',
-            isBlunt: true,
-          },
-        ],
-        gauss_warthog: [
-          {
-            message: `${va} grazes ${vName} with a hypersonic slug from ${vPoss} Gauss Warthog, ripping a ragged gash across ${vp.poss} ${pLabel}.`,
-            woundType: 'deep blast wound',
-            isBlunt: false,
-          },
-        ],
-        rocket_warthog: [
-          {
-            message: `${va} fires a rocket salvo from ${vPoss} Rocket Warthog, peppering ${vName}'s ${pLabel} with concussive shrapnel.`,
-            woundType: 'shrapnel wound',
-            isBlunt: false,
-          },
-        ],
-        ghost: [
-          {
-            message: `${va} strafes ${vName} in ${vPoss} Ghost, scorching a blistering plasma burn across ${vp.poss} ${pLabel}.`,
-            woundType: 'plasma burn',
-            isBlunt: false,
-          },
-          {
-            message: `${va} clips ${vName} with a boosted Ghost flank-pass, slamming ${vp.poss} ${pLabel} violently into the ground.`,
-            woundType: 'fractured bone',
-            isBlunt: true,
-          },
-        ],
-        banshee: [
-          {
-            message: `${va} dives overhead in ${vPoss} Banshee and rakes ${vName}'s ${pLabel} with twin plasma bolts.`,
-            woundType: 'plasma burn',
-            isBlunt: false,
-          },
-          {
-            message: `${va} drops a fuel-rod blast from ${vPoss} Banshee right beside ${vName}, searing ${vp.poss} ${pLabel} with green plasma shrapnel.`,
-            woundType: 'plasma burn',
-            isBlunt: false,
-          },
-        ],
-        chopper: [
-          {
-            message: `${va} blasts ${vName} with ${vPoss} Brute Chopper's twin autocannons, tearing into ${vp.poss} ${pLabel}.`,
-            woundType: 'shrapnel wound',
-            isBlunt: false,
-          },
-          {
-            message: `${va} grazes ${vName} with ${vPoss} Brute Chopper's spiked wheel, mangling ${vp.poss} ${pLabel}.`,
-            woundType: 'deep gash',
-            isBlunt: false,
-          },
-        ],
-        hornet: [
-          {
-            message: `${va} hovers above ${vName} in ${vPoss} Hornet, stitching a burst of rotary autocannon fire across ${vp.poss} ${pLabel}.`,
-            woundType: 'gunshot wound',
-            isBlunt: false,
-          },
-        ],
-        falcon: [
-          {
-            message: `${va} circles overhead in ${vPoss} Falcon as the heavy door guns tear a bloody wound across ${vName}'s ${pLabel}.`,
-            woundType: 'gunshot wound',
-            isBlunt: false,
-          },
-        ],
-        revenant: [
-          {
-            message: `${va} arcs a light plasma mortar from ${vPoss} Revenant near ${vName}, scorching ${vp.poss} ${pLabel}.`,
-            woundType: 'plasma burn',
-            isBlunt: false,
-          },
-        ],
-        prowler: [
-          {
-            message: `${va} sweeps ${vPoss} Brute Prowler across the ridge as its plasma turret burns a nasty wound across ${vName}'s ${pLabel}.`,
-            woundType: 'plasma burn',
-            isBlunt: false,
-          },
-        ],
-        spectre: [
-          {
-            message: `${va} pivots ${vPoss} Spectre around the flank, lashing ${vName}'s ${pLabel} with Covenant plasma-turret fire.`,
-            woundType: 'plasma burn',
-            isBlunt: false,
-          },
-        ],
-        mongoose: [
-          {
-            message: `${va} clips ${vName} hard at high speed on ${vPoss} Mongoose, sending ${vp.obj} tumbling with a badly bruised ${pLabel}.`,
-            woundType: 'fractured bone',
-            isBlunt: true,
-          },
-        ],
-      };
-      const choices = vehWoundsMap[activeVeh.id] ?? [
-        {
-          message: `${va} batters ${vName}'s ${pLabel} with ${vPoss} ${activeVeh.name}.`,
-          woundType: 'deep blast wound',
-          isBlunt: false,
+      const mongooseFiringPassenger =
+        activeVeh.id === 'mongoose'
+          ? crewSeats.find(
+              (s) =>
+                s.role === 'Passenger' &&
+                s.tribute.weaponId &&
+                s.tribute.weaponId !== 'fists' &&
+                s.tribute.weaponId !== 'halo_energy_sword' &&
+                s.tribute.weaponId !== 'halo_gravity_hammer' &&
+                s.tribute.weaponId !== 'halo_fist_of_rukt'
+            )?.tribute ?? null
+          : null;
+      type HaloVehWoundEntry = { message: string; woundType: string; isBlunt: boolean };
+      const vehWoundsMap: Record<string, { weapon: HaloVehWoundEntry[]; splatter?: HaloVehWoundEntry[] }> = {
+        scorpion: {
+          weapon: [
+            {
+              message: `${va} fires a glancing 90mm shell from ${vPoss} Scorpion Tank, blasting shrapnel deep into ${vName}'s ${pLabel}.`,
+              woundType: 'shrapnel wound',
+              isBlunt: false,
+            },
+            {
+              message: `${va} rakes ${vName}'s cover with ${vPoss} Scorpion Tank's coaxial machine gun, tearing a jagged wound across ${vp.poss} ${pLabel}.`,
+              woundType: 'gunshot wound',
+              isBlunt: false,
+            },
+          ],
         },
-      ];
+        wraith: {
+          weapon: [
+            {
+              message: `${va} lobs a blistering plasma mortar from ${vPoss} Wraith that detonates just beside ${vName}, searing ${vp.poss} ${pLabel} with superheated plasma.`,
+              woundType: 'plasma burn',
+              isBlunt: false,
+            },
+          ],
+          splatter: [
+            {
+              message: `${va} clips ${vName} on a boosted Wraith sweep, bruising and cracking ${vp.poss} ${pLabel} hard against the stone.`,
+              woundType: 'fractured bone',
+              isBlunt: true,
+            },
+          ],
+        },
+        warthog: {
+          weapon: [
+            {
+              message: `${va} swings ${vPoss} Warthog around while the LAAG chain gun chews across ${vName}'s ${pLabel}.`,
+              woundType: 'gunshot wound',
+              isBlunt: false,
+            },
+          ],
+          splatter: [
+            {
+              message: `${va} sideswipes ${vName} with ${vPoss} Warthog's armored bumper, battering ${vp.poss} ${pLabel}.`,
+              woundType: 'fractured bone',
+              isBlunt: true,
+            },
+          ],
+        },
+        gauss_warthog: {
+          weapon: [
+            {
+              message: `${va} grazes ${vName} with a hypersonic slug from ${vPoss} Gauss Warthog, ripping a ragged gash across ${vp.poss} ${pLabel}.`,
+              woundType: 'deep blast wound',
+              isBlunt: false,
+            },
+          ],
+        },
+        rocket_warthog: {
+          weapon: [
+            {
+              message: `${va} fires a rocket salvo from ${vPoss} Rocket Warthog, peppering ${vName}'s ${pLabel} with concussive shrapnel.`,
+              woundType: 'shrapnel wound',
+              isBlunt: false,
+            },
+          ],
+        },
+        ghost: {
+          weapon: [
+            {
+              message: `${va} strafes ${vName} in ${vPoss} Ghost, scorching a blistering plasma burn across ${vp.poss} ${pLabel}.`,
+              woundType: 'plasma burn',
+              isBlunt: false,
+            },
+          ],
+          splatter: [
+            {
+              message: `${va} clips ${vName} with a boosted Ghost flank-pass, slamming ${vp.poss} ${pLabel} violently into the ground.`,
+              woundType: 'fractured bone',
+              isBlunt: true,
+            },
+          ],
+        },
+        banshee: {
+          weapon: [
+            {
+              message: `${va} dives overhead in ${vPoss} Banshee and rakes ${vName}'s ${pLabel} with twin plasma bolts.`,
+              woundType: 'plasma burn',
+              isBlunt: false,
+            },
+            {
+              message: `${va} drops a fuel-rod blast from ${vPoss} Banshee right beside ${vName}, searing ${vp.poss} ${pLabel} with green plasma shrapnel.`,
+              woundType: 'plasma burn',
+              isBlunt: false,
+            },
+          ],
+        },
+        chopper: {
+          weapon: [
+            {
+              message: `${va} blasts ${vName} with ${vPoss} Brute Chopper's twin autocannons, tearing into ${vp.poss} ${pLabel}.`,
+              woundType: 'shrapnel wound',
+              isBlunt: false,
+            },
+          ],
+          splatter: [
+            {
+              message: `${va} grazes ${vName} with ${vPoss} Brute Chopper's spiked wheel, mangling ${vp.poss} ${pLabel}.`,
+              woundType: 'deep gash',
+              isBlunt: false,
+            },
+          ],
+        },
+        hornet: {
+          weapon: [
+            {
+              message: `${va} hovers above ${vName} in ${vPoss} Hornet, stitching a burst of rotary autocannon fire across ${vp.poss} ${pLabel}.`,
+              woundType: 'gunshot wound',
+              isBlunt: false,
+            },
+          ],
+        },
+        falcon: {
+          weapon: [
+            {
+              message: `${va} circles overhead in ${vPoss} Falcon as the heavy door guns tear a bloody wound across ${vName}'s ${pLabel}.`,
+              woundType: 'gunshot wound',
+              isBlunt: false,
+            },
+          ],
+        },
+        revenant: {
+          weapon: [
+            {
+              message: `${va} arcs a light plasma mortar from ${vPoss} Revenant near ${vName}, scorching ${vp.poss} ${pLabel}.`,
+              woundType: 'plasma burn',
+              isBlunt: false,
+            },
+          ],
+        },
+        prowler: {
+          weapon: [
+            {
+              message: `${va} sweeps ${vPoss} Brute Prowler across the ridge as its plasma turret burns a nasty wound across ${vName}'s ${pLabel}.`,
+              woundType: 'plasma burn',
+              isBlunt: false,
+            },
+          ],
+        },
+        spectre: {
+          weapon: [
+            {
+              message: `${va} pivots ${vPoss} Spectre around the flank, lashing ${vName}'s ${pLabel} with Covenant plasma-turret fire.`,
+              woundType: 'plasma burn',
+              isBlunt: false,
+            },
+          ],
+        },
+        mongoose: {
+          weapon: mongooseFiringPassenger
+            ? [
+                {
+                  message: `${va} streaks past on ${vPoss} Mongoose as ${mongooseFiringPassenger.name} fires ${getPronouns(mongooseFiringPassenger).poss} ${WEAPONS[mongooseFiringPassenger.weaponId]?.name ?? 'weapon'} from the back seat, tearing across ${vName}'s ${pLabel}.`,
+                  woundType: 'gunshot wound',
+                  isBlunt: false,
+                },
+              ]
+            : [],
+          splatter: [
+            {
+              message: `${va} clips ${vName} hard at high speed on ${vPoss} Mongoose, sending ${vp.obj} tumbling with a badly bruised ${pLabel}.`,
+              woundType: 'fractured bone',
+              isBlunt: true,
+            },
+          ],
+        },
+      };
+      const entry = vehWoundsMap[activeVeh.id];
+      const useSplatter =
+        entry?.splatter &&
+        entry.splatter.length > 0 &&
+        (entry.weapon.length === 0 || Math.random() < 0.12);
+      const choices = useSplatter
+        ? entry!.splatter!
+        : entry?.weapon && entry.weapon.length > 0
+        ? entry.weapon
+        : [
+            {
+              message: `${va} rakes ${vName}'s ${pLabel} with fire from ${vPoss} ${activeVeh.name}.`,
+              woundType: 'deep blast wound',
+              isBlunt: false,
+            },
+          ];
       return pickRandom(choices);
     }
   }

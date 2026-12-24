@@ -50,6 +50,10 @@ import {
   getStarWarsVehicleCrewRoles,
   getTributeStarWarsVehicle,
 } from './starWarsSystem';
+import {
+  getStarTrekDivisionLabel,
+  hasStarTrekRemodulator,
+} from './starTrekSystem';
 import type { HaloEquipmentId } from './types';
 
 function escapeRegex(s: string): string {
@@ -456,6 +460,64 @@ function buildBiomeUniqueItems(
   }
   if ((bs.madMaxThunderdomeWins ?? 0) > 0) {
     items.push({ label: `Thunderdome Champion (${bs.madMaxThunderdomeWins}×)`, tone: 'amber' });
+  }
+
+  // Star Trek: U.S.S. Enterprise (star_trek_enterprise)
+  if (bs.stDivision) {
+    const divTone =
+      bs.stDivision === 'command' ? 'amber' : bs.stDivision === 'sciences' ? 'sky' : 'rose';
+    items.push({
+      label: getStarTrekDivisionLabel(bs.stDivision),
+      detail: bs.isRedshirt ? 'Redshirt Curse' : undefined,
+      tone: divTone,
+    });
+  }
+  if (bs.stCloakingDevice && (bs.stCloakCharges ?? 0) > 0) {
+    items.push({
+      label: 'Personal Cloaking Device',
+      detail: `${bs.stCloakCharges} charge${bs.stCloakCharges === 1 ? '' : 's'}`,
+      tone: 'purple',
+    });
+  }
+  if (bs.stHasForcefield) {
+    items.push({
+      label: 'Personal Forcefield Emitter',
+      detail: bs.stForcefieldUp ? 'Charged' : 'Recharging',
+      tone: bs.stForcefieldUp ? 'sky' : 'slate',
+    });
+  }
+  if (bs.stHasTricorder) {
+    items.push({ label: 'Starfleet Tricorder', detail: 'Detects Cloaks & Borg', tone: 'sky' });
+  }
+  if (bs.stHasHypospray && (bs.stHyposprayCharges ?? 0) > 0) {
+    items.push({
+      label: `Medical Hypospray x${bs.stHyposprayCharges}`,
+      detail: 'Instant Triage',
+      tone: 'emerald',
+    });
+  }
+  if (hasStarTrekRemodulator(t)) {
+    items.push({ label: 'Frequency Remodulator', detail: 'Pierces Borg Shields', tone: 'amber' });
+  }
+  if (bs.stHasTransporterBeacon) {
+    items.push({ label: 'Transporter Beacon', detail: 'Emergency Beam-Out', tone: 'sky' });
+  }
+  if ((bs.stKlingonHonor ?? 0) > 0) {
+    items.push({ label: `Klingon Honor (${bs.stKlingonHonor})`, tone: 'amber' });
+  }
+  if ((bs.stRomulanAleTurns ?? 0) > 0) {
+    items.push({ label: 'Romulan Ale Surge', detail: '+1.6 Combat', tone: 'sky' });
+  }
+  if ((bs.stTribbleCount ?? 0) > 0) {
+    items.push({ label: `Tribble Infestation x${bs.stTribbleCount}`, tone: 'rose' });
+  }
+  if (bs.stBorgDeassimilated) {
+    items.push({ label: 'Severed from Borg', detail: '+0.8 Reflexes', tone: 'emerald' });
+  }
+  if (bs.stQMark === 'blessed') {
+    items.push({ label: 'Q Continuum Blessing', detail: '+1.2 Combat', tone: 'amber' });
+  } else if (bs.stQMark === 'cursed') {
+    items.push({ label: 'Q Continuum Curse', detail: '-1.2 Combat', tone: 'rose' });
   }
 
   if ((bs.royalJellyBoost ?? 0) > 0) {

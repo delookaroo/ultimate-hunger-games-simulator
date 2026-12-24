@@ -49,11 +49,12 @@ import {
   recordComicClashAndNemesis,
 } from './comicSystems';
 import {
+  DarkMonsterSpecies,
   generateMonsterChaseKillMessage,
   generateMonsterElementWoundMessage,
   generateMonsterExecutionMessage,
-  generateMonsterTrainerKillMessage,
   getTributeMonsterContext,
+  MonsterElement,
 } from './monsterTamerCatalog';
 
 function locText(state: EngineState, loc: LocationId): string {
@@ -150,6 +151,8 @@ import {
   isSoloUnexposedThing,
 } from './specialBiomeSystems';
 import {
+  getTotalOrbs,
+  lootMonstersFromDefeated,
   resolveMonsterTamerPvP1v1Battle,
   resolveMonsterTamerPvPOutnumberedBattle,
   runGymLeaderEncounter,
@@ -194,6 +197,13 @@ import {
   logStarWarsVehicleFootOptOuts,
   runStarWarsPrePvpExchange,
 } from './starWarsSystem';
+import {
+  getStarTrekPersuadeBonus,
+  lootStarTrekGearFromFallen,
+  runStarTrekPrePvpExchange,
+  tryStarTrekForcefieldCombatSave,
+  tryStarTrekPhaserStun,
+} from './starTrekSystem';
 import {
   EncounterDecision,
   EncounterDecisionOdds,
@@ -251,6 +261,15 @@ export interface PendingSpareDecision {
   winnerTeamIdAtFight: string | null;
   winnerPartyMemberIdsAtFight?: string[];
   weaponId: string;
+  monsterFinishContext?: {
+    attackerMonName: string;
+    attackerSpecies: DarkMonsterSpecies | null;
+    defenderMonName: string;
+    moveName: string;
+    attackElement: MonsterElement;
+  };
+  isMonsterTamerUnwounded?: boolean;
+  isStarTrekStunned?: boolean;
 }
 
 export {
@@ -1368,6 +1387,8 @@ export function getAlliancePersuasionProbability(
   const swMindTrickCha =
     state.config.arenaThemeId === 'star_wars_tatooine'
       ? getStarWarsPersuadeBonus(persuaderParty)
+      : state.config.arenaThemeId === 'star_trek_enterprise'
+      ? getStarTrekPersuadeBonus(persuaderParty)
       : 0;
   const effectiveCha = persuaderLeader.cha + sizeAdvantage + (hasLifeDebt ? 3 : 0) + swMindTrickCha;
   let baseProb = getTributePersuasionProbability(
@@ -1548,7 +1569,8 @@ function awardOutnumberedWinSpotlight(
   if (
     livingHeroes.length === 0 ||
     winnerInitialCount <= 0 ||
-    winnerInitialCount >= loserInitialCount
+    winnerInitialCount >= loserInitialCount ||
+    livingHeroes.length > winnerInitialCount
   ) {
     return;
   }
@@ -2442,10 +2464,11 @@ export function lootDefeatedLosers(
     isPostFinalBattle ||
     isFinalTwoNonLethalOrTrickPair;
 
-  // Deduplicate losers by ID
+  // Deduplicate dead losers by ID (never loot tributes who survived via a death-save like Beskar Deflection or Force Precognition!)
   let uniqueLosers: TributeState[] = [];
   const seenLoserIds = new Set<string>();
   for (const l of losers) {
+    if (l.alive) continue;
     if (!seenLoserIds.has(l.id)) {
       seenLoserIds.add(l.id);
       uniqueLosers.push(l);
@@ -2558,7 +2581,7 @@ export function lootDefeatedLosers(
 
   // Bodies destroyed or unreachable (e.g. cliff, ravine, acidic fog, flames, barrier dome, quicksand, mutts/fish) cannot be looted
   uniqueLosers = uniqueLosers.filter((l) => !l.bodyInaccessible);
-  if (uniqueLosers.length === 0) return;
+  if (uniqueLosers.length === 0 && disarmedWeapons.length === 0) return;
 
   // Check nightlock berries first so if a solo looter dies (or 1 team member dies),
   // dead tributes don't claim the remaining looted weapons/supplies.
@@ -2617,6 +2640,41 @@ export function lootDefeatedLosers(
   const rest = shuffle(survivingWinners.filter((w) => w.id !== leader.id));
   const orderedWinners = [leader, ...rest];
   const healingEnabled = state.config.healingCriticalInjuriesEnabled;
+
+  // Monster-Tamer Wilderness: Recover monsters & capture orbs from dead enemies AND dead allies
+  // (guarded by biomeState.monstersLooted so enemies already looted in killTribute are never double-looted).
+  if (state.config.arenaThemeId === 'monster_tamer') {
+    for (const l of uniqueLosers) {
+      if (l.alive || l.biomeState?.monstersLooted) continue;
+      const deadMonsters = l.biomeState?.monsterParty ?? [];
+      const deadOrbs = l.biomeState?.captureOrbs;
+      if (deadMonsters.length === 0 && getTotalOrbs(deadOrbs) <= 0) continue;
+
+      const isFallenAlly =
+        Boolean(options?.fromTeammates) ||
+        Boolean(
+          l.teammateIdsAtDeath &&
+            survivingWinners.some((w) => l.teammateIdsAtDeath!.includes(w.id))
+        );
+      // Prefer a living teammate/winner with open squad slots (< 6), otherwise leader
+      const primaryLooter =
+        orderedWinners.find((w) => (w.biomeState?.monsterParty?.length ?? 0) < 6) ??
+        orderedWinners[0];
+      if (!primaryLooter) continue;
+      lootMonstersFromDefeated(
+        primaryLooter,
+        deadMonsters,
+        deadOrbs,
+        l.name,
+        logs,
+        () => nextId('log'),
+        phaseLabel,
+        l,
+        state,
+        isFallenAlly
+      );
+    }
+  }
 
   const weaponPool: string[] = [];
   const poisonedWeaponCounts = new Map<string, number>();
@@ -2857,6 +2915,11 @@ export function lootDefeatedLosers(
       text: `${formatTributeNames(survivingWinners)} also ${pv(survivingWinners, 'loots', 'loot')} ${formatNameList(lootedSummary)} from the fallen.`,
       involvedIds: survivingWinners.map((w) => w.id),
     });
+  }
+
+  // Star Trek: Salvage Starfleet tactical gear (Cloaking Device, Tricorder, Hypospray, Forcefield, Remodulator, Transporter Beacon) from dead enemies & allies
+  if (state.config.arenaThemeId === 'star_trek_enterprise') {
+    lootStarTrekGearFromFallen(survivingWinners, uniqueLosers, logs, () => nextId('log'));
   }
 
   // Immediately use newly looted bandages, ointment, antibiotics, or antipsychotics if needed
@@ -3336,7 +3399,7 @@ export function resolvePendingSpares(
     const hateSpare = getTeamHateSpareMultiplier(state, winningSurvivors, [loser]);
     const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
     const isLifeDebtRepayment = livingCount > 2 && lifeDebtRepayer !== null;
-    const spareProb =
+    const baseSpareProb =
       options?.disableSpares || livingCount <= 2
         ? 0
         : isLifeDebtRepayment
@@ -3349,9 +3412,20 @@ export function resolvePendingSpares(
           ) *
           hateSpare.multiplier *
           (loser.hasCapitolBounty ? 0.4 : 1);
+    const spareProb =
+      item.isStarTrekStunned &&
+      !options?.disableSpares &&
+      livingCount > 2 &&
+      avengingWidow === null &&
+      presentHater === null &&
+      hateSpare.multiplier >= 1
+        ? Math.min(0.95, Math.max(baseSpareProb, 0.9))
+        : baseSpareProb;
 
     const isBeggingForDeath = Boolean(
-      loser.pendingCriticalDeath && loser.pendingCriticalDeathIsSuicide
+      !item.isStarTrekStunned &&
+        loser.pendingCriticalDeath &&
+        loser.pendingCriticalDeathIsSuicide
     );
 
     if (rollChance(spareProb)) {
@@ -3540,17 +3614,27 @@ export function resolvePendingSpares(
                 ? `Remembering when ${loser.name} once spared ${getPronouns(decider).poss} life, ${decider.name} repays the life debt, spares ${loser.name}, and the two form a team.`
                 : `Remembering when ${loser.name} once spared ${getPronouns(decider).poss} life, ${decider.name} repays the life debt, spares ${loser.name}, and brings ${getPronouns(loser).obj} into ${decider.name}'s team (${winnerTeamNames}).`
               : winnerGroup.length === 1
+              ? item.isStarTrekStunned
+                ? pickRandom([
+                    `${decider.name} spares the stunned ${loser.name}, waiting for ${getPronouns(loser).obj} to come around before the two agree to form a team.`,
+                    `${decider.name} holsters ${getPronouns(decider).poss} weapon and revives the unconscious ${loser.name}, turning the non-lethal takedown into a new partnership.`,
+                  ])
+                : pickRandom([
+                    `${decider.name} spares the ${item.isMonsterTamerUnwounded ? 'defenseless' : 'wounded'} ${loser.name}, and the two agree to form a team.`,
+                    `${decider.name} lowers ${getPronouns(decider).poss} weapon to spare ${loser.name}, and they decide to band together.`,
+                    `Moved by ${loser.name}'s plea, ${decider.name} spares ${getPronouns(loser).obj} and offers an alliance.`,
+                    `${decider.name} helps the ${item.isMonsterTamerUnwounded ? 'defeated' : 'injured'} ${loser.name} back up, turning a bloody fight into a new partnership.`,
+                  ])
+              : item.isStarTrekStunned
               ? pickRandom([
-                  `${decider.name} spares the wounded ${loser.name}, and the two agree to form a team.`,
-                  `${decider.name} lowers ${getPronouns(decider).poss} weapon to spare ${loser.name}, and they decide to band together.`,
-                  `Moved by ${loser.name}'s plea, ${decider.name} spares ${getPronouns(loser).obj} and offers an alliance.`,
-                  `${decider.name} helps the injured ${loser.name} back up, turning a bloody fight into a new partnership.`,
+                  `${decider.name} spares the stunned ${loser.name}, and once ${getPronouns(loser).subj} ${v(loser, 'regains', 'regain')} consciousness, ${loser.name} agrees to join ${decider.name}'s team (${winnerTeamNames}).`,
+                  `Instead of finishing the unconscious ${loser.name} off, ${decider.name} revives ${getPronouns(loser).obj} and recruits ${getPronouns(loser).obj} into ${decider.name}'s alliance (${winnerTeamNames}).`,
                 ])
               : pickRandom([
-                  `${decider.name} spares the wounded ${loser.name}, and ${loser.name} agrees to join ${decider.name}'s team (${winnerTeamNames}).`,
+                  `${decider.name} spares the ${item.isMonsterTamerUnwounded ? 'defenseless' : 'wounded'} ${loser.name}, and ${loser.name} agrees to join ${decider.name}'s team (${winnerTeamNames}).`,
                   `${decider.name} grants ${loser.name} mercy on the condition that ${getPronouns(loser).subj} ${v(loser, 'joins', 'join')} ${decider.name}'s alliance (${winnerTeamNames}).`,
                   `Instead of finishing ${loser.name} off, ${decider.name} pulls ${getPronouns(loser).obj} into ${decider.name}'s team (${winnerTeamNames}).`,
-                  `${decider.name} spares ${loser.name}'s life, and the injured tribute pledges allegiance to ${decider.name}'s group (${winnerTeamNames}).`,
+                  `${decider.name} spares ${loser.name}'s life, and the ${item.isMonsterTamerUnwounded ? 'defeated' : 'injured'} tribute pledges allegiance to ${decider.name}'s group (${winnerTeamNames}).`,
                 ])) +
             betrayalTag +
             breakupSuffix,
@@ -3583,12 +3667,14 @@ export function resolvePendingSpares(
           setTributeLocation(loser, dest);
         }
         recordGoodDeed(decider, loser, state, 'sparing their life');
+        const loserAdj = item.isStarTrekStunned ? 'stunned' : item.isMonsterTamerUnwounded ? 'defenseless' : 'wounded';
+        const loserAdj2 = item.isStarTrekStunned ? 'unconscious' : item.isMonsterTamerUnwounded ? 'defeated' : 'injured';
         logs.push({
           id: nextId('log'),
           category: 'combat',
           text:
             spareHateRefusal && rollChance(isLifeDebtRepayment ? 0.75 : 0.5)
-              ? `${decider.name} spares the wounded ${loser.name} and offers to let ${getPronouns(loser).obj} join the team, but ${spareHateRefusal.hater.name} refuses because ${getPronouns(spareHateRefusal.hater).subj} ${v(spareHateRefusal.hater, 'hates', 'hate')} ${spareHateRefusal.hated.name}${spareHateRefusal.reasonSuffix}.`
+              ? `${decider.name} spares the ${loserAdj} ${loser.name} and offers to let ${getPronouns(loser).obj} join the team, but ${spareHateRefusal.hater.name} refuses because ${getPronouns(spareHateRefusal.hater).subj} ${v(spareHateRefusal.hater, 'hates', 'hate')} ${spareHateRefusal.hated.name}${spareHateRefusal.reasonSuffix}.`
               : isBeggingForDeath
               ? isLifeDebtRepayment
                 ? `Though ${loser.name} begs for death, ${decider.name} remembers the mercy ${loser.name} once showed ${getPronouns(decider).obj}, refuses to kill ${getPronouns(loser).obj}, and spares ${loser.name}.`
@@ -3599,18 +3685,24 @@ export function resolvePendingSpares(
                   ])
               : isLifeDebtRepayment
               ? pickRandom([
-                  `Remembering the mercy ${loser.name} once showed ${getPronouns(decider).obj}, ${decider.name} repays ${getPronouns(decider).poss} life debt and spares the wounded ${loser.name}.`,
+                  `Remembering the mercy ${loser.name} once showed ${getPronouns(decider).obj}, ${decider.name} repays ${getPronouns(decider).poss} life debt and spares the ${loserAdj} ${loser.name}.`,
                   `${decider.name} lowers ${getPronouns(decider).poss} weapon to repay the life debt ${getPronouns(decider).subj} ${v(decider, 'owes', 'owe')} ${loser.name}, sparing ${getPronouns(loser).obj}.`,
                 ])
               : state.finalEventOccurred
               ? pickRandom([
-                  `Showing mercy amid the final showdown, ${decider.name} spares the wounded ${loser.name} and steps back.`,
-                  `${decider.name} lowers ${getPronouns(decider).poss} weapon and refuses to finish off the injured ${loser.name}.`,
+                  `Showing mercy amid the final showdown, ${decider.name} spares the ${loserAdj} ${loser.name} and steps back.`,
+                  `${decider.name} lowers ${getPronouns(decider).poss} weapon and refuses to finish off the ${loserAdj2} ${loser.name}.`,
                   `${decider.name} chooses to spare the downed ${loser.name}, letting ${getPronouns(loser).obj} live for now.`,
                 ])
+              : item.isStarTrekStunned
+              ? pickRandom([
+                  `${decider.name} spares the unconscious ${loser.name} and moves on without shedding blood.`,
+                  `${decider.name} leaves the stunned ${loser.name} alive on the deck plates and withdraws.`,
+                  `Honoring Starfleet restraint, ${decider.name} refuses to strike the unconscious ${loser.name} and lets ${getPronouns(loser).obj} live.`,
+                ])
               : pickRandom([
-                  `${decider.name} chooses to spare the wounded ${loser.name}.`,
-                  `${decider.name} lowers ${getPronouns(decider).poss} weapon and lets the injured ${loser.name} limp away.`,
+                  `${decider.name} chooses to spare the ${loserAdj} ${loser.name}.`,
+                  `${decider.name} lowers ${getPronouns(decider).poss} weapon and lets the ${loserAdj2} ${loser.name} ${item.isMonsterTamerUnwounded ? 'slip' : 'limp'} away.`,
                   `Showing mercy, ${decider.name} spares ${loser.name} and tells ${getPronouns(loser).obj} to run.`,
                   `${decider.name} refuses to strike a downed opponent and lets ${loser.name} live.`,
                 ]),
@@ -3631,7 +3723,7 @@ export function resolvePendingSpares(
           loser.alive &&
           rollChance(decider.morality === 'good' ? 0.25 : 0.6)
         ) {
-          stealStrongestMonsterOnSpare(decider, loser, logs, () => nextId('log'), phaseLabel);
+          stealStrongestMonsterOnSpare(decider, loser, logs, () => nextId('log'), phaseLabel, state);
         }
       }
     } else {
@@ -3649,11 +3741,15 @@ export function resolvePendingSpares(
         : decider;
 
       const wep = WEAPONS[executioner.weaponId] || WEAPONS.fists;
+      const monCtx =
+        executioner.id === item.winner.id ? item.monsterFinishContext : undefined;
       const blow =
         state.config.arenaThemeId === 'monster_tamer' || executioner.biomeState?.partnerMonsterId
           ? {
-              message: generateMonsterExecutionMessage(executioner, loser),
-              causeOfDeath: `executed by ${executioner.name}'s ${getTributeMonsterContext(executioner).displayName} after ${getTributeMonsterContext(loser).displayName} fell`,
+              message: generateMonsterExecutionMessage(executioner, loser, monCtx),
+              causeOfDeath: monCtx
+                ? `executed by ${executioner.name}'s ${monCtx.attackerMonName} (${monCtx.moveName}) after ${monCtx.defenderMonName} fell`
+                : `executed by ${executioner.name}'s ${getTributeMonsterContext(executioner).displayName} after ${getTributeMonsterContext(loser).displayName} fell`,
             }
           : generateKillBlowMessage(executioner, loser, wep, {
               finalEventType: state.finalEventType,
@@ -3683,6 +3779,7 @@ export function resolvePendingSpares(
           ? teamHaterInfo
           : null;
 
+      const execAdj = item.isStarTrekStunned ? 'stunned' : item.isMonsterTamerUnwounded ? 'defenseless' : 'wounded';
       const mercilessIntro =
         executionerHateReason !== null
           ? isBeggingForDeath
@@ -3691,11 +3788,11 @@ export function resolvePendingSpares(
               : `Curled on the ground in despair, ${loser.name} begs for death, and ${executioner.name}—who hates ${loser.name}${executionerHateReason}—gladly fulfills ${getPronouns(loser).poss} request.`
             : teammateDownedForHater
             ? `After ${item.winner.name} downs ${loser.name}, ${executioner.name} steps forward and refuses to spare ${getPronouns(loser).obj}—hating ${loser.name}${executionerHateReason}, ${executioner.name} insists on finishing ${getPronouns(loser).obj} off ${getPronouns(executioner).refl}.`
-            : `${executioner.name} refuses to spare the wounded ${loser.name}, hating ${getPronouns(loser).obj}${executionerHateReason}, and moves in for the kill.`
+            : `${executioner.name} refuses to spare the ${execAdj} ${loser.name}, hating ${getPronouns(loser).obj}${executionerHateReason}, and moves in for the kill.`
           : absentAllyHater !== null
           ? isBeggingForDeath
             ? `Curled on the ground, ${loser.name} begs for death; knowing ${absentAllyHater.hater.name} hates ${loser.name}${absentAllyHater.reasonSuffix}, ${decider.name} refuses to spare ${getPronouns(loser).obj}${decider.id !== executioner.id ? ` and signals ${executioner.name} to grant ${getPronouns(loser).poss} wish` : ' and grants ' + getPronouns(loser).poss + ' wish'}.`
-            : `Knowing ${absentAllyHater.hater.name} hates ${loser.name}${absentAllyHater.reasonSuffix}, ${decider.name} refuses to spare the wounded ${loser.name}${decider.id !== executioner.id ? `, signaling ${executioner.name} to finish the job` : ''}.`
+            : `Knowing ${absentAllyHater.hater.name} hates ${loser.name}${absentAllyHater.reasonSuffix}, ${decider.name} refuses to spare the ${execAdj} ${loser.name}${decider.id !== executioner.id ? `, signaling ${executioner.name} to finish the job` : ''}.`
           : isBeggingForDeath
           ? decider.id !== executioner.id
             ? pickRandom([
@@ -3709,14 +3806,22 @@ export function resolvePendingSpares(
               ])
           : decider.id !== executioner.id
           ? pickRandom([
-              `${decider.name} refuses to spare the wounded ${loser.name}, signaling ${executioner.name} to finish the job.`,
+              `${decider.name} refuses to spare the ${execAdj} ${loser.name}, signaling ${executioner.name} to finish the job.`,
               `${decider.name} shows no mercy and nods to ${executioner.name} to finish ${loser.name} off.`,
             ])
+          : item.isStarTrekStunned
+          ? pickRandom([
+              `${executioner.name} shows no mercy to the unconscious ${loser.name}.`,
+              `Refusing to let the stunned ${loser.name} wake up as a future threat, ${executioner.name} moves in for the kill.`,
+              `${executioner.name} refuses to let the stunned ${loser.name} live and finishes ${getPronouns(loser).obj} off.`,
+            ])
           : pickRandom([
-              `${executioner.name} shows no mercy to the wounded ${loser.name}.`,
+              `${executioner.name} shows no mercy to the ${execAdj} ${loser.name}.`,
               `${executioner.name} ignores ${loser.name}'s pleas and moves in for the kill.`,
-              `Unmoved by ${loser.name}'s injuries, ${executioner.name} finishes ${getPronouns(loser).obj} off.`,
-              `${executioner.name} refuses to let the wounded ${loser.name} walk away alive.`,
+              item.isMonsterTamerUnwounded
+                ? `Unmoved by ${loser.name}'s helplessness, ${executioner.name} orders the kill.`
+                : `Unmoved by ${loser.name}'s injuries, ${executioner.name} finishes ${getPronouns(loser).obj} off.`,
+              `${executioner.name} refuses to let the ${execAdj} ${loser.name} walk away alive.`,
             ]);
       logs.push({
         id: nextId('log'),
@@ -3786,7 +3891,8 @@ function tryConsumeCombatEnergyShield(
   winner: TributeState,
   loser: TributeState,
   winnerWeapon: { id: string; name: string },
-  logs: LogEntry[]
+  logs: LogEntry[],
+  isInjuryPrevent = false
 ): boolean {
   // Halo Ring rule: Energy shields NEVER flare while a tribute is actively fighting inside a vehicle!
   // (They only flare on foot, or during a catastrophic vehicle explosion to prevent injury / downgrade death.)
@@ -3795,6 +3901,27 @@ function tryConsumeCombatEnergyShield(
     isTributeFightingInHaloVehicle(state, loser)
   ) {
     return false;
+  }
+  // Star Trek: Personal Forcefield Emitter shatters to prevent both wounding AND lethal combat strikes!
+  if (state.config.arenaThemeId === 'star_trek_enterprise') {
+    const wepLabel =
+      winnerWeapon.id === 'fists'
+        ? isInjuryPrevent
+          ? 'a fierce blow'
+          : 'a lethal strike'
+        : formatWeaponWithArticle(winnerWeapon.id);
+    if (
+      tryStarTrekForcefieldCombatSave(
+        winner,
+        loser,
+        wepLabel,
+        logs,
+        () => nextId('log'),
+        isInjuryPrevent
+      )
+    ) {
+      return true;
+    }
   }
   const hasMjolnir = loser.armorId === 'halo_mjolnir_plate';
   const bs = loser.biomeState ?? (hasMjolnir ? ensureHaloTributeState(loser) : undefined);
@@ -3816,12 +3943,18 @@ function tryConsumeCombatEnergyShield(
   const atkDesc = winnerVeh
     ? `the ${winnerVeh.name}`
     : winnerWeapon.id === 'fists'
-    ? 'a devastating blow'
+    ? isInjuryPrevent
+      ? 'a fierce blow'
+      : 'a devastating blow'
     : formatWeaponWithArticle(winnerWeapon.id);
   logs.push({
     id: nextId('log'),
     category: 'combat',
-    text: winnerVeh
+    text: isInjuryPrevent
+      ? winnerVeh
+        ? `ENERGY SHIELD FLARES! ${winnerLabel} clips ${loser.name} with fire from ${atkDesc}, but ${loser.name}'s ${shieldLabel} flares brilliantly and shatters to prevent any injury—the fight rages on!`
+        : `ENERGY SHIELD FLARES! ${winnerLabel} lands a wounding strike with ${atkDesc}, but ${loser.name}'s ${shieldLabel} flares brilliantly and shatters to prevent any injury—the fight rages on!`
+      : winnerVeh
       ? `ENERGY SHIELD FLARES! ${winnerLabel} lands a devastating blast from ${atkDesc}, but ${loser.name}'s ${shieldLabel} flares brilliantly and absorbs the hit, shattering into recharge—the fight rages on!`
       : `ENERGY SHIELD FLARES! ${winnerLabel} lands a lethal strike with ${atkDesc}, but ${loser.name}'s ${shieldLabel} flares brilliantly and absorbs the hit, shattering into recharge—the fight rages on!`,
     involvedIds: expandHaloVehicleInvolvedIds(state, [winner, loser]),
@@ -3916,46 +4049,17 @@ export function resolveOneOnOneExchange(
     );
     const winner = seq.winner;
     const loser = seq.loser;
-    const loserAllyPool = winner.id === tA.id ? allyPoolB : allyPoolA;
     const woundProb = getWoundProbability(seq.powerDiff);
-    const loserSurvivesWounded = woundProb > 0 && rollChance(woundProb * 0.75);
-    let loserActuallySurvivedWounded = loserSurvivesWounded;
+    const takesCollateralWound = woundProb > 0 && rollChance(woundProb * 0.75);
+    const finishContext = {
+      attackerMonName: seq.winningMonName,
+      attackerSpecies: seq.winningSpecies,
+      defenderMonName: seq.losingLastMonName,
+      moveName: seq.finishingMoveName,
+      attackElement: seq.finishingElement,
+    };
 
-    if (!loserSurvivesWounded) {
-      if (tryDynamicLethalSave(state, winner, loser, loserAllyPool, logs)) {
-        loserActuallySurvivedWounded = true;
-      } else if (
-        !trySelfSacrificeIntercept(
-          state,
-          winner,
-          loser,
-          loserAllyPool,
-          logs,
-          phaseLabel,
-          deadLosersCollector,
-          'combat'
-        )
-      ) {
-        const killText = generateMonsterTrainerKillMessage({
-          attackerMonName: seq.winningMonName,
-          attackerSpecies: seq.winningSpecies,
-          attackerOwner: winner.name,
-          defenderMonName: seq.losingLastMonName,
-          victim: loser,
-          moveName: seq.finishingMoveName,
-          attackElement: seq.finishingElement,
-        });
-        logs.push({
-          id: nextId('log'),
-          category: 'combat',
-          text: killText,
-          involvedIds: [winner.id, loser.id],
-        });
-        const causeOfDeath = `killed by ${winner.name}'s ${seq.winningMonName} (${seq.finishingMoveName}) after losing their last monster`;
-        killTribute(state, loser, causeOfDeath, phaseLabel, logs, winner.id);
-        deadLosersCollector.push(loser);
-      }
-    } else {
+    if (takesCollateralWound) {
       const bodyPart = chooseWoundBodyPart(loser);
       const wInfo = generateMonsterElementWoundMessage({
         attackerMonName: seq.winningMonName,
@@ -3995,14 +4099,147 @@ export function resolveOneOnOneExchange(
               ? [...state.teams[winner.teamId].memberIds]
               : [winner.id],
           weaponId: winner.weaponId,
+          monsterFinishContext: finishContext,
         });
       } else {
         deadLosersCollector.push(loser);
       }
+    } else {
+      // All of loser's monsters are defeated — give the victor the choice to spare or execute them!
+      logs.push({
+        id: nextId('log'),
+        category: 'combat',
+        text: `With ${loser.name}'s last standing monster (${seq.losingLastMonName}) knocked out by ${winner.name}'s ${seq.winningMonName}, ${loser.name} is left defenseless at ${winner.name}'s mercy!`,
+        involvedIds: [winner.id, loser.id],
+      });
+      pendingSpares.push({
+        loser,
+        winner,
+        winnerTeamIdAtFight: winner.teamId,
+        winnerPartyMemberIdsAtFight:
+          winner.teamId && state.teams[winner.teamId]
+            ? [...state.teams[winner.teamId].memberIds]
+            : [winner.id],
+        weaponId: winner.weaponId,
+        monsterFinishContext: finishContext,
+        isMonsterTamerUnwounded: true,
+      });
     }
 
     evaluateEvolvingTraitsAfterCombat(state, winner, loser, !loser.alive, logs);
-    return { winner, loser, loserSurvivedWounded: loserActuallySurvivedWounded };
+    return { winner, loser, loserSurvivedWounded: loser.alive };
+  }
+
+  if (
+    state.config.arenaThemeId === 'star_wars_tatooine' &&
+    tA.alive &&
+    tB.alive
+  ) {
+    runStarWarsPrePvpExchange(
+      state,
+      [tA],
+      [tB],
+      logs,
+      () => Math.random(),
+      () => nextId('log'),
+      (v, causeDesc) => {
+        const bp = chooseWoundBodyPart(v);
+        applyCriticalInjury(
+          state,
+          v,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: 'Force-arc plasma burn',
+            bodyPart: bp,
+            daysRemaining: getWoundDuration(v.initialStr),
+            causedByName: causeDesc,
+          },
+          logs,
+          phaseLabel,
+          undefined,
+          true
+        );
+      },
+      (v, causeDesc, atk) => {
+        killTribute(state, v, causeDesc, phaseLabel, logs, atk?.id);
+        deadLosersCollector.push(v);
+      }
+    );
+    if (!tA.alive || !tB.alive) {
+      const preWinner = tA.alive ? tA : tB;
+      const preLoser = tA.alive ? tB : tA;
+      if (!preLoser.alive && !deadLosersCollector.includes(preLoser)) {
+        deadLosersCollector.push(preLoser);
+      }
+      if (preWinner.alive) {
+        evaluateEvolvingTraitsAfterCombat(state, preWinner, preLoser, !preLoser.alive, logs);
+      }
+      return { winner: preWinner, loser: preLoser, loserSurvivedWounded: false };
+    }
+  }
+
+  if (
+    state.config.arenaThemeId === 'star_trek_enterprise' &&
+    tA.alive &&
+    tB.alive
+  ) {
+    let preStunPair: { winner: TributeState; loser: TributeState } | null = null;
+    runStarTrekPrePvpExchange(
+      state,
+      [tA],
+      [tB],
+      logs,
+      () => Math.random(),
+      () => nextId('log'),
+      (v, causeDesc) => {
+        const bp = chooseWoundBodyPart(v);
+        applyCriticalInjury(
+          state,
+          v,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: 'cloaked ambush slash',
+            bodyPart: bp,
+            daysRemaining: getWoundDuration(v.initialStr),
+            causedByName: causeDesc,
+          },
+          logs,
+          phaseLabel,
+          undefined,
+          true
+        );
+      },
+      (w, l) => {
+        preStunPair = { winner: w, loser: l };
+      }
+    );
+    if (preStunPair) {
+      const { winner: sw, loser: sl } = preStunPair as { winner: TributeState; loser: TributeState };
+      pendingSpares.push({
+        loser: sl,
+        winner: sw,
+        winnerTeamIdAtFight: sw.teamId,
+        winnerPartyMemberIdsAtFight:
+          sw.teamId && state.teams[sw.teamId] ? [...state.teams[sw.teamId].memberIds] : [sw.id],
+        weaponId: sw.weaponId,
+        isStarTrekStunned: true,
+      });
+      evaluateEvolvingTraitsAfterCombat(state, sw, sl, false, logs);
+      return { winner: sw, loser: sl, loserSurvivedWounded: true };
+    }
+    if (!tA.alive || !tB.alive) {
+      const preWinner = tA.alive ? tA : tB;
+      const preLoser = tA.alive ? tB : tA;
+      if (!preLoser.alive && !deadLosersCollector.includes(preLoser)) {
+        deadLosersCollector.push(preLoser);
+      }
+      if (preWinner.alive) {
+        evaluateEvolvingTraitsAfterCombat(state, preWinner, preLoser, !preLoser.alive, logs);
+      }
+      return { winner: preWinner, loser: preLoser, loserSurvivedWounded: false };
+    }
   }
 
   for (let exchangeRound = 0; exchangeRound < 4; exchangeRound++) {
@@ -4029,10 +4266,17 @@ export function resolveOneOnOneExchange(
     const loserSurvivesWounded = woundProb > 0 && rollChance(woundProb);
     const winnerWounded = woundProb > 0 && rollChance(woundProb);
 
+    // Energy shields shatter to prevent BOTH wounding/downing strikes AND lethal blows in the first place!
     if (
-      !loserSurvivesWounded &&
       exchangeRound < 3 &&
-      tryConsumeCombatEnergyShield(state, winner, loser, winnerWeapon, logs)
+      tryConsumeCombatEnergyShield(
+        state,
+        winner,
+        loser,
+        winnerWeapon,
+        logs,
+        loserSurvivesWounded
+      )
     ) {
       continue;
     }
@@ -4057,12 +4301,14 @@ export function resolveOneOnOneExchange(
     getActiveCombatStarWarsVehicle(state, loser) !== null;
 
   // Pre-build counter-wound info so it can be combined into the SAME message in logical order
-  // (Skip personal flesh counter-wounds when the winner is inside an armored Halo, Wasteland, or Star Wars vehicle!)
+  // (Skip personal flesh counter-wounds when the winner is inside an armored Halo, Wasteland, or Star Wars vehicle,
+  // or when the winner's Energy Shield shatters to prevent the counter-wound!)
   const counterWound =
     winnerWounded &&
     !winnerInActiveHaloVeh &&
     !winnerInActiveMadMaxVeh &&
-    !winnerInActiveStarWarsVeh
+    !winnerInActiveStarWarsVeh &&
+    !tryConsumeCombatEnergyShield(state, loser, winner, loserWeapon, logs, true)
       ? (() => {
           const bp = chooseWoundBodyPart(winner);
           const wInfo = generateWoundMessage(loser, winner, loserWeapon, bp, state.config.arenaThemeId);
@@ -4242,7 +4488,23 @@ export function resolveOneOnOneExchange(
       deadLosersCollector.push(loser);
     }
   } else if (!loserSurvivesWounded) {
-    if (tryDynamicLethalSave(state, winner, loser, loserAllyPool, logs)) {
+    if (
+      state.config.arenaThemeId === 'star_trek_enterprise' &&
+      tryStarTrekPhaserStun(state, winner, loser, winnerWeapon.id, logs, () => Math.random(), () => nextId('log'))
+    ) {
+      loserActuallySurvivedWounded = true;
+      pendingSpares.push({
+        loser,
+        winner,
+        winnerTeamIdAtFight: winner.teamId,
+        winnerPartyMemberIdsAtFight:
+          winner.teamId && state.teams[winner.teamId]
+            ? [...state.teams[winner.teamId].memberIds]
+            : [winner.id],
+        weaponId: winner.weaponId,
+        isStarTrekStunned: true,
+      });
+    } else if (tryDynamicLethalSave(state, winner, loser, loserAllyPool, logs)) {
       loserActuallySurvivedWounded = true;
     } else if (
       !trySelfSacrificeIntercept(
@@ -4448,6 +4710,54 @@ export function resolveOneOnOneExchange(
     }
   }
 
+  if (
+    winnerWounded &&
+    winnerInActiveStarWarsVeh &&
+    winnerSwVeh &&
+    winner.alive &&
+    !winnerSwVeh.instance.destroyed
+  ) {
+    const loserEntityLabel = loserInActiveStarWarsVeh
+      ? formatStarWarsCombatEntityName(state, loser)
+      : `${loser.name}'s ${loserWeapon.name}`;
+    applyStarWarsVehicleDamage(
+      state,
+      winnerSwVeh.instance,
+      1,
+      loser,
+      loserEntityLabel,
+      logs,
+      () => Math.random(),
+      () => nextId('log'),
+      (v, causeDesc) => {
+        const bp = chooseWoundBodyPart(v);
+        applyCriticalInjury(
+          state,
+          v,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: 'plasma shrapnel burn',
+            bodyPart: bp,
+            daysRemaining: getWoundDuration(v.initialStr),
+            causedByName: causeDesc,
+          },
+          logs,
+          phaseLabel,
+          undefined,
+          true
+        );
+        if (!v.alive) {
+          deadLosersCollector.push(v);
+        }
+      },
+      (v, causeDesc, atk) => {
+        killTribute(state, v, causeDesc, phaseLabel, logs, atk?.id ?? loser.id);
+        deadLosersCollector.push(v);
+      }
+    );
+  }
+
   // Dynamic drama combat aftermath: disarm/weapon break, surrender/hostage capture, and evolving traits
   maybeTriggerWeaponDisarmOrBreak(state, winner, loser, loser.alive, logs);
   if (loser.alive && winner.alive && phaseLabel !== 'The Bloodbath') {
@@ -4517,51 +4827,21 @@ export function resolveOutnumberedExchange(
     );
 
     const resolveDefeatedTamer = (
-      defeat: NonNullable<typeof outRes.defenderDefeatInfo>,
-      allyPoolForVictim?: TributeState[]
+      defeat: NonNullable<typeof outRes.defenderDefeatInfo>
     ) => {
       const { victim, killer, killerMonName, killerSpecies, victimLastMonName, moveName, element, powerDiff } = defeat;
       if (!victim.alive) return;
       const woundProb = getWoundProbability(powerDiff);
-      const survivesWounded = woundProb > 0 && rollChance(woundProb * 0.65);
+      const takesCollateralWound = woundProb > 0 && rollChance(woundProb * 0.65);
+      const finishContext = {
+        attackerMonName: killerMonName,
+        attackerSpecies: killerSpecies,
+        defenderMonName: victimLastMonName,
+        moveName,
+        attackElement: element,
+      };
 
-      if (!survivesWounded) {
-        if (tryDynamicLethalSave(state, killer, victim, allyPoolForVictim, logs)) {
-          return;
-        }
-        if (
-          trySelfSacrificeIntercept(
-            state,
-            killer,
-            victim,
-            allyPoolForVictim,
-            logs,
-            phaseLabel,
-            deadLosersCollector,
-            'combat'
-          )
-        ) {
-          return;
-        }
-        const killText = generateMonsterTrainerKillMessage({
-          attackerMonName: killerMonName,
-          attackerSpecies: killerSpecies,
-          attackerOwner: killer.name,
-          defenderMonName: victimLastMonName,
-          victim,
-          moveName,
-          attackElement: element,
-        });
-        logs.push({
-          id: nextId('log'),
-          category: 'combat',
-          text: killText,
-          involvedIds: [killer.id, victim.id],
-        });
-        const causeOfDeath = `killed by ${killer.name}'s ${killerMonName} (${moveName}) after losing their last monster`;
-        killTribute(state, victim, causeOfDeath, phaseLabel, logs, killer.id);
-        deadLosersCollector.push(victim);
-      } else {
+      if (takesCollateralWound) {
         const bodyPart = chooseWoundBodyPart(victim);
         const wInfo = generateMonsterElementWoundMessage({
           attackerMonName: killerMonName,
@@ -4601,19 +4881,40 @@ export function resolveOutnumberedExchange(
                 ? [...state.teams[killer.teamId].memberIds]
                 : [killer.id],
             weaponId: killer.weaponId,
+            monsterFinishContext: finishContext,
           });
         } else {
           deadLosersCollector.push(victim);
         }
+      } else {
+        // All of victim's monsters are defeated — give the victor(s) the choice to spare or execute them!
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: `With ${victim.name}'s last standing monster (${victimLastMonName}) knocked out by ${killer.name}'s ${killerMonName}, ${victim.name} is left defenseless at ${killer.name}'s mercy!`,
+          involvedIds: [killer.id, victim.id],
+        });
+        pendingSpares.push({
+          loser: victim,
+          winner: killer,
+          winnerTeamIdAtFight: killer.teamId,
+          winnerPartyMemberIdsAtFight:
+            killer.teamId && state.teams[killer.teamId]
+              ? [...state.teams[killer.teamId].memberIds]
+              : [killer.id],
+          weaponId: killer.weaponId,
+          monsterFinishContext: finishContext,
+          isMonsterTamerUnwounded: true,
+        });
       }
       evaluateEvolvingTraitsAfterCombat(state, killer, victim, !victim.alive, logs);
     };
 
     for (const majDef of outRes.defeatedMajority) {
-      resolveDefeatedTamer(majDef, outRes.survivingMajority);
+      resolveDefeatedTamer(majDef);
     }
     if (outRes.defenderDefeated && outRes.defenderDefeatInfo) {
-      resolveDefeatedTamer(outRes.defenderDefeatInfo, undefined);
+      resolveDefeatedTamer(outRes.defenderDefeatInfo);
     }
     return;
   }
@@ -4726,9 +5027,16 @@ export function resolveOutnumberedExchange(
     const loserSurvivesWounded = woundProb > 0 && rollChance(woundProb);
     const winnerWounded = woundProb > 0 && rollChance(woundProb);
 
+    // Energy shields shatter to prevent BOTH wounding/downing strikes AND lethal blows in the first place!
     if (
-      !loserSurvivesWounded &&
-      tryConsumeCombatEnergyShield(state, winner, loser, winnerWeapon, logs)
+      tryConsumeCombatEnergyShield(
+        state,
+        winner,
+        loser,
+        winnerWeapon,
+        logs,
+        loserSurvivesWounded
+      )
     ) {
       continue;
     }
@@ -4767,13 +5075,15 @@ export function resolveOutnumberedExchange(
         ? rawWoundedTarget
         : null;
 
-    const counterWound = woundedTarget
-      ? (() => {
-          const bp = chooseWoundBodyPart(woundedTarget);
-          const wInfo = generateWoundMessage(loser, woundedTarget, loserWeapon, bp, state.config.arenaThemeId);
-          return { target: woundedTarget, bodyPart: bp, wInfo };
-        })()
-      : null;
+    const counterWound =
+      woundedTarget &&
+      !tryConsumeCombatEnergyShield(state, loser, woundedTarget, loserWeapon, logs, true)
+        ? (() => {
+            const bp = chooseWoundBodyPart(woundedTarget);
+            const wInfo = generateWoundMessage(loser, woundedTarget, loserWeapon, bp, state.config.arenaThemeId);
+            return { target: woundedTarget, bodyPart: bp, wInfo };
+          })()
+        : null;
 
     const majNames = formatNameList(
       remainingMajority.map((m) => formatActiveCombatEntityName(state, m))
@@ -4972,6 +5282,22 @@ export function resolveOutnumberedExchange(
     } else if (!loserSurvivesWounded) {
       const loserAllies = attackerWins ? undefined : remainingMajority;
       if (
+        state.config.arenaThemeId === 'star_trek_enterprise' &&
+        tryStarTrekPhaserStun(state, winner, loser, winnerWeapon.id, logs, () => Math.random(), () => nextId('log'))
+      ) {
+        pendingSpares.push({
+          loser,
+          winner,
+          winnerTeamIdAtFight: winner.teamId,
+          winnerPartyMemberIdsAtFight:
+            winner.teamId && state.teams[winner.teamId]
+              ? [...state.teams[winner.teamId].memberIds]
+              : [winner.id],
+          weaponId: winner.weaponId,
+          isStarTrekStunned: true,
+        });
+        savedBySacrifice = true;
+      } else if (
         !trySelfSacrificeIntercept(
           state,
           winner,
@@ -6536,9 +6862,11 @@ export function resolveTeamVsTeamCombat(
   }
 
   // Pre-combat defection check for outnumbered neutral/evil non-leaders
+  let preCombatDefectionOccurred = false;
   if (!options?.skipDefection && !options?.fromTeammates) {
     const defection = tryPreCombatDefection(state, sideAWork, sideBWork, logs, phaseLabel);
     if (defection) {
+      preCombatDefectionOccurred = true;
       sideAWork = defection.newPartyA;
       sideBWork = defection.newPartyB;
       if (defection.failedDefectors.length > 0) {
@@ -6672,6 +7000,9 @@ export function resolveTeamVsTeamCombat(
           });
           resolveTeamVsTeamCombat(state, [duelRivalA], [duelRivalB], logs, phaseLabel, {
             ...options,
+            initialEncounterCounts: undefined,
+            extraInitialCountA: 0,
+            extraInitialCountB: 0,
             skipDefection: true,
             skipRivalDuel: true,
             skipVendettaAnnounce: true,
@@ -6689,6 +7020,9 @@ export function resolveTeamVsTeamCombat(
           if (aliveRestA.length > 0 && aliveRestB.length > 0) {
             resolveTeamVsTeamCombat(state, restA, restB, logs, phaseLabel, {
               ...options,
+              initialEncounterCounts: undefined,
+              extraInitialCountA: 0,
+              extraInitialCountB: 0,
               skipDefection: true,
               skipRivalDuel: true,
               skipVendettaAnnounce: true,
@@ -6715,6 +7049,9 @@ export function resolveTeamVsTeamCombat(
           });
           resolveTeamVsTeamCombat(state, [teamedRival], [soloRival], logs, phaseLabel, {
             ...options,
+            initialEncounterCounts: undefined,
+            extraInitialCountA: 0,
+            extraInitialCountB: 0,
             skipDefection: true,
             skipRivalDuel: true,
             skipVendettaAnnounce: true,
@@ -6852,6 +7189,43 @@ export function resolveTeamVsTeamCombat(
     if (activeA.length === 0 || activeB.length === 0 || state.gameOver) {
       return;
     }
+  } else if (
+    state.config.arenaThemeId === 'star_trek_enterprise' &&
+    activeA.length > 0 &&
+    activeB.length > 0
+  ) {
+    runStarTrekPrePvpExchange(
+      state,
+      activeA,
+      activeB,
+      logs,
+      () => Math.random(),
+      () => nextId('log'),
+      (v, causeDesc) => {
+        const bp = chooseWoundBodyPart(v);
+        applyCriticalInjury(
+          state,
+          v,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: 'cloaked ambush slash',
+            bodyPart: bp,
+            daysRemaining: getWoundDuration(v.initialStr),
+            causedByName: causeDesc,
+          },
+          logs,
+          phaseLabel
+        );
+      }
+    );
+    sideAWork = sideAWork.filter((m) => m.alive);
+    sideBWork = sideBWork.filter((m) => m.alive);
+    activeA = sideAWork.filter((t) => t.alive && !isWoundedDown(t));
+    activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
+    if (activeA.length === 0 || activeB.length === 0 || state.gameOver) {
+      return;
+    }
   }
 
   const buildTeamRoundMatchups = (
@@ -6939,10 +7313,10 @@ export function resolveTeamVsTeamCombat(
   };
 
   const effectiveInitialA =
-    options?.initialEncounterCounts?.a ??
+    (!preCombatDefectionOccurred ? options?.initialEncounterCounts?.a : undefined) ??
     initialCountA + (options?.extraInitialCountA ?? 0);
   const effectiveInitialB =
-    options?.initialEncounterCounts?.b ??
+    (!preCombatDefectionOccurred ? options?.initialEncounterCounts?.b : undefined) ??
     initialCountB + (options?.extraInitialCountB ?? 0);
 
   let endedByMerge = false;
@@ -10170,16 +10544,16 @@ export function preRollRandomEncounter(
       return { occurred: false, isGood: false };
     }
     const mtRoll = Math.random();
-    if (mtRoll < 0.78) {
+    if (mtRoll < 0.835) {
       return { occurred: true, isGood: false, kind: 'monster_wild' };
     }
-    if (mtRoll < 0.805) {
+    if (mtRoll < 0.875) {
       return { occurred: true, isGood: false, kind: 'monster_rocketeer' };
     }
-    if (mtRoll < 0.92) {
+    if (mtRoll < 0.908) {
       return { occurred: true, isGood: false, kind: 'monster_gym' };
     }
-    // Remaining ~8% falls through to classic supply/camp encounters so tributes still find springs/berries/drops
+    // Remaining ~9.2% falls through to classic supply/camp encounters so tributes still find springs/berries/drops
   } else if (theme.id === 'halo_ring') {
     if (state.config.randomEncounterChance <= 0) {
       return { occurred: false, isGood: false };
@@ -12094,6 +12468,7 @@ function attemptSoloCampSkimming(
     const candidates = livingDefenders
       .filter(
         (m) =>
+          m.weaponId !== 'sw_darksaber' &&
           (WEAPONS[m.weaponId]?.tier ?? 0) > thiefWepTier &&
           canUseWeapon(thief, m.weaponId)
       )
@@ -13325,15 +13700,24 @@ export function resolveRandomEncounterForParty(
       killTribute(state, victim, cause, phaseLabel, logs, killerId ?? undefined);
     };
     if (preRoll.kind === 'monster_gym') {
+      // Gym Wardens are strictly 1v1 solo challenges — teammates are NOT allowed to help!
       const gymTriggered = runGymLeaderEncounter(state, actor, logs, () => nextId('log'), killCb);
       if (!gymTriggered) {
-        // Already beat this sector's Gym Leader -> fall back to a wild monster encounter!
-        runWildMonsterEncounter(state, actor, logs, () => nextId('log'), killCb);
+        // Already beat this sector's Gym Leader -> fall back to a team-assisted wild monster encounter!
+        runWildMonsterEncounter(state, actor, logs, () => nextId('log'), killCb, activeParty);
       }
     } else if (preRoll.kind === 'monster_rocketeer') {
-      runRocketeerEncounter(state, actor, logs, () => nextId('log'), killCb);
+      runRocketeerEncounter(state, actor, logs, () => nextId('log'), killCb, activeParty);
     } else {
-      runWildMonsterEncounter(state, actor, logs, () => nextId('log'), killCb);
+      runWildMonsterEncounter(state, actor, logs, () => nextId('log'), killCb, activeParty);
+    }
+    // If any teammate fell during a Gym Warden duel or monster mutiny, let surviving teammates recover their gear, monsters & orbs!
+    const fallenAllies = activeParty.filter((m) => !m.alive);
+    const livingAllies = activeParty.filter((m) => m.alive);
+    if (fallenAllies.length > 0 && livingAllies.length > 0) {
+      lootDefeatedLosers(state, livingAllies, fallenAllies, logs, phaseLabel, {
+        fromTeammates: true,
+      });
     }
     return { skipFoodHunting, forcedMutualSpot, hasTrackerJackers, avoidTargetIds };
   }
@@ -15935,9 +16319,24 @@ export function resolveTributeEncounterForParty(
         ? `FLOODLIGHT EXPOSURE: Glaring substation floodlights sweep across the ruins, exposing ${spotActorNames} and ${spotFoundNames} to each other at the exact same moment!`
         : `FLOODLIGHT EXPOSURE: Restored substation floodlights cast stark shadows across the ruins, revealing ${spotActorNames} and ${spotFoundNames} to each other simultaneously!`;
     } else if (forcedMutualSpot) {
-      spotText = eitherMultiSpot
-        ? `Drawn by the commotion of the jabber jays, ${spotActorNames} ${pv(activeLivingParty, 'runs', 'run')} into ${spotFoundNames}—both sides spot each other at the same time!`
-        : `Drawn by the commotion of the jabber jays, ${spotActorNames} and ${spotFoundNames} spot each other at the same time!`;
+      if (options.forcedMutualSpot) {
+        const curBiomeId = state.config.arenaThemeId;
+        const commotionLead =
+          curBiomeId === 'desert'
+            ? 'Drawn by the commotion across the scorching flats'
+            : curBiomeId === 'jungle'
+            ? 'Drawn by the commotion beneath the canopy'
+            : curBiomeId === 'ruins'
+            ? 'Drawn by the commotion echoing through the ruins'
+            : `Drawn by the commotion of the ${getArenaTheme(curBiomeId).hazards.jabberJaysName || 'jabber jays'}`;
+        spotText = eitherMultiSpot
+          ? `${commotionLead}, ${spotActorNames} ${pv(activeLivingParty, 'runs', 'run')} into ${spotFoundNames}—both sides spot each other at the same time!`
+          : `${commotionLead}, ${spotActorNames} and ${spotFoundNames} spot each other at the same time!`;
+      } else {
+        spotText = eitherMultiSpot
+          ? `Giving away their positions in the harsh terrain, ${spotActorNames} ${pv(activeLivingParty, 'runs', 'run')} into ${spotFoundNames}—both sides spot each other at the same time!`
+          : `Giving away their positions in the harsh terrain, ${spotActorNames} and ${spotFoundNames} spot each other at the same time!`;
+      }
     } else if (mutteringInAny.length > 0) {
       spotText = eitherMultiSpot
         ? `After hearing ${formatTributeNames(mutteringInAny)} muttering aloud nearby, ${spotActorNames} ${pv(activeLivingParty, 'crosses', 'cross')} paths with ${spotFoundNames}—both sides spot each other at the same time!`

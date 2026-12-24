@@ -430,7 +430,7 @@ import elvenFinWildHuntStagsImg from '../../assets/images/elven_fin_wild_hunt_st
 import elvenFinMoonOwlsImg from '../../assets/images/elven_fin_moon_owls_1798119751275.jpg';
 import elvenFinEnchantedDelugeImg from '../../assets/images/elven_fin_enchanted_deluge_1798119749965.jpg';
 
-// Biome #30: Sun-Temple of Quetzalcoatl (Mesoamerica) (9 / 14 — Locations 4/4, Events 5/6)
+// Biome #30: Sun-Temple of Quetzalcoatl (Mesoamerica) (14 / 14 — Locations 4/4, Events 6/6, Finals 4/4 — COMPLETE)
 import mesoSunTempleImg from '../../assets/images/meso_sun_temple_1798119749129.jpg';
 import mesoJaguarJungleImg from '../../assets/images/meso_jaguar_jungle_1798119751997.jpg';
 import mesoBallcourtImg from '../../assets/images/meso_ballcourt_1798119754155.jpg';
@@ -440,6 +440,38 @@ import mesoEvJaguarStalkImg from '../../assets/images/meso_ev_jaguar_stalk_17981
 import mesoEvSolarEclipseBeamImg from '../../assets/images/meso_ev_solar_eclipse_beam_1798120067144.jpg';
 import mesoEvObsidianBallStormImg from '../../assets/images/meso_ev_obsidian_ball_storm_1798120068483.jpg';
 import mesoEvCenoteMonsoonImg from '../../assets/images/meso_ev_cenote_monsoon_1798120069235.jpg';
+import mesoEvCaimanCenoteImg from '../../assets/images/meso_ev_caiman_cenote_1798121473493.jpg';
+import mesoFinSunEclipseFireImg from '../../assets/images/meso_fin_sun_eclipse_fire_1798121459102.jpg';
+import mesoFinJaguarWarriorsImg from '../../assets/images/meso_fin_jaguar_warriors_1798121460583.jpg';
+import mesoFinCamazotzBatsImg from '../../assets/images/meso_fin_camazotz_bats_1798121461251.jpg';
+import mesoFinTlalocDelugeImg from '../../assets/images/meso_fin_tlaloc_deluge_1798121460772.jpg';
+
+// Biome #31: Eldritch Harbor of Innsmouth (Lovecraft) (13 / 14 — Locations 4/4, Events 6/6, Finals 3/4)
+import lovecraftLighthouseSpireImg from '../../assets/images/lovecraft_lighthouse_spire_1798121463022.jpg';
+import lovecraftShoggothPinesImg from '../../assets/images/lovecraft_shoggoth_pines_1798122492071.jpg';
+import lovecraftInnsmouthDocksImg from '../../assets/images/lovecraft_innsmouth_docks_1798122494014.jpg';
+import lovecraftDevilsReefImg from '../../assets/images/lovecraft_devils_reef_1798122494193.jpg';
+import lovecraftEvColorSpaceImg from '../../assets/images/lovecraft_ev_color_space_1798122497045.jpg';
+import lovecraftEvDarkYoungImg from '../../assets/images/lovecraft_ev_dark_young_1798122496425.jpg';
+import lovecraftEvWharfWarpImg from '../../assets/images/lovecraft_ev_wharf_warp_1798122497354.jpg';
+import lovecraftEvInnsmouthMobImg from '../../assets/images/lovecraft_ev_innsmouth_mob_1798124583888.jpg';
+import lovecraftEvRlyehRisingImg from '../../assets/images/lovecraft_ev_rlyeh_rising_1798124585002.jpg';
+import lovecraftEvEldritchBeaconImg from '../../assets/images/lovecraft_ev_eldritch_beacon_1798124585596.jpg';
+import lovecraftFinCthulhuAwakeningImg from '../../assets/images/lovecraft_fin_cthulhu_awakening_1798124586620.jpg';
+import lovecraftFinNightgauntsImg from '../../assets/images/lovecraft_fin_nightgaunts_1798124587752.jpg';
+import lovecraftFinShoggothRingImg from '../../assets/images/lovecraft_fin_shoggoth_ring_1798124587374.jpg';
+import lovecraftFinBlackAbyssTideImg from '../../assets/images/lovecraft_fin_black_abyss_tide_1798125910905.jpg';
+import wildWestSaloonSquareImg from '../../assets/images/wild_west_saloon_square_1798125910028.jpg';
+import wildWestRattlesnakeGulchImg from '../../assets/images/wild_west_rattlesnake_gulch_1798125911169.jpg';
+import wildWestRailroadFlatsImg from '../../assets/images/wild_west_railroad_flats_1798125913012.jpg';
+import wildWestSilverCreekImg from '../../assets/images/wild_west_silver_creek_1798125912460.jpg';
+import wildWestEvRunawayLocomotiveImg from '../../assets/images/wild_west_ev_runaway_locomotive_1798125914286.jpg';
+import wildWestEvBisonStampedeImg from '../../assets/images/wild_west_ev_bison_stampede_1798127338187.jpg';
+import wildWestEvDynamiteRockslideImg from '../../assets/images/wild_west_ev_dynamite_rockslide_1798127339317.jpg';
+import wildWestEvTumbleweedFirestormImg from '../../assets/images/wild_west_ev_tumbleweed_firestorm_1798127338811.jpg';
+import wildWestEvCanyonFlashFloodImg from '../../assets/images/wild_west_ev_canyon_flash_flood_1798127340731.jpg';
+import wildWestEvTrestleCollapseImg from '../../assets/images/wild_west_ev_trestle_collapse_1798127340300.jpg';
+import wildWestFinHighNoonBlazeImg from '../../assets/images/wild_west_fin_high_noon_blaze_1798127341329.jpg';
 
 // Future Victory Banner Art Direction — Arctic Horror Station (arctic_station):
 // - Solo Human Victor: lone survivor standing in the blowing snow
@@ -882,7 +914,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_elven_forest_fin_moon_owls: { src: elvenFinMoonOwlsImg },
   mb_elven_forest_fin_enchanted_deluge: { src: elvenFinEnchantedDelugeImg },
 
-  // Sun-Temple of Quetzalcoatl (Mesoamerica) — Locations (4/4), Arena Events (5/6)
+  // Sun-Temple of Quetzalcoatl (Mesoamerica) — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
   mb_mesoamerica_sun_temple: { src: mesoSunTempleImg, nightVeilClass: 'bg-[#121008]/50' },
   mb_mesoamerica_jaguar_jungle: { src: mesoJaguarJungleImg, nightVeilClass: 'bg-[#08150C]/54' },
   mb_mesoamerica_ballcourt: { src: mesoBallcourtImg, nightVeilClass: 'bg-[#140F08]/50' },
@@ -892,4 +924,38 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_mesoamerica_ev_solar_eclipse_beam: { src: mesoEvSolarEclipseBeamImg },
   mb_mesoamerica_ev_obsidian_ball_storm: { src: mesoEvObsidianBallStormImg },
   mb_mesoamerica_ev_cenote_monsoon: { src: mesoEvCenoteMonsoonImg },
+  mb_mesoamerica_ev_caiman_cenote: { src: mesoEvCaimanCenoteImg },
+  mb_mesoamerica_fin_sun_eclipse_fire: { src: mesoFinSunEclipseFireImg },
+  mb_mesoamerica_fin_jaguar_warriors: { src: mesoFinJaguarWarriorsImg },
+  mb_mesoamerica_fin_camazotz_bats: { src: mesoFinCamazotzBatsImg },
+  mb_mesoamerica_fin_tlaloc_deluge: { src: mesoFinTlalocDelugeImg },
+
+  // Eldritch Harbor of Innsmouth (Lovecraft) — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE
+  mb_lovecraft_lighthouse: { src: lovecraftLighthouseSpireImg, nightVeilClass: 'bg-[#041214]/48' },
+  mb_lovecraft_shoggoth_pines: { src: lovecraftShoggothPinesImg, nightVeilClass: 'bg-[#041214]/48' },
+  mb_lovecraft_innsmouth_docks: { src: lovecraftInnsmouthDocksImg, nightVeilClass: 'bg-[#041214]/48' },
+  mb_lovecraft_devils_reef: { src: lovecraftDevilsReefImg, nightVeilClass: 'bg-[#041214]/48' },
+  mb_lovecraft_ev_color_out_of_space: { src: lovecraftEvColorSpaceImg },
+  mb_lovecraft_ev_dark_young_hunt: { src: lovecraftEvDarkYoungImg },
+  mb_lovecraft_ev_non_euclidean_shift: { src: lovecraftEvWharfWarpImg },
+  mb_lovecraft_ev_innsmouth_mob: { src: lovecraftEvInnsmouthMobImg },
+  mb_lovecraft_ev_rlyeh_rising: { src: lovecraftEvRlyehRisingImg },
+  mb_lovecraft_ev_eldritch_beacon: { src: lovecraftEvEldritchBeaconImg },
+  mb_lovecraft_fin_cthulhu_awakening: { src: lovecraftFinCthulhuAwakeningImg },
+  mb_lovecraft_fin_nightgaunts: { src: lovecraftFinNightgauntsImg },
+  mb_lovecraft_fin_shoggoth_ring: { src: lovecraftFinShoggothRingImg },
+  mb_lovecraft_fin_black_abyss_tide: { src: lovecraftFinBlackAbyssTideImg },
+
+  // Red-Rock Frontier Badlands (Wild West) — Locations (4/4), Events (6/6 COMPLETE), Finals (1/4)
+  mb_wild_west_saloon_square: { src: wildWestSaloonSquareImg, nightVeilClass: 'bg-[#140A08]/48' },
+  mb_wild_west_rattlesnake_gulch: { src: wildWestRattlesnakeGulchImg, nightVeilClass: 'bg-[#140A08]/48' },
+  mb_wild_west_railroad_flats: { src: wildWestRailroadFlatsImg, nightVeilClass: 'bg-[#140A08]/48' },
+  mb_wild_west_silver_creek: { src: wildWestSilverCreekImg, nightVeilClass: 'bg-[#140A08]/48' },
+  mb_wild_west_ev_runaway_locomotive: { src: wildWestEvRunawayLocomotiveImg },
+  mb_wild_west_ev_bison_stampede: { src: wildWestEvBisonStampedeImg },
+  mb_wild_west_ev_dynamite_rockslide: { src: wildWestEvDynamiteRockslideImg },
+  mb_wild_west_ev_tumbleweed_firestorm: { src: wildWestEvTumbleweedFirestormImg },
+  mb_wild_west_ev_canyon_flash_flood: { src: wildWestEvCanyonFlashFloodImg },
+  mb_wild_west_ev_trestle_collapse: { src: wildWestEvTrestleCollapseImg },
+  mb_wild_west_fin_high_noon_blaze: { src: wildWestFinHighNoonBlazeImg },
 };

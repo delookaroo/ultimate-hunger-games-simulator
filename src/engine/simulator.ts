@@ -5691,6 +5691,48 @@ function handleDayCrafting(
       continue;
     }
 
+    // Star Trek (U.S.S. Enterprise): salvage Starfleet armory gear instead of primitive rocks & wooden spears/bows!
+    if (state.config.arenaThemeId === 'star_trek_enterprise') {
+      if (!bareKnuckle && curTier <= 2 && rollChance(t.weaponId === 'fists' ? 0.72 : 0.32)) {
+        const prefersStr =
+          t.combatStatPreference === 'strength' ||
+          (t.combatStatPreference === 'either' && t.str > t.dex);
+        const stPool = prefersStr
+          ? t.int >= 3
+            ? ['st_batleth', 'st_lirpa', 'st_kartakin']
+            : ['st_lirpa', 'st_mekleth']
+          : t.int >= 3
+          ? ['st_phaser_rifle', 'st_hand_phaser', 'st_klingon_disruptor', 'st_ahnwoon']
+          : ['st_hand_phaser', 'st_mekleth', 'st_ahnwoon'];
+        const pickedWep = pickRandom(stPool);
+        if (WEAPONS[pickedWep] && (WEAPONS[pickedWep].tier > curTier || t.weaponId === 'fists')) {
+          t.weaponId = pickedWep;
+          t.weaponPoisoned = false;
+          t.craftedWeaponToday = true;
+          craftedIds.add(t.id);
+          logs.push({
+            id: nextId('log'),
+            category: 'supply',
+            text: `${t.name} unlocks a Starfleet security locker and arms ${getPronouns(t).refl} with ${formatWeaponWithArticle(pickedWep)}.`,
+            involvedIds: [t.id],
+          });
+          continue;
+        }
+      }
+      if (!bareKnuckle && t.armorId === 'none' && t.int >= 2 && rollChance(0.28)) {
+        t.armorId = 'st_starfleet_vest';
+        craftedIds.add(t.id);
+        logs.push({
+          id: nextId('log'),
+          category: 'supply',
+          text: `${t.name} pulls a Starfleet Tactical Field Suit from an emergency deck locker and straps it on.`,
+          involvedIds: [t.id],
+        });
+        continue;
+      }
+      continue;
+    }
+
     // Int >= 1 free rock if strength-preferred (or either) and fists
     if (
       !bareKnuckle &&

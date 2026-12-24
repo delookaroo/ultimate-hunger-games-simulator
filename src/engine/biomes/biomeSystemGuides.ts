@@ -137,13 +137,15 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   star_trek_enterprise: {
-    systemTitle: 'Redshirt Mortality Curse & Borg Collective Assimilation',
+    systemTitle: 'Starfleet Divisions, Borg Collective, Starship Systems & Alpha Quadrant Wildcards',
     summary:
-      'Low-ranking crew suffer the infamous Redshirt away-mission curse while the Borg threaten to assimilate fallen or cornered survivors.',
+      'Every tribute serves in a Starfleet Division aboard a Red-Alert Galaxy-class starship facing adapting Borg drones, safety-off Holodecks, cloaked Tal Shiar saboteurs, Klingon boarding parties, and the Q Continuum.',
     mechanics: [
-      'Assigned Redshirts face heightened lethal danger during shipboard anomalies and away-team hazards.',
-      'Borg drones can assimilate tributes instead of merely killing them—turning assimilated survivors into relentless hive threats with reinforced resilience.',
-      'Starfleet phasers, bat’leths, and tricorder tactics anchor combat across the starship decks.',
+      'Starfleet Uniform Divisions & Redshirt Curse: Every tribute starts in Command (Gold — alliance persuasion & squad morale), Sciences/Medical (Blue — faster wound/infection healing, starter Tricorders/Hyposprays & Borg de-assimilation bonus), or Operations/Security (Red — phaser accuracy, engineering/remodulator crafting, and classic Redshirt away-team vulnerability).',
+      'Borg Adaptive Shielding, Locutus & De-Assimilation: After taking phaser hits, the Borg Collective adapts to standard energy weapons—forcing survivors to jury-rig Frequency Remodulators or fight with melee weapons (Bat’leth, Mek’leth, Lirpa, Ahn-woon, Kar’takin, or salvaged Tier 5 Borg Assimilation Arm). Mid-game a Borg Cube deploys Locutus, while Tricorder-armed officers can sever recently assimilated drones back from the Collective.',
+      'Expanded Arsenal, Phaser Stun & Tactical Gear: Wield Compression Phasers, Hand Phasers (with non-lethal Heavy Stun for good/neutral officers), Klingon Bat’leths/Mek’leths/Disruptors, Romulan Plasma Disruptors, Vulcan Lirpas/Ahn-woons, and Jem’Hadar Kar’takin Polearms. Scavenge or loot Personal Cloaking Devices (countered by Tricorders), Medical Hyposprays, Personal Forcefield Emitters (shattering to prevent wounds/lethal blows), and Transporter Beacons.',
+      'Interactive Starship Systems: Use Sickbay EMH and Food Replicators when ship power is stable—until Red Alert Warp Core Power Drains knock them offline. Trigger emergency Site-to-Site Transporter beam-outs (with rare pattern-buffer glitches), crawl through Jefferies Tubes during Turbolift Lockouts, survive Deck 11 safety-off Holodeck programs (Moriarty, Klingon Calisthenics, Wild West, Borg Drill), and visit Ten Forward for Synthale or contraband Romulan Ale.',
+      'Iconic Factions & Wildcards: Face Q Continuum Trials (weapon swaps, deck teleports, and moral judgment), 1v1 Klingon Boarding Party Honor Duels, cloaked Tal Shiar Romulan Saboteurs, rapidly multiplying Tribble Infestations, and Vulcan Nerve Pinches & Mind Melds.',
     ],
   },
   halo_ring: {

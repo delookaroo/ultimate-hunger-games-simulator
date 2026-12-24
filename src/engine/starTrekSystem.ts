@@ -1,0 +1,1786 @@
+import {
+  ARMORS,
+  ArenaBiomeSystemState,
+  BiomeMapEntity,
+  BiomeMapOverlayState,
+  BiomeSectorOverlay,
+  BiomeTributeState,
+  EngineState,
+  LocationId,
+  LogEntry,
+  PageKind,
+  TributeState,
+  WEAPONS,
+} from './types';
+import { getArenaTheme } from './arenaThemes';
+import { getPronouns } from './weaponsAndText';
+import { isCriticallyIncapacitated } from './injuriesAndNeeds';
+
+export type StarTrekDivision = 'command' | 'sciences' | 'operations';
+
+const ALL_DECKS: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
+
+export const STAR_TREK_PHASER_IDS = new Set(['st_hand_phaser', 'st_phaser_rifle']);
+export const STAR_TREK_ENERGY_WEAPON_IDS = new Set([
+  'st_hand_phaser',
+  'st_phaser_rifle',
+  'st_klingon_disruptor',
+  'st_romulan_disruptor',
+]);
+export const STAR_TREK_MELEE_WEAPON_IDS = new Set([
+  'st_batleth',
+  'st_mekleth',
+  'st_lirpa',
+  'st_ahnwoon',
+  'st_kartakin',
+  'st_borg_arm',
+]);
+export const STAR_TREK_KLINGON_WEAPON_IDS = new Set([
+  'st_batleth',
+  'st_mekleth',
+  'st_klingon_disruptor',
+]);
+export const STAR_TREK_VULCAN_WEAPON_IDS = new Set(['st_lirpa', 'st_ahnwoon']);
+
+export function ensureStarTrekSys(state: EngineState): ArenaBiomeSystemState {
+  if (!state.biomeSystemState) {
+    state.biomeSystemState = { initialized: true };
+  }
+  return state.biomeSystemState;
+}
+
+export function ensureStarTrekTribute(t: TributeState): BiomeTributeState {
+  if (!t.biomeState) t.biomeState = {};
+  return t.biomeState;
+}
+
+export function isStarTrekPhaserWeapon(weaponId: string): boolean {
+  return STAR_TREK_PHASER_IDS.has(weaponId);
+}
+
+export function isStarTrekEnergyWeapon(weaponId: string): boolean {
+  return STAR_TREK_ENERGY_WEAPON_IDS.has(weaponId);
+}
+
+export function isStarTrekMeleeWeapon(weaponId: string): boolean {
+  return STAR_TREK_MELEE_WEAPON_IDS.has(weaponId);
+}
+
+export function hasStarTrekRemodulator(t: TributeState): boolean {
+  return Boolean(
+    t.biomeState?.stHasRemodulator ||
+      t.biomeCraftedItemName === 'Personal Frequency Remodulator'
+  );
+}
+
+export function hasKlingonGear(t: TributeState): boolean {
+  return (
+    STAR_TREK_KLINGON_WEAPON_IDS.has(t.weaponId) ||
+    t.armorId === 'st_klingon_mail' ||
+    (t.biomeState?.stKlingonHonor ?? 0) > 0
+  );
+}
+
+export function getStarTrekDivisionLabel(div?: StarTrekDivision): string {
+  if (div === 'command') return 'Command (Gold)';
+  if (div === 'sciences') return 'Sciences (Blue)';
+  if (div === 'operations') return 'Operations (Red)';
+  return 'Starfleet Crew';
+}
+
+function locLabel(state: EngineState, loc: LocationId): string {
+  const theme = getArenaTheme(state.config.arenaThemeId);
+  return theme.locationLabels[loc] ?? loc;
+}
+
+function pick<T>(arr: T[], rng: () => number): T {
+  return arr[Math.floor(rng() * arr.length)];
+}
+
+function getLiving(state: EngineState): TributeState[] {
+  return state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t): t is TributeState => Boolean(t && t.alive));
+}
+
+function getWeaponScoreForTribute(t: TributeState, weaponId: string): number {
+  const w = WEAPONS[weaponId];
+  if (!w) return 0;
+  const statVal =
+    w.statType === 'strength'
+      ? t.str
+      : w.statType === 'dex'
+      ? t.dex
+      : Math.max(t.str, t.dex);
+  return w.tier * 2 + statVal;
+}
+
+export function maybeEquipBetterStarTrekWeapon(
+  t: TributeState,
+  newWeaponId: string
+): boolean {
+  if (!WEAPONS[newWeaponId]) return false;
+  if (t.weaponId === newWeaponId) return false;
+  if (t.weaponId === 'fists') {
+    t.weaponId = newWeaponId;
+    return true;
+  }
+  const curScore = getWeaponScoreForTribute(t, t.weaponId);
+  const nextScore = getWeaponScoreForTribute(t, newWeaponId);
+  if (nextScore > curScore || (WEAPONS[newWeaponId].tier > (WEAPONS[t.weaponId]?.tier ?? 0))) {
+    t.weaponId = newWeaponId;
+    return true;
+  }
+  return false;
+}
+
+export function maybeEquipBetterStarTrekArmor(
+  t: TributeState,
+  newArmorId: string
+): boolean {
+  const nextArmor = ARMORS[newArmorId];
+  if (!nextArmor) return false;
+  const curTier = t.armorId ? ARMORS[t.armorId]?.tier ?? 0 : 0;
+  if (nextArmor.tier > curTier) {
+    t.armorId = newArmorId;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Initialize Star Trek: U.S.S. Enterprise divisions, Redshirt Curse flags, and starter Starfleet gear.
+ */
+export function initStarTrekSystem(
+  state: EngineState,
+  rng: () => number
+): void {
+  const sys = ensureStarTrekSys(state);
+  sys.stRedAlertBlackout = false;
+  sys.stBorgAdaptedToPhasers = false;
+  sys.stBorgPhaserHitsTaken = 0;
+  sys.stBorgCubeArrived = false;
+  sys.stLocutusId = null;
+  sys.stLocutusName = null;
+  sys.stLocutusDefeated = false;
+  sys.stTurboliftLockoutLoc = null;
+  sys.stQVisitCount = 0;
+  sys.stKlingonBoardingCount = 0;
+  sys.stTalShiarCount = 0;
+  sys.stBorgArmDrops = 0;
+  sys.stBorgRescuesCount = 0;
+  sys.stBorgEncountersCount = 0;
+
+  const living = getLiving(state);
+  if (living.length === 0) return;
+
+  // Stat-weighted balanced Starfleet Division assignment (~1/3 Command, ~1/3 Sciences, ~1/3 Operations)
+  const targetPerDiv = Math.max(1, Math.floor(living.length / 3));
+  const counts: Record<StarTrekDivision, number> = {
+    command: 0,
+    sciences: 0,
+    operations: 0,
+  };
+
+  // Shuffle slightly so ties distribute fairly
+  const shuffled = [...living].sort(() => rng() - 0.5);
+
+  for (const t of shuffled) {
+    const bs = ensureStarTrekTribute(t);
+    const prefs: { div: StarTrekDivision; weight: number }[] = [
+      { div: 'command', weight: t.cha * 1.35 + (t.courage === 'brave' ? 0.8 : 0) + rng() * 1.4 },
+      { div: 'sciences', weight: t.int * 1.45 + rng() * 1.4 },
+      { div: 'operations', weight: Math.max(t.str, t.dex) * 1.25 + (t.cha <= 2 ? 0.6 : 0) + rng() * 1.4 },
+    ];
+    prefs.sort((a, b) => b.weight - a.weight);
+
+    // Pick highest-affinity division that hasn't exceeded balance cap, else pick least-filled
+    let chosen: StarTrekDivision = prefs[0].div;
+    if (counts[chosen] >= targetPerDiv + 1) {
+      const under = prefs.find((p) => counts[p.div] < targetPerDiv);
+      if (under) chosen = under.div;
+    }
+    bs.stDivision = chosen;
+    counts[chosen]++;
+
+    // Starter division equipment
+    if (chosen === 'sciences') {
+      if (rng() < 0.35) bs.stHasTricorder = true;
+      if (rng() < 0.34) {
+        bs.stHasHypospray = true;
+        bs.stHyposprayCharges = 2;
+      }
+    } else if (chosen === 'operations') {
+      if (rng() < 0.24) bs.stHasTransporterBeacon = true;
+    } else if (chosen === 'command') {
+      if (rng() < 0.16) bs.stHasTricorder = true;
+      if (rng() < 0.24) {
+        bs.stHasForcefield = true;
+        bs.stForcefieldCharges = 2;
+      }
+    }
+  }
+
+  // Assign classic Redshirt Curse to a subset of Operations (Red) officers (lowest CHA/INT security ensigns)
+  const opsCrew = living
+    .filter((t) => t.biomeState?.stDivision === 'operations')
+    .sort((a, b) => a.cha + a.int * 0.5 - (b.cha + b.int * 0.5));
+  const redshirtCount = Math.max(1, Math.min(opsCrew.length, Math.round(opsCrew.length * 0.42)));
+  for (let i = 0; i < redshirtCount; i++) {
+    ensureStarTrekTribute(opsCrew[i]).isRedshirt = true;
+  }
+}
+
+/**
+ * Base combat modifier for Star Trek tributes (called from getBiomeCombatBonus).
+ */
+export function getStarTrekCombatBonus(
+  t: TributeState,
+  state?: EngineState | null
+): number {
+  const bs = t.biomeState;
+  if (!bs) return 0;
+  let bonus = 0;
+
+  // Operations/Security (Red): Mastery of Star Trek energy weapons + tactical tech bonus
+  if (bs.stDivision === 'operations') {
+    if (isStarTrekEnergyWeapon(t.weaponId)) {
+      bonus += 0.55;
+    }
+    if (hasStarTrekRemodulator(t) || bs.stHasForcefield) {
+      bonus += 0.35;
+    }
+  }
+
+  // Sciences/Medical (Blue): Tactical sensor analysis & precision targeting edge
+  if (bs.stDivision === 'sciences') {
+    bonus += 0.45;
+  }
+
+  // Command (Gold): Captain's tactical decisiveness (+ extra squad morale with living teammates)
+  if (bs.stDivision === 'command') {
+    bonus += 0.95;
+    if (state && t.teamId && state.teams[t.teamId]) {
+      const alliesAlive = state.teams[t.teamId].memberIds.filter(
+        (id) => id !== t.id && state.tributes[id]?.alive
+      ).length;
+      if (alliesAlive > 0) {
+        bonus += 0.45;
+      }
+    }
+  }
+
+  // Klingon Honor Duel renown
+  if ((bs.stKlingonHonor ?? 0) > 0) {
+    bonus += Math.min(2.0, (bs.stKlingonHonor ?? 0) * 0.7);
+  }
+
+  // Contraband Romulan Ale bravado
+  if ((bs.stRomulanAleTurns ?? 0) > 0) {
+    bonus += 1.6;
+  }
+
+  // Residual cybernetic reflexes after being severed from the Borg Collective
+  if (bs.stBorgDeassimilated) {
+    bonus += 0.8;
+  }
+
+  // Q Continuum blessing or curse
+  if (bs.stQMark === 'blessed') bonus += 1.2;
+  else if (bs.stQMark === 'cursed') bonus -= 1.2;
+
+  return bonus;
+}
+
+/**
+ * Pairwise PvP matchup modifier for Star Trek (Cloaking Device vs Tricorder, Vulcan weapon mastery).
+ */
+export function getStarTrekMatchupBonus(
+  attacker: TributeState,
+  defender: TributeState
+): number {
+  let bonus = 0;
+  const attBs = attacker.biomeState;
+  const defBs = defender.biomeState;
+
+  const attCloaked = Boolean(attBs?.stCloakingDevice && (attBs.stCloakCharges ?? 0) > 0);
+  const defCloaked = Boolean(defBs?.stCloakingDevice && (defBs.stCloakCharges ?? 0) > 0);
+  const attTricorder = Boolean(attBs?.stHasTricorder);
+  const defTricorder = Boolean(defBs?.stHasTricorder);
+
+  // Cloaked attacker gains a sharp ambush edge (partially mitigated—not erased—by a Tricorder)
+  if (attCloaked) {
+    bonus += defTricorder ? 0.8 : 2.2;
+  }
+  // Tricorder holder gains a tactical counter-scan bonus against a cloaked opponent
+  if (attTricorder && defCloaked) {
+    bonus += 1.0;
+  }
+
+  // Vulcan discipline bonus with Lirpa / Ahn-woon
+  if (STAR_TREK_VULCAN_WEAPON_IDS.has(attacker.weaponId) && attacker.int >= 3) {
+    bonus += 0.6;
+  }
+
+  return bonus;
+}
+
+/**
+ * Persuasion / alliance CHA bonus for Command (Gold) division and active Vulcan Mind Melds.
+ */
+export function getStarTrekPersuadeBonus(party: TributeState[]): number {
+  let bonus = 0;
+  if (party.some((t) => t.alive && t.biomeState?.stDivision === 'command')) {
+    bonus += 1.0;
+  }
+  if (party.some((t) => t.alive && (t.biomeState?.stVulcanMindMeldBonusTurns ?? 0) > 0)) {
+    bonus += 2.0;
+  }
+  return bonus;
+}
+
+/**
+ * Pre-PvP opener: Cloaking Device ambush (countered by Tricorder!) and Vulcan Nerve Pinch knockout.
+ */
+export function runStarTrekPrePvpExchange(
+  state: EngineState,
+  sideA: TributeState[],
+  sideB: TributeState[],
+  logs: LogEntry[],
+  rng: () => number,
+  makeLogId: () => string,
+  applyWound: (victim: TributeState, causeDesc: string) => void,
+  onNonLethalStun?: (winner: TributeState, loser: TributeState) => void
+): void {
+  const tryOpener = (attackers: TributeState[], defenders: TributeState[]) => {
+    const aliveAtk = attackers.filter((t) => t.alive);
+    const aliveDef = defenders.filter((t) => t.alive);
+    if (aliveAtk.length === 0 || aliveDef.length === 0) return;
+
+    // 1. Personal Cloaking Device opener
+    const cloaker = aliveAtk.find(
+      (t) => t.biomeState?.stCloakingDevice && (t.biomeState.stCloakCharges ?? 0) > 0
+    );
+    if (cloaker && rng() < 0.65) {
+      const target = pick(aliveDef, rng);
+      const tricorderSpotter = aliveDef.find((d) => d.biomeState?.stHasTricorder);
+      const bs = ensureStarTrekTribute(cloaker);
+      bs.stCloakCharges = Math.max(0, (bs.stCloakCharges ?? 1) - 1);
+      if (bs.stCloakCharges === 0) {
+        bs.stCloakingDevice = false;
+      }
+
+      const detectChance = tricorderSpotter
+        ? Math.min(0.86, Math.max(0.36, 0.42 + tricorderSpotter.int * 0.06))
+        : 0;
+      if (tricorderSpotter && rng() < detectChance) {
+        logs.push({
+          id: makeLogId(),
+          category: 'combat',
+          text: `TRICORDER LOCK! ${cloaker.name} engages a Personal Cloaking Device for a silent ambush, but ${tricorderSpotter.name}’s Tricorder chirps a tachyon warning—exposing ${cloaker.name} before the strike lands!`,
+          involvedIds: Array.from(new Set([cloaker.id, tricorderSpotter.id, target.id])),
+        });
+      } else {
+        logs.push({
+          id: makeLogId(),
+          category: 'combat',
+          text: tricorderSpotter
+            ? `CLOAKED AMBUSH! ${tricorderSpotter.name}’s Tricorder flickers a faint tachyon spike a split second too late—${cloaker.name} decloaks behind ${target.name} and lands a vicious opening strike!`
+            : `CLOAKED AMBUSH! Air shimmers behind ${target.name} as ${cloaker.name} decloaks at point-blank range and lands a vicious opening strike!`,
+          involvedIds: [cloaker.id, target.id],
+        });
+        applyWound(target, `cloaked ambush by ${cloaker.name}`);
+      }
+      return;
+    }
+
+    // 2. Vulcan Nerve Pinch non-lethal opening takedown (outside Final Two deathmatch)
+    if (onNonLethalStun && getLiving(state).length > 2) {
+      const pincher = aliveAtk.find(
+        (t) =>
+          t.morality !== 'evil' &&
+          (t.dex + t.int >= 7 || STAR_TREK_VULCAN_WEAPON_IDS.has(t.weaponId))
+      );
+      if (pincher && rng() < 0.14) {
+        const target = pick(aliveDef, rng);
+        if (target.alive && !isCriticallyIncapacitated(state, target)) {
+          logs.push({
+            id: makeLogId(),
+            category: 'combat',
+            text: `VULCAN NERVE PINCH! Moving with surgical precision, ${pincher.name} clamps fingers onto ${target.name}’s trapezius nerve cluster—dropping ${target.name} cleanly unconscious without shedding blood!`,
+            involvedIds: [pincher.id, target.id],
+          });
+          onNonLethalStun(pincher, target);
+        }
+      }
+    }
+  };
+
+  tryOpener(sideA, sideB);
+  tryOpener(sideB, sideA);
+}
+
+/**
+ * Phaser Stun vs. Kill option: Good and neutral Starfleet phaser users can down foes non-lethally
+ * (routed into pendingSpares so they can spare, recruit, or disarm them).
+ */
+export function tryStarTrekPhaserStun(
+  state: EngineState,
+  winner: TributeState,
+  loser: TributeState,
+  winnerWeaponId: string,
+  logs: LogEntry[],
+  rng: () => number,
+  makeLogId: () => string
+): boolean {
+  if (state.config.arenaThemeId !== 'star_trek_enterprise') return false;
+  if (!isStarTrekPhaserWeapon(winnerWeaponId)) return false;
+  if (!winner.alive || !loser.alive) return false;
+  if (state.inFinalePhase || getLiving(state).length <= 2) return false;
+  if (winner.morality === 'evil') return false;
+
+  const stunChance = winner.morality === 'good' ? 0.62 : 0.32;
+  if (rng() >= stunChance) return false;
+
+  const wepName = WEAPONS[winnerWeaponId]?.name ?? 'phaser';
+  const lp = getPronouns(loser);
+  logs.push({
+    id: makeLogId(),
+    category: 'combat',
+    text: `PHASERS ON STUN! ${winner.name} dials ${getPronouns(winner).poss} ${wepName} down to Heavy Stun and tags ${loser.name} square in the chest—${loser.name} collapses unconscious to the deck plates, unharmed and at ${winner.name}’s mercy!`,
+    involvedIds: [winner.id, loser.id],
+  });
+  // Slight non-lethal daze doesn't wound, just drops them into pendingSpares
+  void lp;
+  return true;
+}
+
+function consumeStarTrekForcefieldCharge(bs: BiomeTributeState): boolean {
+  bs.stForcefieldUp = false;
+  const remaining = Math.max(0, (bs.stForcefieldCharges ?? 2) - 1);
+  bs.stForcefieldCharges = remaining;
+  if (remaining <= 0) {
+    bs.stHasForcefield = false;
+    return true; // burned out permanently
+  }
+  return false;
+}
+
+/**
+ * Personal Forcefield Emitter combat shield check (prevents wounding AND lethal blows, mirroring Halo).
+ */
+export function tryStarTrekForcefieldCombatSave(
+  winner: TributeState,
+  loser: TributeState,
+  winnerWeaponName: string,
+  logs: LogEntry[],
+  makeLogId: () => string,
+  isInjuryPrevent: boolean
+): boolean {
+  const bs = loser.biomeState;
+  if (!bs?.stHasForcefield || !bs.stForcefieldUp) return false;
+  const burnedOut = consumeStarTrekForcefieldCharge(bs);
+  const burnoutTail = burnedOut ? '—burning out its power cell permanently' : '—the duel continues';
+  logs.push({
+    id: makeLogId(),
+    category: 'combat',
+    text: isInjuryPrevent
+      ? `FORCEFIELD FLARE! ${winner.name} strikes with ${winnerWeaponName}, but ${loser.name}’s Personal Forcefield Emitter snaps up a translucent cyan barrier and shatters to prevent any injury${burnoutTail}!`
+      : `FORCEFIELD FLARE! ${winner.name} delivers a lethal blow with ${winnerWeaponName}, but ${loser.name}’s Personal Forcefield Emitter absorbs the discharge and overloads—saving ${loser.name}${burnedOut ? ' before the emitter burns out permanently' : ' as combat rages on'}!`,
+    involvedIds: [winner.id, loser.id],
+  });
+  return true;
+}
+
+/**
+ * Personal Forcefield Emitter pre-injury check (called in applyCriticalInjury).
+ */
+export function tryStarTrekForcefieldInjuryPrevent(
+  victim: TributeState,
+  injuryKind: string,
+  woundType: string | undefined,
+  logs: LogEntry[],
+  makeLogId: () => string
+): boolean {
+  if (injuryKind !== 'wound') return false;
+  const bs = victim.biomeState;
+  if (!bs?.stHasForcefield || !bs.stForcefieldUp) return false;
+  const burnedOut = consumeStarTrekForcefieldCharge(bs);
+  logs.push({
+    id: makeLogId(),
+    category: 'combat',
+    text: `FORCEFIELD FLARE! ${victim.name}’s Personal Forcefield Emitter flashes bright cyan and ${burnedOut ? 'burns out its last cell' : 'collapses into recharge'}, preventing ${woundType ? `a ${woundType}` : 'an injury'}!`,
+    involvedIds: [victim.id],
+  });
+  return true;
+}
+
+/**
+ * Star Trek death-prevention hook (Personal Forcefield Emitter + Emergency Site-to-Site Transporter Beam-Out).
+ * Never blocks executions of already-downed tributes!
+ */
+export function tryStarTrekPreventDeath(
+  victim: TributeState,
+  cause: string,
+  state: EngineState,
+  logs: LogEntry[],
+  rng: () => number,
+  makeLogId: () => string
+): boolean {
+  const bs = victim.biomeState;
+  if (!victim.alive) return false;
+  const lowerCause = cause.toLowerCase();
+  if (/execut|finish|no mercy|downed|starv|dehydr|poison|infect|illness|insan/i.test(lowerCause)) {
+    return false;
+  }
+
+  // 1. Personal Forcefield Emitter absorbs sudden lethal blow
+  if (bs?.stHasForcefield && bs.stForcefieldUp) {
+    const burnedOut = consumeStarTrekForcefieldCharge(bs);
+    logs.push({
+      id: makeLogId(),
+      category: 'combat',
+      text: `FORCEFIELD FLARE! ${victim.name}’s Personal Forcefield Emitter flashes across ${getPronouns(victim).obj} and absorbs the fatal blow (${cause}), ${burnedOut ? 'burning out permanently' : 'overloading'} just in time to save ${victim.name}’s life!`,
+      involvedIds: [victim.id],
+    });
+    return true;
+  }
+
+  // 2. Emergency Site-to-Site Transporter Beam-Out (beacon guaranteed; free Bridge/Engineering lock rare at 8%)
+  const sys = ensureStarTrekSys(state);
+  const canBeamOut =
+    !state.inFinalePhase &&
+    getLiving(state).length > 2 &&
+    (Boolean(bs?.stHasTransporterBeacon) ||
+      (!sys.stRedAlertBlackout &&
+        (victim.location === 'cornucopia' || victim.location === 'field') &&
+        rng() < 0.08));
+
+  if (canBeamOut) {
+    const tbs = ensureStarTrekTribute(victim);
+    const usedBeacon = Boolean(tbs.stHasTransporterBeacon);
+    if (usedBeacon) tbs.stHasTransporterBeacon = false;
+
+    const otherDecks = ALL_DECKS.filter((d) => d !== victim.location);
+    const dest = pick(otherDecks, rng);
+    const prevDeck = victim.location;
+    victim.location = dest;
+    victim.stats.locationChanges++;
+
+    // ~14% Transporter Buffer Glitch drama!
+    if (rng() < 0.14) {
+      const glitchRoll = rng();
+      const otherLiving = getLiving(state).filter(
+        (t) => t.id !== victim.id && t.location === dest
+      );
+      if (glitchRoll < 0.5 && otherLiving.length > 0) {
+        const swapped = pick(otherLiving, rng);
+        swapped.location = prevDeck;
+        swapped.stats.locationChanges++;
+        logs.push({
+          id: makeLogId(),
+          category: 'arena',
+          text: `TRANSPORTER BUFFER GLITCH! ${victim.name} triggers an emergency site-to-site beam-out to escape ${cause}—rematerializing in ${locLabel(state, dest)}, but the crossed pattern buffer accidentally swaps ${swapped.name} straight back to ${locLabel(state, prevDeck)}!`,
+          involvedIds: [victim.id, swapped.id],
+        });
+      } else {
+        if (victim.treatedFood > 0) victim.treatedFood = Math.max(0, victim.treatedFood - 1);
+        else if (victim.treatedWater > 0) victim.treatedWater = Math.max(0, victim.treatedWater - 1);
+        logs.push({
+          id: makeLogId(),
+          category: 'arena',
+          text: `TRANSPORTER BUFFER GLITCH! ${victim.name} beams out in a frantic shimmer of blue particles to escape ${cause}, rematerializing dizzy in ${locLabel(state, dest)} with half ${getPronouns(victim).poss} pack left in the pattern buffer!`,
+          involvedIds: [victim.id],
+        });
+      }
+    } else {
+      logs.push({
+        id: makeLogId(),
+        category: 'arena',
+        text: `EMERGENCY BEAM-OUT! ${victim.name} slaps ${usedBeacon ? `${getPronouns(victim).poss} Transporter Beacon` : 'an emergency commbadge lock'} a split second before ${cause} hits—dissolving into a shimmering blue column and rematerializing safely in ${locLabel(state, dest)}!`,
+        involvedIds: [victim.id],
+      });
+    }
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Loot Star Trek tactical gear (Cloaking Device, Tricorder, Hypospray, Forcefield, Remodulator, Transporter Beacon)
+ * from fallen enemies or dead allies.
+ */
+export function lootStarTrekGearFromFallen(
+  winners: TributeState[],
+  losers: TributeState[],
+  logs: LogEntry[],
+  makeLogId: () => string
+): void {
+  const livingWinners = winners.filter((w) => w.alive);
+  if (livingWinners.length === 0 || losers.length === 0) return;
+
+  const claims: string[] = [];
+  const claimerIds = new Set<string>();
+
+  for (const dead of losers) {
+    const dbs = dead.biomeState;
+    if (!dbs) continue;
+
+    if (dbs.stCloakingDevice && (dbs.stCloakCharges ?? 0) > 0) {
+      const target = livingWinners.find((w) => !w.biomeState?.stCloakingDevice) ?? livingWinners[0];
+      const wbs = ensureStarTrekTribute(target);
+      wbs.stCloakingDevice = true;
+      wbs.stCloakCharges = Math.min(3, (wbs.stCloakCharges ?? 0) + (dbs.stCloakCharges ?? 1));
+      dbs.stCloakingDevice = false;
+      dbs.stCloakCharges = 0;
+      claims.push(`${target.name} claims a Personal Cloaking Device`);
+      claimerIds.add(target.id);
+    }
+
+    if (dbs.stHasForcefield && (dbs.stForcefieldCharges ?? 1) > 0) {
+      const target = livingWinners.find((w) => !w.biomeState?.stHasForcefield);
+      if (target) {
+        const wbs = ensureStarTrekTribute(target);
+        wbs.stHasForcefield = true;
+        wbs.stForcefieldUp = true;
+        wbs.stForcefieldCharges = Math.max(1, Math.min(3, dbs.stForcefieldCharges ?? 2));
+        dbs.stHasForcefield = false;
+        dbs.stForcefieldUp = false;
+        dbs.stForcefieldCharges = 0;
+        claims.push(`${target.name} claims a Personal Forcefield Emitter`);
+        claimerIds.add(target.id);
+      }
+    }
+
+    if (dbs.stHasTricorder) {
+      const target = livingWinners.find((w) => !w.biomeState?.stHasTricorder);
+      if (target) {
+        ensureStarTrekTribute(target).stHasTricorder = true;
+        dbs.stHasTricorder = false;
+        claims.push(`${target.name} takes a Starfleet Tricorder`);
+        claimerIds.add(target.id);
+      }
+    }
+
+    if (dbs.stHasHypospray && (dbs.stHyposprayCharges ?? 0) > 0) {
+      const target =
+        livingWinners.find((w) => !w.biomeState?.stHasHypospray) ?? livingWinners[0];
+      const wbs = ensureStarTrekTribute(target);
+      wbs.stHasHypospray = true;
+      wbs.stHyposprayCharges = Math.min(4, (wbs.stHyposprayCharges ?? 0) + (dbs.stHyposprayCharges ?? 1));
+      dbs.stHasHypospray = false;
+      dbs.stHyposprayCharges = 0;
+      claims.push(`${target.name} recovers a Medical Hypospray`);
+      claimerIds.add(target.id);
+    }
+
+    if (dbs.stHasRemodulator) {
+      const target = livingWinners.find((w) => !hasStarTrekRemodulator(w));
+      if (target) {
+        ensureStarTrekTribute(target).stHasRemodulator = true;
+        dbs.stHasRemodulator = false;
+        claims.push(`${target.name} salvages a Frequency Remodulator`);
+        claimerIds.add(target.id);
+      }
+    }
+
+    if (dbs.stHasTransporterBeacon) {
+      const target = livingWinners.find((w) => !w.biomeState?.stHasTransporterBeacon);
+      if (target) {
+        ensureStarTrekTribute(target).stHasTransporterBeacon = true;
+        dbs.stHasTransporterBeacon = false;
+        claims.push(`${target.name} pockets a Transporter Beacon`);
+        claimerIds.add(target.id);
+      }
+    }
+  }
+
+  if (claims.length > 0) {
+    logs.push({
+      id: makeLogId(),
+      category: 'supply',
+      text: `STARFLEET SALVAGE: ${claims.join('; ')}.`,
+      involvedIds: Array.from(claimerIds),
+    });
+  }
+}
+
+/**
+ * Helper to pick a weighted victim for shipboard hazards / Borg incursions
+ * (Redshirts have heightened weight to embody the classic Redshirt Curse!).
+ */
+function pickStarTrekHazardTarget(
+  candidates: TributeState[],
+  rng: () => number,
+  redshirtMultiplier = 2.2,
+  dayNumber = 1
+): TributeState {
+  const effectiveRedshirtMult = dayNumber <= 2 ? redshirtMultiplier : Math.min(1.2, redshirtMultiplier);
+  const weights = candidates.map((t) => {
+    if (t.biomeState?.isRedshirt) return effectiveRedshirtMult;
+    if (t.biomeState?.stDivision === 'sciences') return 0.78;
+    return 1.0;
+  });
+  const total = weights.reduce((a, b) => a + b, 0);
+  let r = rng() * total;
+  for (let i = 0; i < candidates.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return candidates[i];
+  }
+  return candidates[candidates.length - 1];
+}
+
+function recordBorgEngagementAndMaybeAdapt(
+  sys: ArenaBiomeSystemState,
+  target: TributeState,
+  involvedIds: string[],
+  logs: LogEntry[],
+  makeLogId: () => string
+): void {
+  sys.stBorgEncountersCount = (sys.stBorgEncountersCount ?? 0) + 1;
+  if (isStarTrekEnergyWeapon(target.weaponId)) {
+    sys.stBorgPhaserHitsTaken = (sys.stBorgPhaserHitsTaken ?? 0) + 1;
+  }
+  if (
+    !sys.stBorgAdaptedToPhasers &&
+    ((sys.stBorgPhaserHitsTaken ?? 0) >= 2 || (sys.stBorgEncountersCount ?? 0) >= 3)
+  ) {
+    sys.stBorgAdaptedToPhasers = true;
+    logs.push({
+      id: makeLogId(),
+      category: 'arena',
+      text: `BORG SHIELD ADAPTATION! Green energy ripples across every Borg drone aboard the Enterprise—the Collective has adapted to standard phaser and disruptor harmonics! Only Frequency Remodulators or melee weapons (Bat'leth, Mek'leth, Lirpa) can reliably pierce their shields now!`,
+      involvedIds,
+    });
+  }
+}
+
+/**
+ * Compute tribute's effectiveness against a Borg drone (accounts for Borg Adaptive Shielding!).
+ */
+function computeAntiBorgScore(
+  t: TributeState,
+  borgAdapted: boolean
+): { score: number; usedUnadaptedEnergy: boolean; usedMeleeBypass: boolean; usedRemodulator: boolean } {
+  const wep = WEAPONS[t.weaponId] ?? WEAPONS.fists;
+  const statVal =
+    wep.statType === 'strength'
+      ? t.str
+      : wep.statType === 'dex'
+      ? t.dex
+      : Math.max(t.str, t.dex);
+  const armorBonus = t.armorId ? (ARMORS[t.armorId]?.tier ?? 0) * 0.5 : 0;
+  const sciencesAntiBorgBonus = t.biomeState?.stDivision === 'sciences' ? 1.2 : 0;
+  let score =
+    statVal +
+    wep.tier * 1.45 +
+    armorBonus +
+    getStarTrekCombatBonus(t, null) +
+    sciencesAntiBorgBonus;
+
+  const isEnergy = isStarTrekEnergyWeapon(t.weaponId);
+  const isMelee = isStarTrekMeleeWeapon(t.weaponId);
+  const hasRemod = hasStarTrekRemodulator(t);
+
+  let usedUnadaptedEnergy = false;
+  let usedMeleeBypass = false;
+  let usedRemodulator = false;
+
+  if (isEnergy) {
+    if (borgAdapted) {
+      if (hasRemod) {
+        score += 2.2;
+        usedRemodulator = true;
+      } else {
+        score -= 3.5;
+        usedUnadaptedEnergy = true;
+      }
+    } else {
+      score += 0.6;
+    }
+  } else if (isMelee) {
+    // Physical blades & kinetic melee bypass Borg energy adaptation!
+    score += borgAdapted ? 2.0 : 0.8;
+    usedMeleeBypass = borgAdapted;
+  }
+
+  return { score, usedUnadaptedEnergy, usedMeleeBypass, usedRemodulator };
+}
+
+/**
+ * Main per-phase processor for Star Trek: U.S.S. Enterprise.
+ */
+export function processStarTrekPhase(
+  state: EngineState,
+  pageKind: PageKind,
+  dayNumber: number,
+  logs: LogEntry[],
+  rng: () => number,
+  makeLogId: () => string,
+  killTributeCb: (
+    victim: TributeState,
+    cause: string,
+    killerId: string | null,
+    logs: LogEntry[]
+  ) => void,
+  applyWoundCb: (victim: TributeState, desc: string) => void
+): void {
+  const sys = ensureStarTrekSys(state);
+  const living = getLiving(state);
+  if (living.length <= 1) return;
+
+  const isBloodbath = pageKind === 'bloodbath';
+  const totalStart = state.tributeOrder.length;
+  const scaleFactor = Math.min(2.2, Math.max(1, totalStart / 24));
+
+  // --- 0. Tick temporary buffs, recharge forcefields, Sciences healing & Hypospray triage ---
+  for (const t of living) {
+    const bs = ensureStarTrekTribute(t);
+    if ((bs.stRomulanAleTurns ?? 0) > 0) {
+      bs.stRomulanAleTurns = Math.max(0, (bs.stRomulanAleTurns ?? 0) - 1);
+    }
+    if ((bs.stVulcanMindMeldBonusTurns ?? 0) > 0) {
+      bs.stVulcanMindMeldBonusTurns = Math.max(0, (bs.stVulcanMindMeldBonusTurns ?? 0) - 1);
+    }
+    // Recharge Personal Forcefield Emitter when ship power is stable (if charges remain)
+    if (
+      bs.stHasForcefield &&
+      !bs.stForcefieldUp &&
+      (bs.stForcefieldCharges ?? 0) > 0 &&
+      !sys.stRedAlertBlackout &&
+      rng() < 0.25
+    ) {
+      bs.stForcefieldUp = true;
+    }
+
+    // Medical Hypospray instant triage (self or wounded same-location teammate)
+    if (bs.stHasHypospray && (bs.stHyposprayCharges ?? 0) > 0) {
+      const treatable = (cand: TributeState) =>
+        cand.criticalInjuries.find(
+          (inj) =>
+            inj.kind === 'wound' ||
+            inj.kind === 'poison' ||
+            inj.kind === 'infection' ||
+            inj.kind === 'illness'
+        );
+      let patient: TributeState | null = treatable(t) ? t : null;
+      if (!patient && t.teamId && state.teams[t.teamId]) {
+        patient =
+          state.teams[t.teamId].memberIds
+            .map((id) => state.tributes[id])
+            .find(
+              (m) => m && m.alive && m.id !== t.id && m.location === t.location && Boolean(treatable(m))
+            ) ?? null;
+      }
+      if (patient) {
+        const inj = treatable(patient)!;
+        patient.criticalInjuries = patient.criticalInjuries.filter((i) => i.id !== inj.id);
+        bs.stHyposprayCharges = Math.max(0, (bs.stHyposprayCharges ?? 1) - 1);
+        if (bs.stHyposprayCharges === 0) bs.stHasHypospray = false;
+        const injLabel = inj.woundType ?? inj.illnessSubtype ?? inj.kind;
+        logs.push({
+          id: makeLogId(),
+          category: 'medical',
+          text:
+            patient.id === t.id
+              ? `MEDICAL HYPOSPRAY: ${t.name} presses a Starfleet Hypospray to ${getPronouns(t).poss} neck with a sharp hiss—instantly sealing and curing ${getPronouns(t).poss} ${injLabel}!`
+              : `MEDICAL HYPOSPRAY: ${t.name} administers a Starfleet Hypospray to teammate ${patient.name}—rapidly stabilizing and curing ${patient.name}’s ${injLabel}!`,
+          involvedIds: patient.id === t.id ? [t.id] : [t.id, patient.id],
+        });
+      }
+    }
+
+    // Sciences/Medical (Blue) passive accelerated wound/infection treatment
+    if (bs.stDivision === 'sciences' && !isBloodbath) {
+      const sciPatient =
+        t.criticalInjuries.some((i) => i.kind === 'wound' || i.kind === 'infection')
+          ? t
+          : t.teamId && state.teams[t.teamId]
+          ? state.teams[t.teamId].memberIds
+              .map((id) => state.tributes[id])
+              .find(
+                (m) =>
+                  m &&
+                  m.alive &&
+                  m.location === t.location &&
+                  m.criticalInjuries.some((i) => i.kind === 'wound' || i.kind === 'infection')
+              ) ?? null
+          : null;
+      if (sciPatient && rng() < 0.45) {
+        const inj = sciPatient.criticalInjuries.find(
+          (i) => i.kind === 'wound' || i.kind === 'infection'
+        );
+        if (inj) {
+          inj.daysRemaining = Math.max(0, (inj.daysRemaining ?? 1) - 1);
+          if (inj.daysRemaining <= 0) {
+            sciPatient.criticalInjuries = sciPatient.criticalInjuries.filter((i) => i.id !== inj.id);
+            logs.push({
+              id: makeLogId(),
+              category: 'medical',
+              text: `SCIENCES MEDICAL CARE: Using Starfleet field triage, ${t.name} (${getStarTrekDivisionLabel('sciences')}) finishes healing ${sciPatient.id === t.id ? `${getPronouns(t).poss} own` : `${sciPatient.name}’s`} ${inj.woundType ?? inj.kind}!`,
+              involvedIds: sciPatient.id === t.id ? [t.id] : [t.id, sciPatient.id],
+            });
+          }
+        }
+      }
+    }
+  }
+
+  if (isBloodbath) return;
+
+  // --- 1. Red Alert / Warp Core Power Drain (toggles Sickbay EMH & Replicators) ---
+  if (!sys.stRedAlertBlackout && rng() < 0.12) {
+    sys.stRedAlertBlackout = true;
+    logs.push({
+      id: makeLogId(),
+      category: 'arena',
+      text: `RED ALERT — WARP CORE POWER DRAIN! Auxiliary conduits blow across the Enterprise, plunging decks into crimson emergency lighting and knocking Sickbay EMH and Food Replicators offline!`,
+      involvedIds: [],
+    });
+  } else if (sys.stRedAlertBlackout && rng() < 0.35) {
+    const opsEngineer = living.find((t) => t.biomeState?.stDivision === 'operations');
+    sys.stRedAlertBlackout = false;
+    logs.push({
+      id: makeLogId(),
+      category: 'arena',
+      text: opsEngineer
+        ? `POWER RESTORED: ${opsEngineer.name} (Operations) reroutes auxiliary EPS relays in ${locLabel(state, opsEngineer.location)}—bringing Sickbay EMH and Food Replicators back online!`
+        : `POWER RESTORED: Backup fusion reactors stabilize aboard the Enterprise, restoring Sickbay EMH and Food Replicators across all decks!`,
+      involvedIds: opsEngineer ? [opsEngineer.id] : [],
+    });
+  }
+
+  // --- 2. Sickbay EMH & Food Replicators (only when ship power is online!) ---
+  if (!sys.stRedAlertBlackout) {
+    const emhCandidates = living.filter((t) =>
+      t.criticalInjuries.some(
+        (i) => i.kind === 'wound' || i.kind === 'illness' || i.kind === 'poison' || i.kind === 'infection'
+      )
+    );
+    if (emhCandidates.length > 0 && rng() < 0.42) {
+      const patient = pick(emhCandidates, rng);
+      const inj = patient.criticalInjuries.find(
+        (i) => i.kind === 'wound' || i.kind === 'illness' || i.kind === 'poison' || i.kind === 'infection'
+      );
+      if (inj) {
+        patient.criticalInjuries = patient.criticalInjuries.filter((i) => i.id !== inj.id);
+        logs.push({
+          id: makeLogId(),
+          category: 'medical',
+          text: `SICKBAY EMH: "Please state the nature of the medical emergency." The Emergency Medical Hologram activates as ${patient.name} stumbles into Sickbay, scanning and fully curing ${patient.name}’s ${inj.woundType ?? inj.illnessSubtype ?? inj.kind}!`,
+          involvedIds: [patient.id],
+        });
+      }
+    }
+
+    const hungryOrThirsty = living.filter(
+      (t) => t.treatedFood <= 1 || t.treatedWater <= 1 || t.hunger >= 2 || t.thirst >= 2
+    );
+    if (hungryOrThirsty.length > 0 && rng() < 0.36) {
+      const user = pick(hungryOrThirsty, rng);
+      user.treatedFood += 2;
+      user.treatedWater += 2;
+      user.hunger = Math.max(0, user.hunger - 1);
+      user.thirst = Math.max(0, user.thirst - 1);
+      logs.push({
+        id: makeLogId(),
+        category: 'supply',
+        text: `FOOD REPLICATOR: ${user.name} finds an active replicator panel in ${locLabel(state, user.location)}—materializing steaming replicated rations and purified water ("Tea, Earl Grey, hot").`,
+        involvedIds: [user.id],
+      });
+    }
+  }
+
+  // --- 3. Turbolift Lockout & Jefferies Tubes ---
+  if (rng() < 0.3) {
+    const lockedDeck = pick(ALL_DECKS, rng);
+    sys.stTurboliftLockoutLoc = lockedDeck;
+    const stuck = living.filter((t) => t.location === lockedDeck);
+    if (stuck.length > 0) {
+      const crawler = pick(stuck, rng);
+      const destDeck = pick(ALL_DECKS.filter((d) => d !== lockedDeck), rng);
+      if (
+        crawler.dex >= 3 ||
+        crawler.biomeState?.stDivision === 'operations' ||
+        crawler.biomeState?.stDivision === 'sciences' ||
+        rng() < 0.55
+      ) {
+        crawler.location = destDeck;
+        crawler.stats.locationChanges++;
+        logs.push({
+          id: makeLogId(),
+          category: 'arena',
+          text: `TURBOLIFT LOCKOUT — JEFFERIES TUBES: Bulkheads seal turbolifts in ${locLabel(state, lockedDeck)}! ${crawler.name} pries open a maintenance hatch and crawls stealthily through the Jefferies Tubes to emerge unseen in ${locLabel(state, destDeck)}.`,
+          involvedIds: [crawler.id],
+        });
+      } else {
+        applyWoundCb(crawler, 'a Jefferies Tube plasma-relay ambush');
+        logs.push({
+          id: makeLogId(),
+          category: 'hazard',
+          text: `TURBOLIFT LOCKOUT — JEFFERIES TUBES: With turbolifts frozen in ${locLabel(state, lockedDeck)}, ${crawler.name} squeezes into a cramped Jefferies Tube—only to get seared by a sparking EPS relay choke-point!`,
+          involvedIds: [crawler.id],
+        });
+      }
+    }
+  } else {
+    sys.stTurboliftLockoutLoc = null;
+  }
+
+  // --- 4. Starfleet Tactical Gear Scavenging & Frequency Remodulator Engineering ---
+  const scavengeRolls = Math.min(4, Math.max(1, Math.ceil(living.length / 26)));
+  for (let s = 0; s < scavengeRolls; s++) {
+    if (rng() > 0.42) continue;
+    const finder = pick(living, rng);
+    const fbs = ensureStarTrekTribute(finder);
+
+    // Prioritize crafting/finding Frequency Remodulator if Borg adapted!
+    if (
+      sys.stBorgAdaptedToPhasers &&
+      !hasStarTrekRemodulator(finder) &&
+      (fbs.stDivision === 'operations' || finder.int >= 3 || rng() < 0.45)
+    ) {
+      fbs.stHasRemodulator = true;
+      logs.push({
+        id: makeLogId(),
+        category: 'supply',
+        text: `FREQUENCY REMODULATOR: ${finder.name} rigs a rotating-harmonic Frequency Remodulator from Engineering spare parts—allowing phasers and disruptors to pierce adapted Borg shields!`,
+        involvedIds: [finder.id],
+      });
+      continue;
+    }
+
+    const gearRoll = rng();
+    if (gearRoll < 0.24 && !fbs.stHasForcefield) {
+      fbs.stHasForcefield = true;
+      fbs.stForcefieldUp = true;
+      fbs.stForcefieldCharges = 3;
+      logs.push({
+        id: makeLogId(),
+        category: 'supply',
+        text: `STARFLEET GEAR: Searching an armory locker in ${locLabel(state, finder.location)}, ${finder.name} straps on a Personal Forcefield Emitter (3 charges) capable of absorbing incoming wounds or lethal strikes!`,
+        involvedIds: [finder.id],
+      });
+    } else if (gearRoll < 0.38 && !fbs.stHasTricorder) {
+      fbs.stHasTricorder = true;
+      logs.push({
+        id: makeLogId(),
+        category: 'supply',
+        text: `STARFLEET GEAR: ${finder.name} salvages an active Mark-IX Starfleet Tricorder in ${locLabel(state, finder.location)}—capable of scanning for cloaked saboteurs and Borg nanoprobes.`,
+        involvedIds: [finder.id],
+      });
+    } else if (gearRoll < 0.64 && !fbs.stHasHypospray) {
+      fbs.stHasHypospray = true;
+      fbs.stHyposprayCharges = 2;
+      logs.push({
+        id: makeLogId(),
+        category: 'supply',
+        text: `STARFLEET GEAR: ${finder.name} recovers a charged Medical Hypospray (2 doses) from an emergency med-bay kit in ${locLabel(state, finder.location)}.`,
+        involvedIds: [finder.id],
+      });
+    } else if (gearRoll < 0.84 && !fbs.stHasTransporterBeacon) {
+      fbs.stHasTransporterBeacon = true;
+      logs.push({
+        id: makeLogId(),
+        category: 'supply',
+        text: `STARFLEET GEAR: ${finder.name} clips an emergency Site-to-Site Transporter Beacon to ${getPronouns(finder).poss} belt in ${locLabel(state, finder.location)}.`,
+        involvedIds: [finder.id],
+      });
+    } else if (!fbs.stCloakingDevice && rng() < 0.62) {
+      fbs.stCloakingDevice = true;
+      fbs.stCloakCharges = 2;
+      logs.push({
+        id: makeLogId(),
+        category: 'supply',
+        text: `CONTRABAND TECH: Hidden inside a smuggling bulkhead in ${locLabel(state, finder.location)}, ${finder.name} uncovers a salvaged Romulan Personal Cloaking Device (2 charges)!`,
+        involvedIds: [finder.id],
+      });
+    }
+  }
+
+  // --- 5. Ten Forward (Synthale & Contraband Romulan Ale) ---
+  const tenForwardCrew = living.filter(
+    (t) => t.location === 'cornucopia' || t.location === 'lake'
+  );
+  if (tenForwardCrew.length > 0 && rng() < 0.26) {
+    const drinker = pick(tenForwardCrew, rng);
+    const dbs = ensureStarTrekTribute(drinker);
+    if (rng() < 0.55) {
+      // Contraband Romulan Ale!
+      const brawlPartner = tenForwardCrew.find(
+        (o) => o.id !== drinker.id && (!drinker.teamId || o.teamId !== drinker.teamId)
+      );
+      if (brawlPartner && rng() < 0.35) {
+        applyWoundCb(brawlPartner, `a chaotic Romulan Ale brawl with ${drinker.name} in Ten Forward`);
+        dbs.stRomulanAleTurns = 2;
+        logs.push({
+          id: makeLogId(),
+          category: 'social',
+          text: `TEN FORWARD — ROMULAN ALE BRAWL! ${drinker.name} uncorks a contraband bottle of electric-blue Romulan Ale behind the Ten Forward bar and picks a wild tavern brawl with ${brawlPartner.name}, shattering tables and leaving ${brawlPartner.name} bruised while ${drinker.name} rides a fearless bravado surge!`,
+          involvedIds: [drinker.id, brawlPartner.id],
+        });
+      } else {
+        dbs.stRomulanAleTurns = 2;
+        drinker.criticalInjuries = drinker.criticalInjuries.filter((i) => i.kind !== 'insanity');
+        logs.push({
+          id: makeLogId(),
+          category: 'social',
+          text: `TEN FORWARD — CONTRABAND ROMULAN ALE: ${drinker.name} discovers Guinan’s hidden stash of cobalt-blue Romulan Ale—one fiery glass steadies ${getPronouns(drinker).poss} nerves and fuels reckless combat bravado (+1.6 combat for 2 phases)!`,
+          involvedIds: [drinker.id],
+        });
+      }
+    } else {
+      // Synthale morale boost
+      drinker.criticalInjuries = drinker.criticalInjuries.filter((i) => i.kind !== 'insanity');
+      drinker.thirst = Math.max(0, drinker.thirst - 1);
+      const ally = tenForwardCrew.find(
+        (o) => o.id !== drinker.id && drinker.teamId && o.teamId === drinker.teamId
+      );
+      if (ally) {
+        ally.criticalInjuries = ally.criticalInjuries.filter((i) => i.kind !== 'insanity');
+        logs.push({
+          id: makeLogId(),
+          category: 'social',
+          text: `TEN FORWARD: Beneath the panoramic viewport of drifting stars, ${drinker.name} and ${ally.name} share glasses of Synthale—rebuilding morale and steadying their minds before returning to the decks.`,
+          involvedIds: [drinker.id, ally.id],
+        });
+      } else {
+        logs.push({
+          id: makeLogId(),
+          category: 'social',
+          text: `TEN FORWARD: ${drinker.name} pours a quiet glass of Synthale beneath the starlight viewport, calming ${getPronouns(drinker).poss} nerves and regaining focus.`,
+          involvedIds: [drinker.id],
+        });
+      }
+    }
+  }
+
+  // --- 6. Safety-Off Holodeck Programs (Deck 11 — 'forest') ---
+  const holodeckTributes = living.filter((t) => t.location === 'forest');
+  if (holodeckTributes.length > 0 && rng() < 0.34) {
+    const player = pickStarTrekHazardTarget(holodeckTributes, rng, 1.8, dayNumber);
+    const pbs = ensureStarTrekTribute(player);
+    const isSciHolo = pbs.stDivision === 'sciences';
+    const progRoll = rng();
+
+    if (progRoll < 0.25) {
+      // Professor Moriarty's Victorian London
+      if (player.int >= 3 || pbs.stHasTricorder || isSciHolo || rng() < 0.45) {
+        pbs.stHasTricorder = true;
+        logs.push({
+          id: makeLogId(),
+          category: 'arena',
+          text: `HOLODECK DECK 11 — MORIARTY’S LONDON: Safety protocols fail in fog-shrouded Baker Street! ${player.name} outsmarts a sentient holographic Professor Moriarty and locks his subroutine inside a salvaged Tricorder!`,
+          involvedIds: [player.id],
+        });
+      } else {
+        applyWoundCb(player, 'Professor Moriarty’s safety-off Holodeck trap');
+        logs.push({
+          id: makeLogId(),
+          category: 'hazard',
+          text: `HOLODECK DECK 11 — MORIARTY’S LONDON: Trapped in Victorian fog with safeties offline, ${player.name} is ambushed by Professor Moriarty’s holographic thugs and barely dives through the arch wounded!`,
+          involvedIds: [player.id],
+        });
+      }
+    } else if (progRoll < 0.5) {
+      // Klingon Calisthenics Arena
+      if (player.str >= 3 || isStarTrekMeleeWeapon(player.weaponId) || rng() < (isSciHolo ? 0.6 : 0.45)) {
+        const reward = rng() < 0.55 ? 'st_batleth' : 'st_mekleth';
+        const equipped = maybeEquipBetterStarTrekWeapon(player, reward);
+        pbs.stKlingonHonor = (pbs.stKlingonHonor ?? 0) + 1;
+        logs.push({
+          id: makeLogId(),
+          category: 'combat',
+          text: `HOLODECK DECK 11 — KLINGON CALISTHENICS: ${player.name} survives Worf’s level-3 holographic Klingon war-gauntlet, earning Honor${equipped ? ` and claiming a materialized ${WEAPONS[reward].name}` : ''}!`,
+          involvedIds: [player.id],
+        });
+      } else {
+        applyWoundCb(player, 'a safety-off Klingon Calisthenics holo-warrior');
+        logs.push({
+          id: makeLogId(),
+          category: 'hazard',
+          text: `HOLODECK DECK 11 — KLINGON CALISTHENICS: Roaring holographic warriors corner ${player.name} with safeties disengaged, slashing ${player.name} before the simulation flickers out!`,
+          involvedIds: [player.id],
+        });
+      }
+    } else if (progRoll < 0.75) {
+      // Wild West Deadwood Showdown
+      if (player.dex >= 3 || rng() < (isSciHolo ? 0.62 : 0.48)) {
+        const reward = rng() < 0.5 ? 'st_phaser_rifle' : 'st_klingon_disruptor';
+        const equipped = maybeEquipBetterStarTrekWeapon(player, reward);
+        logs.push({
+          id: makeLogId(),
+          category: 'combat',
+          text: `HOLODECK DECK 11 — ANCIENT WEST SHOWDOWN: At high noon on a glitching holographic Main Street, ${player.name} outdraws the holographic outlaw gang${equipped ? ` and grabs a ${WEAPONS[reward].name} left beside the arch` : ' without a scratch'}!`,
+          involvedIds: [player.id],
+        });
+      } else {
+        applyWoundCb(player, 'a safety-off Holodeck Wild West gunslinger');
+        logs.push({
+          id: makeLogId(),
+          category: 'hazard',
+          text: `HOLODECK DECK 11 — ANCIENT WEST SHOWDOWN: A holographic six-shooter fires real lead with safeties disabled—winging ${player.name} before ${getPronouns(player).subj} shoots out the emitter!`,
+          involvedIds: [player.id],
+        });
+      }
+    } else {
+      // Borg Tactical Simulation
+      if (player.int + player.dex >= 5 || isSciHolo || rng() < 0.5) {
+        pbs.stHasRemodulator = true;
+        logs.push({
+          id: makeLogId(),
+          category: 'supply',
+          text: `HOLODECK DECK 11 — BORG TACTICAL DRILL: ${player.name} masters a live-fire Starfleet Borg simulation, extracting a calibrated Frequency Remodulator from the tactical console!`,
+          involvedIds: [player.id],
+        });
+      } else {
+        applyWoundCb(player, 'a malfunctioning Borg Tactical Simulation');
+        logs.push({
+          id: makeLogId(),
+          category: 'hazard',
+          text: `HOLODECK DECK 11 — BORG TACTICAL DRILL: Simulated drones turn lethal as holodeck safeties fail—${player.name} takes a brutal blow before emergency-beaming through the corridor doors!`,
+          involvedIds: [player.id],
+        });
+      }
+    }
+  }
+
+  // --- 7. Tribble Infestation ---
+  for (const t of living) {
+    const tbs = ensureStarTrekTribute(t);
+    if ((tbs.stTribbleCount ?? 0) > 0) {
+      if (hasKlingonGear(t)) {
+        tbs.stTribbleCount = 0;
+        logs.push({
+          id: makeLogId(),
+          category: 'social',
+          text: `TRIBBLE PURGE! Carrying Klingon war-gear, ${t.name} hears the infuriating purr of multiplying Tribbles and ruthlessly blasts the furry pests out of ${getPronouns(t).poss} pack!`,
+          involvedIds: [t.id],
+        });
+      } else if (rng() < 0.42) {
+        tbs.stTribbleCount = 0;
+        logs.push({
+          id: makeLogId(),
+          category: 'supply',
+          text: `${t.name} finally seals every multiplying Tribble inside a cargo locker before they can strip ${getPronouns(t).poss} pack bare.`,
+          involvedIds: [t.id],
+        });
+      } else {
+        tbs.stTribbleCount = Math.min(64, (tbs.stTribbleCount ?? 1) * 2);
+        const eaten = Math.min(t.treatedFood + t.untreatedFood, tbs.stTribbleCount >= 8 ? 2 : 1);
+        if (eaten > 0) {
+          if (t.treatedFood >= eaten) t.treatedFood -= eaten;
+          else {
+            const rem = eaten - t.treatedFood;
+            t.treatedFood = 0;
+            t.untreatedFood = Math.max(0, t.untreatedFood - rem);
+          }
+          logs.push({
+            id: makeLogId(),
+            category: 'hazard',
+            text: `TRIBBLE INFESTATION! The Tribbles in ${t.name}’s pack multiply to ${tbs.stTribbleCount}, devouring ${eaten} food ${eaten === 1 ? 'ration' : 'rations'} while cooing blissfully!`,
+            involvedIds: [t.id],
+          });
+        }
+      }
+    }
+  }
+  if (rng() < 0.14) {
+    const clean = living.filter((t) => !(t.biomeState?.stTribbleCount ?? 0) && !hasKlingonGear(t));
+    if (clean.length > 0) {
+      const host = pick(clean, rng);
+      ensureStarTrekTribute(host).stTribbleCount = 2;
+      logs.push({
+        id: makeLogId(),
+        category: 'hazard',
+        text: `THE TROUBLE WITH TRIBBLES: A soft, purring furball tumbles out of an overhead grain vent into ${host.name}’s pack in ${locLabel(state, host.location)}—by the next corridor, there are already two of them!`,
+        involvedIds: [host.id],
+      });
+    }
+  }
+
+  // --- 8. Vulcan Mind Meld (social bonding / mental clarity / grudge exposure) ---
+  if (rng() < 0.2) {
+    const melders = living.filter(
+      (t) =>
+        (t.int >= 3 || t.biomeState?.stDivision === 'sciences' || STAR_TREK_VULCAN_WEAPON_IDS.has(t.weaponId)) &&
+        t.morality !== 'evil'
+    );
+    if (melders.length > 0) {
+      const melder = pick(melders, rng);
+      const partner = living.find(
+        (o) => o.id !== melder.id && o.location === melder.location
+      );
+      if (partner) {
+        ensureStarTrekTribute(melder).stVulcanMindMeldBonusTurns = 2;
+        ensureStarTrekTribute(partner).stVulcanMindMeldBonusTurns = 2;
+        partner.criticalInjuries = partner.criticalInjuries.filter((i) => i.kind !== 'insanity');
+        const hasGrudge = (partner.hatedTributes?.length ?? 0) > 0;
+        logs.push({
+          id: makeLogId(),
+          category: 'social',
+          text: hasGrudge
+            ? `VULCAN MIND MELD: "My mind to your mind..." ${melder.name} links thoughts with ${partner.name} in ${locLabel(state, melder.location)}—calming ${partner.name}’s fears while uncovering hidden grudges and cementing deep mutual trust!`
+            : `VULCAN MIND MELD: "My mind to your mind..." ${melder.name} shares a brief Mind Meld with ${partner.name} in ${locLabel(state, melder.location)}, clearing panic and sharpening their diplomatic resonance!`,
+          involvedIds: [melder.id, partner.id],
+        });
+      }
+    }
+  }
+
+  // --- 9. BORG COLLECTIVE: Outbreak, Adaptive Shielding, Cube/Locutus & De-Assimilation ---
+  const borgStartDay = totalStart >= 48 ? 1 : 2;
+  if (dayNumber >= borgStartDay && !sys.borgOutbreakActive && rng() < 0.55) {
+    sys.borgOutbreakActive = true;
+    const target = pickStarTrekHazardTarget(living, rng, 2.2, dayNumber);
+    const anti = computeAntiBorgScore(target, false);
+    recordBorgEngagementAndMaybeAdapt(sys, target, [target.id], logs, makeLogId);
+    if (anti.score >= 10.5 && rng() < 0.45) {
+      logs.push({
+        id: makeLogId(),
+        category: 'arena',
+        text: `"WE ARE THE BORG. RESISTANCE IS FUTILE." Green transporter beams flash in ${locLabel(state, target.location)}! Borg drones advance on ${target.name}, who blasts one drone apart and sprints through an emergency bulkhead!`,
+        involvedIds: [target.id],
+      });
+    } else {
+      logs.push({
+        id: makeLogId(),
+        category: 'arena',
+        text: `"WE ARE THE BORG. RESISTANCE IS FUTILE." A green transporter beam materializes in ${locLabel(state, target.location)} and Borg drones overwhelm ${target.name}${target.biomeState?.isRedshirt ? ' (another fallen Redshirt!)' : ''}!`,
+        involvedIds: [target.id],
+      });
+      killTributeCb(target, 'Borg assimilation', null, logs);
+      if (!target.alive) {
+        ensureStarTrekTribute(target).stBorgAssimilationDay = dayNumber;
+      }
+    }
+  } else if (sys.borgOutbreakActive) {
+    const borgDrones = state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter((t) => t && !t.alive && t.biomeState?.isBorgAssimilated);
+
+    // 9a. Borg De-Assimilation Rescue (same-deck requirement, capped at 2 rescues per game!)
+    if (
+      borgDrones.length > 0 &&
+      (sys.stBorgRescuesCount ?? 0) < 2 &&
+      living.length >= 3 &&
+      !state.inFinalePhase
+    ) {
+      const recentDrones = borgDrones.filter(
+        (d) =>
+          !d.biomeState?.stBorgDeassimilated &&
+          dayNumber - (d.biomeState?.stBorgAssimilationDay ?? dayNumber) <= 2
+      );
+      const rescuers = living.filter((t) => t.biomeState?.stHasTricorder);
+      // Require rescuer and drone to be on the SAME deck!
+      const sameDeckPairs: { rescuer: TributeState; drone: TributeState }[] = [];
+      for (const r of rescuers) {
+        for (const d of recentDrones) {
+          if (r.location === d.location) {
+            sameDeckPairs.push({ rescuer: r, drone: d });
+          }
+        }
+      }
+      if (sameDeckPairs.length > 0) {
+        const chosenPair =
+          sameDeckPairs.find((p) => p.drone.teammateIdsAtDeath?.includes(p.rescuer.id)) ??
+          sameDeckPairs.find((p) => p.rescuer.biomeState?.stDivision === 'sciences') ??
+          pick(sameDeckPairs, rng);
+        const { rescuer, drone } = chosenPair;
+        const rescueChance =
+          0.14 +
+          (rescuer.biomeState?.stDivision === 'sciences' ? 0.08 : 0) +
+          (drone.teammateIdsAtDeath?.includes(rescuer.id) ? 0.08 : 0);
+        if (rng() < rescueChance) {
+          sys.stBorgRescuesCount = (sys.stBorgRescuesCount ?? 0) + 1;
+          drone.alive = true;
+          drone.causeOfDeath = null;
+          drone.criticalInjuries = [];
+          drone.hunger = Math.min(2, drone.hunger);
+          drone.thirst = Math.min(2, drone.thirst);
+          drone.location = rescuer.location;
+          const dbs = ensureStarTrekTribute(drone);
+          dbs.isBorgAssimilated = false;
+          dbs.stBorgDeassimilated = true;
+          state.deathsThisCycle = state.deathsThisCycle.filter((d) => d.tributeId !== drone.id);
+          state.deathLog = state.deathLog.filter((d) => d.tributeId !== drone.id);
+          logs.push({
+            id: makeLogId(),
+            category: 'medical',
+            text: `SEVERED FROM THE COLLECTIVE! Using a Medical Tricorder and a neural-neutralizer pulse in ${locLabel(state, rescuer.location)}, ${rescuer.name} severs ${drone.name}’s cortical node from the Borg hive-mind—bringing ${drone.name} back among the living with cybernetic reflexes!`,
+            involvedIds: [rescuer.id, drone.id],
+          });
+        }
+      }
+    }
+
+    // 9b. Mid/Late-Game Borg Cube / Locutus Boss Escalation (once per game)
+    const aliveRatio = living.length / Math.max(1, totalStart);
+    if (
+      !sys.stBorgCubeArrived &&
+      living.length >= 3 &&
+      (dayNumber >= 4 || aliveRatio <= 0.45) &&
+      rng() < 0.45
+    ) {
+      sys.stBorgCubeArrived = true;
+      const locutusDrone = borgDrones.length > 0 ? pick(borgDrones, rng) : null;
+      sys.stLocutusId = locutusDrone?.id ?? null;
+      sys.stLocutusName = locutusDrone ? `Locutus (${locutusDrone.name})` : 'Locutus of Borg';
+      const target = pickStarTrekHazardTarget(living, rng, 1.8, dayNumber);
+      recordBorgEngagementAndMaybeAdapt(
+        sys,
+        target,
+        locutusDrone ? [locutusDrone.id, target.id] : [target.id],
+        logs,
+        makeLogId
+      );
+      const anti = computeAntiBorgScore(target, Boolean(sys.stBorgAdaptedToPhasers));
+
+      logs.push({
+        id: makeLogId(),
+        category: 'arena',
+        text: `BORG CUBE ARRIVAL — ${sys.stLocutusName.toUpperCase()}! A colossal obsidian Borg Cube drops out of transwarp beside the Enterprise, beaming ${sys.stLocutusName} straight into ${locLabel(state, target.location)} to confront ${target.name}!`,
+        involvedIds: locutusDrone ? [locutusDrone.id, target.id] : [target.id],
+      });
+
+      if (anti.score + rng() * 3.5 >= 11.5) {
+        sys.stLocutusDefeated = true;
+        let equippedArm = false;
+        if ((sys.stBorgArmDrops ?? 0) < 2) {
+          equippedArm = maybeEquipBetterStarTrekWeapon(target, 'st_borg_arm');
+          if (equippedArm) {
+            sys.stBorgArmDrops = (sys.stBorgArmDrops ?? 0) + 1;
+          }
+        }
+        ensureStarTrekTribute(target).stHasRemodulator = true;
+        logs.push({
+          id: makeLogId(),
+          category: 'combat',
+          text: `LOCUTUS DEFEATED! ${
+            anti.usedMeleeBypass
+              ? `Bypassing adaptive energy shields with brutal melee strikes`
+              : anti.usedRemodulator
+              ? `Cycling remodulated nadion frequencies`
+              : `Landing a devastating point-blank burst`
+          }, ${target.name} shatters ${sys.stLocutusName}’s tactical rig${
+            equippedArm ? ` and salvages a Tier 5 Borg Assimilation Arm` : ''
+          } plus a Frequency Remodulator!`,
+          involvedIds: [target.id],
+        });
+      } else {
+        if (rng() < 0.55) {
+          applyWoundCb(target, `${sys.stLocutusName}’s Borg nanoprobe strike`);
+          logs.push({
+            id: makeLogId(),
+            category: 'combat',
+            text: `${sys.stLocutusName} shrugs off ${target.name}’s fire behind shimmering emerald shields, slashing ${target.name} before ${target.name} seals an emergency forcefield bulkhead!`,
+            involvedIds: [target.id],
+          });
+        } else {
+          killTributeCb(target, `Borg assimilation by ${sys.stLocutusName}`, locutusDrone?.id ?? null, logs);
+          if (!target.alive) {
+            ensureStarTrekTribute(target).stBorgAssimilationDay = dayNumber;
+          }
+        }
+      }
+    }
+
+    // 9c. Active Borg Drone Skirmishes + Adaptive Shielding Progression (scales dynamically for 24/48/104!)
+    const updatedLiving = getLiving(state);
+    const activeDrones = state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter((t) => t && !t.alive && t.biomeState?.isBorgAssimilated);
+
+    const borgRolls = Math.min(4, Math.max(1, Math.ceil(updatedLiving.length / 22)));
+    for (let b = 0; b < borgRolls; b++) {
+      const liveNow = getLiving(state);
+      if (liveNow.length <= 2 || activeDrones.length === 0 || rng() > 0.5) break;
+      const target = pickStarTrekHazardTarget(liveNow, rng, 2.2, dayNumber);
+      if (!target.alive) continue;
+      const leadDrone = pick(activeDrones, rng);
+      leadDrone.location = target.location;
+
+      // Track Borg encounters & energy hits to trigger Borg Adaptive Shielding reliably!
+      recordBorgEngagementAndMaybeAdapt(sys, target, [leadDrone.id, target.id], logs, makeLogId);
+
+      const adapted = Boolean(sys.stBorgAdaptedToPhasers);
+      const anti = computeAntiBorgScore(target, adapted);
+
+      const rollVal = anti.score + rng() * 4.0;
+      if (rollVal >= 10.8) {
+        let dropArm = false;
+        if ((sys.stBorgArmDrops ?? 0) < 2 && rng() < 0.06) {
+          dropArm = maybeEquipBetterStarTrekWeapon(target, 'st_borg_arm');
+          if (dropArm) {
+            sys.stBorgArmDrops = (sys.stBorgArmDrops ?? 0) + 1;
+          }
+        }
+        const reasonText = anti.usedMeleeBypass
+          ? `cleaving straight through the drone’s adaptive shielding with ${WEAPONS[target.weaponId]?.name ?? 'melee steel'}`
+          : anti.usedRemodulator
+          ? `remodulating phaser frequencies to punch through the drone’s personal shield`
+          : `blasting the advancing drone down before its shields can adapt`;
+        logs.push({
+          id: makeLogId(),
+          category: 'combat',
+          text: `BORG SKIRMISH: Borg drone ${leadDrone.name} corners ${target.name} in ${locLabel(state, target.location)}, but ${target.name} fights back—${reasonText}${
+            dropArm ? ` and wrenching off a Tier 5 Borg Assimilation Arm` : ''
+          }!`,
+          involvedIds: [leadDrone.id, target.id],
+        });
+      } else if (rollVal >= 7.8) {
+        applyWoundCb(target, `Borg drone ${leadDrone.name}`);
+        logs.push({
+          id: makeLogId(),
+          category: 'combat',
+          text: anti.usedUnadaptedEnergy
+            ? `ADAPTED SHIELDS! ${target.name}’s energy shots bounce harmlessly off Borg drone ${leadDrone.name}’s emerald shields in ${locLabel(state, target.location)}—${target.name} takes a brutal cybernetic blow while retreating!`
+            : `BORG SKIRMISH: Borg drone ${leadDrone.name} wounds ${target.name} in a desperate corridor clash in ${locLabel(state, target.location)} before ${target.name} escapes through a bulkhead!`,
+          involvedIds: [leadDrone.id, target.id],
+        });
+      } else {
+        logs.push({
+          id: makeLogId(),
+          category: 'combat',
+          text: anti.usedUnadaptedEnergy
+            ? `ADAPTED SHIELDS! ${target.name}’s un-remodulated shots fizzle against Borg drone ${leadDrone.name}’s shields in ${locLabel(state, target.location)}—${leadDrone.name} drives assimilation tubules into ${target.name}’s neck, adding ${target.name} to the Collective!`
+            : `Borg drone ${leadDrone.name} injects assimilation tubules into ${target.name} in ${locLabel(state, target.location)}—adding ${target.name} to the Collective!`,
+          involvedIds: [leadDrone.id, target.id],
+        });
+        killTributeCb(target, `Borg assimilation by ${leadDrone.name}`, leadDrone.id, logs);
+        if (!target.alive) {
+          ensureStarTrekTribute(target).stBorgAssimilationDay = dayNumber;
+        }
+      }
+    }
+  }
+
+  // --- 10. ICONIC FACTION ENCOUNTERS & WILDCARDS ---
+  const curLiving = getLiving(state);
+  if (curLiving.length <= 2) return;
+
+  // 10a. Q Continuum Trials (scaled cleanly for 24 / 48 / 104 tribute games)
+  const maxQ = totalStart >= 80 ? 4 : totalStart >= 48 ? 3 : totalStart >= 36 ? 2 : 1;
+  if ((sys.stQVisitCount ?? 0) < maxQ && dayNumber >= 2 && rng() < 0.16) {
+    sys.stQVisitCount = (sys.stQVisitCount ?? 0) + 1;
+    const qRoll = rng();
+    if (qRoll < 0.34 && curLiving.length >= 2) {
+      // Weapon swap prank
+      const a = pick(curLiving, rng);
+      const b = pick(curLiving.filter((t) => t.id !== a.id), rng);
+      const tmp = a.weaponId;
+      a.weaponId = b.weaponId;
+      b.weaponId = tmp;
+      logs.push({
+        id: makeLogId(),
+        category: 'gamemaker',
+        text: `Q CONTINUUM TRIAL: A blinding white flash fills the deck! Q snaps his fingers with a mocking grin—"Let’s see how humanity adapts to a little improvisation"—instantly swapping ${a.name}’s and ${b.name}’s weapons!`,
+        involvedIds: [a.id, b.id],
+      });
+    } else if (qRoll < 0.67) {
+      // Moral Judgment Trial (rewards mercy/goodness or penalizes cruelty!)
+      const judged = pick(curLiving, rng);
+      const jbs = ensureStarTrekTribute(judged);
+      if (judged.morality === 'good' || judged.kills === 0) {
+        jbs.stQMark = 'blessed';
+        if (!jbs.stHasForcefield) {
+          jbs.stHasForcefield = true;
+          jbs.stForcefieldUp = true;
+          jbs.stForcefieldCharges = 3;
+        }
+        logs.push({
+          id: makeLogId(),
+          category: 'gamemaker',
+          text: `Q CONTINUUM JUDGMENT: Dressed in 21st-century courtroom robes, Q puts ${judged.name} on trial for the crimes of humanity—amused by ${judged.name}’s restraint, Q snaps a glowing Personal Forcefield Emitter and Continuum Blessing onto ${judged.name}!`,
+          involvedIds: [judged.id],
+        });
+      } else {
+        jbs.stQMark = 'cursed';
+        jbs.stTribbleCount = Math.max(4, jbs.stTribbleCount ?? 0);
+        logs.push({
+          id: makeLogId(),
+          category: 'gamemaker',
+          text: `Q CONTINUUM JUDGMENT: Q materializes in crimson judge’s robes and condemns ${judged.name}’s savagery—"Guilty, mon capitaine!"—cursing ${judged.name}’s luck and burying ${getPronouns(judged).obj} in four squeaking Tribbles!`,
+          involvedIds: [judged.id],
+        });
+      }
+    } else {
+      // Deck teleportation chaos
+      const moved = curLiving.slice(0, Math.min(3, curLiving.length));
+      const targetDeck = pick(ALL_DECKS, rng);
+      for (const m of moved) {
+        m.location = targetDeck;
+        m.stats.locationChanges++;
+      }
+      logs.push({
+        id: makeLogId(),
+        category: 'gamemaker',
+        text: `Q CONTINUUM WHIM: With a theatrical snap of his fingers, Q teleports ${moved.map((m) => m.name).join(', ')} straight into ${locLabel(state, targetDeck)}—"Do try to entertain me!"`,
+        involvedIds: moved.map((m) => m.id),
+      });
+    }
+  }
+
+  // 10b. Klingon Boarding Party / Honor Duel
+  const maxKlingon = totalStart >= 80 ? 5 : totalStart >= 48 ? 3 : 2;
+  if ((sys.stKlingonBoardingCount ?? 0) < maxKlingon && rng() < (totalStart >= 80 ? 0.24 : 0.17)) {
+    sys.stKlingonBoardingCount = (sys.stKlingonBoardingCount ?? 0) + 1;
+    const challenger = pickStarTrekHazardTarget(curLiving, rng, 1.5, dayNumber);
+    const cbs = ensureStarTrekTribute(challenger);
+    const meleeScore =
+      challenger.str * 1.6 +
+      challenger.dex * 0.7 +
+      (isStarTrekMeleeWeapon(challenger.weaponId) ? 2.5 : 0) +
+      (challenger.courage === 'brave' ? 1.2 : 0) +
+      rng() * 3.5;
+
+    if (meleeScore >= 9.0) {
+      cbs.stKlingonHonor = (cbs.stKlingonHonor ?? 0) + 2;
+      const gotArmor = maybeEquipBetterStarTrekArmor(challenger, 'st_klingon_mail');
+      const rewardWep = rng() < 0.6 ? 'st_batleth' : 'st_mekleth';
+      const gotWep = maybeEquipBetterStarTrekWeapon(challenger, rewardWep);
+      logs.push({
+        id: makeLogId(),
+        category: 'combat',
+        text: `KLINGON HONOR DUEL — QAP'LA! A Klingon boarding warrior challenges ${challenger.name} to single melee combat in ${locLabel(state, challenger.location)}! ${challenger.name} bests the warrior in steel-on-steel combat, winning immense Klingon Honor${
+          gotArmor ? ', Klingon Warrior Plate' : ''
+        }${gotWep ? `, and a ${WEAPONS[rewardWep].name}` : ''}!`,
+        involvedIds: [challenger.id],
+      });
+    } else if (meleeScore >= 6.2) {
+      applyWoundCb(challenger, 'a Klingon Honor Duel blade strike');
+      logs.push({
+        id: makeLogId(),
+        category: 'combat',
+        text: `KLINGON HONOR DUEL: A Klingon boarder clashes steel with ${challenger.name} in ${locLabel(state, challenger.location)}, carving a deep warning gash before roaring in contempt and beaming back to his Bird-of-Prey!`,
+        involvedIds: [challenger.id],
+      });
+    } else {
+      logs.push({
+        id: makeLogId(),
+        category: 'combat',
+        text: `KLINGON BOARDING PARTY: A ferocious Klingon boarding warrior overwhelms ${challenger.name} with a sweeping Bat'leth strike in ${locLabel(state, challenger.location)}!`,
+        involvedIds: [challenger.id],
+      });
+      killTributeCb(challenger, 'a Klingon Boarding Party Bat\'leth', null, logs);
+    }
+  }
+
+  // 10c. Tal Shiar / Cloaked Romulan Saboteur (strengthened so Romulan gear feels genuinely earned!)
+  const maxTalShiar = totalStart >= 80 ? 5 : totalStart >= 48 ? 3 : 2;
+  const aliveAfterKlingon = getLiving(state);
+  if (
+    aliveAfterKlingon.length > 2 &&
+    (sys.stTalShiarCount ?? 0) < maxTalShiar &&
+    rng() < (totalStart >= 80 ? 0.24 : 0.17)
+  ) {
+    sys.stTalShiarCount = (sys.stTalShiarCount ?? 0) + 1;
+    const victim = pickStarTrekHazardTarget(aliveAfterKlingon, rng, 2.0, dayNumber);
+    const vbs = ensureStarTrekTribute(victim);
+    const tricorderScanSuccess =
+      Boolean(vbs.stHasTricorder) &&
+      rng() < Math.min(0.86, Math.max(0.36, 0.42 + victim.int * 0.06));
+    const spotted = tricorderScanSuccess || victim.int >= 4;
+    const sciencesBonus = vbs.stDivision === 'sciences' ? 1.2 : 0;
+    const fightScore =
+      (spotted ? 2.6 : 0) +
+      sciencesBonus +
+      Math.max(victim.str, victim.dex) * 1.4 +
+      (WEAPONS[victim.weaponId]?.tier ?? 1) * 0.85 +
+      rng() * 3.5;
+
+    if (fightScore >= 10.8) {
+      vbs.stCloakingDevice = true;
+      vbs.stCloakCharges = Math.min(3, (vbs.stCloakCharges ?? 0) + 2);
+      const gotDisruptor = maybeEquipBetterStarTrekWeapon(victim, 'st_romulan_disruptor');
+      logs.push({
+        id: makeLogId(),
+        category: 'combat',
+        text: `TAL SHIAR SABOTEUR! ${
+          spotted
+            ? `${victim.name}’s ${tricorderScanSuccess ? 'Tricorder' : 'sharp instincts'} exposes a fake Federation distress beacon and spots a cloaked Romulan operative in ${locLabel(state, victim.location)}`
+            : `A cloaked Tal Shiar saboteur springs from a false distress beacon in ${locLabel(state, victim.location)}`
+        }—${victim.name} takes down the assassin, looting a Personal Cloaking Device${
+          gotDisruptor ? ' and a Romulan Plasma Disruptor Rifle' : ''
+        }!`,
+        involvedIds: [victim.id],
+      });
+    } else if (fightScore >= 7.8) {
+      applyWoundCb(victim, 'a cloaked Tal Shiar Romulan saboteur');
+      logs.push({
+        id: makeLogId(),
+        category: 'hazard',
+        text: `TAL SHIAR AMBUSH! Lured by a forged distress beacon in ${locLabel(state, victim.location)}, ${victim.name} is seared by emerald disruptor fire from a cloaked Romulan saboteur before diving behind a bulkhead!`,
+        involvedIds: [victim.id],
+      });
+    } else {
+      logs.push({
+        id: makeLogId(),
+        category: 'combat',
+        text: `TAL SHIAR ASSASSINATION! Answering a fake distress beacon in ${locLabel(state, victim.location)}, ${victim.name} is vaporized from behind by a cloaked Romulan Tal Shiar saboteur!`,
+        involvedIds: [victim.id],
+      });
+      killTributeCb(victim, 'a cloaked Tal Shiar Romulan saboteur', null, logs);
+    }
+  }
+}
+
+/**
+ * Map overlay builder for Star Trek: U.S.S. Enterprise (shows Red Alert Blackout, Borg Adaptation, Turbolift Lockout, Locutus).
+ */
+export function buildStarTrekMapOverlay(state: EngineState): BiomeMapOverlayState {
+  const sys = ensureStarTrekSys(state);
+  const sectorOverlays: Partial<Record<LocationId, BiomeSectorOverlay>> = {};
+  const entities: BiomeMapEntity[] = [];
+
+  for (const loc of ALL_DECKS) {
+    const badges: { label: string; tone: 'danger' | 'warn' | 'info' | 'magic' }[] = [];
+    if (sys.stTurboliftLockoutLoc === loc) {
+      badges.push({ label: 'TURBOLIFT LOCKOUT', tone: 'warn' });
+    }
+    if (loc === 'forest') {
+      badges.push({ label: 'HOLODECK SAFETIES OFF', tone: 'magic' });
+    }
+    if (loc === 'cornucopia' && !sys.stRedAlertBlackout) {
+      badges.push({ label: 'SICKBAY EMH ONLINE', tone: 'info' });
+    }
+    if (sys.stRedAlertBlackout) {
+      badges.push({ label: 'POWER DRAIN', tone: 'danger' });
+    }
+    if (badges.length > 0) {
+      sectorOverlays[loc] = { badges: badges.slice(0, 2) };
+    }
+  }
+
+  for (const id of state.tributeOrder) {
+    const t = state.tributes[id];
+    if (!t || t.alive || !t.biomeState?.isBorgAssimilated) continue;
+    entities.push({
+      id: `borg_${t.id}`,
+      name: `Borg: ${t.name}`,
+      location: t.location,
+      colorHex: '#22C55E',
+      icon: 'borg',
+      detail: sys.stBorgAdaptedToPhasers ? 'Adapted Shields' : 'Collective',
+    });
+  }
+
+  const details: string[] = [];
+  if (sys.stRedAlertBlackout) details.push('Sickbay EMH & Food Replicators offline');
+  else details.push('Ship power stable — EMH & Replicators online');
+  if (sys.stBorgAdaptedToPhasers) details.push('Borg adapted to standard phasers!');
+  else if (sys.borgOutbreakActive) details.push('Borg drones active on deck');
+  if (sys.stBorgCubeArrived && !sys.stLocutusDefeated) {
+    details.push(`${sys.stLocutusName ?? 'Locutus of Borg'} aboard`);
+  }
+
+  return {
+    bannerTitle: sys.stRedAlertBlackout
+      ? 'U.S.S. Enterprise — RED ALERT BLACKOUT'
+      : 'U.S.S. Enterprise — Shipwide Systems',
+    bannerDetail: details.join(' · '),
+    entities,
+    sectorOverlays,
+  };
+}

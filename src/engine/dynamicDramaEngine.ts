@@ -1306,7 +1306,7 @@ export function maybeTriggerWeaponDisarmOrBreak(
 
   const disarmer = disarmTarget.id === winner.id ? loser : winner;
   const wDef = WEAPONS[disarmTarget.weaponId];
-  if (!wDef || wDef.id === 'fists') return;
+  if (!wDef || wDef.id === 'fists' || wDef.id === 'sw_darksaber') return;
 
   // STR vs STR contest: stronger disarmer has significantly better odds of wrenching the weapon free
   const strDiff = disarmer.str - disarmTarget.str;
@@ -1410,7 +1410,15 @@ export function maybeTriggerSurrenderOrHostageCapture(
 
   // Classic mid-fight surrender & morality-driven mercy
   if (winner.morality === 'good' || (winner.morality === 'neutral' && rollChance(0.55))) {
+    const surrenderedDarksaber =
+      state.config.arenaThemeId === 'star_wars_tatooine' && loser.weaponId === 'sw_darksaber';
     loser.weaponId = 'fists';
+    if (surrenderedDarksaber) {
+      winner.weaponId = 'sw_darksaber';
+      if (!state.biomeSystemState) state.biomeSystemState = {};
+      state.biomeSystemState.swDarksaberHolderId = winner.id;
+      state.biomeSystemState.swDarksaberDroppedLoc = null;
+    }
     if (!loser.sparedByIds.includes(winner.id)) {
       loser.sparedByIds.push(winner.id);
     }
@@ -1418,7 +1426,9 @@ export function maybeTriggerSurrenderOrHostageCapture(
     logs.push({
       id: nextId('log'),
       category: 'social',
-      text: `Outmatched and trembling, ${loser.name} throws down ${pLoser.poss} weapon and begs for mercy. ${winner.name} lowers ${pWin.poss} guard and spares ${pLoser.obj}, letting ${loser.name} crawl away alive.`,
+      text: surrenderedDarksaber
+        ? `Outmatched and trembling, ${loser.name} throws down the legendary Darksaber and begs for mercy. ${winner.name} claims the Darksaber by right of combat and spares ${pLoser.obj}, letting ${loser.name} crawl away alive.`
+        : `Outmatched and trembling, ${loser.name} throws down ${pLoser.poss} weapon and begs for mercy. ${winner.name} lowers ${pWin.poss} guard and spares ${pLoser.obj}, letting ${loser.name} crawl away alive.`,
       involvedIds: [winner.id, loser.id],
     });
   }
@@ -2101,20 +2111,37 @@ export function runDynamicDramaPhaseEvents(
         actor.bondedCompanions.push(newComp);
         syncLegacyBondedCompanion(actor);
         actor.spotlightPopularityBonus = (actor.spotlightPopularityBonus ?? 0) + 1;
-        recordGoodDeedPerformed(actor, `Befriended a stray ${picked.species} named ${picked.name}`);
+        const cleanCompanionSpecies = picked.species.replace(/^stray\s+/i, '');
+        const isMechanicalCompanion = picked.needsFood === false;
+        recordGoodDeedPerformed(
+          actor,
+          isMechanicalCompanion
+            ? `Repaired and befriended a stray ${cleanCompanionSpecies} named ${picked.name}`
+            : `Befriended a stray ${cleanCompanionSpecies} named ${picked.name}`
+        );
 
-        const hasFood = actor.treatedFood + actor.untreatedFood > 0;
-        const bondLead = hasFood
+        const hasFood = !isMechanicalCompanion && actor.treatedFood + actor.untreatedFood > 0;
+        const bondLead = isMechanicalCompanion
+          ? pickRandom([
+              `Patching a damaged power cell in ${locName(actor.location)}`,
+              `Rebooting a stranded diagnostic core in ${locName(actor.location)}`,
+              `Tightening a loose actuator in ${locName(actor.location)}`,
+            ])
+          : hasFood
           ? `Sharing scraps of food in ${locName(actor.location)}`
           : `Offering quiet shelter in ${locName(actor.location)}`;
         const multiNote =
           getActiveCompanions(actor).length > 1
-            ? ` (joining ${actor.name}'s pack)`
+            ? ` (joining ${actor.name}'s ${isMechanicalCompanion ? 'crew' : 'pack'})`
             : '';
+        const companionHeader = isMechanicalCompanion ? 'MECHANICAL COMPANION' : 'ANIMAL COMPANION';
+        const companionActions = isMechanicalCompanion
+          ? 'travels, scouts, and fights'
+          : 'travels, hunts, and fights';
         pushToLoc(actor.location, {
           id: nextId('log'),
           category: 'wildlife',
-          text: `ANIMAL COMPANION: ${bondLead}, ${actor.name} befriends a stray ${picked.species} and names it ${picked.name}${multiNote}—the loyal companion now travels, hunts, and fights beside ${actor.name}!`,
+          text: `${companionHeader}: ${bondLead}, ${actor.name} befriends a stray ${cleanCompanionSpecies} and names it ${picked.name}${multiNote}—the loyal companion now ${companionActions} beside ${actor.name}!`,
           involvedIds: [actor.id],
           orangeEventIds: [actor.id],
         });

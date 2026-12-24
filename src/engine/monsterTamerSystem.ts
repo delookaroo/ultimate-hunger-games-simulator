@@ -18,6 +18,7 @@ import {
   getDualElementMatchup,
   getInitialMovesForSpecies,
   getMonsterById,
+  getMonsterHarvestYield,
   getMonsterStageName,
   getSectorElementResonance,
   getSpeciesMovePool,
@@ -31,6 +32,10 @@ import {
   RARITY_CATCH_DIFFICULTY,
   RARITY_POWER_MULTIPLIER,
 } from './monsterTamerCatalog';
+import {
+  addWaterToTribute,
+  distributeMeatLbsToParty,
+} from './injuriesAndNeeds';
 
 export const MAX_MONSTER_PARTY_SIZE = 6;
 
@@ -721,9 +726,309 @@ export function chooseOrbForWildMonster(
   return null;
 }
 
+function formatGallons(v: number): string {
+  const rounded = Math.round(v * 10) / 10;
+  return Number.isInteger(rounded) ? `${rounded}` : rounded.toFixed(1);
+}
+
+/**
+ * Harvests meat and/or water from a defeated wild monster that a tribute chose not to capture.
+ * Yields are species-specific and stage-scaled (some species yield no meat or no water, or both).
+ */
+function harvestDefeatedWildMonster(
+  state: EngineState,
+  t: TributeState,
+  wildMon: OwnedMonster
+): string {
+  const y = getMonsterHarvestYield(wildMon.speciesId, wildMon.stage);
+  const isThey = t.pronouns === 'they/them';
+  const subjCap = t.pronouns === 'he/him' ? 'He' : t.pronouns === 'she/her' ? 'She' : 'They';
+  const vMove = isThey ? 'move' : 'moves';
+  const vHarvest = isThey ? 'harvest' : 'harvests';
+  const vCollect = isThey ? 'collect' : 'collects';
+  const vSkip = isThey ? 'skip' : 'skips';
+  const vLeave = isThey ? 'leave' : 'leaves';
+  const vCheck = isThey ? 'check' : 'checks';
+
+  if (y.meatLbs <= 0 && y.waterGal <= 0) {
+    const reason = y.inedibleReason || 'the creature yields no edible meat or usable water';
+    return `${subjCap} ${vMove} on without harvesting anything, since ${reason}.`;
+  }
+
+  // Share harvested supplies with living teammates at the same location
+  const harvesters: TributeState[] = [t];
+  if (t.teamId) {
+    for (const m of Object.values(state.tributes)) {
+      if (m.alive && m.id !== t.id && m.teamId === t.teamId && m.location === t.location) {
+        harvesters.push(m);
+      }
+    }
+  }
+  const forTeam = harvesters.length > 1 ? ' for the team' : '';
+
+  const meatRes =
+    y.meatLbs > 0
+      ? distributeMeatLbsToParty(harvesters, y.meatLbs, false)
+      : { distributed: 0, discarded: 0, allFull: false };
+
+  let waterAdded = 0;
+  let waterDiscarded = 0;
+  if (y.waterGal > 0) {
+    let rem = Math.round(y.waterGal * 2) / 2;
+    while (rem >= 0.49) {
+      const step = Math.min(0.5, rem);
+      let addedThisPass = 0;
+      for (const m of harvesters) {
+        if (rem < 0.49) break;
+        const added = addWaterToTribute(m, Math.min(step, rem), y.waterTreated);
+        if (added > 0) {
+          waterAdded += added;
+          rem = Math.round((rem - added) * 10) / 10;
+          addedThisPass += added;
+        }
+      }
+      if (addedThisPass <= 0) break;
+    }
+    waterAdded = Math.round(waterAdded * 10) / 10;
+    waterDiscarded = Math.max(0, Math.round((y.waterGal - waterAdded) * 10) / 10);
+  }
+
+  const waterKind = y.waterTreated ? 'clean' : 'untreated';
+  const waterSourceNote = y.waterSource ? ` (${y.waterSource})` : '';
+  const meatLeftoverNote =
+    meatRes.discarded > 0
+      ? ` (${meatRes.discarded} lb${meatRes.discarded === 1 ? '' : 's'} left behind due to full packs)`
+      : '';
+  const waterLeftoverNote = waterDiscarded >= 0.5 ? ' (the rest left behind)' : '';
+
+  if (meatRes.distributed > 0 && waterAdded > 0) {
+    return `${subjCap} instead ${vHarvest} ${meatRes.distributed} lb${meatRes.distributed === 1 ? '' : 's'} of raw meat${meatLeftoverNote} and ${formatGallons(waterAdded)} gal of ${waterKind} water${waterSourceNote}${waterLeftoverNote}${forTeam}.`;
+  }
+
+  if (meatRes.distributed > 0) {
+    const skippedWaterNote =
+      y.waterGal > 0 ? `, leaving the ${y.waterSource || 'water'} behind with canteens already full` : '';
+    return `${subjCap} instead ${vHarvest} ${meatRes.distributed} lb${meatRes.distributed === 1 ? '' : 's'} of raw meat${meatLeftoverNote}${forTeam}${skippedWaterNote}.`;
+  }
+
+  if (waterAdded > 0) {
+    if (y.meatLbs > 0) {
+      return `${subjCap} ${vSkip} the meat with packs already full, but ${vCollect} ${formatGallons(waterAdded)} gal of ${waterKind} water${waterSourceNote}${waterLeftoverNote}${forTeam}.`;
+    }
+    const noMeatReason = y.inedibleReason ? ` (${y.inedibleReason})` : '';
+    return `${subjCap} cannot harvest meat${noMeatReason}, but ${vCollect} ${formatGallons(waterAdded)} gal of ${waterKind} water${waterSourceNote}${waterLeftoverNote}${forTeam}.`;
+  }
+
+  const supplies =
+    y.meatLbs > 0 && y.waterGal > 0
+      ? 'packs and canteens are'
+      : y.meatLbs > 0
+      ? 'packs are'
+      : 'canteens are';
+  return `${subjCap} ${vCheck} the downed ${wildMon.name} for supplies and ${vLeave} it behind, since ${harvesters.length > 1 ? "the team's " : ''}${supplies} already full.`;
+}
+
+/**
+ * Passes a discarded or unclaimed monster down to living teammates in the same location.
+ * A teammate claims the monster if they have an open slot (< 6) OR if the monster is stronger
+ * than at least one monster they currently carry (cascading their swapped-out weakest monster
+ * to remaining teammates).
+ */
+export function handoffDiscardedMonsterToTeammates(
+  state: EngineState | undefined,
+  donor: TributeState,
+  discardedMon: OwnedMonster,
+  logs: LogEntry[],
+  makeLogId: () => string,
+  whenLabel?: string,
+  originalSourceLabel?: string
+): { accepted: boolean; firstRecipient?: TributeState } {
+  if (!state || !donor.teamId) {
+    return { accepted: false };
+  }
+
+  const sameLocTeammates = Object.values(state.tributes).filter(
+    (m) => m.alive && m.id !== donor.id && m.teamId === donor.teamId && m.location === donor.location
+  );
+  if (sameLocTeammates.length === 0) {
+    return { accepted: false };
+  }
+
+  const visitedIds = new Set<string>([donor.id]);
+  let currentMon: OwnedMonster = discardedMon;
+  let currentDonor: TributeState = donor;
+  let firstRecipient: TributeState | undefined;
+  let acceptedAny = false;
+  let safety = 0;
+
+  while (safety < 8) {
+    safety += 1;
+    const candidates = sameLocTeammates.filter((m) => m.alive && !visitedIds.has(m.id));
+    if (candidates.length === 0) break;
+
+    const currentSp = getMonsterById(currentMon.speciesId);
+
+    // Priority 1: Teammate with an open slot (< 6), preferring fewest monsters & better affinity
+    const withRoom = candidates.filter(
+      (m) => ensureTributeMonsterParty(m).length < MAX_MONSTER_PARTY_SIZE
+    );
+
+    let chosen: TributeState | null = null;
+    let chosenWeakIdx = -1;
+
+    if (withRoom.length > 0) {
+      withRoom.sort((a, b) => {
+        const lenDiff = ensureTributeMonsterParty(a).length - ensureTributeMonsterParty(b).length;
+        if (lenDiff !== 0) return lenDiff;
+        const affA = currentSp
+          ? getTributeElementAffinity(a, currentSp.element, currentSp.secondaryElement).combatBonus
+          : 0;
+        const affB = currentSp
+          ? getTributeElementAffinity(b, currentSp.element, currentSp.secondaryElement).combatBonus
+          : 0;
+        return affB - affA;
+      });
+      chosen = withRoom[0];
+    } else {
+      // Priority 2: Teammate whose weakest monster is strictly weaker than currentMon (largest upgrade first)
+      let bestGain = 0;
+      for (const m of candidates) {
+        const mParty = ensureTributeMonsterParty(m);
+        if (mParty.length === 0) continue;
+        let wIdx = 0;
+        let wPow = Infinity;
+        for (let i = 0; i < mParty.length; i++) {
+          const p = getOwnedMonsterPower(mParty[i], m);
+          if (p < wPow) {
+            wPow = p;
+            wIdx = i;
+          }
+        }
+        const incomingPow = getOwnedMonsterPower(currentMon, m);
+        const gain = incomingPow - wPow;
+        if (gain > bestGain) {
+          bestGain = gain;
+          chosen = m;
+          chosenWeakIdx = wIdx;
+        }
+      }
+    }
+
+    if (!chosen) break;
+
+    const recParty = ensureTributeMonsterParty(chosen);
+    const recAff = currentSp
+      ? getTributeElementAffinity(chosen, currentSp.element, currentSp.secondaryElement)
+      : null;
+    const transferLoyalty = Math.max(
+      32,
+      Math.min(
+        90,
+        Math.round(
+          currentMon.loyalty * 0.72 +
+            16 +
+            (chosen.cha - 2) * 4 +
+            (recAff?.loyaltyBonus ?? 0)
+        )
+      )
+    );
+    const transferredMon: OwnedMonster = {
+      ...currentMon,
+      uid: nextMonUid(`handoff_${currentMon.speciesId}`),
+      loyalty: transferLoyalty,
+      origin: currentMon.origin === 'starter' ? 'looted' : currentMon.origin,
+      originalOwnerName: currentMon.originalOwnerName ?? originalSourceLabel ?? currentDonor.name,
+      lootedFromName: currentDonor.name,
+      lootedByName: undefined,
+      lootedWhen: whenLabel,
+      moves: [...currentMon.moves],
+    };
+
+    const recPoss =
+      chosen.pronouns === 'he/him' ? 'his' : chosen.pronouns === 'she/her' ? 'her' : 'their';
+    acceptedAny = true;
+    if (!firstRecipient) firstRecipient = chosen;
+    visitedIds.add(chosen.id);
+
+    if (recParty.length < MAX_MONSTER_PARTY_SIZE) {
+      recParty.push(transferredMon);
+      upsertMonsterHistoryEntry(chosen, transferredMon, 'active', whenLabel);
+      syncLeadPartnerFields(chosen);
+      logs.push({
+        id: makeLogId(),
+        text: `TEAM HANDOFF: ${chosen.name} takes ${currentDonor.name}'s discarded ${transferredMon.name} (Lv.${transferredMon.level} ${transferredMon.rarity}) into ${recPoss} squad (${recParty.length}/${MAX_MONSTER_PARTY_SIZE})!`,
+        category: 'supply',
+        involvedIds: [currentDonor.id, chosen.id],
+        locationId: chosen.location,
+      });
+      break;
+    } else if (chosenWeakIdx >= 0 && chosenWeakIdx < recParty.length) {
+      const swappedOut = recParty[chosenWeakIdx];
+      recParty[chosenWeakIdx] = transferredMon;
+      markMonsterHistoryRemoved(
+        chosen,
+        swappedOut,
+        'discarded',
+        whenLabel ?? 'Team handoff swap',
+        `${transferredMon.name} (Lv.${transferredMon.level} ${transferredMon.rarity}) from ${currentDonor.name}`
+      );
+      upsertMonsterHistoryEntry(chosen, transferredMon, 'active', whenLabel);
+      syncLeadPartnerFields(chosen);
+      logs.push({
+        id: makeLogId(),
+        text: `TEAM HANDOFF: ${chosen.name} claims ${currentDonor.name}'s discarded ${transferredMon.name} (Lv.${transferredMon.level} ${transferredMon.rarity}) and drops ${swappedOut.name} (Lv.${swappedOut.level}) to make room!`,
+        category: 'supply',
+        involvedIds: [currentDonor.id, chosen.id],
+        locationId: chosen.location,
+      });
+      // Cascade the newly dropped monster to any remaining teammates
+      currentMon = swappedOut;
+      currentDonor = chosen;
+    } else {
+      break;
+    }
+  }
+
+  return { accepted: acceptedAny, firstRecipient };
+}
+
+/**
+ * Helper to check if a tribute would skip capturing a downed wild monster because their squad is already stronger.
+ */
+function wouldSkipWildCapture(t: TributeState, wildMon: OwnedMonster): {
+  skip: boolean;
+  skipBecauseFullAndWeak: boolean;
+  weakestIdx: number;
+} {
+  const party = ensureTributeMonsterParty(t);
+  let weakestIdx = -1;
+  let minPower = Infinity;
+  for (let i = 0; i < party.length; i++) {
+    const p = getOwnedMonsterPower(party[i], t);
+    if (p < minPower) {
+      minPower = p;
+      weakestIdx = i;
+    }
+  }
+  const wildPower = getOwnedMonsterPower(wildMon, t);
+  const skipBecauseFullAndWeak = party.length >= MAX_MONSTER_PARTY_SIZE && wildPower <= minPower;
+  const skipBecauseMidSquadWeakCommon =
+    party.length >= 3 &&
+    party.length < MAX_MONSTER_PARTY_SIZE &&
+    ((wildMon.rarity === 'Common' && wildPower < minPower * 0.72) ||
+      (party.length >= 4 && wildMon.rarity === 'Uncommon' && wildPower < minPower * 0.65));
+  return {
+    skip: skipBecauseFullAndWeak || skipBecauseMidSquadWeakCommon,
+    skipBecauseFullAndWeak,
+    weakestIdx,
+  };
+}
+
 /**
  * Full Wild Monster Capture Engine:
  * - Enforces 6-slot full-party strength check (skips if wild is weaker than all 6; replaces weakest if stronger!).
+ * - When skipped for being too weak, harvests species-specific meat and/or water instead.
+ * - If a 6-monster tribute on a team discards a monster to make room, hands it off to teammates if they have room or a weaker monster.
  * - Requires capture orbs.
  * - Multi-throw break-free + escalating escape loop!
  */
@@ -732,47 +1037,119 @@ export function attemptWildCapture(
   t: TributeState,
   wildMon: OwnedMonster,
   logs: LogEntry[],
-  makeLogId: () => string
+  makeLogId: () => string,
+  options?: {
+    passedByNames?: string[];
+    teamAllies?: TributeState[];
+    alreadyCheckedIds?: Set<string>;
+  }
 ): { captured: boolean; orbsUsed: number; breakFrees: number; escaped: boolean; replacedWeakest: boolean } {
   const party = ensureTributeMonsterParty(t);
   const inv = t.biomeState!.captureOrbs!;
   const sp = getMonsterById(wildMon.speciesId);
   if (!sp) return { captured: false, orbsUsed: 0, breakFrees: 0, escaped: false, replacedWeakest: false };
 
-  // 6-slot full-party rule: compare wild monster's power against weakest owned monster
-  let weakestIdx = -1;
-  if (party.length >= MAX_MONSTER_PARTY_SIZE) {
-    let minPower = Infinity;
-    for (let i = 0; i < party.length; i++) {
-      const p = getOwnedMonsterPower(party[i], t);
-      if (p < minPower) {
-        minPower = p;
-        weakestIdx = i;
-      }
-    }
-    const wildPower = getOwnedMonsterPower(wildMon, t);
-    if (wildPower <= minPower) {
-      logs.push({
-        id: makeLogId(),
-        text: `${t.name}'s squad of 6 monsters is already stronger than the downed wild ${wildMon.name} (Lv.${wildMon.level} ${sp.rarity}), so ${t.name} saves ${t.pronouns === 'he/him' ? 'his' : t.pronouns === 'she/her' ? 'her' : 'their'} capture orbs and moves on.`,
-        category: 'wildlife',
-        involvedIds: [t.id],
-        locationId: t.location,
+  const checkedIds = options?.alreadyCheckedIds ?? new Set<string>();
+  checkedIds.add(t.id);
+
+  // Gather living teammates at the same location (from explicit teamAllies or active team)
+  const sameLocTeammates = (
+    options?.teamAllies && options.teamAllies.length > 0
+      ? options.teamAllies
+      : t.teamId
+      ? Object.values(state.tributes).filter(
+          (m) => m.alive && m.teamId === t.teamId && m.location === t.location
+        )
+      : [t]
+  ).filter((m) => m.alive && m.id !== t.id && !checkedIds.has(m.id));
+
+  // Helper to pick the best eager teammate who wants this wild monster AND has capture orbs
+  const pickEagerTeammate = (): TributeState | null => {
+    const candidates = sameLocTeammates.filter(
+      (m) => !wouldSkipWildCapture(m, wildMon).skip && getTotalOrbs(m.biomeState?.captureOrbs) > 0
+    );
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => {
+      const lenA = ensureTributeMonsterParty(a).length;
+      const lenB = ensureTributeMonsterParty(b).length;
+      if (lenA < MAX_MONSTER_PARTY_SIZE && lenB >= MAX_MONSTER_PARTY_SIZE) return -1;
+      if (lenB < MAX_MONSTER_PARTY_SIZE && lenA >= MAX_MONSTER_PARTY_SIZE) return 1;
+      if (lenA !== lenB) return lenA - lenB;
+      return getOwnedMonsterPower(wildMon, b) - getOwnedMonsterPower(wildMon, a);
+    });
+    return candidates[0];
+  };
+
+  // Decide whether to skip capturing because the wild monster is too weak compared to the tribute's squad
+  const skipCheck = wouldSkipWildCapture(t, wildMon);
+  const { weakestIdx, skipBecauseFullAndWeak } = skipCheck;
+  const passedByNames = options?.passedByNames ?? [];
+
+  if (skipCheck.skip) {
+    // Check if any teammate wants the wild monster and has capture orbs before harvesting!
+    const eagerAlly = pickEagerTeammate();
+    if (eagerAlly) {
+      return attemptWildCapture(state, eagerAlly, wildMon, logs, makeLogId, {
+        passedByNames: [...passedByNames, t.name],
+        teamAllies: options?.teamAllies,
+        alreadyCheckedIds: checkedIds,
       });
-      return { captured: false, orbsUsed: 0, breakFrees: 0, escaped: false, replacedWeakest: false };
     }
+
+    const poss = t.pronouns === 'he/him' ? 'his' : t.pronouns === 'she/her' ? 'her' : 'their';
+    const allGroupAllies = (
+      options?.teamAllies && options.teamAllies.length > 0
+        ? options.teamAllies
+        : t.teamId
+        ? Object.values(state.tributes).filter(
+            (m) => m.alive && m.teamId === t.teamId && m.location === t.location
+          )
+        : [t]
+    ).filter((m) => m.alive);
+
+    const skipIntro =
+      allGroupAllies.length > 1
+        ? `Neither ${t.name} nor any of ${poss} teammates want the downed wild ${wildMon.name} (Lv.${wildMon.level} ${sp.rarity}) for their squads, so they save their capture orbs`
+        : skipBecauseFullAndWeak
+        ? `${t.name}'s squad of 6 monsters is already stronger than the downed wild ${wildMon.name} (Lv.${wildMon.level} ${sp.rarity}), so ${t.name} saves ${poss} capture orbs`
+        : `${t.name} judges the downed wild ${wildMon.name} (Lv.${wildMon.level} ${sp.rarity}) too weak for ${poss} squad and saves ${poss} capture orbs`;
+
+    const harvestText = harvestDefeatedWildMonster(state, t, wildMon);
+    logs.push({
+      id: makeLogId(),
+      text: `${skipIntro}. ${harvestText}`,
+      category: 'wildlife',
+      involvedIds: Array.from(new Set(allGroupAllies.map((m) => m.id))),
+      locationId: t.location,
+    });
+    return { captured: false, orbsUsed: 0, breakFrees: 0, escaped: false, replacedWeakest: false };
   }
 
   if (getTotalOrbs(inv) <= 0) {
+    // Tribute wanted it but has no orbs left — check if a teammate wants it and has orbs!
+    const eagerAlly = pickEagerTeammate();
+    if (eagerAlly) {
+      return attemptWildCapture(state, eagerAlly, wildMon, logs, makeLogId, {
+        passedByNames: [...passedByNames, t.name],
+        teamAllies: options?.teamAllies,
+        alreadyCheckedIds: checkedIds,
+      });
+    }
+    const harvestText = harvestDefeatedWildMonster(state, t, wildMon);
     logs.push({
       id: makeLogId(),
-      text: `${t.name} weakens the wild ${wildMon.name} (Lv.${wildMon.level} ${sp.rarity}), but has no capture orbs left to claim it!`,
+      text: `${t.name} weakens the wild ${wildMon.name} (Lv.${wildMon.level} ${sp.rarity}), but has no capture orbs left to claim it. ${harvestText}`,
       category: 'wildlife',
       involvedIds: [t.id],
       locationId: t.location,
     });
     return { captured: false, orbsUsed: 0, breakFrees: 0, escaped: false, replacedWeakest: false };
   }
+
+  const passedPrefix =
+    passedByNames.length > 0
+      ? `${passedByNames.join(' and ')} pass${passedByNames.length === 1 ? 'es' : ''} on the downed wild ${wildMon.name}, so teammate `
+      : '';
 
   let orbsUsed = 0;
   let breakFrees = 0;
@@ -802,11 +1179,13 @@ export function attemptWildCapture(
       const caughtMon = createOwnedMonster(sp, wildMon.level, wildMon.stage, 'wild', t);
       caughtMon.moves = [...wildMon.moves];
       let replacedWeakest = false;
+      let droppedMon: OwnedMonster | null = null;
       let swapNote = '';
 
       const whenLabel = `Day ${state.dayNumber}${state.isNightPhase ? ' (Night)' : ''}`;
       if (party.length >= MAX_MONSTER_PARTY_SIZE && weakestIdx >= 0) {
         const dropped = party[weakestIdx];
+        droppedMon = dropped;
         party[weakestIdx] = caughtMon;
         replacedWeakest = true;
         markMonsterHistoryRemoved(
@@ -816,7 +1195,15 @@ export function attemptWildCapture(
           whenLabel,
           `${caughtMon.name} (Lv.${caughtMon.level} ${sp.rarity})`
         );
-        swapNote = ` Because ${t.name} already carried 6 monsters, ${t.name} releases ${dropped.name} (Lv.${dropped.level}) to make room!`;
+        const hasTeamNearby = Boolean(
+          t.teamId &&
+            Object.values(state.tributes).some(
+              (m) => m.alive && m.id !== t.id && m.teamId === t.teamId && m.location === t.location
+            )
+        );
+        swapNote = hasTeamNearby
+          ? ` Because ${t.name} already carried 6 monsters, ${t.name} discards ${dropped.name} (Lv.${dropped.level}) to make room!`
+          : ` Because ${t.name} already carried 6 monsters, ${t.name} releases ${dropped.name} (Lv.${dropped.level}) to make room!`;
       } else {
         party.push(caughtMon);
       }
@@ -837,18 +1224,28 @@ export function attemptWildCapture(
 
       const breakPrefix =
         breakFrees > 0
-          ? `After ${wildMon.name} shattered free ${breakFrees} time${breakFrees > 1 ? 's' : ''}, `
+          ? `after ${wildMon.name} shattered free ${breakFrees} time${breakFrees > 1 ? 's' : ''}, `
           : '';
       const legBanner = sp.rarity === 'Legendary' ? 'LEGENDARY CAPTURE! ' : '';
       const typeStr = sp.secondaryElement ? `${sp.element}/${sp.secondaryElement}` : sp.element;
       const orbArticle = /^[AEIOU]/i.test(orbDef.name) ? 'an' : 'a';
+      const capLead = passedPrefix
+        ? `${passedPrefix}${t.name} steps up and ${breakPrefix}hurls ${orbArticle} ${orbDef.name}`
+        : breakPrefix
+        ? `${breakPrefix.charAt(0).toUpperCase()}${breakPrefix.slice(1)}${t.name} hurls ${orbArticle} ${orbDef.name}`
+        : `${t.name} hurls ${orbArticle} ${orbDef.name}`;
       logs.push({
         id: makeLogId(),
-        text: `${legBanner}${breakPrefix}${t.name} hurls ${orbArticle} ${orbDef.name} and locks down the wild ${caughtMon.name} (Lv.${caughtMon.level} ${sp.rarity} ${typeStr})—bringing ${t.name}'s squad to ${party.length}/6!${swapNote}`,
+        text: `${legBanner}${capLead} and locks down the wild ${caughtMon.name} (Lv.${caughtMon.level} ${sp.rarity} ${typeStr})—bringing ${t.name}'s squad to ${party.length}/6!${swapNote}`,
         category: 'wildlife',
         involvedIds: [t.id],
         locationId: t.location,
       });
+
+      if (droppedMon) {
+        handoffDiscardedMonsterToTeammates(state, t, droppedMon, logs, makeLogId, whenLabel);
+      }
+
       return { captured: true, orbsUsed, breakFrees, escaped: false, replacedWeakest };
     }
 
@@ -880,7 +1277,7 @@ export function attemptWildCapture(
   if (escaped) {
     logs.push({
       id: makeLogId(),
-      text: `${t.name} tries to capture the wild ${wildMon.name} (Lv.${wildMon.level} ${sp.rarity}) with ${orbSummary}, but it violently shatters free ${breakFrees > 1 ? `${breakFrees} times ` : ''}and escapes into the wilds!`,
+      text: `${passedPrefix}${t.name} tries to capture the wild ${wildMon.name} (Lv.${wildMon.level} ${sp.rarity}) with ${orbSummary}, but it violently shatters free ${breakFrees > 1 ? `${breakFrees} times ` : ''}and escapes into the wilds!`,
       category: 'wildlife',
       involvedIds: [t.id],
       locationId: t.location,
@@ -888,7 +1285,7 @@ export function attemptWildCapture(
   } else {
     logs.push({
       id: makeLogId(),
-      text: `The wild ${wildMon.name} (Lv.${wildMon.level} ${sp.rarity}) breaks out of ${orbSummary} until ${t.name} breaks off the capture attempt!`,
+      text: `${passedPrefix ? `${passedPrefix}${t.name} attempts to catch it, but the` : 'The'} wild ${wildMon.name} (Lv.${wildMon.level} ${sp.rarity}) breaks out of ${orbSummary} until ${t.name} breaks off the capture attempt!`,
       category: 'wildlife',
       involvedIds: [t.id],
       locationId: t.location,
@@ -899,8 +1296,10 @@ export function attemptWildCapture(
 }
 
 /**
- * Loots monsters from a slain tribute OR defeated Rocketeer (NO capture orbs needed!).
+ * Loots monsters and capture orbs from a slain enemy tribute, fallen ally, OR defeated Rocketeer
+ * (NO capture orbs needed!).
  * Combines winner's party + looted monsters, keeping up to the 6 strongest monsters!
+ * When the looter is on a team, any discarded or unclaimed monsters are offered to nearby teammates.
  */
 export function lootMonstersFromDefeated(
   winner: TributeState,
@@ -910,11 +1309,22 @@ export function lootMonstersFromDefeated(
   logs: LogEntry[],
   makeLogId: () => string,
   phaseLabel?: string,
-  victimTribute?: TributeState
+  victimTribute?: TributeState,
+  state?: EngineState,
+  isFallenAlly = false
 ): { keptNewCount: number; droppedCount: number } {
+  // Guard against double-looting the same dead tribute's monsters & orbs
+  if (victimTribute?.biomeState?.monstersLooted) {
+    return { keptNewCount: 0, droppedCount: 0 };
+  }
+  if (victimTribute) {
+    if (!victimTribute.biomeState) victimTribute.biomeState = {};
+    victimTribute.biomeState.monstersLooted = true;
+  }
+
   const party = ensureTributeMonsterParty(winner);
 
-  // Loot capture orbs first
+  // Loot capture orbs first (and zero them out on the dead tribute so they are never duplicated)
   let orbsLootedText = '';
   if (defeatedOrbs) {
     const inv = winner.biomeState!.captureOrbs!;
@@ -925,6 +1335,9 @@ export function lootMonstersFromDefeated(
       inv.snare += s;
       inv.dread += d;
       inv.apex += a;
+      defeatedOrbs.snare = 0;
+      defeatedOrbs.dread = 0;
+      defeatedOrbs.apex = 0;
       const parts: string[] = [];
       if (s > 0) parts.push(`${s} Snare`);
       if (d > 0) parts.push(`${d} Dread`);
@@ -933,13 +1346,17 @@ export function lootMonstersFromDefeated(
     }
   }
 
+  const sourceOwnerPhrase = isFallenAlly ? `fallen ally ${sourceLabel}` : sourceLabel;
+
   if (!defeatedMonsters || defeatedMonsters.length === 0) {
     if (orbsLootedText) {
       logs.push({
         id: makeLogId(),
-        text: `${winner.name} strips ${orbsLootedText.trim().replace(/^plus /, '')} off ${sourceLabel}.`,
+        text: isFallenAlly
+          ? `${winner.name} recovers ${orbsLootedText.trim().replace(/^plus /, '')} from fallen ally ${sourceLabel}.`
+          : `${winner.name} strips ${orbsLootedText.trim().replace(/^plus /, '')} off ${sourceLabel}.`,
         category: 'supply',
-        involvedIds: [winner.id],
+        involvedIds: victimTribute ? [winner.id, victimTribute.id] : [winner.id],
         locationId: winner.location,
       });
     }
@@ -960,7 +1377,7 @@ export function lootMonstersFromDefeated(
     return {
       ...m,
       uid: cloneUid,
-      alive: false, // Defeated in battle; will revive inside its orb at the end of the Night!
+      alive: isFallenAlly ? m.alive : false, // Standing monsters from a fallen ally stay ready; defeated monsters revive at night's end
       loyalty: baseLoy,
       origin: 'looted',
       originalOwnerName: m.originalOwnerName ?? sourceLabel,
@@ -979,6 +1396,7 @@ export function lootMonstersFromDefeated(
   const keptUids = new Set(kept.map((m) => m.uid));
   const keptNew = kept.filter((m) => !existingUids.has(m.uid));
   const droppedOwn = party.filter((m) => !keptUids.has(m.uid));
+  const unclaimedIncoming = incoming.filter((m) => !keptUids.has(m.uid));
   const droppedCount = combined.length - kept.length;
   const replacementLabel =
     keptNew.length > 0
@@ -1026,21 +1444,60 @@ export function lootMonstersFromDefeated(
       droppedCount > 0
         ? `, keeping ${winner.pronouns === 'he/him' ? 'his' : winner.pronouns === 'she/her' ? 'her' : 'their'} ${kept.length} strongest monsters`
         : ` (${kept.length}/6 squad)`;
+    const claimVerb = isFallenAlly ? 'recovers' : 'claims';
+    const hasDowned = keptNew.some((m) => !m.alive);
+    const reviveNote = hasDowned
+      ? " (Defeated monsters will revive inside their orbs at night's end.)"
+      : '';
     logs.push({
       id: makeLogId(),
-      text: `${winner.name} claims ${claimedNames} from ${sourceLabel}'s belt without needing capture orbs${orbsLootedText}${capNote}! (Defeated monsters will revive inside their orbs at night's end.)`,
+      text: `${winner.name} ${claimVerb} ${claimedNames} from ${sourceOwnerPhrase}'s belt without needing capture orbs${orbsLootedText}${capNote}!${reviveNote}`,
       category: 'supply',
-      involvedIds: [winner.id],
+      involvedIds: victimTribute ? [winner.id, victimTribute.id] : [winner.id],
       locationId: winner.location,
     });
   } else if (orbsLootedText) {
     logs.push({
       id: makeLogId(),
-      text: `${winner.name} ignores ${sourceLabel}'s weaker monsters since ${winner.pronouns === 'he/him' ? 'his' : winner.pronouns === 'she/her' ? 'her' : 'their'} 6-monster squad is stronger, but loots${orbsLootedText}.`,
+      text: `${winner.name} leaves ${sourceOwnerPhrase}'s weaker monsters since ${winner.pronouns === 'he/him' ? 'his' : winner.pronouns === 'she/her' ? 'her' : 'their'} 6-monster squad is stronger, but ${isFallenAlly ? 'recovers' : 'loots'}${orbsLootedText}.`,
       category: 'supply',
-      involvedIds: [winner.id],
+      involvedIds: victimTribute ? [winner.id, victimTribute.id] : [winner.id],
       locationId: winner.location,
     });
+  }
+
+  // Hand off any discarded own monsters or unclaimed looted monsters to living teammates in the same location
+  if (state && winner.teamId) {
+    const leftovers = [...droppedOwn, ...unclaimedIncoming].sort(
+      (a, b) => getOwnedMonsterPower(b) - getOwnedMonsterPower(a)
+    );
+    for (const leftover of leftovers) {
+      const handoff = handoffDiscardedMonsterToTeammates(
+        state,
+        winner,
+        leftover,
+        logs,
+        makeLogId,
+        phaseLabel,
+        sourceLabel
+      );
+      if (handoff.accepted && handoff.firstRecipient) {
+        const src = sourceByCloneUid.get(leftover.uid);
+        if (src) {
+          src.lootedByName = handoff.firstRecipient.name;
+          if (phaseLabel) src.lootedWhen = phaseLabel;
+          if (victimTribute) {
+            markMonsterHistoryRemoved(
+              victimTribute,
+              src,
+              'looted',
+              phaseLabel,
+              `looted by ${handoff.firstRecipient.name}`
+            );
+          }
+        }
+      }
+    }
   }
 
   return { keptNewCount: keptNew.length, droppedCount };
@@ -1430,8 +1887,418 @@ export function rollOutmatchedFleeDecision(
   };
 }
 
+function formatAllyNamesList(allies: TributeState[]): string {
+  const names = allies.map((a) => a.name);
+  if (names.length === 0) return 'the team';
+  if (names.length === 1) return names[0];
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
+}
+
+function resolveEncounterAllies(
+  state: EngineState,
+  lead: TributeState,
+  groupMembers?: TributeState[]
+): TributeState[] {
+  const map = new Map<string, TributeState>();
+  if (lead.alive) map.set(lead.id, lead);
+  if (groupMembers && groupMembers.length > 0) {
+    for (const m of groupMembers) {
+      if (m.alive && m.location === lead.location && (lead.teamId ? m.teamId === lead.teamId : m.id === lead.id)) {
+        map.set(m.id, m);
+      }
+    }
+  } else if (lead.teamId) {
+    for (const m of Object.values(state.tributes)) {
+      if (m.alive && m.teamId === lead.teamId && m.location === lead.location) {
+        map.set(m.id, m);
+      }
+    }
+  }
+  return Array.from(map.values());
+}
+
+/**
+ * Resolves a team-assisted PvE monster battle (Wild Monster or Syndicate Rocketeer) where
+ * every teammate in the group with standing monsters fields one active monster simultaneously!
+ * (Never used for Gym Wardens, which remain strictly 1v1 solo challenges.)
+ */
+export function resolveTeamSequentialPvEBattle(
+  allies: TributeState[],
+  enemyParty: OwnedMonster[],
+  enemyLabel: string,
+  weather: WeatherType,
+  logs: LogEntry[],
+  makeLogId: () => string,
+  enemyStrengthScale = 1.0,
+  isWildEncounter = false
+): {
+  tributeWon: boolean;
+  finishingAlly: TributeState;
+  winningTributeMonster?: OwnedMonster;
+  participatingAllies: TributeState[];
+  activeHelpingMonsters: Array<{ tribute: TributeState; mon: OwnedMonster }>;
+  mutinyVictims: Array<{ tribute: TributeState; monsterName: string }>;
+  killerMonsterName: string;
+  killerSpecies: DarkMonsterSpecies | null;
+  killerMoveName: string;
+  killerElement: MonsterElement;
+  lastDefenderMonsterName: string;
+  tributeMonstersKOd: number;
+  enemyMonstersDefeated: number;
+} {
+  if (allies.length <= 1) {
+    const solo = allies[0];
+    const res = resolveSequentialPvEBattle(
+      solo,
+      enemyParty,
+      enemyLabel,
+      weather,
+      logs,
+      makeLogId,
+      enemyStrengthScale,
+      isWildEncounter
+    );
+    return {
+      tributeWon: res.tributeWon,
+      finishingAlly: solo,
+      winningTributeMonster: res.winningTributeMonster,
+      participatingAllies: [solo],
+      activeHelpingMonsters: [],
+      mutinyVictims: res.mutinyDeath
+        ? [{ tribute: solo, monsterName: res.mutinyMonsterName ?? 'partner' }]
+        : [],
+      killerMonsterName: res.killerMonsterName,
+      killerSpecies: res.killerSpecies,
+      killerMoveName: res.killerMoveName,
+      killerElement: res.killerElement,
+      lastDefenderMonsterName: res.lastDefenderMonsterName,
+      tributeMonstersKOd: res.tributeMonstersKOd,
+      enemyMonstersDefeated: res.enemyMonstersDefeated,
+    };
+  }
+
+  const loc = allies[0].location;
+  const eHp = enemyParty.map((m) =>
+    m.alive
+      ? Math.round(
+          getOwnedMonsterPower(m, undefined, weather, loc) * enemyStrengthScale * 3.2 + 12
+        )
+      : 0
+  );
+  let eIdx = enemyParty.findIndex((m, idx) => m.alive && eHp[idx] > 0);
+
+  interface AllyPvETracker {
+    tribute: TributeState;
+    party: OwnedMonster[];
+    hp: number[];
+    activeIdx: number;
+    defeated: boolean;
+    mutinyKilled: boolean;
+    lastUsedMon?: OwnedMonster;
+  }
+
+  const trackers: AllyPvETracker[] = allies.map((a) => {
+    const party = ensureTributeMonsterParty(a);
+    const hp = party.map((m) =>
+      m.alive ? Math.round(getOwnedMonsterPower(m, a, weather, a.location) * 3.4 + 14) : 0
+    );
+    const activeIdx = party.findIndex((m, idx) => m.alive && hp[idx] > 0);
+    return {
+      tribute: a,
+      party,
+      hp,
+      activeIdx,
+      defeated: activeIdx < 0,
+      mutinyKilled: false,
+      lastUsedMon: activeIdx >= 0 ? party[activeIdx] : undefined,
+    };
+  });
+
+  const activeAllies = () => trackers.filter((tr) => !tr.defeated && !tr.mutinyKilled && tr.activeIdx >= 0);
+  const participatingAllies = trackers.filter((tr) => tr.activeIdx >= 0).map((tr) => tr.tribute);
+  const involvedAllyIds = participatingAllies.map((a) => a.id);
+
+  let tributeMonstersKOd = 0;
+  let enemyMonstersDefeated = 0;
+  let lastEnemyWinner: OwnedMonster = enemyParty[0];
+  let lastEnemyMoveName = 'Savage Rend';
+  let lastEnemyElement: MonsterElement = 'Sanguine';
+  let lastDefenderMonsterName =
+    trackers.find((tr) => tr.activeIdx >= 0)?.party[
+      trackers.find((tr) => tr.activeIdx >= 0)!.activeIdx
+    ]?.name ?? 'partner';
+  let finishingAlly: TributeState = participatingAllies[0] ?? allies[0];
+  let winningTributeMonster: OwnedMonster | undefined =
+    trackers.find((tr) => tr.activeIdx >= 0)?.lastUsedMon;
+  const mutinyVictims: Array<{ tribute: TributeState; monsterName: string }> = [];
+  const checkedLoyaltyKeys = new Set<string>();
+
+  let safety = 0;
+  while (eIdx >= 0 && activeAllies().length > 0 && safety < 100) {
+    safety += 1;
+    const eMon = enemyParty[eIdx];
+    const eSp = getMonsterById(eMon.speciesId);
+
+    // Loyalty / Mutiny check once per (ally, monster, enemyIdx) bout
+    const disobeyMultById = new Map<string, number>();
+    for (const tr of activeAllies()) {
+      const aMon = tr.party[tr.activeIdx];
+      const loyKey = `${tr.tribute.id}_${aMon.uid}_${eIdx}`;
+      if (!checkedLoyaltyKeys.has(loyKey)) {
+        checkedLoyaltyKeys.add(loyKey);
+        if (aMon.loyalty < 48) {
+          const disobeyChance = (52 - aMon.loyalty) / 100;
+          if (Math.random() < disobeyChance) {
+            if (
+              aMon.loyalty < 26 &&
+              (aMon.corrupted || aMon.rarity === 'Legendary' || aMon.rarity === 'Apex' || aMon.stage >= 3) &&
+              Math.random() < 0.25
+            ) {
+              tr.mutinyKilled = true;
+              tr.defeated = true;
+              mutinyVictims.push({ tribute: tr.tribute, monsterName: aMon.name });
+              logs.push({
+                id: makeLogId(),
+                text: `MONSTER MUTINY! ${tr.tribute.name}'s disloyal ${aMon.name} (Loyalty ${aMon.loyalty}%) snarls at ${tr.tribute.name}'s command during the clash with ${enemyLabel}, whips around, and tears its own tamer apart instead!`,
+                category: 'combat',
+                involvedIds: [tr.tribute.id],
+                locationId: tr.tribute.location,
+              });
+              continue;
+            }
+            disobeyMultById.set(tr.tribute.id, 0.78);
+          }
+        }
+      }
+    }
+
+    const currActive = activeAllies();
+    if (currActive.length === 0) break;
+
+    // Enemy focuses the active ally monster with the best matchup or lowest HP
+    let focusTr = currActive[0];
+    let bestFocusScore = -999;
+    for (const tr of currActive) {
+      const m = tr.party[tr.activeIdx];
+      const mSp = getMonsterById(m.speciesId);
+      const match =
+        eSp && mSp
+          ? getDualElementMatchup(eSp.element, eSp.secondaryElement, mSp.element, mSp.secondaryElement).multiplier
+          : 1;
+      const score = match * 10 - tr.hp[tr.activeIdx] * 0.08 + Math.random() * 2;
+      if (score > bestFocusScore) {
+        bestFocusScore = score;
+        focusTr = tr;
+      }
+    }
+
+    const ePower =
+      getOwnedMonsterPower(eMon, undefined, weather, loc) * enemyStrengthScale;
+    const eSpd = eSp?.stats.spd ?? 5;
+
+    // Exchange ticks until either the enemy monster or the focused ally monster drops
+    let guard = 0;
+    let killerTracker: AllyPvETracker | null = null;
+    while (eHp[eIdx] > 0 && focusTr.hp[focusTr.activeIdx] > 0 && guard < 24) {
+      guard += 1;
+      // Order active allies + enemy by speed
+      const actors: Array<{ kind: 'enemy' } | { kind: 'ally'; tr: AllyPvETracker; spd: number }> = [
+        { kind: 'enemy' },
+        ...currActive.map((tr) => ({
+          kind: 'ally' as const,
+          tr,
+          spd: getMonsterById(tr.party[tr.activeIdx].speciesId)?.stats.spd ?? 5,
+        })),
+      ];
+      actors.sort((a, b) => {
+        const sA = a.kind === 'enemy' ? eSpd : a.spd;
+        const sB = b.kind === 'enemy' ? eSpd : b.spd;
+        return sB - sA + (Math.random() - 0.5) * 1.5;
+      });
+
+      for (const act of actors) {
+        if (eHp[eIdx] <= 0 || focusTr.hp[focusTr.activeIdx] <= 0) break;
+        if (act.kind === 'enemy') {
+          const fMon = focusTr.party[focusTr.activeIdx];
+          const fSp = getMonsterById(fMon.speciesId);
+          const eMatch =
+            eSp && fSp
+              ? getDualElementMatchup(eSp.element, eSp.secondaryElement, fSp.element, fSp.secondaryElement)
+              : { multiplier: 1, label: 'neutral' as const };
+          const eDmg = Math.max(
+            3,
+            Math.round(ePower * eMatch.multiplier * (0.72 + Math.random() * 0.42))
+          );
+          focusTr.hp[focusTr.activeIdx] -= eDmg;
+        } else {
+          const tr = act.tr;
+          if (tr.hp[tr.activeIdx] <= 0) continue;
+          const aMon = tr.party[tr.activeIdx];
+          const aSp = getMonsterById(aMon.speciesId);
+          const aPower =
+            getOwnedMonsterPower(aMon, tr.tribute, weather, tr.tribute.location) *
+            (disobeyMultById.get(tr.tribute.id) ?? 1.0);
+          const aMatch =
+            aSp && eSp
+              ? getDualElementMatchup(aSp.element, aSp.secondaryElement, eSp.element, eSp.secondaryElement)
+              : { multiplier: 1, label: 'neutral' as const };
+          const coordScale = currActive.length >= 2 ? 0.85 : 1.0;
+          const aDmg = Math.max(
+            3,
+            Math.round(aPower * aMatch.multiplier * coordScale * (0.72 + Math.random() * 0.42))
+          );
+          eHp[eIdx] -= aDmg;
+          tr.lastUsedMon = aMon;
+          if (eHp[eIdx] <= 0) {
+            killerTracker = tr;
+            break;
+          }
+        }
+      }
+    }
+
+    if (eHp[eIdx] <= 0) {
+      eMon.alive = false;
+      enemyMonstersDefeated += 1;
+      const winTr = killerTracker ?? currActive[0];
+      const winMon = winTr.party[winTr.activeIdx];
+      winMon.kills += 1;
+      finishingAlly = winTr.tribute;
+      winningTributeMonster = winMon;
+      const remEnemy = enemyParty.filter((m, idx) => m.alive && eHp[idx] > 0).length;
+      const nextEIdx = enemyParty.findIndex((m, idx) => m.alive && eHp[idx] > 0);
+      if (enemyParty.length > 1 || tributeMonstersKOd > 0) {
+        const wSp = getMonsterById(winMon.speciesId);
+        const wMatch =
+          wSp && eSp
+            ? getDualElementMatchup(wSp.element, wSp.secondaryElement, eSp.element, eSp.secondaryElement)
+            : { multiplier: 1, label: 'neutral' as const };
+        const picked = pickMonsterCombatMove(wSp, winMon.moves);
+        const downMsg = generateMonsterDownedMessage({
+          attackerMonName: `${winMon.name} (Lv.${winMon.level})`,
+          attackerSpecies: wSp,
+          attackerOwner: winTr.tribute.name,
+          attackerIsWild: false,
+          defenderMonName: `${eMon.name} (Lv.${eMon.level})`,
+          defenderSpecies: eSp,
+          defenderOwner: enemyLabel,
+          defenderIsWild: isWildEncounter,
+          moveName: picked.moveName,
+          attackElement: picked.element,
+          effectiveness: wMatch.label,
+          remainingDefenderMonsters: remEnemy,
+        });
+        logs.push({
+          id: makeLogId(),
+          text: downMsg,
+          category: 'combat',
+          involvedIds: involvedAllyIds,
+          locationId: loc,
+        });
+        if (!isWildEncounter && nextEIdx >= 0) {
+          const nextE = enemyParty[nextEIdx];
+          logs.push({
+            id: makeLogId(),
+            text: `${enemyLabel} recalls the downed ${eMon.name} and hurls out ${nextE.name} (Lv.${nextE.level}${nextE.rarity === 'Legendary' ? ' · LEGENDARY' : ''})!`,
+            category: 'combat',
+            involvedIds: involvedAllyIds,
+            locationId: loc,
+          });
+        }
+      }
+      eIdx = nextEIdx;
+    } else {
+      const fMon = focusTr.party[focusTr.activeIdx];
+      const fSp = getMonsterById(fMon.speciesId);
+      fMon.alive = false;
+      tributeMonstersKOd += 1;
+      if (fMon.corrupted || fMon.origin === 'looted') {
+        fMon.loyalty = Math.max(8, fMon.loyalty - 6);
+      }
+      lastEnemyWinner = eMon;
+      lastDefenderMonsterName = fMon.name;
+      const picked = pickMonsterCombatMove(eSp, eMon.moves);
+      lastEnemyMoveName = picked.moveName;
+      lastEnemyElement = picked.element;
+      const eMatch =
+        eSp && fSp
+          ? getDualElementMatchup(eSp.element, eSp.secondaryElement, fSp.element, fSp.secondaryElement)
+          : { multiplier: 1, label: 'neutral' as const };
+      const nextAIdx = focusTr.party.findIndex((m, idx) => m.alive && focusTr.hp[idx] > 0);
+      const remAllyOwn = focusTr.party.filter((m, idx) => m.alive && focusTr.hp[idx] > 0).length;
+      const downMsg = generateMonsterDownedMessage({
+        attackerMonName: `${eMon.name} (Lv.${eMon.level})`,
+        attackerSpecies: eSp,
+        attackerOwner: enemyLabel,
+        attackerIsWild: isWildEncounter,
+        defenderMonName: `${fMon.name} (Lv.${fMon.level})`,
+        defenderSpecies: fSp,
+        defenderOwner: focusTr.tribute.name,
+        defenderIsWild: false,
+        moveName: picked.moveName,
+        attackElement: picked.element,
+        effectiveness: eMatch.label,
+        remainingDefenderMonsters: remAllyOwn,
+      });
+      logs.push({
+        id: makeLogId(),
+        text: downMsg,
+        category: 'combat',
+        involvedIds: involvedAllyIds,
+        locationId: loc,
+      });
+      focusTr.activeIdx = nextAIdx;
+      if (nextAIdx >= 0) {
+        const nextM = focusTr.party[nextAIdx];
+        focusTr.lastUsedMon = nextM;
+        logs.push({
+          id: makeLogId(),
+          text: `${focusTr.tribute.name} recalls the fallen ${fMon.name} and releases ${nextM.name} (Lv.${nextM.level}) to keep backing up the team!`,
+          category: 'combat',
+          involvedIds: involvedAllyIds,
+          locationId: loc,
+        });
+      } else {
+        focusTr.defeated = true;
+      }
+    }
+  }
+
+  for (const a of allies) {
+    syncLeadPartnerFields(a);
+  }
+
+  const activeHelpingMonsters: Array<{ tribute: TributeState; mon: OwnedMonster }> = [];
+  for (const tr of trackers) {
+    if (tr.mutinyKilled || tr.tribute.id === finishingAlly.id) continue;
+    const helperMon = tr.activeIdx >= 0 ? tr.party[tr.activeIdx] : tr.lastUsedMon;
+    if (helperMon) {
+      activeHelpingMonsters.push({ tribute: tr.tribute, mon: helperMon });
+    }
+  }
+
+  const tributeWon = enemyParty.every((m) => !m.alive);
+  return {
+    tributeWon,
+    finishingAlly,
+    winningTributeMonster,
+    participatingAllies,
+    activeHelpingMonsters,
+    mutinyVictims,
+    killerMonsterName: lastEnemyWinner?.name ?? 'feral monster',
+    killerSpecies: getMonsterById(lastEnemyWinner?.speciesId),
+    killerMoveName: lastEnemyMoveName,
+    killerElement: lastEnemyElement,
+    lastDefenderMonsterName,
+    tributeMonstersKOd,
+    enemyMonstersDefeated,
+  };
+}
+
 /**
  * Runs a complete Wild Monster Random Encounter (combat + flee check + XP + Capture Orb loop + lethal death on defeat!).
+ * When a tribute is on a team, teammates in the group fight alongside them!
  */
 export function runWildMonsterEncounter(
   state: EngineState,
@@ -1442,58 +2309,83 @@ export function runWildMonsterEncounter(
     victim: TributeState,
     cause: string,
     killerId?: string | null
-  ) => void
+  ) => void,
+  groupMembers?: TributeState[]
 ): void {
-  const party = ensureTributeMonsterParty(t);
-  const standing = party.filter((m) => m.alive);
-  const wildMon = spawnWildMonsterForEncounter(state, t.location, getEngineWeather(state));
+  const weather = getEngineWeather(state);
+  const allies = resolveEncounterAllies(state, t, groupMembers);
+  if (allies.length === 0) return;
+
+  const fighters = allies.filter((a) => ensureTributeMonsterParty(a).some((m) => m.alive));
+  const wildMon = spawnWildMonsterForEncounter(state, t.location, weather);
   const wildSp = getMonsterById(wildMon.speciesId);
   const typeLabel = wildSp?.secondaryElement
     ? `${wildSp.element}/${wildSp.secondaryElement}`
     : wildMon.element;
 
   const wildScale = wildMon.rarity === 'Legendary' ? 0.92 : wildMon.rarity === 'Apex' ? 0.88 : 0.82;
-  const tPower = getPartyTotalPower(standing, t, getEngineWeather(state), t.location);
-  const wildPower = getOwnedMonsterPower(wildMon, undefined, getEngineWeather(state), t.location) * wildScale;
+  const wildPower = getOwnedMonsterPower(wildMon, undefined, weather, t.location) * wildScale;
+  const allAllyIds = allies.map((a) => a.id);
 
-  // If no standing monsters left, desperate attempt to flee!
-  if (standing.length === 0) {
-    if (Math.random() < 0.55 + t.dex * 0.07) {
+  // If no standing monsters left across the entire group, desperate attempt to flee!
+  if (fighters.length === 0) {
+    const bestDex = Math.max(...allies.map((a) => a.dex));
+    if (Math.random() < 0.55 + bestDex * 0.07) {
       logs.push({
         id: makeLogId(),
-        text: `With all of ${t.name}'s monsters still recovering in their orbs, ${t.name} spots a wild ${wildMon.name} (Lv.${wildMon.level} ${wildMon.rarity}) and sprints clear before it strikes!`,
+        text:
+          allies.length > 1
+            ? `With all of the team's monsters still recovering in their orbs, ${formatAllyNamesList(allies)} spot a wild ${wildMon.name} (Lv.${wildMon.level} ${wildMon.rarity}) and sprint clear together before it strikes!`
+            : `With all of ${t.name}'s monsters still recovering in their orbs, ${t.name} spots a wild ${wildMon.name} (Lv.${wildMon.level} ${wildMon.rarity}) and sprints clear before it strikes!`,
         category: 'wildlife',
-        involvedIds: [t.id],
+        involvedIds: allAllyIds,
         locationId: t.location,
       });
       return;
     }
-    const cause = `torn apart by a wild ${wildMon.name} while ${t.pronouns === 'he/him' ? 'his' : t.pronouns === 'she/her' ? 'her' : 'their'} monsters were knocked out`;
     logs.push({
       id: makeLogId(),
-      text: `A wild ${wildMon.name} (Lv.${wildMon.level} ${wildMon.rarity} ${typeLabel}) ambushes ${t.name} while all of ${t.name}'s monsters are knocked out—and ${wildMon.name} slaughters ${t.name} on the spot!`,
+      text:
+        allies.length > 1
+          ? `A wild ${wildMon.name} (Lv.${wildMon.level} ${wildMon.rarity} ${typeLabel}) ambushes ${formatAllyNamesList(allies)} while all of their monsters are knocked out—and ${wildMon.name} slaughters the defenseless group on the spot!`
+          : `A wild ${wildMon.name} (Lv.${wildMon.level} ${wildMon.rarity} ${typeLabel}) ambushes ${t.name} while all of ${t.name}'s monsters are knocked out—and ${wildMon.name} slaughters ${t.name} on the spot!`,
       category: 'wildlife',
-      involvedIds: [t.id],
+      involvedIds: allAllyIds,
       locationId: t.location,
     });
-    killTributeCb(t, cause, null);
+    for (const victim of allies) {
+      if (!victim.alive) continue;
+      const cause = `torn apart by a wild ${wildMon.name} while ${victim.pronouns === 'he/him' ? 'his' : victim.pronouns === 'she/her' ? 'her' : 'their'} monsters were knocked out`;
+      killTributeCb(victim, cause, null);
+    }
     return;
   }
+
+  const teamPower = fighters.reduce((sum, a) => {
+    const st = ensureTributeMonsterParty(a).filter((m) => m.alive);
+    return sum + getPartyTotalPower(st, a, weather, a.location);
+  }, 0);
+
+  const isTeamFight = fighters.length > 1;
+  const fighterNames = formatAllyNamesList(fighters);
+  const fighterIds = fighters.map((f) => f.id);
 
   // Legendary dramatic entrance announcement!
   const legTag =
     wildMon.rarity === 'Legendary'
-      ? `LEGENDARY ENCOUNTER! The sky shifts as the mythical ${wildMon.name} (Lv.${wildMon.level} ${typeLabel}) confronts ${t.name}! `
+      ? `LEGENDARY ENCOUNTER! The sky shifts as the mythical ${wildMon.name} (Lv.${wildMon.level} ${typeLabel}) confronts ${isTeamFight ? fighterNames : t.name}! `
       : '';
 
-  // Outmatched flee check
-  const fleeCheck = rollOutmatchedFleeDecision(t, tPower, wildPower);
+  // Outmatched flee check (using combined team power!)
+  const fleeCheck = rollOutmatchedFleeDecision(fighters[0], teamPower, wildPower);
   if (fleeCheck.wantsToFlee && fleeCheck.fledSafely) {
     logs.push({
       id: makeLogId(),
-      text: `${legTag}${t.name} senses how outmatched ${t.pronouns === 'he/him' ? 'his' : t.pronouns === 'she/her' ? 'her' : 'their'} squad is against the wild ${wildMon.name} (Lv.${wildMon.level} ${wildMon.rarity} ${typeLabel}) and successfully flees!`,
+      text: isTeamFight
+        ? `${legTag}${fighterNames} sense how outmatched their squads are against the wild ${wildMon.name} (Lv.${wildMon.level} ${wildMon.rarity} ${typeLabel}) and pull back together!`
+        : `${legTag}${t.name} senses how outmatched ${t.pronouns === 'he/him' ? 'his' : t.pronouns === 'she/her' ? 'her' : 'their'} squad is against the wild ${wildMon.name} (Lv.${wildMon.level} ${wildMon.rarity} ${typeLabel}) and successfully flees!`,
       category: 'wildlife',
-      involvedIds: [t.id],
+      involvedIds: fighterIds,
       locationId: t.location,
     });
     return;
@@ -1501,41 +2393,57 @@ export function runWildMonsterEncounter(
 
   const fleeFailNote =
     fleeCheck.wantsToFlee && !fleeCheck.fledSafely
-      ? `${t.name} tries to bolt from the terrifying wild ${wildMon.name}, but it cuts off the escape route! `
+      ? isTeamFight
+        ? `${fighterNames} try to retreat from the terrifying wild ${wildMon.name}, but it cuts off their escape! `
+        : `${t.name} tries to bolt from the terrifying wild ${wildMon.name}, but it cuts off the escape route! `
       : '';
 
-  const battleRes = resolveSequentialPvEBattle(
-    t,
+  const battleRes = resolveTeamSequentialPvEBattle(
+    fighters,
     [wildMon],
     `wild ${wildMon.name}`,
-    getEngineWeather(state),
+    weather,
     logs,
     makeLogId,
     wildScale,
     true
   );
 
-  if (battleRes.mutinyDeath) {
-    killTributeCb(t, `mauled in a mutiny by ${t.pronouns === 'he/him' ? 'his' : t.pronouns === 'she/her' ? 'her' : 'their'} own disobedient ${battleRes.mutinyMonsterName}`, null);
-    return;
+  // Resolve any individual mutiny fatalities first
+  for (const mv of battleRes.mutinyVictims) {
+    if (mv.tribute.alive) {
+      killTributeCb(
+        mv.tribute,
+        `mauled in a mutiny by ${mv.tribute.pronouns === 'he/him' ? 'his' : mv.tribute.pronouns === 'she/her' ? 'her' : 'their'} own disobedient ${mv.monsterName}`,
+        null
+      );
+    }
   }
 
+  const survivingAllies = allies.filter((a) => a.alive);
+  if (survivingAllies.length === 0) return;
+
   if (battleRes.tributeWon) {
-    const winMon = battleRes.winningTributeMonster ?? party[0];
+    const finisher = battleRes.finishingAlly.alive ? battleRes.finishingAlly : survivingAllies[0];
+    const winMon = battleRes.winningTributeMonster ?? ensureTributeMonsterParty(finisher)[0];
     const mv = pickBattleMove(winMon);
     const koNote =
       battleRes.tributeMonstersKOd > 0
-        ? ` after ${battleRes.tributeMonstersKOd} of ${t.name}'s monster${battleRes.tributeMonstersKOd > 1 ? 's were' : ' was'} knocked out`
+        ? ` after ${battleRes.tributeMonstersKOd} monster${battleRes.tributeMonstersKOd > 1 ? 's were' : ' was'} knocked out`
         : '';
+    const helpers = battleRes.participatingAllies.filter((a) => a.id !== finisher.id && a.alive);
+    const teamAssistTag =
+      helpers.length > 0 ? ` with backup from ${formatAllyNamesList(helpers)}` : '';
+
     logs.push({
       id: makeLogId(),
-      text: `${legTag}${fleeFailNote}${t.name}'s ${winMon.name} (Lv.${winMon.level}) defeats a wild ${wildMon.name} (Lv.${wildMon.level} ${wildMon.rarity} ${typeLabel}) with ${mv.name}${koNote}!`,
+      text: `${legTag}${fleeFailNote}${finisher.name}'s ${winMon.name} (Lv.${winMon.level})${teamAssistTag} defeats a wild ${wildMon.name} (Lv.${wildMon.level} ${wildMon.rarity} ${typeLabel}) with ${mv.name}${koNote}!`,
       category: 'wildlife',
-      involvedIds: [t.id],
+      involvedIds: Array.from(new Set([finisher.id, ...helpers.map((h) => h.id)])),
       locationId: t.location,
     });
 
-    // Grant XP based on wild rarity & level
+    // Grant full XP to finisher's winning monster + 60% assist XP to helping teammates' active monsters!
     const xpGain =
       (wildMon.rarity === 'Legendary'
         ? 135
@@ -1546,26 +2454,42 @@ export function runWildMonsterEncounter(
         : wildMon.rarity === 'Uncommon'
         ? 42
         : 32) + wildMon.level * 5;
-    awardMonsterXp(t, winMon, xpGain, logs, makeLogId);
+    awardMonsterXp(finisher, winMon, xpGain, logs, makeLogId);
+    for (const helper of battleRes.activeHelpingMonsters) {
+      if (helper.tribute.alive) {
+        awardMonsterXp(helper.tribute, helper.mon, Math.round(xpGain * 0.6), logs, makeLogId);
+      }
+    }
 
-    // Attempt Capture Orb loop!
-    attemptWildCapture(state, t, wildMon, logs, makeLogId);
+    // Let the finisher decide first; if they don't want the wild monster (or lack orbs),
+    // attemptWildCapture automatically checks surviving teammates before harvesting for meat/water!
+    attemptWildCapture(state, finisher, wildMon, logs, makeLogId, {
+      teamAllies: survivingAllies,
+    });
   } else {
     const wildMove = pickBattleMove(wildMon);
-    const cause = `killed by a wild ${wildMon.name} after ${t.pronouns === 'he/him' ? 'his' : t.pronouns === 'she/her' ? 'her' : 'their'} monster squad fell`;
+    const wipedNames = formatAllyNamesList(survivingAllies);
     logs.push({
       id: makeLogId(),
-      text: `${legTag}${fleeFailNote}A wild ${wildMon.name} (Lv.${wildMon.level} ${wildMon.rarity} ${typeLabel}) tears through ${t.name}'s entire squad with ${wildMove.name}—and immediately finishes off ${t.name} as well!`,
+      text:
+        survivingAllies.length > 1
+          ? `${legTag}${fleeFailNote}A wild ${wildMon.name} (Lv.${wildMon.level} ${wildMon.rarity} ${typeLabel}) tears through ${wipedNames}'s combined monster squads with ${wildMove.name}—and slaughters them all!`
+          : `${legTag}${fleeFailNote}A wild ${wildMon.name} (Lv.${wildMon.level} ${wildMon.rarity} ${typeLabel}) tears through ${survivingAllies[0].name}'s entire squad with ${wildMove.name}—and immediately finishes off ${survivingAllies[0].name} as well!`,
       category: 'wildlife',
-      involvedIds: [t.id],
+      involvedIds: survivingAllies.map((a) => a.id),
       locationId: t.location,
     });
-    killTributeCb(t, cause, null);
+    for (const victim of survivingAllies) {
+      if (!victim.alive) continue;
+      const cause = `killed by a wild ${wildMon.name} after ${victim.pronouns === 'he/him' ? 'his' : victim.pronouns === 'she/her' ? 'her' : 'their'} monster squad fell`;
+      killTributeCb(victim, cause, null);
+    }
   }
 }
 
 /**
  * Runs a rare Syndicate Rocketeer poacher ambush (1–3 monsters, cannot be balled, looted on win without balls!).
+ * When a tribute is on a team, teammates in the group fight alongside them!
  */
 export function runRocketeerEncounter(
   state: EngineState,
@@ -1576,11 +2500,13 @@ export function runRocketeerEncounter(
     victim: TributeState,
     cause: string,
     killerId?: string | null
-  ) => void
+  ) => void,
+  groupMembers?: TributeState[]
 ): void {
-  const party = ensureTributeMonsterParty(t);
-  const standing = party.filter((m) => m.alive);
-  if (standing.length === 0) return;
+  const weather = getEngineWeather(state);
+  const allies = resolveEncounterAllies(state, t, groupMembers);
+  const fighters = allies.filter((a) => ensureTributeMonsterParty(a).some((m) => m.alive));
+  if (fighters.length === 0) return;
 
   const rocketeerName =
     ROCKETEER_NAMES[Math.floor(Math.random() * ROCKETEER_NAMES.length)];
@@ -1600,83 +2526,134 @@ export function runRocketeerEncounter(
     rocketeerParty.push(createOwnedMonster(sp, lvl, undefined, 'wild'));
   }
 
-  const tPower = getPartyTotalPower(standing, t, getEngineWeather(state), t.location);
-  const rPower = getPartyTotalPower(rocketeerParty, undefined, getEngineWeather(state), t.location);
+  const teamPower = fighters.reduce((sum, a) => {
+    const st = ensureTributeMonsterParty(a).filter((m) => m.alive);
+    return sum + getPartyTotalPower(st, a, weather, a.location);
+  }, 0);
+  const rPower = getPartyTotalPower(rocketeerParty, undefined, weather, t.location);
   const rosterSummary = rocketeerParty.map((m) => `${m.name} Lv.${m.level}`).join(', ');
+  const isTeamFight = fighters.length > 1;
+  const fighterNames = formatAllyNamesList(fighters);
+  const fighterIds = fighters.map((f) => f.id);
 
-  const fleeCheck = rollOutmatchedFleeDecision(t, tPower, rPower);
+  const fleeCheck = rollOutmatchedFleeDecision(fighters[0], teamPower, rPower);
   if (fleeCheck.wantsToFlee && fleeCheck.fledSafely) {
     logs.push({
       id: makeLogId(),
-      text: `SYNDICATE AMBUSH: ${rocketeerName} corners ${t.name} with ${count} poached monster${count > 1 ? 's' : ''} (${rosterSummary}), but ${t.name} sees the odds and slips away!`,
+      text: isTeamFight
+        ? `SYNDICATE AMBUSH: ${rocketeerName} corners ${fighterNames} with ${count} poached monster${count > 1 ? 's' : ''} (${rosterSummary}), but the team sees the odds and slips away together!`
+        : `SYNDICATE AMBUSH: ${rocketeerName} corners ${t.name} with ${count} poached monster${count > 1 ? 's' : ''} (${rosterSummary}), but ${t.name} sees the odds and slips away!`,
       category: 'combat',
-      involvedIds: [t.id],
+      involvedIds: fighterIds,
       locationId: t.location,
     });
     return;
   }
 
+  const leadIntros = fighters
+    .map((f) => {
+      const lead = ensureTributeMonsterParty(f).find((m) => m.alive)!;
+      return `${f.name}'s ${lead.name} (Lv.${lead.level})`;
+    })
+    .join(' & ');
+
   logs.push({
     id: makeLogId(),
-    text: `SYNDICATE AMBUSH: ${rocketeerName} blocks ${t.name}'s path with ${count} poached monster${count > 1 ? 's' : ''} (${rosterSummary}) and throws out ${rocketeerParty[0].name} (Lv.${rocketeerParty[0].level}) against ${t.name}'s ${standing[0].name} (Lv.${standing[0].level})!`,
+    text: isTeamFight
+      ? `SYNDICATE AMBUSH: ${rocketeerName} ambushes ${fighterNames} with ${count} poached monster${count > 1 ? 's' : ''} (${rosterSummary}) and throws out ${rocketeerParty[0].name} (Lv.${rocketeerParty[0].level})—${leadIntros} step forward to fight together!`
+      : `SYNDICATE AMBUSH: ${rocketeerName} blocks ${t.name}'s path with ${count} poached monster${count > 1 ? 's' : ''} (${rosterSummary}) and throws out ${rocketeerParty[0].name} (Lv.${rocketeerParty[0].level}) against ${leadIntros}!`,
     category: 'combat',
-    involvedIds: [t.id],
+    involvedIds: fighterIds,
     locationId: t.location,
   });
 
-  const battleRes = resolveSequentialPvEBattle(
-    t,
+  const battleRes = resolveTeamSequentialPvEBattle(
+    fighters,
     rocketeerParty,
     rocketeerName,
-    getEngineWeather(state),
+    weather,
     logs,
     makeLogId
   );
 
-  if (battleRes.mutinyDeath) {
-    killTributeCb(t, `slaughtered by ${t.pronouns === 'he/him' ? 'his' : t.pronouns === 'she/her' ? 'her' : 'their'} own mutinous ${battleRes.mutinyMonsterName}`, null);
-    return;
+  for (const mv of battleRes.mutinyVictims) {
+    if (mv.tribute.alive) {
+      killTributeCb(
+        mv.tribute,
+        `slaughtered by ${mv.tribute.pronouns === 'he/him' ? 'his' : mv.tribute.pronouns === 'she/her' ? 'her' : 'their'} own mutinous ${mv.monsterName}`,
+        null
+      );
+    }
   }
 
+  const survivingAllies = allies.filter((a) => a.alive);
+  if (survivingAllies.length === 0) return;
+
   if (battleRes.tributeWon) {
-    t.biomeState!.rocketeersDefeated = (t.biomeState!.rocketeersDefeated ?? 0) + 1;
-    const winMon = battleRes.winningTributeMonster ?? party[0];
+    const finisher = battleRes.finishingAlly.alive ? battleRes.finishingAlly : survivingAllies[0];
+    for (const f of battleRes.participatingAllies) {
+      if (f.alive && f.biomeState) {
+        f.biomeState.rocketeersDefeated = (f.biomeState.rocketeersDefeated ?? 0) + 1;
+      }
+    }
+    const winMon = battleRes.winningTributeMonster ?? ensureTributeMonsterParty(finisher)[0];
+    const helpers = battleRes.participatingAllies.filter((a) => a.id !== finisher.id && a.alive);
+    const teamTag = helpers.length > 0 ? ` while ${formatAllyNamesList(helpers)} cover the flank` : '';
     logs.push({
       id: makeLogId(),
-      text: `SYNDICATE ROUTED: With ${rocketeerName}'s last monster beaten, ${t.name}'s ${winMon.name} lunges past the rubble and kills ${rocketeerName}!`,
+      text: `SYNDICATE ROUTED: With ${rocketeerName}'s last monster beaten, ${finisher.name}'s ${winMon.name} lunges past the rubble and kills ${rocketeerName}${teamTag}!`,
       category: 'combat',
-      involvedIds: [t.id],
+      involvedIds: Array.from(new Set([finisher.id, ...helpers.map((h) => h.id)])),
       locationId: t.location,
     });
-    awardMonsterXp(t, winMon, 42 + count * 16, logs, makeLogId);
+    const xpGain = 42 + count * 16;
+    awardMonsterXp(finisher, winMon, xpGain, logs, makeLogId);
+    for (const helper of battleRes.activeHelpingMonsters) {
+      if (helper.tribute.alive) {
+        awardMonsterXp(helper.tribute, helper.mon, Math.round(xpGain * 0.6), logs, makeLogId);
+      }
+    }
 
-    // Loot Rocketeer's monsters (no orbs needed!) + stolen orbs!
+    // Loot Rocketeer's monsters (no orbs needed!) + stolen orbs, handing off discarded/leftover monsters to teammates!
     const stolenOrbs: CaptureOrbInventory = {
       snare: 1 + Math.floor(Math.random() * 2),
       dread: Math.random() < 0.65 ? 1 : 0,
       apex: Math.random() < 0.18 ? 1 : 0,
     };
     const rockPhaseLabel = `Day ${state.dayNumber}${state.isNightPhase ? ' (Night)' : ''}`;
-    lootMonstersFromDefeated(t, rocketeerParty, stolenOrbs, rocketeerName, logs, makeLogId, rockPhaseLabel);
+    lootMonstersFromDefeated(
+      finisher,
+      rocketeerParty,
+      stolenOrbs,
+      rocketeerName,
+      logs,
+      makeLogId,
+      rockPhaseLabel,
+      undefined,
+      state
+    );
   } else {
-    const cause = `ambushed and killed by ${rocketeerName}'s ${battleRes.killerMonsterName}`;
-    const killMsg = generateMonsterTrainerKillMessage({
-      attackerMonName: battleRes.killerMonsterName,
-      attackerSpecies: battleRes.killerSpecies,
-      attackerOwner: rocketeerName,
-      defenderMonName: battleRes.lastDefenderMonsterName,
-      victim: t,
-      moveName: battleRes.killerMoveName,
-      attackElement: battleRes.killerElement,
-    });
-    logs.push({
-      id: makeLogId(),
-      text: `SYNDICATE EXECUTION: ${killMsg}`,
-      category: 'combat',
-      involvedIds: [t.id],
-      locationId: t.location,
-    });
-    killTributeCb(t, cause, null);
+    for (const victim of survivingAllies) {
+      if (!victim.alive) continue;
+      const cause = `ambushed and killed by ${rocketeerName}'s ${battleRes.killerMonsterName}`;
+      const killMsg = generateMonsterTrainerKillMessage({
+        attackerMonName: battleRes.killerMonsterName,
+        attackerSpecies: battleRes.killerSpecies,
+        attackerOwner: rocketeerName,
+        defenderMonName: battleRes.lastDefenderMonsterName,
+        victim,
+        moveName: battleRes.killerMoveName,
+        attackElement: battleRes.killerElement,
+      });
+      logs.push({
+        id: makeLogId(),
+        text: `SYNDICATE EXECUTION: ${killMsg}`,
+        category: 'combat',
+        involvedIds: [victim.id],
+        locationId: t.location,
+      });
+      killTributeCb(victim, cause, null);
+    }
   }
 }
 
@@ -1851,9 +2828,18 @@ export function runGymLeaderEncounter(
     legendaryNames.length > 0
       ? ` Rumor whispers a Legendary beast lurks on ${gym.name}'s belt!`
       : '';
+  const hasTeammatesNearby = Boolean(
+    t.teamId &&
+      Object.values(state.tributes).some(
+        (m) => m.alive && m.id !== t.id && m.teamId === t.teamId && m.location === t.location
+      )
+  );
+  const soloRuleNote = hasTeammatesNearby
+    ? ` (By Blood-Pit law, ${t.name}'s teammates are barred from intervening and must watch from outside the ring.)`
+    : '';
   logs.push({
     id: makeLogId(),
-    text: `BLOOD-PIT GYM CHALLENGE: ${gym.introBlurb} (${themeTag} · ${gymParty.length} monsters).${legWarning} ${t.name} steps into the pit and sends out ${standing[0].name} (Lv.${standing[0].level}) against ${gym.name}'s lead ${gymParty[0].name} (Lv.${gymParty[0].level})!`,
+    text: `BLOOD-PIT GYM CHALLENGE: ${gym.introBlurb} (${themeTag} · ${gymParty.length} monsters).${legWarning}${soloRuleNote} ${t.name} steps into the pit alone and sends out ${standing[0].name} (Lv.${standing[0].level}) against ${gym.name}'s lead ${gymParty[0].name} (Lv.${gymParty[0].level})!`,
     category: 'combat',
     involvedIds: [t.id],
     locationId: t.location,
@@ -2081,7 +3067,8 @@ export function stealStrongestMonsterOnSpare(
   sparedLoser: TributeState,
   logs: LogEntry[],
   makeLogId: () => string,
-  phaseLabel?: string
+  phaseLabel?: string,
+  state?: EngineState
 ): boolean {
   const wParty = ensureTributeMonsterParty(winner);
   const lParty = ensureTributeMonsterParty(sparedLoser);
@@ -2105,6 +3092,7 @@ export function stealStrongestMonsterOnSpare(
     loyalty: Math.max(22, stolen.loyalty - 18),
     origin: 'stolen',
   };
+  let droppedMon: OwnedMonster | null = null;
   if (wParty.length >= MAX_MONSTER_PARTY_SIZE) {
     let weakIdx = 0;
     let weakPow = Infinity;
@@ -2117,6 +3105,7 @@ export function stealStrongestMonsterOnSpare(
     }
     if (getOwnedMonsterPower(stolen, winner) <= weakPow) return false;
     const dropped = wParty[weakIdx];
+    droppedMon = dropped;
     wParty[weakIdx] = stolenClone;
     markMonsterHistoryRemoved(
       winner,
@@ -2148,6 +3137,11 @@ export function stealStrongestMonsterOnSpare(
     involvedIds: [winner.id, sparedLoser.id],
     locationId: winner.location,
   });
+
+  if (droppedMon && state) {
+    handoffDiscardedMonsterToTeammates(state, winner, droppedMon, logs, makeLogId, phaseLabel);
+  }
+
   return true;
 }
 

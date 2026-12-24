@@ -996,9 +996,27 @@ export interface BiomeTributeState {
   hasHolo?: boolean;
   // Star Wars
   forceAlignment?: 'light' | 'dark';
-  // Star Trek
+  // Star Trek (U.S.S. Enterprise)
   isRedshirt?: boolean;
   isBorgAssimilated?: boolean;
+  stDivision?: 'command' | 'sciences' | 'operations';
+  stCloakingDevice?: boolean;
+  stCloakCharges?: number;
+  stHasHypospray?: boolean;
+  stHyposprayCharges?: number;
+  stHasTricorder?: boolean;
+  stHasForcefield?: boolean;
+  stForcefieldUp?: boolean;
+  stForcefieldCharges?: number;
+  stHasRemodulator?: boolean;
+  stHasTransporterBeacon?: boolean;
+  stKlingonHonor?: number;
+  stRomulanAleTurns?: number;
+  stTribbleCount?: number;
+  stBorgDeassimilated?: boolean;
+  stBorgAssimilationDay?: number;
+  stQMark?: 'blessed' | 'cursed' | null;
+  stVulcanMindMeldBonusTurns?: number;
   // Halo
   energyShieldUp?: boolean;
   isFloodInfected?: boolean;
@@ -1143,6 +1161,7 @@ export interface BiomeTributeState {
   monsterParty?: OwnedMonster[]; // Up to 6 monsters, deployed one at a time
   monsterHistory?: MonsterHistoryEntry[]; // Complete log of every monster ever owned (including discarded/stolen/looted)
   captureOrbs?: CaptureOrbInventory;
+  monstersLooted?: boolean;
   bloodBadges?: string[];
   mutagenCatalysts?: number;
   wildMonstersCaught?: number;
@@ -1397,9 +1416,23 @@ export interface ArenaBiomeSystemState {
   trexLocation?: LocationId | null;
   mouseKingLocation?: LocationId | null;
   krampusLocation?: LocationId | null;
-  // Flood / Borg outbreak flags
+  // Flood / Borg outbreak flags & Star Trek shipboard state
   borgOutbreakActive?: boolean;
   floodOutbreakActive?: boolean;
+  stRedAlertBlackout?: boolean;
+  stBorgAdaptedToPhasers?: boolean;
+  stBorgPhaserHitsTaken?: number;
+  stBorgCubeArrived?: boolean;
+  stLocutusId?: string | null;
+  stLocutusName?: string | null;
+  stLocutusDefeated?: boolean;
+  stTurboliftLockoutLoc?: LocationId | null;
+  stQVisitCount?: number;
+  stKlingonBoardingCount?: number;
+  stTalShiarCount?: number;
+  stBorgArmDrops?: number;
+  stBorgRescuesCount?: number;
+  stBorgEncountersCount?: number;
   // Lovecraft portals
   eldritchPortals?: LocationId[];
   // Mirror Citadel gravity orientation
@@ -1509,6 +1542,7 @@ export interface ArenaBiomeSystemState {
   swHangarVehicles?: StarWarsVehicleId[];
   swDarksaberSpawned?: boolean;
   swDarksaberHolderId?: string | null;
+  swDarksaberDroppedLoc?: LocationId | null;
   swSandcrawlerLoc?: LocationId | null;
   swImperialPatrolLoc?: LocationId | null;
   swTuskenPartyLoc?: LocationId | null;

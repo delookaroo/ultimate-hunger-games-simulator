@@ -13,6 +13,7 @@ import {
   RARITY_POWER_MULTIPLIER,
   SHARED_MOVE_POOL,
 } from './monsterTamerExpansionData';
+import { MOVE_COMBAT_MESSAGES } from './monsterTamerMoveMessages';
 
 export {
   ELEMENT_MOVE_POOLS,
@@ -1323,6 +1324,191 @@ export function getMonsterById(id?: string | null): DarkMonsterSpecies | null {
   return MONSTER_BY_ID[id] ?? null;
 }
 
+export interface MonsterHarvestProfile {
+  /** Base Stage-1 raw meat yield in lbs (0 if non-edible: metal, bone, spectral, toxic blight, lava/rock, pure energy). */
+  meatLbs: number;
+  /** Base Stage-1 harvestable water yield in gallons (0.5 increments; 0 if none). */
+  waterGal: number;
+  /** True if water comes from clean melted glacial ice or clear potable tree sap; false if untreated aquatic/plant reservoir. */
+  waterTreated?: boolean;
+  /** Optional short narrative source phrase for water (e.g. "glacial meltwater", "clear bark-sap", "freshwater sac"). */
+  waterSource?: string;
+  /** Optional short explanation when neither meat nor water can be harvested. */
+  inedibleReason?: string;
+}
+
+export interface ResolvedMonsterHarvest {
+  meatLbs: number;
+  waterGal: number;
+  waterTreated: boolean;
+  waterSource: string;
+  inedibleReason: string;
+}
+
+/**
+ * Tailored meat (lbs) and water (gal) harvest values for every Monster Tamer species.
+ * Non-fleshy constructs (Ironclad, Ossuary, living shadow/starlight, molten rock, and toxic Blight)
+ * yield 0 meat, while Abyssal, Frostbite, and moisture-storing Verdant species can yield water.
+ */
+export const MONSTER_HARVEST_PROFILES: Record<string, MonsterHarvestProfile> = {
+  // --- PYROCLAST ---
+  cinderjaw:   { meatLbs: 9,  waterGal: 0 },
+  ashmoth:     { meatLbs: 0,  waterGal: 0, inedibleReason: 'it crumbles into dry soot and glowing ash' },
+  slagback:    { meatLbs: 0,  waterGal: 0, inedibleReason: 'its body is solid cooled basalt and molten slag' },
+  wickfiend:   { meatLbs: 0,  waterGal: 0, inedibleReason: 'it dissolves into melted tallow and smoke' },
+  cinderjack:  { meatLbs: 6,  waterGal: 0 },
+  pyrevult:    { meatLbs: 5,  waterGal: 0 },
+  magmarok:    { meatLbs: 0,  waterGal: 0, inedibleReason: 'only cracked volcanic rock remains' },
+  vulcanrax:   { meatLbs: 0,  waterGal: 0, inedibleReason: 'its body cools into inedible obsidian crust' },
+  sootrat:     { meatLbs: 2,  waterGal: 0 },
+
+  // --- ABYSSAL (aquatic flesh + water bladders/reservoirs) ---
+  gulperon:    { meatLbs: 11, waterGal: 1.0, waterTreated: false, waterSource: 'water from its swollen gullet-sac' },
+  brineveil:   { meatLbs: 0,  waterGal: 1.0, waterTreated: false, waterSource: 'moisture wrung from its translucent jelly-bell' },
+  barnaclux:   { meatLbs: 7,  waterGal: 0.5, waterTreated: false, waterSource: 'water pooled inside its shell cavity' },
+  mirenip:     { meatLbs: 5,  waterGal: 0.5, waterTreated: false, waterSource: 'water from its gill-pouches' },
+  trenchmaw:   { meatLbs: 8,  waterGal: 0.5, waterTreated: false, waterSource: 'water drained from its gill-bladders' },
+  kralken:     { meatLbs: 12, waterGal: 1.0, waterTreated: false, waterSource: 'water from its mantle reservoir' },
+  pelagorex:   { meatLbs: 18, waterGal: 1.5, waterTreated: false, waterSource: 'water from its deep-sea ballast sacs' },
+  abysseidon:  { meatLbs: 20, waterGal: 2.0, waterTreated: false, waterSource: 'water from its tidal bladders' },
+  kelpslug:    { meatLbs: 3,  waterGal: 0.5, waterTreated: false, waterSource: 'moisture pressed from its bloated mantle' },
+
+  // --- VOLT-WRAITH ---
+  galvanix:    { meatLbs: 6,  waterGal: 0 },
+  teslure:     { meatLbs: 0,  waterGal: 0, inedibleReason: 'the electric phantom dissipates into ozone' },
+  staticrow:   { meatLbs: 3,  waterGal: 0 },
+  faradusk:    { meatLbs: 12, waterGal: 0 },
+  sparklynx:   { meatLbs: 7,  waterGal: 0 },
+  coilgeist:   { meatLbs: 0,  waterGal: 0, inedibleReason: 'only crackling copper-dust and static remain' },
+  fulgurax:    { meatLbs: 10, waterGal: 0 },
+  raijenvolt:  { meatLbs: 0,  waterGal: 0, inedibleReason: 'the storm-spirit vanishes in a flash of ionized air' },
+  sparkmidge:  { meatLbs: 0,  waterGal: 0, inedibleReason: 'the tiny sparking insect has no usable meat' },
+
+  // --- BLIGHT (diseased, venomous, or rotted—inedible!) ---
+  rotmaw:      { meatLbs: 0, waterGal: 0, inedibleReason: 'its putrid flesh is crawling with lethal rot' },
+  mycogrim:    { meatLbs: 0, waterGal: 0, inedibleReason: 'its toxic fungal cap would poison anyone who ate it' },
+  biletoad:    { meatLbs: 0, waterGal: 0, inedibleReason: 'its caustic bile glands taint the entire carcass' },
+  tickwraith:  { meatLbs: 0, waterGal: 0, inedibleReason: 'the bloated plague-husk is too foul and toxic to touch' },
+  miretick:    { meatLbs: 0, waterGal: 0, inedibleReason: 'its venomous ichor renders it completely inedible' },
+  cankerwyrm:  { meatLbs: 0, waterGal: 0, inedibleReason: 'its corrosive venom ruins every scrap of tissue' },
+  blightmare:  { meatLbs: 0, waterGal: 0, inedibleReason: 'black plague-spores make the remains deadly to eat' },
+  pestilox:    { meatLbs: 0, waterGal: 0, inedibleReason: 'its blight-soaked body decays into toxic sludge' },
+  pustulek:    { meatLbs: 0, waterGal: 0, inedibleReason: 'nothing remains but sizzling neon sludge' },
+
+  // --- IRONCLAD (metal/clockwork constructs—no meat, no water) ---
+  rivetjaw:    { meatLbs: 0, waterGal: 0, inedibleReason: 'it is bolted together out of solid riveted iron' },
+  shrapneling: { meatLbs: 0, waterGal: 0, inedibleReason: 'only jagged scrap metal scatters across the ground' },
+  ironmaiden:  { meatLbs: 0, waterGal: 0, inedibleReason: 'the hollow iron shell holds nothing edible' },
+  clockhound:  { meatLbs: 0, waterGal: 0, inedibleReason: 'its body is pure brass gears and coiled springs' },
+  anvilram:    { meatLbs: 0, waterGal: 0, inedibleReason: 'it is forged from solid tempered steel' },
+  gearwasp:    { meatLbs: 0, waterGal: 0, inedibleReason: 'only snapped clockwork wings and cogs remain' },
+  bastionox:   { meatLbs: 0, waterGal: 0, inedibleReason: 'its siege-plate frame contains no flesh' },
+  ferrocoloss: { meatLbs: 0, waterGal: 0, inedibleReason: 'the colossal iron construct yields no food or water' },
+  nailmite:    { meatLbs: 0, waterGal: 0, inedibleReason: 'it is nothing but a fistful of sharp iron nails' },
+
+  // --- OSSUARY (animated bone/skeletons—no meat, no water) ---
+  marrowpup:   { meatLbs: 0, waterGal: 0, inedibleReason: 'it collapses into dry, meatless bones' },
+  skullmoth:   { meatLbs: 0, waterGal: 0, inedibleReason: 'only brittle bone-plates and dust remain' },
+  knuckleox:   { meatLbs: 0, waterGal: 0, inedibleReason: 'it shatters into a heap of bleached ribs and knuckles' },
+  spineweaver: { meatLbs: 0, waterGal: 0, inedibleReason: 'its skeletal vertebrae hold no edible flesh' },
+  graveshark:  { meatLbs: 0, waterGal: 0, inedibleReason: 'it breaks apart into pale ivory cartilage and teeth' },
+  ossuviper:   { meatLbs: 0, waterGal: 0, inedibleReason: 'only a rattling coil of bare spine remains' },
+  sepulchrex:  { meatLbs: 0, waterGal: 0, inedibleReason: 'the ancient bone-crusher has no flesh left on its frame' },
+  mortuon:     { meatLbs: 0, waterGal: 0, inedibleReason: 'the skeletal titan crumbles into dry bone-dust' },
+  knucklerat:  { meatLbs: 0, waterGal: 0, inedibleReason: 'it is little more than animated knuckles and skull' },
+
+  // --- FROSTBITE (cold-climate game + clean glacial ice meltwater!) ---
+  rimewolf:    { meatLbs: 10, waterGal: 0.5, waterTreated: true, waterSource: 'clean meltwater from its thick rime-frost coat' },
+  hailwisp:    { meatLbs: 0,  waterGal: 1.5, waterTreated: true, waterSource: 'pure glacial meltwater as its ice-core thaws' },
+  tuskglace:   { meatLbs: 16, waterGal: 1.0, waterTreated: true, waterSource: 'clean meltwater chipped from its glacial armor' },
+  iciclem:     { meatLbs: 4,  waterGal: 0.5, waterTreated: true, waterSource: 'clean meltwater from its shattered icicle crest' },
+  sleethare:   { meatLbs: 4,  waterGal: 0.5, waterTreated: true, waterSource: 'clean meltwater from its frosted fur' },
+  cryoscarab:  { meatLbs: 2,  waterGal: 1.0, waterTreated: true, waterSource: 'pure meltwater from its crystalline ice carapace' },
+  wendiglace:  { meatLbs: 12, waterGal: 1.0, waterTreated: true, waterSource: 'clean meltwater from its frozen antler-crust' },
+  borealith:   { meatLbs: 0,  waterGal: 2.0, waterTreated: true, waterSource: 'pure glacial meltwater from its shattered crystal core' },
+  sleetshrew:  { meatLbs: 2,  waterGal: 0.5, waterTreated: true, waterSource: 'clean snowmelt from its icy pelt' },
+
+  // --- VERDANT (forest beasts + moisture/sap-bearing plant monsters!) ---
+  briarfang:    { meatLbs: 7,  waterGal: 0 },
+  pitchermaw:   { meatLbs: 0,  waterGal: 1.5, waterTreated: false, waterSource: 'rainwater collected inside its giant pitcher-cup' },
+  gallwood:     { meatLbs: 0,  waterGal: 1.0, waterTreated: true,  waterSource: 'clear potable sap tapped from its split trunk' },
+  needleburr:   { meatLbs: 3,  waterGal: 0 },
+  stranglelynx: { meatLbs: 8,  waterGal: 0 },
+  thornstag:    { meatLbs: 15, waterGal: 0.5, waterTreated: true,  waterSource: 'sweet dew-sap from its blooming antler-boughs' },
+  dendromaw:    { meatLbs: 0,  waterGal: 1.5, waterTreated: true,  waterSource: 'fresh sap drained from its mossy hardwood heart' },
+  sylvanox:     { meatLbs: 16, waterGal: 1.5, waterTreated: true,  waterSource: 'pure spring-sap from its verdant crest' },
+  burrtoad:     { meatLbs: 3,  waterGal: 0.5, waterTreated: false, waterSource: 'stored dew-water from its throat sac' },
+
+  // --- UMBRAL (shadow spirits = 0; tangible night-beasts = lean meat) ---
+  gloomkit:     { meatLbs: 0, waterGal: 0, inedibleReason: 'its shadowy form evaporates into cold mist' },
+  inkwretch:    { meatLbs: 0, waterGal: 0, inedibleReason: 'it melts into an inedible puddle of black ink' },
+  bellshade:    { meatLbs: 0, waterGal: 0, inedibleReason: 'the phantom toll-spirit fades to nothing' },
+  grinmoth:     { meatLbs: 0, waterGal: 0, inedibleReason: 'its hollow shadow-wings dissolve into dark dust' },
+  duskjackal:   { meatLbs: 6, waterGal: 0 },
+  noctowl:      { meatLbs: 4, waterGal: 0 },
+  nightreaver:  { meatLbs: 0, waterGal: 0, inedibleReason: 'the living nightmare unravels into thin darkness' },
+  eclipsophage: { meatLbs: 0, waterGal: 0, inedibleReason: 'the eclipse entity leaves no physical flesh behind' },
+  duskling:     { meatLbs: 2, waterGal: 0 },
+
+  // --- ASTRAL (light/stone/gravity spirits = 0; physical astral beasts = modest meat) ---
+  oculith:    { meatLbs: 0, waterGal: 0, inedibleReason: 'only inert carved stone fragments remain' },
+  vesperfox:  { meatLbs: 5, waterGal: 0 },
+  gravimoth:  { meatLbs: 0, waterGal: 0, inedibleReason: 'its crystalline prism fractures into stardust' },
+  cometsnake: { meatLbs: 5, waterGal: 0 },
+  prismwisp:  { meatLbs: 0, waterGal: 0, inedibleReason: 'the prism of starlight fades into empty air' },
+  nebuleel:   { meatLbs: 6, waterGal: 0 },
+  quasarion:  { meatLbs: 0, waterGal: 0, inedibleReason: 'its solar plasma dissipates without leaving flesh' },
+  aetherion:  { meatLbs: 0, waterGal: 0, inedibleReason: 'the astral titan dissolves into shimmering starlight' },
+  starlouse:  { meatLbs: 0, waterGal: 0, inedibleReason: 'the tiny glowing carapace holds no usable meat' },
+
+  // --- SANGUINE (fleshy crimson predators = meat; blood golems & tiny insects = 0) ---
+  leechhound:   { meatLbs: 6,  waterGal: 0 },
+  crimsonbat:   { meatLbs: 3,  waterGal: 0 },
+  clotgolem:    { meatLbs: 0,  waterGal: 0, inedibleReason: 'the congealed blood-construct collapses into clotted ooze' },
+  needlefly:    { meatLbs: 0,  waterGal: 0, inedibleReason: 'the fragile blood-gnat yields no meat' },
+  veinlynx:     { meatLbs: 7,  waterGal: 0 },
+  hemoraptor:   { meatLbs: 9,  waterGal: 0 },
+  carminefiend: { meatLbs: 11, waterGal: 0 },
+  sanguinarch:  { meatLbs: 0,  waterGal: 0, inedibleReason: 'the crimson phantom disperses into red mist' },
+  clotmoth:     { meatLbs: 0,  waterGal: 0, inedibleReason: 'the papery moth has no edible meat' },
+
+  // --- TEMPEST (wind beasts & birds = lean game meat; vortex spirits & tiny fleas = 0) ---
+  galeraptor:  { meatLbs: 6,  waterGal: 0 },
+  vacuummaw:   { meatLbs: 0,  waterGal: 0, inedibleReason: 'the hollow wind-vortex collapses into a silent breeze' },
+  squallram:   { meatLbs: 14, waterGal: 0 },
+  whirlshrike: { meatLbs: 3,  waterGal: 0 },
+  gustviper:   { meatLbs: 4,  waterGal: 0 },
+  cyclohawk:   { meatLbs: 5,  waterGal: 0 },
+  typhoonix:   { meatLbs: 9,  waterGal: 0 },
+  zephyrodon:  { meatLbs: 18, waterGal: 0 },
+  gustflea:    { meatLbs: 0,  waterGal: 0, inedibleReason: 'the tiny wind-flea is far too small to butcher' },
+};
+
+export function getMonsterHarvestYield(speciesId: string, stage: number = 1): ResolvedMonsterHarvest {
+  const profile = MONSTER_HARVEST_PROFILES[speciesId];
+  if (!profile) {
+    return {
+      meatLbs: 0,
+      waterGal: 0,
+      waterTreated: false,
+      waterSource: 'water',
+      inedibleReason: 'nothing edible remains',
+    };
+  }
+  const stageMult = stage >= 3 ? 1.65 : stage === 2 ? 1.3 : 1.0;
+  const meatLbs = profile.meatLbs > 0 ? Math.max(1, Math.round(profile.meatLbs * stageMult)) : 0;
+  // Round water to nearest 0.5 gallon increment, capped at 2.0 gal
+  const rawWater = profile.waterGal > 0 ? Math.min(2.0, profile.waterGal * (stage >= 3 ? 1.5 : stage === 2 ? 1.25 : 1.0)) : 0;
+  const waterGal = rawWater > 0 ? Math.max(0.5, Math.round(rawWater * 2) / 2) : 0;
+  return {
+    meatLbs,
+    waterGal,
+    waterTreated: Boolean(profile.waterTreated),
+    waterSource: profile.waterSource ?? 'water',
+    inedibleReason: profile.inedibleReason ?? 'nothing edible remains',
+  };
+}
+
 export function getMonsterStageName(species: DarkMonsterSpecies, stage: number): string {
   const clamped = Math.min(species.maxStage, Math.max(1, stage));
   if (clamped >= 3) return species.stage3Name;
@@ -2145,9 +2331,45 @@ function pickFrom<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
+function fillMoveTemplate(
+  template: string,
+  vars: {
+    aSubj?: string;
+    dObj?: string;
+    aOwner?: string;
+    aMon?: string;
+    dOwner?: string;
+    dMon?: string;
+    victim?: string;
+    vSub?: string;
+    vObj?: string;
+    vPos?: string;
+    bodyPart?: string;
+    move: string;
+    eff?: string;
+  }
+): string {
+  let out = template;
+  if (vars.aSubj !== undefined) out = out.replace(/\{aSubj\}/g, vars.aSubj);
+  if (vars.dObj !== undefined) out = out.replace(/\{dObj\}/g, vars.dObj);
+  if (vars.aOwner !== undefined) out = out.replace(/\{aOwner\}/g, vars.aOwner);
+  if (vars.aMon !== undefined) out = out.replace(/\{aMon\}/g, vars.aMon);
+  if (vars.dOwner !== undefined) out = out.replace(/\{dOwner\}/g, vars.dOwner);
+  if (vars.dMon !== undefined) out = out.replace(/\{dMon\}/g, vars.dMon);
+  if (vars.victim !== undefined) out = out.replace(/\{victim\}/g, vars.victim);
+  if (vars.vSub !== undefined) out = out.replace(/\{vSub\}/g, vars.vSub);
+  if (vars.vObj !== undefined) out = out.replace(/\{vObj\}/g, vars.vObj);
+  if (vars.vPos !== undefined) out = out.replace(/\{vPos\}/g, vars.vPos);
+  if (vars.bodyPart !== undefined) out = out.replace(/\{bodyPart\}/g, vars.bodyPart);
+  out = out.replace(/\{move\}/g, vars.move);
+  out = out.replace(/\{eff\}/g, vars.eff ?? '');
+  return out;
+}
+
 /**
  * Picks an attack move from a monster's known move list (or species pool) and returns
- * its display name, attack element (supporting dual-type & elemental moves!), effect, and verb.
+ * its display name, attack element (supporting dual-type & elemental moves!), effect, verb,
+ * and whether it is a physical untyped/normal move.
  */
 export function pickMonsterCombatMove(
   species: DarkMonsterSpecies | null,
@@ -2157,12 +2379,14 @@ export function pickMonsterCombatMove(
   element: MonsterElement;
   effect?: MoveEffectKind;
   verb: string;
+  isUntyped: boolean;
 } {
   if (!species) {
     return {
-      moveName: 'Savage Rend',
+      moveName: 'Tendon Rip',
       element: 'Sanguine',
       verb: 'lunges viciously at',
+      isUntyped: true,
     };
   }
   const pool = getSpeciesMovePool(species);
@@ -2175,6 +2399,10 @@ export function pickMonsterCombatMove(
       ? pickFrom(candidates)
       : pool[pool.length - 1];
 
+  const isUntyped =
+    Boolean(MOVE_COMBAT_MESSAGES[chosen.name]?.isUntyped) ||
+    (!chosen.element && chosen.scope === 'shared');
+
   const attackElement: MonsterElement =
     chosen.element ??
     (species.secondaryElement && Math.random() < 0.35
@@ -2186,12 +2414,15 @@ export function pickMonsterCombatMove(
     element: attackElement,
     effect: chosen.effect,
     verb: chosen.verb,
+    isUntyped,
   };
 }
 
 /**
- * Unique per-element/attack-type message whenever a monster is knocked out/downed
+ * Unique per-move message whenever a monster is knocked out/downed
  * (in 1v1 PvP, outnumbered PvP, Gym Leader battles, Rocketeer ambushes, or Wild clashes).
+ * Prioritizes bespoke per-move templates (including strictly non-elemental normal moves)
+ * and species signature-move verbs before falling back to elemental templates.
  */
 export function generateMonsterDownedMessage(params: {
   attackerMonName: string;
@@ -2222,13 +2453,15 @@ export function generateMonsterDownedMessage(params: {
     remainingDefenderMonsters,
   } = params;
 
-  const tpl = ELEMENT_COMBAT_TEMPLATES[attackElement] ?? ELEMENT_COMBAT_TEMPLATES.Sanguine;
-  const eff =
-    effectiveness === 'super_effective' && defenderSpecies
-      ? ` (SUPER EFFECTIVE ${attackElement} vs. ${defenderSpecies.element}!)`
-      : effectiveness === 'resisted' && defenderSpecies
-      ? ` (breaking past ${defenderSpecies.element} resistance!)`
-      : '';
+  const moveTpl = MOVE_COMBAT_MESSAGES[moveName];
+  const isUntypedMove = Boolean(moveTpl?.isUntyped);
+  const eff = isUntypedMove
+    ? ''
+    : effectiveness === 'super_effective' && defenderSpecies
+    ? ` (SUPER EFFECTIVE ${attackElement} vs. ${defenderSpecies.element}!)`
+    : effectiveness === 'resisted' && defenderSpecies
+    ? ` (breaking past ${defenderSpecies.element} resistance!)`
+    : '';
 
   const attackerSubject = attackerIsWild
     ? `The wild ${attackerMonName}`
@@ -2237,29 +2470,43 @@ export function generateMonsterDownedMessage(params: {
     ? `the wild ${defenderMonName}`
     : `${defenderOwner}'s ${defenderMonName}`;
 
-  const rawTemplate = pickFrom(tpl.monsterDowned);
-  let base = rawTemplate
-    .replace(/\{aOwner\}'s \{aMon\}/g, attackerSubject)
-    .replace(/\{aOwner\}’s \{aMon\}/g, attackerSubject)
-    .replace(/\{dOwner\}'s \{dMon\}/g, defenderObject)
-    .replace(/\{dOwner\}’s \{dMon\}/g, defenderObject)
-    .replace(/\{aOwner\}/g, attackerIsWild ? 'The wild beast' : attackerOwner)
-    .replace(/\{aMon\}/g, attackerMonName)
-    .replace(/\{dOwner\}/g, defenderIsWild ? 'the wild beast' : defenderOwner)
-    .replace(/\{dMon\}/g, defenderMonName)
-    .replace(/\{move\}/g, moveName)
-    .replace(/\{eff\}/g, eff);
+  let base: string;
 
-  // Occasionally blend in the species' own bespoke monsterKillVerb when using signature move
-  if (
-    attackerSpecies &&
-    moveName === attackerSpecies.signatureMove &&
-    Math.random() < 0.32
-  ) {
+  if (moveTpl) {
+    base = fillMoveTemplate(pickFrom(moveTpl.monsterDowned), {
+      aSubj: attackerSubject,
+      dObj: defenderObject,
+      aOwner: attackerIsWild ? 'The wild beast' : attackerOwner,
+      aMon: attackerMonName,
+      dOwner: defenderIsWild ? 'the wild beast' : defenderOwner,
+      dMon: defenderMonName,
+      move: moveName,
+      eff,
+    });
+  } else if (attackerSpecies) {
+    // Species unique signatureMove: ALWAYS use this species' bespoke combat imagery!
     const killClause = attackerSpecies.monsterKillVerb.includes('{target}')
       ? attackerSpecies.monsterKillVerb.replace(/\{target\}/g, defenderObject)
       : `${attackerSpecies.monsterKillVerb} ${defenderObject}`;
-    base = `${attackerSubject} unleashes ${moveName}${eff} and ${killClause}!`;
+    const sigVariants = [
+      `${attackerSubject} unleashes ${moveName}${eff} and ${killClause}!`,
+      `Channeling its signature ${moveName}${eff}, ${attackerSubject} ${attackerSpecies.attackVerb} ${defenderObject} and ${killClause}!`,
+    ];
+    base = pickFrom(sigVariants);
+  } else {
+    const tpl = ELEMENT_COMBAT_TEMPLATES[attackElement] ?? ELEMENT_COMBAT_TEMPLATES.Sanguine;
+    const rawTemplate = pickFrom(tpl.monsterDowned);
+    base = rawTemplate
+      .replace(/\{aOwner\}'s \{aMon\}/g, attackerSubject)
+      .replace(/\{aOwner\}’s \{aMon\}/g, attackerSubject)
+      .replace(/\{dOwner\}'s \{dMon\}/g, defenderObject)
+      .replace(/\{dOwner\}’s \{dMon\}/g, defenderObject)
+      .replace(/\{aOwner\}/g, attackerIsWild ? 'The wild beast' : attackerOwner)
+      .replace(/\{aMon\}/g, attackerMonName)
+      .replace(/\{dOwner\}/g, defenderIsWild ? 'the wild beast' : defenderOwner)
+      .replace(/\{dMon\}/g, defenderMonName)
+      .replace(/\{move\}/g, moveName)
+      .replace(/\{eff\}/g, eff);
   }
 
   if (defenderIsWild) {
@@ -2279,8 +2526,8 @@ export function generateMonsterDownedMessage(params: {
 }
 
 /**
- * Unique per-element/attack-type dark-twist trainer kill message fired ONLY AFTER
- * a tribute's final standing monster is beaten!
+ * Unique per-move dark-twist trainer kill message fired when a helpless tamer is executed
+ * after their final standing monster falls.
  */
 export function generateMonsterTrainerKillMessage(params: {
   attackerMonName: string;
@@ -2300,15 +2547,31 @@ export function generateMonsterTrainerKillMessage(params: {
     moveName,
     attackElement,
   } = params;
-  const tpl = ELEMENT_COMBAT_TEMPLATES[attackElement] ?? ELEMENT_COMBAT_TEMPLATES.Sanguine;
+  const vp = getPronouns(victim);
+  const moveTpl = MOVE_COMBAT_MESSAGES[moveName];
 
-  // Mix bespoke species dark-twist with element-specific lethal finish!
-  if (attackerSpecies && Math.random() < 0.45) {
+  if (moveTpl) {
+    return fillMoveTemplate(pickFrom(moveTpl.trainerKill), {
+      aSubj: `${attackerOwner}'s ${attackerMonName}`,
+      dObj: `${victim.name}'s ${defenderMonName}`,
+      aOwner: attackerOwner,
+      aMon: attackerMonName,
+      dMon: defenderMonName,
+      victim: victim.name,
+      vSub: vp.sub,
+      vObj: vp.obj,
+      vPos: vp.pos,
+      move: moveName,
+    });
+  }
+
+  if (attackerSpecies) {
+    // Species unique signatureMove: ALWAYS use this species' bespoke lethal dark twist!
     const twist = formatTwist(attackerSpecies.trainerKillTwist, victim);
     return `With ${victim.name}'s last monster (${defenderMonName}) downed by ${moveName}, ${attackerOwner}'s ${attackerMonName} closes in—${twist}!`;
   }
 
-  const vp = getPronouns(victim);
+  const tpl = ELEMENT_COMBAT_TEMPLATES[attackElement] ?? ELEMENT_COMBAT_TEMPLATES.Sanguine;
   return pickFrom(tpl.trainerKill)
     .replace(/\{aOwner\}/g, attackerOwner)
     .replace(/\{aMon\}/g, attackerMonName)
@@ -2321,7 +2584,7 @@ export function generateMonsterTrainerKillMessage(params: {
 }
 
 /**
- * Unique per-element/attack-type wounding message (and accurate woundType/isBlunt metadata).
+ * Unique per-move wounding message (and accurate woundType/isBlunt metadata).
  */
 export function generateMonsterElementWoundMessage(params: {
   attackerMonName: string;
@@ -2336,6 +2599,7 @@ export function generateMonsterElementWoundMessage(params: {
 }): { message: string; woundType: string; isBlunt: boolean } {
   const {
     attackerMonName,
+    attackerSpecies,
     attackerOwner,
     defenderMonName,
     victim,
@@ -2344,11 +2608,53 @@ export function generateMonsterElementWoundMessage(params: {
     attackElement,
     effectiveness = 'neutral',
   } = params;
+
+  const vp = getPronouns(victim);
+  const moveTpl = MOVE_COMBAT_MESSAGES[moveName];
+  if (moveTpl) {
+    const eff =
+      !moveTpl.isUntyped && effectiveness === 'super_effective'
+        ? ` with super-effective ${attackElement} force`
+        : '';
+    const message = fillMoveTemplate(pickFrom(moveTpl.wound), {
+      aSubj: `${attackerOwner}'s ${attackerMonName}`,
+      dObj: `${victim.name}'s ${defenderMonName}`,
+      aOwner: attackerOwner,
+      aMon: attackerMonName,
+      dMon: defenderMonName,
+      victim: victim.name,
+      vSub: vp.sub,
+      vObj: vp.obj,
+      vPos: vp.pos,
+      bodyPart,
+      move: moveName,
+      eff,
+    });
+    return {
+      message,
+      woundType: moveTpl.woundType,
+      isBlunt: moveTpl.isBlunt,
+    };
+  }
+
   const tpl = ELEMENT_COMBAT_TEMPLATES[attackElement] ?? ELEMENT_COMBAT_TEMPLATES.Sanguine;
   const eff =
     effectiveness === 'super_effective'
       ? ` with super-effective ${attackElement} force`
       : '';
+
+  if (attackerSpecies) {
+    const sigWoundVariants = [
+      `Unleashing ${moveName}${eff}, ${attackerOwner}'s ${attackerMonName} ${attackerSpecies.attackVerb} ${victim.name}'s ${defenderMonName}—and the follow-through catches ${victim.name}'s ${bodyPart}, leaving a brutal ${tpl.woundType}!`,
+      `As ${attackerOwner}'s ${attackerMonName} drives ${moveName}${eff} past ${victim.name}'s ${defenderMonName}, it ${attackerSpecies.attackVerb} ${victim.name}'s ${bodyPart} and inflicts a deep ${tpl.woundType}!`,
+    ];
+    return {
+      message: pickFrom(sigWoundVariants),
+      woundType: tpl.woundType,
+      isBlunt: tpl.isBlunt,
+    };
+  }
+
   const message = pickFrom(tpl.wound)
     .replace(/\{aOwner\}/g, attackerOwner)
     .replace(/\{aMon\}/g, attackerMonName)
@@ -2366,7 +2672,7 @@ export function generateMonsterElementWoundMessage(params: {
 
 /**
  * Overhauled Monster-vs-Monster Kill Message WITH the Dark Twist:
- * Uses the attacker monster's actual move & element for unique per-type lethality!
+ * Uses the attacker monster's actual move for unique per-move lethality!
  */
 export function generateMonsterKillBlowMessage(
   attacker: TributeState,
@@ -2396,7 +2702,7 @@ export function generateMonsterKillBlowMessage(
 
 /**
  * Overhauled Monster-vs-Monster Wound Message:
- * Uses unique per-element/attack-type wounding descriptions for all 12 monster types.
+ * Uses unique per-move wounding descriptions for every move.
  */
 export function generateMonsterWoundMessage(
   attacker: TributeState,
@@ -2414,9 +2720,10 @@ export function generateMonsterWoundMessage(
 
   const leadInst = attacker.biomeState?.monsterParty?.find((m) => m.alive);
   const picked = pickMonsterCombatMove(aCtx.species, leadInst?.moves);
-  const matchup = vCtx.species
-    ? getElementMatchup(picked.element, vCtx.species.element)
-    : 'neutral';
+  const matchup =
+    !picked.isUntyped && vCtx.species
+      ? getElementMatchup(picked.element, vCtx.species.element)
+      : 'neutral';
 
   return generateMonsterElementWoundMessage({
     attackerMonName: aMon,
@@ -2448,27 +2755,45 @@ export function generateMonsterChaseKillMessage(
   }
   const leadInst = attacker.biomeState?.monsterParty?.find((m) => m.alive);
   const picked = pickMonsterCombatMove(aCtx.species, leadInst?.moves);
-  const tpl = ELEMENT_COMBAT_TEMPLATES[picked.element] ?? ELEMENT_COMBAT_TEMPLATES.Sanguine;
-  const vp = getPronouns(runner);
-  const finish = pickFrom(tpl.trainerKill)
-    .replace(/\{aOwner\}/g, attacker.name)
-    .replace(/\{aMon\}/g, aMon)
-    .replace(/\{dMon\}/g, rMon)
-    .replace(/\{victim\}/g, runner.name)
-    .replace(/\{vSub\}/g, vp.sub)
-    .replace(/\{vObj\}/g, vp.obj)
-    .replace(/\{vPos\}/g, vp.pos)
-    .replace(/\{move\}/g, picked.moveName);
+  const finish = generateMonsterTrainerKillMessage({
+    attackerMonName: aMon,
+    attackerSpecies: aCtx.species,
+    attackerOwner: attacker.name,
+    defenderMonName: rMon,
+    victim: runner,
+    moveName: picked.moveName,
+    attackElement: picked.element,
+  });
   return `${attacker.name}'s ${aMon} runs down the retreating ${runner.name}! ${finish}`;
 }
 
 /**
  * Overhauled Monster Execution Message (finishing a downed loser).
+ * Supports passing the exact finishing monster/move context from the preceding monster clash.
  */
 export function generateMonsterExecutionMessage(
   executioner: TributeState,
-  loser: TributeState
+  loser: TributeState,
+  finishContext?: {
+    attackerMonName: string;
+    attackerSpecies: DarkMonsterSpecies | null;
+    defenderMonName: string;
+    moveName: string;
+    attackElement: MonsterElement;
+  }
 ): string {
+  if (finishContext) {
+    return generateMonsterTrainerKillMessage({
+      attackerMonName: finishContext.attackerMonName,
+      attackerSpecies: finishContext.attackerSpecies,
+      attackerOwner: executioner.name,
+      defenderMonName: finishContext.defenderMonName,
+      victim: loser,
+      moveName: finishContext.moveName,
+      attackElement: finishContext.attackElement,
+    });
+  }
+
   const eCtx = getTributeMonsterContext(executioner);
   const lCtx = getTributeMonsterContext(loser);
   const eMon = eCtx.displayName;
