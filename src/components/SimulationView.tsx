@@ -860,6 +860,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
   const [bannerExpanded, setBannerExpanded] = useBannerExpanded();
   const [standingsOpen, setStandingsOpen] = useState(true);
   const [standingsViewMode, setStandingsViewMode] = useState<'start' | 'end'>('start');
+  const [bannerCountMode, setBannerCountMode] = useState<'start' | 'end'>('start');
   const [hideDeadTributes, setHideDeadTributes] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -1080,10 +1081,15 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
       ? page.startRomancesSnapshot
       : page.romancesSnapshot ?? [];
 
-  const aliveCount = page.rosterSnapshot.filter((r) => r.alive).length;
+  const hasStartCountRoster = Boolean(page.startRosterSnapshot || prevPage?.rosterSnapshot);
+  const bannerCountRoster =
+    bannerCountMode === 'start'
+      ? page.startRosterSnapshot ?? prevPage?.rosterSnapshot ?? page.rosterSnapshot
+      : page.rosterSnapshot;
+  const aliveCount = bannerCountRoster.filter((r) => r.alive).length;
   const assimilatedAliveCount =
     page.arenaThemeId === 'arctic_station'
-      ? page.rosterSnapshot.filter((r) => r.alive && r.isAssimilatedThing).length
+      ? bannerCountRoster.filter((r) => r.alive && r.isAssimilatedThing).length
       : 0;
   const standingsAliveCount = standingsRoster.filter((r) => r.alive).length;
   const standingsDeadCount = standingsRoster.length - standingsAliveCount;
@@ -1358,11 +1364,45 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
                 </>
               )}
             </button>
-            <div className="text-xs text-[#D4AF37] font-medium mb-1 font-mono tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0.5 pr-36 sm:pr-0">
-              <span>Page {currentIndex + 1} · {aliveCount} of {page.rosterSnapshot.length} Tributes Remaining</span>
+            <div className="text-xs text-[#D4AF37] font-medium mb-1 font-mono tabular-nums flex flex-wrap items-center gap-x-2 gap-y-1 pr-36 sm:pr-0">
+              <span>Page {currentIndex + 1} · {aliveCount} of {bannerCountRoster.length} Tributes Remaining</span>
               {page.arenaThemeId === 'arctic_station' && (
                 <span className="text-[#F472B6] font-semibold">
                   · {assimilatedAliveCount} Assimilated
+                </span>
+              )}
+              {hasStartCountRoster && (
+                <span
+                  className="inline-flex items-center rounded border border-[#2A3441] bg-[#0F1419]/85 overflow-hidden text-[10px] font-sans ml-0.5"
+                  role="group"
+                  aria-label="Banner tribute count timing"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setBannerCountMode('start')}
+                    aria-pressed={bannerCountMode === 'start'}
+                    title="Show tribute and assimilation counts at the start of this phase (spoiler-free)"
+                    className={`px-1.5 py-0.5 transition-colors cursor-pointer ${
+                      bannerCountMode === 'start'
+                        ? 'bg-[#D4AF37]/25 text-[#F5D76E] font-semibold'
+                        : 'text-[#94A3B8] hover:text-[#E6ECF2]'
+                    }`}
+                  >
+                    Start
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBannerCountMode('end')}
+                    aria-pressed={bannerCountMode === 'end'}
+                    title="Show tribute and assimilation counts at the end of this phase"
+                    className={`px-1.5 py-0.5 border-l border-[#2A3441] transition-colors cursor-pointer ${
+                      bannerCountMode === 'end'
+                        ? 'bg-[#D4AF37]/25 text-[#F5D76E] font-semibold'
+                        : 'text-[#94A3B8] hover:text-[#E6ECF2]'
+                    }`}
+                  >
+                    End
+                  </button>
                 </span>
               )}
               {page.isFullVictorQuell && (

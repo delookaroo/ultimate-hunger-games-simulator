@@ -1076,6 +1076,68 @@ function getBiomeCompanionTemplate(
     }
     return activePool[0].def;
   }
+  if (id === 'mortal_kombat_outworld') {
+    const r = Math.random();
+    if (r < 0.22) {
+      return {
+        species: "Nightwolf's emerald spirit wolf",
+        needsFood: false,
+        baseCombatScore: 6,
+        huntingBonus: 0.28,
+        attackStyle: 'bite',
+        biomeNames: ['Kiba', 'Matoka', 'Spiritfang', 'Ghost-Howl', 'Tala', 'Ancestral'],
+      };
+    }
+    if (r < 0.44) {
+      return {
+        species: 'armored Outworld war-hound',
+        needsFood: true,
+        baseCombatScore: 6,
+        huntingBonus: 0.26,
+        attackStyle: 'bite',
+        biomeNames: ['Kahn-Fang', 'Koliseum', 'Tarkata', 'Bloodjaw', 'Shokan', 'War-Maw'],
+      };
+    }
+    if (r < 0.60) {
+      return {
+        species: "Onaga's mini-dragon hatchling",
+        needsFood: true,
+        baseCombatScore: 7,
+        huntingBonus: 0.26,
+        attackStyle: 'scorch',
+        biomeNames: ['Onaga', 'Caro', 'Orin', 'Cinder-Kahn', 'Draco', 'Ember-King'],
+      };
+    }
+    if (r < 0.76) {
+      return {
+        species: 'Cyber Lin Kuei recon drone',
+        needsFood: false,
+        isMechanical: true,
+        baseCombatScore: 5,
+        huntingBonus: 0.24,
+        attackStyle: 'laser',
+        biomeNames: ['LK-9T9', 'LK-4D4', 'LK-7T2', 'Triborg-Mini', 'Frost-Eye', 'Cyber-Scout'],
+      };
+    }
+    if (r < 0.90) {
+      return {
+        species: 'tamed Zaterran stalker-lizard',
+        needsFood: true,
+        baseCombatScore: 5,
+        huntingBonus: 0.28,
+        attackStyle: 'bite',
+        biomeNames: ['Syzoth', 'Khameleon', 'Acid-Scale', 'Zaterra', 'Viper-Tongue', 'Raptor'],
+      };
+    }
+    return {
+      species: 'Netherrealm shadow-crow',
+      needsFood: true,
+      baseCombatScore: 4,
+      huntingBonus: 0.26,
+      attackStyle: 'claw',
+      biomeNames: ['Bi-Han', 'Saibot', 'Cinderwing', 'Ash-Beak', 'Noob', 'Raven-Pit'],
+    };
+  }
   if (id === 'batman_gotham') {
     const r = Math.random();
     if (r < 0.44) {

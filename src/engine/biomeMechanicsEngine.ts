@@ -77,6 +77,15 @@ import {
   initShrekSwampState,
   processShrekPhaseMechanics,
 } from './shrekSystem';
+import {
+  getMortalKombatCombatBonus,
+  getMortalKombatMapOverlay,
+  getMortalKombatTributeTags,
+  handleMortalKombatKillRewards,
+  initMortalKombatState,
+  processMortalKombatPhaseMechanics,
+  tryMortalKombatPreventDeath,
+} from './mortalKombatSystem';
 
 const OUTER_LOCATIONS: LocationId[] = ['forest', 'field', 'lake'];
 const ALL_LOCATIONS: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
@@ -223,6 +232,7 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if (bs.mutation === 'three_eyes') tags.push('3-Eyed');
   if (bs.mutation === 'glowing_skin') tags.push('Radioactive');
   tags.push(...getShrekTributeTags(t));
+  tags.push(...getMortalKombatTributeTags(t));
   if (bs.isCyberpsycho) tags.push('Cyberpsycho');
   else if (bs.cyberware && bs.cyberware.length > 0) tags.push(`Chrome x${bs.cyberware.length}`);
   if (bs.terminatorExposed) tags.push('T-800 Exposed');
@@ -582,6 +592,11 @@ export function initBiomeMechanics(
     initShrekSwampState(state);
   }
 
+  // 7b. Mortal Kombat: Outworld: Sub-Boss, Krypt, Relics & Test Your Luck
+  if (biomeId === 'mortal_kombat_outworld') {
+    initMortalKombatState(state, rng);
+  }
+
   // 8. Giant's House: Giant begins patrolling
   if (biomeId === 'giant_house') {
     sys.giantLocation = pick(OUTER_LOCATIONS, rng);
@@ -844,6 +859,7 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   if (bs.mutation === 'glowing_skin') bonus += 1.5;
   if (bs.mutation === 'three_eyes') bonus += 1.0;
   bonus += getShrekCombatBonus(t, null);
+  bonus += getMortalKombatCombatBonus(t, null, isNight);
   if (bs.cyberware && bs.cyberware.length > 0) bonus += Math.min(3.5, bs.cyberware.length * 1.2);
   if (bs.isCyberpsycho) bonus += 2.0;
   if (bs.isTerminator) bonus += 2.5;
@@ -1068,6 +1084,15 @@ export function tryBiomePreventDeath(
       text: `DRAGON-SCALE SHIELDING! Forged from Castle Dragon scales, ${victim.name}’s Dragon-Scale Knight Armor turns aside the lethal flames (${cause}) completely unscathed!`,
       involvedIds: [victim.id],
     });
+    return true;
+  }
+
+  // Mortal Kombat: Outworld: Kronika's Hourglass Shard / Temporal Sand rewind
+  if (
+    state.config.arenaThemeId === 'mortal_kombat_outworld' &&
+    tryMortalKombatPreventDeath(victim, cause, logs, rng, makeEntryId)
+  ) {
+    refreshTributeBiomeTags(victim);
     return true;
   }
 
@@ -1596,6 +1621,30 @@ export function handleBiomeDeathHook(
     refreshTributeBiomeTags(killer);
   }
 
+  // 7c. Mortal Kombat: Outworld: Relic looting, Flawless Victory, Soul Harvest, Blood Magik & Exploding Corpses
+  if (biomeId === 'mortal_kombat_outworld') {
+    handleMortalKombatKillRewards(
+      state,
+      killer,
+      victim,
+      logs,
+      rng,
+      makeEntryId,
+      (v, desc) => {
+        if (!v.alive) return;
+        v.criticalInjuries.push({
+          id: makeEntryId(),
+          kind: 'wound',
+          woundType: 'hellfire blast burn',
+          bodyPart: rng() < 0.5 ? 'left arm' : 'right arm',
+          daysRemaining: 3,
+          causedByName: desc,
+        });
+      }
+    );
+    if (killer && killer.alive) refreshTributeBiomeTags(killer);
+  }
+
   // 8. Star Trek: Borg assimilation if killed by Borg
   if (
     biomeId === 'star_trek_enterprise' &&
@@ -1857,37 +1906,28 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 6. MORTAL KOMBAT OUTWORLD: Shang Tsung 1v1 Tournament Duels ---
-  if (biomeId === 'mortal_kombat_outworld' && living.length >= 2 && rng() < 0.55) {
-    const a = pick(living, rng);
-    const others = living.filter((t) => t.id !== a.id);
-    if (others.length > 0) {
-      const b = pick(others, rng);
-      sys.mkDuelCount = (sys.mkDuelCount ?? 0) + 1;
-      const scoreA = a.str + a.dex + (a.powerLevel ?? 2) * 0.5 + rng() * 4;
-      const scoreB = b.str + b.dex + (b.powerLevel ?? 2) * 0.5 + rng() * 4;
-      const winner = scoreA >= scoreB ? a : b;
-      const loser = winner.id === a.id ? b : a;
-      if (winner.morality === 'good' && rng() < 0.32) {
-        addPopularity(winner, 2.5);
-        addPopularity(loser, 1.5);
-        logs.push({
+  // --- 6. MORTAL KOMBAT OUTWORLD: Tournament Challenges, Fatalities, Test Your Might/Luck, Krypt & Sub-Boss ---
+  if (biomeId === 'mortal_kombat_outworld' && living.length >= 2) {
+    processMortalKombatPhaseMechanics(
+      state,
+      pageKind,
+      dayNumber,
+      logs,
+      rng,
+      makeEntryId,
+      (v, c, k, targetLogs) => killTributeCb(v, c, k, targetLogs),
+      (v, desc) => {
+        if (!v.alive) return;
+        v.criticalInjuries.push({
           id: makeEntryId(),
-          category: 'social',
-          text: `MORTAL KOMBAT DUEL #${sys.mkDuelCount}: Shang Tsung summons ${a.name} and ${b.name} into the ring! ${winner.name} defeats ${loser.name} — then performs a rare FRIENDSHIP instead of a killing blow, roaring the crowd to its feet!`,
-          involvedIds: [winner.id, loser.id],
+          kind: 'wound',
+          woundType: 'kombat impact wound',
+          bodyPart: rng() < 0.5 ? 'left arm' : 'right arm',
+          daysRemaining: 3,
+          causedByName: desc,
         });
-      } else {
-        addPopularity(winner, 3);
-        logs.push({
-          id: makeEntryId(),
-          category: 'combat',
-          text: `MORTAL KOMBAT DUEL #${sys.mkDuelCount}: Shang Tsung traps ${a.name} and ${b.name} in a sealed 1v1 arena! ${winner.name} overpowers ${loser.name} and executes a brutal FATALITY!`,
-          involvedIds: [winner.id, loser.id],
-        });
-        killTributeCb(loser, `a Mortal Kombat Fatality by ${winner.name}`, winner.id, logs);
       }
-    }
+    );
   }
 
   // --- 7. SPRINGFIELD: Nuclear Meltdown Mutations & Krusty/Duff Morale ---
@@ -9680,6 +9720,10 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
 
   if (biomeId === 'shreks_swamp') {
     return getShrekMapOverlay(state) ?? undefined;
+  }
+
+  if (biomeId === 'mortal_kombat_outworld') {
+    return getMortalKombatMapOverlay(state) ?? undefined;
   }
 
   if (!bannerTitle && entities.length === 0 && Object.keys(sectorOverlays).length === 0) {

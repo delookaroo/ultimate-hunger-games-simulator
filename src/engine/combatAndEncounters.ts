@@ -208,6 +208,10 @@ import {
 } from './starTrekSystem';
 import { runShrekPrePvpExchange } from './shrekSystem';
 import {
+  getMortalKombatCombatBonus,
+  runMortalKombatPrePvpExchange,
+} from './mortalKombatSystem';
+import {
   EncounterDecision,
   EncounterDecisionOdds,
   canUseWeapon,
@@ -4319,15 +4323,57 @@ export function resolveOneOnOneExchange(
     }
   }
 
+  if (
+    state.config.arenaThemeId === 'mortal_kombat_outworld' &&
+    tA.alive &&
+    tB.alive
+  ) {
+    runMortalKombatPrePvpExchange(
+      state,
+      [tA],
+      [tB],
+      logs,
+      () => Math.random(),
+      () => nextId('log'),
+      (v, causeDesc) => {
+        const bp = chooseWoundBodyPart(v);
+        applyCriticalInjury(
+          state,
+          v,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: 'kombat impact wound',
+            bodyPart: bp,
+            daysRemaining: getWoundDuration(v.initialStr),
+            causedByName: causeDesc,
+          },
+          logs,
+          phaseLabel,
+          undefined,
+          true
+        );
+      }
+    );
+  }
+
   for (let exchangeRound = 0; exchangeRound < 4; exchangeRound++) {
     const shrekBountyBonusA =
       state.config.arenaThemeId === 'shreks_swamp' && tB.biomeState?.shrekFarquaadBounty ? 1.5 : 0;
     const shrekBountyBonusB =
       state.config.arenaThemeId === 'shreks_swamp' && tA.biomeState?.shrekFarquaadBounty ? 1.5 : 0;
+    const mkLuckDeltaA =
+      state.config.arenaThemeId === 'mortal_kombat_outworld'
+        ? getMortalKombatCombatBonus(tA, state, false) - getMortalKombatCombatBonus(tA, null, false)
+        : 0;
+    const mkLuckDeltaB =
+      state.config.arenaThemeId === 'mortal_kombat_outworld'
+        ? getMortalKombatCombatBonus(tB, state, false) - getMortalKombatCombatBonus(tB, null, false)
+        : 0;
     const scoreA =
-      getCombatScore(tA) + getMatchupWeaponTraitBonus(tA, tB) + oathBonusA + comicComboBonusA + shrekBountyBonusA;
+      getCombatScore(tA) + getMatchupWeaponTraitBonus(tA, tB) + oathBonusA + comicComboBonusA + shrekBountyBonusA + mkLuckDeltaA;
     const scoreB =
-      getCombatScore(tB) + getMatchupWeaponTraitBonus(tB, tA) + oathBonusB + comicComboBonusB + shrekBountyBonusB;
+      getCombatScore(tB) + getMatchupWeaponTraitBonus(tB, tA) + oathBonusB + comicComboBonusB + shrekBountyBonusB + mkLuckDeltaB;
     if (exchangeRound === 0) {
       consumeComicWeaknessExploit(tA, tB, logs, () => nextId('log'));
       consumeComicWeaknessExploit(tB, tA, logs, () => nextId('log'));
@@ -7185,6 +7231,43 @@ export function resolveTeamVsTeamCombat(
             bodyPart: bp,
             daysRemaining: getWoundDuration(v.initialStr),
             causedByName: wDesc,
+          },
+          logs,
+          phaseLabel
+        );
+      }
+    );
+    sideAWork = sideAWork.filter((m) => m.alive);
+    sideBWork = sideBWork.filter((m) => m.alive);
+    activeA = sideAWork.filter((t) => t.alive && !isWoundedDown(t));
+    activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
+    if (activeA.length === 0 || activeB.length === 0 || state.gameOver) {
+      return;
+    }
+  } else if (
+    state.config.arenaThemeId === 'mortal_kombat_outworld' &&
+    activeA.length > 0 &&
+    activeB.length > 0
+  ) {
+    runMortalKombatPrePvpExchange(
+      state,
+      activeA,
+      activeB,
+      logs,
+      () => Math.random(),
+      () => nextId('log'),
+      (v, causeDesc) => {
+        const bp = chooseWoundBodyPart(v);
+        applyCriticalInjury(
+          state,
+          v,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: 'kombat impact wound',
+            bodyPart: bp,
+            daysRemaining: getWoundDuration(v.initialStr),
+            causedByName: causeDesc,
           },
           logs,
           phaseLabel

@@ -1322,6 +1322,16 @@ export interface BiomeTributeState {
   swCarboniteFrozenTurns?: number;
   swCarboniteCaptorId?: string | null;
   swBountiesClaimed?: number;
+  // Mortal Kombat: Outworld
+  mkFatalBlowReady?: boolean;
+  mkFatalBlowUsed?: boolean;
+  mkWinStreak?: number;
+  mkHasShinnokAmulet?: boolean;
+  mkHasDragonMedallion?: boolean;
+  mkHasHourglassShard?: boolean;
+  mkSoulsHarvested?: number;
+  mkMercySparedById?: string | null;
+  mkTestYourMightLevel?: number;
 }
 
 export interface MonsterHistoryEntry {
@@ -1481,8 +1491,19 @@ export interface ArenaBiomeSystemState {
   hadesBargainClaimed?: boolean;
   // Wonderland Queen bounty
   queenBountyTargetId?: string | null;
-  // Mortal Kombat tournament counter
+  // Mortal Kombat: Outworld tournament, modifiers, relics & roaming Sub-Boss
   mkDuelCount?: number;
+  mkActiveLuckModifier?: 'none' | 'blood_rain' | 'ice_floor' | 'double_damage' | 'vampire_kombat' | 'exploding_corpses';
+  mkBossName?: 'Goro' | 'Motaro';
+  mkBossLocation?: LocationId | null;
+  mkBossDefeated?: boolean;
+  mkBossHp?: number;
+  mkKryptLocation?: LocationId | null;
+  mkKryptRaidsCount?: number;
+  mkTournamentChampionId?: string | null;
+  mkShinnokAmuletSpawned?: boolean;
+  mkDragonMedallionSpawned?: boolean;
+  mkHourglassShardSpawned?: boolean;
   // Wave 2 Biome System States
   sandwormLocation?: LocationId | null;
   wormsignLevel?: number; // 0..100 (Dune)

@@ -1820,7 +1820,7 @@ function resolveArcticFinalTwo(
     if (!aIsThing && !bIsThing) {
       logs.push({
         id: nextId('log'),
-        category: 'romance',
+        category: 'social',
         text: `Neither ${tA.name} nor ${tB.name} pulls the trigger. Exhausted and shivering in the pitch-black ruins of the Main Generator Compound, they sit down in the freezing snow side by side to wait for the end — both fully human. Detecting no Thing left among them, Gamemaker extraction hovercrafts pierce the storm just in time to pull BOTH survivors from the dead outpost!`,
         involvedIds: [tA.id, tB.id],
       });
@@ -5684,6 +5684,76 @@ function handleDayCrafting(
             id: nextId('log'),
             category: 'supply',
             text: `${t.name} recovers a live ${HALO_GRENADES[gId].name} from a shattered munitions crate.`,
+            involvedIds: [t.id],
+          });
+          continue;
+        }
+      }
+      continue;
+    }
+
+    // Mortal Kombat: Outworld: scavenge Outworld weapons & armor racks instead of primitive rocks & generic crafted spears/bows!
+    if (state.config.arenaThemeId === 'mortal_kombat_outworld') {
+      if (!bareKnuckle && curTier <= 1) {
+        const prefersStr =
+          t.combatStatPreference === 'strength' ||
+          (t.combatStatPreference === 'either' && t.str >= t.dex);
+        let pickedWep: string | null = null;
+        let flavor = '';
+        if (prefersStr && t.int >= 3 && rollChance(0.55)) {
+          pickedWep = pickRandom(['mk_sun_macuahuitl', 'mk_spirit_tomahawk', 'mk_kori_frostblade']);
+          flavor =
+            pickedWep === 'mk_sun_macuahuitl'
+              ? `wrenches an Osh-Tekk Sun Macuahuitl from a fallen Outworld honor-guard`
+              : pickedWep === 'mk_kori_frostblade'
+              ? `draws a gleaming Lin Kuei Kori Frostblade from a frost-crusted weapon rack`
+              : `claims a glowing Matoka Spirit Tomahawk from an Earthrealm supply crate`;
+        } else if (!prefersStr && t.int >= 4 && rollChance(0.55)) {
+          pickedWep = pickRandom(['mk_sento_katana', 'mk_hook_swords', 'mk_razor_hat']);
+          flavor =
+            pickedWep === 'mk_sento_katana'
+              ? `unsheathes Kenshi's Ancestral Sento Katana from an ancient Outworld shrine`
+              : pickedWep === 'mk_hook_swords'
+              ? `straps on a twin pair of Black Dragon Hook Swords from a mercenary cache`
+              : `snatches a steel-rimmed Shaolin Razor-Brim Hat from a White Lotus weapon stand`;
+        } else if (t.weaponId === 'fists' && t.int >= 2 && rollChance(0.65)) {
+          pickedWep = pickRandom(['mk_tarkatan_sai', 'mk_spirit_tomahawk', 'mk_hook_swords']);
+          flavor =
+            pickedWep === 'mk_tarkatan_sai'
+              ? `retrieves twin Mileena Tarkatan Sai from a bloodstained Koliseum pillar`
+              : pickedWep === 'mk_hook_swords'
+              ? `salvages jagged Black Dragon Hook Swords from an overturned war-cart`
+              : `picks up a crackling Matoka Spirit Tomahawk near a burnt-out shrine`;
+        } else if (t.weaponId === 'fists' && t.int >= 1 && rollChance(0.72)) {
+          pickedWep = prefersStr ? 'mk_edenian_bo' : 'mk_cyber_knife';
+          flavor =
+            pickedWep === 'mk_edenian_bo'
+              ? `claims an emerald-tipped Edenian Bo Staff from a broken guard rack`
+              : `pockets a serrated Black Dragon Cyber-Knife from a smuggler's pack`;
+        }
+        if (pickedWep && WEAPONS[pickedWep]) {
+          t.weaponId = pickedWep;
+          t.weaponPoisoned = false;
+          t.craftedWeaponToday = true;
+          craftedIds.add(t.id);
+          logs.push({
+            id: nextId('log'),
+            category: 'supply',
+            text: `${t.name} ${flavor}.`,
+            involvedIds: [t.id],
+          });
+          continue;
+        }
+      }
+      if (!bareKnuckle && t.armorId === 'none' && t.int >= 2 && rollChance(0.28)) {
+        const armId = t.int >= 3 ? 'mk_shinobi_garb' : 'mk_earthrealm_vest';
+        if (ARMORS[armId]) {
+          t.armorId = armId;
+          craftedIds.add(t.id);
+          logs.push({
+            id: nextId('log'),
+            category: 'supply',
+            text: `${t.name} scavenges ${ARMORS[armId].name} from a Koliseum armory alcove and straps it on.`,
             involvedIds: [t.id],
           });
           continue;

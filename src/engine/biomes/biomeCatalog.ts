@@ -55,7 +55,7 @@ export const BIOME_CATALOG_META: Record<ArenaThemeId, BiomeCatalogMeta> = {
   star_trek_enterprise: { category: 'franchise_worlds', defaultBiomeWeaponsOnly: true, specialTag: 'Starfleet Gear' },
   halo_ring: { category: 'franchise_worlds', defaultBiomeWeaponsOnly: true, specialTag: 'UNSC / Covenant' },
   shreks_swamp: { category: 'franchise_worlds', defaultBiomeWeaponsOnly: true },
-  mortal_kombat_outworld: { category: 'franchise_worlds', defaultNoWeaponsOrArmor: true, superpowerMode: 'mortal_kombat', specialTag: 'Kombat Powers' },
+  mortal_kombat_outworld: { category: 'franchise_worlds', defaultBiomeWeaponsOnly: true, superpowerMode: 'mortal_kombat', specialTag: 'Kombat Powers' },
   springfield: { category: 'franchise_worlds', defaultBiomeWeaponsOnly: true },
   matrix_construct: { category: 'franchise_worlds', defaultBiomeWeaponsOnly: true, specialTag: 'Bullet-Time' },
   godzilla_tokyo: { category: 'franchise_worlds', defaultBiomeWeaponsOnly: true, specialTag: 'Living Kaiju' },

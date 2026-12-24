@@ -496,10 +496,16 @@ import arcticResTwoVictorsImg from '../../assets/images/arctic_two_victors_17981
 import arcticResNoVictorImg from '../../assets/images/arctic_no_victor_1798132579306.jpg';
 import arcticResThingVictoryImg from '../../assets/images/arctic_thing_victory_1798132579211.jpg';
 
-// Biome #34: North Pole & Santa's Workshop (3 / 14 — Locations 3/4, Events 0/6, Finals 0/4)
+// Biome #34: North Pole & Santa's Workshop (9 / 14 — Locations 4/4 COMPLETE, Events 5/6, Finals 0/4)
 import northPoleWorkshopImg from '../../assets/images/north_pole_workshop_1798132580429.jpg';
 import northPolePinewoodImg from '../../assets/images/north_pole_pinewood_1798132581271.jpg';
 import northPoleRunwayImg from '../../assets/images/north_pole_runway_1798132582524.jpg';
+import northPolePondImg from '../../assets/images/north_pole_pond_1798133060818.jpg';
+import northPoleEvOrnamentSquallImg from '../../assets/images/np_ornament_squall_1798133058370.jpg';
+import northPoleEvHearthFlareImg from '../../assets/images/np_hearth_flare_1798133060197.jpg';
+import northPoleEvSleighStampedeImg from '../../assets/images/np_sleigh_stampede_1798133061815.jpg';
+import northPoleEvAuroraSurgeImg from '../../assets/images/np_aurora_surge_1798133062978.jpg';
+import northPoleEvIceShatterImg from '../../assets/images/np_ice_shatter_1798133063623.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -1004,8 +1010,14 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   arctic_res_no_victor: { src: arcticResNoVictorImg },
   arctic_res_thing_victory: { src: arcticResThingVictoryImg },
 
-  // North Pole & Santa's Workshop — Locations (3/4), Events (0/6), Finals (0/4)
+  // North Pole & Santa's Workshop — Locations (4/4), Events (5/6), Finals (0/4)
   mb_north_pole_workshop: { src: northPoleWorkshopImg, nightVeilClass: 'bg-[#061224]/48' },
   mb_north_pole_pinewood: { src: northPolePinewoodImg, nightVeilClass: 'bg-[#061224]/48' },
   mb_north_pole_runway: { src: northPoleRunwayImg, nightVeilClass: 'bg-[#061224]/48' },
+  mb_north_pole_pond: { src: northPolePondImg, nightVeilClass: 'bg-[#061224]/48' },
+  mb_north_pole_ev_ornament_squall: { src: northPoleEvOrnamentSquallImg },
+  mb_north_pole_ev_hearth_flare: { src: northPoleEvHearthFlareImg },
+  mb_north_pole_ev_sleigh_stampede: { src: northPoleEvSleighStampedeImg },
+  mb_north_pole_ev_aurora_surge: { src: northPoleEvAuroraSurgeImg },
+  mb_north_pole_ev_ice_shatter: { src: northPoleEvIceShatterImg },
 };
