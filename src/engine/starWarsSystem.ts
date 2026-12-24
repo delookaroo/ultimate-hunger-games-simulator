@@ -1,0 +1,1988 @@
+import {
+  ARMORS,
+  ArenaBiomeSystemState,
+  BiomeMapEntity,
+  BiomeMapOverlayState,
+  BiomeSectorOverlay,
+  BiomeTributeState,
+  EngineState,
+  LocationId,
+  LogEntry,
+  PageKind,
+  StarWarsVehicleId,
+  StarWarsVehicleInstance,
+  TributeState,
+  WEAPONS,
+} from './types';
+import { getArenaTheme } from './arenaThemes';
+import { getPronouns } from './weaponsAndText';
+import { isCriticallyIncapacitated } from './injuriesAndNeeds';
+
+export interface StarWarsVehicleDef {
+  id: StarWarsVehicleId;
+  name: string;
+  shortName: string;
+  maxCrew: number;
+  baseTier: number;
+  maxDamage: number;
+  hasTurret: boolean;
+  isWalker?: boolean;
+  isPodracer?: boolean;
+  desertBonusLocs?: LocationId[];
+  killVerbs: string[];
+  woundVerbs: string[];
+}
+
+export const STAR_WARS_VEHICLES: Record<StarWarsVehicleId, StarWarsVehicleDef> = {
+  speeder_bike: {
+    id: 'speeder_bike',
+    name: '74-Z Speeder Bike',
+    shortName: 'Speeder Bike',
+    maxCrew: 1,
+    baseTier: 7.2,
+    maxDamage: 2,
+    hasTurret: false,
+    desertBonusLocs: ['forest', 'field'],
+    killVerbs: [
+      'screams past on a 74-Z Speeder Bike, cutting {victim} down with nose-mounted laser cannon fire',
+      'banks the 74-Z Speeder Bike low across the sand and slams straight through {victim} at blinding speed',
+    ],
+    woundVerbs: [
+      'strafe-fires from a 74-Z Speeder Bike, grazing {victim}\'s {bodyPart} with blistering blaster bolts',
+      'whips a 74-Z Speeder Bike past {victim}, clipping {victim}\'s {bodyPart} with an outrigger vane',
+    ],
+  },
+  landspeeder: {
+    id: 'landspeeder',
+    name: 'X-34 Landspeeder',
+    shortName: 'Landspeeder',
+    maxCrew: 2,
+    baseTier: 7.5,
+    maxDamage: 3,
+    hasTurret: false,
+    desertBonusLocs: ['field'],
+    killVerbs: [
+      'rammed full-throttle across the dunes in an X-34 Landspeeder, running {victim} down in a plume of sand',
+      'skims past in an X-34 Landspeeder while blaster fire rakes {victim} off {vPoss} feet for good',
+    ],
+    woundVerbs: [
+      'swerves an X-34 Landspeeder across {victim}\'s flank, battering {victim}\'s {bodyPart} in a spray of hot sand',
+      'fires from the open cockpit of an X-34 Landspeeder, scorching {victim}\'s {bodyPart}',
+    ],
+  },
+  sail_skiff: {
+    id: 'sail_skiff',
+    name: "Jabba's Desert Sail Skiff",
+    shortName: 'Sail Skiff',
+    maxCrew: 4,
+    baseTier: 8.8,
+    maxDamage: 4,
+    hasTurret: true,
+    desertBonusLocs: ['field'],
+    killVerbs: [
+      'sweeps across the sands aboard a Desert Sail Skiff, blasting {victim} apart with the bow-mounted repeating cannon',
+      'crushes {victim} beneath the repulsor hull of a charging Desert Sail Skiff',
+    ],
+    woundVerbs: [
+      'opens up from the deck rail of a Desert Sail Skiff, searing {victim}\'s {bodyPart} with repeating blaster fire',
+      'sideswipes {victim} with the boarding plank of a Desert Sail Skiff, smashing {victim}\'s {bodyPart}',
+    ],
+  },
+  podracer: {
+    id: 'podracer',
+    name: 'Twin-Turbine Scrap Podracer',
+    shortName: 'Podracer',
+    maxCrew: 1,
+    baseTier: 8.6,
+    maxDamage: 2,
+    hasTurret: false,
+    isPodracer: true,
+    desertBonusLocs: ['forest', 'field'],
+    killVerbs: [
+      'thunders through at 700 kph in a Twin-Turbine Podracer, incinerating {victim} inside the roaring plasma energy binder',
+      'clips {victim} with a screaming Podracer turbine intake, leaving nothing behind in the dust',
+    ],
+    woundVerbs: [
+      'roars past in a Twin-Turbine Podracer, searing {victim}\'s {bodyPart} with superheated engine exhaust',
+      'kicks up a supersonic sand-blast from a Twin-Turbine Podracer that tears into {victim}\'s {bodyPart}',
+    ],
+  },
+  at_st: {
+    id: 'at_st',
+    name: 'Imperial AT-ST Scout Walker',
+    shortName: 'AT-ST Walker',
+    maxCrew: 2,
+    baseTier: 10.2,
+    maxDamage: 5,
+    hasTurret: true,
+    isWalker: true,
+    killVerbs: [
+      'stomps forward in an Imperial AT-ST Scout Walker, vaporizing {victim} with twin chin-mounted medium blaster cannons',
+      'locks targeting lasers from the AT-ST cockpit and unleashes a concussion-grenade salvo that obliterates {victim}',
+    ],
+    woundVerbs: [
+      'rakes the ground with twin AT-ST chin blasters, blasting scorching shrapnel into {victim}\'s {bodyPart}',
+      'shakes the sand with a heavy AT-ST cannon volley that tears open {victim}\'s {bodyPart}',
+    ],
+  },
+};
+
+export const STAR_WARS_LIGHTSABER_IDS = new Set([
+  'sw_lightsaber',
+  'sw_darksaber',
+  'sw_saberstaff',
+  'sw_crossguard_saber',
+]);
+
+export const STAR_WARS_BLASTER_IDS = new Set([
+  'sw_dl44_blaster',
+  'sw_amban_disruptor',
+  'sw_bowcaster',
+  'sw_ee3_carbine',
+  'sw_e11_blaster',
+  'sw_ion_blaster',
+]);
+
+export function isLightsaberWeapon(weaponId?: string | null): boolean {
+  return Boolean(weaponId && STAR_WARS_LIGHTSABER_IDS.has(weaponId));
+}
+
+export function isEnergyBlasterWeapon(weaponId?: string | null): boolean {
+  return Boolean(weaponId && STAR_WARS_BLASTER_IDS.has(weaponId));
+}
+
+export function ensureStarWarsSystemState(state: EngineState): ArenaBiomeSystemState {
+  if (!state.biomeSystemState) state.biomeSystemState = {};
+  const sys = state.biomeSystemState;
+  if (!sys.swVehicles) sys.swVehicles = {};
+  if (!sys.swHangarVehicles) sys.swHangarVehicles = [];
+  if (!sys.swBountyTargetIds) sys.swBountyTargetIds = [];
+  return sys;
+}
+
+export function ensureStarWarsTributeState(t: TributeState): BiomeTributeState {
+  if (!t.biomeState) t.biomeState = {};
+  return t.biomeState;
+}
+
+function locLabel(state: EngineState, loc: LocationId): string {
+  return getArenaTheme(state.config.arenaThemeId).locationLabels[loc] ?? loc;
+}
+
+function formatOxfordNames(names: string[]): string {
+  if (names.length === 0) return '';
+  if (names.length === 1) return names[0];
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(', ')}, and ${names[names.length - 1]}`;
+}
+
+export function hasAstromechDroid(t: TributeState): boolean {
+  const comps = [
+    ...(t.bondedCompanions ?? []),
+    ...(t.bondedCompanion ? [t.bondedCompanion] : []),
+  ];
+  return comps.some(
+    (c) => c.active && /astromech|r2|r5|pit droid|droid/i.test(`${c.species} ${c.name}`)
+  );
+}
+
+export function initStarWarsSystem(
+  state: EngineState,
+  rng: () => number,
+  logs?: LogEntry[],
+  makeLogId?: () => string
+): void {
+  const sys = ensureStarWarsSystemState(state);
+  const count = state.tributeOrder.length;
+  // Scale Mos Eisley Docking Bay vehicles cleanly (~1 vehicle per 12 tributes, 2..9)
+  const vehCount = Math.max(2, Math.min(9, Math.round(count / 12)));
+  const pool: StarWarsVehicleId[] = [
+    'speeder_bike',
+    'speeder_bike',
+    'landspeeder',
+    'landspeeder',
+    'sail_skiff',
+    'podracer',
+  ];
+  sys.swHangarVehicles = [];
+  for (let i = 0; i < vehCount; i++) {
+    sys.swHangarVehicles.push(pool[Math.floor(rng() * pool.length)]);
+  }
+  sys.swSandcrawlerLoc = 'field';
+  sys.swImperialPatrolLoc = 'cornucopia';
+  sys.swTuskenPartyLoc = 'forest';
+  sys.swInquisitorLoc = null;
+  sys.swInquisitorHp = 3;
+  sys.swInquisitorDefeated = false;
+  sys.swDarksaberSpawned = false;
+  sys.swDarksaberHolderId = null;
+
+  if (logs && makeLogId) {
+    logs.push({
+      id: makeLogId(),
+      category: 'arena',
+      locationId: 'cornucopia',
+      text: `OUTER RIM BRIEFING — ${vehCount} repulsorcraft sit fueled inside Mos Eisley Docking Bay 94 (lootable once the Bloodbath clears or by skipping combat). A Jawa Sandcrawler rumbles across the Dune Sea, Imperial patrols sweep the spaceport, and Jabba’s Bounty Board awaits first blood!`,
+    });
+  }
+}
+
+// ============================================================================
+// UNIFIED CREW-ENTITY STAR WARS VEHICLES (Single-Entity Combat + Foot Opt-Outs)
+// ============================================================================
+
+export function getTributeStarWarsVehicle(
+  state: EngineState,
+  t: TributeState
+): { instance: StarWarsVehicleInstance; def: StarWarsVehicleDef } | null {
+  if (state.config.arenaThemeId !== 'star_wars_tatooine') return null;
+  const uid = t.biomeState?.swVehicleUid;
+  if (!uid) return null;
+  const inst = state.biomeSystemState?.swVehicles?.[uid];
+  if (!inst || inst.destroyed || !inst.crewIds.includes(t.id)) return null;
+  const def = STAR_WARS_VEHICLES[inst.vehicleId];
+  if (!def) return null;
+  return { instance: inst, def };
+}
+
+export function getStarWarsVehicleCrewRoles(
+  state: EngineState,
+  inst: StarWarsVehicleInstance
+): { tribute: TributeState; role: 'driver' | 'gunner' | 'passenger' }[] {
+  const def = STAR_WARS_VEHICLES[inst.vehicleId];
+  const rawAlive = inst.crewIds
+    .map((id) => state.tributes[id])
+    .filter((t): t is TributeState => Boolean(t && t.alive && t.location === inst.location));
+  if (rawAlive.length === 0) return [];
+  const driver = rawAlive[0];
+  // Enforce crew cohesion so former teammates who split/betrayed never share the same craft
+  const cohesiveCrew: TributeState[] = [driver];
+  for (let i = 1; i < rawAlive.length; i++) {
+    const member = rawAlive[i];
+    const stillAllied =
+      Boolean(driver.teamId && member.teamId && driver.teamId === member.teamId) &&
+      !(driver.hatedTributes ?? []).some((h) => h.targetId === member.id) &&
+      !(member.hatedTributes ?? []).some((h) => h.targetId === driver.id);
+    if (stillAllied) {
+      cohesiveCrew.push(member);
+    } else if (member.biomeState && member.biomeState.swVehicleUid === inst.uid) {
+      member.biomeState.swVehicleUid = null;
+    }
+  }
+  if (cohesiveCrew.length !== inst.crewIds.length) {
+    inst.crewIds = cohesiveCrew.map((t) => t.id);
+  }
+  return cohesiveCrew.slice(0, def.maxCrew).map((tribute, idx) => {
+    if (idx === 0) return { tribute, role: 'driver' };
+    if (idx === 1 && def.hasTurret) return { tribute, role: 'gunner' };
+    return { tribute, role: 'passenger' };
+  });
+}
+
+export function estimateStarWarsFootScore(t: TributeState): number {
+  const w = WEAPONS[t.weaponId];
+  const tier = w?.tier ?? 0;
+  const statVal =
+    !w || w.statType === 'strength'
+      ? t.str
+      : w.statType === 'dex'
+      ? t.dex
+      : Math.max(t.str, t.dex);
+  const armorTier = ARMORS[t.armorId]?.tier ?? 0;
+  const forceBonus =
+    t.biomeState?.forceAlignment === 'dark'
+      ? 2.2
+      : t.biomeState?.forceAlignment === 'light'
+      ? 1.5
+      : 0;
+  const kraytBonus = t.biomeState?.swHasKraytPearl && isLightsaberWeapon(t.weaponId) ? 1.5 : 0;
+  return tier + statVal + armorTier + forceBonus + kraytBonus;
+}
+
+export function computeStarWarsVehicleCombatScore(
+  state: EngineState,
+  inst: StarWarsVehicleInstance
+): {
+  score: number;
+  useVehicle: boolean;
+  footBenchmark: number;
+  crew: { tribute: TributeState; role: 'driver' | 'gunner' | 'passenger' }[];
+} {
+  const def = STAR_WARS_VEHICLES[inst.vehicleId];
+  const crew = getStarWarsVehicleCrewRoles(state, inst);
+  if (inst.destroyed || crew.length === 0) {
+    return { score: 0, useVehicle: false, footBenchmark: 0, crew: [] };
+  }
+  const driver = crew[0].tribute;
+  // Pilot INT + Force piloting reflexes!
+  let score = def.baseTier + driver.int * 0.65 + (driver.biomeState?.forceAlignment ? 1.0 : 0);
+  if (def.desertBonusLocs?.includes(inst.location)) {
+    score += def.isPodracer ? 1.5 : 0.8;
+  }
+  for (const c of crew) {
+    if (c.role === 'gunner') {
+      score += 1.6 + c.tribute.dex * 0.45;
+    } else if (c.role === 'passenger') {
+      const pw = WEAPONS[c.tribute.weaponId];
+      score += 0.9 + (pw && pw.style === 'ranged' ? pw.tier * 0.4 : 0.4);
+    }
+  }
+  // Hull wear reduces performance slightly
+  score -= inst.damagePoints * 0.55;
+  score = Math.max(1.5, Math.round(score * 10) / 10);
+
+  const footScores = crew.map((c) => estimateStarWarsFootScore(c.tribute));
+  const bestFoot = Math.max(...footScores);
+  const combinedFoot =
+    crew.length === 1 ? bestFoot : bestFoot + (crew.length - 1) * 2.2;
+  const useVehicle = score >= combinedFoot - 0.5;
+  return { score, useVehicle, footBenchmark: combinedFoot, crew };
+}
+
+export function getActiveCombatStarWarsVehicle(
+  state: EngineState,
+  t: TributeState
+): { instance: StarWarsVehicleInstance; def: StarWarsVehicleDef; score: number } | null {
+  const wrap = getTributeStarWarsVehicle(state, t);
+  if (!wrap) return null;
+  const evalRes = computeStarWarsVehicleCombatScore(state, wrap.instance);
+  if (!evalRes.useVehicle) return null;
+  return { instance: wrap.instance, def: wrap.def, score: evalRes.score };
+}
+
+export function getActiveStarWarsVehicleScoreOverride(
+  state: EngineState,
+  t: TributeState
+): number | null {
+  const active = getActiveCombatStarWarsVehicle(state, t);
+  return active ? active.score : null;
+}
+
+export function collapseStarWarsVehicleUnits(
+  state: EngineState,
+  party: TributeState[]
+): TributeState[] {
+  if (state.config.arenaThemeId !== 'star_wars_tatooine') return party;
+  const seenVehUids = new Set<string>();
+  const out: TributeState[] = [];
+  for (const t of party) {
+    if (!t || !t.alive) continue;
+    const active = getActiveCombatStarWarsVehicle(state, t);
+    if (!active) {
+      out.push(t);
+      continue;
+    }
+    if (seenVehUids.has(active.instance.uid)) continue;
+    seenVehUids.add(active.instance.uid);
+    const driver = state.tributes[active.instance.crewIds[0]];
+    out.push(driver && driver.alive && party.some((m) => m.id === driver.id) ? driver : t);
+  }
+  return out;
+}
+
+export function expandStarWarsVehicleInvolvedIds(
+  state: EngineState,
+  ids: string[]
+): string[] {
+  const set = new Set<string>(ids);
+  for (const id of ids) {
+    const t = state.tributes[id];
+    if (!t) continue;
+    const wrap = getTributeStarWarsVehicle(state, t);
+    if (!wrap) continue;
+    const evalRes = computeStarWarsVehicleCombatScore(state, wrap.instance);
+    if (!evalRes.useVehicle) continue;
+    for (const c of evalRes.crew) set.add(c.tribute.id);
+  }
+  return Array.from(set);
+}
+
+export function formatStarWarsCombatEntityName(
+  state: EngineState,
+  rep: TributeState
+): string {
+  const wrap = getTributeStarWarsVehicle(state, rep);
+  if (!wrap) return rep.name;
+  const evalRes = computeStarWarsVehicleCombatScore(state, wrap.instance);
+  if (!evalRes.useVehicle) return rep.name;
+  if (evalRes.crew.length <= 1) return `${rep.name} (in ${wrap.def.name})`;
+  return `${evalRes.crew[0].tribute.name}'s ${wrap.def.name} crew (${evalRes.crew.map((c) => c.tribute.name).join(', ')})`;
+}
+
+export function logStarWarsVehicleFootOptOuts(
+  state: EngineState,
+  tributes: TributeState[],
+  logs: LogEntry[],
+  makeLogId: () => string
+): void {
+  if (state.config.arenaThemeId !== 'star_wars_tatooine') return;
+  const seen = new Set<string>();
+  for (const t of tributes) {
+    if (!t || !t.alive) continue;
+    const wrap = getTributeStarWarsVehicle(state, t);
+    if (!wrap || seen.has(wrap.instance.uid)) continue;
+    seen.add(wrap.instance.uid);
+    const evalRes = computeStarWarsVehicleCombatScore(state, wrap.instance);
+    if (evalRes.useVehicle || evalRes.crew.length === 0) continue;
+    const names = formatOxfordNames(evalRes.crew.map((c) => c.tribute.name));
+    logs.push({
+      id: makeLogId(),
+      category: 'combat',
+      locationId: wrap.instance.location,
+      text: `FIGHTING ON FOOT: ${names} ${evalRes.crew.length > 1 ? 'leap clear of' : 'leaps clear of'} the ${wrap.def.name} (craft combat ${evalRes.score.toFixed(1)} vs. ${evalRes.footBenchmark.toFixed(1)} on foot) to fight with ${evalRes.crew.length > 1 ? 'their' : getPronouns(evalRes.crew[0].tribute).poss} personal Star Wars gear!`,
+      involvedIds: evalRes.crew.map((c) => c.tribute.id),
+    });
+  }
+}
+
+export function syncStarWarsVehicleLocationForParty(
+  state: EngineState,
+  party: TributeState[],
+  dest: LocationId
+): void {
+  if (state.config.arenaThemeId !== 'star_wars_tatooine') return;
+  const movedUids = new Set<string>();
+  for (const t of party) {
+    const uid = t.biomeState?.swVehicleUid;
+    if (!uid || movedUids.has(uid)) continue;
+    const inst = state.biomeSystemState?.swVehicles?.[uid];
+    if (!inst || inst.destroyed) continue;
+    movedUids.add(uid);
+    inst.location = dest;
+    for (const cid of inst.crewIds) {
+      const member = state.tributes[cid];
+      if (member && member.alive) member.location = dest;
+    }
+  }
+}
+
+export function spawnAndBoardStarWarsVehicle(
+  state: EngineState,
+  vehicleId: StarWarsVehicleId,
+  crew: TributeState[],
+  location: LocationId
+): StarWarsVehicleInstance {
+  const sys = ensureStarWarsSystemState(state);
+  const def = STAR_WARS_VEHICLES[vehicleId];
+  const uid = `swveh_${vehicleId}_${Date.now().toString(36)}_${Math.floor(Math.random() * 1e5)}`;
+  const validCrew = crew.filter((t) => t && t.alive).slice(0, def.maxCrew);
+  for (const t of validCrew) {
+    const oldUid = t.biomeState?.swVehicleUid;
+    if (oldUid && sys.swVehicles?.[oldUid]) {
+      const oldInst = sys.swVehicles[oldUid];
+      oldInst.crewIds = oldInst.crewIds.filter((id) => id !== t.id);
+    }
+    ensureStarWarsTributeState(t).swVehicleUid = uid;
+    t.location = location;
+  }
+  const inst: StarWarsVehicleInstance = {
+    uid,
+    vehicleId,
+    location,
+    crewIds: validCrew.map((t) => t.id),
+    damagePoints: 0,
+    maxDamage: def.maxDamage,
+    destroyed: false,
+  };
+  sys.swVehicles![uid] = inst;
+  return inst;
+}
+
+export function disembarkStarWarsVehicle(
+  state: EngineState,
+  inst: StarWarsVehicleInstance
+): void {
+  for (const cid of inst.crewIds) {
+    const t = state.tributes[cid];
+    if (t?.biomeState && t.biomeState.swVehicleUid === inst.uid) {
+      t.biomeState.swVehicleUid = null;
+    }
+  }
+  inst.crewIds = [];
+}
+
+export function applyStarWarsVehicleDamage(
+  state: EngineState,
+  inst: StarWarsVehicleInstance,
+  dmg: number,
+  attacker: TributeState | null,
+  causeLabel: string,
+  logs: LogEntry[],
+  rng: () => number,
+  makeLogId: () => string,
+  onWound: (victim: TributeState, desc: string) => void,
+  onKill: (victim: TributeState, cause: string, killer: TributeState | null) => void
+): { destroyed: boolean } {
+  const def = STAR_WARS_VEHICLES[inst.vehicleId];
+  const crew = inst.crewIds
+    .map((id) => state.tributes[id])
+    .filter((t): t is TributeState => Boolean(t && t.alive));
+  const crewNames = formatOxfordNames(crew.map((c) => c.name));
+  inst.damagePoints += Math.max(1, dmg);
+
+  // Podracer engine volatility: damaged Podracers risk catastrophic turbine flameout!
+  const podracerBlowout = def.isPodracer && inst.damagePoints >= 1 && rng() < 0.35;
+  if (inst.damagePoints < inst.maxDamage && !podracerBlowout) {
+    const isPluralAttacker =
+      /\(\d+v1\)/.test(causeLabel) ||
+      /\band\b/i.test(causeLabel) ||
+      /crew|squad|patrol|raiders/i.test(causeLabel);
+    logs.push({
+      id: makeLogId(),
+      category: 'combat',
+      locationId: inst.location,
+      text: `${causeLabel} ${isPluralAttacker ? 'blast' : 'blasts'} scorching carbon-scoring across ${crewNames ? `${crewNames}'s ` : 'the '}${def.name} (${inst.damagePoints}/${inst.maxDamage} hull damage)—repulsors sparking as the craft stays airborne!`,
+      involvedIds: [
+        ...(attacker ? [attacker.id] : []),
+        ...crew.map((c) => c.id),
+      ],
+    });
+    return { destroyed: false };
+  }
+
+  inst.destroyed = true;
+  disembarkStarWarsVehicle(state, inst);
+  const outcomes: string[] = [];
+  const diedIds: string[] = [];
+  for (const member of crew) {
+    const hasJetpack = Boolean(member.biomeState?.swHasJetpack);
+    const hasForce = Boolean(member.biomeState?.forceAlignment);
+    const bailChance =
+      0.34 +
+      member.dex * 0.08 +
+      (hasJetpack ? 0.32 : 0) +
+      (hasForce ? 0.18 : 0);
+    if (rng() < Math.min(0.92, bailChance)) {
+      outcomes.push(
+        hasJetpack
+          ? `${member.name} blasts clear with a Mandalorian Jetpack`
+          : hasForce
+          ? `${member.name} Force-leaps clear of the fireball`
+          : `${member.name} bails out cleanly into the dunes`
+      );
+    } else if (rng() < 0.62 || member.armorId === 'sw_beskar_plate') {
+      outcomes.push(
+        member.armorId === 'sw_beskar_plate'
+          ? `${member.name}'s Beskar armor absorbs the worst of the explosion, leaving ${getPronouns(member).obj} bruised`
+          : `${member.name} is thrown clear with scorched plasma shrapnel`
+      );
+      onWound(member, `${def.name} detonation`);
+    } else {
+      outcomes.push(`${member.name} is consumed in the ${def.name} plasma explosion`);
+      diedIds.push(member.id);
+      onKill(member, `${def.name} explosion caused by ${causeLabel}`, attacker);
+    }
+  }
+  logs.push({
+    id: makeLogId(),
+    category: 'combat',
+    locationId: inst.location,
+    text: `${def.isPodracer && podracerBlowout ? 'PODRACER TURBINE DETONATION!' : 'CRAFT DESTROYED!'} ${causeLabel} ${/\(\d+v1\)|\band\b|crew|squad/i.test(causeLabel) ? 'blow' : 'blows'} ${crewNames ? `${crewNames}'s ` : 'the '}${def.name} apart in a blinding cyan-orange fireball! ${outcomes.join('; ')}.`,
+    involvedIds: [
+      ...(attacker ? [attacker.id] : []),
+      ...crew.map((c) => c.id),
+    ],
+    ...(diedIds.length > 0 ? { diedIds } : {}),
+  });
+  return { destroyed: true };
+}
+
+export function formatStarWarsVehicleKill(
+  state: EngineState,
+  attacker: TributeState,
+  victim: TributeState
+): { message: string; causeOfDeath: string } | null {
+  const active = getActiveCombatStarWarsVehicle(state, attacker);
+  if (!active) return null;
+  const vp = getPronouns(victim);
+  const template =
+    active.def.killVerbs[Math.floor(Math.random() * active.def.killVerbs.length)];
+  const phrase = template
+    .replace(/\{victim\}/g, victim.name)
+    .replace(/\{vPoss\}/g, vp.poss);
+  const entity = formatStarWarsCombatEntityName(state, attacker);
+  return {
+    message: `${entity} ${phrase}!`,
+    causeOfDeath: `killed by ${attacker.name}'s ${active.def.name}`,
+  };
+}
+
+export function formatStarWarsVehicleWound(
+  state: EngineState,
+  attacker: TributeState,
+  victim: TributeState,
+  bodyPart: string
+): { message: string; woundType: string; isBlunt: boolean } | null {
+  const active = getActiveCombatStarWarsVehicle(state, attacker);
+  if (!active) return null;
+  const template =
+    active.def.woundVerbs[Math.floor(Math.random() * active.def.woundVerbs.length)];
+  const phrase = template
+    .replace(/\{victim\}/g, victim.name)
+    .replace(/\{bodyPart\}/g, bodyPart);
+  const entity = formatStarWarsCombatEntityName(state, attacker);
+  return {
+    message: `${entity} ${phrase}!`,
+    woundType: active.def.id === 'podracer' ? 'plasma scorch' : 'laser burn',
+    isBlunt: false,
+  };
+}
+
+// ============================================================================
+// COMBAT BONUSES, MATCHUPS & PRE-PVP FORCE / BOUNTY / GADGET EXCHANGES
+// ============================================================================
+
+export function getStarWarsCombatBonus(t: TributeState, state?: EngineState | null): number {
+  const bs = t.biomeState;
+  if (!bs) return 0;
+  let bonus = 0;
+  // Base Force alignment combat resonance (replaces flat bonus in biomeMechanicsEngine)
+  if (bs.forceAlignment === 'dark') bonus += 2.2;
+  else if (bs.forceAlignment === 'light') bonus += 1.5;
+
+  // Armored Force-Adept Robes amplify Force powers
+  if (t.armorId === 'sw_force_robes' && bs.forceAlignment) bonus += 1.1;
+
+  // Krayt Dragon Pearl upgrades any lightsaber to Mythic tier
+  if (bs.swHasKraytPearl && isLightsaberWeapon(t.weaponId)) bonus += 1.5;
+
+  // Sith Rage: Dark Side users grow deadlier when wounded
+  if (bs.forceAlignment === 'dark' && t.criticalInjuries.length > 0) bonus += 1.2;
+
+  // Mandalorian Jetpack aerial maneuverability
+  if (bs.swHasJetpack && !bs.swVehicleUid) bonus += 1.0;
+
+  // Master & Padawan / Sith Rule of Two synergy when fighting beside Force partner
+  if (bs.swForcePartnerId && state) {
+    const partner = state.tributes[bs.swForcePartnerId];
+    if (partner && partner.alive && partner.teamId && partner.teamId === t.teamId) {
+      bonus += bs.forceAlignment === 'dark' ? 1.5 : 1.0;
+    }
+  }
+
+  // Carbonite hibernation sickness / frozen debuff
+  if ((bs.swCarboniteFrozenTurns ?? 0) > 0) bonus -= 4.0;
+
+  return Math.round(bonus * 10) / 10;
+}
+
+export function getStarWarsMatchupBonus(
+  attacker: TributeState,
+  defender: TributeState,
+  state?: EngineState | null
+): number {
+  if (state && state.config.arenaThemeId !== 'star_wars_tatooine') return 0;
+  let bonus = 0;
+  const attWep = attacker.weaponId;
+  const defWep = defender.weaponId;
+  const attBs = attacker.biomeState;
+  const defBs = defender.biomeState;
+
+  // 1. Pure Beskar Armor resists Lightsaber armor-piercing & blaster fire!
+  if (defender.armorId === 'sw_beskar_plate' && isLightsaberWeapon(attWep)) {
+    bonus -= 1.4;
+  }
+  if (attacker.armorId === 'sw_beskar_plate' && isEnergyBlasterWeapon(defWep)) {
+    bonus += 0.8;
+  }
+
+  // 2. Pure Beskar Spear & Electro-Staff parry Lightsabers cleanly
+  if ((attWep === 'sw_beskar_spear' || attWep === 'sw_electro_staff') && isLightsaberWeapon(defWep)) {
+    bonus += 1.2;
+  }
+
+  // 3. Lightsaber Blaster-Bolt Deflection (Force users deflect energy blasters, NOT physical Cycler slugs!)
+  if (isLightsaberWeapon(attWep) && isEnergyBlasterWeapon(defWep)) {
+    bonus += attBs?.forceAlignment ? 1.8 : 0.8;
+  }
+  if (attWep === 'sw_cycler_rifle' && isLightsaberWeapon(defWep)) {
+    // Solid metal slugs turn to molten slag when parried by a lightsaber!
+    bonus += 1.4;
+  }
+
+  // 4. Jawa Ion Blaster shreds vehicles & shields!
+  if (state && attWep === 'sw_ion_blaster') {
+    if (getActiveCombatStarWarsVehicle(state, defender) !== null) bonus += 3.5;
+    if (defender.hasBiomeCraftedItem) bonus += 1.2;
+  }
+
+  // 5. Tracking Fob Bounty Hunter edge against marked target!
+  if (attBs?.swTrackingFobTargetId === defender.id || (defBs?.swBountyCredits ?? 0) > 0 && attBs?.swTrackingFobTargetId) {
+    bonus += 1.8;
+  }
+
+  // 6. Beggar's Canyon "High Ground" bonus for higher-DEX / Jetpack / Force duelists
+  if (attacker.location === 'forest' && (attBs?.swHasJetpack || attacker.dex > defender.dex)) {
+    bonus += 0.8;
+  }
+
+  // 7. Mos Eisley "Shot First" Quick-Draw bonus for DL-44 / EE-3
+  if (attacker.location === 'cornucopia' && (attWep === 'sw_dl44_blaster' || attWep === 'sw_ee3_carbine')) {
+    bonus += 0.9;
+  }
+
+  return Math.round(bonus * 10) / 10;
+}
+
+/**
+ * Light Side Jedi Mind Trick persuasion boost (helps Jedi de-escalate or win alliances).
+ */
+export function getStarWarsPersuadeBonus(party: TributeState[]): number {
+  return party.some((m) => m.alive && m.biomeState?.forceAlignment === 'light') ? 0.16 : 0;
+}
+
+/**
+ * Pre-PvP exchange hook for Star Wars: Tatooine:
+ * - Dark Side Force Lightning / Force Choke strikes
+ * - Lightsaber Blaster-Bolt Deflection counter-scorches
+ * - Mandalorian Jetpack Wrist-Mounted Homing Rockets
+ * - Rare Thermal Detonator throws (devastating vs vehicles & squads)
+ * - Jawa Ion Blaster EMP strikes vs active enemy vehicles
+ * - Mos Eisley Cantina "Shot First" quick-draw / Beggar's Canyon High Ground callouts
+ */
+export function runStarWarsPrePvpExchange(
+  state: EngineState,
+  sideA: TributeState[],
+  sideB: TributeState[],
+  logs: LogEntry[],
+  rng: () => number,
+  makeLogId: () => string,
+  onWound: (victim: TributeState, desc: string) => void,
+  onKill: (victim: TributeState, cause: string, killer: TributeState | null) => void
+): void {
+  if (state.config.arenaThemeId !== 'star_wars_tatooine') return;
+
+  const trySideActions = (attackers: TributeState[], defenders: TributeState[]) => {
+    const aliveDef = defenders.filter((d) => d.alive);
+    if (aliveDef.length === 0) return;
+
+    // 1. Dark Side Force Lightning / Force Choke
+    const sith = attackers.find(
+      (a) =>
+        a.alive &&
+        a.biomeState?.forceAlignment === 'dark' &&
+        !isCriticallyIncapacitated(state, a) &&
+        getActiveCombatStarWarsVehicle(state, a) === null
+    );
+    if (sith && rng() < 0.28) {
+      const target = aliveDef[Math.floor(rng() * aliveDef.length)];
+      const targetDefendsWithForce = Boolean(target.biomeState?.forceAlignment);
+      const targetVeh = getActiveCombatStarWarsVehicle(state, target);
+      if (!targetVeh && (!targetDefendsWithForce || rng() < 0.45)) {
+        const isLightning = rng() < 0.55;
+        logs.push({
+          id: makeLogId(),
+          category: 'combat',
+          locationId: sith.location,
+          text: isLightning
+            ? `DARK SIDE FORCE LIGHTNING! ${sith.name} unleashes crackling arcs of violet Sith lightning across ${target.name}, searing straight past ${getPronouns(target).poss} guard!`
+            : `FORCE CHOKE! Raising one gloved hand, ${sith.name} lifts ${target.name} off the sand in a crushing telekinetic grip before slamming ${getPronouns(target).obj} down hard!`,
+          involvedIds: [sith.id, target.id],
+        });
+        onWound(target, isLightning ? `${sith.name}'s Force Lightning` : `${sith.name}'s Force Choke`);
+      } else if (targetDefendsWithForce && isLightsaberWeapon(target.weaponId)) {
+        logs.push({
+          id: makeLogId(),
+          category: 'combat',
+          locationId: sith.location,
+          text: `${sith.name} hurls a barrage of Sith Force Lightning at ${target.name}—who catches every crackling bolt cleanly on ${getPronouns(target).poss} ignited ${WEAPONS[target.weaponId]?.name ?? 'lightsaber'}!`,
+          involvedIds: [sith.id, target.id],
+        });
+      }
+    }
+
+    // 2. Lightsaber Blaster-Bolt Deflection!
+    const saberUser = attackers.find(
+      (a) =>
+        a.alive &&
+        isLightsaberWeapon(a.weaponId) &&
+        !isCriticallyIncapacitated(state, a) &&
+        getActiveCombatStarWarsVehicle(state, a) === null
+    );
+    const enemyBlaster = aliveDef.find(
+      (d) => isEnergyBlasterWeapon(d.weaponId) && getActiveCombatStarWarsVehicle(state, d) === null
+    );
+    if (saberUser && enemyBlaster && rng() < (saberUser.biomeState?.forceAlignment ? 0.34 : 0.16)) {
+      logs.push({
+        id: makeLogId(),
+        category: 'combat',
+        locationId: saberUser.location,
+        text: `BLASTER DEFLECTION! With a blinding flash of ${saberUser.biomeState?.swKyberColor ?? 'kyber'} plasma, ${saberUser.name} deflects ${enemyBlaster.name}'s ${WEAPONS[enemyBlaster.weaponId]?.name ?? 'blaster'} bolt straight back into ${enemyBlaster.name}!`,
+        involvedIds: [saberUser.id, enemyBlaster.id],
+      });
+      onWound(enemyBlaster, `reflected blaster bolt from ${saberUser.name}`);
+    }
+
+    // 3. Mandalorian Jetpack Wrist-Mounted Homing Rocket (1 use per Jetpack)
+    const rocketeer = attackers.find(
+      (a) =>
+        a.alive &&
+        a.biomeState?.swHasJetpack &&
+        !a.biomeState.swJetpackRocketUsed &&
+        !isCriticallyIncapacitated(state, a)
+    );
+    const enemyVehTarget = aliveDef.find((d) => getActiveCombatStarWarsVehicle(state, d) !== null);
+    if (rocketeer && (enemyVehTarget || aliveDef.length >= 2 || rng() < 0.22) && rng() < 0.38) {
+      rocketeer.biomeState!.swJetpackRocketUsed = true;
+      const target = enemyVehTarget ?? aliveDef[Math.floor(rng() * aliveDef.length)];
+      const targetVeh = getActiveCombatStarWarsVehicle(state, target);
+      if (targetVeh) {
+        logs.push({
+          id: makeLogId(),
+          category: 'combat',
+          locationId: rocketeer.location,
+          text: `JETPACK HOMING ROCKET! Hovering above ${locLabel(state, rocketeer.location)}, ${rocketeer.name} fires a Mandalorian jetpack missile straight into ${target.name}'s ${targetVeh.def.name}!`,
+          involvedIds: [rocketeer.id, target.id],
+        });
+        applyStarWarsVehicleDamage(
+          state,
+          targetVeh.instance,
+          2,
+          rocketeer,
+          `${rocketeer.name}'s Mandalorian homing rocket`,
+          logs,
+          rng,
+          makeLogId,
+          onWound,
+          onKill
+        );
+      } else {
+        logs.push({
+          id: makeLogId(),
+          category: 'combat',
+          locationId: rocketeer.location,
+          text: `JETPACK HOMING ROCKET! ${rocketeer.name} streaks overhead and unleashes a Mandalorian wrist-rocket that detonates beside ${target.name}!`,
+          involvedIds: [rocketeer.id, target.id],
+        });
+        onWound(target, `${rocketeer.name}'s Mandalorian homing rocket`);
+      }
+    }
+
+    // 4. Thermal Detonator (rare, devastating anti-vehicle / anti-squad blast)
+    const bomber = attackers.find(
+      (a) =>
+        a.alive &&
+        (a.biomeState?.swThermalDetonators ?? 0) > 0 &&
+        !isCriticallyIncapacitated(state, a)
+    );
+    if (bomber && (enemyVehTarget || aliveDef.length >= 2 || rng() < 0.16) && rng() < 0.24) {
+      bomber.biomeState!.swThermalDetonators = Math.max(
+        0,
+        (bomber.biomeState!.swThermalDetonators ?? 1) - 1
+      );
+      const target = enemyVehTarget ?? aliveDef[Math.floor(rng() * aliveDef.length)];
+      const targetVeh = getActiveCombatStarWarsVehicle(state, target);
+      if (targetVeh) {
+        logs.push({
+          id: makeLogId(),
+          category: 'combat',
+          locationId: bomber.location,
+          text: `THERMAL DETONATOR! Clicking the thumb-switch on a glowing chrome sphere, ${bomber.name} hurls a Thermal Detonator underneath ${target.name}'s ${targetVeh.def.name}!`,
+          involvedIds: [bomber.id, target.id],
+        });
+        applyStarWarsVehicleDamage(
+          state,
+          targetVeh.instance,
+          3,
+          bomber,
+          `${bomber.name}'s Thermal Detonator`,
+          logs,
+          rng,
+          makeLogId,
+          onWound,
+          onKill
+        );
+      } else {
+        logs.push({
+          id: makeLogId(),
+          category: 'combat',
+          locationId: bomber.location,
+          text: `THERMAL DETONATOR! ${bomber.name} lobs an armed Thermal Detonator—the blinding baradium flash-wave tears straight into ${target.name}!`,
+          involvedIds: [bomber.id, target.id],
+        });
+        if (rng() < 0.35 && target.armorId !== 'sw_beskar_plate') {
+          onKill(target, `vaporized by ${bomber.name}'s Thermal Detonator`, bomber);
+        } else {
+          onWound(target, `${bomber.name}'s Thermal Detonator blast`);
+        }
+      }
+    }
+
+    // 5. Jawa Ion Blaster EMP vs enemy vehicles
+    const ionShooter = attackers.find(
+      (a) => a.alive && a.weaponId === 'sw_ion_blaster' && !isCriticallyIncapacitated(state, a)
+    );
+    if (ionShooter && enemyVehTarget && rng() < 0.48) {
+      const targetVeh = getActiveCombatStarWarsVehicle(state, enemyVehTarget);
+      if (targetVeh) {
+        applyStarWarsVehicleDamage(
+          state,
+          targetVeh.instance,
+          2,
+          ionShooter,
+          `${ionShooter.name}'s Jawa Ion Blaster EMP surge`,
+          logs,
+          rng,
+          makeLogId,
+          onWound,
+          onKill
+        );
+      }
+    }
+  };
+
+  trySideActions(sideA, sideB);
+  trySideActions(sideB, sideA);
+}
+
+// ============================================================================
+// DEATH PREVENTION (BESKAR, JETPACK BLAST-OFF & FORCE PRECOGNITION) & DEATH HOOK
+// ============================================================================
+
+export function tryStarWarsPreventDeath(
+  state: EngineState,
+  victim: TributeState,
+  cause: string,
+  killer: TributeState | null,
+  logs: LogEntry[],
+  rng: () => number,
+  makeLogId: () => string
+): boolean {
+  if (state.config.arenaThemeId !== 'star_wars_tatooine') return false;
+  const bs = victim.biomeState;
+  const lowerCause = cause.toLowerCase();
+
+  // 1. Pure Beskar Armor deflects a lethal blaster/saber strike (~18%)
+  const isCombatLikeCause =
+    Boolean(killer) ||
+    !/starv|dehydrat|infection|sarlacc|orbital|explosion|blood|bleed|cold|heat|poison|drown|fall/i.test(
+      lowerCause
+    );
+  if (
+    victim.armorId === 'sw_beskar_plate' &&
+    isCombatLikeCause &&
+    !/starv|dehydrat|infection|sarlacc|orbital|explosion/.test(lowerCause) &&
+    rng() < 0.18
+  ) {
+    logs.push({
+      id: makeLogId(),
+      category: 'combat',
+      locationId: victim.location,
+      text: killer
+        ? `BESKAR DEFLECTION! ${killer.name}'s lethal blow rings off ${victim.name}'s Pure Mandalorian Beskar Cuirass in a shower of sparks—saving ${victim.name}'s life!`
+        : `BESKAR DEFLECTION! The lethal strike (${cause}) rings off ${victim.name}'s Pure Mandalorian Beskar Cuirass in a shower of sparks—saving ${victim.name}'s life!`,
+      involvedIds: killer ? [victim.id, killer.id] : [victim.id],
+    });
+    return true;
+  }
+
+  // 2. Mandalorian Jetpack emergency escape from Sarlacc pit / sandstorm / hazard (~32%)
+  if (
+    bs?.swHasJetpack &&
+    /sarlacc|sandstorm|krayt|podracer|turbolaser|hazard|trap|quicksand/.test(lowerCause) &&
+    rng() < 0.34
+  ) {
+    logs.push({
+      id: makeLogId(),
+      category: 'hazard',
+      locationId: victim.location,
+      text: `JETPACK THRUSTERS! Igniting ${getPronouns(victim).poss} Mandalorian Jetpack at the last second, ${victim.name} rockets straight out of danger and avoids ${cause}!`,
+      involvedIds: [victim.id],
+    });
+    return true;
+  }
+
+  // 3. Light Side Force Precognition vs traps/ambushes/hazards (~16%)
+  if (
+    bs?.forceAlignment === 'light' &&
+    !killer &&
+    !/starv|dehydrat|infection|blood/.test(lowerCause) &&
+    rng() < 0.16
+  ) {
+    logs.push({
+      id: makeLogId(),
+      category: 'hazard',
+      locationId: victim.location,
+      text: `FORCE PRECOGNITION! Sensing a disturbance in the Force half a heartbeat early, ${victim.name} twists clear of ${cause} unscathed!`,
+      involvedIds: [victim.id],
+    });
+    return true;
+  }
+
+  return false;
+}
+
+export function handleStarWarsDeathHook(
+  state: EngineState,
+  victim: TributeState,
+  killer: TributeState | null,
+  logs: LogEntry[],
+  makeLogId: () => string,
+  rng: () => number
+): void {
+  if (state.config.arenaThemeId !== 'star_wars_tatooine') return;
+  const sys = ensureStarWarsSystemState(state);
+
+  // 1. Disembark slain crew member from Star Wars vehicle
+  const uid = victim.biomeState?.swVehicleUid;
+  if (uid && sys.swVehicles?.[uid]) {
+    const inst = sys.swVehicles[uid];
+    inst.crewIds = inst.crewIds.filter((id) => id !== victim.id);
+    if (victim.biomeState) victim.biomeState.swVehicleUid = null;
+  }
+
+  // 2. Release any Carbonite captive held by slain captor
+  for (const id of state.tributeOrder) {
+    const other = state.tributes[id];
+    if (other && other.alive && other.biomeState?.swCarboniteCaptorId === victim.id) {
+      other.biomeState.swCarboniteCaptorId = null;
+      other.biomeState.swCarboniteFrozenTurns = 0;
+      logs.push({
+        id: makeLogId(),
+        category: 'social',
+        locationId: other.location,
+        text: `CARBONITE THAW! With captor ${victim.name} dead, ${other.name}'s carbonite slab trips its emergency thaw cycle, freeing ${other.name} back into the fight!`,
+        involvedIds: [other.id, victim.id],
+      });
+    }
+  }
+
+  // 3. Mandalorian Law of THE DARKSABER — whoever kills the wielder claims it!
+  if (victim.weaponId === 'sw_darksaber' || sys.swDarksaberHolderId === victim.id) {
+    if (killer && killer.alive) {
+      killer.weaponId = 'sw_darksaber';
+      sys.swDarksaberHolderId = killer.id;
+      killer.spotlightPopularityBonus = Math.min(20, (killer.spotlightPopularityBonus ?? 0) + 2.5);
+      logs.push({
+        id: makeLogId(),
+        category: 'combat',
+        locationId: killer.location,
+        text: `THE DARKSABER CLAIMED! By ancient Mandalorian creed, ${killer.name} defeats ${victim.name} in combat and ignites the humming black-bladed Darksaber—the ultimate symbol of Outer Rim dominion!`,
+        involvedIds: [killer.id, victim.id],
+      });
+    } else {
+      sys.swDarksaberHolderId = null;
+    }
+  }
+
+  // 4. Jabba the Hutt Bounty Payout!
+  const bounty = victim.biomeState?.swBountyCredits ?? 0;
+  if (bounty > 0) {
+    if (victim.biomeState) victim.biomeState.swBountyCredits = 0;
+    sys.swBountyTargetIds = (sys.swBountyTargetIds ?? []).filter((id) => id !== victim.id);
+    if (killer && killer.alive) {
+      const kbs = ensureStarWarsTributeState(killer);
+      kbs.swBountiesClaimed = (kbs.swBountiesClaimed ?? 0) + 1;
+      kbs.swBeskarIngots = (kbs.swBeskarIngots ?? 0) + 1;
+      kbs.swBactaCount = Math.min(3, (kbs.swBactaCount ?? 0) + 1);
+      if (kbs.swTrackingFobTargetId === victim.id) kbs.swTrackingFobTargetId = null;
+      killer.spotlightPopularityBonus = Math.min(20, (killer.spotlightPopularityBonus ?? 0) + 2.0);
+      let bonusCraftNote = '';
+      if ((kbs.swBeskarIngots ?? 0) >= 2 && killer.armorId !== 'sw_beskar_plate') {
+        kbs.swBeskarIngots = (kbs.swBeskarIngots ?? 2) - 2;
+        killer.armorId = 'sw_beskar_plate';
+        bonusCraftNote = ' Forging two Beskar Ingots into a Pure Mandalorian Beskar Cuirass!';
+      } else if (!kbs.swHasJetpack && rng() < 0.55) {
+        kbs.swHasJetpack = true;
+        kbs.swJetpackRocketUsed = false;
+        bonusCraftNote = ' Claiming a Mandalorian Jetpack from Jabba’s syndicate drop!';
+      }
+      logs.push({
+        id: makeLogId(),
+        category: 'arena',
+        locationId: killer.location,
+        text: `BOUNTY COLLECTED! Jabba’s Guild confirms ${victim.name} eliminated (${bounty.toLocaleString()} credits)—dropping a Beskar Ingot and a Bacta Injector to ${killer.name}!${bonusCraftNote}`,
+        involvedIds: [killer.id, victim.id],
+      });
+    }
+  }
+
+  // 5. Dune Sea Great Pit of Carkoon dramatic flavor on Dune Sea kills (~22%)
+  if (victim.location === 'field' && killer && killer.alive && rng() < 0.22) {
+    logs.push({
+      id: makeLogId(),
+      category: 'hazard',
+      locationId: 'field',
+      text: `INTO THE SARLACC PIT! ${killer.name}'s finishing strike sends ${victim.name} tumbling down the sliding sand funnel of the Great Pit of Carkoon as barbed tentacles snap shut!`,
+      involvedIds: [killer.id, victim.id],
+    });
+  }
+
+  // 6. Dark Side Fall Check if a Light Side Jedi commits ruthless acts or piles up kills
+  if (killer && killer.alive && killer.biomeState?.forceAlignment === 'light') {
+    const committedDarkAct =
+      (killer.betrayalPersonalKills ?? 0) > 0 ||
+      (killer.executedBeggingCount ?? 0) > 0 ||
+      killer.morality === 'evil' ||
+      (killer.kills >= 3 && killer.morality !== 'good');
+    if (committedDarkAct && rng() < 0.35) {
+      killer.biomeState.forceAlignment = 'dark';
+      killer.biomeState.swKyberColor = 'crimson';
+      logs.push({
+        id: makeLogId(),
+        category: 'arena',
+        locationId: killer.location,
+        text: `FALL TO THE DARK SIDE! Consumed by ruthlessness after slaying ${victim.name}, ${killer.name} gives in to hatred—bleeding ${getPronouns(killer).poss} kyber crystal a blazing Sith crimson!`,
+        involvedIds: [killer.id],
+      });
+    }
+  }
+
+  // 7. Clear broken Force Partner link
+  if (victim.biomeState?.swForcePartnerId) {
+    const partner = state.tributes[victim.biomeState.swForcePartnerId];
+    if (partner?.biomeState && partner.biomeState.swForcePartnerId === victim.id) {
+      partner.biomeState.swForcePartnerId = null;
+      partner.biomeState.swForcePartnerRole = null;
+    }
+  }
+}
+
+// ============================================================================
+// PER-PHASE STAR WARS: TATOOINE SIMULATION ENGINE
+// ============================================================================
+
+export function processStarWarsPhase(
+  state: EngineState,
+  pageKind: PageKind,
+  logs: LogEntry[],
+  rng: () => number,
+  makeEntryId: () => string,
+  killTributeCb: (
+    victim: TributeState,
+    cause: string,
+    killerId: string | null,
+    logs: LogEntry[]
+  ) => void,
+  onWoundCb: (victim: TributeState, desc: string) => void
+): void {
+  const sys = ensureStarWarsSystemState(state);
+  const living = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => t && t.alive);
+  if (living.length <= 1) return;
+
+  const dayNumber = state.dayNumber;
+  const allLocs: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
+  const isNight = pageKind === 'night';
+  const isBloodbath = pageKind === 'bloodbath';
+
+  // -------------------------------------------------------------------------
+  // 1. Vehicle Crew Cohesion, Astromech Auto-Repair & Docking Bay 94 Looting
+  // -------------------------------------------------------------------------
+  for (const inst of Object.values(sys.swVehicles ?? {})) {
+    if (inst.destroyed) continue;
+    inst.crewIds = inst.crewIds.filter((id) => state.tributes[id]?.alive);
+    if (inst.crewIds.length === 0) continue;
+    const def = STAR_WARS_VEHICLES[inst.vehicleId];
+    const driver = state.tributes[inst.crewIds[0]];
+    if (driver) {
+      inst.location = driver.location;
+      const keptIds: string[] = [driver.id];
+      for (let i = 1; i < inst.crewIds.length; i++) {
+        const m = state.tributes[inst.crewIds[i]];
+        if (!m || !m.alive) continue;
+        const allied =
+          Boolean(driver.teamId && m.teamId && driver.teamId === m.teamId) &&
+          !(driver.hatedTributes ?? []).some((h) => h.targetId === m.id) &&
+          !(m.hatedTributes ?? []).some((h) => h.targetId === driver.id);
+        if (allied) {
+          m.location = driver.location;
+          keptIds.push(m.id);
+        } else if (m.biomeState && m.biomeState.swVehicleUid === inst.uid) {
+          m.biomeState.swVehicleUid = null;
+        }
+      }
+      inst.crewIds = keptIds;
+    }
+
+    // Astromech Droid automatically repairs damaged craft!
+    if (inst.damagePoints > 0) {
+      const mechanic = inst.crewIds
+        .map((id) => state.tributes[id])
+        .find((m) => m && m.alive && hasAstromechDroid(m));
+      if (mechanic && rng() < 0.6) {
+        inst.damagePoints = Math.max(0, inst.damagePoints - 1);
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: inst.location,
+          text: `ASTROMECH REPAIR! ${mechanic.name}'s Astromech Droid extends a plasma arc-welder and patches the hull of the ${def.name} (${inst.damagePoints}/${inst.maxDamage} damage).`,
+          involvedIds: [mechanic.id],
+        });
+      }
+    }
+
+    // Pull unmounted allies in the same location into open seats
+    if (driver && inst.crewIds.length < def.maxCrew && driver.teamId) {
+      const openAllies = living.filter(
+        (t) =>
+          t.teamId === driver.teamId &&
+          t.location === inst.location &&
+          !inst.crewIds.includes(t.id) &&
+          !getTributeStarWarsVehicle(state, t)
+      );
+      for (const ally of openAllies) {
+        if (inst.crewIds.length >= def.maxCrew) break;
+        inst.crewIds.push(ally.id);
+        ensureStarWarsTributeState(ally).swVehicleUid = inst.uid;
+      }
+    }
+  }
+
+  // Loot Mos Eisley Docking Bay 94 vehicles after bloodbath clears
+  if (!isBloodbath && (sys.swHangarVehicles?.length ?? 0) > 0) {
+    const cornCandidates = living.filter(
+      (t) =>
+        t.location === 'cornucopia' &&
+        !getTributeStarWarsVehicle(state, t) &&
+        (t.biomeState?.swCarboniteFrozenTurns ?? 0) <= 0
+    );
+    if (cornCandidates.length > 0 && rng() < 0.55) {
+      const pilot = cornCandidates[Math.floor(rng() * cornCandidates.length)];
+      const vehId = sys.swHangarVehicles!.shift()!;
+      const def = STAR_WARS_VEHICLES[vehId];
+      const allies = pilot.teamId
+        ? cornCandidates.filter((a) => a.id !== pilot.id && a.teamId === pilot.teamId)
+        : [];
+      const crew = [pilot, ...allies].slice(0, def.maxCrew);
+      spawnAndBoardStarWarsVehicle(state, vehId, crew, 'cornucopia');
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: 'cornucopia',
+        text: `DOCKING BAY 94 LAUNCH! ${formatOxfordNames(crew.map((c) => c.name))} ${crew.length > 1 ? 'hotwire' : 'hotwires'} a fueled ${def.name} inside Mos Eisley Spaceport and ${crew.length > 1 ? 'roar' : 'roars'} out into the desert!`,
+        involvedIds: crew.map((c) => c.id),
+      });
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 2. Carbonite Freeze Countdown & Ally Rescues
+  // -------------------------------------------------------------------------
+  for (const captive of living) {
+    const bs = captive.biomeState;
+    if (!bs || (bs.swCarboniteFrozenTurns ?? 0) <= 0) continue;
+    // Check if an ally in the same sector frees them!
+    const rescuer = living.find(
+      (t) =>
+        t.id !== captive.id &&
+        t.location === captive.location &&
+        t.teamId &&
+        t.teamId === captive.teamId &&
+        (t.biomeState?.swCarboniteFrozenTurns ?? 0) <= 0
+    );
+    if (rescuer && rng() < 0.72) {
+      bs.swCarboniteFrozenTurns = 0;
+      bs.swCarboniteCaptorId = null;
+      logs.push({
+        id: makeEntryId(),
+        category: 'social',
+        locationId: captive.location,
+        text: `CARBONITE RESCUE! Sneaking past the guards in ${locLabel(state, captive.location)}, ${rescuer.name} triggers the thaw levers and pulls ${captive.name} free from the carbonite slab!`,
+        involvedIds: [rescuer.id, captive.id],
+      });
+    } else {
+      bs.swCarboniteFrozenTurns = Math.max(0, (bs.swCarboniteFrozenTurns ?? 1) - 1);
+      if (bs.swCarboniteFrozenTurns === 0) {
+        bs.swCarboniteCaptorId = null;
+        logs.push({
+          id: makeEntryId(),
+          category: 'social',
+          locationId: captive.location,
+          text: `HIBERNATION THAW: ${captive.name}'s carbonite slab finally cycles down in ${locLabel(state, captive.location)}, releasing ${captive.name} blinking back into the desert sun!`,
+          involvedIds: [captive.id],
+        });
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 3. Force Awakening, Kyber Crystal Upgrades, Team Force Healing, Redemption & Master/Apprentice
+  // -------------------------------------------------------------------------
+  const unawakened = living.filter((t) => !t.biomeState?.forceAlignment);
+  if (unawakened.length > 0 && rng() < 0.42) {
+    const t = unawakened[Math.floor(rng() * unawakened.length)];
+    const side: 'light' | 'dark' =
+      t.morality === 'good'
+        ? 'light'
+        : t.morality === 'evil'
+        ? 'dark'
+        : rng() < 0.5
+        ? 'light'
+        : 'dark';
+    const tbs = ensureStarWarsTributeState(t);
+    tbs.forceAlignment = side;
+    const lightColors: Array<'blue' | 'green' | 'purple' | 'yellow' | 'white'> = [
+      'blue',
+      'green',
+      'purple',
+      'yellow',
+      'white',
+    ];
+    tbs.swKyberColor =
+      side === 'dark' ? 'crimson' : lightColors[Math.floor(rng() * lightColors.length)];
+    logs.push({
+      id: makeEntryId(),
+      category: 'arena',
+      locationId: t.location,
+      text:
+        side === 'light'
+          ? `FORCE AWAKENING (LIGHT SIDE)! Beneath Tatooine’s twin suns, ${t.name} opens ${getPronouns(t).refl} to the Light Side of the Force (${tbs.swKyberColor} kyber resonance)—unlocking Jedi Mind Tricks, blaster deflection, and Force Healing!`
+          : `FORCE AWAKENING (DARK SIDE)! Fury surges through ${t.name} as ${t.name} embraces the Dark Side of the Force (crimson kyber resonance)—unlocking Sith Force Lightning, Force Choke, and Battle Rage!`,
+      involvedIds: [t.id],
+    });
+  }
+
+  // Kyber Crystal Saber Upgrade for Force users without a specialized lightsaber
+  const kyberSeekers = living.filter(
+    (t) =>
+      t.biomeState?.forceAlignment &&
+      t.weaponId !== 'sw_darksaber' &&
+      t.weaponId !== 'sw_saberstaff' &&
+      t.weaponId !== 'sw_crossguard_saber'
+  );
+  if (kyberSeekers.length > 0 && dayNumber >= 2 && rng() < 0.24) {
+    const jedi = kyberSeekers[Math.floor(rng() * kyberSeekers.length)];
+    const isDark = jedi.biomeState?.forceAlignment === 'dark';
+    const newSaber =
+      jedi.str > jedi.dex
+        ? 'sw_crossguard_saber'
+        : isDark || rng() < 0.5
+        ? 'sw_saberstaff'
+        : 'sw_lightsaber';
+    jedi.weaponId = newSaber;
+    const color = jedi.biomeState?.swKyberColor ?? (isDark ? 'crimson' : 'blue');
+    logs.push({
+      id: makeEntryId(),
+      category: 'arena',
+      locationId: jedi.location,
+      text: `KYBER CRYSTAL ATTUNED! Guided by the Force inside a hidden sandstone cavern, ${jedi.name} assembles a glowing ${color}-bladed ${WEAPONS[newSaber]?.name ?? 'Lightsaber'}!`,
+      involvedIds: [jedi.id],
+    });
+  }
+
+  // Light Side Force Healing (self OR injured teammate!)
+  const lightHealers = living.filter((t) => t.biomeState?.forceAlignment === 'light');
+  if (lightHealers.length > 0 && rng() < 0.48) {
+    const healer = lightHealers[Math.floor(rng() * lightHealers.length)];
+    const injuredAlly = healer.teamId
+      ? living.find(
+          (a) =>
+            a.id !== healer.id &&
+            a.teamId === healer.teamId &&
+            a.location === healer.location &&
+            a.criticalInjuries.length > 0
+        )
+      : null;
+    const patient =
+      healer.criticalInjuries.length > 0 ? healer : injuredAlly;
+    if (patient && patient.criticalInjuries.length > 0) {
+      patient.criticalInjuries.shift();
+      logs.push({
+        id: makeEntryId(),
+        category: 'medical',
+        locationId: healer.location,
+        text:
+          patient.id === healer.id
+            ? `FORCE HEALING: ${healer.name} enters a serene Jedi trance and mends a critical injury through the Light Side.`
+            : `FORCE HEALING: Placing a calm hand over ${patient.name}'s wounds, ${healer.name} channels the Light Side of the Force to mend ${patient.name}'s critical injury!`,
+        involvedIds: patient.id === healer.id ? [healer.id] : [healer.id, patient.id],
+      });
+    }
+  }
+
+  // Bacta Injector Auto-Heal for any injured tribute carrying Bacta
+  for (const t of living) {
+    if ((t.biomeState?.swBactaCount ?? 0) > 0 && t.criticalInjuries.length > 0 && rng() < 0.7) {
+      t.biomeState!.swBactaCount = Math.max(0, (t.biomeState!.swBactaCount ?? 1) - 1);
+      t.criticalInjuries.shift();
+      logs.push({
+        id: makeEntryId(),
+        category: 'medical',
+        locationId: t.location,
+        text: `BACTA INJECTOR: ${t.name} slaps a cold Bacta Injector against ${getPronouns(t).poss} wound, rapidly knitting torn tissue and clearing a critical injury.`,
+        involvedIds: [t.id],
+      });
+    }
+  }
+
+  // Dark Side Redemption Check (if a Dark Side user has a lover, blood oath, or loyal teammate!)
+  const darkUsers = living.filter((t) => t.biomeState?.forceAlignment === 'dark');
+  for (const sith of darkUsers) {
+    const hasLovedBond =
+      Boolean(sith.bloodOathPartnerId && state.tributes[sith.bloodOathPartnerId]?.alive) ||
+      Boolean(sith.loverId && state.tributes[sith.loverId]?.alive) ||
+      (sith.loverIds ?? []).some((pid) => state.tributes[pid]?.alive);
+    const hasLivingTeam = Boolean(
+      sith.teamId &&
+        living.some((a) => a.id !== sith.id && a.teamId === sith.teamId)
+    );
+    const redeemChance = hasLovedBond ? (sith.morality === 'evil' ? 0.06 : 0.14) : hasLivingTeam && sith.morality !== 'evil' ? 0.05 : 0;
+    if (redeemChance > 0 && rng() < redeemChance) {
+      sith.biomeState!.forceAlignment = 'light';
+      sith.biomeState!.swKyberColor = 'white';
+      logs.push({
+        id: makeEntryId(),
+        category: 'social',
+        locationId: sith.location,
+        text: `RETURN TO THE LIGHT! Choosing loyalty over hatred, ${sith.name} casts off the Dark Side—purifying ${getPronouns(sith).poss} kyber blade to radiant white!`,
+        involvedIds: [sith.id],
+      });
+    }
+  }
+
+  // Master & Padawan (Light) / Rule of Two (Dark) Pairing
+  const unpartneredForce = living.filter(
+    (t) => t.biomeState?.forceAlignment && !t.biomeState.swForcePartnerId && t.teamId
+  );
+  if (unpartneredForce.length >= 2 && rng() < 0.38) {
+    for (let i = 0; i < unpartneredForce.length; i++) {
+      const a = unpartneredForce[i];
+      const match = unpartneredForce.find(
+        (b, j) =>
+          j > i &&
+          b.teamId === a.teamId &&
+          b.biomeState?.forceAlignment === a.biomeState?.forceAlignment
+      );
+      if (match) {
+        const master = a.int + a.kills >= match.int + match.kills ? a : match;
+        const apprentice = master.id === a.id ? match : a;
+        const isDark = master.biomeState?.forceAlignment === 'dark';
+        master.biomeState!.swForcePartnerId = apprentice.id;
+        master.biomeState!.swForcePartnerRole = 'master';
+        apprentice.biomeState!.swForcePartnerId = master.id;
+        apprentice.biomeState!.swForcePartnerRole = isDark ? 'apprentice' : 'padawan';
+        logs.push({
+          id: makeEntryId(),
+          category: 'social',
+          locationId: master.location,
+          text: isDark
+            ? `THE RULE OF TWO! Bound in shadow, ${master.name} takes ${apprentice.name} as a Sith Apprentice (+1.5 shared Dark Side combat synergy—until the Apprentice dares usurp the Master!).`
+            : `MASTER & PADAWAN! Beneath the twin suns, ${master.name} begins training ${apprentice.name} in the Jedi arts (+1.0 shared Light Side combat harmony!).`,
+          involvedIds: [master.id, apprentice.id],
+        });
+        break;
+      }
+    }
+  }
+
+  // Rule of Two Betrayal Tension: Ambitious Sith Apprentice may strike down their Master!
+  if (dayNumber >= 3 && rng() < 0.14) {
+    const sithApprentice = living.find(
+      (t) =>
+        t.biomeState?.forceAlignment === 'dark' &&
+        t.biomeState.swForcePartnerRole === 'apprentice' &&
+        t.biomeState.swForcePartnerId &&
+        state.tributes[t.biomeState.swForcePartnerId]?.alive &&
+        state.tributes[t.biomeState.swForcePartnerId]?.location === t.location
+    );
+    if (sithApprentice) {
+      const master = state.tributes[sithApprentice.biomeState!.swForcePartnerId!];
+      if (master && master.alive) {
+        sithApprentice.biomeState!.swForcePartnerId = null;
+        sithApprentice.biomeState!.swForcePartnerRole = null;
+        master.biomeState!.swForcePartnerId = null;
+        master.biomeState!.swForcePartnerRole = null;
+        sithApprentice.hatedTributes.push({ targetId: master.id, reason: 'Rule of Two Sith ambition', kind: 'betrayed_team' });
+        master.hatedTributes.push({ targetId: sithApprentice.id, reason: 'Rule of Two betrayal by apprentice', kind: 'betrayed_team' });
+        if (sithApprentice.str + sithApprentice.dex + rng() * 3 > master.str + master.dex + 1.5) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'betrayal',
+            locationId: master.location,
+            text: `RULE OF TWO BETRAYAL! Fulfilling the Sith creed, Apprentice ${sithApprentice.name} ignites a crimson blade through Master ${master.name}'s back in ${locLabel(state, master.location)}—claiming the mantle of Dark Lord!`,
+            involvedIds: [sithApprentice.id, master.id],
+            diedIds: [master.id],
+            betrayerIds: [sithApprentice.id],
+          });
+          killTributeCb(master, `struck down in a Rule of Two Sith betrayal by ${sithApprentice.name}`, sithApprentice.id, logs);
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'betrayal',
+            locationId: master.location,
+            text: `RULE OF TWO DUEL! Apprentice ${sithApprentice.name} attempts to strike down Sith Master ${master.name} in ${locLabel(state, master.location)}, but ${master.name} blasts ${sithApprentice.name} back with Force Lightning, shattering their alliance!`,
+            involvedIds: [sithApprentice.id, master.id],
+            betrayerIds: [sithApprentice.id],
+          });
+          onWoundCb(sithApprentice, `${master.name}'s Sith counter-strike`);
+        }
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 4. Jabba the Hutt's Bounty Board & Tracking Fobs
+  // -------------------------------------------------------------------------
+  sys.swBountyTargetIds = (sys.swBountyTargetIds ?? []).filter((id) => state.tributes[id]?.alive);
+  if (dayNumber >= 1 && sys.swBountyTargetIds.length < Math.min(3, Math.ceil(living.length / 8)) && rng() < 0.45) {
+    const bountyCandidates = living
+      .filter((t) => !(t.biomeState?.swBountyCredits ?? 0))
+      .sort(
+        (a, b) =>
+          b.kills * 2 +
+          (b.biomeState?.forceAlignment ? 3 : 0) +
+          (b.weaponId === 'sw_darksaber' ? 5 : 0) -
+          (a.kills * 2 +
+            (a.biomeState?.forceAlignment ? 3 : 0) +
+            (a.weaponId === 'sw_darksaber' ? 5 : 0))
+      );
+    const target = bountyCandidates[0];
+    if (target) {
+      const credits = 5000 + target.kills * 3000 + (target.biomeState?.forceAlignment ? 5000 : 0);
+      ensureStarWarsTributeState(target).swBountyCredits = credits;
+      sys.swBountyTargetIds.push(target.id);
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: 'cornucopia',
+        text: `JABBA'S BOUNTY POSTED! Holographic pucks light up across Mos Eisley: ${credits.toLocaleString()} credits and pure Beskar for the head of ${target.name} (${target.biomeState?.forceAlignment ? 'Force-Sensitive' : `${target.kills} kills`})!`,
+        involvedIds: [target.id],
+      });
+    }
+  }
+
+  // Tributes in Mos Eisley / spaceport pick up a Tracking Fob locked onto an active bounty!
+  if (sys.swBountyTargetIds.length > 0 && rng() < 0.42) {
+    const hunters = living.filter(
+      (t) =>
+        !t.biomeState?.swTrackingFobTargetId &&
+        !(t.biomeState?.swBountyCredits ?? 0) &&
+        (t.location === 'cornucopia' || rng() < 0.35)
+    );
+    if (hunters.length > 0) {
+      const hunter = hunters[Math.floor(rng() * hunters.length)];
+      const validTargets = sys.swBountyTargetIds.filter(
+        (id) => id !== hunter.id && (!hunter.teamId || state.tributes[id]?.teamId !== hunter.teamId)
+      );
+      if (validTargets.length > 0) {
+        const bId = validTargets[Math.floor(rng() * validTargets.length)];
+        const bTarget = state.tributes[bId];
+        ensureStarWarsTributeState(hunter).swTrackingFobTargetId = bId;
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: hunter.location,
+          text: `TRACKING FOB ACQUIRED! ${hunter.name} claims a beeping Bounty Guild Tracking Fob locked onto ${bTarget.name} (+1.8 combat bonus vs. target)!`,
+          involvedIds: [hunter.id, bTarget.id],
+        });
+      }
+    }
+  }
+
+  // Carbonite Capture by a Bounty Hunter (rare dramatic freeze!)
+  if (dayNumber >= 2 && rng() < 0.14) {
+    const captor = living.find(
+      (t) =>
+        t.biomeState?.swTrackingFobTargetId &&
+        state.tributes[t.biomeState.swTrackingFobTargetId]?.alive &&
+        state.tributes[t.biomeState.swTrackingFobTargetId]?.location === t.location &&
+        (t.biomeState.swCarboniteFrozenTurns ?? 0) <= 0
+    );
+    if (captor) {
+      const target = state.tributes[captor.biomeState!.swTrackingFobTargetId!];
+      if (target && target.alive && (target.biomeState?.swCarboniteFrozenTurns ?? 0) <= 0 && rng() < 0.45) {
+        const tbs = ensureStarWarsTributeState(target);
+        tbs.swCarboniteFrozenTurns = 2;
+        tbs.swCarboniteCaptorId = captor.id;
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          locationId: captor.location,
+          text: `CARBONITE FREEZE! Ambushing bounty target ${target.name} with a portable cryo-rig in ${locLabel(state, captor.location)}, ${captor.name} encases ${target.name} in solid carbonite (immobilized for 2 phases unless rescued)!`,
+          involvedIds: [captor.id, target.id],
+        });
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 5. Unique 1-of-1 THE DARKSABER Spawn (Day 2+)
+  // -------------------------------------------------------------------------
+  if (!sys.swDarksaberSpawned && dayNumber >= 2 && rng() < 0.30) {
+    const finder = living[Math.floor(rng() * living.length)];
+    if (finder) {
+      sys.swDarksaberSpawned = true;
+      sys.swDarksaberHolderId = finder.id;
+      finder.weaponId = 'sw_darksaber';
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: finder.location,
+        text: `MYTHIC RELIC DISCOVERED — THE DARKSABER! Breaking open a buried Mandalorian covert vault in ${locLabel(state, finder.location)}, ${finder.name} ignites the legendary black-bladed Darksaber (Tier 5—passes only to whoever slays ${getPronouns(finder).obj} in combat)!`,
+        involvedIds: [finder.id],
+      });
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 6. Roaming Jawa Sandcrawler (Trade Tech/Droids or Salvage Clash!)
+  // -------------------------------------------------------------------------
+  sys.swSandcrawlerLoc = allLocs[Math.floor(rng() * allLocs.length)];
+  const sandcrawlerVisitors = living.filter(
+    (t) => t.location === sys.swSandcrawlerLoc && (t.biomeState?.swCarboniteFrozenTurns ?? 0) <= 0
+  );
+  if (sandcrawlerVisitors.length > 0 && rng() < 0.50) {
+    const visitor = sandcrawlerVisitors[Math.floor(rng() * sandcrawlerVisitors.length)];
+    const vbs = ensureStarWarsTributeState(visitor);
+    if (visitor.morality === 'evil' && rng() < 0.35) {
+      // Raid attempt — risk Ion Blaster stun!
+      if (visitor.str + visitor.dex >= 6) {
+        vbs.swThermalDetonators = Math.min(2, (vbs.swThermalDetonators ?? 0) + 1);
+        vbs.swBactaCount = Math.min(3, (vbs.swBactaCount ?? 0) + 1);
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: visitor.location,
+          text: `JAWA SANDCRAWLER RAID! ${visitor.name} storms the rattling tread-crawler in ${locLabel(state, visitor.location)}, scattering Jawas and looting a Thermal Detonator and Bacta Injector!`,
+          involvedIds: [visitor.id],
+        });
+      } else {
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: visitor.location,
+          text: `"UTINNI!" Trying to rob the Jawa Sandcrawler in ${locLabel(state, visitor.location)}, ${visitor.name} gets blasted backward by a volley of Jawa Ion Blasters!`,
+          involvedIds: [visitor.id],
+        });
+        onWoundCb(visitor, 'Jawa Ion Blaster volley');
+      }
+    } else {
+      // Barter with Jawas for Star Wars gear!
+      const roll = rng();
+      let lootDesc = '';
+      if (roll < 0.25 && !vbs.swHasJetpack) {
+        vbs.swHasJetpack = true;
+        vbs.swJetpackRocketUsed = false;
+        lootDesc = 'a refurbished Mandalorian Jetpack (with 1 homing rocket)';
+      } else if (roll < 0.50) {
+        vbs.swThermalDetonators = Math.min(2, (vbs.swThermalDetonators ?? 0) + 1);
+        lootDesc = 'a black-market Thermal Detonator';
+      } else if (roll < 0.78) {
+        vbs.swBactaCount = Math.min(3, (vbs.swBactaCount ?? 0) + 1);
+        lootDesc = 'a fresh Bacta Injector';
+      } else {
+        visitor.weaponId = 'sw_ion_blaster';
+        lootDesc = 'a modified Jawa Ion Blaster (anti-vehicle EMP)';
+      }
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: visitor.location,
+        text: `JAWA SANDCRAWLER BARTER: Flagging down the towering Sandcrawler in ${locLabel(state, visitor.location)}, ${visitor.name} trades scrap power-cells to chattering Jawas for ${lootDesc}!`,
+        involvedIds: [visitor.id],
+      });
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 7. Roaming Imperial Sandtrooper Patrol (Jedi Mind Trick or AT-ST Drop!)
+  // -------------------------------------------------------------------------
+  sys.swImperialPatrolLoc = allLocs[Math.floor(rng() * allLocs.length)];
+  const impTargets = living.filter((t) => t.location === sys.swImperialPatrolLoc);
+  if (impTargets.length > 0 && rng() < 0.34) {
+    const t = impTargets[Math.floor(rng() * impTargets.length)];
+    if (t.biomeState?.forceAlignment === 'light' && rng() < 0.72) {
+      logs.push({
+        id: makeEntryId(),
+        category: 'social',
+        locationId: t.location,
+        text: `JEDI MIND TRICK! Cornered by an Imperial Sandtrooper Dewback Patrol in ${locLabel(state, t.location)}, ${t.name} waves a calm hand—"Move along"—and the squad marches right past!`,
+        involvedIds: [t.id],
+      });
+    } else if (dayNumber >= 3 && !getTributeStarWarsVehicle(state, t) && t.str + t.dex >= 6 && rng() < 0.25) {
+      // Hijack an Imperial AT-ST Scout Walker!
+      const allies = t.teamId
+        ? impTargets.filter((a) => a.id !== t.id && a.teamId === t.teamId && !getTributeStarWarsVehicle(state, a))
+        : [];
+      const crew = [t, ...allies].slice(0, 2);
+      spawnAndBoardStarWarsVehicle(state, 'at_st', crew, t.location);
+      logs.push({
+        id: makeEntryId(),
+        category: 'combat',
+        locationId: t.location,
+        text: `IMPERIAL AT-ST HIJACKED! Ambushing the Sandtrooper garrison in ${locLabel(state, t.location)}, ${formatOxfordNames(crew.map((c) => c.name))} commandeer a towering Imperial AT-ST Scout Walker!`,
+        involvedIds: crew.map((c) => c.id),
+      });
+    } else if (t.dex + t.int >= 5 || rng() < 0.55) {
+      if ((WEAPONS[t.weaponId]?.tier ?? 0) < 3) t.weaponId = 'sw_e11_blaster';
+      logs.push({
+        id: makeEntryId(),
+        category: 'combat',
+        locationId: t.location,
+        text: `IMPERIAL PATROL SKIRMISH: ${t.name} outflanks a squad of Imperial Sandtroopers in ${locLabel(state, t.location)}, escaping with an E-11 Blaster Rifle!`,
+        involvedIds: [t.id],
+      });
+    } else {
+      logs.push({
+        id: makeEntryId(),
+        category: 'combat',
+        locationId: t.location,
+        text: `IMPERIAL PATROL AMBUSH! Sandtroopers pin down ${t.name} in ${locLabel(state, t.location)} with heavy repeating-blaster fire before ${t.name} scrambles away wounded!`,
+        involvedIds: [t.id],
+      });
+      onWoundCb(t, 'Imperial Sandtrooper blaster fire');
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 8. Roaming Tusken Raider War-Party (Parley or Canyon Clash)
+  // -------------------------------------------------------------------------
+  sys.swTuskenPartyLoc = rng() < 0.6 ? 'forest' : 'field';
+  const tuskenTargets = living.filter((t) => t.location === sys.swTuskenPartyLoc);
+  if (tuskenTargets.length > 0 && rng() < 0.28) {
+    const t = tuskenTargets[Math.floor(rng() * tuskenTargets.length)];
+    if ((t.cha >= 3 || t.morality === 'good') && rng() < 0.55) {
+      if (t.armorId === 'none') t.armorId = 'sw_tusken_wraps';
+      if ((WEAPONS[t.weaponId]?.tier ?? 0) < 3) t.weaponId = rng() < 0.5 ? 'sw_cycler_rifle' : 'sw_gaffi_stick';
+      logs.push({
+        id: makeEntryId(),
+        category: 'social',
+        locationId: t.location,
+        text: `TUSKEN RAIDER PARLEY: Offering water and respect in ${locLabel(state, t.location)}, ${t.name} earns safe passage from a Tusken tribe—receiving ${WEAPONS[t.weaponId]?.name ?? 'Tusken gear'}!`,
+        involvedIds: [t.id],
+      });
+    } else if (t.str + t.dex >= 5) {
+      logs.push({
+        id: makeEntryId(),
+        category: 'combat',
+        locationId: t.location,
+        text: `TUSKEN RAIDER RAID: ${t.name} fights off a howling band of Tusken Raiders in ${locLabel(state, t.location)} and drives them back into the rocks!`,
+        involvedIds: [t.id],
+      });
+    } else {
+      logs.push({
+        id: makeEntryId(),
+        category: 'combat',
+        locationId: t.location,
+        text: `TUSKEN SNIPER FIRE! A Tusken Cycler Rifle cracks from the sandstone ridges of ${locLabel(state, t.location)}, tearing a bleeding wound across ${t.name}!`,
+        involvedIds: [t.id],
+      });
+      onWoundCb(t, 'Tusken Cycler Rifle shot');
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 9. Roaming Imperial Inquisitor Boss (Hunts Force-Sensitives & Bounties!)
+  // -------------------------------------------------------------------------
+  if (dayNumber >= 2 && !sys.swInquisitorDefeated) {
+    if (!sys.swInquisitorLoc && rng() < 0.45) {
+      sys.swInquisitorLoc = 'cornucopia';
+      sys.swInquisitorHp = 3;
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: 'cornucopia',
+        text: `IMPERIAL INQUISITOR LANDS ON TATOOINE! A black TIE Advanced touches down at Mos Eisley Spaceport—a spinning double-bladed Imperial Inquisitor steps out to hunt Force-sensitives and high-value tributes!`,
+      });
+    } else if (sys.swInquisitorLoc) {
+      // Track toward a Force user or bounty target if possible
+      const prey = living.find(
+        (t) => t.biomeState?.forceAlignment || (t.biomeState?.swBountyCredits ?? 0) > 0
+      );
+      sys.swInquisitorLoc =
+        prey && rng() < 0.65 ? prey.location : allLocs[Math.floor(rng() * allLocs.length)];
+      const inqTargets = living.filter((t) => t.location === sys.swInquisitorLoc);
+      if (inqTargets.length > 0 && rng() < 0.42) {
+        const target =
+          inqTargets.find((t) => t.biomeState?.forceAlignment) ??
+          inqTargets[Math.floor(rng() * inqTargets.length)];
+        const squad = target.teamId
+          ? inqTargets.filter((a) => a.teamId === target.teamId).slice(0, 3)
+          : [target];
+        const squadPower = squad.reduce(
+          (acc, m) => acc + estimateStarWarsFootScore(m) + (getActiveCombatStarWarsVehicle(state, m)?.score ?? 0) * 0.4,
+          0
+        );
+        if (squadPower + rng() * 4 >= 12.5) {
+          sys.swInquisitorHp = Math.max(0, (sys.swInquisitorHp ?? 3) - 1);
+          if (sys.swInquisitorHp <= 0) {
+            sys.swInquisitorDefeated = true;
+            sys.swInquisitorLoc = null;
+            const slayer = squad[0];
+            if (!sys.swDarksaberSpawned) {
+              sys.swDarksaberSpawned = true;
+              sys.swDarksaberHolderId = slayer.id;
+              slayer.weaponId = 'sw_darksaber';
+            } else {
+              slayer.weaponId = 'sw_saberstaff';
+            }
+            slayer.spotlightPopularityBonus = Math.min(20, (slayer.spotlightPopularityBonus ?? 0) + 3.0);
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: target.location,
+              text: `IMPERIAL INQUISITOR SLAIN! ${formatOxfordNames(squad.map((m) => m.name))} shatter the Imperial Inquisitor's spinning crimson blade in ${locLabel(state, target.location)}—${slayer.name} claims ${WEAPONS[slayer.weaponId]?.name ?? 'a Saberstaff'}!`,
+              involvedIds: squad.map((m) => m.id),
+            });
+          } else {
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              locationId: target.location,
+              text: `INQUISITOR CLASH! ${formatOxfordNames(squad.map((m) => m.name))} drive back the Imperial Inquisitor in ${locLabel(state, target.location)}, cracking ${squad.length > 1 ? 'the hunter\'s' : 'the Inquisitor\'s'} armor (${sys.swInquisitorHp}/3 HP remaining)!`,
+              involvedIds: squad.map((m) => m.id),
+            });
+          }
+        } else if (rng() < 0.42 && target.armorId !== 'sw_beskar_plate') {
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: target.location,
+            text: `IMPERIAL INQUISITOR EXECUTION! Cornering ${target.name} in ${locLabel(state, target.location)}, the Imperial Inquisitor cuts ${target.name} down with a whirring double-bladed crimson saber!`,
+            involvedIds: [target.id],
+            diedIds: [target.id],
+          });
+          killTributeCb(target, 'cut down by the Imperial Inquisitor', null, logs);
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            locationId: target.location,
+            text: `IMPERIAL INQUISITOR AMBUSH! The Inquisitor slashes ${target.name} across the desert floor in ${locLabel(state, target.location)} before ${target.name} escapes bleeding!`,
+            involvedIds: [target.id],
+          });
+          onWoundCb(target, 'Imperial Inquisitor saber slash');
+        }
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 10. Dune Sea Greater Krayt Dragon Hunt -> Krayt Dragon Pearl (Mythic Upgrade!)
+  // -------------------------------------------------------------------------
+  const duneHunters = living.filter(
+    (t) =>
+      t.location === 'field' &&
+      !t.biomeState?.swHasKraytPearl &&
+      (t.biomeState?.forceAlignment || isLightsaberWeapon(t.weaponId) || t.str >= 3)
+  );
+  if (duneHunters.length > 0 && dayNumber >= 2 && rng() < 0.16) {
+    const hunter = duneHunters[Math.floor(rng() * duneHunters.length)];
+    const power = estimateStarWarsFootScore(hunter) + (hunter.biomeState?.swThermalDetonators ? 3 : 0);
+    if (power + rng() * 4 >= 10.5) {
+      ensureStarWarsTributeState(hunter).swHasKraytPearl = true;
+      if (!isLightsaberWeapon(hunter.weaponId)) hunter.weaponId = 'sw_lightsaber';
+      hunter.spotlightPopularityBonus = Math.min(20, (hunter.spotlightPopularityBonus ?? 0) + 3.0);
+      logs.push({
+        id: makeEntryId(),
+        category: 'combat',
+        locationId: 'field',
+        text: `KRAYT DRAGON SLAIN! Bringing down a burrowing Greater Krayt Dragon in the Dune Sea, ${hunter.name} carves a luminous Krayt Dragon Pearl from its gullet—supercharging ${getPronouns(hunter).poss} ${WEAPONS[hunter.weaponId]?.name ?? 'Lightsaber'} (+1.5 Mythic Plasma Combat)!`,
+        involvedIds: [hunter.id],
+      });
+    } else {
+      const hp = getPronouns(hunter);
+      logs.push({
+        id: makeEntryId(),
+        category: 'wildlife',
+        locationId: 'field',
+        text: `KRAYT DRAGON ACID SPRAY! A Greater Krayt Dragon erupts beneath ${hunter.name} in the Dune Sea, scorching ${hunter.name} with caustic venom as ${hp.subj} ${hp.subj === 'they' ? 'scramble' : 'scrambles'} over a dune!`,
+        involvedIds: [hunter.id],
+      });
+      onWoundCb(hunter, 'Greater Krayt Dragon acid spray');
+    }
+  }
+}
+
+// ============================================================================
+// LIVE ARENA MAP OVERLAY
+// ============================================================================
+
+export function buildStarWarsMapOverlay(state: EngineState): BiomeMapOverlayState | undefined {
+  if (state.config.arenaThemeId !== 'star_wars_tatooine') return undefined;
+  const sys = state.biomeSystemState;
+  if (!sys) return undefined;
+
+  const entities: BiomeMapEntity[] = [];
+  const sectorOverlays: Partial<Record<LocationId, BiomeSectorOverlay>> = {};
+  const pushBadge = (
+    loc: LocationId,
+    label: string,
+    tone: 'danger' | 'warn' | 'info' | 'magic'
+  ) => {
+    if (!sectorOverlays[loc]) sectorOverlays[loc] = { badges: [] };
+    sectorOverlays[loc]!.badges.push({ label, tone });
+  };
+
+  if (sys.swSandcrawlerLoc) {
+    entities.push({
+      id: 'sw_sandcrawler',
+      name: 'Jawa Sandcrawler',
+      location: sys.swSandcrawlerLoc,
+      colorHex: '#D97706',
+      icon: 'army',
+      detail: 'Barter scrap for Bacta, Detonators, Beskar & Jetpacks',
+    });
+    pushBadge(sys.swSandcrawlerLoc, 'Jawa Sandcrawler', 'info');
+  }
+
+  if (sys.swImperialPatrolLoc) {
+    entities.push({
+      id: 'sw_imperial_patrol',
+      name: 'Sandtrooper Patrol',
+      location: sys.swImperialPatrolLoc,
+      colorHex: '#94A3B8',
+      icon: 'army',
+      detail: 'Imperial Dewback sweep (Mind Trick or hijack AT-ST)',
+    });
+    pushBadge(sys.swImperialPatrolLoc, 'Imperial Patrol', 'warn');
+  }
+
+  if (sys.swTuskenPartyLoc) {
+    pushBadge(sys.swTuskenPartyLoc, 'Tusken War-Party', 'warn');
+  }
+
+  if (sys.swInquisitorLoc && !sys.swInquisitorDefeated) {
+    entities.push({
+      id: 'sw_inquisitor',
+      name: 'Imperial Inquisitor',
+      location: sys.swInquisitorLoc,
+      colorHex: '#EF4444',
+      icon: 'army',
+      detail: `Hunting Force-sensitives (HP ${sys.swInquisitorHp ?? 3}/3)`,
+    });
+    pushBadge(sys.swInquisitorLoc, `Inquisitor (${sys.swInquisitorHp ?? 3}/3 HP)`, 'danger');
+  }
+
+  const dsHolder = sys.swDarksaberHolderId ? state.tributes[sys.swDarksaberHolderId] : null;
+  if (dsHolder && dsHolder.alive) {
+    pushBadge(dsHolder.location, `Darksaber: ${dsHolder.name}`, 'magic');
+  }
+
+  const activeVehs = Object.values(sys.swVehicles ?? {}).filter(
+    (v) => !v.destroyed && v.crewIds.some((id) => state.tributes[id]?.alive)
+  );
+  const vehCounts: Partial<Record<LocationId, number>> = {};
+  for (const v of activeVehs) {
+    vehCounts[v.location] = (vehCounts[v.location] ?? 0) + 1;
+  }
+  for (const [loc, cnt] of Object.entries(vehCounts) as [LocationId, number][]) {
+    pushBadge(loc, `${cnt} Repulsor Craft`, 'info');
+  }
+
+  const activeBounties = (sys.swBountyTargetIds ?? [])
+    .map((id) => state.tributes[id])
+    .filter((t): t is TributeState => Boolean(t && t.alive));
+  for (const bt of activeBounties.slice(0, 2)) {
+    pushBadge(
+      bt.location,
+      `Bounty: ${bt.name} (${(bt.biomeState?.swBountyCredits ?? 5000).toLocaleString()}cr)`,
+      'warn'
+    );
+  }
+
+  const living = state.tributeOrder
+    .map((id) => state.tributes[id])
+    .filter((t) => t && t.alive);
+  const lightCount = living.filter((t) => t.biomeState?.forceAlignment === 'light').length;
+  const darkCount = living.filter((t) => t.biomeState?.forceAlignment === 'dark').length;
+
+  return {
+    bannerTitle: 'Outer Rim Tactical Scanner',
+    bannerDetail: `Light Side ${lightCount} · Dark Side ${darkCount} · ${activeVehs.length} Active Craft · ${activeBounties.length} Active Bount${activeBounties.length === 1 ? 'y' : 'ies'}`,
+    entities,
+    sectorOverlays,
+  };
+}

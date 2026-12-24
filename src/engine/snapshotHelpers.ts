@@ -46,6 +46,10 @@ import {
   getTributeMadMaxVehicle,
   hasMadMaxGoggles,
 } from './madMaxSystem';
+import {
+  getStarWarsVehicleCrewRoles,
+  getTributeStarWarsVehicle,
+} from './starWarsSystem';
 import type { HaloEquipmentId } from './types';
 
 function escapeRegex(s: string): string {
@@ -358,6 +362,89 @@ function buildBiomeUniqueItems(
   }
   if (hasMadMaxGoggles(t)) {
     items.push({ label: 'Welded Sand-Goggles', detail: 'Dust-Wall Immunity', tone: 'amber' });
+  }
+
+  // Star Wars: Tatooine (star_wars_tatooine)
+  const swVeh = getTributeStarWarsVehicle(state, t);
+  if (swVeh) {
+    const crew = getStarWarsVehicleCrewRoles(state, swVeh.instance);
+    const role = crew.find((c) => c.tribute.id === t.id)?.role ?? 'Crew';
+    const crewNote = crew.length > 1 ? ` · Crew ${crew.length}/${swVeh.def.maxCrew}` : '';
+    items.push({
+      label: swVeh.def.name,
+      detail: `${role} · Hull ${swVeh.instance.maxDamage - swVeh.instance.damagePoints}/${swVeh.instance.maxDamage}${crewNote}`,
+      tone: swVeh.instance.damagePoints > 0 ? 'amber' : 'sky',
+    });
+  }
+  if (bs.forceAlignment) {
+    const kyber = bs.swKyberColor ? `${bs.swKyberColor.charAt(0).toUpperCase()}${bs.swKyberColor.slice(1)} Kyber` : undefined;
+    items.push({
+      label: bs.forceAlignment === 'light' ? 'Light Side Force Adept' : 'Dark Side Force Adept',
+      detail: kyber,
+      tone: bs.forceAlignment === 'light' ? 'sky' : 'rose',
+    });
+  }
+  if (bs.swHasKraytPearl) {
+    items.push({ label: 'Krayt Dragon Pearl', detail: 'Mythic Lightsaber Upgrade', tone: 'amber' });
+  }
+  if (bs.swForcePartnerId) {
+    const partner = state.tributes[bs.swForcePartnerId];
+    if (partner) {
+      const roleTag =
+        bs.swForcePartnerRole === 'master'
+          ? 'Master to'
+          : bs.swForcePartnerRole === 'padawan'
+          ? 'Padawan of'
+          : 'Sith Partner';
+      items.push({
+        label: `${roleTag} ${partner.name}`,
+        tone: bs.forceAlignment === 'dark' ? 'rose' : 'sky',
+      });
+    }
+  }
+  if (bs.swHasJetpack) {
+    items.push({
+      label: 'Mandalorian Jetpack',
+      detail: bs.swJetpackRocketUsed ? 'Rocket Spent' : 'Wrist Rocket Ready',
+      tone: 'amber',
+    });
+  }
+  if (bs.swTrackingFobTargetId) {
+    const fobTarget = state.tributes[bs.swTrackingFobTargetId];
+    if (fobTarget && fobTarget.alive) {
+      items.push({
+        label: `Tracking Fob: ${fobTarget.name}`,
+        detail: '+2.5 vs Target',
+        tone: 'amber',
+      });
+    }
+  }
+  if ((bs.swBountyCredits ?? 0) > 0) {
+    items.push({
+      label: `${bs.swBountyCredits} Bounty Credits`,
+      detail: (bs.swBountiesClaimed ?? 0) > 0 ? `${bs.swBountiesClaimed} Claimed` : undefined,
+      tone: 'amber',
+    });
+  }
+  if ((bs.swBeskarIngots ?? 0) > 0) {
+    items.push({
+      label: `Beskar Ingot x${bs.swBeskarIngots}`,
+      detail: '2 Forges Pure Beskar',
+      tone: 'slate',
+    });
+  }
+  if ((bs.swBactaCount ?? 0) > 0) {
+    items.push({ label: `Bacta Injector x${bs.swBactaCount}`, tone: 'emerald' });
+  }
+  if ((bs.swThermalDetonators ?? 0) > 0) {
+    items.push({ label: `Thermal Detonator x${bs.swThermalDetonators}`, tone: 'rose' });
+  }
+  if ((bs.swCarboniteFrozenTurns ?? 0) > 0) {
+    items.push({
+      label: 'Frozen in Carbonite',
+      detail: `${bs.swCarboniteFrozenTurns} phase${bs.swCarboniteFrozenTurns === 1 ? '' : 's'}`,
+      tone: 'purple',
+    });
   }
   if (bs.madMaxBloodBagCaptiveId) {
     const capName = state.tributes[bs.madMaxBloodBagCaptiveId]?.name ?? 'Captive';
@@ -1225,6 +1312,29 @@ export function getCompanionBiomeTraits(
       label: 'Polar Instinct',
       detail: 'Remains fiercely loyal to its human handler inside Outpost 31.',
     });
+  }
+  if (state.config.arenaThemeId === 'star_wars_tatooine') {
+    if (sp.includes('astromech')) {
+      traits.push({
+        label: 'Starship Mechanic',
+        detail: 'Automatically patches hull damage on its owner’s repulsor craft each phase and requires no food.',
+      });
+    } else if (sp.includes('pit droid')) {
+      traits.push({
+        label: 'Podracer Pit Crew',
+        detail: 'Scrappy mechanical unit that requires no food and assists with battlefield salvage.',
+      });
+    } else if (sp.includes('massiff')) {
+      traits.push({
+        label: 'Dune Tracker',
+        detail: 'Armored Tusken desert hound with spiked hide and fierce ambush instincts.',
+      });
+    } else if (sp.includes('loth-cat')) {
+      traits.push({
+        label: 'Force-Attuned Feline',
+        detail: 'Agile Outer Rim predator with uncanny reflexes against sudden ambushes.',
+      });
+    }
   }
   return traits;
 }

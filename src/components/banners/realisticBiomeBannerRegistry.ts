@@ -430,10 +430,16 @@ import elvenFinWildHuntStagsImg from '../../assets/images/elven_fin_wild_hunt_st
 import elvenFinMoonOwlsImg from '../../assets/images/elven_fin_moon_owls_1798119751275.jpg';
 import elvenFinEnchantedDelugeImg from '../../assets/images/elven_fin_enchanted_deluge_1798119749965.jpg';
 
-// Biome #30: Sun-Temple of Quetzalcoatl (Mesoamerica) (3 / 14 — Locations 3/4)
+// Biome #30: Sun-Temple of Quetzalcoatl (Mesoamerica) (9 / 14 — Locations 4/4, Events 5/6)
 import mesoSunTempleImg from '../../assets/images/meso_sun_temple_1798119749129.jpg';
 import mesoJaguarJungleImg from '../../assets/images/meso_jaguar_jungle_1798119751997.jpg';
 import mesoBallcourtImg from '../../assets/images/meso_ballcourt_1798119754155.jpg';
+import mesoCenoteImg from '../../assets/images/meso_cenote_1798120064115.jpg';
+import mesoEvSerpentVinesImg from '../../assets/images/meso_ev_serpent_vines_1798120065427.jpg';
+import mesoEvJaguarStalkImg from '../../assets/images/meso_ev_jaguar_stalk_1798120066235.jpg';
+import mesoEvSolarEclipseBeamImg from '../../assets/images/meso_ev_solar_eclipse_beam_1798120067144.jpg';
+import mesoEvObsidianBallStormImg from '../../assets/images/meso_ev_obsidian_ball_storm_1798120068483.jpg';
+import mesoEvCenoteMonsoonImg from '../../assets/images/meso_ev_cenote_monsoon_1798120069235.jpg';
 
 // Future Victory Banner Art Direction — Arctic Horror Station (arctic_station):
 // - Solo Human Victor: lone survivor standing in the blowing snow
@@ -876,8 +882,14 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_elven_forest_fin_moon_owls: { src: elvenFinMoonOwlsImg },
   mb_elven_forest_fin_enchanted_deluge: { src: elvenFinEnchantedDelugeImg },
 
-  // Sun-Temple of Quetzalcoatl (Mesoamerica) — Locations (3/4)
+  // Sun-Temple of Quetzalcoatl (Mesoamerica) — Locations (4/4), Arena Events (5/6)
   mb_mesoamerica_sun_temple: { src: mesoSunTempleImg, nightVeilClass: 'bg-[#121008]/50' },
   mb_mesoamerica_jaguar_jungle: { src: mesoJaguarJungleImg, nightVeilClass: 'bg-[#08150C]/54' },
   mb_mesoamerica_ballcourt: { src: mesoBallcourtImg, nightVeilClass: 'bg-[#140F08]/50' },
+  mb_mesoamerica_cenote: { src: mesoCenoteImg, nightVeilClass: 'bg-[#041418]/48' },
+  mb_mesoamerica_ev_serpent_vines: { src: mesoEvSerpentVinesImg },
+  mb_mesoamerica_ev_jaguar_stalk: { src: mesoEvJaguarStalkImg },
+  mb_mesoamerica_ev_solar_eclipse_beam: { src: mesoEvSolarEclipseBeamImg },
+  mb_mesoamerica_ev_obsidian_ball_storm: { src: mesoEvObsidianBallStormImg },
+  mb_mesoamerica_ev_cenote_monsoon: { src: mesoEvCenoteMonsoonImg },
 };

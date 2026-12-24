@@ -125,6 +125,7 @@ import {
   tryClaimCornucopiaHaloVehicle,
 } from './haloSystem';
 import { syncMadMaxVehicleLocationForParty } from './madMaxSystem';
+import { syncStarWarsVehicleLocationForParty } from './starWarsSystem';
 
 function buildKaijuMapStateSnapshot(state: EngineState): SimulationPage['kaijuMapState'] {
   if (state.config.arenaThemeId !== 'godzilla_tokyo') return undefined;
@@ -558,6 +559,8 @@ function setPartyLocation(
     syncHaloVehicleLocationForParty(state, party, targetLoc);
   } else if (state.config.arenaThemeId === 'mad_max') {
     syncMadMaxVehicleLocationForParty(state, party, targetLoc);
+  } else if (state.config.arenaThemeId === 'star_wars_tatooine') {
+    syncStarWarsVehicleLocationForParty(state, party, targetLoc);
   }
 }
 

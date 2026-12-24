@@ -54,6 +54,12 @@ import {
   getActiveMadMaxVehicleScoreOverride,
   hasMadMaxGoggles,
 } from './madMaxSystem';
+import {
+  formatStarWarsVehicleKill,
+  formatStarWarsVehicleWound,
+  getActiveStarWarsVehicleScoreOverride,
+  getStarWarsMatchupBonus,
+} from './starWarsSystem';
 
 let activeHaloStateRef: EngineState | null = null;
 export function setActiveHaloStateRef(state: EngineState | null): void {
@@ -392,6 +398,33 @@ export function getCombatScore(t: TributeState): number {
     }
   }
 
+  // Star Wars: Tatooine (star_wars_tatooine): Master/Padawan & Sith Rule of Two synergy + Unified Repulsor Craft override
+  let swPartnerSynergy = 0;
+  if (
+    activeCombatStateRef?.config.arenaThemeId === 'star_wars_tatooine' &&
+    t.biomeState?.swForcePartnerId
+  ) {
+    const partner = activeCombatStateRef.tributes[t.biomeState.swForcePartnerId];
+    if (partner && partner.alive && partner.teamId && partner.teamId === t.teamId) {
+      swPartnerSynergy = t.biomeState.forceAlignment === 'dark' ? 1.5 : 1.0;
+    }
+  }
+  if (activeCombatStateRef && activeCombatStateRef.config.arenaThemeId === 'star_wars_tatooine') {
+    const swVehOverride = getActiveStarWarsVehicleScoreOverride(activeCombatStateRef, t);
+    if (swVehOverride !== null) {
+      return Math.max(
+        0.5,
+        swVehOverride +
+          biomeEdgeBonus +
+          superpowerBonus +
+          biomeSystemBonus +
+          swPartnerSynergy +
+          evolvingTraitsBonus -
+          ambushPenalty
+      );
+    }
+  }
+
   // Foot weapon + stat score (handles Dual-Wield (t1+t2)*0.75 + weaker-stat rule,
   // Spartan MJOLNIR Tier-2 STR fists, and stat-flexible lower-stat weapon scoring!)
   const foot = getHaloFootWeaponAndStatScore(t);
@@ -411,6 +444,7 @@ export function getCombatScore(t: TributeState): number {
       comicArtifactBonus +
       comicTributeBonus +
       biomeSystemBonus +
+      swPartnerSynergy +
       madMaxDustModifier +
       arcticHunterBonus +
       monsterRatingBonus +
@@ -513,6 +547,12 @@ export function getMatchupWeaponTraitBonus(
         bonus += 2.0;
       }
     }
+  }
+
+  // Star Wars: Tatooine matchup bonuses (Blaster Deflection, Pure Beskar vs Lightsaber, Ion EMP vs Vehicles, Tracking Fob, Beggar's Canyon High Ground, Mos Eisley Quick-Draw)
+  const swRef = explicitState ?? activeCombatStateRef;
+  if (swRef && swRef.config.arenaThemeId === 'star_wars_tatooine') {
+    bonus += getStarWarsMatchupBonus(attacker, defender, swRef);
   }
 
   // Vengeful matchup bonus: +3 vs vengeance target, +2 vs target's allies (current or at target's death), +1 vs anyone else
@@ -1066,6 +1106,22 @@ export function generateKillBlowMessage(
       return {
         message: mmKill.message,
         causeOfDeath: mmKill.causeOfDeath,
+        isGruesomeEvil: false,
+      };
+    }
+  }
+
+  // Star Wars: Tatooine: bespoke repulsor craft & AT-ST kill messages when actively mounted
+  if (
+    (options?.arenaThemeId === 'star_wars_tatooine' ||
+      activeCombatStateRef?.config.arenaThemeId === 'star_wars_tatooine') &&
+    activeCombatStateRef
+  ) {
+    const swKill = formatStarWarsVehicleKill(activeCombatStateRef, attacker, victim);
+    if (swKill) {
+      return {
+        message: swKill.message,
+        causeOfDeath: swKill.causeOfDeath,
         isGruesomeEvil: false,
       };
     }
@@ -2599,6 +2655,16 @@ export function generateWoundMessage(
   ) {
     const mmWound = formatMadMaxVehicleWound(activeCombatStateRef, attacker, victim, bodyPart);
     if (mmWound) return mmWound;
+  }
+
+  // Star Wars: Tatooine: bespoke repulsor craft & AT-ST wound messages when actively mounted
+  if (
+    (arenaThemeId === 'star_wars_tatooine' ||
+      activeCombatStateRef?.config.arenaThemeId === 'star_wars_tatooine') &&
+    activeCombatStateRef
+  ) {
+    const swWound = formatStarWarsVehicleWound(activeCombatStateRef, attacker, victim, bodyPart);
+    if (swWound) return swWound;
   }
 
   // Halo Ring: bespoke vehicle wound messages when the attacker is actively fighting inside a Halo vehicle

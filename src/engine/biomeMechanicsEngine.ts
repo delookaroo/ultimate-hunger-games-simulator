@@ -51,6 +51,14 @@ import {
   processMadMaxPhase,
   tryMadMaxPreventDeath,
 } from './madMaxSystem';
+import {
+  buildStarWarsMapOverlay,
+  getStarWarsCombatBonus,
+  handleStarWarsDeathHook,
+  initStarWarsSystem,
+  processStarWarsPhase,
+  tryStarWarsPreventDeath,
+} from './starWarsSystem';
 
 const OUTER_LOCATIONS: LocationId[] = ['forest', 'field', 'lake'];
 const ALL_LOCATIONS: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
@@ -358,6 +366,24 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if (hasMadMaxGoggles(t) && t.alive) tags.push('Sand-Goggles');
   if ((bs.madMaxThunderdomeWins ?? 0) > 0 && t.alive) tags.push('Thunderdome Champ');
 
+  // Star Wars: Tatooine (star_wars_tatooine)
+  if (t.weaponId === 'sw_darksaber' && t.alive) tags.push('Darksaber Wielder');
+  if (bs.swHasKraytPearl && t.alive) tags.push('Krayt Pearl');
+  if (bs.swHasJetpack && t.alive) tags.push('Jetpack');
+  if (bs.swForcePartnerId && bs.swForcePartnerRole && t.alive) {
+    const roleLabel =
+      bs.swForcePartnerRole === 'master'
+        ? 'Force Master'
+        : bs.swForcePartnerRole === 'padawan'
+        ? 'Padawan'
+        : 'Sith Apprentice';
+    tags.push(roleLabel);
+  }
+  if ((bs.swCarboniteFrozenTurns ?? 0) > 0 && t.alive) tags.push('Carbonite Frozen');
+  if ((bs.swBountyCredits ?? 0) >= 1000 && t.alive) tags.push(`${bs.swBountyCredits} Cr`);
+  if ((bs.swBeskarIngots ?? 0) > 0 && t.alive) tags.push(`Beskar x${bs.swBeskarIngots}`);
+  if ((bs.swThermalDetonators ?? 0) > 0 && t.alive) tags.push(`Detonator x${bs.swThermalDetonators}`);
+
   t.biomeTags = tags.length > 0 ? tags : undefined;
   return tags;
 }
@@ -421,6 +447,11 @@ export function initBiomeMechanics(
   // 3b. Fury-Road Chrome Wasteland (mad_max): Initialize Garage War-Rigs & roaming Doof Wagon
   if (biomeId === 'mad_max') {
     initMadMaxArena(state, rng);
+  }
+
+  // 3c. Star Wars: Tatooine: Initialize Docking Bay 94 craft, roaming Outer Rim factions, Jabba bounties & Force kyber state
+  if (biomeId === 'star_wars_tatooine') {
+    initStarWarsSystem(state, rng);
   }
 
   // 4. Machine Wasteland: 1–2 secret T-800/T-1000 Infiltrators
@@ -777,9 +808,7 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   if (!bs) return 0;
   let bonus = 0;
 
-  if (bs.forceAlignment === 'dark') bonus += 2.5;
-  else if (bs.forceAlignment === 'light') bonus += 1.5;
-
+  // Star Wars Force & Tatooine bonuses are computed via getStarWarsCombatBonus below
   if (bs.isBorgAssimilated) bonus += 2.5;
   if (bs.isFloodInfected) bonus += 2.0;
   if (bs.isRedPillAwakened) bonus += 2.5;
@@ -915,6 +944,9 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
 
   // Fury-Road Chrome Wasteland (mad_max)
   bonus += getMadMaxCombatBonus(null, t);
+
+  // Star Wars: Tatooine (base Force, Beskar robes, Krayt Pearl, Sith Rage, Jetpack, Carbonite)
+  bonus += getStarWarsCombatBonus(t, null);
 
   return bonus;
 }
@@ -1259,6 +1291,11 @@ export function tryBiomePreventDeath(
     return true;
   }
 
+  if (tryStarWarsPreventDeath(state, victim, cause, null, logs, rng, makeEntryId)) {
+    refreshTributeBiomeTags(victim);
+    return true;
+  }
+
   return false;
 }
 
@@ -1581,6 +1618,11 @@ export function handleBiomeDeathHook(
     handleMadMaxDeathHook(victim, killer, cause, state, logs, rng, makeEntryId);
   }
 
+  // 13. Star Wars: Tatooine: Disembark craft, Darksaber combat claim, Jabba Bounty payout, Sarlacc flavor & Dark Side Fall
+  if (biomeId === 'star_wars_tatooine') {
+    handleStarWarsDeathHook(state, victim, killer, logs, makeEntryId, rng);
+  }
+
   refreshTributeBiomeTags(victim);
 }
 
@@ -1661,41 +1703,27 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 2. STAR WARS TATOOINE: Force Sensitivity & Lightsaber Alignment ---
+  // --- 2. STAR WARS TATOOINE: Full Force, Bounty Board, Repulsor Craft, Darksaber & Outer Rim Factions ---
   if (biomeId === 'star_wars_tatooine') {
-    const unawakened = living.filter((t) => !t.biomeState?.forceAlignment);
-    if (unawakened.length > 0 && rng() < 0.55) {
-      const t = pick(unawakened, rng);
-      const side: 'light' | 'dark' =
-        t.morality === 'good'
-          ? 'light'
-          : t.morality === 'evil'
-          ? 'dark'
-          : rng() < 0.5
-          ? 'light'
-          : 'dark';
-      ensureTributeBiome(t).forceAlignment = side;
-      logs.push({
-        id: makeEntryId(),
-        category: 'arena',
-        text:
-          side === 'light'
-            ? `Beneath Tatooine’s twin suns, ${t.name} awakens to the Light Side of the Force — unlocking Jedi Mind Tricks and Force-healing resilience!`
-            : `Hatred surges through ${t.name} as ${t.name} taps into the Dark Side of the Force — channeling lethal Force Choke and crimson lightning!`,
-        involvedIds: [t.id],
-      });
-    }
-    const lightUsers = living.filter((t) => t.biomeState?.forceAlignment === 'light' && t.criticalInjuries.length > 0);
-    if (lightUsers.length > 0 && rng() < 0.5) {
-      const jedi = pick(lightUsers, rng);
-      jedi.criticalInjuries.shift();
-      logs.push({
-        id: makeEntryId(),
-        category: 'medical',
-        text: `${jedi.name} enters a calm Jedi trance and uses Light Side Force Healing to mend a critical injury.`,
-        involvedIds: [jedi.id],
-      });
-    }
+    processStarWarsPhase(
+      state,
+      pageKind,
+      logs,
+      rng,
+      makeEntryId,
+      (v, cause, killerId, targetLogs) => killTributeCb(v, cause, killerId, targetLogs),
+      (v, desc) => {
+        if (!v.alive) return;
+        v.criticalInjuries.push({
+          id: makeEntryId(),
+          kind: 'wound',
+          woundType: 'blaster burn',
+          bodyPart: rng() < 0.5 ? 'left arm' : 'right arm',
+          daysRemaining: 3,
+          causedByName: desc,
+        });
+      }
+    );
   }
 
   // --- 3. STAR TREK ENTERPRISE: Redshirt Curse & Borg Assimilation ---
@@ -9501,6 +9529,10 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
 
   if (biomeId === 'mad_max') {
     return buildMadMaxMapOverlay(state);
+  }
+
+  if (biomeId === 'star_wars_tatooine') {
+    return buildStarWarsMapOverlay(state) ?? undefined;
   }
 
   if (!bannerTitle && entities.length === 0 && Object.keys(sectorOverlays).length === 0) {

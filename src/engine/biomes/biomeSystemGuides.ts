@@ -126,13 +126,14 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   star_wars_tatooine: {
-    systemTitle: 'Force Awakening — Light Side vs. Dark Side',
+    systemTitle: 'Force Mastery, Bounty Contracts, Repulsor Craft & Outer Rim Factions',
     summary:
-      'Tributes attuned to the Force awaken mid-game along the Light or Dark Side based on their morality and choices.',
+      'Survive Mos Eisley, Beggar’s Canyon, and the Dune Sea using active Light and Dark Force powers, Docking Bay 94 repulsor craft, Jabba’s Bounty Board, Mandalorian gear, and roaming Outer Rim factions.',
     mechanics: [
-      'Light Side Force users gain a +1.5 combat edge and can channel Force Healing to mend critical injuries between clashes.',
-      'Dark Side Force users surge with a +2.5 combat bonus and intimidating Force attacks, escalating rivalry aggression.',
-      'Signature Star Wars gear (lightsabers, blasters, beskar plates) defaults to biome-only spawns for authentic duels.',
+      'Force Mastery: Awaken to the Light Side (Jedi Mind Tricks, Blaster Deflection, Team Force Healing, Force Precognition) or Dark Side (Force Lightning, Force Choke, Sith Rage) with custom Kyber crystal colors, Master/Padawan & Rule of Two bonds, and Dark Side Falls or Redemptions.',
+      'Bounty Board & Mandalorian Arsenal: Jabba posts live credit bounties tracked by Tracking Fobs; collect Beskar Ingots to forge Pure Beskar armor (lightsaber-pierce resistant), claim the 1-of-1 Mythic Darksaber in combat, freeze targets in Carbonite, and use Jetpacks, Bacta Injectors, and Thermal Detonators.',
+      'Unified Repulsor Craft: Claim Speeder Bikes, Landspeeders, Sail Skiffs, volatile Podracers, or captured Imperial AT-ST Walkers from Docking Bay 94—crews fight as unified combat entities and Astromech Droids auto-repair hull damage.',
+      'Outer Rim World & Bosses: Trade with the roaming Jawa Sandcrawler, dodge or mind-trick Imperial Sandtrooper Patrols, parley with Tusken War-Parties, survive the Imperial Inquisitor boss, and hunt the Dune Sea Greater Krayt Dragon for a Mythic Krayt Dragon Pearl.',
     ],
   },
   star_trek_enterprise: {

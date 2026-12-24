@@ -600,7 +600,36 @@ function getBiomeCompanionTemplate(themeId: ArenaThemeId | undefined): {
       biomeNames: ['Squall', 'Mango', 'Kestrel', 'Coral', 'Riptide', 'Lagoon', 'Tropic', 'Calypso', 'Breezy', 'Papaya', 'Monsoon', 'Saffron'],
     };
   }
-  if (/cyber|star_wars|orbital|matrix|star_trek|halo|sci_fi|machine|space/.test(id)) {
+  if (id === 'star_wars_tatooine') {
+    const roll = Math.random();
+    if (roll < 0.42) {
+      return {
+        species: 'Astromech Droid',
+        needsFood: false,
+        biomeNames: ['R2-D9', 'R5-K4', 'BB-7', 'C1-10P', 'R4-P8', 'R3-T2', 'T3-M6', 'R2-Q5', 'BB-9X', 'R6-V1'],
+      };
+    }
+    if (roll < 0.64) {
+      return {
+        species: 'Pit Droid',
+        needsFood: false,
+        biomeNames: ['DUM-4', 'WAC-7', 'Gonk-9', 'IG-8', 'K-2S', 'BD-3', 'PZ-4', 'L3-R', 'WED-15', 'AP-5'],
+      };
+    }
+    if (roll < 0.84) {
+      return {
+        species: 'Massiff Hound',
+        needsFood: true,
+        biomeNames: ['Dune', 'Krayt', 'Tusken', 'Fang', 'Jundland', 'Bantha', 'Gaffi', 'Sandspur', 'Rancor', 'Carkoon'],
+      };
+    }
+    return {
+      species: 'Loth-Cat',
+      needsFood: true,
+      biomeNames: ['Tooka', 'Lothal', 'Kyber', 'Suns', 'Ezra', 'Ahsoka', 'Porg', 'Mynock', 'Sabine', 'Twin-Sun'],
+    };
+  }
+  if (/cyber|orbital|matrix|star_trek|halo|sci_fi|machine|space/.test(id)) {
     return {
       species: 'stray recon droid',
       needsFood: false,
@@ -682,6 +711,16 @@ export function pickUniqueCompanionName(
   if (!state.usedCompanionNames) state.usedCompanionNames = [];
   const used = new Set(state.usedCompanionNames);
   const template = getBiomeCompanionTemplate(themeId);
+
+  // Mechanical companions (droids, automatons) should draw from their biome designations first
+  if (template.needsFood === false && template.biomeNames.length > 0) {
+    const unusedBiome = template.biomeNames.filter((n) => !used.has(n));
+    if (unusedBiome.length > 0) {
+      const chosenMech = pickRandom(unusedBiome);
+      state.usedCompanionNames.push(chosenMech);
+      return { name: chosenMech, species: template.species, needsFood: template.needsFood };
+    }
+  }
 
   // Build trait- and stat-weighted preferred name pool for this owner
   const preferred: string[] = [...template.biomeNames];

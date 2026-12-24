@@ -1922,15 +1922,6 @@ function formatTwist(template: string, victim: TributeState): string {
     .replace(/\{vPos\}/g, vp.pos);
 }
 
-const DARK_TWIST_ADDONS = [
-  'Nobody blacks out and wakes up at a healing center out here.',
-  'So much for politely handing over half your pocket money and walking away.',
-  'There is no "return to orb" button once the jaws close.',
-  'The Gamemakers cheerfully tally both the monster and its trainer on the fallen board.',
-  'No nurse is waiting around the corner with a healing tray this time.',
-  'So much for sportsmanship in the tall grass.',
-];
-
 // ============================================================================
 // PER-ELEMENT / ATTACK-TYPE COMBAT MESSAGE BANKS (ALL 12 ELEMENTS)
 // Every monster attack type has distinct monster-downing, trainer-kill & wound text!
@@ -2310,16 +2301,15 @@ export function generateMonsterTrainerKillMessage(params: {
     attackElement,
   } = params;
   const tpl = ELEMENT_COMBAT_TEMPLATES[attackElement] ?? ELEMENT_COMBAT_TEMPLATES.Sanguine;
-  const quip = pickFrom(DARK_TWIST_ADDONS);
 
   // Mix bespoke species dark-twist with element-specific lethal finish!
   if (attackerSpecies && Math.random() < 0.45) {
     const twist = formatTwist(attackerSpecies.trainerKillTwist, victim);
-    return `With ${victim.name}'s last monster (${defenderMonName}) downed by ${moveName}, ${attackerOwner}'s ${attackerMonName} closes in—${twist}! ${quip}`;
+    return `With ${victim.name}'s last monster (${defenderMonName}) downed by ${moveName}, ${attackerOwner}'s ${attackerMonName} closes in—${twist}!`;
   }
 
   const vp = getPronouns(victim);
-  const msg = pickFrom(tpl.trainerKill)
+  return pickFrom(tpl.trainerKill)
     .replace(/\{aOwner\}/g, attackerOwner)
     .replace(/\{aMon\}/g, attackerMonName)
     .replace(/\{dMon\}/g, defenderMonName)
@@ -2328,7 +2318,6 @@ export function generateMonsterTrainerKillMessage(params: {
     .replace(/\{vObj\}/g, vp.obj)
     .replace(/\{vPos\}/g, vp.pos)
     .replace(/\{move\}/g, moveName);
-  return `${msg} ${quip}`;
 }
 
 /**

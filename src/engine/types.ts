@@ -1250,6 +1250,22 @@ export interface BiomeTributeState {
   madMaxThunderdomeWins?: number;
   madMaxDoofFrenzyTurns?: number;
   madMaxVehiclesHijacked?: number;
+  // Star Wars: Tatooine (expanded Force, Bounties, Vehicles & Gear)
+  swKyberColor?: 'blue' | 'green' | 'purple' | 'yellow' | 'crimson' | 'white' | null;
+  swHasKraytPearl?: boolean;
+  swForcePartnerId?: string | null;
+  swForcePartnerRole?: 'master' | 'padawan' | 'apprentice' | null;
+  swVehicleUid?: string | null;
+  swHasJetpack?: boolean;
+  swJetpackRocketUsed?: boolean;
+  swTrackingFobTargetId?: string | null;
+  swBountyCredits?: number;
+  swBeskarIngots?: number;
+  swBactaCount?: number;
+  swThermalDetonators?: number;
+  swCarboniteFrozenTurns?: number;
+  swCarboniteCaptorId?: string | null;
+  swBountiesClaimed?: number;
 }
 
 export interface MonsterHistoryEntry {
@@ -1488,6 +1504,35 @@ export interface ArenaBiomeSystemState {
   madMaxDoofWagonLoc?: LocationId | null;
   madMaxThunderdomeCount?: number;
   madMaxThunderdomeCooldown?: number;
+  // Star Wars: Tatooine (expanded)
+  swVehicles?: Record<string, StarWarsVehicleInstance>;
+  swHangarVehicles?: StarWarsVehicleId[];
+  swDarksaberSpawned?: boolean;
+  swDarksaberHolderId?: string | null;
+  swSandcrawlerLoc?: LocationId | null;
+  swImperialPatrolLoc?: LocationId | null;
+  swTuskenPartyLoc?: LocationId | null;
+  swInquisitorLoc?: LocationId | null;
+  swInquisitorHp?: number;
+  swInquisitorDefeated?: boolean;
+  swBountyTargetIds?: string[];
+}
+
+export type StarWarsVehicleId =
+  | 'speeder_bike'
+  | 'landspeeder'
+  | 'sail_skiff'
+  | 'podracer'
+  | 'at_st';
+
+export interface StarWarsVehicleInstance {
+  uid: string;
+  vehicleId: StarWarsVehicleId;
+  location: LocationId;
+  crewIds: string[];
+  damagePoints: number;
+  maxDamage: number;
+  destroyed?: boolean;
 }
 
 export type MadMaxVehicleId =

@@ -183,6 +183,18 @@ import {
   runMadMaxPrePvpExchange,
 } from './madMaxSystem';
 import {
+  applyStarWarsVehicleDamage,
+  collapseStarWarsVehicleUnits,
+  expandStarWarsVehicleInvolvedIds,
+  formatStarWarsCombatEntityName,
+  getActiveCombatStarWarsVehicle,
+  getStarWarsPersuadeBonus,
+  getStarWarsVehicleCrewRoles,
+  getTributeStarWarsVehicle,
+  logStarWarsVehicleFootOptOuts,
+  runStarWarsPrePvpExchange,
+} from './starWarsSystem';
+import {
   EncounterDecision,
   EncounterDecisionOdds,
   canUseWeapon,
@@ -1353,7 +1365,11 @@ export function getAlliancePersuasionProbability(
   const hasLifeDebt =
     findLifeDebtBetweenParties(targetParty, persuaderParty) !== null ||
     findLifeDebtBetweenParties(persuaderParty, targetParty) !== null;
-  const effectiveCha = persuaderLeader.cha + sizeAdvantage + (hasLifeDebt ? 3 : 0);
+  const swMindTrickCha =
+    state.config.arenaThemeId === 'star_wars_tatooine'
+      ? getStarWarsPersuadeBonus(persuaderParty)
+      : 0;
+  const effectiveCha = persuaderLeader.cha + sizeAdvantage + (hasLifeDebt ? 3 : 0) + swMindTrickCha;
   let baseProb = getTributePersuasionProbability(
     { cha: effectiveCha, evolvingTraits: persuaderLeader.evolvingTraits },
     state.config.persuasionRateMultiplier
@@ -1587,6 +1603,11 @@ function expandHaloVehicleInvolvedIds(
       ids.add(mid);
     }
   }
+  if (state.config.arenaThemeId === 'star_wars_tatooine') {
+    for (const mid of expandStarWarsVehicleInvolvedIds(state, Array.from(ids))) {
+      ids.add(mid);
+    }
+  }
   return Array.from(ids);
 }
 
@@ -1597,6 +1618,9 @@ function isTributeFightingInAnyVehicle(state: EngineState, t: TributeState): boo
   if (state.config.arenaThemeId === 'mad_max') {
     return getActiveCombatMadMaxVehicle(state, t) !== null;
   }
+  if (state.config.arenaThemeId === 'star_wars_tatooine') {
+    return getActiveCombatStarWarsVehicle(state, t) !== null;
+  }
   return false;
 }
 
@@ -1606,6 +1630,9 @@ function collapsePartyVehicleUnits(state: EngineState, party: TributeState[]): T
   }
   if (state.config.arenaThemeId === 'mad_max') {
     return collapsePartyMadMaxVehicleUnits(state, party);
+  }
+  if (state.config.arenaThemeId === 'star_wars_tatooine') {
+    return collapseStarWarsVehicleUnits(state, party);
   }
   return party;
 }
@@ -1619,6 +1646,8 @@ function logActiveVehicleFootOptOuts(
     logHaloVehicleFootOptOuts(state, tributes, logs, () => nextId('log'));
   } else if (state.config.arenaThemeId === 'mad_max') {
     logMadMaxVehicleFootOptOuts(state, tributes, logs, () => nextId('log'));
+  } else if (state.config.arenaThemeId === 'star_wars_tatooine') {
+    logStarWarsVehicleFootOptOuts(state, tributes, logs, () => nextId('log'));
   }
 }
 
@@ -1628,6 +1657,9 @@ function formatActiveCombatEntityName(state: EngineState, t: TributeState): stri
   }
   if (state.config.arenaThemeId === 'mad_max') {
     return formatMadMaxCombatEntityName(state, t);
+  }
+  if (state.config.arenaThemeId === 'star_wars_tatooine') {
+    return formatStarWarsCombatEntityName(state, t);
   }
   return t.name;
 }
@@ -4017,11 +4049,20 @@ export function resolveOneOnOneExchange(
   const loserInActiveMadMaxVeh =
     state.config.arenaThemeId === 'mad_max' &&
     getActiveCombatMadMaxVehicle(state, loser) !== null;
+  const winnerInActiveStarWarsVeh =
+    state.config.arenaThemeId === 'star_wars_tatooine' &&
+    getActiveCombatStarWarsVehicle(state, winner) !== null;
+  const loserInActiveStarWarsVeh =
+    state.config.arenaThemeId === 'star_wars_tatooine' &&
+    getActiveCombatStarWarsVehicle(state, loser) !== null;
 
   // Pre-build counter-wound info so it can be combined into the SAME message in logical order
-  // (Skip personal flesh counter-wounds when the winner is inside an armored Halo or Wasteland vehicle!)
+  // (Skip personal flesh counter-wounds when the winner is inside an armored Halo, Wasteland, or Star Wars vehicle!)
   const counterWound =
-    winnerWounded && !winnerInActiveHaloVeh && !winnerInActiveMadMaxVeh
+    winnerWounded &&
+    !winnerInActiveHaloVeh &&
+    !winnerInActiveMadMaxVeh &&
+    !winnerInActiveStarWarsVeh
       ? (() => {
           const bp = chooseWoundBodyPart(winner);
           const wInfo = generateWoundMessage(loser, winner, loserWeapon, bp, state.config.arenaThemeId);
@@ -4053,6 +4094,12 @@ export function resolveOneOnOneExchange(
   const loserMadMaxVeh =
     loserMadMaxVehRaw && loserMadMaxVehRaw.instance.uid !== winnerMadMaxVeh?.instance.uid
       ? loserMadMaxVehRaw
+      : null;
+  const winnerSwVeh = winnerInActiveStarWarsVeh ? getTributeStarWarsVehicle(state, winner) : null;
+  const loserSwVehRaw = loserInActiveStarWarsVeh ? getTributeStarWarsVehicle(state, loser) : null;
+  const loserSwVeh =
+    loserSwVehRaw && loserSwVehRaw.instance.uid !== winnerSwVeh?.instance.uid
+      ? loserSwVehRaw
       : null;
   if (loserHaloVeh) {
     const winnerEntityLabel = formatHaloCombatEntityName(state, winner);
@@ -4128,6 +4175,49 @@ export function resolveOneOnOneExchange(
             id: nextId('inj'),
             kind: 'wound',
             woundType: 'fiery wreck shrapnel wound',
+            bodyPart: bp,
+            daysRemaining: getWoundDuration(v.initialStr),
+            causedByName: causeDesc,
+          },
+          logs,
+          phaseLabel,
+          undefined,
+          true
+        );
+        if (!v.alive) {
+          deadLosersCollector.push(v);
+        }
+      },
+      (v, causeDesc, atk) => {
+        killTribute(state, v, causeDesc, phaseLabel, logs, atk?.id ?? winner.id);
+        deadLosersCollector.push(v);
+      }
+    );
+    if (loser.alive) {
+      loserActuallySurvivedWounded = true;
+    } else if (!dmgRes.destroyed) {
+      deadLosersCollector.push(loser);
+    }
+  } else if (loserSwVeh) {
+    const winnerEntityLabel = formatStarWarsCombatEntityName(state, winner);
+    const dmgRes = applyStarWarsVehicleDamage(
+      state,
+      loserSwVeh.instance,
+      1,
+      winner,
+      winnerInActiveStarWarsVeh ? winnerEntityLabel : `${winner.name}'s ${winnerWeapon.name}`,
+      logs,
+      () => Math.random(),
+      () => nextId('log'),
+      (v, causeDesc) => {
+        const bp = chooseWoundBodyPart(v);
+        applyCriticalInjury(
+          state,
+          v,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: 'plasma shrapnel burn',
             bodyPart: bp,
             daysRemaining: getWoundDuration(v.initialStr),
             causedByName: causeDesc,
@@ -4655,6 +4745,12 @@ export function resolveOutnumberedExchange(
     const loserInActiveMadMaxVeh =
       state.config.arenaThemeId === 'mad_max' &&
       getActiveCombatMadMaxVehicle(state, loser) !== null;
+    const winnerInActiveStarWarsVeh =
+      state.config.arenaThemeId === 'star_wars_tatooine' &&
+      getActiveCombatStarWarsVehicle(state, winner) !== null;
+    const loserInActiveStarWarsVeh =
+      state.config.arenaThemeId === 'star_wars_tatooine' &&
+      getActiveCombatStarWarsVehicle(state, loser) !== null;
 
     const aliveMajorityNow = remainingMajority.filter((m) => m.alive);
     const rawWoundedTarget = winnerWounded
@@ -4708,6 +4804,12 @@ export function resolveOutnumberedExchange(
     const loserMadMaxVeh =
       loserMadMaxVehRaw && loserMadMaxVehRaw.instance.uid !== winnerMadMaxVeh?.instance.uid
         ? loserMadMaxVehRaw
+        : null;
+    const winnerSwVeh = winnerInActiveStarWarsVeh ? getTributeStarWarsVehicle(state, winner) : null;
+    const loserSwVehRaw = loserInActiveStarWarsVeh ? getTributeStarWarsVehicle(state, loser) : null;
+    const loserSwVeh =
+      loserSwVehRaw && loserSwVehRaw.instance.uid !== winnerSwVeh?.instance.uid
+        ? loserSwVehRaw
         : null;
     if (loserHaloVeh) {
       const sourceLabel = attackerWins
@@ -4797,6 +4899,55 @@ export function resolveOutnumberedExchange(
               id: nextId('inj'),
               kind: 'wound',
               woundType: 'fiery wreck shrapnel wound',
+              bodyPart: bp,
+              daysRemaining: getWoundDuration(v.initialStr),
+              causedByName: causeDesc,
+            },
+            logs,
+            phaseLabel,
+            undefined,
+            true
+          );
+          if (!v.alive) {
+            deadLosersCollector.push(v);
+          }
+        },
+        (v, causeDesc, atk) => {
+          killTribute(state, v, causeDesc, phaseLabel, logs, atk?.id ?? winner.id);
+          deadLosersCollector.push(v);
+        }
+      );
+      if (!dmgRes.destroyed && !attackerWins) {
+        savedBySacrifice = true;
+      }
+    } else if (loserSwVeh) {
+      const sourceLabel = attackerWins
+        ? curN > 1
+          ? `${majNames} (${curN}v1)`
+          : winnerInActiveStarWarsVeh
+          ? formatStarWarsCombatEntityName(state, winner)
+          : `${winner.name}'s ${winnerWeapon.name}`
+        : winnerInActiveStarWarsVeh
+        ? formatStarWarsCombatEntityName(state, winner)
+        : `${winner.name}'s ${winnerWeapon.name}`;
+      const dmgRes = applyStarWarsVehicleDamage(
+        state,
+        loserSwVeh.instance,
+        1,
+        winner,
+        sourceLabel,
+        logs,
+        () => Math.random(),
+        () => nextId('log'),
+        (v, causeDesc) => {
+          const bp = chooseWoundBodyPart(v);
+          applyCriticalInjury(
+            state,
+            v,
+            {
+              id: nextId('inj'),
+              kind: 'wound',
+              woundType: 'plasma shrapnel burn',
               bodyPart: bp,
               daysRemaining: getWoundDuration(v.initialStr),
               causedByName: causeDesc,
@@ -6469,6 +6620,13 @@ export function resolveTeamVsTeamCombat(
         const vh = getTributeMadMaxVehicle(state, t);
         return Boolean(vh && getMadMaxVehicleCrewRoles(state, vh.instance).length > 1);
       }
+      if (
+        state.config.arenaThemeId === 'star_wars_tatooine' &&
+        getActiveCombatStarWarsVehicle(state, t) !== null
+      ) {
+        const vh = getTributeStarWarsVehicle(state, t);
+        return Boolean(vh && getStarWarsVehicleCrewRoles(state, vh.instance).length > 1);
+      }
       return false;
     };
 
@@ -6656,6 +6814,44 @@ export function resolveTeamVsTeamCombat(
     if (activeA.length === 0 || activeB.length === 0 || state.gameOver) {
       return;
     }
+  } else if (
+    state.config.arenaThemeId === 'star_wars_tatooine' &&
+    activeA.length > 0 &&
+    activeB.length > 0
+  ) {
+    runStarWarsPrePvpExchange(
+      state,
+      activeA,
+      activeB,
+      logs,
+      () => Math.random(),
+      () => nextId('log'),
+      (v, causeDesc) => {
+        const bp = chooseWoundBodyPart(v);
+        applyCriticalInjury(
+          state,
+          v,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: 'Force-arc plasma burn',
+            bodyPart: bp,
+            daysRemaining: getWoundDuration(v.initialStr),
+            causedByName: causeDesc,
+          },
+          logs,
+          phaseLabel
+        );
+      },
+      (v, causeDesc, atk) => killTribute(state, v, causeDesc, phaseLabel, logs, atk?.id)
+    );
+    sideAWork = sideAWork.filter((m) => m.alive);
+    sideBWork = sideBWork.filter((m) => m.alive);
+    activeA = sideAWork.filter((t) => t.alive && !isWoundedDown(t));
+    activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
+    if (activeA.length === 0 || activeB.length === 0 || state.gameOver) {
+      return;
+    }
   }
 
   const buildTeamRoundMatchups = (
@@ -6808,6 +7004,8 @@ export function resolveTeamVsTeamCombat(
             ? getActiveCombatHaloVehicle(state, target)
             : state.config.arenaThemeId === 'mad_max'
             ? getActiveCombatMadMaxVehicle(state, target)
+            : state.config.arenaThemeId === 'star_wars_tatooine'
+            ? getActiveCombatStarWarsVehicle(state, target)?.def ?? null
             : null;
         const targetHaloVehWrap =
           state.config.arenaThemeId === 'halo_ring' && targetActiveVeh
@@ -6816,6 +7014,10 @@ export function resolveTeamVsTeamCombat(
         const targetMadMaxVehWrap =
           state.config.arenaThemeId === 'mad_max' && targetActiveVeh
             ? getTributeMadMaxVehicle(state, target)
+            : null;
+        const targetSwVehWrap =
+          state.config.arenaThemeId === 'star_wars_tatooine' && targetActiveVeh
+            ? getTributeStarWarsVehicle(state, target)
             : null;
         const targetEntityLabel = targetActiveVeh
           ? formatActiveCombatEntityName(state, target) !== target.name
@@ -6864,6 +7066,38 @@ export function resolveTeamVsTeamCombat(
                       id: nextId('inj'),
                       kind: 'wound',
                       woundType: 'fiery wreck shrapnel wound',
+                      bodyPart: bp,
+                      daysRemaining: getWoundDuration(v.initialStr),
+                      causedByName: causeDesc,
+                    },
+                    logs,
+                    phaseLabel
+                  );
+                },
+                (v, causeDesc, atk) =>
+                  killTribute(state, v, causeDesc, phaseLabel, logs, atk?.id ?? (owner.alive ? owner.id : undefined))
+              );
+              continue;
+            }
+            if (targetSwVehWrap) {
+              applyStarWarsVehicleDamage(
+                state,
+                targetSwVehWrap.instance,
+                1,
+                owner.alive ? owner : null,
+                `${owner.name}'s ${comp.species} ${comp.name}`,
+                logs,
+                () => Math.random(),
+                () => nextId('log'),
+                (v, causeDesc) => {
+                  const bp = chooseWoundBodyPart(v);
+                  applyCriticalInjury(
+                    state,
+                    v,
+                    {
+                      id: nextId('inj'),
+                      kind: 'wound',
+                      woundType: 'plasma shrapnel burn',
                       bodyPart: bp,
                       daysRemaining: getWoundDuration(v.initialStr),
                       causedByName: causeDesc,
@@ -6952,6 +7186,38 @@ export function resolveTeamVsTeamCombat(
                     id: nextId('inj'),
                     kind: 'wound',
                     woundType: 'fiery wreck shrapnel wound',
+                    bodyPart: bp,
+                    daysRemaining: getWoundDuration(v.initialStr),
+                    causedByName: causeDesc,
+                  },
+                  logs,
+                  phaseLabel
+                );
+              },
+              (v, causeDesc, atk) =>
+                killTribute(state, v, causeDesc, phaseLabel, logs, atk?.id ?? (owner.alive ? owner.id : undefined))
+            );
+            continue;
+          }
+          if (targetSwVehWrap) {
+            applyStarWarsVehicleDamage(
+              state,
+              targetSwVehWrap.instance,
+              1,
+              owner.alive ? owner : null,
+              `${owner.name}'s ${comp.species} ${comp.name}`,
+              logs,
+              () => Math.random(),
+              () => nextId('log'),
+              (v, causeDesc) => {
+                const bp = chooseWoundBodyPart(v);
+                applyCriticalInjury(
+                  state,
+                  v,
+                  {
+                    id: nextId('inj'),
+                    kind: 'wound',
+                    woundType: 'plasma shrapnel burn',
                     bodyPart: bp,
                     daysRemaining: getWoundDuration(v.initialStr),
                     causedByName: causeDesc,
@@ -8439,6 +8705,18 @@ export function resolveCornucopiaFight(
         const vh = getTributeMadMaxVehicle(state, t);
         if (vh) {
           const crew = getMadMaxVehicleCrewRoles(state, vh.instance);
+          if (crew.length > 1) {
+            const driver = crew[0]?.tribute;
+            if (driver) return driver.dex;
+          }
+        }
+      } else if (
+        state.config.arenaThemeId === 'star_wars_tatooine' &&
+        getActiveCombatStarWarsVehicle(state, t) !== null
+      ) {
+        const vh = getTributeStarWarsVehicle(state, t);
+        if (vh) {
+          const crew = getStarWarsVehicleCrewRoles(state, vh.instance);
           if (crew.length > 1) {
             const driver = crew[0]?.tribute;
             if (driver) return driver.dex;
