@@ -624,6 +624,10 @@ export interface TributeState {
   arcticClearedUntilDay?: number;
   /** Outpost 31 Quarantine: remaining phases this suspect is tied up / locked in quarantine */
   arcticQuarantinedPhases?: number;
+  /** Count of real Things this human tribute has helped expose (sharper Thing-hunter over time) */
+  arcticThingsExposedCount?: number;
+  /** Count of heated-wire blood tests this tribute has conducted (higher odds to test again) */
+  arcticBloodTestsConducted?: number;
   powerName?: string;
   powerCategory?: string;
   powerDescription?: string;
@@ -1232,6 +1236,18 @@ export interface BiomeTributeState {
   islandFireCoralTurns?: number;
   islandFlareDecoyLoc?: LocationId | null;
   islandSpyglass?: boolean;
+  // Fury-Road Chrome Wasteland (mad_max)
+  madMaxVehicleUid?: string | null;
+  madMaxGuzzolineCans?: number;
+  madMaxChromeCans?: number;
+  madMaxChromeFuryTurns?: number;
+  madMaxRadiatorStill?: boolean;
+  madMaxHasGoggles?: boolean;
+  madMaxBloodBagCaptorId?: string | null;
+  madMaxBloodBagCaptiveId?: string | null;
+  madMaxThunderdomeWins?: number;
+  madMaxDoofFrenzyTurns?: number;
+  madMaxVehiclesHijacked?: number;
 }
 
 export interface MonsterHistoryEntry {
@@ -1459,6 +1475,35 @@ export interface ArenaBiomeSystemState {
   savannaBrushfireLoc?: LocationId | null;
   // Tropical Island Paradise (expanded)
   islandSponsorBeaconLoc?: LocationId | null;
+  // Fury-Road Chrome Wasteland (mad_max)
+  madMaxVehicles?: Record<string, MadMaxVehicleInstance>;
+  madMaxGarageVehicles?: string[];
+  madMaxAquaSurgeActive?: boolean;
+  madMaxAquiferSabotagedTurns?: number;
+  madMaxDustWallActive?: boolean;
+  madMaxConvoyLoc?: LocationId | null;
+  madMaxConvoyKind?: 'gas_town' | 'bullet_farm' | null;
+  madMaxDoofWagonLoc?: LocationId | null;
+  madMaxThunderdomeCount?: number;
+  madMaxThunderdomeCooldown?: number;
+}
+
+export type MadMaxVehicleId =
+  | 'interceptor_v8'
+  | 'buzzard_buggy'
+  | 'polecat_rig'
+  | 'war_rig_tanker'
+  | 'scrapyard_gyrocopter';
+
+export interface MadMaxVehicleInstance {
+  uid: string;
+  vehicleId: MadMaxVehicleId;
+  location: LocationId;
+  crewIds: string[];
+  damagePoints: number;
+  maxDamage: number;
+  fuel: number; // 0..100 Guzzoline reserve
+  destroyed?: boolean;
 }
 
 export interface HaloVehicleInstance {

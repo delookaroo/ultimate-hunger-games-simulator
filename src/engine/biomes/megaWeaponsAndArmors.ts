@@ -154,6 +154,14 @@ export const MEGA_BIOME_WEAPONS: Record<string, WeaponDef> = {
   boom_spear: w('boom_spear', 'Explosive Thunder-Stick Spear', 5, 'strength', 'puncture', 'thrown', 'sunder', 'Witness Detonation', 'Tipped with explosive charges that shred armor'),
   sawblade_launcher: w('sawblade_launcher', 'Junkyard Rip-Saw Launcher', 6, 'dex', 'slash', 'ranged', 'bleed', 'Spinning Steel', 'Launches rusted circular sawblades that inflict deep bleeds'),
   exhaust_maul: w('exhaust_maul', 'V8 Engine-Block War Maul', 5, 'strength', 'blunt', 'melee', 'stagger', 'Chrome Fury', 'Brutal scrap-iron smash staggers every opponent'),
+  madmax_sawed_off: w('madmax_sawed_off', 'Sawed-Off Road-Warrior Shotgun', 6, 'strength', 'puncture', 'ranged', 'stagger', 'Road-Warrior Blast', 'Close-range double buckshot blast staggers charging wasteland raiders'),
+  madmax_harpoon_gun: w('madmax_harpoon_gun', 'Pneumatic Harpoon Tow-Gun', 5, 'dex', 'puncture', 'ranged', 'bleed', 'Rig Grappler', 'Barbed steel tow-spike pierces scrap armor and excels at vehicle boarding & hijacks'),
+  madmax_flame_pipe: w('madmax_flame_pipe', 'Guzzoline Exhaust Flame-Pipe', 7, 'strength', 'slash', 'ranged', 'burn', 'Nitro Jet', 'Belches superheated guzzoline fire that melts scrap armor and sears foes'),
+  madmax_steering_axe: w('madmax_steering_axe', 'Sharpened Steering-Column Axe', 4, 'strength', 'slash', 'melee', 'sunder', 'Scrap Cleave', 'Welded truck-column axe cracks rusted armor plating down a tier'),
+  madmax_valhalla_stick: w('madmax_valhalla_stick', 'Twin Chrome Thunder-Sticks', 6, 'dex', 'blunt', 'thrown', 'sunder', 'Witness Salvo', 'Twin nitro-charged spears detonate on contact, shredding vehicles and armor'),
+  madmax_bolt_sniper: w('madmax_bolt_sniper', 'Scoped Wasteland Scavenger Rifle', 7, 'dex', 'puncture', 'ranged', 'armor_pierce', 'Salt-Flat Sight', 'Salvaged long-barrel rifle punches high-velocity rounds clean through hood-plate'),
+  madmax_chain_flail: w('madmax_chain_flail', 'Spiked Tow-Chain Flail', 4, 'strength', 'blunt', 'melee', 'reach', 'Rig-Chain Reach', 'Heavy rusted tow-chain swings wide to control mid-range scrapyard brawls'),
+  madmax_rust_shiv: w('madmax_rust_shiv', 'Welded Leaf-Spring Cleaver', 3, 'either', 'slash', 'melee', 'bleed', 'Junkyard Edge', 'Serrated truck leaf-spring blade carves deep bleeding gashes'),
 };
 
 export const MEGA_BIOME_ARMORS: Record<string, ArmorDef> = {
@@ -235,4 +243,5 @@ export const MEGA_BIOME_ARMORS: Record<string, ArmorDef> = {
   dragonhide_cloak: { id: 'dragonhide_cloak', name: 'Enchanted Dragonhide Cloak', tier: 4 },
   tire_shoulder_rig: { id: 'tire_shoulder_rig', name: 'Spiked Tire-Tread Shoulder Rig', tier: 2 },
   warboy_chrome_plate: { id: 'warboy_chrome_plate', name: 'Welded V8 Hood-Plate Armor', tier: 3 },
+  madmax_citadel_juggernaut: { id: 'madmax_citadel_juggernaut', name: 'Citadel Spiked Engine-Block Plate', tier: 4 },
 };

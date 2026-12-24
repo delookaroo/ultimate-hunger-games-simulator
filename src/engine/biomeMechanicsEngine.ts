@@ -42,6 +42,15 @@ import {
   isTributeFightingInHaloVehicle,
   processHaloPhaseMechanics,
 } from './haloSystem';
+import {
+  buildMadMaxMapOverlay,
+  getMadMaxCombatBonus,
+  handleMadMaxDeathHook,
+  hasMadMaxGoggles,
+  initMadMaxArena,
+  processMadMaxPhase,
+  tryMadMaxPreventDeath,
+} from './madMaxSystem';
 
 const OUTER_LOCATIONS: LocationId[] = ['forest', 'field', 'lake'];
 const ALL_LOCATIONS: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
@@ -340,6 +349,15 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if (bs.islandSpyglass && t.alive) tags.push('Spyglass');
   if ((bs.islandFireCoralTurns ?? 0) > 0 && t.alive) tags.push('Fire-Coral Cuts');
 
+  // Fury-Road Chrome Wasteland (mad_max)
+  if ((bs.madMaxChromeFuryTurns ?? 0) > 0 && t.alive) tags.push('WITNESS ME! (Chrome)');
+  if ((bs.madMaxDoofFrenzyTurns ?? 0) > 0 && t.alive) tags.push('Doof Frenzy');
+  if (bs.madMaxBloodBagCaptorId && t.alive) tags.push('Blood-Bag Captive');
+  if (bs.madMaxBloodBagCaptiveId && t.alive) tags.push('Blood-Bag Captor');
+  if (bs.madMaxRadiatorStill && t.alive) tags.push('Radiator-Still');
+  if (hasMadMaxGoggles(t) && t.alive) tags.push('Sand-Goggles');
+  if ((bs.madMaxThunderdomeWins ?? 0) > 0 && t.alive) tags.push('Thunderdome Champ');
+
   t.biomeTags = tags.length > 0 ? tags : undefined;
   return tags;
 }
@@ -398,6 +416,11 @@ export function initBiomeMechanics(
         addHaloGrenade(t, rollHaloGrenadeId());
       }
     }
+  }
+
+  // 3b. Fury-Road Chrome Wasteland (mad_max): Initialize Garage War-Rigs & roaming Doof Wagon
+  if (biomeId === 'mad_max') {
+    initMadMaxArena(state, rng);
   }
 
   // 4. Machine Wasteland: 1–2 secret T-800/T-1000 Infiltrators
@@ -890,6 +913,9 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   if (bs.islandHasOutrigger) bonus += 0.7;
   if ((bs.islandFireCoralTurns ?? 0) > 0) bonus -= 0.9;
 
+  // Fury-Road Chrome Wasteland (mad_max)
+  bonus += getMadMaxCombatBonus(null, t);
+
   return bonus;
 }
 
@@ -1228,6 +1254,11 @@ export function tryBiomePreventDeath(
     return true;
   }
 
+  if (tryMadMaxPreventDeath(victim, cause, state, logs, rng, makeEntryId)) {
+    refreshTributeBiomeTags(victim);
+    return true;
+  }
+
   return false;
 }
 
@@ -1543,6 +1574,11 @@ export function handleBiomeDeathHook(
       text: `BARGAIN WITH HADES: Standing before the Obsidian Throne, ${victim.name} strikes a daring wager with the Lord of the Dead and bursts back out of the Asphodel Rift among the living!`,
       involvedIds: [victim.id],
     });
+  }
+
+  // 12. Fury-Road Chrome Wasteland (mad_max): Disembark slain rig crew, free Blood-Bags & Valhalla detonation
+  if (biomeId === 'mad_max') {
+    handleMadMaxDeathHook(victim, killer, cause, state, logs, rng, makeEntryId);
   }
 
   refreshTributeBiomeTags(victim);
@@ -8311,6 +8347,19 @@ export function processBiomePhaseEffects(
     }
   }
 
+  // Fury-Road Chrome Wasteland (mad_max)
+  if (biomeId === 'mad_max') {
+    const mmLogs = processMadMaxPhase(
+      state,
+      pageKind,
+      dayNumber,
+      rng,
+      makeEntryId,
+      (v, cause, killer, targetLogs) => killTributeCb(v, cause, killer?.id ?? null, targetLogs)
+    );
+    logs.push(...mmLogs);
+  }
+
   // Refresh tags for all tributes
   for (const id of state.tributeOrder) {
     const t = state.tributes[id];
@@ -9448,6 +9497,10 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
 
   if (biomeId === 'tropical_island' && sys?.islandSponsorBeaconLoc) {
     pushSectorBadge(sys.islandSponsorBeaconLoc, 'FLARE BEACON', 'magic');
+  }
+
+  if (biomeId === 'mad_max') {
+    return buildMadMaxMapOverlay(state);
   }
 
   if (!bannerTitle && entities.length === 0 && Object.keys(sectorOverlays).length === 0) {

@@ -41,6 +41,11 @@ import {
   HaloVehicleId,
 } from './haloCatalog';
 import { getHaloVehicleCrewRoles } from './haloSystem';
+import {
+  getMadMaxVehicleCrewRoles,
+  getTributeMadMaxVehicle,
+  hasMadMaxGoggles,
+} from './madMaxSystem';
 import type { HaloEquipmentId } from './types';
 
 function escapeRegex(s: string): string {
@@ -317,6 +322,45 @@ function buildBiomeUniqueItems(
   }
   if (bs.alpineHasRopeAnchor) items.push({ label: 'Alpine Rope Anchor', tone: 'slate' });
   if (t.hasAcaciaCloak) items.push({ label: 'Acacia Camo-Cloak', tone: 'amber' });
+
+  // Fury-Road Chrome Wasteland (mad_max)
+  const mmVeh = getTributeMadMaxVehicle(state, t);
+  if (mmVeh) {
+    const crew = getMadMaxVehicleCrewRoles(state, mmVeh.instance);
+    const role = crew.find((c) => c.tribute.id === t.id)?.role ?? 'Crew';
+    const crewNote = crew.length > 1 ? ` · Crew ${crew.length}/${mmVeh.def.maxCrew}` : '';
+    items.push({
+      label: mmVeh.def.name,
+      detail: `${role} · ${Math.round(mmVeh.instance.fuel)}% Fuel · Hull ${mmVeh.instance.maxDamage - mmVeh.instance.damagePoints}/${mmVeh.instance.maxDamage}${crewNote}`,
+      tone: mmVeh.instance.fuel <= 0 ? 'rose' : 'amber',
+    });
+  }
+  if ((bs.madMaxGuzzolineCans ?? 0) > 0) {
+    items.push({ label: `Guzzoline Jerrycan x${bs.madMaxGuzzolineCans}`, tone: 'amber' });
+  }
+  if ((bs.madMaxChromeCans ?? 0) > 0) {
+    items.push({ label: `Chrome Spray x${bs.madMaxChromeCans}`, detail: 'WITNESS ME!', tone: 'slate' });
+  }
+  if ((bs.madMaxChromeFuryTurns ?? 0) > 0) {
+    items.push({ label: 'Chrome Fury Active', detail: `+2.5 Combat (${bs.madMaxChromeFuryTurns}t)`, tone: 'rose' });
+  }
+  if (bs.madMaxRadiatorStill) {
+    items.push({ label: 'Solar Radiator-Still', detail: 'Water Distiller', tone: 'sky' });
+  }
+  if (hasMadMaxGoggles(t)) {
+    items.push({ label: 'Welded Sand-Goggles', detail: 'Dust-Wall Immunity', tone: 'amber' });
+  }
+  if (bs.madMaxBloodBagCaptiveId) {
+    const capName = state.tributes[bs.madMaxBloodBagCaptiveId]?.name ?? 'Captive';
+    items.push({ label: `Blood-Bag: ${capName}`, detail: '+0.8 Vitality', tone: 'rose' });
+  }
+  if (bs.madMaxBloodBagCaptorId) {
+    const holdName = state.tributes[bs.madMaxBloodBagCaptorId]?.name ?? 'Captor';
+    items.push({ label: `Chained Blood-Bag of ${holdName}`, detail: '-2.0 Combat', tone: 'rose' });
+  }
+  if ((bs.madMaxThunderdomeWins ?? 0) > 0) {
+    items.push({ label: `Thunderdome Champion (${bs.madMaxThunderdomeWins}×)`, tone: 'amber' });
+  }
 
   if ((bs.royalJellyBoost ?? 0) > 0) {
     items.push({ label: `Royal Jelly (+${bs.royalJellyBoost})`, tone: 'amber' });
@@ -1092,6 +1136,11 @@ export function getCompanionBiomeTraits(
     traits.push({
       label: 'Tokyo Loyal Hound',
       detail: 'Fiercely devoted street companion navigating rubble and kaiju fallout.',
+    });
+  } else if (sp.includes('blue heeler') || sp.includes('road dog')) {
+    traits.push({
+      label: 'Wasteland Road Dog',
+      detail: 'Loyal outback cattle-dog that sniffs out tinned rations, warns of Buzzard ambushes, and rides shotgun on Fury Road.',
     });
   } else if (sp.includes('salamander')) {
     traits.push({

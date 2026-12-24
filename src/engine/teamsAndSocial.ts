@@ -29,6 +29,7 @@ import {
 } from './dynamicDramaEngine';
 import {
   addStationSuspicion,
+  getArcticThingExposureMultiplier,
   getDirectedArcticSuspicion,
   getEffectiveTeamSizeCap,
   isArcticClearedHuman,
@@ -8123,18 +8124,20 @@ export function processNightBetrayalForTeam(
       if (betrayalChance <= 0 || !rollChance(betrayalChance)) continue;
 
       if (state.config.arenaThemeId === 'arctic_station' && !isUnexposedThing(actor)) {
+        const actorExposureMult = getArcticThingExposureMultiplier(state, actor);
+        const thingTellWeight = 0.25 + actorExposureMult * 0.65;
         const sortedSuspects = currentMembers
           .filter((m) => m.id !== actor.id)
           .sort((a, b) => {
             const scoreA =
               getDirectedArcticSuspicion(actor, a) +
-              (isUnexposedThing(a) ? 0.8 : 0) +
+              (isUnexposedThing(a) ? thingTellWeight : 0) +
               (doesHate(actor, a.id) ? 1.5 : 0) -
               (isArcticClearedHuman(a, dayNumber) ? 4.5 : 0) +
               (Math.random() - 0.5) * 2.4;
             const scoreB =
               getDirectedArcticSuspicion(actor, b) +
-              (isUnexposedThing(b) ? 0.8 : 0) +
+              (isUnexposedThing(b) ? thingTellWeight : 0) +
               (doesHate(actor, b.id) ? 1.5 : 0) -
               (isArcticClearedHuman(b, dayNumber) ? 4.5 : 0) +
               (Math.random() - 0.5) * 2.4;
@@ -8710,11 +8713,13 @@ export function processNightBetrayalForTeam(
         if (loverKillerPool.length > 0) return pickRandom(loverKillerPool);
       }
       if (state.config.arenaThemeId === 'arctic_station' && !isUnexposedThing(actor)) {
+        const actorExposureMult = getArcticThingExposureMultiplier(state, actor);
+        const thingTellWeight = 0.20 + actorExposureMult * 0.60;
         const weighted = pool.map((m) => {
           const base =
             1.6 +
             getDirectedArcticSuspicion(actor, m) * 0.75 +
-            (isUnexposedThing(m) ? 0.45 : 0) +
+            (isUnexposedThing(m) ? thingTellWeight : 0) +
             (doesHate(actor, m.id) ? 2.6 : 0) -
             (isArcticClearedHuman(m, dayNumber) ? 5.0 : 0);
           return { m, w: Math.max(0.4, base) };

@@ -172,6 +172,17 @@ import {
   tryClaimCornucopiaHaloVehicle,
 } from './haloSystem';
 import {
+  applyMadMaxVehicleDamage,
+  collapsePartyMadMaxVehicleUnits,
+  expandMadMaxVehicleInvolvedIds,
+  formatMadMaxCombatEntityName,
+  getActiveCombatMadMaxVehicle,
+  getMadMaxVehicleCrewRoles,
+  getTributeMadMaxVehicle,
+  logMadMaxVehicleFootOptOuts,
+  runMadMaxPrePvpExchange,
+} from './madMaxSystem';
+import {
   EncounterDecision,
   EncounterDecisionOdds,
   canUseWeapon,
@@ -1571,7 +1582,54 @@ function expandHaloVehicleInvolvedIds(
       }
     }
   }
+  if (state.config.arenaThemeId === 'mad_max') {
+    for (const mid of expandMadMaxVehicleInvolvedIds(state, Array.from(ids))) {
+      ids.add(mid);
+    }
+  }
   return Array.from(ids);
+}
+
+function isTributeFightingInAnyVehicle(state: EngineState, t: TributeState): boolean {
+  if (state.config.arenaThemeId === 'halo_ring') {
+    return isTributeFightingInHaloVehicle(state, t);
+  }
+  if (state.config.arenaThemeId === 'mad_max') {
+    return getActiveCombatMadMaxVehicle(state, t) !== null;
+  }
+  return false;
+}
+
+function collapsePartyVehicleUnits(state: EngineState, party: TributeState[]): TributeState[] {
+  if (state.config.arenaThemeId === 'halo_ring') {
+    return collapsePartyHaloVehicleUnits(state, party);
+  }
+  if (state.config.arenaThemeId === 'mad_max') {
+    return collapsePartyMadMaxVehicleUnits(state, party);
+  }
+  return party;
+}
+
+function logActiveVehicleFootOptOuts(
+  state: EngineState,
+  tributes: TributeState[],
+  logs: LogEntry[]
+): void {
+  if (state.config.arenaThemeId === 'halo_ring') {
+    logHaloVehicleFootOptOuts(state, tributes, logs, () => nextId('log'));
+  } else if (state.config.arenaThemeId === 'mad_max') {
+    logMadMaxVehicleFootOptOuts(state, tributes, logs, () => nextId('log'));
+  }
+}
+
+function formatActiveCombatEntityName(state: EngineState, t: TributeState): string {
+  if (state.config.arenaThemeId === 'halo_ring') {
+    return formatHaloCombatEntityName(state, t);
+  }
+  if (state.config.arenaThemeId === 'mad_max') {
+    return formatMadMaxCombatEntityName(state, t);
+  }
+  return t.name;
 }
 
 export function resolveCaughtRunnersBackstab(
@@ -1587,10 +1645,8 @@ export function resolveCaughtRunnersBackstab(
   const savedBySacrifice: ChaseSacrificeSave[] = [];
   const rawAliveChasers = chasers.filter((c) => c.alive);
   if (rawAliveChasers.length === 0) return savedBySacrifice;
-  if (state.config.arenaThemeId === 'halo_ring') {
-    logHaloVehicleFootOptOuts(state, rawAliveChasers, logs, () => nextId('log'));
-  }
-  const aliveChasers = shuffle(collapsePartyHaloVehicleUnits(state, rawAliveChasers));
+  logActiveVehicleFootOptOuts(state, rawAliveChasers, logs);
+  const aliveChasers = shuffle(collapsePartyVehicleUnits(state, rawAliveChasers));
   if (aliveChasers.length === 0) return savedBySacrifice;
   const isBloodbath = phaseLabel === 'The Bloodbath';
   const sacrificePool = allyPool ?? caught;
@@ -1601,11 +1657,9 @@ export function resolveCaughtRunnersBackstab(
     const attacker = aliveChasers[i % aliveChasers.length];
     const attackerWeapon = WEAPONS[attacker.weaponId] || WEAPONS.fists;
     const rp = getPronouns(runner);
-    const attackerInActiveHaloVeh =
-      state.config.arenaThemeId === 'halo_ring' &&
-      isTributeFightingInHaloVehicle(state, attacker);
-    const attackerLabel = attackerInActiveHaloVeh
-      ? formatHaloCombatEntityName(state, attacker)
+    const attackerInActiveVeh = isTributeFightingInAnyVehicle(state, attacker);
+    const attackerLabel = attackerInActiveVeh
+      ? formatActiveCombatEntityName(state, attacker)
       : attacker.name;
     const pairInvolvedIds = expandHaloVehicleInvolvedIds(state, [attacker, runner]);
 
@@ -1625,7 +1679,7 @@ export function resolveCaughtRunnersBackstab(
         savedBySacrifice.push({ runner, hero, attacker });
         continue;
       }
-      if (attackerInActiveHaloVeh) {
+      if (attackerInActiveVeh) {
         const vehBlow = generateKillBlowMessage(attacker, runner, attackerWeapon, {
           finalEventType: state.finalEventType,
           arenaThemeId: state.config.arenaThemeId,
@@ -3957,11 +4011,17 @@ export function resolveOneOnOneExchange(
   const loserInActiveHaloVeh =
     state.config.arenaThemeId === 'halo_ring' &&
     isTributeFightingInHaloVehicle(state, loser);
+  const winnerInActiveMadMaxVeh =
+    state.config.arenaThemeId === 'mad_max' &&
+    getActiveCombatMadMaxVehicle(state, winner) !== null;
+  const loserInActiveMadMaxVeh =
+    state.config.arenaThemeId === 'mad_max' &&
+    getActiveCombatMadMaxVehicle(state, loser) !== null;
 
   // Pre-build counter-wound info so it can be combined into the SAME message in logical order
-  // (Skip personal flesh counter-wounds when the winner is inside a sealed/armored Halo vehicle!)
+  // (Skip personal flesh counter-wounds when the winner is inside an armored Halo or Wasteland vehicle!)
   const counterWound =
-    winnerWounded && !winnerInActiveHaloVeh
+    winnerWounded && !winnerInActiveHaloVeh && !winnerInActiveMadMaxVeh
       ? (() => {
           const bp = chooseWoundBodyPart(winner);
           const wInfo = generateWoundMessage(loser, winner, loserWeapon, bp, state.config.arenaThemeId);
@@ -3982,7 +4042,18 @@ export function resolveOneOnOneExchange(
         state.finalEventType === 'flood');
   let loserActuallySurvivedWounded = loserSurvivesWounded;
 
-  const loserHaloVeh = loserInActiveHaloVeh ? getTributeHaloVehicle(state, loser) : null;
+  const winnerHaloVeh = winnerInActiveHaloVeh ? getTributeHaloVehicle(state, winner) : null;
+  const loserHaloVehRaw = loserInActiveHaloVeh ? getTributeHaloVehicle(state, loser) : null;
+  const loserHaloVeh =
+    loserHaloVehRaw && loserHaloVehRaw.instance.uid !== winnerHaloVeh?.instance.uid
+      ? loserHaloVehRaw
+      : null;
+  const winnerMadMaxVeh = winnerInActiveMadMaxVeh ? getTributeMadMaxVehicle(state, winner) : null;
+  const loserMadMaxVehRaw = loserInActiveMadMaxVeh ? getTributeMadMaxVehicle(state, loser) : null;
+  const loserMadMaxVeh =
+    loserMadMaxVehRaw && loserMadMaxVehRaw.instance.uid !== winnerMadMaxVeh?.instance.uid
+      ? loserMadMaxVehRaw
+      : null;
   if (loserHaloVeh) {
     const winnerEntityLabel = formatHaloCombatEntityName(state, winner);
     const dmgRes = applyHaloVehicleDamage(
@@ -4034,6 +4105,50 @@ export function resolveOneOnOneExchange(
     if (loser.alive) {
       loserActuallySurvivedWounded = true;
     } else if (!dmgRes.exploded) {
+      deadLosersCollector.push(loser);
+    }
+  } else if (loserMadMaxVeh) {
+    const winnerEntityLabel = formatMadMaxCombatEntityName(state, winner);
+    const dmgAmt = !loserSurvivesWounded ? 1 : 1;
+    const dmgRes = applyMadMaxVehicleDamage(
+      state,
+      loserMadMaxVeh.instance,
+      dmgAmt,
+      winner,
+      winnerInActiveMadMaxVeh ? winnerEntityLabel : `${winner.name}'s ${winnerWeapon.name}`,
+      logs,
+      () => Math.random(),
+      () => nextId('log'),
+      (v, causeDesc) => {
+        const bp = chooseWoundBodyPart(v);
+        applyCriticalInjury(
+          state,
+          v,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: 'fiery wreck shrapnel wound',
+            bodyPart: bp,
+            daysRemaining: getWoundDuration(v.initialStr),
+            causedByName: causeDesc,
+          },
+          logs,
+          phaseLabel,
+          undefined,
+          true
+        );
+        if (!v.alive) {
+          deadLosersCollector.push(v);
+        }
+      },
+      (v, causeDesc, atk) => {
+        killTribute(state, v, causeDesc, phaseLabel, logs, atk?.id ?? winner.id);
+        deadLosersCollector.push(v);
+      }
+    );
+    if (loser.alive) {
+      loserActuallySurvivedWounded = true;
+    } else if (!dmgRes.destroyed) {
       deadLosersCollector.push(loser);
     }
   } else if (!loserSurvivesWounded) {
@@ -4427,7 +4542,7 @@ export function resolveOutnumberedExchange(
         state.finalEventType === 'flood');
 
   const buildOutnumberedDefenderIntro = (curN: number, majNames: string): string => {
-    const defLabel = formatHaloCombatEntityName(state, defender);
+    const defLabel = formatActiveCombatEntityName(state, defender);
     return pickRandom([
       `${defLabel} is outnumbered ${curN} to 1 by ${majNames}.`,
       `${defLabel} is ganged up on ${curN} to 1 by ${majNames}.`,
@@ -4534,6 +4649,12 @@ export function resolveOutnumberedExchange(
     const loserInActiveHaloVeh =
       state.config.arenaThemeId === 'halo_ring' &&
       isTributeFightingInHaloVehicle(state, loser);
+    const winnerInActiveMadMaxVeh =
+      state.config.arenaThemeId === 'mad_max' &&
+      getActiveCombatMadMaxVehicle(state, winner) !== null;
+    const loserInActiveMadMaxVeh =
+      state.config.arenaThemeId === 'mad_max' &&
+      getActiveCombatMadMaxVehicle(state, loser) !== null;
 
     const aliveMajorityNow = remainingMajority.filter((m) => m.alive);
     const rawWoundedTarget = winnerWounded
@@ -4546,11 +4667,7 @@ export function resolveOutnumberedExchange(
         : null
       : null;
     const woundedTarget =
-      rawWoundedTarget &&
-      !(
-        state.config.arenaThemeId === 'halo_ring' &&
-        isTributeFightingInHaloVehicle(state, rawWoundedTarget)
-      )
+      rawWoundedTarget && !isTributeFightingInAnyVehicle(state, rawWoundedTarget)
         ? rawWoundedTarget
         : null;
 
@@ -4563,9 +4680,9 @@ export function resolveOutnumberedExchange(
       : null;
 
     const majNames = formatNameList(
-      remainingMajority.map((m) => formatHaloCombatEntityName(state, m))
+      remainingMajority.map((m) => formatActiveCombatEntityName(state, m))
     );
-    const defLabel = formatHaloCombatEntityName(state, defender);
+    const defLabel = formatActiveCombatEntityName(state, defender);
     const involvedIds =
       curN > 1
         ? expandHaloVehicleInvolvedIds(state, [
@@ -4580,7 +4697,18 @@ export function resolveOutnumberedExchange(
           ]);
 
     let savedBySacrifice = false;
-    const loserHaloVeh = loserInActiveHaloVeh ? getTributeHaloVehicle(state, loser) : null;
+    const winnerHaloVeh = winnerInActiveHaloVeh ? getTributeHaloVehicle(state, winner) : null;
+    const loserHaloVehRaw = loserInActiveHaloVeh ? getTributeHaloVehicle(state, loser) : null;
+    const loserHaloVeh =
+      loserHaloVehRaw && loserHaloVehRaw.instance.uid !== winnerHaloVeh?.instance.uid
+        ? loserHaloVehRaw
+        : null;
+    const winnerMadMaxVeh = winnerInActiveMadMaxVeh ? getTributeMadMaxVehicle(state, winner) : null;
+    const loserMadMaxVehRaw = loserInActiveMadMaxVeh ? getTributeMadMaxVehicle(state, loser) : null;
+    const loserMadMaxVeh =
+      loserMadMaxVehRaw && loserMadMaxVehRaw.instance.uid !== winnerMadMaxVeh?.instance.uid
+        ? loserMadMaxVehRaw
+        : null;
     if (loserHaloVeh) {
       const sourceLabel = attackerWins
         ? curN > 1
@@ -4639,6 +4767,55 @@ export function resolveOutnumberedExchange(
       );
       if (!dmgRes.exploded && !dmgRes.ejectedToFoot && !attackerWins) {
         // Vehicle on majority side stayed operational -> keep it in remainingMajority
+        savedBySacrifice = true;
+      }
+    } else if (loserMadMaxVeh) {
+      const sourceLabel = attackerWins
+        ? curN > 1
+          ? `${majNames} (${curN}v1)`
+          : winnerInActiveMadMaxVeh
+          ? formatMadMaxCombatEntityName(state, winner)
+          : `${winner.name}'s ${winnerWeapon.name}`
+        : winnerInActiveMadMaxVeh
+        ? formatMadMaxCombatEntityName(state, winner)
+        : `${winner.name}'s ${winnerWeapon.name}`;
+      const dmgRes = applyMadMaxVehicleDamage(
+        state,
+        loserMadMaxVeh.instance,
+        1,
+        winner,
+        sourceLabel,
+        logs,
+        () => Math.random(),
+        () => nextId('log'),
+        (v, causeDesc) => {
+          const bp = chooseWoundBodyPart(v);
+          applyCriticalInjury(
+            state,
+            v,
+            {
+              id: nextId('inj'),
+              kind: 'wound',
+              woundType: 'fiery wreck shrapnel wound',
+              bodyPart: bp,
+              daysRemaining: getWoundDuration(v.initialStr),
+              causedByName: causeDesc,
+            },
+            logs,
+            phaseLabel,
+            undefined,
+            true
+          );
+          if (!v.alive) {
+            deadLosersCollector.push(v);
+          }
+        },
+        (v, causeDesc, atk) => {
+          killTribute(state, v, causeDesc, phaseLabel, logs, atk?.id ?? winner.id);
+          deadLosersCollector.push(v);
+        }
+      );
+      if (!dmgRes.destroyed && !attackerWins) {
         savedBySacrifice = true;
       }
     } else if (!loserSurvivesWounded) {
@@ -4866,8 +5043,8 @@ export function resolveOutnumberedExchange(
     if (curN >= 2) {
       for (const m of majoritySnapshot) {
         if (!m.alive) continue;
-        // Halo vehicle crews fight from mounted turrets/hulls and never swing personal weapons into teammates
-        if (state.config.arenaThemeId === 'halo_ring' && isTributeFightingInHaloVehicle(state, m)) {
+        // Active vehicle crews fight from mounted rigs/turrets and never swing personal weapons into teammates
+        if (isTributeFightingInAnyVehicle(state, m)) {
           continue;
         }
         const otherAllies = remainingMajority.filter((x) => x.alive && x.id !== m.id);
@@ -5077,14 +5254,7 @@ function resolveThreeWayChaoticFight(
       }))
       .filter((s) => s.active.length > 0);
 
-  if (state.config.arenaThemeId === 'halo_ring') {
-    logHaloVehicleFootOptOuts(
-      state,
-      [...side1Init, ...side2Init, ...side3Init],
-      logs,
-      () => nextId('log')
-    );
-  }
+  logActiveVehicleFootOptOuts(state, [...side1Init, ...side2Init, ...side3Init], logs);
 
   let activeSides = getActiveSides();
   let roundNum = 0;
@@ -5093,10 +5263,10 @@ function resolveThreeWayChaoticFight(
     roundNum += 1;
 
     // Build hatred-prioritized cross-side 1v1 pairs, then assign excess to ally fights
-    // (In Halo Ring, multi-crew vehicles fight as 1 unified combat entity!)
+    // (In Halo Ring & Mad Max, multi-crew vehicles fight as 1 unified combat entity!)
     const collapsedSides = activeSides.map((s) => ({
       id: s.id,
-      active: collapsePartyHaloVehicleUnits(state, s.active),
+      active: collapsePartyVehicleUnits(state, s.active),
     }));
     const allFighters = collapsedSides.flatMap((s) =>
       s.active.map((t) => ({ sideId: s.id, t }))
@@ -6291,11 +6461,15 @@ export function resolveTeamVsTeamCombat(
     }
 
     const isInMultiCrewHaloVehicle = (t: TributeState): boolean => {
-      if (state.config.arenaThemeId !== 'halo_ring' || !isTributeFightingInHaloVehicle(state, t)) {
-        return false;
+      if (state.config.arenaThemeId === 'halo_ring' && isTributeFightingInHaloVehicle(state, t)) {
+        const vh = getTributeHaloVehicle(state, t);
+        return Boolean(vh && getVehicleCrewTributes(state, vh.instance).length > 1);
       }
-      const vh = getTributeHaloVehicle(state, t);
-      return Boolean(vh && getVehicleCrewTributes(state, vh.instance).length > 1);
+      if (state.config.arenaThemeId === 'mad_max' && getActiveCombatMadMaxVehicle(state, t) !== null) {
+        const vh = getTributeMadMaxVehicle(state, t);
+        return Boolean(vh && getMadMaxVehicleCrewRoles(state, vh.instance).length > 1);
+      }
+      return false;
     };
 
     if (
@@ -6448,14 +6622,48 @@ export function resolveTeamVsTeamCombat(
     if (activeA.length === 0 || activeB.length === 0 || state.gameOver) {
       return;
     }
+  } else if (state.config.arenaThemeId === 'mad_max' && activeA.length > 0 && activeB.length > 0) {
+    runMadMaxPrePvpExchange(
+      state,
+      activeA,
+      activeB,
+      logs,
+      () => Math.random(),
+      () => nextId('log'),
+      (v, causeDesc) => {
+        const bp = chooseWoundBodyPart(v);
+        applyCriticalInjury(
+          state,
+          v,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: 'harpoon gash',
+            bodyPart: bp,
+            daysRemaining: getWoundDuration(v.initialStr),
+            causedByName: causeDesc,
+          },
+          logs,
+          phaseLabel
+        );
+      },
+      (v, causeDesc, atk) => killTribute(state, v, causeDesc, phaseLabel, logs, atk?.id)
+    );
+    sideAWork = sideAWork.filter((m) => m.alive);
+    sideBWork = sideBWork.filter((m) => m.alive);
+    activeA = sideAWork.filter((t) => t.alive && !isWoundedDown(t));
+    activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
+    if (activeA.length === 0 || activeB.length === 0 || state.gameOver) {
+      return;
+    }
   }
 
   const buildTeamRoundMatchups = (
     sideA: TributeState[],
     sideB: TributeState[]
   ): { aGroup: TributeState[]; bGroup: TributeState[] }[] => {
-    const aPool = shuffle(collapsePartyHaloVehicleUnits(state, sideA));
-    const bPool = shuffle(collapsePartyHaloVehicleUnits(state, sideB));
+    const aPool = shuffle(collapsePartyVehicleUnits(state, sideA));
+    const bPool = shuffle(collapsePartyVehicleUnits(state, sideB));
     const usedA = new Set<string>();
     const usedB = new Set<string>();
     const basePairs: { a: TributeState; b: TributeState }[] = [];
@@ -6583,7 +6791,7 @@ export function resolveTeamVsTeamCombat(
 
     for (const { owner, comp } of ownComps) {
       if (!comp.active || comp.downed) continue;
-      const liveOppHumans = collapsePartyHaloVehicleUnits(
+      const liveOppHumans = collapsePartyVehicleUnits(
         state,
         oppHumans.filter((t) => t.alive && !isWoundedDown(t))
       );
@@ -6598,11 +6806,20 @@ export function resolveTeamVsTeamCombat(
         const targetActiveVeh =
           state.config.arenaThemeId === 'halo_ring'
             ? getActiveCombatHaloVehicle(state, target)
+            : state.config.arenaThemeId === 'mad_max'
+            ? getActiveCombatMadMaxVehicle(state, target)
             : null;
-        const targetVehWrap = targetActiveVeh ? getTributeHaloVehicle(state, target) : null;
+        const targetHaloVehWrap =
+          state.config.arenaThemeId === 'halo_ring' && targetActiveVeh
+            ? getTributeHaloVehicle(state, target)
+            : null;
+        const targetMadMaxVehWrap =
+          state.config.arenaThemeId === 'mad_max' && targetActiveVeh
+            ? getTributeMadMaxVehicle(state, target)
+            : null;
         const targetEntityLabel = targetActiveVeh
-          ? formatHaloCombatEntityName(state, target) !== target.name
-            ? formatHaloCombatEntityName(state, target)
+          ? formatActiveCombatEntityName(state, target) !== target.name
+            ? formatActiveCombatEntityName(state, target)
             : `${target.name}'s ${targetActiveVeh.name}`
           : target.name;
         // Enemies prioritize human combatants first while humans remain standing;
@@ -6615,16 +6832,48 @@ export function resolveTeamVsTeamCombat(
           // Flanking/harassing attack while enemy is busy with human fighters
           const flankHitChance = Math.min(0.45, Math.max(0.14, compScore / (compScore + enemyScore + 4)));
           if (rollChance(flankHitChance)) {
-            if (targetVehWrap) {
+            if (targetHaloVehWrap) {
               applyHaloVehicleDamage(
                 state,
-                targetVehWrap.instance,
+                targetHaloVehWrap.instance,
                 1,
                 false,
                 `${owner.name}'s ${comp.species} ${comp.name}`,
                 logs,
                 () => nextId('log'),
                 (v, c, k) => killTribute(state, v, c, phaseLabel, logs, k ?? (owner.alive ? owner.id : undefined))
+              );
+              continue;
+            }
+            if (targetMadMaxVehWrap) {
+              applyMadMaxVehicleDamage(
+                state,
+                targetMadMaxVehWrap.instance,
+                1,
+                owner.alive ? owner : null,
+                `${owner.name}'s ${comp.species} ${comp.name}`,
+                logs,
+                () => Math.random(),
+                () => nextId('log'),
+                (v, causeDesc) => {
+                  const bp = chooseWoundBodyPart(v);
+                  applyCriticalInjury(
+                    state,
+                    v,
+                    {
+                      id: nextId('inj'),
+                      kind: 'wound',
+                      woundType: 'fiery wreck shrapnel wound',
+                      bodyPart: bp,
+                      daysRemaining: getWoundDuration(v.initialStr),
+                      causedByName: causeDesc,
+                    },
+                    logs,
+                    phaseLabel
+                  );
+                },
+                (v, causeDesc, atk) =>
+                  killTribute(state, v, causeDesc, phaseLabel, logs, atk?.id ?? (owner.alive ? owner.id : undefined))
               );
               continue;
             }
@@ -6671,16 +6920,48 @@ export function resolveTeamVsTeamCombat(
         // Direct clash between companion (score 4 or 3) and enemy tribute
         const compWinProb = compScore / (compScore + enemyScore);
         if (rollChance(compWinProb)) {
-          if (targetVehWrap) {
+          if (targetHaloVehWrap) {
             applyHaloVehicleDamage(
               state,
-              targetVehWrap.instance,
+              targetHaloVehWrap.instance,
               1,
               false,
               `${owner.name}'s ${comp.species} ${comp.name}`,
               logs,
               () => nextId('log'),
               (v, c, k) => killTribute(state, v, c, phaseLabel, logs, k ?? (owner.alive ? owner.id : undefined))
+            );
+            continue;
+          }
+          if (targetMadMaxVehWrap) {
+            applyMadMaxVehicleDamage(
+              state,
+              targetMadMaxVehWrap.instance,
+              1,
+              owner.alive ? owner : null,
+              `${owner.name}'s ${comp.species} ${comp.name}`,
+              logs,
+              () => Math.random(),
+              () => nextId('log'),
+              (v, causeDesc) => {
+                const bp = chooseWoundBodyPart(v);
+                applyCriticalInjury(
+                  state,
+                  v,
+                  {
+                    id: nextId('inj'),
+                    kind: 'wound',
+                    woundType: 'fiery wreck shrapnel wound',
+                    bodyPart: bp,
+                    daysRemaining: getWoundDuration(v.initialStr),
+                    causedByName: causeDesc,
+                  },
+                  logs,
+                  phaseLabel
+                );
+              },
+              (v, causeDesc, atk) =>
+                killTribute(state, v, causeDesc, phaseLabel, logs, atk?.id ?? (owner.alive ? owner.id : undefined))
             );
             continue;
           }
@@ -7421,12 +7702,12 @@ export function resolveChaoticFight(
     return keys.size > 1;
   };
 
-  if (state.config.arenaThemeId === 'halo_ring' && hasMultipleParties(roundParticipants)) {
-    logHaloVehicleFootOptOuts(state, roundParticipants, logs, () => nextId('log'));
+  if (hasMultipleParties(roundParticipants)) {
+    logActiveVehicleFootOptOuts(state, roundParticipants, logs);
   }
 
   while (hasMultipleParties(roundParticipants) && roundNum <= 60) {
-    const remaining = shuffle(collapsePartyHaloVehicleUnits(state, roundParticipants));
+    const remaining = shuffle(collapsePartyVehicleUnits(state, roundParticipants));
     const pairedIds = new Set<string>();
     const activeFights: {
       sideA: TributeState[];
@@ -7781,10 +8062,10 @@ function resolveGroupEngagementRound(
   isWoundedDown: (t: TributeState) => boolean
 ): void {
   const aliveA = shuffle(
-    collapsePartyHaloVehicleUnits(state, sideA.filter((t) => t.alive && !isWoundedDown(t)))
+    collapsePartyVehicleUnits(state, sideA.filter((t) => t.alive && !isWoundedDown(t)))
   );
   const aliveB = shuffle(
-    collapsePartyHaloVehicleUnits(state, sideB.filter((t) => t.alive && !isWoundedDown(t)))
+    collapsePartyVehicleUnits(state, sideB.filter((t) => t.alive && !isWoundedDown(t)))
   );
   if (aliveA.length === 0 || aliveB.length === 0) return;
 
@@ -8123,16 +8404,10 @@ export function resolveCornucopiaFight(
   let satOutPrevRoundIds = new Set<string>();
 
   if (
-    state.config.arenaThemeId === 'halo_ring' &&
     aliveFightersInit.length > 0 &&
     hasMultipleParties([...aliveFightersInit, ...aliveSwipersInit])
   ) {
-    logHaloVehicleFootOptOuts(
-      state,
-      [...aliveFightersInit, ...aliveSwipersInit],
-      logs,
-      () => nextId('log')
-    );
+    logActiveVehicleFootOptOuts(state, [...aliveFightersInit, ...aliveSwipersInit], logs);
   }
 
   // Round 1 (Dex-tiered matching: fighters & swipers match within same dex; unpaired fighters carry down to next dex tier).
@@ -8146,7 +8421,7 @@ export function resolveCornucopiaFight(
     const stationedFighters = aliveFightersInit.filter((f) => alreadyPresentIds.has(f.id));
     const incomingFighters = aliveFightersInit.filter((f) => !alreadyPresentIds.has(f.id));
 
-    // Keep all occupants of an active Halo vehicle in the SAME DEX wave (using the driver's DEX)
+    // Keep all occupants of an active Halo or Mad Max vehicle in the SAME DEX wave (using the driver's DEX)
     const getWaveDex = (t: TributeState): number => {
       if (state.config.arenaThemeId === 'halo_ring' && isTributeFightingInHaloVehicle(state, t)) {
         const vh = getTributeHaloVehicle(state, t);
@@ -8154,6 +8429,18 @@ export function resolveCornucopiaFight(
           const crew = getVehicleCrewTributes(state, vh.instance);
           if (crew.length > 1) {
             const driver = [...crew].sort((a, b) => b.int - a.int)[0];
+            if (driver) return driver.dex;
+          }
+        }
+      } else if (
+        state.config.arenaThemeId === 'mad_max' &&
+        getActiveCombatMadMaxVehicle(state, t) !== null
+      ) {
+        const vh = getTributeMadMaxVehicle(state, t);
+        if (vh) {
+          const crew = getMadMaxVehicleCrewRoles(state, vh.instance);
+          if (crew.length > 1) {
+            const driver = crew[0]?.tribute;
             if (driver) return driver.dex;
           }
         }
@@ -13978,10 +14265,8 @@ export function resolveRandomEncounterForParty(
             } else if (runSleepingStealthCheck()) {
               beginDeferredRespects(state);
               try {
-                if (state.config.arenaThemeId === 'halo_ring') {
-                  logHaloVehicleFootOptOuts(state, liveRaiders, logs, () => nextId('log'));
-                }
-                const ambushRaiders = collapsePartyHaloVehicleUnits(state, liveRaiders);
+                logActiveVehicleFootOptOuts(state, liveRaiders, logs);
+                const ambushRaiders = collapsePartyVehicleUnits(state, liveRaiders);
                 const ambushKills = Math.min(ambushRaiders.length, liveSleepers.length);
                 const shuffledSleepers = shuffle(liveSleepers);
                 const killedSleepers = shuffledSleepers.slice(0, ambushKills);
@@ -16019,10 +16304,8 @@ export function resolveTributeEncounterForParty(
           } else if (sneakOk) {
             beginDeferredRespects(state);
             try {
-              if (state.config.arenaThemeId === 'halo_ring') {
-                logHaloVehicleFootOptOuts(state, livingParty, logs, () => nextId('log'));
-              }
-              const ambushUnits = collapsePartyHaloVehicleUnits(state, livingParty);
+              logActiveVehicleFootOptOuts(state, livingParty, logs);
+              const ambushUnits = collapsePartyVehicleUnits(state, livingParty);
               const ambushKills = Math.min(ambushUnits.length, foundParty.length);
               const shuffledTargets = shuffle(foundParty);
               const killedVictims = shuffledTargets.slice(0, ambushKills);

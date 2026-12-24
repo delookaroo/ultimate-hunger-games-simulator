@@ -456,6 +456,19 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
       'Loyal Dragon Rescues & Sky Actions: Dragons dive-fish for food, cook raw rations with dragonfire, fly silent recon, shield injured riders, snatch riders from one fatal blow per game, and deepen their Dragon-Rider Bond after real combat and Arena Event milestones.',
     ],
   },
+  mad_max: {
+    systemTitle: 'Wasteland War-Rigs, Guzzoline, Chrome Spray, Blood-Bags, Thunderdome & Convoys',
+    summary:
+      'Roar across blazing salt flats in fuel-powered wasteland vehicles fighting as unified multi-crew entities, spray Chrome ("WITNESS ME!"), contest Aqua-Cola surges and sabotaged Aquifer pumps, battle on foot inside the Thunderdome, and raid roaming Gas Town & Bullet Farm convoys alongside the Doof Wagon.',
+    mechanics: [
+      '5 Fuel-Powered Wasteland Vehicles & Unified Crew Combat: Claim or hotwire a Pursuit Interceptor V8, Spiked Buzzard Buggy, Polecat Striker Rig, Armored War-Rig Tanker (up to 3 crew), or flying Scrapyard Gyrocopter. Multi-crew rigs fight as ONE unified combat entity with vehicle-only kills/wounds and hull damage—or explicitly dismount to fight on foot if out of Guzzoline or stronger on foot!',
+      'Harpoon & Polecat Hijacking: Fighters wielding Pneumatic Harpoon Tow-Guns, Thunder-Sticks, or Polecat Striker Rigs can board enemy vehicles mid-clash to rip drivers out and seize the wheel.',
+      'Chrome Spray ("WITNESS ME!") & Blood-Bag Captives: Spraying War-Boy Chrome unleashes +2.5 reckless Chrome Fury (with explosive last-stand martyrdom risk). Ruthless fighters can chain beaten rivals as Blood-Bag Captives (+0.8 vitality) until the captive breaks free in a dramatic Blood-Bag Escape or Rig-Sabotage Mutiny!',
+      'Citadel Aqua-Cola Surges, Aquifer Pump Sabotage, Radiator-Stills & Red-Sand Dust-Walls: Periodic Citadel sluice-gates hydrate survivors and lure parched rivals; cunning tributes can sabotage the Aquifer pump (repairable by INT 3+ mechanics); INT 2+ survivors craft Solar Radiator-Stills; and Welded Sand-Goggles invert blinding Red-Sand Dust-Wall penalties (−1.5 -> +0.8).',
+      'The Thunderdome ("Two Enter, One Leaves"): Periodic geodesic cage matches lock two rivals on foot with bungee-dropped scrap weapons—crowning a Thunderdome Champion with sponsor fame, Guzzoline, and Chrome Spray.',
+      'Roaming Gas Town / Bullet Farm Convoys, The Doof Wagon & Blue Heeler Road Dogs: Raid roaming convoys live on the Arena Map for Guzzoline, Flame-Pipes, Scavenger Rifles, and Citadel Juggernaut Plate; catch +1.5 Battle Frenzy from the flame-guitar Doof Wagon (which also blows stealth cover!); and bond with loyal Blue Heeler Road Dogs.',
+    ],
+  },
 };
 
 export function getBiomeSystemGuide(biomeId: ArenaThemeId): BiomeSystemGuide | null {

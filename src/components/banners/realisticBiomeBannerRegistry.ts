@@ -414,7 +414,7 @@ import arabianFinRocFlockImg from '../../assets/images/arabian_fin_roc_flock_179
 import arabianFinFortyAutomataImg from '../../assets/images/arabian_fin_forty_automata_1798048593309.jpg';
 import arabianFinSandSeaTideImg from '../../assets/images/arabian_fin_sand_sea_tide_1798051943854.jpg';
 
-// Biome #29: Starlight Elven & Fae Wood (11 / 14 — Locations 4/4, Events 6/6, Finals 1/4)
+// Biome #29: Starlight Elven & Fae Wood (14 / 14 — Locations 4/4, Events 6/6, Finals 4/4 — COMPLETE)
 import elvenSilverTreeCitadelImg from '../../assets/images/elven_silver_tree_citadel_1798051943833.jpg';
 import elvenFaeRingGladeImg from '../../assets/images/elven_fae_ring_glade_1798051944363.jpg';
 import elvenMoonBlossomMeadowImg from '../../assets/images/elven_moon_blossom_meadow_1798051944890.jpg';
@@ -426,6 +426,14 @@ import elvenEvStarfallBarrageImg from '../../assets/images/elven_ev_starfall_bar
 import elvenEvKelpieSurgeImg from '../../assets/images/elven_ev_kelpie_surge_1798055524747.jpg';
 import elvenEvUnseelieFrostMistImg from '../../assets/images/elven_ev_unseelie_frost_mist_1798055527693.jpg';
 import elvenFinFaeRingWallImg from '../../assets/images/elven_fin_fae_ring_wall_1798055526417.jpg';
+import elvenFinWildHuntStagsImg from '../../assets/images/elven_fin_wild_hunt_stags_1798056102674.jpg';
+import elvenFinMoonOwlsImg from '../../assets/images/elven_fin_moon_owls_1798056104036.jpg';
+import elvenFinEnchantedDelugeImg from '../../assets/images/elven_fin_enchanted_deluge_1798056104085.jpg';
+
+// Biome #30: Sun-Temple of Quetzalcoatl (Mesoamerica) (3 / 14 — Locations 3/4)
+import mesoSunTempleImg from '../../assets/images/meso_sun_temple_1798056106812.jpg';
+import mesoJaguarJungleImg from '../../assets/images/meso_jaguar_jungle_1798056106290.jpg';
+import mesoBallcourtImg from '../../assets/images/meso_ballcourt_1798056106446.jpg';
 
 // Future Victory Banner Art Direction — Arctic Horror Station (arctic_station):
 // - Solo Human Victor: lone survivor standing in the blowing snow
@@ -852,7 +860,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_arabian_nights_fin_forty_automata: { src: arabianFinFortyAutomataImg },
   mb_arabian_nights_fin_sand_sea_tide: { src: arabianFinSandSeaTideImg },
 
-  // Starlight Elven & Fae Wood — Locations (4/4), Arena Events (6/6), Finals (1/4)
+  // Starlight Elven & Fae Wood — Locations (4/4), Arena Events (6/6), Finals (4/4) — COMPLETE
   mb_elven_forest_silver_tree: { src: elvenSilverTreeCitadelImg, nightVeilClass: 'bg-[#041214]/46' },
   mb_elven_forest_fae_glade: { src: elvenFaeRingGladeImg, nightVeilClass: 'bg-[#041410]/46' },
   mb_elven_forest_moon_meadow: { src: elvenMoonBlossomMeadowImg, nightVeilClass: 'bg-[#061020]/46' },
@@ -864,4 +872,12 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_elven_forest_ev_kelpie_surge: { src: elvenEvKelpieSurgeImg },
   mb_elven_forest_ev_unseelie_frost_mist: { src: elvenEvUnseelieFrostMistImg },
   mb_elven_forest_fin_fae_ring_wall: { src: elvenFinFaeRingWallImg },
+  mb_elven_forest_fin_wild_hunt_stags: { src: elvenFinWildHuntStagsImg },
+  mb_elven_forest_fin_moon_owls: { src: elvenFinMoonOwlsImg },
+  mb_elven_forest_fin_enchanted_deluge: { src: elvenFinEnchantedDelugeImg },
+
+  // Sun-Temple of Quetzalcoatl (Mesoamerica) — Locations (3/4)
+  mb_mesoamerica_sun_temple: { src: mesoSunTempleImg, nightVeilClass: 'bg-[#121008]/50' },
+  mb_mesoamerica_jaguar_jungle: { src: mesoJaguarJungleImg, nightVeilClass: 'bg-[#08150C]/54' },
+  mb_mesoamerica_ballcourt: { src: mesoBallcourtImg, nightVeilClass: 'bg-[#140F08]/50' },
 };

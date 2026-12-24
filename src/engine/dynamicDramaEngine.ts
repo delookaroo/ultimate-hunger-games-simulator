@@ -614,6 +614,13 @@ function getBiomeCompanionTemplate(themeId: ArenaThemeId | undefined): {
       biomeNames: ['Hachi', 'Kuro', 'Mochi', 'Sora', 'Haru', 'Kibo', 'Kenji', 'Yuzu', 'Ren', 'Taro', 'Akira', 'Shiro'],
     };
   }
+  if (id === 'mad_max') {
+    return {
+      species: 'Blue Heeler road dog',
+      needsFood: true,
+      biomeNames: ['Dog', 'Dinki-Di', 'Rusty', 'Diesel', 'Nitro', 'Chrome', 'V8', 'Red', 'Outback', 'Scrounger', 'Turbo', 'Cinder'],
+    };
+  }
   if (/volcan|hades|lava|hell/.test(id)) {
     return {
       species: 'ember salamander',

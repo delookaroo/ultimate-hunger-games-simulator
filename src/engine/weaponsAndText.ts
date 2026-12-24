@@ -46,6 +46,13 @@ import {
   getStatForWeapon,
   getTributeHaloVehicle,
 } from './haloSystem';
+import {
+  formatMadMaxVehicleKill,
+  formatMadMaxVehicleWound,
+  getActiveCombatMadMaxVehicle,
+  getActiveMadMaxVehicleScoreOverride,
+  hasMadMaxGoggles,
+} from './madMaxSystem';
 
 let activeHaloStateRef: EngineState | null = null;
 export function setActiveHaloStateRef(state: EngineState | null): void {
@@ -359,6 +366,31 @@ export function getCombatScore(t: TributeState): number {
     }
   }
 
+  // Fury-Road Chrome Wasteland (mad_max): Red-Sand Dust-Wall visibility modifier & Unified Vehicle Score Override
+  const madMaxDustModifier =
+    activeCombatStateRef?.config.arenaThemeId === 'mad_max' &&
+    activeCombatStateRef.biomeSystemState?.madMaxDustWallActive
+      ? hasMadMaxGoggles(t)
+        ? 0.8
+        : -1.5
+      : 0;
+
+  if (activeCombatStateRef && activeCombatStateRef.config.arenaThemeId === 'mad_max') {
+    const mmVehOverride = getActiveMadMaxVehicleScoreOverride(activeCombatStateRef, t);
+    if (mmVehOverride !== null) {
+      return Math.max(
+        0.5,
+        mmVehOverride +
+          biomeEdgeBonus +
+          superpowerBonus +
+          biomeSystemBonus +
+          madMaxDustModifier +
+          evolvingTraitsBonus -
+          ambushPenalty
+      );
+    }
+  }
+
   // Foot weapon + stat score (handles Dual-Wield (t1+t2)*0.75 + weaker-stat rule,
   // Spartan MJOLNIR Tier-2 STR fists, and stat-flexible lower-stat weapon scoring!)
   const foot = getHaloFootWeaponAndStatScore(t);
@@ -375,6 +407,7 @@ export function getCombatScore(t: TributeState): number {
       comicArtifactBonus +
       comicTributeBonus +
       biomeSystemBonus +
+      madMaxDustModifier +
       monsterRatingBonus +
       evolvingTraitsBonus -
       ambushPenalty
@@ -454,6 +487,26 @@ export function getMatchupWeaponTraitBonus(
     }
     if ((attacker.biomeState?.haloActiveCamoTurns ?? 0) > 0) {
       bonus += 2;
+    }
+  }
+
+  // Fury-Road Chrome Wasteland (mad_max) anti-vehicle & gyrocopter matchups
+  const mmRef = explicitState ?? activeCombatStateRef;
+  if (mmRef && mmRef.config.arenaThemeId === 'mad_max') {
+    const defRig = getActiveCombatMadMaxVehicle(mmRef, defender);
+    const attRig = getActiveCombatMadMaxVehicle(mmRef, attacker);
+    if (defRig && !attRig) {
+      const antiRig =
+        attacker.weaponId === 'boom_spear' ||
+        attacker.weaponId === 'madmax_valhalla_stick' ||
+        attacker.weaponId === 'madmax_harpoon_gun' ||
+        attacker.weaponId === 'madmax_bolt_sniper';
+      if (defRig.flying) {
+        if (attWep?.style === 'melee') bonus -= 4;
+        else if (antiRig) bonus += 2.2;
+      } else if (antiRig) {
+        bonus += 2.0;
+      }
     }
   }
 
@@ -976,6 +1029,22 @@ export function generateKillBlowMessage(
     ];
     const picked = pickRandom(thingKills);
     return { message: picked[0], causeOfDeath: picked[1], isGruesomeEvil: true };
+  }
+
+  // Fury-Road Chrome Wasteland (mad_max): bespoke vehicle kill messages when actively mounted
+  if (
+    (options?.arenaThemeId === 'mad_max' ||
+      activeCombatStateRef?.config.arenaThemeId === 'mad_max') &&
+    activeCombatStateRef
+  ) {
+    const mmKill = formatMadMaxVehicleKill(activeCombatStateRef, attacker, victim);
+    if (mmKill) {
+      return {
+        message: mmKill.message,
+        causeOfDeath: mmKill.causeOfDeath,
+        isGruesomeEvil: false,
+      };
+    }
   }
 
   // Halo Ring: bespoke vehicle kill messages when the attacker is actively fighting in a Halo vehicle
@@ -2497,6 +2566,15 @@ export function generateWoundMessage(
 
   if (attacker.dragonName || arenaThemeId === 'dragon_rider_peaks') {
     return generateDragonWoundMessage(attacker, victim, bodyPart);
+  }
+
+  // Fury-Road Chrome Wasteland (mad_max): bespoke vehicle wound messages when actively mounted
+  if (
+    (arenaThemeId === 'mad_max' || activeCombatStateRef?.config.arenaThemeId === 'mad_max') &&
+    activeCombatStateRef
+  ) {
+    const mmWound = formatMadMaxVehicleWound(activeCombatStateRef, attacker, victim, bodyPart);
+    if (mmWound) return mmWound;
   }
 
   // Halo Ring: bespoke vehicle wound messages when the attacker is actively fighting inside a Halo vehicle

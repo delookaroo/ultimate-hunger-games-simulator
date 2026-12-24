@@ -122,6 +122,7 @@ import {
   syncHaloVehicleLocationForParty,
   tryClaimCornucopiaHaloVehicle,
 } from './haloSystem';
+import { syncMadMaxVehicleLocationForParty } from './madMaxSystem';
 
 function buildKaijuMapStateSnapshot(state: EngineState): SimulationPage['kaijuMapState'] {
   if (state.config.arenaThemeId !== 'godzilla_tokyo') return undefined;
@@ -553,6 +554,8 @@ function setPartyLocation(
   }
   if (state.config.arenaThemeId === 'halo_ring') {
     syncHaloVehicleLocationForParty(state, party, targetLoc);
+  } else if (state.config.arenaThemeId === 'mad_max') {
+    syncMadMaxVehicleLocationForParty(state, party, targetLoc);
   }
 }
 

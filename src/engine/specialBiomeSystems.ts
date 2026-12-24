@@ -1831,12 +1831,26 @@ export function isSoloUnexposedThing(t: TributeState | null | undefined): boolea
   return isUnexposedThing(t) && !t?.teamId;
 }
 
-/**
- * Dynamic Thing exposure scaling:
- * Living humans are LESS effective at exposing Things when fewer Things remain,
- * and MORE effective the more living Things exist in Outpost 31.
- */
-export function getArcticThingExposureMultiplier(state: EngineState): number {
+export function areArcticBloodTestsUnlocked(state: EngineState): boolean {
+  const initialCount = Math.max(2, state.tributeOrder.length);
+  const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
+  return livingCount <= Math.ceil(initialCount / 2);
+}
+
+export function getTributeThingHunterBonus(t?: TributeState | null): number {
+  const exposed = t?.arcticThingsExposedCount ?? 0;
+  if (exposed <= 0) return 0;
+  // Meaningful progression: 1 -> +0.18, 2 -> +0.38, 3 -> +0.62, 4 -> +0.86, 5+ -> +1.05
+  return Math.min(1.05, exposed * 0.20 + (exposed >= 3 ? (exposed - 2) * 0.06 : 0));
+}
+
+export function getArcticThingShare(state: EngineState): {
+  livingInfiltrators: number;
+  roamingExposed: number;
+  totalLivingThings: number;
+  totalLivingPool: number;
+  thingShare: number;
+} {
   const { systems } = ensureArcticSystems(state);
   const allLiving = state.tributeOrder
     .map((id) => state.tributes[id])
@@ -1846,11 +1860,35 @@ export function getArcticThingExposureMultiplier(state: EngineState): number {
   const totalLivingThings = livingInfiltrators + roamingExposed;
   const totalLivingPool = Math.max(1, allLiving.length + roamingExposed);
   const thingShare = totalLivingThings / totalLivingPool;
+  return {
+    livingInfiltrators,
+    roamingExposed,
+    totalLivingThings,
+    totalLivingPool,
+    thingShare,
+  };
+}
 
-  // Smooth curve: 1-2 Things -> ~0.28-0.32x; 5-6 Things -> ~0.46-0.51x; 10 Things -> ~0.70x; 20+ Things -> up to ~1.35x
-  const countCurve = 0.22 + totalLivingThings * 0.048;
-  const shareBoost = thingShare > 0.35 ? (thingShare - 0.35) * 0.65 : 0;
-  return Math.max(0.28, Math.min(1.35, countCurve + shareBoost));
+/**
+ * Dynamic Thing exposure scaling:
+ * Driven primarily by the PERCENTAGE of remaining tributes that are Things (not just raw count),
+ * plus a mild raw-count factor and the individual exposer's accumulated Thing-hunting experience!
+ */
+export function getArcticThingExposureMultiplier(
+  state: EngineState,
+  exposer?: TributeState | null
+): number {
+  const { totalLivingThings, thingShare } = getArcticThingShare(state);
+
+  // Percentage-first curve:
+  // 2% Things -> ~0.19x; 15% Things -> ~0.35x; 30% Things -> ~0.58x; 50% Things -> ~1.08x; 71% (5/7) -> ~1.78x
+  const shareCurve =
+    0.15 +
+    thingShare * 1.22 +
+    (thingShare > 0.35 ? (thingShare - 0.35) * 2.05 : 0);
+  const mildCountBoost = Math.min(0.16, totalLivingThings * 0.008);
+  const hunterBonus = getTributeThingHunterBonus(exposer);
+  return Math.max(0.18, Math.min(2.85, shareCurve + mildCountBoost + hunterBonus));
 }
 
 export function getDirectedArcticSuspicion(
@@ -2212,19 +2250,26 @@ function runHeatedWireBloodTest(
   detectBonus = 0,
   fromQuarantine = false
 ): 'exposed' | 'cleared' | 'false_accusation' | 'missed_thing' {
+  // Hard safety guard: blood tests are NEVER allowed until half of initial tributes remain
+  if (!areArcticBloodTestsUnlocked(state)) return 'missed_thing';
+
   const { stats, systems } = ensureArcticSystems(state);
   stats.bloodTestsRun += 1;
+  tester.arcticBloodTestsConducted = (tester.arcticBloodTestsConducted ?? 0) + 1;
   const bloodBankPenalty = systems.bloodBankIntact ? 0 : 0.20;
+  const priorTests = Math.max(0, (tester.arcticBloodTestsConducted ?? 1) - 1);
+  const hunterBonus = getTributeThingHunterBonus(tester);
 
   if (isUnexposedThing(target)) {
-    const exposureMult = getArcticThingExposureMultiplier(state);
+    const exposureMult = getArcticThingExposureMultiplier(state, tester);
     const rawDetect =
-      0.18 +
-      Math.max(0, tester.int) * 0.06 +
-      (hasBloodTestKit(tester) ? 0.10 : 0) +
+      0.16 +
+      Math.max(0, tester.int) * 0.05 +
+      (hasBloodTestKit(tester) ? 0.09 : 0) +
+      Math.min(0.12, priorTests * 0.04) +
       detectBonus -
       bloodBankPenalty;
-    const detectChance = Math.max(0.08, Math.min(0.82, rawDetect * exposureMult));
+    const detectChance = Math.max(0.08, Math.min(0.86, rawDetect * exposureMult));
     if (rng() < detectChance) {
       const exposers = [tester, ...witnesses.slice(0, 3)];
       const triggerDesc = fromQuarantine
@@ -2261,9 +2306,13 @@ function runHeatedWireBloodTest(
       return 'missed_thing';
     }
   } else {
-    const falseAccusationChance =
-      (tester.int <= 1 ? 0.28 : tester.int === 2 ? 0.18 : 0.10) +
-      (systems.bloodBankIntact ? 0 : 0.12);
+    const expReduction = Math.min(0.18, hunterBonus * 0.09 + priorTests * 0.03);
+    const falseAccusationChance = Math.max(
+      0.03,
+      (tester.int <= 1 ? 0.26 : tester.int === 2 ? 0.16 : 0.09) +
+        (systems.bloodBankIntact ? 0 : 0.10) -
+        expReduction
+    );
     if (rng() < falseAccusationChance) {
       callbacks.addParanoiaGrudge?.(tester, target);
       recordArcticAccusation(state, tester, target, 2);
@@ -2361,13 +2410,20 @@ export function resolveExposedThingFight(
   const fighters = Array.from(fighterSet.values());
   const locLabel = getArenaTheme('arctic_station').locationLabels[loc];
 
-  // Clear ALL Outpost 31 suspicion on every human who successfully exposed this real Thing!
+  // Clear ALL Outpost 31 suspicion on every human who successfully exposed this real Thing,
+  // and award Thing-hunting experience to the lead exposer who unmasked it!
   const clearedNames: string[] = [];
+  const leadExposerId = exposers.find(
+    (e) => e && e.alive && !e.isAssimilatedThing && e.id !== thing.id
+  )?.id;
   for (const f of fighters) {
     if (!f.isAssimilatedThing) {
       const hadSusp = (f.arcticSuspicion ?? 0) > 0 || Object.keys(f.arcticSuspicionBy ?? {}).length > 0;
       clearArcticSuspicionOnExposer(state, f);
       if (hadSusp) clearedNames.push(f.name);
+      if (leadExposerId && f.id === leadExposerId) {
+        f.arcticThingsExposedCount = (f.arcticThingsExposedCount ?? 0) + 1;
+      }
     }
   }
 
@@ -3010,14 +3066,14 @@ export function processArcticThingPhase(
     .map((u) => ({ ...u, phasesLeft: u.phasesLeft - 1 }))
     .filter((u) => u.phasesLeft > 0);
 
-  // Tribute-count scaling so 104-tribute matches hit full station blackouts in roughly 1/3 of games!
-  const arcticFuelScale = Math.max(1, 1 + Math.max(0, state.tributeOrder.length - 24) / 82);
+  // Tribute-count scaling so 104-tribute matches hit generator-fuel blackouts in roughly 1/3 of games!
+  const arcticFuelScale = Math.max(1, 1 + Math.max(0, state.tributeOrder.length - 24) / 220);
   if (systems.generatorSabotaged && systems.generatorFuel > 0 && !state.finalEventOccurred) {
     const prevFuel = systems.generatorFuel;
     const stacks = Math.max(1, systems.generatorSabotageStacks ?? 1);
     const scaledBleed = Math.max(
-      1.6,
-      Math.round(((2.8 + (stacks - 1) * 0.9) / arcticFuelScale) * 10) / 10
+      2.2,
+      Math.round(((3.4 + (stacks - 1) * 1.1) / arcticFuelScale) * 10) / 10
     );
     systems.generatorFuel = Math.max(0, Math.round((systems.generatorFuel - scaledBleed) * 10) / 10);
     const fuelDisplay = Math.round(systems.generatorFuel);
@@ -3263,11 +3319,11 @@ export function processArcticThingPhase(
     .filter((t) => isUnexposedThing(t));
 
   // -------------------------------------------------------------------------
-  // STEP 2: Opportunistic & Manipulative Things — Less Frequent Assimilations & Rare Caught-in-the-Act,
-  // Feeding Heavy Unaccounted-Absence Suspicion & Paranoia Framing!
+  // STEP 2: Opportunistic & Manipulative Things — Assimilation rate dampens as Thing % rises!
   // -------------------------------------------------------------------------
   let covertAssimilationsThisPhase = 0;
-  const maxAssimilationsThisPhase =
+  const initialShareInfo = getArcticThingShare(state);
+  const baseMaxAssimilations =
     state.tributeOrder.length >= 72
       ? isNight
         ? 4
@@ -3279,6 +3335,12 @@ export function processArcticThingPhase(
       : isNight
       ? 2
       : 1;
+  const maxAssimilationsThisPhase =
+    initialShareInfo.thingShare >= 0.55
+      ? 1
+      : initialShareInfo.thingShare >= 0.35
+      ? Math.max(1, Math.ceil(baseMaxAssimilations * 0.65))
+      : baseMaxAssimilations;
 
   for (const thing of unexposedThings) {
     if (!isUnexposedThing(thing) || actedThingIds.has(thing.id)) continue;
@@ -3294,19 +3356,23 @@ export function processArcticThingPhase(
       : [];
     const enemyHumans = sectorHumans.filter((m) => !thing.teamId || m.teamId !== thing.teamId);
 
-    // Things actively lure teammates alone and seize darkened corridors to assimilate unseen
+    // As the percentage of assimilated tributes increases, smoothly decrease the chance of more assimilations!
+    const currentShare = getArcticThingShare(state).thingShare;
+    const shareDampening = Math.max(0.28, 1.0 - Math.max(0, currentShare - 0.14) * 1.15);
+
     const sectorUnheated = systems.unheatedSectors.some((u) => u.loc === thing.location);
+    const rawAssimilateChance = Math.min(
+      0.78,
+      (isNight ? 0.56 : 0.42) +
+        (humanTeammates.length > 0 ? 0.10 : 0) +
+        (sectorUnheated ? 0.07 : 0) +
+        (!systems.commsIntact ? 0.05 : 0) +
+        (state.arcticPowerOutage ? 0.10 : 0)
+    );
     const assimilateAttemptChance =
       covertAssimilationsThisPhase >= maxAssimilationsThisPhase
         ? 0
-        : Math.min(
-            0.66,
-            (isNight ? 0.46 : 0.32) +
-              (humanTeammates.length > 0 ? 0.09 : 0) +
-              (sectorUnheated ? 0.07 : 0) +
-              (!systems.commsIntact ? 0.05 : 0) +
-              (state.arcticPowerOutage ? 0.10 : 0)
-          );
+        : rawAssimilateChance * shareDampening;
 
     if (rng() < assimilateAttemptChance) {
       covertAssimilationsThisPhase += 1;
@@ -3329,25 +3395,32 @@ export function processArcticThingPhase(
         (m) => m.id !== victim.id && (m.arcticQuarantinedPhases ?? 0) <= 0
       );
       const maxWitnessInt = otherHumanWitnesses.reduce((mx, w) => Math.max(mx, w.int), 0);
+      const sharpestObserver = [victim, ...otherHumanWitnesses].reduce<TributeState | null>(
+        (best, cur) =>
+          !best || (cur.arcticThingsExposedCount ?? 0) > (best.arcticThingsExposedCount ?? 0)
+            ? cur
+            : best,
+        null
+      );
       const victimAlertBonus =
         (victim.arcticQuarantinedPhases ?? 0) > 0
           ? -0.03
           : Math.max(0, victim.int - 3) * 0.012 + (hasBloodTestKit(victim) ? 0.015 : 0);
-      // Dynamic exposure scaling: more living Things => sharper witnesses; fewer Things => much harder to catch!
-      const exposureMult = getArcticThingExposureMultiplier(state);
+      // Percentage + veteran Thing-hunter exposure scaling!
+      const exposureMult = getArcticThingExposureMultiplier(state, sharpestObserver);
       const rawWitnessed =
-        0.025 +
-        Math.min(3, otherHumanWitnesses.length) * 0.016 +
-        Math.max(0, maxWitnessInt - 3) * 0.01 +
+        0.032 +
+        Math.min(3, otherHumanWitnesses.length) * 0.018 +
+        Math.max(0, maxWitnessInt - 3) * 0.012 +
         victimAlertBonus -
-        (!targetingEnemy ? 0.02 : 0) -
-        (sectorUnheated ? 0.02 : 0) -
-        (isNight ? 0.015 : 0) -
-        (state.arcticPowerOutage ? 0.03 : 0) -
-        (targetingEnemy && !victim.teamId ? 0.02 : 0);
+        (!targetingEnemy ? 0.018 : 0) -
+        (sectorUnheated ? 0.018 : 0) -
+        (isNight ? 0.014 : 0) -
+        (state.arcticPowerOutage ? 0.025 : 0) -
+        (targetingEnemy && !victim.teamId ? 0.018 : 0);
       const witnessedChance = Math.max(
-        0.012,
-        Math.min(0.26, rawWitnessed * exposureMult)
+        0.015,
+        Math.min(0.42, rawWitnessed * exposureMult)
       );
 
       if (rng() < witnessedChance) {
@@ -3604,15 +3677,21 @@ export function processArcticThingPhase(
       actedThingIds.add(saboteur.id);
       sabotagesThisPhase += 1;
 
-      // Dynamic exposure scaling applied to catching covert sabotage red-handed
+      // Percentage + veteran Thing-hunter exposure scaling applied to catching covert sabotage red-handed
       if (sectorHumanWatchers.length > 0) {
-        const exposureMult = getArcticThingExposureMultiplier(state);
+        const sharpestWatcher = [...sectorHumanWatchers].sort(
+          (a, b) => (b.arcticThingsExposedCount ?? 0) - (a.arcticThingsExposedCount ?? 0)
+        )[0];
+        const exposureMult = getArcticThingExposureMultiplier(state, sharpestWatcher);
         const maxWatcherInt = sectorHumanWatchers.reduce((mx, h) => Math.max(mx, h.int), 0);
         const rawCatch =
-          0.025 + Math.min(3, sectorHumanWatchers.length) * 0.015 + Math.max(0, maxWatcherInt - 3) * 0.01;
-        const catchSabotageChance = Math.max(0.012, Math.min(0.22, rawCatch * exposureMult));
+          0.03 + Math.min(3, sectorHumanWatchers.length) * 0.016 + Math.max(0, maxWatcherInt - 3) * 0.01;
+        const catchSabotageChance = Math.max(0.015, Math.min(0.36, rawCatch * exposureMult));
         if (rng() < catchSabotageChance) {
-          const catchers = sectorHumanWatchers.slice(0, 3);
+          const catchers = [
+            ...(sharpestWatcher ? [sharpestWatcher] : []),
+            ...sectorHumanWatchers.filter((w) => w.id !== sharpestWatcher?.id),
+          ].slice(0, 3);
           const sabotageLabel =
             chosenSabotage === 'blood_bank'
               ? 'slashing the frozen plasma bags in the Blood Bank'
@@ -3731,8 +3810,8 @@ export function processArcticThingPhase(
         fuelSabotagesThisPhase += 1;
         systems.generatorSabotaged = true;
         systems.generatorSabotageStacks = (systems.generatorSabotageStacks ?? 0) + 1;
-        const rawDrain = (isSoloThing ? 13 : 9) + Math.floor(rng() * 4);
-        const drain = Math.max(4, Math.round(rawDrain / arcticFuelScale));
+        const rawDrain = (isSoloThing ? 14 : 10) + Math.floor(rng() * 4);
+        const drain = Math.max(5, Math.round(rawDrain / arcticFuelScale));
         systems.generatorFuel = Math.max(0, Math.round((systems.generatorFuel - drain) * 10) / 10);
         const fuelDisplay = Math.round(systems.generatorFuel);
         const criticalFuel = systems.generatorFuel <= 0;
@@ -3758,23 +3837,29 @@ export function processArcticThingPhase(
 
   // -------------------------------------------------------------------------
   // STEP 4: Evidence Trails Discovery -> Spikes Heavy Suspicion (Feeds into Confrontations!)
+  // Blood tests are LOCKED until half of the initial tributes remain.
   // -------------------------------------------------------------------------
   const testedIds = new Set<string>();
+  const bloodTestsUnlocked = areArcticBloodTestsUnlocked(state);
   if (systems.evidenceClues.length > 0) {
     const aliveNow = state.tributeOrder
       .map((id) => state.tributes[id])
       .filter((t) => t && t.alive);
     const clueFinders = aliveNow
       .filter((t) => !t.isAssimilatedThing && t.int >= 1 && (t.arcticQuarantinedPhases ?? 0) <= 0)
-      .sort(() => rng() - 0.5);
+      .sort(
+        (a, b) =>
+          (b.arcticThingsExposedCount ?? 0) - (a.arcticThingsExposedCount ?? 0) +
+          (rng() - 0.5) * 1.6
+      );
 
     for (const finder of clueFinders) {
       const clueIdx = systems.evidenceClues.findIndex((c) => c.loc === finder.location);
       if (clueIdx === -1) continue;
-      const exposureMult = getArcticThingExposureMultiplier(state);
+      const exposureMult = getArcticThingExposureMultiplier(state, finder);
       const findChance = Math.max(
-        0.08,
-        Math.min(0.54, (0.14 + Math.max(0, finder.int - 3) * 0.05) * (0.65 + 0.35 * exposureMult))
+        0.10,
+        Math.min(0.72, (0.16 + Math.max(0, finder.int - 3) * 0.05) * (0.60 + 0.40 * exposureMult))
       );
       if (rng() >= findChance) continue;
 
@@ -3817,8 +3902,15 @@ export function processArcticThingPhase(
         ],
       });
 
-      // Only run an immediate blood test if finder actually holds fire/blood-test gear; otherwise suspicion fuels STEP 4B confrontations!
-      if ((hasFireWeapon(finder) || hasBloodTestKit(finder)) && localOthers.length > 0 && rng() < 0.45) {
+      // Only run an immediate blood test once half of tributes remain & finder holds fire/blood-test gear!
+      // Repeat testers who have already run blood tests are much more likely to insist on another test.
+      const repeatTestBoost = (finder.arcticBloodTestsConducted ?? 0) > 0 ? 0.25 : 0;
+      if (
+        bloodTestsUnlocked &&
+        (hasFireWeapon(finder) || hasBloodTestKit(finder)) &&
+        localOthers.length > 0 &&
+        rng() < Math.min(0.68, 0.30 + repeatTestBoost)
+      ) {
         const sorted = [...localOthers]
           .filter((o) => !isArcticClearedHuman(o, state.dayNumber))
           .sort((a, b) => getDirectedArcticSuspicion(finder, b) - getDirectedArcticSuspicion(finder, a));
@@ -3863,6 +3955,7 @@ export function processArcticThingPhase(
     const maxConfrontations =
       state.tributeOrder.length >= 72 ? 4 : state.tributeOrder.length >= 40 ? 3 : 2;
     let confrontationsDone = 0;
+    let confrontationBloodTestsDone = 0;
     const confrontedPairKeys = new Set<string>();
 
     for (const accuser of potentialAccusers) {
@@ -3879,14 +3972,19 @@ export function processArcticThingPhase(
       );
       if (nearbyCandidates.length === 0) continue;
 
-      // Score candidates by directed suspicion + solo actions + heavy paranoid noise (humans rarely know for sure!)
+      // Score candidates by directed suspicion + solo actions + percentage/veteran Thing-spotting acumen!
+      const accuserExposureMult = getArcticThingExposureMultiplier(state, accuser);
+      const accuserHunterBonus = getTributeThingHunterBonus(accuser);
       const scored = nearbyCandidates
         .map((cand) => {
           const baseSusp = getDirectedArcticSuspicion(accuser, cand);
           const clearedPenalty = isArcticClearedHuman(cand, state.dayNumber) ? -4.0 : 0;
           const soloBonus = !cand.teamId ? 1.2 : 0;
-          const uncannyTell = isUnexposedThing(cand) ? 0.25 : 0;
-          const score = baseSusp + soloBonus + uncannyTell + clearedPenalty + rng() * 3.0;
+          const uncannyTell = isUnexposedThing(cand)
+            ? 0.20 + accuserExposureMult * 0.45 + accuserHunterBonus * 0.85
+            : 0;
+          const noiseRange = Math.max(1.5, 3.0 - accuserHunterBonus * 0.65);
+          const score = baseSusp + soloBonus + uncannyTell + clearedPenalty + rng() * noiseRange;
           return { cand, baseSusp, score };
         })
         .sort((a, b) => b.score - a.score);
@@ -3906,7 +4004,7 @@ export function processArcticThingPhase(
         (isNight ? 0.08 : 0);
       const confrontChance = Math.min(
         0.88,
-        0.24 + Math.max(0, top.score) * 0.11 + tensionBonus
+        0.24 + Math.max(0, top.score) * 0.11 + tensionBonus + accuserHunterBonus * 0.05
       );
       if (rng() >= confrontChance) continue;
 
@@ -3940,16 +4038,31 @@ export function processArcticThingPhase(
         hasBloodTestKit(accuser) ||
         witnesses.some((w) => hasFireWeapon(w) || hasBloodTestKit(w));
 
-      const exposureMult = getArcticThingExposureMultiplier(state);
-      const bloodTestCutoff = isUnexposedThing(target)
-        ? Math.max(0.05, Math.min(0.26, 0.11 * exposureMult))
-        : 0.11;
+      const repeatTesterBoost = (accuser.arcticBloodTestsConducted ?? 0) > 0 ? 0.11 : 0;
+      const bloodTestCutoff = bloodTestsUnlocked
+        ? isUnexposedThing(target)
+          ? Math.max(0.04, Math.min(0.32, 0.08 * accuserExposureMult + repeatTesterBoost))
+          : Math.min(0.22, 0.07 + repeatTesterBoost * 0.5)
+        : 0;
+      const showdownBase = bloodTestsUnlocked ? 0.11 : 0.15;
       const showdownCutoff = isUnexposedThing(target)
-        ? Math.max(bloodTestCutoff + 0.02, Math.min(0.36, 0.16 * exposureMult))
-        : 0.16;
+        ? Math.max(
+            bloodTestCutoff + 0.03,
+            Math.min(0.48, showdownBase * accuserExposureMult + accuserHunterBonus * 0.08)
+          )
+        : Math.max(bloodTestCutoff + 0.02, bloodTestsUnlocked ? 0.13 : 0.16);
+      const showdownScoreThreshold = bloodTestsUnlocked
+        ? Math.max(5.5, 7.0 - accuserHunterBonus * 0.85)
+        : Math.max(5.2, 6.6 - accuserHunterBonus * 0.75);
       const outcomeRoll = rng();
-      if (anyFireHere && outcomeRoll < bloodTestCutoff) {
+      if (
+        bloodTestsUnlocked &&
+        confrontationBloodTestsDone < 1 &&
+        anyFireHere &&
+        outcomeRoll < bloodTestCutoff
+      ) {
         // Dramatic Couch/Bench Hot-Wire Blood-Test Standoff!
+        confrontationBloodTestsDone += 1;
         testedIds.add(target.id);
         logs.push({
           id: makeEntryId(),
@@ -3968,10 +4081,10 @@ export function processArcticThingPhase(
           makeEntryId,
           callbacks,
           logs,
-          0.02,
+          0.04,
           false
         );
-      } else if (top.score >= 6.8 && outcomeRoll < showdownCutoff) {
+      } else if (top.score >= showdownScoreThreshold && outcomeRoll < showdownCutoff) {
         // Boiling-Point Standoff — Accuser snaps & strikes or forces a showdown!
         if (isUnexposedThing(target)) {
           const triggerDesc = `ACCUSATION SHOWDOWN! Cornering ${target.name} in ${locName} over ${suspicionReason}, ${accuser.name} refuses to back down as ${target.name} turns the accusation back—until ${accuser.name} lunges and forces ${target.name}'s disguise to rip wide open!`;
@@ -4086,23 +4199,30 @@ export function processArcticThingPhase(
         );
         continue;
       }
-    } else if (localHumans.length > 0 && !sectorUnheated && rng() < 0.55) {
-      const tester = localHumans.sort((a, b) => b.int - a.int)[0];
-      testedIds.add(captive.id);
-      runHeatedWireBloodTest(
-        state,
-        tester,
-        captive,
-        localHumans.filter((h) => h.id !== tester.id),
-        phaseLabel,
-        rng,
-        makeEntryId,
-        callbacks,
-        logs,
-        0.08,
-        true
-      );
-      continue;
+    } else if (bloodTestsUnlocked && localHumans.length > 0 && !sectorUnheated) {
+      const tester = [...localHumans].sort(
+        (a, b) =>
+          (b.arcticBloodTestsConducted ?? 0) - (a.arcticBloodTestsConducted ?? 0) ||
+          b.int - a.int
+      )[0];
+      const qTestChance = (tester.arcticBloodTestsConducted ?? 0) > 0 ? 0.55 : 0.34;
+      if (rng() < qTestChance) {
+        testedIds.add(captive.id);
+        runHeatedWireBloodTest(
+          state,
+          tester,
+          captive,
+          localHumans.filter((h) => h.id !== tester.id),
+          phaseLabel,
+          rng,
+          makeEntryId,
+          callbacks,
+          logs,
+          0.08,
+          true
+        );
+        continue;
+      }
     } else if (sectorUnheated) {
       captive.insanityPoints = Math.min(captive.insanityThreshold, captive.insanityPoints + 1);
       logs.push({
@@ -4174,7 +4294,9 @@ export function processArcticThingPhase(
         id: makeEntryId(),
         category: 'social',
         locationId: warden.location,
-        text: `QUARANTINE LOCKDOWN! Rather than open fire blindly, ${warden.name} convinces the team in ${locLabels[warden.location]} to disarm and tie up uncleared suspect ${suspect.name} in quarantine until a blood test can prove who is human.`,
+        text: bloodTestsUnlocked
+          ? `QUARANTINE LOCKDOWN! Rather than open fire blindly, ${warden.name} convinces the team in ${locLabels[warden.location]} to disarm and tie up uncleared suspect ${suspect.name} in quarantine until a blood test can prove who is human.`
+          : `QUARANTINE LOCKDOWN! Rather than open fire blindly, ${warden.name} convinces the team in ${locLabels[warden.location]} to disarm and tie up uncleared suspect ${suspect.name} under close guard until everyone can verify their alibi.`,
         involvedIds: [warden.id, suspect.id],
         ...(suspect.isAssimilatedThing ? { assimilatedIds: [suspect.id] } : {}),
       });
@@ -4182,17 +4304,30 @@ export function processArcticThingPhase(
   }
 
   // -------------------------------------------------------------------------
-  // STEP 6: Routine Paranoid INT Blood Tests OR Ally Interrogations (INT + Allies' CHA vs Thing's CHA)
+  // STEP 6: Routine Paranoid INT Blood Tests (unlocked at <= 50% roster) OR Ally Interrogations!
+  // Tributes who have already conducted a blood test are strongly prioritized to run more tests;
+  // veteran Thing-hunters get dramatically better at exposing Things over time!
   // -------------------------------------------------------------------------
   const remainingLiving = state.tributeOrder
     .map((id) => state.tributes[id])
     .filter((t) => t && t.alive);
+  const step6Share = getArcticThingShare(state).thingShare;
   const potentialTesters = remainingLiving
     .filter((t) => !t.isAssimilatedThing && (t.arcticQuarantinedPhases ?? 0) <= 0)
-    .sort(() => rng() - 0.5);
+    .sort((a, b) => {
+      const aScore =
+        (bloodTestsUnlocked && (a.arcticBloodTestsConducted ?? 0) > 0 ? 4.0 : 0) +
+        (a.arcticThingsExposedCount ?? 0) * 1.4 +
+        rng() * 2.5;
+      const bScore =
+        (bloodTestsUnlocked && (b.arcticBloodTestsConducted ?? 0) > 0 ? 4.0 : 0) +
+        (b.arcticThingsExposedCount ?? 0) * 1.4 +
+        rng() * 2.5;
+      return bScore - aScore;
+    });
 
   let testsThisPhase = 0;
-  const maxTestsPerPhase = 1;
+  const maxTestsPerPhase = bloodTestsUnlocked && step6Share >= 0.45 ? 2 : 1;
   systems.lastBloodTestDayByTeam ??= {};
 
   for (const tester of potentialTesters) {
@@ -4200,6 +4335,7 @@ export function processArcticThingPhase(
     if (!tester.alive || tester.isAssimilatedThing) continue;
 
     const cooldownKey = tester.teamId ?? `solo_${tester.id}`;
+    const hasDoneBloodTestBefore = (tester.arcticBloodTestsConducted ?? 0) > 0;
     if ((systems.lastBloodTestDayByTeam[cooldownKey] ?? 0) >= state.dayNumber) {
       continue;
     }
@@ -4228,19 +4364,32 @@ export function processArcticThingPhase(
         : [];
     if (targetPool.length === 0) continue;
 
+    const testerHunterBonus = getTributeThingHunterBonus(tester);
+    const repeatTesterBonus = bloodTestsUnlocked && hasDoneBloodTestBefore ? 0.14 : 0;
+    const shareUrgencyBonus = step6Share >= 0.44 ? (step6Share - 0.38) * 0.22 : 0;
     const testInitiateChance = Math.min(
-      0.26,
-      0.07 +
-        Math.max(0, tester.int) * 0.025 +
-        (hasBloodTestKit(tester) ? 0.06 : 0) +
-        (!systems.commsIntact ? 0.03 : 0)
+      0.38,
+      0.05 +
+        Math.max(0, tester.int) * 0.018 +
+        (hasBloodTestKit(tester) ? 0.04 : 0) +
+        (!systems.commsIntact ? 0.02 : 0) +
+        repeatTesterBonus +
+        testerHunterBonus * 0.04 +
+        shareUrgencyBonus
     );
     if (rng() >= testInitiateChance) continue;
 
-    // Prioritize higher-suspicion targets slightly, and nudge suspicion on other uncleared Things watching!
-    const sortedTargets = [...targetPool].sort(
-      (a, b) => (b.arcticSuspicion ?? 0) - (a.arcticSuspicion ?? 0) + (rng() - 0.5) * 1.5
-    );
+    // Prioritize higher-suspicion targets, and veteran Thing-hunters pick out real Things much more accurately!
+    const sortedTargets = [...targetPool].sort((a, b) => {
+      const aTell = isUnexposedThing(a) ? testerHunterBonus * 1.1 + step6Share * 0.85 : 0;
+      const bTell = isUnexposedThing(b) ? testerHunterBonus * 1.1 + step6Share * 0.85 : 0;
+      return (
+        (b.arcticSuspicion ?? 0) +
+        bTell -
+        ((a.arcticSuspicion ?? 0) + aTell) +
+        (rng() - 0.5) * Math.max(0.8, 1.8 - testerHunterBonus * 0.45)
+      );
+    });
     const target = sortedTargets[0];
     if (!target || !target.alive) continue;
 
@@ -4265,9 +4414,14 @@ export function processArcticThingPhase(
       )
       .slice(0, 3);
 
-    // Can only run a heated-wire blood test with enough INT (2+) and fire/kit; otherwise INTERROGATE!
+    // Heated-wire blood tests are ONLY available once half of the initial tributes remain!
     const canRunBloodTest =
-      tester.int >= 2 && (hasFireWeapon(tester) || hasBloodTestKit(tester) || witnesses.some(hasFireWeapon));
+      bloodTestsUnlocked &&
+      (tester.int >= 2 || hasDoneBloodTestBefore) &&
+      (hasFireWeapon(tester) ||
+        hasBloodTestKit(tester) ||
+        hasDoneBloodTestBefore ||
+        witnesses.some(hasFireWeapon));
 
     if (canRunBloodTest) {
       runHeatedWireBloodTest(
@@ -4284,16 +4438,20 @@ export function processArcticThingPhase(
         false
       );
     } else {
-      // Ally Interrogation: interrogator's INT + allies' CHA vs. the suspect's CHA!
+      // Ally Interrogation: interrogator's INT + allies' CHA + veteran skill vs. the suspect's CHA!
       const supportingAllies = witnesses.slice(0, 3);
       const alliesChaBonus = supportingAllies.reduce((sum, a) => sum + Math.max(0, a.cha), 0);
-      const interrogatorScore = tester.int + alliesChaBonus * 0.5 + (target.arcticSuspicion ?? 0) * 0.5;
-      const suspectDeception = Math.max(0, target.cha) * 1.2 + 1.0;
-      const exposureMult = getArcticThingExposureMultiplier(state);
-      const rawSusOut = 0.18 + (interrogatorScore - suspectDeception) * 0.06;
+      const interrogatorScore =
+        tester.int +
+        alliesChaBonus * 0.5 +
+        (target.arcticSuspicion ?? 0) * 0.5 +
+        testerHunterBonus * 1.6;
+      const suspectDeception = Math.max(0, target.cha) * 1.1 + 0.9;
+      const exposureMult = getArcticThingExposureMultiplier(state, tester);
+      const rawSusOut = 0.22 + (interrogatorScore - suspectDeception) * 0.06;
       const susOutChance = Math.max(
-        0.06,
-        Math.min(0.72, rawSusOut * exposureMult)
+        0.08,
+        Math.min(0.88, rawSusOut * exposureMult)
       );
       const allyClause =
         supportingAllies.length > 0
@@ -4377,7 +4535,9 @@ export function processArcticThingPhase(
           escaped.location = allLocs[Math.floor(rng() * allLocs.length)];
         }
 
-        const strikeChance = isNight ? 0.14 : 0.07;
+        const step7Share = getArcticThingShare(state).thingShare;
+        const step7Dampen = Math.max(0.30, 1.0 - Math.max(0, step7Share - 0.20) * 1.15);
+        const strikeChance = (isNight ? 0.13 : 0.065) * step7Dampen;
         if (rng() >= strikeChance) {
           survivorsList.push(escaped);
           continue;
@@ -4396,13 +4556,14 @@ export function processArcticThingPhase(
           (h) => hasFireWeapon(h) && (h.arcticQuarantinedPhases ?? 0) <= 0
         );
 
-        if (fireArmed.length > 0 && rng() < 0.62) {
+        if (fireArmed.length > 0 && rng() < 0.65) {
           const burner = fireArmed[0];
-          const killChance = Math.min(0.82, 0.52 + fireArmed.length * 0.18);
+          const killChance = Math.min(0.86, 0.54 + fireArmed.length * 0.18);
           if (rng() < killChance) {
             stats.escapedThingsKilledLater = (stats.escapedThingsKilledLater ?? 0) + 1;
             const origThing = state.tributes[escaped.id];
             if (origThing) origThing.thingFinalStatus = 'slain';
+            burner.arcticThingsExposedCount = (burner.arcticThingsExposedCount ?? 0) + 1;
             logs.push({
               id: makeEntryId(),
               category: 'combat',
@@ -4444,6 +4605,7 @@ export function processArcticThingPhase(
             target.dex * 0.85 +
             (target.weaponId && target.weaponId !== 'fists' ? 2.8 : 0) +
             (hasFireWeapon(target) ? 5.8 : 0) +
+            getTributeThingHunterBonus(target) * 1.4 +
             rng() * 6.4;
         const ambushPower = 5.4 + rng() * 3.8;
 
@@ -4452,6 +4614,7 @@ export function processArcticThingPhase(
           const origThing = state.tributes[escaped.id];
           if (origThing) origThing.thingFinalStatus = 'slain';
           clearArcticSuspicionOnExposer(state, target);
+          target.arcticThingsExposedCount = (target.arcticThingsExposedCount ?? 0) + 1;
           logs.push({
             id: makeEntryId(),
             category: 'combat',
