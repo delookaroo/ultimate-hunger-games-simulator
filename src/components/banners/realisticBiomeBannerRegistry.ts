@@ -512,7 +512,7 @@ import northPoleFinNutcrackerLegionImg from '../../assets/images/np_nutcracker_l
 import northPoleFinSnowglobeDomeImg from '../../assets/images/np_snowglobe_dome_1798188304014.jpg';
 import northPoleFinSnowOwlFlockImg from '../../assets/images/np_snow_owl_flock_1798188307006.jpg';
 
-// Biome #35: Cursed Harvest Fairground (13 / 14 — Locations 4/4, Events 6/6, Finals 3/4)
+// Biome #35: Cursed Harvest Fairground (14 / 14 — Locations 4/4, Events 6/6, Finals 4/4 — COMPLETE)
 import fairgroundMidwayImg from '../../assets/images/fairground_midway_1798188307451.jpg';
 import fairgroundCornmazeImg from '../../assets/images/fairground_cornmaze_1798217547772.jpg';
 import fairgroundPatchImg from '../../assets/images/fairground_patch_1798217547563.jpg';
@@ -526,6 +526,20 @@ import fairgroundEvTunnelFloodImg from '../../assets/images/fairground_ev_tunnel
 import fairgroundFinMidwayInfernoImg from '../../assets/images/fairground_fin_midway_inferno_1798217836465.jpg';
 import fairgroundFinClownAutomataImg from '../../assets/images/fairground_fin_clown_automata_1798217838100.jpg';
 import fairgroundFinMurderCrowsImg from '../../assets/images/fairground_fin_murder_crows_1798217839091.jpg';
+import fairgroundFinHeadlessRidersImg from '../../assets/images/fairground_fin_headless_riders_1798218938685.jpg';
+
+// Biome #36: Rose-Thorn Château & Hedge Labyrinth (11 / 14 — Locations 4/4, Events 6/6, Finals 1/4)
+import roseChateauBallroomImg from '../../assets/images/rose_chateau_ballroom_1798218941386.jpg';
+import roseChateauLabyrinthImg from '../../assets/images/rose_chateau_labyrinth_1798218942006.jpg';
+import roseChateauCourtyardImg from '../../assets/images/rose_chateau_courtyard_1798218940839.jpg';
+import roseChateauCanalImg from '../../assets/images/rose_chateau_canal_1798218943801.jpg';
+import roseChateauEvThornSurgeImg from '../../assets/images/rose_chateau_ev_thorn_surge_1798218943133.jpg';
+import roseChateauEvPerfumeHazeImg from '../../assets/images/rose_chateau_perfume_haze_1798220056534.jpg';
+import roseChateauEvOrangerieShatterImg from '../../assets/images/rose_chateau_orangerie_shatter_1798220056571.jpg';
+import roseChateauEvMasqueradeFireworksImg from '../../assets/images/rose_chateau_masquerade_fireworks_1798220060271.jpg';
+import roseChateauEvFountainDelugeImg from '../../assets/images/rose_chateau_fountain_deluge_1798220061451.jpg';
+import roseChateauEvSwanFrenzyImg from '../../assets/images/rose_chateau_swan_frenzy_1798220061789.jpg';
+import roseChateauFinThornCrownImg from '../../assets/images/rose_chateau_fin_thorn_crown_1798220061408.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -1046,7 +1060,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_north_pole_fin_snowglobe_dome: { src: northPoleFinSnowglobeDomeImg },
   mb_north_pole_fin_snow_owl_flock: { src: northPoleFinSnowOwlFlockImg },
 
-  // Cursed Harvest Fairground — Locations (4/4), Events (6/6), Finals (3/4)
+  // Cursed Harvest Fairground — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE
   mb_cursed_fairground_midway: { src: fairgroundMidwayImg, nightVeilClass: 'bg-[#12081B]/48' },
   mb_cursed_fairground_cornmaze: { src: fairgroundCornmazeImg, nightVeilClass: 'bg-[#12081B]/52' },
   mb_cursed_fairground_patch: { src: fairgroundPatchImg, nightVeilClass: 'bg-[#12081B]/50' },
@@ -1060,4 +1074,18 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_cursed_fairground_fin_midway_inferno: { src: fairgroundFinMidwayInfernoImg },
   mb_cursed_fairground_fin_clown_automata: { src: fairgroundFinClownAutomataImg },
   mb_cursed_fairground_fin_murder_crows: { src: fairgroundFinMurderCrowsImg },
+  mb_cursed_fairground_fin_headless_riders: { src: fairgroundFinHeadlessRidersImg },
+
+  // Rose-Thorn Château & Hedge Labyrinth — Locations (4/4), Events (6/6), Finals (1/4)
+  mb_rose_chateau_ballroom: { src: roseChateauBallroomImg, nightVeilClass: 'bg-[#160712]/48' },
+  mb_rose_chateau_labyrinth: { src: roseChateauLabyrinthImg, nightVeilClass: 'bg-[#160712]/52' },
+  mb_rose_chateau_courtyard: { src: roseChateauCourtyardImg, nightVeilClass: 'bg-[#160712]/50' },
+  mb_rose_chateau_canal: { src: roseChateauCanalImg, nightVeilClass: 'bg-[#160712]/50' },
+  mb_rose_chateau_ev_thorn_surge: { src: roseChateauEvThornSurgeImg },
+  mb_rose_chateau_ev_perfume_haze: { src: roseChateauEvPerfumeHazeImg },
+  mb_rose_chateau_ev_orangerie_shatter: { src: roseChateauEvOrangerieShatterImg },
+  mb_rose_chateau_ev_masquerade_fireworks: { src: roseChateauEvMasqueradeFireworksImg },
+  mb_rose_chateau_ev_fountain_deluge: { src: roseChateauEvFountainDelugeImg },
+  mb_rose_chateau_ev_swan_frenzy: { src: roseChateauEvSwanFrenzyImg },
+  mb_rose_chateau_fin_thorn_crown: { src: roseChateauFinThornCrownImg },
 };

@@ -1182,7 +1182,7 @@ function getBiomeCompanionTemplate(
     }
     if (r < 0.92) {
       return {
-        species: 'reprogrammed Itchy-Bot',
+        species: 'Itchy-Bot animatronic',
         needsFood: false,
         isMechanical: true,
         baseCombatScore: 5,

@@ -93,6 +93,7 @@ import {
   processBiomePhaseEffects,
   refreshTributeBiomeTags,
 } from './biomeMechanicsEngine';
+import { hasSpringfieldRadProtection } from './springfieldSystem';
 import {
   overrideTributeTrainingScore,
   runPreGameTrainingPhase,
@@ -1570,6 +1571,195 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
   return initialPage;
 }
 
+/**
+ * Mordor (lotr_mordor) Mount Doom One Ring Finale Climax & Ringwraith Ending.
+ * Runs once after the final event / all combat has concluded and before the victor crowning log is finalized.
+ * Returns true if the surviving victor set changed (e.g., a 2-victor struggle at Mount Doom turned fatal).
+ */
+function resolveMordorMountDoomEnding(
+  state: EngineState,
+  logs: LogEntry[]
+): boolean {
+  if (
+    state.config.arenaThemeId !== 'lotr_mordor' ||
+    !state.gameOver ||
+    state.victorIds.length === 0 ||
+    state.mordorMountDoomEndingResolved
+  ) {
+    return false;
+  }
+  state.mordorMountDoomEndingResolved = true;
+
+  const sys = state.biomeSystemState ?? (state.biomeSystemState = { initialized: true });
+  if (sys.oneRingDestroyed) return false;
+
+  const victors = state.victorIds
+    .map((id) => state.tributes[id])
+    .filter((t): t is TributeState => Boolean(t && t.alive));
+  if (victors.length === 0) return false;
+
+  const bearer = victors.find((v) => Boolean(v.biomeState?.hasOneRing));
+  if (!bearer) return false;
+
+  const corruption = Math.round(bearer.biomeState?.ringCorruption ?? 0);
+  const atMountDoom = bearer.location === 'cornucopia';
+  const bp = getPronouns(bearer);
+  const phaseLabel = state.finalEventOccurred
+    ? 'Mount Doom Finale'
+    : `Day ${state.dayNumber} Finale`;
+
+  const destroyRingAtMountDoom = (destroyedByLabel: string): void => {
+    if (bearer.biomeState) {
+      bearer.biomeState.hasOneRing = false;
+      bearer.biomeState.ringCorruption = 0;
+      bearer.biomeState.destroyedOneRing = true;
+    }
+    sys.oneRingDestroyed = true;
+    sys.oneRingHolderId = null;
+    sys.oneRingLocation = null;
+    sys.nazgulLocation = null;
+    sys.lidlessEyeLocation = null;
+    sys.oneRingDestroyedByName = destroyedByLabel;
+    refreshTributeBiomeTags(bearer);
+  };
+
+  // --- CASE 1: Sole Victor carrying the One Ring ---
+  if (victors.length === 1) {
+    if (atMountDoom && corruption < 100) {
+      destroyRingAtMountDoom(bearer.name);
+      sys.mordorEndingOutcome = 'destroyed_solo';
+      logs.push({
+        id: nextId('log'),
+        category: 'arena',
+        text: `MOUNT DOOM — THE ONE RING DESTROYED! With the final battle concluded above the Cracks of Doom, ${bearer.name} resists the One Ring’s pull (${corruption}% corruption), holds it over the scorching magma, and drops the One Ring into the fires of Mount Doom—destroying it forever as Barad-dûr crumbles in the distance!`,
+        involvedIds: [bearer.id],
+      });
+      state.victoryMessage = `${bearer.name} of District ${bearer.district} is the Victor of Mordor, having dropped the One Ring into the fires of Mount Doom and destroyed it forever!`;
+      return false;
+    }
+
+    // Ring was NOT destroyed -> eventually becomes a Ringwraith!
+    sys.mordorEndingOutcome = 'ringwraith_solo';
+    logs.push({
+      id: nextId('log'),
+      category: 'arena',
+      text: atMountDoom
+        ? `MOUNT DOOM — CONSUMED BY THE RING! Standing alone above the fires of Mount Doom at 100% corruption, ${bearer.name} cannot bear to cast the One Ring into the lava. Slipping the golden band back onto ${bp.poss} finger, ${bearer.name} leaves Mordor with the Ring unbroken—doomed to wither beneath its shadow and eventually become a Ringwraith.`
+        : `THE ONE RING ENDURES! Leaving Mordor without ever casting the One Ring into the fires of Mount Doom (${corruption}% corruption), ${bearer.name} keeps the cursed ring upon ${bp.poss} hand—doomed to fade into the unseen world and eventually become a Ringwraith.`,
+      involvedIds: [bearer.id],
+    });
+    state.victoryMessage = `${bearer.name} of District ${bearer.district} is crowned Victor of Mordor, yet never destroys the One Ring—doomed to fade beneath its shadow and eventually become a Ringwraith.`;
+    return false;
+  }
+
+  // --- CASE 2: Two Victors, one carrying the One Ring ---
+  const other = victors.find((v) => v.id !== bearer.id);
+  if (!other) return false;
+
+  if (atMountDoom && corruption < 100) {
+    destroyRingAtMountDoom(bearer.name);
+    sys.mordorEndingOutcome = 'destroyed_duo';
+    logs.push({
+      id: nextId('log'),
+      category: 'arena',
+      text: `MOUNT DOOM — THE ONE RING DESTROYED! With all combat concluded above the Cracks of Doom, ${bearer.name}—steadied by ${other.name} at ${bp.poss} side—overcomes the One Ring’s whisper (${corruption}% corruption) and drops the One Ring into the fires of Mount Doom, destroying it forever!`,
+      involvedIds: [bearer.id, other.id],
+    });
+    state.victoryMessage = `${victors[0].name} and ${victors[1].name} are crowned joint Victors of Mordor after dropping the One Ring into the fires of Mount Doom and destroying it forever!`;
+    return false;
+  }
+
+  if (atMountDoom && corruption >= 100) {
+    // Full-corruption Ring Bearer refuses to drop the Ring; the other victor tries to force them!
+    // 3 possible outcomes:
+    //  1) Struggle & Drop (~38%): other victor forces bearer to drop Ring into Mount Doom; both survive!
+    //  2) Push Into the Fire (~31%): other victor pushes bearer into the lava, killing them to destroy the Ring!
+    //  3) Corrupted Betrayal (~31%): bearer kills the other victor and keeps the Ring -> Ringwraith ending!
+    const statDiff = (other.str + other.dex - (bearer.str + bearer.dex)) * 0.025;
+    const struggleChance = 0.38;
+    const pushChance = Math.max(0.22, Math.min(0.40, 0.31 + statDiff));
+    const roll = Math.random();
+
+    if (roll < struggleChance) {
+      destroyRingAtMountDoom(`${other.name} & ${bearer.name}`);
+      sys.mordorEndingOutcome = 'destroyed_struggle';
+      logs.push({
+        id: nextId('log'),
+        category: 'arena',
+        text: `MOUNT DOOM — DESPERATE STRUGGLE AT THE BRINK! At 100% corruption, ${bearer.name} turns from the molten chasm, refusing to part with the One Ring! ${other.name} tackles ${bearer.name} at the scorching ledge—during a frantic struggle above the lava, ${other.name} wrenches ${bearer.name}’s clenched fist open and forces ${bearer.name} to drop the One Ring into the fires of Mount Doom, destroying it forever while pulling ${bearer.name} back to safety!`,
+        involvedIds: [other.id, bearer.id],
+      });
+      state.victoryMessage = `${victors[0].name} and ${victors[1].name} are crowned joint Victors of Mordor after ${other.name} forced the corrupted ${bearer.name} to drop the One Ring into the fires of Mount Doom during a desperate struggle!`;
+      return false;
+    }
+
+    if (roll < struggleChance + pushChance) {
+      destroyRingAtMountDoom(other.name);
+      sys.mordorEndingOutcome = 'destroyed_push';
+      logs.push({
+        id: nextId('log'),
+        category: 'combat',
+        text: `MOUNT DOOM — SACRIFICE IN THE FIRES! Completely consumed at 100% corruption, ${bearer.name} clings fanatically to the One Ring at the rim of Mount Doom. Realizing there is no other way to destroy the Ring, ${other.name} lunges forward in a desperate struggle and pushes ${bearer.name}—Ring and all—into the molten fires of Mount Doom! ${bearer.name} perishes in the lava as the One Ring melts away forever!`,
+        involvedIds: [other.id, bearer.id],
+      });
+      killTribute(
+        state,
+        bearer,
+        `pushed into the fires of Mount Doom by ${other.name} to destroy the One Ring`,
+        phaseLabel,
+        logs,
+        other.id
+      );
+      state.victorIds = [other.id];
+      state.victoryMessage = `${other.name} of District ${other.district} is the sole Victor of Mordor, having pushed the corrupted ${bearer.name} into the fires of Mount Doom to destroy the One Ring forever!`;
+      if (state.pendingPhase.type === 'results' && state.deathsThisCycle.length > 0) {
+        state.pendingPhase = { type: 'fallen', dayNumber: state.dayNumber };
+      }
+      return true;
+    }
+
+    // Corrupted Ring Bearer kills the other potential victor and keeps the Ring -> Ringwraith!
+    sys.mordorEndingOutcome = 'ringwraith_betrayal';
+    logs.push({
+      id: nextId('log'),
+      category: 'combat',
+      text: `MOUNT DOOM — THE RING CLAIMS ITS MASTER! Consumed at 100% corruption, ${bearer.name} snaps as ${other.name} tries to force the One Ring into the fires of Mount Doom! Blinded by Sauron’s malice, ${bearer.name} strikes down ${other.name} at the volcano’s rim and keeps the One Ring for ${bp.obj}self!`,
+      involvedIds: [bearer.id, other.id],
+    });
+    killTribute(
+      state,
+      other,
+      `slain by ${bearer.name} at Mount Doom over the One Ring`,
+      phaseLabel,
+      logs,
+      bearer.id
+    );
+    logs.push({
+      id: nextId('log'),
+      category: 'arena',
+      text: `THE RING ENDURES — FADING INTO SHADOW: Standing alone atop Mount Doom with the unbroken One Ring gleaming upon ${bp.poss} hand, ${bearer.name} claims a dark victory—doomed to wither beneath its curse and eventually become a Ringwraith.`,
+      involvedIds: [bearer.id],
+    });
+    state.victorIds = [bearer.id];
+    state.victoryMessage = `${bearer.name} of District ${bearer.district} kills ${other.name} at Mount Doom to keep the One Ring—crowned sole Victor, yet doomed to fade under its curse and eventually become a Ringwraith.`;
+    if (state.pendingPhase.type === 'results' && state.deathsThisCycle.length > 0) {
+      state.pendingPhase = { type: 'fallen', dayNumber: state.dayNumber };
+    }
+    return true;
+  }
+
+  // Two victors not at Mount Doom -> Ring never destroyed -> Ringwraith fate
+  sys.mordorEndingOutcome = 'ringwraith_duo';
+  logs.push({
+    id: nextId('log'),
+    category: 'arena',
+    text: `THE ONE RING ENDURES! Though ${victors[0].name} and ${victors[1].name} both survive Mordor, ${bearer.name} never casts the One Ring into the fires of Mount Doom (${corruption}% corruption)—doomed to fade beneath Sauron’s shadow and eventually become a Ringwraith.`,
+    involvedIds: [bearer.id, other.id],
+  });
+  state.victoryMessage = `${victors[0].name} and ${victors[1].name} are crowned joint Victors of Mordor, but because ${bearer.name} never destroys the One Ring, ${bp.subj} ${bp.subj === 'they' ? 'are' : 'is'} doomed to eventually become a Ringwraith.`;
+  return false;
+}
+
 function ensureVictorAnnouncementLogged(
   state: EngineState,
   logs: LogEntry[],
@@ -1580,14 +1770,43 @@ function ensureVictorAnnouncementLogged(
   }
   state.victorAnnouncementLogged = true;
 
+  const mordorVictorChanged = resolveMordorMountDoomEnding(state, logs);
+  const mordorOutcome =
+    state.config.arenaThemeId === 'lotr_mordor'
+      ? state.biomeSystemState?.mordorEndingOutcome ?? null
+      : null;
+
+  // If Mount Doom's 2-victor struggle turned fatal, remove any stale 2-victor crowning announcement first!
+  if (mordorVictorChanged) {
+    for (let i = logs.length - 1; i >= 0; i--) {
+      if (logs[i].victorIds && logs[i].victorIds!.length > 0) {
+        logs.splice(i, 1);
+      }
+    }
+    if (locationSections && locationSections.length > 0) {
+      for (let s = locationSections.length - 1; s >= 0; s--) {
+        const sec = locationSections[s];
+        for (let i = sec.entries.length - 1; i >= 0; i--) {
+          if (sec.entries[i].victorIds && sec.entries[i].victorIds!.length > 0) {
+            sec.entries.splice(i, 1);
+          }
+        }
+        if (sec.entries.length === 0) {
+          locationSections.splice(s, 1);
+        }
+      }
+    }
+  }
+
   // If a crowning announcement was already logged earlier (e.g. Two-Victor Rule or Nightlock),
   // relocate it to the very end of the final event logs after post-combat respects/spotlights.
   const existingIdx = logs.findIndex((e) => e.victorIds && e.victorIds.length > 0);
   if (existingIdx !== -1) {
-    if (existingIdx !== logs.length - 1) {
-      const [victorEntry] = logs.splice(existingIdx, 1);
-      logs.push(victorEntry);
+    const [victorEntry] = logs.splice(existingIdx, 1);
+    if (mordorOutcome && state.victoryMessage) {
+      victorEntry.text = `Trumpets ring out across the arena! ${state.victoryMessage}`;
     }
+    logs.push(victorEntry);
     return;
   }
 
@@ -1599,6 +1818,9 @@ function ensureVictorAnnouncementLogged(
         const [victorEntry] = sec.entries.splice(idx, 1);
         if (sec.entries.length === 0) {
           locationSections.splice(s, 1);
+        }
+        if (mordorOutcome && state.victoryMessage) {
+          victorEntry.text = `Trumpets ring out across the arena! ${state.victoryMessage}`;
         }
         logs.push(victorEntry);
         return;
@@ -1612,7 +1834,9 @@ function ensureVictorAnnouncementLogged(
   if (victors.length === 0) return;
 
   const text =
-    victors.length === 1
+    mordorOutcome && state.victoryMessage
+      ? `Trumpets ring out across the arena! ${state.victoryMessage}`
+      : victors.length === 1
       ? `Trumpets ring out across the arena! ${victors[0].name} of District ${victors[0].district} is crowned the Victor of the Hunger Games!`
       : victors[0].district === victors[1].district
       ? `Trumpets ring out across the arena! ${victors[0].name} and ${victors[1].name} of District ${victors[0].district} are crowned joint Victors of the Hunger Games!`
@@ -4024,32 +4248,56 @@ function runArenaDisasterOrRestock(
             true
           );
         } else if (chosenEvent.injuryKind === 'poison') {
-          const poisonStats = shuffle<'str' | 'dex' | 'int' | 'cha'>(['str', 'dex', 'int', 'cha']).slice(0, 2) as [
-            'str' | 'dex' | 'int' | 'cha',
-            'str' | 'dex' | 'int' | 'cha',
-          ];
-          logs.push({
-            id: nextId('log'),
-            category: 'arena',
-            text: chosenEvent.injuryText
-              ? chosenEvent.injuryText(vic.name, vp.poss, 'bloodstream', chosenLocNarrative)
-              : `${vic.name} escapes ${chosenLocNarrative}, but suffers severe poisoning from the ${chosenEvent.eventName.toLowerCase()}.`,
-            involvedIds: [vic.id],
-          });
-          applyCriticalInjury(
-            state,
-            vic,
-            {
-              id: nextId('inj'),
-              kind: 'poison',
-              daysRemaining: Math.max(1, 3 - vic.initialStr * 0.5),
-              poisonStatPenalties: poisonStats,
-            },
-            logs,
-            phaseLabel,
-            undefined,
-            true
-          );
+          if (
+            state.config.arenaThemeId === 'springfield' &&
+            (chosenEvent.id === 'acidic_fog' || chosenEvent.id === 'tidal_wave') &&
+            hasSpringfieldRadProtection(vic)
+          ) {
+            logs.push({
+              id: nextId('log'),
+              category: 'arena',
+              text: `HAZMAT SHIELDING! ${vic.name}’s ${ARMORS[vic.armorId!]?.name ?? 'Springfield Nuclear Hazmat Suit'} seals out the ${chosenEvent.eventName.toLowerCase()}, leaving ${vic.name} completely unpoisoned!`,
+              involvedIds: [vic.id],
+            });
+          } else if (
+            state.config.arenaThemeId === 'springfield' &&
+            chosenEvent.id === 'tidal_wave' &&
+            vic.biomeState?.mutation === 'blinky_gills'
+          ) {
+            logs.push({
+              id: nextId('log'),
+              category: 'arena',
+              text: `BLINKY GILLS IMMUNITY! Flaring ${vp.poss} mutated Blinky gills, ${vic.name} swims straight through the ${chosenEvent.eventName.toLowerCase()} without suffering poisoning!`,
+              involvedIds: [vic.id],
+            });
+          } else {
+            const poisonStats = shuffle<'str' | 'dex' | 'int' | 'cha'>(['str', 'dex', 'int', 'cha']).slice(0, 2) as [
+              'str' | 'dex' | 'int' | 'cha',
+              'str' | 'dex' | 'int' | 'cha',
+            ];
+            logs.push({
+              id: nextId('log'),
+              category: 'arena',
+              text: chosenEvent.injuryText
+                ? chosenEvent.injuryText(vic.name, vp.poss, 'bloodstream', chosenLocNarrative)
+                : `${vic.name} escapes ${chosenLocNarrative}, but suffers severe poisoning from the ${chosenEvent.eventName.toLowerCase()}.`,
+              involvedIds: [vic.id],
+            });
+            applyCriticalInjury(
+              state,
+              vic,
+              {
+                id: nextId('inj'),
+                kind: 'poison',
+                daysRemaining: Math.max(1, 3 - vic.initialStr * 0.5),
+                poisonStatPenalties: poisonStats,
+              },
+              logs,
+              phaseLabel,
+              undefined,
+              true
+            );
+          }
         } else if (chosenEvent.injuryKind === 'claw_gash' || chosenEvent.injuryKind === 'blunt') {
           const part = chooseWoundBodyPart(vic);
           const partLabel = part === 'stomach' ? 'torso' : part;
@@ -8940,7 +9188,9 @@ export function advanceSimulation(prevState: EngineState): {
           Math.random,
           () => nextId('log'),
           (v, cause, killerId, targetLogs) =>
-            killTribute(state, v, cause, phaseLabel, targetLogs, killerId ?? undefined)
+            killTribute(state, v, cause, phaseLabel, targetLogs, killerId ?? undefined),
+          false,
+          (v, inj, targetLogs) => applyCriticalInjury(state, v, inj, targetLogs, phaseLabel)
         );
         if (biomePhaseLogs.length > 0) outroLogs.push(...biomePhaseLogs);
       }
@@ -10278,7 +10528,8 @@ export function advanceSimulation(prevState: EngineState): {
         () => nextId('log'),
         (v, cause, killerId, targetLogs) =>
           killTribute(state, v, cause, phaseLabel, targetLogs, killerId ?? undefined),
-        Boolean(state.isBloodMoon)
+        Boolean(state.isBloodMoon),
+        (v, inj, targetLogs) => applyCriticalInjury(state, v, inj, targetLogs, phaseLabel)
       );
       if (biomePhaseLogs.length > 0) outroLogs.push(...biomePhaseLogs);
     }

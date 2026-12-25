@@ -651,9 +651,9 @@ export const CAPITOL_AND_FRANCHISE_BIOMES: BuiltMegaBiome[] = [
       mimicBirdName: 'cackling Krusty-doll automatons',
     },
     uniqueMechanics: {
-      craftingItemName: 'Flaming Moe Elixir',
+      craftingItemName: 'Duff-Can Molotov',
       craftingPerk: 'combat_edge',
-      craftingLogDesc: 'providing chaotic courage and fiery improvised potency',
+      craftingLogDesc: 'providing explosive homemade punch in close-quarters brawls',
       twistTitle: 'Sector 7G Meltdown & Springfield Chaos',
       twistSummary: 'Overheating Sector 7G consoles, Sideshow Bob’s rake-traps, iconic town stops, radioactive mutations, and Treehouse of Horror night twists.',
       environmentalTwistOdds: 0.22,

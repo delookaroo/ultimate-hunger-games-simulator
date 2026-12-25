@@ -1505,12 +1505,24 @@ export interface ArenaBiomeSystemState {
   springfieldMeltdownSurges?: number;
   springfieldSideshowBobLoc?: LocationId | null;
   springfieldSideshowBobTargetId?: string | null;
+  springfieldBobCooldownPhases?: number;
   springfieldRakeTrappedLocs?: LocationId[];
   springfieldJebediahStolen?: boolean;
   springfieldJebediahHolderId?: string | null;
+  springfieldJebediahDroppedLoc?: LocationId | null;
   springfieldKrustyDollSpawned?: boolean;
   springfieldKrustyDollHolderId?: string | null;
   springfieldTreehouseNightCount?: number;
+  // Mordor Mount Doom finale outcome
+  mordorEndingOutcome?:
+    | 'destroyed_solo'
+    | 'destroyed_duo'
+    | 'destroyed_struggle'
+    | 'destroyed_push'
+    | 'ringwraith_solo'
+    | 'ringwraith_duo'
+    | 'ringwraith_betrayal'
+    | null;
   // Mortal Kombat: Outworld tournament, modifiers, relics & roaming Sub-Boss
   mkDuelCount?: number;
   mkActiveLuckModifier?: 'none' | 'blood_rain' | 'ice_floor' | 'double_damage' | 'vampire_kombat' | 'exploding_corpses';
@@ -3064,6 +3076,7 @@ export interface EngineState {
   victorIds: string[];
   victoryMessage: string;
   victorAnnouncementLogged?: boolean;
+  mordorMountDoomEndingResolved?: boolean;
 }
 
 export const WEAPONS: Record<string, WeaponDef> = {

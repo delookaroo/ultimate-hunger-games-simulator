@@ -1876,6 +1876,24 @@ export function resolveCaughtRunnersBackstab(
         );
         if (stillAlive) {
           tryApplyPoisonFromWeaponWound(state, attacker, runner, logs, phaseLabel);
+          trySpringfieldToxicMelee(state, attacker, runner, logs, () => Math.random(), () => nextId('log'), (v, causeDesc) => {
+            applyCriticalInjury(
+              state,
+              v,
+              {
+                id: nextId('inj'),
+                kind: 'poison',
+                daysRemaining: 2,
+                causedById: v.id === attacker.id ? runner.id : attacker.id,
+                causedByName: causeDesc,
+                poisonStatPenalties: ['str', 'dex'],
+              },
+              logs,
+              phaseLabel,
+              undefined,
+              true
+            );
+          });
         }
       }
       if (runner.alive) {
@@ -5611,6 +5629,24 @@ export function resolveOutnumberedExchange(
           );
           if (stillAlive) {
             tryApplyPoisonFromWeaponWound(state, winner, loser, logs, phaseLabel);
+            trySpringfieldToxicMelee(state, winner, loser, logs, () => Math.random(), () => nextId('log'), (v, causeDesc) => {
+              applyCriticalInjury(
+                state,
+                v,
+                {
+                  id: nextId('inj'),
+                  kind: 'poison',
+                  daysRemaining: 2,
+                  causedById: winner.id,
+                  causedByName: causeDesc,
+                  poisonStatPenalties: ['str', 'dex'],
+                },
+                logs,
+                phaseLabel,
+                undefined,
+                true
+              );
+            });
           }
         }
         if (loser.alive) {
@@ -5670,6 +5706,24 @@ export function resolveOutnumberedExchange(
         );
         if (targetStillAlive) {
           tryApplyPoisonFromWeaponWound(state, loser, counterWound.target, logs, phaseLabel);
+          trySpringfieldToxicMelee(state, loser, counterWound.target, logs, () => Math.random(), () => nextId('log'), (v, causeDesc) => {
+            applyCriticalInjury(
+              state,
+              v,
+              {
+                id: nextId('inj'),
+                kind: 'poison',
+                daysRemaining: 2,
+                causedById: loser.id,
+                causedByName: causeDesc,
+                poisonStatPenalties: ['str', 'dex'],
+              },
+              logs,
+              phaseLabel,
+              undefined,
+              true
+            );
+          });
         }
       }
       if (!counterWound.target.alive) {

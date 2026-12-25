@@ -1688,10 +1688,18 @@ export function handleBiomeDeathHook(
     if (killer && killer.alive) refreshTributeBiomeTags(killer);
   }
 
-  // 7d. The Simpsons: Springfield: Burns Bribe payout, Jebediah Head & Krusty Doll transfer
-  if (biomeId === 'springfield' && killer && killer.alive) {
-    handleSpringfieldKillRewards(state, killer, victim, logs, makeEntryId);
-    refreshTributeBiomeTags(killer);
+  // 7d. The Simpsons: Springfield: Burns Bribe payout/cleanup, Jebediah Head & Krusty Doll transfer/persistence
+  if (biomeId === 'springfield') {
+    const extraRefresh = handleSpringfieldKillRewards(
+      state,
+      killer && killer.alive ? killer : null,
+      victim,
+      logs,
+      makeEntryId,
+      rng
+    );
+    if (killer && killer.alive) refreshTributeBiomeTags(killer);
+    if (extraRefresh && extraRefresh.alive) refreshTributeBiomeTags(extraRefresh);
   }
 
   // 8. Star Trek: Borg assimilation if killed by Borg
@@ -1797,7 +1805,12 @@ export function processBiomePhaseEffects(
   rng: () => number,
   makeEntryId: () => string,
   killTributeCb: BiomeKillCallback,
-  isBloodMoon = false
+  isBloodMoon = false,
+  applyCriticalInjuryCb?: (
+    victim: TributeState,
+    injury: import('./types').CriticalInjury,
+    targetLogs: LogEntry[]
+  ) => boolean
 ): LogEntry[] {
   const biomeId = state.config.arenaThemeId ?? 'classic';
   const sys = ensureSys(state);
@@ -1967,14 +1980,19 @@ export function processBiomePhaseEffects(
       (v, c, k, targetLogs) => killTributeCb(v, c, k, targetLogs),
       (v, desc) => {
         if (!v.alive) return;
-        v.criticalInjuries.push({
+        const inj: import('./types').CriticalInjury = {
           id: makeEntryId(),
           kind: 'wound',
           woundType: 'kombat impact wound',
           bodyPart: rng() < 0.5 ? 'left arm' : 'right arm',
           daysRemaining: 3,
           causedByName: desc,
-        });
+        };
+        if (applyCriticalInjuryCb) {
+          applyCriticalInjuryCb(v, inj, logs);
+        } else {
+          v.criticalInjuries.push(inj);
+        }
       }
     );
   }
@@ -1990,7 +2008,7 @@ export function processBiomePhaseEffects(
       {
         inflictWound: (t, woundType, causeDesc, isBlunt) => {
           if (!t.alive) return;
-          t.criticalInjuries.push({
+          const inj: import('./types').CriticalInjury = {
             id: makeEntryId(),
             kind: 'wound',
             woundType,
@@ -1998,27 +2016,42 @@ export function processBiomePhaseEffects(
             bodyPart: rng() < 0.5 ? 'left arm' : 'stomach',
             daysRemaining: 3,
             causedByName: causeDesc,
-          });
+          };
+          if (applyCriticalInjuryCb) {
+            applyCriticalInjuryCb(t, inj, logs);
+          } else {
+            t.criticalInjuries.push(inj);
+          }
         },
         inflictPoison: (t, causeDesc) => {
           if (!t.alive || t.criticalInjuries.some((ci) => ci.kind === 'poison')) return;
-          t.criticalInjuries.push({
+          const inj: import('./types').CriticalInjury = {
             id: makeEntryId(),
             kind: 'poison',
             daysRemaining: 2,
             causedByName: causeDesc,
             poisonStatPenalties: ['str', 'dex'],
-          });
+          };
+          if (applyCriticalInjuryCb) {
+            applyCriticalInjuryCb(t, inj, logs);
+          } else {
+            t.criticalInjuries.push(inj);
+          }
         },
         inflictIllness: (t, subtype, causeDesc) => {
           if (!t.alive || t.criticalInjuries.some((ci) => ci.kind === 'illness')) return;
-          t.criticalInjuries.push({
+          const inj: import('./types').CriticalInjury = {
             id: makeEntryId(),
             kind: 'illness',
             illnessSubtype: subtype,
             daysRemaining: 2,
             causedByName: causeDesc,
-          });
+          };
+          if (applyCriticalInjuryCb) {
+            applyCriticalInjuryCb(t, inj, logs);
+          } else {
+            t.criticalInjuries.push(inj);
+          }
         },
         addSanityLoss: (t, pts) => {
           addInsanity(t, pts * 15);
