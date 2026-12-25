@@ -96,6 +96,10 @@ const SPECIAL_BANNERS: BannerItem[] = [
   { key: 'godzilla_res_spacegodzilla', title: 'Godzilla Epilogue: SpaceGodzilla', subtitle: 'Godzilla Results Banner', section: 'special' },
   { key: 'godzilla_res_oxygen', title: 'Godzilla Epilogue: Oxygen Destroyer', subtitle: 'Godzilla Results Banner', section: 'special' },
   { key: 'godzilla_res_ocean', title: 'Godzilla Epilogue: Return to the Sea', subtitle: 'Godzilla Results Banner', section: 'special' },
+  { key: 'arctic_res_one_victor', title: 'Arctic Outpost: Sole Human Survivor', subtitle: 'Arctic Horror Results Banner · 1 Victor', section: 'special' },
+  { key: 'arctic_res_two_victors', title: 'Arctic Outpost: Dual Human Extraction', subtitle: 'Arctic Horror Results Banner · 2 Victors', section: 'special' },
+  { key: 'arctic_res_no_victor', title: 'Arctic Outpost: Total Blackout', subtitle: 'Arctic Horror Results Banner · No Victor', section: 'special' },
+  { key: 'arctic_res_thing_victory', title: 'Arctic Outpost: The Thing Escapes', subtitle: 'Arctic Horror Results Banner · Assimilation Victory', section: 'special' },
 ];
 
 const SOUND_CUE_LIST: {

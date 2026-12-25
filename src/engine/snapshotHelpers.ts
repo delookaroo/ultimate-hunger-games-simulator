@@ -471,39 +471,6 @@ function buildBiomeUniqueItems(
   if (bs.lotrHasHornOfGondor) {
     items.push({ label: 'Horn of Gondor', detail: 'Rallies Allies', tone: 'amber' });
   }
-  if (state.config.arenaThemeId === 'mortal_kombat_outworld') {
-    if (sp.includes('spirit wolf')) {
-      traits.push({
-        label: 'Matoka Spirit Guardian',
-        detail: 'Spectral emerald guardian wolf that tracks Outworld hunters and bolsters kombat resolve.',
-      });
-    } else if (sp.includes('war-hound')) {
-      traits.push({
-        label: 'Koliseum War-Hound',
-        detail: 'Armored Outworld arena hound trained to tear through enemy flanks.',
-      });
-    } else if (sp.includes('dragon hatchling')) {
-      traits.push({
-        label: 'Dragon King Brood',
-        detail: 'Mini-dragon hatchling breathing bursts of scorching Outworld flame in battle.',
-      });
-    } else if (sp.includes('cyber lin kuei')) {
-      traits.push({
-        label: 'Cyber Lin Kuei Drone',
-        detail: 'Mechanical cybernetic reconnaissance drone — needs no rations and scans for hidden traps.',
-      });
-    } else if (sp.includes('zaterran')) {
-      traits.push({
-        label: 'Saurian Acid-Spitter',
-        detail: 'Camouflaged Zaterran stalker-lizard that ambushes rivals with corrosive venom.',
-      });
-    } else if (sp.includes('shadow-crow')) {
-      traits.push({
-        label: 'Netherrealm Scout',
-        detail: 'Ominous shadow-crow gliding over The Pit to warn its master of ambushes.',
-      });
-    }
-  }
   if (state.config.arenaThemeId === 'shreks_swamp') {
     items.push(...getShrekUniqueItemBadges(t));
   }
@@ -1437,6 +1404,39 @@ export function getCompanionBiomeTraits(
       label: 'Polar Instinct',
       detail: 'Remains fiercely loyal to its human handler inside Outpost 31.',
     });
+  }
+  if (state.config.arenaThemeId === 'mortal_kombat_outworld') {
+    if (sp.includes('spirit wolf')) {
+      traits.push({
+        label: 'Matoka Spirit Guardian',
+        detail: 'Spectral emerald guardian wolf that tracks Outworld hunters and bolsters kombat resolve.',
+      });
+    } else if (sp.includes('war-hound')) {
+      traits.push({
+        label: 'Koliseum War-Hound',
+        detail: 'Armored Outworld arena hound trained to tear through enemy flanks.',
+      });
+    } else if (sp.includes('dragon hatchling')) {
+      traits.push({
+        label: 'Dragon King Brood',
+        detail: 'Mini-dragon hatchling breathing bursts of scorching Outworld flame in battle.',
+      });
+    } else if (sp.includes('cyber lin kuei')) {
+      traits.push({
+        label: 'Cyber Lin Kuei Drone',
+        detail: 'Mechanical cybernetic reconnaissance drone — needs no rations and scans for hidden traps.',
+      });
+    } else if (sp.includes('zaterran')) {
+      traits.push({
+        label: 'Saurian Acid-Spitter',
+        detail: 'Camouflaged Zaterran stalker-lizard that ambushes rivals with corrosive venom.',
+      });
+    } else if (sp.includes('shadow-crow')) {
+      traits.push({
+        label: 'Netherrealm Scout',
+        detail: 'Ominous shadow-crow gliding over The Pit to warn its master of ambushes.',
+      });
+    }
   }
   if (state.config.arenaThemeId === 'shreks_swamp') {
     if (sp.includes('donkey')) {

@@ -588,7 +588,8 @@ export function createInitialSimulation(
     const pickedMeta = getBiomeCatalogMeta(resolvedConfig.arenaThemeId);
     if (
       pickedMeta.defaultNoWeaponsOrArmor ||
-      getSuperpowerModeForBiome(resolvedConfig.arenaThemeId)
+      (Boolean(getSuperpowerModeForBiome(resolvedConfig.arenaThemeId)) &&
+        !pickedMeta.defaultBiomeWeaponsOnly)
     ) {
       resolvedConfig.noWeaponsOrArmor = true;
     }
@@ -601,7 +602,8 @@ export function createInitialSimulation(
       resolvedConfig.arenaThemeId === 'dragon_rider_peaks' ||
       resolvedConfig.arenaThemeId === 'monster_tamer' ||
       pickedMeta.defaultNoWeaponsOrArmor ||
-      Boolean(getSuperpowerModeForBiome(resolvedConfig.arenaThemeId ?? 'classic'))
+      (Boolean(getSuperpowerModeForBiome(resolvedConfig.arenaThemeId ?? 'classic')) &&
+        !pickedMeta.defaultBiomeWeaponsOnly)
     ) {
       resolvedConfig.noWeaponsOrArmor = true;
     }

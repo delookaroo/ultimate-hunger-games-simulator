@@ -13748,32 +13748,34 @@ function resolveWildlifeCombat(
           ? bloodMoonApex.meatLbs
           : resolvedDef?.meatLbs ?? (animalKind === 'boar' ? 80 : 120);
       const aliveForMeat = activeParty.filter((m) => m.alive);
-      const dist = distributeMeatLbsToParty(aliveForMeat, animalMeatLbs, false);
-      let meatSentence: string;
-      if (dist.distributed === 0) {
-        meatSentence =
-          aliveForMeat.length === 1
-            ? `${aliveForMeat[0].name}'s pack is already full, so the ${animalMeatLbs} lbs of meat is left behind.`
-            : `Their packs are already full, so the ${animalMeatLbs} lbs of meat is left behind.`;
-      } else if (dist.discarded > 0) {
-        const distUnit = dist.distributed === 1 ? 'lb' : 'lbs';
-        const discUnit = dist.discarded === 1 ? 'lb' : 'lbs';
-        meatSentence =
-          aliveForMeat.length === 1
-            ? `${aliveForMeat[0].name} packs away ${dist.distributed} ${distUnit} of the ${animalMeatLbs} lbs of meat, discarding the remaining ${dist.discarded} ${discUnit}.`
-            : `They harvest ${dist.distributed} ${distUnit} of the ${animalMeatLbs} lbs of meat to fill their packs, leaving ${dist.discarded} ${discUnit} behind.`;
-      } else if (dist.allFull) {
-        meatSentence = `The ${animalMeatLbs} lbs of fresh meat fills ${aliveForMeat.length === 1 ? `${aliveForMeat[0].name}'s pack` : 'everyone’s packs'} to capacity.`;
-      } else {
-        meatSentence =
-          aliveForMeat.length === 1
-            ? `${aliveForMeat[0].name} packs away all ${animalMeatLbs} lbs of fresh meat.`
-            : `They split all ${animalMeatLbs} lbs of fresh meat among the group.`;
+      let meatSentence = '';
+      if (animalMeatLbs > 0) {
+        const dist = distributeMeatLbsToParty(aliveForMeat, animalMeatLbs, false);
+        if (dist.distributed === 0) {
+          meatSentence =
+            aliveForMeat.length === 1
+              ? `${aliveForMeat[0].name}'s pack is already full, so the ${animalMeatLbs} lbs of meat is left behind.`
+              : `Their packs are already full, so the ${animalMeatLbs} lbs of meat is left behind.`;
+        } else if (dist.discarded > 0) {
+          const distUnit = dist.distributed === 1 ? 'lb' : 'lbs';
+          const discUnit = dist.discarded === 1 ? 'lb' : 'lbs';
+          meatSentence =
+            aliveForMeat.length === 1
+              ? `${aliveForMeat[0].name} packs away ${dist.distributed} ${distUnit} of the ${animalMeatLbs} lbs of meat, discarding the remaining ${dist.discarded} ${discUnit}.`
+              : `They harvest ${dist.distributed} ${distUnit} of the ${animalMeatLbs} lbs of meat to fill their packs, leaving ${dist.discarded} ${discUnit} behind.`;
+        } else if (dist.allFull) {
+          meatSentence = `The ${animalMeatLbs} lbs of fresh meat fills ${aliveForMeat.length === 1 ? `${aliveForMeat[0].name}'s pack` : 'everyone’s packs'} to capacity.`;
+        } else {
+          meatSentence =
+            aliveForMeat.length === 1
+              ? `${aliveForMeat[0].name} packs away all ${animalMeatLbs} lbs of fresh meat.`
+              : `They split all ${animalMeatLbs} lbs of fresh meat among the group.`;
+        }
       }
       logs.push({
         id: nextId('log'),
         category: 'wildlife',
-        text: `${killLine} ${meatSentence}`,
+        text: meatSentence ? `${killLine} ${meatSentence}` : killLine,
         involvedIds: remaining.map((m) => m.id),
       });
 

@@ -133,6 +133,88 @@ export const POWER_MECHANIC_META: Record<PowerMechanicId, { label: string; summa
   },
 };
 
+const MK_POWER_MECHANIC_META: Record<PowerMechanicId, { label: string; summary: string }> = {
+  gamma_rage: {
+    label: 'Tarkatan Blood Frenzy',
+    summary: 'Gains +2.5 combat per active critical injury (up to +7.5), growing deadlier the more bloodied they get.',
+  },
+  healing_factor: {
+    label: 'Outworld Regeneration',
+    summary: 'Regenerates critical injuries between phases and can survive one fatal blow per game.',
+  },
+  vibranium_reflect: {
+    label: 'Kombat Parry & Counter',
+    summary: 'Turns enemy momentum for +2.0 combat whenever fighting a higher Power Level rival.',
+  },
+  solar_kryptonian: {
+    label: 'Outworld Solar Surge',
+    summary: '+2.0 combat during Day phases under the blazing Outworld sun; −1.5 at Night; vulnerable to Black Dragon dirty tactics.',
+  },
+  kryptonite_hunter: {
+    label: 'Black Dragon Dirty Tactics',
+    summary: 'Deals a massive +4.5 counter bonus against solar-empowered realms fighters.',
+  },
+  speedster_blur: {
+    label: 'Shadow-Dash Evasion',
+    summary: 'Can blitz out of one fatal blow per game, relocating instantly to another sector.',
+  },
+  stealth_vanish: {
+    label: 'Kombat Vanish',
+    summary: 'Can slip past one fatal strike undetected and silently raid supplies between phases.',
+  },
+  symbiote_hunger: {
+    label: 'Soul Hunger',
+    summary: 'Gains +1.5 combat per kill (up to +3.0) feeding on fallen kombatants, but vulnerable to sonic shrieks.',
+  },
+  sonic_disruptor: {
+    label: 'Banshee Sonic Shatter',
+    summary: 'Deals +3.0 sonic bonus against soul-draining fighters and shatters enemy guard in duels.',
+  },
+  mystic_portal: {
+    label: 'Realm Portal Teleport',
+    summary: 'Can tear open an emergency realm portal to evade one fatal blow or escape danger.',
+  },
+  telepathy_read: {
+    label: 'Soul-Sense Read',
+    summary: 'Senses nearby kombatants to expose camouflaged foes, anticipate ambushes, and steady composure.',
+  },
+  tactician_prep: {
+    label: 'Kombat Mastery Counter',
+    summary: 'Gains +2.5 tactical counter bonus when dueling Lv 8+ Elder-tier rivals.',
+  },
+  hellfire_vengeance: {
+    label: 'Shirai Ryu Vengeance',
+    summary: 'Gains +2.5 vengeance bonus against ruthless killers with 2+ kills.',
+  },
+  underdog_squirrel: {
+    label: 'Realm Underdog Spirit',
+    summary: 'Triggers a fierce +4.5 upset bonus when challenging Lv 9+ Elder-tier titans!',
+  },
+  comic_gadget_wild: {
+    label: 'Outworld Trickster',
+    summary: 'Unpredictable kombat tricks grant +1.5 surprise edge against stronger foes.',
+  },
+  joke_mishap: {
+    label: 'Lucky Break',
+    summary: 'Unexpected kombat fortune with a sneaky 34% emergency escape save.',
+  },
+};
+
+export function getPowerMechanicMetaForBiome(
+  mechId: PowerMechanicId,
+  arenaThemeId?: ArenaThemeId
+): { label: string; summary: string } {
+  if (arenaThemeId === 'mortal_kombat_outworld') {
+    return MK_POWER_MECHANIC_META[mechId] ?? POWER_MECHANIC_META[mechId];
+  }
+  return POWER_MECHANIC_META[mechId];
+}
+
+export function isMortalKombatPowerName(powerName?: string): boolean {
+  if (!powerName) return false;
+  return MORTAL_KOMBAT_POWERS.some((p) => p.name === powerName);
+}
+
 export interface PowerTemplate {
   name: string;
   category: string;
@@ -430,16 +512,24 @@ const MORTAL_KOMBAT_POWERS: PowerTemplate[] = [
   { name: 'Temporal Sand Manipulation', category: 'Hourglass', description: 'Freezes pockets of time and crushes rivals with hardened sands of the Hourglass.', flavorVerb: 'freezes time around and slams hardened temporal sand spikes into', attackNoun: 'temporal sand spikes', damageKind: 'energy', isRanged: true, minLevel: 7, maxLevel: 11, mechanicId: 'healing_factor' },
   { name: 'Osh-Tekk Blood & Sun Magik', category: 'Outworld Empire', description: 'Calls down searing solar beams and channels crimson blood magik to mend battle wounds.', flavorVerb: 'calls a searing Osh-Tekk solar beam down upon', attackNoun: 'Osh-Tekk solar beams', damageKind: 'burn', isRanged: true, minLevel: 6, maxLevel: 10, mechanicId: 'solar_kryptonian' },
   { name: 'Edenian Banshee Scream', category: 'Edenian Royal', description: 'Unleashes bone-shattering purple sonic shrieks that peel flesh and rupture guard.', flavorVerb: 'unleashes a flesh-flaying Edenian banshee shriek into', attackNoun: 'Edenian banshee sonic shrieks', damageKind: 'psychic', isRanged: true, minLevel: 6, maxLevel: 10, mechanicId: 'sonic_disruptor' },
+  { name: 'Ermac Telekinetic Soul-Lift', category: 'Outworld Magic', description: 'Commands a legion of bound warrior souls to slam rivals through stone with emerald telekinesis.', flavorVerb: 'hoists skyward in emerald telekinetic soul-chains and slams', attackNoun: 'telekinetic soul-lift slams', damageKind: 'psychic', isRanged: true, minLevel: 7, maxLevel: 11, mechanicId: 'telepathy_read' },
+  { name: 'Wind-God Fujin Tempest', category: 'Elder Realm', description: 'Channels razor-edged sky-cyclones and blinding wind-dashes across the Outworld battlefield.', flavorVerb: 'carves through with a screaming Elder-Realm wind-god tempest', attackNoun: 'Elder-Realm tempest blades', damageKind: 'energy', isRanged: true, minLevel: 7, maxLevel: 11, mechanicId: 'speedster_blur' },
+  { name: 'Tremor Earth-Shaker Magma', category: 'Black Dragon', description: 'Encases fists in jagged obsidian and molten stone, erupting magma pillars beneath rivals.', flavorVerb: 'shatters the earth with a molten Black Dragon magma eruption beneath', attackNoun: 'obsidian earth-shaker magma fists', damageKind: 'burn', isRanged: true, minLevel: 6, maxLevel: 10, mechanicId: 'gamma_rage' },
   // Mid-Tier Clan & Realm Disciplines
   { name: 'Tarkatan Arm-Blades', category: 'Tarkatan', description: 'Serrated bone blades erupt from both forearms in berserk slashing combos.', flavorVerb: 'slashes wildly with serrated Tarkatan arm-blades at', attackNoun: 'serrated Tarkatan arm-blades', damageKind: 'slash', minLevel: 5, maxLevel: 9, mechanicId: 'gamma_rage' },
   { name: 'Saurian Acid & Invisibility', category: 'Zaterran', description: 'Shimmers unseen before spitting flesh-melting emerald Zaterran acid.', flavorVerb: 'uncloaks and spits sizzling emerald Saurian acid onto', attackNoun: 'corrosive Saurian acid', damageKind: 'toxic', isRanged: true, minLevel: 5, maxLevel: 9, mechanicId: 'stealth_vanish' },
   { name: 'Shadow-Clone Wraith Art', category: 'Netherrealm', description: 'Splits into living pitch-black shadow doubles that ambush from behind portals.', flavorVerb: 'sends a pitch-black Netherrealm shadow-clone tackling through', attackNoun: 'Netherrealm shadow-clone strikes', damageKind: 'psychic', isRanged: true, minLevel: 5, maxLevel: 9, mechanicId: 'stealth_vanish' },
   { name: 'Shadow-Kick Stunt Force', category: 'Earthrealm', description: 'Glowing green kinetic energy wraps fists and blazing acrobatic shadow-kicks.', flavorVerb: 'launches a glowing emerald shadow-kick straight into', attackNoun: 'emerald shadow-kick force', damageKind: 'blunt', minLevel: 5, maxLevel: 8, mechanicId: 'speedster_blur' },
+  { name: 'Vaeternian Blood-Wing Vampirism', category: 'Vaeternus', description: 'Leathery vampire wings and crimson blood-orbs that drain enemy vitality to mend wounds.', flavorVerb: 'swoops on crimson vampire wings, raking Vaeternian talons across', attackNoun: 'Vaeternian blood-wing talons', damageKind: 'slash', minLevel: 5, maxLevel: 9, mechanicId: 'healing_factor' },
+  { name: 'Kytinn Swarm-Hive Venom', category: 'Kytinn', description: 'Chitinous ovipositors and flesh-eating Kytinn hive swarms overwhelm foes in paralytic toxin.', flavorVerb: 'unleashes a stinging Kytinn hive-swarm and venomous ovipositor strike into', attackNoun: 'Kytinn hive-swarm venom', damageKind: 'toxic', isRanged: true, minLevel: 5, maxLevel: 9, mechanicId: 'symbiote_hunger' },
+  { name: 'Chaosrealm Contortion & Ruin', category: 'Chaosrealm', description: 'Twists limbs at impossible angles to shrug off blows and hurl destabilizing chaos-spheres.', flavorVerb: 'twists unnaturally out of range and slams a crackling Chaosrealm ruin-sphere into', attackNoun: 'Chaosrealm contortion strikes', damageKind: 'blunt', minLevel: 5, maxLevel: 8, mechanicId: 'vibranium_reflect' },
+  { name: 'Orderrealm Seidan Lava-Burst', category: 'Orderrealm', description: 'Disciplined Seidan flag-martialism paired with blazing directional bursts of controlled lava.', flavorVerb: 'executes a disciplined Seidan strike and erupts an Orderrealm lava-burst onto', attackNoun: 'Seidan Orderrealm lava-bursts', damageKind: 'burn', isRanged: true, minLevel: 4, maxLevel: 7, mechanicId: 'tactician_prep' },
   // Grounded Lower-Tier Kombat Disciplines (natural stratification for roster balance)
   { name: 'Cyber Lin Kuei Rocket & Net', category: 'Cyber Lin Kuei', description: 'Chest-mounted energy capture nets and shoulder micro-missiles lock down targets.', flavorVerb: 'traps in an emerald energy net and fires a Cyber Lin Kuei micro-missile at', attackNoun: 'Cyber Lin Kuei net-and-missile volleys', damageKind: 'energy', isRanged: true, minLevel: 3, maxLevel: 4, mechanicId: 'tactician_prep' },
   { name: 'Special Forces Energy-Ring Combat', category: 'Special Forces', description: 'Wrist-mounted pink plasma rings, tactical drones, and crisp military CQC takedowns.', flavorVerb: 'fires crackling Special Forces plasma rings and a tactical leg-drop into', attackNoun: 'Special Forces energy-ring blasts', damageKind: 'energy', isRanged: true, minLevel: 2, maxLevel: 4, mechanicId: 'tactician_prep' },
   { name: 'Black Dragon Cybernetic Eye-Laser', category: 'Black Dragon', description: 'Dirty mercenary brawling paired with a scorching crimson cybernetic optic laser.', flavorVerb: 'sears with a crimson Black Dragon cyber-eye laser and cannonball slam into', attackNoun: 'Black Dragon cyber-eye beams', damageKind: 'burn', isRanged: true, minLevel: 2, maxLevel: 4, mechanicId: 'kryptonite_hunter' },
   { name: 'Matoka Ancestral Spirit-Weaving', category: 'Earthrealm', description: 'Summons glowing emerald spirit bows, lightning reflection shields, and ancestral grit.', flavorVerb: 'draws a glowing emerald Matoka spirit-arrow and looses it into', attackNoun: 'Matoka ancestral spirit strikes', damageKind: 'energy', isRanged: true, minLevel: 3, maxLevel: 4, mechanicId: 'underdog_squirrel' },
+  { name: 'Outworld Gunslinger Trick-Shot', category: 'Outworld Mercenary', description: 'Twin Outworld six-shooters, ricochet coin-shots, and acid-tipped sand-grenades.', flavorVerb: 'flicks a coin skyward and banks a scorching Outworld trick-shot round into', attackNoun: 'Outworld gunslinger trick-shots', damageKind: 'energy', isRanged: true, minLevel: 2, maxLevel: 4, mechanicId: 'kryptonite_hunter' },
 ];
 
 interface LanternRingDef {
@@ -1026,7 +1116,9 @@ export function assignSuperpowersAndBuildPage(
       t.powerEvolutions = [];
       t.powerEvoCount = 0;
 
-      const mechBadge = tpl.mechanicId ? ` · Trait: ${POWER_MECHANIC_META[tpl.mechanicId].label}` : '';
+      const mechBadge = tpl.mechanicId
+        ? ` · Trait: ${getPowerMechanicMetaForBiome(tpl.mechanicId, state.config.arenaThemeId).label}`
+        : '';
       if (isComicUniverseMode) {
         t.comicAlignment =
           t.morality === 'good' ? 'hero' : t.morality === 'evil' ? 'villain' : 'antihero';
@@ -1108,17 +1200,21 @@ function hasPowerMechanic(t: TributeState, mech: PowerMechanicId): boolean {
 export function getSuperpowerCombatBonus(
   t: TributeState,
   isNightPhase = false,
-  dragonEnv?: DragonCombatEnvContext
+  dragonEnv?: DragonCombatEnvContext,
+  arenaThemeId?: ArenaThemeId
 ): number {
   if (t.mutantCured || (t.powerDampenedTurns ?? 0) > 0) {
     return 0;
   }
+  const isMk = arenaThemeId === 'mortal_kombat_outworld';
   let bonus = 0;
   if (t.powerLevel !== undefined && t.powerLevel > 0) {
-    bonus += t.powerLevel * 0.6;
+    // Mortal Kombat combines Kombat Powers WITH full MK weapons, armor, relics, and Fatal Blows,
+    // so scale powerLevel gently (0.34/lv) to keep grounded Lv 2–5 fighters competitive!
+    bonus += t.powerLevel * (isMk ? 0.34 : 0.6);
   }
   if (t.secondaryPowerName) {
-    bonus += 1.5;
+    bonus += isMk ? 1.1 : 1.5;
   }
   if (hasPowerMechanic(t, 'gamma_rage') && t.criticalInjuries.length > 0) {
     bonus += Math.min(7.5, t.criticalInjuries.length * 2.5);
@@ -1278,7 +1374,10 @@ export function trySuperpowerPreventDeath(
     logs.push({
       id: makeEntryId(),
       category: 'medical',
-      text: `HEALING FACTOR! ${victim.name} takes ${cleanThreat} that should have been fatal, but ${p.poss} hyper-accelerated regeneration knits bone and flesh back together in seconds!`,
+      text:
+        mode === 'mortal_kombat'
+          ? `OUTWORLD REGENERATION! ${victim.name} absorbs ${cleanThreat} that should have been fatal, but ${p.poss} ${victim.powerName ?? 'kombat vitality'} knits bone and flesh back together in seconds!`
+          : `HEALING FACTOR! ${victim.name} takes ${cleanThreat} that should have been fatal, but ${p.poss} hyper-accelerated regeneration knits bone and flesh back together in seconds!`,
       involvedIds: [victim.id],
     });
     return true;
@@ -1288,11 +1387,14 @@ export function trySuperpowerPreventDeath(
     victim.powerCheatDeathUsed = true;
     relocate();
     const locName = getArenaTheme(state.config.arenaThemeId).locationLabels[victim.location];
-    recordPowerEvolutionTrigger(state, victim, 'survived_wound', `phasing out of ${cleanThreat} at superspeed`);
+    recordPowerEvolutionTrigger(state, victim, 'survived_wound', `evading ${cleanThreat} in a blinding blur`);
     logs.push({
       id: makeEntryId(),
       category: 'movement',
-      text: `SPEEDSTER PHASE! Milliseconds before ${cleanThreat} lands, ${victim.name} vibrates at relativistic speed, phasing straight through the blow and blurring all the way to ${locName}!`,
+      text:
+        mode === 'mortal_kombat'
+          ? `SHADOW-DASH EVASION! Milliseconds before ${cleanThreat} lands, ${victim.name} blurs clear using ${victim.powerName ?? 'kombat reflexes'}, vaulting safely into ${locName}!`
+          : `SPEEDSTER PHASE! Milliseconds before ${cleanThreat} lands, ${victim.name} vibrates at relativistic speed, phasing straight through the blow and blurring all the way to ${locName}!`,
       involvedIds: [victim.id],
     });
     return true;
@@ -1306,7 +1408,10 @@ export function trySuperpowerPreventDeath(
     logs.push({
       id: makeEntryId(),
       category: 'gamemaker',
-      text: `ARCANE PORTAL SAVE! ${victim.name} slashes open a shimmering portal an inch from ${cleanThreat}, tumbling out unscathed in ${locName}!`,
+      text:
+        mode === 'mortal_kombat'
+          ? `REALM PORTAL ESCAPE! ${victim.name} rips open a crackling Outworld portal an inch from ${cleanThreat}, rolling out unscathed in ${locName}!`
+          : `ARCANE PORTAL SAVE! ${victim.name} slashes open a shimmering portal an inch from ${cleanThreat}, tumbling out unscathed in ${locName}!`,
       involvedIds: [victim.id],
     });
     return true;
@@ -1483,7 +1588,10 @@ export function processSuperpowerPhaseMechanics(
         logs.push({
           id: makeEntryId(),
           category: 'hazard',
-          text: `SYMBIOTE HUNGER: The living alien suit bonded to ${t.name} snarls in ${p.poss} skull across ${locName}, demanding fresh blood and eroding ${p.poss} restraint.`,
+          text:
+            mode === 'mortal_kombat'
+              ? `SOUL HUNGER: Restless Outworld energy coils around ${t.name} across ${locName}, demanding fresh kombat and eroding ${p.poss} restraint.`
+              : `SYMBIOTE HUNGER: The living alien suit bonded to ${t.name} snarls in ${p.poss} skull across ${locName}, demanding fresh blood and eroding ${p.poss} restraint.`,
           involvedIds: [t.id],
         });
       } else {
@@ -1491,7 +1599,10 @@ export function processSuperpowerPhaseMechanics(
         logs.push({
           id: makeEntryId(),
           category: 'gamemaker',
-          text: `SYMBIOTE SURGE: Fed by ${t.kills} ${t.kills === 1 ? 'kill' : 'kills'}, ${t.name}’s living symbiote swells with wicked black tendrils in ${locName} (+${Math.min(3, t.kills * 1.5).toFixed(1)} combat edge).`,
+          text:
+            mode === 'mortal_kombat'
+              ? `SOUL SURGE: Fed by ${t.kills} ${t.kills === 1 ? 'kill' : 'kills'}, ${t.name}’s ${pName} blazes with sinister Outworld power in ${locName} (+${Math.min(3, t.kills * 1.5).toFixed(1)} combat edge).`
+              : `SYMBIOTE SURGE: Fed by ${t.kills} ${t.kills === 1 ? 'kill' : 'kills'}, ${t.name}’s living symbiote swells with wicked black tendrils in ${locName} (+${Math.min(3, t.kills * 1.5).toFixed(1)} combat edge).`,
           involvedIds: [t.id],
         });
       }
@@ -1505,14 +1616,20 @@ export function processSuperpowerPhaseMechanics(
         logs.push({
           id: makeEntryId(),
           category: 'gamemaker',
-          text: `YELLOW SUN SURGE: Soaking in golden sunlight above ${locName}, ${t.name}’s Kryptonian cells supercharge (+2.0 daytime combat power)!`,
+          text:
+            mode === 'mortal_kombat'
+              ? `OUTWORLD SOLAR SURGE: Soaking in scorching sunlight above ${locName}, ${t.name}’s ${pName} flares to peak intensity (+2.0 daytime combat power)!`
+              : `YELLOW SUN SURGE: Soaking in golden sunlight above ${locName}, ${t.name}’s Kryptonian cells supercharge (+2.0 daytime combat power)!`,
           involvedIds: [t.id],
         });
       } else {
         logs.push({
           id: makeEntryId(),
           category: 'weather',
-          text: `SOLAR DRAIN: Without yellow sunlight over ${locName}, ${t.name}’s Kryptonian reserves dip slightly through the night (−1.5 nighttime combat).`,
+          text:
+            mode === 'mortal_kombat'
+              ? `OUTWORLD SOLAR FADE: With the sun vanished above ${locName}, ${t.name}’s ${pName} dims slightly through the night (−1.5 nighttime combat).`
+              : `SOLAR DRAIN: Without yellow sunlight over ${locName}, ${t.name}’s Kryptonian reserves dip slightly through the night (−1.5 nighttime combat).`,
           involvedIds: [t.id],
         });
       }
@@ -1520,7 +1637,11 @@ export function processSuperpowerPhaseMechanics(
       continue;
     }
 
-    if ((hasPowerMechanic(t, 'joke_mishap') || hasPowerMechanic(t, 'comic_gadget_wild') || hasPowerMechanic(t, 'underdog_squirrel')) && rng() < 0.34) {
+    if (
+      mode !== 'mortal_kombat' &&
+      (hasPowerMechanic(t, 'joke_mishap') || hasPowerMechanic(t, 'comic_gadget_wild') || hasPowerMechanic(t, 'underdog_squirrel')) &&
+      rng() < 0.34
+    ) {
       let beatText: string | null = null;
       let cat: LogEntry['category'] = 'gamemaker';
       const ids: string[] = [t.id];
@@ -1750,10 +1871,12 @@ export function tryEvolveSuperpowersForPhase(
         const lvBump = oldLv <= 4 ? 3 : oldLv < 12 ? 1 : 0;
         const newLv = Math.min(12, oldLv + lvBump);
         t.powerLevel = newLv;
-        const mechNote = sec.mechanicId ? ` (${POWER_MECHANIC_META[sec.mechanicId].label})` : '';
+        const mechNote = sec.mechanicId
+          ? ` (${getPowerMechanicMetaForBiome(sec.mechanicId, state.config.arenaThemeId).label})`
+          : '';
         t.powerEvolutions = [
           ...(t.powerEvolutions ?? []),
-          `Secondary Power: ${sec.name}${mechNote} (${bestTrigger.detail})`,
+          `${mode === 'mortal_kombat' ? 'Second Discipline' : 'Secondary Power'}: ${sec.name}${mechNote} (${bestTrigger.detail})`,
         ];
 
         const secHeadline =
@@ -1767,11 +1890,15 @@ export function tryEvolveSuperpowersForPhase(
             ? 'BIO-MUTATION BREAKTHROUGH!'
             : mode === 'batman'
             ? 'GOTHAM UPGRADE!'
+            : mode === 'mortal_kombat'
+            ? 'SECOND KOMBAT DISCIPLINE!'
             : 'SECONDARY POWER AWAKENED!';
 
         const secVerb =
           mode === 'batman'
             ? 'masters an additional Gotham specialty'
+            : mode === 'mortal_kombat'
+            ? 'masters a second Outworld kombat discipline'
             : 'manifests an additional superpower';
 
         logs.push({

@@ -16,7 +16,12 @@ import {
   Zap,
 } from 'lucide-react';
 import { CompanionSnapshot, LOCATION_NAMES, TributeSnapshot } from '../engine/types';
-import { POWER_MECHANIC_META, PowerMechanicId } from '../engine/specialBiomeSystems';
+import {
+  POWER_MECHANIC_META,
+  PowerMechanicId,
+  getPowerMechanicMetaForBiome,
+  isMortalKombatPowerName,
+} from '../engine/specialBiomeSystems';
 import { DRAGON_MECHANIC_META, DragonMechanicId } from '../engine/dragonRiderSystem';
 import { MonsterElementIcon, getElementVisual } from './MonsterAndKaijuIcons';
 import {
@@ -682,30 +687,29 @@ export const TributeCardBody: React.FC<{
                 )}
                 {tribute.powerMechanicId &&
                   (POWER_MECHANIC_META[tribute.powerMechanicId as PowerMechanicId] ||
-                    DRAGON_MECHANIC_META[tribute.powerMechanicId as DragonMechanicId]) && (
-                    <div className="text-[11px] text-[#FDE68A] leading-snug pt-0.5">
-                      <span className="font-semibold text-[#F59E0B]">
-                        {(
-                          POWER_MECHANIC_META[tribute.powerMechanicId as PowerMechanicId] ??
-                          DRAGON_MECHANIC_META[tribute.powerMechanicId as DragonMechanicId]
-                        ).label}
-                        :
-                      </span>{' '}
-                      <span className="text-[#CBD5E1]">
-                        {(
-                          POWER_MECHANIC_META[tribute.powerMechanicId as PowerMechanicId] ??
-                          DRAGON_MECHANIC_META[tribute.powerMechanicId as DragonMechanicId]
-                        ).summary}
-                      </span>
-                    </div>
-                  )}
+                    DRAGON_MECHANIC_META[tribute.powerMechanicId as DragonMechanicId]) && (() => {
+                    const mkTheme = isMortalKombatPowerName(tribute.powerName)
+                      ? ('mortal_kombat_outworld' as const)
+                      : undefined;
+                    const meta = POWER_MECHANIC_META[tribute.powerMechanicId as PowerMechanicId]
+                      ? getPowerMechanicMetaForBiome(tribute.powerMechanicId as PowerMechanicId, mkTheme)
+                      : DRAGON_MECHANIC_META[tribute.powerMechanicId as DragonMechanicId];
+                    return (
+                      <div className="text-[11px] text-[#FDE68A] leading-snug pt-0.5">
+                        <span className="font-semibold text-[#F59E0B]">{meta.label}:</span>{' '}
+                        <span className="text-[#CBD5E1]">{meta.summary}</span>
+                      </div>
+                    );
+                  })()}
               </div>
 
               {tribute.secondaryPowerName && (
                 <div className="pt-2.5 border-t border-[#1E293B] space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#A855F7]/20 border border-[#C084FC]/50 text-[#E9D5FF]">
-                      Secondary Power
+                      {isMortalKombatPowerName(tribute.secondaryPowerName)
+                        ? 'Second Discipline'
+                        : 'Secondary Power'}
                     </span>
                     <span className="text-sm font-bold text-[#E9D5FF]">
                       {tribute.secondaryPowerName}
@@ -722,16 +726,21 @@ export const TributeCardBody: React.FC<{
                     </p>
                   )}
                   {tribute.secondaryPowerMechanicId &&
-                    POWER_MECHANIC_META[tribute.secondaryPowerMechanicId as PowerMechanicId] && (
-                      <div className="text-[11px] text-[#FDE68A] leading-snug pt-0.5">
-                        <span className="font-semibold text-[#F59E0B]">
-                          {POWER_MECHANIC_META[tribute.secondaryPowerMechanicId as PowerMechanicId].label}:
-                        </span>{' '}
-                        <span className="text-[#CBD5E1]">
-                          {POWER_MECHANIC_META[tribute.secondaryPowerMechanicId as PowerMechanicId].summary}
-                        </span>
-                      </div>
-                    )}
+                    POWER_MECHANIC_META[tribute.secondaryPowerMechanicId as PowerMechanicId] && (() => {
+                      const mkTheme = isMortalKombatPowerName(tribute.secondaryPowerName)
+                        ? ('mortal_kombat_outworld' as const)
+                        : undefined;
+                      const meta = getPowerMechanicMetaForBiome(
+                        tribute.secondaryPowerMechanicId as PowerMechanicId,
+                        mkTheme
+                      );
+                      return (
+                        <div className="text-[11px] text-[#FDE68A] leading-snug pt-0.5">
+                          <span className="font-semibold text-[#F59E0B]">{meta.label}:</span>{' '}
+                          <span className="text-[#CBD5E1]">{meta.summary}</span>
+                        </div>
+                      );
+                    })()}
                 </div>
               )}
 

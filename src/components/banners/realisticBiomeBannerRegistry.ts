@@ -496,16 +496,24 @@ import arcticResTwoVictorsImg from '../../assets/images/arctic_two_victors_17981
 import arcticResNoVictorImg from '../../assets/images/arctic_no_victor_1798132579306.jpg';
 import arcticResThingVictoryImg from '../../assets/images/arctic_thing_victory_1798132579211.jpg';
 
-// Biome #34: North Pole & Santa's Workshop (9 / 14 — Locations 4/4 COMPLETE, Events 5/6, Finals 0/4)
+// Biome #34: North Pole & Santa's Workshop (14 / 14 — Locations 4/4, Events 6/6, Finals 4/4 — COMPLETE)
 import northPoleWorkshopImg from '../../assets/images/north_pole_workshop_1798132580429.jpg';
 import northPolePinewoodImg from '../../assets/images/north_pole_pinewood_1798132581271.jpg';
 import northPoleRunwayImg from '../../assets/images/north_pole_runway_1798132582524.jpg';
-import northPolePondImg from '../../assets/images/north_pole_pond_1798133060818.jpg';
-import northPoleEvOrnamentSquallImg from '../../assets/images/np_ornament_squall_1798133058370.jpg';
-import northPoleEvHearthFlareImg from '../../assets/images/np_hearth_flare_1798133060197.jpg';
-import northPoleEvSleighStampedeImg from '../../assets/images/np_sleigh_stampede_1798133061815.jpg';
-import northPoleEvAuroraSurgeImg from '../../assets/images/np_aurora_surge_1798133062978.jpg';
-import northPoleEvIceShatterImg from '../../assets/images/np_ice_shatter_1798133063623.jpg';
+import northPolePondImg from '../../assets/images/north_pole_pond_1798187288927.jpg';
+import northPoleEvOrnamentSquallImg from '../../assets/images/np_ornament_squall_1798187291996.jpg';
+import northPoleEvHearthFlareImg from '../../assets/images/np_hearth_flare_1798187289398.jpg';
+import northPoleEvSleighStampedeImg from '../../assets/images/np_sleigh_stampede_1798187294077.jpg';
+import northPoleEvAuroraSurgeImg from '../../assets/images/np_aurora_surge_1798187292835.jpg';
+import northPoleEvIceShatterImg from '../../assets/images/np_ice_shatter_1798187293887.jpg';
+import northPoleEvCryoSteamImg from '../../assets/images/np_cryo_steam_1798188301169.jpg';
+import northPoleFinWhiteoutVortexImg from '../../assets/images/np_whiteout_vortex_1798188301351.jpg';
+import northPoleFinNutcrackerLegionImg from '../../assets/images/np_nutcracker_legion_1798188304718.jpg';
+import northPoleFinSnowglobeDomeImg from '../../assets/images/np_snowglobe_dome_1798188304014.jpg';
+import northPoleFinSnowOwlFlockImg from '../../assets/images/np_snow_owl_flock_1798188307006.jpg';
+
+// Biome #35: Cursed Harvest Fairground (1 / 14 — Locations 1/4, Events 0/6, Finals 0/4)
+import fairgroundMidwayImg from '../../assets/images/fairground_midway_1798188307451.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -1010,7 +1018,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   arctic_res_no_victor: { src: arcticResNoVictorImg },
   arctic_res_thing_victory: { src: arcticResThingVictoryImg },
 
-  // North Pole & Santa's Workshop — Locations (4/4), Events (5/6), Finals (0/4)
+  // North Pole & Santa's Workshop — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE
   mb_north_pole_workshop: { src: northPoleWorkshopImg, nightVeilClass: 'bg-[#061224]/48' },
   mb_north_pole_pinewood: { src: northPolePinewoodImg, nightVeilClass: 'bg-[#061224]/48' },
   mb_north_pole_runway: { src: northPoleRunwayImg, nightVeilClass: 'bg-[#061224]/48' },
@@ -1020,4 +1028,12 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_north_pole_ev_sleigh_stampede: { src: northPoleEvSleighStampedeImg },
   mb_north_pole_ev_aurora_surge: { src: northPoleEvAuroraSurgeImg },
   mb_north_pole_ev_ice_shatter: { src: northPoleEvIceShatterImg },
+  mb_north_pole_ev_cryo_steam: { src: northPoleEvCryoSteamImg },
+  mb_north_pole_fin_whiteout_vortex: { src: northPoleFinWhiteoutVortexImg },
+  mb_north_pole_fin_nutcracker_legion: { src: northPoleFinNutcrackerLegionImg },
+  mb_north_pole_fin_snowglobe_dome: { src: northPoleFinSnowglobeDomeImg },
+  mb_north_pole_fin_snow_owl_flock: { src: northPoleFinSnowOwlFlockImg },
+
+  // Cursed Harvest Fairground — Locations (1/4), Events (0/6), Finals (0/4)
+  mb_cursed_fairground_midway: { src: fairgroundMidwayImg, nightVeilClass: 'bg-[#12081B]/48' },
 };

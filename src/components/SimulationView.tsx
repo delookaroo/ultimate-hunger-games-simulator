@@ -1081,6 +1081,7 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
       ? page.startRomancesSnapshot
       : page.romancesSnapshot ?? [];
 
+  const prevPage = currentIndex > 0 ? pages[currentIndex - 1] : undefined;
   const hasStartCountRoster = Boolean(page.startRosterSnapshot || prevPage?.rosterSnapshot);
   const bannerCountRoster =
     bannerCountMode === 'start'
@@ -1190,7 +1191,6 @@ export const SimulationView: React.FC<SimulationViewProps> = ({
     (gamemakerOverrides?.forceFinalEvent ? 1 : 0) +
     (gamemakerOverrides?.queueTwoVictorRule ? 1 : 0);
 
-  const prevPage = currentIndex > 0 ? pages[currentIndex - 1] : undefined;
 
   const rosterById = useMemo(
     () => new Map(page.rosterSnapshot.map((r) => [r.id, r])),

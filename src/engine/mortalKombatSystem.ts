@@ -174,8 +174,22 @@ export function getMortalKombatClanRivalry(a: TributeState, b: TributeState): st
   if (pair === 'cyber lin kuei|lin kuei') {
     return 'Lin Kuei Civil War (Flesh vs. Cyber)';
   }
+  if (pair === 'chaosrealm|orderrealm') {
+    return 'Chaosrealm vs. Orderrealm Ideological War';
+  }
+  if (pair === 'outworld mercenary|special forces') {
+    return 'Special Forces vs. Outworld Mercenary Clash';
+  }
   const earthrealmers = new Set(['white lotus', 'earthrealm', 'elder realm', 'special forces']);
-  const outworlders = new Set(['outworld magic', 'outworld empire', 'tarkatan', 'netherrealm']);
+  const outworlders = new Set([
+    'outworld magic',
+    'outworld empire',
+    'tarkatan',
+    'netherrealm',
+    'vaeternus',
+    'kytinn',
+    'outworld mercenary',
+  ]);
   if (
     (earthrealmers.has(catA) && outworlders.has(catB)) ||
     (earthrealmers.has(catB) && outworlders.has(catA))
@@ -227,7 +241,8 @@ export function getMortalKombatCombatBonus(
     if (
       t.powerCategory === 'Tarkatan' ||
       t.powerCategory === 'Outworld Empire' ||
-      t.powerCategory === 'Shirai Ryu'
+      t.powerCategory === 'Shirai Ryu' ||
+      t.powerCategory === 'Vaeternus'
     ) {
       bonus += 0.8;
     }
@@ -283,6 +298,22 @@ function getFatalBlowFlavor(attacker: TributeState, target: TributeState): strin
       return `headbutts ${target.name} off-balance and sweeps a scorching crimson cyber-eye laser straight across their armor`;
     case 'Matoka Ancestral Spirit-Weaving':
       return `hurls twin glowing emerald spirit tomahawks and calls an ancestral lightning bolt down onto ${target.name}`;
+    case 'Ermac Telekinetic Soul-Lift':
+      return `hoists ${target.name} twenty feet into the air with emerald telekinesis and slams them spine-first into the Outworld stone`;
+    case 'Wind-God Fujin Tempest':
+      return `traps ${target.name} inside a spinning sky-vortex and drives a razor-sharp gale-blade straight through their guard`;
+    case 'Tremor Earth-Shaker Magma':
+      return `encases both arms in jagged obsidian and erupts a scorching magma pillar straight beneath ${target.name}`;
+    case 'Vaeternian Blood-Wing Vampirism':
+      return `vaults skyward on crimson leathery wings and plunges down with razor talons and a searing blood-orb into ${target.name}`;
+    case 'Kytinn Swarm-Hive Venom':
+      return `impales ${target.name} with twin chitinous ovipositors as a stinging Kytinn hive-swarm pours straight into the wound`;
+    case 'Chaosrealm Contortion & Ruin':
+      return `snaps their own torso backward to dodge a counter, then whips a crackling Chaosrealm ruin-sphere point-blank into ${target.name}`;
+    case 'Orderrealm Seidan Lava-Burst':
+      return `sweeps ${target.name} with a crisp Seidan war-banner staff and erupts a blistering pillar of Orderrealm lava beneath them`;
+    case 'Outworld Gunslinger Trick-Shot':
+      return `tosses a silver coin skyward and banks a scorching pair of Outworld six-shooter rounds straight into ${target.name}’s flank`;
     default:
       return `channels pure kombat desperation into a bone-shattering X-Ray uppercut straight into ${target.name}`;
   }
@@ -383,6 +414,30 @@ export function getPowerFatalityDescription(
       break;
     case 'Matoka Ancestral Spirit-Weaving':
       desc = `${winner.name} crosses twin glowing emerald tomahawks skyward, calling down an ancestral Matoka thunderbolt that strikes ${loser.name} dead center!`;
+      break;
+    case 'Ermac Telekinetic Soul-Lift':
+      desc = `"WE ARE MANY!" ${winner.name} suspends ${loser.name} in blazing emerald telekinesis, snapping their limbs inward before slamming them into a crater!`;
+      break;
+    case 'Wind-God Fujin Tempest':
+      desc = `${winner.name} whips a screaming Elder-Realm cyclone around ${loser.name}, lifting them skyward and slicing through the tempest with a gleaming wind-blade!`;
+      break;
+    case 'Tremor Earth-Shaker Magma':
+      desc = `${winner.name} slams granite-armored fists into the sand, raising twin walls of jagged stone that crush ${loser.name} in a burst of molten magma!`;
+      break;
+    case 'Vaeternian Blood-Wing Vampirism':
+      desc = `${winner.name} spreads towering crimson wings, swooping down to drain ${loser.name}’s lifeblood in a swirling Vaeternian vortex!`;
+      break;
+    case 'Kytinn Swarm-Hive Venom':
+      desc = `${winner.name} pins ${loser.name} with razor chitinous limbs and unleashes a devouring swarm of venomous Kytinn wasps from within!`;
+      break;
+    case 'Chaosrealm Contortion & Ruin':
+      desc = `Laughing maniacally as their joints crack at impossible angles, ${winner.name} detonates a volatile Chaosrealm ruin-orb right in ${loser.name}’s chest!`;
+      break;
+    case 'Orderrealm Seidan Lava-Burst':
+      desc = `${winner.name} pronounces Seidan martial judgment and slams their heel down, engulfing ${loser.name} in a disciplined geyser of volcanic lava!`;
+      break;
+    case 'Outworld Gunslinger Trick-Shot':
+      desc = `${winner.name} flicks a spinning gold koin over ${loser.name}’s shoulder and fires a single ricochet round that drops ${loser.name} cold before the koin hits the sand!`;
       break;
     default:
       desc = `${winner.name} delivers a devastating kombat finisher that leaves ${loser.name} broken on the Outworld sand!`;
@@ -571,9 +626,9 @@ export function handleMortalKombatKillRewards(
       });
     }
 
-    // 2. Win Streak & Flawless Victory
+    // 2. Win Streak & Flawless Victory (earned & impactful, not spammy)
     kbs.mkWinStreak = (kbs.mkWinStreak ?? 0) + 1;
-    if (killer.criticalInjuries.length === 0 && rng() < 0.65) {
+    if (killer.criticalInjuries.length === 0 && rng() < 0.22) {
       addMkPopularity(killer, 2);
       killer.donationFund = (killer.donationFund ?? 0) + 15;
       logs.push({
@@ -600,10 +655,12 @@ export function handleMortalKombatKillRewards(
       });
     }
 
-    // 4. Osh-Tekk Blood Magik OR Vampire Kombat lifesteal
+    // 4. Osh-Tekk Blood Magik, Vaeternian Vampirism, OR Vampire Kombat lifesteal
     if (
       killer.criticalInjuries.length > 0 &&
-      (killer.powerName === 'Osh-Tekk Blood & Sun Magik' || sys.mkActiveLuckModifier === 'vampire_kombat')
+      (killer.powerName === 'Osh-Tekk Blood & Sun Magik' ||
+        killer.powerName === 'Vaeternian Blood-Wing Vampirism' ||
+        sys.mkActiveLuckModifier === 'vampire_kombat')
     ) {
       killer.criticalInjuries.shift();
       logs.push({
@@ -612,6 +669,8 @@ export function handleMortalKombatKillRewards(
         text:
           sys.mkActiveLuckModifier === 'vampire_kombat'
             ? `VAMPIRE KOMBAT: Crimson mist spirals off ${victim.name} into ${killer.name}, knitting a critical wound shut!`
+            : killer.powerName === 'Vaeternian Blood-Wing Vampirism'
+            ? `VAETERNIAN BLOOD-DRAIN: ${killer.name} siphons crimson vitality from ${victim.name}, knitting a critical injury shut!`
             : `OSH-TEKK BLOOD MAGIK: ${killer.name} draws raw blood-vitality from the defeat of ${victim.name}, mending a critical injury!`,
         involvedIds: [killer.id],
       });
@@ -653,12 +712,12 @@ function getDuelPowerScore(t: TributeState, state: EngineState, isNight: boolean
   const injPenalty = t.criticalInjuries.length * 1.4;
   return (
     statVal * 1.15 +
-    wTier * 0.9 +
-    aTier * 0.75 +
-    (t.powerLevel ?? 3) * 0.55 +
+    wTier * 1.0 +
+    aTier * 0.8 +
+    (t.powerLevel ?? 3) * 0.36 +
     getMortalKombatCombatBonus(t, state, isNight) -
     injPenalty +
-    rng() * 4.2
+    rng() * 4.4
   );
 }
 
@@ -756,7 +815,7 @@ export function processMortalKombatPhaseMechanics(
         : `MORTAL KOMBAT DUEL #${sys.mkDuelCount} in ${locLabel(state, duelLoc)}`;
 
       // Outcome A: FRIENDSHIP (good morality / peaceful fighters)
-      if (winner.morality === 'good' && rng() < 0.22) {
+      if (winner.morality === 'good' && rng() < 0.32) {
         addMkPopularity(winner, 2.5);
         addMkPopularity(loser, 1.5);
         winner.insanityPoints = Math.max(0, (winner.insanityPoints ?? 0) - 10);
@@ -774,8 +833,8 @@ export function processMortalKombatPhaseMechanics(
           involvedIds: [winner.id, loser.id],
         });
       }
-      // Outcome B: MERCY (rare non-evil reprieve)
-      else if (winner.morality !== 'evil' && rng() < 0.12) {
+      // Outcome B: MERCY (non-evil reprieve)
+      else if (winner.morality !== 'evil' && rng() < 0.18) {
         const lbs = ensureMkTribute(loser);
         lbs.mkMercySparedById = winner.id;
         if (!loser.sparedByIds.includes(winner.id)) {
@@ -824,8 +883,8 @@ export function processMortalKombatPhaseMechanics(
       const lvl = bs.mkTestYourMightLevel ?? 0;
       const tiers = ['Ironwood Stack', 'Outworld Obsidian Slab', 'Titanium-Diamond Block'];
       const slab = tiers[Math.min(2, lvl)];
-      const threshold = 4.2 + lvl * 1.4;
-      const roll = challenger.str * 1.1 + (challenger.powerLevel ?? 2) * 0.25 + rng() * 3.5;
+      const threshold = 5.2 + lvl * 1.5;
+      const roll = challenger.str * 1.05 + (challenger.powerLevel ?? 2) * 0.22 + rng() * 3.4;
 
       if (roll >= threshold) {
         bs.mkTestYourMightLevel = lvl + 1;
@@ -994,9 +1053,12 @@ export function processMortalKombatPhaseMechanics(
       const partyScore =
         party.reduce((sum, p) => sum + getDuelPowerScore(p, state, isNight, rng), 0) +
         (party.length > 1 ? 1.5 : 0);
-      const bossScore = (bossName === 'Goro' ? 12.2 : 11.8) + rng() * 3.5;
+      const bossScore = (bossName === 'Goro' ? 13.0 : 12.6) + rng() * 3.8;
 
       const partyNames = party.map((p) => p.name).join(' and ');
+      const bringDownVerb = party.length === 1 ? 'brings down' : 'bring down';
+      const tradeVerb = party.length === 1 ? 'trades' : 'trade';
+      const scrambleVerb = party.length === 1 ? 'scrambles' : 'scramble';
       if (partyScore >= bossScore) {
         sys.mkBossHp = Math.max(0, (sys.mkBossHp ?? 3) - (party.length > 1 ? 2 : 1));
         if ((sys.mkBossHp ?? 0) <= 0) {
@@ -1010,16 +1072,16 @@ export function processMortalKombatPhaseMechanics(
           }
           const lootTxt =
             trophyWep && trophyArm
-              ? ` claiming Shao Kahn's Wrath Hammer and Outworld Warlord Plate`
+              ? `claiming Shao Kahn's Wrath Hammer and Outworld Warlord Plate`
               : trophyWep
-              ? ` claiming Shao Kahn's Wrath Hammer`
+              ? `claiming Shao Kahn's Wrath Hammer`
               : trophyArm
-              ? ` claiming Shao Kahn's Outworld Warlord Plate`
-              : ` earning legendary Outworld renown`;
+              ? `claiming Shao Kahn's Outworld Warlord Plate`
+              : `earning legendary Outworld renown`;
           logs.push({
             id: makeEntryId(),
             category: 'combat',
-            text: `SUB-BOSS SLAIN! In an earth-shattering clash at ${locLabel(state, nextLoc)}, ${partyNames} bring down ${bossTitle}—${lootTxt} (+4 Popularity, +$40 Sponsor Funds)!`,
+            text: `SUB-BOSS SLAIN! In an earth-shattering clash at ${locLabel(state, nextLoc)}, ${partyNames} ${bringDownVerb} ${bossTitle}—${lootTxt} (+4 Popularity, +$40 Sponsor Funds)!`,
             involvedIds: party.map((p) => p.id),
           });
         } else {
@@ -1029,13 +1091,15 @@ export function processMortalKombatPhaseMechanics(
           logs.push({
             id: makeEntryId(),
             category: 'combat',
-            text: `SUB-BOSS CLASH: ${partyNames} trade thunderous blows with ${bossTitle} in ${locLabel(state, nextLoc)}, staggering the towering sub-boss and forcing it to retreat (${sys.mkBossHp} HP left)!`,
+            text: `SUB-BOSS CLASH: ${partyNames} ${tradeVerb} thunderous blows with ${bossTitle} in ${locLabel(state, nextLoc)}, staggering the towering sub-boss and forcing it to retreat (${sys.mkBossHp} HP left)!`,
             involvedIds: party.map((p) => p.id),
           });
         }
       } else {
         const target = pick(party, rng);
-        const lethal = partyScore + 3.2 < bossScore && target.criticalInjuries.length > 0;
+        const lethal =
+          partyScore + 2.2 < bossScore &&
+          (target.criticalInjuries.length > 0 || (party.length === 1 && rng() < 0.45));
         if (lethal) {
           logs.push({
             id: makeEntryId(),
@@ -1048,7 +1112,7 @@ export function processMortalKombatPhaseMechanics(
           logs.push({
             id: makeEntryId(),
             category: 'combat',
-            text: `SUB-BOSS AMBUSH: ${bossTitle} slams ${target.name} across ${locLabel(state, nextLoc)} with bone-rattling force before ${partyNames} scramble clear!`,
+            text: `SUB-BOSS AMBUSH: ${bossTitle} slams ${target.name} across ${locLabel(state, nextLoc)} with bone-rattling force before ${partyNames} ${scrambleVerb} clear!`,
             involvedIds: party.map((p) => p.id),
           });
           applyWoundCb(target, `${bossTitle}’s crushing slam`);

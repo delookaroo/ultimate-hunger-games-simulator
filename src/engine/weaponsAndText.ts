@@ -332,7 +332,8 @@ export function getCombatScore(t: TributeState): number {
   const superpowerBonus = getSuperpowerCombatBonus(
     t,
     activeCombatNightPhase,
-    activeDragonCombatEnv
+    activeDragonCombatEnv,
+    activeCombatThemeId as ArenaThemeId | undefined
   );
   const comicArtifactBonus = getComicArtifactCombatBonus(t);
   const comicTributeBonus = getComicTributeCombatBonus(
@@ -1054,6 +1055,13 @@ export function resolveActivePowerProfile(
 ): PowerCombatProfile | null {
   const profile = getPowerCombatProfile(attacker);
   if (!profile) return null;
+  if (arenaThemeId === 'mortal_kombat_outworld' && weapon.id !== 'fists' && weapon.tier >= 2) {
+    // Mortal Kombat blends signature weapons (~48%) and Kombat Powers (~52%) in regular combat!
+    if (Math.random() < 0.48) {
+      return null;
+    }
+    return profile;
+  }
   if (weapon.id === 'fists' || Boolean(getSuperpowerModeForBiome(arenaThemeId ?? 'classic'))) {
     return profile;
   }
