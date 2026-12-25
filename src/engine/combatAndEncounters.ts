@@ -212,6 +212,10 @@ import {
   runMortalKombatPrePvpExchange,
 } from './mortalKombatSystem';
 import {
+  getSpringfieldMatchupBonus,
+  trySpringfieldToxicMelee,
+} from './springfieldSystem';
+import {
   EncounterDecision,
   EncounterDecisionOdds,
   canUseWeapon,
@@ -4370,10 +4374,14 @@ export function resolveOneOnOneExchange(
       state.config.arenaThemeId === 'mortal_kombat_outworld'
         ? getMortalKombatCombatBonus(tB, state, false) - getMortalKombatCombatBonus(tB, null, false)
         : 0;
+    const springfieldMatchupA =
+      state.config.arenaThemeId === 'springfield' ? getSpringfieldMatchupBonus(tA, tB) : 0;
+    const springfieldMatchupB =
+      state.config.arenaThemeId === 'springfield' ? getSpringfieldMatchupBonus(tB, tA) : 0;
     const scoreA =
-      getCombatScore(tA) + getMatchupWeaponTraitBonus(tA, tB) + oathBonusA + comicComboBonusA + shrekBountyBonusA + mkLuckDeltaA;
+      getCombatScore(tA) + getMatchupWeaponTraitBonus(tA, tB) + oathBonusA + comicComboBonusA + shrekBountyBonusA + mkLuckDeltaA + springfieldMatchupA;
     const scoreB =
-      getCombatScore(tB) + getMatchupWeaponTraitBonus(tB, tA) + oathBonusB + comicComboBonusB + shrekBountyBonusB + mkLuckDeltaB;
+      getCombatScore(tB) + getMatchupWeaponTraitBonus(tB, tA) + oathBonusB + comicComboBonusB + shrekBountyBonusB + mkLuckDeltaB + springfieldMatchupB;
     if (exchangeRound === 0) {
       consumeComicWeaknessExploit(tA, tB, logs, () => nextId('log'));
       consumeComicWeaknessExploit(tB, tA, logs, () => nextId('log'));
@@ -4771,6 +4779,24 @@ export function resolveOneOnOneExchange(
         const stillAlive = applyCriticalInjury(state, loser, inj, logs, phaseLabel, undefined, true);
         if (stillAlive) {
           tryApplyPoisonFromWeaponWound(state, winner, loser, logs, phaseLabel);
+          trySpringfieldToxicMelee(state, winner, loser, logs, () => Math.random(), () => nextId('log'), (v, causeDesc) => {
+            applyCriticalInjury(
+              state,
+              v,
+              {
+                id: nextId('inj'),
+                kind: 'poison',
+                daysRemaining: 2,
+                causedById: winner.id,
+                causedByName: causeDesc,
+                poisonStatPenalties: ['str', 'dex'],
+              },
+              logs,
+              phaseLabel,
+              undefined,
+              true
+            );
+          });
         }
       }
       if (loser.alive) {
@@ -4823,6 +4849,24 @@ export function resolveOneOnOneExchange(
       );
       if (winnerStillAlive) {
         tryApplyPoisonFromWeaponWound(state, loser, winner, logs, phaseLabel);
+        trySpringfieldToxicMelee(state, loser, winner, logs, () => Math.random(), () => nextId('log'), (v, causeDesc) => {
+          applyCriticalInjury(
+            state,
+            v,
+            {
+              id: nextId('inj'),
+              kind: 'poison',
+              daysRemaining: 2,
+              causedById: loser.id,
+              causedByName: causeDesc,
+              poisonStatPenalties: ['str', 'dex'],
+            },
+            logs,
+            phaseLabel,
+            undefined,
+            true
+          );
+        });
       }
     }
     if (!winner.alive) {

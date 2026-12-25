@@ -61,6 +61,7 @@ import {
 } from './starTrekSystem';
 import { getShrekUniqueItemBadges } from './shrekSystem';
 import { getMortalKombatUniqueItemBadges } from './mortalKombatSystem';
+import { getSpringfieldUniqueItemBadges } from './springfieldSystem';
 import type { HaloEquipmentId } from './types';
 
 function escapeRegex(s: string): string {
@@ -476,6 +477,9 @@ function buildBiomeUniqueItems(
   }
   if (state.config.arenaThemeId === 'mortal_kombat_outworld') {
     items.push(...getMortalKombatUniqueItemBadges(t));
+  }
+  if (state.config.arenaThemeId === 'springfield') {
+    items.push(...getSpringfieldUniqueItemBadges(t));
   }
   if ((bs.madMaxThunderdomeWins ?? 0) > 0) {
     items.push({ label: `Thunderdome Champion (${bs.madMaxThunderdomeWins}×)`, tone: 'amber' });
@@ -1435,6 +1439,39 @@ export function getCompanionBiomeTraits(
       traits.push({
         label: 'Netherrealm Scout',
         detail: 'Ominous shadow-crow gliding over The Pit to warn its master of ambushes.',
+      });
+    }
+  }
+  if (state.config.arenaThemeId === 'springfield') {
+    if (sp.includes('greyhound')) {
+      traits.push({
+        label: "Santa's Little Helper",
+        detail: 'Speedy Springfield greyhound that flushes out game (+30% hunting) and sprints clear of danger.',
+      });
+    } else if (sp.includes('alley cat')) {
+      traits.push({
+        label: 'Evergreen Alley Cat',
+        detail: 'Stealthy prowler that spots hidden ambushes and tracks small prey (+30% hunting).',
+      });
+    } else if (sp.includes('springfield pig')) {
+      traits.push({
+        label: 'Spider-Pig',
+        detail: 'Does whatever a Spider-Pig does — sniffs out rations (+28% hunting) and lifts spirits.',
+      });
+    } else if (sp.includes('helper monkey')) {
+      traits.push({
+        label: 'Pray for Mojo',
+        detail: 'Clever helper monkey skilled at scavenging stashes and spotting traps (+30% hunting).',
+      });
+    } else if (sp.includes('itchy-bot')) {
+      traits.push({
+        label: 'Reprogrammed Itchy-Bot',
+        detail: 'Mechanical cartoon animatronic — needs no food, shoots lasers, and repairs via tech.',
+      });
+    } else if (sp.includes('elephant')) {
+      traits.push({
+        label: 'Stampy the Elephant',
+        detail: 'Colossal circus heavyweight (Combat 8) that bulldozes rivals and intimidates predators.',
       });
     }
   }

@@ -19,6 +19,7 @@ import {
   PowerCombatProfile,
 } from './specialBiomeSystems';
 import { getBiomeCombatBonus } from './biomeMechanicsEngine';
+import { getSpringfieldStealthDelta } from './springfieldSystem';
 import {
   getComicArtifactCombatBonus,
   getComicMatchupBonus,
@@ -848,9 +849,12 @@ export function getEffectiveStealthProbability(
   }
   const secretIdStealthBonus = sneaker.secretIdentityStatus === 'protected' ? 0.12 : 0;
   const stalkerBonus = sneaker.evolvingTraits?.includes('arena_stalker') ? 0.18 : 0;
+  const springfieldSneakDelta = getSpringfieldStealthDelta(sneaker);
+  const springfieldObserverBonus = observer.biomeState?.mutation === 'three_eyes' ? 0.18 : 0;
   const observerInstinctPenalty =
     (observer.evolvingTraits?.includes('survivors_instinct') ? 0.12 : 0) +
-    (observer.evolvingTraits?.includes('arena_stalker') ? 0.08 : 0);
+    (observer.evolvingTraits?.includes('arena_stalker') ? 0.08 : 0) +
+    springfieldObserverBonus;
   const base = Math.max(
     0,
     Math.min(
@@ -858,7 +862,8 @@ export function getEffectiveStealthProbability(
       getStealthProbability(sneaker.dex, observer.int) +
         activeArenaStealthBonus +
         secretIdStealthBonus +
-        stalkerBonus -
+        stalkerBonus +
+        springfieldSneakDelta -
         observerInstinctPenalty
     )
   );

@@ -86,6 +86,15 @@ import {
   processMortalKombatPhaseMechanics,
   tryMortalKombatPreventDeath,
 } from './mortalKombatSystem';
+import {
+  getSpringfieldCombatBonus,
+  getSpringfieldMapOverlay,
+  getSpringfieldTributeTags,
+  handleSpringfieldKillRewards,
+  hasSpringfieldRadProtection,
+  initSpringfieldState,
+  processSpringfieldPhaseMechanics,
+} from './springfieldSystem';
 
 const OUTER_LOCATIONS: LocationId[] = ['forest', 'field', 'lake'];
 const ALL_LOCATIONS: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
@@ -229,8 +238,7 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if (bs.isFloodInfected) tags.push('Flood Form');
   if (bs.isRedPillAwakened) tags.push('Red Pill');
   if (bs.possessedByAgent) tags.push('Agent Smith');
-  if (bs.mutation === 'three_eyes') tags.push('3-Eyed');
-  if (bs.mutation === 'glowing_skin') tags.push('Radioactive');
+  tags.push(...getSpringfieldTributeTags(t));
   tags.push(...getShrekTributeTags(t));
   tags.push(...getMortalKombatTributeTags(t));
   if (bs.isCyberpsycho) tags.push('Cyberpsycho');
@@ -597,6 +605,11 @@ export function initBiomeMechanics(
     initMortalKombatState(state, rng);
   }
 
+  // 7c. The Simpsons: Springfield: Sector 7G Meltdown, Sideshow Bob & Unique Relics
+  if (biomeId === 'springfield') {
+    initSpringfieldState(state, rng);
+  }
+
   // 8. Giant's House: Giant begins patrolling
   if (biomeId === 'giant_house') {
     sys.giantLocation = pick(OUTER_LOCATIONS, rng);
@@ -856,8 +869,7 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   if (bs.isFloodInfected) bonus += 2.0;
   if (bs.isRedPillAwakened) bonus += 2.5;
   if (bs.possessedByAgent) bonus += 3.0;
-  if (bs.mutation === 'glowing_skin') bonus += 1.5;
-  if (bs.mutation === 'three_eyes') bonus += 1.0;
+  bonus += getSpringfieldCombatBonus(t);
   bonus += getShrekCombatBonus(t, null);
   bonus += getMortalKombatCombatBonus(t, null, isNight);
   if (bs.cyberware && bs.cyberware.length > 0) bonus += Math.min(3.5, bs.cyberware.length * 1.2);
@@ -1094,6 +1106,37 @@ export function tryBiomePreventDeath(
   ) {
     refreshTributeBiomeTags(victim);
     return true;
+  }
+
+  // The Simpsons: Springfield: Hazmat/Radioactive Suit shields radiation & meltdown; Blinky Gills shield lake sludge
+  if (state.config.arenaThemeId === 'springfield') {
+    if (
+      hasSpringfieldRadProtection(victim) &&
+      /radiation|sector 7g|meltdown|plutonium|fallout|sludge/i.test(lowerCause) &&
+      rng() < 0.82
+    ) {
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text: `HAZMAT SHIELDING! ${victim.name}’s ${ARMORS[victim.armorId!]?.name ?? 'Springfield Nuclear Hazmat Suit'} seals out the lethal radiation (${cause}), keeping ${victim.name} alive!`,
+        involvedIds: [victim.id],
+      });
+      return true;
+    }
+    if (
+      bs.mutation === 'blinky_gills' &&
+      /sludge|lake|flood|wave|drown|water/i.test(lowerCause) &&
+      rng() < 0.85
+    ) {
+      const vPoss = victim.pronouns === 'he/him' ? 'his' : victim.pronouns === 'she/her' ? 'her' : 'their';
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        text: `BLINKY GILLS SAVE! Flaring ${vPoss} mutated Blinky gills, ${victim.name} swims straight through the lethal surge (${cause}) unharmed!`,
+        involvedIds: [victim.id],
+      });
+      return true;
+    }
   }
 
   // Machine Wasteland: Hidden Terminator endoskeleton shrugs off first fatal non-heavy hit and exposes itself!
@@ -1645,6 +1688,12 @@ export function handleBiomeDeathHook(
     if (killer && killer.alive) refreshTributeBiomeTags(killer);
   }
 
+  // 7d. The Simpsons: Springfield: Burns Bribe payout, Jebediah Head & Krusty Doll transfer
+  if (biomeId === 'springfield' && killer && killer.alive) {
+    handleSpringfieldKillRewards(state, killer, victim, logs, makeEntryId);
+    refreshTributeBiomeTags(killer);
+  }
+
   // 8. Star Trek: Borg assimilation if killed by Borg
   if (
     biomeId === 'star_trek_enterprise' &&
@@ -1930,34 +1979,71 @@ export function processBiomePhaseEffects(
     );
   }
 
-  // --- 7. SPRINGFIELD: Nuclear Meltdown Mutations & Krusty/Duff Morale ---
+  // --- 7. SPRINGFIELD: Sector 7G Meltdown, Sideshow Bob, Landmarks, Mutations & Treehouse of Horror ---
   if (biomeId === 'springfield') {
-    const unmutated = living.filter((t) => !t.biomeState?.mutation);
-    if (unmutated.length > 0 && rng() < 0.45) {
-      const t = pick(unmutated, rng);
-      const mut = rng() < 0.5 ? 'three_eyes' : 'glowing_skin';
-      ensureTributeBiome(t).mutation = mut;
-      logs.push({
-        id: makeEntryId(),
-        category: 'hazard',
-        text:
-          mut === 'three_eyes'
-            ? `A Sector 7G coolant leak hits ${t.name} — sprouting a third Blinky-style eye that spots ambushes before they happen!`
-            : `Radioactive runoff from the Springfield Nuclear Plant drenches ${t.name}, giving ${t.name} glowing green skin (terrible stealth, toxic melee strikes)!`,
-        involvedIds: [t.id],
-      });
-    }
-    if (rng() < 0.45) {
-      const lucky = pick(living, rng);
-      addSanity(lucky, 20);
-      lucky.hunger = 0;
-      logs.push({
-        id: makeEntryId(),
-        category: 'supply',
-        text: `${lucky.name} raids a pristine stash of Lard Lad pink-frosted donuts and cold Duff cans, restoring full morale and energy!`,
-        involvedIds: [lucky.id],
-      });
-    }
+    processSpringfieldPhaseMechanics(
+      state,
+      isNight ? 'night' : 'day',
+      logs,
+      rng,
+      makeEntryId,
+      {
+        inflictWound: (t, woundType, causeDesc, isBlunt) => {
+          if (!t.alive) return;
+          t.criticalInjuries.push({
+            id: makeEntryId(),
+            kind: 'wound',
+            woundType,
+            isBlunt: Boolean(isBlunt),
+            bodyPart: rng() < 0.5 ? 'left arm' : 'stomach',
+            daysRemaining: 3,
+            causedByName: causeDesc,
+          });
+        },
+        inflictPoison: (t, causeDesc) => {
+          if (!t.alive || t.criticalInjuries.some((ci) => ci.kind === 'poison')) return;
+          t.criticalInjuries.push({
+            id: makeEntryId(),
+            kind: 'poison',
+            daysRemaining: 2,
+            causedByName: causeDesc,
+            poisonStatPenalties: ['str', 'dex'],
+          });
+        },
+        inflictIllness: (t, subtype, causeDesc) => {
+          if (!t.alive || t.criticalInjuries.some((ci) => ci.kind === 'illness')) return;
+          t.criticalInjuries.push({
+            id: makeEntryId(),
+            kind: 'illness',
+            illnessSubtype: subtype,
+            daysRemaining: 2,
+            causedByName: causeDesc,
+          });
+        },
+        addSanityLoss: (t, pts) => {
+          addInsanity(t, pts * 15);
+        },
+        recordGood: (t) => {
+          t.spotlightPopularityBonus = (t.spotlightPopularityBonus ?? 0) + 4;
+        },
+        recordBad: (t) => {
+          t.vendettaPopularityBonus = (t.vendettaPopularityBonus ?? 0) + 2;
+        },
+        giveFood: (t, lbs) => {
+          const totalFood = (t.treatedFood ?? 0) + (t.untreatedFood ?? 0);
+          const room = Math.max(0, 15 - totalFood);
+          t.treatedFood = (t.treatedFood ?? 0) + Math.min(lbs, room);
+          t.hunger = Math.max(0, (t.hunger ?? 0) - 1);
+        },
+        giveWater: (t, gallons) => {
+          const totalWater = (t.treatedWater ?? 0) + (t.untreatedWater ?? 0);
+          const room = Math.max(0, 2.0 - totalWater);
+          t.treatedWater = Math.round(((t.treatedWater ?? 0) + Math.min(gallons, room)) * 10) / 10;
+          t.thirst = Math.max(0, (t.thirst ?? 0) - 1);
+        },
+      }
+    );
+    for (const t of living) refreshTributeBiomeTags(t);
   }
 
   // --- 8. SHREK'S SWAMP: Ogre Rage, Fairy Godmother Potions, Rumpel Contracts, Farquaad Bounties & Sidekicks ---
@@ -9724,6 +9810,10 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
 
   if (biomeId === 'mortal_kombat_outworld') {
     return getMortalKombatMapOverlay(state) ?? undefined;
+  }
+
+  if (biomeId === 'springfield') {
+    return getSpringfieldMapOverlay(state) ?? undefined;
   }
 
   if (!bannerTitle && entities.length === 0 && Object.keys(sectorOverlays).length === 0) {

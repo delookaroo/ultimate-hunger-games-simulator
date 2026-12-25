@@ -1138,6 +1138,68 @@ function getBiomeCompanionTemplate(
       biomeNames: ['Bi-Han', 'Saibot', 'Cinderwing', 'Ash-Beak', 'Noob', 'Raven-Pit'],
     };
   }
+  if (id === 'springfield') {
+    const r = Math.random();
+    if (r < 0.24) {
+      return {
+        species: 'lanky Springfield greyhound',
+        needsFood: true,
+        baseCombatScore: 3,
+        huntingBonus: 0.30,
+        attackStyle: 'bite',
+        biomeNames: ["Santa's Little Helper", 'Santos L. Halper', 'Laddie', 'Evergreen Hound'],
+      };
+    }
+    if (r < 0.46) {
+      return {
+        species: 'scrappy Evergreen Terrace alley cat',
+        needsFood: true,
+        baseCombatScore: 2,
+        huntingBonus: 0.30,
+        attackStyle: 'claw',
+        biomeNames: ['Snowball II', 'Snowball V', 'Coltrane', 'Scratchy Jr.'],
+      };
+    }
+    if (r < 0.66) {
+      return {
+        species: 'cape-wearing Springfield pig',
+        needsFood: true,
+        baseCombatScore: 3,
+        huntingBonus: 0.28,
+        attackStyle: 'tusk',
+        biomeNames: ['Spider-Pig', 'Plopper', 'Harry Plopper', 'Truffle-Snout'],
+      };
+    }
+    if (r < 0.80) {
+      return {
+        species: 'clever helper monkey',
+        needsFood: true,
+        baseCombatScore: 2,
+        huntingBonus: 0.30,
+        attackStyle: 'claw',
+        biomeNames: ['Mojo', 'Mr. Teeny', 'Bobo-Chimp', 'Krusty-Chimp'],
+      };
+    }
+    if (r < 0.92) {
+      return {
+        species: 'reprogrammed Itchy-Bot',
+        needsFood: false,
+        isMechanical: true,
+        baseCombatScore: 5,
+        huntingBonus: 0.24,
+        attackStyle: 'laser',
+        biomeNames: ['Itchy-Bot 9000', 'Scratchy-Unit', 'Frink-Tron', 'Bort-Droid'],
+      };
+    }
+    return {
+      species: 'stomping Springfield circus elephant',
+      needsFood: true,
+      baseCombatScore: 8,
+      huntingBonus: 0.26,
+      attackStyle: 'tusk',
+      biomeNames: ['Stampy', 'KBBL-Tusk', 'Big-Stomp', 'Trunk-Crusher'],
+    };
+  }
   if (id === 'batman_gotham') {
     const r = Math.random();
     if (r < 0.44) {

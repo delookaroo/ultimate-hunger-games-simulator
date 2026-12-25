@@ -171,12 +171,15 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   springfield: {
-    systemTitle: 'Sector 7G Radiation Mutations',
+    systemTitle: 'Sector 7G Meltdown, Sideshow Bob, Town Landmarks & Treehouse of Horror',
     summary:
-      'Leaking nuclear waste from Springfield Power Plant mutates tributes who linger near the cooling towers and Lake Springfield.',
+      'Homer’s overheating Sector 7G console drives radioactive fallout while Sideshow Bob lays rake-traps, tributes raid iconic Springfield stops, and rare Treehouse of Horror night twists strike.',
     mechanics: [
-      'Tributes can develop Three Eyes (+1.0 combat perception bonus) or Radioactive Glowing Skin (+1.5 combat bonus) from Sector 7G exposure.',
-      'Nuclear fallout hazards and eccentric Springfield events keep encounters unpredictable.',
+      'Sector 7G Meltdown Meter (0–100%) climbs each phase; tributes at the Nuclear Power Plant can hit Emergency Vent (lowering risk for sponsor funds & a good deed) or Sabotage Sector 7G. Reaching 100% triggers a Fallout Surge across the Plant and Lake (Nuclear Hazmat Suits shield wearers!).',
+      'Four Location-Tied Mutations: Three Eyes (anti-ambush & +1.0 combat), Radioactive Glow (-stealth, toxic melee strikes, +1.5 combat), Blinky Gills (Lake Springfield sludge/water immunity), and Tomacco Frenzy (+2.2 aggressive surge with morale drain).',
+      'Sideshow Bob stalks Springfield planting garden-rake traps (comedic head-bonk stun & morale drop) and marking high-INT or good tributes with a Vendetta (+ambush risk) until outsmarted or driven off.',
+      'Iconic Springfield Stops: Moe’s Tavern (Flaming Moe elixir & bar brawls), Kwik-E-Mart (All-Syrup Super Squishees vs. risky expired roller-grill hot dogs), Flanders’ Bomb Shelter (kindness heal vs. ration raid), Mr. Burns & Smithers’ bribes/hounds, Springfield Gorge daredevil skateboard jumps, and Professor Frink’s unstable gadgets.',
+      'Unique Relics & Night Twists: Stealing Jebediah Springfield’s Bronze Head grants huge sponsor appeal while drawing rival mobs; the Cursed Krusty Doll ("Evil" switch) drains sanity until flipped to "Good" or planted on a rival; rare Treehouse of Horror nights unleash Kang & Kodos UFO scans and Devil Flanders’ Donut Deals.',
     ],
   },
   shreks_swamp: {

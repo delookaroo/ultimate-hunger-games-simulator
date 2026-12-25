@@ -512,8 +512,20 @@ import northPoleFinNutcrackerLegionImg from '../../assets/images/np_nutcracker_l
 import northPoleFinSnowglobeDomeImg from '../../assets/images/np_snowglobe_dome_1798188304014.jpg';
 import northPoleFinSnowOwlFlockImg from '../../assets/images/np_snow_owl_flock_1798188307006.jpg';
 
-// Biome #35: Cursed Harvest Fairground (1 / 14 — Locations 1/4, Events 0/6, Finals 0/4)
+// Biome #35: Cursed Harvest Fairground (13 / 14 — Locations 4/4, Events 6/6, Finals 3/4)
 import fairgroundMidwayImg from '../../assets/images/fairground_midway_1798188307451.jpg';
+import fairgroundCornmazeImg from '../../assets/images/fairground_cornmaze_1798217547772.jpg';
+import fairgroundPatchImg from '../../assets/images/fairground_patch_1798217547563.jpg';
+import fairgroundMirrorPondImg from '../../assets/images/fairground_mirror_pond_1798217546923.jpg';
+import fairgroundEvInfernoImg from '../../assets/images/fairground_ev_inferno_1798217549041.jpg';
+import fairgroundEvScarecrowsImg from '../../assets/images/fairground_ev_scarecrows_1798217548516.jpg';
+import fairgroundEvPumpkinsImg from '../../assets/images/fairground_ev_pumpkins_1798217547557.jpg';
+import fairgroundEvBigtopCollapseImg from '../../assets/images/fairground_ev_bigtop_collapse_1798217836186.jpg';
+import fairgroundEvPhantomFogImg from '../../assets/images/fairground_ev_phantom_fog_1798217835180.jpg';
+import fairgroundEvTunnelFloodImg from '../../assets/images/fairground_ev_tunnel_flood_1798217837332.jpg';
+import fairgroundFinMidwayInfernoImg from '../../assets/images/fairground_fin_midway_inferno_1798217836465.jpg';
+import fairgroundFinClownAutomataImg from '../../assets/images/fairground_fin_clown_automata_1798217838100.jpg';
+import fairgroundFinMurderCrowsImg from '../../assets/images/fairground_fin_murder_crows_1798217839091.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -1034,6 +1046,18 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_north_pole_fin_snowglobe_dome: { src: northPoleFinSnowglobeDomeImg },
   mb_north_pole_fin_snow_owl_flock: { src: northPoleFinSnowOwlFlockImg },
 
-  // Cursed Harvest Fairground — Locations (1/4), Events (0/6), Finals (0/4)
+  // Cursed Harvest Fairground — Locations (4/4), Events (6/6), Finals (3/4)
   mb_cursed_fairground_midway: { src: fairgroundMidwayImg, nightVeilClass: 'bg-[#12081B]/48' },
+  mb_cursed_fairground_cornmaze: { src: fairgroundCornmazeImg, nightVeilClass: 'bg-[#12081B]/52' },
+  mb_cursed_fairground_patch: { src: fairgroundPatchImg, nightVeilClass: 'bg-[#12081B]/50' },
+  mb_cursed_fairground_mirror_pond: { src: fairgroundMirrorPondImg, nightVeilClass: 'bg-[#0C0818]/52' },
+  mb_cursed_fairground_ev_cornmaze_inferno: { src: fairgroundEvInfernoImg },
+  mb_cursed_fairground_ev_scarecrow_ambush: { src: fairgroundEvScarecrowsImg },
+  mb_cursed_fairground_ev_pumpkin_burst: { src: fairgroundEvPumpkinsImg },
+  mb_cursed_fairground_ev_bigtop_collapse: { src: fairgroundEvBigtopCollapseImg },
+  mb_cursed_fairground_ev_phantom_fog: { src: fairgroundEvPhantomFogImg },
+  mb_cursed_fairground_ev_tunnel_flood: { src: fairgroundEvTunnelFloodImg },
+  mb_cursed_fairground_fin_midway_inferno: { src: fairgroundFinMidwayInfernoImg },
+  mb_cursed_fairground_fin_clown_automata: { src: fairgroundFinClownAutomataImg },
+  mb_cursed_fairground_fin_murder_crows: { src: fairgroundFinMurderCrowsImg },
 };

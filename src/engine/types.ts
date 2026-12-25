@@ -1049,7 +1049,16 @@ export interface BiomeTributeState {
   isRedPillAwakened?: boolean;
   possessedByAgent?: boolean;
   // Springfield
-  mutation?: 'three_eyes' | 'glowing_skin';
+  mutation?: 'three_eyes' | 'glowing_skin' | 'blinky_gills' | 'tomacco_frenzy';
+  springfieldTomaccoPhases?: number;
+  springfieldFlamingMoePhases?: number;
+  springfieldSquisheePhases?: number;
+  springfieldFrinkGadget?: 'auto_dialer' | 'hover_scooter' | 'cursed_frogurt' | null;
+  springfieldSideshowBobVendetta?: boolean;
+  springfieldHasJebediahHead?: boolean;
+  springfieldKrustyDollMode?: 'evil' | 'good' | null;
+  springfieldBurnsBribeTargetId?: string | null;
+  springfieldRakeStunPhases?: number;
   // Shrek's Swamp
   sidekick?: 'Donkey' | 'Puss in Boots' | 'Gingy' | 'Big Bad Wolf' | 'Three Blind Mice' | 'Dronkey Pup';
   shrekHappilyEverAfterPhases?: number;
@@ -1491,6 +1500,17 @@ export interface ArenaBiomeSystemState {
   hadesBargainClaimed?: boolean;
   // Wonderland Queen bounty
   queenBountyTargetId?: string | null;
+  // Springfield: Sector 7G Meltdown, Sideshow Bob, Unique Relics & Landmarks
+  springfieldMeltdownPct?: number; // 0..100 Sector 7G console heat
+  springfieldMeltdownSurges?: number;
+  springfieldSideshowBobLoc?: LocationId | null;
+  springfieldSideshowBobTargetId?: string | null;
+  springfieldRakeTrappedLocs?: LocationId[];
+  springfieldJebediahStolen?: boolean;
+  springfieldJebediahHolderId?: string | null;
+  springfieldKrustyDollSpawned?: boolean;
+  springfieldKrustyDollHolderId?: string | null;
+  springfieldTreehouseNightCount?: number;
   // Mortal Kombat: Outworld tournament, modifiers, relics & roaming Sub-Boss
   mkDuelCount?: number;
   mkActiveLuckModifier?: 'none' | 'blood_rain' | 'ice_floor' | 'double_damage' | 'vampire_kombat' | 'exploding_corpses';
