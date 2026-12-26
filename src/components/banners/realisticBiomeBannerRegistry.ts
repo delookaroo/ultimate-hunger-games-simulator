@@ -617,6 +617,16 @@ import madmaxResNoVictorImg from '../../assets/images/madmax_res_no_victor_17982
 import shrekResSwampKingImg from '../../assets/images/fairy_swamp_crown_1798271249379.jpg';
 import shrekResNoVictorImg from '../../assets/images/moonlit_swamp_outhouse_1798271250117.jpg';
 
+// Fallout: Capital Wasteland — Unique Results Banners (4/4 COMPLETE)
+import falloutResVaultVictorImg from '../../assets/images/fallout_vault_victory_1798271724024.jpg';
+import falloutResGhoulVictorImg from '../../assets/images/fallout_ghoul_victory_1798271725521.jpg';
+import falloutResCoVictorsImg from '../../assets/images/fallout_duo_victory_1798271726207.jpg';
+import falloutResNoVictorImg from '../../assets/images/fallout_rad_wasteland_1798271726777.jpg';
+
+// Monster-Tamer Wilderness — Unique Results Banners (2/4)
+import tamerResHallOfFameImg from '../../assets/images/tamer_arena_champion_1798271729610.jpg';
+import tamerResLegendaryMasterImg from '../../assets/images/tamer_legendary_summit_1798271727707.jpg';
+
 export interface RealisticBannerEntry {
   src: string;
   /** Optional dark veil applied during Night phases (used for location banners, omitted for events) */
@@ -1240,4 +1250,14 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   // Shrek's Fairytale Swamp — Unique Results Banners (2/2 COMPLETE)
   shrek_res_swamp_king: { src: shrekResSwampKingImg },
   shrek_res_no_victor: { src: shrekResNoVictorImg },
+
+  // Fallout: Capital Wasteland — Unique Results Banners (4/4 COMPLETE)
+  fallout_res_vault_victor: { src: falloutResVaultVictorImg },
+  fallout_res_ghoul_victor: { src: falloutResGhoulVictorImg },
+  fallout_res_co_victors: { src: falloutResCoVictorsImg },
+  fallout_res_no_victor: { src: falloutResNoVictorImg },
+
+  // Monster-Tamer Wilderness — Unique Results Banners (2/4)
+  tamer_res_hall_of_fame: { src: tamerResHallOfFameImg },
+  tamer_res_legendary_master: { src: tamerResLegendaryMasterImg },
 };
