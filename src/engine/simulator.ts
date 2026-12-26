@@ -7730,7 +7730,10 @@ export function advanceSimulation(prevState: EngineState): {
             };
           }
           const isHero = vTribs.some(
-            (t) => t.weaponId === 'zelda_master_sword' || Boolean(t.biomeState?.championBlessing)
+            (t) =>
+              t.weaponId === 'zelda_master_sword' ||
+              (Boolean(t.biomeState?.championBlessing) &&
+                ((t.biomeState?.heartContainers ?? 0) >= 2 || t.kills >= 3))
           );
           if (isHero) {
             return {
@@ -9942,7 +9945,11 @@ export function advanceSimulation(prevState: EngineState): {
     nightWeatherEventBase <= 0
       ? 0
       : Math.min(1, nightWeatherEventBase * 0.5 * nightTheme.weatherMultipliers.fog);
-  const bloodMoonProb = Math.max(0, Math.min(1, (state.config.bloodMoonChance ?? 1) / 100));
+  const baseBloodMoonProb = Math.max(0, Math.min(1, (state.config.bloodMoonChance ?? 1) / 100));
+  const bloodMoonProb =
+    nightTheme.id === 'zelda_hyrule' && baseBloodMoonProb > 0
+      ? Math.max(baseBloodMoonProb, 0.24)
+      : baseBloodMoonProb;
 
   const forcedNightWeathers: GamemakerForcedWeather[] =
     state.gamemakerOverrides?.forceWeathers && state.gamemakerOverrides.forceWeathers.length > 0

@@ -5973,6 +5973,7 @@ export function processBiomePhaseEffects(
       state,
       living,
       isNight,
+      isBloodMoon,
       logs,
       rng,
       makeEntryId,

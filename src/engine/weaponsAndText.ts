@@ -21,6 +21,7 @@ import {
 import { getBiomeCombatBonus } from './biomeMechanicsEngine';
 import { getSpringfieldStealthDelta } from './springfieldSystem';
 import { getMatrixStealthDelta } from './matrixSystem';
+import { getHyruleStealthDelta } from './hyruleSystem';
 import {
   getComicArtifactCombatBonus,
   getComicMatchupBonus,
@@ -852,6 +853,7 @@ export function getEffectiveStealthProbability(
   const stalkerBonus = sneaker.evolvingTraits?.includes('arena_stalker') ? 0.18 : 0;
   const springfieldSneakDelta = getSpringfieldStealthDelta(sneaker);
   const matrixSneakDelta = getMatrixStealthDelta(sneaker);
+  const hyruleSneakDelta = getHyruleStealthDelta(sneaker);
   const springfieldObserverBonus = observer.biomeState?.mutation === 'three_eyes' ? 0.18 : 0;
   const matrixObserverBonus =
     (observer.biomeState?.matrixOracleForesightPhases ?? 0) > 0 || observer.biomeState?.matrixIsTheOne
@@ -871,7 +873,8 @@ export function getEffectiveStealthProbability(
         secretIdStealthBonus +
         stalkerBonus +
         springfieldSneakDelta +
-        matrixSneakDelta -
+        matrixSneakDelta +
+        hyruleSneakDelta -
         observerInstinctPenalty
     )
   );

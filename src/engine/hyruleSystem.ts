@@ -5,6 +5,7 @@ import {
   LocationId,
   LogEntry,
   TributeState,
+  WEAPONS,
 } from './types';
 import { getArenaTheme } from './arenaThemes';
 
@@ -124,7 +125,7 @@ export function getHyruleCombatBonus(t: TributeState): number {
 }
 
 export function getHyruleStealthDelta(t: TributeState): number {
-  if (t.armorId === 'zelda_sheikah_stealth') return 2;
+  if (t.armorId === 'zelda_sheikah_stealth') return 0.22;
   return 0;
 }
 
@@ -270,10 +271,51 @@ export function runHyrulePreCombatCheck(
     }
   }
 
-  // 5. Sheikah Slate Runes (Stasis+, Remote Bombs, Magnesis)
+  // 5. Elemental Blade Signatures (Thunderblade, Frostblade, Flameblade + Weather Synergy)
+  for (const [wielder, foe] of order) {
+    if (!wielder.alive || !foe.alive) continue;
+    if (wielder.weaponId === 'zelda_thunderblade') {
+      const wetOrStorm = Boolean(state.isThunderstormPhase) || wielder.location === 'lake';
+      const metalTarget = METAL_WEAPON_IDS.has(foe.weaponId);
+      const shockOdds = wetOrStorm || metalTarget ? 0.52 : 0.28;
+      if (rng() < shockOdds) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          text: `THUNDERBLADE SURGE! ${wielder.name}’s golden Thunderblade arcs blinding lightning through ${foe.name} in ${locLabel(state, wielder.location)}${wetOrStorm ? ', amplified violently by the storm-slick water' : metalTarget ? ', surging straight into their metal weapon' : ''}!`,
+          involvedIds: [wielder.id, foe.id],
+        });
+        injureCb(foe, 'Thunderblade lightning shock');
+        break;
+      }
+    } else if (wielder.weaponId === 'zelda_frostblade' && rng() < 0.34) {
+      logs.push({
+        id: makeEntryId(),
+        category: 'combat',
+        text: `FROSTBLADE SHATTER! ${wielder.name} slashes with a sapphire Frostblade in ${locLabel(state, wielder.location)}, encasing ${foe.name}’s guard in jagged ice before shattering it cleanly!`,
+        involvedIds: [wielder.id, foe.id],
+      });
+      injureCb(foe, 'Frostblade flash-freeze shatter');
+      break;
+    } else if (wielder.weaponId === 'zelda_flameblade' && rng() < 0.34) {
+      const wbs = ensureBiome(wielder);
+      const burnedGloom = Boolean(wbs.hyruleGloom);
+      wbs.hyruleGloom = false;
+      logs.push({
+        id: makeEntryId(),
+        category: 'combat',
+        text: `FLAMEBLADE INFERNO! ${wielder.name} sweeps a blazing Flameblade through ${locLabel(state, wielder.location)}, scorching ${foe.name} with Din’s fire${burnedGloom ? ' and burning away their Calamity Gloom' : ''}!`,
+        involvedIds: [wielder.id, foe.id],
+      });
+      injureCb(foe, 'Flameblade fire arc');
+      break;
+    }
+  }
+
+  // 6. Sheikah Slate Runes (Stasis+, Remote Bombs, Upgraded Magnesis)
   for (const [user, foe] of order) {
     const ubs = ensureBiome(user);
-    if (user.alive && foe.alive && ubs.hyruleRune && rng() < 0.30) {
+    if (user.alive && foe.alive && ubs.hyruleRune && rng() < 0.32) {
       if (ubs.hyruleRune === 'Stasis+') {
         logs.push({
           id: makeEntryId(),
@@ -290,15 +332,42 @@ export function runHyrulePreCombatCheck(
           involvedIds: [user.id, foe.id],
         });
         injureCb(foe, 'Sheikah Remote Bomb blast');
-      } else if (ubs.hyruleRune === 'Magnesis' && METAL_WEAPON_IDS.has(foe.weaponId)) {
-        const droppedId = foe.weaponId;
-        foe.weaponId = 'zelda_boko_club';
-        logs.push({
-          id: makeEntryId(),
-          category: 'combat',
-          text: `SHEIKAH SLATE [MAGNESIS]: ${user.name} locks onto ${foe.name}’s metallic gear (${droppedId.replace('zelda_', '').replace(/_/g, ' ')}) with crackling magnetic beams, wrenching it clean out of their grip!`,
-          involvedIds: [user.id, foe.id],
-        });
+      } else if (ubs.hyruleRune === 'Magnesis') {
+        if (METAL_WEAPON_IDS.has(foe.weaponId)) {
+          const droppedId = foe.weaponId;
+          const droppedDef = WEAPONS[droppedId];
+          const userDef = WEAPONS[user.weaponId];
+          foe.weaponId = 'zelda_boko_club';
+          const canUpgrade =
+            user.weaponId !== 'zelda_master_sword' &&
+            droppedDef &&
+            (!userDef || droppedDef.tier > userDef.tier);
+          if (canUpgrade) {
+            user.weaponId = droppedId;
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              text: `SHEIKAH SLATE [MAGNESIS]: ${user.name} locks onto ${foe.name}’s ${droppedDef.name} with crackling crimson magnetism, yanking it straight into their own hands!`,
+              involvedIds: [user.id, foe.id],
+            });
+          } else {
+            logs.push({
+              id: makeEntryId(),
+              category: 'combat',
+              text: `SHEIKAH SLATE [MAGNESIS]: ${user.name} wrenches ${foe.name}’s ${droppedDef?.name ?? 'metal weapon'} free with magnetic beams and whips it straight back into ${foe.name}!`,
+              involvedIds: [user.id, foe.id],
+            });
+            injureCb(foe, 'Magnesis weapon rebound');
+          }
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            text: `SHEIKAH SLATE [MAGNESIS]: Spotting a half-buried iron Sheikah chest in ${locLabel(state, user.location)}, ${user.name} hoists it magnetically and slams it straight into ${foe.name}!`,
+            involvedIds: [user.id, foe.id],
+          });
+          injureCb(foe, 'Magnesis iron chest slam');
+        }
       }
       break;
     }
@@ -375,9 +444,9 @@ export function tryHyruleDeathSave(
     return true;
   }
 
-  // 4. Extra Heart Container shatter (Gloom locks 1 effective Heart Container!)
+  // 4. Extra Heart Container shatter (Gloom locks 1 effective Heart Container; tuned to 38% to prevent 20-day stalls)
   const effectiveHearts = Math.max(0, (dbs.heartContainers ?? 0) - (dbs.hyruleGloom ? 1 : 0));
-  if (effectiveHearts > 0 && rng() < 0.62) {
+  if (effectiveHearts > 0 && rng() < 0.38) {
     dbs.heartContainers = Math.max(0, (dbs.heartContainers ?? 1) - 1);
     refreshTagsCb(defender);
     logs.push({
@@ -410,12 +479,12 @@ export function onHyruleCombatKill(
   wbs.hyruleRupees = (wbs.hyruleRupees ?? 0) + gainedRupees;
   const salvaged: string[] = [`${gainedRupees} Rupees`];
 
-  if ((lbs?.hyruleAncientArrows ?? 0) > 0) {
+  if ((lbs?.hyruleAncientArrows ?? 0) > 0 && (wbs.hyruleAncientArrows ?? 0) < 2) {
     wbs.hyruleAncientArrows = (wbs.hyruleAncientArrows ?? 0) + 1;
     salvaged.push('an Ancient Arrow');
   }
-  if ((lbs?.hyruleFairies ?? 0) > 0) {
-    wbs.hyruleFairies = (wbs.hyruleFairies ?? 0) + 1;
+  if ((lbs?.hyruleFairies ?? 0) > 0 && (wbs.hyruleFairies ?? 0) < 1) {
+    wbs.hyruleFairies = 1;
     salvaged.push('a Fairy-in-a-Bottle');
   }
 
@@ -452,6 +521,7 @@ export function runHyrulePhase(
   state: EngineState,
   living: TributeState[],
   isNight: boolean,
+  isBloodMoon: boolean,
   logs: LogEntry[],
   rng: () => number,
   makeEntryId: () => string,
@@ -486,8 +556,8 @@ export function runHyrulePhase(
     }
   }
 
-  // 1. REAL BLOOD MOON MECHANICS (Night trigger respawns bosses & boosts cooking!)
-  if (isNight && rng() < 0.34) {
+  // 1. REAL BLOOD MOON MECHANICS (Synced directly to core state.isBloodMoon weather!)
+  if (isNight && isBloodMoon) {
     sys.hyruleBloodMoonCount = (sys.hyruleBloodMoonCount ?? 0) + 1;
     sys.hyruleBloodMoonActive = true;
     const respawned: string[] = [];
@@ -507,7 +577,7 @@ export function runHyrulePhase(
       text: `THE BLOOD MOON RISES ONCE AGAIN (#${sys.hyruleBloodMoonCount}): Crimson ash swirls across Hyrule! ${respawned.length > 0 ? `Slain ${respawned.join(' and ')} materialize anew with glowing red eyes, ` : 'Guardians, Lynels, and Yiga assassins surge with malice, '}while simmering campfires hum with critical Blood Moon cooking magic!`,
       involvedIds: living.slice(0, 6).map((t) => t.id),
     });
-  } else if (!isNight) {
+  } else {
     sys.hyruleBloodMoonActive = false;
   }
 
@@ -584,23 +654,27 @@ export function runHyrulePhase(
     }
   }
 
-  // 4. SHEIKAH SHRINES, CHAMPION BLESSINGS, SLATE RUNES & GODDESS STATUES
-  if (rng() < 0.56) {
+  // 4. SHEIKAH SHRINES, UNIQUE 4 CHAMPION BLESSINGS, SLATE RUNES & GODDESS STATUES
+  if (rng() < 0.46) {
     const seeker = pick(living, rng);
     const bs = ensureBiome(seeker);
+    const activeBlessings = new Set(
+      living.map((t) => t.biomeState?.championBlessing).filter(Boolean)
+    );
+    const availableBlessings = BLESSINGS.filter((b) => !activeBlessings.has(b));
     const roll = rng();
-    if (!bs.championBlessing && roll < 0.36) {
-      const blessing = pick(BLESSINGS, rng);
+    if (!bs.championBlessing && availableBlessings.length > 0 && roll < 0.38) {
+      const blessing = pick(availableBlessings, rng);
       bs.championBlessing = blessing;
       if (blessing === 'Daruk’s Protection') bs.hyruleDarukCharges = 3;
       if (blessing === 'Mipha’s Grace') bs.hyruleMiphaCooldown = 0;
       logs.push({
         id: makeEntryId(),
         category: 'sponsor',
-        text: `SHEIKAH SHRINE CLEARED! ${seeker.name} conquers an ancient trial in ${locLabel(state, seeker.location)} and receives the Champion Blessing: ${blessing}!`,
+        text: `SHEIKAH SHRINE CLEARED! ${seeker.name} conquers an ancient trial in ${locLabel(state, seeker.location)} and claims the unique Champion Blessing: ${blessing}!`,
         involvedIds: [seeker.id],
       });
-    } else if (!bs.hyruleRune && roll < 0.66) {
+    } else if (!bs.hyruleRune && roll < 0.68) {
       bs.hyruleRune = pick(RUNES, rng);
       logs.push({
         id: makeEntryId(),
@@ -609,7 +683,7 @@ export function runHyrulePhase(
         involvedIds: [seeker.id],
       });
     } else {
-      bs.heartContainers = Math.min(4, (bs.heartContainers ?? 0) + 1);
+      bs.heartContainers = Math.min(3, (bs.heartContainers ?? 0) + 1);
       const purged = bs.hyruleGloom;
       bs.hyruleGloom = false;
       logs.push({
@@ -622,12 +696,12 @@ export function runHyrulePhase(
     refreshTagsCb(seeker);
   }
 
-  // 5. GREAT FAIRY FOUNTAINS, HEARTY COOKING & SUNDELION ELIXIRS
-  if (rng() < 0.42) {
+  // 5. GREAT FAIRY FOUNTAINS (cap 1 Fairy), HEARTY COOKING & SUNDELION ELIXIRS
+  if (rng() < 0.38) {
     const camper = pick(living, rng);
     const bs = ensureBiome(camper);
-    if (camper.location === 'lake' && (bs.hyruleFairies ?? 0) < 2 && rng() < 0.45) {
-      bs.hyruleFairies = (bs.hyruleFairies ?? 0) + 1;
+    if (camper.location === 'lake' && (bs.hyruleFairies ?? 0) < 1 && rng() < 0.45) {
+      bs.hyruleFairies = 1;
       logs.push({
         id: makeEntryId(),
         category: 'supply',
@@ -642,7 +716,7 @@ export function runHyrulePhase(
         camper.criticalInjuries.shift();
       }
       if (bloodMoonCrit) {
-        bs.heartContainers = Math.min(4, (bs.heartContainers ?? 0) + 1);
+        bs.heartContainers = Math.min(3, (bs.heartContainers ?? 0) + 1);
       } else {
         camper.treatedFood += 1;
       }
@@ -670,7 +744,7 @@ export function runHyrulePhase(
       finder.treatedFood += 1;
       finder.treatedWater += 1;
       finder.bandages += 1;
-      bs.heartContainers = Math.min(4, (bs.heartContainers ?? 0) + 1);
+      bs.heartContainers = Math.min(3, (bs.heartContainers ?? 0) + 1);
       logs.push({
         id: makeEntryId(),
         category: 'supply',
@@ -688,7 +762,7 @@ export function runHyrulePhase(
     refreshTagsCb(finder);
   }
 
-  // 7. BEEDLE'S WANDERING PACK & RUPEE ECONOMY
+  // 7. BEEDLE'S WANDERING PACK & EXPANDED RUPEE ECONOMY
   const beedleBuyers = living.filter((t) => t.alive && t.location === sys.hyruleBeedleLocation);
   if (beedleBuyers.length > 0 && rng() < 0.45) {
     const buyer = pick(beedleBuyers, rng);
@@ -702,7 +776,22 @@ export function runHyrulePhase(
         text: `BLUPEE SPIRIT-RABBIT! Spotting a glowing blue spirit-rabbit near ${locLabel(state, buyer.location)}, ${buyer.name} startles it into dropping ${foundRupees} shimmering Rupees!`,
         involvedIds: [buyer.id],
       });
-    } else if ((bs.hyruleRupees ?? 0) >= 35 && (bs.hyruleAncientArrows ?? 0) < 2 && rng() < 0.45) {
+    } else if (
+      (bs.hyruleRupees ?? 0) >= 45 &&
+      buyer.armorId !== 'zelda_ancient_armor' &&
+      buyer.armorId !== 'zelda_champion_tunic' &&
+      ARMORS['zelda_ancient_armor'] &&
+      rng() < 0.42
+    ) {
+      bs.hyruleRupees = (bs.hyruleRupees ?? 45) - 45;
+      buyer.armorId = 'zelda_ancient_armor';
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        text: `BEEDLE’S WANDERING PACK: ${buyer.name} counts out 45 Rupees in ${locLabel(state, buyer.location)} and buys a prized Sheikah Ancient Cuirass straight from Beedle’s giant beetle backpack!`,
+        involvedIds: [buyer.id],
+      });
+    } else if ((bs.hyruleRupees ?? 0) >= 35 && (bs.hyruleAncientArrows ?? 0) < 2 && rng() < 0.48) {
       bs.hyruleRupees = (bs.hyruleRupees ?? 35) - 35;
       bs.hyruleAncientArrows = (bs.hyruleAncientArrows ?? 0) + 1;
       logs.push({
@@ -711,21 +800,31 @@ export function runHyrulePhase(
         text: `BEEDLE’S WANDERING PACK: Spotting Beedle’s giant beetle backpack in ${locLabel(state, buyer.location)}, ${buyer.name} trades 35 Rupees for a rare Sheikah Ancient Arrow!`,
         involvedIds: [buyer.id],
       });
-    } else if ((bs.hyruleRupees ?? 0) >= 25 && (bs.hyruleFairies ?? 0) < 2) {
+    } else if ((bs.hyruleRupees ?? 0) >= 25 && (bs.hyruleFairies ?? 0) < 1) {
       bs.hyruleRupees = (bs.hyruleRupees ?? 25) - 25;
-      bs.hyruleFairies = (bs.hyruleFairies ?? 0) + 1;
+      bs.hyruleFairies = 1;
       logs.push({
         id: makeEntryId(),
         category: 'supply',
         text: `BEEDLE’S WANDERING PACK: ${buyer.name} cheerfully haggles with Beedle in ${locLabel(state, buyer.location)}, trading 25 Rupees for a bottled Fountain Fairy!`,
         involvedIds: [buyer.id],
       });
+    } else if ((bs.hyruleRupees ?? 0) >= 20) {
+      bs.hyruleRupees = (bs.hyruleRupees ?? 20) - 20;
+      bs.hyruleMightyBananas = 3;
+      if (buyer.criticalInjuries.length > 0) buyer.criticalInjuries.shift();
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        text: `BEEDLE’S WANDERING PACK: ${buyer.name} swaps 20 Rupees in ${locLabel(state, buyer.location)} for Beedle’s bubbling Mighty Banana Elixir, surging with attack power!`,
+        involvedIds: [buyer.id],
+      });
     }
     refreshTagsCb(buyer);
   }
 
-  // 8. SKY DRAGON SIGHTING (Dinraal / Naydra / Farosh — harvest Dragon Scale!)
-  if (rng() < 0.24) {
+  // 8. DIFFERENTIATED SKY DRAGON SIGHTINGS (Dinraal / Naydra / Farosh!)
+  if (rng() < 0.16) {
     const dragon = pick(SKY_DRAGONS, rng);
     const dLoc = pick(OUTER_LOCATIONS, rng);
     sys.hyruleDragonName = dragon;
@@ -734,13 +833,36 @@ export function runHyrulePhase(
     if (witnesses.length > 0) {
       const shooter = pick(witnesses, rng);
       const bs = ensureBiome(shooter);
-      bs.hyruleDragonScaleBuff = 3;
-      logs.push({
-        id: makeEntryId(),
-        category: 'sponsor',
-        text: `SKY DRAGON ${dragon.toUpperCase()}! Coiling serenely through the clouds over ${locLabel(state, dLoc)}, ${dragon} sheds a luminous Dragon Scale as ${shooter.name}’s arrow grazes its horn — infusing ${shooter.name} with radiant elemental power!`,
-        involvedIds: [shooter.id],
-      });
+      if (dragon === 'Dinraal') {
+        bs.hyruleDragonScaleBuff = 3;
+        bs.hyruleMightyBananas = Math.max(bs.hyruleMightyBananas ?? 0, 2);
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          text: `SKY DRAGON DINRAAL! Coiling in ribbons of ruby flame over ${locLabel(state, dLoc)}, Dinraal sheds a blazing Fire Scale to ${shooter.name}’s arrow — igniting an overwhelming attack surge!`,
+          involvedIds: [shooter.id],
+        });
+      } else if (dragon === 'Naydra') {
+        bs.hyruleDragonScaleBuff = 2;
+        if (shooter.criticalInjuries.length > 0) shooter.criticalInjuries.shift();
+        bs.heartContainers = Math.min(3, (bs.heartContainers ?? 0) + 1);
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          text: `SKY DRAGON NAYDRA! Gliding in crystalline frost mist over ${locLabel(state, dLoc)}, Naydra drops a luminous Ice Scale to ${shooter.name} — sealing wounds and blessing them with +1 Heart Container!`,
+          involvedIds: [shooter.id],
+        });
+      } else {
+        bs.hyruleDragonScaleBuff = 3;
+        bs.hyruleGloom = false;
+        bs.hyruleRupees = (bs.hyruleRupees ?? 0) + 20;
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          text: `SKY DRAGON FAROSH! Crackling with emerald lightning above ${locLabel(state, dLoc)}, Farosh sheds a radiant Volt Scale to ${shooter.name} — purging all Calamity Gloom and charging them with storm energy (+20 Rupees)!`,
+          involvedIds: [shooter.id],
+        });
+      }
       refreshTagsCb(shooter);
     }
   } else {
@@ -748,14 +870,21 @@ export function runHyrulePhase(
     sys.hyruleDragonLocation = null;
   }
 
-  // 9. YIGA CLAN DISGUISED TRAVELER AMBUSH
-  const yigaOdds = sys.hyruleBloodMoonActive ? 0.36 : 0.24;
+  // 9. YIGA CLAN DISGUISED TRAVELER AMBUSH (Sheikah Stealth Suit evasion!)
+  const yigaOdds = sys.hyruleBloodMoonActive ? 0.38 : 0.24;
   if (rng() < yigaOdds) {
     const target = pick(living, rng);
     if (target.alive) {
       const tbs = ensureBiome(target);
       const combatPower = target.str + target.dex + getHyruleCombatBonus(target);
-      if (combatPower >= 5.5 && rng() < 0.58) {
+      if (target.armorId === 'zelda_sheikah_stealth' && rng() < 0.50) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `SHEIKAH STEALTH EVASION! Spotting the telltale banana-scented disguise of a Yiga Clan scout in ${locLabel(state, target.location)}, ${target.name} melts silently into the shadows in their Sheikah Stealth Suit!`,
+          involvedIds: [target.id],
+        });
+      } else if (combatPower >= 5.5 && rng() < 0.58) {
         tbs.hyruleRupees = (tbs.hyruleRupees ?? 0) + 25;
         tbs.hyruleMightyBananas = 2;
         const upgradedWep = target.weaponId !== 'zelda_master_sword' && target.weaponId !== 'zelda_lynel_crusher' && target.weaponId !== 'zelda_ancient_bow' && target.weaponId !== 'zelda_goron_claymore';
@@ -787,8 +916,8 @@ export function runHyrulePhase(
     }
   }
 
-  // 10. ROAMING GUARDIAN STALKER (Piano-cue crimson laser & Perfect Parry!)
-  if (sys.hyruleGuardianAlive && sys.hyruleGuardianLocation && rng() < (sys.hyruleBloodMoonActive ? 0.50 : 0.34)) {
+  // 10. ROAMING GUARDIAN STALKER (Sheikah Stealth evasion, crimson laser & Perfect Parry!)
+  if (sys.hyruleGuardianAlive && sys.hyruleGuardianLocation && rng() < (sys.hyruleBloodMoonActive ? 0.52 : 0.34)) {
     const inSector = living.filter((t) => t.alive && t.location === sys.hyruleGuardianLocation);
     if (inSector.length > 0) {
       const target = pick(inSector, rng);
@@ -799,10 +928,17 @@ export function runHyrulePhase(
         target.weaponId === 'zelda_master_sword' ||
         (tbs.championBlessing === 'Daruk’s Protection' && (tbs.hyruleDarukCharges ?? 0) > 0) ||
         target.dex >= 4;
-      if (canParry && rng() < 0.56) {
+      if (target.armorId === 'zelda_sheikah_stealth' && rng() < 0.45) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          text: `SHEIKAH STEALTH EVASION! As a six-legged Guardian Stalker sweeps its crimson spotlight across ${locLabel(state, target.location)}, ${target.name} slips noiselessly behind ruined stonework in their Sheikah Stealth Suit!`,
+          involvedIds: [target.id],
+        });
+      } else if (canParry && rng() < 0.56) {
         sys.hyruleGuardianAlive = false;
         sys.hyruleGuardianLocation = null;
-        tbs.hyruleAncientArrows = (tbs.hyruleAncientArrows ?? 0) + 1;
+        tbs.hyruleAncientArrows = Math.min(2, (tbs.hyruleAncientArrows ?? 0) + 1);
         tbs.hyruleRupees = (tbs.hyruleRupees ?? 0) + 30;
         if (target.armorId !== 'zelda_champion_tunic' && target.armorId !== 'zelda_ancient_armor' && ARMORS['zelda_ancient_armor']) {
           target.armorId = 'zelda_ancient_armor';
