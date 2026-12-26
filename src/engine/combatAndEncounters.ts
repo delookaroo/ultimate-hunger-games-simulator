@@ -11267,7 +11267,12 @@ export function preRollRandomEncounter(
   state: EngineState,
   party: TributeState[],
   otherPartiesInArea: TributeState[][],
-  campTargetsInArea?: RandomEncounterCampTarget[]
+  campTargetsInArea?: RandomEncounterCampTarget[],
+  rollOptions?: {
+    probMultiplier?: number;
+    excludeKinds?: NonNullable<RandomEncounterPreRoll['kind']>[];
+    hazardBias?: boolean;
+  }
 ): RandomEncounterPreRoll {
   // Check for Gamemaker-queued random encounters targeting any living member of this party
   const queuedList = state.gamemakerOverrides?.queuedEncounters;
@@ -11424,11 +11429,29 @@ export function preRollRandomEncounter(
     }
     // Remaining ~14% falls through to classic supply/camp encounters
   } else {
+    const probMult = rollOptions?.probMultiplier ?? 1;
+    // Clockwork Archipelago Breakout Mode: Gamemakers target the Breakout Crew with escalating hazards!
+    const archStage =
+      state.config.arenaThemeId === 'archipelago' &&
+      (state.config.archipelagoMode ?? 'breakout') === 'breakout' &&
+      !state.biomeSystemState?.archBreakoutSucceeded
+        ? state.biomeSystemState?.archBreakoutStage ?? 0
+        : 0;
+    const isBreakoutParty =
+      archStage > 0 &&
+      party.some(
+        (p) =>
+          Boolean(p.biomeState?.archInBreakoutCrew) ||
+          (state.biomeSystemState?.archBreakoutCrewIds ?? []).includes(p.id)
+      );
+    const breakoutHazardMult = isBreakoutParty ? 1 + archStage * 0.25 : 1;
     const randomEncounterProb = Math.min(
       1,
       (state.config.randomEncounterChance / 100) *
         theme.randomEncounterMultiplier *
-        (state.isBloodMoon ? 4 : 1)
+        (state.isBloodMoon ? 4 : 1) *
+        probMult *
+        breakoutHazardMult
     );
     if (!rollChance(randomEncounterProb)) {
       return { occurred: false, isGood: false };
@@ -11439,11 +11462,32 @@ export function preRollRandomEncounter(
     party.reduce((sum, p) => sum + getKarmaLuckScore(p), 0) / party.length
   );
   const companionEncounterBonus = party.some((p) => hasActiveCompanion(p)) ? 0.16 : 0;
+  const archStageForBias =
+    state.config.arenaThemeId === 'archipelago' &&
+    (state.config.archipelagoMode ?? 'breakout') === 'breakout' &&
+    !state.biomeSystemState?.archBreakoutSucceeded
+      ? state.biomeSystemState?.archBreakoutStage ?? 0
+      : 0;
+  const isBreakoutCrewParty =
+    archStageForBias > 0 &&
+    party.some(
+      (p) =>
+        Boolean(p.biomeState?.archInBreakoutCrew) ||
+        (state.biomeSystemState?.archBreakoutCrewIds ?? []).includes(p.id)
+    );
+  const breakoutGoodPenalty = isBreakoutCrewParty ? archStageForBias * 0.14 : 0;
+  const followUpHazardPenalty = rollOptions?.hazardBias ? 0.35 : 0;
   const goodChance = Math.max(
     0,
-    Math.min(0.9, 0.2 + avgKarmaLuck * 0.15 + companionEncounterBonus)
+    Math.min(
+      0.9,
+      0.2 + avgKarmaLuck * 0.15 + companionEncounterBonus - breakoutGoodPenalty - followUpHazardPenalty
+    )
   );
   const isGood = state.isBloodMoon ? false : rollChance(goodChance);
+  const excludedKindSet = new Set<NonNullable<RandomEncounterPreRoll['kind']>>(
+    rollOptions?.excludeKinds ?? []
+  );
 
   if (isGood) {
     const campCandidatesFromTargets = (campTargetsInArea ?? []).filter((ct) =>
@@ -11463,7 +11507,8 @@ export function preRollRandomEncounter(
       'item_drop',
     ];
     if (hasCampOption) options.push('enemy_camp');
-    const kind = pickRandom(options);
+    const filteredGood = options.filter((k) => k !== undefined && !excludedKindSet.has(k));
+    const kind = pickRandom(filteredGood.length > 0 ? filteredGood : options);
     if (kind === 'enemy_camp' && campTargetsInArea !== undefined) {
       const pickedCamp = pickRandom(campCandidatesFromTargets);
       return {
@@ -11544,6 +11589,24 @@ export function preRollRandomEncounter(
         ];
         if (combinedTrapCandidates.length > 0) options.push('enemy_trap');
         kind = pickRandom(options);
+      }
+    }
+    if (kind !== undefined && excludedKindSet.has(kind)) {
+      const fallbackBadCandidates: NonNullable<RandomEncounterPreRoll['kind']>[] = [
+        'tracker_jackers',
+        'jabber_jays',
+        'poison_berries',
+        'quicksand',
+      ];
+      if (userPredMult > 0) {
+        fallbackBadCandidates.push('snake', 'boar', 'bear');
+      }
+      if (combinedTrapCandidates.length > 0) {
+        fallbackBadCandidates.push('enemy_trap');
+      }
+      const fallbackBad = fallbackBadCandidates.filter((k) => !excludedKindSet.has(k));
+      if (fallbackBad.length > 0) {
+        kind = pickRandom(fallbackBad);
       }
     }
     return {
@@ -16827,11 +16890,13 @@ export function resolveTributeEncounterForParty(
   options: TributeEncounterStepOptions = {}
 ): {
   ranIntoAnotherParty: boolean;
+  encounteredIds: string[];
 } {
   let ranIntoAnotherParty = false;
+  let encounteredIds: string[] = [];
   const livingParty = party.filter((p) => p.alive);
   if (state.gameOver || livingParty.length === 0) {
-    return { ranIntoAnotherParty: false };
+    return { ranIntoAnotherParty: false, encounteredIds: [] };
   }
 
   const nightFireOptions = options.nightFireOptions;
@@ -16890,11 +16955,34 @@ export function resolveTributeEncounterForParty(
         rivalBoost.rivalPartyIndices.add(idx);
       }
     }
+    // Clockwork Archipelago Breakout Mode: Gamemaker flares & loudspeakers converge hunters toward the Breakout Crew!
+    let breakoutHuntBonus = 0;
+    const bStage =
+      state.config.arenaThemeId === 'archipelago' &&
+      (state.config.archipelagoMode ?? 'breakout') === 'breakout' &&
+      !state.biomeSystemState?.archBreakoutSucceeded
+        ? state.biomeSystemState?.archBreakoutStage ?? 0
+        : 0;
+    if (bStage >= 1) {
+      const bCrewIds = new Set(state.biomeSystemState?.archBreakoutCrewIds ?? []);
+      const actorIsBreakout = livingParty.some(
+        (p) => Boolean(p.biomeState?.archInBreakoutCrew) || bCrewIds.has(p.id)
+      );
+      for (let idx = 0; idx < otherPartiesInArea.length; idx++) {
+        const otherIsBreakout = otherPartiesInArea[idx].some(
+          (o) => Boolean(o.biomeState?.archInBreakoutCrew) || bCrewIds.has(o.id)
+        );
+        if (actorIsBreakout !== otherIsBreakout) {
+          breakoutHuntBonus = 0.05 * bStage;
+          rivalBoost.rivalPartyIndices.add(idx);
+        }
+      }
+    }
     const baseEncounterProb = Math.min(
       1,
       (state.config.tributeEncounterChance / 100) * (state.isBloodMoon ? 2 : 1)
     );
-    const totalBonus = rivalBoost.bonusEncounterChance + trapEncounterBonus;
+    const totalBonus = rivalBoost.bonusEncounterChance + trapEncounterBonus + breakoutHuntBonus;
     const tributeEncounterProb =
       totalBonus > 0
         ? Math.min(0.95, baseEncounterProb + totalBonus)
@@ -16948,6 +17036,7 @@ export function resolveTributeEncounterForParty(
 
   if (foundParty) {
     ranIntoAnotherParty = true;
+    encounteredIds = foundParty.map((m) => m.id);
     nightFireOptions?.onEncounterStarted?.(livingParty, foundParty, logs);
 
     // Check solo critical-injury camouflage (INT 3-4): 4x stealth check against encountering tributes!
@@ -16999,7 +17088,7 @@ export function resolveTributeEncounterForParty(
             text: `CANOPY EVASION: Perched high in the tangled treetops, ${formatTributeNames(canopyParty)} silently ${pv(canopyParty, 'lets', 'let')} ${formatTributeNames(groundParty)} pass beneath on the jungle floor undetected.`,
             involvedIds: [...canopyParty.map((p) => p.id), ...groundParty.map((p) => p.id)],
           });
-          return { ranIntoAnotherParty: false };
+          return { ranIntoAnotherParty: false, encounteredIds };
         }
         if (rollChance(0.68)) {
           actingParty = canopyParty;
@@ -17027,7 +17116,7 @@ export function resolveTributeEncounterForParty(
               text: `SKIFF EVASION: Poling silently through flooded cypress channels, ${formatTributeNames(skiffParty)} ${pv(skiffParty, 'glides', 'glide')} cleanly past wading ${formatTributeNames(wadeParty)} without raising a ripple.`,
               involvedIds: [...skiffParty.map((p) => p.id), ...wadeParty.map((p) => p.id)],
             });
-            return { ranIntoAnotherParty: false };
+            return { ranIntoAnotherParty: false, encounteredIds };
           }
         }
         const aBlind = actingParty.some((m) => m.biomeState?.bayouInMossBlind);
@@ -17367,7 +17456,7 @@ export function resolveTributeEncounterForParty(
                 phaseLabel,
                 'allies'
               );
-              return { ranIntoAnotherParty };
+              return { ranIntoAnotherParty, encounteredIds };
             }
             if (evilFakeFromA) {
               executeEvilFakeNightlockSuccess(
@@ -17378,7 +17467,7 @@ export function resolveTributeEncounterForParty(
                 phaseLabel,
                 evilFakeFromA.isRomance ? 'romance' : 'rival'
               );
-              return { ranIntoAnotherParty };
+              return { ranIntoAnotherParty, encounteredIds };
             }
             recordGoodDeed(leaderB, leaderA, state, 'accepting their alliance offer');
             // Merge into the larger overall team
@@ -17550,7 +17639,7 @@ export function resolveTributeEncounterForParty(
                 isNightSkim
               );
               nightFireOptions?.onEncounterFinished?.(livingParty, foundParty, logs);
-              return { ranIntoAnotherParty };
+              return { ranIntoAnotherParty, encounteredIds };
             }
           }
 
@@ -17949,7 +18038,7 @@ export function resolveTributeEncounterForParty(
         if (livingParty.length === 0 || foundParty.length === 0) {
           if (preEncounterFailedDefectors.length === 0) {
             nightFireOptions?.onEncounterFinished?.(livingParty, foundParty, logs);
-            return { ranIntoAnotherParty };
+            return { ranIntoAnotherParty, encounteredIds };
           }
           if (livingParty.length === 0) {
             livingParty.splice(0, livingParty.length, ...preEncounterFailedDefectors);
@@ -18219,7 +18308,7 @@ export function resolveTributeEncounterForParty(
               phaseLabel,
               'allies'
             );
-            return { ranIntoAnotherParty };
+            return { ranIntoAnotherParty, encounteredIds };
           }
           if (evilFake) {
             executeEvilFakeNightlockSuccess(
@@ -18230,7 +18319,7 @@ export function resolveTributeEncounterForParty(
               phaseLabel,
               evilFake.isRomance ? 'romance' : 'rival'
             );
-            return { ranIntoAnotherParty };
+            return { ranIntoAnotherParty, encounteredIds };
           }
           recordGoodDeed(tLeader, pLeader, state, 'accepting their alliance offer');
           if (bothPickedPersuade) {
@@ -18537,7 +18626,7 @@ export function resolveTributeEncounterForParty(
     }
   }
 
-  return { ranIntoAnotherParty };
+  return { ranIntoAnotherParty, encounteredIds };
 }
 
 export function resolvePartyHuntAndEncounter(

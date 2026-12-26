@@ -56,6 +56,43 @@ export function isArchipelagoBreakoutMode(state: EngineState): boolean {
   );
 }
 
+function applyBreakoutCapitolBounty(
+  state: EngineState,
+  target: TributeState,
+  reason: string,
+  escalated: boolean,
+  logs: LogEntry[],
+  makeEntryId: () => string
+): boolean {
+  if (!target.alive) return false;
+  const alreadyHas = Boolean(target.hasCapitolBounty);
+  const alreadyEsc = Boolean(target.capitolBountyEscalated);
+  if (alreadyHas && (!escalated || alreadyEsc)) return false;
+
+  target.hasCapitolBounty = true;
+  target.capitolBountyReason = reason;
+  target.capitolBountyDaysActive = target.capitolBountyDaysActive ?? 0;
+  if (escalated) target.capitolBountyEscalated = true;
+
+  const baseFunds =
+    typeof state.config.donationThreshold === 'number' && state.config.donationThreshold > 0
+      ? Math.round(state.config.donationThreshold * (escalated ? 1.5 : 1))
+      : 0;
+  const rewardNote =
+    baseFunds > 0 ? ` (+5 popularity & +${baseFunds} sponsor funds)` : ' (+5 popularity)';
+
+  logs.push({
+    id: makeEntryId(),
+    category: 'gamemaker',
+    text:
+      alreadyHas && escalated
+        ? `CAPITOL BOUNTY ESCALATED! Gamemaker hovercraft sirens scream across the archipelago — the bounty on breakout suspect ${target.name} (${reason}) surges by +50%${rewardNote}!`
+        : `CAPITOL BREAKOUT BOUNTY! Detecting rebel interference in the Clockwork Arena, Gamemaker loudspeakers place a priority bounty on ${target.name} (${reason})${rewardNote}!`,
+    involvedIds: [target.id],
+  });
+  return true;
+}
+
 export function getArchipelagoTributeTags(t: TributeState): string[] {
   const tags: string[] = [];
   const bs = t.biomeState;
@@ -107,7 +144,6 @@ export function onArchipelagoCombatKill(
 
     const wasInCrew = Boolean(wbs.archInBreakoutCrew) || (sys.archBreakoutCrewIds ?? []).includes(winner.id);
     if (isArchipelagoBreakoutMode(state) && !wasInCrew && (sys.archBreakoutStage ?? 0) >= 2 && !sys.archBreakoutSucceeded) {
-      // COUNTER-BREAKOUT HIJACK! Rival alliance seizes Beetee's wire spool and takes over the escape plan!
       for (const t of Object.values(state.tributes)) {
         if (t.biomeState) t.biomeState.archInBreakoutCrew = false;
       }
@@ -130,6 +166,14 @@ export function onArchipelagoCombatKill(
         text: `COUNTER-BREAKOUT HIJACK! Slaying ${loser.name} in ${locLabel(state, winner.location)}, ${winner.name} wrenches away Beetee’s gleaming alloy Wire Spool and hijacks the Forcefield Breakout plan for ${hijackCrew.length > 1 ? `their alliance (${hijackCrew.map((m) => m.name).join(', ')})` : 'themselves'} (Stage ${sys.archBreakoutStage}/5)!`,
         involvedIds: hijackCrew.map((m) => m.id),
       });
+      applyBreakoutCapitolBounty(
+        state,
+        winner,
+        'Hijacked Beetee’s Wire Spool for Arena Breakout',
+        (sys.archBreakoutStage ?? 2) >= 3,
+        logs,
+        makeEntryId
+      );
     } else {
       logs.push({
         id: makeEntryId(),
@@ -165,10 +209,9 @@ export function runArchipelagoPhase(
     sys.archSabotageCount = 0;
     sys.archBreakoutCrewIds = [];
   } else {
-    // Advance clock 2–3 hours per phase so 12:00 Midnight Lightning returns regularly (~every 4–5 phases)
-    const step = breakoutMode && (sys.archBreakoutStage ?? 0) >= 3 ? 3 : 2;
+    const curStage = sys.archBreakoutStage ?? 0;
+    const step = breakoutMode && curStage >= 4 ? 4 : breakoutMode && curStage >= 3 ? 3 : 2;
     const nextHour = ((sys.archClockHour - 1 + step) % 12) + 1;
-    // Snap cleanly to 12:00 if crossing past 12 so the Lightning Tree strike isn't skipped!
     if (sys.archClockHour < 12 && sys.archClockHour + step >= 12) {
       sys.archClockHour = 12;
     } else {
@@ -176,7 +219,31 @@ export function runArchipelagoPhase(
     }
   }
 
-  const wedge = CLOCKWORK_SCHEDULE.find((w) => w.hour === sys.archClockHour) ?? CLOCKWORK_SCHEDULE[0];
+  let wedge = CLOCKWORK_SCHEDULE.find((w) => w.hour === sys.archClockHour) ?? CLOCKWORK_SCHEDULE[0];
+
+  // Gamemaker Override: redirect lethal wedges onto the Breakout Crew's sector as they progress!
+  const earlyStage = sys.archBreakoutStage ?? 0;
+  let gamemakerWedgeOverridden = false;
+  if (breakoutMode && !sys.archBreakoutSucceeded && earlyStage >= 2 && sys.archClockHour !== 12) {
+    const activeCrewEarly = living.filter(
+      (t) =>
+        t.alive &&
+        (Boolean(t.biomeState?.archInBreakoutCrew) ||
+          (sys.archBreakoutCrewIds ?? []).includes(t.id))
+    );
+    const overrideChance = Math.min(0.68, earlyStage * 0.17);
+    if (activeCrewEarly.length > 0 && rng() < overrideChance) {
+      const targetCrewMember = pick(activeCrewEarly, rng);
+      const lethalWedgesAtLoc = CLOCKWORK_SCHEDULE.filter(
+        (w) => w.loc === targetCrewMember.location && w.hazardKind !== 'calm' && w.hour !== 12
+      );
+      if (lethalWedgesAtLoc.length > 0) {
+        wedge = pick(lethalWedgesAtLoc, rng);
+        gamemakerWedgeOverridden = true;
+      }
+    }
+  }
+
   sys.archActiveWedgeLoc = wedge.loc;
   sys.archActiveWedgeName = wedge.name;
 
@@ -214,20 +281,45 @@ export function runArchipelagoPhase(
     }
   }
 
-  // Verify wire spool holder is still alive
+  // Verify wire spool holder is still alive — surviving Breakout Crew allies recover the spool if the bearer died!
   if (sys.archWireSpoolHolderId) {
     const holder = state.tributes[sys.archWireSpoolHolderId];
     if (!holder || !holder.alive) {
-      sys.archWireSpoolHolderId = null;
-      if ((sys.archBreakoutStage ?? 0) >= 2 && (sys.archBreakoutStage ?? 0) < 4) {
-        sys.archBreakoutStage = 1;
+      const livingCrewRecovery = living.filter(
+        (t) =>
+          t.alive &&
+          (Boolean(t.biomeState?.archInBreakoutCrew) ||
+            (sys.archBreakoutCrewIds ?? []).includes(t.id))
+      );
+      if (breakoutMode && !sys.archBreakoutSucceeded && livingCrewRecovery.length > 0) {
+        const rescuer =
+          livingCrewRecovery.find((m) => m.int >= 2) ?? livingCrewRecovery[0];
+        const rbs = ensureBiome(rescuer);
+        rbs.archHasWireSpool = true;
+        sys.archWireSpoolHolderId = rescuer.id;
+        const prevStg = sys.archBreakoutStage ?? 2;
+        if (prevStg < 4) {
+          sys.archBreakoutStage = Math.max(2, prevStg - 1);
+        }
+        refreshTagsCb(rescuer);
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `WIRE SPOOL RECOVERED: Racing back to ${holder?.name ?? 'their fallen ally'}’s pack, ${rescuer.name} salvages Beetee’s alloy Wire Spool to keep the Forcefield Breakout alive (Stage ${sys.archBreakoutStage}/5)!`,
+          involvedIds: [rescuer.id],
+        });
+      } else {
+        sys.archWireSpoolHolderId = null;
+        if ((sys.archBreakoutStage ?? 0) >= 2 && (sys.archBreakoutStage ?? 0) < 4) {
+          sys.archBreakoutStage = 1;
+        }
       }
     }
   }
 
-  // 1. "TICK-TOCK" CLOCK DECODING (INT discovery warns alliance of active wedges!)
+  // 1. "TICK-TOCK" CLOCK DECODING
   const undecoded = living.filter((t) => !t.biomeState?.archDecodedClock);
-  if (undecoded.length > 0 && rng() < (sys.archClockDecoded ? 0.28 : 0.45)) {
+  if (undecoded.length > 0 && rng() < (sys.archClockDecoded ? 0.32 : 0.62)) {
     const thinker =
       undecoded.find((t) => t.int >= 3) ??
       undecoded.find((t) => t.int >= 2) ??
@@ -235,7 +327,6 @@ export function runArchipelagoPhase(
     const bs = ensureBiome(thinker);
     bs.archDecodedClock = true;
     sys.archClockDecoded = true;
-    // Share decoding with teammates!
     const allies = thinker.teamId
       ? living.filter((m) => m.teamId === thinker.teamId)
       : [thinker];
@@ -251,15 +342,28 @@ export function runArchipelagoPhase(
     });
   }
 
-  // 2. ACTIVE 12-HOUR CLOCKWORK WEDGE PULSE (Real mechanical hazard!)
+  // 2. ACTIVE 12-HOUR CLOCKWORK WEDGE PULSE
   if (wedge.hazardKind !== 'calm') {
     const targetsInWedge = living.filter((t) => t.alive && t.location === wedge.loc);
-    if (targetsInWedge.length > 0 && rng() < 0.58) {
-      const target = pick(targetsInWedge, rng);
+    const crewInWedge = targetsInWedge.filter(
+      (t) =>
+        Boolean(t.biomeState?.archInBreakoutCrew) ||
+        (sys.archBreakoutCrewIds ?? []).includes(t.id)
+    );
+    const triggerChance = gamemakerWedgeOverridden ? 0.88 : crewInWedge.length > 0 && earlyStage >= 2 ? 0.72 : 0.58;
+    if (targetsInWedge.length > 0 && rng() < triggerChance) {
+      const target =
+        crewInWedge.length > 0 && (gamemakerWedgeOverridden || rng() < Math.min(0.85, 0.35 + earlyStage * 0.14))
+          ? pick(crewInWedge, rng)
+          : pick(targetsInWedge, rng);
       const tbs = ensureBiome(target);
-      const dodgedByClock = Boolean(tbs.archDecodedClock) && rng() < 0.62;
+      const dodgedByClock =
+        Boolean(tbs.archDecodedClock) && rng() < (gamemakerWedgeOverridden ? 0.24 : 0.62);
       const savedByFlotation =
         wedge.hazardKind === 'tidal' && target.armorId === 'arch_flotation_suit' && rng() < 0.72;
+      const overridePrefix = gamemakerWedgeOverridden
+        ? `GAMEMAKER OVERRIDE [${wedge.name}]: Spotting rebel wire activity on the control dome, the Gamemakers manually spin the lethal wedge off-schedule onto ${locLabel(state, wedge.loc)}! `
+        : `CLOCKWORK CHIME [${wedge.name}]: `;
 
       if (dodgedByClock) {
         const nextHour = (wedge.hour % 12) + 1;
@@ -271,14 +375,14 @@ export function runArchipelagoPhase(
         logs.push({
           id: makeEntryId(),
           category: 'arena',
-          text: `CLOCKWORK CHIME [${wedge.name}]: Hearing the telltale chime across ${locLabel(state, wedge.loc)}, ${target.name} checks the sun-angle and sprints across the wedge line moments before ${wedge.summary.toLowerCase()}${nextHint}`,
+          text: `${overridePrefix}Hearing the telltale chime across ${locLabel(state, wedge.loc)}, ${target.name} checks the sun-angle and sprints across the wedge line moments before ${wedge.summary.toLowerCase()}${nextHint}`,
           involvedIds: [target.id],
         });
       } else if (savedByFlotation) {
         logs.push({
           id: makeEntryId(),
           category: 'arena',
-          text: `CLOCKWORK CHIME [${wedge.name}]: A crushing tidal surge slams ${locLabel(state, wedge.loc)}, but ${target.name}’s Quarter Quell Flotation Jumpsuit buoys them safely above the reef!`,
+          text: `${overridePrefix}A crushing tidal surge slams ${locLabel(state, wedge.loc)}, but ${target.name}’s Quarter Quell Flotation Jumpsuit buoys them safely above the reef!`,
           involvedIds: [target.id],
         });
       } else if (wedge.hazardKind === 'blood_rain') {
@@ -286,7 +390,7 @@ export function runArchipelagoPhase(
         logs.push({
           id: makeEntryId(),
           category: 'hazard',
-          text: `CLOCKWORK CHIME [1:00 BLOOD RAIN WEDGE]: Thick, warm crimson rain pours over ${locLabel(state, wedge.loc)}, blinding ${target.name}’s vision (-20% ambush spotting & -0.6 combat until wiped clear)!`,
+          text: `${overridePrefix}Thick, warm crimson rain pours over ${locLabel(state, wedge.loc)}, blinding ${target.name}’s vision (-20% ambush spotting & -0.6 combat until wiped clear)!`,
           involvedIds: [target.id],
         });
       } else if (wedge.hazardKind === 'jabberjays') {
@@ -294,14 +398,14 @@ export function runArchipelagoPhase(
         logs.push({
           id: makeEntryId(),
           category: 'hazard',
-          text: `CLOCKWORK CHIME [4:00 JABBERJAY WEDGE]: Dozens of crested black Jabberjays descend on ${target.name} in ${locLabel(state, wedge.loc)}, shrieking in the agonized voices of their loved ones and shattering their focus!`,
+          text: `${overridePrefix}Dozens of crested black Jabberjays descend on ${target.name} in ${locLabel(state, wedge.loc)}, shrieking in the agonized voices of their loved ones and shattering their focus!`,
           involvedIds: [target.id],
         });
-      } else if (rng() < 0.20 && living.length > 2) {
+      } else if (rng() < (gamemakerWedgeOverridden ? 0.24 : 0.20) && living.length > 2) {
         logs.push({
           id: makeEntryId(),
           category: 'hazard',
-          text: `CLOCKWORK CHIME [${wedge.name}]: The invisible wedge snaps active in ${locLabel(state, wedge.loc)} — ${target.name} is overwhelmed as ${wedge.summary.toLowerCase()}!`,
+          text: `${overridePrefix}The invisible wedge snaps active in ${locLabel(state, wedge.loc)} — ${target.name} is overwhelmed as ${wedge.summary.toLowerCase()}!`,
           involvedIds: [target.id],
         });
         killTributeCb(target, `the ${wedge.name} clockwork hazard`, null, logs);
@@ -309,7 +413,7 @@ export function runArchipelagoPhase(
         logs.push({
           id: makeEntryId(),
           category: 'hazard',
-          text: `CLOCKWORK CHIME [${wedge.name}]: Caught inside the active wedge in ${locLabel(state, wedge.loc)}, ${target.name} scrambles out battered as ${wedge.summary.toLowerCase()}!`,
+          text: `${overridePrefix}Caught inside the active wedge in ${locLabel(state, wedge.loc)}, ${target.name} scrambles out battered as ${wedge.summary.toLowerCase()}!`,
           involvedIds: [target.id],
         });
         injureCb(target, `${wedge.name} clockwork wedge`);
@@ -318,7 +422,7 @@ export function runArchipelagoPhase(
     }
   }
 
-  // 3. SPINNING CORNUCOPIA RESET (Scramble & plunge tributes into saltwater!)
+  // 3. SPINNING CORNUCOPIA RESET
   if (!isNight && rng() < 0.14 && living.length >= 4) {
     sys.archCornucopiaSpins = (sys.archCornucopiaSpins ?? 0) + 1;
     const onCorn = living.filter((t) => t.alive && t.location === 'cornucopia');
@@ -328,7 +432,6 @@ export function runArchipelagoPhase(
         injureCb(c, 'Spinning Cornucopia centrifuge impact');
       }
     }
-    // Scrambles orientation for undecoded tributes; decoded alliances must re-verify 12:00
     logs.push({
       id: makeEntryId(),
       category: 'arena',
@@ -362,7 +465,7 @@ export function runArchipelagoPhase(
     refreshTagsCb(walker);
   }
 
-  // 5. SPONSOR BREAD-ROLL SIGNALS (exact countdown to 12:00 Midnight Strike!)
+  // 5. SPONSOR BREAD-ROLL SIGNALS
   if (rng() < 0.24) {
     const lucky =
       (breakoutMode && sys.archBreakoutLeaderId && state.tributes[sys.archBreakoutLeaderId]?.alive && rng() < 0.55)
@@ -390,20 +493,22 @@ export function runArchipelagoPhase(
 
   // =========================================================================
   // 6. UNIQUE STORY MODE: 5-STEP CATCHING FIRE REBEL BREAKOUT QUEST
+  //    + ESCALATING CAPITOL RETALIATION TARGETING BREAKOUT CONSPIRATORS
   // =========================================================================
-  if (!breakoutMode || sys.archBreakoutSucceeded || living.length < 2) return;
+  const aliveNow = living.filter((t) => t.alive);
+  if (!breakoutMode || sys.archBreakoutSucceeded || aliveNow.length < 2) return;
 
-  const stage = sys.archBreakoutStage ?? 0;
+  const currentStage = sys.archBreakoutStage ?? 0;
 
   // Step 0 -> 1: Clock Decoded unlocks the Breakout Plan
-  if (stage === 0 && sys.archClockDecoded) {
+  if (currentStage === 0 && sys.archClockDecoded) {
     const planner =
-      living.find((t) => t.biomeState?.archDecodedClock && t.int >= 2) ??
-      living.find((t) => t.biomeState?.archDecodedClock) ??
-      pick(living, rng);
+      aliveNow.find((t) => t.biomeState?.archDecodedClock && t.int >= 2) ??
+      aliveNow.find((t) => t.biomeState?.archDecodedClock) ??
+      pick(aliveNow, rng);
     const crew = planner.teamId
-      ? living.filter((m) => m.teamId === planner.teamId)
-      : [planner, ...living.filter((m) => m.id !== planner.id && m.location === planner.location).slice(0, 2)];
+      ? aliveNow.filter((m) => m.teamId === planner.teamId)
+      : [planner, ...aliveNow.filter((m) => m.id !== planner.id && m.location === planner.location).slice(0, 2)];
     sys.archBreakoutStage = 1;
     sys.archBreakoutLeaderId = planner.id;
     sys.archBreakoutCrewIds = crew.map((c) => c.id);
@@ -424,16 +529,16 @@ export function runArchipelagoPhase(
   let leader = sys.archBreakoutLeaderId ? state.tributes[sys.archBreakoutLeaderId] : null;
   if (!leader || !leader.alive) {
     leader =
-      living.find((t) => t.biomeState?.archInBreakoutCrew) ??
-      living.find((t) => t.biomeState?.archHasWireSpool) ??
-      living.find((t) => t.biomeState?.archDecodedClock) ??
+      aliveNow.find((t) => t.biomeState?.archInBreakoutCrew) ??
+      aliveNow.find((t) => t.biomeState?.archHasWireSpool) ??
+      aliveNow.find((t) => t.biomeState?.archDecodedClock) ??
       null;
     sys.archBreakoutLeaderId = leader ? leader.id : null;
   }
   if (!leader) return;
 
   const crewSet = new Set<string>(
-    living
+    aliveNow
       .filter(
         (t) =>
           t.id === leader!.id ||
@@ -443,15 +548,145 @@ export function runArchipelagoPhase(
       .map((t) => t.id)
   );
   sys.archBreakoutCrewIds = [...crewSet];
-  const crewMembers = living.filter((t) => crewSet.has(t.id));
-  const rivals = living.filter((t) => !crewSet.has(t.id));
+  let aliveCrew = aliveNow.filter((t) => crewSet.has(t.id));
+  const aliveRivals = aliveNow.filter((t) => !crewSet.has(t.id));
+
+  // ESCALATING CAPITOL RETALIATION AGAINST THE BREAKOUT CREW (Stages 1 -> 4)
+  if (currentStage >= 1 && aliveCrew.length > 0) {
+    const retaliationChance =
+      currentStage === 1 ? 0.28 : currentStage === 2 ? 0.45 : currentStage === 3 ? 0.62 : 0.78;
+    if (rng() < retaliationChance) {
+      const target = pick(aliveCrew, rng);
+      const tbs = ensureBiome(target);
+
+      if (currentStage === 1) {
+        if (rng() < 0.55) {
+          tbs.archJabberjayTrauma = Math.max(tbs.archJabberjayTrauma ?? 0, 1);
+          logs.push({
+            id: makeEntryId(),
+            category: 'gamemaker',
+            text: `CAPITOL SURVEILLANCE SWEEP: Suspect chatter around the clock pattern draws a Gamemaker drone pod over ${locLabel(state, target.location)} — releasing a flock of screeching Jabberjays directly onto ${target.name} to break their concentration!`,
+            involvedIds: [target.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'gamemaker',
+            text: `CAPITOL SURVEILLANCE LOCK: Hidden cameras in ${locLabel(state, target.location)} zoom in on ${target.name} mapping the clock wedges — Gamemaker flares light up their position for every hunter nearby!`,
+            involvedIds: [target.id],
+          });
+        }
+      } else if (currentStage === 2) {
+        if (!target.hasCapitolBounty && rng() < 0.55) {
+          applyBreakoutCapitolBounty(
+            state,
+            target,
+            'Suspected Clockwork Breakout Conspirator',
+            false,
+            logs,
+            makeEntryId
+          );
+        } else if (rng() < 0.55) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'gamemaker',
+            text: `CAPITOL RETALIATION [ACID VENT]: Gamemakers vent blistering emerald acid mist straight into ${locLabel(state, target.location)} to flush out Breakout conspirator ${target.name}, scorching them as they bolt for high ground!`,
+            involvedIds: [target.id],
+          });
+          injureCb(target, 'Gamemaker-targeted acid mist vent');
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'gamemaker',
+            text: `CAPITOL RETALIATION [MUTT RELEASE]: Sensing Beetee’s wire spool moving through ${locLabel(state, target.location)}, Gamemakers open a hidden hatch — unleashing snarling orange baboon mutts directly onto ${target.name}!`,
+            involvedIds: [target.id],
+          });
+          if (rng() < 0.14 && aliveNow.length > 2) {
+            killTributeCb(target, 'Gamemaker-targeted orange monkey mutts', null, logs);
+          } else {
+            injureCb(target, 'Gamemaker-targeted orange monkey mutt mauling');
+          }
+        }
+      } else if (currentStage === 3) {
+        if ((!target.hasCapitolBounty || !target.capitolBountyEscalated) && rng() < 0.50) {
+          applyBreakoutCapitolBounty(
+            state,
+            target,
+            'Rigging the 12:00 Lightning Tree',
+            true,
+            logs,
+            makeEntryId
+          );
+        } else if (rng() < 0.18) {
+          sys.archBreakoutStage = 2;
+          sys.archSabotageCount = (sys.archSabotageCount ?? 0) + 1;
+          logs.push({
+            id: makeEntryId(),
+            category: 'gamemaker',
+            text: `CAPITOL HOVERCRAFT CRACKDOWN! Swooping low over ${locLabel(state, target.location)}, a Capitol Hovercraft blasts the rigged treeline with acoustic shockwaves — tearing loose part of the alloy wire and battering ${target.name} (set back to Stage 2/5)!`,
+            involvedIds: aliveCrew.map((c) => c.id),
+          });
+          injureCb(target, 'Capitol Hovercraft acoustic shockwave');
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'gamemaker',
+            text: `CAPITOL RETALIATION [TARGETED LIGHTNING ARC]: Gamemakers surge auxiliary conduits beneath ${locLabel(state, target.location)}, blasting ${target.name} with an off-schedule arc of violet electricity to stop the Breakout Alliance!`,
+            involvedIds: [target.id],
+          });
+          if (rng() < 0.16 && aliveNow.length > 2) {
+            killTributeCb(target, 'a Gamemaker-targeted lightning conduit blast', null, logs);
+          } else {
+            injureCb(target, 'Gamemaker-targeted lightning conduit blast');
+          }
+        }
+      } else if (currentStage === 4) {
+        if (!target.capitolBountyEscalated) {
+          applyBreakoutCapitolBounty(
+            state,
+            target,
+            'Imminent Forcefield Breakout — Terminate on Sight',
+            true,
+            logs,
+            makeEntryId
+          );
+        }
+        if (rng() < 0.45) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'gamemaker',
+            text: `CAPITOL EMERGENCY LOCKDOWN! Red warning sirens blare from the Forcefield Dome as Gamemakers fire blinding plasma flares and hovercraft shock-rounds down into ${locLabel(state, target.location)}, hammering ${target.name}!`,
+            involvedIds: [target.id],
+          });
+          if (rng() < 0.18 && aliveNow.length > 2) {
+            killTributeCb(target, 'a Capitol Hovercraft emergency lockdown strike', null, logs);
+          } else {
+            injureCb(target, 'Capitol Hovercraft lockdown strike');
+          }
+        } else {
+          tbs.archBloodRainBlindedTurns = 1;
+          logs.push({
+            id: makeEntryId(),
+            category: 'gamemaker',
+            text: `CAPITOL FORCEFIELD SURGE! Overcharging the perimeter panels above ${locLabel(state, target.location)}, Gamemakers rain blinding static sparks and scalding mist across ${target.name} to delay the Midnight strike!`,
+            involvedIds: [target.id],
+          });
+          injureCb(target, 'Capitol Forcefield perimeter discharge');
+        }
+      }
+      refreshTagsCb(target);
+    }
+  }
+
+  aliveCrew = aliveCrew.filter((m) => m.alive);
+  if (aliveCrew.length === 0) return;
 
   // Step 1 -> 2: Claim Beetee's Insulated Wire Spool from the Golden Reef Cornucopia
-  if (stage === 1 && rng() < 0.40) {
+  if ((sys.archBreakoutStage ?? 0) === 1 && rng() < 0.84) {
     const collector =
-      crewMembers.find((m) => m.location === 'cornucopia') ??
-      crewMembers.find((m) => m.int >= 2) ??
-      leader;
+      aliveCrew.find((m) => m.location === 'cornucopia') ??
+      aliveCrew.find((m) => m.int >= 2) ??
+      (leader.alive ? leader : aliveCrew[0]);
     const cbs = ensureBiome(collector);
     cbs.archHasWireSpool = true;
     sys.archWireSpoolHolderId = collector.id;
@@ -466,11 +701,19 @@ export function runArchipelagoPhase(
       text: `BREAKOUT PLAN [STAGE 2/5 — WIRE SPOOL CLAIMED]: Darting across the Golden Reef Cornucopia spokes, ${collector.name} secures Beetee’s gleaming gold-alloy Insulated Wire Spool!`,
       involvedIds: [collector.id],
     });
+    applyBreakoutCapitolBounty(
+      state,
+      collector,
+      'Seized Beetee’s Conductive Wire Spool',
+      false,
+      logs,
+      makeEntryId
+    );
     return;
   }
 
   // Step 2 -> 3: Anchor the Wire around the 12:00 Lightning Tree in Mangrove Jungle
-  if (stage === 2 && sys.archWireSpoolHolderId && rng() < 0.42) {
+  if ((sys.archBreakoutStage ?? 0) === 2 && sys.archWireSpoolHolderId && rng() < 0.85) {
     const spoolBearer = state.tributes[sys.archWireSpoolHolderId];
     if (spoolBearer && spoolBearer.alive) {
       spoolBearer.location = 'forest';
@@ -479,27 +722,44 @@ export function runArchipelagoPhase(
         id: makeEntryId(),
         category: 'arena',
         text: `BREAKOUT PLAN [STAGE 3/5 — LIGHTNING TREE RIGGED]: Deep inside the Mangrove Jungle, ${spoolBearer.name} coils Beetee’s conductive alloy wire tightly around the towering, scorched 12:00 Lightning Tree while allies watch the treeline!`,
-        involvedIds: crewMembers.map((c) => c.id),
+        involvedIds: aliveCrew.map((c) => c.id),
       });
+      applyBreakoutCapitolBounty(
+        state,
+        spoolBearer,
+        'Rigged the 12:00 Lightning Tree',
+        true,
+        logs,
+        makeEntryId
+      );
+      const accomplice = aliveCrew.find((m) => m.id !== spoolBearer.id && !m.hasCapitolBounty);
+      if (accomplice) {
+        applyBreakoutCapitolBounty(
+          state,
+          accomplice,
+          'Breakout Alliance Accomplice at the Lightning Tree',
+          false,
+          logs,
+          makeEntryId
+        );
+      }
     }
     return;
   }
 
-  // Step 3 -> 4 (or Rival Sabotage / Counter-Breakout Hijack!): Unspool Wire down to the Forcefield / Saltwater Lagoon
-  if (stage === 3 && sys.archWireSpoolHolderId) {
-    // Rival Careers can detect & cut — or HIJACK — the wire!
-    if (rivals.length > 0 && rng() < 0.36) {
-      const saboteur = pick(rivals, rng);
+  // Step 3 -> 4 (or Rival Sabotage / Counter-Breakout Hijack!)
+  if ((sys.archBreakoutStage ?? 0) === 3 && sys.archWireSpoolHolderId) {
+    if (aliveRivals.length > 0 && rng() < 0.18) {
+      const saboteur = pick(aliveRivals, rng);
       sys.archSabotageCount = (sys.archSabotageCount ?? 0) + 1;
       if (saboteur.int >= 1 && rng() < 0.35) {
-        // Rival seizes the spool and hijacks the Breakout plan for their own team!
         const oldHolder = state.tributes[sys.archWireSpoolHolderId];
         if (oldHolder?.biomeState) oldHolder.biomeState.archHasWireSpool = false;
-        for (const t of living) {
+        for (const t of aliveNow) {
           if (t.biomeState) t.biomeState.archInBreakoutCrew = false;
         }
         const hijackCrew = saboteur.teamId
-          ? living.filter((m) => m.teamId === saboteur.teamId)
+          ? aliveNow.filter((m) => m.teamId === saboteur.teamId)
           : [saboteur];
         for (const m of hijackCrew) {
           const mbs = ensureBiome(m);
@@ -519,6 +779,14 @@ export function runArchipelagoPhase(
           text: `COUNTER-BREAKOUT HIJACK! Ambushing the wire team in the mangroves, ${saboteur.name} cuts the line, steals Beetee’s Wire Spool, and hijacks the Forcefield Escape Plan for ${hijackCrew.length > 1 ? `their alliance (${hijackCrew.map((m) => m.name).join(', ')})` : 'themselves'} (Stage 2/5)!`,
           involvedIds: [saboteur.id, leader.id],
         });
+        applyBreakoutCapitolBounty(
+          state,
+          saboteur,
+          'Hijacked Beetee’s Wire Spool',
+          false,
+          logs,
+          makeEntryId
+        );
       } else {
         sys.archBreakoutStage = 2;
         logs.push({
@@ -527,32 +795,42 @@ export function runArchipelagoPhase(
           text: `WIRE SABOTAGE! Stumbling across the gleaming alloy line snaking through the jungle, rival ${saboteur.name} slashes the wire apart and ambushes the decoy line — setting the Breakout Plan back to Stage 2/5!`,
           involvedIds: [saboteur.id, leader.id],
         });
-        if (crewMembers.length > 0 && rng() < 0.45) {
-          injureCb(pick(crewMembers, rng), `rival wire ambush by ${saboteur.name}`);
+        if (aliveCrew.length > 0 && rng() < 0.45) {
+          injureCb(pick(aliveCrew, rng), `rival wire ambush by ${saboteur.name}`);
         }
       }
       return;
     }
 
-    if (rng() < 0.50) {
-      const runner = crewMembers[crewMembers.length - 1] ?? leader;
+    if (rng() < 0.86) {
+      const runner = aliveCrew[aliveCrew.length - 1] ?? aliveCrew[0];
       runner.location = 'lake';
       sys.archBreakoutStage = 4;
+      sys.archClockHour = 10;
       logs.push({
         id: makeEntryId(),
         category: 'arena',
         text: `BREAKOUT PLAN [STAGE 4/5 — WIRE STRUNG TO FORCEFIELD]: Racing downhill past the mangrove roots while allies draw off hunters, ${runner.name} drags the conductive wire all the way to the Saltwater Lagoon edge beneath the shimmering hexagonal chink in the Forcefield Dome — waiting for 12:00!`,
-        involvedIds: crewMembers.map((c) => c.id),
+        involvedIds: aliveCrew.map((c) => c.id),
       });
+      for (const cm of aliveCrew) {
+        applyBreakoutCapitolBounty(
+          state,
+          cm,
+          'Imminent Forcefield Breakout — Terminate on Sight',
+          true,
+          logs,
+          makeEntryId
+        );
+      }
       return;
     }
   }
 
   // Step 4 -> 5: TRUE 12:00 MIDNIGHT LIGHTNING STRIKE — SHATTER THE FORCEFIELD DOME!
-  if (stage === 4 && sys.archWireSpoolHolderId) {
-    // One last chance for rivals to sabotage before 12:00!
-    if (sys.archClockHour !== 12 && rivals.length > 0 && rng() < 0.30) {
-      const saboteur = pick(rivals, rng);
+  if ((sys.archBreakoutStage ?? 0) === 4 && sys.archWireSpoolHolderId) {
+    if (sys.archClockHour !== 12 && aliveRivals.length > 0 && rng() < 0.08) {
+      const saboteur = pick(aliveRivals, rng);
       sys.archBreakoutStage = 3;
       sys.archSabotageCount = (sys.archSabotageCount ?? 0) + 1;
       logs.push({
@@ -568,22 +846,32 @@ export function runArchipelagoPhase(
       logs.push({
         id: makeEntryId(),
         category: 'arena',
-        text: `11:00 — ONE HOUR TO MIDNIGHT! Static electricity hums along Beetee’s gold alloy wire from the Lightning Tree to the Forcefield Dome as ${crewMembers.map((c) => c.name).join(', ')} brace for the 12:00 strike!`,
-        involvedIds: crewMembers.map((c) => c.id),
+        text: `11:00 — ONE HOUR TO MIDNIGHT! Static electricity hums along Beetee’s gold alloy wire from the Lightning Tree to the Forcefield Dome as ${aliveCrew.map((c) => c.name).join(', ')} brace for the 12:00 strike!`,
+        involvedIds: aliveCrew.map((c) => c.id),
       });
       return;
     }
 
-    // Trigger STRICTLY on the true 12:00 Midnight Strike!
     if (sys.archClockHour === 12) {
       const shooter =
-        crewMembers.find((m) => m.weaponId === 'arch_katniss_bow' || WEAPONS[m.weaponId]?.style === 'ranged') ??
-        leader;
+        aliveCrew.find((m) => m.weaponId === 'arch_katniss_bow' || WEAPONS[m.weaponId]?.style === 'ranged') ??
+        (leader.alive ? leader : aliveCrew[0]);
+      if (rng() < 0.05) {
+        sys.archBreakoutStage = 3;
+        sys.archSabotageCount = (sys.archSabotageCount ?? 0) + 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'gamemaker',
+          text: `MIDNIGHT GAMEMAKER INTERCEPT! As the 12:00 bolt slams the Lightning Tree, a Capitol Hovercraft fires a concussive shockwave across ${locLabel(state, shooter.location)} — jolting ${shooter.name} off-target and snapping the charged alloy cable inches from the Forcefield Dome (set back to Stage 3/5)!`,
+          involvedIds: aliveCrew.map((c) => c.id),
+        });
+        injureCb(shooter, 'Midnight Gamemaker Hovercraft shockwave');
+        return;
+      }
       sys.archBreakoutStage = 5;
       sys.archBreakoutSucceeded = true;
 
-      // Extract the living Breakout crew (+ any living teammates) — non-crew rivals left behind are captured by the Capitol!
-      const extracted = crewMembers.filter((m) => m.alive);
+      const extracted = aliveCrew.filter((m) => m.alive);
       sys.archBreakoutExtractedIds = extracted.map((m) => m.id);
 
       logs.push({
@@ -593,20 +881,29 @@ export function runArchipelagoPhase(
         involvedIds: extracted.map((m) => m.id),
       });
 
+      const exNames = extracted.map((m) => m.name);
+      const exFormatted =
+        exNames.length <= 2
+          ? exNames.join(' and ')
+          : exNames.length <= 5
+          ? `${exNames.slice(0, -1).join(', ')}, and ${exNames[exNames.length - 1]}`
+          : `${exNames.slice(0, 5).join(', ')} and ${exNames.length - 5} other ${exNames.length - 5 === 1 ? 'rebel' : 'rebels'}`;
+
       logs.push({
         id: makeEntryId(),
         category: 'sponsor',
-        text: `DISTRICT 13 HOVERCRAFT EXTRACTION: Descending through the blown-open storm clouds, a matte-black Rebel Hovercraft locks harnesses onto ${extracted.map((m) => m.name).join(', ')} and lifts them clear of the collapsing Clockwork Arena! The 75th Quarter Quell is broken open!`,
+        text: `DISTRICT 13 HOVERCRAFT EXTRACTION: Descending through the blown-open storm clouds, a matte-black Rebel Hovercraft locks harnesses onto ${exFormatted} and lifts them clear of the collapsing Clockwork Arena! The 75th Quarter Quell is broken open!`,
         involvedIds: extracted.map((m) => m.id),
       });
 
-      // Immediately finish the simulation with the Breakout Crew as Victors!
       state.gameOver = true;
       state.victorIds = extracted.map((m) => m.id);
       state.victoryMessage =
         extracted.length === 1
-          ? `REBEL BREAKOUT EXTRACTION! ${extracted[0].name} shattered the Clockwork Forcefield Dome with Beetee’s lightning wire and was rescued by District 13 hovercraft!`
-          : `REBEL BREAKOUT EXTRACTION! ${extracted.map((m) => m.name).join(', ')} shattered the Clockwork Forcefield Dome and escaped the 75th Quarter Quell aboard a District 13 hovercraft!`;
+          ? `REBEL BREAKOUT EXTRACTION! ${exNames[0]} shattered the Clockwork Forcefield Dome with Beetee’s lightning wire and escaped aboard a District 13 hovercraft!`
+          : extracted.length === 2
+          ? `REBEL BREAKOUT EXTRACTION! ${exNames[0]} and ${exNames[1]} shattered the Clockwork Forcefield Dome together and escaped the 75th Quarter Quell aboard a District 13 hovercraft!`
+          : `REBEL BREAKOUT EXTRACTION! ${extracted.length} rebel survivors (${exFormatted}) shattered the Clockwork Forcefield Dome together and escaped the 75th Quarter Quell aboard a District 13 hovercraft!`;
     }
   }
 }
@@ -641,6 +938,20 @@ export function getArchipelagoMapOverlay(state: EngineState): {
   pushBadge(activeLoc, `${hour}:00 ACTIVE WEDGE`, hour === 12 ? 'magic' : 'danger');
   pushBadge('forest', '12:00 LIGHTNING TREE', 'warn');
 
+  const breakoutMode = isArchipelagoBreakoutMode(state);
+  const stage = sys.archBreakoutStage ?? 0;
+
+  if (breakoutMode && stage >= 2 && !sys.archBreakoutSucceeded) {
+    const crewLocs = new Set<LocationId>();
+    for (const cid of sys.archBreakoutCrewIds ?? []) {
+      const m = state.tributes[cid];
+      if (m && m.alive) crewLocs.add(m.location);
+    }
+    for (const loc of crewLocs) {
+      pushBadge(loc, stage >= 4 ? 'CAPITOL MANHUNT' : 'GAMEMAKER TARGET', 'danger');
+    }
+  }
+
   if (sys.archWireSpoolHolderId) {
     const holder = state.tributes[sys.archWireSpoolHolderId];
     if (holder && holder.alive) {
@@ -650,21 +961,31 @@ export function getArchipelagoMapOverlay(state: EngineState): {
         location: holder.location,
         colorHex: '#FACC15',
         icon: 'ring',
-        detail: `Breakout Stage ${sys.archBreakoutStage ?? 0}/5`,
+        detail: `Breakout Stage ${stage}/5`,
       });
     }
   }
 
-  const breakoutMode = isArchipelagoBreakoutMode(state);
+  const threatLabel =
+    stage >= 4
+      ? 'Capitol Threat: MAXIMUM LOCKDOWN'
+      : stage === 3
+      ? 'Capitol Threat: HIGH (Escalated Bounties & Strikes)'
+      : stage === 2
+      ? 'Capitol Threat: ELEVATED (Bounties & Hazards)'
+      : stage === 1
+      ? 'Capitol Threat: SURVEILLANCE'
+      : 'Capitol Threat: NORMAL';
+
   return {
     entities,
     sectorBadges,
     bannerTitle: breakoutMode
-      ? `Clockwork Wheel: ${activeName} · Rebel Breakout Stage ${sys.archBreakoutStage ?? 0}/5`
+      ? `Clockwork Wheel: ${activeName} · Rebel Breakout Stage ${stage}/5`
       : `Clockwork Wheel: ${activeName} (Quarter Quell)`,
     bannerDetail: breakoutMode
       ? sys.archClockDecoded
-        ? `Clock Decoded · ${sys.archWireSpoolHolderId ? 'Wire Spool Active' : 'Wire Spool at Cornucopia'} · Sabotages: ${sys.archSabotageCount ?? 0}`
+        ? `${threatLabel} · ${sys.archWireSpoolHolderId ? 'Wire Spool Active' : 'Wire Spool at Cornucopia'} · Sabotages: ${sys.archSabotageCount ?? 0}`
         : 'Decode the 12-hour clock, claim Beetee’s Wire Spool, and strike the Forcefield at 12:00'
       : `12-Hour Rotating Danger Wedges · Cornucopia Spins: ${sys.archCornucopiaSpins ?? 0}`,
   };

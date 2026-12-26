@@ -11,8 +11,19 @@ import {
   WEAPONS,
 } from './types';
 import { getCombatScore } from './weaponsAndText';
+import { isCapitolSiegeMode } from './capitolSiegeSystem';
 
 let spotlightLogSeq = 0;
+
+function formatSiegeSpotlightMoment(momentText: string): string {
+  return momentText
+    .replace(/\bThe Capitol audience\b/g, 'District 13 Propo viewers')
+    .replace(/\bCapitol viewers\b/g, 'Rebellion broadcast viewers')
+    .replace(/\bThe Capitol erupts\b/g, 'The Rebellion broadcasts erupt')
+    .replace(/\bRatings surge in the Capitol\b/g, 'Morale surges across the rebel districts')
+    .replace(/\bCapitol drama\b/g, 'Rebel broadcast drama')
+    .replace(/\bin the Capitol\b/g, 'across the rebel districts');
+}
 
 export function createInitialCareerStats(
   initialCombatScore: number,
@@ -226,10 +237,14 @@ export function awardSponsorSpotlight(
   tribute.stats.totalDonationFunds = (tribute.stats.totalDonationFunds ?? 0) + 3;
   updateTributePeaks(state, tribute);
   const involved = Array.from(new Set([tribute.id, ...extraInvolvedIds]));
+  const isSiege = isCapitolSiegeMode(state);
+  const displayMoment = isSiege ? formatSiegeSpotlightMoment(momentText) : momentText;
   logs.push({
     id: `spot_log_${++spotlightLogSeq}`,
     category: 'sponsor',
-    text: `Capitol Spotlight: ${momentText} (${tribute.name} gains +${popGain} popularity and +3 sponsor fund!)`,
+    text: isSiege
+      ? `Rebellion Spotlight: ${displayMoment} (${tribute.name} gains +${popGain} Rebellion support and +3 District 13 supply credit!)`
+      : `Capitol Spotlight: ${momentText} (${tribute.name} gains +${popGain} popularity and +3 sponsor fund!)`,
     involvedIds: involved,
   });
 }
@@ -273,10 +288,14 @@ export function awardCombinedSponsorSpotlight(
   const involved = Array.from(
     new Set([...uniqueAlive.map((t) => t.id), ...extraInvolvedIds])
   );
+  const isSiege = isCapitolSiegeMode(state);
+  const displayMoment = isSiege ? formatSiegeSpotlightMoment(momentText) : momentText;
   logs.push({
     id: `spot_log_${++spotlightLogSeq}`,
     category: 'sponsor',
-    text: `Capitol Spotlight: ${momentText} (${formattedNames} each gain +${popGain} popularity and +3 sponsor fund!)`,
+    text: isSiege
+      ? `Rebellion Spotlight: ${displayMoment} (${formattedNames} each gain +${popGain} Rebellion support and +3 District 13 supply credit!)`
+      : `Capitol Spotlight: ${momentText} (${formattedNames} each gain +${popGain} popularity and +3 sponsor fund!)`,
     involvedIds: involved,
   });
 }

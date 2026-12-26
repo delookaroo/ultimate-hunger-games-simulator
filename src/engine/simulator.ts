@@ -96,7 +96,11 @@ import {
 import { hasSpringfieldRadProtection } from './springfieldSystem';
 import { forceAllZionTributesJackIn, isTributeInZion } from './matrixSystem';
 import { isArchipelagoBreakoutMode } from './archipelagoSystem';
-import { initCapitolSiegeState, isCapitolSiegeMode } from './capitolSiegeSystem';
+import {
+  assignCapitolSiegeRoles,
+  initCapitolSiegeState,
+  isCapitolSiegeMode,
+} from './capitolSiegeSystem';
 import {
   overrideTributeTrainingScore,
   runPreGameTrainingPhase,
@@ -215,6 +219,7 @@ import {
 import { evaluateSingleGameBadgesForTribute } from './badgesAndAchievements';
 import {
   RandomEncounterCampTarget,
+  RandomEncounterPreRoll,
   RandomEncounterStepResult,
   clearTreeStandoff,
   consolidateFallenLootLogs,
@@ -669,7 +674,11 @@ export function createInitialSimulation(
       causeOfDeath: null,
       deathPhaseLabel: null,
       killedById: null,
-      location: 'cornucopia',
+      location:
+        resolvedConfig.arenaThemeId === 'capitol_city' &&
+        (resolvedConfig.capitolMode ?? 'siege') === 'siege'
+          ? 'field'
+          : 'cornucopia',
       teamId: null,
       formerBetrayedIds: [],
       weaponId:
@@ -915,7 +924,7 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
   syncGreenLanternPhaseState(state);
   syncBatmanGothamPhaseState(state);
 
-  // CAPITOL CO-OP SIEGE MODE: Star Squad 451 Deployment Drop (all tributes unite against Snow's regime — zero PvP Bloodbath!)
+  // CAPITOL CO-OP SIEGE MODE: Star Squad 451 Deployment Drop in Pod-Mined Marble Boulevards (field)
   if (isCapitolSiegeMode(state)) {
     initCapitolSiegeState(state, Math.random);
     const livingAll = state.tributeOrder
@@ -932,51 +941,37 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
           trap: null,
         },
       };
-      const rebelWeapons = [
-        'capitol_explosive_arrow',
-        'capitol_holo_rifle',
-        'capitol_incendiary_bow',
-        'capitol_rebel_carbine',
-        'capitol_trident_baton',
-        'capitol_rose_stiletto',
-      ];
-      const rebelArmors = ['capitol_rebel_vest', 'capitol_padded_parka', 'capitol_disguise_cloak'];
-      const holoHolder = [...livingAll].sort((a, b) => b.int - a.int)[0];
       for (const t of livingAll) {
         t.teamId = 'star_squad_rebellion';
         t.location = 'field';
-        t.weaponId = rebelWeapons[Math.floor(Math.random() * rebelWeapons.length)];
-        if (Math.random() < 0.72) {
-          t.armorId = rebelArmors[Math.floor(Math.random() * rebelArmors.length)];
-        }
-        t.treatedFood = Math.max(t.treatedFood, 6);
-        t.treatedWater = Math.max(t.treatedWater, 1.5);
-        if (!t.biomeState) t.biomeState = {};
-        if (Math.random() < 0.35) {
-          t.biomeState.capitolHasNightlock = true;
-        }
-        refreshTributeBiomeTags(t);
       }
-      if (holoHolder) {
-        if (!holoHolder.biomeState) holoHolder.biomeState = {};
-        holoHolder.biomeState.hasHolo = true;
-        holoHolder.biomeState.capitolHasNightlock = true;
-        refreshTributeBiomeTags(holoHolder);
-      }
+      const { roleCounts, holoHolders, medics } = assignCapitolSiegeRoles(
+        state,
+        livingAll,
+        Math.random,
+        refreshTributeBiomeTags
+      );
       logs.push({
         id: nextId('log'),
         category: 'arena',
         locationId: 'field',
-        text: `STAR SQUAD 451 DEPLOYMENT — District 13 hovercraft drop all ${livingAll.length} tributes together behind the Outer Capitol Barricades under ${commander.name}’s command! Every tribute unites as one Rebel Strike Force to storm President Snow’s Mansion across 5 fortified stages.`,
+        text: `STAR SQUAD 451 DEPLOYMENT — District 13 hovercraft drop all ${livingAll.length} tributes together into the Pod-Mined Marble Boulevards behind the Outer Capitol Barricades under ${commander.name}’s command! Every tribute unites as one Rebel Strike Force to fight through Capitol soldiers, mutts, and Gamemaker pods to storm President Snow’s Mansion.`,
         involvedIds: livingAll.slice(0, 6).map((t) => t.id),
       });
-      if (holoHolder) {
+      logs.push({
+        id: nextId('log'),
+        category: 'supply',
+        locationId: 'field',
+        text: `REBEL SQUAD ROLES ASSIGNED: ${roleCounts.vanguard} Shock Trooper${roleCounts.vanguard === 1 ? '' : 's'} (heavy rifles & ballistic armor), ${roleCounts.medic} Field Medic${roleCounts.medic === 1 ? '' : 's'} (trauma kits & antipsychotics), ${roleCounts.engineer} Pod Sapper${roleCounts.engineer === 1 ? '' : 's'} (Holo-Map disarm gear), ${roleCounts.scout} Recon Marksman${roleCounts.scout === 1 ? '' : 's'} (cloaks & precision bows), ${roleCounts.propo} Propo Officer${roleCounts.propo === 1 ? '' : 's'} (Rebellion supply drops & morale), and ${roleCounts.demolitions} Breacher${roleCounts.demolitions === 1 ? '' : 's'} (explosives & rations).`,
+        involvedIds: livingAll.slice(0, 8).map((t) => t.id),
+      });
+      if (holoHolders.length > 0) {
         logs.push({
           id: nextId('log'),
           category: 'supply',
           locationId: 'field',
-          text: `${holoHolder.name} activates the Rebel Holo-Map (armed with the emergency "Nightlock, Nightlock, Nightlock" self-destruct charge) as the squad arms up with explosive arrows, rebel carbines, and field rations.`,
-          involvedIds: [holoHolder.id],
+          text: `${holoHolders.map((h) => h.name).join(' and ')} activate${holoHolders.length === 1 ? 's' : ''} the Rebel Holo-Map (armed with the emergency "Nightlock, Nightlock, Nightlock" self-destruct charge)${medics.length > 0 ? `, while Field Medic${medics.length === 1 ? '' : 's'} ${medics.slice(0, 4).map((m) => m.name).join(', ')} check bandages, antibiotics, and antipsychotic vials` : ''}.`,
+          involvedIds: [...holoHolders.map((h) => h.id), ...medics.slice(0, 4).map((m) => m.id)],
         });
       }
     }
@@ -996,11 +991,14 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
       awardPhaseBuzz: false,
       allowBroadcasts: true,
     });
+    const deployedRoster = buildRosterSnapshot(state);
+    const deployedTeams = buildTeamsSnapshot(state);
+    const deployedOverlay = buildBiomeMapOverlay(state);
     return {
       id: nextId('page'),
       kind: 'bloodbath',
       title: 'Star Squad 451 Deployment — Day 1',
-      subtitle: 'All tributes unite as one Rebel Strike Force marching on President Snow’s Mansion.',
+      subtitle: 'All tributes deploy into the Pod-Mined Marble Boulevards as one Rebel Strike Force marching on President Snow’s Mansion.',
       dayNumber: 1,
       arenaThemeId: state.config.arenaThemeId ?? 'capitol_city',
       activeWeather: {
@@ -1010,18 +1008,18 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
         hazardEventId: 'bloodbath',
       },
       entries: [...logs],
-      rosterSnapshot: buildRosterSnapshot(state),
-      teamsSnapshot: buildTeamsSnapshot(state),
+      rosterSnapshot: deployedRoster,
+      teamsSnapshot: deployedTeams,
       romancesSnapshot: buildCurrentRomancesSnapshot(state),
-      startRosterSnapshot,
-      startTeamsSnapshot,
+      startRosterSnapshot: deployedRoster,
+      startTeamsSnapshot: deployedTeams,
       startRomancesSnapshot,
       startOrangeEventTributeIds: [],
       storylinesSnapshot: buildStorylinesSnapshot(state),
       kaijuMapState: buildKaijuMapStateSnapshot(state),
       kaijuLedgerSnapshot: buildKaijuLedgerSnapshot(state),
-      biomeMapOverlay: buildBiomeMapOverlay(state),
-      startBiomeMapOverlay,
+      biomeMapOverlay: deployedOverlay,
+      startBiomeMapOverlay: deployedOverlay,
     };
   }
 
@@ -1954,9 +1952,27 @@ function ensureVictorAnnouncementLogged(
     .filter((t): t is TributeState => Boolean(t));
   if (victors.length === 0) return;
 
+  const vNamesList = victors.map((v) => v.name);
+  const formattedMultiNames =
+    vNamesList.length <= 2
+      ? vNamesList.join(' and ')
+      : vNamesList.length <= 5
+      ? `${vNamesList.slice(0, -1).join(', ')}, and ${vNamesList[vNamesList.length - 1]}`
+      : `${vNamesList.slice(0, 5).join(', ')} and ${vNamesList.length - 5} other ${vNamesList.length - 5 === 1 ? 'survivor' : 'survivors'}`;
+
+  const isMultiSurvivorCustomOutcome =
+    isCapitolSiegeMode(state) ||
+    (isArchipelagoBreakoutMode(state) && Boolean(state.biomeSystemState?.archBreakoutSucceeded));
+
   const text =
-    mordorOutcome && state.victoryMessage
+    isMultiSurvivorCustomOutcome && state.victoryMessage
+      ? state.victoryMessage
+      : mordorOutcome && state.victoryMessage
       ? `Trumpets ring out across the arena! ${state.victoryMessage}`
+      : victors.length > 2
+      ? state.victoryMessage
+        ? state.victoryMessage
+        : `Victory! ${victors.length} survivors (${formattedMultiNames}) emerge victorious together!`
       : victors.length === 1
       ? `Trumpets ring out across the arena! ${victors[0].name} of District ${victors[0].district} is crowned the Victor of the Hunger Games!`
       : victors[0].district === victors[1].district
@@ -3487,9 +3503,17 @@ function runArenaDisasterOrRestock(
   }
 
   const baseEventChance = state.config.eventChance / 100;
+  const archBreakoutStage =
+    state.config.arenaThemeId === 'archipelago' &&
+    (state.config.archipelagoMode ?? 'breakout') === 'breakout' &&
+    !state.biomeSystemState?.archBreakoutSucceeded
+      ? state.biomeSystemState?.archBreakoutStage ?? 0
+      : 0;
   const eventChance =
     state.config.arenaThemeId === 'godzilla_tokyo'
       ? Math.min(0.95, baseEventChance * 2)
+      : archBreakoutStage > 0
+      ? Math.min(0.92, baseEventChance + archBreakoutStage * 0.06)
       : baseEventChance;
   if (!forcedEvent && !rollChance(eventChance)) return null;
 
@@ -4236,6 +4260,14 @@ function runArenaDisasterOrRestock(
   const theme = getArenaTheme(state.config.arenaThemeId);
   const regionEvents = theme.arenaEvents;
 
+  const archBreakoutStageForTarget =
+    state.config.arenaThemeId === 'archipelago' &&
+    (state.config.archipelagoMode ?? 'breakout') === 'breakout' &&
+    !state.biomeSystemState?.archBreakoutSucceeded
+      ? state.biomeSystemState?.archBreakoutStage ?? 0
+      : 0;
+  const archBreakoutCrewSet = new Set(state.biomeSystemState?.archBreakoutCrewIds ?? []);
+
   const regionRaffle: ('forest' | 'lake' | 'field')[] = [];
   for (const loc of ['forest', 'lake', 'field'] as const) {
     const inRegion = state.tributeOrder
@@ -4245,7 +4277,14 @@ function runArenaDisasterOrRestock(
     const avgKarmaLuck = Math.round(
       inRegion.reduce((sum, t) => sum + getKarmaLuckScore(t), 0) / inRegion.length
     );
-    const entries = Math.max(1, 5 - avgKarmaLuck); // -2->7, -1->6, 0->5, ..., 4->1
+    const hasBreakoutCrewInLoc =
+      archBreakoutStageForTarget > 0 &&
+      inRegion.some(
+        (t) => Boolean(t.biomeState?.archInBreakoutCrew) || archBreakoutCrewSet.has(t.id)
+      );
+    const entries =
+      Math.max(1, 5 - avgKarmaLuck) +
+      (hasBreakoutCrewInLoc ? archBreakoutStageForTarget * 5 : 0);
     for (let i = 0; i < entries; i++) regionRaffle.push(loc);
   }
 
@@ -4280,8 +4319,22 @@ function runArenaDisasterOrRestock(
   state.activeArenaEventSuicideContext = chosenEvent.id as ArenaEventSuicideContext;
   const chosenLocNarrative = locText(state, chosenEvent.loc);
   const chosenLocDisplay = theme.locationLabels[chosenEvent.loc];
+  const targetedBreakoutVictims =
+    archBreakoutStageForTarget >= 2
+      ? victims.filter(
+          (v) => Boolean(v.biomeState?.archInBreakoutCrew) || archBreakoutCrewSet.has(v.id)
+        )
+      : [];
 
   try {
+    if (targetedBreakoutVictims.length > 0) {
+      logs.push({
+        id: nextId('log'),
+        category: 'gamemaker',
+        text: `GAMEMAKER TARGETED DISASTER! Tracking rebel breakout activity (Stage ${archBreakoutStageForTarget}/5) around ${formatTributeNames(targetedBreakoutVictims)}, Capitol Gamemakers aim a deliberate arena disaster straight into ${chosenLocDisplay}!`,
+        involvedIds: targetedBreakoutVictims.map((v) => v.id),
+      });
+    }
     logs.push({
       id: nextId('log'),
       category: 'arena',
@@ -5801,14 +5854,19 @@ function handlePartyMovement(
       ? state.biomeSystemState?.floodedDecks ?? []
       : []
   );
-  const sealedBiodomeLoc: LocationId | null =
-    state.config.arenaThemeId === 'biodome'
-      ? state.biomeSystemState?.biodomeSealedSector ?? null
-      : null;
+  const sealedBiodomeLocs = new Set<LocationId>();
+  if (state.config.arenaThemeId === 'biodome') {
+    if (state.biomeSystemState?.biodomeSealedSector) {
+      sealedBiodomeLocs.add(state.biomeSystemState.biodomeSealedSector);
+    }
+    if (state.biomeSystemState?.biodomePermanentSealedSector) {
+      sealedBiodomeLocs.add(state.biomeSystemState.biodomePermanentSealedSector);
+    }
+  }
 
   const rawOuterPool: LocationId[] = ['forest', 'field', 'lake'];
   const unblockedOuterPool = rawOuterPool.filter(
-    (loc) => !floodedShipDecks.has(loc) && loc !== sealedBiodomeLoc
+    (loc) => !floodedShipDecks.has(loc) && !sealedBiodomeLocs.has(loc)
   );
   const availableOuterPool: LocationId[] =
     unblockedOuterPool.length > 0 ? unblockedOuterPool : rawOuterPool;
@@ -5848,7 +5906,7 @@ function handlePartyMovement(
     rivalTrack &&
     !kaijuInSectorName &&
     !floodedShipDecks.has(rivalTrack.dest) &&
-    rivalTrack.dest !== sealedBiodomeLoc &&
+    !sealedBiodomeLocs.has(rivalTrack.dest) &&
     (!kaijuOccupied.has(rivalTrack.dest) || rollChance(0.18)) &&
     (proactiveRivalMove || rollChance(rivalTrack.steerChance))
   ) {
@@ -5879,7 +5937,7 @@ function handlePartyMovement(
         dest = 'cornucopia';
       } else {
         const fallbackOuter = (['forest', 'field', 'lake'] as LocationId[]).filter(
-          (l) => l !== currentLoc && l !== sealedBiodomeLoc
+          (l) => l !== currentLoc && !sealedBiodomeLocs.has(l)
         );
         dest = pickKaijuAwareDest(
           fallbackOuter.length > 0 ? fallbackOuter : (['cornucopia'] as LocationId[])
@@ -6312,7 +6370,7 @@ function handleDayCrafting(
       continue;
     }
 
-    // Int >= 1 free rock if strength-preferred (or either) and fists
+    // Int >= 1 improvised Tier-1/2 salvage if strength-preferred (or either) and fists
     if (
       !bareKnuckle &&
       t.int >= 1 &&
@@ -6320,12 +6378,18 @@ function handleDayCrafting(
       (t.combatStatPreference === 'strength' ||
         (t.combatStatPreference === 'either' && t.str >= t.dex && t.int < 2))
     ) {
-      t.weaponId = 'rock';
+      const isBio = state.config.arenaThemeId === 'biodome';
+      const isShip = state.config.arenaThemeId === 'sinking_ocean_liner';
+      t.weaponId = isBio ? 'titanium_dive_knife' : isShip ? 'ship_pipe_wrench' : 'rock';
       t.weaponPoisoned = false;
       logs.push({
         id: nextId('log'),
         category: 'supply',
-        text: `${t.name} picks up heavy stones to use as makeshift weapons.`,
+        text: isBio
+          ? `${t.name} pries a serrated Titanium Dive Knife from an emergency bulkhead toolkit.`
+          : isShip
+          ? `${t.name} wrenches loose a Heavy Brass Pipe Wrench from a ruptured steam line.`
+          : `${t.name} picks up heavy stones to use as makeshift weapons.`,
         involvedIds: [t.id],
       });
       continue;
@@ -6340,7 +6404,17 @@ function handleDayCrafting(
     ) {
       const isFo = state.config.arenaThemeId === 'fallout_wasteland';
       const isHy = state.config.arenaThemeId === 'zelda_hyrule';
-      t.weaponId = isFo ? 'fo_pipe_rifle' : isHy ? 'zelda_korok_bow' : 'crafted_bow';
+      const isBio = state.config.arenaThemeId === 'biodome';
+      const isShip = state.config.arenaThemeId === 'sinking_ocean_liner';
+      t.weaponId = isFo
+        ? 'fo_pipe_rifle'
+        : isHy
+        ? 'zelda_korok_bow'
+        : isBio
+        ? 'pressurized_harpoon'
+        : isShip
+        ? 'ship_flare_gun'
+        : 'crafted_bow';
       t.weaponPoisoned = false;
       t.craftedWeaponToday = true;
       craftedIds.add(t.id);
@@ -6351,6 +6425,10 @@ function handleDayCrafting(
           ? `${t.name} spends the day welding scavenged vault scrap into an Improvised Wasteland Pipe Rifle.`
           : isHy
           ? `${t.name} spends the day bending Deku wood and forest sinew into a Korok Leaf-Fletched Bow.`
+          : isBio
+          ? `${t.name} rigs pressurized air-line tubing and steel conduit into a working Pressurized Harpoon Rifle.`
+          : isShip
+          ? `${t.name} salvages a Bridge Brass Flare Pistol and fresh magnesium shells from a shattered officer’s locker.`
           : `${t.name} spends the day carefully fashioning a crafted bow and arrows.`,
         involvedIds: [t.id],
       });
@@ -6366,7 +6444,17 @@ function handleDayCrafting(
     ) {
       const isFo = state.config.arenaThemeId === 'fallout_wasteland';
       const isHy = state.config.arenaThemeId === 'zelda_hyrule';
-      t.weaponId = isFo ? 'fo_pipe_rifle' : isHy ? 'zelda_deku_spear' : 'crafted_spear';
+      const isBio = state.config.arenaThemeId === 'biodome';
+      const isShip = state.config.arenaThemeId === 'sinking_ocean_liner';
+      t.weaponId = isFo
+        ? 'fo_pipe_rifle'
+        : isHy
+        ? 'zelda_deku_spear'
+        : isBio
+        ? 'taser_trident'
+        : isShip
+        ? 'ship_coal_shovel'
+        : 'crafted_spear';
       t.weaponPoisoned = false;
       t.craftedWeaponToday = true;
       craftedIds.add(t.id);
@@ -6377,6 +6465,10 @@ function handleDayCrafting(
           ? `${t.name} spends the day hammering salvaged plumbing steel into an Improvised Wasteland Pipe Rifle.`
           : isHy
           ? `${t.name} spends the day fusing monster fangs onto a stout bough to craft a Sharpened Deku Branch Spear.`
+          : isBio
+          ? `${t.name} wires a stripped copper conduit onto a steel dive-pole, rigging a live Taser-Coiled Trident.`
+          : isShip
+          ? `${t.name} pulls a heavy Boiler-Room Coal Shovel from a listing coal chute to wield in close quarters.`
           : `${t.name} spends the day sharpening and binding a crafted spear.`,
         involvedIds: [t.id],
       });
@@ -6418,7 +6510,17 @@ function handleDayCrafting(
     ) {
       const isFo = state.config.arenaThemeId === 'fallout_wasteland';
       const isHy = state.config.arenaThemeId === 'zelda_hyrule';
-      t.weaponId = isFo ? 'fo_pipe_pistol' : isHy ? 'zelda_korok_bow' : 'crafted_slingshot';
+      const isBio = state.config.arenaThemeId === 'biodome';
+      const isShip = state.config.arenaThemeId === 'sinking_ocean_liner';
+      t.weaponId = isFo
+        ? 'fo_pipe_pistol'
+        : isHy
+        ? 'zelda_korok_bow'
+        : isBio
+        ? 'arc_baton'
+        : isShip
+        ? 'ship_pipe_wrench'
+        : 'crafted_slingshot';
       t.weaponPoisoned = false;
       t.craftedWeaponToday = true;
       craftedIds.add(t.id);
@@ -6429,6 +6531,10 @@ function handleDayCrafting(
           ? `${t.name} spends the day rigging salvaged springs and scrap iron into a Scavenged Scrap Pipe Pistol.`
           : isHy
           ? `${t.name} lashes supple forest boughs into a quick Korok Leaf-Fletched Bow.`
+          : isBio
+          ? `${t.name} salvages a crackling High-Voltage Arc Baton from a flooded maintenance locker.`
+          : isShip
+          ? `${t.name} grabs a Heavy Brass Pipe Wrench from a shattered steam-valve housing.`
           : `${t.name} spends the day constructing a crafted slingshot.`,
         involvedIds: [t.id],
       });
@@ -7684,6 +7790,11 @@ export function advanceSimulation(prevState: EngineState): {
         const vNames = vIds.map((id) => state.tributes[id]?.name ?? id);
         const vTribs = vIds.map((id) => state.tributes[id]).filter(Boolean);
         const vCount = vIds.length;
+        const formatMulti = (names: string[]): string =>
+          names.length <= 2
+            ? names.join(' & ')
+            : `${names.slice(0, 2).join(', ')} & ${names.length - 2} More (${names.length} Survivors)`;
+        const multiNames = formatMulti(vNames);
 
         if (themeId === 'fallout_wasteland') {
           if (vCount === 0) {
@@ -7692,10 +7803,13 @@ export function advanceSimulation(prevState: EngineState): {
               themeResultHeadline: 'No Victor — War Never Changes',
             };
           }
-          if (vCount === 2) {
+          if (vCount >= 2) {
             return {
               themeResultBannerKey: 'fallout_res_co_victors',
-              themeResultHeadline: `Capital Wasteland Co-Survivors: ${vNames.join(' & ')}`,
+              themeResultHeadline:
+                vCount > 2
+                  ? `Capital Wasteland Survivors: ${multiNames}`
+                  : `Capital Wasteland Co-Survivors: ${vNames.join(' & ')}`,
             };
           }
           const soloVictor = vTribs[0];
@@ -7733,7 +7847,7 @@ export function advanceSimulation(prevState: EngineState): {
           ) {
             return {
               themeResultBannerKey: 'mordor_res_ring_destroyed',
-              themeResultHeadline: `The One Ring Destroyed: ${vNames.join(' & ')}`,
+              themeResultHeadline: `The One Ring Destroyed: ${multiNames}`,
             };
           }
           if (
@@ -7744,13 +7858,16 @@ export function advanceSimulation(prevState: EngineState): {
           ) {
             return {
               themeResultBannerKey: 'mordor_res_ringwraith',
-              themeResultHeadline: `Shadow Claims the Ring-Lord: ${vNames.join(' & ')}`,
+              themeResultHeadline: `Shadow Claims the Ring-Lord: ${multiNames}`,
             };
           }
-          if (vCount === 2) {
+          if (vCount >= 2) {
             return {
               themeResultBannerKey: 'mordor_res_two_victors',
-              themeResultHeadline: `Fellowship Co-Victors: ${vNames.join(' & ')}`,
+              themeResultHeadline:
+                vCount > 2
+                  ? `Fellowship Survivors: ${multiNames}`
+                  : `Fellowship Co-Victors: ${vNames.join(' & ')}`,
             };
           }
           return {
@@ -7766,10 +7883,13 @@ export function advanceSimulation(prevState: EngineState): {
               themeResultHeadline: 'No Victor — Shao Kahn Claims Earthrealm',
             };
           }
-          if (vCount === 2) {
+          if (vCount >= 2) {
             return {
               themeResultBannerKey: 'mk_res_co_champions',
-              themeResultHeadline: `Outworld Kombat Co-Champions: ${vNames.join(' & ')}`,
+              themeResultHeadline:
+                vCount > 2
+                  ? `Outworld Kombat Survivors: ${multiNames}`
+                  : `Outworld Kombat Co-Champions: ${vNames.join(' & ')}`,
             };
           }
           return {
@@ -7785,10 +7905,10 @@ export function advanceSimulation(prevState: EngineState): {
               themeResultHeadline: 'No Victor — Halo Fired · The Ring Claims All',
             };
           }
-          if (vCount === 2) {
+          if (vCount >= 2) {
             return {
               themeResultBannerKey: 'halo_res_fireteam_victors',
-              themeResultHeadline: `Fireteam Pelican Extraction: ${vNames.join(' & ')}`,
+              themeResultHeadline: `Fireteam Pelican Extraction: ${multiNames}`,
             };
           }
           return {
@@ -7807,13 +7927,16 @@ export function advanceSimulation(prevState: EngineState): {
           if (vTribs.some((t) => Boolean(t.biomeState?.isBorgAssimilated))) {
             return {
               themeResultBannerKey: 'trek_res_borg_victory',
-              themeResultHeadline: `Borg Collective Victory — Resistance Was Futile: ${vNames.join(' & ')}`,
+              themeResultHeadline: `Borg Collective Victory — Resistance Was Futile: ${multiNames}`,
             };
           }
-          if (vCount === 2) {
+          if (vCount >= 2) {
             return {
               themeResultBannerKey: 'trek_res_starfleet_duo',
-              themeResultHeadline: `Starfleet Commendation Co-Victors: ${vNames.join(' & ')}`,
+              themeResultHeadline:
+                vCount > 2
+                  ? `Starfleet Crew Survivors: ${multiNames}`
+                  : `Starfleet Commendation Co-Victors: ${vNames.join(' & ')}`,
             };
           }
           return {
@@ -7832,25 +7955,27 @@ export function advanceSimulation(prevState: EngineState): {
           if (vTribs.some((t) => t.biomeState?.forceAlignment === 'dark')) {
             return {
               themeResultBannerKey: 'sw_res_sith',
-              themeResultHeadline: `Sith Dark Side Dominion: ${vNames.join(' & ')}`,
+              themeResultHeadline: `Sith Dark Side Dominion: ${multiNames}`,
             };
           }
           if (vTribs.some((t) => t.biomeState?.forceAlignment === 'dark_jedi')) {
             return {
               themeResultBannerKey: 'sw_res_sith',
-              themeResultHeadline: `Dark Jedi Triumph: ${vNames.join(' & ')}`,
+              themeResultHeadline: `Dark Jedi Triumph: ${multiNames}`,
             };
           }
           if (vTribs.some((t) => t.biomeState?.forceAlignment === 'light')) {
             return {
               themeResultBannerKey: 'sw_res_jedi',
-              themeResultHeadline: `Jedi Light Side Triumph: ${vNames.join(' & ')}`,
+              themeResultHeadline: `Jedi Light Side Triumph: ${multiNames}`,
             };
           }
           return {
             themeResultBannerKey: 'sw_res_outlaw',
             themeResultHeadline:
-              vCount === 2
+              vCount > 2
+                ? `Tatooine Outlaw Survivors: ${multiNames}`
+                : vCount === 2
                 ? `Tatooine Outlaw Co-Victors: ${vNames.join(' & ')}`
                 : `Bounty Hunter Victor: ${vNames[0]}`,
           };
@@ -7866,7 +7991,9 @@ export function advanceSimulation(prevState: EngineState): {
           return {
             themeResultBannerKey: 'simpsons_res_champion',
             themeResultHeadline:
-              vCount === 2
+              vCount > 2
+                ? `Springfield Survivors: ${multiNames}`
+                : vCount === 2
                 ? `Springfield Co-Champions: ${vNames.join(' & ')}`
                 : `Springfield Champion: ${vNames[0]}`,
           };
@@ -7882,7 +8009,9 @@ export function advanceSimulation(prevState: EngineState): {
           return {
             themeResultBannerKey: 'madmax_res_road_warrior',
             themeResultHeadline:
-              vCount === 2
+              vCount > 2
+                ? `Fury Road Convoy Survivors: ${multiNames}`
+                : vCount === 2
                 ? `Shiny & Chrome Road Warriors: ${vNames.join(' & ')}`
                 : `Chrome Road Warrior Victor: ${vNames[0]}`,
           };
@@ -7896,10 +8025,13 @@ export function advanceSimulation(prevState: EngineState): {
             };
           }
           const hasLegendary = vTribs.some((t) => (t.biomeState?.legendariesCaught ?? 0) > 0);
-          if (vCount === 2) {
+          if (vCount >= 2) {
             return {
               themeResultBannerKey: 'tamer_res_co_champions',
-              themeResultHeadline: `Hall of Fame Co-Champions: ${vNames.join(' & ')}`,
+              themeResultHeadline:
+                vCount > 2
+                  ? `Hall of Fame Survivors: ${multiNames}`
+                  : `Hall of Fame Co-Champions: ${vNames.join(' & ')}`,
             };
           }
           if (hasLegendary) {
@@ -7924,7 +8056,9 @@ export function advanceSimulation(prevState: EngineState): {
           return {
             themeResultBannerKey: 'shrek_res_swamp_reclaimed',
             themeResultHeadline:
-              vCount === 2
+              vCount > 2
+                ? `Swamp Reclaimed Survivors: ${multiNames}`
+                : vCount === 2
                 ? `Swamp Reclaimed Co-Victors: ${vNames.join(' & ')}`
                 : `Swamp Reclaimed: ${vNames[0]}`,
           };
@@ -7937,10 +8071,13 @@ export function advanceSimulation(prevState: EngineState): {
               themeResultHeadline: 'No Victor — Calamity Gloom & the Blood Moon Claim Hyrule',
             };
           }
-          if (vCount === 2) {
+          if (vCount >= 2) {
             return {
               themeResultBannerKey: 'hyrule_res_co_champions',
-              themeResultHeadline: `Twinned Champions of Hyrule: ${vNames.join(' & ')}`,
+              themeResultHeadline:
+                vCount > 2
+                  ? `Champions of Hyrule: ${multiNames}`
+                  : `Twinned Champions of Hyrule: ${vNames.join(' & ')}`,
             };
           }
           const isHero = vTribs.some(
@@ -7965,72 +8102,71 @@ export function advanceSimulation(prevState: EngineState): {
         if (themeId === 'xmen_mansion') {
           return vCount === 0
             ? { themeResultBannerKey: 'xmen_res_sentinels_win', themeResultHeadline: 'No Victor — Sentinels Overrun Xavier’s Mansion' }
-            : { themeResultBannerKey: 'xmen_res_mutants_triumph', themeResultHeadline: vCount === 2 ? `Mutant Co-Champions: ${vNames.join(' & ')}` : `Mutant Victor: ${vNames[0]}` };
+            : { themeResultBannerKey: 'xmen_res_mutants_triumph', themeResultHeadline: vCount > 2 ? `X-Men Survivors: ${multiNames}` : vCount === 2 ? `Mutant Co-Champions: ${vNames.join(' & ')}` : `Mutant Victor: ${vNames[0]}` };
         }
         if (themeId === 'spiderman_nyc') {
           return vCount === 0
             ? { themeResultBannerKey: 'spidey_res_sinister_fall', themeResultHeadline: 'No Victor — Sinister Shadows Claim Manhattan' }
-            : { themeResultBannerKey: 'spidey_res_hero_nyc', themeResultHeadline: vCount === 2 ? `Defenders of New York: ${vNames.join(' & ')}` : `Champion of New York: ${vNames[0]}` };
+            : { themeResultBannerKey: 'spidey_res_hero_nyc', themeResultHeadline: vCount >= 2 ? `Defenders of New York: ${multiNames}` : `Champion of New York: ${vNames[0]}` };
         }
         if (themeId === 'marvel_universe') {
           return vCount === 0
             ? { themeResultBannerKey: 'marvel_res_snap_ashes', themeResultHeadline: 'No Victor — The Universe Turns to Dust' }
-            : { themeResultBannerKey: 'marvel_res_avengers_triumph', themeResultHeadline: vCount === 2 ? `Earth’s Mightiest Co-Victors: ${vNames.join(' & ')}` : `Earth’s Mightiest Survivor: ${vNames[0]}` };
+            : { themeResultBannerKey: 'marvel_res_avengers_triumph', themeResultHeadline: vCount > 2 ? `Earth’s Mightiest Survivors: ${multiNames}` : vCount === 2 ? `Earth’s Mightiest Co-Victors: ${vNames.join(' & ')}` : `Earth’s Mightiest Survivor: ${vNames[0]}` };
         }
         if (themeId === 'batman_gotham') {
           return vCount === 0
             ? { themeResultBannerKey: 'batman_res_arkham_chaos', themeResultHeadline: 'No Victor — Arkham Chaos Claims Gotham' }
-            : { themeResultBannerKey: 'batman_res_dark_knight', themeResultHeadline: vCount === 2 ? `Knights of Gotham: ${vNames.join(' & ')}` : `Dark Knight of Gotham: ${vNames[0]}` };
+            : { themeResultBannerKey: 'batman_res_dark_knight', themeResultHeadline: vCount >= 2 ? `Knights of Gotham: ${multiNames}` : `Dark Knight of Gotham: ${vNames[0]}` };
         }
         if (themeId === 'green_lantern_oa') {
           const isBlackLanternWin = Boolean(state.comicWorldState?.blackestNightVictory);
           return vCount === 0 || isBlackLanternWin
             ? { themeResultBannerKey: 'gl_res_blackest_night', themeResultHeadline: isBlackLanternWin ? 'Black Lantern Corps Victory — The Blackest Night' : 'No Victor — The Blackest Night Claims Oa' }
-            : { themeResultBannerKey: 'gl_res_corps_triumph', themeResultHeadline: vCount === 2 ? `Emerald Corps Co-Victors: ${vNames.join(' & ')}` : `Lantern Victor of Oa: ${vNames[0]}` };
+            : { themeResultBannerKey: 'gl_res_corps_triumph', themeResultHeadline: vCount > 2 ? `Coalition of Light Survivors: ${multiNames}` : vCount === 2 ? `Emerald Corps Co-Victors: ${vNames.join(' & ')}` : `Lantern Victor of Oa: ${vNames[0]}` };
         }
         if (themeId === 'dc_universe') {
           return vCount === 0
             ? { themeResultBannerKey: 'dc_res_apokolips_fall', themeResultHeadline: 'No Victor — The Omega Skies of Apokolips Prevail' }
-            : { themeResultBannerKey: 'dc_res_justice_dawn', themeResultHeadline: vCount === 2 ? `Justice League Co-Champions: ${vNames.join(' & ')}` : `Champion of Justice: ${vNames[0]}` };
+            : { themeResultBannerKey: 'dc_res_justice_dawn', themeResultHeadline: vCount > 2 ? `Justice League Survivors: ${multiNames}` : vCount === 2 ? `Justice League Co-Champions: ${vNames.join(' & ')}` : `Champion of Justice: ${vNames[0]}` };
         }
 
         // Other Middle-earth Biomes
         if (themeId === 'lotr_shire') {
           return vCount === 0
             ? { themeResultBannerKey: 'lotr_res_shire_scoured', themeResultHeadline: 'No Victor — The Scouring of the Shire' }
-            : { themeResultBannerKey: 'lotr_res_shire_peace', themeResultHeadline: vCount === 2 ? `Heroes of the Shire: ${vNames.join(' & ')}` : `Defender of the Shire: ${vNames[0]}` };
+            : { themeResultBannerKey: 'lotr_res_shire_peace', themeResultHeadline: vCount >= 2 ? `Heroes of the Shire: ${multiNames}` : `Defender of the Shire: ${vNames[0]}` };
         }
         if (themeId === 'lotr_rivendell' || themeId === 'lotr_lothlorien' || themeId === 'lotr_mirkwood') {
           return vCount === 0
             ? { themeResultBannerKey: 'lotr_res_elven_fading', themeResultHeadline: 'No Victor — The Starlight Woods Fade Into Shadow' }
-            : { themeResultBannerKey: 'lotr_res_elven_haven', themeResultHeadline: vCount === 2 ? `Wardens of the Elven Realm: ${vNames.join(' & ')}` : `Starlight Champion: ${vNames[0]}` };
+            : { themeResultBannerKey: 'lotr_res_elven_haven', themeResultHeadline: vCount >= 2 ? `Wardens of the Elven Realm: ${multiNames}` : `Starlight Champion: ${vNames[0]}` };
         }
         if (themeId === 'lotr_minas_tirith' || themeId === 'lotr_helms_deep' || themeId === 'lotr_edoras') {
           return vCount === 0
             ? { themeResultBannerKey: 'lotr_res_kingdoms_fallen', themeResultHeadline: 'No Victor — The Free Kingdoms Fall Under Siege' }
-            : { themeResultBannerKey: 'lotr_res_gondor_rohan', themeResultHeadline: vCount === 2 ? `Saviors of Gondor & Rohan: ${vNames.join(' & ')}` : `Champion of the White Citadel: ${vNames[0]}` };
+            : { themeResultBannerKey: 'lotr_res_gondor_rohan', themeResultHeadline: vCount >= 2 ? `Saviors of Gondor & Rohan: ${multiNames}` : `Champion of the White Citadel: ${vNames[0]}` };
         }
         if (themeId === 'lotr_moria' || themeId === 'lotr_erebor' || themeId === 'lotr_laketown') {
           return vCount === 0
             ? { themeResultBannerKey: 'lotr_res_shadow_flame', themeResultHeadline: 'No Victor — Shadow and Flame Claim the Mountain' }
-            : { themeResultBannerKey: 'lotr_res_mountain_king', themeResultHeadline: vCount === 2 ? `Lords Under the Mountain: ${vNames.join(' & ')}` : `King Under the Mountain: ${vNames[0]}` };
+            : { themeResultBannerKey: 'lotr_res_mountain_king', themeResultHeadline: vCount >= 2 ? `Lords Under the Mountain: ${multiNames}` : `King Under the Mountain: ${vNames[0]}` };
         }
         if (themeId === 'lotr_isengard') {
           return vCount === 0
             ? { themeResultBannerKey: 'lotr_res_orthanc_dominion', themeResultHeadline: 'No Victor — The White Hand Claims Isengard' }
-            : { themeResultBannerKey: 'lotr_res_isengard_broken', themeResultHeadline: vCount === 2 ? `Breakers of Orthanc: ${vNames.join(' & ')}` : `Victor of Isengard: ${vNames[0]}` };
+            : { themeResultBannerKey: 'lotr_res_isengard_broken', themeResultHeadline: vCount >= 2 ? `Breakers of Orthanc: ${multiNames}` : `Victor of Isengard: ${vNames[0]}` };
         }
 
         // Hunger Games Sequel Biomes: Clockwork Archipelago (Catching Fire) & The Capitol (Mockingjay)
         if (themeId === 'archipelago') {
           if (state.biomeSystemState?.archBreakoutSucceeded) {
-            const crewLabel =
-              vNames.length <= 2
-                ? vNames.join(' & ')
-                : `${vNames.slice(0, 2).join(', ')} & ${vNames.length - 2} More`;
             return {
               themeResultBannerKey: 'archipelago_res_breakout',
-              themeResultHeadline: `Rebel Breakout Extraction: ${crewLabel}`,
+              themeResultHeadline:
+                vCount === 1
+                  ? `Rebel Breakout Extraction: ${vNames[0]} Escapes!`
+                  : `Rebel Breakout Extraction: ${multiNames}`,
             };
           }
           if (vCount === 0) {
@@ -8042,7 +8178,9 @@ export function advanceSimulation(prevState: EngineState): {
           return {
             themeResultBannerKey: 'archipelago_res_victor',
             themeResultHeadline:
-              vCount >= 2
+              vCount > 2
+                ? `Quarter Quell Survivors: ${multiNames}`
+                : vCount === 2
                 ? `Quarter Quell Co-Victors: ${vNames.join(' & ')}`
                 : `Quarter Quell Victor: ${vNames[0]}`,
           };
@@ -8067,13 +8205,17 @@ export function advanceSimulation(prevState: EngineState): {
               themeResultHeadline:
                 vCount === 1
                   ? `Rebellion Victory — ${vNames[0]} Storms President Snow’s Mansion!`
-                  : `Rebellion Victory — ${vCount} Rebels Storm President Snow’s Mansion!`,
+                  : vCount === 2
+                  ? `Rebellion Victory — ${vNames[0]} & ${vNames[1]} Storm President Snow’s Mansion!`
+                  : `Rebellion Victory — ${vCount} Rebel Survivors Storm President Snow’s Mansion!`,
             };
           }
           return {
             themeResultBannerKey: 'capitol_res_pvp_victor',
             themeResultHeadline:
-              vCount === 2
+              vCount > 2
+                ? `76th Hunger Games Survivors: ${multiNames}`
+                : vCount === 2
                 ? `76th Hunger Games Co-Victors: ${vNames.join(' & ')}`
                 : `76th Hunger Games Victor: ${vNames[0]}`,
           };
@@ -9341,26 +9483,76 @@ export function advanceSimulation(prevState: EngineState): {
             if (aliveParty.length === 0) continue;
 
             const beforeSnap = snapshotTeamMembershipsInLoc(state, loc);
-            const otherHunting = buildOtherHuntingPartiesFor(entry);
-            const campTargets = buildCampTargetsInLoc(
-              state,
-              loc,
-              aliveParty,
-              campDefendersByOwnerKey
-            );
-            const preRoll = preRollRandomEncounter(
-              state,
-              aliveParty,
-              otherHunting,
-              campTargets
-            );
-            entry.randResult = resolveRandomEncounterForParty(
-              state,
-              aliveParty,
-              preRoll,
-              locLogs,
-              phaseLabel
-            );
+            // Allow tributes & teams to encounter more than one hazard / random encounter in the same Day!
+            const maxDayRandPasses =
+              state.isBloodMoon || state.config.randomEncounterChance >= 35 ? 3 : 2;
+            const seenDayRandKinds: NonNullable<RandomEncounterPreRoll['kind']>[] = [];
+            let mergedRand: RandomEncounterStepResult = {
+              skipFoodHunting: false,
+              forcedMutualSpot: false,
+              hasTrackerJackers: false,
+              avoidTargetIds: [],
+            };
+            let firstPassWasGood = false;
+
+            for (let pass = 0; pass < maxDayRandPasses; pass++) {
+              if (state.gameOver) break;
+              const currentAliveParty = entry.members.filter(
+                (p) => p.alive && p.location === loc && !isCriticallyIncapacitated(state, p)
+              );
+              if (currentAliveParty.length === 0) break;
+              const otherHunting = buildOtherHuntingPartiesFor(entry);
+              const campTargets = buildCampTargetsInLoc(
+                state,
+                loc,
+                currentAliveParty,
+                campDefendersByOwnerKey
+              );
+              const preRoll = preRollRandomEncounter(
+                state,
+                currentAliveParty,
+                otherHunting,
+                campTargets,
+                pass === 0
+                  ? undefined
+                  : {
+                      probMultiplier: pass === 1 ? 0.65 : 0.45,
+                      excludeKinds: seenDayRandKinds,
+                      hazardBias: firstPassWasGood,
+                    }
+              );
+              if (!preRoll.occurred) {
+                if (pass === 0) {
+                  mergedRand = resolveRandomEncounterForParty(
+                    state,
+                    currentAliveParty,
+                    preRoll,
+                    locLogs,
+                    phaseLabel
+                  );
+                }
+                continue;
+              }
+              if (preRoll.kind) seenDayRandKinds.push(preRoll.kind);
+              if (pass === 0) firstPassWasGood = preRoll.isGood;
+              const stepRes = resolveRandomEncounterForParty(
+                state,
+                currentAliveParty,
+                preRoll,
+                locLogs,
+                phaseLabel
+              );
+              mergedRand = {
+                skipFoodHunting: mergedRand.skipFoodHunting || stepRes.skipFoodHunting,
+                forcedMutualSpot: mergedRand.forcedMutualSpot || stepRes.forcedMutualSpot,
+                hasTrackerJackers: mergedRand.hasTrackerJackers || stepRes.hasTrackerJackers,
+                queuedCampEncounter: mergedRand.queuedCampEncounter ?? stepRes.queuedCampEncounter,
+                avoidTargetIds: Array.from(
+                  new Set([...(mergedRand.avoidTargetIds ?? []), ...(stepRes.avoidTargetIds ?? [])])
+                ),
+              };
+            }
+            entry.randResult = mergedRand;
             const changedTeams = findChangedTeamIdsInLoc(state, loc, beforeSnap);
             if (changedTeams.size > 0) {
               reorganizeChangedTeamsForDay(changedTeams);
@@ -9543,25 +9735,43 @@ export function advanceSimulation(prevState: EngineState): {
             }
 
             const beforeSnap = snapshotTeamMembershipsInLoc(state, loc);
-            const otherHunting = buildOtherHuntingPartiesFor(entry);
             if (!isCapitolSiegeMode(state)) {
-              resolveTributeEncounterForParty(
-                state,
-                aliveParty,
-                otherHunting,
-                locLogs,
-                phaseLabel,
-                {
-                  forcedMutualSpot: entry.randResult?.forcedMutualSpot,
-                  hasTrackerJackers: entry.randResult?.hasTrackerJackers,
-                  forcedCampEncounter: forcedCamp,
-                  nightFireOptions: {
-                    isNight: false,
-                    fireLitTributeIds: new Set<string>(),
-                    mutteringTributeIds: mutteringIds,
-                  },
-                }
-              );
+              // Allow tributes & teams to cross paths with more than one distinct opponent in the same Day!
+              const maxDayEncPasses =
+                isPostFinalShowdown || state.isBloodMoon || state.config.tributeEncounterChance >= 35
+                  ? 3
+                  : 2;
+              const metInDayIds = new Set<string>();
+              for (let encPass = 0; encPass < maxDayEncPasses; encPass++) {
+                if (state.gameOver) break;
+                const liveActing = aliveParty.filter(
+                  (m) => m.alive && m.location === loc && !isCriticallyIncapacitated(state, m)
+                );
+                if (liveActing.length === 0) break;
+                const otherHunting = buildOtherHuntingPartiesFor(entry).filter(
+                  (op) => !op.some((m) => metInDayIds.has(m.id))
+                );
+                if (otherHunting.length === 0 && !(encPass === 0 && forcedCamp)) break;
+                const encRes = resolveTributeEncounterForParty(
+                  state,
+                  liveActing,
+                  otherHunting,
+                  locLogs,
+                  phaseLabel,
+                  {
+                    forcedMutualSpot: encPass === 0 ? entry.randResult?.forcedMutualSpot : false,
+                    hasTrackerJackers: encPass === 0 ? entry.randResult?.hasTrackerJackers : false,
+                    forcedCampEncounter: encPass === 0 ? forcedCamp : undefined,
+                    nightFireOptions: {
+                      isNight: false,
+                      fireLitTributeIds: new Set<string>(),
+                      mutteringTributeIds: mutteringIds,
+                    },
+                  }
+                );
+                for (const oid of encRes.encounteredIds) metInDayIds.add(oid);
+                if (!encRes.ranIntoAnotherParty && !rollChance(0.25)) break;
+              }
             }
             const changedTeams = findChangedTeamIdsInLoc(state, loc, beforeSnap);
             if (changedTeams.size > 0) {
@@ -9997,7 +10207,7 @@ export function advanceSimulation(prevState: EngineState): {
   const dayNum = state.pendingPhase.dayNumber;
 
   // Check Final Event starting in configured window OR remaining-tribute threshold (or forced via Gamemaker Mode)
-  const finalWindowStart = state.config.finalEventWindowStart ?? 16;
+  const finalWindowStart = state.config.finalEventWindowStart ?? 6;
   const finalWindowEnd = finalWindowStart + 4;
   const finalTriggerMode = state.config.finalEventTriggerMode ?? 'day';
   const livingCountForFinal = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
@@ -10014,7 +10224,7 @@ export function advanceSimulation(prevState: EngineState): {
     livingCountForFinal <= (tributeThresholdMap[finalTriggerMode] ?? 4);
   const dayWindowTriggered =
     finalTriggerMode === 'day' &&
-    ((dayNum >= finalWindowStart && rollChance(0.2)) || dayNum >= finalWindowEnd);
+    ((dayNum >= finalWindowStart && rollChance(0.25)) || dayNum >= finalWindowEnd);
   const forcedNightFinal = !state.finalEventOccurred
     ? state.gamemakerOverrides?.forceFinalEvent ?? null
     : null;
@@ -10688,17 +10898,82 @@ export function advanceSimulation(prevState: EngineState): {
           );
           if (party.length === 0) continue;
           const beforeSnap = snapshotTeamMembershipsInLoc(state, loc);
-          const otherPartiesInArea = buildOtherTargetablePartiesInLoc(
-            state,
-            loc,
-            party,
-            wanderedOriginTeamById
-          );
-          const preRoll = preRollRandomEncounter(state, party, otherPartiesInArea);
-          nightRandResults.set(
-            idx,
-            resolveRandomEncounterForParty(state, party, preRoll, locLogs, phaseLabel)
-          );
+          // Allow tributes & teams to encounter more than one hazard / random encounter in the same Night!
+          const maxNightRandPasses =
+            state.isBloodMoon || state.config.randomEncounterChance >= 35 ? 3 : 2;
+          const seenNightRandKinds: NonNullable<RandomEncounterPreRoll['kind']>[] = [];
+          let mergedNightRand: RandomEncounterStepResult = {
+            skipFoodHunting: false,
+            forcedMutualSpot: false,
+            hasTrackerJackers: false,
+            avoidTargetIds: [],
+          };
+          let firstNightPassWasGood = false;
+
+          for (let pass = 0; pass < maxNightRandPasses; pass++) {
+            if (state.gameOver) break;
+            const currentNightParty = party.filter(
+              (p) =>
+                p.alive &&
+                p.location === loc &&
+                !isCriticallyIncapacitated(state, p) &&
+                !p.inTreeStandoffId &&
+                !p.watchingTreeStandoffId &&
+                (p.arcticQuarantinedPhases ?? 0) <= 0 &&
+                !isTributeInZion(p)
+            );
+            if (currentNightParty.length === 0) break;
+            const otherPartiesInArea = buildOtherTargetablePartiesInLoc(
+              state,
+              loc,
+              currentNightParty,
+              wanderedOriginTeamById
+            );
+            const preRoll = preRollRandomEncounter(
+              state,
+              currentNightParty,
+              otherPartiesInArea,
+              undefined,
+              pass === 0
+                ? undefined
+                : {
+                    probMultiplier: pass === 1 ? 0.65 : 0.45,
+                    excludeKinds: seenNightRandKinds,
+                    hazardBias: firstNightPassWasGood,
+                  }
+            );
+            if (!preRoll.occurred) {
+              if (pass === 0) {
+                mergedNightRand = resolveRandomEncounterForParty(
+                  state,
+                  currentNightParty,
+                  preRoll,
+                  locLogs,
+                  phaseLabel
+                );
+              }
+              continue;
+            }
+            if (preRoll.kind) seenNightRandKinds.push(preRoll.kind);
+            if (pass === 0) firstNightPassWasGood = preRoll.isGood;
+            const stepRes = resolveRandomEncounterForParty(
+              state,
+              currentNightParty,
+              preRoll,
+              locLogs,
+              phaseLabel
+            );
+            mergedNightRand = {
+              skipFoodHunting: mergedNightRand.skipFoodHunting || stepRes.skipFoodHunting,
+              forcedMutualSpot: mergedNightRand.forcedMutualSpot || stepRes.forcedMutualSpot,
+              hasTrackerJackers: mergedNightRand.hasTrackerJackers || stepRes.hasTrackerJackers,
+              queuedCampEncounter: mergedNightRand.queuedCampEncounter ?? stepRes.queuedCampEncounter,
+              avoidTargetIds: Array.from(
+                new Set([...(mergedNightRand.avoidTargetIds ?? []), ...(stepRes.avoidTargetIds ?? [])])
+              ),
+            };
+          }
+          nightRandResults.set(idx, mergedNightRand);
           const changedTeams = findChangedTeamIdsInLoc(state, loc, beforeSnap);
           if (changedTeams.size > 0) {
             reorganizeChangedTeamsForNight(changedTeams);
@@ -10770,128 +11045,166 @@ export function advanceSimulation(prevState: EngineState): {
         }[] = [];
 
         const nightBeforeSnap = snapshotTeamMembershipsInLoc(state, loc);
-        if (!isCapitolSiegeMode(state)) resolveTributeEncounterForParty(
-          state,
-          party,
-          otherPartiesInArea,
-          locLogs,
-          phaseLabel,
-          {
-            forcedMutualSpot: randRes?.forcedMutualSpot,
-            hasTrackerJackers: randRes?.hasTrackerJackers,
-            forcedCampEncounter: randRes?.queuedCampEncounter,
-            nightFireOptions: {
-              isNight: true,
-              fireLitTributeIds,
-              mutteringTributeIds: mutteringIds,
-              onEncounterStarted: (actorParty, foundParty, encLogs) => {
-                const snapshotCounts = (grpA: TributeState[], grpB: TributeState[]) => {
-                  const fledBefore = new Map<string, number>();
-                  const sparedBefore = new Map<string, number>();
-                  for (const t of [...grpA, ...grpB]) {
-                    fledBefore.set(t.id, t.stats.combatFlees);
-                    sparedBefore.set(t.id, t.sparedByIds.length);
-                  }
-                  return { fledBefore, sparedBefore };
-                };
-
-                const foundPlan = planPendingDonationsForParty(foundParty);
-                if (foundPlan.packages.length > 0) {
-                  const { fledBefore, sparedBefore } = snapshotCounts(foundParty, actorParty);
-                  pendingContests.push({
-                    packages: foundPlan.packages,
-                    recipientIds: foundParty.map((f) => f.id),
-                    rivalIds: actorParty.map((a) => a.id),
-                    fledBefore,
-                    sparedBefore,
-                  });
-                  encLogs.push({
-                    id: nextId('log'),
-                    category: 'combat',
-                    text: pickRandom([
-                      `Spotting a silver sponsor parachute drifting down to ${formatNameList(foundPlan.recipientNames)}, ${formatTributeNames(actorParty)} ${pv(actorParty, 'closes', 'close')} in right as the delivery lands!`,
-                      `The telltale chime and descent of a sponsor parachute for ${formatNameList(foundPlan.recipientNames)} gives away ${foundParty.length === 1 ? getPronouns(foundParty[0]).poss : 'their'} position, drawing ${formatTributeNames(actorParty)} straight to the drop!`,
-                    ]),
-                    involvedIds: [...actorParty.map((a) => a.id), ...foundParty.map((f) => f.id)],
-                  });
-                  return;
-                }
-                const actorPlan = planPendingDonationsForParty(actorParty);
-                if (actorPlan.packages.length > 0) {
-                  const { fledBefore, sparedBefore } = snapshotCounts(actorParty, foundParty);
-                  pendingContests.push({
-                    packages: actorPlan.packages,
-                    recipientIds: actorParty.map((a) => a.id),
-                    rivalIds: foundParty.map((f) => f.id),
-                    fledBefore,
-                    sparedBefore,
-                  });
-                  encLogs.push({
-                    id: nextId('log'),
-                    category: 'combat',
-                    text: pickRandom([
-                      `Just as a silver sponsor parachute drops in for ${formatNameList(actorPlan.recipientNames)}, ${formatTributeNames(foundParty)} ${pv(foundParty, 'spots', 'spot')} the delivery in the dark and ${pv(foundParty, 'moves', 'move')} in!`,
-                      `Catching sight of a sponsor parachute descending toward ${formatNameList(actorPlan.recipientNames)}, ${formatTributeNames(foundParty)} ${pv(foundParty, 'converges', 'converge')} on ${actorParty.length === 1 ? getPronouns(actorParty[0]).obj : 'them'} right as the capsule touches down!`,
-                    ]),
-                    involvedIds: [...actorParty.map((a) => a.id), ...foundParty.map((f) => f.id)],
-                  });
-                }
-              },
-              onEncounterFinished: (_actorParty, _foundParty, encLogs) => {
-                for (const contest of pendingContests) {
-                  const recipients = contest.recipientIds
-                    .map((id) => state.tributes[id])
-                    .filter((t): t is TributeState => Boolean(t));
-                  const rivals = contest.rivalIds
-                    .map((id) => state.tributes[id])
-                    .filter((t): t is TributeState => Boolean(t));
-
-                  const allied = recipients.some(
-                    (r) =>
-                      r.alive &&
-                      rivals.some((o) => o.alive && o.teamId && o.teamId === r.teamId)
+        if (!isCapitolSiegeMode(state)) {
+          // Allow tributes & teams to encounter more than one distinct opponent in the same Night!
+          const maxNightEncPasses =
+            state.finalEventOccurred || state.isBloodMoon || state.config.tributeEncounterChance >= 35
+              ? 3
+              : 2;
+          const metInNightIds = new Set<string>();
+          for (let encPass = 0; encPass < maxNightEncPasses; encPass++) {
+            if (state.gameOver) break;
+            const liveNightActing = party.filter(
+              (p) =>
+                p.alive &&
+                p.location === loc &&
+                !isCriticallyIncapacitated(state, p) &&
+                !p.inTreeStandoffId &&
+                !p.watchingTreeStandoffId &&
+                (p.arcticQuarantinedPhases ?? 0) <= 0 &&
+                !isTributeInZion(p)
+            );
+            if (liveNightActing.length === 0) break;
+            const passOtherParties =
+              encPass === 0
+                ? otherPartiesInArea
+                : buildOtherTargetablePartiesInLoc(
+                    state,
+                    loc,
+                    liveNightActing,
+                    wanderedOriginTeamById
+                  ).filter(
+                    (cand) => !cand.some((m) => avoidIds.has(m.id) || metInNightIds.has(m.id))
                   );
-                  const rivalHolders = rivals.filter(
-                    (o) =>
-                      o.alive &&
-                      o.stats.combatFlees === (contest.fledBefore.get(o.id) ?? 0) &&
-                      o.sparedByIds.length === (contest.sparedBefore.get(o.id) ?? 0)
-                  );
-                  const recipientsDefeatedOrFled = recipients.every(
-                    (r) =>
-                      !r.alive ||
-                      r.stats.combatFlees > (contest.fledBefore.get(r.id) ?? 0) ||
-                      r.sparedByIds.length > (contest.sparedBefore.get(r.id) ?? 0)
-                  );
+            if (passOtherParties.length === 0 && !(encPass === 0 && randRes?.queuedCampEncounter)) {
+              break;
+            }
+            const nightEncRes = resolveTributeEncounterForParty(
+              state,
+              liveNightActing,
+              passOtherParties,
+              locLogs,
+              phaseLabel,
+              {
+                forcedMutualSpot: encPass === 0 ? randRes?.forcedMutualSpot : false,
+                hasTrackerJackers: encPass === 0 ? randRes?.hasTrackerJackers : false,
+                forcedCampEncounter: encPass === 0 ? randRes?.queuedCampEncounter : undefined,
+                nightFireOptions: {
+                  isNight: true,
+                  fireLitTributeIds,
+                  mutteringTributeIds: mutteringIds,
+                  onEncounterStarted: (actorParty, foundParty, encLogs) => {
+                    const snapshotCounts = (grpA: TributeState[], grpB: TributeState[]) => {
+                      const fledBefore = new Map<string, number>();
+                      const sparedBefore = new Map<string, number>();
+                      for (const t of [...grpA, ...grpB]) {
+                        fledBefore.set(t.id, t.stats.combatFlees);
+                        sparedBefore.set(t.id, t.sparedByIds.length);
+                      }
+                      return { fledBefore, sparedBefore };
+                    };
 
-                  if (!allied && rivalHolders.length > 0 && recipientsDefeatedOrFled) {
-                    for (const pkg of contest.packages) {
-                      deliverDonationPackage(state, pkg, rivalHolders, encLogs, phaseLabel, true);
+                    const foundPlan = planPendingDonationsForParty(foundParty);
+                    if (foundPlan.packages.length > 0) {
+                      const { fledBefore, sparedBefore } = snapshotCounts(foundParty, actorParty);
+                      pendingContests.push({
+                        packages: foundPlan.packages,
+                        recipientIds: foundParty.map((f) => f.id),
+                        rivalIds: actorParty.map((a) => a.id),
+                        fledBefore,
+                        sparedBefore,
+                      });
+                      encLogs.push({
+                        id: nextId('log'),
+                        category: 'combat',
+                        text: pickRandom([
+                          `Spotting a silver sponsor parachute drifting down to ${formatNameList(foundPlan.recipientNames)}, ${formatTributeNames(actorParty)} ${pv(actorParty, 'closes', 'close')} in right as the delivery lands!`,
+                          `The telltale chime and descent of a sponsor parachute for ${formatNameList(foundPlan.recipientNames)} gives away ${foundParty.length === 1 ? getPronouns(foundParty[0]).poss : 'their'} position, drawing ${formatTributeNames(actorParty)} straight to the drop!`,
+                        ]),
+                        involvedIds: [...actorParty.map((a) => a.id), ...foundParty.map((f) => f.id)],
+                      });
+                      return;
                     }
-                  } else {
-                    const aliveRecipients = recipients.filter((r) => r.alive);
-                    const fallbackWinners =
-                      aliveRecipients.length > 0
-                        ? aliveRecipients
-                        : rivals.filter((o) => o.alive);
-                    const stolen = aliveRecipients.length === 0;
-                    for (const pkg of contest.packages) {
-                      deliverDonationPackage(
-                        state,
-                        pkg,
-                        fallbackWinners,
-                        encLogs,
-                        phaseLabel,
-                        stolen
+                    const actorPlan = planPendingDonationsForParty(actorParty);
+                    if (actorPlan.packages.length > 0) {
+                      const { fledBefore, sparedBefore } = snapshotCounts(actorParty, foundParty);
+                      pendingContests.push({
+                        packages: actorPlan.packages,
+                        recipientIds: actorParty.map((a) => a.id),
+                        rivalIds: foundParty.map((f) => f.id),
+                        fledBefore,
+                        sparedBefore,
+                      });
+                      encLogs.push({
+                        id: nextId('log'),
+                        category: 'combat',
+                        text: pickRandom([
+                          `Just as a silver sponsor parachute drops in for ${formatNameList(actorPlan.recipientNames)}, ${formatTributeNames(foundParty)} ${pv(foundParty, 'spots', 'spot')} the delivery in the dark and ${pv(foundParty, 'moves', 'move')} in!`,
+                          `Catching sight of a sponsor parachute descending toward ${formatNameList(actorPlan.recipientNames)}, ${formatTributeNames(foundParty)} ${pv(foundParty, 'converges', 'converge')} on ${actorParty.length === 1 ? getPronouns(actorParty[0]).obj : 'them'} right as the capsule touches down!`,
+                        ]),
+                        involvedIds: [...actorParty.map((a) => a.id), ...foundParty.map((f) => f.id)],
+                      });
+                    }
+                  },
+                  onEncounterFinished: (_actorParty, _foundParty, encLogs) => {
+                    for (const contest of pendingContests) {
+                      const recipients = contest.recipientIds
+                        .map((id) => state.tributes[id])
+                        .filter((t): t is TributeState => Boolean(t));
+                      const rivals = contest.rivalIds
+                        .map((id) => state.tributes[id])
+                        .filter((t): t is TributeState => Boolean(t));
+
+                      const allied = recipients.some(
+                        (r) =>
+                          r.alive &&
+                          rivals.some((o) => o.alive && o.teamId && o.teamId === r.teamId)
                       );
+                      const rivalHolders = rivals.filter(
+                        (o) =>
+                          o.alive &&
+                          o.stats.combatFlees === (contest.fledBefore.get(o.id) ?? 0) &&
+                          o.sparedByIds.length === (contest.sparedBefore.get(o.id) ?? 0)
+                      );
+                      const recipientsDefeatedOrFled = recipients.every(
+                        (r) =>
+                          !r.alive ||
+                          r.stats.combatFlees > (contest.fledBefore.get(r.id) ?? 0) ||
+                          r.sparedByIds.length > (contest.sparedBefore.get(r.id) ?? 0)
+                      );
+
+                      if (!allied && rivalHolders.length > 0 && recipientsDefeatedOrFled) {
+                        for (const pkg of contest.packages) {
+                          deliverDonationPackage(state, pkg, rivalHolders, encLogs, phaseLabel, true);
+                        }
+                      } else {
+                        const aliveRecipients = recipients.filter((r) => r.alive);
+                        const fallbackWinners =
+                          aliveRecipients.length > 0
+                            ? aliveRecipients
+                            : rivals.filter((o) => o.alive);
+                        const stolen = aliveRecipients.length === 0;
+                        for (const pkg of contest.packages) {
+                          deliverDonationPackage(
+                            state,
+                            pkg,
+                            fallbackWinners,
+                            encLogs,
+                            phaseLabel,
+                            stolen
+                          );
+                        }
+                      }
                     }
-                  }
-                }
-                pendingContests = [];
-              },
-            },
+                    pendingContests = [];
+                  },
+                },
+              }
+            );
+            for (const oid of nightEncRes.encounteredIds) metInNightIds.add(oid);
+            if (!nightEncRes.ranIntoAnotherParty && !rollChance(0.25)) break;
           }
-        );
+        }
 
         const nightChangedTeams = findChangedTeamIdsInLoc(state, loc, nightBeforeSnap);
         if (nightChangedTeams.size > 0) {
@@ -11703,7 +12016,9 @@ export function applyGamemakerAction(
         logEntry = {
           id: nextId('log'),
           category: 'gamemaker',
-          text: `Gamemaker Drop: A silver parachute delivers ${ARMORS[dropArmorId]?.name ?? 'Armor'} (Tier ${armorTier}) to ${target.name}!`,
+          text: isCapitolSiegeMode(state)
+            ? `Rebellion Supply Drop: A District 13 crate delivers ${ARMORS[dropArmorId]?.name ?? 'Armor'} (Tier ${armorTier}) to ${target.name}!`
+            : `Gamemaker Drop: A silver parachute delivers ${ARMORS[dropArmorId]?.name ?? 'Armor'} (Tier ${armorTier}) to ${target.name}!`,
           involvedIds: [target.id],
           donationRecipientIds: [target.id],
         };
@@ -11711,11 +12026,14 @@ export function applyGamemakerAction(
     }
   } else if (action.type === 'spotlight') {
     target.spotlightPopularityBonus = (target.spotlightPopularityBonus ?? 0) + 3;
-    state.gamemakerActionsUsed.log.push(`${phaseTag}: Capitol Spotlight → ${target.name} (+3)`);
+    const isSiege = isCapitolSiegeMode(state);
+    state.gamemakerActionsUsed.log.push(`${phaseTag}: ${isSiege ? 'Rebellion Spotlight' : 'Capitol Spotlight'} → ${target.name} (+3)`);
     logEntry = {
       id: nextId('log'),
       category: 'gamemaker',
-      text: `Capitol Gamemaker Spotlight: Broadcast cameras lock onto ${target.name}, surging ${getPronouns(target).poss} sponsor popularity (+3)!`,
+      text: isSiege
+        ? `Rebellion Propo Spotlight: District 13 cameras lock onto ${target.name}, surging ${getPronouns(target).poss} Rebellion support (+3)!`
+        : `Capitol Gamemaker Spotlight: Broadcast cameras lock onto ${target.name}, surging ${getPronouns(target).poss} sponsor popularity (+3)!`,
       involvedIds: [target.id],
     };
   } else if (action.type === 'heal_injury') {
@@ -11728,7 +12046,9 @@ export function applyGamemakerAction(
       logEntry = {
         id: nextId('log'),
         category: 'gamemaker',
-        text: `Gamemaker Intervention: An emergency Capitol medical drone treats ${target.name}, completely curing ${getPronouns(target).poss} ${label}.`,
+        text: isCapitolSiegeMode(state)
+          ? `District 13 Med-Drop: A Rebellion medical drone treats ${target.name}, completely curing ${getPronouns(target).poss} ${label}.`
+          : `Gamemaker Intervention: An emergency Capitol medical drone treats ${target.name}, completely curing ${getPronouns(target).poss} ${label}.`,
         involvedIds: [target.id],
       };
     } else {

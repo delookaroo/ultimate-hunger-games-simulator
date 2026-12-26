@@ -402,38 +402,55 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     return undefined;
   })();
 
+  const multiVictorShortLabel =
+    victors.names.length <= 2
+      ? victors.names.join(' & ')
+      : `${victors.names.slice(0, 2).join(', ')} & ${victors.names.length - 2} More (${victors.names.length} Survivors)`;
+
   const victorHeadline = page.blackLanternCorpsVictory
     ? 'Black Lantern Corps Victory'
     : arcticOutcome === 'thing_victory'
     ? 'The Thing Claims Outpost 31'
     : arcticOutcome === 'two_victors'
-    ? `Two Human Victors Extracted: ${victors.names.join(' & ')}`
+    ? victors.ids.length > 2
+      ? `Human Survivors Extracted: ${multiVictorShortLabel}`
+      : `Two Human Victors Extracted: ${victors.names.join(' & ')}`
     : arcticOutcome === 'one_victor'
-    ? `Sole Human Victor Extracted: ${victors.names[0]}`
+    ? victors.ids.length > 2
+      ? `Human Survivors Extracted: ${multiVictorShortLabel}`
+      : `Sole Human Victor Extracted: ${victors.names[0]}`
     : arcticOutcome === 'no_victor'
     ? 'No Victor — Outpost 31 Lost to the Ice'
     : matrixOutcome === 'smith_victory'
-    ? `Agent Smith Claims the Matrix: ${victors.names.join(' & ')}`
+    ? `Agent Smith Claims the Matrix: ${multiVictorShortLabel}`
     : matrixOutcome === 'the_one_victory'
-    ? `The One Ascends: ${victors.names.join(' & ')}`
+    ? `The One Ascends: ${multiVictorShortLabel}`
     : matrixOutcome === 'two_victors'
-    ? `Unplugged Co-Victors: ${victors.names.join(' & ')}`
+    ? victors.ids.length > 2
+      ? `Unplugged Survivors: ${multiVictorShortLabel}`
+      : `Unplugged Co-Victors: ${victors.names.join(' & ')}`
     : matrixOutcome === 'one_victor'
-    ? `Unplugged Victor: ${victors.names[0]}`
+    ? victors.ids.length > 2
+      ? `Unplugged Survivors: ${multiVictorShortLabel}`
+      : `Unplugged Victor: ${victors.names[0]}`
     : matrixOutcome === 'no_victor'
     ? 'No Victor — The Machines Harvest the Grid'
     : duneOutcome === 'lisan_al_gaib'
-    ? `Lisan al-Gaib Ascends: ${victors.names.join(' & ')}`
+    ? `Lisan al-Gaib Ascends: ${multiVictorShortLabel}`
     : duneOutcome === 'two_victors'
-    ? `Dual Sietch Survivors: ${victors.names.join(' & ')}`
+    ? victors.ids.length > 2
+      ? `Sietch Survivors: ${multiVictorShortLabel}`
+      : `Dual Sietch Survivors: ${victors.names.join(' & ')}`
     : duneOutcome === 'one_victor'
-    ? `Sole Fremen Survivor: ${victors.names[0]}`
+    ? victors.ids.length > 2
+      ? `Sietch Survivors: ${multiVictorShortLabel}`
+      : `Sole Fremen Survivor: ${victors.names[0]}`
     : duneOutcome === 'no_victor'
     ? 'No Victor — Shai-Hulud Claims Arrakis'
     : page.themeResultHeadline
     ? page.themeResultHeadline
     : victors.ids.length > 2
-    ? `Victorious Survivors (${victors.ids.length}): ${victors.names.slice(0, 3).join(', ')}${victors.names.length > 3 ? ` & ${victors.names.length - 3} more` : ''}`
+    ? `Victorious Survivors: ${multiVictorShortLabel}`
     : victors.ids.length === 2
     ? `Co-Victors: ${victors.names.join(' & ')}`
     : victors.ids.length === 1
@@ -472,7 +489,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       page.godzillaResultBannerKey ??
       (victors.ids.length === 1
         ? 'victor_one'
-        : victors.ids.length === 2
+        : victors.ids.length >= 2
         ? 'victor_two'
         : 'victor_none');
 
@@ -724,7 +741,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             <div className="flex items-end gap-4">
               {victorSnapshots.some((v) => v.avatarUrl) && (
                 <div className="flex items-center -space-x-2 shrink-0">
-                  {victorSnapshots.map((v) => (
+                  {victorSnapshots.slice(0, 6).map((v) => (
                     <TributeAvatar
                       key={v.id}
                       src={v.avatarUrl}
@@ -733,6 +750,11 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                       className="ring-2 ring-[#D4AF37]"
                     />
                   ))}
+                  {victorSnapshots.length > 6 && (
+                    <span className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-[#0F1419]/90 border-2 border-[#D4AF37] text-xs font-mono font-bold text-[#F5D76E]">
+                      +{victorSnapshots.length - 6}
+                    </span>
+                  )}
                 </div>
               )}
               <div className="min-w-0">

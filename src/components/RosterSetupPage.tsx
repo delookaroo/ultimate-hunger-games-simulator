@@ -3988,7 +3988,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Event chance
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Arena disaster or The Feast (default 10%)
+                  Arena disaster or The Feast (default 20%)
                 </span>
                 <select
                   value={simConfig.eventChance}
@@ -4009,7 +4009,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Random encounter chance
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Springs, berries, tracker jackers, drops (default 10%)
+                  Springs, berries, tracker jackers, drops (default 20%)
                 </span>
                 <select
                   value={simConfig.randomEncounterChance}
@@ -4032,7 +4032,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                   Tribute encounter chance
                 </span>
                 <span className="block text-[11px] text-[#94A3B8]">
-                  Chance to run into another party outside Cornucopia (default 10%)
+                  Chance to run into another party outside Cornucopia (default 15%)
                 </span>
                 <select
                   value={simConfig.tributeEncounterChance}
@@ -4477,7 +4477,7 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                       onChangeSimConfig({
                         ...simConfig,
                         finalEventTriggerMode: 'day',
-                        finalEventWindowStart: Number.isFinite(startNum) ? startNum : 16,
+                        finalEventWindowStart: Number.isFinite(startNum) ? startNum : 6,
                       });
                     }
                   }}

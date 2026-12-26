@@ -25,6 +25,7 @@ import { getPronouns, pickRandom, rollChance } from './weaponsAndText';
 import { getComicUniverseForTheme } from './comicSystems';
 import { getClaimedShrekSidekicks, ShrekSidekickName } from './shrekSystem';
 import { recordBadDeedCommitted, recordGoodDeedPerformed } from './trophies';
+import { isCapitolSiegeMode } from './capitolSiegeSystem';
 
 /**
  * Multiplier applied to betrayal odds when the target is a Blood Oath / Protective Pact partner.
@@ -441,7 +442,7 @@ export function recordPersuasionSuccess(
 }
 
 export function recordSponsorParachuteReceived(
-  _state: EngineState,
+  state: EngineState,
   recipient: TributeState,
   logs: LogEntry[]
 ): void {
@@ -456,7 +457,9 @@ export function recordSponsorParachuteReceived(
     logs.push({
       id: nextId('log'),
       category: 'sponsor',
-      text: `Adored by the Capitol audience after receiving repeated sponsor gifts, ${recipient.name} becomes a Capitol Darling—drawing cheaper sponsor parachutes and fierce loyalty from allies!`,
+      text: isCapitolSiegeMode(state)
+        ? `Rallied behind by the rebel districts after repeated District 13 supply drops, ${recipient.name} becomes a Rebellion Icon—drawing faster supply drops and fierce loyalty from comrades!`
+        : `Adored by the Capitol audience after receiving repeated sponsor gifts, ${recipient.name} becomes a Capitol Darling—drawing cheaper sponsor parachutes and fierce loyalty from allies!`,
       involvedIds: [recipient.id],
       orangeEventIds: [recipient.id],
     });

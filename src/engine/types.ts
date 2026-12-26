@@ -1016,6 +1016,14 @@ export interface KaijuLedgerState {
 
 export type KaijuLedgerSnapshot = KaijuLedgerState;
 
+export type CapitolSiegeRole =
+  | 'vanguard'
+  | 'medic'
+  | 'engineer'
+  | 'scout'
+  | 'propo'
+  | 'demolitions';
+
 export interface BiomeTributeState {
   // Capitol (Mockingjay)
   hasHolo?: boolean;
@@ -1024,6 +1032,13 @@ export interface BiomeTributeState {
   capitolVisitedTigris?: boolean;
   capitolPropoHeroism?: number;
   capitolPodDisarms?: number;
+  capitolRole?: CapitolSiegeRole;
+  capitolPeacekeeperKills?: number;
+  capitolMuttKills?: number;
+  /** Number of non-lethal friction fights / escalated grudge incidents with specific tribute IDs */
+  capitolGrudgeIncidents?: Record<string, number>;
+  /** Temporary combat edge from flushing rivals with the Ocean Liner flare pistol */
+  shipFlareEdge?: boolean;
   // Clockwork Archipelago (Catching Fire)
   archDecodedClock?: boolean;
   archHasWireSpool?: boolean;
@@ -1481,6 +1496,10 @@ export interface ArenaBiomeSystemState {
   capitolMuttsSlain?: number;
   capitolTigrisFound?: boolean;
   capitolHoloSelfDestructs?: number;
+  /** Accumulated squad friction from grudges & non-lethal infighting (0..100, lowers teamwork/rescues) */
+  capitolSquadFriction?: number;
+  capitolSquadBrawlCount?: number;
+  capitolEscalatedBetrayals?: number;
   // Clockwork Archipelago (Catching Fire) 12-Hour Wheel & Rebel Breakout
   archClockHour?: number; // 1..12
   archActiveWedgeLoc?: LocationId | null;
@@ -1673,6 +1692,7 @@ export interface ArenaBiomeSystemState {
   oceanListMilestone?: number; // 0..3 (15° china slide, 30° dynamos/rockets, final stern rise)
   biodomeHullIntegrity?: number; // 0..100 (Sunken Glass Biodome structural pressure gauge)
   biodomeSealedSector?: LocationId | null; // Temporary emergency bulkhead lockdown sector
+  biodomePermanentSealedSector?: LocationId | null; // Permanently flooded outer sector when hull <= 30%
   swPendingDeedLogs?: LogEntry[];
   tardigradeLocation?: LocationId | null;
   pipetteTargetSector?: LocationId | null;
@@ -2190,7 +2210,7 @@ export function getDefaultTeamSizeCap(tributesPerDistrict: TributesPerDistrict):
 export function getDefaultFinalEventWindowStart(
   _tributesPerDistrict: TributesPerDistrict
 ): number {
-  return 16;
+  return 6;
 }
 
 export function getDefaultDonationThreshold(
@@ -2206,9 +2226,9 @@ export function getDefaultSimulationConfig(
   tributesPerDistrict: TributesPerDistrict = 2
 ): SimulationConfig {
   return {
-    eventChance: 10,
-    randomEncounterChance: 10,
-    tributeEncounterChance: 10,
+    eventChance: 20,
+    randomEncounterChance: 20,
+    tributeEncounterChance: 15,
     rainChance: 10,
     thunderstormChance: 25,
     weatherEventChance: 10,

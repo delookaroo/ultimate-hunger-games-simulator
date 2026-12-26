@@ -536,6 +536,12 @@ export function getMatchupWeaponTraitBonus(
     bonus += 0.8;
   }
 
+  // Sinking Luxury Ocean Liner: flushing rival cover with a Bridge Brass Flare Pistol grants a tactical combat edge!
+  if (activeCombatThemeId === 'sinking_ocean_liner' && attacker.biomeState?.shipFlareEdge) {
+    bonus += 0.8;
+    attacker.biomeState.shipFlareEdge = false;
+  }
+
   // Halo matchup modifiers: Flying vehicle immunity to close-range weapons, Anti-Vehicle / Anti-Air, EMP, Supercombine, Active Camo
   if (
     activeCombatThemeId === 'halo_ring' ||
@@ -2683,6 +2689,21 @@ export function generateKillBlowMessage(
         [
           `${a} smites ${vName} with a thunderous concussive blast from ${wepPhrase}, leaving ${vp.obj} motionless.`,
           `obliterated by ${a}'s ${wepName}`,
+        ],
+      ]);
+    } else if (weapon.id === 'pressurized_harpoon') {
+      pool = toTagged([
+        [
+          `${a} fires a pneumatic steel bolt from ${wepPhrase}, skewering ${vName} straight through the torso and dropping ${vp.obj} dead.`,
+          `skewered by ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} lines up a pressurized shot with ${wepPhrase} and drives a barbed harpoon cleanly through ${vName}'s chest.`,
+          `impaled by a harpoon from ${a}'s ${wepName}`,
+        ],
+        [
+          `${a} catches ${vName} in the open and pins ${vp.obj} dead with a high-pressure bolt from ${wepPhrase}.`,
+          `speared dead by ${a}'s ${wepName}`,
         ],
       ]);
     } else if (weapon.style === 'ranged') {

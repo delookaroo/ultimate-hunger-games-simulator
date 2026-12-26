@@ -6204,29 +6204,20 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 37B. SUNKEN GLASS BIODOME — Hull Integrity Pressure & Temporary Bulkhead Lockdowns ---
+  // --- 37B. SUNKEN GLASS BIODOME — Hull Integrity Pressure, Occupied Lockdowns & <=30% Permanent Seal ---
   if (biomeId === 'biodome') {
     const prevIntegrity = sys.biodomeHullIntegrity ?? 100;
     const integrityDrop = isNight ? 5 : 4;
     sys.biodomeHullIntegrity = Math.max(20, prevIntegrity - integrityDrop);
 
-    // Clear previous lockdown or trigger a brief temporary bulkhead seal on one outer chamber
-    if (sys.biodomeSealedSector) {
-      const reopened = sys.biodomeSealedSector;
-      sys.biodomeSealedSector = null;
-      if (rng() < 0.55) {
-        logs.push({
-          id: makeEntryId(),
-          category: 'arena',
-          locationId: reopened,
-          text: `BULKHEAD PRESSURE EQUALIZED: Emergency blast doors hiss open, reopening ${locLabel(state, reopened)} (Hull Integrity ${sys.biodomeHullIntegrity}%).`,
-        });
-      }
-    } else if (!state.finalEventOccurred && dayNumber >= 2 && rng() < (sys.biodomeHullIntegrity <= 60 ? 0.34 : 0.22)) {
-      const sealed = pick(OUTER_LOCATIONS, rng);
-      sys.biodomeSealedSector = sealed;
-      const trapped = living.filter((t) => t.location === sealed);
-      const safeOutlets = ALL_LOCATIONS.filter((l) => l !== sealed);
+    // At <= 30% Hull Integrity, permanently flood/seal one outer chamber to force late-game convergence!
+    if (sys.biodomeHullIntegrity <= 30 && !sys.biodomePermanentSealedSector) {
+      const occupiedOuter = OUTER_LOCATIONS.filter((l) => living.some((t) => t.location === l));
+      const permSealed = occupiedOuter.length > 0 ? pick(occupiedOuter, rng) : pick(OUTER_LOCATIONS, rng);
+      sys.biodomePermanentSealedSector = permSealed;
+      if (sys.biodomeSealedSector === permSealed) sys.biodomeSealedSector = null;
+      const trapped = living.filter((t) => t.location === permSealed);
+      const safeOutlets = ALL_LOCATIONS.filter((l) => l !== permSealed && l !== sys.biodomeSealedSector);
       for (const t of trapped) {
         const dest = pick(safeOutlets, rng);
         t.location = dest;
@@ -6237,13 +6228,53 @@ export function processBiomePhaseEffects(
       logs.push({
         id: makeEntryId(),
         category: 'arena',
-        locationId: sealed,
+        locationId: permSealed,
         text:
           trapped.length > 0
-            ? `BULKHEAD LOCKDOWN (HULL ${sys.biodomeHullIntegrity}%): Spiderweb fractures hiss across ${locLabel(state, sealed)}—steel flood-doors slam shut, forcing ${trapped.map((t) => t.name).join(', ')} through the airlock into adjoining corridors!`
-            : `BULKHEAD LOCKDOWN (HULL ${sys.biodomeHullIntegrity}%): Hairline depth cracks trigger automated flood-doors, temporarily sealing ${locLabel(state, sealed)} while pressure pumps stabilize the dome.`,
+            ? `CATASTROPHIC PRESSURE FRACTURE (HULL ${sys.biodomeHullIntegrity}%): Deep-sea pressure blows out the viewing dome over ${locLabel(state, permSealed)}—emergency bulkheads weld permanently shut as ${trapped.map((t) => t.name).join(', ')} barely scramble through the airlock!`
+            : `CATASTROPHIC PRESSURE FRACTURE (HULL ${sys.biodomeHullIntegrity}%): Abyssal pressure shatters ${locLabel(state, permSealed)}, flooding the chamber completely and permanently welding its bulkheads shut!`,
         involvedIds: trapped.map((t) => t.id),
       });
+    } else if (sys.biodomeSealedSector) {
+      const reopened = sys.biodomeSealedSector;
+      sys.biodomeSealedSector = null;
+      if (rng() < 0.55) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: reopened,
+          text: `BULKHEAD PRESSURE EQUALIZED: Emergency blast doors hiss open, reopening ${locLabel(state, reopened)} (Hull Integrity ${sys.biodomeHullIntegrity}%).`,
+        });
+      }
+    } else if (
+      !state.finalEventOccurred &&
+      dayNumber >= 2 &&
+      rng() < (sys.biodomeHullIntegrity <= 30 ? 0.16 : sys.biodomeHullIntegrity <= 60 ? 0.30 : 0.22)
+    ) {
+      const eligibleOuter = OUTER_LOCATIONS.filter((l) => l !== sys.biodomePermanentSealedSector);
+      const occupiedOuter = eligibleOuter.filter((l) => living.some((t) => t.location === l));
+      if (occupiedOuter.length > 0) {
+        const sealed = pick(occupiedOuter, rng);
+        sys.biodomeSealedSector = sealed;
+        const trapped = living.filter((t) => t.location === sealed);
+        const safeOutlets = ALL_LOCATIONS.filter(
+          (l) => l !== sealed && l !== sys.biodomePermanentSealedSector
+        );
+        for (const t of trapped) {
+          const dest = pick(safeOutlets, rng);
+          t.location = dest;
+          if (t.teamId && state.teams[t.teamId]) {
+            state.teams[t.teamId].location = dest;
+          }
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: sealed,
+          text: `BULKHEAD LOCKDOWN (HULL ${sys.biodomeHullIntegrity}%): Spiderweb fractures hiss across ${locLabel(state, sealed)}—steel flood-doors slam shut, forcing ${trapped.map((t) => t.name).join(', ')} through the airlock into adjoining corridors!`,
+          involvedIds: trapped.map((t) => t.id),
+        });
+      }
     } else if (prevIntegrity > 50 && sys.biodomeHullIntegrity <= 50) {
       logs.push({
         id: makeEntryId(),
@@ -6252,13 +6283,27 @@ export function processBiomePhaseEffects(
         text: `HULL INTEGRITY ${sys.biodomeHullIntegrity}%: Deep-sea pressure groans loudly against the sunken observatory glass—brine trickles along the Cracked Glass Walkway and energized arcs dance across the Flooded Trench!`,
       });
     }
+
+    // Emergency desalination line tap (reduces awkward dehydration inside a subsea research facility)
+    const thirsty = living.filter((t) => t.treatedWater < 1 && t.untreatedWater < 1);
+    if (thirsty.length > 0 && rng() < 0.32) {
+      const drinker = pick(thirsty, rng);
+      drinker.treatedWater += 1;
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        locationId: drinker.location,
+        text: `DESALINATION TAP: ${drinker.name} cracks an intact reverse-osmosis conduit along ${locLabel(state, drinker.location)}, filling a canteen with fresh drinking water.`,
+        involvedIds: [drinker.id],
+      });
+    }
   }
 
   // --- 38. SINKING LUXURY OCEAN LINER — Rising Waterline, Ship-List Milestones, Cold-Water Pressure & Signal Flares ---
   if (biomeId === 'sinking_ocean_liner') {
     const prevLevel = sys.oceanFloodLevel ?? 8;
     const prevFlooded = new Set<LocationId>(sys.floodedDecks ?? []);
-    sys.oceanFloodLevel = Math.min(96, prevLevel + (isNight ? 10 : 8));
+    sys.oceanFloodLevel = Math.min(96, prevLevel + (isNight ? 8 : 7));
     const flooded: LocationId[] = [];
     if (sys.oceanFloodLevel >= 32) flooded.push('field');  // Boiler Rooms flood first
     if (sys.oceanFloodLevel >= 58) flooded.push('lake');   // Enclosed Promenade floods second
@@ -6294,7 +6339,7 @@ export function processBiomePhaseEffects(
     }
 
     // Stateroom Cork Lifejacket discovery
-    if (rng() < 0.32) {
+    if (rng() < 0.34) {
       const rescuer = pick(living, rng);
       const bs = ensureTributeBiome(rescuer);
       if (!bs.hasLifejacket) {
@@ -6308,47 +6353,76 @@ export function processBiomePhaseEffects(
       }
     }
 
-    // Bridge Brass Flare Pistol utility: fire a distress flare to draw a sponsor boost or expose hidden rivals on the dark deck!
+    // Fresh-water galley / upper-deck cistern refill on dry upper decks
+    const thirstyUpper = living.filter(
+      (t) =>
+        t.treatedWater < 1 &&
+        t.untreatedWater < 1 &&
+        !flooded.includes(t.location) &&
+        (t.location === 'cornucopia' || t.location === 'forest')
+    );
+    if (thirstyUpper.length > 0 && rng() < 0.38) {
+      const drinker = pick(thirstyUpper, rng);
+      drinker.treatedWater += 1;
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        locationId: drinker.location,
+        text: `UPPER-DECK GALLEY CISTERN: Before seawater reaches the dry salons of ${locLabel(state, drinker.location)}, ${drinker.name} salvages sealed fresh-water carafes from a tilted steward pantry.`,
+        involvedIds: [drinker.id],
+      });
+    }
+
+    // Bridge Brass Flare Pistol utility: flush out rival cover / hidden enemies in the same sector OR summon a sponsor lifeboat supply crate!
     const flareHolders = living.filter((t) => t.weaponId === 'ship_flare_gun');
-    if (flareHolders.length > 0 && rng() < 0.24) {
+    if (flareHolders.length > 0 && rng() < 0.28) {
       const shooter = pick(flareHolders, rng);
-      const hiddenRival = living.find(
+      const sectorRivals = living.filter(
         (r) =>
           r.id !== shooter.id &&
           r.location === shooter.location &&
-          r.isCamouflaged &&
           (!shooter.teamId || r.teamId !== shooter.teamId)
       );
-      if (hiddenRival) {
-        hiddenRival.isCamouflaged = false;
+      const hiddenRival = sectorRivals.find((r) => r.isCamouflaged);
+      const flushTarget = hiddenRival ?? (sectorRivals.length > 0 && rng() < 0.55 ? pick(sectorRivals, rng) : null);
+
+      if (flushTarget) {
+        flushTarget.isCamouflaged = false;
+        ensureTributeBiome(shooter).shipFlareEdge = true;
+        shooter.spotlightPopularityBonus = Math.min(20, (shooter.spotlightPopularityBonus ?? 0) + 0.8);
         logs.push({
           id: makeEntryId(),
           category: 'arena',
           locationId: shooter.location,
-          text: `DISTRESS FLARE ILLUMINATION! ${shooter.name} fires a blinding magnesium star-shell from ${locLabel(state, shooter.location)}—washing the listing deck in crimson light and exposing hidden rival ${hiddenRival.name}!`,
-          involvedIds: [shooter.id, hiddenRival.id],
+          text: hiddenRival
+            ? `DISTRESS FLARE ILLUMINATION! ${shooter.name} fires a blinding magnesium star-shell across ${locLabel(state, shooter.location)}—washing the listing deck in crimson glare and exposing hidden rival ${flushTarget.name}!`
+            : `FLARE COVER FLUSH! ${shooter.name} arcs a blinding magnesium flare into ${flushTarget.name}’s darkened alcove in ${locLabel(state, shooter.location)}, forcing ${flushTarget.name} out of cover and seizing the tactical initiative!`,
+          involvedIds: [shooter.id, flushTarget.id],
         });
       } else {
         shooter.donationFund += 45;
+        if (shooter.treatedFood < 1) shooter.treatedFood += 1;
+        else shooter.bandages += 1;
         shooter.spotlightPopularityBonus = Math.min(20, (shooter.spotlightPopularityBonus ?? 0) + 1.0);
         logs.push({
           id: makeEntryId(),
           category: 'sponsor',
           locationId: shooter.location,
-          text: `DISTRESS FLARE SIGNAL! ${shooter.name} fires a magnesium flare into the midnight sleet from ${locLabel(state, shooter.location)}—catching the Capitol broadcast cameras and drawing sponsor backing (+$45)!`,
+          text: `DISTRESS FLARE SIGNAL! ${shooter.name} fires a crimson magnesium rocket into the freezing sleet from ${locLabel(state, shooter.location)}—drawing a sponsor lifeboat supply drop (+$45 & emergency kit)!`,
           involvedIds: [shooter.id],
         });
       }
     }
 
-    // Evacuate or pressure tributes caught on submerged decks (fixing old-deck log accuracy!)
+    // Evacuate or pressure tributes caught on submerged decks (balanced so combat remains the main killer!)
     for (const t of living) {
       if (!flooded.includes(t.location)) continue;
       const prevLoc = t.location;
       const newlyFlooded = !prevFlooded.has(prevLoc);
       const safeDecks = ALL_LOCATIONS.filter((l) => !flooded.includes(l));
       const dest = safeDecks.length > 0 ? pick(safeDecks, rng) : 'cornucopia';
-      if (rng() < (newlyFlooded ? 0.85 : 0.72)) {
+      const hasJacket = Boolean(t.biomeState?.hasLifejacket) || t.armorId === 'ship_cork_lifevest';
+      if (hasJacket || rng() < (newlyFlooded ? 0.90 : 0.82)) {
         t.location = dest;
         if (t.teamId && state.teams[t.teamId]) {
           state.teams[t.teamId].location = dest;
@@ -6357,13 +6431,14 @@ export function processBiomePhaseEffects(
           id: makeEntryId(),
           category: 'hazard',
           locationId: dest,
-          text: `WATERLINE ${sys.oceanFloodLevel}%: Freezing seawater bursts into ${locLabel(state, prevLoc)} — ${t.name} scrambles up the tilting stairs toward ${locLabel(state, dest)}!`,
+          text: hasJacket
+            ? `WATERLINE ${sys.oceanFloodLevel}%: Buoyed by ${t.biomeState?.hasLifejacket ? 'a cork Lifejacket' : 'a canvas lifevest'}, ${t.name} scrambles clear of flooding ${locLabel(state, prevLoc)} up to ${locLabel(state, dest)}!`
+            : `WATERLINE ${sys.oceanFloodLevel}%: Freezing seawater bursts into ${locLabel(state, prevLoc)} — ${t.name} scrambles up the tilting companionways toward ${locLabel(state, dest)}!`,
           involvedIds: [t.id],
         });
       } else {
-        // Trapped in submerged compartment: real cold-water hypothermia/drowning pressure!
-        const hasJacket = Boolean(t.biomeState?.hasLifejacket) || t.armorId === 'ship_cork_lifevest';
-        if (hasJacket || t.str + t.dex >= 6 || rng() < 0.55) {
+        // Trapped in submerged compartment: cold-water hypothermia/drowning pressure
+        if (t.str + t.dex >= 5 || rng() < 0.72) {
           t.location = dest;
           if (t.teamId && state.teams[t.teamId]) {
             state.teams[t.teamId].location = dest;
@@ -6371,7 +6446,7 @@ export function processBiomePhaseEffects(
           const alreadyHypo = t.criticalInjuries.some(
             (c) => c.kind === 'illness' && c.illnessSubtype === 'hypothermia'
           );
-          if (!alreadyHypo && !hasJacket && applyCriticalInjuryCb) {
+          if (!alreadyHypo && applyCriticalInjuryCb) {
             applyCriticalInjuryCb(
               t,
               {
@@ -6387,9 +6462,7 @@ export function processBiomePhaseEffects(
             id: makeEntryId(),
             category: 'hazard',
             locationId: dest,
-            text: hasJacket
-              ? `SUBMERGED COMPARTMENT ESCAPE: Buoyed by ${t.biomeState?.hasLifejacket ? 'a cork Lifejacket' : 'a canvas lifevest'}, ${t.name} kicks clear of flooded ${locLabel(state, prevLoc)} and hauls onto ${locLabel(state, dest)} shivering!`
-              : `FREEZING FLOOD SURGE: Half-submerged in ${locLabel(state, prevLoc)}, ${t.name} barely fights free of the 28°F water to reach ${locLabel(state, dest)}, numb with bitter hypothermia!`,
+            text: `FREEZING FLOOD SURGE: Half-submerged in ${locLabel(state, prevLoc)}, ${t.name} barely fights free of the 28°F water to reach ${locLabel(state, dest)}, numb with bitter hypothermia!`,
             involvedIds: [t.id],
           });
         } else {
@@ -9699,6 +9772,9 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
     bannerDetail =
       'Deep-sea pressure erodes glass bulkheads; Shock-Coils & arc weapons surge (+0.8) in the Flooded Trench.';
     pushSectorBadge('lake', 'Conductive Trench (+0.8 Shock)', 'info');
+    if (sys.biodomePermanentSealedSector) {
+      pushSectorBadge(sys.biodomePermanentSealedSector, 'PERMANENTLY FLOODED', 'danger');
+    }
     if (sys.biodomeSealedSector) {
       pushSectorBadge(sys.biodomeSealedSector, 'BULKHEAD LOCKDOWN', 'danger');
     }

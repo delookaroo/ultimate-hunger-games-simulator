@@ -63,6 +63,7 @@ import { getShrekUniqueItemBadges } from './shrekSystem';
 import { getMortalKombatUniqueItemBadges } from './mortalKombatSystem';
 import { getSpringfieldUniqueItemBadges } from './springfieldSystem';
 import { getMatrixUniqueItemBadges } from './matrixSystem';
+import { getCapitolRoleLabel } from './capitolSiegeSystem';
 import type { HaloEquipmentId } from './types';
 
 function escapeRegex(s: string): string {
@@ -232,8 +233,30 @@ function buildBiomeUniqueItems(
     items.push({ label: 'Snow Shelter & Campfire', tone: 'sky' });
   }
 
-  // Other Biomes' Unique Items
-  if (bs.hasHolo) items.push({ label: 'Capitol Holo Pod-Scanner', tone: 'sky' });
+  // The Capitol (Mockingjay) Role & Gear
+  const capRole = getCapitolRoleLabel(bs.capitolRole);
+  if (capRole) {
+    const tone =
+      bs.capitolRole === 'medic'
+        ? 'emerald'
+        : bs.capitolRole === 'vanguard' || bs.capitolRole === 'demolitions'
+        ? 'rose'
+        : bs.capitolRole === 'propo'
+        ? 'amber'
+        : 'sky';
+    items.push({ label: capRole, detail: 'Star Squad 451', tone });
+  }
+  if (bs.hasHolo) items.push({ label: 'Rebel Holo Pod-Scanner', tone: 'sky' });
+  if (bs.capitolHasDisguise || t.armorId === 'capitol_disguise_cloak') {
+    items.push({ label: 'Tigris Disguise Cloak', tone: 'purple' });
+  }
+  if (bs.capitolHasNightlock) items.push({ label: 'Nightlock Capsule', tone: 'rose' });
+  if ((bs.capitolPeacekeeperKills ?? 0) > 0 || (bs.capitolMuttKills ?? 0) > 0) {
+    const parts: string[] = [];
+    if ((bs.capitolPeacekeeperKills ?? 0) > 0) parts.push(`${bs.capitolPeacekeeperKills} Peacekeepers`);
+    if ((bs.capitolMuttKills ?? 0) > 0) parts.push(`${bs.capitolMuttKills} Mutts`);
+    items.push({ label: 'Capitol Forces Slain', detail: parts.join(' · '), tone: 'amber' });
+  }
   if (bs.hasEvaSuit) items.push({ label: 'Pressurized EVA Suit', tone: 'sky' });
   if (bs.hasOneRing) {
     items.push({

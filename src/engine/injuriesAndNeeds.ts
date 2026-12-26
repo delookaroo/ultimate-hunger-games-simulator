@@ -1054,7 +1054,12 @@ export function flushDeferredRegroupPsych(
         );
       } else {
         const eff = getEffectiveMorality(t);
-        const chance = eff === 'good' ? 0.75 : eff === 'neutral' ? 0.5 : 0.25;
+        const baseChance = eff === 'good' ? 0.75 : eff === 'neutral' ? 0.5 : 0.25;
+        const squadSize =
+          t.teamId && state.teams[t.teamId] ? state.teams[t.teamId].memberIds.length : 1;
+        const chance = isCapitolSiegeMode(state)
+          ? baseChance * 0.14 * Math.min(1, 5 / Math.max(5, squadSize))
+          : baseChance;
         if (rollChance(chance)) {
           addInsanityPoints(
             state,
@@ -2949,7 +2954,12 @@ export function killTribute(
       continue;
     }
     const eff = getEffectiveMorality(ally);
-    const chance = eff === 'good' ? 0.75 : eff === 'neutral' ? 0.5 : 0.25;
+    const baseChance = eff === 'good' ? 0.75 : eff === 'neutral' ? 0.5 : 0.25;
+    const squadSize =
+      ally.teamId && state.teams[ally.teamId] ? state.teams[ally.teamId].memberIds.length : 1;
+    const chance = isCapitolSiegeMode(state)
+      ? baseChance * 0.14 * Math.min(1, 5 / Math.max(5, squadSize))
+      : baseChance;
     if (rollChance(chance)) {
       addInsanityPoints(
         state,
@@ -7037,6 +7047,7 @@ export function deliverDonationPackage(
       break;
   }
 
+  const isSiege = isCapitolSiegeMode(state);
   if (wasStolen) {
     const origName = origT?.name ?? 'the original recipient';
     const claimerLabel =
@@ -7046,7 +7057,9 @@ export function deliverDonationPackage(
     logs.push({
       id: nextId('log'),
       category: 'sponsor',
-      text: `${claimerLabel} ${pv(aliveParty, 'claims', 'claim')} ${origName}'s silver sponsor parachute, taking ${donatedText} for ${receiver.name}!`,
+      text: isSiege
+        ? `${claimerLabel} ${pv(aliveParty, 'intercepts', 'intercept')} ${origName}'s District 13 supply drop, taking ${donatedText} for ${receiver.name}!`
+        : `${claimerLabel} ${pv(aliveParty, 'claims', 'claim')} ${origName}'s silver sponsor parachute, taking ${donatedText} for ${receiver.name}!`,
       involvedIds: Array.from(new Set([...aliveParty.map((m) => m.id), receiver.id])),
       donationRecipientIds: [receiver.id],
     });
@@ -7054,13 +7067,15 @@ export function deliverDonationPackage(
     logs.push({
       id: nextId('log'),
       category: 'sponsor',
-      text: `A silver sponsor parachute meant for the fallen ${origT.name} drifts down, and ${receiver.name} claims ${donatedText}.`,
+      text: isSiege
+        ? `A District 13 Rebellion supply drop meant for the fallen ${origT.name} touches down, and ${receiver.name} recovers ${donatedText}.`
+        : `A silver sponsor parachute meant for the fallen ${origT.name} drifts down, and ${receiver.name} claims ${donatedText}.`,
       involvedIds: Array.from(new Set([origT.id, receiver.id])),
       donationRecipientIds: [receiver.id],
     });
   } else {
     if (donatedForAlly && origT) {
-      // Even evil tributes cannot hide a sponsor parachute meant for an ally
+      // Even evil tributes cannot hide a supply drop meant for an ally
       recordGoodDeed(origT, donatedForAlly, state, deedLabel || `giving them ${pkg.shortLabel}`);
       donatedText = `${pkg.shortLabel}, which ${origT.name} hands over to ${donatedForAlly.name}`;
     }
@@ -7068,7 +7083,9 @@ export function deliverDonationPackage(
     logs.push({
       id: nextId('log'),
       category: 'sponsor',
-      text: `A silver sponsor parachute drifts down to ${origT.name}, delivering ${donatedText}.`,
+      text: isSiege
+        ? `A District 13 Rebellion supply drop lands beside ${origT.name}, delivering ${donatedText}.`
+        : `A silver sponsor parachute drifts down to ${origT.name}, delivering ${donatedText}.`,
       involvedIds: recipients,
       donationRecipientIds: recipients,
     });

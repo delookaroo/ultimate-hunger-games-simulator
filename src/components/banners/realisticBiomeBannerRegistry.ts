@@ -643,13 +643,27 @@ import hyruleResWildVictorImg from '../../assets/images/hyrule_wild_summit_17983
 import hyruleResCoChampionsImg from '../../assets/images/hyrule_duo_champions_1798305066051.jpg';
 import hyruleResCalamityImg from '../../assets/images/hyrule_calamity_moon_1798305065816.jpg';
 
-// Superhero Biomes (X-Men, Spider-Man, Marvel Avengers) — Unique Results Banners (6/12)
+// Superhero Biomes (X-Men, Spider-Man, Marvel Avengers, Batman, Green Lantern, DC Justice) — Unique Results Banners (12/12 COMPLETE)
 import xmenResMutantsTriumphImg from '../../assets/images/mutant_mansion_dawn_1798309975607.jpg';
 import xmenResSentinelsWinImg from '../../assets/images/sentinel_ruined_school_1798309977017.jpg';
 import spideyResHeroNycImg from '../../assets/images/nyc_rooftop_sunrise_1798309975906.jpg';
 import spideyResSinisterFallImg from '../../assets/images/nyc_sinister_storm_1798309976090.jpg';
 import marvelResAvengersTriumphImg from '../../assets/images/hero_tower_triumph_1798309976912.jpg';
 import marvelResSnapAshesImg from '../../assets/images/cosmic_ash_wasteland_1798309976887.jpg';
+import batmanResDarkKnightImg from '../../assets/images/batman_res_dark_knight_1798312145766.jpg';
+import batmanResArkhamChaosImg from '../../assets/images/batman_res_arkham_chaos_1798312145622.jpg';
+import glResCorpsTriumphImg from '../../assets/images/gl_res_corps_triumph_1798312146864.jpg';
+import glResBlackestNightImg from '../../assets/images/gl_res_blackest_night_1798312147733.jpg';
+import dcResJusticeDawnImg from '../../assets/images/dc_res_justice_dawn_1798312150253.jpg';
+import dcResApokolipsFallImg from '../../assets/images/dc_res_apokolips_fall_1798312148254.jpg';
+
+// Middle-earth: The Ring War — Unique Results Banners (6/10)
+import lotrResShirePeaceImg from '../../assets/images/lotr_res_shire_peace_1798317485071.jpg';
+import lotrResShireScouredImg from '../../assets/images/lotr_res_shire_scoured_1798317485551.jpg';
+import lotrResElvenHavenImg from '../../assets/images/lotr_res_elven_haven_1798317486375.jpg';
+import lotrResElvenFadingImg from '../../assets/images/lotr_res_elven_fading_1798317487159.jpg';
+import lotrResGondorRohanImg from '../../assets/images/lotr_res_gondor_rohan_1798317487946.jpg';
+import lotrResKingdomsFallenImg from '../../assets/images/lotr_res_kingdoms_fallen_1798317486977.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -1301,11 +1315,25 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   hyrule_res_co_champions: { src: hyruleResCoChampionsImg },
   hyrule_res_calamity: { src: hyruleResCalamityImg },
 
-  // Superhero Biomes (X-Men, Spider-Man, Marvel Avengers) — Unique Results Banners (6/12)
+  // Superhero Biomes (X-Men, Spider-Man, Marvel Avengers, Batman, Green Lantern, DC Justice) — Unique Results Banners (12/12 COMPLETE)
   xmen_res_mutants_triumph: { src: xmenResMutantsTriumphImg },
   xmen_res_sentinels_win: { src: xmenResSentinelsWinImg },
   spidey_res_hero_nyc: { src: spideyResHeroNycImg },
   spidey_res_sinister_fall: { src: spideyResSinisterFallImg },
   marvel_res_avengers_triumph: { src: marvelResAvengersTriumphImg },
   marvel_res_snap_ashes: { src: marvelResSnapAshesImg },
+  batman_res_dark_knight: { src: batmanResDarkKnightImg },
+  batman_res_arkham_chaos: { src: batmanResArkhamChaosImg },
+  gl_res_corps_triumph: { src: glResCorpsTriumphImg },
+  gl_res_blackest_night: { src: glResBlackestNightImg },
+  dc_res_justice_dawn: { src: dcResJusticeDawnImg },
+  dc_res_apokolips_fall: { src: dcResApokolipsFallImg },
+
+  // Middle-earth: The Ring War — Unique Results Banners (6/10)
+  lotr_res_shire_peace: { src: lotrResShirePeaceImg },
+  lotr_res_shire_scoured: { src: lotrResShireScouredImg },
+  lotr_res_elven_haven: { src: lotrResElvenHavenImg },
+  lotr_res_elven_fading: { src: lotrResElvenFadingImg },
+  lotr_res_gondor_rohan: { src: lotrResGondorRohanImg },
+  lotr_res_kingdoms_fallen: { src: lotrResKingdomsFallenImg },
 };
