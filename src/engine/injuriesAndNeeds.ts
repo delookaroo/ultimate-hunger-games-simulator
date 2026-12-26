@@ -6273,12 +6273,17 @@ export function eatAndDrinkForTribute(
     if (!t.alive) return;
   }
 
-  if (drankDirty > 0 && rollChance(0.1 * Math.min(1, drankDirty))) {
+  const isWaterparkAlgaePool =
+    state.config.arenaThemeId === 'abandoned_waterpark' && t.location === 'lake';
+  const dirtyWaterRisk = isWaterparkAlgaePool ? 0.26 : 0.1;
+  if (drankDirty > 0 && rollChance(dirtyWaterRisk * Math.min(1, drankDirty))) {
     const subtype: IllnessSubtype = 'waterborne illness';
     logs.push({
       id: nextId('log'),
       category: 'medical',
-      text: `${t.name} develops a ${subtype} from drinking untreated water.`,
+      text: isWaterparkAlgaePool
+        ? `${t.name} develops a ${subtype} from drinking stagnant algae-choked wave-pool water.`
+        : `${t.name} develops a ${subtype} from drinking untreated water.`,
       involvedIds: [t.id],
     });
     applyCriticalInjury(

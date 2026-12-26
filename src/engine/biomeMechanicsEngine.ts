@@ -380,7 +380,9 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   if (bs.hasLifejacket && t.alive) tags.push('Lifejacket');
   if (bs.biofilmArmor && t.alive) tags.push('Biofilm');
   if ((bs.atpCharges ?? 0) > 0 && t.alive) tags.push(`ATP x${bs.atpCharges}`);
-  if ((bs.arcadeTokens ?? 0) > 0 && t.alive) tags.push(`Tokens: ${bs.arcadeTokens}`);
+  if (bs.subwayHasFlare && t.alive) tags.push('Rail Flare');
+  if (bs.subwayTransitMap && t.alive) tags.push('Transit Map');
+  if ((bs.arcadeTokens ?? 0) > 0 && t.alive) tags.push(`Tokens: ${bs.arcadeTokens}/4`);
   if ((bs.escapeRaftParts ?? 0) > 0 && t.alive) {
     tags.push(
       (bs.escapeRaftParts ?? 0) >= 3
@@ -783,8 +785,19 @@ export function initBiomeMechanics(
     sys.tardigradeLocation = pick(OUTER_LOCATIONS, rng);
     sys.pipetteTargetSector = null;
   }
+  if (biomeId === 'moor') {
+    sys.moorBellLoc = null;
+    sys.moorWispLoc = null;
+  }
+  if (biomeId === 'abandoned_subway') {
+    sys.subwayBlackout = false;
+    sys.subwayThirdRailLive = rng() < 0.5;
+    sys.subwayGhostExpressLoc = null;
+  }
   if (biomeId === 'abandoned_waterpark') {
     sys.waterparkPowerOn = false;
+    sys.waterparkPowerSabotaged = false;
+    sys.waterparkSabotagedLoc = null;
     sys.animatronicLocation = pick(OUTER_LOCATIONS, rng);
   }
   if (biomeId === 'alcatraz_prison') {
@@ -6539,51 +6552,639 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 40. ABANDONED WATERPARK & PIER — Generator Power Grid, Animatronic & Arcade Tokens ---
-  if (biomeId === 'abandoned_waterpark') {
-    sys.waterparkPowerOn = rng() < 0.55;
-    sys.animatronicLocation = pick(ALL_LOCATIONS, rng);
-    if (rng() < 0.45) {
-      const winner = pick(living, rng);
-      const bs = ensureTributeBiome(winner);
-      bs.arcadeTokens = (bs.arcadeTokens ?? 0) + 2;
-      if (bs.arcadeTokens >= 4) {
-        bs.arcadeTokens -= 4;
-        winner.donationFund += 120;
-        logs.push({
-          id: makeEntryId(),
-          category: 'sponsor',
-          text: `${winner.name} jams a stack of Arcade Prize Tokens into a sparking redemption machine, unlocking a high-value Capitol sponsor stash!`,
-          involvedIds: [winner.id],
-        });
+  // --- 39B. HAUNTED AUTUMN MOOR — Will-o'-the-Wisp Lures, Tolling Iron Bell, Crypt Raiding & Warding Charms ---
+  if (biomeId === 'moor') {
+    const isFogOrNight = isNight || Boolean(state.isFoggy);
+
+    // (1) Will-o'-the-Wisp Lures (Night or Fog) over Overgrown Barrow Fields ('field') & Misty Tarn ('lake')
+    if (isFogOrNight) {
+      sys.moorWispLoc = pick(['field', 'lake'] as LocationId[], rng);
+      const wispCandidates = living.filter((t) => t.alive && t.location === sys.moorWispLoc);
+      if (wispCandidates.length > 0 && rng() < (isNight ? 0.54 : 0.38)) {
+        const target = pick(wispCandidates, rng);
+        const tp = getPronouns(target);
+        const hasWard = Boolean(target.hasWardingCharm || target.biomeCraftedPerk === 'hazard_ward');
+        if (target.int >= 2 || hasWard) {
+          // Sees through the false marsh light and finds a sunken crypt stash
+          const stashRoll = rng();
+          let rewardDesc = 'a dry tin of smoked rations and sealed water';
+          const curWeaponTier = WEAPONS[target.weaponId]?.tier ?? 0;
+          if (stashRoll < 0.35 && curWeaponTier < 3) {
+            const gothicWeapons = ['silver_rapier', 'lantern_flail', 'barrow_dirk'];
+            const wId = pick(gothicWeapons, rng);
+            if (WEAPONS[wId]) {
+              target.weaponId = wId;
+              rewardDesc = `a gleaming ${WEAPONS[wId].name}`;
+            }
+          } else if (stashRoll < 0.68) {
+            target.bandages = (target.bandages ?? 0) + 1;
+            target.antipsychotics = (target.antipsychotics ?? 0) + 1;
+            rewardDesc = 'cloth bandages and a vial of calming antipsychotics';
+          } else {
+            target.treatedFood = Math.min(8, (target.treatedFood ?? 0) + 2);
+            target.treatedWater = Math.min(2, (target.treatedWater ?? 0) + 0.5);
+          }
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            locationId: sys.moorWispLoc,
+            text: hasWard
+              ? `WILL-O’-THE-WISP DEFIED! ${target.name}’s Warding Iron Charm hums cold beside the false marsh lights in ${locLabel(state, sys.moorWispLoc)}—guiding ${tp.obj} around a sunken peat bog to a hidden barrow stash (${rewardDesc})!`
+              : `WILL-O’-THE-WISP OUTSMARTED! Spotting the decoy flicker of pale marsh lights over ${locLabel(state, sys.moorWispLoc)}, ${target.name} circles wide of the mire and uncovers a hidden barrow stash (${rewardDesc})!`,
+            involvedIds: [target.id],
+          });
+        } else {
+          injureSimpleCb(target, 'barrow pit ankle sprain');
+          addInsanity(target, 14);
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: sys.moorWispLoc,
+            text: `WILL-O’-THE-WISP LURE! Drawn off the path by bobbing blue marsh lights in ${locLabel(state, sys.moorWispLoc)}, ${target.name} plunges into a moss-hidden barrow pit and twists ${tp.poss} ankle in the freezing mud!`,
+            involvedIds: [target.id],
+          });
+        }
+      }
+    } else {
+      sys.moorWispLoc = null;
+    }
+
+    // (2) Tolling Iron Mausoleum Bell & Haunted Night Character Development (Night only)
+    if (isNight) {
+      sys.moorBellLoc = pick(OUTER_LOCATIONS, rng);
+      const bellTargets = living.filter((t) => t.alive && t.location === sys.moorBellLoc);
+      // Track haunted nights endured across the moor
+      for (const m of living) {
+        if (!m.alive) continue;
+        const mbs = ensureTributeBiome(m);
+        if (m.location === sys.moorBellLoc || rng() < 0.35) {
+          mbs.moorHauntedNights = (mbs.moorHauntedNights ?? 0) + 1;
+        }
+      }
+      if (bellTargets.length > 0 && rng() < 0.62) {
+        const listener = pick(bellTargets, rng);
+        const lp = getPronouns(listener);
+        const hasWard = Boolean(listener.hasWardingCharm || listener.biomeCraftedPerk === 'hazard_ward');
+        const sameSectorAllies = bellTargets.filter(
+          (o) => o.id !== listener.id && o.alive && listener.teamId && o.teamId === listener.teamId
+        );
+        if (hasWard) {
+          const shakenAlly = sameSectorAllies.find((a) => (a.insanityPoints ?? 0) > 0);
+          if (shakenAlly) {
+            addSanity(shakenAlly, 16);
+            logs.push({
+              id: makeEntryId(),
+              category: 'social',
+              locationId: sys.moorBellLoc,
+              text: `IRON BELL WARDED: The Iron Mausoleum Bell tolls mournfully across ${locLabel(state, sys.moorBellLoc)}, but ${listener.name} grips ${lp.poss} Warding Iron Charm and steadies shaken ally ${shakenAlly.name} through the echoing dark!`,
+              involvedIds: [listener.id, shakenAlly.id],
+            });
+          } else {
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: sys.moorBellLoc,
+              text: `TOLLING IRON BELL: Heavy iron chimes roll across ${locLabel(state, sys.moorBellLoc)}, yet ${listener.name}’s Warding Iron Charm keeps ${lp.poss} nerves steady beneath the black autumn boughs.`,
+              involvedIds: [listener.id],
+            });
+          }
+        } else {
+          addInsanity(listener, 16);
+          if (sameSectorAllies.length > 0 && (listener.insanityPoints ?? 0) >= 2 && rng() < 0.3) {
+            const ally = pick(sameSectorAllies, rng);
+            addInsanity(ally, 10);
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: sys.moorBellLoc,
+              text: `TOLLING IRON BELL! As the Iron Mausoleum Bell booms across ${locLabel(state, sys.moorBellLoc)}, paranoid whispers spark tense mistrust between ${listener.name} and ${ally.name} in the mist!`,
+              involvedIds: [listener.id, ally.id],
+            });
+          } else {
+            logs.push({
+              id: makeEntryId(),
+              category: 'hazard',
+              locationId: sys.moorBellLoc,
+              text: `TOLLING IRON BELL! A slow, echoing chime drifts out of the Iron Mausoleum across ${locLabel(state, sys.moorBellLoc)}, fraying unwarded ${listener.name}’s nerves as shadows shift behind every headstone.`,
+              involvedIds: [listener.id],
+            });
+          }
+        }
+      }
+
+      // Character Development after enduring 2+ haunted nights on the moor
+      const traitCandidates = living.filter((t) => {
+        if (!t.alive) return false;
+        const tbs = ensureTributeBiome(t);
+        return (tbs.moorHauntedNights ?? 0) >= 2 && !tbs.moorTraitShifted;
+      });
+      if (traitCandidates.length > 0 && rng() < 0.42) {
+        const changed = pick(traitCandidates, rng);
+        const cbs = ensureTributeBiome(changed);
+        cbs.moorTraitShifted = true;
+        const existingTraits = changed.evolvingTraits ?? [];
+        const goResolve =
+          (changed.hasWardingCharm || changed.int >= 1 || rng() < 0.55) &&
+          !existingTraits.includes('unbreakable_resolve');
+        if (goResolve) {
+          changed.evolvingTraits = [...existingTraits, 'unbreakable_resolve'];
+          changed.insanityThreshold = (changed.insanityThreshold ?? 5) + 2;
+          logs.push({
+            id: makeEntryId(),
+            category: 'character',
+            locationId: changed.location,
+            text: `MOOR-FORGED NERVE: After enduring nights of tolling iron bells and barrow mist in ${locLabel(state, changed.location)}, ${changed.name} refuses to flinch at the dark—developing Unbreakable Resolve!`,
+            involvedIds: [changed.id],
+          });
+        } else if (!existingTraits.includes('survivors_instinct')) {
+          changed.evolvingTraits = [...existingTraits, 'survivors_instinct'];
+          logs.push({
+            id: makeEntryId(),
+            category: 'character',
+            locationId: changed.location,
+            text: `HAUNTED VIGILANCE: Sleepless nights listening to phantom echoes across ${locLabel(state, changed.location)} sharpen ${changed.name}’s hair-trigger reflexes—developing Survivor’s Instinct!`,
+            involvedIds: [changed.id],
+          });
+        }
+      }
+    } else {
+      sys.moorBellLoc = null;
+    }
+
+    // (3) Crypt Raiding in Iron Mausoleum ('cornucopia') or Overgrown Barrow Fields ('field')
+    const cryptCandidates = living.filter((t) => {
+      if (!t.alive || (t.location !== 'cornucopia' && t.location !== 'field')) return false;
+      return !ensureTributeBiome(t).moorCryptRaided;
+    });
+    if (cryptCandidates.length > 0 && rng() < (isNight ? 0.36 : 0.46)) {
+      const raider = pick(cryptCandidates, rng);
+      const rbs = ensureTributeBiome(raider);
+      rbs.moorCryptRaided = true;
+      const rp = getPronouns(raider);
+      const hasWard = Boolean(raider.hasWardingCharm || raider.biomeCraftedPerk === 'hazard_ward');
+      const lootRoll = rng();
+      const curArmorTier = raider.armorId ? ARMORS[raider.armorId]?.tier ?? 0 : 0;
+      const curWeaponTier = WEAPONS[raider.weaponId]?.tier ?? 0;
+      let lootDesc = 'a rusted iron offering box of bandages and dried rations';
+      if (lootRoll < 0.3 && curArmorTier < 4 && ARMORS.moor_crypt_plate) {
+        raider.armorId = 'moor_crypt_plate';
+        lootDesc = `ancient Tier-4 ${ARMORS.moor_crypt_plate.name}`;
+      } else if (lootRoll < 0.64 && curWeaponTier < 4) {
+        const cryptWeapons = ['grave_scythe', 'thornwood_longbow', 'silver_rapier', 'lantern_flail'];
+        const chosenW = pick(cryptWeapons, rng);
+        if (WEAPONS[chosenW] && WEAPONS[chosenW].tier > curWeaponTier) {
+          raider.weaponId = chosenW;
+          lootDesc = `a buried ${WEAPONS[chosenW].name}`;
+        } else {
+          raider.antipsychotics = (raider.antipsychotics ?? 0) + 1;
+          raider.bandages = (raider.bandages ?? 0) + 1;
+          lootDesc = 'sealed apothecary vials (bandages & antipsychotics)';
+        }
       } else {
+        raider.bandages = (raider.bandages ?? 0) + 1;
+        raider.treatedFood = Math.min(8, (raider.treatedFood ?? 0) + 2);
+      }
+
+      if (!hasWard) {
+        addInsanity(raider, 15);
+      }
+      logs.push({
+        id: makeEntryId(),
+        category: 'supply',
+        locationId: raider.location,
+        text: hasWard
+          ? `CRYPT RAIDED: Prying back a cracked stone sarcophagus in ${locLabel(state, raider.location)}, ${raider.name} claims ${lootDesc} while ${rp.poss} Warding Iron Charm blocks the grave-chill!`
+          : `CRYPT RAIDED: Prying back a sealed sarcophagus in ${locLabel(state, raider.location)}, ${raider.name} claims ${lootDesc}—though an icy grave-chill rattles ${rp.poss} nerves!`,
+        involvedIds: [raider.id],
+      });
+    }
+
+    // (4) Warding Iron Charm Camp Calming (Day or Night)
+    if (rng() < 0.36) {
+      const wardHolders = living.filter(
+        (t) => t.alive && (t.hasWardingCharm || t.biomeCraftedPerk === 'hazard_ward') && t.teamId
+      );
+      for (const holder of wardHolders) {
+        const shakenAlly = living.find(
+          (a) =>
+            a.alive &&
+            a.id !== holder.id &&
+            a.teamId === holder.teamId &&
+            a.location === holder.location &&
+            (a.insanityPoints ?? 0) >= 1
+        );
+        if (shakenAlly) {
+          addSanity(shakenAlly, 16);
+          logs.push({
+            id: makeEntryId(),
+            category: 'social',
+            locationId: holder.location,
+            text: `WARDING CHARM SOLACE: At camp in ${locLabel(state, holder.location)}, ${holder.name} hangs ${getPronouns(holder).poss} cold Warding Iron Charm beside ${shakenAlly.name}, easing ${getPronouns(shakenAlly).poss} haunted dread.`,
+            involvedIds: [holder.id, shakenAlly.id],
+          });
+          break;
+        }
+      }
+    }
+  }
+
+  // --- 39C. ABANDONED SUBWAY NETWORK — Tunnel Blackouts, Ghost Express, 600V Third Rail & Conductor Cabs ---
+  if (biomeId === 'abandoned_subway') {
+    // (1) Emergency Lighting vs. Total Tunnel Blackout
+    sys.subwayBlackout = isNight ? rng() < 0.62 : rng() < 0.28;
+    if (sys.subwayBlackout) {
+      const tunnelTributes = living.filter((t) => t.alive && t.location !== 'cornucopia');
+      if (tunnelTributes.length > 0 && rng() < 0.48) {
+        const walker = pick(tunnelTributes, rng);
+        const wbs = ensureTributeBiome(walker);
+        const wp = getPronouns(walker);
+        const hasLightOrKit = Boolean(
+          wbs.subwayHasFlare || walker.hasBiomeCraftedItem || walker.biomeCraftedPerk === 'hazard_ward'
+        );
+        if (hasLightOrKit) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: walker.location,
+            text: wbs.subwayHasFlare
+              ? `TOTAL TUNNEL BLACKOUT: Emergency lamps cut out across ${locLabel(state, walker.location)}, but ${walker.name} strikes a red Rail Flare to navigate the collapsed sleepers safely!`
+              : `TOTAL TUNNEL BLACKOUT: Pitch darkness swallows ${locLabel(state, walker.location)}, yet ${walker.name}’s Transit Insulator Kit keeps ${wp.obj} grounded past rotten steel grates.`,
+            involvedIds: [walker.id],
+          });
+        } else if (rng() < 0.45) {
+          injureSimpleCb(walker, 'tunnel grate ankle twist');
+          addInsanity(walker, 12);
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: walker.location,
+            text: `TOTAL TUNNEL BLACKOUT! Fluorescent lights die across ${locLabel(state, walker.location)}—stumbling blind over jagged rail ties, ${walker.name} twists ${wp.poss} ankle on a broken drainage grate!`,
+            involvedIds: [walker.id],
+          });
+        } else {
+          addInsanity(walker, 14);
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: walker.location,
+            text: `TOTAL TUNNEL BLACKOUT! Emergency lamps flicker out across ${locLabel(state, walker.location)}, leaving ${walker.name} listening to echoing footsteps in the pitch dark.`,
+            involvedIds: [walker.id],
+          });
+        }
+      }
+    }
+
+    // (2) Live 600-Volt Third Rail & Trackside Junction Switches on Express Tracks ('field')
+    if (rng() < 0.35) {
+      sys.subwayThirdRailLive = !sys.subwayThirdRailLive;
+    }
+    const switchOperators = living.filter(
+      (t) =>
+        t.alive &&
+        (t.location === 'field' || t.location === 'cornucopia') &&
+        (t.int >= 2 || t.hasBiomeCraftedItem || t.biomeCraftedPerk === 'hazard_ward')
+    );
+    let railHandled = false;
+    if (switchOperators.length > 0 && rng() < 0.46) {
+      const op = pick(switchOperators, rng);
+      const opP = getPronouns(op);
+      const rivalsOnTracks = living.filter(
+        (r) =>
+          r.alive &&
+          r.location === 'field' &&
+          r.id !== op.id &&
+          (!op.teamId || r.teamId !== op.teamId)
+      );
+      if (!sys.subwayThirdRailLive && rivalsOnTracks.length > 0) {
+        sys.subwayThirdRailLive = true;
+        railHandled = true;
+        const vic = pick(rivalsOnTracks, rng);
+        const insulated = Boolean(
+          vic.hasBiomeCraftedItem ||
+            vic.biomeCraftedPerk === 'hazard_ward' ||
+            vic.armorId === 'sub_hazmat_suit'
+        );
+        if (insulated) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: 'field',
+            text: `JUNCTION BREAKER THROWN! ${op.name} slams the 600-volt substation lever ON to trap ${vic.name} on the Express Tracks, but ${vic.name}’s insulated gear grounds the blue arc harmlessly!`,
+            involvedIds: [op.id, vic.id],
+          });
+        } else {
+          injureSimpleCb(vic, 'third-rail electrical burn');
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: 'field',
+            text: `JUNCTION BREAKER SABOTAGE! ${op.name} throws the substation lever ON across the Express Tracks—600-volt lightning arcs across the railbed and sears ${vic.name}!`,
+            involvedIds: [op.id, vic.id],
+          });
+        }
+      } else if (sys.subwayThirdRailLive && op.location === 'field') {
+        sys.subwayThirdRailLive = false;
+        railHandled = true;
         logs.push({
           id: makeEntryId(),
           category: 'supply',
-          text: `${winner.name} scoops clinking brass Arcade Tokens (${bs.arcadeTokens}/4) from a shattered skee-ball cabinet.`,
+          locationId: 'field',
+          text: `THIRD RAIL DE-ENERGIZED: Using a trackside junction box in ${locLabel(state, 'field')}, ${op.name} kills the 600-volt current so ${opP.subj} can cross the Express Tracks safely.`,
+          involvedIds: [op.id],
+        });
+      }
+    }
+    if (!railHandled && sys.subwayThirdRailLive) {
+      const exposedTracks = living.filter(
+        (t) =>
+          t.alive &&
+          t.location === 'field' &&
+          !t.hasBiomeCraftedItem &&
+          t.biomeCraftedPerk !== 'hazard_ward' &&
+          t.armorId !== 'sub_hazmat_suit'
+      );
+      if (exposedTracks.length > 0 && rng() < 0.3) {
+        const zapped = pick(exposedTracks, rng);
+        injureSimpleCb(zapped, 'third-rail electrical burn');
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: 'field',
+          text: `600-VOLT THIRD RAIL! A stray blue arc snaps off the live steel rail in ${locLabel(state, 'field')}, scorching ${zapped.name} across a wet puddle!`,
+          involvedIds: [zapped.id],
+        });
+      }
+    }
+
+    // (3) Ghost Express Train Schedule (Tracked on Live Arena Map across 'field' or 'forest')
+    const expressRuns = rng() < (isNight ? 0.58 : 0.44);
+    sys.subwayGhostExpressLoc = expressRuns ? pick(['field', 'forest'] as LocationId[], rng) : null;
+    if (sys.subwayGhostExpressLoc) {
+      const onRail = living.filter((t) => t.alive && t.location === sys.subwayGhostExpressLoc);
+      if (onRail.length > 0 && rng() < 0.65) {
+        const runner = pick(onRail, rng);
+        const rbs = ensureTributeBiome(runner);
+        const rp = getPronouns(runner);
+        const dodged =
+          runner.dex >= 2 || Boolean(rbs.subwayTransitMap) || (runner.dex >= 0 && rng() < 0.45);
+        if (dodged) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: sys.subwayGhostExpressLoc,
+            text: rbs.subwayTransitMap
+              ? `GHOST EXPRESS ROARS PAST! Consulting ${rp.poss} laminated Transit Map, ${runner.name} ducks into a recessed maintenance alcove in ${locLabel(state, sys.subwayGhostExpressLoc)} seconds before the driverless train screams past!`
+              : `GHOST EXPRESS ROARS PAST! Blinding headlights tear through ${locLabel(state, sys.subwayGhostExpressLoc)}, and ${runner.name} dives flat into a tiled maintenance alcove inches clear of the rusted steel cars!`,
+            involvedIds: [runner.id],
+          });
+        } else if (runner.criticalInjuries.length > 0 && runner.dex <= 0 && rng() < 0.42) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: sys.subwayGhostExpressLoc,
+            text: `GHOST EXPRESS COLLISION! Already critically injured, ${runner.name} cannot reach the maintenance alcove in ${locLabel(state, sys.subwayGhostExpressLoc)} in time and is obliterated by the screeching driverless train!`,
+            involvedIds: [runner.id],
+            diedIds: [runner.id],
+          });
+          killTributeCb(runner, 'the runaway Ghost Express train', null, logs);
+        } else {
+          injureSimpleCb(runner, 'subway alcove impact bruising');
+          addInsanity(runner, 12);
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: sys.subwayGhostExpressLoc,
+            text: `GHOST EXPRESS NEAR-MISS! Caught on the railbed of ${locLabel(state, sys.subwayGhostExpressLoc)}, ${runner.name} throws ${rp.refl} sideways into a concrete pillar as the roaring train clips ${rp.poss} shoulder!`,
+            involvedIds: [runner.id],
+          });
+        }
+      }
+    }
+
+    // (4) Conductor Cab & Token Booth Scavenging (flares, transit maps, rations, metro gear)
+    const aliveSubway = living.filter((t) => t.alive);
+    if (aliveSubway.length > 0 && rng() < 0.5) {
+      const scav = pick(aliveSubway, rng);
+      const sbs = ensureTributeBiome(scav);
+      const spotName =
+        scav.location === 'forest' || scav.location === 'field'
+          ? 'a derailed conductor cab'
+          : 'a shattered transit token booth';
+      const roll = rng();
+      if (!sbs.subwayHasFlare && roll < 0.3) {
+        sbs.subwayHasFlare = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: scav.location,
+          text: `CONDUCTOR CAB SALVAGE: Prying open ${spotName} in ${locLabel(state, scav.location)}, ${scav.name} recovers a pack of red Emergency Rail Flares (blackout safety & ambush edge)!`,
+          involvedIds: [scav.id],
+        });
+      } else if (!sbs.subwayTransitMap && roll < 0.54) {
+        sbs.subwayTransitMap = true;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: scav.location,
+          text: `TRANSIT MAP FOUND: Inside ${spotName} in ${locLabel(state, scav.location)}, ${scav.name} unfolds a laminated Subway Maintenance Map marking safe Ghost Express alcoves!`,
+          involvedIds: [scav.id],
+        });
+      } else if (roll < 0.78) {
+        const curArmorTier = scav.armorId ? ARMORS[scav.armorId]?.tier ?? 0 : 0;
+        const curWeaponTier = WEAPONS[scav.weaponId]?.tier ?? 0;
+        if (curArmorTier < 4 && rng() < 0.4 && ARMORS.sub_hazmat_suit) {
+          scav.armorId = 'sub_hazmat_suit';
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            locationId: scav.location,
+            text: `METRO LOCKER FIND: Breaking a rusted padlock inside ${spotName} in ${locLabel(state, scav.location)}, ${scav.name} suits up in a heavy Tier-4 ${ARMORS.sub_hazmat_suit.name}!`,
+            involvedIds: [scav.id],
+          });
+        } else if (curWeaponTier < 4) {
+          const metroWeapons = ['sub_sledgehammer', 'sub_flare_pistol', 'sub_rivet_gun', 'sub_third_rail_rod'];
+          const wId = pick(metroWeapons, rng);
+          if (WEAPONS[wId] && WEAPONS[wId].tier > curWeaponTier) {
+            scav.weaponId = wId;
+            logs.push({
+              id: makeEntryId(),
+              category: 'supply',
+              locationId: scav.location,
+              text: `METRO TOOL CACHE: Ransacking ${spotName} in ${locLabel(state, scav.location)}, ${scav.name} claims a ${WEAPONS[wId].name}!`,
+              involvedIds: [scav.id],
+            });
+          } else {
+            scav.treatedFood = Math.min(8, (scav.treatedFood ?? 0) + 2);
+            scav.treatedWater = Math.min(2, (scav.treatedWater ?? 0) + 1);
+            logs.push({
+              id: makeEntryId(),
+              category: 'supply',
+              locationId: scav.location,
+              text: `EMERGENCY RATIONS: Inside ${spotName} in ${locLabel(state, scav.location)}, ${scav.name} finds sealed track-crew rations and bottled water.`,
+              involvedIds: [scav.id],
+            });
+          }
+        } else {
+          scav.treatedFood = Math.min(8, (scav.treatedFood ?? 0) + 2);
+          scav.treatedWater = Math.min(2, (scav.treatedWater ?? 0) + 1);
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            locationId: scav.location,
+            text: `EMERGENCY RATIONS: Inside ${spotName} in ${locLabel(state, scav.location)}, ${scav.name} finds sealed track-crew rations and bottled water.`,
+            involvedIds: [scav.id],
+          });
+        }
+      } else {
+        scav.treatedFood = Math.min(8, (scav.treatedFood ?? 0) + 2);
+        scav.bandages = (scav.bandages ?? 0) + 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: scav.location,
+          text: `EMERGENCY KIT: Inside ${spotName} in ${locLabel(state, scav.location)}, ${scav.name} salvages a transit first-aid roll and canned emergency rations.`,
+          involvedIds: [scav.id],
+        });
+      }
+    }
+  }
+
+  // --- 40. ABANDONED WATERPARK & PIER — Day/Night Power Rhythm, Adjacent Captain-Shark Patrol, Sabotage & Arcade Prizes ---
+  if (biomeId === 'abandoned_waterpark') {
+    sys.waterparkPowerSabotaged = false;
+    sys.waterparkSabotagedLoc = null;
+
+    // (1) True Day vs. Night Backup Generator Rhythm
+    sys.waterparkPowerOn = rng() < (isNight ? 0.72 : 0.24);
+
+    // (2) Adjacent-Sector Patrol for Captain-Shark Animatronic (no cross-map teleporting!)
+    const waterparkNeighbors: Record<LocationId, LocationId[]> = {
+      cornucopia: ['forest', 'field', 'lake'],
+      forest: ['cornucopia', 'field'],
+      field: ['cornucopia', 'forest', 'lake'],
+      lake: ['cornucopia', 'field'],
+    };
+    const prevBotLoc: LocationId = sys.animatronicLocation ?? pick(OUTER_LOCATIONS, rng);
+    const nextChoices = waterparkNeighbors[prevBotLoc];
+    const occupiedNeighbors = nextChoices.filter((loc) =>
+      living.some((t) => t.alive && t.location === loc)
+    );
+    sys.animatronicLocation =
+      sys.waterparkPowerOn && isNight && occupiedNeighbors.length > 0 && rng() < 0.55
+        ? pick(occupiedNeighbors, rng)
+        : pick(nextChoices, rng);
+
+    // (3) Daytime-favored Arcade & Boardwalk Scavenging + Real Prize Redemption (with Jackpot Bell Risk!)
+    const scavengeChance = isNight ? 0.36 : 0.62;
+    if (living.length > 0 && rng() < scavengeChance) {
+      const winner = pick(living, rng);
+      const bs = ensureTributeBiome(winner);
+      const wp = getPronouns(winner);
+      bs.arcadeTokens = (bs.arcadeTokens ?? 0) + 2;
+      if (bs.arcadeTokens >= 4) {
+        bs.arcadeTokens -= 4;
+        winner.donationFund += 60;
+        const curWeaponTier = WEAPONS[winner.weaponId]?.tier ?? 0;
+        let prizeLabel = 'bandages, antibiotics, and sealed boardwalk snacks';
+        if (!winner.hasBiomeCraftedItem) {
+          winner.hasBiomeCraftedItem = true;
+          winner.biomeCraftedPerk = 'hazard_ward';
+          prizeLabel = 'a Rubber-Soled Pier Electrician Kit (animatronic & ride-voltage sabotage)';
+        } else if (curWeaponTier < 3 && WEAPONS.park_ticket_harpoon && rng() < 0.55) {
+          winner.weaponId = 'park_ticket_harpoon';
+          prizeLabel = `a ${WEAPONS.park_ticket_harpoon.name} (Tier 3)`;
+        } else {
+          winner.bandages = (winner.bandages ?? 0) + 1;
+          winner.antibiotics = (winner.antibiotics ?? 0) + 1;
+          winner.treatedFood = Math.min(8, (winner.treatedFood ?? 0) + 2);
+          winner.treatedWater = Math.min(2, (winner.treatedWater ?? 0) + 1);
+        }
+        const drewShark = rng() < 0.45;
+        if (drewShark) {
+          sys.animatronicLocation = winner.location;
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          locationId: winner.location,
+          text: drewShark
+            ? `ARCADE JACKPOT! ${winner.name} feeds 4 Arcade Tokens into a sputtering prize booth in ${locLabel(state, winner.location)}, dispensing ${prizeLabel} + sponsor funds—but blaring jackpot bells draw Captain-Shark Bot straight toward ${wp.poss} sector!`
+            : `ARCADE REDEMPTION! ${winner.name} cashes 4 Arcade Tokens at a sparking prize counter in ${locLabel(state, winner.location)}, claiming ${prizeLabel} + sponsor funds!`,
+          involvedIds: [winner.id],
+        });
+      } else {
+        let extraNote = '';
+        if (!isNight && rng() < 0.36) {
+          if (rng() < 0.5) {
+            winner.bandages = (winner.bandages ?? 0) + 1;
+            extraNote = ' and a dry lifeguard first-aid bandage roll';
+          } else {
+            winner.treatedWater = Math.min(2, (winner.treatedWater ?? 0) + 0.5);
+            extraNote = ' and sealed concession-stand water bottles';
+          }
+        }
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: winner.location,
+          text: `${winner.name} scoops clinking brass Arcade Tokens (${bs.arcadeTokens}/4)${extraNote} from a sun-bleached arcade booth in ${locLabel(state, winner.location)}.`,
           involvedIds: [winner.id],
         });
       }
     }
-    if (sys.waterparkPowerOn) {
-      const nearBot = living.filter((t) => t.location === sys.animatronicLocation);
-      if (nearBot.length > 0 && rng() < 0.45) {
+
+    // (4) Wound-First Captain-Shark Animatronic Clashes & Electrician/INT Power Sabotage
+    if (sys.waterparkPowerOn && sys.animatronicLocation) {
+      const nearBot = living.filter((t) => t.alive && t.location === sys.animatronicLocation);
+      const saboteur = nearBot.find(
+        (t) => t.int >= 2 || t.hasBiomeCraftedItem || t.biomeCraftedPerk === 'hazard_ward'
+      );
+      if (saboteur && rng() < 0.52) {
+        const sp = getPronouns(saboteur);
+        const usedKit = Boolean(saboteur.hasBiomeCraftedItem || saboteur.biomeCraftedPerk === 'hazard_ward');
+        sys.waterparkPowerSabotaged = true;
+        sys.waterparkSabotagedLoc = sys.animatronicLocation;
+        sys.waterparkPowerOn = false;
+        logs.push({
+          id: makeEntryId(),
+          category: 'hazard',
+          locationId: sys.animatronicLocation,
+          text: usedKit
+            ? `POWER SABOTAGED! As calliope music blares in ${locLabel(state, sys.animatronicLocation)}, ${saboteur.name} uses ${sp.poss} Pier Electrician Kit to short-circuit Captain-Shark Bot’s junction box—killing power to the sector!`
+            : `BREAKER TRIPPED! Spotting the sparking fuse panel in ${locLabel(state, sys.animatronicLocation)}, quick-thinking ${saboteur.name} yanks the main breaker and stalls Captain-Shark Bot dead in its tracks!`,
+          involvedIds: [saboteur.id],
+        });
+      } else if (nearBot.length > 0 && rng() < (isNight ? 0.62 : 0.36)) {
         const target = pick(nearBot, rng);
-        if (target.str + target.dex >= 5) {
+        const tp = getPronouns(target);
+        if (target.str + target.dex >= 4 || (target.dex >= 2 && rng() < 0.5)) {
           logs.push({
             id: makeEntryId(),
             category: 'hazard',
-            text: `POWER SURGE: Calliope music blares as the Haywire Captain-Shark Animatronic lunges through ${locLabel(state, sys.animatronicLocation)}, but ${target.name} jams its steel jaws with scrap rebar!`,
+            locationId: sys.animatronicLocation,
+            text: `POWER SURGE: Calliope music blares as the Haywire Captain-Shark Animatronic lunges through ${locLabel(state, sys.animatronicLocation)}, but ${target.name} jams its steel jaws with scrap rebar and bolts clear!`,
             involvedIds: [target.id],
           });
+        } else if (target.criticalInjuries.length > 0 && target.str + target.dex <= 2 && rng() < 0.45) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: sys.animatronicLocation,
+            text: `POWER SURGE! Already wounded and cornered beneath flaring neon in ${locLabel(state, sys.animatronicLocation)}, ${target.name} is crushed by the Haywire Captain-Shark Animatronic!`,
+            involvedIds: [target.id],
+            diedIds: [target.id],
+          });
+          killTributeCb(target, 'the Haywire Captain-Shark Animatronic', null, logs);
         } else {
+          injureSimpleCb(target, 'hydraulic claw laceration');
+          addInsanity(target, 14);
           logs.push({
             id: makeEntryId(),
             category: 'hazard',
-            text: `POWER SURGE: Sparking neon lights blaze over ${locLabel(state, sys.animatronicLocation)} as the rogue Haywire Animatronic ambushes and crushes ${target.name}!`,
+            locationId: sys.animatronicLocation,
+            text: `ANIMATRONIC AMBUSH! Neon arches flare across ${locLabel(state, sys.animatronicLocation)} as Captain-Shark Bot slashes ${target.name} with its rusted hydraulic claw before ${tp.subj} scrambles down a dry slide trough!`,
             involvedIds: [target.id],
           });
-          killTributeCb(target, 'a Haywire Mascot Animatronic', null, logs);
         }
       }
     }
@@ -10182,9 +10783,69 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
       pushSectorBadge(sys.pipetteTargetSector, 'Pipette Drop Zone', 'warn');
     }
   }
+  if (biomeId === 'moor') {
+    const isNightPhase = Boolean(state.isNightPhase);
+    bannerTitle = isNightPhase
+      ? 'Haunted Moor: Bell Tolling & Barrow Wisps'
+      : state.isFoggy
+      ? 'Haunted Moor: Barrow Mist & Wisps'
+      : 'Haunted Moor: Quiet Twilight Barrows';
+    bannerDetail = isNightPhase
+      ? 'The Iron Mausoleum Bell rattles unwarded nerves while Will-o’-the-Wisps lure wanderers across the barrows and tarn.'
+      : 'Sealed sarcophagi hold gothic arms and Wrought-Iron Crypt Plate; Warding Iron Charms blunt curses and marsh fog.';
+    if (sys.moorBellLoc) {
+      pushSectorBadge(sys.moorBellLoc, 'TOLLING BELL', 'danger');
+    }
+    if (sys.moorWispLoc) {
+      pushSectorBadge(sys.moorWispLoc, 'WILL-O’-THE-WISPS', 'warn');
+    }
+    pushSectorBadge('cornucopia', 'SEALED CRYPTS', 'info');
+  }
+  if (biomeId === 'abandoned_subway') {
+    bannerTitle = sys.subwayBlackout
+      ? 'Metro Grid: TOTAL TUNNEL BLACKOUT'
+      : 'Metro Grid: Flickering Emergency Lamps';
+    bannerDetail = `Express Third Rail: ${sys.subwayThirdRailLive ? '600V LIVE' : 'DE-ENERGIZED'} · ${
+      sys.subwayGhostExpressLoc ? 'Ghost Express barreling down the tracks!' : 'Tracks quiet for now.'
+    }`;
+    if (sys.subwayThirdRailLive) {
+      pushSectorBadge('field', '600V LIVE RAIL', 'danger');
+    } else {
+      pushSectorBadge('field', 'RAIL DE-ENERGIZED', 'info');
+    }
+    if (sys.subwayBlackout) {
+      pushSectorBadge('forest', 'BLACKOUT AMBUSH', 'warn');
+    }
+    if (sys.subwayGhostExpressLoc) {
+      entities.push({
+        id: 'ghost_express_train',
+        name: 'Ghost Express',
+        location: sys.subwayGhostExpressLoc,
+        colorHex: '#F59E0B',
+        icon: 'ghost',
+        detail: 'Driverless Express (70 mph)',
+      });
+    }
+  }
   if (biomeId === 'abandoned_waterpark') {
-    bannerTitle = `Park Backup Power Grid: ${sys.waterparkPowerOn ? 'ONLINE (HAZARD)' : 'OFFLINE'}`;
-    bannerDetail = 'Power surges awaken rides and the roaming Haywire Mascot Animatronic.';
+    const isNightPhase = Boolean(state.isNightPhase);
+    bannerTitle = sys.waterparkPowerSabotaged
+      ? 'Park Power Grid: SABOTAGED (OFFLINE)'
+      : sys.waterparkPowerOn
+      ? `Park Backup Power: ONLINE (${isNightPhase ? 'NIGHT SURGE' : 'SURGE'})`
+      : `Park Backup Power: OFFLINE (${isNightPhase ? 'QUIET NIGHT' : 'DAY SCAVENGE'})`;
+    bannerDetail = sys.waterparkPowerSabotaged
+      ? 'Short-circuited breakers keep Captain-Shark Bot stalled for the phase.'
+      : sys.waterparkPowerOn
+      ? 'Backup generators awaken Captain-Shark Bot on adjacent boardwalk patrols!'
+      : 'Generators quiet—safe window to scavenge Arcade Tokens, lifeguard supplies & prize booths.';
+    if (sys.waterparkPowerSabotaged && sys.waterparkSabotagedLoc) {
+      pushSectorBadge(sys.waterparkSabotagedLoc, 'POWER SABOTAGED', 'info');
+    } else if (sys.waterparkPowerOn) {
+      pushSectorBadge('cornucopia', 'GENERATOR SURGE', 'danger');
+    } else {
+      pushSectorBadge('cornucopia', 'PRIZE ARCADE', 'info');
+    }
     if (sys.animatronicLocation) {
       entities.push({
         id: 'haywire_animatronic',
@@ -10192,7 +10853,11 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
         location: sys.animatronicLocation,
         colorHex: '#EC4899',
         icon: 'clone',
-        detail: sys.waterparkPowerOn ? 'Hunting (Powered)' : 'Dormant',
+        detail: sys.waterparkPowerSabotaged
+          ? 'Short-Circuited'
+          : sys.waterparkPowerOn
+          ? 'Hunting (Powered)'
+          : 'Dormant',
       });
     }
   }

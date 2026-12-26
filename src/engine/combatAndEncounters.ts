@@ -4947,12 +4947,33 @@ export function resolveOneOnOneExchange(
       if (loser.teamId && state.teams[loser.teamId] && state.teams[loser.teamId].memberIds.length === 1) {
         state.teams[loser.teamId].location = escapeDest;
       }
-      logs.push({
+        logs.push({
         id: nextId('log'),
         category: 'combat',
         text: fromPerimeter
           ? `RAINCOAT RAFT ESCAPE! Cornered by ${winner.name} along the Watchtower Recreation Yard seawall, ${loser.name} drops over the razor-wire embankment and paddles into the freezing bay mist atop ${lp.poss} Raincoat Escape Raft (3/3)—slipping out of ${winner.name}’s reach alive!`
           : `RAINCOAT RAFT ESCAPE! Cornered by ${winner.name} on the Foggy Bay Cliffs & Dock, ${loser.name} kicks off into the freezing bay fog atop ${lp.poss} Raincoat Escape Raft (3/3)—slipping out of ${winner.name}’s reach and washing ashore near ${getArenaTheme(state.config.arenaThemeId).locationNarrativeLabels[escapeDest]} alive!`,
+        involvedIds: [winner.id, loser.id],
+      });
+    } else if (
+      state.config.arenaThemeId === 'abandoned_waterpark' &&
+      loser.location === 'lake' &&
+      !loser.biomeState?.waterparkSlideEscapeUsed
+    ) {
+      if (!loser.biomeState) loser.biomeState = {};
+      loser.biomeState.waterparkSlideEscapeUsed = true;
+      loserActuallySurvivedWounded = true;
+      const lp = getPronouns(loser);
+      const escapeDest: LocationId = Math.random() < 0.5 ? 'forest' : 'field';
+      loser.location = escapeDest;
+      if (loser.teamId && state.teams[loser.teamId] && state.teams[loser.teamId].memberIds.length === 1) {
+        state.teams[loser.teamId].location = escapeDest;
+      }
+      logs.push({
+        id: nextId('log'),
+        category: 'combat',
+        locationId: 'lake',
+        text: `WATERSLIDE CHUTE ESCAPE! Cornered by ${winner.name} beside the Stagnant Wave-Pool & Slides, ${loser.name} hurls ${lp.refl} headfirst down a dry enclosed fiberglass tube—shooting out near ${getArenaTheme(state.config.arenaThemeId).locationNarrativeLabels[escapeDest]} battered but alive!`,
         involvedIds: [winner.id, loser.id],
       });
     } else if (tryDynamicLethalSave(state, winner, loser, loserAllyPool, logs)) {
@@ -7184,6 +7205,169 @@ export function resolveTeamVsTeamCombat(
     };
     checkSearchlightAmbush(sideAWork, sideBWork);
     checkSearchlightAmbush(sideBWork, sideAWork);
+  } else if (themeId === 'abandoned_subway') {
+    // 1. Tunnel Blackout Ambush (flare / Transit Insulator Kit / high DEX advantage in pitch-black tunnels)
+    if (bSys?.subwayBlackout && rollChance(0.42)) {
+      const checkBlackoutAmbush = (attackers: TributeState[], targets: TributeState[]) => {
+        const hunter = attackers.find(
+          (a) =>
+            a.alive &&
+            (a.biomeState?.subwayHasFlare ||
+              a.biomeCraftedPerk === 'hazard_ward' ||
+              a.hasBiomeCraftedItem ||
+              a.dex >= 2)
+        );
+        const blindTarget = targets.find(
+          (t) =>
+            t.alive &&
+            !t.biomeState?.subwayHasFlare &&
+            t.biomeCraftedPerk !== 'hazard_ward' &&
+            !t.hasBiomeCraftedItem
+        );
+        if (hunter && blindTarget) {
+          const usedFlare = Boolean(hunter.biomeState?.subwayHasFlare);
+          applyCriticalInjury(
+            state,
+            blindTarget,
+            {
+              id: nextId('inj'),
+              kind: 'wound',
+              woundType: usedFlare ? 'flare-blinded ambush cut' : 'blackout tunnel ambush slash',
+              bodyPart: chooseWoundBodyPart(blindTarget),
+              daysRemaining: 2,
+              causedByName: hunter.name,
+            },
+            logs,
+            phaseLabel
+          );
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            locationId: fightLoc,
+            text: usedFlare
+              ? `BLACKOUT FLARE AMBUSH! Popping a blinding red rail flare in the pitch-black ${fightLocLabel}, ${hunter.name} dazzles ${blindTarget.name} and scores a brutal opening strike!`
+              : `TUNNEL BLACKOUT AMBUSH! Navigating the pitch-black ${fightLocLabel} by ear, ${hunter.name} lunges out of the shadows and slashes ${blindTarget.name} before ${getPronouns(blindTarget).subj} can react!`,
+            involvedIds: [hunter.id, blindTarget.id],
+          });
+          return true;
+        }
+        return false;
+      };
+      if (!checkBlackoutAmbush(sideAWork, sideBWork)) {
+        checkBlackoutAmbush(sideBWork, sideAWork);
+      }
+    }
+    // 2. Live 600-Volt Third-Rail Arc on Express Tracks ('field')
+    if (fightLoc === 'field' && bSys?.subwayThirdRailLive && rollChance(0.34)) {
+      const vulnerable = [...sideAWork, ...sideBWork].filter(
+        (m) =>
+          m.alive &&
+          m.biomeCraftedPerk !== 'hazard_ward' &&
+          !m.hasBiomeCraftedItem &&
+          m.armorId !== 'sub_hazmat_suit'
+      );
+      if (vulnerable.length > 0) {
+        const vic = pickRandom(vulnerable);
+        const oppPool = (sideAWork.includes(vic) ? sideBWork : sideAWork).filter((m) => m.alive);
+        const shover = oppPool.length > 0 ? pickRandom(oppPool) : null;
+        applyCriticalInjury(
+          state,
+          vic,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: 'third-rail electrical burn',
+            bodyPart: chooseWoundBodyPart(vic),
+            daysRemaining: 2,
+            causedByName: shover?.name,
+          },
+          logs,
+          phaseLabel
+        );
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          locationId: fightLoc,
+          text: shover
+            ? `600-VOLT THIRD RAIL! ${shover.name} drives ${vic.name} backward across the energized Express Tracks—a blinding blue arc leaps off the live rail and scorches ${vic.name}!`
+            : `600-VOLT THIRD RAIL! Losing footing during the clash on the Express Tracks, ${vic.name} brushes the energized rail and takes a searing electrical burn!`,
+          involvedIds: shover ? [shover.id, vic.id] : [vic.id],
+        });
+      }
+    }
+    // 3. Ghost Express Rail-Shove hazard when train barrels through fight sector
+    if (bSys?.subwayGhostExpressLoc === fightLoc && rollChance(0.32)) {
+      const allFighters = [...sideAWork, ...sideBWork].filter((m) => m.alive);
+      if (allFighters.length >= 2) {
+        const vic = pickRandom(allFighters);
+        const oppPool = (sideAWork.includes(vic) ? sideBWork : sideAWork).filter((m) => m.alive);
+        const shover = oppPool.length > 0 ? pickRandom(oppPool) : null;
+        if (shover) {
+          applyCriticalInjury(
+            state,
+            vic,
+            {
+              id: nextId('inj'),
+              kind: 'wound',
+              woundType: 'subway rail-shove impact bruising',
+              bodyPart: 'stomach',
+              isBlunt: true,
+              daysRemaining: 2,
+              causedByName: shover.name,
+            },
+            logs,
+            phaseLabel
+          );
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            locationId: fightLoc,
+            text: `GHOST EXPRESS SHOVE! Headlights blaze down ${fightLocLabel} as ${shover.name} body-checks ${vic.name} toward the screeching driverless train—${vic.name} barely rolls clear into the ballast, battered by the rushing steel!`,
+            involvedIds: [shover.id, vic.id],
+          });
+        }
+      }
+    }
+  } else if (themeId === 'moor') {
+    // Tolling Mausoleum Bell or Will-o'-the-Wisp dread opening against unwarded fighters
+    if ((bSys?.moorBellLoc === fightLoc || bSys?.moorWispLoc === fightLoc) && rollChance(0.36)) {
+      const unwarded = [...sideAWork, ...sideBWork].filter(
+        (m) => m.alive && !m.hasWardingCharm && m.biomeCraftedPerk !== 'hazard_ward'
+      );
+      if (unwarded.length > 0) {
+        const rattled = pickRandom(unwarded);
+        const oppPool = (sideAWork.includes(rattled) ? sideBWork : sideAWork).filter((m) => m.alive);
+        const striker = oppPool.length > 0 ? pickRandom(oppPool) : null;
+        if (striker) {
+          rattled.insanityPoints = Math.min(rattled.insanityThreshold + 10, (rattled.insanityPoints ?? 0) + 1);
+          applyCriticalInjury(
+            state,
+            rattled,
+            {
+              id: nextId('inj'),
+              kind: 'wound',
+              woundType: 'barrow mist ambush cut',
+              bodyPart: chooseWoundBodyPart(rattled),
+              daysRemaining: 2,
+              causedByName: striker.name,
+            },
+            logs,
+            phaseLabel
+          );
+          const cue =
+            bSys?.moorBellLoc === fightLoc
+              ? 'the booming toll of the Iron Mausoleum Bell'
+              : 'flickering Will-o’-the-Wisp marsh lights';
+          logs.push({
+            id: nextId('log'),
+            category: 'combat',
+            locationId: fightLoc,
+            text: `HAUNTED DISTRACTION! Rattled by ${cue} across ${fightLocLabel}, unwarded ${rattled.name} drops ${getPronouns(rattled).poss} guard—giving ${striker.name} a clean opening slash!`,
+            involvedIds: [striker.id, rattled.id],
+          });
+        }
+      }
+    }
   } else if (themeId === 'bayou') {
     // Moss-Curtain Blind weighted snare-net drop
     const checkMossSnare = (ambushers: TributeState[], foes: TributeState[]) => {
@@ -14958,6 +15142,15 @@ export function resolveRandomEncounterForParty(
       for (const p of activeParty) {
         if (p.alive) {
           recordHazardEncounter(p);
+          if (biomeId === 'moor' && (p.hasWardingCharm || p.biomeCraftedPerk === 'hazard_ward')) {
+            logs.push({
+              id: nextId('log'),
+              category: 'hazard',
+              text: `WARDING IRON CHARM: ${p.name} clutches ${getPronouns(p).poss} iron ward, tuning out the ${jayName} without losing composure!`,
+              involvedIds: [p.id],
+            });
+            continue;
+          }
           addInsanityPoints(
             state,
             p,

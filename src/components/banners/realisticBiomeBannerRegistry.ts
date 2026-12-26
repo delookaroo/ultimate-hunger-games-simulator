@@ -560,8 +560,14 @@ import leprechaunFinCelticHoundsImg from '../../assets/images/leprechaun_fin_cel
 import leprechaunFinAtlanticSurgeImg from '../../assets/images/leprechaun_fin_atlantic_surge_1798321173799.jpg';
 import leprechaunFinRavenMorriganImg from '../../assets/images/leprechaun_fin_raven_morrigan_1798321174440.jpg';
 
-// Biome #39: Springtime Candy & Egg Wonderland (1 / 14 — Locations 1/4, Events 0/6, Finals 0/4)
+// Biome #39: Springtime Candy & Egg Wonderland (7 / 14 — Locations 4/4, Events 3/6, Finals 0/4)
 import candyWonderlandBasketImg from '../../assets/images/candy_wonderland_basket_1798321174870.jpg';
+import candyWonderlandOrchardImg from '../../assets/images/candy_wonderland_orchard_1798321659869.jpg';
+import candyWonderlandMeadowImg from '../../assets/images/candy_wonderland_meadow_1798321659537.jpg';
+import candyWonderlandRiverImg from '../../assets/images/candy_wonderland_river_1798321660753.jpg';
+import candyEvCaramelScorchImg from '../../assets/images/candy_ev_caramel_scorch_1798321662355.jpg';
+import candyEvSugarAntsImg from '../../assets/images/candy_ev_sugar_ants_1798321663688.jpg';
+import candyEvRollingEggsImg from '../../assets/images/candy_ev_rolling_eggs_1798321663018.jpg';
 
 // Biome #38 (Priority Batch): The Matrix: Simulated City & Real-World Zion (18 / 20 — Locations 4/4, Zion 1/1, Events 6/6, Finals 2/4, Results 5/5)
 import matrixZionDocklandsImg from '../../assets/images/matrix_zion_docklands_1798222372557.jpg';
@@ -1250,8 +1256,14 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_leprechaun_isles_fin_atlantic_surge: { src: leprechaunFinAtlanticSurgeImg },
   mb_leprechaun_isles_fin_raven_morrigan: { src: leprechaunFinRavenMorriganImg },
 
-  // Springtime Candy & Egg Wonderland — Locations (1/4), Events (0/6), Finals (0/4)
+  // Springtime Candy & Egg Wonderland — Locations (4/4), Events (3/6), Finals (0/4)
   mb_candy_wonderland_basket: { src: candyWonderlandBasketImg, nightVeilClass: 'bg-[#2E1044]/44' },
+  mb_candy_wonderland_orchard: { src: candyWonderlandOrchardImg, nightVeilClass: 'bg-[#2A103D]/44' },
+  mb_candy_wonderland_meadow: { src: candyWonderlandMeadowImg, nightVeilClass: 'bg-[#171A38]/46' },
+  mb_candy_wonderland_river: { src: candyWonderlandRiverImg, nightVeilClass: 'bg-[#241328]/46' },
+  mb_candy_wonderland_ev_caramel_scorch: { src: candyEvCaramelScorchImg },
+  mb_candy_wonderland_ev_sugar_ants: { src: candyEvSugarAntsImg },
+  mb_candy_wonderland_ev_rolling_eggs: { src: candyEvRollingEggsImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

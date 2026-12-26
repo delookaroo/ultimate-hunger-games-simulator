@@ -1300,8 +1300,16 @@ export interface BiomeTributeState {
   // Microscopic Petri Dish
   biofilmArmor?: boolean;
   atpCharges?: number;
+  // Haunted Autumn Moor
+  moorHauntedNights?: number;
+  moorCryptRaided?: boolean;
+  moorTraitShifted?: boolean;
+  // Abandoned Subway Network
+  subwayHasFlare?: boolean;
+  subwayTransitMap?: boolean;
   // Abandoned Waterpark & Pier
   arcadeTokens?: number;
+  waterparkSlideEscapeUsed?: boolean;
   // Alcatraz Island Penitentiary
   escapeRaftParts?: number; // 0..3
   escapeRaftUsed?: boolean; // one-time foggy-surf combat escape consumed
@@ -1700,7 +1708,17 @@ export interface ArenaBiomeSystemState {
   swPendingDeedLogs?: LogEntry[];
   tardigradeLocation?: LocationId | null;
   pipetteTargetSector?: LocationId | null;
+  // Haunted Autumn Moor
+  moorBellLoc?: LocationId | null;
+  moorWispLoc?: LocationId | null;
+  // Abandoned Subway Network
+  subwayBlackout?: boolean;
+  subwayThirdRailLive?: boolean;
+  subwayGhostExpressLoc?: LocationId | null;
+  // Abandoned Waterpark & Pier
   waterparkPowerOn?: boolean;
+  waterparkSabotagedLoc?: LocationId | null;
+  waterparkPowerSabotaged?: boolean;
   animatronicLocation?: LocationId | null;
   searchlightLocation?: LocationId | null;
   // Tropical Island Paradise
@@ -4125,6 +4143,7 @@ export const ARMORS: Record<string, ArmorDef> = {
   mourning_coat: { id: 'mourning_coat', name: 'Padded Mourning Greatcoat', tier: 1 },
   barrow_jerkin: { id: 'barrow_jerkin', name: 'Barrow-Hide Jerkin', tier: 2 },
   grave_iron_hauberk: { id: 'grave_iron_hauberk', name: 'Grave-Iron Hauberk', tier: 3 },
+  moor_crypt_plate: { id: 'moor_crypt_plate', name: 'Wrought-Iron Crypt Plate', tier: 4 },
   // Golden Savanna biome armors
   acacia_wrap: { id: 'acacia_wrap', name: 'Acacia-Bark Shield-Wrap', tier: 1 },
   wildebeest_vest: { id: 'wildebeest_vest', name: 'Wildebeest-Hide Vest', tier: 2 },

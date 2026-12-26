@@ -336,12 +336,34 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
       'Microbial blooms alter sector safety dynamically while sudden antibiotic sweeps sterilize entire zones.',
     ],
   },
-  abandoned_waterpark: {
-    systemTitle: 'Rogue Animatronic Patrols & Flooded Slides',
+  moor: {
+    systemTitle: 'Will-o’-the-Wisp Lures, Tolling Mausoleum Bell & Crypt Raiding',
     summary:
-      'Malfunctioning theme-park mascots roam the decaying lazy rivers and wave pools, hunting movement after dark.',
+      'Haunted fog, deceptive marsh lights, and the Iron Mausoleum’s tolling bell test every tribute’s sanity across the overgrown barrows.',
     mechanics: [
-      'Tracked animatronic entities patrol outer sectors on the Live Arena Map, becoming especially lethal at night.',
+      'Will-o’-the-Wisp Lures (Night / Fog): Eerie marsh lights drift over the Overgrown Barrow Fields and Misty Tarn—desperate or low-INT tributes risk sunken pit sprains or ambushes, while sharp minds (INT 2+) or Warding Iron Charm bearers see past the trick and uncover hidden crypt stashes.',
+      'Tolling Iron Mausoleum Bell: After dark, the rusted bell echoes across one outer sector (tracked on the Live Arena Map), rattling unwarded nerves and hardening survivors who endure multiple haunted nights into new traits.',
+      'Crypt Raiding & Warding Iron Charms: Tributes in the Iron Mausoleum or Barrow Fields can pry open sealed sarcophagi for rare gothic arms and Wrought-Iron Crypt Plate (Tier 4), while Warding Iron Charms calm shaken allies and blunt Rolling Barrow Fog and Phantom Bell Echoes.',
+    ],
+  },
+  abandoned_subway: {
+    systemTitle: 'Tunnel Blackouts, Ghost Express & Live 600-Volt Third Rail',
+    summary:
+      'Flickering subterranean lighting, a roaring driverless express train, and energized 600V tracks turn the derelict metro into a claustrophobic trap.',
+    mechanics: [
+      'Emergency Lighting vs. Tunnel Blackout: Phases shift between flickering station lamps and pitch-black Tunnel Blackouts (common at Night), creating deadly dark-tunnel ambush openings unless mitigated by Rail Flares or Transit Insulator Kits.',
+      'Ghost Express Train (Live Arena Map): A runaway driverless metro car periodically screams down the Express Tracks or Derailment Tunnels—forcing DEX dives into maintenance alcoves and enabling brutal pre-combat rail shoves.',
+      '600-Volt Third Rail & Conductor Cabs: High-INT tributes (INT 2+) and Insulator Kit holders can throw trackside junction switches to energize or kill the live third rail on the Express Tracks, while Conductor Cabs yield emergency rations, rail flares, and transit maps.',
+    ],
+  },
+  abandoned_waterpark: {
+    systemTitle: 'Backup Generator Surges, Captain-Shark Bot & Prize Arcade',
+    summary:
+      'Daytime scavenging through sun-bleached slides and prize booths gives way to surging backup generators and nocturnal stalking by the Captain-Shark Animatronic.',
+    mechanics: [
+      'Day vs. Night Generator Rhythm & Adjacent Patrol: Power rarely surges in daylight, but Nightfall fires up backup generators and sends the Captain-Shark Animatronic patrolling adjacent sectors on the Live Arena Map.',
+      'Wound-First Animatronic Clashes & Sabotage: Healthy tributes can survive an encounter injured or jam the hydraulics, while INT 2+ or Pier Electrician Kit holders can short-circuit the animatronic or kill sector power for a phase.',
+      'Arcade Prize Redemption & Slide Escapes: Redeeming 4 Arcade Tokens dispenses survival gear, Pier Electrician Kits, or a Ticket-Prize Harpoon (at the risk of jackpot bells drawing Captain-Shark), and cornered fighters at the Stagnant Wave-Pool can dive down a dry fiberglass chute once to escape.',
     ],
   },
   alcatraz_prison: {

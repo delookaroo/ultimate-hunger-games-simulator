@@ -2535,6 +2535,7 @@ export const BIOME_ARMOR_OVERRIDES: Record<ArenaThemeId, Partial<Record<string, 
     padded: 'mourning_coat',
     leather: 'barrow_jerkin',
     chainmail: 'grave_iron_hauberk',
+    kevlar: 'moor_crypt_plate',
   },
   savanna: {
     padded: 'acacia_wrap',

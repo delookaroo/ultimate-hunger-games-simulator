@@ -4457,6 +4457,30 @@ function runArenaDisasterOrRestock(
         continue;
       }
 
+      // Haunted Autumn Moor Warding Iron Charm: shields bearers from Rolling Barrow Fog & Phantom Bell Stampede
+      if (
+        state.config.arenaThemeId === 'moor' &&
+        (vic.hasWardingCharm || vic.biomeCraftedPerk === 'hazard_ward') &&
+        (chosenEvent.bannerKey === 'moor_fog' || chosenEvent.bannerKey === 'moor_bell_stampede')
+      ) {
+        if (rollChance(0.45)) {
+          logs.push({
+            id: nextId('log'),
+            category: 'arena',
+            text:
+              chosenEvent.bannerKey === 'moor_fog'
+                ? `WARDING IRON CHARM! Clutching ${vp.poss} cold iron charm, ${vic.name} cuts cleanly through the Rolling Barrow Fog and escapes ${chosenLocNarrative} unscathed!`
+                : `WARDING IRON CHARM! Gripping ${vp.poss} iron ward against the maddening toll, ${vic.name} keeps ${vp.poss} bearings and breaks clear of ${chosenLocNarrative} unharmed!`,
+            involvedIds: [vic.id],
+          });
+          const dest = pickRandom(otherOuter);
+          setTributeLocation(vic, dest);
+          continue;
+        }
+        deathChance *= 0.45;
+        secondChance *= 0.65;
+      }
+
       if (r < deathChance) {
         logs.push({
           id: nextId('log'),

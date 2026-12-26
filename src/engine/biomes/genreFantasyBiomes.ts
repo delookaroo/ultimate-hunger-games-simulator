@@ -307,7 +307,7 @@ export const GENRE_FANTASY_BIOMES: BuiltMegaBiome[] = [
     },
     randomEncounterMultiplier: 1.3,
     predatorEncounterWeightMultiplier: 1.25,
-    weatherMultipliers: { rain: 0.4, thunderstorm: 0.3, heatwave: 0.6, freezing: 0.8, fog: 2.0 },
+    weatherMultipliers: { rain: 0.15, thunderstorm: 0.1, heatwave: 0.15, freezing: 0.5, fog: 1.6 },
     scarcity: { foodFindMult: 0.85, waterFindMult: 0.9, forageFindMult: 0.7, woodFindMult: 0.6, dehydrationRateMult: 1.05 },
     huntingGame: {
       large: ['feral tunnel boar', 'feral tunnel boars', 'a'],
@@ -355,10 +355,20 @@ export const GENRE_FANTASY_BIOMES: BuiltMegaBiome[] = [
     weaponOverrides: {
       mace: 'sub_third_rail_rod',
       spear: 'sub_third_rail_rod',
+      longsword: 'sub_sledgehammer',
+      battleaxe: 'sub_sledgehammer',
+      club: 'sub_turnstile_pipe',
+      daggers: 'sub_turnstile_pipe',
       crossbow: 'sub_rivet_gun',
       bow: 'sub_rivet_gun',
+      javelin: 'sub_flare_pistol',
     },
-    armorOverrides: { padded: 'sub_transit_vest', leather: 'sub_transit_vest', chainmail: 'sub_transit_vest' },
+    armorOverrides: {
+      padded: 'sub_transit_vest',
+      leather: 'sub_transit_vest',
+      chainmail: 'sub_transit_vest',
+      kevlar: 'sub_hazmat_suit',
+    },
     siteTheme: {
       subtitle: 'Concrete slate, transit-line amber & emerald station signs',
       palette: makeDarkPalette('#0B0D11', '#151921', '#F59E0B', '#22C55E', '#2A3241', '#090B10'),
