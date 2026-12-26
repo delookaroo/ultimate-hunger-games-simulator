@@ -1033,7 +1033,7 @@ export interface BiomeTributeState {
   archBreadSignalCount?: number;
   archInBreakoutCrew?: boolean;
   // Star Wars
-  forceAlignment?: 'light' | 'dark';
+  forceAlignment?: 'light' | 'dark_jedi' | 'dark' | null;
   // Star Trek (U.S.S. Enterprise)
   isRedshirt?: boolean;
   isBorgAssimilated?: boolean;
@@ -1668,8 +1668,12 @@ export interface ArenaBiomeSystemState {
   hyruleDragonLocation?: LocationId | null;
   leviathanImmuneAlert?: number; // 0..100
   macrophageLocation?: LocationId | null;
-  oceanFloodLevel?: number; // 0..100 (0-25 Boiler, 25-50 Ballroom, 50-75 Promenade, 75+ Boat Deck)
+  oceanFloodLevel?: number; // 0..100 (0-30 Boiler, 30-55 Promenade, 55-80 Ballroom, 80+ Boat Deck)
   floodedDecks?: LocationId[];
+  oceanListMilestone?: number; // 0..3 (15° china slide, 30° dynamos/rockets, final stern rise)
+  biodomeHullIntegrity?: number; // 0..100 (Sunken Glass Biodome structural pressure gauge)
+  biodomeSealedSector?: LocationId | null; // Temporary emergency bulkhead lockdown sector
+  swPendingDeedLogs?: LogEntry[];
   tardigradeLocation?: LocationId | null;
   pipetteTargetSector?: LocationId | null;
   waterparkPowerOn?: boolean;

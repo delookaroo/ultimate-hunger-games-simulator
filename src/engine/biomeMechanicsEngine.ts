@@ -246,8 +246,9 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
     t.biomeTags = tags.length > 0 ? tags : undefined;
     return tags;
   }
-  if (bs.forceAlignment === 'light') tags.push('Light Side');
-  if (bs.forceAlignment === 'dark') tags.push('Dark Side');
+  if (bs.forceAlignment === 'light') tags.push('Jedi');
+  if (bs.forceAlignment === 'dark_jedi') tags.push('Dark Jedi');
+  if (bs.forceAlignment === 'dark') tags.push('Sith');
   if (bs.stDivision && t.alive) tags.push(getStarTrekDivisionLabel(bs.stDivision));
   if (bs.isRedshirt && t.alive) tags.push('Redshirt');
   if (bs.isBorgAssimilated) tags.push('Borg Collective');
@@ -755,9 +756,14 @@ export function initBiomeMechanics(
     sys.leviathanImmuneAlert = 15;
     sys.macrophageLocation = pick(OUTER_LOCATIONS, rng);
   }
+  if (biomeId === 'biodome') {
+    sys.biodomeHullIntegrity = 100;
+    sys.biodomeSealedSector = null;
+  }
   if (biomeId === 'sinking_ocean_liner') {
-    sys.oceanFloodLevel = 10;
+    sys.oceanFloodLevel = 8;
     sys.floodedDecks = [];
+    sys.oceanListMilestone = 0;
     for (const t of living) {
       if (rng() < 0.3) ensureTributeBiome(t).hasLifejacket = true;
     }
@@ -1870,9 +1876,9 @@ export function handleBiomeDeathHook(
     handleMadMaxDeathHook(victim, killer, cause, state, logs, rng, makeEntryId);
   }
 
-  // 13. Star Wars: Tatooine: Disembark craft, Darksaber combat claim, Jabba Bounty payout, Sarlacc flavor & Dark Side Fall
+  // 13. Star Wars: Tatooine: Disembark craft, Darksaber combat claim, Jabba Bounty payout, Sarlacc flavor (direct combat only)
   if (biomeId === 'star_wars_tatooine') {
-    handleStarWarsDeathHook(state, victim, killer, logs, makeEntryId, rng);
+    handleStarWarsDeathHook(state, victim, killer, logs, makeEntryId, rng, cause);
   }
 
   refreshTributeBiomeTags(victim);
@@ -6198,16 +6204,97 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 38. SINKING LUXURY OCEAN LINER — Rising Waterline & Deck Flooding ---
+  // --- 37B. SUNKEN GLASS BIODOME — Hull Integrity Pressure & Temporary Bulkhead Lockdowns ---
+  if (biomeId === 'biodome') {
+    const prevIntegrity = sys.biodomeHullIntegrity ?? 100;
+    const integrityDrop = isNight ? 5 : 4;
+    sys.biodomeHullIntegrity = Math.max(20, prevIntegrity - integrityDrop);
+
+    // Clear previous lockdown or trigger a brief temporary bulkhead seal on one outer chamber
+    if (sys.biodomeSealedSector) {
+      const reopened = sys.biodomeSealedSector;
+      sys.biodomeSealedSector = null;
+      if (rng() < 0.55) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: reopened,
+          text: `BULKHEAD PRESSURE EQUALIZED: Emergency blast doors hiss open, reopening ${locLabel(state, reopened)} (Hull Integrity ${sys.biodomeHullIntegrity}%).`,
+        });
+      }
+    } else if (!state.finalEventOccurred && dayNumber >= 2 && rng() < (sys.biodomeHullIntegrity <= 60 ? 0.34 : 0.22)) {
+      const sealed = pick(OUTER_LOCATIONS, rng);
+      sys.biodomeSealedSector = sealed;
+      const trapped = living.filter((t) => t.location === sealed);
+      const safeOutlets = ALL_LOCATIONS.filter((l) => l !== sealed);
+      for (const t of trapped) {
+        const dest = pick(safeOutlets, rng);
+        t.location = dest;
+        if (t.teamId && state.teams[t.teamId]) {
+          state.teams[t.teamId].location = dest;
+        }
+      }
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: sealed,
+        text:
+          trapped.length > 0
+            ? `BULKHEAD LOCKDOWN (HULL ${sys.biodomeHullIntegrity}%): Spiderweb fractures hiss across ${locLabel(state, sealed)}—steel flood-doors slam shut, forcing ${trapped.map((t) => t.name).join(', ')} through the airlock into adjoining corridors!`
+            : `BULKHEAD LOCKDOWN (HULL ${sys.biodomeHullIntegrity}%): Hairline depth cracks trigger automated flood-doors, temporarily sealing ${locLabel(state, sealed)} while pressure pumps stabilize the dome.`,
+        involvedIds: trapped.map((t) => t.id),
+      });
+    } else if (prevIntegrity > 50 && sys.biodomeHullIntegrity <= 50) {
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: 'field',
+        text: `HULL INTEGRITY ${sys.biodomeHullIntegrity}%: Deep-sea pressure groans loudly against the sunken observatory glass—brine trickles along the Cracked Glass Walkway and energized arcs dance across the Flooded Trench!`,
+      });
+    }
+  }
+
+  // --- 38. SINKING LUXURY OCEAN LINER — Rising Waterline, Ship-List Milestones, Cold-Water Pressure & Signal Flares ---
   if (biomeId === 'sinking_ocean_liner') {
-    sys.oceanFloodLevel = Math.min(95, (sys.oceanFloodLevel ?? 10) + (isNight ? 14 : 10));
+    const prevLevel = sys.oceanFloodLevel ?? 8;
+    const prevFlooded = new Set<LocationId>(sys.floodedDecks ?? []);
+    sys.oceanFloodLevel = Math.min(96, prevLevel + (isNight ? 10 : 8));
     const flooded: LocationId[] = [];
-    if (sys.oceanFloodLevel >= 30) flooded.push('field'); // Boiler Rooms flood first
-    if (sys.oceanFloodLevel >= 55) flooded.push('lake');  // Flooded Promenade
-    if (sys.oceanFloodLevel >= 78) flooded.push('forest'); // Grand Ballroom
+    if (sys.oceanFloodLevel >= 32) flooded.push('field');  // Boiler Rooms flood first
+    if (sys.oceanFloodLevel >= 58) flooded.push('lake');   // Enclosed Promenade floods second
+    if (sys.oceanFloodLevel >= 82) flooded.push('forest'); // Grand Ballroom floods last
     sys.floodedDecks = flooded;
 
-    if (rng() < 0.35) {
+    // 3 Dramatic Ship-List Milestones as the liner tilts deeper
+    const curMilestone = sys.oceanListMilestone ?? 0;
+    if (curMilestone < 1 && sys.oceanFloodLevel >= 32) {
+      sys.oceanListMilestone = 1;
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: 'field',
+        text: `SHIP LIST 15° (WATERLINE ${sys.oceanFloodLevel}%): The bow settles sharply beneath freezing North Atlantic swells—the Submerged Boiler Rooms go under as china, deck chairs, and grand pianos slide across the tilting salons!`,
+      });
+    } else if (curMilestone < 2 && sys.oceanFloodLevel >= 58) {
+      sys.oceanListMilestone = 2;
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: 'lake',
+        text: `SHIP LIST 30° (WATERLINE ${sys.oceanFloodLevel}%): Overhead chandeliers flicker as ship dynamos strain and emergency distress rockets burst in the freezing dark—icy water swallows the Flooded Promenade!`,
+      });
+    } else if (curMilestone < 3 && sys.oceanFloodLevel >= 82) {
+      sys.oceanListMilestone = 3;
+      logs.push({
+        id: makeEntryId(),
+        category: 'arena',
+        locationId: 'cornucopia',
+        text: `FINAL STERN RISE (WATERLINE ${sys.oceanFloodLevel}%): Shearing iron groans through the hull as the Grand Ballroom plunges underwater—only the slanted Upper Boat Deck remains above the black North Atlantic!`,
+      });
+    }
+
+    // Stateroom Cork Lifejacket discovery
+    if (rng() < 0.32) {
       const rescuer = pick(living, rng);
       const bs = ensureTributeBiome(rescuer);
       if (!bs.hasLifejacket) {
@@ -6220,17 +6307,101 @@ export function processBiomePhaseEffects(
         });
       }
     }
+
+    // Bridge Brass Flare Pistol utility: fire a distress flare to draw a sponsor boost or expose hidden rivals on the dark deck!
+    const flareHolders = living.filter((t) => t.weaponId === 'ship_flare_gun');
+    if (flareHolders.length > 0 && rng() < 0.24) {
+      const shooter = pick(flareHolders, rng);
+      const hiddenRival = living.find(
+        (r) =>
+          r.id !== shooter.id &&
+          r.location === shooter.location &&
+          r.isCamouflaged &&
+          (!shooter.teamId || r.teamId !== shooter.teamId)
+      );
+      if (hiddenRival) {
+        hiddenRival.isCamouflaged = false;
+        logs.push({
+          id: makeEntryId(),
+          category: 'arena',
+          locationId: shooter.location,
+          text: `DISTRESS FLARE ILLUMINATION! ${shooter.name} fires a blinding magnesium star-shell from ${locLabel(state, shooter.location)}—washing the listing deck in crimson light and exposing hidden rival ${hiddenRival.name}!`,
+          involvedIds: [shooter.id, hiddenRival.id],
+        });
+      } else {
+        shooter.donationFund += 45;
+        shooter.spotlightPopularityBonus = Math.min(20, (shooter.spotlightPopularityBonus ?? 0) + 1.0);
+        logs.push({
+          id: makeEntryId(),
+          category: 'sponsor',
+          locationId: shooter.location,
+          text: `DISTRESS FLARE SIGNAL! ${shooter.name} fires a magnesium flare into the midnight sleet from ${locLabel(state, shooter.location)}—catching the Capitol broadcast cameras and drawing sponsor backing (+$45)!`,
+          involvedIds: [shooter.id],
+        });
+      }
+    }
+
+    // Evacuate or pressure tributes caught on submerged decks (fixing old-deck log accuracy!)
     for (const t of living) {
-      if (flooded.includes(t.location) && rng() < 0.65) {
-        const safeDecks = ALL_LOCATIONS.filter((l) => !flooded.includes(l));
-        const dest = safeDecks.length > 0 ? pick(safeDecks, rng) : 'cornucopia';
+      if (!flooded.includes(t.location)) continue;
+      const prevLoc = t.location;
+      const newlyFlooded = !prevFlooded.has(prevLoc);
+      const safeDecks = ALL_LOCATIONS.filter((l) => !flooded.includes(l));
+      const dest = safeDecks.length > 0 ? pick(safeDecks, rng) : 'cornucopia';
+      if (rng() < (newlyFlooded ? 0.85 : 0.72)) {
         t.location = dest;
+        if (t.teamId && state.teams[t.teamId]) {
+          state.teams[t.teamId].location = dest;
+        }
         logs.push({
           id: makeEntryId(),
           category: 'hazard',
-          text: `WATERLINE ${sys.oceanFloodLevel}%: Freezing seawater bursts into ${locLabel(state, t.location === dest ? flooded[0] : t.location)} — ${t.name} scrambles up the tilting stairs toward ${locLabel(state, dest)}!`,
+          locationId: dest,
+          text: `WATERLINE ${sys.oceanFloodLevel}%: Freezing seawater bursts into ${locLabel(state, prevLoc)} — ${t.name} scrambles up the tilting stairs toward ${locLabel(state, dest)}!`,
           involvedIds: [t.id],
         });
+      } else {
+        // Trapped in submerged compartment: real cold-water hypothermia/drowning pressure!
+        const hasJacket = Boolean(t.biomeState?.hasLifejacket) || t.armorId === 'ship_cork_lifevest';
+        if (hasJacket || t.str + t.dex >= 6 || rng() < 0.55) {
+          t.location = dest;
+          if (t.teamId && state.teams[t.teamId]) {
+            state.teams[t.teamId].location = dest;
+          }
+          const alreadyHypo = t.criticalInjuries.some(
+            (c) => c.kind === 'illness' && c.illnessSubtype === 'hypothermia'
+          );
+          if (!alreadyHypo && !hasJacket && applyCriticalInjuryCb) {
+            applyCriticalInjuryCb(
+              t,
+              {
+                id: `inj_ship_${makeEntryId()}`,
+                kind: 'illness',
+                illnessSubtype: 'hypothermia',
+                daysRemaining: 2,
+              },
+              logs
+            );
+          }
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: dest,
+            text: hasJacket
+              ? `SUBMERGED COMPARTMENT ESCAPE: Buoyed by ${t.biomeState?.hasLifejacket ? 'a cork Lifejacket' : 'a canvas lifevest'}, ${t.name} kicks clear of flooded ${locLabel(state, prevLoc)} and hauls onto ${locLabel(state, dest)} shivering!`
+              : `FREEZING FLOOD SURGE: Half-submerged in ${locLabel(state, prevLoc)}, ${t.name} barely fights free of the 28°F water to reach ${locLabel(state, dest)}, numb with bitter hypothermia!`,
+            involvedIds: [t.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: prevLoc,
+            text: `SWALLOWED BELOW DECKS: Trapped as freezing seawater seals ${locLabel(state, prevLoc)} overhead, ${t.name} is dragged under by the North Atlantic surge!`,
+            involvedIds: [t.id],
+          });
+          killTributeCb(t, 'drowned in the freezing submerged compartments of the sinking liner', null, logs);
+        }
       }
     }
   }
@@ -9522,9 +9693,28 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
       });
     }
   }
+  if (biomeId === 'biodome') {
+    const hull = Math.round(sys.biodomeHullIntegrity ?? 100);
+    bannerTitle = `Biodome Hull Integrity: ${hull}%`;
+    bannerDetail =
+      'Deep-sea pressure erodes glass bulkheads; Shock-Coils & arc weapons surge (+0.8) in the Flooded Trench.';
+    pushSectorBadge('lake', 'Conductive Trench (+0.8 Shock)', 'info');
+    if (sys.biodomeSealedSector) {
+      pushSectorBadge(sys.biodomeSealedSector, 'BULKHEAD LOCKDOWN', 'danger');
+    }
+  }
   if (biomeId === 'sinking_ocean_liner') {
-    bannerTitle = `Ship Flooding Level: ${Math.round(sys.oceanFloodLevel ?? 0)}%`;
-    bannerDetail = 'Lower decks seal beneath icy North Atlantic swells, forcing survivors upward.';
+    const floodPct = Math.round(sys.oceanFloodLevel ?? 0);
+    const listLabel =
+      (sys.oceanListMilestone ?? 0) >= 3
+        ? 'Final Stern Rise'
+        : (sys.oceanListMilestone ?? 0) === 2
+        ? '30° List'
+        : (sys.oceanListMilestone ?? 0) === 1
+        ? '15° List'
+        : 'Steady Trim';
+    bannerTitle = `Ship Flooding: ${floodPct}% · ${listLabel}`;
+    bannerDetail = 'Lower decks submerge beneath icy North Atlantic swells, driving survivors up to the Boat Deck.';
     for (const loc of sys.floodedDecks ?? []) {
       pushSectorBadge(loc, 'SUBMERGED', 'danger');
     }

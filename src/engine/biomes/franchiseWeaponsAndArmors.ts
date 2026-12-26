@@ -277,6 +277,8 @@ export const FRANCHISE_BIOME_WEAPONS: Record<string, WeaponDef> = {
   ship_fire_axe: { id: 'ship_fire_axe', name: 'Bulkhead Crash Axe', tier: 4, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'sunder', traitLabel: 'Watertight Breach', traitDescription: 'Heavy naval steel axe built to chop jammed cabin doors' },
   ship_coal_shovel: { id: 'ship_coal_shovel', name: 'Boiler-Room Stoker Pike', tier: 3, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'stagger', traitLabel: 'Furnace Iron', traitDescription: 'Soot-blackened steel furnace poker from Deck F' },
   ship_officer_revolver: { id: 'ship_officer_revolver', name: 'First-Officer Webley Revolver', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'armor_pierce', traitLabel: 'Bridge Sidearm', traitDescription: 'Issued to senior deck officers to guard the lifeboats' },
+  ship_dress_saber: { id: 'ship_dress_saber', name: 'Officer’s Dress Saber', tier: 3, statType: 'dex', damageType: 'slash', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Naval Blade', traitDescription: 'Ceremonial steel maritime saber honed in the Captain’s quarters' },
+  ship_pipe_wrench: { id: 'ship_pipe_wrench', name: 'Heavy Brass Pipe Wrench', tier: 2, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'stagger', traitLabel: 'Engine-Room Iron', traitDescription: 'Salt-pitted cast-brass valve wrench from the lower pump deck' },
 
   // Microscopic Petri Dish
   petri_phage_lance: { id: 'petri_phage_lance', name: 'Bacteriophage Injector Lance', tier: 4, statType: 'dex', damageType: 'puncture', style: 'melee', biomeTrait: 'venom', traitLabel: 'Viral Lysis', traitDescription: 'Crystalline phage-tail spear that injects lytic enzymes' },
@@ -405,6 +407,7 @@ export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
   lev_cartilage_plate: { id: 'lev_cartilage_plate', name: 'Calcified Leviathan Cartilage', tier: 4 },
   ship_cork_lifevest: { id: 'ship_cork_lifevest', name: 'Reinforced Canvas Cork Lifejacket', tier: 2 },
   ship_officer_greatcoat: { id: 'ship_officer_greatcoat', name: 'Heavy Wool Bridge Greatcoat', tier: 3 },
+  ship_boiler_plate: { id: 'ship_boiler_plate', name: 'Riveted Boiler-Plate Apron', tier: 4 },
   petri_biofilm_shell: { id: 'petri_biofilm_shell', name: 'Polysaccharide Biofilm Coat', tier: 3 },
   park_mascot_shell: { id: 'park_mascot_shell', name: 'Fiberglass Mascot Torso Shell', tier: 3 },
   alc_riot_vest: { id: 'alc_riot_vest', name: 'Alcatraz Guard Ballistic Vest', tier: 4 },

@@ -2151,10 +2151,13 @@ export function killTribute(
         });
       }
       if (gainedVengeful) {
+        const witnessedFirsthand = oathPartner.location === victim.location;
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `Word of ${victim.name}'s death shatters ${oathPartner.name}'s restraint—bound by their broken ${bondLabel}, ${oathPartner.name} turns Vengeful and swears to hunt down ${killerObj.name}!`,
+          text: witnessedFirsthand
+            ? `Witnessing ${victim.name}'s death firsthand shatters ${oathPartner.name}'s restraint—bound by their broken ${bondLabel}, ${oathPartner.name} turns Vengeful and swears to hunt down ${killerObj.name}!`
+            : `Word of ${victim.name}'s death shatters ${oathPartner.name}'s restraint—bound by their broken ${bondLabel}, ${oathPartner.name} turns Vengeful and swears to hunt down ${killerObj.name}!`,
           involvedIds: [oathPartner.id, victim.id, killerObj.id],
           orangeEventIds: [oathPartner.id],
         });
@@ -3469,9 +3472,15 @@ function requestSupplyFromTeammates(
     });
 
   // 1. Non-evil teammates voluntarily offer needed items
-  const nonEvil = sortPreferred(
-    living.filter((m) => getEffectiveMorality(m) !== 'evil')
-  );
+  // Star Wars Force bias: Jedi always share voluntarily; Sith behave selfishly like evil hoarders
+  const isSelfishHoarder = (m: TributeState): boolean => {
+    if (state.config.arenaThemeId === 'star_wars_tatooine') {
+      if (m.biomeState?.forceAlignment === 'light') return false;
+      if (m.biomeState?.forceAlignment === 'dark') return true;
+    }
+    return getEffectiveMorality(m) === 'evil';
+  };
+  const nonEvil = sortPreferred(living.filter((m) => !isSelfishHoarder(m)));
   if (nonEvil.length > 0) {
     return {
       helper: nonEvil[0],
@@ -3481,10 +3490,8 @@ function requestSupplyFromTeammates(
     };
   }
 
-  // 2. No non-evil ally has it: each evil ally with it must pass a stealth check to hide it
-  const evilAllies = sortPreferred(
-    living.filter((m) => getEffectiveMorality(m) === 'evil')
-  );
+  // 2. No non-evil ally has it: each evil/Sith ally with it must pass a stealth check to hide it
+  const evilAllies = sortPreferred(living.filter((m) => isSelfishHoarder(m)));
   const team = needy.teamId ? state.teams[needy.teamId] : undefined;
   const leader = team ? state.tributes[team.leaderId] : undefined;
 

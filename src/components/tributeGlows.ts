@@ -168,10 +168,10 @@ const COMBAT_BETRAYAL_RE =
   /\b(fight|clash|attack|ambush|kill|kills|killed|murder|slays|strikes|wound|battle|duel|brawl|eliminat|massacre|stabs?|chokes?)\b/i;
 
 const ALLIANCE_FORMED_RE =
-  /\b(forms? a (?:new )?(?:team|alliance)|teams? up|joins? forces|merges? (?:teams|into|with)|agrees? to (?:team up|form an alliance|join|ally)|accepts? .*(?:offer|into|alliance|team)|welcomes? .* into|decides? to (?:team up|ally|join)|call(?:s|ed) a truce|strikes? a truce|forge(?:s|d)? an alliance|becomes? allies|joins? (?:team|the team|their team|the alliance)|reconciles? peacefully|agree(?:s)? to stay together as a team|alliance forms led by)\b/i;
+  /\b(forms? a (?:new )?(?:team|alliance)|teams? up|joins? forces|merges? (?:teams|into|with)|agrees? to (?:team up|form an alliance|join|ally)|accepts? .*(?:offer|into|alliance|team)|welcomes? .* into|decides? to (?:team up|ally|join)|call(?:s|ed) a truce|strikes? a truce|forge(?:s|d)? an alliance|becomes? allies|joins? (?:team|the team|their team|the alliance|[^.,;]+?'s (?:team|alliance|group))|brings? .* into .*?(?:team|alliance|group)|bringing .* into .*?(?:team|alliance|group)|pulls? .* into .*?(?:team|alliance|group)|recruits? .* into .*?(?:team|alliance|group)|pledges? allegiance to .*?(?:team|alliance|group)|let(?:s)? (?:him|her|them) join|climbing down to join them|takes? (?:him|her|them) in as an ally|taking (?:him|her|them) in as an ally|band(?:s)? together|new partnership|offers? an alliance|reconciles? peacefully|agree(?:s)? to stay together as a team|alliance forms led by)\b/i;
 
 const ALLIANCE_NEGATIVE_RE =
-  /\b(refuses?|rejects?|declines?|turns? down|betrays?|abandons?|leaves? the team|walks? away|scatters?|shatters?|breaks? up|hoarding|selfishly refuses)\b/i;
+  /\b(refuses? to let|refuses? and|refuses?\.|rejects? (?:the|an|his|her|their)|declines?|turns? down|abandons?|leaves? the team|walks? away|scatters?|shatters?|breaks? up|hoarding|selfishly refuses)\b/i;
 
 const BREAKUP_TEXT_RE =
   /\b(breaks? up|broke up|breaks? off|broke off|ends? (?:his|her|their) (?:romantic )?relationship|ends? the (?:relationship|affair|romance)|kicks? .* out of the relationship|dumps?|dumped|calls? it quits|relationship (?:shatters|ends|collapses))\b/i;

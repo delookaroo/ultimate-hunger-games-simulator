@@ -375,6 +375,8 @@ export function estimateStarWarsFootScore(t: TributeState): number {
   const forceBonus =
     t.biomeState?.forceAlignment === 'dark'
       ? 1.3
+      : t.biomeState?.forceAlignment === 'dark_jedi'
+      ? 1.15
       : t.biomeState?.forceAlignment === 'light'
       ? 1.0
       : 0;
@@ -726,6 +728,7 @@ export function getStarWarsCombatBonus(t: TributeState, state?: EngineState | nu
   let bonus = 0;
   // Balanced Force alignment combat resonance
   if (bs.forceAlignment === 'dark') bonus += 0.9;
+  else if (bs.forceAlignment === 'dark_jedi') bonus += 0.8;
   else if (bs.forceAlignment === 'light') bonus += 0.7;
 
   // Armored Force-Adept Robes amplify Force powers
@@ -755,7 +758,12 @@ export function getStarWarsCombatBonus(t: TributeState, state?: EngineState | nu
   if (bs.swForcePartnerId && state) {
     const partner = state.tributes[bs.swForcePartnerId];
     if (partner && partner.alive && partner.teamId && partner.teamId === t.teamId) {
-      bonus += bs.forceAlignment === 'dark' ? 0.8 : 0.6;
+      bonus +=
+        bs.forceAlignment === 'dark'
+          ? 0.8
+          : bs.forceAlignment === 'dark_jedi'
+          ? 0.7
+          : 0.6;
     }
   }
 
@@ -859,15 +867,16 @@ export function runStarWarsPrePvpExchange(
     const aliveDef = defenders.filter((d) => d.alive);
     if (aliveDef.length === 0) return;
 
-    // 1. Dark Side Force Lightning / Force Choke
+    // 1. Dark Side / Dark Jedi Force Lightning or Force Choke
     const sith = attackers.find(
       (a) =>
         a.alive &&
-        a.biomeState?.forceAlignment === 'dark' &&
+        (a.biomeState?.forceAlignment === 'dark' || a.biomeState?.forceAlignment === 'dark_jedi') &&
         !isCriticallyIncapacitated(state, a) &&
         getActiveCombatStarWarsVehicle(state, a) === null
     );
-    if (sith && rng() < 0.20) {
+    const darkForceOdds = sith?.biomeState?.forceAlignment === 'dark' ? 0.22 : 0.13;
+    if (sith && rng() < darkForceOdds) {
       const target = aliveDef[Math.floor(rng() * aliveDef.length)];
       const targetDefendsWithForce = Boolean(target.biomeState?.forceAlignment);
       const targetVeh = getActiveCombatStarWarsVehicle(state, target);
@@ -1124,13 +1133,162 @@ export function tryStarWarsPreventDeath(
   return false;
 }
 
+/**
+ * Evaluates deed-triggered Force Awakening & Dynamic Force Alignment Shifts in Star Wars: Tatooine.
+ * Called immediately whenever a tribute records a good deed or bad deed:
+ * - Unawakened Light Side (Jedi): on a good deed with >= 2 good deeds and >= 60% good deeds.
+ * - Unawakened Dark Side (Sith): on a bad deed with >= 2 bad deeds and >= 60% bad deeds.
+ * - Unawakened Dark Jedi (in-between): on any deed with >= 3 total deeds and good ratio strictly in (40%, 60%) — much rarer!
+ * - Dynamic Shifts:
+ *   - Jedi with good ratio < 60% -> Dark Jedi
+ *   - Sith with bad ratio < 60% -> Dark Jedi
+ *   - Dark Jedi with good ratio > 60% -> Jedi
+ *   - Dark Jedi with bad ratio > 60% -> Sith
+ */
+export function evaluateStarWarsForceDeedTrigger(
+  state: EngineState,
+  tribute: TributeState,
+  deedKind: 'good' | 'bad',
+  makeLogId: () => string,
+  rng: () => number = Math.random
+): LogEntry | null {
+  if (state.config.arenaThemeId !== 'star_wars_tatooine') return null;
+  if (!tribute.alive) return null;
+  if ((tribute.biomeState?.swCarboniteFrozenTurns ?? 0) > 0) return null;
+
+  const good = tribute.stats.goodDeedsPerformed ?? 0;
+  const bad = tribute.stats.badDeedsCommitted ?? 0;
+  const total = good + bad;
+  if (total <= 0) return null;
+
+  const goodRatio = good / total;
+  const badRatio = bad / total;
+  const tbs = ensureStarWarsTributeState(tribute);
+  const current = tbs.forceAlignment ?? null;
+  const tp = getPronouns(tribute);
+
+  // 1. Existing Force User — Dynamic Alignment Shifts based on exact 60% thresholds
+  if (current === 'light') {
+    if (goodRatio < 0.6) {
+      tbs.forceAlignment = 'dark_jedi';
+      tbs.swKyberColor = 'purple';
+      return {
+        id: makeLogId(),
+        category: 'arena',
+        locationId: tribute.location,
+        text: `FORCE ALIGNMENT SHIFT (DARK JEDI)! Straying from the Jedi Code as shadows cloud ${tp.poss} path, ${tribute.name} slips from the Light Side to become a Dark Jedi (violet kyber resonance)!`,
+        involvedIds: [tribute.id],
+      };
+    }
+    return null;
+  }
+
+  if (current === 'dark') {
+    if (badRatio < 0.6) {
+      tbs.forceAlignment = 'dark_jedi';
+      tbs.swKyberColor = 'purple';
+      return {
+        id: makeLogId(),
+        category: 'arena',
+        locationId: tribute.location,
+        text: `FORCE ALIGNMENT SHIFT (DARK JEDI)! Turning away from total Sith cruelty, ${tribute.name} steps out of pure darkness to walk the volatile edge as a Dark Jedi (violet kyber resonance)!`,
+        involvedIds: [tribute.id],
+      };
+    }
+    return null;
+  }
+
+  if (current === 'dark_jedi') {
+    if (goodRatio > 0.6) {
+      tbs.forceAlignment = 'light';
+      tbs.swKyberColor = rng() < 0.5 ? 'blue' : 'white';
+      return {
+        id: makeLogId(),
+        category: 'arena',
+        locationId: tribute.location,
+        text: `ASCENSION TO JEDI (LIGHT SIDE)! Redeemed by ${tp.poss} good deeds, Dark Jedi ${tribute.name} embraces the Light Side and becomes a Jedi (${tbs.swKyberColor} kyber resonance)!`,
+        involvedIds: [tribute.id],
+      };
+    }
+    if (badRatio > 0.6) {
+      tbs.forceAlignment = 'dark';
+      tbs.swKyberColor = 'crimson';
+      return {
+        id: makeLogId(),
+        category: 'arena',
+        locationId: tribute.location,
+        text: `FALL TO THE SITH (DARK SIDE)! Consumed by ${tp.poss} ruthless deeds, Dark Jedi ${tribute.name} surrenders fully to the Dark Side and becomes a Sith (crimson kyber resonance)!`,
+        involvedIds: [tribute.id],
+      };
+    }
+    return null;
+  }
+
+  // 2. Unawakened Tribute — Deed-Triggered Force Sensitivity Awakening
+  // Light Side (Jedi): good deed, >= 2 good deeds, >= 60% good
+  if (deedKind === 'good' && good >= 2 && goodRatio >= 0.6) {
+    if (rng() < 0.42) {
+      const lightColors: Array<'blue' | 'green' | 'yellow' | 'white'> = [
+        'blue',
+        'green',
+        'yellow',
+        'white',
+      ];
+      tbs.forceAlignment = 'light';
+      tbs.swKyberColor = lightColors[Math.floor(rng() * lightColors.length)];
+      return {
+        id: makeLogId(),
+        category: 'arena',
+        locationId: tribute.location,
+        text: `FORCE AWAKENING (JEDI — LIGHT SIDE)! Guided by ${tp.poss} selfless deeds beneath Tatooine’s twin suns, ${tribute.name} awakens as a Light Side Force user (${tbs.swKyberColor} kyber resonance)—unlocking Jedi Mind Tricks, blaster deflection, and Force Healing!`,
+        involvedIds: [tribute.id],
+      };
+    }
+    return null;
+  }
+
+  // Dark Side (Sith): bad deed, >= 2 bad deeds, >= 60% bad
+  if (deedKind === 'bad' && bad >= 2 && badRatio >= 0.6) {
+    if (rng() < 0.42) {
+      tbs.forceAlignment = 'dark';
+      tbs.swKyberColor = 'crimson';
+      return {
+        id: makeLogId(),
+        category: 'arena',
+        locationId: tribute.location,
+        text: `FORCE AWAKENING (SITH — DARK SIDE)! Fueled by ${tp.poss} ruthless deeds, fury surges through ${tribute.name} as ${tp.subj} ${tp.subj === 'they' ? 'awaken' : 'awakens'} as a Dark Side Sith (${tbs.swKyberColor} kyber resonance)—unlocking Sith Force Lightning, Force Choke, and Battle Rage!`,
+        involvedIds: [tribute.id],
+      };
+    }
+    return null;
+  }
+
+  // Dark Jedi (in-between 40–60%): >= 3 total deeds and strictly between 40% and 60% — much rarer!
+  if (total >= 3 && goodRatio > 0.4 && goodRatio < 0.6) {
+    if (rng() < 0.08) {
+      tbs.forceAlignment = 'dark_jedi';
+      tbs.swKyberColor = 'purple';
+      return {
+        id: makeLogId(),
+        category: 'arena',
+        locationId: tribute.location,
+        text: `FORCE AWAKENING (DARK JEDI)! Caught evenly between mercy and cruelty, ${tribute.name} awakens to the volatile twilight of the Force as a rare Dark Jedi (violet kyber resonance)!`,
+        involvedIds: [tribute.id],
+      };
+    }
+  }
+
+  return null;
+}
+
 export function handleStarWarsDeathHook(
   state: EngineState,
   victim: TributeState,
   killer: TributeState | null,
   logs: LogEntry[],
   makeLogId: () => string,
-  rng: () => number
+  rng: () => number,
+  causeOfDeath?: string
 ): void {
   if (state.config.arenaThemeId !== 'star_wars_tatooine') return;
   const sys = ensureStarWarsSystemState(state);
@@ -1216,8 +1374,21 @@ export function handleStarWarsDeathHook(
     }
   }
 
-  // 5. Dune Sea Great Pit of Carkoon dramatic flavor on Dune Sea kills (~22%)
-  if (victim.location === 'field' && killer && killer.alive && rng() < 0.22) {
+  // 5. Dune Sea Great Pit of Carkoon dramatic flavor on direct combat Dune Sea kills (~22%)
+  // Never trigger after landmines, explosives, traps, poison, starvation, dehydration, or non-combat deaths!
+  const lowerCause = (causeOfDeath ?? victim.causeOfDeath ?? '').toLowerCase();
+  const isNonCombatOrExplosiveCause =
+    Boolean(victim.bodyInaccessible) ||
+    /mine|trap|explod|blown|bomb|detonat|grenade|poison|venom|toxic|starv|dehydrat|bleed|bled|infect|hypotherm|drown|burn|fire|suicid|snare|hazard|sandstorm|krayt|inquisitor|sarlacc/.test(
+      lowerCause
+    );
+  if (
+    victim.location === 'field' &&
+    killer &&
+    killer.alive &&
+    !isNonCombatOrExplosiveCause &&
+    rng() < 0.22
+  ) {
     logs.push({
       id: makeLogId(),
       category: 'hazard',
@@ -1227,25 +1398,7 @@ export function handleStarWarsDeathHook(
     });
   }
 
-  // 6. Dark Side Fall Check if a Light Side Jedi commits ruthless acts or piles up kills
-  if (killer && killer.alive && killer.biomeState?.forceAlignment === 'light') {
-    const committedDarkAct =
-      (killer.betrayalPersonalKills ?? 0) > 0 ||
-      (killer.executedBeggingCount ?? 0) > 0 ||
-      killer.morality === 'evil' ||
-      (killer.kills >= 3 && killer.morality !== 'good');
-    if (committedDarkAct && rng() < 0.35) {
-      killer.biomeState.forceAlignment = 'dark';
-      killer.biomeState.swKyberColor = 'crimson';
-      logs.push({
-        id: makeLogId(),
-        category: 'arena',
-        locationId: killer.location,
-        text: `FALL TO THE DARK SIDE! Consumed by ruthlessness after slaying ${victim.name}, ${killer.name} gives in to hatred—bleeding ${getPronouns(killer).poss} kyber crystal a blazing Sith crimson!`,
-        involvedIds: [killer.id],
-      });
-    }
-  }
+  // Note: Force alignment shifts (Jedi <-> Dark Jedi <-> Sith) are driven by good/bad deed ratios via evaluateStarWarsForceDeedTrigger.
 
   // 7. Clear broken Force Partner link
   if (victim.biomeState?.swForcePartnerId) {
@@ -1451,51 +1604,9 @@ export function processStarWarsPhase(
   }
 
   // -------------------------------------------------------------------------
-  // 3. Force Awakening, Kyber Crystal Upgrades, Team Force Healing, Redemption & Master/Apprentice
+  // 3. Kyber Crystal Upgrades, Team Force Healing, Bacta & Master/Apprentice
+  // (Force awakening & Jedi <-> Dark Jedi <-> Sith shifts occur immediately on good/bad deeds!)
   // -------------------------------------------------------------------------
-  const awakenedLivingCount = living.filter((t) => Boolean(t.biomeState?.forceAlignment)).length;
-  // Cap Force-sensitives as a share of CURRENT living tributes (and stop late-game awakenings at <= 4 alive)
-  const maxConcurrentForceUsers = Math.max(1, Math.floor(living.length * 0.24));
-  const unawakened = living.filter((t) => !t.biomeState?.forceAlignment && !isFrozen(t));
-  const awakenChance = Math.min(0.36, 0.18 + living.length / 260);
-  if (
-    living.length >= 5 &&
-    unawakened.length > 0 &&
-    awakenedLivingCount < maxConcurrentForceUsers &&
-    rng() < awakenChance
-  ) {
-    const t = unawakened[Math.floor(rng() * unawakened.length)];
-    const side: 'light' | 'dark' =
-      t.morality === 'good'
-        ? 'light'
-        : t.morality === 'evil'
-        ? 'dark'
-        : rng() < 0.5
-        ? 'light'
-        : 'dark';
-    const tbs = ensureStarWarsTributeState(t);
-    tbs.forceAlignment = side;
-    const lightColors: Array<'blue' | 'green' | 'purple' | 'yellow' | 'white'> = [
-      'blue',
-      'green',
-      'purple',
-      'yellow',
-      'white',
-    ];
-    tbs.swKyberColor =
-      side === 'dark' ? 'crimson' : lightColors[Math.floor(rng() * lightColors.length)];
-    const tp = getPronouns(t);
-    logs.push({
-      id: makeEntryId(),
-      category: 'arena',
-      locationId: t.location,
-      text:
-        side === 'light'
-          ? `FORCE AWAKENING (LIGHT SIDE)! Beneath Tatooine’s twin suns, ${t.name} opens ${tp.refl} to the Light Side of the Force (${tbs.swKyberColor} kyber resonance)—unlocking Jedi Mind Tricks, blaster deflection, and Force Healing!`
-          : `FORCE AWAKENING (DARK SIDE)! Fury surges through ${t.name} as ${tp.subj} ${tp.subj === 'they' ? 'embrace' : 'embraces'} the Dark Side of the Force (crimson kyber resonance)—unlocking Sith Force Lightning, Force Choke, and Battle Rage!`,
-      involvedIds: [t.id],
-    });
-  }
 
   // Kyber Crystal Saber Upgrade for Force users (never overwrites Darksaber or re-rolls same saber!)
   const kyberSeekers = living.filter(
@@ -1509,6 +1620,7 @@ export function processStarWarsPhase(
   if (kyberSeekers.length > 0 && dayNumber >= 2 && rng() < 0.22) {
     const jedi = kyberSeekers[Math.floor(rng() * kyberSeekers.length)];
     const isDark = jedi.biomeState?.forceAlignment === 'dark';
+    const isDarkJedi = jedi.biomeState?.forceAlignment === 'dark_jedi';
     const alreadyHasBasicSaber = jedi.weaponId === 'sw_lightsaber';
     const newSaber = alreadyHasBasicSaber
       ? jedi.str > jedi.dex
@@ -1516,11 +1628,12 @@ export function processStarWarsPhase(
         : 'sw_saberstaff'
       : jedi.str > jedi.dex
       ? 'sw_crossguard_saber'
-      : isDark || rng() < 0.5
+      : isDark || isDarkJedi || rng() < 0.5
       ? 'sw_saberstaff'
       : 'sw_lightsaber';
     jedi.weaponId = newSaber;
-    const color = jedi.biomeState?.swKyberColor ?? (isDark ? 'crimson' : 'blue');
+    const color =
+      jedi.biomeState?.swKyberColor ?? (isDark ? 'crimson' : isDarkJedi ? 'purple' : 'blue');
     logs.push({
       id: makeEntryId(),
       category: 'arena',
@@ -1578,36 +1691,14 @@ export function processStarWarsPhase(
     }
   }
 
-  // Dark Side Redemption Check (if a Dark Side user has a lover, blood oath, or loyal teammate!)
-  const darkUsers = living.filter((t) => t.biomeState?.forceAlignment === 'dark' && !isFrozen(t));
-  for (const sith of darkUsers) {
-    const hasLovedBond =
-      Boolean(sith.bloodOathPartnerId && state.tributes[sith.bloodOathPartnerId]?.alive) ||
-      Boolean(sith.loverId && state.tributes[sith.loverId]?.alive) ||
-      (sith.loverIds ?? []).some((pid) => state.tributes[pid]?.alive);
-    const hasLivingTeam = Boolean(
-      sith.teamId &&
-        living.some((a) => a.id !== sith.id && a.teamId === sith.teamId)
-    );
-    const redeemChance = hasLovedBond ? (sith.morality === 'evil' ? 0.05 : 0.12) : hasLivingTeam && sith.morality !== 'evil' ? 0.04 : 0;
-    if (redeemChance > 0 && rng() < redeemChance) {
-      sith.biomeState!.forceAlignment = 'light';
-      sith.biomeState!.swKyberColor = 'white';
-      logs.push({
-        id: makeEntryId(),
-        category: 'social',
-        locationId: sith.location,
-        text: `RETURN TO THE LIGHT! Choosing loyalty over hatred, ${sith.name} casts off the Dark Side—purifying ${getPronouns(sith).poss} kyber blade to radiant white!`,
-        involvedIds: [sith.id],
-      });
-    }
-  }
-
-  // Master & Padawan (Light) / Rule of Two (Dark) Pairing — plus Sith Master recruiting an unaligned teammate!
+  // Master & Padawan (Light) / Rule of Two (Dark) Pairing between already-awakened Force users of matching alignment
   const unpartneredForce = living.filter(
-    (t) => t.biomeState?.forceAlignment && !t.biomeState.swForcePartnerId && t.teamId && !isFrozen(t)
+    (t) =>
+      (t.biomeState?.forceAlignment === 'light' || t.biomeState?.forceAlignment === 'dark') &&
+      !t.biomeState.swForcePartnerId &&
+      t.teamId &&
+      !isFrozen(t)
   );
-  let formedForcePair = false;
   if (unpartneredForce.length >= 2 && rng() < 0.42) {
     for (let i = 0; i < unpartneredForce.length; i++) {
       const a = unpartneredForce[i];
@@ -1625,7 +1716,6 @@ export function processStarWarsPhase(
         master.biomeState!.swForcePartnerRole = 'master';
         apprentice.biomeState!.swForcePartnerId = master.id;
         apprentice.biomeState!.swForcePartnerRole = isDark ? 'apprentice' : 'padawan';
-        formedForcePair = true;
         logs.push({
           id: makeEntryId(),
           category: 'social',
@@ -1634,40 +1724,6 @@ export function processStarWarsPhase(
             ? `THE RULE OF TWO! Bound in shadow, ${master.name} takes ${apprentice.name} as a Sith Apprentice (+1.0 shared Dark Side combat synergy—until the Apprentice dares usurp the Master!).`
             : `MASTER & PADAWAN! Beneath the twin suns, ${master.name} begins training ${apprentice.name} in the Jedi arts (+0.8 shared Light Side combat harmony!).`,
           involvedIds: [master.id, apprentice.id],
-        });
-        break;
-      }
-    }
-  }
-  // Solo Dark Side Master can corrupt & recruit an unawakened evil/neutral teammate into the Rule of Two!
-  if (!formedForcePair && dayNumber >= 2 && rng() < 0.34) {
-    const soloSithMasters = unpartneredForce.filter(
-      (t) => t.biomeState?.forceAlignment === 'dark'
-    );
-    for (const master of soloSithMasters) {
-      const recruit = living.find(
-        (b) =>
-          b.id !== master.id &&
-          b.teamId === master.teamId &&
-          b.location === master.location &&
-          !isFrozen(b) &&
-          !b.biomeState?.forceAlignment &&
-          b.morality !== 'good'
-      );
-      if (recruit) {
-        const rbs = ensureStarWarsTributeState(recruit);
-        rbs.forceAlignment = 'dark';
-        rbs.swKyberColor = 'crimson';
-        rbs.swForcePartnerId = master.id;
-        rbs.swForcePartnerRole = 'apprentice';
-        master.biomeState!.swForcePartnerId = recruit.id;
-        master.biomeState!.swForcePartnerRole = 'master';
-        logs.push({
-          id: makeEntryId(),
-          category: 'social',
-          locationId: master.location,
-          text: `THE RULE OF TWO! Whispering dark promises in ${locLabel(state, master.location)}, ${master.name} awakens the Dark Side inside teammate ${recruit.name}, claiming ${recruit.name} as a Sith Apprentice (+1.0 shared Dark Side synergy—until the Apprentice strikes back!).`,
-          involvedIds: [master.id, recruit.id],
         });
         break;
       }
@@ -2258,11 +2314,12 @@ export function buildStarWarsMapOverlay(state: EngineState): BiomeMapOverlayStat
     .map((id) => state.tributes[id])
     .filter((t) => t && t.alive);
   const lightCount = living.filter((t) => t.biomeState?.forceAlignment === 'light').length;
+  const darkJediCount = living.filter((t) => t.biomeState?.forceAlignment === 'dark_jedi').length;
   const darkCount = living.filter((t) => t.biomeState?.forceAlignment === 'dark').length;
 
   return {
     bannerTitle: 'Outer Rim Tactical Scanner',
-    bannerDetail: `Light Side ${lightCount} · Dark Side ${darkCount} · ${activeVehs.length} Active Craft · ${activeBounties.length} Active Bount${activeBounties.length === 1 ? 'y' : 'ies'}`,
+    bannerDetail: `Jedi ${lightCount}${darkJediCount > 0 ? ` · Dark Jedi ${darkJediCount}` : ''} · Sith ${darkCount} · ${activeVehs.length} Active Craft · ${activeBounties.length} Active Bount${activeBounties.length === 1 ? 'y' : 'ies'}`,
     entities,
     sectorOverlays,
   };

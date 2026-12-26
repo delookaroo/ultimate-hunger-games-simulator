@@ -140,8 +140,8 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     summary:
       'Survive Mos Eisley, Beggar’s Canyon, and the Dune Sea using active Light and Dark Force powers, Docking Bay 94 repulsor craft, Jabba’s Bounty Board, Mandalorian gear, and roaming Outer Rim factions.',
     mechanics: [
-      'Force Mastery: Awaken to the Light Side (Jedi Mind Tricks, Blaster Deflection, Team Force Healing, Force Precognition) or Dark Side (Force Lightning, Force Choke, Sith Rage) with custom Kyber crystal colors, Master/Padawan & Rule of Two bonds, and Dark Side Falls or Redemptions.',
-      'Bounty Board & Mandalorian Arsenal: Jabba posts live credit bounties tracked by Tracking Fobs; collect Beskar Ingots to forge Pure Beskar armor (lightsaber-pierce resistant), claim the 1-of-1 Mythic Darksaber in combat, freeze targets in Carbonite, and use Jetpacks, Bacta Injectors, and Thermal Detonators.',
+      'Deed-Driven Force Mastery (Jedi, Dark Jedi & Sith): Good deeds (2+ good & ≥60% good) can awaken the Light Side (Jedi), bad deeds (2+ bad & ≥60% bad) can awaken the Dark Side (Sith), and morally torn tributes (3+ deeds between 40–60%) have a rare chance to awaken as a Dark Jedi. Force users shift dynamically as their deed ratio crosses 60%—while Jedi lean toward good deeds and Sith toward ruthless acts.',
+      'Bounty Board & Mandalorian Arsenal: Jabba posts live credit bounties—hunters carrying Tracking Fobs actively pursue their bounty across sectors and lock onto them far more reliably, forge Pure Beskar armor, contest the 1-of-1 Mythic Darksaber, freeze targets in Carbonite, and use Jetpacks, Bacta Injectors, and Thermal Detonators.',
       'Unified Repulsor Craft: Claim Speeder Bikes, Landspeeders, Sail Skiffs, volatile Podracers, or captured Imperial AT-ST Walkers from Docking Bay 94—crews fight as unified combat entities and Astromech Droids auto-repair hull damage.',
       'Outer Rim World & Bosses: Trade with the roaming Jawa Sandcrawler, dodge or mind-trick Imperial Sandtrooper Patrols, parley with Tusken War-Parties, survive the Imperial Inquisitor boss, and hunt the Dune Sea Greater Krayt Dragon for a Mythic Krayt Dragon Pearl.',
     ],
@@ -308,13 +308,24 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
       'Rising gastric tides force rapid relocation toward higher cartilage ridges.',
     ],
   },
-  sinking_ocean_liner: {
-    systemTitle: 'Progressive Deck Flooding & Lifeboat Scarcity',
+  biodome: {
+    systemTitle: 'Hull Integrity, Bulkhead Lockdowns & Flooded-Trench Conductivity',
     summary:
-      'With every passing day, lower decks submerge further beneath freezing Atlantic waters.',
+      'Deep beneath the ocean floor, pressurized glass walkways creak under mounting depth pressure while live electrical conduits supercharge combat in the Flooded Trench.',
     mechanics: [
-      'Flooding intensifies phase by phase, raising drowning/hypothermia danger in lower compartments and driving survivors upward.',
-      'Scarcity of dry shelter and lifejackets makes upper-deck control fiercely contested.',
+      'Hull Integrity % & Bulkhead Lockdowns: Structural integrity slowly erodes across phases on the Live Arena Map; emergency Bulkhead Lockdowns occasionally seal one outer chamber for a phase, steering survivors into tighter corridors.',
+      'Flooded-Trench Conductivity & Shock-Coils: INT 2+ tributes can rig Shock-Coils (+1 vs armored foes), and fighting inside the standing seawater of the Flooded Trench grants an extra +0.8 surge to Shock-Coils, Arc Batons, and Taser Tridents.',
+      'Subsea Provisions & Arsenal: Capitol emergency ration lockers, freshwater condensation mist, and subsea gear (Arc Batons, Taser Tridents, Pressurized Harpoons, Titanium Dive Knives, Glass Claymores) replace surface hunting and medieval weapons.',
+    ],
+  },
+  sinking_ocean_liner: {
+    systemTitle: 'Progressive Deck Flooding, Ship-List Milestones, Cork Lifejackets & Signal Flares',
+    summary:
+      'An Edwardian luxury liner slowly goes down by the bow in the freezing North Atlantic—flooding deck by deck, tilting through dramatic list milestones, and driving survivors toward the Boat Deck.',
+    mechanics: [
+      'Rising Waterline & Submerged Decks: Lower compartments flood progressively (Boiler Rooms → Enclosed Promenade → Grand Ballroom), shown live on the Arena Map. Survivors avoid submerged decks and suffer freezing hypothermia/drowning pressure if trapped below.',
+      'Ship-List Milestones: As the waterline climbs past 15° list (sliding grand pianos & china), 30° list (flickering dynamos & distress rockets), and Final Stern Rise, conditions tighten until only the Boat Deck stays above the waves.',
+      'Cork Lifejackets & Bridge Flare Pistols: Reinforced Cork Lifejackets cushion freezing North Atlantic cold checks as well as drowning hazards, while Bridge Brass Flare Pistols can occasionally fire distress flares that draw sponsor aid or briefly expose hidden rivals on the dark deck.',
     ],
   },
   microscopic_petri: {

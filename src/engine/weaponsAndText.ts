@@ -413,7 +413,12 @@ export function getCombatScore(t: TributeState): number {
   ) {
     const partner = activeCombatStateRef.tributes[t.biomeState.swForcePartnerId];
     if (partner && partner.alive && partner.teamId && partner.teamId === t.teamId) {
-      swPartnerSynergy = t.biomeState.forceAlignment === 'dark' ? 0.8 : 0.6;
+      swPartnerSynergy =
+        t.biomeState.forceAlignment === 'dark'
+          ? 0.8
+          : t.biomeState.forceAlignment === 'dark_jedi'
+          ? 0.7
+          : 0.6;
     }
   }
   if (
@@ -517,6 +522,18 @@ export function getMatchupWeaponTraitBonus(
 
   if (attacker.hasShockCoil && trait !== 'shock' && defArmorTier >= 2) {
     bonus += 1;
+  }
+
+  // Sunken Glass Biodome: standing seawater in the Flooded Trench supercharges Shock-Coils & electrical weapons!
+  if (
+    activeCombatThemeId === 'biodome' &&
+    attacker.location === 'lake' &&
+    (attacker.hasShockCoil ||
+      trait === 'shock' ||
+      attacker.weaponId === 'arc_baton' ||
+      attacker.weaponId === 'taser_trident')
+  ) {
+    bonus += 0.8;
   }
 
   // Halo matchup modifiers: Flying vehicle immunity to close-range weapons, Anti-Vehicle / Anti-Air, EMP, Supercombine, Active Camo
@@ -746,7 +763,13 @@ export function getBaseEffectiveMorality(t: TributeState): Morality {
 }
 
 export function getEffectiveMorality(t: TributeState): Morality {
-  const base = getBaseEffectiveMorality(t);
+  let base = getBaseEffectiveMorality(t);
+  const swAlign = t.biomeState?.forceAlignment;
+  if (swAlign === 'light' && base !== 'good') {
+    base = 'good';
+  } else if (swAlign === 'dark' && base !== 'evil') {
+    base = 'evil';
+  }
   if (!bloodMoonActive) return base;
   if (base === 'good') return 'neutral';
   return 'evil';

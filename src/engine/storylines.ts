@@ -322,6 +322,57 @@ export function getRivalTrackingMoveTarget(
     }
   }
 
+  // Star Wars: Bounty Guild Tracking Fobs actively pull hunters toward their bounty's location!
+  if (state.config.arenaThemeId === 'star_wars_tatooine') {
+    for (const m of living) {
+      const bountyId = m.biomeState?.swTrackingFobTargetId;
+      if (!bountyId) continue;
+      const bountyTarget = state.tributes[bountyId];
+      if (
+        !bountyTarget ||
+        !bountyTarget.alive ||
+        bountyTarget.location === currentLoc ||
+        (living[0].teamId && bountyTarget.teamId === living[0].teamId)
+      ) {
+        continue;
+      }
+      const fobScore = 125;
+      if (fobScore > bestScore) {
+        bestScore = fobScore;
+        best = {
+          dest: bountyTarget.location,
+          hunter: m,
+          target: bountyTarget,
+          arc: {
+            id: `sw_bounty_${m.id}_${bountyTarget.id}`,
+            key: `sw_bounty:${m.id}:${bountyTarget.id}`,
+            category: 'rivalry',
+            title: `Bounty Hunt: ${bountyTarget.name}`,
+            subtitle: `Tracking Fob locked onto ${bountyTarget.name}`,
+            status: 'active',
+            heat: 90,
+            heatTier: 'capitol_obsession',
+            tributeIds: [m.id, bountyTarget.id],
+            tributeNames: [m.name, bountyTarget.name],
+            hunterIds: [m.id],
+            targetIds: [bountyTarget.id],
+            clashCount: 0,
+            startedPhaseLabel: `Day ${state.dayNumber}`,
+            startedDay: state.dayNumber,
+            lastUpdatedPhaseLabel: `Day ${state.dayNumber}`,
+            lastUpdatedDay: state.dayNumber,
+            broadcastedMilestones: [],
+            totalSponsorBuzzAwarded: 0,
+            activeEffects: [],
+            beats: [],
+          },
+          proactiveLeaveChance: 0.72,
+          steerChance: 0.9,
+        };
+      }
+    }
+  }
+
   return best;
 }
 
@@ -336,6 +387,7 @@ export function recordRivalTrackingMove(
   const mNames = formatTributeNames(party);
   const destName = getThemeLocationNarrative(state.config.arenaThemeId, tracking.dest);
   const fromName = getThemeLocationNarrative(state.config.arenaThemeId, currentLoc);
+  const isStarWarsBountyTrack = tracking.arc.id.startsWith('sw_bounty_');
   const motive =
     tracking.arc.category === 'revenge'
       ? 'Driven by vengeance'
@@ -346,13 +398,20 @@ export function recordRivalTrackingMove(
   destLogs.push({
     id: nextStoryId('log'),
     category: 'movement',
-    text: pickRandom([
-      `${motive}, ${mNames} ${pv(party, 'picks', 'pick')} up ${tracking.target.name}'s trail from ${fromName} and ${pv(party, 'heads', 'head')} straight into ${destName}.`,
-      `${mNames} ${pv(party, 'tracks', 'track')} rival ${tracking.target.name} out of ${fromName} and ${pv(party, 'closes', 'close')} in on ${destName}.`,
-      `Refusing to let ${tracking.target.name} slip away, ${mNames} ${pv(party, 'leaves', 'leave')} ${fromName} behind to stalk ${getPronouns(tracking.target).obj} into ${destName}.`,
-    ]),
+    text: isStarWarsBountyTrack
+      ? pickRandom([
+          `Following the pulsing signal of ${tracking.hunter.name}'s Tracking Fob, ${mNames} ${pv(party, 'leaves', 'leave')} ${fromName} and ${pv(party, 'closes', 'close')} in on bounty target ${tracking.target.name} in ${destName}.`,
+          `Locked onto ${tracking.target.name}'s chain-code ping, ${mNames} ${pv(party, 'tracks', 'track')} the bounty out of ${fromName} straight into ${destName}.`,
+        ])
+      : pickRandom([
+          `${motive}, ${mNames} ${pv(party, 'picks', 'pick')} up ${tracking.target.name}'s trail from ${fromName} and ${pv(party, 'heads', 'head')} straight into ${destName}.`,
+          `${mNames} ${pv(party, 'tracks', 'track')} rival ${tracking.target.name} out of ${fromName} and ${pv(party, 'closes', 'close')} in on ${destName}.`,
+          `Refusing to let ${tracking.target.name} slip away, ${mNames} ${pv(party, 'leaves', 'leave')} ${fromName} behind to stalk ${getPronouns(tracking.target).obj} into ${destName}.`,
+        ]),
     involvedIds: Array.from(new Set([...party.map((p) => p.id), tracking.target.id])),
   });
+
+  if (isStarWarsBountyTrack) return;
 
   tracking.arc.heat = clampHeat(tracking.arc.heat + 4);
   if (tracking.arc.beats.length < 4 || !tracking.arc.beats.some((b) => b.phaseLabel === phaseLabel)) {
@@ -411,13 +470,36 @@ export function getRivalEncounterBoost(
     }
   }
 
+  let hasStarWarsFobMatch = false;
+  if (state.config.arenaThemeId === 'star_wars_tatooine') {
+    const trackedIds = new Set(
+      actingParty
+        .filter((p) => p.alive && p.biomeState?.swTrackingFobTargetId)
+        .map((p) => p.biomeState!.swTrackingFobTargetId!)
+    );
+    if (trackedIds.size > 0) {
+      for (let i = 0; i < otherPartiesInArea.length; i++) {
+        if (otherPartiesInArea[i].some((o) => o.alive && trackedIds.has(o.id))) {
+          rivalPartyIndices.add(i);
+          hasStarWarsFobMatch = true;
+        }
+      }
+    }
+  }
+
   if (rivalPartyIndices.size === 0) {
     return { bonusEncounterChance: 0, rivalPartyIndices };
   }
 
   const hasCompanionTracker = actingParty.some((p) => p.alive && hasActiveCompanion(p));
-  const baseBonus = maxHeat >= 75 ? 0.24 : maxHeat >= 55 ? 0.18 : 0.12;
-  const bonusEncounterChance = Math.min(0.45, baseBonus + (hasCompanionTracker ? 0.14 : 0));
+  const baseBonus = hasStarWarsFobMatch
+    ? Math.max(0.38, maxHeat >= 75 ? 0.24 : maxHeat >= 55 ? 0.18 : 0.12)
+    : maxHeat >= 75
+    ? 0.24
+    : maxHeat >= 55
+    ? 0.18
+    : 0.12;
+  const bonusEncounterChance = Math.min(0.55, baseBonus + (hasCompanionTracker ? 0.14 : 0));
   return { bonusEncounterChance, rivalPartyIndices };
 }
 

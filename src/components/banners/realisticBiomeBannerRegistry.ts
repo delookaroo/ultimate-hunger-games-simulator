@@ -643,6 +643,14 @@ import hyruleResWildVictorImg from '../../assets/images/hyrule_wild_summit_17983
 import hyruleResCoChampionsImg from '../../assets/images/hyrule_duo_champions_1798305066051.jpg';
 import hyruleResCalamityImg from '../../assets/images/hyrule_calamity_moon_1798305065816.jpg';
 
+// Superhero Biomes (X-Men, Spider-Man, Marvel Avengers) — Unique Results Banners (6/12)
+import xmenResMutantsTriumphImg from '../../assets/images/mutant_mansion_dawn_1798309975607.jpg';
+import xmenResSentinelsWinImg from '../../assets/images/sentinel_ruined_school_1798309977017.jpg';
+import spideyResHeroNycImg from '../../assets/images/nyc_rooftop_sunrise_1798309975906.jpg';
+import spideyResSinisterFallImg from '../../assets/images/nyc_sinister_storm_1798309976090.jpg';
+import marvelResAvengersTriumphImg from '../../assets/images/hero_tower_triumph_1798309976912.jpg';
+import marvelResSnapAshesImg from '../../assets/images/cosmic_ash_wasteland_1798309976887.jpg';
+
 export interface RealisticBannerEntry {
   src: string;
   /** Optional dark veil applied during Night phases (used for location banners, omitted for events) */
@@ -1292,4 +1300,12 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   hyrule_res_wild_victor: { src: hyruleResWildVictorImg },
   hyrule_res_co_champions: { src: hyruleResCoChampionsImg },
   hyrule_res_calamity: { src: hyruleResCalamityImg },
+
+  // Superhero Biomes (X-Men, Spider-Man, Marvel Avengers) — Unique Results Banners (6/12)
+  xmen_res_mutants_triumph: { src: xmenResMutantsTriumphImg },
+  xmen_res_sentinels_win: { src: xmenResSentinelsWinImg },
+  spidey_res_hero_nyc: { src: spideyResHeroNycImg },
+  spidey_res_sinister_fall: { src: spideyResSinisterFallImg },
+  marvel_res_avengers_triumph: { src: marvelResAvengersTriumphImg },
+  marvel_res_snap_ashes: { src: marvelResSnapAshesImg },
 };

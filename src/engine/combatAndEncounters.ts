@@ -309,6 +309,7 @@ export interface PendingSpareDecision {
   };
   isMonsterTamerUnwounded?: boolean;
   isStarTrekStunned?: boolean;
+  alreadyResolved?: boolean;
 }
 
 export {
@@ -3239,7 +3240,7 @@ export function resolvePendingSpares(
   const executedForLooting: { decider: TributeState; loser: TributeState }[] = [];
   for (const item of pendingSpares) {
     const loser = item.loser;
-    if (!loser.alive) continue;
+    if (!loser.alive || item.alreadyResolved) continue;
 
     let winnerHoldsField = false;
     let decider: TributeState | null = null;
@@ -3486,7 +3487,11 @@ export function resolvePendingSpares(
     const hateSpare = getTeamHateSpareMultiplier(state, winningSurvivors, [loser]);
     const livingCount = state.tributeOrder.filter((id) => state.tributes[id]?.alive).length;
     const isLifeDebtRepayment = livingCount > 2 && lifeDebtRepayer !== null;
-    const baseSpareProb =
+    const swDeciderAlign =
+      state.config.arenaThemeId === 'star_wars_tatooine'
+        ? decider.biomeState?.forceAlignment ?? null
+        : null;
+    const rawBaseSpareProb =
       options?.disableSpares || livingCount <= 2
         ? 0
         : isLifeDebtRepayment
@@ -3499,6 +3504,15 @@ export function resolvePendingSpares(
           ) *
           hateSpare.multiplier *
           (loser.hasCapitolBounty ? 0.4 : 1);
+    const forceAdjustedSpareProb =
+      options?.disableSpares || livingCount <= 2 || isLifeDebtRepayment
+        ? rawBaseSpareProb
+        : swDeciderAlign === 'light'
+        ? Math.min(0.95, rawBaseSpareProb + 0.35)
+        : swDeciderAlign === 'dark'
+        ? Math.max(0.02, rawBaseSpareProb * 0.25)
+        : rawBaseSpareProb;
+    const baseSpareProb = forceAdjustedSpareProb;
     const spareProb =
       item.isStarTrekStunned &&
       !options?.disableSpares &&
@@ -5229,7 +5243,7 @@ export function resolveOneOnOneExchange(
     for (const m of [...(allyPoolA ?? []), ...(allyPoolB ?? [])]) {
       if (isCriticallyIncapacitated(state, m)) downedIdsInFight.add(m.id);
     }
-    maybeTriggerSurrenderOrHostageCapture(
+    const surrenderOutcome = maybeTriggerSurrenderOrHostageCapture(
       state,
       winner,
       loser,
@@ -5237,6 +5251,27 @@ export function resolveOneOnOneExchange(
       logs,
       downedIdsInFight
     );
+    // Never execute a tribute who was just spared via surrender or taken as a hostage!
+    // Mark as alreadyResolved (instead of removing) so end-of-fight incapacitated sweepers
+    // do not re-push the spared loser back into pendingSpares.
+    if (surrenderOutcome === 'spared' || surrenderOutcome === 'hostage') {
+      let foundEntry = false;
+      for (const ps of pendingSpares) {
+        if (ps.loser.id === loser.id) {
+          ps.alreadyResolved = true;
+          foundEntry = true;
+        }
+      }
+      if (!foundEntry) {
+        pendingSpares.push({
+          loser,
+          winner,
+          winnerTeamIdAtFight: winner.teamId,
+          weaponId: winner.weaponId,
+          alreadyResolved: true,
+        });
+      }
+    }
   }
   evaluateEvolvingTraitsAfterCombat(state, winner, loser, !loser.alive, logs);
   recordComicClashAndNemesis(state, winner, loser, logs, () => nextId('log'));
@@ -13212,6 +13247,7 @@ function attemptSoloCampSkimming(
     if (n === 'antipsychotics') return fullCampOwners.some((m) => m.antipsychotics > 0);
     return livingDefenders.some(
       (m) =>
+        m.weaponId !== 'sw_darksaber' &&
         (WEAPONS[m.weaponId]?.tier ?? 0) > thiefWepTier &&
         canUseWeapon(thief, m.weaponId)
     );
@@ -13288,6 +13324,7 @@ function attemptSoloCampSkimming(
       )
       .sort((a, b) => (WEAPONS[b.weaponId]?.tier ?? 0) - (WEAPONS[a.weaponId]?.tier ?? 0));
     const victim = candidates[0];
+    if (!victim) return;
     const stolenWepId = victim.weaponId;
     const wasPoisoned = victim.weaponPoisoned;
     victim.weaponId = 'fists';

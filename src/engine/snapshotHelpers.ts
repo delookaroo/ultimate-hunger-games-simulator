@@ -432,9 +432,19 @@ function buildBiomeUniqueItems(
   if (bs.forceAlignment) {
     const kyber = bs.swKyberColor ? `${bs.swKyberColor.charAt(0).toUpperCase()}${bs.swKyberColor.slice(1)} Kyber` : undefined;
     items.push({
-      label: bs.forceAlignment === 'light' ? 'Light Side Force Adept' : 'Dark Side Force Adept',
+      label:
+        bs.forceAlignment === 'light'
+          ? 'Jedi (Light Side)'
+          : bs.forceAlignment === 'dark_jedi'
+          ? 'Dark Jedi (Gray/Fallen)'
+          : 'Sith (Dark Side)',
       detail: kyber,
-      tone: bs.forceAlignment === 'light' ? 'sky' : 'rose',
+      tone:
+        bs.forceAlignment === 'light'
+          ? 'sky'
+          : bs.forceAlignment === 'dark_jedi'
+          ? 'purple'
+          : 'rose',
     });
   }
   if (bs.swHasKraytPearl) {
@@ -451,7 +461,12 @@ function buildBiomeUniqueItems(
           : 'Sith Partner';
       items.push({
         label: `${roleTag} ${partner.name}`,
-        tone: bs.forceAlignment === 'dark' ? 'rose' : 'sky',
+        tone:
+          bs.forceAlignment === 'dark'
+            ? 'rose'
+            : bs.forceAlignment === 'dark_jedi'
+            ? 'purple'
+            : 'sky',
       });
     }
   }

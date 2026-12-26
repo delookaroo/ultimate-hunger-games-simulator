@@ -130,7 +130,10 @@ import {
   tryClaimCornucopiaHaloVehicle,
 } from './haloSystem';
 import { syncMadMaxVehicleLocationForParty } from './madMaxSystem';
-import { syncStarWarsVehicleLocationForParty } from './starWarsSystem';
+import {
+  evaluateStarWarsForceDeedTrigger,
+  syncStarWarsVehicleLocationForParty,
+} from './starWarsSystem';
 
 function buildKaijuMapStateSnapshot(state: EngineState): SimulationPage['kaijuMapState'] {
   if (state.config.arenaThemeId !== 'godzilla_tokyo') return undefined;
@@ -246,6 +249,7 @@ import {
   recordHazardEncounter,
   recordLightningStrike,
   refreshAllTributePeaks,
+  setDeedRecordedListener,
   setTributeLocation,
 } from './trophies';
 import {
@@ -5792,7 +5796,24 @@ function handlePartyMovement(
     }
   }
 
-  const availableOuterPool: LocationId[] = ['forest', 'field', 'lake'];
+  const floodedShipDecks = new Set<LocationId>(
+    state.config.arenaThemeId === 'sinking_ocean_liner'
+      ? state.biomeSystemState?.floodedDecks ?? []
+      : []
+  );
+  const sealedBiodomeLoc: LocationId | null =
+    state.config.arenaThemeId === 'biodome'
+      ? state.biomeSystemState?.biodomeSealedSector ?? null
+      : null;
+
+  const rawOuterPool: LocationId[] = ['forest', 'field', 'lake'];
+  const unblockedOuterPool = rawOuterPool.filter(
+    (loc) => !floodedShipDecks.has(loc) && loc !== sealedBiodomeLoc
+  );
+  const availableOuterPool: LocationId[] =
+    unblockedOuterPool.length > 0 ? unblockedOuterPool : rawOuterPool;
+  const allOuterSubmerged =
+    state.config.arenaThemeId === 'sinking_ocean_liner' && unblockedOuterPool.length === 0;
 
   const kaijuOccupied = new Set<LocationId>();
   if (state.config.arenaThemeId === 'godzilla_tokyo') {
@@ -5826,17 +5847,25 @@ function handlePartyMovement(
   if (
     rivalTrack &&
     !kaijuInSectorName &&
+    !floodedShipDecks.has(rivalTrack.dest) &&
+    rivalTrack.dest !== sealedBiodomeLoc &&
     (!kaijuOccupied.has(rivalTrack.dest) || rollChance(0.18)) &&
     (proactiveRivalMove || rollChance(rivalTrack.steerChance))
   ) {
     dest = rivalTrack.dest;
     usedRivalTrack = true;
+  } else if (allOuterSubmerged) {
+    // Once all 3 lower decks are underwater on the sinking liner, survivors stay on/move up to the Boat Deck
+    if (currentLoc === 'cornucopia') return false;
+    dest = 'cornucopia';
   } else if (currentLoc === 'cornucopia') {
     dest = pickKaijuAwareDest(availableOuterPool);
   } else {
     const baseCornucopiaChance = getCornucopiaMoveChance(living.length, leader.courage);
     const cornucopiaChance = kaijuInSectorName
       ? Math.min(0.58, baseCornucopiaChance + 0.18)
+      : floodedShipDecks.has(currentLoc)
+      ? Math.min(0.75, baseCornucopiaChance + 0.35)
       : kaijuOccupied.has('cornucopia')
       ? baseCornucopiaChance * 0.16
       : baseCornucopiaChance;
@@ -5844,11 +5873,18 @@ function handlePartyMovement(
       dest = 'cornucopia';
     } else {
       const otherOuter = availableOuterPool.filter((l) => l !== currentLoc);
-      const fallbackOuter =
-        otherOuter.length > 0
-          ? otherOuter
-          : (['forest', 'field', 'lake'] as LocationId[]).filter((l) => l !== currentLoc);
-      dest = pickKaijuAwareDest(fallbackOuter);
+      if (otherOuter.length > 0) {
+        dest = pickKaijuAwareDest(otherOuter);
+      } else if (state.config.arenaThemeId === 'sinking_ocean_liner') {
+        dest = 'cornucopia';
+      } else {
+        const fallbackOuter = (['forest', 'field', 'lake'] as LocationId[]).filter(
+          (l) => l !== currentLoc && l !== sealedBiodomeLoc
+        );
+        dest = pickKaijuAwareDest(
+          fallbackOuter.length > 0 ? fallbackOuter : (['cornucopia'] as LocationId[])
+        );
+      }
     }
   }
 
@@ -7448,8 +7484,30 @@ export function advanceSimulation(prevState: EngineState): {
   setActiveHaloStateRef(state.config.arenaThemeId === 'halo_ring' ? state : null);
 
   try {
+  if (
+    state.config.arenaThemeId === 'star_wars_tatooine' &&
+    state.pendingPhase.type !== 'results' &&
+    state.pendingPhase.type !== 'fallen'
+  ) {
+    setDeedRecordedListener((t, kind) => {
+      const ev = evaluateStarWarsForceDeedTrigger(state, t, kind, () => nextId('log'));
+      if (ev) {
+        if (!state.biomeSystemState) state.biomeSystemState = {};
+        if (!state.biomeSystemState.swPendingDeedLogs) state.biomeSystemState.swPendingDeedLogs = [];
+        refreshTributeBiomeTags(t);
+        state.biomeSystemState.swPendingDeedLogs.push(ev);
+      }
+    });
+  }
+
   if (state.pendingPhase.type === 'bloodbath') {
     const page = runBloodbathPhase(state);
+    if (state.biomeSystemState?.swPendingDeedLogs?.length) {
+      const pending = state.biomeSystemState.swPendingDeedLogs.splice(0);
+      const enriched = createTrackedLogs(state, pending);
+      page.entries.push(...enriched);
+      page.rosterSnapshot = buildRosterSnapshot(state);
+    }
     return { engineState: state, page };
   }
 
@@ -7775,6 +7833,12 @@ export function advanceSimulation(prevState: EngineState): {
             return {
               themeResultBannerKey: 'sw_res_sith',
               themeResultHeadline: `Sith Dark Side Dominion: ${vNames.join(' & ')}`,
+            };
+          }
+          if (vTribs.some((t) => t.biomeState?.forceAlignment === 'dark_jedi')) {
+            return {
+              themeResultBannerKey: 'sw_res_sith',
+              themeResultHeadline: `Dark Jedi Triumph: ${vNames.join(' & ')}`,
             };
           }
           if (vTribs.some((t) => t.biomeState?.forceAlignment === 'light')) {
@@ -8410,24 +8474,36 @@ export function advanceSimulation(prevState: EngineState): {
       introLogs.push({
         id: nextId('log'),
         category: 'weather',
-        text: state.finalEventOccurred
-          ? `A blistering heatwave bakes ${theme.locationNarrativeLabels.cornucopia} under a merciless glare—tributes must drink an extra gallon of water during the day.`
-          : pickRandom([
-              `A blistering heatwave bakes the arena under a merciless sun—tributes must drink an extra gallon of water during the day before searching for food or water.`,
-              `Scorching heat settles over every region of the arena, draining tributes' stamina and forcing them to drink an extra gallon of water during the day.`,
-              `The Gamemakers crank up the temperature into a punishing heatwave, forcing tributes to consume extra water during the day to stave off severe dehydration.`,
-            ]),
+        text:
+          theme.id === 'biodome'
+            ? pickRandom([
+                `Deep-sea geothermal vents surge beneath the sunken biodome, overheating the glass walkways—tributes must drink an extra gallon of water during the day.`,
+                `Overloaded thermal regulators bake the sunken biodome corridors in humid heat, forcing tributes to drink an extra gallon of water today.`,
+              ])
+            : state.finalEventOccurred
+            ? `A blistering heatwave bakes ${theme.locationNarrativeLabels.cornucopia} under a merciless glare—tributes must drink an extra gallon of water during the day.`
+            : pickRandom([
+                `A blistering heatwave bakes the arena under a merciless sun—tributes must drink an extra gallon of water during the day before searching for food or water.`,
+                `Scorching heat settles over every region of the arena, draining tributes' stamina and forcing them to drink an extra gallon of water during the day.`,
+                `The Gamemakers crank up the temperature into a punishing heatwave, forcing tributes to consume extra water during the day to stave off severe dehydration.`,
+              ]),
       });
     }
     if (isFoggy) {
       introLogs.push({
         id: nextId('log'),
         category: 'weather',
-        text: pickRandom([
-          `A dense, ghostly fog blankets the arena, reducing visibility and cutting tribute encounter and hunting odds in half.`,
-          `Thick mist rolls across every region of the arena, cloaking tributes and wildlife alike and halving encounter and hunting odds.`,
-          `Heavy fog settles over the arena floor—visibility drops sharply, making tributes half as likely to cross paths or catch game.`,
-        ]),
+        text:
+          theme.id === 'biodome'
+            ? pickRandom([
+                `Pressurized ballast steam vents across the sunken biodome corridors, cutting visibility and halving encounter and hunting odds.`,
+                `Thick condensation vapor clouds the glass walkways and kelp chambers, making tributes half as likely to cross paths or catch game.`,
+              ])
+            : pickRandom([
+                `A dense, ghostly fog blankets the arena, reducing visibility and cutting tribute encounter and hunting odds in half.`,
+                `Thick mist rolls across every region of the arena, cloaking tributes and wildlife alike and halving encounter and hunting odds.`,
+                `Heavy fog settles over the arena floor—visibility drops sharply, making tributes half as likely to cross paths or catch game.`,
+              ]),
       });
     }
 
@@ -9812,6 +9888,11 @@ export function advanceSimulation(prevState: EngineState): {
       }
     }
 
+    if (state.biomeSystemState?.swPendingDeedLogs?.length) {
+      const pending = state.biomeSystemState.swPendingDeedLogs.splice(0);
+      routeLogsToLocationBuckets(state, pending, dayLocLogsByLoc, outroLogs);
+    }
+
     const dayEnded = checkSameTeamOrEndgame(state, outroLogs, phaseLabel);
     endDeferredRespectsAndFlush(
       state,
@@ -10494,7 +10575,12 @@ export function advanceSimulation(prevState: EngineState): {
             const alreadyHypothermic = m.criticalInjuries.some(
               (c) => c.kind === 'illness' && c.illnessSubtype === 'hypothermia'
             );
-            const hypoChance = m.hasFurCloak ? 0.25 : 0.5;
+            const hasColdGear =
+              m.hasFurCloak ||
+              Boolean(m.biomeState?.hasLifejacket) ||
+              m.armorId === 'ship_cork_lifevest' ||
+              m.armorId === 'ship_officer_greatcoat';
+            const hypoChance = hasColdGear ? 0.25 : 0.5;
             if (!alreadyHypothermic && rollChance(hypoChance)) {
               locLogs.push({
                 id: nextId('log'),
@@ -11167,6 +11253,11 @@ export function advanceSimulation(prevState: EngineState): {
     }
   }
 
+  if (state.biomeSystemState?.swPendingDeedLogs?.length) {
+    const pending = state.biomeSystemState.swPendingDeedLogs.splice(0);
+    routeLogsToLocationBuckets(state, pending, nightLocLogsByLoc, outroLogs);
+  }
+
   checkSameTeamOrEndgame(state, outroLogs, phaseLabel);
   endDeferredRespectsAndFlush(
     state,
@@ -11277,6 +11368,7 @@ export function advanceSimulation(prevState: EngineState): {
   setBloodMoonActive(false);
   return { engineState: state, page };
   } finally {
+    setDeedRecordedListener(null);
     setBloodMoonActive(false);
     setActiveArenaStealthBonus(0);
     setActiveBiomeWeaponsOnly(false);

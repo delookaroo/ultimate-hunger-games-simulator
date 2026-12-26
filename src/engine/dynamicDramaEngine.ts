@@ -2669,10 +2669,13 @@ export function maybeTriggerWeaponDisarmOrBreak(
       wDef.style === 'ranged'
         ? 'snaps under the strain'
         : 'splinters and breaks under the brutal impact';
+    const craftedLabel = /^crafted\b/i.test(wDef.name)
+      ? wDef.name.toLowerCase()
+      : `crafted ${wDef.name.toLowerCase()}`;
     logs.push({
       id: nextId('log'),
       category: 'combat',
-      text: `Mid-clash, ${breakCandidate.name}'s crafted ${wDef.name.toLowerCase()} ${breakVerb} against ${opponent.name}, leaving ${breakCandidate.name} forced back to bare hands!`,
+      text: `Mid-clash, ${breakCandidate.name}'s ${craftedLabel} ${breakVerb} against ${opponent.name}, leaving ${breakCandidate.name} forced back to bare hands!`,
       involvedIds: [breakCandidate.id, opponent.id],
     });
     return;
@@ -2730,14 +2733,14 @@ export function maybeTriggerSurrenderOrHostageCapture(
   phaseLabel: string,
   logs: LogEntry[],
   downedIdsInFight?: Set<string>
-): void {
-  if (!winner.alive || !loser.alive || state.finalEventOccurred) return;
-  if (loser.isHostageOfId || winner.isHostageOfId) return;
-  if (winner.teamId && winner.teamId === loser.teamId) return;
+): 'hostage' | 'spared' | null {
+  if (!winner.alive || !loser.alive || state.finalEventOccurred) return null;
+  if (loser.isHostageOfId || winner.isHostageOfId) return null;
+  if (winner.teamId && winner.teamId === loser.teamId) return null;
 
   const loserDisadvantaged =
     loser.criticalInjuries.length >= 1 || loser.weaponId === 'fists';
-  if (!loserDisadvantaged) return;
+  if (!loserDisadvantaged) return null;
 
   const pLoser = getPronouns(loser);
   const pWin = getPronouns(winner);
@@ -2784,15 +2787,28 @@ export function maybeTriggerSurrenderOrHostageCapture(
           involvedIds: [winner.id, loser.id, ...activeStandingTeammates.map((a) => a.id)],
           orangeEventIds: [loser.id],
         });
-        return;
+        return 'hostage';
       }
     }
   }
 
-  if (!rollChance(0.18)) return;
+  if (!rollChance(0.18)) return null;
 
-  // Classic mid-fight surrender & morality-driven mercy
-  if (winner.morality === 'good' || (winner.morality === 'neutral' && rollChance(0.55))) {
+  // Classic mid-fight surrender & morality/Force-driven mercy
+  const swAlign =
+    state.config.arenaThemeId === 'star_wars_tatooine'
+      ? winner.biomeState?.forceAlignment ?? null
+      : null;
+  let spareMercyOdds =
+    winner.morality === 'good' ? 1.0 : winner.morality === 'neutral' ? 0.55 : 0;
+  if (swAlign === 'light') {
+    spareMercyOdds = Math.max(spareMercyOdds, 0.92);
+  } else if (swAlign === 'dark') {
+    spareMercyOdds *= 0.15;
+  }
+
+  if (spareMercyOdds > 0 && rollChance(spareMercyOdds)) {
+    const hadWeapon = loser.weaponId !== 'fists';
     const surrenderedDarksaber =
       state.config.arenaThemeId === 'star_wars_tatooine' && loser.weaponId === 'sw_darksaber';
     loser.weaponId = 'fists';
@@ -2805,16 +2821,21 @@ export function maybeTriggerSurrenderOrHostageCapture(
     if (!loser.sparedByIds.includes(winner.id)) {
       loser.sparedByIds.push(winner.id);
     }
+    recordGoodDeedPerformed(winner, `Spared surrendering ${loser.name}`);
     winner.spotlightPopularityBonus = (winner.spotlightPopularityBonus ?? 0) + 1;
     logs.push({
       id: nextId('log'),
       category: 'social',
       text: surrenderedDarksaber
         ? `Outmatched and trembling, ${loser.name} throws down the legendary Darksaber and begs for mercy. ${winner.name} claims the Darksaber by right of combat and spares ${pLoser.obj}, letting ${loser.name} crawl away alive.`
-        : `Outmatched and trembling, ${loser.name} throws down ${pLoser.poss} weapon and begs for mercy. ${winner.name} lowers ${pWin.poss} guard and spares ${pLoser.obj}, letting ${loser.name} crawl away alive.`,
+        : hadWeapon
+        ? `Outmatched and trembling, ${loser.name} throws down ${pLoser.poss} weapon and begs for mercy. ${winner.name} lowers ${pWin.poss} guard and spares ${pLoser.obj}, letting ${loser.name} crawl away alive.`
+        : `Outmatched and trembling, ${loser.name} drops to ${pLoser.poss} knees with empty hands raised and begs for mercy. ${winner.name} lowers ${pWin.poss} guard and spares ${pLoser.obj}, letting ${loser.name} crawl away alive.`,
       involvedIds: [winner.id, loser.id],
     });
+    return 'spared';
   }
+  return null;
 }
 
 /**
@@ -2903,10 +2924,13 @@ export function evaluateEvolvingTraitsAfterCombat(
         });
       }
       if (gainedVengeful) {
+        const witnessedFirsthand = partner.location === loser.location;
         logs.push({
           id: nextId('log'),
           category: 'social',
-          text: `Word of ${loser.name}'s death shatters ${partner.name}'s restraint—bound by their broken ${bondLabel}, ${partner.name} turns Vengeful and swears to hunt down ${winner.name}!`,
+          text: witnessedFirsthand
+            ? `Witnessing ${loser.name}'s death firsthand shatters ${partner.name}'s restraint—bound by their broken ${bondLabel}, ${partner.name} turns Vengeful and swears to hunt down ${winner.name}!`
+            : `Word of ${loser.name}'s death shatters ${partner.name}'s restraint—bound by their broken ${bondLabel}, ${partner.name} turns Vengeful and swears to hunt down ${winner.name}!`,
           involvedIds: [partner.id, loser.id, winner.id],
           orangeEventIds: [partner.id],
         });

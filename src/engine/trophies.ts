@@ -109,22 +109,32 @@ export function recordBreakupInitiated(t: TributeState): void {
   t.stats.breakupsInitiated = (t.stats.breakupsInitiated ?? 0) + 1;
 }
 
+type DeedRecordedListener = (t: TributeState, kind: 'good' | 'bad') => void;
+let activeDeedRecordedListener: DeedRecordedListener | null = null;
+
+export function setDeedRecordedListener(listener: DeedRecordedListener | null): void {
+  activeDeedRecordedListener = listener;
+}
+
 export function recordGoodDeedPerformed(t: TributeState, detail?: string): void {
   t.stats.goodDeedsPerformed = (t.stats.goodDeedsPerformed ?? 0) + 1;
   if (detail) {
     if (!t.stats.goodDeedDetails) t.stats.goodDeedDetails = [];
     t.stats.goodDeedDetails.push(detail);
   }
+  activeDeedRecordedListener?.(t, 'good');
 }
 
 export function recordBadDeedCommitted(t: TributeState, detail?: string): number {
   t.stats.badDeedsCommitted = (t.stats.badDeedsCommitted ?? 0) + 1;
   if (!t.stats.badDeedDetails) t.stats.badDeedDetails = [];
+  let idx = -1;
   if (detail) {
     t.stats.badDeedDetails.push(detail);
-    return t.stats.badDeedDetails.length - 1;
+    idx = t.stats.badDeedDetails.length - 1;
   }
-  return -1;
+  activeDeedRecordedListener?.(t, 'bad');
+  return idx;
 }
 
 /**
