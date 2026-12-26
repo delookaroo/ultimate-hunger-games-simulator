@@ -297,6 +297,65 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
         : 'no_victor'
       : undefined);
 
+  const matrixOutcome =
+    page.matrixArenaOutcome ??
+    (page.arenaThemeId === 'matrix_construct'
+      ? victors.ids.length === 2
+        ? 'two_victors'
+        : victors.ids.length === 1
+        ? 'one_victor'
+        : 'no_victor'
+      : undefined);
+
+  const duneOutcome =
+    page.duneArenaOutcome ??
+    (page.arenaThemeId === 'dune_arrakis'
+      ? victors.ids.length === 2
+        ? 'two_victors'
+        : victors.ids.length === 1
+        ? 'one_victor'
+        : 'no_victor'
+      : undefined);
+
+  const fallbackThemeResultBannerKey = (() => {
+    if (page.themeResultBannerKey) return page.themeResultBannerKey;
+    const tid = page.arenaThemeId;
+    const vc = victors.ids.length;
+    if (tid === 'lotr_mordor') {
+      if (vc === 0) return 'mordor_res_no_victor';
+      if (vc === 2) return 'mordor_res_two_victors';
+      return 'mordor_res_ring_destroyed';
+    }
+    if (tid === 'mortal_kombat_outworld') {
+      return vc === 0 ? 'mk_res_no_victor' : vc === 2 ? 'mk_res_co_champions' : 'mk_res_champion';
+    }
+    if (tid === 'halo_ring') {
+      return vc === 0 ? 'halo_res_no_victor' : vc === 2 ? 'halo_res_fireteam_victors' : 'halo_res_spartan_victor';
+    }
+    if (tid === 'star_trek_enterprise') {
+      return vc === 0 ? 'trek_res_no_victor' : vc === 2 ? 'trek_res_starfleet_duo' : 'trek_res_starfleet_solo';
+    }
+    if (tid === 'star_wars_tatooine') {
+      return vc === 0 ? 'sw_res_no_victor' : 'sw_res_outlaw';
+    }
+    if (tid === 'springfield') {
+      return vc === 0 ? 'simpsons_res_no_victor' : 'simpsons_res_champion';
+    }
+    if (tid === 'mad_max') {
+      return vc === 0 ? 'madmax_res_no_victor' : 'madmax_res_road_warrior';
+    }
+    if (tid === 'monster_tamer') {
+      return vc === 0 ? 'tamer_res_no_victor' : 'tamer_res_hall_of_fame';
+    }
+    if (tid === 'shreks_swamp') {
+      return vc === 0 ? 'shrek_res_duloc_takeover' : 'shrek_res_swamp_reclaimed';
+    }
+    if (tid === 'fallout_wasteland') {
+      return vc === 0 ? 'fallout_res_no_victor' : vc === 2 ? 'fallout_res_co_victors' : 'fallout_res_vault_victor';
+    }
+    return undefined;
+  })();
+
   const victorHeadline = page.blackLanternCorpsVictory
     ? 'Black Lantern Corps Victory'
     : arcticOutcome === 'thing_victory'
@@ -307,6 +366,26 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     ? `Sole Human Victor Extracted: ${victors.names[0]}`
     : arcticOutcome === 'no_victor'
     ? 'No Victor — Outpost 31 Lost to the Ice'
+    : matrixOutcome === 'smith_victory'
+    ? `Agent Smith Claims the Matrix: ${victors.names.join(' & ')}`
+    : matrixOutcome === 'the_one_victory'
+    ? `The One Ascends: ${victors.names.join(' & ')}`
+    : matrixOutcome === 'two_victors'
+    ? `Unplugged Co-Victors: ${victors.names.join(' & ')}`
+    : matrixOutcome === 'one_victor'
+    ? `Unplugged Victor: ${victors.names[0]}`
+    : matrixOutcome === 'no_victor'
+    ? 'No Victor — The Machines Harvest the Grid'
+    : duneOutcome === 'lisan_al_gaib'
+    ? `Lisan al-Gaib Ascends: ${victors.names.join(' & ')}`
+    : duneOutcome === 'two_victors'
+    ? `Dual Sietch Survivors: ${victors.names.join(' & ')}`
+    : duneOutcome === 'one_victor'
+    ? `Sole Fremen Survivor: ${victors.names[0]}`
+    : duneOutcome === 'no_victor'
+    ? 'No Victor — Shai-Hulud Claims Arrakis'
+    : page.themeResultHeadline
+    ? page.themeResultHeadline
     : victors.ids.length === 2
     ? `Co-Victors: ${victors.names.join(' & ')}`
     : victors.ids.length === 1
@@ -323,7 +402,26 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     ? 'arctic_res_one_victor'
     : arcticOutcome === 'no_victor'
     ? 'arctic_res_no_victor'
-    : page.godzillaResultBannerKey ??
+    : matrixOutcome === 'smith_victory'
+    ? 'matrix_res_smith_victory'
+    : matrixOutcome === 'the_one_victory'
+    ? 'matrix_res_the_one_victory'
+    : matrixOutcome === 'two_victors'
+    ? 'matrix_res_two_victors'
+    : matrixOutcome === 'one_victor'
+    ? 'matrix_res_one_victor'
+    : matrixOutcome === 'no_victor'
+    ? 'matrix_res_no_victor'
+    : duneOutcome === 'lisan_al_gaib'
+    ? 'dune_res_lisan_al_gaib'
+    : duneOutcome === 'two_victors'
+    ? 'dune_res_two_victors'
+    : duneOutcome === 'one_victor'
+    ? 'dune_res_one_victor'
+    : duneOutcome === 'no_victor'
+    ? 'dune_res_no_victor'
+    : fallbackThemeResultBannerKey ??
+      page.godzillaResultBannerKey ??
       (victors.ids.length === 1
         ? 'victor_one'
         : victors.ids.length === 2

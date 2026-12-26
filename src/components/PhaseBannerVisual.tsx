@@ -103,6 +103,12 @@ import {
   hasSpecialOrClassicVector,
 } from './banners/SpecialAndClassicVectorBanners';
 import { REALISTIC_BIOME_BANNER_MAP } from './banners/realisticBiomeBannerRegistry';
+import {
+  THEME_RESULT_BANNER_KEYS,
+  ThemeResultBannerKey,
+  ThemeResultVectorBanner,
+  isThemeResultBannerKey,
+} from './banners/themeResultVectorBanners';
 
 interface PhaseBannerVisualProps {
   page: SimulationPage;
@@ -124,6 +130,16 @@ type BannerKind =
   | 'arctic_res_no_victor'
   | 'arctic_res_one_victor'
   | 'arctic_res_two_victors'
+  | 'matrix_res_smith_victory'
+  | 'matrix_res_the_one_victory'
+  | 'matrix_res_one_victor'
+  | 'matrix_res_two_victors'
+  | 'matrix_res_no_victor'
+  | 'dune_res_lisan_al_gaib'
+  | 'dune_res_one_victor'
+  | 'dune_res_two_victors'
+  | 'dune_res_no_victor'
+  | ThemeResultBannerKey
   | 'cornucopia_day'
   | 'cornucopia_night'
   | 'forest_day'
@@ -210,6 +226,16 @@ const DIRECT_BANNER_KEYS: ReadonlySet<string> = new Set<string>([
   'arctic_res_no_victor',
   'arctic_res_one_victor',
   'arctic_res_two_victors',
+  'matrix_res_smith_victory',
+  'matrix_res_the_one_victory',
+  'matrix_res_one_victor',
+  'matrix_res_two_victors',
+  'matrix_res_no_victor',
+  'dune_res_lisan_al_gaib',
+  'dune_res_one_victor',
+  'dune_res_two_victors',
+  'dune_res_no_victor',
+  ...THEME_RESULT_BANNER_KEYS,
   'fire_storm',
   'monkey_mutts',
   'acidic_fog',
@@ -275,6 +301,12 @@ function resolveBannerKind(page: SimulationPage): BannerKind {
   if (page.kind === 'training') return 'training';
   if (page.activeWeather?.isBloodMoon && page.kind === 'night') return 'blood_moon';
   if (page.kind === 'fallen') return 'fallen';
+  if (
+    page.bannerOverrideKey &&
+    (DIRECT_BANNER_KEYS.has(page.bannerOverrideKey) || isMegaBiomeBannerKey(page.bannerOverrideKey))
+  ) {
+    return page.bannerOverrideKey as BannerKind;
+  }
 
   const theme = getArenaTheme(page.arenaThemeId);
   const eventKey = (page.activeWeather?.hazardEventId ?? '').toLowerCase();
@@ -294,7 +326,17 @@ function resolveBannerKind(page: SimulationPage): BannerKind {
     eventKey === 'arctic_res_thing_victory' ||
     eventKey === 'arctic_res_no_victor' ||
     eventKey === 'arctic_res_one_victor' ||
-    eventKey === 'arctic_res_two_victors'
+    eventKey === 'arctic_res_two_victors' ||
+    eventKey === 'matrix_res_smith_victory' ||
+    eventKey === 'matrix_res_the_one_victory' ||
+    eventKey === 'matrix_res_one_victor' ||
+    eventKey === 'matrix_res_two_victors' ||
+    eventKey === 'matrix_res_no_victor' ||
+    eventKey === 'dune_res_lisan_al_gaib' ||
+    eventKey === 'dune_res_one_victor' ||
+    eventKey === 'dune_res_two_victors' ||
+    eventKey === 'dune_res_no_victor' ||
+    (eventKey && isThemeResultBannerKey(eventKey))
   ) {
     return eventKey as BannerKind;
   }
@@ -1018,6 +1060,185 @@ function renderBannerGraphic(
           ))}
         </svg>
       );
+    case 'matrix_res_smith_victory':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <rect width="1200" height="420" fill="#020C06" />
+          {[120, 240, 360, 480, 600, 720, 840, 960, 1080].map((x) => (
+            <g key={x} transform={`translate(${x}, 270)`}>
+              <line x1="0" y1="-250" x2="0" y2="150" stroke="#22C55E" strokeOpacity="0.16" strokeWidth="2" strokeDasharray="8 6" />
+              <circle cx="0" cy="-42" r="14" fill="#0A1410" stroke="#4ADE80" strokeWidth="1.5" />
+              <rect x="-12" y="-46" width="24" height="6" rx="2" fill="#020604" stroke="#86EFAC" strokeWidth="1" />
+              <path d="M-24,-22 L24,-22 L32,120 L-32,120 Z" fill="#070D0A" stroke="#22C55E" strokeOpacity="0.45" strokeWidth="1.5" />
+              <polygon points="0,-22 -4,14 0,24 4,14" fill="#16A34A" />
+            </g>
+          ))}
+        </svg>
+      );
+    case 'matrix_res_the_one_victory':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <radialGradient id="mtxOneGlow" cx="50%" cy="46%" r="48%">
+              <stop offset="0%" stopColor="#86EFAC" stopOpacity="0.6" />
+              <stop offset="50%" stopColor="#16A34A" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#020A05" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="1200" height="420" fill="#020A05" />
+          <rect width="1200" height="420" fill="url(#mtxOneGlow)" />
+          {[90, 210, 340, 470, 730, 860, 990, 1110].map((x, i) => (
+            <line key={x} x1={x} y1="0" x2={x} y2="420" stroke="#4ADE80" strokeOpacity={0.18 + (i % 3) * 0.1} strokeWidth="2" strokeDasharray="10 8" />
+          ))}
+          <circle cx="600" cy="192" r="95" fill="none" stroke="#86EFAC" strokeOpacity="0.4" strokeWidth="2" />
+          <g transform="translate(600,192)">
+            <circle cx="0" cy="-42" r="14" fill="#041209" stroke="#BBF7D0" strokeWidth="2" />
+            <path d="M-22,-22 L22,-22 L38,68 L-38,68 Z" fill="#041209" stroke="#4ADE80" strokeWidth="2" />
+            {[-145, -110, -82, 82, 110, 145].map((bx, i) => (
+              <g key={bx} transform={`translate(${bx}, ${(i % 3) * 26 - 26})`}>
+                <circle r="13" fill="none" stroke="#BBF7D0" strokeOpacity="0.45" strokeWidth="1.5" />
+                <ellipse rx="5" ry="2.5" fill="#E2E8F0" />
+              </g>
+            ))}
+          </g>
+        </svg>
+      );
+    case 'matrix_res_one_victor':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <rect width="1200" height="420" fill="#03110A" />
+          <rect x="0" y="290" width="1200" height="130" fill="#061910" />
+          <rect x="440" y="90" width="110" height="215" fill="#072818" stroke="#4ADE80" strokeWidth="3" />
+          <rect x="458" y="108" width="74" height="145" fill="#16A34A" fillOpacity="0.3" />
+          <g transform="translate(635,235)">
+            <circle cx="0" cy="-42" r="15" fill="#040D08" stroke="#86EFAC" strokeWidth="2" />
+            <path d="M-24,-22 L24,-22 L36,75 L-36,75 Z" fill="#040D08" stroke="#4ADE80" strokeWidth="2" />
+          </g>
+        </svg>
+      );
+    case 'matrix_res_two_victors':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <rect width="1200" height="420" fill="#03100A" />
+          <polygon points="220,310 980,310 1120,420 80,420" fill="#0B1F16" stroke="#22C55E" strokeOpacity="0.45" strokeWidth="2" />
+          <ellipse cx="600" cy="360" rx="190" ry="30" fill="none" stroke="#86EFAC" strokeOpacity="0.4" strokeWidth="3" />
+          {[525, 675].map((x) => (
+            <g key={x} transform={`translate(${x},242)`}>
+              <circle cx="0" cy="-42" r="14" fill="#040D08" stroke="#86EFAC" strokeWidth="2" />
+              <path d="M-22,-22 L22,-22 L32,76 L-32,76 Z" fill="#040D08" stroke="#4ADE80" strokeWidth="2" />
+            </g>
+          ))}
+        </svg>
+      );
+    case 'matrix_res_no_victor':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <rect width="1200" height="420" fill="#09040C" />
+          <rect x="0" y="310" width="1200" height="110" fill="#14070B" />
+          {[260, 480, 720, 940].map((x, idx) => (
+            <g key={x} transform={`translate(${x}, ${145 + (idx % 2) * 35})`}>
+              <ellipse cx="0" cy="0" rx="34" ry="22" fill="#1E1B24" stroke="#F87171" strokeWidth="2" />
+              <circle cx="-10" cy="-2" r="4" fill="#EF4444" />
+              <circle cx="0" cy="-5" r="5" fill="#FCA5A5" />
+              <circle cx="10" cy="-2" r="4" fill="#EF4444" />
+              <path d="M-24,14 C-45,55 -55,90 -40,128 M-8,18 C-16,65 -14,98 -24,136 M8,18 C16,65 14,98 24,136 M24,14 C45,55 55,90 40,128" stroke="#94A3B8" strokeWidth="3" fill="none" />
+            </g>
+          ))}
+        </svg>
+      );
+    case 'dune_res_lisan_al_gaib':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="duneLisanSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1B0E07" />
+              <stop offset="52%" stopColor="#92400E" />
+              <stop offset="100%" stopColor="#F59E0B" />
+            </linearGradient>
+            <radialGradient id="duneBlueHalo" cx="50%" cy="44%" r="36%">
+              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.58" />
+              <stop offset="55%" stopColor="#0284C7" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#1B0E07" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#duneLisanSky)" />
+          <circle cx="600" cy="175" r="115" fill="#FDE68A" fillOpacity="0.22" />
+          <circle cx="600" cy="175" r="78" fill="#FEF3C7" fillOpacity="0.35" />
+          <rect width="1200" height="420" fill="url(#duneBlueHalo)" />
+          <path d="M0,305 Q290,235 600,295 T1200,285 L1200,420 L0,420 Z" fill="#78350F" />
+          <path d="M0,340 Q360,295 660,338 T1200,330 L1200,420 L0,420 Z" fill="#451A03" />
+          <g transform="translate(600,248)">
+            <circle cx="0" cy="-42" r="14" fill="#1C1917" stroke="#38BDF8" strokeWidth="2" />
+            <circle cx="-4.5" cy="-43" r="2.2" fill="#38BDF8" />
+            <circle cx="4.5" cy="-43" r="2.2" fill="#38BDF8" />
+            <path d="M-24,-22 L24,-22 L42,84 L-42,84 Z" fill="#1C1917" stroke="#F59E0B" strokeWidth="2" />
+            <path d="M22,-16 L68,-54" stroke="#E0F2FE" strokeWidth="3.5" strokeLinecap="round" />
+          </g>
+        </svg>
+      );
+    case 'dune_res_one_victor':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="duneSoloSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#261209" />
+              <stop offset="60%" stopColor="#B45309" />
+              <stop offset="100%" stopColor="#FBBF24" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#duneSoloSky)" />
+          <circle cx="880" cy="128" r="68" fill="#FEF3C7" fillOpacity="0.65" />
+          <path d="M0,295 Q320,245 640,290 T1200,275 L1200,420 L0,420 Z" fill="#7C2D12" />
+          <path d="M0,340 Q420,285 780,345 T1200,320 L1200,420 L0,420 Z" fill="#431407" />
+          <g transform="translate(560,255)">
+            <circle cx="0" cy="-40" r="13" fill="#1C1917" stroke="#FDE68A" strokeWidth="1.5" />
+            <circle cx="-4" cy="-41" r="1.8" fill="#38BDF8" />
+            <circle cx="4" cy="-41" r="1.8" fill="#38BDF8" />
+            <path d="M-20,-22 L20,-22 L34,78 L-34,78 Z" fill="#1C1917" stroke="#D97706" strokeWidth="1.5" />
+          </g>
+        </svg>
+      );
+    case 'dune_res_two_victors':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="duneDualSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1E100A" />
+              <stop offset="58%" stopColor="#9A3412" />
+              <stop offset="100%" stopColor="#F59E0B" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#duneDualSky)" />
+          <circle cx="600" cy="140" r="76" fill="#FDE68A" fillOpacity="0.52" />
+          <path d="M0,288 L220,220 L380,290 L820,290 L980,218 L1200,288 L1200,420 L0,420 Z" fill="#5C240E" />
+          <path d="M0,335 Q360,295 600,332 T1200,326 L1200,420 L0,420 Z" fill="#3B1508" />
+          {[525, 675].map((x) => (
+            <g key={x} transform={`translate(${x},255)`}>
+              <circle cx="0" cy="-40" r="13" fill="#1C1917" stroke="#38BDF8" strokeWidth="1.5" />
+              <path d="M-20,-22 L20,-22 L30,74 L-30,74 Z" fill="#1C1917" stroke="#F59E0B" strokeWidth="1.5" />
+            </g>
+          ))}
+        </svg>
+      );
+    case 'dune_res_no_victor':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="duneWormSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#180A05" />
+              <stop offset="55%" stopColor="#7C2D12" />
+              <stop offset="100%" stopColor="#D97706" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#duneWormSky)" />
+          <path d="M0,300 Q300,260 600,305 T1200,290 L1200,420 L0,420 Z" fill="#5C240E" />
+          <g transform="translate(600,225)">
+            <ellipse cx="0" cy="18" rx="145" ry="135" fill="#291208" stroke="#D97706" strokeWidth="5" />
+            <ellipse cx="0" cy="18" rx="108" ry="102" fill="#140704" stroke="#F59E0B" strokeWidth="3" strokeDasharray="10 8" />
+            <ellipse cx="0" cy="18" rx="68" ry="64" fill="#0A0302" stroke="#FDE68A" strokeWidth="2.5" strokeDasharray="6 7" />
+          </g>
+        </svg>
+      );
     default: {
       if (bannerStyle === 'realistic') {
         const realisticEntry = REALISTIC_BIOME_BANNER_MAP[kind];
@@ -1026,6 +1247,9 @@ function renderBannerGraphic(
             ? withNightVeil(realisticEntry.src, realisticEntry.nightVeilClass)
             : <PhotoBanner src={realisticEntry.src} alt={alt} />;
         }
+      }
+      if (isThemeResultBannerKey(kind)) {
+        return <ThemeResultVectorBanner kind={kind} alt={alt} />;
       }
       if (isMegaBiomeBannerKey(kind)) {
         return <MegaBiomeBannerVisual kind={kind} isNight={isNight} bannerStyle={bannerStyle} />;

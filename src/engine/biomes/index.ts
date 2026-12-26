@@ -106,4 +106,30 @@ if (gzConfig) {
   }
 }
 
+// Register the 5th extra Real-World Zion Docklands banner for The Matrix: Simulated City
+const matrixConfig = MEGA_BANNER_CONFIGS['matrix_construct'];
+if (matrixConfig) {
+  const zionScene: MegaBannerSceneSpec = {
+    key: 'mb_matrix_construct_zion_real_world',
+    label: 'The Real World: Zion Docklands',
+    category: 'location',
+    motif: 'hub_citadel',
+    skyTop: '#070A10',
+    skyMid: '#131D2B',
+    skyBot: '#29221A',
+    accent: '#38BDF8',
+    accent2: '#F59E0B',
+    ground: '#0B0F17',
+    seed: 1999,
+  };
+  matrixConfig.scenes[zionScene.key] = zionScene;
+  MEGA_BANNER_SCENES[zionScene.key] = {
+    biomeId: 'matrix_construct',
+    biomeName: matrixConfig.biomeName,
+    backdrop: matrixConfig.backdrop,
+    scene: zionScene,
+  };
+  MEGA_BIOME_BANNER_KEYS.push(zionScene.key);
+}
+
 export const MEGA_BIOME_BANNER_KEY_SET = new Set<string>(MEGA_BIOME_BANNER_KEYS);

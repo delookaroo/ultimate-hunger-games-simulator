@@ -1138,6 +1138,111 @@ function getBiomeCompanionTemplate(
       biomeNames: ['Bi-Han', 'Saibot', 'Cinderwing', 'Ash-Beak', 'Noob', 'Raven-Pit'],
     };
   }
+  if (id === 'matrix_construct') {
+    const r = Math.random();
+    if (r < 0.30) {
+      return {
+        species: 'déjà vu black cat',
+        needsFood: false,
+        baseCombatScore: 3,
+        huntingBonus: 0.32,
+        attackStyle: 'claw',
+        biomeNames: ['Déjà Vu', 'Glitch', 'Sati-Cat', 'Oracle’s Stray', 'Double-Take'],
+      };
+    }
+    if (r < 0.58) {
+      return {
+        species: 'white-rabbit glitch-guide',
+        needsFood: false,
+        baseCombatScore: 2,
+        huntingBonus: 0.36,
+        attackStyle: 'bite',
+        biomeNames: ['White Rabbit', 'Follow-Me', 'Switch-Bit', 'Trace-01', 'Knock-Knock'],
+      };
+    }
+    if (r < 0.82) {
+      return {
+        species: 'Exile program hound',
+        needsFood: false,
+        baseCombatScore: 5,
+        huntingBonus: 0.28,
+        attackStyle: 'bite',
+        biomeNames: ['Seraph-Hound', 'Merovingian Mastiff', 'Château Fang', 'Bouncer', 'Phantom-Cur'],
+      };
+    }
+    return {
+      species: 'rooftop code-raven',
+      needsFood: false,
+      baseCombatScore: 4,
+      huntingBonus: 0.30,
+      attackStyle: 'swoop',
+      biomeNames: ['Morpheus-Wing', 'Zero-One', 'Watch-Code', 'Neo-Crow', 'Hardline-Jay'],
+    };
+  }
+  if (id === 'dune_arrakis') {
+    const r = Math.random();
+    if (r < 0.36) {
+      return {
+        species: 'Muad’Dib kangaroo mouse',
+        needsFood: false,
+        baseCombatScore: 2,
+        huntingBonus: 0.36,
+        attackStyle: 'bite',
+        biomeNames: ['Muad’Dib', 'Usul', 'Little Maker', 'Dune-Shadow', 'Sietch-Hopper'],
+      };
+    }
+    if (r < 0.70) {
+      return {
+        species: 'Arrakeen hunting falcon',
+        needsFood: true,
+        baseCombatScore: 4,
+        huntingBonus: 0.34,
+        attackStyle: 'swoop',
+        biomeNames: ['Caladan', 'Wind-Rider', 'Kynes-Eye', 'Sietch-Wing', 'Gurney-Talon'],
+      };
+    }
+    return {
+      species: 'Sietch desert watch-hound',
+      needsFood: true,
+      baseCombatScore: 5,
+      huntingBonus: 0.28,
+      attackStyle: 'bite',
+      biomeNames: ['Fedaykin', 'Stilgar-Fang', 'Erg-Hound', 'Tabr-Guard', 'Chani-Watch'],
+    };
+  }
+  if (id === 'fallout_wasteland') {
+    const r = Math.random();
+    if (r < 0.42) {
+      return {
+        species: 'battle-scarred wasteland German Shepherd',
+        needsFood: true,
+        baseCombatScore: 5,
+        huntingBonus: 0.36,
+        attackStyle: 'bite',
+        biomeNames: ['Dogmeat', 'Rex', 'Cheyenne', 'Vault-Hound', 'Red Rocket'],
+      };
+    }
+    if (r < 0.72) {
+      return {
+        species: 'repaired Enclave Reconnaissance Eyebot',
+        needsFood: false,
+        isMechanical: true,
+        baseCombatScore: 4,
+        huntingBonus: 0.34,
+        attackStyle: 'laser',
+        biomeNames: ['ED-E', 'ED-E Mk.II', 'Eyebot-7', 'Sputnik-101', 'Pip-Drone'],
+      };
+    }
+    return {
+      species: 'pre-war Mister Handy / Gutsy hover-robot',
+      needsFood: false,
+      isMechanical: true,
+      baseCombatScore: 5,
+      huntingBonus: 0.28,
+      attackStyle: 'shock',
+      biomeNames: ['Codsworth', 'Mister Gutsy', 'Sergeant RL-3', 'Curie-Bot', 'Wadsworth'],
+    };
+  }
   if (id === 'springfield') {
     const r = Math.random();
     if (r < 0.24) {
@@ -2866,7 +2971,9 @@ export function runDynamicDramaPhaseEvents(
 ): void {
   if (state.gameOver) return;
   const living = () =>
-    state.tributeOrder.map((id) => state.tributes[id]).filter((t) => t && t.alive);
+    state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter((t) => t && t.alive && !t.biomeState?.matrixInZion);
   if (living().length <= 1) return;
 
   const theme = getArenaTheme(state.config.arenaThemeId);

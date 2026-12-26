@@ -528,7 +528,7 @@ import fairgroundFinClownAutomataImg from '../../assets/images/fairground_fin_cl
 import fairgroundFinMurderCrowsImg from '../../assets/images/fairground_fin_murder_crows_1798217839091.jpg';
 import fairgroundFinHeadlessRidersImg from '../../assets/images/fairground_fin_headless_riders_1798218938685.jpg';
 
-// Biome #36: Rose-Thorn Château & Hedge Labyrinth (11 / 14 — Locations 4/4, Events 6/6, Finals 1/4)
+// Biome #36: Rose-Thorn Château & Hedge Labyrinth (14 / 14 — Locations 4/4, Events 6/6, Finals 4/4 — COMPLETE)
 import roseChateauBallroomImg from '../../assets/images/rose_chateau_ballroom_1798218941386.jpg';
 import roseChateauLabyrinthImg from '../../assets/images/rose_chateau_labyrinth_1798218942006.jpg';
 import roseChateauCourtyardImg from '../../assets/images/rose_chateau_courtyard_1798218940839.jpg';
@@ -540,6 +540,62 @@ import roseChateauEvMasqueradeFireworksImg from '../../assets/images/rose_chatea
 import roseChateauEvFountainDelugeImg from '../../assets/images/rose_chateau_fountain_deluge_1798220061451.jpg';
 import roseChateauEvSwanFrenzyImg from '../../assets/images/rose_chateau_swan_frenzy_1798220061789.jpg';
 import roseChateauFinThornCrownImg from '../../assets/images/rose_chateau_fin_thorn_crown_1798220061408.jpg';
+import roseChateauFinCrimsonDovesImg from '../../assets/images/rose_chateau_fin_doves_1798220902380.jpg';
+import roseChateauFinMarbleStatuesImg from '../../assets/images/rose_chateau_fin_statues_1798220901951.jpg';
+import roseChateauFinPerfumeTideImg from '../../assets/images/rose_chateau_fin_perfume_1798220903110.jpg';
+
+// Biome #37: Emerald Leprechaun Isles (3 / 14 — Locations 3/4, Events 0/6, Finals 0/4 — paused for Matrix batch)
+import leprechaunCauldronImg from '../../assets/images/leprechaun_isles_cauldron_1798220904316.jpg';
+import leprechaunGlenImg from '../../assets/images/leprechaun_isles_glen_1798220906330.jpg';
+import leprechaunCliffsImg from '../../assets/images/leprechaun_isles_cliffs_1798220905362.jpg';
+
+// Biome #38 (Priority Batch): The Matrix: Simulated City & Real-World Zion (18 / 20 — Locations 4/4, Zion 1/1, Events 6/6, Finals 2/4, Results 5/5)
+import matrixZionDocklandsImg from '../../assets/images/matrix_zion_docklands_1798222372557.jpg';
+import matrixResSmithVictoryImg from '../../assets/images/matrix_res_smith_victory_1798222370362.jpg';
+import matrixResTheOneVictoryImg from '../../assets/images/matrix_res_the_one_victory_1798222369550.jpg';
+import matrixResOneVictorImg from '../../assets/images/matrix_res_one_victor_1798222371105.jpg';
+import matrixResTwoVictorsImg from '../../assets/images/matrix_res_two_victors_1798222373855.jpg';
+import matrixResNoVictorImg from '../../assets/images/matrix_res_no_victor_1798222372714.jpg';
+import matrixConstructArmoryImg from '../../assets/images/matrix_construct_armory_1798223956030.jpg';
+import matrixMegacityAlleysImg from '../../assets/images/matrix_megacity_alleys_1798223956699.jpg';
+import matrixHelipadRooftopsImg from '../../assets/images/matrix_helipad_rooftops_1798223956944.jpg';
+import matrixSubwayStationImg from '../../assets/images/matrix_subway_station_1798223958432.jpg';
+import matrixEvAgentTakeoverImg from '../../assets/images/matrix_ev_agent_takeover_1798223961434.jpg';
+import matrixEvBrickRewriteImg from '../../assets/images/matrix_ev_brick_rewrite_1798223961673.jpg';
+import matrixEvChopperBarrageImg from '../../assets/images/matrix_ev_chopper_barrage_1798224906336.jpg';
+import matrixEvCodeCascadeImg from '../../assets/images/matrix_ev_code_cascade_1798224906890.jpg';
+import matrixEvPhantomTrainImg from '../../assets/images/matrix_ev_phantom_train_1798224907548.jpg';
+import matrixEvThirdRailFloodImg from '../../assets/images/matrix_ev_third_rail_flood_1798224910572.jpg';
+import matrixFinSmithVirusImg from '../../assets/images/matrix_fin_smith_virus_1798224910016.jpg';
+import matrixFinSystemRebootImg from '../../assets/images/matrix_fin_system_reboot_1798224908991.jpg';
+import matrixFinExileSwarmImg from '../../assets/images/matrix_fin_exile_swarm_1798226871775.jpg';
+import matrixFinCodeDelugeImg from '../../assets/images/matrix_fin_code_deluge_1798226870505.jpg';
+
+// Dune: Arrakis Deep Desert — Unique Results Banners (4/4 COMPLETE)
+import duneResLisanAlGaibImg from '../../assets/images/dune_res_lisan_al_gaib_1798226872554.jpg';
+import duneResOneVictorImg from '../../assets/images/dune_res_one_victor_1798226873877.jpg';
+import duneResTwoVictorsImg from '../../assets/images/dune_res_two_victors_1798226873154.jpg';
+import duneResNoVictorImg from '../../assets/images/dune_res_no_victor_1798226873542.jpg';
+
+// Lord of the Rings: Mordor & Mount Doom — Unique Results Banners (4/4 COMPLETE)
+import mordorResRingDestroyedImg from '../../assets/images/mordor_res_ring_destroyed_1798228620642.jpg';
+import mordorResRingwraithImg from '../../assets/images/mordor_res_ringwraith_1798228621590.jpg';
+import mordorResTwoVictorsImg from '../../assets/images/mordor_res_two_victors_1798228622736.jpg';
+import mordorResNoVictorImg from '../../assets/images/mordor_res_no_victor_1798228623291.jpg';
+
+// Mortal Kombat: Outworld Tournament — Unique Results Banners (3/3 COMPLETE)
+import mkResChampionImg from '../../assets/images/mk_res_champion_1798228624062.jpg';
+import mkResCoChampionsImg from '../../assets/images/mk_res_co_champions_1798228624914.jpg';
+import mkResNoVictorImg from '../../assets/images/mk_res_no_victor_1798266586787.jpg';
+
+// Halo: Installation 04 — Unique Results Banners (3/3 COMPLETE)
+import haloResSpartanVictorImg from '../../assets/images/halo_res_spartan_victor_1798266588146.jpg';
+import haloResFireteamVictorsImg from '../../assets/images/halo_res_fireteam_victors_1798266586474.jpg';
+import haloResNoVictorImg from '../../assets/images/halo_res_no_victor_1798266590085.jpg';
+
+// Star Trek: USS Enterprise — Unique Results Banners (2/4)
+import trekResBorgVictoryImg from '../../assets/images/trek_res_borg_victory_1798266590270.jpg';
+import trekResStarfleetSoloImg from '../../assets/images/trek_res_starfleet_solo_1798266589051.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -1076,7 +1132,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_cursed_fairground_fin_murder_crows: { src: fairgroundFinMurderCrowsImg },
   mb_cursed_fairground_fin_headless_riders: { src: fairgroundFinHeadlessRidersImg },
 
-  // Rose-Thorn Château & Hedge Labyrinth — Locations (4/4), Events (6/6), Finals (1/4)
+  // Rose-Thorn Château & Hedge Labyrinth — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE
   mb_rose_chateau_ballroom: { src: roseChateauBallroomImg, nightVeilClass: 'bg-[#160712]/48' },
   mb_rose_chateau_labyrinth: { src: roseChateauLabyrinthImg, nightVeilClass: 'bg-[#160712]/52' },
   mb_rose_chateau_courtyard: { src: roseChateauCourtyardImg, nightVeilClass: 'bg-[#160712]/50' },
@@ -1088,4 +1144,60 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_rose_chateau_ev_fountain_deluge: { src: roseChateauEvFountainDelugeImg },
   mb_rose_chateau_ev_swan_frenzy: { src: roseChateauEvSwanFrenzyImg },
   mb_rose_chateau_fin_thorn_crown: { src: roseChateauFinThornCrownImg },
+  mb_rose_chateau_fin_crimson_doves: { src: roseChateauFinCrimsonDovesImg },
+  mb_rose_chateau_fin_marble_statues: { src: roseChateauFinMarbleStatuesImg },
+  mb_rose_chateau_fin_perfume_tide: { src: roseChateauFinPerfumeTideImg },
+
+  // Emerald Leprechaun Isles — Locations (3/4), Events (0/6), Finals (0/4)
+  mb_leprechaun_isles_cauldron: { src: leprechaunCauldronImg, nightVeilClass: 'bg-[#061812]/48' },
+  mb_leprechaun_isles_glen: { src: leprechaunGlenImg, nightVeilClass: 'bg-[#051810]/52' },
+  mb_leprechaun_isles_cliffs: { src: leprechaunCliffsImg, nightVeilClass: 'bg-[#051418]/50' },
+
+  // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
+  mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },
+  mb_matrix_construct_megacity_alleys: { src: matrixMegacityAlleysImg, nightVeilClass: 'bg-[#020E07]/45' },
+  mb_matrix_construct_rooftops: { src: matrixHelipadRooftopsImg, nightVeilClass: 'bg-[#020E07]/45' },
+  mb_matrix_construct_subway_station: { src: matrixSubwayStationImg, nightVeilClass: 'bg-[#020E07]/42' },
+  mb_matrix_construct_zion_real_world: { src: matrixZionDocklandsImg, nightVeilClass: 'bg-[#060C14]/35' },
+  mb_matrix_construct_ev_agent_takeover: { src: matrixEvAgentTakeoverImg },
+  mb_matrix_construct_ev_brick_rewrite: { src: matrixEvBrickRewriteImg },
+  mb_matrix_construct_ev_chopper_barrage: { src: matrixEvChopperBarrageImg },
+  mb_matrix_construct_ev_code_cascade: { src: matrixEvCodeCascadeImg },
+  mb_matrix_construct_ev_phantom_train: { src: matrixEvPhantomTrainImg },
+  mb_matrix_construct_ev_third_rail_flood: { src: matrixEvThirdRailFloodImg },
+  mb_matrix_construct_fin_smith_virus: { src: matrixFinSmithVirusImg },
+  mb_matrix_construct_fin_system_reboot: { src: matrixFinSystemRebootImg },
+  mb_matrix_construct_fin_exile_swarm: { src: matrixFinExileSwarmImg },
+  mb_matrix_construct_fin_code_deluge: { src: matrixFinCodeDelugeImg },
+  matrix_res_smith_victory: { src: matrixResSmithVictoryImg },
+  matrix_res_the_one_victory: { src: matrixResTheOneVictoryImg },
+  matrix_res_one_victor: { src: matrixResOneVictorImg },
+  matrix_res_two_victors: { src: matrixResTwoVictorsImg },
+  matrix_res_no_victor: { src: matrixResNoVictorImg },
+
+  // Dune: Arrakis Deep Desert — Unique Results Banners (4/4 COMPLETE)
+  dune_res_lisan_al_gaib: { src: duneResLisanAlGaibImg },
+  dune_res_one_victor: { src: duneResOneVictorImg },
+  dune_res_two_victors: { src: duneResTwoVictorsImg },
+  dune_res_no_victor: { src: duneResNoVictorImg },
+
+  // Lord of the Rings: Mordor & Mount Doom — Unique Results Banners (4/4 COMPLETE)
+  mordor_res_ring_destroyed: { src: mordorResRingDestroyedImg },
+  mordor_res_ringwraith: { src: mordorResRingwraithImg },
+  mordor_res_two_victors: { src: mordorResTwoVictorsImg },
+  mordor_res_no_victor: { src: mordorResNoVictorImg },
+
+  // Mortal Kombat: Outworld Tournament — Unique Results Banners (3/3 COMPLETE)
+  mk_res_champion: { src: mkResChampionImg },
+  mk_res_co_champions: { src: mkResCoChampionsImg },
+  mk_res_no_victor: { src: mkResNoVictorImg },
+
+  // Halo: Installation 04 — Unique Results Banners (3/3 COMPLETE)
+  halo_res_spartan_victor: { src: haloResSpartanVictorImg },
+  halo_res_fireteam_victors: { src: haloResFireteamVictorsImg },
+  halo_res_no_victor: { src: haloResNoVictorImg },
+
+  // Star Trek: USS Enterprise — Unique Results Banners (2/4)
+  trek_res_borg_victory: { src: trekResBorgVictoryImg },
+  trek_res_starfleet_solo: { src: trekResStarfleetSoloImg },
 };

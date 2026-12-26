@@ -62,6 +62,7 @@ import {
 import { getShrekUniqueItemBadges } from './shrekSystem';
 import { getMortalKombatUniqueItemBadges } from './mortalKombatSystem';
 import { getSpringfieldUniqueItemBadges } from './springfieldSystem';
+import { getMatrixUniqueItemBadges } from './matrixSystem';
 import type { HaloEquipmentId } from './types';
 
 function escapeRegex(s: string): string {
@@ -283,12 +284,52 @@ function buildBiomeUniqueItems(
   if ((bs.wishesRemaining ?? 0) > 0) {
     items.push({ label: `Leprechaun Wishes x${bs.wishesRemaining}`, tone: 'emerald' });
   }
+  if (bs.duneIsLisanAlGaib) items.push({ label: 'Lisan al-Gaib', detail: 'Golden Path Prescience', tone: 'sky' });
+  if (bs.duneHasTheVoice && !bs.duneIsLisanAlGaib) items.push({ label: 'The Voice', detail: 'Bene Gesserit Command', tone: 'purple' });
   if (bs.hasStillsuit) items.push({ label: 'Fremen Stillsuit', tone: 'amber' });
-  if ((bs.spiceLevel ?? 0) >= 20) {
+  if (bs.duneShieldActive) items.push({ label: 'Holtzman Shield', detail: 'Deflects fast ranged · Draws worms', tone: 'sky' });
+  if (bs.duneHasMakerHooks) items.push({ label: 'Maker Hooks', detail: 'Worm Riding', tone: 'amber' });
+  if (bs.duneHasThumper) items.push({ label: 'Fremen Thumper', tone: 'amber' });
+  if (bs.duneHasStilltent) items.push({ label: 'Fremen Stilltent', tone: 'emerald' });
+  if ((bs.duneWaterRings ?? 0) > 0) items.push({ label: `Water Rings x${bs.duneWaterRings}`, tone: 'sky' });
+  if (bs.duneSpiceWithdrawal) {
+    items.push({ label: 'Spice Withdrawal', detail: 'Needs Melange', tone: 'rose' });
+  } else if ((bs.spiceLevel ?? 0) >= 20) {
     items.push({ label: 'Spice Melange', detail: `${Math.round(bs.spiceLevel ?? 0)}%`, tone: 'amber' });
   }
-  if (bs.hasPowerArmor) items.push({ label: 'T-60 Power Armor', tone: 'slate' });
-  if (bs.vatsReady) items.push({ label: 'Pip-Boy V.A.T.S.', tone: 'emerald' });
+  if (bs.hasPowerArmor) {
+    const model = bs.foPowerArmorModel ?? 'T-51b';
+    const cores = bs.foFusionCores ?? 0;
+    items.push({
+      label: `${model} Power Armor`,
+      detail: cores > 0 ? `${cores} Fusion Core${cores === 1 ? '' : 's'}` : 'Unpowered',
+      tone: cores > 0 ? 'slate' : 'rose',
+    });
+  }
+  if (bs.vatsReady && !bs.foIsFeral) {
+    items.push({ label: 'Pip-Boy V.A.T.S.', detail: `${Math.round(bs.foVatsAp ?? 0)} AP`, tone: 'emerald' });
+  }
+  if (bs.foIsFeral) {
+    items.push({ label: 'Feral Ghoul', detail: 'Hostile Frenzy', tone: 'rose' });
+  } else if (bs.isGhoulified) {
+    items.push({ label: 'Resilient Ghoul', detail: 'Rad-Immune', tone: 'emerald' });
+  } else if (bs.foRadSickness) {
+    items.push({ label: 'Rad Sickness', detail: `${Math.round(bs.rads ?? 0)}% RADs`, tone: 'rose' });
+  }
+  if (bs.foChemBuff && (bs.foChemTurns ?? 0) > 0) {
+    items.push({ label: `Chem: ${bs.foChemBuff}`, detail: `${bs.foChemTurns}t`, tone: 'amber' });
+  } else if (bs.foChemAddicted) {
+    items.push({ label: 'Chem Addiction', detail: 'Needs Addictol', tone: 'rose' });
+  }
+  if (bs.foStealthBoy) items.push({ label: 'Stealth Boy', detail: 'Optical Cloak', tone: 'sky' });
+  if ((bs.foStimpaks ?? 0) > 0) items.push({ label: `Stimpaks x${bs.foStimpaks}`, tone: 'emerald' });
+  if ((bs.foBottlecaps ?? 0) >= 10) items.push({ label: `${bs.foBottlecaps} Bottlecaps`, tone: 'amber' });
+  if ((bs.foMiniNukes ?? 0) > 0) items.push({ label: `Mini-Nukes x${bs.foMiniNukes}`, tone: 'rose' });
+  if (bs.foPerks && bs.foPerks.length > 0) {
+    for (const perk of bs.foPerks) {
+      items.push({ label: perk, detail: 'Vault-Tec Perk', tone: 'amber' });
+    }
+  }
   if ((bs.almondWaterCount ?? 0) > 0) {
     items.push({ label: `Almond Water x${bs.almondWaterCount}`, tone: 'sky' });
   }
@@ -480,6 +521,9 @@ function buildBiomeUniqueItems(
   }
   if (state.config.arenaThemeId === 'springfield') {
     items.push(...getSpringfieldUniqueItemBadges(t));
+  }
+  if (state.config.arenaThemeId === 'matrix_construct') {
+    items.push(...getMatrixUniqueItemBadges(t));
   }
   if ((bs.madMaxThunderdomeWins ?? 0) > 0) {
     items.push({ label: `Thunderdome Champion (${bs.madMaxThunderdomeWins}×)`, tone: 'amber' });

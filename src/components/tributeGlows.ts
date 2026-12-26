@@ -728,6 +728,8 @@ export function buildPageTributeGlowMap(
       bs?.angelStatus === 'fallen' ||
       bs?.cursedAztecGold ||
       (bs?.spiceLevel ?? 0) >= 50 ||
+      bs?.duneIsLisanAlGaib ||
+      bs?.duneHasTheVoice ||
       bs?.hasPowerArmor ||
       bs?.immuneMarked ||
       (bs?.partnerStage ?? 0) >= 3

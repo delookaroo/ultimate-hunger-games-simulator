@@ -43,6 +43,18 @@ import {
   processHaloPhaseMechanics,
 } from './haloSystem';
 import {
+  getDuneCombatBonus,
+  getDuneTributeTags,
+  runDuneArrakisPhase,
+  syncDuneEquipmentFlags,
+} from './duneSystem';
+import {
+  getFalloutCombatBonus,
+  getFalloutTributeTags,
+  runFalloutWastelandPhase,
+  syncFalloutEquipmentFlags,
+} from './falloutSystem';
+import {
   buildMadMaxMapOverlay,
   getMadMaxCombatBonus,
   handleMadMaxDeathHook,
@@ -95,6 +107,13 @@ import {
   initSpringfieldState,
   processSpringfieldPhaseMechanics,
 } from './springfieldSystem';
+import {
+  getMatrixCombatBonus,
+  getMatrixMapOverlay,
+  getMatrixTributeTags,
+  handleMatrixKillRewards,
+  processMatrixPhaseMechanics,
+} from './matrixSystem';
 
 const OUTER_LOCATIONS: LocationId[] = ['forest', 'field', 'lake'];
 const ALL_LOCATIONS: LocationId[] = ['cornucopia', 'forest', 'field', 'lake'];
@@ -236,8 +255,7 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
     );
   }
   if (bs.isFloodInfected) tags.push('Flood Form');
-  if (bs.isRedPillAwakened) tags.push('Red Pill');
-  if (bs.possessedByAgent) tags.push('Agent Smith');
+  tags.push(...getMatrixTributeTags(t));
   tags.push(...getSpringfieldTributeTags(t));
   tags.push(...getShrekTributeTags(t));
   tags.push(...getMortalKombatTributeTags(t));
@@ -323,12 +341,8 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
     tags.push(`Wind-Up ${Math.round(bs.windUpTension)}%`);
   }
   // Wave 2 Biome Tags
-  if ((bs.spiceLevel ?? 0) >= 40) tags.push(`Spice ${Math.round(bs.spiceLevel ?? 0)}%`);
-  if (bs.hasStillsuit && t.alive) tags.push('Stillsuit');
-  if (bs.isGhoulified) tags.push('Ghoulified');
-  else if ((bs.rads ?? 0) >= 30 && t.alive) tags.push(`Rads ${Math.round(bs.rads ?? 0)}%`);
-  if (bs.hasPowerArmor && t.alive) tags.push('Power Armor');
-  if (bs.vatsReady && t.alive) tags.push('V.A.T.S.');
+  tags.push(...getDuneTributeTags(t));
+  tags.push(...getFalloutTributeTags(t));
   if ((bs.almondWaterCount ?? 0) > 0 && t.alive) tags.push(`Almond Water x${bs.almondWaterCount}`);
   if ((bs.heartContainers ?? 0) > 0 && t.alive) tags.push(`Hearts +${bs.heartContainers}`);
   if (bs.championBlessing && t.alive) tags.push(bs.championBlessing);
@@ -651,13 +665,49 @@ export function initBiomeMechanics(
   if (biomeId === 'dune_arrakis') {
     sys.sandwormLocation = pick(OUTER_LOCATIONS, rng);
     sys.wormsignLevel = 20;
+    sys.duneLisanAlGaibId = null;
+    sys.duneSubatomicCraterLoc = null;
+    sys.duneThumperLoc = null;
+    sys.duneThumperPlanterId = null;
+    sys.duneWormRidesCount = 0;
+    sys.duneDetonationsCount = 0;
     for (const t of living) {
-      if (rng() < 0.35) ensureTributeBiome(t).hasStillsuit = true;
+      if (rng() < 0.30) {
+        if (!t.armorId || t.armorId === 'none') {
+          t.armorId = 'dune_stillsuit';
+        }
+        ensureTributeBiome(t).hasStillsuit = true;
+      }
+      if (rng() < 0.14) {
+        ensureTributeBiome(t).duneShieldActive = true;
+      }
+      syncDuneEquipmentFlags(t);
     }
   }
   if (biomeId === 'fallout_wasteland') {
+    sys.foCaravanLocation = pick(ALL_LOCATIONS, rng);
+    sys.foBosLocation = pick(ALL_LOCATIONS, rng);
+    sys.foApexLocation = pick(OUTER_LOCATIONS, rng);
+    sys.foApexName = rng() < 0.6 ? 'Alpha Deathclaw' : 'Super Mutant Behemoth';
+    sys.foRadStormActive = false;
+    sys.foCaravanRaided = false;
+    sys.foMysteriousStrangerCount = 0;
+    sys.foMiniNukesFired = 0;
     for (const t of living) {
-      ensureTributeBiome(t).rads = 0;
+      const bs = ensureTributeBiome(t);
+      bs.rads = 0;
+      bs.foBottlecaps = 10 + Math.floor(rng() * 16);
+      if (rng() < 0.35) {
+        bs.vatsReady = true;
+        bs.foVatsAp = 55;
+      }
+      if (rng() < 0.30) {
+        bs.foStimpaks = 1;
+      }
+      if (t.armorId === 'none' && rng() < 0.45 && ARMORS['fo_vault_suit']) {
+        t.armorId = 'fo_vault_suit';
+      }
+      syncFalloutEquipmentFlags(t);
     }
   }
   if (biomeId === 'the_backrooms') {
@@ -867,8 +917,7 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   // Star Wars Force & Tatooine bonuses are computed via getStarWarsCombatBonus below
   if (bs.isBorgAssimilated) bonus += 2.5;
   if (bs.isFloodInfected) bonus += 2.0;
-  if (bs.isRedPillAwakened) bonus += 2.5;
-  if (bs.possessedByAgent) bonus += 3.0;
+  bonus += getMatrixCombatBonus(t);
   bonus += getSpringfieldCombatBonus(t);
   bonus += getShrekCombatBonus(t, null);
   bonus += getMortalKombatCombatBonus(t, null, isNight);
@@ -937,12 +986,8 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   if (typeof bs.windUpTension === 'number' && bs.windUpTension <= 25) bonus -= 2.0;
 
   // Wave 2 Biome Combat Modifiers
-  if ((bs.spiceLevel ?? 0) >= 50) bonus += 2.2;
-  else if ((bs.spiceLevel ?? 0) >= 25) bonus += 1.0;
-  if (bs.hasPowerArmor) bonus += 3.0;
-  if (bs.vatsReady) bonus += 1.8;
-  if (bs.isGhoulified) bonus += 1.5;
-  else if ((bs.rads ?? 0) >= 60) bonus -= 1.8;
+  bonus += getDuneCombatBonus(t);
+  bonus += getFalloutCombatBonus(t);
   if (bs.championBlessing === 'Urbosa’s Fury') bonus += 2.5;
   else if (bs.championBlessing === 'Daruk’s Protection') bonus += 1.5;
   else if (bs.championBlessing) bonus += 1.0;
@@ -1166,14 +1211,19 @@ export function tryBiomePreventDeath(
   }
 
   // Wave 2 Death-Prevention Hooks
-  // Fallout: T-51b Power Armor absorbs a lethal strike before breaking
-  if (bs.hasPowerArmor && rng() < 0.72) {
-    bs.hasPowerArmor = false;
+  // Fallout: Powered T-51b / X-01 Power Armor absorbs a lethal non-combat hazard strike (drains 1 Fusion Core)
+  if (bs.hasPowerArmor && (bs.foFusionCores ?? 0) > 0 && rng() < 0.72) {
+    const model = bs.foPowerArmorModel ?? 'T-51b';
+    bs.foFusionCores = Math.max(0, (bs.foFusionCores ?? 1) - 1);
+    const coreNote =
+      bs.foFusionCores === 0
+        ? ' — the Fusion Core burns dry, locking the frame unpowered!'
+        : ` (${bs.foFusionCores} Fusion Core${bs.foFusionCores === 1 ? '' : 's'} remaining).`;
     refreshTributeBiomeTags(victim);
     logs.push({
       id: makeEntryId(),
       category: 'combat',
-      text: `${victim.name}’s T-51b Power Armor hydraulics lock and absorb the fatal blow (${cause}) — the heavy steel frame shatters, saving ${victim.name}’s life!`,
+      text: `${victim.name}’s ${model} Power Armor hydraulics lock and absorb the fatal blow (${cause}), saving ${victim.name}’s life${coreNote}`,
       involvedIds: [victim.id],
     });
     return true;
@@ -1702,6 +1752,22 @@ export function handleBiomeDeathHook(
     if (extraRefresh && extraRefresh.alive) refreshTributeBiomeTags(extraRefresh);
   }
 
+  // 7e. The Matrix & Real-World Zion: Agent Smith code-jump / deletion, Backdoor Key transfer, Real-World Smith cleanup
+  if (biomeId === 'matrix_construct') {
+    handleMatrixKillRewards(
+      state,
+      killer && killer.alive ? killer : null,
+      victim,
+      logs,
+      makeEntryId,
+      rng
+    );
+    for (const tid of state.tributeOrder) {
+      const m = state.tributes[tid];
+      if (m && m.alive) refreshTributeBiomeTags(m);
+    }
+  }
+
   // 8. Star Trek: Borg assimilation if killed by Borg
   if (
     biomeId === 'star_trek_enterprise' &&
@@ -1935,37 +2001,44 @@ export function processBiomePhaseEffects(
     );
   }
 
-  // --- 5. MATRIX CONSTRUCT: Red Pill Awakening & Agent Smith Possession ---
+  // --- 5. MATRIX CONSTRUCT & REAL-WORLD ZION: Bullet-Time, The One, Agent Smith Virus, Zion Jack-Outs & Sabotage ---
   if (biomeId === 'matrix_construct') {
-    // Clear previous Agent possession
-    for (const t of living) {
-      if (t.biomeState?.possessedByAgent) t.biomeState.possessedByAgent = false;
-    }
-    const bluePills = living.filter((t) => !t.biomeState?.isRedPillAwakened);
-    if (bluePills.length > 0 && rng() < 0.55) {
-      const candidate = bluePills.find((t) => t.int >= 3 || t.criticalInjuries.length > 0) ?? pick(bluePills, rng);
-      ensureTributeBiome(candidate).isRedPillAwakened = true;
-      logs.push({
-        id: makeEntryId(),
-        category: 'arena',
-        text: `${candidate.name} swallows the Red Pill and sees the cascading green code — awakening Bullet-Time reflexes inside the Matrix!`,
-        involvedIds: [candidate.id],
-      });
-    }
-    const remainingBlue = living.filter((t) => !t.biomeState?.isRedPillAwakened);
-    const awakened = living.filter((t) => t.biomeState?.isRedPillAwakened);
-    if (remainingBlue.length > 0 && awakened.length > 0 && rng() < 0.5) {
-      const host = pick(remainingBlue, rng);
-      const target = pick(awakened, rng);
-      ensureTributeBiome(host).possessedByAgent = true;
-      host.location = target.location;
-      logs.push({
-        id: makeEntryId(),
-        category: 'arena',
-        text: `SYSTEM OVERRIDE: ${host.name}’s form flickers into sunglasses and a dark suit — Agent Smith hijacks ${host.name} to hunt ${target.name} in ${locLabel(state, target.location)}!`,
-        involvedIds: [host.id, target.id],
-      });
-    }
+    processMatrixPhaseMechanics(
+      state,
+      isNight ? 'night' : 'day',
+      dayNumber,
+      logs,
+      rng,
+      makeEntryId,
+      (v, c, k, targetLogs) => killTributeCb(v, c, k ? k.id : null, targetLogs),
+      (v, kind, woundType, causedByName, targetLogs, causedById) => {
+        if (!v.alive) return;
+        const inj: import('./types').CriticalInjury =
+          kind === 'poison'
+            ? {
+                id: makeEntryId(),
+                kind: 'poison',
+                daysRemaining: 2,
+                causedById,
+                causedByName,
+                poisonStatPenalties: ['str', 'dex'],
+              }
+            : {
+                id: makeEntryId(),
+                kind: 'wound',
+                woundType,
+                bodyPart: rng() < 0.5 ? 'left arm' : 'stomach',
+                daysRemaining: 3,
+                causedById,
+                causedByName,
+              };
+        if (applyCriticalInjuryCb) {
+          applyCriticalInjuryCb(v, inj, targetLogs);
+        } else {
+          v.criticalInjuries.push(inj);
+        }
+      }
+    );
   }
 
   // --- 6. MORTAL KOMBAT OUTWORLD: Tournament Challenges, Fatalities, Test Your Might/Luck, Krypt & Sub-Boss ---
@@ -5778,109 +5851,61 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 32. DUNE: ARRAKIS — Spice Melange Prescience, Stillsuits & Shai-Hulud Sandworm ---
+  // --- 32. DUNE: ARRAKIS — Spice Melange, Stillsuits, Holtzman Shields, Water of Life, The Voice & Shai-Hulud ---
   if (biomeId === 'dune_arrakis') {
-    sys.wormsignLevel = Math.min(100, (sys.wormsignLevel ?? 20) + (isNight ? 12 : 20));
-    for (const t of living) {
-      if (t.biomeState?.hasStillsuit) {
-        t.thirst = Math.max(0, t.thirst - 1);
-      }
-    }
-    if (rng() < 0.52) {
-      const finder = pick(living, rng);
-      const bs = ensureTributeBiome(finder);
-      if (!bs.hasStillsuit && rng() < 0.35) {
-        bs.hasStillsuit = true;
-        logs.push({
-          id: makeEntryId(),
-          category: 'supply',
-          text: `${finder.name} salvages an intact Fremen Stillsuit in ${locLabel(state, finder.location)}, reclaiming body moisture across the blistering erg!`,
-          involvedIds: [finder.id],
-        });
-      } else {
-        bs.spiceLevel = Math.min(100, (bs.spiceLevel ?? 0) + 30);
-        logs.push({
-          id: makeEntryId(),
-          category: 'arena',
-          text: `${finder.name} inhales concentrated Melange from a fresh Spice blow — ${finder.name}’s eyes deepen to glowing blue-within-blue prescience (${bs.spiceLevel}%)!`,
-          involvedIds: [finder.id],
-        });
-      }
-    }
-    sys.sandwormLocation = pick(OUTER_LOCATIONS, rng);
-    if ((sys.wormsignLevel ?? 0) >= 65) {
-      const exposed = living.filter((t) => t.location === sys.sandwormLocation);
-      sys.wormsignLevel = 25;
-      if (exposed.length > 0) {
-        const target = pick(exposed, rng);
-        if ((target.biomeState?.spiceLevel ?? 0) >= 50 || target.dex >= 3) {
-          logs.push({
-            id: makeEntryId(),
-            category: 'hazard',
-            text: `WORMSIGN! Shai-Hulud erupts across ${locLabel(state, sys.sandwormLocation)}, but ${target.name} breaks rhythm with Fremen sandwalk steps and scrambles onto solid rock!`,
-            involvedIds: [target.id],
-          });
-        } else {
-          logs.push({
-            id: makeEntryId(),
-            category: 'hazard',
-            text: `WORMSIGN! Drawn by rhythmic footsteps in ${locLabel(state, sys.sandwormLocation)}, a colossal Shai-Hulud sandworm breaches beneath ${target.name} and swallows them whole!`,
-            involvedIds: [target.id],
-          });
-          killTributeCb(target, 'the Great Sandworm Shai-Hulud', null, logs);
+    runDuneArrakisPhase(
+      state,
+      living,
+      isNight,
+      logs,
+      rng,
+      makeEntryId,
+      (v, cause, killerId, targetLogs) => killTributeCb(v, cause, killerId, targetLogs),
+      (v, causeDesc) => {
+        if (applyCriticalInjuryCb) {
+          applyCriticalInjuryCb(
+            v,
+            {
+              id: makeEntryId(),
+              kind: 'wound',
+              bodyPart: 'right arm',
+              woundType: `desert injury (${causeDesc})`,
+              isBlunt: false,
+              isBandaged: false,
+              halfDaysUnbandaged: 0,
+              daysRemaining: 2,
+              causedById: undefined,
+            },
+            logs
+          );
         }
       }
-    }
+    );
   }
 
-  // --- 33. FALLOUT: CAPITAL WASTELAND — Geiger Rads, Ghoulification, Power Armor & V.A.T.S. ---
+  // --- 33. FALLOUT: CAPITAL WASTELAND — RADs, Fusion-Core Power Armor, Active V.A.T.S., Chems & Caravans ---
   if (biomeId === 'fallout_wasteland') {
-    for (const t of living) {
-      const bs = ensureTributeBiome(t);
-      if (!bs.isGhoulified && !bs.hasPowerArmor && rng() < 0.32) {
-        bs.rads = Math.min(100, (bs.rads ?? 0) + 22);
-        if (bs.rads >= 80) {
-          bs.isGhoulified = true;
-          bs.rads = 100;
-          logs.push({
+    runFalloutWastelandPhase(
+      state,
+      living,
+      logs,
+      rng,
+      makeEntryId,
+      killTributeCb,
+      (v, causeDesc) => {
+        if (v.alive) {
+          v.criticalInjuries.push({
             id: makeEntryId(),
-            category: 'hazard',
-            text: `EXTREME RADS! Instead of dying to acute fallout, ${t.name} mutates into a resilient Ghoul — now immune to radiation and harder to bring down!`,
-            involvedIds: [t.id],
+            kind: 'wound',
+            woundType: causeDesc,
+            bodyPart: pick(['left arm', 'right arm', 'left leg', 'stomach'] as const, rng),
+            daysRemaining: 2,
+            causedByName: causeDesc,
           });
         }
-      }
-    }
-    if (rng() < 0.5) {
-      const lucky = pick(living, rng);
-      const bs = ensureTributeBiome(lucky);
-      if (!bs.hasPowerArmor && rng() < 0.35) {
-        bs.hasPowerArmor = true;
-        logs.push({
-          id: makeEntryId(),
-          category: 'supply',
-          text: `${lucky.name} snaps a fusion core into a derelict Brotherhood T-51b Power Armor frame in ${locLabel(state, lucky.location)}!`,
-          involvedIds: [lucky.id],
-        });
-      } else if (!bs.vatsReady && rng() < 0.5) {
-        bs.vatsReady = true;
-        logs.push({
-          id: makeEntryId(),
-          category: 'supply',
-          text: `${lucky.name} calibrates a wrist-mounted Pip-Boy 3000 — V.A.T.S. Critical Targeting is online (+combat accuracy)!`,
-          involvedIds: [lucky.id],
-        });
-      } else if ((bs.rads ?? 0) > 0 && !bs.isGhoulified) {
-        bs.rads = Math.max(0, (bs.rads ?? 0) - 45);
-        lucky.thirst = 0;
-        logs.push({
-          id: makeEntryId(),
-          category: 'medical',
-          text: `${lucky.name} downs an ice-cold Nuka-Cola Quantum and a RadAway IV pack, purging fallout radiation!`,
-          involvedIds: [lucky.id],
-        });
-      }
-    }
+      },
+      refreshTributeBiomeTags
+    );
   }
 
   // --- 34. THE BACKROOMS — Noclipping, Almond Water Sanity & Roaming Howler Entity ---
@@ -9317,8 +9342,18 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
 
   // Wave 2 Live Arena Map Overlays
   if (biomeId === 'dune_arrakis') {
-    bannerTitle = `Arrakis Wormsign: ${Math.round(sys.wormsignLevel ?? 0)}%`;
-    bannerDetail = 'Harvest Spice for prescience, wear Stillsuits, and avoid Shai-Hulud breaches.';
+    const lisan = sys.duneLisanAlGaibId ? state.tributes[sys.duneLisanAlGaibId] : null;
+    bannerTitle = lisan?.alive
+      ? `Arrakis Wormsign: ${Math.round(sys.wormsignLevel ?? 0)}% · Lisan al-Gaib: ${lisan.name}`
+      : `Arrakis Wormsign: ${Math.round(sys.wormsignLevel ?? 0)}%`;
+    bannerDetail =
+      'Beware Lasgun + Holtzman Shield detonations, plant Thumpers, ride Shai-Hulud with Maker Hooks, and survive the Water of Life.';
+    if (sys.duneThumperLoc) {
+      pushSectorBadge(sys.duneThumperLoc, 'Thumper Active', 'danger');
+    }
+    if (sys.duneSubatomicCraterLoc) {
+      pushSectorBadge(sys.duneSubatomicCraterLoc, 'Glass Crater', 'danger');
+    }
     if (sys.sandwormLocation) {
       entities.push({
         id: 'shai_hulud',
@@ -9331,10 +9366,44 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
     }
   }
   if (biomeId === 'fallout_wasteland') {
-    const ghouls = getLiving(state).filter((t) => t.biomeState?.isGhoulified).length;
-    const armors = getLiving(state).filter((t) => t.biomeState?.hasPowerArmor).length;
-    bannerTitle = `Capital Wasteland Geiger Grid`;
-    bannerDetail = `Active Power Armor frames: ${armors} · Mutated Ghouls: ${ghouls}`;
+    const livingNow = getLiving(state);
+    const ghouls = livingNow.filter((t) => t.biomeState?.isGhoulified && !t.biomeState?.foIsFeral).length;
+    const ferals = livingNow.filter((t) => t.biomeState?.foIsFeral).length;
+    const armors = livingNow.filter((t) => t.biomeState?.hasPowerArmor && (t.biomeState?.foFusionCores ?? 0) > 0).length;
+    bannerTitle = sys.foRadStormActive
+      ? 'EMERALD RAD-STORM ACTIVE · Geiger Grid'
+      : 'Capital Wasteland Geiger Grid';
+    bannerDetail = `Powered Armor: ${armors} · Ghouls: ${ghouls}${ferals > 0 ? ` · Feral: ${ferals}` : ''}${sys.foCaravanRaided ? ' · Caravan Raided' : ''}`;
+    if (sys.foCaravanLocation && !sys.foCaravanRaided) {
+      entities.push({
+        id: 'fo_caravan',
+        name: 'Wasteland Caravan',
+        location: sys.foCaravanLocation,
+        colorHex: '#EAB308',
+        icon: 'ring',
+        detail: 'Bottlecap Trader',
+      });
+    }
+    if (sys.foBosLocation) {
+      entities.push({
+        id: 'fo_bos_patrol',
+        name: 'Brotherhood Patrol',
+        location: sys.foBosLocation,
+        colorHex: '#38BDF8',
+        icon: 'army',
+        detail: 'Anti-Ghoul · Tech Drop',
+      });
+    }
+    if (sys.foApexLocation) {
+      entities.push({
+        id: 'fo_apex_beast',
+        name: sys.foApexName ?? 'Alpha Deathclaw',
+        location: sys.foApexLocation,
+        colorHex: '#22C55E',
+        icon: 'beast',
+        detail: 'Wasteland Apex',
+      });
+    }
   }
   if (biomeId === 'the_backrooms') {
     bannerTitle = 'Liminal Reality Stability: Unstable';
@@ -9847,6 +9916,10 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
 
   if (biomeId === 'springfield') {
     return getSpringfieldMapOverlay(state) ?? undefined;
+  }
+
+  if (biomeId === 'matrix_construct') {
+    return getMatrixMapOverlay(state) ?? undefined;
   }
 
   if (!bannerTitle && entities.length === 0 && Object.keys(sectorOverlays).length === 0) {

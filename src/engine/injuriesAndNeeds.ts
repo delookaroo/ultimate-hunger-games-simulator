@@ -6763,10 +6763,11 @@ export function deliverDonationPackage(
   phaseLabel?: string,
   wasStolen = false
 ): void {
-  const aliveParty = winningParty.filter((m) => m.alive);
+  const aliveParty = winningParty.filter((m) => m.alive && !m.biomeState?.matrixInZion);
   if (aliveParty.length === 0) return;
 
   const origT = state.tributes[pkg.originalRecipientId];
+  if (!wasStolen && origT?.biomeState?.matrixInZion) return;
   const healingEnabled = state.config.healingCriticalInjuriesEnabled;
 
   // Non-combat rivalry action: nearby bitter rival attempts to intercept & snatch the sponsor parachute!
@@ -6778,6 +6779,7 @@ export function deliverDonationPackage(
         (other) =>
           other &&
           other.alive &&
+          !other.biomeState?.matrixInZion &&
           !partyIdSet.has(other.id) &&
           other.location === origT.location &&
           !isCriticallyIncapacitated(state, other) &&
@@ -6983,7 +6985,7 @@ export function deliverDonationPackage(
       deedLabel = 'giving them donated rations';
       break;
     case 'weapon':
-      if (!state.config.noWeaponsOrArmor && pkg.weaponId) {
+      if (!state.config.noWeaponsOrArmor && pkg.weaponId && !receiver.biomeState?.matrixInZion) {
         const newWep = WEAPONS[pkg.weaponId];
         const curWep = WEAPONS[receiver.weaponId];
         if (!wasStolen || !curWep || (newWep && newWep.tier > curWep.tier)) {
@@ -6993,7 +6995,7 @@ export function deliverDonationPackage(
       }
       break;
     case 'armor':
-      if (!state.config.noWeaponsOrArmor && pkg.armorId) {
+      if (!state.config.noWeaponsOrArmor && pkg.armorId && !receiver.biomeState?.matrixInZion) {
         const newArm = ARMORS[pkg.armorId];
         const curArm = receiver.armorId ? ARMORS[receiver.armorId] : null;
         if (!wasStolen || !curArm || (newArm && newArm.tier > curArm.tier)) {

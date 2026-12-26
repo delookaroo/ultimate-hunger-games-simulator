@@ -162,12 +162,16 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   matrix_construct: {
-    systemTitle: 'Red Pill Awakening, Bullet-Time & Agent Overwrites',
+    systemTitle: 'Dual-Reality Matrix & Real-World Zion, Bullet-Time, The One & Agent Smith Virus',
     summary:
-      'Tributes who glimpse the underlying green code unlock Bullet-Time reflexes, while black-suited Agents hijack bodies inside the construct.',
+      'Fight across 4 pure Matrix sectors using Bullet-Time reflexes and 12 Matrix weapons — or find a ringing hardline to jack OUT into the Real World of Zion, where Matrix powers vanish, separate Zion hardware takes over, Operators can pull the plug on rivals, and Agent Smith can hijack a body into the Real World.',
     mechanics: [
-      'Red Pill Awakened tributes bend simulation physics for superior evasion, lethal dodge counters, and combat bonuses.',
-      'System Agents periodically overwrite nearby vessels or lock down corridors, forcing high-DEX escapes.',
+      'Pure Matrix Sectors & 12-Weapon / 4-Armor Progression: All 4 normal locations (White Construct Armory, Rain-Slicked Megacity Alleys, Downtown Helipad Rooftops, and Flooded Subway & Storm Drains) feature Matrix-only enemies, hazards, weapons (Tiers 1–5 from Dojo Bo Staffs to Dual Berettas & Helicopter Vulcan Miniguns), and 4 tiers of Matrix Trenchcoat/Agent armor.',
+      'Bullet-Time Reflexes & 1-per-Game "The One" Ascension: Red Pill Awakened tributes gain +2.0 Matrix combat, ranged gunfire evasion, and a once-per-game Bullet-Time death-save. Under high System Threat (or when surviving an Agent’s lethal blow), one tribute per game can ascend as The One (+3.5 Matrix combat, mid-air bullet stopping, immune to Agent overwrite, permanent Smith code deletion, and Machine-Sense even in Zion).',
+      'System Threat (0–100%) & Escalating Agent Smith Virus: Below 45% threat, System Agents temporarily possess Blue Pills. At 45%+, unplugged Agent Smith clones persist, code-jump hosts on death, and can even hijack a body OUT through a hardline into Real-World Zion! At 80%+, up to 3 Smith vessels hunt simultaneously.',
+      'The 5th Location — Real-World Zion Docklands (Jack-Out Mechanic): Red Pills can answer ringing hardline payphones to jack OUT into Zion! Their Matrix loadout is saved and swapped for Zion-exclusive hardware (Bulkhead Wrenches, Plasma Torches, Zion Lightning Rifles, APU Twin 30mm Autocannons & APU Armored Exosuits). Bullet-Time and Kung Fu do NOT work in Zion — tributes rely on raw grit, Hovercraft Galley gruel, Med-Bay healing (which carries back into the Matrix!), and Construct Training Chairs.',
+      'Operator Sabotage, Plug-Pulling & Hovercraft EMP: From Zion’s Operator console, tributes can sabotage Matrix rivals (cutting hardlines, inflicting neural-feedback code spikes, or ruthlessly "Pulling the Plug" for an instant neural kill inside the Matrix!), upload weapons/Kung Fu to Matrix allies, defend against real-world Machine Sentinel breaches, or fire a Hovercraft EMP Blast that destroys Sentinels AND purges Agent Smith clones inside the Matrix.',
+      'Iconic Matrix Encounters & Cypher’s Betrayal: Visit the Oracle’s Apartment (Prophecy Cookie foresight), rescue the Keymaker’s 1-use Backdoor Key, attempt the Rooftop Jump Program, dodge the Mobil Ave Trainman, or watch demoralized Red Pills cut Cypher’s Steakhouse Deal with Agent Smith to betray an ally.',
     ],
   },
   springfield: {
@@ -231,22 +235,27 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   dune_arrakis: {
-    systemTitle: 'Spice Melange Prescience, Stillsuits & Sandworms',
+    systemTitle: 'Spice Melange, Holtzman Shields, The Voice & Shai-Hulud',
     summary:
-      'Desert survival hinges on water discipline, Spice visions, and avoiding rhythmic footsteps that summon Shai-Hulud.',
+      'Survival on Arrakis demands Fremen water discipline, Spice mastery, and careful tactics around personal shields and 400-meter Sandworms.',
     mechanics: [
-      'Stillsuits conserve precious body moisture against Arrakis’s brutal dehydration rate.',
-      'Inhaling Spice Melange grants prescient combat insight and evasion—at the risk of Spice withdrawal or sanity strain.',
-      'Loud skirmishes and open-sand movement draw colossal Sandworms to erupt beneath the dunes.',
+      'Fremen Stillsuits and Fedaykin Combat Stillsuits automatically conserve moisture against Arrakis’s brutal dehydration; kills can also reclaim Water Rings.',
+      'Holtzman Personal Shields deflect fast ranged fire (requiring slow-blade melee), aggressively attract Shai-Hulud in open sand, and trigger a catastrophic subatomic detonation if struck by an Imperial Lasgun.',
+      'Harvesting Spice Melange builds blue-within-blue combat prescience and fatal-blow evasion—but high-Spice tributes suffer withdrawal tremors if starved of Melange.',
+      'At Sietch Tabr Caverns, high-Spice tributes may attempt the lethal Water of Life trial to ascend as Lisan al-Gaib (unlocking Golden Path prescience, The Voice, and Worm-Riding mastery).',
+      'Fremen Maker Hooks let tributes mount and ride Shai-Hulud straight into rival sectors, while planted Thumpers summon Sandworms onto enemy camps.',
     ],
   },
   fallout_wasteland: {
-    systemTitle: 'Radiation (RADs), Power Armor & Stimpaks',
+    systemTitle: 'RADs & Ghoulification, Fusion-Core Power Armor, Active V.A.T.S., Chems & Caravans',
     summary:
-      'Irradiated ruins steadily build RAD exposure while pre-war Power Armor turns lucky scavengers into walking tanks.',
+      'Sector-driven radiation risks Ghoul mutation or Feral frenzy while survivors scavenge Fusion Cores for Power Armor, fire Pip-Boy V.A.T.S. crits, trade Bottlecaps with roaming Caravans, and dodge Brotherhood patrols and Deathclaws.',
     mechanics: [
-      'Radioactive dust and contaminated water accumulate RAD levels that impair health until purged with RadAway.',
-      'Salvaged Power Armor grants massive defensive superiority in firefights and wasteland hazards.',
+      'RADs build fastest in the Glowing Potomac Basin and during Emerald Rad-Storms—crossing 85+ RADs can mutate a tribute into a rad-immune Resilient Ghoul, drive them into alliance-breaking Feral frenzy, or trigger lethal radiation sickness.',
+      'T-51b and Enclave X-01 Power Armor sync with Fusion Core charges that shield against RADs and absorb lethal hits, but drain over time until refueled.',
+      'Calibrated Pip-Boy 3000 units recharge V.A.T.S. Action Points (accelerated by Nuka-Cola Quantum or an ED-E Eyebot companion) to unleash narrated 95% critical strikes in combat.',
+      'Scavenged chems (Stimpaks, Rad-X, RadAway, Jet, Psycho, Buffout), Stealth Boys, Vault-Tec Bobblehead perks (including Mysterious Stranger & Bloody Mess), and rare Fat Man Mini-Nukes reshape every firefight.',
+      'A roaming Wasteland Caravan trades gear for scavenged Bottlecaps, while Brotherhood of Steel Paladins (hostile to Ghouls) and an Alpha Deathclaw / Super Mutant Behemoth prowl the map.',
     ],
   },
   the_backrooms: {

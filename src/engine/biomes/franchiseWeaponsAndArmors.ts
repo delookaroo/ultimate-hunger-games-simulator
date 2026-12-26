@@ -90,11 +90,24 @@ export const FRANCHISE_BIOME_WEAPONS: Record<string, WeaponDef> = {
   simp_frink_ray: { id: 'simp_frink_ray', name: "Professor Frink's Freeze-Shrink Ray", tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'chill', traitLabel: 'Glavin Cryo-Beam', traitDescription: 'Unstable mad-science ray gun that flash-chills foes with a loud GLAVIN!' },
   simp_kang_ray: { id: 'simp_kang_ray', name: 'Kang & Kodos Disintegrator Ray', tier: 5, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Rigellian Plasma', traitDescription: 'Ultra-rare alien saucer ray-gun firing emerald disintegrator bolts' },
 
-  // The Matrix
-  mtx_dual_pistols: { id: 'mtx_dual_pistols', name: 'Bullet-Time Dual Berettas', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'ambush', traitLabel: 'Lobby Shootout', traitDescription: 'Acrobatic dual-wield gunfire' },
-  mtx_katana_code: { id: 'mtx_katana_code', name: 'Construct Zero-One Katana', tier: 4, statType: 'dex', damageType: 'slash', style: 'melee', biomeTrait: 'armor_pierce', traitLabel: 'Code Slice', traitDescription: 'Cuts directly through simulated armor physics' },
-  mtx_emp_blaster: { id: 'mtx_emp_blaster', name: 'Zion Lightning Rifle', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'shock', traitLabel: 'Sentinel Arc', traitDescription: 'High-voltage EMP discharge' },
-  mtx_agent_deagle: { id: 'mtx_agent_deagle', name: 'Agent .50 Hand Cannon', tier: 4, statType: 'strength', damageType: 'puncture', style: 'ranged', biomeTrait: 'sunder', traitLabel: 'System Override', traitDescription: 'Bone-shattering heavy caliber rounds' },
+  // The Matrix — Pure Simulation Arsenal (Tiers 1–5; never includes Zion real-world hardware)
+  mtx_dojo_staff: { id: 'mtx_dojo_staff', name: 'Construct Dojo Hardwood Bo Staff', tier: 1, statType: 'either', damageType: 'blunt', style: 'melee', biomeTrait: 'stagger', traitLabel: 'Sparring Construct', traitDescription: 'Weighted dojo training staff loaded from the Construct sparring program' },
+  mtx_subway_pipe: { id: 'mtx_subway_pipe', name: 'Subway Platform Steel Pipe', tier: 1, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'stagger', traitLabel: 'Subway Brawl', traitDescription: 'Heavy conduit pipe wrenched off a rain-slicked subway pillar' },
+  mtx_micro_uzi: { id: 'mtx_micro_uzi', name: 'Concealed Micro-SMG', tier: 2, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'ambush', traitLabel: 'Trenchcoat Draw', traitDescription: 'Compact automatic machine-pistol whipped out from beneath a black coat' },
+  mtx_exile_razor: { id: 'mtx_exile_razor', name: 'Merovingian Twin Straight-Razor', tier: 2, statType: 'dex', damageType: 'slash', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Ghost Phase', traitDescription: 'Wicked silver straight-razor carried by Merovingian phantom Twins' },
+  mtx_lobby_shotgun: { id: 'mtx_lobby_shotgun', name: 'Lobby Assault Pump-Shotgun', tier: 3, statType: 'strength', damageType: 'puncture', style: 'ranged', biomeTrait: 'sunder', traitLabel: 'Marble Shredder', traitDescription: 'Tactical 12-gauge combat shotgun built to blast marble pillars to dust' },
+  mtx_chateau_sais: { id: 'mtx_chateau_sais', name: 'Château Armory Twin Sais', tier: 3, statType: 'dex', damageType: 'puncture', style: 'melee', biomeTrait: 'armor_pierce', traitLabel: 'Exile Parry', traitDescription: 'Antique forged steel sais snatched off the Merovingian Château wall' },
+  mtx_chateau_halberd: { id: 'mtx_chateau_halberd', name: 'Château Display Halberd', tier: 3, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'reach', traitLabel: 'Merovingian Hall', traitDescription: 'Ornate European polearm swung with physics-bending Construct agility' },
+  mtx_dual_mp5: { id: 'mtx_dual_mp5', name: 'Akimbo Submachine Guns', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'reach', traitLabel: 'Wall-Run Spray', traitDescription: 'Matched pair of high-rate SMGs unleashed mid-cartwheel across lobby walls' },
+  mtx_dual_pistols: { id: 'mtx_dual_pistols', name: 'Bullet-Time Dual Berettas', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'ambush', traitLabel: 'Lobby Shootout', traitDescription: 'Acrobatic dual-wield gunfire unleashed in suspended bullet-time' },
+  mtx_katana_code: { id: 'mtx_katana_code', name: 'Construct Zero-One Katana', tier: 4, statType: 'dex', damageType: 'slash', style: 'melee', biomeTrait: 'armor_pierce', traitLabel: 'Code Slice', traitDescription: 'Razor simulation steel that slices clean through simulated armor physics' },
+  mtx_agent_deagle: { id: 'mtx_agent_deagle', name: 'Agent .50 Desert Eagle', tier: 4, statType: 'strength', damageType: 'puncture', style: 'ranged', biomeTrait: 'sunder', traitLabel: 'System Override', traitDescription: 'Bone-shattering heavy-caliber sidearm issued exclusively to System Agents' },
+  mtx_chopper_minigun: { id: 'mtx_chopper_minigun', name: 'Rooftop Helicopter Vulcan Minigun', tier: 5, statType: 'strength', damageType: 'puncture', style: 'ranged', biomeTrait: 'sunder', traitLabel: 'Skyscraper Barrage', traitDescription: 'Detached rotary cannon raining glass-shattering bursts across the skyline' },
+  // The Real World: Zion Docklands Exclusive Hardware (ONLY usable while jacked out in Zion!)
+  zion_scrap_wrench: { id: 'zion_scrap_wrench', name: 'Hovercraft Bulkhead Wrench', tier: 1, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'stagger', traitLabel: 'Nebuchadnezzar Crew', traitDescription: 'Heavy oil-stained steel spanner from a Zion hovercraft engine bay' },
+  zion_welding_lance: { id: 'zion_welding_lance', name: 'Dockyard Plasma Cutting Torch', tier: 2, statType: 'either', damageType: 'slash', style: 'melee', biomeTrait: 'burn', traitLabel: 'Hull Welder', traitDescription: 'Superheated Zion dockyard repair torch capable of searing metal and flesh' },
+  mtx_emp_blaster: { id: 'mtx_emp_blaster', name: 'Zion Lightning Rifle', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'shock', traitLabel: 'Anti-Sentinel Arc', traitDescription: 'Real-world Zion high-voltage arc rifle built to fry diving Sentinels' },
+  zion_apu_autocannons: { id: 'zion_apu_autocannons', name: 'APU Twin 30mm Autocannons', tier: 5, statType: 'strength', damageType: 'puncture', style: 'ranged', biomeTrait: 'sunder', traitLabel: 'Dock Defense Mech', traitDescription: 'Twin belt-fed 30mm rotary cannons mounted on a Zion Armored Personnel Unit' },
 
   // Godzilla (Tokyo)
   gz_maser_cannon: { id: 'gz_maser_cannon', name: 'Portable Maser Beam Rifle', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'shock', traitLabel: 'Anti-Kaiju Beam', traitDescription: 'Experimental JSDF electromagnetic pulse rifle' },
@@ -185,17 +198,30 @@ export const FRANCHISE_BIOME_WEAPONS: Record<string, WeaponDef> = {
   hive_chitin_scythe: { id: 'hive_chitin_scythe', name: 'Mantis Forelimb Scythe', tier: 4, statType: 'dex', damageType: 'slash', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Serrated Snap', traitDescription: 'Razor-toothed giant insect raptorial blade' },
   hive_venom_stinger: { id: 'hive_venom_stinger', name: 'Hornet Stinger Pike', tier: 4, statType: 'either', damageType: 'puncture', style: 'melee', biomeTrait: 'venom', traitLabel: 'Paralytic Sting', traitDescription: 'Dripping with giant wasp neurotoxin' },
 
-  // Dune: Arrakis Deep Desert
-  dune_crysknife: { id: 'dune_crysknife', name: 'Fremen Crysknife', tier: 4, statType: 'dex', damageType: 'slash', style: 'melee', biomeTrait: 'armor_pierce', traitLabel: 'Maker’s Tooth', traitDescription: 'Milky sandworm-tooth blade that slips cleanly past shields' },
-  dune_maula_pistol: { id: 'dune_maula_pistol', name: 'Spring-Loaded Maula Pistol', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'venom', traitLabel: 'Poison Dart', traitDescription: 'Silent Fremen dart pistol coated in desert neurotoxin' },
-  dune_lasgun: { id: 'dune_lasgun', name: 'Imperial Lasgun', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Continuous Beam', traitDescription: 'Searing coherent-light beam that slices rock and steel' },
+  // Dune: Arrakis Deep Desert (10 iconic Dune weapons)
+  dune_crysknife: { id: 'dune_crysknife', name: 'Fremen Crysknife', tier: 4, statType: 'dex', damageType: 'slash', style: 'melee', biomeTrait: 'armor_pierce', traitLabel: 'Maker’s Tooth', traitDescription: 'Milky sandworm-tooth blade that slips cleanly past Holtzman shields' },
+  dune_maula_pistol: { id: 'dune_maula_pistol', name: 'Spring-Loaded Maula Pistol', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'venom', traitLabel: 'Poison Dart', traitDescription: 'Silent Fremen dart pistol coated in desert neurotoxin (deflected by Holtzman shields)' },
+  dune_lasgun: { id: 'dune_lasgun', name: 'Imperial Lasgun', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Continuous Beam', traitDescription: 'Searing coherent-light beam — triggers catastrophic subatomic detonation if fired at a Holtzman shield!' },
   dune_kindjal: { id: 'dune_kindjal', name: 'Atreides Shield-Kindjal', tier: 3, statType: 'either', damageType: 'puncture', style: 'melee', biomeTrait: 'ambush', traitLabel: 'Slow Blade', traitDescription: 'Precision dueling short-blade built to penetrate Holtzman shields' },
+  dune_maker_hooks: { id: 'dune_maker_hooks', name: 'Fremen Maker Hooks', tier: 2, statType: 'strength', damageType: 'puncture', style: 'melee', biomeTrait: 'reach', traitLabel: 'Worm-Rider Claws', traitDescription: 'Twin curved desert-steel hooks for prying Shai-Hulud ring segments and hooking foes' },
+  dune_gom_jabbar: { id: 'dune_gom_jabbar', name: 'Bene Gesserit Gom Jabbar Needle', tier: 3, statType: 'dex', damageType: 'puncture', style: 'melee', biomeTrait: 'venom', traitLabel: 'Meta-Cyanide', traitDescription: 'Thimble-mounted poison needle that bypasses Holtzman shields with a slow, lethal prick' },
+  dune_stunner: { id: 'dune_stunner', name: 'Harkonnen Slow-Pellet Stunner', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'stagger', traitLabel: 'Shield-Piercer Dart', traitDescription: 'Fires decelerating darts engineered to slip past personal Holtzman shields' },
+  dune_sardaukar_blade: { id: 'dune_sardaukar_blade', name: 'Sardaukar Imperial Short-Sword', tier: 4, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'sunder', traitLabel: 'Salusa Steel', traitDescription: 'Brutal Salusa Secundus dueling blade honed for slow-blade shield kills' },
+  dune_atreides_blade: { id: 'dune_atreides_blade', name: 'House Atreides Officer Blade', tier: 4, statType: 'dex', damageType: 'slash', style: 'melee', biomeTrait: 'armor_pierce', traitLabel: 'Caladan Duelist', traitDescription: 'Hawk-crested ceremonial rapier perfected for formal Kanly shield duels' },
+  dune_hunter_seeker: { id: 'dune_hunter_seeker', name: 'Imperial Hunter-Seeker Drone', tier: 4, statType: 'dex', damageType: 'puncture', style: 'thrown', biomeTrait: 'ambush', traitLabel: 'Silent Assassin', traitDescription: 'Suspensor-guided assassination needle that slips through slow-moving openings' },
 
-  // Fallout: Capital Wasteland & Vaults
-  fo_plasma_rifle: { id: 'fo_plasma_rifle', name: 'Enclave Plasma Rifle', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Gooify Bolt', traitDescription: 'Superheated green plasma bolts melt heavy armor' },
-  fo_super_sledge: { id: 'fo_super_sledge', name: 'Rocket-Assisted Super Sledge', tier: 4, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'sunder', traitLabel: 'Kinetic Thruster', traitDescription: 'Hydraulic warhammer with booster-assisted bone-crushing swing' },
-  fo_laser_rifle: { id: 'fo_laser_rifle', name: 'AER9 Laser Rifle', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'armor_pierce', traitLabel: 'Microfusion Beam', traitDescription: 'Instantaneous Brotherhood energy beam' },
+  // Fallout: Capital Wasteland & Vaults (11 iconic Fallout weapons)
+  fo_10mm_pistol: { id: 'fo_10mm_pistol', name: 'Vault-Tec 10mm Pistol', tier: 2, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'ambush', traitLabel: 'Sidearm Draw', traitDescription: 'Reliable pre-war Vault security sidearm with snappy V.A.T.S. handling' },
+  fo_ripper: { id: 'fo_ripper', name: 'Vault-Tec Motorized Ripper', tier: 3, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Chain-Blade', traitDescription: 'Handheld mechanized chainsaw blade that shreds wasteland hide and armor' },
+  fo_shishkebab: { id: 'fo_shishkebab', name: 'Flaming Shishkebab Katana', tier: 4, statType: 'dex', damageType: 'slash', style: 'melee', biomeTrait: 'burn', traitLabel: 'Pilot-Light Slash', traitDescription: 'Motorcycle gas-tank fueled katana that ignites foes on contact' },
+  fo_combat_shotgun: { id: 'fo_combat_shotgun', name: 'Wasteland Combat Shotgun', tier: 3, statType: 'strength', damageType: 'puncture', style: 'ranged', biomeTrait: 'stagger', traitLabel: 'Drum Buckshot', traitDescription: 'Drum-fed pre-war tactical shotgun built for brutal close-quarters stopping power' },
   fo_power_fist: { id: 'fo_power_fist', name: 'Pneumatic Power Fist', tier: 3, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'stagger', traitLabel: 'Ram Impact', traitDescription: 'Piston-driven gauntlet that shatters ribs on contact' },
+  fo_super_sledge: { id: 'fo_super_sledge', name: 'Rocket-Assisted Super Sledge', tier: 4, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'sunder', traitLabel: 'Kinetic Thruster', traitDescription: 'Hydraulic warhammer with booster-assisted bone-crushing swing' },
+  fo_railway_rifle: { id: 'fo_railway_rifle', name: 'Steam-Powered Railway Rifle', tier: 3, statType: 'strength', damageType: 'puncture', style: 'ranged', biomeTrait: 'armor_pierce', traitLabel: 'Railroad Spike', traitDescription: 'Pressurized steam launcher that pins targets with flying iron spikes (Choo-Choo!)' },
+  fo_laser_rifle: { id: 'fo_laser_rifle', name: 'AER9 Laser Rifle', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'armor_pierce', traitLabel: 'Microfusion Beam', traitDescription: 'Instantaneous Brotherhood energy beam capable of turning foes to ash' },
+  fo_plasma_rifle: { id: 'fo_plasma_rifle', name: 'Enclave Plasma Rifle', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Gooify Bolt', traitDescription: 'Superheated green plasma bolts melt heavy armor into glowing ooze' },
+  fo_gauss_rifle: { id: 'fo_gauss_rifle', name: 'M72 Electromagnetic Gauss Rifle', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'shock', traitLabel: '2mm EC Rail', traitDescription: 'Magnetically accelerated hyper-velocity slug that punches straight through Power Armor' },
+  fo_fat_man: { id: 'fo_fat_man', name: 'Fat Man Mini-Nuke Launcher', tier: 4, statType: 'strength', damageType: 'blunt', style: 'ranged', biomeTrait: 'sunder', traitLabel: 'Tactical Mini-Nuke', traitDescription: 'Shoulder-mounted nuclear catapult firing devastating tactical Mini-Nukes' },
 
   // The Backrooms
   br_fluorescent_spear: { id: 'br_fluorescent_spear', name: 'Shattered Fluorescent Tube Lance', tier: 3, statType: 'dex', damageType: 'puncture', style: 'melee', biomeTrait: 'shock', traitLabel: 'Buzzing Glass', traitDescription: 'Crackling phosphor-glass spear humming at 60Hz' },
@@ -281,7 +307,16 @@ export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
   simp_police_vest: { id: 'simp_police_vest', name: 'Springfield PD Riot Vest', tier: 2 },
   simp_hazmat_suit: { id: 'simp_hazmat_suit', name: 'Springfield Nuclear Hazmat Suit', tier: 3 },
   simp_radioactive_suit: { id: 'simp_radioactive_suit', name: 'Radioactive Man Exo-Suit', tier: 4 },
+  // The Matrix — Pure Simulation Armors (Tiers 1–4)
+  mtx_dojo_gi: { id: 'mtx_dojo_gi', name: 'Construct Sparring Gi', tier: 1 },
+  mtx_vinyl_coat: { id: 'mtx_vinyl_coat', name: 'Operative Vinyl Trenchcoat', tier: 2 },
   mtx_trench_weave: { id: 'mtx_trench_weave', name: 'Construct Ballistic Trenchcoat', tier: 3 },
+  mtx_agent_kevlar: { id: 'mtx_agent_kevlar', name: 'System Agent Ballistic Suit', tier: 4 },
+  // The Real World: Zion Exclusive Armors (ONLY worn while jacked out in Zion!)
+  zion_crew_knit: { id: 'zion_crew_knit', name: 'Zion Hovercraft Knit Tunic', tier: 1 },
+  zion_flight_rig: { id: 'zion_flight_rig', name: 'Nebuchadnezzar Operator Rig', tier: 2 },
+  zion_dock_flak: { id: 'zion_dock_flak', name: 'Zion Dock Defender Flak Armor', tier: 3 },
+  zion_apu_exosuit: { id: 'zion_apu_exosuit', name: 'Zion APU Armored Exosuit', tier: 4 },
   gz_evac_vest: { id: 'gz_evac_vest', name: 'Tokyo Civil-Defense Evac Vest', tier: 1 },
   gz_jsdf_rig: { id: 'gz_jsdf_rig', name: 'JSDF Tactical Combat Rig', tier: 2 },
   gz_gforce_radsuit: { id: 'gz_gforce_radsuit', name: 'G-Force Anti-Radiation Suit', tier: 3 },
@@ -315,11 +350,19 @@ export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
   giant_thimble_helm: { id: 'giant_thimble_helm', name: 'Brass Thimble & Button Mail', tier: 3 },
   hive_chitin_plate: { id: 'hive_chitin_plate', name: 'Goliath Beetle Carapace', tier: 4 },
 
-  // Wave 2 Biomes Armors
+  // Wave 2 Biomes Armors — Dune: Arrakis (Tiers 1–4 + Holtzman Shield & Fedaykin Stillsuit)
+  dune_fremen_robes: { id: 'dune_fremen_robes', name: 'Fremen Desert Robes', tier: 1 },
+  dune_house_recon_vest: { id: 'dune_house_recon_vest', name: 'House Reconnaissance Vest', tier: 2 },
   dune_stillsuit: { id: 'dune_stillsuit', name: 'Fremen Desert Stillsuit', tier: 3 },
+  dune_holtzman_shield: { id: 'dune_holtzman_shield', name: 'Holtzman Personal Shield Belt', tier: 3 },
+  dune_fedaykin_stillsuit: { id: 'dune_fedaykin_stillsuit', name: 'Fedaykin Combat Stillsuit', tier: 4 },
   dune_sardaukar_plate: { id: 'dune_sardaukar_plate', name: 'Sardaukar Imperial Armor', tier: 4 },
-  fo_vault_suit: { id: 'fo_vault_suit', name: 'Armored Vault-Tec Jumpsuit', tier: 3 },
+  // Fallout: Capital Wasteland Armors (Tiers 1–4 + Rare Enclave X-01)
+  fo_vault_suit: { id: 'fo_vault_suit', name: 'Armored Vault 101 Jumpsuit', tier: 1 },
+  fo_raider_armor: { id: 'fo_raider_armor', name: 'Spiked Raider Scrap Armor', tier: 2 },
+  fo_combat_armor: { id: 'fo_combat_armor', name: 'NCR Ranger Combat Armor', tier: 3 },
   fo_t51_power_armor: { id: 'fo_t51_power_armor', name: 'T-51b Power Armor Frame', tier: 4 },
+  fo_x01_power_armor: { id: 'fo_x01_power_armor', name: 'Enclave X-01 Power Armor', tier: 4 },
   br_meg_vest: { id: 'br_meg_vest', name: 'M.E.G. Explorer Hazmat Rig', tier: 3 },
   zelda_champion_tunic: { id: 'zelda_champion_tunic', name: 'Hylian Champion’s Tunic & Shield', tier: 4 },
   zelda_zora_mail: { id: 'zelda_zora_mail', name: 'Zora Silver-Scale Armor', tier: 3 },

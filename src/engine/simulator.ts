@@ -94,6 +94,7 @@ import {
   refreshTributeBiomeTags,
 } from './biomeMechanicsEngine';
 import { hasSpringfieldRadProtection } from './springfieldSystem';
+import { forceAllZionTributesJackIn, isTributeInZion } from './matrixSystem';
 import {
   overrideTributeTrainingScore,
   runPreGameTrainingPhase,
@@ -509,13 +510,13 @@ function getActiveParties(state: EngineState): TributeState[][] {
   const parties: TributeState[][] = [];
   for (const id of state.tributeOrder) {
     const t = state.tributes[id];
-    if (!t.alive) continue;
+    if (!t.alive || isTributeInZion(t)) continue;
     if (t.teamId && state.teams[t.teamId]) {
       const teamLocKey = `${t.teamId}::${t.location}`;
       if (!seenTeamLocs.has(teamLocKey)) {
         seenTeamLocs.add(teamLocKey);
         const members = getTeamMembers(state, t.teamId).filter(
-          (m) => m.location === t.location
+          (m) => m.location === t.location && !isTributeInZion(m)
         );
         if (members.length > 0) parties.push(members);
       }
@@ -537,7 +538,7 @@ function setPartyLocation(
   const teamIds = new Set<string>();
   for (const m of party) {
     if (m.alive) {
-      if (!state.finalEventOccurred && (m.arcticQuarantinedPhases ?? 0) > 0) continue;
+      if (!state.finalEventOccurred && ((m.arcticQuarantinedPhases ?? 0) > 0 || isTributeInZion(m))) continue;
       setTributeLocation(m, targetLoc);
     }
     if (m.teamId) teamIds.add(m.teamId);
@@ -550,7 +551,7 @@ function setPartyLocation(
       for (const memberId of team.memberIds) {
         const mem = state.tributes[memberId];
         if (!mem || !mem.alive) continue;
-        if (!state.finalEventOccurred && (mem.arcticQuarantinedPhases ?? 0) > 0) continue;
+        if (!state.finalEventOccurred && ((mem.arcticQuarantinedPhases ?? 0) > 0 || isTributeInZion(mem))) continue;
         // Only relocate teammates who were actually in the same starting location as the moving party
         if (!state.finalEventOccurred && originLoc && mem.location !== originLoc) continue;
         setTributeLocation(mem, targetLoc);
@@ -4085,7 +4086,7 @@ function runArenaDisasterOrRestock(
   for (const loc of ['forest', 'lake', 'field'] as const) {
     const inRegion = state.tributeOrder
       .map((id) => state.tributes[id])
-      .filter((t) => t.alive && t.location === loc);
+      .filter((t) => t.alive && t.location === loc && !isTributeInZion(t));
     if (inRegion.length === 0) continue;
     const avgKarmaLuck = Math.round(
       inRegion.reduce((sum, t) => sum + getKarmaLuckScore(t), 0) / inRegion.length
@@ -4120,7 +4121,7 @@ function runArenaDisasterOrRestock(
   }
   const victims = state.tributeOrder
     .map((id) => state.tributes[id])
-    .filter((t) => t.alive && t.location === chosenEvent.loc);
+    .filter((t) => t.alive && t.location === chosenEvent.loc && !isTributeInZion(t));
 
   state.activeArenaEventSuicideContext = chosenEvent.id as ArenaEventSuicideContext;
   const chosenLocNarrative = locText(state, chosenEvent.loc);
@@ -4995,6 +4996,16 @@ function runFinalEventAndBattle(
   const phaseLabel = `Final Event (Night ${dayNumber})`;
   const deathsBeforeFinal = state.deathLog.length;
   const logs: LogEntry[] = createTrackedLogs(state);
+
+  if (state.config.arenaThemeId === 'matrix_construct') {
+    forceAllZionTributesJackIn(
+      state,
+      logs,
+      () => nextId('log'),
+      'the Final Event broadcast lock pulls every Real-World Zion tribute back into the Construct Armory',
+      'cornucopia'
+    );
+  }
 
   const finalTheme = getArenaTheme(state.config.arenaThemeId);
   const biomeFinalTypes = finalTheme.finalEvents;
@@ -6916,7 +6927,8 @@ function handleDayFoodHunting(
       p.alive &&
       !p.inTreeStandoffId &&
       !p.watchingTreeStandoffId &&
-      (p.arcticQuarantinedPhases ?? 0) <= 0
+      (p.arcticQuarantinedPhases ?? 0) <= 0 &&
+      !isTributeInZion(p)
   );
   if (allLiving.length === 0) return;
   if (allLiving.length === 1 && isSoloUnexposedThing(allLiving[0])) return;
@@ -7136,10 +7148,17 @@ function handleDayFoodHunting(
       }
     }
   } else {
+    const isMatrixArena = state.config.arenaThemeId === 'matrix_construct';
     logs.push({
       id: nextId('log'),
-      category: 'wildlife',
-      text: atCornucopia
+      category: isMatrixArena ? 'supply' : 'wildlife',
+      text: isMatrixArena
+        ? pickRandom([
+            `${hNames} ${pv(hunters, 'scours', 'scour')} abandoned neon-lit bodegas and coded drop-boxes in ${locText(state, hunters[0].location)} for rations, but ${pv(hunters, 'comes', 'come')} up empty-handed.`,
+            `${hNames} ${pv(hunters, 'checks', 'check')} flickering vending kiosks and shuttered diner counters in ${locText(state, hunters[0].location)}, finding only glitched empty wrappers.`,
+            `Supply nodes in ${locText(state, hunters[0].location)} have already been stripped clean—${hNames} ${pv(hunters, 'returns', 'return')} from scavenging empty-handed.`,
+          ])
+        : atCornucopia
         ? pickRandom([
             `${hNames} ${pv(hunters, 'searches', 'search')} the outskirts of ${locText(state, 'cornucopia')} for food, but ${pv(hunters, 'returns', 'return')} empty-handed.`,
             `${hNames} ${pv(hunters, 'combs', 'comb')} the perimeter around ${locText(state, 'cornucopia')} without catching any game.`,
@@ -7167,7 +7186,8 @@ function handleDayWaterHunting(
       p.alive &&
       !p.inTreeStandoffId &&
       !p.watchingTreeStandoffId &&
-      (p.arcticQuarantinedPhases ?? 0) <= 0
+      (p.arcticQuarantinedPhases ?? 0) <= 0 &&
+      !isTributeInZion(p)
   );
   if (allLiving.length === 1 && isSoloUnexposedThing(allLiving[0])) return;
   const searchers = allLiving.filter((p) => !isCriticallyIncapacitated(state, p));
@@ -7406,6 +7426,270 @@ export function advanceSimulation(prevState: EngineState): {
       blackLanternCorpsVictory: Boolean(state.comicWorldState?.blackestNightVictory),
       blackestNightSummary: buildBlackestNightSummary(state),
       arcticStationOutcome: state.arcticStationOutcome,
+      matrixArenaOutcome:
+        state.config.arenaThemeId === 'matrix_construct'
+          ? state.victorIds.length === 0
+            ? 'no_victor'
+            : state.victorIds.some(
+                (id) =>
+                  state.tributes[id]?.biomeState?.possessedByAgent ||
+                  state.tributes[id]?.biomeState?.matrixSmithInRealWorld
+              )
+            ? 'smith_victory'
+            : state.victorIds.some((id) => state.tributes[id]?.biomeState?.matrixIsTheOne)
+            ? 'the_one_victory'
+            : state.victorIds.length === 2
+            ? 'two_victors'
+            : 'one_victor'
+          : undefined,
+      duneArenaOutcome:
+        state.config.arenaThemeId === 'dune_arrakis'
+          ? state.victorIds.length === 0
+            ? 'no_victor'
+            : state.victorIds.some((id) => state.tributes[id]?.biomeState?.duneIsLisanAlGaib)
+            ? 'lisan_al_gaib'
+            : state.victorIds.length === 2
+            ? 'two_victors'
+            : 'one_victor'
+          : undefined,
+      ...(() => {
+        const themeId = state.config.arenaThemeId;
+        const vIds = state.victorIds;
+        const vNames = vIds.map((id) => state.tributes[id]?.name ?? id);
+        const vTribs = vIds.map((id) => state.tributes[id]).filter(Boolean);
+        const vCount = vIds.length;
+
+        if (themeId === 'fallout_wasteland') {
+          if (vCount === 0) {
+            return {
+              themeResultBannerKey: 'fallout_res_no_victor',
+              themeResultHeadline: 'No Victor — War Never Changes',
+            };
+          }
+          if (vCount === 2) {
+            return {
+              themeResultBannerKey: 'fallout_res_co_victors',
+              themeResultHeadline: `Capital Wasteland Co-Survivors: ${vNames.join(' & ')}`,
+            };
+          }
+          const soloVictor = vTribs[0];
+          if (soloVictor?.biomeState?.foIsFeral) {
+            return {
+              themeResultBannerKey: 'fallout_res_ghoul_victor',
+              themeResultHeadline: `Feral Wasteland Apex: ${vNames[0]}`,
+            };
+          }
+          if (soloVictor?.biomeState?.isGhoulified) {
+            return {
+              themeResultBannerKey: 'fallout_res_ghoul_victor',
+              themeResultHeadline: `Glowing Wasteland Legend: ${vNames[0]}`,
+            };
+          }
+          return {
+            themeResultBannerKey: 'fallout_res_vault_victor',
+            themeResultHeadline: `Vault 101 Legend: ${vNames[0]}`,
+          };
+        }
+
+        if (themeId === 'lotr_mordor') {
+          if (vCount === 0) {
+            return {
+              themeResultBannerKey: 'mordor_res_no_victor',
+              themeResultHeadline: 'No Victor — The Eye of Sauron Claims Middle-earth',
+            };
+          }
+          const mOut = state.biomeSystemState?.mordorEndingOutcome;
+          if (
+            mOut === 'destroyed_solo' ||
+            mOut === 'destroyed_duo' ||
+            mOut === 'destroyed_struggle' ||
+            mOut === 'destroyed_push'
+          ) {
+            return {
+              themeResultBannerKey: 'mordor_res_ring_destroyed',
+              themeResultHeadline: `The One Ring Destroyed: ${vNames.join(' & ')}`,
+            };
+          }
+          if (
+            mOut === 'ringwraith_solo' ||
+            mOut === 'ringwraith_betrayal' ||
+            mOut === 'ringwraith_duo' ||
+            vTribs.some((t) => Boolean(t.biomeState?.hasOneRing))
+          ) {
+            return {
+              themeResultBannerKey: 'mordor_res_ringwraith',
+              themeResultHeadline: `Shadow Claims the Ring-Lord: ${vNames.join(' & ')}`,
+            };
+          }
+          if (vCount === 2) {
+            return {
+              themeResultBannerKey: 'mordor_res_two_victors',
+              themeResultHeadline: `Fellowship Co-Victors: ${vNames.join(' & ')}`,
+            };
+          }
+          return {
+            themeResultBannerKey: 'mordor_res_ring_destroyed',
+            themeResultHeadline: `Victor of Mordor: ${vNames[0]}`,
+          };
+        }
+
+        if (themeId === 'mortal_kombat_outworld') {
+          if (vCount === 0) {
+            return {
+              themeResultBannerKey: 'mk_res_no_victor',
+              themeResultHeadline: 'No Victor — Shao Kahn Claims Earthrealm',
+            };
+          }
+          if (vCount === 2) {
+            return {
+              themeResultBannerKey: 'mk_res_co_champions',
+              themeResultHeadline: `Outworld Kombat Co-Champions: ${vNames.join(' & ')}`,
+            };
+          }
+          return {
+            themeResultBannerKey: 'mk_res_champion',
+            themeResultHeadline: `Outworld Grand Champion: ${vNames[0]}`,
+          };
+        }
+
+        if (themeId === 'halo_ring') {
+          if (vCount === 0) {
+            return {
+              themeResultBannerKey: 'halo_res_no_victor',
+              themeResultHeadline: 'No Victor — Halo Fired · The Ring Claims All',
+            };
+          }
+          if (vCount === 2) {
+            return {
+              themeResultBannerKey: 'halo_res_fireteam_victors',
+              themeResultHeadline: `Fireteam Pelican Extraction: ${vNames.join(' & ')}`,
+            };
+          }
+          return {
+            themeResultBannerKey: 'halo_res_spartan_victor',
+            themeResultHeadline: `Spartan Pelican Extraction: ${vNames[0]}`,
+          };
+        }
+
+        if (themeId === 'star_trek_enterprise') {
+          if (vCount === 0) {
+            return {
+              themeResultBannerKey: 'trek_res_no_victor',
+              themeResultHeadline: 'No Victor — Enterprise Adrift in the Void',
+            };
+          }
+          if (vTribs.some((t) => Boolean(t.biomeState?.isBorgAssimilated))) {
+            return {
+              themeResultBannerKey: 'trek_res_borg_victory',
+              themeResultHeadline: `Borg Collective Victory — Resistance Was Futile: ${vNames.join(' & ')}`,
+            };
+          }
+          if (vCount === 2) {
+            return {
+              themeResultBannerKey: 'trek_res_starfleet_duo',
+              themeResultHeadline: `Starfleet Commendation Co-Victors: ${vNames.join(' & ')}`,
+            };
+          }
+          return {
+            themeResultBannerKey: 'trek_res_starfleet_solo',
+            themeResultHeadline: `Starfleet Commendation Victor: ${vNames[0]}`,
+          };
+        }
+
+        if (themeId === 'star_wars_tatooine') {
+          if (vCount === 0) {
+            return {
+              themeResultBannerKey: 'sw_res_no_victor',
+              themeResultHeadline: 'No Victor — The Sarlacc & Twin Suns Claim All',
+            };
+          }
+          if (vTribs.some((t) => t.biomeState?.forceAlignment === 'dark')) {
+            return {
+              themeResultBannerKey: 'sw_res_sith',
+              themeResultHeadline: `Sith Dark Side Dominion: ${vNames.join(' & ')}`,
+            };
+          }
+          if (vTribs.some((t) => t.biomeState?.forceAlignment === 'light')) {
+            return {
+              themeResultBannerKey: 'sw_res_jedi',
+              themeResultHeadline: `Jedi Light Side Triumph: ${vNames.join(' & ')}`,
+            };
+          }
+          return {
+            themeResultBannerKey: 'sw_res_outlaw',
+            themeResultHeadline:
+              vCount === 2
+                ? `Tatooine Outlaw Co-Victors: ${vNames.join(' & ')}`
+                : `Bounty Hunter Victor: ${vNames[0]}`,
+          };
+        }
+
+        if (themeId === 'springfield') {
+          if (vCount === 0) {
+            return {
+              themeResultBannerKey: 'simpsons_res_no_victor',
+              themeResultHeadline: 'No Victor — Sector 7-G Meltdown & Alien Takeover!',
+            };
+          }
+          return {
+            themeResultBannerKey: 'simpsons_res_champion',
+            themeResultHeadline:
+              vCount === 2
+                ? `Springfield Co-Champions: ${vNames.join(' & ')}`
+                : `Springfield Champion: ${vNames[0]}`,
+          };
+        }
+
+        if (themeId === 'mad_max') {
+          if (vCount === 0) {
+            return {
+              themeResultBannerKey: 'madmax_res_no_victor',
+              themeResultHeadline: 'No Victor — The Fury Road Claims All',
+            };
+          }
+          return {
+            themeResultBannerKey: 'madmax_res_road_warrior',
+            themeResultHeadline:
+              vCount === 2
+                ? `Shiny & Chrome Road Warriors: ${vNames.join(' & ')}`
+                : `Chrome Road Warrior Victor: ${vNames[0]}`,
+          };
+        }
+
+        if (themeId === 'monster_tamer') {
+          if (vCount === 0) {
+            return {
+              themeResultBannerKey: 'tamer_res_no_victor',
+              themeResultHeadline: 'No Victor — Wild Monsters Reclaim the Region',
+            };
+          }
+          return {
+            themeResultBannerKey: 'tamer_res_hall_of_fame',
+            themeResultHeadline:
+              vCount === 2
+                ? `Hall of Fame Co-Champions: ${vNames.join(' & ')}`
+                : `Hall of Fame Champion: ${vNames[0]}`,
+          };
+        }
+
+        if (themeId === 'shreks_swamp') {
+          if (vCount === 0) {
+            return {
+              themeResultBannerKey: 'shrek_res_duloc_takeover',
+              themeResultHeadline: 'No Victor — Duloc Claims the Swamp',
+            };
+          }
+          return {
+            themeResultBannerKey: 'shrek_res_swamp_reclaimed',
+            themeResultHeadline:
+              vCount === 2
+                ? `Swamp Reclaimed Co-Victors: ${vNames.join(' & ')}`
+                : `Swamp Reclaimed: ${vNames[0]}`,
+          };
+        }
+
+        return {};
+      })(),
       arcticStationSummary: buildArcticStationSummary(state),
     };
     return { engineState: state, page };
@@ -8410,7 +8694,8 @@ export function advanceSimulation(prevState: EngineState): {
               !isCriticallyIncapacitated(state, p) &&
               !p.inTreeStandoffId &&
               !p.watchingTreeStandoffId &&
-              (p.arcticQuarantinedPhases ?? 0) <= 0
+              (p.arcticQuarantinedPhases ?? 0) <= 0 &&
+              !isTributeInZion(p)
           );
           if (aliveParty.length === 0) continue;
 
@@ -8568,7 +8853,8 @@ export function advanceSimulation(prevState: EngineState): {
                 !tempWanderedOffIds.has(m.id) &&
                 !m.inTreeStandoffId &&
                 !m.watchingTreeStandoffId &&
-                (m.arcticQuarantinedPhases ?? 0) <= 0
+                (m.arcticQuarantinedPhases ?? 0) <= 0 &&
+                !isTributeInZion(m)
             );
             const teamMemberIds = new Set(teamMembersInLoc.map((m) => m.id));
 
@@ -8773,7 +9059,8 @@ export function advanceSimulation(prevState: EngineState): {
                 m.location === loc &&
                 !m.inTreeStandoffId &&
                 !m.watchingTreeStandoffId &&
-                (m.arcticQuarantinedPhases ?? 0) <= 0
+                (m.arcticQuarantinedPhases ?? 0) <= 0 &&
+                !isTributeInZion(m)
             );
             if (aliveInLoc.length === 0) continue;
 
@@ -8903,7 +9190,7 @@ export function advanceSimulation(prevState: EngineState): {
         if (isThunderstorm && !state.gameOver) {
           const stormTributes = state.tributeOrder
             .map((id) => state.tributes[id])
-            .filter((t) => t.alive && t.location === loc);
+            .filter((t) => t.alive && t.location === loc && !isTributeInZion(t));
           for (const m of stormTributes) {
             if (m.alive && rollChance(getLightningStrikeChance(getKarmaLuckScore(m)))) {
               recordHazardEncounter(m);
@@ -9244,6 +9531,13 @@ export function advanceSimulation(prevState: EngineState): {
       dayNumber: dayNum,
       arenaThemeId: state.config.arenaThemeId ?? 'classic',
       bannerLocation: startBannerLocation,
+      ...(state.config.arenaThemeId === 'matrix_construct' &&
+      !state.finalEventOccurred &&
+      !dayKaijuBannerKey &&
+      Boolean(state.biomeSystemState?.matrixZionMajorEventThisPhase) &&
+      state.tributeOrder.some((id) => isTributeInZion(state.tributes[id]))
+        ? { bannerOverrideKey: 'mb_matrix_construct_zion_real_world' }
+        : {}),
       activeWeather: {
         isRaining,
         isThunderstorm,
@@ -9918,7 +10212,8 @@ export function advanceSimulation(prevState: EngineState): {
             !isCriticallyIncapacitated(state, p) &&
             !p.inTreeStandoffId &&
             !p.watchingTreeStandoffId &&
-            (p.arcticQuarantinedPhases ?? 0) <= 0
+            (p.arcticQuarantinedPhases ?? 0) <= 0 &&
+            !isTributeInZion(p)
         );
         const partyTeamId = active[0]?.teamId ?? null;
         const nightSplitMin = state.config.arenaThemeId === 'arctic_station' ? 5 : 8;
@@ -9942,7 +10237,8 @@ export function advanceSimulation(prevState: EngineState): {
               !tempWanderedOffIds.has(m.id) &&
               !m.inTreeStandoffId &&
               !m.watchingTreeStandoffId &&
-              (m.arcticQuarantinedPhases ?? 0) <= 0
+              (m.arcticQuarantinedPhases ?? 0) <= 0 &&
+              !isTributeInZion(m)
           );
           if (teamMembersInLoc.length === 0) continue;
           const newSubgroups = splitTeamIntoNightSubgroups(state, teamId, teamMembersInLoc);
@@ -9967,7 +10263,8 @@ export function advanceSimulation(prevState: EngineState): {
               !isCriticallyIncapacitated(state, p) &&
               !p.inTreeStandoffId &&
               !p.watchingTreeStandoffId &&
-              (p.arcticQuarantinedPhases ?? 0) <= 0
+              (p.arcticQuarantinedPhases ?? 0) <= 0 &&
+              !isTributeInZion(p)
           );
           if (party.length === 0) continue;
           const beforeSnap = snapshotTeamMembershipsInLoc(state, loc);
@@ -10013,7 +10310,8 @@ export function advanceSimulation(prevState: EngineState): {
             !isCriticallyIncapacitated(state, p) &&
             !p.inTreeStandoffId &&
             !p.watchingTreeStandoffId &&
-            (p.arcticQuarantinedPhases ?? 0) <= 0
+            (p.arcticQuarantinedPhases ?? 0) <= 0 &&
+            !isTributeInZion(p)
         );
         if (activeRefreshed.length === 0) continue;
         // If any member of this unified subgroup already acted tonight (e.g. merged with an acting party),
@@ -10241,7 +10539,7 @@ export function advanceSimulation(prevState: EngineState): {
 
           if (isThunderstorm) {
             for (const m of aliveGrp) {
-              if (m.alive && rollChance(getLightningStrikeChance(getKarmaLuckScore(m)))) {
+              if (m.alive && !isTributeInZion(m) && rollChance(getLightningStrikeChance(getKarmaLuckScore(m)))) {
                 recordHazardEncounter(m);
                 if (nightTheme.id === 'tundra') {
                   locLogs.push({
@@ -10591,6 +10889,13 @@ export function advanceSimulation(prevState: EngineState): {
     dayNumber: dayNum,
     arenaThemeId: state.config.arenaThemeId ?? 'classic',
     bannerLocation: startBannerLocation,
+    ...(state.config.arenaThemeId === 'matrix_construct' &&
+    !state.finalEventOccurred &&
+    !nightKaijuBannerKey &&
+    Boolean(state.biomeSystemState?.matrixZionMajorEventThisPhase) &&
+    state.tributeOrder.some((id) => isTributeInZion(state.tributes[id]))
+      ? { bannerOverrideKey: 'mb_matrix_construct_zion_real_world' }
+      : {}),
     activeWeather: {
       isRaining,
       isThunderstorm,

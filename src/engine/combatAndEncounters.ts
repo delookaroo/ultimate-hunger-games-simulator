@@ -216,6 +216,25 @@ import {
   trySpringfieldToxicMelee,
 } from './springfieldSystem';
 import {
+  isMatrixZionArmorId,
+  isMatrixZionWeaponId,
+  tryMatrixBulletTimeDodge,
+  tryMatrixLethalSave,
+} from './matrixSystem';
+import {
+  getDuneMatchupBonus,
+  onDuneCombatKill,
+  runDunePreCombatCheck,
+  tryDuneCombatSave,
+} from './duneSystem';
+import {
+  getFalloutMatchupBonus,
+  getFalloutTributeTags,
+  onFalloutCombatKill,
+  runFalloutPreCombatCheck,
+  tryFalloutCombatSave,
+} from './falloutSystem';
+import {
   EncounterDecision,
   EncounterDecisionOdds,
   canUseWeapon,
@@ -1837,6 +1856,12 @@ export function resolveCaughtRunnersBackstab(
             `${runner.name} hits the ground injured and frantically pleads to be spared.`,
             `Unable to run any farther, ${runner.name} raises ${rp.poss} hands and pleads for ${rp.poss} life.`,
           ]);
+      if (
+        state.config.arenaThemeId === 'matrix_construct' &&
+        tryMatrixBulletTimeDodge(state, attacker, runner, attackerWeapon, logs, () => Math.random(), () => nextId('log'))
+      ) {
+        continue;
+      }
       logs.push({
         id: nextId('log'),
         category: 'combat',
@@ -2746,17 +2771,30 @@ export function lootDefeatedLosers(
   }
 
   // Loot everything EXCEPT traps (l.trap is intentionally never looted)
+  const winnersInZion =
+    state.config.arenaThemeId === 'matrix_construct' &&
+    orderedWinners.some((w) => Boolean(w.biomeState?.matrixInZion));
   for (const l of uniqueLosers) {
     if (l.weaponId !== 'fists') {
-      weaponPool.push(l.weaponId);
-      if (l.weaponPoisoned) {
-        poisonedWeaponCounts.set(
-          l.weaponId,
-          (poisonedWeaponCounts.get(l.weaponId) ?? 0) + 1
-        );
+      const wepAllowed =
+        state.config.arenaThemeId !== 'matrix_construct' ||
+        (winnersInZion ? isMatrixZionWeaponId(l.weaponId) : !isMatrixZionWeaponId(l.weaponId));
+      if (wepAllowed) {
+        weaponPool.push(l.weaponId);
+        if (l.weaponPoisoned) {
+          poisonedWeaponCounts.set(
+            l.weaponId,
+            (poisonedWeaponCounts.get(l.weaponId) ?? 0) + 1
+          );
+        }
       }
     }
-    if (l.armorId !== 'none') armorPool.push(l.armorId);
+    if (l.armorId !== 'none') {
+      const armAllowed =
+        state.config.arenaThemeId !== 'matrix_construct' ||
+        (winnersInZion ? isMatrixZionArmorId(l.armorId) : !isMatrixZionArmorId(l.armorId));
+      if (armAllowed) armorPool.push(l.armorId);
+    }
     if (l.hasWaterFilter) {
       totalWaterFilters += 1;
       l.hasWaterFilter = false;
@@ -4379,6 +4417,113 @@ export function resolveOneOnOneExchange(
     );
   }
 
+  if (
+    state.config.arenaThemeId === 'dune_arrakis' &&
+    tA.alive &&
+    tB.alive
+  ) {
+    const dunePre = runDunePreCombatCheck(
+      state,
+      tA,
+      tB,
+      logs,
+      () => Math.random(),
+      () => nextId('log'),
+      (victim, cause, killerId, targetLogs) => {
+        killTribute(state, victim, cause, phaseLabel, targetLogs, killerId ?? undefined);
+        if (!victim.alive) deadLosersCollector.push(victim);
+      },
+      (v, causeDesc) => {
+        const bp = chooseWoundBodyPart(v);
+        applyCriticalInjury(
+          state,
+          v,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: causeDesc,
+            bodyPart: bp,
+            isBlunt: false,
+            isBandaged: false,
+            halfDaysUnbandaged: 0,
+            daysRemaining: getWoundDuration(v.initialStr),
+            causedById: undefined,
+          },
+          logs,
+          phaseLabel,
+          undefined,
+          true
+        );
+      }
+    );
+    if (dunePre === 'detonated') {
+      return { winner: tA, loser: tB, loserSurvivedWounded: false };
+    }
+    if (dunePre === 'fled') {
+      return { winner: tA, loser: tB, loserSurvivedWounded: true };
+    }
+    if (!tA.alive || !tB.alive) {
+      const preWinner = tA.alive ? tA : tB;
+      const preLoser = tA.alive ? tB : tA;
+      if (!preLoser.alive && !deadLosersCollector.includes(preLoser)) {
+        deadLosersCollector.push(preLoser);
+      }
+      return { winner: preWinner, loser: preLoser, loserSurvivedWounded: false };
+    }
+  }
+
+  if (
+    state.config.arenaThemeId === 'fallout_wasteland' &&
+    tA.alive &&
+    tB.alive
+  ) {
+    const foPre = runFalloutPreCombatCheck(
+      state,
+      tA,
+      tB,
+      logs,
+      () => Math.random(),
+      () => nextId('log'),
+      (victim, cause, killerId, targetLogs) => {
+        killTribute(state, victim, cause, phaseLabel, targetLogs, killerId ?? undefined);
+        if (!victim.alive) deadLosersCollector.push(victim);
+      },
+      (v, causeDesc) => {
+        const bp = chooseWoundBodyPart(v);
+        applyCriticalInjury(
+          state,
+          v,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: causeDesc,
+            bodyPart: bp,
+            isBlunt: false,
+            isBandaged: false,
+            halfDaysUnbandaged: 0,
+            daysRemaining: getWoundDuration(v.initialStr),
+            causedById: undefined,
+          },
+          logs,
+          phaseLabel,
+          undefined,
+          true
+        );
+      }
+    );
+    if (foPre === 'fled') {
+      return { winner: tA, loser: tB, loserSurvivedWounded: true };
+    }
+    if (!tA.alive || !tB.alive) {
+      const preWinner = tA.alive ? tA : tB;
+      const preLoser = tA.alive ? tB : tA;
+      if (!preLoser.alive && !deadLosersCollector.includes(preLoser)) {
+        deadLosersCollector.push(preLoser);
+      }
+      return { winner: preWinner, loser: preLoser, loserSurvivedWounded: false };
+    }
+  }
+
   for (let exchangeRound = 0; exchangeRound < 4; exchangeRound++) {
     const shrekBountyBonusA =
       state.config.arenaThemeId === 'shreks_swamp' && tB.biomeState?.shrekFarquaadBounty ? 1.5 : 0;
@@ -4396,10 +4541,18 @@ export function resolveOneOnOneExchange(
       state.config.arenaThemeId === 'springfield' ? getSpringfieldMatchupBonus(tA, tB) : 0;
     const springfieldMatchupB =
       state.config.arenaThemeId === 'springfield' ? getSpringfieldMatchupBonus(tB, tA) : 0;
+    const duneMatchupA =
+      state.config.arenaThemeId === 'dune_arrakis' ? getDuneMatchupBonus(tA, tB) : 0;
+    const duneMatchupB =
+      state.config.arenaThemeId === 'dune_arrakis' ? getDuneMatchupBonus(tB, tA) : 0;
+    const foMatchupA =
+      state.config.arenaThemeId === 'fallout_wasteland' ? getFalloutMatchupBonus(tA, tB) : 0;
+    const foMatchupB =
+      state.config.arenaThemeId === 'fallout_wasteland' ? getFalloutMatchupBonus(tB, tA) : 0;
     const scoreA =
-      getCombatScore(tA) + getMatchupWeaponTraitBonus(tA, tB) + oathBonusA + comicComboBonusA + shrekBountyBonusA + mkLuckDeltaA + springfieldMatchupA;
+      getCombatScore(tA) + getMatchupWeaponTraitBonus(tA, tB) + oathBonusA + comicComboBonusA + shrekBountyBonusA + mkLuckDeltaA + springfieldMatchupA + duneMatchupA + foMatchupA;
     const scoreB =
-      getCombatScore(tB) + getMatchupWeaponTraitBonus(tB, tA) + oathBonusB + comicComboBonusB + shrekBountyBonusB + mkLuckDeltaB + springfieldMatchupB;
+      getCombatScore(tB) + getMatchupWeaponTraitBonus(tB, tA) + oathBonusB + comicComboBonusB + shrekBountyBonusB + mkLuckDeltaB + springfieldMatchupB + duneMatchupB + foMatchupB;
     if (exchangeRound === 0) {
       consumeComicWeaknessExploit(tA, tB, logs, () => nextId('log'));
       consumeComicWeaknessExploit(tB, tA, logs, () => nextId('log'));
@@ -4657,6 +4810,25 @@ export function resolveOneOnOneExchange(
         weaponId: winner.weaponId,
         isStarTrekStunned: true,
       });
+    } else if (
+      state.config.arenaThemeId === 'matrix_construct' &&
+      (tryMatrixBulletTimeDodge(state, winner, loser, winnerWeapon, logs, () => Math.random(), () => nextId('log')) ||
+        tryMatrixLethalSave(state, winner, loser, winnerWeapon, logs, () => Math.random(), () => nextId('log')))
+    ) {
+      loserActuallySurvivedWounded = true;
+    } else if (
+      state.config.arenaThemeId === 'dune_arrakis' &&
+      tryDuneCombatSave(state, winner, loser, winnerWeapon, logs, () => Math.random(), () => nextId('log'), true)
+    ) {
+      loserActuallySurvivedWounded = true;
+    } else if (
+      state.config.arenaThemeId === 'fallout_wasteland' &&
+      tryFalloutCombatSave(state, winner, loser, winnerWeapon, logs, () => Math.random(), () => nextId('log'), (t) => {
+        const nextTags = getFalloutTributeTags(t);
+        t.biomeTags = nextTags.length > 0 ? nextTags : undefined;
+      })
+    ) {
+      loserActuallySurvivedWounded = true;
     } else if (tryDynamicLethalSave(state, winner, loser, loserAllyPool, logs)) {
       loserActuallySurvivedWounded = true;
     } else if (
@@ -4694,6 +4866,11 @@ export function resolveOneOnOneExchange(
       killTribute(state, loser, blow.causeOfDeath, phaseLabel, logs, winner.id);
       if (!loser.alive) {
         deadLosersCollector.push(loser);
+        if (state.config.arenaThemeId === 'dune_arrakis') {
+          onDuneCombatKill(state, winner, loser, logs, () => Math.random(), () => nextId('log'));
+        } else if (state.config.arenaThemeId === 'fallout_wasteland') {
+          onFalloutCombatKill(state, winner, loser, logs, () => Math.random(), () => nextId('log'));
+        }
       } else {
         loserActuallySurvivedWounded = true;
       }
@@ -4774,47 +4951,59 @@ export function resolveOneOnOneExchange(
               `${wInfo.message} ${downedTail} From the ground, ${getPronouns(loser).subj} ${v(loser, 'strikes', 'strike')} back—${cwLead}`,
             ])
         : `${wInfo.message} ${downedTail}`;
-      logs.push({
-        id: nextId('log'),
-        category: 'combat',
-        text: combinedText,
-        involvedIds: expandHaloVehicleInvolvedIds(state, [winner, loser]),
-      });
-      if (winnerWeapon.inflictsPoisonOnly) {
-        inflictBlowdartPoisonInjury(state, winner, loser, logs, phaseLabel, true);
+      if (
+        state.config.arenaThemeId === 'matrix_construct' &&
+        tryMatrixBulletTimeDodge(state, winner, loser, winnerWeapon, logs, () => Math.random(), () => nextId('log'))
+      ) {
+        loserActuallySurvivedWounded = true;
+      } else if (
+        state.config.arenaThemeId === 'dune_arrakis' &&
+        tryDuneCombatSave(state, winner, loser, winnerWeapon, logs, () => Math.random(), () => nextId('log'), false)
+      ) {
+        loserActuallySurvivedWounded = true;
       } else {
-        const inj: CriticalInjury = {
-          id: nextId('inj'),
-          kind: 'wound',
-          bodyPart,
-          woundType: wInfo.woundType,
-          isBlunt: wInfo.isBlunt,
-          isBandaged: false,
-          halfDaysUnbandaged: 0,
-          daysRemaining: getWoundDuration(loser.initialStr),
-          causedById: winner.id,
-        };
-        const stillAlive = applyCriticalInjury(state, loser, inj, logs, phaseLabel, undefined, true);
-        if (stillAlive) {
-          tryApplyPoisonFromWeaponWound(state, winner, loser, logs, phaseLabel);
-          trySpringfieldToxicMelee(state, winner, loser, logs, () => Math.random(), () => nextId('log'), (v, causeDesc) => {
-            applyCriticalInjury(
-              state,
-              v,
-              {
-                id: nextId('inj'),
-                kind: 'poison',
-                daysRemaining: 2,
-                causedById: winner.id,
-                causedByName: causeDesc,
-                poisonStatPenalties: ['str', 'dex'],
-              },
-              logs,
-              phaseLabel,
-              undefined,
-              true
-            );
-          });
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          text: combinedText,
+          involvedIds: expandHaloVehicleInvolvedIds(state, [winner, loser]),
+        });
+        if (winnerWeapon.inflictsPoisonOnly) {
+          inflictBlowdartPoisonInjury(state, winner, loser, logs, phaseLabel, true);
+        } else {
+          const inj: CriticalInjury = {
+            id: nextId('inj'),
+            kind: 'wound',
+            bodyPart,
+            woundType: wInfo.woundType,
+            isBlunt: wInfo.isBlunt,
+            isBandaged: false,
+            halfDaysUnbandaged: 0,
+            daysRemaining: getWoundDuration(loser.initialStr),
+            causedById: winner.id,
+          };
+          const stillAlive = applyCriticalInjury(state, loser, inj, logs, phaseLabel, undefined, true);
+          if (stillAlive) {
+            tryApplyPoisonFromWeaponWound(state, winner, loser, logs, phaseLabel);
+            trySpringfieldToxicMelee(state, winner, loser, logs, () => Math.random(), () => nextId('log'), (v, causeDesc) => {
+              applyCriticalInjury(
+                state,
+                v,
+                {
+                  id: nextId('inj'),
+                  kind: 'poison',
+                  daysRemaining: 2,
+                  causedById: winner.id,
+                  causedByName: causeDesc,
+                  poisonStatPenalties: ['str', 'dex'],
+                },
+                logs,
+                phaseLabel,
+                undefined,
+                true
+              );
+            });
+          }
         }
       }
       if (loser.alive) {
@@ -5176,15 +5365,28 @@ export function resolveOutnumberedExchange(
       )
         ? 1.5
         : 0;
+    const duneAttackerMatchup =
+      state.config.arenaThemeId === 'dune_arrakis' ? getDuneMatchupBonus(attacker, defender) : 0;
+    const duneDefenderMatchup =
+      state.config.arenaThemeId === 'dune_arrakis' ? getDuneMatchupBonus(defender, attacker) : 0;
+    const foAttackerMatchup =
+      state.config.arenaThemeId === 'fallout_wasteland' ? getFalloutMatchupBonus(attacker, defender) : 0;
+    const foDefenderMatchup =
+      state.config.arenaThemeId === 'fallout_wasteland' ? getFalloutMatchupBonus(defender, attacker) : 0;
     const attackerScore =
       baseScores[attackerIdx] +
       allyBonus +
       comboBonus +
       coldBloodedOutnumberBonus +
       shieldbearerOutnumberBonus +
-      getMatchupWeaponTraitBonus(attacker, defender);
+      getMatchupWeaponTraitBonus(attacker, defender) +
+      duneAttackerMatchup +
+      foAttackerMatchup;
     const defenderScore =
-      getCombatScore(defender) + getMatchupWeaponTraitBonus(defender, attacker);
+      getCombatScore(defender) +
+      getMatchupWeaponTraitBonus(defender, attacker) +
+      duneDefenderMatchup +
+      foDefenderMatchup;
     consumeComicWeaknessExploit(attacker, defender, logs, () => nextId('log'));
     consumeComicWeaknessExploit(defender, attacker, logs, () => nextId('log'));
 
@@ -5225,6 +5427,42 @@ export function resolveOutnumberedExchange(
         winnerWeapon,
         logs,
         loserSurvivesWounded
+      )
+    ) {
+      continue;
+    }
+
+    if (
+      state.config.arenaThemeId === 'dune_arrakis' &&
+      tryDuneCombatSave(
+        state,
+        winner,
+        loser,
+        winnerWeapon,
+        logs,
+        () => Math.random(),
+        () => nextId('log'),
+        !loserSurvivesWounded
+      )
+    ) {
+      continue;
+    }
+
+    if (
+      state.config.arenaThemeId === 'fallout_wasteland' &&
+      !loserSurvivesWounded &&
+      tryFalloutCombatSave(
+        state,
+        winner,
+        loser,
+        winnerWeapon,
+        logs,
+        () => Math.random(),
+        () => nextId('log'),
+        (t) => {
+          const nextTags = getFalloutTributeTags(t);
+          t.biomeTags = nextTags.length > 0 ? nextTags : undefined;
+        }
       )
     ) {
       continue;
@@ -5530,6 +5768,11 @@ export function resolveOutnumberedExchange(
         killTribute(state, loser, blow.causeOfDeath, phaseLabel, logs, winner.id);
         if (!loser.alive) {
           deadLosersCollector.push(loser);
+          if (state.config.arenaThemeId === 'dune_arrakis') {
+            onDuneCombatKill(state, winner, loser, logs, () => Math.random(), () => nextId('log'));
+          } else if (state.config.arenaThemeId === 'fallout_wasteland') {
+            onFalloutCombatKill(state, winner, loser, logs, () => Math.random(), () => nextId('log'));
+          }
         }
       } else {
         savedBySacrifice = true;
@@ -7527,6 +7770,104 @@ export function resolveTeamVsTeamCombat(
     activeA = sideAWork.filter((t) => t.alive && !isWoundedDown(t));
     activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
     if (activeA.length === 0 || activeB.length === 0 || state.gameOver) {
+      return;
+    }
+  } else if (
+    state.config.arenaThemeId === 'dune_arrakis' &&
+    activeA.length > 0 &&
+    activeB.length > 0
+  ) {
+    // Prioritize any Lasgun vs Holtzman Shield pair, otherwise any Voice user or lead clashers!
+    let leadA = activeA[0];
+    let leadB = activeB[0];
+    outerDunePair: for (const a of activeA) {
+      for (const b of activeB) {
+        const aShield = Boolean(a.biomeState?.duneShieldActive) || a.armorId === 'dune_holtzman_shield';
+        const bShield = Boolean(b.biomeState?.duneShieldActive) || b.armorId === 'dune_holtzman_shield';
+        if ((a.weaponId === 'dune_lasgun' && bShield) || (b.weaponId === 'dune_lasgun' && aShield)) {
+          leadA = a;
+          leadB = b;
+          break outerDunePair;
+        }
+      }
+    }
+    const duneTeamOutcome = runDunePreCombatCheck(
+      state,
+      leadA,
+      leadB,
+      logs,
+      () => Math.random(),
+      () => nextId('log'),
+      (victim, cause, killerId, logArr) =>
+        killTribute(state, victim, cause, phaseLabel, logArr, killerId ?? undefined),
+      (victim, causeDesc) => {
+        const bp = chooseWoundBodyPart(victim);
+        applyCriticalInjury(
+          state,
+          victim,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: 'shockwave laceration',
+            bodyPart: bp,
+            daysRemaining: getWoundDuration(victim.initialStr),
+            causedByName: causeDesc,
+          },
+          logs,
+          phaseLabel
+        );
+      }
+    );
+    sideAWork = sideAWork.filter((m) => m.alive && m.location === leadA.location);
+    sideBWork = sideBWork.filter((m) => m.alive && m.location === leadB.location);
+    activeA = sideAWork.filter((t) => t.alive && !isWoundedDown(t));
+    activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
+    if (duneTeamOutcome === 'detonated' || activeA.length === 0 || activeB.length === 0 || state.gameOver) {
+      return;
+    }
+  } else if (
+    state.config.arenaThemeId === 'fallout_wasteland' &&
+    activeA.length > 0 &&
+    activeB.length > 0
+  ) {
+    const leadA =
+      activeA.find((a) => a.weaponId === 'fo_fat_man' || (a.biomeState?.foVatsAp ?? 0) >= 65) ??
+      activeA[0];
+    const leadB =
+      activeB.find((b) => b.weaponId === 'fo_fat_man' || (b.biomeState?.foVatsAp ?? 0) >= 65) ??
+      activeB[0];
+    const foTeamOutcome = runFalloutPreCombatCheck(
+      state,
+      leadA,
+      leadB,
+      logs,
+      () => Math.random(),
+      () => nextId('log'),
+      (victim, cause, killerId, logArr) =>
+        killTribute(state, victim, cause, phaseLabel, logArr, killerId ?? undefined),
+      (victim, causeDesc) => {
+        const bp = chooseWoundBodyPart(victim);
+        applyCriticalInjury(
+          state,
+          victim,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: causeDesc,
+            bodyPart: bp,
+            daysRemaining: getWoundDuration(victim.initialStr),
+            causedByName: causeDesc,
+          },
+          logs,
+          phaseLabel
+        );
+      }
+    );
+    sideAWork = sideAWork.filter((m) => m.alive && m.location === leadA.location);
+    sideBWork = sideBWork.filter((m) => m.alive && m.location === leadB.location);
+    activeA = sideAWork.filter((t) => t.alive && !isWoundedDown(t));
+    activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
+    if (foTeamOutcome === 'fled' || activeA.length === 0 || activeB.length === 0 || state.gameOver) {
       return;
     }
   }

@@ -1045,9 +1045,25 @@ export interface BiomeTributeState {
   // Halo
   energyShieldUp?: boolean;
   isFloodInfected?: boolean;
-  // Matrix
+  // Matrix & Real-World Zion Dual-Reality
   isRedPillAwakened?: boolean;
   possessedByAgent?: boolean;
+  matrixIsTheOne?: boolean;
+  matrixBulletTimeSaveUsed?: boolean;
+  matrixKungFuPhases?: number;
+  matrixOracleForesightPhases?: number;
+  matrixBackdoorKey?: boolean;
+  matrixHardlineCutPhases?: number;
+  matrixCypherDealTurns?: number;
+  // Real-World Zion state (separate plane, gear & stats!)
+  matrixInZion?: boolean;
+  matrixZionPhases?: number;
+  matrixSmithInRealWorld?: boolean;
+  matrixSavedWeaponId?: string;
+  matrixSavedWeaponPoisoned?: boolean;
+  matrixSavedArmorId?: string;
+  zionWeaponId?: string;
+  zionArmorId?: string;
   // Springfield
   mutation?: 'three_eyes' | 'glowing_skin' | 'blinky_gills' | 'tomacco_frenzy';
   springfieldTomaccoPhases?: number;
@@ -1184,11 +1200,35 @@ export interface BiomeTributeState {
   // Dune: Arrakis
   spiceLevel?: number; // 0..100 (blue-within-blue prescience)
   hasStillsuit?: boolean;
+  dunePhasesSinceSpice?: number;
+  duneSpiceWithdrawal?: boolean;
+  duneHasTheVoice?: boolean;
+  duneIsLisanAlGaib?: boolean;
+  duneHasMakerHooks?: boolean;
+  duneHasThumper?: boolean;
+  duneWaterRings?: number;
+  duneVoiceCooldown?: number;
+  duneShieldActive?: boolean;
+  duneHasStilltent?: boolean;
   // Fallout: Capital Wasteland
   rads?: number; // 0..100
   isGhoulified?: boolean;
+  foIsFeral?: boolean;
+  foRadSickness?: boolean;
   hasPowerArmor?: boolean;
+  foPowerArmorModel?: 'T-51b' | 'X-01';
+  foFusionCores?: number; // Fusion Core charges powering Power Armor
   vatsReady?: boolean;
+  foVatsAp?: number; // 0..100 Pip-Boy V.A.T.S. Action Points
+  foBottlecaps?: number;
+  foStimpaks?: number;
+  foRadXTurns?: number;
+  foChemBuff?: 'Jet' | 'Psycho' | 'Buffout' | null;
+  foChemTurns?: number;
+  foChemAddicted?: boolean;
+  foStealthBoy?: boolean;
+  foPerks?: string[];
+  foMiniNukes?: number;
   // The Backrooms
   almondWaterCount?: number;
   noclipCount?: number;
@@ -1523,6 +1563,16 @@ export interface ArenaBiomeSystemState {
     | 'ringwraith_duo'
     | 'ringwraith_betrayal'
     | null;
+  // The Matrix & Real-World Zion Dual-Reality Arena State
+  matrixSystemThreat?: number; // 0..100 Matrix Agent/Smith escalation
+  matrixSentinelThreat?: number; // 0..100 Zion Real-World Sentinel breach meter
+  matrixTheOneId?: string | null;
+  matrixTheOneSpawned?: boolean;
+  matrixSmithRealWorldId?: string | null;
+  matrixZionEmpCount?: number;
+  matrixPlugPullKills?: number;
+  matrixZionEventsThisPhase?: number;
+  matrixZionMajorEventThisPhase?: boolean;
   // Mortal Kombat: Outworld tournament, modifiers, relics & roaming Sub-Boss
   mkDuelCount?: number;
   mkActiveLuckModifier?: 'none' | 'blood_rain' | 'ice_floor' | 'double_damage' | 'vampire_kombat' | 'exploding_corpses';
@@ -1539,6 +1589,21 @@ export interface ArenaBiomeSystemState {
   // Wave 2 Biome System States
   sandwormLocation?: LocationId | null;
   wormsignLevel?: number; // 0..100 (Dune)
+  duneLisanAlGaibId?: string | null;
+  duneSubatomicCraterLoc?: LocationId | null;
+  duneThumperLoc?: LocationId | null;
+  duneThumperPlanterId?: string | null;
+  duneWormRidesCount?: number;
+  duneDetonationsCount?: number;
+  // Fallout: Capital Wasteland System State
+  foCaravanLocation?: LocationId | null;
+  foBosLocation?: LocationId | null;
+  foApexLocation?: LocationId | null;
+  foApexName?: 'Alpha Deathclaw' | 'Super Mutant Behemoth';
+  foRadStormActive?: boolean;
+  foCaravanRaided?: boolean;
+  foMysteriousStrangerCount?: number;
+  foMiniNukesFired?: number;
   backroomsEntityLocation?: LocationId | null;
   hyruleBloodMoonCount?: number;
   leviathanImmuneAlert?: number; // 0..100
@@ -2702,6 +2767,10 @@ export interface SimulationPage {
     defeated: boolean;
   };
   arcticStationOutcome?: 'thing_victory' | 'no_victor' | 'one_victor' | 'two_victors';
+  matrixArenaOutcome?: 'smith_victory' | 'the_one_victory' | 'one_victor' | 'two_victors' | 'no_victor';
+  duneArenaOutcome?: 'lisan_al_gaib' | 'one_victor' | 'two_victors' | 'no_victor';
+  themeResultBannerKey?: string;
+  themeResultHeadline?: string;
   arcticStationSummary?: {
     survivingThingNames: string[];
     exposedThingsSlain: number;
@@ -2734,6 +2803,8 @@ export interface SimulationPage {
   };
   biomeMapOverlay?: BiomeMapOverlayState;
   startBiomeMapOverlay?: BiomeMapOverlayState;
+  /** Optional explicit banner override key (e.g. Real-World Zion spotlight banner in Matrix biome) */
+  bannerOverrideKey?: string;
 }
 
 export type PendingPhase =

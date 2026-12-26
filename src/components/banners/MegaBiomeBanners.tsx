@@ -860,6 +860,62 @@ export const MegaBiomeBannerVisual: React.FC<{
       {/* Scene Composition (100% unique per location / event / final event) */}
       {isGodzillaKey
         ? renderGodzillaBannerScene(kind, accent, accent2, ground, effectiveSeed, isRealistic)
+        : kind === 'mb_matrix_construct_zion_real_world'
+        ? (
+          <g>
+            {/* Subterranean Steel Cavern Vault & Ribbed Arches */}
+            <path d="M0,400 L0,70 Q600,-35 1200,70 L1200,400 Z" fill="#0B111B" opacity="0.88" />
+            {[120, 290, 470, 730, 910, 1080].map((rx, idx) => (
+              <path
+                key={idx}
+                d={`M${rx},360 L${rx},95 Q600,${30 + (idx % 2) * 18} ${1200 - rx},95 L${1200 - rx},360`}
+                fill="none"
+                stroke="#1E293B"
+                strokeWidth="12"
+                opacity="0.72"
+              />
+            ))}
+            {/* Giant Circular Blast Door & Dock Breach Tunnel */}
+            <circle cx="600" cy="185" r="108" fill="#070B12" stroke="#334155" strokeWidth="10" />
+            <circle cx="600" cy="185" r="82" fill="#0E1726" stroke="#38BDF8" strokeWidth="2.5" opacity="0.55" />
+            <circle cx="600" cy="185" r="46" fill="#05080F" stroke="#F59E0B" strokeWidth="2" opacity="0.45" />
+            {/* Glowing Amber Dock Gantry Catwalks */}
+            <rect x="0" y="255" width="1200" height="10" fill="#1E293B" />
+            <rect x="0" y="265" width="1200" height="3" fill="#F59E0B" opacity="0.65" />
+            {[90, 240, 390, 810, 960, 1110].map((lx, idx) => (
+              <g key={idx}>
+                <line x1={lx} y1="255" x2={lx} y2="390" stroke="#1E293B" strokeWidth="10" />
+                <circle cx={lx} cy="248" r="6" fill="#F59E0B" opacity="0.85" />
+                <circle cx={lx} cy="248" r="22" fill="#F59E0B" opacity="0.16" />
+              </g>
+            ))}
+            {/* Docked Nebuchadnezzar-Class Hovercraft Silhouette with Blue Ion Pads */}
+            <g transform="translate(600,222)">
+              <path d="M-210,18 L-155,-26 L155,-26 L210,18 L175,44 L-175,44 Z" fill="#111827" stroke="#475569" strokeWidth="3" />
+              <rect x="-125" y="-12" width="250" height="22" rx="6" fill="#1F2937" stroke="#38BDF8" strokeWidth="1.5" opacity="0.85" />
+              {[-130, -65, 0, 65, 130].map((px, idx) => (
+                <g key={idx}>
+                  <ellipse cx={px} cy="48" rx="22" ry="8" fill="#38BDF8" opacity="0.72" />
+                  <ellipse cx={px} cy="56" rx="34" ry="11" fill="#0EA5E9" opacity="0.22" />
+                </g>
+              ))}
+              {/* Cockpit amber glow */}
+              <rect x="-26" y="-20" width="52" height="10" rx="3" fill="#F59E0B" opacity="0.82" />
+            </g>
+            {/* Foreground Steel Dock Floor & APU Silhouettes */}
+            <rect x="0" y="330" width="1200" height="70" fill="#060910" />
+            <g fill="#0F172A" stroke="#334155" strokeWidth="2">
+              <path d="M165,335 L182,272 L212,272 L228,335 Z" />
+              <rect x="172" y="286" width="14" height="28" fill="#1E293B" />
+              <rect x="208" y="286" width="14" height="28" fill="#1E293B" />
+              <path d="M972,335 L988,272 L1018,272 L1035,335 Z" />
+              <rect x="978" y="286" width="14" height="28" fill="#1E293B" />
+              <rect x="1014" y="286" width="14" height="28" fill="#1E293B" />
+            </g>
+            {/* Subtle warm steam & blue ion reflections */}
+            <ellipse cx="600" cy="340" rx="290" ry="20" fill="#38BDF8" opacity="0.16" />
+          </g>
+        )
         : renderUniqueSceneComposition(
             scene!.motif,
             scene!.category,
