@@ -6153,7 +6153,8 @@ function handleDayCrafting(
       (t.combatStatPreference === 'dex' || t.combatStatPreference === 'either')
     ) {
       const isFo = state.config.arenaThemeId === 'fallout_wasteland';
-      t.weaponId = isFo ? 'fo_pipe_rifle' : 'crafted_bow';
+      const isHy = state.config.arenaThemeId === 'zelda_hyrule';
+      t.weaponId = isFo ? 'fo_pipe_rifle' : isHy ? 'zelda_korok_bow' : 'crafted_bow';
       t.weaponPoisoned = false;
       t.craftedWeaponToday = true;
       craftedIds.add(t.id);
@@ -6162,6 +6163,8 @@ function handleDayCrafting(
         category: 'supply',
         text: isFo
           ? `${t.name} spends the day welding scavenged vault scrap into an Improvised Wasteland Pipe Rifle.`
+          : isHy
+          ? `${t.name} spends the day bending Deku wood and forest sinew into a Korok Leaf-Fletched Bow.`
           : `${t.name} spends the day carefully fashioning a crafted bow and arrows.`,
         involvedIds: [t.id],
       });
@@ -6176,7 +6179,8 @@ function handleDayCrafting(
       (t.combatStatPreference === 'strength' || t.combatStatPreference === 'either')
     ) {
       const isFo = state.config.arenaThemeId === 'fallout_wasteland';
-      t.weaponId = isFo ? 'fo_pipe_rifle' : 'crafted_spear';
+      const isHy = state.config.arenaThemeId === 'zelda_hyrule';
+      t.weaponId = isFo ? 'fo_pipe_rifle' : isHy ? 'zelda_deku_spear' : 'crafted_spear';
       t.weaponPoisoned = false;
       t.craftedWeaponToday = true;
       craftedIds.add(t.id);
@@ -6185,6 +6189,8 @@ function handleDayCrafting(
         category: 'supply',
         text: isFo
           ? `${t.name} spends the day hammering salvaged plumbing steel into an Improvised Wasteland Pipe Rifle.`
+          : isHy
+          ? `${t.name} spends the day fusing monster fangs onto a stout bough to craft a Sharpened Deku Branch Spear.`
           : `${t.name} spends the day sharpening and binding a crafted spear.`,
         involvedIds: [t.id],
       });
@@ -6225,7 +6231,8 @@ function handleDayCrafting(
       (t.combatStatPreference === 'dex' || t.combatStatPreference === 'either')
     ) {
       const isFo = state.config.arenaThemeId === 'fallout_wasteland';
-      t.weaponId = isFo ? 'fo_pipe_pistol' : 'crafted_slingshot';
+      const isHy = state.config.arenaThemeId === 'zelda_hyrule';
+      t.weaponId = isFo ? 'fo_pipe_pistol' : isHy ? 'zelda_korok_bow' : 'crafted_slingshot';
       t.weaponPoisoned = false;
       t.craftedWeaponToday = true;
       craftedIds.add(t.id);
@@ -6234,6 +6241,8 @@ function handleDayCrafting(
         category: 'supply',
         text: isFo
           ? `${t.name} spends the day rigging salvaged springs and scrap iron into a Scavenged Scrap Pipe Pistol.`
+          : isHy
+          ? `${t.name} lashes supple forest boughs into a quick Korok Leaf-Fletched Bow.`
           : `${t.name} spends the day constructing a crafted slingshot.`,
         involvedIds: [t.id],
       });
@@ -7672,12 +7681,22 @@ export function advanceSimulation(prevState: EngineState): {
               themeResultHeadline: 'No Victor — Wild Monsters Reclaim the Region',
             };
           }
+          const hasLegendary = vTribs.some((t) => (t.biomeState?.legendariesCaught ?? 0) > 0);
+          if (vCount === 2) {
+            return {
+              themeResultBannerKey: 'tamer_res_co_champions',
+              themeResultHeadline: `Hall of Fame Co-Champions: ${vNames.join(' & ')}`,
+            };
+          }
+          if (hasLegendary) {
+            return {
+              themeResultBannerKey: 'tamer_res_legendary_master',
+              themeResultHeadline: `Legendary Monster Master: ${vNames[0]}`,
+            };
+          }
           return {
             themeResultBannerKey: 'tamer_res_hall_of_fame',
-            themeResultHeadline:
-              vCount === 2
-                ? `Hall of Fame Co-Champions: ${vNames.join(' & ')}`
-                : `Hall of Fame Champion: ${vNames[0]}`,
+            themeResultHeadline: `Hall of Fame Champion: ${vNames[0]}`,
           };
         }
 
@@ -7695,6 +7714,94 @@ export function advanceSimulation(prevState: EngineState): {
                 ? `Swamp Reclaimed Co-Victors: ${vNames.join(' & ')}`
                 : `Swamp Reclaimed: ${vNames[0]}`,
           };
+        }
+
+        if (themeId === 'zelda_hyrule') {
+          if (vCount === 0) {
+            return {
+              themeResultBannerKey: 'hyrule_res_calamity',
+              themeResultHeadline: 'No Victor — Calamity Gloom & the Blood Moon Claim Hyrule',
+            };
+          }
+          if (vCount === 2) {
+            return {
+              themeResultBannerKey: 'hyrule_res_co_champions',
+              themeResultHeadline: `Twinned Champions of Hyrule: ${vNames.join(' & ')}`,
+            };
+          }
+          const isHero = vTribs.some(
+            (t) => t.weaponId === 'zelda_master_sword' || Boolean(t.biomeState?.championBlessing)
+          );
+          if (isHero) {
+            return {
+              themeResultBannerKey: 'hyrule_res_hero',
+              themeResultHeadline: `Hero of Hyrule: ${vNames[0]}`,
+            };
+          }
+          return {
+            themeResultBannerKey: 'hyrule_res_wild_victor',
+            themeResultHeadline: `Champion of the Wild: ${vNames[0]}`,
+          };
+        }
+
+        // Superhero Biomes
+        if (themeId === 'xmen_mansion') {
+          return vCount === 0
+            ? { themeResultBannerKey: 'xmen_res_sentinels_win', themeResultHeadline: 'No Victor — Sentinels Overrun Xavier’s Mansion' }
+            : { themeResultBannerKey: 'xmen_res_mutants_triumph', themeResultHeadline: vCount === 2 ? `Mutant Co-Champions: ${vNames.join(' & ')}` : `Mutant Victor: ${vNames[0]}` };
+        }
+        if (themeId === 'spiderman_nyc') {
+          return vCount === 0
+            ? { themeResultBannerKey: 'spidey_res_sinister_fall', themeResultHeadline: 'No Victor — Sinister Shadows Claim Manhattan' }
+            : { themeResultBannerKey: 'spidey_res_hero_nyc', themeResultHeadline: vCount === 2 ? `Defenders of New York: ${vNames.join(' & ')}` : `Champion of New York: ${vNames[0]}` };
+        }
+        if (themeId === 'marvel_universe') {
+          return vCount === 0
+            ? { themeResultBannerKey: 'marvel_res_snap_ashes', themeResultHeadline: 'No Victor — The Universe Turns to Dust' }
+            : { themeResultBannerKey: 'marvel_res_avengers_triumph', themeResultHeadline: vCount === 2 ? `Earth’s Mightiest Co-Victors: ${vNames.join(' & ')}` : `Earth’s Mightiest Survivor: ${vNames[0]}` };
+        }
+        if (themeId === 'batman_gotham') {
+          return vCount === 0
+            ? { themeResultBannerKey: 'batman_res_arkham_chaos', themeResultHeadline: 'No Victor — Arkham Chaos Claims Gotham' }
+            : { themeResultBannerKey: 'batman_res_dark_knight', themeResultHeadline: vCount === 2 ? `Knights of Gotham: ${vNames.join(' & ')}` : `Dark Knight of Gotham: ${vNames[0]}` };
+        }
+        if (themeId === 'green_lantern_oa') {
+          const isBlackLanternWin = Boolean(state.comicWorldState?.blackestNightVictory);
+          return vCount === 0 || isBlackLanternWin
+            ? { themeResultBannerKey: 'gl_res_blackest_night', themeResultHeadline: isBlackLanternWin ? 'Black Lantern Corps Victory — The Blackest Night' : 'No Victor — The Blackest Night Claims Oa' }
+            : { themeResultBannerKey: 'gl_res_corps_triumph', themeResultHeadline: vCount === 2 ? `Emerald Corps Co-Victors: ${vNames.join(' & ')}` : `Lantern Victor of Oa: ${vNames[0]}` };
+        }
+        if (themeId === 'dc_universe') {
+          return vCount === 0
+            ? { themeResultBannerKey: 'dc_res_apokolips_fall', themeResultHeadline: 'No Victor — The Omega Skies of Apokolips Prevail' }
+            : { themeResultBannerKey: 'dc_res_justice_dawn', themeResultHeadline: vCount === 2 ? `Justice League Co-Champions: ${vNames.join(' & ')}` : `Champion of Justice: ${vNames[0]}` };
+        }
+
+        // Other Middle-earth Biomes
+        if (themeId === 'lotr_shire') {
+          return vCount === 0
+            ? { themeResultBannerKey: 'lotr_res_shire_scoured', themeResultHeadline: 'No Victor — The Scouring of the Shire' }
+            : { themeResultBannerKey: 'lotr_res_shire_peace', themeResultHeadline: vCount === 2 ? `Heroes of the Shire: ${vNames.join(' & ')}` : `Defender of the Shire: ${vNames[0]}` };
+        }
+        if (themeId === 'lotr_rivendell' || themeId === 'lotr_lothlorien' || themeId === 'lotr_mirkwood') {
+          return vCount === 0
+            ? { themeResultBannerKey: 'lotr_res_elven_fading', themeResultHeadline: 'No Victor — The Starlight Woods Fade Into Shadow' }
+            : { themeResultBannerKey: 'lotr_res_elven_haven', themeResultHeadline: vCount === 2 ? `Wardens of the Elven Realm: ${vNames.join(' & ')}` : `Starlight Champion: ${vNames[0]}` };
+        }
+        if (themeId === 'lotr_minas_tirith' || themeId === 'lotr_helms_deep' || themeId === 'lotr_edoras') {
+          return vCount === 0
+            ? { themeResultBannerKey: 'lotr_res_kingdoms_fallen', themeResultHeadline: 'No Victor — The Free Kingdoms Fall Under Siege' }
+            : { themeResultBannerKey: 'lotr_res_gondor_rohan', themeResultHeadline: vCount === 2 ? `Saviors of Gondor & Rohan: ${vNames.join(' & ')}` : `Champion of the White Citadel: ${vNames[0]}` };
+        }
+        if (themeId === 'lotr_moria' || themeId === 'lotr_erebor' || themeId === 'lotr_laketown') {
+          return vCount === 0
+            ? { themeResultBannerKey: 'lotr_res_shadow_flame', themeResultHeadline: 'No Victor — Shadow and Flame Claim the Mountain' }
+            : { themeResultBannerKey: 'lotr_res_mountain_king', themeResultHeadline: vCount === 2 ? `Lords Under the Mountain: ${vNames.join(' & ')}` : `King Under the Mountain: ${vNames[0]}` };
+        }
+        if (themeId === 'lotr_isengard') {
+          return vCount === 0
+            ? { themeResultBannerKey: 'lotr_res_orthanc_dominion', themeResultHeadline: 'No Victor — The White Hand Claims Isengard' }
+            : { themeResultBannerKey: 'lotr_res_isengard_broken', themeResultHeadline: vCount === 2 ? `Breakers of Orthanc: ${vNames.join(' & ')}` : `Victor of Isengard: ${vNames[0]}` };
         }
 
         return {};

@@ -1233,8 +1233,20 @@ export interface BiomeTributeState {
   almondWaterCount?: number;
   noclipCount?: number;
   // Zelda: Hyrule
-  heartContainers?: number; // extra vitality charges
+  heartContainers?: number; // extra vitality charges (0..4)
   championBlessing?: 'Mipha’s Grace' | 'Daruk’s Protection' | 'Urbosa’s Fury' | 'Revali’s Gale';
+  hyruleDarukCharges?: number; // 0..3 parry/deflect charges for Daruk's Protection
+  hyruleMiphaCooldown?: number; // phases until Mipha's Grace recharges
+  hyruleRune?: 'Stasis+' | 'Remote Bombs' | 'Magnesis';
+  hyruleFairies?: number; // Fairy-in-a-Bottle revives
+  hyruleAncientArrows?: number; // rare 1-shot Ancient Arrows
+  hyruleKorokSeeds?: number; // 3 seeds -> Hestu upgrade
+  hyruleHestuUpgrades?: number;
+  hyruleRupees?: number;
+  hyruleGloom?: boolean; // Calamity Gloom locks a heart & saps combat until purged
+  hyruleMasterSwordAwakened?: boolean; // true when claimed via Lost Woods Pedestal
+  hyruleDragonScaleBuff?: number; // phases remaining on Sky Dragon Scale surge
+  hyruleMightyBananas?: number; // phases remaining on Yiga Mighty Banana attack buff
   // Monster-Tamer Wilderness
   partnerMonster?: string;
   partnerMonsterId?: string;
@@ -1605,7 +1617,17 @@ export interface ArenaBiomeSystemState {
   foMysteriousStrangerCount?: number;
   foMiniNukesFired?: number;
   backroomsEntityLocation?: LocationId | null;
+  // Hyrule: Shattered Kingdom System State
   hyruleBloodMoonCount?: number;
+  hyruleBloodMoonActive?: boolean;
+  hyruleMasterSwordClaimedBy?: string | null;
+  hyruleGuardianLocation?: LocationId | null;
+  hyruleGuardianAlive?: boolean;
+  hyruleLynelLocation?: LocationId | null;
+  hyruleLynelAlive?: boolean;
+  hyruleBeedleLocation?: LocationId | null;
+  hyruleDragonName?: 'Dinraal' | 'Naydra' | 'Farosh' | null;
+  hyruleDragonLocation?: LocationId | null;
   leviathanImmuneAlert?: number; // 0..100
   macrophageLocation?: LocationId | null;
   oceanFloodLevel?: number; // 0..100 (0-25 Boiler, 25-50 Ballroom, 50-75 Promenade, 75+ Boat Deck)

@@ -32,6 +32,8 @@ export const THEME_RESULT_BANNER_KEYS = [
   'madmax_res_no_victor',
   // Monster Tamer (monster_tamer)
   'tamer_res_hall_of_fame',
+  'tamer_res_legendary_master',
+  'tamer_res_co_champions',
   'tamer_res_no_victor',
   // Shrek's Swamp (shreks_swamp)
   'shrek_res_swamp_reclaimed',
@@ -41,6 +43,35 @@ export const THEME_RESULT_BANNER_KEYS = [
   'fallout_res_ghoul_victor',
   'fallout_res_co_victors',
   'fallout_res_no_victor',
+  // Hyrule: Shattered Kingdom (zelda_hyrule)
+  'hyrule_res_hero',
+  'hyrule_res_wild_victor',
+  'hyrule_res_co_champions',
+  'hyrule_res_calamity',
+  // Superhero Biomes (X-Men, Spider-Man, Marvel, Batman, Green Lantern, DC)
+  'xmen_res_mutants_triumph',
+  'xmen_res_sentinels_win',
+  'spidey_res_hero_nyc',
+  'spidey_res_sinister_fall',
+  'marvel_res_avengers_triumph',
+  'marvel_res_snap_ashes',
+  'batman_res_dark_knight',
+  'batman_res_arkham_chaos',
+  'gl_res_corps_triumph',
+  'gl_res_blackest_night',
+  'dc_res_justice_dawn',
+  'dc_res_apokolips_fall',
+  // Other Middle-earth Biomes (Shire, Elven Realms, Gondor/Rohan, Moria/Erebor/Lake-town, Isengard)
+  'lotr_res_shire_peace',
+  'lotr_res_shire_scoured',
+  'lotr_res_elven_haven',
+  'lotr_res_elven_fading',
+  'lotr_res_gondor_rohan',
+  'lotr_res_kingdoms_fallen',
+  'lotr_res_mountain_king',
+  'lotr_res_shadow_flame',
+  'lotr_res_isengard_broken',
+  'lotr_res_orthanc_dominion',
 ] as const;
 
 export type ThemeResultBannerKey = (typeof THEME_RESULT_BANNER_KEYS)[number];
@@ -670,6 +701,509 @@ export const ThemeResultVectorBanner: React.FC<ThemeResultVectorBannerProps> = (
             <ellipse cx="0" cy="0" rx="44" ry="34" fill="#334155" stroke="#84CC16" strokeWidth="3" />
             <rect x="-24" y="-8" width="48" height="12" rx="4" fill="#0F172A" stroke="#EAB308" strokeWidth="1.5" />
           </g>
+        </svg>
+      );
+
+    // ── MONSTER TAMER (EXPANDED) ──────────────────────────────────────────
+    case 'tamer_res_legendary_master':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="tamerLegSky" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#0F172A" />
+              <stop offset="50%" stopColor="#581C87" />
+              <stop offset="100%" stopColor="#F59E0B" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#tamerLegSky)" />
+          {/* Radiant Apex Vault Orb & Crown Rays */}
+          <circle cx="600" cy="205" r="135" fill="#FDE047" opacity="0.18" />
+          <g transform="translate(600,205)">
+            <circle cx="0" cy="0" r="88" fill="#1E1B4B" stroke="#FACC15" strokeWidth="8" />
+            <path d="M-88,0 A88,88 0 0,1 88,0 Z" fill="#9333EA" stroke="#FACC15" strokeWidth="5" />
+            <line x1="-88" y1="0" x2="88" y2="0" stroke="#FACC15" strokeWidth="10" />
+            <circle cx="0" cy="0" r="28" fill="#FEF08A" stroke="#581C87" strokeWidth="6" />
+          </g>
+        </svg>
+      );
+
+    case 'tamer_res_co_champions':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="tamerDuoSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1E293B" />
+              <stop offset="55%" stopColor="#991B1B" />
+              <stop offset="100%" stopColor="#3B82F6" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#tamerDuoSky)" />
+          <path d="M0,330 L1200,330 L1200,420 L0,420 Z" fill="#0F172A" />
+          {[500, 700].map((x) => (
+            <g key={x} transform={`translate(${x},210)`}>
+              <circle cx="0" cy="0" r="64" fill="#F8FAFC" stroke="#0F172A" strokeWidth="6" />
+              <path d="M-64,0 A64,64 0 0,1 64,0 Z" fill="#EF4444" stroke="#0F172A" strokeWidth="5" />
+              <line x1="-64" y1="0" x2="64" y2="0" stroke="#0F172A" strokeWidth="8" />
+              <circle cx="0" cy="0" r="20" fill="#FDE047" stroke="#0F172A" strokeWidth="5" />
+            </g>
+          ))}
+        </svg>
+      );
+
+    // ── HYRULE: SHATTERED KINGDOM ─────────────────────────────────────────
+    case 'hyrule_res_hero':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="hyHeroSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#082F49" />
+              <stop offset="55%" stopColor="#0284C7" />
+              <stop offset="100%" stopColor="#FDE047" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#hyHeroSky)" />
+          {/* Triforce Crest & Radiant Master Sword */}
+          <g fill="#FACC15" stroke="#FEF9C3" strokeWidth="2.5" opacity="0.9">
+            <polygon points="600,42 560,110 640,110" />
+            <polygon points="560,110 520,178 600,178" />
+            <polygon points="640,110 600,178 680,178" />
+          </g>
+          <rect x="593" y="130" width="14" height="190" fill="#E0F2FE" stroke="#38BDF8" strokeWidth="3" />
+          <path d="M555,215 L600,198 L645,215 L600,228 Z" fill="#1D4ED8" stroke="#FACC15" strokeWidth="2.5" />
+          <path d="M0,335 Q300,295 600,328 T1200,312 L1200,420 L0,420 Z" fill="#14532D" />
+        </svg>
+      );
+
+    case 'hyrule_res_wild_victor':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="hyWildSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0C4A6E" />
+              <stop offset="55%" stopColor="#38BDF8" />
+              <stop offset="100%" stopColor="#BAE6FD" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#hyWildSky)" />
+          <circle cx="880" cy="115" r="56" fill="#FEF08A" opacity="0.78" />
+          <path d="M0,305 Q320,245 640,295 T1200,280 L1200,420 L0,420 Z" fill="#15803D" />
+          <path d="M0,340 Q400,310 800,345 T1200,330 L1200,420 L0,420 Z" fill="#14532D" />
+          <rect x="582" y="195" width="36" height="120" fill="#1E293B" stroke="#38BDF8" strokeWidth="3" />
+        </svg>
+      );
+
+    case 'hyrule_res_co_champions':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="hyDuoSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1E3A8A" />
+              <stop offset="55%" stopColor="#0EA5E9" />
+              <stop offset="100%" stopColor="#FACC15" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#hyDuoSky)" />
+          <path d="M0,322 L1200,322 L1200,420 L0,420 Z" fill="#14532D" />
+          {[525, 675].map((x) => (
+            <g key={x} transform={`translate(${x},255)`}>
+              <circle cx="0" cy="-42" r="14" fill="#0F172A" stroke="#38BDF8" strokeWidth="2" />
+              <path d="M-22,-22 L22,-22 L32,80 L-32,80 Z" fill="#0284C7" stroke="#FACC15" strokeWidth="2.2" />
+            </g>
+          ))}
+        </svg>
+      );
+
+    case 'hyrule_res_calamity':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="hyCalSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1A050D" />
+              <stop offset="55%" stopColor="#7F1D1D" />
+              <stop offset="100%" stopColor="#DC2626" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#hyCalSky)" />
+          {/* Crimson Blood Moon over Hyrule Castle */}
+          <circle cx="600" cy="135" r="84" fill="#EF4444" stroke="#FCA5A5" strokeWidth="4" opacity="0.88" />
+          <path d="M460,340 L510,205 L560,245 L600,150 L640,245 L690,205 L740,340 Z" fill="#0F050A" stroke="#F43F5E" strokeWidth="3" />
+          <path d="M0,335 L1200,335 L1200,420 L0,420 Z" fill="#090306" />
+        </svg>
+      );
+
+    // ── SUPERHERO BIOMES ──────────────────────────────────────────────────
+    case 'xmen_res_mutants_triumph':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="xmenWinSky" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#0C1B3A" />
+              <stop offset="55%" stopColor="#1D4ED8" />
+              <stop offset="100%" stopColor="#FACC15" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#xmenWinSky)" />
+          <circle cx="600" cy="205" r="96" fill="#0F172A" stroke="#FACC15" strokeWidth="10" />
+          <line x1="538" y1="143" x2="662" y2="267" stroke="#FACC15" strokeWidth="18" strokeLinecap="round" />
+          <line x1="662" y1="143" x2="538" y2="267" stroke="#FACC15" strokeWidth="18" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'xmen_res_sentinels_win':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="xmenNoneSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1E1035" />
+              <stop offset="55%" stopColor="#581C87" />
+              <stop offset="100%" stopColor="#EC4899" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#xmenNoneSky)" />
+          <path d="M510,380 L535,120 L600,90 L665,120 L690,380 Z" fill="#1E1B4B" stroke="#E879F9" strokeWidth="4" />
+          <rect x="556" y="162" width="32" height="14" rx="4" fill="#FDE047" />
+          <rect x="612" y="162" width="32" height="14" rx="4" fill="#FDE047" />
+        </svg>
+      );
+
+    case 'spidey_res_hero_nyc':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="spideyWinSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1E1B4B" />
+              <stop offset="55%" stopColor="#DC2626" />
+              <stop offset="100%" stopColor="#F59E0B" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#spideyWinSky)" />
+          {/* Web & Manhattan Skyline */}
+          <g stroke="#F8FAFC" strokeWidth="1.5" opacity="0.35">
+            <line x1="600" y1="160" x2="200" y2="40" />
+            <line x1="600" y1="160" x2="1000" y2="40" />
+            <circle cx="600" cy="160" r="75" fill="none" />
+            <circle cx="600" cy="160" r="145" fill="none" />
+          </g>
+          <path d="M0,420 L0,275 L120,275 L120,210 L210,210 L210,260 L340,260 L340,170 L430,170 L430,245 L560,245 L560,125 L640,125 L640,245 L790,245 L790,190 L910,190 L910,270 L1060,270 L1060,220 L1200,220 L1200,420 Z" fill="#0F172A" />
+        </svg>
+      );
+
+    case 'spidey_res_sinister_fall':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="spideyNoneSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#05140A" />
+              <stop offset="55%" stopColor="#14532D" />
+              <stop offset="100%" stopColor="#7E22CE" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#spideyNoneSky)" />
+          <path d="M0,420 L0,270 L180,270 L180,195 L320,195 L320,255 L520,255 L520,160 L680,160 L680,260 L920,260 L920,205 L1200,205 L1200,420 Z" fill="#090D16" />
+          <circle cx="600" cy="125" r="56" fill="#4ADE80" opacity="0.35" stroke="#A855F7" strokeWidth="4" />
+        </svg>
+      );
+
+    case 'marvel_res_avengers_triumph':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="marvelWinSky" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#0F172A" />
+              <stop offset="52%" stopColor="#1D4ED8" />
+              <stop offset="100%" stopColor="#EF4444" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#marvelWinSky)" />
+          <circle cx="600" cy="205" r="102" fill="none" stroke="#F8FAFC" strokeWidth="10" opacity="0.85" />
+          <polygon points="600,95 660,295 628,295 600,195 572,295 540,295" fill="#FACC15" stroke="#FEF9C3" strokeWidth="3" />
+        </svg>
+      );
+
+    case 'marvel_res_snap_ashes':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="marvelNoneSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1E1030" />
+              <stop offset="55%" stopColor="#581C87" />
+              <stop offset="100%" stopColor="#D97706" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#marvelNoneSky)" />
+          {/* Six glowing Infinity gems in an arc */}
+          {(['#3B82F6', '#FACC15', '#EF4444', '#A855F7', '#22C55E', '#F97316'] as const).map((col, idx) => (
+            <circle key={col} cx={440 + idx * 64} cy={175 + Math.abs(idx - 2.5) * 18} r="16" fill={col} stroke="#FEF08A" strokeWidth="3" />
+          ))}
+          <path d="M0,330 L1200,330 L1200,420 L0,420 Z" fill="#0F0914" />
+        </svg>
+      );
+
+    case 'batman_res_dark_knight':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="batWinSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#020617" />
+              <stop offset="60%" stopColor="#1E293B" />
+              <stop offset="100%" stopColor="#334155" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#batWinSky)" />
+          {/* Gotham Searchlight Beam */}
+          <polygon points="350,420 520,125 680,125 460,420" fill="#FEF08A" opacity="0.22" />
+          <ellipse cx="600" cy="135" rx="92" ry="56" fill="#FEF08A" opacity="0.82" />
+          <path d="M535,142 Q565,115 588,132 L600,115 L612,132 Q635,115 665,142 Q635,138 618,158 Q600,145 582,158 Q565,138 535,142 Z" fill="#090D16" />
+          <path d="M0,420 L0,295 L160,295 L160,245 L290,245 L290,305 L880,305 L880,235 L1030,235 L1030,290 L1200,290 L1200,420 Z" fill="#090D16" />
+        </svg>
+      );
+
+    case 'batman_res_arkham_chaos':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="batNoneSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#13051F" />
+              <stop offset="55%" stopColor="#4C1D95" />
+              <stop offset="100%" stopColor="#22C55E" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#batNoneSky)" />
+          <path d="M480,340 L515,155 L565,200 L600,115 L635,200 L685,155 L720,340 Z" fill="#090D16" stroke="#4ADE80" strokeWidth="3" />
+          <path d="M0,335 L1200,335 L1200,420 L0,420 Z" fill="#05080F" />
+        </svg>
+      );
+
+    case 'gl_res_corps_triumph':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="glWinSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#021A0E" />
+              <stop offset="55%" stopColor="#15803D" />
+              <stop offset="100%" stopColor="#4ADE80" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#glWinSky)" />
+          <circle cx="600" cy="210" r="82" fill="none" stroke="#DCFCE7" strokeWidth="14" />
+          <line x1="510" y1="118" x2="690" y2="118" stroke="#DCFCE7" strokeWidth="14" strokeLinecap="round" />
+          <line x1="510" y1="302" x2="690" y2="302" stroke="#DCFCE7" strokeWidth="14" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'gl_res_blackest_night':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="glNoneSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#020617" />
+              <stop offset="60%" stopColor="#1E293B" />
+              <stop offset="100%" stopColor="#0F172A" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#glNoneSky)" />
+          <circle cx="600" cy="205" r="95" fill="#020617" stroke="#E2E8F0" strokeWidth="8" />
+          <polygon points="600,130 662,250 538,250" fill="none" stroke="#94A3B8" strokeWidth="6" />
+        </svg>
+      );
+
+    case 'dc_res_justice_dawn':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="dcWinSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0C1B3A" />
+              <stop offset="55%" stopColor="#2563EB" />
+              <stop offset="100%" stopColor="#FACC15" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#dcWinSky)" />
+          <path d="M360,335 Q600,135 840,335 Z" fill="#E2E8F0" stroke="#FACC15" strokeWidth="5" />
+          <rect x="460" y="255" width="280" height="80" fill="#1E3A8A" stroke="#FACC15" strokeWidth="3" />
+          <path d="M0,335 L1200,335 L1200,420 L0,420 Z" fill="#0F172A" />
+        </svg>
+      );
+
+    case 'dc_res_apokolips_fall':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="dcNoneSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#140404" />
+              <stop offset="55%" stopColor="#7F1D1D" />
+              <stop offset="100%" stopColor="#F97316" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#dcNoneSky)" />
+          {/* Blazing Omega Symbol */}
+          <path d="M510,275 L555,275 A78,78 0 1,1 645,275 L690,275" fill="none" stroke="#EF4444" strokeWidth="18" strokeLinecap="round" />
+          <path d="M0,335 L1200,335 L1200,420 L0,420 Z" fill="#140806" />
+        </svg>
+      );
+
+    // ── OTHER MIDDLE-EARTH BIOMES ─────────────────────────────────────────
+    case 'lotr_res_shire_peace':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="shireWinSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#15803D" />
+              <stop offset="55%" stopColor="#65A30D" />
+              <stop offset="100%" stopColor="#FEF08A" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#shireWinSky)" />
+          <path d="M0,320 Q350,200 600,245 T1200,305 L1200,420 L0,420 Z" fill="#166534" />
+          {/* Iconic Round Green Hobbit Door */}
+          <circle cx="600" cy="295" r="56" fill="#22C55E" stroke="#78350F" strokeWidth="9" />
+          <circle cx="600" cy="295" r="9" fill="#FACC15" />
+        </svg>
+      );
+
+    case 'lotr_res_shire_scoured':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="shireNoneSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1C1917" />
+              <stop offset="55%" stopColor="#7C2D12" />
+              <stop offset="100%" stopColor="#B45309" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#shireNoneSky)" />
+          <path d="M0,320 Q350,235 600,265 T1200,315 L1200,420 L0,420 Z" fill="#292524" />
+          <circle cx="600" cy="300" r="52" fill="#451A03" stroke="#EF4444" strokeWidth="6" />
+        </svg>
+      );
+
+    case 'lotr_res_elven_haven':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="elvenWinSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0F172A" />
+              <stop offset="55%" stopColor="#0369A1" />
+              <stop offset="100%" stopColor="#FDE68A" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#elvenWinSky)" />
+          <circle cx="600" cy="145" r="64" fill="#FEF9C3" opacity="0.72" />
+          <path d="M470,340 Q600,145 730,340" fill="none" stroke="#FDE68A" strokeWidth="8" />
+          <path d="M0,335 L1200,335 L1200,420 L0,420 Z" fill="#064E3B" />
+        </svg>
+      );
+
+    case 'lotr_res_elven_fading':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="elvenNoneSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#090D16" />
+              <stop offset="55%" stopColor="#1E293B" />
+              <stop offset="100%" stopColor="#4C1D95" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#elvenNoneSky)" />
+          <path d="M470,340 Q600,155 730,340" fill="none" stroke="#64748B" strokeWidth="6" strokeDasharray="12 10" />
+          <path d="M0,335 L1200,335 L1200,420 L0,420 Z" fill="#05080F" />
+        </svg>
+      );
+
+    case 'lotr_res_gondor_rohan':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="gondorWinSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0F172A" />
+              <stop offset="55%" stopColor="#1E40AF" />
+              <stop offset="100%" stopColor="#FDE047" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#gondorWinSky)" />
+          {/* White Citadel Spire & Golden Dawn */}
+          <polygon points="600,75 545,335 655,335" fill="#F8FAFC" stroke="#FACC15" strokeWidth="4" />
+          <path d="M0,335 L1200,335 L1200,420 L0,420 Z" fill="#1E293B" />
+        </svg>
+      );
+
+    case 'lotr_res_kingdoms_fallen':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="gondorNoneSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0C0A09" />
+              <stop offset="55%" stopColor="#7F1D1D" />
+              <stop offset="100%" stopColor="#EA580C" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#gondorNoneSky)" />
+          <polygon points="600,130 545,335 655,335" fill="#292524" stroke="#EF4444" strokeWidth="4" />
+          <path d="M0,335 L1200,335 L1200,420 L0,420 Z" fill="#0C0A09" />
+        </svg>
+      );
+
+    case 'lotr_res_mountain_king':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="ereborWinSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0C1B2A" />
+              <stop offset="55%" stopColor="#0F766E" />
+              <stop offset="100%" stopColor="#FACC15" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#ereborWinSky)" />
+          <polygon points="360,340 600,90 840,340" fill="#1E293B" stroke="#FACC15" strokeWidth="4" />
+          <polygon points="600,165 628,215 600,265 572,215" fill="#E0F2FE" stroke="#38BDF8" strokeWidth="3" />
+          <path d="M0,340 L1200,340 L1200,420 L0,420 Z" fill="#0F172A" />
+        </svg>
+      );
+
+    case 'lotr_res_shadow_flame':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="moriaNoneSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#090505" />
+              <stop offset="55%" stopColor="#9A3412" />
+              <stop offset="100%" stopColor="#F97316" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#moriaNoneSky)" />
+          <path d="M440,340 Q600,105 760,340 Z" fill="#1C0A06" stroke="#FB923C" strokeWidth="5" />
+          <path d="M0,340 L1200,340 L1200,420 L0,420 Z" fill="#090404" />
+        </svg>
+      );
+
+    case 'lotr_res_isengard_broken':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="isenWinSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#064E3B" />
+              <stop offset="55%" stopColor="#0284C7" />
+              <stop offset="100%" stopColor="#A7F3D0" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#isenWinSky)" />
+          <polygon points="575,335 588,125 612,125 625,335" fill="#1E293B" stroke="#38BDF8" strokeWidth="3" />
+          <path d="M0,315 Q300,285 600,315 T1200,305 L1200,420 L0,420 Z" fill="#0369A1" />
+        </svg>
+      );
+
+    case 'lotr_res_orthanc_dominion':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="isenNoneSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#090D16" />
+              <stop offset="55%" stopColor="#334155" />
+              <stop offset="100%" stopColor="#DC2626" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#isenNoneSky)" />
+          <polygon points="565,340 582,85 595,120 605,120 618,85 635,340" fill="#020617" stroke="#E2E8F0" strokeWidth="4" />
+          <path d="M0,340 L1200,340 L1200,420 L0,420 Z" fill="#090D16" />
         </svg>
       );
   }

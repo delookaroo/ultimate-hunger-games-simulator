@@ -345,13 +345,49 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       return vc === 0 ? 'madmax_res_no_victor' : 'madmax_res_road_warrior';
     }
     if (tid === 'monster_tamer') {
-      return vc === 0 ? 'tamer_res_no_victor' : 'tamer_res_hall_of_fame';
+      return vc === 0 ? 'tamer_res_no_victor' : vc === 2 ? 'tamer_res_co_champions' : 'tamer_res_hall_of_fame';
     }
     if (tid === 'shreks_swamp') {
       return vc === 0 ? 'shrek_res_duloc_takeover' : 'shrek_res_swamp_reclaimed';
     }
     if (tid === 'fallout_wasteland') {
       return vc === 0 ? 'fallout_res_no_victor' : vc === 2 ? 'fallout_res_co_victors' : 'fallout_res_vault_victor';
+    }
+    if (tid === 'zelda_hyrule') {
+      return vc === 0 ? 'hyrule_res_calamity' : vc === 2 ? 'hyrule_res_co_champions' : 'hyrule_res_hero';
+    }
+    if (tid === 'xmen_mansion') {
+      return vc === 0 ? 'xmen_res_sentinels_win' : 'xmen_res_mutants_triumph';
+    }
+    if (tid === 'spiderman_nyc') {
+      return vc === 0 ? 'spidey_res_sinister_fall' : 'spidey_res_hero_nyc';
+    }
+    if (tid === 'marvel_universe') {
+      return vc === 0 ? 'marvel_res_snap_ashes' : 'marvel_res_avengers_triumph';
+    }
+    if (tid === 'batman_gotham') {
+      return vc === 0 ? 'batman_res_arkham_chaos' : 'batman_res_dark_knight';
+    }
+    if (tid === 'green_lantern_oa') {
+      return vc === 0 || page.blackLanternCorpsVictory ? 'gl_res_blackest_night' : 'gl_res_corps_triumph';
+    }
+    if (tid === 'dc_universe') {
+      return vc === 0 ? 'dc_res_apokolips_fall' : 'dc_res_justice_dawn';
+    }
+    if (tid === 'lotr_shire') {
+      return vc === 0 ? 'lotr_res_shire_scoured' : 'lotr_res_shire_peace';
+    }
+    if (tid === 'lotr_rivendell' || tid === 'lotr_lothlorien' || tid === 'lotr_mirkwood') {
+      return vc === 0 ? 'lotr_res_elven_fading' : 'lotr_res_elven_haven';
+    }
+    if (tid === 'lotr_minas_tirith' || tid === 'lotr_helms_deep' || tid === 'lotr_edoras') {
+      return vc === 0 ? 'lotr_res_kingdoms_fallen' : 'lotr_res_gondor_rohan';
+    }
+    if (tid === 'lotr_moria' || tid === 'lotr_erebor' || tid === 'lotr_laketown') {
+      return vc === 0 ? 'lotr_res_shadow_flame' : 'lotr_res_mountain_king';
+    }
+    if (tid === 'lotr_isengard') {
+      return vc === 0 ? 'lotr_res_orthanc_dominion' : 'lotr_res_isengard_broken';
     }
     return undefined;
   })();

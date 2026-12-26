@@ -268,12 +268,14 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
     ],
   },
   zelda_hyrule: {
-    systemTitle: 'Heart Containers, Shrines & Champion Blessings',
+    systemTitle: 'Master Sword Trial, Shrines, Runes, Guardians & Blood Moon',
     summary:
-      'Ancient Sheikah Shrines grant extra Heart Containers and legendary Champion Blessings that turn the tide of battle.',
+      'Pull the unique Master Sword from the Lost Woods pedestal, clear Sheikah Shrines for 4 mechanically distinct Champion Blessings & Sheikah Slate Runes, trade Rupees with Beedle, collect Korok Seeds for Hestu, and survive Blood Moon Guardians, Lynels, Yiga assassins, and Calamity Gloom.',
     mechanics: [
-      'Extra Heart Containers and Mipha’s Grace can automatically save a tribute from an otherwise fatal blow.',
-      'Urbosa’s Fury (+2.5 combat) and Daruk’s Protection (+1.5 combat) empower shrine victors in combat encounters.',
+      'Master Sword Pedestal Trial: The unique Blade of Evil’s Bane waits in the Korok Lost Woods—tributes must pass a Heart Container / vitality trial to draw it, unlocking radiant Sword Beams at full vitality and massive bonus power against Guardians, Lynels, and Calamity Gloom.',
+      '4 Distinct Champion Blessings & Slate Runes: Mipha’s Grace revives and cures all wounds (with recharge cooldown), Daruk’s Protection grants 3 parry/deflect barrier charges, Urbosa’s Fury unleashes pre-combat lightning domes, and Revali’s Gale enables updraft escapes or aerial bow crits; Shrines also grant Stasis+, Remote Bombs, or Magnesis runes.',
+      'Real Blood Moons & Roaming Threats: Crimson Blood Moons respawn and enrage the roaming Guardian Stalker (whose laser can be Perfect Parried for Ancient Arrows!) and White-Maned Lynel (drops Savage Lynel Crusher), while boosting camp cooking into Critical Hearty Meals.',
+      'Fairies, Korok Seeds, Sky Dragons, Beedle & Calamity Gloom: Collect Rupees to buy Fairies-in-a-Bottle, Ancient Arrows, and Gloom-purging Sundelion Elixirs from Beedle, gather 3 Korok Seeds for Hestu’s Maraca Dance upgrades, and harvest glowing Dragon Scales from Dinraal, Naydra, or Farosh.',
     ],
   },
   monster_tamer: {

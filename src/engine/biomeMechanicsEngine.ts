@@ -55,6 +55,13 @@ import {
   syncFalloutEquipmentFlags,
 } from './falloutSystem';
 import {
+  getHyruleCombatBonus,
+  getHyruleMapOverlay,
+  getHyruleTributeTags,
+  runHyrulePhase,
+  tryHyruleDeathSave,
+} from './hyruleSystem';
+import {
   buildMadMaxMapOverlay,
   getMadMaxCombatBonus,
   handleMadMaxDeathHook,
@@ -343,9 +350,8 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   // Wave 2 Biome Tags
   tags.push(...getDuneTributeTags(t));
   tags.push(...getFalloutTributeTags(t));
+  tags.push(...getHyruleTributeTags(t));
   if ((bs.almondWaterCount ?? 0) > 0 && t.alive) tags.push(`Almond Water x${bs.almondWaterCount}`);
-  if ((bs.heartContainers ?? 0) > 0 && t.alive) tags.push(`Hearts +${bs.heartContainers}`);
-  if (bs.championBlessing && t.alive) tags.push(bs.championBlessing);
   if (bs.partnerMonster && t.alive) {
     const stageLbl = bs.partnerStage === 3 ? 'Apex' : bs.partnerStage === 2 ? 'Stg 2' : 'Stg 1';
     const elLbl = bs.partnerMonsterElement ? ` · ${bs.partnerMonsterElement}` : '';
@@ -715,8 +721,17 @@ export function initBiomeMechanics(
   }
   if (biomeId === 'zelda_hyrule') {
     sys.hyruleBloodMoonCount = 0;
+    sys.hyruleBloodMoonActive = false;
+    sys.hyruleMasterSwordClaimedBy = null;
+    sys.hyruleGuardianAlive = true;
+    sys.hyruleGuardianLocation = 'field';
+    sys.hyruleLynelAlive = true;
+    sys.hyruleLynelLocation = pick(OUTER_LOCATIONS, rng);
+    sys.hyruleBeedleLocation = pick(ALL_LOCATIONS, rng);
     for (const t of living) {
-      if (rng() < 0.3) ensureTributeBiome(t).heartContainers = 1;
+      const hbs = ensureTributeBiome(t);
+      hbs.hyruleRupees = 10 + Math.floor(rng() * 16);
+      if (rng() < 0.35) hbs.heartContainers = 1;
     }
   }
   // Monster-Tamer Wilderness starter assignment happens in the dedicated Opening Ceremony block below.
@@ -988,9 +1003,7 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   // Wave 2 Biome Combat Modifiers
   bonus += getDuneCombatBonus(t);
   bonus += getFalloutCombatBonus(t);
-  if (bs.championBlessing === 'Urbosa’s Fury') bonus += 2.5;
-  else if (bs.championBlessing === 'Daruk’s Protection') bonus += 1.5;
-  else if (bs.championBlessing) bonus += 1.0;
+  bonus += getHyruleCombatBonus(t);
   if (bs.partnerMonster && !bs.partnerMonsterId) {
     bonus += bs.partnerStage === 3 ? 3.8 : bs.partnerStage === 2 ? 2.4 : 1.2;
   }
@@ -1232,28 +1245,11 @@ export function tryBiomePreventDeath(
     return true;
   }
 
-  // Zelda: Heart Containers / Mipha's Grace cheat death
-  if (bs.championBlessing === 'Mipha’s Grace' || (bs.heartContainers ?? 0) > 0) {
-    if (bs.championBlessing === 'Mipha’s Grace') {
-      bs.championBlessing = undefined;
-      victim.criticalInjuries = [];
-      refreshTributeBiomeTags(victim);
-      logs.push({
-        id: makeEntryId(),
-        category: 'medical',
-        text: `MIPHA’S GRACE IS READY: Shimmering cerulean spirit-light revives ${victim.name} from a fatal blow (${cause}) and mends every critical wound!`,
-        involvedIds: [victim.id],
-      });
-      return true;
-    }
-    bs.heartContainers = Math.max(0, (bs.heartContainers ?? 1) - 1);
-    refreshTributeBiomeTags(victim);
-    logs.push({
-      id: makeEntryId(),
-      category: 'arena',
-      text: `A glowing Heart Container shatters in a shower of ruby sparks, letting ${victim.name} narrowly survive (${cause})!`,
-      involvedIds: [victim.id],
-    });
+  // Zelda: Hyrule — Daruk's Protection, Mipha's Grace, Fairy-in-a-Bottle, Heart Container saves
+  if (
+    state.config.arenaThemeId === 'zelda_hyrule' &&
+    tryHyruleDeathSave(state, victim, cause, null, logs, rng, makeEntryId, refreshTributeBiomeTags)
+  ) {
     return true;
   }
 
@@ -5971,38 +5967,30 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 35. ZELDA: HYRULE — Sheikah Shrines, Heart Containers & Champion Blessings ---
+  // --- 35. ZELDA: HYRULE — Master Sword Trial, Shrines, Runes, Blood Moons, Guardians, Lynels & Beedle ---
   if (biomeId === 'zelda_hyrule') {
-    if (rng() < 0.5) {
-      const seeker = pick(living, rng);
-      const bs = ensureTributeBiome(seeker);
-      if (!bs.championBlessing && rng() < 0.45) {
-        const blessings = ['Mipha’s Grace', 'Daruk’s Protection', 'Urbosa’s Fury', 'Revali’s Gale'] as const;
-        bs.championBlessing = pick(blessings, rng);
-        logs.push({
-          id: makeEntryId(),
-          category: 'sponsor',
-          text: `${seeker.name} clears a glowing Sheikah Shrine in ${locLabel(state, seeker.location)} and receives the Champion Blessing: ${bs.championBlessing}!`,
-          involvedIds: [seeker.id],
-        });
-      } else {
-        bs.heartContainers = Math.min(3, (bs.heartContainers ?? 0) + 1);
-        logs.push({
-          id: makeEntryId(),
-          category: 'supply',
-          text: `${seeker.name} trades Spirit Orbs at a Goddess Statue in ${locLabel(state, seeker.location)} to gain an extra Heart Container (+${bs.heartContainers})!`,
-          involvedIds: [seeker.id],
-        });
-      }
-    }
-    if (isNight && rng() < 0.35) {
-      sys.hyruleBloodMoonCount = (sys.hyruleBloodMoonCount ?? 0) + 1;
-      logs.push({
-        id: makeEntryId(),
-        category: 'arena',
-        text: `THE BLOOD MOON RISES ONCE AGAIN (#${sys.hyruleBloodMoonCount}): Fallen Lynels, Yiga scouts, and dormant Sheikah Guardians reawaken across Hyrule!`,
-      });
-    }
+    runHyrulePhase(
+      state,
+      living,
+      isNight,
+      logs,
+      rng,
+      makeEntryId,
+      killTributeCb,
+      (v, causeDesc) => {
+        if (v.alive) {
+          v.criticalInjuries.push({
+            id: makeEntryId(),
+            kind: 'wound',
+            woundType: causeDesc,
+            bodyPart: pick(['left arm', 'right arm', 'left leg', 'stomach'] as const, rng),
+            daysRemaining: 2,
+            causedByName: causeDesc,
+          });
+        }
+      },
+      refreshTributeBiomeTags
+    );
   }
 
   // --- 36. MONSTER-TAMER WILDERNESS — Squad Upkeep, Training XP/Evolutions, Orb Revival & Monster Passives ---
@@ -9423,9 +9411,17 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
     }
   }
   if (biomeId === 'zelda_hyrule') {
-    const blessed = getLiving(state).filter((t) => t.biomeState?.championBlessing).length;
-    bannerTitle = `Hyrule Shrines & Blood Moons (${sys.hyruleBloodMoonCount ?? 0})`;
-    bannerDetail = `Tributes with Champion Blessings: ${blessed}`;
+    const hyOverlay = getHyruleMapOverlay(state);
+    for (const ent of hyOverlay.entities) {
+      entities.push(ent);
+    }
+    for (const loc of ALL_LOCATIONS) {
+      for (const b of hyOverlay.sectorBadges[loc] ?? []) {
+        pushSectorBadge(loc, b.label, b.tone);
+      }
+    }
+    bannerTitle = hyOverlay.bannerTitle;
+    bannerDetail = hyOverlay.bannerDetail;
   }
   if (biomeId === 'halo_ring') {
     const activeBosses = (sys.haloActiveBosses ?? []).filter((b) => b.alive);

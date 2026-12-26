@@ -604,12 +604,12 @@ import swResJediImg from '../../assets/images/sw_res_jedi_1798267472885.jpg';
 import swResNoVictorImg from '../../assets/images/sw_res_no_victor_1798267474401.jpg';
 
 // The Simpsons: Springfield — Unique Results Banners (2/2 COMPLETE — Classic Cartoon Style)
-import simpsonsResChampionImg from '../../assets/images/simpsons_res_champion_1798268208003.jpg';
-import simpsonsResNoVictorImg from '../../assets/images/simpsons_res_no_victor_1798268210173.jpg';
+import simpsonsResChampionImg from '../../assets/images/simpsons_res_champion_1798269100388.jpg';
+import simpsonsResNoVictorImg from '../../assets/images/simpsons_res_no_victor_1798269102040.jpg';
 
 // Mad Max: Fury Road — Unique Results Banners (2/2 COMPLETE)
-import madmaxResRoadWarriorImg from '../../assets/images/madmax_res_road_warrior_1798268211320.jpg';
-import madmaxResNoVictorImg from '../../assets/images/madmax_res_no_victor_1798268211169.jpg';
+import madmaxResRoadWarriorImg from '../../assets/images/madmax_res_road_warrior_1798269100531.jpg';
+import madmaxResNoVictorImg from '../../assets/images/madmax_res_no_victor_1798269101171.jpg';
 
 export interface RealisticBannerEntry {
   src: string;

@@ -235,6 +235,13 @@ import {
   tryFalloutCombatSave,
 } from './falloutSystem';
 import {
+  getHyruleMatchupBonus,
+  getHyruleTributeTags,
+  onHyruleCombatKill,
+  runHyrulePreCombatCheck,
+  tryHyruleDeathSave,
+} from './hyruleSystem';
+import {
   EncounterDecision,
   EncounterDecisionOdds,
   canUseWeapon,
@@ -4524,6 +4531,58 @@ export function resolveOneOnOneExchange(
     }
   }
 
+  if (
+    state.config.arenaThemeId === 'zelda_hyrule' &&
+    tA.alive &&
+    tB.alive
+  ) {
+    const hyPre = runHyrulePreCombatCheck(
+      state,
+      tA,
+      tB,
+      logs,
+      () => Math.random(),
+      () => nextId('log'),
+      (victim, cause, killerId, targetLogs) => {
+        killTribute(state, victim, cause, phaseLabel, targetLogs, killerId ?? undefined);
+        if (!victim.alive) deadLosersCollector.push(victim);
+      },
+      (v, causeDesc) => {
+        const bp = chooseWoundBodyPart(v);
+        applyCriticalInjury(
+          state,
+          v,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: causeDesc,
+            bodyPart: bp,
+            isBlunt: false,
+            isBandaged: false,
+            halfDaysUnbandaged: 0,
+            daysRemaining: getWoundDuration(v.initialStr),
+            causedById: undefined,
+          },
+          logs,
+          phaseLabel,
+          undefined,
+          true
+        );
+      }
+    );
+    if (hyPre === 'fled') {
+      return { winner: tA, loser: tB, loserSurvivedWounded: true };
+    }
+    if (!tA.alive || !tB.alive) {
+      const preWinner = tA.alive ? tA : tB;
+      const preLoser = tA.alive ? tB : tA;
+      if (!preLoser.alive && !deadLosersCollector.includes(preLoser)) {
+        deadLosersCollector.push(preLoser);
+      }
+      return { winner: preWinner, loser: preLoser, loserSurvivedWounded: false };
+    }
+  }
+
   for (let exchangeRound = 0; exchangeRound < 4; exchangeRound++) {
     const shrekBountyBonusA =
       state.config.arenaThemeId === 'shreks_swamp' && tB.biomeState?.shrekFarquaadBounty ? 1.5 : 0;
@@ -4549,10 +4608,14 @@ export function resolveOneOnOneExchange(
       state.config.arenaThemeId === 'fallout_wasteland' ? getFalloutMatchupBonus(tA, tB) : 0;
     const foMatchupB =
       state.config.arenaThemeId === 'fallout_wasteland' ? getFalloutMatchupBonus(tB, tA) : 0;
+    const hyMatchupA =
+      state.config.arenaThemeId === 'zelda_hyrule' ? getHyruleMatchupBonus(tA, tB) : 0;
+    const hyMatchupB =
+      state.config.arenaThemeId === 'zelda_hyrule' ? getHyruleMatchupBonus(tB, tA) : 0;
     const scoreA =
-      getCombatScore(tA) + getMatchupWeaponTraitBonus(tA, tB) + oathBonusA + comicComboBonusA + shrekBountyBonusA + mkLuckDeltaA + springfieldMatchupA + duneMatchupA + foMatchupA;
+      getCombatScore(tA) + getMatchupWeaponTraitBonus(tA, tB) + oathBonusA + comicComboBonusA + shrekBountyBonusA + mkLuckDeltaA + springfieldMatchupA + duneMatchupA + foMatchupA + hyMatchupA;
     const scoreB =
-      getCombatScore(tB) + getMatchupWeaponTraitBonus(tB, tA) + oathBonusB + comicComboBonusB + shrekBountyBonusB + mkLuckDeltaB + springfieldMatchupB + duneMatchupB + foMatchupB;
+      getCombatScore(tB) + getMatchupWeaponTraitBonus(tB, tA) + oathBonusB + comicComboBonusB + shrekBountyBonusB + mkLuckDeltaB + springfieldMatchupB + duneMatchupB + foMatchupB + hyMatchupB;
     if (exchangeRound === 0) {
       consumeComicWeaknessExploit(tA, tB, logs, () => nextId('log'));
       consumeComicWeaknessExploit(tB, tA, logs, () => nextId('log'));
@@ -4829,6 +4892,23 @@ export function resolveOneOnOneExchange(
       })
     ) {
       loserActuallySurvivedWounded = true;
+    } else if (
+      state.config.arenaThemeId === 'zelda_hyrule' &&
+      tryHyruleDeathSave(
+        state,
+        loser,
+        `${winner.name}’s ${winnerWeapon.name}`,
+        winner,
+        logs,
+        () => Math.random(),
+        () => nextId('log'),
+        (t) => {
+          const nextTags = getHyruleTributeTags(t);
+          t.biomeTags = nextTags.length > 0 ? nextTags : undefined;
+        }
+      )
+    ) {
+      loserActuallySurvivedWounded = true;
     } else if (tryDynamicLethalSave(state, winner, loser, loserAllyPool, logs)) {
       loserActuallySurvivedWounded = true;
     } else if (
@@ -4870,6 +4950,8 @@ export function resolveOneOnOneExchange(
           onDuneCombatKill(state, winner, loser, logs, () => Math.random(), () => nextId('log'));
         } else if (state.config.arenaThemeId === 'fallout_wasteland') {
           onFalloutCombatKill(state, winner, loser, logs, () => Math.random(), () => nextId('log'));
+        } else if (state.config.arenaThemeId === 'zelda_hyrule') {
+          onHyruleCombatKill(state, winner, loser, logs, () => Math.random(), () => nextId('log'));
         }
       } else {
         loserActuallySurvivedWounded = true;
@@ -5373,6 +5455,10 @@ export function resolveOutnumberedExchange(
       state.config.arenaThemeId === 'fallout_wasteland' ? getFalloutMatchupBonus(attacker, defender) : 0;
     const foDefenderMatchup =
       state.config.arenaThemeId === 'fallout_wasteland' ? getFalloutMatchupBonus(defender, attacker) : 0;
+    const hyAttackerMatchup =
+      state.config.arenaThemeId === 'zelda_hyrule' ? getHyruleMatchupBonus(attacker, defender) : 0;
+    const hyDefenderMatchup =
+      state.config.arenaThemeId === 'zelda_hyrule' ? getHyruleMatchupBonus(defender, attacker) : 0;
     const attackerScore =
       baseScores[attackerIdx] +
       allyBonus +
@@ -5381,12 +5467,14 @@ export function resolveOutnumberedExchange(
       shieldbearerOutnumberBonus +
       getMatchupWeaponTraitBonus(attacker, defender) +
       duneAttackerMatchup +
-      foAttackerMatchup;
+      foAttackerMatchup +
+      hyAttackerMatchup;
     const defenderScore =
       getCombatScore(defender) +
       getMatchupWeaponTraitBonus(defender, attacker) +
       duneDefenderMatchup +
-      foDefenderMatchup;
+      foDefenderMatchup +
+      hyDefenderMatchup;
     consumeComicWeaknessExploit(attacker, defender, logs, () => nextId('log'));
     consumeComicWeaknessExploit(defender, attacker, logs, () => nextId('log'));
 
@@ -5461,6 +5549,26 @@ export function resolveOutnumberedExchange(
         () => nextId('log'),
         (t) => {
           const nextTags = getFalloutTributeTags(t);
+          t.biomeTags = nextTags.length > 0 ? nextTags : undefined;
+        }
+      )
+    ) {
+      continue;
+    }
+
+    if (
+      state.config.arenaThemeId === 'zelda_hyrule' &&
+      !loserSurvivesWounded &&
+      tryHyruleDeathSave(
+        state,
+        loser,
+        `${winner.name}’s ${winnerWeapon.name}`,
+        winner,
+        logs,
+        () => Math.random(),
+        () => nextId('log'),
+        (t) => {
+          const nextTags = getHyruleTributeTags(t);
           t.biomeTags = nextTags.length > 0 ? nextTags : undefined;
         }
       )
@@ -5772,6 +5880,8 @@ export function resolveOutnumberedExchange(
             onDuneCombatKill(state, winner, loser, logs, () => Math.random(), () => nextId('log'));
           } else if (state.config.arenaThemeId === 'fallout_wasteland') {
             onFalloutCombatKill(state, winner, loser, logs, () => Math.random(), () => nextId('log'));
+          } else if (state.config.arenaThemeId === 'zelda_hyrule') {
+            onHyruleCombatKill(state, winner, loser, logs, () => Math.random(), () => nextId('log'));
           }
         }
       } else {
@@ -7868,6 +7978,53 @@ export function resolveTeamVsTeamCombat(
     activeA = sideAWork.filter((t) => t.alive && !isWoundedDown(t));
     activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
     if (foTeamOutcome === 'fled' || activeA.length === 0 || activeB.length === 0 || state.gameOver) {
+      return;
+    }
+  }
+
+  if (
+    state.config.arenaThemeId === 'zelda_hyrule' &&
+    activeA.length > 0 &&
+    activeB.length > 0
+  ) {
+    const leadA =
+      activeA.find((a) => a.weaponId === 'zelda_master_sword' || (a.biomeState?.hyruleAncientArrows ?? 0) > 0) ??
+      activeA[0];
+    const leadB =
+      activeB.find((b) => b.weaponId === 'zelda_master_sword' || (b.biomeState?.hyruleAncientArrows ?? 0) > 0) ??
+      activeB[0];
+    const hyTeamOutcome = runHyrulePreCombatCheck(
+      state,
+      leadA,
+      leadB,
+      logs,
+      () => Math.random(),
+      () => nextId('log'),
+      (victim, cause, killerId, logArr) =>
+        killTribute(state, victim, cause, phaseLabel, logArr, killerId ?? undefined),
+      (victim, causeDesc) => {
+        const bp = chooseWoundBodyPart(victim);
+        applyCriticalInjury(
+          state,
+          victim,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: causeDesc,
+            bodyPart: bp,
+            daysRemaining: getWoundDuration(victim.initialStr),
+            causedByName: causeDesc,
+          },
+          logs,
+          phaseLabel
+        );
+      }
+    );
+    sideAWork = sideAWork.filter((m) => m.alive && m.location === leadA.location);
+    sideBWork = sideBWork.filter((m) => m.alive && m.location === leadB.location);
+    activeA = sideAWork.filter((t) => t.alive && !isWoundedDown(t));
+    activeB = sideBWork.filter((t) => t.alive && !isWoundedDown(t));
+    if (hyTeamOutcome === 'fled' || activeA.length === 0 || activeB.length === 0 || state.gameOver) {
       return;
     }
   }
