@@ -560,7 +560,7 @@ import leprechaunFinCelticHoundsImg from '../../assets/images/leprechaun_fin_cel
 import leprechaunFinAtlanticSurgeImg from '../../assets/images/leprechaun_fin_atlantic_surge_1798321173799.jpg';
 import leprechaunFinRavenMorriganImg from '../../assets/images/leprechaun_fin_raven_morrigan_1798321174440.jpg';
 
-// Biome #39: Springtime Candy & Egg Wonderland (7 / 14 — Locations 4/4, Events 3/6, Finals 0/4)
+// Biome #39: Springtime Candy & Egg Wonderland (14 / 14 — Locations 4/4, Events 6/6, Finals 4/4 — COMPLETE)
 import candyWonderlandBasketImg from '../../assets/images/candy_wonderland_basket_1798321174870.jpg';
 import candyWonderlandOrchardImg from '../../assets/images/candy_wonderland_orchard_1798321659869.jpg';
 import candyWonderlandMeadowImg from '../../assets/images/candy_wonderland_meadow_1798321659537.jpg';
@@ -568,6 +568,20 @@ import candyWonderlandRiverImg from '../../assets/images/candy_wonderland_river_
 import candyEvCaramelScorchImg from '../../assets/images/candy_ev_caramel_scorch_1798321662355.jpg';
 import candyEvSugarAntsImg from '../../assets/images/candy_ev_sugar_ants_1798321663688.jpg';
 import candyEvRollingEggsImg from '../../assets/images/candy_ev_rolling_eggs_1798321663018.jpg';
+import candyEvConfettiCycloneImg from '../../assets/images/candy_ev_confetti_cyclone_1798323769521.jpg';
+import candyEvChocolateTidalImg from '../../assets/images/candy_ev_chocolate_tidal_1798323771197.jpg';
+import candyEvSourFizzImg from '../../assets/images/candy_ev_sour_fizz_1798323771929.jpg';
+import candyFinMoltenTaffyImg from '../../assets/images/candy_fin_molten_taffy_1798323772328.jpg';
+import candyFinHarePackImg from '../../assets/images/candy_fin_hare_pack_1798323774001.jpg';
+import candyFinSugarDomeImg from '../../assets/images/candy_fin_sugar_dome_1798323773536.jpg';
+import candyFinPeepSwarmImg from '../../assets/images/candy_fin_peep_swarm_1798324517782.jpg';
+
+// Biome #40: Cyberpunk Neon Megacity (5 / 14 — Locations 4/4, Events 1/6, Finals 0/4)
+import cyberpunkPlazaImg from '../../assets/images/cyberpunk_plaza_1798324520679.jpg';
+import cyberpunkUndermarketImg from '../../assets/images/cyberpunk_undermarket_1798324520534.jpg';
+import cyberpunkSkywayImg from '../../assets/images/cyberpunk_skyway_1798324521397.jpg';
+import cyberpunkCoolantCanalImg from '../../assets/images/cyberpunk_coolant_canal_1798324520956.jpg';
+import cyberpunkEvCorpDroneSweepImg from '../../assets/images/cyberpunk_ev_corp_drone_sweep_1798324522207.jpg';
 
 // Biome #38 (Priority Batch): The Matrix: Simulated City & Real-World Zion (18 / 20 — Locations 4/4, Zion 1/1, Events 6/6, Finals 2/4, Results 5/5)
 import matrixZionDocklandsImg from '../../assets/images/matrix_zion_docklands_1798222372557.jpg';
@@ -1256,7 +1270,7 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_leprechaun_isles_fin_atlantic_surge: { src: leprechaunFinAtlanticSurgeImg },
   mb_leprechaun_isles_fin_raven_morrigan: { src: leprechaunFinRavenMorriganImg },
 
-  // Springtime Candy & Egg Wonderland — Locations (4/4), Events (3/6), Finals (0/4)
+  // Springtime Candy & Egg Wonderland — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE
   mb_candy_wonderland_basket: { src: candyWonderlandBasketImg, nightVeilClass: 'bg-[#2E1044]/44' },
   mb_candy_wonderland_orchard: { src: candyWonderlandOrchardImg, nightVeilClass: 'bg-[#2A103D]/44' },
   mb_candy_wonderland_meadow: { src: candyWonderlandMeadowImg, nightVeilClass: 'bg-[#171A38]/46' },
@@ -1264,6 +1278,20 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_candy_wonderland_ev_caramel_scorch: { src: candyEvCaramelScorchImg },
   mb_candy_wonderland_ev_sugar_ants: { src: candyEvSugarAntsImg },
   mb_candy_wonderland_ev_rolling_eggs: { src: candyEvRollingEggsImg },
+  mb_candy_wonderland_ev_confetti_cyclone: { src: candyEvConfettiCycloneImg },
+  mb_candy_wonderland_ev_chocolate_tidal: { src: candyEvChocolateTidalImg },
+  mb_candy_wonderland_ev_sour_fizz: { src: candyEvSourFizzImg },
+  mb_candy_wonderland_fin_molten_taffy: { src: candyFinMoltenTaffyImg },
+  mb_candy_wonderland_fin_hare_pack: { src: candyFinHarePackImg },
+  mb_candy_wonderland_fin_sugar_dome: { src: candyFinSugarDomeImg },
+  mb_candy_wonderland_fin_peep_swarm: { src: candyFinPeepSwarmImg },
+
+  // Cyberpunk Neon Megacity — Locations (4/4), Events (1/6), Finals (0/4)
+  mb_cyberpunk_city_plaza: { src: cyberpunkPlazaImg, nightVeilClass: 'bg-[#06091E]/38' },
+  mb_cyberpunk_city_undermarket: { src: cyberpunkUndermarketImg, nightVeilClass: 'bg-[#07071A]/38' },
+  mb_cyberpunk_city_skyway: { src: cyberpunkSkywayImg, nightVeilClass: 'bg-[#06081C]/40' },
+  mb_cyberpunk_city_coolant_canal: { src: cyberpunkCoolantCanalImg, nightVeilClass: 'bg-[#04121C]/38' },
+  mb_cyberpunk_city_ev_corp_drone_sweep: { src: cyberpunkEvCorpDroneSweepImg },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

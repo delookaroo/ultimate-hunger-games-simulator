@@ -6613,16 +6613,27 @@ export function processBiomePhaseEffects(
     if (isNight) {
       sys.moorBellLoc = pick(OUTER_LOCATIONS, rng);
       const bellTargets = living.filter((t) => t.alive && t.location === sys.moorBellLoc);
-      // Track haunted nights endured across the moor
+      // Track haunted nights endured strictly inside active Bell or Wisp sectors
       for (const m of living) {
         if (!m.alive) continue;
-        const mbs = ensureTributeBiome(m);
-        if (m.location === sys.moorBellLoc || rng() < 0.35) {
+        if (m.location === sys.moorBellLoc || m.location === sys.moorWispLoc) {
+          const mbs = ensureTributeBiome(m);
           mbs.moorHauntedNights = (mbs.moorHauntedNights ?? 0) + 1;
         }
       }
-      if (bellTargets.length > 0 && rng() < 0.62) {
-        const listener = pick(bellTargets, rng);
+      if (bellTargets.length > 0 && rng() < 0.64) {
+        // Prefer an unwarded tribute who shares the bell sector with a teammate when paranoid tension can spark
+        const unwardedWithAlly = bellTargets.filter(
+          (t) =>
+            !t.hasWardingCharm &&
+            t.biomeCraftedPerk !== 'hazard_ward' &&
+            Boolean(t.teamId) &&
+            bellTargets.some((o) => o.id !== t.id && o.alive && o.teamId === t.teamId)
+        );
+        const listener =
+          unwardedWithAlly.length > 0 && rng() < 0.55
+            ? pick(unwardedWithAlly, rng)
+            : pick(bellTargets, rng);
         const lp = getPronouns(listener);
         const hasWard = Boolean(listener.hasWardingCharm || listener.biomeCraftedPerk === 'hazard_ward');
         const sameSectorAllies = bellTargets.filter(
@@ -6650,9 +6661,9 @@ export function processBiomePhaseEffects(
           }
         } else {
           addInsanity(listener, 16);
-          if (sameSectorAllies.length > 0 && (listener.insanityPoints ?? 0) >= 2 && rng() < 0.3) {
+          if (sameSectorAllies.length > 0 && ((listener.insanityPoints ?? 0) >= 1 || rng() < 0.45)) {
             const ally = pick(sameSectorAllies, rng);
-            addInsanity(ally, 10);
+            addInsanity(ally, 12);
             logs.push({
               id: makeEntryId(),
               category: 'hazard',
@@ -6672,13 +6683,13 @@ export function processBiomePhaseEffects(
         }
       }
 
-      // Character Development after enduring 2+ haunted nights on the moor
+      // Character Development after enduring 2+ haunted nights inside Bell or Wisp sectors
       const traitCandidates = living.filter((t) => {
         if (!t.alive) return false;
         const tbs = ensureTributeBiome(t);
         return (tbs.moorHauntedNights ?? 0) >= 2 && !tbs.moorTraitShifted;
       });
-      if (traitCandidates.length > 0 && rng() < 0.42) {
+      if (traitCandidates.length > 0 && rng() < 0.24) {
         const changed = pick(traitCandidates, rng);
         const cbs = ensureTributeBiome(changed);
         cbs.moorTraitShifted = true;
@@ -6726,10 +6737,15 @@ export function processBiomePhaseEffects(
       const curArmorTier = raider.armorId ? ARMORS[raider.armorId]?.tier ?? 0 : 0;
       const curWeaponTier = WEAPONS[raider.weaponId]?.tier ?? 0;
       let lootDesc = 'a rusted iron offering box of bandages and dried rations';
-      if (lootRoll < 0.3 && curArmorTier < 4 && ARMORS.moor_crypt_plate) {
+      let foundFreshWard = false;
+      if (!hasWard && lootRoll < 0.3) {
+        raider.hasWardingCharm = true;
+        foundFreshWard = true;
+        lootDesc = 'a tarnished Warding Iron Charm (shields against Barrow Fog, Bell Echoes & dread)';
+      } else if (lootRoll < 0.56 && curArmorTier < 4 && ARMORS.moor_crypt_plate) {
         raider.armorId = 'moor_crypt_plate';
         lootDesc = `ancient Tier-4 ${ARMORS.moor_crypt_plate.name}`;
-      } else if (lootRoll < 0.64 && curWeaponTier < 4) {
+      } else if (lootRoll < 0.82 && curWeaponTier < 4) {
         const cryptWeapons = ['grave_scythe', 'thornwood_longbow', 'silver_rapier', 'lantern_flail'];
         const chosenW = pick(cryptWeapons, rng);
         if (WEAPONS[chosenW] && WEAPONS[chosenW].tier > curWeaponTier) {
@@ -6745,15 +6761,15 @@ export function processBiomePhaseEffects(
         raider.treatedFood = Math.min(8, (raider.treatedFood ?? 0) + 2);
       }
 
-      if (!hasWard) {
+      if (!hasWard && !foundFreshWard) {
         addInsanity(raider, 15);
       }
       logs.push({
         id: makeEntryId(),
         category: 'supply',
         locationId: raider.location,
-        text: hasWard
-          ? `CRYPT RAIDED: Prying back a cracked stone sarcophagus in ${locLabel(state, raider.location)}, ${raider.name} claims ${lootDesc} while ${rp.poss} Warding Iron Charm blocks the grave-chill!`
+        text: hasWard || foundFreshWard
+          ? `CRYPT RAIDED: Prying back a cracked stone sarcophagus in ${locLabel(state, raider.location)}, ${raider.name} claims ${lootDesc} while cold iron seals off the grave-chill!`
           : `CRYPT RAIDED: Prying back a sealed sarcophagus in ${locLabel(state, raider.location)}, ${raider.name} claims ${lootDesc}—though an icy grave-chill rattles ${rp.poss} nerves!`,
         involvedIds: [raider.id],
       });
@@ -6926,7 +6942,7 @@ export function processBiomePhaseEffects(
         const rbs = ensureTributeBiome(runner);
         const rp = getPronouns(runner);
         const dodged =
-          runner.dex >= 2 || Boolean(rbs.subwayTransitMap) || (runner.dex >= 0 && rng() < 0.45);
+          runner.dex >= 1 || Boolean(rbs.subwayTransitMap) || (runner.dex >= 0 && rng() < 0.58);
         if (dodged) {
           logs.push({
             id: makeEntryId(),
@@ -6937,7 +6953,7 @@ export function processBiomePhaseEffects(
               : `GHOST EXPRESS ROARS PAST! Blinding headlights tear through ${locLabel(state, sys.subwayGhostExpressLoc)}, and ${runner.name} dives flat into a tiled maintenance alcove inches clear of the rusted steel cars!`,
             involvedIds: [runner.id],
           });
-        } else if (runner.criticalInjuries.length > 0 && runner.dex <= 0 && rng() < 0.42) {
+        } else if (runner.criticalInjuries.length > 0 && runner.dex <= -1 && rng() < 0.35) {
           logs.push({
             id: makeEntryId(),
             category: 'hazard',
@@ -6961,17 +6977,34 @@ export function processBiomePhaseEffects(
       }
     }
 
-    // (4) Conductor Cab & Token Booth Scavenging (flares, transit maps, rations, metro gear)
+    // (4) Conductor Cab & Token Booth Scavenging (flares, transit maps, rations, smart metro gear)
     const aliveSubway = living.filter((t) => t.alive);
     if (aliveSubway.length > 0 && rng() < 0.5) {
-      const scav = pick(aliveSubway, rng);
+      const underArmed = aliveSubway.filter((t) => (WEAPONS[t.weaponId]?.tier ?? 0) <= 2);
+      const scav =
+        underArmed.length > 0 && rng() < 0.45 ? pick(underArmed, rng) : pick(aliveSubway, rng);
       const sbs = ensureTributeBiome(scav);
       const spotName =
         scav.location === 'forest' || scav.location === 'field'
           ? 'a derailed conductor cab'
           : 'a shattered transit token booth';
+      const curArmorTier = scav.armorId ? ARMORS[scav.armorId]?.tier ?? 0 : 0;
+      const curWeaponTier = WEAPONS[scav.weaponId]?.tier ?? 0;
       const roll = rng();
-      if (!sbs.subwayHasFlare && roll < 0.3) {
+      if (curWeaponTier <= 2 && roll < 0.36) {
+        const metroWeapons = ['sub_sledgehammer', 'sub_flare_pistol', 'sub_rivet_gun', 'sub_third_rail_rod'];
+        const wId = pick(metroWeapons, rng);
+        if (WEAPONS[wId]) {
+          scav.weaponId = wId;
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            locationId: scav.location,
+            text: `METRO TOOL CACHE: Ransacking ${spotName} in ${locLabel(state, scav.location)}, ${scav.name} upgrades to a ${WEAPONS[wId].name}!`,
+            involvedIds: [scav.id],
+          });
+        }
+      } else if (!sbs.subwayHasFlare && roll < 0.56) {
         sbs.subwayHasFlare = true;
         logs.push({
           id: makeEntryId(),
@@ -6980,7 +7013,7 @@ export function processBiomePhaseEffects(
           text: `CONDUCTOR CAB SALVAGE: Prying open ${spotName} in ${locLabel(state, scav.location)}, ${scav.name} recovers a pack of red Emergency Rail Flares (blackout safety & ambush edge)!`,
           involvedIds: [scav.id],
         });
-      } else if (!sbs.subwayTransitMap && roll < 0.54) {
+      } else if (!sbs.subwayTransitMap && roll < 0.72) {
         sbs.subwayTransitMap = true;
         logs.push({
           id: makeEntryId(),
@@ -6989,60 +7022,25 @@ export function processBiomePhaseEffects(
           text: `TRANSIT MAP FOUND: Inside ${spotName} in ${locLabel(state, scav.location)}, ${scav.name} unfolds a laminated Subway Maintenance Map marking safe Ghost Express alcoves!`,
           involvedIds: [scav.id],
         });
-      } else if (roll < 0.78) {
-        const curArmorTier = scav.armorId ? ARMORS[scav.armorId]?.tier ?? 0 : 0;
-        const curWeaponTier = WEAPONS[scav.weaponId]?.tier ?? 0;
-        if (curArmorTier < 4 && rng() < 0.4 && ARMORS.sub_hazmat_suit) {
-          scav.armorId = 'sub_hazmat_suit';
-          logs.push({
-            id: makeEntryId(),
-            category: 'supply',
-            locationId: scav.location,
-            text: `METRO LOCKER FIND: Breaking a rusted padlock inside ${spotName} in ${locLabel(state, scav.location)}, ${scav.name} suits up in a heavy Tier-4 ${ARMORS.sub_hazmat_suit.name}!`,
-            involvedIds: [scav.id],
-          });
-        } else if (curWeaponTier < 4) {
-          const metroWeapons = ['sub_sledgehammer', 'sub_flare_pistol', 'sub_rivet_gun', 'sub_third_rail_rod'];
-          const wId = pick(metroWeapons, rng);
-          if (WEAPONS[wId] && WEAPONS[wId].tier > curWeaponTier) {
-            scav.weaponId = wId;
-            logs.push({
-              id: makeEntryId(),
-              category: 'supply',
-              locationId: scav.location,
-              text: `METRO TOOL CACHE: Ransacking ${spotName} in ${locLabel(state, scav.location)}, ${scav.name} claims a ${WEAPONS[wId].name}!`,
-              involvedIds: [scav.id],
-            });
-          } else {
-            scav.treatedFood = Math.min(8, (scav.treatedFood ?? 0) + 2);
-            scav.treatedWater = Math.min(2, (scav.treatedWater ?? 0) + 1);
-            logs.push({
-              id: makeEntryId(),
-              category: 'supply',
-              locationId: scav.location,
-              text: `EMERGENCY RATIONS: Inside ${spotName} in ${locLabel(state, scav.location)}, ${scav.name} finds sealed track-crew rations and bottled water.`,
-              involvedIds: [scav.id],
-            });
-          }
-        } else {
-          scav.treatedFood = Math.min(8, (scav.treatedFood ?? 0) + 2);
-          scav.treatedWater = Math.min(2, (scav.treatedWater ?? 0) + 1);
-          logs.push({
-            id: makeEntryId(),
-            category: 'supply',
-            locationId: scav.location,
-            text: `EMERGENCY RATIONS: Inside ${spotName} in ${locLabel(state, scav.location)}, ${scav.name} finds sealed track-crew rations and bottled water.`,
-            involvedIds: [scav.id],
-          });
-        }
-      } else {
-        scav.treatedFood = Math.min(8, (scav.treatedFood ?? 0) + 2);
-        scav.bandages = (scav.bandages ?? 0) + 1;
+      } else if (curArmorTier < 4 && roll < 0.84 && ARMORS.sub_hazmat_suit) {
+        scav.armorId = 'sub_hazmat_suit';
         logs.push({
           id: makeEntryId(),
           category: 'supply',
           locationId: scav.location,
-          text: `EMERGENCY KIT: Inside ${spotName} in ${locLabel(state, scav.location)}, ${scav.name} salvages a transit first-aid roll and canned emergency rations.`,
+          text: `METRO LOCKER FIND: Breaking a rusted padlock inside ${spotName} in ${locLabel(state, scav.location)}, ${scav.name} suits up in a heavy Tier-4 ${ARMORS.sub_hazmat_suit.name}!`,
+          involvedIds: [scav.id],
+        });
+      } else {
+        scav.treatedFood = Math.min(8, (scav.treatedFood ?? 0) + 2);
+        scav.treatedWater = Math.min(2, (scav.treatedWater ?? 0) + 1);
+        scav.bandages = (scav.bandages ?? 0) + 1;
+        scav.antibiotics = (scav.antibiotics ?? 0) + 1;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          locationId: scav.location,
+          text: `EMERGENCY KIT: Inside ${spotName} in ${locLabel(state, scav.location)}, ${scav.name} salvages a transit trauma kit (bandages & antibiotics) along with sealed rations and bottled water.`,
           involvedIds: [scav.id],
         });
       }
@@ -7157,7 +7155,7 @@ export function processBiomePhaseEffects(
       } else if (nearBot.length > 0 && rng() < (isNight ? 0.62 : 0.36)) {
         const target = pick(nearBot, rng);
         const tp = getPronouns(target);
-        if (target.str + target.dex >= 4 || (target.dex >= 2 && rng() < 0.5)) {
+        if (target.str + target.dex >= 2 || (target.dex >= 1 && rng() < 0.45)) {
           logs.push({
             id: makeEntryId(),
             category: 'hazard',
@@ -7165,7 +7163,7 @@ export function processBiomePhaseEffects(
             text: `POWER SURGE: Calliope music blares as the Haywire Captain-Shark Animatronic lunges through ${locLabel(state, sys.animatronicLocation)}, but ${target.name} jams its steel jaws with scrap rebar and bolts clear!`,
             involvedIds: [target.id],
           });
-        } else if (target.criticalInjuries.length > 0 && target.str + target.dex <= 2 && rng() < 0.45) {
+        } else if (target.criticalInjuries.length > 0 && target.str + target.dex <= 0 && rng() < 0.4) {
           logs.push({
             id: makeEntryId(),
             category: 'hazard',

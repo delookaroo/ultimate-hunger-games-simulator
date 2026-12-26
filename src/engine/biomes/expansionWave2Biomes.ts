@@ -839,8 +839,8 @@ export const EXPANSION_WAVE_2_BIOMES: BuiltMegaBiome[] = [
     },
     wildlife: {
       snake: { name: 'nesting wave-pool water moccasin', plural: 'water moccasins', venomName: 'hemotoxic swamp venom' },
-      boar: { name: 'escaped feral guard-dog', plural: 'feral guard-dogs', combatScore: 8, meatLbs: 18, attackVerb: 'mauls' },
-      bear: { name: 'haywire Captain-Shark Animatronic', plural: 'Haywire Animatronics', combatScore: 12, meatLbs: 0, attackVerb: 'clamps' },
+      boar: { name: 'feral pier guard-dog', plural: 'feral guard-dogs', combatScore: 8, meatLbs: 18, attackVerb: 'mauls' },
+      bear: { name: 'rogue Carousel Gator-Bot', plural: 'Rogue Carousel Gator-Bots', combatScore: 12, meatLbs: 0, attackVerb: 'clamps' },
       bloodMoonApex: { singular: 'Runaway Steel-Jawed Carousel Beast', plural: 'Carousel Beasts', baseCombatScore: 14, attackVerb: 'tramples' },
     },
     hazards: {
@@ -887,6 +887,7 @@ export const EXPANSION_WAVE_2_BIOMES: BuiltMegaBiome[] = [
       padded: 'park_mascot_shell',
       leather: 'park_mascot_shell',
       chainmail: 'park_mascot_shell',
+      kevlar: 'park_shark_exoshell',
     },
     siteTheme: {
       subtitle: 'Faded arcade magenta, wave-pool cyan & twilight boardwalk',

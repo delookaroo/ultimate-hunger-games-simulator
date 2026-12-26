@@ -415,6 +415,7 @@ export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
   ship_boiler_plate: { id: 'ship_boiler_plate', name: 'Riveted Boiler-Plate Apron', tier: 4 },
   petri_biofilm_shell: { id: 'petri_biofilm_shell', name: 'Polysaccharide Biofilm Coat', tier: 3 },
   park_mascot_shell: { id: 'park_mascot_shell', name: 'Fiberglass Mascot Torso Shell', tier: 3 },
+  park_shark_exoshell: { id: 'park_shark_exoshell', name: 'Armored Captain-Shark Exo-Shell', tier: 4 },
   alc_taped_jumpsuit: { id: 'alc_taped_jumpsuit', name: 'Magazine-Taped Prison Jumpsuit', tier: 1 },
   alc_riot_pads: { id: 'alc_riot_pads', name: 'Correctional Riot Pads', tier: 2 },
   alc_riot_vest: { id: 'alc_riot_vest', name: 'Alcatraz Guard Ballistic Vest', tier: 4 },

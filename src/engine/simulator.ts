@@ -4457,20 +4457,24 @@ function runArenaDisasterOrRestock(
         continue;
       }
 
-      // Haunted Autumn Moor Warding Iron Charm: shields bearers from Rolling Barrow Fog & Phantom Bell Stampede
+      // Haunted Autumn Moor Warding Iron Charm: shields bearers from Rolling Barrow Fog, Phantom Bell Stampede & Barrow Hounds
       if (
         state.config.arenaThemeId === 'moor' &&
         (vic.hasWardingCharm || vic.biomeCraftedPerk === 'hazard_ward') &&
-        (chosenEvent.bannerKey === 'moor_fog' || chosenEvent.bannerKey === 'moor_bell_stampede')
+        (chosenEvent.bannerKey === 'moor_fog' ||
+          chosenEvent.bannerKey === 'moor_bell_stampede' ||
+          chosenEvent.id === 'monkey_mutts')
       ) {
-        if (rollChance(0.45)) {
+        if (rollChance(0.55)) {
           logs.push({
             id: nextId('log'),
             category: 'arena',
             text:
               chosenEvent.bannerKey === 'moor_fog'
                 ? `WARDING IRON CHARM! Clutching ${vp.poss} cold iron charm, ${vic.name} cuts cleanly through the Rolling Barrow Fog and escapes ${chosenLocNarrative} unscathed!`
-                : `WARDING IRON CHARM! Gripping ${vp.poss} iron ward against the maddening toll, ${vic.name} keeps ${vp.poss} bearings and breaks clear of ${chosenLocNarrative} unharmed!`,
+                : chosenEvent.bannerKey === 'moor_bell_stampede'
+                ? `WARDING IRON CHARM! Gripping ${vp.poss} iron ward against the maddening toll, ${vic.name} keeps ${vp.poss} bearings and breaks clear of ${chosenLocNarrative} unharmed!`
+                : `WARDING IRON CHARM! Raising ${vp.poss} iron ward against the pale barrow hounds, ${vic.name} breaks their lunge and slips out of ${chosenLocNarrative} unscathed!`,
             involvedIds: [vic.id],
           });
           const dest = pickRandom(otherOuter);
@@ -4478,6 +4482,34 @@ function runArenaDisasterOrRestock(
           continue;
         }
         deathChance *= 0.45;
+        secondChance *= 0.65;
+      }
+
+      // Abandoned Waterpark Pier Electrician Kit: emergency-brake & power-cut mitigation against mechanical ride Arena Events
+      if (
+        state.config.arenaThemeId === 'abandoned_waterpark' &&
+        (vic.hasBiomeCraftedItem || vic.biomeCraftedPerk === 'hazard_ward') &&
+        (chosenEvent.id === 'dust_storm' ||
+          chosenEvent.id === 'glass_lightning' ||
+          chosenEvent.id === 'tidal_wave')
+      ) {
+        if (rollChance(0.45)) {
+          logs.push({
+            id: nextId('log'),
+            category: 'arena',
+            text:
+              chosenEvent.id === 'dust_storm'
+                ? `EMERGENCY BRAKE TRIPPED! Using ${vp.poss} Pier Electrician Kit, ${vic.name} shorts the lift-hill control box and ducks clear of the derailing coaster in ${chosenLocNarrative} unharmed!`
+                : chosenEvent.id === 'glass_lightning'
+                ? `INSULATED BREAKER CUT! With ${vp.poss} rubber-soled Pier Electrician Kit, ${vic.name} grounds the surging neon junction and slips out of ${chosenLocNarrative} unscathed!`
+                : `WAVE-PUMP SHUTOFF! Jamming ${vp.poss} Pier Electrician Kit into the pump relay, ${vic.name} stalls the hydraulic surge long enough to escape ${chosenLocNarrative} unharmed!`,
+            involvedIds: [vic.id],
+          });
+          const dest = pickRandom(otherOuter);
+          setTributeLocation(vic, dest);
+          continue;
+        }
+        deathChance *= 0.5;
         secondChance *= 0.65;
       }
 

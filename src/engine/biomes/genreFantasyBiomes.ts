@@ -307,7 +307,7 @@ export const GENRE_FANTASY_BIOMES: BuiltMegaBiome[] = [
     },
     randomEncounterMultiplier: 1.3,
     predatorEncounterWeightMultiplier: 1.25,
-    weatherMultipliers: { rain: 0.15, thunderstorm: 0.1, heatwave: 0.15, freezing: 0.5, fog: 1.6 },
+    weatherMultipliers: { rain: 0, thunderstorm: 0, heatwave: 0, freezing: 0.55, fog: 1.7 },
     scarcity: { foodFindMult: 0.85, waterFindMult: 0.9, forageFindMult: 0.7, woodFindMult: 0.6, dehydrationRateMult: 1.05 },
     huntingGame: {
       large: ['feral tunnel boar', 'feral tunnel boars', 'a'],
