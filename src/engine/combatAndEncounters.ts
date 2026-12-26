@@ -58,6 +58,7 @@ import {
   getTributeMonsterContext,
   MonsterElement,
 } from './monsterTamerCatalog';
+import { isCapitolSiegeMode } from './capitolSiegeSystem';
 
 function locText(state: EngineState, loc: LocationId): string {
   return getThemeLocationNarrative(state.config.arenaThemeId, loc);
@@ -241,6 +242,7 @@ import {
   runHyrulePreCombatCheck,
   tryHyruleDeathSave,
 } from './hyruleSystem';
+import { onArchipelagoCombatKill } from './archipelagoSystem';
 import {
   EncounterDecision,
   EncounterDecisionOdds,
@@ -4952,6 +4954,8 @@ export function resolveOneOnOneExchange(
           onFalloutCombatKill(state, winner, loser, logs, () => Math.random(), () => nextId('log'));
         } else if (state.config.arenaThemeId === 'zelda_hyrule') {
           onHyruleCombatKill(state, winner, loser, logs, () => Math.random(), () => nextId('log'));
+        } else if (state.config.arenaThemeId === 'archipelago') {
+          onArchipelagoCombatKill(state, winner, loser, logs, () => nextId('log'));
         }
       } else {
         loserActuallySurvivedWounded = true;
@@ -5882,6 +5886,8 @@ export function resolveOutnumberedExchange(
             onFalloutCombatKill(state, winner, loser, logs, () => Math.random(), () => nextId('log'));
           } else if (state.config.arenaThemeId === 'zelda_hyrule') {
             onHyruleCombatKill(state, winner, loser, logs, () => Math.random(), () => nextId('log'));
+          } else if (state.config.arenaThemeId === 'archipelago') {
+            onArchipelagoCombatKill(state, winner, loser, logs, () => nextId('log'));
           }
         }
       } else {
@@ -6927,6 +6933,7 @@ export function resolveTeamVsTeamCombat(
     skipVendettaAnnounce?: boolean;
   }
 ): void {
+  if (isCapitolSiegeMode(state)) return;
   beginDeferredRespects(state);
   const defectionBetrayalStartIdx = state.betrayalHistory.length;
   const defectionDeathStartIdx = state.deathLog.length;

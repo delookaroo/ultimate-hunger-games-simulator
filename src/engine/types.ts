@@ -1017,8 +1017,21 @@ export interface KaijuLedgerState {
 export type KaijuLedgerSnapshot = KaijuLedgerState;
 
 export interface BiomeTributeState {
-  // Capitol
+  // Capitol (Mockingjay)
   hasHolo?: boolean;
+  capitolHasDisguise?: boolean;
+  capitolHasNightlock?: boolean;
+  capitolVisitedTigris?: boolean;
+  capitolPropoHeroism?: number;
+  capitolPodDisarms?: number;
+  // Clockwork Archipelago (Catching Fire)
+  archDecodedClock?: boolean;
+  archHasWireSpool?: boolean;
+  archForcefieldBurns?: number;
+  archJabberjayTrauma?: number;
+  archBloodRainBlindedTurns?: number;
+  archBreadSignalCount?: number;
+  archInBreakoutCrew?: boolean;
   // Star Wars
   forceAlignment?: 'light' | 'dark';
   // Star Trek (U.S.S. Enterprise)
@@ -1455,8 +1468,33 @@ export interface BiomeMapOverlayState {
 
 export interface ArenaBiomeSystemState {
   initialized?: boolean;
-  // Capitol Holo Pods
+  // Capitol (Mockingjay) Holo Pods & Co-Op Rebellion Siege
   capitolPods?: Record<LocationId, { hidden: string[]; triggered: string[] }>;
+  capitolSiegeStage?: 1 | 2 | 3 | 4 | 5;
+  capitolSiegeProgress?: number; // 0..100 within current stage
+  capitolDefenseIntensity?: number; // Per-game Capitol defense difficulty scalar
+  capitolInitialRosterCount?: number;
+  capitolSiegeCompleted?: boolean;
+  capitolSiegeOutcome?: 'rebellion_victory' | 'capitol_victory' | null;
+  capitolPodsCleared?: number;
+  capitolPeacekeepersDefeated?: number;
+  capitolMuttsSlain?: number;
+  capitolTigrisFound?: boolean;
+  capitolHoloSelfDestructs?: number;
+  // Clockwork Archipelago (Catching Fire) 12-Hour Wheel & Rebel Breakout
+  archClockHour?: number; // 1..12
+  archActiveWedgeLoc?: LocationId | null;
+  archActiveWedgeName?: string | null;
+  archClockDecoded?: boolean;
+  archWireSpoolHolderId?: string | null;
+  archBreakoutStage?: number; // 0..5
+  archBreakoutLeaderId?: string | null;
+  archBreakoutCrewIds?: string[];
+  archBreakoutSucceeded?: boolean;
+  archBreakoutExtractedIds?: string[];
+  archCornucopiaSpins?: number;
+  archSabotageCount?: number;
+  archCounterBreakoutCount?: number;
   // Orbital Station Oxygen (0..100)
   sectorOxygen?: Record<LocationId, number>;
   // Middle-Earth One Ring, Deep Noise & Kingdoms of Men
@@ -2123,6 +2161,8 @@ export interface SimulationConfig {
   victorQuellEnabled?: boolean; // default false — when on, all tributes must be previous victors
   activePresetId?: string; // optional selected rules preset ID
   haloSkulls?: HaloSkullId[]; // Halo: Installation 04 gameplay modifier skulls
+  archipelagoMode?: 'standard' | 'breakout'; // Clockwork Archipelago: regular Quarter Quell vs Rebel Breakout escape mode
+  capitolMode?: 'standard' | 'siege'; // The Capitol: regular 76th Games PvP vs Co-Op Storm President Snow's Mansion mode
 }
 
 export type TributesPerDistrict = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -2210,6 +2250,8 @@ export function getDefaultSimulationConfig(
     customStartingTeamsEnabled: false,
     customStartingTeams: [],
     haloSkulls: [],
+    archipelagoMode: 'breakout',
+    capitolMode: 'siege',
   };
 }
 

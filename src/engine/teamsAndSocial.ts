@@ -15,6 +15,7 @@ import {
   WEAPONS,
 } from './types';
 import { getArenaTheme, getThemeLocationNarrative } from './arenaThemes';
+import { isCapitolSiegeMode } from './capitolSiegeSystem';
 import {
   addVengefulTarget,
   BLOOD_OATH_ACCOMPLICE_JOIN_CHANCE,
@@ -2481,6 +2482,14 @@ function triggerAffairCombatIfRolled(
   }
 ): boolean {
   if (!state.teams[team.id]) return false;
+  if (
+    state.comicWorldState?.blackestNightActive ||
+    team.id === 'coalition_of_light' ||
+    team.id === 'star_squad_rebellion' ||
+    isCapitolSiegeMode(state)
+  ) {
+    return false;
+  }
   const livingCheaters = cheaters.filter((t) => t.alive && t.teamId === team.id);
   const livingCheatedOn = cheatedOnPartners.filter((t) => t.alive && t.teamId === team.id);
   if (livingCheaters.length === 0 || livingCheatedOn.length === 0) return false;
@@ -5084,6 +5093,14 @@ export function processNightEvilAffairLiesForTeam(
   cheatedTonightIds?: Set<string>
 ): void {
   if (!state.teams[team.id]) return;
+  if (
+    state.comicWorldState?.blackestNightActive ||
+    team.id === 'coalition_of_light' ||
+    team.id === 'star_squad_rebellion' ||
+    isCapitolSiegeMode(state)
+  ) {
+    return;
+  }
   const initialMembers = getTeamMembers(state, team.id);
   if (initialMembers.length < 3) return;
 
@@ -8041,7 +8058,12 @@ export function processNightBetrayalForTeam(
   onLootBodies?: (winners: TributeState[], losers: TributeState[]) => void,
   onChaseTrigger?: (runners: TributeState[], fighters: TributeState[]) => void
 ): void {
-  if (state.comicWorldState?.blackestNightActive || team.id === 'coalition_of_light') return;
+  if (
+    state.comicWorldState?.blackestNightActive ||
+    team.id === 'coalition_of_light' ||
+    team.id === 'star_squad_rebellion' ||
+    isCapitolSiegeMode(state)
+  ) return;
   const betrayalMult =
     state.config.betrayalRateMultiplier * (state.isBloodMoon ? 2 : 1);
   if (betrayalMult <= 0) return;
@@ -11980,7 +12002,12 @@ export function attemptDayCampSupplyTheftBetrayal(
   onCombatTrigger: (partyA: TributeState[], partyB: TributeState[]) => void,
   onCaughtChase?: (thieves: TributeState[], chasers: TributeState[]) => void
 ): { betrayed: boolean; thiefIds: string[] } {
-  if (state.comicWorldState?.blackestNightActive || team.id === 'coalition_of_light') {
+  if (
+    state.comicWorldState?.blackestNightActive ||
+    team.id === 'coalition_of_light' ||
+    team.id === 'star_squad_rebellion' ||
+    isCapitolSiegeMode(state)
+  ) {
     return { betrayed: false, thiefIds: [] };
   }
   const betrayalMult =

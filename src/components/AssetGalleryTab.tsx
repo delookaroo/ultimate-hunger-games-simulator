@@ -167,6 +167,12 @@ const SPECIAL_BANNERS: BannerItem[] = [
   { key: 'lotr_res_shadow_flame', title: 'Middle-earth: Shadow and Flame', subtitle: 'Moria / Erebor / Lake-town Results · No Victor', section: 'special' },
   { key: 'lotr_res_isengard_broken', title: 'Middle-earth: Orthanc Broken', subtitle: 'Isengard Results Banner · Victor(s)', section: 'special' },
   { key: 'lotr_res_orthanc_dominion', title: 'Middle-earth: White Hand Dominion', subtitle: 'Isengard Results Banner · No Victor', section: 'special' },
+  { key: 'archipelago_res_breakout', title: 'Clockwork Archipelago: Rebel Breakout Extraction', subtitle: 'Catching Fire Results Banner · Forcefield Shattered & D13 Extraction', section: 'special' },
+  { key: 'archipelago_res_victor', title: 'Clockwork Archipelago: Quarter Quell Victor', subtitle: 'Catching Fire Results Banner · Quarter Quell Victor(s)', section: 'special' },
+  { key: 'archipelago_res_collapse', title: 'Clockwork Archipelago: Forcefield Collapse', subtitle: 'Catching Fire Results Banner · No Victor', section: 'special' },
+  { key: 'capitol_res_rebellion_victory', title: 'The Capitol: Rebellion Victory', subtitle: 'Mockingjay Siege Results · President Snow’s Mansion Falls', section: 'special' },
+  { key: 'capitol_res_capitol_victory', title: 'The Capitol: Capitol Victory', subtitle: 'Mockingjay Siege Results · President Snow’s Regime Endures', section: 'special' },
+  { key: 'capitol_res_pvp_victor', title: 'The Capitol: 76th Games Victor', subtitle: 'Capitol Regular Mode Results · 76th Hunger Games PvP Victor', section: 'special' },
 ];
 
 const SOUND_CUE_LIST: {

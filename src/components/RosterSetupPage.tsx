@@ -2020,6 +2020,92 @@ export const RosterSetupPage: React.FC<RosterSetupPageProps> = ({
                             {activeBiomeDef.uniqueMechanics.guideSummary.weatherAndTwists}
                           </p>
                         )}
+
+                        {!isRandomSelected && activeBiomeId === 'archipelago' && (
+                          <div className="pt-1.5 space-y-1.5">
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#38BDF8]">
+                              Clockwork Archipelago Mode
+                            </div>
+                            <div className="inline-flex flex-wrap gap-1.5 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeSimConfig({ ...simConfig, archipelagoMode: 'standard' })
+                                }
+                                aria-pressed={(simConfig.archipelagoMode ?? 'breakout') === 'standard'}
+                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                  (simConfig.archipelagoMode ?? 'breakout') === 'standard'
+                                    ? 'bg-[#06B6D4] text-[#082F49]'
+                                    : 'text-[#CBD5E1] hover:text-white'
+                                }`}
+                              >
+                                Regular Biome (Quarter Quell)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeSimConfig({ ...simConfig, archipelagoMode: 'breakout' })
+                                }
+                                aria-pressed={(simConfig.archipelagoMode ?? 'breakout') === 'breakout'}
+                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                  (simConfig.archipelagoMode ?? 'breakout') === 'breakout'
+                                    ? 'bg-[#FACC15] text-[#0F172A]'
+                                    : 'text-[#CBD5E1] hover:text-white'
+                                }`}
+                              >
+                                Unique Mode: Rebel Breakout Escape
+                              </button>
+                            </div>
+                            <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+                              {(simConfig.archipelagoMode ?? 'breakout') === 'breakout'
+                                ? 'Alliances decode the 12-hour clock, claim Beetee’s wire spool, anchor it at the 12:00 Lightning Tree, and shatter the Forcefield Dome for District 13 hovercraft extraction (while rivals can sabotage the wire).'
+                                : 'Classic Quarter Quell PvP survival featuring the full 12-hour rotating Clockwork Wheel, Spinning Cornucopia, Jabberjays, Forcefield shocks, and Catching Fire gear.'}
+                            </p>
+                          </div>
+                        )}
+
+                        {!isRandomSelected && activeBiomeId === 'capitol_city' && (
+                          <div className="pt-1.5 space-y-1.5">
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#FDE68A]">
+                              The Capitol Game Mode
+                            </div>
+                            <div className="inline-flex flex-wrap gap-1.5 bg-[#0F1419] p-1 rounded-lg border border-[#2A3441]">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeSimConfig({ ...simConfig, capitolMode: 'standard' })
+                                }
+                                aria-pressed={(simConfig.capitolMode ?? 'siege') === 'standard'}
+                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                  (simConfig.capitolMode ?? 'siege') === 'standard'
+                                    ? 'bg-[#E5C158] text-[#0F172A]'
+                                    : 'text-[#CBD5E1] hover:text-white'
+                                }`}
+                              >
+                                Regular Biome (76th Games PvP)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onChangeSimConfig({ ...simConfig, capitolMode: 'siege' })
+                                }
+                                aria-pressed={(simConfig.capitolMode ?? 'siege') === 'siege'}
+                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                                  (simConfig.capitolMode ?? 'siege') === 'siege'
+                                    ? 'bg-[#F43F5E] text-white'
+                                    : 'text-[#CBD5E1] hover:text-white'
+                                }`}
+                              >
+                                Unique Mode: Storm Snow’s Mansion (Co-Op Siege)
+                              </button>
+                            </div>
+                            <p className="text-[11px] text-[#94A3B8] leading-snug max-w-2xl">
+                              {(simConfig.capitolMode ?? 'siege') === 'siege'
+                                ? 'All tributes unite as Star Squad 451 to battle scaled Gamemaker pods, Transfer sewer lizard mutts, and Peacekeepers across 5 stages to storm President Snow’s Mansion—with Rebellion Victory and Capitol Victory endings (~20% Capitol win chance at every roster size).'
+                                : 'Classic 76th Hunger Games PvP across pod-mined Capitol avenues with Rebel Holo-Maps, Tigris’s underground fur-shop safe house, Transfer lizard mutts, and Peacekeeper hovercraft sweeps.'}
+                            </p>
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap sm:flex-col items-stretch gap-2 shrink-0">

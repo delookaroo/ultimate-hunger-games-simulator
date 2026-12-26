@@ -115,14 +115,24 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
       'Total Blackout & Final-Two Cold Standoff: Every Final Event kills outpost power and unites all living humans against any exposed Things first. When only two tributes remain and both are human, they are far more likely to lower their weapons and wait out the cold together for dual Gamemaker extraction—whereas sitting beside a hidden Thing hands victory to the organism.',
     ],
   },
-  capitol_city: {
-    systemTitle: '76th Hunger Games — Hidden Capitol Pods & Holos',
+  archipelago: {
+    systemTitle: 'Quarter Quell — 12-Hour Clockwork Wheel & Rebel Breakout Mode',
     summary:
-      'Every sector outside the Plaza is wired with lethal Capitol street pods that can be mapped only by tributes carrying a stolen Holo.',
+      'Play as a classic Quarter Quell survival arena OR toggle Unique Story Mode: Rebel Breakout, where alliances decode the 12-hour clock, string Beetee’s wire from the 12:00 Lightning Tree to the Forcefield Dome, and shatter the arena for District 13 Hovercraft Extraction.',
     mechanics: [
-      'Each outer sector begins seeded with active Capitol Pods (black tar wave, beam-net mines, meat-grinder traps, lizard mutt tunnels).',
-      'Tributes who scavenge a Capitol Holo detect active pods ahead of time and gain bonus evasion during sector hazards.',
-      'Triggering a pod unleashes localized devastation that can claim multiple nearby tributes at once.',
+      '12-Hour Clockwork Arena Wheel: The arena ticks hour by hour through scheduled wedges—12:00 Lightning Tree, 1:00 Blood Rain, 2:00 Acid Fog, 3:00 Orange Monkey Mutts, 4:00 Jabberjay Screams, 10:00 Tidal Wave—while high-INT tributes can decode the "Tick-Tock" pattern to warn their allies.',
+      'Quarter Quell Hazards & Signals: Watch for the Spinning Cornucopia disorientation event, Invisible Forcefield Dome shocks, Jabberjay psychological torment, and District 13 Sponsor Bread-Roll coded drops alongside Quarter Quell gear (Finnick’s Trident, Johanna’s Axe, Katniss’s Bow, Beetee’s Wire Coil, Flotation Suits).',
+      'Unique Mode — Rebel Breakout Escape (5 Steps): Decode the Clock -> Claim Beetee’s Wire Spool -> Anchor it at the 12:00 Lightning Tree -> Run the wire down to the Forcefield Dome (while rival tributes can cut or sabotage the wire!) -> Survive until Midnight Lightning shatters the dome for early District 13 Hovercraft Extraction!',
+    ],
+  },
+  capitol_city: {
+    systemTitle: 'The Capitol (Mockingjay) — 76th Games PvP or Co-Op Siege on Snow’s Mansion',
+    summary:
+      'Choose Regular Biome (76th Hunger Games PvP with Mockingjay pods) OR Unique Story Mode: Storm President Snow’s Mansion—where ALL tributes unite as Star Squad 451 to battle pods, Peacekeepers, and Transfer sewer lizard mutts across 5 progressive stages.',
+    mechanics: [
+      'Authentic Gamemaker Pods & Rebel Gear: Dodge Black Tar Waves, Meat Grinder Blades, Light-Beam Incinerators, Flesh-Melting Mist, Tracker-Pod Mines, and Double-Wave Silver Parachutes. Scavenge Rebel Holo-Maps (with emergency "Nightlock, Nightlock, Nightlock" self-destruct blasts), Explosive Arrows, Incendiary Bows, and Tigris’s Capitol Disguise Cloaks.',
+      'Tigris’s Underground Fur-Shop & Transfer Mutts: Discover Tigris’s hidden basement safe house to heal wounds and claim Capitol Disguise Cloaks for stealth, survive whispering pale Lizard Mutts in the Transfer sewers, and dodge Peacekeeper Hovercraft Sweeps.',
+      'Unique Mode — Co-Op Siege on Snow’s Mansion: All tributes fight together with zero PvP betrayals, pushing through Outer Barricades -> Pod-Mined Boulevards -> Transfer Sewers -> Tigris’s District -> City Circle & President Snow’s Mansion. Obstacles dynamically scale with roster size so the Capitol regime holds an ~20% victory chance at any tribute count.',
     ],
   },
   star_wars_tatooine: {

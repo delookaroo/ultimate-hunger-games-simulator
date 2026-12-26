@@ -48,6 +48,7 @@ import {
   isTributeFightingInHaloVehicle,
 } from './haloSystem';
 import { tryStarTrekForcefieldInjuryPrevent } from './starTrekSystem';
+import { isCapitolSiegeMode } from './capitolSiegeSystem';
 import {
   handleComicDeathHook,
   tryComicArtifactPreventDeath,
@@ -4553,7 +4554,7 @@ export function finalizePendingCriticalDeaths(
         areTeammatesTogether(t, m)
     );
 
-    if (isInjuryDeathSuicide(lastInj) && survivingAllies.length > 0) {
+    if (isInjuryDeathSuicide(lastInj) && survivingAllies.length > 0 && !isCapitolSiegeMode(state)) {
       const assisted = tryTeamAssistedSuicide(state, t, survivingAllies);
       if (assisted.outcome === 'killed_by_ally') {
         targetLogs.push({

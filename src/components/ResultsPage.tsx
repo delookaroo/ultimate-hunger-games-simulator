@@ -389,6 +389,16 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     if (tid === 'lotr_isengard') {
       return vc === 0 ? 'lotr_res_orthanc_dominion' : 'lotr_res_isengard_broken';
     }
+    if (tid === 'archipelago') {
+      return vc === 0 ? 'archipelago_res_collapse' : vc >= 3 ? 'archipelago_res_breakout' : 'archipelago_res_victor';
+    }
+    if (tid === 'capitol_city') {
+      return vc === 0
+        ? 'capitol_res_capitol_victory'
+        : vc >= 3
+        ? 'capitol_res_rebellion_victory'
+        : 'capitol_res_pvp_victor';
+    }
     return undefined;
   })();
 
@@ -422,6 +432,8 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
     ? 'No Victor — Shai-Hulud Claims Arrakis'
     : page.themeResultHeadline
     ? page.themeResultHeadline
+    : victors.ids.length > 2
+    ? `Victorious Survivors (${victors.ids.length}): ${victors.names.slice(0, 3).join(', ')}${victors.names.length > 3 ? ` & ${victors.names.length - 3} more` : ''}`
     : victors.ids.length === 2
     ? `Co-Victors: ${victors.names.join(' & ')}`
     : victors.ids.length === 1

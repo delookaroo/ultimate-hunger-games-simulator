@@ -95,6 +95,8 @@ import {
 } from './biomeMechanicsEngine';
 import { hasSpringfieldRadProtection } from './springfieldSystem';
 import { forceAllZionTributesJackIn, isTributeInZion } from './matrixSystem';
+import { isArchipelagoBreakoutMode } from './archipelagoSystem';
+import { initCapitolSiegeState, isCapitolSiegeMode } from './capitolSiegeSystem';
 import {
   overrideTributeTrainingScore,
   runPreGameTrainingPhase,
@@ -807,8 +809,11 @@ export function createInitialSimulation(
     inFinalePhase: false,
   };
 
-  // Victor Quell Auto-Rivalries: seed cross-district rivalries among returning champions
-  if (resolvedConfig.victorQuellAutoRivalries !== false) {
+  // Victor Quell Auto-Rivalries: seed cross-district rivalries among returning champions (Victor Quells only)
+  if (
+    (Boolean(resolvedConfig.victorQuellEnabled) || isFullVictorQuell) &&
+    resolvedConfig.victorQuellAutoRivalries !== false
+  ) {
     const returningChamps = shuffle(
       tributeOrder.map((id) => tributes[id]).filter((t) => (t.pastWins ?? 0) > 0)
     );
@@ -905,6 +910,117 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
   syncXavierTeamworkFlags(state);
   syncGreenLanternPhaseState(state);
   syncBatmanGothamPhaseState(state);
+
+  // CAPITOL CO-OP SIEGE MODE: Star Squad 451 Deployment Drop (all tributes unite against Snow's regime — zero PvP Bloodbath!)
+  if (isCapitolSiegeMode(state)) {
+    initCapitolSiegeState(state, Math.random);
+    const livingAll = state.tributeOrder
+      .map((id) => state.tributes[id])
+      .filter((t) => t && t.alive);
+    if (livingAll.length > 0) {
+      const commander = [...livingAll].sort((a, b) => b.int + b.cha - (a.int + a.cha))[0];
+      state.teams = {
+        star_squad_rebellion: {
+          id: 'star_squad_rebellion',
+          leaderId: commander.id,
+          memberIds: livingAll.map((t) => t.id),
+          location: 'field',
+          trap: null,
+        },
+      };
+      const rebelWeapons = [
+        'capitol_explosive_arrow',
+        'capitol_holo_rifle',
+        'capitol_incendiary_bow',
+        'capitol_rebel_carbine',
+        'capitol_trident_baton',
+        'capitol_rose_stiletto',
+      ];
+      const rebelArmors = ['capitol_rebel_vest', 'capitol_padded_parka', 'capitol_disguise_cloak'];
+      const holoHolder = [...livingAll].sort((a, b) => b.int - a.int)[0];
+      for (const t of livingAll) {
+        t.teamId = 'star_squad_rebellion';
+        t.location = 'field';
+        t.weaponId = rebelWeapons[Math.floor(Math.random() * rebelWeapons.length)];
+        if (Math.random() < 0.72) {
+          t.armorId = rebelArmors[Math.floor(Math.random() * rebelArmors.length)];
+        }
+        t.treatedFood = Math.max(t.treatedFood, 6);
+        t.treatedWater = Math.max(t.treatedWater, 1.5);
+        if (!t.biomeState) t.biomeState = {};
+        if (Math.random() < 0.35) {
+          t.biomeState.capitolHasNightlock = true;
+        }
+        refreshTributeBiomeTags(t);
+      }
+      if (holoHolder) {
+        if (!holoHolder.biomeState) holoHolder.biomeState = {};
+        holoHolder.biomeState.hasHolo = true;
+        holoHolder.biomeState.capitolHasNightlock = true;
+        refreshTributeBiomeTags(holoHolder);
+      }
+      logs.push({
+        id: nextId('log'),
+        category: 'arena',
+        locationId: 'field',
+        text: `STAR SQUAD 451 DEPLOYMENT — District 13 hovercraft drop all ${livingAll.length} tributes together behind the Outer Capitol Barricades under ${commander.name}’s command! Every tribute unites as one Rebel Strike Force to storm President Snow’s Mansion across 5 fortified stages.`,
+        involvedIds: livingAll.slice(0, 6).map((t) => t.id),
+      });
+      if (holoHolder) {
+        logs.push({
+          id: nextId('log'),
+          category: 'supply',
+          locationId: 'field',
+          text: `${holoHolder.name} activates the Rebel Holo-Map (armed with the emergency "Nightlock, Nightlock, Nightlock" self-destruct charge) as the squad arms up with explosive arrows, rebel carbines, and field rations.`,
+          involvedIds: [holoHolder.id],
+        });
+      }
+    }
+    state.inBloodbathPhase = false;
+    state.achievementFlags.bloodbathDeaths = 0;
+    refreshAllTributePeaks(state);
+    state.arenaEventHistory.push({
+      id: nextId('evt'),
+      name: 'Star Squad 451 Deployment',
+      phaseLabel: 'Day 1',
+      locationLabel: getArenaTheme(state.config.arenaThemeId).locationLabels.field,
+      isFinalEvent: false,
+      deathsCount: 0,
+      deadTributeNames: [],
+    });
+    syncStorylinesAfterPhase(state, logs, 'Star Squad Deployment', {
+      awardPhaseBuzz: false,
+      allowBroadcasts: true,
+    });
+    return {
+      id: nextId('page'),
+      kind: 'bloodbath',
+      title: 'Star Squad 451 Deployment — Day 1',
+      subtitle: 'All tributes unite as one Rebel Strike Force marching on President Snow’s Mansion.',
+      dayNumber: 1,
+      arenaThemeId: state.config.arenaThemeId ?? 'capitol_city',
+      activeWeather: {
+        hazardName: 'Star Squad 451 Deployment',
+        hazardLocation: 'field',
+        hazardLocations: ['field'],
+        hazardEventId: 'bloodbath',
+      },
+      entries: [...logs],
+      rosterSnapshot: buildRosterSnapshot(state),
+      teamsSnapshot: buildTeamsSnapshot(state),
+      romancesSnapshot: buildCurrentRomancesSnapshot(state),
+      startRosterSnapshot,
+      startTeamsSnapshot,
+      startRomancesSnapshot,
+      startOrangeEventTributeIds: [],
+      storylinesSnapshot: buildStorylinesSnapshot(state),
+      kaijuMapState: buildKaijuMapStateSnapshot(state),
+      kaijuLedgerSnapshot: buildKaijuLedgerSnapshot(state),
+      biomeMapOverlay: buildBiomeMapOverlay(state),
+      startBiomeMapOverlay,
+    };
+  }
+
   applyPreGameRelationships(state, logs);
   formInitialTeams(state);
   spawnCornucopiaLoot(state);
@@ -2200,6 +2316,40 @@ function checkSameTeamOrEndgame(
       return true;
     }
     return false;
+  }
+
+  // Capitol Co-Op Siege Mode: all tributes fight together to storm President Snow's Mansion (Rebellion Victory vs Capitol Victory)
+  if (isCapitolSiegeMode(state)) {
+    const sys = state.biomeSystemState ?? (state.biomeSystemState = {});
+    if (living.length === 0) {
+      sys.capitolSiegeCompleted = true;
+      sys.capitolSiegeOutcome = 'capitol_victory';
+      state.gameOver = true;
+      state.victorIds = [];
+      state.victoryMessage =
+        'CAPITOL VICTORY — President Snow’s Gamemaker pods, Peacekeepers, and Transfer lizard mutts wipe out the Rebel Strike Force before Snow’s Mansion can fall.';
+      return true;
+    }
+    if (sys.capitolSiegeCompleted) {
+      state.gameOver = true;
+      if (sys.capitolSiegeOutcome === 'rebellion_victory' && state.victorIds.length === 0) {
+        state.victorIds = living.map((t) => t.id);
+      }
+      return true;
+    }
+    // Keep going until Stage 5 is cleared or all rebels fall (even if only 1 rebel remains!)
+    return false;
+  }
+
+  // Clockwork Archipelago Rebel Breakout Mode: District 13 Hovercraft Extraction early victory!
+  if (isArchipelagoBreakoutMode(state) && state.biomeSystemState?.archBreakoutSucceeded) {
+    state.gameOver = true;
+    if (state.victorIds.length === 0) {
+      state.victorIds = (state.biomeSystemState.archBreakoutExtractedIds ?? []).filter(
+        (id) => state.tributes[id]?.alive
+      );
+    }
+    return true;
   }
 
   // Arctic Horror Station (The Thing): dedicated endgame rules!
@@ -7807,6 +7957,64 @@ export function advanceSimulation(prevState: EngineState): {
             : { themeResultBannerKey: 'lotr_res_isengard_broken', themeResultHeadline: vCount === 2 ? `Breakers of Orthanc: ${vNames.join(' & ')}` : `Victor of Isengard: ${vNames[0]}` };
         }
 
+        // Hunger Games Sequel Biomes: Clockwork Archipelago (Catching Fire) & The Capitol (Mockingjay)
+        if (themeId === 'archipelago') {
+          if (state.biomeSystemState?.archBreakoutSucceeded) {
+            const crewLabel =
+              vNames.length <= 2
+                ? vNames.join(' & ')
+                : `${vNames.slice(0, 2).join(', ')} & ${vNames.length - 2} More`;
+            return {
+              themeResultBannerKey: 'archipelago_res_breakout',
+              themeResultHeadline: `Rebel Breakout Extraction: ${crewLabel}`,
+            };
+          }
+          if (vCount === 0) {
+            return {
+              themeResultBannerKey: 'archipelago_res_collapse',
+              themeResultHeadline: 'No Victor — Clockwork Forcefield Collapse',
+            };
+          }
+          return {
+            themeResultBannerKey: 'archipelago_res_victor',
+            themeResultHeadline:
+              vCount >= 2
+                ? `Quarter Quell Co-Victors: ${vNames.join(' & ')}`
+                : `Quarter Quell Victor: ${vNames[0]}`,
+          };
+        }
+
+        if (themeId === 'capitol_city') {
+          if (
+            state.biomeSystemState?.capitolSiegeOutcome === 'capitol_victory' ||
+            vCount === 0
+          ) {
+            return {
+              themeResultBannerKey: 'capitol_res_capitol_victory',
+              themeResultHeadline: 'Capitol Victory — President Snow’s Regime Endures',
+            };
+          }
+          if (
+            state.biomeSystemState?.capitolSiegeOutcome === 'rebellion_victory' ||
+            isCapitolSiegeMode(state)
+          ) {
+            return {
+              themeResultBannerKey: 'capitol_res_rebellion_victory',
+              themeResultHeadline:
+                vCount === 1
+                  ? `Rebellion Victory — ${vNames[0]} Storms President Snow’s Mansion!`
+                  : `Rebellion Victory — ${vCount} Rebels Storm President Snow’s Mansion!`,
+            };
+          }
+          return {
+            themeResultBannerKey: 'capitol_res_pvp_victor',
+            themeResultHeadline:
+              vCount === 2
+                ? `76th Hunger Games Co-Victors: ${vNames.join(' & ')}`
+                : `76th Hunger Games Victor: ${vNames[0]}`,
+          };
+        }
+
         return {};
       })(),
       arcticStationSummary: buildArcticStationSummary(state),
@@ -7902,7 +8110,7 @@ export function advanceSimulation(prevState: EngineState): {
     }
 
     // Gamemaker Forced Final Event override
-    if (!state.finalEventOccurred && !state.comicWorldState?.blackestNightActive && state.gamemakerOverrides?.forceFinalEvent) {
+    if (!state.finalEventOccurred && !state.comicWorldState?.blackestNightActive && !isCapitolSiegeMode(state) && state.gamemakerOverrides?.forceFinalEvent) {
       const forcedFinal = state.gamemakerOverrides.forceFinalEvent;
       state.gamemakerOverrides.forceFinalEvent = null;
       const finalPage = runFinalEventAndBattle(state, dayNum, forcedFinal);
@@ -7926,7 +8134,7 @@ export function advanceSimulation(prevState: EngineState): {
       : null;
     if (
       forcedDayEvent ||
-      (!state.pendingPhase.skipRandomEvent && !state.finalEventOccurred && dayNum >= 2)
+      (!state.pendingPhase.skipRandomEvent && !state.finalEventOccurred && !isCapitolSiegeMode(state) && dayNum >= 2)
     ) {
       if (forcedDayEvent && state.gamemakerOverrides) {
         state.gamemakerOverrides.forceArenaEvent = null;
@@ -9260,23 +9468,25 @@ export function advanceSimulation(prevState: EngineState): {
 
             const beforeSnap = snapshotTeamMembershipsInLoc(state, loc);
             const otherHunting = buildOtherHuntingPartiesFor(entry);
-            resolveTributeEncounterForParty(
-              state,
-              aliveParty,
-              otherHunting,
-              locLogs,
-              phaseLabel,
-              {
-                forcedMutualSpot: entry.randResult?.forcedMutualSpot,
-                hasTrackerJackers: entry.randResult?.hasTrackerJackers,
-                forcedCampEncounter: forcedCamp,
-                nightFireOptions: {
-                  isNight: false,
-                  fireLitTributeIds: new Set<string>(),
-                  mutteringTributeIds: mutteringIds,
-                },
-              }
-            );
+            if (!isCapitolSiegeMode(state)) {
+              resolveTributeEncounterForParty(
+                state,
+                aliveParty,
+                otherHunting,
+                locLogs,
+                phaseLabel,
+                {
+                  forcedMutualSpot: entry.randResult?.forcedMutualSpot,
+                  hasTrackerJackers: entry.randResult?.hasTrackerJackers,
+                  forcedCampEncounter: forcedCamp,
+                  nightFireOptions: {
+                    isNight: false,
+                    fireLitTributeIds: new Set<string>(),
+                    mutteringTributeIds: mutteringIds,
+                  },
+                }
+              );
+            }
             const changedTeams = findChangedTeamIdsInLoc(state, loc, beforeSnap);
             if (changedTeams.size > 0) {
               const prevEntryIds = new Set(huntingEntries.map((e) => e.id));
@@ -9795,6 +10005,7 @@ export function advanceSimulation(prevState: EngineState): {
   if (
     !state.finalEventOccurred &&
     !state.comicWorldState?.blackestNightActive &&
+    !isCapitolSiegeMode(state) &&
     (forcedNightFinal ||
       earlyGodzillaMeltdown ||
       arcticStalemateFinalTrigger ||
@@ -9816,7 +10027,7 @@ export function advanceSimulation(prevState: EngineState): {
   const forcedNightEvent = !state.finalEventOccurred
     ? state.gamemakerOverrides?.forceArenaEvent ?? null
     : null;
-  if (forcedNightEvent || (!state.pendingPhase.skipRandomEvent && !state.finalEventOccurred)) {
+  if (forcedNightEvent || (!state.pendingPhase.skipRandomEvent && !state.finalEventOccurred && !isCapitolSiegeMode(state))) {
     if (forcedNightEvent && state.gamemakerOverrides) {
       state.gamemakerOverrides.forceArenaEvent = null;
     }
@@ -10374,7 +10585,7 @@ export function advanceSimulation(prevState: EngineState): {
       };
 
       const nightRandResults = new Map<number, RandomEncounterStepResult>();
-      if (!state.finalEventOccurred) {
+      if (!state.finalEventOccurred && !isCapitolSiegeMode(state)) {
         const initialNightPartyCount = encounterPartiesInLoc.length;
         for (let idx = 0; idx < initialNightPartyCount; idx++) {
           if (state.gameOver) break;
@@ -10473,7 +10684,7 @@ export function advanceSimulation(prevState: EngineState): {
         }[] = [];
 
         const nightBeforeSnap = snapshotTeamMembershipsInLoc(state, loc);
-        resolveTributeEncounterForParty(
+        if (!isCapitolSiegeMode(state)) resolveTributeEncounterForParty(
           state,
           party,
           otherPartiesInArea,
@@ -10698,7 +10909,7 @@ export function advanceSimulation(prevState: EngineState): {
             }
           }
 
-          if (!state.gameOver) {
+          if (!state.gameOver && !isCapitolSiegeMode(state)) {
             const breakupStart = locLogs.length;
             processNightBreakupsForTributes(
               state,
@@ -10746,7 +10957,7 @@ export function advanceSimulation(prevState: EngineState): {
                 locLogs[li].category = 'romance';
               }
             }
-            if (state.teams[teamId] && !state.gameOver) {
+            if (state.teams[teamId] && !state.gameOver && !isCapitolSiegeMode(state)) {
               const betrayalStart = locLogs.length;
               const prevNightBetrayalLen = state.betrayalHistory.length;
               processNightBetrayalForTeam(

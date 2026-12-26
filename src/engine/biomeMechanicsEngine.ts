@@ -62,6 +62,20 @@ import {
   tryHyruleDeathSave,
 } from './hyruleSystem';
 import {
+  getArchipelagoCombatBonus,
+  getArchipelagoMapOverlay,
+  getArchipelagoTributeTags,
+  runArchipelagoPhase,
+} from './archipelagoSystem';
+import {
+  getCapitolCombatBonus,
+  getCapitolMapOverlay,
+  getCapitolTributeTags,
+  initCapitolSiegeState,
+  isCapitolSiegeMode,
+  runCapitolPhase,
+} from './capitolSiegeSystem';
+import {
   buildMadMaxMapOverlay,
   getMadMaxCombatBonus,
   handleMadMaxDeathHook,
@@ -232,7 +246,6 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
     t.biomeTags = tags.length > 0 ? tags : undefined;
     return tags;
   }
-  if (bs.hasHolo) tags.push('Holo Scanner');
   if (bs.forceAlignment === 'light') tags.push('Light Side');
   if (bs.forceAlignment === 'dark') tags.push('Dark Side');
   if (bs.stDivision && t.alive) tags.push(getStarTrekDivisionLabel(bs.stDivision));
@@ -351,6 +364,8 @@ export function refreshTributeBiomeTags(t: TributeState): string[] {
   tags.push(...getDuneTributeTags(t));
   tags.push(...getFalloutTributeTags(t));
   tags.push(...getHyruleTributeTags(t));
+  tags.push(...getArchipelagoTributeTags(t));
+  tags.push(...getCapitolTributeTags(t));
   if ((bs.almondWaterCount ?? 0) > 0 && t.alive) tags.push(`Almond Water x${bs.almondWaterCount}`);
   if (bs.partnerMonster && t.alive) {
     const stageLbl = bs.partnerStage === 3 ? 'Apex' : bs.partnerStage === 2 ? 'Stg 2' : 'Stg 1';
@@ -475,24 +490,25 @@ export function initBiomeMechanics(
 
   const living = getLiving(state);
 
-  // 1. The Capitol: Hidden Holo Pod Grid
+  // 1. The Capitol: Hidden Holo Pod Grid + Siege Co-Op State
   if (biomeId === 'capitol_city') {
     const podPool = [
-      'Black Wave Tar Flood',
-      'Meat-Grinder Light Beam',
-      'Razor Net Trap',
-      'Tracker Mine Array',
-      'Acid Steam Vent',
-      'Lizard Mutt Hatch',
-      'Sonic Shatter Pod',
-      'Flash-Freeze Vapor Pod',
+      'Black Tar Wave',
+      'Light-Beam Incinerator',
+      'Meat Grinder Blade',
+      'Tracker-Pod Mine',
+      'Flesh-Melting Mist',
+      'Silver Parachute Bomb',
     ];
     sys.capitolPods = {
       cornucopia: { hidden: [pick(podPool, rng)], triggered: [] },
-      forest: { hidden: [podPool[0], podPool[2]], triggered: [] },
-      field: { hidden: [podPool[1], podPool[3]], triggered: [] },
-      lake: { hidden: [podPool[4], podPool[5]], triggered: [] },
+      forest: { hidden: [podPool[4], podPool[3]], triggered: [] },
+      field: { hidden: [podPool[0], podPool[1], podPool[2]], triggered: [] },
+      lake: { hidden: [podPool[5], podPool[2]], triggered: [] },
     };
+    if (isCapitolSiegeMode(state)) {
+      initCapitolSiegeState(state, rng);
+    }
   }
 
   // 2. Star Trek: Assign Starfleet Uniform Divisions, Redshirt Curse flags & starter gear
@@ -1004,6 +1020,8 @@ export function getBiomeCombatBonus(t: TributeState, isNight = false): number {
   bonus += getDuneCombatBonus(t);
   bonus += getFalloutCombatBonus(t);
   bonus += getHyruleCombatBonus(t);
+  bonus += getArchipelagoCombatBonus(t);
+  bonus += getCapitolCombatBonus(t);
   if (bs.partnerMonster && !bs.partnerMonsterId) {
     bonus += bs.partnerStage === 3 ? 3.8 : bs.partnerStage === 2 ? 2.4 : 1.2;
   }
@@ -1881,65 +1899,50 @@ export function processBiomePhaseEffects(
   const sys = ensureSys(state);
   const logs: LogEntry[] = [];
   const living = getLiving(state);
-  if (living.length <= 1) return logs;
+  if (living.length === 0 || (living.length <= 1 && !isCapitolSiegeMode(state))) return logs;
 
   const isNight = pageKind === 'night';
 
-  // --- 1. THE CAPITOL (MOCKINGJAY): Hidden Holo Pod Grid ---
-  if (biomeId === 'capitol_city' && sys.capitolPods) {
-    // Chance for high-INT tribute to scavenge a Holo
-    const withoutHolo = living.filter((t) => !t.biomeState?.hasHolo && t.int >= 2);
-    if (withoutHolo.length > 0 && rng() < 0.45) {
-      const finder = pick(withoutHolo, rng);
-      ensureTributeBiome(finder).hasHolo = true;
-      logs.push({
-        id: makeEntryId(),
-        category: 'supply',
-        text: `${finder.name} salvages a Rebel Holo scanner from a fallen Peacekeeper squad, revealing hidden Capitol Pods in ${locLabel(state, finder.location)}.`,
-        involvedIds: [finder.id],
-      });
-    }
-    // Pod encounter
-    const activeLocs = ALL_LOCATIONS.filter(
-      (loc) =>
-        (sys.capitolPods![loc]?.hidden.length ?? 0) > 0 &&
-        living.some((t) => t.location === loc)
+  const injureSimpleCb = (v: TributeState, desc: string) => {
+    if (!v.alive) return;
+    v.criticalInjuries.push({
+      id: makeEntryId(),
+      kind: 'wound',
+      woundType: desc,
+      bodyPart: rng() < 0.5 ? 'left arm' : 'right arm',
+      daysRemaining: 3,
+      causedByName: desc,
+    });
+  };
+
+  // --- 1. THE CAPITOL (MOCKINGJAY): 76th Games Pods OR Co-Op Siege on Snow's Mansion ---
+  if (biomeId === 'capitol_city') {
+    runCapitolPhase(
+      state,
+      living,
+      isNight,
+      logs,
+      rng,
+      makeEntryId,
+      (v, cause, killerId, targetLogs) => killTributeCb(v, cause, killerId, targetLogs),
+      injureSimpleCb,
+      refreshTributeBiomeTags
     );
-    if (activeLocs.length > 0 && rng() < 0.65) {
-      const loc = pick(activeLocs, rng);
-      const present = living.filter((t) => t.location === loc);
-      const target = pick(present, rng);
-      const podName = sys.capitolPods[loc].hidden[0];
-      if (target.biomeState?.hasHolo || (target.int >= 3 && rng() < 0.5)) {
-        sys.capitolPods[loc].hidden.shift();
-        sys.capitolPods[loc].triggered.push(`${podName} (Disarmed)`);
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          text: `${target.name}’s Holo chimes a warning — spotting a hidden ${podName} Pod in ${locLabel(state, loc)} and detonating it safely from cover!`,
-          involvedIds: [target.id],
-        });
-      } else {
-        sys.capitolPods[loc].hidden.shift();
-        sys.capitolPods[loc].triggered.push(podName);
-        if (target.dex >= 3 && rng() < 0.55) {
-          logs.push({
-            id: makeEntryId(),
-            category: 'hazard',
-            text: `${target.name} trips a hidden Capitol ${podName} Pod in ${locLabel(state, loc)}, barely diving behind marble pillars as the sector is permanently scarred!`,
-            involvedIds: [target.id],
-          });
-        } else {
-          logs.push({
-            id: makeEntryId(),
-            category: 'hazard',
-            text: `A hidden Capitol ${podName} Pod erupts beneath ${target.name} in ${locLabel(state, loc)}, killing ${target.name} instantly and scarring the avenue!`,
-            involvedIds: [target.id],
-          });
-          killTributeCb(target, `a hidden Capitol ${podName} Pod`, null, logs);
-        }
-      }
-    }
+  }
+
+  // --- 1b. CLOCKWORK ARCHIPELAGO (CATCHING FIRE): 12-Hour Clockwork Wheel & Rebel Breakout ---
+  if (biomeId === 'archipelago') {
+    runArchipelagoPhase(
+      state,
+      living,
+      isNight,
+      logs,
+      rng,
+      makeEntryId,
+      (v, cause, killerId, targetLogs) => killTributeCb(v, cause, killerId, targetLogs),
+      injureSimpleCb,
+      refreshTributeBiomeTags
+    );
   }
 
   // --- 2. STAR WARS TATOOINE: Full Force, Bounty Board, Repulsor Craft, Darksaber & Outer Rim Factions ---
@@ -8974,16 +8977,34 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
 
   if (!sys) return undefined;
 
-  // Capitol Pods
-  if (biomeId === 'capitol_city' && sys.capitolPods) {
-    bannerTitle = '76th Games Holo Pod Grid';
-    bannerDetail = 'Hidden Capitol Pods lurk across every avenue; Holo scanners reveal and disarm them.';
-    for (const loc of ALL_LOCATIONS) {
-      const p = sys.capitolPods[loc];
-      if (!p) continue;
-      if (p.hidden.length > 0) pushSectorBadge(loc, `${p.hidden.length} Hidden Pod${p.hidden.length > 1 ? 's' : ''}`, 'warn');
-      if (p.triggered.length > 0) pushSectorBadge(loc, `${p.triggered.length} Triggered`, 'danger');
+  // Capitol (76th Games / Co-Op Siege)
+  if (biomeId === 'capitol_city') {
+    const capOverlay = getCapitolMapOverlay(state);
+    for (const ent of capOverlay.entities) {
+      entities.push(ent);
     }
+    for (const loc of ALL_LOCATIONS) {
+      for (const b of capOverlay.sectorBadges[loc] ?? []) {
+        pushSectorBadge(loc, b.label, b.tone);
+      }
+    }
+    bannerTitle = capOverlay.bannerTitle;
+    bannerDetail = capOverlay.bannerDetail;
+  }
+
+  // Clockwork Archipelago (12-Hour Wheel / Rebel Breakout)
+  if (biomeId === 'archipelago') {
+    const archOverlay = getArchipelagoMapOverlay(state);
+    for (const ent of archOverlay.entities) {
+      entities.push(ent);
+    }
+    for (const loc of ALL_LOCATIONS) {
+      for (const b of archOverlay.sectorBadges[loc] ?? []) {
+        pushSectorBadge(loc, b.label, b.tone);
+      }
+    }
+    bannerTitle = archOverlay.bannerTitle;
+    bannerDetail = archOverlay.bannerDetail;
   }
 
   // Orbital Station Oxygen

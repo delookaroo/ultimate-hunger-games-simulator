@@ -72,6 +72,13 @@ export const THEME_RESULT_BANNER_KEYS = [
   'lotr_res_shadow_flame',
   'lotr_res_isengard_broken',
   'lotr_res_orthanc_dominion',
+  // Hunger Games Sequel Biomes (Clockwork Archipelago & The Capitol)
+  'archipelago_res_breakout',
+  'archipelago_res_victor',
+  'archipelago_res_collapse',
+  'capitol_res_rebellion_victory',
+  'capitol_res_capitol_victory',
+  'capitol_res_pvp_victor',
 ] as const;
 
 export type ThemeResultBannerKey = (typeof THEME_RESULT_BANNER_KEYS)[number];
@@ -1204,6 +1211,163 @@ export const ThemeResultVectorBanner: React.FC<ThemeResultVectorBannerProps> = (
           <rect width="1200" height="420" fill="url(#isenNoneSky)" />
           <polygon points="565,340 582,85 595,120 605,120 618,85 635,340" fill="#020617" stroke="#E2E8F0" strokeWidth="4" />
           <path d="M0,340 L1200,340 L1200,420 L0,420 Z" fill="#090D16" />
+        </svg>
+      );
+
+    case 'archipelago_res_breakout':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="archBreakSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#020617" />
+              <stop offset="50%" stopColor="#0C4A6E" />
+              <stop offset="100%" stopColor="#22D3EE" />
+            </linearGradient>
+            <radialGradient id="archBoltGlow" cx="50%" cy="32%" r="40%">
+              <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.95" />
+              <stop offset="45%" stopColor="#38BDF8" stopOpacity="0.45" />
+              <stop offset="100%" stopColor="#020617" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#archBreakSky)" />
+          <rect width="1200" height="420" fill="url(#archBoltGlow)" />
+          {/* Shattering Forcefield Dome Arc & Hex Shards */}
+          <path d="M80,360 Q600,-20 1120,360" fill="none" stroke="#67E8F9" strokeWidth="5" strokeDasharray="24 14" opacity="0.85" />
+          <polygon points="540,75 585,95 560,130" fill="#E0F2FE" opacity="0.7" />
+          <polygon points="645,82 692,102 662,140" fill="#BAE6FD" opacity="0.65" />
+          {/* Midnight Lightning Bolt & Gold Conductive Wire */}
+          <polyline points="600,0 578,105 620,122 586,238 612,250 595,355" fill="none" stroke="#FEF08A" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+          <polyline points="600,0 578,105 620,122 586,238 612,250 595,355" fill="none" stroke="#FFFFFF" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M240,340 Q420,305 595,345 T960,295" fill="none" stroke="#FACC15" strokeWidth="3" opacity="0.9" />
+          {/* District 13 Hovercraft Silhouette Descending */}
+          <path d="M770,118 L875,112 L910,134 L860,148 L760,142 Z" fill="#0F172A" stroke="#38BDF8" strokeWidth="2.5" />
+          <polygon points="810,145 775,260 885,260 850,145" fill="#38BDF8" opacity="0.16" />
+          {/* Lagoon Horizon & Mangrove Silhouettes */}
+          <path d="M0,330 Q300,312 600,334 T1200,322 L1200,420 L0,420 Z" fill="#082F49" />
+          <path d="M0,362 L1200,362 L1200,420 L0,420 Z" fill="#041827" />
+        </svg>
+      );
+
+    case 'archipelago_res_victor':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="archVicSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0C4A6E" />
+              <stop offset="55%" stopColor="#0E7490" />
+              <stop offset="100%" stopColor="#FDE68A" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#archVicSky)" />
+          {/* Rising Golden Dawn & Subtle 12-Hour Dial Rings */}
+          <circle cx="600" cy="245" r="145" fill="#FDE047" opacity="0.22" />
+          <circle cx="600" cy="245" r="128" fill="none" stroke="#FACC15" strokeWidth="3" strokeDasharray="10 18" opacity="0.65" />
+          {/* Golden Reef Cornucopia & Trident Silhouette */}
+          <polygon points="485,335 600,170 715,335" fill="#B45309" stroke="#FDE047" strokeWidth="3" />
+          <polygon points="530,335 600,210 670,335" fill="#0F172A" opacity="0.6" />
+          <path d="M0,325 Q300,305 600,328 T1200,318 L1200,420 L0,420 Z" fill="#0E7490" />
+          <path d="M0,355 Q360,340 720,358 T1200,350 L1200,420 L0,420 Z" fill="#083344" />
+        </svg>
+      );
+
+    case 'archipelago_res_collapse':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="archColSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#020617" />
+              <stop offset="55%" stopColor="#3B0764" />
+              <stop offset="100%" stopColor="#0F766E" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#archColSky)" />
+          <path d="M120,350 Q600,10 1080,350" fill="none" stroke="#F43F5E" strokeWidth="5" strokeDasharray="14 14" opacity="0.8" />
+          <path d="M0,305 Q280,255 580,315 T1200,285 L1200,420 L0,420 Z" fill="#042F2E" />
+          <path d="M0,352 L1200,352 L1200,420 L0,420 Z" fill="#020617" />
+        </svg>
+      );
+
+    case 'capitol_res_rebellion_victory':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="capRebelSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1E1B4B" />
+              <stop offset="48%" stopColor="#B45309" />
+              <stop offset="100%" stopColor="#FEF08A" />
+            </linearGradient>
+            <radialGradient id="capMockingGlow" cx="50%" cy="44%" r="36%">
+              <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.85" />
+              <stop offset="55%" stopColor="#F59E0B" stopOpacity="0.35" />
+              <stop offset="100%" stopColor="#1E1B4B" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#capRebelSky)" />
+          <rect width="1200" height="420" fill="url(#capMockingGlow)" />
+          {/* Golden Mockingjay Emblem Ring Rising Over Snow's Mansion */}
+          <circle cx="600" cy="175" r="78" fill="none" stroke="#FDE047" strokeWidth="7" />
+          <path d="M542,188 Q585,135 655,152 Q620,175 636,204 Q594,188 558,214 Z" fill="#FEF08A" />
+          {/* Marble Mansion Columns & Broken Imperial Banner */}
+          <rect x="330" y="275" width="540" height="90" fill="#1E293B" stroke="#F59E0B" strokeWidth="2.5" />
+          <rect x="370" y="275" width="24" height="90" fill="#CBD5E1" />
+          <rect x="445" y="275" width="24" height="90" fill="#CBD5E1" />
+          <rect x="731" y="275" width="24" height="90" fill="#CBD5E1" />
+          <rect x="806" y="275" width="24" height="90" fill="#CBD5E1" />
+          <path d="M0,348 L1200,348 L1200,420 L0,420 Z" fill="#0F172A" />
+        </svg>
+      );
+
+    case 'capitol_res_capitol_victory':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="capRegimeSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#090B10" />
+              <stop offset="55%" stopColor="#450A0A" />
+              <stop offset="100%" stopColor="#991B1B" />
+            </linearGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#capRegimeSky)" />
+          {/* Imperial Searchlights Sweeping City Circle */}
+          <polygon points="220,360 390,0 455,0" fill="#FDE68A" opacity="0.12" />
+          <polygon points="980,360 745,0 810,0" fill="#FDE68A" opacity="0.12" />
+          {/* Intact Capitol Mansion Facade & Crimson-Gold Imperial Crest */}
+          <polygon points="360,255 600,170 840,255" fill="#1E293B" stroke="#E5C158" strokeWidth="4" />
+          <rect x="380" y="255" width="440" height="100" fill="#111827" stroke="#E5C158" strokeWidth="3" />
+          <circle cx="600" cy="215" r="24" fill="#DC2626" stroke="#FDE047" strokeWidth="3.5" />
+          {/* White Rose Petal Accent */}
+          <circle cx="600" cy="215" r="9" fill="#F8FAFC" />
+          <path d="M0,348 L1200,348 L1200,420 L0,420 Z" fill="#090B10" />
+        </svg>
+      );
+
+    case 'capitol_res_pvp_victor':
+      return (
+        <svg viewBox="0 0 1200 420" preserveAspectRatio="xMidYMid slice" className="w-full h-full object-cover select-none" role="img" aria-label={alt}>
+          <defs>
+            <linearGradient id="capPvpSky" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0F172A" />
+              <stop offset="52%" stopColor="#334155" />
+              <stop offset="100%" stopColor="#E5C158" />
+            </linearGradient>
+            <radialGradient id="capPvpMedallion" cx="50%" cy="46%" r="34%">
+              <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.9" />
+              <stop offset="55%" stopColor="#E5C158" stopOpacity="0.32" />
+              <stop offset="100%" stopColor="#0F172A" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="1200" height="420" fill="url(#capPvpSky)" />
+          <rect width="1200" height="420" fill="url(#capPvpMedallion)" />
+          {/* Golden 76th Games Victor Medallion over Pod-Scarred Marble Plaza */}
+          <circle cx="600" cy="182" r="76" fill="#0F172A" stroke="#E5C158" strokeWidth="7" opacity="0.92" />
+          <circle cx="600" cy="182" r="56" fill="none" stroke="#FDE68A" strokeWidth="2.5" strokeDasharray="8 6" />
+          <polygon points="600,136 614,170 650,172 622,194 632,228 600,208 568,228 578,194 550,172 586,170" fill="#FACC15" />
+          {/* Broken Marble Columns & Glowing Pod Craters */}
+          <rect x="230" y="258" width="32" height="105" fill="#94A3B8" opacity="0.85" />
+          <rect x="295" y="292" width="32" height="71" fill="#64748B" opacity="0.85" />
+          <rect x="873" y="285" width="32" height="78" fill="#64748B" opacity="0.85" />
+          <rect x="938" y="252" width="32" height="111" fill="#94A3B8" opacity="0.85" />
+          <path d="M0,348 L1200,348 L1200,420 L0,420 Z" fill="#111827" />
         </svg>
       );
   }

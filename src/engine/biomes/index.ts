@@ -49,6 +49,30 @@ for (const built of ALL_MEGA_BIOMES) {
   }
 }
 
+// Register Catching Fire Quarter Quell weapon & armor overrides for Clockwork Archipelago
+MEGA_WEAPON_OVERRIDES['archipelago'] = {
+  spear: 'arch_finnick_trident',
+  trident: 'arch_finnick_trident',
+  javelin: 'arch_finnick_trident',
+  battleaxe: 'arch_johanna_axe',
+  throwing_axes: 'arch_johanna_axe',
+  bow: 'arch_katniss_bow',
+  crossbow: 'arch_mags_harpoon',
+  daggers: 'arch_wire_garrote',
+  knife: 'arch_coral_machete',
+  shortsword: 'arch_coral_machete',
+  longsword: 'arch_coral_machete',
+  rapier: 'arch_coral_machete',
+  sickle: 'arch_coral_machete',
+  mace: 'arch_bamboo_spear',
+};
+MEGA_ARMOR_OVERRIDES['archipelago'] = {
+  padded: 'arch_flotation_suit',
+  leather: 'arch_camo_cloak',
+  chainmail: 'arch_reef_scale_vest',
+  kevlar: 'arch_reef_scale_vest',
+};
+
 // Register dedicated Godzilla vs. Kaiju Clash & Kaiju Arrival banners into Godzilla's biome scenes
 export const GODZILLA_KAIJU_BANNER_META: Array<{ id: string; name: string; accent: string; accent2: string }> = [
   { id: 'ghidorah', name: 'King Ghidorah', accent: '#FACC15', accent2: '#F59E0B' },

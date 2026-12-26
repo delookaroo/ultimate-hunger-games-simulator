@@ -623,9 +623,25 @@ import falloutResGhoulVictorImg from '../../assets/images/fallout_ghoul_victory_
 import falloutResCoVictorsImg from '../../assets/images/fallout_duo_victory_1798271726207.jpg';
 import falloutResNoVictorImg from '../../assets/images/fallout_rad_wasteland_1798271726777.jpg';
 
-// Monster-Tamer Wilderness — Unique Results Banners (2/4)
+// Monster-Tamer Wilderness — Unique Results Banners (4/4 COMPLETE)
 import tamerResHallOfFameImg from '../../assets/images/tamer_arena_champion_1798271729610.jpg';
 import tamerResLegendaryMasterImg from '../../assets/images/tamer_legendary_summit_1798271727707.jpg';
+import tamerResCoChampionsImg from '../../assets/images/tamer_duo_champions_1798302778995.jpg';
+import tamerResNoVictorImg from '../../assets/images/tamer_ruined_arena_1798302778679.jpg';
+
+// Hunger Games Sequels (Clockwork Archipelago & The Capitol) — Unique Results Banners (6/6 COMPLETE)
+import archipelagoResBreakoutImg from '../../assets/images/clockwork_dome_shatter_1798302774170.jpg';
+import archipelagoResVictorImg from '../../assets/images/clockwork_reef_victor_1798302776477.jpg';
+import archipelagoResCollapseImg from '../../assets/images/archipelago_dome_collapse_1798305061763.jpg';
+import capitolResRebellionVictoryImg from '../../assets/images/capitol_rebellion_dawn_1798302777005.jpg';
+import capitolResCapitolVictoryImg from '../../assets/images/capitol_regime_triumph_1798302777823.jpg';
+import capitolResPvpVictorImg from '../../assets/images/capitol_pvp_victor_1798305062116.jpg';
+
+// Hyrule: Shattered Kingdom — Unique Results Banners (4/4 COMPLETE)
+import hyruleResHeroImg from '../../assets/images/hyrule_hero_dawn_1798305064964.jpg';
+import hyruleResWildVictorImg from '../../assets/images/hyrule_wild_summit_1798305066279.jpg';
+import hyruleResCoChampionsImg from '../../assets/images/hyrule_duo_champions_1798305066051.jpg';
+import hyruleResCalamityImg from '../../assets/images/hyrule_calamity_moon_1798305065816.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -1257,7 +1273,23 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   fallout_res_co_victors: { src: falloutResCoVictorsImg },
   fallout_res_no_victor: { src: falloutResNoVictorImg },
 
-  // Monster-Tamer Wilderness — Unique Results Banners (2/4)
+  // Monster-Tamer Wilderness — Unique Results Banners (4/4 COMPLETE)
   tamer_res_hall_of_fame: { src: tamerResHallOfFameImg },
   tamer_res_legendary_master: { src: tamerResLegendaryMasterImg },
+  tamer_res_co_champions: { src: tamerResCoChampionsImg },
+  tamer_res_no_victor: { src: tamerResNoVictorImg },
+
+  // Hunger Games Sequels (Clockwork Archipelago & The Capitol) — Unique Results Banners (6/6 COMPLETE)
+  archipelago_res_breakout: { src: archipelagoResBreakoutImg },
+  archipelago_res_victor: { src: archipelagoResVictorImg },
+  archipelago_res_collapse: { src: archipelagoResCollapseImg },
+  capitol_res_rebellion_victory: { src: capitolResRebellionVictoryImg },
+  capitol_res_capitol_victory: { src: capitolResCapitolVictoryImg },
+  capitol_res_pvp_victor: { src: capitolResPvpVictorImg },
+
+  // Hyrule: Shattered Kingdom — Unique Results Banners (4/4 COMPLETE)
+  hyrule_res_hero: { src: hyruleResHeroImg },
+  hyrule_res_wild_victor: { src: hyruleResWildVictorImg },
+  hyrule_res_co_champions: { src: hyruleResCoChampionsImg },
+  hyrule_res_calamity: { src: hyruleResCalamityImg },
 };

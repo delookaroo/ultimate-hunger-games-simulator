@@ -4,9 +4,21 @@ import { HALO_ARMOR_DEFS, HALO_WEAPON_DEFS } from '../haloCatalog';
 export const FRANCHISE_BIOME_WEAPONS: Record<string, WeaponDef> = {
   // The Capitol (Mockingjay)
   capitol_holo_rifle: { id: 'capitol_holo_rifle', name: 'Peacekeeper Pulse Rifle', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'armor_pierce', traitLabel: 'Holo-Sight Lock', traitDescription: 'Pierces 1 armor tier with precision bursts' },
+  capitol_explosive_arrow: { id: 'capitol_explosive_arrow', name: 'Beetee Explosive Bow', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Detonator Tip', traitDescription: 'Explosive arrowheads inflict fiery blasts & shatter pods' },
+  capitol_incendiary_bow: { id: 'capitol_incendiary_bow', name: 'District 13 Incendiary Bow', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Fire Tip', traitDescription: 'Ignites targets and drives back pale sewer mutts' },
+  capitol_rebel_carbine: { id: 'capitol_rebel_carbine', name: 'Star Squad Assault Carbine', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'bleed', traitLabel: 'Suppressing Fire', traitDescription: 'Reliable District 13 rifle built for urban street pushes' },
   capitol_trident_baton: { id: 'capitol_trident_baton', name: 'Peacekeeper Shock Baton', tier: 3, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'shock', traitLabel: 'Arc Stun', traitDescription: 'Delivers high-voltage incapacitation shocks' },
-  capitol_explosive_arrow: { id: 'capitol_explosive_arrow', name: 'Beetee Explosive Bow', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'burn', traitLabel: 'Detonator Tip', traitDescription: 'Explosive arrowheads inflict fiery blasts' },
   capitol_rose_stiletto: { id: 'capitol_rose_stiletto', name: 'White-Rose Poison Stiletto', tier: 2, statType: 'dex', damageType: 'puncture', style: 'melee', biomeTrait: 'venom', traitLabel: 'Snow’s Toxin', traitDescription: 'Coated in odorless Capitol toxin' },
+  capitol_sewer_pipe: { id: 'capitol_sewer_pipe', name: 'Transfer Iron Crowbar', tier: 1, statType: 'strength', damageType: 'blunt', style: 'melee', biomeTrait: 'sunder', traitLabel: 'Breach Bar', traitDescription: 'Heavy sewer pry-bar useful for forcing hatches and bashing mutts' },
+
+  // Clockwork Archipelago (Catching Fire / 75th Quarter Quell)
+  arch_finnick_trident: { id: 'arch_finnick_trident', name: 'Finnick’s Silver Trident', tier: 4, statType: 'either', damageType: 'puncture', style: 'melee', biomeTrait: 'reach', traitLabel: 'District 4 Mastery', traitDescription: 'Gleaming gold-accented trident lethal on shore or in surf' },
+  arch_johanna_axe: { id: 'arch_johanna_axe', name: 'Johanna’s Lumber Axe', tier: 4, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'sunder', traitLabel: 'District 7 Cleave', traitDescription: 'Balanced heavy logging axe that splits shields and bone alike' },
+  arch_katniss_bow: { id: 'arch_katniss_bow', name: 'Quarter Quell Alloy Bow', tier: 4, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'armor_pierce', traitLabel: 'Mockingjay Shot', traitDescription: 'Competition-grade recurve built to thread lightning wire into a forcefield' },
+  arch_wire_garrote: { id: 'arch_wire_garrote', name: 'Beetee’s Alloy Wire Coil', tier: 3, statType: 'dex', damageType: 'slash', style: 'melee', biomeTrait: 'shock', traitLabel: 'Conductive Wire', traitDescription: 'Razor-thin insulated gold alloy coil capable of rigging electrical traps' },
+  arch_mags_harpoon: { id: 'arch_mags_harpoon', name: 'Woven Fishhook Harpoon', tier: 3, statType: 'dex', damageType: 'puncture', style: 'ranged', biomeTrait: 'bleed', traitLabel: 'Barbed Hook', traitDescription: 'District 4 fishing spear & snare net that traps wading foes' },
+  arch_coral_machete: { id: 'arch_coral_machete', name: 'Quarter Quell Machete', tier: 2, statType: 'strength', damageType: 'slash', style: 'melee', biomeTrait: 'bleed', traitLabel: 'Jungle Cleaver', traitDescription: 'Heavy blade for hacking dense mangroves and monkey mutts' },
+  arch_bamboo_spear: { id: 'arch_bamboo_spear', name: 'Sharpened Mangrove Spear', tier: 1, statType: 'either', damageType: 'puncture', style: 'melee', biomeTrait: 'reach', traitLabel: 'Tide-Pool Pike', traitDescription: 'Fire-hardened mangrove spear crafted for island survival' },
 
   // Star Wars (Tatooine)
   sw_lightsaber: { id: 'sw_lightsaber', name: 'Kyber Lightsaber', tier: 4, statType: 'either', damageType: 'slash', style: 'melee', biomeTrait: 'armor_pierce', traitLabel: 'Plasma Blade', traitDescription: 'Slices cleanly through armor (except pure Beskar) and deflects blaster bolts' },
@@ -298,6 +310,12 @@ export const FRANCHISE_BIOME_WEAPONS: Record<string, WeaponDef> = {
 export const FRANCHISE_BIOME_ARMORS: Record<string, ArmorDef> = {
   capitol_peacekeeper_armor: { id: 'capitol_peacekeeper_armor', name: 'Capitol White Peacekeeper Plate', tier: 4 },
   capitol_rebel_vest: { id: 'capitol_rebel_vest', name: 'District 13 Tactical Armor', tier: 3 },
+  capitol_disguise_cloak: { id: 'capitol_disguise_cloak', name: 'Tigris’s Capitol Disguise Cloak', tier: 2 },
+  capitol_padded_parka: { id: 'capitol_padded_parka', name: 'Rebel Street Fatigues', tier: 1 },
+  // Clockwork Archipelago (Catching Fire)
+  arch_reef_scale_vest: { id: 'arch_reef_scale_vest', name: 'Quarter Quell Reinforced Mesh', tier: 3 },
+  arch_flotation_suit: { id: 'arch_flotation_suit', name: 'Quarter Quell Flotation Jumpsuit', tier: 2 },
+  arch_camo_cloak: { id: 'arch_camo_cloak', name: 'Woven Mangrove Camo Cloak', tier: 1 },
   sw_beskar_plate: { id: 'sw_beskar_plate', name: 'Mandalorian Beskar Cuirass', tier: 4 },
   sw_bounty_durasteel: { id: 'sw_bounty_durasteel', name: 'Bounty Hunter Durasteel Plate', tier: 3 },
   sw_trooper_plastoid: { id: 'sw_trooper_plastoid', name: 'Stormtrooper Plastoid Armor', tier: 3 },
