@@ -33,7 +33,7 @@ export function hasFalloutPerk(t: TributeState, perk: string): boolean {
 
 export function hasPoweredPowerArmor(t: TributeState): boolean {
   const bs = t.biomeState;
-  return Boolean(bs?.hasPowerArmor && (bs.foFusionCores ?? 0) > 0);
+  return Boolean(bs?.hasPowerArmor && !bs?.foIsFeral && (bs.foFusionCores ?? 0) > 0);
 }
 
 export function isFalloutPowerArmorItem(armorId: string | null | undefined): boolean {
@@ -41,11 +41,12 @@ export function isFalloutPowerArmorItem(armorId: string | null | undefined): boo
 }
 
 function getActiveCompanions(t: TributeState) {
-  const list = t.bondedCompanions && t.bondedCompanions.length > 0
-    ? t.bondedCompanions
-    : t.bondedCompanion
-    ? [t.bondedCompanion]
-    : [];
+  const list =
+    t.bondedCompanions && t.bondedCompanions.length > 0
+      ? t.bondedCompanions
+      : t.bondedCompanion
+      ? [t.bondedCompanion]
+      : [];
   return list.filter((c) => c.active && c.status !== 'dead' && c.status !== 'departed');
 }
 
@@ -55,23 +56,29 @@ function hasEyebotCompanion(t: TributeState): boolean {
   );
 }
 
-/** Keeps Power Armor, Fusion Core charges, and Fat Man Mini-Nukes cleanly synced with equipped gear. */
+/** Keeps Power Armor, Fusion Core charges, Feral exclusions, and Fat Man Mini-Nukes synced immediately. */
 export function syncFalloutEquipmentFlags(t: TributeState): void {
   const bs = ensureBiome(t);
-  if (t.armorId === 'fo_x01_power_armor') {
+  // Feral Ghouls cannot operate Power Armor hydraulics — strip Power Armor if equipped!
+  if (bs.foIsFeral) {
+    bs.hasPowerArmor = false;
+    bs.foPowerArmorModel = undefined;
+    if (isFalloutPowerArmorItem(t.armorId)) {
+      t.armorId = ARMORS['fo_raider_armor'] ? 'fo_raider_armor' : 'none';
+    }
+  } else if (t.armorId === 'fo_x01_power_armor') {
     bs.hasPowerArmor = true;
     bs.foPowerArmorModel = 'X-01';
-    if (bs.foFusionCores === undefined) bs.foFusionCores = 4;
+    if (bs.foFusionCores === undefined) bs.foFusionCores = 3;
   } else if (t.armorId === 'fo_t51_power_armor') {
     bs.hasPowerArmor = true;
     bs.foPowerArmorModel = 'T-51b';
-    if (bs.foFusionCores === undefined) bs.foFusionCores = 3;
+    if (bs.foFusionCores === undefined) bs.foFusionCores = 2;
   } else if (bs.hasPowerArmor) {
-    // Sync legacy/event-granted Power Armor back to the tribute's actual armor slot
     const targetArmor = bs.foPowerArmorModel === 'X-01' ? 'fo_x01_power_armor' : 'fo_t51_power_armor';
     if (ARMORS[targetArmor]) {
       t.armorId = targetArmor;
-      if (bs.foFusionCores === undefined) bs.foFusionCores = bs.foPowerArmorModel === 'X-01' ? 4 : 3;
+      if (bs.foFusionCores === undefined) bs.foFusionCores = bs.foPowerArmorModel === 'X-01' ? 3 : 2;
     }
   }
   if (t.weaponId === 'fo_fat_man' && bs.foMiniNukes === undefined) {
@@ -80,6 +87,9 @@ export function syncFalloutEquipmentFlags(t: TributeState): void {
 }
 
 export function getFalloutTributeTags(t: TributeState): string[] {
+  if (t.alive && (isFalloutPowerArmorItem(t.armorId) || t.biomeState?.hasPowerArmor)) {
+    syncFalloutEquipmentFlags(t);
+  }
   const tags: string[] = [];
   const bs = t.biomeState;
   if (!bs) return tags;
@@ -120,51 +130,56 @@ export function getFalloutTributeTags(t: TributeState): string[] {
 }
 
 export function getFalloutCombatBonus(t: TributeState): number {
+  if (t.alive && (isFalloutPowerArmorItem(t.armorId) || t.biomeState?.hasPowerArmor)) {
+    syncFalloutEquipmentFlags(t);
+  }
   const bs = t.biomeState;
   if (!bs) return 0;
   let bonus = 0;
 
-  if (bs.hasPowerArmor) {
+  if (bs.hasPowerArmor && !bs.foIsFeral) {
     if ((bs.foFusionCores ?? 0) > 0) {
-      bonus += bs.foPowerArmorModel === 'X-01' ? 3.4 : 2.8;
+      bonus += bs.foPowerArmorModel === 'X-01' ? 2.8 : 2.2;
     } else {
       // Unpowered frame servos are heavy and sluggish
-      bonus -= 1.4;
+      bonus -= 1.5;
     }
   }
 
   if (bs.foIsFeral) {
-    bonus += 2.6;
+    bonus += 2.2;
   } else if (bs.isGhoulified) {
-    bonus += 1.6;
+    bonus += 1.3;
   } else if (bs.foRadSickness) {
-    bonus -= 2.0;
+    bonus -= 1.8;
   } else if ((bs.rads ?? 0) >= 45) {
-    bonus -= 0.8;
+    bonus -= 0.7;
   }
 
   if (bs.vatsReady && !bs.foIsFeral) {
-    bonus += 0.6;
+    bonus += 0.5;
   }
 
   if (bs.foChemBuff && (bs.foChemTurns ?? 0) > 0) {
-    bonus += bs.foChemBuff === 'Psycho' ? 2.4 : bs.foChemBuff === 'Buffout' ? 2.0 : 1.8;
+    bonus += bs.foChemBuff === 'Psycho' ? 2.2 : bs.foChemBuff === 'Buffout' ? 1.8 : 1.6;
   } else if (bs.foChemAddicted) {
     bonus -= 1.4;
   }
 
-  if (hasFalloutPerk(t, 'Bloody Mess')) bonus += 1.1;
-  if (hasFalloutPerk(t, 'Nerd Rage') && t.criticalInjuries.length > 0) bonus += 2.2;
+  if (hasFalloutPerk(t, 'Bloody Mess')) bonus += 1.0;
+  if (hasFalloutPerk(t, 'Nerd Rage') && t.criticalInjuries.length > 0) bonus += 2.0;
 
   return bonus;
 }
 
 /** Matchup-specific bonuses: Gauss/Plasma vs Power Armor, active V.A.T.S. AP lock, Feral melee frenzy. */
 export function getFalloutMatchupBonus(attacker: TributeState, defender: TributeState): number {
+  if (attacker.alive && isFalloutPowerArmorItem(attacker.armorId)) syncFalloutEquipmentFlags(attacker);
+  if (defender.alive && isFalloutPowerArmorItem(defender.armorId)) syncFalloutEquipmentFlags(defender);
   let bonus = 0;
   if (hasPoweredPowerArmor(defender)) {
     if (attacker.weaponId === 'fo_gauss_rifle' || attacker.weaponId === 'fo_plasma_rifle') {
-      bonus += 1.2;
+      bonus += 1.4;
     }
   }
   const abs = attacker.biomeState;
@@ -181,7 +196,7 @@ export type FalloutPreCombatOutcome = 'continue' | 'nuked' | 'fled';
 
 /**
  * Runs iconic Fallout pre-combat hooks:
- * 1. Fat Man Tactical Mini-Nuke launch
+ * 1. Fat Man Tactical Mini-Nuke launch (auto-swaps empty launcher to sidearm once depleted!)
  * 2. Stealth Boy optical cloak evasion or invisible ambush
  * 3. Mysterious Stranger .44 Magnum intervention
  * 4. Active Pip-Boy V.A.T.S. 95% Critical targeting strike
@@ -214,12 +229,12 @@ export function runFalloutPreCombatCheck(
       nuker.weaponId === 'fo_fat_man' &&
       (nbs.foMiniNukes ?? 0) >= 1 &&
       !nbs.foIsFeral &&
-      rng() < 0.46
+      rng() < 0.68
     ) {
       nbs.foMiniNukes = (nbs.foMiniNukes ?? 1) - 1;
       sys.foMiniNukesFired = (sys.foMiniNukesFired ?? 0) + 1;
       const tbs = ensureBiome(target);
-      const survived = hasPoweredPowerArmor(target) && rng() < 0.55;
+      const survived = hasPoweredPowerArmor(target) && rng() < 0.48;
       if (survived) {
         tbs.foFusionCores = Math.max(0, (tbs.foFusionCores ?? 1) - 1);
         logs.push({
@@ -237,15 +252,26 @@ export function runFalloutPreCombatCheck(
           involvedIds: [nuker.id, target.id],
         });
         killTributeCb(target, `a Fat Man Mini-Nuke fired by ${nuker.name}`, nuker.id, logs);
-        if (!target.alive) return 'nuked';
+      }
+      // If that was the last Mini-Nuke, drop the spent catapult and draw a sidearm!
+      if ((nbs.foMiniNukes ?? 0) <= 0 && nuker.alive) {
+        const backupWep = rng() < 0.55 ? 'fo_combat_shotgun' : 'fo_10mm_pistol';
+        nuker.weaponId = backupWep;
+        logs.push({
+          id: makeEntryId(),
+          category: 'supply',
+          text: `OUT OF MINI-NUKES: ${nuker.name} drops the spent Fat Man catapult and slings up a backup ${backupWep === 'fo_combat_shotgun' ? 'Wasteland Combat Shotgun' : 'Vault-Tec 10mm Pistol'}.`,
+          involvedIds: [nuker.id],
+        });
       }
       // Fallout radiation washes over non-ghouls in that sector
       for (const other of Object.values(state.tributes)) {
         if (other.alive && other.location === nuker.location && !other.biomeState?.isGhoulified && !hasPoweredPowerArmor(other)) {
           const obs = ensureBiome(other);
-          obs.rads = Math.min(100, (obs.rads ?? 0) + 25);
+          obs.rads = Math.min(100, (obs.rads ?? 0) + 20);
         }
       }
+      if (!target.alive) return 'nuked';
       break;
     }
   }
@@ -257,7 +283,7 @@ export function runFalloutPreCombatCheck(
       const wantsEscape =
         cloaker.criticalInjuries.length > 0 ||
         getFalloutCombatBonus(foe) - getFalloutCombatBonus(cloaker) >= 1.4;
-      if (wantsEscape && rng() < 0.58) {
+      if (wantsEscape && rng() < 0.52) {
         cbs.foStealthBoy = false;
         logs.push({
           id: makeEntryId(),
@@ -267,7 +293,7 @@ export function runFalloutPreCombatCheck(
         });
         return 'fled';
       }
-      if (rng() < 0.34) {
+      if (rng() < 0.36) {
         cbs.foStealthBoy = false;
         logs.push({
           id: makeEntryId(),
@@ -281,17 +307,17 @@ export function runFalloutPreCombatCheck(
     }
   }
 
-  // 3. Mysterious Stranger Perk Intervention
+  // 3. Mysterious Stranger Perk Intervention (boosted trigger rate!)
   for (const [lucky, foe] of [[tA, tB], [tB, tA]] as [TributeState, TributeState][]) {
     if (
       lucky.alive &&
       foe.alive &&
       hasFalloutPerk(lucky, 'Mysterious Stranger') &&
       !lucky.biomeState?.foIsFeral &&
-      rng() < 0.22
+      rng() < 0.34
     ) {
       sys.foMysteriousStrangerCount = (sys.foMysteriousStrangerCount ?? 0) + 1;
-      if (rng() < 0.44) {
+      if (rng() < 0.46) {
         logs.push({
           id: makeEntryId(),
           category: 'combat',
@@ -342,9 +368,10 @@ export function runFalloutPreCombatCheck(
 
 /**
  * Combat death-prevention hooks for Fallout:
- * 1. Powered T-51b / X-01 Power Armor absorbs a lethal blow (drains 1 Fusion Core)
- * 2. Emergency Stimpak Auto-Inject (stabilizes + heals a wound)
- * 3. Stealth Boy emergency optical vanish
+ * 1. Mysterious Stranger dramatic rescue (38% if defender holds the perk!)
+ * 2. Powered T-51b / X-01 Power Armor absorbs a lethal blow (54%, drains 1 Fusion Core)
+ * 3. Emergency Stimpak Auto-Inject (32%, stabilizes + heals a wound)
+ * 4. Stealth Boy emergency optical vanish (44%)
  */
 export function tryFalloutCombatSave(
   state: EngineState,
@@ -359,9 +386,22 @@ export function tryFalloutCombatSave(
   if (state.config.arenaThemeId !== 'fallout_wasteland' || !defender.alive) return false;
   syncFalloutEquipmentFlags(defender);
   const dbs = ensureBiome(defender);
+  const sys = state.biomeSystemState ?? (state.biomeSystemState = {});
 
-  // 1. Powered Power Armor hydraulic save
-  if (dbs.hasPowerArmor && (dbs.foFusionCores ?? 0) > 0 && rng() < 0.72) {
+  // 1. Mysterious Stranger Lethal Rescue
+  if (hasFalloutPerk(defender, 'Mysterious Stranger') && !dbs.foIsFeral && rng() < 0.38) {
+    sys.foMysteriousStrangerCount = (sys.foMysteriousStrangerCount ?? 0) + 1;
+    logs.push({
+      id: makeEntryId(),
+      category: 'combat',
+      text: `MYSTERIOUS STRANGER RESCUE! Just as ${attacker.name} delivers the killing blow, a sharp guitar chord slices the air — the trench-coated Stranger blasts ${attacker.name}’s weapon aside with a .44 Magnum and vanishes before the smoke clears, saving ${defender.name}!`,
+      involvedIds: [defender.id, attacker.id],
+    });
+    return true;
+  }
+
+  // 2. Powered Power Armor hydraulic save (tuned from 72% -> 54% for brisker pacing)
+  if (dbs.hasPowerArmor && !dbs.foIsFeral && (dbs.foFusionCores ?? 0) > 0 && rng() < 0.54) {
     const model = dbs.foPowerArmorModel ?? 'T-51b';
     dbs.foFusionCores = Math.max(0, (dbs.foFusionCores ?? 1) - 1);
     const depletedNote =
@@ -378,8 +418,8 @@ export function tryFalloutCombatSave(
     return true;
   }
 
-  // 2. Emergency Stimpak Auto-Inject
-  if ((dbs.foStimpaks ?? 0) >= 1 && !dbs.foIsFeral && rng() < 0.45) {
+  // 3. Emergency Stimpak Auto-Inject (tuned from 45% -> 32%)
+  if ((dbs.foStimpaks ?? 0) >= 1 && !dbs.foIsFeral && rng() < 0.32) {
     dbs.foStimpaks = (dbs.foStimpaks ?? 1) - 1;
     if (defender.criticalInjuries.length > 0) {
       defender.criticalInjuries.pop();
@@ -394,8 +434,8 @@ export function tryFalloutCombatSave(
     return true;
   }
 
-  // 3. Emergency Stealth Boy escape
-  if (dbs.foStealthBoy && !dbs.foIsFeral && rng() < 0.5) {
+  // 4. Emergency Stealth Boy escape (tuned from 50% -> 44%)
+  if (dbs.foStealthBoy && !dbs.foIsFeral && rng() < 0.44) {
     dbs.foStealthBoy = false;
     refreshTagsCb(defender);
     logs.push({
@@ -480,6 +520,27 @@ function breakTributeOutOfTeamForFeral(
   });
 }
 
+function awardRandomBobblehead(
+  actor: TributeState,
+  locationText: string,
+  logs: LogEntry[],
+  rng: () => number,
+  makeEntryId: () => string
+): boolean {
+  const bs = ensureBiome(actor);
+  const unownedPerks = FALLOUT_PERKS.filter((p) => !hasFalloutPerk(actor, p));
+  if (unownedPerks.length === 0) return false;
+  const perk = pick(unownedPerks, rng);
+  bs.foPerks = [...(bs.foPerks ?? []), perk];
+  logs.push({
+    id: makeEntryId(),
+    category: 'supply',
+    text: `VAULT-TEC BOBBLEHEAD! Searching ${locationText}, ${actor.name} claims a brass Vault-Tec Bobblehead and unlocks the [${perk}] perk!`,
+    involvedIds: [actor.id],
+  });
+  return true;
+}
+
 /** Main per-phase Capital Wasteland engine loop. */
 export function runFalloutWastelandPhase(
   state: EngineState,
@@ -506,8 +567,8 @@ export function runFalloutWastelandPhase(
     sys.foApexName = rng() < 0.58 ? 'Alpha Deathclaw' : 'Super Mutant Behemoth';
   }
 
-  // 2. Roll Emerald Rad-Storm weather
-  sys.foRadStormActive = rng() < 0.24;
+  // 2. Roll Emerald Rad-Storm weather (20% per phase)
+  sys.foRadStormActive = rng() < 0.20;
   if (sys.foRadStormActive) {
     logs.push({
       id: makeEntryId(),
@@ -557,8 +618,8 @@ export function runFalloutWastelandPhase(
       }
     }
 
-    // Auto-use Stimpak to mend an untreated critical wound
-    if (t.criticalInjuries.length > 0 && (bs.foStimpaks ?? 0) >= 1 && !bs.foIsFeral && rng() < 0.65) {
+    // Auto-use Stimpak to mend an untreated critical wound (tuned from 65% -> 44%)
+    if (t.criticalInjuries.length > 0 && (bs.foStimpaks ?? 0) >= 1 && !bs.foIsFeral && rng() < 0.44) {
       bs.foStimpaks = (bs.foStimpaks ?? 1) - 1;
       t.criticalInjuries.shift();
       logs.push({
@@ -570,8 +631,8 @@ export function runFalloutWastelandPhase(
     }
 
     // Power Armor Fusion Core drain & unpowered eject logic
-    if (bs.hasPowerArmor) {
-      if ((bs.foFusionCores ?? 0) > 0 && rng() < 0.44) {
+    if (bs.hasPowerArmor && !bs.foIsFeral) {
+      if ((bs.foFusionCores ?? 0) > 0 && rng() < 0.50) {
         bs.foFusionCores = Math.max(0, (bs.foFusionCores ?? 1) - 1);
         if (bs.foFusionCores === 0) {
           logs.push({
@@ -581,8 +642,7 @@ export function runFalloutWastelandPhase(
             involvedIds: [t.id],
           });
         }
-      } else if ((bs.foFusionCores ?? 0) === 0 && rng() < 0.42) {
-        // Ditch dead Power Armor frame so tribute isn't permanently crippled
+      } else if ((bs.foFusionCores ?? 0) === 0 && rng() < 0.45) {
         const oldModel = bs.foPowerArmorModel ?? 'T-51b';
         bs.hasPowerArmor = false;
         bs.foPowerArmorModel = undefined;
@@ -596,9 +656,9 @@ export function runFalloutWastelandPhase(
       }
     }
 
-    // Location-driven RAD accumulation (or Ghoul Rad-Storm healing)
+    // Location-driven RAD accumulation (tuned ~28% slower for balanced Ghoul rarity & pacing)
     if (bs.isGhoulified) {
-      if (sys.foRadStormActive && t.criticalInjuries.length > 0 && rng() < 0.55) {
+      if (sys.foRadStormActive && t.criticalInjuries.length > 0 && rng() < 0.45) {
         t.criticalInjuries.pop();
         logs.push({
           id: makeEntryId(),
@@ -610,21 +670,21 @@ export function runFalloutWastelandPhase(
     } else {
       const baseLocRad =
         t.location === 'lake'
-          ? 18 + Math.floor(rng() * 11) // Glowing Potomac Basin: high RADs
+          ? 12 + Math.floor(rng() * 8) // Glowing Potomac Basin: high RADs
           : t.location === 'forest'
-          ? 10 + Math.floor(rng() * 8) // Irradiated Woods: moderate
+          ? 7 + Math.floor(rng() * 6) // Irradiated Woods: moderate
           : t.location === 'field'
-          ? 6 + Math.floor(rng() * 7) // Highway Overpass: low-moderate
-          : Math.floor(rng() * 4); // Vault 101 Blast Door: minimal
+          ? 4 + Math.floor(rng() * 6) // Highway Overpass: low-moderate
+          : Math.floor(rng() * 3); // Vault 101 Blast Door: minimal
 
-      let radGain = baseLocRad + (sys.foRadStormActive && t.location !== 'cornucopia' ? 14 : 0);
+      let radGain = baseLocRad + (sys.foRadStormActive && t.location !== 'cornucopia' ? 10 : 0);
       if (hasPoweredPowerArmor(t)) {
-        radGain = Math.round(radGain * (bs.foPowerArmorModel === 'X-01' ? 0.1 : 0.2));
+        radGain = Math.round(radGain * (bs.foPowerArmorModel === 'X-01' ? 0.1 : 0.22));
       }
       if ((bs.foRadXTurns ?? 0) > 0) radGain = Math.round(radGain * 0.25);
       if (hasFalloutPerk(t, 'Rad Resistant')) radGain = Math.round(radGain * 0.55);
 
-      if (radGain > 0 && rng() < 0.72) {
+      if (radGain > 0 && rng() < 0.58) {
         const prevRads = bs.rads ?? 0;
         bs.rads = Math.min(100, prevRads + radGain);
 
@@ -638,7 +698,7 @@ export function runFalloutWastelandPhase(
           });
         } else if (bs.rads >= 85) {
           const fateRoll = rng();
-          if (fateRoll < 0.46) {
+          if (fateRoll < 0.42) {
             // Resilient Sentient Ghoul
             bs.isGhoulified = true;
             bs.foRadSickness = false;
@@ -649,17 +709,23 @@ export function runFalloutWastelandPhase(
               text: `GHOULIFICATION! At lethal Geiger levels in ${locLabel(state, t.location)}, ${t.name}’s body mutates into a resilient Wasteland Ghoul — scarred and raspy, but now completely immune to radiation and healed by Rad-Storms!`,
               involvedIds: [t.id],
             });
-          } else if (fateRoll < 0.76) {
-            // Feral Ghoulification!
+          } else if (fateRoll < 0.72) {
+            // Feral Ghoulification! Also rips out of Power Armor if wearing any!
+            const hadPa = bs.hasPowerArmor;
             bs.isGhoulified = true;
             bs.foIsFeral = true;
             bs.foRadSickness = false;
             bs.vatsReady = false;
+            bs.hasPowerArmor = false;
+            bs.foPowerArmorModel = undefined;
+            if (isFalloutPowerArmorItem(t.armorId)) {
+              t.armorId = ARMORS['fo_raider_armor'] ? 'fo_raider_armor' : 'none';
+            }
             bs.rads = 100;
             logs.push({
               id: makeEntryId(),
               category: 'hazard',
-              text: `FERAL GHOUL MUTATION! Extreme fallout melts ${t.name}’s mind in ${locLabel(state, t.location)} — they shriek and transform into a relentless Feral Ghoul, gaining terrifying melee ferocity while turning hostile to everyone!`,
+              text: `FERAL GHOUL MUTATION! Extreme fallout melts ${t.name}’s mind in ${locLabel(state, t.location)}${hadPa ? ' — they violently claw free of their Power Armor frame and' : ' — they'} shriek as a relentless Feral Ghoul, turning hostile to everyone!`,
               involvedIds: [t.id],
             });
             if (t.teamId) {
@@ -693,7 +759,48 @@ export function runFalloutWastelandPhase(
     refreshTagsCb(t);
   }
 
-  const stillAlive = living.filter((t) => t.alive);
+  let stillAlive = living.filter((t) => t.alive);
+  if (stillAlive.length === 0) return;
+
+  // 3b. Active Feral Ghoul Lunge (Ferals proactively pounce on nearby non-ferals!)
+  const ferals = stillAlive.filter((t) => t.biomeState?.foIsFeral);
+  if (ferals.length > 0 && rng() < 0.42) {
+    const feral = pick(ferals, rng);
+    const victims = stillAlive.filter((o) => o.id !== feral.id && o.location === feral.location && !o.biomeState?.foIsFeral);
+    if (victims.length > 0) {
+      const prey = pick(victims, rng);
+      const preyPower = getFalloutCombatBonus(prey);
+      if (preyPower >= 2.4 && rng() < 0.42) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          text: `FERAL GHOUL AMBUSH REPELLED! Mindless Feral Ghoul ${feral.name} shrieks and lunges at ${prey.name} in ${locLabel(state, feral.location)}, but ${prey.name} puts them down cleanly with heavy fire!`,
+          involvedIds: [feral.id, prey.id],
+        });
+        killTributeCb(feral, `heavy fire from ${prey.name} during a Feral lunge`, prey.id, logs);
+      } else if (rng() < 0.28 && !hasPoweredPowerArmor(prey)) {
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          text: `FERAL GHOUL FRENZY! Screaming from the shadows of ${locLabel(state, feral.location)}, Feral Ghoul ${feral.name} pounces on ${prey.name} and tears them apart!`,
+          involvedIds: [feral.id, prey.id],
+        });
+        killTributeCb(prey, `a savage Feral Ghoul frenzy by ${feral.name}`, feral.id, logs);
+      } else {
+        logs.push({
+          id: makeEntryId(),
+          category: 'combat',
+          text: `FERAL GHOUL LUNGE! Feral Ghoul ${feral.name} leaps out at ${prey.name} in ${locLabel(state, feral.location)}, raking them with irradiated claws before being shoved back!`,
+          involvedIds: [feral.id, prey.id],
+        });
+        injureCb(prey, `Feral Ghoul claw slash from ${feral.name}`);
+      }
+      refreshTagsCb(feral);
+      refreshTagsCb(prey);
+    }
+  }
+
+  stillAlive = living.filter((t) => t.alive);
   if (stillAlive.length === 0) return;
 
   // 4. Sector-Specific Wasteland Encounters (up to 2 tributes per phase)
@@ -703,12 +810,12 @@ export function runFalloutWastelandPhase(
   for (const actor of encounterCandidates) {
     if (!actor.alive) continue;
     const bs = ensureBiome(actor);
-    if (bs.foIsFeral) continue; // Feral ghouls don't scavenge terminals or caches cleanly
+    if (bs.foIsFeral) continue;
 
     if (actor.location === 'cornucopia') {
       // Vault 101 Blast Door encounters
       const roll = rng();
-      if (!bs.vatsReady && roll < 0.42) {
+      if (!bs.vatsReady && roll < 0.40) {
         bs.vatsReady = true;
         bs.foVatsAp = 75;
         logs.push({
@@ -718,16 +825,8 @@ export function runFalloutWastelandPhase(
           involvedIds: [actor.id],
         });
       } else if (roll < 0.72) {
-        const unownedPerks = FALLOUT_PERKS.filter((p) => !hasFalloutPerk(actor, p));
-        if (unownedPerks.length > 0 && rng() < 0.55) {
-          const perk = pick(unownedPerks, rng);
-          bs.foPerks = [...(bs.foPerks ?? []), perk];
-          logs.push({
-            id: makeEntryId(),
-            category: 'supply',
-            text: `VAULT-TEC BOBBLEHEAD! Searching the Overseer’s desk near the Vault 101 Blast Door, ${actor.name} claims a brass Bobblehead and unlocks the [${perk}] perk!`,
-            involvedIds: [actor.id],
-          });
+        if (rng() < 0.58 && awardRandomBobblehead(actor, 'the Overseer’s desk near Vault 101', logs, rng, makeEntryId)) {
+          // awarded bobblehead
         } else {
           bs.foStimpaks = (bs.foStimpaks ?? 0) + 1;
           bs.foBottlecaps = (bs.foBottlecaps ?? 0) + 20;
@@ -739,7 +838,6 @@ export function runFalloutWastelandPhase(
           });
         }
       } else {
-        // Vault-Tec Social Experiment Broadcast
         if (rng() < 0.45) {
           bs.foRadXTurns = Math.max(bs.foRadXTurns ?? 0, 2);
           logs.push({
@@ -759,9 +857,9 @@ export function runFalloutWastelandPhase(
         }
       }
     } else if (actor.location === 'forest') {
-      // Irradiated Wasteland Woods — Super-Duper Mart, Chems & Stealth Boys
+      // Irradiated Wasteland Woods — Super-Duper Mart, Chems, Stealth Boys & Bobbleheads
       const roll = rng();
-      if (roll < 0.44) {
+      if (roll < 0.36) {
         const chem = pick(['Jet', 'Psycho', 'Buffout'] as const, rng);
         bs.foChemBuff = chem;
         bs.foChemTurns = 2;
@@ -772,8 +870,10 @@ export function runFalloutWastelandPhase(
           text: `SUPER-DUPER MART PHARMACY: ${actor.name} pops a salvaged ${chem} inhaler behind the rusted register (+combat boost for 2 phases, addiction risk) and pockets 15 Bottlecaps!`,
           involvedIds: [actor.id],
         });
-      } else if (roll < 0.72) {
-        if (!bs.foStealthBoy && rng() < 0.55) {
+      } else if (roll < 0.54 && awardRandomBobblehead(actor, 'the ruined Super-Duper Mart manager’s office', logs, rng, makeEntryId)) {
+        // bobblehead found in outer forest!
+      } else if (roll < 0.74) {
+        if (!bs.foStealthBoy && rng() < 0.52) {
           bs.foStealthBoy = true;
           logs.push({
             id: makeEntryId(),
@@ -804,23 +904,23 @@ export function runFalloutWastelandPhase(
         injureCb(actor, 'Bottlecap Mine shrapnel');
       }
     } else if (actor.location === 'field') {
-      // Collapsed Highway Overpass — Red Rocket Fusion Cores, Power Armor & rare Fat Man
+      // Collapsed Highway Overpass — Red Rocket Fusion Cores, rarer Power Armor & rare Fat Man
       const roll = rng();
-      if (!bs.hasPowerArmor && roll < 0.34) {
-        const isX01 = rng() < 0.25;
+      if (!bs.hasPowerArmor && roll < 0.20) {
+        const isX01 = rng() < 0.28;
         bs.hasPowerArmor = true;
         bs.foPowerArmorModel = isX01 ? 'X-01' : 'T-51b';
-        bs.foFusionCores = isX01 ? 4 : 3;
+        bs.foFusionCores = isX01 ? 3 : 2;
         actor.armorId = isX01 ? 'fo_x01_power_armor' : 'fo_t51_power_armor';
         logs.push({
           id: makeEntryId(),
           category: 'supply',
           text: isX01
-            ? `ENCLAVE POWER ARMOR BAY! Inside a sealed military convoy truck on the Overpass, ${actor.name} powers up gleaming Enclave X-01 Power Armor (4 Fusion Cores)!`
+            ? `ENCLAVE POWER ARMOR BAY! Inside a sealed military convoy truck on the Overpass, ${actor.name} powers up gleaming Enclave X-01 Power Armor (3 Fusion Cores)!`
             : `RED ROCKET POWER ARMOR STATION: ${actor.name} snaps a fresh Fusion Core into a derelict Brotherhood T-51b Power Armor frame on the Collapsed Highway Overpass!`,
           involvedIds: [actor.id],
         });
-      } else if (roll < 0.66) {
+      } else if (roll < 0.62) {
         bs.foFusionCores = (bs.foFusionCores ?? 0) + 2;
         bs.foBottlecaps = (bs.foBottlecaps ?? 0) + 25;
         logs.push({
@@ -829,7 +929,7 @@ export function runFalloutWastelandPhase(
           text: `RED ROCKET GENERATOR BAY: ${actor.name} pulls 2 glowing Fusion Cores from a humming highway basement generator and scoops 25 Bottlecaps from the register!`,
           involvedIds: [actor.id],
         });
-      } else if (roll < 0.80 && actor.weaponId !== 'fo_fat_man') {
+      } else if (roll < 0.68 && actor.weaponId !== 'fo_fat_man') {
         actor.weaponId = 'fo_fat_man';
         bs.foMiniNukes = 2;
         logs.push({
@@ -848,20 +948,22 @@ export function runFalloutWastelandPhase(
         });
       }
     } else if (actor.location === 'lake') {
-      // Glowing Potomac Basin — Project Purity, Sunken Military Barge & Mirelurks
+      // Glowing Potomac Basin — Project Purity (tuned), Sunken Barge + Bobbleheads & Mirelurks
       const roll = rng();
-      if (roll < 0.48) {
-        bs.rads = Math.max(0, (bs.rads ?? 0) - 55);
+      if (roll < 0.34) {
+        bs.rads = Math.max(0, (bs.rads ?? 0) - 50);
         bs.foRadSickness = false;
         actor.thirst = 0;
         bs.foBottlecaps = (bs.foBottlecaps ?? 0) + 15;
         logs.push({
           id: makeEntryId(),
           category: 'medical',
-          text: `PROJECT PURITY PURIFIER: ${actor.name} cranks an auxiliary G.E.C.K. water-purification valve at the Glowing Potomac Basin, drinking pure Aqua Pura that purges 55% RADs and cures thirst!`,
+          text: `PROJECT PURITY PURIFIER: ${actor.name} cranks an auxiliary G.E.C.K. water-purification valve at the Glowing Potomac Basin, drinking pure Aqua Pura that purges 50% RADs and cures thirst!`,
           involvedIds: [actor.id],
         });
-      } else if (roll < 0.78) {
+      } else if (roll < 0.50 && awardRandomBobblehead(actor, 'the captain’s cabin of a sunken Potomac barge', logs, rng, makeEntryId)) {
+        // bobblehead found at lake!
+      } else if (roll < 0.74) {
         const heavyWep = pick(['fo_gauss_rifle', 'fo_plasma_rifle', 'fo_railway_rifle'] as const, rng);
         actor.weaponId = heavyWep;
         const wepName =
@@ -894,7 +996,7 @@ export function runFalloutWastelandPhase(
     const caravanVisitors = stillAlive.filter(
       (t) => t.alive && t.location === sys.foCaravanLocation && !t.biomeState?.foIsFeral
     );
-    if (caravanVisitors.length > 0 && rng() < 0.58) {
+    if (caravanVisitors.length > 0 && rng() < 0.54) {
       const buyer = pick(caravanVisitors, rng);
       const bbs = ensureBiome(buyer);
       const caps = bbs.foBottlecaps ?? 0;
@@ -918,7 +1020,7 @@ export function runFalloutWastelandPhase(
             involvedIds: [buyer.id],
           });
         } else if (!bbs.isGhoulified && (bbs.rads ?? 0) >= 45) {
-          bbs.rads = Math.max(0, (bbs.rads ?? 0) - 60);
+          bbs.rads = Math.max(0, (bbs.rads ?? 0) - 55);
           bbs.foRadSickness = false;
           logs.push({
             id: makeEntryId(),
@@ -935,17 +1037,16 @@ export function runFalloutWastelandPhase(
             involvedIds: [buyer.id],
           });
         } else {
-          bbs.foStimpaks = (bbs.foStimpaks ?? 0) + 2;
+          bbs.foStimpaks = (bbs.foStimpaks ?? 0) + 1;
           logs.push({
             id: makeEntryId(),
             category: 'supply',
-            text: `WASTELAND CARAVAN TRADER: ${buyer.name} trades 25 Bottlecaps at a traveling Brahmin caravan in ${locLabel(state, buyer.location)} for 2 fresh Stimpaks!`,
+            text: `WASTELAND CARAVAN TRADER: ${buyer.name} trades 25 Bottlecaps at a traveling Brahmin caravan in ${locLabel(state, buyer.location)} for a fresh Stimpak!`,
             involvedIds: [buyer.id],
           });
         }
         refreshTagsCb(buyer);
       } else if (rng() < 0.24) {
-        // Desperate tribute attempts to raid the Caravan!
         if (getFalloutCombatBonus(buyer) >= 2.2 || rng() < 0.35) {
           sys.foCaravanRaided = true;
           sys.foCaravanLocation = null;
@@ -972,13 +1073,37 @@ export function runFalloutWastelandPhase(
     }
   }
 
-  // 6. Roaming Brotherhood of Steel Patrol (Hostile to Ghouls/Ferals; Tech Drops for Humans)
+  // 6. Roaming Brotherhood of Steel Patrol (Hostile to Ghouls AND Enclave X-01 Remnants!)
   if (sys.foBosLocation) {
     const bosSectorTribs = stillAlive.filter((t) => t.alive && t.location === sys.foBosLocation);
     if (bosSectorTribs.length > 0 && rng() < 0.42) {
+      const enclaveTarget = bosSectorTribs.find(
+        (t) => t.armorId === 'fo_x01_power_armor' || t.biomeState?.foPowerArmorModel === 'X-01'
+      );
       const ghoulTarget = bosSectorTribs.find((t) => t.biomeState?.isGhoulified);
-      if (ghoulTarget) {
-        if (rng() < 0.34 && !hasPoweredPowerArmor(ghoulTarget)) {
+      if (enclaveTarget) {
+        if (rng() < 0.36) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            text: `BROTHERHOOD VS ENCLAVE CLASH! "Enclave remnant spotted — Ad Victoriam!" Brotherhood Paladins lock onto ${enclaveTarget.name}’s X-01 Power Armor in ${locLabel(state, enclaveTarget.location)} and obliterate them with heavy Gatling Lasers!`,
+            involvedIds: [enclaveTarget.id],
+          });
+          killTributeCb(enclaveTarget, 'a Brotherhood of Steel anti-Enclave strike squad', null, logs);
+        } else {
+          const ebs = ensureBiome(enclaveTarget);
+          ebs.foFusionCores = Math.max(0, (ebs.foFusionCores ?? 1) - 1);
+          logs.push({
+            id: makeEntryId(),
+            category: 'combat',
+            text: `BROTHERHOOD VS ENCLAVE SKIRMISH! Paladins open fire on ${enclaveTarget.name}’s Enclave X-01 armor in ${locLabel(state, enclaveTarget.location)}, scorching their plating and draining a Fusion Core before ${enclaveTarget.name} breaks contact!`,
+            involvedIds: [enclaveTarget.id],
+          });
+          injureCb(enclaveTarget, 'Brotherhood Gatling Laser burn');
+          refreshTagsCb(enclaveTarget);
+        }
+      } else if (ghoulTarget) {
+        if (rng() < 0.36 && !hasPoweredPowerArmor(ghoulTarget)) {
           logs.push({
             id: makeEntryId(),
             category: 'combat',
@@ -999,7 +1124,7 @@ export function runFalloutWastelandPhase(
         const luckyHuman = pick(bosSectorTribs, rng);
         const hbs = ensureBiome(luckyHuman);
         hbs.foFusionCores = (hbs.foFusionCores ?? 0) + 1;
-        if (luckyHuman.weaponId === 'fists' || luckyHuman.weaponId === 'fo_10mm_pistol') {
+        if (luckyHuman.weaponId === 'fists' || luckyHuman.weaponId === 'fo_10mm_pistol' || luckyHuman.weaponId === 'fo_pipe_pistol') {
           luckyHuman.weaponId = 'fo_laser_rifle';
         }
         logs.push({
@@ -1022,7 +1147,7 @@ export function runFalloutWastelandPhase(
       const apexName = sys.foApexName ?? 'Alpha Deathclaw';
       const powerScore = getFalloutCombatBonus(prey) + (getActiveCompanions(prey).length > 0 ? 1.5 : 0);
 
-      if (powerScore >= 3.2 && rng() < 0.52) {
+      if (powerScore >= 3.0 && rng() < 0.50) {
         pbs.foBottlecaps = (pbs.foBottlecaps ?? 0) + 40;
         const unowned = FALLOUT_PERKS.filter((p) => !hasFalloutPerk(prey, p));
         if (unowned.length > 0 && !pbs.foIsFeral) {
@@ -1034,7 +1159,7 @@ export function runFalloutWastelandPhase(
           text: `APEX WASTELAND SLAYER! A towering ${apexName} charges ${prey.name} in ${locLabel(state, prey.location)}, but ${prey.name} holds their ground and brings the titan crashing down (+40 Bottlecaps & Wasteland legend)!`,
           involvedIds: [prey.id],
         });
-      } else if (rng() < 0.28 && !hasPoweredPowerArmor(prey)) {
+      } else if (rng() < 0.30 && !hasPoweredPowerArmor(prey)) {
         logs.push({
           id: makeEntryId(),
           category: 'combat',

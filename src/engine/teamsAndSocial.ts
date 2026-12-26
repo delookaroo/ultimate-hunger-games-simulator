@@ -2118,6 +2118,12 @@ export function canAttemptAllianceOffer(
     : getExpandedTeamParty(state, offeringParty);
   const expandedTarget = getExpandedTeamParty(state, targetParty);
   if (expandedOffering.length === 0 || expandedTarget.length === 0) return false;
+  if (
+    expandedOffering.some((m) => m.biomeState?.foIsFeral) ||
+    expandedTarget.some((m) => m.biomeState?.foIsFeral)
+  ) {
+    return false;
+  }
   const effectiveCap = getEffectiveTeamSizeCap(state);
   const allowAllSameTeamArctic =
     state.config.arenaThemeId === 'arctic_station' && !state.finalEventOccurred;

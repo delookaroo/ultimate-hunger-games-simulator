@@ -1212,7 +1212,10 @@ export function tryBiomePreventDeath(
 
   // Wave 2 Death-Prevention Hooks
   // Fallout: Powered T-51b / X-01 Power Armor absorbs a lethal non-combat hazard strike (drains 1 Fusion Core)
-  if (bs.hasPowerArmor && (bs.foFusionCores ?? 0) > 0 && rng() < 0.72) {
+  if (state.config.arenaThemeId === 'fallout_wasteland') {
+    syncFalloutEquipmentFlags(victim);
+  }
+  if (bs.hasPowerArmor && (bs.foFusionCores ?? 0) > 0 && rng() < 0.55) {
     const model = bs.foPowerArmorModel ?? 'T-51b';
     bs.foFusionCores = Math.max(0, (bs.foFusionCores ?? 1) - 1);
     const coreNote =

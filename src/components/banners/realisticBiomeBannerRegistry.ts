@@ -593,9 +593,23 @@ import haloResSpartanVictorImg from '../../assets/images/halo_res_spartan_victor
 import haloResFireteamVictorsImg from '../../assets/images/halo_res_fireteam_victors_1798266586474.jpg';
 import haloResNoVictorImg from '../../assets/images/halo_res_no_victor_1798266590085.jpg';
 
-// Star Trek: USS Enterprise — Unique Results Banners (2/4)
+// Star Trek: USS Enterprise — Unique Results Banners (4/4 COMPLETE)
 import trekResBorgVictoryImg from '../../assets/images/trek_res_borg_victory_1798266590270.jpg';
 import trekResStarfleetSoloImg from '../../assets/images/trek_res_starfleet_solo_1798266589051.jpg';
+import trekResStarfleetDuoImg from '../../assets/images/trek_res_starfleet_duo_1798267470381.jpg';
+import trekResNoVictorImg from '../../assets/images/trek_res_no_victor_1798267471885.jpg';
+
+// Star Wars: Tatooine — Unique Results Banners (2/4)
+import swResJediImg from '../../assets/images/sw_res_jedi_1798267472885.jpg';
+import swResNoVictorImg from '../../assets/images/sw_res_no_victor_1798267474401.jpg';
+
+// The Simpsons: Springfield — Unique Results Banners (2/2 COMPLETE — Classic Cartoon Style)
+import simpsonsResChampionImg from '../../assets/images/simpsons_res_champion_1798268208003.jpg';
+import simpsonsResNoVictorImg from '../../assets/images/simpsons_res_no_victor_1798268210173.jpg';
+
+// Mad Max: Fury Road — Unique Results Banners (2/2 COMPLETE)
+import madmaxResRoadWarriorImg from '../../assets/images/madmax_res_road_warrior_1798268211320.jpg';
+import madmaxResNoVictorImg from '../../assets/images/madmax_res_no_victor_1798268211169.jpg';
 
 export interface RealisticBannerEntry {
   src: string;
@@ -1197,7 +1211,21 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   halo_res_fireteam_victors: { src: haloResFireteamVictorsImg },
   halo_res_no_victor: { src: haloResNoVictorImg },
 
-  // Star Trek: USS Enterprise — Unique Results Banners (2/4)
+  // Star Trek: USS Enterprise — Unique Results Banners (4/4 COMPLETE)
   trek_res_borg_victory: { src: trekResBorgVictoryImg },
   trek_res_starfleet_solo: { src: trekResStarfleetSoloImg },
+  trek_res_starfleet_duo: { src: trekResStarfleetDuoImg },
+  trek_res_no_victor: { src: trekResNoVictorImg },
+
+  // Star Wars: Tatooine — Unique Results Banners (2/4)
+  sw_res_jedi: { src: swResJediImg },
+  sw_res_no_victor: { src: swResNoVictorImg },
+
+  // The Simpsons: Springfield — Unique Results Banners (2/2 COMPLETE)
+  simpsons_res_champion: { src: simpsonsResChampionImg },
+  simpsons_res_no_victor: { src: simpsonsResNoVictorImg },
+
+  // Mad Max: Fury Road — Unique Results Banners (2/2 COMPLETE)
+  madmax_res_road_warrior: { src: madmaxResRoadWarriorImg },
+  madmax_res_no_victor: { src: madmaxResNoVictorImg },
 };

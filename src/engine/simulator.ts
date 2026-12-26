@@ -6152,14 +6152,17 @@ function handleDayCrafting(
       curTier <= 1 &&
       (t.combatStatPreference === 'dex' || t.combatStatPreference === 'either')
     ) {
-      t.weaponId = 'crafted_bow';
+      const isFo = state.config.arenaThemeId === 'fallout_wasteland';
+      t.weaponId = isFo ? 'fo_pipe_rifle' : 'crafted_bow';
       t.weaponPoisoned = false;
       t.craftedWeaponToday = true;
       craftedIds.add(t.id);
       logs.push({
         id: nextId('log'),
         category: 'supply',
-        text: `${t.name} spends the day carefully fashioning a crafted bow and arrows.`,
+        text: isFo
+          ? `${t.name} spends the day welding scavenged vault scrap into an Improvised Wasteland Pipe Rifle.`
+          : `${t.name} spends the day carefully fashioning a crafted bow and arrows.`,
         involvedIds: [t.id],
       });
       continue;
@@ -6172,14 +6175,17 @@ function handleDayCrafting(
       curTier <= 1 &&
       (t.combatStatPreference === 'strength' || t.combatStatPreference === 'either')
     ) {
-      t.weaponId = 'crafted_spear';
+      const isFo = state.config.arenaThemeId === 'fallout_wasteland';
+      t.weaponId = isFo ? 'fo_pipe_rifle' : 'crafted_spear';
       t.weaponPoisoned = false;
       t.craftedWeaponToday = true;
       craftedIds.add(t.id);
       logs.push({
         id: nextId('log'),
         category: 'supply',
-        text: `${t.name} spends the day sharpening and binding a crafted spear.`,
+        text: isFo
+          ? `${t.name} spends the day hammering salvaged plumbing steel into an Improvised Wasteland Pipe Rifle.`
+          : `${t.name} spends the day sharpening and binding a crafted spear.`,
         involvedIds: [t.id],
       });
       continue;
@@ -6218,14 +6224,17 @@ function handleDayCrafting(
       t.weaponId === 'fists' &&
       (t.combatStatPreference === 'dex' || t.combatStatPreference === 'either')
     ) {
-      t.weaponId = 'crafted_slingshot';
+      const isFo = state.config.arenaThemeId === 'fallout_wasteland';
+      t.weaponId = isFo ? 'fo_pipe_pistol' : 'crafted_slingshot';
       t.weaponPoisoned = false;
       t.craftedWeaponToday = true;
       craftedIds.add(t.id);
       logs.push({
         id: nextId('log'),
         category: 'supply',
-        text: `${t.name} spends the day constructing a crafted slingshot.`,
+        text: isFo
+          ? `${t.name} spends the day rigging salvaged springs and scrap iron into a Scavenged Scrap Pipe Pistol.`
+          : `${t.name} spends the day constructing a crafted slingshot.`,
         involvedIds: [t.id],
       });
       continue;
