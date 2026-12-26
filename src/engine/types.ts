@@ -1306,6 +1306,9 @@ export interface BiomeTributeState {
   escapeRaftParts?: number; // 0..3
   escapeRaftUsed?: boolean; // one-time foggy-surf combat escape consumed
   contrabandItem?: string;
+  alcatrazLockedDownLoc?: LocationId | null; // pinned inside cellblock for 1 phase when trapped without lockpick
+  alcatrazIlluminated?: boolean; // lit up by outdoor Watchtower Searchlight (boosts rival ambush odds)
+  alcatrazSolitaryNights?: number; // nights endured inside Cellblock D Solitary
   // Tropical Island Paradise
   coconutCaches?: number; // fresh coconut hydration/stamina reserves
   hasFlareGun?: boolean; // salvaged shipwreck flare gun
@@ -2416,6 +2419,10 @@ export interface TributeSnapshot {
   injuryDetails: TributeInjurySnapshot[];
   teamLeaderName: string | null;
   currentAllyNames: string[];
+  /** Living teammates currently in this tribute's hunting group (only set when hunting as a partial subset of their full team) */
+  currentHuntingGroupNames?: string[];
+  /** True when this tribute is out hunting alone away from living teammates at camp/elsewhere */
+  isHuntingSoloFromTeam?: boolean;
   loverName: string | null;
   secretAffairNames: string[];
   hatedEntries: { targetName: string; reason: string }[];

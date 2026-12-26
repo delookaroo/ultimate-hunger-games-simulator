@@ -233,7 +233,7 @@ function FormattedChronicleText({
     if (candidate?.kind === 'tribute') {
       const tribute = candidate.tribute;
       const previouslyDead = isTributePreviouslyDeadAtEntry(tribute, entry, deathMap);
-      const revealedDead = isTributeRevealedDeadAtEntry(tribute, entry.id, deathMap);
+      const revealedDead = isTributeRevealedDeadAtEntry(tribute, entry, deathMap);
       const liveColor =
         entry.tributeColorAtMessage?.[tribute.id] ??
         tribute.teamColor ??
@@ -381,6 +381,7 @@ const CATEGORY_FILTERS: { id: CategoryFilter; label: string }[] = [
   { id: 'hazard', label: 'Hazard' },
   { id: 'supply', label: 'Supplies' },
   { id: 'sponsor', label: 'Sponsor' },
+  { id: 'character', label: 'Character Development' },
   { id: 'movement', label: 'Movement' },
 ];
 
@@ -402,7 +403,7 @@ function isKeyMomentEntry(entry: LogEntry): boolean {
     // Routine hunting has isRoutineSustenance=true (filtered above); dangerous predators & dire wolves stay visible
     return true;
   }
-  if (entry.category === 'romance') {
+  if (entry.category === 'romance' || entry.category === 'character') {
     return true;
   }
   const text = entry.text;
@@ -484,7 +485,7 @@ function getCategoryLabel(cat: LogEntry['category']): string {
     case 'sponsor':
       return 'Sponsor';
     case 'character':
-      return 'Character Dev';
+      return 'Character Development';
     default:
       return 'System';
   }
@@ -548,7 +549,7 @@ function LogEntryRow({
 
   const renderTributeCard = (t: TributeSnapshot) => {
     const previouslyDead = isTributePreviouslyDeadAtEntry(t, entry, deathMap);
-    const revealedDead = isTributeRevealedDeadAtEntry(t, entry.id, deathMap);
+    const revealedDead = isTributeRevealedDeadAtEntry(t, entry, deathMap);
     const glowColors = getEntryGlowsForTribute(
       entry,
       t.id,

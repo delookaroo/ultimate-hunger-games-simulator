@@ -347,11 +347,11 @@ export const BIOME_SYSTEM_GUIDES: Partial<Record<ArenaThemeId, BiomeSystemGuide>
   alcatraz_prison: {
     systemTitle: 'Yard Time, Lights-Out Lockdowns & Escape Rafts',
     summary:
-      'Daytime Yard Time feeds contraband scavenging, while Nighttime Lights-Out intensifies outdoor Watchtower Searchlights and indoor Cellblock Lockdowns.',
+      'Daytime Yard Time drives contraband smuggling, trades, and yard rivalries, while Nighttime Lights-Out triggers outdoor Watchtower Searchlights, Cellblock Lockdowns, Solitary strain, and Riot Squad sweeps.',
     mechanics: [
-      'Watchtower Searchlights sweep only exposed outdoor sectors (Rec Yard & Bay Cliffs); turret fire inflicts critical wounds first (Ballistic Vests and Bay Fog shield survivors) and exposes silhouettes to rivals.',
-      'Indoor Cellblock Lockdowns slam cell doors shut inside the Main Cellhouse and Cellblock D (countered cleanly by Contraband Lockpicks).',
-      'Assembling 3/3 Raincoat Escape Raft parts (commonly found in Cellblock D vents & Bay Cliffs) grants immunity to bay riptides, patrol gunboats, and the Bay Tsunami, plus a one-time foggy-surf escape from a losing fight at the Bay Cliffs.',
+      'Watchtower Searchlights activate only at Night or during Storms across exposed outdoor sectors (Rec Yard & Bay Cliffs); turret fire wounds first, illuminates silhouettes for rival ambushes, and is blunted by Ballistic Vests, Bay Fog, or a 3/3 Escape Raft.',
+      'Lights-Out Cellblock Lockdowns slam iron cell doors inside the Main Cellhouse and Cellblock D (pinning inmates for 1 turn unless they hold Contraband Lockpicks), while extended nights in Cellblock D Solitary inflict Stir-Crazy strain.',
+      'Assembling 3/3 Raincoat Escape Raft parts grants immunity to bay riptides, patrol gunboats, and the San Francisco Bay Tsunami, plus a one-time foggy-surf escape from losing fights at both the Bay Cliffs and Rec Yard seawall.',
     ],
   },
   tropical_island: {

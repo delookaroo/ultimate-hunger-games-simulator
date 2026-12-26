@@ -575,7 +575,7 @@ export function runHyrulePhase(
       id: makeEntryId(),
       category: 'arena',
       text: `THE BLOOD MOON RISES ONCE AGAIN (#${sys.hyruleBloodMoonCount}): Crimson ash swirls across Hyrule! ${respawned.length > 0 ? `Slain ${respawned.join(' and ')} materialize anew with glowing red eyes, ` : 'Guardians, Lynels, and Yiga assassins surge with malice, '}while simmering campfires hum with critical Blood Moon cooking magic!`,
-      involvedIds: living.slice(0, 6).map((t) => t.id),
+      involvedIds: [],
     });
   } else {
     sys.hyruleBloodMoonActive = false;

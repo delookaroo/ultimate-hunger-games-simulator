@@ -306,6 +306,11 @@ function routeLogsToLocationBuckets(
   })).sort((a, b) => b.labelLower.length - a.labelLower.length);
 
   for (const entry of entries) {
+    // Keep victory/game-ending climax banners in outroLogs so they appear cleanly at the bottom
+    if (entry.victorIds && entry.victorIds.length > 0) {
+      fallbackOutroLogs.push(entry);
+      continue;
+    }
     let targetLoc: LocationId | undefined = entry.locationId;
     if (!targetLoc && entry.text) {
       const lowerText = entry.text.toLowerCase();
@@ -550,7 +555,10 @@ function setPartyLocation(
   const teamIds = new Set<string>();
   for (const m of party) {
     if (m.alive) {
-      if (!state.finalEventOccurred && ((m.arcticQuarantinedPhases ?? 0) > 0 || isTributeInZion(m))) continue;
+      const lockedInCellblock = Boolean(
+        m.biomeState?.alcatrazLockedDownLoc && m.location === m.biomeState.alcatrazLockedDownLoc
+      );
+      if (!state.finalEventOccurred && ((m.arcticQuarantinedPhases ?? 0) > 0 || lockedInCellblock || isTributeInZion(m))) continue;
       setTributeLocation(m, targetLoc);
     }
     if (m.teamId) teamIds.add(m.teamId);
@@ -563,7 +571,10 @@ function setPartyLocation(
       for (const memberId of team.memberIds) {
         const mem = state.tributes[memberId];
         if (!mem || !mem.alive) continue;
-        if (!state.finalEventOccurred && ((mem.arcticQuarantinedPhases ?? 0) > 0 || isTributeInZion(mem))) continue;
+        const memLocked = Boolean(
+          mem.biomeState?.alcatrazLockedDownLoc && mem.location === mem.biomeState.alcatrazLockedDownLoc
+        );
+        if (!state.finalEventOccurred && ((mem.arcticQuarantinedPhases ?? 0) > 0 || memLocked || isTributeInZion(mem))) continue;
         // Only relocate teammates who were actually in the same starting location as the moving party
         if (!state.finalEventOccurred && originLoc && mem.location !== originLoc) continue;
         setTributeLocation(mem, targetLoc);
@@ -1009,22 +1020,22 @@ function runBloodbathPhase(state: EngineState): SimulationPage {
         category: 'arena',
         locationId: 'field',
         text: `STAR SQUAD 451 DEPLOYMENT — District 13 hovercraft drop all ${livingAll.length} tributes together into the Pod-Mined Marble Boulevards behind the Outer Capitol Barricades under ${commander.name}’s command! Every tribute unites as one Rebel Strike Force to fight through Capitol soldiers, mutts, and Gamemaker pods to storm President Snow’s Mansion.`,
-        involvedIds: livingAll.slice(0, 6).map((t) => t.id),
+        involvedIds: [commander.id],
       });
       logs.push({
         id: nextId('log'),
         category: 'supply',
         locationId: 'field',
         text: `REBEL SQUAD ROLES ASSIGNED: ${roleCounts.vanguard} Shock Trooper${roleCounts.vanguard === 1 ? '' : 's'} (heavy rifles & ballistic armor), ${roleCounts.medic} Field Medic${roleCounts.medic === 1 ? '' : 's'} (trauma kits & antipsychotics), ${roleCounts.engineer} Pod Sapper${roleCounts.engineer === 1 ? '' : 's'} (Holo-Map disarm gear), ${roleCounts.scout} Recon Marksman${roleCounts.scout === 1 ? '' : 's'} (cloaks & precision bows), ${roleCounts.propo} Propo Officer${roleCounts.propo === 1 ? '' : 's'} (Rebellion supply drops & morale), and ${roleCounts.demolitions} Breacher${roleCounts.demolitions === 1 ? '' : 's'} (explosives & rations).`,
-        involvedIds: livingAll.slice(0, 8).map((t) => t.id),
+        involvedIds: [],
       });
       if (holoHolders.length > 0) {
         logs.push({
           id: nextId('log'),
           category: 'supply',
           locationId: 'field',
-          text: `${holoHolders.map((h) => h.name).join(' and ')} activate${holoHolders.length === 1 ? 's' : ''} the Rebel Holo-Map (armed with the emergency "Nightlock, Nightlock, Nightlock" self-destruct charge)${medics.length > 0 ? `, while Field Medic${medics.length === 1 ? '' : 's'} ${medics.slice(0, 4).map((m) => m.name).join(', ')} check bandages, antibiotics, and antipsychotic vials` : ''}.`,
-          involvedIds: [...holoHolders.map((h) => h.id), ...medics.slice(0, 4).map((m) => m.id)],
+          text: `${formatTributeNames(holoHolders)} activate${holoHolders.length === 1 ? 's' : ''} the Rebel Holo-Map (armed with the emergency "Nightlock, Nightlock, Nightlock" self-destruct charge)${medics.length > 0 ? `, while Field Medic${medics.length === 1 ? '' : 's'} ${formatTributeNames(medics)} check bandages, antibiotics, and antipsychotic vials` : ''}.`,
+          involvedIds: [...holoHolders.map((h) => h.id), ...medics.map((m) => m.id)],
         });
       }
     }
@@ -4335,9 +4346,12 @@ function runArenaDisasterOrRestock(
       inRegion.some(
         (t) => Boolean(t.biomeState?.archInBreakoutCrew) || archBreakoutCrewSet.has(t.id)
       );
+    const alcatrazBayBonus =
+      state.config.arenaThemeId === 'alcatraz_prison' && loc === 'lake' ? 3 : 0;
     const entries =
       Math.max(1, 5 - avgKarmaLuck) +
-      (hasBreakoutCrewInLoc ? archBreakoutStageForTarget * 5 : 0);
+      (hasBreakoutCrewInLoc ? archBreakoutStageForTarget * 5 : 0) +
+      alcatrazBayBonus;
     for (let i = 0; i < entries; i++) regionRaffle.push(loc);
   }
 
@@ -5308,6 +5322,13 @@ function runFinalEventAndBattle(
     }
   }
 
+  if (state.config.arenaThemeId === 'alcatraz_prison' && eligibleBiomeFinals.length > 1) {
+    const bayFloodOpt = eligibleBiomeFinals.find((ft) => ft.id === 'flood');
+    if (bayFloodOpt) {
+      eligibleBiomeFinals = [...eligibleBiomeFinals, bayFloodOpt];
+    }
+  }
+
   const chosen =
     (forcedFinalEvent
       ? biomeFinalTypes.find((ft) => ft.id === forcedFinalEvent) ??
@@ -5359,7 +5380,8 @@ function runFinalEventAndBattle(
         recordHazardEncounter(t);
         if (
           state.config.arenaThemeId === 'alcatraz_prison' &&
-          chosen.id === 'flood' &&
+          (chosen.id === 'flood' ||
+            (chosen.id === 'mutts' && (t.location === 'lake' || t.location === 'field'))) &&
           (t.biomeState?.escapeRaftParts ?? 0) >= 3
         ) {
           setTributeLocation(t, 'cornucopia');
@@ -5367,7 +5389,10 @@ function runFinalEventAndBattle(
           logs.push({
             id: nextId('log'),
             category: 'arena',
-            text: `RAINCOAT ESCAPE RAFT! Riding the surging San Francisco Bay Tsunami on ${getPronouns(t).poss} assembled Raincoat Escape Raft (3/3), ${t.name} paddles straight onto the dry upper tiers of ${locText(state, 'cornucopia')} unharmed!`,
+            text:
+              chosen.id === 'flood'
+                ? `RAINCOAT ESCAPE RAFT! Riding the surging San Francisco Bay Tsunami on ${getPronouns(t).poss} assembled Raincoat Escape Raft (3/3), ${t.name} paddles straight onto the dry upper tiers of ${locText(state, 'cornucopia')} unharmed!`
+                : `RAINCOAT ESCAPE RAFT FLANK! Skirting the Armored Riot Squad sweep along the foggy seawall on ${getPronouns(t).poss} assembled Raincoat Escape Raft (3/3), ${t.name} reaches ${locText(state, 'cornucopia')} unharmed!`,
             involvedIds: [t.id],
             orangeEventIds: [t.id],
           });
@@ -10218,7 +10243,9 @@ export function advanceSimulation(prevState: EngineState): {
           false,
           (v, inj, targetLogs) => applyCriticalInjury(state, v, inj, targetLogs, phaseLabel)
         );
-        if (biomePhaseLogs.length > 0) outroLogs.push(...biomePhaseLogs);
+        if (biomePhaseLogs.length > 0) {
+          routeLogsToLocationBuckets(state, biomePhaseLogs, dayLocLogsByLoc, outroLogs);
+        }
       }
     }
 
@@ -11686,7 +11713,9 @@ export function advanceSimulation(prevState: EngineState): {
         Boolean(state.isBloodMoon),
         (v, inj, targetLogs) => applyCriticalInjury(state, v, inj, targetLogs, phaseLabel)
       );
-      if (biomePhaseLogs.length > 0) outroLogs.push(...biomePhaseLogs);
+      if (biomePhaseLogs.length > 0) {
+        routeLogsToLocationBuckets(state, biomePhaseLogs, nightLocLogsByLoc, outroLogs);
+      }
     }
   }
 

@@ -1026,6 +1026,22 @@ export const TributeCardBody: React.FC<{
                     </span>
                   </div>
                 )}
+                {((tribute.currentHuntingGroupNames &&
+                  tribute.currentHuntingGroupNames.length > 0) ||
+                  tribute.isHuntingSoloFromTeam) && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[#94A3B8]">Current Hunting Group</span>
+                    <span className="text-[#F59E0B] text-right">
+                      {tribute.currentHuntingGroupNames &&
+                      tribute.currentHuntingGroupNames.length > 0
+                        ? renderLinkedList(
+                            tribute.currentHuntingGroupNames,
+                            'text-[#FCD34D]'
+                          )
+                        : 'Hunting solo (away from team)'}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between gap-2">
                   <span className="text-[#94A3B8] inline-flex items-center gap-1">
                     <Heart className="w-3 h-3 text-[#F472B6]" />

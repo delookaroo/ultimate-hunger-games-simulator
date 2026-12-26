@@ -544,10 +544,24 @@ import roseChateauFinCrimsonDovesImg from '../../assets/images/rose_chateau_fin_
 import roseChateauFinMarbleStatuesImg from '../../assets/images/rose_chateau_fin_statues_1798220901951.jpg';
 import roseChateauFinPerfumeTideImg from '../../assets/images/rose_chateau_fin_perfume_1798220903110.jpg';
 
-// Biome #37: Emerald Leprechaun Isles (3 / 14 — Locations 3/4, Events 0/6, Finals 0/4 — paused for Matrix batch)
+// Biome #37: Emerald Leprechaun Isles (14 / 14 — Locations 4/4, Events 6/6, Finals 4/4 — COMPLETE)
 import leprechaunCauldronImg from '../../assets/images/leprechaun_isles_cauldron_1798220904316.jpg';
 import leprechaunGlenImg from '../../assets/images/leprechaun_isles_glen_1798220906330.jpg';
 import leprechaunCliffsImg from '../../assets/images/leprechaun_isles_cliffs_1798220905362.jpg';
+import leprechaunBogImg from '../../assets/images/leprechaun_isles_bog_1798320395951.jpg';
+import leprechaunEvRainbowPrismImg from '../../assets/images/leprechaun_ev_rainbow_prism_1798320396923.jpg';
+import leprechaunEvCoinGaleImg from '../../assets/images/leprechaun_ev_coin_gale_1798320398183.jpg';
+import leprechaunEvFairyRingImg from '../../assets/images/leprechaun_ev_fairy_ring_1798320398851.jpg';
+import leprechaunEvDolmenQuakeImg from '../../assets/images/leprechaun_ev_dolmen_quake_1798320400935.jpg';
+import leprechaunEvPeatSwallowImg from '../../assets/images/leprechaun_ev_peat_swallow_1798320399721.jpg';
+import leprechaunEvBansheeMistImg from '../../assets/images/leprechaun_ev_banshee_mist_1798321172502.jpg';
+import leprechaunFinRainbowRingImg from '../../assets/images/leprechaun_fin_rainbow_ring_1798321172787.jpg';
+import leprechaunFinCelticHoundsImg from '../../assets/images/leprechaun_fin_celtic_hounds_1798321172070.jpg';
+import leprechaunFinAtlanticSurgeImg from '../../assets/images/leprechaun_fin_atlantic_surge_1798321173799.jpg';
+import leprechaunFinRavenMorriganImg from '../../assets/images/leprechaun_fin_raven_morrigan_1798321174440.jpg';
+
+// Biome #39: Springtime Candy & Egg Wonderland (1 / 14 — Locations 1/4, Events 0/6, Finals 0/4)
+import candyWonderlandBasketImg from '../../assets/images/candy_wonderland_basket_1798321174870.jpg';
 
 // Biome #38 (Priority Batch): The Matrix: Simulated City & Real-World Zion (18 / 20 — Locations 4/4, Zion 1/1, Events 6/6, Finals 2/4, Results 5/5)
 import matrixZionDocklandsImg from '../../assets/images/matrix_zion_docklands_1798222372557.jpg';
@@ -1220,10 +1234,24 @@ export const REALISTIC_BIOME_BANNER_MAP: Record<string, RealisticBannerEntry> = 
   mb_rose_chateau_fin_marble_statues: { src: roseChateauFinMarbleStatuesImg },
   mb_rose_chateau_fin_perfume_tide: { src: roseChateauFinPerfumeTideImg },
 
-  // Emerald Leprechaun Isles — Locations (3/4), Events (0/6), Finals (0/4)
+  // Emerald Leprechaun Isles — Locations (4/4), Events (6/6), Finals (4/4) — COMPLETE
   mb_leprechaun_isles_cauldron: { src: leprechaunCauldronImg, nightVeilClass: 'bg-[#061812]/48' },
   mb_leprechaun_isles_glen: { src: leprechaunGlenImg, nightVeilClass: 'bg-[#051810]/52' },
   mb_leprechaun_isles_cliffs: { src: leprechaunCliffsImg, nightVeilClass: 'bg-[#051418]/50' },
+  mb_leprechaun_isles_bog: { src: leprechaunBogImg, nightVeilClass: 'bg-[#041814]/52' },
+  mb_leprechaun_isles_ev_rainbow_prism_beam: { src: leprechaunEvRainbowPrismImg },
+  mb_leprechaun_isles_ev_coin_gale: { src: leprechaunEvCoinGaleImg },
+  mb_leprechaun_isles_ev_fairy_ring_snare: { src: leprechaunEvFairyRingImg },
+  mb_leprechaun_isles_ev_dolmen_quake: { src: leprechaunEvDolmenQuakeImg },
+  mb_leprechaun_isles_ev_peat_swallow: { src: leprechaunEvPeatSwallowImg },
+  mb_leprechaun_isles_ev_banshee_mist: { src: leprechaunEvBansheeMistImg },
+  mb_leprechaun_isles_fin_rainbow_ring: { src: leprechaunFinRainbowRingImg },
+  mb_leprechaun_isles_fin_celtic_hounds: { src: leprechaunFinCelticHoundsImg },
+  mb_leprechaun_isles_fin_atlantic_surge: { src: leprechaunFinAtlanticSurgeImg },
+  mb_leprechaun_isles_fin_raven_morrigan: { src: leprechaunFinRavenMorriganImg },
+
+  // Springtime Candy & Egg Wonderland — Locations (1/4), Events (0/6), Finals (0/4)
+  mb_candy_wonderland_basket: { src: candyWonderlandBasketImg, nightVeilClass: 'bg-[#2E1044]/44' },
 
   // The Matrix: Simulated City & Real-World Zion — Locations (4/4), Zion (1/1), Events (6/6), Finals (4/4), Results (5/5) — COMPLETE
   mb_matrix_construct_construct_armory: { src: matrixConstructArmoryImg, nightVeilClass: 'bg-[#020E07]/45' },

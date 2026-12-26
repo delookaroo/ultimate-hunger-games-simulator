@@ -574,7 +574,7 @@ export function runFalloutWastelandPhase(
       id: makeEntryId(),
       category: 'hazard',
       text: `EMERALD RAD-STORM: Crackling radioactive green clouds roll over the Capital Wasteland! Pip-Boy Geiger counters scream across every outer sector while mutated Ghouls feel strangely invigorated.`,
-      involvedIds: living.slice(0, 6).map((t) => t.id),
+      involvedIds: [],
     });
   }
 

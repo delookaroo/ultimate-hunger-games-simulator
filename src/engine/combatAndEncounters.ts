@@ -4934,14 +4934,15 @@ export function resolveOneOnOneExchange(
       loserActuallySurvivedWounded = true;
     } else if (
       state.config.arenaThemeId === 'alcatraz_prison' &&
-      loser.location === 'lake' &&
+      (loser.location === 'lake' || loser.location === 'field') &&
       (loser.biomeState?.escapeRaftParts ?? 0) >= 3 &&
       !loser.biomeState?.escapeRaftUsed
     ) {
       if (loser.biomeState) loser.biomeState.escapeRaftUsed = true;
       loserActuallySurvivedWounded = true;
       const lp = getPronouns(loser);
-      const escapeDest: LocationId = Math.random() < 0.6 ? 'forest' : 'field';
+      const fromPerimeter = loser.location === 'field';
+      const escapeDest: LocationId = fromPerimeter ? 'lake' : Math.random() < 0.6 ? 'forest' : 'cornucopia';
       loser.location = escapeDest;
       if (loser.teamId && state.teams[loser.teamId] && state.teams[loser.teamId].memberIds.length === 1) {
         state.teams[loser.teamId].location = escapeDest;
@@ -4949,7 +4950,9 @@ export function resolveOneOnOneExchange(
       logs.push({
         id: nextId('log'),
         category: 'combat',
-        text: `RAINCOAT RAFT ESCAPE! Cornered by ${winner.name} on the Foggy Bay Cliffs & Dock, ${loser.name} kicks off into the freezing bay fog atop ${lp.poss} Raincoat Escape Raft (3/3)—slipping out of ${winner.name}’s reach and washing ashore near ${getArenaTheme(state.config.arenaThemeId).locationNarrativeLabels[escapeDest]} alive!`,
+        text: fromPerimeter
+          ? `RAINCOAT RAFT ESCAPE! Cornered by ${winner.name} along the Watchtower Recreation Yard seawall, ${loser.name} drops over the razor-wire embankment and paddles into the freezing bay mist atop ${lp.poss} Raincoat Escape Raft (3/3)—slipping out of ${winner.name}’s reach alive!`
+          : `RAINCOAT RAFT ESCAPE! Cornered by ${winner.name} on the Foggy Bay Cliffs & Dock, ${loser.name} kicks off into the freezing bay fog atop ${lp.poss} Raincoat Escape Raft (3/3)—slipping out of ${winner.name}’s reach and washing ashore near ${getArenaTheme(state.config.arenaThemeId).locationNarrativeLabels[escapeDest]} alive!`,
         involvedIds: [winner.id, loser.id],
       });
     } else if (tryDynamicLethalSave(state, winner, loser, loserAllyPool, logs)) {
@@ -7149,6 +7152,38 @@ export function resolveTeamVsTeamCombat(
         }
       }
     }
+  } else if (themeId === 'alcatraz_prison') {
+    const checkSearchlightAmbush = (attackers: TributeState[], targets: TributeState[]) => {
+      const litTarget = targets.find((m) => m.alive && m.biomeState?.alcatrazIlluminated);
+      const liveAttackers = attackers.filter((a) => a.alive);
+      if (litTarget && litTarget.biomeState && liveAttackers.length > 0 && rollChance(0.55)) {
+        litTarget.biomeState.alcatrazIlluminated = false;
+        const striker = pickRandom(liveAttackers);
+        applyCriticalInjury(
+          state,
+          litTarget,
+          {
+            id: nextId('inj'),
+            kind: 'wound',
+            woundType: 'searchlight-exposed ambush slash',
+            bodyPart: chooseWoundBodyPart(litTarget),
+            daysRemaining: 2,
+            causedByName: striker.name,
+          },
+          logs,
+          phaseLabel
+        );
+        logs.push({
+          id: nextId('log'),
+          category: 'combat',
+          locationId: fightLoc,
+          text: `SEARCHLIGHT EXPOSURE! Silhouette lit up by a sweeping Alcatraz Watchtower beam, ${litTarget.name} is blindsided by ${striker.name} in ${fightLocLabel} before ${getPronouns(litTarget).subj} can dive into shadow!`,
+          involvedIds: [striker.id, litTarget.id],
+        });
+      }
+    };
+    checkSearchlightAmbush(sideAWork, sideBWork);
+    checkSearchlightAmbush(sideBWork, sideAWork);
   } else if (themeId === 'bayou') {
     // Moss-Curtain Blind weighted snare-net drop
     const checkMossSnare = (ambushers: TributeState[], foes: TributeState[]) => {

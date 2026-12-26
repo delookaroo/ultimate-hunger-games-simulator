@@ -558,16 +558,19 @@ function runCapitolStandardPhase(
           logs.push({
             id: makeEntryId(),
             category: 'hazard',
+            locationId: loc,
             text: `CAPITOL POD TRIGGERED! ${target.name} trips a hidden ${podName} Pod in ${locLabel(state, loc)}, diving behind shattered granite columns with searing shrapnel wounds!`,
             involvedIds: [target.id],
           });
-          injureCb(target, `Capitol ${podName} Pod`);
+          injureCb(target, 'pod shrapnel burn');
         } else {
           logs.push({
             id: makeEntryId(),
             category: 'hazard',
+            locationId: loc,
             text: `CAPITOL POD DETONATION! A hidden ${podName} Pod erupts beneath ${target.name} in ${locLabel(state, loc)}, killing ${target.name} instantly!`,
             involvedIds: [target.id],
+            diedIds: [target.id],
           });
           killTributeCb(target, `a hidden Capitol ${podName} Pod`, null, logs);
         }
@@ -625,18 +628,21 @@ function runCapitolStandardPhase(
       logs.push({
         id: makeEntryId(),
         category: 'combat',
+        locationId: 'forest',
         text: `SEWER LIZARD MUTT AMBUSH! Whispering ${victim.name}’s name in the pitch-black Transfer Tunnels, a pack of pale Lizard Mutts drags ${victim.name} under the crimson water!`,
         involvedIds: [victim.id],
+        diedIds: [victim.id],
       });
       killTributeCb(victim, 'a pack of whispering Capitol Sewer Lizard Mutts', null, logs);
     } else {
       logs.push({
         id: makeEntryId(),
         category: 'combat',
+        locationId: 'forest',
         text: `LIZARD MUTT SLASH! ${victim.name} barely escapes a whispering Lizard Mutt pack in the Transfer Tunnels, clambering up an iron ladder with deep claw gashes!`,
         involvedIds: [victim.id],
       });
-      injureCb(victim, 'Sewer Lizard Mutt claws');
+      injureCb(victim, 'mutt claw laceration');
     }
     refreshTagsCb(victim);
   }
@@ -656,18 +662,21 @@ function runCapitolStandardPhase(
       logs.push({
         id: makeEntryId(),
         category: 'hazard',
+        locationId: target.location,
         text: `SILVER PARACHUTE DOUBLE-WAVE! Shimmering silver parachutes drift over ${locLabel(state, target.location)} — ${target.name} is caught in the devastating second detonation wave!`,
         involvedIds: [target.id],
+        diedIds: [target.id],
       });
       killTributeCb(target, 'a Capitol Silver Parachute double-wave blast', null, logs);
     } else {
       logs.push({
         id: makeEntryId(),
         category: 'hazard',
+        locationId: target.location,
         text: `PEACEKEEPER HOVERCRAFT SWEEP: White armored Peacekeepers strafe ${locLabel(state, target.location)}, grazing ${target.name} as they dive through a shattered storefront!`,
         involvedIds: [target.id],
       });
-      injureCb(target, 'Peacekeeper hovercraft strafe');
+      injureCb(target, 'hovercraft gunfire graze');
     }
   }
 }
@@ -815,7 +824,7 @@ function runCapitolSiegeCoopPhase(
 
   if (stageNum === 4 && !sys.capitolTigrisFound && rng() < 0.65) {
     sys.capitolTigrisFound = true;
-    const healed: string[] = [];
+    const healedTributes: TributeState[] = [];
     for (const t of living) {
       if (!t.alive) continue;
       const bs = ensureBiome(t);
@@ -823,15 +832,16 @@ function runCapitolSiegeCoopPhase(
       bs.capitolHasDisguise = true;
       if (t.criticalInjuries.length > 0) {
         t.criticalInjuries.shift();
-        healed.push(t.name);
+        healedTributes.push(t);
       }
       refreshTagsCb(t);
     }
     logs.push({
       id: makeEntryId(),
       category: 'medical',
-      text: `TIGRIS’S UNDERGROUND SAFE HOUSE! Ducking into a shadowed fur-shop cellar off the refugee avenues, the Rebel Strike Force receives shelter from Tigris — donning Capitol Disguise Cloaks${healed.length > 0 ? ` and patching up ${healed.slice(0, 4).join(', ')}` : ''} before the final push on City Circle!`,
-      involvedIds: living.slice(0, 6).map((t) => t.id),
+      locationId: stageDef.loc,
+      text: `TIGRIS’S UNDERGROUND SAFE HOUSE! Ducking into a shadowed fur-shop cellar off the refugee avenues, the Rebel Strike Force receives shelter from Tigris — donning Capitol Disguise Cloaks${healedTributes.length > 0 ? ` and patching up ${formatNameListShort(healedTributes.map((h) => h.name), healedTributes.length)}` : ''} before the final push on City Circle!`,
+      involvedIds: healedTributes.map((h) => h.id),
     });
   }
 
@@ -945,17 +955,20 @@ function runCapitolSiegeCoopPhase(
           logs.push({
             id: makeEntryId(),
             category: 'betrayal',
+            locationId: stageDef.loc,
             text: `REBEL SQUAD BETRAYAL! After ${priorIncidents} bitter clashes and boiling hatred, ${aggressor.name} snaps in ${stageDef.title} and shoves ${victim.name} straight into an active Capitol kill-zone — leaving ${victim.name} dead as squad cohesion shatters!`,
             involvedIds: [aggressor.id, victim.id],
+            diedIds: [victim.id],
             betrayerIds: [aggressor.id],
           });
           killTributeCb(victim, `a brutal squad betrayal by ${aggressor.name} in ${stageDef.title}`, aggressor.id, logs);
         } else {
           // Injurious escalated fight
-          injureCb(victim, `escalated squad fight with ${aggressor.name}`);
+          injureCb(victim, 'brawl laceration');
           logs.push({
             id: makeEntryId(),
             category: 'betrayal',
+            locationId: stageDef.loc,
             text: `ESCALATED SQUAD CLASH! Long-simmering hatred boils over in ${stageDef.title} as ${aggressor.name} turns a weapon on ${victim.name}, leaving ${victim.name} bleeding before teammates rip them apart!`,
             involvedIds: [aggressor.id, victim.id],
             betrayerIds: [aggressor.id],
@@ -1136,7 +1149,11 @@ function runCapitolSiegeCoopPhase(
         // Fireteam covering-fire rescue (sharply weakened by squad friction / internal grudges!)
         const coverAllies = !isIronRing
           ? aliveMembers.filter(
-              (a) => a.alive && a.id !== member.id && !hasGrudgeBetween(a, member)
+              (a) =>
+                a.alive &&
+                a.id !== member.id &&
+                !fallenInFight.includes(a) &&
+                !hasGrudgeBetween(a, member)
             )
           : [];
         const baseCoverChance =
@@ -1145,7 +1162,7 @@ function runCapitolSiegeCoopPhase(
         const effectiveCoverChance = baseCoverChance * (1 - 0.72 * frictionFactor);
         if (coverAllies.length > 0 && rng() < effectiveCoverChance) {
           const saver = pick(coverAllies, rng);
-          injureCb(member, `${enemyUnit} crossfire`);
+          injureCb(member, isMuttFight ? 'mutt claw gash' : 'Peacekeeper gunfire wound');
           woundedInFight.push(member);
           killersInFight.push(saver);
           recordSiegeEnemyKill(saver, isMuttFight ? 'mutt' : 'soldier', 1);
@@ -1155,10 +1172,9 @@ function runCapitolSiegeCoopPhase(
         } else {
           phaseKills++;
           fallenInFight.push(member);
-          killTributeCb(member, `${enemyUnit} in ${stageDef.title}`, null, logs);
         }
       } else if (roll < lethalChance + 0.24) {
-        injureCb(member, `${enemyUnit} ambush`);
+        injureCb(member, isMuttFight ? 'mutt bite laceration' : 'ricochet shrapnel wound');
         woundedInFight.push(member);
         killersInFight.push(member);
         recordSiegeEnemyKill(member, isMuttFight ? 'mutt' : 'soldier', 1);
@@ -1176,43 +1192,57 @@ function runCapitolSiegeCoopPhase(
       refreshTagsCb(member);
     }
 
-    // Log a vivid fireteam combat summary for this engagement
+    // Log a vivid fireteam combat summary for this engagement BEFORE killTributeCb so
+    // fallen members keep their Rebel team color on the log while diedIds & snapshot mark them dead.
     if (!holoUsedHere) {
-      const teamLabel = formatNameListShort(aliveMembers.map((m) => m.name), 3);
+      const teamLabel = formatNameListShort(aliveMembers.map((m) => m.name), aliveMembers.length);
       const leadWeapon = WEAPONS[aliveMembers[0].weaponId]?.name ?? 'rebel munitions';
       const frictionNote =
         pairFrictionExtra > 0 || frictionScore >= 35
           ? ' Internal squad friction and grudges fracture their covering fire!'
           : '';
+      const fallenIds = fallenInFight.map((f) => f.id);
 
       if (fallenInFight.length > 0 && killersInFight.length > 0) {
         logs.push({
           id: makeEntryId(),
           category: 'combat',
-          text: `STAGE ${stageNum} FIREFIGHT vs ${enemyUnit.toUpperCase()}: ${teamLabel} clash head-on with ${enemyUnit} in ${stageDef.title} using ${leadWeapon}! ${formatNameListShort(fallenInFight.map((f) => f.name))} ${fallenInFight.length === 1 ? 'falls' : 'fall'} in the brutal exchange before ${formatNameListShort(Array.from(new Set(killersInFight.map((k) => k.name))))} gun down the remaining ${isMuttFight ? 'mutts' : 'Capitol soldiers'}.${frictionNote}`,
+          locationId: stageDef.loc,
+          text: `STAGE ${stageNum} FIREFIGHT vs ${enemyUnit.toUpperCase()}: ${teamLabel} clash head-on with ${enemyUnit} in ${stageDef.title} using ${leadWeapon}! ${formatNameListShort(fallenInFight.map((f) => f.name), fallenInFight.length)} ${fallenInFight.length === 1 ? 'falls' : 'fall'} in the brutal exchange before ${formatNameListShort(Array.from(new Set(killersInFight.map((k) => k.name))), killersInFight.length)} gun down the remaining ${isMuttFight ? 'mutts' : 'Capitol soldiers'}.${frictionNote}`,
           involvedIds: aliveMembers.map((m) => m.id),
+          diedIds: fallenIds,
         });
       } else if (fallenInFight.length > 0) {
         logs.push({
           id: makeEntryId(),
           category: 'combat',
-          text: `STAGE ${stageNum} AMBUSH BY ${enemyUnit.toUpperCase()}: ${enemyUnit} overwhelm ${teamLabel} in ${stageDef.title}, cutting down ${formatNameListShort(fallenInFight.map((f) => f.name))}!${frictionNote}`,
+          locationId: stageDef.loc,
+          text: `STAGE ${stageNum} AMBUSH BY ${enemyUnit.toUpperCase()}: ${enemyUnit} overwhelm ${teamLabel} in ${stageDef.title}, cutting down ${formatNameListShort(fallenInFight.map((f) => f.name), fallenInFight.length)}!${frictionNote}`,
           involvedIds: aliveMembers.map((m) => m.id),
+          diedIds: fallenIds,
         });
       } else if (woundedInFight.length > 0) {
         logs.push({
           id: makeEntryId(),
           category: 'combat',
-          text: `FIRETEAM SKIRMISH vs ${enemyUnit.toUpperCase()}: ${teamLabel} trade heavy fire with ${enemyUnit} in ${stageDef.title} — ${formatNameListShort(woundedInFight.map((w) => w.name))} ${woundedInFight.length === 1 ? 'takes' : 'take'} hits, yet the squad drives the ${isMuttFight ? 'mutt pack' : 'Peacekeepers'} back!`,
+          locationId: stageDef.loc,
+          text: `FIRETEAM SKIRMISH vs ${enemyUnit.toUpperCase()}: ${teamLabel} trade heavy fire with ${enemyUnit} in ${stageDef.title} — ${formatNameListShort(woundedInFight.map((w) => w.name), woundedInFight.length)} ${woundedInFight.length === 1 ? 'takes' : 'take'} hits, yet the squad drives the ${isMuttFight ? 'mutt pack' : 'Peacekeepers'} back!`,
           involvedIds: aliveMembers.map((m) => m.id),
         });
       } else if (fireteams.length <= 3 || rng() < 0.65) {
         logs.push({
           id: makeEntryId(),
           category: 'combat',
+          locationId: stageDef.loc,
           text: `REBEL FIRETEAM VICTORY vs ${enemyUnit.toUpperCase()}: Moving in tight formation with ${leadWeapon}, ${teamLabel} outflank and eliminate a detachment of ${enemyUnit} in ${stageDef.title}!`,
           involvedIds: aliveMembers.map((m) => m.id),
         });
+      }
+
+      for (const fallen of fallenInFight) {
+        if (fallen.alive) {
+          killTributeCb(fallen, `${enemyUnit} in ${stageDef.title}`, null, logs);
+        }
       }
     }
   }
@@ -1250,10 +1280,11 @@ function runCapitolSiegeCoopPhase(
         const rescuer =
           friendlyRescuers.find((a) => a.biomeState?.capitolRole === 'engineer' || a.courage === 'brave') ??
           pick(friendlyRescuers, rng);
-        injureCb(rebel, `${podName} near-miss`);
+        injureCb(rebel, 'pod shrapnel graze');
         logs.push({
           id: makeEntryId(),
           category: 'medical',
+          locationId: stageDef.loc,
           text: `TRAP RESCUE! ${rescuer.name} lunges forward and tackles ${rebel.name} clear of a triggered ${podName} in ${stageDef.title}, dragging them behind marble cover alive!`,
           involvedIds: [rescuer.id, rebel.id],
         });
@@ -1264,10 +1295,12 @@ function runCapitolSiegeCoopPhase(
         logs.push({
           id: makeEntryId(),
           category: 'hazard',
+          locationId: stageDef.loc,
           text: frictionFailedSave
             ? `STAGE ${stageNum} POD CASUALTY [${podName.toUpperCase()}]: Distrust and hesitation stall the fractured squad in ${stageDef.title} — nobody pulls ${rebel.name} clear in time as a hidden ${podName} erupts!`
             : `STAGE ${stageNum} POD CASUALTY [${podName.toUpperCase()}]: ${rebel.name} is caught when a recessed ${podName} erupts across ${stageDef.title}!`,
           involvedIds: [rebel.id],
+          diedIds: [rebel.id],
         });
         killTributeCb(rebel, `a Capitol ${podName} in ${stageDef.title}`, null, logs);
       }
@@ -1328,19 +1361,27 @@ function runCapitolSiegeCoopPhase(
       }
       if (rng() < waveKillProb) {
         waveDeaths.push(wt);
-        killTributeCb(wt, `President Snow’s Iron Ring Encirclement in ${stageDef.title}`, null, logs);
       }
     }
     if (waveDeaths.length > 0) {
+      const waveDeathNames = formatNameListShort(waveDeaths.map((d) => d.name), waveDeaths.length);
+      const waveDeathIds = waveDeaths.map((d) => d.id);
       logs.push({
         id: makeEntryId(),
         category: 'arena',
+        locationId: stageDef.loc,
         text:
           stageNum === 5
-            ? `PRESIDENT SNOW’S MANSION LAST STAND! Elite Mansion Guards, City Circle laser turrets, and Silver Parachute barrages rain down on the mansion steps — cutting down ${waveDeaths.length === 1 ? waveDeaths[0].name : `${waveDeaths.length} rebels (${waveDeaths.slice(0, 4).map((d) => d.name).join(', ')}${waveDeaths.length > 4 ? '…' : ''})`}!`
-            : `CAPITOL IRON RING ENCIRCLEMENT! Peacekeeper Hovercraft Marines seal off ${stageDef.title} with overlapping crossfire and Silver Parachute blasts — cutting down ${waveDeaths.length === 1 ? waveDeaths[0].name : `${waveDeaths.length} rebels (${waveDeaths.slice(0, 4).map((d) => d.name).join(', ')}${waveDeaths.length > 4 ? '…' : ''})`}!`,
-        involvedIds: waveDeaths.slice(0, 8).map((d) => d.id),
+            ? `PRESIDENT SNOW’S MANSION LAST STAND! Elite Mansion Guards, City Circle laser turrets, and Silver Parachute barrages rain down on the mansion steps — cutting down ${waveDeaths.length === 1 ? waveDeaths[0].name : `${waveDeaths.length} rebels (${waveDeathNames})`}!`
+            : `CAPITOL IRON RING ENCIRCLEMENT! Peacekeeper Hovercraft Marines seal off ${stageDef.title} with overlapping crossfire and Silver Parachute blasts — cutting down ${waveDeaths.length === 1 ? waveDeaths[0].name : `${waveDeaths.length} rebels (${waveDeathNames})`}!`,
+        involvedIds: waveDeathIds,
+        diedIds: waveDeathIds,
       });
+      for (const wd of waveDeaths) {
+        if (wd.alive) {
+          killTributeCb(wd, `President Snow’s Iron Ring Encirclement in ${stageDef.title}`, null, logs);
+        }
+      }
     }
   }
 
@@ -1391,8 +1432,9 @@ function runCapitolSiegeCoopPhase(
       logs.push({
         id: makeEntryId(),
         category: 'arena',
+        locationId: nextDef.loc,
         text: `STAGE ${stageNum} BREACHED! Pushing past the ruins of ${stageDef.title} (${remainingRebels.length} rebels remaining), the Star Squad Strike Force advances into STAGE ${nextStage}/5: ${nextDef.title.toUpperCase()}!`,
-        involvedIds: remainingRebels.slice(0, 6).map((r) => r.id),
+        involvedIds: [],
       });
     } else {
       // STAGE 5 BREACHED — PRESIDENT SNOW'S MANSION FALLS -> REBELLION VICTORY!
@@ -1406,12 +1448,14 @@ function runCapitolSiegeCoopPhase(
           ? `REBELLION VICTORY! Lone survivor ${survNames[0]} breached President Snow’s Mansion in City Circle and raised the Mockingjay banner over the fallen Capitol!`
           : remainingRebels.length === 2
           ? `REBELLION VICTORY! Surviving rebels ${survNames[0]} and ${survNames[1]} stormed President Snow’s Mansion together and ended the Capitol’s tyranny!`
-          : `REBELLION VICTORY! ${remainingRebels.length} surviving rebels (${formatNameListShort(survNames, 5)}) stormed President Snow’s Mansion together and ended the Capitol’s tyranny!`;
+          : `REBELLION VICTORY! ${remainingRebels.length} surviving rebels (${formatNameListShort(survNames, survNames.length)}) stormed President Snow’s Mansion together and ended the Capitol’s tyranny!`;
       logs.push({
         id: makeEntryId(),
         category: 'sponsor',
-        text: `PRESIDENT SNOW’S MANSION BREACHED — REBELLION VICTORY! Shattering the gilded gates of City Circle, ${formatNameListShort(survNames, 6)} storm the Presidential Rose Greenhouse, capture President Snow, and raise the blazing Rebellion banner over the Capitol!`,
-        involvedIds: remainingRebels.slice(0, 10).map((r) => r.id),
+        locationId: 'cornucopia',
+        text: `PRESIDENT SNOW’S MANSION BREACHED — REBELLION VICTORY! Shattering the gilded gates of City Circle, ${formatNameListShort(survNames, survNames.length)} storm the Presidential Rose Greenhouse, capture President Snow, and raise the blazing Rebellion banner over the Capitol!`,
+        involvedIds: remainingRebels.map((r) => r.id),
+        victorIds: remainingRebels.map((r) => r.id),
       });
     }
   } else if (phaseKills > 0 || phaseClears > 0) {
@@ -1419,8 +1463,9 @@ function runCapitolSiegeCoopPhase(
     logs.push({
       id: makeEntryId(),
       category: 'arena',
+      locationId: stageDef.loc,
       text: `CAPITOL SIEGE STATUS [STAGE ${stageNum}/5 — ${stageDef.title}]: ${Math.min(99, sys.capitolSiegeProgress)}% pushed · ${remainingRebels.length}/${startN} rebels standing · Squad Cohesion ${cohesionPct}%.`,
-      involvedIds: remainingRebels.slice(0, 4).map((r) => r.id),
+      involvedIds: [],
     });
   }
 }

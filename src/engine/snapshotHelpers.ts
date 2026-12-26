@@ -657,6 +657,24 @@ export function buildSingleTributeSnapshot(
           .filter((mid) => mid !== t.id && Boolean(state.tributes[mid]?.alive))
           .map((mid) => state.tributes[mid].name)
       : [];
+  let currentHuntingGroupNames: string[] | undefined;
+  let isHuntingSoloFromTeam: boolean | undefined;
+  if (t.alive && team && t.currentSubgroupId && t.currentSubgroupId.includes('_hunt_')) {
+    const allLivingTeamIds = team.memberIds.filter((mid) => Boolean(state.tributes[mid]?.alive));
+    const subgroupLivingIds = allLivingTeamIds.filter(
+      (mid) => state.tributes[mid]?.currentSubgroupId === t.currentSubgroupId
+    );
+    if (subgroupLivingIds.length > 0 && subgroupLivingIds.length < allLivingTeamIds.length) {
+      const huntAllies = subgroupLivingIds
+        .filter((mid) => mid !== t.id)
+        .map((mid) => state.tributes[mid].name);
+      if (huntAllies.length > 0) {
+        currentHuntingGroupNames = huntAllies;
+      } else {
+        isHuntingSoloFromTeam = true;
+      }
+    }
+  }
   const ownColor = getTributeOwnColor(t);
   const teamColor = t.alive && leader ? getTributeOwnColor(leader) : null;
 
@@ -805,6 +823,8 @@ export function buildSingleTributeSnapshot(
     })),
     teamLeaderName: leaderName,
     currentAllyNames,
+    currentHuntingGroupNames,
+    isHuntingSoloFromTeam,
     loverName,
     secretAffairNames,
     hatedEntries,

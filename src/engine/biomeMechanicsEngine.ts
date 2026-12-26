@@ -13,9 +13,11 @@ import {
   SimulationPage,
   TributeSnapshot,
   TributeState,
+  WEAPONS,
 } from './types';
 import { getArenaTheme } from './arenaThemes';
 import { getPronouns } from './weaponsAndText';
+import { createTrackedLogs } from './snapshotHelpers';
 import {
   getEvolutionLineLabel,
   getMonsterById,
@@ -1911,7 +1913,7 @@ export function processBiomePhaseEffects(
 ): LogEntry[] {
   const biomeId = state.config.arenaThemeId ?? 'classic';
   const sys = ensureSys(state);
-  const logs: LogEntry[] = [];
+  const logs: LogEntry[] = createTrackedLogs(state);
   const living = getLiving(state);
   if (living.length === 0 || (living.length <= 1 && !isCapitolSiegeMode(state))) return logs;
 
@@ -6587,98 +6589,130 @@ export function processBiomePhaseEffects(
     }
   }
 
-  // --- 41. ALCATRAZ ISLAND PENITENTIARY — Yard Time vs Lights-Out, Outdoor Searchlights, Cellblock Lockdowns & Escape Raft Parts ---
+  // --- 41. ALCATRAZ ISLAND PENITENTIARY — Yard Time vs Lights-Out, Outdoor Searchlights, Cellblock Lockdowns, Solitary & Escape Rafts ---
   if (biomeId === 'alcatraz_prison') {
-    // Watchtower Searchlights only sweep exposed outdoor sectors: Rec Yard ('field') & Bay Cliffs ('lake')
-    const outdoorSectors: LocationId[] = ['field', 'lake'];
-    sys.searchlightLocation = pick(outdoorSectors, rng);
-    const exposed = living.filter((t) => t.location === sys.searchlightLocation);
-    const isFoggy = Boolean(state.isFoggy);
-    const searchlightChance = isNight ? 0.52 : 0.28;
-
-    if (exposed.length > 0 && rng() < searchlightChance) {
-      const spotted = pick(exposed, rng);
-      const hasBallisticVest = spotted.armorId === 'alc_riot_vest';
-      const hasCompletedRaft = (spotted.biomeState?.escapeRaftParts ?? 0) >= 3;
-      const nearbyRivals = exposed.filter(
-        (other) => other.id !== spotted.id && (!spotted.teamId || other.teamId !== spotted.teamId)
-      );
-
-      if (isFoggy) {
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          text: `WATCHTOWER SPOTLIGHT sweeps ${locLabel(state, sys.searchlightLocation)}, but thick San Francisco Bay fog diffuses the beam—letting ${spotted.name} slip unseen beneath the razor wire!`,
-          involvedIds: [spotted.id],
-        });
-      } else if (spotted.dex >= 3 || (hasCompletedRaft && sys.searchlightLocation === 'lake')) {
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          text:
-            hasCompletedRaft && sys.searchlightLocation === 'lake'
-              ? `WATCHTOWER SPOTLIGHT rakes across ${locLabel(state, sys.searchlightLocation)} — ${spotted.name} ducks behind sea-stack pilings with ${getPronouns(spotted).poss} Raincoat Escape Raft before guard turrets can track!`
-              : `WATCHTOWER SPOTLIGHT sweeps across ${locLabel(state, sys.searchlightLocation)} — ${spotted.name} rolls cleanly behind a concrete wall before automated turrets lock on!`,
-          involvedIds: [spotted.id],
-        });
-      } else if (hasBallisticVest) {
-        addInsanity(spotted, 8);
-        const rivalNote =
-          nearbyRivals.length > 0
-            ? ` The blinding beam exposes ${spotted.name}’s position to ${nearbyRivals[0].name} across the yard!`
-            : '';
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          text: `WATCHTOWER TURRET BURST! Searchlights pin ${spotted.name} in ${locLabel(state, sys.searchlightLocation)}, but ${getPronouns(spotted).poss} Alcatraz Guard Ballistic Vest absorbs the ricocheting rounds as ${getPronouns(spotted).subj} dives for cover.${rivalNote}`,
-          involvedIds: nearbyRivals.length > 0 ? [spotted.id, nearbyRivals[0].id] : [spotted.id],
-        });
-      } else if (
-        isNight &&
-        spotted.criticalInjuries.length > 0 &&
-        !spotted.armorId &&
-        rng() < 0.34
-      ) {
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          text: `LIGHTS-OUT LOCKDOWN SIREN! Already critically wounded and unarmored, ${spotted.name} is pinned in the clear night glare of ${locLabel(state, sys.searchlightLocation)} and cut down by Watchtower Turret fire!`,
-          involvedIds: [spotted.id],
-        });
-        killTributeCb(spotted, 'an Alcatraz Watchtower Turret', null, logs);
-      } else if (rng() < (isNight ? 0.56 : 0.38)) {
-        injureSimpleCb(spotted, 'Watchtower Turret Graze');
-        addInsanity(spotted, 10);
-        const rivalNote =
-          nearbyRivals.length > 0
-            ? ` The spotlight silhouette gives away ${spotted.name}’s cover to ${nearbyRivals[0].name}!`
-            : '';
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          text: `WATCHTOWER CROSSFIRE! A blazing spotlight traps ${spotted.name} in ${locLabel(state, sys.searchlightLocation)}—automated turret rounds tear a critical wound across ${getPronouns(spotted).poss} shoulder before ${getPronouns(spotted).subj} scrambles behind concrete cover.${rivalNote}`,
-          involvedIds: nearbyRivals.length > 0 ? [spotted.id, nearbyRivals[0].id] : [spotted.id],
-        });
-      } else {
-        addInsanity(spotted, 12);
-        const rivalNote =
-          nearbyRivals.length > 0
-            ? ` Nearby rival ${nearbyRivals[0].name} clocks ${getPronouns(spotted).poss} silhouette in the glare!`
-            : '';
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          text: `A Watchtower Searchlight briefly pins ${spotted.name} in ${locLabel(state, sys.searchlightLocation)}, forcing a frantic sprint out of the firing lane!${rivalNote}`,
-          involvedIds: nearbyRivals.length > 0 ? [spotted.id, nearbyRivals[0].id] : [spotted.id],
-        });
-      }
+    // Clear previous phase's searchlight illumination and 1-turn cellblock lockdown pins
+    for (const t of living) {
+      if (t.biomeState?.alcatrazIlluminated) t.biomeState.alcatrazIlluminated = false;
+      if (t.biomeState?.alcatrazLockedDownLoc) t.biomeState.alcatrazLockedDownLoc = null;
     }
 
-    // Indoor Cellblock Lockdown & Lights-Out Solitary Strain (Main Cellhouse & Cellblock D)
+    const isStormyOrNight = isNight || Boolean(state.isThunderstormPhase);
+    const isFoggy = Boolean(state.isFoggy);
+    const outdoorSectors: LocationId[] = ['field', 'lake'];
+
+    // (1) Watchtower Searchlights: strictly Lights-Out (nighttime) or heavy bay storms across outdoor Rec Yard & Bay Cliffs
+    if (isStormyOrNight) {
+      sys.searchlightLocation = pick(outdoorSectors, rng);
+      const exposed = living.filter((t) => t.location === sys.searchlightLocation);
+      const searchlightChance = isNight ? 0.64 : 0.42;
+
+      if (exposed.length > 0 && rng() < searchlightChance) {
+        const spotted = pick(exposed, rng);
+        const sp = getPronouns(spotted);
+        const sbs = ensureTributeBiome(spotted);
+        const hasBallisticVest = spotted.armorId === 'alc_riot_vest';
+        const hasAnyArmor = Boolean(spotted.armorId && spotted.armorId !== 'none');
+        const hasCompletedRaft = (sbs.escapeRaftParts ?? 0) >= 3;
+        const nearbyRivals = exposed.filter(
+          (other) => other.id !== spotted.id && (!spotted.teamId || other.teamId !== spotted.teamId)
+        );
+        const dodgedCleanly =
+          spotted.dex >= 8 || (spotted.dex >= 6 && rng() < 0.42) || (spotted.dex >= 4 && rng() < 0.16);
+
+        if (isFoggy) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: sys.searchlightLocation,
+            text: `WATCHTOWER SPOTLIGHT sweeps ${locLabel(state, sys.searchlightLocation)}, but thick San Francisco Bay fog diffuses the beam—letting ${spotted.name} slip unseen beneath the razor wire!`,
+            involvedIds: [spotted.id],
+          });
+        } else if (hasCompletedRaft && (sys.searchlightLocation === 'lake' || sys.searchlightLocation === 'field')) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: sys.searchlightLocation,
+            text: `WATCHTOWER SPOTLIGHT rakes across ${locLabel(state, sys.searchlightLocation)} — ${spotted.name} slips into the misty shoreline surf behind ${sp.poss} Raincoat Escape Raft before guard turrets can track!`,
+            involvedIds: [spotted.id],
+          });
+        } else if (dodgedCleanly) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: sys.searchlightLocation,
+            text: `WATCHTOWER SPOTLIGHT sweeps across ${locLabel(state, sys.searchlightLocation)} — ${spotted.name} rolls cleanly behind a concrete retaining wall before automated turrets lock on!`,
+            involvedIds: [spotted.id],
+          });
+        } else if (hasBallisticVest) {
+          sbs.alcatrazIlluminated = true;
+          addInsanity(spotted, 8);
+          const rivalNote =
+            nearbyRivals.length > 0
+              ? ` The blinding beam illuminates ${spotted.name} for nearby rival ${nearbyRivals[0].name}!`
+              : '';
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: sys.searchlightLocation,
+            text: `WATCHTOWER TURRET BURST! Searchlights pin ${spotted.name} in ${locLabel(state, sys.searchlightLocation)}, but ${sp.poss} Alcatraz Guard Ballistic Vest absorbs the ricocheting rounds as ${sp.subj} dives for cover.${rivalNote}`,
+            involvedIds: nearbyRivals.length > 0 ? [spotted.id, nearbyRivals[0].id] : [spotted.id],
+          });
+        } else if (
+          isNight &&
+          spotted.criticalInjuries.length > 0 &&
+          !hasAnyArmor &&
+          rng() < 0.44
+        ) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: sys.searchlightLocation,
+            text: `LIGHTS-OUT LOCKDOWN SIREN! Already critically wounded and unarmored, ${spotted.name} is pinned in the clear night glare of ${locLabel(state, sys.searchlightLocation)} and cut down by Watchtower Turret fire!`,
+            involvedIds: [spotted.id],
+            diedIds: [spotted.id],
+          });
+          killTributeCb(spotted, 'an Alcatraz Watchtower Turret', null, logs);
+        } else if (rng() < 0.56) {
+          sbs.alcatrazIlluminated = true;
+          injureSimpleCb(spotted, 'watchtower turret graze');
+          addInsanity(spotted, 11);
+          const rivalNote =
+            nearbyRivals.length > 0
+              ? ` Caught lit up in the glare, ${spotted.name} is left wide open to ${nearbyRivals[0].name}!`
+              : '';
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: sys.searchlightLocation,
+            text: `WATCHTOWER CROSSFIRE! A blazing spotlight traps ${spotted.name} in ${locLabel(state, sys.searchlightLocation)}—automated turret rounds tear a critical graze across ${sp.poss} arm before ${sp.subj} scrambles behind concrete cover.${rivalNote}`,
+            involvedIds: nearbyRivals.length > 0 ? [spotted.id, nearbyRivals[0].id] : [spotted.id],
+          });
+        } else {
+          sbs.alcatrazIlluminated = true;
+          addInsanity(spotted, 10);
+          const rivalNote =
+            nearbyRivals.length > 0
+              ? ` Nearby rival ${nearbyRivals[0].name} clocks ${sp.poss} illuminated silhouette in the glare!`
+              : '';
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: sys.searchlightLocation,
+            text: `A Watchtower Searchlight pins ${spotted.name} in ${locLabel(state, sys.searchlightLocation)}, exposing ${sp.poss} position during a frantic sprint out of the firing lane!${rivalNote}`,
+            involvedIds: nearbyRivals.length > 0 ? [spotted.id, nearbyRivals[0].id] : [spotted.id],
+          });
+        }
+      }
+    } else {
+      sys.searchlightLocation = undefined;
+    }
+
+    // (2) Indoor Cellblock Lockdowns (Main Cellhouse & Cellblock D) — pins unequipped inmates for 1 turn!
     const indoorLiving = living.filter(
       (t) => t.alive && (t.location === 'cornucopia' || t.location === 'forest')
     );
-    const lockdownChance = isNight ? 0.42 : 0.16;
+    const lockdownChance = isNight ? 0.48 : 0.14;
     if (indoorLiving.length > 0 && rng() < lockdownChance) {
       const trapped = pick(indoorLiving, rng);
       const tp = getPronouns(trapped);
@@ -6686,39 +6720,104 @@ export function processBiomePhaseEffects(
         logs.push({
           id: makeEntryId(),
           category: 'hazard',
+          locationId: trapped.location,
           text: `CELLBLOCK LOCKDOWN! Heavy steel cell bars slam shut around ${trapped.name} in ${locLabel(state, trapped.location)}, but ${tp.subj} deftly picks the electronic latch with ${tp.poss} Contraband Lockpick and slips free!`,
           involvedIds: [trapped.id],
         });
       } else {
-        addInsanity(trapped, isNight ? 12 : 8);
+        const tbs = ensureTributeBiome(trapped);
+        tbs.alcatrazLockedDownLoc = trapped.location;
+        addInsanity(trapped, isNight ? 13 : 8);
+        if (trapped.treatedFood > 0) {
+          trapped.treatedFood = Math.max(0, Math.round((trapped.treatedFood - 0.5) * 10) / 10);
+        }
+        const scraped = isNight && rng() < 0.24;
+        if (scraped) {
+          injureSimpleCb(trapped, 'jagged cell-vent laceration');
+        }
         logs.push({
           id: makeEntryId(),
           category: 'hazard',
+          locationId: trapped.location,
           text: isNight
-            ? `LIGHTS-OUT CELLBLOCK LOCKDOWN! Slamming iron gates seal ${trapped.name} inside pitch-black ${locLabel(state, trapped.location)} while sirens wail—leaving ${tp.obj} rattled before ${tp.subj} pries open a rusted service vent.`
-            : `CELLBLOCK LOCKDOWN! Automated cell gates clang shut across ${locLabel(state, trapped.location)}, forcing ${trapped.name} to burn stamina wrenching through a cramped utility grille.`,
+            ? `LIGHTS-OUT CELLBLOCK LOCKDOWN! Slamming iron gates seal ${trapped.name} inside pitch-black ${locLabel(state, trapped.location)} for the night—pinning ${tp.obj} in the sector${scraped ? ' and slicing open a jagged vent laceration as ' + tp.subj + ' wrenches at a rusted grille' : ' as sirens echo through the steel tiers'}.`
+            : `CELLBLOCK LOCKDOWN! Automated cell gates clang shut across ${locLabel(state, trapped.location)}, pinning ${trapped.name} inside the block and draining stamina.`,
           involvedIds: [trapped.id],
         });
       }
     }
 
-    // Nighttime Cellblock D solitary confinement sanity strain
+    // (3) Nighttime Cellblock D Solitary Strain vs Main Cellhouse Riot-Squad Patrol
     if (isNight) {
       const cellblockDInmates = living.filter((t) => t.alive && t.location === 'forest');
-      if (cellblockDInmates.length > 0 && rng() < 0.34) {
+      if (cellblockDInmates.length > 0 && rng() < 0.45) {
         const inmate = pick(cellblockDInmates, rng);
-        addInsanity(inmate, 9);
-        logs.push({
-          id: makeEntryId(),
-          category: 'hazard',
-          text: `LIGHTS-OUT SOLITARY: Freezing drafts and clanging echoes inside Cellblock D & Utility Tunnels fray ${inmate.name}’s nerves in the pitch dark.`,
-          involvedIds: [inmate.id],
-        });
+        const ibs = ensureTributeBiome(inmate);
+        const ip = getPronouns(inmate);
+        ibs.alcatrazSolitaryNights = (ibs.alcatrazSolitaryNights ?? 0) + 1;
+        addInsanity(inmate, 14);
+        if (
+          ibs.alcatrazSolitaryNights >= 2 &&
+          !(inmate.evolvingTraits ?? []).includes('survivors_instinct')
+        ) {
+          inmate.evolvingTraits = [...(inmate.evolvingTraits ?? []), 'survivors_instinct'];
+          logs.push({
+            id: makeEntryId(),
+            category: 'character',
+            locationId: 'forest',
+            text: `STIR-CRAZY IN THE HOLE: After ${ibs.alcatrazSolitaryNights} freezing nights inside pitch-black Cellblock D & Utility Tunnels, claustrophobic paranoia sharpens ${inmate.name}’s survival edge—gaining Survivor’s Instinct as ${ip.poss} nerves fray!`,
+            involvedIds: [inmate.id],
+          });
+        } else {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: 'forest',
+            text: `LIGHTS-OUT SOLITARY: Freezing drafts and clanging echoes inside Cellblock D & Utility Tunnels gnaw at ${inmate.name}’s sanity in the pitch dark.`,
+            involvedIds: [inmate.id],
+          });
+        }
+      }
+
+      // Main Cellhouse nighttime Armored Correctional Riot Squad patrol
+      const cellhouseInmates = living.filter((t) => t.alive && t.location === 'cornucopia');
+      if (cellhouseInmates.length > 0 && rng() < 0.32) {
+        const target = pick(cellhouseInmates, rng);
+        const tp = getPronouns(target);
+        const hasRaft = (target.biomeState?.escapeRaftParts ?? 0) >= 3;
+        if (hasRaft) {
+          target.location = 'lake';
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: 'cornucopia',
+            text: `RIOT SQUAD SWEEP! An Armored Correctional Riot Squad breaches Main Cellhouse & Armory, but ${target.name} slips through a storm-drain exit into the bay mist with ${tp.poss} Raincoat Escape Raft!`,
+            involvedIds: [target.id],
+          });
+        } else if (target.dex >= 6 || target.hasBiomeCraftedItem) {
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: 'cornucopia',
+            text: `RIOT SQUAD SWEEP! Boots thunder across the iron catwalks of Main Cellhouse & Armory, forcing ${target.name} to duck into an empty tier cell until the armored patrol passes.`,
+            involvedIds: [target.id],
+          });
+        } else {
+          injureSimpleCb(target, 'riot-baton fracture');
+          addInsanity(target, 8);
+          logs.push({
+            id: makeEntryId(),
+            category: 'hazard',
+            locationId: 'cornucopia',
+            text: `RIOT SQUAD SWEEP! An Armored Correctional Riot Squad corners ${target.name} on the Main Cellhouse catwalks—cracking a heavy baton strike across ${tp.poss} arm before ${tp.subj} dives down a laundry stairwell!`,
+            involvedIds: [target.id],
+          });
+        }
       }
     }
 
-    // Daytime Yard Time contraband scavenging & Raincoat Escape Raft parts (biased to Cellblock D vents & Bay Cliffs)
-    const raftFindChance = isNight ? 0.32 : 0.56;
+    // (4) Raincoat Escape Raft Salvaging (biased to Cellblock D vents & Bay Cliffs)
+    const raftFindChance = isNight ? 0.30 : 0.56;
     if (rng() < raftFindChance) {
       const preferredCrafters = living.filter(
         (t) =>
@@ -6746,35 +6845,153 @@ export function processBiomePhaseEffects(
         logs.push({
           id: makeEntryId(),
           category: 'supply',
+          locationId: crafter.location,
           text:
             bs.escapeRaftParts === 3
-              ? `${crafter.name} finishes assembling all 3 Raincoat Escape Raft parts (3/3) from ${whereFound} — gaining immunity to bay riptides, gunboat swells & the Bay Tsunami, plus a one-time foggy-surf escape at the Bay Cliffs!`
+              ? `${crafter.name} finishes assembling all 3 Raincoat Escape Raft parts (3/3) from ${whereFound} — gaining immunity to bay riptides, gunboat swells & the Bay Tsunami, Riot-Squad evasion, plus a one-time foggy-surf combat escape from the Yard or Bay Cliffs!`
               : `${crafter.name} stashes contraband Raincoat Escape Raft materials (${bs.escapeRaftParts}/3) salvaged from ${whereFound}.`,
           involvedIds: [crafter.id],
         });
       }
-    } else if (!isNight && rng() < 0.36) {
-      // Daytime Yard Time contraband cache bonus (food or lockpick/raft scrap)
-      const yardPool = living.filter(
-        (t) => t.alive && (t.location === 'field' || t.location === 'cornucopia')
-      );
-      if (yardPool.length > 0) {
-        const scavenger = pick(yardPool, rng);
-        if (!scavenger.hasBiomeCraftedItem && rng() < 0.45) {
-          scavenger.hasBiomeCraftedItem = true;
+    }
+
+    // (5) Daytime YARD TIME Routine — 1 to 2 distinct prison-yard moments every Day!
+    if (!isNight) {
+      const yardCandidates = living.filter((t) => t.alive);
+      const yardEventsCount = yardCandidates.length >= 6 && rng() < 0.55 ? 2 : 1;
+      const usedYardIds = new Set<string>();
+
+      for (let ye = 0; ye < yardEventsCount; ye++) {
+        const yardPool = yardCandidates.filter(
+          (t) =>
+            !usedYardIds.has(t.id) &&
+            (t.location === 'field' || t.location === 'cornucopia' || t.location === 'forest')
+        );
+        const activePool = yardPool.length > 0 ? yardPool : yardCandidates.filter((t) => !usedYardIds.has(t.id));
+        if (activePool.length === 0) break;
+
+        const actor = pick(activePool, rng);
+        usedYardIds.add(actor.id);
+        const ap = getPronouns(actor);
+        const currentWeaponTier = WEAPONS[actor.weaponId]?.tier ?? 0;
+        const isUnarmored = !actor.armorId || actor.armorId === 'none';
+
+        const yardRivalCandidate = activePool.find(
+          (other) =>
+            other.id !== actor.id &&
+            other.location === actor.location &&
+            (!actor.teamId || other.teamId !== actor.teamId) &&
+            !actor.hatedTributes.some((h) => h.targetId === other.id)
+        );
+        const tradePartner = activePool.find(
+          (other) =>
+            other.id !== actor.id &&
+            other.location === actor.location &&
+            !actor.hatedTributes.some((h) => h.targetId === other.id) &&
+            !other.hatedTributes.some((h) => h.targetId === actor.id)
+        );
+
+        const roll = rng();
+        if (actor.hasBiomeCraftedItem && roll < 0.28) {
+          const curArmorTier = ARMORS[actor.armorId]?.tier ?? 0;
+          if (curArmorTier < 2) {
+            actor.armorId = 'alc_riot_pads';
+            logs.push({
+              id: makeEntryId(),
+              category: 'supply',
+              locationId: actor.location,
+              text: `YARD TIME GUARD LOCKER: Slipping past the Yard bleachers in ${locLabel(state, actor.location)}, ${actor.name} picks a steel Guard Locker with ${ap.poss} Contraband Lockpick and straps on Correctional Riot Pads!`,
+              involvedIds: [actor.id],
+            });
+          } else {
+            actor.bandages = (actor.bandages ?? 0) + 1;
+            actor.treatedFood = Math.min(15, Math.round((actor.treatedFood + 2) * 10) / 10);
+            logs.push({
+              id: makeEntryId(),
+              category: 'supply',
+              locationId: actor.location,
+              text: `YARD TIME GUARD LOCKER: Using ${ap.poss} Contraband Lockpick during Yard Time in ${locLabel(state, actor.location)}, ${actor.name} cracks an officer supply locker for fresh rations and bandages!`,
+              involvedIds: [actor.id],
+            });
+          }
+        } else if (isUnarmored && roll < 0.50) {
+          actor.armorId = 'alc_taped_jumpsuit';
           logs.push({
             id: makeEntryId(),
             category: 'supply',
-            text: `YARD TIME CONTRABAND: Under the clatter of Yard Time in ${locLabel(state, scavenger.location)}, ${scavenger.name} scores a hidden Contraband Lockpick & Raincoat Float from a loose bleacher pipe!`,
-            involvedIds: [scavenger.id],
+            locationId: actor.location,
+            text: `YARD TIME CONTRABAND: Layering thick smuggled magazines beneath ${ap.poss} coveralls with industrial duct tape in ${locLabel(state, actor.location)}, ${actor.name} improvises a Magazine-Taped Prison Jumpsuit!`,
+            involvedIds: [actor.id],
+          });
+        } else if (currentWeaponTier <= 2 && roll < 0.68) {
+          const pickedWep = rng() < 0.52 ? 'alc_pipe_wrench' : 'alc_prison_shiv';
+          if ((WEAPONS[pickedWep]?.tier ?? 2) > currentWeaponTier) {
+            actor.weaponId = pickedWep;
+            const wepName = WEAPONS[pickedWep]?.name ?? 'Sharpened Prison Shiv';
+            logs.push({
+              id: makeEntryId(),
+              category: 'supply',
+              locationId: actor.location,
+              text: `YARD TIME CONTRABAND: Reaching beneath a loose concrete bench slab in ${locLabel(state, actor.location)}, ${actor.name} retrieves a stashed ${wepName}!`,
+              involvedIds: [actor.id],
+            });
+          } else {
+            actor.treatedFood = Math.min(15, Math.round((actor.treatedFood + 2) * 10) / 10);
+            logs.push({
+              id: makeEntryId(),
+              category: 'supply',
+              locationId: actor.location,
+              text: `YARD TIME STASH: ${actor.name} raids an unlocked mess-hall supply crate during Yard Time in ${locLabel(state, actor.location)} (+2 lbs rations).`,
+              involvedIds: [actor.id],
+            });
+          }
+        } else if (yardRivalCandidate && actor.location === 'field' && roll < 0.80) {
+          usedYardIds.add(yardRivalCandidate.id);
+          actor.hatedTributes.push({
+            targetId: yardRivalCandidate.id,
+            kind: 'pre_game_rival',
+            reason: 'clashing over Yard Time turf on Alcatraz',
+          });
+          yardRivalCandidate.hatedTributes.push({
+            targetId: actor.id,
+            kind: 'pre_game_rival',
+            reason: 'clashing over Yard Time turf on Alcatraz',
+          });
+          logs.push({
+            id: makeEntryId(),
+            category: 'social',
+            locationId: actor.location,
+            text: `YARD TENSION: Shoulders collide by the concrete bleachers during Yard Time in ${locLabel(state, actor.location)}—a heated standoff breaks out between ${actor.name} and ${yardRivalCandidate.name}, igniting a bitter prison grudge!`,
+            involvedIds: [actor.id, yardRivalCandidate.id],
+          });
+        } else if (tradePartner && roll < 0.90) {
+          usedYardIds.add(tradePartner.id);
+          actor.treatedFood = Math.min(15, Math.round((actor.treatedFood + 1.5) * 10) / 10);
+          tradePartner.bandages = (tradePartner.bandages ?? 0) + 1;
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            locationId: actor.location,
+            text: `YARD TIME TRADE: Keeping their voices low in ${locLabel(state, actor.location)}, ${actor.name} and ${tradePartner.name} quietly swap smuggled mess-hall rations and contraband bandages.`,
+            involvedIds: [actor.id, tradePartner.id],
+          });
+        } else if (!actor.hasBiomeCraftedItem && rng() < 0.5) {
+          actor.hasBiomeCraftedItem = true;
+          logs.push({
+            id: makeEntryId(),
+            category: 'supply',
+            locationId: actor.location,
+            text: `YARD TIME CONTRABAND: Under the clatter of Yard Time in ${locLabel(state, actor.location)}, ${actor.name} scores a hidden Contraband Lockpick & Raincoat Float from a loose bleacher pipe!`,
+            involvedIds: [actor.id],
           });
         } else {
-          scavenger.treatedFood = Math.min(15, Math.round((scavenger.treatedFood + 2) * 10) / 10);
+          actor.treatedFood = Math.min(15, Math.round((actor.treatedFood + 2) * 10) / 10);
           logs.push({
             id: makeEntryId(),
             category: 'supply',
-            text: `YARD TIME STASH: ${scavenger.name} raids an unlocked mess-hall supply crate during Yard Time in ${locLabel(state, scavenger.location)} (+2 lbs rations).`,
-            involvedIds: [scavenger.id],
+            locationId: actor.location,
+            text: `YARD TIME STASH: ${actor.name} raids an unlocked mess-hall supply crate during Yard Time in ${locLabel(state, actor.location)} (+2 lbs rations).`,
+            involvedIds: [actor.id],
           });
         }
       }
@@ -9985,13 +10202,14 @@ export function buildBiomeMapOverlay(state: EngineState): BiomeMapOverlayState |
       ? 'Alcatraz: Lights-Out Lockdown'
       : 'Alcatraz: Yard Time Contraband';
     bannerDetail = isNightPhase
-      ? 'High-alert outdoor searchlights sweep Rec Yard & Bay Cliffs while indoor Cellblocks risk lockdown.'
-      : 'Daytime Yard Time boosts contraband & Escape Raft scavenging; watch outdoor searchlights.';
-    if (sys.searchlightLocation) {
+      ? 'Watchtower Searchlights sweep Rec Yard & Bay Cliffs while indoor Cellblocks risk lockdown & Solitary strain.'
+      : 'Daytime Yard Time fuels contraband trades, improvised prison gear, Guard Locker raids & Escape Raft salvage.';
+    if (sys.searchlightLocation && (isNightPhase || state.isThunderstormPhase)) {
       pushSectorBadge(sys.searchlightLocation, 'SEARCHLIGHT LOCK', 'danger');
     }
     if (isNightPhase) {
-      pushSectorBadge('forest', 'LIGHTS-OUT LOCKDOWN', 'warn');
+      pushSectorBadge('forest', 'SOLITARY & LOCKDOWN', 'warn');
+      pushSectorBadge('cornucopia', 'RIOT SQUAD PATROL', 'warn');
     } else {
       pushSectorBadge('field', 'YARD TIME SCAVENGE', 'info');
     }

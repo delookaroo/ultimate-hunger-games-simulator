@@ -183,7 +183,7 @@ const NON_ORANGE_EVENT_TEXT_RE =
   /\b(already positioned at the Cornucopia|ignores? the Feast|spotlight|moves viewers|resonates deeply|memorial|farewell|cairn|unhonored|takes over as|new leader|bandages?|treats? .* wound|applies? .* ointment|antiseptic|antibiotics|antipsychotic)\b/i;
 
 const DEATH_TEXT_FALLBACK_RE =
-  /\b(is killed|dies|died|perish(?:es|ed)?|succumbs?|bleeds? out|takes? (?:his|her|their) own life|slays?|eliminated|decapitat|behead|bludgeon|stabs? .* fatally|chokes? .* out|breaks? .* neck|drowns?|starves? to death|freezes? to death|killed instantly|fatally|cannon|swallow(?:s|ed)? .* before the games|succumbed)\b/i;
+  /\b(is killed|dies|died|perish(?:es|ed)?|succumbs?|bleeds? out|takes? (?:his|her|their) own life|slays?|eliminated|decapitat|behead|bludgeon|stabs? .* fatally|chokes? .* out|breaks? .* neck|drowns?|starves? to death|freezes? to death|killed instantly|fatally|cannon|swallow(?:s|ed)? .* before the games|succumbed|falls\b|fall in the brutal|cutting down|cut down|gunned down|drags? .* under)\b/i;
 
 const DONATION_TEXT_FALLBACK_RE =
   /\b(silver (?:sponsor )?parachute|gamemaker drop|covert capitol package|delivering .* donated)\b/i;
@@ -207,10 +207,54 @@ export function getOrderedPageEntries(page: SimulationPage): LogEntry[] {
   ];
 }
 
+function findNamedTributesInText(
+  text: string,
+  candidates: TributeSnapshot[]
+): { id: string; index: number }[] {
+  let maskedText = text;
+  const hits: { id: string; index: number }[] = [];
+  const hitIds = new Set<string>();
+  for (const snap of candidates) {
+    if (!snap.name || snap.name.length < 2) continue;
+    if (!maskedText.includes(snap.name)) continue;
+    const re = new RegExp(
+      `(?<![A-Za-z0-9_])${escapeRegex(snap.name)}(?![A-Za-z0-9_])`,
+      'g'
+    );
+    let firstMatchIdx = -1;
+    maskedText = maskedText.replace(re, (match, offset: number) => {
+      if (snap.name.toLowerCase() === 'victor') {
+        const before = text.slice(Math.max(0, offset - 24), offset);
+        const after = text.slice(
+          offset + match.length,
+          Math.min(text.length, offset + match.length + 24)
+        );
+        if (
+          /(?:the|sole|joint|co-?|returning|fellow|former|past|crowned|a|new)\s+$/i.test(
+            before
+          ) ||
+          /^\s+(?:of|quell|from|crowned)\b/i.test(after)
+        ) {
+          return match;
+        }
+      }
+      if (firstMatchIdx === -1) firstMatchIdx = offset;
+      return '\0'.repeat(match.length);
+    });
+    if (firstMatchIdx !== -1 && !hitIds.has(snap.id)) {
+      hitIds.add(snap.id);
+      hits.push({ id: snap.id, index: firstMatchIdx });
+    }
+  }
+  hits.sort((a, b) => a.index - b.index);
+  return hits;
+}
+
 /**
  * Returns every tribute snapshot involved in a log entry (both living & deceased).
- * Trusts explicit engine-tagged IDs so common English words (like a tribute named "Victor"
- * appearing in "crowned the Victor of the Hunger Games!") NEVER cause false positives.
+ * - Never caps the number of tribute cards when tributes are explicitly named in the message.
+ * - Omits tribute cards on global/bulk announcements that apply to many tributes without naming them.
+ * - Guards common English words (like "Victor" in "crowned the Victor of the Hunger Games!").
  */
 export function resolveInvolvedTributesForEntry(
   entry: LogEntry,
@@ -237,52 +281,32 @@ export function resolveInvolvedTributesForEntry(
   for (const id of entry.breakupLeftIds ?? []) addId(id);
   for (const id of entry.breakupStayedIds ?? []) addId(id);
 
-  // ONLY fall back to text scanning if an entry has ZERO explicit IDs and is not weather/system.
-  if (
-    orderedIds.length === 0 &&
-    !entry.pointInTimeSnapshots &&
+  const isVictorMessage = Boolean(entry.victorIds && entry.victorIds.length > 0);
+  const hasDeathTag = Boolean(entry.diedIds && entry.diedIds.length > 0);
+  const canScanText = Boolean(
     entry.text &&
-    entry.category !== 'weather' &&
-    entry.category !== 'system'
-  ) {
+      !isVictorMessage &&
+      entry.category !== 'weather' &&
+      entry.category !== 'system'
+  );
+
+  if (canScanText) {
     const candidates =
       sortedByLongestName ??
       [...roster].sort((a, b) => b.name.length - a.name.length);
-    let maskedText = entry.text;
-    const hits: { id: string; index: number }[] = [];
-    for (const snap of candidates) {
-      if (!snap.name || snap.name.length < 2) continue;
-      if (!maskedText.includes(snap.name)) continue;
-      const re = new RegExp(
-        `(?<![A-Za-z0-9_])${escapeRegex(snap.name)}(?![A-Za-z0-9_])`,
-        'g'
-      );
-      let firstMatchIdx = -1;
-      maskedText = maskedText.replace(re, (match, offset: number) => {
-        if (snap.name.toLowerCase() === 'victor') {
-          const before = entry.text.slice(Math.max(0, offset - 24), offset);
-          const after = entry.text.slice(
-            offset + match.length,
-            Math.min(entry.text.length, offset + match.length + 24)
-          );
-          if (
-            /(?:the|sole|joint|co-?|returning|fellow|former|past|crowned|a|new)\s+$/i.test(
-              before
-            ) ||
-            /^\s+(?:of|quell|from|crowned)\b/i.test(after)
-          ) {
-            return match;
-          }
-        }
-        if (firstMatchIdx === -1) firstMatchIdx = offset;
-        return '\0'.repeat(match.length);
-      });
-      if (firstMatchIdx !== -1 && !seen.has(snap.id)) {
-        hits.push({ id: snap.id, index: firstMatchIdx });
-      }
+    const namedHits = findNamedTributesInText(entry.text, candidates);
+
+    if (orderedIds.length === 0) {
+      // Only populate cards if tributes are actually named in the text
+      for (const h of namedHits) addId(h.id);
+    } else if (!hasDeathTag && namedHits.length === 0) {
+      // Bulk/global announcement with explicit IDs attached but ZERO tributes named in text:
+      // omit tribute cards completely (e.g. "REBEL SQUAD ROLES ASSIGNED: 6 Shock Troopers...").
+      return [];
+    } else if (namedHits.length > 0) {
+      // Ensure EVERY tribute named in the text gets a card (never capped!)
+      for (const h of namedHits) addId(h.id);
     }
-    hits.sort((a, b) => a.index - b.index);
-    for (const h of hits) addId(h.id);
   }
 
   return orderedIds
@@ -381,6 +405,7 @@ export function buildPageDeathRevealMap(
     let lastMentionIdx = -1;
     for (let idx = 0; idx < orderedEntries.length; idx++) {
       const entry = orderedEntries[idx];
+      if (entry.pointInTimeSnapshots?.[tid]?.alive === true) continue;
       const mentions =
         entry.involvedIds?.includes(tid) || entry.text.includes(snap.name);
       if (!mentions) continue;
@@ -457,14 +482,23 @@ export function isTributeRevealedThingAtEntry(
 }
 
 /**
- * Returns whether tribute `t` should be displayed as deceased inside the log entry at `entryId`.
+ * Returns whether tribute `t` should be displayed as deceased inside the log entry.
  * Tributes who die later on this page appear ALIVE until the exact message where they die.
  */
 export function isTributeRevealedDeadAtEntry(
   t: TributeSnapshot,
-  entryId: string,
+  entryOrId: LogEntry | string,
   deathMap: PageDeathRevealMap
 ): boolean {
+  const entry = typeof entryOrId === 'string' ? undefined : entryOrId;
+  const entryId = typeof entryOrId === 'string' ? entryOrId : entryOrId.id;
+  if (entry?.diedIds?.includes(t.id)) {
+    return true;
+  }
+  const pitSnap = entry?.pointInTimeSnapshots?.[t.id];
+  if (pitSnap && pitSnap.alive) {
+    return false;
+  }
   if (t.alive) return false;
   if (!deathMap.diedOnThisPageIds.has(t.id)) {
     return true;
@@ -472,7 +506,7 @@ export function isTributeRevealedDeadAtEntry(
   const deathIdx = deathMap.deathEntryIndexByTributeId.get(t.id);
   const curIdx = deathMap.entryOrderIndexById.get(entryId);
   if (deathIdx === undefined || curIdx === undefined) {
-    return true;
+    return false;
   }
   return curIdx >= deathIdx;
 }
@@ -488,13 +522,17 @@ export function isTributePreviouslyDeadAtEntry(
   entry: LogEntry,
   deathMap: PageDeathRevealMap
 ): boolean {
-  if (t.alive) return false;
   if (
     entry.diedIds?.includes(t.id) ||
     deathMap.deathEntryIdByTributeId.get(t.id) === entry.id
   ) {
     return false;
   }
+  const pitSnap = entry.pointInTimeSnapshots?.[t.id];
+  if (pitSnap && pitSnap.alive) {
+    return false;
+  }
+  if (t.alive) return false;
   if (!deathMap.diedOnThisPageIds.has(t.id)) {
     return true;
   }
